@@ -49,6 +49,7 @@
 | SQLite v1 → v2 / 重启幂等 / 原餐食保留 | 自动化通过 | dashboard.test.ts |
 | 修改快照/跨日归属/删除重查、超过 50 餐、多照片不倍增、目标生效、缺失/异常营养 | 自动化通过 | dashboard.test.ts |
 | EAS 上传归档 | 修复后实际检查 44 个非 Git 元数据文件，33 个生产输入逐文件哈希一致，无缺失或敏感路径；monorepo 根 .easignore 生效 | docs/evidence/m1-1-archive-check.json |
+| EAS preview Android APK | **FINISHED**，0.1.1 / 2，构建 e339b0b1-80d3-491b-8cc0-80c78c32f8b5 | docs/evidence/m1-1-eas-build.json |
 | 本轮首页原生布局、系统相机交互、深色/字体放大/读屏、覆盖安装保留真实设备数据 | **未真机执行** | 需安装本轮 APK 验收 |
 | 本轮真实 DeepSeek API/模型质量、区间覆盖率 | **未执行** | 不使用替身测试替代 API 验收 |
 
@@ -64,9 +65,11 @@
 
 本轮采用原 Expo 项目 b471d863-d2f8-4935-a344-57b99d0b343c / initial512s-team，preview/internal/APK，版本 0.1.1 / 2，包名 com.aihealth.mvp。仅使用 EAS 云端 Android 构建，不安装 Android Studio 或模拟器。
 
-已提交构建 `f311ac85-796d-4462-9364-6e26b95ab305`，源码提交 `1dad266d3a63f92e6f6181067b6dd8e041aba29d`。云端使用已有 Android Keystore 配置，上传 370 KB，没有 EAS preview 环境变量注入。首次构建失败，修复后将重新构建，最终状态见 `health-ai-app/docs/evidence/m1-1-eas-build.json`。
+最终重试构建 `e339b0b1-80d3-491b-8cc0-80c78c32f8b5`，源码提交 `43d9d68317efd76a2b1c48569267eef9b1ee07b9`。云端使用已有 Android Keystore 配置，上传 373 KB，没有 EAS preview 环境变量注入。最终状态 **FINISHED**，于 2026-10-27 15:56:46（Asia/Shanghai）完成。完整结果见 `health-ai-app/docs/evidence/m1-1-eas-build.json`。
 
-构建页面：https://expo.dev/accounts/initial512s-team/projects/app/builds/f311ac85-796d-4462-9364-6e26b95ab305
+构建页面：https://expo.dev/accounts/initial512s-team/projects/app/builds/e339b0b1-80d3-491b-8cc0-80c78c32f8b5
+
+APK 下载：https://expo.dev/artifacts/eas/BMsgQU04VN08BWM224x6b48-wKd94f6CJywoDPeIN2E.apk
 
 真机待验收清单（本轮未执行）：覆盖安装后旧记录/Key 保留；首页空态及营养待完善；拍照预览/取消/保存；识别中到完成的状态更新；删除确认和合计刷新；离线拍照保存和恢复网络补做；系统深色、大字体与读屏。没有有效营养快照和目标的设备，预期显示未知/未设置，不预期显示虚构数字。
 
