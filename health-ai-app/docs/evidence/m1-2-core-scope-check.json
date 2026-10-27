@@ -1,6 +1,6 @@
 {
   "compared_from": "441ad9c",
-  "compared_to": "d6f72ac",
+  "compared_to": "9ec52dd",
   "protected_paths": [
     "health-ai-app/src/application",
     "health-ai-app/src/infrastructure/deepseek",

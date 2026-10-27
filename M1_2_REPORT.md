@@ -6,7 +6,7 @@
 
 - **已实现**：中文健康建档、跳过/补充/修改、本机档案、离线估算、草稿预览、明确确认生效、计划版本及审计输入、首页目标集成、28 天 App 内复核提示与保持/更新流程。
 - **自动化通过**：110/110（原 78 项 + 新 32 项），TypeScript、ESLint、密钥扫描通过；Expo SDK 依赖匹配；Expo Doctor 20/20。
-- **云构建**：将在构建后补充真实状态、源码提交、EAS Build ID 与 APK 地址。计划版本 0.1.2 / versionCode 3。
+- **云构建完成**：FINISHED，0.1.2 / versionCode 3，Build ID `bcb14e38-cb6c-44b8-9579-da56c49c5558`，源码 `9ec52dd`。
 - **尚待 TRAE 真机测试**：本轮没有操作真实设备、卸载 App 或清除用户数据。不能把自动化或 APK 构建通过写成真机通过。
 
 ## 开发前检查与保护
@@ -88,7 +88,7 @@ M0 基线仍为 `629a36f`，保留原标签。M1-1 为 0.1.1/2，已有真实 An
 | npx expo install --check | exit 0，Dependencies are up to date | docs/evidence/m1-2-expo-install-check.log |
 | npx expo-doctor | exit 0，20/20 | docs/evidence/m1-2-expo-doctor.log |
 | 上传归档完整性、敏感排除 | 通过：46 个归档文件、36 个生产输入逐文件哈希一致，无敏感或本地证据路径 | docs/evidence/m1-2-archive-check.json |
-| EAS preview Android | 实际构建后补结果 | docs/evidence/m1-2-eas-build.json |
+| EAS preview Android | FINISHED，0.1.2 / 3，完成于 2026-10-27 17:28:03（Asia/Shanghai） | docs/evidence/m1-2-eas-build.json |
 
 新增测试覆盖输入/单位/独立公式基准、缺失参数、特殊人群与越界、活动水平、三个目标、未确认与确认生效、版本历史、并发/重复/过期操作、时钟变化、28 天保持和更新、跨日及重启、v2→v3、回滚、原数据与 Key 不变。全部为独立构造的合成数据，不读取手机用户资料。
 
@@ -112,10 +112,20 @@ M0 基线仍为 `629a36f`，保留原标签。M1-1 为 0.1.1/2，已有真实 An
 5. 修改有效档案并仅保存，原计划保留；重新计算仍未生效，确认后产生新版本及历史。重复点击确认不多建计划。
 6. 缺失/19 岁以下/65 岁以上/特殊情况/不适用参数只保存资料不生成目标，确认按钮不能绕过限制；如有旧目标则首页隐藏而历史仍可看。
 7. 杀进程、重启、跨统计日后档案、草稿和已确认计划仍在。校验升级 v2→v3 无异常，原 DeepSeek 拍照识别不受影响（控制调用费用）。
-8. 在独立测试环境或测试者允许的时间设置下检查 28 天到期、长时间未打开、重复进入、保持原目标、更新计划及回拨提示。不能为测时钟擅自影响日常设备；可用自动化证据配合。
+8. 在独立测试环境或测试者允许的时间设置下检查 28 天到期、长时间未打开、重复进入、保持原目标、更新计划及回拨提示；概览页保持打开跨越到期点、后台恢复也应刷新，编辑中的内容不能被轮询覆盖。不能为测时钟擅自影响日常设备；可用自动化证据配合。
 9. 检查浅/深色、大字体、数字键盘、滚动可达性、Android 返回键及 TalkBack。应用崩溃日志不得含档案、Key 或用户图片内容。
 10. **单独保留 M1-1 T08**，仅在用户允许的断网方案下补测；本清单不代表该项已通过。
 
 ### 构建过程记录
 
 源码提交 d6f72ac 的首个构建 `1d8beeea-102b-4c03-ab8f-7e6fc083d5ec` 已主动取消，原因是补充档案概览一直打开/从后台恢复时的复核状态刷新，避免页面保留旧的到期状态；编辑表单不会被轮询覆盖。修正后重新执行 verify，110/110 通过，并重新核对上传归档全部 36 个生产输入。最终 APK 将对应后续修正提交，旧构建不用于交付。
+
+最终云构建：`bcb14e38-cb6c-44b8-9579-da56c49c5558`，源码 `9ec52dde020a524605d5e019f6acd6a12854ff1e`，原项目 `b471d863-d2f8-4935-a344-57b99d0b343c` / `initial512s-team`，包名 `com.aihealth.mvp`，preview/internal/APK，0.1.2 / 3，复用远程原签名配置。命令：`npx eas-cli@latest build -p android --profile preview --non-interactive --no-wait --json`。仅云构建，没有安装 Android Studio/模拟器/完整本地 SDK。
+
+构建页面：https://expo.dev/accounts/initial512s-team/projects/app/builds/bcb14e38-cb6c-44b8-9579-da56c49c5558
+
+最终状态：**FINISHED**，完成时间 2026-10-27 17:28:03（Asia/Shanghai）。
+
+APK 下载：https://expo.dev/artifacts/eas/ZJ0MyaztOauiSn26-568TudSPnauqDNp1NfcSryo81c.apk
+
+交付代码与报告均提交到现有 Git 历史；仅原有 M1-1 真机报告和设备证据仍保持未跟踪状态。没有将真实设备资料纳入本轮提交。
