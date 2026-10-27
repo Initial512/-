@@ -1,0 +1,117 @@
+
+> health-ai-app@0.0.1 verify
+> npm run typecheck && npm run lint && npm test && npm run scan:secrets
+
+
+> health-ai-app@0.0.1 typecheck
+> tsc --noEmit
+
+
+> health-ai-app@0.0.1 lint
+> eslint .
+
+
+> health-ai-app@0.0.1 test
+> node --test --test-isolation=none --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "__tests__/**/*.test.ts"
+
+▶ 视觉请求体
+  ✔ 符合官方 vision 格式：model、user 消息内 text + image_url data URL (6.530959ms)
+  ✔ jsonMode 开启时附带 response_format，且提示词包含 json 字样 (1.639417ms)
+  ✔ 拒绝非法 base64 (1.512917ms)
+✔ 视觉请求体 (10.270167ms)
+▶ DeepSeek 客户端
+  ✔ 成功：URL、鉴权头、内容与 usage 解析 (1.769208ms)
+  ✔ usage 缺失时为 null 而不是报错 (1.690333ms)
+  ✔ HTTP 400 → bad_request (1.861625ms)
+  ✔ HTTP 401 → auth (1.205083ms)
+  ✔ HTTP 402 → insufficient_balance (1.220584ms)
+  ✔ HTTP 422 → invalid_params (1.517708ms)
+  ✔ HTTP 429 → rate_limited (1.371959ms)
+  ✔ HTTP 500 → server (1.451125ms)
+  ✔ HTTP 503 → server (1.220417ms)
+  ✔ 超时：挂起的请求在 timeoutMs 后被中止并分类为 timeout (32.767292ms)
+  ✔ 取消：外部 AbortSignal 中止并分类为 cancelled (12.6585ms)
+  ✔ 断网：fetch 抛 TypeError → network (1.493708ms)
+  ✔ 200 但响应体不是 JSON → response_parse (1.236333ms)
+✔ DeepSeek 客户端 (62.051583ms)
+▶ 识别结果解析（不可信输入校验）
+  ✔ 合法 JSON 通过 (1.708666ms)
+  ✔ 允许 ```json 代码块围栏 (1.463875ms)
+  ✔ 拒绝：非 JSON (1.445625ms)
+  ✔ 拒绝：顶层为数组 (1.2715ms)
+  ✔ 拒绝：缺少 food_items (1.444666ms)
+  ✔ 拒绝：区间不满足 lower<=est<=upper (1.181ms)
+  ✔ 拒绝：负份量 (1.190958ms)
+  ✔ 拒绝：份量为字符串 (1.071583ms)
+  ✔ 拒绝：空名称 (1.426792ms)
+  ✔ 拒绝：布尔字段类型错误 (1.31725ms)
+  ✔ 拒绝：条目过多 (1.234333ms)
+  ✔ 拒绝：超长字符串 (1.061ms)
+✔ 识别结果解析（不可信输入校验） (16.21025ms)
+▶ jobPolicy
+  ✔ 退避时间指数增长并有上限 (1.107958ms)
+  ✔ 可重试错误在上限内进入 retry_wait，达到上限进入 failed_final (1.248125ms)
+  ✔ 401/402 暂停 Key 且不消耗重试次数 (1.048708ms)
+  ✔ 用户取消回到 queued，不计次数 (1.042417ms)
+  ✔ 不可重试错误直接 failed_final (1.200375ms)
+  ✔ 状态迁移白名单 (1.234334ms)
+✔ jobPolicy (7.188208ms)
+▶ statisticsDate
+  ✔ 东八区 04:00 日界：凌晨 03:59 归前一天，04:00 归当天 (1.549959ms)
+  ✔ 日界可配置为 00:00 (1.185667ms)
+✔ statisticsDate (2.798583ms)
+▶ 照片保存与幂等
+  ✔ 照片复制到私有目录并记录 sha256；数据库引用相对路径 (2.813792ms)
+  ✔ 并发连点两次：只生成一条餐食，只保留一个照片文件 (2.013708ms)
+  ✔ 顺序重复提交（含进程重启后重放）同样只生成一条 (2.281125ms)
+  ✔ 不同的拍照操作生成不同餐食 (2.814708ms)
+✔ 照片保存与幂等 (10.055416ms)
+▶ 识别任务调度
+  ✔ 有 Key + 在线：调用一次并保存结构化结果与 token 用量 (2.840042ms)
+  ✔ 无 Key：不发请求，任务保持 queued (2.204583ms)
+  ✔ 离线：保留队列；恢复网络后补做成功 (2.846791ms)
+  ✔ 请求中途断网（fetch 抛错）→ retry_wait，退避到期后重试成功 (3.240833ms)
+  ✔ 无效 Key (401)：暂停自动调用，不消耗次数；替换 Key 后恢复 (2.925833ms)
+  ✔ 持续 429：总共最多 3 次调用后 failed_final (3.121084ms)
+  ✔ 响应超时 → timeout，进入 retry_wait (33.381208ms)
+  ✔ 用户取消正在进行的请求 → 回到 queued，次数不增加 (23.56725ms)
+  ✔ 照片文件丢失：不调用 API，标记 photo_missing / failed_final (3.016709ms)
+  ✔ 模型输出不合规：failed_final + 保存脱敏原文片段，不写结果 (2.756417ms)
+  ✔ 请求进行中删除餐食：晚到结果被丢弃，记录不会复活 (3.988083ms)
+  ✔ 冷启动恢复：中断的 processing 任务重新排队并补做；孤儿照片被清理 (3.636459ms)
+✔ 识别任务调度 (87.941666ms)
+▶ Key 泄露自检
+  ✔ 完整流程（含失败与错误回显）后 SQLite 与日志中均无 Key 原文 (3.238958ms)
+  ✔ 阳性对照：人为写入 Key 时自检能发现 (2.269791ms)
+✔ Key 泄露自检 (5.616ms)
+▶ SQLite 迁移与约束（node:sqlite 实际执行同一套 SQL）
+  ✔ 迁移幂等，外键开启 (2.301875ms)
+  ✔ 路径约束：拒绝目录穿越与私有目录外路径 (7.421292ms)
+  ✔ 同一 clientOpId 只生成一条 Meal / Photo / Job (7.096916ms)
+  ✔ 关闭数据库后重新打开（模拟 App 进程重启）数据仍在，processing 任务被恢复 (3.367ms)
+  ✔ claim 是原子的：同一任务不会被领取两次 (2.818875ms)
+✔ SQLite 迁移与约束（node:sqlite 实际执行同一套 SQL） (23.180375ms)
+▶ API Key 存储（BYOK）
+  ✔ 保存 → 读取 → 替换 → 删除 (1.340583ms)
+  ✔ 保存成功的返回值只包含掩码，不含原文 (1.199458ms)
+  ✔ 格式校验 (1.201625ms)
+  ✔ 非法格式不会写入存储 (1.429667ms)
+✔ API Key 存储（BYOK） (5.307917ms)
+▶ 日志脱敏
+  ✔ redactSecrets 去除 sk- 前缀 Key、Bearer 头、图片 data URL (1.274875ms)
+  ✔ 非 sk- 格式的已登记 Key 也会被精确替换 (1.318834ms)
+✔ 日志脱敏 (2.653583ms)
+ℹ tests 65
+ℹ suites 11
+ℹ pass 65
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 281.677708
+
+> health-ai-app@0.0.1 scan:secrets
+> node scripts/scan-secrets.js
+
+scanned 49 files
+未发现疑似真实 DeepSeek Key

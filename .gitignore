@@ -1,0 +1,23 @@
+# Secrets and local user data (all directories)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.keystore
+*.jks
+credentials.json
+*.apk
+*.aab
+*.ipa
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+photos/
+backups/
+exports/
+node_modules/
+.expo/
+.DS_Store
+.screenshots/

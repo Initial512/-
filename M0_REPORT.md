@@ -1,3 +1,33 @@
+# M0 冻结基线（Mac mini，2026-10-27）
+
+## 当前结论与证据等级
+
+本次在 Mac mini 重新执行 `npm run verify`：exit 0，TypeScript、ESLint、65/65 自动化测试、源码密钥扫描通过。`npx expo-doctor`：exit 0，20/20 通过。日志分别位于 `health-ai-app/docs/evidence/m0-mac-verify.log`、`m0-mac-expo-doctor.log`。Node v24.22.1。原代码提交 `53b65d3`；冻结提交由 Git 标签 `m0-baseline-2026-10-27` 精确定位。
+
+| 能力 | 已确认结果 | 证据与限制 |
+|---|---|---|
+| 自动化质量门禁 | 本轮实际执行通过，65/65 | Node SQLite/文件系统 + 替身网络；不是原生端到端测试 |
+| Expo SDK 兼容性 | 本轮实际执行 20/20 通过 | expo-doctor，不代表设备功能测试 |
+| EAS Android APK 云构建 | 用户确认已成功 | 用户在本轮任务中提供；本轮尚未重建 M0，无历史构建 ID |
+| Android APK 真机测试 | 用户确认已完成 | 未提供机型、系统版本、逐项测试记录；不推断全部 M0 用例通过 |
+| 真实 DeepSeek 图像调用、usage、JSON 模式 | 尚无逐项可核实结果 | 不把“完成 APK 真机测试”扩写为全部 API 能力已验证 |
+| Key 原生存储重启、断网/杀进程补做、权限拒绝、EXIF 剥离 | 自动化相关场景通过；原生逐项结果待补充 | 本轮未操作手机，无新增真机通过声明 |
+
+工作方式固定为 **EAS 云构建**；不安装 Android Studio、Android 模拟器或本地 SDK。下方历史报告中的本地构建指引及旧阻断项已过时，仅保留历史记录。依用户指示冻结工程基线并进入 M1-1；这不表示所有 M0 设备能力均已完成逐项验收。
+
+## Git、安全与依赖审计
+
+- 开始时工作区干净，唯一现有提交 `53b65d3`；未覆盖、丢弃或重置原有修改。
+- 已检查跟踪文件及忽略文件列表：没有已跟踪 `.env`、APK/AAB、签名密钥、SQLite 用户库或餐食照片；当前仅 `node_modules/` 被忽略。源码扫描未发现真实 DeepSeek Key。
+- 根目录与 App 忽略规则覆盖环境变量、密钥、构建产物、用户数据库/照片/备份；EAS 上传也使用相同保护规则。SecureStore / 本地优先架构不变。
+- `npm audit --json` 本轮联网实际执行，exit 1：**4 high / 0 critical**（`expo`、`@expo/cli`、`zod`、`node-forge`；其中两项为传递影响，不是四个独立漏洞）。完整证据：`health-ai-app/docs/evidence/m0-mac-audit.json`。
+- `node-forge <=1.4.0`：GHSA-86w9-cpqp-85rv，RSA 签名验证问题；`zod <4.6.6`：GHSA-mrhx-c7xc-m3w5，超大集合校验可能耗尽内存。Expo CLI 传递依赖受影响；尚未修复。
+- 审计建议包含把 Expo 58 降到 54.0.38 的不兼容变更；**禁止 `npm audit fix --force`**。本轮保持已验证 Expo lockfile，后续单独评估 SDK 兼容补丁并验证构建。
+
+---
+
+# 历史 M0 报告（2026-10-26；状态及指令不代表当前环境）
+
 # M0 技术可行性验证报告
 
 > 日期：2026-10-26 · 代码目录：`health-ai-app/` · 上游：PRD v3.3、TDD v1.0

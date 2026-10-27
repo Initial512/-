@@ -10,3 +10,16 @@ ios/
 .env
 .env.*
 npm-debug.log*
+
+*.pem
+*.key
+*.p12
+credentials.json
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+photos/
+backups/
+exports/
+.DS_Store
