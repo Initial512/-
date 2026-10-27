@@ -73,6 +73,41 @@ CREATE TABLE app_settings (
 );
 `,
   },
+  {
+    version: 2,
+    sql: `
+CREATE TABLE food_items (
+  id TEXT PRIMARY KEY NOT NULL,
+  meal_id TEXT NOT NULL REFERENCES meals(id) ON DELETE RESTRICT,
+  meal_revision INTEGER NOT NULL CHECK (meal_revision >= 1),
+  display_name TEXT NOT NULL CHECK (length(trim(display_name)) > 0),
+  status TEXT NOT NULL CHECK (status IN ('active','needs_confirmation','deleted')),
+  kcal_est REAL NOT NULL CHECK (kcal_est >= 0 AND kcal_est <= 1000000),
+  kcal_low REAL NOT NULL CHECK (kcal_low >= 0 AND kcal_low <= kcal_est),
+  kcal_high REAL NOT NULL CHECK (kcal_high >= kcal_est AND kcal_high <= 1000000),
+  protein_g REAL NOT NULL CHECK (protein_g >= 0 AND protein_g <= 1000000),
+  fat_g REAL NOT NULL CHECK (fat_g >= 0 AND fat_g <= 1000000),
+  carbs_g REAL NOT NULL CHECK (carbs_g >= 0 AND carbs_g <= 1000000),
+  source_kind TEXT NOT NULL CHECK (source_kind IN ('database','recipe_template','ai_fallback')),
+  source_ref TEXT NOT NULL CHECK (length(trim(source_ref)) > 0),
+  source_version TEXT NOT NULL CHECK (length(trim(source_version)) > 0),
+  uncertainty_notes TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_food_items_meal ON food_items(meal_id, meal_revision, status);
+CREATE TABLE nutrition_plans (
+  id TEXT PRIMARY KEY NOT NULL,
+  effective_at INTEGER NOT NULL,
+  confirmed_at INTEGER,
+  kcal_target REAL NOT NULL CHECK (kcal_target > 0 AND kcal_target <= 1000000),
+  protein_g REAL NOT NULL CHECK (protein_g > 0 AND protein_g <= 1000000),
+  fat_g REAL NOT NULL CHECK (fat_g > 0 AND fat_g <= 1000000),
+  carbs_g REAL NOT NULL CHECK (carbs_g > 0 AND carbs_g <= 1000000),
+  method_version TEXT NOT NULL CHECK (length(trim(method_version)) > 0)
+);
+CREATE INDEX idx_nutrition_plans_effective ON nutrition_plans(effective_at);
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

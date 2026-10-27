@@ -1,0 +1,31 @@
+# Secrets and local user data (all directories)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.keystore
+*.jks
+credentials.json
+*.apk
+*.aab
+*.ipa
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+photos/
+backups/
+exports/
+node_modules/
+.expo/
+.DS_Store
+.screenshots/
+
+# EAS resolves ignore rules at the Git repository root in this monorepo.
+**/android/
+**/ios/
+**/dist/
+**/npm-debug.log*
+**/__tests__/
+**/docs/evidence/

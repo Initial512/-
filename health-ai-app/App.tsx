@@ -9,6 +9,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  useColorScheme,
   AppState,
   Image,
   Platform,
@@ -43,6 +45,9 @@ import {
   requeueFailedJob,
   type MealListRow,
 } from './src/infrastructure/persistence/mealRepository.ts';
+
+import { HomeDashboard, type DashboardState } from './src/features/dashboard/HomeDashboard.tsx';
+import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
 
 const TIMEOUT_CHOICES = [60, 30, 2] as const;
 
@@ -79,6 +84,11 @@ function parseResult(json: string | null): FoodRecognition | null {
 }
 
 export default function App() {
+  const dark = useColorScheme() === 'dark';
+  const [screen, setScreen] = useState<'home' | 'tools'>('home');
+  const [dashboard, setDashboard] = useState<DashboardState>({ kind: 'loading' });
+  const refreshVersion = useRef(0);
+  const [initAttempt, setInitAttempt] = useState(0);
   const [deps, setDeps] = useState<AppDeps | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
 
@@ -88,6 +98,7 @@ export default function App() {
   const [pauseReason, setPauseReason] = useState<string | null>(null);
 
   const [pending, setPending] = useState<SubmitPhotoInput | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [submitMsg, setSubmitMsg] = useState<string | null>(null);
   const [permMsg, setPermMsg] = useState<string | null>(null);
 
@@ -107,10 +118,23 @@ export default function App() {
   }, [jsonMode, timeoutSec]);
 
   const refresh = useCallback(async (d: AppDeps) => {
-    setMeals(await listActiveMeals(d.db));
-    setMealCount(await countMeals(d.db));
-    setKeyStatus(await d.keys.status());
-    setPauseReason(await getKeyPauseReason(d.db));
+    const version = ++refreshVersion.current;
+    try {
+      const data = await loadDashboard(d.db, d.now(), d.tzOffsetMin());
+      const records = await listActiveMeals(d.db);
+      const count = await countMeals(d.db);
+      const key = await d.keys.status();
+      const pause = await getKeyPauseReason(d.db);
+      if (version !== refreshVersion.current) return;
+      setDashboard({ kind: 'ready', data });
+      setMeals(records);
+      setMealCount(count);
+      setKeyStatus(key);
+      setPauseReason(pause);
+    } catch {
+      if (version === refreshVersion.current) setDashboard({ kind: 'error' });
+      logger.error('dashboard.load_failed', {});
+    }
   }, []);
 
   const runQueue = useCallback(
@@ -155,7 +179,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [refresh, runQueue]);
+  }, [refresh, runQueue, initAttempt]);
 
   // 回到前台 / 网络恢复时补做（不依赖后台精确定时）
   useEffect(() => {
@@ -182,10 +206,20 @@ export default function App() {
     };
   }, [deps, runQueue]);
 
+  // Observe persisted task transitions/edits and the 04:00 rollover while the home is open.
+  useEffect(() => {
+    if (!deps) return;
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') void refresh(deps);
+    }, running ? 2_000 : 30_000);
+    return () => clearInterval(timer);
+  }, [deps, refresh, running]);
+
   if (initError) {
     return (
       <View style={styles.center}>
-        <Text style={styles.error}>初始化失败：{initError}</Text>
+        <Text style={styles.error}>本地数据库初始化失败，请重试。</Text>
+        <Button label="重试初始化" onPress={() => { setInitError(null); setInitAttempt((n) => n + 1); }} />
       </View>
     );
   }
@@ -241,25 +275,58 @@ export default function App() {
 
   const onSubmit = async (times: number) => {
     if (!pending) return;
+    setSubmitting(true);
     try {
       const results = await Promise.all(Array.from({ length: times }, () => submitPhoto(deps, pending)));
       const created = results.filter((r) => r.created).length;
-      setSubmitMsg(`提交 ${times} 次 → 新建 ${created} 条，其余判为重复（mealId ${results[0]?.mealId.slice(0, 8)}）`);
+      setSubmitMsg(screen === 'home' ? (created ? '照片已保存在本机，识别完成后自动更新。' : '这张照片已经保存。')
+        : `提交 ${times} 次 → 新建 ${created} 条，其余判为重复（mealId ${results[0]?.mealId.slice(0, 8)}）`);
+      if (screen === 'home') setPending(null);
       await refresh(deps);
       void runQueue(deps, 'submitted');
     } catch (e) {
       setSubmitMsg(`保存失败：${e instanceof Error ? e.message : String(e)}`);
-    }
+    } finally { setSubmitting(false); }
   };
 
   const onLeakScan = async () => {
     setLeak(await scanForKeyLeak(deps));
   };
 
+  const onDeleteFromHome = (id: string) => {
+    Alert.alert('删除这条饮食记录？', '记录及关联照片将被删除。', [
+      { text: '保留', style: 'cancel' },
+      { text: '删除', style: 'destructive', onPress: () => {
+        void (async () => {
+          try { await deleteMeal(deps, id); await refresh(deps); }
+          catch { Alert.alert('删除失败', '请重试，或在 AI 与诊断中检查记录状态。'); await refresh(deps); }
+        })();
+      } },
+    ]);
+  };
+
+  const photoComposer = <View style={{ gap: 10 }}>
+    {screen === 'home' && permMsg ? <Text style={styles.notice}>{permMsg}</Text> : null}
+    {pending ? <View style={{ gap: 10 }}>
+      <Image source={{ uri: pending.sourceUri }} style={styles.preview} accessibilityLabel="待保存的照片预览" />
+      <View style={styles.row}>
+        <Button label={submitting ? '正在保存…' : '保存并识别'} onPress={() => { void onSubmit(1); }} disabled={submitting} />
+        {screen === 'tools' ? <Button label="并发提交×2（连点测试）" onPress={() => { void onSubmit(2); }} disabled={submitting} /> : null}
+        <Button label="取消选图" onPress={() => setPending(null)} disabled={submitting} />
+      </View>
+    </View> : null}
+    {submitMsg ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{submitMsg}</Text> : null}
+  </View>;
+
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <StatusBar style="auto" />
-      <Text style={styles.title}>M0 技术验证</Text>
+    <ScrollView style={{ backgroundColor: screen === 'home' ? (dark ? '#142A23' : '#F3F7F2') : '#FFFFFF' }}
+      contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <StatusBar style={screen === 'home' && dark ? 'light' : 'dark'} />
+      {screen === 'home' ? <HomeDashboard state={dashboard} running={running} hasKey={keyStatus.hasKey} online={online}
+        toUri={deps.files.toUri} onCamera={() => { void pick('camera'); }} onLibrary={() => { void pick('library'); }}
+        onTools={() => setScreen('tools')} onRefresh={() => { void refresh(deps); }} onDelete={onDeleteFromHome} composer={photoComposer} /> : <>
+      <Button label="返回首页" onPress={() => { setScreen('home'); void refresh(deps); }} />
+      <Text style={styles.title}>AI 与诊断 · M0 工具</Text>
       <Text style={styles.muted}>
         模型 {DEEPSEEK_VISION_MODEL} · Android API {String(Platform.Version)} · 网络{' '}
         {online === null ? '未知' : online ? '在线' : '离线'} · 本地餐食总数（含已删除）{mealCount}
@@ -296,17 +363,10 @@ export default function App() {
         <Button label="从相册选择" onPress={() => pick('library')} />
       </View>
       {permMsg ? <Text style={styles.muted}>{permMsg}</Text> : null}
-      {pending ? (
-        <View>
-          <Image source={{ uri: pending.sourceUri }} style={styles.preview} accessibilityLabel="待保存的照片预览" />
-          <View style={styles.row}>
-            <Button label="保存并识别" onPress={() => onSubmit(1)} />
-            <Button label="并发提交×2（连点测试）" onPress={() => onSubmit(2)} />
-          </View>
-        </View>
-      ) : null}
-      {submitMsg ? <Text style={styles.muted}>{submitMsg}</Text> : null}
+      </>}
+      {screen === 'tools' ? photoComposer : null}
 
+      {screen === 'tools' ? <>
       <Text style={styles.h2}>3. 识别队列</Text>
       <View style={styles.rowCenter}>
         <Text>JSON 模式 (response_format)</Text>
@@ -426,12 +486,13 @@ export default function App() {
               </Text>
             ))
         : null}
+      </> : null}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingTop: 48, gap: 8 },
+  container: { padding: 20, paddingTop: 56, paddingBottom: 48, gap: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
   title: { fontSize: 22, fontWeight: '700' },
   h2: { fontSize: 17, fontWeight: '600', marginTop: 16 },

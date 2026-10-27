@@ -1,0 +1,69 @@
+import { aggregateDashboard, addNutrients, validNutrients, zeroNutrients,
+  type DashboardData, type DashboardMeal, type Nutrients, type NutritionTarget,
+} from '../../domain/dashboard/dashboard.ts';
+import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
+import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
+import type { SqlDatabase } from './sqlDatabase.ts';
+
+interface MealRow {
+  id: string; captured_at_utc: number; local_tz_offset_min: number; meal_type: string | null;
+  status: string; revision: number; photo_path: string | null; result_json: string | null;
+}
+interface FoodRow {
+  meal_id: string; meal_revision: number; display_name: string; status: string;
+  kcal_est: number; kcal_low: number; kcal_high: number; protein_g: number; fat_g: number; carbs_g: number;
+  source_kind: string; source_ref: string; source_version: string;
+}
+
+/** Single serialized transaction gives a coherent snapshot; no 50-record UI limit. */
+export async function loadDashboard(db: SqlDatabase, now: number, tzOffset: number): Promise<DashboardData> {
+  const date = computeStatisticsDate(now, tzOffset); // same default 04:00 cutoff as submitPhoto
+  let meals: DashboardMeal[] = [];
+  let target: NutritionTarget | null = null;
+  await db.transaction(async (tx) => {
+    const rows = await tx.getAllAsync<MealRow>(
+      `SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.status, m.revision,
+        (SELECT relative_path FROM meal_photos WHERE meal_id=m.id AND status='local_saved' ORDER BY created_at,id LIMIT 1) AS photo_path,
+        (SELECT result_json FROM ai_jobs WHERE meal_id=m.id AND state='completed' ORDER BY updated_at DESC,id LIMIT 1) AS result_json
+       FROM meals m WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date=?
+       ORDER BY captured_at_utc DESC,id`, [date]);
+    const foods = await tx.getAllAsync<FoodRow>(
+      `SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id
+       WHERE m.deleted_at IS NULL AND m.statistics_date=? AND f.status != 'deleted'`, [date]);
+    const grouped = new Map<string, FoodRow[]>();
+    for (const f of foods) grouped.set(f.meal_id, [...(grouped.get(f.meal_id) ?? []), f]);
+    meals = rows.map((m) => {
+      const items = grouped.get(m.id) ?? [];
+      let sum = zeroNutrients();
+      let valid = 0;
+      let incomplete = !items.length;
+      const names: string[] = [];
+      for (const f of items) {
+        const n: Nutrients = { kcal: f.kcal_est, low: f.kcal_low, high: f.kcal_high,
+          protein: f.protein_g, fat: f.fat_g, carbs: f.carbs_g };
+        if (f.status !== 'active' || f.meal_revision !== m.revision || !validNutrients(n)
+          || !['database', 'recipe_template', 'ai_fallback'].includes(f.source_kind)
+          || !f.source_ref.trim() || !f.source_version.trim()) { incomplete = true; continue; }
+        valid++;
+        sum = addNutrients(sum, n);
+        names.push(f.display_name);
+      }
+      if (!names.length && m.result_json) {
+        try {
+          const recognition = parseFoodRecognition(m.result_json);
+          if (recognition.ok) names.push(...recognition.value.food_items.map((f) => f.display_name));
+        } catch { /* Legacy/corrupt recognition is not a nutrition source. */ }
+      }
+      return { id: m.id, capturedAt: m.captured_at_utc, tzOffset: m.local_tz_offset_min,
+        mealType: m.meal_type, status: m.status, photoPath: m.photo_path, names,
+        nutrition: valid ? sum : null, incomplete };
+    });
+    const plan = await tx.getFirstAsync<{
+      kcal_target: number; protein_g: number; fat_g: number; carbs_g: number; method_version: string;
+    }>(`SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL AND confirmed_at<=? AND effective_at<=?
+        ORDER BY effective_at DESC, confirmed_at DESC, id DESC LIMIT 1`, [now, now]);
+    if (plan) target = { kcal: plan.kcal_target, protein: plan.protein_g, fat: plan.fat_g,
+      carbs: plan.carbs_g, methodVersion: plan.method_version };
+  });
+  return aggregateDashboard(date, meals, target);
+}

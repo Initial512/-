@@ -1,0 +1,130 @@
+
+> health-ai-app@0.1.1 verify
+> npm run typecheck && npm run lint && npm test && npm run scan:secrets
+
+
+> health-ai-app@0.1.1 typecheck
+> tsc --noEmit
+
+
+> health-ai-app@0.1.1 lint
+> eslint .
+
+
+> health-ai-app@0.1.1 test
+> node --test --test-isolation=none --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "__tests__/**/*.test.ts"
+
+✔ 首页：无记录为零，目标未设置，不生成示例计划或食品 (5.988625ms)
+✔ 首页：按当前食物快照重新求和，保留内部精度、区间与三大营养素 (3.979417ms)
+✔ 首页：M0 已识别仅有份量，热量保持未知，不按名称猜营养 (3.361291ms)
+✔ 首页：待识别、处理中、重试和失败不计入，即便有旧快照 (4.270541ms)
+✔ 首页：待确认、已删除与过期 revision 食物不累计，部分结果提示不完整 (4.38325ms)
+✔ 首页：修改快照、餐食跨日移动、删除后重查同步，不使用缓存累计 (3.429458ms)
+✔ 首页：按已保存统计日查询，凌晨 04:00 和时区边界正确 (3.150708ms)
+✔ 首页：仅选已确认且已生效的最新目标，未来和草稿不生效 (2.998167ms)
+✔ 首页：同餐多照片/多任务不倍增营养，超过 50 餐仍全部统计 (14.7465ms)
+✔ 首页：SQLite 约束拒绝负值、倒置区间、缺少来源及无效目标 (3.220333ms)
+✔ 首页：纯聚合拒绝 NaN、Infinity、非法区间和未完成餐食，进度截断但不篡改摄入 (1.479041ms)
+✔ 首页：数据库读取错误向上抛出供 UI 显示重试，不回退伪造零摄入 (3.013125ms)
+✔ 迁移：已发布 v1 原样升级 v2，保留餐食和任务，重启幂等 (5.0065ms)
+▶ 视觉请求体
+  ✔ 符合官方 vision 格式：model、user 消息内 text + image_url data URL (1.523417ms)
+  ✔ jsonMode 开启时附带 response_format，且提示词包含 json 字样 (1.366792ms)
+  ✔ 拒绝非法 base64 (1.2665ms)
+✔ 视觉请求体 (4.298917ms)
+▶ DeepSeek 客户端
+  ✔ 成功：URL、鉴权头、内容与 usage 解析 (1.507541ms)
+  ✔ usage 缺失时为 null 而不是报错 (1.295916ms)
+  ✔ HTTP 400 → bad_request (1.62175ms)
+  ✔ HTTP 401 → auth (1.513708ms)
+  ✔ HTTP 402 → insufficient_balance (1.581083ms)
+  ✔ HTTP 422 → invalid_params (1.940042ms)
+  ✔ HTTP 429 → rate_limited (1.242291ms)
+  ✔ HTTP 500 → server (1.454125ms)
+  ✔ HTTP 503 → server (1.326459ms)
+  ✔ 超时：挂起的请求在 timeoutMs 后被中止并分类为 timeout (31.507291ms)
+  ✔ 取消：外部 AbortSignal 中止并分类为 cancelled (12.427791ms)
+  ✔ 断网：fetch 抛 TypeError → network (1.733333ms)
+  ✔ 200 但响应体不是 JSON → response_parse (1.522875ms)
+✔ DeepSeek 客户端 (61.091542ms)
+▶ 识别结果解析（不可信输入校验）
+  ✔ 合法 JSON 通过 (1.531291ms)
+  ✔ 允许 ```json 代码块围栏 (1.437792ms)
+  ✔ 拒绝：非 JSON (1.398958ms)
+  ✔ 拒绝：顶层为数组 (1.437583ms)
+  ✔ 拒绝：缺少 food_items (1.321ms)
+  ✔ 拒绝：区间不满足 lower<=est<=upper (1.389167ms)
+  ✔ 拒绝：负份量 (1.309167ms)
+  ✔ 拒绝：份量为字符串 (1.229375ms)
+  ✔ 拒绝：空名称 (1.2375ms)
+  ✔ 拒绝：布尔字段类型错误 (1.219666ms)
+  ✔ 拒绝：条目过多 (1.311958ms)
+  ✔ 拒绝：超长字符串 (1.241042ms)
+✔ 识别结果解析（不可信输入校验） (16.385083ms)
+▶ jobPolicy
+  ✔ 退避时间指数增长并有上限 (1.270792ms)
+  ✔ 可重试错误在上限内进入 retry_wait，达到上限进入 failed_final (1.295791ms)
+  ✔ 401/402 暂停 Key 且不消耗重试次数 (1.218875ms)
+  ✔ 用户取消回到 queued，不计次数 (1.298625ms)
+  ✔ 不可重试错误直接 failed_final (1.22975ms)
+  ✔ 状态迁移白名单 (1.275083ms)
+✔ jobPolicy (7.725292ms)
+▶ statisticsDate
+  ✔ 东八区 04:00 日界：凌晨 03:59 归前一天，04:00 归当天 (1.371708ms)
+  ✔ 日界可配置为 00:00 (1.227083ms)
+✔ statisticsDate (2.654458ms)
+▶ 照片保存与幂等
+  ✔ 照片复制到私有目录并记录 sha256；数据库引用相对路径 (2.960542ms)
+  ✔ 并发连点两次：只生成一条餐食，只保留一个照片文件 (2.284333ms)
+  ✔ 顺序重复提交（含进程重启后重放）同样只生成一条 (2.763416ms)
+  ✔ 不同的拍照操作生成不同餐食 (3.278292ms)
+✔ 照片保存与幂等 (11.411917ms)
+▶ 识别任务调度
+  ✔ 有 Key + 在线：调用一次并保存结构化结果与 token 用量 (2.793792ms)
+  ✔ 无 Key：不发请求，任务保持 queued (2.437417ms)
+  ✔ 离线：保留队列；恢复网络后补做成功 (2.510708ms)
+  ✔ 请求中途断网（fetch 抛错）→ retry_wait，退避到期后重试成功 (2.842667ms)
+  ✔ 无效 Key (401)：暂停自动调用，不消耗次数；替换 Key 后恢复 (2.81ms)
+  ✔ 持续 429：总共最多 3 次调用后 failed_final (3.197541ms)
+  ✔ 响应超时 → timeout，进入 retry_wait (33.199458ms)
+  ✔ 用户取消正在进行的请求 → 回到 queued，次数不增加 (23.646125ms)
+  ✔ 照片文件丢失：不调用 API，标记 photo_missing / failed_final (3.321167ms)
+  ✔ 模型输出不合规：failed_final + 保存脱敏原文片段，不写结果 (2.796875ms)
+  ✔ 请求进行中删除餐食：晚到结果被丢弃，记录不会复活 (3.89875ms)
+  ✔ 冷启动恢复：中断的 processing 任务重新排队并补做；孤儿照片被清理 (4.270959ms)
+✔ 识别任务调度 (88.087583ms)
+▶ Key 泄露自检
+  ✔ 完整流程（含失败与错误回显）后 SQLite 与日志中均无 Key 原文 (2.840625ms)
+  ✔ 阳性对照：人为写入 Key 时自检能发现 (1.954583ms)
+✔ Key 泄露自检 (4.873792ms)
+▶ SQLite 迁移与约束（node:sqlite 实际执行同一套 SQL）
+  ✔ 迁移幂等，外键开启 (2.613083ms)
+  ✔ 路径约束：拒绝目录穿越与私有目录外路径 (2.550708ms)
+  ✔ 同一 clientOpId 只生成一条 Meal / Photo / Job (2.791792ms)
+  ✔ 关闭数据库后重新打开（模拟 App 进程重启）数据仍在，processing 任务被恢复 (3.424333ms)
+  ✔ claim 是原子的：同一任务不会被领取两次 (2.660708ms)
+✔ SQLite 迁移与约束（node:sqlite 实际执行同一套 SQL） (14.173542ms)
+▶ API Key 存储（BYOK）
+  ✔ 保存 → 读取 → 替换 → 删除 (1.364125ms)
+  ✔ 保存成功的返回值只包含掩码，不含原文 (1.225083ms)
+  ✔ 格式校验 (1.285459ms)
+  ✔ 非法格式不会写入存储 (1.266333ms)
+✔ API Key 存储（BYOK） (5.24225ms)
+▶ 日志脱敏
+  ✔ redactSecrets 去除 sk- 前缀 Key、Bearer 头、图片 data URL (1.32825ms)
+  ✔ 非 sk- 格式的已登记 Key 也会被精确替换 (1.332ms)
+✔ 日志脱敏 (2.725875ms)
+ℹ tests 78
+ℹ suites 11
+ℹ pass 78
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 316.263042
+
+> health-ai-app@0.1.1 scan:secrets
+> node scripts/scan-secrets.js
+
+scanned 58 files
+未发现疑似真实 DeepSeek Key

@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "AI健康管理 M0",
+    "name": "AI健康管理",
     "slug": "app",
-    "version": "0.0.1",
+    "version": "0.1.1",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "android": {
@@ -14,7 +14,8 @@
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ],
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "versionCode": 2
     },
     "ios": {
       "bundleIdentifier": "com.aihealth.mvp",
