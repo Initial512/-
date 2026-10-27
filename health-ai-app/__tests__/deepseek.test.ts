@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { callDeepSeekChat } from '../src/infrastructure/deepseek/client.ts';
+import { DEEPSEEK_CHAT_COMPLETIONS_URL } from '../src/infrastructure/deepseek/config.ts';
+import { parseFoodRecognition, stripCodeFence } from '../src/infrastructure/deepseek/foodRecognition.ts';
+import { buildVisionRequestBody } from '../src/infrastructure/deepseek/visionRequest.ts';
+import { TEST_KEY, VALID_RECOGNITION, fakeFetch, hangUntilAborted, okCompletion } from './helpers/nodeAdapters.ts';
+
+const body = () => buildVisionRequestBody({ base64Jpeg: 'QUJDRA==', jsonMode: false });
+
+describe('视觉请求体', () => {
+  test('符合官方 vision 格式：model、user 消息内 text + image_url data URL', () => {
+    const b = body() as unknown as {
+      model: string;
+      messages: { role: string; content: unknown }[];
+      thinking: unknown;
+      response_format?: unknown;
+      stream: boolean;
+    };
+    assert.equal(b.model, 'deepseek-flash');
+    assert.equal(b.stream, false);
+    assert.deepEqual(b.thinking, { type: 'disabled' });
+    assert.equal(b.response_format, undefined);
+    const [sys, user] = b.messages;
+    assert.equal(sys?.role, 'system');
+    assert.equal(typeof sys?.content, 'string', 'system 消息不能带图片');
+    assert.equal(user?.role, 'user');
+    const parts = user?.content as { type: string; image_url?: { url: string } }[];
+    assert.equal(parts[0]?.type, 'text');
+    assert.equal(parts[1]?.type, 'image_url');
+    assert.equal(parts[1]?.image_url?.url, 'data:image/jpeg;base64,QUJDRA==');
+  });
+
+  test('jsonMode 开启时附带 response_format，且提示词包含 json 字样', () => {
+    const b = buildVisionRequestBody({ base64Jpeg: 'QUJDRA==', jsonMode: true });
+    assert.deepEqual(b.response_format, { type: 'json_object' });
+    assert.match(JSON.stringify(b.messages), /json/i);
+  });
+
+  test('拒绝非法 base64', () => {
+    assert.throws(() => buildVisionRequestBody({ base64Jpeg: 'not base64!', jsonMode: false }));
+  });
+});
+
+describe('DeepSeek 客户端', () => {
+  test('成功：URL、鉴权头、内容与 usage 解析', async () => {
+    const ff = fakeFetch(async () => okCompletion(VALID_RECOGNITION));
+    const r = await callDeepSeekChat({ apiKey: TEST_KEY, body: body(), fetchImpl: ff.fetchImpl });
+    assert.ok(r.ok);
+    assert.equal(ff.calls[0]?.url, DEEPSEEK_CHAT_COMPLETIONS_URL);
+    assert.equal(ff.calls[0]?.headers.Authorization, `Bearer ${TEST_KEY}`);
+    assert.equal(r.model, 'deepseek-flash');
+    assert.equal(r.finishReason, 'stop');
+    assert.equal(r.usage?.totalTokens, 952);
+    assert.equal(r.usage?.promptTokens, 812);
+    assert.ok(!JSON.stringify(r).includes(TEST_KEY), '结果对象不得包含 Key');
+  });
+
+  test('usage 缺失时为 null 而不是报错', async () => {
+    const ff = fakeFetch(async () => ({
+      status: 200,
+      body: JSON.stringify({ choices: [{ message: { content: '{}' }, finish_reason: 'stop' }] }),
+    }));
+    const r = await callDeepSeekChat({ apiKey: TEST_KEY, body: body(), fetchImpl: ff.fetchImpl });
+    assert.ok(r.ok);
+    assert.equal(r.usage, null);
+  });
+
+  const cases: [number, string][] = [
+    [400, 'bad_request'],
+    [401, 'auth'],
+    [402, 'insufficient_balance'],
+    [422, 'invalid_params'],
+    [429, 'rate_limited'],
+    [500, 'server'],
+    [503, 'server'],
+  ];
+  for (const [status, cls] of cases) {
+    test(`HTTP ${status} → ${cls}`, async () => {
+      const ff = fakeFetch(async () => ({
+        status,
+        body: JSON.stringify({ error: { message: `Authentication Fails, your api key: ${TEST_KEY} is invalid` } }),
+      }));
+      const r = await callDeepSeekChat({ apiKey: TEST_KEY, body: body(), fetchImpl: ff.fetchImpl });
+      assert.equal(r.ok, false);
+      if (r.ok) return;
+      assert.equal(r.errorClass, cls);
+      assert.equal(r.httpStatus, status);
+      assert.ok(!r.message.includes(TEST_KEY), '错误信息必须脱敏');
+    });
+  }
+
+  test('超时：挂起的请求在 timeoutMs 后被中止并分类为 timeout', async () => {
+    const ff = fakeFetch(async (_c, signal) => hangUntilAborted(signal));
+    const r = await callDeepSeekChat({ apiKey: TEST_KEY, body: body(), fetchImpl: ff.fetchImpl, timeoutMs: 30 });
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.equal(r.errorClass, 'timeout');
+  });
+
+  test('取消：外部 AbortSignal 中止并分类为 cancelled', async () => {
+    const ff = fakeFetch(async (_c, signal) => hangUntilAborted(signal));
+    const ac = new AbortController();
+    setTimeout(() => ac.abort(), 10);
+    const r = await callDeepSeekChat({ apiKey: TEST_KEY, body: body(), fetchImpl: ff.fetchImpl, signal: ac.signal });
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.equal(r.errorClass, 'cancelled');
+  });
+
+  test('断网：fetch 抛 TypeError → network', async () => {
+    const ff = fakeFetch(async () => {
+      throw new TypeError('Network request failed');
+    });
+    const r = await callDeepSeekChat({ apiKey: TEST_KEY, body: body(), fetchImpl: ff.fetchImpl });
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.equal(r.errorClass, 'network');
+  });
+
+  test('200 但响应体不是 JSON → response_parse', async () => {
+    const ff = fakeFetch(async () => ({ status: 200, body: '<html>gateway</html>' }));
+    const r = await callDeepSeekChat({ apiKey: TEST_KEY, body: body(), fetchImpl: ff.fetchImpl });
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.equal(r.errorClass, 'response_parse');
+  });
+});
+
+describe('识别结果解析（不可信输入校验）', () => {
+  test('合法 JSON 通过', () => {
+    const r = parseFoodRecognition(VALID_RECOGNITION);
+    assert.ok(r.ok);
+    if (r.ok) assert.equal(r.value.food_items[0]?.display_name, '米饭');
+  });
+
+  test('允许 ```json 代码块围栏', () => {
+    assert.equal(stripCodeFence('```json\n{"a":1}\n```'), '{"a":1}');
+    assert.ok(parseFoodRecognition('```json\n' + VALID_RECOGNITION + '\n```').ok);
+  });
+
+  const mutate = (fn: (o: Record<string, unknown>) => void): string => {
+    const o = JSON.parse(VALID_RECOGNITION) as Record<string, unknown>;
+    fn(o);
+    return JSON.stringify(o);
+  };
+  const item0 = (o: Record<string, unknown>) => (o.food_items as Record<string, unknown>[])[0]!;
+
+  const bad: [string, string][] = [
+    ['非 JSON', '这是一份米饭'],
+    ['顶层为数组', '[]'],
+    ['缺少 food_items', mutate((o) => delete o.food_items)],
+    ['区间不满足 lower<=est<=upper', mutate((o) => (item0(o).portion_lower_g = 300))],
+    ['负份量', mutate((o) => (item0(o).estimated_portion_g = -1))],
+    ['份量为字符串', mutate((o) => (item0(o).estimated_portion_g = '150'))],
+    ['空名称', mutate((o) => (item0(o).display_name = ' '))],
+    ['布尔字段类型错误', mutate((o) => (o.unreliable_image = 'false'))],
+    ['条目过多', mutate((o) => (o.food_items = Array.from({ length: 21 }, () => item0(o))))],
+    ['超长字符串', mutate((o) => (item0(o).visual_evidence = 'x'.repeat(201)))],
+  ];
+  for (const [name, content] of bad) {
+    test(`拒绝：${name}`, () => {
+      assert.equal(parseFoodRecognition(content).ok, false);
+    });
+  }
+});

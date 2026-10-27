@@ -1,0 +1,248 @@
+/**
+ * 测试专用适配器：用 Node 内置 node:sqlite / fs / crypto 实现与 App 相同的接口，
+ * 使仓储、事务、幂等与恢复逻辑在真实 SQLite 引擎上执行。
+ */
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+import type { AppDeps, PreparedImageLike } from '../../src/application/deps.ts';
+import type { FetchLike } from '../../src/infrastructure/deepseek/client.ts';
+import { migrate } from '../../src/infrastructure/persistence/migrations.ts';
+import {
+  createSerializedDatabase,
+  type SqlDatabase,
+  type SqlExecutor,
+  type SqlValue,
+} from '../../src/infrastructure/persistence/sqlDatabase.ts';
+import { PHOTO_DIR, type FileOps } from '../../src/infrastructure/photos/photoStore.ts';
+import { createApiKeyStore, type SecretStorage } from '../../src/infrastructure/secrets/apiKeyStore.ts';
+
+export function makeTempDir(prefix: string): { dir: string; cleanup: () => void } {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  return {
+    dir,
+    // Windows 上 SQLite WAL 句柄释放可能稍有延迟，重试删除临时目录
+    cleanup: () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }),
+  };
+}
+
+export interface NodeDb {
+  db: SqlDatabase;
+  close: () => void;
+}
+
+export async function openNodeDb(path: string): Promise<NodeDb> {
+  const raw = new DatabaseSync(path);
+  const exec: SqlExecutor = {
+    execAsync: async (sql) => {
+      raw.exec(sql);
+    },
+    runAsync: async (sql, params: SqlValue[] = []) => {
+      const r = raw.prepare(sql).run(...params);
+      return { changes: Number(r.changes) };
+    },
+    getFirstAsync: async <T>(sql: string, params: SqlValue[] = []) =>
+      (raw.prepare(sql).get(...params) as T | undefined) ?? null,
+    getAllAsync: async <T>(sql: string, params: SqlValue[] = []) => raw.prepare(sql).all(...params) as T[],
+  };
+  const db = createSerializedDatabase(exec);
+  await migrate(db);
+  return { db, close: () => raw.close() };
+}
+
+export function nodeFileOps(root: string): FileOps {
+  const abs = (rel: string) => {
+    if (rel.includes('..')) throw new Error('非法路径');
+    return join(root, ...rel.split('/'));
+  };
+  return {
+    async copyIn(sourceUri, rel) {
+      await mkdir(dirname(abs(rel)), { recursive: true });
+      await copyFile(sourceUri, abs(rel));
+    },
+    async move(from, to) {
+      await mkdir(dirname(abs(to)), { recursive: true });
+      await rename(abs(from), abs(to));
+    },
+    async exists(rel) {
+      try {
+        await stat(abs(rel));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async size(rel) {
+      return (await stat(abs(rel))).size;
+    },
+    async sha256(rel) {
+      return createHash('sha256').update(await readFile(abs(rel))).digest('hex');
+    },
+    async remove(rel) {
+      await rm(abs(rel), { force: true });
+    },
+    async listPhotos() {
+      try {
+        const entries = await readdir(join(root, PHOTO_DIR), { withFileTypes: true });
+        return entries.filter((e) => e.isFile()).map((e) => `${PHOTO_DIR}/${e.name}`);
+      } catch {
+        return [];
+      }
+    },
+    toUri(rel) {
+      return abs(rel);
+    },
+  };
+}
+
+export function memorySecretStorage(): SecretStorage & { dump: () => Map<string, string> } {
+  const m = new Map<string, string>();
+  return {
+    getItemAsync: async (k) => m.get(k) ?? null,
+    setItemAsync: async (k, v) => {
+      m.set(k, v);
+    },
+    deleteItemAsync: async (k) => {
+      m.delete(k);
+    },
+    dump: () => m,
+  };
+}
+
+/** 写一张“照片”到临时位置，模拟相册/相机缓存中的源文件 */
+export async function writeFakePhoto(dir: string, name: string, bytes = 2048): Promise<string> {
+  const p = join(dir, name);
+  const buf = Buffer.alloc(bytes);
+  // JPEG SOI 头 + 随机内容，内容本身不会被解码（压缩步骤在测试中被替身替换）
+  buf[0] = 0xff;
+  buf[1] = 0xd8;
+  for (let i = 2; i < bytes; i++) buf[i] = (i * 31) % 251;
+  await writeFile(p, buf);
+  return p;
+}
+
+export interface FakeFetchCall {
+  url: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+export type FakeResponder = (call: FakeFetchCall, signal: AbortSignal) => Promise<{ status: number; body: string }>;
+
+export function fakeFetch(responder: FakeResponder): { fetchImpl: FetchLike; calls: FakeFetchCall[] } {
+  const calls: FakeFetchCall[] = [];
+  const fetchImpl: FetchLike = async (url, init) => {
+    const call = { url, headers: init.headers, body: JSON.parse(init.body) as unknown };
+    calls.push(call);
+    const r = await responder(call, init.signal);
+    return { status: r.status, text: async () => r.body };
+  };
+  return { fetchImpl, calls };
+}
+
+export function okCompletion(content: string, usage = { prompt_tokens: 812, completion_tokens: 140, total_tokens: 952 }) {
+  return {
+    status: 200,
+    body: JSON.stringify({
+      id: 'cmpl-test',
+      object: 'chat.completion',
+      model: 'deepseek-flash',
+      choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+      usage,
+    }),
+  };
+}
+
+export const VALID_RECOGNITION = JSON.stringify({
+  food_items: [
+    {
+      display_name: '米饭',
+      visual_evidence: '白色米饭，位于餐盘左侧',
+      estimated_portion_g: 150,
+      portion_lower_g: 110,
+      portion_upper_g: 200,
+      preparation: '熟制',
+      possible_hidden_ingredients: [],
+      needs_user_confirmation: false,
+    },
+  ],
+  shared_plate_or_portion_ambiguous: false,
+  unreliable_image: false,
+  uncertainty_notes: ['缺乏可验证的尺寸参照'],
+});
+
+/** 永不返回、直到被 abort 才 reject 的响应（模拟超时/挂起） */
+export function hangUntilAborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('The operation was aborted')), { once: true });
+  });
+}
+
+export const TEST_KEY = 'sk-test0000000000000000000000000001';
+
+export interface TestEnv {
+  deps: AppDeps;
+  nodeDb: NodeDb;
+  dbPath: string;
+  root: string;
+  srcDir: string;
+  clock: { t: number };
+  online: { v: boolean };
+  secrets: ReturnType<typeof memorySecretStorage>;
+  calls: FakeFetchCall[];
+  setResponder: (r: FakeResponder) => void;
+  cleanup: () => void;
+}
+
+export async function makeEnv(): Promise<TestEnv> {
+  const tmp = makeTempDir('m0-');
+  const root = join(tmp.dir, 'documents');
+  const srcDir = join(tmp.dir, 'picker-cache');
+  await mkdir(root, { recursive: true });
+  await mkdir(srcDir, { recursive: true });
+  const dbPath = join(tmp.dir, 'health_data.sqlite');
+  const nodeDb = await openNodeDb(dbPath);
+  const clock = { t: Date.UTC(2026, 9, 26, 4, 30) };
+  const online = { v: true };
+  const secrets = memorySecretStorage();
+  let responder: FakeResponder = async () => okCompletion(VALID_RECOGNITION);
+  const ff = fakeFetch((c, s) => responder(c, s));
+  let seq = 0;
+  const deps: AppDeps = {
+    db: nodeDb.db,
+    files: nodeFileOps(root),
+    keys: createApiKeyStore(secrets),
+    newId: () => `id-${String(++seq).padStart(8, '0')}`,
+    now: () => clock.t,
+    tzOffsetMin: () => 480,
+    isOnline: async () => online.v,
+    prepareImage: async (): Promise<PreparedImageLike> => ({ base64: 'QUJDRA==', width: 1280, height: 960 }),
+    fetchImpl: ff.fetchImpl,
+  };
+  return {
+    deps,
+    nodeDb,
+    dbPath,
+    root,
+    srcDir,
+    clock,
+    online,
+    secrets,
+    calls: ff.calls,
+    setResponder: (r) => {
+      responder = r;
+    },
+    cleanup: () => {
+      try {
+        nodeDb.close();
+      } catch {
+        // 已关闭
+      }
+      tmp.cleanup();
+    },
+  };
+}

@@ -1,0 +1,279 @@
+# AI 个人健康管理 App — MVP 1.0 技术设计（TDD）
+
+> **版本**：TDD v1.0 · 2026-10-26  
+> **上游需求基线**：`AI健康管理App_MVP1.0_完整PRD_v3.3.md`（32 项已确认决策）  
+> **状态**：设计完成，未进行实际设备运行、真实 API 调用或 APK 构建  
+> **实现优先级**：M0 真机可行性验证 → M1 本地闭环 → M2 AI 营养闭环 → M3 安全与稳定 → M4 内测  
+> **技术决策优先级**：PRD 已确认决策 > 本技术设计默认实现 > 开发 Agent 的局部选择。
+
+## 0. 执行结论
+
+1. 使用 React Native + Expo + TypeScript + Expo Router；Android 首发，iOS 留出适配边界。
+2. **不建设业务后端**：用户输入自己的 DeepSeek API Key，手机直接通过 HTTPS 请求 DeepSeek，调用费用由用户承担。
+3. **本地优先**：个人资料、照片、餐食、体重、报告、任务队列保存在设备；密钥使用 `expo-secure-store`，不能进入 SQLite/日志/备份。
+4. DeepSeek 图像入口：官方 `deepseek-flash`，`POST https://api.deepseek.com/chat/completions`，`messages[].content` 由文字块及 `image_url`（base64 data URL）组成。**必须在真机进行真实图片测试后才确认可行性。**
+5. DeepSeek 负责食物理解、可见份量线索和反馈；SQLite 预置营养数据库及 TypeScript 确定性引擎负责主要营养计算。AI 仅对缺失数据兜底，且可拒绝不可靠估算。
+6. 后台任务依赖本地持久化队列及 Expo BackgroundTask 的**尽力执行**；前台启动/恢复时补做，不承诺 App 关闭时精确准时执行。
+7. 允许单餐多图增量识别，按实体食物合并，疑似重复先确认，**待确认不入账**。
+8. 所有营养信息标记为“估算摄入”，不是经过称重或确认吃完的实际摄入。
+
+## 1. 项目与依赖
+
+### 1.1 建议技术栈
+
+| 范畴 | 技术 | 边界与备注 |
+|---|---|---|
+| 前端 | React Native + Expo + TypeScript | 从官方模板新建，记录确切 SDK 版本并锁定依赖 |
+| 路由 | Expo Router | 首页/记录/趋势/报告/我的；引导页独立堆栈 |
+| 本地关系存储 | `expo-sqlite` | WAL、外键、显式迁移；普通 SQLite 默认不加密 |
+| Key | `expo-secure-store` | 保存用户 DeepSeek Key；异常卸载、恢复后引导重新输入 |
+| 图片 | `expo-camera`、`expo-image-picker`、`expo-file-system`、`expo-image-manipulator` | 权限最小化，图片先落盘、再压缩上传；保留原始本地版本与引用关系 |
+| 后台任务 | `expo-background-task`、`expo-task-manager` | Android WorkManager 系统调度，不能保证准时或永久运行 |
+| 网络 | 原生 `fetch` + AbortController | 避免引入不必要 HTTP 依赖；受控超时、大小限制 |
+| 响应校验 | Zod（推荐） | 模型输出不可信，严禁无校验写入 |
+| 单元测试 | Jest 或 Vitest（在当前 Expo SDK 下验证兼容性） | 领域计算、状态机、去重规则、日期边界 |
+| 真机端到端 | Maestro（候选） | 优先真实 Android 真机，模拟器辅测 |
+| 离线数据 | 预置 `nutrition_catalog.sqlite` | 500–1000 个获许可有效条目，另维护来源台账 |
+| 评测 | 单独 Python CLI 工程 | 公开数据与自建称重数据，测试集不放 APK |
+
+依赖应使用 `npx expo install <package>` 安装与 Expo SDK 匹配的版本；新增库必须审核许可证、原生依赖和构建影响。不要盲目固定本设计文档生成时的最新依赖版本。
+
+### 1.2 推荐代码结构
+
+```text
+health-ai-app/
+  app/                      # Expo Router 页面（route only）
+    (onboarding)/           # 欢迎、Key、基础建档
+    (tabs)/                 # 首页、记录、趋势、报告、我的
+    meal/[id].tsx
+  src/
+    domain/                 # 无 UI 的纯业务逻辑、类型、计算及状态机
+      nutrition/
+      meals/
+      reports/
+      time/
+    application/            # 用例、任务调度、事务协调
+    infrastructure/
+      deepseek/             # API adapter、schema parser、error classifier
+      persistence/          # SQLite schema、migrations、repository
+      nutrition-catalog/    # 只读营养库查询
+      photos/               # 保存/压缩/哈希/EXIF 清理
+      secrets/              # SecureStore
+      scheduling/           # 背景触发器
+      backup/               # 加密归档与验证
+    features/               # 页面状态和 UI 组件
+    design-system/          # 设计 token、组件、排版
+    shared/
+  assets/catalog/           # 许可审计后的营养库构建产物
+  evaluation/               # Python/CSV，测试数据与结果（不得包含敏感真实用户数据）
+  docs/                     # PRD、TDD、ADR、验收报告
+  __tests__/
+```
+
+## 2. 关键数据流
+
+```mermaid
+flowchart TD
+    A[用户拍照/选图] --> B[复制至 App 私有目录并持久化照片]
+    B --> C[SQLite 事务创建 Meal/Photo/AIJob]
+    C --> D{网络与有效 Key?}
+    D -- 否 --> E[排队等待恢复]
+    E --> D
+    D -- 是 --> F[读取 SecureStore Key，压缩发送图像到 DeepSeek]
+    F --> G{网络/模型请求结果}
+    G -- 可重试 --> H[有限次退避，记录下次时间]
+    H --> E
+    G -- 永久失败 --> I[保留照片和待处理状态]
+    G -- 成功 --> J[结构化校验、食物项与份量线索]
+    J --> K[本地营养匹配/模板修正/AI兜底]
+    K --> L{新增、重复、待确认?}
+    L -- 待确认 --> M[不计入摄入，用户轻量确认]
+    L -- 有效 --> N[事务提交食物项/餐食汇总]
+    N --> O[增加数据版本，标记日报过期]
+```
+
+关键边界：图像发送给 DeepSeek 属于用户知情的第三方数据传输；不向我们自有服务器同步健康历史。
+
+## 3. DeepSeek Adapter 设计
+
+### 3.1 API 契约（官方文档已核查；真机 PoC 仍待执行）
+
+- URL：`https://api.deepseek.com/chat/completions`。
+- Model：`deepseek-flash`（做成可配置的常量；启动时验证模型实际视觉能力，避免旧别名误用）。
+- 鉴权：`Authorization: Bearer <用户 API Key>`，运行时从 SecureStore 加载，**不进入日志/异常堆栈/持久化 job payload**。
+- 消息：用户消息的 `content` 数组，包含 `{"type":"text","text":"..."}` 与 `{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,..."}}`。
+- 可用图像：JPEG、PNG、GIF、WebP；图片会消耗 Token；官方描述内联请求总大小 48 MiB、单张内联图片最大 32 MiB。设计自己的更低阈值并压缩到合适分辨率，以降低带宽、内存与费用。
+- 不上传私人相册 EXIF 定位信息；上传前进行转换/剥离元数据，保留必要图片信息供识别。
+- 不能把文本调用成功当作视觉支持验证。M0 必须使用**真实用户授权的非敏感测试图片**完成最小视觉测试。
+
+### 3.2 PoC 目标结构化 JSON（本地校验协议，不等同模型官方保证的 JSON Schema 约束）
+
+```json
+{
+  "food_items": [
+    {
+      "display_name": "米饭",
+      "visual_evidence": "白色米饭，位于餐盘左侧",
+      "estimated_portion_g": 150,
+      "portion_lower_g": 110,
+      "portion_upper_g": 200,
+      "preparation": "熟制",
+      "possible_hidden_ingredients": [],
+      "needs_user_confirmation": false
+    }
+  ],
+  "shared_plate_or_portion_ambiguous": false,
+  "unreliable_image": false,
+  "uncertainty_notes": ["缺乏可验证的尺寸参照"]
+}
+```
+
+要求：Zod 强类型校验，条目数组长度限制、字符串长度限制、单位统一、正数与区间约束、`lower <= estimate <= upper`；在生成营养值前应先判定结果是否可信。JSON 解析失败仅限次数地修复，不允许把无法解析的结果当作成功。模型返回内容属于不可信输入，需防止图像中的指令覆盖系统规则。
+
+### 3.3 错误分类
+
+| 类型 | 处理方式 |
+|---|---|
+| 断网 / 超时 / 429 / 部分 5xx | 在网络及退避条件允许时重试；总尝试次数初定 3 次（首次 + 2 次） |
+| 401/403、账户余额或额度限制 | 暂停该 Key 的自动重试，提示用户修复，不产生无限调用 |
+| 不支持模型/视觉请求、400 格式问题 | 标记需要开发修复或更新模型配置；不盲目重试 |
+| 照片损坏 / 严重模糊 / 无食物 | 不反复请求；保留待处理记录，支持重拍 |
+| 已调用但响应丢失 | 本地可能无法确认是否产生计费；有限重试并记录费用风险，不得声称零成本 |
+| 结构化格式失败 / 低置信度 | 有限修复或转为待确认/拒绝估算，不写假营养值 |
+
+## 4. SQLite 持久化设计
+
+### 4.1 两个数据库
+
+- `health_data.sqlite`：用户独有数据，可编辑；包含基础档案、营养目标、餐食、照片、FoodItem、证据关联、任务、体重、日报、版本及设置。
+- `nutrition_catalog.sqlite`：只读标准营养数据，随 APK 发版；含食品、别名、每 100g 营养、加工状态、菜谱、数据来源和许可证。更新时保留历史快照及营养数值。
+
+### 4.2 关键表和约束
+
+| 表 | 关键字段 | 必须约束 |
+|---|---|---|
+| `health_profiles` | `id`, `age`, `height_cm`, `activity_level`, `goal`, `updated_at` | 校验身体参数合理范围，敏感字段最小化 |
+| `nutrition_plans` | `id`, `effective_at`, `kcal_target`, `method_version`, `confirmed_at` | 新目标必须经用户确认生效 |
+| `weight_records` | `id`, `measured_at`, `weight_kg` | 正数、更新时间与原始时间分离 |
+| `meals` | `id`, `captured_at_utc`, `local_timezone`, `statistics_date`, `meal_type`, `status`, `revision` | UTC 实际时刻和统计日分离；revision 单调递增 |
+| `meal_photos` | `id`, `meal_id`, `relative_path`, `sha256`, `phash`, `status` | 目录内路径，图片缺失时不伪称完成 |
+| `food_items` | `id`, `meal_id`, `food_ref`, `portion_est_g`, `kcal_est`, `kcal_low`, `kcal_high`, `source_kind`, `source_version`, `status` | 非负，合法边界，来源必填，当前有效才计入 |
+| `photo_food_evidence` | `photo_id`, `food_item_id`, `relation`, `reason` | 外键，唯一关系，删除时避免错误级联 |
+| `ai_jobs` | `id`, `idempotency_key`, `kind`, `target_id`, `state`, `attempts`, `next_attempt_at`, `locked_at`, `last_error_class` | `idempotency_key` 唯一；持久化并发锁及重启恢复 |
+| `daily_reports` | `id`, `statistics_date`, `input_revision`, `status`, `content`, `generated_at` | 同统计日同版本不重复生成、过期标记 |
+| `app_settings` | `key`, `value` | 参数校验、时区与凌晨日期界线 |
+
+设计规范：
+- 使用 `PRAGMA foreign_keys=ON`、迁移版本表，关联写入用事务；关键查询添加必要索引。
+- SQLite 与文件系统不能共享数据库事务：图片**先写入临时目录 → 校验/原子改名 → 数据库事务引用该路径**，启动时做孤儿文件/失效引用修复。不得先在数据库里标记图片成功再复制文件。
+- 任务结果提交时检查 `meal.deleted_at IS NULL`、预期 revision/处理状态，避免用户删除后晚到响应使记录复活。
+- 本地幂等是同一拍照操作只生成一个餐食；无法避免 DeepSeek 收到重复请求并产生多次费用，因此设置重试上限。
+- 禁止使用用户 Key 做数据库主键或用户 ID。
+
+### 4.3 Meal / Job 状态机
+
+- 照片：`local_saved -> queued -> processing -> completed`。
+- 重试：`processing -> retry_wait -> queued`。
+- 用户确认：`processing -> needs_confirmation -> completed`（仅确认有效食物项后计入）。
+- 最终失败：`processing -> failed_final`（保留图片，可由用户主动重新提交新任务）。
+- 用户删除：`* -> cancelled`，此后晚到响应不可改变有效统计。
+- `processing` 超过租约超时且应用重启后，可恢复为队列等待；失败情况按错误类型处理。
+
+## 5. 营养引擎边界
+
+1. DeepSeek 输出**候选食物、烹饪方式、份量线索**，不直接视为可信摄入事实。
+2. 先标准化食品名称，区分生熟/可食部/单位；匹配 `foods` 或 `recipe_templates`。
+3. 复杂中餐遵循 `模板优先 -> 有证据的差异修正 -> 食材拆解 -> 标记 AI 兜底 -> 拒绝无依据的估算`。
+4. 模板已包含的油、花生、酱汁不能二次相加；不可见用油不能擅自视为 0。
+5. 单项中心热量一般按 `portion_g / 100 × kcal_per_100g`，确保输入食品状态正确；存储精度高于展示，展示 `约 N kcal`。
+6. 热量估算范围来自重量与配料的不确定性，在校准集上评测覆盖率与宽度；**未做实测校准前，不标识统计学置信区间**。
+7. 补拍合并基于 `FoodItem` 实体关联，绝不可只按菜名判重。食物修正必须重新计算餐食总量，不在旧汇总上无限加减。
+8. 餐食、日报统一按数据版本刷新；修改历史记录默认不修改营养库升级前的数值快照。
+9. 保留 `nutrition_source`, `source_version`, `estimated_intake=true`, `evidence` 等可审计字段。
+
+## 6. 时间、报告和 28 天复核
+
+- 用户自定义餐次区间、凌晨统计日截止时间；默认参数仅为可更改的产品先验。
+- 拍照时间为主要归属依据，解析 EXIF 时仅读取需要的时间字段；不以 API 完成时刻作为进餐时刻。
+- 日报触发：系统后台尽力执行 + 用户进入前台后扫描过期/缺失统计日补做；当天未识别餐食显示为数据不完整。
+- 报告幂等键可使用 `statistics_date + data_revision + prompt_version`；晚到夜宵或修改餐食会标记旧报告 `stale`。
+- 28 天复核只产生**建议草稿**，由用户明确确认后才更新营养目标；体重样本不足不自动调整。
+
+## 7. 数据安全与备份
+
+- `expo-secure-store` 保存用户 Key；在恢复/重装/Keystore 不可用时要求重新输入。Key 不出现在普通日志、异常追踪、SQLite 或备份。
+- 原始食物图片存 App 私有目录；发送前转换图像、清除 EXIF 定位等无关元数据；数据传给 DeepSeek 前进行清楚告知。
+- 不建立自己的健康数据上传服务；后续如增加崩溃分析或遥测，需额外核查隐私授权。
+- 数据导出：普通 CSV/JSON 分析导出与**完整加密备份**区分。完整备份包含数据库一致性快照、所需照片、清单、版本及哈希校验。
+- 加密备份必须采用成熟、可维护的密码学实现（认证加密、合适的密码派生与随机数）；如无经过 Android 真机验证的方案，**不得把未加密 ZIP 称为安全备份**，完成可靠实现前不宣称备份已达发布要求。
+- 恢复流程：先在隔离临时区完整验证 → 预览/确认 → 事务和文件原子替换 → 失败回滚；Key 永不恢复。
+- 删除用户记录时取消相关任务；清理相关图片并保证异步结果不能“复活”；明确管理 Android 自动备份与卸载后的数据风险。
+- SQLCipher 为可选加固方案，Expo 插件提供 `useSQLCipher` 开关，但是否能在项目实际 Expo SDK/Android Development Build 下正确使用，需经 PoC 核查。
+
+## 8. M0 — 可行性验证的唯一当前开发目标
+
+**M0 不是做漂亮界面，也不是写全业务；是证明首版关键依赖在真实 Android 手机上可用。**
+
+### M0-A 工程基线
+- 创建 Expo + TypeScript 工程，安装适配当前 SDK 的 `expo-dev-client` 与必要模块。
+- 配置 Android 包名、权限、项目 lint/typecheck/test 命令，固定 lockfile。
+- 开发构建可启动；留下构建指令、日志及 SDK/包版本，不使用仅适配 Expo Go 的假阳性证明。
+
+### M0-B 用户 Key 安全存储
+- 模拟首次配置屏，隐藏 Key 输入；写入、读取、替换、删除测试。
+- 完整日志搜索，确保 Key 不出现在日志、异常信息或普通文件里。
+- 不在源代码、构建环境变量或示例配置中放真实 Key；Key 由测试者在**本机**输入。
+
+### M0-C DeepSeek 真实视觉调用
+- 使用真实（非敏感）测试照片，客户端本地读取并压缩为受控 JPEG → data URL → 直接请求官方接口。
+- 验证模型名、Authorization、实际图像能力、HTTP status、文本/JSON 结果、Token usage 可读取性、照片尺寸与超时。
+- 尽量在一次小规模调用内验证，不使用无限重试。无法获取用户 Key 时完成 Mock/单元测试并标注“真实 API 未验证”。
+
+### M0-D 本地记录持久化
+- 安装 SQLite，完成 `meals`、`meal_photos`、`ai_jobs` 的最小 schema。
+- 选图后图片复制到 App 私有目录，创建待识别任务；强制关闭/重启 App 后，照片及任务仍可访问。
+- 连续点击提交通过本地 idempotency key 只生成一条记录。
+
+### M0-E 后台约束验证
+- 在真机上验证 App 进入后台、系统结束进程、网络断开/恢复后的任务持久化。
+- 不将系统后台唤醒成功作为绝对验收项；必须保证下次启动时恢复并补做。
+
+### M0-F 验收与报告
+- 输出：commit、SDK/模块版本、真机 Android 版本、构建类型、测试清单、真实运行结果、失败案例、未验证事项。
+- 若真实照片 API 失败，先诊断账号余额、鉴权、模型、消息格式、图片大小、权限和网络；不跳过验证继续构建正式餐食 UI。
+
+**M0 完成定义**：开发构建可在真机启动；Key 可安全存储；真实视觉 API 调用成功（若具备测试 Key）；照片、任务与 SQLite 重启可恢复；项目测试/静态检查通过，未虚报未执行测试。
+
+## 9. 后续里程碑（不在 M0 内顺手扩展）
+
+| 阶段 | 产出 | 阻断验收 |
+|---|---|---|
+| M1 本地健康闭环 | 健康建档、体重、营养库、首页、离线记录 | 本地持久化、输入校验、营养计算测试 |
+| M2 AI 食物闭环 | 结构化识别、模板估算、多图、去重、日报、28 天复核 | 数据完整性、校验、幂等、待确认不入账 |
+| M3 可靠性安全 | 加密备份恢复、后台补做、签名升级、审计 | Key 不泄露、数据不丢、备份回滚 |
+| M4 封闭内测 | APK、真实餐食评测和测试报告 | 五维门槛；无 P0 阻断问题 |
+
+## 10. 执行限制与技术风险清单
+
+| 风险 | 控制措施 |
+|---|---|
+| 照片拍得准但重量估不准 | 参考份量、估算区间、真实称重评测，不假装精度 |
+| 模型升级改变结果 | 保存 model/prompt/catalog 版本；回归集锁定 |
+| 无账号且没有服务器，后台不确定 | 本地队列、前台补做、用户可见任务状态 |
+| 用户 Key 自费，重复调用产生费用 | 退避上限、Key 错误暂停、重试计数与成本记录 |
+| 营养数据许可证不清 | 逐条登记来源，未授权数据不入发行版 |
+| SQLite 与图片不一致 | 文件写入与 DB 引用协作、孤儿扫描、启动恢复 |
+| 备份含高度敏感数据 | 经过验证的加密、口令处理、完整性校验；Key 排除 |
+| React Native 模块与 Expo 版本冲突 | 锁版本、development build 真机验证、依赖审计 |
+
+## 11. 官方资料与变更检查
+
+- PRD 基线：同目录 `AI健康管理App_MVP1.0_完整PRD_v3.3.md`。
+- DeepSeek 官方视觉输入：https://api-docs.deepseek.com/zh-cn/guides/vision/
+- Expo SQLite：https://docs.expo.dev/versions/latest/sdk/sqlite/
+- Expo SecureStore：https://docs.expo.dev/versions/latest/sdk/securestore/
+- Expo BackgroundTask：https://docs.expo.dev/versions/latest/sdk/background-task/
+- Expo Camera：https://docs.expo.dev/versions/latest/sdk/camera/
+- Expo Android APK：https://docs.expo.dev/build-reference/apk/
+
+**实施时请以实际安装 SDK 的对应版本官方文档为准；在线 latest 可能持续更新。**

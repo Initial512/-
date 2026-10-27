@@ -1,0 +1,116 @@
+/**
+ * 模型输出的结构化校验（TDD §3.2）。模型输出是不可信输入：
+ * 任何字段不合规都判为解析失败，不做“尽量猜”的宽松修补。
+ * 说明：M0 采用手写校验而非 Zod，以便在未安装依赖时也能用 Node 原生测试运行；
+ * M2 若需要更复杂的 schema 再评估引入 Zod。
+ */
+
+export interface FoodItemCandidate {
+  display_name: string;
+  visual_evidence: string;
+  estimated_portion_g: number;
+  portion_lower_g: number;
+  portion_upper_g: number;
+  preparation: string;
+  possible_hidden_ingredients: string[];
+  needs_user_confirmation: boolean;
+}
+
+export interface FoodRecognition {
+  food_items: FoodItemCandidate[];
+  shared_plate_or_portion_ambiguous: boolean;
+  unreliable_image: boolean;
+  uncertainty_notes: string[];
+}
+
+export type ParseResult =
+  | { ok: true; value: FoodRecognition }
+  | { ok: false; reason: string };
+
+const MAX_ITEMS = 20;
+const MAX_STR = 200;
+const MAX_LIST = 10;
+const MAX_PORTION_G = 5000;
+
+class ValidationError extends Error {}
+
+function fail(path: string, why: string): never {
+  throw new ValidationError(`${path}: ${why}`);
+}
+
+function str(v: unknown, path: string, allowEmpty = true): string {
+  if (typeof v !== 'string') fail(path, '应为字符串');
+  const s = v.trim();
+  if (!allowEmpty && s.length === 0) fail(path, '不能为空');
+  if (s.length > MAX_STR) fail(path, `长度超过 ${MAX_STR}`);
+  return s;
+}
+
+function bool(v: unknown, path: string): boolean {
+  if (typeof v !== 'boolean') fail(path, '应为布尔值');
+  return v;
+}
+
+function grams(v: unknown, path: string): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) fail(path, '应为有限数字');
+  if (v <= 0) fail(path, '应为正数');
+  if (v > MAX_PORTION_G) fail(path, `超过 ${MAX_PORTION_G}g 上限`);
+  return v;
+}
+
+function strList(v: unknown, path: string): string[] {
+  if (!Array.isArray(v)) fail(path, '应为数组');
+  if (v.length > MAX_LIST) fail(path, `超过 ${MAX_LIST} 项`);
+  return v.map((x, i) => str(x, `${path}[${i}]`, false));
+}
+
+function item(v: unknown, path: string): FoodItemCandidate {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) fail(path, '应为对象');
+  const o = v as Record<string, unknown>;
+  const est = grams(o.estimated_portion_g, `${path}.estimated_portion_g`);
+  const lo = grams(o.portion_lower_g, `${path}.portion_lower_g`);
+  const hi = grams(o.portion_upper_g, `${path}.portion_upper_g`);
+  if (!(lo <= est && est <= hi)) fail(path, '需满足 lower <= estimate <= upper');
+  return {
+    display_name: str(o.display_name, `${path}.display_name`, false),
+    visual_evidence: str(o.visual_evidence, `${path}.visual_evidence`),
+    estimated_portion_g: est,
+    portion_lower_g: lo,
+    portion_upper_g: hi,
+    preparation: str(o.preparation, `${path}.preparation`),
+    possible_hidden_ingredients: strList(o.possible_hidden_ingredients, `${path}.possible_hidden_ingredients`),
+    needs_user_confirmation: bool(o.needs_user_confirmation, `${path}.needs_user_confirmation`),
+  };
+}
+
+/** 去掉模型可能包裹的 ```json 代码块围栏 */
+export function stripCodeFence(content: string): string {
+  const t = content.trim();
+  const m = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(t);
+  return m?.[1] ?? t;
+}
+
+export function parseFoodRecognition(content: string): ParseResult {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(stripCodeFence(content));
+  } catch {
+    return { ok: false, reason: '不是合法 JSON' };
+  }
+  try {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('$', '应为对象');
+    const o = raw as Record<string, unknown>;
+    if (!Array.isArray(o.food_items)) fail('$.food_items', '应为数组');
+    if (o.food_items.length > MAX_ITEMS) fail('$.food_items', `超过 ${MAX_ITEMS} 项`);
+    const value: FoodRecognition = {
+      food_items: o.food_items.map((x, i) => item(x, `$.food_items[${i}]`)),
+      shared_plate_or_portion_ambiguous: bool(o.shared_plate_or_portion_ambiguous, '$.shared_plate_or_portion_ambiguous'),
+      unreliable_image: bool(o.unreliable_image, '$.unreliable_image'),
+      uncertainty_notes: strList(o.uncertainty_notes, '$.uncertainty_notes'),
+    };
+    return { ok: true, value };
+  } catch (e) {
+    if (e instanceof ValidationError) return { ok: false, reason: e.message };
+    throw e;
+  }
+}

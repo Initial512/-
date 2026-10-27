@@ -1,0 +1,100 @@
+﻿# node v24.14.0 on Microsoft Windows NT 10.0.26300.0
+# command: node --test --test-isolation=none --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test-reporter=spec __tests__/**/*.test.ts
+# date: 2026-10-26T21:17:29.9211626+08:00
+# exit code: 0
+▶ 视觉请求体
+  ✔ 符合官方 vision 格式：model、user 消息内 text + image_url data URL (18.3429ms)
+  ✔ jsonMode 开启时附带 response_format，且提示词包含 json 字样 (12.333ms)
+  ✔ 拒绝非法 base64 (12.4443ms)
+✔ 视觉请求体 (44.3826ms)
+▶ DeepSeek 客户端
+  ✔ 成功：URL、鉴权头、内容与 usage 解析 (11.7817ms)
+  ✔ usage 缺失时为 null 而不是报错 (11.75ms)
+  ✔ HTTP 400 → bad_request (13.9616ms)
+  ✔ HTTP 401 → auth (13.1979ms)
+  ✔ HTTP 402 → insufficient_balance (13.7592ms)
+  ✔ HTTP 422 → invalid_params (14.786ms)
+  ✔ HTTP 429 → rate_limited (13.5168ms)
+  ✔ HTTP 500 → server (14.6753ms)
+  ✔ HTTP 503 → server (12.3121ms)
+  ✔ 超时：挂起的请求在 timeoutMs 后被中止并分类为 timeout (59.7209ms)
+  ✔ 取消：外部 AbortSignal 中止并分类为 cancelled (30.5157ms)
+  ✔ 断网：fetch 抛 TypeError → network (13.0674ms)
+  ✔ 200 但响应体不是 JSON → response_parse (12.6611ms)
+✔ DeepSeek 客户端 (237.3613ms)
+▶ 识别结果解析（不可信输入校验）
+  ✔ 合法 JSON 通过 (14.8892ms)
+  ✔ 允许 ```json 代码块围栏 (14.23ms)
+  ✔ 拒绝：非 JSON (12.7922ms)
+  ✔ 拒绝：顶层为数组 (13.7321ms)
+  ✔ 拒绝：缺少 food_items (11.5285ms)
+  ✔ 拒绝：区间不满足 lower<=est<=upper (11.9594ms)
+  ✔ 拒绝：负份量 (11.8642ms)
+  ✔ 拒绝：份量为字符串 (11.5081ms)
+  ✔ 拒绝：空名称 (12.2457ms)
+  ✔ 拒绝：布尔字段类型错误 (12.6076ms)
+  ✔ 拒绝：条目过多 (13.3775ms)
+  ✔ 拒绝：超长字符串 (12.1818ms)
+✔ 识别结果解析（不可信输入校验） (154.0285ms)
+▶ jobPolicy
+  ✔ 退避时间指数增长并有上限 (14.3681ms)
+  ✔ 可重试错误在上限内进入 retry_wait，达到上限进入 failed_final (15.0385ms)
+  ✔ 401/402 暂停 Key 且不消耗重试次数 (12.8356ms)
+  ✔ 用户取消回到 queued，不计次数 (11.339ms)
+  ✔ 不可重试错误直接 failed_final (13.1874ms)
+  ✔ 状态迁移白名单 (13.1448ms)
+✔ jobPolicy (80.503ms)
+▶ statisticsDate
+  ✔ 东八区 04:00 日界：凌晨 03:59 归前一天，04:00 归当天 (12.4108ms)
+  ✔ 日界可配置为 00:00 (13.1695ms)
+✔ statisticsDate (25.7649ms)
+▶ 照片保存与幂等
+  ✔ 照片复制到私有目录并记录 sha256；数据库引用相对路径 (22.5085ms)
+  ✔ 并发连点两次：只生成一条餐食，只保留一个照片文件 (19.3516ms)
+  ✔ 顺序重复提交（含进程重启后重放）同样只生成一条 (23.1768ms)
+  ✔ 不同的拍照操作生成不同餐食 (25.0353ms)
+✔ 照片保存与幂等 (90.6473ms)
+▶ 识别任务调度
+  ✔ 有 Key + 在线：调用一次并保存结构化结果与 token 用量 (23.3723ms)
+  ✔ 无 Key：不发请求，任务保持 queued (23.6502ms)
+  ✔ 离线：保留队列；恢复网络后补做成功 (27.0426ms)
+  ✔ 请求中途断网（fetch 抛错）→ retry_wait，退避到期后重试成功 (28.2601ms)
+  ✔ 无效 Key (401)：暂停自动调用，不消耗次数；替换 Key 后恢复 (26.7312ms)
+  ✔ 持续 429：总共最多 3 次调用后 failed_final (31.1959ms)
+  ✔ 响应超时 → timeout，进入 retry_wait (55.7616ms)
+  ✔ 用户取消正在进行的请求 → 回到 queued，次数不增加 (45.872ms)
+  ✔ 照片文件丢失：不调用 API，标记 photo_missing / failed_final (25.6245ms)
+  ✔ 模型输出不合规：failed_final + 保存脱敏原文片段，不写结果 (22.2348ms)
+  ✔ 请求进行中删除餐食：晚到结果被丢弃，记录不会复活 (23.2173ms)
+  ✔ 冷启动恢复：中断的 processing 任务重新排队并补做；孤儿照片被清理 (35.4876ms)
+✔ 识别任务调度 (369.6524ms)
+▶ Key 泄露自检
+  ✔ 完整流程（含失败与错误回显）后 SQLite 与日志中均无 Key 原文 (30.7213ms)
+  ✔ 阳性对照：人为写入 Key 时自检能发现 (15.5397ms)
+✔ Key 泄露自检 (46.5327ms)
+▶ SQLite 迁移与约束（node:sqlite 实际执行同一套 SQL）
+  ✔ 迁移幂等，外键开启 (28.0443ms)
+  ✔ 路径约束：拒绝目录穿越与私有目录外路径 (30.6024ms)
+  ✔ 同一 clientOpId 只生成一条 Meal / Photo / Job (30.0613ms)
+  ✔ 关闭数据库后重新打开（模拟 App 进程重启）数据仍在，processing 任务被恢复 (29.3907ms)
+  ✔ claim 是原子的：同一任务不会被领取两次 (26.6266ms)
+✔ SQLite 迁移与约束（node:sqlite 实际执行同一套 SQL） (145.4846ms)
+▶ API Key 存储（BYOK）
+  ✔ 保存 → 读取 → 替换 → 删除 (21.5164ms)
+  ✔ 保存成功的返回值只包含掩码，不含原文 (15.8586ms)
+  ✔ 格式校验 (11.9002ms)
+  ✔ 非法格式不会写入存储 (11.432ms)
+✔ API Key 存储（BYOK） (61.3723ms)
+▶ 日志脱敏
+  ✔ redactSecrets 去除 sk- 前缀 Key、Bearer 头、图片 data URL (14.256ms)
+  ✔ 非 sk- 格式的已登记 Key 也会被精确替换 (12.4721ms)
+✔ 日志脱敏 (27.008ms)
+ℹ tests 65
+ℹ suites 11
+ℹ pass 65
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1383.2489
+

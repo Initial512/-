@@ -1,0 +1,391 @@
+/**
+ * Meal / MealPhoto / AIJob 的持久化操作。所有关联写入都在单一事务内完成。
+ */
+import type { ErrorClass, FailureDecision, JobState } from '../../domain/jobs/jobPolicy.ts';
+import { MAX_ATTEMPTS } from '../../domain/jobs/jobPolicy.ts';
+import type { SqlDatabase } from './sqlDatabase.ts';
+
+export interface NewMealInput {
+  clientOpId: string;
+  mealId: string;
+  photoId: string;
+  jobId: string;
+  relativePath: string;
+  sha256: string;
+  byteSize: number;
+  width: number | null;
+  height: number | null;
+  captureSource: 'camera' | 'library';
+  capturedAtUtc: number;
+  tzOffsetMin: number;
+  statisticsDate: string;
+  promptVersion: string;
+  now: number;
+}
+
+export type CreateMealResult = { created: true; mealId: string } | { created: false; mealId: string };
+
+export function recognizeJobIdempotencyKey(photoId: string, promptVersion: string): string {
+  return `recognize_photo:${photoId}:${promptVersion}`;
+}
+
+/**
+ * 同一 clientOpId 只会产生一条 Meal（UNIQUE + ON CONFLICT DO NOTHING）。
+ * 调用前照片必须已经落盘到 relativePath。
+ */
+export async function createMealWithPhotoAndJob(db: SqlDatabase, i: NewMealInput): Promise<CreateMealResult> {
+  let result: CreateMealResult = { created: false, mealId: '' };
+  await db.transaction(async (txn) => {
+    const ins = await txn.runAsync(
+      `INSERT INTO meals (id, client_op_id, captured_at_utc, local_tz_offset_min, statistics_date, status, revision, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'queued', 1, ?, ?)
+       ON CONFLICT(client_op_id) DO NOTHING`,
+      [i.mealId, i.clientOpId, i.capturedAtUtc, i.tzOffsetMin, i.statisticsDate, i.now, i.now],
+    );
+    if (ins.changes === 0) {
+      const existing = await txn.getFirstAsync<{ id: string }>('SELECT id FROM meals WHERE client_op_id = ?', [
+        i.clientOpId,
+      ]);
+      result = { created: false, mealId: existing?.id ?? '' };
+      return;
+    }
+    await txn.runAsync(
+      `INSERT INTO meal_photos (id, meal_id, relative_path, sha256, byte_size, width, height, capture_source, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'local_saved', ?)`,
+      [i.photoId, i.mealId, i.relativePath, i.sha256, i.byteSize, i.width, i.height, i.captureSource, i.now],
+    );
+    await txn.runAsync(
+      `INSERT INTO ai_jobs (id, idempotency_key, kind, meal_id, photo_id, state, attempts, next_attempt_at, prompt_version, created_at, updated_at)
+       VALUES (?, ?, 'recognize_photo', ?, ?, 'queued', 0, ?, ?, ?, ?)`,
+      [
+        i.jobId,
+        recognizeJobIdempotencyKey(i.photoId, i.promptVersion),
+        i.mealId,
+        i.photoId,
+        i.now,
+        i.promptVersion,
+        i.now,
+        i.now,
+      ],
+    );
+    result = { created: true, mealId: i.mealId };
+  });
+  return result;
+}
+
+export interface ClaimedJob {
+  jobId: string;
+  mealId: string;
+  photoId: string;
+  relativePath: string;
+  attempts: number;
+}
+
+/** 原子领取一个到期任务：queued/retry_wait → processing，attempts+1 */
+export async function claimNextJob(db: SqlDatabase, now: number): Promise<ClaimedJob | null> {
+  let claimed: ClaimedJob | null = null;
+  await db.transaction(async (txn) => {
+    const row = await txn.getFirstAsync<{
+      id: string;
+      meal_id: string;
+      photo_id: string;
+      relative_path: string;
+      attempts: number;
+    }>(
+      `SELECT j.id, j.meal_id, j.photo_id, p.relative_path, j.attempts
+         FROM ai_jobs j
+         JOIN meals m ON m.id = j.meal_id
+         JOIN meal_photos p ON p.id = j.photo_id
+        WHERE j.state IN ('queued','retry_wait')
+          AND (j.next_attempt_at IS NULL OR j.next_attempt_at <= ?)
+          AND m.deleted_at IS NULL
+        ORDER BY j.created_at ASC
+        LIMIT 1`,
+      [now],
+    );
+    if (!row) return;
+    const upd = await txn.runAsync(
+      `UPDATE ai_jobs SET state = 'processing', locked_at = ?, attempts = attempts + 1, updated_at = ?
+        WHERE id = ? AND state IN ('queued','retry_wait')`,
+      [now, now, row.id],
+    );
+    if (upd.changes !== 1) return;
+    await txn.runAsync(`UPDATE meals SET status = 'processing', updated_at = ? WHERE id = ? AND deleted_at IS NULL`, [
+      now,
+      row.meal_id,
+    ]);
+    claimed = {
+      jobId: row.id,
+      mealId: row.meal_id,
+      photoId: row.photo_id,
+      relativePath: row.relative_path,
+      attempts: row.attempts + 1,
+    };
+  });
+  return claimed;
+}
+
+/**
+ * 恢复被中断的 processing 任务（进程被杀/卡死）。请求可能已发出并计费，
+ * 因此已计入的 attempts 不回退；已达上限的直接 failed_final。
+ */
+export async function recoverInterruptedJobs(db: SqlDatabase, now: number, olderThanMs: number): Promise<number> {
+  let recovered = 0;
+  await db.transaction(async (txn) => {
+    const cutoff = now - olderThanMs;
+    const exhausted = await txn.runAsync(
+      `UPDATE ai_jobs SET state = 'failed_final', locked_at = NULL, last_error_class = 'unknown',
+              last_error_message = '处理被中断且已达重试上限', updated_at = ?
+        WHERE state = 'processing' AND locked_at <= ? AND attempts >= ?`,
+      [now, cutoff, MAX_ATTEMPTS],
+    );
+    const requeued = await txn.runAsync(
+      `UPDATE ai_jobs SET state = 'queued', locked_at = NULL, next_attempt_at = ?, updated_at = ?
+        WHERE state = 'processing' AND locked_at <= ?`,
+      [now, now, cutoff],
+    );
+    await syncMealStatusFromJobs(txn, now);
+    recovered = exhausted.changes + requeued.changes;
+  });
+  return recovered;
+}
+
+async function syncMealStatusFromJobs(
+  txn: Pick<SqlDatabase, 'runAsync'>,
+  now: number,
+  mealId?: string,
+): Promise<void> {
+  // M0：一餐一图一任务，餐食状态镜像任务状态
+  await txn.runAsync(
+    `UPDATE meals SET status = (SELECT j.state FROM ai_jobs j WHERE j.meal_id = meals.id ORDER BY j.created_at DESC LIMIT 1),
+            updated_at = ?
+      WHERE deleted_at IS NULL ${mealId ? 'AND id = ?' : ''}
+        AND EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id = meals.id)`,
+    mealId ? [now, mealId] : [now],
+  );
+}
+
+export interface JobSuccessInput {
+  jobId: string;
+  now: number;
+  httpStatus: number;
+  model: string | null;
+  finishReason: string | null;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  totalTokens: number | null;
+  latencyMs: number;
+  resultJson: string;
+}
+
+export type CommitOutcome = 'committed' | 'discarded';
+
+/** 晚到结果保护：任务必须仍为 processing 且餐食未被删除，否则丢弃 */
+export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<CommitOutcome> {
+  let outcome: CommitOutcome = 'discarded';
+  await db.transaction(async (txn) => {
+    const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; deleted_at: number | null }>(
+      `SELECT j.state, j.meal_id, m.deleted_at FROM ai_jobs j JOIN meals m ON m.id = j.meal_id WHERE j.id = ?`,
+      [i.jobId],
+    );
+    if (!row || row.state !== 'processing' || row.deleted_at !== null) return;
+    await txn.runAsync(
+      `UPDATE ai_jobs SET state = 'completed', locked_at = NULL, next_attempt_at = NULL,
+              last_error_class = NULL, last_error_message = NULL, last_http_status = ?,
+              model = ?, finish_reason = ?, prompt_tokens = ?, completion_tokens = ?, total_tokens = ?,
+              latency_ms = ?, result_json = ?, updated_at = ?
+        WHERE id = ? AND state = 'processing'`,
+      [
+        i.httpStatus,
+        i.model,
+        i.finishReason,
+        i.promptTokens,
+        i.completionTokens,
+        i.totalTokens,
+        i.latencyMs,
+        i.resultJson,
+        i.now,
+        i.jobId,
+      ],
+    );
+    await txn.runAsync(
+      `UPDATE meals SET status = 'completed', revision = revision + 1, updated_at = ? WHERE id = ? AND deleted_at IS NULL`,
+      [i.now, row.meal_id],
+    );
+    outcome = 'committed';
+  });
+  return outcome;
+}
+
+export interface JobFailureInput {
+  jobId: string;
+  now: number;
+  decision: FailureDecision;
+  errorClass: ErrorClass;
+  message: string;
+  httpStatus: number | null;
+  latencyMs: number | null;
+  /** 解析失败时保存的模型原文片段（已脱敏/截断），用于诊断 */
+  rawContentExcerpt?: string | null;
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  totalTokens?: number | null;
+}
+
+export async function failJob(db: SqlDatabase, i: JobFailureInput): Promise<CommitOutcome> {
+  let outcome: CommitOutcome = 'discarded';
+  await db.transaction(async (txn) => {
+    const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; deleted_at: number | null }>(
+      `SELECT j.state, j.meal_id, m.deleted_at FROM ai_jobs j JOIN meals m ON m.id = j.meal_id WHERE j.id = ?`,
+      [i.jobId],
+    );
+    if (!row || row.state !== 'processing' || row.deleted_at !== null) return;
+    await txn.runAsync(
+      `UPDATE ai_jobs SET state = ?, attempts = ?, next_attempt_at = ?, locked_at = NULL,
+              last_error_class = ?, last_error_message = ?, last_http_status = ?, latency_ms = ?,
+              raw_content_excerpt = COALESCE(?, raw_content_excerpt),
+              prompt_tokens = COALESCE(?, prompt_tokens), completion_tokens = COALESCE(?, completion_tokens),
+              total_tokens = COALESCE(?, total_tokens), updated_at = ?
+        WHERE id = ? AND state = 'processing'`,
+      [
+        i.decision.state,
+        i.decision.attempts,
+        i.decision.nextAttemptAt,
+        i.errorClass,
+        i.message,
+        i.httpStatus,
+        i.latencyMs,
+        i.rawContentExcerpt ?? null,
+        i.promptTokens ?? null,
+        i.completionTokens ?? null,
+        i.totalTokens ?? null,
+        i.now,
+        i.jobId,
+      ],
+    );
+    await syncMealStatusFromJobs(txn, i.now, row.meal_id);
+    outcome = 'committed';
+  });
+  return outcome;
+}
+
+/** 用户删除餐食：软删除 + 取消任务。照片文件由调用方在事务提交后删除。 */
+export async function cancelMeal(db: SqlDatabase, mealId: string, now: number): Promise<string[]> {
+  let paths: string[] = [];
+  await db.transaction(async (txn) => {
+    await txn.runAsync(
+      `UPDATE meals SET status = 'cancelled', deleted_at = ?, updated_at = ?, revision = revision + 1
+        WHERE id = ? AND deleted_at IS NULL`,
+      [now, now, mealId],
+    );
+    await txn.runAsync(
+      `UPDATE ai_jobs SET state = 'cancelled', locked_at = NULL, updated_at = ?
+        WHERE meal_id = ? AND state NOT IN ('completed','cancelled')`,
+      [now, mealId],
+    );
+    const rows = await txn.getAllAsync<{ relative_path: string }>(
+      `SELECT relative_path FROM meal_photos WHERE meal_id = ? AND status != 'deleted'`,
+      [mealId],
+    );
+    await txn.runAsync(`UPDATE meal_photos SET status = 'deleted' WHERE meal_id = ?`, [mealId]);
+    paths = rows.map((r) => r.relative_path);
+  });
+  return paths;
+}
+
+export async function markPhotoMissing(db: SqlDatabase, photoId: string): Promise<void> {
+  await db.runAsync(`UPDATE meal_photos SET status = 'missing' WHERE id = ? AND status = 'local_saved'`, [photoId]);
+}
+
+/** 用户修复照片/重新提交：仅允许 failed_final 的任务重新排队，并重置计数 */
+export async function requeueFailedJob(db: SqlDatabase, jobId: string, now: number): Promise<boolean> {
+  let ok = false;
+  await db.transaction(async (txn) => {
+    const r = await txn.runAsync(
+      `UPDATE ai_jobs SET state = 'queued', attempts = 0, next_attempt_at = ?, updated_at = ?
+        WHERE id = ? AND state = 'failed_final'
+          AND EXISTS (SELECT 1 FROM meals m WHERE m.id = ai_jobs.meal_id AND m.deleted_at IS NULL)`,
+      [now, now, jobId],
+    );
+    ok = r.changes === 1;
+    if (ok) await syncMealStatusFromJobs(txn, now);
+  });
+  return ok;
+}
+
+export interface MealListRow {
+  meal_id: string;
+  client_op_id: string;
+  captured_at_utc: number;
+  statistics_date: string;
+  meal_status: string;
+  revision: number;
+  photo_id: string;
+  relative_path: string;
+  photo_status: string;
+  byte_size: number;
+  job_id: string;
+  job_state: JobState;
+  attempts: number;
+  next_attempt_at: number | null;
+  last_error_class: string | null;
+  last_error_message: string | null;
+  last_http_status: number | null;
+  model: string | null;
+  finish_reason: string | null;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  total_tokens: number | null;
+  latency_ms: number | null;
+  result_json: string | null;
+  raw_content_excerpt: string | null;
+}
+
+export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<MealListRow[]> {
+  return db.getAllAsync<MealListRow>(
+    `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.statistics_date, m.status AS meal_status, m.revision,
+            p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
+            j.id AS job_id, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
+            j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
+            j.completion_tokens, j.total_tokens, j.latency_ms, j.result_json, j.raw_content_excerpt
+       FROM meals m
+       JOIN meal_photos p ON p.meal_id = m.id
+       JOIN ai_jobs j ON j.photo_id = p.id
+      WHERE m.deleted_at IS NULL
+      ORDER BY m.captured_at_utc DESC
+      LIMIT ?`,
+    [limit],
+  );
+}
+
+export async function listReferencedPhotoPaths(db: SqlDatabase): Promise<string[]> {
+  const rows = await db.getAllAsync<{ relative_path: string }>(
+    `SELECT relative_path FROM meal_photos WHERE status != 'deleted'`,
+  );
+  return rows.map((r) => r.relative_path);
+}
+
+export async function countMeals(db: SqlDatabase): Promise<number> {
+  const r = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM meals');
+  return r?.n ?? 0;
+}
+
+/* ---------- app_settings：Key 暂停标记 ---------- */
+
+const KEY_PAUSE = 'deepseek_key_paused_reason';
+
+export async function getKeyPauseReason(db: SqlDatabase): Promise<string | null> {
+  const r = await db.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key = ?', [KEY_PAUSE]);
+  return r?.value ?? null;
+}
+
+export async function setKeyPauseReason(db: SqlDatabase, reason: ErrorClass | null): Promise<void> {
+  if (reason === null) {
+    await db.runAsync('DELETE FROM app_settings WHERE key = ?', [KEY_PAUSE]);
+  } else {
+    await db.runAsync(
+      'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      [KEY_PAUSE, reason],
+    );
+  }
+}

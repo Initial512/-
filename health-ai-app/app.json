@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "AI健康管理 M0",
+    "slug": "app",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.aihealth.mvp",
+      "allowBackup": false,
+      "permissions": [
+        "android.permission.CAMERA"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "ios": {
+      "bundleIdentifier": "com.aihealth.mvp",
+      "supportsTablet": false
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "需要访问相册，以选择要记录的餐食照片。",
+          "cameraPermission": "需要使用相机，以拍摄要记录的餐食照片。",
+          "microphonePermission": false
+        }
+      ],
+      "expo-secure-store",
+      "expo-sqlite"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "b471d863-d2f8-4935-a344-57b99d0b343c"
+      }
+    },
+    "owner": "initial512s-team"
+  }
+}
