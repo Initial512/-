@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Pressable, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
 import { ACTIVITIES, ACTIVITY_LABELS, assessHealth, emptyHealthInput, GOAL_LABELS, parseHealthNumber, type HealthErrors, type HealthInput } from '../../domain/health/nutritionPlan.ts';
 import { confirmNutritionPlan, estimateFromPlan, loadPlanningState, PlanningError, prepareNutritionPlan, saveHealthProfile, skipHealthOnboarding,
   type PlanningState, type StoredPlan } from '../../infrastructure/persistence/healthRepository.ts';
@@ -65,6 +65,19 @@ export function HealthProfileScreen({ db, now, newId, onExit }: { db: SqlDatabas
     }).catch(() => { if (active) setMessage('本地档案读取失败，请重试。'); });
     return () => { active = false; };
   }, [db, now, fill]);
+  // Refresh review timing on resume and while overview stays open; never overwrite an editing form.
+  useEffect(() => {
+    if (mode !== 'overview') return;
+    let active = true;
+    const refreshTiming = () => {
+      if (AppState.currentState !== 'active') return;
+      void loadPlanningState(db, now()).then((data) => { if (active) setState(data); })
+        .catch(() => { if (active) setMessage('本地档案读取失败，请返回首页后重试。'); });
+    };
+    const timer = setInterval(refreshTiming, 30_000);
+    const sub = AppState.addEventListener('change', (value) => { if (value === 'active') refreshTiming(); });
+    return () => { active = false; clearInterval(timer); sub.remove(); };
+  }, [db, now, mode]);
   const exit = useCallback(async () => {
     if (busy) return;
     setBusy(true);

@@ -1,0 +1,14 @@
+{
+  "compared_from": "441ad9c",
+  "compared_to": "d6f72ac",
+  "protected_paths": [
+    "health-ai-app/src/application",
+    "health-ai-app/src/infrastructure/deepseek",
+    "health-ai-app/src/infrastructure/secrets",
+    "health-ai-app/src/infrastructure/photos",
+    "health-ai-app/src/infrastructure/persistence/sqlDatabase.ts",
+    "health-ai-app/src/infrastructure/persistence/mealRepository.ts",
+    "health-ai-app/src/infrastructure/persistence/expoSqlite.ts"
+  ],
+  "changed_protected_files": []
+}
