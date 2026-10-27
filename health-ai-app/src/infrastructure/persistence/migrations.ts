@@ -108,6 +108,27 @@ CREATE TABLE nutrition_plans (
 CREATE INDEX idx_nutrition_plans_effective ON nutrition_plans(effective_at);
 `,
   },
+  {
+    version: 3,
+    sql: `
+CREATE TABLE health_profiles (
+  id TEXT PRIMARY KEY NOT NULL CHECK (id = 'local'),
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  input_json TEXT NOT NULL,
+  eligibility_status TEXT NOT NULL CHECK (eligibility_status IN ('eligible','incomplete','unsupported')),
+  updated_at INTEGER NOT NULL
+);
+ALTER TABLE nutrition_plans ADD COLUMN profile_revision INTEGER;
+ALTER TABLE nutrition_plans ADD COLUMN input_json TEXT;
+ALTER TABLE nutrition_plans ADD COLUMN calculation_json TEXT;
+ALTER TABLE nutrition_plans ADD COLUMN version INTEGER;
+ALTER TABLE nutrition_plans ADD COLUMN previous_plan_id TEXT REFERENCES nutrition_plans(id);
+ALTER TABLE nutrition_plans ADD COLUMN created_at INTEGER;
+ALTER TABLE nutrition_plans ADD COLUMN confirmation_kind TEXT CHECK (confirmation_kind IN ('new','keep'));
+CREATE UNIQUE INDEX idx_nutrition_plans_version ON nutrition_plans(version) WHERE version IS NOT NULL;
+CREATE INDEX idx_nutrition_plans_confirmed ON nutrition_plans(confirmed_at, version);
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

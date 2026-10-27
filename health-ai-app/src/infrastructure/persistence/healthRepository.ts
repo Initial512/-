@@ -1,0 +1,134 @@
+import { assessHealth, emptyHealthInput, METHOD_VERSION, reviewStatus, type HealthInput, type PlanEstimate } from '../../domain/health/nutritionPlan.ts';
+import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
+
+export interface HealthProfile { revision: number; input: HealthInput; eligibility: string; updatedAt: number }
+export interface StoredPlan {
+  id: string; confirmed_at: number | null; effective_at: number; created_at: number | null;
+  kcal_target: number; protein_g: number; fat_g: number; carbs_g: number; method_version: string;
+  profile_revision: number | null; input_json: string | null; calculation_json: string | null;
+  version: number | null; previous_plan_id: string | null; confirmation_kind: 'new' | 'keep' | null;
+}
+export interface PlanningState {
+  profile: HealthProfile | null; current: StoredPlan | null; draft: StoredPlan | null;
+  history: StoredPlan[]; onboardingSeen: boolean;
+  review: ReturnType<typeof reviewStatus> | null;
+}
+export class PlanningError extends Error {
+  readonly code: 'invalid' | 'incomplete' | 'unsupported' | 'stale' | 'clock' | 'missing' | 'corrupt';
+  constructor(code: PlanningError['code']) { super(code); this.code = code; }
+}
+const safeTime = (now: number) => { if (!Number.isSafeInteger(now) || now < 0) throw new PlanningError('clock'); };
+
+async function readProfile(tx: SqlExecutor): Promise<HealthProfile | null> {
+  const row = await tx.getFirstAsync<{ revision: number; input_json: string; eligibility_status: string; updated_at: number }>("SELECT * FROM health_profiles WHERE id='local'");
+  if (!row) return null;
+  let input: HealthInput;
+  try { input = JSON.parse(row.input_json) as HealthInput; if (assessHealth(input).kind === 'invalid') throw new Error(); }
+  catch { throw new PlanningError('corrupt'); }
+  return { revision: row.revision, input, eligibility: row.eligibility_status, updatedAt: row.updated_at };
+}
+async function latestPlan(tx: SqlExecutor): Promise<StoredPlan | null> {
+  return tx.getFirstAsync<StoredPlan>('SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY version DESC,confirmed_at DESC,id DESC LIMIT 1');
+}
+
+export async function loadPlanningState(db: SqlDatabase, now: number): Promise<PlanningState> {
+  safeTime(now);
+  let result!: PlanningState;
+  await db.transaction(async (tx) => {
+    const profile = await readProfile(tx);
+    const current = await latestPlan(tx);
+    const draft = profile ? await tx.getFirstAsync<StoredPlan>(
+      'SELECT * FROM nutrition_plans WHERE confirmed_at IS NULL AND profile_revision=? ORDER BY created_at DESC,id DESC LIMIT 1', [profile.revision]) : null;
+    const seen = await tx.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key='health_onboarding_seen'");
+    const history = await tx.getAllAsync<StoredPlan>('SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY version DESC,confirmed_at DESC,id DESC LIMIT 20');
+    result = { profile, current, draft, history, onboardingSeen: seen?.value === '1',
+      review: current?.confirmed_at !== null && current?.confirmed_at !== undefined ? reviewStatus(current.confirmed_at, now) : null };
+  });
+  return result;
+}
+
+export async function skipHealthOnboarding(db: SqlDatabase): Promise<void> {
+  await db.runAsync("INSERT INTO app_settings(key,value) VALUES('health_onboarding_seen','1') ON CONFLICT(key) DO UPDATE SET value='1'");
+}
+
+/** Invalid values are rejected; missing values can be saved as an explicit incomplete profile. */
+export async function saveHealthProfile(db: SqlDatabase, input: HealthInput, expectedRevision: number | null, now: number): Promise<HealthProfile> {
+  safeTime(now);
+  // Store only the declared fields, never arbitrary caller payloads.
+  const clean = Object.fromEntries(Object.keys(emptyHealthInput()).map((k) => [k, input[k as keyof HealthInput]])) as unknown as HealthInput;
+  const assessment = assessHealth(clean);
+  if (assessment.kind === 'invalid') throw new PlanningError('invalid');
+  let saved!: HealthProfile;
+  await db.transaction(async (tx) => {
+    const old = await readProfile(tx);
+    if ((old?.revision ?? null) !== expectedRevision) throw new PlanningError('stale');
+    if (old && now < old.updatedAt) throw new PlanningError('clock');
+    const json = JSON.stringify(clean);
+    if (old && JSON.stringify(old.input) === json) { saved = old; return; }
+    const revision = (old?.revision ?? 0) + 1;
+    await tx.runAsync(`INSERT INTO health_profiles(id,revision,input_json,eligibility_status,updated_at) VALUES('local',?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,input_json=excluded.input_json,eligibility_status=excluded.eligibility_status,updated_at=excluded.updated_at`,
+    [revision, json, assessment.kind, now]);
+    await tx.runAsync("INSERT INTO app_settings(key,value) VALUES('health_onboarding_seen','1') ON CONFLICT(key) DO UPDATE SET value='1'");
+    saved = { revision, input: clean, eligibility: assessment.kind, updatedAt: now };
+  });
+  return saved;
+}
+
+export function estimateFromPlan(plan: StoredPlan): PlanEstimate {
+  try {
+    if (!plan.input_json || !plan.calculation_json || plan.method_version !== METHOD_VERSION) throw new Error();
+    const assessment = assessHealth(JSON.parse(plan.input_json) as HealthInput);
+    if (assessment.kind !== 'eligible' || JSON.stringify(assessment.estimate) !== plan.calculation_json) throw new Error();
+    const e = assessment.estimate;
+    if (e.kcal !== plan.kcal_target || e.protein !== plan.protein_g || e.fat !== plan.fat_g || e.carbs !== plan.carbs_g) throw new Error();
+    return e;
+  } catch { throw new PlanningError('corrupt'); }
+}
+
+/** Preview is persisted but never effective. Repeated preview with the same id is idempotent. */
+export async function prepareNutritionPlan(db: SqlDatabase, id: string, revision: number, now: number, kind: 'new' | 'keep' = 'new'): Promise<StoredPlan> {
+  safeTime(now);
+  let result!: StoredPlan;
+  await db.transaction(async (tx) => {
+    const existing = await tx.getFirstAsync<StoredPlan>('SELECT * FROM nutrition_plans WHERE id=?', [id]);
+    if (existing) { result = existing; return; }
+    const profile = await readProfile(tx);
+    if (!profile || profile.revision !== revision) throw new PlanningError('stale');
+    if (now < profile.updatedAt) throw new PlanningError('clock');
+    const assessment = assessHealth(profile.input);
+    if (assessment.kind !== 'eligible') throw new PlanningError(assessment.kind);
+    const previous = await latestPlan(tx);
+    if (previous && now < previous.confirmed_at!) throw new PlanningError('clock');
+    if (kind === 'keep' && (!previous || previous.profile_revision !== revision || !reviewStatus(previous.confirmed_at!, now).due)) throw new PlanningError('stale');
+    const e = kind === 'keep' ? estimateFromPlan(previous!) : assessment.estimate;
+    await tx.runAsync(`INSERT INTO nutrition_plans(id,effective_at,confirmed_at,kcal_target,protein_g,fat_g,carbs_g,method_version,
+      profile_revision,input_json,calculation_json,version,previous_plan_id,created_at,confirmation_kind)
+      VALUES(?,?,NULL,?,?,?,?,?,?,?,?,NULL,?,?,?)`,
+    [id, now, e.kcal, e.protein, e.fat, e.carbs, e.methodVersion, revision, JSON.stringify(e.input), JSON.stringify(e), previous?.id ?? null, now, kind]);
+    result = (await tx.getFirstAsync<StoredPlan>('SELECT * FROM nutrition_plans WHERE id=?', [id]))!;
+  });
+  return result;
+}
+
+/** Revalidate inside the same transaction; stale profile/plan cannot be confirmed. */
+export async function confirmNutritionPlan(db: SqlDatabase, id: string, now: number): Promise<StoredPlan> {
+  safeTime(now);
+  let result!: StoredPlan;
+  await db.transaction(async (tx) => {
+    const draft = await tx.getFirstAsync<StoredPlan>('SELECT * FROM nutrition_plans WHERE id=?', [id]);
+    if (!draft) throw new PlanningError('missing');
+    if (draft.confirmed_at !== null) { result = draft; return; }
+    const profile = await readProfile(tx);
+    if (!profile || profile.revision !== draft.profile_revision || profile.eligibility !== 'eligible') throw new PlanningError('stale');
+    if (JSON.stringify(profile.input) !== draft.input_json) throw new PlanningError('stale');
+    estimateFromPlan(draft);
+    const previous = await latestPlan(tx);
+    if ((previous?.id ?? null) !== draft.previous_plan_id) throw new PlanningError('stale');
+    if (now < profile.updatedAt || now < (draft.created_at ?? now) || (previous && now < previous.confirmed_at!)) throw new PlanningError('clock');
+    const version = (await tx.getFirstAsync<{ n: number }>('SELECT COALESCE(MAX(version),0)+1 n FROM nutrition_plans'))!.n;
+    await tx.runAsync('UPDATE nutrition_plans SET confirmed_at=?,effective_at=?,version=? WHERE id=? AND confirmed_at IS NULL', [now, now, version, id]);
+    result = { ...draft, confirmed_at: now, effective_at: now, version };
+  });
+  return result;
+}

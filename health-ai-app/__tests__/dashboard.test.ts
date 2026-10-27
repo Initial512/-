@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { aggregateDashboard, progress, type DashboardMeal } from '../src/domain/dashboard/dashboard.ts';
+import { saveHealthProfile } from '../src/infrastructure/persistence/healthRepository.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { cancelMeal, createMealWithPhotoAndJob } from '../src/infrastructure/persistence/mealRepository.ts';
 import { MIGRATIONS, migrate } from '../src/infrastructure/persistence/migrations.ts';
@@ -24,7 +25,11 @@ async function food(db: SqlDatabase, id: string, mealId: string, kcal = 123.45, 
   [id, mealId, revision, status, kcal, kcal * 0.8, kcal * 1.2, NOW]);
 }
 async function plan(db: SqlDatabase, id = 'plan', effective = NOW, confirmed: number | null = NOW) {
-  await db.runAsync(`INSERT INTO nutrition_plans VALUES (?,?,?,2000,100,60,250,'test-only-formula-v1')`,
+  // M1-2 requires an explicitly saved eligible profile before showing a target.
+  if (!(await db.getFirstAsync('SELECT id FROM health_profiles'))) {
+    await saveHealthProfile(db, { age: 30, heightCm: 180, weightKg: 80, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general' }, null, NOW);
+  }
+  await db.runAsync(`INSERT INTO nutrition_plans (id,effective_at,confirmed_at,kcal_target,protein_g,fat_g,carbs_g,method_version) VALUES (?,?,?,2000,100,60,250,'test-only-formula-v1')`,
     [id, effective, confirmed]);
 }
 async function withDb(fn: (db: SqlDatabase) => Promise<void>) {
@@ -161,10 +166,10 @@ test('迁移：已发布 v1 原样升级 v2，保留餐食和任务，重启幂�
     const first = await openNodeDb(path);
     try {
       assert.equal((await first.db.getFirstAsync<{ id: string }>('SELECT id FROM meals'))?.id, 'old');
-      assert.equal(await migrate(first.db), 2);
+      assert.equal(await migrate(first.db), MIGRATIONS.length);
       assert.equal((await first.db.getFirstAsync<{ n: number }>('SELECT count(*) n FROM nutrition_plans'))?.n, 0);
     } finally { first.close(); }
     const second = await openNodeDb(path);
-    try { assert.equal(await migrate(second.db), 2); } finally { second.close(); }
+    try { assert.equal(await migrate(second.db), MIGRATIONS.length); } finally { second.close(); }
   } finally { temp.cleanup(); }
 });

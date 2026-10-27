@@ -49,6 +49,9 @@ import {
 import { HomeDashboard, type DashboardState } from './src/features/dashboard/HomeDashboard.tsx';
 import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
 
+import { HealthProfileScreen, PlanningCard } from './src/features/health/HealthProfileScreen.tsx';
+import { loadPlanningState, type PlanningState } from './src/infrastructure/persistence/healthRepository.ts';
+
 const TIMEOUT_CHOICES = [60, 30, 2] as const;
 
 function Button(props: { label: string; onPress: () => void; disabled?: boolean; danger?: boolean }) {
@@ -85,7 +88,8 @@ function parseResult(json: string | null): FoodRecognition | null {
 
 export default function App() {
   const dark = useColorScheme() === 'dark';
-  const [screen, setScreen] = useState<'home' | 'tools'>('home');
+  const [screen, setScreen] = useState<'home' | 'tools' | 'profile'>('home');
+  const [planning, setPlanning] = useState<PlanningState | null>(null);
   const [dashboard, setDashboard] = useState<DashboardState>({ kind: 'loading' });
   const refreshVersion = useRef(0);
   const [initAttempt, setInitAttempt] = useState(0);
@@ -120,19 +124,21 @@ export default function App() {
   const refresh = useCallback(async (d: AppDeps) => {
     const version = ++refreshVersion.current;
     try {
+      const planState = await loadPlanningState(d.db, d.now()).catch(() => null);
       const data = await loadDashboard(d.db, d.now(), d.tzOffsetMin());
       const records = await listActiveMeals(d.db);
       const count = await countMeals(d.db);
       const key = await d.keys.status();
       const pause = await getKeyPauseReason(d.db);
       if (version !== refreshVersion.current) return;
+      setPlanning(planState);
       setDashboard({ kind: 'ready', data });
       setMeals(records);
       setMealCount(count);
       setKeyStatus(key);
       setPauseReason(pause);
     } catch {
-      if (version === refreshVersion.current) setDashboard({ kind: 'error' });
+      if (version === refreshVersion.current) { setDashboard({ kind: 'error' }); setPlanning(null); }
       logger.error('dashboard.load_failed', {});
     }
   }, []);
@@ -171,6 +177,8 @@ export default function App() {
         await startupRecovery(d);
         setDeps(d);
         await refresh(d);
+        const planState = await loadPlanningState(d.db, d.now()).catch(() => null);
+        if (planState && !planState.profile && !planState.onboardingSeen) setScreen('profile');
         void runQueue(d, 'app_start');
       } catch (e) {
         setInitError(e instanceof Error ? e.message : String(e));
@@ -319,12 +327,14 @@ export default function App() {
   </View>;
 
   return (
-    <ScrollView style={{ backgroundColor: screen === 'home' ? (dark ? '#142A23' : '#F3F7F2') : '#FFFFFF' }}
+    <ScrollView style={{ backgroundColor: screen !== 'tools' ? (dark ? '#142A23' : '#F3F7F2') : '#FFFFFF' }}
       contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <StatusBar style={screen === 'home' && dark ? 'light' : 'dark'} />
-      {screen === 'home' ? <HomeDashboard state={dashboard} running={running} hasKey={keyStatus.hasKey} online={online}
+      <StatusBar style={screen !== 'tools' && dark ? 'light' : 'dark'} />
+      {screen === 'profile' ? <HealthProfileScreen db={deps.db} now={deps.now} newId={deps.newId}
+        onExit={async () => { await refresh(deps); setScreen('home'); }} /> : null}
+      {screen === 'home' ? <><PlanningCard state={planning} onOpen={() => setScreen('profile')} /><HomeDashboard state={dashboard} running={running} hasKey={keyStatus.hasKey} online={online}
         toUri={deps.files.toUri} onCamera={() => { void pick('camera'); }} onLibrary={() => { void pick('library'); }}
-        onTools={() => setScreen('tools')} onRefresh={() => { void refresh(deps); }} onDelete={onDeleteFromHome} composer={photoComposer} /> : <>
+        onTools={() => setScreen('tools')} onRefresh={() => { void refresh(deps); }} onDelete={onDeleteFromHome} composer={photoComposer} /></> : screen === 'tools' ? <>
       <Button label="返回首页" onPress={() => { setScreen('home'); void refresh(deps); }} />
       <Text style={styles.title}>AI 与诊断 · M0 工具</Text>
       <Text style={styles.muted}>
@@ -363,7 +373,7 @@ export default function App() {
         <Button label="从相册选择" onPress={() => pick('library')} />
       </View>
       {permMsg ? <Text style={styles.muted}>{permMsg}</Text> : null}
-      </>}
+      </> : null}
       {screen === 'tools' ? photoComposer : null}
 
       {screen === 'tools' ? <>

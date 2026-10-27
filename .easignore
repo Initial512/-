@@ -33,3 +33,6 @@ node_modules/
 /health-ai-app/photos/
 /health-ai-app/backups/
 /health-ai-app/exports/
+
+# Local reports may include real device identifiers; not required for builds.
+**/*_REPORT.md
