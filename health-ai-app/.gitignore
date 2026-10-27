@@ -19,7 +19,7 @@ credentials.json
 *.sqlite-*
 *.db
 *.db-*
-photos/
-backups/
-exports/
+/photos/
+/backups/
+/exports/
 .DS_Store

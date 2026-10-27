@@ -14,10 +14,14 @@ credentials.json
 *.sqlite-*
 *.db
 *.db-*
-photos/
-backups/
-exports/
+/photos/
+/backups/
+/exports/
 node_modules/
 .expo/
 .DS_Store
 .screenshots/
+
+/health-ai-app/photos/
+/health-ai-app/backups/
+/health-ai-app/exports/

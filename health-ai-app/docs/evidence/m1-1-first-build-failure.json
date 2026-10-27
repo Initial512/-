@@ -1,0 +1,22 @@
+{
+  "buildId": "f311ac85-796d-4462-9364-6e26b95ab305",
+  "status": "ERRORED",
+  "reason": "Overbroad photos/ ignore rule excluded source directory",
+  "logExcerpt": [
+    {
+      "phase": "EAGER_BUNDLE",
+      "time": "2026-10-27T07:47:00.172Z",
+      "message": "Android Bundling failed 6275ms index.ts (638 modules)"
+    },
+    {
+      "phase": "EAGER_BUNDLE",
+      "time": "2026-10-27T07:47:00.175Z",
+      "message": "Unable to resolve \"../infrastructure/photos/photoStore.ts\" from \"src/application/submitPhoto.ts\""
+    },
+    {
+      "phase": "EAGER_BUNDLE",
+      "time": "2026-10-27T07:47:00.189Z",
+      "message": "Error: Unable to resolve module ../infrastructure/photos/photoStore.ts from /home/expo/workingdir/build/health-ai-app/src/application/submitPhoto.ts: "
+    }
+  ]
+}

@@ -14,9 +14,9 @@ credentials.json
 *.sqlite-*
 *.db
 *.db-*
-photos/
-backups/
-exports/
+/photos/
+/backups/
+/exports/
 node_modules/
 .expo/
 .DS_Store
@@ -29,3 +29,7 @@ node_modules/
 **/npm-debug.log*
 **/__tests__/
 **/docs/evidence/
+
+/health-ai-app/photos/
+/health-ai-app/backups/
+/health-ai-app/exports/

@@ -1,5 +1,8 @@
 {
-  "files_checked_excluding_eas_git_metadata": 41,
+  "files_checked_excluding_eas_git_metadata": 44,
+  "production_files_compared": 33,
+  "missing_production_files": [],
+  "different_production_files": [],
   "sensitive_or_excluded_paths_found": [],
   "root_easignore_applied": true
 }

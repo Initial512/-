@@ -48,7 +48,7 @@
 | Android Metro/Hermes export | exit 0，711 modules | docs/evidence/m1-1-android-export.log；不是本地 APK 构建 |
 | SQLite v1 → v2 / 重启幂等 / 原餐食保留 | 自动化通过 | dashboard.test.ts |
 | 修改快照/跨日归属/删除重查、超过 50 餐、多照片不倍增、目标生效、缺失/异常营养 | 自动化通过 | dashboard.test.ts |
-| EAS 上传归档 | 实际检查 41 个非 Git 元数据文件，无敏感或排除路径；monorepo 根 .easignore 生效 | docs/evidence/m1-1-archive-check.json |
+| EAS 上传归档 | 修复后实际检查 44 个非 Git 元数据文件，33 个生产输入逐文件哈希一致，无缺失或敏感路径；monorepo 根 .easignore 生效 | docs/evidence/m1-1-archive-check.json |
 | 本轮首页原生布局、系统相机交互、深色/字体放大/读屏、覆盖安装保留真实设备数据 | **未真机执行** | 需安装本轮 APK 验收 |
 | 本轮真实 DeepSeek API/模型质量、区间覆盖率 | **未执行** | 不使用替身测试替代 API 验收 |
 
@@ -64,4 +64,12 @@
 
 本轮采用原 Expo 项目 b471d863-d2f8-4935-a344-57b99d0b343c / initial512s-team，preview/internal/APK，版本 0.1.1 / 2，包名 com.aihealth.mvp。仅使用 EAS 云端 Android 构建，不安装 Android Studio 或模拟器。
 
-构建提交与结果将在执行后补充。安装 APK 后仍需人工进行首页及升级数据保留验收。
+已提交构建 `f311ac85-796d-4462-9364-6e26b95ab305`，源码提交 `1dad266d3a63f92e6f6181067b6dd8e041aba29d`。云端使用已有 Android Keystore 配置，上传 370 KB，没有 EAS preview 环境变量注入。首次构建失败，修复后将重新构建，最终状态见 `health-ai-app/docs/evidence/m1-1-eas-build.json`。
+
+构建页面：https://expo.dev/accounts/initial512s-team/projects/app/builds/f311ac85-796d-4462-9364-6e26b95ab305
+
+真机待验收清单（本轮未执行）：覆盖安装后旧记录/Key 保留；首页空态及营养待完善；拍照预览/取消/保存；识别中到完成的状态更新；删除确认和合计刷新；离线拍照保存和恢复网络补做；系统深色、大字体与读屏。没有有效营养快照和目标的设备，预期显示未知/未设置，不预期显示虚构数字。
+
+### 首次云构建失败与修复
+
+构建 f311ac85-796d-4462-9364-6e26b95ab305 在 EAGER_BUNDLE 阶段失败：找不到 `src/infrastructure/photos/photoStore.ts`。本轮新增的 `photos/` 忽略模式误排除了同名生产源码目录。本地 bundle 通过不足以发现上传归档缺文件。现将照片/备份/导出忽略规则锚定到仓库与 App 根目录的本地数据目录，保留 `src/infrastructure/photos/` 源码；增加归档与工作区全部生产源码逐文件哈希比较，避免再次遗漏。没有改动 M0 图片处理逻辑。
