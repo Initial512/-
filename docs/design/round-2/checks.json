@@ -1,0 +1,422 @@
+{
+  "scope": "Semantic tokens and synthetic fixture only; not native a11y or layout validation",
+  "contrast": [
+    {
+      "theme": "C Light",
+      "foreground": "onSurface",
+      "background": "background",
+      "fg": "#242633",
+      "bg": "#F7F8FC",
+      "ratio": 14.13,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Light",
+      "foreground": "onSurface",
+      "background": "surface / sheet",
+      "fg": "#242633",
+      "bg": "#FFFFFF",
+      "ratio": 15.0,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Light",
+      "foreground": "onSurfaceVariant",
+      "background": "background",
+      "fg": "#596071",
+      "bg": "#F7F8FC",
+      "ratio": 5.93,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Light",
+      "foreground": "onSurfaceVariant",
+      "background": "surface / sheet",
+      "fg": "#596071",
+      "bg": "#FFFFFF",
+      "ratio": 6.29,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Light",
+      "foreground": "onPrimary",
+      "background": "primary",
+      "fg": "#FFFFFF",
+      "bg": "#252733",
+      "ratio": 14.82,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Light",
+      "foreground": "onDisabled",
+      "background": "disabledContainer",
+      "fg": "#595D6C",
+      "bg": "#E1E3EB",
+      "ratio": 5.11,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Light",
+      "foreground": "focus / interactionAccent",
+      "background": "background",
+      "fg": "#4E5DAD",
+      "bg": "#F7F8FC",
+      "ratio": 5.66,
+      "minimum": 3,
+      "passed": true
+    },
+    {
+      "theme": "C Light",
+      "foreground": "outline (interactive)",
+      "background": "surface / sheet",
+      "fg": "#727A8C",
+      "bg": "#FFFFFF",
+      "ratio": 4.31,
+      "minimum": 3,
+      "passed": true
+    },
+    {
+      "theme": "C Light",
+      "foreground": "errorText",
+      "background": "background",
+      "fg": "#9E333A",
+      "bg": "#F7F8FC",
+      "ratio": 6.62,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Light",
+      "foreground": "warningText",
+      "background": "background",
+      "fg": "#79541B",
+      "bg": "#F7F8FC",
+      "ratio": 6.39,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Dark",
+      "foreground": "onSurface",
+      "background": "background",
+      "fg": "#F0F1F7",
+      "bg": "#17181E",
+      "ratio": 15.71,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Dark",
+      "foreground": "onSurface",
+      "background": "surface / sheet",
+      "fg": "#F0F1F7",
+      "bg": "#23242B",
+      "ratio": 13.71,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Dark",
+      "foreground": "onSurfaceVariant",
+      "background": "background",
+      "fg": "#B9BECE",
+      "bg": "#17181E",
+      "ratio": 9.55,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Dark",
+      "foreground": "onSurfaceVariant",
+      "background": "surface / sheet",
+      "fg": "#B9BECE",
+      "bg": "#23242B",
+      "ratio": 8.33,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Dark",
+      "foreground": "onPrimary",
+      "background": "primary",
+      "fg": "#242633",
+      "bg": "#EBEDF7",
+      "ratio": 12.85,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Dark",
+      "foreground": "onDisabled",
+      "background": "disabledContainer",
+      "fg": "#BFC2CF",
+      "bg": "#30313B",
+      "ratio": 7.27,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Dark",
+      "foreground": "focus / interactionAccent",
+      "background": "background",
+      "fg": "#C1C8FF",
+      "bg": "#17181E",
+      "ratio": 10.94,
+      "minimum": 3,
+      "passed": true
+    },
+    {
+      "theme": "C Dark",
+      "foreground": "outline (interactive)",
+      "background": "surface / sheet",
+      "fg": "#9198AC",
+      "bg": "#23242B",
+      "ratio": 5.37,
+      "minimum": 3,
+      "passed": true
+    },
+    {
+      "theme": "C Dark",
+      "foreground": "errorText",
+      "background": "background",
+      "fg": "#FFB7BE",
+      "bg": "#17181E",
+      "ratio": 10.77,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "C Dark",
+      "foreground": "warningText",
+      "background": "background",
+      "fg": "#EDCF9A",
+      "bg": "#17181E",
+      "ratio": 11.8,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Light",
+      "foreground": "onSurface",
+      "background": "background",
+      "fg": "#352C27",
+      "bg": "#F4EEE5",
+      "ratio": 11.82,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Light",
+      "foreground": "onSurface",
+      "background": "surface / sheet",
+      "fg": "#352C27",
+      "bg": "#FBF7F0",
+      "ratio": 12.76,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Light",
+      "foreground": "onSurfaceVariant",
+      "background": "background",
+      "fg": "#6F6259",
+      "bg": "#F4EEE5",
+      "ratio": 5.1,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Light",
+      "foreground": "onSurfaceVariant",
+      "background": "surface / sheet",
+      "fg": "#6F6259",
+      "bg": "#FBF7F0",
+      "ratio": 5.51,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Light",
+      "foreground": "onPrimary",
+      "background": "primary",
+      "fg": "#FFFFFF",
+      "bg": "#352C27",
+      "ratio": 13.63,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Light",
+      "foreground": "onDisabled",
+      "background": "disabledContainer",
+      "fg": "#6A5B50",
+      "bg": "#E2D8CC",
+      "ratio": 4.63,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Light",
+      "foreground": "focus / interactionAccent",
+      "background": "background",
+      "fg": "#616246",
+      "bg": "#F4EEE5",
+      "ratio": 5.45,
+      "minimum": 3,
+      "passed": true
+    },
+    {
+      "theme": "D Light",
+      "foreground": "outline (interactive)",
+      "background": "surface / sheet",
+      "fg": "#84776B",
+      "bg": "#FBF7F0",
+      "ratio": 4.07,
+      "minimum": 3,
+      "passed": true
+    },
+    {
+      "theme": "D Light",
+      "foreground": "errorText",
+      "background": "background",
+      "fg": "#9A3933",
+      "bg": "#F4EEE5",
+      "ratio": 6.06,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Light",
+      "foreground": "warningText",
+      "background": "background",
+      "fg": "#79541B",
+      "bg": "#F4EEE5",
+      "ratio": 5.88,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Dark",
+      "foreground": "onSurface",
+      "background": "background",
+      "fg": "#F7EEE4",
+      "bg": "#1D1916",
+      "ratio": 15.22,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Dark",
+      "foreground": "onSurface",
+      "background": "surface / sheet",
+      "fg": "#F7EEE4",
+      "bg": "#2B2520",
+      "ratio": 13.19,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Dark",
+      "foreground": "onSurfaceVariant",
+      "background": "background",
+      "fg": "#CFC0B3",
+      "bg": "#1D1916",
+      "ratio": 9.85,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Dark",
+      "foreground": "onSurfaceVariant",
+      "background": "surface / sheet",
+      "fg": "#CFC0B3",
+      "bg": "#2B2520",
+      "ratio": 8.53,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Dark",
+      "foreground": "onPrimary",
+      "background": "primary",
+      "fg": "#352C27",
+      "bg": "#F2E5D5",
+      "ratio": 11.0,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Dark",
+      "foreground": "onDisabled",
+      "background": "disabledContainer",
+      "fg": "#CBBDAF",
+      "bg": "#3B322C",
+      "ratio": 6.81,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Dark",
+      "foreground": "focus / interactionAccent",
+      "background": "background",
+      "fg": "#D4D5AD",
+      "bg": "#1D1916",
+      "ratio": 11.57,
+      "minimum": 3,
+      "passed": true
+    },
+    {
+      "theme": "D Dark",
+      "foreground": "outline (interactive)",
+      "background": "surface / sheet",
+      "fg": "#A79585",
+      "bg": "#2B2520",
+      "ratio": 5.24,
+      "minimum": 3,
+      "passed": true
+    },
+    {
+      "theme": "D Dark",
+      "foreground": "errorText",
+      "background": "background",
+      "fg": "#FFC0B5",
+      "bg": "#1D1916",
+      "ratio": 11.19,
+      "minimum": 4.5,
+      "passed": true
+    },
+    {
+      "theme": "D Dark",
+      "foreground": "warningText",
+      "background": "background",
+      "fg": "#EDCF9A",
+      "bg": "#1D1916",
+      "ratio": 11.63,
+      "minimum": 4.5,
+      "passed": true
+    }
+  ],
+  "pairs": 40,
+  "allPassed": true,
+  "sample": {
+    "total": 900,
+    "range": [
+      720,
+      1120
+    ],
+    "pendingExcluded": 1,
+    "targetConfirmed": false,
+    "remaining": null
+  },
+  "files": [
+    "c-moonlight.png",
+    "d-everyday.png",
+    "states.png"
+  ]
+}
