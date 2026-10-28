@@ -1,0 +1,26 @@
+Current Battery Service state:
+  AC powered: true
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Max charging current: 1500000
+ Time when the latest updated value of the Max charging current was sent via battery changed broadcast: +4d15h41m22s496ms
+  Max charging voltage: 5000000
+  Charge counter: 5760000
+  status: 2
+  health: 2
+  present: true
+  level: 99
+  scale: 100
+  voltage: 4388
+ Time when the latest updated value of the voltage was sent via battery changed broadcast: +4d16h2m58s424ms
+ The last voltage value sent via the battery changed broadcast: 4390
+  temperature: 329
+  technology: Li-poly
+  Charging state: 0
+  Charging policy: 0
+  Capacity level: 4
+MiuiBatteryService first usage time:
+  mSetBatteryUsageTimeCount=0
+  mNtpTime=-1
+  mParseNtpTime=

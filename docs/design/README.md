@@ -1,46 +1,45 @@
-# UI/UX 设计评审包
+# 设计文档入口
 
-> **第二轮已更新：第一轮A/B均未获认可，以下旧方案不再推荐。** 当前入口为 [第二轮 Editorial Wellness](round-2/README.md)，根 `DESIGN.md` 已更新为v0.2；第一轮规范归档于 `round-1-DESIGN.md`。旧图片保留用于对照，不作为实施方向。
+**当前设计入口只有一个：Round 4。** 更新于 2026-10-28。
 
-2026-10-27 · v0.1 · 待选择方向。正式名称仍为「AI健康管理」，本轮没有另行定名。
+Round 4 的页面结构（31 屏）和三页月白高保真稿都已确认。第一轮 A/B、第二轮 D 等被放弃的方案，已在 2026-10-28 的清理中从工作区移除（备份与清单见 [PROJECT_CLEANUP_REPORT.md](../PROJECT_CLEANUP_REPORT.md)）。
 
-## 查看顺序
+## 当前有效（Round 4）
 
-1. `comparison.png`：同一首页数据下比较 A / B。
-2. `direction-a.png`、`direction-b.png`：每个方向五个画面，覆盖四个关键页面（建档与目标确认拆成两个画面）。
-3. `dark-and-states.png`：A 深色首页、当前能力下的缺失数据首页、识别中结果、失败结果。
-4. 根目录 `DESIGN.md`：设计token、组件、交互、无障碍和实施约束。
-5. `SCREEN_SPEC.md`：逐页布局、行为和未来能力边界；`UX_REVIEW.md`：Impeccable审查；`SKILL_CAPABILITIES.md`：三个Skill的真实能力记录。
-
-所有数值、时间、食物名及健康资料都是独立合成的设计样例，未读取SQLite/Key/用户记录。中性照片框是证据区占位，不代表生成的餐食图片，也没有使用设备证据中的用户照片。图片是排版评审图，不是Android运行截图；不可声称已验证字体缩放、键盘、读屏、返回手势或SDK构建。
-
-## 方向对比
-
-| 项目 | A 自然留白（推荐） | B 极简食记 |
+| 文件 | 内容 | 状态 |
 |---|---|---|
-| 结构 | 分层估算摘要→目标状态→营养→今日餐食 | 餐食列表更靠前→摘要与营养用平面分隔 |
-| 观感 | 灰绿底、白色内容、森林绿单一主操作 | 白底、近黑文字/操作、中性灰分隔 |
-| 阅读 | 首先知道「已估算多少，完整吗」 | 首先找到「刚记录的那一餐」 |
-| 品牌 | 更温和自然，延续既有绿色识别 | 更贴近Awesome黑白原则，显得安静理性 |
-| 代价 | 必须严格控制绿色容器数量 | 健康属性较弱，状态更依赖文字层级 |
-| 共同底线 | 估算区间常显、不虚构进度、Android Material结构 | 同左 |
+| [round-4/IA_INTERACTION_SPEC.md](round-4/IA_INTERACTION_SPEC.md) | 31 屏页面结构、跳转、状态、交互规则（v0.2） | 已确认 |
+| [round-4/wireframes.html](round-4/wireframes.html)、[wireframes-overview.png](round-4/wireframes-overview.png) | 可点击灰色线框、全部 31 屏总览 | 已确认 |
+| [round-4/visual/VISUAL_SPEC.md](round-4/visual/VISUAL_SPEC.md) | 月白视觉统一规范：颜色、排版、间距、按钮、卡片、照片、背景 | 已确认（approved），待并入 DESIGN v0.6 |
+| [round-4/visual/index.html](round-4/visual/index.html)、[renders/](round-4/visual/renders/) | 首页、餐食详情、今日饮食记录三页高保真稿，另有 4 个关键状态稿 | 已确认（approved） |
+| [round-4/CHANGE_MAP.md](round-4/CHANGE_MAP.md) | 旧文档与新方案的冲突对照、实现状态、B1–B4 处理 | 历史依据，保留 |
+| [../DESIGN.md](../DESIGN.md) | 设计系统 v0.5：令牌、组件、状态、无障碍 | 当前基准 |
+| [../../AI健康管理App_MVP1.0_完整PRD_v3.4.md](../../AI健康管理App_MVP1.0_完整PRD_v3.4.md) | 需求基线 | 当前基准 |
 
-A的辨识元素是「中心值+同区块的区间+数据完整性」，让不确定性成为主阅读内容；不是装饰性进度环。B的辨识元素是按统计日排列、可逐餐核对的食记。推荐A，因为短时查看摄入与状态更符合首页任务，B适合更重视记录回看的偏好。
+## 保留的历史参考
 
-## 本轮完成与限制
+只作视觉参考。图里的热量、份量数字都是合成样例，不是产品数据。
 
-已读PRD V3.3、技术设计V1.0、两份交付报告及相关原生源码；查看现有M1-2首页/建档、M1-1任务结果截图及历史列表XML证据。M1-1的11-records-list没有对应PNG，未伪称查看该截图。当前源码只有home/tools/profile三种主视图，历史与识别结果仍在诊断页，正式历史/详情是新方案而非现有功能截图。营养快照生成尚未闭环，不能因图中数字完整就认为App已有此能力。
+| 文件 | 为什么保留 |
+|---|---|
+| [round-3/references/final-approved-glass-controls.png](round-3/references/final-approved-glass-controls.png) | **唯一主要视觉基准**：玻璃按钮版状态板 |
+| [round-3/references/approved-glass-reference.png](round-3/references/approved-glass-reference.png) | 最早批准的玻璃双页图 |
+| [round-3/moonwhite-final.png](round-3/moonwhite-final.png) | 首页 + 识别结果主稿。相机还是深色实心，按钮以上一行为准 |
+| [round-3/glass-fallback-dark.png](round-3/glass-fallback-dark.png) | 无模糊降级与深色的唯一参考 |
+| [round-3/RN_IMPLEMENTATION.md](round-3/RN_IMPLEMENTATION.md) | React Native 落地与性能分级，DESIGN.md 引用 |
+| [round-3/README.md](round-3/README.md)、[REVIEW.md](round-3/REVIEW.md)、[prompts.json](round-3/prompts.json) | 第三轮说明、评审、生成提示（已批准稿的来历） |
+| [round-2/c-moonlight.png](round-2/c-moonlight.png) | DESIGN.md 视觉优先级里的「C月白原稿」 |
+| [round-2/references/](round-2/references/) | 用户给的四张参考图（DESIGN.md 的「此前四张参考」） |
+| [SCREEN_SPEC.md](SCREEN_SPEC.md) | 第一轮的页面行为规则。视觉已废弃，但建档页、历史列表的规则还没并入 Round 4 |
 
-保留工作区原有未跟踪 `health-ai-app/docs/evidence/m1-2-device/`；本轮不修改App源码、依赖、构建配置、SQLite或任何业务模块。不启动EAS构建、不操作真机。颜色对比与设计样例一致性检查记录在JSON；原生验收留到实施阶段。
+## 阅读顺序
 
-## 建议实施顺序
+1. [round-4/IA_INTERACTION_SPEC.md](round-4/IA_INTERACTION_SPEC.md)：先看页面怎么连。
+2. 打开 [round-4/wireframes.html](round-4/wireframes.html)：点一遍。
+3. [round-4/visual/VISUAL_SPEC.md](round-4/visual/VISUAL_SPEC.md) 和 [round-4/visual/index.html](round-4/visual/index.html)：看视觉。
+4. [../DESIGN.md](../DESIGN.md)：令牌、组件和状态。
+5. [round-4/CHANGE_MAP.md](round-4/CHANGE_MAP.md)：想知道某条规则为什么变，查这里。
 
-1. **确认视觉方向**：A或B，确定后冻结v1 token；不需要逐个颜色确认。
-2. **基础组件**：主题、文字、按钮、字段、状态提示、AppBar；只接现有显示输入。
-3. **首页**：优先优化首屏和拍照入口；先用现有未知营养状态验收，再用合成测试夹具覆盖完整数值路径。
-4. **健康建档与确认**：保留现有用例，完善键盘/返回/焦点、草稿和生效区别。
-5. **饮食历史**：从现有记录能力开始；日历查询若需要新只读接口，单列范围确认，不能把诊断50条列表冒充完整历史。
-6. **识别结果详情**：先展示真实食物与份量线索、营养待完善；营养、来源、补拍、编辑、疑似重复/共享餐确认依照后续业务能力逐项启用，不在UI阶段虚接。
-7. **逐页验证与交付**：每页验证现有业务回归、双主题/大字/TalkBack/Back/IME；全量verify和归档检查；EAS preview云APK；TRAE覆盖安装，重点旧记录/Key保留和离线恢复。本轮不把报告中的旧110项通过当作新UI测试结果。
+## 限制
 
-可复用静态绘图脚本在 `render_review.py`，只依赖Pillow，不属于App源码或可迁入RN的实现。
+所有图都是设计稿，不是安卓运行截图。安卓玻璃的模糊参数等 Glass Lab 真机结果再定（见 [../../GLASS_TECH_EVALUATION.md](../../GLASS_TECH_EVALUATION.md)）。

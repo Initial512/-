@@ -1,0 +1,173 @@
+
+> health-ai-app@0.1.3 verify
+> npm run typecheck && npm run lint && npm test && npm run scan:secrets
+
+
+> health-ai-app@0.1.3 typecheck
+> tsc --noEmit
+
+
+> health-ai-app@0.1.3 lint
+> eslint .
+
+
+> health-ai-app@0.1.3 test
+> node --test --test-isolation=none --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "__tests__/**/*.test.ts"
+
+✔ 首页：无记录为零，目标未设置，不生成示例计划或食品 (7.332458ms)
+✔ 首页：按当前食物快照重新求和，保留内部精度、区间与三大营养素 (5.005333ms)
+✔ 首页：M0 已识别仅有份量，热量保持未知，不按名称猜营养 (4.562667ms)
+✔ 首页：待识别、处理中、重试和失败不计入，即便有旧快照 (4.944542ms)
+✔ 首页：待确认、已删除与过期 revision 食物不累计，部分结果提示不完整 (4.2545ms)
+✔ 首页：修改快照、餐食跨日移动、删除后重查同步，不使用缓存累计 (4.413542ms)
+✔ 首页：按已保存统计日查询，凌晨 04:00 和时区边界正确 (3.980042ms)
+✔ 首页：仅选已确认且已生效的最新目标，未来和草稿不生效 (4.050667ms)
+✔ 首页：同餐多照片/多任务不倍增营养，超过 50 餐仍全部统计 (16.268875ms)
+✔ 首页：SQLite 约束拒绝负值、倒置区间、缺少来源及无效目标 (4.11075ms)
+✔ 首页：纯聚合拒绝 NaN、Infinity、非法区间和未完成餐食，进度截断但不篡改摄入 (1.722209ms)
+✔ 首页：数据库读取错误向上抛出供 UI 显示重试，不回退伪造零摄入 (3.430875ms)
+✔ 迁移：已发布 v1 原样升级 v2，保留餐食和任务，重启幂等 (6.073542ms)
+▶ 视觉请求体
+  ✔ 符合官方 vision 格式：model、user 消息内 text + image_url data URL (1.682667ms)
+  ✔ jsonMode 开启时附带 response_format，且提示词包含 json 字样 (1.881209ms)
+  ✔ 拒绝非法 base64 (1.637417ms)
+✔ 视觉请求体 (5.341792ms)
+▶ DeepSeek 客户端
+  ✔ 成功：URL、鉴权头、内容与 usage 解析 (1.896959ms)
+  ✔ usage 缺失时为 null 而不是报错 (1.687916ms)
+  ✔ HTTP 400 → bad_request (1.767125ms)
+  ✔ HTTP 401 → auth (1.842167ms)
+  ✔ HTTP 402 → insufficient_balance (1.835958ms)
+  ✔ HTTP 422 → invalid_params (1.714833ms)
+  ✔ HTTP 429 → rate_limited (1.632667ms)
+  ✔ HTTP 500 → server (1.673292ms)
+  ✔ HTTP 503 → server (1.652292ms)
+  ✔ 超时：挂起的请求在 timeoutMs 后被中止并分类为 timeout (33.220583ms)
+  ✔ 取消：外部 AbortSignal 中止并分类为 cancelled (13.111709ms)
+  ✔ 断网：fetch 抛 TypeError → network (1.974709ms)
+  ✔ 200 但响应体不是 JSON → response_parse (1.943958ms)
+✔ DeepSeek 客户端 (66.299791ms)
+▶ 识别结果解析（不可信输入校验）
+  ✔ 合法 JSON 通过 (1.913833ms)
+  ✔ 允许 ```json 代码块围栏 (1.82375ms)
+  ✔ 拒绝：非 JSON (1.722167ms)
+  ✔ 拒绝：顶层为数组 (1.733458ms)
+  ✔ 拒绝：缺少 food_items (1.707709ms)
+  ✔ 拒绝：区间不满足 lower<=est<=upper (1.640125ms)
+  ✔ 拒绝：负份量 (1.702291ms)
+  ✔ 拒绝：份量为字符串 (1.716ms)
+  ✔ 拒绝：空名称 (1.66ms)
+  ✔ 拒绝：布尔字段类型错误 (1.607542ms)
+  ✔ 拒绝：条目过多 (1.602875ms)
+  ✔ 拒绝：超长字符串 (1.608958ms)
+✔ 识别结果解析（不可信输入校验） (20.733875ms)
+▶ jobPolicy
+  ✔ 退避时间指数增长并有上限 (1.627875ms)
+  ✔ 可重试错误在上限内进入 retry_wait，达到上限进入 failed_final (2.236ms)
+  ✔ 401/402 暂停 Key 且不消耗重试次数 (1.614875ms)
+  ✔ 用户取消回到 queued，不计次数 (1.618125ms)
+  ✔ 不可重试错误直接 failed_final (1.587458ms)
+  ✔ 状态迁移白名单 (1.673166ms)
+✔ jobPolicy (10.502333ms)
+▶ statisticsDate
+  ✔ 东八区 04:00 日界：凌晨 03:59 归前一天，04:00 归当天 (1.625667ms)
+  ✔ 日界可配置为 00:00 (1.576958ms)
+✔ statisticsDate (3.258458ms)
+▶ 照片保存与幂等
+  ✔ 照片复制到私有目录并记录 sha256；数据库引用相对路径 (3.174291ms)
+  ✔ 并发连点两次：只生成一条餐食，只保留一个照片文件 (2.958333ms)
+  ✔ 顺序重复提交（含进程重启后重放）同样只生成一条 (3.222541ms)
+  ✔ 不同的拍照操作生成不同餐食 (2.976792ms)
+✔ 照片保存与幂等 (12.45875ms)
+▶ 识别任务调度
+  ✔ 有 Key + 在线：调用一次并保存结构化结果与 token 用量 (3.091917ms)
+  ✔ 无 Key：不发请求，任务保持 queued (2.464667ms)
+  ✔ 离线：保留队列；恢复网络后补做成功 (2.713042ms)
+  ✔ 请求中途断网（fetch 抛错）→ retry_wait，退避到期后重试成功 (3.2725ms)
+  ✔ 无效 Key (401)：暂停自动调用，不消耗次数；替换 Key 后恢复 (3.21475ms)
+  ✔ 持续 429：总共最多 3 次调用后 failed_final (4.79725ms)
+  ✔ 响应超时 → timeout，进入 retry_wait (33.961709ms)
+  ✔ 用户取消正在进行的请求 → 回到 queued，次数不增加 (23.18725ms)
+  ✔ 照片文件丢失：不调用 API，标记 photo_missing / failed_final (3.429542ms)
+  ✔ 模型输出不合规：failed_final + 保存脱敏原文片段，不写结果 (3.157291ms)
+  ✔ 请求进行中删除餐食：晚到结果被丢弃，记录不会复活 (4.372333ms)
+  ✔ 冷启动恢复：中断的 processing 任务重新排队并补做；孤儿照片被清理 (4.320125ms)
+✔ 识别任务调度 (92.362083ms)
+▶ Key 泄露自检
+  ✔ 完整流程（含失败与错误回显）后 SQLite 与日志中均无 Key 原文 (3.51075ms)
+  ✔ 阳性对照：人为写入 Key 时自检能发现 (2.500584ms)
+✔ Key 泄露自检 (6.098208ms)
+✔ 建档：Mifflin 男性 kg/cm/周岁公式基准，目标舍入及宏量能量守恒 (1.744459ms)
+✔ 建档：女性参数不是默认，独立公式基准为 1370.25 kcal (1.707791ms)
+✔ 建档：四种活动水平采用已记录的 PAL，单调增加 (1.612625ms)
+✔ 建档：维持/减脂/增重独立目标策略，不修改原始对象 (1.841458ms)
+✔ 建档：每一个必填参数缺失均不产生伪精确结果 (1.78475ms)
+✔ 建档：拒绝非有限数、负数、小数年龄和越界输入 (1.728208ms)
+✔ 建档：数值字符串不猜单位、指数、小数逗号；空白保留缺失 (1.717125ms)
+✔ 建档：未成年、18 岁、65 岁以上和特殊/不确定健康状态不生成目标 (1.650584ms)
+✔ 建档：低体重/重度肥胖、正常 BMI 减脂和较高 BMI 增重均不盲目给目标 (1.588167ms)
+✔ 建档：极端能量结果拒绝，不裁剪成貌似有效的默认目标 (1.640667ms)
+✔ 建档：纯函数重复执行结果一致，无时钟/网络依赖 (1.780166ms)
+✔ 建档：不完整档案可持久化，无目标；跳过状态不影响餐食表 (3.719792ms)
+✔ 建档：无效输入拒绝入库，现有档案保持不变 (4.051459ms)
+✔ 计划：草稿不生效，明确确认后首页读取真实目标，摄入不受目标影响 (3.794625ms)
+✔ 计划：重复预览/确认幂等，并发确认同一草稿只产生一个版本 (3.816708ms)
+✔ 计划：修改有效档案不覆盖原计划，新计划确认后保留版本链和旧输入快照 (4.080458ms)
+✔ 计划：旧页面修改档案或确认过期草稿被拒绝 (3.611166ms)
+✔ 计划：竞争草稿仅首个确认成功，重复确认旧计划不覆盖新计划 (3.97525ms)
+✔ 计划：不适用或不完整的新档案不删除旧目标，但首页安全隐藏 (3.917667ms)
+✔ 计划：同内容保存不无故增加档案版本或使草稿过期 (3.508917ms)
+✔ 计划：损坏的计算快照或被篡改的数值不能确认 (3.530125ms)
+✔ 复核：恰好 28 天到期，之前不到期，长时间未打开仍到期，回拨不提前触发 (1.703125ms)
+✔ 复核：重复进入不自动更新，用户保持原目标确认后生成新版本、重置周期 (4.008541ms)
+✔ 复核：未到期不能保持确认，档案改变需重新计算，时间回拨拒绝写入 (3.688334ms)
+✔ 计划：已确认目标的时钟回拨不回退到更旧版本目标 (4.292959ms)
+✔ 计划：跨日、关闭重开后，档案/草稿/确认计划/28天状态保留 (3.851458ms)
+✔ 计划：不改写既有餐食、食品快照、任务、照片和安全存储 (3.84975ms)
+✔ 迁移：真实 SQLite v2→v3 保留原计划/餐食，幂等，无虚构档案或计划 (5.651125ms)
+✔ 计划：确认写入中途失败会回滚，草稿保持未确认 (3.660708ms)
+✔ 建档：事务失败不留下半份档案，也不标记引导已完成 (4.11175ms)
+✔ 计划：设备回拨到草稿之前不能确认，但草稿可在时间恢复后确认 (3.544917ms)
+✔ 首页：即使存在旧版已确认目标，没有健康档案也不展示个人目标 (3.664333ms)
+▶ SQLite 迁移与约束（node:sqlite 实际执行同一套 SQL）
+  ✔ 迁移幂等，外键开启 (3.129ms)
+  ✔ 路径约束：拒绝目录穿越与私有目录外路径 (3.226875ms)
+  ✔ 同一 clientOpId 只生成一条 Meal / Photo / Job (3.338583ms)
+  ✔ 关闭数据库后重新打开（模拟 App 进程重启）数据仍在，processing 任务被恢复 (3.925625ms)
+  ✔ claim 是原子的：同一任务不会被领取两次 (3.269458ms)
+✔ SQLite 迁移与约束（node:sqlite 实际执行同一套 SQL） (17.018875ms)
+▶ API Key 存储（BYOK）
+  ✔ 保存 → 读取 → 替换 → 删除 (1.763208ms)
+  ✔ 保存成功的返回值只包含掩码，不含原文 (1.730417ms)
+  ✔ 格式校验 (1.723375ms)
+  ✔ 非法格式不会写入存储 (1.607167ms)
+✔ API Key 存储（BYOK） (6.916ms)
+▶ 日志脱敏
+  ✔ redactSecrets 去除 sk- 前缀 Key、Bearer 头、图片 data URL (1.62775ms)
+  ✔ 非 sk- 格式的已登记 Key 也会被精确替换 (1.804625ms)
+✔ 日志脱敏 (3.481125ms)
+✔ UI missing snapshot remains unknown and has no kcal unit or invented interval (1.701333ms)
+✔ UI preserves real zero, positive snapshot values and lower/upper bounds (1.765625ms)
+✔ UI distinguishes completed recognition from nutrition availability (1.672ms)
+✔ UI preserves pending, processing, failed and needs-confirmation status semantics (1.608917ms)
+✔ UI cannot offer requeue for a non-final or absent job (1.636042ms)
+✔ UI routes invalid key, quota and invalid configuration to existing diagnostics (1.651958ms)
+✔ UI directs missing/unreadable photo to existing retake, not billable retries (1.635708ms)
+✔ UI offers existing manual requeue for recoverable final jobs only (1.633625ms)
+✔ UI rejects malformed recognition and does not trust partial/pending JSON (1.708292ms)
+✔ UI uses the existing validator for real completed food/portion evidence (1.72275ms)
+✔ UI errors use safe recovery copy rather than raw remote messages (1.764917ms)
+ℹ tests 121
+ℹ suites 11
+ℹ pass 121
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 472.670083
+
+> health-ai-app@0.1.3 scan:secrets
+> node scripts/scan-secrets.js
+
+scanned 186 files
+未发现疑似真实 DeepSeek Key

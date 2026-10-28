@@ -12,6 +12,7 @@ import {
   Alert,
   useColorScheme,
   AppState,
+  BackHandler,
   Image,
   Platform,
   Pressable,
@@ -46,10 +47,15 @@ import {
   type MealListRow,
 } from './src/infrastructure/persistence/mealRepository.ts';
 
-import { HomeDashboard, type DashboardState } from './src/features/dashboard/HomeDashboard.tsx';
+import type { DashboardState } from './src/features/dashboard/HomeDashboard.tsx';
+import { MoonlightHome } from './src/features/dashboard/MoonlightHome.tsx';
+import { MealResultScreen } from './src/features/meals/MealResultScreen.tsx';
+import { PhotoDraftSheet } from './src/features/meals/PhotoDraftSheet.tsx';
+import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
 
-import { HealthProfileScreen, PlanningCard } from './src/features/health/HealthProfileScreen.tsx';
+import { HealthProfileScreen } from './src/features/health/HealthProfileScreen.tsx';
 import { loadPlanningState, type PlanningState } from './src/infrastructure/persistence/healthRepository.ts';
 
 const TIMEOUT_CHOICES = [60, 30, 2] as const;
@@ -87,8 +93,13 @@ function parseResult(json: string | null): FoodRecognition | null {
 }
 
 export default function App() {
+  return <SafeAreaProvider><MoonlightProvider><AppContent /></MoonlightProvider></SafeAreaProvider>;
+}
+
+function AppContent() {
   const dark = useColorScheme() === 'dark';
-  const [screen, setScreen] = useState<'home' | 'tools' | 'profile'>('home');
+  const [screen, setScreen] = useState<'home' | 'tools' | 'profile' | 'result'>('home');
+  const [selectedMealId, setSelectedMealId] = useState<string | null>(null);
   const [planning, setPlanning] = useState<PlanningState | null>(null);
   const [dashboard, setDashboard] = useState<DashboardState>({ kind: 'loading' });
   const refreshVersion = useRef(0);
@@ -120,6 +131,15 @@ export default function App() {
   useEffect(() => {
     optsRef.current = { jsonMode, timeoutSec };
   }, [jsonMode, timeoutSec]);
+
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (screen === 'tools') { setScreen('home'); return true; }
+      if (screen === 'home' && pending && !submitting) { setPending(null); return true; }
+      return false; // Profile and result own their nested Back behavior.
+    });
+    return () => back.remove();
+  }, [screen, pending, submitting]);
 
   const refresh = useCallback(async (d: AppDeps) => {
     const version = ++refreshVersion.current;
@@ -256,17 +276,18 @@ export default function App() {
 
   const pick = async (source: 'camera' | 'library') => {
     setSubmitMsg(null);
+    setPermMsg(null);
     try {
       if (source === 'camera') {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
-        setPermMsg(`相机权限：${perm.status}${perm.canAskAgain ? '' : '（需到系统设置开启）'}`);
+        setPermMsg(perm.granted ? null : `未允许使用相机${perm.canAskAgain ? '，可重试授权或从相册选择。' : '，请到系统设置开启，或从相册选择。'}`);
         if (!perm.granted) return;
       }
       const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1, exif: false };
       const res =
         source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
       const asset = res.canceled ? undefined : res.assets[0];
-      if (!asset) return;
+      if (!asset) { setPermMsg(null); return; }
       // 一次拍照/选图 = 一个 clientOpId；之后无论点多少次“保存”都只会生成一条餐食
       setPending({
         clientOpId: deps.newId(),
@@ -291,6 +312,12 @@ export default function App() {
         : `提交 ${times} 次 → 新建 ${created} 条，其余判为重复（mealId ${results[0]?.mealId.slice(0, 8)}）`);
       if (screen === 'home') setPending(null);
       await refresh(deps);
+      if (screen === 'home' && results[0]?.mealId) {
+        setSelectedMealId(results[0].mealId);
+        setScreen('result');
+        setPermMsg(null);
+        setSubmitMsg(null);
+      }
       void runQueue(deps, 'submitted');
     } catch (e) {
       setSubmitMsg(`保存失败：${e instanceof Error ? e.message : String(e)}`);
@@ -306,7 +333,7 @@ export default function App() {
       { text: '保留', style: 'cancel' },
       { text: '删除', style: 'destructive', onPress: () => {
         void (async () => {
-          try { await deleteMeal(deps, id); await refresh(deps); }
+          try { await deleteMeal(deps, id); await refresh(deps); if (selectedMealId === id) { setSelectedMealId(null); setScreen('home'); } }
           catch { Alert.alert('删除失败', '请重试，或在 AI 与诊断中检查记录状态。'); await refresh(deps); }
         })();
       } },
@@ -326,15 +353,44 @@ export default function App() {
     {submitMsg ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{submitMsg}</Text> : null}
   </View>;
 
+  const openMeal = (id: string) => { setSelectedMealId(id); setScreen('result'); };
+  if (screen === 'home') return <>
+    <StatusBar style={dark ? 'light' : 'dark'} />
+    <MoonlightHome state={dashboard} online={online} hasKey={keyStatus.hasKey} pauseReason={pauseReason}
+      toUri={deps.files.toUri} planning={planning} onCamera={() => { void pick('camera'); }} onLibrary={() => { void pick('library'); }}
+      onProfile={() => setScreen('profile')} onTools={() => setScreen('tools')} onRefresh={() => { void refresh(deps); }}
+      onOpenMeal={openMeal} composer={null} hasComposer={false} />
+    <PhotoDraftSheet uri={pending?.sourceUri ?? null} permissionMessage={permMsg} message={submitMsg} saving={submitting}
+      onSave={() => { void onSubmit(1); }} onLibrary={() => { void pick('library'); }}
+      onClose={() => { setPending(null); setPermMsg(null); setSubmitMsg(null); }} />
+  </>;
+
+  if (screen === 'result' && selectedMealId) {
+    const meal = dashboard.kind === 'ready' ? dashboard.data.meals.find(m => m.id === selectedMealId) ?? null : null;
+    const record = meals.find(m => m.meal_id === selectedMealId) ?? null;
+    const path = meal?.photoPath ?? (record?.photo_status === 'local_saved' ? record.relative_path : null);
+    return <><StatusBar style={dark ? 'light' : 'dark'} />
+      <MealResultScreen key={selectedMealId} meal={meal} record={record} refreshingError={dashboard.kind === 'error'}
+        hasKey={keyStatus.hasKey} pauseReason={pauseReason} running={running} photoUri={path ? deps.files.toUri(path) : null}
+        onBack={() => { setScreen('home'); void refresh(deps); }} onRefresh={() => { void refresh(deps); }}
+        onTools={() => setScreen('tools')} onRetake={() => { setScreen('home'); void pick('camera'); }}
+        onDelete={() => onDeleteFromHome(selectedMealId)}
+        onRetry={async () => {
+          if (!record || running) return;
+          const requeued = await requeueFailedJob(deps.db, record.job_id, deps.now());
+          await refresh(deps);
+          if (requeued) void runQueue(deps, 'manual');
+        }} />
+    </>;
+  }
+
   return (
     <ScrollView style={{ backgroundColor: screen !== 'tools' ? (dark ? '#142A23' : '#F3F7F2') : '#FFFFFF' }}
       contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <StatusBar style={screen !== 'tools' && dark ? 'light' : 'dark'} />
       {screen === 'profile' ? <HealthProfileScreen db={deps.db} now={deps.now} newId={deps.newId}
         onExit={async () => { await refresh(deps); setScreen('home'); }} /> : null}
-      {screen === 'home' ? <><PlanningCard state={planning} onOpen={() => setScreen('profile')} /><HomeDashboard state={dashboard} running={running} hasKey={keyStatus.hasKey} online={online}
-        toUri={deps.files.toUri} onCamera={() => { void pick('camera'); }} onLibrary={() => { void pick('library'); }}
-        onTools={() => setScreen('tools')} onRefresh={() => { void refresh(deps); }} onDelete={onDeleteFromHome} composer={photoComposer} /></> : screen === 'tools' ? <>
+      {screen === 'tools' ? <>
       <Button label="返回首页" onPress={() => { setScreen('home'); void refresh(deps); }} />
       <Text style={styles.title}>AI 与诊断 · M0 工具</Text>
       <Text style={styles.muted}>

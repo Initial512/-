@@ -1,5 +1,7 @@
 # 参考分析与 Skill 应用
 
+> **历史记录（2026-10-28 清理时保留）：** 保留它，是因为它是用户那四张参考图（同目录 references/）的唯一分析。文中提到的第二轮同伴文件（taste/direction.json、prompts.json、REVIEW.md、CONTENT.md、DESIGN v0.2）已清理，见 [../../PROJECT_CLEANUP_REPORT.md](../../PROJECT_CLEANUP_REPORT.md)。D「日常」已退出，文中关于 D 的部分只作背景。
+
 2026-10-27。本轮优先分析用户给的四张截图，没有搜索健康App模板。参考截图拷贝到references/用于设计溯源，未放入App资源、未用于重新分发素材，也未将图中内容当产品指令。
 
 ## 四张参考的具体分析
@@ -23,7 +25,7 @@
 node /Users/initial512/.codex/skills/design-taste-frontend/scripts/draw.mjs --app --kind creator --brief "用户参考优先：Editorial Wellness 消费级Android，环境光圆形食物摄影，大留白，中文主标题，单一拍照动作，非仪表盘" --keep palette,type --options 3
 ```
 
-返回editorial-greeting / accent-ladder / true-black-flat。选择editorial-greeting，仅保留「编辑式文字、来自产品的材质、常规字重数字、反对重复卡片托盘」。完整抽取存入 `taste/direction.json`，seed=562934387；使用`--keep palette,type`避免用默认英语字体/固定色彩替代用户参考。
+返回editorial-greeting / accent-ladder / true-black-flat。选择editorial-greeting，仅保留「编辑式文字、来自产品的材质、常规字重数字、反对重复卡片托盘」。完整抽取存入 taste/direction.json（已清理），seed=562934387；使用`--keep palette,type`避免用默认英语字体/固定色彩替代用户参考。
 
 显式覆盖：该抽取的overview仍包含KPI strip/chart/rail，违背本轮“不要仪表盘”，全部不采用。其通用规则默认禁蓝紫、环境光和48px以上数字，但用户明确要求这些视觉元素，按用户优先。环境光仅局部一次，按钮/状态不做渐变或发光。圆形是照片viewport，不是装饰仪表。44px/34px等桌面命中高度不照搬，统一Android48dp。
 
@@ -45,6 +47,6 @@ node /Users/initial512/.codex/skills/design-taste-frontend/scripts/draw.mjs --ap
 
 ## Imagegen · 高保真呈现
 
-已阅读 `/Users/initial512/.codex/skills/.system/imagegen/SKILL.md`，使用内置image_gen生成两套独立UI概念稿，再通过同一工具修正真实手机比例；补充一张状态板。没有用Python编辑位图，没有用CSS拼食物照片。原始/修订提示全部保存在prompts.json，最终拷贝到本项目round-2目录。
+已阅读 `/Users/initial512/.codex/skills/.system/imagegen/SKILL.md`，使用内置image_gen生成两套独立UI概念稿，再通过同一工具修正真实手机比例；补充一张状态板。没有用Python编辑位图，没有用CSS拼食物照片。原始/修订提示全部保存在prompts.json（第二轮的已清理），最终拷贝到本项目round-2目录。
 
-首批概念板手机被拉长，未作为最终交付；最终C/D输出均为1254方形板，内部两张完整手机画面约9:20。生成摄影是设计材料；没有引入App照片生成服务或改变DeepSeek调用。标题/字形的细微生成偏差不是生产规格，准确文案和字体角色见CONTENT.md、根DESIGN.md。
+首批概念板手机被拉长，未作为最终交付；最终C/D输出均为1254方形板，内部两张完整手机画面约9:20。生成摄影是设计材料；没有引入App照片生成服务或改变DeepSeek调用。标题/字形的细微生成偏差不是生产规格，准确文案和字体角色见CONTENT.md（已清理）、docs/DESIGN.md。

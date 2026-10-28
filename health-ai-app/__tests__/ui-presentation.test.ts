@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { estimateText, statusText, retryAction, recognitionFromRow, mealTitle, errorCopy } from '../src/features/meals/presentation.ts';
+import type { MealListRow } from '../src/infrastructure/persistence/mealRepository.ts';
+
+function record(changes: Partial<MealListRow> = {}): MealListRow {
+  return { meal_id: 'meal', client_op_id: 'op', captured_at_utc: 1, statistics_date: '2026-10-27', meal_status: 'failed_final', revision: 1,
+    photo_id: 'photo', relative_path: 'photos/a.jpg', photo_status: 'local_saved', byte_size: 100, job_id: 'job', job_state: 'failed_final',
+    attempts: 3, next_attempt_at: null, last_error_class: 'network', last_error_message: null, last_http_status: null, model: null, finish_reason: null,
+    prompt_tokens: null, completion_tokens: null, total_tokens: null, latency_ms: null, result_json: null, raw_content_excerpt: null, ...changes };
+}
+const candidate = { food_items: [{ display_name: '米饭', visual_evidence: '餐盘中的米饭', estimated_portion_g: 130, portion_lower_g: 100, portion_upper_g: 180,
+  preparation: '熟', possible_hidden_ingredients: [], needs_user_confirmation: false }], shared_plate_or_portion_ambiguous: false,
+  unreliable_image: false, uncertainty_notes: ['份量为视觉估计'] };
+
+test('UI missing snapshot remains unknown and has no kcal unit or invented interval', () => {
+  for (const n of [null, undefined]) assert.deepEqual(estimateText(n), { value: '待估算', unit: '', range: '营养待完善' });
+});
+test('UI preserves real zero, positive snapshot values and lower/upper bounds', () => {
+  assert.deepEqual(estimateText({ kcal: 0, low: 0, high: 0, protein: 0, fat: 0, carbs: 0 }), { value: '约 0', unit: 'kcal', range: '估算范围 0–0 kcal' });
+  assert.deepEqual(estimateText({ kcal: 427.4, low: 350.2, high: 539.9, protein: 20, fat: 12, carbs: 40 }), { value: '约 427', unit: 'kcal', range: '估算范围 350–540 kcal' });
+});
+test('UI distinguishes completed recognition from nutrition availability', () => {
+  assert.equal(statusText('completed', false), '食物已识别');
+  assert.equal(statusText('completed', true), '已估算');
+});
+test('UI preserves pending, processing, failed and needs-confirmation status semantics', () => {
+  assert.equal(statusText('processing', false), '正在识别');
+  assert.equal(statusText('retry_wait', false), '等待重试');
+  assert.equal(statusText('failed_final', false), '识别未完成');
+  assert.match(statusText('needs_confirmation', false), /暂不计入/);
+  assert.match(statusText('queued', false), /已保存/);
+});
+test('UI cannot offer requeue for a non-final or absent job', () => {
+  assert.equal(retryAction(null, true, null), 'none');
+  for (const state of ['queued', 'processing', 'retry_wait', 'completed', 'cancelled'] as const)
+    assert.equal(retryAction(record({ job_state: state }), true, null), 'none');
+});
+test('UI routes invalid key, quota and invalid configuration to existing diagnostics', () => {
+  assert.equal(retryAction(record(), false, null), 'diagnostics');
+  assert.equal(retryAction(record(), true, 'auth'), 'diagnostics');
+  for (const kind of ['auth', 'insufficient_balance', 'bad_request', 'invalid_params'])
+    assert.equal(retryAction(record({ last_error_class: kind }), true, null), 'diagnostics');
+});
+test('UI directs missing/unreadable photo to existing retake, not billable retries', () => {
+  assert.equal(retryAction(record({ photo_status: 'missing' }), true, null), 'retake');
+  for (const kind of ['photo_missing', 'photo_unreadable', 'payload_too_large'])
+    assert.equal(retryAction(record({ last_error_class: kind }), true, null), 'retake');
+});
+test('UI offers existing manual requeue for recoverable final jobs only', () => {
+  for (const kind of ['network', 'timeout', 'server', 'unknown', 'response_parse'])
+    assert.equal(retryAction(record({ last_error_class: kind }), true, null), 'retry');
+});
+test('UI rejects malformed recognition and does not trust partial/pending JSON', () => {
+  assert.equal(recognitionFromRow(record({ job_state: 'completed', result_json: '{' })), null);
+  assert.equal(recognitionFromRow(record({ job_state: 'completed', result_json: JSON.stringify({ food_items: [{ display_name: '假结果' }] }) })), null);
+  assert.equal(recognitionFromRow(record({ result_json: JSON.stringify(candidate) })), null);
+});
+test('UI uses the existing validator for real completed food/portion evidence', () => {
+  const r = record({ job_state: 'completed', result_json: JSON.stringify(candidate) });
+  assert.equal(recognitionFromRow(r)?.food_items[0]?.display_name, '米饭');
+  assert.equal(mealTitle(null, r), '米饭');
+  assert.equal(mealTitle(null, null), '餐食照片');
+});
+test('UI errors use safe recovery copy rather than raw remote messages', () => {
+  assert.equal(errorCopy('network'), '网络请求未完成');
+  assert.equal(errorCopy('auth'), '请检查识别服务配置');
+  assert.equal(errorCopy('arbitrary-server-content'), '本次识别未完成，请稍后重试');
+});

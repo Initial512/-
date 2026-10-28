@@ -1,0 +1,39 @@
+[
+  {
+    "id": "abcef90a-bfd1-46eb-8974-a172086bc6c3",
+    "status": "NEW",
+    "platform": "ANDROID",
+    "artifacts": {},
+    "fingerprint": {
+      "id": "01a17d2a-eecb-74fa-b4c5-3d42e266158a",
+      "hash": "e9a2b10b29693e9421f64c7cc812de14e31aeb9a"
+    },
+    "initiatingActor": {
+      "id": "ac846bef-0667-4c72-8d0b-c80ca1962228",
+      "displayName": "initial512"
+    },
+    "logFiles": [],
+    "app": {
+      "id": "b471d863-d2f8-4935-a344-57b99d0b343c",
+      "name": "健康app",
+      "slug": "app",
+      "ownerAccount": {
+        "id": "b8815c3c-72a7-49fc-b8dc-20eea3bdb07a",
+        "name": "initial512s-team"
+      }
+    },
+    "distribution": "INTERNAL",
+    "buildProfile": "preview",
+    "appIdentifier": "com.aihealth.mvp",
+    "sdkVersion": "58.0.0",
+    "appVersion": "0.1.3",
+    "appBuildVersion": "4",
+    "gitCommitHash": "adc39d219c61bf85e53f5a5a8975cf50ef91daf3",
+    "gitCommitMessage": "m2",
+    "priority": "NORMAL",
+    "createdAt": "2026-10-27T11:47:40.607Z",
+    "updatedAt": "2026-10-27T11:47:40.607Z",
+    "expirationDate": "2026-11-10T11:47:40.667Z",
+    "isForIosSimulator": false
+  }
+]

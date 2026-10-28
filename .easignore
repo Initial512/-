@@ -36,3 +36,7 @@ node_modules/
 
 # Local reports may include real device identifiers; not required for builds.
 **/*_REPORT.md
+
+# Design references and documentation are not native build inputs.
+/docs/
+/DESIGN.md
