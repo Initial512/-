@@ -168,3 +168,108 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .item .thumb{width:56px;height:56px;border-radius:14px}
 .spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(83,91,112,.25);border-top-color:var(--muted);flex:none}
 .rfoot{text-align:center;font-size:14px;line-height:22px;color:var(--muted);margin-top:16px}
+
+/* ================= 第一批新增组件（2026-10-28 出稿，2026-10-29 确认；已并入 VISUAL_SPEC 第 12 节） =================
+   只新增类名，不改上面任何已确认样式。 */
+.body{flex:1;overflow:hidden;padding:4px 16px 0;position:relative}
+.lede2{font-size:14px;line-height:22px;color:var(--muted);padding:0 8px}
+.sec{font-size:14px;line-height:22px;color:var(--muted);margin:22px 8px 8px}
+.hint{font-size:14px;line-height:22px;color:var(--muted);padding:0 8px;margin-top:8px}
+.hint.center{text-align:center}
+.panel-f{border-radius:24px;padding:2px 16px}
+.srow{display:flex;align-items:center;gap:14px;min-height:60px;position:relative}
+.srow + .srow:before{content:"";position:absolute;left:54px;right:0;top:0;height:1px;background:rgba(211,217,231,.85)}
+.srow.noicon{min-height:56px}
+.srow.noicon + .srow.noicon:before{left:0}
+.sic{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;color:var(--ink);
+  background:radial-gradient(120% 100% at 32% 14%,#fff,rgba(255,255,255,.72) 50%,rgba(238,241,250,.8));border:1px solid rgba(255,255,255,.95);
+  box-shadow:0 2px 8px rgba(38,50,82,.07)}
+.sic svg.i{width:20px;height:20px}
+.st{flex:1;min-width:0;font-size:16px;line-height:24px}
+.st small{display:block;font-size:14px;line-height:20px;color:var(--muted);margin-top:2px}
+.sv{font-size:14px;line-height:22px;color:var(--muted);text-align:right;flex:none}
+.mono{font-family:"SF Mono",Menlo,monospace;letter-spacing:.5px}
+.btn{position:relative;height:56px;border-radius:28px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:500;color:var(--ink);flex:none}
+.btn.primary{background:radial-gradient(130% 120% at 30% 0%,#fff,rgba(255,255,255,.80) 55%,rgba(238,241,250,.88));
+  border:1.5px solid var(--ink);box-shadow:inset 0 1px 1px #fff,0 6px 16px rgba(38,50,82,.12)}
+.btn.secondary{height:52px;border-radius:26px;background:rgba(255,255,255,.55);border:1px solid rgba(122,132,153,.38);font-weight:400}
+.btn.danger{height:52px;border-radius:26px;background:rgba(255,255,255,.5);border:1px solid rgba(159,48,59,.35);color:var(--error);font-weight:400}
+.btn.link{height:48px;font-size:15px;font-weight:400}
+.btns{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+.btnrow{display:flex;gap:10px;margin-top:14px}
+.btnrow .btn{flex:1}
+.fields3{display:flex;gap:10px}
+.fld{flex:1;min-width:0}
+.fld label{display:block;font-size:14px;line-height:22px;color:var(--muted);margin:0 0 6px 6px}
+.inp{height:52px;border-radius:16px;background:rgba(255,255,255,.64);border:1px solid rgba(122,132,153,.35);display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:16px;color:var(--ink)}
+.inp.ph{color:rgba(83,91,112,.72)}
+.inp svg.i{width:20px;height:20px;color:var(--muted)}
+.chips.wrap{flex-wrap:wrap;padding:0 4px}
+.opt{display:flex;align-items:center;gap:12px;min-height:52px;font-size:16px;line-height:22px;position:relative}
+.opt + .opt:before{content:"";position:absolute;left:32px;right:0;top:0;height:1px;background:rgba(211,217,231,.85)}
+.radio{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--outline);flex:none;background:rgba(255,255,255,.7)}
+.opt.on .radio{border-color:var(--ink);background:var(--ink);box-shadow:inset 0 0 0 4px #fff}
+.switch{width:52px;height:32px;border-radius:16px;background:rgba(122,132,153,.30);position:relative;flex:none}
+.switch:after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(32,42,61,.22)}
+.switch.on{background:rgba(70,89,161,.86)}
+.switch.on:after{left:23px}
+.callout{position:relative;display:flex;gap:10px;align-items:flex-start;border-radius:18px;padding:12px 14px;font-size:14px;line-height:22px;color:var(--ink);
+  background:rgba(255,255,255,.58);border:1px solid rgba(255,255,255,.92)}
+.callout svg.i{width:18px;height:18px;margin-top:2px;color:var(--muted)}
+.callout.warn{background:rgba(255,248,236,.74);border:1px solid rgba(118,80,25,.26)}
+.callout.warn svg.i{color:var(--warning)}
+.callout b{font-weight:600}
+.ilink{display:inline-flex;align-items:center;white-space:nowrap;position:relative;font-weight:500}
+.ilink svg.i{width:16px;height:16px;color:var(--ink);margin:0}
+.okpill{position:relative;display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 12px 0 8px;border-radius:15px;font-size:14px;
+  background:rgba(255,255,255,.75);border:1px solid rgba(32,42,61,.55);flex:none}
+.okpill svg.i{width:16px;height:16px;stroke-width:2}
+.warnpill{position:relative;display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 12px 0 8px;border-radius:15px;font-size:14px;
+  color:var(--warning);background:rgba(255,248,236,.8);border:1px solid rgba(118,80,25,.35);flex:none}
+.warnpill svg.i{width:16px;height:16px;stroke-width:2}
+.dialog p.dnote{font-size:14px;line-height:22px;color:var(--muted)}
+.bignum{display:flex;align-items:baseline;justify-content:center;gap:6px;font-family:var(--serif);font-size:44px;line-height:56px;letter-spacing:1px;margin-top:6px}
+.bignum small{font-family:var(--sans);font-size:16px;letter-spacing:0}
+.bignum.s{font-size:36px;line-height:46px}
+.macro3{display:flex;width:100%;margin-top:12px}
+.macro3 > div{flex:1;text-align:center;display:flex;flex-direction:column;gap:2px}
+.macro3 b{font-weight:400;font-size:16px;line-height:24px}
+.tgt{border-radius:28px;padding:22px 20px 20px;display:flex;flex-direction:column;align-items:center;margin-top:12px}
+.tgt .dash{margin-top:10px}
+.plan{padding:16px 18px 14px;display:flex;flex-direction:column;align-items:center}
+.plan .hint{padding:0;margin-top:4px;text-align:center}
+.scrollfade{position:absolute;left:0;right:0;bottom:0;height:64px;pointer-events:none;background:linear-gradient(rgba(244,246,252,0),rgba(244,246,252,.92))}
+.scrim{position:absolute;inset:0;background:rgba(24,30,48,.34);z-index:7}
+.dialog{position:absolute;left:16px;right:16px;top:290px;z-index:8;border-radius:28px;padding:24px 22px 20px;
+  background:linear-gradient(165deg,#FFFFFF,#F6F8FD);border:1px solid #fff;box-shadow:0 20px 50px rgba(24,30,48,.22)}
+.dialog h3{font-family:var(--serif);font-weight:400;font-size:22px;line-height:30px;letter-spacing:1px}
+.dialog p{font-size:15px;line-height:24px;margin-top:10px}
+.dialog .btnrow{margin-top:22px}
+.ver{text-align:center;font-size:14px;line-height:22px;color:var(--muted);margin-top:18px}
+/* 欢迎页 */
+.wel{display:flex;flex-direction:column;align-items:center;padding:52px 24px 0}
+.wel .lens{width:172px;height:172px}
+.wel .lens svg.i{width:44px;height:44px;stroke-width:1.6}
+.wtitle{font-family:var(--serif);font-weight:400;font-size:32px;line-height:42px;letter-spacing:3px;margin-top:40px}
+.wlede{font-size:16px;line-height:24px;margin-top:6px}
+.wlist{align-self:stretch;margin-top:30px}
+.wlist .st{font-size:15px;line-height:22px;padding:10px 0}
+.wlink{position:relative;margin-top:16px;display:flex;align-items:center;gap:2px;font-size:15px;line-height:22px;padding:6px 10px;border-radius:12px}
+.wlink svg.i{width:18px;height:18px}
+.cta{position:absolute;left:24px;right:24px;bottom:20px}
+/* 隐私说明 */
+.pvs{display:flex;gap:14px;padding:14px 0;position:relative}
+.pvs + .pvs:before{content:"";position:absolute;left:54px;right:0;top:0;height:1px;background:rgba(211,217,231,.85)}
+.pvs b{display:block;font-weight:500;font-size:16px;line-height:24px}
+.pvs p{font-size:14px;line-height:22px;color:var(--muted);margin-top:2px}
+/* 设计标注：洋红虚线 = 依赖尚未实现的功能，不能照这样上线。?clean 或单屏渲染时隐藏 */
+.ann{outline:1.5px dashed #C2185B;outline-offset:2px}
+.mk{position:absolute;top:-9px;right:-7px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#C2185B;color:#fff;
+  font:600 11px/18px var(--sans);text-align:center;z-index:9;font-style:normal}
+.clean .ann{outline:none}
+.clean .mk{display:none}
+.board .mkref{display:inline-block;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#C2185B;color:#fff;font-size:10px;line-height:16px;text-align:center;margin-right:4px;font-style:normal}
+.board .stag{display:inline-block;font-size:12px;line-height:18px;padding:0 7px;border-radius:9px;margin-left:6px;vertical-align:2px;font-weight:500}
+.board .stag.done{background:rgba(70,89,161,.12);color:#3B4C8C}
+.board .stag.part{background:rgba(118,80,25,.12);color:var(--warning)}
+.board .stag.todo{background:rgba(194,24,91,.10);color:#A3154D}

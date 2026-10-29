@@ -1,6 +1,18 @@
 # Git 基线审计与提交方案
 
-2026-10-28 · 状态：**方案，待用户确认。下面的命令都没有执行。** 没有做任何 `git add`、`commit`、`tag`、`reset`、`clean`、`rebase` 或 `push`。
+2026-10-28 · 状态：**已执行 T1、A1、T2、A2（2026-10-29，用户确认后）**。提交 B（`.gitignore` 的 Kiro 设置和证据媒体规则）仍未做，需要你另外确认。下面第 7 节是原方案，执行时的差异见第 0 节。
+
+## 0. 执行记录（2026-10-29）
+
+| 步骤 | 结果 |
+|---|---|
+| 核对 | 执行前看了 `git diff --stat`；对新增行查了 Key、Authorization、Bearer、私钥：没有命中（只有本文第 4 节对假 Key 的说明）；46 个构建输入再次与 `moonlight-archive-check.json` 比对：46 / 46 一致 |
+| T1 | `v0.1.3-moonlight` → `5e3bc82` |
+| A1 | `4e821ab` docs：11 个文件，按第 7 节清单逐个路径 `git add` |
+| T2 | `design-round4-approved-2026-10-28` → `4e821ab` |
+| A2 | 第一批已确认后再提交，见下一行；不含 `renders/b1-*.png` |
+| 差异 | ① `VISUAL_SPEC.md` 在 A1 里只带 Glass Lab 那一句；第一批组件（第 12 节）随 A2 提交。② 按你「生成型 PNG 尽量不进 Git」的要求，A2 不放 `b1-*.png`，新增 `docs/design/round-4/visual/.gitignore` 忽略 `renders/b[0-9]-*.png`；稿件源文件、CSS、两张素材图都在 Git 里，`sh render.sh batch-1` 可以重新出图。③ 已跟踪的 `board-main.png`（脚注改了一句）随 A1 更新了一次，约 2.2 MB；以后已确认的图不再变 |
+| 没做 | 没有 `git add -A` / `.`，没有 push、reset、clean、rebase、amend，没有改写历史；没有远程仓库 |
 
 ## 1. 现状
 
