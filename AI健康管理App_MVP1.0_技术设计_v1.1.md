@@ -1,8 +1,8 @@
 # AI 个人健康管理 App — MVP 1.0 技术设计（TDD）
 
-> **版本**：TDD v1.1 · 2026-10-28（v1.0：2026-10-26）；2026-10-29 补充 §6.1 三种时间、§7 清除本机健康数据（Round 4 第二批评审）；§6.1 用户修改时刻与界面标签、§6.2 疑似重复与合并（第三批评审）  
-> **上游需求基线**：`AI健康管理App_MVP1.0_完整PRD_v3.4.md`（32 项已确认决策 + Round 4 决策 R4-D1–D7、约束 K1–K7）  
-> **页面结构与交互基准**：`docs/design/round-4/IA_INTERACTION_SPEC.md`（v0.2）  
+> **版本**：TDD v1.1 · 2026-10-28（v1.0：2026-10-26）；2026-10-29 补充 §6.1 三种时间、§7 清除本机健康数据（Round 4 第二批评审）；§6.1 用户修改时刻与界面标签、§6.2 疑似重复与合并（第三批评审）；§4.2 体重 / 日报 / 设置约束、§6.1 第 9 条自动分餐次、§6.3 日报、§6.4 体重、§7 导出 / 备份 / 恢复 / 清除范围（设计冻结，PRD V3.4.1 R4-D8–D11、K8–K10）  
+> **上游需求基线**：`AI健康管理App_MVP1.0_完整PRD_v3.4.md`（32 项已确认决策 + Round 4 决策 R4-D1–D11、约束 K1–K10，V3.4.1）  
+> **页面结构与交互基准**：`docs/design/round-4/IA_INTERACTION_SPEC.md`（v0.3，设计冻结）  
 > **状态**：设计基线。M0、M1-1、M1-2 和月白 UI 0.1.3 已交付并经真机验收（见 `PROJECT_PROGRESS.md`），本文不重复验收结果  
 > **实现优先级**：M0 真机可行性验证 → M1 本地闭环 → M2 AI 营养闭环 → M3 安全与稳定 → M4 内测  
 > **技术决策优先级**：PRD 已确认决策 > 本技术设计默认实现 > 开发 Agent 的局部选择。
@@ -166,14 +166,14 @@ V1.1：没有 Key 时（图中 D 判断为「否」），照片照常保存并�
 |---|---|---|
 | `health_profiles` | `id`, `age`, `height_cm`, `activity_level`, `goal`, `updated_at` | 校验身体参数合理范围，敏感字段最小化 |
 | `nutrition_plans` | `id`, `effective_at`, `kcal_target`, `method_version`, `confirmed_at` | 新目标必须经用户确认生效 |
-| `weight_records` | `id`, `measured_at`, `weight_kg` | 正数、更新时间与原始时间分离 |
+| `weight_records` | `id`, `measured_at`, `weight_kg` | 正数、更新时间与原始时间分离。V1.1（R4-D11）：20–300 kg、最多 1 位小数，建议存整数 `weight_x10`；时间不晚于现在；可编辑、硬删除（§6.4） |
 | `meals` | `id`, `captured_at_utc`, `local_timezone`, `statistics_date`, `meal_type`, `status`, `revision` | UTC 实际时刻和统计日分离；revision 单调递增。V1.1：`captured_at_utc` 的含义是「餐食记录时间」，另加 `time_source`、`time_edited_at_utc`（§6.1）和疑似重复字段 `duplicate_state` 等（§6.2） |
 | `meal_photos` | `id`, `meal_id`, `relative_path`, `sha256`, `phash`, `status` | 目录内路径，图片缺失时不伪称完成。V1.1：0.1.3 只实现了 `sha256`，`phash` 未实现；另加拍摄时间三列（§6.1）和 `role`、`merged_from_meal_id`（§6.2） |
 | `food_items` | `id`, `meal_id`, `food_ref`, `portion_est_g`, `kcal_est`, `kcal_low`, `kcal_high`, `source_kind`, `source_version`, `status` | 非负，合法边界，来源必填，当前有效才计入 |
 | `photo_food_evidence` | `photo_id`, `food_item_id`, `relation`, `reason` | 外键，唯一关系，删除时避免错误级联 |
 | `ai_jobs` | `id`, `idempotency_key`, `kind`, `target_id`, `state`, `attempts`, `next_attempt_at`, `locked_at`, `last_error_class` | `idempotency_key` 唯一；持久化并发锁及重启恢复 |
-| `daily_reports` | `id`, `statistics_date`, `input_revision`, `status`, `content`, `generated_at` | 同统计日同版本不重复生成、过期标记 |
-| `app_settings` | `key`, `value` | 参数校验、时区与凌晨日期界线 |
+| `daily_reports` | `id`, `statistics_date`, `input_revision`, `status`, `content`, `generated_at` | 同统计日同版本不重复生成、过期标记。V1.1（K8）：另加 `completeness`、`prompt_version`、`model`、`input_summary_json`、`notified_at`；旧版本标 `stale` 保留，不覆盖；新表 `day_revisions`、`report_jobs`（§6.3） |
+| `app_settings` | `key`, `value` | 参数校验、时区与凌晨日期界线。V1.1（R4-D10）：`report.enabled`、`report.notify_enabled` 默认 `false`，两者独立；另有 `report.time`、`report.cost_consent_at`（§6.3） |
 
 设计规范：
 - 使用 `PRAGMA foreign_keys=ON`、迁移版本表，关联写入用事务；关键查询添加必要索引。
@@ -207,8 +207,8 @@ V1.1：没有 Key 时（图中 D 判断为「否」），照片照常保存并�
 ## 6. 时间、报告和 28 天复核
 
 - 用户自定义餐次区间、凌晨统计日截止时间；默认参数仅为可更改的产品先验。
-- 拍照时间为主要归属依据，解析 EXIF 时仅读取需要的时间字段；不以 API 完成时刻作为进餐时刻。
-- 日报触发：系统后台尽力执行 + 用户进入前台后扫描过期/缺失统计日补做；当天未识别餐食显示为数据不完整。
+- ~~拍照时间为主要归属依据~~ → V1.1：统计日和餐次按「餐食记录时间」（§6.1）；解析 EXIF 时仅读取需要的时间字段；不以 API 完成时刻作为进餐时刻。
+- 日报触发：系统后台尽力执行 + 用户进入前台后扫描过期/缺失统计日补做；当天未识别餐食显示为数据不完整。V1.1：只在用户开启日报后触发（§6.3）。
 - 报告幂等键可使用 `statistics_date + data_revision + prompt_version`；晚到夜宵或修改餐食会标记旧报告 `stale`。
 - 28 天复核只产生**建议草稿**，由用户明确确认后才更新营养目标；体重样本不足不自动调整。
 
@@ -243,6 +243,8 @@ V1.1：没有 Key 时（图中 D 判断为「否」），照片照常保存并�
 | `legacy_unknown` | 可能是导入时间（暖色） | 没有记录 | — |
 
 没有 `camera` 或有效 `exif` 来源时，界面任何地方都不写「拍摄时间」。
+
+9. **自动分餐次（设计冻结，R4-D8）**：`meal_type` 按餐食记录时间在当地的时刻，落进 M4 的餐次窗口。只在 `time_source` 是 `camera`、`exif`、`user` 时自动分；`import`、`legacy_unknown` 不自动分，`meal_type` 留空，由用户在 R4 / D5 选（第 1 条）。新增 `meals.meal_type_source`（`auto` / `user` / 空），第 4 条「手动选过就保留」靠它判断。改餐次窗口（M4）不回头改旧记录。M4 文案为「按用餐时间自动分餐次」。
 
 ### 6.2 疑似重复与「合并到已有」（V1.1 补充，2026-10-29，对应 Round 4 D6）
 
@@ -283,6 +285,37 @@ V1.1：没有 Key 时（图中 D 判断为「否」），照片照常保存并�
 
 10. D6 只回答「这张照片是不是另一餐的重复」。补拍时判断「是不是同一道菜」（IA §4.3）和份量 / 归属歧义（B1）是另外的问题，不复用 D6 的数据字段。
 
+### 6.3 日报（V1.1 补充，2026-10-29，设计冻结：PRD V3.4.1 R4-D10、K8、K10）
+
+本节是设计，**不改生产数据库**；表随日报功能开发时迁移。
+
+1. **开关**：`app_settings` 新键 `report.enabled`（默认 `false`）、`report.cost_consent_at`、`report.time`（默认 21:00）、`report.notify_enabled`（默认 `false`）。生成和通知互不依赖：只开生成不开通知，日报照样生成，只是不发通知。
+2. **开启**：用户在 M4 打开「生成每日日报」时，先弹费用确认框（第一批确认框样式），写明：会调用 DeepSeek、可能产生费用、只发当天的营养摘要、不发照片。确认后在一个事务里写 `report.enabled = true` 和 `report.cost_consent_at = 当前时刻`；取消则开关回到关，什么也不写。没有 Key 或 Key 暂停时可以开，但不发请求，T4 写原因并给「去设置」。
+3. **关闭**：`report.enabled = false`，取消还没开始的日报任务；进行中的请求按 D8 规则处理（App 不再接收、不使用结果，已发出的请求仍可能收费）。已生成的日报保留。
+4. **数据版本**：新表 `day_revisions(statistics_date PK, revision INTEGER NOT NULL)`。某统计日的餐食、食物项、营养快照、餐食时间（含换统计日的新旧两天）或当时目标有变化时，在**同一事务**里给那天的 `revision + 1`。日报的 `input_revision` 取生成时的值。
+5. **完整性**（本机先算，不靠 AI）：
+   - `insufficient`：当天没有计入的餐，或没有任何可靠营养快照 → **不调用 DeepSeek**，直接存一条记录，T4 写「暂无足够记录」，没有费用。
+   - `incomplete`：有可靠快照，但还有待识别、需要确认（`needs_confirmation`）、疑似重复或待估算的餐 → 可以生成，T5 第一行写清少了什么。
+   - `complete`：当天所有餐都已计入且有可靠快照。
+   因此日报的 AI 文字实际依赖 M1-3：M1-3 之前所有天都是 `insufficient`。
+6. **输入**：只发当天的营养摘要（已计入餐数、中心值和范围、宏量、待处理数量、当时目标），不发照片、Key、档案原始字段。发出的摘要原样存进 `input_summary_json`，T5「依据」行直接读它，数字和 T3、R1 同一来源。
+7. **表 `daily_reports`**：`id`、`statistics_date`、`input_revision`、`prompt_version`、`model`、`completeness`、`status`（`pending` / `generated` / `insufficient` / `failed` / `stale`）、`content_json`（正文 1–3 句、建议最多 2 条，本地校验长度和禁用词：诊断、处方、完整摄入）、`input_summary_json`、`generated_at`、`notified_at`。唯一键 `(statistics_date, input_revision, prompt_version)`。
+8. **过期**：某天 `day_revisions.revision` 大于已生成日报的 `input_revision` 时，旧日报 `status = stale`，内容保留不覆盖；在合适的时机（下一次前台或后台触发）生成新版本，新版本是新的一行。同一统计日只发一次通知（看 `notified_at`），重新生成不再发。
+9. **触发**：`report.enabled` 为真、有 Key 且没暂停、当天已过 `report.time` 时尝试；后台尽力 + 进入前台时补做。默认只补最近两个统计日（今天、昨天），更早缺的不自动补，避免一次发很多请求（默认设计，可调）。
+10. **任务表**：现 `ai_jobs.kind` 只允许 `recognize_photo`，且 `meal_id`、`photo_id` 非空。日报任务用新表 `report_jobs`（结构同 `ai_jobs` 的重试、租约、幂等字段，`idempotency_key = report:{date}:{revision}:{prompt_version}`），不重建 `ai_jobs`。
+11. **通知**：0.1.3 没有通知依赖。上线日报通知要加 `expo-notifications`（原生模块，需要新的 development build 和 Android 13 通知权限）；没权限也能在 App 里看日报。
+12. **备份与清除**：`daily_reports`（含 `stale` 版本）、`report_jobs`、`day_revisions` 进导出、备份、恢复和清除范围（§7）。
+
+### 6.4 体重（V1.1 补充，2026-10-29，设计冻结：PRD V3.4.1 R4-D11）
+
+1. **表 `weight_records`**：`id`、`measured_at_utc`、`local_tz_offset_min`、`weight_x10 INTEGER NOT NULL CHECK (weight_x10 BETWEEN 200 AND 3000)`（0.1 kg 为单位，避免浮点误差）、`revision`、`created_at`、`updated_at`。索引 `measured_at_utc`。
+2. **校验**（界面和仓库层各做一次）：只接受数字和一个小数点；最多 1 位小数；20.0–300.0；时间不能晚于现在；同一天可以有多条。出错时就地提示，保存不可用。
+3. **编辑**：带 `revision` 检查，防止两处同时改；成功后 `revision + 1`。**删除**：确认框后在事务里硬删除，MVP 不做撤销。
+4. **和健康档案的关系**：`health_profiles` 里的体重是档案字段，不是一条体重记录；迁移时不把档案体重复制进 `weight_records`。
+5. **和营养目标的关系**：增、改、删体重都不写 `nutrition_plans`。28 天复核读复核期内的 `weight_records` 作为依据，只生成建议草稿，用户确认后才生效（§6 末条）。「记录够不够」的门槛实施 T1 前确认；建议默认：复核期内至少 4 条、首尾相隔至少 14 天。
+6. **图表**：T1 只画真实记录；7 天 / 28 天按 `measured_at_utc` 取；不插值、不补点。
+7. **备份与清除**：进导出、备份、恢复和清除范围（§7）。
+
 ## 7. 数据安全与备份
 
 - `expo-secure-store` 保存用户 Key；在恢复/重装/Keystore 不可用时要求重新输入。Key 不出现在普通日志、异常追踪、SQLite 或备份。
@@ -292,7 +325,8 @@ V1.1：没有 Key 时（图中 D 判断为「否」），照片照常保存并�
 - 加密备份必须采用成熟、可维护的密码学实现（认证加密、合适的密码派生与随机数）；如无经过 Android 真机验证的方案，**不得把未加密 ZIP 称为安全备份**，完成可靠实现前不宣称备份已达发布要求。
 - 恢复流程：先在隔离临时区完整验证 → 预览/确认 → 事务和文件原子替换 → 失败回滚；Key 永不恢复。
 - 删除用户记录时取消相关任务；清理相关图片并保证异步结果不能“复活”；明确管理 Android 自动备份与卸载后的数据风险。
-- **清除本机健康数据（M7，V1.1 补充 2026-10-29）**：清除 `health_profiles`、`nutrition_plans`、`meals`、`meal_photos` 及照片文件、`food_items`、`ai_jobs`、`app_settings`（以后加上体重、日报表）；**不清除** SecureStore 里的 Key（在 M2 单独删）、用户导出到 App 之外的文件；已发给 DeepSeek 的数据 App 无法收回，界面要写明。顺序：停队列并取消进行中的请求 → 数据库事务清表 → 删照片目录 → 校验没有剩余文件和记录 → 回到 W1。任何一步失败都报「没有清除完」并允许重试，不报成功；晚到的响应因记录不存在而丢弃。界面需要输入「清除」两个字才可执行。
+- **清除本机健康数据（M7，V1.1 补充 2026-10-29）**：清除 `health_profiles`、`nutrition_plans`、`meals`、`meal_photos` 及照片文件、`food_items`、`ai_jobs`、`app_settings`，~~（以后加上体重、日报表）~~ → 设计冻结（K9）：`weight_records`、`daily_reports`、`report_jobs`、`day_revisions` 上线时一起加入同一个清除事务；**不清除** SecureStore 里的 Key（在 M2 单独删）、用户导出到 App 之外的文件；已发给 DeepSeek 的数据 App 无法收回，界面要写明。顺序：停队列并取消进行中的请求 → 数据库事务清表 → 删照片目录 → 校验没有剩余文件和记录 → 回到 W1。任何一步失败都报「没有清除完」并允许重试，不报成功；晚到的响应因记录不存在而丢弃。界面需要输入「清除」两个字才可执行。
+- **导出、备份和恢复的范围（设计冻结，K9）**：分析导出（CSV / JSON）、完整加密备份和恢复都包含体重记录和日报（含 `stale` 版本）；恢复后 `day_revisions` 一起恢复，不触发重新生成和通知。Key 不进任何导出和备份。
 - SQLCipher 为可选加固方案，Expo 插件提供 `useSQLCipher` 开关，但是否能在项目实际 Expo SDK/Android Development Build 下正确使用，需经 PoC 核查。
 
 ## 8. M0 — 可行性验证的唯一当前开发目标
@@ -330,6 +364,8 @@ V1.1：没有 Key 时（图中 D 判断为「否」），照片照常保存并�
 **M0 完成定义**：开发构建可在真机启动；Key 可安全存储；真实视觉 API 调用成功（若具备测试 Key）；照片、任务与 SQLite 重启可恢复；项目测试/静态检查通过，未虚报未执行测试。
 
 ## 9. 后续里程碑（不在 M0 内顺手扩展）
+
+设计冻结（2026-10-29）后，Round 4 的实施顺序见 `docs/ROUND4_IMPLEMENTATION_PLAN.md`；下表的里程碑划分仍有效，波次是它下面的执行顺序。
 
 | 阶段 | 产出 | 阻断验收 |
 |---|---|---|

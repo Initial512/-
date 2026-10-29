@@ -2,14 +2,14 @@
 
 > **快照日期：2026-10-29（北京时间／新加坡时间，UTC+8）**；0.1.3 真机验收数据来自 2026-10-27  
 > **当前 Android 内测版：0.1.3（versionCode 4）**  
-> **当前结论：底层与建档核心能力已完成阶段验证；「月白」UI 真机有条件通过，F-01、F-02 两项缺陷仍未修复；食物营养计算 M1-3 尚未开始。Round 4 设计已确认，项目清理已完成，Git 基线已建；剩余 25 屏分 4 批设计，全部已确认（2026-10-29）。**  
+> **当前结论：底层与建档核心能力已完成阶段验证；「月白」UI 真机有条件通过，F-01、F-02 两项缺陷仍未修复；食物营养计算 M1-3 尚未开始。Round 4 设计已确认，项目清理已完成，Git 基线已建；剩余 25 屏分 4 批设计，全部已确认（2026-10-29）；Round 4 设计基线已冻结（`docs/design/round-4/DESIGN_FREEZE.md`），React Native 实施计划 v1.0 已确认（`docs/ROUND4_IMPLEMENTATION_PLAN.md`），Wave 1（目标 0.2.0 / versionCode 5）已开工，在本地分支 `round4/wave1` 上进行。**  
 > 本文用于项目交接、安排 Codex 开发和 TRAE 验收。**截至本快照的信息不代表后续版本已经发布或修复完成。**
 
 ### 0. 2026-10-29 状态一览
 
 | 项 | 状态 |
 |---|---|
-| Round 4 页面结构（31 屏）与交互 | 已确认。基准 `docs/design/round-4/IA_INTERACTION_SPEC.md` v0.2、`wireframes.html` |
+| Round 4 页面结构（31 屏）与交互 | 已确认并冻结（2026-10-29）。基准 `docs/design/round-4/IA_INTERACTION_SPEC.md` v0.3、`wireframes.html`；冻结说明 `docs/design/round-4/DESIGN_FREEZE.md` |
 | 三页月白高保真稿（首页、餐食详情、饮食记录）与视觉统一规范 | 已确认（approved）。`docs/design/round-4/visual/` |
 | B1–B4 业务决策、C19 / C20 技术设计同步 | 已同步（`docs/design/round-4/CHANGE_MAP.md` 第 4 节，技术设计 v1.1） |
 | 项目清理 | 已完成：删除 54 个废弃文件，备份并演练恢复（`docs/PROJECT_CLEANUP_REPORT.md`） |
@@ -17,7 +17,9 @@
 | Git 基线 | 已建（2026-10-29，用户确认后执行）：标签 `v0.1.3-moonlight` → 5e3bc82（46 / 46 个生产输入与 0.1.3 构建清单一致）；提交 A1 `4e821ab`（文档）+ 标签 `design-round4-approved-2026-10-28`；提交 A2 `3c4c955`（第一批）+ 标签 `design-round4-batch1-approved`。没有推送，没有改写历史；分批稿的 PNG 不进 Git。忽略规则提交 B 仍待确认。见 `docs/GIT_BASELINE_PLAN.md` |
 | 真机证据备份 | 已建项目外独立备份 `/Users/initial512/Desktop/AI健康APP-evidence-backup-20261028/`（379 个文件，351.8 MB，sha256 全部校验通过） |
 | 剩余页面设计 | 分 4 批。第一批（首次使用 + 我的，7 屏 + 5 个状态）**已确认**（2026-10-29）：`docs/design/round-4/visual/BATCH-1.md`；第二批（M4、M6、M7、H2、C2、R2、R4，7 屏 + 5 个状态）**已确认**（2026-10-29，有条件通过后收尾完成）：`BATCH-2.md`；第三批（D3–D8，6 屏 + 6 个状态）**已确认**（2026-10-29，有条件通过后收尾完成）：`BATCH-3.md`；第四批（T1–T5，5 屏 + 5 个状态）**已确认**（2026-10-29）：`BATCH-4.md`；31 屏统一审计（已确认）：`docs/design/round-4/ROUND4_AUDIT.md` |
-| 0.1.3 缺陷 | F-01（P0）、F-02（P1）仍未修复 |
+| 设计冻结决定 | A1 餐次按用餐时间；A2 体重前 dock 只有拍照和记录；A3 / A4 日报由用户开启并同意费用，生成和通知分开；A8 体重 20–300 kg、1 位小数。已同步 PRD V3.4.1、技术设计 v1.1（§6.1 第 9 条、§6.3、§6.4、§7）、IA v0.3、DESIGN v0.6、VISUAL_SPEC v1.5、审计 v1.1 |
+| React Native 实施计划 | v1.0 已确认（2026-10-29）：`docs/ROUND4_IMPLEMENTATION_PLAN.md`（31 屏对应表、7 个波次、第一波 17 项任务、迁移和回滚、测试和 TRAE 清单、风险）；生产代码没改 |
+| 0.1.3 缺陷 | F-01（P0）、F-02（P1）仍未修复；排在实施计划第一波 W1-01、W1-04 |
 | 相册补记时间（第二批设计中发现） | 现在补记把导入时刻存成拍摄时刻（选图时不读 EXIF），和「导入时间不等于拍摄时间」冲突；处理办法已写进技术设计 v1.1 §6.1（三种时间分开 + `time_source`），迁移随 R4 开发再做；代码和数据库未改 |
 | M1-3 营养计算 | 仍未开始 |
 
@@ -135,6 +137,8 @@
 
 ## 6. 下一步实施计划（按优先顺序）
 
+**当前一步**：Wave 1（W1-00 至 W1-16）在本地分支 `round4/wave1` 实施；完成后出 `docs/WAVE1_IMPLEMENTATION_REPORT.md`。EAS 构建等用户同意。
+
 **优先 A｜短期缺陷修复与可追溯性**
 
 1. ~~检查并固定「月白」0.1.3 实际源代码的 Git 提交与构建 SHA 清单，保护本地未提交文件。~~ → 2026-10-28：已核对，提交 5e3bc82 即 0.1.3 源码；只差打标签（等用户确认）。
@@ -188,6 +192,8 @@
 | `docs/design/round-4/visual/BATCH-3.md` | Round 4 第三批高保真稿说明（已确认） |
 | `docs/design/round-4/visual/BATCH-4.md` | Round 4 第四批高保真稿说明（已确认） |
 | `docs/design/round-4/ROUND4_AUDIT.md` | Round 4 全部 31 个画面的统一审计（已确认） |
+| `docs/design/round-4/DESIGN_FREEZE.md` | **Round 4 设计基线冻结说明**：31 屏导航、规范源文件、功能现状、上线条件、禁止项、无障碍、变更流程 |
+| `docs/ROUND4_IMPLEMENTATION_PLAN.md` | **React Native 实施计划**（v1.0 已确认） |
 | `docs/GIT_BASELINE_PLAN.md` | Git 基线审计、提交分组与标签建议（待确认，未执行） |
 | `docs/PROJECT_CLEANUP_REPORT.md` | 2026-10-28 文件清理记录与备份位置 |
 | `/Users/initial512/Desktop/AI健康APP-cleanup-backup-20261028/` | 清理前备份（项目外，20 个文件只在这里），不要删除、移动或覆盖 |

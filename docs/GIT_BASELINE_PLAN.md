@@ -15,6 +15,7 @@
 | A3 | 第二批已确认（2026-10-29）：源文件和相关文档单独一次提交，不含 `renders/b2-*.png`；标签 `design-round4-batch2-approved` |
 | A4 | 第三批已确认（2026-10-29）：源文件和相关文档单独一次提交，不含 `renders/b3-*.png`；标签 `design-round4-batch3-approved` |
 | A5 | 第四批已确认（2026-10-29）：源文件、`VISUAL_SPEC.md` v1.4 和 31 屏审计单独一次提交，不含 `renders/b4-*.png`；标签 `design-round4-batch4-approved` |
+| A6 | 设计冻结（2026-10-29 确认）：`DESIGN_FREEZE.md`、实施计划、PRD V3.4.1、技术设计、IA v0.3、DESIGN v0.6、VISUAL_SPEC v1.5、审计 v1.1、CHANGE_MAP、M4 文案；不含渲染图；标签 `design-round4-frozen` |
 | 没做 | 没有 `git add -A` / `.`，没有 push、reset、clean、rebase、amend，没有改写历史；没有远程仓库 |
 
 ## 1. 现状
