@@ -1,6 +1,6 @@
 # AI 个人健康管理 App — MVP 1.0 技术设计（TDD）
 
-> **版本**：TDD v1.1 · 2026-10-28（v1.0：2026-10-26）  
+> **版本**：TDD v1.1 · 2026-10-28（v1.0：2026-10-26）；2026-10-29 补充 §6.1 三种时间、§7 清除本机健康数据（Round 4 第二批评审）  
 > **上游需求基线**：`AI健康管理App_MVP1.0_完整PRD_v3.4.md`（32 项已确认决策 + Round 4 决策 R4-D1–D7、约束 K1–K7）  
 > **页面结构与交互基准**：`docs/design/round-4/IA_INTERACTION_SPEC.md`（v0.2）  
 > **状态**：设计基线。M0、M1-1、M1-2 和月白 UI 0.1.3 已交付并经真机验收（见 `PROJECT_PROGRESS.md`），本文不重复验收结果  
@@ -167,7 +167,7 @@ V1.1：没有 Key 时（图中 D 判断为「否」），照片照常保存并�
 | `health_profiles` | `id`, `age`, `height_cm`, `activity_level`, `goal`, `updated_at` | 校验身体参数合理范围，敏感字段最小化 |
 | `nutrition_plans` | `id`, `effective_at`, `kcal_target`, `method_version`, `confirmed_at` | 新目标必须经用户确认生效 |
 | `weight_records` | `id`, `measured_at`, `weight_kg` | 正数、更新时间与原始时间分离 |
-| `meals` | `id`, `captured_at_utc`, `local_timezone`, `statistics_date`, `meal_type`, `status`, `revision` | UTC 实际时刻和统计日分离；revision 单调递增 |
+| `meals` | `id`, `captured_at_utc`, `local_timezone`, `statistics_date`, `meal_type`, `status`, `revision` | UTC 实际时刻和统计日分离；revision 单调递增。V1.1：`captured_at_utc` 的含义是「餐食记录时间」，另加 `time_source`（§6.1） |
 | `meal_photos` | `id`, `meal_id`, `relative_path`, `sha256`, `phash`, `status` | 目录内路径，图片缺失时不伪称完成 |
 | `food_items` | `id`, `meal_id`, `food_ref`, `portion_est_g`, `kcal_est`, `kcal_low`, `kcal_high`, `source_kind`, `source_version`, `status` | 非负，合法边界，来源必填，当前有效才计入 |
 | `photo_food_evidence` | `photo_id`, `food_item_id`, `relation`, `reason` | 外键，唯一关系，删除时避免错误级联 |
@@ -212,6 +212,26 @@ V1.1：没有 Key 时（图中 D 判断为「否」），照片照常保存并�
 - 报告幂等键可使用 `statistics_date + data_revision + prompt_version`；晚到夜宵或修改餐食会标记旧报告 `stale`。
 - 28 天复核只产生**建议草稿**，由用户明确确认后才更新营养目标；体重样本不足不自动调整。
 
+### 6.1 三种时间：照片拍摄时间、照片导入时间、餐食记录时间（V1.1 补充，2026-10-29，对应 Round 4 R4 / D5）
+
+本节是设计，**不改生产数据库**；迁移随 R4 / D5 开发时实施，迁移前要先备份并在测试设备上演练。
+
+| 时间 | 含义 | 来源 | 存哪里（建议） |
+|---|---|---|---|
+| 照片拍摄时间 | 相机按下快门的时刻 | 拍照：App 拿到相机返回的时刻（相机流程中两者只差几秒）；相册：照片 EXIF 的 `DateTimeOriginal`（有 `OffsetTimeOriginal` 时一起读）。读不到就是空 | `meal_photos.taken_at_utc`（可空）、`taken_tz_offset_min`（可空）、`taken_at_source`（`camera` / `exif` / 空）——新增 |
+| 照片导入时间 | 这张照片进入 App 的时刻 | 保存时的设备时间 | 现有 `meal_photos.created_at`，含义不变 |
+| 餐食记录时间 | 这一餐算在什么时候吃的；决定统计日和餐次 | 默认取照片拍摄时间；没有时取导入时间；用户修改后取用户的值 | 现有 `meals.captured_at_utc` + `local_tz_offset_min`，**含义改为「餐食记录时间」**（列名不改，避免重建表）；新增 `meals.time_source`：`camera` / `exif` / `import` / `user` / `legacy_unknown` |
+
+规则：
+
+1. **不把导入时间说成拍摄时间。** `time_source = import` 时，界面一律写「导入时间」，并提示用户改成吃饭的时间；不自动选餐次，用户选了餐次才能保存（R4 状态 S4）。
+2. **缺少 EXIF**：拍摄时间为空 → 餐食记录时间 = 导入时间，`time_source = import`。EXIF 时间晚于当前时间 5 分钟以上、早于 2000 年、或解析失败，都按缺少处理。EXIF 只有本地时间没有时区时，按导入时设备时区换算，并在来源里保持 `exif`。
+3. **EXIF 读取与隐私**：必须在重新编码之前读（`imagePrep` 重新编码会去掉原始 EXIF）。只取时间字段，读完立刻丢掉其余 EXIF（含 GPS），不写日志、不进数据库、不发给 DeepSeek。现在选图用的是 `exif: false`，实施时要改成只在内存里取时间字段。
+4. **用户修改时间**（R4、D5）：不能晚于当前时间；保存后 `time_source = user`，`revision + 1`，按第 5 条重算统计日。用户没有手动选过餐次时，餐次随新时间重新自动分；手动选过就保留。照片拍摄时间和导入时间都不改，作为证据留着。
+5. **04:00 统计日**：`statistics_date = computeStatisticsDate(餐食记录时间, local_tz_offset_min, 当时的日界设置)`。保存或修改时间时算一次并存下来；以后改日界设置（M4）**不回头重算旧记录**。修改时间导致统计日变化时，旧统计日和新统计日的日报都标 `stale`，两天的首页 / 记录汇总都要刷新。
+6. **既有记录兼容**：迁移时不改任何时间值。`capture_source = camera` 的旧记录 `time_source = camera`（保存时刻约等于拍摄时刻）；`capture_source = library` 的旧记录 `time_source = legacy_unknown`，界面写「时间可能是导入时间」，用户改过后变成 `user`。旧照片的 `taken_at_utc` 留空，不补读 EXIF（原图已重新编码，读不到）。
+7. **不用 API 完成时刻**做任何时间归属（同上一节）。
+
 ## 7. 数据安全与备份
 
 - `expo-secure-store` 保存用户 Key；在恢复/重装/Keystore 不可用时要求重新输入。Key 不出现在普通日志、异常追踪、SQLite 或备份。
@@ -221,6 +241,7 @@ V1.1：没有 Key 时（图中 D 判断为「否」），照片照常保存并�
 - 加密备份必须采用成熟、可维护的密码学实现（认证加密、合适的密码派生与随机数）；如无经过 Android 真机验证的方案，**不得把未加密 ZIP 称为安全备份**，完成可靠实现前不宣称备份已达发布要求。
 - 恢复流程：先在隔离临时区完整验证 → 预览/确认 → 事务和文件原子替换 → 失败回滚；Key 永不恢复。
 - 删除用户记录时取消相关任务；清理相关图片并保证异步结果不能“复活”；明确管理 Android 自动备份与卸载后的数据风险。
+- **清除本机健康数据（M7，V1.1 补充 2026-10-29）**：清除 `health_profiles`、`nutrition_plans`、`meals`、`meal_photos` 及照片文件、`food_items`、`ai_jobs`、`app_settings`（以后加上体重、日报表）；**不清除** SecureStore 里的 Key（在 M2 单独删）、用户导出到 App 之外的文件；已发给 DeepSeek 的数据 App 无法收回，界面要写明。顺序：停队列并取消进行中的请求 → 数据库事务清表 → 删照片目录 → 校验没有剩余文件和记录 → 回到 W1。任何一步失败都报「没有清除完」并允许重试，不报成功；晚到的响应因记录不存在而丢弃。界面需要输入「清除」两个字才可执行。
 - SQLCipher 为可选加固方案，Expo 插件提供 `useSQLCipher` 开关，但是否能在项目实际 Expo SDK/Android Development Build 下正确使用，需经 PoC 核查。
 
 ## 8. M0 — 可行性验证的唯一当前开发目标

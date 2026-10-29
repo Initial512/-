@@ -273,3 +273,77 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .board .stag.done{background:rgba(70,89,161,.12);color:#3B4C8C}
 .board .stag.part{background:rgba(118,80,25,.12);color:var(--warning)}
 .board .stag.todo{background:rgba(194,24,91,.10);color:#A3154D}
+
+/* ================= 第二批新增组件（2026-10-29 确认；已并入 VISUAL_SPEC 第 13 节） =================
+   只新增类名，不改上面任何已确认样式。sheet 尺寸沿用生产 Sheet.tsx：左右 8、圆角 30、遮罩约 32%。 */
+.btn.off{opacity:.45}
+.under{position:absolute;inset:0;z-index:1}
+.sheet{position:absolute;left:8px;right:8px;bottom:32px;z-index:8;border-radius:30px;padding:10px 20px 20px;display:flex;flex-direction:column;
+  background:linear-gradient(165deg,#FFFFFF,#F7F9FD);border:1px solid #fff;
+  box-shadow:inset 0 1px 0 #fff,0 -6px 30px rgba(24,30,48,.14)}
+.sheet .handle{align-self:center}
+.shead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px}
+.shead h3{font-family:var(--serif);font-weight:400;font-size:24px;line-height:32px;letter-spacing:1px}
+.smeta{font-size:14px;line-height:22px;color:var(--muted);margin-top:2px}
+.ssec{font-size:14px;line-height:22px;color:var(--muted);margin:18px 0 4px}
+.krow{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:50px;border-bottom:1px solid rgba(211,217,231,.9);position:relative}
+.krow .k{font-size:16px;line-height:24px}
+.krow .k small{display:block;font-size:14px;line-height:20px;color:var(--muted)}
+.krow .v{font-size:14px;line-height:22px;color:var(--muted);text-align:right;display:flex;align-items:center;gap:4px}
+.krow .v.ink{color:var(--ink)}
+.krow .v.warn{color:var(--warning)}
+.krow .v svg.i{width:18px;height:18px}
+.krow.last{border-bottom:none}
+.krow .switch{margin-left:auto}
+.estbox{display:flex;flex-direction:column;align-items:center;padding:10px 0 6px}
+.estbox .val{font-family:var(--serif);font-size:36px;line-height:46px;letter-spacing:2px}
+.estbox .dash{margin-top:8px}
+.estbox .bignum{margin-top:0}
+.sheet .macro3{margin-top:10px}
+.sheet .macro3 b{font-size:15px}
+.prev{position:relative;height:250px;border-radius:20px;overflow:hidden;margin-top:12px;background:rgba(32,42,61,.06);border:1px solid rgba(255,255,255,.9)}
+.prev img{width:100%;height:100%;object-fit:contain;display:block}
+.prev.s{height:170px}
+.step{display:flex;gap:12px;align-items:flex-start;padding:12px 0;position:relative}
+.step + .step{border-top:1px solid rgba(211,217,231,.9)}
+.step .sic{width:36px;height:36px}
+.step .sic svg.i{width:18px;height:18px}
+.step b{display:block;font-weight:500;font-size:16px;line-height:24px}
+.step p{font-size:14px;line-height:22px;color:var(--muted)}
+.step.ann{outline-offset:-2px}
+.timefld{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 10px 0 16px;border-radius:16px;margin-top:4px;
+  background:rgba(255,255,255,.64);border:1px solid rgba(122,132,153,.35);position:relative}
+.timefld .tv{font-size:16px;line-height:24px;flex:1;font-variant-numeric:tabular-nums}
+.ntag{display:inline-block;font-size:13px;line-height:18px;color:var(--muted);border:1px solid rgba(122,132,153,.4);border-radius:9px;padding:1px 8px;background:rgba(255,255,255,.6)}
+.ntag.warn{color:var(--warning);border-color:rgba(118,80,25,.35);background:rgba(255,248,236,.7)}
+.monthbar{display:flex;align-items:center;justify-content:space-between;margin-top:14px}
+.monthbar b{font-family:var(--serif);font-weight:400;font-size:20px;line-height:28px;letter-spacing:1px}
+.monthbar .g-btn.off{opacity:.4}
+.flip svg.i{transform:scaleX(-1)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);row-gap:4px;margin-top:12px;justify-items:center}
+.cal .w{font-size:13px;line-height:18px;color:var(--muted);padding-bottom:6px}
+.cal .c{width:44px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.cal .c .n{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;font-variant-numeric:tabular-nums}
+.cal .c .dot{display:block;width:4px;height:4px;border-radius:50%;background:var(--outline)}
+.cal .c .dot.no{background:transparent}
+.cal .c.on .n{background:radial-gradient(120% 100% at 32% 14%,#fff,rgba(255,255,255,.8) 45%,rgba(238,241,250,.86));border:1.5px solid var(--ink);box-shadow:var(--shadow-btn);font-weight:600}
+.cal .c.today .n{box-shadow:inset 0 0 0 1px rgba(32,42,61,.32);font-weight:600}
+.cal .c.fut .n{color:rgba(83,91,112,.45)}
+.legend{display:flex;align-items:center;gap:6px;font-size:14px;line-height:22px;color:var(--muted);margin-top:10px}
+.legend i{display:block;width:4px;height:4px;border-radius:50%;background:var(--outline)}
+.dlist{list-style:none;margin-top:6px;display:flex;flex-direction:column;gap:4px}
+.dlist li{font-size:15px;line-height:22px;padding-left:14px;position:relative}
+.dlist li:before{content:"";position:absolute;left:2px;top:9px;width:5px;height:5px;border-radius:50%;background:var(--error)}
+.dlist.keep li:before{background:var(--outline)}
+.dialog p.dsec{font-size:14px;line-height:22px;color:var(--muted);margin-top:14px}
+.dialog .callout{margin-top:14px}
+.dialog .fld{margin-top:14px}
+.dialog .inp.typed{border:1.5px solid var(--ink)}
+.caret{display:inline-block;width:1.5px;height:20px;background:var(--focus);margin-left:2px;vertical-align:-4px}
+.permart{display:flex;justify-content:center;margin-top:18px}
+.permart .sic{width:72px;height:72px}
+.permart .sic svg.i{width:32px;height:32px}
+.ptext{font-size:16px;line-height:26px;text-align:center;margin-top:16px;padding:0 6px}
+.ptext.m{font-size:14px;line-height:22px;color:var(--muted);margin-top:8px}
+.grpnote{font-size:13px;line-height:18px;color:#A3154D;margin:0 8px 6px}
+.clean .grpnote{display:none}
