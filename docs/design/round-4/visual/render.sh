@@ -49,11 +49,19 @@ render_batch3() {
   shot batch-3.html b3-board-states2 956 1250 1.5 "board=states2"
 }
 
+render_batch4() {
+  for s in t1 t2 t3 t4 t5 t5-stale t1-empty t2-edit t3-empty t4-off; do shot batch-4.html "b4-$s" 390 844 2 "only=$s"; done
+  shot batch-4.html b4-board-main 1346 1250 1.5 "board=main"
+  shot batch-4.html b4-board-more 1346 1250 1.5 "board=more"
+  shot batch-4.html b4-board-states 1776 1250 1.5 "board=states"
+}
+
 case "${1:-all}" in
-  all) render_index; render_batch1; render_batch2; render_batch3 ;;
+  all) render_index; render_batch1; render_batch2; render_batch3; render_batch4 ;;
   index) render_index ;;
   batch-1) render_batch1 ;;
   batch-2) render_batch2 ;;
   batch-3) render_batch3 ;;
-  *) echo "用法：sh render.sh [all|index|batch-1|batch-2|batch-3]"; exit 1 ;;
+  batch-4) render_batch4 ;;
+  *) echo "用法：sh render.sh [all|index|batch-1|batch-2|batch-3|batch-4]"; exit 1 ;;
 esac

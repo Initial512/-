@@ -14,6 +14,7 @@
 | 差异 | ① `VISUAL_SPEC.md` 在 A1 里只带 Glass Lab 那一句；第一批组件（第 12 节）随 A2 提交。② 按你「生成型 PNG 尽量不进 Git」的要求，A2 不放 `b1-*.png`，新增 `docs/design/round-4/visual/.gitignore` 忽略 `renders/b[0-9]-*.png`；稿件源文件、CSS、两张素材图都在 Git 里，`sh render.sh batch-1` 可以重新出图。③ 已跟踪的 `board-main.png`（脚注改了一句）随 A1 更新了一次，约 2.2 MB；以后已确认的图不再变 |
 | A3 | 第二批已确认（2026-10-29）：源文件和相关文档单独一次提交，不含 `renders/b2-*.png`；标签 `design-round4-batch2-approved` |
 | A4 | 第三批已确认（2026-10-29）：源文件和相关文档单独一次提交，不含 `renders/b3-*.png`；标签 `design-round4-batch3-approved` |
+| A5 | 第四批已确认（2026-10-29）：源文件、`VISUAL_SPEC.md` v1.4 和 31 屏审计单独一次提交，不含 `renders/b4-*.png`；标签 `design-round4-batch4-approved` |
 | 没做 | 没有 `git add -A` / `.`，没有 push、reset、clean、rebase、amend，没有改写历史；没有远程仓库 |
 
 ## 1. 现状

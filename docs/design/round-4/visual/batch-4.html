@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 健康管理 · Round 4 第四批高保真稿（已确认）</title>
+<!-- 第四批：趋势。T1 体重、T2 记体重、T3 营养、T4 日报列表、T5 日报详情 + 5 个关键状态。
+     设计稿，不是运行截图。〔〕= 真实数据的位置。图表和数字都是标了「示例数据」的示意，不是用户数据。
+     日报正文不写示例句子，用占位块表示。洋红虚线 + 编号 = 依赖尚未实现的功能，不能照这样上线。
+     用法：batch-4.html（T1 / T2 / T3）、?board=more（T4 / T5 / 过期）、?board=states（空状态等）、?only=<画面 id>（单屏，无标注；加 &ann=1 显示标注）。 -->
+<link rel="stylesheet" href="moonlight.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14 4 6 12l8 8M6 12h14"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-saved" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-scale" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M7 11a5 5 0 0 1 10 0Z"/><path d="M12 11l2-3"/></symbol>
+  <symbol id="i-meal" viewBox="0 0 24 24"><path d="M3 12h18a9 9 0 0 1-18 0Z"/><path d="M9 8c0-2 1.5-2 1.5-4M14 8c0-2 1.5-2 1.5-4"/></symbol>
+  <symbol id="i-report" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6Z"/><path d="M14 3v5h5M9 12h7M9 16h5"/></symbol>
+  <symbol id="i-signal" viewBox="0 0 16 16"><rect x="1" y="10" width="2.5" height="4" rx=".6"/><rect x="5" y="7.5" width="2.5" height="6.5" rx=".6"/><rect x="9" y="5" width="2.5" height="9" rx=".6"/><rect x="13" y="2" width="2.5" height="12" rx=".6"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 16 16"><path d="M8 13.5 1 6.3a10 10 0 0 1 14 0Z"/></symbol>
+  <symbol id="i-battery" viewBox="0 0 16 16"><rect x="1" y="4" width="12.5" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2.6" y="5.6" width="8.4" height="4.8" rx="1"/><rect x="14.2" y="6.4" width="1.3" height="3.2" rx=".6"/></symbol>
+</svg>
+
+<!-- 底层：T1（不带标注），给 T2 sheet 垫底 -->
+<template id="tpl-t1">
+  <img class="bg" src="assets/moonlight-background.png" alt="">
+  <div class="page">
+    <div class="appbar"><span class="g-btn ib"><svg class="i"><use href="#i-back"/></svg></span><h1 class="ptitle">趋势</h1></div>
+    <div class="body">
+      <div class="chips seg"><span class="chip on">体重</span><span class="chip off">营养</span><span class="chip off">日报</span></div>
+      <div class="wnow">64.1<small>kg</small><span class="demotag" style="align-self:center;margin-left:6px">示例数据</span></div>
+      <p class="wsub">最新 · 10月28日 07:30</p>
+      <div class="chart g-frost"><div class="chead"><b>近 28 天</b></div>
+        <svg viewBox="0 0 330 150"><path class="ln" d="M34 49 L65.6 55.5 L97.1 62 L128.7 55.5 L160.2 75 L202.3 81.5 L233.9 75 L276 88 L318 101"/></svg>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- ================= T1、T2、T3 ================= -->
+<main class="board" id="board-main">
+  <h2>Round 4 · 第四批 · 体重与营养（已确认）</h2>
+  <p class="sub">左下「趋势」进入。三段切换不算一步，返回键回首页。整页、行、sheet 沿用前三批组件；图表是新组件。图表和数字都是「示例数据」，不是用户数据</p>
+  <div class="row">
+
+    <figure>
+      <section class="phone" id="t1">
+        <img class="bg" src="assets/moonlight-background.png" alt="">
+        <div class="sb"><span>12:40</span><span class="r"><svg><use href="#i-signal"/></svg><svg><use href="#i-wifi"/></svg><svg><use href="#i-battery"/></svg></span></div>
+        <div class="page">
+          <div class="appbar">
+            <span class="g-btn ib" role="button" aria-label="返回首页"><svg class="i"><use href="#i-back"/></svg></span>
+            <h1 class="ptitle">趋势</h1>
+          </div>
+          <div class="body">
+            <div class="chips seg ann" role="tablist" style="position:relative;width:max-content"><span class="chip on" role="tab" aria-selected="true">体重</span><span class="chip off" role="tab">营养</span><span class="chip off" role="tab">日报</span><i class="mk">1</i></div>
+            <div class="wnow">64.1<small>kg</small><span class="demotag" style="align-self:center;margin-left:6px">示例数据</span></div>
+            <p class="wsub">最新 · 10月28日 07:30</p>
+            <div class="chart g-frost" role="img" aria-label="近 28 天体重曲线，示例数据">
+              <div class="chead"><b>近 28 天 <span class="demotag">示例数据</span></b><span class="chips"><span class="chip sm off">7 天</span><span class="chip sm on">28 天</span></span></div>
+              <svg viewBox="0 0 330 150">
+                <line class="gl" x1="30" y1="42.5" x2="330" y2="42.5"/><line class="gl" x1="30" y1="107.5" x2="330" y2="107.5"/>
+                <text x="0" y="46.5">65</text><text x="0" y="111.5">64</text>
+                <path class="ln" d="M34 49 L65.6 55.5 L97.1 62 L128.7 55.5 L160.2 75 L202.3 81.5 L233.9 75 L276 88 L318 101"/>
+                <circle class="pt" cx="34" cy="49" r="3.5"/><circle class="pt" cx="65.6" cy="55.5" r="3.5"/><circle class="pt" cx="97.1" cy="62" r="3.5"/><circle class="pt" cx="128.7" cy="55.5" r="3.5"/><circle class="pt" cx="160.2" cy="75" r="3.5"/><circle class="pt" cx="202.3" cy="81.5" r="3.5"/><circle class="pt" cx="233.9" cy="75" r="3.5"/><circle class="pt" cx="276" cy="88" r="3.5"/><circle class="pt now" cx="318" cy="101" r="4.5"/>
+                <text x="34" y="140">10/01</text><text x="176" y="140" text-anchor="middle">10/14</text><text x="318" y="140" text-anchor="end">10/28</text>
+              </svg>
+              <p class="cnote">28 天记了 〔9〕 次 · 比第一次 约 〔−0.8〕 kg</p>
+            </div>
+            <div class="btn primary" role="button" style="margin-top:14px">记录体重</div>
+            <div class="callout ann" style="margin-top:12px"><svg class="i"><use href="#i-clock"/></svg><span><b>计划复核还差 〔N〕 天。</b>到时间后在健康档案里确认；体重记录不够时不建议调整。</span><i class="mk">2</i></div>
+            <p class="sec">记录</p>
+            <div class="g-frost panel-f">
+              <div class="srow noicon"><span class="st">10月28日 周三<small>07:30</small></span><span class="sv ink">〔64.1〕 kg</span><svg class="i"><use href="#i-chevron"/></svg></div>
+              <div class="srow noicon"><span class="st">10月24日 周六<small>08:10</small></span><span class="sv ink">〔64.3〕 kg</span><svg class="i"><use href="#i-chevron"/></svg></div>
+            </div>
+            <div class="scrollfade"></div>
+          </div>
+        </div>
+        <div class="nav"><i></i></div>
+      </section>
+      <figcaption><b>T1 趋势 · 体重<span class="stag todo">待开发</span></b><ul>
+        <li>首页左下「趋势」进入；返回键回首页；记录行 → T2（编辑）</li>
+        <li>没有记录的日子不连线补点；间隔超过 7 天的线段画虚线</li>
+        <li><i class="mkref">1</i>营养、日报两段：功能真正可用后才出现；只有体重时不显示分段（状态 S1）</li>
+        <li><i class="mkref">2</i>复核卡跳 M3 现有复核流程（复核计时已有）；「记录够不够」要等体重表</li>
+      </ul></figcaption>
+    </figure>
+
+    <figure>
+      <section class="phone" id="t2">
+        <div class="under" data-tpl="t1"></div>
+        <div class="sb"><span>12:40</span><span class="r"><svg><use href="#i-signal"/></svg><svg><use href="#i-wifi"/></svg><svg><use href="#i-battery"/></svg></span></div>
+        <div class="scrim"></div>
+        <div class="sheet ann" style="top:212px;bottom:260px">
+          <span class="handle"></span>
+          <div class="shead"><h3>记录体重</h3><span class="g-btn ib md" role="button" aria-label="关闭，不保存"><svg class="i"><use href="#i-close"/></svg></span></div>
+          <p class="ssec">什么时候称的</p>
+          <div class="timefld"><span class="tv">今天 10月28日 07:30</span><svg class="i"><use href="#i-chevron"/></svg></div>
+          <p class="ssec">体重</p>
+          <div class="inp big" aria-label="体重，单位千克"><span>64.1</span><small>kg</small></div>
+          <div class="btn primary" role="button" style="margin-top:16px">保存</div>
+          <i class="mk">1</i>
+        </div>
+        <div class="kbd" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span class="fn">.</span><span>0</span><span class="fn"><svg width="24" height="18" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M8 1.5h13.5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H8L1.5 9z"/><path d="M11.5 6l6 6M17.5 6l-6 6"/></svg></span></div>
+        <div class="nav"><i></i></div>
+      </section>
+      <figcaption><b>T2 记录体重<span class="stag todo">待开发</span></b><ul>
+        <li>T1「记录体重」进入；保存 → 回 T1，曲线和列表当场更新；关闭 / 返回键：不保存</li>
+        <li>时间默认现在，可以改，不能晚于现在；数字键盘，1 位小数；20–300 kg 以外不能保存</li>
+        <li>键盘弹出时 sheet 整体上移，保存按钮始终露在键盘上方</li>
+        <li><i class="mkref">1</i>体重表（weight_records）还没建；健康档案里的体重是另一件事，不算一条记录</li>
+      </ul></figcaption>
+    </figure>
+
+    <figure>
+      <section class="phone" id="t3">
+        <img class="bg" src="assets/moonlight-background.png" alt="">
+        <div class="sb"><span>12:40</span><span class="r"><svg><use href="#i-signal"/></svg><svg><use href="#i-wifi"/></svg><svg><use href="#i-battery"/></svg></span></div>
+        <div class="page">
+          <div class="appbar">
+            <span class="g-btn ib" role="button" aria-label="返回首页"><svg class="i"><use href="#i-back"/></svg></span>
+            <h1 class="ptitle">趋势</h1>
+          </div>
+          <div class="body">
+            <div class="chips seg" role="tablist"><span class="chip off" role="tab">体重</span><span class="chip on" role="tab" aria-selected="true">营养</span><span class="chip off" role="tab">日报</span></div>
+            <p class="wsub" style="margin-top:16px">每天的估算摄入，只算已经计入的餐</p>
+            <div class="chart g-frost ann" role="img" aria-label="近 7 天每日估算摄入，示例数据">
+              <div class="chead"><b>近 7 天 · kcal <span class="demotag">示例数据</span></b></div>
+              <svg viewBox="0 0 330 164">
+                <line class="gl" x1="34" y1="10" x2="330" y2="10"/><line class="gl tgt" x1="34" y1="53.3" x2="330" y2="53.3"/><line class="gl" x1="34" y1="96.7" x2="330" y2="96.7"/><line class="gl" x1="34" y1="140" x2="330" y2="140"/>
+                <text x="0" y="14">2500</text><text x="0" y="57.3">2000</text><text x="0" y="100.7">1500</text><text x="0" y="144">1000</text>
+                <rect class="rg" x="41" y="53.3" width="14" height="39.0" rx="7"/><circle class="cd" cx="48" cy="72.4" r="3.5"/><text x="48" y="158" text-anchor="middle">四</text><text x="92" y="128" text-anchor="middle">待估算</text><text x="92" y="158" text-anchor="middle">五</text><rect class="rg" x="129" y="40.3" width="14" height="39.0" rx="7"/><circle class="cd" cx="136" cy="60.3" r="3.5"/><text x="136" y="158" text-anchor="middle">六</text><text x="180" y="128" text-anchor="middle">没有记录</text><text x="180" y="158" text-anchor="middle">日</text><rect class="rg" x="217" y="57.7" width="14" height="39.0" rx="7"/><circle class="cd" cx="224" cy="77.6" r="3.5"/><text x="224" y="158" text-anchor="middle">一</text><rect class="rg" x="261" y="27.3" width="14" height="43.4" rx="7"/><circle class="cd" cx="268" cy="49.0" r="3.5"/><text x="268" y="158" text-anchor="middle">二</text><rect class="rg part" x="305" y="88.0" width="14" height="34.7" rx="7"/><circle class="cd part" cx="312" cy="105.3" r="3.5"/><text x="312" y="82.0" text-anchor="middle">部分</text><text x="312" y="158" text-anchor="middle">三</text>
+              </svg>
+              <p class="cnote">竖条 = 范围，圆点 = 中心；虚线 = 目标 〔2,000〕。待估算和没记录的天不画成 0</p>
+              <i class="mk">1</i>
+            </div>
+            <p class="sec">每天</p>
+            <div class="g-frost panel-f">
+              <div class="srow noicon"><span class="st">今天 10月28日<small>1 条待识别，暂不计入</small></span><span class="sv warn">部分估算 · 约 〔1,400〕</span></div>
+              <div class="srow noicon"><span class="st">10月27日 周二<small>3 餐</small></span><span class="sv ink">约 〔2,050〕 kcal</span></div>
+              <div class="srow noicon"><span class="st">10月26日 周一<small>2 餐</small></span><span class="sv ink">约 〔1,720〕 kcal</span></div>
+              <div class="srow noicon"><span class="st">10月25日 周日</span><span class="sv">没有记录</span></div>
+            </div>
+            <div class="scrollfade"></div>
+          </div>
+        </div>
+        <div class="nav"><i></i></div>
+      </section>
+      <figcaption><b>T3 趋势 · 营养<span class="stag todo">待开发 · 依赖 M1-3</span></b><ul>
+        <li>T1 切换进入（不算一步）；点某一天 → R1 那一天</li>
+        <li>每天写中心值和范围；有不计入的餐只叫「部分估算」，不叫完整摄入</li>
+        <li>没有可靠营养快照的天写「待估算」，没有记录写「没有记录」，都不画成 0</li>
+        <li><i class="mkref">1</i>整段依赖 M1-3 的可靠营养快照；M1-3 上线前不显示这一段</li>
+      </ul></figcaption>
+    </figure>
+
+  </div>
+  <p class="foot">图表、体重和 kcal 都是标了「示例数据」的示意，不是用户数据；〔〕是真实数据的位置。「示例数据」标签只出现在设计稿。趋势不做排行、评分和红绿灯，不加更多卡片。</p>
+</main>
+
+<!-- ================= T4、T5、过期 ================= -->
+<main class="board" id="board-more">
+  <h2>Round 4 · 第四批 · 日报（已确认）</h2>
+  <p class="sub">日报功能还没做。正文不写示例句子，用占位块表示；不虚构 AI 总结</p>
+  <div class="row">
+
+    <figure>
+      <section class="phone" id="t4">
+        <img class="bg" src="assets/moonlight-background.png" alt="">
+        <div class="sb"><span>12:40</span><span class="r"><svg><use href="#i-signal"/></svg><svg><use href="#i-wifi"/></svg><svg><use href="#i-battery"/></svg></span></div>
+        <div class="page">
+          <div class="appbar">
+            <span class="g-btn ib" role="button" aria-label="返回首页"><svg class="i"><use href="#i-back"/></svg></span>
+            <h1 class="ptitle">趋势</h1>
+          </div>
+          <div class="body">
+            <div class="chips seg" role="tablist"><span class="chip off" role="tab">体重</span><span class="chip off" role="tab">营养</span><span class="chip on" role="tab" aria-selected="true">日报</span></div>
+            <p class="wsub" style="margin-top:16px">按统计日列出。后台尽力生成，不保证准点。</p>
+            <div class="g-frost panel-f ann" style="margin-top:12px">
+              <div class="srow noicon"><span class="st">今天 10月28日<small>〔21:00〕 后尝试生成</small></span><span class="sv">还没生成</span></div>
+              <div class="srow noicon"><span class="st">10月27日 周二<small>3 餐都已估算</small></span><span class="sv ink">已生成</span><svg class="i"><use href="#i-chevron"/></svg></div>
+              <div class="srow noicon"><span class="st">10月26日 周一<small>1 条待识别</small></span><span class="sv warn">数据不完整</span><svg class="i"><use href="#i-chevron"/></svg></div>
+              <div class="srow noicon"><span class="st">10月25日 周日<small>当天没有记录</small></span><span class="sv">暂无足够记录</span></div>
+              <div class="srow noicon"><span class="st">10月24日 周六<small>生成后记录改过</small></span><span class="sv warn">已过期</span><svg class="i"><use href="#i-chevron"/></svg></div>
+              <i class="mk">1</i>
+            </div>
+            <p class="hint">每份日报会调用一次 DeepSeek，可能产生费用。开关和时间在「我的 › 提醒与时间规则」。</p>
+            <p class="hint">日报只根据你的记录写，是生活方式参考，不是医疗建议。</p>
+          </div>
+        </div>
+        <div class="nav"><i></i></div>
+      </section>
+      <figcaption><b>T4 趋势 · 日报<span class="stag todo">待开发</span></b><ul>
+        <li>T1 切换进入；已生成 / 数据不完整 / 已过期 → T5；还没生成、暂无足够记录不能点</li>
+        <li>当天没有记录：写「暂无足够记录」，不生成完整分析</li>
+        <li>没开启日报：整段换成空状态（状态 S4），不发请求</li>
+        <li><i class="mkref">1</i>日报生成整套没做；做好前不显示这一段，首页也没有「今日日报」行</li>
+      </ul></figcaption>
+    </figure>
+
+    <figure>
+      <section class="phone" id="t5">
+        <img class="bg" src="assets/moonlight-background.png" alt="">
+        <div class="sb"><span>12:40</span><span class="r"><svg><use href="#i-signal"/></svg><svg><use href="#i-wifi"/></svg><svg><use href="#i-battery"/></svg></span></div>
+        <div class="page">
+          <div class="appbar">
+            <span class="g-btn ib" role="button" aria-label="返回"><svg class="i"><use href="#i-back"/></svg></span>
+            <h1 class="ptitle">10月27日 日报</h1>
+          </div>
+          <div class="body">
+            <div class="callout" style="margin-top:8px"><svg class="i"><use href="#i-saved"/></svg><span><b>这天的数据完整。</b>3 餐都已估算，没有待识别或需要确认的。</span></div>
+            <p class="sec">这天的饮食</p>
+            <div class="skel ann"><i style="width:94%"></i><i style="width:86%"></i><i style="width:58%"></i><p>〔日报正文〕由日报功能根据这天的记录生成，1–3 句。稿中不写示例句子。</p><i class="mk">1</i></div>
+            <p class="sec">依据</p>
+            <div class="g-frost panel-f">
+              <div class="srow noicon"><span class="st">已计入的餐</span><span class="sv ink">〔3〕 餐</span></div>
+              <div class="srow noicon"><span class="st">估算摄入<small>范围 〔1,800–2,300〕</small></span><span class="sv ink">约 〔2,050〕 kcal</span></div>
+              <div class="srow noicon"><span class="st">当时的目标</span><span class="sv">〔2,000〕 kcal</span></div>
+            </div>
+            <p class="sec">小建议</p>
+            <div class="skel"><i style="width:90%"></i><i style="width:64%"></i><p>〔1–2 条能做到的小改进〕</p></div>
+            <p class="hint">生成于 〔10月27日 21:05〕 · 数据版本 〔4〕</p>
+            <div class="scrollfade"></div>
+          </div>
+        </div>
+        <div class="nav"><i></i></div>
+      </section>
+      <figcaption><b>T5 日报详情<span class="stag todo">待开发</span></b><ul>
+        <li>从 T4、首页「今日日报」行、R1 日头、通知进入；从通知进来时返回键回首页</li>
+        <li>先写数据是否完整，再写正文；「依据」的数字和 T3、R1 同一来源</li>
+        <li>写清生成时间和数据版本；不写诊断、不写「完整摄入」</li>
+        <li><i class="mkref">1</i>正文和建议由日报功能生成，还没做；稿里只放占位块</li>
+      </ul></figcaption>
+    </figure>
+
+    <figure>
+      <section class="phone" id="t5-stale">
+        <img class="bg" src="assets/moonlight-background.png" alt="">
+        <div class="sb"><span>12:40</span><span class="r"><svg><use href="#i-signal"/></svg><svg><use href="#i-wifi"/></svg><svg><use href="#i-battery"/></svg></span></div>
+        <div class="page">
+          <div class="appbar">
+            <span class="g-btn ib" role="button" aria-label="返回"><svg class="i"><use href="#i-back"/></svg></span>
+            <h1 class="ptitle">10月24日 日报</h1>
+          </div>
+          <div class="body">
+            <div class="callout warn" style="margin-top:8px"><svg class="i"><use href="#i-alert"/></svg><span><b>这份日报已过期。</b>它生成后，这天的记录改过，下面的数字可能不对。会在合适的时候重新生成，不再发通知。</span></div>
+            <p class="sec">这天的饮食（生成时）</p>
+            <div class="skel" style="opacity:.6"><i style="width:94%"></i><i style="width:80%"></i><i style="width:52%"></i><p>〔旧版日报正文〕</p></div>
+            <p class="sec">依据（生成时）</p>
+            <div class="g-frost panel-f" style="opacity:.75">
+              <div class="srow noicon"><span class="st">已计入的餐</span><span class="sv">〔2〕 餐</span></div>
+              <div class="srow noicon"><span class="st">估算摄入</span><span class="sv">约 〔1,650〕 kcal</span></div>
+            </div>
+            <p class="hint">生成于 〔10月24日 21:03〕 · 数据版本 〔3〕，现在是 〔5〕</p>
+            <div class="btn secondary" role="button" style="margin-top:14px">查看这天的记录</div>
+          </div>
+        </div>
+        <div class="nav"><i></i></div>
+      </section>
+      <figcaption><b>S5 T5 · 日报已过期<span class="stag todo">待开发</span></b><ul>
+        <li>记录改了（改时间、删除、晚到的夜宵）就标过期；旧内容变淡并写「生成时」</li>
+        <li>重新生成不另发通知；不会自动多扣费，仍按日报开关的同意</li>
+        <li>「查看这天的记录」→ R1 那一天</li>
+      </ul></figcaption>
+    </figure>
+
+  </div>
+  <p class="foot">〔〕是真实数据的位置。日报正文和建议在稿里只画占位块；真正的内容由日报功能按当天记录生成，没生成就不显示。</p>
+</main>
+
+<!-- ================= 关键状态 ================= -->
+<main class="board" id="board-states">
+  <h2>Round 4 · 第四批 · 关键状态</h2>
+  <p class="sub">第一次打开、改错了体重、没有可靠营养估算、日报没开启</p>
+  <div class="row">
+
+    <figure>
+      <section class="phone" id="t1-empty">
+        <img class="bg" src="assets/moonlight-background.png" alt="">
+        <div class="sb"><span>12:40</span><span class="r"><svg><use href="#i-signal"/></svg><svg><use href="#i-wifi"/></svg><svg><use href="#i-battery"/></svg></span></div>
+        <div class="page">
+          <div class="appbar">
+            <span class="g-btn ib" role="button" aria-label="返回首页"><svg class="i"><use href="#i-back"/></svg></span>
+            <h1 class="ptitle">趋势</h1>
+          </div>
+          <div class="body">
+            <div class="chart g-frost" style="margin-top:12px">
+              <div class="empty"><span class="sic g-frost"><svg class="i"><use href="#i-scale"/></svg></span><b>还没有体重记录</b><p>记下第一次，曲线就从这里开始。<br>不会用示例数据填充。</p></div>
+            </div>
+            <div class="btn primary" role="button" style="margin-top:16px">记录体重</div>
+            <div class="callout" style="margin-top:14px"><svg class="i"><use href="#i-clock"/></svg><span><b>计划复核还差 〔N〕 天。</b>体重记录不够时，只提醒复核，不建议调整。</span></div>
+          </div>
+        </div>
+        <div class="nav"><i></i></div>
+      </section>
+      <figcaption><b>S1 T1 · 第一次打开<span class="stag todo">待开发</span></b><ul>
+        <li>趋势入口和体重一起上线；这时只有体重，不显示分段</li>
+        <li>空状态一句话 + 一个动作；不画假曲线、不写 0 kg</li>
+        <li>健康档案里的体重不当作第一条记录</li>
+      </ul></figcaption>
+    </figure>
+
+    <figure>
+      <section class="phone" id="t2-edit">
+        <div class="under" data-tpl="t1"></div>
+        <div class="sb"><span>12:40</span><span class="r"><svg><use href="#i-signal"/></svg><svg><use href="#i-wifi"/></svg><svg><use href="#i-battery"/></svg></span></div>
+        <div class="scrim"></div>
+        <div class="sheet" style="top:150px;bottom:260px">
+          <span class="handle"></span>
+          <div class="shead"><h3>修改体重</h3><span class="g-btn ib md" role="button" aria-label="关闭，不保存"><svg class="i"><use href="#i-close"/></svg></span></div>
+          <p class="ssec">什么时候称的</p>
+          <div class="timefld"><span class="tv">10月24日 周六 08:10</span><svg class="i"><use href="#i-chevron"/></svg></div>
+          <p class="ssec">体重</p>
+          <div class="inp big err" aria-label="体重，单位千克，有错误"><span>6.43</span><small>kg</small></div>
+          <p class="ferr" role="alert">请输入 20–300 之间的数字</p>
+          <div class="btn primary off" role="button" aria-disabled="true" style="margin-top:12px">保存</div>
+          <div class="btn link" role="button" style="color:var(--error)">删除这条记录</div>
+        </div>
+        <div class="kbd" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span class="fn">.</span><span>0</span><span class="fn"><svg width="24" height="18" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M8 1.5h13.5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H8L1.5 9z"/><path d="M11.5 6l6 6M17.5 6l-6 6"/></svg></span></div>
+        <div class="nav"><i></i></div>
+      </section>
+      <figcaption><b>S2 T2 · 修改已有记录，输错了<span class="stag todo">待开发</span></b><ul>
+        <li>从 T1 记录行进入；超出范围时就地提示，保存不可用</li>
+        <li>「删除这条记录」→ 确认框（同 D8 的样式），删后曲线当场更新</li>
+        <li>改或删体重不改已确认的营养目标；复核时再看</li>
+      </ul></figcaption>
+    </figure>
+
+    <figure>
+      <section class="phone" id="t3-empty">
+        <img class="bg" src="assets/moonlight-background.png" alt="">
+        <div class="sb"><span>12:40</span><span class="r"><svg><use href="#i-signal"/></svg><svg><use href="#i-wifi"/></svg><svg><use href="#i-battery"/></svg></span></div>
+        <div class="page">
+          <div class="appbar">
+            <span class="g-btn ib" role="button" aria-label="返回首页"><svg class="i"><use href="#i-back"/></svg></span>
+            <h1 class="ptitle">趋势</h1>
+          </div>
+          <div class="body">
+            <div class="chips seg" role="tablist"><span class="chip off" role="tab">体重</span><span class="chip on" role="tab" aria-selected="true">营养</span><span class="chip off" role="tab">日报</span></div>
+            <div class="chart g-frost" style="margin-top:16px">
+              <div class="empty"><span class="sic g-frost"><svg class="i"><use href="#i-meal"/></svg></span><b>还没有可靠的营养估算</b><p>最近 7 天的餐都还是「待估算」。<br>有餐食完成估算后，这里才会出现。</p></div>
+            </div>
+            <p class="sec">每天</p>
+            <div class="g-frost panel-f">
+              <div class="srow noicon"><span class="st">今天 10月28日<small>2 餐等待识别</small></span><span class="sv">待估算</span></div>
+              <div class="srow noicon"><span class="st">10月27日 周二<small>3 餐</small></span><span class="sv">待估算</span></div>
+              <div class="srow noicon"><span class="st">10月26日 周一</span><span class="sv">没有记录</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="nav"><i></i></div>
+      </section>
+      <figcaption><b>S3 T3 · 没有可靠营养估算<span class="stag todo">依赖 M1-3</span></b><ul>
+        <li>M1-3 上线后、最近 7 天还没有可靠快照时的样子</li>
+        <li>每天照实写「待估算」或「没有记录」；不画 0，不画空柱</li>
+      </ul></figcaption>
+    </figure>
+
+    <figure>
+      <section class="phone" id="t4-off">
+        <img class="bg" src="assets/moonlight-background.png" alt="">
+        <div class="sb"><span>12:40</span><span class="r"><svg><use href="#i-signal"/></svg><svg><use href="#i-wifi"/></svg><svg><use href="#i-battery"/></svg></span></div>
+        <div class="page">
+          <div class="appbar">
+            <span class="g-btn ib" role="button" aria-label="返回首页"><svg class="i"><use href="#i-back"/></svg></span>
+            <h1 class="ptitle">趋势</h1>
+          </div>
+          <div class="body">
+            <div class="chips seg" role="tablist"><span class="chip off" role="tab">体重</span><span class="chip off" role="tab">营养</span><span class="chip on" role="tab" aria-selected="true">日报</span></div>
+            <div class="chart g-frost" style="margin-top:16px">
+              <div class="empty"><span class="sic g-frost"><svg class="i"><use href="#i-report"/></svg></span><b>日报还没开启</b><p>开启后，每天晚上用当天的记录写一份。<br>每份会调用一次 DeepSeek，可能产生费用。<br>只发当天的营养摘要，不发照片。</p></div>
+            </div>
+            <div class="btn secondary" role="button" style="margin-top:16px">去「提醒与时间规则」开启</div>
+            <p class="hint center">没开启时不发任何请求。</p>
+          </div>
+        </div>
+        <div class="nav"><i></i></div>
+      </section>
+      <figcaption><b>S4 T4 · 日报没开启<span class="stag todo">待开发</span></b><ul>
+        <li>按钮 → M4；开启时先弹费用确认（同第一批的确认框）</li>
+        <li>不放空的日报列表，也不放假的示例日报</li>
+      </ul></figcaption>
+    </figure>
+
+  </div>
+  <p class="foot">空状态都只有一句话 + 一个动作。没有真实数据时不画示例曲线，也不写 0。</p>
+</main>
+
+<script>
+  document.querySelectorAll('.under').forEach(u => {
+    u.appendChild(document.getElementById('tpl-' + u.dataset.tpl).content.cloneNode(true));
+    u.setAttribute('aria-hidden', 'true');
+  });
+  const q = new URLSearchParams(location.search);
+  const only = q.get('only');
+  if (only && document.getElementById(only)) {
+    document.body.classList.add('solo');
+    if (q.get('ann') !== '1') document.body.classList.add('clean');
+    document.body.appendChild(document.getElementById(only));
+  } else {
+    document.getElementById('board-' + (q.get('board') || 'main')).classList.add('show');
+  }
+</script>
+</body>
+</html>
