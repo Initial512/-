@@ -347,3 +347,30 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .ptext.m{font-size:14px;line-height:22px;color:var(--muted);margin-top:8px}
 .grpnote{font-size:13px;line-height:18px;color:#A3154D;margin:0 8px 6px}
 .clean .grpnote{display:none}
+
+/* ================= 第三批新增组件（2026-10-29，已确认） =================
+   只新增类名，不改上面任何已确认样式。 */
+.sheet .srow + .srow:before{left:54px}
+.srow.danger .st,.srow.danger .sic{color:var(--error)}
+.pair{display:flex;gap:10px;margin-top:12px}
+.pcard{flex:1;min-width:0}
+.pcard .ph{position:relative;height:150px;border-radius:16px;overflow:hidden;background:rgba(32,42,61,.06);border:1px solid rgba(255,255,255,.9)}
+.pcard .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.pcard .ph .ntag{position:absolute;left:8px;top:8px}
+.pcard b{display:block;font-weight:500;font-size:15px;line-height:22px;margin-top:6px}
+.pcard p{font-size:14px;line-height:20px;color:var(--muted)}
+.viewer{position:absolute;left:0;right:0;top:120px;bottom:120px;z-index:2;display:flex;align-items:center;justify-content:center}
+.viewer img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.vfoot{position:absolute;left:24px;right:24px;bottom:40px;z-index:3;text-align:center}
+.pager{display:flex;justify-content:center;gap:6px;margin-bottom:10px}
+.pager i{display:block;width:6px;height:6px;border-radius:50%;background:rgba(32,42,61,.25)}
+.pager i.on{background:var(--ink)}
+.missing{display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--muted)}
+.missing .sic{width:72px;height:72px}
+.missing .sic svg.i{width:32px;height:32px}
+.futtag{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:13px;font-size:13px;color:var(--focus);
+  border:1px solid rgba(70,89,161,.45);background:rgba(255,255,255,.7);font-weight:500}
+.optcard{position:relative;padding:12px 0}
+.optcard + .optcard{border-top:1px solid rgba(211,217,231,.9)}
+.optcard .btn{width:100%}
+.optcard p{font-size:14px;line-height:22px;color:var(--muted);margin-top:6px;padding:0 6px}

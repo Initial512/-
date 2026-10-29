@@ -1,9 +1,10 @@
 #!/bin/sh
 # 用本机 Chrome 无头模式把稿件渲染成 PNG。只读本地文件，不联网。
-# 用法：sh render.sh           （全部：已确认三页 + 第一批 + 第二批）
+# 用法：sh render.sh           （全部：已确认三页 + 第一、二、三批）
 #       sh render.sh index     （只渲染已确认的三页和关键状态）
 #       sh render.sh batch-1   （只渲染第一批）
 #       sh render.sh batch-2   （只渲染第二批）
+#       sh render.sh batch-3   （只渲染第三批）
 # 说明：在受限 shell 里 Chrome 自己的沙箱起不来，所以加 --no-sandbox；只用于渲染本目录的静态稿。
 # 第一批、第二批的 PNG 不进 Git（见同目录 .gitignore），需要时用本脚本重新生成。
 set -eu
@@ -40,10 +41,19 @@ render_batch2() {
   shot batch-2.html b2-board-states 2206 1250 1.5 "board=states"
 }
 
+render_batch3() {
+  for s in d3 d5 d6 d7 d8 d4 d1-duplicate d5-moved d8-processing d7-missing d5-import d6-samefile; do shot batch-3.html "b3-$s" 390 844 2 "only=$s"; done
+  shot batch-3.html b3-board-main 1346 1250 1.5 "board=main"
+  shot batch-3.html b3-board-more 1346 1250 1.5 "board=more"
+  shot batch-3.html b3-board-states 1776 1250 1.5 "board=states"
+  shot batch-3.html b3-board-states2 956 1250 1.5 "board=states2"
+}
+
 case "${1:-all}" in
-  all) render_index; render_batch1; render_batch2 ;;
+  all) render_index; render_batch1; render_batch2; render_batch3 ;;
   index) render_index ;;
   batch-1) render_batch1 ;;
   batch-2) render_batch2 ;;
-  *) echo "用法：sh render.sh [all|index|batch-1|batch-2]"; exit 1 ;;
+  batch-3) render_batch3 ;;
+  *) echo "用法：sh render.sh [all|index|batch-1|batch-2|batch-3]"; exit 1 ;;
 esac

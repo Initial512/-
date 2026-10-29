@@ -1,6 +1,6 @@
 # AI 个人健康管理 App — MVP 1.0 技术设计（TDD）
 
-> **版本**：TDD v1.1 · 2026-10-28（v1.0：2026-10-26）；2026-10-29 补充 §6.1 三种时间、§7 清除本机健康数据（Round 4 第二批评审）  
+> **版本**：TDD v1.1 · 2026-10-28（v1.0：2026-10-26）；2026-10-29 补充 §6.1 三种时间、§7 清除本机健康数据（Round 4 第二批评审）；§6.1 用户修改时刻与界面标签、§6.2 疑似重复与合并（第三批评审）  
 > **上游需求基线**：`AI健康管理App_MVP1.0_完整PRD_v3.4.md`（32 项已确认决策 + Round 4 决策 R4-D1–D7、约束 K1–K7）  
 > **页面结构与交互基准**：`docs/design/round-4/IA_INTERACTION_SPEC.md`（v0.2）  
 > **状态**：设计基线。M0、M1-1、M1-2 和月白 UI 0.1.3 已交付并经真机验收（见 `PROJECT_PROGRESS.md`），本文不重复验收结果  
@@ -167,8 +167,8 @@ V1.1：没有 Key 时（图中 D 判断为「否」），照片照常保存并�
 | `health_profiles` | `id`, `age`, `height_cm`, `activity_level`, `goal`, `updated_at` | 校验身体参数合理范围，敏感字段最小化 |
 | `nutrition_plans` | `id`, `effective_at`, `kcal_target`, `method_version`, `confirmed_at` | 新目标必须经用户确认生效 |
 | `weight_records` | `id`, `measured_at`, `weight_kg` | 正数、更新时间与原始时间分离 |
-| `meals` | `id`, `captured_at_utc`, `local_timezone`, `statistics_date`, `meal_type`, `status`, `revision` | UTC 实际时刻和统计日分离；revision 单调递增。V1.1：`captured_at_utc` 的含义是「餐食记录时间」，另加 `time_source`（§6.1） |
-| `meal_photos` | `id`, `meal_id`, `relative_path`, `sha256`, `phash`, `status` | 目录内路径，图片缺失时不伪称完成 |
+| `meals` | `id`, `captured_at_utc`, `local_timezone`, `statistics_date`, `meal_type`, `status`, `revision` | UTC 实际时刻和统计日分离；revision 单调递增。V1.1：`captured_at_utc` 的含义是「餐食记录时间」，另加 `time_source`、`time_edited_at_utc`（§6.1）和疑似重复字段 `duplicate_state` 等（§6.2） |
+| `meal_photos` | `id`, `meal_id`, `relative_path`, `sha256`, `phash`, `status` | 目录内路径，图片缺失时不伪称完成。V1.1：0.1.3 只实现了 `sha256`，`phash` 未实现；另加拍摄时间三列（§6.1）和 `role`、`merged_from_meal_id`（§6.2） |
 | `food_items` | `id`, `meal_id`, `food_ref`, `portion_est_g`, `kcal_est`, `kcal_low`, `kcal_high`, `source_kind`, `source_version`, `status` | 非负，合法边界，来源必填，当前有效才计入 |
 | `photo_food_evidence` | `photo_id`, `food_item_id`, `relation`, `reason` | 外键，唯一关系，删除时避免错误级联 |
 | `ai_jobs` | `id`, `idempotency_key`, `kind`, `target_id`, `state`, `attempts`, `next_attempt_at`, `locked_at`, `last_error_class` | `idempotency_key` 唯一；持久化并发锁及重启恢复 |
@@ -187,7 +187,7 @@ V1.1：没有 Key 时（图中 D 判断为「否」），照片照常保存并�
 - 照片：`local_saved -> queued -> processing -> completed`。
 - 重试：`processing -> retry_wait -> queued`。
 - 用户确认：`processing -> needs_confirmation -> completed`（仅确认有效食物项后计入）。
-- V1.1 注：0.1.3 里 `needs_confirmation` 只出现在 `food_items.status`；`meals.status` 只有 `local_saved` 和任务状态。沿用这个层级，不新增餐食级状态。疑似重复（D6）需要餐食级标记时，随 D6 开发再设计迁移（CHANGE_MAP B3）。
+- V1.1 注：0.1.3 里 `needs_confirmation` 只出现在 `food_items.status`；`meals.status` 只有 `local_saved` 和任务状态。沿用这个层级，不新增餐食级状态。疑似重复（D6）用独立的 `meals.duplicate_state`，不新增 `meals.status` 值，也不借用 `needs_confirmation`（§6.2）。
 - 最终失败：`processing -> failed_final`（保留图片，可由用户主动重新提交新任务）。
 - 用户删除：`* -> cancelled`，此后晚到响应不可改变有效统计。
 - `processing` 超过租约超时且应用重启后，可恢复为队列等待；失败情况按错误类型处理。
@@ -220,6 +220,7 @@ V1.1：没有 Key 时（图中 D 判断为「否」），照片照常保存并�
 |---|---|---|---|
 | 照片拍摄时间 | 相机按下快门的时刻 | 拍照：App 拿到相机返回的时刻（相机流程中两者只差几秒）；相册：照片 EXIF 的 `DateTimeOriginal`（有 `OffsetTimeOriginal` 时一起读）。读不到就是空 | `meal_photos.taken_at_utc`（可空）、`taken_tz_offset_min`（可空）、`taken_at_source`（`camera` / `exif` / 空）——新增 |
 | 照片导入时间 | 这张照片进入 App 的时刻 | 保存时的设备时间 | 现有 `meal_photos.created_at`，含义不变 |
+| 用户修改时刻 | 用户最后一次改餐食记录时间的时刻 | 用户在 D5 / R4 保存修改时的设备时间 | 新增 `meals.time_edited_at_utc`（可空）；只是证据，不参与统计日 |
 | 餐食记录时间 | 这一餐算在什么时候吃的；决定统计日和餐次 | 默认取照片拍摄时间；没有时取导入时间；用户修改后取用户的值 | 现有 `meals.captured_at_utc` + `local_tz_offset_min`，**含义改为「餐食记录时间」**（列名不改，避免重建表）；新增 `meals.time_source`：`camera` / `exif` / `import` / `user` / `legacy_unknown` |
 
 规则：
@@ -227,10 +228,60 @@ V1.1：没有 Key 时（图中 D 判断为「否」），照片照常保存并�
 1. **不把导入时间说成拍摄时间。** `time_source = import` 时，界面一律写「导入时间」，并提示用户改成吃饭的时间；不自动选餐次，用户选了餐次才能保存（R4 状态 S4）。
 2. **缺少 EXIF**：拍摄时间为空 → 餐食记录时间 = 导入时间，`time_source = import`。EXIF 时间晚于当前时间 5 分钟以上、早于 2000 年、或解析失败，都按缺少处理。EXIF 只有本地时间没有时区时，按导入时设备时区换算，并在来源里保持 `exif`。
 3. **EXIF 读取与隐私**：必须在重新编码之前读（`imagePrep` 重新编码会去掉原始 EXIF）。只取时间字段，读完立刻丢掉其余 EXIF（含 GPS），不写日志、不进数据库、不发给 DeepSeek。现在选图用的是 `exif: false`，实施时要改成只在内存里取时间字段。
-4. **用户修改时间**（R4、D5）：不能晚于当前时间；保存后 `time_source = user`，`revision + 1`，按第 5 条重算统计日。用户没有手动选过餐次时，餐次随新时间重新自动分；手动选过就保留。照片拍摄时间和导入时间都不改，作为证据留着。
+4. **用户修改时间**（R4、D5）：不能晚于当前时间；保存后 `time_source = user`，`time_edited_at_utc = 当前时刻`，`revision + 1`，按第 5 条重算统计日。用户没有手动选过餐次时，餐次随新时间重新自动分；手动选过就保留。照片拍摄时间和导入时间都不改，作为证据留着。
 5. **04:00 统计日**：`statistics_date = computeStatisticsDate(餐食记录时间, local_tz_offset_min, 当时的日界设置)`。保存或修改时间时算一次并存下来；以后改日界设置（M4）**不回头重算旧记录**。修改时间导致统计日变化时，旧统计日和新统计日的日报都标 `stale`，两天的首页 / 记录汇总都要刷新。
 6. **既有记录兼容**：迁移时不改任何时间值。`capture_source = camera` 的旧记录 `time_source = camera`（保存时刻约等于拍摄时刻）；`capture_source = library` 的旧记录 `time_source = legacy_unknown`，界面写「时间可能是导入时间」，用户改过后变成 `user`。旧照片的 `taken_at_utc` 留空，不补读 EXIF（原图已重新编码，读不到）。
 7. **不用 API 完成时刻**做任何时间归属（同上一节）。
+8. **界面标签**（D5 时间框的来源小标签；R4 同理）：
+
+| `time_source` | 时间框标签 | 「照片拍摄时间」行 | 其他行 |
+|---|---|---|---|
+| `camera` | 拍照时间 | 〔时间〕 · App 拍照 | — |
+| `exif` | 拍摄时间 | 〔时间〕 · 照片信息 | 导入时间 |
+| `import` | 导入时间（暖色） | 没有记录 | 导入时间；提示改成吃饭的时间 |
+| `user` | 你改的 | 有就写，没有写「没有记录」 | 上次修改 〔time_edited_at_utc〕 |
+| `legacy_unknown` | 可能是导入时间（暖色） | 没有记录 | — |
+
+没有 `camera` 或有效 `exif` 来源时，界面任何地方都不写「拍摄时间」。
+
+### 6.2 疑似重复与「合并到已有」（V1.1 补充，2026-10-29，对应 Round 4 D6）
+
+本节是设计，**不改生产数据库**；随 D6 开发实施，迁移前先备份并演练。
+
+**信号只是提示。**
+
+1. `sha256` 相同只说明两张图片文件的字节相同，**不能证明是同一顿饭**（例如用户有意把同一张照片记成两餐）。`phash` 相近 + 餐食记录时间相差不超过 30 分钟，只说明画面相似。两者都只用来提示。
+2. 只和未删除、`duplicate_state` 不是 `merged` 的餐食比；比对在照片保存后在本机做，不发请求。
+3. 发现后：新餐食写 `duplicate_state = suspected`、`duplicate_of_meal_id`、`duplicate_signal`（`sha256` / `phash`）。**不自动合并，不自动删除，不自动丢弃**用户明确创建的餐食。识别任务照常排队，不因疑似重复取消或暂停。
+
+**计入规则（两层独立条件）。**
+
+4. 餐食层：`deleted_at IS NULL` 且 `duplicate_state` 不是 `suspected` / `merged`，这一餐才可能计入。
+5. 食物层：再看 `food_items.status`；`needs_confirmation` 的食物照旧不计入。
+6. 两层互不替代：D6 的任何选项都**不改** `food_items.status`；解除份量 / 归属歧义（B1）也不改 `duplicate_state`。
+
+**用户选择。**
+
+7. 「这是新的一餐」：`duplicate_state = dismissed`，`revision + 1`；之后按普通规则计入（其中待确认的食物仍不计入）。当天汇总刷新，日报标 `stale`。
+8. 「稍后处理」：不改数据，保持 `suspected`。
+9. 「合并到已有」：见下。
+
+**合并到已有：一个数据库事务完成。**
+
+| 项 | 规则 |
+|---|---|
+| 前置检查 | 两餐都未删除；目标餐食不是 `suspected` / `merged`；两餐的 `revision` 与打开 D6 时一致，否则不合并、提示刷新 |
+| 照片归属 | 新餐食的照片行改 `meal_id = 目标餐食`，`role = merged_evidence`，`merged_from_meal_id = 原餐食`。文件不移动、不复制，`relative_path` 不变 |
+| 原餐食 | 软删除：`status = cancelled`、`deleted_at`、`duplicate_state = merged`、`merged_into_meal_id = 目标`、`revision + 1`。它的 `food_items` 保留不删，但随餐食不再计入 |
+| 任务 | 取消原餐食未完成的任务；晚到结果按现有 `deleted_at` 检查丢弃 |
+| 目标餐食 | `revision + 1`；食物项、营养快照、`photo_food_evidence` **都不改**；不为合并来的照片发新请求 |
+| 营养 | 合并前原餐食是 `suspected`，本来就不计入；合并后汇总数字不变。汇总按 `food_items.id` 去重求和，不经照片表连接，防止一张照片被算两次 |
+| 统计日 | 以目标餐食为准；合并来的照片时间只作证据 |
+| 失败 | 事务回滚，两餐保持原样，D6 写「没合并成功，可以再试」 |
+| 以后删除目标餐食 | 合并来的照片随它一起删（同 `cancelMeal`），文件在提交后删 |
+| 撤销 | 数据都保留；MVP 不做撤销入口 |
+
+10. D6 只回答「这张照片是不是另一餐的重复」。补拍时判断「是不是同一道菜」（IA §4.3）和份量 / 归属歧义（B1）是另外的问题，不复用 D6 的数据字段。
 
 ## 7. 数据安全与备份
 
