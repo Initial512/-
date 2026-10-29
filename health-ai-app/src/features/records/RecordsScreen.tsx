@@ -70,7 +70,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
         <Icon name="chevron" color={colors.ink} size={20} />
       </Pressable>) : <Text style={[note, { paddingVertical: 16 }]}>这一天没有待处理的记录。</Text>}
     </Panel> : null}
-    {pending.length ? <Text style={note}>正在识别、需要确认和还没估算的，不算进今日估算。</Text> : null}
+    {pending.length ? <Text style={note}>正在识别和需要确认的，不算进今日估算</Text> : null}
     {/* 每次打开都从当前选中的日期开始（key 变化即重新开始）；关掉不换日期 */}
     <DatePickerSheet key={picker ? `open-${date}` : 'closed'} visible={picker} selected={date} today={today} recordDates={hasRecord} onClose={() => setPicker(false)}
       onPick={(d) => { setPicker(false); onSelectDate(d); }} />

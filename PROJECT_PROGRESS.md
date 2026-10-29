@@ -19,7 +19,7 @@
 | 剩余页面设计 | 分 4 批。第一批（首次使用 + 我的，7 屏 + 5 个状态）**已确认**（2026-10-29）：`docs/design/round-4/visual/BATCH-1.md`；第二批（M4、M6、M7、H2、C2、R2、R4，7 屏 + 5 个状态）**已确认**（2026-10-29，有条件通过后收尾完成）：`BATCH-2.md`；第三批（D3–D8，6 屏 + 6 个状态）**已确认**（2026-10-29，有条件通过后收尾完成）：`BATCH-3.md`；第四批（T1–T5，5 屏 + 5 个状态）**已确认**（2026-10-29）：`BATCH-4.md`；31 屏统一审计（已确认）：`docs/design/round-4/ROUND4_AUDIT.md` |
 | 设计冻结决定 | A1 餐次按用餐时间；A2 体重前 dock 只有拍照和记录；A3 / A4 日报由用户开启并同意费用，生成和通知分开；A8 体重 20–300 kg、1 位小数。已同步 PRD V3.4.1、技术设计 v1.1（§6.1 第 9 条、§6.3、§6.4、§7）、IA v0.3、DESIGN v0.6、VISUAL_SPEC v1.5、审计 v1.1 |
 | React Native 实施计划 | v1.0 已确认（2026-10-29）：`docs/ROUND4_IMPLEMENTATION_PLAN.md`（31 屏对应表、7 个波次、第一波 17 项任务、迁移和回滚、测试和 TRAE 清单、风险）；生产代码没改 |
-| 0.1.3 缺陷 | F-01（P0）、F-02（P1）仍未修复；排在实施计划第一波 W1-01、W1-04 |
+| 0.1.3 缺陷 | F-01（P0）、F-02（P1）：Wave 1 代码已修（W1-01、W1-04，有自动化测试），**待真机复测**；0.1.3 APK 里仍存在 |
 | 相册补记时间（第二批设计中发现） | 现在补记把导入时刻存成拍摄时刻（选图时不读 EXIF），和「导入时间不等于拍摄时间」冲突；处理办法已写进技术设计 v1.1 §6.1（三种时间分开 + `time_source`），迁移随 R4 开发再做；代码和数据库未改 |
 | M1-3 营养计算 | 仍未开始 |
 
@@ -137,7 +137,7 @@
 
 ## 6. 下一步实施计划（按优先顺序）
 
-**当前一步**：Wave 1（W1-00 至 W1-16）在本地分支 `round4/wave1` 实施；完成后出 `docs/WAVE1_IMPLEMENTATION_REPORT.md`。EAS 构建等用户同意。
+**当前一步**：Wave 1（W1-00 至 W1-16）代码已完成（本地分支 `round4/wave1`，提交 `12a552c`）：`npm run verify` 162 / 162 通过；`npx expo-doctor` 19 / 20（5 个包补丁版本落后，0.1.3 原有，未升级）。报告和 TRAE 清单：`docs/WAVE1_IMPLEMENTATION_REPORT.md`。EAS 构建和真机验收等用户同意。
 
 **优先 A｜短期缺陷修复与可追溯性**
 
@@ -194,6 +194,7 @@
 | `docs/design/round-4/ROUND4_AUDIT.md` | Round 4 全部 31 个画面的统一审计（已确认） |
 | `docs/design/round-4/DESIGN_FREEZE.md` | **Round 4 设计基线冻结说明**：31 屏导航、规范源文件、功能现状、上线条件、禁止项、无障碍、变更流程 |
 | `docs/ROUND4_IMPLEMENTATION_PLAN.md` | **React Native 实施计划**（v1.0 已确认） |
+| `docs/WAVE1_IMPLEMENTATION_REPORT.md` | **Wave 1 实施报告**（0.2.0 / 5，待真机验收）与 TRAE 清单 |
 | `docs/GIT_BASELINE_PLAN.md` | Git 基线审计、提交分组与标签建议（待确认，未执行） |
 | `docs/PROJECT_CLEANUP_REPORT.md` | 2026-10-28 文件清理记录与备份位置 |
 | `/Users/initial512/Desktop/AI健康APP-cleanup-backup-20261028/` | 清理前备份（项目外，20 个文件只在这里），不要删除、移动或覆盖 |
