@@ -12,7 +12,7 @@
 | 全项目文件数 | 560 → 508（不含 node_modules、.git、本报告自身） |
 | 全项目体积 | 398.9 MB → 379.9 MB（减 19.0 MB） |
 | 生产工程 `health-ai-app/` | 445 个文件，每个文件的 sha256 清理前后完全相同。源码、SQLite、DeepSeek、任务队列、营养逻辑、EAS 配置、证据，一个字节没动 |
-| Git | 没有提交、没有暂存、没有 stash，HEAD 仍是 adc39d2 |
+| Git | 清理时：没有提交、没有暂存、没有 stash，HEAD 是 adc39d2。之后用户在 16:31 提交了 5e3bc82「R3」，清理结果已全部进入版本库（见第 12 节） |
 | 设计稿能否打开 | 能。线框和三页稿用本机 Chrome 重新渲染，输出与清理前逐字节相同 |
 | 链接检查 | 清理没有造成新的断链。还剩 7 处，都是清理前就有的（第 8 节） |
 
@@ -173,7 +173,7 @@
 
 | 文件 | 为什么不删 |
 |---|---|
-| `health-ai-app/docs/evidence/glass-lab/`（93 个，107.7 MB） | 你把"无引用的 Glass Lab 实验文件"列为重点。我查过：确实没有任何文档引用它们。但它们是 Glass Lab 在真机上的原始数据（截图、4 段录屏、帧率、内存、崩溃记录），而 GLASS_TECH_EVALUATION.md 还在等这批数据，尚未并入结论。删了就没法选方案 |
+| `health-ai-app/docs/evidence/glass-lab/`（93 个，107.7 MB） | Glass Lab 在真机上的原始数据（截图、4 段录屏、帧率、内存、崩溃记录），没有文档引用。Glass Lab 方案已放弃（见第 12 节），这批数据作为历史资料保留，不再用来选方案 |
 | `docs/design/SCREEN_SPEC.md` | 第一轮页面规格，视觉已废弃。但建档页（IME 避让、必填校验）和历史列表（虚拟化、日期切换时旧请求不能覆盖新选择、返回时恢复滚动位置）的行为规则，Round 4 的 IA 规格还没收录。已在文件顶部写明保留原因。并入后可删 |
 | `docs/design/round-2/REFERENCE_AND_SKILLS.md` | 你给的四张参考图的唯一分析。参考图本身要留（见下），分析文档跟着留 |
 | `docs/design/round-2/c-moonlight.png`、`docs/design/round-2/references/`（4 张） | DESIGN.md 的视觉优先级写着"此前四张参考 → C月白原稿" |
@@ -298,14 +298,39 @@ PRD V3.3 和技术设计 v1.0 的原文可从 Git 提交 53b65d3 取回；DESIGN
 
 ## 10. 没有动的东西
 
-React Native 业务代码、SQLite、DeepSeek、任务队列、营养计算、EAS 配置（`eas.json`、`.easignore`、`app.json`）、`.gitignore`、依赖和锁文件、用户数据和密钥、全部真机证据、独立的 Glass Lab 项目（我没碰；但收尾时发现它已不在原位置，见第 11 节第一条）。没有跑 EAS 构建，没有构建 APK。
+React Native 业务代码、SQLite、DeepSeek、任务队列、营养计算、EAS 配置（`eas.json`、`.easignore`、`app.json`）、`.gitignore`、依赖和锁文件、用户数据和密钥、全部真机证据、生产仓库之外的独立 Glass Lab 项目。没有跑 EAS 构建，没有构建 APK。
 
 ## 11. 风险与建议
 
-**先看这一条：独立的 Glass Lab 项目文件夹找不到了。** 路径 `/Users/initial512/Desktop/AI健康APP-GlassLab` 在清理收尾时已经不存在。我今天 13:30 还读过里面的文件，所以它是在这之后不见的。我没有碰它：清理脚本从没出现过这个路径，所有删除都限定在项目目录里的明确清单，以及我自己的临时目录。我用 Spotlight 在整台 Mac 上按名字和内容搜过，没有找到；废纸篓受系统权限保护，我读不了，请你在访达里看一下。不受影响的：EAS 云端的构建 c6b0e2a9 和 APK 链接、项目里的 GLASS_TECH_EVALUATION.md、`health-ai-app/docs/evidence/glass-lab/` 里的真机数据。若确实没了，Lab 的源码就没有了，要重建。
-
-1. **证据没进 Git。** `moonlight-device/`（94 个，154.9 MB）和 `glass-lab/`（93 个，107.7 MB）都是未跟踪的，只存在于这台 Mac 上。`.easignore` 只是不让 EAS 上传，没说它们不用备份。建议另做一份备份，或挑选后提交。
-2. **大量工作没提交。** Round 3、Round 4 的全部设计文件和其他任务的改动都是未跟踪或未提交。我按要求没有提交。
-3. **别删备份目录。** 20 个未跟踪文件只在那里。
+1. ~~证据没进 Git，只存在于这台 Mac 上~~ → 已处理（第 12 节）：用户的提交 R3 已把证据纳入 Git，另在项目外做了独立备份。新的问题是截图和录屏进了 Git，见 `docs/GIT_BASELINE_PLAN.md`。
+2. ~~大量工作没提交~~ → 已处理：提交 5e3bc82「R3」包含了全部清理结果、Round 3 / Round 4 设计文件和 0.1.3 的生产代码。
+3. **别删两个备份目录。** 清理备份里有 20 个文件只在那里；证据备份是证据唯一的独立副本。
 4. SCREEN_SPEC.md 里的行为规则并入 Round 4 IA 规格后，它就可以删。
 5. 三件事留给后面：B1 歧义食物怎么解除、B3 疑似重复的餐食级标记、VISUAL_SPEC 并入 DESIGN v0.6。
+
+## 12. 后续更新（2026-10-28 16:50）
+
+### Glass Lab 独立工程
+
+`/Users/initial512/Desktop/AI健康APP-GlassLab` 是**用户本人主动删除的**，因为实验方案已经放弃。这不是清理事故，也不算数据丢失（本报告旧版第 11 节曾把它写成"找不到了"，已更正）。
+
+| 事项 | 结论 |
+|---|---|
+| 恢复或重建 Glass Lab | 不做 |
+| 继续研究 expo-android-glass-view、react-native-liquid-glass 等候选库 | 不做；也不引入新的玻璃 UI 库 |
+| `GLASS_TECH_EVALUATION.md`、`health-ai-app/docs/evidence/glass-lab/` | 保留，作为历史资料 |
+| Glass Lab 真机测试 | 不再是 Round 4 设计推进的前置条件 |
+| 安卓玻璃参数 | 实施时在现有 expo-blur 上调，以正式页面的真机验收为准 |
+
+### 备份状态
+
+| 备份 | 位置 | 内容 | 核对 |
+|---|---|---|---|
+| 清理备份 | `/Users/initial512/Desktop/AI健康APP-cleanup-backup-20261028/` | 54 个被删文件 + 12 个改前版本 | 16:50 之后只读重算 sha256：54 + 12 全部一致。没有写入、移动或改动 |
+| 证据备份（新） | `/Users/initial512/Desktop/AI健康APP-evidence-backup-20261028/` | `health-ai-app/docs/evidence/` 完整镜像，379 个文件，351.8 MB | `shasum -a 256 -c SHA256SUMS` 379 个全部 OK；源目录 379 个文件 sha256 与备份时相同（原始证据未改动）；376 个已跟踪文件的 Git blob id 与提交一致 |
+
+在这份证据备份之前，证据没有任何独立副本：Git 仓库和证据在同一块硬盘上，没有远程仓库，Time Machine 未配置，桌面没有开 iCloud 同步。两个备份都放在本机，没有上传任何外部服务。
+
+### Git
+
+用户在清理之后提交了 5e3bc82「R3」（16:31），清理的删除、新增和改动都在里面，工作区随后是干净的。审计结果和后续提交方案见 `docs/GIT_BASELINE_PLAN.md`。

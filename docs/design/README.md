@@ -12,6 +12,7 @@ Round 4 的页面结构（31 屏）和三页月白高保真稿都已确认。第
 | [round-4/wireframes.html](round-4/wireframes.html)、[wireframes-overview.png](round-4/wireframes-overview.png) | 可点击灰色线框、全部 31 屏总览 | 已确认 |
 | [round-4/visual/VISUAL_SPEC.md](round-4/visual/VISUAL_SPEC.md) | 月白视觉统一规范：颜色、排版、间距、按钮、卡片、照片、背景 | 已确认（approved），待并入 DESIGN v0.6 |
 | [round-4/visual/index.html](round-4/visual/index.html)、[renders/](round-4/visual/renders/) | 首页、餐食详情、今日饮食记录三页高保真稿，另有 4 个关键状态稿 | 已确认（approved） |
+| [round-4/visual/BATCH-1.md](round-4/visual/BATCH-1.md)、[batch-1.html](round-4/visual/batch-1.html) | 第一批：首次使用（W1–W3）+ 我的（M1、M2、M3、M5）+ 4 个状态；含分批计划 | **待确认** |
 | [round-4/CHANGE_MAP.md](round-4/CHANGE_MAP.md) | 旧文档与新方案的冲突对照、实现状态、B1–B4 处理 | 历史依据，保留 |
 | [../DESIGN.md](../DESIGN.md) | 设计系统 v0.5：令牌、组件、状态、无障碍 | 当前基准 |
 | [../../AI健康管理App_MVP1.0_完整PRD_v3.4.md](../../AI健康管理App_MVP1.0_完整PRD_v3.4.md) | 需求基线 | 当前基准 |
@@ -42,4 +43,4 @@ Round 4 的页面结构（31 屏）和三页月白高保真稿都已确认。第
 
 ## 限制
 
-所有图都是设计稿，不是安卓运行截图。安卓玻璃的模糊参数等 Glass Lab 真机结果再定（见 [../../GLASS_TECH_EVALUATION.md](../../GLASS_TECH_EVALUATION.md)）。
+所有图都是设计稿，不是安卓运行截图。安卓玻璃的模糊参数在实施时用现有 expo-blur 调，以正式页面的真机验收为准。Glass Lab 方案已放弃，[../../GLASS_TECH_EVALUATION.md](../../GLASS_TECH_EVALUATION.md) 只作历史参考。

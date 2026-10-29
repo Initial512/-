@@ -27,7 +27,7 @@ AI健康APP/
 ├─ AI健康管理App_MVP1.0_完整PRD_v3.4.md
 ├─ AI健康管理App_MVP1.0_技术设计_v1.1.md
 ├─ PROJECT_PROGRESS.md            进度与交接记录
-├─ GLASS_TECH_EVALUATION.md       玻璃材质专项评估（真机数据尚未并入结论）
+├─ GLASS_TECH_EVALUATION.md       玻璃材质专项评估（历史资料：Glass Lab 方案已放弃）
 ├─ docs/
 │  ├─ DESIGN.md                   设计系统 v0.5
 │  ├─ design/                     设计入口：round-4 当前，round-2/3 为历史参考
@@ -49,7 +49,8 @@ AI健康APP/
 ## 验证证据
 
 - `health-ai-app/docs/evidence/`：M0、M1-1、M1-2、月白 0.1.3 的真机截图、日志和构建记录。不要删。
-- `health-ai-app/docs/evidence/glass-lab/`：Glass Lab 的真机原始数据（截图、录屏、帧率、内存）。还没有并入 `GLASS_TECH_EVALUATION.md`。
+- `health-ai-app/docs/evidence/glass-lab/`：Glass Lab 的真机原始数据。方案已放弃，独立工程已由用户删除，这里只作历史资料。
+- 证据的独立备份（项目外，带 sha256 校验）：`/Users/initial512/Desktop/AI健康APP-evidence-backup-20261028/`。
 
 ## 开发
 
@@ -64,4 +65,7 @@ AI健康APP/
 
 ## 清理与恢复
 
-清理前的备份在项目外：`/Users/initial512/Desktop/AI健康APP-cleanup-backup-20261028/`。里面有被删除文件的原样副本（路径与项目内一致）、sha256 清单和恢复脚本，用法见该目录里的 RESTORE.md。
+项目外有两份备份，都只在本机，都不要删除、移动或覆盖：
+
+- 清理备份：`/Users/initial512/Desktop/AI健康APP-cleanup-backup-20261028/`。2026-10-28 清理删掉的 54 个文件原样副本（路径与项目内一致）、sha256 清单和恢复脚本，用法见该目录里的 RESTORE.md。其中 20 个文件只存在于这里。
+- 证据备份：`/Users/initial512/Desktop/AI健康APP-evidence-backup-20261028/`。`health-ai-app/docs/evidence/` 的完整镜像，用该目录里的 SHA256SUMS 校验。
