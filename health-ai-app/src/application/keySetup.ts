@@ -1,0 +1,149 @@
+/**
+ * W1-11：保存 / 替换 / 重新测试 DeepSeek Key 的费用安全流程（P0）。
+ *
+ * - 先 prepareKeySetup：只做本地格式校验，并查真实的待识别数量；不发任何请求。
+ * - 用户在确认框里明确同意后，界面才调用 confirmKeySetup / retestSavedKey（参数必须带 { agreed: true }）。
+ * - 用户取消：界面不调用确认函数，因此不发请求、不保存 Key、照片继续排队。
+ * - 测试成功：保存 Key、记下「已验证」、清除暂停，由界面启动队列。
+ * - Key 无效或余额不足：不保存；替换时原 Key 不动。
+ * - 网络等临时失败：第一次保存时保存为「未验证」并暂停识别（'unverified'）；替换时原 Key 不动、新 Key 不保存。
+ * - 同一时刻只允许一次测试，防止连点造成重复请求。
+ * - Key 只出现在安全存储和调用期内存；日志只写结果类别。
+ */
+import type { ErrorClass } from '../domain/jobs/jobPolicy.ts';
+import { callDeepSeekChat } from '../infrastructure/deepseek/client.ts';
+import { parseFoodRecognition } from '../infrastructure/deepseek/foodRecognition.ts';
+import { KEY_TEST_IMAGE_BASE64 } from '../infrastructure/deepseek/keyTestImage.ts';
+import { buildVisionRequestBody } from '../infrastructure/deepseek/visionRequest.ts';
+import { logger, registerCandidateSecretForRedaction } from '../infrastructure/logging/logger.ts';
+import { countPendingRecognition, getKeyPauseReason, setKeyPauseReason } from '../infrastructure/persistence/mealRepository.ts';
+import { validateApiKeyFormat } from '../infrastructure/secrets/apiKeyStore.ts';
+import type { AppDeps } from './deps.ts';
+
+export const KEY_TEST_TIMEOUT_MS = 30_000;
+
+/** 用户在确认框里点了「同意并测试」才能构造这个值 */
+export interface CostConsent { agreed: true }
+
+export type KeyTestResult = { ok: true } | { ok: false; errorClass: ErrorClass };
+
+export type KeySetupOutcome =
+  | { kind: 'verified'; masked: string | null; startQueue: true }
+  | { kind: 'invalid_format'; reason: string }
+  | { kind: 'rejected'; errorClass: ErrorClass; keptExisting: boolean }
+  | { kind: 'saved_unverified'; errorClass: ErrorClass }
+  | { kind: 'kept_existing'; errorClass: ErrorClass }
+  | { kind: 'busy' };
+
+export interface KeySetupPreview { ok: true; pending: number; replacing: boolean }
+
+let inFlight = false;
+
+/** 只有 Key 无效、余额不足才确定 Key 不能用；其他失败都可能是临时的。 */
+export function isDefinitiveRejection(c: ErrorClass): boolean {
+  return c === 'auth' || c === 'insufficient_balance';
+}
+
+export function keyFailureText(c: ErrorClass): string {
+  const map: Partial<Record<ErrorClass, string>> = {
+    network: '网络不可用', timeout: '请求超时', auth: 'Key 无效', insufficient_balance: '余额不足',
+    rate_limited: '服务繁忙', server: '服务暂时不可用', bad_request: '请求配置需要检查', invalid_params: '请求配置需要检查',
+    response_parse: '返回结果无法解析', cancelled: '已取消',
+  };
+  return map[c] ?? '原因未知';
+}
+
+/** 第一步：本地校验 + 查真实排队数量。不发请求，不写任何东西。 */
+export async function prepareKeySetup(deps: AppDeps, input: string): Promise<KeySetupPreview | { ok: false; reason: string }> {
+  const v = validateApiKeyFormat(input);
+  if (!v.ok) return { ok: false, reason: v.reason };
+  const [pending, status] = await Promise.all([countPendingRecognition(deps.db), deps.keys.status()]);
+  return { ok: true, pending, replacing: status.hasKey };
+}
+
+/** 重新测试已保存的 Key 前：查真实排队数量。 */
+export async function prepareRetest(deps: AppDeps): Promise<{ pending: number; hasKey: boolean }> {
+  const [pending, status] = await Promise.all([countPendingRecognition(deps.db), deps.keys.status()]);
+  return { pending, hasKey: status.hasKey };
+}
+
+/** 用内置测试图发一次真实视觉请求（会产生费用）。离线时不发请求。 */
+export async function testDeepSeekKey(deps: AppDeps, apiKey: string, signal?: AbortSignal): Promise<KeyTestResult> {
+  if (!(await deps.isOnline())) return { ok: false, errorClass: 'network' };
+  logger.info('key.test_request');
+  const res = await callDeepSeekChat({
+    apiKey, body: buildVisionRequestBody({ base64Jpeg: KEY_TEST_IMAGE_BASE64, jsonMode: false }),
+    fetchImpl: deps.fetchImpl, timeoutMs: KEY_TEST_TIMEOUT_MS, signal, now: deps.now,
+  });
+  if (!res.ok) { logger.warn('key.test_failed', { errorClass: res.errorClass, httpStatus: res.httpStatus }); return { ok: false, errorClass: res.errorClass }; }
+  const parsed = parseFoodRecognition(res.content);
+  if (!parsed.ok) { logger.warn('key.test_failed', { errorClass: 'response_parse' }); return { ok: false, errorClass: 'response_parse' }; }
+  logger.info('key.test_ok', { totalTokens: res.usage?.totalTokens ?? null });
+  return { ok: true };
+}
+
+async function exclusive(run: () => Promise<KeySetupOutcome>): Promise<KeySetupOutcome> {
+  if (inFlight) return { kind: 'busy' };
+  inFlight = true;
+  try { return await run(); } finally { inFlight = false; }
+}
+
+/** 第二步（用户已同意）：测试新 Key，按结果决定保存、拒绝或保留原 Key。 */
+export function confirmKeySetup(deps: AppDeps, input: string, consent: CostConsent, signal?: AbortSignal): Promise<KeySetupOutcome> {
+  return exclusive(async () => {
+    if (consent?.agreed !== true) throw new Error('缺少费用确认');
+    const v = validateApiKeyFormat(input);
+    if (!v.ok) return { kind: 'invalid_format', reason: v.reason };
+    const existing = await deps.keys.status();
+    registerCandidateSecretForRedaction(v.value);
+    try {
+      const r = await testDeepSeekKey(deps, v.value, signal);
+      if (r.ok) {
+        const saved = await deps.keys.save(v.value);
+        await deps.keys.markVerified(deps.now());
+        await setKeyPauseReason(deps.db, null);
+        logger.info('key.saved_verified', { replaced: existing.hasKey });
+        return { kind: 'verified', masked: saved.ok ? saved.value : null, startQueue: true };
+      }
+      if (isDefinitiveRejection(r.errorClass)) return { kind: 'rejected', errorClass: r.errorClass, keptExisting: existing.hasKey };
+      if (existing.hasKey) return { kind: 'kept_existing', errorClass: r.errorClass };
+      await deps.keys.save(v.value);
+      await setKeyPauseReason(deps.db, 'unverified');
+      logger.warn('key.saved_unverified', { errorClass: r.errorClass });
+      return { kind: 'saved_unverified', errorClass: r.errorClass };
+    } finally {
+      registerCandidateSecretForRedaction(null);
+    }
+  });
+}
+
+/** 重新测试已保存的 Key（未验证、被暂停或旧版本保存的 Key）。用户已同意。 */
+export function retestSavedKey(deps: AppDeps, consent: CostConsent, signal?: AbortSignal): Promise<KeySetupOutcome> {
+  return exclusive(async () => {
+    if (consent?.agreed !== true) throw new Error('缺少费用确认');
+    const key = await deps.keys.load();
+    if (!key) return { kind: 'invalid_format', reason: '还没有保存 Key' };
+    const r = await testDeepSeekKey(deps, key, signal);
+    if (r.ok) {
+      await deps.keys.markVerified(deps.now());
+      await setKeyPauseReason(deps.db, null);
+      const status = await deps.keys.status();
+      return { kind: 'verified', masked: status.masked, startQueue: true };
+    }
+    if (isDefinitiveRejection(r.errorClass)) {
+      await setKeyPauseReason(deps.db, r.errorClass); // 沿用现有暂停语义：Key 无效 / 余额不足时暂停全部识别
+      return { kind: 'rejected', errorClass: r.errorClass, keptExisting: true };
+    }
+    return { kind: 'kept_existing', errorClass: r.errorClass }; // 临时失败：暂停状态保持原样
+  });
+}
+
+export type KeyStatusKind = 'none' | 'verified' | 'unverified' | 'legacy' | 'paused';
+
+/** M2 状态小标签（S3 已验证 / S5 未验证）；只有真实测试成功才叫「已验证」。 */
+export async function readKeyStatus(deps: AppDeps): Promise<{ kind: KeyStatusKind; masked: string | null; verifiedAt: number | null; pauseReason: string | null }> {
+  const [status, verifiedAt, pauseReason] = await Promise.all([deps.keys.status(), deps.keys.verifiedAt(), getKeyPauseReason(deps.db)]);
+  if (!status.hasKey) return { kind: 'none', masked: null, verifiedAt: null, pauseReason };
+  const kind: KeyStatusKind = pauseReason === 'unverified' ? 'unverified' : pauseReason ? 'paused' : verifiedAt ? 'verified' : 'legacy';
+  return { kind, masked: status.masked, verifiedAt, pauseReason };
+}

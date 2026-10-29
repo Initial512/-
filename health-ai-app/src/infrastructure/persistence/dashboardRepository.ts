@@ -2,12 +2,13 @@ import { aggregateDashboard, addNutrients, validNutrients, zeroNutrients,
   type DashboardData, type DashboardMeal, type Nutrients, type NutritionTarget,
 } from '../../domain/dashboard/dashboard.ts';
 import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
-import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
+import { parseFoodRecognition, summarizeRecognition } from '../deepseek/foodRecognition.ts';
 import type { SqlDatabase } from './sqlDatabase.ts';
 
 interface MealRow {
   id: string; captured_at_utc: number; local_tz_offset_min: number; meal_type: string | null;
   status: string; revision: number; photo_path: string | null; result_json: string | null;
+  capture_source: string | null; job_state: string | null;
 }
 interface FoodRow {
   meal_id: string; meal_revision: number; display_name: string; status: string;
@@ -15,16 +16,21 @@ interface FoodRow {
   source_kind: string; source_ref: string; source_version: string;
 }
 
-/** Single serialized transaction gives a coherent snapshot; no 50-record UI limit. */
-export async function loadDashboard(db: SqlDatabase, now: number, tzOffset: number): Promise<DashboardData> {
-  const date = computeStatisticsDate(now, tzOffset); // same default 04:00 cutoff as submitPhoto
+/**
+ * Single serialized transaction gives a coherent snapshot; no 50-record UI limit.
+ * W1-06：可选 forDate 读某一个统计日（R1 / R2），只是查询条件，不改表结构。
+ */
+export async function loadDashboard(db: SqlDatabase, now: number, tzOffset: number, forDate?: string): Promise<DashboardData> {
+  const date = forDate ?? computeStatisticsDate(now, tzOffset); // same default 04:00 cutoff as submitPhoto
   let meals: DashboardMeal[] = [];
   let target: NutritionTarget | null = null;
   await db.transaction(async (tx) => {
     const rows = await tx.getAllAsync<MealRow>(
       `SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.status, m.revision,
         (SELECT relative_path FROM meal_photos WHERE meal_id=m.id AND status='local_saved' ORDER BY created_at,id LIMIT 1) AS photo_path,
-        (SELECT result_json FROM ai_jobs WHERE meal_id=m.id AND state='completed' ORDER BY updated_at DESC,id LIMIT 1) AS result_json
+        (SELECT result_json FROM ai_jobs WHERE meal_id=m.id AND state='completed' ORDER BY updated_at DESC,id LIMIT 1) AS result_json,
+        (SELECT capture_source FROM meal_photos WHERE meal_id=m.id ORDER BY created_at,id LIMIT 1) AS capture_source,
+        (SELECT state FROM ai_jobs WHERE meal_id=m.id ORDER BY created_at DESC,id LIMIT 1) AS job_state
        FROM meals m WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date=?
        ORDER BY captured_at_utc DESC,id`, [date]);
     const foods = await tx.getAllAsync<FoodRow>(
@@ -56,7 +62,9 @@ export async function loadDashboard(db: SqlDatabase, now: number, tzOffset: numb
       }
       return { id: m.id, capturedAt: m.captured_at_utc, tzOffset: m.local_tz_offset_min,
         mealType: m.meal_type, status: m.status, photoPath: m.photo_path, names,
-        nutrition: valid ? sum : null, incomplete };
+        nutrition: valid ? sum : null, incomplete,
+        recognition: summarizeRecognition(m.result_json ? 'completed' : null, m.result_json),
+        photoAvailable: m.photo_path !== null, captureSource: m.capture_source, jobState: m.job_state };
     });
     const plan = await tx.getFirstAsync<{
       kcal_target: number; protein_g: number; fat_g: number; carbs_g: number; method_version: string;

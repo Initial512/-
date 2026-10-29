@@ -12,6 +12,11 @@ export interface SecretStorage {
 }
 
 export const API_KEY_STORAGE_KEY = 'deepseek_api_key_v1';
+/**
+ * W1-11：「已验证」标记（真实测试请求成功的时刻）。和 Key 放在同一个安全存储里，跟着 Key 的生命周期走：
+ * 保存 / 替换 / 删除 Key 时一起清掉。不进 SQLite，不含 Key。
+ */
+export const API_KEY_VERIFIED_STORAGE_KEY = 'deepseek_api_key_verified_at_v1';
 
 export type KeyValidation = { ok: true; value: string } | { ok: false; reason: string };
 
@@ -34,6 +39,9 @@ export interface ApiKeyStore {
   load(): Promise<string | null>;
   remove(): Promise<void>;
   status(): Promise<{ hasKey: boolean; masked: string | null }>;
+  /** 只在真实测试请求成功后调用 */
+  markVerified(at: number): Promise<void>;
+  verifiedAt(): Promise<number | null>;
 }
 
 export function createApiKeyStore(storage: SecretStorage): ApiKeyStore {
@@ -42,6 +50,7 @@ export function createApiKeyStore(storage: SecretStorage): ApiKeyStore {
       const v = validateApiKeyFormat(input);
       if (!v.ok) return v;
       await storage.setItemAsync(API_KEY_STORAGE_KEY, v.value);
+      await storage.deleteItemAsync(API_KEY_VERIFIED_STORAGE_KEY);
       registerSecretForRedaction(v.value);
       return { ok: true, value: maskApiKey(v.value) };
     },
@@ -52,12 +61,21 @@ export function createApiKeyStore(storage: SecretStorage): ApiKeyStore {
     },
     async remove() {
       await storage.deleteItemAsync(API_KEY_STORAGE_KEY);
+      await storage.deleteItemAsync(API_KEY_VERIFIED_STORAGE_KEY);
       registerSecretForRedaction(null);
     },
     async status() {
       const k = await storage.getItemAsync(API_KEY_STORAGE_KEY);
       registerSecretForRedaction(k);
       return { hasKey: k !== null, masked: k ? maskApiKey(k) : null };
+    },
+    async markVerified(at) {
+      if (!(await storage.getItemAsync(API_KEY_STORAGE_KEY))) return;
+      await storage.setItemAsync(API_KEY_VERIFIED_STORAGE_KEY, String(Math.trunc(at)));
+    },
+    async verifiedAt() {
+      const v = Number(await storage.getItemAsync(API_KEY_VERIFIED_STORAGE_KEY));
+      return Number.isFinite(v) && v > 0 ? v : null;
     },
   };
 }

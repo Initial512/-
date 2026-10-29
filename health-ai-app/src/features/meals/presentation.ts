@@ -12,14 +12,10 @@ export function estimateText(n: Nutrients | null | undefined) {
   return n ? { value: `约 ${Math.round(n.kcal)}`, unit: 'kcal', range: `估算范围 ${Math.round(n.low)}–${Math.round(n.high)} kcal` }
     : { value: '待估算', unit: '', range: '营养待完善' };
 }
-export function statusText(status: string, hasNutrition: boolean) {
-  if (status === 'processing') return '正在识别';
-  if (status === 'retry_wait') return '等待重试';
-  if (status === 'failed_final') return '识别未完成';
-  if (status === 'needs_confirmation') return '需要确认 · 暂不计入';
-  if (status === 'completed') return hasNutrition ? '已估算' : '食物已识别';
-  return '已保存 · 等待识别';
-}
+/**
+ * F-01（W1-01）：原 statusText(status, hasNutrition) 把任务 completed 一律写成「食物已识别」，不看图片是否可靠。
+ * 已由 mealStatus.ts 的 describeMealStatus 取代；这里只保留营养数字、重试和文案格式化。
+ */
 export function retryAction(row: MealListRow | null, hasKey: boolean, pauseReason: string | null) {
   if (!row || row.job_state !== 'failed_final') return 'none' as const;
   if (!hasKey || pauseReason || ['auth', 'insufficient_balance', 'bad_request', 'invalid_params'].includes(row.last_error_class ?? '')) return 'diagnostics' as const;

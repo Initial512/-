@@ -4,6 +4,7 @@
 import { logger, getLogEntries } from '../infrastructure/logging/logger.ts';
 import {
   cancelMeal,
+  getKeyPauseReason,
   listReferencedPhotoPaths,
   recoverInterruptedJobs,
   setKeyPauseReason,
@@ -25,6 +26,8 @@ export async function saveApiKey(deps: AppDeps, input: string): Promise<KeyValid
 
 export async function deleteApiKey(deps: AppDeps): Promise<void> {
   await deps.keys.remove();
+  // W1-11：「未验证」只属于刚删掉的这个 Key；Key 无效 / 余额不足的暂停照旧保留（原语义）
+  if ((await getKeyPauseReason(deps.db)) === 'unverified') await setKeyPauseReason(deps.db, null);
   logger.info('key.deleted');
 }
 

@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Pressable, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useBackInterceptor } from '../../app/navigation/BackContext.tsx';
+import { Callout, PageScaffold, Panel, PillButton } from '../../ui/moonlight/Page.tsx';
+import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { ACTIVITIES, ACTIVITY_LABELS, assessHealth, emptyHealthInput, GOAL_LABELS, parseHealthNumber, type HealthErrors, type HealthInput } from '../../domain/health/nutritionPlan.ts';
 import { confirmNutritionPlan, estimateFromPlan, loadPlanningState, PlanningError, prepareNutritionPlan, saveHealthProfile, skipHealthOnboarding,
   type PlanningState, type StoredPlan } from '../../infrastructure/persistence/healthRepository.ts';
 import type { SqlDatabase } from '../../infrastructure/persistence/sqlDatabase.ts';
 
+/** W1-12：月白单选行（VISUAL_SPEC §12）：左侧 20 圆点，选中为深色实心圆点 + 白圈。 */
 function Choice({ label, selected, onPress, disabled = false }: { label: string; selected: boolean; onPress: () => void; disabled?: boolean }) {
+  const { colors } = useMoonlight();
   return <Pressable accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ selected, disabled }} disabled={disabled}
-    onPress={onPress} style={[s.choice, selected && s.selected, disabled && { opacity: 0.5 }]}>
-    <Text style={{ color: selected ? '#FFFFFF' : '#193A31', fontSize: 16 }}>{selected ? '✓ ' : ''}{label}</Text>
+    onPress={onPress} style={({ pressed }) => [s.choice, { borderColor: colors.rule, backgroundColor: pressed ? colors.pressed : 'transparent' }, disabled && { opacity: 0.45 }]}>
+    <View style={[s.radio, { borderColor: colors.ink, backgroundColor: selected ? colors.ink : 'transparent' }]}>{selected ? <View style={s.radioDot} /> : null}</View>
+    <Text style={{ color: colors.ink, fontSize: 16, lineHeight: 24, flex: 1 }}>{label}</Text>
   </Pressable>;
 }
-export function HealthAction({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} onPress={onPress} disabled={disabled}
-    style={[s.action, disabled && { opacity: 0.5 }]}><Text style={s.actionText}>{label}</Text></Pressable>;
+export function HealthAction({ label, onPress, disabled = false, primary = false }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean }) {
+  return <PillButton label={label} onPress={onPress} disabled={disabled} variant={primary ? 'primary' : 'secondary'} />;
 }
 const errorMessage = (error: unknown): string => {
   if (!(error instanceof PlanningError)) return '本地保存或读取失败，请重试。原有计划不会被本次失败覆盖。';
@@ -22,10 +27,10 @@ const errorMessage = (error: unknown): string => {
 };
 
 export function PlanningCard({ state, onOpen }: { state: PlanningState | null; onOpen: () => void }) {
-  const dark = useColorScheme() === 'dark';
-  return <View style={[s.card, { backgroundColor: dark ? '#203B33' : '#FFFFFF' }]}>
-    <Text style={[s.heading, { color: dark ? '#EFF7F3' : '#193A31' }]}>健康档案与营养目标</Text>
-    <Text style={{ color: dark ? '#B5C9C1' : '#53685F' }}>
+  const { colors } = useMoonlight();
+  return <View style={[s.card, { backgroundColor: colors.tint }]}>
+    <Text style={[s.heading, { color: colors.ink }]}>健康档案与营养目标</Text>
+    <Text style={{ color: colors.muted }}>
       {!state ? '档案暂时无法读取，请打开重试。' : state.review?.clockReversed ? '设备时间早于计划确认时间，请校准；不会自动调整目标。'
         : state.review?.due ? '已到 28 天复核时间。请确认维持原目标，或更新资料后重新计算。'
           : state.profile?.eligibility === 'unsupported' ? '目前资料不适用通用估算，首页暂不展示旧目标。'
@@ -38,11 +43,11 @@ export function PlanningCard({ state, onOpen }: { state: PlanningState | null; o
   </View>;
 }
 
-export function HealthProfileScreen({ db, now, newId, onExit }: { db: SqlDatabase; now: () => number; newId: () => string; onExit: () => Promise<void> }) {
-  const dark = useColorScheme() === 'dark';
-  const text = { color: dark ? '#EFF7F3' : '#193A31' };
-  const muted = { color: dark ? '#B5C9C1' : '#53685F' };
-  const panel = { backgroundColor: dark ? '#203B33' : '#FFFFFF' };
+/** W2 / W3 / M3（W1-12）：沿用原有档案和目标逻辑，只换成月白整页；返回键由集中返回栈处理。 */
+export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false }: { db: SqlDatabase; now: () => number; newId: () => string; onExit: () => Promise<void>; onboarding?: boolean }) {
+  const { colors } = useMoonlight();
+  const text = { color: colors.ink, fontSize: 16, lineHeight: 24 };
+  const muted = { color: colors.muted, fontSize: 14, lineHeight: 22 };
   const [state, setState] = useState<PlanningState | null>(null);
   const [mode, setMode] = useState<'overview' | 'edit' | 'confirm'>('overview');
   const [input, setInput] = useState<HealthInput>(emptyHealthInput);
@@ -84,15 +89,13 @@ export function HealthProfileScreen({ db, now, newId, onExit }: { db: SqlDatabas
     try { await skipHealthOnboarding(db); await onExit(); }
     catch (e) { setMessage(errorMessage(e)); setBusy(false); }
   }, [busy, db, onExit]);
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (mode === 'confirm') { setMode('edit'); setPreview(null); }
-      else if (mode === 'edit' && state?.profile) { fill(state.profile.input); setMode('overview'); }
-      else void exit();
-      return true;
-    });
-    return () => sub.remove();
+  // 返回键：确认页 → 修改；修改（已有档案）→ 概览；否则离开（首次使用时等于「稍后建档」，原逻辑）
+  const back = useCallback(() => {
+    if (mode === 'confirm') { setMode('edit'); setPreview(null); }
+    else if (mode === 'edit' && state?.profile) { fill(state.profile.input); setMode('overview'); }
+    else void exit();
   }, [mode, state, fill, exit]);
+  useBackInterceptor(true, back);
   const perform = async (fn: () => Promise<void>) => {
     if (busy) return;
     setBusy(true); setMessage(null);
@@ -118,17 +121,17 @@ export function HealthProfileScreen({ db, now, newId, onExit }: { db: SqlDatabas
   const assessment = state?.profile ? assessHealth(state.profile.input) : null;
   let estimate = null;
   if (preview) { try { estimate = estimateFromPlan(preview); } catch { /* hide invalid preview; confirmation repository rejects it */ } }
-  return <View style={s.stack}>
-    <Text style={[s.title, text]}>{mode === 'confirm' ? '确认营养目标' : mode === 'edit' ? (state?.profile ? '修改健康档案' : '建立健康档案') : '健康档案'}</Text>
+  return <PageScaffold title={mode === 'confirm' ? '确认营养目标' : mode === 'edit' ? (state?.profile ? '修改健康档案' : '建立健康档案') : '健康档案与目标'}
+    onBack={back} backLabel={onboarding && !state?.profile && mode !== 'confirm' ? '稍后建档，返回' : '返回上一页'}>
     <Text style={muted}>资料仅保存在本机 SQLite，不会自动发送给 DeepSeek。跳过建档仍可拍照记录。</Text>
-    {message ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[s.message, text]}>{message}</Text> : null}
+    {message ? <View accessibilityLiveRegion="polite"><Callout tone="warn" body={message} /></View> : null}
     {!state ? <View style={s.stack}>{!message ? <ActivityIndicator /> : null}<HealthAction label="重试读取" onPress={() => { void perform(async () => { const data = await reload(); setMode(data.profile ? 'overview' : 'edit'); }); }} disabled={busy} /></View> : null}
-    {state && mode === 'edit' ? <View style={[s.card, panel]}>
+    {state && mode === 'edit' ? <Panel style={s.card}>
       <Text style={[s.heading, text]}>基础信息</Text>
       {([['age', '年龄（周岁）'], ['heightCm', '身高（cm）'], ['weightKg', '当前体重（kg）']] as const).map(([key, label]) => <View key={key} style={s.stack}>
         <Text style={text}>{label}</Text><TextInput accessibilityLabel={label} value={numbers[key]} editable={!busy}
-          keyboardType={key === 'age' ? 'number-pad' : 'decimal-pad'} maxLength={12} style={[s.input, text]}
-          placeholder="请填写" placeholderTextColor={dark ? '#B5C9C1' : '#53685F'} onChangeText={(value) => setNumbers((old) => ({ ...old, [key]: value }))} />
+          keyboardType={key === 'age' ? 'number-pad' : 'decimal-pad'} maxLength={12} style={[s.input, text, { borderColor: colors.rule, backgroundColor: colors.tint }]}
+          placeholder="请填写" placeholderTextColor={colors.muted} onChangeText={(value) => setNumbers((old) => ({ ...old, [key]: value }))} />
         {errors[key] ? <Text accessibilityRole="alert" style={text}>{errors[key]}</Text> : null}
       </View>)}
       <Text style={[s.heading, text]}>公式所需生理参数</Text>
@@ -147,10 +150,10 @@ export function HealthProfileScreen({ db, now, newId, onExit }: { db: SqlDatabas
       {errors.healthScope ? <Text style={text}>{errors.healthScope}</Text> : null}
       <Text style={muted}>当前估算适用于 19–64 岁且满足保守体重及能量边界的人群。不完整资料可保存草稿；不适用人群可继续记录饮食。</Text>
       <HealthAction label="保存档案（不改变目标）" disabled={busy} onPress={() => { void save(false); }} />
-      <HealthAction label="保存并预览参考目标" disabled={busy} onPress={() => { void save(true); }} />
-    </View> : null}
+      <HealthAction primary label="保存并预览参考目标" disabled={busy} onPress={() => { void save(true); }} />
+    </Panel> : null}
     {state && mode === 'overview' ? <>
-      <View style={[s.card, panel]}>
+      <Panel style={s.card}>
         <Text style={[s.heading, text]}>已保存的本机资料</Text>
         <Text style={text}>年龄 {state.profile?.input.age ?? '未填写'} 岁 · 身高 {state.profile?.input.heightCm ?? '未填写'} cm · 体重 {state.profile?.input.weightKg ?? '未填写'} kg</Text>
         <Text style={text}>生理参数：{state.profile?.input.sex === 'male' ? '男性参数' : state.profile?.input.sex === 'female' ? '女性参数' : '未提供 / 不适用'}</Text>
@@ -163,8 +166,8 @@ export function HealthProfileScreen({ db, now, newId, onExit }: { db: SqlDatabas
           const draft = await prepareNutritionPlan(db, newId(), state.profile!.revision, now()); setPreview(draft); setMode('confirm');
         }); }} />
         {state.draft ? <HealthAction label="查看尚未确认的草稿" disabled={busy} onPress={() => { setPreview(state.draft); setMode('confirm'); }} /> : null}
-      </View>
-      <View style={[s.card, panel]}>
+      </Panel>
+      <Panel style={s.card}>
         <Text style={[s.heading, text]}>已确认计划</Text>
         <Text style={text}>{state.current ? `${state.current.kcal_target} kcal · 蛋白质 ${state.current.protein_g} g · 脂肪 ${state.current.fat_g} g · 碳水 ${state.current.carbs_g} g` : '尚无已确认目标'}</Text>
         {state.current ? <Text style={muted}>版本 {state.current.version ?? '旧版'} · 确认于 {new Date(state.current.confirmed_at!).toLocaleString()}。修改档案不会覆盖这份历史计划；资料不完整或不适用时首页暂不展示它。</Text> : null}
@@ -175,9 +178,9 @@ export function HealthProfileScreen({ db, now, newId, onExit }: { db: SqlDatabas
         {state.review?.due && state.profile?.revision !== state.current?.profile_revision ? <Text style={muted}>档案已变化，请用新资料重新计算；不静默沿用旧资料。</Text> : null}
         <Text style={muted}>最近 20 份已确认计划（全部历史保存在本机）</Text>
         {state.history.map((p) => <Text key={p.id} style={muted}>历史版本 {p.version ?? '旧版'}：{p.kcal_target} kcal · {new Date(p.confirmed_at!).toLocaleDateString()}</Text>)}
-      </View>
+      </Panel>
     </> : null}
-    {mode === 'confirm' && preview ? <View style={[s.card, panel]}>
+    {mode === 'confirm' && preview ? <Panel style={s.card}>
       {estimate ? <>
         <Text style={[s.heading, text]}>{GOAL_LABELS[estimate.input.goal!]} · {preview.confirmation_kind === 'keep' ? '沿用原目标' : '新计划草稿'}</Text>
         <Text style={[s.title, text]}>{estimate.kcal} kcal / 天</Text>
@@ -185,19 +188,19 @@ export function HealthProfileScreen({ db, now, newId, onExit }: { db: SqlDatabas
         <Text style={muted}>静息能量约 {Math.round(estimate.restingKcal)} kcal × 活动系数 {estimate.activityFactor} = 维持参考约 {Math.round(estimate.maintenanceKcal)} kcal；目标系数 {estimate.goalFactor}。热量取整至 10 kcal，宏量至 0.1 g。</Text>
         <Text style={muted}>依据：Mifflin–St Jeor（1990）；EFSA 活动系数；成人 AMDR 范围内选择蛋白质 20%、脂肪 30%、碳水 50%。减脂/增重的 ±10% 是本版本保守起始策略，不是临床处方。</Text>
         <Text style={muted}>这是生活方式参考估算，不是实测消耗或实际摄入，不承诺个人准确性。方法版本 {estimate.methodVersion}。仅在确认后从当前时间生效，28 天后再复核；原餐食快照不受影响。</Text>
-        <HealthAction label={busy ? '正在确认…' : '确认并启用这份目标'} disabled={busy} onPress={() => { void perform(async () => {
+        <HealthAction primary label={busy ? '正在确认…' : '确认并启用这份目标'} disabled={busy} onPress={() => { void perform(async () => {
           await confirmNutritionPlan(db, preview.id, now()); await reload(); await onExit();
         }); }} />
       </> : <Text style={text}>草稿校验失败，请返回重新计算。</Text>}
       <HealthAction label="返回修改（暂不启用）" disabled={busy} onPress={() => { setPreview(null); setMode('edit'); }} />
-    </View> : null}
-    <HealthAction label={state?.profile ? '返回首页（保留已保存内容）' : '稍后建档，先去拍照记录'} disabled={busy} onPress={() => { void exit(); }} />
-  </View>;
+    </Panel> : null}
+    {!state?.profile ? <PillButton variant="text" label="稍后建档，先去拍照记录" disabled={busy} onPress={() => { void exit(); }} /> : null}
+  </PageScaffold>;
 }
 const s = StyleSheet.create({
-  stack: { gap: 14 }, card: { gap: 14, padding: 20, borderRadius: 20 }, title: { fontSize: 28, fontWeight: '700' },
-  heading: { fontSize: 18, fontWeight: '600' }, input: { borderWidth: 1, borderColor: '#7F9D8F', padding: 14, minHeight: 48, borderRadius: 10, fontSize: 18 },
-  choice: { padding: 14, minHeight: 48, borderRadius: 12, backgroundColor: '#E2EEE7', justifyContent: 'center' }, selected: { backgroundColor: '#14634F' },
-  action: { padding: 14, minHeight: 48, borderRadius: 12, backgroundColor: '#14634F', justifyContent: 'center' }, actionText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
-  message: { padding: 14, borderWidth: 1, borderColor: '#7F9D8F', borderRadius: 10 },
+  stack: { gap: 14 }, card: { gap: 14, padding: 20, borderRadius: 24 }, title: { fontSize: 24, lineHeight: 32, fontFamily: 'serif' },
+  heading: { fontSize: 16, lineHeight: 24, fontWeight: '600' }, input: { borderWidth: 1, padding: 14, minHeight: 52, borderRadius: 16, fontSize: 16 },
+  choice: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  radioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFFFFF' },
 });

@@ -26,6 +26,14 @@ export interface DashboardMeal {
   photoPath: string | null;
   nutrition: Nutrients | null;
   incomplete: boolean;
+  /** W1-01（F-01）：已完成任务的识别结果是否可靠；只读展示，不参与营养计算 */
+  recognition?: { quality: 'none' | 'reliable' | 'unreliable' | 'invalid'; candidateCount: number };
+  /** 照片文件是否仍可用（meal_photos.status = local_saved） */
+  photoAvailable?: boolean;
+  /** 'camera' | 'library'：v4 之前只能据此写时间来源标签 */
+  captureSource?: string | null;
+  /** 任务状态（ai_jobs.state），删除确认框用来判断请求是否已发出 */
+  jobState?: string | null;
 }
 
 export interface DashboardData {

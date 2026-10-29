@@ -1,0 +1,185 @@
+/**
+ * W1-03：月白共享组件（VISUAL_SPEC §5、§6、§12、§13）。整页框架、设置行、开关行、提示条、空状态、
+ * 胶囊按钮、状态小标签、确认框。只用 ink / muted / outline / warning / error 与白色玻璃，不用深色实心按钮。
+ *
+ * F-02（W1-04）：整页分两段——可滚动内容区 + 独立占位的底部动作区（不是悬浮在内容上面），
+ * 任何字号下内容的底边都在动作区上方。
+ */
+import type { ReactNode } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GlassIconButton, GlassSurface, MoonlightScene } from './Glass.tsx';
+import { Icon, type IconName } from './Icon.tsx';
+import { useMoonlight } from './theme.tsx';
+
+export function useTextStyles() {
+  const { colors } = useMoonlight();
+  return {
+    body: { color: colors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 },
+    note: { color: colors.muted, fontSize: 14, lineHeight: 22, flexShrink: 1 },
+    small: { color: colors.muted, fontSize: 13, lineHeight: 18 },
+    title: { color: colors.ink, fontSize: 24, lineHeight: 32, fontFamily: 'serif' as const },
+    big: { color: colors.ink, fontSize: 36, lineHeight: 46, fontFamily: 'serif' as const, textAlign: 'center' as const },
+  };
+}
+
+/** 整页：返回钮 + 宋体标题；内容滚动；底部动作区独立占位。 */
+export function PageScaffold({ title, onBack, backLabel = '返回上一页', right, footer, children, hideBack = false }: {
+  title: string; onBack?: () => void; backLabel?: string; right?: ReactNode; footer?: ReactNode; children: ReactNode; hideBack?: boolean;
+}) {
+  const inset = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const t = useTextStyles();
+  const side = width < 360 ? 16 : 24;
+  return <MoonlightScene>
+    <View style={{ flex: 1, paddingTop: inset.top }}>
+      <View style={[s.header, { paddingHorizontal: side }]}>
+        {!hideBack && onBack ? <GlassIconButton icon="back" label={backLabel} onPress={onBack} /> : null}
+        <Text accessibilityRole="header" style={[t.title, s.flex]}>{title}</Text>
+        {right}
+      </View>
+      <ScrollView style={s.flex} contentContainerStyle={[s.content, { paddingHorizontal: side, paddingBottom: footer ? 16 : inset.bottom + 24 }]}
+        keyboardShouldPersistTaps="handled">
+        {children}
+      </ScrollView>
+      {footer ? <View style={[s.footer, { paddingHorizontal: side, paddingBottom: inset.bottom + 16 }]}>{footer}</View> : null}
+    </View>
+  </MoonlightScene>;
+}
+
+/** 列表面板：一块磨砂玻璃，行在里面用细线分开，行本身不加玻璃。 */
+export function Panel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <GlassSurface live={false} radius={24} style={[s.panel, style]}>{children}</GlassSurface>;
+}
+
+export function SectionTitle({ children }: { children: string }) {
+  const t = useTextStyles();
+  return <Text accessibilityRole="header" style={[t.note, { marginTop: 8 }]}>{children}</Text>;
+}
+
+/** 设置行：行高 56（带图标 60）；右侧状态字 + ›；危险行用错误色。 */
+export function SettingsRow({ label, detail, value, icon, onPress, danger = false, last = false, hint, disabled = false }: {
+  label: string; detail?: string | null; value?: string | null; icon?: IconName; onPress?: () => void; danger?: boolean; last?: boolean; hint?: string; disabled?: boolean;
+}) {
+  const { colors } = useMoonlight();
+  const t = useTextStyles();
+  const tint = danger ? colors.error : colors.ink;
+  const content = <>
+    {icon ? <View style={[s.rowIcon, { borderColor: colors.edge, backgroundColor: colors.tint }]}><Icon name={icon} color={tint} size={20} /></View> : null}
+    <View style={s.flex}>
+      <Text style={[t.body, { color: tint }]}>{label}</Text>
+      {detail ? <Text style={t.note}>{detail}</Text> : null}
+    </View>
+    {value ? <Text style={[t.note, { maxWidth: '45%', textAlign: 'right' }]}>{value}</Text> : null}
+    {onPress ? <Icon name="chevron" color={tint} size={20} /> : null}
+  </>;
+  const style = [s.row, { minHeight: icon ? 60 : 56, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderColor: colors.rule }];
+  if (!onPress) return <View accessible accessibilityLabel={[label, detail, value].filter(Boolean).join('，')} style={style}>{content}</View>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={[label, value].filter(Boolean).join('，')} accessibilityHint={hint}
+    accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [...style, { opacity: disabled ? 0.45 : 1, backgroundColor: pressed ? colors.pressed : 'transparent' }]}>{content}</Pressable>;
+}
+
+export function SwitchRow({ label, detail, value, onValueChange, last = false }: { label: string; detail?: string; value: boolean; onValueChange: (v: boolean) => void; last?: boolean }) {
+  const { colors } = useMoonlight();
+  const t = useTextStyles();
+  return <View style={[s.row, { minHeight: 56, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderColor: colors.rule }]}>
+    <View style={s.flex}><Text style={t.body}>{label}</Text>{detail ? <Text style={t.note}>{detail}</Text> : null}</View>
+    <Switch value={value} onValueChange={onValueChange} accessibilityLabel={detail ? `${label}，${detail}` : label}
+      trackColor={{ true: colors.focus, false: colors.rule }} />
+  </View>;
+}
+
+/** 提示条：粗体写结论，后面写原因；警示为浅暖色底 + 警示色图标。 */
+export function Callout({ title, body, tone = 'normal', icon }: { title?: string; body?: string | null; tone?: 'normal' | 'warn' | 'error'; icon?: IconName }) {
+  const { colors, dark } = useMoonlight();
+  const t = useTextStyles();
+  const accent = tone === 'warn' ? colors.warning : tone === 'error' ? colors.error : colors.ink;
+  const bg = tone === 'normal' ? colors.tint : dark ? 'rgba(118,80,25,0.25)' : 'rgba(255,248,236,0.9)';
+  return <View accessible accessibilityRole={tone === 'normal' ? undefined : 'alert'} style={[s.callout, { backgroundColor: bg, borderColor: tone === 'normal' ? colors.edge : accent }]}>
+    {icon || tone !== 'normal' ? <Icon name={icon ?? 'warning'} color={accent} size={20} /> : null}
+    <Text style={[t.note, s.flex, { color: colors.ink }]}>{title ? <Text style={{ fontWeight: '600' }}>{title}</Text> : null}{title && body ? ' ' : ''}{body}</Text>
+  </View>;
+}
+
+/** 空状态：一句话 + 一个动作。 */
+export function EmptyState({ icon, title, body, action }: { icon: IconName; title: string; body?: string; action?: ReactNode }) {
+  const { colors } = useMoonlight();
+  const t = useTextStyles();
+  return <View style={s.empty}>
+    <GlassSurface live={false} radius={32} style={s.emptyIcon}><Icon name={icon} color={colors.ink} size={28} /></GlassSurface>
+    <Text style={[t.title, { fontSize: 22, lineHeight: 30, textAlign: 'center' }]}>{title}</Text>
+    {body ? <Text style={[t.note, { textAlign: 'center' }]}>{body}</Text> : null}
+    {action}
+  </View>;
+}
+
+/** 胶囊按钮：主 / 次 / 危险 / 文字；不可用时不透明度 0.45，读屏报「不可用」。 */
+export function PillButton({ label, onPress, variant = 'secondary', disabled = false, busy = false, hint, icon }: {
+  label: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'danger' | 'text'; disabled?: boolean; busy?: boolean; hint?: string; icon?: IconName;
+}) {
+  const { colors } = useMoonlight();
+  const off = disabled || busy;
+  const color = variant === 'danger' ? colors.error : colors.ink;
+  const base: ViewStyle = variant === 'primary' ? { minHeight: 56, borderRadius: 28, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.tint }
+    : variant === 'text' ? { minHeight: 48 }
+      : { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: variant === 'danger' ? colors.error : colors.rule, backgroundColor: colors.tint };
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: off, busy }}
+    disabled={off} onPress={onPress}
+    style={({ pressed }) => [s.pill, base, { opacity: off ? 0.45 : 1 }, pressed && { backgroundColor: colors.pressed }]}>
+    {busy ? <ActivityIndicator color={color} /> : icon ? <Icon name={icon} color={color} size={20} /> : null}
+    <Text style={{ color, fontSize: 16, lineHeight: 22, fontWeight: variant === 'primary' ? '500' : '400', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
+  </Pressable>;
+}
+
+/** 状态小标签：已验证（白底深色描边 + 勾）/ 未验证（浅暖色底 + 三角）。 */
+export function StatusTag({ label, tone }: { label: string; tone: 'ok' | 'warn' }) {
+  const { colors, dark } = useMoonlight();
+  return <View style={[s.tag, tone === 'ok' ? { borderColor: colors.ink, backgroundColor: colors.tint } : { borderColor: colors.warning, backgroundColor: dark ? 'rgba(118,80,25,0.25)' : 'rgba(255,248,236,0.9)' }]}>
+    <Icon name={tone === 'ok' ? 'check' : 'warning'} color={tone === 'ok' ? colors.ink : colors.warning} size={16} />
+    <Text style={{ color: tone === 'ok' ? colors.ink : colors.warning, fontSize: 13, lineHeight: 18 }}>{label}</Text>
+  </View>;
+}
+
+/** 确认框：不透明、取消在左；返回键 = 取消（进行中不能关）。 */
+export function ConfirmDialog({ visible, title, paragraphs, cancelLabel, confirmLabel, onCancel, onConfirm, destructive = false, busy = false }: {
+  visible: boolean; title: string; paragraphs: (string | null | false | undefined)[]; cancelLabel: string; confirmLabel: string;
+  onCancel: () => void; onConfirm: () => void; destructive?: boolean; busy?: boolean;
+}) {
+  const { colors, dark, reduceMotion } = useMoonlight();
+  const t = useTextStyles();
+  return <Modal transparent visible={visible} statusBarTranslucent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => { if (!busy) onCancel(); }}>
+    <View style={[s.scrim]}>
+      <View accessibilityViewIsModal style={[s.dialog, { backgroundColor: dark ? colors.surface : '#FFFFFF', borderColor: colors.rule }]}>
+        <ScrollView contentContainerStyle={{ gap: 12 }}>
+          <Text accessibilityRole="header" style={[t.title, { fontSize: 22, lineHeight: 30 }]}>{title}</Text>
+          {paragraphs.filter((p): p is string => !!p).map((p, i) => <Text key={i} style={t.body}>{p}</Text>)}
+        </ScrollView>
+        <View style={s.dialogActions}>
+          <View style={s.dialogButton}><PillButton label={cancelLabel} onPress={onCancel} disabled={busy} /></View>
+          <View style={s.dialogButton}><PillButton label={confirmLabel} onPress={onConfirm} busy={busy} variant={destructive ? 'danger' : 'primary'} /></View>
+        </View>
+      </View>
+    </View>
+  </Modal>;
+}
+
+const s = StyleSheet.create({
+  flex: { flex: 1 },
+  header: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  content: { gap: 16, paddingTop: 8 },
+  footer: { gap: 12, paddingTop: 12 },
+  panel: { paddingHorizontal: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  rowIcon: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  callout: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 14, borderRadius: 18, borderWidth: 1 },
+  empty: { alignItems: 'center', gap: 12, paddingVertical: 24 },
+  emptyIcon: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
+  pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 10 },
+  tag: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 30, borderRadius: 15, borderWidth: 1, paddingHorizontal: 10, alignSelf: 'flex-start' },
+  scrim: { flex: 1, backgroundColor: 'rgba(12,18,36,0.34)', justifyContent: 'center', paddingHorizontal: 16 },
+  dialog: { borderRadius: 28, borderWidth: 1, padding: 24, gap: 20, maxHeight: '86%' },
+  dialogActions: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
+  // 2 倍字体时两个按钮放不下就换行，取消仍在前面
+  dialogButton: { flexGrow: 1, flexBasis: 140 },
+});

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { estimateText, statusText, retryAction, recognitionFromRow, mealTitle, errorCopy } from '../src/features/meals/presentation.ts';
+import { estimateText, retryAction, recognitionFromRow, mealTitle, errorCopy } from '../src/features/meals/presentation.ts';
+import { describeMealStatus, summarizeRecognition, type MealStatusInput } from '../src/features/meals/mealStatus.ts';
 import type { MealListRow } from '../src/infrastructure/persistence/mealRepository.ts';
 
 function record(changes: Partial<MealListRow> = {}): MealListRow {
@@ -20,16 +21,24 @@ test('UI preserves real zero, positive snapshot values and lower/upper bounds', 
   assert.deepEqual(estimateText({ kcal: 0, low: 0, high: 0, protein: 0, fat: 0, carbs: 0 }), { value: '约 0', unit: 'kcal', range: '估算范围 0–0 kcal' });
   assert.deepEqual(estimateText({ kcal: 427.4, low: 350.2, high: 539.9, protein: 20, fat: 12, carbs: 40 }), { value: '约 427', unit: 'kcal', range: '估算范围 350–540 kcal' });
 });
+// W1-01（F-01）：下面两条原来断言 statusText('completed', false) === '食物已识别'，那正是 F-01 缺陷本身
+// （不看图片是否可靠）。改为断言 describeMealStatus：可靠结果才写「食物已识别」，营养另写；语义只加强，不放宽。
+const statusOf = (status: string, changes: Partial<MealStatusInput> = {}) => describeMealStatus({ status,
+  recognition: summarizeRecognition('completed', JSON.stringify(candidate)), hasNutrition: false, partial: false,
+  photoAvailable: true, hasKey: true, keyPaused: false, ...changes });
 test('UI distinguishes completed recognition from nutrition availability', () => {
-  assert.equal(statusText('completed', false), '食物已识别');
-  assert.equal(statusText('completed', true), '已估算');
+  assert.equal(statusOf('completed').line, '食物已识别 · 待估算');
+  assert.equal(statusOf('completed').headline, '待估算');
+  assert.equal(statusOf('completed', { hasNutrition: true }).line, '已估算');
+  assert.equal(statusOf('completed', { hasNutrition: true }).headline, null);
 });
 test('UI preserves pending, processing, failed and needs-confirmation status semantics', () => {
-  assert.equal(statusText('processing', false), '正在识别');
-  assert.equal(statusText('retry_wait', false), '等待重试');
-  assert.equal(statusText('failed_final', false), '识别未完成');
-  assert.match(statusText('needs_confirmation', false), /暂不计入/);
-  assert.match(statusText('queued', false), /已保存/);
+  assert.match(statusOf('processing').line, /正在识别/);
+  assert.match(statusOf('retry_wait').line, /等待重试/);
+  assert.match(statusOf('failed_final').line, /识别未完成/);
+  assert.match(statusOf('needs_confirmation').line, /暂不计入/);
+  assert.match(statusOf('queued').line, /已保存/);
+  for (const s of ['processing', 'retry_wait', 'failed_final', 'needs_confirmation', 'queued']) assert.equal(statusOf(s).counted, false);
 });
 test('UI cannot offer requeue for a non-final or absent job', () => {
   assert.equal(retryAction(null, true, null), 'none');

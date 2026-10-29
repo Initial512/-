@@ -3,9 +3,9 @@ import { AccessibilityInfo, Platform, useColorScheme, View } from 'react-native'
 
 export const palettes = {
   light: { background: '#F4F6FC', surface: '#F4F6FB', tint: 'rgba(244,246,251,0.88)', edge: 'rgba(255,255,255,0.9)',
-    ink: '#202A3D', muted: '#535B70', outline: '#7A8499', pressed: '#DDE3F0', focus: '#4659A1', error: '#9F303B', rule: '#D3D9E7' },
+    ink: '#202A3D', muted: '#535B70', outline: '#7A8499', pressed: '#DDE3F0', focus: '#4659A1', error: '#9F303B', rule: '#D3D9E7', warning: '#765019' },
   dark: { background: '#181B24', surface: '#292F3F', tint: 'rgba(41,47,63,0.88)', edge: 'rgba(211,220,241,0.35)',
-    ink: '#F0F3FA', muted: '#CDD4E5', outline: '#A9B3C9', pressed: '#3B465E', focus: '#B8C7FF', error: '#FFBDC6', rule: '#4A5369' },
+    ink: '#F0F3FA', muted: '#CDD4E5', outline: '#A9B3C9', pressed: '#3B465E', focus: '#B8C7FF', error: '#FFBDC6', rule: '#4A5369', warning: '#F2CD92' },
 };
 type Theme = { colors: typeof palettes.light; dark: boolean; reduceMotion: boolean; reducedGlass: boolean;
   setReducedGlass: (value: boolean) => void; canBlur: boolean;

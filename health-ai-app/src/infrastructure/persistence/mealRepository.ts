@@ -358,11 +358,66 @@ export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<Meal
   );
 }
 
+/** W1-09：打开任意一天的餐食详情时按 id 读这一餐（不受「最近 50 条」限制）。只读。 */
+export async function findMealRecord(db: SqlDatabase, mealId: string): Promise<MealListRow | null> {
+  return db.getFirstAsync<MealListRow>(
+    `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.statistics_date, m.status AS meal_status, m.revision,
+            p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
+            j.id AS job_id, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
+            j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
+            j.completion_tokens, j.total_tokens, j.latency_ms, j.result_json, j.raw_content_excerpt
+       FROM meals m
+       JOIN meal_photos p ON p.meal_id = m.id
+       JOIN ai_jobs j ON j.photo_id = p.id
+      WHERE m.deleted_at IS NULL AND m.id = ?
+      ORDER BY j.created_at DESC
+      LIMIT 1`,
+    [mealId],
+  );
+}
+
+/** W1-11：M2「识别未完成 N 条」。只读。 */
+export async function countFailedRecognition(db: SqlDatabase): Promise<number> {
+  const r = await db.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM ai_jobs j JOIN meals m ON m.id = j.meal_id WHERE j.state = 'failed_final' AND m.deleted_at IS NULL`,
+  );
+  return r?.n ?? 0;
+}
+
 export async function listReferencedPhotoPaths(db: SqlDatabase): Promise<string[]> {
   const rows = await db.getAllAsync<{ relative_path: string }>(
     `SELECT relative_path FROM meal_photos WHERE status != 'deleted'`,
   );
   return rows.map((r) => r.relative_path);
+}
+
+/**
+ * W1-11：保存 / 替换 Key 前查真实的待识别数量（排队或等待重试、餐食未删除）。只读。
+ */
+export async function countPendingRecognition(db: SqlDatabase): Promise<number> {
+  const r = await db.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM ai_jobs j JOIN meals m ON m.id = j.meal_id
+      WHERE j.state IN ('queued','retry_wait') AND m.deleted_at IS NULL`,
+  );
+  return r?.n ?? 0;
+}
+
+/** W1-09：删除确认框写「这一餐的 N 张照片」。只读。 */
+export async function countMealPhotos(db: SqlDatabase, mealId: string): Promise<number> {
+  const r = await db.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM meal_photos WHERE meal_id = ? AND status != 'deleted'`, [mealId],
+  );
+  return r?.n ?? 0;
+}
+
+/** W1-06：R2 选日期里标「有记录」的统计日（未删除、未取消）。只读。 */
+export async function listRecordDates(db: SqlDatabase, from: string, to: string): Promise<string[]> {
+  const rows = await db.getAllAsync<{ statistics_date: string }>(
+    `SELECT DISTINCT statistics_date FROM meals
+      WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date BETWEEN ? AND ?
+      ORDER BY statistics_date`, [from, to],
+  );
+  return rows.map((r) => r.statistics_date);
 }
 
 export async function countMeals(db: SqlDatabase): Promise<number> {
@@ -379,7 +434,10 @@ export async function getKeyPauseReason(db: SqlDatabase): Promise<string | null>
   return r?.value ?? null;
 }
 
-export async function setKeyPauseReason(db: SqlDatabase, reason: ErrorClass | null): Promise<void> {
+/** W1-11：'unverified' = 第一次保存的 Key 测试没成功（网络等原因），在测试成功前不自动识别 */
+export type KeyPauseReason = ErrorClass | 'unverified';
+
+export async function setKeyPauseReason(db: SqlDatabase, reason: KeyPauseReason | null): Promise<void> {
   if (reason === null) {
     await db.runAsync('DELETE FROM app_settings WHERE key = ?', [KEY_PAUSE]);
   } else {

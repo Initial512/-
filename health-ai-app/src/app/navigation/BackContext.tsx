@@ -1,0 +1,31 @@
+/**
+ * W1-02：返回拦截器的 React 接口。页面里展开的面板、表单步骤用它拦截返回键；
+ * 对话框和 sheet 是 RN Modal，由 Modal 的 onRequestClose 自己处理，不经过这里。
+ */
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createBackRegistry, type BackRegistry } from './stack.ts';
+
+const Context = createContext<BackRegistry | null>(null);
+
+export function BackProvider({ registry, children }: { registry: BackRegistry; children: ReactNode }) {
+  return <Context.Provider value={registry}>{children}</Context.Provider>;
+}
+
+export function useBackRegistry(): BackRegistry {
+  const value = useContext(Context);
+  if (!value) throw new Error('BackProvider is required');
+  return value;
+}
+
+/** active 为真时拦截返回键并调用 handler（handler 已处理就返回 true / 不返回值）。 */
+export function useBackInterceptor(active: boolean, handler: () => boolean | void): void {
+  const registry = useBackRegistry();
+  const ref = useRef(handler);
+  useEffect(() => { ref.current = handler; }, [handler]);
+  useEffect(() => {
+    if (!active) return;
+    return registry.register(() => ref.current() !== false);
+  }, [active, registry]);
+}
+
+export { createBackRegistry };

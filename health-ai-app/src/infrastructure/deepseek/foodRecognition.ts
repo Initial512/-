@@ -114,3 +114,23 @@ export function parseFoodRecognition(content: string): ParseResult {
     throw e;
   }
 }
+
+/* ---------- W1-01（F-01）：识别结果是否可靠，只读摘要 ---------- */
+
+export type RecognitionQuality = 'none' | 'reliable' | 'unreliable' | 'invalid';
+
+export interface RecognitionSummary {
+  quality: RecognitionQuality;
+  candidateCount: number;
+}
+
+export const NO_RECOGNITION: RecognitionSummary = { quality: 'none', candidateCount: 0 };
+
+/** 只认 completed 任务里能通过本文件校验器的结果；其他一律不是识别依据。 */
+export function summarizeRecognition(jobState: string | null | undefined, resultJson: string | null | undefined): RecognitionSummary {
+  if (jobState !== 'completed' || !resultJson) return NO_RECOGNITION;
+  let parsed: ReturnType<typeof parseFoodRecognition>;
+  try { parsed = parseFoodRecognition(resultJson); } catch { return { quality: 'invalid', candidateCount: 0 }; }
+  if (!parsed.ok) return { quality: 'invalid', candidateCount: 0 };
+  return { quality: parsed.value.unreliable_image ? 'unreliable' : 'reliable', candidateCount: parsed.value.food_items.length };
+}

@@ -15,19 +15,27 @@ export interface LogEntry {
 const MAX_ENTRIES = 300;
 const buffer: LogEntry[] = [];
 let knownSecrets: string[] = [];
+/** W1-11：测试新 Key 期间，候选 Key 也要脱敏（它还没保存，不能顶替当前 Key 的登记） */
+let candidateSecret: string | null = null;
 
 /** 由 Key 存储层在读取/保存后登记，使 logger 能精确替换（只保存在内存中） */
 export function registerSecretForRedaction(secret: string | null): void {
   knownSecrets = secret ? [secret] : [];
 }
 
+export function registerCandidateSecretForRedaction(secret: string | null): void {
+  candidateSecret = secret;
+}
+
+const allSecrets = (): string[] => (candidateSecret ? [...knownSecrets, candidateSecret] : knownSecrets);
+
 type Fields = Record<string, string | number | boolean | null | undefined>;
 
 function write(level: LogEntry['level'], event: string, fields?: Fields): void {
   const detail = fields
-    ? truncate(redactSecrets(JSON.stringify(fields), knownSecrets), 500)
+    ? truncate(redactSecrets(JSON.stringify(fields), allSecrets()), 500)
     : undefined;
-  const entry: LogEntry = { at: Date.now(), level, event: redactSecrets(event, knownSecrets), detail };
+  const entry: LogEntry = { at: Date.now(), level, event: redactSecrets(event, allSecrets()), detail };
   buffer.push(entry);
   if (buffer.length > MAX_ENTRIES) buffer.shift();
   const isDev = (globalThis as { __DEV__?: boolean }).__DEV__ === true;
