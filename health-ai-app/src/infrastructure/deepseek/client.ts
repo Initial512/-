@@ -113,6 +113,9 @@ export async function callDeepSeekChat(opts: CallOptions): Promise<DeepSeekResul
         message: '响应不是合法 JSON',
       };
     }
+    if (!json || typeof json !== 'object' || Array.isArray(json)) {
+      return { ok: false, latencyMs, errorClass: 'response_parse', httpStatus: res.status, message: '响应不是对象' };
+    }
     const j = json as {
       model?: unknown;
       usage?: unknown;

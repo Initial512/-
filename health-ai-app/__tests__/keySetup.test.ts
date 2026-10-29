@@ -6,12 +6,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
-import { scanForKeyLeak } from '../src/application/keyAndMaintenance.ts';
+import { scanForKeyLeak, startupRecovery } from '../src/application/keyAndMaintenance.ts';
 import { confirmKeySetup, prepareKeySetup, prepareRetest, readKeyStatus, retestSavedKey } from '../src/application/keySetup.ts';
+import { callDeepSeekChat } from '../src/infrastructure/deepseek/client.ts';
+import { buildVisionRequestBody } from '../src/infrastructure/deepseek/visionRequest.ts';
 import { getLogEntries } from '../src/infrastructure/logging/logger.ts';
 import { getKeyPauseReason, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
 import { API_KEY_STORAGE_KEY, API_KEY_VERIFIED_STORAGE_KEY } from '../src/infrastructure/secrets/apiKeyStore.ts';
-import { makeEnv, okCompletion, writeFakePhoto, TEST_KEY, type TestEnv } from './helpers/nodeAdapters.ts';
+import { hangUntilAborted, makeEnv, okCompletion, openNodeDb, writeFakePhoto, TEST_KEY, type TestEnv } from './helpers/nodeAdapters.ts';
 
 const OTHER_KEY = 'sk-test0000000000000000000000000002';
 const UNRELIABLE = JSON.stringify({ food_items: [], shared_plate_or_portion_ambiguous: false, unreliable_image: true, uncertainty_notes: ['合成测试图'] });
@@ -86,11 +88,114 @@ test('替换时网络失败：新 Key 不保存，原 Key 保留', async () => w
   assert.equal(env.secrets.dump().get(API_KEY_STORAGE_KEY), TEST_KEY);
 }));
 
-test('返回结果无法解析：不算已验证', async () => withEnv(async (env) => {
-  env.setResponder(async () => okCompletion('这不是 JSON'));
+test('返回空内容：不算已验证', async () => withEnv(async (env) => {
+  env.setResponder(async () => okCompletion('   '));
   const r = await confirmKeySetup(env.deps, TEST_KEY, agreed);
   assert.deepEqual(r, { kind: 'saved_unverified', errorClass: 'response_parse' });
   assert.equal(env.secrets.dump().get(API_KEY_VERIFIED_STORAGE_KEY), undefined);
+}));
+
+test('空盘自然语言和空食物列表均可验证请求，不依赖餐食识别结果', async () => withEnv(async (env) => {
+  env.setResponder(async () => okCompletion('这是一只空盘，未发现食物。'));
+  assert.equal((await confirmKeySetup(env.deps, TEST_KEY, agreed)).kind, 'verified');
+  assert.equal((await readKeyStatus(env.deps)).kind, 'verified');
+  env.setResponder(async () => okCompletion(UNRELIABLE));
+  assert.equal((await confirmKeySetup(env.deps, OTHER_KEY, agreed)).kind, 'verified');
+}));
+
+test('异常 HTTP 响应不能验证 Key，替换时保留原 Key', async () => withEnv(async (env) => {
+  env.setResponder(async () => okCompletion(UNRELIABLE));
+  await confirmKeySetup(env.deps, TEST_KEY, agreed);
+  for (const body of ['null', '[]', '{', '{"choices":[]}']) {
+    env.setResponder(async () => ({ status: 200, body }));
+    assert.deepEqual(await confirmKeySetup(env.deps, OTHER_KEY, agreed), { kind: 'kept_existing', errorClass: 'response_parse' });
+    assert.equal(await env.deps.keys.load(), TEST_KEY);
+  }
+}));
+
+test('请求参数错误、限流和服务异常不冒充认证失败，替换不覆盖旧 Key', async () => withEnv(async (env) => {
+  env.setResponder(async () => okCompletion(UNRELIABLE));
+  await confirmKeySetup(env.deps, TEST_KEY, agreed);
+  for (const [status, errorClass] of [[400, 'bad_request'], [422, 'invalid_params'], [429, 'rate_limited'], [500, 'server']] as const) {
+    env.setResponder(async () => ({ status, body: '{}' }));
+    assert.deepEqual(await confirmKeySetup(env.deps, OTHER_KEY, agreed), { kind: 'kept_existing', errorClass });
+    assert.equal(await env.deps.keys.load(), TEST_KEY);
+  }
+}));
+
+test('取消已中止的测试不请求也不保存；重新测试也必须同意', async () => withEnv(async (env) => {
+  const c = new AbortController(); c.abort();
+  assert.deepEqual(await confirmKeySetup(env.deps, TEST_KEY, agreed, c.signal), { kind: 'rejected', errorClass: 'cancelled', keptExisting: false });
+  assert.equal(env.calls.length, 0);
+  assert.equal(await env.deps.keys.load(), null);
+  await assert.rejects(retestSavedKey(env.deps, {} as never));
+  assert.equal(env.calls.length, 0);
+}));
+
+test('写入 Key 时队列不能运行；写入后异常与重启也保持暂停', async () => withEnv(async (env) => {
+  await queuePhoto(env, 'crash.jpg');
+  env.online.v = false;
+  const originalSave = env.deps.keys.save;
+  env.deps.keys.save = async (key) => {
+    await originalSave(key);
+    env.online.v = true;
+    assert.equal((await runPendingJobs(env.deps)).stopReason, 'key_paused');
+    throw new Error('模拟写入后进程中断');
+  };
+  await assert.rejects(confirmKeySetup(env.deps, TEST_KEY, agreed));
+  assert.equal(env.calls.length, 0);
+  env.nodeDb.close();
+  const reopened = await openNodeDb(env.dbPath);
+  env.deps.db = reopened.db;
+  try {
+    await startupRecovery(env.deps);
+    assert.equal((await runPendingJobs(env.deps)).stopReason, 'key_paused');
+    assert.equal(env.calls.length, 0);
+  } finally { reopened.close(); }
+}));
+
+test('测试成功后写入验证标记失败，已保存 Key 仍然暂停', async () => withEnv(async (env) => {
+  await queuePhoto(env, 'marker-failure.jpg');
+  env.setResponder(async () => okCompletion(UNRELIABLE));
+  env.deps.keys.markVerified = async () => { throw new Error('模拟安全存储失败'); };
+  await assert.rejects(confirmKeySetup(env.deps, TEST_KEY, agreed));
+  assert.equal(await env.deps.keys.load(), TEST_KEY);
+  assert.equal(await getKeyPauseReason(env.deps.db), 'unverified');
+  assert.equal((await runPendingJobs(env.deps)).stopReason, 'key_paused');
+  assert.equal(env.calls.length, 1, '只有测试请求');
+}));
+
+test('替换时验证标记写入失败，恢复旧 Key 与原验证状态', async () => withEnv(async (env) => {
+  env.setResponder(async () => okCompletion(UNRELIABLE));
+  await confirmKeySetup(env.deps, TEST_KEY, agreed);
+  const originalVerifiedAt = await env.deps.keys.verifiedAt();
+  const originalMarkVerified = env.deps.keys.markVerified;
+  let first = true;
+  env.deps.keys.markVerified = async (at) => {
+    if (first) { first = false; throw new Error('模拟一次写入失败'); }
+    await originalMarkVerified(at);
+  };
+  await assert.rejects(confirmKeySetup(env.deps, OTHER_KEY, agreed));
+  assert.equal(await env.deps.keys.load(), TEST_KEY);
+  assert.equal(await env.deps.keys.verifiedAt(), originalVerifiedAt);
+  assert.equal(await getKeyPauseReason(env.deps.db), null);
+}));
+
+test('同意并成功后并发启动队列只识别一次', async () => withEnv(async (env) => {
+  await queuePhoto(env, 'once.jpg');
+  env.setResponder(async () => okCompletion(UNRELIABLE));
+  assert.equal((await confirmKeySetup(env.deps, TEST_KEY, agreed)).kind, 'verified');
+  const [a, b] = await Promise.all([runPendingJobs(env.deps), runPendingJobs(env.deps)]);
+  assert.equal(a.completed, 1);
+  assert.equal(b.stopReason, 'busy');
+  assert.equal(env.calls.length, 2, '一次测试与一次餐食识别');
+}));
+
+test('HTTP 超时被分类为 timeout；异常不包含 Key', async () => withEnv(async (env) => {
+  env.setResponder(async (_call, signal) => hangUntilAborted(signal));
+  const result = await callDeepSeekChat({ apiKey: TEST_KEY, body: buildVisionRequestBody({ base64Jpeg: 'QUJDRA==', jsonMode: false }), fetchImpl: env.deps.fetchImpl, timeoutMs: 10 });
+  assert.equal(result.ok, false);
+  if (!result.ok) { assert.equal(result.errorClass, 'timeout'); assert.doesNotMatch(result.message, new RegExp(TEST_KEY)); }
 }));
 
 test('连点：同一时刻只发一次测试请求', async () => withEnv(async (env) => {

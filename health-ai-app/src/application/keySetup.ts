@@ -12,11 +12,10 @@
  */
 import type { ErrorClass } from '../domain/jobs/jobPolicy.ts';
 import { callDeepSeekChat } from '../infrastructure/deepseek/client.ts';
-import { parseFoodRecognition } from '../infrastructure/deepseek/foodRecognition.ts';
 import { KEY_TEST_IMAGE_BASE64 } from '../infrastructure/deepseek/keyTestImage.ts';
 import { buildVisionRequestBody } from '../infrastructure/deepseek/visionRequest.ts';
 import { logger, registerCandidateSecretForRedaction } from '../infrastructure/logging/logger.ts';
-import { countPendingRecognition, getKeyPauseReason, setKeyPauseReason } from '../infrastructure/persistence/mealRepository.ts';
+import { countPendingRecognition, getKeyPauseReason, setKeyPauseReason, type KeyPauseReason } from '../infrastructure/persistence/mealRepository.ts';
 import { validateApiKeyFormat } from '../infrastructure/secrets/apiKeyStore.ts';
 import type { AppDeps } from './deps.ts';
 
@@ -69,6 +68,7 @@ export async function prepareRetest(deps: AppDeps): Promise<{ pending: number; h
 
 /** 用内置测试图发一次真实视觉请求（会产生费用）。离线时不发请求。 */
 export async function testDeepSeekKey(deps: AppDeps, apiKey: string, signal?: AbortSignal): Promise<KeyTestResult> {
+  if (signal?.aborted) return { ok: false, errorClass: 'cancelled' };
   if (!(await deps.isOnline())) return { ok: false, errorClass: 'network' };
   logger.info('key.test_request');
   const res = await callDeepSeekChat({
@@ -76,8 +76,9 @@ export async function testDeepSeekKey(deps: AppDeps, apiKey: string, signal?: Ab
     fetchImpl: deps.fetchImpl, timeoutMs: KEY_TEST_TIMEOUT_MS, signal, now: deps.now,
   });
   if (!res.ok) { logger.warn('key.test_failed', { errorClass: res.errorClass, httpStatus: res.httpStatus }); return { ok: false, errorClass: res.errorClass }; }
-  const parsed = parseFoodRecognition(res.content);
-  if (!parsed.ok) { logger.warn('key.test_failed', { errorClass: 'response_parse' }); return { ok: false, errorClass: 'response_parse' }; }
+  // 空盘可能合理地得到自然语言或空食物列表；认证测试不能依赖餐食结果的业务 schema。
+  // 这里只证明服务成功返回非空内容，不代表食物识别可靠或营养可用。
+  if (!res.content.trim()) { logger.warn('key.test_failed', { errorClass: 'response_parse' }); return { ok: false, errorClass: 'response_parse' }; }
   logger.info('key.test_ok', { totalTokens: res.usage?.totalTokens ?? null });
   return { ok: true };
 }
@@ -99,16 +100,36 @@ export function confirmKeySetup(deps: AppDeps, input: string, consent: CostConse
     try {
       const r = await testDeepSeekKey(deps, v.value, signal);
       if (r.ok) {
-        const saved = await deps.keys.save(v.value);
-        await deps.keys.markVerified(deps.now());
-        await setKeyPauseReason(deps.db, null);
-        logger.info('key.saved_verified', { replaced: existing.hasKey });
-        return { kind: 'verified', masked: saved.ok ? saved.value : null, startQueue: true };
+        const previousKey = existing.hasKey ? await deps.keys.load() : null;
+        const previousVerifiedAt = previousKey ? await deps.keys.verifiedAt() : null;
+        const previousPause = previousKey ? await getKeyPauseReason(deps.db) : null;
+        // 必须先持久暂停再写 SecureStore：即使中途崩溃或前后台恢复，也不能提前跑新 Key。
+        await setKeyPauseReason(deps.db, 'unverified');
+        try {
+          const saved = await deps.keys.save(v.value);
+          if (!saved.ok) throw new Error('保存 Key 时格式校验失败');
+          await deps.keys.markVerified(deps.now());
+          await setKeyPauseReason(deps.db, null);
+          logger.info('key.saved_verified', { replaced: existing.hasKey });
+          return { kind: 'verified', masked: saved.value, startQueue: true };
+        } catch (error) {
+          // 可恢复的写入失败尽力还原旧 Key 和状态；恢复不完整时保持暂停。
+          if (previousKey) {
+            try {
+              const restored = await deps.keys.save(previousKey);
+              if (!restored.ok) throw new Error('恢复 Key 失败');
+              if (previousVerifiedAt) await deps.keys.markVerified(previousVerifiedAt);
+              await setKeyPauseReason(deps.db, previousPause as KeyPauseReason | null);
+            } catch { logger.error('key.restore_failed', {}); }
+          }
+          throw error;
+        }
       }
+      if (r.errorClass === 'cancelled') return { kind: 'rejected', errorClass: 'cancelled', keptExisting: existing.hasKey };
       if (isDefinitiveRejection(r.errorClass)) return { kind: 'rejected', errorClass: r.errorClass, keptExisting: existing.hasKey };
       if (existing.hasKey) return { kind: 'kept_existing', errorClass: r.errorClass };
-      await deps.keys.save(v.value);
       await setKeyPauseReason(deps.db, 'unverified');
+      await deps.keys.save(v.value);
       logger.warn('key.saved_unverified', { errorClass: r.errorClass });
       return { kind: 'saved_unverified', errorClass: r.errorClass };
     } finally {
