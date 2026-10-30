@@ -18,6 +18,7 @@ import { logger, registerCandidateSecretForRedaction } from '../infrastructure/l
 import { countPendingRecognition, getKeyPauseReason, setKeyPauseReason, type KeyPauseReason } from '../infrastructure/persistence/mealRepository.ts';
 import { validateApiKeyFormat } from '../infrastructure/secrets/apiKeyStore.ts';
 import type { AppDeps } from './deps.ts';
+import { withKeyGate } from './keyGate.ts';
 
 export const KEY_TEST_TIMEOUT_MS = 30_000;
 
@@ -100,6 +101,7 @@ export function confirmKeySetup(deps: AppDeps, input: string, consent: CostConse
     try {
       const r = await testDeepSeekKey(deps, v.value, signal);
       if (r.ok) {
+        return withKeyGate(async () => {
         const previousKey = existing.hasKey ? await deps.keys.load() : null;
         const previousVerifiedAt = previousKey ? await deps.keys.verifiedAt() : null;
         const previousPause = previousKey ? await getKeyPauseReason(deps.db) : null;
@@ -124,12 +126,12 @@ export function confirmKeySetup(deps: AppDeps, input: string, consent: CostConse
           }
           throw error;
         }
+        });
       }
       if (r.errorClass === 'cancelled') return { kind: 'rejected', errorClass: 'cancelled', keptExisting: existing.hasKey };
       if (isDefinitiveRejection(r.errorClass)) return { kind: 'rejected', errorClass: r.errorClass, keptExisting: existing.hasKey };
       if (existing.hasKey) return { kind: 'kept_existing', errorClass: r.errorClass };
-      await setKeyPauseReason(deps.db, 'unverified');
-      await deps.keys.save(v.value);
+      await withKeyGate(async () => { await setKeyPauseReason(deps.db, 'unverified'); await deps.keys.save(v.value); });
       logger.warn('key.saved_unverified', { errorClass: r.errorClass });
       return { kind: 'saved_unverified', errorClass: r.errorClass };
     } finally {
@@ -146,10 +148,13 @@ export function retestSavedKey(deps: AppDeps, consent: CostConsent, signal?: Abo
     if (!key) return { kind: 'invalid_format', reason: '还没有保存 Key' };
     const r = await testDeepSeekKey(deps, key, signal);
     if (r.ok) {
+      return withKeyGate(async () => {
+      if (await deps.keys.load() !== key) return { kind: 'kept_existing', errorClass: 'cancelled' };
       await deps.keys.markVerified(deps.now());
       await setKeyPauseReason(deps.db, null);
       const status = await deps.keys.status();
       return { kind: 'verified', masked: status.masked, startQueue: true };
+      });
     }
     if (isDefinitiveRejection(r.errorClass)) {
       await setKeyPauseReason(deps.db, r.errorClass); // 沿用现有暂停语义：Key 无效 / 余额不足时暂停全部识别

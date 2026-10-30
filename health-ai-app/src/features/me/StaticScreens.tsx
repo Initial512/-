@@ -38,10 +38,10 @@ export function PrivacyScreen({ onBack }: { onBack: () => void }) {
   </PageScaffold>;
 }
 
-const KEY_STATUS_TEXT: Record<KeyStatusKind, string> = { none: '未设置', verified: '已验证', unverified: '未验证', legacy: '未测试', paused: '已暂停' };
+const KEY_STATUS_TEXT: Record<KeyStatusKind | 'loading' | 'error', string> = { none: '未设置', verified: '已验证', unverified: '未验证', legacy: '未测试', paused: '已暂停', loading: '读取中', error: '读取失败' };
 
 /** M1 我的（W1-10）：整页；没做好的行不显示。 */
-export function MeScreen({ rows, keyStatus, onBack, onOpen }: { rows: MeRow[]; keyStatus: KeyStatusKind; onBack: () => void; onOpen: (row: MeRow) => void }) {
+export function MeScreen({ rows, keyStatus, onBack, onOpen }: { rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error'; onBack: () => void; onOpen: (row: MeRow) => void }) {
   const t = useTextStyles();
   const { reducedGlass, setReducedGlass } = useMoonlight();
   const label: Record<MeRow, string> = { aiKey: 'AI 与 Key', health: '健康档案与目标', reminders: '提醒与时间规则', data: '数据与隐私', privacy: '隐私说明', help: '使用帮助', internal: '内部诊断' };

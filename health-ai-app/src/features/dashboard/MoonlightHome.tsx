@@ -16,8 +16,8 @@ import { useMoonlight } from '../../ui/moonlight/theme.tsx';
  * H1 首页（Round 4）。W1-04（F-02）：内容区和底部 dock 分两段，dock 独立占位、不悬浮在内容上；
  * W1-05（A2）：体重上线前 dock 只有拍照（居中）和记录，左边位置留空、不能点、没有读屏焦点。
  */
-export function MoonlightHome({ state, online, hasKey, pauseReason, features, onCamera, onRecords, onMe, onAiKey, onHealth, onRefresh, onOpenMeal, toUri, planning }: {
-  state: DashboardState; online: boolean | null; hasKey: boolean; pauseReason: string | null; features: FeatureAvailability;
+export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason, features, onCamera, onRecords, onMe, onAiKey, onHealth, onRefresh, onOpenMeal, toUri, planning }: {
+  state: DashboardState; online: boolean | null; hasKey: boolean | null; keyReadError: boolean; pauseReason: string | null; features: FeatureAvailability;
   onCamera: () => void; onRecords: () => void; onMe: () => void; onAiKey: () => void; onHealth: () => void; onRefresh: () => void;
   onOpenMeal: (id: string) => void; toUri: (path: string) => string; planning: PlanningState | null;
 }) {
@@ -52,7 +52,7 @@ export function MoonlightHome({ state, online, hasKey, pauseReason, features, on
   return <MoonlightScene>
     <View style={{ flex: 1 }} importantForAccessibility={overview ? 'no-hide-descendants' : 'auto'}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.page, { paddingTop: inset.top + 16, paddingBottom: 24 }]} keyboardShouldPersistTaps="handled">
-        <View style={s.header}><Text style={note}>{data ? formatDayLabel(data.statisticsDate) : '正在读取统计日'}</Text>
+        <View style={s.header}><Text style={note}>{data ? formatDayLabel(data.statisticsDate) : state.kind === 'loading' ? '正在读取统计日' : '统计日暂不可用'}</Text>
           <GlassIconButton icon="person" label="打开我的" onPress={onMe} />
         </View>
         <Text accessibilityRole="header" style={[s.title, { color: colors.ink, fontFamily: 'serif' }]}>今日健康</Text>
@@ -93,6 +93,7 @@ export function MoonlightHome({ state, online, hasKey, pauseReason, features, on
         </Pressable> : null}
         {online === false ? <Text style={[note, s.center, { marginTop: 12 }]}>当前离线 · 照片先保存在本机</Text> : null}
         {state.kind === 'error' ? actionRow('重新读取本机数据', onRefresh) : null}
+        {keyReadError && state.kind !== 'error' ? actionRow('重新读取 AI 状态', onRefresh) : null}
       </ScrollView>
       <View style={[s.dockArea, { paddingBottom: inset.bottom + 16 }]}>
         <View style={[s.dock, { width: Math.min(342, width - 48), backgroundColor: colors.tint, borderColor: colors.edge }]}>

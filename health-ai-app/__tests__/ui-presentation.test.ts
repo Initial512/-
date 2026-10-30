@@ -40,10 +40,11 @@ test('UI preserves pending, processing, failed and needs-confirmation status sem
   assert.match(statusOf('queued').line, /已保存/);
   for (const s of ['processing', 'retry_wait', 'failed_final', 'needs_confirmation', 'queued']) assert.equal(statusOf(s).counted, false);
 });
-test('UI cannot offer requeue for a non-final or absent job', () => {
+test('UI 对待处理任务提供确认入口，对在途、完成或不存在的任务不提供', () => {
   assert.equal(retryAction(null, true, null), 'none');
-  for (const state of ['queued', 'processing', 'retry_wait', 'completed', 'cancelled'] as const)
+  for (const state of ['processing', 'completed', 'cancelled'] as const)
     assert.equal(retryAction(record({ job_state: state }), true, null), 'none');
+  for (const state of ['queued', 'retry_wait'] as const) assert.equal(retryAction(record({ job_state: state }), true, null), 'retry');
 });
 test('UI routes invalid key, quota and invalid configuration to existing diagnostics', () => {
   assert.equal(retryAction(record(), false, null), 'diagnostics');

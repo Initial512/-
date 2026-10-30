@@ -5,6 +5,7 @@ import { describe, test } from 'node:test';
 import { MIGRATIONS, migrate } from '../src/infrastructure/persistence/migrations.ts';
 import {
   claimNextJob,
+  authorizeJobs,
   createMealWithPhotoAndJob,
   recoverInterruptedJobs,
   type NewMealInput,
@@ -99,7 +100,8 @@ describe('SQLite 迁移与约束（node:sqlite 实际执行同一套 SQL）', ()
     try {
       const first = await openNodeDb(path);
       await createMealWithPhotoAndJob(first.db, input());
-      const claimed = await claimNextJob(first.db, 2_000);
+      await authorizeJobs(first.db, ['job-1'], 'instance-a', 1_000, 'manual');
+      const claimed = await claimNextJob(first.db, 2_000, 'instance-a', true);
       assert.equal(claimed?.jobId, 'job-1');
       first.close(); // 进程在请求途中被杀
 
@@ -127,8 +129,9 @@ describe('SQLite 迁移与约束（node:sqlite 实际执行同一套 SQL）', ()
       const { db, close } = await openNodeDb(join(tmp.dir, 'a.sqlite'));
       try {
         await createMealWithPhotoAndJob(db, input());
-        assert.equal(await claimNextJob(db, 999), null, '未到 next_attempt_at 不可领取');
-        const [x, y] = await Promise.all([claimNextJob(db, 2_000), claimNextJob(db, 2_000)]);
+        await authorizeJobs(db, ['job-1'], 'instance-a', 1_000, 'manual');
+        assert.equal(await claimNextJob(db, 999, 'instance-a', true), null, '未到 next_attempt_at 不可领取');
+        const [x, y] = await Promise.all([claimNextJob(db, 2_000, 'instance-a', true), claimNextJob(db, 2_000, 'instance-a', true)]);
         assert.equal([x, y].filter(Boolean).length, 1);
       } finally {
         close();

@@ -10,25 +10,34 @@ import {
   setKeyPauseReason,
 } from '../infrastructure/persistence/mealRepository.ts';
 import { findOrphanPhotos } from '../infrastructure/photos/photoStore.ts';
-import type { KeyValidation } from '../infrastructure/secrets/apiKeyStore.ts';
+import { validateApiKeyFormat, type KeyValidation } from '../infrastructure/secrets/apiKeyStore.ts';
 import type { AppDeps } from './deps.ts';
+import { isQueueRunActive } from './jobRunner.ts';
+import { withKeyGate } from './keyGate.ts';
 
 export async function saveApiKey(deps: AppDeps, input: string): Promise<KeyValidation> {
+  const validation = validateApiKeyFormat(input);
+  if (!validation.ok) return validation;
+  return withKeyGate(async () => {
+  await setKeyPauseReason(deps.db, 'unverified');
   const r = await deps.keys.save(input);
   if (r.ok) {
-    await setKeyPauseReason(deps.db, null);
     logger.info('key.saved');
   } else {
     logger.warn('key.rejected_format');
   }
   return r;
+  });
 }
 
 export async function deleteApiKey(deps: AppDeps): Promise<void> {
+  await withKeyGate(async () => {
+  await setKeyPauseReason(deps.db, 'unverified');
   await deps.keys.remove();
   // W1-11：「未验证」只属于刚删掉的这个 Key；Key 无效 / 余额不足的暂停照旧保留（原语义）
   if ((await getKeyPauseReason(deps.db)) === 'unverified') await setKeyPauseReason(deps.db, null);
   logger.info('key.deleted');
+  });
 }
 
 export async function deleteMeal(deps: AppDeps, mealId: string): Promise<void> {
@@ -37,9 +46,9 @@ export async function deleteMeal(deps: AppDeps, mealId: string): Promise<void> {
   logger.info('meal.deleted', { mealId, photos: paths.length });
 }
 
-/** 冷启动：本进程内不可能有进行中的请求，所有 processing 都视为被中断 */
+/** 仅在本进程没有活动队列时恢复中断任务；界面重建可能与既有请求重叠。 */
 export async function startupRecovery(deps: AppDeps): Promise<{ recovered: number; orphansRemoved: number }> {
-  const recovered = await recoverInterruptedJobs(deps.db, deps.now(), 0);
+  const recovered = isQueueRunActive() ? 0 : await recoverInterruptedJobs(deps.db, deps.now(), 0);
   const orphans = await findOrphanPhotos(deps.files, await listReferencedPhotoPaths(deps.db));
   for (const o of orphans) await deps.files.remove(o).catch(() => undefined);
   logger.info('startup.recovery', { recovered, orphansRemoved: orphans.length });

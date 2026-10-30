@@ -129,6 +129,30 @@ CREATE UNIQUE INDEX idx_nutrition_plans_version ON nutrition_plans(version) WHER
 CREATE INDEX idx_nutrition_plans_confirmed ON nutrition_plans(confirmed_at, version);
 `,
   },
+  {
+    version: 4,
+    sql: `
+CREATE TABLE job_cost_consents (
+  job_id TEXT PRIMARY KEY NOT NULL REFERENCES ai_jobs(id) ON DELETE CASCADE,
+  state TEXT NOT NULL CHECK (state IN ('granted','revoked','delivery_uncertain')),
+  authorized_at INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  notice_version TEXT NOT NULL,
+  rule_version TEXT NOT NULL,
+  allowed_requests INTEGER NOT NULL CHECK (allowed_requests > 0),
+  remaining_requests INTEGER NOT NULL CHECK (remaining_requests >= 0 AND remaining_requests <= allowed_requests),
+  key_instance_id TEXT NOT NULL
+);
+CREATE TABLE job_request_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id TEXT NOT NULL REFERENCES ai_jobs(id) ON DELETE CASCADE,
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER,
+  outcome TEXT NOT NULL CHECK (outcome IN ('reserved','not_sent','failed','succeeded','delivery_uncertain'))
+);
+CREATE INDEX idx_job_request_attempts_job ON job_request_attempts(job_id, id);
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

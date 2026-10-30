@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 
+import { shareInitialization } from '../../app/localRecovery.ts';
 import { migrate } from './migrations.ts';
 import { createSerializedDatabase, type SqlDatabase, type SqlExecutor } from './sqlDatabase.ts';
 
@@ -17,9 +18,17 @@ function wrap(db: SQLite.SQLiteDatabase): SqlExecutor {
   };
 }
 
-export async function openHealthDatabase(): Promise<SqlDatabase> {
+const openSharedHealthDatabase = shareInitialization(async (): Promise<SqlDatabase> => {
   const raw = await SQLite.openDatabaseAsync(HEALTH_DB_NAME);
   const db = createSerializedDatabase(wrap(raw));
-  await migrate(db);
+  try { await migrate(db); } catch (error) {
+    await raw.closeAsync().catch(() => undefined);
+    throw error;
+  }
   return db;
+});
+
+/** Expo may reuse a native connection; use one serialization queue across UI remounts. */
+export function openHealthDatabase(): Promise<SqlDatabase> {
+  return openSharedHealthDatabase();
 }

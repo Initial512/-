@@ -21,6 +21,16 @@
       "env": {
         "EXPO_PUBLIC_INTERNAL_BUILD": "false"
       }
+    },
+    "native-test": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "APP_VARIANT": "native-test",
+        "EXPO_PUBLIC_INTERNAL_BUILD": "false"
+      }
     }
   }
 }

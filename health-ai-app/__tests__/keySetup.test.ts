@@ -11,7 +11,7 @@ import { confirmKeySetup, prepareKeySetup, prepareRetest, readKeyStatus, retestS
 import { callDeepSeekChat } from '../src/infrastructure/deepseek/client.ts';
 import { buildVisionRequestBody } from '../src/infrastructure/deepseek/visionRequest.ts';
 import { getLogEntries } from '../src/infrastructure/logging/logger.ts';
-import { getKeyPauseReason, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
+import { authorizeJobs, getKeyPauseReason, listActiveMeals, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
 import { API_KEY_STORAGE_KEY, API_KEY_VERIFIED_STORAGE_KEY } from '../src/infrastructure/secrets/apiKeyStore.ts';
 import { hangUntilAborted, makeEnv, okCompletion, openNodeDb, writeFakePhoto, TEST_KEY, type TestEnv } from './helpers/nodeAdapters.ts';
 
@@ -181,13 +181,16 @@ test('替换时验证标记写入失败，恢复旧 Key 与原验证状态', asy
   assert.equal(await getKeyPauseReason(env.deps.db), null);
 }));
 
-test('同意并成功后并发启动队列只识别一次', async () => withEnv(async (env) => {
+test('Key 测试不授权旧照片，单独确认后并发启动只识别一次', async () => withEnv(async (env) => {
   await queuePhoto(env, 'once.jpg');
   env.setResponder(async () => okCompletion(UNRELIABLE));
   assert.equal((await confirmKeySetup(env.deps, TEST_KEY, agreed)).kind, 'verified');
+  assert.equal((await runPendingJobs(env.deps)).completed, 0);
+  const job = (await listActiveMeals(env.deps.db))[0]!;
+  await authorizeJobs(env.deps.db, [job.job_id], (await env.deps.keys.verifiedInstance())!, env.clock.t, 'manual');
   const [a, b] = await Promise.all([runPendingJobs(env.deps), runPendingJobs(env.deps)]);
   assert.equal(a.completed, 1);
-  assert.equal(b.stopReason, 'busy');
+  assert.equal(b.completed, 1);
   assert.equal(env.calls.length, 2, '一次测试与一次餐食识别');
 }));
 
@@ -230,12 +233,13 @@ test('重新测试：成功才清除未验证；Key 无效时沿用现有暂停�
   assert.equal(await getKeyPauseReason(env.deps.db), null);
 }));
 
-test('旧版本保存的 Key：显示未测试，识别照常（不改变 0.1.3 用户的队列行为）', async () => withEnv(async (env) => {
+test('旧版本保存的 Key：显示未测试，不能推断费用授权或自动识别', async () => withEnv(async (env) => {
   await env.deps.keys.save(TEST_KEY);
   assert.equal((await readKeyStatus(env.deps)).kind, 'legacy');
   await queuePhoto(env, 'e.jpg');
   const run = await runPendingJobs(env.deps);
-  assert.equal(run.completed, 1);
+  assert.equal(run.completed, 0);
+  assert.equal(env.calls.length, 0);
 }));
 
 test('Key 不进日志和数据库', async () => withEnv(async (env) => {

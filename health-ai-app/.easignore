@@ -27,3 +27,12 @@ credentials.json
 # Local evidence and test fixtures are not APK input
 __tests__/
 docs/evidence/
+
+# Include the local Expo module's Android source (root android project stays excluded).
+!modules/
+!modules/native-config/
+!modules/native-config/android/
+!modules/native-config/android/**
+
+# Never upload VCS metadata; builds also use EAS_NO_VCS=1 from a clean allowlisted export.
+.git/

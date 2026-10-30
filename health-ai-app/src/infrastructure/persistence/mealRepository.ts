@@ -21,6 +21,7 @@ export interface NewMealInput {
   statisticsDate: string;
   promptVersion: string;
   now: number;
+  consent?: { keyInstanceId: string; source: 'new_photo'; allowedRequests: number };
 }
 
 export type CreateMealResult = { created: true; mealId: string } | { created: false; mealId: string };
@@ -68,6 +69,13 @@ export async function createMealWithPhotoAndJob(db: SqlDatabase, i: NewMealInput
         i.now,
       ],
     );
+    if (i.consent) {
+      await txn.runAsync(
+        `INSERT INTO job_cost_consents (job_id,state,authorized_at,source,notice_version,rule_version,allowed_requests,remaining_requests,key_instance_id)
+         VALUES (?, 'granted', ?, ?, 'cost-notice-v1', 'queue-v1', ?, ?, ?)`,
+        [i.jobId, i.now, i.consent.source, i.consent.allowedRequests, i.consent.allowedRequests, i.consent.keyInstanceId],
+      );
+    }
     result = { created: true, mealId: i.mealId };
   });
   return result;
@@ -82,9 +90,10 @@ export interface ClaimedJob {
 }
 
 /** 原子领取一个到期任务：queued/retry_wait → processing，attempts+1 */
-export async function claimNextJob(db: SqlDatabase, now: number): Promise<ClaimedJob | null> {
+export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId = '', online = false, validate?: () => Promise<boolean>): Promise<ClaimedJob | null> {
   let claimed: ClaimedJob | null = null;
   await db.transaction(async (txn) => {
+    if (validate && !(await validate())) return;
     const row = await txn.getFirstAsync<{
       id: string;
       meal_id: string;
@@ -96,12 +105,15 @@ export async function claimNextJob(db: SqlDatabase, now: number): Promise<Claime
          FROM ai_jobs j
          JOIN meals m ON m.id = j.meal_id
          JOIN meal_photos p ON p.id = j.photo_id
+         JOIN job_cost_consents c ON c.job_id = j.id
         WHERE j.state IN ('queued','retry_wait')
+          AND c.state = 'granted' AND c.remaining_requests > 0 AND c.key_instance_id = ?
+          AND ? = 1 AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'deepseek_key_paused_reason')
           AND (j.next_attempt_at IS NULL OR j.next_attempt_at <= ?)
           AND m.deleted_at IS NULL
         ORDER BY j.created_at ASC
         LIMIT 1`,
-      [now],
+      [keyInstanceId, online ? 1 : 0, now],
     );
     if (!row) return;
     const upd = await txn.runAsync(
@@ -125,6 +137,57 @@ export async function claimNextJob(db: SqlDatabase, now: number): Promise<Claime
   return claimed;
 }
 
+/** 明确同意后只授权指定任务；不存在或已删除/在途的任务不能获得授权。 */
+export async function authorizeJobs(db: SqlDatabase, jobIds: string[], keyInstanceId: string, now: number, source: 'manual', allowedRequests = 3): Promise<number> {
+  if (!keyInstanceId || !Number.isInteger(allowedRequests) || allowedRequests < 1 || allowedRequests > 3) throw new Error('授权参数无效');
+  const ids = [...new Set(jobIds)];
+  let count = 0;
+  await db.transaction(async (txn) => {
+    for (const id of ids) {
+      const row = await txn.getFirstAsync<{ id: string }>(`SELECT j.id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id
+        JOIN meal_photos p ON p.id=j.photo_id WHERE j.id=? AND j.state IN ('queued','retry_wait','failed_final')
+        AND m.deleted_at IS NULL AND p.status='local_saved'`, [id]);
+      if (!row) throw new Error('任务已变化，请重新确认');
+      await txn.runAsync(`INSERT INTO job_cost_consents (job_id,state,authorized_at,source,notice_version,rule_version,allowed_requests,remaining_requests,key_instance_id)
+        VALUES (?, 'granted', ?, ?, 'cost-notice-v1', 'queue-v1', ?, ?, ?)
+        ON CONFLICT(job_id) DO UPDATE SET state='granted', authorized_at=excluded.authorized_at, source=excluded.source,
+        notice_version=excluded.notice_version, rule_version=excluded.rule_version, allowed_requests=excluded.allowed_requests,
+        remaining_requests=excluded.remaining_requests, key_instance_id=excluded.key_instance_id`,
+      [id, now, source, allowedRequests, allowedRequests, keyInstanceId]);
+      await txn.runAsync(`UPDATE ai_jobs SET state='queued', attempts=0, next_attempt_at=?, locked_at=NULL, updated_at=? WHERE id=?`, [now, now, id]);
+      count += 1;
+    }
+    await syncMealStatusFromJobs(txn, now);
+  });
+  return count;
+}
+
+/** 请求前先记录可能送达并扣预算；崩溃时保守要求重新确认。 */
+export async function reserveRequest(db: SqlDatabase, jobId: string, instance: string, now: number, online: boolean, validate?: () => Promise<boolean>): Promise<boolean> {
+  let reserved = false;
+  await db.transaction(async (txn) => {
+    if (validate && !(await validate())) return;
+    const update = await txn.runAsync(`UPDATE job_cost_consents SET remaining_requests=remaining_requests-1
+      WHERE job_id=? AND state='granted' AND key_instance_id=? AND remaining_requests>0 AND ?=1
+      AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key='deepseek_key_paused_reason')
+      AND EXISTS (SELECT 1 FROM ai_jobs j JOIN meals m ON m.id=j.meal_id WHERE j.id=job_cost_consents.job_id AND j.state='processing' AND m.deleted_at IS NULL)`,
+    [jobId, instance, online ? 1 : 0]);
+    if (!update.changes) return;
+    await txn.runAsync(`INSERT INTO job_request_attempts (job_id,started_at,outcome) VALUES (?,?,'reserved')`, [jobId, now]);
+    reserved = true;
+  });
+  return reserved;
+}
+
+export async function markDeliveryUncertain(db: SqlDatabase, jobId: string, now: number, errorClass: ErrorClass = 'unknown'): Promise<void> {
+  await db.transaction(async (txn) => {
+    await txn.runAsync(`UPDATE job_request_attempts SET outcome='delivery_uncertain', finished_at=? WHERE job_id=? AND outcome='reserved'`, [now, jobId]);
+    await txn.runAsync(`UPDATE job_cost_consents SET state='delivery_uncertain' WHERE job_id=?`, [jobId]);
+    await txn.runAsync(`UPDATE ai_jobs SET state='queued', locked_at=NULL, last_error_class=?, last_error_message='请求可能已送达，请确认后继续', updated_at=? WHERE id=? AND state='processing'`, [errorClass, now, jobId]);
+    await syncMealStatusFromJobs(txn, now);
+  });
+}
+
 /**
  * 恢复被中断的 processing 任务（进程被杀/卡死）。请求可能已发出并计费，
  * 因此已计入的 attempts 不回退；已达上限的直接 failed_final。
@@ -133,6 +196,10 @@ export async function recoverInterruptedJobs(db: SqlDatabase, now: number, older
   let recovered = 0;
   await db.transaction(async (txn) => {
     const cutoff = now - olderThanMs;
+    await txn.runAsync(`UPDATE job_cost_consents SET state='delivery_uncertain' WHERE job_id IN
+      (SELECT j.id FROM ai_jobs j JOIN job_request_attempts a ON a.job_id=j.id WHERE j.state='processing' AND j.locked_at<=? AND a.outcome='reserved')`, [cutoff]);
+    await txn.runAsync(`UPDATE job_request_attempts SET outcome='delivery_uncertain', finished_at=? WHERE outcome='reserved' AND job_id IN
+      (SELECT id FROM ai_jobs WHERE state='processing' AND locked_at<=?)`, [now, cutoff]);
     const exhausted = await txn.runAsync(
       `UPDATE ai_jobs SET state = 'failed_final', locked_at = NULL, last_error_class = 'unknown',
               last_error_message = '处理被中断且已达重试上限', updated_at = ?
@@ -189,6 +256,7 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
       [i.jobId],
     );
     if (!row || row.state !== 'processing' || row.deleted_at !== null) return;
+    await txn.runAsync(`UPDATE job_request_attempts SET outcome='succeeded', finished_at=? WHERE job_id=? AND outcome='reserved'`, [i.now, i.jobId]);
     await txn.runAsync(
       `UPDATE ai_jobs SET state = 'completed', locked_at = NULL, next_attempt_at = NULL,
               last_error_class = NULL, last_error_message = NULL, last_http_status = ?,
@@ -240,6 +308,7 @@ export async function failJob(db: SqlDatabase, i: JobFailureInput): Promise<Comm
       [i.jobId],
     );
     if (!row || row.state !== 'processing' || row.deleted_at !== null) return;
+    await txn.runAsync(`UPDATE job_request_attempts SET outcome='failed', finished_at=? WHERE job_id=? AND outcome='reserved'`, [i.now, i.jobId]);
     await txn.runAsync(
       `UPDATE ai_jobs SET state = ?, attempts = ?, next_attempt_at = ?, locked_at = NULL,
               last_error_class = ?, last_error_message = ?, last_http_status = ?, latency_ms = ?,
@@ -339,6 +408,9 @@ export interface MealListRow {
   latency_ms: number | null;
   result_json: string | null;
   raw_content_excerpt: string | null;
+  consent_state?: 'granted' | 'revoked' | 'delivery_uncertain' | null;
+  remaining_requests?: number | null;
+  consent_key_instance_id?: string | null;
 }
 
 export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<MealListRow[]> {
@@ -347,10 +419,12 @@ export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<Meal
             p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
             j.id AS job_id, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
-            j.completion_tokens, j.total_tokens, j.latency_ms, j.result_json, j.raw_content_excerpt
+            j.completion_tokens, j.total_tokens, j.latency_ms, j.result_json, j.raw_content_excerpt,
+            c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
        FROM meals m
        JOIN meal_photos p ON p.meal_id = m.id
        JOIN ai_jobs j ON j.photo_id = p.id
+       LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL
       ORDER BY m.captured_at_utc DESC
       LIMIT ?`,
@@ -365,10 +439,12 @@ export async function findMealRecord(db: SqlDatabase, mealId: string): Promise<M
             p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
             j.id AS job_id, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
-            j.completion_tokens, j.total_tokens, j.latency_ms, j.result_json, j.raw_content_excerpt
+            j.completion_tokens, j.total_tokens, j.latency_ms, j.result_json, j.raw_content_excerpt,
+            c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
        FROM meals m
        JOIN meal_photos p ON p.meal_id = m.id
        JOIN ai_jobs j ON j.photo_id = p.id
+       LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL AND m.id = ?
       ORDER BY j.created_at DESC
       LIMIT 1`,

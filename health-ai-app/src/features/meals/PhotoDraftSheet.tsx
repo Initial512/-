@@ -10,9 +10,9 @@ import { useMoonlight } from '../../ui/moonlight/theme.tsx';
  * 相机权限被拒时给去系统设置。相册键已去掉（相册入口在记录页）。
  * 从记录页补记（第一波过渡，决定 1）：时间按导入这一刻，写「可能是导入时间」。
  */
-export function PhotoDraftSheet({ uri, source, permissionDenied, hasKey, keyPaused, message, saving, onSave, onRetake, onClose, onOpenSettings }: {
-  uri: string | null; source: 'camera' | 'library'; permissionDenied: boolean; hasKey: boolean; keyPaused: boolean; message: string | null; saving: boolean;
-  onSave: () => void; onRetake: () => void; onClose: () => void; onOpenSettings: () => void;
+export function PhotoDraftSheet({ uri, source, permissionDenied, hasKey, keyPaused, message, saving, onSave, onSaveAndRecognize, onRetake, onClose, onOpenSettings }: {
+  uri: string | null; source: 'camera' | 'library'; permissionDenied: boolean; hasKey: boolean | null; keyPaused: boolean; message: string | null; saving: boolean;
+  onSave: () => void; onSaveAndRecognize: () => void; onRetake: () => void; onClose: () => void; onOpenSettings: () => void;
 }) {
   const { colors } = useMoonlight();
   const body = { color: colors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 };
@@ -35,12 +35,14 @@ export function PhotoDraftSheet({ uri, source, permissionDenied, hasKey, keyPaus
     {source === 'library' ? <Text style={[note, { color: colors.warning }]}>时间：按导入这一刻记录，可能是导入时间，不一定是吃饭的时间。</Text> : null}
     <View>
       {step(1, 'photo', '保存到这台手机', canRecognize ? '不需要网络，保存后才显示「照片已保存」' : '不需要网络，也不需要 Key')}
-      {canRecognize ? step(2, 'retry', '发给 DeepSeek 识别', '保存后才发送，会产生一次调用费用，由你的账户承担', true)
-        : step(2, 'key', keyPaused ? '识别：已暂停' : '识别：还没设置 AI Key', '照片先排队，不会发出去。在「我的 › AI 与 Key」设置时，会先问你要不要开始识别', true)}
+      {hasKey === null ? step(2, 'key', 'AI 状态暂不可用', '照片只存本机，之后需单独确认才能发送。', true)
+        : canRecognize ? step(2, 'retry', '发给 DeepSeek 识别', '仅这一张照片。首次请求可能收费，最多自动重试两次，每次重试也可能收费。', true)
+        : step(2, 'key', keyPaused ? '识别：已暂停' : '识别：还没设置 AI Key', '照片先存本机，不会自动发出去。请在餐食详情确认后继续识别。', true)}
     </View>
     {message ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={body}>{message}</Text> : null}
     {saving ? <ActivityIndicator color={colors.ink} accessibilityLabel="正在保存照片" /> : null}
-    <PillButton variant="primary" label={canRecognize ? '保存并识别' : '保存到本机'} busy={saving} onPress={onSave} />
+    {canRecognize ? <PillButton variant="primary" label="同意费用并保存识别" busy={saving} onPress={onSaveAndRecognize} /> : null}
+    <PillButton label="仅保存到本机" busy={saving} onPress={onSave} />
     <PillButton label={source === 'library' ? '重新选择' : '重拍'} disabled={saving} onPress={onRetake} />
   </Sheet>;
 }

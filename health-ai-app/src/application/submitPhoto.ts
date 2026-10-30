@@ -18,6 +18,8 @@ export interface SubmitPhotoInput {
   height: number | null;
   /** 可靠拍摄时间；缺失时以导入时间暂代（PRD §6.3） */
   capturedAtUtc?: number | null;
+  /** 用户明确同意这一张照片的首次请求及最多两次重试。 */
+  recognizeWithConsent?: true;
 }
 
 export interface SubmitPhotoResult {
@@ -37,6 +39,8 @@ export function submitPhoto(deps: AppDeps, input: SubmitPhotoInput): Promise<Sub
 }
 
 async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitPhotoResult> {
+  const instance = input.recognizeWithConsent ? await deps.keys.verifiedInstance() : null;
+  if (input.recognizeWithConsent && !instance) throw new Error('Key 尚未验证，请先重新测试');
   const existing = await deps.db.getFirstAsync<{ id: string }>('SELECT id FROM meals WHERE client_op_id = ?', [
     input.clientOpId,
   ]);
@@ -69,6 +73,7 @@ async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitP
       statisticsDate: computeStatisticsDate(capturedAt, tz),
       promptVersion: PROMPT_VERSION,
       now,
+      consent: instance ? { keyInstanceId: instance, source: 'new_photo', allowedRequests: 3 } : undefined,
     });
     if (!res.created) {
       await deps.files.remove(persisted.relativePath);

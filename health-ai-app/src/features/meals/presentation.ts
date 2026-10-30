@@ -16,8 +16,9 @@ export function estimateText(n: Nutrients | null | undefined) {
  * F-01（W1-01）：原 statusText(status, hasNutrition) 把任务 completed 一律写成「食物已识别」，不看图片是否可靠。
  * 已由 mealStatus.ts 的 describeMealStatus 取代；这里只保留营养数字、重试和文案格式化。
  */
-export function retryAction(row: MealListRow | null, hasKey: boolean, pauseReason: string | null) {
-  if (!row || row.job_state !== 'failed_final') return 'none' as const;
+export function retryAction(row: MealListRow | null, hasKey: boolean | null, pauseReason: string | null) {
+  if (!row || !['queued', 'retry_wait', 'failed_final'].includes(row.job_state)) return 'none' as const;
+  if (hasKey === null) return 'none' as const;
   if (!hasKey || pauseReason || ['auth', 'insufficient_balance', 'bad_request', 'invalid_params'].includes(row.last_error_class ?? '')) return 'diagnostics' as const;
   if (row.photo_status !== 'local_saved' || ['photo_missing', 'photo_unreadable', 'payload_too_large'].includes(row.last_error_class ?? '')) return 'retake' as const;
   return 'retry' as const;

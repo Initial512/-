@@ -11,6 +11,7 @@ export interface PreparedImageLike {
 
 /** 应用层依赖注入：App 中注入 Expo 实现，单测中注入 Node 实现/替身 */
 export interface AppDeps {
+  recovery?: { permit(trigger: string): Promise<import('./recoveryCoordinator.ts').RecoveryPermit | null> };
   db: SqlDatabase;
   files: FileOps;
   keys: ApiKeyStore;

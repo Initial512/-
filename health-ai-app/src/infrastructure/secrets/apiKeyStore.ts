@@ -17,6 +17,7 @@ export const API_KEY_STORAGE_KEY = 'deepseek_api_key_v1';
  * 保存 / 替换 / 删除 Key 时一起清掉。不进 SQLite，不含 Key。
  */
 export const API_KEY_VERIFIED_STORAGE_KEY = 'deepseek_api_key_verified_at_v1';
+export const API_KEY_INSTANCE_STORAGE_KEY = 'deepseek_api_key_instance_v1';
 
 export type KeyValidation = { ok: true; value: string } | { ok: false; reason: string };
 
@@ -42,15 +43,29 @@ export interface ApiKeyStore {
   /** 只在真实测试请求成功后调用 */
   markVerified(at: number): Promise<void>;
   verifiedAt(): Promise<number | null>;
+  /** 只有实例和验证记录一致时才能用于费用授权；旧 Key 需要重新测试。 */
+  verifiedInstance(): Promise<string | null>;
 }
 
-export function createApiKeyStore(storage: SecretStorage): ApiKeyStore {
+export function createApiKeyStore(storage: SecretStorage, newInstance: () => string = () => globalThis.crypto.randomUUID()): ApiKeyStore {
+  async function verifiedInstance(): Promise<string | null> {
+    const [key, instance, verified] = await Promise.all([
+      storage.getItemAsync(API_KEY_STORAGE_KEY), storage.getItemAsync(API_KEY_INSTANCE_STORAGE_KEY),
+      storage.getItemAsync(API_KEY_VERIFIED_STORAGE_KEY),
+    ]);
+    if (!key || !instance || instance === 'pending' || !verified?.startsWith(`${instance}:`)) return null;
+    const timestamp = Number(verified.slice(instance.length + 1));
+    return Number.isFinite(timestamp) && timestamp > 0 ? instance : null;
+  }
   return {
     async save(input) {
       const v = validateApiKeyFormat(input);
       if (!v.ok) return v;
-      await storage.setItemAsync(API_KEY_STORAGE_KEY, v.value);
+      // 先失效，再更换 Key，最后发布随机实例。任何中断均无法复用旧授权。
+      await storage.setItemAsync(API_KEY_INSTANCE_STORAGE_KEY, 'pending');
       await storage.deleteItemAsync(API_KEY_VERIFIED_STORAGE_KEY);
+      await storage.setItemAsync(API_KEY_STORAGE_KEY, v.value);
+      await storage.setItemAsync(API_KEY_INSTANCE_STORAGE_KEY, newInstance());
       registerSecretForRedaction(v.value);
       return { ok: true, value: maskApiKey(v.value) };
     },
@@ -60,8 +75,10 @@ export function createApiKeyStore(storage: SecretStorage): ApiKeyStore {
       return k;
     },
     async remove() {
+      await storage.setItemAsync(API_KEY_INSTANCE_STORAGE_KEY, 'pending');
       await storage.deleteItemAsync(API_KEY_STORAGE_KEY);
       await storage.deleteItemAsync(API_KEY_VERIFIED_STORAGE_KEY);
+      await storage.deleteItemAsync(API_KEY_INSTANCE_STORAGE_KEY);
       registerSecretForRedaction(null);
     },
     async status() {
@@ -71,11 +88,21 @@ export function createApiKeyStore(storage: SecretStorage): ApiKeyStore {
     },
     async markVerified(at) {
       if (!(await storage.getItemAsync(API_KEY_STORAGE_KEY))) return;
-      await storage.setItemAsync(API_KEY_VERIFIED_STORAGE_KEY, String(Math.trunc(at)));
+      let instance = await storage.getItemAsync(API_KEY_INSTANCE_STORAGE_KEY);
+      if (!instance || instance === 'pending') {
+        // 旧 Key 或未完成的写入须经用户主动重新测试后建立新实例。
+        instance = newInstance();
+        await storage.setItemAsync(API_KEY_INSTANCE_STORAGE_KEY, instance);
+      }
+      await storage.setItemAsync(API_KEY_VERIFIED_STORAGE_KEY, `${instance}:${Math.trunc(at)}`);
     },
     async verifiedAt() {
-      const v = Number(await storage.getItemAsync(API_KEY_VERIFIED_STORAGE_KEY));
+      const instance = await verifiedInstance();
+      if (!instance) return null;
+      const stored = await storage.getItemAsync(API_KEY_VERIFIED_STORAGE_KEY);
+      const v = Number(stored?.slice(instance.length + 1));
       return Number.isFinite(v) && v > 0 ? v : null;
     },
+    verifiedInstance,
   };
 }

@@ -24,7 +24,7 @@ export interface MealStatusInput {
   /** 有快照但还有食物项没计入 */
   partial: boolean;
   photoAvailable: boolean;
-  hasKey: boolean;
+  hasKey: boolean | null;
   keyPaused: boolean;
 }
 
@@ -52,6 +52,7 @@ export function describeMealStatus(i: MealStatusInput): MealStatusView {
   const view = (kind: MealStatusKind, ai: string, headline: string | null, detail: string, line: string, counted = false): MealStatusView =>
     ({ kind, photo, ai, headline, detail, line, counted });
 
+  if (WAITING.has(i.status) && i.hasKey === null) return view('queued', 'AI 状态暂不可用', '等待识别', `照片已保存 · ${NOT_COUNTED}`, '照片已保存 · AI 状态暂不可用');
   if (WAITING.has(i.status) && !i.hasKey) return view('no_key', 'AI 未设置', '等待设置 AI Key', `设置后自动识别，可能产生费用 · ${NOT_COUNTED}`, '照片已保存 · 等待设置 AI Key');
   if (WAITING.has(i.status) && i.keyPaused) return view('paused', '识别已暂停', '识别已暂停', `请在「AI 与 Key」检查 · ${NOT_COUNTED}`, '照片已保存 · 识别已暂停');
   switch (i.status) {

@@ -8,9 +8,8 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { deleteMeal, saveApiKey, scanForKeyLeak, startupRecovery } from '../src/application/keyAndMaintenance.ts';
 import { submitPhoto, type SubmitPhotoInput } from '../src/application/submitPhoto.ts';
-import { backoffMs } from '../src/domain/jobs/jobPolicy.ts';
 import { getLogEntries } from '../src/infrastructure/logging/logger.ts';
-import { claimNextJob, listActiveMeals } from '../src/infrastructure/persistence/mealRepository.ts';
+import { authorizeJobs, claimNextJob, listActiveMeals, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
 import {
   TEST_KEY,
   VALID_RECOGNITION,
@@ -96,7 +95,8 @@ describe('照片保存与幂等', () => {
 describe('识别任务调度', () => {
   test('有 Key + 在线：调用一次并保存结构化结果与 token 用量', async () => {
     await env.deps.keys.save(TEST_KEY);
-    await submitPhoto(env.deps, await pickInput());
+    await env.deps.keys.markVerified(env.clock.t);
+    await submitPhoto(env.deps, { ...await pickInput(), recognizeWithConsent: true });
     const s = await runPendingJobs(env.deps);
     assert.equal(s.completed, 1);
     assert.equal(env.calls.length, 1);
@@ -119,7 +119,8 @@ describe('识别任务调度', () => {
 
   test('离线：保留队列；恢复网络后补做成功', async () => {
     await env.deps.keys.save(TEST_KEY);
-    await submitPhoto(env.deps, await pickInput());
+    await env.deps.keys.markVerified(env.clock.t);
+    await submitPhoto(env.deps, { ...await pickInput(), recognizeWithConsent: true });
     env.online.v = false;
     assert.equal((await runPendingJobs(env.deps)).stopReason, 'offline');
     assert.equal(env.calls.length, 0);
@@ -128,28 +129,31 @@ describe('识别任务调度', () => {
     assert.equal((await runPendingJobs(env.deps)).completed, 1);
   });
 
-  test('请求中途断网（fetch 抛错）→ retry_wait，退避到期后重试成功', async () => {
+  test('请求中途断网后送达不确定，需重新确认后才能重试', async () => {
     await env.deps.keys.save(TEST_KEY);
-    await submitPhoto(env.deps, await pickInput());
+    await env.deps.keys.markVerified(env.clock.t);
+    await submitPhoto(env.deps, { ...await pickInput(), recognizeWithConsent: true });
     env.setResponder(async () => {
       throw new TypeError('Network request failed');
     });
     assert.equal((await runPendingJobs(env.deps)).stopReason, 'network_error');
     let row = await jobRow();
-    assert.equal(row.job_state, 'retry_wait');
+    assert.equal(row.job_state, 'queued');
     assert.equal(row.last_error_class, 'network');
+    assert.equal(row.consent_state, 'delivery_uncertain');
 
     env.setResponder(async () => okCompletion(VALID_RECOGNITION));
-    assert.equal((await runPendingJobs(env.deps)).processed, 0, '未到退避时间不应重试');
-    env.clock.t += backoffMs(1);
+    assert.equal((await runPendingJobs(env.deps)).processed, 0, '送达不确定不得自动重试');
+    await authorizeJobs(env.deps.db, [row.job_id], (await env.deps.keys.verifiedInstance())!, env.clock.t, 'manual');
     assert.equal((await runPendingJobs(env.deps)).completed, 1);
     row = await jobRow();
-    assert.equal(row.attempts, 2);
+    assert.equal(row.attempts, 1);
   });
 
-  test('无效 Key (401)：暂停自动调用，不消耗次数；替换 Key 后恢复', async () => {
+  test('无效 Key (401)：暂停自动调用；替换 Key 后须重新确认费用', async () => {
     await env.deps.keys.save(TEST_KEY);
-    await submitPhoto(env.deps, await pickInput());
+    await env.deps.keys.markVerified(env.clock.t);
+    await submitPhoto(env.deps, { ...await pickInput(), recognizeWithConsent: true });
     env.setResponder(async () => ({ status: 401, body: '{"error":{"message":"Authentication Fails"}}' }));
     assert.equal((await runPendingJobs(env.deps)).stopReason, 'key_paused');
     assert.equal((await runPendingJobs(env.deps)).stopReason, 'key_paused');
@@ -160,13 +164,18 @@ describe('识别任务调度', () => {
 
     env.setResponder(async () => okCompletion(VALID_RECOGNITION));
     await saveApiKey(env.deps, 'sk-newkey00000000000000000000000002');
+    await env.deps.keys.markVerified(env.clock.t);
+    await setKeyPauseReason(env.deps.db, null);
+    assert.equal((await runPendingJobs(env.deps)).completed, 0);
+    await authorizeJobs(env.deps.db, [row.job_id], (await env.deps.keys.verifiedInstance())!, env.clock.t, 'manual');
     assert.equal((await runPendingJobs(env.deps)).completed, 1);
     assert.equal(env.calls[1]?.headers.Authorization, 'Bearer sk-newkey00000000000000000000000002');
   });
 
   test('持续 429：总共最多 3 次调用后 failed_final', async () => {
     await env.deps.keys.save(TEST_KEY);
-    await submitPhoto(env.deps, await pickInput());
+    await env.deps.keys.markVerified(env.clock.t);
+    await submitPhoto(env.deps, { ...await pickInput(), recognizeWithConsent: true });
     env.setResponder(async () => ({ status: 429, body: '{"error":{"message":"Rate limit"}}' }));
     for (let i = 0; i < 6; i++) {
       await runPendingJobs(env.deps);
@@ -178,19 +187,22 @@ describe('识别任务调度', () => {
     assert.equal(row.attempts, 3);
   });
 
-  test('响应超时 → timeout，进入 retry_wait', async () => {
+  test('响应超时 → timeout，送达不确定且不自动重试', async () => {
     await env.deps.keys.save(TEST_KEY);
-    await submitPhoto(env.deps, await pickInput());
+    await env.deps.keys.markVerified(env.clock.t);
+    await submitPhoto(env.deps, { ...await pickInput(), recognizeWithConsent: true });
     env.setResponder(async (_c, signal) => hangUntilAborted(signal));
     await runPendingJobs(env.deps, { timeoutMs: 30 });
     const row = await jobRow();
     assert.equal(row.last_error_class, 'timeout');
-    assert.equal(row.job_state, 'retry_wait');
+    assert.equal(row.job_state, 'queued');
+    assert.equal(row.consent_state, 'delivery_uncertain');
   });
 
-  test('用户取消正在进行的请求 → 回到 queued，次数不增加', async () => {
+  test('取消已发出的请求 → 送达不确定且不自动重试', async () => {
     await env.deps.keys.save(TEST_KEY);
-    await submitPhoto(env.deps, await pickInput());
+    await env.deps.keys.markVerified(env.clock.t);
+    await submitPhoto(env.deps, { ...await pickInput(), recognizeWithConsent: true });
     env.setResponder(async (_c, signal) => hangUntilAborted(signal));
     const ac = new AbortController();
     setTimeout(() => ac.abort(), 20);
@@ -198,12 +210,14 @@ describe('识别任务调度', () => {
     assert.equal(s.stopReason, 'cancelled');
     const row = await jobRow();
     assert.equal(row.job_state, 'queued');
-    assert.equal(row.attempts, 0);
+    assert.equal(row.attempts, 1);
+    assert.equal(row.consent_state, 'delivery_uncertain');
   });
 
   test('照片文件丢失：不调用 API，标记 photo_missing / failed_final', async () => {
     await env.deps.keys.save(TEST_KEY);
-    await submitPhoto(env.deps, await pickInput());
+    await env.deps.keys.markVerified(env.clock.t);
+    await submitPhoto(env.deps, { ...await pickInput(), recognizeWithConsent: true });
     await env.deps.files.remove((await jobRow()).relative_path);
     await runPendingJobs(env.deps);
     assert.equal(env.calls.length, 0);
@@ -215,7 +229,8 @@ describe('识别任务调度', () => {
 
   test('模型输出不合规：failed_final + 保存脱敏原文片段，不写结果', async () => {
     await env.deps.keys.save(TEST_KEY);
-    await submitPhoto(env.deps, await pickInput());
+    await env.deps.keys.markVerified(env.clock.t);
+    await submitPhoto(env.deps, { ...await pickInput(), recognizeWithConsent: true });
     env.setResponder(async () => okCompletion('这张图片里有米饭，大约 300 大卡'));
     await runPendingJobs(env.deps);
     const row = await jobRow();
@@ -228,7 +243,8 @@ describe('识别任务调度', () => {
 
   test('请求进行中删除餐食：晚到结果被丢弃，记录不会复活', async () => {
     await env.deps.keys.save(TEST_KEY);
-    const { mealId } = await submitPhoto(env.deps, await pickInput());
+    await env.deps.keys.markVerified(env.clock.t);
+    const { mealId } = await submitPhoto(env.deps, { ...await pickInput(), recognizeWithConsent: true });
     let release: () => void = () => undefined;
     env.setResponder(
       () =>
@@ -257,8 +273,9 @@ describe('识别任务调度', () => {
 
   test('冷启动恢复：中断的 processing 任务重新排队并补做；孤儿照片被清理', async () => {
     await env.deps.keys.save(TEST_KEY);
-    await submitPhoto(env.deps, await pickInput());
-    await claimNextJob(env.deps.db, env.clock.t); // 模拟请求途中进程被杀
+    await env.deps.keys.markVerified(env.clock.t);
+    await submitPhoto(env.deps, { ...await pickInput(), recognizeWithConsent: true });
+    await claimNextJob(env.deps.db, env.clock.t, (await env.deps.keys.verifiedInstance())!, true); // 模拟请求途中进程被杀
     await env.deps.files.copyIn(await writeFakePhoto(env.srcDir, 'orphan.jpg'), 'photos/tmp/orphan.jpg');
     await env.deps.files.move('photos/tmp/orphan.jpg', 'photos/orphan-0000.jpg');
 

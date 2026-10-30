@@ -17,9 +17,9 @@ import { describeMealStatus, suggestsRetake } from './mealStatus.ts';
 import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } from './presentation.ts';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
-export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri, photoCount, features, onBack, onRetry, onRetake, onAiKey, onConfirmDelete, onRefresh }: {
-  meal: DashboardMeal | null; record: MealListRow | null; refreshingError: boolean; hasKey: boolean; pauseReason: string | null; running: boolean;
-  photoUri: string | null; photoCount: number; features: FeatureAvailability; onBack: () => void; onRetry: () => Promise<void>; onRetake: () => void;
+export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri, photoCount, consentMatches, features, onBack, onRetry, onRetake, onAiKey, onConfirmDelete, onRefresh }: {
+  meal: DashboardMeal | null; record: MealListRow | null; refreshingError: boolean; hasKey: boolean | null; pauseReason: string | null; running: boolean;
+  photoUri: string | null; photoCount: number; consentMatches: boolean; features: FeatureAvailability; onBack: () => void; onRetry: () => Promise<void>; onRetake: () => void;
   onAiKey: () => void; onConfirmDelete: () => Promise<boolean>; onRefresh: () => void;
 }) {
   const { colors, reduceMotion } = useMoonlight();
@@ -100,7 +100,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     <Icon name="chevron" color={opts.danger ? colors.error : colors.ink} />
   </Pressable>;
   const retake = suggestsRetake(view) && !processing;
-  const primary = failed
+  const primary = !failed && action === 'retry'
+    ? { icon: 'retry' as const, label: '继续识别这份餐食', text: '继续识别', run: () => setConfirm('retry') }
+    : failed
     ? { icon: action === 'retry' ? 'retry' as const : action === 'retake' ? 'camera' as const : 'settings' as const,
       label: action === 'retry' ? '重新识别这份餐食' : action === 'retake' ? '重新拍摄餐食照片' : '打开AI与Key', text: action === 'retry' ? '重试' : action === 'retake' ? '重拍' : '去设置',
       run: action === 'retry' ? () => setConfirm('retry') : action === 'retake' ? onRetake : onAiKey }
@@ -134,6 +136,10 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           </Text>
           {meal?.nutrition && view.headline === null ? <Text style={body}>{estimate.unit}</Text> : null}
           <Text style={[note, s.center]}>{missing ? '记录可能已被删除' : failed ? `${errorCopy(record?.last_error_class)} · ${view.detail}` : view.headline === null ? `${estimate.range} · ${view.detail}` : view.detail}</Text>
+          {record && ['queued', 'retry_wait'].includes(record.job_state) ? <Text style={[note, s.center]}>{record.consent_state === 'delivery_uncertain'
+            ? '上次请求可能已送达，继续识别可能重复收费，请重新确认。'
+            : record.consent_state !== 'granted' || !consentMatches ? '这张照片尚未确认当前 Key 的费用，不会自动发送。'
+              : record.remaining_requests === 0 ? '已用完允许的请求次数，请重新确认。' : '已确认费用，等待符合条件时识别。'}</Text> : null}
           {view.kind === 'recognized' || view.kind === 'estimated' || view.kind === 'partial' ? <Text style={note}>{title}</Text> : null}
           {when ? <Text style={[note, source.warn && { color: colors.warning }]}>{when} · {source.label}</Text> : null}
           {actionError ? <Text accessibilityRole="alert" style={[note, { color: colors.error }]}>{actionError}</Text> : null}
@@ -186,7 +192,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       ]} />
     <ConfirmDialog visible={confirm === 'retry'} title="重新识别这份餐食？" busy={busy} cancelLabel="暂不重试" confirmLabel="重新识别"
       onCancel={() => setConfirm(null)} onConfirm={doRetry}
-      paragraphs={['照片已保留。重新识别会调用一次 DeepSeek，可能产生费用，由你的 DeepSeek 账户承担。', '选「暂不重试」不会发出任何请求。']} />
+      paragraphs={['仅发送这一餐的 1 张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。', '如果之前的请求已送达但未收到结果，再次发送可能重复收费。', '选「暂不重试」不会保存授权，也不会发出请求。']} />
     <Modal visible={original} animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setOriginal(false)}>
       <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: inset.top, paddingBottom: inset.bottom }}>
         <View style={{ paddingHorizontal: 20 }}><GlassIconButton icon="close" label="关闭完整照片" onPress={() => setOriginal(false)} /></View>

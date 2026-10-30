@@ -1,3 +1,6 @@
+import { initializeDeepSeekTransport } from '../infrastructure/deepseek/transportGate.ts';
+import { readNativeConfiguration, nativeApplicationId } from '../../modules/native-config/index.ts';
+import { createRecoveryCoordinator } from '../application/recoveryCoordinator.ts';
 /**
  * 组合根：把 Expo 原生实现注入应用层。仅在 App 运行时使用，单测不加载本文件。
  */
@@ -11,6 +14,8 @@ import { expoFileOps } from '../infrastructure/photos/expoFileOps.ts';
 import { prepareImageForUpload } from '../infrastructure/photos/imagePrep.ts';
 import { createApiKeyStore } from '../infrastructure/secrets/apiKeyStore.ts';
 import { expoSecureStorage } from '../infrastructure/secrets/expoSecureStorage.ts';
+
+initializeDeepSeekTransport(nativeApplicationId);
 
 export async function isOnlineNow(): Promise<boolean> {
   try {
@@ -26,8 +31,9 @@ export async function createAppDeps(): Promise<AppDeps> {
   const db = await openHealthDatabase();
   return {
     db,
+    recovery: createRecoveryCoordinator(db, readNativeConfiguration),
     files: expoFileOps,
-    keys: createApiKeyStore(expoSecureStorage),
+    keys: createApiKeyStore(expoSecureStorage, () => Crypto.randomUUID()),
     newId: () => Crypto.randomUUID(),
     now: () => Date.now(),
     tzOffsetMin: () => currentTzOffsetMinutes(),

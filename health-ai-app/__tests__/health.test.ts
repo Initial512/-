@@ -222,7 +222,7 @@ test('计划：不改写既有餐食、食品快照、任务、照片和安全�
   const before = await snapshot(); await confirmed(env);
   assert.deepEqual(await snapshot(), before); assert.equal(await env.deps.keys.load(), TEST_KEY);
 }));
-test('迁移：真实 SQLite v2→v3 保留原计划/餐食，幂等，无虚构档案或计划', async () => {
+test('迁移：真实 SQLite v2→v4 保留原计划/餐食，幂等，无虚构档案或计划', async () => {
   const temp = makeTempDir('health-v2-'); const path = join(temp.dir, 'v2.sqlite');
   try {
     const raw = new DatabaseSync(path); for (const migration of MIGRATIONS.filter((m) => m.version <= 2)) raw.exec(migration.sql);
@@ -231,7 +231,7 @@ test('迁移：真实 SQLite v2→v3 保留原计划/餐食，幂等，无虚构
       INSERT INTO meals VALUES('m','o',0,480,'2026-10-26',NULL,'queued',1,0,0,NULL);`); raw.close();
     const upgraded = await openNodeDb(path);
     try {
-      assert.equal(await migrate(upgraded.db), 3); assert.equal(await migrate(upgraded.db), 3);
+      assert.equal(await migrate(upgraded.db), 4); assert.equal(await migrate(upgraded.db), 4);
       assert.equal((await upgraded.db.getFirstAsync<{ n: number }>('SELECT count(*) n FROM health_profiles'))?.n, 0);
       assert.equal((await upgraded.db.getFirstAsync<{ n: number }>('SELECT count(*) n FROM nutrition_plans'))?.n, 1);
       assert.equal((await upgraded.db.getFirstAsync<{ id: string }>('SELECT id FROM meals'))?.id, 'm');

@@ -23,3 +23,7 @@ credentials.json
 /backups/
 /exports/
 .DS_Store
+
+# Local Expo Android module source is versioned, unlike the generated root android project.
+!modules/native-config/android/
+!modules/native-config/android/**

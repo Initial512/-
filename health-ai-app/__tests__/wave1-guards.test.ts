@@ -67,10 +67,10 @@ test('内部版隔离：调试功能不再用 __DEV__ 判断，危险操作在�
   assert.match(src('App.tsx'), /case 'internal':\n\s+screen = isInternalBuild\(\)/);
 });
 
-test('第一波不读 EXIF、不改数据库结构、产品里没有示例数据和占位符', () => {
+test('第一波不读 EXIF、迁移含授权 v4、产品里没有示例数据和占位符', () => {
   assert.match(src('App.tsx'), /exif: false/);
   const migrations = src('src/infrastructure/persistence/migrations.ts');
-  assert.equal((migrations.match(/version: \d+/g) ?? []).length, 3, '迁移仍是 v1–v3');
+  assert.equal((migrations.match(/version: \d+/g) ?? []).length, 4, '迁移追加至 v4');
   for (const f of sources) {
     assert.doesNotMatch(code(f.text), /示例数据|〔|〕/, f.path);
     assert.doesNotMatch(code(f.text), /今日日报|趋势页|记录体重|改份量/, `${f.path}：没上线的功能没有入口文案`);

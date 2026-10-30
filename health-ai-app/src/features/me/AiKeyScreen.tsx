@@ -20,6 +20,7 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
   const t = useTextStyles();
   const { colors } = useMoonlight();
   const [status, setStatus] = useState<KeyState | null>(null);
+  const [statusError, setStatusError] = useState(false);
   const [pending, setPending] = useState(0);
   const [input, setInput] = useState('');
   const [replacing, setReplacing] = useState(false);
@@ -30,10 +31,12 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
   const [leak, setLeak] = useState<string | null>(null);
   const tapLock = useRef(false);
   const [tick, setTick] = useState(0);
-  const reload = useCallback(() => setTick((n) => n + 1), []);
+  const reload = useCallback(() => { setStatus(null); setStatusError(false); setTick((n) => n + 1); }, []);
   useEffect(() => {
     let active = true;
-    void Promise.all([readKeyStatus(deps), prepareRetest(deps)]).then(([s, p]) => { if (active) { setStatus(s); setPending(p.pending); } });
+    void Promise.all([readKeyStatus(deps), prepareRetest(deps)])
+      .then(([s, p]) => { if (active) { setStatus(s); setPending(p.pending); } })
+      .catch(() => { if (active) setStatusError(true); });
     return () => { active = false; };
   }, [deps, tick]);
 
@@ -46,16 +49,17 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
       const p = await prepareKeySetup(deps, input);
       if (!p.ok) { setMessage({ text: p.reason, tone: 'error' }); return; }
       setDialog({ kind: 'test', input, pending: p.pending, replacing: p.replacing });
-    } finally { tapLock.current = false; }
+    } catch { setMessage({ text: '无法读取 AI 状态，请重试。', tone: 'error' }); } finally { tapLock.current = false; }
   };
   const askRetest = async () => {
     if (tapLock.current || busy) return;
     tapLock.current = true;
-    try { setMessage(null); const p = await prepareRetest(deps); setDialog({ kind: 'retest', pending: p.pending }); } finally { tapLock.current = false; }
+    try { setMessage(null); const p = await prepareRetest(deps); setDialog({ kind: 'retest', pending: p.pending }); }
+    catch { setMessage({ text: '无法读取 AI 状态，请重试。', tone: 'error' }); } finally { tapLock.current = false; }
   };
   const describe = (o: KeySetupOutcome, n: number): { text: string; tone: 'normal' | 'warn' | 'error' } => {
     switch (o.kind) {
-      case 'verified': return { text: n ? `测试成功，Key 已保存。排队的 ${n} 张照片开始识别。` : '测试成功，Key 已保存。', tone: 'normal' };
+      case 'verified': return { text: n ? `测试成功，Key 已保存。未授权照片需单独确认；已授权任务可在条件满足时继续。` : '测试成功，Key 已保存。', tone: 'normal' };
       case 'rejected': return { text: `测试没有成功：${keyFailureText(o.errorClass)}。${o.keptExisting ? '原来的 Key 没有改变。' : 'Key 没有保存。'}`, tone: 'error' };
       case 'kept_existing': return { text: `测试没有成功：${keyFailureText(o.errorClass)}。原来的 Key 没有改变，新 Key 没有保存。`, tone: 'warn' };
       case 'saved_unverified': return { text: `测试没有成功：${keyFailureText(o.errorClass)}。`, tone: 'warn' };
@@ -91,6 +95,10 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
   const tag = kind === 'verified' ? <StatusTag tone="ok" label="已验证" /> : kind === 'none' ? null
     : <StatusTag tone="warn" label={kind === 'paused' ? '已暂停' : kind === 'legacy' ? '未测试' : '未验证'} />;
   const testDialog = dialog?.kind === 'test' || dialog?.kind === 'retest' ? dialog : null;
+  if (!status) return <PageScaffold title="AI 与 Key" onBack={onBack}>
+    <Text style={t.note}>{statusError ? 'AI 状态读取失败。' : '正在读取 AI 状态…'}</Text>
+    {statusError ? <PillButton label="重新读取" onPress={reload} /> : null}
+  </PageScaffold>;
   return <PageScaffold title="AI 与 Key" onBack={onBack}>
     <Text style={t.note}>拍照识别时，照片会直接发给 DeepSeek。费用由你的 DeepSeek 账户承担。</Text>
     <SectionTitle>DeepSeek API Key</SectionTitle>
@@ -104,7 +112,7 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
     {kind === 'unverified' ? <Callout tone="warn" title={`测试没有成功${lastFailure ? `：${keyFailureText(lastFailure)}` : ''}。`}
       body={`Key 已保存，但还没用真实请求验证。${pending ? `排队的 ${pending} 张照片不会开始识别。` : ''}`} /> : null}
     {kind === 'paused' ? <Callout tone="warn" title="识别已暂停。" body={`原因：${keyFailureText((status?.pauseReason ?? 'unknown') as ErrorClass)}。请重新测试，或替换 Key。`} /> : null}
-    {kind === 'legacy' ? <Callout body="这个 Key 是旧版本保存的，还没有测试记录；识别照常进行。可以测试一次确认它能用。" /> : null}
+    {kind === 'legacy' ? <Callout body="这个 Key 是旧版本保存的，需要重新测试后才能识别。旧照片需单独确认费用。" /> : null}
     {message ? <View accessibilityLiveRegion="polite"><Callout tone={message.tone} body={message.text} /></View> : null}
     {showInput ? <View style={{ gap: 8 }}>
       <Text style={t.note}>{replacing ? '新的 API Key' : 'API Key'}</Text>
@@ -113,7 +121,7 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
         accessibilityLabel="DeepSeek API Key 输入框" editable={!busy}
         style={{ minHeight: 52, borderRadius: 16, borderWidth: 1, borderColor: colors.rule, backgroundColor: colors.tint, color: colors.ink, paddingHorizontal: 16, fontSize: 16 }} />
       <Text style={t.note}>Key 存在系统安全存储里，不进数据库、日志和备份。</Text>
-      {pending ? <Text style={[t.note, { color: colors.warning }]}>有 {pending} 张照片在排队。测试成功后，它们会开始识别，可能产生费用。</Text> : null}
+      {pending ? <Text style={[t.note, { color: colors.warning }]}>有 {pending} 张照片待识别。测试 Key 不会授权这些照片。</Text> : null}
       <PillButton variant="primary" label="测试并保存" disabled={!input.trim()} busy={busy} onPress={() => { void askTest(); }} />
       <Text style={t.note}>测试会调用一次 DeepSeek，可能产生费用。点了会先问你。</Text>
       {replacing ? <PillButton label="取消替换" disabled={busy} onPress={() => { setReplacing(false); setInput(''); }} /> : null}
@@ -132,10 +140,10 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
     </Panel>
     <Text style={t.note}>Key 无效或余额不足时，会暂停所有识别，首页也会提示。</Text>
     <ConfirmDialog visible={!!testDialog} busy={busy}
-      title={testDialog?.pending ? `测试 Key，并开始识别 ${testDialog.pending} 张照片？` : '测试这个 Key？'}
+      title="测试这个 Key？"
       paragraphs={[
         '先用一张内置测试图调用一次 DeepSeek。这次测试也可能产生费用。',
-        testDialog?.pending ? `测试成功后，排队的 ${testDialog.pending} 张照片会开始识别。每张都会产生调用费用，由你的 DeepSeek 账户承担。` : null,
+        testDialog?.pending ? `${testDialog.pending} 张待识别照片不会因此获得费用授权；请在各餐食详情中确认。` : null,
         testDialog?.kind === 'test' ? `选「取消」不会发出任何请求，${testDialog.replacing ? '原来的 Key 不变' : 'Key 不保存'}，照片继续排队。` : '选「取消」不会发出任何请求，照片继续排队。',
       ]}
       cancelLabel="取消" confirmLabel="同意并测试" onCancel={() => setDialog(null)} onConfirm={() => { void agree(); }} />

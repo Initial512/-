@@ -15,20 +15,24 @@ import {
   failJob,
   getKeyPauseReason,
   markPhotoMissing,
+  markDeliveryUncertain,
+  reserveRequest,
   recoverInterruptedJobs,
   setKeyPauseReason,
   type ClaimedJob,
 } from '../infrastructure/persistence/mealRepository.ts';
 import type { AppDeps } from './deps.ts';
+import { withKeyGate } from './keyGate.ts';
 
 export interface RunOptions {
+  trigger?: string;
   signal?: AbortSignal;
   jsonMode?: boolean;
   timeoutMs?: number;
   maxJobs?: number;
 }
 
-export type RunStopReason = 'done' | 'no_key' | 'key_paused' | 'offline' | 'cancelled' | 'network_error' | 'busy';
+export type RunStopReason = 'done' | 'no_key' | 'key_paused' | 'offline' | 'cancelled' | 'network_error' | 'busy' | 'configuration_unknown';
 
 export interface RunSummary {
   stopReason: RunStopReason;
@@ -41,10 +45,34 @@ export interface RunSummary {
 type JobOutcome = { kind: 'completed' | 'failed' | 'discarded'; errorClass?: ErrorClass; pauseKey?: boolean };
 
 let activeRun: Promise<RunSummary> | null = null;
+let rerunRequested = false;
+
+/** 同一 JS 进程中已有识别请求时，界面重建不能把它当成进程中断。 */
+export function isQueueRunActive(): boolean {
+  return activeRun !== null;
+}
 
 export function runPendingJobs(deps: AppDeps, opts: RunOptions = {}): Promise<RunSummary> {
-  if (activeRun) return activeRun.then(() => ({ ...emptySummary(), stopReason: 'busy' as const }));
-  activeRun = doRun(deps, opts).finally(() => {
+  if (activeRun) { rerunRequested = true; return activeRun; }
+  activeRun = (async () => {
+    const total = emptySummary();
+    const permit = deps.recovery ? await deps.recovery.permit(opts.trigger ?? 'automatic') : { check: async () => true };
+    if (!permit) return { ...total, stopReason: 'configuration_unknown' as const };
+    do {
+      rerunRequested = false;
+      const round = await doRun(deps, opts, permit.check);
+      total.processed += round.processed;
+      total.completed += round.completed;
+      total.failed += round.failed;
+      total.discarded += round.discarded;
+      total.stopReason = round.stopReason;
+      if (opts.signal?.aborted) break;
+      // 运行中出现的新触发保留一次补跑机会，即使上一轮因网络/暂停提前退出。
+      if (round.stopReason !== 'done') { if (rerunRequested) continue; break; }
+      if (round.processed >= (opts.maxJobs ?? 10)) rerunRequested = true;
+    } while (rerunRequested);
+    return total;
+  })().finally(() => {
     activeRun = null;
   });
   return activeRun;
@@ -54,24 +82,30 @@ function emptySummary(): RunSummary {
   return { stopReason: 'done', processed: 0, completed: 0, failed: 0, discarded: 0 };
 }
 
-async function doRun(deps: AppDeps, opts: RunOptions): Promise<RunSummary> {
+async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => Promise<boolean>): Promise<RunSummary> {
   const s = emptySummary();
   const recovered = await recoverInterruptedJobs(deps.db, deps.now(), PROCESSING_LEASE_MS);
   if (recovered > 0) logger.warn('jobs.recovered_interrupted', { count: recovered });
 
+  const instance = await deps.keys.verifiedInstance();
   const apiKey = await deps.keys.load();
   if (!apiKey) return { ...s, stopReason: 'no_key' };
   const paused = await getKeyPauseReason(deps.db);
   if (paused) return { ...s, stopReason: 'key_paused' };
+  if (!instance || await deps.keys.verifiedInstance() !== instance) return { ...s, stopReason: 'key_paused' };
   if (!(await deps.isOnline())) return { ...s, stopReason: 'offline' };
 
   const maxJobs = opts.maxJobs ?? 10;
   while (s.processed < maxJobs) {
     if (opts.signal?.aborted) return { ...s, stopReason: 'cancelled' };
-    const job = await claimNextJob(deps.db, deps.now());
+    if (!(await checkConfiguration())) return { ...s, stopReason: 'configuration_unknown' };
+    const online = await deps.isOnline();
+    if (!online) return { ...s, stopReason: 'offline' };
+    const job = await withKeyGate(() => claimNextJob(deps.db, deps.now(), instance, online, async () =>
+      await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey));
     if (!job) break;
     s.processed += 1;
-    const out = await processJob(deps, job, apiKey, opts);
+    const out = await processJob(deps, job, apiKey, instance, opts, checkConfiguration);
     if (out.kind === 'completed') s.completed += 1;
     else if (out.kind === 'failed') s.failed += 1;
     else s.discarded += 1;
@@ -128,7 +162,7 @@ async function fail(
   return { kind: 'failed', errorClass, pauseKey: decision.pauseKey };
 }
 
-async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, opts: RunOptions): Promise<JobOutcome> {
+async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instance: string, opts: RunOptions, configurationCheck: () => Promise<boolean>): Promise<JobOutcome> {
   if (!(await deps.files.exists(job.relativePath))) {
     await markPhotoMissing(deps.db, job.photoId);
     return fail(deps, job, 'photo_missing', '本地照片文件不存在');
@@ -152,6 +186,19 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, opts: 
     return fail(deps, job, 'photo_unreadable', e instanceof Error ? e.message : '请求构造失败');
   }
 
+  return withKeyGate(async () => {
+  if (!(await configurationCheck())) return fail(deps, job, 'cancelled', '配置状态未确认，未发送请求');
+  if (opts.signal?.aborted || !(await reserveRequest(deps.db, job.jobId, instance, deps.now(), true, async () =>
+    !opts.signal?.aborted && await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey))) {
+    return fail(deps, job, 'cancelled', '未发送请求：授权或运行条件已变化');
+  }
+  if (!(await configurationCheck())) {
+    await deps.db.transaction(async (tx) => {
+      const released = await tx.runAsync("UPDATE job_request_attempts SET outcome='not_sent', finished_at=? WHERE job_id=? AND outcome='reserved'", [deps.now(), job.jobId]);
+      if (released.changes) await tx.runAsync('UPDATE job_cost_consents SET remaining_requests=MIN(allowed_requests,remaining_requests+1) WHERE job_id=?', [job.jobId]);
+    });
+    return fail(deps, job, 'cancelled', '配置发生变化，未发送请求');
+  }
   logger.info('deepseek.request', { jobId: job.jobId, attempt: job.attempts, b64Chars: base64.length, promptVersion: PROMPT_VERSION });
   const res = await callDeepSeekChat({
     apiKey,
@@ -163,6 +210,10 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, opts: 
   });
 
   if (!res.ok) {
+    if (res.httpStatus === null) {
+      await markDeliveryUncertain(deps.db, job.jobId, deps.now(), res.errorClass);
+      return { kind: 'failed', errorClass: res.errorClass };
+    }
     return fail(deps, job, res.errorClass, res.message, { httpStatus: res.httpStatus, latencyMs: res.latencyMs });
   }
 
@@ -204,4 +255,5 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, opts: 
     return { kind: 'discarded' };
   }
   return { kind: 'completed' };
+  });
 }

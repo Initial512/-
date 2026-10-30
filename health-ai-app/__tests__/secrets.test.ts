@@ -25,7 +25,8 @@ describe('API Key 存储（BYOK）', () => {
     const replacement = 'sk-replaced999999999999999999999999';
     await store.save(replacement);
     assert.equal(await store.load(), replacement);
-    assert.equal(storage.dump().size, 1, '替换不应遗留旧值');
+    assert.equal(storage.dump().size, 2, '替换后只保存当前 Key 和随机实例');
+    assert.equal(await store.verifiedInstance(), null, '替换后不会继承验证');
 
     await store.remove();
     assert.equal(await store.load(), null);

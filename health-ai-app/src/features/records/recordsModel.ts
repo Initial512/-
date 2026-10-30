@@ -15,7 +15,7 @@ export interface RecordRow {
   names: string[];
 }
 
-export function buildRecordRows(meals: DashboardMeal[], ctx: { hasKey: boolean; keyPaused: boolean }): RecordRow[] {
+export function buildRecordRows(meals: DashboardMeal[], ctx: { hasKey: boolean | null; keyPaused: boolean }): RecordRow[] {
   return [...meals].sort((a, b) => a.capturedAt - b.capturedAt).map((m) => ({
     id: m.id,
     time: formatClock(m.capturedAt, m.tzOffset),

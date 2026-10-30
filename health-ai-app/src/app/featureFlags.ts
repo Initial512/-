@@ -72,9 +72,9 @@ export function mealMenuItems(f: FeatureAvailability, photoAvailable: boolean): 
 }
 
 /** 首页条件行：「今日日报」只在日报可用且当天已生成时出现（K4）。 */
-export function homeConditionRows(f: FeatureAvailability, s: { hasKey: boolean; keyPaused: boolean; todayReportReady: boolean }): ('dailyReport' | 'aiSetup')[] {
+export function homeConditionRows(f: FeatureAvailability, s: { hasKey: boolean | null; keyPaused: boolean; todayReportReady: boolean }): ('dailyReport' | 'aiSetup')[] {
   return [
     ...(f.dailyReport && s.todayReportReady ? ['dailyReport' as const] : []),
-    ...(!s.hasKey || s.keyPaused ? ['aiSetup' as const] : []),
+    ...(s.hasKey !== null && (!s.hasKey || s.keyPaused) ? ['aiSetup' as const] : []),
   ];
 }
