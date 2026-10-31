@@ -1,7 +1,8 @@
+import { emptyProfileDetails, validateProfileDetails, localDateKey, ageOn, BODY_METRIC_VERSION, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { assessHealth, emptyHealthInput, METHOD_VERSION, reviewStatus, type HealthInput, type PlanEstimate } from '../../domain/health/nutritionPlan.ts';
 import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
 
-export interface HealthProfile { revision: number; input: HealthInput; eligibility: string; updatedAt: number }
+export interface HealthProfile { details?: ProfileDetails; revision: number; input: HealthInput; eligibility: string; updatedAt: number }
 export interface StoredPlan {
   id: string; confirmed_at: number | null; effective_at: number; created_at: number | null;
   kcal_target: number; protein_g: number; fat_g: number; carbs_g: number; method_version: string;
@@ -25,7 +26,16 @@ async function readProfile(tx: SqlExecutor): Promise<HealthProfile | null> {
   let input: HealthInput;
   try { input = JSON.parse(row.input_json) as HealthInput; if (assessHealth(input).kind === 'invalid') throw new Error(); }
   catch { throw new PlanningError('corrupt'); }
-  return { revision: row.revision, input, eligibility: row.eligibility_status, updatedAt: row.updated_at };
+  let details = emptyProfileDetails();
+  const extra = await tx.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key='health_profile_details_v1'");
+  if (extra) {
+    try {
+      const saved = JSON.parse(extra.value);
+      if (saved.profileRevision === row.revision && validateProfileDetails({ ...saved.details, birthDate: null }, input, row.updated_at) &&
+          (saved.details.birthDate === null || ageOn(saved.details.birthDate, saved.ageAsOfDate ?? localDateKey(row.updated_at)) === (input.age ?? 0))) details = saved.details;
+    } catch { /* Invalid supplemental metadata is not used to fabricate a birthday or body metric. */ }
+  }
+  return { revision: row.revision, input, eligibility: row.eligibility_status, updatedAt: row.updated_at, details };
 }
 async function latestPlan(tx: SqlExecutor): Promise<StoredPlan | null> {
   return tx.getFirstAsync<StoredPlan>('SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY version DESC,confirmed_at DESC,id DESC LIMIT 1');
@@ -52,25 +62,30 @@ export async function skipHealthOnboarding(db: SqlDatabase): Promise<void> {
 }
 
 /** Invalid values are rejected; missing values can be saved as an explicit incomplete profile. */
-export async function saveHealthProfile(db: SqlDatabase, input: HealthInput, expectedRevision: number | null, now: number): Promise<HealthProfile> {
+export async function saveHealthProfile(db: SqlDatabase, input: HealthInput, expectedRevision: number | null, now: number, details?: ProfileDetails): Promise<HealthProfile> {
   safeTime(now);
   // Store only the declared fields, never arbitrary caller payloads.
   const clean = Object.fromEntries(Object.keys(emptyHealthInput()).map((k) => [k, input[k as keyof HealthInput]])) as unknown as HealthInput;
+  const extra: ProfileDetails | undefined = details ? { birthDate: details.birthDate, exerciseFrequency: details.exerciseFrequency, measuredBodyFatPercent: details.measuredBodyFatPercent } : undefined;
   const assessment = assessHealth(clean);
-  if (assessment.kind === 'invalid') throw new PlanningError('invalid');
+  if (assessment.kind === 'invalid' || (extra && !validateProfileDetails(extra, clean, now))) throw new PlanningError('invalid');
   let saved!: HealthProfile;
   await db.transaction(async (tx) => {
     const old = await readProfile(tx);
     if ((old?.revision ?? null) !== expectedRevision) throw new PlanningError('stale');
     if (old && now < old.updatedAt) throw new PlanningError('clock');
     const json = JSON.stringify(clean);
-    if (old && JSON.stringify(old.input) === json) { saved = old; return; }
+    if (old && JSON.stringify(old.input) === json && (!extra || JSON.stringify(old.details) === JSON.stringify(extra))) { saved = old; return; }
     const revision = (old?.revision ?? 0) + 1;
     await tx.runAsync(`INSERT INTO health_profiles(id,revision,input_json,eligibility_status,updated_at) VALUES('local',?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,input_json=excluded.input_json,eligibility_status=excluded.eligibility_status,updated_at=excluded.updated_at`,
     [revision, json, assessment.kind, now]);
     await tx.runAsync("INSERT INTO app_settings(key,value) VALUES('health_onboarding_seen','1') ON CONFLICT(key) DO UPDATE SET value='1'");
-    saved = { revision, input: clean, eligibility: assessment.kind, updatedAt: now };
+    const nextDetails = extra ?? old?.details ?? emptyProfileDetails();
+    if (!validateProfileDetails(nextDetails, clean, now)) throw new PlanningError('invalid');
+    await tx.runAsync("INSERT INTO app_settings(key,value) VALUES('health_profile_details_v1',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      [JSON.stringify({ profileRevision: revision, details: nextDetails, ageAsOfDate: localDateKey(now), bodyMetricVersion: BODY_METRIC_VERSION })]);
+    saved = { revision, input: clean, eligibility: assessment.kind, updatedAt: now, details: nextDetails };
   });
   return saved;
 }
@@ -95,6 +110,7 @@ export async function prepareNutritionPlan(db: SqlDatabase, id: string, revision
     if (existing) { result = existing; return; }
     const profile = await readProfile(tx);
     if (!profile || profile.revision !== revision) throw new PlanningError('stale');
+    if (profile.details?.birthDate && ageOn(profile.details.birthDate, localDateKey(now)) !== (profile.input.age ?? 0)) throw new PlanningError('stale');
     if (now < profile.updatedAt) throw new PlanningError('clock');
     const assessment = assessHealth(profile.input);
     if (assessment.kind !== 'eligible') throw new PlanningError(assessment.kind);
@@ -121,6 +137,7 @@ export async function confirmNutritionPlan(db: SqlDatabase, id: string, now: num
     if (draft.confirmed_at !== null) { result = draft; return; }
     const profile = await readProfile(tx);
     if (!profile || profile.revision !== draft.profile_revision || profile.eligibility !== 'eligible') throw new PlanningError('stale');
+    if (profile.details?.birthDate && ageOn(profile.details.birthDate, localDateKey(now)) !== (profile.input.age ?? 0)) throw new PlanningError('stale');
     if (JSON.stringify(profile.input) !== draft.input_json) throw new PlanningError('stale');
     estimateFromPlan(draft);
     const previous = await latestPlan(tx);

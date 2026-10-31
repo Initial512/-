@@ -19,7 +19,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_INTERNAL_BUILD": "false"
+        "EXPO_PUBLIC_INTERNAL_BUILD": "false",
+        "APP_VARIANT": "preview"
       }
     },
     "native-test": {

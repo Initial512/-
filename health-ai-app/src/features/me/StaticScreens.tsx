@@ -1,3 +1,5 @@
+import { ProfileSummary } from '../health/ProfileSummary.tsx';
+import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
 import { StyleSheet, Text, View } from 'react-native';
 import { APP_VERSION, ANDROID_VERSION_CODE } from '../../app/version.ts';
 import type { MeRow } from '../../app/featureFlags.ts';
@@ -41,15 +43,17 @@ export function PrivacyScreen({ onBack }: { onBack: () => void }) {
 const KEY_STATUS_TEXT: Record<KeyStatusKind | 'loading' | 'error', string> = { none: '未设置', verified: '已验证', unverified: '未验证', legacy: '未测试', paused: '已暂停', loading: '读取中', error: '读取失败' };
 
 /** M1 我的（W1-10）：整页；没做好的行不显示。 */
-export function MeScreen({ rows, keyStatus, onBack, onOpen }: { rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error'; onBack: () => void; onOpen: (row: MeRow) => void }) {
+export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile, onBack, onOpen }: { rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error'; planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onBack: () => void; onOpen: (row: MeRow) => void }) {
   const t = useTextStyles();
   const { reducedGlass, setReducedGlass } = useMoonlight();
   const label: Record<MeRow, string> = { aiKey: 'AI 与 Key', health: '健康档案与目标', reminders: '提醒与时间规则', data: '数据与隐私', privacy: '隐私说明', help: '使用帮助', internal: '内部诊断' };
+  const settingsRows=rows.filter((row)=>row!=='health');
   const icon = { aiKey: 'key', health: 'person', reminders: 'calendar', data: 'shield', privacy: 'shield', help: 'details', internal: 'settings' } as const;
   return <PageScaffold title="我的" onBack={onBack}>
     <Callout body="没有账号。档案、餐食和照片都存在这台手机里。" />
+    <ProfileSummary state={planning} now={now} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
     <Panel>
-      {rows.map((r, i) => <SettingsRow key={r} icon={icon[r]} label={label[r]} last={i === rows.length - 1}
+      {settingsRows.map((r, i) => <SettingsRow key={r} icon={icon[r]} label={label[r]} last={i === settingsRows.length - 1}
         value={r === 'aiKey' ? KEY_STATUS_TEXT[keyStatus] : r === 'internal' ? '内部测试版' : null} onPress={() => onOpen(r)} />)}
     </Panel>
     <Panel><SwitchRow label="减少透明效果" detail="只在这次打开 App 时有效" value={reducedGlass} onValueChange={setReducedGlass} last /></Panel>

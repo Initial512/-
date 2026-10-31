@@ -23,8 +23,8 @@ node_modules/
 .screenshots/
 
 # EAS resolves ignore rules at the Git repository root in this monorepo.
-**/android/
-**/ios/
+/health-ai-app/android/
+/health-ai-app/ios/
 **/dist/
 **/npm-debug.log*
 **/__tests__/

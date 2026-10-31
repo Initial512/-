@@ -190,12 +190,12 @@ test('时间显示：按记录自己的时区，统计日日期运算', () => {
   assert.equal(timeSourceLabel(null).label, '记录时间');
 });
 
-test('版本号：app.json、package.json 和 version.ts 一致（0.2.0 / 5）', () => {
+test('版本号：app.json、package.json 和 version.ts 一致（0.2.1 / 6）', () => {
   const root = join(import.meta.dirname, '..');
   const app = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8')) as { expo: { version: string; android: { versionCode: number } } };
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string };
-  assert.equal(APP_VERSION, '0.2.0');
-  assert.equal(ANDROID_VERSION_CODE, 5);
+  assert.equal(APP_VERSION, '0.2.1');
+  assert.equal(ANDROID_VERSION_CODE, 6);
   assert.equal(app.expo.version, APP_VERSION);
   assert.equal(app.expo.android.versionCode, ANDROID_VERSION_CODE);
   assert.equal(pkg.version, APP_VERSION);
