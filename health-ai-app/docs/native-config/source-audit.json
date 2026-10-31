@@ -1,0 +1,79 @@
+{
+  "date": "2026-10-30",
+  "files": [
+    {
+      "path": "modules/native-config/android/build.gradle",
+      "bytes": 242,
+      "sha256": "7e99fb4a0ac801c630d0c8b64259abe992836a780fcd27b1c09a2897da70f895"
+    },
+    {
+      "path": "modules/native-config/android/src/main/AndroidManifest.xml",
+      "bytes": 72,
+      "sha256": "343d5be1ac17cdd45d1a2f2ddc616c509290e655869125a9422a96d88aa66066"
+    },
+    {
+      "path": "modules/native-config/android/src/main/java/expo/modules/nativeconfig/NativeConfigModule.kt",
+      "bytes": 468,
+      "sha256": "4dfa74d8f0623fffaf1272b741133e54c58d3833d799a67176cf3b9763cb1f77"
+    },
+    {
+      "path": "modules/native-config/android/src/main/java/expo/modules/nativeconfig/NativeConfigPackage.kt",
+      "bytes": 1203,
+      "sha256": "8380ca4006c3d6da5dae4f0b499f7a2a48d267b02ee192d04307c32687a90c82"
+    },
+    {
+      "path": "modules/native-config/android/src/main/java/expo/modules/nativeconfig/NativeConfigState.kt",
+      "bytes": 3123,
+      "sha256": "9277ceaa3bcb0a1063f91b548c23b71404003485abca0329e89caf0544333441"
+    },
+    {
+      "path": "modules/native-config/expo-module.config.json",
+      "bytes": 97,
+      "sha256": "85c230d2a3995c74f3cfe35455faeb107eeee0f201eaf422c5884687bedcc8df"
+    },
+    {
+      "path": "modules/native-config/index.ts",
+      "bytes": 428,
+      "sha256": "797270469293126a6c5ee50ffbfa4352369d5c6762b3f2b950a83da228267c2f"
+    },
+    {
+      "path": "modules/native-config/package.json",
+      "bytes": 87,
+      "sha256": "55ce54f17337c3a57e10de3d6d81b00a0b3261467e6a7a3420ad8fc20a08f8da"
+    },
+    {
+      "path": "src/infrastructure/config/nativeConfig.ts",
+      "bytes": 2134,
+      "sha256": "0d13c1a6b32212a16b77ab0e5a467ae34126dd11c5676f2c4673549c83a8d4cb"
+    },
+    {
+      "path": "src/application/recoveryCoordinator.ts",
+      "bytes": 2976,
+      "sha256": "627cf6a849366cba85519ca8b9c81a3a1a3f3f99803d233b7f38f14696a1d81e"
+    }
+  ],
+  "autolinking": [
+    {
+      "packageName": "@ai-health/native-config",
+      "projects": [
+        {
+          "name": "ai-health-native-config",
+          "sourceDir": "/Users/initial512/Desktop/AI健康APP/health-ai-app/modules/native-config/android",
+          "modules": [
+            {
+              "classifier": "expo.modules.nativeconfig.NativeConfigModule",
+              "name": null
+            }
+          ],
+          "services": [],
+          "packages": [
+            "expo.modules.nativeconfig.NativeConfigPackage"
+          ]
+        }
+      ],
+      "packageVersion": "0.1.0"
+    }
+  ],
+  "compiled_artifacts": [],
+  "native_compilation": "NOT_VERIFIED: Android SDK / Gradle toolchain unavailable; no APK build executed"
+}

@@ -1,0 +1,18 @@
+{
+  "id": "256fb26b-e461-4b32-abd6-7040a289c1ae",
+  "status": "FINISHED",
+  "platform": "ANDROID",
+  "buildProfile": "native-test",
+  "appIdentifier": "com.aihealth.mvp.nativeconfigtest",
+  "appVersion": "0.2.0",
+  "appBuildVersion": "5",
+  "createdAt": "2026-10-30T05:12:15.387Z",
+  "completedAt": "2026-10-30T05:22:04.358Z",
+  "message": "Isolated native configuration test; source 7062ee7d5c19e655b6d93518387a8d429f42243e; mock-only; no INTERNET",
+  "artifacts": {
+    "buildUrl": "https://expo.dev/artifacts/eas/rLqbJwHeA4GjOWE5AnfWTzlOclbAAQOX1xzoDpYbWNQ.apk",
+    "applicationArchiveUrl": "https://expo.dev/artifacts/eas/rLqbJwHeA4GjOWE5AnfWTzlOclbAAQOX1xzoDpYbWNQ.apk"
+  },
+  "sourceGitSha": "7062ee7d5c19e655b6d93518387a8d429f42243e",
+  "serverGitSha": "NOT_VERIFIED (EAS_NO_VCS)"
+}

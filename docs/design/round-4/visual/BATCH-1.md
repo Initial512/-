@@ -2,6 +2,10 @@
 
 v1.0 · 状态：**已确认（approved，2026-10-29）**。v0.1 出稿 2026-10-28；评审记录见第 10 节。
 
+> **2026-10-29 交付复核**：下方能力表、展板中的洋红标记和“待开发”说明记录的是出稿时状态，并非当前代码状态。随后 Wave 1 已在 `round4/wave1` 实现欢迎、隐私、建档、我的及 Key 测试与费用确认的代码；仍未构建或真机验收。提醒与时间规则、数据管理、使用帮助、调用费用估算等仍未交付。最新对应以 `docs/WAVE1_IMPLEMENTATION_REPORT.md` 和 `docs/ROUND4_IMPLEMENTATION_PLAN.md` 为准。原已确认画面和标注保留，避免把历史设计稿误写成真机验收结果。
+
+> 本次展示的是仓库内已有的 Chrome 渲染图；重新启动本机无头 Chrome 时进程退出（代码 134），未能重新出图，也未覆盖现有图。它们是设计稿浏览器截图，不是 Android 真机截图。
+
 稿件：`batch-1.html`（浏览器打开）。渲染图在 `renders/`：三张总览 `b1-board-onboarding.png`、`b1-board-mine.png`、`b1-board-states.png`，以及 12 张单屏 `b1-*.png`（单屏不带标注，是产品本来的样子）。渲染图不进 Git，重新出图：`sh render.sh batch-1`。
 
 依据（按优先级）：`../IA_INTERACTION_SPEC.md` v0.2 → `../wireframes.html` → `VISUAL_SPEC.md` → `docs/DESIGN.md` v0.5 → 已确认三页稿 → C「月白」最终参考图。没有用任何已清理或未采用的方案。

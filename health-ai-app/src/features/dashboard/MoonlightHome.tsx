@@ -1,4 +1,6 @@
-import { useRef, useState, type ComponentRef } from 'react';
+import { createPhotoSourceController, type PhotoSource } from '../meals/photoSourceFlow.ts';
+import { PillButton } from '../../ui/moonlight/Page.tsx';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DashboardState } from './dashboardState.ts';
@@ -14,11 +16,11 @@ import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 
 /**
  * H1 首页（Round 4）。W1-04（F-02）：内容区和底部 dock 分两段，dock 独立占位、不悬浮在内容上；
- * W1-05（A2）：体重上线前 dock 只有拍照（居中）和记录，左边位置留空、不能点、没有读屏焦点。
+ * CR-HOME-NAV-01：独立圆形记录 / 照片来源 / 我的；不覆盖内容，不用全宽触控背景。
  */
-export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason, features, onCamera, onRecords, onMe, onAiKey, onHealth, onRefresh, onOpenMeal, toUri, planning }: {
+export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason, features, onPickSource, onRecords, onMe, onAiKey, onHealth, onRefresh, onOpenMeal, toUri, planning }: {
   state: DashboardState; online: boolean | null; hasKey: boolean | null; keyReadError: boolean; pauseReason: string | null; features: FeatureAvailability;
-  onCamera: () => void; onRecords: () => void; onMe: () => void; onAiKey: () => void; onHealth: () => void; onRefresh: () => void;
+  onPickSource: (source: PhotoSource) => void | Promise<void>; onRecords: () => void; onMe: () => void; onAiKey: () => void; onHealth: () => void; onRefresh: () => void;
   onOpenMeal: (id: string) => void; toUri: (path: string) => string; planning: PlanningState | null;
 }) {
   const { colors, reducedGlass, setReducedGlass, rememberFocus } = useMoonlight();
@@ -26,6 +28,9 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
   const { width, height, fontScale } = useWindowDimensions();
   const inset = useSafeAreaInsets();
   const [overview, setOverview] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [sourceController] = useState(() => createPhotoSourceController(setSourceOpen));
+  useEffect(() => { if (!sourceOpen) void sourceController.flush(onPickSource); }, [sourceOpen, sourceController, onPickSource]);
   const data = state.kind === 'ready' ? state.data : null;
   const recent = data?.meals[0];
   const estimate = data ? estimateText(data.total) : null;
@@ -42,18 +47,15 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
     <Text style={[body, { flex: 1 }]}>{label}</Text><Icon name="chevron" color={colors.ink} />
   </Pressable>;
   const slots = homeDockSlots(features);
-  const dockButton = (slot: (typeof slots)[number], i: number) => {
-    // 没上线的位置只占位：不渲染按钮、不能点、读屏扫不到（K4、A2）
-    if (slot === null) return <View key={`empty-${i}`} style={s.dockSpacer} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" />;
-    if (slot === 'camera') return <GlassIconButton key="camera" testID="camera-action" icon="camera" large label="拍照记录这一餐" onPress={onCamera} />;
-    if (slot === 'records') return <GlassIconButton key="records" icon="records" label="查看饮食记录" onPress={onRecords} />;
-    return <View key="trends" style={s.dockSpacer} />; // 趋势在第 2b 波和体重一起上线
+  const dockButton = (slot: (typeof slots)[number]) => {
+    if (slot === 'camera') return <GlassIconButton key="camera" testID="camera-action" icon="camera" large label="记录这一餐，选择照片来源" opensOverlay onPress={() => sourceController.open()} />;
+    if (slot === 'records') return <GlassIconButton key="records" testID="records-action" icon="records" label="查看饮食记录" onPress={onRecords} />;
+    return <GlassIconButton key="me" testID="me-action" icon="person" label="打开我的" onPress={onMe} />;
   };
   return <MoonlightScene>
-    <View style={{ flex: 1 }} importantForAccessibility={overview ? 'no-hide-descendants' : 'auto'}>
+    <View style={{ flex: 1 }} importantForAccessibility={overview || sourceOpen ? 'no-hide-descendants' : 'auto'}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.page, { paddingTop: inset.top + 16, paddingBottom: 24 }]} keyboardShouldPersistTaps="handled">
         <View style={s.header}><Text style={note}>{data ? formatDayLabel(data.statisticsDate) : state.kind === 'loading' ? '正在读取统计日' : '统计日暂不可用'}</Text>
-          <GlassIconButton icon="person" label="打开我的" onPress={onMe} />
         </View>
         <Text accessibilityRole="header" style={[s.title, { color: colors.ink, fontFamily: 'serif' }]}>今日健康</Text>
         <Text style={body}>好好吃饭，慢慢记录。</Text>
@@ -95,12 +97,17 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
         {state.kind === 'error' ? actionRow('重新读取本机数据', onRefresh) : null}
         {keyReadError && state.kind !== 'error' ? actionRow('重新读取 AI 状态', onRefresh) : null}
       </ScrollView>
-      <View style={[s.dockArea, { paddingBottom: inset.bottom + 16 }]}>
-        <View style={[s.dock, { width: Math.min(342, width - 48), backgroundColor: colors.tint, borderColor: colors.edge }]}>
+      <View pointerEvents="box-none" style={[s.dockArea, { paddingBottom: inset.bottom + 16, paddingLeft: inset.left + 16, paddingRight: inset.right + 16 }]}>
+        <View pointerEvents="box-none" style={[s.dock, { width: Math.min(342, width - inset.left - inset.right - 32) }]}>
           {slots.map(dockButton)}
         </View>
       </View>
     </View>
+    <Sheet visible={sourceOpen} restoreFocusOnClose={!sourceController.hasSelection()} title="记录这一餐" onClose={() => sourceController.cancel()}>
+      <PillButton label="拍照" onPress={() => sourceController.choose('camera')} />
+      <PillButton label="从相册选择" onPress={() => sourceController.choose('library')} />
+      <PillButton label="取消" onPress={() => sourceController.cancel()} />
+    </Sheet>
     <Sheet visible={overview} title="今日概况" onClose={() => setOverview(false)}>
       <Text style={body}>{data ? `${formatDayLabel(data.statisticsDate)} · 每日04:00起算` : '本机数据暂不可用'}</Text>
       <Text style={body}>{data?.total ? `${estimate?.value} kcal，${estimate?.range}` : data ? '营养待估算，不以未知数据代替0' : '请返回重新读取'}</Text>
@@ -132,7 +139,6 @@ const s = StyleSheet.create({
   recent: { padding: 14, gap: 14, flexDirection: 'row', alignItems: 'center' }, thumb: { width: 72, height: 72, borderRadius: 18 }, flex: { flex: 1 },
   conditionRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   dockArea: { alignItems: 'center', paddingTop: 8 },
-  dock: { borderRadius: 48, minHeight: 96, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  dockSpacer: { width: 56, height: 56 },
+  dock: { minHeight: 96, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   actionRow: { minHeight: 56, paddingVertical: 14, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }, split: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
 });

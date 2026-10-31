@@ -2,33 +2,33 @@
 
 > **历史资料（2026-10-28）：Glass Lab 方案已放弃，独立工程已由用户本人删除。** 不再研究下文的候选库 B、C，也不引入新的玻璃 UI 库。本报告和 `health-ai-app/docs/evidence/glass-lab/` 里的真机数据只作参考保留。生产 App 的玻璃效果在实施时用现有 expo-blur 调整，以正式页面的真机验收为准；Glass Lab 真机测试不再是任何设计或开发的前置条件。下文提到的 Lab 目录已不存在。
 
-日期：2026-10-27　状态：**源码 / 构建阶段完成；真机对比待 TRAE 实测**
+日期：2026-10-27　状态：**源码 / 构建阶段完成；真机对比待 TRAE 实测**  
 生产工程未改动（Expo 58.0.19 / RN 0.88.0 / Android 0.1.3（4））。
 
 ## 1. 结论（当前阶段）
 
-| 方案 | 许可证 | EAS 构建 | 源码判断 | 真机 | 当前建议 |
-|---|---|---|---|---|---|
-| A0 现状 expo-blur | MIT | 生产已用 | 模糊半径≈9，叠加≈91% 白 → 磨砂白板 | 已有截图（偏弱） | 基线 |
-| A1 优化 expo-blur | MIT | ✅ 通过 | 只改参数与层，无新依赖 | 待测 | **首选候选**（风险最低） |
-| B expo-android-glass-view 1.0.2 | Apache-2.0（含 Apache/MIT 第三方） | ✅ 通过 | 真实 GPU 折射 + 模糊 + 高光，实时采样 | 待测 | **视觉候选**，需测性能/兼容 |
-| C @uginy/react-native-liquid-glass 1.2.6 | MIT | ✅ 通过 | 只截一次静态位图，<API33 什么都不画 | 待测 | **不推荐生产** |
+| 方案                                       | 许可证                          | EAS 构建 | 源码判断                     | 真机       | 当前建议             |
+| ---------------------------------------- | ---------------------------- | ------ | ------------------------ | -------- | ---------------- |
+| A0 现状 expo-blur                          | MIT                          | 生产已用   | 模糊半径≈9，叠加≈91% 白 → 磨砂白板   | 已有截图（偏弱） | 基线               |
+| A1 优化 expo-blur                          | MIT                          | ✅ 通过   | 只改参数与层，无新依赖              | 待测       | **首选候选**（风险最低）   |
+| B expo-android-glass-view 1.0.2          | Apache-2.0（含 Apache/MIT 第三方） | ✅ 通过   | 真实 GPU 折射 + 模糊 + 高光，实时采样 | 待测       | **视觉候选**，需测性能/兼容 |
+| C @uginy/react-native-liquid-glass 1.2.6 | MIT                          | ✅ 通过   | 只截一次静态位图，<API33 什么都不画    | 待测       | **不推荐生产**        |
 
 未出具任何真机 PASS。按要求，在真机证明「明显改善且无严重回归」之前，**不提出正式集成方案**。
 
 ## 2. 现状问题定位
 
-源码：`/Users/initial512/Desktop/AI健康APP/health-ai-app/src/ui/moonlight/Glass.tsx`、`theme.tsx`。
+源码：`/Users/initial512/Desktop/AI健康APP/health-ai-app/src/ui/moonlight/Glass.tsx`、`theme.tsx`。  
 截图：`health-ai-app/docs/evidence/moonlight-device/04-result-blur.png`、`02-moonlight-home.png`（设备 25060RK16C，Android 16 / API 36）。
 
-| # | 问题 | 源码证据 | 截图表现 |
-|---|---|---|---|
-| 1 | 模糊太弱 | `intensity={36} blurReductionFactor={4}` → Android 实际半径 36/4≈9 | 照片边缘仍清楚，像半透明白片 |
-| 2 | 叠加过白 | expo-blur `tint="light"` 自带白色层，再叠 `colors.tint = rgba(244,246,251,0.88)`；合计约 91% 不透明 | 结果面板几乎纯白，看不出背后寿司 |
-| 3 | 按钮不是实时玻璃 | `GlassIconButton` 固定 `live={false}` → 不建 BlurView，只有 0.88 tint | 返回/更多按钮是平的灰白圆 |
-| 4 | 没有边缘高光 | 仅 `borderWidth:1` + `edge rgba(255,255,255,0.9)`，四边同色 | 无受光边，缺立体感 |
-| 5 | 无折射 | expo-blur 只做高斯模糊 | 无「玻璃」边缘弯折 |
-| 6 | 照片顶部遮罩 | 安全区用 `colors.surface` 实色条 | 状态栏下有白条断层 |
+| # | 问题       | 源码证据                                                                                 | 截图表现             |
+| - | -------- | ------------------------------------------------------------------------------------ | ---------------- |
+| 1 | 模糊太弱     | `intensity={36} blurReductionFactor={4}` → Android 实际半径 36/4≈9                       | 照片边缘仍清楚，像半透明白片   |
+| 2 | 叠加过白     | expo-blur `tint="light"` 自带白色层，再叠 `colors.tint = rgba(244,246,251,0.88)`；合计约 91% 不透明 | 结果面板几乎纯白，看不出背后寿司 |
+| 3 | 按钮不是实时玻璃 | `GlassIconButton` 固定 `live={false}` → 不建 BlurView，只有 0.88 tint                       | 返回/更多按钮是平的灰白圆    |
+| 4 | 没有边缘高光   | 仅 `borderWidth:1` + `edge rgba(255,255,255,0.9)`，四边同色                                | 无受光边，缺立体感        |
+| 5 | 无折射      | expo-blur 只做高斯模糊                                                                     | 无「玻璃」边缘弯折        |
+| 6 | 照片顶部遮罩   | 安全区用 `colors.surface` 实色条                                                            | 状态栏下有白条断层        |
 
 问题 1+2 是主因；3、4 让按钮和卡片更「塑料」。TRAE 报告的像素数据也支持：模糊 vs frost 的 R−B 偏移只有 9.4 vs 4.5。
 
@@ -82,37 +82,37 @@
 
 ### EAS 构建记录
 
-| 项目 | 结果 |
-|---|---|
-| 构建 | [c6b0e2a9](https://expo.dev/accounts/initial512s-team/projects/glass-lab/builds/c6b0e2a9-a7d4-4838-9dfd-84562c911a0a)，profile `lab`，APK |
-| 第一次提交 | 失败：上传 tarball 时网络 `write EPIPE`（非构建问题），重试成功 |
-| Gradle | `BUILD SUCCESSFUL in 8m 17s`，395 个任务；Kotlin 插件 2.2.10 |
-| 两个候选库警告 | 0（警告都来自 expo / safe-area-context 自身的弃用 API） |
-| Compose | 解析为 1.10.6 |
-| APK | [下载](https://expo.dev/artifacts/eas/2u1b3gWZCd8lK8REdZ7BB-gXikgh1-9o3eNqOyYP5wk.apk)，71,289,119 bytes，SHA-256 `2db6bb0b03b3927d174a407d601a280ca059538a3e395bcb65223da3dda2ff3a` |
-| TypeScript | `tsc --noEmit` 通过；`expo install --check` 依赖一致 |
+| 项目         | 结果                                                                                                                                                                               |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 构建         | [c6b0e2a9](https://expo.dev/accounts/initial512s-team/projects/glass-lab/builds/c6b0e2a9-a7d4-4838-9dfd-84562c911a0a)，profile `lab`，APK                                          |
+| 第一次提交      | 失败：上传 tarball 时网络 `write EPIPE`（非构建问题），重试成功                                                                                                                                      |
+| Gradle     | `BUILD SUCCESSFUL in 8m 17s`，395 个任务；Kotlin 插件 2.2.10                                                                                                                            |
+| 两个候选库警告    | 0（警告都来自 expo / safe-area-context 自身的弃用 API）                                                                                                                                      |
+| Compose    | 解析为 1.10.6                                                                                                                                                                       |
+| APK        | [下载](https://expo.dev/artifacts/eas/2u1b3gWZCd8lK8REdZ7BB-gXikgh1-9o3eNqOyYP5wk.apk)，71,289,119 bytes，SHA-256 `2db6bb0b03b3927d174a407d601a280ca059538a3e395bcb65223da3dda2ff3a` |
+| TypeScript | `tsc --noEmit` 通过；`expo install --check` 依赖一致                                                                                                                                    |
 
 ## 5. 真机测试单（交 TRAE）
 
-设备：优先同一台 25060RK16C / Android 16；如有 Android 12 设备，补测降级。
+设备：优先同一台 25060RK16C / Android 16；如有 Android 12 设备，补测降级。  
 安装：`adb install glasslab.apk`（新包名，不动正式 App 及其数据）。截图请关闭「UU 远程」悬浮窗。
 
 每个方案 A0 / A1(三档) / B(三档) / C(三档)：
 
-| # | 项目 | 方法 | 记录 |
-|---|---|---|---|
-| V1 | 照片页截图 | 「照片」开，静止 | PNG，同一位置 |
-| V2 | 首页截图 | 「照片」关 | PNG |
-| V3 | 实时采样 | 开「背景移动」录屏 10 s | 玻璃内画面是否跟着动（C 预计不动） |
-| V4 | 文字可读性 | 卡片「小字 Aa 0123」 | 主观 + 取样对比度 ≥ 4.5:1 |
-| V5 | 边缘与折射 | 条纹带经过卡片边缘 | 有/无弯折、高光 |
-| P1 | 滚动帧率 | 滚动 10 s 后 `adb shell dumpsys gfxinfo com.aihealth.glasslab` | Janky frames %、P90/P99 帧时 |
-| P2 | 压力 | 开「压力 12 块」+「背景移动」，同上 | 同上 |
-| P3 | 内存 | `adb shell dumpsys meminfo com.aihealth.glasslab` | TOTAL PSS、Graphics |
-| P4 | 冷启动 | `am start -W` 3 次 | TotalTime |
-| R1 | 稳定性 | 各方案来回切换 30 次、切后台再回 | 崩溃 / 黑块 / 闪烁，附 logcat |
-| R2 | 深色模式 | 系统切深色 | 是否异常 |
-| R3 | 降级 | Android 12 机（如有）；或开发者选项「停用窗口模糊」 | 是否有实色兜底 |
+| #  | 项目    | 方法                                                          | 记录                        |
+| -- | ----- | ----------------------------------------------------------- | ------------------------- |
+| V1 | 照片页截图 | 「照片」开，静止                                                    | PNG，同一位置                  |
+| V2 | 首页截图  | 「照片」关                                                       | PNG                       |
+| V3 | 实时采样  | 开「背景移动」录屏 10 s                                              | 玻璃内画面是否跟着动（C 预计不动）        |
+| V4 | 文字可读性 | 卡片「小字 Aa 0123」                                              | 主观 + 取样对比度 ≥ 4.5:1        |
+| V5 | 边缘与折射 | 条纹带经过卡片边缘                                                   | 有/无弯折、高光                  |
+| P1 | 滚动帧率  | 滚动 10 s 后 `adb shell dumpsys gfxinfo com.aihealth.glasslab` | Janky frames %、P90/P99 帧时 |
+| P2 | 压力    | 开「压力 12 块」+「背景移动」，同上                                        | 同上                        |
+| P3 | 内存    | `adb shell dumpsys meminfo com.aihealth.glasslab`           | TOTAL PSS、Graphics        |
+| P4 | 冷启动   | `am start -W` 3 次                                           | TotalTime                 |
+| R1 | 稳定性   | 各方案来回切换 30 次、切后台再回                                          | 崩溃 / 黑块 / 闪烁，附 logcat     |
+| R2 | 深色模式  | 系统切深色                                                       | 是否异常                      |
+| R3 | 降级    | Android 12 机（如有）；或开发者选项「停用窗口模糊」                             | 是否有实色兜底                   |
 
 每项写 PASS / FAIL / NOT_TESTED，不把未测写成通过。证据放 `health-ai-app/docs/evidence/glass-lab/`。
 

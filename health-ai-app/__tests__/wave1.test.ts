@@ -163,8 +163,8 @@ test('eas.json：development 打开内部版，preview 关闭，其他配置不�
 });
 
 test('K4 入口表：第一波没做好的功能一律不出现', () => {
-  assert.deepEqual(homeDockSlots(WAVE1_FEATURES), [null, 'camera', 'records'], '体重上线前左边位置为空（A2）');
-  assert.deepEqual(homeDockSlots({ ...WAVE1_FEATURES, weightTrends: true }), ['trends', 'camera', 'records']);
+  assert.deepEqual(homeDockSlots(WAVE1_FEATURES), ['records', 'camera', 'me'], 'CR-HOME-NAV-01 三个入口');
+  assert.deepEqual(homeDockSlots({ ...WAVE1_FEATURES, weightTrends: true }), ['records', 'camera', 'me']);
   assert.deepEqual(meRows(WAVE1_FEATURES, false), ['aiKey', 'health', 'privacy']);
   assert.deepEqual(meRows(WAVE1_FEATURES, true), ['aiKey', 'health', 'privacy', 'internal']);
   assert.deepEqual(mealMenuItems(WAVE1_FEATURES, true), ['fullPhoto', 'reread', 'aiKey', 'delete']);

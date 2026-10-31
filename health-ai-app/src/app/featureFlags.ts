@@ -39,11 +39,11 @@ export const WAVE1_FEATURES: FeatureAvailability = Object.freeze({
   mealTimeEdit: false, extraPhoto: false, portionEdit: false, help: false,
 });
 
-export type DockSlot = 'trends' | 'camera' | 'records' | null;
+export type DockSlot = 'records' | 'camera' | 'me';
 
-/** 首页 dock 三个位置：左 / 中 / 右。体重上线前左边是 null（不渲染、不能点、没有读屏焦点，A2）。 */
-export function homeDockSlots(f: FeatureAvailability): [DockSlot, DockSlot, DockSlot] {
-  return [f.weightTrends ? 'trends' : null, 'camera', 'records'];
+/** CR-HOME-NAV-01：三个独立圆形入口固定为记录 / 照片来源 / 我的。 */
+export function homeDockSlots(_features?: FeatureAvailability): [DockSlot, DockSlot, DockSlot] {
+  return ['records', 'camera', 'me'];
 }
 
 export type MeRow = 'aiKey' | 'health' | 'reminders' | 'data' | 'privacy' | 'help' | 'internal';

@@ -1,0 +1,52 @@
+{
+  "file": "AI健康管理-native-test-256fb26b.apk",
+  "bytes": 84156170,
+  "sha256": "7b60b17c00229f7bafc63c4821053074543b13023d9a1d2f649b3c21d00a680d",
+  "manifest": {
+    "versionCode": 5,
+    "versionName": "0.2.0",
+    "compileSdkVersion": 37,
+    "compileSdkVersionCodename": "17",
+    "package": "com.aihealth.mvp.nativeconfigtest",
+    "platformBuildVersionCode": 37,
+    "platformBuildVersionName": 17
+  },
+  "permissions": [
+    "android.permission.ACCESS_WIFI_STATE",
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.USE_BIOMETRIC",
+    "android.permission.USE_FINGERPRINT",
+    "com.aihealth.mvp.nativeconfigtest.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+  ],
+  "application": {
+    "theme": 2131951629,
+    "label": 2131886109,
+    "icon": 2131689472,
+    "name": "com.aihealth.mvp.nativeconfigtest.MainApplication",
+    "allowBackup": false,
+    "supportsRtl": true,
+    "extractNativeLibs": false,
+    "fullBackupContent": 2132082696,
+    "roundIcon": 2131689473,
+    "appComponentFactory": "androidx.core.app.CoreComponentFactory",
+    "dataExtractionRules": 2132082697,
+    "enableOnBackInvokedCallback": false
+  },
+  "dexMarkers": {
+    "Lexpo/modules/nativeconfig/NativeConfigModule;": false,
+    "Lexpo/modules/nativeconfig/NativeConfigPackage;": true,
+    "Lexpo/modules/nativeconfig/NativeConfigState;": false,
+    "NativeConfig": true,
+    "getSnapshot": true,
+    "applicationId": true,
+    "native-test-mock": false
+  },
+  "nativeClassDefinitions": [
+    "Lcom/aihealth/mvp/nativeconfigtest/MainActivity;",
+    "Lcom/aihealth/mvp/nativeconfigtest/MainApplication;",
+    "Lexpo/modules/nativeconfig/NativeConfigPackage;"
+  ],
+  "nativeTestBundleMarker": true,
+  "zipEntries": 1185,
+  "zipIntegrity": "PASS"
+}

@@ -5,7 +5,7 @@ import { GlassIconButton, GlassSurface } from './Glass.tsx';
 import { useMoonlight } from './theme.tsx';
 
 /** Native Modal uses a frost surface: it never samples across native windows. */
-export function Sheet({ visible, title, onClose, children, closeDisabled = false }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean }) {
+export function Sheet({ visible, title, onClose, children, closeDisabled = false, restoreFocusOnClose = true }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; restoreFocusOnClose?: boolean }) {
   const { colors, reduceMotion, restoreFocus } = useMoonlight();
   const inset = useSafeAreaInsets();
   const heading = useRef<ComponentRef<typeof Text> | null>(null);
@@ -13,10 +13,10 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
   useEffect(() => {
     const closing = wasVisible.current && !visible;
     wasVisible.current = visible;
-    if (!closing) return;
+    if (!closing || !restoreFocusOnClose) return;
     const timer = setTimeout(restoreFocus, reduceMotion ? 0 : 220);
     return () => clearTimeout(timer);
-  }, [visible, reduceMotion, restoreFocus]);
+  }, [visible, reduceMotion, restoreFocus, restoreFocusOnClose]);
   return <Modal transparent visible={visible} statusBarTranslucent animationType={reduceMotion ? 'none' : 'fade'}
     onRequestClose={() => { if (!closeDisabled) onClose(); }} onShow={() => { if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus'); }}>
     <View style={s.overlay}>

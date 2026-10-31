@@ -10,9 +10,9 @@
 |---|---|---|
 | 产品需求 | `AI健康管理App_MVP1.0_完整PRD_v3.4.md` | 当前基准 |
 | 技术设计 | `AI健康管理App_MVP1.0_技术设计_v1.1.md` | 当前基准，已同步 Round 4 |
-| 页面结构与交互 | `docs/design/round-4/IA_INTERACTION_SPEC.md`（v0.2）、`docs/design/round-4/wireframes.html`（31 屏，可点击） | 已确认 |
-| 设计系统 | `docs/DESIGN.md`（v0.5） | 当前基准 |
-| 月白视觉统一规范 | `docs/design/round-4/visual/VISUAL_SPEC.md` | 已确认（approved），待并入 DESIGN v0.6 |
+| 页面结构与交互 | `docs/design/round-4/IA_INTERACTION_SPEC.md`（v0.3）、`docs/design/round-4/wireframes.html`（31 屏，可点击） | 已确认并冻结 |
+| 设计系统 | `docs/DESIGN.md`（v0.6） | 当前基准 |
+| 月白视觉统一规范 | `docs/design/round-4/visual/VISUAL_SPEC.md`（v1.5） | 已确认并冻结 |
 | 三页高保真稿 | `docs/design/round-4/visual/index.html`、`renders/` | 已确认（approved） |
 | 冲突对照与决策追溯 | `docs/design/round-4/CHANGE_MAP.md` | 历史依据，保留 |
 | 进度与交接 | `PROJECT_PROGRESS.md` | 当前 |
@@ -44,13 +44,14 @@ AI健康APP/
 
 - 可点击线框：用浏览器打开 `docs/design/round-4/wireframes.html`。
 - 三页高保真稿：打开 `docs/design/round-4/visual/index.html`。加 `?board=states` 看关键状态，加 `?only=home` 看单屏。
+- 第一批首次使用与个人中心：打开 `docs/design/round-4/visual/batch-1.html`，用 `?board=mine` 或 `?board=states` 查看其他展板；出稿时的功能标注与当前代码状态的区别见 `BATCH-1.md`。
 - 重新出图：`sh docs/design/round-4/visual/render.sh`（用本机 Chrome 无头模式，只读本地文件）。
 
 ## 验证证据
 
 - `health-ai-app/docs/evidence/`：M0、M1-1、M1-2、月白 0.1.3 的真机截图、日志和构建记录。不要删。
 - `health-ai-app/docs/evidence/glass-lab/`：Glass Lab 的真机原始数据。方案已放弃，独立工程已由用户删除，这里只作历史资料。
-- 证据的独立备份（项目外，带 sha256 校验）：`/Users/initial512/Desktop/AI健康APP-evidence-backup-20261028/`。
+- 证据的最新独立备份（项目外，379 / 379 文件 SHA-256 校验通过）：`/Users/initial512/Desktop/AI健康APP-evidence-verified-20261029-194917/`。旧备份仍保留，复核差异见清理报告第 13 节。
 
 ## 开发
 
@@ -65,7 +66,8 @@ AI健康APP/
 
 ## 清理与恢复
 
-项目外有两份备份，都只在本机，都不要删除、移动或覆盖：
+项目外有清理备份和两份证据备份，都只在本机，都不要删除、移动或覆盖：
 
 - 清理备份：`/Users/initial512/Desktop/AI健康APP-cleanup-backup-20261028/`。2026-10-28 清理删掉的 54 个文件原样副本（路径与项目内一致）、sha256 清单和恢复脚本，用法见该目录里的 RESTORE.md。其中 20 个文件只存在于这里。
-- 证据备份：`/Users/initial512/Desktop/AI健康APP-evidence-backup-20261028/`。`health-ai-app/docs/evidence/` 的完整镜像，用该目录里的 SHA256SUMS 校验。
+- 旧证据备份：`/Users/initial512/Desktop/AI健康APP-evidence-backup-20261028/`。2026-10-29 复核时仅备份中的根 `.DS_Store` 与旧清单不一致，其余 378 个文件一致。
+- 新证据备份：`/Users/initial512/Desktop/AI健康APP-evidence-verified-20261029-194917/`。379 个文件全部与原件 SHA-256 一致，清单为该目录里的 `SHA256SUMS`。

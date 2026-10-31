@@ -1,3 +1,4 @@
+import { selectPhotoSource } from './src/features/meals/photoSourceFlow.ts';
 import { NativeTestScreen } from './src/features/nativeTest/NativeTestScreen.tsx';
 import { isNativeTestBuild } from './src/infrastructure/deepseek/transportGate.ts';
 /**
@@ -263,14 +264,15 @@ function AppContent() {
     setSubmitMsg(null);
     setPermissionDenied(false);
     try {
-      if (source === 'camera') {
-        const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (!perm.granted) { setPermissionDenied(true); return; }
-      }
       const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1, exif: false };
-      const res = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
-      const asset = res.canceled ? undefined : res.assets[0];
-      if (!asset) return;
+      const result = await selectPhotoSource(source, {
+        requestCameraPermission: async () => (await ImagePicker.requestCameraPermissionsAsync()).granted,
+        camera: () => ImagePicker.launchCameraAsync(opts),
+        library: () => ImagePicker.launchImageLibraryAsync(opts),
+      });
+      if (result.kind === 'denied') { setPermissionDenied(true); return; }
+      if (result.kind !== 'selected') return;
+      const asset = result.asset;
       // 一次拍照 / 选图 = 一个 clientOpId；无论点多少次保存都只生成一条餐食
       setPending({ source, from, input: { clientOpId: deps.newId(), sourceUri: asset.uri, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, capturedAtUtc: null } });
     } catch {
@@ -352,7 +354,7 @@ function AppContent() {
     case 'home':
     default:
       screen = <MoonlightHome state={dashboard} online={online} hasKey={keyState.hasKey} keyReadError={keyState.kind === 'error'} pauseReason={keyState.pauseReason} features={WAVE1_FEATURES}
-        toUri={deps.files.toUri} planning={planning} onCamera={() => { void pick('camera', 'home'); }} onRecords={() => push({ name: 'records', date: null })}
+        toUri={deps.files.toUri} planning={planning} onPickSource={(source) => pick(source, 'home')} onRecords={() => push({ name: 'records', date: null })}
         onMe={() => push({ name: 'me' })} onAiKey={() => push({ name: 'aiKey' })} onHealth={() => push({ name: 'health', onboarding: false })}
         onRefresh={() => { void refresh(deps); }} onOpenMeal={(id) => push({ name: 'meal', mealId: id })} />;
   }

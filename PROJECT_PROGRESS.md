@@ -1,27 +1,57 @@
+> **2026-10-30 隔离试编译：** native-test 构建 256fb26b-e461-4b32-abd6-7040a289c1ae 已完成。APK 独立包名 com.aihealth.mvp.nativeconfigtest、无 INTERNET 权限；Kotlin / Gradle 及 DEX 打包审计通过，220/220 自动化通过。未安装；正式 0.2.1 仍 BUILD BLOCKED，待用户本人验收。详见 `health-ai-app/WAVE1_NATIVE_TEST_BUILD_REPORT.md`。
+
+> **2026-10-30 原生配置更新：** Expo Local Module Kotlin 快照及 TS 配置门禁已实施，217/217 自动化通过，自动链接检查通过。原生编译和真机未验证，仍 BUILD BLOCKED；隔离试编译待用户决定。详见 `health-ai-app/WAVE1_NATIVE_CONFIG_REPORT.md`。
+
+> **2026-10-29 费用授权更新：** v4 逐任务授权候选已实施；配置门禁回归 211/211 通过。生产 RN 字体缓存缺少原生新鲜度证据，自动付费恢复默认拒绝，手动确认保留；自动补做尚未恢复，0.2.1 保持 BUILD BLOCKED。D-01 真机复测未完成；详见 `health-ai-app/WAVE1_QUEUE_AUTH_FIX_REPORT.md`。未来真机验收由用户本人操作。
+
 # AI 健康管理 App — 项目进度与交接记录
 
-> **快照日期：2026-10-29（北京时间／新加坡时间，UTC+8）**；0.1.3 真机验收数据来自 2026-10-27  
-> **当前 Android 内测版：0.1.3（versionCode 4）**  
-> **当前结论：底层与建档核心能力已完成阶段验证；「月白」UI 真机有条件通过，F-01、F-02 两项缺陷仍未修复；食物营养计算 M1-3 尚未开始。Round 4 设计已确认，项目清理已完成，Git 基线已建；剩余 25 屏分 4 批设计，全部已确认（2026-10-29）；Round 4 设计基线已冻结（`docs/design/round-4/DESIGN_FREEZE.md`），React Native 实施计划 v1.0 已确认（`docs/ROUND4_IMPLEMENTATION_PLAN.md`），Wave 1（目标 0.2.0 / versionCode 5）已开工，在本地分支 `round4/wave1` 上进行。**  
+### 2026-10-29 本轮只读核验与交付补充
+
+- Round 4 结构及全部四批设计已有批准和冻结记录；第一批（7 屏、5 个状态）原稿保留，展板中的“待开发”标记是出稿时点。Wave 1 的实现状态和未完成控件以 `docs/WAVE1_IMPLEMENTATION_REPORT.md` 为准。
+- 清理报告已明确 Glass Lab 由用户主动删除；不恢复、不继续研究候选库，历史证据保留。清理备份 54 个删除文件及 12 个改前版本 SHA-256 全通过，其中 20 个删除文件原先未被 Git 跟踪。
+- 新证据备份 `/Users/initial512/Desktop/AI健康APP-evidence-verified-20261029-194917/`：379 / 379 文件与原件 SHA-256 一致。旧证据备份仅根 `.DS_Store` 与原清单不符，其余 378 项一致；原件未改，旧备份保留。三份备份均在同一台机器，见 `docs/PROJECT_CLEANUP_REPORT.md` 第 13 节。
+- Git 当前 `round4/wave1` / `584be59`；0.1.3 标签对应的 46 个构建输入重新核对全部一致。当前已有本地提交、8 个标签、无远程；待审文件、排除项及分组见 `docs/GIT_BASELINE_PLAN.md` 顶部。未暂存或提交本轮变更。
+- Android 0.1.3 的 F-01、F-02 仍存在；Wave 1 修复代码未构建、未真机复测，不能标为已验收。M1-3 营养计算引擎仍未完成。
+
+> **快照日期：2026-10-29 19:41（北京时间／新加坡时间，UTC+8）**；0.1.3 真机验收数据来自 2026-10-27  
+> **最近一次构建并真机验收的 Android 版本：0.1.3（versionCode 4）**。**代码里的版本：0.2.0（versionCode 5）**：Wave 1 已写完并通过自动化，**还没有构建、没有装机、没有真机验收**  
+> **当前结论：底层与建档核心能力已完成阶段验证；「月白」UI 0.1.3 真机有条件通过。Round 4 的 31 屏设计已全部确认并冻结，React Native 实施计划 v1.0 已确认。Wave 1（F-01、F-02、返回栈、首页、记录、我的、AI 与 Key、首次使用）代码已完成，在本地分支 `round4/wave1`（`12a552c`、`584be59`），`npm run verify` 162 / 162 通过。F-01、F-02 在 0.1.3 APK 里仍然存在，修复要等 EAS 构建和 TRAE 真机复测才能算数。食物营养计算 M1-3 尚未开始。**  
 > 本文用于项目交接、安排 Codex 开发和 TRAE 验收。**截至本快照的信息不代表后续版本已经发布或修复完成。**
 
-### 0. 2026-10-29 状态一览
+### 0. 进度总览（2026-10-29 19:41）
 
-| 项 | 状态 |
-|---|---|
-| Round 4 页面结构（31 屏）与交互 | 已确认并冻结（2026-10-29）。基准 `docs/design/round-4/IA_INTERACTION_SPEC.md` v0.3、`wireframes.html`；冻结说明 `docs/design/round-4/DESIGN_FREEZE.md` |
-| 三页月白高保真稿（首页、餐食详情、饮食记录）与视觉统一规范 | 已确认（approved）。`docs/design/round-4/visual/` |
-| B1–B4 业务决策、C19 / C20 技术设计同步 | 已同步（`docs/design/round-4/CHANGE_MAP.md` 第 4 节，技术设计 v1.1） |
-| 项目清理 | 已完成：删除 54 个废弃文件，备份并演练恢复（`docs/PROJECT_CLEANUP_REPORT.md`） |
-| Glass Lab | 用户主动删除独立工程，方案放弃；评估报告与真机数据作为历史资料保留，不再是任何工作的前置条件 |
-| Git 基线 | 已建（2026-10-29，用户确认后执行）：标签 `v0.1.3-moonlight` → 5e3bc82（46 / 46 个生产输入与 0.1.3 构建清单一致）；提交 A1 `4e821ab`（文档）+ 标签 `design-round4-approved-2026-10-28`；提交 A2 `3c4c955`（第一批）+ 标签 `design-round4-batch1-approved`。没有推送，没有改写历史；分批稿的 PNG 不进 Git。忽略规则提交 B 仍待确认。见 `docs/GIT_BASELINE_PLAN.md` |
-| 真机证据备份 | 已建项目外独立备份 `/Users/initial512/Desktop/AI健康APP-evidence-backup-20261028/`（379 个文件，351.8 MB，sha256 全部校验通过） |
-| 剩余页面设计 | 分 4 批。第一批（首次使用 + 我的，7 屏 + 5 个状态）**已确认**（2026-10-29）：`docs/design/round-4/visual/BATCH-1.md`；第二批（M4、M6、M7、H2、C2、R2、R4，7 屏 + 5 个状态）**已确认**（2026-10-29，有条件通过后收尾完成）：`BATCH-2.md`；第三批（D3–D8，6 屏 + 6 个状态）**已确认**（2026-10-29，有条件通过后收尾完成）：`BATCH-3.md`；第四批（T1–T5，5 屏 + 5 个状态）**已确认**（2026-10-29）：`BATCH-4.md`；31 屏统一审计（已确认）：`docs/design/round-4/ROUND4_AUDIT.md` |
-| 设计冻结决定 | A1 餐次按用餐时间；A2 体重前 dock 只有拍照和记录；A3 / A4 日报由用户开启并同意费用，生成和通知分开；A8 体重 20–300 kg、1 位小数。已同步 PRD V3.4.1、技术设计 v1.1（§6.1 第 9 条、§6.3、§6.4、§7）、IA v0.3、DESIGN v0.6、VISUAL_SPEC v1.5、审计 v1.1 |
-| React Native 实施计划 | v1.0 已确认（2026-10-29）：`docs/ROUND4_IMPLEMENTATION_PLAN.md`（31 屏对应表、7 个波次、第一波 17 项任务、迁移和回滚、测试和 TRAE 清单、风险）；生产代码没改 |
-| 0.1.3 缺陷 | F-01（P0）、F-02（P1）：Wave 1 代码已修（W1-01、W1-04，有自动化测试），**待真机复测**；0.1.3 APK 里仍存在 |
-| 相册补记时间（第二批设计中发现） | 现在补记把导入时刻存成拍摄时刻（选图时不读 EXIF），和「导入时间不等于拍摄时间」冲突；处理办法已写进技术设计 v1.1 §6.1（三种时间分开 + `time_source`），迁移随 R4 开发再做；代码和数据库未改 |
-| M1-3 营养计算 | 仍未开始 |
+| 项                | 状态               | 一句话                                                                         |
+| ---------------- | ---------------- | --------------------------------------------------------------------------- |
+| 手机上的版本           | 0.1.3（4）         | 2026-10-27 真机有条件通过：18 PASS、2 FAIL（F-01、F-02）、6 NOT_TESTED                   |
+| 代码里的版本           | 0.2.0（5）         | Wave 1 已写完，`npm run verify` 162 / 162；**没有构建，没有装机**                         |
+| Round 4 设计（31 屏） | ✅ 完成并冻结          | 29 个自定义页 + 2 个系统页；PRD V3.4.1、技术设计 v1.1、IA v0.3、DESIGN v0.6、VISUAL_SPEC v1.5 |
+| 实施计划             | ✅ v1.0 已确认       | 7 个波次；七项开工决定已定                                                              |
+| Wave 1           | 代码 ✅　构建 ○　真机验收 ○ | F-01、F-02、返回栈、首页、记录、我的、AI 与 Key、首次使用；17 项真机验收全是 NOT_TESTED                  |
+| Wave 2a 起        | ○ 未开始            | 2a 三种时间与相册补记；2b 体重；3 M1-3；4 营养趋势；5 日报；6 备份与清除；7 疑似重复                        |
+| M1-3 营养计算        | ○ 未开始            | 营养数字、T3、日报文字都等它                                                             |
+| Git              | ✅ 本地已提交          | `master` = `20f18f8`；当前分支 `round4/wave1` = `584be59`；8 个标签；没有远程，没有推送        |
+| 下一步              | 等你决定             | 是否做 EAS `preview` 构建，交给 TRAE 真机验收（第 6 节）                                    |
+
+### 0.1 状态明细（2026-10-29）
+
+| 项                             | 状态                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Round 4 页面结构（31 屏）与交互         | 已确认并冻结（2026-10-29）。基准 `docs/design/round-4/IA_INTERACTION_SPEC.md` v0.3、`wireframes.html`；冻结说明 `docs/design/round-4/DESIGN_FREEZE.md`                                                                                                                                                                                                                                                              |
+| 三页月白高保真稿（首页、餐食详情、饮食记录）与视觉统一规范 | 已确认（approved）。`docs/design/round-4/visual/`                                                                                                                                                                                                                                                                                                                                                        |
+| B1–B4 业务决策、C19 / C20 技术设计同步   | 已同步（`docs/design/round-4/CHANGE_MAP.md` 第 4 节，技术设计 v1.1）                                                                                                                                                                                                                                                                                                                                           |
+| 项目清理                          | 已完成：删除 54 个废弃文件，备份并演练恢复（`docs/PROJECT_CLEANUP_REPORT.md`）                                                                                                                                                                                                                                                                                                                                          |
+| Glass Lab                     | 用户主动删除独立工程，方案放弃；评估报告与真机数据作为历史资料保留，不再是任何工作的前置条件                                                                                                                                                                                                                                                                                                                                                     |
+| Git 基线                        | 已建（本地提交 + 8 个标签，没有远程，没有推送，没有改写历史）；详情和操作约束见第 9 节。提交 B（忽略规则：Kiro 设置、证据媒体）仍待确认，见 `docs/GIT_BASELINE_PLAN.md`                                                                                                                                                                                                                                                                                          |
+| 真机证据备份                        | 已建项目外独立备份 `/Users/initial512/Desktop/AI健康APP-evidence-backup-20261028/`（379 个文件，351.8 MB，sha256 全部校验通过）                                                                                                                                                                                                                                                                                            |
+| 剩余页面设计                        | 分 4 批。第一批（首次使用 + 我的，7 屏 + 5 个状态）**已确认**（2026-10-29）：`docs/design/round-4/visual/BATCH-1.md`；第二批（M4、M6、M7、H2、C2、R2、R4，7 屏 + 5 个状态）**已确认**（2026-10-29，有条件通过后收尾完成）：`BATCH-2.md`；第三批（D3–D8，6 屏 + 6 个状态）**已确认**（2026-10-29，有条件通过后收尾完成）：`BATCH-3.md`；第四批（T1–T5，5 屏 + 5 个状态）**已确认**（2026-10-29）：`BATCH-4.md`；31 屏统一审计（已确认）：`docs/design/round-4/ROUND4_AUDIT.md`                                          |
+| 设计冻结决定                        | A1 餐次按用餐时间；A2 体重前 dock 只有拍照和记录；A3 / A4 日报由用户开启并同意费用，生成和通知分开；A8 体重 20–300 kg、1 位小数。已同步 PRD V3.4.1、技术设计 v1.1（§6.1 第 9 条、§6.3、§6.4、§7）、IA v0.3、DESIGN v0.6、VISUAL_SPEC v1.5、审计 v1.1                                                                                                                                                                                                                   |
+| React Native 实施计划             | v1.0 已确认（2026-10-29）：`docs/ROUND4_IMPLEMENTATION_PLAN.md`（31 屏对应表、7 个波次、迁移和回滚、测试和 TRAE 清单、风险）。第 7 节七项决定已确认：相册入口移到记录页；第一波做「测试 Key」；不加 Jest；用 `EXPO_PUBLIC_INTERNAL_BUILD` 区分内部版；自写最小返回栈；体重复核暂定至少 4 条、首尾相隔 14 天（第 2b 波前再确认，且不能自动改目标）；版本 0.2.0 / 5                                                                                                                                                    |
+| Wave 1（0.2.0 / 5）             | 代码完成，本地分支 `round4/wave1`：F-01 状态拆分、集中返回栈、F-02 独立占位 dock、首页两按钮 dock、记录整页 + 选日期、详情 / 删除确认框、我的 / AI 与 Key（测试 Key 的费用确认流程）/ 健康档案整页、欢迎页 / 隐私说明 / 首次使用、内部版隔离。**数据库结构没变（迁移仍 v1–v3）**；DeepSeek 协议、营养公式、任务队列语义没变。`npm run verify`：typecheck、lint、**162 / 162 测试**（原 121 + 新 41）、密钥扫描 294 个文件，全部通过；`expo-doctor` 19 / 20。**EAS 构建：未做。TRAE 真机验收：17 项全部 NOT_TESTED。** 详情：`docs/WAVE1_IMPLEMENTATION_REPORT.md` |
+| Expo 依赖版本                     | `npx expo install --check` 不通过：5 个包比 Expo 推荐的补丁版本低（expo 58.0.19→~58.0.21、expo-dev-client 58.0.15→~58.0.17、expo-file-system 58.0.11→~58.0.13、expo-image-manipulator 58.0.15→~58.0.16、react-native 0.88.0→0.88.1）。是 0.1.3 原有版本，Wave 1 没动；升级会动原生依赖，要新的 development build，建议单独决定                                                                                                                       |
+| 0.1.3 缺陷                      | F-01（P0）、F-02（P1）：Wave 1 代码已修（W1-01、W1-04，有自动化测试），**待真机复测**；0.1.3 APK 里仍存在                                                                                                                                                                                                                                                                                                                         |
+| 相册补记时间（第二批设计中发现）              | 0.1.3 把补记照片的导入时刻存成拍摄时刻（选图时不读 EXIF）。Wave 1 的过渡做法：相册入口移到记录页，详情和记录行对相册照片标「可能是导入时间」，用户暂时不能改；仍不读 EXIF。完整的三种时间字段（`time_source` 等，技术设计 v1.1 §6.1）随 Wave 2a 的 v4 迁移做                                                                                                                                                                                                                                       |
+| M1-3 营养计算                     | 仍未开始                                                                                                                                                                                                                                                                                                                                                                                               |
 
 ## 1. 项目定位与既定方案
 
@@ -41,18 +71,19 @@
 
 ## 2. 里程碑概况
 
-| 阶段 | 主要交付 | 状态与已知验收 |
-|---|---|---|
-| PRD / 技术设计 | PRD V3.4、技术设计 V1.1 | 已完成并作为需求基线；2026-10-28 已同步 Round 4 页面结构（V3.3 / v1.0 原文已清理，Git 提交 53b65d3 有存档） |
-| M0 | DeepSeek 识别、私有照片、SQLite、SecureStore、队列与失败恢复 | 核心实现与早期 Android APK 真机验证完成；Git 基线 `629a36f`，标签 `m0-baseline-2026-10-27` |
-| M1-1 | 首页真实餐食聚合、今日概览与拍照入口 | 自动化 78/78、Doctor 20/20；Android 0.1.1（2）真机执行 9 项均 PASS；断网 T08 未测，阶段有条件通过 |
-| M1-2 | 建档、离线目标计算、用户确认、历史版本、28 天复核与首页连接 | 自动化 110/110、Doctor 20/20；Android 0.1.2（3）真机 11/11 已执行通过，12 项覆盖 91.7%；T09 真机未测，阶段有条件通过 |
-| 「月白」UI | 首页与识别结果页玻璃视觉、响应式状态、玻璃按钮与降级 | Android **0.1.3（4）**；自动化 121/121、Doctor 20/20；真机 **18 PASS、2 FAIL、6 NOT_TESTED**，有条件通过，**不能标为完整验收** |
-| M1-3 | 食物营养数据来源、份量换算、营养快照、估算区间、真实摄入汇总 | **尚未开始 / 尚未交付**，是下一关键业务里程碑 |
-| 视觉扩展 | 建档、历史、目标等页面全面适配「月白」 | 未完成；现有建档仍为原界面 |
-| 设计 Round 4 | 31 屏页面结构与交互规格、三页月白高保真稿、视觉统一规范 | 结构、三页稿、视觉规范已确认（2026-10-28）；剩余 25 屏分 4 批设计：四批全部已确认（2026-10-29）；尚未实施 |
-| 项目清理与备份 | 清理废弃设计与重复文档；证据独立备份 | 已完成（2026-10-28）：删除 54 个文件，两份项目外备份都已校验 |
-| Git 基线 | 0.1.3 源码与设计文件纳入版本管理 | 已完成（2026-10-29）：标签 `v0.1.3-moonlight`，提交 A1 / A2 与对应标签；忽略规则（提交 B）待确认 |
+| 阶段             | 主要交付                                        | 状态与已知验收                                                                                             |
+| -------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| PRD / 技术设计     | PRD V3.4、技术设计 V1.1                          | 已完成并作为需求基线；2026-10-28 已同步 Round 4 页面结构（V3.3 / v1.0 原文已清理，Git 提交 53b65d3 有存档）                        |
+| M0             | DeepSeek 识别、私有照片、SQLite、SecureStore、队列与失败恢复 | 核心实现与早期 Android APK 真机验证完成；Git 基线 `629a36f`，标签 `m0-baseline-2026-10-27`                             |
+| M1-1           | 首页真实餐食聚合、今日概览与拍照入口                          | 自动化 78/78、Doctor 20/20；Android 0.1.1（2）真机执行 9 项均 PASS；断网 T08 未测，阶段有条件通过                             |
+| M1-2           | 建档、离线目标计算、用户确认、历史版本、28 天复核与首页连接             | 自动化 110/110、Doctor 20/20；Android 0.1.2（3）真机 11/11 已执行通过，12 项覆盖 91.7%；T09 真机未测，阶段有条件通过               |
+| 「月白」UI         | 首页与识别结果页玻璃视觉、响应式状态、玻璃按钮与降级                  | Android **0.1.3（4）**；自动化 121/121、Doctor 20/20；真机 **18 PASS、2 FAIL、6 NOT_TESTED**，有条件通过，**不能标为完整验收** |
+| M1-3           | 食物营养数据来源、份量换算、营养快照、估算区间、真实摄入汇总              | **尚未开始 / 尚未交付**，是下一关键业务里程碑                                                                          |
+| 视觉扩展           | 建档、历史、目标等页面全面适配「月白」                         | Wave 1 代码已把建档、目标、记录、我的改成月白整页（待真机验收）；趋势、日报、补记预览等随后续波次                                                |
+| 设计 Round 4     | 31 屏页面结构与交互规格、四批高保真稿、视觉统一规范                 | 全部已确认，设计基线已冻结（2026-10-29，标签 `design-round4-frozen`）                                                 |
+| Round 4 Wave 1 | F-01、F-02、返回栈、首页、记录、我的、AI 与 Key、首次使用        | 代码完成（Android 0.2.0 / 5）；自动化 162 / 162，`expo-doctor` 19 / 20；**未构建，真机 17 项 NOT_TESTED**              |
+| 项目清理与备份        | 清理废弃设计与重复文档；证据独立备份                          | 已完成（2026-10-28）：删除 54 个文件，两份项目外备份都已校验                                                               |
+| Git 基线         | 0.1.3 源码、设计文件和 Wave 1 代码纳入版本管理              | 已完成（本地，无远程）：8 个标签，详见第 9 节；提交 B（忽略规则）待确认                                                             |
 
 ## 3. 当前构建和复现信息
 
@@ -63,7 +94,8 @@
 - APK：<https://expo.dev/artifacts/eas/gjDVXG7qdOdSJ_XiCxMD80deCDBX6yq2cEJ--IEfuMo.apk>
 - 内测分发：EAS `preview` / internal APK；从旧版本使用 `adb install -r` 覆盖升级，**不卸载、不清数据**。
 - 真机测试：Android 16 / API 36，设备代号 `dali`；此 APK 覆盖 0.1.2（3）安装成功。
-- **可复现性（2026-10-28 更新）**：0.1.3 当时由未提交的工作区构建，EAS 记录的提交号是旧基线 adc39d2。用户随后提交了 5e3bc82「R3」；经核对，`moonlight-archive-check.json` 里 46 个生产输入的 SHA-256 与 5e3bc82 中的文件逐个一致，且没有清单之外的新生产输入。因此 **5e3bc82 就是 0.1.3 的源码**。建议打标签固定它（方案见 `docs/GIT_BASELINE_PLAN.md`，未执行）。
+- **可复现性（2026-10-28 更新）**：0.1.3 当时由未提交的工作区构建，EAS 记录的提交号是旧基线 adc39d2。用户随后提交了 5e3bc82「R3」；经核对，`moonlight-archive-check.json` 里 46 个生产输入的 SHA-256 与 5e3bc82 中的文件逐个一致，且没有清单之外的新生产输入。因此 **5e3bc82 就是 0.1.3 的源码**。已打标签 `v0.1.3-moonlight` 固定它（2026-10-29）。
+- **下一个构建（0.2.0 / 5）**：还没有构建，没有 Build ID。构建前需要用户明确同意。`eas.json` 的 `development` 配置里 `EXPO_PUBLIC_INTERNAL_BUILD` 为 `"true"`（有内部诊断页），`preview` 为 `"false"`：给 TRAE 验收的 APK 里没有内部诊断页和调试按钮。覆盖安装仍用 `adb install -r`，不卸载、不清数据。
 
 前序构建：
 
@@ -76,22 +108,24 @@
 **报告**：`MOONLIGHT_UI_ANDROID_TEST_REPORT.md`  
 **证据**：`health-ai-app/docs/evidence/moonlight-device/`
 
-| 指标 | 实际结果 |
-|---|---|
-| 用例总数 | 26（P0 12 + P1 14） |
-| PASS | **18** |
-| FAIL | **2** |
-| NOT_TESTED | **6** |
-| 已执行通过率 | **90.0%（18/20）** |
-| 执行覆盖率 | **76.9%（20/26）** |
-| 已执行 P0 通过率 | 8/9（88.9%） |
-| 最终验收 | **有条件通过，不是完整通过** |
+| 指标         | 实际结果              |
+| ---------- | ----------------- |
+| 用例总数       | 26（P0 12 + P1 14） |
+| PASS       | **18**            |
+| FAIL       | **2**             |
+| NOT_TESTED | **6**             |
+| 已执行通过率     | **90.0%（18/20）**  |
+| 执行覆盖率      | **76.9%（20/26）**  |
+| 已执行 P0 通过率 | 8/9（88.9%）        |
+| 最终验收       | **有条件通过，不是完整通过**  |
 
 **已实测通过的重要能力**：旧餐食、照片、Key、营养计划覆盖升级保留；未知摄入「待估算」且目标独立显示；相册选择→预览→保存→识别中→真实识别完成；连续点击防重复；删除二次确认及刷新；玻璃按钮、实时背景模糊、实色降级、深色与 1.3 倍字体、Android Back；未发现明显卡顿或异常发热。
 
 **性能仅为本次设备样本，不能外推全部手机**：115 帧采样中 Janky 5 帧（4.35%），90th 约 8 ms；PSS 约 277 MB；电池约 32.9°C。
 
 ### 4.1 两项已发现缺陷（必须修复）
+
+> 2026-10-29：Wave 1 代码已修这两项，并有自动化测试（`docs/WAVE1_IMPLEMENTATION_REPORT.md`）；0.1.3 APK 里仍存在，**真机复测前不能写已修复**。
 
 **F-01｜P0｜不可靠图片状态语义错误**
 
@@ -117,16 +151,21 @@
 
 ### 4.3 未执行项及历史遗留
 
-| 优先级 | 项目 | 当前情况及建议 |
-|---|---|---|
-| P0/P1 | 识别 `failed_final`、恢复/重试和费用确认 | 真机 NOT_TESTED；使用可控测试环境，不能随意改用户 Key、网络或诱导付费调用 |
-| P1 | Camera 实际拍照后回传 | 仅授权/取消已验证，尚未实际完成一次拍摄 |
-| P1 | TalkBack 真正语音读屏及焦点 | 仅 UI 树检查，未实际走查；重点查展开 sheet 和关闭后焦点 |
-| P1 | 识别任务处理中删除与晚到结果防复活 | 真机 NOT_TESTED；可用受控竞态环境补测 |
-| P1 | M1-1 T08：断网保存与恢复网络补做 | **仍未测**，不能写 PASS；须获得网络控制许可 |
-| P1 | M1-2 T09：28 天计划到期复核 | **仍未真机测**；建议可注入时间的测试构建，不修改日常手机时钟 |
-| P2 | 生效计划/健康档案的安全清理能力 | 当前有授权留下的合成档案和两个计划，无 App 内删除入口，不可擅自直改数据库 |
-| 发布前 | npm 依赖审计 4 项 high | 需重新核查实际依赖链、修复可行性与剩余风险；**禁止 `npm audit fix --force` 破坏 Expo SDK 58** |
+| 优先级   | 项目                           | 当前情况及建议                                                                                            |
+| ----- | ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| P0/P1 | 识别 `failed_final`、恢复/重试和费用确认 | 真机 NOT_TESTED；使用可控测试环境，不能随意改用户 Key、网络或诱导付费调用                                                       |
+| P1    | Camera 实际拍照后回传               | 仅授权/取消已验证，尚未实际完成一次拍摄                                                                               |
+| P1    | TalkBack 真正语音读屏及焦点           | 仅 UI 树检查，未实际走查；重点查展开 sheet 和关闭后焦点                                                                  |
+| P1    | 识别任务处理中删除与晚到结果防复活            | 真机 NOT_TESTED；可用受控竞态环境补测                                                                           |
+| P1    | M1-1 T08：断网保存与恢复网络补做         | **仍未测**，不能写 PASS；须获得网络控制许可                                                                         |
+| P1    | M1-2 T09：28 天计划到期复核          | **仍未真机测**；建议可注入时间的测试构建，不修改日常手机时钟                                                                   |
+| P2    | 生效计划/健康档案的安全清理能力             | 当前有授权留下的合成档案和两个计划，无 App 内删除入口，不可擅自直改数据库                                                            |
+| P2    | Expo 补丁版本落后（5 个包）            | `expo install --check` 不通过，`expo-doctor` 19 / 20；0.1.3 原有，Wave 1 没动。升级要新的 development build，建议单独决定 |
+| 发布前   | npm 依赖审计 4 项 high            | 需重新核查实际依赖链、修复可行性与剩余风险；**禁止 `npm audit fix --force` 破坏 Expo SDK 58**                                |
+
+### 4.4 Wave 1（0.2.0 / 5）真机验收：全部 NOT_TESTED
+
+17 项清单见 `docs/WAVE1_IMPLEMENTATION_REPORT.md` 第 7 节。**至今 0 项执行**：没有 EAS 构建，没有装机。开发侧的 162 个自动化测试不能代替真机结果。重点：F-01 复测；F-02 在 1× / 1.3× / 2× 字体下复测；返回键顺序；测试 Key 的费用确认（取消不发请求、只发 1 次测试请求）；TalkBack；覆盖安装不进欢迎页。
 
 ## 5. 当前设备中的测试数据（重要）
 
@@ -135,31 +174,32 @@
 - 0.1.3 UI 测试新增的 2 条合成餐食已通过 App 正常删除；原始餐食未动。
 - 截图与日志可能包含设备信息和个人生活内容：应保存在私有证据目录，勿直接发布或上传到 EAS/Git。（2026-10-28：提交 5e3bc82 已把全部证据放进本地 Git，包括 4 段录屏；仓库没有远程。处理建议见 `docs/GIT_BASELINE_PLAN.md`。证据另有项目外独立备份。）
 
+
 ## 6. 下一步实施计划（按优先顺序）
 
-**当前一步**：Wave 1（W1-00 至 W1-16）代码已完成（本地分支 `round4/wave1`，提交 `12a552c`）：`npm run verify` 162 / 162 通过；`npx expo-doctor` 19 / 20（5 个包补丁版本落后，0.1.3 原有，未升级）。报告和 TRAE 清单：`docs/WAVE1_IMPLEMENTATION_REPORT.md`。EAS 构建和真机验收等用户同意。
+**当前一步**：等你决定是否做 EAS `preview` 云构建，把 0.2.0（5）交给 TRAE 真机验收。Wave 1 代码已完成（本地分支 `round4/wave1`，`12a552c` + `584be59`）；`npm run verify` 162 / 162；`npx expo-doctor` 19 / 20（5 个包补丁版本落后，0.1.3 原有）。报告和 TRAE 17 项清单：`docs/WAVE1_IMPLEMENTATION_REPORT.md`。在你同意之前：不构建、不装机、不卸载 App、不清数据。
 
 **优先 A｜短期缺陷修复与可追溯性**
 
-1. ~~检查并固定「月白」0.1.3 实际源代码的 Git 提交与构建 SHA 清单，保护本地未提交文件。~~ → 2026-10-28：已核对，提交 5e3bc82 即 0.1.3 源码；只差打标签（等用户确认）。
-2. 修复 **F-01 状态文案／可靠性映射**和 **F-02 2 倍字体遮挡**，只调整必要的状态映射与 UI 布局，不改变 DeepSeek、SQLite、任务队列和营养公式；补回归测试。验收要点见 `docs/design/round-4/IA_INTERACTION_SPEC.md` §6。
-3. Codex `npm run verify`、`npx expo install --check`、`npx expo-doctor` 通过后使用 EAS `preview` 云构建；TRAE 覆盖安装复测上述问题，更新报告。
+1. ~~检查并固定「月白」0.1.3 实际源代码的 Git 提交与构建 SHA 清单，保护本地未提交文件。~~ → 已完成：提交 5e3bc82 即 0.1.3 源码，标签 `v0.1.3-moonlight`（2026-10-29）。
+2. ~~修复 **F-01 状态文案／可靠性映射**和 **F-02 2 倍字体遮挡**。~~ → Wave 1 代码已完成（W1-01、W1-04，有自动化测试，没改 DeepSeek、SQLite、任务队列和营养公式）；**待真机复测**。验收要点见 `docs/design/round-4/IA_INTERACTION_SPEC.md` §6。
+3. `npm run verify` ✅ 162 / 162；`npx expo-doctor` 19 / 20（5 个包补丁版本落后，是否单独升级由用户定）；EAS `preview` 云构建 ○（等用户同意）；TRAE 覆盖安装复测 ○。
 
 **优先 B｜Round 4 设计收尾与分批实施**（原「玻璃质感专项」已放弃）
 
-4. ~~独立 Glass Lab 原型对比现有 blur 优化版与两套候选原生方案；须获得 Android 真实截图／短录屏、兼容性与性能证据。~~ → 已放弃。
-5. 剩余 25 屏分 4 批设计（计划见 `docs/design/round-4/visual/BATCH-1.md` 第 0 节）：第一批首次使用 + 我的（已确认）→ 第二批个人中心收尾 + 拍照与记录（已确认）→ 第三批餐食操作（已确认）→ 第四批趋势（已确认）。每批确认后再开始下一批。
-6. 实施先做不依赖 M1-3 的部分：Key 移到「我的 › AI 与 Key」（连同排队照片费用提示和测试图验证）、记录整页、我的整页、相册补记、体重。趋势入口和体重功能一起上线。
+1. ~~独立 Glass Lab 原型对比现有 blur 优化版与两套候选原生方案；须获得 Android 真实截图／短录屏、兼容性与性能证据。~~ → 已放弃。
+2. 剩余 25 屏分 4 批设计（计划见 `docs/design/round-4/visual/BATCH-1.md` 第 0 节）：第一批首次使用 + 我的（已确认）→ 第二批个人中心收尾 + 拍照与记录（已确认）→ 第三批餐食操作（已确认）→ 第四批趋势（已确认）。每批确认后再开始下一批。
+3. 实施按 `docs/ROUND4_IMPLEMENTATION_PLAN.md` 的波次：Wave 1 费用授权 schema v4 待专项验证 → 2a 三种时间与相册补记（v5 迁移）→ 2b 体重与趋势（v6）→ 3 M1-3 → 4 营养趋势 → 5 日报与通知（v7，要新的 development build）→ 6 备份与清除 → 7 疑似重复与补拍（v8）。趋势入口和体重功能一起上线。排在后面的波次不是取消，PRD P0 全部做完才算完整 MVP。
 
 **优先 C｜核心产品能力 M1-3**
 
-7. 依 PRD V3.4 实施有许可与来源的食物营养数据集、食物匹配、照片分量估算、可追溯营养快照（数值＋合理区间）、宏量计算及首页真实摄入聚合。
-8. 不可靠图片、无法估算的食物不得虚构值；部分估算必须标记范围和覆盖程度。`needs_confirmation` 的食物暂不计入。先自动化验证，再 EAS 真机验收。
+1. 依 PRD V3.4 实施有许可与来源的食物营养数据集、食物匹配、照片分量估算、可追溯营养快照（数值＋合理区间）、宏量计算及首页真实摄入聚合。
+2. 不可靠图片、无法估算的食物不得虚构值；部分估算必须标记范围和覆盖程度。`needs_confirmation` 的食物暂不计入。先自动化验证，再 EAS 真机验收。
 
 **优先 D｜公开发布门槛**
 
-9. 补测断网恢复、计划 28 天复核、Camera 实拍、失败重试、竞态删除和 TalkBack；处理 4 项高危依赖与安全评估。
-10. 在明确数据清理、备份恢复、隐私与营养准确性验收之前，不宣称具备公开发布条件。
+1. 补测断网恢复、计划 28 天复核、Camera 实拍、失败重试、竞态删除和 TalkBack；处理 4 项高危依赖与安全评估。
+2. 在明确数据清理、备份恢复、隐私与营养准确性验收之前，不宣称具备公开发布条件。
 
 ## 7. 推荐的 Agent 分工与固定工作流
 
@@ -171,33 +211,51 @@
 
 用户 Mac 项目根目录通常为：`/Users/initial512/Desktop/AI健康APP/`；React Native 源码在 `health-ai-app/`。
 
-| 文件（相对上述根目录） | 内容 |
-|---|---|
-| `AI健康管理App_MVP1.0_完整PRD_v3.4.md` | 产品需求基线（含 Round 4 同步） |
-| `AI健康管理App_MVP1.0_技术设计_v1.1.md` | 技术设计基线（已同步 Round 4） |
-| `docs/design/round-4/IA_INTERACTION_SPEC.md`、`docs/design/round-4/wireframes.html` | 页面结构与交互基准（31 屏） |
-| `docs/DESIGN.md`、`docs/design/round-4/visual/VISUAL_SPEC.md` | C「月白」设计系统 v0.5 与已确认的视觉统一规范 |
-| `docs/design/round-4/CHANGE_MAP.md` | Round 4 冲突对照与决策追溯 |
-| `docs/M0_REPORT.md` | M0 实现与基线记录 |
-| `docs/M1_1_REPORT.md`、`health-ai-app/M1_1_ANDROID_TEST_REPORT.md` | M1-1 交付及真机验收 |
-| `docs/M1_2_REPORT.md`、`health-ai-app/M1_2_ANDROID_TEST_REPORT.md` | M1-2 实现及更新后的真机验收 |
-| `health-ai-app/docs/nutrition-method.md` | `mifflin-pal-amdr-v1` 公式、来源及边界 |
-| `docs/MOONLIGHT_UI_REPORT.md` | 0.1.3 UI 交付、构建及 Git 注意事项 |
-| `docs/MOONLIGHT_UI_ANDROID_TEST_REPORT.md` | **最新 0.1.3 真机验收结果、F-01/F-02、性能与证据索引** |
-| `health-ai-app/docs/evidence/moonlight-device/` | 本次 Android 真机截图、日志和测试证据 |
-| `GLASS_TECH_EVALUATION.md`、`health-ai-app/docs/evidence/glass-lab/` | 玻璃专项评估与 Glass Lab 真机数据。方案已放弃，只作历史资料 |
-| `docs/design/README.md`、`README.md` | 设计入口、项目入口 |
-| `docs/design/round-4/visual/BATCH-1.md` | Round 4 第一批高保真稿说明与分批计划（已确认） |
-| `docs/design/round-4/visual/BATCH-2.md` | Round 4 第二批高保真稿说明（已确认） |
-| `docs/design/round-4/visual/BATCH-3.md` | Round 4 第三批高保真稿说明（已确认） |
-| `docs/design/round-4/visual/BATCH-4.md` | Round 4 第四批高保真稿说明（已确认） |
-| `docs/design/round-4/ROUND4_AUDIT.md` | Round 4 全部 31 个画面的统一审计（已确认） |
-| `docs/design/round-4/DESIGN_FREEZE.md` | **Round 4 设计基线冻结说明**：31 屏导航、规范源文件、功能现状、上线条件、禁止项、无障碍、变更流程 |
-| `docs/ROUND4_IMPLEMENTATION_PLAN.md` | **React Native 实施计划**（v1.0 已确认） |
-| `docs/WAVE1_IMPLEMENTATION_REPORT.md` | **Wave 1 实施报告**（0.2.0 / 5，待真机验收）与 TRAE 清单 |
-| `docs/GIT_BASELINE_PLAN.md` | Git 基线审计、提交分组与标签建议（待确认，未执行） |
-| `docs/PROJECT_CLEANUP_REPORT.md` | 2026-10-28 文件清理记录与备份位置 |
-| `/Users/initial512/Desktop/AI健康APP-cleanup-backup-20261028/` | 清理前备份（项目外，20 个文件只在这里），不要删除、移动或覆盖 |
-| `/Users/initial512/Desktop/AI健康APP-evidence-backup-20261028/` | 真机证据独立备份（项目外，带 SHA256SUMS），不要删除、移动或覆盖 |
+| 文件（相对上述根目录）                                                                        | 内容                                                       |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `AI健康管理App_MVP1.0_完整PRD_v3.4.md`                                                   | 产品需求基线 V3.4.1（含 Round 4 设计冻结同步）                          |
+| `AI健康管理App_MVP1.0_技术设计_v1.1.md`                                                    | 技术设计基线（已同步 Round 4）                                      |
+| `docs/design/round-4/IA_INTERACTION_SPEC.md`、`docs/design/round-4/wireframes.html` | 页面结构与交互基准（31 屏）                                          |
+| `docs/DESIGN.md`、`docs/design/round-4/visual/VISUAL_SPEC.md`                       | C「月白」设计系统 v0.6 与已确认并冻结的视觉统一规范 v1.5                       |
+| `docs/design/round-4/CHANGE_MAP.md`                                                | Round 4 冲突对照与决策追溯                                        |
+| `docs/M0_REPORT.md`                                                                | M0 实现与基线记录                                               |
+| `docs/M1_1_REPORT.md`、`health-ai-app/M1_1_ANDROID_TEST_REPORT.md`                  | M1-1 交付及真机验收                                             |
+| `docs/M1_2_REPORT.md`、`health-ai-app/M1_2_ANDROID_TEST_REPORT.md`                  | M1-2 实现及更新后的真机验收                                         |
+| `health-ai-app/docs/nutrition-method.md`                                           | `mifflin-pal-amdr-v1` 公式、来源及边界                           |
+| `docs/MOONLIGHT_UI_REPORT.md`                                                      | 0.1.3 UI 交付、构建及 Git 注意事项                                 |
+| `docs/MOONLIGHT_UI_ANDROID_TEST_REPORT.md`                                         | **最新 0.1.3 真机验收结果、F-01/F-02、性能与证据索引**                    |
+| `health-ai-app/docs/evidence/moonlight-device/`                                    | 本次 Android 真机截图、日志和测试证据                                  |
+| `GLASS_TECH_EVALUATION.md`、`health-ai-app/docs/evidence/glass-lab/`                | 玻璃专项评估与 Glass Lab 真机数据。方案已放弃，只作历史资料                      |
+| `docs/design/README.md`、`README.md`                                                | 设计入口、项目入口                                                |
+| `docs/design/round-4/visual/BATCH-1.md`                                            | Round 4 第一批高保真稿说明与分批计划（已确认）                              |
+| `docs/design/round-4/visual/BATCH-2.md`                                            | Round 4 第二批高保真稿说明（已确认）                                   |
+| `docs/design/round-4/visual/BATCH-3.md`                                            | Round 4 第三批高保真稿说明（已确认）                                   |
+| `docs/design/round-4/visual/BATCH-4.md`                                            | Round 4 第四批高保真稿说明（已确认）                                   |
+| `docs/design/round-4/ROUND4_AUDIT.md`                                              | Round 4 全部 31 个画面的统一审计（已确认）                              |
+| `docs/design/round-4/DESIGN_FREEZE.md`                                             | **Round 4 设计基线冻结说明**：31 屏导航、规范源文件、功能现状、上线条件、禁止项、无障碍、变更流程 |
+| `docs/ROUND4_IMPLEMENTATION_PLAN.md`                                               | **React Native 实施计划**（v1.0 已确认）                          |
+| `docs/WAVE1_IMPLEMENTATION_REPORT.md`                                              | **Wave 1 实施报告**（0.2.0 / 5，待真机验收）与 TRAE 清单                |
+| `docs/GIT_BASELINE_PLAN.md`                                                        | Git 基线审计、提交分组与标签建议；T1、A1–A6 已执行，提交 B（忽略规则）待确认            |
+| `docs/PROJECT_CLEANUP_REPORT.md`                                                   | 2026-10-28 文件清理记录与备份位置                                   |
+| `/Users/initial512/Desktop/AI健康APP-cleanup-backup-20261028/`                       | 清理前备份（项目外，20 个文件只在这里），不要删除、移动或覆盖                         |
+| `/Users/initial512/Desktop/AI健康APP-evidence-backup-20261028/`                      | 真机证据独立备份（项目外，带 SHA256SUMS），不要删除、移动或覆盖                    |
+
+## 9. Git 状态与操作约束（快照）
+
+| 分支 / 标签                                             | 指向                                      | 说明                                              |
+| --------------------------------------------------- | --------------------------------------- | ----------------------------------------------- |
+| `master`                                            | `20f18f8`                               | 设计冻结；App 代码与 0.1.3 相同                           |
+| `round4/wave1`（当前分支）                                | `584be59`                               | Wave 1：代码 `12a552c` + 报告 `584be59`，基于 `20f18f8` |
+| `m0-baseline-2026-10-27`                            | `629a36f`                               | M0 基线                                           |
+| `v0.1.3-moonlight`                                  | `5e3bc82`                               | 0.1.3 源码                                        |
+| `design-round4-approved-2026-10-28`                 | `4e821ab`                               | 结构与三页稿确认                                        |
+| `design-round4-batch1-approved` … `batch4-approved` | `3c4c955`、`d710fa9`、`9ddef93`、`abefd96` | 第一至四批设计确认                                       |
+| `design-round4-frozen`                              | `20f18f8`                               | 设计基线冻结                                          |
+
+- 没有远程仓库，不推送。不 reset、clean、rebase、amend，不改写历史。
+- `git add` 写明确路径，不用 `-A` 或 `.`；提交前看 diff 并扫密钥；设计稿渲染图（`renders/b*-*.png`）不进 Git。
+- EAS 构建、装机、卸载、清除数据：都要用户明确同意。
+- 撤销 Wave 1：`git revert 584be59 12a552c`（只新增撤销提交）。数据库结构没变，不用回滚数据。
+- 工作区状态以 `git status` 为准。
 
 > **维护约定**：每次正式变更至少更新快照日期、最新 APK/Build ID/源码提交、自动化与真机结果、未关闭缺陷、未测项及下一步优先级。任何未实际执行的验收必须写 `NOT_TESTED`，不得用开发侧测试替代。
