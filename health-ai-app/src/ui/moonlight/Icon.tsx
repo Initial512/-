@@ -1,8 +1,15 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 export type IconName = 'camera' | 'overview' | 'records' | 'person' | 'back' | 'more' | 'details' | 'check' | 'retry' | 'close' | 'chevron' | 'library' | 'settings' | 'trash' | 'home'
-  | 'calendar' | 'key' | 'warning' | 'shield' | 'trends' | 'photo';
+  | 'plus' | 'meal' | 'exercise' | 'flame' | 'carbs' | 'fat' | 'protein' | 'sparkles' | 'calendar' | 'key' | 'warning' | 'shield' | 'trends' | 'photo';
 const paths: Partial<Record<IconName, string>> = {
+  plus: 'M12 5v14M5 12h14', meal: 'M5 3v7M8 3v7M2 3v7h6M5 10v11M18 3c-4 4-4 9 0 9V3v18',
+  exercise: 'm13 7-4 5 4 3-3 6M13 7l4 5h4M9 12H4M13 15l5 5M15 3h.01',
+  flame: 'M13 2c1 6 7 7 7 13a8 8 0 0 1-16 0c0-5 4-9 6-11 0 4 1 5 2 6l1-8ZM12 14c-4 4-2 7 0 7s4-3 0-7Z',
+  carbs: 'M12 22V3M12 8C5 8 4 4 5 2c4 0 7 3 7 6ZM12 14c7 0 8-4 7-6-4 0-7 3-7 6ZM12 19c-7 0-8-4-7-6 4 0 7 3 7 6Z',
+  fat: 'M12 2C9 7 5 10 5 15a7 7 0 0 0 14 0c0-5-4-8-7-13Z',
+  protein: 'M9 3c4-2 10 2 11 7s-3 11-8 11S3 18 3 13s3-4 6-10ZM10 8l5 2-1 6-5-1Z',
+  sparkles: 'm10 3 2 6 6 2-6 2-2 6-2-6-6-2 6-2ZM20 2v6M17 5h6',
   overview: 'M4 20V12M10 20V5M16 20V9M22 20H2',
   person: 'M4 22v-2a8 8 0 0 1 16 0v2Z',
   back: 'M14 4 6 12l8 8M6 12h14', more: '', details: 'M10 5H5v14h5M10 8h10M10 12h7M10 16h10',

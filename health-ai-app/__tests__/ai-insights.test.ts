@@ -31,5 +31,5 @@ test('AI 识别页：从首页进入，可继续进入餐食或 Key 并逐级返
   assert.deepEqual(currentRoute(navReducer(ai, { type: 'pop' })), { name: 'home' });
   const app = readFileSync('App.tsx', 'utf8');
   assert.match(app, /onAi=\{\(\) => push\(\{ name: 'aiInsights' \}\)\}/);
-  assert.match(app, /case 'aiInsights':[\s\S]*?<AiInsightsScreen/);
+  assert.match(app, /case 'aiInsights':\s*case 'records':[\s\S]*?<RecordsScreen/);
 });

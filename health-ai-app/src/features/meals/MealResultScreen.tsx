@@ -8,7 +8,7 @@ import { formatDateTime, timeSourceLabel } from '../../domain/time/display.ts';
 import { currentTzOffsetMinutes } from '../../domain/time/statisticsDate.ts';
 import { mealMenuItems, type FeatureAvailability } from '../../app/featureFlags.ts';
 import { useBackInterceptor } from '../../app/navigation/BackContext.tsx';
-import { GlassIconButton, GlassSurface } from '../../ui/moonlight/Glass.tsx';
+import { GlassIconButton } from '../../ui/moonlight/Glass.tsx';
 import { Card, colors as orea } from '../../ui/oura/index.tsx';
 import Svg, { Path } from 'react-native-svg';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
@@ -119,9 +119,16 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         <GlassIconButton icon="more" label="餐食更多操作" opensOverlay onPress={() => setMenu(true)} />
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={photoUsable ? '查看完整餐食照片' : '照片不可用'} disabled={!photoUsable} onPress={() => setOriginal(true)}
-        style={[s.photo, { backgroundColor: orea.surfaceRaised, minHeight: expanded ? 120 : Math.max(208, height * 0.28) }]}>
+        style={[s.photo, { backgroundColor: orea.surfaceRaised, minHeight: expanded ? 120 : Math.max(330, height * 0.46) }]}>
         {photoUsable && photoUri ? <Image source={{ uri: photoUri }} onError={() => setPhotoUnavailable(true)} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityLabel="本机餐食照片" /> : <><View style={s.photoPlaceholderIcon}><Icon name="photo" color={orea.blue} size={32} /></View><Text style={[note, { color: colors.muted }]}>照片不可用</Text></>}
-        {photoUsable ? <View pointerEvents="none" style={s.photoHint}><GlassSurface radius={18} style={s.photoHintSurface}><Icon name="photo" color={colors.ink} size={16} /><Text style={[note, { fontSize: 12 }]}>查看原图</Text></GlassSurface></View> : null}
+        {photoUsable && meal?.nutrition ? <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {(['kcal', 'carbs', 'fat', 'protein'] as const).map((key, i) => <View key={key} style={[s.bubble, [s.bubbleEnergy, s.bubbleCarbs, s.bubbleFat, s.bubbleProtein][i]]}>
+            <Icon name={(['flame', 'carbs', 'fat', 'protein'] as const)[i]!} size={19} color={[orea.calorie, orea.carbs, orea.fat, orea.protein][i]!} />
+            <Text style={s.bubbleValue}>{key === 'kcal' ? Math.round(meal.nutrition![key]) : meal.nutrition![key].toFixed(1)}<Text style={s.bubbleUnit}> {key === 'kcal' ? 'kcal' : 'g'}</Text></Text>
+            <Text style={s.bubbleLabel}>{['估算热量', '碳水', '脂肪', '蛋白质'][i]}</Text>
+          </View>)}
+        </View> : null}
+        {photoUsable ? <View pointerEvents="none" style={s.photoHint}><View style={s.photoHintSurface}><Icon name="photo" color={colors.ink} size={16} /><Text style={[note, { fontSize: 12 }]}>查看原图</Text></View></View> : null}
       </Pressable>
       <Animated.View style={{ transform: [{ translateY: panelShift }] }}><Card style={s.panel}>
         {expanded ? <View style={s.panelHeader}><Text ref={heading} accessible accessibilityRole="header" style={[s.panelTitle, { color: colors.ink }]}>食物与营养</Text>
@@ -135,13 +142,15 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           {(processing || busy) ? <ActivityIndicator size="small" color={colors.ink} accessibilityLabel={busy ? '正在处理' : '正在识别餐食'} /> : null}
           {refreshingError ? <Text accessibilityLiveRegion="polite" style={note}>读取更新失败，以下为上次读取结果</Text> : null}
           {view.kind === 'recognized' || view.kind === 'estimated' || view.kind === 'partial' ? <Text style={[s.mealName, { color: colors.ink }]}>{title}</Text> : null}
-          <View style={s.energyLabel}><Svg width={18} height={22} viewBox="0 0 20 24" accessible={false}><Path d="M11 1C12 7 18 9 18 15a8 8 0 0 1-16 0C2 9 7 5 8 3c0 4 1 5 2 6 1-2 1-5 1-8Zm-1 12c-3 3-3 7 0 8 4-1 3-5 0-8Z" fill={orea.gold} /></Svg><Text style={[note, { fontSize: 13 }]}>{meal?.nutrition && view.headline === null ? '估算摄入' : '识别状态'}</Text></View>
+          {!photoUsable || !meal?.nutrition || expanded ? <>
+          <View style={s.energyLabel}><Svg width={18} height={22} viewBox="0 0 20 24" accessible={false}><Path d="M11 1C12 7 18 9 18 15a8 8 0 0 1-16 0C2 9 7 5 8 3c0 4 1 5 2 6 1-2 1-5 1-8Zm-1 12c-3 3-3 7 0 8 4-1 3-5 0-8Z" fill={orea.calorie} /></Svg><Text style={[note, { fontSize: 13 }]}>{meal?.nutrition && view.headline === null ? '估算摄入' : '识别状态'}</Text></View>
           <View style={s.energyValue}>
             <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[view.headline === null && !missing ? s.value : s.unknown, { color: colors.ink }]}>
               {missing ? '暂不可用' : view.headline ?? estimate.value}
             </Text>
             {meal?.nutrition && view.headline === null ? <Text style={[s.unit, { color: colors.ink }]}>{estimate.unit}</Text> : null}
           </View>
+          </> : null}
           <Text style={note}>{missing ? '记录可能已被删除' : failed ? `${errorCopy(record?.last_error_class)} · ${view.detail}` : view.headline === null ? `${estimate.range} · ${view.detail}` : view.detail}</Text>
           {record && ['queued', 'retry_wait'].includes(record.job_state) ? <Text style={[note, s.center]}>{record.consent_state === 'delivery_uncertain'
             ? '上次请求可能已送达，继续识别可能重复收费，请重新确认。'
@@ -150,9 +159,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           {when ? <Text style={[note, source.warn && { color: colors.warning }]}>{when} · {source.label}</Text> : null}
           {actionError ? <Text accessibilityRole="alert" style={[note, { color: colors.error }]}>{actionError}</Text> : null}
         </Animated.View>
-        {meal?.nutrition ? <View style={[s.nutrients, fontScale > 1.3 && { flexDirection: 'column' }]}>
+        {meal?.nutrition && (!photoUsable || expanded) ? <View style={[s.nutrients, fontScale > 1.3 && { flexDirection: 'column' }]}>
           {(['protein', 'fat', 'carbs'] as const).map((key, i) => <View key={key} style={[s.nutrient, i > 0 && fontScale <= 1.3 && s.nutrientDivider]}>
-            <View style={s.nutrientLabel}><View style={[s.nutrientDot, { backgroundColor: [orea.sage, orea.gold, orea.lavender][i] }]} /><Text style={[note, { fontSize: 12 }]}>{['蛋白质', '脂肪', '碳水'][i]}</Text></View>
+            <View style={s.nutrientLabel}><View style={[s.nutrientDot, { backgroundColor: [orea.protein, orea.fat, orea.carbs][i] }]} /><Text style={[note, { fontSize: 12 }]}>{['蛋白质', '脂肪', '碳水'][i]}</Text></View>
             <Text style={[s.nutrientValue, { color: colors.ink }]}>{meal.nutrition![key].toFixed(1)}<Text style={[s.nutrientUnit, { color: colors.muted }]}> g</Text></Text>
           </View>)}
         </View> : null}
@@ -215,10 +224,11 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
 const s = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 20 },
   pageTitle: { flexShrink: 1, fontSize: 21, lineHeight: 30, fontWeight: '700' },
-  photo: { marginHorizontal: 20, marginBottom: 0, borderRadius: 24, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  photo: { marginHorizontal: 20, marginBottom: 0, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  bubble: { position: 'absolute', backgroundColor: '#FFFFFFF5', borderRadius: 44, width: 86, minHeight: 86, padding: 10, alignItems: 'center', justifyContent: 'center', gap: 3 }, bubbleEnergy: { top: 16, left: 16, width: 100, minHeight: 100, borderRadius: 50 }, bubbleCarbs: { bottom: 20, left: 16 }, bubbleFat: { top: 115, right: 12 }, bubbleProtein: { bottom: 18, right: 20 }, bubbleValue: { fontSize: 19, fontWeight: '800', color: orea.text }, bubbleUnit: { fontSize: 10 }, bubbleLabel: { fontSize: 11, color: orea.muted },
   photoPlaceholderIcon: { width: 64, height: 64, borderRadius: 22, backgroundColor: '#FFFFFFA8', alignItems: 'center', justifyContent: 'center' },
-  photoHint: { position: 'absolute', right: 14, top: 14 }, photoHintSurface: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 5, gap: 6 },
-  panel: { padding: 22, marginHorizontal: 20, marginTop: -20, gap: 18 },
+  photoHint: { position: 'absolute', right: 14, top: 14 }, photoHintSurface: { backgroundColor: '#FFFFFFE8', borderRadius: 18, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 5, gap: 6 },
+  panel: { padding: 22, marginHorizontal: 20, marginTop: 14, gap: 18 },
   panelHeader: { flexDirection: 'row', gap: 12, alignItems: 'center' }, panelTitle: { fontSize: 22, lineHeight: 30, flex: 1, fontWeight: '700' },
   status: { gap: 10, paddingTop: 2 }, statusLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 },
   statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 }, statusDot: { width: 6, height: 6, borderRadius: 3 },

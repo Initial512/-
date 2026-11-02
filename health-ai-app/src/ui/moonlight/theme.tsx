@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 
-const oreaPalette = { background: '#F6F9FC', surface: '#FFFFFF', tint: '#F0F5FA', edge: '#FFFFFF',
+const oreaPalette = { background: '#F5F6F8', surface: '#FFFFFF', tint: '#F0F5FA', edge: '#FFFFFF',
   ink: '#17243B', muted: '#697588', outline: '#788598', pressed: '#E8F1FA', focus: '#245FAF',
   error: '#B83D45', rule: '#EAF0F5', warning: '#925A16' };
 export const palettes = { light: oreaPalette, dark: oreaPalette };

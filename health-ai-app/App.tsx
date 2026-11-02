@@ -42,7 +42,8 @@ import type { DashboardState } from './src/features/dashboard/dashboardState.ts'
 import { MoonlightHome } from './src/features/dashboard/MoonlightHome.tsx';
 import { HealthProfileScreen } from './src/features/health/HealthProfileScreen.tsx';
 import { InternalDiagnosticsScreen } from './src/features/internal/InternalDiagnosticsScreen.tsx';
-import { AiInsightsScreen } from './src/features/ai/AiInsightsScreen.tsx';
+import { OreaTabs, type OreaTab } from './src/ui/oura/OreaTabs.tsx';
+import { ExerciseScreen } from './src/features/dashboard/ExerciseScreen.tsx';
 import { MealResultScreen } from './src/features/meals/MealResultScreen.tsx';
 import { PhotoDraftSheet } from './src/features/meals/PhotoDraftSheet.tsx';
 import { AiKeyScreen } from './src/features/me/AiKeyScreen.tsx';
@@ -228,7 +229,7 @@ function AppContent() {
   }, [deps, refresh, running]);
 
   // 页面数据：记录页读选中的统计日；详情页按 id 读这一餐所在的统计日
-  const recordsDate = route.name === 'records' ? route.date ?? today : null;
+  const recordsDate = route.name === 'records' ? route.date ?? today : route.name === 'aiInsights' ? today : null;
   useEffect(() => {
     if (!deps || !recordsDate || !today) return;
     let active = true;
@@ -317,13 +318,10 @@ function AppContent() {
       screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
         onChanged={() => { void refresh(deps); }} onStartQueue={() => { void runQueue(deps, 'key_verified'); }} />; break;
     case 'aiInsights':
-      screen = <AiInsightsScreen state={dashboard} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason} onBack={pop}
-        onAiKey={() => push({ name: 'aiKey' })} onOpenMeal={(id) => push({ name: 'meal', mealId: id })}
-        onRecords={() => push({ name: 'records', date: null })} onRefresh={() => { void refresh(deps); }} />; break;
     case 'records':
       screen = <RecordsScreen date={recordsDate ?? today ?? ''} today={today ?? ''} data={records?.date === recordsDate ? records.data : null}
         loading={!records || records.date !== recordsDate} error={records?.date === recordsDate && records.error} recordDates={records?.dates ?? []} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
-        toUri={deps.files.toUri} onBack={pop} onReload={() => { void refresh(deps); }} onOpenMeal={(id) => push({ name: 'meal', mealId: id })}
+        toUri={deps.files.toUri} onAiKey={() => push({ name: 'aiKey' })} onBack={pop} onReload={() => { void refresh(deps); }} onOpenMeal={(id) => push({ name: 'meal', mealId: id })}
         onSelectDate={(d) => dispatch({ type: 'replaceTop', route: { name: 'records', date: d } })} onLibrary={() => { void pick('library', 'records'); }} />; break;
     case 'meal': {
       const d = detail?.mealId === route.mealId ? detail : null;
@@ -355,6 +353,7 @@ function AppContent() {
         onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={() => abortRef.current?.abort()} onRefresh={() => { void refresh(deps); }}
         onBack={pop} onPick={() => { void pick('library', 'internal'); }} onSubmitTimes={(n) => { void save(n); }} />
         : <MeScreen rows={meRows(WAVE1_FEATURES, false)} keyStatus={keyState.kind} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onBack={pop} onOpen={openMe} />; break;
+    case 'exercise': screen = <ExerciseScreen />; break;
     case 'home':
     default:
       screen = <MoonlightHome state={dashboard} online={online} hasKey={keyState.hasKey} keyReadError={keyState.kind === 'error'} pauseReason={keyState.pauseReason} features={WAVE1_FEATURES}
@@ -365,7 +364,10 @@ function AppContent() {
   const showDraft = !!pending && pending.from !== 'internal';
   return <BackProvider registry={registry}>
     <StatusBar style="dark" />
-    {screen}
+    <View style={{ flex: 1 }}>{screen}</View>
+    {(['home', 'records', 'aiInsights', 'exercise', 'me'] as string[]).includes(route.name) ? <OreaTabs active={(route.name === 'aiInsights' ? 'records' : route.name) as OreaTab}
+      onSelect={(tab) => { const next: Route = tab === 'records' ? { name: 'records', date: null } : { name: tab }; dispatch({ type: 'reset', stack: tab === 'home' ? [next] : [{ name: 'home' }, next] }); }}
+      onPickSource={(source) => pick(source, route.name === 'records' || route.name === 'aiInsights' ? 'records' : 'home')} /> : null}
     {showDraft || permissionDenied ? <PhotoDraftSheet uri={showDraft ? pending!.input.sourceUri : null} source={pending?.source ?? 'camera'} permissionDenied={permissionDenied}
       hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason || keyState.kind !== 'verified'} message={submitMsg} saving={submitting}
       onSave={() => { void save(1); }} onSaveAndRecognize={() => { void save(1, true); }} onRetake={() => { const p = pending; setPending(null); if (p) void pick(p.source, p.from); }}

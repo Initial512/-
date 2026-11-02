@@ -1,18 +1,21 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { DashboardData } from '../../domain/dashboard/dashboard.ts';
-import { formatDayLabel, formatMonthDay, monthGrid, parseIsoDate, weekOf, weekdayOf } from '../../domain/time/display.ts';
+import { formatDayLabel, formatMonthDay, monthGrid, parseIsoDate } from '../../domain/time/display.ts';
 import { GlassIconButton } from '../../ui/moonlight/Glass.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { EmptyState, PageScaffold, Panel, PillButton } from '../../ui/moonlight/Page.tsx';
+import { EmptyState, PageScaffold, PillButton } from '../../ui/moonlight/Page.tsx';
+import { DietSummary } from './DietSummary.tsx';
+import { insightTitle } from '../ai/insightPresentation.ts';
+import { colors as orea, Card } from '../../ui/oura/index.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { buildRecordRows, daySummary, pendingRows } from './recordsModel.ts';
+import { buildRecordRows, pendingRows, mealPeriod } from './recordsModel.ts';
 
 /** R1 饮食记录整页 + R2 选日期（W1-06）。按统计日列出；以后的日期不能点；相册补记在这里。 */
-export function RecordsScreen({ date, today, data, loading, error, recordDates, hasKey, keyPaused, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload }: {
+export function RecordsScreen({ date, today, data, loading, error, recordDates, hasKey, keyPaused, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload, onAiKey }: {
   date: string; today: string; data: DashboardData | null; loading: boolean; error: boolean; recordDates: string[]; hasKey: boolean | null; keyPaused: boolean;
-  toUri: (path: string) => string; onSelectDate: (date: string) => void; onOpenMeal: (id: string) => void; onLibrary: () => void; onBack: () => void; onReload: () => void;
+  toUri: (path: string) => string; onSelectDate: (date: string) => void; onOpenMeal: (id: string) => void; onLibrary: () => void; onBack: () => void; onReload: () => void; onAiKey?: () => void;
 }) {
   const { colors } = useMoonlight();
   const [filter, setFilter] = useState<'all' | 'pending'>('all');
@@ -27,22 +30,10 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
     onPress={onPress} style={[s.chip, { borderColor: selected ? colors.ink : colors.rule, borderWidth: selected ? 1.5 : 1, backgroundColor: colors.tint }]}>
     <Text style={[note, { color: colors.ink }]}>{label}</Text>
   </Pressable>;
-  return <PageScaffold title="饮食记录" onBack={onBack}
+  return <PageScaffold title="饮食" onBack={onBack}
     right={<GlassIconButton icon="calendar" label="选择日期" opensOverlay onPress={() => setPicker(true)} />}>
-    <View style={s.week} accessibilityRole="tablist">
-      {weekOf(date).map((d) => {
-        const future = d > today; const selected = d === date; const isToday = d === today;
-        return <Pressable key={d} disabled={future} onPress={() => onSelectDate(d)} accessibilityRole="tab"
-          accessibilityLabel={`${formatDayLabel(d)}${isToday ? '，今天' : ''}${hasRecord.has(d) ? '，有记录' : ''}${future ? '，以后的日期不能选' : ''}`}
-          accessibilityState={{ selected, disabled: future }} style={[s.day, { opacity: future ? 0.35 : 1 }]}>
-          <Text style={[note, { fontSize: 13, lineHeight: 18 }]}>{weekdayOf(d)}</Text>
-          <View style={[s.dayCircle, selected ? { borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.tint } : isToday ? { borderWidth: 1, borderColor: colors.outline } : null]}>
-            <Text style={[body, { fontVariant: ['tabular-nums'] }]}>{parseIsoDate(d).d}</Text>
-          </View>
-          <View style={[s.dot, { backgroundColor: hasRecord.has(d) ? colors.outline : 'transparent' }]} />
-        </Pressable>;
-      })}
-    </View>
+    <Text style={[body, { textAlign: 'center', fontWeight: '600' }]}>{date ? formatDayLabel(date) : '正在读取统计日'}</Text>
+    {!loading && !error && data ? <DietSummary data={data} hasKey={hasKey} keyPaused={keyPaused} onOpenMeal={onOpenMeal} /> : null}
     <View style={s.chips}>
       {chip('全部', filter === 'all', () => setFilter('all'))}
       {chip(`待处理 ${pending.length}`, filter === 'pending', () => setFilter('pending'))}
@@ -55,26 +46,38 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
     {loading ? <ActivityIndicator color={colors.ink} accessibilityLabel="正在读取记录" /> : null}
     {error ? <View style={{ gap: 12 }}><Text accessibilityRole="alert" style={body}>本机记录读取失败。</Text><PillButton label="重新读取" onPress={onReload} /></View> : null}
     {!loading && !error && !rows.length ? <EmptyState icon="records" title="这一天还没有记录" body="可以回首页拍照，或从相册补记。" /> : null}
-    {!error && rows.length ? <Panel>
-      <View style={[s.dayHeader, { borderColor: colors.rule }]}>
-        <Text accessibilityRole="header" style={body}>{formatDayLabel(date)}</Text><Text style={note}>{daySummary(data)}</Text>
-      </View>
-      {shown.length ? shown.map((r, i) => <Pressable key={r.id} accessibilityRole="button"
-        accessibilityLabel={`${r.time}，${r.timeSource.warn ? `${r.timeSource.label}，` : ''}${r.status.line}`} onPress={() => onOpenMeal(r.id)}
-        style={({ pressed }) => [s.row, { borderColor: colors.rule, borderBottomWidth: i === shown.length - 1 ? 0 : StyleSheet.hairlineWidth, backgroundColor: pressed ? colors.pressed : 'transparent' }]}>
-        {r.photoPath ? <Image source={{ uri: toUri(r.photoPath) }} style={s.thumb} accessible={false} /> : <View style={[s.thumb, s.noThumb, { borderColor: colors.rule }]}><Icon name="camera" color={colors.muted} size={22} /></View>}
-        <View style={{ flex: 1 }}>
-          <Text style={body}>{r.time}{r.timeSource.warn ? <Text style={{ color: colors.warning, fontSize: 13 }}>  {r.timeSource.label}</Text> : null}</Text>
-          <Text style={[note, r.status.kind === 'needs_confirmation' && { color: colors.warning }]}>{r.status.line}</Text>
-        </View>
-        <Icon name="chevron" color={colors.ink} size={20} />
-      </Pressable>) : <Text style={[note, { paddingVertical: 16 }]}>这一天没有待处理的记录。</Text>}
-    </Panel> : null}
+    {!loading && !error && rows.length ? <View style={{ gap: 16 }}>
+      {(['早餐', '午餐', '晚餐', '加餐'] as const).map(period => {
+        const group = shown.filter(r => mealPeriod(r.time) === period);
+        if (!group.length) return null;
+        const meals = group.map(r => data?.meals.find(m => m.id === r.id));
+        const complete = meals.every(m => !!m?.nutrition);
+        const kcal = meals.reduce((sum, m) => sum + (m?.nutrition?.kcal ?? 0), 0);
+        return <Card key={period} style={{ padding: 14 }}>
+          <View style={s.dayHeader}><Text style={[body, { fontWeight: '700' }]}>{period}</Text><Text style={[note, { color: orea.calorie }]}>{complete ? `${Math.round(kcal)} kcal` : '待完善'}</Text></View>
+          {group.map((r,i) => <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.time}，${r.status.line}，查看餐食详情`} onPress={() => onOpenMeal(r.id)}
+            style={({ pressed }) => [s.row, { borderColor: colors.rule, borderBottomWidth: i === group.length - 1 ? 0 : StyleSheet.hairlineWidth, opacity: pressed ? 0.65 : 1 }]}>
+            {r.photoPath ? <MealImage uri={toUri(r.photoPath)} /> : <View style={[s.thumb, s.noThumb]}><Icon name="meal" color={colors.muted} size={22} /></View>}
+            <View style={{ flex: 1 }}><Text numberOfLines={2} style={[body, { fontSize: 15, fontWeight: '600' }]}>{insightTitle(r.status, r.names, data?.meals.find(m => m.id === r.id)?.recognition?.quality ?? 'none')}</Text>
+              <Text style={[note, { fontSize: 12 }]}>{r.time}{r.timeSource.warn ? ` · ${r.timeSource.label}` : ''}{!r.status.counted ? ` · ${r.status.line}` : ''}</Text>
+            </View>
+            <Text style={[body, { fontSize: 14, fontWeight: '700' }]}>{meals[i]?.nutrition ? `${Math.round(meals[i]!.nutrition!.kcal)} kcal` : '待估算'}</Text>
+          </Pressable>)}
+        </Card>;
+      })}
+      {!shown.length ? <Text style={note}>这一天没有待处理的记录。</Text> : null}
+    </View> : null}
+    {onAiKey ? <PillButton label="AI 与 Key 设置" onPress={onAiKey} /> : null}
     {pending.length ? <Text style={note}>正在识别和需要确认的，不算进今日估算</Text> : null}
     {/* 每次打开都从当前选中的日期开始（key 变化即重新开始）；关掉不换日期 */}
-    <DatePickerSheet key={picker ? `open-${date}` : 'closed'} visible={picker} selected={date} today={today} recordDates={hasRecord} onClose={() => setPicker(false)}
-      onPick={(d) => { setPicker(false); onSelectDate(d); }} />
+    {date && today ? <DatePickerSheet key={picker ? `open-${date}` : 'closed'} visible={picker} selected={date} today={today} recordDates={hasRecord} onClose={() => setPicker(false)}
+      onPick={(d) => { setPicker(false); onSelectDate(d); }} /> : null}
   </PageScaffold>;
+}
+
+function MealImage({ uri }: { uri: string }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? <View style={[s.thumb, s.noThumb]}><Icon name="photo" size={22} color={orea.muted} /></View> : <Image source={{ uri }} style={s.thumb} onError={() => setFailed(true)} accessibilityLabel="餐食缩略图" />;
 }
 
 /** R2 选日期：关闭 / 返回键回 R1，不换日期；以后的日期不能点。 */
@@ -112,16 +115,15 @@ function DatePickerSheet({ visible, selected, today, recordDates, onClose, onPic
 }
 
 const s = StyleSheet.create({
-  week: { flexDirection: 'row', justifyContent: 'space-between' },
-  day: { alignItems: 'center', gap: 4, minWidth: 44, minHeight: 48 },
-  dayCircle: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+
+  dayCircle: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 5, height: 5, borderRadius: 3 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   chip: { minHeight: 36, minWidth: 48, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
   pill: { minHeight: 40, borderRadius: 20, borderWidth: 1, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dayHeader: { paddingVertical: 12, gap: 2, borderBottomWidth: StyleSheet.hairlineWidth },
+  dayHeader: { paddingBottom: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   row: { minHeight: 86, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  thumb: { width: 56, height: 56, borderRadius: 14 }, noThumb: { borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  thumb: { width: 56, height: 56, borderRadius: 14 }, noThumb: { backgroundColor: orea.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   monthBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, alignItems: 'center', minHeight: 52, justifyContent: 'center' },

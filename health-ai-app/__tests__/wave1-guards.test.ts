@@ -35,7 +35,7 @@ test('F-01：界面不再用旧的 statusText；「食物已识别」只由 desc
 });
 
 test('F-02：首页 dock 独立占位，不悬浮在内容上，不靠固定补白', () => {
-  const home = src('src/features/dashboard/MoonlightHome.tsx');
+  const home = src('src/ui/oura/OreaTabs.tsx');
   const dockStyle = /dock:\s*\{[^}]*\}/.exec(home)?.[0] ?? '';
   assert.ok(dockStyle, '找到 dock 样式');
   assert.doesNotMatch(dockStyle, /position:\s*'absolute'/);

@@ -5,16 +5,16 @@ import { useMoonlight } from '../moonlight/theme.tsx';
 
 // Orea light / Liquid Glass tokens. Historical import path is kept for compatibility.
 export const colors = {
-  background: '#F6F9FC', surface: '#FFFFFF', surfaceRaised: '#EFF5FB',
+  background: '#F5F6F8', surface: '#FFFFFF', surfaceRaised: '#EFF5FB',
   text: '#17243B', muted: '#697588', subtle: '#697588', border: '#EAF0F5',
   blue: '#417FE8', lavender: '#9B77E7', gold: '#EEA24B', sage: '#32B982',
-  calorie: '#FF7058', action: '#245FAF', error: '#B83D45',
+  carbs: '#32B982', fat: '#417FE8', protein: '#FFA347', calorie: '#FF7058', action: '#245FAF', error: '#B83D45',
 } as const;
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, section: 40 } as const;
-export const radius = { sm: 12, md: 18, card: 24, pill: 999 } as const;
+export const radius = { sm: 12, md: 18, card: 18, pill: 999 } as const;
 export const motion = { quick: 140, entrance: 360, ring: 800 } as const;
 export const typography = { label: 11, caption: 13, body: 15, title: 24, display: 48 } as const;
-export const shadow = { color: '#334E70', opacity: 0.055, radius: 16, offset: { width: 0, height: 5 } } as const;
+export const shadow = { color: '#334E70', opacity: 0.035, radius: 16, offset: { width: 0, height: 5 } } as const;
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 /** value is a fraction in [0, 1]; null means unknown, not zero. */

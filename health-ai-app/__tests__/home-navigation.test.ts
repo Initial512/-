@@ -5,32 +5,28 @@ import { homeDockSlots, WAVE1_FEATURES } from '../src/app/featureFlags.ts';
 import { createPhotoSourceController, selectPhotoSource } from '../src/features/meals/photoSourceFlow.ts';
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('首页底部保留记录、照片来源、我的三个入口，右上角无我的', () => {
+test('五个底部入口连接首页、饮食、照片来源、运动与我的，旧记录入口仍可达', () => {
   assert.deepEqual(homeDockSlots(WAVE1_FEATURES), ['records','camera','me']);
-  const home = read('src/features/dashboard/MoonlightHome.tsx');
-  const dock = home.slice(home.indexOf('const dockButton'), home.indexOf('  return <MoonlightScene>'));
-  assert.match(dock, /slot === 'camera'/);
-  assert.match(dock, /slot === 'records'/);
-  assert.match(dock, /camera \? \(\) => sourceController\.open\(\) : slot === 'records' \? onRecords : onMe/);
-  assert.match(dock, /accessibilityLabel=\{label\}/);
-  const header = home.slice(home.indexOf('<View style={s.header}>'), home.indexOf('<Text style={s.intro}>'));
-  assert.doesNotMatch(header,/onMe|person/);
+  const tabs = read('src/ui/oura/OreaTabs.tsx');
+  for (const label of ['首页', '饮食', '记录一餐', '运动', '我的']) assert.ok(tabs.includes(`label: '${label}'`));
+  assert.match(tabs, /tab.key === 'camera' \? sourceController.open\(\) : onSelect\(tab.key\)/);
+  assert.match(tabs, /accessibilityRole="button" accessibilityLabel=\{tab.label\}/);
   const app = read('App.tsx');
-  assert.match(app,/onRecords=\{\(\) => push\(\{ name: 'records'/);
-  assert.match(app,/onMe=\{\(\) => push\(\{ name: 'me'/);
+  assert.match(app, /<OreaTabs active=/);
+  assert.match(app, /case 'exercise': screen = <ExerciseScreen/);
+  assert.match(app, /onRecords=\{\(\) => push\(\{ name: 'records'/);
+  assert.match(app, /onMe=\{\(\) => push\(\{ name: 'me'/);
 });
 
-test('悬浮玻璃底栏保留内容避让、手势安全区及足够的触控尺寸', () => {
-  const home = read('src/features/dashboard/MoonlightHome.tsx');
-  assert.match(home, /pointerEvents="box-none" style=\{\[s\.dockArea/);
-  assert.match(home, /<GlassSurface radius=\{36\} style=\{\[s\.dock,/);
-  assert.match(home, /paddingBottom: 110/);
-  assert.match(home, /dockArea: \{ position: 'absolute'/);
-  assert.match(home,/paddingBottom: inset.bottom \+ 10/);
-  assert.ok(home.indexOf('</ScrollView>') < home.indexOf('s.dockArea'));
-  assert.match(home,/dockButton: \{ minWidth: 72, minHeight: 52/);
-  assert.match(home,/dockPrimary: \{[^}]*minWidth: 110/);
-  assert.match(home,/accessibilityRole="button" accessibilityLabel=\{label\}/);
+test('玻璃底栏独立占位，保留手势安全区及足够触控尺寸', () => {
+  const tabs = read('src/ui/oura/OreaTabs.tsx');
+  assert.match(tabs, /<GlassSurface radius=\{0\}/);
+  assert.match(tabs, /paddingBottom: inset.bottom \+ 8/);
+  assert.match(tabs, /paddingLeft: inset.left \+ 8/);
+  assert.match(tabs, /minWidth: 44, minHeight: 52/);
+  assert.doesNotMatch(tabs, /position: 'absolute'/);
+  const app = read('App.tsx');
+  assert.match(app, /<View style=\{\{ flex: 1 \}\}>\{screen\}<\/View>/);
 });
 
 test('打开照片来源仅显示面板；取消、遮罩或返回关闭后不会进入任何来源', async () => {
@@ -42,7 +38,7 @@ test('打开照片来源仅显示面板；取消、遮罩或返回关闭后不�
     c.cancel(); await c.flush((s) => { picks.push(s); });
     assert.deepEqual(visible,[true,false],action); assert.equal(picks.length,0);
   }
-  const home=read('src/features/dashboard/MoonlightHome.tsx');
+  const home=read('src/ui/oura/OreaTabs.tsx');
   assert.match(home, /<Sheet visible=\{sourceOpen\}[^\n]*onClose=\{\(\) => sourceController.cancel\(\)\}/);
   const sheet=read('src/ui/moonlight/Sheet.tsx');
   assert.match(sheet,/onRequestClose=\{\(\) => \{ if \(!closeDisabled\) onClose\(\); \}\}/);
@@ -57,7 +53,7 @@ test('选择相机或相册先关闭面板；关闭提交后只分发一次，�
     await Promise.all([c.flush((s)=>{events.push(s);}),c.flush((s)=>{events.push(s);})]);
     assert.deepEqual(events,['visible:true','visible:false',source]);
   }
-  assert.match(read('src/features/dashboard/MoonlightHome.tsx'), /useEffect\(\(\) => \{ if \(!sourceOpen\) void sourceController.flush\(onPickSource\)/);
+  assert.match(read('src/ui/oura/OreaTabs.tsx'), /useEffect\(\(\) => \{ if \(!sourceOpen\) void sourceController.flush\(onPickSource\)/);
 });
 
 function ports(granted = true, cancelled = false) {
