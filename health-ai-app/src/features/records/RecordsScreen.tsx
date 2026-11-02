@@ -30,10 +30,10 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
     onPress={onPress} style={[s.chip, { borderColor: selected ? colors.ink : colors.rule, borderWidth: selected ? 1.5 : 1, backgroundColor: colors.tint }]}>
     <Text style={[note, { color: colors.ink }]}>{label}</Text>
   </Pressable>;
-  return <PageScaffold title="饮食" hideBack onBack={onBack}
+  return <PageScaffold title="饮食" rootTitle hideBack onBack={onBack}
     right={<GlassIconButton icon="calendar" label="选择日期" opensOverlay onPress={() => setPicker(true)} />}>
     <Text style={[body, { textAlign: 'center', fontWeight: '600' }]}>{date ? formatDayLabel(date) : '正在读取统计日'}</Text>
-    {!loading && !error && data ? <DietSummary data={data} hasKey={hasKey} keyPaused={keyPaused} onOpenMeal={onOpenMeal} /> : null}
+    {!loading && !error && data ? <DietSummary data={data} hour={date === today ? new Date().getHours() : null} /> : null}
     <View style={s.chips}>
       {chip('全部', filter === 'all', () => setFilter('all'))}
       {chip(`待处理 ${pending.length}`, filter === 'pending', () => setFilter('pending'))}

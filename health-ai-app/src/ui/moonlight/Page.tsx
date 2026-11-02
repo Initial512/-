@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassIconButton, GlassSurface, MoonlightScene } from './Glass.tsx';
+import { rootTitleStyle } from '../oura/index.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { useMoonlight } from './theme.tsx';
 
@@ -24,8 +25,8 @@ export function useTextStyles() {
 }
 
 /** 整页：返回钮 + 粗体标题；内容滚动；底部动作区独立占位。 */
-export function PageScaffold({ title, onBack, backLabel = '返回上一页', right, footer, children, hideBack = false }: {
-  title: string; onBack?: () => void; backLabel?: string; right?: ReactNode; footer?: ReactNode; children: ReactNode; hideBack?: boolean;
+export function PageScaffold({ title, onBack, backLabel = '返回上一页', right, footer, children, hideBack = false, rootTitle = false }: {
+  title: string; onBack?: () => void; backLabel?: string; right?: ReactNode; footer?: ReactNode; children: ReactNode; hideBack?: boolean; rootTitle?: boolean;
 }) {
   const inset = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -33,9 +34,9 @@ export function PageScaffold({ title, onBack, backLabel = '返回上一页', rig
   const side = width < 360 ? 16 : 24;
   return <MoonlightScene>
     <View style={{ flex: 1, paddingTop: inset.top }}>
-      <View style={[s.header, { paddingHorizontal: side }]}>
+      <View style={[s.header, { paddingHorizontal: rootTitle ? 20 : side, ...(rootTitle ? { paddingTop: 24, paddingBottom: 8 } : {}) }]}>
         {!hideBack && onBack ? <GlassIconButton icon="back" label={backLabel} onPress={onBack} /> : null}
-        <Text accessibilityRole="header" style={[t.title, s.flex]}>{title}</Text>
+        <Text accessibilityRole="header" style={[t.title, rootTitle && rootTitleStyle, s.flex]}>{title}</Text>
         {right}
       </View>
       <ScrollView style={s.flex} contentContainerStyle={[s.content, { paddingHorizontal: side, paddingBottom: footer ? 16 : inset.bottom + 24 }]}

@@ -5,7 +5,7 @@ import { progress } from '../../domain/dashboard/dashboard.ts';
 import { formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
 import { homeConditionRows, type FeatureAvailability } from '../../app/featureFlags.ts';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
-import { Card, FadeIn, ScoreRing, SectionHeader, colors, tabBarHeight } from '../../ui/oura/index.tsx';
+import { Card, FadeIn, ScoreRing, SectionHeader, colors, tabBarHeight, rootTitleStyle } from '../../ui/oura/index.tsx';
 import Svg, { Defs, LinearGradient, Rect, Stop, Circle } from 'react-native-svg';
 import { MoonlightScene } from '../../ui/moonlight/Glass.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
@@ -15,6 +15,8 @@ import { type PhotoSource } from '../meals/photoSourceFlow.ts';
 import { estimateText } from '../meals/presentation.ts';
 import { describeMealStatus, NO_RECOGNITION } from '../meals/mealStatus.ts';
 import type { DashboardState } from './dashboardState.ts';
+
+import { mealCalories, nutrientBalance } from '../records/dietPresentation.ts';
 
 const ink = colors.text;
 const muted = colors.muted;
@@ -30,6 +32,9 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
   const inset = useSafeAreaInsets();
   const [overview, setOverview] = useState(false);
   const data = state.kind === 'ready' ? state.data : null;
+  const calories = nutrientBalance(data?.total?.kcal, data?.target?.kcal, 'kcal', !!data?.incompleteCount);
+  const periods = mealCalories(data?.meals ?? []);
+  const maxMealKcal = Math.max(1, ...periods.map(p => p.kcal ?? 0));
   const recent = data?.meals[0];
   const estimate = data ? estimateText(data.total) : null;
   const conditionRows = homeConditionRows(features, { hasKey, keyPaused: !!pauseReason, todayReportReady: false });
@@ -54,8 +59,8 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
           <Card style={s.summary}>
             <Pressable ref={lens} accessibilityRole="button" accessibilityLabel="查看今日估算与数据完整性" accessibilityHint="打开今日概况" onPress={() => { rememberFocus(lens); setOverview(true); }} style={({ pressed }) => [s.energyRow, { opacity: pressed ? 0.75 : 1 }]}>
               <View style={s.flex}>
-                <Text style={s.ringLabel}>{data?.remaining !== null && data?.remaining !== undefined && data.remaining < 0 ? '已超出参考目标' : '还可以吃'}</Text>
-                {state.kind === 'loading' ? <ActivityIndicator color={ink} /> : <Text style={s.ringValue}>{data?.remaining !== null && data?.remaining !== undefined ? Math.round(Math.abs(data.remaining)) : '—'}<Text style={s.ringUnit}> kcal</Text></Text>}
+                <Text style={s.ringLabel}>{calories.over ? '已超出' : '还可以吃'}</Text>
+                {state.kind === 'loading' ? <ActivityIndicator color={ink} /> : <Text style={[s.ringValue, calories.over && { color: colors.calorie }]}>{data?.remaining !== null && data?.remaining !== undefined ? Math.round(Math.abs(data.remaining)) : '—'}<Text style={s.ringUnit}> kcal</Text></Text>}
                 <Text style={s.ringHint}>{state.kind === 'error' ? '本机数据读取失败' : !data?.target ? '设置并确认营养目标后查看剩余' : data.incompleteCount ? '有记录待完善，暂不计算剩余' : `参考目标 ${Math.round(data.target.kcal)} kcal · 已摄入 ${Math.round(data.total?.kcal ?? 0)}`}</Text>
               </View><Icon name="chevron" color={muted} size={18} />
             </Pressable>
@@ -71,14 +76,25 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
         </FadeIn>
         <FadeIn delay={100} style={s.section}>
           <View style={s.grid}>
-            {(['kcal', 'carbs', 'fat', 'protein'] as const).map((key, i) => {
-              const tint = [colors.calorie, colors.carbs, colors.fat, colors.protein][i];
-              return <Card key={key} onPress={() => setOverview(true)} accessibilityLabel={`查看${['已摄入', '碳水', '脂肪', '蛋白质'][i]}详情`} style={s.metric}>
-                <View style={s.metricTop}><Icon name={(['flame', 'carbs', 'fat', 'protein'] as const)[i]!} color={tint!} size={22} /><ScoreRing value={progress(data?.total?.[key] ?? null, data?.target?.[key])} size={28} strokeWidth={4} color={tint!} /></View>
-                <Text style={s.metricValue}>{data?.total ? (key === 'kcal' ? Math.round(data.total[key]) : data.total[key].toFixed(1)) : '—'}<Text style={s.nutrientUnit}> {key === 'kcal' ? 'kcal' : 'g'}</Text></Text>
-                <Text style={s.metricLabel}>{['已摄入', '碳水', '脂肪', '蛋白质'][i]}</Text>
-                <View style={s.metricTrack}><View style={{ height: 4, borderRadius: 2, backgroundColor: tint, width: `${100 * (progress(data?.total?.[key] ?? null, data?.target?.[key]) ?? 0)}%` }} /></View>
-                <Text style={s.nutrientTarget}>{data?.target ? `目标 ${Math.round(data.target[key])} ${key === 'kcal' ? 'kcal' : 'g'}` : '目标未设置'}{data?.incompleteCount ? ' · 部分估算' : ''}</Text>
+            <Card style={s.metric} onPress={() => setOverview(true)} accessibilityLabel="查看今日各餐摄入热量">
+              <View style={s.mealTotal}><Icon name="flame" color={colors.calorie} size={22} /><Text style={s.mealValue}>{data?.total ? Math.round(data.total.kcal) : '—'}<Text style={s.nutrientUnit}> kcal</Text></Text></View>
+              <Text style={s.metricLabel}>今日各餐{data?.incompleteCount ? ' · 部分估算' : ''}</Text>
+              <View style={s.mealChart}>{periods.map(period => <View key={period.label} style={s.mealColumn} accessible accessibilityLabel={`${period.label} ${!data || period.kcal === null ? '待估算' : `${Math.round(period.kcal)} kcal`}${period.partial ? '，部分估算' : ''}`}>
+                <Text style={s.barValue}>{!data || period.kcal === null ? '—' : Math.round(period.kcal)}</Text>
+                <View style={s.barSlot}><View style={{ width: 16, height: data ? 40 * (period.kcal ?? 0) / maxMealKcal : 0, backgroundColor: colors.calorie, borderTopLeftRadius: 4, borderTopRightRadius: 4 }} /></View>
+                <Text style={s.barLabel}>{period.label}</Text>
+              </View>)}</View>
+            </Card>
+            {(['carbs', 'fat', 'protein'] as const).map((key, i) => {
+              const tint = [colors.carbs, colors.fat, colors.protein][i]!;
+              const balance = nutrientBalance(data?.total?.[key], data?.target?.[key], 'g', !!data?.incompleteCount);
+              const accent = balance.over ? colors.calorie : tint;
+              return <Card key={key} onPress={() => setOverview(true)} accessibilityLabel={`查看${['碳水', '脂肪', '蛋白质'][i]}详情`} style={s.metric}>
+                <View style={s.metricTop}><Icon name={(['carbs', 'fat', 'protein'] as const)[i]!} color={tint} size={22} /><ScoreRing value={balance.progress} size={28} strokeWidth={4} color={accent} /></View>
+                <Text style={s.metricValue}>{data?.total ? data.total[key].toFixed(1) : '—'}<Text style={s.nutrientUnit}> g</Text></Text>
+                <Text style={s.metricLabel}>{['碳水', '脂肪', '蛋白质'][i]}</Text>
+                <View style={s.metricTrack}><View style={{ height: 4, borderRadius: 2, backgroundColor: accent, width: `${100 * (balance.progress ?? 0)}%` }} /></View>
+                <Text style={[s.nutrientTarget, balance.over && { color: colors.calorie }]}>{balance.text}{data?.incompleteCount ? ' · 部分估算' : ''}</Text>
               </Card>;
             })}
           </View>
@@ -129,8 +145,9 @@ const s = StyleSheet.create({
   futureDay: { opacity: 0.4 }, week: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 24, marginBottom: 20 }, day: { width: 42, minHeight: 62, justifyContent: 'center', alignItems: 'center', gap: 5, borderRadius: 14 }, selectedDay: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#DFE3E9' }, dayNumber: { color: ink, fontSize: 17, fontWeight: '700' }, dayLabel: { color: muted, fontSize: 12 },
   summary: { padding: 20 }, energyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   root: { flex: 1, backgroundColor: colors.background }, page: { paddingHorizontal: 20, alignSelf: 'center', width: '100%', maxWidth: 600 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },  title: { color: ink, fontSize: 32, lineHeight: 42, fontWeight: '700' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },  title: rootTitleStyle,
   ringLabel: { color: muted, fontSize: 13, marginBottom: 8 }, ringValue: { color: ink, fontSize: 32, fontWeight: '700', fontVariant: ['tabular-nums'] },  ringUnit: { color: ink, fontSize: 16 }, ringHint: { color: muted, fontSize: 12, marginTop: 12 }, centerNote: { color: muted, marginTop: 12, lineHeight: 21, fontSize: 13 },
+  mealTotal: { flexDirection: 'row', alignItems: 'center', gap: 7 }, mealValue: { color: ink, fontSize: 24, fontWeight: '800', fontVariant: ['tabular-nums'] }, mealChart: { flexDirection: 'row', gap: 5, marginTop: 10 }, mealColumn: { flex: 1, alignItems: 'center' }, barSlot: { height: 40, width: '100%', alignItems: 'center', justifyContent: 'flex-end', borderBottomWidth: 1, borderColor: colors.border }, barValue: { color: muted, fontSize: 11, marginBottom: 3 }, barLabel: { color: muted, fontSize: 11, marginTop: 5 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 }, metric: { width: '48%', flexGrow: 1, padding: 16, minHeight: 166 }, metricTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, metricValue: { color: ink, fontSize: 27, fontWeight: '800', marginTop: 12, fontVariant: ['tabular-nums'] }, metricLabel: { color: muted, fontSize: 13, marginTop: 4 }, metricTrack: { height: 4, borderRadius: 2, backgroundColor: colors.background, marginTop: 16 }, section: { marginTop: 16 },  smallLabel: { color: muted, fontSize: 12 },  nutrientUnit: { color: muted, fontSize: 12 }, nutrientTarget: { color: muted, fontSize: 11, marginTop: 8 },
   recent: { padding: 14, flexDirection: 'row', alignItems: 'center', gap: 14 }, thumb: { width: 60, height: 60, borderRadius: 12 }, thumbPlaceholder: { width: 60, height: 60, borderRadius: 12, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }, flex: { flex: 1 }, cardTitle: { color: ink, fontSize: 15, lineHeight: 23, fontWeight: '600' }, cardNote: { color: muted, fontSize: 13, lineHeight: 20, marginTop: 4 }, empty: { marginTop: 14, padding: 20 }, aiCard: { padding: 20, flexDirection: 'row', alignItems: 'center' }, notice: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14 }, noticeText: { color: muted, fontSize: 13, lineHeight: 22, marginTop: 8 },
   sheetRow: { minHeight: 56, paddingVertical: 14, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }, split: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 },

@@ -3,7 +3,7 @@ import type { PlanningState } from '../../infrastructure/persistence/healthRepos
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { Card, colors, FadeIn, SectionHeader } from '../../ui/oura/index.tsx';
+import { Card, colors, FadeIn, SectionHeader, rootTitleStyle } from '../../ui/oura/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { APP_VERSION, ANDROID_VERSION_CODE } from '../../app/version.ts';
 import type { MeRow } from '../../app/featureFlags.ts';
@@ -94,8 +94,8 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
 
 const s = StyleSheet.create({
   wash: { position: 'absolute', top: 0, left: 0, right: 0, height: 310 },
-  meHeader: { minHeight: 72, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  meTitle: { color: colors.text, fontSize: 28, fontWeight: '700' },
+  meHeader: { paddingTop: 24, paddingBottom: 8, minHeight: 72, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  meTitle: rootTitleStyle,
   meContent: { paddingHorizontal: 20, paddingTop: 8, gap: 26, width: '100%', maxWidth: 600, alignSelf: 'center' },
   intro: { paddingTop: 4, paddingBottom: 22, gap: 7 },
   introTitle: { color: colors.text, fontSize: 18, lineHeight: 28, fontWeight: '600' },

@@ -1,0 +1,85 @@
+[
+  {
+    "screen": "home",
+    "heading": {
+      "font": "32px",
+      "line": "42px",
+      "weight": "700",
+      "x": 20
+    }
+  },
+  {
+    "futureOpacity": "0.4"
+  },
+  {
+    "screen": "home",
+    "color": "rgb(255, 112, 88)",
+    "rings": [
+      {
+        "dash": "27.86001691056738",
+        "stroke": "url(#ringr0)"
+      },
+      {
+        "dash": "11.539401247658198",
+        "stroke": "url(#ringr1)"
+      },
+      {
+        "dash": "0",
+        "stroke": "url(#ringr2)"
+      }
+    ]
+  },
+  {
+    "screen": "records",
+    "heading": {
+      "font": "32px",
+      "line": "42px",
+      "weight": "700",
+      "x": 20
+    }
+  },
+  {
+    "screen": "records",
+    "color": "rgb(255, 112, 88)",
+    "rings": [
+      {
+        "dash": "22.055846720865844",
+        "stroke": "url(#ringr0)"
+      },
+      {
+        "dash": "9.135359321062744",
+        "stroke": "url(#ringr1)"
+      },
+      {
+        "dash": "0",
+        "stroke": "url(#ringr2)"
+      }
+    ]
+  },
+  {
+    "screen": "settings",
+    "heading": {
+      "font": "32px",
+      "line": "42px",
+      "weight": "700",
+      "x": 20
+    }
+  },
+  {
+    "screen": "exercise",
+    "heading": {
+      "font": "32px",
+      "line": "42px",
+      "weight": "700",
+      "x": 20
+    }
+  },
+  {
+    "screen": "home",
+    "overCalories": true
+  },
+  {
+    "screen": "records",
+    "overCalories": true
+  }
+]

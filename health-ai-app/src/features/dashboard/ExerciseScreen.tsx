@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { colors } from '../../ui/oura/index.tsx';
+import { colors, rootTitleStyle } from '../../ui/oura/index.tsx';
 export function ExerciseScreen() {
   const inset = useSafeAreaInsets();
   return <View style={[s.page, { paddingTop: inset.top + 24 }]}>
@@ -11,4 +11,4 @@ export function ExerciseScreen() {
     </View>
   </View>;
 }
-const s = StyleSheet.create({ page: { flex: 1, paddingHorizontal: 20, backgroundColor: colors.background }, title: { fontSize: 32, fontWeight: '800', color: colors.text }, empty: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingBottom: 70 }, mark: { width: 82, height: 82, borderRadius: 28, backgroundColor: '#EAF1FC', alignItems: 'center', justifyContent: 'center', marginBottom: 24 }, heading: { fontSize: 20, fontWeight: '700', color: colors.text }, copy: { fontSize: 14, lineHeight: 24, color: colors.muted, textAlign: 'center', marginTop: 12 } });
+const s = StyleSheet.create({ page: { flex: 1, paddingHorizontal: 20, backgroundColor: colors.background }, title: rootTitleStyle, empty: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingBottom: 70 }, mark: { width: 82, height: 82, borderRadius: 28, backgroundColor: '#EAF1FC', alignItems: 'center', justifyContent: 'center', marginBottom: 24 }, heading: { fontSize: 20, fontWeight: '700', color: colors.text }, copy: { fontSize: 14, lineHeight: 24, color: colors.muted, textAlign: 'center', marginTop: 12 } });
