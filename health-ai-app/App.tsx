@@ -1,3 +1,6 @@
+import { PREVIEW_FEATURES } from './src/config/previewFeatures.ts';
+import { WeightTrendScreen } from './src/features/weight/WeightTrendScreen.tsx';
+import { buildWeightTrendData } from './src/features/preview/mockWeightData.ts';
 import { selectPhotoSource } from './src/features/meals/photoSourceFlow.ts';
 import { NativeTestScreen } from './src/features/nativeTest/NativeTestScreen.tsx';
 import { isNativeTestBuild } from './src/infrastructure/deepseek/transportGate.ts';
@@ -312,8 +315,9 @@ function AppContent() {
     case 'health':
       screen = <HealthProfileScreen key={`health-${route.onboarding}`} db={deps.db} now={deps.now} newId={deps.newId} onboarding={route.onboarding} initialStep={route.step}
         onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
+    case 'weightTrend': screen = PREVIEW_FEATURES.weightTrend ? <WeightTrendScreen data={buildWeightTrendData(planning)} onBack={pop} /> : null; break;
     case 'privacy': screen = <PrivacyScreen onBack={pop} />; break;
-    case 'me': screen = <MeScreen rows={meRows(WAVE1_FEATURES, isInternalBuild())} keyStatus={keyState.kind} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onBack={pop} onOpen={openMe} />; break;
+    case 'me': screen = <MeScreen rows={meRows(WAVE1_FEATURES, isInternalBuild())} keyStatus={keyState.kind} planning={planning} now={deps.now()} onWeightTrend={PREVIEW_FEATURES.weightTrend ? () => push({name:'weightTrend'}) : undefined} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onBack={pop} onOpen={openMe} />; break;
     case 'aiKey':
       screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
         onChanged={() => { void refresh(deps); }} onStartQueue={() => { void runQueue(deps, 'key_verified'); }} />; break;
@@ -352,7 +356,7 @@ function AppContent() {
         pendingUri={pending?.from === 'internal' ? pending.input.sourceUri : null} submitting={submitting} submitMsg={submitMsg}
         onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={() => abortRef.current?.abort()} onRefresh={() => { void refresh(deps); }}
         onBack={pop} onPick={() => { void pick('library', 'internal'); }} onSubmitTimes={(n) => { void save(n); }} />
-        : <MeScreen rows={meRows(WAVE1_FEATURES, false)} keyStatus={keyState.kind} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onBack={pop} onOpen={openMe} />; break;
+        : <MeScreen rows={meRows(WAVE1_FEATURES, false)} keyStatus={keyState.kind} planning={planning} now={deps.now()} onWeightTrend={PREVIEW_FEATURES.weightTrend ? () => push({name:'weightTrend'}) : undefined} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onBack={pop} onOpen={openMe} />; break;
     case 'exercise': screen = <ExerciseScreen />; break;
     case 'home':
     default:

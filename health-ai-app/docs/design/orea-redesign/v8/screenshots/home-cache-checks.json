@@ -1,0 +1,101 @@
+{
+  "errors": [],
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "deviceScaleFactor": 2
+  },
+  "png": {
+    "width": 780,
+    "height": 1688
+  },
+  "fonts": true,
+  "bars": [
+    {
+      "rectWidth": "11",
+      "rx": "5.5",
+      "bbox": {
+        "x": 49.866668701171875,
+        "y": 476.96942138671875,
+        "width": 10.26666259765625,
+        "height": 26.83056640625
+      },
+      "bottomOpacity": "0.55",
+      "rasterWidthAtMidpoint": 22
+    },
+    {
+      "rectWidth": "11",
+      "rx": "5.5",
+      "bbox": {
+        "x": 82.86666870117188,
+        "y": 470.20001220703125,
+        "width": 10.26666259765625,
+        "height": 33.5999755859375
+      },
+      "bottomOpacity": "0.55",
+      "rasterWidthAtMidpoint": 22
+    },
+    {
+      "rectWidth": "11",
+      "rx": "5.5",
+      "bbox": {
+        "x": 115.86666870117188,
+        "y": 486.9505920410156,
+        "width": 10.26666259765625,
+        "height": 16.849395751953125
+      },
+      "bottomOpacity": "0.55",
+      "rasterWidthAtMidpoint": 22
+    },
+    {
+      "rectWidth": "11",
+      "rx": "5.5",
+      "bbox": {
+        "x": 148.86666870117188,
+        "y": 503.79998779296875,
+        "width": 10.26666259765625,
+        "height": 0
+      },
+      "bottomOpacity": "0.55",
+      "rasterWidthAtMidpoint": 0
+    }
+  ],
+  "units": [
+    {
+      "text": " kcal",
+      "fontSize": 14.4,
+      "fontWeight": "600",
+      "numberFontSize": 32,
+      "ratio": 0.45
+    },
+    {
+      "text": " kcal",
+      "fontSize": 11,
+      "fontWeight": "600",
+      "numberFontSize": 24,
+      "ratio": 0.4583333333333333
+    },
+    {
+      "text": " g",
+      "fontSize": 12.15,
+      "fontWeight": "600",
+      "numberFontSize": 27,
+      "ratio": 0.45
+    },
+    {
+      "text": " g",
+      "fontSize": 12.15,
+      "fontWeight": "600",
+      "numberFontSize": 27,
+      "ratio": 0.45
+    },
+    {
+      "text": " g",
+      "fontSize": 12.15,
+      "fontWeight": "600",
+      "numberFontSize": 27,
+      "ratio": 0.45
+    }
+  ],
+  "source": "latest src and App.tsx synced after full Metro cache removal; separate ReviewApp.tsx harness registered only in temporary index.ts"
+}

@@ -1,3 +1,4 @@
+import { OnboardingButton, OnboardingScaffold, ui as onboardingUI } from '../health/OnboardingUI.tsx';
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
@@ -16,15 +17,15 @@ export function WelcomeScreen({ onStart, onPrivacy }: { onStart: () => void; onP
   const t = useTextStyles();
   const { colors } = useMoonlight();
   const points = ['照片和记录默认存在这台手机里', 'AI 识别时，会把这一餐的照片发给 DeepSeek', 'AI 只做估算，不是医学诊断', '识别要用你自己的 DeepSeek Key，之后在「我的」里设置'];
-  return <PageScaffold title="AI 健康管理" hideBack footer={<PillButton variant="primary" label="开始建档" onPress={onStart} />}>
+  return <OnboardingScaffold title="AI 健康管理" footer={<OnboardingButton primary label="开始建档" onPress={onStart} />}>
     <Text style={[t.body, { fontSize: 18, lineHeight: 28 }]}>拍一张照片，记下这一餐。</Text>
-    <Panel>
+    <View style={onboardingUI.card}>
       {points.map((p, i) => <View key={p} style={[s.point, i < points.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.rule }]}>
         <View style={[s.bullet, { backgroundColor: colors.outline }]} /><Text style={[t.body, { flex: 1 }]}>{p}</Text>
       </View>)}
-    </Panel>
+    </View>
     <PillButton variant="text" label="查看隐私说明" onPress={onPrivacy} />
-  </PageScaffold>;
+  </OnboardingScaffold>;
 }
 
 /** M5 隐私说明（W1-13）：只写现在真有的数据；日报的发送说明等日报上线再加。 */
@@ -47,7 +48,7 @@ export function PrivacyScreen({ onBack }: { onBack: () => void }) {
 const KEY_STATUS_TEXT: Record<KeyStatusKind | 'loading' | 'error', string> = { none: '未设置', verified: '已验证', unverified: '未验证', legacy: '未测试', paused: '已暂停', loading: '读取中', error: '读取失败' };
 
 /** M1 我的（W1-10）：整页；没做好的行不显示。 */
-export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile, onOpen }: { rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error'; planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onBack: () => void; onOpen: (row: MeRow) => void }) {
+export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile, onWeightTrend, onOpen }: { rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error'; planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onWeightTrend?: () => void; onBack: () => void; onOpen: (row: MeRow) => void }) {
   const { reducedGlass, setReducedGlass } = useMoonlight();
   const inset = useSafeAreaInsets();
   const label: Record<MeRow, string> = { aiKey: 'AI 与 Key', health: '健康档案与目标', reminders: '提醒与时间规则', data: '数据与隐私', privacy: '隐私说明', help: '使用帮助', internal: '内部诊断' };
@@ -64,7 +65,7 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
           <Text style={s.introTitle}>你的健康，由你掌握。</Text>
           <Text style={s.introCopy}>没有账号。档案、餐食和照片都存在这台手机里。</Text>
         </View>
-        <ProfileSummary variant="oura" state={planning} now={now} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
+        <ProfileSummary onWeightTrend={onWeightTrend} variant="oura" state={planning} now={now} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
       </FadeIn>
       <View style={{gap: 12}}>
         <SectionHeader title="设置" />

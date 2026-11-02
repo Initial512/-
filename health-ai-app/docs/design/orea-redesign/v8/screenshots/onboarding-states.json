@@ -1,0 +1,71 @@
+{
+  "layout": [
+    {
+      "width": 360,
+      "footer": {
+        "x": 24,
+        "y": 770,
+        "width": 312,
+        "height": 58
+      },
+      "input": {
+        "x": 113.078125,
+        "y": 291,
+        "width": 100,
+        "height": 62
+      }
+    },
+    {
+      "width": 390,
+      "footer": {
+        "x": 24,
+        "y": 770,
+        "width": 342,
+        "height": 58
+      },
+      "input": {
+        "x": 128.078125,
+        "y": 291,
+        "width": 100,
+        "height": 62
+      }
+    },
+    {
+      "width": 768,
+      "footer": {
+        "x": 128,
+        "y": 770,
+        "width": 512,
+        "height": 58
+      },
+      "input": {
+        "x": 317.078125,
+        "y": 291,
+        "width": 100,
+        "height": 62
+      }
+    }
+  ],
+  "smallViewportFooter": {
+    "x": 24,
+    "y": 426,
+    "width": 342,
+    "height": 58
+  },
+  "reducedMotionPressTransform": "matrix(1, 0, 0, 1, 0, 0)",
+  "reducedMotionStablePixelsChanged": 0,
+  "checks": [
+    "blank fields stay missing despite ruler anchors",
+    "continue remains available for incomplete data",
+    "360/390/768 no overflow",
+    "500px available height footer remains visible",
+    "12-character input precision preserved",
+    "invalid draft not silently clamped",
+    "cleared value remains empty",
+    "age-only fallback",
+    "reduced motion disables press scale"
+  ],
+  "consoleErrors": [
+    "Received `%s` for a non-boolean attribute `%s`.\n\nIf you want to write it to the DOM, pass a string instead: %s=\"%s\" or %s={value.toString()}.\n\nIf you used to conditionally omit it with %s={condition && value}, pass %s={condition ? value : undefined} instead. false accessible accessible false accessible accessible accessible"
+  ]
+}

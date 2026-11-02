@@ -1,10 +1,13 @@
 import { emptyProfileDetails, ageOn, localDateKey, validBirthDate, effectiveProfile, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { ProfileWizardStep, PROFILE_STEPS } from './ProfileWizardStep.tsx';
+import { OnboardingButton, OnboardingPressable, OnboardingScaffold, ui } from './OnboardingUI.tsx';
+import { NumberText } from '../../ui/oura/Texture.tsx';
+import { colors as orea } from '../../ui/oura/index.tsx';
 import { ProfileSummary } from './ProfileSummary.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, AppState, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 import { useBackInterceptor } from '../../app/navigation/BackContext.tsx';
-import { Callout, PageScaffold, Panel, PillButton } from '../../ui/moonlight/Page.tsx';
+import { Callout, Panel, PillButton } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { assessHealth, emptyHealthInput, GOAL_LABELS, parseHealthNumber, type HealthErrors, type HealthInput } from '../../domain/health/nutritionPlan.ts';
@@ -13,7 +16,7 @@ import { confirmNutritionPlan, estimateFromPlan, loadPlanningState, PlanningErro
 import type { SqlDatabase } from '../../infrastructure/persistence/sqlDatabase.ts';
 
 export function HealthAction({ label, onPress, disabled = false, primary = false }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean }) {
-  return <PillButton label={label} onPress={onPress} disabled={disabled} variant={primary ? 'primary' : 'secondary'} />;
+  return <OnboardingButton label={label} onPress={onPress} disabled={disabled} primary={primary} />;
 }
 const errorMessage = (error: unknown): string => {
   if (!(error instanceof PlanningError)) return '本地保存或读取失败，请重试。原有计划不会被本次失败覆盖。';
@@ -148,19 +151,17 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
         onPress={()=>{void save(draftAssessment.kind==='eligible');}}/>}
   </View>:mode==='confirm'&&preview&&estimate?<HealthAction primary label={busy?'正在确认…':'确认并启用这份目标'} disabled={busy||ageChanged}
     onPress={()=>{void perform(async()=>{await confirmNutritionPlan(db, preview.id, now());await reload();await onExit();});}}/>:undefined;
-  return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}><PageScaffold title={mode === 'confirm' ? '确认营养目标' : mode === 'edit' ? PROFILE_STEPS[step]! : '健康档案与目标'}
-    footer={footer} onBack={back} backLabel={onboarding && !state?.profile && mode === 'edit' && step === 0 ? '稍后建档，返回' : '返回上一页'}>
+  return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':'height'}><OnboardingScaffold step={mode === 'edit' ? step : undefined} title={mode === 'confirm' ? '确认营养目标' : mode === 'edit' ? PROFILE_STEPS[step]! : '健康档案与目标'}
+    footer={footer} progress={state && mode === 'edit' ? <View accessibilityRole="tablist" style={{flexDirection:'row',gap:8,marginTop:-8}}>
+        {PROFILE_STEPS.map((title,index)=><OnboardingPressable key={title} accessibilityRole="tab" accessibilityState={{selected:step===index}} accessibilityLabel={`第${index+1}步，${title}`} disabled={busy}
+          onPress={()=>{Keyboard.dismiss();setStep(index);setMessage(null);}} style={{flex:1,minHeight:44,justifyContent:'center'}}>
+          <View style={{height:5,borderRadius:3,backgroundColor:step===index?orea.blue:index<step?'#A8C9F5':'#DFE7F0'}}/>
+        </OnboardingPressable>)}
+      </View> : undefined} onBack={back} backLabel={onboarding && !state?.profile && mode === 'edit' && step === 0 ? '稍后建档，返回' : '返回上一页'}>
     <Text style={muted}>资料仅保存在本机，目标由你确认后生效。</Text>
     {message ? <View accessibilityLiveRegion="polite"><Callout tone="warn" body={message} /></View> : null}
     {!state ? <View style={s.stack}>{!message ? <ActivityIndicator /> : null}<HealthAction label="重试读取" onPress={() => { void perform(async () => { const data = await reload(); setMode(data.profile && initialStep === undefined ? 'overview' : 'edit'); }); }} disabled={busy} /></View> : null}
     {state && mode === 'edit' ? <>
-      <Text style={muted}>步骤 {step+1} / 5 · 可稍后补充</Text>
-      <View style={{flexDirection:'row',justifyContent:'space-between'}}>
-        {PROFILE_STEPS.map((title,index)=><Pressable key={title} accessibilityRole="tab" accessibilityState={{selected:step===index}} accessibilityLabel={`第${index+1}步，${title}`} disabled={busy}
-          onPress={()=>{Keyboard.dismiss();setStep(index);setMessage(null);}} style={{minWidth:48,minHeight:48,alignItems:'center',justifyContent:'center'}}>
-          <View style={{width:step===index?24:12,height:12,borderRadius:6,backgroundColor:step===index?colors.ink:colors.rule}}/>
-        </Pressable>)}
-      </View>
       <Animated.View style={{opacity:phase}}><ProfileWizardStep step={step} input={input} setInput={setInput} numbers={numbers} setNumbers={setNumbers}
         birth={birth} setBirth={setBirth} ageOnly={ageOnly} setAgeOnly={setAgeOnly} details={details} setDetails={setDetails} now={now()} disabled={busy}/></Animated.View>
       {step===4 && draftAssessment.kind==='eligible'?<HealthAction label="仅保存档案，不改变目标" disabled={busy} onPress={()=>{void save(false);}}/>:null}
@@ -192,11 +193,11 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
       </View>
       </Sheet>
     </> : null}
-    {mode === 'confirm' && preview ? <Panel style={s.card}>
+    {mode === 'confirm' && preview ? <Panel style={ui.card}>
       <Text style={muted}>步骤 5 / 5 · 确认后目标才生效</Text>
       {estimate ? <>
         <Text style={[s.heading, text]}>{GOAL_LABELS[estimate.input.goal!]} · {preview.confirmation_kind === 'keep' ? '沿用原目标' : '新计划草稿'}</Text>
-        <Text style={[s.title, text]}>{estimate.kcal} kcal / 天</Text>
+        <NumberText value={estimate.kcal} style={{fontSize:32,lineHeight:44,color:orea.text}}><Text style={{fontSize:14.4,fontWeight:'600',color:orea.muted}}> kcal / 天</Text></NumberText>
         <Text style={text}>蛋白质 {estimate.protein} g · 脂肪 {estimate.fat} g · 碳水化合物 {estimate.carbs} g</Text>
         <Text style={muted}>静息能量约 {Math.round(estimate.restingKcal)} kcal × 活动系数 {estimate.activityFactor} = 维持参考约 {Math.round(estimate.maintenanceKcal)} kcal；目标系数 {estimate.goalFactor}。热量取整至 10 kcal，宏量至 0.1 g。</Text>
         <Text style={muted}>依据：Mifflin–St Jeor（1990）；EFSA 活动系数；成人 AMDR 范围内选择蛋白质 20%、脂肪 30%、碳水 50%。减脂/增重的 ±10% 是本版本保守起始策略，不是临床处方。</Text>
@@ -205,9 +206,9 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
       <HealthAction label="返回修改（暂不启用）" disabled={busy} onPress={() => { setPreview(null); setStep(4); setMode('edit'); }} />
     </Panel> : null}
     {!state?.profile ? <PillButton variant="text" label="稍后建档，先去拍照记录" disabled={busy} onPress={() => { void exit(); }} /> : null}
-  </PageScaffold></KeyboardAvoidingView>;
+  </OnboardingScaffold></KeyboardAvoidingView>;
 }
 const s = StyleSheet.create({
-  stack: { gap: 14 }, card: { gap: 14, padding: 20, borderRadius: 24 }, title: { fontSize: 24, lineHeight: 32, fontFamily: 'serif' },
+  stack: { gap: 14 }, card: { gap: 14, padding: 20, borderRadius: 24 },
   heading: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
 });

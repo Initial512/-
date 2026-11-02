@@ -1,3 +1,4 @@
+import { PREVIEW_FEATURES, canOpenWeightTrend } from '../../config/previewFeatures.ts';
 /**
  * W1-02：集中管理的最小返回栈（纯函数，无原生依赖）。
  * 返回键顺序（IA §2、DESIGN_FREEZE §3）：对话框 / sheet（RN Modal 自己处理）→ 页面里的面板（拦截器）→ 上一页 → 在根页时退出 App。
@@ -9,6 +10,7 @@ export type Route =
   | { name: 'records'; date: string | null }
   | { name: 'meal'; mealId: string }
   | { name: 'me' }
+  | { name: 'weightTrend' }
   | { name: 'aiKey' }
   | { name: 'aiInsights' }
   | { name: 'health'; onboarding: boolean; step?: number }
@@ -30,10 +32,18 @@ export type NavAction =
 const HOME: Route = { name: 'home' };
 const same = (a: Route | undefined, b: Route) => !!a && JSON.stringify(a) === JSON.stringify(b);
 
-export const initialNav = (root: Route = HOME): NavState => ({ stack: [root] });
+export const initialNav = (root: Route = HOME): NavState => ({ stack: [root.name === 'weightTrend' && !PREVIEW_FEATURES.weightTrend ? HOME : root] });
 
 export function navReducer(state: NavState, action: NavAction): NavState {
+  return navReducerWithPreview(state, action, PREVIEW_FEATURES.weightTrend);
+}
+
+export function navReducerWithPreview(state: NavState, action: NavAction, weightPreviewEnabled: boolean): NavState {
   const stack = state.stack;
+  if (!canOpenWeightTrend(weightPreviewEnabled)) {
+    if ((action.type === 'push' || action.type === 'replaceTop') && action.route.name === 'weightTrend') return state;
+    if (action.type === 'reset') return { stack: action.stack.filter(r => r.name !== 'weightTrend').length ? action.stack.filter(r => r.name !== 'weightTrend') : [HOME] };
+  }
   switch (action.type) {
     case 'push':
       // 连点同一个入口只进一次

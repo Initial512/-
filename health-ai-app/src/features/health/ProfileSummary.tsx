@@ -3,9 +3,10 @@ import type { PlanningState } from '../../infrastructure/persistence/healthRepos
 import { ageOn, bodyMetrics, localDateKey, DAILY_ACTIVITY_LABELS } from '../../domain/health/profileDetails.ts';
 import { GlassSurface } from '../../ui/moonlight/Glass.tsx';
 import { PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
+import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { Card, colors } from '../../ui/oura/index.tsx';
 
-export function ProfileSummary({state,now,onEdit,variant='moonlight'}: {state:PlanningState|null;now:number;onEdit:(step:number)=>void;variant?:'moonlight'|'oura'}) {
+export function ProfileSummary({state,now,onEdit,onWeightTrend,variant='moonlight'}: {state:PlanningState|null;now:number;onEdit:(step:number)=>void;onWeightTrend?:()=>void;variant?:'moonlight'|'oura'}) {
   const t=useTextStyles();const saved=state?.profile?.input;
   const age=state?.profile?.details?.birthDate?ageOn(state.profile.details.birthDate,localDateKey(now)):saved?.age??null;
   const metrics=saved?bodyMetrics({...saved,age}):null;
@@ -21,7 +22,7 @@ export function ProfileSummary({state,now,onEdit,variant='moonlight'}: {state:Pl
     </View>
     {!state ? <Text style={{color: colors.muted, fontSize: 14, marginBottom: 12}}>资料暂时无法读取，请进入后重试。</Text> : null}
     <View style={{flexDirection: 'row', flexWrap: 'wrap'}}>
-      {rows.map(([label,value,step]) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={`${label}，${value}，编辑相关资料`} onPress={() => onEdit(step)}
+      {rows.map(([label,value,step]) => label === '体重' ? <View key={label} style={{width:'50%',borderTopWidth:1,borderColor:colors.border}}><Card onPress={onWeightTrend} accessibilityLabel={`体重，${value}，查看体重趋势`} style={{padding:0,paddingTop:13,paddingBottom:12,paddingRight:8,minHeight:71,borderWidth:0,borderRadius:0,boxShadow:'none',backgroundColor:'transparent'}}><Text style={{color:colors.muted,fontSize:12,marginBottom:6}}>{label}</Text><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{color:colors.text,fontSize:16,lineHeight:23,fontWeight:'600'}}>{value}</Text>{onWeightTrend?<Icon name="chevron" color={colors.muted} size={16}/>:null}</View></Card></View> : <Pressable key={label} accessibilityRole="button" accessibilityLabel={`${label}，${value}，编辑相关资料`} onPress={() => onEdit(step)}
         style={({pressed}) => ({width: '50%', minHeight: 72, paddingTop: 13, paddingBottom: 12, paddingRight: 8, borderTopWidth: 1, borderColor: colors.border, opacity: pressed ? 0.6 : 1})}>
         <Text style={{color: colors.muted, fontSize: 12, marginBottom: 6}}>{label}</Text><Text style={{color: colors.text, fontSize: 16, lineHeight: 23, fontWeight: '600'}}>{value}</Text>
       </Pressable>)}

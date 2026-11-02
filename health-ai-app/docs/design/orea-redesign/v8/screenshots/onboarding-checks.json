@@ -1,0 +1,40 @@
+{
+  "errors": [],
+  "rolled": "81.2",
+  "profile": {
+    "id": "local",
+    "revision": 1,
+    "input_json": "{\"age\":30,\"heightCm\":180.56789,\"weightKg\":81.2,\"sex\":\"male\",\"activity\":\"moderate\",\"goal\":\"maintain\",\"healthScope\":\"general\"}",
+    "eligibility_status": "eligible",
+    "updated_at": 1793592000000
+  },
+  "plan": {
+    "id": "review-1793599487034",
+    "effective_at": 1793592000000,
+    "confirmed_at": 1793592000000,
+    "kcal_target": 2870,
+    "protein_g": 143.5,
+    "fat_g": 95.7,
+    "carbs_g": 358.8,
+    "method_version": "mifflin-pal-amdr-v1",
+    "profile_revision": 1,
+    "input_json": "{\"age\":30,\"heightCm\":180.56789,\"weightKg\":81.2,\"sex\":\"male\",\"activity\":\"moderate\",\"goal\":\"maintain\",\"healthScope\":\"general\"}",
+    "calculation_json": "{\"methodVersion\":\"mifflin-pal-amdr-v1\",\"input\":{\"age\":30,\"heightCm\":180.56789,\"weightKg\":81.2,\"sex\":\"male\",\"activity\":\"moderate\",\"goal\":\"maintain\",\"healthScope\":\"general\"},\"restingKcal\":1795.5493125,\"activityFactor\":1.6,\"maintenanceKcal\":2872.8789,\"goalFactor\":1,\"kcal\":2870,\"protein\":143.5,\"fat\":95.7,\"carbs\":358.8}",
+    "version": 1,
+    "previous_plan_id": null,
+    "created_at": 1793592000000,
+    "confirmation_kind": "new"
+  },
+  "confirm": "确认营养目标\n资料仅保存在本机，目标由你确认后生效。\n步骤 5 / 5 · 确认后目标才生效\n健康维持 · 新计划草稿\n2870 kcal / 天\n蛋白质 143.5 g · 脂肪 95.7 g · 碳水化合物 358.8 g\n静息能量约 1796 kcal × 活动系数 1.6 = 维持参考约 2873 kcal；目标系数 1。热量取整至 10 kcal，宏量至 0.1 g。\n依据：Mifflin–St Jeor（1990）；EFSA 活动系数；成人 AMDR 范围内选择蛋白质 20%、脂肪 30%、碳水 50%。减脂/增重的 ±10% 是本版本保守起始策略，不是临床处方。\n这是生活方式参考估算，不是实测消耗或实际摄入，不承诺个人准确性。方法版本 mifflin-pal-amdr-v1。仅在确认后从当前时间生效，28 天后再复核；原餐食快照不受影响。\n返回修改（暂不启用）\n确认并启用这份目标",
+  "checks": [
+    "five original steps",
+    "selected option",
+    "birthday input",
+    "ruler scroll +1kg",
+    "unrestricted height precision survives",
+    "body fat fallback",
+    "separate frequency/activity",
+    "busy disables save",
+    "save, preview, confirm, exit via original repository"
+  ]
+}
