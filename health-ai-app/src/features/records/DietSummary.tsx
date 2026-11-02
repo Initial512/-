@@ -3,7 +3,6 @@ import Svg, { Circle } from 'react-native-svg';
 import type { DashboardData } from '../../domain/dashboard/dashboard.ts';
 import { progress } from '../../domain/dashboard/dashboard.ts';
 import { Card, colors, ScoreRing } from '../../ui/oura/index.tsx';
-import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { describeMealStatus, NO_RECOGNITION } from '../meals/mealStatus.ts';
 import { insightTitle } from '../ai/insightPresentation.ts';
 import { formatClock } from '../../domain/time/display.ts';
@@ -25,7 +24,7 @@ export function DietSummary({ data, hasKey, keyPaused, onOpenMeal }: { data: Das
     </View>
     <View style={s.macros}>{macros.map(m => <View key={m.key} style={s.macro}><ScoreRing size={23} strokeWidth={4} color={m.color} value={progress(data.total?.[m.key] ?? null, data.target?.[m.key])} /><View style={{ flexShrink: 1 }}><Text style={s.remaining}>{data.target && data.total && !data.incompleteCount ? `${Math.max(0, data.target[m.key] - data.total[m.key]).toFixed(1)} g` : '—'}</Text><Text style={s.label}>剩余{m.label}</Text></View></View>)}</View>
     <Card style={s.insight} onPress={meal ? () => onOpenMeal(meal.id) : undefined} accessibilityLabel={meal ? '查看最近一餐识别详情' : undefined}>
-      <View style={s.insightTitle}><Icon name="sparkles" size={20} color={colors.blue} /><Text style={s.insightHeading}>AI 饮食洞察</Text></View>
+      <View style={s.insightTitle}><Text style={s.insightHeading}>最近识别</Text></View>
       <Text style={s.insightCopy}>{meal && status ? `最近一餐 ${formatClock(meal.capturedAt, meal.tzOffset)} · ${insightTitle(status, meal.names, meal.recognition?.quality ?? 'none')}。${status.line}。` : '记录一餐后，识别状态和食物线索会显示在这里。'}AI 根据照片提供食物线索，营养数值为估算而非实测。</Text>
     </Card>
   </Card>;

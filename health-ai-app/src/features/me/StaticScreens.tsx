@@ -3,7 +3,6 @@ import type { PlanningState } from '../../infrastructure/persistence/healthRepos
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { GlassSurface } from '../../ui/moonlight/Glass.tsx';
 import { Card, colors, FadeIn, SectionHeader } from '../../ui/oura/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { APP_VERSION, ANDROID_VERSION_CODE } from '../../app/version.ts';
@@ -48,16 +47,15 @@ export function PrivacyScreen({ onBack }: { onBack: () => void }) {
 const KEY_STATUS_TEXT: Record<KeyStatusKind | 'loading' | 'error', string> = { none: '未设置', verified: '已验证', unverified: '未验证', legacy: '未测试', paused: '已暂停', loading: '读取中', error: '读取失败' };
 
 /** M1 我的（W1-10）：整页；没做好的行不显示。 */
-export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile, onBack, onOpen }: { rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error'; planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onBack: () => void; onOpen: (row: MeRow) => void }) {
+export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile, onOpen }: { rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error'; planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onBack: () => void; onOpen: (row: MeRow) => void }) {
   const { reducedGlass, setReducedGlass } = useMoonlight();
   const inset = useSafeAreaInsets();
   const label: Record<MeRow, string> = { aiKey: 'AI 与 Key', health: '健康档案与目标', reminders: '提醒与时间规则', data: '数据与隐私', privacy: '隐私说明', help: '使用帮助', internal: '内部诊断' };
   const settingsRows = rows.filter((row) => row !== 'health');
-  const icon = { aiKey: 'key', health: 'person', reminders: 'calendar', data: 'shield', privacy: 'shield', help: 'details', internal: 'settings' } as const;
+  const icon = { aiKey: 'key', health: 'person', reminders: 'calendar', data: 'shield', privacy: 'document', help: 'details', internal: 'settings' } as const;
   return <View style={{flex: 1, backgroundColor: colors.background, paddingTop: inset.top}}>
     <View pointerEvents="none" style={s.wash}><Svg width="100%" height="100%"><Defs><LinearGradient id="meWash" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#E0F0FF" /><Stop offset="1" stopColor={colors.background} /></LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#meWash)" /></Svg></View>
     <View style={s.meHeader}>
-      <Pressable accessibilityRole="button" accessibilityLabel="返回上一页" onPress={onBack} style={({pressed}) => [s.back, {opacity: pressed ? 0.55 : 1}]}><GlassSurface radius={24} style={s.backSurface}><Icon name="back" color={colors.text} size={22} /></GlassSurface></Pressable>
       <Text accessibilityRole="header" style={s.meTitle}>我的</Text>
     </View>
     <ScrollView contentContainerStyle={[s.meContent, {paddingBottom: inset.bottom + 32}]}>
@@ -97,7 +95,6 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
 const s = StyleSheet.create({
   wash: { position: 'absolute', top: 0, left: 0, right: 0, height: 310 },
   meHeader: { minHeight: 72, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  back: { width: 46, height: 46 }, backSurface: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   meTitle: { color: colors.text, fontSize: 28, fontWeight: '700' },
   meContent: { paddingHorizontal: 20, paddingTop: 8, gap: 26, width: '100%', maxWidth: 600, alignSelf: 'center' },
   intro: { paddingTop: 4, paddingBottom: 22, gap: 7 },

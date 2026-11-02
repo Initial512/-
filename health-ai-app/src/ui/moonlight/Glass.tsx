@@ -32,7 +32,7 @@ export function GlassSurface({ children, style, live = true, radius = 24, blurTa
   const layout = StyleSheet.flatten(style) ?? {};
   return <View style={[styles.glass, { borderRadius: radius, borderColor: colors.edge, backgroundColor: canBlur ? 'rgba(255,255,255,0.78)' : 'rgba(255,255,255,0.96)' }, style]}>
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 0, borderRadius: radius, overflow: 'hidden' }]}>
-      {blur ? <BlurView tint="light" intensity={45} blurMethod={Platform.OS === 'android' ? 'dimezisBlurViewSdk31Plus' : undefined} blurTarget={Platform.OS === 'android' ? target : undefined} style={StyleSheet.absoluteFill} /> : null}
+      {blur ? <BlurView tint="light" intensity={45} blurMethod={Platform.OS === 'android' ? 'dimezisBlurViewSdk31Plus' : undefined} blurTarget={Platform.OS === 'android' ? target : undefined} style={[StyleSheet.absoluteFill, { borderRadius: radius }]} /> : null}
     </View>
     {/* An explicit foreground layer keeps SVG icons above the frost on native and Web. */}
     <View style={{ zIndex: 1, flexGrow: 1, flexShrink: 1, alignSelf: 'stretch', flexDirection: layout.flexDirection, alignItems: layout.alignItems, justifyContent: layout.justifyContent, gap: layout.gap, rowGap: layout.rowGap, columnGap: layout.columnGap }}>{children}</View>

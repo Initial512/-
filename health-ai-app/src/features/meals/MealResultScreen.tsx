@@ -8,7 +8,7 @@ import { formatDateTime, timeSourceLabel } from '../../domain/time/display.ts';
 import { currentTzOffsetMinutes } from '../../domain/time/statisticsDate.ts';
 import { mealMenuItems, type FeatureAvailability } from '../../app/featureFlags.ts';
 import { useBackInterceptor } from '../../app/navigation/BackContext.tsx';
-import { GlassIconButton } from '../../ui/moonlight/Glass.tsx';
+import { GlassIconButton, GlassSurface } from '../../ui/moonlight/Glass.tsx';
 import { Card, colors as orea } from '../../ui/oura/index.tsx';
 import Svg, { Path } from 'react-native-svg';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
@@ -121,14 +121,14 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       <Pressable accessibilityRole="button" accessibilityLabel={photoUsable ? '查看完整餐食照片' : '照片不可用'} disabled={!photoUsable} onPress={() => setOriginal(true)}
         style={[s.photo, { backgroundColor: orea.surfaceRaised, minHeight: expanded ? 120 : Math.max(330, height * 0.46) }]}>
         {photoUsable && photoUri ? <Image source={{ uri: photoUri }} onError={() => setPhotoUnavailable(true)} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityLabel="本机餐食照片" /> : <><View style={s.photoPlaceholderIcon}><Icon name="photo" color={orea.blue} size={32} /></View><Text style={[note, { color: colors.muted }]}>照片不可用</Text></>}
-        {photoUsable && meal?.nutrition ? <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        {photoUsable && meal?.nutrition && !expanded ? <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           {(['kcal', 'carbs', 'fat', 'protein'] as const).map((key, i) => <View key={key} style={[s.bubble, [s.bubbleEnergy, s.bubbleCarbs, s.bubbleFat, s.bubbleProtein][i]]}>
             <Icon name={(['flame', 'carbs', 'fat', 'protein'] as const)[i]!} size={19} color={[orea.calorie, orea.carbs, orea.fat, orea.protein][i]!} />
             <Text style={s.bubbleValue}>{key === 'kcal' ? Math.round(meal.nutrition![key]) : meal.nutrition![key].toFixed(1)}<Text style={s.bubbleUnit}> {key === 'kcal' ? 'kcal' : 'g'}</Text></Text>
             <Text style={s.bubbleLabel}>{['估算热量', '碳水', '脂肪', '蛋白质'][i]}</Text>
           </View>)}
         </View> : null}
-        {photoUsable ? <View pointerEvents="none" style={s.photoHint}><View style={s.photoHintSurface}><Icon name="photo" color={colors.ink} size={16} /><Text style={[note, { fontSize: 12 }]}>查看原图</Text></View></View> : null}
+        {photoUsable ? <View pointerEvents="none" style={s.photoHint}><GlassSurface radius={18} style={s.photoHintSurface}><Icon name="photo" color={colors.ink} size={16} /><Text style={[note, { fontSize: 12 }]}>查看原图</Text></GlassSurface></View> : null}
       </Pressable>
       <Animated.View style={{ transform: [{ translateY: panelShift }] }}><Card style={s.panel}>
         {expanded ? <View style={s.panelHeader}><Text ref={heading} accessible accessibilityRole="header" style={[s.panelTitle, { color: colors.ink }]}>食物与营养</Text>
@@ -185,12 +185,15 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           </View> : null}
         </View> : null}
         <View style={s.actions}>
-          <View style={s.actionItem}><GlassIconButton buttonRef={detailsButton} icon="details" label={expanded ? '收起食物与营养详情' : '展开食物与营养详情'} expanded={expanded} onPress={() => setExpanded(v => !v)} /><Text style={[note, { fontSize: 12 }]}>{expanded ? '收起详情' : '食物与营养'}</Text></View>
-          <View style={s.actionItem}>
-            <GlassIconButton testID="result-action" icon={primary.icon} label={primary.label} disabled={busy || (failed && action === 'retry' && running)}
-              hint={primary.text ? undefined : '仅返回，不确认摄入'} onPress={primary.run} />
-            <Text style={[note, { fontSize: 12 }]}>{primary.text ?? '完成查看'}</Text>
-          </View>
+          <Pressable ref={detailsButton} accessibilityRole="button" accessibilityLabel={expanded ? '收起食物与营养详情' : '展开食物与营养详情'} accessibilityState={{ expanded }} onPress={() => setExpanded(v => !v)}
+            style={({ pressed }) => [s.actionButton, s.secondaryAction, { opacity: pressed ? 0.7 : 1 }]}>
+            <Icon name="details" size={24} color={orea.text} /><Text style={s.secondaryActionText}>{expanded ? '收起详情' : '食物与营养'}</Text>
+          </Pressable>
+          <Pressable testID="result-action" accessibilityRole="button" accessibilityLabel={primary.label} accessibilityHint={primary.text ? undefined : '仅返回，不确认摄入'}
+            accessibilityState={{ disabled: busy || (failed && action === 'retry' && running) }} disabled={busy || (failed && action === 'retry' && running)} onPress={primary.run}
+            style={({ pressed }) => [s.actionButton, s.primaryAction, { opacity: busy || (failed && action === 'retry' && running) ? 0.45 : pressed ? 0.7 : 1 }]}>
+            <Icon name={primary.icon} size={24} color="#FFFFFF" /><Text style={s.primaryActionText}>{primary.text ?? '完成查看'}</Text>
+          </Pressable>
         </View>
         {failed && action === 'retry' ? <Text style={[note, s.center]}>重试可能产生调用费用</Text> : null}
       </Card></Animated.View>
@@ -225,9 +228,9 @@ const s = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 20 },
   pageTitle: { flexShrink: 1, fontSize: 21, lineHeight: 30, fontWeight: '700' },
   photo: { marginHorizontal: 20, marginBottom: 0, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 12 },
-  bubble: { position: 'absolute', backgroundColor: '#FFFFFFF5', borderRadius: 44, width: 86, minHeight: 86, padding: 10, alignItems: 'center', justifyContent: 'center', gap: 3 }, bubbleEnergy: { top: 16, left: 16, width: 100, minHeight: 100, borderRadius: 50 }, bubbleCarbs: { bottom: 20, left: 16 }, bubbleFat: { top: 115, right: 12 }, bubbleProtein: { bottom: 18, right: 20 }, bubbleValue: { fontSize: 19, fontWeight: '800', color: orea.text }, bubbleUnit: { fontSize: 10 }, bubbleLabel: { fontSize: 11, color: orea.muted },
+  bubble: { position: 'absolute', backgroundColor: '#FFFFFFF5', borderRadius: 44, width: 86, minHeight: 86, padding: 10, alignItems: 'center', justifyContent: 'center', gap: 3 }, bubbleEnergy: { top: 16, left: 16, width: 100, minHeight: 100, borderRadius: 50 }, bubbleCarbs: { bottom: 64, left: 16 }, bubbleFat: { top: 88, right: 12 }, bubbleProtein: { bottom: 64, right: 20 }, bubbleValue: { fontSize: 19, fontWeight: '800', color: orea.text }, bubbleUnit: { fontSize: 10 }, bubbleLabel: { fontSize: 11, color: orea.muted },
   photoPlaceholderIcon: { width: 64, height: 64, borderRadius: 22, backgroundColor: '#FFFFFFA8', alignItems: 'center', justifyContent: 'center' },
-  photoHint: { position: 'absolute', right: 14, top: 14 }, photoHintSurface: { backgroundColor: '#FFFFFFE8', borderRadius: 18, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 5, gap: 6 },
+  photoHint: { position: 'absolute', right: 14, bottom: 14, borderRadius: 18, overflow: 'hidden' }, photoHintSurface: { borderRadius: 18, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 5, gap: 6 },
   panel: { padding: 22, marginHorizontal: 20, marginTop: 14, gap: 18 },
   panelHeader: { flexDirection: 'row', gap: 12, alignItems: 'center' }, panelTitle: { fontSize: 22, lineHeight: 30, flex: 1, fontWeight: '700' },
   status: { gap: 10, paddingTop: 2 }, statusLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 },
@@ -236,6 +239,6 @@ const s = StyleSheet.create({
   energyValue: { flexDirection: 'row', alignItems: 'baseline', gap: 7, flexWrap: 'wrap' }, value: { fontSize: 43, lineHeight: 54, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -1.3 }, unit: { fontSize: 20, fontWeight: '600' }, unknown: { fontSize: 28, lineHeight: 38, fontWeight: '700' },
   nutrients: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: orea.border, paddingTop: 18, gap: 10 }, nutrient: { flex: 1, gap: 6 }, nutrientDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: orea.border, paddingLeft: 12 },
   nutrientLabel: { flexDirection: 'row', gap: 5, alignItems: 'center' }, nutrientDot: { width: 7, height: 7, borderRadius: 4 }, nutrientValue: { fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'] }, nutrientUnit: { fontSize: 12, fontWeight: '500' },
-  center: { textAlign: 'center' }, actions: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, marginTop: 0, paddingHorizontal: 8 }, actionItem: { alignItems: 'center', gap: 7 },
+  center: { textAlign: 'center' }, actions: { flexDirection: 'row', gap: 12 }, actionButton: { flex: 1, minHeight: 54, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 8, paddingVertical: 12 }, secondaryAction: { backgroundColor: '#EFF1F4' }, primaryAction: { backgroundColor: orea.text }, secondaryActionText: { color: orea.text, fontSize: 14, fontWeight: '600', flexShrink: 1 }, primaryActionText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600', flexShrink: 1 },
   details: { gap: 16 }, food: { gap: 4, paddingBottom: 12, borderBottomWidth: 1 }, sourceRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, gap: 8 },
 });

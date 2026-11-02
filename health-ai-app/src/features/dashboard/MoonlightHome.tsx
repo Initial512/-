@@ -5,7 +5,7 @@ import { progress } from '../../domain/dashboard/dashboard.ts';
 import { formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
 import { homeConditionRows, type FeatureAvailability } from '../../app/featureFlags.ts';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
-import { Card, FadeIn, ScoreRing, SectionHeader, colors } from '../../ui/oura/index.tsx';
+import { Card, FadeIn, ScoreRing, SectionHeader, colors, tabBarHeight } from '../../ui/oura/index.tsx';
 import Svg, { Defs, LinearGradient, Rect, Stop, Circle } from 'react-native-svg';
 import { MoonlightScene } from '../../ui/moonlight/Glass.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
@@ -44,13 +44,13 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
   </Pressable>;
   return <MoonlightScene><View style={s.root}>
     <View style={{ flex: 1 }} importantForAccessibility={overview ? 'no-hide-descendants' : 'auto'}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.page, { paddingTop: inset.top + 24, paddingBottom: 24 }]} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.page, { paddingTop: inset.top + 24, paddingBottom: inset.bottom + tabBarHeight + 24 }]} keyboardShouldPersistTaps="handled">
         <FadeIn>
           <View style={s.header}>
             <Text accessibilityRole="header" style={s.title}>今天</Text>
             <Text style={s.smallLabel}>{data ? formatDayLabel(data.statisticsDate) : '本机饮食记录'}</Text>
           </View>
-          {data ? <View style={s.week} accessibilityLabel="本周日期，历史记录可从全部记录查看">{weekOf(data.statisticsDate).map(day => <View key={day} style={[s.day, day === data.statisticsDate && s.selectedDay]}><Text style={[s.dayNumber, day === data.statisticsDate && { color: ink }]}>{parseIsoDate(day).d}</Text><Text style={s.dayLabel}>周{weekdayOf(day)}</Text></View>)}</View> : null}
+          {data ? <View style={s.week} accessibilityLabel="本周日期，历史记录可从全部记录查看">{weekOf(data.statisticsDate).map(day => <View key={day} style={[s.day, day === data.statisticsDate && s.selectedDay, day > data.statisticsDate && s.futureDay]}><Text style={[s.dayNumber, day === data.statisticsDate && { color: ink }]}>{parseIsoDate(day).d}</Text><Text style={s.dayLabel}>周{weekdayOf(day)}</Text></View>)}</View> : null}
           <Card style={s.summary}>
             <Pressable ref={lens} accessibilityRole="button" accessibilityLabel="查看今日估算与数据完整性" accessibilityHint="打开今日概况" onPress={() => { rememberFocus(lens); setOverview(true); }} style={({ pressed }) => [s.energyRow, { opacity: pressed ? 0.75 : 1 }]}>
               <View style={s.flex}>
@@ -126,7 +126,7 @@ function MealThumb({ uri }: { uri: string }) {
   return failed ? <View style={s.thumbPlaceholder}><Icon name="camera" color={muted} size={26} /></View> : <Image source={{ uri }} style={s.thumb} onError={() => setFailed(true)} accessibilityLabel="最近一餐照片" />;
 }
 const s = StyleSheet.create({
-  week: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 24, marginBottom: 20 }, day: { width: 42, minHeight: 62, justifyContent: 'center', alignItems: 'center', gap: 5, borderRadius: 14 }, selectedDay: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#DFE3E9' }, dayNumber: { color: ink, fontSize: 17, fontWeight: '700' }, dayLabel: { color: muted, fontSize: 12 },
+  futureDay: { opacity: 0.4 }, week: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 24, marginBottom: 20 }, day: { width: 42, minHeight: 62, justifyContent: 'center', alignItems: 'center', gap: 5, borderRadius: 14 }, selectedDay: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#DFE3E9' }, dayNumber: { color: ink, fontSize: 17, fontWeight: '700' }, dayLabel: { color: muted, fontSize: 12 },
   summary: { padding: 20 }, energyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   root: { flex: 1, backgroundColor: colors.background }, page: { paddingHorizontal: 20, alignSelf: 'center', width: '100%', maxWidth: 600 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },  title: { color: ink, fontSize: 32, lineHeight: 42, fontWeight: '700' },

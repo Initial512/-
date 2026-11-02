@@ -6,7 +6,7 @@ import { Icon, type IconName } from '../moonlight/Icon.tsx';
 import { Sheet } from '../moonlight/Sheet.tsx';
 import { PillButton } from '../moonlight/Page.tsx';
 import { createPhotoSourceController, type PhotoSource } from '../../features/meals/photoSourceFlow.ts';
-import { colors } from './index.tsx';
+import { colors, tabBarHeight } from './index.tsx';
 export type OreaTab = 'home' | 'records' | 'exercise' | 'me';
 const tabs: { key: OreaTab | 'camera'; label: string; icon: IconName }[] = [
   { key: 'home', label: '首页', icon: 'home' }, { key: 'records', label: '饮食', icon: 'meal' },
@@ -32,7 +32,7 @@ export function OreaTabs({ active, onSelect, onPickSource }: { active: OreaTab; 
   </>;
 }
 const s = StyleSheet.create({
-  dock: { flexDirection: 'row', alignItems: 'center', paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#E7EAF0' },
+  dock: { minHeight: tabBarHeight, flexDirection: 'row', alignItems: 'center', paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#E7EAF0' },
   tab: { flex: 1, minWidth: 44, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 4 },
   label: { color: colors.muted, fontSize: 11 }, plus: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#F2F5F9', alignItems: 'center', justifyContent: 'center' },
 });

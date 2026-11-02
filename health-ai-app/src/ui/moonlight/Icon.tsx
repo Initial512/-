@@ -1,7 +1,7 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 export type IconName = 'camera' | 'overview' | 'records' | 'person' | 'back' | 'more' | 'details' | 'check' | 'retry' | 'close' | 'chevron' | 'library' | 'settings' | 'trash' | 'home'
-  | 'plus' | 'meal' | 'exercise' | 'flame' | 'carbs' | 'fat' | 'protein' | 'sparkles' | 'calendar' | 'key' | 'warning' | 'shield' | 'trends' | 'photo';
+  | 'plus' | 'meal' | 'exercise' | 'flame' | 'carbs' | 'fat' | 'protein' | 'sparkles' | 'calendar' | 'key' | 'warning' | 'document' | 'shield' | 'trends' | 'photo';
 const paths: Partial<Record<IconName, string>> = {
   plus: 'M12 5v14M5 12h14', meal: 'M5 3v7M8 3v7M2 3v7h6M5 10v11M18 3c-4 4-4 9 0 9V3v18',
   exercise: 'm13 7-4 5 4 3-3 6M13 7l4 5h4M9 12H4M13 15l5 5M15 3h.01',
@@ -22,6 +22,7 @@ const paths: Partial<Record<IconName, string>> = {
   // W1：VISUAL_SPEC §5 新增图标，沿用 1.8 线宽
   calendar: 'M3 5h18v16H3ZM3 10h18M8 3v4M16 3v4', key: 'M10.5 13.5 20 4M16 8l3 3M14 10l2 2',
   warning: 'M12 3 2 21h20ZM12 10v5M12 18h.01', shield: 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z',
+  document: 'M5 3h9l5 5v13H5ZM14 3v6h5M8 13h8M8 17h6',
   trends: 'M3 17l6-6 4 4 8-8M15 7h6v6', photo: 'M4 5h16v14H4ZM8 13l2.5 2.5L16 10',
 };
 export function Icon({ name, color, size = 24 }: { name: IconName; color: string; size?: number }) {

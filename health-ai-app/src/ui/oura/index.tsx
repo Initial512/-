@@ -10,6 +10,8 @@ export const colors = {
   blue: '#417FE8', lavender: '#9B77E7', gold: '#EEA24B', sage: '#32B982',
   carbs: '#32B982', fat: '#417FE8', protein: '#FFA347', calorie: '#FF7058', action: '#245FAF', error: '#B83D45',
 } as const;
+// Includes the 52 dp targets, vertical padding and border; safe-area inset is added by callers.
+export const tabBarHeight = 70;
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, section: 40 } as const;
 export const radius = { sm: 12, md: 18, card: 18, pill: 999 } as const;
 export const motion = { quick: 140, entrance: 360, ring: 800 } as const;
