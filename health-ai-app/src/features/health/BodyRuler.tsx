@@ -60,7 +60,6 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
   return <View style={ui.card}>
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
       <Text style={{ color: colors.text, fontSize: 17, fontWeight: '700' }}>{label}</Text>
-      <Text style={{ color: colors.muted, fontSize: 13 }}>{min}–{max} {unit}</Text>
     </View>
     <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 4 }}>
       <Text accessible={false} aria-hidden pointerEvents="none" onLayout={event=>setNumberWidth(event.nativeEvent.layout.width)} style={{position:'absolute',opacity:0,fontSize:40,fontWeight:'800',fontFamily:numberFontLoaded?'Nunito_800ExtraBold':undefined,fontVariant:['tabular-nums']}}>{displayValue || '—'}</Text>
@@ -83,7 +82,7 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
     <View {...webWheel} onLayout={event => { setWidth(event.nativeEvent.layout.width); requestAnimationFrame(() => { scroll.current?.scrollTo({ x: rulerValueToOffset(current, min, max, step), animated: false }); ready.current = true; }); }}>
       <ScrollView ref={scroll} horizontal scrollEnabled={!disabled} showsHorizontalScrollIndicator={false} snapToInterval={RULER_SPACING}
         decelerationRate="fast" scrollEventThrottle={32} onTouchStart={gesture} onScrollBeginDrag={gesture} onPointerDown={gesture} contentContainerStyle={{ paddingHorizontal: width / 2 }}
-        accessibilityRole="adjustable" accessibilityLabel={`${label}刻度尺`} accessibilityHint="滑动调整，也可在上方输入数字；留空可稍后补充。"
+        accessibilityRole="adjustable" accessibilityLabel={`${label}刻度尺`} accessibilityHint="滑动调整数值，或编辑当前数字。"
         accessibilityState={{ disabled }} accessibilityValue={{ min, max, now: parsed !== null && Number.isFinite(parsed) ? current : undefined, text: value ? `${formatBodyMeasurement(value, step === 1 ? 0 : 1)} ${unit}` : '尚未填写' }}
         accessibilityActions={[{ name: 'increment', label: `增加${step}` }, { name: 'decrement', label: `减少${step}` }]}
         onAccessibilityAction={event => { if (!disabled) onChange(String(rulerOffsetToValue(rulerValueToOffset(current, min, max, step) + (event.nativeEvent.actionName === 'increment' ? RULER_SPACING : -RULER_SPACING), min, max, step))); }}
@@ -118,6 +117,5 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
       </View>
       {value.trim() ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center' }]}><View style={{ width: 3, height: 36, borderRadius: 2, backgroundColor: colors.blue }} /></View> : null}
     </View>
-    <Text style={{ color: colors.muted, fontSize: 13, textAlign: 'center' }}>滑动刻度尺，或点数字直接输入 · 可稍后补充</Text>
   </View>;
 }

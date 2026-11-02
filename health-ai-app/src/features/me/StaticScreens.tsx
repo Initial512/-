@@ -1,11 +1,10 @@
-import { OnboardingButton, OnboardingScaffold, ui as onboardingUI } from '../health/OnboardingUI.tsx';
+import { OnboardingButton, OnboardingScaffold } from '../health/OnboardingUI.tsx';
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BackgroundWash, WelcomeBrand, WelcomeSymbol } from '../../ui/oura/Texture.tsx';
+import { BackgroundWash, WelcomeBrand } from '../../ui/oura/Texture.tsx';
 import { Card, colors, FadeIn, SectionHeader, rootTitleStyle } from '../../ui/oura/index.tsx';
-import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { APP_VERSION, ANDROID_VERSION_CODE } from '../../app/version.ts';
 import type { MeRow } from '../../app/featureFlags.ts';
@@ -15,15 +14,8 @@ import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page
 /** W1 欢迎·隐私（W1-13）：只在第一次打开时出现，不放 Key 输入；返回键退出 App（它是根页）。 */
 export function WelcomeScreen({ onStart, onPrivacy }: { onStart: () => void; onPrivacy: () => void }) {
   const t = useTextStyles();
-  const { colors } = useMoonlight();
-  const points = ['照片和记录默认存在这台手机里', 'AI 识别时，会把这一餐的照片发给 DeepSeek', 'AI 只做估算，不是医学诊断', '识别要用你自己的 DeepSeek Key，之后在「我的」里设置'];
   return <OnboardingScaffold brand={<WelcomeBrand />} title="AI 健康管理" footer={<OnboardingButton primary label="开始建档" onPress={onStart} />}>
     <Text style={[t.body, { fontSize: 18, lineHeight: 28 }]}>拍一张照片，记下这一餐。</Text>
-    <View style={onboardingUI.card}>
-      {points.map((p, i) => <View key={p} style={[s.point, i < points.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.rule }]}>
-        <View style={{ paddingTop: 3 }}><WelcomeSymbol name={(['camera', 'lock', 'heart', 'key'] as const)[i]!} color={['#417FE8', '#32B982', '#ED799A', '#9B77E7'][i]!} /></View><Text style={[t.body, { flex: 1 }]}>{p}</Text>
-      </View>)}
-    </View>
     <PillButton variant="text" label="查看隐私说明" onPress={onPrivacy} />
   </OnboardingScaffold>;
 }
@@ -36,11 +28,10 @@ export function PrivacyScreen({ onBack }: { onBack: () => void }) {
     {lines.map((l) => <Text key={l} style={t.body}>{l}</Text>)}
   </View>;
   return <PageScaffold title="隐私说明" onBack={onBack}>
-    <Text style={t.body}>AI 健康管理没有账号，也没有自己的服务器。</Text>
-    {block('存在哪里', ['健康档案、餐食记录和照片都存在这台手机里。没有备份时，卸载或清除数据会丢失记录。'])}
-    {block('发给谁', ['拍照识别时，照片和必要的提示会直接发给 DeepSeek，不经过我们的服务器。', '测试 Key 时，会发一张内置的测试图，不发你的照片。'])}
-    {block('你的 Key', ['Key 存在系统安全存储里，不进数据库、日志或备份。'])}
-    {block('不做什么', ['不做医学诊断，不收集账号，不把你的数据传到我们的服务器。'])}
+    {block('本机数据', ['健康档案、餐食记录和照片保存在这台手机。没有备份时，卸载或清除应用数据会丢失记录。', 'App 没有账号，也没有自有服务器。'])}
+    {block('发送与费用', ['只有确认识别后，当前餐食照片和必要提示才会直接发送给 DeepSeek，不经过 App 服务器。', '测试 Key 会发送一张内置测试图，不会发送你的餐食照片；测试可能产生费用，由你的 DeepSeek 账户承担。', '识别最多自动重试两次。自动重试、手动重试都可能产生费用；请求结果不确定时再次发送，也可能重复计费。', '测试 Key 不会授权排队照片。每张餐食照片都要单独确认费用后才发送。'])}
+    {block('Key', ['Key 保存在系统安全存储中，不进入数据库、日志或备份。', '删除 Key 后不会开始新的识别；已有餐食记录和排队照片仍保存在本机。'])}
+    {block('记录与估算', ['删除餐食会一并删除照片、识别结果和食物明细，且无法撤销。已经发出的请求无法收回，仍可能继续处理或产生费用。', '识别结果是照片估算，不是实测或医学诊断。'])}
     <Text style={t.note}>DeepSeek 如何处理收到的数据，以 DeepSeek 官方隐私政策为准。</Text>
   </PageScaffold>;
 }
@@ -60,9 +51,6 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
     </View>
     <ScrollView contentContainerStyle={[s.meContent, {paddingBottom: inset.bottom + 32}]}>
       <FadeIn>
-        <View style={s.intro}>
-          <Text style={s.introCopy}>没有账号，数据都存在这台手机里。</Text>
-        </View>
         <ProfileSummary onWeightTrend={onWeightTrend} variant="oura" state={planning} now={now} onView={() => onOpen('health')} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
       </FadeIn>
       <View style={{gap: 12}}>
@@ -88,14 +76,10 @@ const s = StyleSheet.create({
   meHeader: { paddingTop: 24, paddingBottom: 8, minHeight: 72, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
   meTitle: rootTitleStyle,
   meContent: { paddingHorizontal: 20, paddingTop: 8, gap: 26, width: '100%', maxWidth: 600, alignSelf: 'center' },
-  intro: { paddingTop: 4, paddingBottom: 22, gap: 7 },
-  introTitle: { color: colors.text, fontSize: 18, lineHeight: 28, fontWeight: '600' },
-  introCopy: { color: colors.muted, fontSize: 14, lineHeight: 22 },
   settingIcon: { width: 20, height: 24, justifyContent: 'center', alignItems: 'center' },
   settingRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   divider: { position:'absolute', bottom:0, left:32, right:0, height:1, backgroundColor:'#EEF1F5' },
   settingLabel: { color: colors.text, fontSize: 14, lineHeight: 22, flex: 1, fontWeight: '500' },
   settingValue: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   version: { color: colors.subtle, fontSize: 12, textAlign: 'center' },
-  point: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 14 },
 });

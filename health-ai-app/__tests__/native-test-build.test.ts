@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { isAllowedDeepSeekApplicationId } from '../src/infrastructure/deepseek/productionTransportGate.ts';
 const require = createRequire(import.meta.url);
 
 test('native-test 配置真实独立包名且移除网络权限，preview 原配置不变', () => {
   const config = require('../app.json').expo;
+  const devClient = config.plugins.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-dev-client');
+  assert.deepEqual(devClient, ['expo-dev-client', { launchMode: 'most-recent' }]);
   const configure = require('../app.config.cjs');
   const priorProfile = process.env.EAS_BUILD_PROFILE; const priorVariant = process.env.APP_VARIANT;
   try {
@@ -23,6 +26,13 @@ test('native-test 配置真实独立包名且移除网络权限，preview 原配
     if (priorProfile === undefined) delete process.env.EAS_BUILD_PROFILE; else process.env.EAS_BUILD_PROFILE = priorProfile;
     if (priorVariant === undefined) delete process.env.APP_VARIANT; else process.env.APP_VARIANT = priorVariant;
   }
+});
+
+test('正式传输门控允许正式包与开发包，只拒绝其他身份', () => {
+  assert.equal(isAllowedDeepSeekApplicationId('com.aihealth.mvp'), true);
+  assert.equal(isAllowedDeepSeekApplicationId('com.aihealth.mvp.dev'), true);
+  assert.equal(isAllowedDeepSeekApplicationId('com.aihealth.mvp.nativeconfigtest'), false);
+  assert.equal(isAllowedDeepSeekApplicationId(null), false);
 });
 
 test('隔离包请求出口：有效 Key、注入 fetch、缺少环境变量均不能访问真实网络', () => {

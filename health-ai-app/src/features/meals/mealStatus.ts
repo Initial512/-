@@ -53,7 +53,7 @@ export function describeMealStatus(i: MealStatusInput): MealStatusView {
     ({ kind, photo, ai, headline, detail, line, counted });
 
   if (WAITING.has(i.status) && i.hasKey === null) return view('queued', 'AI 状态暂不可用', '等待识别', `照片已保存 · ${NOT_COUNTED}`, '照片已保存 · AI 状态暂不可用');
-  if (WAITING.has(i.status) && !i.hasKey) return view('no_key', 'AI 未设置', '等待设置 AI Key', `设置后自动识别，可能产生费用 · ${NOT_COUNTED}`, '照片已保存 · 等待设置 AI Key');
+  if (WAITING.has(i.status) && !i.hasKey) return view('no_key', 'AI 未设置', '等待设置 AI Key', `等待设置 AI Key · ${NOT_COUNTED}`, '照片已保存 · 等待设置 AI Key');
   if (WAITING.has(i.status) && i.keyPaused) return view('paused', '识别已暂停', '识别已暂停', `请在「AI 与 Key」检查 · ${NOT_COUNTED}`, '照片已保存 · 识别已暂停');
   switch (i.status) {
     case 'local_saved':
@@ -69,7 +69,7 @@ export function describeMealStatus(i: MealStatusInput): MealStatusView {
   // completed：营养快照由 aggregateDashboard 校验后才会出现，与今日合计同一来源。
   if (i.hasNutrition) return i.partial
     ? view('partial', 'AI 已完成', null, '部分估算 · 还有食物没计入', '部分估算', true)
-    : view('estimated', 'AI 已完成', null, '估算摄入，不是实测', '已估算', true);
+    : view('estimated', 'AI 已完成', null, '已估算摄入', '已估算', true);
   if (i.recognition.quality === 'unreliable') return view('unreliable', 'AI 已完成', '无法可靠识别', '这张照片不足以估算 · 不计入今日估算', '无法可靠识别 · 不计入');
   if (i.recognition.quality !== 'reliable') return view('invalid', 'AI 已完成', '识别结果不可用', '没有可靠的食物线索 · 不计入今日估算', '识别结果不可用 · 不计入');
   if (i.recognition.candidateCount === 0) return view('no_food', 'AI 已完成', '没有识别出食物', '照片里没有可靠的食物线索 · 不计入今日估算', '没有识别出食物 · 不计入');

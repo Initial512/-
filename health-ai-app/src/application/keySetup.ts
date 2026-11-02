@@ -25,14 +25,14 @@ export const KEY_TEST_TIMEOUT_MS = 30_000;
 /** 用户在确认框里点了「同意并测试」才能构造这个值 */
 export interface CostConsent { agreed: true }
 
-export type KeyTestResult = { ok: true } | { ok: false; errorClass: ErrorClass };
+export type KeyTestResult = { ok: true } | { ok: false; errorClass: ErrorClass; reason?: string };
 
 export type KeySetupOutcome =
   | { kind: 'verified'; masked: string | null; startQueue: true }
   | { kind: 'invalid_format'; reason: string }
-  | { kind: 'rejected'; errorClass: ErrorClass; keptExisting: boolean }
-  | { kind: 'saved_unverified'; errorClass: ErrorClass }
-  | { kind: 'kept_existing'; errorClass: ErrorClass }
+  | { kind: 'rejected'; errorClass: ErrorClass; keptExisting: boolean; reason?: string }
+  | { kind: 'saved_unverified'; errorClass: ErrorClass; reason?: string }
+  | { kind: 'kept_existing'; errorClass: ErrorClass; reason?: string }
   | { kind: 'busy' };
 
 export interface KeySetupPreview { ok: true; pending: number; replacing: boolean }
@@ -76,7 +76,7 @@ export async function testDeepSeekKey(deps: AppDeps, apiKey: string, signal?: Ab
     apiKey, body: buildVisionRequestBody({ base64Jpeg: KEY_TEST_IMAGE_BASE64, jsonMode: false }),
     fetchImpl: deps.fetchImpl, timeoutMs: KEY_TEST_TIMEOUT_MS, signal, now: deps.now,
   });
-  if (!res.ok) { logger.warn('key.test_failed', { errorClass: res.errorClass, httpStatus: res.httpStatus }); return { ok: false, errorClass: res.errorClass }; }
+  if (!res.ok) { logger.warn('key.test_failed', { errorClass: res.errorClass, httpStatus: res.httpStatus }); return { ok: false, errorClass: res.errorClass, ...(res.transportBlocked ? { reason: res.message } : {}) }; }
   // 空盘可能合理地得到自然语言或空食物列表；认证测试不能依赖餐食结果的业务 schema。
   // 这里只证明服务成功返回非空内容，不代表食物识别可靠或营养可用。
   if (!res.content.trim()) { logger.warn('key.test_failed', { errorClass: 'response_parse' }); return { ok: false, errorClass: 'response_parse' }; }
@@ -129,11 +129,11 @@ export function confirmKeySetup(deps: AppDeps, input: string, consent: CostConse
         });
       }
       if (r.errorClass === 'cancelled') return { kind: 'rejected', errorClass: 'cancelled', keptExisting: existing.hasKey };
-      if (isDefinitiveRejection(r.errorClass)) return { kind: 'rejected', errorClass: r.errorClass, keptExisting: existing.hasKey };
-      if (existing.hasKey) return { kind: 'kept_existing', errorClass: r.errorClass };
+      if (isDefinitiveRejection(r.errorClass)) return { kind: 'rejected', errorClass: r.errorClass, keptExisting: existing.hasKey, ...(r.reason ? { reason: r.reason } : {}) };
+      if (existing.hasKey) return { kind: 'kept_existing', errorClass: r.errorClass, ...(r.reason ? { reason: r.reason } : {}) };
       await withKeyGate(async () => { await setKeyPauseReason(deps.db, 'unverified'); await deps.keys.save(v.value); });
       logger.warn('key.saved_unverified', { errorClass: r.errorClass });
-      return { kind: 'saved_unverified', errorClass: r.errorClass };
+      return { kind: 'saved_unverified', errorClass: r.errorClass, ...(r.reason ? { reason: r.reason } : {}) };
     } finally {
       registerCandidateSecretForRedaction(null);
     }
@@ -158,9 +158,9 @@ export function retestSavedKey(deps: AppDeps, consent: CostConsent, signal?: Abo
     }
     if (isDefinitiveRejection(r.errorClass)) {
       await setKeyPauseReason(deps.db, r.errorClass); // 沿用现有暂停语义：Key 无效 / 余额不足时暂停全部识别
-      return { kind: 'rejected', errorClass: r.errorClass, keptExisting: true };
+      return { kind: 'rejected', errorClass: r.errorClass, keptExisting: true, ...(r.reason ? { reason: r.reason } : {}) };
     }
-    return { kind: 'kept_existing', errorClass: r.errorClass }; // 临时失败：暂停状态保持原样
+    return { kind: 'kept_existing', errorClass: r.errorClass, ...(r.reason ? { reason: r.reason } : {}) }; // 临时失败：暂停状态保持原样
   });
 }
 

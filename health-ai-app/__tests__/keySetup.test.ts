@@ -79,6 +79,17 @@ test('第一次保存遇到网络失败：保存为未验证，排队照片不�
   assert.equal(env.calls.length, 0);
 }));
 
+test('开发传输门控拦截会保留准确原因，不误报为远端请求配置错误', async () => withEnv(async (env) => {
+  env.deps.fetchImpl = undefined;
+  const outcome = await confirmKeySetup(env.deps, TEST_KEY, agreed);
+  assert.equal(outcome.kind, 'saved_unverified');
+  if (outcome.kind === 'saved_unverified') {
+    assert.equal(outcome.errorClass, 'bad_request');
+    assert.equal(outcome.reason, '当前构建禁止真实 AI 网络请求');
+  }
+  assert.equal(env.calls.length, 0, '本地身份门控在 fetch 前结束');
+}));
+
 test('替换时网络失败：新 Key 不保存，原 Key 保留', async () => withEnv(async (env) => {
   env.setResponder(async () => okCompletion(UNRELIABLE));
   await confirmKeySetup(env.deps, TEST_KEY, agreed);

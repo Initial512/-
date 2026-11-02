@@ -17,7 +17,7 @@ export function ProfileSummary({state,now,onEdit,onWeightTrend,onView,variant='m
     ['活动水平',saved?.activity?DAILY_ACTIVITY_LABELS[saved.activity]:'待补充',3],['已确认目标',state?.current?`${state.current.kcal_target} kcal / 天`:'尚未确认',4]] as const;
   if (variant === 'oura') return <Card style={{padding: 20}}>
     <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 18}}>
-      <View style={{flex: 1, gap: 4}}><Text accessibilityRole="header" style={{color: colors.text, fontSize: 19, fontWeight: '700'}}>健康档案</Text><Text style={{color: colors.muted, fontSize: 13}}>你的身体数据与目标</Text></View>
+      <View style={{flex: 1}}><Text accessibilityRole="header" style={{color: colors.text, fontSize: 19, fontWeight: '700'}}>健康档案</Text></View>
       <Pressable accessibilityRole="button" accessibilityLabel={onView ? '查看健康档案与目标' : '编辑档案'} onPress={onView ?? (() => onEdit(0))} style={({pressed}) => ({paddingVertical: 10, paddingHorizontal: 12, opacity: pressed ? 0.6 : 1})}>
         <Text style={{color: colors.text, fontSize: 15, fontWeight: '700'}}>{onView ? '查看' : state?.profile ? '编辑' : '开始建档'}</Text>
       </Pressable>

@@ -67,6 +67,17 @@ describe('DeepSeek 客户端', () => {
     assert.equal(r.usage, null);
   });
 
+  test('本地身份门控拒绝请求时标记 transportBlocked，不伪装成 HTTP 400', async () => {
+    const r = await callDeepSeekChat({ apiKey: TEST_KEY, body: body() });
+    assert.equal(r.ok, false);
+    if (!r.ok) {
+      assert.equal(r.errorClass, 'bad_request');
+      assert.equal(r.httpStatus, null);
+      assert.equal(r.transportBlocked, true);
+      assert.match(r.message, /构建禁止真实 AI 网络请求/);
+    }
+  });
+
   const cases: [number, string][] = [
     [400, 'bad_request'],
     [401, 'auth'],

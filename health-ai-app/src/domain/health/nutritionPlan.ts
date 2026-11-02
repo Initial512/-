@@ -30,7 +30,7 @@ const round1 = (v: number) => Math.round(v * 10) / 10;
 export function assessHealth(input: HealthInput): Assessment {
   const errors: HealthErrors = {};
   if (input.age !== null && (!numberIn(input.age, 1, 120) || !Number.isInteger(input.age))) errors.age = '年龄需为 1–120 的整数（周岁）';
-  if (input.heightCm !== null && !numberIn(input.heightCm, 100, 250)) errors.heightCm = '身高需为 100–250 cm';
+  if (input.heightCm !== null && !numberIn(input.heightCm, 100, 250)) errors.heightCm = '请检查身高。';
   if (input.weightKg !== null && !numberIn(input.weightKg, 25, 350)) errors.weightKg = '体重需为 25–350 kg';
   if (input.sex !== null && !['male', 'female', 'not_applicable'].includes(input.sex)) errors.sex = '请选择公式生理参数';
   if (input.activity !== null && !Object.hasOwn(ACTIVITIES, input.activity)) errors.activity = '请选择活动水平';

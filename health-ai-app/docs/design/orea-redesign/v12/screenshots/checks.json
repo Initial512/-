@@ -1,0 +1,49 @@
+{
+  "viewport": "390×844, DSF2",
+  "previewFixtures": true,
+  "checks": [
+    {
+      "name": "01-camera",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "02-camera-corner-detail",
+      "clipped": true,
+      "frame": {
+        "x": 55,
+        "y": 237,
+        "width": 280,
+        "height": 280
+      }
+    },
+    {
+      "name": "03-ai-key-failed",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "04-privacy",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "05-onboarding-step1",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "06-onboarding-step1-female-selected",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "07-onboarding-step2",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "08-onboarding-step3-bmi",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "09-onboarding-step5",
+      "horizontalOverflow": false
+    }
+  ],
+  "errors": []
+}

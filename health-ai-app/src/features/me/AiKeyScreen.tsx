@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import type { AppDeps } from '../../application/deps.ts';
-import { confirmKeySetup, keyFailureText, prepareKeySetup, prepareRetest, readKeyStatus, retestSavedKey, type KeySetupOutcome, type KeyStatusKind } from '../../application/keySetup.ts';
+import { confirmKeySetup, keyFailureText, prepareKeySetup, prepareRetest, readKeyStatus, retestSavedKey, type KeyStatusKind } from '../../application/keySetup.ts';
 import { deleteApiKey, scanForKeyLeak } from '../../application/keyAndMaintenance.ts';
 import type { ErrorClass } from '../../domain/jobs/jobPolicy.ts';
 import { Callout, ConfirmDialog, PageScaffold, Panel, PillButton, SectionTitle, SettingsRow, StatusTag, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
+import { keyOutcomeNotice, shouldShowKeyStatusCallout } from './keyNotice.ts';
 
 type KeyState = Awaited<ReturnType<typeof readKeyStatus>>;
 type Dialog = { kind: 'test'; input: string; pending: number; replacing: boolean } | { kind: 'retest'; pending: number } | { kind: 'delete' } | null;
@@ -57,16 +58,6 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
     try { setMessage(null); const p = await prepareRetest(deps); setDialog({ kind: 'retest', pending: p.pending }); }
     catch { setMessage({ text: '无法读取 AI 状态，请重试。', tone: 'error' }); } finally { tapLock.current = false; }
   };
-  const describe = (o: KeySetupOutcome, n: number): { text: string; tone: 'normal' | 'warn' | 'error' } => {
-    switch (o.kind) {
-      case 'verified': return { text: n ? `测试成功，Key 已保存。未授权照片需单独确认；已授权任务可在条件满足时继续。` : '测试成功，Key 已保存。', tone: 'normal' };
-      case 'rejected': return { text: `测试没有成功：${keyFailureText(o.errorClass)}。${o.keptExisting ? '原来的 Key 没有改变。' : 'Key 没有保存。'}`, tone: 'error' };
-      case 'kept_existing': return { text: `测试没有成功：${keyFailureText(o.errorClass)}。原来的 Key 没有改变，新 Key 没有保存。`, tone: 'warn' };
-      case 'saved_unverified': return { text: `测试没有成功：${keyFailureText(o.errorClass)}。`, tone: 'warn' };
-      case 'invalid_format': return { text: o.reason, tone: 'error' };
-      case 'busy': return { text: '正在测试，请稍候。', tone: 'normal' };
-    }
-  };
   // 第二步：用户点了「同意并测试」
   const agree = async () => {
     if (!dialog || busy || (dialog.kind !== 'test' && dialog.kind !== 'retest')) return;
@@ -74,9 +65,10 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
     try {
       const n = dialog.pending;
       const outcome = dialog.kind === 'test' ? await confirmKeySetup(deps, dialog.input, { agreed: true }) : await retestSavedKey(deps, { agreed: true });
+      const operation = dialog.kind === 'retest' ? 'retest' : dialog.replacing ? 'replace' : 'test';
       if (outcome.kind !== 'busy') { setInput(''); setReplacing(false); }
       setLastFailure('errorClass' in outcome ? outcome.errorClass : null);
-      setMessage(describe(outcome, n));
+      setMessage(keyOutcomeNotice(outcome, n, operation));
       reload();
       onChanged();
       if (outcome.kind === 'verified') onStartQueue();
@@ -100,7 +92,6 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
     {statusError ? <PillButton label="重新读取" onPress={reload} /> : null}
   </PageScaffold>;
   return <PageScaffold title="AI 与 Key" onBack={onBack}>
-    <Text style={t.note}>拍照识别时，照片会直接发给 DeepSeek。费用由你的 DeepSeek 账户承担。</Text>
     <SectionTitle>DeepSeek API Key</SectionTitle>
     {kind !== 'none' && status ? <Panel>
       <View style={{ paddingVertical: 14, gap: 8 }} accessible accessibilityLabel={`当前 Key ${status.masked ?? ''}，${kind === 'verified' ? '已验证' : '未验证'}`}>
@@ -109,10 +100,9 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
         {kind === 'verified' && status.verifiedAt ? <Text style={t.note}>{new Date(status.verifiedAt).toLocaleString()} 测试成功</Text> : null}
       </View>
     </Panel> : null}
-    {kind === 'unverified' ? <Callout tone="warn" title={`测试没有成功${lastFailure ? `：${keyFailureText(lastFailure)}` : ''}。`}
+    {shouldShowKeyStatusCallout(message !== null) && kind === 'unverified' ? <Callout tone="warn" title={`测试没有成功${lastFailure ? `：${keyFailureText(lastFailure)}` : ''}。`}
       body={`Key 已保存，但还没用真实请求验证。${pending ? `排队的 ${pending} 张照片不会开始识别。` : ''}`} /> : null}
-    {kind === 'paused' ? <Callout tone="warn" title="识别已暂停。" body={`原因：${keyFailureText((status?.pauseReason ?? 'unknown') as ErrorClass)}。请重新测试，或替换 Key。`} /> : null}
-    {kind === 'legacy' ? <Callout body="这个 Key 是旧版本保存的，需要重新测试后才能识别。旧照片需单独确认费用。" /> : null}
+    {shouldShowKeyStatusCallout(message !== null) && kind === 'paused' ? <Callout tone="warn" title="识别已暂停。" body={`原因：${keyFailureText((status?.pauseReason ?? 'unknown') as ErrorClass)}。请重新测试，或替换 Key。`} /> : null}
     {message ? <View accessibilityLiveRegion="polite"><Callout tone={message.tone} body={message.text} /></View> : null}
     {showInput ? <View style={{ gap: 8 }}>
       <Text style={t.note}>{replacing ? '新的 API Key' : 'API Key'}</Text>
@@ -120,17 +110,13 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
         secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="off" importantForAutofill="no" textContentType="password"
         accessibilityLabel="DeepSeek API Key 输入框" editable={!busy}
         style={{ minHeight: 52, borderRadius: 16, borderWidth: 1, borderColor: colors.rule, backgroundColor: colors.tint, color: colors.ink, paddingHorizontal: 16, fontSize: 16 }} />
-      <Text style={t.note}>Key 存在系统安全存储里，不进数据库、日志和备份。</Text>
       {pending ? <Text style={[t.note, { color: colors.warning }]}>有 {pending} 张照片待识别。测试 Key 不会授权这些照片。</Text> : null}
       <PillButton variant="primary" label="测试并保存" disabled={!input.trim()} busy={busy} onPress={() => { void askTest(); }} />
-      <Text style={t.note}>测试会调用一次 DeepSeek，可能产生费用。点了会先问你。</Text>
       {replacing ? <PillButton label="取消替换" disabled={busy} onPress={() => { setReplacing(false); setInput(''); }} /> : null}
     </View> : <View style={{ gap: 12 }}>
       {kind !== 'verified' ? <PillButton variant="primary" label={kind === 'legacy' ? '测试 Key' : '重新测试'} busy={busy} onPress={() => { void askRetest(); }} /> : null}
-      {kind !== 'verified' ? <Text style={t.note}>测试会调用一次 DeepSeek，可能产生费用，会先弹出确认。</Text> : null}
       <PillButton label="替换 Key" disabled={busy} onPress={() => { setMessage(null); setReplacing(true); }} />
       <PillButton variant="danger" label="删除 Key" disabled={busy} onPress={() => setDialog({ kind: 'delete' })} />
-      <Text style={t.note}>删除后不再识别新照片，已有记录都保留。备份里不含 Key。</Text>
     </View>}
     <SectionTitle>调用与任务</SectionTitle>
     <Panel>
@@ -138,7 +124,6 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
       <SettingsRow label="Key 安全自检" detail={leak} onPress={kind === 'none' ? undefined : () => { void scanForKeyLeak(deps).then((r) => setLeak(!r ? '还没有保存 Key' : r.hits.length ? `发现 Key 原文：${r.hits.length} 处，请删除 Key 后重新保存` : `已检查 ${r.scannedTables} 张表和 ${r.scannedLogEntries} 条日志，没有发现 Key 原文`)); }} />
       <SettingsRow label="隐私说明" onPress={onPrivacy} last />
     </Panel>
-    <Text style={t.note}>Key 无效或余额不足时，会暂停所有识别，首页也会提示。</Text>
     <ConfirmDialog visible={!!testDialog} busy={busy}
       title="测试这个 Key？"
       paragraphs={[

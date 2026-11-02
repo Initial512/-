@@ -71,7 +71,6 @@ export function WeightTrendScreen({ data, onBack }: { data: WeightTrendData; onB
             <View style={s.bands}>{bands.map(b=><View key={b.label} style={{flex:b.max-b.min,height:10,backgroundColor:b.color}}/>)}</View>
             <View style={[s.row,{marginTop:8,gap:0}]}>{bands.map(b=><Text key={b.label} style={[s.bandLabel,{flex:b.max-b.min}]}>{b.label}</Text>)}</View>
           </View>
-          <View style={[s.row,{marginTop:8,gap:0}]}><Text style={s.footnote}>中国标准 · WS/T 428 · 身高 {Math.round(data.heightCm)} cm</Text></View>
         </Card>
         <Card style={{padding:16}}>
           <View style={s.row}><Text style={s.label}>平均体重</Text></View>

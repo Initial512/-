@@ -137,10 +137,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             <Text style={[body, { flex: 1 }]}>来源与估算依据</Text><Icon name="chevron" color={colors.ink} />
           </Pressable>
           {sources ? <View style={s.details}>
-            <Text style={note}>{meal?.nutrition ? '整餐营养来自现有有效快照；本页不重新计算或补造单项来源。' : '暂无可靠营养快照，不生成热量、宏量或营养来源。'}</Text>
+            {!meal?.nutrition ? <Text style={note}>暂无可靠营养快照</Text> : null}
             {recognition?.uncertainty_notes.map((text, i) => <Text key={i} style={note}>{text}</Text>)}
             {recognition?.unreliable_image ? <Text style={note}>图片暂不足以支持可靠估算。</Text> : null}
-            <Text style={note}>这是估算摄入，不是实测。份量线索来自 AI，没有称重。</Text>
           </View> : null}
         </View>
         <View style={s.actions}>

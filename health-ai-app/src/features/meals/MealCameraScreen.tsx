@@ -4,7 +4,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, Image, Linking, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { StatusBar } from 'expo-status-bar';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { PillButton } from '../../ui/moonlight/Page.tsx';
@@ -12,6 +12,7 @@ import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { colors } from '../../ui/oura/index.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { cameraPermissionState } from './cameraPolicy.ts';
+import { getCameraFrameLayout } from './cameraLayout.ts';
 
 // Request at most once per app session, only after opening this camera surface.
 let albumPermissionAsked = false;
@@ -78,7 +79,7 @@ export function MealCameraScreen({ uri, stage, hasKey, verified, message, source
     />
     {stage === 'review' ? <Sheet visible title={verified ? '准备识别这一餐' : '先把照片存下来'} onClose={onRetake}>
       {source === 'library' ? <Text style={s.note}>时间按导入这一刻记录，可能是导入时间。</Text> : null}
-      <Text style={s.note}>照片先存在这台手机里。{hasKey === null ? 'AI 状态暂不可用，之后需单独确认才能发送。' : !verified ? '当前 Key 尚未验证或识别已暂停，不会发送照片。' : '识别会发送这一张照片给 DeepSeek。首次请求可能收费，最多自动重试两次，每次重试也可能收费。'}</Text>
+      <Text style={s.note}>{hasKey === null ? 'AI 状态不可用；照片未发送，之后需单独确认。' : !verified ? '当前 Key 未验证或识别已暂停；照片未发送。' : '发送这张照片给 DeepSeek；首次请求可能收费，最多自动重试两次，每次都可能收费。'}</Text>
       {message ? <Text accessibilityRole="alert" style={s.note}>{message}</Text> : null}
       {verified ? <PillButton variant="primary" label="同意费用并保存识别" onPress={onRecognize} /> : null}
       <PillButton label="仅保存到本机" onPress={onSave} />
@@ -90,7 +91,7 @@ export function MealCameraScreen({ uri, stage, hasKey, verified, message, source
 
 export function NoKeySheet({visible, onAiKey, onKeep}: {visible: boolean; onAiKey: () => void; onKeep: () => void}) {
   return <Sheet radius={24} visible={visible} title="照片已存好" onClose={onKeep}>
-    <Text style={s.note}>还没有设置 AI Key。这张照片已保存在本机，不会发送给 AI。</Text>
+    <Text style={s.note}>照片保存在本机，尚未发送。</Text>
     <PillButton variant="primary" label="去设置" onPress={onAiKey} />
     <PillButton label="先存下来" onPress={onKeep} />
   </Sheet>;
@@ -102,11 +103,15 @@ export function CameraPresentation({albumUri, uri, stage, message, unavailable, 
   onTorch: () => void; onSettings: () => void; onClose: () => void; onLibrary: () => void; onTake: () => void; shutterDisabled?: boolean; interactionBusy?: boolean;
 }) {
   const [brokenAlbumUri, setBrokenAlbumUri] = useState<string | null>(null);
+  const [frameOrigin, setFrameOrigin] = useState<{x: number; y: number} | null>(null);
   const inset = useSafeAreaInsets();
   const {width, height} = useWindowDimensions();
   const {reduceMotion, numberFontLoaded} = useMoonlight();
   const [scan] = useState(() => new Animated.Value(0));
-  const size = Math.min(280, width - 64, height * .38);
+  const {size, captionGap} = getCameraFrameLayout(width, height);
+  const radius = Math.min(20, size / 2);
+  const roundedHole = frameOrigin ? `M${frameOrigin.x + radius} ${frameOrigin.y}H${frameOrigin.x + size - radius}Q${frameOrigin.x + size} ${frameOrigin.y} ${frameOrigin.x + size} ${frameOrigin.y + radius}V${frameOrigin.y + size - radius}Q${frameOrigin.x + size} ${frameOrigin.y + size} ${frameOrigin.x + size - radius} ${frameOrigin.y + size}H${frameOrigin.x + radius}Q${frameOrigin.x} ${frameOrigin.y + size} ${frameOrigin.x} ${frameOrigin.y + size - radius}V${frameOrigin.y + radius}Q${frameOrigin.x} ${frameOrigin.y} ${frameOrigin.x + radius} ${frameOrigin.y}Z` : null;
+  const maskPath = roundedHole ? `M0 0H${width}V${height}H0Z ${roundedHole}` : null;
   const busy = interactionBusy || stage === 'saving' || stage === 'recognizing';
   const locked = busy || stage === 'saved_no_key';
   useEffect(() => {
@@ -127,18 +132,25 @@ export function CameraPresentation({albumUri, uri, stage, message, unavailable, 
       <Text style={s.permissionCopy}>{permissionLoading ? '正在读取相机权限…' : '需要相机权限来拍下食物。\n也可以直接从相册选择一张照片。'}</Text>
       <View style={s.permissionActions}><PillButton variant="primary" label="去开启" onPress={onSettings} /><PillButton label="从相册选择" onPress={onLibrary} /></View>
     </View> : <View pointerEvents="none" style={s.finder}>
-      <View style={[s.frame, {width:size,height:size}]}>
-        <View style={s.maskTop} /><View style={s.maskBottom} /><View style={s.maskLeft} /><View style={s.maskRight} />
-        {uri ? <Image source={{uri}} resizeMode="cover" style={[StyleSheet.absoluteFill,{borderRadius:20}]} accessibilityLabel="本次选择的餐食照片" /> : null}
-        {[s.cornerTL,s.cornerTR,s.cornerBL,s.cornerBR].map((corner,i) => <View key={i} style={[s.corner,corner]} />)}
-        <Animated.View style={{position:'absolute',left:4,right:4,height:4,transform:[{translateY:scan.interpolate({inputRange:[0,1],outputRange:[20,size-24]})}]}}>
-          <Svg width="100%" height={4}><Defs><LinearGradient id="camera-scan" x1="0" x2="1"><Stop offset="0" stopColor={colors.blue} stopOpacity={0}/><Stop offset=".5" stopColor={colors.blue}/><Stop offset="1" stopColor={colors.blue} stopOpacity={0}/></LinearGradient></Defs><Rect width="100%" height={4} fill="url(#camera-scan)" /></Svg>
-        </Animated.View>
+      {maskPath ? <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
+        <Path d={maskPath} fill="#000000" fillOpacity={0.4} fillRule="evenodd" />
+      </Svg> : null}
+      <View style={s.scanColumn} onLayout={event => {
+        const {x, y} = event.nativeEvent.layout;
+        setFrameOrigin(current => current?.x === x && current.y === y ? current : {x, y});
+      }}>
+        <View testID="camera-scan-frame" style={[s.frame, {width:size,height:size}]}>
+          {uri ? <Image source={{uri}} resizeMode="cover" style={[StyleSheet.absoluteFill,{borderRadius:20}]} accessibilityLabel="本次选择的餐食照片" /> : null}
+          {[s.cornerTL,s.cornerTR,s.cornerBL,s.cornerBR].map((corner,i) => <View key={i} style={[s.corner,corner]} />)}
+          <Animated.View style={{position:'absolute',left:4,right:4,height:4,transform:[{translateY:scan.interpolate({inputRange:[0,1],outputRange:[20,size-24]})}]}}>
+            <Svg width="100%" height={4}><Defs><LinearGradient id="camera-scan" x1="0" x2="1"><Stop offset="0" stopColor={colors.blue} stopOpacity={0}/><Stop offset=".5" stopColor={colors.blue}/><Stop offset="1" stopColor={colors.blue} stopOpacity={0}/></LinearGradient></Defs><Rect width="100%" height={4} fill="url(#camera-scan)" /></Svg>
+          </Animated.View>
+        </View>
+        <View testID="camera-scan-caption" style={[s.scanCaption,{marginTop:captionGap}]}>{busy ? <ActivityIndicator color="#FFFFFF" /> : null}<Text accessibilityLiveRegion="polite" style={[s.caption,{fontFamily:numberFontLoaded?'Nunito_800ExtraBold':undefined}]}>{stage === 'recognizing' ? '识别中' : stage === 'saving' ? '正在保存照片' : uri ? '照片已就绪' : '把食物放在框内'}</Text></View>
       </View>
-      <View style={s.scanCaption}>{busy ? <ActivityIndicator color="#FFFFFF" /> : null}<Text accessibilityLiveRegion="polite" style={[s.caption,{fontFamily:numberFontLoaded?'Nunito_800ExtraBold':undefined}]}>{stage === 'recognizing' ? '识别中' : stage === 'saving' ? '正在保存照片' : uri ? '照片已就绪' : '把食物放在框内'}</Text></View>
     </View>}
     {message && stage !== 'review' ? <Text accessibilityRole="alert" style={s.error}>{message}</Text> : null}
-    {!unavailable ? <View style={[s.bottom,{bottom:inset.bottom+36}]}>
+    {!unavailable ? <View testID="camera-shutter-area" style={[s.bottom,{bottom:inset.bottom+36}]}>
       <Pressable accessibilityRole="button" accessibilityLabel="拍下这一餐" accessibilityState={{disabled:shutterDisabled || !!uri}} disabled={shutterDisabled || !!uri} onPress={onTake} style={s.shutterOuter}><View style={s.shutter}/></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="从相册选择" disabled={locked} onPress={onLibrary} style={s.album}><AlbumThumbnail uri={brokenAlbumUri === albumUri ? null : albumUri} onError={() => setBrokenAlbumUri(albumUri ?? null)} /></Pressable>
     </View> : null}
@@ -149,8 +161,7 @@ function AlbumThumbnail({uri, onError}: {uri?: string | null; onError: () => voi
 }
 const s=StyleSheet.create({
   root:{flex:1,backgroundColor:'#000000',overflow:'hidden'},top:{position:'absolute',left:20,right:20,flexDirection:'row',justifyContent:'space-between',zIndex:2},round:{width:40,height:40,borderRadius:20,backgroundColor:'rgba(0,0,0,0.5)',alignItems:'center',justifyContent:'center'},
-  finder:{flex:1,alignItems:'center',justifyContent:'center',paddingBottom:90},frame:{position:'relative'},corner:{position:'absolute',width:42,height:42,borderColor:'#FFFFFF',borderWidth:0},cornerTL:{top:0,left:0,borderTopWidth:4,borderLeftWidth:4,borderTopLeftRadius:20},cornerTR:{top:0,right:0,borderTopWidth:4,borderRightWidth:4,borderTopRightRadius:20},cornerBL:{bottom:0,left:0,borderBottomWidth:4,borderLeftWidth:4,borderBottomLeftRadius:20},cornerBR:{bottom:0,right:0,borderBottomWidth:4,borderRightWidth:4,borderBottomRightRadius:20},
-  maskTop:{position:'absolute',bottom:'100%',left:-2000,right:-2000,height:2000,backgroundColor:'rgba(0,0,0,0.4)'},maskBottom:{position:'absolute',top:'100%',left:-2000,right:-2000,height:2000,backgroundColor:'rgba(0,0,0,0.4)'},maskLeft:{position:'absolute',right:'100%',width:2000,top:0,bottom:0,backgroundColor:'rgba(0,0,0,0.4)'},maskRight:{position:'absolute',left:'100%',width:2000,top:0,bottom:0,backgroundColor:'rgba(0,0,0,0.4)'},
-  scanCaption:{position:'absolute',top:'67%',gap:12,alignItems:'center'},caption:{color:'#FFFFFF',fontSize:16,fontWeight:'800'},bottom:{position:'absolute',left:24,right:24,height:84,alignItems:'center',justifyContent:'center'},shutterOuter:{width:84,height:84,borderRadius:42,borderWidth:2,borderColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},shutter:{width:72,height:72,borderRadius:36,backgroundColor:'#FFFFFF'},album:{position:'absolute',right:0,width:48,height:48,borderRadius:14,overflow:'hidden',backgroundColor:'#26303D',alignItems:'center',justifyContent:'center'},
+  finder:{flex:1,position:'relative',alignItems:'center',justifyContent:'center',paddingBottom:90},scanColumn:{alignItems:'center'},frame:{position:'relative',overflow:'hidden',borderRadius:20},corner:{position:'absolute',width:42,height:42,borderColor:'#FFFFFF',borderWidth:0},cornerTL:{top:0,left:0,borderTopWidth:4,borderLeftWidth:4,borderTopLeftRadius:20},cornerTR:{top:0,right:0,borderTopWidth:4,borderRightWidth:4,borderTopRightRadius:20},cornerBL:{bottom:0,left:0,borderBottomWidth:4,borderLeftWidth:4,borderBottomLeftRadius:20},cornerBR:{bottom:0,right:0,borderBottomWidth:4,borderRightWidth:4,borderBottomRightRadius:20},
+  scanCaption:{gap:12,alignItems:'center'},caption:{color:'#FFFFFF',fontSize:16,fontWeight:'800'},bottom:{position:'absolute',left:24,right:24,height:84,alignItems:'center',justifyContent:'center'},shutterOuter:{width:84,height:84,borderRadius:42,borderWidth:2,borderColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},shutter:{width:72,height:72,borderRadius:36,backgroundColor:'#FFFFFF'},album:{position:'absolute',right:0,width:48,height:48,borderRadius:14,overflow:'hidden',backgroundColor:'#26303D',alignItems:'center',justifyContent:'center'},
   permission:{flex:1,alignItems:'center',justifyContent:'center',padding:28},permissionIcon:{width:88,height:88,borderRadius:28,backgroundColor:'#EAF2FF',alignItems:'center',justifyContent:'center',marginBottom:26},permissionTitle:{color:'#FFFFFF',fontSize:23,fontWeight:'700',textAlign:'center'},permissionCopy:{color:'#BDC7D6',fontSize:15,lineHeight:25,textAlign:'center',marginTop:14},permissionActions:{alignSelf:'stretch',gap:12,marginTop:32},note:{color:colors.muted,fontSize:14,lineHeight:23},error:{position:'absolute',bottom:150,left:24,right:24,color:'#FFFFFF',fontSize:14,textAlign:'center'},
 });
