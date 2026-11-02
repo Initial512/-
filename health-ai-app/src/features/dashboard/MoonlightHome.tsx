@@ -98,11 +98,11 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
           </View>
         </FadeIn>
         <FadeIn delay={180} style={s.section}>
-          <SectionHeader title={`饮食记录${data ? data.meals.length > 4 ? ' · 最近 4 条' : ` · ${data.meals.length} 餐` : ''}`} />
+          <SectionHeader title={`饮食记录${data ? data.meals.length > 4 ? ' · 最近 4 条' : ` · ${data.meals.length} 条` : ''}`} />
           {data?.meals.length ? <View style={{ gap: 12, marginTop: 14 }}>{data.meals.slice(0, 4).map((meal, index) => {
             const status = describeMealStatus({ status: meal.status, recognition: meal.recognition ?? NO_RECOGNITION, hasNutrition: !!meal.nutrition, partial: meal.incomplete && !!meal.nutrition, photoAvailable: meal.photoAvailable ?? !!meal.photoPath, hasKey, keyPaused: !!pauseReason });
             return <Card key={meal.id} onPress={() => onOpenMeal(meal.id)} accessibilityLabel={`查看${index === 0 ? '最近一餐' : '餐食'}，${formatClock(meal.capturedAt, meal.tzOffset)}，${status.line}`} style={s.recent}>
-              {meal.photoPath ? <MealThumb key={meal.photoPath} uri={toUri(meal.photoPath)} /> : <MealPhotoPlaceholder />}
+              {meal.photoPath ? <MealThumb key={meal.photoPath} uri={toUri(meal.photoPath)} /> : <MealPhotoPlaceholder style={s.thumb} />}
               <View style={s.flex}><Text numberOfLines={1} style={s.cardTitle}>{meal.names.length && status.counted ? meal.names.join(' · ') : '餐食记录'}</Text><Text style={s.cardNote}>{formatClock(meal.capturedAt, meal.tzOffset)} · {status.line}</Text></View>
               <Icon name="chevron" color={muted} size={18} />
             </Card>;
@@ -141,7 +141,7 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
 
 function MealThumb({ uri }: { uri: string }) {
   const [failed, setFailed] = useState(false);
-  return failed ? <MealPhotoPlaceholder /> : <Image source={{ uri }} style={s.thumb} onError={() => setFailed(true)} accessibilityLabel="最近一餐照片" />;
+  return failed ? <MealPhotoPlaceholder style={s.thumb} /> : <Image source={{ uri }} style={s.thumb} onError={() => setFailed(true)} accessibilityLabel="最近一餐照片" />;
 }
 const s = StyleSheet.create({
   futureDay: { opacity: 0.4 }, week: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 24, marginBottom: 20 }, day: { width: 42, minHeight: 62, justifyContent: 'center', alignItems: 'center', gap: 5, borderRadius: 14 }, selectedDay: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#DFE3E9' }, dayNumber: { color: ink, fontSize: 17, fontWeight: '700' }, dayLabel: { color: muted, fontSize: 12 },
