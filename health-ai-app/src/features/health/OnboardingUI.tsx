@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { BackgroundWash } from '../../ui/oura/Texture.tsx';
@@ -8,7 +8,7 @@ import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-export function OnboardingPressable({ children, style, onPress, disabled, ...props }: Omit<PressableProps, 'style' | 'children'> & { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function OnboardingPressable({ children, style, onPress, disabled, busy = false, ...props }: Omit<PressableProps, 'style' | 'children'> & { children: ReactNode; style?: StyleProp<ViewStyle>; busy?: boolean }) {
   const { reduceMotion } = useMoonlight();
   const [scale] = useState(() => new Animated.Value(1));
   useEffect(() => { if (reduceMotion) scale.setValue(1); return () => scale.stopAnimation(); }, [reduceMotion, scale]);
@@ -21,12 +21,12 @@ export function OnboardingPressable({ children, style, onPress, disabled, ...pro
     onPressIn={() => press(0.97)} onPressOut={() => press(1)} onPress={event => {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
       onPress?.(event);
-    }} style={[style, { opacity: disabled ? 0.65 : 1, transform: [{ scale }] }]}>{children}</AnimatedPressable>;
+    }} style={[style, { opacity: disabled && !busy ? 0.5 : 1, transform: [{ scale }] }]}>{children}</AnimatedPressable>;
 }
-export function OnboardingButton({ label, onPress, disabled = false, primary = false }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean }) {
-  return <OnboardingPressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
-    style={[ui.button, { backgroundColor: primary ? disabled ? '#DCE3EC' : colors.text : '#FFFFFF', borderColor: primary ? 'transparent' : colors.border }]}>
-    <Text style={{ color: primary && !disabled ? '#FFFFFF' : disabled ? '#536176' : colors.text, fontSize: 16, lineHeight: 24, fontWeight: '700', textAlign: 'center' }}>{label}</Text>
+export function OnboardingButton({ label, onPress, disabled = false, primary = false, busy = false }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean; busy?: boolean }) {
+  return <OnboardingPressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled || busy} busy={busy} onPress={onPress}
+    style={[ui.button, { backgroundColor: primary ? colors.text : '#FFFFFF', borderColor: primary ? 'transparent' : colors.border }]}>
+    <View style={{flexDirection:'row',alignItems:'center',gap:8}}>{busy?<ActivityIndicator size={16} color={primary?'#FFFFFF':colors.text}/>:null}<Text style={{ color: primary ? '#FFFFFF' : colors.text, fontSize: 16, lineHeight: 24, fontWeight: '700', textAlign: 'center' }}>{busy ? '保存中…' : label}</Text></View>
   </OnboardingPressable>;
 }
 export function OnboardingScaffold({ title, onBack, backLabel, footer, children, step, progress, brand }: {

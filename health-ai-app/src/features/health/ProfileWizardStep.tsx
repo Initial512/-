@@ -13,12 +13,12 @@ import { GOAL_LABELS, type HealthInput } from '../../domain/health/nutritionPlan
 
 export const PROFILE_STEPS = ['先来认识你','你的出生日期是？','了解你的身体','你平时运动多吗？','你的健康目标'] as const;
 function PersonCard({ female, selected, onPress, disabled }: { female: boolean; selected: boolean; onPress: () => void; disabled: boolean }) {
-  const {colors}=useMoonlight();const t=useTextStyles();
+  const t=useTextStyles();
   return <OnboardingPressable style={{flex:1}} accessibilityRole="radio" accessibilityState={{selected,disabled}} disabled={disabled}
     accessibilityLabel={female?'女性公式参数':'男性公式参数'} onPress={onPress}>
-    <View style={[ui.card,{minHeight:204,alignItems:'center',justifyContent:'center',borderColor:selected?orea.blue:'rgba(23,36,59,0.05)',backgroundColor:selected?'#EDF5FF':'#FFFFFF'}]}>
+    <View style={[ui.card,{minHeight:204,alignItems:'center',justifyContent:'center',borderWidth:selected?2:1,borderColor:selected?orea.text:'rgba(23,36,59,0.05)',backgroundColor:'#FFFFFF'}]}>
       <View style={{alignSelf:'flex-end'}}><ChoiceMark selected={selected}/></View>
-      <Svg width={60} height={76} viewBox="0 0 60 76" fill="none" stroke={selected?orea.blue:colors.ink} strokeWidth={2} strokeLinecap="round" accessible={false}>
+      <Svg width={60} height={76} viewBox="0 0 60 76" fill="none" stroke={selected?orea.text:'#9AA4B2'} strokeWidth={2} strokeLinecap="round" accessible={false}>
         <Circle cx={30} cy={20} r={11}/>
         <Path d={female?'M17 20C15 3 45 3 43 20M15 58l5-18q10-10 20 0l5 18ZM25 59v12M35 59v12':'M14 68V44q0-12 16-12t16 12v24M22 47v24M38 47v24'}/>
       </Svg>
@@ -27,14 +27,14 @@ function PersonCard({ female, selected, onPress, disabled }: { female: boolean; 
   </OnboardingPressable>;
 }
 function ChoiceMark({selected}:{selected:boolean}) {
-  return <View style={{width:22,height:22,borderRadius:11,borderWidth:selected?0:1.5,borderColor:'#A6B5C7',backgroundColor:selected?orea.blue:'transparent',alignItems:'center',justifyContent:'center'}}>
+  return <View style={{width:22,height:22,borderRadius:11,borderWidth:selected?0:1.5,borderColor:'#A6B5C7',backgroundColor:selected?orea.text:'transparent',alignItems:'center',justifyContent:'center'}}>
     {selected?<Svg width={14} height={14} viewBox="0 0 14 14" accessible={false}><Path d="M3 7l2.5 2.5L11 4" fill="none" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"/></Svg>:null}
   </View>;
 }
 export function ProfileChoice({label,selected,onPress,disabled=false}: {label:string;selected:boolean;onPress:()=>void;disabled?:boolean}) {
   const t=useTextStyles();
   return <OnboardingPressable accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress}
-    style={[ui.card,{minHeight:62,padding:18,borderColor:selected?orea.blue:'rgba(23,36,59,0.05)',backgroundColor:selected?'#EDF5FF':'#FFFFFF',flexDirection:'row',gap:14,alignItems:'center'}]}>
+    style={[ui.card,{minHeight:62,padding:18,borderWidth:selected?2:1,borderColor:selected?orea.text:'rgba(23,36,59,0.05)',backgroundColor:'#FFFFFF',flexDirection:'row',gap:14,alignItems:'center'}]}>
     <Text style={[t.body,{flex:1,fontWeight:selected?'700':'500'}]}>{label}</Text><ChoiceMark selected={selected}/>
   </OnboardingPressable>;
 }
@@ -88,7 +88,7 @@ export function ProfileWizardStep({step,input,setInput,numbers,setNumbers,birth,
       <PillButton disabled={disabled} variant="text" label="查看适用范围" onPress={()=>setHelp(true)}/>
       <View style={[ui.card,{padding:24,gap:10}]}>
         <Text style={[t.title,{fontFamily:numberFontLoaded?'Nunito_800ExtraBold':undefined}]}>BMI {metrics?metrics.bmi.toFixed(1):'暂不评估'}</Text>
-        {metrics?<><Text style={t.body}>{metrics.category}</Text><Text style={t.note}>20–64 岁普通成人的国际参考范围，仅供筛查，不是诊断，也不是体脂率。</Text></>:<Text style={t.note}>需有效身高、体重、20–64岁年龄及普通成人适用声明。特殊情况不生成结论。</Text>}
+        {metrics?<><Text style={t.body}>{metrics.category}</Text><Text style={t.note}>中国标准（WS/T 428），20–64 岁普通成人参考，仅供筛查，不是诊断，也不是体脂率。</Text></>:<Text style={t.note}>需有效身高、体重、20–64岁年龄及普通成人适用声明。特殊情况不生成结论。</Text>}
       </View>
       {field('bodyFat','实际测量体脂率（%，可不填）')}
       <Text style={t.note}>只记录你提供的测量值，不从 BMI 推算体脂率，也不用于当前能量计算。</Text>
@@ -106,7 +106,7 @@ export function ProfileWizardStep({step,input,setInput,numbers,setNumbers,birth,
     </>:null}
     <Sheet visible={help} title="适用范围" onClose={()=>setHelp(false)}>
       <Text style={t.body}>孕哺期、进食障碍、肾病、糖尿病用药、特殊生理情况或其他需要营养治疗、专业竞技训练时，请选特殊情况或不确定，不生成通用目标。</Text>
-      <Text style={t.note}>当前能量参考只用于 19–64 岁并满足既有保守边界的人群；本页 BMI 分类另采用 20–64 岁的成人参考。BMI 不能区分肌肉与脂肪，也不能诊断个人健康。</Text>
+      <Text style={t.note}>当前能量参考只用于 19–64 岁并满足既有保守边界的人群；本页 BMI 分类采用中国标准（WS/T 428），适用于 20–64 岁普通成人。BMI 不能区分肌肉与脂肪，也不能诊断个人健康。</Text>
     </Sheet>
   </View>;
 }

@@ -8,7 +8,7 @@ export const colors = {
   background: '#F6F9FC', surface: '#FFFFFF', surfaceRaised: '#EFF5FB',
   text: '#17243B', muted: '#697588', subtle: '#697588', border: '#EAF0F5',
   blue: '#417FE8', lavender: '#9B77E7', gold: '#EEA24B', sage: '#32B982',
-  carbs: '#32B982', fat: '#417FE8', protein: '#FFA347', calorie: '#FF7058', action: '#245FAF', error: '#B83D45',
+  carbs: '#32B982', fat: '#417FE8', protein: '#F5A524', calorie: '#FF7058', action: '#245FAF', error: '#B83D45',
 } as const;
 // Includes the 52 dp targets, vertical padding and border; safe-area inset is added by callers.
 export const tabBarHeight = 70;

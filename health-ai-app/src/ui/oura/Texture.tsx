@@ -31,8 +31,8 @@ export function EnergyBar({ value }: { value: number | null }) {
   return <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ height: 34, marginTop: 14 }} accessible={false}>
     <Svg width="100%" height={34}>
       <Defs><LinearGradient id={id} x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor="#FF635D" /><Stop offset="0.28" stopColor="#FFA347" /><Stop offset="0.55" stopColor="#E47EEB" /><Stop offset="0.8" stopColor="#8997F5" /><Stop offset="1" stopColor="#72B6FF" /></LinearGradient></Defs>
-      <Rect y={12} width={width} height={10} rx={5} fill="#F0F3F7" />
-      {value !== null ? <><Rect y={12} width={x} height={10} rx={5} fill={`url(#${id})`} /><Line x1={x} x2={x} y1={0} y2={34} stroke="#B9D7FF" strokeWidth={1} /></> : null}
+      <Rect y={12} width={width} height={10} rx={5} fill="#EEF2F7" />
+      {value !== null ? <><Rect y={12} width={x} height={10} rx={5} fill={`url(#${id})`} /></> : null}
     </Svg>
     {value !== null ? <View style={{ position: 'absolute', left: x - 10, top: 7, width: 20, height: 20, borderRadius: 10, backgroundColor: '#78A9FF', borderWidth: 3, borderColor: 'white', boxShadow: '0px 2px 6px rgba(65,127,232,0.24)' }} /> : null}
   </View>;

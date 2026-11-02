@@ -118,3 +118,14 @@ test('体重刻度整数省略.0，非整数保留一位，大数字仍为一位
   assert.equal(formatBodyMeasurement('65.5'), '65.5');
   assert.equal(formatBodyMeasurement('81.2'), '81.0');
 });
+
+
+test('旧值81.2→81.0与身高181：同一取整显示值驱动指针，误差小于半步', () => {
+  for (const [raw,min,max,step] of [['81.2',25,350,0.5],['81.3',25,350,0.5],['180.56789',100,250,1],['172',100,250,1]] as const) {
+    const shown=Number(formatBodyMeasurement(raw,step===1?0:1));
+    const offset=rulerValueToOffset(shown,min,max,step);
+    const pointer=min+offset/12*step;
+    assert.ok(Math.abs(pointer-shown)<step/2,`${raw}: ${pointer} vs ${shown}`);
+    assert.equal(rulerOffsetToValue(offset,min,max,step),shown);
+  }
+});

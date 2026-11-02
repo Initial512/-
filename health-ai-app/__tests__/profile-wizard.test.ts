@@ -18,8 +18,8 @@ test('生日：闰年、大小月、非法和未来日期，生日当日年龄�
   assert.equal(ageOn('2000-02-29','2025-02-28'),24);assert.equal(ageOn('2000-02-29','2025-03-01'),25);
 });
 test('BMI：独立kg/m²公式及成人阈值，不将BMI推断成体脂率',()=>{
-  const result=bodyMetrics({...INPUT,heightCm:200,weightKg:100});assert.equal(result?.bmi,25);assert.equal(result?.category,'超重范围');
-  for(const [weight,category] of [[73.6,'体重偏低'],[74,'健康体重范围'],[119.6,'超重范围'],[120,'肥胖范围']] as const)
+  const result=bodyMetrics({...INPUT,heightCm:200,weightKg:100});assert.equal(result?.bmi,25);assert.equal(result?.category,'超重');
+  for(const [weight,category] of [[73.6,'偏瘦'],[74,'正常'],[95.999,'正常'],[96,'超重'],[111.999,'超重'],[112,'肥胖']] as const)
     assert.equal(bodyMetrics({...INPUT,heightCm:200,weightKg:weight})?.category,category);
   assert.equal(Object.hasOwn(result!,'bodyFatPercent'),false);
 });

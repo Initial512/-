@@ -5,7 +5,7 @@ import { progress } from '../../domain/dashboard/dashboard.ts';
 import { formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
 import { homeConditionRows, type FeatureAvailability } from '../../app/featureFlags.ts';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
-import { Card, FadeIn, ScoreRing, SectionHeader, colors, tabBarHeight, rootTitleStyle } from '../../ui/oura/index.tsx';
+import { Card, FadeIn, SectionHeader, colors, tabBarHeight, rootTitleStyle } from '../../ui/oura/index.tsx';
 import { BackgroundWash, EnergyBar, MealBar, NumberText } from '../../ui/oura/Texture.tsx';
 import { MoonlightScene } from '../../ui/moonlight/Glass.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
@@ -82,13 +82,12 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
             {(['carbs', 'fat', 'protein'] as const).map((key, i) => {
               const tint = [colors.carbs, colors.fat, colors.protein][i]!;
               const balance = nutrientBalance(data?.total?.[key], data?.target?.[key], 'g', !!data?.incompleteCount);
-              const accent = balance.over ? colors.calorie : tint;
+              const accent = balance.over ? '#F2A08F' : tint;
               return <Card key={key} onPress={() => setOverview(true)} accessibilityLabel={`查看${['碳水', '脂肪', '蛋白质'][i]}详情`} style={s.metric}>
-                <View style={s.metricTop}><Icon name={(['carbs', 'fat', 'protein'] as const)[i]!} color={tint} size={22} /><ScoreRing value={balance.progress} size={30} strokeWidth={5} color={accent} /></View>
+                <View style={s.metricTop}><Icon name={(['carbs', 'fat', 'protein'] as const)[i]!} color={tint} size={18} /><Text style={s.metricLabel}>{['碳水', '脂肪', '蛋白质'][i]}</Text></View>
                 <NumberText value={data?.total?.[key]} decimals={1} style={s.metricValue}><Text style={s.nutrientUnit}> g</Text></NumberText>
-                <Text style={s.metricLabel}>{['碳水', '脂肪', '蛋白质'][i]}</Text>
-                <View style={s.metricTrack}><View style={{ height: 4, borderRadius: 2, backgroundColor: accent, width: `${100 * (balance.progress ?? 0)}%` }} /></View>
-                <Text style={[s.nutrientTarget, balance.over && { color: colors.calorie }]}>{balance.text}{data?.incompleteCount ? ' · 部分估算' : ''}</Text>
+                <View style={s.metricTrack}><View style={{ height: 6, borderRadius: 3, backgroundColor: accent, width: `${100 * (balance.progress ?? 0)}%` }} /></View>
+                <Text style={[s.nutrientTarget, balance.over && { color: '#E5533D' }]}>{balance.text.replace(/g$/, ' g')}{data?.incompleteCount ? ' · 部分估算' : ''}</Text>
               </Card>;
             })}
           </View>
@@ -140,13 +139,13 @@ function MealThumb({ uri }: { uri: string }) {
   return failed ? <MealPhotoPlaceholder style={s.thumb} /> : <Image source={{ uri }} style={s.thumb} onError={() => setFailed(true)} accessibilityLabel="最近一餐照片" />;
 }
 const s = StyleSheet.create({
-  futureDay: { opacity: 0.4 }, week: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 24, marginBottom: 20 }, day: { width: 42, minHeight: 62, justifyContent: 'center', alignItems: 'center', gap: 5, borderRadius: 14 }, selectedDay: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#DFE3E9' }, dayNumber: { color: ink, fontSize: 17, fontWeight: '700' }, dayLabel: { color: muted, fontSize: 12 },
+  futureDay: { opacity: 0.6 }, week: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 24, marginBottom: 20 }, day: { width: 42, minHeight: 62, justifyContent: 'center', alignItems: 'center', gap: 5, borderRadius: 16 }, selectedDay: { width:56, minHeight:64, backgroundColor: '#FFFFFF', boxShadow: '0px 2px 8px rgba(23,36,59,0.06)' }, dayNumber: { color: '#9AA4B2', fontSize: 18, fontWeight: '800' }, dayLabel: { color: muted, fontSize: 12 },
   summary: { padding: 20 }, energyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   root: { flex: 1, backgroundColor: colors.background }, page: { paddingHorizontal: 20, alignSelf: 'center', width: '100%', maxWidth: 600 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },  title: rootTitleStyle,
   ringLabel: { color: muted, fontSize: 13, marginBottom: 8 }, ringValue: { color: ink, fontSize: 32, fontWeight: '700', fontVariant: ['tabular-nums'] },  ringUnit: { color: muted, fontSize: 14.4, fontFamily: 'System', fontWeight: '600', letterSpacing: 0 }, ringHint: { color: muted, fontSize: 12, marginTop: 12 }, centerNote: { color: muted, marginTop: 12, lineHeight: 21, fontSize: 13 },
-  mealTotal: { flexDirection: 'row', alignItems: 'center', gap: 7 }, mealValue: { color: ink, fontSize: 24, fontWeight: '800', fontVariant: ['tabular-nums'] }, mealChart: { flexDirection: 'row', gap: 5, marginTop: 10 }, mealColumn: { flex: 1, alignItems: 'center' }, barSlot: { height: 40, width: '100%', alignItems: 'center', justifyContent: 'flex-end' }, barValue: { color: muted, fontSize: 11, marginBottom: 3 }, barLabel: { color: '#8A96A7', fontSize: 11, marginTop: 5 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 }, metric: { width: '48%', flexGrow: 1, padding: 20, minHeight: 166 }, metricTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, metricValue: { color: ink, fontSize: 27, fontWeight: '800', marginTop: 12, fontVariant: ['tabular-nums'] }, metricLabel: { color: muted, fontSize: 13, marginTop: 4 }, metricTrack: { height: 4, borderRadius: 2, backgroundColor: '#F0F4F8', marginTop: 16 }, section: { marginTop: 12 },  smallLabel: { color: muted, fontSize: 12 },  mealUnit: { color: muted, fontSize: 11, fontFamily: 'System', fontWeight: '600', letterSpacing: 0 }, nutrientUnit: { color: muted, fontSize: 12.15, fontFamily: 'System', fontWeight: '600', letterSpacing: 0 }, nutrientTarget: { color: muted, fontSize: 11, marginTop: 8 },
+  mealTotal: { flexDirection: 'row', alignItems: 'center', gap: 7 }, mealValue: { color: ink, fontSize: 28, fontWeight: '800', fontVariant: ['tabular-nums'] }, mealChart: { flexDirection: 'row', gap: 5, marginTop: 10 }, mealColumn: { flex: 1, alignItems: 'center' }, barSlot: { height: 40, width: '100%', alignItems: 'center', justifyContent: 'flex-end' }, barValue: { color: muted, fontSize: 11, marginBottom: 3 }, barLabel: { color: '#8A96A7', fontSize: 11, marginTop: 5 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 }, metric: { width: '48%', flexGrow: 1, padding: 20, minHeight: 166 }, metricTop: { flexDirection: 'row', alignItems: 'center', gap: 6 }, metricValue: { color: ink, fontSize: 28, fontWeight: '800', marginTop: 12, fontVariant: ['tabular-nums'] }, metricLabel: { color: muted, fontSize: 13, marginTop: 4 }, metricTrack: { height: 6, borderRadius: 3, backgroundColor: '#F0F4F8', marginTop: 16 }, section: { marginTop: 12 },  smallLabel: { color: muted, fontSize: 12 },  mealUnit: { color: muted, fontSize: 13, fontFamily: 'System', fontWeight: '700', letterSpacing: 0 }, nutrientUnit: { color: muted, fontSize: 13, fontFamily: 'System', fontWeight: '700', letterSpacing: 0 }, nutrientTarget: { color: muted, fontSize: 13, fontWeight: '700', marginTop: 8 },
   recent: { padding: 20, flexDirection: 'row', alignItems: 'center', gap: 14 }, thumb: { width: 60, height: 60, borderRadius: 14, boxShadow: '0px 2px 6px rgba(16,24,40,0.08)' }, flex: { flex: 1 }, cardTitle: { color: ink, fontSize: 15, lineHeight: 23, fontWeight: '600' }, cardNote: { color: muted, fontSize: 13, lineHeight: 20, marginTop: 4 }, empty: { marginTop: 14, padding: 20 }, listAction: { minHeight: 48, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, listActionText: { color: colors.action, fontSize: 14, lineHeight: 22 }, notice: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14 }, noticeText: { color: muted, fontSize: 13, lineHeight: 22, marginTop: 8 },
   sheetRow: { minHeight: 56, paddingVertical: 14, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }, split: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
 });

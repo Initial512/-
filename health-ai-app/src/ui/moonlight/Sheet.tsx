@@ -5,7 +5,7 @@ import { GlassIconButton, GlassSurface } from './Glass.tsx';
 import { useMoonlight } from './theme.tsx';
 
 /** Native Modal uses a frost surface: it never samples across native windows. */
-export function Sheet({ visible, title, onClose, children, closeDisabled = false, restoreFocusOnClose = true }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; restoreFocusOnClose?: boolean }) {
+export function Sheet({ visible, title, onClose, children, closeDisabled = false, restoreFocusOnClose = true, opaque = false }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; restoreFocusOnClose?: boolean; opaque?: boolean }) {
   const { colors, reduceMotion, restoreFocus } = useMoonlight();
   const inset = useSafeAreaInsets();
   const heading = useRef<ComponentRef<typeof Text> | null>(null);
@@ -21,7 +21,7 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
     onRequestClose={() => { if (!closeDisabled) onClose(); }} onShow={() => { if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus'); }}>
     <View style={s.overlay}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} disabled={closeDisabled} accessibilityState={{ disabled: closeDisabled }} accessibilityRole="button" accessibilityLabel={`关闭${title}`} />
-      <GlassSurface live={false} radius={30} style={[s.panel, { marginTop: inset.top + 20, paddingBottom: Math.max(inset.bottom, 16) }]}>
+      <GlassSurface live={false} radius={30} style={[s.panel, opaque && {backgroundColor:'#FFFFFF'}, { marginTop: inset.top + 20, paddingBottom: Math.max(inset.bottom, 16) }]}>
         <View style={s.header}><Text ref={heading} accessible accessibilityRole="header" style={[s.title, { color: colors.ink }]}>{title}</Text>
           <GlassIconButton icon="close" label={`关闭${title}`} disabled={closeDisabled} onPress={onClose} />
         </View>

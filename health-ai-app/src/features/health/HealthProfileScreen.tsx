@@ -10,13 +10,13 @@ import { useBackInterceptor } from '../../app/navigation/BackContext.tsx';
 import { Callout, Panel, PillButton } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { assessHealth, emptyHealthInput, GOAL_LABELS, parseHealthNumber, type HealthErrors, type HealthInput } from '../../domain/health/nutritionPlan.ts';
+import { assessHealth, emptyHealthInput, parseHealthNumber, type HealthErrors, type HealthInput } from '../../domain/health/nutritionPlan.ts';
 import { confirmNutritionPlan, estimateFromPlan, loadPlanningState, PlanningError, prepareNutritionPlan, saveHealthProfile, skipHealthOnboarding,
   type PlanningState, type StoredPlan } from '../../infrastructure/persistence/healthRepository.ts';
 import type { SqlDatabase } from '../../infrastructure/persistence/sqlDatabase.ts';
 
-export function HealthAction({ label, onPress, disabled = false, primary = false }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean }) {
-  return <OnboardingButton label={label} onPress={onPress} disabled={disabled} primary={primary} />;
+export function HealthAction({ label, onPress, disabled = false, primary = false, busy = false }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean; busy?: boolean }) {
+  return <OnboardingButton label={label} onPress={onPress} disabled={disabled} primary={primary} busy={busy} />;
 }
 const errorMessage = (error: unknown): string => {
   if (!(error instanceof PlanningError)) return '本地保存或读取失败，请重试。原有计划不会被本次失败覆盖。';
@@ -56,6 +56,7 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
   const [ageOnly, setAgeOnly] = useState(false);
   const [step, setStep] = useState(Math.max(0,Math.min(4,initialStep ?? 0)));
   const [historyOpen,setHistoryOpen]=useState(false);
+  const [methodOpen,setMethodOpen]=useState(false);
   const [phase] = useState(()=>new Animated.Value(1));
   const saving=useRef(false);
   useEffect(() => {
@@ -147,9 +148,9 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
   if (preview) { try { estimate = estimateFromPlan(preview); } catch { /* Repository rejects corrupt drafts. */ } }
   const footer=state && mode==='edit'?<View style={s.stack}>
     {step<4?<HealthAction primary label="继续" disabled={busy} onPress={nextStep}/>:
-      <HealthAction primary label={draftAssessment.kind==='eligible'?'保存并预览参考目标':'仅保存档案，不改变目标'} disabled={busy}
+      <HealthAction primary busy={busy} label={draftAssessment.kind==='eligible'?'保存并预览参考目标':'仅保存档案，不改变目标'} disabled={busy}
         onPress={()=>{void save(draftAssessment.kind==='eligible');}}/>}
-  </View>:mode==='confirm'&&preview&&estimate?<HealthAction primary label={busy?'正在确认…':'确认并启用这份目标'} disabled={busy||ageChanged}
+  </View>:mode==='confirm'&&preview&&estimate?<HealthAction primary busy={busy} label={busy?'正在确认…':'确认并启用这份目标'} disabled={busy||ageChanged}
     onPress={()=>{void perform(async()=>{await confirmNutritionPlan(db, preview.id, now());await reload();await onExit();});}}/>:undefined;
   return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':'height'}><OnboardingScaffold step={mode === 'edit' ? step : undefined} title={mode === 'confirm' ? '确认营养目标' : mode === 'edit' ? PROFILE_STEPS[step]! : '健康档案与目标'}
     footer={footer} progress={state && mode === 'edit' ? <View accessibilityRole="tablist" style={{flexDirection:'row',gap:8,marginTop:-8}}>
@@ -158,13 +159,12 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
           <View style={{height:5,borderRadius:3,backgroundColor:step===index?orea.blue:index<step?'#A8C9F5':'#DFE7F0'}}/>
         </OnboardingPressable>)}
       </View> : undefined} onBack={back} backLabel={onboarding && !state?.profile && mode === 'edit' && step === 0 ? '稍后建档，返回' : '返回上一页'}>
-    <Text style={muted}>资料仅保存在本机，目标由你确认后生效。</Text>
+    <Text style={muted}>{mode==='edit' ? ['资料仅保存在本机，目标由你确认后生效。','用于按年龄选择适用的估算范围。','用于计算 BMI 和估算静息能量。','用于估算每日活动消耗。','先预览参考目标，再由你确认启用。'][step] : '目标由你确认后生效，28 天后复核。'}</Text>
     {message ? <View accessibilityLiveRegion="polite"><Callout tone="warn" body={message} /></View> : null}
     {!state ? <View style={s.stack}>{!message ? <ActivityIndicator /> : null}<HealthAction label="重试读取" onPress={() => { void perform(async () => { const data = await reload(); setMode(data.profile && initialStep === undefined ? 'overview' : 'edit'); }); }} disabled={busy} /></View> : null}
     {state && mode === 'edit' ? <>
       <Animated.View style={{opacity:phase}}><ProfileWizardStep step={step} input={input} setInput={setInput} numbers={numbers} setNumbers={setNumbers}
         birth={birth} setBirth={setBirth} ageOnly={ageOnly} setAgeOnly={setAgeOnly} details={details} setDetails={setDetails} now={now()} disabled={busy}/></Animated.View>
-      {step===4 && draftAssessment.kind==='eligible'?<HealthAction label="仅保存档案，不改变目标" disabled={busy} onPress={()=>{void save(false);}}/>:null}
       {step===4 && draftAssessment.kind!=='eligible'?<Text style={muted}>{draftAssessment.reasons[0]} · 仍可保存可用资料。</Text>:null}
       {Object.values(errors).map((error,index)=><Text key={index} accessibilityRole="alert" style={muted}>{error}</Text>)}
     </> : null}
@@ -193,19 +193,30 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
       </View>
       </Sheet>
     </> : null}
-    {mode === 'confirm' && preview ? <Panel style={ui.card}>
-      <Text style={muted}>步骤 5 / 5 · 确认后目标才生效</Text>
+    {mode === 'confirm' && preview ? <>
+      <Panel style={ui.card}>
+        {estimate ? <>
+          <Text style={{color:orea.muted,fontSize:13}}>每日目标</Text>
+          <NumberText value={estimate.kcal} style={{fontSize:40,lineHeight:54,color:orea.text}}><Text style={{fontSize:14,fontWeight:'700',color:orea.muted}}> kcal/天</Text></NumberText>
+          <View style={{flexDirection:'row'}}>{([['蛋白质',estimate.protein],['脂肪',estimate.fat],['碳水',estimate.carbs]] as const).map(([label,value],i)=><View key={label} style={{flex:1,alignItems:'center',gap:6,borderLeftWidth:i?1:0,borderColor:'#EEF1F5'}}>
+            <Text style={{color:orea.muted,fontSize:12}}>{label}</Text><NumberText value={value} decimals={1} style={{fontSize:18,color:orea.text}}><Text style={{fontSize:12,color:orea.muted}}> g</Text></NumberText>
+          </View>)}</View>
+        </> : <Text style={text}>草稿校验失败，请返回重新计算。</Text>}
+      </Panel>
       {estimate ? <>
-        <Text style={[s.heading, text]}>{GOAL_LABELS[estimate.input.goal!]} · {preview.confirmation_kind === 'keep' ? '沿用原目标' : '新计划草稿'}</Text>
-        <NumberText value={estimate.kcal} style={{fontSize:32,lineHeight:44,color:orea.text}}><Text style={{fontSize:14.4,fontWeight:'600',color:orea.muted}}> kcal / 天</Text></NumberText>
-        <Text style={text}>蛋白质 {estimate.protein} g · 脂肪 {estimate.fat} g · 碳水化合物 {estimate.carbs} g</Text>
-        <Text style={muted}>静息能量约 {Math.round(estimate.restingKcal)} kcal × 活动系数 {estimate.activityFactor} = 维持参考约 {Math.round(estimate.maintenanceKcal)} kcal；目标系数 {estimate.goalFactor}。热量取整至 10 kcal，宏量至 0.1 g。</Text>
-        <Text style={muted}>依据：Mifflin–St Jeor（1990）；EFSA 活动系数；成人 AMDR 范围内选择蛋白质 20%、脂肪 30%、碳水 50%。减脂/增重的 ±10% 是本版本保守起始策略，不是临床处方。</Text>
-        <Text style={muted}>这是生活方式参考估算，不是实测消耗或实际摄入，不承诺个人准确性。方法版本 {estimate.methodVersion}。仅在确认后从当前时间生效，28 天后再复核；原餐食快照不受影响。</Text>
-      </> : <Text style={text}>草稿校验失败，请返回重新计算。</Text>}
-      <HealthAction label="返回修改（暂不启用）" disabled={busy} onPress={() => { setPreview(null); setStep(4); setMode('edit'); }} />
-    </Panel> : null}
-    {!state?.profile ? <PillButton variant="text" label="稍后建档，先去拍照记录" disabled={busy} onPress={() => { void exit(); }} /> : null}
+        <OnboardingPressable accessibilityRole="button" accessibilityLabel="计算方式" onPress={()=>setMethodOpen(true)} style={{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={{color:orea.text,fontSize:15,fontWeight:'700'}}>计算方式</Text><Text style={{color:orea.muted,fontSize:22}}>›</Text></OnboardingPressable>
+        <Sheet opaque visible={methodOpen} title="计算方式" onClose={()=>setMethodOpen(false)}>
+          <Text style={text}>静息能量约 {Math.round(estimate.restingKcal)} kcal × 活动系数 {estimate.activityFactor} = 维持参考约 {Math.round(estimate.maintenanceKcal)} kcal；目标系数 {estimate.goalFactor}。热量取整至 10 kcal，宏量至 0.1 g。</Text>
+          <Text style={muted}>依据：Mifflin–St Jeor（1990）；EFSA 活动系数；成人 AMDR 范围内选择蛋白质 20%、脂肪 30%、碳水 50%。减脂/增重的 ±10% 是保守起始策略，不是临床处方。</Text>
+          <Text style={muted}>这是生活方式参考估算，不是实测消耗或实际摄入，不承诺个人准确性。确认后从当前时间生效，28 天后再复核；原餐食快照不受影响。</Text>
+        </Sheet>
+      </> : null}
+      <PillButton variant="text" label="返回修改（暂不启用）" disabled={busy} onPress={() => { setPreview(null); setStep(4); setMode('edit'); }} />
+    </> : null}
+    {mode==='edit' && step===4 ? <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:12}}>
+      {draftAssessment.kind==='eligible'?<OnboardingPressable accessibilityRole="button" accessibilityLabel="仅保存档案，不改变目标" disabled={busy} onPress={()=>{void save(false);}} style={{minHeight:48,justifyContent:'center'}}><Text style={{color:orea.text,fontSize:15,fontWeight:'700'}}>仅保存档案</Text></OnboardingPressable>:null}
+      {!state?.profile?<PillButton variant="text" label="稍后建档" disabled={busy} onPress={()=>{void exit();}}/>:null}
+    </View> : !state?.profile && mode==='edit' ? <PillButton variant="text" label="稍后建档，先去拍照记录" disabled={busy} onPress={() => { void exit(); }} /> : null}
   </OnboardingScaffold></KeyboardAvoidingView>;
 }
 const s = StyleSheet.create({

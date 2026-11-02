@@ -62,8 +62,7 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
     <ScrollView contentContainerStyle={[s.meContent, {paddingBottom: inset.bottom + 32}]}>
       <FadeIn>
         <View style={s.intro}>
-          <Text style={s.introTitle}>你的健康，由你掌握。</Text>
-          <Text style={s.introCopy}>没有账号。档案、餐食和照片都存在这台手机里。</Text>
+          <Text style={s.introCopy}>没有账号，数据都存在这台手机里。</Text>
         </View>
         <ProfileSummary onWeightTrend={onWeightTrend} variant="oura" state={planning} now={now} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
       </FadeIn>
@@ -71,11 +70,12 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
         <SectionHeader title="设置" />
         <Card style={{paddingHorizontal: 20}}>
           {settingsRows.map((r, i) => <Pressable key={r} accessibilityRole="button" accessibilityLabel={[label[r], r === 'aiKey' ? KEY_STATUS_TEXT[keyStatus] : r === 'internal' ? '内部测试版' : null].filter(Boolean).join('，')} onPress={() => onOpen(r)}
-            style={({pressed}) => [s.settingRow, i < settingsRows.length - 1 && s.divider, {opacity: pressed ? 0.55 : 1}]}>
-            <View style={[s.settingIcon, {backgroundColor: r === 'aiKey' ? '#417FE81A' : r === 'data' || r === 'privacy' ? '#32B9821A' : '#9B77E71A'}]}><Icon name={icon[r]} color={r === 'aiKey' ? colors.blue : r === 'data' || r === 'privacy' ? colors.sage : colors.lavender} size={20} /></View>
+            style={({pressed}) => [s.settingRow, {opacity: pressed ? 0.55 : 1}]}>
+            <View style={s.settingIcon}><Icon name={icon[r]} color={r === 'aiKey' ? colors.blue : r === 'data' || r === 'privacy' ? colors.sage : colors.lavender} size={20} /></View>
             <Text style={s.settingLabel}>{label[r]}</Text>
             {r === 'aiKey' || r === 'internal' ? <Text style={s.settingValue}>{r === 'aiKey' ? KEY_STATUS_TEXT[keyStatus] : '内部测试版'}</Text> : null}
             <Icon name="chevron" color={colors.subtle} size={18} />
+            {i < settingsRows.length - 1 ? <View style={s.divider}/> : null}
           </Pressable>)}
         </Card>
       </View>
@@ -101,9 +101,9 @@ const s = StyleSheet.create({
   intro: { paddingTop: 4, paddingBottom: 22, gap: 7 },
   introTitle: { color: colors.text, fontSize: 18, lineHeight: 28, fontWeight: '600' },
   introCopy: { color: colors.muted, fontSize: 14, lineHeight: 22 },
-  settingIcon: { width: 34, height: 34, borderRadius: 17, justifyContent: 'center', alignItems: 'center' },
-  settingRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12 },
-  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  settingIcon: { width: 20, height: 24, justifyContent: 'center', alignItems: 'center' },
+  settingRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  divider: { position:'absolute', bottom:0, left:32, right:0, height:1, backgroundColor:'#EEF1F5' },
   settingLabel: { color: colors.text, fontSize: 14, lineHeight: 22, flex: 1, fontWeight: '500' },
   settingValue: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   version: { color: colors.subtle, fontSize: 12, textAlign: 'center' },
