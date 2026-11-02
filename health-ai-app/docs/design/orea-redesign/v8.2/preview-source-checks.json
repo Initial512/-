@@ -1,0 +1,12 @@
+[
+  {
+    "文件": "src/features/health/BodyRuler.tsx",
+    "SHA256": "f1de92d872cc585ef850dd6feb6d2fb598618ddb590da50e5b2da920d882469b",
+    "预览副本一致": true
+  },
+  {
+    "文件": "src/features/health/rulerMath.ts",
+    "SHA256": "44ee5f8e11e05948676077d6053aab5806ce966394d8850bc12dd6e9d7c708f2",
+    "预览副本一致": true
+  }
+]

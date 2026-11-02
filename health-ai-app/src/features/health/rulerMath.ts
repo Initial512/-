@@ -17,3 +17,15 @@ export function formatBodyMeasurement(value: string, precision: 0 | 1 = 1): stri
   const number = Number(value);
   return Number.isFinite(number) ? (precision === 0 ? number.toFixed(0) : formatWeightKg(number)) : value;
 }
+
+/** Tick labels omit .0; this never formats the editable measurement. */
+export function formatRulerLabel(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
+/** Bounds include the fade area: a scrim must never hide a partially clipped label. */
+export function isRulerLabelVisible(center: number, labelWidth: number, viewportWidth: number): boolean {
+  return Number.isFinite(center) && Number.isFinite(labelWidth) && Number.isFinite(viewportWidth)
+    && labelWidth > 0 && viewportWidth > 0
+    && center - labelWidth / 2 >= 0 && center + labelWidth / 2 <= viewportWidth;
+}

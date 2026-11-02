@@ -1,0 +1,964 @@
+{
+  "viewport": "390×844及360×844，DSF2",
+  "checks": [
+    {
+      "name": "390正常值",
+      "data": [
+        {
+          "name": "身高刻度尺",
+          "width": 300,
+          "offset": 864,
+          "labels": [
+            {
+              "text": "165",
+              "left": 54.296875,
+              "right": 77.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "170",
+              "left": 114.296875,
+              "right": 137.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "175",
+              "left": 174.296875,
+              "right": 197.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "180",
+              "left": 234.296875,
+              "right": 257.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_1_-left)"
+            },
+            {
+              "x": "276",
+              "width": "24",
+              "fill": "url(#_r_1_-right)"
+            }
+          ]
+        },
+        {
+          "name": "体重刻度尺",
+          "width": 300,
+          "offset": 972,
+          "labels": [
+            {
+              "text": "60",
+              "left": 10.1953125,
+              "right": 25.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "65",
+              "left": 130.1953125,
+              "right": 145.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "70",
+              "left": 250.1953125,
+              "right": 265.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_2_-left)"
+            },
+            {
+              "x": "276",
+              "width": "24",
+              "fill": "url(#_r_2_-right)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "360正常值",
+      "data": [
+        {
+          "name": "身高刻度尺",
+          "width": 270,
+          "offset": 864,
+          "labels": [
+            {
+              "text": "165",
+              "left": 39.296875,
+              "right": 62.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "170",
+              "left": 99.296875,
+              "right": 122.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "175",
+              "left": 159.296875,
+              "right": 182.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "180",
+              "left": 219.296875,
+              "right": 242.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_1_-left)"
+            },
+            {
+              "x": "246",
+              "width": "24",
+              "fill": "url(#_r_1_-right)"
+            }
+          ]
+        },
+        {
+          "name": "体重刻度尺",
+          "width": 270,
+          "offset": 972,
+          "labels": [
+            {
+              "text": "65",
+              "left": 115.1953125,
+              "right": 130.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "70",
+              "left": 235.1953125,
+              "right": 250.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_2_-left)"
+            },
+            {
+              "x": "246",
+              "width": "24",
+              "fill": "url(#_r_2_-right)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "360偏移1",
+      "data": [
+        {
+          "name": "身高刻度尺",
+          "width": 270,
+          "offset": 865,
+          "labels": [
+            {
+              "text": "165",
+              "left": 38.296875,
+              "right": 61.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "170",
+              "left": 98.296875,
+              "right": 121.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "175",
+              "left": 158.296875,
+              "right": 181.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "180",
+              "left": 218.296875,
+              "right": 241.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_1_-left)"
+            },
+            {
+              "x": "246",
+              "width": "24",
+              "fill": "url(#_r_1_-right)"
+            }
+          ]
+        },
+        {
+          "name": "体重刻度尺",
+          "width": 270,
+          "offset": 973,
+          "labels": [
+            {
+              "text": "65",
+              "left": 114.1953125,
+              "right": 129.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "70",
+              "left": 234.1953125,
+              "right": 249.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_2_-left)"
+            },
+            {
+              "x": "246",
+              "width": "24",
+              "fill": "url(#_r_2_-right)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "360偏移5",
+      "data": [
+        {
+          "name": "身高刻度尺",
+          "width": 270,
+          "offset": 870,
+          "labels": [
+            {
+              "text": "165",
+              "left": 33.296875,
+              "right": 56.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "170",
+              "left": 93.296875,
+              "right": 116.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "175",
+              "left": 153.296875,
+              "right": 176.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "180",
+              "left": 213.296875,
+              "right": 236.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_1_-left)"
+            },
+            {
+              "x": "246",
+              "width": "24",
+              "fill": "url(#_r_1_-right)"
+            }
+          ]
+        },
+        {
+          "name": "体重刻度尺",
+          "width": 270,
+          "offset": 978,
+          "labels": [
+            {
+              "text": "65",
+              "left": 109.1953125,
+              "right": 124.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "70",
+              "left": 229.1953125,
+              "right": 244.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_2_-left)"
+            },
+            {
+              "x": "246",
+              "width": "24",
+              "fill": "url(#_r_2_-right)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "360偏移11",
+      "data": [
+        {
+          "name": "身高刻度尺",
+          "width": 270,
+          "offset": 881,
+          "labels": [
+            {
+              "text": "165",
+              "left": 22.296875,
+              "right": 45.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "170",
+              "left": 82.296875,
+              "right": 105.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "175",
+              "left": 142.296875,
+              "right": 165.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "180",
+              "left": 202.296875,
+              "right": 225.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_1_-left)"
+            },
+            {
+              "x": "246",
+              "width": "24",
+              "fill": "url(#_r_1_-right)"
+            }
+          ]
+        },
+        {
+          "name": "体重刻度尺",
+          "width": 270,
+          "offset": 989,
+          "labels": [
+            {
+              "text": "65",
+              "left": 98.1953125,
+              "right": 113.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "70",
+              "left": 218.1953125,
+              "right": 233.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_2_-left)"
+            },
+            {
+              "x": "246",
+              "width": "24",
+              "fill": "url(#_r_2_-right)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "360偏移19",
+      "data": [
+        {
+          "name": "身高刻度尺",
+          "width": 270,
+          "offset": 900,
+          "labels": [
+            {
+              "text": "165",
+              "left": 3.296875,
+              "right": 26.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "170",
+              "left": 63.296875,
+              "right": 86.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "175",
+              "left": 123.296875,
+              "right": 146.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "180",
+              "left": 183.296875,
+              "right": 206.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "185",
+              "left": 243.296875,
+              "right": 266.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_1_-left)"
+            },
+            {
+              "x": "246",
+              "width": "24",
+              "fill": "url(#_r_1_-right)"
+            }
+          ]
+        },
+        {
+          "name": "体重刻度尺",
+          "width": 270,
+          "offset": 1008,
+          "labels": [
+            {
+              "text": "65",
+              "left": 79.1953125,
+              "right": 94.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "70",
+              "left": 199.1953125,
+              "right": 214.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_2_-left)"
+            },
+            {
+              "x": "246",
+              "width": "24",
+              "fill": "url(#_r_2_-right)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "360偏移29",
+      "data": [
+        {
+          "name": "身高刻度尺",
+          "width": 270,
+          "offset": 929,
+          "labels": [
+            {
+              "text": "170",
+              "left": 34.296875,
+              "right": 57.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "175",
+              "left": 94.296875,
+              "right": 117.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "180",
+              "left": 154.296875,
+              "right": 177.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "185",
+              "left": 214.296875,
+              "right": 237.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_1_-left)"
+            },
+            {
+              "x": "246",
+              "width": "24",
+              "fill": "url(#_r_1_-right)"
+            }
+          ]
+        },
+        {
+          "name": "体重刻度尺",
+          "width": 270,
+          "offset": 1037,
+          "labels": [
+            {
+              "text": "65",
+              "left": 50.1953125,
+              "right": 65.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "70",
+              "left": 170.1953125,
+              "right": 185.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_2_-left)"
+            },
+            {
+              "x": "246",
+              "width": "24",
+              "fill": "url(#_r_2_-right)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "360偏移47",
+      "data": [
+        {
+          "name": "身高刻度尺",
+          "width": 270,
+          "offset": 976,
+          "labels": [
+            {
+              "text": "175",
+              "left": 47.296875,
+              "right": 70.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "180",
+              "left": 107.296875,
+              "right": 130.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "185",
+              "left": 167.296875,
+              "right": 190.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "190",
+              "left": 227.296875,
+              "right": 250.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_1_-left)"
+            },
+            {
+              "x": "246",
+              "width": "24",
+              "fill": "url(#_r_1_-right)"
+            }
+          ]
+        },
+        {
+          "name": "体重刻度尺",
+          "width": 270,
+          "offset": 1084,
+          "labels": [
+            {
+              "text": "65",
+              "left": 3.1953125,
+              "right": 18.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "70",
+              "left": 123.1953125,
+              "right": 138.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "75",
+              "left": 243.1953125,
+              "right": 258.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_2_-left)"
+            },
+            {
+              "x": "246",
+              "width": "24",
+              "fill": "url(#_r_2_-right)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "390旧值",
+      "data": [
+        {
+          "name": "身高刻度尺",
+          "width": 300,
+          "offset": 972,
+          "labels": [
+            {
+              "text": "170",
+              "left": 6.296875,
+              "right": 29.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "175",
+              "left": 66.296875,
+              "right": 89.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "180",
+              "left": 126.296875,
+              "right": 149.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "185",
+              "left": 186.296875,
+              "right": 209.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "190",
+              "left": 246.296875,
+              "right": 269.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_1_-left)"
+            },
+            {
+              "x": "276",
+              "width": "24",
+              "fill": "url(#_r_1_-right)"
+            }
+          ]
+        },
+        {
+          "name": "体重刻度尺",
+          "width": 300,
+          "offset": 1344,
+          "labels": [
+            {
+              "text": "80",
+              "left": 118.1953125,
+              "right": 133.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "85",
+              "left": 238.1953125,
+              "right": 253.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_2_-left)"
+            },
+            {
+              "x": "276",
+              "width": "24",
+              "fill": "url(#_r_2_-right)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "范围边界100/25",
+      "data": [
+        {
+          "name": "身高刻度尺",
+          "width": 300,
+          "offset": 0,
+          "labels": [
+            {
+              "text": "100",
+              "left": 138.296875,
+              "right": 161.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "105",
+              "left": 198.296875,
+              "right": 221.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "110",
+              "left": 258.296875,
+              "right": 281.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_1_-left)"
+            },
+            {
+              "x": "276",
+              "width": "24",
+              "fill": "url(#_r_1_-right)"
+            }
+          ]
+        },
+        {
+          "name": "体重刻度尺",
+          "width": 300,
+          "offset": 0,
+          "labels": [
+            {
+              "text": "25",
+              "left": 142.1953125,
+              "right": 157.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "30",
+              "left": 262.1953125,
+              "right": 277.8046875,
+              "width": 15.609375,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_2_-left)"
+            },
+            {
+              "x": "276",
+              "width": "24",
+              "fill": "url(#_r_2_-right)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "范围边界250/350",
+      "data": [
+        {
+          "name": "身高刻度尺",
+          "width": 300,
+          "offset": 1800,
+          "labels": [
+            {
+              "text": "240",
+              "left": 18.296875,
+              "right": 41.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "245",
+              "left": 78.296875,
+              "right": 101.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "250",
+              "left": 138.296875,
+              "right": 161.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_1_-left)"
+            },
+            {
+              "x": "276",
+              "width": "24",
+              "fill": "url(#_r_1_-right)"
+            }
+          ]
+        },
+        {
+          "name": "体重刻度尺",
+          "width": 300,
+          "offset": 7800,
+          "labels": [
+            {
+              "text": "345",
+              "left": 18.296875,
+              "right": 41.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            },
+            {
+              "text": "350",
+              "left": 138.296875,
+              "right": 161.703125,
+              "width": 23.40625,
+              "font": "Nunito_600SemiBold"
+            }
+          ],
+          "fade": [
+            {
+              "x": null,
+              "width": "24",
+              "fill": "url(#_r_2_-left)"
+            },
+            {
+              "x": "276",
+              "width": "24",
+              "fill": "url(#_r_2_-right)"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "legacyStored": {
+    "age": 30,
+    "heightCm": 180.56789,
+    "weightKg": 81.2,
+    "sex": "male",
+    "activity": "moderate",
+    "goal": "maintain",
+    "healthScope": "general"
+  },
+  "errors": []
+}

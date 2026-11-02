@@ -1,18 +1,21 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentRef } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Svg, { Line, Text as SvgText } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Line, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { parseHeightInput, parseWeightInput } from '../../domain/health/profileDetails.ts';
 import { parseHealthNumber } from '../../domain/health/nutritionPlan.ts';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { colors } from '../../ui/oura/index.tsx';
 import { ui } from './OnboardingUI.tsx';
-import { clampRulerValue, formatBodyMeasurement, RULER_SPACING, rulerOffsetToValue, rulerValueToOffset } from './rulerMath.ts';
+import { clampRulerValue, formatBodyMeasurement, formatRulerLabel, isRulerLabelVisible, RULER_SPACING, rulerOffsetToValue, rulerValueToOffset } from './rulerMath.ts';
 
 /** Height uses whole cm; weight uses 0.5 kg steps. */
 export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, disabled = false }: {
   label: string; unit: string; min: number; max: number; value: string; onChange: (text: string) => void; step?: 1 | 0.5; disabled?: boolean;
 }) {
   const { colors: theme, numberFontLoaded } = useMoonlight();
+  const fadeId = useId().replace(/:/g, '');
+  const [scrollOffset, setScrollOffset] = useState(0);
+  const [labelWidths, setLabelWidths] = useState<Record<string, number>>({});
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [editing, setEditing] = useState(false);
   const edited = useRef(false);
@@ -35,6 +38,7 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
     ready.current = false;
     const offset = rulerValueToOffset(current, min, max, step);
     interacting.current = false;
+    setScrollOffset(offset);
     setWindowStart(Math.max(0, Math.floor(offset / groupWidth) - 2));
     const timer = setTimeout(() => { scroll.current?.scrollTo({ x: offset, animated: false }); ready.current = true; }, 80);
     return () => clearTimeout(timer);
@@ -43,6 +47,10 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
   // Each minor tick is exactly one step; height labels appear every 5 cm.
   const count = (max - min) / group;
   const visibleCount = Math.min(count - windowStart, Math.ceil(width / groupWidth) + 5);
+  const labels = Array.from({ length: visibleCount + 1 }, (_, i) => ({
+    text: formatRulerLabel(min + (windowStart + i) * group),
+    x: i * groupWidth,
+  }));
   const gesture = () => { interacting.current = true; };
   const webWheel = Platform.OS === 'web' ? { onWheel: gesture } : {};
   return <View style={ui.card}>
@@ -62,6 +70,11 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
         style={{ width: Math.max(100, displayValue.length * 25), maxWidth: '80%', padding: 4, textAlign: 'center', color: colors.text, fontSize: 40, lineHeight: 54, fontWeight: '800', fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined, fontVariant: ['tabular-nums'] }} />
       <Text style={{ color: colors.muted, fontSize: 18, fontWeight: '600' }}>{unit}</Text>
     </View>
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={{ position: 'absolute', left: 0, right: 0, height: 62, opacity: 0 }}>
+      {labels.map(({ text }) => <Text key={`${numberFontLoaded}-${text}`} numberOfLines={1} allowFontScaling={false}
+        onLayout={event => { const measured = event.nativeEvent.layout.width; setLabelWidths(previous => previous[text] === measured ? previous : { ...previous, [text]: measured }); }}
+        style={{ position: 'absolute', fontFamily: 'Nunito_600SemiBold', fontWeight: '600', fontSize: 13 }}>{text}</Text>)}
+    </View>
     <View {...webWheel} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
       <ScrollView ref={scroll} horizontal scrollEnabled={!disabled} showsHorizontalScrollIndicator={false} snapToInterval={RULER_SPACING}
         decelerationRate="fast" scrollEventThrottle={32} onTouchStart={gesture} onScrollBeginDrag={gesture} onPointerDown={gesture} contentContainerStyle={{ paddingHorizontal: width / 2 }}
@@ -71,17 +84,33 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
         onAccessibilityAction={event => { if (!disabled) onChange(String(rulerOffsetToValue(rulerValueToOffset(current, min, max, step) + (event.nativeEvent.actionName === 'increment' ? RULER_SPACING : -RULER_SPACING), min, max, step))); }}
         onScroll={event => {
           const offset = event.nativeEvent.contentOffset.x;
+          setScrollOffset(offset);
           setWindowStart(Math.max(0, Math.min(count, Math.floor(offset / groupWidth) - 2)));
           if (!ready.current || !interacting.current) return;
           change(rulerOffsetToValue(offset, min, max, step));
         }}>
         <View style={{width:count * groupWidth + 1,height:62}}>
-        <Svg width={(visibleCount + 1) * groupWidth} height={62} style={{position:'absolute',left:windowStart*groupWidth}} accessible={false}>
-          {Array.from({ length: visibleCount * subdivisions + 1 }, (_, i) => <Line key={i} x1={i * RULER_SPACING} x2={i * RULER_SPACING} y1={i % subdivisions === 0 ? 6 : i % 5 === 0 ? 14 : 21} y2={30} stroke={i % subdivisions === 0 ? '#9DADBF' : '#CEDAE7'} strokeWidth={i % subdivisions === 0 ? 1.5 : 1} />)}
-          {Array.from({ length: visibleCount + 1 }, (_, i) => <SvgText key={i} x={i * groupWidth} y={54} textAnchor="middle" fill="#697588" fontFamily="Nunito_600SemiBold" fontWeight="600" fontSize={13}>{step === 1 ? min + (windowStart + i) * group : (min + (windowStart + i) * group).toFixed(1)}</SvgText>)}
+        <Svg width={(visibleCount + 1) * groupWidth + 64} height={62} style={{position:'absolute',left:windowStart*groupWidth - 32}} accessible={false}>
+          {Array.from({ length: visibleCount * subdivisions + 1 }, (_, i) => <Line key={i} x1={32 + i * RULER_SPACING} x2={32 + i * RULER_SPACING} y1={i % subdivisions === 0 ? 6 : i % 5 === 0 ? 14 : 21} y2={30} stroke={i % subdivisions === 0 ? '#9DADBF' : '#CEDAE7'} strokeWidth={i % subdivisions === 0 ? 1.5 : 1} />)}
+          {labels.map(({ text, x }) => isRulerLabelVisible(width / 2 + windowStart * groupWidth + x - scrollOffset, labelWidths[text] ?? 0, width)
+            ? <SvgText key={text} x={32 + x} y={54} textAnchor="middle" fill="#697588" fontFamily="Nunito_600SemiBold" fontWeight="600" fontSize={13}>{text}</SvgText> : null)}
         </Svg>
         </View>
       </ScrollView>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+        <Svg width={width} height={62}>
+          <Defs>
+            <LinearGradient id={`${fadeId}-left`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={1} /><Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
+            </LinearGradient>
+            <LinearGradient id={`${fadeId}-right`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0} /><Stop offset="100%" stopColor="#FFFFFF" stopOpacity={1} />
+            </LinearGradient>
+          </Defs>
+          <Rect width={24} height={62} fill={`url(#${fadeId}-left)`} />
+          <Rect x={width - 24} width={24} height={62} fill={`url(#${fadeId}-right)`} />
+        </Svg>
+      </View>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center' }]}><View style={{ width: 3, height: 36, borderRadius: 2, backgroundColor: colors.blue }} /></View>
     </View>
     <Text style={{ color: colors.muted, fontSize: 13, textAlign: 'center' }}>滑动刻度尺，或点数字直接输入 · 可稍后补充</Text>

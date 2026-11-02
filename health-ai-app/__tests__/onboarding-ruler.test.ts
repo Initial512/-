@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clampRulerValue, formatBodyMeasurement, rulerOffsetToValue, rulerValueToOffset } from '../src/features/health/rulerMath.ts';
+import { clampRulerValue, formatBodyMeasurement, formatRulerLabel, isRulerLabelVisible, rulerOffsetToValue, rulerValueToOffset } from '../src/features/health/rulerMath.ts';
 import { parseHeightInput, parseWeightInput, effectiveProfile } from '../src/domain/health/profileDetails.ts';
 import { assessHealth, parseHealthNumber, type HealthInput } from '../src/domain/health/nutritionPlan.ts';
 
@@ -86,4 +86,35 @@ test('体重显示与手动保存按最近0.5，旧值未编辑不回写', () =>
   assert.equal(rulerOffsetToValue(5.9,25,350),25);
   assert.equal(rulerOffsetToValue(6,25,350),25.5);
   assert.equal(rulerOffsetToValue(18,25,350),26);
+});
+
+
+test('刻度标签按实际宽度和中心位置判断完整可见，渐隐不放宽边界', () => {
+  for (const viewport of [272, 302]) {
+    for (const width of [14.5, 23, 31.75]) {
+      assert.equal(isRulerLabelVisible(width / 2, width, viewport), true);
+      assert.equal(isRulerLabelVisible(viewport - width / 2, width, viewport), true);
+      assert.equal(isRulerLabelVisible(width / 2 - 0.01, width, viewport), false);
+      assert.equal(isRulerLabelVisible(viewport - width / 2 + 0.01, width, viewport), false);
+      assert.equal(isRulerLabelVisible(-1, width, viewport), false);
+      assert.equal(isRulerLabelVisible(viewport + 1, width, viewport), false);
+    }
+    assert.equal(isRulerLabelVisible(10, 14, viewport), true);
+    assert.equal(isRulerLabelVisible(10, 23, viewport), false);
+    assert.equal(isRulerLabelVisible(viewport / 2, viewport + 1, viewport), false);
+  }
+  for (const bad of [NaN, Infinity, -Infinity]) {
+    assert.equal(isRulerLabelVisible(bad, 20, 280), false);
+    assert.equal(isRulerLabelVisible(140, bad, 280), false);
+    assert.equal(isRulerLabelVisible(140, 20, bad), false);
+  }
+  assert.equal(isRulerLabelVisible(140, 0, 280), false);
+});
+
+test('体重刻度整数省略.0，非整数保留一位，大数字仍为一位小数', () => {
+  for (const [value, label] of [[60, '60'], [65, '65'], [70, '70'], [62.5, '62.5'], [25, '25'], [350, '350']] as const) {
+    assert.equal(formatRulerLabel(value), label);
+  }
+  assert.equal(formatBodyMeasurement('65.5'), '65.5');
+  assert.equal(formatBodyMeasurement('81.2'), '81.0');
 });

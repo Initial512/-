@@ -1,0 +1,7 @@
+已结束 Expo；删除以下缓存后使用 expo start --web --clear：
+/Users/initial512/Desktop/AI健康APP/health-ai-app/.expo
+/Users/initial512/Desktop/AI健康APP/health-ai-app/node_modules/.cache
+/tmp/oura-review/.expo
+/tmp/oura-review/node_modules/.cache
+/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/metro-cache
+/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/metro-file-map-expo-2f82a08b7c78a0c6fece286b0d754af0-83a2f13a307334c9ee604d318a301f34
