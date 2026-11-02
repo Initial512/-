@@ -18,6 +18,8 @@ import type { DashboardState } from './dashboardState.ts';
 
 import { mealCalories, nutrientBalance } from '../records/dietPresentation.ts';
 
+import { MealPhotoPlaceholder } from '../../ui/oura/MealPhotoPlaceholder.tsx';
+
 const ink = colors.text;
 const muted = colors.muted;
 
@@ -35,12 +37,8 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
   const calories = nutrientBalance(data?.total?.kcal, data?.target?.kcal, 'kcal', !!data?.incompleteCount);
   const periods = mealCalories(data?.meals ?? []);
   const maxMealKcal = Math.max(1, ...periods.map(p => p.kcal ?? 0));
-  const recent = data?.meals[0];
   const estimate = data ? estimateText(data.total) : null;
   const conditionRows = homeConditionRows(features, { hasKey, keyPaused: !!pauseReason, todayReportReady: false });
-  const recentStatus = recent ? describeMealStatus({ status: recent.status, recognition: recent.recognition ?? NO_RECOGNITION,
-  hasNutrition: !!recent.nutrition, partial: recent.incomplete && !!recent.nutrition, photoAvailable: recent.photoAvailable ?? !!recent.photoPath,
-    hasKey, keyPaused: !!pauseReason }) : null;
   const body = { color: sheetColors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 };
   const note = { color: sheetColors.muted, fontSize: 14, lineHeight: 22, flexShrink: 1 };
   const actionRow = (label: string, action: () => void) => <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={action}
@@ -100,20 +98,24 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
           </View>
         </FadeIn>
         <FadeIn delay={180} style={s.section}>
-          <SectionHeader title={`饮食记录${data ? ` · ${data.meals.length} 餐` : ''}`} action="全部记录" onAction={onRecords} />
-          {recent && recentStatus ? <View style={{ gap: 12, marginTop: 14 }}>{data!.meals.slice(0, 3).map((meal, index) => {
+          <SectionHeader title={`饮食记录${data ? data.meals.length > 4 ? ' · 最近 4 条' : ` · ${data.meals.length} 餐` : ''}`} />
+          {data?.meals.length ? <View style={{ gap: 12, marginTop: 14 }}>{data.meals.slice(0, 4).map((meal, index) => {
             const status = describeMealStatus({ status: meal.status, recognition: meal.recognition ?? NO_RECOGNITION, hasNutrition: !!meal.nutrition, partial: meal.incomplete && !!meal.nutrition, photoAvailable: meal.photoAvailable ?? !!meal.photoPath, hasKey, keyPaused: !!pauseReason });
             return <Card key={meal.id} onPress={() => onOpenMeal(meal.id)} accessibilityLabel={`查看${index === 0 ? '最近一餐' : '餐食'}，${formatClock(meal.capturedAt, meal.tzOffset)}，${status.line}`} style={s.recent}>
-              {meal.photoPath ? <MealThumb key={meal.photoPath} uri={toUri(meal.photoPath)} /> : <View style={s.thumbPlaceholder}><Icon name="photo" color={colors.blue} size={24} /></View>}
+              {meal.photoPath ? <MealThumb key={meal.photoPath} uri={toUri(meal.photoPath)} /> : <MealPhotoPlaceholder />}
               <View style={s.flex}><Text numberOfLines={1} style={s.cardTitle}>{meal.names.length && status.counted ? meal.names.join(' · ') : '餐食记录'}</Text><Text style={s.cardNote}>{formatClock(meal.capturedAt, meal.tzOffset)} · {status.line}</Text></View>
               <Icon name="chevron" color={muted} size={18} />
             </Card>;
           })}</View> : <Card style={s.empty}><Text style={s.cardTitle}>从记录一餐开始</Text><Text style={s.cardNote}>照片和营养估算会保存在这里。</Text></Card>}
+          <Pressable accessibilityRole="button" onPress={onRecords} style={s.listAction}>
+            <Text style={s.listActionText}>全部记录{data ? ` · 今日共 ${data.meals.length} 条` : ''}</Text><Icon name="chevron" color={muted} size={18} />
+          </Pressable>
         </FadeIn>
         <FadeIn delay={240} style={s.section}>
-          <Card onPress={onAi} accessibilityLabel="查看 AI 识别" style={s.aiCard}>
-            <View style={s.flex}><Text style={s.smallLabel}>AI 识别</Text><Text style={s.cardTitle}>查看你的识别结果</Text><Text style={s.cardNote}>回顾最近一餐的分析与状态</Text></View><Icon name="chevron" color={muted} size={20} />
-          </Card>
+          <SectionHeader title="识别工具" />
+          <Pressable onPress={onAi} accessibilityRole="button" accessibilityLabel="查看 AI 识别结果，工具入口" style={s.listAction}>
+            <Text style={s.listActionText}>查看 AI 识别结果</Text><Icon name="chevron" color={muted} size={18} />
+          </Pressable>
           {conditionRows.includes('aiSetup') ? <Pressable accessibilityRole="button" accessibilityLabel={pauseReason ? 'AI 识别已暂停，去设置' : 'AI 未设置，去设置'} onPress={onAiKey} style={s.notice}>
             <Text style={s.noticeText}>{pauseReason ? 'AI 识别已暂停' : 'AI 未设置'} · 去设置</Text><Icon name="chevron" color={muted} size={18} />
           </Pressable> : null}
@@ -139,7 +141,7 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
 
 function MealThumb({ uri }: { uri: string }) {
   const [failed, setFailed] = useState(false);
-  return failed ? <View style={s.thumbPlaceholder}><Icon name="camera" color={muted} size={26} /></View> : <Image source={{ uri }} style={s.thumb} onError={() => setFailed(true)} accessibilityLabel="最近一餐照片" />;
+  return failed ? <MealPhotoPlaceholder /> : <Image source={{ uri }} style={s.thumb} onError={() => setFailed(true)} accessibilityLabel="最近一餐照片" />;
 }
 const s = StyleSheet.create({
   futureDay: { opacity: 0.4 }, week: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 24, marginBottom: 20 }, day: { width: 42, minHeight: 62, justifyContent: 'center', alignItems: 'center', gap: 5, borderRadius: 14 }, selectedDay: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#DFE3E9' }, dayNumber: { color: ink, fontSize: 17, fontWeight: '700' }, dayLabel: { color: muted, fontSize: 12 },
@@ -149,6 +151,6 @@ const s = StyleSheet.create({
   ringLabel: { color: muted, fontSize: 13, marginBottom: 8 }, ringValue: { color: ink, fontSize: 32, fontWeight: '700', fontVariant: ['tabular-nums'] },  ringUnit: { color: ink, fontSize: 16 }, ringHint: { color: muted, fontSize: 12, marginTop: 12 }, centerNote: { color: muted, marginTop: 12, lineHeight: 21, fontSize: 13 },
   mealTotal: { flexDirection: 'row', alignItems: 'center', gap: 7 }, mealValue: { color: ink, fontSize: 24, fontWeight: '800', fontVariant: ['tabular-nums'] }, mealChart: { flexDirection: 'row', gap: 5, marginTop: 10 }, mealColumn: { flex: 1, alignItems: 'center' }, barSlot: { height: 40, width: '100%', alignItems: 'center', justifyContent: 'flex-end', borderBottomWidth: 1, borderColor: colors.border }, barValue: { color: muted, fontSize: 11, marginBottom: 3 }, barLabel: { color: muted, fontSize: 11, marginTop: 5 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 }, metric: { width: '48%', flexGrow: 1, padding: 16, minHeight: 166 }, metricTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, metricValue: { color: ink, fontSize: 27, fontWeight: '800', marginTop: 12, fontVariant: ['tabular-nums'] }, metricLabel: { color: muted, fontSize: 13, marginTop: 4 }, metricTrack: { height: 4, borderRadius: 2, backgroundColor: colors.background, marginTop: 16 }, section: { marginTop: 16 },  smallLabel: { color: muted, fontSize: 12 },  nutrientUnit: { color: muted, fontSize: 12 }, nutrientTarget: { color: muted, fontSize: 11, marginTop: 8 },
-  recent: { padding: 14, flexDirection: 'row', alignItems: 'center', gap: 14 }, thumb: { width: 60, height: 60, borderRadius: 12 }, thumbPlaceholder: { width: 60, height: 60, borderRadius: 12, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }, flex: { flex: 1 }, cardTitle: { color: ink, fontSize: 15, lineHeight: 23, fontWeight: '600' }, cardNote: { color: muted, fontSize: 13, lineHeight: 20, marginTop: 4 }, empty: { marginTop: 14, padding: 20 }, aiCard: { padding: 20, flexDirection: 'row', alignItems: 'center' }, notice: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14 }, noticeText: { color: muted, fontSize: 13, lineHeight: 22, marginTop: 8 },
+  recent: { padding: 14, flexDirection: 'row', alignItems: 'center', gap: 14 }, thumb: { width: 60, height: 60, borderRadius: 12 }, flex: { flex: 1 }, cardTitle: { color: ink, fontSize: 15, lineHeight: 23, fontWeight: '600' }, cardNote: { color: muted, fontSize: 13, lineHeight: 20, marginTop: 4 }, empty: { marginTop: 14, padding: 20 }, listAction: { minHeight: 48, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, listActionText: { color: colors.action, fontSize: 14, lineHeight: 22 }, notice: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14 }, noticeText: { color: muted, fontSize: 13, lineHeight: 22, marginTop: 8 },
   sheetRow: { minHeight: 56, paddingVertical: 14, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }, split: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
 });

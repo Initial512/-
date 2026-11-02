@@ -5,6 +5,7 @@ import { formatDayLabel, formatMonthDay, monthGrid, parseIsoDate } from '../../d
 import { GlassIconButton } from '../../ui/moonlight/Glass.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { EmptyState, PageScaffold, PillButton } from '../../ui/moonlight/Page.tsx';
+import { MealPhotoPlaceholder } from '../../ui/oura/MealPhotoPlaceholder.tsx';
 import { DietSummary } from './DietSummary.tsx';
 import { insightTitle } from '../ai/insightPresentation.ts';
 import { colors as orea, Card } from '../../ui/oura/index.tsx';
@@ -57,7 +58,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
           <View style={s.dayHeader}><Text style={[body, { fontWeight: '700' }]}>{period}</Text><Text style={[note, { color: orea.calorie }]}>{complete ? `${Math.round(kcal)} kcal` : '待完善'}</Text></View>
           {group.map((r,i) => <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.time}，${r.status.line}，查看餐食详情`} onPress={() => onOpenMeal(r.id)}
             style={({ pressed }) => [s.row, { borderColor: colors.rule, borderBottomWidth: i === group.length - 1 ? 0 : StyleSheet.hairlineWidth, opacity: pressed ? 0.65 : 1 }]}>
-            {r.photoPath ? <MealImage uri={toUri(r.photoPath)} /> : <View style={[s.thumb, s.noThumb]}><Icon name="meal" color={colors.muted} size={22} /></View>}
+            {r.photoPath ? <MealImage uri={toUri(r.photoPath)} /> : <MealPhotoPlaceholder />}
             <View style={{ flex: 1 }}><Text numberOfLines={2} style={[body, { fontSize: 15, fontWeight: '600' }]}>{insightTitle(r.status, r.names, data?.meals.find(m => m.id === r.id)?.recognition?.quality ?? 'none')}</Text>
               <Text style={[note, { fontSize: 12 }]}>{r.time}{r.timeSource.warn ? ` · ${r.timeSource.label}` : ''}{!r.status.counted ? ` · ${r.status.line}` : ''}</Text>
             </View>
@@ -77,7 +78,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
 
 function MealImage({ uri }: { uri: string }) {
   const [failed, setFailed] = useState(false);
-  return failed ? <View style={[s.thumb, s.noThumb]}><Icon name="photo" size={22} color={orea.muted} /></View> : <Image source={{ uri }} style={s.thumb} onError={() => setFailed(true)} accessibilityLabel="餐食缩略图" />;
+  return failed ? <MealPhotoPlaceholder /> : <Image source={{ uri }} style={s.thumb} onError={() => setFailed(true)} accessibilityLabel="餐食缩略图" />;
 }
 
 /** R2 选日期：关闭 / 返回键回 R1，不换日期；以后的日期不能点。 */
@@ -123,7 +124,7 @@ const s = StyleSheet.create({
   pill: { minHeight: 40, borderRadius: 20, borderWidth: 1, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
   dayHeader: { paddingBottom: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   row: { minHeight: 86, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  thumb: { width: 56, height: 56, borderRadius: 14 }, noThumb: { backgroundColor: orea.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  thumb: { width: 56, height: 56, borderRadius: 14 },
   monthBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, alignItems: 'center', minHeight: 52, justifyContent: 'center' },
