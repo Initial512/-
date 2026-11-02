@@ -161,7 +161,8 @@ test('迁移：已发布 v1 原样升级 v2，保留餐食和任务，重启幂�
     raw.exec(MIGRATIONS[0]!.sql);
     raw.exec(`CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at INTEGER NOT NULL);
       INSERT INTO schema_migrations VALUES(1,0);
-      INSERT INTO meals VALUES('old','op',0,480,'2026-10-26',NULL,'queued',1,0,0,NULL);`);
+      INSERT INTO meals (id,client_op_id,captured_at_utc,local_tz_offset_min,statistics_date,meal_type,status,revision,created_at,updated_at,deleted_at)
+        VALUES('old','op',0,480,'2026-10-26',NULL,'queued',1,0,0,NULL);`);
     raw.close();
     const first = await openNodeDb(path);
     try {

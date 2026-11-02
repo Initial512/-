@@ -103,12 +103,12 @@ test('安全存储写入中断后实例不可验证，旧授权无法继承', as
   assert.equal(await broken.verifiedInstance(), null);
 });
 
-test('v3 升级 v4 保留历史餐食、照片、任务和档案，旧任务没有授权记录', async () => {
+test('v3 升级 v5 保留历史餐食、照片、任务和档案，旧任务没有授权记录', async () => {
   const { DatabaseSync } = await import('node:sqlite');
   const { join } = await import('node:path');
   const { MIGRATIONS } = await import('../src/infrastructure/persistence/migrations.ts');
   const { makeTempDir, openNodeDb } = await import('./helpers/nodeAdapters.ts');
-  const tmp = makeTempDir('v3-v4-');
+  const tmp = makeTempDir('v3-v5-');
   const path = join(tmp.dir, 'test.sqlite');
   const raw = new DatabaseSync(path);
   try {
@@ -122,7 +122,7 @@ test('v3 升级 v4 保留历史餐食、照片、任务和档案，旧任务没�
   try {
     const migrated = await openNodeDb(path);
     try {
-      assert.equal((await migrated.db.getFirstAsync<{ v: number }>('SELECT MAX(version) v FROM schema_migrations'))?.v, 4);
+      assert.equal((await migrated.db.getFirstAsync<{ v: number }>('SELECT MAX(version) v FROM schema_migrations'))?.v, 5);
       for (const table of ['meals','meal_photos','ai_jobs','health_profiles']) assert.equal((await migrated.db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) n FROM ${table}`))?.n, 1);
       assert.equal((await migrated.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM job_cost_consents'))?.n, 0);
       assert.equal(await claimNextJob(migrated.db, 10, 'random', true), null);

@@ -55,5 +55,5 @@ test('meal bars use the same local clock boundaries as diet groups, including of
   assert.deepEqual(mealCalories([]).map(p => p.kcal), [0, 0, 0, 0]);
   assert.equal(mealCalories([meal(12, { nutrition: null, incomplete: true })])[1]!.kcal, null);
   const mixed = mealCalories([meal(), meal(12, { nutrition: null, incomplete: true })])[1]!;
-  assert.equal(mixed.kcal, 1564); assert.equal(mixed.partial, true);
+  assert.equal(mixed.kcal, null, 'mixed rows do not expose a partial total');
 });

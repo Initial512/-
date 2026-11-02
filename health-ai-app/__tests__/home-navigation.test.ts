@@ -15,7 +15,7 @@ test('五个底部入口连接首页、饮食、照片来源、运动与我的�
   assert.match(app, /<OreaTabs active=/);
   assert.match(app, /case 'exercise': screen = <ExerciseScreen/);
   assert.match(app, /onRecords=\{\(\) => push\(\{ name: 'records'/);
-  assert.match(app, /onMe=\{\(\) => push\(\{ name: 'me'/);
+  assert.match(app, /onSelect=\{\(tab\) => \{ const next: Route = tab === 'records'/);
 });
 
 test('实底底栏独立占位，保留手势安全区及足够触控尺寸', () => {
@@ -91,7 +91,7 @@ test('来源选择不创建餐食、不调用AI；预览保存、费用授权与
   const app=read('App.tsx');const pick=app.slice(app.indexOf('  const pick ='),app.indexOf('  const save ='));
   assert.doesNotMatch(pick,/submitPhoto\(|runQueue\(|authorizeJobs\(/);
   assert.match(pick,/exif: false/);assert.match(app,/capturedAtUtc: null/);assert.match(app,/setPending\(next\)/);
-  assert.match(app,/onPickSource=\{\(source\) => pick\(source, 'home'\)\}/);
+  assert.match(app,/onPickSource=\{\(source\) => pick\(source, route.name === 'records' \|\| route.name === 'aiInsights' \? 'records' : 'home'\)\}/);
   assert.match(app,/onLibrary=\{\(\) => \{ void pick\('library', 'records'\)/);
   assert.match(app,/recognizeWithConsent: recognize \? true : undefined/);
   const draft=read('src/features/meals/MealCameraScreen.tsx');

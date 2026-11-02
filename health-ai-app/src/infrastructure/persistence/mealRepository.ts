@@ -3,6 +3,7 @@
  */
 import type { ErrorClass, FailureDecision, JobState } from '../../domain/jobs/jobPolicy.ts';
 import { MAX_ATTEMPTS } from '../../domain/jobs/jobPolicy.ts';
+import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
 import type { SqlDatabase } from './sqlDatabase.ts';
 
 export interface NewMealInput {
@@ -87,10 +88,11 @@ export interface ClaimedJob {
   photoId: string;
   relativePath: string;
   attempts: number;
+  userDescription: string | null;
 }
 
 /** 原子领取一个到期任务：queued/retry_wait → processing，attempts+1 */
-export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId = '', online = false, validate?: () => Promise<boolean>): Promise<ClaimedJob | null> {
+export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId = '', online = false, validate?: () => Promise<boolean>, promptVersion?: string): Promise<ClaimedJob | null> {
   let claimed: ClaimedJob | null = null;
   await db.transaction(async (txn) => {
     if (validate && !(await validate())) return;
@@ -100,8 +102,9 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
       photo_id: string;
       relative_path: string;
       attempts: number;
+      user_description: string | null;
     }>(
-      `SELECT j.id, j.meal_id, j.photo_id, p.relative_path, j.attempts
+      `SELECT j.id, j.meal_id, j.photo_id, p.relative_path, j.attempts, m.user_description
          FROM ai_jobs j
          JOIN meals m ON m.id = j.meal_id
          JOIN meal_photos p ON p.id = j.photo_id
@@ -117,21 +120,20 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
     );
     if (!row) return;
     const upd = await txn.runAsync(
-      `UPDATE ai_jobs SET state = 'processing', locked_at = ?, attempts = attempts + 1, updated_at = ?
+      `UPDATE ai_jobs SET state = 'processing', locked_at = ?, attempts = attempts + 1,
+              prompt_version = COALESCE(?, prompt_version), updated_at = ?
         WHERE id = ? AND state IN ('queued','retry_wait')`,
-      [now, now, row.id],
+      [now, promptVersion ?? null, now, row.id],
     );
     if (upd.changes !== 1) return;
-    await txn.runAsync(`UPDATE meals SET status = 'processing', updated_at = ? WHERE id = ? AND deleted_at IS NULL`, [
-      now,
-      row.meal_id,
-    ]);
+    await syncMealStatusFromJobs(txn, now, row.meal_id);
     claimed = {
       jobId: row.id,
       mealId: row.meal_id,
       photoId: row.photo_id,
       relativePath: row.relative_path,
       attempts: row.attempts + 1,
+      userDescription: row.user_description,
     };
   });
   return claimed;
@@ -148,18 +150,52 @@ export async function authorizeJobs(db: SqlDatabase, jobIds: string[], keyInstan
         JOIN meal_photos p ON p.id=j.photo_id WHERE j.id=? AND j.state IN ('queued','retry_wait','failed_final')
         AND m.deleted_at IS NULL AND p.status='local_saved'`, [id]);
       if (!row) throw new Error('任务已变化，请重新确认');
-      await txn.runAsync(`INSERT INTO job_cost_consents (job_id,state,authorized_at,source,notice_version,rule_version,allowed_requests,remaining_requests,key_instance_id)
-        VALUES (?, 'granted', ?, ?, 'cost-notice-v1', 'queue-v1', ?, ?, ?)
-        ON CONFLICT(job_id) DO UPDATE SET state='granted', authorized_at=excluded.authorized_at, source=excluded.source,
-        notice_version=excluded.notice_version, rule_version=excluded.rule_version, allowed_requests=excluded.allowed_requests,
-        remaining_requests=excluded.remaining_requests, key_instance_id=excluded.key_instance_id`,
-      [id, now, source, allowedRequests, allowedRequests, keyInstanceId]);
+      await grantJobConsent(txn, id, keyInstanceId, now, source, allowedRequests);
       await txn.runAsync(`UPDATE ai_jobs SET state='queued', attempts=0, next_attempt_at=?, locked_at=NULL, updated_at=? WHERE id=?`, [now, now, id]);
       count += 1;
     }
     await syncMealStatusFromJobs(txn, now);
   });
   return count;
+}
+
+async function grantJobConsent(txn: Pick<SqlDatabase, 'runAsync'>, jobId: string, keyInstanceId: string, now: number,
+  source: 'manual', allowedRequests: number): Promise<void> {
+  await txn.runAsync(`INSERT INTO job_cost_consents (job_id,state,authorized_at,source,notice_version,rule_version,allowed_requests,remaining_requests,key_instance_id)
+    VALUES (?, 'granted', ?, ?, 'cost-notice-v1', 'queue-v1', ?, ?, ?)
+    ON CONFLICT(job_id) DO UPDATE SET state='granted', authorized_at=excluded.authorized_at, source=excluded.source,
+    notice_version=excluded.notice_version, rule_version=excluded.rule_version, allowed_requests=excluded.allowed_requests,
+    remaining_requests=excluded.remaining_requests, key_instance_id=excluded.key_instance_id`,
+  [jobId, now, source, allowedRequests, allowedRequests, keyInstanceId]);
+}
+
+/** Save the hint locally and enqueue a new job against the existing photo. */
+export async function queueMealCorrection(db: SqlDatabase, i: {
+  mealId: string; jobId: string; description: string; promptVersion: string; now: number; keyInstanceId: string;
+}): Promise<string> {
+  const description = i.description.trim();
+  if (!description || description.length > 1000) throw new Error('补充说明需要在 1–1000 个字符之间');
+  if (!i.keyInstanceId) throw new Error('请先重新测试 AI Key');
+  let photoId = '';
+  await db.transaction(async (txn) => {
+    const meal = await txn.getFirstAsync<{ photo_id: string }>(
+      `SELECT p.id AS photo_id FROM meals m JOIN meal_photos p ON p.meal_id=m.id
+       WHERE m.id=? AND m.deleted_at IS NULL AND p.status='local_saved'
+       ORDER BY p.created_at,p.id LIMIT 1`, [i.mealId]);
+    if (!meal) throw new Error('本地照片不可用，请重新选择照片');
+    const active = await txn.getFirstAsync<{ id: string }>(
+      `SELECT id FROM ai_jobs WHERE meal_id=? AND state IN ('queued','processing','retry_wait') LIMIT 1`, [i.mealId]);
+    if (active) throw new Error('这条记录正在识别，请稍后再试');
+    await txn.runAsync('UPDATE meals SET user_description=?,updated_at=? WHERE id=? AND deleted_at IS NULL',
+      [description, i.now, i.mealId]);
+    await txn.runAsync(
+      `INSERT INTO ai_jobs (id,idempotency_key,kind,meal_id,photo_id,state,attempts,next_attempt_at,prompt_version,created_at,updated_at)
+       VALUES (?,?,'recognize_photo',?,?,'queued',0,?,?,?,?)`,
+      [i.jobId, `recognize_photo:${meal.photo_id}:${i.promptVersion}:${i.jobId}`, i.mealId, meal.photo_id, i.now, i.promptVersion, i.now, i.now]);
+    await grantJobConsent(txn, i.jobId, i.keyInstanceId, i.now, 'manual', 3);
+    photoId = meal.photo_id;
+  });
+  return photoId;
 }
 
 /** 请求前先记录可能送达并扣预算；崩溃时保守要求重新确认。 */
@@ -222,9 +258,13 @@ async function syncMealStatusFromJobs(
   now: number,
   mealId?: string,
 ): Promise<void> {
-  // M0：一餐一图一任务，餐食状态镜像任务状态
+  // Keep the last valid snapshot active while a same-meal correction is queued,
+  // running, or fails. The latest AI job still carries its own state.
   await txn.runAsync(
-    `UPDATE meals SET status = (SELECT j.state FROM ai_jobs j WHERE j.meal_id = meals.id ORDER BY j.created_at DESC LIMIT 1),
+    `UPDATE meals SET status = CASE WHEN EXISTS (
+              SELECT 1 FROM food_items f WHERE f.meal_id = meals.id AND f.meal_revision = meals.revision AND f.status = 'active'
+            ) THEN 'completed'
+            ELSE (SELECT j.state FROM ai_jobs j WHERE j.meal_id = meals.id ORDER BY j.created_at DESC, j.id DESC LIMIT 1) END,
             updated_at = ?
       WHERE deleted_at IS NULL ${mealId ? 'AND id = ?' : ''}
         AND EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id = meals.id)`,
@@ -249,10 +289,16 @@ export type CommitOutcome = 'committed' | 'discarded';
 
 /** 晚到结果保护：任务必须仍为 processing 且餐食未被删除，否则丢弃 */
 export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<CommitOutcome> {
+  const recognition = parseFoodRecognition(i.resultJson);
+  if (!recognition.ok) throw new Error('无法保存未校验的识别结果');
+  if (recognition.value.food_items.some((food) => food.kcal === null || food.protein_g === null || food.fat_g === null || food.carbs_g === null)) {
+    throw new Error('新识别结果缺少营养估算');
+  }
   let outcome: CommitOutcome = 'discarded';
   await db.transaction(async (txn) => {
-    const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; deleted_at: number | null }>(
-      `SELECT j.state, j.meal_id, m.deleted_at FROM ai_jobs j JOIN meals m ON m.id = j.meal_id WHERE j.id = ?`,
+    const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; meal_revision: number; prompt_version: string; deleted_at: number | null }>(
+      `SELECT j.state, j.meal_id, m.revision AS meal_revision, j.prompt_version, m.deleted_at
+       FROM ai_jobs j JOIN meals m ON m.id = j.meal_id WHERE j.id = ?`,
       [i.jobId],
     );
     if (!row || row.state !== 'processing' || row.deleted_at !== null) return;
@@ -276,10 +322,22 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
         i.jobId,
       ],
     );
-    await txn.runAsync(
-      `UPDATE meals SET status = 'completed', revision = revision + 1, updated_at = ? WHERE id = ? AND deleted_at IS NULL`,
-      [i.now, row.meal_id],
-    );
+    const nextRevision = row.meal_revision + 1;
+    const hasNutrition = !recognition.value.unreliable_image && recognition.value.food_items.length > 0;
+    if (hasNutrition) {
+      await txn.runAsync(`UPDATE food_items SET status='deleted',updated_at=? WHERE meal_id=? AND status!='deleted'`, [i.now, row.meal_id]);
+      for (const [index, food] of recognition.value.food_items.entries()) {
+        await txn.runAsync(
+          `INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,
+            protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at)
+           VALUES (?,?,?,?,'active',?,?,?,?,?,?, 'ai_fallback',?,?,?,?)`,
+          [`${i.jobId}:${index}`, row.meal_id, nextRevision, food.display_name,
+            food.kcal!, food.kcal!, food.kcal!, food.protein_g!, food.fat_g!, food.carbs_g!,
+            `deepseek:${i.model ?? 'vision'}`, row.prompt_version, JSON.stringify(recognition.value.uncertainty_notes), i.now]);
+      }
+    }
+    await txn.runAsync(`UPDATE meals SET status = 'completed', revision = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`,
+      [nextRevision, i.now, row.meal_id]);
     outcome = 'committed';
   });
   return outcome;
@@ -388,6 +446,7 @@ export interface MealListRow {
   captured_at_utc: number;
   statistics_date: string;
   meal_status: string;
+  user_description?: string | null;
   revision: number;
   photo_id: string;
   relative_path: string;
@@ -415,15 +474,17 @@ export interface MealListRow {
 
 export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<MealListRow[]> {
   return db.getAllAsync<MealListRow>(
-    `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.statistics_date, m.status AS meal_status, m.revision,
+    `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
             p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
             j.id AS job_id, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
-            j.completion_tokens, j.total_tokens, j.latency_ms, j.result_json, j.raw_content_excerpt,
+            j.completion_tokens, j.total_tokens, j.latency_ms,
+            COALESCE(j.result_json,(SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=m.id AND old.state='completed' AND old.result_json IS NOT NULL ORDER BY old.updated_at DESC,old.id DESC LIMIT 1)) AS result_json,
+            j.raw_content_excerpt,
             c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
        FROM meals m
        JOIN meal_photos p ON p.meal_id = m.id
-       JOIN ai_jobs j ON j.photo_id = p.id
+       JOIN ai_jobs j ON j.photo_id = p.id AND j.id = (SELECT latest.id FROM ai_jobs latest WHERE latest.meal_id=m.id ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL
       ORDER BY m.captured_at_utc DESC
@@ -435,18 +496,20 @@ export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<Meal
 /** W1-09：打开任意一天的餐食详情时按 id 读这一餐（不受「最近 50 条」限制）。只读。 */
 export async function findMealRecord(db: SqlDatabase, mealId: string): Promise<MealListRow | null> {
   return db.getFirstAsync<MealListRow>(
-    `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.statistics_date, m.status AS meal_status, m.revision,
+    `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
             p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
             j.id AS job_id, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
-            j.completion_tokens, j.total_tokens, j.latency_ms, j.result_json, j.raw_content_excerpt,
+            j.completion_tokens, j.total_tokens, j.latency_ms,
+            COALESCE(j.result_json,(SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=m.id AND old.state='completed' AND old.result_json IS NOT NULL ORDER BY old.updated_at DESC,old.id DESC LIMIT 1)) AS result_json,
+            j.raw_content_excerpt,
             c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
        FROM meals m
        JOIN meal_photos p ON p.meal_id = m.id
        JOIN ai_jobs j ON j.photo_id = p.id
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL AND m.id = ?
-      ORDER BY j.created_at DESC
+      ORDER BY j.created_at DESC, j.id DESC
       LIMIT 1`,
     [mealId],
   );

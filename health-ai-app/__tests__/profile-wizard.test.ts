@@ -42,11 +42,11 @@ test('测量体脂率限百分比，不允许NaN；生日与公式年龄必须�
   for(const value of [NaN,Infinity,-1,101])assert.equal(validateProfileDetails({...DETAILS,measuredBodyFatPercent:value},INPUT,NOW),false);
   assert.equal(validateProfileDetails({...DETAILS,birthDate:'1995-01-01'},INPUT,NOW),false);
 });
-test('旧版只存年龄：补充资料为空，不推断生日；schema v4和预约迁移保持不变',async()=>{
+test('旧版只存年龄：补充资料为空，不推断生日；schema v5增量字段保持兼容',async()=>{
   const env=await makeEnv();try{
     await saveHealthProfile(env.deps.db,INPUT,null,NOW);const state=await loadPlanningState(env.deps.db,NOW);
     assert.equal(state.profile?.input.age,30);assert.deepEqual(state.profile?.details,emptyProfileDetails());
-    assert.deepEqual(MIGRATIONS.map(m=>m.version),[1,2,3,4]);assert.equal(env.calls.length,0);
+    assert.deepEqual(MIGRATIONS.map(m=>m.version),[1,2,3,4,5]);assert.equal(env.calls.length,0);
   }finally{env.cleanup();}
 });
 test('新补充资料与档案原子保存、跨读预填；编辑不覆盖确认目标',async()=>{
@@ -115,7 +115,7 @@ test('仅年龄档案沿用现有结构保存，生日和体脂留空、默认�
     assert.equal(state.profile?.input.age,30);assert.equal(state.profile?.input.healthScope,'general');
     assert.equal(state.profile?.details?.birthDate,null);assert.equal(state.profile?.details?.measuredBodyFatPercent,null);
     assert.equal(state.current,null);assert.equal(state.draft?.id,'age-only');assert.equal(env.calls.length,0);
-    assert.deepEqual(MIGRATIONS.map(m=>m.version),[1,2,3,4]);
+    assert.deepEqual(MIGRATIONS.map(m=>m.version),[1,2,3,4,5]);
   }finally{env.cleanup();}
 });
 test('年龄沿用1–120整数校验，空值可存档，非法值不被身高取整逻辑接受',()=>{

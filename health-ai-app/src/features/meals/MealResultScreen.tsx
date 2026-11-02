@@ -1,28 +1,27 @@
-import { useState } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DashboardMeal } from '../../domain/dashboard/dashboard.ts';
 import type { MealListRow } from '../../infrastructure/persistence/mealRepository.ts';
 import { summarizeRecognition } from '../../infrastructure/deepseek/foodRecognition.ts';
-import { formatDateTime, timeSourceLabel } from '../../domain/time/display.ts';
+import { formatDateTime } from '../../domain/time/display.ts';
 import { currentTzOffsetMinutes } from '../../domain/time/statisticsDate.ts';
-import { mealMenuItems, type FeatureAvailability } from '../../app/featureFlags.ts';
 import { SurfaceIconButton, Surface } from '../../ui/moonlight/Surface.tsx';
 import { NumberText } from '../../ui/oura/Texture.tsx';
 import { Card, colors as orea } from '../../ui/oura/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { ConfirmDialog } from '../../ui/moonlight/Page.tsx';
+import { ConfirmDialog, PillButton } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { describeMealStatus, suggestsRetake } from './mealStatus.ts';
 import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } from './presentation.ts';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
-export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri, photoCount, consentMatches, features, onBack, onRetry, onRetake, onAiKey, onConfirmDelete, onRefresh, presentation = 'detail' }: {
+export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri, photoCount, consentMatches, onBack, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, presentation = 'detail' }: {
   presentation?: 'result' | 'detail';
   meal: DashboardMeal | null; record: MealListRow | null; refreshingError: boolean; hasKey: boolean | null; pauseReason: string | null; running: boolean;
-  photoUri: string | null; photoCount: number; consentMatches: boolean; features: FeatureAvailability; onBack: () => void; onRetry: () => Promise<void>; onRetake: () => void;
-  onAiKey: () => void; onConfirmDelete: () => Promise<boolean>; onRefresh: () => void;
+  photoUri: string | null; photoCount: number; consentMatches: boolean; onBack: () => void; onRetry: () => Promise<void>; onRetake: () => void;
+  onAiKey: () => void; onConfirmDelete: () => Promise<boolean>; onCorrect: (description: string) => Promise<void>;
 }) {
   const { colors, reduceMotion } = useMoonlight();
   const inset = useSafeAreaInsets();
@@ -30,25 +29,32 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const [sources, setSources] = useState(false);
   const [original, setOriginal] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [confirm, setConfirm] = useState<'delete' | 'retry' | null>(null);
+  const [confirm, setConfirm] = useState<'delete' | 'retry' | 'correction' | null>(null);
+  const [correctionVisible, setCorrectionVisible] = useState(false);
+  const [description, setDescription] = useState('');
+  const [correctionError, setCorrectionError] = useState<string | null>(null);
+  const correctionTouched = useRef(false);
+  const correctionInput = useRef<ComponentRef<typeof TextInput> | null>(null);
   const [photoUnavailable, setPhotoUnavailable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!correctionTouched.current && record?.user_description) setDescription(record.user_description);
+  }, [record?.user_description]);
   const status = meal?.status ?? record?.meal_status ?? 'unavailable';
   const recognition = recognitionFromRow(record);
   const missing = !meal && !record;
   const photoUsable = !!photoUri && !photoUnavailable && (meal?.photoAvailable ?? record?.photo_status === 'local_saved');
-  const view = describeMealStatus({ status, recognition: meal?.recognition ?? summarizeRecognition(record?.job_state, record?.result_json),
-    hasNutrition: !!meal?.nutrition, partial: !!meal?.incomplete && !!meal?.nutrition, photoAvailable: photoUsable, hasKey, keyPaused: !!pauseReason });
+  const view = describeMealStatus({ status, recognition: meal?.recognition ?? summarizeRecognition(record?.result_json ? 'completed' : record?.job_state, record?.result_json),
+    hasNutrition: !!meal?.nutrition, photoAvailable: photoUsable, hasKey, keyPaused: !!pauseReason, jobState: meal?.jobState ?? record?.job_state });
   const estimate = estimateText(meal?.nutrition);
   const title = mealTitle(meal, record);
   const action = retryAction(record, hasKey, pauseReason);
   const failed = view.kind === 'failed';
   const processing = view.kind === 'processing';
-  const jobInFlight = (meal?.jobState ?? record?.job_state) === 'processing';
+  const jobInFlight = ['queued', 'processing', 'retry_wait'].includes(meal?.jobState ?? record?.job_state ?? '');
   const capturedAt = meal?.capturedAt ?? record?.captured_at_utc ?? null;
   const tz = meal?.tzOffset ?? currentTzOffsetMinutes();
-  const source = timeSourceLabel(meal?.captureSource);
   const when = capturedAt ? formatDateTime(capturedAt, tz) : '';
   const body = { color: colors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 };
   const note = { color: colors.muted, fontSize: 14, lineHeight: 22, flexShrink: 1 };
@@ -57,16 +63,25 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     setBusy(true); setActionError(null);
     void onRetry().then(() => setConfirm(null)).catch(() => setActionError('暂时无法重新排队，请稍后重试。')).finally(() => setBusy(false));
   };
+  const doCorrect = () => {
+    const hint = description.trim();
+    if (busy || running || !hint) return;
+    setBusy(true); setCorrectionError(null); setActionError(null);
+    void onCorrect(hint).then(() => { setConfirm(null); setCorrectionVisible(false); })
+      .catch((error: unknown) => {
+        setCorrectionError(error instanceof Error ? error.message : '重新识别没有完成，请重试。');
+        setConfirm(null); setCorrectionVisible(true);
+      }).finally(() => setBusy(false));
+  };
   const doDelete = () => {
     if (busy) return;
     setBusy(true); setActionError(null);
     void onConfirmDelete().then((ok) => { if (!ok) setActionError('删除没有完成，请重试。'); setConfirm(null); }).finally(() => setBusy(false));
   };
-  const menuItems = mealMenuItems(features, photoUsable);
-  const menuRow = (label: string, run: () => void, opts: { detail?: string; danger?: boolean } = {}) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={opts.detail ? `${label}，${opts.detail}` : label}
+  const menuRow = (label: string, run: () => void, opts: { danger?: boolean } = {}) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label}
     onPress={() => { setMenu(false); setTimeout(run, reduceMotion ? 0 : 240); }} style={({ pressed }) => [s.sourceRow, { backgroundColor: pressed ? colors.pressed : 'transparent', borderColor: colors.rule }]}>
     {opts.danger ? <Icon name="trash" color={colors.error} size={20} /> : null}
-    <View style={{ flex: 1 }}><Text style={[body, opts.danger && { color: colors.error }]}>{label}</Text>{opts.detail ? <Text style={note}>{opts.detail}</Text> : null}</View>
+    <View style={{ flex: 1 }}><Text style={[body, opts.danger && { color: colors.error }]}>{label}</Text></View>
     <Icon name="chevron" color={opts.danger ? colors.error : colors.ink} />
   </Pressable>;
   const retake = suggestsRetake(view) && !processing;
@@ -94,7 +109,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       <Card style={s.panel}>
         <View style={s.status}>
           <>
-          <View style={s.energyLabel}><Icon name="flame" color={orea.calorie} size={20} /><Text style={[note, { fontSize: 13 }]}>{meal?.nutrition && view.headline === null ? '估算热量' : '识别状态'}</Text></View>
+          <View style={s.energyLabel}><Icon name="flame" color={orea.calorie} size={20} /><Text style={[note, { fontSize: 13 }]}>{meal?.nutrition ? '估算热量' : '识别状态'}</Text></View>
           <View style={s.energyValue}>
             <Text accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={missing ? '暂不可用' : view.headline ?? estimate.value} style={[view.headline === null && !missing ? s.value : s.unknown, { color: colors.ink }]}>
               {missing ? '暂不可用' : view.headline ?? (meal?.nutrition ? <>约 <NumberText value={meal.nutrition.kcal} /></> : estimate.value)}
@@ -116,28 +131,30 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           </View>}
           {(processing || busy) ? <ActivityIndicator size="small" color={colors.ink} accessibilityLabel={busy ? '正在处理' : '正在识别餐食'} /> : null}
           {refreshingError ? <Text accessibilityLiveRegion="polite" style={note}>读取更新失败，以下为上次读取结果</Text> : null}
-          {view.kind === 'recognized' || view.kind === 'estimated' || view.kind === 'partial' ? <Text style={[s.mealName, { color: colors.ink }]}>{title}</Text> : null}
+          {view.kind === 'needs_rerecognition' || view.kind === 'estimated' ? <Text style={[s.mealName, { color: colors.ink }]}>{title}</Text> : null}
           <Text accessibilityRole="header" style={[body, {fontWeight:'700'}]}>食物列表</Text>
           {view.kind === 'unreliable' && recognition?.food_items.length ? <Text style={note}>以下只是可能的线索，图片不够可靠，不计入今日估算。</Text> : null}
           {recognition?.food_items.length ? recognition.food_items.map((food, i) => <View key={`${food.display_name}-${i}`} style={[s.food, { borderColor: colors.rule }]}>
             <Text style={body}>{food.display_name}</Text>
-            <Text style={note}>份量线索 约 {Math.round(food.estimated_portion_g)} g（{Math.round(food.portion_lower_g)}–{Math.round(food.portion_upper_g)} g）</Text>
-            {food.needs_user_confirmation ? <Text style={[note,{color: colors.warning}]}>份量需核对</Text> : null}
+            <Text style={note}>约 {Math.round(food.estimated_portion_g)} g{food.kcal === null ? '' : ` · ${Math.round(food.kcal)} kcal`}</Text>
           </View>) : <Text style={body}>{missing ? '记录不可用' : '食物线索尚未生成'}</Text>}
-          {!meal?.nutrition ? <Text style={note}>营养快照尚未生成 · 蛋白质、脂肪、碳水化合物待估算</Text> : null}
-          <Text style={note}>{missing ? '记录可能已被删除' : failed ? `${errorCopy(record?.last_error_class)} · ${view.detail}` : view.headline === null ? `${estimate.range} · ${view.detail}` : view.detail}</Text>
+          {recognition?.food_items.length && photoUsable ? <Pressable accessibilityRole="button" accessibilityLabel="不对？补充说明" onPress={() => { setCorrectionError(null); setCorrectionVisible(true); }} style={s.correctionLink}>
+            <Icon name="pencil" color={orea.action} size={17} /><Text style={s.correctionText}>不对？补充说明</Text>
+          </Pressable> : null}
+          {missing ? <Text style={note}>记录可能已被删除</Text> : failed ? <Text style={note}>{errorCopy(record?.last_error_class)} · {view.detail}</Text>
+            : ['processing', 'needs_rerecognition', 'unreliable', 'no_food', 'invalid', 'queued', 'no_key', 'paused', 'retry_wait'].includes(view.kind)
+              ? <Text style={note}>{view.detail}</Text> : null}
           {record && ['queued', 'retry_wait'].includes(record.job_state) ? <Text style={[note, s.center]}>{record.consent_state === 'delivery_uncertain'
             ? '上次请求可能已送达，继续识别可能重复收费，请重新确认。'
             : record.consent_state !== 'granted' || !consentMatches ? '这张照片尚未确认当前 Key 的费用，不会自动发送。'
               : record.remaining_requests === 0 ? '已用完允许的请求次数，请重新确认。' : '已确认费用，等待符合条件时识别。'}</Text> : null}
-          {when ? <Text style={[note, source.warn && { color: colors.warning }]}>{when} · {source.label}</Text> : null}
+          {when ? <Text style={note}>{when}</Text> : null}
           {actionError ? <Text accessibilityRole="alert" style={[note, { color: colors.error }]}>{actionError}</Text> : null}
           <Pressable accessibilityRole="button" accessibilityLabel="查看来源与估算依据" accessibilityState={{ expanded: sources }}
             onPress={() => setSources(v => !v)} style={[s.sourceRow, { borderColor: colors.rule }]}>
             <Text style={[body, { flex: 1 }]}>来源与估算依据</Text><Icon name="chevron" color={colors.ink} />
           </Pressable>
           {sources ? <View style={s.details}>
-            {!meal?.nutrition ? <Text style={note}>暂无可靠营养快照</Text> : null}
             {recognition?.uncertainty_notes.map((text, i) => <Text key={i} style={note}>{text}</Text>)}
             {recognition?.unreliable_image ? <Text style={note}>图片暂不足以支持可靠估算。</Text> : null}
           </View> : null}
@@ -152,12 +169,29 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {failed && action === 'retry' ? <Text style={[note, s.center]}>重试可能产生调用费用</Text> : null}
       </Card>
     </ScrollView>
+    <Sheet visible={correctionVisible} title="告诉 AI 这是什么" onClose={() => { if (!busy) setCorrectionVisible(false); }} opaque>
+      <View style={s.correctionBody}>
+        <View style={s.chips}>
+          {recognition?.food_items.map((food, index) => <Pressable key={`${food.display_name}-${index}`} accessibilityRole="button"
+            accessibilityLabel={`把${food.display_name}带入补充说明`} onPress={() => {
+              correctionTouched.current = true; setDescription(food.display_name);
+              setTimeout(() => correctionInput.current?.focus(), reduceMotion ? 0 : 120);
+            }} style={({ pressed }) => [s.foodChip, { backgroundColor: pressed ? orea.surfaceRaised : '#FFFFFF', borderColor: orea.border }]}>
+            <Text style={{ color: colors.ink, fontSize: 14 }}>{food.display_name}</Text>
+          </Pressable>)}
+        </View>
+        <TextInput ref={correctionInput} value={description} onChangeText={(value) => {
+          correctionTouched.current = true; setDescription(value); setCorrectionError(null);
+        }} multiline maxLength={1000} textAlignVertical="top" placeholder="例如：一碗螺蛳粉，一碗冰豆花"
+          placeholderTextColor="#8491A4" accessibilityLabel="补充食物说明"
+          style={[s.descriptionInput, { color: colors.ink, borderColor: colors.rule }]} />
+        {correctionError ? <Text accessibilityRole="alert" style={[note, { color: colors.error }]}>{correctionError}</Text> : null}
+        <PillButton variant="primary" label="重新识别" disabled={!description.trim() || running} disabledOpacity={0.82} busy={busy || running}
+          onPress={() => { setCorrectionVisible(false); setConfirm('correction'); }} />
+      </View>
+    </Sheet>
     <Sheet visible={menu} title="餐食操作" onClose={() => setMenu(false)}>
-      {when ? <Text style={note}>{when}</Text> : null}
-      {menuItems.map((item) => item === 'fullPhoto' ? menuRow('查看完整照片', () => setOriginal(true))
-        : item === 'reread' ? menuRow('重新读取', onRefresh, { detail: '只读本机，不发请求' })
-          : item === 'aiKey' ? menuRow('AI 与 Key', onAiKey)
-            : item === 'delete' ? menuRow('删除这条记录', () => { setActionError(null); setConfirm('delete'); }, { danger: true }) : null)}
+      {menuRow('删除这条记录', () => { setActionError(null); setConfirm('delete'); }, { danger: true })}
     </Sheet>
     <ConfirmDialog visible={confirm === 'delete'} title="删除这条饮食记录？" busy={busy} destructive cancelLabel="保留" confirmLabel="删除"
       onCancel={() => setConfirm(null)} onConfirm={doDelete}
@@ -169,11 +203,14 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     <ConfirmDialog visible={confirm === 'retry'} title="重新识别这份餐食？" busy={busy} cancelLabel="暂不重试" confirmLabel="重新识别"
       onCancel={() => setConfirm(null)} onConfirm={doRetry}
       paragraphs={['仅发送这一餐的 1 张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。', '如果之前的请求已送达但未收到结果，再次发送可能重复收费。', '选「暂不重试」不会保存授权，也不会发出请求。']} />
+    <ConfirmDialog visible={confirm === 'correction'} title="重新识别？" busy={busy} cancelLabel="返回修改" confirmLabel="确认并发送"
+      onCancel={() => { setConfirm(null); setCorrectionVisible(true); }} onConfirm={doCorrect}
+      paragraphs={['重新识别会再次向 DeepSeek 发送这张照片，可能产生费用。']} />
     <Modal visible={original} animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setOriginal(false)}>
       <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: inset.top, paddingBottom: inset.bottom }}>
         <View style={{ paddingHorizontal: 20 }}><SurfaceIconButton icon="close" label="关闭完整照片" onPress={() => setOriginal(false)} /></View>
         {photoUri ? <Image source={{ uri: photoUri }} resizeMode="contain" style={{ flex: 1 }} accessibilityLabel="完整餐食照片，未裁切" /> : null}
-        {when ? <Text style={[note, s.center, { padding: 12 }]}>{when} · {source.label}</Text> : null}
+        {when ? <Text style={[note, s.center, { padding: 12 }]}>{when}</Text> : null}
       </View>
     </Modal>
   </View>;
@@ -193,4 +230,7 @@ const s = StyleSheet.create({
   nutrientLabel: { flexDirection: 'row', gap: 5, alignItems: 'center' }, nutrientDot: { width: 7, height: 7, borderRadius: 4 }, nutrientValue: { fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'] }, nutrientUnit: { fontSize: 10.35, fontWeight: '600', fontFamily: 'System', letterSpacing: 0 },
   center: { textAlign: 'center' }, actions: { flexDirection: 'row', gap: 12 }, actionButton: { flex: 1, minHeight: 48, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 8, paddingVertical: 10 }, primaryAction: { backgroundColor: orea.text }, primaryActionText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600', flexShrink: 1 },
   details: { gap: 16 }, food: { gap: 4, paddingBottom: 12, borderBottomWidth: 1 }, sourceRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, gap: 8 },
+  correctionLink: { flexDirection: 'row', minHeight: 40, alignItems: 'center', gap: 6, alignSelf: 'flex-start' }, correctionText: { color: orea.action, fontSize: 14, textDecorationLine: 'underline', textDecorationColor: orea.action },
+  correctionBody: { gap: 16 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, foodChip: { minHeight: 36, justifyContent: 'center', borderWidth: 1, borderRadius: 18, paddingHorizontal: 14 },
+  descriptionInput: { minHeight: 116, borderWidth: 1, borderRadius: 16, backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, lineHeight: 24 },
 });

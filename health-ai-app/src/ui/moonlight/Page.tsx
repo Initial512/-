@@ -115,9 +115,9 @@ export function EmptyState({ icon, title, body, action }: { icon: IconName; titl
   </View>;
 }
 
-/** 胶囊按钮：主 / 次 / 危险 / 文字；不可用时不透明度 0.45，读屏报「不可用」。 */
-export function PillButton({ label, onPress, variant = 'secondary', disabled = false, busy = false, hint, icon }: {
-  label: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'danger' | 'text'; disabled?: boolean; busy?: boolean; hint?: string; icon?: IconName;
+/** 胶囊按钮：主 / 次 / 危险 / 文字；不可用默认降低不透明度，读屏报「不可用」。 */
+export function PillButton({ label, onPress, variant = 'secondary', disabled = false, busy = false, hint, icon, disabledOpacity = 0.45 }: {
+  label: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'danger' | 'text'; disabled?: boolean; busy?: boolean; hint?: string; icon?: IconName; disabledOpacity?: number;
 }) {
   const { colors } = useMoonlight();
   const off = disabled || busy;
@@ -127,7 +127,7 @@ export function PillButton({ label, onPress, variant = 'secondary', disabled = f
       : { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: variant === 'danger' ? colors.error : colors.rule, backgroundColor: colors.tint };
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: off, busy }}
     disabled={off} onPress={onPress}
-    style={({ pressed }) => [s.pill, base, { opacity: off ? 0.45 : 1 }, pressed && { backgroundColor: variant === 'primary' ? '#283B58' : colors.pressed }]}>
+    style={({ pressed }) => [s.pill, base, { opacity: off ? disabledOpacity : 1 }, pressed && { backgroundColor: variant === 'primary' ? '#283B58' : colors.pressed }]}>
     {busy ? <ActivityIndicator color={color} /> : icon ? <Icon name={icon} color={color} size={20} /> : null}
     <Text style={{ color, fontSize: 16, lineHeight: 22, fontWeight: variant === 'primary' ? '500' : '400', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
   </Pressable>;

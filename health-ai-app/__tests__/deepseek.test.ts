@@ -38,6 +38,16 @@ describe('视觉请求体', () => {
     assert.match(JSON.stringify(b.messages), /json/i);
   });
 
+  test('m0-food-v2 要求逐项营养，并把补充说明作为食物线索随同照片发送', () => {
+    const b = buildVisionRequestBody({ base64Jpeg: 'QUJDRA==', jsonMode: false, userDescription: '一碗螺蛳粉' });
+    const messages = b.messages as { role: string; content: unknown }[];
+    const system = messages[0]?.content as string;
+    const user = messages[1]?.content as { text: string; type: string }[];
+    assert.match(system, /kcal/); assert.match(system, /protein_g/); assert.match(system, /fat_g/); assert.match(system, /carbs_g/);
+    assert.match(user[0]?.text ?? '', /用户补充线索：一碗螺蛳粉/);
+    assert.equal(user[1]?.type, 'image_url');
+  });
+
   test('拒绝非法 base64', () => {
     assert.throws(() => buildVisionRequestBody({ base64Jpeg: 'not base64!', jsonMode: false }));
   });
@@ -139,7 +149,38 @@ describe('识别结果解析（不可信输入校验）', () => {
   test('合法 JSON 通过', () => {
     const r = parseFoodRecognition(VALID_RECOGNITION);
     assert.ok(r.ok);
-    if (r.ok) assert.equal(r.value.food_items[0]?.display_name, '米饭');
+    if (r.ok) {
+      assert.equal(r.value.food_items[0]?.display_name, '米饭');
+      assert.equal(r.value.food_items[0]?.kcal, 195);
+      assert.equal(r.value.food_items[0]?.protein_g, 4);
+    }
+  });
+
+  test('历史 v1 记录仍可读，但缺失营养不会被填造', () => {
+    const old = JSON.parse(VALID_RECOGNITION) as { food_items: Record<string, unknown>[] };
+    for (const key of ['kcal', 'protein_g', 'fat_g', 'carbs_g']) delete old.food_items[0]![key];
+    const result = parseFoodRecognition(JSON.stringify(old));
+    assert.equal(result.ok, true);
+    if (result.ok) assert.deepEqual([result.value.food_items[0]?.kcal, result.value.food_items[0]?.protein_g,
+      result.value.food_items[0]?.fat_g, result.value.food_items[0]?.carbs_g], [null, null, null, null]);
+  });
+
+  test('营养字段不完整拒绝；过高热量与宏量值按份量上限钳制', () => {
+    const mutate = (fn: (o: Record<string, unknown>) => void) => {
+      const o = JSON.parse(VALID_RECOGNITION) as Record<string, unknown>;
+      fn(o); return JSON.stringify(o);
+    };
+    const foods = (o: Record<string, unknown>) => (o.food_items as Record<string, unknown>[])[0]!;
+    assert.equal(parseFoodRecognition(mutate(o => { delete foods(o).fat_g; })).ok, false);
+    const result = parseFoodRecognition(mutate(o => {
+      const item = foods(o); item.kcal = 99999; item.protein_g = 100; item.fat_g = 100; item.carbs_g = 100;
+    }));
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      const item = result.value.food_items[0]!;
+      assert.equal(item.kcal, 1800);
+      assert.equal(item.protein_g! + item.fat_g! + item.carbs_g!, 150);
+    }
   });
 
   test('允许 ```json 代码块围栏', () => {

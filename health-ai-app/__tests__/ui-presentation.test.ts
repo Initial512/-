@@ -14,29 +14,29 @@ const candidate = { food_items: [{ display_name: '米饭', visual_evidence: '餐
   preparation: '熟', possible_hidden_ingredients: [], needs_user_confirmation: false }], shared_plate_or_portion_ambiguous: false,
   unreliable_image: false, uncertainty_notes: ['份量为视觉估计'] };
 
-test('UI missing snapshot remains unknown and has no kcal unit or invented interval', () => {
-  for (const n of [null, undefined]) assert.deepEqual(estimateText(n), { value: '待估算', unit: '', range: '营养待完善' });
+test('UI legacy record without a nutrition snapshot offers another recognition pass', () => {
+  for (const n of [null, undefined]) assert.deepEqual(estimateText(n), { value: '可重新识别', unit: '' });
 });
-test('UI preserves real zero, positive snapshot values and lower/upper bounds', () => {
-  assert.deepEqual(estimateText({ kcal: 0, low: 0, high: 0, protein: 0, fat: 0, carbs: 0 }), { value: '约 0', unit: 'kcal', range: '估算范围 0–0 kcal' });
-  assert.deepEqual(estimateText({ kcal: 427.4, low: 350.2, high: 539.9, protein: 20, fat: 12, carbs: 40 }), { value: '约 427', unit: 'kcal', range: '估算范围 350–540 kcal' });
+test('UI formats the stored point estimate without a calorie interval', () => {
+  assert.deepEqual(estimateText({ kcal: 0, low: 0, high: 0, protein: 0, fat: 0, carbs: 0 }), { value: '约 0', unit: 'kcal' });
+  assert.deepEqual(estimateText({ kcal: 427.4, low: 350.2, high: 539.9, protein: 20, fat: 12, carbs: 40 }), { value: '约 427', unit: 'kcal' });
 });
 // W1-01（F-01）：下面两条原来断言 statusText('completed', false) === '食物已识别'，那正是 F-01 缺陷本身
 // （不看图片是否可靠）。改为断言 describeMealStatus：可靠结果才写「食物已识别」，营养另写；语义只加强，不放宽。
 const statusOf = (status: string, changes: Partial<MealStatusInput> = {}) => describeMealStatus({ status,
-  recognition: summarizeRecognition('completed', JSON.stringify(candidate)), hasNutrition: false, partial: false,
+  recognition: summarizeRecognition('completed', JSON.stringify(candidate)), hasNutrition: false,
   photoAvailable: true, hasKey: true, keyPaused: false, ...changes });
 test('UI distinguishes completed recognition from nutrition availability', () => {
-  assert.equal(statusOf('completed').line, '食物已识别 · 待估算');
-  assert.equal(statusOf('completed').headline, '待估算');
+  assert.equal(statusOf('completed').line, '可重新识别');
+  assert.equal(statusOf('completed').headline, '可重新识别');
   assert.equal(statusOf('completed', { hasNutrition: true }).line, '已估算');
   assert.equal(statusOf('completed', { hasNutrition: true }).headline, null);
 });
-test('UI preserves pending, processing, failed and needs-confirmation status semantics', () => {
+test('UI preserves processing and failure states; old confirmation states offer another pass', () => {
   assert.match(statusOf('processing').line, /正在识别/);
   assert.match(statusOf('retry_wait').line, /等待重试/);
   assert.match(statusOf('failed_final').line, /识别未完成/);
-  assert.match(statusOf('needs_confirmation').line, /暂不计入/);
+  assert.match(statusOf('needs_confirmation').line, /可重新识别/);
   assert.match(statusOf('queued').line, /已保存/);
   for (const s of ['processing', 'retry_wait', 'failed_final', 'needs_confirmation', 'queued']) assert.equal(statusOf(s).counted, false);
 });
@@ -61,10 +61,10 @@ test('UI offers existing manual requeue for recoverable final jobs only', () => 
   for (const kind of ['network', 'timeout', 'server', 'unknown', 'response_parse'])
     assert.equal(retryAction(record({ last_error_class: kind }), true, null), 'retry');
 });
-test('UI rejects malformed recognition and does not trust partial/pending JSON', () => {
+test('UI rejects malformed recognition and keeps the last completed result during a newer failed job', () => {
   assert.equal(recognitionFromRow(record({ job_state: 'completed', result_json: '{' })), null);
   assert.equal(recognitionFromRow(record({ job_state: 'completed', result_json: JSON.stringify({ food_items: [{ display_name: '假结果' }] }) })), null);
-  assert.equal(recognitionFromRow(record({ result_json: JSON.stringify(candidate) })), null);
+  assert.equal(recognitionFromRow(record({ result_json: JSON.stringify(candidate) }))?.food_items[0]?.display_name, '米饭');
 });
 test('UI uses the existing validator for real completed food/portion evidence', () => {
   const r = record({ job_state: 'completed', result_json: JSON.stringify(candidate) });

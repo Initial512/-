@@ -19,7 +19,7 @@ const food = (name: string, confirm = false) => ({ display_name: name, visual_ev
 const result = (unreliable: boolean, items = [food('米饭')]) => JSON.stringify({ food_items: items,
   shared_plate_or_portion_ambiguous: false, unreliable_image: unreliable, uncertainty_notes: [] });
 const input = (changes: Partial<MealStatusInput> = {}): MealStatusInput => ({ status: 'completed',
-  recognition: summarizeRecognition('completed', result(false)), hasNutrition: false, partial: false,
+  recognition: summarizeRecognition('completed', result(false)), hasNutrition: false,
   photoAvailable: true, hasKey: true, keyPaused: false, ...changes });
 const nav = (...names: NavState['stack']): NavState => ({ stack: names });
 
@@ -39,10 +39,10 @@ test('F-01 不可靠但有候选：仍是「无法可靠识别」，候选不当
   assert.equal(v.ai, 'AI 已完成');
 });
 
-test('F-01 可靠且有候选、没有营养快照：食物已识别 · 待估算，不写 0', () => {
+test('旧记录缺少营养快照时提供重新识别入口文案，不写 0', () => {
   const v = describeMealStatus(input());
-  assert.equal(v.line, '食物已识别 · 待估算');
-  assert.equal(v.headline, '待估算');
+  assert.equal(v.line, '可重新识别');
+  assert.equal(v.headline, '可重新识别');
   assert.doesNotMatch(v.line + v.detail, /\b0\b|kcal/);
   assert.equal(v.counted, false);
 });
@@ -82,18 +82,21 @@ test('F-01 没有 Key / Key 暂停：排队照片写清原因，不写「正在�
   assert.equal(describeMealStatus(input({ status: 'processing', recognition: none, hasKey: false })).kind, 'processing');
 });
 
-test('F-01 有可靠营养快照才显示数字；部分估算不叫完整', () => {
+test('识别成功的完整营养快照计入；重识别期间和失败时保留旧快照', () => {
   const full = describeMealStatus(input({ hasNutrition: true }));
   assert.equal(full.headline, null);
   assert.equal(full.counted, true);
-  const part = describeMealStatus(input({ hasNutrition: true, partial: true }));
-  assert.equal(part.line, '部分估算');
-  assert.doesNotMatch(part.detail, /完整摄入/);
+  const running = describeMealStatus(input({ hasNutrition: true, jobState: 'processing' }));
+  assert.equal(running.line, '正在重新识别');
+  assert.equal(running.counted, true);
+  const failed = describeMealStatus(input({ hasNutrition: true, jobState: 'failed_final' }));
+  assert.match(failed.line, /已保留原估算/);
+  assert.equal(failed.counted, true);
 });
 
 test('F-01 needs_confirmation 不计入，也不能被别的状态绕过', () => {
   const v = describeMealStatus(input({ status: 'needs_confirmation', hasNutrition: true }));
-  assert.equal(v.line, '需要确认 · 暂不计入');
+  assert.equal(v.line, '可重新识别');
   assert.equal(v.counted, false);
 });
 
@@ -167,8 +170,8 @@ test('K4 入口表：第一波没做好的功能一律不出现', () => {
   assert.deepEqual(homeDockSlots({ ...WAVE1_FEATURES, weightTrends: true }), ['records', 'camera', 'me']);
   assert.deepEqual(meRows(WAVE1_FEATURES, false), ['aiKey', 'health', 'privacy']);
   assert.deepEqual(meRows(WAVE1_FEATURES, true), ['aiKey', 'health', 'privacy', 'internal']);
-  assert.deepEqual(mealMenuItems(WAVE1_FEATURES, true), ['fullPhoto', 'reread', 'aiKey', 'delete']);
-  assert.deepEqual(mealMenuItems(WAVE1_FEATURES, false), ['reread', 'aiKey', 'delete'], '照片不可用时不放「查看完整照片」');
+  assert.deepEqual(mealMenuItems(WAVE1_FEATURES, true), ['delete']);
+  assert.deepEqual(mealMenuItems(WAVE1_FEATURES, false), ['delete']);
   assert.deepEqual(homeConditionRows(WAVE1_FEATURES, { hasKey: true, keyPaused: false, todayReportReady: true }), [], '日报没做好不出现日报行');
   assert.deepEqual(homeConditionRows(WAVE1_FEATURES, { hasKey: false, keyPaused: false, todayReportReady: false }), ['aiSetup']);
   for (const v of Object.values(WAVE1_FEATURES)) assert.equal(v, false);
@@ -211,19 +214,19 @@ test('R1 记录行：按时间排，相册照片标「可能是导入时间」�
   assert.deepEqual(rows.map((r) => r.id), ['a', 'b']);
   assert.equal(rows[0]!.time, '08:10');
   assert.deepEqual(rows[0]!.timeSource, { label: '可能是导入时间', warn: true });
-  assert.equal(rows[0]!.status.line, '食物已识别 · 待估算');
+  assert.equal(rows[0]!.status.line, '可重新识别');
   assert.equal(rows[1]!.status.line, '照片已保存 · 正在识别');
   assert.equal(pendingRows(rows).length, 2, '没有营养快照的都还没计入');
   const counted = buildRecordRows([meal('c', 5, { nutrition: { kcal: 500, low: 400, high: 600, protein: 20, fat: 15, carbs: 60 }, incomplete: false })], { hasKey: true, keyPaused: false });
   assert.equal(pendingRows(counted).length, 0);
 });
 
-test('R1 一天的小结：未知写「待估算」，部分估算单独标出', () => {
+test('R1 一天的小结：旧记录提示可重新识别，不编造热量或部分合计', () => {
   const base = { statisticsDate: '2026-10-28', target: null, remaining: null };
   assert.equal(daySummary(null), '没有记录');
   assert.equal(daySummary({ ...base, meals: [], total: { kcal: 0, low: 0, high: 0, protein: 0, fat: 0, carbs: 0 }, incompleteCount: 0 }), '没有记录');
-  assert.equal(daySummary({ ...base, meals: [meal('a', 1)], total: null, incompleteCount: 1 }), '1 条 · 营养待估算');
+  assert.equal(daySummary({ ...base, meals: [meal('a', 1)], total: null, incompleteCount: 1 }), '1 条 · 可重新识别');
   const total = { kcal: 512.4, low: 400, high: 600, protein: 1, fat: 1, carbs: 1 };
-  assert.equal(daySummary({ ...base, meals: [meal('a', 1), meal('b', 2)], total, incompleteCount: 1 }), '2 条 · 部分估算 · 约 512 kcal');
+  assert.equal(daySummary({ ...base, meals: [meal('a', 1), meal('b', 2)], total, incompleteCount: 1 }), '2 条 · 可重新识别 · 约 512 kcal');
   assert.doesNotMatch(daySummary({ ...base, meals: [meal('a', 1)], total: null, incompleteCount: 1 }), /\b0\b/);
 });

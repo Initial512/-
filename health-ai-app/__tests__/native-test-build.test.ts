@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { isAllowedDeepSeekApplicationId } from '../src/infrastructure/deepseek/productionTransportGate.ts';
+import { createDeepSeekProductionGate, isAllowedDeepSeekApplicationId } from '../src/infrastructure/deepseek/productionTransportGate.ts';
 const require = createRequire(import.meta.url);
 
 test('native-test 配置真实独立包名且移除网络权限，preview 原配置不变', () => {
@@ -33,6 +33,22 @@ test('正式传输门控允许正式包与开发包，只拒绝其他身份', ()
   assert.equal(isAllowedDeepSeekApplicationId('com.aihealth.mvp.dev'), true);
   assert.equal(isAllowedDeepSeekApplicationId('com.aihealth.mvp.nativeconfigtest'), false);
   assert.equal(isAllowedDeepSeekApplicationId(null), false);
+});
+
+test('Fast Refresh 后新门控在首次选择时惰性读取原生 applicationId', () => {
+  const fixture = async () => ({ status: 200, text: async () => '{"fixture":true}' });
+  for (const [id, allowed] of [
+    ['com.aihealth.mvp', true], ['com.aihealth.mvp.dev', true],
+    ['com.aihealth.mvp.nativeconfigtest', false], ['com.unknown.app', false], [null, false],
+  ] as const) {
+    let reads = 0;
+    const freshModule = createDeepSeekProductionGate(() => { reads += 1; return id; });
+    assert.equal(freshModule.select(fixture), allowed ? fixture : null);
+    assert.equal(reads, 1);
+  }
+  const nativePreview = createDeepSeekProductionGate(() => 'com.aihealth.mvp');
+  nativePreview.initialize('com.aihealth.mvp.nativeconfigtest');
+  assert.equal(nativePreview.select(fixture), null, '明确的隔离包身份不能被原生重读覆盖');
 });
 
 test('隔离包请求出口：有效 Key、注入 fetch、缺少环境变量均不能访问真实网络', () => {

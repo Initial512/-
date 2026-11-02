@@ -102,7 +102,7 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
     const online = await deps.isOnline();
     if (!online) return { ...s, stopReason: 'offline' };
     const job = await withKeyGate(() => claimNextJob(deps.db, deps.now(), instance, online, async () =>
-      await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey));
+      await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey, PROMPT_VERSION));
     if (!job) break;
     s.processed += 1;
     const out = await processJob(deps, job, apiKey, instance, opts, checkConfiguration);
@@ -181,7 +181,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
 
   let body: ChatCompletionBody;
   try {
-    body = buildVisionRequestBody({ base64Jpeg: base64, jsonMode: opts.jsonMode ?? false });
+    body = buildVisionRequestBody({ base64Jpeg: base64, userDescription: job.userDescription, jsonMode: opts.jsonMode ?? false });
   } catch (e) {
     return fail(deps, job, 'photo_unreadable', e instanceof Error ? e.message : '请求构造失败');
   }
@@ -231,6 +231,25 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
     return fail(deps, job, 'response_parse', parsed.reason, {
       httpStatus: res.httpStatus,
       latencyMs: res.latencyMs,
+      rawContentExcerpt: truncate(redactSecrets(res.content, [apiKey]), 2000),
+      promptTokens: res.usage?.promptTokens ?? null,
+      completionTokens: res.usage?.completionTokens ?? null,
+      totalTokens: res.usage?.totalTokens ?? null,
+    });
+  }
+
+  if (parsed.value.food_items.some((food) => food.kcal === null || food.protein_g === null || food.fat_g === null || food.carbs_g === null)) {
+    return fail(deps, job, 'response_parse', '识别结果缺少每项食物的营养估算', {
+      httpStatus: res.httpStatus, latencyMs: res.latencyMs,
+      rawContentExcerpt: truncate(redactSecrets(res.content, [apiKey]), 2000),
+      promptTokens: res.usage?.promptTokens ?? null,
+      completionTokens: res.usage?.completionTokens ?? null,
+      totalTokens: res.usage?.totalTokens ?? null,
+    });
+  }
+  if (job.userDescription && (parsed.value.unreliable_image || parsed.value.food_items.length === 0)) {
+    return fail(deps, job, 'response_parse', '补充线索下没有得到可靠的食物营养结果，已保留原识别', {
+      httpStatus: res.httpStatus, latencyMs: res.latencyMs,
       rawContentExcerpt: truncate(redactSecrets(res.content, [apiKey]), 2000),
       promptTokens: res.usage?.promptTokens ?? null,
       completionTokens: res.usage?.completionTokens ?? null,

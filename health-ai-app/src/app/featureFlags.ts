@@ -63,12 +63,8 @@ export type MealMenuItem = 'fullPhoto' | 'extraPhoto' | 'mealTime' | 'reread' | 
 
 /** D3 餐食更多：照片不可用时不放「查看完整照片」；补拍、改餐次做好前不显示。 */
 export function mealMenuItems(f: FeatureAvailability, photoAvailable: boolean): MealMenuItem[] {
-  return [
-    ...(photoAvailable ? ['fullPhoto' as const] : []),
-    ...(f.extraPhoto ? ['extraPhoto' as const] : []),
-    ...(f.mealTimeEdit ? ['mealTime' as const] : []),
-    'reread', 'aiKey', 'delete',
-  ];
+  void f; void photoAvailable;
+  return ['delete'];
 }
 
 /** 首页条件行：「今日日报」只在日报可用且当天已生成时出现（K4）。 */

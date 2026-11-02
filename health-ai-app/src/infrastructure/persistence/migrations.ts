@@ -153,6 +153,10 @@ CREATE TABLE job_request_attempts (
 CREATE INDEX idx_job_request_attempts_job ON job_request_attempts(job_id, id);
 `,
   },
+  {
+    version: 5,
+    sql: `ALTER TABLE meals ADD COLUMN user_description TEXT;`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

@@ -24,6 +24,7 @@ import { runPendingJobs, type RunSummary } from './src/application/jobRunner.ts'
 import { deleteMeal, startupRecovery } from './src/application/keyAndMaintenance.ts';
 import type { KeyStatusKind } from './src/application/keySetup.ts';
 import { submitPhoto, type SubmitPhotoInput } from './src/application/submitPhoto.ts';
+import { PROMPT_VERSION } from './src/infrastructure/deepseek/config.ts';
 import { withKeyGate } from './src/application/keyGate.ts';
 import { createAppDeps } from './src/bootstrap/composition.ts';
 import { isInternalBuild, meRows, runInternalOnly, WAVE1_FEATURES, type MeRow } from './src/app/featureFlags.ts';
@@ -40,7 +41,7 @@ import { logger } from './src/infrastructure/logging/logger.ts';
 import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
 import { loadPlanningState, type PlanningState } from './src/infrastructure/persistence/healthRepository.ts';
 import {
-  authorizeJobs, countMealPhotos, countMeals, findMealRecord, listRecordDates, type MealListRow,
+  authorizeJobs, countMealPhotos, countMeals, findMealRecord, listRecordDates, queueMealCorrection, type MealListRow,
 } from './src/infrastructure/persistence/mealRepository.ts';
 
 import type { DashboardState } from './src/features/dashboard/dashboardState.ts';
@@ -343,14 +344,14 @@ function AppContent() {
     case 'records':
       screen = <RecordsScreen date={recordsDate ?? today ?? ''} today={today ?? ''} data={records?.date === recordsDate ? records.data : null}
         loading={!records || records.date !== recordsDate} error={records?.date === recordsDate && records.error} recordDates={records?.dates ?? []} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
-        toUri={deps.files.toUri} onAiKey={() => push({ name: 'aiKey' })} onBack={pop} onReload={() => { void refresh(deps); }} onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}}
+        toUri={deps.files.toUri} onBack={pop} onReload={() => { void refresh(deps); }} onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}}
         onSelectDate={(d) => dispatch({ type: 'replaceTop', route: { name: 'records', date: d } })} onLibrary={() => { void pick('library', 'records'); }} />; break;
     case 'meal': {
       const d = detail?.mealId === route.mealId ? detail : null;
       const path = d?.meal?.photoPath ?? (d?.record?.photo_status === 'local_saved' ? d.record.relative_path : null);
       screen = <MealResultScreen presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} refreshingError={dashboard.kind === 'error'}
         hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
-        photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} features={WAVE1_FEATURES} onBack={pop} onRefresh={() => { void refresh(deps); }}
+        photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
         onAiKey={() => push({ name: 'aiKey' })} onRetake={() => { void pick('camera', 'home'); }}
         onConfirmDelete={async () => {
           try { await deleteMeal(deps, route.mealId); dispatch({ type: 'closeMeal', mealId: route.mealId }); await refresh(deps); return true; }
@@ -366,6 +367,17 @@ function AppContent() {
           });
           await refresh(deps);
           if (requeued) void runQueue(deps, 'manual');
+        }}
+        onCorrect={async (description) => {
+          if (running) throw new Error('正在识别，请稍后再试');
+          await withKeyGate(async () => {
+            const instance = await deps.keys.verifiedInstance();
+            if (!instance) throw new Error('请先在「我的」配置并验证 AI Key');
+            await queueMealCorrection(deps.db, { mealId: route.mealId, jobId: deps.newId(), description,
+              promptVersion: PROMPT_VERSION, now: deps.now(), keyInstanceId: instance });
+          });
+          await refresh(deps);
+          void runQueue(deps, 'manual');
         }} />; break;
     }
     case 'internal':
@@ -378,10 +390,9 @@ function AppContent() {
     case 'exercise': screen = <ExerciseScreen />; break;
     case 'home':
     default:
-      screen = <MoonlightHome state={dashboard} online={online} hasKey={keyState.hasKey} keyReadError={keyState.kind === 'error'} pauseReason={keyState.pauseReason} features={WAVE1_FEATURES}
-        toUri={deps.files.toUri} planning={planning} onPickSource={(source) => pick(source, 'home')} onRecords={() => push({ name: 'records', date: null })}
-        onMe={() => push({ name: 'me' })} onAi={() => push({ name: 'aiInsights' })} onAiKey={() => push({ name: 'aiKey' })} onHealth={() => push({ name: 'health', onboarding: false })}
-        onRefresh={() => { void refresh(deps); }} onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}} />;
+      screen = <MoonlightHome state={dashboard} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
+        toUri={deps.files.toUri} planning={planning} onRecords={() => push({ name: 'records', date: null })}
+        onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}} />;
   }
   return <BackProvider registry={registry}>
     <StatusBar style="dark" />

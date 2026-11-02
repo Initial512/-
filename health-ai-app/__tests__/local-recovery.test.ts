@@ -89,7 +89,7 @@ test('Key 未读取成功不是未设置：独立读取失败和 Dashboard 失�
     assert.equal(keyFailed.value.key.status, 'rejected');
     assert.equal(keyFailed.retry, true);
     assert.deepEqual(homeConditionRows(WAVE1_FEATURES, { hasKey: null, keyPaused: false, todayReportReady: false }), []);
-    const meal = describeMealStatus({ status: 'queued', recognition: NO_RECOGNITION, hasNutrition: false, partial: false, photoAvailable: true, hasKey: null, keyPaused: false });
+    const meal = describeMealStatus({ status: 'queued', recognition: NO_RECOGNITION, hasNutrition: false, photoAvailable: true, hasKey: null, keyPaused: false });
     assert.equal(meal.ai, 'AI 状态暂不可用');
     assert.doesNotMatch(meal.line, /未设置/);
     env.deps.keys.status = status;

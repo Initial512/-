@@ -3,13 +3,11 @@ import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { progress } from '../../domain/dashboard/dashboard.ts';
 import { formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
-import { type FeatureAvailability } from '../../app/featureFlags.ts';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
 import { Card, FadeIn, SectionHeader, colors, tabBarHeight, rootTitleStyle } from '../../ui/oura/index.tsx';
 import { BackgroundWash, EnergyBar, MealBar, NumberText } from '../../ui/oura/Texture.tsx';
 import { MoonlightScene } from '../../ui/moonlight/Surface.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { type PhotoSource } from '../meals/photoSourceFlow.ts';
 import { describeMealStatus, NO_RECOGNITION } from '../meals/mealStatus.ts';
 import type { DashboardState } from './dashboardState.ts';
 
@@ -21,9 +19,9 @@ const ink = colors.text;
 const muted = colors.muted;
 
 /** 首页只呈现现有饮食数据；没有目标或估算时环形轨道保持为空。 */
-export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason, onRecords, onAi, onRefresh, onOpenMeal, toUri, planning }: {
-  state: DashboardState; online: boolean | null; hasKey: boolean | null; keyReadError: boolean; pauseReason: string | null; features: FeatureAvailability;
-  onPickSource: (source: PhotoSource) => void | Promise<void>; onRecords: () => void; onMe: () => void; onAi: () => void; onAiKey: () => void; onHealth: () => void; onRefresh: () => void;
+export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMeal, toUri, planning }: {
+  state: DashboardState; hasKey: boolean | null; pauseReason: string | null;
+  onRecords: () => void;
   onOpenMeal: (id: string) => void; toUri: (path: string) => string; planning: PlanningState | null;
 }) {
   const inset = useSafeAreaInsets();
@@ -45,7 +43,7 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
               <View style={s.flex}>
                 <Text style={s.ringLabel}>{calories.over ? '已超出' : '还可以吃'}</Text>
                 {state.kind === 'loading' ? <ActivityIndicator color={ink} /> : <NumberText style={[s.ringValue, calories.over && { color: colors.calorie }]} value={data?.remaining == null ? null : Math.abs(data.remaining)}><Text style={s.ringUnit}> kcal</Text></NumberText>}
-                <Text style={s.ringHint}>{state.kind === 'error' ? '本机数据读取失败' : !data?.target ? '设置并确认营养目标后查看剩余' : data.incompleteCount ? '有记录待完善，暂不计算剩余' : `参考目标 ${Math.round(data.target.kcal)} kcal · 已摄入 ${Math.round(data.total?.kcal ?? 0)}`}</Text>
+                <Text style={s.ringHint}>{state.kind === 'error' ? '本机数据读取失败' : !data?.target ? '设置并确认营养目标后查看剩余' : data.incompleteCount ? '有记录可重新识别，暂不计算剩余' : `参考目标 ${Math.round(data.target.kcal)} kcal · 已摄入 ${Math.round(data.total?.kcal ?? 0)}`}</Text>
               </View>
             </View>
             <EnergyBar value={data?.remaining == null ? null : progress(data.total?.kcal ?? null, data.target?.kcal)} />
@@ -58,8 +56,8 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
           <View style={s.grid}>
             <Card style={s.metric}>
               <View style={s.mealTotal}><Icon name="flame" color={colors.calorie} size={22} /><NumberText value={data?.total?.kcal} style={s.mealValue}><Text style={s.mealUnit}> kcal</Text></NumberText></View>
-              <Text style={s.metricLabel}>今日各餐{data?.incompleteCount ? ' · 部分估算' : ''}</Text>
-              <View style={s.mealChart}>{periods.map(period => <View key={period.label} style={s.mealColumn} accessible accessibilityLabel={`${period.label} ${!data || period.kcal === null ? '待估算' : `${Math.round(period.kcal)} kcal`}${period.partial ? '，部分估算' : ''}`}>
+              <Text style={s.metricLabel}>今日各餐</Text>
+              <View style={s.mealChart}>{periods.map(period => <View key={period.label} style={s.mealColumn} accessible accessibilityLabel={`${period.label} ${period.kcal === null ? '暂无热量数据' : `${Math.round(period.kcal)} kcal`}`}>
                 <Text style={s.barValue}>{!data || period.kcal === null ? '—' : Math.round(period.kcal)}</Text>
                 <View style={s.barSlot}><MealBar ratio={data ? (period.kcal ?? 0) / maxMealKcal : 0} color={colors.calorie} /></View>
                 <Text style={s.barLabel}>{period.label}</Text>
@@ -73,7 +71,7 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
                 <View style={s.metricTop}><Icon name={(['carbs', 'fat', 'protein'] as const)[i]!} color={tint} size={18} /><Text style={s.metricLabel}>{['碳水', '脂肪', '蛋白质'][i]}</Text></View>
                 <NumberText value={data?.total?.[key]} decimals={1} style={s.metricValue}><Text style={s.nutrientUnit}> g</Text></NumberText>
                 <View style={s.metricTrack}><View style={{ height: 6, borderRadius: 3, backgroundColor: accent, width: `${100 * (balance.progress ?? 0)}%` }} /></View>
-                <Text style={[s.nutrientTarget, balance.over && { color: '#E5533D' }]}>{balance.text.replace(/g$/, ' g')}{data?.incompleteCount ? ' · 部分估算' : ''}</Text>
+                <Text style={[s.nutrientTarget, balance.over && { color: '#E5533D' }]}>{balance.text.replace(/g$/, ' g')}</Text>
               </Card>;
             })}
           </View>
@@ -81,25 +79,18 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
         <FadeIn delay={180} style={s.section}>
           <SectionHeader title={`饮食记录${data ? data.meals.length > 4 ? ' · 最近 4 条' : ` · ${data.meals.length} 条` : ''}`} />
           {data?.meals.length ? <View style={{ gap: 12, marginTop: 14 }}>{data.meals.slice(0, 4).map((meal, index) => {
-            const status = describeMealStatus({ status: meal.status, recognition: meal.recognition ?? NO_RECOGNITION, hasNutrition: !!meal.nutrition, partial: meal.incomplete && !!meal.nutrition, photoAvailable: meal.photoAvailable ?? !!meal.photoPath, hasKey, keyPaused: !!pauseReason });
-            return <Card key={meal.id} onPress={() => onOpenMeal(meal.id)} accessibilityLabel={`查看${index === 0 ? '最近一餐' : '餐食'}，${formatClock(meal.capturedAt, meal.tzOffset)}，${status.line}`} style={s.recent}>
+            const status = describeMealStatus({ status: meal.status, recognition: meal.recognition ?? NO_RECOGNITION, hasNutrition: !!meal.nutrition, photoAvailable: meal.photoAvailable ?? !!meal.photoPath, hasKey, keyPaused: !!pauseReason, jobState: meal.jobState });
+            const time = formatClock(meal.capturedAt, meal.tzOffset);
+            const note = meal.nutrition && status.kind === 'estimated' ? time : `${time} · ${status.line}`;
+            return <Card key={meal.id} onPress={() => onOpenMeal(meal.id)} accessibilityLabel={`查看${index === 0 ? '最近一餐' : '餐食'}，${time}，${status.line}`} style={s.recent}>
               {meal.photoPath ? <MealThumb key={meal.photoPath} uri={toUri(meal.photoPath)} /> : <MealPhotoPlaceholder style={s.thumb} />}
-              <View style={s.flex}><Text numberOfLines={1} style={s.cardTitle}>{meal.names.length && status.counted ? meal.names.join(' · ') : '餐食记录'}</Text><Text style={s.cardNote}>{formatClock(meal.capturedAt, meal.tzOffset)} · {status.line}</Text></View>
+              <View style={s.flex}><Text numberOfLines={1} style={s.cardTitle}>{meal.names.length && (status.counted || status.kind === 'needs_rerecognition') ? meal.names.join(' · ') : '餐食记录'}</Text><Text style={s.cardNote}>{note}</Text></View>
               <Icon name="chevron" color={muted} size={18} />
             </Card>;
           })}</View> : <Card style={s.empty}><Text style={s.cardTitle}>从记录一餐开始</Text><Text style={s.cardNote}>照片和营养估算会保存在这里。</Text></Card>}
           <Pressable accessibilityRole="button" onPress={onRecords} style={s.listAction}>
             <Text style={s.listActionText}>全部记录{data ? ` · 今日共 ${data.meals.length} 条` : ''}</Text><Icon name="chevron" color={muted} size={18} />
           </Pressable>
-        </FadeIn>
-        <FadeIn delay={240} style={s.section}>
-          <SectionHeader title="识别工具" />
-          <Pressable onPress={onAi} accessibilityRole="button" accessibilityLabel="查看 AI 识别结果，工具入口" style={s.listAction}>
-            <Text style={s.listActionText}>查看 AI 识别结果</Text><Icon name="chevron" color={muted} size={18} />
-          </Pressable>
-          {online === false ? <Text style={s.noticeText}>当前离线 · 照片先保存在本机</Text> : null}
-          {state.kind === 'error' ? <Pressable onPress={onRefresh} accessibilityRole="button"><Text style={s.noticeText}>重新读取本机数据</Text></Pressable> : null}
-          {keyReadError && state.kind !== 'error' ? <Pressable onPress={onRefresh} accessibilityRole="button"><Text style={s.noticeText}>重新读取 AI 状态</Text></Pressable> : null}
         </FadeIn>
       </ScrollView>
     </View>

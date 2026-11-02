@@ -21,7 +21,7 @@ export function DietSummary({ data, hour }: { data: DashboardData; hour: number 
   const sum = energy.reduce((a, b) => a + b, 0);
   let offset = 0;
   return <Card style={s.card}>
-    <View style={s.total}><View style={{ flex: 1 }}><NumberText value={data.total?.kcal} grouped style={s.number}><Text style={s.unit}> kcal</Text></NumberText><Text style={s.note}>热量摄入{data.incompleteCount ? ' · 部分估算' : ''}</Text><Text style={s.target}>{data.target ? `参考目标 ${Math.round(data.target.kcal)} kcal` : '营养目标未设置'}</Text></View>
+    <View style={s.total}><View style={{ flex: 1 }}><NumberText value={data.total?.kcal} grouped style={s.number}><Text style={s.unit}> kcal</Text></NumberText><Text style={s.note}>热量摄入</Text><Text style={s.target}>{data.target ? `参考目标 ${Math.round(data.target.kcal)} kcal` : '营养目标未设置'}</Text></View>
       <View accessible accessibilityLabel={`宏量营养素供能占比，${sum ? macros.map((m,i) => `${m.label} ${Math.round(100 * energy[i]! / sum)}%`).join('，') : '暂无估算'}`}>
         <Svg width={72} height={72} viewBox="0 0 72 72"><Circle cx={36} cy={36} r={27} stroke={colors.blue} strokeOpacity={0.12} strokeWidth={6} strokeLinecap="round" fill="none" />
           {sum > 0 ? macros.map((m,i) => { const length = energy[i]! / sum * 169.65; const start = offset; offset += length; return length > 0 ? <AnimatedCircle key={m.key} cx={36} cy={36} r={27} stroke={m.color} strokeWidth={6} strokeLinecap="round" fill="none" strokeDasharray={reveal.interpolate({ inputRange: [0, 1], outputRange: [`0 169.65`, `${Math.max(0, length - 6)} ${169.65 - Math.max(0, length - 6)}`] })} strokeDashoffset={-start} rotation={-90} origin="36,36" /> : null; }) : null}

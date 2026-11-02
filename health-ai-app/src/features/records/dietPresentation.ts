@@ -19,7 +19,7 @@ export function mealCalories(meals: DashboardMeal[]) {
   return (['早餐', '午餐', '晚餐', '加餐'] as const).map(label => {
     const rows = meals.filter(m => mealPeriod(formatClock(m.capturedAt, m.tzOffset)) === label);
     const known = rows.filter(m => m.nutrition !== null);
-    return { label, kcal: rows.length && !known.length ? null : known.reduce((sum, m) => sum + m.nutrition!.kcal, 0), partial: rows.some(m => m.incomplete) };
+    return { label, kcal: rows.length && known.length !== rows.length ? null : known.reduce((sum, m) => sum + m.nutrition!.kcal, 0) };
   });
 }
 
@@ -27,7 +27,7 @@ export function mealCalories(meals: DashboardMeal[]) {
 export function dietInsight(data: DashboardData, hour: number | null): string {
   if (!data.meals.length) return '今天还没有餐食记录，记录后可回顾各餐摄入。';
   if (!data.target) return `已记录 ${data.meals.length} 餐，设置并确认目标后可查看摄入与目标的差额。`;
-  if (!data.total || data.incompleteCount) return `已记录 ${data.meals.length} 餐，部分营养待完善，暂不比较目标。`;
+  if (!data.total || data.incompleteCount) return `已记录 ${data.meals.length} 餐，有记录可重新识别，暂不比较目标。`;
   const { total, target } = data;
   const kcal = nutrientBalance(total.kcal, target.kcal, 'kcal');
   if (kcal.over) return `热量已${kcal.text}，先回顾各餐份量与记录是否完整。`;

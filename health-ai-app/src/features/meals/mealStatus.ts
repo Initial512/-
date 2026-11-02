@@ -4,7 +4,7 @@
  * 规则（DESIGN v0.6 数据契约、IA §5、VISUAL_SPEC §7）：
  * - 任务 completed 只表示 AI 请求技术上完成，不等于识别可靠，更不等于已有营养值。
  * - 模型标了 unreliable_image：写「无法可靠识别」，不写「食物已识别」，不计入。
- * - 没有可靠营养快照：写「待估算」，不写 0。
+ * - 旧记录没有可靠营养快照：提示可以重新识别，不写 0。
  * - 等待、识别中、重试、失败、需要确认：都「暂不计入」。
  */
 import { NO_RECOGNITION, summarizeRecognition, type RecognitionQuality, type RecognitionSummary } from '../../infrastructure/deepseek/foodRecognition.ts';
@@ -12,8 +12,8 @@ import { NO_RECOGNITION, summarizeRecognition, type RecognitionQuality, type Rec
 export { NO_RECOGNITION, summarizeRecognition, type RecognitionQuality, type RecognitionSummary };
 
 export type MealStatusKind =
-  | 'no_key' | 'paused' | 'queued' | 'processing' | 'retry_wait' | 'failed' | 'needs_confirmation'
-  | 'estimated' | 'partial' | 'recognized' | 'no_food' | 'unreliable' | 'invalid' | 'cancelled';
+  | 'no_key' | 'paused' | 'queued' | 'processing' | 'retry_wait' | 'failed'
+  | 'estimated' | 'needs_rerecognition' | 'no_food' | 'unreliable' | 'invalid' | 'cancelled';
 
 export interface MealStatusInput {
   /** meals.status（M0 起镜像任务状态） */
@@ -21,11 +21,11 @@ export interface MealStatusInput {
   recognition: RecognitionSummary;
   /** 有可靠营养快照（已经过 aggregateDashboard 的校验） */
   hasNutrition: boolean;
-  /** 有快照但还有食物项没计入 */
-  partial: boolean;
   photoAvailable: boolean;
   hasKey: boolean | null;
   keyPaused: boolean;
+  /** 最新 AI 任务状态；餐食有旧快照时它可能与 meals.status 不同。 */
+  jobState?: string | null;
 }
 
 export interface MealStatusView {
@@ -61,19 +61,23 @@ export function describeMealStatus(i: MealStatusInput): MealStatusView {
     case 'processing': return view('processing', '正在识别', '正在识别', `照片已保存 · ${NOT_COUNTED}`, '照片已保存 · 正在识别');
     case 'retry_wait': return view('retry_wait', '等待重试', '等待重试', `照片已保存 · ${NOT_COUNTED}`, '照片已保存 · 等待重试');
     case 'failed_final': return view('failed', '识别未完成', '识别未完成', '照片已保留', '识别未完成 · 照片已保留');
-    case 'needs_confirmation': return view('needs_confirmation', 'AI 已完成', '需要确认', '暂不计入', '需要确认 · 暂不计入');
+    case 'needs_confirmation': return view('needs_rerecognition', 'AI 已完成', '可重新识别', '重新识别即可补齐这条旧记录', '可重新识别');
     case 'cancelled': return view('cancelled', '已删除', '已删除', '这条记录已删除', '已删除');
     case 'completed': break;
     default: return view('queued', '等待识别', '等待识别', `照片已保存 · ${NOT_COUNTED}`, '照片已保存 · 等待识别');
   }
   // completed：营养快照由 aggregateDashboard 校验后才会出现，与今日合计同一来源。
-  if (i.hasNutrition) return i.partial
-    ? view('partial', 'AI 已完成', null, '部分估算 · 还有食物没计入', '部分估算', true)
-    : view('estimated', 'AI 已完成', null, '已估算摄入', '已估算', true);
+  if (i.hasNutrition && ['queued', 'processing', 'retry_wait'].includes(i.jobState ?? '')) {
+    return view('processing', '正在重新识别', null, '当前估算仍保留', '正在重新识别', true);
+  }
+  if (i.hasNutrition && i.jobState === 'failed_final') {
+    return view('failed', '重新识别未完成', null, '已保留原估算', '重新识别未完成 · 已保留原估算', true);
+  }
+  if (i.hasNutrition) return view('estimated', 'AI 已完成', null, '已估算摄入', '已估算', true);
   if (i.recognition.quality === 'unreliable') return view('unreliable', 'AI 已完成', '无法可靠识别', '这张照片不足以估算 · 不计入今日估算', '无法可靠识别 · 不计入');
   if (i.recognition.quality !== 'reliable') return view('invalid', 'AI 已完成', '识别结果不可用', '没有可靠的食物线索 · 不计入今日估算', '识别结果不可用 · 不计入');
   if (i.recognition.candidateCount === 0) return view('no_food', 'AI 已完成', '没有识别出食物', '照片里没有可靠的食物线索 · 不计入今日估算', '没有识别出食物 · 不计入');
-  return view('recognized', 'AI 已完成', '待估算', '营养待完善', '食物已识别 · 待估算');
+  return view('needs_rerecognition', 'AI 已完成', '可重新识别', '这条旧记录没有营养数据', '可重新识别');
 }
 
 /** 重拍入口：不可靠或照片丢失时给「重拍」，重拍新建一条记录。 */

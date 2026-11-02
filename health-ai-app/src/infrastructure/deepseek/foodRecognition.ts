@@ -14,6 +14,11 @@ export interface FoodItemCandidate {
   preparation: string;
   possible_hidden_ingredients: string[];
   needs_user_confirmation: boolean;
+  /** v2 estimates; historical v1 rows remain readable with null nutrient values. */
+  kcal: number | null;
+  protein_g: number | null;
+  fat_g: number | null;
+  carbs_g: number | null;
 }
 
 export interface FoodRecognition {
@@ -31,6 +36,7 @@ const MAX_ITEMS = 20;
 const MAX_STR = 200;
 const MAX_LIST = 10;
 const MAX_PORTION_G = 5000;
+const MAX_KCAL_PER_G = 12;
 
 class ValidationError extends Error {}
 
@@ -51,11 +57,26 @@ function bool(v: unknown, path: string): boolean {
   return v;
 }
 
-function grams(v: unknown, path: string): number {
+function bounded(v: unknown, path: string, min: number, max: number): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) fail(path, '应为有限数字');
-  if (v <= 0) fail(path, '应为正数');
-  if (v > MAX_PORTION_G) fail(path, `超过 ${MAX_PORTION_G}g 上限`);
-  return v;
+  if (v < min) fail(path, `不能小于 ${min}`);
+  return Math.min(max, v);
+}
+
+function nutrition(o: Record<string, unknown>, path: string, portion: number) {
+  const keys = ['kcal', 'protein_g', 'fat_g', 'carbs_g'] as const;
+  const supplied = keys.filter((key) => o[key] !== undefined && o[key] !== null);
+  if (!supplied.length) return { kcal: null, protein_g: null, fat_g: null, carbs_g: null };
+  if (supplied.length !== keys.length) fail(path, '营养字段必须同时提供 kcal、protein_g、fat_g、carbs_g');
+  const kcal = bounded(o.kcal, `${path}.kcal`, 0, portion * MAX_KCAL_PER_G);
+  const macros = {
+    protein_g: bounded(o.protein_g, `${path}.protein_g`, 0, portion),
+    fat_g: bounded(o.fat_g, `${path}.fat_g`, 0, portion),
+    carbs_g: bounded(o.carbs_g, `${path}.carbs_g`, 0, portion),
+  };
+  const total = macros.protein_g + macros.fat_g + macros.carbs_g;
+  const scale = total > portion && total > 0 ? portion / total : 1;
+  return { kcal, protein_g: macros.protein_g * scale, fat_g: macros.fat_g * scale, carbs_g: macros.carbs_g * scale };
 }
 
 function strList(v: unknown, path: string): string[] {
@@ -67,10 +88,11 @@ function strList(v: unknown, path: string): string[] {
 function item(v: unknown, path: string): FoodItemCandidate {
   if (!v || typeof v !== 'object' || Array.isArray(v)) fail(path, '应为对象');
   const o = v as Record<string, unknown>;
-  const est = grams(o.estimated_portion_g, `${path}.estimated_portion_g`);
-  const lo = grams(o.portion_lower_g, `${path}.portion_lower_g`);
-  const hi = grams(o.portion_upper_g, `${path}.portion_upper_g`);
+  const est = bounded(o.estimated_portion_g, `${path}.estimated_portion_g`, 1, MAX_PORTION_G);
+  const lo = bounded(o.portion_lower_g, `${path}.portion_lower_g`, 1, MAX_PORTION_G);
+  const hi = bounded(o.portion_upper_g, `${path}.portion_upper_g`, 1, MAX_PORTION_G);
   if (!(lo <= est && est <= hi)) fail(path, '需满足 lower <= estimate <= upper');
+  const nutrients = nutrition(o, path, est);
   return {
     display_name: str(o.display_name, `${path}.display_name`, false),
     visual_evidence: str(o.visual_evidence, `${path}.visual_evidence`),
@@ -80,6 +102,7 @@ function item(v: unknown, path: string): FoodItemCandidate {
     preparation: str(o.preparation, `${path}.preparation`),
     possible_hidden_ingredients: strList(o.possible_hidden_ingredients, `${path}.possible_hidden_ingredients`),
     needs_user_confirmation: bool(o.needs_user_confirmation, `${path}.needs_user_confirmation`),
+    ...nutrients,
   };
 }
 

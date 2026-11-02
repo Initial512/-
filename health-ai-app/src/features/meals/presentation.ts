@@ -4,13 +4,12 @@ import { parseFoodRecognition } from '../../infrastructure/deepseek/foodRecognit
 import type { MealListRow } from '../../infrastructure/persistence/mealRepository.ts';
 
 export function recognitionFromRow(row?: MealListRow | null) {
-  if (!row?.result_json || row.job_state !== 'completed') return null;
+  if (!row?.result_json) return null;
   const parsed = parseFoodRecognition(row.result_json);
   return parsed.ok ? parsed.value : null;
 }
 export function estimateText(n: Nutrients | null | undefined) {
-  return n ? { value: `约 ${Math.round(n.kcal)}`, unit: 'kcal', range: `估算范围 ${Math.round(n.low)}–${Math.round(n.high)} kcal` }
-    : { value: '待估算', unit: '', range: '营养待完善' };
+  return n ? { value: `约 ${Math.round(n.kcal)}`, unit: 'kcal' } : { value: '可重新识别', unit: '' };
 }
 /**
  * F-01（W1-01）：原 statusText(status, hasNutrition) 把任务 completed 一律写成「食物已识别」，不看图片是否可靠。

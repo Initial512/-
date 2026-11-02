@@ -1,6 +1,6 @@
 /**
  * R1 饮食记录（W1-06）的纯展示模型：每行的状态文字、待处理筛选、一天的小结。
- * 只读已有数据；未知营养写「待估算」，部分估算不叫完整摄入。
+ * 只读已有数据；旧记录缺营养时提示可重新识别，不写 0。
  */
 import type { DashboardData, DashboardMeal } from '../../domain/dashboard/dashboard.ts';
 import { formatClock, timeSourceLabel } from '../../domain/time/display.ts';
@@ -21,7 +21,7 @@ export function buildRecordRows(meals: DashboardMeal[], ctx: { hasKey: boolean |
     time: formatClock(m.capturedAt, m.tzOffset),
     timeSource: timeSourceLabel(m.captureSource),
     status: describeMealStatus({ status: m.status, recognition: m.recognition ?? NO_RECOGNITION, hasNutrition: !!m.nutrition,
-      partial: m.incomplete && !!m.nutrition, photoAvailable: m.photoAvailable ?? !!m.photoPath, hasKey: ctx.hasKey, keyPaused: ctx.keyPaused }),
+      photoAvailable: m.photoAvailable ?? !!m.photoPath, hasKey: ctx.hasKey, keyPaused: ctx.keyPaused, jobState: m.jobState }),
     photoPath: m.photoPath,
     names: m.names,
   }));
@@ -35,9 +35,9 @@ export function pendingRows(rows: RecordRow[]): RecordRow[] {
 export function daySummary(data: DashboardData | null): string {
   if (!data || !data.meals.length) return '没有记录';
   const n = `${data.meals.length} 条`;
-  if (!data.total) return `${n} · 营养待估算`;
+  if (!data.total) return `${n} · 可重新识别`;
   const kcal = `约 ${Math.round(data.total.kcal)} kcal`;
-  return data.incompleteCount ? `${n} · 部分估算 · ${kcal}` : `${n} · ${kcal}`;
+  return data.incompleteCount ? `${n} · 可重新识别 · ${kcal}` : `${n} · ${kcal}`;
 }
 
 /** 只按显示的本地记录时间分组；不写回 mealType，也不改变统计日。 */

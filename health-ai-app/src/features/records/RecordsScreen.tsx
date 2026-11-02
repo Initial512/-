@@ -14,9 +14,9 @@ import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { buildRecordRows, pendingRows, mealPeriod } from './recordsModel.ts';
 
 /** R1 饮食记录整页 + R2 选日期（W1-06）。按统计日列出；以后的日期不能点；相册补记在这里。 */
-export function RecordsScreen({ date, today, data, loading, error, recordDates, hasKey, keyPaused, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload, onAiKey }: {
+export function RecordsScreen({ date, today, data, loading, error, recordDates, hasKey, keyPaused, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload }: {
   date: string; today: string; data: DashboardData | null; loading: boolean; error: boolean; recordDates: string[]; hasKey: boolean | null; keyPaused: boolean;
-  toUri: (path: string) => string; onSelectDate: (date: string) => void; onOpenMeal: (id: string) => void; onLibrary: () => void; onBack: () => void; onReload: () => void; onAiKey?: () => void;
+  toUri: (path: string) => string; onSelectDate: (date: string) => void; onOpenMeal: (id: string) => void; onLibrary: () => void; onBack: () => void; onReload: () => void;
 }) {
   const { colors } = useMoonlight();
   const [filter, setFilter] = useState<'all' | 'pending'>('all');
@@ -55,21 +55,20 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
         const complete = meals.every(m => !!m?.nutrition);
         const kcal = meals.reduce((sum, m) => sum + (m?.nutrition?.kcal ?? 0), 0);
         return <Card key={period} style={{ padding: 20 }}>
-          <View style={s.dayHeader}><Text style={[body, { fontWeight: '700' }]}>{period}</Text><Text style={[note, { color: orea.calorie }]}>{complete ? `${Math.round(kcal)} kcal` : '待完善'}</Text></View>
-          {group.map((r,i) => <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.time}，${r.status.line}，查看餐食详情`} onPress={() => onOpenMeal(r.id)}
+          <View style={s.dayHeader}><Text style={[body, { fontWeight: '700' }]}>{period}</Text><Text style={[note, { color: orea.calorie }]}>{complete ? `${Math.round(kcal)} kcal` : '— kcal'}</Text></View>
+          {group.map((r,i) => { const meal = meals[i]; const calories = meal?.nutrition ? `${Math.round(meal.nutrition.kcal)} kcal` : '—';
+            return <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.time}，${calories}，查看餐食详情`} onPress={() => onOpenMeal(r.id)}
             style={({ pressed }) => [s.row, { borderColor: colors.rule, borderBottomWidth: i === group.length - 1 ? 0 : StyleSheet.hairlineWidth, opacity: pressed ? 0.65 : 1 }]}>
             {r.photoPath ? <MealImage uri={toUri(r.photoPath)} /> : <MealPhotoPlaceholder />}
             <View style={{ flex: 1 }}><Text numberOfLines={2} style={[body, { fontSize: 15, fontWeight: '600' }]}>{insightTitle(r.status, r.names, data?.meals.find(m => m.id === r.id)?.recognition?.quality ?? 'none')}</Text>
-              <Text style={[note, { fontSize: 12 }]}>{r.time}{r.timeSource.warn ? ` · ${r.timeSource.label}` : ''}{!r.status.counted ? ` · ${r.status.line}` : ''}</Text>
+              <Text style={[note, { fontSize: 12 }]}>{r.time}</Text>
             </View>
-            <Text style={[body, { fontSize: 14, fontWeight: '700' }]}>{meals[i]?.nutrition ? `${Math.round(meals[i]!.nutrition!.kcal)} kcal` : '待估算'}</Text>
-          </Pressable>)}
+            <Text style={[body, { fontSize: 14, fontWeight: '700' }]}>{calories}</Text>
+          </Pressable>; })}
         </Card>;
       })}
       {!shown.length ? <Text style={note}>这一天没有待处理的记录。</Text> : null}
     </View> : null}
-    {onAiKey ? <PillButton label="AI 与 Key 设置" onPress={onAiKey} /> : null}
-    {pending.length ? <Text style={note}>正在识别和需要确认的，不算进今日估算</Text> : null}
     {/* 每次打开都从当前选中的日期开始（key 变化即重新开始）；关掉不换日期 */}
     {date && today ? <DatePickerSheet key={picker ? `open-${date}` : 'closed'} visible={picker} selected={date} today={today} recordDates={hasRecord} onClose={() => setPicker(false)}
       onPick={(d) => { setPicker(false); onSelectDate(d); }} /> : null}
