@@ -1,4 +1,4 @@
-import { emptyProfileDetails, ageOn, localDateKey, validBirthDate, effectiveProfile, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
+import { emptyProfileDetails, ageOn, localDateKey, effectiveProfile, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { ProfileWizardStep, PROFILE_STEPS } from './ProfileWizardStep.tsx';
 import { OnboardingButton, OnboardingPressable, OnboardingScaffold, ui } from './OnboardingUI.tsx';
 import { NumberText } from '../../ui/oura/Texture.tsx';
@@ -10,7 +10,7 @@ import { useBackInterceptor } from '../../app/navigation/BackContext.tsx';
 import { Callout, Panel, PillButton } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { assessHealth, emptyHealthInput, parseHealthNumber, type HealthErrors, type HealthInput } from '../../domain/health/nutritionPlan.ts';
+import { assessHealth, emptyHealthInput, type HealthErrors, type HealthInput } from '../../domain/health/nutritionPlan.ts';
 import { confirmNutritionPlan, estimateFromPlan, loadPlanningState, PlanningError, prepareNutritionPlan, saveHealthProfile, skipHealthOnboarding,
   type PlanningState, type StoredPlan } from '../../infrastructure/persistence/healthRepository.ts';
 import type { SqlDatabase } from '../../infrastructure/persistence/sqlDatabase.ts';
@@ -52,8 +52,6 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
   const [numbers, setNumbers] = useState<ProfileNumbers>({ age: '', heightCm: '', weightKg: '', bodyFat: '' });
   const [draftRevision,setDraftRevision]=useState<number|null>(null);
   const [details, setDetails] = useState<ProfileDetails>(emptyProfileDetails);
-  const [birth, setBirth] = useState('');
-  const [ageOnly, setAgeOnly] = useState(false);
   const [step, setStep] = useState(Math.max(0,Math.min(4,initialStep ?? 0)));
   const [historyOpen,setHistoryOpen]=useState(false);
   const [methodOpen,setMethodOpen]=useState(false);
@@ -71,9 +69,9 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<StoredPlan | null>(null);
   const fill = useCallback((data: HealthInput, extra: ProfileDetails = emptyProfileDetails(), revision: number|null = null) => {
-    setDraftRevision(revision); setInput(data); setDetails(extra); setBirth(extra.birthDate ?? ''); setAgeOnly(!extra.birthDate && data.age !== null);
-    setNumbers({ age: data.age?.toString() ?? '', heightCm: data.heightCm?.toString() ?? '', weightKg: data.weightKg?.toString() ?? '', bodyFat: extra.measuredBodyFatPercent?.toString() ?? '' });
-  }, []);
+    setDraftRevision(revision); setInput({...data,healthScope:'general'}); setDetails({...extra,birthDate:null,measuredBodyFatPercent:null});
+    setNumbers({ age: (extra.birthDate ? ageOn(extra.birthDate,localDateKey(now())) : data.age)?.toString() ?? '', heightCm: data.heightCm?.toString() ?? '', weightKg: data.weightKg?.toString() ?? '', bodyFat: '' });
+  }, [now]);
   const reload = useCallback(async () => {
     const data = await loadPlanningState(db, now()); setState(data); fill(data.profile?.input ?? emptyHealthInput(), data.profile?.details, data.profile?.revision ?? null); return data;
   }, [db, now, fill]);
@@ -121,11 +119,8 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
   };
   const save = async (calculate: boolean) => {
     Keyboard.dismiss();
-    const data = effectiveProfile(input,numbers,birth,ageOnly,now());
-    if (!ageOnly && birth && (!validBirthDate(birth,localDateKey(now())) || ageOn(birth,localDateKey(now()))!>120)) { setStep(1); setMessage('请核对出生日期，不能晚于今天且年龄不能超过120岁。'); return; }
-    const fat=parseHealthNumber(numbers.bodyFat);
-    if (fat!==null && (!Number.isFinite(fat)||fat<0||fat>100)) { setStep(2); setMessage('测量体脂率需为0–100之间的数值，或留空。'); return; }
-    const extra:ProfileDetails={...details,birthDate:ageOnly?null:birth||null,measuredBodyFatPercent:fat};
+    const data = effectiveProfile(input,numbers,'',true,now());
+    const extra:ProfileDetails={...details,birthDate:null,measuredBodyFatPercent:null};
     const assessment = assessHealth(data); setErrors(assessment.errors);
     if (assessment.kind === 'invalid') { setStep(assessment.errors.age ? 1 : 2); setMessage('请修正标出的输入错误。'); return; }
     if (calculate && assessment.kind !== 'eligible') { setMessage(assessment.reasons.join('\n')); return; }
@@ -141,7 +136,7 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
     });
   };
   const assessment = state?.profile ? assessHealth(state.profile.input) : null;
-  const draftAssessment=assessHealth(effectiveProfile(input,numbers,birth,ageOnly,now()));
+  const draftAssessment=assessHealth(effectiveProfile(input,numbers,'',true,now()));
   const ageChanged=!!state?.profile?.details?.birthDate && ageOn(state.profile.details.birthDate,localDateKey(now()))!==state.profile.input.age;
   const nextStep=()=>{Keyboard.dismiss();setMessage(null);setErrors({});setStep(Math.min(4,step+1));};
   let estimate = null;
@@ -159,12 +154,12 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
           <View style={{height:5,borderRadius:3,backgroundColor:step===index?orea.blue:index<step?'#A8C9F5':'#DFE7F0'}}/>
         </OnboardingPressable>)}
       </View> : undefined} onBack={back} backLabel={onboarding && !state?.profile && mode === 'edit' && step === 0 ? '稍后建档，返回' : '返回上一页'}>
-    <Text style={muted}>{mode==='edit' ? ['资料仅保存在本机，目标由你确认后生效。','用于按年龄选择适用的估算范围。','用于计算 BMI 和估算静息能量。','用于估算每日活动消耗。','先预览参考目标，再由你确认启用。'][step] : '目标由你确认后生效，28 天后复核。'}</Text>
+    <Text style={muted}>{mode==='edit' ? ['资料仅保存在本机，目标由你确认后生效。','用于按年龄选择适用的估算范围。','用于估算静息能量。','用于估算每日活动消耗。','先预览参考目标，再由你确认启用。'][step] : '目标由你确认后生效，28 天后复核。'}</Text>
     {message ? <View accessibilityLiveRegion="polite"><Callout tone="warn" body={message} /></View> : null}
     {!state ? <View style={s.stack}>{!message ? <ActivityIndicator /> : null}<HealthAction label="重试读取" onPress={() => { void perform(async () => { const data = await reload(); setMode(data.profile && initialStep === undefined ? 'overview' : 'edit'); }); }} disabled={busy} /></View> : null}
     {state && mode === 'edit' ? <>
       <Animated.View style={{opacity:phase}}><ProfileWizardStep step={step} input={input} setInput={setInput} numbers={numbers} setNumbers={setNumbers}
-        birth={birth} setBirth={setBirth} ageOnly={ageOnly} setAgeOnly={setAgeOnly} details={details} setDetails={setDetails} now={now()} disabled={busy}/></Animated.View>
+        details={details} setDetails={setDetails} disabled={busy}/></Animated.View>
       {step===4 && draftAssessment.kind!=='eligible'?<Text style={muted}>{draftAssessment.reasons[0]} · 仍可保存可用资料。</Text>:null}
       {Object.values(errors).map((error,index)=><Text key={index} accessibilityRole="alert" style={muted}>{error}</Text>)}
     </> : null}

@@ -45,7 +45,8 @@ export function bodyMetrics(input: Pick<HealthInput,'heightCm'|'weightKg'|'age'|
 export interface ProfileNumbers { age: string; heightCm: string; weightKg: string; bodyFat: string }
 export function effectiveProfile(input: HealthInput, numbers: ProfileNumbers, birth: string, ageOnly: boolean, now: number): HealthInput {
   const age=ageOnly ? parseHealthNumber(numbers.age) : birth ? ageOn(birth,localDateKey(now)) : null;
-  return { ...input, age:age===0?null:age, heightCm:parseHeightInput(numbers.heightCm, input.heightCm), weightKg:parseWeightInput(numbers.weightKg, input.weightKg) };
+  // Only a birthday-derived newborn age is missing; explicit zero must reach integer-range validation.
+  return { ...input, age:!ageOnly && age===0?null:age, heightCm:parseHeightInput(numbers.heightCm, input.heightCm), weightKg:parseWeightInput(numbers.weightKg, input.weightKg) };
 }
 
 /** Keep untouched legacy precision; round only a user-supplied height draft. */

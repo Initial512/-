@@ -84,11 +84,37 @@ test('运动次数不直接改变能量活动系数；生日后未重新保存�
     const unchanged=assessHealth(INPUT);assert.equal(unchanged.kind,'eligible');if(unchanged.kind==='eligible')assert.equal(unchanged.estimate.activityFactor,1.6);
   }finally{env.cleanup();}
 });
-test('UI接线：五步骤、原生spinner和键盘替代、摘要跳转、原确认API均保留',()=>{
+test('UI接线：五步骤、仅年龄刻度尺、精简身体步骤与原确认API',()=>{
   const wizard=read('src/features/health/ProfileWizardStep.tsx');const screen=read('src/features/health/HealthProfileScreen.tsx');
-  for(const title of ['先来认识你','你的出生日期是？','了解你的身体','你平时运动多吗？','你的健康目标'])assert.ok(wizard.includes(title));
-  assert.match(wizard,/display:'spinner'/);assert.match(wizard,/maximumDate:new Date\(now\)/);assert.match(wizard,/event.type==='set'/);assert.match(wizard,/YYYY-MM-DD/);
+  for(const title of ['先来认识你','你的年龄是？','了解你的身体','你平时运动多吗？','你的健康目标'])assert.ok(wizard.includes(title));
+  assert.match(wizard,/<BodyRuler label="年龄" unit="岁" step=\{1\} min=\{1\} max=\{120\} defaultValue=\{30\} integerOnly/);
+  for(const removed of ['DateTimePicker','出生日期','YYYY-MM-DD','改为填写','先确认身体指标','查看适用范围','BMI','实际测量体脂率','<Sheet'])assert.ok(!wizard.includes(removed),removed);
+  assert.match(screen,/setInput\(\{\.\.\.data,healthScope:'general'\}\)/);
+  assert.match(screen,/const extra:ProfileDetails=\{\.\.\.details,birthDate:null,measuredBodyFatPercent:null\}/);
   assert.match(screen,/setStep\(step-1\)/);assert.match(screen,/footer=\{footer\}/);assert.match(screen,/confirmNutritionPlan\(db, preview.id, now\(\)\)/);
   assert.match(read('src/features/me/StaticScreens.tsx'),/<ProfileSummary/);assert.match(read('App.tsx'),/initialStep=\{route.step\}/);
   assert.doesNotMatch(wizard,/DeepSeekChat|runPendingJobs|fetch\(/);
+});
+
+
+test('仅年龄档案沿用现有结构保存，生日和体脂留空、默认普通成人，确认前不启用目标',async()=>{
+  const env=await makeEnv();try{
+    const input=effectiveProfile({...emptyHealthInput(),sex:'male',activity:'moderate',healthScope:'general'},
+      {age:'30',heightCm:'180',weightKg:'80',bodyFat:''},'',true,NOW);
+    const profile=await saveHealthProfile(env.deps.db,input,null,NOW,emptyProfileDetails());
+    await prepareNutritionPlan(env.deps.db,'age-only',profile.revision,NOW);
+    const state=await loadPlanningState(env.deps.db,NOW);
+    assert.equal(state.profile?.input.age,30);assert.equal(state.profile?.input.healthScope,'general');
+    assert.equal(state.profile?.details?.birthDate,null);assert.equal(state.profile?.details?.measuredBodyFatPercent,null);
+    assert.equal(state.current,null);assert.equal(state.draft?.id,'age-only');assert.equal(env.calls.length,0);
+    assert.deepEqual(MIGRATIONS.map(m=>m.version),[1,2,3,4]);
+  }finally{env.cleanup();}
+});
+test('年龄沿用1–120整数校验，空值可存档，非法值不被身高取整逻辑接受',()=>{
+  for(const age of [1,19,30,64,120])assert.equal(assessHealth({...INPUT,age}).errors.age,undefined);
+  for(const raw of ['0','0.5','30.5','121','1e2','-1']){
+    const input=effectiveProfile(INPUT,{age:raw,heightCm:'180',weightKg:'80',bodyFat:''},'',true,NOW);
+    assert.ok(assessHealth(input).errors.age,raw);
+  }
+  assert.equal(effectiveProfile(INPUT,{age:'',heightCm:'180',weightKg:'80',bodyFat:''},'',true,NOW).age,null);
 });

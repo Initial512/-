@@ -4,7 +4,7 @@ import { clampRulerValue, formatBodyMeasurement, formatRulerLabel, isRulerLabelV
 import { parseHeightInput, parseWeightInput, effectiveProfile } from '../src/domain/health/profileDetails.ts';
 import { assessHealth, parseHealthNumber, type HealthInput } from '../src/domain/health/nutritionPlan.ts';
 
-for (const [name, min, max, step] of [['height', 100, 250, 1], ['weight', 25, 350, 0.5]] as const) {
+for (const [name, min, max, step] of [['age', 1, 120, 1], ['height', 100, 250, 1], ['weight', 25, 350, 0.5]] as const) {
   test(`${name}: ruler boundaries, overscroll, non-finite and decimal round trips`, () => {
     assert.equal(clampRulerValue(min - 1, min, max), min);
     assert.equal(clampRulerValue(max + 1, min, max), max);

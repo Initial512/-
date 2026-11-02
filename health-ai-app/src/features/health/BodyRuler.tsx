@@ -8,9 +8,9 @@ import { colors } from '../../ui/oura/index.tsx';
 import { ui } from './OnboardingUI.tsx';
 import { clampRulerValue, formatBodyMeasurement, formatRulerLabel, isRulerLabelVisible, RULER_SPACING, rulerOffsetToValue, rulerValueToOffset } from './rulerMath.ts';
 
-/** Height uses whole cm; weight uses 0.5 kg steps. */
-export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, disabled = false }: {
-  label: string; unit: string; min: number; max: number; value: string; onChange: (text: string) => void; step?: 1 | 0.5; disabled?: boolean;
+/** Height and age use whole steps; weight uses 0.5 kg steps. */
+export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, disabled = false, defaultValue = min === 100 ? 170 : 70, integerOnly = false }: {
+  label: string; unit: string; min: number; max: number; value: string; onChange: (text: string) => void; step?: 1 | 0.5; disabled?: boolean; defaultValue?: number; integerOnly?: boolean;
 }) {
   const { colors: theme, numberFontLoaded } = useMoonlight();
   const fadeId = useId().replace(/:/g, '');
@@ -26,8 +26,8 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
   const groupWidth = subdivisions * RULER_SPACING;
   const [width, setWidth] = useState(280);
   const parsed = parseHealthNumber(value);
-  const current = parsed !== null && Number.isFinite(parsed) ? clampRulerValue(Math.round(parsed / step) * step, min, max) : min === 100 ? 170 : 70;
-  const displayValue = editing ? measurementDraft : value && parsed !== null && Number.isFinite(parsed) && parsed >= min && parsed <= max ? current.toFixed(step === 1 ? 0 : 1) : value;
+  const current = parsed !== null && Number.isFinite(parsed) ? clampRulerValue(Math.round(parsed / step) * step, min, max) : defaultValue;
+  const displayValue = editing ? measurementDraft : value && parsed !== null && Number.isFinite(parsed) && parsed >= min && parsed <= max && (!integerOnly || Number.isInteger(parsed)) ? current.toFixed(step === 1 ? 0 : 1) : value;
   const interacting = useRef(false);
   const [windowStart, setWindowStart] = useState(0);
   const emitted = useRef<string | null>(null);
@@ -46,13 +46,16 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
   }, [current, min, max, width, value, step, groupWidth]);
   const change = (next: number) => { const text = String(next); emitted.current = text; onChange(text); };
   // Each minor tick is exactly one step; height labels appear every 5 cm.
-  const count = (max - min) / group;
+  const count = Math.ceil((max - min) / group);
   const visibleCount = Math.min(count - windowStart, Math.ceil(width / groupWidth) + 5);
+  const labelStart = Math.ceil((min + windowStart * group) / group) * group;
   const labels = Array.from({ length: visibleCount + 1 }, (_, i) => ({
-    text: formatRulerLabel(min + (windowStart + i) * group),
-    x: i * groupWidth,
-  }));
-  const gesture = () => { interacting.current = true; };
+    value: labelStart + i * group,
+    text: formatRulerLabel(labelStart + i * group),
+    x: (labelStart - min - windowStart * group + i * group) / step * RULER_SPACING,
+  })).filter(label => label.value <= max);
+  const tickCount = Math.min(visibleCount * subdivisions, Math.floor((max - min - windowStart * group) / step));
+  const gesture = () => { if (disabled) return; interacting.current = true; if (!value.trim()) change(current); };
   const webWheel = Platform.OS === 'web' ? { onWheel: gesture } : {};
   return <View style={ui.card}>
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
@@ -61,11 +64,11 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
     </View>
     <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 4 }}>
       <Text accessible={false} aria-hidden pointerEvents="none" onLayout={event=>setNumberWidth(event.nativeEvent.layout.width)} style={{position:'absolute',opacity:0,fontSize:40,fontWeight:'800',fontFamily:numberFontLoaded?'Nunito_800ExtraBold':undefined,fontVariant:['tabular-nums']}}>{displayValue || '—'}</Text>
-      <TextInput editable={!disabled} accessibilityLabel={`${label}（${unit}）`} keyboardType="decimal-pad" maxLength={12}
-        value={displayValue} onFocus={() => { edited.current = false; setMeasurementDraft(formatBodyMeasurement(value, step === 1 ? 0 : 1)); setEditing(true); }} onBlur={() => {
+      <TextInput editable={!disabled} accessibilityLabel={`${label}（${unit}）`} keyboardType={integerOnly ? 'number-pad' : 'decimal-pad'} maxLength={12}
+        value={displayValue} onFocus={() => { edited.current = false; setMeasurementDraft(integerOnly ? value : formatBodyMeasurement(value, step === 1 ? 0 : 1)); setEditing(true); }} onBlur={() => {
           setEditing(false);
           if (edited.current) {
-            const rounded = step === 1 ? parseHeightInput(measurementDraft) : parseWeightInput(measurementDraft);
+            const rounded = integerOnly ? parseHealthNumber(measurementDraft) : step === 1 ? parseHeightInput(measurementDraft) : parseWeightInput(measurementDraft);
             if (rounded !== null && Number.isFinite(rounded)) onChange(String(rounded));
           }
         }} onChangeText={text => { edited.current = true; setMeasurementDraft(text); emitted.current = null; onChange(text); }} placeholder="—" placeholderTextColor={theme.muted}
@@ -77,7 +80,7 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
         onLayout={event => { const measured = event.nativeEvent.layout.width; setLabelWidths(previous => previous[text] === measured ? previous : { ...previous, [text]: measured }); }}
         style={{ position: 'absolute', fontFamily: 'Nunito_600SemiBold', fontWeight: '600', fontSize: 13 }}>{text}</Text>)}
     </View>
-    <View {...webWheel} onLayout={event => { setWidth(event.nativeEvent.layout.width); requestAnimationFrame(() => { scroll.current?.scrollTo({ x: rulerValueToOffset(current, min, max, step), animated: false }); ready.current = true; }); }}>
+    <View {...webWheel} style={{ opacity: value.trim() ? 1 : 0.35 }} onLayout={event => { setWidth(event.nativeEvent.layout.width); requestAnimationFrame(() => { scroll.current?.scrollTo({ x: rulerValueToOffset(current, min, max, step), animated: false }); ready.current = true; }); }}>
       <ScrollView ref={scroll} horizontal scrollEnabled={!disabled} showsHorizontalScrollIndicator={false} snapToInterval={RULER_SPACING}
         decelerationRate="fast" scrollEventThrottle={32} onTouchStart={gesture} onScrollBeginDrag={gesture} onPointerDown={gesture} contentContainerStyle={{ paddingHorizontal: width / 2 }}
         accessibilityRole="adjustable" accessibilityLabel={`${label}刻度尺`} accessibilityHint="滑动调整，也可在上方输入数字；留空可稍后补充。"
@@ -91,9 +94,9 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
           if (!ready.current || !interacting.current) return;
           change(rulerOffsetToValue(offset, min, max, step));
         }}>
-        <View style={{width:count * groupWidth + 1,height:62}}>
+        <View style={{width:(max - min) / step * RULER_SPACING + 1,height:62}}>
         <Svg width={(visibleCount + 1) * groupWidth + 64} height={62} style={{position:'absolute',left:windowStart*groupWidth - 32}} accessible={false}>
-          {Array.from({ length: visibleCount * subdivisions + 1 }, (_, i) => <Line key={i} x1={32 + i * RULER_SPACING} x2={32 + i * RULER_SPACING} y1={i % subdivisions === 0 ? 6 : i % 5 === 0 ? 14 : 21} y2={30} stroke={i % subdivisions === 0 ? '#9DADBF' : '#CEDAE7'} strokeWidth={i % subdivisions === 0 ? 1.5 : 1} />)}
+          {Array.from({ length: tickCount + 1 }, (_, i) => <Line key={i} x1={32 + i * RULER_SPACING} x2={32 + i * RULER_SPACING} y1={(min + windowStart * group + i * step) % group === 0 ? 6 : i % 5 === 0 ? 14 : 21} y2={30} stroke={(min + windowStart * group + i * step) % group === 0 ? '#9DADBF' : '#CEDAE7'} strokeWidth={(min + windowStart * group + i * step) % group === 0 ? 1.5 : 1} />)}
           {labels.map(({ text, x }) => isRulerLabelVisible(width / 2 + windowStart * groupWidth + x - scrollOffset, labelWidths[text] ?? 0, width)
             ? <SvgText key={text} x={32 + x} y={54} textAnchor="middle" fill="#697588" fontFamily="Nunito_600SemiBold" fontWeight="600" fontSize={13}>{text}</SvgText> : null)}
         </Svg>
@@ -113,7 +116,7 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
           <Rect x={width - 24} width={24} height={62} fill={`url(#${fadeId}-right)`} />
         </Svg>
       </View>
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center' }]}><View style={{ width: 3, height: 36, borderRadius: 2, backgroundColor: colors.blue }} /></View>
+      {value.trim() ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center' }]}><View style={{ width: 3, height: 36, borderRadius: 2, backgroundColor: colors.blue }} /></View> : null}
     </View>
     <Text style={{ color: colors.muted, fontSize: 13, textAlign: 'center' }}>滑动刻度尺，或点数字直接输入 · 可稍后补充</Text>
   </View>;
