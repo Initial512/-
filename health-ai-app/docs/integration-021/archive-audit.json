@@ -1,0 +1,444 @@
+{
+  "gitSha": "5e443511acd6156fbb2eab2caf594abaff7f834e",
+  "files": [
+    {
+      "path": ".easignore",
+      "bytes": 573,
+      "sha256": "1b861dfba35674c0d4a6c856889026126dd619778dd282f75b16784e36988eb3"
+    },
+    {
+      "path": ".gitignore",
+      "bytes": 365,
+      "sha256": "83d9426b56ce9ce270cfed375fa146ffaebe8ee617c95749f282462507f3bfbc"
+    },
+    {
+      "path": "App.tsx",
+      "bytes": 24022,
+      "sha256": "83d7c1f530d42e2e01e96a2ec9f2e3e1955bf8cc3794a6b0871f3c075fa6b820"
+    },
+    {
+      "path": "app.config.cjs",
+      "bytes": 945,
+      "sha256": "37d58147b96e94c2e0d66fbfb3a45c482df1c75adaac27bdfefbf0872a310b4f"
+    },
+    {
+      "path": "app.json",
+      "bytes": 1109,
+      "sha256": "59bda569f220df8a71d9457d36cbcc52b7a7c219e4ab5174c655f4e6193c66a4"
+    },
+    {
+      "path": "assets/moonlight-background.png",
+      "bytes": 1510457,
+      "sha256": "e14be3f877dd08156af72ce42a0e5cbaca7c49bd402b92177f31256b93003867"
+    },
+    {
+      "path": "eas.json",
+      "bytes": 726,
+      "sha256": "cec9ab920fe8151d317fb552d0663be230414373be443ec5eabcd7e33d9df5f1"
+    },
+    {
+      "path": "eslint.config.js",
+      "bytes": 992,
+      "sha256": "d6b2ad048634c5812ec7554f66b08399563b7a51513926ce09c1fb47fcc320d6"
+    },
+    {
+      "path": "index.ts",
+      "bytes": 169,
+      "sha256": "278c0813098e79386f9eb39cefa8344befa18bcabce85e8289a5da683dd3e8f0"
+    },
+    {
+      "path": "metro.config.js",
+      "bytes": 1035,
+      "sha256": "f8f27ae8c1939100ab4ffea06d889ab39625380b43067696592036201a26d430"
+    },
+    {
+      "path": "modules/native-config/android/build.gradle",
+      "bytes": 242,
+      "sha256": "7e99fb4a0ac801c630d0c8b64259abe992836a780fcd27b1c09a2897da70f895"
+    },
+    {
+      "path": "modules/native-config/android/src/main/AndroidManifest.xml",
+      "bytes": 72,
+      "sha256": "343d5be1ac17cdd45d1a2f2ddc616c509290e655869125a9422a96d88aa66066"
+    },
+    {
+      "path": "modules/native-config/android/src/main/java/expo/modules/nativeconfig/NativeConfigModule.kt",
+      "bytes": 539,
+      "sha256": "6337f39eeb142766738a55dede98f939a7789ba6c74567c6d37afba62ab24616"
+    },
+    {
+      "path": "modules/native-config/android/src/main/java/expo/modules/nativeconfig/NativeConfigPackage.kt",
+      "bytes": 1203,
+      "sha256": "8380ca4006c3d6da5dae4f0b499f7a2a48d267b02ee192d04307c32687a90c82"
+    },
+    {
+      "path": "modules/native-config/android/src/main/java/expo/modules/nativeconfig/NativeConfigState.kt",
+      "bytes": 3123,
+      "sha256": "9277ceaa3bcb0a1063f91b548c23b71404003485abca0329e89caf0544333441"
+    },
+    {
+      "path": "modules/native-config/expo-module.config.json",
+      "bytes": 97,
+      "sha256": "85c230d2a3995c74f3cfe35455faeb107eeee0f201eaf422c5884687bedcc8df"
+    },
+    {
+      "path": "modules/native-config/index.ts",
+      "bytes": 519,
+      "sha256": "ef1685dfdc32377141e900236a2d7b9f831677727aa58bb3df223b2061135f3f"
+    },
+    {
+      "path": "modules/native-config/package.json",
+      "bytes": 87,
+      "sha256": "55ce54f17337c3a57e10de3d6d81b00a0b3261467e6a7a3420ad8fc20a08f8da"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 386533,
+      "sha256": "640f6630f65ab5de6f17726127548cb2645862ffbbef1c1f94ad68dc3c055928"
+    },
+    {
+      "path": "package.json",
+      "bytes": 1538,
+      "sha256": "0acc38f6cb11fc62cc531a49c55ac13c1ab01fc987a3bc3912b510916b2aff5e"
+    },
+    {
+      "path": "src/app/featureFlags.ts",
+      "bytes": 3616,
+      "sha256": "f5bdd01afb5c83a7b1c9a8170e75b1a5088b04dc0392702e09beecad43cf6817"
+    },
+    {
+      "path": "src/app/localRecovery.ts",
+      "bytes": 3120,
+      "sha256": "1109c3d696adf3f737096e0478f7c116f214081dcaab220db97227f7f04d9c2d"
+    },
+    {
+      "path": "src/app/localSnapshot.ts",
+      "bytes": 1164,
+      "sha256": "44b7c82d4ce2dd41f1777d8ac5ed869f490c588a4865e124858ef7343d940c39"
+    },
+    {
+      "path": "src/app/navigation/BackContext.tsx",
+      "bytes": 1273,
+      "sha256": "8f09453c0ab38ad2aa211b447feb7e8b23b5b444540a8f49d417fefc52b176a7"
+    },
+    {
+      "path": "src/app/navigation/stack.ts",
+      "bytes": 3426,
+      "sha256": "121fe65e75006e11e8157ada51c9e731c6bb65fdff9606d6d7f98200d099a5ac"
+    },
+    {
+      "path": "src/app/queueTriggers.ts",
+      "bytes": 734,
+      "sha256": "04e47ce5c28aa276c12ac1c11ecd8e4f1d8591253918fd3ca9f2cbc33f70b3a9"
+    },
+    {
+      "path": "src/app/startup.ts",
+      "bytes": 669,
+      "sha256": "93b3768e169e3d33de54a05edf71769668448aecb46d08e02c82a7ce5c6609c7"
+    },
+    {
+      "path": "src/app/version.ts",
+      "bytes": 180,
+      "sha256": "09a9621cabe26471dc29cac516e590b41f2b05b233df911bc5cee609feea55a0"
+    },
+    {
+      "path": "src/application/deps.ts",
+      "bytes": 883,
+      "sha256": "62094aa613f2d462e328096556226b12f8ddb6a4587aa975dcca63039da29a6a"
+    },
+    {
+      "path": "src/application/jobRunner.ts",
+      "bytes": 10468,
+      "sha256": "59b620c0ef595323d5a5478e8c2fe63b9a8c0b9053aa5b738b582f17331af782"
+    },
+    {
+      "path": "src/application/keyAndMaintenance.ts",
+      "bytes": 3843,
+      "sha256": "4a627155a8803cb4ddc1fcb51384f0c961c044e94561dea24bf4ae0e34b29b10"
+    },
+    {
+      "path": "src/application/keyGate.ts",
+      "bytes": 328,
+      "sha256": "50350467ecb4b22edfc83628f3c20b42e81c24228e79157cd37a5aae6bae7ed5"
+    },
+    {
+      "path": "src/application/keySetup.ts",
+      "bytes": 10246,
+      "sha256": "391a74fb5e26632244852dcfcd76ab60f7e36ffa84d499985c1531b27b0eeda0"
+    },
+    {
+      "path": "src/application/recoveryCoordinator.ts",
+      "bytes": 2976,
+      "sha256": "627cf6a849366cba85519ca8b9c81a3a1a3f3f99803d233b7f38f14696a1d81e"
+    },
+    {
+      "path": "src/application/submitPhoto.ts",
+      "bytes": 3735,
+      "sha256": "8d862b5213abc3142a62fd1de1c813fa54bac5be8a614035f675ebaedc567b5c"
+    },
+    {
+      "path": "src/bootstrap/composition.ts",
+      "bytes": 1924,
+      "sha256": "13daf8f8c7c588d6fcd16e504bc42d7fd3daad13386385d6f11d6cb9a0490fd3"
+    },
+    {
+      "path": "src/domain/dashboard/dashboard.ts",
+      "bytes": 3154,
+      "sha256": "764c0ba551044e16402aa46e6ebf5cac8d15debcae5d784f476976212f99bff2"
+    },
+    {
+      "path": "src/domain/health/nutritionPlan.ts",
+      "bytes": 5968,
+      "sha256": "5613d9d67104e97fb9622633b203939b3795c84a9141d4a82366e3a8f1d601d9"
+    },
+    {
+      "path": "src/domain/health/profileDetails.ts",
+      "bytes": 3266,
+      "sha256": "66e592b0edd6044d01364482a7aa3b51601c1e86a2a9e5cc0219a1b1a225b64a"
+    },
+    {
+      "path": "src/domain/jobs/jobPolicy.ts",
+      "bytes": 4294,
+      "sha256": "eed01ab091a3064c47bdf6ee6179ff045b680b47f06c9a19efb5c4509943c7de"
+    },
+    {
+      "path": "src/domain/time/display.ts",
+      "bytes": 3545,
+      "sha256": "cb1ad49031f72900bee1d8725c710841f6d694963afb4a09aaf5365d1da6fcf3"
+    },
+    {
+      "path": "src/domain/time/statisticsDate.ts",
+      "bytes": 977,
+      "sha256": "2886108c447560e3b0f5183572b3d5bd9572a8eb2d66540039af011d72e08273"
+    },
+    {
+      "path": "src/features/dashboard/MoonlightHome.tsx",
+      "bytes": 13468,
+      "sha256": "65f7db26b66c7accb0d15926a37f9baf487a10295b9b23b5b0640aa48bb4e6ec"
+    },
+    {
+      "path": "src/features/dashboard/dashboardState.ts",
+      "bytes": 316,
+      "sha256": "5372496684783b24f837c0885df64649a5b40f28a896abc1eff8a351fb8372e8"
+    },
+    {
+      "path": "src/features/health/HealthProfileScreen.tsx",
+      "bytes": 18855,
+      "sha256": "9503e50e0a45ae500ff65d515014202d130da540255436348dab3b36deaecf8b"
+    },
+    {
+      "path": "src/features/health/ProfileSummary.tsx",
+      "bytes": 2266,
+      "sha256": "f21babfc5e3efeb6fd5aca56ba67feccce1b0b87e7b74aed2ea2b181a7a82cd9"
+    },
+    {
+      "path": "src/features/health/ProfileWizardStep.tsx",
+      "bytes": 11318,
+      "sha256": "9c9b5713f8c2e7ccf00363d619c66278e52affb3719e47353452023080b9fc76"
+    },
+    {
+      "path": "src/features/internal/InternalDiagnosticsScreen.tsx",
+      "bytes": 6210,
+      "sha256": "1da488a9ac3814eab609bc78b4fc4932ecf8ddfa34c6175a77c732eb385f9060"
+    },
+    {
+      "path": "src/features/me/AiKeyScreen.tsx",
+      "bytes": 11653,
+      "sha256": "c4d48cb7fa07660fd87f6e28a54ff7e36a669866457b70841aa6fe994e8b16b3"
+    },
+    {
+      "path": "src/features/me/StaticScreens.tsx",
+      "bytes": 5291,
+      "sha256": "66f1b73cdf187489bc951107c64284d27bfe7bf1784cbf886e76e89d92a5c59b"
+    },
+    {
+      "path": "src/features/meals/MealResultScreen.tsx",
+      "bytes": 19248,
+      "sha256": "00122a0339e611d36c861465d70e10e9cda9d5b02be4bfb49195022612efe210"
+    },
+    {
+      "path": "src/features/meals/PhotoDraftSheet.tsx",
+      "bytes": 4471,
+      "sha256": "feb1e8d22fbd1052e8c62192fc53f1431aef8733b206cbf1fad1e5216b83982b"
+    },
+    {
+      "path": "src/features/meals/mealStatus.ts",
+      "bytes": 5387,
+      "sha256": "16ec468f9c737c0433771ce28f2d954e64e01e54259f884aed7869dc19457985"
+    },
+    {
+      "path": "src/features/meals/photoSourceFlow.ts",
+      "bytes": 1674,
+      "sha256": "7216d0e5a56a75d0e310fb119a26c4896fb6e4a1202dc4dbc52e0dade6b908fa"
+    },
+    {
+      "path": "src/features/meals/presentation.ts",
+      "bytes": 2689,
+      "sha256": "08baae7c0ec6d6cc6b664783e58d4f5435b6c03a426eb1b026c70de6255ade09"
+    },
+    {
+      "path": "src/features/nativeTestDisabled.tsx",
+      "bytes": 130,
+      "sha256": "fdd92b22ae93a726f4af0302838aebbf2c72aff8819000eee1a236fcee48fd98"
+    },
+    {
+      "path": "src/features/records/RecordsScreen.tsx",
+      "bytes": 10430,
+      "sha256": "6185a6077dc880c8e76fc61b99de42d38890e7d08620b840b597886cc118e93f"
+    },
+    {
+      "path": "src/features/records/recordsModel.ts",
+      "bytes": 1912,
+      "sha256": "5be173c5aa8b42633a826d4141b120d78d57c825907ba8c812e718a5e64e491f"
+    },
+    {
+      "path": "src/infrastructure/config/nativeConfig.ts",
+      "bytes": 2134,
+      "sha256": "0d13c1a6b32212a16b77ab0e5a467ae34126dd11c5676f2c4673549c83a8d4cb"
+    },
+    {
+      "path": "src/infrastructure/deepseek/client.ts",
+      "bytes": 4898,
+      "sha256": "cadd8c5173751c05730257204610270dfba88414c26dfad04d268a9196841702"
+    },
+    {
+      "path": "src/infrastructure/deepseek/config.ts",
+      "bytes": 882,
+      "sha256": "a738ba1d47500d3b86b5aa661a93908b3f81b96e379ba38f97525d57eb0e0edc"
+    },
+    {
+      "path": "src/infrastructure/deepseek/errors.ts",
+      "bytes": 2454,
+      "sha256": "b311a2a6b7b55afea17f54098ae639fb16dc87e495f12a06e7916f3dd0e77595"
+    },
+    {
+      "path": "src/infrastructure/deepseek/foodRecognition.ts",
+      "bytes": 5382,
+      "sha256": "29abc6598c38139177fa426fa26d613a259d9430725f221f8055e152081cc5fc"
+    },
+    {
+      "path": "src/infrastructure/deepseek/keyTestImage.ts",
+      "bytes": 3091,
+      "sha256": "01fa9c1432c9f9eaf9010efecb5e0e80101606e63bb60ad7952e5ff659ea1e47"
+    },
+    {
+      "path": "src/infrastructure/deepseek/productionTransportGate.ts",
+      "bytes": 601,
+      "sha256": "3f7077f3a7b8503fd393e2dfce15015ccd3eb8e608f94d195bf0e660de02d446"
+    },
+    {
+      "path": "src/infrastructure/deepseek/visionRequest.ts",
+      "bytes": 2520,
+      "sha256": "8148daca4d6810067a51694b29be9fb100739544e1c76b5370ac206dba0eeeb4"
+    },
+    {
+      "path": "src/infrastructure/logging/logger.ts",
+      "bytes": 2238,
+      "sha256": "6fbf6c2ef038c60868d543a61bd06f8bf057acbf5acbf341388d47c558a0d791"
+    },
+    {
+      "path": "src/infrastructure/logging/redact.ts",
+      "bytes": 871,
+      "sha256": "b8a64a1009a8ce1db02da3b6fea0c6f344fa9d0b54ab23d36c7316b5e1601aca"
+    },
+    {
+      "path": "src/infrastructure/persistence/dashboardRepository.ts",
+      "bytes": 4904,
+      "sha256": "1427015ef9334051c29bd51b751595d0eb9a59afcf7e97e5d69e2bad9241cdec"
+    },
+    {
+      "path": "src/infrastructure/persistence/expoSqlite.ts",
+      "bytes": 1305,
+      "sha256": "87ce20a8152abf4712d46282ed873fb6e13ae8d646f1c485444967bc4cc020c6"
+    },
+    {
+      "path": "src/infrastructure/persistence/healthRepository.ts",
+      "bytes": 10901,
+      "sha256": "d1a607fa67672601da25e28471fdf36750c708a97b193ecd725fe7e4b11757ef"
+    },
+    {
+      "path": "src/infrastructure/persistence/mealRepository.ts",
+      "bytes": 23089,
+      "sha256": "80e4b12153c010805e6564a78399c06e42374009bb509f3b139baa68d89e3bf9"
+    },
+    {
+      "path": "src/infrastructure/persistence/migrations.ts",
+      "bytes": 7195,
+      "sha256": "3de083eb1f993c5062d27ab629147349146a3df1f6668ed66540ec9431d16f45"
+    },
+    {
+      "path": "src/infrastructure/persistence/sqlDatabase.ts",
+      "bytes": 2012,
+      "sha256": "80f155a4b0902021bd1677648ffdd33a528cd863dc33f690a3731678a1e44238"
+    },
+    {
+      "path": "src/infrastructure/photos/expoFileOps.ts",
+      "bytes": 2085,
+      "sha256": "6c5b458dc3387bce6c2200be4af4144350bf40c7c92b32115d8025c552b4de49"
+    },
+    {
+      "path": "src/infrastructure/photos/imagePrep.ts",
+      "bytes": 1256,
+      "sha256": "cac4043d11c21f7e929b13f31723145767dae4b9a07182decb473c65c1439430"
+    },
+    {
+      "path": "src/infrastructure/photos/photoStore.ts",
+      "bytes": 2330,
+      "sha256": "b8069cb343d259ac51360a06a278b4e4e8e061e5793c512dbba4f3ea3f352d07"
+    },
+    {
+      "path": "src/infrastructure/secrets/apiKeyStore.ts",
+      "bytes": 5080,
+      "sha256": "dc9fd95669d3a4a87d9b511f05a6b668e1b95cdc3e159a073ab792c13f242183"
+    },
+    {
+      "path": "src/infrastructure/secrets/expoSecureStorage.ts",
+      "bytes": 689,
+      "sha256": "be3304bc3a539c4056d97a6f6854d7babea28eb190190a5ea2c400e23a23436e"
+    },
+    {
+      "path": "src/ui/moonlight/Glass.tsx",
+      "bytes": 5202,
+      "sha256": "9ea59ab5e9d32358ec08712418a44359cd5509fe821d4389267973af713cdd3b"
+    },
+    {
+      "path": "src/ui/moonlight/Icon.tsx",
+      "bytes": 2194,
+      "sha256": "f54c888d455cceae70bb88a0c7c68bc3c427e01b937f94ebde73e4c0fb2656d9"
+    },
+    {
+      "path": "src/ui/moonlight/Page.tsx",
+      "bytes": 12361,
+      "sha256": "afac29e746c69eda6c0f9b9f27655f91bbe8b948ad39405e232d20390fba7480"
+    },
+    {
+      "path": "src/ui/moonlight/Sheet.tsx",
+      "bytes": 2695,
+      "sha256": "5054d5a83be73c8753e4e2b06f1ff80867bdd16189b9b90c6a806d084cfd7ce8"
+    },
+    {
+      "path": "src/ui/moonlight/theme.tsx",
+      "bytes": 2867,
+      "sha256": "4a3fe165dfbbfd2e7f93cbf73d0130087f4aae85f950fd6847d0f65b882a2758"
+    },
+    {
+      "path": "tsconfig.json",
+      "bytes": 290,
+      "sha256": "984c1fd9c21ea957363b4b33e657c9b659ca903760a133a07c3bcb123f53bf31"
+    }
+  ],
+  "count": 85,
+  "bytes": 2230979,
+  "manifestSha256": "afd99ca0dc237b34087ea29ff0cb1b12742faef4bd54f92b0c35bc01d5529c2f",
+  "EAS_omittedControlFiles": [],
+  "bundleSha256": "09d08615f072a7a7a8ebab2a8e397a9cd7f00a7a34c3d6504d41e698b24e2266",
+  "isolatedMarkersAbsent": [
+    "native-test-mock",
+    "合成任务 Mock",
+    "创建合成",
+    "模拟请求"
+  ],
+  "sensitiveScan": "PASS",
+  "comparison": "all actual archive files match committed source SHA-256",
+  "postUploadArchiveComparison": "PASS: 85/85 unchanged"
+}

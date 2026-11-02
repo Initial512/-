@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { DashboardData } from '../../domain/dashboard/dashboard.ts';
 import { formatDayLabel, formatMonthDay, monthGrid, parseIsoDate } from '../../domain/time/display.ts';
-import { GlassIconButton } from '../../ui/moonlight/Glass.tsx';
+import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { EmptyState, PageScaffold, PillButton } from '../../ui/moonlight/Page.tsx';
 import { MealPhotoPlaceholder } from '../../ui/oura/MealPhotoPlaceholder.tsx';
@@ -32,7 +32,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
     <Text style={[note, { color: colors.ink }]}>{label}</Text>
   </Pressable>;
   return <PageScaffold title="饮食" rootTitle hideBack onBack={onBack}
-    right={<GlassIconButton icon="calendar" label="选择日期" opensOverlay onPress={() => setPicker(true)} />}>
+    right={<SurfaceIconButton icon="calendar" label="选择日期" opensOverlay onPress={() => setPicker(true)} />}>
     <Text style={[body, { textAlign: 'center', fontWeight: '600' }]}>{date ? formatDayLabel(date) : '正在读取统计日'}</Text>
     {!loading && !error && data ? <DietSummary data={data} hour={date === today ? new Date().getHours() : null} /> : null}
     <View style={s.chips}>
@@ -82,10 +82,10 @@ function MealImage({ uri }: { uri: string }) {
 }
 
 /** R2 选日期：关闭 / 返回键回 R1，不换日期；以后的日期不能点。 */
-function DatePickerSheet({ visible, selected, today, recordDates, onClose, onPick }: {
+export function DatePickerSheet({ visible, selected, today, recordDates, onClose, onPick }: {
   visible: boolean; selected: string; today: string; recordDates: Set<string>; onClose: () => void; onPick: (date: string) => void;
 }) {
-  const { colors } = useMoonlight();
+  const { colors, numberFontLoaded } = useMoonlight();
   const [month, setMonth] = useState(() => { const p = parseIsoDate(selected); return { y: p.y, m: p.m }; });
   const [choice, setChoice] = useState(selected);
   const t = parseIsoDate(today);
@@ -94,31 +94,32 @@ function DatePickerSheet({ visible, selected, today, recordDates, onClose, onPic
   const note = { color: colors.muted, fontSize: 14, lineHeight: 22 };
   return <Sheet visible={visible} title="选择日期" onClose={onClose}>
     <View style={s.monthBar}>
-      <GlassIconButton icon="back" label="上个月" onPress={() => shift(-1)} />
-      <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 16, flex: 1, textAlign: 'center' }}>{month.y}年{month.m}月</Text>
-      <GlassIconButton icon="chevron" label="下个月" disabled={!canNext} onPress={() => shift(1)} />
+      <SurfaceIconButton compact icon="back" label="上个月" onPress={() => shift(-1)} />
+      <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 18, fontWeight: '800', fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined, flex: 1, textAlign: 'center' }}>{month.y}年{month.m}月</Text>
+      <SurfaceIconButton compact icon="chevron" label="下个月" disabled={!canNext} onPress={() => shift(1)} />
     </View>
     <View style={s.grid}>
       {['一', '二', '三', '四', '五', '六', '日'].map((w) => <Text key={w} style={[note, s.cell, { textAlign: 'center' }]}>{w}</Text>)}
       {monthGrid(month.y, month.m).map((d, i) => d === null ? <View key={`b${i}`} style={s.cell} /> : <Pressable key={d} disabled={d > today}
         onPress={() => setChoice(d)} accessibilityRole="button" accessibilityState={{ selected: d === choice, disabled: d > today }}
-        accessibilityLabel={`${formatDayLabel(d)}${d === today ? '，今天' : ''}${recordDates.has(d) ? '，有记录' : ''}`} style={[s.cell, { opacity: d > today ? 0.35 : 1 }]}>
-        <View style={[s.dayCircle, d === choice ? { borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.tint } : d === today ? { borderWidth: 1, borderColor: colors.outline } : null]}>
-          <Text style={{ color: colors.ink, fontSize: 15 }}>{parseIsoDate(d).d}</Text>
+        accessibilityLabel={`${formatDayLabel(d)}${d === today ? '，今天' : ''}${recordDates.has(d) ? '，有记录' : ''}`} style={s.cell}>
+        <View style={[s.dayCircle, d === choice ? { borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.ink } : d === today ? { borderWidth: 1.5, borderColor: orea.blue } : null]}>
+          <Text style={{ color: d === choice ? '#FFFFFF' : d > today ? '#B5BFCD' : colors.ink, fontSize: 15, fontWeight: '600' }}>{parseIsoDate(d).d}</Text>
         </View>
-        <View style={[s.dot, { backgroundColor: recordDates.has(d) ? colors.outline : 'transparent' }]} />
+        <View style={[s.dot, { backgroundColor: recordDates.has(d) ? orea.blue : 'transparent' }]} />
       </Pressable>)}
     </View>
-    <Text style={note}>有圆点的日子有记录（按统计日）。</Text>
-    <PillButton label="回到今天" onPress={() => onPick(today)} />
-    <PillButton variant="primary" label={`查看 ${formatMonthDay(choice)}`} onPress={() => onPick(choice)} />
+    <View style={{flexDirection: 'row', gap: 12}}>
+      <View style={{flex: 1}}><PillButton label="回到今天" onPress={() => {setChoice(today); setMonth({y:t.y,m:t.m});}} /></View>
+      <View style={{flex: 1.35}}><PillButton variant="primary" label={`查看 ${formatMonthDay(choice)}`} onPress={() => onPick(choice)} /></View>
+    </View>
   </Sheet>;
 }
 
 const s = StyleSheet.create({
 
-  dayCircle: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 5, height: 5, borderRadius: 3 },
+  dayCircle: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 4, height: 4, borderRadius: 2, position: 'absolute', bottom: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   chip: { minHeight: 36, minWidth: 48, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
   pill: { minHeight: 40, borderRadius: 20, borderWidth: 1, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },

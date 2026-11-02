@@ -1,0 +1,47 @@
+{
+  "id": "2660ebd0-28ee-4c6d-8190-08e82fa593b9",
+  "status": "FINISHED",
+  "platform": "ANDROID",
+  "artifacts": {
+    "buildUrl": "https://expo.dev/artifacts/eas/wTrMJf5vRPYoVCyZfUJ5HPycDUO9pdPoxi1j23bNdIk.apk",
+    "applicationArchiveUrl": "https://expo.dev/artifacts/eas/wTrMJf5vRPYoVCyZfUJ5HPycDUO9pdPoxi1j23bNdIk.apk"
+  },
+  "fingerprint": {
+    "id": "01a190c6-072b-7833-9300-699af64239bd",
+    "hash": "ca47b38bd813f1d7c6b1dbda1793840471ab6a4b"
+  },
+  "initiatingActor": {
+    "id": "ac846bef-0667-4c72-8d0b-c80ca1962228",
+    "displayName": "initial512"
+  },
+  "logFiles": [
+    "https://storage.googleapis.com/eas-workflows-production/logs/b471d863-d2f8-4935-a344-57b99d0b343c/2660ebd0-28ee-4c6d-8190-08e82fa593b9/2026-10-31T07%3A04%3A23Z-79be8515-0eef-47b2-a307-6437a713cffb.txt?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=www-production%40exponentjs.iam.gserviceaccount.com%2F20261031%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261031T071456Z&X-Goog-Expires=900&X-Goog-SignedHeaders=host&X-Goog-Signature=09e44ae6e18528284b7a71fcc491efc89dd836fa90dd68e55db6f7dc3c32f8753ab6c5f37a79c174e81836dfbd229ec9c134a8953d38e6f384b6e54da230d1e2dc514fc1697c88288ff3ee20274ace007c94247dbe5c7e64d97e8ea132e160c0aa3eef6aea57bea196af00f8eb21256d91887d788e29c6d8afdc43efb6f4f8824c8ae35b73f3cadb67e778d234c87a6a6bb22d29027771194cd9f4f79839799b8f83f78db993a7a5b07c1362ea7533688fc9328b018bfd9fba8d6ba17a9da637e65721dcabda5bbb5a9c3b329989a012c7e82ba8d4089a59b3d36dfb88df9db056a8148726917390eb3ab92b7541310333994ce3e88063408baa3d3dd805ff25"
+  ],
+  "app": {
+    "id": "b471d863-d2f8-4935-a344-57b99d0b343c",
+    "name": "\u5065\u5eb7app",
+    "slug": "app",
+    "ownerAccount": {
+      "id": "b8815c3c-72a7-49fc-b8dc-20eea3bdb07a",
+      "name": "initial512s-team"
+    }
+  },
+  "distribution": "INTERNAL",
+  "buildProfile": "preview",
+  "appIdentifier": "com.aihealth.mvp",
+  "sdkVersion": "58.0.0",
+  "appVersion": "0.2.1",
+  "appBuildVersion": "6",
+  "priority": "NORMAL",
+  "createdAt": "2026-10-31T07:04:19.437Z",
+  "updatedAt": "2026-10-31T07:14:38.251Z",
+  "message": "Android 0.2.1 (6) SHA 5e443511acd6156fbb2eab2caf594abaff7f834e; archive afd99ca0dc237b34087ea29ff0cb1b12742faef4bd54f92b0c35bc01d5529c2f",
+  "completedAt": "2026-10-31T07:14:38.081Z",
+  "expirationDate": "2026-11-14T07:04:19.487Z",
+  "isForIosSimulator": false,
+  "metrics": {
+    "buildWaitTime": 3623,
+    "buildQueueTime": 4341,
+    "buildDuration": 610680
+  }
+}

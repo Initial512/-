@@ -1,6 +1,6 @@
 /**
  * W1-03：月白共享组件（VISUAL_SPEC §5、§6、§12、§13）。整页框架、设置行、开关行、提示条、空状态、
- * 胶囊按钮、状态小标签、确认框。只用 ink / muted / outline / warning / error 与白色玻璃，不用深色实心按钮。
+ * 胶囊按钮、状态小标签、确认框。只用 ink / muted / outline / warning / error 与实底白卡与深色主按钮。
  *
  * F-02（W1-04）：整页分两段——可滚动内容区 + 独立占位的底部动作区（不是悬浮在内容上面），
  * 任何字号下内容的底边都在动作区上方。
@@ -8,7 +8,7 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GlassIconButton, GlassSurface, MoonlightScene } from './Glass.tsx';
+import { SurfaceIconButton, Surface, MoonlightScene } from './Surface.tsx';
 import { rootTitleStyle } from '../oura/index.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { useMoonlight } from './theme.tsx';
@@ -35,7 +35,7 @@ export function PageScaffold({ title, onBack, backLabel = '返回上一页', rig
   return <MoonlightScene>
     <View style={{ flex: 1, paddingTop: inset.top }}>
       <View style={[s.header, { paddingHorizontal: rootTitle ? 20 : side, ...(rootTitle ? { paddingTop: 24, paddingBottom: 8 } : {}) }]}>
-        {!hideBack && onBack ? <GlassIconButton icon="back" label={backLabel} onPress={onBack} /> : null}
+        {!hideBack && onBack ? <SurfaceIconButton icon="back" label={backLabel} onPress={onBack} /> : null}
         <Text accessibilityRole="header" style={[t.title, rootTitle && rootTitleStyle, s.flex]}>{title}</Text>
         {right}
       </View>
@@ -48,9 +48,9 @@ export function PageScaffold({ title, onBack, backLabel = '返回上一页', rig
   </MoonlightScene>;
 }
 
-/** 列表面板：一块磨砂玻璃，行在里面用细线分开，行本身不加玻璃。 */
+/** 列表面板：实底白卡，行在里面用细线分开。 */
 export function Panel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <GlassSurface live={false} radius={24} style={[s.panel, style]}>{children}</GlassSurface>;
+  return <Surface radius={24} style={[s.panel, style]}>{children}</Surface>;
 }
 
 export function SectionTitle({ children }: { children: string }) {
@@ -93,10 +93,10 @@ export function SwitchRow({ label, detail, value, onValueChange, last = false }:
 
 /** 提示条：粗体写结论，后面写原因；警示为浅暖色底 + 警示色图标。 */
 export function Callout({ title, body, tone = 'normal', icon }: { title?: string; body?: string | null; tone?: 'normal' | 'warn' | 'error'; icon?: IconName }) {
-  const { colors, dark } = useMoonlight();
+  const { colors } = useMoonlight();
   const t = useTextStyles();
   const accent = tone === 'warn' ? colors.warning : tone === 'error' ? colors.error : colors.ink;
-  const bg = tone === 'normal' ? colors.tint : dark ? 'rgba(118,80,25,0.25)' : 'rgba(255,248,236,0.9)';
+  const bg = tone === 'normal' ? colors.tint : '#FFF8EC';
   return <View accessible accessibilityRole={tone === 'normal' ? undefined : 'alert'} style={[s.callout, { backgroundColor: bg, borderColor: tone === 'normal' ? colors.edge : accent }]}>
     {icon || tone !== 'normal' ? <Icon name={icon ?? 'warning'} color={accent} size={20} /> : null}
     <Text style={[t.note, s.flex, { color: colors.ink }]}>{title ? <Text style={{ fontWeight: '600' }}>{title}</Text> : null}{title && body ? ' ' : ''}{body}</Text>
@@ -107,8 +107,8 @@ export function Callout({ title, body, tone = 'normal', icon }: { title?: string
 export function EmptyState({ icon, title, body, action }: { icon: IconName; title: string; body?: string; action?: ReactNode }) {
   const { colors } = useMoonlight();
   const t = useTextStyles();
-  return <View style={s.empty}>
-    <GlassSurface live={false} radius={32} style={s.emptyIcon}><Icon name={icon} color={colors.ink} size={28} /></GlassSurface>
+  return <View style={[s.empty, {backgroundColor: '#FFFFFF', borderRadius: 24, padding: 24}]}>
+    <Surface radius={32} style={s.emptyIcon}><Icon name={icon} color={colors.ink} size={28} /></Surface>
     <Text style={[t.title, { fontSize: 22, lineHeight: 30, textAlign: 'center' }]}>{title}</Text>
     {body ? <Text style={[t.note, { textAlign: 'center' }]}>{body}</Text> : null}
     {action}
@@ -121,13 +121,13 @@ export function PillButton({ label, onPress, variant = 'secondary', disabled = f
 }) {
   const { colors } = useMoonlight();
   const off = disabled || busy;
-  const color = variant === 'danger' ? colors.error : colors.ink;
-  const base: ViewStyle = variant === 'primary' ? { minHeight: 56, borderRadius: 28, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.tint }
+  const color = variant === 'primary' ? '#FFFFFF' : variant === 'danger' ? colors.error : colors.ink;
+  const base: ViewStyle = variant === 'primary' ? { minHeight: 56, borderRadius: 28, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.ink }
     : variant === 'text' ? { minHeight: 48 }
       : { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: variant === 'danger' ? colors.error : colors.rule, backgroundColor: colors.tint };
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: off, busy }}
     disabled={off} onPress={onPress}
-    style={({ pressed }) => [s.pill, base, { opacity: off ? 0.45 : 1 }, pressed && { backgroundColor: colors.pressed }]}>
+    style={({ pressed }) => [s.pill, base, { opacity: off ? 0.45 : 1 }, pressed && { backgroundColor: variant === 'primary' ? '#283B58' : colors.pressed }]}>
     {busy ? <ActivityIndicator color={color} /> : icon ? <Icon name={icon} color={color} size={20} /> : null}
     <Text style={{ color, fontSize: 16, lineHeight: 22, fontWeight: variant === 'primary' ? '500' : '400', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
   </Pressable>;
@@ -135,8 +135,8 @@ export function PillButton({ label, onPress, variant = 'secondary', disabled = f
 
 /** 状态小标签：已验证（白底深色描边 + 勾）/ 未验证（浅暖色底 + 三角）。 */
 export function StatusTag({ label, tone }: { label: string; tone: 'ok' | 'warn' }) {
-  const { colors, dark } = useMoonlight();
-  return <View style={[s.tag, tone === 'ok' ? { borderColor: colors.ink, backgroundColor: colors.tint } : { borderColor: colors.warning, backgroundColor: dark ? 'rgba(118,80,25,0.25)' : 'rgba(255,248,236,0.9)' }]}>
+  const { colors } = useMoonlight();
+  return <View style={[s.tag, tone === 'ok' ? { borderColor: colors.ink, backgroundColor: colors.tint } : { borderColor: colors.warning, backgroundColor: '#FFF8EC' }]}>
     <Icon name={tone === 'ok' ? 'check' : 'warning'} color={tone === 'ok' ? colors.ink : colors.warning} size={16} />
     <Text style={{ color: tone === 'ok' ? colors.ink : colors.warning, fontSize: 13, lineHeight: 18 }}>{label}</Text>
   </View>;

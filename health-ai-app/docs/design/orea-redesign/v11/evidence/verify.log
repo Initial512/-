@@ -1,0 +1,12 @@
+
+> health-ai-app@0.2.1 verify
+> npm run typecheck && npm run lint && npm test && npm run scan:secrets
+
+
+> health-ai-app@0.2.1 typecheck
+> tsc --noEmit
+
+
+> health-ai-app@0.2.1 lint
+> eslint .
+

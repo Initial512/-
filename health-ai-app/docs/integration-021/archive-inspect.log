@@ -1,0 +1,11 @@
+★ eas-cli@27.2.0 is now available.
+To upgrade, run:
+npm install -g eas-cli
+Proceeding with outdated version.
+
+Using EAS CLI without version control system is not recommended, use this mode only if you know what you are doing.
+Failed to get Git root path with `git rev-parse --show-toplevel`. Error: git rev-parse --show-toplevel exited with non-zero code: 128
+Falling back to using current working directory as project root.
+You can set `EAS_PROJECT_ROOT` environment variable to let eas-cli know where your project is located.
+- Copying project directory to /private/tmp/aihealth-preview-021-y049_0gv/archive
+✔ Project directory saved to /private/tmp/aihealth-preview-021-y049_0gv/archive

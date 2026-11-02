@@ -6,7 +6,7 @@ import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop, Text as SvgT
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Card, colors, FadeIn } from '../../ui/oura/index.tsx';
 import { BackgroundWash, NumberText } from '../../ui/oura/Texture.tsx';
-import { GlassIconButton } from '../../ui/moonlight/Glass.tsx';
+import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
 import { weightSeriesStats } from '../preview/mockWeightData.ts';
 import type { WeightPeriod, WeightTrendData, WeightSeries } from '../preview/mockWeightData.ts';
 
@@ -50,7 +50,7 @@ export function WeightTrendScreen({ data, onBack }: { data: WeightTrendData; onB
   const marker = bmi === null ? 0 : bmiPosition(bmi) * 100;
   return <View style={{flex:1,backgroundColor:colors.background,paddingTop:inset.top}}>
     <BackgroundWash/>
-    <View style={s.header}><GlassIconButton icon="back" label="返回我的" onPress={onBack}/><Text accessibilityRole="header" style={s.title}>体重趋势</Text><View style={{width:44}}/></View>
+    <View style={s.header}><SurfaceIconButton icon="back" label="返回我的" onPress={onBack}/><Text accessibilityRole="header" style={s.title}>体重趋势</Text><View style={{width:44}}/></View>
     <ScrollView contentContainerStyle={[s.content,{paddingBottom:inset.bottom+28}]}>
       <FadeIn style={{gap:12}}>
         <View accessibilityRole="tablist" style={s.tabs}>{periods.map(p=><Card key={p.key} accessibilityLabel={`按${p.label}查看体重趋势${period===p.key?'，已选中':''}`} onPress={()=>setPeriod(p.key)} style={[s.tab,period===p.key?s.selected:s.unselected]}><Text style={[s.tabText,{color:period===p.key?colors.text:colors.muted,fontWeight:period===p.key?'800':'700'}]}>{p.label}</Text></Card>)}</View>

@@ -1,0 +1,56 @@
+{
+  "file": "AI健康管理-0.2.1-preview-2660ebd0.apk",
+  "bytes": 84904098,
+  "sha256": "125fc60fe5768c1985d7701a62dac94c718e7f856301dd4e6ea77c08e900833c",
+  "manifest": {
+    "versionCode": 6,
+    "versionName": "0.2.1",
+    "compileSdkVersion": 37,
+    "compileSdkVersionCodename": "17",
+    "package": "com.aihealth.mvp",
+    "platformBuildVersionCode": 37,
+    "platformBuildVersionName": 17
+  },
+  "permissions": [
+    "android.permission.CAMERA",
+    "android.permission.INTERNET",
+    "android.permission.READ_EXTERNAL_STORAGE",
+    "android.permission.SYSTEM_ALERT_WINDOW",
+    "android.permission.VIBRATE",
+    "android.permission.WRITE_EXTERNAL_STORAGE",
+    "android.permission.ACCESS_WIFI_STATE",
+    "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.USE_BIOMETRIC",
+    "android.permission.USE_FINGERPRINT",
+    "com.aihealth.mvp.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+  ],
+  "application": {
+    "theme": 2131951629,
+    "label": 2131886109,
+    "icon": 2131689472,
+    "name": "com.aihealth.mvp.MainApplication",
+    "allowBackup": false,
+    "supportsRtl": true,
+    "extractNativeLibs": false,
+    "fullBackupContent": 2132082696,
+    "roundIcon": 2131689473,
+    "appComponentFactory": "androidx.core.app.CoreComponentFactory",
+    "dataExtractionRules": 2132082697,
+    "enableOnBackInvokedCallback": false
+  },
+  "dexMarkers": {
+    "Lexpo/modules/nativeconfig/NativeConfigModule;": false,
+    "Lexpo/modules/nativeconfig/NativeConfigPackage;": true,
+    "Lexpo/modules/nativeconfig/NativeConfigState;": false,
+    "NativeConfig": true,
+    "getSnapshot": true,
+    "applicationId": true,
+    "native-test-mock": false
+  },
+  "nativeClassDefinitions": [
+    "Lexpo/modules/nativeconfig/NativeConfigPackage;"
+  ],
+  "nativeTestBundleMarker": false,
+  "zipEntries": 1185,
+  "zipIntegrity": "PASS"
+}

@@ -30,6 +30,15 @@
           "microphonePermission": false
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "需要使用相机，以拍摄要记录的餐食照片。",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
+        }
+      ],
       "expo-secure-store",
       "expo-sqlite",
       "@react-native-community/datetimepicker"

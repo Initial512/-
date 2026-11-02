@@ -2,7 +2,7 @@ import { formatWeightKg } from '../../domain/health/bodyMeasurement.ts';
 import { Pressable, Text, View } from 'react-native';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
 import { ageOn, bodyMetrics, localDateKey, DAILY_ACTIVITY_LABELS } from '../../domain/health/profileDetails.ts';
-import { GlassSurface } from '../../ui/moonlight/Glass.tsx';
+import { Surface } from '../../ui/moonlight/Surface.tsx';
 import { PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { Card, colors } from '../../ui/oura/index.tsx';
@@ -28,16 +28,14 @@ export function ProfileSummary({state,now,onEdit,onWeightTrend,variant='moonligh
         <Text style={{color: colors.muted, fontSize: 12, marginBottom: 6}}>{label}</Text><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{color: colors.text, fontSize: 16, lineHeight: 23, fontWeight: '600',flexShrink:1}}>{value}</Text><Icon name="chevron" color="#B6BECB" size={16}/></View>
       </Pressable>)}
     </View>
-    {saved?.age !== null && saved?.age !== undefined && !state?.profile?.details?.birthDate ? <Text style={{color: colors.muted, fontSize: 13, lineHeight: 20, marginTop: 8}}>年龄为保存时填写值，尚未提供生日。</Text> : null}
   </Card>;
-  return <GlassSurface live={false} radius={28} style={{padding:20,gap:16}}>
+  return <Surface radius={28} style={{padding:20,gap:16}}>
     <Text accessibilityRole="header" style={t.title}>健康档案</Text>
     {!state?<Text style={t.note}>资料暂时无法读取，请进入后重试。</Text>:null}
     {rows.map(([label,value,step])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`${label}，${value}，编辑相关资料`} onPress={()=>onEdit(step)}
       style={{minHeight:48,flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:8,alignItems:'center'}}>
       <Text style={t.note}>{label}</Text><Text style={[t.body,{flexShrink:1}]}>{value}</Text>
     </Pressable>)}
-    {saved?.age !== null && saved?.age !== undefined && !state?.profile?.details?.birthDate ? <Text style={t.note}>年龄为保存时填写值，尚未提供生日。</Text> : null}
     <View><PillButton label={state?.profile?'编辑档案':'开始健康建档'} onPress={()=>onEdit(0)}/></View>
-  </GlassSurface>;
+  </Surface>;
 }

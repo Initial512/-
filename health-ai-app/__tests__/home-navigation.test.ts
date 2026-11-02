@@ -9,7 +9,7 @@ test('五个底部入口连接首页、饮食、照片来源、运动与我的�
   assert.deepEqual(homeDockSlots(WAVE1_FEATURES), ['records','camera','me']);
   const tabs = read('src/ui/oura/OreaTabs.tsx');
   for (const label of ['首页', '饮食', '记录一餐', '运动', '我的']) assert.ok(tabs.includes(`label: '${label}'`));
-  assert.match(tabs, /tab.key === 'camera' \? sourceController.open\(\) : onSelect\(tab.key\)/);
+  assert.match(tabs, /tab.key === 'camera' \? onPickSource\('camera'\) : onSelect\(tab.key\)/);
   assert.match(tabs, /accessibilityRole="button" accessibilityLabel=\{tab.label\}/);
   const app = read('App.tsx');
   assert.match(app, /<OreaTabs active=/);
@@ -18,9 +18,9 @@ test('五个底部入口连接首页、饮食、照片来源、运动与我的�
   assert.match(app, /onMe=\{\(\) => push\(\{ name: 'me'/);
 });
 
-test('玻璃底栏独立占位，保留手势安全区及足够触控尺寸', () => {
+test('实底底栏独立占位，保留手势安全区及足够触控尺寸', () => {
   const tabs = read('src/ui/oura/OreaTabs.tsx');
-  assert.match(tabs, /<GlassSurface radius=\{0\}/);
+  assert.match(tabs, /<Surface radius=\{0\}/);
   assert.match(tabs, /paddingBottom: inset.bottom \+ 8/);
   assert.match(tabs, /paddingLeft: inset.left \+ 8/);
   assert.match(tabs, /minWidth: 44, minHeight: 52/);
@@ -39,7 +39,7 @@ test('打开照片来源仅显示面板；取消、遮罩或返回关闭后不�
     assert.deepEqual(visible,[true,false],action); assert.equal(picks.length,0);
   }
   const home=read('src/ui/oura/OreaTabs.tsx');
-  assert.match(home, /<Sheet visible=\{sourceOpen\}[^\n]*onClose=\{\(\) => sourceController.cancel\(\)\}/);
+  assert.doesNotMatch(home, /<Sheet|sourceOpen|sourceController/);
   const sheet=read('src/ui/moonlight/Sheet.tsx');
   assert.match(sheet,/onRequestClose=\{\(\) => \{ if \(!closeDisabled\) onClose\(\); \}\}/);
   assert.match(sheet,/style=\{StyleSheet.absoluteFill\} onPress=\{onClose\}/);
@@ -53,7 +53,7 @@ test('选择相机或相册先关闭面板；关闭提交后只分发一次，�
     await Promise.all([c.flush((s)=>{events.push(s);}),c.flush((s)=>{events.push(s);})]);
     assert.deepEqual(events,['visible:true','visible:false',source]);
   }
-  assert.match(read('src/ui/oura/OreaTabs.tsx'), /useEffect\(\(\) => \{ if \(!sourceOpen\) void sourceController.flush\(onPickSource\)/);
+  assert.match(read('src/ui/oura/OreaTabs.tsx'), /onPickSource\('camera'\)/);
 });
 
 function ports(granted = true, cancelled = false) {
@@ -68,7 +68,7 @@ test('选择拍照复用权限及相机流程；权限拒绝不启动相机', as
   assert.deepEqual(ok.calls,['permission','camera']);
   const denied=ports(false); assert.equal((await selectPhotoSource('camera',denied)).kind,'denied');
   assert.deepEqual(denied.calls,['permission']);
-  assert.match(read('App.tsx'), /result.kind === 'denied'\) \{ setPermissionDenied\(true\); return; \}/);
+  assert.match(read('src/features/meals/MealCameraScreen.tsx'), /cameraPermissionState\(permission\)/);
 });
 
 test('选择相册复用相册流程，不请求相机权限；系统选择取消不返回照片', async () => {
@@ -90,10 +90,10 @@ test('来源选择不创建餐食、不调用AI；预览保存、费用授权与
   assert.doesNotMatch(flow,/submitPhoto|runPendingJobs|DeepSeekChat|createMealWithPhotoAndJob|recognizeWithConsent/);
   const app=read('App.tsx');const pick=app.slice(app.indexOf('  const pick ='),app.indexOf('  const save ='));
   assert.doesNotMatch(pick,/submitPhoto\(|runQueue\(|authorizeJobs\(/);
-  assert.match(pick,/exif: false/);assert.match(pick,/capturedAtUtc: null/);assert.match(pick,/setPending\(/);
+  assert.match(pick,/exif: false/);assert.match(app,/capturedAtUtc: null/);assert.match(app,/setPending\(next\)/);
   assert.match(app,/onPickSource=\{\(source\) => pick\(source, 'home'\)\}/);
   assert.match(app,/onLibrary=\{\(\) => \{ void pick\('library', 'records'\)/);
   assert.match(app,/recognizeWithConsent: recognize \? true : undefined/);
-  const draft=read('src/features/meals/PhotoDraftSheet.tsx');
+  const draft=read('src/features/meals/MealCameraScreen.tsx');
   assert.match(draft,/仅保存到本机/);assert.match(draft,/同意费用并保存识别/);assert.match(draft,/可能是导入时间/);
 });

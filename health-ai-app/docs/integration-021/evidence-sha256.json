@@ -1,0 +1,20 @@
+{
+  "apk-audit.json": "75ef224ecd73c37f207a42612e0ef2462d192bb3822cf3753483123411ef44cd",
+  "apk-bundle-audit.json": "ec267b57bcf2e3e515e73ed593c9a2e7c32b04c2f92e21ae7e0493a2e8190e38",
+  "archive-audit.json": "790d93acbd10a0c1baf7a862d1b3c4fddf06aea502a5aea59a9fcfb97d0a20f2",
+  "archive-inspect.log": "2f408b06c975f99e53d8ff853394aa413be3fccb88a3b2eae4a286de4675f791",
+  "audit_apk.py": "d4d2c0a8ae8b63c308947eea7c113eaaf0ca65bdcff0a38c6bdabc6e6ac44f99",
+  "audit_certificate.py": "47717ef66356e96df48baa64c88dc051d5cd1f9140d190fb27f22d96fc745359",
+  "audit_dex.py": "e1d23e06b2db9729c44bb16e69df54c9501b11cc4275b3ad0701af31bf5c1fa0",
+  "build-log-0.log": "4c9fdc59d5284e7b53869d02a6649fd51fcff66d30d1bca3f2cdcb90e67b0782",
+  "build-log-0.raw": "79a1724c5fca289d476ba34110d348c9caa49dadb23354d72441ddf853612dda",
+  "build-metadata.json": "e399bb63c241554a2acd6594c56e5454d98c750025f62ab16df5399c5f4c29f6",
+  "certificate-audit.json": "b1b34a32058541b3965e04856550790d23ac167ed991deafbecdf285c253ed08",
+  "dex-audit.json": "3d7e51e6abd9220bdeef8a63f9b58abbf7f8e7f8bc61a35f40a55bbbafa49830",
+  "download-check.json": "320bc53748a400ea01edd0af700969a4ca3a3d0be323890b3dd83b8f6c71a81e",
+  "expo-autolinking.json": "755aacbe721025d4b28ffb0cdd04297abf0d69d45f6ad63940dd68452fd5b10a",
+  "expo-dependencies.log": "dc147ef574de145844745eb02c79a6ebb987cca5728cc62657588ac4dfc449f3",
+  "expo-doctor.log": "1c8be613c7afb8b4103e5200bc40df3acec3237e9c4df8d5979ab46d13682e48",
+  "react-native-autolinking.json": "f64b66bd24c05f9975270603d8d626c3befe329963d46a8373d9f4000b4f7e0e",
+  "verify.log": "a3190f24d335f1a616b033dd0f3d8987aa5afc93e5faa08e1aade7e0bd04ccd4"
+}

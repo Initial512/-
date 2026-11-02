@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { cameraPermissionState, photoReviewMode } from '../src/features/meals/cameraPolicy.ts';
+import { submitPhoto } from '../src/application/submitPhoto.ts';
+import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { listActiveMeals } from '../src/infrastructure/persistence/mealRepository.ts';
+import { makeEnv, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
+
+test('camera permission policy distinguishes initial, denied, permanent denied and granted', () => {
+  assert.equal(cameraPermissionState(null), 'loading');
+  assert.equal(cameraPermissionState({granted: false, canAskAgain: true}), 'request');
+  assert.equal(cameraPermissionState({granted: false, canAskAgain: false}), 'settings');
+  assert.equal(cameraPermissionState({granted: true, canAskAgain: false}), 'ready');
+});
+
+test('only a verified active Key allows the explicit cost-consent UI; unknown status stays local', () => {
+  for (const verified of [true, false]) {
+    assert.equal(photoReviewMode(false, verified), 'save_first');
+    assert.equal(photoReviewMode(null, verified), 'local_only');
+  }
+  assert.equal(photoReviewMode(true, true), 'consent');
+  assert.equal(photoReviewMode(true, false), 'local_only');
+});
+
+test('no-Key camera photo is durably saved once before the prompt, and adding a Key never grants consent', async () => {
+  const env = await makeEnv();
+  try {
+    assert.equal(photoReviewMode(false, false), 'save_first');
+    const input = {clientOpId: 'v11-camera', sourceUri: await writeFakePhoto(env.srcDir, 'camera.jpg'), captureSource: 'camera' as const, width: 12, height: 12, capturedAtUtc: null};
+    const [saved, duplicate] = await Promise.all([submitPhoto(env.deps, input), submitPhoto(env.deps, input)]);
+    assert.equal(saved.mealId, duplicate.mealId);
+    const rows = await listActiveMeals(env.deps.db);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]!.photo_status, 'local_saved');
+    assert.ok(await env.deps.files.exists(rows[0]!.relative_path));
+    assert.equal(rows[0]!.consent_state, null);
+    await runPendingJobs(env.deps);
+    assert.equal(env.calls.length, 0);
+    await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
+    await runPendingJobs(env.deps);
+    assert.equal(env.calls.length, 0, 'setting Key must still require per-photo consent');
+    assert.equal((await listActiveMeals(env.deps.db))[0]!.job_state, 'queued');
+  } finally {env.cleanup();}
+});
+
+test('production camera wiring keeps save-first and explicit consent branches and removes glass surfaces', () => {
+  const read = (file: string) => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
+  const app = read('App.tsx');
+  assert.match(app, /=== 'save_first'\) void save\(1, false, next, true\)/);
+  assert.match(app, /if \(noKey\) setCameraStage\('saved_no_key'\)/);
+  assert.match(app, /onRecognize=\{\(\) => \{void save\(1, true\)/);
+  assert.match(app, /recognizeWithConsent: recognize \? true : undefined/);
+  assert.doesNotMatch(app, /launchCameraAsync|PhotoDraftSheet/);
+  const camera = read('src/features/meals/MealCameraScreen.tsx');
+  assert.match(camera, /CameraView/); assert.match(camera, /onMountError/); assert.match(camera, /onRequestClose=\{onClose\}/);
+  assert.match(camera, /getPermission\(\)/); assert.match(camera, /takePictureAsync\(\{quality: 1, exif: false\}\)/);
+  for (const file of ['src/ui/moonlight/Surface.tsx','src/ui/moonlight/theme.tsx','src/features/me/StaticScreens.tsx']) assert.doesNotMatch(read(file), /expo-blur|BlurView|canBlur|reducedGlass|setReducedGlass/);
+  assert.doesNotMatch(read('src/features/dashboard/MoonlightHome.tsx'), /AI 未设置|减少透明效果/);
+});

@@ -2,6 +2,8 @@ import { PREVIEW_FEATURES } from './src/config/previewFeatures.ts';
 import { WeightTrendScreen } from './src/features/weight/WeightTrendScreen.tsx';
 import { buildWeightTrendData } from './src/features/preview/mockWeightData.ts';
 import { selectPhotoSource } from './src/features/meals/photoSourceFlow.ts';
+import { photoReviewMode } from './src/features/meals/cameraPolicy.ts';
+import { MealCameraScreen, type CameraAsset, type CameraStage } from './src/features/meals/MealCameraScreen.tsx';
 import { NativeTestScreen } from './src/features/nativeTest/NativeTestScreen.tsx';
 import { isNativeTestBuild } from './src/infrastructure/deepseek/transportGate.ts';
 /**
@@ -14,7 +16,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Network from 'expo-network';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Linking, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { AppDeps } from './src/application/deps.ts';
@@ -48,7 +50,6 @@ import { InternalDiagnosticsScreen } from './src/features/internal/InternalDiagn
 import { OreaTabs, type OreaTab } from './src/ui/oura/OreaTabs.tsx';
 import { ExerciseScreen } from './src/features/dashboard/ExerciseScreen.tsx';
 import { MealResultScreen } from './src/features/meals/MealResultScreen.tsx';
-import { PhotoDraftSheet } from './src/features/meals/PhotoDraftSheet.tsx';
 import { AiKeyScreen } from './src/features/me/AiKeyScreen.tsx';
 import { MeScreen, PrivacyScreen, WelcomeScreen } from './src/features/me/StaticScreens.tsx';
 import { RecordsScreen } from './src/features/records/RecordsScreen.tsx';
@@ -89,9 +90,15 @@ function AppContent() {
   const readerRef = useRef<ReturnType<typeof createLocalReader<AppDeps, LocalSnapshot>> | null>(null);
 
   const [records, setRecords] = useState<{ date: string; data: DashboardData | null; loading: boolean; error: boolean; dates: string[] } | null>(null);
+  const [resultMealId, setResultMealId] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [permissionDenied, setPermissionDenied] = useState(false);
+  const [cameraFrom, setCameraFrom] = useState<Pending['from'] | null>(null);
+  const [cameraPhoto, setCameraPhoto] = useState<string | null>(null);
+  const [cameraSource, setCameraSource] = useState<'camera' | 'library'>('camera');
+  const [cameraStage, setCameraStage] = useState<CameraStage>('capture');
+  const submissionLock = useRef(false);
+  const pickerLock = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitMsg, setSubmitMsg] = useState<string | null>(null);
 
@@ -264,43 +271,54 @@ function AppContent() {
   const push = (r: Route) => dispatch({ type: 'push', route: r });
   const pop = () => dispatch({ type: 'pop' });
 
-  const pick = async (source: 'camera' | 'library', from: Pending['from']) => {
-    setSubmitMsg(null);
-    setPermissionDenied(false);
-    try {
-      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1, exif: false };
-      const result = await selectPhotoSource(source, {
-        requestCameraPermission: async () => (await ImagePicker.requestCameraPermissionsAsync()).granted,
-        camera: () => ImagePicker.launchCameraAsync(opts),
-        library: () => ImagePicker.launchImageLibraryAsync(opts),
-      });
-      if (result.kind === 'denied') { setPermissionDenied(true); return; }
-      if (result.kind !== 'selected') return;
-      const asset = result.asset;
-      // 一次拍照 / 选图 = 一个 clientOpId；无论点多少次保存都只生成一条餐食
-      setPending({ source, from, input: { clientOpId: deps.newId(), sourceUri: asset.uri, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, capturedAtUtc: null } });
-    } catch {
-      setSubmitMsg('打开相机或相册失败，请重试。');
-      logger.warn('photo.pick_failed', { source });
-    }
+  const acceptPhoto = (asset: CameraAsset, source: 'camera' | 'library', from: Pending['from']) => {
+    const next: Pending = {source, from, input: {clientOpId: deps.newId(), sourceUri: asset.uri, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, capturedAtUtc: null}};
+    setPending(next);
+    if (from === 'internal') return;
+    setCameraFrom(from); setCameraPhoto(asset.uri); setCameraSource(source); setCameraStage('review');
+    if (photoReviewMode(keyState.hasKey, keyState.kind === 'verified' && !keyState.pauseReason) === 'save_first') void save(1, false, next, true);
   };
-  const save = async (times = 1, recognize = false) => {
-    if (!pending || submitting) return;
-    setSubmitting(true);
+  const pick = async (source: 'camera' | 'library', from: Pending['from']) => {
+    if (submissionLock.current || pickerLock.current) return;
+    setSubmitMsg(null);
+    if (source === 'camera') {
+      setPending(null); setCameraPhoto(null); setCameraSource('camera'); setCameraStage('capture'); setCameraFrom(from); return;
+    }
+    pickerLock.current = true;
     try {
-      const results = await Promise.all(Array.from({ length: times }, () => submitPhoto(deps, { ...pending.input, recognizeWithConsent: recognize ? true : undefined })));
+      const result = await selectPhotoSource('library', {
+        requestCameraPermission: async () => true,
+        camera: async () => ({canceled: true, assets: null}),
+        library: () => ImagePicker.launchImageLibraryAsync({mediaTypes: ['images'], quality: 1, exif: false}),
+      });
+      if (result.kind === 'selected') acceptPhoto(result.asset, source, from);
+    } catch { setSubmitMsg('打开相册失败，请重试。'); logger.warn('photo.pick_failed', {source}); }
+    finally { pickerLock.current = false; }
+  };
+  const save = async (times = 1, recognize = false, selected = pending, noKey = false) => {
+    if (!selected || submissionLock.current) return;
+    submissionLock.current = true;
+    setSubmitting(true);
+    setSubmitMsg(null);
+    if (selected.from !== 'internal') setCameraStage('saving');
+    try {
+      const results = await Promise.all(Array.from({ length: times }, () => submitPhoto(deps, { ...selected.input, recognizeWithConsent: recognize ? true : undefined })));
       const first = results[0];
-      if (pending.from === 'internal') {
+      if (selected.from === 'internal') {
         setSubmitMsg(`提交 ${times} 次 → 新建 ${results.filter((r) => r.created).length} 条，其余判为重复`);
       } else if (first?.mealId) {
-        dispatch({ type: 'openSavedMeal', mealId: first.mealId, from: pending.from === 'records' ? 'records' : 'camera' });
+        setResultMealId(first.mealId);
+        dispatch({ type: 'openSavedMeal', mealId: first.mealId, from: selected.from === 'records' ? 'records' : 'camera' });
       }
       setPending(null);
       await refresh(deps);
-      if (recognize) void runQueue(deps, 'submitted');
+      if (recognize) { setCameraStage('recognizing'); await runQueue(deps, 'submitted'); }
+      if (noKey) setCameraStage('saved_no_key');
+      else if (selected.from !== 'internal') { setCameraFrom(null); setCameraPhoto(null); }
     } catch {
       setSubmitMsg('保存失败，照片没有留下，请重试。');
-    } finally { setSubmitting(false); }
+      if (selected.from !== 'internal') setCameraStage('review');
+    } finally { submissionLock.current = false; setSubmitting(false); }
   };
   const openMe = (row: MeRow) => {
     if (row === 'aiKey') push({ name: 'aiKey' });
@@ -325,12 +343,12 @@ function AppContent() {
     case 'records':
       screen = <RecordsScreen date={recordsDate ?? today ?? ''} today={today ?? ''} data={records?.date === recordsDate ? records.data : null}
         loading={!records || records.date !== recordsDate} error={records?.date === recordsDate && records.error} recordDates={records?.dates ?? []} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
-        toUri={deps.files.toUri} onAiKey={() => push({ name: 'aiKey' })} onBack={pop} onReload={() => { void refresh(deps); }} onOpenMeal={(id) => push({ name: 'meal', mealId: id })}
+        toUri={deps.files.toUri} onAiKey={() => push({ name: 'aiKey' })} onBack={pop} onReload={() => { void refresh(deps); }} onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}}
         onSelectDate={(d) => dispatch({ type: 'replaceTop', route: { name: 'records', date: d } })} onLibrary={() => { void pick('library', 'records'); }} />; break;
     case 'meal': {
       const d = detail?.mealId === route.mealId ? detail : null;
       const path = d?.meal?.photoPath ?? (d?.record?.photo_status === 'local_saved' ? d.record.relative_path : null);
-      screen = <MealResultScreen key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} refreshingError={dashboard.kind === 'error'}
+      screen = <MealResultScreen presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} refreshingError={dashboard.kind === 'error'}
         hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
         photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} features={WAVE1_FEATURES} onBack={pop} onRefresh={() => { void refresh(deps); }}
         onAiKey={() => push({ name: 'aiKey' })} onRetake={() => { void pick('camera', 'home'); }}
@@ -363,20 +381,21 @@ function AppContent() {
       screen = <MoonlightHome state={dashboard} online={online} hasKey={keyState.hasKey} keyReadError={keyState.kind === 'error'} pauseReason={keyState.pauseReason} features={WAVE1_FEATURES}
         toUri={deps.files.toUri} planning={planning} onPickSource={(source) => pick(source, 'home')} onRecords={() => push({ name: 'records', date: null })}
         onMe={() => push({ name: 'me' })} onAi={() => push({ name: 'aiInsights' })} onAiKey={() => push({ name: 'aiKey' })} onHealth={() => push({ name: 'health', onboarding: false })}
-        onRefresh={() => { void refresh(deps); }} onOpenMeal={(id) => push({ name: 'meal', mealId: id })} />;
+        onRefresh={() => { void refresh(deps); }} onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}} />;
   }
-  const showDraft = !!pending && pending.from !== 'internal';
   return <BackProvider registry={registry}>
     <StatusBar style="dark" />
     <View style={{ flex: 1 }}>{screen}</View>
     {(['home', 'records', 'aiInsights', 'exercise', 'me'] as string[]).includes(route.name) ? <OreaTabs active={(route.name === 'aiInsights' ? 'records' : route.name) as OreaTab}
       onSelect={(tab) => { const next: Route = tab === 'records' ? { name: 'records', date: null } : { name: tab }; dispatch({ type: 'reset', stack: tab === 'home' ? [next] : [{ name: 'home' }, next] }); }}
       onPickSource={(source) => pick(source, route.name === 'records' || route.name === 'aiInsights' ? 'records' : 'home')} /> : null}
-    {showDraft || permissionDenied ? <PhotoDraftSheet uri={showDraft ? pending!.input.sourceUri : null} source={pending?.source ?? 'camera'} permissionDenied={permissionDenied}
-      hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason || keyState.kind !== 'verified'} message={submitMsg} saving={submitting}
-      onSave={() => { void save(1); }} onSaveAndRecognize={() => { void save(1, true); }} onRetake={() => { const p = pending; setPending(null); if (p) void pick(p.source, p.from); }}
-      onClose={() => { if (!submitting) { setPending(null); setPermissionDenied(false); setSubmitMsg(null); } }}
-      onOpenSettings={() => { setPermissionDenied(false); void Linking.openSettings(); }} /> : null}
+    {cameraFrom ? <MealCameraScreen uri={cameraPhoto} stage={cameraStage} source={cameraSource}
+      hasKey={keyState.hasKey} verified={keyState.kind === 'verified' && !keyState.pauseReason} message={submitMsg}
+      onCapture={(asset) => acceptPhoto(asset, 'camera', cameraFrom)} onLibrary={() => {void pick('library', cameraFrom);}}
+      onClose={() => {if (!submissionLock.current) {setCameraFrom(null); setCameraPhoto(null); setPending(null); setSubmitMsg(null);}}}
+      onRetake={() => {setPending(null); setCameraPhoto(null); setSubmitMsg(null); setCameraStage('capture'); if (cameraSource === 'library') void pick('library', cameraFrom);}}
+      onSave={() => {void save(1);}} onRecognize={() => {void save(1, true);}}
+      onAiKey={() => {setCameraFrom(null); setCameraPhoto(null); setPending(null); push({name:'aiKey'});}} /> : null}
   </BackProvider>;
 }
 

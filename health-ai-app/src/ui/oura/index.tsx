@@ -3,7 +3,7 @@ import { Animated, Easing, Pressable, StyleSheet, Text, View, type StyleProp, ty
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { useMoonlight } from '../moonlight/theme.tsx';
 
-// Orea light / Liquid Glass tokens. Historical import path is kept for compatibility.
+// Orea light / solid surface tokens. Historical import path is kept for compatibility.
 export const colors = {
   background: '#F6F9FC', surface: '#FFFFFF', surfaceRaised: '#EFF5FB',
   text: '#17243B', muted: '#697588', subtle: '#697588', border: '#EAF0F5',

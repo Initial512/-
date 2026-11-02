@@ -1,16 +1,16 @@
 import { OnboardingButton, OnboardingScaffold, ui as onboardingUI } from '../health/OnboardingUI.tsx';
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackgroundWash, WelcomeBrand, WelcomeSymbol } from '../../ui/oura/Texture.tsx';
 import { Card, colors, FadeIn, SectionHeader, rootTitleStyle } from '../../ui/oura/index.tsx';
+import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { APP_VERSION, ANDROID_VERSION_CODE } from '../../app/version.ts';
 import type { MeRow } from '../../app/featureFlags.ts';
 import type { KeyStatusKind } from '../../application/keySetup.ts';
-import { PageScaffold, Panel, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
-import { useMoonlight } from '../../ui/moonlight/theme.tsx';
+import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 
 /** W1 欢迎·隐私（W1-13）：只在第一次打开时出现，不放 Key 输入；返回键退出 App（它是根页）。 */
 export function WelcomeScreen({ onStart, onPrivacy }: { onStart: () => void; onPrivacy: () => void }) {
@@ -49,7 +49,6 @@ const KEY_STATUS_TEXT: Record<KeyStatusKind | 'loading' | 'error', string> = { n
 
 /** M1 我的（W1-10）：整页；没做好的行不显示。 */
 export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile, onWeightTrend, onOpen }: { rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error'; planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onWeightTrend?: () => void; onBack: () => void; onOpen: (row: MeRow) => void }) {
-  const { reducedGlass, setReducedGlass } = useMoonlight();
   const inset = useSafeAreaInsets();
   const label: Record<MeRow, string> = { aiKey: 'AI 与 Key', health: '健康档案与目标', reminders: '提醒与时间规则', data: '数据与隐私', privacy: '隐私说明', help: '使用帮助', internal: '内部诊断' };
   const settingsRows = rows.filter((row) => row !== 'health');
@@ -77,15 +76,6 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
             <Icon name="chevron" color={colors.subtle} size={18} />
             {i < settingsRows.length - 1 ? <View style={s.divider}/> : null}
           </Pressable>)}
-        </Card>
-      </View>
-      <View style={{gap: 12}}>
-        <SectionHeader title="显示" />
-        <Card style={{paddingHorizontal: 20}}>
-          <View style={s.settingRow}>
-            <View style={{flex: 1, gap: 4}}><Text style={s.settingLabel}>减少透明效果</Text><Text style={s.settingValue}>只在这次打开 App 时有效</Text></View>
-            <Switch value={reducedGlass} onValueChange={setReducedGlass} accessibilityLabel="减少透明效果，只在这次打开 App 时有效" trackColor={{true: colors.sage, false: colors.border}} />
-          </View>
         </Card>
       </View>
       <Text style={s.version}>AI 健康管理 {APP_VERSION}（{ANDROID_VERSION_CODE}）</Text>

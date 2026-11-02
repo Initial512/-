@@ -1,0 +1,9 @@
+expo.modules.nativeconfig.ai-health-native-config-pngs-0 /Users/initial512/Desktop/AI健康APP/health-ai-app/modules/native-config/android/build/generated/res/pngs/debug
+expo.modules.nativeconfig.ai-health-native-config-updated_navigation_xml-1 /Users/initial512/Desktop/AI健康APP/health-ai-app/modules/native-config/android/build/generated/updated_navigation_xml/debug
+expo.modules.nativeconfig.ai-health-native-config-mergeDebugResources-2 /Users/initial512/Desktop/AI健康APP/health-ai-app/modules/native-config/android/build/intermediates/incremental/debug/mergeDebugResources/merged.dir
+expo.modules.nativeconfig.ai-health-native-config-mergeDebugResources-3 /Users/initial512/Desktop/AI健康APP/health-ai-app/modules/native-config/android/build/intermediates/incremental/debug/mergeDebugResources/stripped.dir
+expo.modules.nativeconfig.ai-health-native-config-debug-4 /Users/initial512/Desktop/AI健康APP/health-ai-app/modules/native-config/android/build/intermediates/merged_res/debug/mergeDebugResources
+expo.modules.nativeconfig.ai-health-native-config-debug-5 /Users/initial512/Desktop/AI健康APP/health-ai-app/modules/native-config/android/build/intermediates/packaged_res/debug/packageDebugResources
+expo.modules.nativeconfig.ai-health-native-config-debug-6 /Users/initial512/Desktop/AI健康APP/health-ai-app/modules/native-config/android/src/debug/res
+expo.modules.nativeconfig.ai-health-native-config-main-7 /Users/initial512/Desktop/AI健康APP/health-ai-app/modules/native-config/android/src/main/res
+gradleHome-0 /Users/initial512/.gradle

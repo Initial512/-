@@ -1,0 +1,699 @@
+{
+  "pickerRegistrations": [
+    {
+      "dex": "classes.dex",
+      "class": "Llb2;",
+      "method": "getModule",
+      "strings": [
+        "RNCSafeAreaContext",
+        "RNCDatePicker",
+        "RNCTimePicker",
+        "RNCMaterialDatePicker",
+        "RNCMaterialTimePicker"
+      ],
+      "classReferences": [
+        "Lcom/th3rdwave/safeareacontext/SafeAreaContextModule;",
+        "Lcom/reactcommunity/rndatetimepicker/DatePickerModule;",
+        "Lcom/reactcommunity/rndatetimepicker/TimePickerModule;",
+        "Lcom/reactcommunity/rndatetimepicker/MaterialDatePickerModule;",
+        "Lcom/reactcommunity/rndatetimepicker/MaterialTimePickerModule;"
+      ]
+    }
+  ],
+  "moduleClasses": [
+    "Lcx1;"
+  ],
+  "registrations": [
+    {
+      "dex": "classes.dex",
+      "class": "Lcx1;",
+      "method": "a",
+      "strings": [
+        ".ModuleDefinition",
+        "[ExpoModulesCore] ",
+        "NativeConfig",
+        "applicationId",
+        "getSnapshot"
+      ],
+      "classReferences": [
+        "Ljava/lang/String;",
+        "Ljava/lang/StringBuilder;",
+        "Lcx1;",
+        "Lnu1;",
+        "Lkotlin/Pair;",
+        "Ls7;",
+        "Lo72;",
+        "Lod;",
+        "Lgy;",
+        "Lkotlin/Pair;",
+        "Lba3;",
+        "Lrr2;",
+        "Lt7;",
+        "Lj;",
+        "Ljava/util/Map;",
+        "Lkj;",
+        "Lkj;",
+        "Lkj;",
+        "Lkj;",
+        "Lkj;",
+        "Lod;"
+      ]
+    },
+    {
+      "dex": "classes.dex",
+      "class": "Ldk0;",
+      "method": "<clinit>",
+      "strings": [],
+      "classReferences": [
+        "Lck0;",
+        "Lexpo/modules/nativeconfig/NativeConfigPackage;",
+        "Lexpo/modules/logbox/ExpoLogBoxPackage;",
+        "Lexpo/modules/devlauncher/DevLauncherPackage;",
+        "Lexpo/modules/devmenu/DevMenuPackage;",
+        "Lexpo/modules/adapters/react/ReactAdapterPackage;",
+        "Lexpo/modules/core/BasePackage;",
+        "Lexpo/modules/kotlin/edgeToEdge/EdgeToEdgePackage;",
+        "Lexpo/modules/statusbar/StatusBarPackage;",
+        "Lkotlin/Pair;",
+        "Lcx1;",
+        "Lkotlin/Pair;",
+        "Ldc0;",
+        "Lkotlin/Pair;",
+        "Lxj0;",
+        "Lkotlin/Pair;",
+        "Lhd;",
+        "Lkotlin/Pair;",
+        "Lcj;",
+        "Lkotlin/Pair;",
+        "Lzv;",
+        "Lkotlin/Pair;",
+        "Lp4;",
+        "Lkotlin/Pair;",
+        "Lpj0;",
+        "Lkotlin/Pair;",
+        "Lx80;",
+        "Lkotlin/Pair;",
+        "Ljo0;",
+        "Lkotlin/Pair;",
+        "Lrn0;",
+        "Lkotlin/Pair;",
+        "Llr0;",
+        "Lkotlin/Pair;",
+        "Lds0;",
+        "Lkotlin/Pair;",
+        "Lf31;",
+        "Lkotlin/Pair;",
+        "Lu31;",
+        "Lkotlin/Pair;",
+        "Lag1;",
+        "Lkotlin/Pair;",
+        "Luy1;",
+        "Lkotlin/Pair;",
+        "Lnv2;"
+      ]
+    }
+  ],
+  "moduleAndPickerMethods": [
+    {
+      "dex": "classes.dex",
+      "class": "Lcom/reactcommunity/rndatetimepicker/NativeModuleDatePickerSpec;",
+      "superclass": "Lcom/facebook/react/bridge/ReactContextBaseJavaModule;",
+      "methods": [
+        {
+          "method": "<init>",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "dismiss",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "getName",
+          "strings": [
+            "RNCDatePicker"
+          ],
+          "classReferences": []
+        },
+        {
+          "method": "open",
+          "strings": [],
+          "classReferences": []
+        }
+      ]
+    },
+    {
+      "dex": "classes.dex",
+      "class": "Lcom/reactcommunity/rndatetimepicker/DatePickerModule;",
+      "superclass": "Lcom/reactcommunity/rndatetimepicker/NativeModuleDatePickerSpec;",
+      "methods": [
+        {
+          "method": "<init>",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "a",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "access$000",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "access$100",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "access$200",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "lambda$open$0",
+          "strings": [
+            "RNCDatePicker",
+            "value"
+          ],
+          "classReferences": [
+            "Lkb2;",
+            "Lz10;"
+          ]
+        },
+        {
+          "method": "dismiss",
+          "strings": [
+            "RNCDatePicker"
+          ],
+          "classReferences": []
+        },
+        {
+          "method": "getName",
+          "strings": [
+            "RNCDatePicker"
+          ],
+          "classReferences": []
+        },
+        {
+          "method": "open",
+          "strings": [
+            "E_NO_ACTIVITY",
+            "Tried to open a DatePicker dialog while not attached to an Activity"
+          ],
+          "classReferences": [
+            "Ly10;"
+          ]
+        }
+      ]
+    },
+    {
+      "dex": "classes.dex",
+      "class": "Lcom/reactcommunity/rndatetimepicker/NativeModuleMaterialDatePickerSpec;",
+      "superclass": "Lcom/facebook/react/bridge/ReactContextBaseJavaModule;",
+      "methods": [
+        {
+          "method": "<init>",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "dismiss",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "getName",
+          "strings": [
+            "RNCMaterialDatePicker"
+          ],
+          "classReferences": []
+        },
+        {
+          "method": "open",
+          "strings": [],
+          "classReferences": []
+        }
+      ]
+    },
+    {
+      "dex": "classes.dex",
+      "class": "Lcom/reactcommunity/rndatetimepicker/MaterialDatePickerModule;",
+      "superclass": "Lcom/reactcommunity/rndatetimepicker/NativeModuleMaterialDatePickerSpec;",
+      "methods": [
+        {
+          "method": "<clinit>",
+          "strings": [],
+          "classReferences": [
+            "Lwq1;"
+          ]
+        },
+        {
+          "method": "<init>",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "a",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "open$lambda$0",
+          "strings": [
+            "value",
+            "title",
+            "initialInputMode",
+            "dialogButtons",
+            "negative",
+            "positive",
+            "label",
+            "firstDayOfWeek",
+            "minimumDate",
+            "maximumDate",
+            "fullscreen",
+            "OVERRIDE_THEME_RES_ID",
+            "DATE_SELECTOR_KEY",
+            "CALENDAR_CONSTRAINTS_KEY",
+            "DAY_VIEW_DECORATOR_KEY",
+            "TITLE_TEXT_RES_ID_KEY",
+            "TITLE_TEXT_KEY",
+            "INPUT_MODE_KEY",
+            "POSITIVE_BUTTON_TEXT_RES_ID_KEY",
+            "POSITIVE_BUTTON_TEXT_KEY",
+            "POSITIVE_BUTTON_CONTENT_DESCRIPTION_RES_ID_KEY",
+            "POSITIVE_BUTTON_CONTENT_DESCRIPTION_KEY",
+            "NEGATIVE_BUTTON_TEXT_RES_ID_KEY",
+            "NEGATIVE_BUTTON_TEXT_KEY",
+            "NEGATIVE_BUTTON_CONTENT_DESCRIPTION_RES_ID_KEY",
+            "NEGATIVE_BUTTON_CONTENT_DESCRIPTION_KEY",
+            "startOnYearSelection",
+            "RNCMaterialDatePicker"
+          ],
+          "classReferences": [
+            "Lrb2;",
+            "Lin;",
+            "Ljava/util/ArrayList;",
+            "Ld20;",
+            "Lc20;",
+            "Lwu;",
+            "Landroid/util/TypedValue;",
+            "Landroid/util/TypedValue;",
+            "Lin;",
+            "Lev1;",
+            "Lvq1;",
+            "Landroid/os/Bundle;",
+            "Lps1;",
+            "Lob2;",
+            "Lqb2;",
+            "Lpb2;"
+          ]
+        },
+        {
+          "method": "dismiss",
+          "strings": [
+            "RNCMaterialDatePicker"
+          ],
+          "classReferences": []
+        },
+        {
+          "method": "getName",
+          "strings": [
+            "RNCMaterialDatePicker"
+          ],
+          "classReferences": []
+        },
+        {
+          "method": "open",
+          "strings": [
+            "E_NO_ACTIVITY",
+            "Tried to open a MaterialDatePicker dialog while not attached to an Activity"
+          ],
+          "classReferences": [
+            "Ly10;"
+          ]
+        }
+      ]
+    },
+    {
+      "dex": "classes.dex",
+      "class": "Lcom/reactcommunity/rndatetimepicker/NativeModuleMaterialTimePickerSpec;",
+      "superclass": "Lcom/facebook/react/bridge/ReactContextBaseJavaModule;",
+      "methods": [
+        {
+          "method": "<init>",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "dismiss",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "getName",
+          "strings": [
+            "RNCMaterialTimePicker"
+          ],
+          "classReferences": []
+        },
+        {
+          "method": "open",
+          "strings": [],
+          "classReferences": []
+        }
+      ]
+    },
+    {
+      "dex": "classes.dex",
+      "class": "Lcom/reactcommunity/rndatetimepicker/MaterialTimePickerModule;",
+      "superclass": "Lcom/reactcommunity/rndatetimepicker/NativeModuleMaterialTimePickerSpec;",
+      "methods": [
+        {
+          "method": "<clinit>",
+          "strings": [],
+          "classReferences": [
+            "Lfr1;"
+          ]
+        },
+        {
+          "method": "<init>",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "a",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "open$lambda$0",
+          "strings": [
+            "value",
+            "title",
+            "initialInputMode",
+            "dialogButtons",
+            "negative",
+            "positive",
+            "label",
+            "is24Hour",
+            "TIME_PICKER_TIME_MODEL",
+            "TIME_PICKER_INPUT_MODE",
+            "TIME_PICKER_TITLE_RES",
+            "TIME_PICKER_TITLE_TEXT",
+            "TIME_PICKER_POSITIVE_BUTTON_TEXT_RES",
+            "TIME_PICKER_POSITIVE_BUTTON_TEXT",
+            "TIME_PICKER_NEGATIVE_BUTTON_TEXT_RES",
+            "TIME_PICKER_NEGATIVE_BUTTON_TEXT",
+            "TIME_PICKER_OVERRIDE_THEME_RES_ID",
+            "RNCMaterialTimePicker"
+          ],
+          "classReferences": [
+            "Lrb2;",
+            "Lcom/google/android/material/timepicker/e;",
+            "Landroid/os/Bundle;",
+            "Lsb2;"
+          ]
+        },
+        {
+          "method": "dismiss",
+          "strings": [
+            "RNCMaterialTimePicker"
+          ],
+          "classReferences": []
+        },
+        {
+          "method": "getName",
+          "strings": [
+            "RNCMaterialTimePicker"
+          ],
+          "classReferences": []
+        },
+        {
+          "method": "open",
+          "strings": [
+            "E_NO_ACTIVITY",
+            "Tried to open a MaterialTimePicker dialog while not attached to an Activity"
+          ],
+          "classReferences": [
+            "Ly10;"
+          ]
+        }
+      ]
+    },
+    {
+      "dex": "classes.dex",
+      "class": "Lcom/reactcommunity/rndatetimepicker/NativeModuleTimePickerSpec;",
+      "superclass": "Lcom/facebook/react/bridge/ReactContextBaseJavaModule;",
+      "methods": [
+        {
+          "method": "<init>",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "dismiss",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "getName",
+          "strings": [
+            "RNCTimePicker"
+          ],
+          "classReferences": []
+        },
+        {
+          "method": "open",
+          "strings": [],
+          "classReferences": []
+        }
+      ]
+    },
+    {
+      "dex": "classes.dex",
+      "class": "Lcom/reactcommunity/rndatetimepicker/TimePickerModule;",
+      "superclass": "Lcom/reactcommunity/rndatetimepicker/NativeModuleTimePickerSpec;",
+      "methods": [
+        {
+          "method": "<init>",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "a",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "access$000",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "access$100",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "access$200",
+          "strings": [],
+          "classReferences": []
+        },
+        {
+          "method": "lambda$open$0",
+          "strings": [
+            "RNCTimePicker",
+            "value"
+          ],
+          "classReferences": [
+            "Lyc2;",
+            "Ls63;"
+          ]
+        },
+        {
+          "method": "dismiss",
+          "strings": [
+            "RNCTimePicker"
+          ],
+          "classReferences": []
+        },
+        {
+          "method": "getName",
+          "strings": [
+            "RNCTimePicker"
+          ],
+          "classReferences": []
+        },
+        {
+          "method": "open",
+          "strings": [
+            "E_NO_ACTIVITY",
+            "Tried to open a TimePicker dialog while not attached to an Activity"
+          ],
+          "classReferences": [
+            "Ly10;"
+          ]
+        }
+      ]
+    },
+    {
+      "dex": "classes.dex",
+      "class": "Lcx1;",
+      "superclass": "Lku1;",
+      "methods": [
+        {
+          "method": "a",
+          "strings": [
+            ".ModuleDefinition",
+            "[ExpoModulesCore] ",
+            "NativeConfig",
+            "applicationId",
+            "getSnapshot"
+          ],
+          "classReferences": [
+            "Ljava/lang/String;",
+            "Ljava/lang/StringBuilder;",
+            "Lcx1;",
+            "Lnu1;",
+            "Lkotlin/Pair;",
+            "Ls7;",
+            "Lo72;",
+            "Lod;",
+            "Lgy;",
+            "Lkotlin/Pair;",
+            "Lba3;",
+            "Lrr2;",
+            "Lt7;",
+            "Lj;",
+            "Ljava/util/Map;",
+            "Lkj;",
+            "Lkj;",
+            "Lkj;",
+            "Lkj;",
+            "Lkj;",
+            "Lod;"
+          ]
+        }
+      ]
+    },
+    {
+      "dex": "classes.dex",
+      "class": "Ldk0;",
+      "superclass": "Ljava/lang/Object;",
+      "methods": [
+        {
+          "method": "<clinit>",
+          "strings": [],
+          "classReferences": [
+            "Lck0;",
+            "Lexpo/modules/nativeconfig/NativeConfigPackage;",
+            "Lexpo/modules/logbox/ExpoLogBoxPackage;",
+            "Lexpo/modules/devlauncher/DevLauncherPackage;",
+            "Lexpo/modules/devmenu/DevMenuPackage;",
+            "Lexpo/modules/adapters/react/ReactAdapterPackage;",
+            "Lexpo/modules/core/BasePackage;",
+            "Lexpo/modules/kotlin/edgeToEdge/EdgeToEdgePackage;",
+            "Lexpo/modules/statusbar/StatusBarPackage;",
+            "Lkotlin/Pair;",
+            "Lcx1;",
+            "Lkotlin/Pair;",
+            "Ldc0;",
+            "Lkotlin/Pair;",
+            "Lxj0;",
+            "Lkotlin/Pair;",
+            "Lhd;",
+            "Lkotlin/Pair;",
+            "Lcj;",
+            "Lkotlin/Pair;",
+            "Lzv;",
+            "Lkotlin/Pair;",
+            "Lp4;",
+            "Lkotlin/Pair;",
+            "Lpj0;",
+            "Lkotlin/Pair;",
+            "Lx80;",
+            "Lkotlin/Pair;",
+            "Ljo0;",
+            "Lkotlin/Pair;",
+            "Lrn0;",
+            "Lkotlin/Pair;",
+            "Llr0;",
+            "Lkotlin/Pair;",
+            "Lds0;",
+            "Lkotlin/Pair;",
+            "Lf31;",
+            "Lkotlin/Pair;",
+            "Lu31;",
+            "Lkotlin/Pair;",
+            "Lag1;",
+            "Lkotlin/Pair;",
+            "Luy1;",
+            "Lkotlin/Pair;",
+            "Lnv2;"
+          ]
+        }
+      ]
+    },
+    {
+      "dex": "classes.dex",
+      "class": "Lexpo/modules/nativeconfig/NativeConfigPackage;",
+      "superclass": "Ljava/lang/Object;",
+      "methods": [
+        {
+          "method": "e",
+          "strings": [],
+          "classReferences": [
+            "Ldx1;"
+          ]
+        },
+        {
+          "method": "f",
+          "strings": [],
+          "classReferences": [
+            "Lex1;"
+          ]
+        }
+      ]
+    },
+    {
+      "dex": "classes.dex",
+      "class": "Lfx1;",
+      "superclass": "Ljava/lang/Object;",
+      "methods": [
+        {
+          "method": "c",
+          "strings": [
+            "version",
+            "processId",
+            "activitySequence",
+            "lifecycleSequence",
+            "resumeSequence",
+            "configurationSequence",
+            "state",
+            "fontScale",
+            "resumed",
+            "valid",
+            "capturedAtElapsedMs"
+          ],
+          "classReferences": [
+            "Landroid/content/res/Configuration;",
+            "Lkotlin/Pair;",
+            "Lkotlin/Pair;",
+            "Lkotlin/Pair;",
+            "Lkotlin/Pair;",
+            "Lkotlin/Pair;",
+            "Lkotlin/Pair;",
+            "Lkotlin/Pair;",
+            "Lkotlin/Pair;",
+            "Lkotlin/Pair;",
+            "Lkotlin/Pair;"
+          ]
+        }
+      ]
+    }
+  ]
+}

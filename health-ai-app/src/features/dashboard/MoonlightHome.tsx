@@ -1,13 +1,13 @@
 import { useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { progress } from '../../domain/dashboard/dashboard.ts';
 import { formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
-import { homeConditionRows, type FeatureAvailability } from '../../app/featureFlags.ts';
+import { type FeatureAvailability } from '../../app/featureFlags.ts';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
 import { Card, FadeIn, SectionHeader, colors, tabBarHeight, rootTitleStyle } from '../../ui/oura/index.tsx';
 import { BackgroundWash, EnergyBar, MealBar, NumberText } from '../../ui/oura/Texture.tsx';
-import { MoonlightScene } from '../../ui/moonlight/Glass.tsx';
+import { MoonlightScene } from '../../ui/moonlight/Surface.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
@@ -24,12 +24,12 @@ const ink = colors.text;
 const muted = colors.muted;
 
 /** 首页只呈现现有饮食数据；没有目标或估算时环形轨道保持为空。 */
-export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason, features, onRecords, onAi, onAiKey, onHealth, onRefresh, onOpenMeal, toUri, planning }: {
+export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason, onRecords, onAi, onHealth, onRefresh, onOpenMeal, toUri, planning }: {
   state: DashboardState; online: boolean | null; hasKey: boolean | null; keyReadError: boolean; pauseReason: string | null; features: FeatureAvailability;
   onPickSource: (source: PhotoSource) => void | Promise<void>; onRecords: () => void; onMe: () => void; onAi: () => void; onAiKey: () => void; onHealth: () => void; onRefresh: () => void;
   onOpenMeal: (id: string) => void; toUri: (path: string) => string; planning: PlanningState | null;
 }) {
-  const { colors: sheetColors, reducedGlass, setReducedGlass, rememberFocus } = useMoonlight();
+  const { colors: sheetColors, rememberFocus } = useMoonlight();
   const lens = useRef<ComponentRef<typeof View> | null>(null);
   const inset = useSafeAreaInsets();
   const [overview, setOverview] = useState(false);
@@ -38,7 +38,6 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
   const periods = mealCalories(data?.meals ?? []);
   const maxMealKcal = Math.max(1, ...periods.map(p => p.kcal ?? 0));
   const estimate = data ? estimateText(data.total) : null;
-  const conditionRows = homeConditionRows(features, { hasKey, keyPaused: !!pauseReason, todayReportReady: false });
   const body = { color: sheetColors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 };
   const note = { color: sheetColors.muted, fontSize: 14, lineHeight: 22, flexShrink: 1 };
   const actionRow = (label: string, action: () => void) => <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={action}
@@ -111,9 +110,6 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
           <Pressable onPress={onAi} accessibilityRole="button" accessibilityLabel="查看 AI 识别结果，工具入口" style={s.listAction}>
             <Text style={s.listActionText}>查看 AI 识别结果</Text><Icon name="chevron" color={muted} size={18} />
           </Pressable>
-          {conditionRows.includes('aiSetup') ? <Pressable accessibilityRole="button" accessibilityLabel={pauseReason ? 'AI 识别已暂停，去设置' : 'AI 未设置，去设置'} onPress={onAiKey} style={s.notice}>
-            <Text style={s.noticeText}>{pauseReason ? 'AI 识别已暂停' : 'AI 未设置'} · 去设置</Text><Icon name="chevron" color={muted} size={18} />
-          </Pressable> : null}
           {online === false ? <Text style={s.noticeText}>当前离线 · 照片先保存在本机</Text> : null}
           {state.kind === 'error' ? <Pressable onPress={onRefresh} accessibilityRole="button"><Text style={s.noticeText}>重新读取本机数据</Text></Pressable> : null}
           {keyReadError && state.kind !== 'error' ? <Pressable onPress={onRefresh} accessibilityRole="button"><Text style={s.noticeText}>重新读取 AI 状态</Text></Pressable> : null}
@@ -129,7 +125,6 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
       {data?.remaining !== null && data?.remaining !== undefined ? <Text style={note}>{data.remaining < 0 ? '估算中心值高于参考目标' : '参考剩余'} {Math.round(Math.abs(data.remaining))} kcal</Text> : null}
       {data?.total && data.target && data.total.low <= data.target.kcal && data.total.high >= data.target.kcal ? <Text style={note}>估算范围跨越目标，暂不能判断是否超出。</Text> : null}
       {actionRow('查看健康档案与已确认计划', () => { setOverview(false); onHealth(); })}
-      <View style={s.split}><Text style={[body, s.flex]}>减少透明效果（本次会话）</Text><Switch value={reducedGlass} onValueChange={setReducedGlass} accessibilityLabel="减少透明效果，关闭实时模糊" /></View>
     </Sheet>
   </View></MoonlightScene>;
 }

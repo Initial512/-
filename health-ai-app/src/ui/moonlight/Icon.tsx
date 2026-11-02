@@ -1,8 +1,9 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-export type IconName = 'camera' | 'overview' | 'records' | 'person' | 'back' | 'more' | 'details' | 'check' | 'retry' | 'close' | 'chevron' | 'library' | 'settings' | 'trash' | 'home'
+export type IconName = 'flash' | 'camera' | 'overview' | 'records' | 'person' | 'back' | 'more' | 'details' | 'check' | 'retry' | 'close' | 'chevron' | 'library' | 'settings' | 'trash' | 'home'
   | 'plus' | 'meal' | 'exercise' | 'flame' | 'carbs' | 'fat' | 'protein' | 'sparkles' | 'calendar' | 'key' | 'warning' | 'document' | 'shield' | 'trends' | 'photo';
 const paths: Partial<Record<IconName, string>> = {
+  flash: 'm13 2-8 12h6l-1 8 9-13h-7l1-7Z',
   plus: 'M12 5v14M5 12h14', meal: 'M5 3v7M8 3v7M2 3v7h6M5 10v11M18 3c-4 4-4 9 0 9V3v18',
   exercise: 'm13 7-4 5 4 3-3 6M13 7l4 5h4M9 12H4M13 15l5 5M15 3h.01',
   flame: 'M13 2c1 6 7 7 7 13a8 8 0 0 1-16 0c0-5 4-9 6-11 0 4 1 5 2 6l1-8ZM12 14c-4 4-2 7 0 7s4-3 0-7Z',

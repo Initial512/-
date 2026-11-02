@@ -1,0 +1,89 @@
+{
+  "files": [
+    {
+      "path": "QA_REPORT.md",
+      "bytes": 4401,
+      "sha256": "b9befded14fa16e882ba9d9b686615f00ef3b2d148846a9bac30e393e886de57"
+    },
+    {
+      "path": "README.md",
+      "bytes": 1107,
+      "sha256": "fe4628d11abb12a43ca137a2ce16a510028eed0d381e20ef52dd4b038986cc4f"
+    },
+    {
+      "path": "REFERENCES.md",
+      "bytes": 2635,
+      "sha256": "39d57b6630921dda6ad81de36a7ba9569090a0a83c94e5746bf87c3be4a74f72"
+    },
+    {
+      "path": "VISUAL_EXPLORATION.md",
+      "bytes": 11931,
+      "sha256": "68c44346f5d6e848e2ae91dffa031194946e5820a1b38df83e56cfdd4e52056e"
+    },
+    {
+      "path": "design-tokens.json",
+      "bytes": 4759,
+      "sha256": "9ee84aa3bb9c478cbdb3ecf3f47f056482efa44f9e31a1b65d631ef68319b1ef"
+    },
+    {
+      "path": "previews/a-matcha-board.png",
+      "bytes": 1557726,
+      "sha256": "927a607cf970037e5f80cd7457ccd09712a7d8270baffb5f7015f92557f14961"
+    },
+    {
+      "path": "previews/b-peach-board.png",
+      "bytes": 1557030,
+      "sha256": "82b7a4dcd41a2e3cab018fe3df1141302b97e03426cd0f9d033ca84804b3cbd6"
+    },
+    {
+      "path": "previews/c-taro-board.png",
+      "bytes": 1531148,
+      "sha256": "964c80a0673ac221787d3cac17fa10d5eb8222547361d82a3c8a575900b1dc0d"
+    },
+    {
+      "path": "prompts/a-matcha.txt",
+      "bytes": 6090,
+      "sha256": "76aa7314caba8b974ff5218d35a09df77f81a847f920db64c29d12bd10d5c4e9"
+    },
+    {
+      "path": "prompts/b-peach.txt",
+      "bytes": 6408,
+      "sha256": "956ea8804c09f0a51ce560cdbe154c6785a827c3a313590cbd91759dbdf941fc"
+    },
+    {
+      "path": "prompts/c-taro.txt",
+      "bytes": 6888,
+      "sha256": "c47edd649c60718f800c824aeb9dfe9c6ac55050e400589e5083a8fa8951359d"
+    },
+    {
+      "path": "prompts/manifest.json",
+      "bytes": 402,
+      "sha256": "0fbbcff789676ced6f8d1a46e8cf17725085f9350079fd2c160cd3a0274ffed5"
+    },
+    {
+      "path": "qa-results.json",
+      "bytes": 9445,
+      "sha256": "a6f7c8760797d53331292323bff77740033e8daeaf97ca0dda98f6d484b8d0e7"
+    },
+    {
+      "path": "references/orea-public-capture.webp",
+      "bytes": 8222,
+      "sha256": "3114cfd7ec95cbdb627f70ab2804936166fb9596c9e3a85139935b4462404b92"
+    },
+    {
+      "path": "references/orea-public-home.webp",
+      "bytes": 9152,
+      "sha256": "f9349d984983344d5299cf8cb6b6b4a845dacdf9bc1286a65beee933d3586d3d"
+    },
+    {
+      "path": "references/orea-public-weight.webp",
+      "bytes": 7868,
+      "sha256": "5a49aae7c5043ebebc1f59c10659b9c50307763c9e53e5497ca7306210934687"
+    },
+    {
+      "path": "round4-baseline-sha256.json",
+      "bytes": 15080,
+      "sha256": "549a85930dab7a57dbaa4a50bdaa273fa40d89a4bc57c53617769d365ac47980"
+    }
+  ]
+}

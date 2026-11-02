@@ -1,0 +1,14 @@
+{
+  "bundles": {
+    "assets/index.android.bundle": "6a2d237d6108ba8368ccf319bf737c6eca44cbf5cef55931554decbb7224fa91"
+  },
+  "nativeTestMockAbsent": true,
+  "latestUiStringsPresent": {
+    "记录这一餐": true,
+    "先来认识你": true,
+    "你的出生日期是？": true,
+    "了解你的身体": true,
+    "你平时运动多吗？": true,
+    "你的健康目标": true
+  }
+}

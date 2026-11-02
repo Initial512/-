@@ -1,0 +1,8 @@
+The following packages should be updated for best compatibility with the installed expo version:
+  expo@58.0.19 - expected version: ~58.0.21
+  expo-dev-client@58.0.15 - expected version: ~58.0.17
+  expo-file-system@58.0.11 - expected version: ~58.0.13
+  expo-image-manipulator@58.0.15 - expected version: ~58.0.16
+  react-native@0.88.0 - expected version: 0.88.1
+Your project may not work correctly until you install the expected versions of the packages.
+Found outdated dependencies

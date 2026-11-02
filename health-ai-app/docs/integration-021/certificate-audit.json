@@ -1,0 +1,6 @@
+{
+  "apkV2CertificateSha256": "f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e",
+  "expected013CertificateSha256": "f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e",
+  "sameAs013": true,
+  "cryptographicSignatureVerification": "NOT_VERIFIED"
+}
