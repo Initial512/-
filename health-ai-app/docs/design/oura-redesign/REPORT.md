@@ -51,17 +51,17 @@
 
 ## 截图与评审
 
-**未生成截图，视觉验收尚未完成。** 以下是预定的 390 × 844 输出路径，目前文件不存在：
+四张截图已生成并逐张打开检查，画面均非空白或报错页。使用 `/tmp/oura-review` 的隔离 Expo Web 预览，挂载当前工作区的真实页面组件，并注入仅用于预览的内存合成数据；Playwright 驱动系统 Chrome，在网络空闲后等待 4 秒再截图。视口为 390 × 844，设备像素比为 2，输出 PNG 为 780 × 1688 像素。
 
-- `screenshots/01-home.png`
-- `screenshots/02-detail.png`
-- `screenshots/03-ai.png`
-- `screenshots/04-settings.png`
+- [首页](screenshots/01-home.png)：展示示例摄入 680 kcal、2000 kcal 目标圆环、营养概览、最近一餐与底部入口；AI 入口位于首屏下方，可滚动查看。
+- [餐食详情](screenshots/02-detail.png)：展示照片不可用占位、AI 完成状态、热量估算、范围和食物名称。
+- [AI 识别](screenshots/03-ai.png)：展示最近一餐的示例识别结果及估算说明。
+- [我的](screenshots/04-settings.png)：展示未填写的健康档案概览与设置列表上半部分，其余内容可向下滚动。
 
-在 `/tmp/oura-review` 的临时副本中安装了 `react-native-web`、`react-dom` 和 Expo Metro runtime，以独立入口挂载四个真实页面组件并注入只存在于内存的合成数据。Expo Web 服务及 Metro Web bundle 返回 HTTP 200，但未能实际渲染：系统 Chrome 由 Playwright 启动后 SIGABRT；另行下载的 Playwright 官方 Chromium headless shell 因 `MachPortRendezvousServer: Permission denied (1100)` 以 SIGTRAP 退出；计算机浏览器接入宿主也不可用。项目的 package.json 和锁文件未加入截图依赖。
+这些是 Web 首屏评审图，示例数值并非用户数据。Web 的字体与字重、SVG、滚动条、安全区和系统控件可能与 Android 原生不同；截图没有模拟 Android 状态栏或手势区。详情页的四个旧圆形图标按钮在本次 Web 渲染中图标为空，Android 是否存在同样问题尚未验证。截图不代表相机、原生弹窗、TalkBack 或真实设备交互已验收。
 
 ## 已知问题与待评审
 
-- 本机没有 Android 模拟器，且 Web 渲染未能运行；Android 原生渲染、系统字体、TalkBack、动态效果、相机和系统弹窗均未验收。
+- 本机没有 Android 模拟器；Android 原生渲染、系统字体、TalkBack、动态效果、相机和系统弹窗均未验收。
 - 请重点评审空数据与已有记录状态、长文案及大字号下的留白和滚动、圆环含义，以及深色主题下照片和状态提示的可读性。
 - 未构建 APK、未执行真实 AI 请求，也未改变原有正式版本构建状态。
