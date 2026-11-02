@@ -49,8 +49,8 @@ export function MealBar({ ratio, color }: { ratio: number; color: string }) {
     animation.start(); return () => animation.stop();
   }, [ratio, progress, reduceMotion]);
   return <Svg width="100%" height={40} viewBox="0 0 30 40" preserveAspectRatio="xMidYMid meet" accessible={false}>
-    <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} /><Stop offset="1" stopColor={color} stopOpacity={0.4} /></LinearGradient></Defs>
-    <AnimatedRect x={11.5} y={progress.interpolate({ inputRange: [0, 1], outputRange: [38, 2] })} width={7} height={progress.interpolate({ inputRange: [0, 1], outputRange: [0, 36] })} rx={3.5} fill={`url(#${id})`} />
+    <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} /><Stop offset="1" stopColor={color} stopOpacity={0.55} /></LinearGradient></Defs>
+    <AnimatedRect x={9.5} y={progress.interpolate({ inputRange: [0, 1], outputRange: [38, 2] })} width={11} height={progress.interpolate({ inputRange: [0, 1], outputRange: [0, 36] })} rx={5.5} fill={`url(#${id})`} />
     <Line x1={0} x2={30} y1={38.5} y2={38.5} stroke={color} strokeOpacity={0.4} strokeWidth={1} strokeDasharray="3 2" />
   </Svg>;
 }
