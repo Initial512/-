@@ -3,16 +3,18 @@ import { Animated, Easing, Pressable, StyleSheet, Text, View, type StyleProp, ty
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { useMoonlight } from '../moonlight/theme.tsx';
 
+// Orea light / Liquid Glass tokens. Historical import path is kept for compatibility.
 export const colors = {
-  background: '#101316', surface: '#1A1E22', surfaceRaised: '#22272B',
-  text: '#F2F1EC', muted: '#A5ABB0', subtle: '#7F878B', border: '#30363A',
-  blue: '#A7BEC8', lavender: '#B6AFC7', gold: '#CDBD98', sage: '#A8BDAA', error: '#E3A6A4',
+  background: '#F6F9FC', surface: '#FFFFFF', surfaceRaised: '#EFF5FB',
+  text: '#17243B', muted: '#697588', subtle: '#697588', border: '#EAF0F5',
+  blue: '#417FE8', lavender: '#9B77E7', gold: '#EEA24B', sage: '#32B982',
+  calorie: '#FF7058', action: '#245FAF', error: '#B83D45',
 } as const;
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, section: 40 } as const;
 export const radius = { sm: 12, md: 18, card: 24, pill: 999 } as const;
 export const motion = { quick: 140, entrance: 360, ring: 800 } as const;
 export const typography = { label: 11, caption: 13, body: 15, title: 24, display: 48 } as const;
-export const shadow = { color: '#000000', opacity: 0.16, radius: 14, offset: { width: 0, height: 6 } } as const;
+export const shadow = { color: '#334E70', opacity: 0.055, radius: 16, offset: { width: 0, height: 5 } } as const;
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 /** value is a fraction in [0, 1]; null means unknown, not zero. */
@@ -32,7 +34,7 @@ export function ScoreRing({ value, size = 180, strokeWidth = 6, color = colors.b
   }, [progress, reduceMotion, safeValue]);
   return <View accessible={!!accessibilityLabel} accessibilityLabel={accessibilityLabel} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
     <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-      <Defs><LinearGradient id={id} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={color} stopOpacity="0.48" /><Stop offset="1" stopColor={color} /></LinearGradient></Defs>
+      <Defs><LinearGradient id={id} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={color} stopOpacity="0.72" /><Stop offset="1" stopColor={color} /></LinearGradient></Defs>
       <Circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={colors.border} strokeWidth={strokeWidth} />
       {value !== null && safeValue > 0 ? <AnimatedCircle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={`url(#${id})`} strokeWidth={strokeWidth} strokeLinecap="round" strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={progress.interpolate({ inputRange: [0, 1], outputRange: [circumference, 0] })} rotation="-90" origin={`${size / 2}, ${size / 2}`} /> : null}
     </Svg>
@@ -54,10 +56,10 @@ export function FadeIn({ children, delay = 0, style }: { children: ReactNode; de
   return <Animated.View style={[style, { opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>{children}</Animated.View>;
 }
 const styles = StyleSheet.create({
-  card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.card, padding: 20 },
+  card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.card, padding: 20, shadowColor: shadow.color, shadowOpacity: shadow.opacity, shadowRadius: shadow.radius, shadowOffset: shadow.offset, elevation: 1 },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
   section: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  sectionTitle: { color: colors.text, fontSize: 19, lineHeight: 26, fontWeight: '500' },
+  sectionTitle: { color: colors.text, fontSize: 19, lineHeight: 26, fontWeight: '700' },
   caption: { color: colors.muted, fontSize: 13, lineHeight: 20, marginTop: 4 },
-  action: { color: colors.blue, fontSize: 14 },
+  action: { color: colors.action, fontSize: 14 },
 });

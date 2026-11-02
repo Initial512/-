@@ -18,12 +18,12 @@ export function useTextStyles() {
     body: { color: colors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 },
     note: { color: colors.muted, fontSize: 14, lineHeight: 22, flexShrink: 1 },
     small: { color: colors.muted, fontSize: 13, lineHeight: 18 },
-    title: { color: colors.ink, fontSize: 24, lineHeight: 32, fontFamily: 'serif' as const },
-    big: { color: colors.ink, fontSize: 36, lineHeight: 46, fontFamily: 'serif' as const, textAlign: 'center' as const },
+    title: { color: colors.ink, fontSize: 24, lineHeight: 32, fontWeight: '700' as const },
+    big: { color: colors.ink, fontSize: 36, lineHeight: 46, fontWeight: '700' as const, textAlign: 'center' as const },
   };
 }
 
-/** 整页：返回钮 + 宋体标题；内容滚动；底部动作区独立占位。 */
+/** 整页：返回钮 + 粗体标题；内容滚动；底部动作区独立占位。 */
 export function PageScaffold({ title, onBack, backLabel = '返回上一页', right, footer, children, hideBack = false }: {
   title: string; onBack?: () => void; backLabel?: string; right?: ReactNode; footer?: ReactNode; children: ReactNode; hideBack?: boolean;
 }) {

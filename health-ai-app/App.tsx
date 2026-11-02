@@ -364,7 +364,7 @@ function AppContent() {
   }
   const showDraft = !!pending && pending.from !== 'internal';
   return <BackProvider registry={registry}>
-    <StatusBar style="light" />
+    <StatusBar style="dark" />
     {screen}
     {showDraft || permissionDenied ? <PhotoDraftSheet uri={showDraft ? pending!.input.sourceUri : null} source={pending?.source ?? 'camera'} permissionDenied={permissionDenied}
       hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason || keyState.kind !== 'verified'} message={submitMsg} saving={submitting}

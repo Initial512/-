@@ -2,6 +2,8 @@ import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { GlassSurface } from '../../ui/moonlight/Glass.tsx';
 import { Card, colors, FadeIn, SectionHeader } from '../../ui/oura/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { APP_VERSION, ANDROID_VERSION_CODE } from '../../app/version.ts';
@@ -53,14 +55,15 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
   const settingsRows = rows.filter((row) => row !== 'health');
   const icon = { aiKey: 'key', health: 'person', reminders: 'calendar', data: 'shield', privacy: 'shield', help: 'details', internal: 'settings' } as const;
   return <View style={{flex: 1, backgroundColor: colors.background, paddingTop: inset.top}}>
+    <View pointerEvents="none" style={s.wash}><Svg width="100%" height="100%"><Defs><LinearGradient id="meWash" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#E0F0FF" /><Stop offset="1" stopColor={colors.background} /></LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#meWash)" /></Svg></View>
     <View style={s.meHeader}>
-      <Pressable accessibilityRole="button" accessibilityLabel="返回上一页" onPress={onBack} style={({pressed}) => [s.back, {opacity: pressed ? 0.55 : 1}]}><Icon name="back" color={colors.text} size={23} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="返回上一页" onPress={onBack} style={({pressed}) => [s.back, {opacity: pressed ? 0.55 : 1}]}><GlassSurface radius={24} style={s.backSurface}><Icon name="back" color={colors.text} size={22} /></GlassSurface></Pressable>
       <Text accessibilityRole="header" style={s.meTitle}>我的</Text>
     </View>
     <ScrollView contentContainerStyle={[s.meContent, {paddingBottom: inset.bottom + 32}]}>
       <FadeIn>
         <View style={s.intro}>
-          <Text style={s.introTitle}>为自己留一点空间</Text>
+          <Text style={s.introTitle}>你的健康，由你掌握。</Text>
           <Text style={s.introCopy}>没有账号。档案、餐食和照片都存在这台手机里。</Text>
         </View>
         <ProfileSummary variant="oura" state={planning} now={now} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
@@ -70,7 +73,7 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
         <Card style={{paddingHorizontal: 18}}>
           {settingsRows.map((r, i) => <Pressable key={r} accessibilityRole="button" accessibilityLabel={[label[r], r === 'aiKey' ? KEY_STATUS_TEXT[keyStatus] : r === 'internal' ? '内部测试版' : null].filter(Boolean).join('，')} onPress={() => onOpen(r)}
             style={({pressed}) => [s.settingRow, i < settingsRows.length - 1 && s.divider, {opacity: pressed ? 0.55 : 1}]}>
-            <Icon name={icon[r]} color={colors.muted} size={20} />
+            <View style={[s.settingIcon, {backgroundColor: r === 'aiKey' ? '#EFF4FF' : r === 'data' || r === 'privacy' ? '#ECF8F2' : '#F4EFFF'}]}><Icon name={icon[r]} color={r === 'aiKey' ? colors.blue : r === 'data' || r === 'privacy' ? colors.sage : colors.lavender} size={20} /></View>
             <Text style={s.settingLabel}>{label[r]}</Text>
             {r === 'aiKey' || r === 'internal' ? <Text style={s.settingValue}>{r === 'aiKey' ? KEY_STATUS_TEXT[keyStatus] : '内部测试版'}</Text> : null}
             <Icon name="chevron" color={colors.subtle} size={18} />
@@ -92,16 +95,18 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
 }
 
 const s = StyleSheet.create({
-  meHeader: { minHeight: 64, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
-  meTitle: { color: colors.text, fontSize: 22, fontWeight: '500' },
-  meContent: { paddingHorizontal: 24, paddingTop: 12, gap: 28 },
-  intro: { paddingTop: 8, paddingBottom: 24, gap: 8 },
-  introTitle: { color: colors.text, fontSize: 28, lineHeight: 38, fontWeight: '300' },
+  wash: { position: 'absolute', top: 0, left: 0, right: 0, height: 310 },
+  meHeader: { minHeight: 72, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  back: { width: 46, height: 46 }, backSurface: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  meTitle: { color: colors.text, fontSize: 28, fontWeight: '700' },
+  meContent: { paddingHorizontal: 20, paddingTop: 8, gap: 26, width: '100%', maxWidth: 600, alignSelf: 'center' },
+  intro: { paddingTop: 4, paddingBottom: 22, gap: 7 },
+  introTitle: { color: colors.text, fontSize: 18, lineHeight: 28, fontWeight: '600' },
   introCopy: { color: colors.muted, fontSize: 14, lineHeight: 22 },
-  settingRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12 },
+  settingIcon: { width: 34, height: 34, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
+  settingRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12 },
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  settingLabel: { color: colors.text, fontSize: 15, lineHeight: 22, flex: 1 },
+  settingLabel: { color: colors.text, fontSize: 14, lineHeight: 22, flex: 1, fontWeight: '500' },
   settingValue: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   version: { color: colors.subtle, fontSize: 12, textAlign: 'center' },
   point: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },

@@ -8,7 +8,7 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 test('首页底部保留记录、照片来源、我的三个入口，右上角无我的', () => {
   assert.deepEqual(homeDockSlots(WAVE1_FEATURES), ['records','camera','me']);
   const home = read('src/features/dashboard/MoonlightHome.tsx');
-  const dock = home.slice(home.indexOf('const dockButton'), home.indexOf('  return <View style={s.root}>'));
+  const dock = home.slice(home.indexOf('const dockButton'), home.indexOf('  return <MoonlightScene>'));
   assert.match(dock, /slot === 'camera'/);
   assert.match(dock, /slot === 'records'/);
   assert.match(dock, /camera \? \(\) => sourceController\.open\(\) : slot === 'records' \? onRecords : onMe/);
@@ -20,10 +20,12 @@ test('首页底部保留记录、照片来源、我的三个入口，右上角�
   assert.match(app,/onMe=\{\(\) => push\(\{ name: 'me'/);
 });
 
-test('底栏独立占位，空白区域不截触控并保留手势安全区及足够的触控尺寸', () => {
+test('悬浮玻璃底栏保留内容避让、手势安全区及足够的触控尺寸', () => {
   const home = read('src/features/dashboard/MoonlightHome.tsx');
   assert.match(home, /pointerEvents="box-none" style=\{\[s\.dockArea/);
-  assert.match(home, /pointerEvents="box-none" style=\{\[s\.dock,/);
+  assert.match(home, /<GlassSurface radius=\{36\} style=\{\[s\.dock,/);
+  assert.match(home, /paddingBottom: 110/);
+  assert.match(home, /dockArea: \{ position: 'absolute'/);
   assert.match(home,/paddingBottom: inset.bottom \+ 10/);
   assert.ok(home.indexOf('</ScrollView>') < home.indexOf('s.dockArea'));
   assert.match(home,/dockButton: \{ minWidth: 72, minHeight: 52/);
