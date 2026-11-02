@@ -47,14 +47,14 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
     {loading ? <ActivityIndicator color={colors.ink} accessibilityLabel="正在读取记录" /> : null}
     {error ? <View style={{ gap: 12 }}><Text accessibilityRole="alert" style={body}>本机记录读取失败。</Text><PillButton label="重新读取" onPress={onReload} /></View> : null}
     {!loading && !error && !rows.length ? <EmptyState icon="records" title="这一天还没有记录" body="可以回首页拍照，或从相册补记。" /> : null}
-    {!loading && !error && rows.length ? <View style={{ gap: 16 }}>
+    {!loading && !error && rows.length ? <View style={{ gap: 12 }}>
       {(['早餐', '午餐', '晚餐', '加餐'] as const).map(period => {
         const group = shown.filter(r => mealPeriod(r.time) === period);
         if (!group.length) return null;
         const meals = group.map(r => data?.meals.find(m => m.id === r.id));
         const complete = meals.every(m => !!m?.nutrition);
         const kcal = meals.reduce((sum, m) => sum + (m?.nutrition?.kcal ?? 0), 0);
-        return <Card key={period} style={{ padding: 14 }}>
+        return <Card key={period} style={{ padding: 20 }}>
           <View style={s.dayHeader}><Text style={[body, { fontWeight: '700' }]}>{period}</Text><Text style={[note, { color: orea.calorie }]}>{complete ? `${Math.round(kcal)} kcal` : '待完善'}</Text></View>
           {group.map((r,i) => <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.time}，${r.status.line}，查看餐食详情`} onPress={() => onOpenMeal(r.id)}
             style={({ pressed }) => [s.row, { borderColor: colors.rule, borderBottomWidth: i === group.length - 1 ? 0 : StyleSheet.hairlineWidth, opacity: pressed ? 0.65 : 1 }]}>
@@ -124,7 +124,7 @@ const s = StyleSheet.create({
   pill: { minHeight: 40, borderRadius: 20, borderWidth: 1, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
   dayHeader: { paddingBottom: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   row: { minHeight: 86, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  thumb: { width: 56, height: 56, borderRadius: 14 },
+  thumb: { width: 56, height: 56, borderRadius: 14, boxShadow: '0px 2px 6px rgba(16,24,40,0.08)' },
   monthBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, alignItems: 'center', minHeight: 52, justifyContent: 'center' },

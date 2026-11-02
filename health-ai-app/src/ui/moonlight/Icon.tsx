@@ -25,7 +25,20 @@ const paths: Partial<Record<IconName, string>> = {
   document: 'M5 3h9l5 5v13H5ZM14 3v6h5M8 13h8M8 17h6',
   trends: 'M3 17l6-6 4 4 8-8M15 7h6v6', photo: 'M4 5h16v14H4ZM8 13l2.5 2.5L16 10',
 };
-export function Icon({ name, color, size = 24 }: { name: IconName; color: string; size?: number }) {
+// Filled silhouettes share the original 24 dp grid. Cutouts use even-odd fill.
+const filled: Partial<Record<IconName, string>> = {
+  flame: 'M13 1c1 6 8 8 8 14a9 9 0 0 1-18 0c0-5 4-9 7-12 0 4 1 5 2 6l1-8ZM12 13c-4 5-3 8 0 8s4-3 0-8Z',
+  meal: 'M2 2h2v6h1V2h2v6h1V2h2v7a4 4 0 0 1-3 4v9H5v-9a4 4 0 0 1-3-4V2Zm17 0h2v20h-3v-9h-3V9c0-4 2-7 4-7Z',
+  exercise: 'M15 1a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM11 6l4 1 3 4 4 1-.6 2.5-5-1-2-2.5-2 4 4 2 2 5-3 1-2-4-5-3-2 6-3-1 3-9 3-3-3 1-2 4-2-1 2-5 6-2Z',
+  carbs: 'M11 22V7C6 8 3 6 3 2c5-1 8 1 9 4 1-3 4-4 8-4 1 4-2 6-7 7v4c2-4 5-5 8-4 0 4-3 7-8 7v6h-2ZM3 11c5-1 8 2 8 7-5 0-8-2-8-7Z',
+  fat: 'M12 1C9 6 4 11 4 16a8 8 0 0 0 16 0c0-5-5-10-8-15ZM8 14c-1 3 0 5 3 6v-2c-2-1-2-2-1-4Z',
+  protein: 'M10 2c5-2 11 3 12 8s-4 12-10 12S1 18 2 12s5-5 8-10Zm2 5c-2 0-2 3-4 5-2 3 0 6 3 6 4 0 7-4 6-7-1-2-3-4-5-4Z',
+  home: 'M2 10 12 1l10 9-2 2-1-1v11h-5v-7h-4v7H5V11l-1 1-2-2Z',
+  person: 'M12 1a5 5 0 1 1 0 10 5 5 0 0 1 0-10ZM2 22v-2a10 8 0 0 1 20 0v2H2Z',
+};
+export function Icon({ name, color, size = 24, weight }: { name: IconName; color: string; size?: number; weight?: 'fill' | 'regular' }) {
+  const solid = weight !== 'regular' && filled[name];
+  if (solid) return <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}><Path d={solid} fill={color} fillRule="evenodd" /></Svg>;
   return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
     {name === 'camera' ? <><Path d="M8 5 10 2h4l2 3h5v16H3V5Z" /><Circle cx={12} cy={13} r={4} /></> : null}
     {name === 'person' ? <Circle cx={12} cy={6} r={4} /> : null}

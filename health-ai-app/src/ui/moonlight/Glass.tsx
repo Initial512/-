@@ -2,6 +2,7 @@ import { createContext, useContext, useRef, useState, type ReactNode, type RefOb
 import { Image, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BackgroundWash } from '../oura/Texture.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { useMoonlight } from './theme.tsx';
 
@@ -14,6 +15,7 @@ export function MoonlightScene({ children, photoUri, onPhotoUnavailable }: { chi
   const showPhoto = photoUri && brokenPhoto !== photoUri;
   return <Target.Provider value={target}><View style={[styles.scene, { backgroundColor: colors.background }]}>
     <BlurTargetView ref={target} style={StyleSheet.absoluteFill}>
+      {!showPhoto ? <BackgroundWash /> : null}
       {showPhoto ? <Image key={photoUri} source={{ uri: photoUri }} onError={() => { setBrokenPhoto(photoUri); onPhotoUnavailable?.(); }} style={styles.foodBackground} resizeMode="cover" accessibilityLabel="本机餐食照片" /> : null}
       {showPhoto ? <View pointerEvents="none" style={[styles.photoScrim, { backgroundColor: dark ? 'rgba(24,27,36,0.28)' : 'rgba(244,246,252,0.15)' }]} /> : null}
       {showPhoto ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: inset.top, backgroundColor: colors.surface }} /> : null}

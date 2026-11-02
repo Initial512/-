@@ -2,7 +2,7 @@ import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { BackgroundWash } from '../../ui/oura/Texture.tsx';
 import { Card, colors, FadeIn, SectionHeader, rootTitleStyle } from '../../ui/oura/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { APP_VERSION, ANDROID_VERSION_CODE } from '../../app/version.ts';
@@ -54,7 +54,7 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
   const settingsRows = rows.filter((row) => row !== 'health');
   const icon = { aiKey: 'key', health: 'person', reminders: 'calendar', data: 'shield', privacy: 'document', help: 'details', internal: 'settings' } as const;
   return <View style={{flex: 1, backgroundColor: colors.background, paddingTop: inset.top}}>
-    <View pointerEvents="none" style={s.wash}><Svg width="100%" height="100%"><Defs><LinearGradient id="meWash" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#E0F0FF" /><Stop offset="1" stopColor={colors.background} /></LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#meWash)" /></Svg></View>
+    <BackgroundWash />
     <View style={s.meHeader}>
       <Text accessibilityRole="header" style={s.meTitle}>我的</Text>
     </View>
@@ -68,10 +68,10 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
       </FadeIn>
       <View style={{gap: 12}}>
         <SectionHeader title="设置" />
-        <Card style={{paddingHorizontal: 18}}>
+        <Card style={{paddingHorizontal: 20}}>
           {settingsRows.map((r, i) => <Pressable key={r} accessibilityRole="button" accessibilityLabel={[label[r], r === 'aiKey' ? KEY_STATUS_TEXT[keyStatus] : r === 'internal' ? '内部测试版' : null].filter(Boolean).join('，')} onPress={() => onOpen(r)}
             style={({pressed}) => [s.settingRow, i < settingsRows.length - 1 && s.divider, {opacity: pressed ? 0.55 : 1}]}>
-            <View style={[s.settingIcon, {backgroundColor: r === 'aiKey' ? '#EFF4FF' : r === 'data' || r === 'privacy' ? '#ECF8F2' : '#F4EFFF'}]}><Icon name={icon[r]} color={r === 'aiKey' ? colors.blue : r === 'data' || r === 'privacy' ? colors.sage : colors.lavender} size={20} /></View>
+            <View style={[s.settingIcon, {backgroundColor: r === 'aiKey' ? '#417FE81A' : r === 'data' || r === 'privacy' ? '#32B9821A' : '#9B77E71A'}]}><Icon name={icon[r]} color={r === 'aiKey' ? colors.blue : r === 'data' || r === 'privacy' ? colors.sage : colors.lavender} size={20} /></View>
             <Text style={s.settingLabel}>{label[r]}</Text>
             {r === 'aiKey' || r === 'internal' ? <Text style={s.settingValue}>{r === 'aiKey' ? KEY_STATUS_TEXT[keyStatus] : '内部测试版'}</Text> : null}
             <Icon name="chevron" color={colors.subtle} size={18} />
@@ -80,7 +80,7 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
       </View>
       <View style={{gap: 12}}>
         <SectionHeader title="显示" />
-        <Card style={{paddingHorizontal: 18}}>
+        <Card style={{paddingHorizontal: 20}}>
           <View style={s.settingRow}>
             <View style={{flex: 1, gap: 4}}><Text style={s.settingLabel}>减少透明效果</Text><Text style={s.settingValue}>只在这次打开 App 时有效</Text></View>
             <Switch value={reducedGlass} onValueChange={setReducedGlass} accessibilityLabel="减少透明效果，只在这次打开 App 时有效" trackColor={{true: colors.sage, false: colors.border}} />
@@ -100,7 +100,7 @@ const s = StyleSheet.create({
   intro: { paddingTop: 4, paddingBottom: 22, gap: 7 },
   introTitle: { color: colors.text, fontSize: 18, lineHeight: 28, fontWeight: '600' },
   introCopy: { color: colors.muted, fontSize: 14, lineHeight: 22 },
-  settingIcon: { width: 34, height: 34, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
+  settingIcon: { width: 34, height: 34, borderRadius: 17, justifyContent: 'center', alignItems: 'center' },
   settingRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12 },
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   settingLabel: { color: colors.text, fontSize: 14, lineHeight: 22, flex: 1, fontWeight: '500' },

@@ -1,0 +1,115 @@
+{
+  "checks": [
+    {
+      "case": "material",
+      "font": "Nunito_800ExtraBold",
+      "fontLoaded": true,
+      "shadow": "rgba(16, 24, 40, 0.04) 0px 1px 2px 0px, rgba(16, 24, 40, 0.06) 0px 8px 24px 0px",
+      "bars": [
+        {
+          "width": "7",
+          "height": "28.747058823529414",
+          "fill": "url(#bar_r_3_)"
+        },
+        {
+          "width": "7",
+          "height": "36",
+          "fill": "url(#bar_r_4_)"
+        },
+        {
+          "width": "7",
+          "height": "18.05294117647059",
+          "fill": "url(#bar_r_5_)"
+        },
+        {
+          "width": "7",
+          "height": "0",
+          "fill": "url(#bar_r_6_)"
+        }
+      ]
+    },
+    {
+      "case": "stable-after-animation",
+      "pixelmatchThreshold": 0.05,
+      "changedPixels": 0
+    },
+    {
+      "0": {
+        "x": 115
+      },
+      "1": {
+        "x": 115
+      },
+      "case": "placeholder-alignment",
+      "screen": "home"
+    },
+    {
+      "0": {
+        "x": 113
+      },
+      "1": {
+        "x": 113
+      },
+      "case": "placeholder-alignment",
+      "screen": "records"
+    },
+    {
+      "case": "one",
+      "rows": 1
+    },
+    {
+      "case": "three",
+      "rows": 3
+    },
+    {
+      "case": "five",
+      "rows": 4
+    },
+    {
+      "case": "empty",
+      "rows": 0
+    },
+    {
+      "case": "pending",
+      "rows": 2
+    },
+    {
+      "case": "loading",
+      "rows": 0
+    },
+    {
+      "case": "error",
+      "rows": 0
+    },
+    {
+      "case": "no-target",
+      "rows": 4
+    },
+    {
+      "case": "over-calorie",
+      "rows": 4
+    },
+    {
+      "case": "responsive",
+      "width": 360
+    },
+    {
+      "case": "responsive",
+      "width": 390
+    },
+    {
+      "case": "responsive",
+      "width": 768
+    },
+    {
+      "case": "reduced-motion",
+      "pixelmatchThreshold": 0.05,
+      "changedPixels": 0
+    },
+    {
+      "case": "font-failure-fallback",
+      "contentVisible": true
+    }
+  ],
+  "errors": []
+}

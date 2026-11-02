@@ -9,6 +9,7 @@ import { currentTzOffsetMinutes } from '../../domain/time/statisticsDate.ts';
 import { mealMenuItems, type FeatureAvailability } from '../../app/featureFlags.ts';
 import { useBackInterceptor } from '../../app/navigation/BackContext.tsx';
 import { GlassIconButton, GlassSurface } from '../../ui/moonlight/Glass.tsx';
+import { NumberText } from '../../ui/oura/Texture.tsx';
 import { Card, colors as orea } from '../../ui/oura/index.tsx';
 import Svg, { Path } from 'react-native-svg';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
@@ -124,7 +125,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {photoUsable && meal?.nutrition && !expanded ? <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           {(['kcal', 'carbs', 'fat', 'protein'] as const).map((key, i) => <View key={key} style={[s.bubble, [s.bubbleEnergy, s.bubbleCarbs, s.bubbleFat, s.bubbleProtein][i]]}>
             <Icon name={(['flame', 'carbs', 'fat', 'protein'] as const)[i]!} size={19} color={[orea.calorie, orea.carbs, orea.fat, orea.protein][i]!} />
-            <Text style={s.bubbleValue}>{key === 'kcal' ? Math.round(meal.nutrition![key]) : meal.nutrition![key].toFixed(1)}<Text style={s.bubbleUnit}> {key === 'kcal' ? 'kcal' : 'g'}</Text></Text>
+            <NumberText value={meal.nutrition![key]} decimals={key === 'kcal' ? 0 : 1} style={s.bubbleValue}><Text style={s.bubbleUnit}> {key === 'kcal' ? 'kcal' : 'g'}</Text></NumberText>
             <Text style={s.bubbleLabel}>{['估算热量', '碳水', '脂肪', '蛋白质'][i]}</Text>
           </View>)}
         </View> : null}
@@ -145,10 +146,10 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           {!photoUsable || !meal?.nutrition || expanded ? <>
           <View style={s.energyLabel}><Svg width={18} height={22} viewBox="0 0 20 24" accessible={false}><Path d="M11 1C12 7 18 9 18 15a8 8 0 0 1-16 0C2 9 7 5 8 3c0 4 1 5 2 6 1-2 1-5 1-8Zm-1 12c-3 3-3 7 0 8 4-1 3-5 0-8Z" fill={orea.calorie} /></Svg><Text style={[note, { fontSize: 13 }]}>{meal?.nutrition && view.headline === null ? '估算摄入' : '识别状态'}</Text></View>
           <View style={s.energyValue}>
-            <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[view.headline === null && !missing ? s.value : s.unknown, { color: colors.ink }]}>
-              {missing ? '暂不可用' : view.headline ?? estimate.value}
+            <Text accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={missing ? '暂不可用' : view.headline ?? estimate.value} style={[view.headline === null && !missing ? s.value : s.unknown, { color: colors.ink }]}>
+              {missing ? '暂不可用' : view.headline ?? (meal?.nutrition ? <>约 <NumberText value={meal.nutrition.kcal} /></> : estimate.value)}
             </Text>
-            {meal?.nutrition && view.headline === null ? <Text style={[s.unit, { color: colors.ink }]}>{estimate.unit}</Text> : null}
+            {meal?.nutrition && view.headline === null ? <Text style={[s.unit, { color: colors.muted }]}>{estimate.unit}</Text> : null}
           </View>
           </> : null}
           <Text style={note}>{missing ? '记录可能已被删除' : failed ? `${errorCopy(record?.last_error_class)} · ${view.detail}` : view.headline === null ? `${estimate.range} · ${view.detail}` : view.detail}</Text>
@@ -162,7 +163,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {meal?.nutrition && (!photoUsable || expanded) ? <View style={[s.nutrients, fontScale > 1.3 && { flexDirection: 'column' }]}>
           {(['protein', 'fat', 'carbs'] as const).map((key, i) => <View key={key} style={[s.nutrient, i > 0 && fontScale <= 1.3 && s.nutrientDivider]}>
             <View style={s.nutrientLabel}><View style={[s.nutrientDot, { backgroundColor: [orea.protein, orea.fat, orea.carbs][i] }]} /><Text style={[note, { fontSize: 12 }]}>{['蛋白质', '脂肪', '碳水'][i]}</Text></View>
-            <Text style={[s.nutrientValue, { color: colors.ink }]}>{meal.nutrition![key].toFixed(1)}<Text style={[s.nutrientUnit, { color: colors.muted }]}> g</Text></Text>
+            <NumberText value={meal.nutrition![key]} decimals={1} style={[s.nutrientValue, { color: colors.ink }]}><Text style={[s.nutrientUnit, { color: colors.muted }]}> g</Text></NumberText>
           </View>)}
         </View> : null}
         {expanded ? <View style={s.details}>
@@ -228,17 +229,17 @@ const s = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 20 },
   pageTitle: { flexShrink: 1, fontSize: 21, lineHeight: 30, fontWeight: '700' },
   photo: { marginHorizontal: 20, marginBottom: 0, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 12 },
-  bubble: { position: 'absolute', backgroundColor: '#FFFFFFF5', borderRadius: 44, width: 86, minHeight: 86, padding: 10, alignItems: 'center', justifyContent: 'center', gap: 3 }, bubbleEnergy: { top: 16, left: 16, width: 100, minHeight: 100, borderRadius: 50 }, bubbleCarbs: { bottom: 64, left: 16 }, bubbleFat: { top: 88, right: 12 }, bubbleProtein: { bottom: 64, right: 20 }, bubbleValue: { fontSize: 19, fontWeight: '800', color: orea.text }, bubbleUnit: { fontSize: 10 }, bubbleLabel: { fontSize: 11, color: orea.muted },
+  bubble: { position: 'absolute', backgroundColor: '#FFFFFFF5', borderRadius: 44, width: 86, minHeight: 86, padding: 10, alignItems: 'center', justifyContent: 'center', gap: 3 }, bubbleEnergy: { top: 16, left: 16, width: 100, minHeight: 100, borderRadius: 50 }, bubbleCarbs: { bottom: 64, left: 16 }, bubbleFat: { top: 88, right: 12 }, bubbleProtein: { bottom: 64, right: 20 }, bubbleValue: { fontSize: 19, fontWeight: '800', color: orea.text }, bubbleUnit: { fontSize: 9, color: orea.muted, fontFamily: 'System', fontWeight: '500', letterSpacing: 0 }, bubbleLabel: { fontSize: 11, color: orea.muted },
   photoPlaceholderIcon: { width: 64, height: 64, borderRadius: 22, backgroundColor: '#FFFFFFA8', alignItems: 'center', justifyContent: 'center' },
   photoHint: { position: 'absolute', right: 14, bottom: 14, borderRadius: 18, overflow: 'hidden' }, photoHintSurface: { borderRadius: 18, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 5, gap: 6 },
-  panel: { padding: 22, marginHorizontal: 20, marginTop: 14, gap: 18 },
+  panel: { padding: 20, marginHorizontal: 20, marginTop: 14, gap: 18 },
   panelHeader: { flexDirection: 'row', gap: 12, alignItems: 'center' }, panelTitle: { fontSize: 22, lineHeight: 30, flex: 1, fontWeight: '700' },
   status: { gap: 10, paddingTop: 2 }, statusLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 },
   statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 }, statusDot: { width: 6, height: 6, borderRadius: 3 },
   mealName: { fontSize: 21, lineHeight: 30, fontWeight: '700', marginTop: 2 }, energyLabel: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 2 },
-  energyValue: { flexDirection: 'row', alignItems: 'baseline', gap: 7, flexWrap: 'wrap' }, value: { fontSize: 43, lineHeight: 54, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -1.3 }, unit: { fontSize: 20, fontWeight: '600' }, unknown: { fontSize: 28, lineHeight: 38, fontWeight: '700' },
+  energyValue: { flexDirection: 'row', alignItems: 'baseline', gap: 7, flexWrap: 'wrap' }, value: { fontSize: 43, lineHeight: 54, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.5 }, unit: { fontSize: 17, fontWeight: '500' }, unknown: { fontSize: 28, lineHeight: 38, fontWeight: '700' },
   nutrients: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: orea.border, paddingTop: 18, gap: 10 }, nutrient: { flex: 1, gap: 6 }, nutrientDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: orea.border, paddingLeft: 12 },
-  nutrientLabel: { flexDirection: 'row', gap: 5, alignItems: 'center' }, nutrientDot: { width: 7, height: 7, borderRadius: 4 }, nutrientValue: { fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'] }, nutrientUnit: { fontSize: 12, fontWeight: '500' },
+  nutrientLabel: { flexDirection: 'row', gap: 5, alignItems: 'center' }, nutrientDot: { width: 7, height: 7, borderRadius: 4 }, nutrientValue: { fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'] }, nutrientUnit: { fontSize: 10, fontWeight: '500', fontFamily: 'System', letterSpacing: 0 },
   center: { textAlign: 'center' }, actions: { flexDirection: 'row', gap: 12 }, actionButton: { flex: 1, minHeight: 48, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 8, paddingVertical: 10 }, secondaryAction: { backgroundColor: '#EFF1F4' }, primaryAction: { backgroundColor: orea.text }, secondaryActionText: { color: orea.text, fontSize: 14, fontWeight: '600', flexShrink: 1 }, primaryActionText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600', flexShrink: 1 },
   details: { gap: 16 }, food: { gap: 4, paddingBottom: 12, borderBottomWidth: 1 }, sourceRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, gap: 8 },
 });

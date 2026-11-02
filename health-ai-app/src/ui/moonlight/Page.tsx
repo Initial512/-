@@ -64,11 +64,11 @@ export function SettingsRow({ label, detail, value, icon, onPress, danger = fals
 }) {
   const { colors } = useMoonlight();
   const t = useTextStyles();
-  const tint = danger ? colors.error : colors.ink;
+  const tint = danger ? colors.error : icon === 'shield' || icon === 'document' ? '#32B982' : icon === 'calendar' || icon === 'details' ? '#9B77E7' : '#417FE8';
   const content = <>
-    {icon ? <View style={[s.rowIcon, { borderColor: colors.edge, backgroundColor: colors.tint }]}><Icon name={icon} color={tint} size={20} /></View> : null}
+    {icon ? <View style={[s.rowIcon, { backgroundColor: `${tint}1A` }]}><Icon name={icon} color={tint} size={20} /></View> : null}
     <View style={s.flex}>
-      <Text style={[t.body, { color: tint }]}>{label}</Text>
+      <Text style={[t.body, { color: danger ? colors.error : colors.ink }]}>{label}</Text>
       {detail ? <Text style={t.note}>{detail}</Text> : null}
     </View>
     {value ? <Text style={[t.note, { maxWidth: '45%', textAlign: 'right' }]}>{value}</Text> : null}
@@ -168,11 +168,11 @@ export function ConfirmDialog({ visible, title, paragraphs, cancelLabel, confirm
 const s = StyleSheet.create({
   flex: { flex: 1 },
   header: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
-  content: { gap: 16, paddingTop: 8 },
+  content: { gap: 12, paddingTop: 8 },
   footer: { gap: 12, paddingTop: 12 },
   panel: { paddingHorizontal: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  rowIcon: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  rowIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   callout: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 14, borderRadius: 18, borderWidth: 1 },
   empty: { alignItems: 'center', gap: 12, paddingVertical: 24 },
   emptyIcon: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },

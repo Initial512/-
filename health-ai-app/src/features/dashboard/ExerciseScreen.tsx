@@ -1,11 +1,12 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BackgroundWash } from '../../ui/oura/Texture.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { colors, rootTitleStyle } from '../../ui/oura/index.tsx';
 export function ExerciseScreen() {
   const inset = useSafeAreaInsets();
   return <View style={[s.page, { paddingTop: inset.top + 24 }]}>
-    <Text accessibilityRole="header" style={s.title}>运动</Text>
+    <BackgroundWash /><Text accessibilityRole="header" style={s.title}>运动</Text>
     <View style={s.empty}><View style={s.mark}><Icon name="exercise" size={38} color={colors.blue} /></View>
       <Text style={s.heading}>运动数据，暂未接入</Text><Text style={s.copy}>接入后，可在这里查看运动记录与消耗。{ '\n' }目前没有可展示的运动数据。</Text>
     </View>

@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,8 +22,8 @@ export function OreaTabs({ active, onSelect, onPickSource }: { active: OreaTab; 
   return <>
     <GlassSurface radius={0} style={[s.dock, { paddingBottom: inset.bottom + 8, paddingLeft: inset.left + 8, paddingRight: inset.right + 8 }]}>
       {tabs.map(tab => <Pressable key={tab.key} accessibilityRole="button" accessibilityLabel={tab.label} accessibilityState={{ selected: tab.key === active }}
-        onPress={() => tab.key === 'camera' ? sourceController.open() : onSelect(tab.key)} style={({ pressed }) => [s.tab, { opacity: pressed ? 0.6 : 1 }]}>
-        <View style={tab.key === 'camera' ? s.plus : undefined}><Icon name={tab.icon} size={tab.key === 'camera' ? 29 : 23} color={tab.key === active || tab.key === 'camera' ? colors.text : colors.muted} /></View>
+        onPress={() => { if (tab.key === 'camera') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined); return tab.key === 'camera' ? sourceController.open() : onSelect(tab.key); }} style={({ pressed }) => [s.tab, { opacity: pressed ? 0.6 : 1 }]}>
+        <View style={tab.key === 'camera' ? s.plus : undefined}><Icon name={tab.icon} size={tab.key === 'camera' ? 29 : 23} weight={tab.key === active ? 'fill' : 'regular'} color={tab.key === 'camera' ? '#FFFFFF' : tab.key === active ? colors.text : colors.muted} /></View>
         {tab.key !== 'camera' ? <Text style={[s.label, tab.key === active && { color: colors.text, fontWeight: '700' }]}>{tab.label}</Text> : null}
       </Pressable>)}
     </GlassSurface>
@@ -34,5 +35,5 @@ export function OreaTabs({ active, onSelect, onPickSource }: { active: OreaTab; 
 const s = StyleSheet.create({
   dock: { minHeight: tabBarHeight, flexDirection: 'row', alignItems: 'center', paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#E7EAF0' },
   tab: { flex: 1, minWidth: 44, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  label: { color: colors.muted, fontSize: 11 }, plus: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#F2F5F9', alignItems: 'center', justifyContent: 'center' },
+  label: { color: colors.muted, fontSize: 11 }, plus: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#17243B', boxShadow: '0px 3px 8px rgba(23,36,59,0.20)', alignItems: 'center', justifyContent: 'center' },
 });
