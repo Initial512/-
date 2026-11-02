@@ -17,11 +17,23 @@ export const MOCK_WEIGHT = {
   },
 } satisfies Omit<WeightTrendData, 'bmi' | 'sample'>;
 const valid = (n: number | null | undefined): n is number => n != null && Number.isFinite(n) && n > 0;
-/** Profile fields win independently. History is illustrative, never joined to a real measurement. */
+/** Statistics always describe exactly the points rendered in the illustrative chart. */
+export function weightSeriesStats(series: WeightSeries) {
+  return {
+    averageKg: series.points.reduce((sum, point) => sum + point.kg, 0) / series.points.length,
+    deltaKg: series.points.at(-1)!.kg - series.points[0]!.kg,
+  };
+}
+/** Profile fields win independently; illustrative history ends at the displayed current weight. */
 export function buildWeightTrendData(planning: PlanningState | null): WeightTrendData {
   const input = planning?.profile?.input;
   const currentKg = valid(input?.weightKg) ? input.weightKg : MOCK_WEIGHT.currentKg;
   const heightCm = valid(input?.heightCm) ? input.heightCm : MOCK_WEIGHT.heightCm;
-  return { ...MOCK_WEIGHT, currentKg, heightCm, bmi: calculateBmi(currentKg, heightCm),
+  const anchored = (template: WeightSeries): WeightSeries => ({
+    ...template,
+    points: template.points.map(point => ({ ...point, kg: currentKg + Math.round((point.kg - MOCK_WEIGHT.currentKg) * 10) / 10 })),
+  });
+  const series = { day: anchored(MOCK_WEIGHT.series.day), week: anchored(MOCK_WEIGHT.series.week), month: anchored(MOCK_WEIGHT.series.month) };
+  return { ...MOCK_WEIGHT, series, currentKg, heightCm, bmi: calculateBmi(currentKg, heightCm),
     sample: { current: !valid(input?.weightKg), height: !valid(input?.heightCm), initial: true, target: true, history: true } };
 }

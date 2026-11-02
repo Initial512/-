@@ -1,3 +1,4 @@
+import { formatWeightKg, roundWeightKg } from '../../domain/health/bodyMeasurement.ts';
 import { useId, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
@@ -5,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Card, colors, FadeIn, shadow } from '../../ui/oura/index.tsx';
 import { BackgroundWash, NumberText } from '../../ui/oura/Texture.tsx';
 import { GlassIconButton } from '../../ui/moonlight/Glass.tsx';
+import { weightSeriesStats } from '../preview/mockWeightData.ts';
 import type { WeightPeriod, WeightTrendData, WeightSeries } from '../preview/mockWeightData.ts';
 
 const orange = '#FFA94F';
@@ -23,11 +25,11 @@ function TrendChart({ series }: { series: WeightSeries }) {
     return `${path} C ${mid} ${prev.y}, ${mid} ${p.y}, ${p.x} ${p.y}`;
   },'');
   const last = points[points.length-1]!;
-  return <View accessible accessibilityLabel={`${series.title}，示例体重趋势，${series.points.map(p=>`${p.label} ${p.kg}公斤`).join('，')}`}>
+  return <View accessible accessibilityLabel={`${series.title}，示例体重趋势，${series.points.map(p=>`${p.label} ${formatWeightKg(p.kg)}公斤`).join('，')}`}>
     <Svg width="100%" height={200} viewBox="0 0 320 214" accessible={false}>
       <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={orange} stopOpacity={0.24}/><Stop offset="1" stopColor={orange} stopOpacity={0}/></LinearGradient></Defs>
       {[high,(high+low)/2,low].map((n,i)=><Line key={`line${i}`} x1={12} x2={282} y1={20+i*71} y2={20+i*71} stroke="#EAF0F5" strokeDasharray="3 4"/>)}
-      {[high,(high+low)/2,low].map((n,i)=><SvgText fontFamily="sans-serif" key={i} x={314} y={24+i*71} textAnchor="end" fontSize={11} fill="#697588">{Number.isInteger(n)?n:n.toFixed(1)}</SvgText>)}
+      {[high,(high+low)/2,low].map((n,i)=><SvgText fontFamily="sans-serif" key={i} x={314} y={24+i*71} textAnchor="end" fontSize={11} fill="#697588">{formatWeightKg(n)}</SvgText>)}
       <Path d={`${line} L ${last.x} 170 L 12 170 Z`} fill={`url(#${id})`}/>
       <Path d={line} fill="none" stroke={orange} strokeWidth={3} strokeLinecap="round"/>
       <Circle cx={last.x} cy={last.y} r={10} fill={orange} fillOpacity={0.16}/>
@@ -44,8 +46,7 @@ export function WeightTrendScreen({ data, onBack }: { data: WeightTrendData; onB
   const inset = useSafeAreaInsets();
   const id = `weight${useId().replace(/\W/g,'')}`;
   const series = data.series[period];
-  const avg = series.points.reduce((sum,p)=>sum+p.kg,0)/series.points.length;
-  const delta = series.points[series.points.length-1]!.kg-series.points[0]!.kg;
+  const { averageKg: avg, deltaKg: delta } = weightSeriesStats(series);
   const progress = data.initialKg === data.targetKg ? 1 : Math.max(0,Math.min(1,(data.currentKg-data.initialKg)/(data.targetKg-data.initialKg)));
   const progressX = 1 + (progressWidth - 2) * progress;
   const bmi = data.bmi;
@@ -61,11 +62,11 @@ export function WeightTrendScreen({ data, onBack }: { data: WeightTrendData; onB
         <Text style={s.date}>{series.title}</Text>
         <Card style={{padding:16}}>
           <View style={s.row}><Text style={s.label}>当前体重</Text>{data.sample.current?<SampleTag/>:null}</View>
-          <NumberText value={data.currentKg} decimals={1} style={s.weight} accessibilityLabel={`当前体重 ${data.currentKg.toFixed(1)} 公斤`}><Text style={s.unit}> kg</Text></NumberText>
-          <View onLayout={event=>setProgressWidth(event.nativeEvent.layout.width)} style={{height:34,marginTop:6}} accessible accessibilityLabel={`从初始 ${data.initialKg} 公斤到目标 ${data.targetKg} 公斤，进度 ${Math.round(progress*100)}%，初始与目标为示例数据`}>
+          <NumberText value={roundWeightKg(data.currentKg)} decimals={1} style={s.weight} accessibilityLabel={`当前体重 ${formatWeightKg(data.currentKg)} 公斤`}><Text style={s.unit}> kg</Text></NumberText>
+          <View onLayout={event=>setProgressWidth(event.nativeEvent.layout.width)} style={{height:34,marginTop:6}} accessible accessibilityLabel={`从初始 ${formatWeightKg(data.initialKg)} 公斤到目标 ${formatWeightKg(data.targetKg)} 公斤，进度 ${Math.round(progress*100)}%，初始与目标为示例数据`}>
             <Svg width="100%" height={34}><Defs><LinearGradient id={id} x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor="#FFAD62"/><Stop offset="1" stopColor="#FFD16C"/></LinearGradient></Defs><Rect x={1} y={13} width={progressWidth-2} height={14} rx={7} fill={orange} fillOpacity={0.12}/><Rect x={1} y={13} width={Math.max(1,(progressWidth-2)*progress)} height={14} rx={7} fill={`url(#${id})`}/><Line x1={progressX} x2={progressX} y1={1} y2={33} stroke="#FFCB8D"/><Circle cx={progressX} cy={20} r={10} fill={orange} stroke="white" strokeWidth={3}/></Svg>
           </View>
-          <View style={s.row}><Text style={s.meta}>初始 {data.initialKg.toFixed(1)} kg →</Text><Text style={s.meta}>目标 {data.targetKg.toFixed(1)} kg</Text></View>
+          <View style={s.row}><Text style={s.meta}>初始 {formatWeightKg(data.initialKg)} kg</Text><Text style={s.meta}>目标 {formatWeightKg(data.targetKg)} kg</Text></View>
           {data.sample.initial||data.sample.target?<View style={{alignItems:'flex-end',marginTop:4}}><SampleTag/></View>:null}
         </Card>
         <Card style={{padding:16}}>
@@ -75,11 +76,11 @@ export function WeightTrendScreen({ data, onBack }: { data: WeightTrendData; onB
             <View style={s.bands}>{bands.map(b=><View key={b.label} style={{flex:1,height:10,backgroundColor:b.color}}/>)}</View>
             <View style={[s.row,{marginTop:8}]}>{bands.map(b=><Text key={b.label} style={s.bandLabel}>{b.label}</Text>)}</View>
           </View>
-          <View style={[s.row,{marginTop:8}]}><Text style={s.footnote}>20岁及以上参考 · 身高 {data.heightCm} cm</Text>{data.sample.current||data.sample.height?<SampleTag/>:null}</View>
+          <View style={[s.row,{marginTop:8}]}><Text style={s.footnote}>20岁及以上参考 · 身高 {Math.round(data.heightCm)} cm</Text>{data.sample.current||data.sample.height?<SampleTag/>:null}</View>
         </Card>
         <Card style={{padding:16}}>
           <View style={s.row}><Text style={s.label}>平均体重</Text>{data.sample.history?<SampleTag/>:null}</View>
-          <View style={[s.row,{alignItems:'baseline',marginTop:5}]}><NumberText value={avg} decimals={1} style={s.average}><Text style={s.smallUnit}> kg</Text></NumberText><Text style={s.delta}>{delta>0?'+':''}{delta.toFixed(1)} kg <Text style={s.footnote}>{series.comparison}</Text></Text></View>
+          <View style={[s.row,{alignItems:'baseline',marginTop:5}]}><NumberText value={roundWeightKg(avg)} decimals={1} style={s.average}><Text style={s.smallUnit}> kg</Text></NumberText><Text style={s.delta}>{roundWeightKg(delta)>0?'+':''}{formatWeightKg(delta)} kg <Text style={s.footnote}>{series.comparison}</Text></Text></View>
           <View style={{marginTop:14}}><TrendChart series={series}/></View>
         </Card>
       </FadeIn>

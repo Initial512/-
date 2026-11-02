@@ -81,7 +81,7 @@ export function ProfileWizardStep({step,input,setInput,numbers,setNumbers,birth,
       <PillButton disabled={disabled} variant="text" label={ageOnly?'改为填写出生日期':'暂不提供生日，仅填写年龄'} onPress={()=>setAgeOnly(!ageOnly)}/>
     </>:null}
     {step===2?<>
-      <BodyRuler label="身高" unit="cm" min={100} max={250} value={numbers.heightCm} onChange={value=>setNumbers({...numbers,heightCm:value})} disabled={disabled}/>
+      <BodyRuler label="身高" unit="cm" step={1} min={100} max={250} value={numbers.heightCm} onChange={value=>setNumbers({...numbers,heightCm:value})} disabled={disabled}/>
       <BodyRuler label="体重" unit="kg" min={25} max={350} value={numbers.weightKg} onChange={value=>setNumbers({...numbers,weightKg:value})} disabled={disabled}/>
       <Text style={t.note}>先确认身体指标的适用范围。</Text>
       {([['general','普通成人参考'],['special','有特殊生理或健康情况'],['unsure','不确定 / 暂不提供']] as const).map(([value,label])=><ProfileChoice disabled={disabled} key={value} label={label} selected={input.healthScope===value} onPress={()=>setInput({...input,healthScope:value})}/>)}

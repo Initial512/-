@@ -1,24 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clampRulerValue, rulerOffsetToValue, rulerValueToOffset } from '../src/features/health/rulerMath.ts';
+import { clampRulerValue, formatBodyMeasurement, rulerOffsetToValue, rulerValueToOffset } from '../src/features/health/rulerMath.ts';
+import { parseHeightInput, parseWeightInput, effectiveProfile } from '../src/domain/health/profileDetails.ts';
 import { assessHealth, parseHealthNumber, type HealthInput } from '../src/domain/health/nutritionPlan.ts';
 
-for (const [name, min, max] of [['height', 100, 250], ['weight', 25, 350]] as const) {
+for (const [name, min, max, step] of [['height', 100, 250, 1], ['weight', 25, 350, 0.5]] as const) {
   test(`${name}: ruler boundaries, overscroll, non-finite and decimal round trips`, () => {
     assert.equal(clampRulerValue(min - 1, min, max), min);
     assert.equal(clampRulerValue(max + 1, min, max), max);
     for (const bad of [NaN, Infinity, -Infinity]) assert.equal(clampRulerValue(bad, min, max), min);
-    assert.equal(rulerOffsetToValue(-1200, min, max), min);
-    assert.equal(rulerOffsetToValue(1e8, min, max), max);
-    assert.equal(rulerOffsetToValue(NaN, min, max), min);
+    assert.equal(rulerOffsetToValue(-1200, min, max, step), min);
+    assert.equal(rulerOffsetToValue(1e8, min, max, step), max);
+    assert.equal(rulerOffsetToValue(NaN, min, max, step), min);
     for (let tenth = min * 10; tenth <= max * 10; tenth++) {
       const value = tenth / 10;
-      assert.equal(rulerOffsetToValue(rulerValueToOffset(value, min, max), min, max), value);
+      assert.equal(rulerOffsetToValue(rulerValueToOffset(value, min, max, step), min, max, step), Math.round(value / step) * step);
     }
-    assert.equal(rulerOffsetToValue(12, min, max), min + 0.1);
-    assert.equal(rulerOffsetToValue(120, min, max), min + 1);
-    assert.equal(rulerValueToOffset(min - 4, min, max), 0);
-    assert.equal(rulerValueToOffset(max + 4, min, max), (max - min) * 120);
+    assert.equal(rulerOffsetToValue(12, min, max, step), min + step);
+    assert.equal(rulerOffsetToValue(120, min, max, step), min + 10 * step);
+    assert.equal(rulerValueToOffset(min - 4, min, max, step), 0);
+    assert.equal(rulerValueToOffset(max + 4, min, max, step), (max - min) / step * 12);
   });
 }
 test('text fallback retains existing unrestricted decimal precision, missing values and invalid drafts', () => {
@@ -30,4 +31,59 @@ test('text fallback retains existing unrestricted decimal precision, missing val
   for (const value of ['1e2', '-70', '70,1']) assert.ok(Number.isNaN(parseHealthNumber(value)));
   assert.equal(assessHealth({ ...input, heightCm: 99.99 }).kind, 'invalid');
   assert.equal(assessHealth({ ...input, weightKg: 350.01 }).kind, 'invalid');
+});
+
+test('one decimal presentation never changes the raw input or saved measurement precision', () => {
+  for (const [raw, display] of [['65', '65.0'], ['80.123456', '80.0'], ['', ''], ['1e2', '1e2'], ['70.', '70.']]) {
+    const before = parseHealthNumber(raw!);
+    assert.equal(formatBodyMeasurement(raw!), display);
+    assert.equal(parseHealthNumber(raw!), before);
+  }
+  const draft = {heightCm: '180.56789', weightKg: '80.123456'};
+  assert.equal(formatBodyMeasurement(draft.heightCm, 0), '181');
+  assert.equal(formatBodyMeasurement(draft.weightKg), '80.0');
+  const saved = JSON.parse(JSON.stringify({heightCm: parseHealthNumber(draft.heightCm), weightKg: parseHealthNumber(draft.weightKg)}));
+  assert.deepEqual(saved, {heightCm: 180.56789, weightKg: 80.123456});
+});
+
+test('身高显示四舍五入、手动输入保存整数，未编辑旧值保留原精度', () => {
+  for (const [raw, expected] of [['172', 172], ['180.49', 180], ['180.5', 181], ['180.56789', 181]] as const) {
+    assert.equal(formatBodyMeasurement(raw, 0), String(expected));
+    assert.equal(parseHeightInput(raw), expected);
+  }
+  assert.equal(parseHeightInput(''), null);
+  assert.ok(Number.isNaN(parseHeightInput('1e2')));
+  const input: HealthInput = {age:30,heightCm:180.56789,weightKg:80.123456,sex:'male',activity:'moderate',goal:'maintain',healthScope:'general'};
+  const numbers = {age:'30',heightCm:'180.56789',weightKg:'80.123456',bodyFat:''};
+  const legacy = effectiveProfile(input, numbers, '', true, 0);
+  assert.equal(legacy.heightCm, 180.56789);
+  assert.equal(formatBodyMeasurement(String(legacy.heightCm), 0), '181');
+  assert.equal(effectiveProfile(input, {...numbers,heightCm:'172.5'}, '', true, 0).heightCm, 173);
+  assert.equal(legacy.weightKg, 80.123456);
+  assert.equal(input.heightCm, 180.56789);
+});
+
+test('身高半步吸附为整数，体重以0.5吸附', () => {
+  assert.equal(rulerOffsetToValue(5.9, 100, 250, 1), 100);
+  assert.equal(rulerOffsetToValue(6, 100, 250, 1), 101);
+  assert.equal(rulerOffsetToValue(18, 100, 250, 1), 102);
+  assert.equal(rulerOffsetToValue(12, 25, 350), 25.5);
+  assert.equal(formatBodyMeasurement('65'), '65.0');
+});
+
+test('体重显示与手动保存按最近0.5，旧值未编辑不回写', () => {
+  for (const [raw, expected] of [['81',81],['81.2',81],['81.3',81.5],['81.25',81.5],['81.74',81.5],['81.75',82],['25',25],['350',350]] as const) {
+    assert.equal(parseWeightInput(raw),expected);
+    assert.equal(formatBodyMeasurement(raw),expected.toFixed(1));
+  }
+  assert.equal(parseWeightInput(''),null);
+  for (const raw of ['1e2','-70','70,1','70.']) assert.ok(Number.isNaN(parseWeightInput(raw)));
+  const input: HealthInput = {age:30,heightCm:180.56789,weightKg:81.2,sex:'male',activity:'moderate',goal:'maintain',healthScope:'general'};
+  const numbers = {age:'30',heightCm:'180.56789',weightKg:'81.2',bodyFat:''};
+  assert.equal(effectiveProfile(input,numbers,'',true,0).weightKg,81.2);
+  assert.equal(effectiveProfile(input,{...numbers,weightKg:'81.3'},'',true,0).weightKg,81.5);
+  assert.equal(input.weightKg,81.2);
+  assert.equal(rulerOffsetToValue(5.9,25,350),25);
+  assert.equal(rulerOffsetToValue(6,25,350),25.5);
+  assert.equal(rulerOffsetToValue(18,25,350),26);
 });

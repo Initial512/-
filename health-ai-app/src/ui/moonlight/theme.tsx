@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { useFonts } from 'expo-font';
+import { Nunito_600SemiBold } from '@expo-google-fonts/nunito/600SemiBold';
 import { Nunito_800ExtraBold } from '@expo-google-fonts/nunito/800ExtraBold';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 
@@ -15,7 +16,7 @@ const Context = createContext<Theme | null>(null);
 
 export function MoonlightProvider({ children }: { children: ReactNode }) {
   const dark = false;
-  const [numberFontLoaded] = useFonts({ Nunito_800ExtraBold });
+  const [numberFontLoaded] = useFonts({ Nunito_800ExtraBold, Nunito_600SemiBold });
   const [reduceMotion, setReduceMotion] = useState(true);
   const [highContrast, setHighContrast] = useState(false);
   const [reducedGlass, setReducedGlass] = useState(false);

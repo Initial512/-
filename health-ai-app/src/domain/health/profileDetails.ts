@@ -1,3 +1,4 @@
+import { roundWeightKg } from './bodyMeasurement.ts';
 import { parseHealthNumber, type HealthInput } from './nutritionPlan.ts';
 export const BODY_METRIC_VERSION = 'bmi-cdc-adult20-v1';
 export const DAILY_ACTIVITY_LABELS = { sedentary:'久坐为主', moderate:'经常走动', active:'活动较多', very_active:'高强度体力活动' } as const;
@@ -43,5 +44,19 @@ export function bodyMetrics(input: Pick<HealthInput,'heightCm'|'weightKg'|'age'|
 export interface ProfileNumbers { age: string; heightCm: string; weightKg: string; bodyFat: string }
 export function effectiveProfile(input: HealthInput, numbers: ProfileNumbers, birth: string, ageOnly: boolean, now: number): HealthInput {
   const age=ageOnly ? parseHealthNumber(numbers.age) : birth ? ageOn(birth,localDateKey(now)) : null;
-  return { ...input, age:age===0?null:age, heightCm:parseHealthNumber(numbers.heightCm), weightKg:parseHealthNumber(numbers.weightKg) };
+  return { ...input, age:age===0?null:age, heightCm:parseHeightInput(numbers.heightCm, input.heightCm), weightKg:parseWeightInput(numbers.weightKg, input.weightKg) };
+}
+
+/** Keep untouched legacy precision; round only a user-supplied height draft. */
+export function parseHeightInput(value: string, original: number | null = null): number | null {
+  if (original !== null && value === String(original)) return original;
+  const parsed = parseHealthNumber(value);
+  return parsed === null ? null : Math.round(parsed);
+}
+
+/** Preserve untouched legacy values; normalize only a user-supplied weight draft. */
+export function parseWeightInput(value: string, original: number | null = null): number | null {
+  if (original !== null && value === String(original)) return original;
+  const parsed = parseHealthNumber(value);
+  return parsed === null ? null : roundWeightKg(parsed);
 }

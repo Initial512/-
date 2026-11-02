@@ -1,0 +1,44 @@
+{
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "deviceScaleFactor": 2
+  },
+  "normal": {
+    "height": "172",
+    "weight": "65.0"
+  },
+  "heightWheel": "172→173（12px）",
+  "ticks": [
+    "160",
+    "165",
+    "170",
+    "175",
+    "180",
+    "185",
+    "190",
+    "195",
+    "200",
+    "205",
+    "210"
+  ],
+  "manualSaved": {
+    "age": 30,
+    "heightCm": 181,
+    "weightKg": 80.123456,
+    "sex": "male",
+    "activity": "moderate",
+    "goal": "maintain",
+    "healthScope": "general"
+  },
+  "legacySavedAfterUntouchedResave": {
+    "age": 30,
+    "heightCm": 180.56789,
+    "weightKg": 65,
+    "sex": "male",
+    "activity": "moderate",
+    "goal": "maintain",
+    "healthScope": "general"
+  },
+  "errors": []
+}

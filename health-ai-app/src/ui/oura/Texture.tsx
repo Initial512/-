@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, type TextProps } from 'react-native';
-import Svg, { Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Path, Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useMoonlight } from '../moonlight/theme.tsx';
 
 /** Always render the system fallback while the bundled figure font is loading. */
@@ -53,4 +53,18 @@ export function MealBar({ ratio, color }: { ratio: number; color: string }) {
     <AnimatedRect x={9.5} y={progress.interpolate({ inputRange: [0, 1], outputRange: [38, 2] })} width={11} height={progress.interpolate({ inputRange: [0, 1], outputRange: [0, 36] })} rx={5.5} fill={`url(#${id})`} />
     <Line x1={0} x2={30} y1={38.5} y2={38.5} stroke={color} strokeOpacity={0.4} strokeWidth={1} strokeDasharray="3 2" />
   </Svg>;
+}
+
+/** Small filled welcome symbols, using the same solid SVG treatment as the Orea visuals. */
+export function WelcomeSymbol({ name, color, size = 20 }: { name: 'camera' | 'lock' | 'heart' | 'key'; color: string; size?: number }) {
+  const paths = {
+    camera: 'M8 4h8l2 3h3a2 2 0 0 1 2 2v11H1V9a2 2 0 0 1 2-2h3l2-3Zm4 5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Zm0 2a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Z',
+    lock: 'M6 10V7a6 6 0 0 1 12 0v3h1a2 2 0 0 1 2 2v9H3v-9a2 2 0 0 1 2-2h1Zm3 0h6V7a3 3 0 0 0-6 0v3Zm3 4a2 2 0 0 0-1 3.73V19h2v-1.27A2 2 0 0 0 12 14Z',
+    heart: 'M12 21C9 18 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-7 10-10 13Z',
+    key: 'M8 2a7 7 0 1 0 4.9 12L16 17v3h3v3h4v-6l-9-9A7 7 0 0 0 8 2Zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z',
+  };
+  return <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}><Path d={paths[name]} fill={color} fillRule="evenodd" /></Svg>;
+}
+export function WelcomeBrand() {
+  return <View accessible={false} style={{ width: 48, height: 48 }}><Svg width={48} height={48} viewBox="0 0 48 48"><Circle cx={24} cy={24} r={24} fill="#417FE8" /><Path d="M24 35C20 31 12 26 12 20a7 7 0 0 1 12-4 7 7 0 0 1 12 4c0 6-8 11-12 15Z" fill="white" /></Svg></View>;
 }

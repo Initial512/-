@@ -29,8 +29,8 @@ export function OnboardingButton({ label, onPress, disabled = false, primary = f
     <Text style={{ color: primary && !disabled ? '#FFFFFF' : disabled ? '#536176' : colors.text, fontSize: 16, lineHeight: 24, fontWeight: '700', textAlign: 'center' }}>{label}</Text>
   </OnboardingPressable>;
 }
-export function OnboardingScaffold({ title, onBack, backLabel, footer, children, step, progress }: {
-  title: string; onBack?: () => void; backLabel?: string; footer?: ReactNode; children: ReactNode; step?: number; progress?: ReactNode;
+export function OnboardingScaffold({ title, onBack, backLabel, footer, children, step, progress, brand }: {
+  title: string; onBack?: () => void; backLabel?: string; footer?: ReactNode; children: ReactNode; step?: number; progress?: ReactNode; brand?: ReactNode;
 }) {
   const inset = useSafeAreaInsets();
   const { numberFontLoaded } = useMoonlight();
@@ -45,6 +45,7 @@ export function OnboardingScaffold({ title, onBack, backLabel, footer, children,
     <ScrollView key={step} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={ui.content}>
       {progress}
+      {brand}
       <Text accessibilityRole="header" style={ui.title}>{title}</Text>
       {children}
     </ScrollView>

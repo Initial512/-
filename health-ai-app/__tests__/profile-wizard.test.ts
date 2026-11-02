@@ -34,7 +34,7 @@ test('步间草稿派生不修改原对象，不填写日期时不伪造生日�
   const input=emptyHealthInput();const original=JSON.stringify(input);const n={age:'30',heightCm:'180.5',weightKg:'80.2',bodyFat:''};
   assert.equal(effectiveProfile(input,n,'',false,NOW).age,null);
   assert.equal(effectiveProfile(input,n,'',true,NOW).age,30);
-  const derived=effectiveProfile(input,n,'1996-10-31',false,NOW);assert.equal(derived.age,30);assert.equal(derived.heightCm,180.5);
+  const derived=effectiveProfile(input,n,'1996-10-31',false,NOW);assert.equal(derived.age,30);assert.equal(derived.heightCm,181);
   assert.equal(JSON.stringify(input),original);
 });
 test('测量体脂率限百分比，不允许NaN；生日与公式年龄必须一致',()=>{

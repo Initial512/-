@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { previewFeaturesFor } from '../src/config/previewFeatures.ts';
 import { initialNav, navReducerWithPreview as navReducer } from '../src/app/navigation/stack.ts';
 import { calculateBmi } from '../src/features/weight/bmi.ts';
-import { MOCK_WEIGHT, buildWeightTrendData } from '../src/features/preview/mockWeightData.ts';
+import { MOCK_WEIGHT, buildWeightTrendData, weightSeriesStats } from '../src/features/preview/mockWeightData.ts';
 import type { PlanningState } from '../src/infrastructure/persistence/healthRepository.ts';
 
 test('weight preview is development only; release navigation rejects every entry action', () => {
@@ -49,6 +49,39 @@ test('profile measurements win independently; missing measurements remain explic
   assert.equal(real.sample.current,false);
   assert.equal(real.sample.height,false);
   assert.ok(real.sample.initial && real.sample.target && real.sample.history);
-  assert.equal(real.series,MOCK_WEIGHT.series);
+  assert.notEqual(real.series,MOCK_WEIGHT.series);
   assert.equal(buildWeightTrendData({profile:{input:{weightKg:70,heightCm:null}}} as PlanningState).sample.height,true);
+});
+
+test('every illustrative period ends at current weight and statistics use its exact points', () => {
+  for (const weightKg of [null, 70, 65.123456, 180]) {
+    const data = buildWeightTrendData(weightKg === null ? null : {profile:{input:{weightKg}}} as PlanningState);
+    for (const series of Object.values(data.series)) {
+      assert.equal(series.points.at(-1)!.kg, data.currentKg);
+      const stats = weightSeriesStats(series);
+      assert.equal(stats.averageKg, series.points.reduce((sum, point) => sum + point.kg, 0) / series.points.length);
+      assert.equal(stats.deltaKg, data.currentKg - series.points[0]!.kg);
+    }
+  }
+  assert.equal(MOCK_WEIGHT.series.week.points.at(-1)!.kg, 74.5);
+});
+
+test('旧体重仅显示为最近0.5，趋势源数据、统计及BMI保留精度', async () => {
+  const { formatWeightKg, roundWeightKg } = await import('../src/domain/health/bodyMeasurement.ts');
+  for (const [weightKg,display] of [[81.2,'81.0'],[81.3,'81.5']] as const) {
+    const profile = {profile:{input:{weightKg,heightCm:180.56789}}} as PlanningState;
+    const data = buildWeightTrendData(profile);
+    assert.equal(formatWeightKg(data.currentKg),display);
+    assert.equal(data.currentKg,weightKg);
+    assert.equal(data.bmi,calculateBmi(weightKg,180.56789));
+    for (const series of Object.values(data.series)) {
+      assert.equal(formatWeightKg(series.points.at(-1)!.kg),display);
+      const stats=weightSeriesStats(series);
+      for (const value of [stats.averageKg,stats.deltaKg,...series.points.map(p=>p.kg)]) {
+        assert.match(formatWeightKg(value),/^-?\d+\.[05]$/);
+        assert.equal(Number(formatWeightKg(value)),roundWeightKg(value));
+      }
+    }
+    assert.equal(profile.profile!.input.weightKg,weightKg);
+  }
 });

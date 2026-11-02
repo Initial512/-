@@ -1,0 +1,137 @@
+{
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "deviceScaleFactor": 2
+  },
+  "periods": {
+    "周": {
+      "text": "体重趋势\n日\n周\n月\n10月27日 — 11月2日\n当前体重\n70.0 kg\n初始 82.0 kg\n目标 65.0 kg\n示例数据\nBMI 24.8\n正常\n偏瘦\n正常\n超重\n肥胖\n20岁及以上参考 · 身高 168 cm\n平均体重\n示例数据\n70.4 kg\n-0.6 kg 较本周首次\n72\n70.5\n69\n周二\n周三\n周四\n周五\n周六\n周日\n周一",
+      "chart": "10月27日 — 11月2日，示例体重趋势，周二 70.6公斤，周三 70.7公斤，周四 70.5公斤，周五 70.3公斤，周六 70.4公斤，周日 70.1公斤，周一 70公斤"
+    },
+    "月": {
+      "text": "体重趋势\n日\n周\n月\n2026年11月\n当前体重\n70.0 kg\n初始 82.0 kg\n目标 65.0 kg\n示例数据\nBMI 24.8\n正常\n偏瘦\n正常\n超重\n肥胖\n20岁及以上参考 · 身高 168 cm\n平均体重\n示例数据\n70.9 kg\n-1.7 kg 较本月首次\n73\n71\n69\n2日\n7日\n12日\n17日\n22日\n27日\n30日",
+      "chart": "2026年11月，示例体重趋势，2日 71.7公斤，7日 71.4公斤，12日 71公斤，17日 71.2公斤，22日 70.6公斤，27日 70.3公斤，30日 70公斤"
+    },
+    "日": {
+      "text": "体重趋势\n日\n周\n月\n11月2日\n当前体重\n70.0 kg\n初始 82.0 kg\n目标 65.0 kg\n示例数据\nBMI 24.8\n正常\n偏瘦\n正常\n超重\n肥胖\n20岁及以上参考 · 身高 168 cm\n平均体重\n示例数据\n70.1 kg\n-0.3 kg 较今日首次\n71\n70\n69\n07:00\n10:00\n13:00\n16:00\n19:00",
+      "chart": "11月2日，示例体重趋势，07:00 70.3公斤，10:00 70.1公斤，13:00 70.2公斤，16:00 70公斤，19:00 70公斤"
+    }
+  },
+  "welcome": "AI 健康管理\n拍一张照片，记下这一餐。\n照片和记录默认存在这台手机里\nAI 识别时，会把这一餐的照片发给 DeepSeek\nAI 只做估算，不是医学诊断\n识别要用你自己的 DeepSeek Key，之后在「我的」里设置\n查看隐私说明\n开始建档",
+  "fonts": [
+    {
+      "label": "170",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "171",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "172",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "173",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "174",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "175",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "176",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "177",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "178",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "63",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "64",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "65",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "66",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "67",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "68",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "69",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "70",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    },
+    {
+      "label": "71",
+      "fontFamily": "Nunito_600SemiBold",
+      "fontWeight": "600",
+      "color": "rgb(105, 117, 136)"
+    }
+  ],
+  "savedMeasurements": {
+    "heightCm": 180.56789,
+    "weightKg": 80.123456
+  },
+  "errors": []
+}

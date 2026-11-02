@@ -3,7 +3,7 @@ import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BackgroundWash } from '../../ui/oura/Texture.tsx';
+import { BackgroundWash, WelcomeBrand, WelcomeSymbol } from '../../ui/oura/Texture.tsx';
 import { Card, colors, FadeIn, SectionHeader, rootTitleStyle } from '../../ui/oura/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { APP_VERSION, ANDROID_VERSION_CODE } from '../../app/version.ts';
@@ -17,11 +17,11 @@ export function WelcomeScreen({ onStart, onPrivacy }: { onStart: () => void; onP
   const t = useTextStyles();
   const { colors } = useMoonlight();
   const points = ['照片和记录默认存在这台手机里', 'AI 识别时，会把这一餐的照片发给 DeepSeek', 'AI 只做估算，不是医学诊断', '识别要用你自己的 DeepSeek Key，之后在「我的」里设置'];
-  return <OnboardingScaffold title="AI 健康管理" footer={<OnboardingButton primary label="开始建档" onPress={onStart} />}>
+  return <OnboardingScaffold brand={<WelcomeBrand />} title="AI 健康管理" footer={<OnboardingButton primary label="开始建档" onPress={onStart} />}>
     <Text style={[t.body, { fontSize: 18, lineHeight: 28 }]}>拍一张照片，记下这一餐。</Text>
     <View style={onboardingUI.card}>
       {points.map((p, i) => <View key={p} style={[s.point, i < points.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.rule }]}>
-        <View style={[s.bullet, { backgroundColor: colors.outline }]} /><Text style={[t.body, { flex: 1 }]}>{p}</Text>
+        <View style={{ paddingTop: 3 }}><WelcomeSymbol name={(['camera', 'lock', 'heart', 'key'] as const)[i]!} color={['#417FE8', '#32B982', '#ED799A', '#9B77E7'][i]!} /></View><Text style={[t.body, { flex: 1 }]}>{p}</Text>
       </View>)}
     </View>
     <PillButton variant="text" label="查看隐私说明" onPress={onPrivacy} />
@@ -107,6 +107,5 @@ const s = StyleSheet.create({
   settingLabel: { color: colors.text, fontSize: 14, lineHeight: 22, flex: 1, fontWeight: '500' },
   settingValue: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   version: { color: colors.subtle, fontSize: 12, textAlign: 'center' },
-  point: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
-  bullet: { width: 6, height: 6, borderRadius: 3 },
+  point: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 14 },
 });
