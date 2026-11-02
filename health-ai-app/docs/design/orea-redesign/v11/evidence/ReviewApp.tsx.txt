@@ -1,0 +1,79 @@
+import { CameraPresentation, NoKeySheet } from './src/features/meals/MealCameraScreen.tsx';
+import { HealthProfileScreen } from './src/features/health/HealthProfileScreen.tsx';
+import { WelcomeScreen } from './src/features/me/StaticScreens.tsx';
+import { WeightTrendScreen } from './src/features/weight/WeightTrendScreen.tsx';
+import { buildWeightTrendData } from './src/features/preview/mockWeightData.ts';
+import { PREVIEW_FEATURES } from './src/config/previewFeatures.ts';
+import { useState } from 'react';
+import { AccessibilityInfo, Image, Text, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
+import { BackProvider, createBackRegistry } from './src/app/navigation/BackContext.tsx';
+import { WAVE1_FEATURES } from './src/app/featureFlags.ts';
+import { MoonlightHome } from './src/features/dashboard/MoonlightHome.tsx';
+import { MealResultScreen } from './src/features/meals/MealResultScreen.tsx';
+import { OreaTabs, type OreaTab } from './src/ui/oura/OreaTabs.tsx';
+import { ExerciseScreen } from './src/features/dashboard/ExerciseScreen.tsx';
+import { MeScreen } from './src/features/me/StaticScreens.tsx';
+import { RecordsScreen } from './src/features/records/RecordsScreen.tsx';
+import { aggregateDashboard, type DashboardMeal } from './src/domain/dashboard/dashboard.ts';
+
+AccessibilityInfo.sendAccessibilityEvent ??= () => {};
+
+// REVIEW ONLY: synthetic in-memory fixtures. The copy imports real screen components;
+// it never initializes application storage, requests permissions or calls an AI service.
+const lunchAsset = require('./assets/preview-lunch.jpg');
+const lunchUri = Image.resolveAssetSource ? Image.resolveAssetSource(lunchAsset).uri : typeof lunchAsset === 'string' ? lunchAsset : lunchAsset.uri ?? lunchAsset.default;
+const assetUri = (asset:any) => Image.resolveAssetSource ? Image.resolveAssetSource(asset).uri : typeof asset === 'string' ? asset : asset.uri ?? asset.default;
+const breakfastUri = assetUri(require('./assets/preview-breakfast.jpg'));
+const saladUri = assetUri(require('./assets/preview-salad.jpg'));
+
+const variant = new URLSearchParams(window.location.search).get('variant');
+const lunch: DashboardMeal = {id:'preview-lunch', capturedAt:Date.UTC(2026,10,2,4,23),tzOffset:480,mealType:'lunch',status:'completed',names:['香煎三文鱼','西兰花','米饭'],photoPath:lunchUri,nutrition:{kcal:680,low:590,high:770,protein:42.6,fat:24.8,carbs:71.5},incomplete:false,recognition:{quality:'reliable',candidateCount:3},photoAvailable:true,captureSource:'camera',jobState:'completed'};
+const breakfast: DashboardMeal = {id:'preview-breakfast',capturedAt:Date.UTC(2026,10,2,0,39),tzOffset:480,mealType:'breakfast',status:'completed',names:['牛油果鸡蛋吐司'],photoPath:null,nutrition:{kcal:423,low:360,high:490,protein:18.4,fat:13.7,carbs:56.1},incomplete:false,recognition:{quality:'reliable',candidateCount:2},photoAvailable:false,captureSource:'camera',jobState:'completed'};
+const dinner: DashboardMeal = {...lunch,id:'preview-dinner',capturedAt:Date.UTC(2026,10,2,10,15),names:['牛油果蔬菜沙拉'],photoPath:saladUri,nutrition:{kcal:341,low:290,high:390,protein:35.5,fat:12.5,carbs:21.6}};
+const breakfast2: DashboardMeal = {...breakfast,id:'preview-milk',capturedAt:Date.UTC(2026,10,2,0,33),names:['一杯牛奶'],photoPath:assetUri(require('./assets/preview-milk.jpg')),nutrition:{kcal:120,low:100,high:140,protein:8,fat:6,carbs:10}};
+const baseMeals = [dinner,lunch,breakfast,breakfast2];
+const fixtureMeals = variant==='one'?baseMeals.slice(0,1):variant==='three'?baseMeals.slice(0,3):variant==='five'?[...baseMeals,{...breakfast,id:'extra-snack',capturedAt:Date.UTC(2026,10,1,22),names:['额外加餐']}]:baseMeals;
+const data = aggregateDashboard('2026-11-02',variant==='empty'?[]:variant==='pending'?[{...dinner,status:'processing',nutrition:null,incomplete:true},lunch]:fixtureMeals,variant==='no-target'?null:{kcal:variant==='over-calorie'?1200:2020,protein:101,fat:67.3,carbs:252.5,methodVersion:'review-only'});
+const planning = {profile:{revision:1,input:{age:29,heightCm:168,weightKg:70,sex:'female',activity:'sedentary',goal:'maintain',healthScope:'general'},details:{birthDate:'1997-05-12',exerciseFrequency:null,measuredBodyFatPercent:null}},current:{kcal_target:2020,protein_g:101,fat_g:67.3,carbs_g:252.5,profile_revision:1},review:null} as any;
+const state = variant==='error'?{kind:'error' as const}:variant==='loading'?{kind:'loading' as const}:{kind:'ready' as const,data};
+const foods = lunch.names.map((display_name,i)=>({display_name,visual_evidence:'餐盘中可见的食物',estimated_portion_g:[150,120,150][i],portion_lower_g:[120,90,120][i],portion_upper_g:[180,160,190][i],preparation:'熟制',possible_hidden_ingredients:[],needs_user_confirmation:false}));
+const record = {meal_id:lunch.id,client_op_id:'review-op',captured_at_utc:lunch.capturedAt,statistics_date:'2026-11-02',meal_status:'completed',revision:1,photo_id:'review-photo',relative_path:lunchUri,photo_status:'local_saved',byte_size:584137,job_id:'review-job',job_state:'completed',attempts:1,next_attempt_at:null,last_error_class:null,last_error_message:null,last_http_status:null,model:null,finish_reason:null,prompt_tokens:null,completion_tokens:null,total_tokens:null,latency_ms:null,result_json:JSON.stringify({food_items:foods,shared_plate_or_portion_ambiguous:false,unreliable_image:false,uncertainty_notes:['份量依据照片估计，烹调用油可能影响热量。']}),raw_content_excerpt:null};
+const noop = () => {};
+const registry = createBackRegistry();
+const now = () => new Date(2026,10,2,12).getTime();
+const query = new URLSearchParams(window.location.search);
+const call = async (method:string,sql?:string,params?:any[]) => {
+ const response=await fetch('http://127.0.0.1:8091',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method,sql,params,delay:query.get('delay')==='1'})});
+ const data=await response.json(); if(!response.ok)throw Error(data.error);return data;
+};
+const db:any={execAsync:(sql:string)=>call('execAsync',sql),runAsync:(sql:string,p:any[])=>call('runAsync',sql,p),getFirstAsync:(sql:string,p:any[])=>call('getFirstAsync',sql,p),getAllAsync:(sql:string,p:any[])=>call('getAllAsync',sql,p),transaction:(task:any)=>task(db)};
+
+type Screen = 'onboarding'|'welcome'|'home'|'detail'|'result'|'ai'|'settings'|'records'|'exercise'|'weight'|'camera'|'frozen'|'nokey'|'thumbnail';
+export default function App() {
+ const [stack,setStack] = useState<Screen[]>([(query.get('screen') as Screen)||'home']);
+ const [date,setDate] = useState('2026-11-02');
+ const [mealId,setMealId] = useState(lunch.id);
+ const screen = stack[stack.length-1];
+ const go = (next:Screen) => setStack((previous)=>[...previous,next]);
+ const back = () => setStack((previous)=>previous.length>1?previous.slice(0,-1):['home']);
+ const openMeal = (id:string) => {setMealId(id);go('detail');};
+ const meal = data.meals.find((m)=>m.id===mealId)??lunch;
+ const cameraScreen = ['camera','frozen','nokey','thumbnail'].includes(screen);
+ const example = ['detail','result','frozen','nokey','thumbnail','onboarding'].includes(screen) || (screen==='records' && variant !== 'empty');
+ const empty = aggregateDashboard('2026-11-02', [], null);
+ return <SafeAreaProvider><MoonlightProvider><BackProvider registry={registry}>
+ {example ? <View style={{backgroundColor:'#EAF2FF',padding:5}}><Text style={{fontSize:11,color:'#245FAF',textAlign:'center'}}>设计预览 · 示例餐食，非用户数据</Text></View> : null}
+ <View style={{flex:1}}>
+ {screen === 'onboarding' ? <HealthProfileScreen db={db} now={now} newId={()=>crypto.randomUUID()} onExit={async()=>{back();}}/> : null}
+ {screen === 'home' ? <MoonlightHome state={{kind:'ready',data:empty}} online hasKey={false} keyReadError={false} pauseReason={null} features={WAVE1_FEATURES} onPickSource={()=>go('camera')} onRecords={()=>go('records')} onMe={()=>go('settings')} onAi={()=>go('ai')} onAiKey={noop} onHealth={noop} onRefresh={noop} onOpenMeal={openMeal} toUri={(p)=>p} planning={null}/> : null}
+ {screen === 'detail' || screen === 'result' ? <MealResultScreen presentation={screen==='result'?'result':'detail'} meal={meal} record={record as any} refreshingError={false} hasKey pauseReason={null} running={false} photoUri={meal.photoPath} photoCount={1} consentMatches features={WAVE1_FEATURES} onBack={back} onRetry={async()=>{}} onRetake={()=>go('camera')} onAiKey={noop} onConfirmDelete={async()=>false} onRefresh={noop}/> : null}
+ {screen === 'settings' ? <MeScreen rows={['aiKey','health','privacy']} keyStatus="none" planning={null} now={Date.UTC(2026,10,2)} onBack={back} onOpen={(row)=>{if(row==='health')go('onboarding');}}/> : null}
+ {screen === 'records' || screen === 'ai' ? <RecordsScreen date={date} today="2026-11-02" data={variant==='empty'?empty:data} loading={false} error={false} recordDates={variant==='empty'?[]:['2026-11-02']} hasKey={false} keyPaused={false} toUri={(p)=>p} onSelectDate={setDate} onOpenMeal={openMeal} onLibrary={()=>go('camera')} onBack={back} onReload={noop} onAiKey={noop}/> : null}
+ {cameraScreen ? <CameraPresentation albumUri={screen==='thumbnail'?lunchUri:null} uri={['camera','thumbnail'].includes(screen)?null:lunchUri} stage={screen==='frozen'?'recognizing':screen==='nokey'?'saved_no_key':'capture'} unavailable={screen==='camera'} onClose={back} onLibrary={noop} onTake={noop} onSettings={noop} onTorch={noop}/> : null}
+ {screen === 'nokey' ? <NoKeySheet visible onAiKey={back} onKeep={back}/> : null}
+ </View>
+ {!cameraScreen && !['detail','result','onboarding'].includes(screen) ? <OreaTabs active={(screen === 'settings' ? 'me' : screen === 'ai' ? 'records' : screen) as OreaTab} onSelect={(tab)=>go(tab==='me'?'settings':tab)} onPickSource={()=>go('camera')}/> : null}
+ </BackProvider></MoonlightProvider></SafeAreaProvider>;
+}

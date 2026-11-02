@@ -1,3 +1,4 @@
+/* global __dirname */
 const {chromium}=require('/Applications/ChatGPT.app/Contents/Resources/cua_node/lib/node_modules/playwright');
 const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
 const out=path.resolve(__dirname,'../screenshots');
@@ -7,7 +8,7 @@ const context=await browser.newContext({viewport:{width:390,height:844},deviceSc
 const p=await context.newPage(),errors=[],checks=[];
 p.on('pageerror',e=>errors.push(e.message));
 const load=async(screen,variant='empty')=>{await p.goto(`http://localhost:8089/?screen=${screen}&variant=${variant}`,{waitUntil:'networkidle',timeout:120000});await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(1000);};
-const shot=async(name)=>{await p.screenshot({path:path.join(out,name+'.png')});checks.push({name,horizontalOverflow:await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth)});};
+const shot=async(name)=>{await p.waitForTimeout(600);await p.screenshot({path:path.join(out,name+'.png')});checks.push({name,horizontalOverflow:await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth)});};
 await load('settings');assert.equal(await p.getByText('减少透明效果',{exact:false}).count(),0);assert.equal(await p.getByText('显示',{exact:true}).count(),0);await shot('01-me');
 await load('home');assert.equal(await p.getByText('AI 未设置',{exact:false}).count(),0);await shot('02-home');
 await p.getByRole('button',{name:'记录一餐',exact:true}).click();await p.getByText('让这一餐，留在记录里').waitFor();assert.equal(await p.getByRole('heading',{name:'记录这一餐',exact:true}).count(),0);await shot('03-camera-permission');

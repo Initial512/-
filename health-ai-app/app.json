@@ -12,10 +12,19 @@
         "android.permission.CAMERA"
       ],
       "blockedPermissions": [
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.ACCESS_MEDIA_LOCATION"
       ],
       "predictiveBackGestureEnabled": false,
-      "versionCode": 6
+      "versionCode": 6,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/foreground.png",
+        "backgroundImage": "./assets/brand/background.png",
+        "monochromeImage": "./assets/brand/monochrome.png"
+      }
     },
     "ios": {
       "bundleIdentifier": "com.aihealth.mvp",
@@ -41,13 +50,35 @@
       ],
       "expo-secure-store",
       "expo-sqlite",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "需要读取相册中可访问的最近一张照片，以显示相册入口缩略图。",
+          "savePhotosPermission": false,
+          "granularPermissions": [
+            "photo"
+          ],
+          "isAccessMediaLocationEnabled": false,
+          "preventAutomaticLimitedAccessAlert": true
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#EAF3FF",
+          "image": "./assets/brand/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain"
+        }
+      ]
     ],
     "extra": {
       "eas": {
         "projectId": "b471d863-d2f8-4935-a344-57b99d0b343c"
       }
     },
-    "owner": "initial512s-team"
+    "owner": "initial512s-team",
+    "icon": "./assets/brand/icon.png"
   }
 }

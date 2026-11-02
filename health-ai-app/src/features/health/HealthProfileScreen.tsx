@@ -1,3 +1,4 @@
+import { initialProfileMode, confirmedProfileDestination } from './profileNavigation.ts';
 import { emptyProfileDetails, ageOn, localDateKey, effectiveProfile, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { ProfileWizardStep, PROFILE_STEPS } from './ProfileWizardStep.tsx';
 import { OnboardingButton, OnboardingPressable, OnboardingScaffold, ui } from './OnboardingUI.tsx';
@@ -53,7 +54,6 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
   const [draftRevision,setDraftRevision]=useState<number|null>(null);
   const [details, setDetails] = useState<ProfileDetails>(emptyProfileDetails);
   const [step, setStep] = useState(Math.max(0,Math.min(4,initialStep ?? 0)));
-  const [historyOpen,setHistoryOpen]=useState(false);
   const [methodOpen,setMethodOpen]=useState(false);
   const [phase] = useState(()=>new Animated.Value(1));
   const saving=useRef(false);
@@ -79,10 +79,10 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
     let active = true;
     void loadPlanningState(db, now()).then((data) => {
       if (!active) return;
-      setState(data); fill(data.profile?.input ?? emptyHealthInput(), data.profile?.details, data.profile?.revision ?? null); setMode(data.profile && initialStep === undefined ? 'overview' : 'edit');
+      setState(data); fill(data.profile?.input ?? emptyHealthInput(), data.profile?.details, data.profile?.revision ?? null); setMode(initialProfileMode(onboarding, initialStep));
     }).catch(() => { if (active) setMessage('本地档案读取失败，请重试。'); });
     return () => { active = false; };
-  }, [db, now, fill, initialStep]);
+  }, [db, now, fill, initialStep, onboarding]);
   // Refresh review timing on resume and while overview stays open; never overwrite an editing form.
   useEffect(() => {
     if (mode !== 'overview') return;
@@ -107,9 +107,9 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
     if(saving.current)return;
     if (mode === 'confirm') { setMode('edit'); setStep(4); setPreview(null); }
     else if (mode === 'edit' && step > 0) { Keyboard.dismiss(); setStep(step-1); }
-    else if (mode === 'edit' && state?.profile) { setMode('overview'); }
+    else if (mode === 'edit' && !onboarding) { setMode('overview'); }
     else void exit();
-  }, [mode, state, step, exit]);
+  }, [mode, onboarding, step, exit]);
   useBackInterceptor(true, back);
   const perform = async (fn: () => Promise<void>) => {
     if (saving.current) return;
@@ -135,7 +135,6 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
       }
     });
   };
-  const assessment = state?.profile ? assessHealth(state.profile.input) : null;
   const draftAssessment=assessHealth(effectiveProfile(input,numbers,'',true,now()));
   const ageChanged=!!state?.profile?.details?.birthDate && ageOn(state.profile.details.birthDate,localDateKey(now()))!==state.profile.input.age;
   const nextStep=()=>{Keyboard.dismiss();setMessage(null);setErrors({});setStep(Math.min(4,step+1));};
@@ -146,7 +145,7 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
       <HealthAction primary busy={busy} label={draftAssessment.kind==='eligible'?'保存并预览参考目标':'仅保存档案，不改变目标'} disabled={busy}
         onPress={()=>{void save(draftAssessment.kind==='eligible');}}/>}
   </View>:mode==='confirm'&&preview&&estimate?<HealthAction primary busy={busy} label={busy?'正在确认…':'确认并启用这份目标'} disabled={busy||ageChanged}
-    onPress={()=>{void perform(async()=>{await confirmNutritionPlan(db, preview.id, now());await reload();await onExit();});}}/>:undefined;
+    onPress={()=>{void perform(async()=>{await confirmNutritionPlan(db, preview.id, now());await reload();if(confirmedProfileDestination(onboarding) === 'home') await onExit();else {setPreview(null);setMode('overview');}});}}/>:undefined;
   return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':'height'}><OnboardingScaffold step={mode === 'edit' ? step : undefined} title={mode === 'confirm' ? '确认营养目标' : mode === 'edit' ? PROFILE_STEPS[step]! : '健康档案与目标'}
     footer={footer} progress={state && mode === 'edit' ? <View accessibilityRole="tablist" style={{flexDirection:'row',gap:8,marginTop:-8}}>
         {PROFILE_STEPS.map((title,index)=><OnboardingPressable key={title} accessibilityRole="tab" accessibilityState={{selected:step===index}} accessibilityLabel={`第${index+1}步，${title}`} disabled={busy}
@@ -156,7 +155,7 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
       </View> : undefined} onBack={back} backLabel={onboarding && !state?.profile && mode === 'edit' && step === 0 ? '稍后建档，返回' : '返回上一页'}>
     <Text style={muted}>{mode==='edit' ? ['资料仅保存在本机，目标由你确认后生效。','用于按年龄选择适用的估算范围。','用于估算静息能量。','用于估算每日活动消耗。','先预览参考目标，再由你确认启用。'][step] : '目标由你确认后生效，28 天后复核。'}</Text>
     {message ? <View accessibilityLiveRegion="polite"><Callout tone="warn" body={message} /></View> : null}
-    {!state ? <View style={s.stack}>{!message ? <ActivityIndicator /> : null}<HealthAction label="重试读取" onPress={() => { void perform(async () => { const data = await reload(); setMode(data.profile && initialStep === undefined ? 'overview' : 'edit'); }); }} disabled={busy} /></View> : null}
+    {!state ? <View style={s.stack}>{!message ? <ActivityIndicator /> : null}<HealthAction label="重试读取" onPress={() => { void perform(async () => { await reload(); setMode(initialProfileMode(onboarding, initialStep)); }); }} disabled={busy} /></View> : null}
     {state && mode === 'edit' ? <>
       <Animated.View style={{opacity:phase}}><ProfileWizardStep step={step} input={input} setInput={setInput} numbers={numbers} setNumbers={setNumbers}
         details={details} setDetails={setDetails} disabled={busy}/></Animated.View>
@@ -167,26 +166,7 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
       <View style={s.stack}>
         <ProfileSummary state={state} now={now()} onEdit={(target)=>{setStep(target);setErrors({});setMessage(null);setMode('edit');}}/>
         {ageChanged?<Text style={muted}>年龄已随生日变化。请编辑并保存资料后重新预览；原目标不会自动覆盖。</Text>:null}
-        <HealthAction label="计算新的参考目标" disabled={busy || ageChanged || assessment?.kind !== 'eligible'} onPress={() => { void perform(async () => {
-          const draft = await prepareNutritionPlan(db, newId(), state.profile!.revision, now()); setPreview(draft); setMode('confirm');
-        }); }} />
-        {state.draft ? <HealthAction label="查看尚未确认的草稿" disabled={busy || ageChanged} onPress={() => { setPreview(state.draft); setMode('confirm'); }} /> : null}
       </View>
-      <HealthAction label="查看已确认目标与历史" onPress={()=>setHistoryOpen(true)}/>
-      <Sheet visible={historyOpen} title="目标与历史" onClose={()=>setHistoryOpen(false)}>
-      <View style={s.stack}>
-        <Text style={[s.heading, text]}>已确认计划</Text>
-        <Text style={text}>{state.current ? `${state.current.kcal_target} kcal · 蛋白质 ${state.current.protein_g} g · 脂肪 ${state.current.fat_g} g · 碳水 ${state.current.carbs_g} g` : '尚无已确认目标'}</Text>
-        {state.current ? <Text style={muted}>版本 {state.current.version ?? '旧版'} · 确认于 {new Date(state.current.confirmed_at!).toLocaleString()}。修改档案不会覆盖这份历史计划；资料不完整或不适用时首页暂不展示它。</Text> : null}
-        {state.review ? <Text style={muted}>{state.review.clockReversed ? '设备时间已回拨，请校准后再操作。' : state.review.due ? '已到 28 天复核时间。没有连续体重趋势时不自动调整，请核实当前体重和活动。' : `下次复核：${new Date(state.review.dueAt).toLocaleDateString()}`}</Text> : null}
-        {state.review?.due ? <HealthAction label="保持原目标并预览确认" disabled={busy || ageChanged || state.profile?.revision !== state.current?.profile_revision || assessment?.kind !== 'eligible'} onPress={() => { void perform(async () => {
-          const draft = await prepareNutritionPlan(db, newId(), state.profile!.revision, now(), 'keep'); setPreview(draft); setMode('confirm');
-        }); }} /> : null}
-        {state.review?.due && state.profile?.revision !== state.current?.profile_revision ? <Text style={muted}>档案已变化，请用新资料重新计算；不静默沿用旧资料。</Text> : null}
-        <Text style={muted}>最近 20 份已确认计划（全部历史保存在本机）</Text>
-        {state.history.map((p) => <Text key={p.id} style={muted}>历史版本 {p.version ?? '旧版'}：{p.kcal_target} kcal · {new Date(p.confirmed_at!).toLocaleDateString()}</Text>)}
-      </View>
-      </Sheet>
     </> : null}
     {mode === 'confirm' && preview ? <>
       <Panel style={ui.card}>

@@ -1,0 +1,71 @@
+{
+  "viewport": "390×844, DSF2; camera 360/768",
+  "checks": [
+    {
+      "name": "01-me",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "02-home",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "03-camera-permission",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "04-camera-recognizing",
+      "horizontalOverflow": false
+    },
+    {
+      "noKeySurface": {
+        "background": "rgb(255, 255, 255)",
+        "radius": "24px"
+      }
+    },
+    {
+      "name": "05-no-key",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "06-result",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "06-result-foods-action",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "07-detail",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "07-detail-foods-action",
+      "horizontalOverflow": false
+    },
+    {
+      "empty": {
+        "background": "rgb(255, 255, 255)",
+        "opacity": "1"
+      }
+    },
+    {
+      "name": "08-diet-empty",
+      "horizontalOverflow": false
+    },
+    {
+      "name": "09-date-picker",
+      "horizontalOverflow": false
+    },
+    {
+      "responsiveCamera": 360
+    },
+    {
+      "responsiveCamera": 768
+    },
+    {
+      "responsiveCamera": 390
+    }
+  ],
+  "errors": []
+}

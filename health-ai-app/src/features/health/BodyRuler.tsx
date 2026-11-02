@@ -80,7 +80,7 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
         onLayout={event => { const measured = event.nativeEvent.layout.width; setLabelWidths(previous => previous[text] === measured ? previous : { ...previous, [text]: measured }); }}
         style={{ position: 'absolute', fontFamily: 'Nunito_600SemiBold', fontWeight: '600', fontSize: 13 }}>{text}</Text>)}
     </View>
-    <View {...webWheel} style={{ opacity: value.trim() ? 1 : 0.35 }} onLayout={event => { setWidth(event.nativeEvent.layout.width); requestAnimationFrame(() => { scroll.current?.scrollTo({ x: rulerValueToOffset(current, min, max, step), animated: false }); ready.current = true; }); }}>
+    <View {...webWheel} onLayout={event => { setWidth(event.nativeEvent.layout.width); requestAnimationFrame(() => { scroll.current?.scrollTo({ x: rulerValueToOffset(current, min, max, step), animated: false }); ready.current = true; }); }}>
       <ScrollView ref={scroll} horizontal scrollEnabled={!disabled} showsHorizontalScrollIndicator={false} snapToInterval={RULER_SPACING}
         decelerationRate="fast" scrollEventThrottle={32} onTouchStart={gesture} onScrollBeginDrag={gesture} onPointerDown={gesture} contentContainerStyle={{ paddingHorizontal: width / 2 }}
         accessibilityRole="adjustable" accessibilityLabel={`${label}刻度尺`} accessibilityHint="滑动调整，也可在上方输入数字；留空可稍后补充。"

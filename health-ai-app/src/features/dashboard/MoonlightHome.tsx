@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { progress } from '../../domain/dashboard/dashboard.ts';
@@ -9,10 +9,7 @@ import { Card, FadeIn, SectionHeader, colors, tabBarHeight, rootTitleStyle } fro
 import { BackgroundWash, EnergyBar, MealBar, NumberText } from '../../ui/oura/Texture.tsx';
 import { MoonlightScene } from '../../ui/moonlight/Surface.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { Sheet } from '../../ui/moonlight/Sheet.tsx';
-import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { type PhotoSource } from '../meals/photoSourceFlow.ts';
-import { estimateText } from '../meals/presentation.ts';
 import { describeMealStatus, NO_RECOGNITION } from '../meals/mealStatus.ts';
 import type { DashboardState } from './dashboardState.ts';
 
@@ -24,28 +21,18 @@ const ink = colors.text;
 const muted = colors.muted;
 
 /** 首页只呈现现有饮食数据；没有目标或估算时环形轨道保持为空。 */
-export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason, onRecords, onAi, onHealth, onRefresh, onOpenMeal, toUri, planning }: {
+export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason, onRecords, onAi, onRefresh, onOpenMeal, toUri, planning }: {
   state: DashboardState; online: boolean | null; hasKey: boolean | null; keyReadError: boolean; pauseReason: string | null; features: FeatureAvailability;
   onPickSource: (source: PhotoSource) => void | Promise<void>; onRecords: () => void; onMe: () => void; onAi: () => void; onAiKey: () => void; onHealth: () => void; onRefresh: () => void;
   onOpenMeal: (id: string) => void; toUri: (path: string) => string; planning: PlanningState | null;
 }) {
-  const { colors: sheetColors, rememberFocus } = useMoonlight();
-  const lens = useRef<ComponentRef<typeof View> | null>(null);
   const inset = useSafeAreaInsets();
-  const [overview, setOverview] = useState(false);
   const data = state.kind === 'ready' ? state.data : null;
   const calories = nutrientBalance(data?.total?.kcal, data?.target?.kcal, 'kcal', !!data?.incompleteCount);
   const periods = mealCalories(data?.meals ?? []);
   const maxMealKcal = Math.max(1, ...periods.map(p => p.kcal ?? 0));
-  const estimate = data ? estimateText(data.total) : null;
-  const body = { color: sheetColors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 };
-  const note = { color: sheetColors.muted, fontSize: 14, lineHeight: 22, flexShrink: 1 };
-  const actionRow = (label: string, action: () => void) => <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={action}
-    style={({ pressed }) => [s.sheetRow, { borderColor: sheetColors.rule, backgroundColor: pressed ? sheetColors.pressed : 'transparent' }]}>
-    <Text style={[body, { flex: 1 }]}>{label}</Text><Icon name="chevron" color={sheetColors.ink} />
-  </Pressable>;
   return <MoonlightScene><View style={s.root}><BackgroundWash />
-    <View style={{ flex: 1 }} importantForAccessibility={overview ? 'no-hide-descendants' : 'auto'}>
+    <View style={{ flex: 1 }}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.page, { paddingTop: inset.top + 24, paddingBottom: inset.bottom + tabBarHeight + 24 }]} keyboardShouldPersistTaps="handled">
         <FadeIn>
           <View style={s.header}>
@@ -54,13 +41,13 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
           </View>
           {data ? <View style={s.week} accessibilityLabel="本周日期，历史记录可从全部记录查看">{weekOf(data.statisticsDate).map(day => <View key={day} style={[s.day, day === data.statisticsDate && s.selectedDay, day > data.statisticsDate && s.futureDay]}><Text style={[s.dayNumber, day === data.statisticsDate && { color: ink }]}>{parseIsoDate(day).d}</Text><Text style={s.dayLabel}>周{weekdayOf(day)}</Text></View>)}</View> : null}
           <Card style={s.summary}>
-            <Pressable ref={lens} accessibilityRole="button" accessibilityLabel="查看今日估算与数据完整性" accessibilityHint="打开今日概况" onPress={() => { rememberFocus(lens); setOverview(true); }} style={({ pressed }) => [s.energyRow, { opacity: pressed ? 0.75 : 1 }]}>
+            <View style={s.energyRow}>
               <View style={s.flex}>
                 <Text style={s.ringLabel}>{calories.over ? '已超出' : '还可以吃'}</Text>
                 {state.kind === 'loading' ? <ActivityIndicator color={ink} /> : <NumberText style={[s.ringValue, calories.over && { color: colors.calorie }]} value={data?.remaining == null ? null : Math.abs(data.remaining)}><Text style={s.ringUnit}> kcal</Text></NumberText>}
                 <Text style={s.ringHint}>{state.kind === 'error' ? '本机数据读取失败' : !data?.target ? '设置并确认营养目标后查看剩余' : data.incompleteCount ? '有记录待完善，暂不计算剩余' : `参考目标 ${Math.round(data.target.kcal)} kcal · 已摄入 ${Math.round(data.total?.kcal ?? 0)}`}</Text>
-              </View><Icon name="chevron" color={muted} size={18} />
-            </Pressable>
+              </View>
+            </View>
             <EnergyBar value={data?.remaining == null ? null : progress(data.total?.kcal ?? null, data.target?.kcal)} />
           </Card>
           {planning?.review?.due ? <Text style={s.centerNote}>已到28天复核时间 · 请在健康档案中复核</Text> : null}
@@ -69,7 +56,7 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
         </FadeIn>
         <FadeIn delay={100} style={s.section}>
           <View style={s.grid}>
-            <Card style={s.metric} onPress={() => setOverview(true)} accessibilityLabel="查看今日各餐摄入热量">
+            <Card style={s.metric}>
               <View style={s.mealTotal}><Icon name="flame" color={colors.calorie} size={22} /><NumberText value={data?.total?.kcal} style={s.mealValue}><Text style={s.mealUnit}> kcal</Text></NumberText></View>
               <Text style={s.metricLabel}>今日各餐{data?.incompleteCount ? ' · 部分估算' : ''}</Text>
               <View style={s.mealChart}>{periods.map(period => <View key={period.label} style={s.mealColumn} accessible accessibilityLabel={`${period.label} ${!data || period.kcal === null ? '待估算' : `${Math.round(period.kcal)} kcal`}${period.partial ? '，部分估算' : ''}`}>
@@ -82,7 +69,7 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
               const tint = [colors.carbs, colors.fat, colors.protein][i]!;
               const balance = nutrientBalance(data?.total?.[key], data?.target?.[key], 'g', !!data?.incompleteCount);
               const accent = balance.over ? '#F2A08F' : tint;
-              return <Card key={key} onPress={() => setOverview(true)} accessibilityLabel={`查看${['碳水', '脂肪', '蛋白质'][i]}详情`} style={s.metric}>
+              return <Card key={key} style={s.metric}>
                 <View style={s.metricTop}><Icon name={(['carbs', 'fat', 'protein'] as const)[i]!} color={tint} size={18} /><Text style={s.metricLabel}>{['碳水', '脂肪', '蛋白质'][i]}</Text></View>
                 <NumberText value={data?.total?.[key]} decimals={1} style={s.metricValue}><Text style={s.nutrientUnit}> g</Text></NumberText>
                 <View style={s.metricTrack}><View style={{ height: 6, borderRadius: 3, backgroundColor: accent, width: `${100 * (balance.progress ?? 0)}%` }} /></View>
@@ -116,16 +103,6 @@ export function MoonlightHome({ state, online, hasKey, keyReadError, pauseReason
         </FadeIn>
       </ScrollView>
     </View>
-    <Sheet visible={overview} title="今日概况" onClose={() => setOverview(false)}>
-      <Text style={body}>{data ? `${formatDayLabel(data.statisticsDate)} · 每日04:00起算` : '本机数据暂不可用'}</Text>
-      <Text style={body}>{data?.total ? `${estimate?.value} kcal，${estimate?.range}` : data ? '营养待估算，不以未知数据代替0' : '请返回重新读取'}</Text>
-      {data?.incompleteCount ? <Text style={note}>还有 {data.incompleteCount} 条待处理，暂不计算参考剩余。</Text> : null}
-      {(['protein', 'fat', 'carbs'] as const).map((key, i) => <View key={key} style={s.split}><Text style={body}>{['蛋白质', '脂肪', '碳水化合物'][i]}</Text><Text style={body}>{data?.total ? `${data.total[key].toFixed(1)} g` : '待估算'}</Text></View>)}
-      <Text style={body}>{data?.target ? `已确认营养目标 ${Math.round(data.target.kcal)} kcal` : '营养目标未设置'}</Text>
-      {data?.remaining !== null && data?.remaining !== undefined ? <Text style={note}>{data.remaining < 0 ? '估算中心值高于参考目标' : '参考剩余'} {Math.round(Math.abs(data.remaining))} kcal</Text> : null}
-      {data?.total && data.target && data.total.low <= data.target.kcal && data.total.high >= data.target.kcal ? <Text style={note}>估算范围跨越目标，暂不能判断是否超出。</Text> : null}
-      {actionRow('查看健康档案与已确认计划', () => { setOverview(false); onHealth(); })}
-    </Sheet>
   </View></MoonlightScene>;
 }
 

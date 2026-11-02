@@ -1,3 +1,4 @@
+import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { formatWeightKg } from '../../domain/health/bodyMeasurement.ts';
 import { Pressable, Text, View } from 'react-native';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
@@ -7,8 +8,8 @@ import { PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { Card, colors } from '../../ui/oura/index.tsx';
 
-export function ProfileSummary({state,now,onEdit,onWeightTrend,variant='moonlight'}: {state:PlanningState|null;now:number;onEdit:(step:number)=>void;onWeightTrend?:()=>void;variant?:'moonlight'|'oura'}) {
-  const t=useTextStyles();const saved=state?.profile?.input;
+export function ProfileSummary({state,now,onEdit,onWeightTrend,onView,variant='moonlight'}: {state:PlanningState|null;now:number;onEdit:(step:number)=>void;onWeightTrend?:()=>void;onView?:()=>void;variant?:'moonlight'|'oura'}) {
+  const {numberFontLoaded}=useMoonlight();const t=useTextStyles();const saved=state?.profile?.input;
   const age=state?.profile?.details?.birthDate?ageOn(state.profile.details.birthDate,localDateKey(now)):saved?.age??null;
   const metrics=saved?bodyMetrics({...saved,age}):null;
   const rows=[['年龄',age===null?'待补充':`${age} 岁`,1],['身高',saved?.heightCm===null||saved?.heightCm===undefined?'待补充':`${Math.round(saved.heightCm)} cm`,2],
@@ -17,8 +18,8 @@ export function ProfileSummary({state,now,onEdit,onWeightTrend,variant='moonligh
   if (variant === 'oura') return <Card style={{padding: 20}}>
     <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 18}}>
       <View style={{flex: 1, gap: 4}}><Text accessibilityRole="header" style={{color: colors.text, fontSize: 19, fontWeight: '700'}}>健康档案</Text><Text style={{color: colors.muted, fontSize: 13}}>你的身体数据与目标</Text></View>
-      <Pressable accessibilityRole="button" accessibilityLabel={state?.profile ? '编辑档案' : '开始健康建档'} onPress={() => onEdit(0)} style={({pressed}) => ({paddingVertical: 10, paddingHorizontal: 12, opacity: pressed ? 0.6 : 1})}>
-        <Text style={{color: colors.text, fontSize: 15, fontWeight: '700'}}>{state?.profile ? '编辑' : '开始建档'}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={onView ? '查看健康档案与目标' : '编辑档案'} onPress={onView ?? (() => onEdit(0))} style={({pressed}) => ({paddingVertical: 10, paddingHorizontal: 12, opacity: pressed ? 0.6 : 1})}>
+        <Text style={{color: colors.text, fontSize: 15, fontWeight: '700'}}>{onView ? '查看' : state?.profile ? '编辑' : '开始建档'}</Text>
       </Pressable>
     </View>
     {!state ? <Text style={{color: colors.muted, fontSize: 14, marginBottom: 12}}>资料暂时无法读取，请进入后重试。</Text> : null}
@@ -29,13 +30,13 @@ export function ProfileSummary({state,now,onEdit,onWeightTrend,variant='moonligh
       </Pressable>)}
     </View>
   </Card>;
-  return <Surface radius={28} style={{padding:20,gap:16}}>
-    <Text accessibilityRole="header" style={t.title}>健康档案</Text>
+  return <Surface radius={28} style={{padding:20,gap:0}}>
+    <Text accessibilityRole="header" style={[t.title,{marginBottom:12}]}>健康档案</Text>
     {!state?<Text style={t.note}>资料暂时无法读取，请进入后重试。</Text>:null}
     {rows.map(([label,value,step])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`${label}，${value}，编辑相关资料`} onPress={()=>onEdit(step)}
-      style={{minHeight:48,flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:8,alignItems:'center'}}>
-      <Text style={t.note}>{label}</Text><Text style={[t.body,{flexShrink:1}]}>{value}</Text>
+      style={{minHeight:52,borderBottomWidth:1,borderColor:colors.border,flexDirection:'row',justifyContent:'space-between',gap:8,alignItems:'center'}}>
+      <Text style={t.note}>{label}</Text><Text style={[t.body,{flexShrink:1,fontFamily:numberFontLoaded?'Nunito_600SemiBold':undefined}]}>{value}</Text>
     </Pressable>)}
-    <View><PillButton label={state?.profile?'编辑档案':'开始健康建档'} onPress={()=>onEdit(0)}/></View>
+    <View style={{marginTop:20}}><PillButton label={state?.profile?'编辑档案':'开始健康建档'} onPress={()=>onEdit(0)}/></View>
   </Surface>;
 }

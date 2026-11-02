@@ -63,7 +63,7 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
         <View style={s.intro}>
           <Text style={s.introCopy}>没有账号，数据都存在这台手机里。</Text>
         </View>
-        <ProfileSummary onWeightTrend={onWeightTrend} variant="oura" state={planning} now={now} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
+        <ProfileSummary onWeightTrend={onWeightTrend} variant="oura" state={planning} now={now} onView={() => onOpen('health')} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
       </FadeIn>
       <View style={{gap: 12}}>
         <SectionHeader title="设置" />

@@ -1,0 +1,11 @@
+{
+  "geometry": {
+    "height": 52,
+    "font": "Nunito_600SemiBold",
+    "border": "1px"
+  },
+  "backToOverview": true,
+  "confirmToOverview": true,
+  "thumbnail": true,
+  "errors": []
+}

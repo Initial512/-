@@ -1,3 +1,5 @@
+import * as MediaLibrary from 'expo-media-library';
+import { readAlbumThumbnail } from './albumThumbnail.ts';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, Image, Linking, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -10,6 +12,9 @@ import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { colors } from '../../ui/oura/index.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { cameraPermissionState } from './cameraPolicy.ts';
+
+// Request at most once per app session, only after opening this camera surface.
+let albumPermissionAsked = false;
 
 export type CameraAsset = {uri: string; width?: number; height?: number};
 export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing' | 'saved_no_key';
@@ -24,15 +29,37 @@ export function MealCameraScreen({ uri, stage, hasKey, verified, message, source
   const [cameraError, setCameraError] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [torch, setTorch] = useState(false);
+  const [cameraRequestSettled, setCameraRequestSettled] = useState(false);
+  const [albumUri, setAlbumUri] = useState<string | null>(null);
+  const albumRequest = useRef<Promise<string | null> | null>(null);
+  const state = cameraPermissionState(permission);
+  useEffect(() => {
+    if (Platform.OS === 'web' || (!uri && (state === 'loading' || state === 'request') && !cameraRequestSettled)) return;
+    let active = true;
+    albumRequest.current ??= readAlbumThumbnail({
+      permission: () => MediaLibrary.getPermissionsAsync(false, ['photo']),
+      request: () => {
+        if (albumPermissionAsked) return MediaLibrary.getPermissionsAsync(false, ['photo']);
+        albumPermissionAsked = true;
+        return MediaLibrary.requestPermissionsAsync(false, ['photo']);
+      },
+      latest: async () => {
+        const assets = await new MediaLibrary.Query().eq(MediaLibrary.AssetField.MEDIA_TYPE, MediaLibrary.MediaType.IMAGE)
+          .orderBy({key: MediaLibrary.AssetField.CREATION_TIME, ascending: false}).limit(1).exe();
+        return assets[0] ? assets[0].getUri() : null;
+      },
+    });
+    void albumRequest.current.then(uri => {if (active) setAlbumUri(uri);});
+    return () => {active = false;};
+  }, [state, cameraRequestSettled, uri]);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const camera = useRef<CameraView>(null);
   const requested = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
-  const state = cameraPermissionState(permission);
   useEffect(() => {
-    if (state === 'request' && !requested.current && Platform.OS !== 'web') { requested.current = true; void requestPermission().catch(() => setCameraError(true)); }
-  }, [state, requestPermission]);
+    if (!uri && state === 'request' && !requested.current && Platform.OS !== 'web') { requested.current = true; void requestPermission().catch(() => setCameraError(true)).finally(() => setCameraRequestSettled(true)); }
+  }, [state, requestPermission, uri]);
   useEffect(() => { const sub = AppState.addEventListener('change', next => {setForeground(next === 'active'); setCameraReady(false); if (next === 'active') {setCameraError(false); void getPermission().catch(() => setCameraError(true));}}); return () => sub.remove(); }, [getPermission]);
   const take = async () => {
     if (!cameraReady || capturing || !camera.current) return;
@@ -44,9 +71,9 @@ export function MealCameraScreen({ uri, stage, hasKey, verified, message, source
   const unavailable = cameraError || state !== 'ready';
   return <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent>
     <StatusBar style="light" />
-    <CameraPresentation uri={uri} stage={stage} message={message} unavailable={!uri && unavailable} permissionLoading={state === 'loading'}
+    <CameraPresentation albumUri={albumUri} uri={uri} stage={stage} message={message} unavailable={!uri && unavailable} permissionLoading={state === 'loading'}
       interactionBusy={capturing} onClose={() => {if (!capturing) onClose();}} onLibrary={() => {if (!capturing) onLibrary();}} onTake={() => {void take();}} shutterDisabled={!cameraReady || capturing}
-      torch={torch} onTorch={() => setTorch(v => !v)} onSettings={() => { if (state === 'request') void requestPermission().catch(() => setCameraError(true)); else void Linking.openSettings(); }}
+      torch={torch} onTorch={() => setTorch(v => !v)} onSettings={() => { void Linking.openSettings(); }}
       camera={!uri && !unavailable && foreground ? <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" mode="picture" enableTorch={torch} onCameraReady={() => setCameraReady(true)} onMountError={() => setCameraError(true)} /> : null}
     />
     {stage === 'review' ? <Sheet visible title={verified ? '准备识别这一餐' : '先把照片存下来'} onClose={onRetake}>
@@ -70,10 +97,11 @@ export function NoKeySheet({visible, onAiKey, onKeep}: {visible: boolean; onAiKe
 }
 
 /** Same renderable view used by the real camera and isolated web state captures. */
-export function CameraPresentation({uri, stage, message, unavailable, permissionLoading = false, camera, torch = false, onTorch, onSettings, onClose, onLibrary, onTake, shutterDisabled = false, interactionBusy = false}: {
-  uri: string | null; stage: CameraStage; message?: string | null; unavailable: boolean; permissionLoading?: boolean; camera?: React.ReactNode; torch?: boolean;
+export function CameraPresentation({albumUri, uri, stage, message, unavailable, permissionLoading = false, camera, torch = false, onTorch, onSettings, onClose, onLibrary, onTake, shutterDisabled = false, interactionBusy = false}: {
+  albumUri?: string | null; uri: string | null; stage: CameraStage; message?: string | null; unavailable: boolean; permissionLoading?: boolean; camera?: React.ReactNode; torch?: boolean;
   onTorch: () => void; onSettings: () => void; onClose: () => void; onLibrary: () => void; onTake: () => void; shutterDisabled?: boolean; interactionBusy?: boolean;
 }) {
+  const [brokenAlbumUri, setBrokenAlbumUri] = useState<string | null>(null);
   const inset = useSafeAreaInsets();
   const {width, height} = useWindowDimensions();
   const {reduceMotion, numberFontLoaded} = useMoonlight();
@@ -112,14 +140,17 @@ export function CameraPresentation({uri, stage, message, unavailable, permission
     {message && stage !== 'review' ? <Text accessibilityRole="alert" style={s.error}>{message}</Text> : null}
     {!unavailable ? <View style={[s.bottom,{bottom:inset.bottom+36}]}>
       <Pressable accessibilityRole="button" accessibilityLabel="拍下这一餐" accessibilityState={{disabled:shutterDisabled || !!uri}} disabled={shutterDisabled || !!uri} onPress={onTake} style={s.shutterOuter}><View style={s.shutter}/></Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="从相册选择" disabled={locked} onPress={onLibrary} style={s.album}><Icon name="library" color="#FFFFFF" size={26}/></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="从相册选择" disabled={locked} onPress={onLibrary} style={s.album}><AlbumThumbnail uri={brokenAlbumUri === albumUri ? null : albumUri} onError={() => setBrokenAlbumUri(albumUri ?? null)} /></Pressable>
     </View> : null}
   </View>;
+}
+function AlbumThumbnail({uri, onError}: {uri?: string | null; onError: () => void}) {
+  return uri ? <Image source={{uri}} onError={onError} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="最近一张可访问的照片" /> : <Icon name="library" color="#FFFFFF" size={26}/>;
 }
 const s=StyleSheet.create({
   root:{flex:1,backgroundColor:'#000000',overflow:'hidden'},top:{position:'absolute',left:20,right:20,flexDirection:'row',justifyContent:'space-between',zIndex:2},round:{width:40,height:40,borderRadius:20,backgroundColor:'rgba(0,0,0,0.5)',alignItems:'center',justifyContent:'center'},
   finder:{flex:1,alignItems:'center',justifyContent:'center',paddingBottom:90},frame:{position:'relative'},corner:{position:'absolute',width:42,height:42,borderColor:'#FFFFFF',borderWidth:0},cornerTL:{top:0,left:0,borderTopWidth:4,borderLeftWidth:4,borderTopLeftRadius:20},cornerTR:{top:0,right:0,borderTopWidth:4,borderRightWidth:4,borderTopRightRadius:20},cornerBL:{bottom:0,left:0,borderBottomWidth:4,borderLeftWidth:4,borderBottomLeftRadius:20},cornerBR:{bottom:0,right:0,borderBottomWidth:4,borderRightWidth:4,borderBottomRightRadius:20},
   maskTop:{position:'absolute',bottom:'100%',left:-2000,right:-2000,height:2000,backgroundColor:'rgba(0,0,0,0.4)'},maskBottom:{position:'absolute',top:'100%',left:-2000,right:-2000,height:2000,backgroundColor:'rgba(0,0,0,0.4)'},maskLeft:{position:'absolute',right:'100%',width:2000,top:0,bottom:0,backgroundColor:'rgba(0,0,0,0.4)'},maskRight:{position:'absolute',left:'100%',width:2000,top:0,bottom:0,backgroundColor:'rgba(0,0,0,0.4)'},
-  scanCaption:{position:'absolute',top:'67%',gap:12,alignItems:'center'},caption:{color:'#FFFFFF',fontSize:16,fontWeight:'800'},bottom:{position:'absolute',left:24,right:24,height:84,alignItems:'center',justifyContent:'center'},shutterOuter:{width:84,height:84,borderRadius:42,borderWidth:2,borderColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},shutter:{width:72,height:72,borderRadius:36,backgroundColor:'#FFFFFF'},album:{position:'absolute',right:0,width:48,height:48,borderRadius:14,backgroundColor:'#26303D',alignItems:'center',justifyContent:'center'},
+  scanCaption:{position:'absolute',top:'67%',gap:12,alignItems:'center'},caption:{color:'#FFFFFF',fontSize:16,fontWeight:'800'},bottom:{position:'absolute',left:24,right:24,height:84,alignItems:'center',justifyContent:'center'},shutterOuter:{width:84,height:84,borderRadius:42,borderWidth:2,borderColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},shutter:{width:72,height:72,borderRadius:36,backgroundColor:'#FFFFFF'},album:{position:'absolute',right:0,width:48,height:48,borderRadius:14,overflow:'hidden',backgroundColor:'#26303D',alignItems:'center',justifyContent:'center'},
   permission:{flex:1,alignItems:'center',justifyContent:'center',padding:28},permissionIcon:{width:88,height:88,borderRadius:28,backgroundColor:'#EAF2FF',alignItems:'center',justifyContent:'center',marginBottom:26},permissionTitle:{color:'#FFFFFF',fontSize:23,fontWeight:'700',textAlign:'center'},permissionCopy:{color:'#BDC7D6',fontSize:15,lineHeight:25,textAlign:'center',marginTop:14},permissionActions:{alignSelf:'stretch',gap:12,marginTop:32},note:{color:colors.muted,fontSize:14,lineHeight:23},error:{position:'absolute',bottom:150,left:24,right:24,color:'#FFFFFF',fontSize:14,textAlign:'center'},
 });
