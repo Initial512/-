@@ -1,0 +1,63 @@
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
+import { useMoonlight } from '../moonlight/theme.tsx';
+
+export const colors = {
+  background: '#101316', surface: '#1A1E22', surfaceRaised: '#22272B',
+  text: '#F2F1EC', muted: '#A5ABB0', subtle: '#7F878B', border: '#30363A',
+  blue: '#A7BEC8', lavender: '#B6AFC7', gold: '#CDBD98', sage: '#A8BDAA', error: '#E3A6A4',
+} as const;
+export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, section: 40 } as const;
+export const radius = { sm: 12, md: 18, card: 24, pill: 999 } as const;
+export const motion = { quick: 140, entrance: 360, ring: 800 } as const;
+export const typography = { label: 11, caption: 13, body: 15, title: 24, display: 48 } as const;
+export const shadow = { color: '#000000', opacity: 0.16, radius: 14, offset: { width: 0, height: 6 } } as const;
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+/** value is a fraction in [0, 1]; null means unknown, not zero. */
+export function ScoreRing({ value, size = 180, strokeWidth = 6, color = colors.blue, children, accessibilityLabel }: {
+  value: number | null; size?: number; strokeWidth?: number; color?: string; children?: ReactNode; accessibilityLabel?: string;
+}) {
+  const { reduceMotion } = useMoonlight();
+  const [progress] = useState(() => new Animated.Value(0));
+  const id = `ring${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const safeValue = value === null || !Number.isFinite(value) ? 0 : Math.max(0, Math.min(1, value));
+  const r = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * r;
+  useEffect(() => {
+    const animation = Animated.timing(progress, { toValue: safeValue, duration: reduceMotion ? 0 : motion.ring, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    animation.start();
+    return () => animation.stop();
+  }, [progress, reduceMotion, safeValue]);
+  return <View accessible={!!accessibilityLabel} accessibilityLabel={accessibilityLabel} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+    <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+      <Defs><LinearGradient id={id} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={color} stopOpacity="0.48" /><Stop offset="1" stopColor={color} /></LinearGradient></Defs>
+      <Circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={colors.border} strokeWidth={strokeWidth} />
+      {value !== null && safeValue > 0 ? <AnimatedCircle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={`url(#${id})`} strokeWidth={strokeWidth} strokeLinecap="round" strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={progress.interpolate({ inputRange: [0, 1], outputRange: [circumference, 0] })} rotation="-90" origin={`${size / 2}, ${size / 2}`} /> : null}
+    </Svg>
+    {children}
+  </View>;
+}
+
+export function Card({ children, style, onPress, accessibilityLabel }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; accessibilityLabel?: string }) {
+  const base: StyleProp<ViewStyle> = [styles.card, style];
+  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} style={({ pressed }) => [base, pressed && styles.pressed]}>{children}</Pressable> : <View style={base}>{children}</View>;
+}
+export function SectionHeader({ title, eyebrow, action, onAction }: { title: string; eyebrow?: string; action?: string; onAction?: () => void }) {
+  return <View style={styles.section}><View style={{ flex: 1 }}><Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>{eyebrow ? <Text style={styles.caption}>{eyebrow}</Text> : null}</View>{action && onAction ? <Pressable accessibilityRole="button" onPress={onAction} hitSlop={10}><Text style={styles.action}>{action}</Text></Pressable> : null}</View>;
+}
+export function FadeIn({ children, delay = 0, style }: { children: ReactNode; delay?: number; style?: StyleProp<ViewStyle> }) {
+  const { reduceMotion } = useMoonlight();
+  const [progress] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
+  useEffect(() => { const animation = Animated.timing(progress, { toValue: 1, delay: reduceMotion ? 0 : delay, duration: reduceMotion ? 0 : motion.entrance, easing: Easing.out(Easing.cubic), useNativeDriver: true }); animation.start(); return () => animation.stop(); }, [delay, progress, reduceMotion]);
+  return <Animated.View style={[style, { opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>{children}</Animated.View>;
+}
+const styles = StyleSheet.create({
+  card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.card, padding: 20 },
+  pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
+  section: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sectionTitle: { color: colors.text, fontSize: 19, lineHeight: 26, fontWeight: '500' },
+  caption: { color: colors.muted, fontSize: 13, lineHeight: 20, marginTop: 4 },
+  action: { color: colors.blue, fontSize: 14 },
+});

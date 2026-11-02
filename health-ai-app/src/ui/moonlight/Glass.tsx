@@ -1,5 +1,4 @@
-import { BlurTargetView, BlurView } from 'expo-blur';
-import { createContext, useContext, useRef, useState, type ReactNode, type RefObject, type ComponentRef } from 'react';
+import { createContext, useRef, useState, type ReactNode, type RefObject, type ComponentRef } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from './Icon.tsx';
@@ -13,23 +12,20 @@ export function MoonlightScene({ children, photoUri, onPhotoUnavailable }: { chi
   const inset = useSafeAreaInsets();
   const showPhoto = photoUri && brokenPhoto !== photoUri;
   return <Target.Provider value={target}><View style={[styles.scene, { backgroundColor: colors.background }]}>
-    <BlurTargetView ref={target} style={StyleSheet.absoluteFill}>
-      <Image source={require('../../../assets/moonlight-background.png')} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', opacity: dark ? 0.09 : 1 }]} resizeMode="cover" accessible={false} />
+    <View ref={target} style={StyleSheet.absoluteFill}>
       {showPhoto ? <Image key={photoUri} source={{ uri: photoUri }} onError={() => { setBrokenPhoto(photoUri); onPhotoUnavailable?.(); }} style={styles.foodBackground} resizeMode="cover" accessibilityLabel="本机餐食照片" /> : null}
       {showPhoto ? <View pointerEvents="none" style={[styles.photoScrim, { backgroundColor: dark ? 'rgba(24,27,36,0.28)' : 'rgba(244,246,252,0.15)' }]} /> : null}
       {showPhoto ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: inset.top, backgroundColor: colors.surface }} /> : null}
-    </BlurTargetView>
+    </View>
     {children}
   </View></Target.Provider>;
 }
 
 export function GlassSurface({ children, style, live = true, radius = 28 }: { children?: ReactNode; style?: StyleProp<ViewStyle>; live?: boolean; radius?: number }) {
-  const target = useContext(Target);
-  const { canBlur, colors, dark } = useMoonlight();
-  const blur = live && canBlur && !!target;
+  const { colors } = useMoonlight();
+  void live;
   return <View style={[styles.glass, { borderRadius: radius, borderColor: colors.edge }, style]}>
-    {blur ? <BlurView pointerEvents="none" blurTarget={target} blurMethod="dimezisBlurViewSdk31Plus" tint={dark ? 'dark' : 'light'} intensity={36} blurReductionFactor={4} style={StyleSheet.absoluteFill} /> : null}
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: blur || (canBlur && !live) ? colors.tint : colors.surface, opacity: blur || (canBlur && !live) ? 1 : 0.96 }]} />
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface }]} />
     {children}
   </View>;
 }

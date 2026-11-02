@@ -1,10 +1,13 @@
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Card, colors, FadeIn, SectionHeader } from '../../ui/oura/index.tsx';
+import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { APP_VERSION, ANDROID_VERSION_CODE } from '../../app/version.ts';
 import type { MeRow } from '../../app/featureFlags.ts';
 import type { KeyStatusKind } from '../../application/keySetup.ts';
-import { Callout, PageScaffold, Panel, PillButton, SettingsRow, SwitchRow, useTextStyles } from '../../ui/moonlight/Page.tsx';
+import { PageScaffold, Panel, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 
 /** W1 欢迎·隐私（W1-13）：只在第一次打开时出现，不放 Key 输入；返回键退出 App（它是根页）。 */
@@ -44,24 +47,63 @@ const KEY_STATUS_TEXT: Record<KeyStatusKind | 'loading' | 'error', string> = { n
 
 /** M1 我的（W1-10）：整页；没做好的行不显示。 */
 export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile, onBack, onOpen }: { rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error'; planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onBack: () => void; onOpen: (row: MeRow) => void }) {
-  const t = useTextStyles();
   const { reducedGlass, setReducedGlass } = useMoonlight();
+  const inset = useSafeAreaInsets();
   const label: Record<MeRow, string> = { aiKey: 'AI 与 Key', health: '健康档案与目标', reminders: '提醒与时间规则', data: '数据与隐私', privacy: '隐私说明', help: '使用帮助', internal: '内部诊断' };
-  const settingsRows=rows.filter((row)=>row!=='health');
+  const settingsRows = rows.filter((row) => row !== 'health');
   const icon = { aiKey: 'key', health: 'person', reminders: 'calendar', data: 'shield', privacy: 'shield', help: 'details', internal: 'settings' } as const;
-  return <PageScaffold title="我的" onBack={onBack}>
-    <Callout body="没有账号。档案、餐食和照片都存在这台手机里。" />
-    <ProfileSummary state={planning} now={now} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
-    <Panel>
-      {settingsRows.map((r, i) => <SettingsRow key={r} icon={icon[r]} label={label[r]} last={i === settingsRows.length - 1}
-        value={r === 'aiKey' ? KEY_STATUS_TEXT[keyStatus] : r === 'internal' ? '内部测试版' : null} onPress={() => onOpen(r)} />)}
-    </Panel>
-    <Panel><SwitchRow label="减少透明效果" detail="只在这次打开 App 时有效" value={reducedGlass} onValueChange={setReducedGlass} last /></Panel>
-    <Text style={[t.small, { textAlign: 'center' }]}>AI 健康管理 {APP_VERSION}（{ANDROID_VERSION_CODE}）</Text>
-  </PageScaffold>;
+  return <View style={{flex: 1, backgroundColor: colors.background, paddingTop: inset.top}}>
+    <View style={s.meHeader}>
+      <Pressable accessibilityRole="button" accessibilityLabel="返回上一页" onPress={onBack} style={({pressed}) => [s.back, {opacity: pressed ? 0.55 : 1}]}><Icon name="back" color={colors.text} size={23} /></Pressable>
+      <Text accessibilityRole="header" style={s.meTitle}>我的</Text>
+    </View>
+    <ScrollView contentContainerStyle={[s.meContent, {paddingBottom: inset.bottom + 32}]}>
+      <FadeIn>
+        <View style={s.intro}>
+          <Text style={s.introTitle}>为自己留一点空间</Text>
+          <Text style={s.introCopy}>没有账号。档案、餐食和照片都存在这台手机里。</Text>
+        </View>
+        <ProfileSummary variant="oura" state={planning} now={now} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
+      </FadeIn>
+      <View style={{gap: 12}}>
+        <SectionHeader title="设置" />
+        <Card style={{paddingHorizontal: 18}}>
+          {settingsRows.map((r, i) => <Pressable key={r} accessibilityRole="button" accessibilityLabel={[label[r], r === 'aiKey' ? KEY_STATUS_TEXT[keyStatus] : r === 'internal' ? '内部测试版' : null].filter(Boolean).join('，')} onPress={() => onOpen(r)}
+            style={({pressed}) => [s.settingRow, i < settingsRows.length - 1 && s.divider, {opacity: pressed ? 0.55 : 1}]}>
+            <Icon name={icon[r]} color={colors.muted} size={20} />
+            <Text style={s.settingLabel}>{label[r]}</Text>
+            {r === 'aiKey' || r === 'internal' ? <Text style={s.settingValue}>{r === 'aiKey' ? KEY_STATUS_TEXT[keyStatus] : '内部测试版'}</Text> : null}
+            <Icon name="chevron" color={colors.subtle} size={18} />
+          </Pressable>)}
+        </Card>
+      </View>
+      <View style={{gap: 12}}>
+        <SectionHeader title="显示" />
+        <Card style={{paddingHorizontal: 18}}>
+          <View style={s.settingRow}>
+            <View style={{flex: 1, gap: 4}}><Text style={s.settingLabel}>减少透明效果</Text><Text style={s.settingValue}>只在这次打开 App 时有效</Text></View>
+            <Switch value={reducedGlass} onValueChange={setReducedGlass} accessibilityLabel="减少透明效果，只在这次打开 App 时有效" trackColor={{true: colors.sage, false: colors.border}} />
+          </View>
+        </Card>
+      </View>
+      <Text style={s.version}>AI 健康管理 {APP_VERSION}（{ANDROID_VERSION_CODE}）</Text>
+    </ScrollView>
+  </View>;
 }
 
 const s = StyleSheet.create({
+  meHeader: { minHeight: 64, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
+  meTitle: { color: colors.text, fontSize: 22, fontWeight: '500' },
+  meContent: { paddingHorizontal: 24, paddingTop: 12, gap: 28 },
+  intro: { paddingTop: 8, paddingBottom: 24, gap: 8 },
+  introTitle: { color: colors.text, fontSize: 28, lineHeight: 38, fontWeight: '300' },
+  introCopy: { color: colors.muted, fontSize: 14, lineHeight: 22 },
+  settingRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12 },
+  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  settingLabel: { color: colors.text, fontSize: 15, lineHeight: 22, flex: 1 },
+  settingValue: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  version: { color: colors.subtle, fontSize: 12, textAlign: 'center' },
   point: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
   bullet: { width: 6, height: 6, borderRadius: 3 },
 });

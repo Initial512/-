@@ -11,7 +11,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Network from 'expo-network';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Linking, Pressable, StyleSheet, Text, View, useColorScheme, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Linking, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { AppDeps } from './src/application/deps.ts';
@@ -42,6 +42,7 @@ import type { DashboardState } from './src/features/dashboard/dashboardState.ts'
 import { MoonlightHome } from './src/features/dashboard/MoonlightHome.tsx';
 import { HealthProfileScreen } from './src/features/health/HealthProfileScreen.tsx';
 import { InternalDiagnosticsScreen } from './src/features/internal/InternalDiagnosticsScreen.tsx';
+import { AiInsightsScreen } from './src/features/ai/AiInsightsScreen.tsx';
 import { MealResultScreen } from './src/features/meals/MealResultScreen.tsx';
 import { PhotoDraftSheet } from './src/features/meals/PhotoDraftSheet.tsx';
 import { AiKeyScreen } from './src/features/me/AiKeyScreen.tsx';
@@ -60,7 +61,6 @@ export default function App() {
 }
 
 function AppContent() {
-  const dark = useColorScheme() === 'dark';
   const { fontScale } = useWindowDimensions();
   const registry = useMemo(() => createBackRegistry(), []);
   const [nav, dispatch] = useReducer(navReducer, initialNav());
@@ -316,6 +316,10 @@ function AppContent() {
     case 'aiKey':
       screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
         onChanged={() => { void refresh(deps); }} onStartQueue={() => { void runQueue(deps, 'key_verified'); }} />; break;
+    case 'aiInsights':
+      screen = <AiInsightsScreen state={dashboard} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason} onBack={pop}
+        onAiKey={() => push({ name: 'aiKey' })} onOpenMeal={(id) => push({ name: 'meal', mealId: id })}
+        onRecords={() => push({ name: 'records', date: null })} onRefresh={() => { void refresh(deps); }} />; break;
     case 'records':
       screen = <RecordsScreen date={recordsDate ?? today ?? ''} today={today ?? ''} data={records?.date === recordsDate ? records.data : null}
         loading={!records || records.date !== recordsDate} error={records?.date === recordsDate && records.error} recordDates={records?.dates ?? []} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
@@ -355,12 +359,12 @@ function AppContent() {
     default:
       screen = <MoonlightHome state={dashboard} online={online} hasKey={keyState.hasKey} keyReadError={keyState.kind === 'error'} pauseReason={keyState.pauseReason} features={WAVE1_FEATURES}
         toUri={deps.files.toUri} planning={planning} onPickSource={(source) => pick(source, 'home')} onRecords={() => push({ name: 'records', date: null })}
-        onMe={() => push({ name: 'me' })} onAiKey={() => push({ name: 'aiKey' })} onHealth={() => push({ name: 'health', onboarding: false })}
+        onMe={() => push({ name: 'me' })} onAi={() => push({ name: 'aiInsights' })} onAiKey={() => push({ name: 'aiKey' })} onHealth={() => push({ name: 'health', onboarding: false })}
         onRefresh={() => { void refresh(deps); }} onOpenMeal={(id) => push({ name: 'meal', mealId: id })} />;
   }
   const showDraft = !!pending && pending.from !== 'internal';
   return <BackProvider registry={registry}>
-    <StatusBar style={dark ? 'light' : 'dark'} />
+    <StatusBar style="light" />
     {screen}
     {showDraft || permissionDenied ? <PhotoDraftSheet uri={showDraft ? pending!.input.sourceUri : null} source={pending?.source ?? 'camera'} permissionDenied={permissionDenied}
       hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason || keyState.kind !== 'verified'} message={submitMsg} saving={submitting}

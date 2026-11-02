@@ -8,7 +8,8 @@ import { formatDateTime, timeSourceLabel } from '../../domain/time/display.ts';
 import { currentTzOffsetMinutes } from '../../domain/time/statisticsDate.ts';
 import { mealMenuItems, type FeatureAvailability } from '../../app/featureFlags.ts';
 import { useBackInterceptor } from '../../app/navigation/BackContext.tsx';
-import { GlassIconButton, GlassSurface, MoonlightScene } from '../../ui/moonlight/Glass.tsx';
+import { GlassIconButton } from '../../ui/moonlight/Glass.tsx';
+import { Card } from '../../ui/oura/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { ConfirmDialog } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
@@ -109,19 +110,18 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     : view.kind === 'no_key' || view.kind === 'paused' ? { icon: 'key' as const, label: '去设置 AI Key', text: '去设置', run: onAiKey }
       : retake ? { icon: 'camera' as const, label: '重新拍摄餐食照片，会新建一条记录', text: '重拍', run: onRetake }
         : { icon: processing ? 'home' as const : 'check' as const, label: '完成查看并返回', text: null, run: onBack };
-  return <MoonlightScene photoUri={photoUri} onPhotoUnavailable={() => setPhotoUnavailable(true)}>
+  return <View style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView importantForAccessibility={menu || original || confirm ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingTop: inset.top + 12, minHeight: height, paddingBottom: inset.bottom + 16 }} keyboardShouldPersistTaps="handled">
       <View style={s.top}>
         <GlassIconButton icon="back" label={expanded ? '收起食物与营养详情' : '返回上一页'} onPress={returnFromPanel} />
         <GlassIconButton icon="more" label="餐食更多操作" opensOverlay onPress={() => setMenu(true)} />
       </View>
+      <View style={s.heading}><Text style={[s.eyebrow, { color: colors.muted }]}>MEAL DETAIL</Text><Text accessibilityRole="header" style={[s.pageTitle, { color: colors.ink }]}>餐食详情</Text></View>
       <Pressable accessibilityRole="button" accessibilityLabel={photoUsable ? '查看完整餐食照片' : '照片不可用'} disabled={!photoUsable} onPress={() => setOriginal(true)}
-        style={{ minHeight: expanded ? 60 : Math.max(180, height * 0.32), alignItems: 'center', justifyContent: 'center' }}>
-        {!photoUsable ? <GlassSurface live={false} radius={36} style={s.noPhoto}><Icon name="camera" color={colors.muted} size={28} /></GlassSurface> : null}
-        {!photoUsable ? <Text style={body}>照片不可用</Text> : null}
+        style={[s.photo, { backgroundColor: colors.surface, minHeight: expanded ? 120 : Math.max(180, height * 0.25) }]}>
+        {photoUsable && photoUri ? <Image source={{ uri: photoUri }} onError={() => setPhotoUnavailable(true)} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityLabel="本机餐食照片" /> : <><Icon name="camera" color={colors.muted} size={28} /><Text style={note}>照片不可用</Text></>}
       </Pressable>
-      <Animated.View style={{ transform: [{ translateY: panelShift }] }}><GlassSurface radius={32} style={[s.panel, { minHeight: expanded ? height * 0.68 : height * 0.39 }]}>
-        <View style={[s.handle, { backgroundColor: colors.outline }]} accessible={false} />
+      <Animated.View style={{ transform: [{ translateY: panelShift }] }}><Card style={s.panel}>
         {expanded ? <View style={s.panelHeader}><Text ref={heading} accessible accessibilityRole="header" style={[s.panelTitle, { color: colors.ink }]}>食物与营养</Text>
           <GlassIconButton icon="close" label="收起食物与营养详情" onPress={() => setExpanded(false)} />
         </View> : null}
@@ -131,7 +131,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           </View>}
           {(processing || busy) ? <ActivityIndicator size="small" color={colors.ink} accessibilityLabel={busy ? '正在处理' : '正在识别餐食'} /> : null}
           {refreshingError ? <Text accessibilityLiveRegion="polite" style={note}>读取更新失败，以下为上次读取结果</Text> : null}
-          <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[view.headline === null && !missing ? s.value : s.unknown, { color: colors.ink, fontFamily: 'serif' }]}>
+          <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[view.headline === null && !missing ? s.value : s.unknown, { color: colors.ink, fontWeight: '300' }]}>
             {missing ? '暂不可用' : view.headline ?? estimate.value}
           </Text>
           {meal?.nutrition && view.headline === null ? <Text style={body}>{estimate.unit}</Text> : null}
@@ -174,7 +174,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           </View>
         </View>
         {failed && action === 'retry' ? <Text style={[note, s.center]}>重试可能产生调用费用</Text> : null}
-      </GlassSurface></Animated.View>
+      </Card></Animated.View>
     </ScrollView>
     <Sheet visible={menu} title="餐食操作" onClose={() => setMenu(false)}>
       {when ? <Text style={note}>{when}</Text> : null}
@@ -200,15 +200,16 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {when ? <Text style={[note, s.center, { padding: 12 }]}>{when} · {source.label}</Text> : null}
       </View>
     </Modal>
-  </MoonlightScene>;
+  </View>;
 }
 const s = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20 },
-  panel: { padding: 20, marginHorizontal: 8, gap: 18 }, handle: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center' },
-  panelHeader: { flexDirection: 'row', gap: 12, alignItems: 'center' }, panelTitle: { fontSize: 24, lineHeight: 32, flex: 1, fontFamily: 'serif' },
+  heading: { marginHorizontal: 24, marginTop: 24, marginBottom: 20 }, eyebrow: { fontSize: 11, letterSpacing: 2, marginBottom: 8 }, pageTitle: { fontSize: 30, lineHeight: 40, fontWeight: '300' },
+  photo: { marginHorizontal: 24, marginBottom: 16, borderRadius: 22, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  panel: { padding: 22, marginHorizontal: 24, gap: 18 },
+  panelHeader: { flexDirection: 'row', gap: 12, alignItems: 'center' }, panelTitle: { fontSize: 24, lineHeight: 32, flex: 1, fontWeight: '300' },
   status: { alignItems: 'center', gap: 10, paddingVertical: 8 }, value: { fontSize: 52, lineHeight: 64, textAlign: 'center' }, unknown: { fontSize: 32, lineHeight: 44, textAlign: 'center' },
   center: { textAlign: 'center' }, actions: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, marginTop: 8 },
   details: { gap: 16 }, food: { gap: 4, paddingBottom: 12, borderBottomWidth: 1 }, sourceRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, gap: 8 },
   split: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 16 }, split2: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
-  noPhoto: { width: 72, height: 72, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
 });

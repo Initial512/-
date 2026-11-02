@@ -9,6 +9,7 @@ export type Route =
   | { name: 'meal'; mealId: string }
   | { name: 'me' }
   | { name: 'aiKey' }
+  | { name: 'aiInsights' }
   | { name: 'health'; onboarding: boolean; step?: number }
   | { name: 'privacy' }
   | { name: 'internal' };

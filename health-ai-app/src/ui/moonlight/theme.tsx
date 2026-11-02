@@ -1,19 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
-import { AccessibilityInfo, Platform, useColorScheme, View } from 'react-native';
+import { AccessibilityInfo, Platform, View } from 'react-native';
 
-export const palettes = {
-  light: { background: '#F4F6FC', surface: '#F4F6FB', tint: 'rgba(244,246,251,0.88)', edge: 'rgba(255,255,255,0.9)',
-    ink: '#202A3D', muted: '#535B70', outline: '#7A8499', pressed: '#DDE3F0', focus: '#4659A1', error: '#9F303B', rule: '#D3D9E7', warning: '#765019' },
-  dark: { background: '#181B24', surface: '#292F3F', tint: 'rgba(41,47,63,0.88)', edge: 'rgba(211,220,241,0.35)',
-    ink: '#F0F3FA', muted: '#CDD4E5', outline: '#A9B3C9', pressed: '#3B465E', focus: '#B8C7FF', error: '#FFBDC6', rule: '#4A5369', warning: '#F2CD92' },
-};
+const ouraPalette = { background: '#101316', surface: '#1A1E22', tint: '#22272B', edge: '#30363A',
+  ink: '#F2F1EC', muted: '#A5ABB0', outline: '#7F878B', pressed: '#30383C', focus: '#A7BEC8',
+  error: '#E3A6A4', rule: '#30363A', warning: '#CDBD98' };
+export const palettes = { light: ouraPalette, dark: ouraPalette };
+
 type Theme = { colors: typeof palettes.light; dark: boolean; reduceMotion: boolean; reducedGlass: boolean;
   setReducedGlass: (value: boolean) => void; canBlur: boolean;
   rememberFocus: (ref: RefObject<ComponentRef<typeof View> | null>) => void; restoreFocus: () => void };
 const Context = createContext<Theme | null>(null);
 
 export function MoonlightProvider({ children }: { children: ReactNode }) {
-  const dark = useColorScheme() === 'dark';
+  const dark = true;
   const [reduceMotion, setReduceMotion] = useState(true);
   const [highContrast, setHighContrast] = useState(false);
   const [reducedGlass, setReducedGlass] = useState(false);
@@ -29,7 +28,8 @@ export function MoonlightProvider({ children }: { children: ReactNode }) {
     const contrast = AccessibilityInfo.addEventListener('highTextContrastChanged', setHighContrast);
     return () => { active = false; motion.remove(); contrast.remove(); };
   }, []);
-  const canBlur = !reducedGlass && !highContrast && (Platform.OS !== 'android' || Number(Platform.Version) >= 31);
+  const canBlur = false;
+  void highContrast;
   return <Context.Provider value={{ colors: dark ? palettes.dark : palettes.light, dark, reduceMotion, reducedGlass, setReducedGlass, canBlur, rememberFocus, restoreFocus }}>
     {children}
   </Context.Provider>;

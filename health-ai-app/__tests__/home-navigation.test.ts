@@ -5,33 +5,30 @@ import { homeDockSlots, WAVE1_FEATURES } from '../src/app/featureFlags.ts';
 import { createPhotoSourceController, selectPhotoSource } from '../src/features/meals/photoSourceFlow.ts';
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('CR-HOME-NAV-01：首页恰好记录、照片来源、我的三个入口，右上角无我的', () => {
+test('首页底部保留记录、照片来源、我的三个入口，右上角无我的', () => {
   assert.deepEqual(homeDockSlots(WAVE1_FEATURES), ['records','camera','me']);
   const home = read('src/features/dashboard/MoonlightHome.tsx');
-  const dock = home.slice(home.indexOf('const dockButton'), home.indexOf('  return <MoonlightScene>'));
-  assert.equal((dock.match(/<GlassIconButton /g) ?? []).length, 3);
-  assert.match(dock,/icon="records"[^\n]*onPress=\{onRecords\}/);
-  assert.match(dock,/icon="person"[^\n]*onPress=\{onMe\}/);
-  assert.match(dock,/icon="camera"[^\n]*sourceController\.open\(\)/);
-  const header = home.slice(home.indexOf('<View style={s.header}>'),home.indexOf('<Text accessibilityRole="header"'));
-  assert.doesNotMatch(header,/GlassIconButton|person|onMe/);
+  const dock = home.slice(home.indexOf('const dockButton'), home.indexOf('  return <View style={s.root}>'));
+  assert.match(dock, /slot === 'camera'/);
+  assert.match(dock, /slot === 'records'/);
+  assert.match(dock, /camera \? \(\) => sourceController\.open\(\) : slot === 'records' \? onRecords : onMe/);
+  assert.match(dock, /accessibilityLabel=\{label\}/);
+  const header = home.slice(home.indexOf('<View style={s.header}>'), home.indexOf('<Text style={s.intro}>'));
+  assert.doesNotMatch(header,/onMe|person/);
   const app = read('App.tsx');
   assert.match(app,/onRecords=\{\(\) => push\(\{ name: 'records'/);
   assert.match(app,/onMe=\{\(\) => push\(\{ name: 'me'/);
 });
 
-test('底部独立占位无胶囊背景；空白区域不截触控，保留手势安全区及圆形48dp以上按钮', () => {
+test('底栏独立占位，空白区域不截触控并保留手势安全区及足够的触控尺寸', () => {
   const home = read('src/features/dashboard/MoonlightHome.tsx');
-  const style = /dock: \{[^}]*\}/.exec(home)![0];
-  assert.doesNotMatch(style,/backgroundColor|borderWidth|borderRadius|position/);
   assert.match(home, /pointerEvents="box-none" style=\{\[s\.dockArea/);
   assert.match(home, /pointerEvents="box-none" style=\{\[s\.dock,/);
-  assert.match(home,/paddingBottom: inset.bottom \+ 16/);
+  assert.match(home,/paddingBottom: inset.bottom \+ 10/);
   assert.ok(home.indexOf('</ScrollView>') < home.indexOf('s.dockArea'));
-  const buttons = read('src/ui/moonlight/Glass.tsx');
-  assert.match(buttons,/const size = large \? 80 : 56/);
-  assert.match(buttons,/borderRadius: size \/ 2/);
-  assert.match(buttons,/accessibilityLabel=\{label\}/);
+  assert.match(home,/dockButton: \{ minWidth: 72, minHeight: 52/);
+  assert.match(home,/dockPrimary: \{[^}]*minWidth: 110/);
+  assert.match(home,/accessibilityRole="button" accessibilityLabel=\{label\}/);
 });
 
 test('打开照片来源仅显示面板；取消、遮罩或返回关闭后不会进入任何来源', async () => {
