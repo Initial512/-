@@ -80,7 +80,7 @@ export function describeMealStatus(i: MealStatusInput): MealStatusView {
   return view('needs_rerecognition', 'AI 已完成', '可重新识别', '这条旧记录没有营养数据', '可重新识别');
 }
 
-/** 重拍入口：不可靠或照片丢失时给「重拍」，重拍新建一条记录。 */
+/** 换图入口：不可靠或照片丢失时提示换这张；是否可换由单图及任务互斥检查决定。 */
 export function suggestsRetake(v: MealStatusView): boolean {
   return v.kind === 'unreliable' || v.kind === 'no_food' || v.kind === 'invalid' || v.photo === '照片不可用';
 }

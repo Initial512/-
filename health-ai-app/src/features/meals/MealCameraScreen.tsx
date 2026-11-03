@@ -21,8 +21,8 @@ export type CameraAsset = {uri: string; width?: number; height?: number};
 export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing' | 'saved_no_key';
 
 /** Production camera shell. Camera/network/storage are provided by the existing application flow. */
-export function MealCameraScreen({ appendMode = false, uri, stage, hasKey, verified, message, source, onCapture, onLibrary, onClose, onCancelReview, onRecognize, onAiKey }: {
-  appendMode?: boolean;
+export function MealCameraScreen({ appendMode = false, replaceMode = false, uri, stage, hasKey, verified, message, source, onCapture, onLibrary, onClose, onCancelReview, onRecognize, onAiKey }: {
+  appendMode?: boolean; replaceMode?: boolean;
   uri: string | null; stage: CameraStage; hasKey: boolean | null; verified: boolean; message: string | null; source: 'camera' | 'library';
   onCapture: (asset: CameraAsset) => void; onLibrary: () => void; onClose: () => void; onCancelReview: () => void; onRecognize: () => void; onAiKey: () => void;
 }) {
@@ -78,11 +78,11 @@ export function MealCameraScreen({ appendMode = false, uri, stage, hasKey, verif
       torch={torch} onTorch={() => setTorch(v => !v)} onSettings={() => { void Linking.openSettings(); }}
       camera={!uri && !unavailable && foreground ? <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" mode="picture" enableTorch={torch} onCameraReady={() => setCameraReady(true)} onMountError={() => setCameraError(true)} /> : null}
     />
-    {stage === 'review' ? <Sheet visible title={appendMode ? '保存补拍照片' : verified ? '准备识别这一餐' : '先把照片存下来'} onClose={onCancelReview}>
-      {source === 'library' && !appendMode ? <Text style={s.note}>时间按导入这一刻记录，可能是导入时间。</Text> : null}
-      <Text style={s.note}>{appendMode ? '照片保存到原来这一餐；只发送新补拍的照片，保存后需单独确认费用。' : hasKey === null ? 'AI 状态不可用；照片未发送，之后需单独确认。' : !verified ? '当前 Key 未验证或识别已暂停；照片未发送。' : '发送这张照片给 DeepSeek；首次请求可能收费，最多自动重试两次，每次都可能收费。'}</Text>
+    {stage === 'review' ? <Sheet visible title={replaceMode ? '保存替换候选照片' : appendMode ? '保存补拍照片' : verified ? '准备识别这一餐' : '先把照片存下来'} onClose={onCancelReview}>
+      {source === 'library' && !appendMode && !replaceMode ? <Text style={s.note}>时间按导入这一刻记录，可能是导入时间。</Text> : null}
+      <Text style={s.note}>{replaceMode ? '新图先保存为候选；只发送新换的这张照片，保存后需单独确认费用。采纳前原图和结果保留。' : appendMode ? '照片保存到原来这一餐；只发送新补拍的照片，保存后需单独确认费用。' : hasKey === null ? 'AI 状态不可用；照片未发送，之后需单独确认。' : !verified ? '当前 Key 未验证或识别已暂停；照片未发送。' : '发送这张照片给 DeepSeek；首次请求可能收费，最多自动重试两次，每次都可能收费。'}</Text>
       {message ? <Text accessibilityRole="alert" style={s.note}>{message}</Text> : null}
-      {appendMode || verified ? <PillButton variant="primary" label={appendMode ? "保存照片" : "同意并识别"} onPress={onRecognize} /> : null}
+      {appendMode || replaceMode || verified ? <PillButton variant="primary" label={appendMode || replaceMode ? "保存照片" : "同意并识别"} onPress={onRecognize} /> : null}
       <PillButton variant="text" label="取消" onPress={onCancelReview} />
     </Sheet> : null}
     <NoKeySheet visible={stage === 'saved_no_key'} onAiKey={onAiKey} onKeep={onClose} />

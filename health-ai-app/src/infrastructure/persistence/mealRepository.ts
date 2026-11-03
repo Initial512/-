@@ -1,3 +1,4 @@
+import { REPLACE_PREFIX, officialPhoto, replaceReview, validReplaceTarget, discardReplacement } from './replacePhotoRepository.ts';
 /**
  * Meal / MealPhoto / AIJob 的持久化操作。所有关联写入都在单一事务内完成。
  */
@@ -94,6 +95,7 @@ export interface ClaimedJob {
   attempts: number;
   userDescription: string | null;
   isAppend?: boolean;
+  isReplace?: boolean;
 }
 
 /** 原子领取一个到期任务：queued/retry_wait → processing，attempts+1 */
@@ -141,6 +143,7 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
       attempts: row.attempts + 1,
       userDescription: row.user_description,
       isAppend: row.idempotency_key.startsWith(APPEND_PREFIX),
+      isReplace: row.idempotency_key.startsWith(REPLACE_PREFIX),
     };
   });
   return claimed;
@@ -290,7 +293,7 @@ async function syncMealStatusFromJobs(
     `UPDATE meals SET status = CASE WHEN EXISTS (
               SELECT 1 FROM food_items f WHERE f.meal_id = meals.id AND f.meal_revision = meals.revision AND f.status = 'active'
             ) THEN 'completed'
-            ELSE (SELECT j.state FROM ai_jobs j WHERE j.meal_id = meals.id ORDER BY j.created_at DESC, j.id DESC LIMIT 1) END,
+            ELSE (SELECT j.state FROM ai_jobs j WHERE j.meal_id = meals.id AND j.state!='cancelled' ORDER BY j.created_at DESC, j.id DESC LIMIT 1) END,
             updated_at = ?
       WHERE deleted_at IS NULL ${mealId ? 'AND id = ?' : ''}
         AND EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id = meals.id)`,
@@ -322,15 +325,21 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
   }
   let outcome: CommitOutcome = 'discarded';
   await db.transaction(async (txn) => {
-    const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; meal_revision: number; prompt_version: string; idempotency_key: string; deleted_at: number | null }>(
-      `SELECT j.state, j.meal_id, m.revision AS meal_revision, j.prompt_version, j.idempotency_key, m.deleted_at
+    const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; meal_revision: number; prompt_version: string; idempotency_key: string; result_json: string | null; deleted_at: number | null }>(
+      `SELECT j.state, j.meal_id, m.revision AS meal_revision, j.prompt_version, j.idempotency_key, j.result_json, m.deleted_at
        FROM ai_jobs j JOIN meals m ON m.id = j.meal_id WHERE j.id = ?`,
       [i.jobId],
     );
     if (!row || row.state !== 'processing' || row.deleted_at !== null) return;
     const isAppend = row.idempotency_key.startsWith(APPEND_PREFIX);
+    const isReplace = row.idempotency_key.startsWith(REPLACE_PREFIX);
+    const review = replaceReview(row.result_json);
+    if (isReplace && (!review || review.status !== 'pending' || !await validReplaceTarget(txn, row.meal_id, review))) {
+      if (review) await discardReplacement(txn, i.jobId, row.result_json!, i.now);
+      return;
+    }
     const hasNutrition = !recognition.value.unreliable_image && recognition.value.food_items.length > 0;
-    const resultJson = isAppend && hasNutrition ? JSON.stringify({ ...recognition.value, append_review: { status: 'pending', baseRevision: row.meal_revision } }) : i.resultJson;
+    const resultJson = isAppend && hasNutrition ? JSON.stringify({ ...recognition.value, append_review: { status: 'pending', baseRevision: row.meal_revision } }) : isReplace ? JSON.stringify({ ...recognition.value, replace_review: review }) : i.resultJson;
     await txn.runAsync(`UPDATE job_request_attempts SET outcome='succeeded', finished_at=? WHERE job_id=? AND outcome='reserved'`, [i.now, i.jobId]);
     await txn.runAsync(
       `UPDATE ai_jobs SET state = 'completed', locked_at = NULL, next_attempt_at = NULL,
@@ -352,8 +361,8 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
       ],
     );
     const nextRevision = row.meal_revision + 1;
-    if (isAppend || !hasNutrition) {
-      if (isAppend && !hasNutrition) await txn.runAsync(`UPDATE ai_jobs SET state='failed_final',last_error_class='response_parse',last_error_message='照片已加入，更新失败，沿用上次结果' WHERE id=?`, [i.jobId]);
+    if (isAppend || isReplace || !hasNutrition) {
+      if ((isAppend || isReplace) && !hasNutrition) await txn.runAsync(`UPDATE ai_jobs SET state='failed_final',last_error_class='response_parse',last_error_message=? WHERE id=?`, [isReplace ? '换图识别失败，沿用原照片和结果' : '照片已加入，更新失败，沿用上次结果', i.jobId]);
       await syncMealStatusFromJobs(txn, i.now, row.meal_id);
       outcome = 'committed';
       return;
@@ -395,11 +404,18 @@ export interface JobFailureInput {
 export async function failJob(db: SqlDatabase, i: JobFailureInput): Promise<CommitOutcome> {
   let outcome: CommitOutcome = 'discarded';
   await db.transaction(async (txn) => {
-    const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; deleted_at: number | null }>(
-      `SELECT j.state, j.meal_id, m.deleted_at FROM ai_jobs j JOIN meals m ON m.id = j.meal_id WHERE j.id = ?`,
+    const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; idempotency_key: string; result_json: string | null; deleted_at: number | null }>(
+      `SELECT j.state, j.meal_id, j.idempotency_key, j.result_json, m.deleted_at FROM ai_jobs j JOIN meals m ON m.id = j.meal_id WHERE j.id = ?`,
       [i.jobId],
     );
     if (!row || row.state !== 'processing' || row.deleted_at !== null) return;
+    if (row.idempotency_key.startsWith(REPLACE_PREFIX)) {
+      const review = replaceReview(row.result_json);
+      if (!review || review.status !== 'pending' || !await validReplaceTarget(txn, row.meal_id, review)) {
+        if (review) await discardReplacement(txn, i.jobId, row.result_json!, i.now);
+        return;
+      }
+    }
     await txn.runAsync(`UPDATE job_request_attempts SET outcome='failed', finished_at=? WHERE job_id=? AND outcome='reserved'`, [i.now, i.jobId]);
     await txn.runAsync(
       `UPDATE ai_jobs SET state = ?, attempts = ?, next_attempt_at = ?, locked_at = NULL,
@@ -518,6 +534,7 @@ export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<Meal
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
             j.completion_tokens, j.total_tokens, j.latency_ms,
             (SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=m.id AND old.state='completed' AND old.result_json IS NOT NULL
+              AND (old.idempotency_key NOT LIKE 'replace_photo:v1:%' OR json_extract(old.result_json,'$.replace_review.status')='accepted')
               AND (old.idempotency_key NOT LIKE 'append_photo:v1:%' OR json_extract(old.result_json,'$.append_review.status')='accepted')
               ORDER BY CASE WHEN EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active')
                 AND CASE WHEN json_valid(old.result_json) THEN (json_extract(old.result_json,'$.unreliable_image')=1 OR json_array_length(old.result_json,'$.food_items')=0) ELSE 1 END THEN 1 ELSE 0 END,old.updated_at DESC,old.id DESC LIMIT 1) AS result_json,
@@ -526,8 +543,8 @@ export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<Meal
             j.raw_content_excerpt,
             c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
        FROM meals m
-       JOIN meal_photos p ON p.meal_id = m.id
-       JOIN ai_jobs j ON j.photo_id = p.id AND j.id = (SELECT latest.id FROM ai_jobs latest WHERE latest.meal_id=m.id ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+       JOIN meal_photos p ON p.id=(SELECT official.id FROM meal_photos official WHERE official.meal_id=m.id AND official.status!='deleted' AND ${officialPhoto('official')} ORDER BY official.created_at,official.id LIMIT 1)
+       JOIN ai_jobs j ON j.meal_id = m.id AND j.id = (SELECT latest.id FROM ai_jobs latest WHERE latest.meal_id=m.id AND latest.state!='cancelled' ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL
       ORDER BY m.captured_at_utc DESC
@@ -545,6 +562,7 @@ export async function findMealRecord(db: SqlDatabase, mealId: string): Promise<M
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
             j.completion_tokens, j.total_tokens, j.latency_ms,
             (SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=m.id AND old.state='completed' AND old.result_json IS NOT NULL
+              AND (old.idempotency_key NOT LIKE 'replace_photo:v1:%' OR json_extract(old.result_json,'$.replace_review.status')='accepted')
               AND (old.idempotency_key NOT LIKE 'append_photo:v1:%' OR json_extract(old.result_json,'$.append_review.status')='accepted')
               ORDER BY CASE WHEN EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active')
                 AND CASE WHEN json_valid(old.result_json) THEN (json_extract(old.result_json,'$.unreliable_image')=1 OR json_array_length(old.result_json,'$.food_items')=0) ELSE 1 END THEN 1 ELSE 0 END,old.updated_at DESC,old.id DESC LIMIT 1) AS result_json,
@@ -553,10 +571,10 @@ export async function findMealRecord(db: SqlDatabase, mealId: string): Promise<M
             j.raw_content_excerpt,
             c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
        FROM meals m
-       JOIN meal_photos p ON p.meal_id = m.id
-       JOIN ai_jobs j ON j.photo_id = p.id
+       JOIN meal_photos p ON p.id=(SELECT official.id FROM meal_photos official WHERE official.meal_id=m.id AND official.status!='deleted' AND ${officialPhoto('official')} ORDER BY official.created_at,official.id LIMIT 1)
+       JOIN ai_jobs j ON j.meal_id = m.id
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
-      WHERE m.deleted_at IS NULL AND m.id = ?
+      WHERE m.deleted_at IS NULL AND m.id = ? AND j.state!='cancelled'
       ORDER BY j.created_at DESC, j.id DESC
       LIMIT 1`,
     [mealId],
@@ -613,7 +631,7 @@ export async function countResumableAuthorizedJobs(db: SqlDatabase, keyInstanceI
 /** W1-09：删除确认框写「这一餐的 N 张照片」。只读。 */
 export async function countMealPhotos(db: SqlDatabase, mealId: string): Promise<number> {
   const r = await db.getFirstAsync<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM meal_photos WHERE meal_id = ? AND status != 'deleted'`, [mealId],
+    `SELECT COUNT(*) AS n FROM meal_photos p WHERE meal_id = ? AND status != 'deleted' AND ${officialPhoto('p')}`, [mealId],
   );
   return r?.n ?? 0;
 }

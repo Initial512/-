@@ -171,7 +171,10 @@ async function fail(
     attempts: decision.attempts,
     committed,
   });
-  if (committed === 'discarded') return { kind: 'discarded', errorClass };
+  if (committed === 'discarded') {
+    if (job.isReplace) await deps.files.remove(job.relativePath).catch(() => undefined);
+    return { kind: 'discarded', errorClass };
+  }
   return { kind: 'failed', errorClass, pauseKey: decision.pauseKey };
 }
 
@@ -264,8 +267,8 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
       totalTokens: res.usage?.totalTokens ?? null,
     });
   }
-  if ((job.userDescription || job.isAppend) && (parsed.value.unreliable_image || parsed.value.food_items.length === 0)) {
-    return fail(deps, job, 'response_parse', job.isAppend ? '照片已加入，更新失败，沿用上次结果' : '补充线索下没有得到可靠的食物营养结果，已保留原识别', {
+  if ((job.userDescription || job.isAppend || job.isReplace) && (parsed.value.unreliable_image || parsed.value.food_items.length === 0)) {
+    return fail(deps, job, 'response_parse', job.isReplace ? '换图识别失败，沿用原照片和结果' : job.isAppend ? '照片已加入，更新失败，沿用上次结果' : '补充线索下没有得到可靠的食物营养结果，已保留原识别', {
       httpStatus: res.httpStatus, latencyMs: res.latencyMs,
       rawContentExcerpt: truncate(redactSecrets(res.content, [apiKey]), 2000),
       promptTokens: res.usage?.promptTokens ?? null,
@@ -287,6 +290,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
     resultJson: JSON.stringify(parsed.value),
   });
   if (outcome === 'discarded') {
+    if (job.isReplace) await deps.files.remove(job.relativePath).catch(() => undefined);
     logger.warn('job.late_result_discarded', { jobId: job.jobId });
     return { kind: 'discarded' };
   }

@@ -203,3 +203,16 @@ test('append save-error review preserves original meal date and offers local sav
   expect(onSave).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('button', { name: '同意并识别' })).toBeNull();
 });
+
+test('replacement save-error review keeps candidate-only copy and local save without authorizing', async () => {
+  const onSave = jest.fn();
+  await render(<Providers><MealCameraScreen replaceMode uri="file:///synthetic/replacement.jpg" stage="review" hasKey={false} verified={false}
+    message="保存失败" source="library" onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()}
+    onCancelReview={jest.fn()} onRecognize={onSave} onAiKey={jest.fn()} /></Providers>);
+  expect(screen.queryByText(/时间按导入这一刻记录/)).toBeNull();
+  expect(screen.getByText(/新图先保存为候选/)).toBeTruthy();
+  expect(screen.getByText(/只发送新换的这张照片/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '保存照片' }));
+  expect(onSave).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: '同意并识别' })).toBeNull();
+});

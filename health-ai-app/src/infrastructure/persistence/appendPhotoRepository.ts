@@ -1,3 +1,4 @@
+import { officialPhoto } from './replacePhotoRepository.ts';
 import type { SqlDatabase } from './sqlDatabase.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
 
@@ -11,6 +12,7 @@ export async function assertMealCanChangePhotos(tx: Pick<SqlDatabase, 'getFirstA
   if (await tx.getFirstAsync("SELECT id FROM ai_jobs WHERE meal_id=? AND state IN ('queued','processing','retry_wait') LIMIT 1", [mealId])) {
     throw new Error('这一餐正在识别，完成后再补拍或修改说明');
   }
+  if (await tx.getFirstAsync(`SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE 'replace_photo:v1:%' AND json_extract(result_json,'$.replace_review.status')='pending' LIMIT 1`, [mealId])) throw new Error('请先确认或放弃待确认替换照片，再补拍或修改说明');
   if (await tx.getFirstAsync(`SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE 'append_photo:v1:%'
     AND state='completed' AND json_extract(result_json,'$.append_review.status')='pending' LIMIT 1`, [mealId])) {
     throw new Error('请先确认或放弃待确认新增食物，再补拍或修改说明');
@@ -18,7 +20,7 @@ export async function assertMealCanChangePhotos(tx: Pick<SqlDatabase, 'getFirstA
 }
 export interface MealPhoto { id: string; relative_path: string; status: string }
 export async function listMealPhotos(db: SqlDatabase, mealId: string): Promise<MealPhoto[]> {
-  return db.getAllAsync<MealPhoto>("SELECT id,relative_path,status FROM meal_photos WHERE meal_id=? AND status!='deleted' ORDER BY created_at,id", [mealId]);
+  return db.getAllAsync<MealPhoto>(`SELECT p.id,p.relative_path,p.status FROM meal_photos p WHERE p.meal_id=? AND p.status!='deleted' AND ${officialPhoto('p')} ORDER BY p.created_at,p.id`, [mealId]);
 }
 export async function pendingAppend(db: SqlDatabase, mealId: string) {
   const row = await db.getFirstAsync<{ id: string; result_json: string }>(`SELECT id,result_json FROM ai_jobs WHERE meal_id=?

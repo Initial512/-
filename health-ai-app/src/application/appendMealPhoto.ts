@@ -2,6 +2,7 @@ import type { AppDeps } from './deps.ts';
 import type { SubmitPhotoInput } from './submitPhoto.ts';
 import { persistPhoto } from '../infrastructure/photos/photoStore.ts';
 import { APPEND_PREFIX, assertMealCanChangePhotos } from '../infrastructure/persistence/appendPhotoRepository.ts';
+import { officialPhoto } from '../infrastructure/persistence/replacePhotoRepository.ts';
 import { PROMPT_VERSION } from '../infrastructure/deepseek/config.ts';
 
 type Result = { created: boolean; mealId: string; jobId: string };
@@ -26,7 +27,7 @@ async function save(deps: AppDeps, input: SubmitPhotoInput & { mealId: string })
       const duplicate = await tx.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE idempotency_key=?', [key]);
       if (duplicate) { result.jobId = duplicate.id; return; }
       await assertMealCanChangePhotos(tx, input.mealId);
-      const count = await tx.getFirstAsync<{ n: number }>("SELECT count(*) n FROM meal_photos WHERE meal_id=? AND status!='deleted'", [input.mealId]);
+      const count = await tx.getFirstAsync<{ n: number }>(`SELECT count(*) n FROM meal_photos p WHERE meal_id=? AND status!='deleted' AND ${officialPhoto('p')}`, [input.mealId]);
       if ((count?.n ?? 0) >= 5) throw new Error('每餐最多 5 张照片');
       const now = deps.now();
       const jobId = deps.newId();
