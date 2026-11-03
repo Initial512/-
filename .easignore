@@ -1,4 +1,5 @@
 # Secrets and local user data (all directories)
+.git
 .env
 .env.*
 *.pem
@@ -21,14 +22,34 @@ node_modules/
 .expo/
 .DS_Store
 .screenshots/
+**/.screenshots/
+**/screenshots/
+**/recordings/
+**/screen-recordings/
+**/videos/
+**/health-data/
+**/private-health-data/
+**/personal-data/
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.heic
+*.heif
 
 # EAS resolves ignore rules at the Git repository root in this monorepo.
 /health-ai-app/android/
 /health-ai-app/ios/
+/health-ai-app/modules/native-config/android/build/
+/health-ai-app/modules/native-config/android/.gradle/
 **/dist/
 **/npm-debug.log*
 **/__tests__/
 **/docs/evidence/
+**/tmp/
+**/temp/
+**/*.tmp
+**/*.bak
 
 /health-ai-app/photos/
 /health-ai-app/backups/

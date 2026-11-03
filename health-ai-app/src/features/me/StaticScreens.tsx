@@ -36,7 +36,7 @@ export function PrivacyScreen({ onBack }: { onBack: () => void }) {
   </PageScaffold>;
 }
 
-const KEY_STATUS_TEXT: Record<KeyStatusKind | 'loading' | 'error', string> = { none: '未设置', verified: '已验证', unverified: '未验证', legacy: '未测试', paused: '已暂停', loading: '读取中', error: '读取失败' };
+const KEY_STATUS_TEXT: Record<KeyStatusKind | 'loading' | 'error', string> = { none: '未设置', verified: '已验证', unverified: '未验证', legacy: '未测试', paused: '已暂停', awaiting_resume: '等待确认', loading: '读取中', error: '读取失败' };
 
 /** M1 我的（W1-10）：整页；没做好的行不显示。 */
 export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile, onWeightTrend, onOpen }: { rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error'; planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onWeightTrend?: () => void; onBack: () => void; onOpen: (row: MeRow) => void }) {

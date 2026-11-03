@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import type { AppDeps } from '../../application/deps.ts';
-import { confirmKeySetup, keyFailureText, prepareKeySetup, prepareRetest, readKeyStatus, retestSavedKey, type KeyStatusKind } from '../../application/keySetup.ts';
+import { confirmKeySetup, keyFailureText, prepareKeySetup, prepareRetest, readKeyStatus, resolveAuthorizedQueueResume, retestSavedKey, type KeyStatusKind } from '../../application/keySetup.ts';
 import { deleteApiKey, scanForKeyLeak } from '../../application/keyAndMaintenance.ts';
 import type { ErrorClass } from '../../domain/jobs/jobPolicy.ts';
+import type { ResumableAuthorizedJobs } from '../../infrastructure/persistence/mealRepository.ts';
 import { Callout, ConfirmDialog, PageScaffold, Panel, PillButton, SectionTitle, SettingsRow, StatusTag, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { keyOutcomeNotice, shouldShowKeyStatusCallout } from './keyNotice.ts';
 
 type KeyState = Awaited<ReturnType<typeof readKeyStatus>>;
-type Dialog = { kind: 'test'; input: string; pending: number; replacing: boolean } | { kind: 'retest'; pending: number } | { kind: 'delete' } | null;
+type Dialog = { kind: 'test'; input: string; pending: number; replacing: boolean }
+  | { kind: 'retest'; pending: number; resumable: ResumableAuthorizedJobs }
+  | { kind: 'resume'; resumable: ResumableAuthorizedJobs }
+  | { kind: 'delete' } | null;
 
 /**
  * M2 AI 与 Key（W1-11）。Key 费用安全是 P0：
@@ -23,6 +27,7 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
   const [status, setStatus] = useState<KeyState | null>(null);
   const [statusError, setStatusError] = useState(false);
   const [pending, setPending] = useState(0);
+  const [resumable, setResumable] = useState<ResumableAuthorizedJobs>({ taskCount: 0, remainingRequests: 0 });
   const [input, setInput] = useState('');
   const [replacing, setReplacing] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -36,7 +41,7 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
   useEffect(() => {
     let active = true;
     void Promise.all([readKeyStatus(deps), prepareRetest(deps)])
-      .then(([s, p]) => { if (active) { setStatus(s); setPending(p.pending); } })
+      .then(([s, p]) => { if (active) { setStatus(s); setPending(p.pending); setResumable(p.resumable); } })
       .catch(() => { if (active) setStatusError(true); });
     return () => { active = false; };
   }, [deps, tick]);
@@ -55,13 +60,14 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
   const askRetest = async () => {
     if (tapLock.current || busy) return;
     tapLock.current = true;
-    try { setMessage(null); const p = await prepareRetest(deps); setDialog({ kind: 'retest', pending: p.pending }); }
+    try { setMessage(null); const p = await prepareRetest(deps); setDialog({ kind: 'retest', pending: p.pending, resumable: p.resumable }); }
     catch { setMessage({ text: '无法读取 AI 状态，请重试。', tone: 'error' }); } finally { tapLock.current = false; }
   };
   // 第二步：用户点了「同意并测试」
   const agree = async () => {
     if (!dialog || busy || (dialog.kind !== 'test' && dialog.kind !== 'retest')) return;
     setBusy(true);
+    let followUp: Dialog = null;
     try {
       const n = dialog.pending;
       const outcome = dialog.kind === 'test' ? await confirmKeySetup(deps, dialog.input, { agreed: true }) : await retestSavedKey(deps, { agreed: true });
@@ -71,10 +77,34 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
       setMessage(keyOutcomeNotice(outcome, n, operation));
       reload();
       onChanged();
-      if (outcome.kind === 'verified') onStartQueue();
+      if (outcome.kind === 'verified' && outcome.resumable) {
+        followUp = { kind: 'resume', resumable: outcome.resumable };
+        setMessage({ text: 'Key 测试成功。之前已授权的任务仍暂停；请单独确认是否继续处理。', tone: 'warn' });
+      }
     } catch {
       setMessage({ text: '测试没有完成，请重试。', tone: 'error' });
-    } finally { setBusy(false); setDialog(null); }
+    } finally { setBusy(false); setDialog(followUp); }
+  };
+  const deferResume = () => {
+    void resolveAuthorizedQueueResume(deps, 'later').then((r) => { if (r.kind === 'deferred') setDialog(null); });
+  };
+  const continueAuthorizedQueue = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await resolveAuthorizedQueueResume(deps, 'continue');
+      if (result.kind === 'resumed') {
+        setMessage({ text: result.resumable.taskCount
+          ? `已确认继续处理 ${result.resumable.taskCount} 条已授权任务。`
+          : '没有仍可处理的已授权任务。', tone: 'normal' });
+        reload(); onChanged();
+        if (result.resumable.taskCount > 0) onStartQueue();
+      } else {
+        setMessage({ text: '当前没有可恢复的已授权任务，请重新读取状态。', tone: 'warn' });
+        reload();
+      }
+    } catch { setMessage({ text: '无法恢复已授权任务，请重试。', tone: 'error' }); }
+    finally { setBusy(false); setDialog(null); }
   };
   const remove = async () => {
     if (busy) return;
@@ -84,7 +114,7 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
   };
   const kind: KeyStatusKind = status?.kind ?? 'none';
   const showInput = kind === 'none' || replacing;
-  const tag = kind === 'verified' ? <StatusTag tone="ok" label="已验证" /> : kind === 'none' ? null
+  const tag = kind === 'verified' ? <StatusTag tone="ok" label="已验证" /> : kind === 'awaiting_resume' ? <StatusTag tone="warn" label="已验证，等待确认" /> : kind === 'none' ? null
     : <StatusTag tone="warn" label={kind === 'paused' ? '已暂停' : kind === 'legacy' ? '未测试' : '未验证'} />;
   const testDialog = dialog?.kind === 'test' || dialog?.kind === 'retest' ? dialog : null;
   if (!status) return <PageScaffold title="AI 与 Key" onBack={onBack}>
@@ -94,15 +124,17 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
   return <PageScaffold title="AI 与 Key" onBack={onBack}>
     <SectionTitle>DeepSeek API Key</SectionTitle>
     {kind !== 'none' && status ? <Panel>
-      <View style={{ paddingVertical: 14, gap: 8 }} accessible accessibilityLabel={`当前 Key ${status.masked ?? ''}，${kind === 'verified' ? '已验证' : '未验证'}`}>
+      <View style={{ paddingVertical: 14, gap: 8 }} accessible accessibilityLabel={`当前 Key ${status.masked ?? ''}，${kind === 'verified' || kind === 'awaiting_resume' ? '已验证' : '未验证'}`}>
         <Text style={t.body}>当前 Key {status.masked}</Text>
         {tag}
-        {kind === 'verified' && status.verifiedAt ? <Text style={t.note}>{new Date(status.verifiedAt).toLocaleString()} 测试成功</Text> : null}
+        {(kind === 'verified' || kind === 'awaiting_resume') && status.verifiedAt ? <Text style={t.note}>{new Date(status.verifiedAt).toLocaleString()} 测试成功</Text> : null}
       </View>
     </Panel> : null}
     {shouldShowKeyStatusCallout(message !== null) && kind === 'unverified' ? <Callout tone="warn" title={`测试没有成功${lastFailure ? `：${keyFailureText(lastFailure)}` : ''}。`}
       body={`Key 已保存，但还没用真实请求验证。${pending ? `排队的 ${pending} 张照片不会开始识别。` : ''}`} /> : null}
     {shouldShowKeyStatusCallout(message !== null) && kind === 'paused' ? <Callout tone="warn" title="识别已暂停。" body={`原因：${keyFailureText((status?.pauseReason ?? 'unknown') as ErrorClass)}。请重新测试，或替换 Key。`} /> : null}
+    {kind === 'awaiting_resume' ? <Callout tone="warn" title="Key 已验证，待你确认是否恢复任务。"
+      body={`当前有 ${resumable.taskCount} 条此前已逐条授权的任务，剩余授权最多可发送 ${resumable.remainingRequests} 次请求；恢复后可能产生额外费用。`} /> : null}
     {message ? <View accessibilityLiveRegion="polite"><Callout tone={message.tone} body={message.text} /></View> : null}
     {showInput ? <View style={{ gap: 8 }}>
       <Text style={t.note}>{replacing ? '新的 API Key' : 'API Key'}</Text>
@@ -115,6 +147,8 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
       {replacing ? <PillButton label="取消替换" disabled={busy} onPress={() => { setReplacing(false); setInput(''); }} /> : null}
     </View> : <View style={{ gap: 12 }}>
       {kind !== 'verified' ? <PillButton variant="primary" label={kind === 'legacy' ? '测试 Key' : '重新测试'} busy={busy} onPress={() => { void askRetest(); }} /> : null}
+      {kind === 'awaiting_resume' ? <PillButton variant="primary" label={resumable.taskCount ? `继续处理 ${resumable.taskCount} 条已授权任务` : '解除识别等待'} busy={busy}
+        onPress={() => setDialog({ kind: 'resume', resumable })} /> : null}
       <PillButton label="替换 Key" disabled={busy} onPress={() => { setMessage(null); setReplacing(true); }} />
       <PillButton variant="danger" label="删除 Key" disabled={busy} onPress={() => setDialog({ kind: 'delete' })} />
     </View>}
@@ -129,9 +163,19 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
       paragraphs={[
         '先用一张内置测试图调用一次 DeepSeek。这次测试也可能产生费用。',
         testDialog?.pending ? `${testDialog.pending} 张待识别照片不会因此获得费用授权；请在各餐食详情中确认。` : null,
+        testDialog?.kind === 'retest' && testDialog.resumable.taskCount > 0
+          ? `另外有 ${testDialog.resumable.taskCount} 条此前已授权的任务，剩余授权最多 ${testDialog.resumable.remainingRequests} 次请求。Key 测试本身不会启动它们；测试成功后会再次单独询问是否继续，继续后可能产生额外费用。` : null,
         testDialog?.kind === 'test' ? `选「取消」不会发出任何请求，${testDialog.replacing ? '原来的 Key 不变' : 'Key 不保存'}，照片继续排队。` : '选「取消」不会发出任何请求，照片继续排队。',
       ]}
       cancelLabel="取消" confirmLabel="同意并测试" onCancel={() => setDialog(null)} onConfirm={() => { void agree(); }} />
+    <ConfirmDialog visible={dialog?.kind === 'resume'} busy={busy}
+      title="继续处理已授权任务？"
+      paragraphs={[
+        `Key 测试成功。你之前单独授权的 ${dialog?.kind === 'resume' ? dialog.resumable.taskCount : 0} 条任务仍暂停。`,
+        dialog?.kind === 'resume' ? `这些任务剩余授权最多允许 ${dialog.resumable.remainingRequests} 次请求。继续后会向 DeepSeek 发送仍可处理的任务，每次请求都可能产生费用；实际金额取决于图片和模型用量，无法在本机准确预估。` : null,
+        '稍后会保持队列暂停；你可以回到此页再单独确认。',
+      ]}
+      cancelLabel="稍后" confirmLabel="继续处理" onCancel={deferResume} onConfirm={() => { void continueAuthorizedQueue(); }} />
     <ConfirmDialog visible={dialog?.kind === 'delete'} busy={busy} destructive title="删除这个 Key？"
       paragraphs={['删除后不再识别新照片，排队的照片继续留在本机。已有记录都保留。', '选「保留」什么都不会改变。']}
       cancelLabel="保留" confirmLabel="删除" onCancel={() => setDialog(null)} onConfirm={() => { void remove(); }} />

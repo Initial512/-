@@ -4,6 +4,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describeMealStatus, summarizeRecognition, suggestsRetake, type MealStatusInput } from '../src/features/meals/mealStatus.ts';
@@ -193,15 +194,25 @@ test('时间显示：按记录自己的时区，统计日日期运算', () => {
   assert.equal(timeSourceLabel(null).label, '记录时间');
 });
 
-test('版本号：app.json、package.json 和 version.ts 一致（0.2.1 / 6）', () => {
+test('版本号：package.json 为唯一来源，Expo 动态配置和 App 展示一致', () => {
   const root = join(import.meta.dirname, '..');
-  const app = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8')) as { expo: { version: string; android: { versionCode: number } } };
-  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string };
-  assert.equal(APP_VERSION, '0.2.1');
-  assert.equal(ANDROID_VERSION_CODE, 6);
-  assert.equal(app.expo.version, APP_VERSION);
-  assert.equal(app.expo.android.versionCode, ANDROID_VERSION_CODE);
-  assert.equal(pkg.version, APP_VERSION);
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string; androidVersionCode: number };
+  const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as { version: string; packages: { '': { version: string } } };
+  const appJson = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8')) as { expo: Record<string, unknown> };
+  const configure = createRequire(import.meta.url)(join(root, 'app.config.cjs')) as (input: { config: Record<string, unknown> }) => {
+    version: string; android: { versionCode: number };
+  };
+  const resolved = configure({ config: appJson.expo });
+  assert.equal(pkg.version, '0.2.2');
+  assert.equal(pkg.androidVersionCode, 7);
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[''].version, pkg.version);
+  assert.equal(APP_VERSION, pkg.version);
+  assert.equal(ANDROID_VERSION_CODE, pkg.androidVersionCode);
+  assert.equal(resolved.version, pkg.version);
+  assert.equal(resolved.android.versionCode, pkg.androidVersionCode);
+  assert.equal('version' in appJson.expo, false);
+  assert.equal('versionCode' in (appJson.expo.android as Record<string, unknown>), false);
 });
 
 

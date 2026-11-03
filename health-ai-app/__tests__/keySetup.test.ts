@@ -7,13 +7,13 @@ import assert from 'node:assert/strict';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { scanForKeyLeak, startupRecovery } from '../src/application/keyAndMaintenance.ts';
-import { confirmKeySetup, prepareKeySetup, prepareRetest, readKeyStatus, retestSavedKey } from '../src/application/keySetup.ts';
+import { confirmKeySetup, prepareKeySetup, prepareRetest, readKeyStatus, resolveAuthorizedQueueResume, retestSavedKey } from '../src/application/keySetup.ts';
 import { callDeepSeekChat } from '../src/infrastructure/deepseek/client.ts';
 import { buildVisionRequestBody } from '../src/infrastructure/deepseek/visionRequest.ts';
 import { getLogEntries } from '../src/infrastructure/logging/logger.ts';
 import { authorizeJobs, getKeyPauseReason, listActiveMeals, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
 import { API_KEY_STORAGE_KEY, API_KEY_VERIFIED_STORAGE_KEY } from '../src/infrastructure/secrets/apiKeyStore.ts';
-import { hangUntilAborted, makeEnv, okCompletion, openNodeDb, writeFakePhoto, TEST_KEY, type TestEnv } from './helpers/nodeAdapters.ts';
+import { hangUntilAborted, makeEnv, okCompletion, openNodeDb, writeFakePhoto, TEST_KEY, VALID_RECOGNITION, type TestEnv } from './helpers/nodeAdapters.ts';
 
 const OTHER_KEY = 'sk-test0000000000000000000000000002';
 const UNRELIABLE = JSON.stringify({ food_items: [], shared_plate_or_portion_ambiguous: false, unreliable_image: true, uncertainty_notes: ['合成测试图'] });
@@ -23,9 +23,10 @@ async function withEnv(fn: (env: TestEnv) => Promise<void>) {
   const env = await makeEnv();
   try { await fn(env); } finally { env.cleanup(); }
 }
-async function queuePhoto(env: TestEnv, name: string) {
+async function queuePhoto(env: TestEnv, name: string, authorized = false) {
   const src = await writeFakePhoto(env.srcDir, name);
-  await submitPhoto(env.deps, { clientOpId: `op-${name}`, sourceUri: src, captureSource: 'camera', width: 10, height: 10, capturedAtUtc: null });
+  await submitPhoto(env.deps, { clientOpId: `op-${name}`, sourceUri: src, captureSource: 'camera', width: 10, height: 10, capturedAtUtc: null,
+    recognizeWithConsent: authorized ? true : undefined });
 }
 
 test('准备阶段只查真实排队数量，不发请求、不保存', async () => withEnv(async (env) => {
@@ -38,7 +39,7 @@ test('准备阶段只查真实排队数量，不发请求、不保存', async ()
   assert.equal(bad.ok, false);
 }));
 
-test('同意后测试成功：保存、已验证、清除暂停；由界面启动队列', async () => withEnv(async (env) => {
+test('同意后测试成功：仅保存并验证 Key；不由测试确认启动队列', async () => withEnv(async (env) => {
   env.setResponder(async () => okCompletion(UNRELIABLE));
   await setKeyPauseReason(env.deps.db, 'auth');
   const r = await confirmKeySetup(env.deps, TEST_KEY, agreed);
@@ -48,8 +49,50 @@ test('同意后测试成功：保存、已验证、清除暂停；由界面启�
   assert.ok(env.secrets.dump().get(API_KEY_VERIFIED_STORAGE_KEY));
   assert.equal(await getKeyPauseReason(env.deps.db), null);
   assert.equal((await readKeyStatus(env.deps)).kind, 'verified');
+  assert.equal((await runPendingJobs(env.deps)).completed, 0);
+  assert.equal(env.calls.length, 1, 'Key 测试确认只发送内置测试请求');
   const body = env.calls[0]!.body as { messages: { content: unknown }[] };
   assert.match(JSON.stringify(body.messages), /data:image\/jpeg;base64,/, '测试用的是内置测试图，走同一个视觉请求协议');
+}));
+
+test('重测取消恢复：队列保持暂停；单独确认后并发触发只处理一次', async () => withEnv(async (env) => {
+  await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
+  const instance = (await env.deps.keys.verifiedInstance())!;
+  await queuePhoto(env, 'resume-old-authorized.jpg', true);
+  await setKeyPauseReason(env.deps.db, 'auth');
+  env.setResponder(async () => okCompletion(UNRELIABLE));
+
+  const preview = await prepareRetest(env.deps);
+  assert.deepEqual(preview.resumable, { taskCount: 1, remainingRequests: 3 });
+  const tested = await retestSavedKey(env.deps, agreed);
+  assert.equal(tested.kind, 'verified');
+  if (tested.kind !== 'verified') return;
+  assert.deepEqual(tested.resumable, { taskCount: 1, remainingRequests: 3 });
+  assert.equal(env.calls.length, 1, 'Key 测试只发一次请求');
+  assert.equal(await getKeyPauseReason(env.deps.db), 'awaiting_resume_confirmation');
+  assert.equal((await readKeyStatus(env.deps)).kind, 'awaiting_resume');
+  assert.equal((await runPendingJobs(env.deps)).stopReason, 'key_paused');
+  assert.equal(env.calls.length, 1, '测试成功本身没有恢复餐食任务');
+
+  const cancelled = await resolveAuthorizedQueueResume(env.deps, 'later');
+  assert.deepEqual(cancelled, { kind: 'deferred' });
+  assert.equal(await getKeyPauseReason(env.deps.db), 'awaiting_resume_confirmation', '稍后保留持久暂停');
+  assert.equal((await runPendingJobs(env.deps)).stopReason, 'key_paused');
+  assert.equal(env.calls.length, 1, '取消恢复不触发任务请求');
+
+  await resolveAuthorizedQueueResume(env.deps, 'continue');
+  assert.equal(await getKeyPauseReason(env.deps.db), null);
+  env.setResponder(async () => okCompletion(VALID_RECOGNITION));
+  const [a, b] = await Promise.all([
+    runPendingJobs(env.deps, { trigger: 'manual' }), runPendingJobs(env.deps, { trigger: 'automatic' }),
+  ]);
+  assert.equal(a.completed, 1);
+  assert.equal(b.completed, 1);
+  assert.equal(env.calls.length, 2, '一次 Key 测试 + 一次餐食请求，并发触发不重复发送');
+  const consent = await env.deps.db.getFirstAsync<{ state: string; remaining_requests: number; key_instance_id: string }>('SELECT state, remaining_requests, key_instance_id FROM job_cost_consents');
+  assert.equal(consent?.state, 'granted');
+  assert.equal(consent?.remaining_requests, 2);
+  assert.equal(consent?.key_instance_id, instance);
 }));
 
 test('Key 无效或余额不足：不保存；替换时原 Key 不变', async () => withEnv(async (env) => {
@@ -84,7 +127,7 @@ test('开发传输门控拦截会保留准确原因，不误报为远端请求�
   const outcome = await confirmKeySetup(env.deps, TEST_KEY, agreed);
   assert.equal(outcome.kind, 'saved_unverified');
   if (outcome.kind === 'saved_unverified') {
-    assert.equal(outcome.errorClass, 'bad_request');
+    assert.equal(outcome.errorClass, 'transport_blocked');
     assert.equal(outcome.reason, '当前构建禁止真实 AI 网络请求');
   }
   assert.equal(env.calls.length, 0, '本地身份门控在 fetch 前结束');
@@ -233,7 +276,9 @@ test('重新测试：成功才清除未验证；Key 无效时沿用现有暂停�
   await queuePhoto(env, 'd.jpg');
   env.online.v = false;
   await confirmKeySetup(env.deps, TEST_KEY, agreed);
-  assert.deepEqual(await prepareRetest(env.deps), { pending: 1, hasKey: true });
+  assert.deepEqual(await prepareRetest(env.deps), {
+    pending: 1, hasKey: true, resumable: { taskCount: 0, remainingRequests: 0 },
+  });
   env.online.v = true;
   env.setResponder(async () => ({ status: 401, body: '{}' }));
   assert.equal((await retestSavedKey(env.deps, agreed)).kind, 'rejected');

@@ -20,6 +20,7 @@ export type ErrorClass =
   | 'auth'
   | 'insufficient_balance'
   | 'bad_request'
+  | 'transport_blocked'
   | 'invalid_params'
   | 'response_parse'
   | 'photo_missing'
@@ -52,6 +53,7 @@ const TRAITS: Record<ErrorClass, ErrorTraits> = {
   auth: { retryable: false, pausesKey: true, countsAttempt: false },
   insufficient_balance: { retryable: false, pausesKey: true, countsAttempt: false },
   bad_request: { retryable: false, pausesKey: false, countsAttempt: true },
+  transport_blocked: { retryable: false, pausesKey: false, countsAttempt: false },
   invalid_params: { retryable: false, pausesKey: false, countsAttempt: true },
   response_parse: { retryable: false, pausesKey: false, countsAttempt: true },
   photo_missing: { retryable: false, pausesKey: false, countsAttempt: true },

@@ -34,5 +34,29 @@ docs/evidence/
 !modules/native-config/android/
 !modules/native-config/android/**
 
+# Ignore generated Gradle output while preserving Kotlin and module configuration.
+modules/native-config/android/build/
+modules/native-config/android/.gradle/
+
+# User-generated private media/data should never enter a cloud build archive.
+**/.screenshots/
+**/screenshots/
+**/recordings/
+**/screen-recordings/
+**/videos/
+**/health-data/
+**/private-health-data/
+**/personal-data/
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.heic
+*.heif
+**/tmp/
+**/temp/
+**/*.tmp
+**/*.bak
+
 # Never upload VCS metadata; builds also use EAS_NO_VCS=1 from a clean allowlisted export.
-.git/
+.git

@@ -67,7 +67,7 @@ export function parseUsage(raw: unknown): TokenUsage | null {
 export async function callDeepSeekChat(opts: CallOptions): Promise<DeepSeekResult> {
   const now = opts.now ?? Date.now;
   const fetchImpl = selectDeepSeekTransport(opts.fetchImpl);
-  if (!fetchImpl) return { ok: false, latencyMs: 0, errorClass: 'bad_request', httpStatus: null, message: '当前构建禁止真实 AI 网络请求', transportBlocked: true };
+  if (!fetchImpl) return { ok: false, latencyMs: 0, errorClass: 'transport_blocked', httpStatus: null, message: '当前构建禁止真实 AI 网络请求', transportBlocked: true };
   const secrets = [opts.apiKey];
   const started = now();
   const controller = new AbortController();

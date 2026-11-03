@@ -68,15 +68,61 @@ test('预留请求后进程中断：标记送达不确定，不自动重发；�
   } finally { env.cleanup(); }
 });
 
-test('真实发送后连接中断：不自动重发', async () => {
+test('本地 transport 阻止：not_sent 退回额度、保留本地失败并等待用户重试', async () => {
+  const env = await makeEnv();
+  try {
+    const instance = await verified(env); await photo(env, 'transport-blocked.jpg', true);
+    const job = (await listActiveMeals(env.deps.db))[0]!;
+    const allowedFetch = env.deps.fetchImpl;
+    env.deps.fetchImpl = undefined;
+
+    const blocked = await runPendingJobs(env.deps);
+    assert.equal(blocked.stopReason, 'transport_blocked');
+    assert.equal(blocked.processed, 1);
+    assert.equal(blocked.failed, 1);
+    assert.equal(env.calls.length, 0, 'transport gate 在 fetch 前阻止请求');
+    const consent = await env.deps.db.getFirstAsync<{ state: string; remaining_requests: number }>('SELECT state, remaining_requests FROM job_cost_consents WHERE job_id=?', [job.job_id]);
+    assert.equal(consent?.state, 'granted', '未发送的 reservation 保留逐任务授权');
+    assert.equal(consent?.remaining_requests, 3, '未发送的 reservation 已退回额度');
+    const attempt = await env.deps.db.getFirstAsync<{ outcome: string; finished_at: number | null }>('SELECT outcome, finished_at FROM job_request_attempts WHERE job_id=?', [job.job_id]);
+    assert.equal(attempt?.outcome, 'not_sent');
+    assert.ok(attempt?.finished_at);
+    const failed = await env.deps.db.getFirstAsync<{ state: string; last_error_class: string; last_error_message: string; attempts: number }>('SELECT state, last_error_class, last_error_message, attempts FROM ai_jobs WHERE id=?', [job.job_id]);
+    assert.equal(failed?.state, 'failed_final', '本地阻断不会进入自动重试队列');
+    assert.equal(failed?.last_error_class, 'transport_blocked');
+    assert.match(failed?.last_error_message ?? '', /禁止真实 AI 网络请求.*未发送/);
+    assert.equal(failed?.attempts, 0, '本地未发送不消耗任务的网络重试次数');
+
+    await runPendingJobs(env.deps);
+    assert.equal(env.calls.length, 0, '后续自动触发不会重复尝试本地阻断任务');
+    assert.equal((await env.deps.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM job_request_attempts WHERE job_id=?', [job.job_id]))?.n, 1);
+
+    env.deps.fetchImpl = allowedFetch;
+    env.setResponder(async () => okCompletion(VALID_RECOGNITION));
+    await authorizeJobs(env.deps.db, [job.job_id], instance, env.clock.t, 'manual');
+    const resumed = await runPendingJobs(env.deps, { trigger: 'manual' });
+    assert.equal(resumed.completed, 1, '显式重试后任务可恢复');
+    assert.equal(env.calls.length, 1, '仅显式重试发出一次 mock 请求');
+    const attempts = await env.deps.db.getAllAsync<{ outcome: string }>('SELECT outcome FROM job_request_attempts WHERE job_id=? ORDER BY id', [job.job_id]);
+    assert.deepEqual(attempts.map((a) => a.outcome), ['not_sent', 'succeeded']);
+    assert.equal((await env.deps.db.getFirstAsync<{ attempts: number }>('SELECT attempts FROM ai_jobs WHERE id=?', [job.job_id]))?.attempts, 1);
+  } finally { env.cleanup(); }
+});
+
+test('真实发送后连接中断：delivery_uncertain 保留扣额且不自动重发', async () => {
   const env = await makeEnv();
   try {
     await verified(env); await photo(env, 'network.jpg', true);
+    const job = (await listActiveMeals(env.deps.db))[0]!;
     env.setResponder(async () => { throw new TypeError('network failed'); });
     await runPendingJobs(env.deps);
     env.setResponder(async () => okCompletion(VALID_RECOGNITION));
     await runPendingJobs(env.deps); assert.equal(env.calls.length, 1);
-    assert.equal((await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM job_cost_consents'))?.state, 'delivery_uncertain');
+    const consent = await env.deps.db.getFirstAsync<{ state: string; remaining_requests: number }>('SELECT state, remaining_requests FROM job_cost_consents WHERE job_id=?', [job.job_id]);
+    assert.equal(consent?.state, 'delivery_uncertain', '真实网络结果不明必须保持不确定状态');
+    assert.equal(consent?.remaining_requests, 2, '真实网络结果不明不得退还额度');
+    assert.equal((await env.deps.db.getFirstAsync<{ outcome: string }>('SELECT outcome FROM job_request_attempts WHERE job_id=?', [job.job_id]))?.outcome, 'delivery_uncertain');
+    assert.equal((await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM ai_jobs WHERE id=?', [job.job_id]))?.state, 'queued');
   } finally { env.cleanup(); }
 });
 

@@ -15,7 +15,7 @@ import { callDeepSeekChat } from '../infrastructure/deepseek/client.ts';
 import { KEY_TEST_IMAGE_BASE64 } from '../infrastructure/deepseek/keyTestImage.ts';
 import { buildVisionRequestBody } from '../infrastructure/deepseek/visionRequest.ts';
 import { logger, registerCandidateSecretForRedaction } from '../infrastructure/logging/logger.ts';
-import { countPendingRecognition, getKeyPauseReason, setKeyPauseReason, type KeyPauseReason } from '../infrastructure/persistence/mealRepository.ts';
+import { countPendingRecognition, countResumableAuthorizedJobs, getKeyPauseReason, setKeyPauseReason, type KeyPauseReason, type ResumableAuthorizedJobs } from '../infrastructure/persistence/mealRepository.ts';
 import { validateApiKeyFormat } from '../infrastructure/secrets/apiKeyStore.ts';
 import type { AppDeps } from './deps.ts';
 import { withKeyGate } from './keyGate.ts';
@@ -28,7 +28,7 @@ export interface CostConsent { agreed: true }
 export type KeyTestResult = { ok: true } | { ok: false; errorClass: ErrorClass; reason?: string };
 
 export type KeySetupOutcome =
-  | { kind: 'verified'; masked: string | null; startQueue: true }
+  | { kind: 'verified'; masked: string | null; resumable: ResumableAuthorizedJobs | null }
   | { kind: 'invalid_format'; reason: string }
   | { kind: 'rejected'; errorClass: ErrorClass; keptExisting: boolean; reason?: string }
   | { kind: 'saved_unverified'; errorClass: ErrorClass; reason?: string }
@@ -47,7 +47,7 @@ export function isDefinitiveRejection(c: ErrorClass): boolean {
 export function keyFailureText(c: ErrorClass): string {
   const map: Partial<Record<ErrorClass, string>> = {
     network: '网络不可用', timeout: '请求超时', auth: 'Key 无效', insufficient_balance: '余额不足',
-    rate_limited: '服务繁忙', server: '服务暂时不可用', bad_request: '请求配置需要检查', invalid_params: '请求配置需要检查',
+    rate_limited: '服务繁忙', server: '服务暂时不可用', bad_request: '请求配置需要检查', transport_blocked: '本机运行环境阻止发送，请求未发出', invalid_params: '请求配置需要检查',
     response_parse: '返回结果无法解析', cancelled: '已取消',
   };
   return map[c] ?? '原因未知';
@@ -62,9 +62,10 @@ export async function prepareKeySetup(deps: AppDeps, input: string): Promise<Key
 }
 
 /** 重新测试已保存的 Key 前：查真实排队数量。 */
-export async function prepareRetest(deps: AppDeps): Promise<{ pending: number; hasKey: boolean }> {
-  const [pending, status] = await Promise.all([countPendingRecognition(deps.db), deps.keys.status()]);
-  return { pending, hasKey: status.hasKey };
+export async function prepareRetest(deps: AppDeps): Promise<{ pending: number; hasKey: boolean; resumable: ResumableAuthorizedJobs }> {
+  const [pending, status, instance] = await Promise.all([countPendingRecognition(deps.db), deps.keys.status(), deps.keys.verifiedInstance()]);
+  const resumable = instance ? await countResumableAuthorizedJobs(deps.db, instance) : { taskCount: 0, remainingRequests: 0 };
+  return { pending, hasKey: status.hasKey, resumable };
 }
 
 /** 用内置测试图发一次真实视觉请求（会产生费用）。离线时不发请求。 */
@@ -113,7 +114,7 @@ export function confirmKeySetup(deps: AppDeps, input: string, consent: CostConse
           await deps.keys.markVerified(deps.now());
           await setKeyPauseReason(deps.db, null);
           logger.info('key.saved_verified', { replaced: existing.hasKey });
-          return { kind: 'verified', masked: saved.value, startQueue: true };
+          return { kind: 'verified', masked: saved.value, resumable: null };
         } catch (error) {
           // 可恢复的写入失败尽力还原旧 Key 和状态；恢复不完整时保持暂停。
           if (previousKey) {
@@ -151,9 +152,11 @@ export function retestSavedKey(deps: AppDeps, consent: CostConsent, signal?: Abo
       return withKeyGate(async () => {
       if (await deps.keys.load() !== key) return { kind: 'kept_existing', errorClass: 'cancelled' };
       await deps.keys.markVerified(deps.now());
-      await setKeyPauseReason(deps.db, null);
+      const instance = await deps.keys.verifiedInstance();
+      const resumable = instance ? await countResumableAuthorizedJobs(deps.db, instance) : { taskCount: 0, remainingRequests: 0 };
+      await setKeyPauseReason(deps.db, resumable.taskCount > 0 ? 'awaiting_resume_confirmation' : null);
       const status = await deps.keys.status();
-      return { kind: 'verified', masked: status.masked, startQueue: true };
+      return { kind: 'verified', masked: status.masked, resumable: resumable.taskCount > 0 ? resumable : null };
       });
     }
     if (isDefinitiveRejection(r.errorClass)) {
@@ -164,12 +167,29 @@ export function retestSavedKey(deps: AppDeps, consent: CostConsent, signal?: Abo
   });
 }
 
-export type KeyStatusKind = 'none' | 'verified' | 'unverified' | 'legacy' | 'paused';
+export type QueueResumeDecision = 'later' | 'continue';
+export type QueueResumeResolution = { kind: 'deferred' } | { kind: 'unavailable' } | { kind: 'resumed'; resumable: ResumableAuthorizedJobs };
+
+/** “稍后”保持持久暂停；只有单独确认后才解除队列暂停。 */
+export async function resolveAuthorizedQueueResume(deps: AppDeps, decision: QueueResumeDecision): Promise<QueueResumeResolution> {
+  if (decision === 'later') return { kind: 'deferred' };
+  return withKeyGate(async () => {
+    if (await getKeyPauseReason(deps.db) !== 'awaiting_resume_confirmation') return { kind: 'unavailable' };
+    const instance = await deps.keys.verifiedInstance();
+    if (!instance) return { kind: 'unavailable' };
+    const resumable = await countResumableAuthorizedJobs(deps.db, instance);
+    await setKeyPauseReason(deps.db, null);
+    return { kind: 'resumed', resumable };
+  });
+}
+
+export type KeyStatusKind = 'none' | 'verified' | 'unverified' | 'legacy' | 'paused' | 'awaiting_resume';
 
 /** M2 状态小标签（S3 已验证 / S5 未验证）；只有真实测试成功才叫「已验证」。 */
 export async function readKeyStatus(deps: AppDeps): Promise<{ kind: KeyStatusKind; masked: string | null; verifiedAt: number | null; pauseReason: string | null }> {
   const [status, verifiedAt, pauseReason] = await Promise.all([deps.keys.status(), deps.keys.verifiedAt(), getKeyPauseReason(deps.db)]);
   if (!status.hasKey) return { kind: 'none', masked: null, verifiedAt: null, pauseReason };
-  const kind: KeyStatusKind = pauseReason === 'unverified' ? 'unverified' : pauseReason ? 'paused' : verifiedAt ? 'verified' : 'legacy';
+  const kind: KeyStatusKind = pauseReason === 'awaiting_resume_confirmation' ? 'awaiting_resume'
+    : pauseReason === 'unverified' ? 'unverified' : pauseReason ? 'paused' : verifiedAt ? 'verified' : 'legacy';
   return { kind, masked: status.masked, verifiedAt, pauseReason };
 }

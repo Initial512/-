@@ -1,3 +1,5 @@
-/** 和 app.json 的 expo.version / android.versionCode 一致（__tests__/wave1.test.ts 校验）。 */
-export const APP_VERSION = '0.2.1';
-export const ANDROID_VERSION_CODE = 6;
+/** package.json 是版本唯一来源；Expo 动态配置与 App 展示从同一份 JSON 读取。 */
+import packageMetadata from '../../package.json' with { type: 'json' };
+
+export const APP_VERSION = packageMetadata.version;
+export const ANDROID_VERSION_CODE = packageMetadata.androidVersionCode;

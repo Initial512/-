@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url);
 
 test('native-test 配置真实独立包名且移除网络权限，preview 原配置不变', () => {
   const config = require('../app.json').expo;
+  const packageMetadata = require('../package.json');
   const devClient = config.plugins.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-dev-client');
   assert.deepEqual(devClient, ['expo-dev-client', { launchMode: 'most-recent' }]);
   const configure = require('../app.config.cjs');
@@ -16,9 +17,16 @@ test('native-test 配置真实独立包名且移除网络权限，preview 原配
     delete process.env.APP_VARIANT; process.env.EAS_BUILD_PROFILE = 'native-test';
     const testConfig = configure({ config });
     assert.equal(testConfig.android.package, 'com.aihealth.mvp.nativeconfigtest');
+    assert.equal(testConfig.version, packageMetadata.version);
+    assert.equal(testConfig.android.versionCode, packageMetadata.androidVersionCode);
     assert.ok(testConfig.android.blockedPermissions.includes('android.permission.INTERNET'));
     process.env.EAS_BUILD_PROFILE = 'preview';
-    assert.deepEqual(configure({ config }), config);
+    const previewConfig = configure({ config });
+    assert.deepEqual(previewConfig, {
+      ...config,
+      version: packageMetadata.version,
+      android: { ...config.android, versionCode: packageMetadata.androidVersionCode },
+    });
     const eas = require('../eas.json');
     assert.equal(eas.build['native-test'].android.buildType, 'apk');
     assert.equal(eas.build.preview.env.EXPO_PUBLIC_INTERNAL_BUILD, 'false');

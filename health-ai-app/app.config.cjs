@@ -1,12 +1,19 @@
 if (process.env.EAS_BUILD_PROFILE === 'preview' && process.env.APP_VARIANT && process.env.APP_VARIANT !== 'preview') throw new Error('Preview cannot use an isolated APP_VARIANT');
+const packageMetadata = require('./package.json');
+if (!Number.isSafeInteger(packageMetadata.androidVersionCode) || packageMetadata.androidVersionCode < 1) throw new Error('package.json must define a positive androidVersionCode');
 module.exports = ({ config }) => {
   const test = process.env.EAS_BUILD_PROFILE === 'native-test' || process.env.APP_VARIANT === 'native-test';
-  if (!test) return config;
-  return {
+  const versioned = {
     ...config,
+    version: packageMetadata.version,
+    android: { ...config.android, versionCode: packageMetadata.androidVersionCode },
+  };
+  if (!test) return versioned;
+  return {
+    ...versioned,
     name: 'AI健康·原生隔离测试',
     android: {
-      ...config.android,
+      ...versioned.android,
       package: 'com.aihealth.mvp.nativeconfigtest',
       allowBackup: false,
       permissions: [],

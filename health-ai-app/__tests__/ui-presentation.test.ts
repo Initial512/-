@@ -49,7 +49,7 @@ test('UI 对待处理任务提供确认入口，对在途、完成或不存在�
 test('UI routes invalid key, quota and invalid configuration to existing diagnostics', () => {
   assert.equal(retryAction(record(), false, null), 'diagnostics');
   assert.equal(retryAction(record(), true, 'auth'), 'diagnostics');
-  for (const kind of ['auth', 'insufficient_balance', 'bad_request', 'invalid_params'])
+  for (const kind of ['auth', 'insufficient_balance', 'bad_request', 'transport_blocked', 'invalid_params'])
     assert.equal(retryAction(record({ last_error_class: kind }), true, null), 'diagnostics');
 });
 test('UI directs missing/unreadable photo to existing retake, not billable retries', () => {
@@ -75,6 +75,7 @@ test('UI uses the existing validator for real completed food/portion evidence', 
 test('UI errors use safe recovery copy rather than raw remote messages', () => {
   assert.equal(errorCopy('network'), '网络请求未完成');
   assert.equal(errorCopy('auth'), '请检查识别服务配置');
+  assert.equal(errorCopy('transport_blocked'), '本机阻止发送，请求未发出，预留费用额度已退回');
   assert.equal(errorCopy('arbitrary-server-content'), '本次识别未完成，请稍后重试');
 });
 

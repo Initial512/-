@@ -224,6 +224,27 @@ export async function markDeliveryUncertain(db: SqlDatabase, jobId: string, now:
   });
 }
 
+/** 本地 transport 在 fetch 前明确阻止请求：退回预留额度并停止任务，禁止自动重发。 */
+export async function markRequestNotSent(db: SqlDatabase, jobId: string, now: number, message: string): Promise<void> {
+  await db.transaction(async (txn) => {
+    const job = await txn.getFirstAsync<{ id: string }>(`SELECT id FROM ai_jobs WHERE id=? AND state='processing'`, [jobId]);
+    if (!job) return;
+    const released = await txn.runAsync(
+      `UPDATE job_request_attempts SET outcome='not_sent', finished_at=? WHERE job_id=? AND outcome='reserved'`,
+      [now, jobId],
+    );
+    if (released.changes) {
+      await txn.runAsync(`UPDATE job_cost_consents SET remaining_requests=MIN(allowed_requests,remaining_requests+1)
+        WHERE job_id=? AND state='granted'`, [jobId]);
+      await txn.runAsync(`UPDATE ai_jobs SET attempts=MAX(0,attempts-1) WHERE id=? AND state='processing'`, [jobId]);
+    }
+    await txn.runAsync(`UPDATE ai_jobs SET state='failed_final', locked_at=NULL, next_attempt_at=NULL,
+      last_error_class='transport_blocked', last_error_message=?, updated_at=? WHERE id=? AND state='processing'`,
+    [message, now, jobId]);
+    await syncMealStatusFromJobs(txn, now);
+  });
+}
+
 /**
  * 恢复被中断的 processing 任务（进程被杀/卡死）。请求可能已发出并计费，
  * 因此已计入的 attempts 不回退；已达上限的直接 failed_final。
@@ -541,6 +562,27 @@ export async function countPendingRecognition(db: SqlDatabase): Promise<number> 
   return r?.n ?? 0;
 }
 
+export interface ResumableAuthorizedJobs {
+  taskCount: number;
+  remainingRequests: number;
+}
+
+/** 只计入当前 Key 实例可领取、仍获授权且照片可用的队列任务。 */
+export async function countResumableAuthorizedJobs(db: SqlDatabase, keyInstanceId: string): Promise<ResumableAuthorizedJobs> {
+  if (!keyInstanceId) return { taskCount: 0, remainingRequests: 0 };
+  const r = await db.getFirstAsync<{ task_count: number; remaining_requests: number }>(
+    `SELECT COUNT(*) AS task_count, COALESCE(SUM(c.remaining_requests), 0) AS remaining_requests
+       FROM ai_jobs j
+       JOIN meals m ON m.id=j.meal_id
+       JOIN meal_photos p ON p.id=j.photo_id
+       JOIN job_cost_consents c ON c.job_id=j.id
+      WHERE j.state IN ('queued','retry_wait') AND m.deleted_at IS NULL AND p.status='local_saved'
+        AND c.state='granted' AND c.remaining_requests>0 AND c.key_instance_id=?`,
+    [keyInstanceId],
+  );
+  return { taskCount: r?.task_count ?? 0, remainingRequests: r?.remaining_requests ?? 0 };
+}
+
 /** W1-09：删除确认框写「这一餐的 N 张照片」。只读。 */
 export async function countMealPhotos(db: SqlDatabase, mealId: string): Promise<number> {
   const r = await db.getFirstAsync<{ n: number }>(
@@ -574,7 +616,7 @@ export async function getKeyPauseReason(db: SqlDatabase): Promise<string | null>
 }
 
 /** W1-11：'unverified' = 第一次保存的 Key 测试没成功（网络等原因），在测试成功前不自动识别 */
-export type KeyPauseReason = ErrorClass | 'unverified';
+export type KeyPauseReason = ErrorClass | 'unverified' | 'awaiting_resume_confirmation';
 
 export async function setKeyPauseReason(db: SqlDatabase, reason: KeyPauseReason | null): Promise<void> {
   if (reason === null) {

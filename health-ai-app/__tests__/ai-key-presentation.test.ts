@@ -31,6 +31,16 @@ test('AI 与 Key 页面在结果提示存在时隐藏状态提示，避免同屏
   assert.match(screenSource, /shouldShowKeyStatusCallout\(message !== null\) && kind === 'paused'/);
 });
 
+test('Key 测试与旧任务恢复使用两个确认步骤；恢复弹层取消保留等待状态', () => {
+  assert.match(screenSource, /Key 测试本身不会启动它们/);
+  assert.match(screenSource, /kind: 'resume'/);
+  assert.match(screenSource, /resolveAuthorizedQueueResume\(deps, 'later'\)/);
+  assert.match(screenSource, /onCancel=\{deferResume\}/);
+  assert.match(screenSource, /onConfirm=\{\(\) => \{ void continueAuthorizedQueue\(\); \}\}/);
+  assert.match(screenSource, /剩余授权最多允许 .*次请求/);
+  assert.doesNotMatch(screenSource, /if \(outcome\.kind === 'verified'\) onStartQueue\(\)/);
+});
+
 test('隐私说明集中保留本地存储、发送费用、Key 保存与删除信息', () => {
   for (const detail of ['本机数据', '发送与费用', '系统安全存储', '自动重试两次', '删除餐食']) {
     assert.ok(privacySource.includes(detail), detail);

@@ -16,6 +16,7 @@ import {
   getKeyPauseReason,
   markPhotoMissing,
   markDeliveryUncertain,
+  markRequestNotSent,
   reserveRequest,
   recoverInterruptedJobs,
   setKeyPauseReason,
@@ -32,7 +33,7 @@ export interface RunOptions {
   maxJobs?: number;
 }
 
-export type RunStopReason = 'done' | 'no_key' | 'key_paused' | 'offline' | 'cancelled' | 'network_error' | 'busy' | 'configuration_unknown';
+export type RunStopReason = 'done' | 'no_key' | 'key_paused' | 'offline' | 'cancelled' | 'network_error' | 'busy' | 'configuration_unknown' | 'transport_blocked';
 
 export interface RunSummary {
   stopReason: RunStopReason;
@@ -42,7 +43,7 @@ export interface RunSummary {
   discarded: number;
 }
 
-type JobOutcome = { kind: 'completed' | 'failed' | 'discarded'; errorClass?: ErrorClass; pauseKey?: boolean };
+type JobOutcome = { kind: 'completed' | 'failed' | 'discarded'; errorClass?: ErrorClass; pauseKey?: boolean; stopQueue?: boolean };
 
 let activeRun: Promise<RunSummary> | null = null;
 let rerunRequested = false;
@@ -114,6 +115,7 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
       await setKeyPauseReason(deps.db, out.errorClass ?? 'auth');
       return { ...s, stopReason: 'key_paused' };
     }
+    if (out.stopQueue) return { ...s, stopReason: 'transport_blocked' };
     if (out.errorClass === 'cancelled') return { ...s, stopReason: 'cancelled' };
     // 断网/超时时停止本轮，避免连续消耗其他任务的重试次数
     if (out.errorClass === 'network' || out.errorClass === 'timeout') return { ...s, stopReason: 'network_error' };
@@ -210,6 +212,10 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
   });
 
   if (!res.ok) {
+    if (res.transportBlocked) {
+      await markRequestNotSent(deps.db, job.jobId, deps.now(), `${res.message}，未发送。`);
+      return { kind: 'failed', errorClass: 'transport_blocked', stopQueue: true };
+    }
     if (res.httpStatus === null) {
       await markDeliveryUncertain(deps.db, job.jobId, deps.now(), res.errorClass);
       return { kind: 'failed', errorClass: res.errorClass };

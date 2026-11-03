@@ -81,7 +81,7 @@ describe('DeepSeek 客户端', () => {
     const r = await callDeepSeekChat({ apiKey: TEST_KEY, body: body() });
     assert.equal(r.ok, false);
     if (!r.ok) {
-      assert.equal(r.errorClass, 'bad_request');
+      assert.equal(r.errorClass, 'transport_blocked');
       assert.equal(r.httpStatus, null);
       assert.equal(r.transportBlocked, true);
       assert.match(r.message, /构建禁止真实 AI 网络请求/);

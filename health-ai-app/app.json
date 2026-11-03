@@ -2,7 +2,6 @@
   "expo": {
     "name": "AI健康管理",
     "slug": "app",
-    "version": "0.2.2",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "android": {
@@ -19,7 +18,6 @@
         "android.permission.ACCESS_MEDIA_LOCATION"
       ],
       "predictiveBackGestureEnabled": false,
-      "versionCode": 7,
       "adaptiveIcon": {
         "foregroundImage": "./assets/brand/foreground.png",
         "backgroundImage": "./assets/brand/background.png",
