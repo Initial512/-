@@ -63,7 +63,7 @@ test('single replacement keeps meal identity and official cover; separate consen
     const dash = await loadDashboard(db, env.clock.t, 480);
     assert.deepEqual(dash.meals[0]!.names, ['鸡蛋']); assert.equal(dash.total!.kcal, 80);
     assert.equal(dash.meals[0]!.photoPath, candidate.path);
-    await assert.rejects(resolveMealReplacement(env.deps, mealId, a.jobId, true), /已变化/);
+    await resolveMealReplacement(env.deps, mealId, a.jobId, true);
     await assert.rejects(resolveMealReplacement(env.deps, mealId, a.jobId, false), /已变化/);
     assert.equal((await replaceMealPhoto(env.deps, next)).created, false);
   } finally { env.cleanup(); }
@@ -117,14 +117,14 @@ test('no key / pause / cancel consent never sends or inherits original consent',
   } finally { env.cleanup(); }
 });
 
-test('multi-photo meals reject replacement and clean newly persisted file; append still works after accepted replacement', async () => {
+test('multi-photo replacement requires a live target; append still works after accepted replacement', async () => {
   const { env, next, input, mealId, approve } = await setup();
   try {
     const r = await replaceMealPhoto(env.deps, next); await approve(r.jobId); await runPendingJobs(env.deps); await resolveMealReplacement(env.deps, mealId, r.jobId, true);
     const add = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'append' });
     await approve(add.jobId); await runPendingJobs(env.deps); await resolveAppend(env.deps.db, mealId, add.jobId, [0], env.clock.t);
     const files = await env.deps.files.listPhotos();
-    await assert.rejects(replaceMealPhoto(env.deps, { ...next, clientOpId: 'multi' }), /多张照片的餐暂不支持换图/);
+    await assert.rejects(replaceMealPhoto(env.deps, { ...next, clientOpId: 'multi' }), /目标照片已变化/);
     assert.deepEqual(await env.deps.files.listPhotos(), files);
   } finally { env.cleanup(); }
 });

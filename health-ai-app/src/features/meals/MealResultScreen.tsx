@@ -1,4 +1,5 @@
-import type { pendingReplace } from '../../infrastructure/persistence/replacePhotoRepository.ts';
+import { UNKNOWN_ATTRIBUTION_COPY } from '../../domain/meals/foodAttribution.ts';
+import type { ReplaceSelection, pendingReplace } from '../../infrastructure/persistence/replacePhotoRepository.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,7 +28,7 @@ import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } f
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
 export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, replaceConsent, appendConsentJob, onDismissAppendConsent, onAuthorizeAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, edit, presentation = 'detail' }: {
   replacement?: (NonNullable<Awaited<ReturnType<typeof pendingReplace>>> & { uri: string }) | null;
-  onResolveReplace?: (accept: boolean) => Promise<void>;
+  onResolveReplace?: (accept: boolean, selection?: ReplaceSelection) => Promise<void>;
   photos?: { id: string; uri: string; available: boolean }[];
   pendingAppend?: Awaited<ReturnType<typeof loadPendingAppend>>;
   onResolveAppend?: (jobId: string, indices: number[]) => Promise<void>;
@@ -35,7 +36,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   replaceConsent?: boolean;
   appendConsentJob?: string | null;
   onDismissAppendConsent?: () => void;
-  onAuthorizeAppend?: (jobId: string) => Promise<void>;
+  onAuthorizeAppend?: (jobId: string, description?: string) => Promise<void>;
   presentation?: 'result' | 'detail';
   edit?: {
     today: string; minDate: string; recordDates: readonly string[];
@@ -45,7 +46,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   meal: DashboardMeal | null; record: MealListRow | null; refreshingError: boolean; hasKey: boolean | null; pauseReason: string | null; running: boolean;
   photoUri: string | null; photoCount: number; consentMatches: boolean; onBack: () => void; onRetry: () => Promise<void>; onRetake: (photoId?: string) => void;
   onComplete: (slot: ReturnType<typeof mealPeriod>) => Promise<void>;
-  onAiKey: () => void; onConfirmDelete: () => Promise<boolean>; onCorrect: (description: string) => Promise<void>;
+  onAiKey: () => void; onConfirmDelete: () => Promise<boolean>; onCorrect: (description: string, photoId?: string) => Promise<void>;
 }) {
   const { colors, reduceMotion } = useMoonlight();
   const inset = useSafeAreaInsets();
@@ -60,7 +61,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   useEffect(() => { editSaved.current = false; }, [editor]);
   const [original, setOriginal] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [confirm, setConfirm] = useState<'delete' | 'retry' | 'correction' | null>(null);
+  const [confirm, setConfirm] = useState<'delete' | 'retry' | 'correction' | 'photoOnly' | null>(null);
   const [correctionVisible, setCorrectionVisible] = useState(false);
   const [description, setDescription] = useState('');
   const [correctionError, setCorrectionError] = useState<string | null>(null);
@@ -70,6 +71,15 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const [brokenPhotos, setBrokenPhotos] = useState<Record<string, boolean>>({});
   const [appendSource, setAppendSource] = useState(false);
   const [foodSelections, setFoodSelections] = useState<Record<string, number[]>>({});
+  const [replacementSelections, setReplacementSelections] = useState<Record<string, ReplaceSelection>>({});
+  const [taskDescriptions, setTaskDescriptions] = useState<Record<string, string>>({});
+  const taskDescription = taskDescriptions[appendConsentJob ?? ''] ?? '';
+  const setTaskDescription = (value: string) => { if (appendConsentJob) setTaskDescriptions(prev => ({ ...prev, [appendConsentJob]: value })); };
+  const replacementSelection = replacementSelections[replacement?.jobId ?? ''] ?? {
+    removedFoodIds: replacement?.policy.defaultRemovedIds ?? [],
+    selectedIndices: replacement?.policy.photoOnly ? [] : replacement?.foods?.map((_, i) => i) ?? [],
+  };
+  const setReplacementSelection = (value: ReplaceSelection) => { if (replacement) setReplacementSelections(prev => ({ ...prev, [replacement.jobId]: value })); };
   const selectedFoods = foodSelections[pendingAppend?.jobId ?? ''] ?? [];
   const actionLock = useRef(false);
   const photoList = photos?.length ? photos : [{ id: 'original', uri: initialPhotoUri ?? '', available: !!initialPhotoUri }];
@@ -81,8 +91,8 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   useEffect(() => {
-    if (!correctionTouched.current && record?.user_description) setDescription(record.user_description);
-  }, [record?.user_description]);
+    if (photoCount === 1 && !correctionTouched.current && record?.user_description) setDescription(record.user_description);
+  }, [record?.user_description, photoCount]);
   const status = meal?.status ?? record?.meal_status ?? 'unavailable';
   const recognition = recognitionFromRow(record);
   // The active revision is authoritative; accepted append jobs retain their own single-photo candidates.
@@ -102,14 +112,13 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const jobInFlight = ['queued', 'processing', 'retry_wait'].includes(meal?.jobState ?? record?.job_state ?? '');
   const changeBlock = replacement ? '请先确认或放弃待确认替换照片，再补拍或修改说明' : jobInFlight ? '这一餐正在识别，完成后再补拍或修改说明' : pendingAppend ? '请先确认或放弃待确认新增食物，再补拍或修改说明' : null;
   const startReplace = () => {
-    if (photoCount !== 1) { setActionError('多张照片的餐暂不支持换图'); return; }
     if (changeBlock) { setActionError(changeBlock); return; }
     setActionError(null); onRetake(selectedPhoto.id === 'original' ? record?.photo_id : selectedPhoto.id);
   };
-  const resolveReplacement = async (accept: boolean) => {
+  const resolveReplacement = async (accept: boolean, photoOnly = false) => {
     if (!onResolveReplace || actionLock.current) return;
     actionLock.current = true; setBusy(true); setActionError(null);
-    try { await onResolveReplace(accept); }
+    try { if (accept) await onResolveReplace(true, photoOnly ? { removedFoodIds: [], selectedIndices: [], confirmPhotoOnly: true } : replacementSelection); else await onResolveReplace(false); setConfirm(null); }
     catch (error) { setActionError(error instanceof Error ? error.message : '确认失败，请重试'); }
     finally { actionLock.current = false; setBusy(false); }
   };
@@ -169,7 +178,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     const hint = description.trim();
     if (busy || running || !hint) return;
     setBusy(true); setCorrectionError(null); setActionError(null);
-    void onCorrect(hint).then(() => { setConfirm(null); setCorrectionVisible(false); })
+    void onCorrect(hint, selectedPhoto.id === 'original' ? record?.photo_id : selectedPhoto.id).then(() => { setConfirm(null); setCorrectionVisible(false); })
       .catch((error: unknown) => {
         setCorrectionError(error instanceof Error ? error.message : '重新识别没有完成，请重试。');
         setConfirm(null); setCorrectionVisible(true);
@@ -263,14 +272,34 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
               : record.remaining_requests === 0 ? '已用完允许的请求次数，请重新确认。' : '已确认费用，等待符合条件时识别。'}</Text> : null}
           {record?.idempotency_key?.startsWith(APPEND_PREFIX) && record.last_error_class ? <Text accessibilityLiveRegion="polite" style={note}>照片已加入，更新失败，沿用上次结果</Text> : null}
           {replacement ? <View style={{ gap: 12 }}>
-            <Text accessibilityRole="header" style={[body, { fontWeight: '700' }]}>待确认替换照片</Text>
+            <Text accessibilityRole="header" style={[body, { fontWeight: '700' }]}>{replacement.review.mode === 'correction' ? '待确认局部纠正' : '待确认替换照片'}</Text>
             <Image source={{ uri: replacement.uri }} resizeMode="contain" style={{ height: 200, width: '100%' }} accessibilityLabel="候选替换照片" />
-            <Text style={note}>采纳后替换原照片和整餐食物列表；采纳前可放弃，原结果会保留。</Text>
-            {replacement.foods?.map((food, index) => <Text key={index} style={body}>{food.display_name} · {food.kcal} kcal</Text>)}
+            <Text style={note}>只识别所选照片。确认后按勾选局部更新，其他照片不会重新识别。</Text>
+            {replacement.policy.hasUnknown ? <Text style={note}>{UNKNOWN_ATTRIBUTION_COPY}</Text> : null}
+            {replacement.policy.blocked ? <Text style={note}>食物归属不明，暂不能替换，请保留原结果。</Text> : null}
+            {replacement.policy.photoOnly ? <Text style={note}>食物归属不明，仅允许替换照片、保留食物。</Text> : null}
+            {replacement.foods ? <>
+              <Text style={body}>将移除的旧食物</Text>
+              {replacement.oldFoods.map(food => <Pressable key={food.id} accessibilityRole="checkbox" accessibilityLabel={`移除${food.display_name}，${food.kcal_est} kcal`}
+                accessibilityState={{ checked: replacementSelection.removedFoodIds.includes(food.id), disabled: busy || replacement.policy.photoOnly || replacement.policy.blocked }} disabled={busy || replacement.policy.photoOnly || replacement.policy.blocked}
+                onPress={() => setReplacementSelection({ ...replacementSelection, removedFoodIds: replacementSelection.removedFoodIds.includes(food.id) ? replacementSelection.removedFoodIds.filter(id => id !== food.id) : [...replacementSelection.removedFoodIds, food.id] })}
+                style={[s.menuRow, { borderColor: colors.rule }]}>
+                <Icon name={replacementSelection.removedFoodIds.includes(food.id) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{food.display_name} · {food.kcal_est} kcal</Text>
+              </Pressable>)}
+              <Text style={body}>将加入的新食物</Text>
+              {replacement.foods.map((food, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityLabel={`加入${food.display_name}，${food.kcal} kcal`}
+                accessibilityState={{ checked: replacementSelection.selectedIndices.includes(index), disabled: busy || replacement.policy.photoOnly || replacement.policy.blocked }} disabled={busy || replacement.policy.photoOnly || replacement.policy.blocked}
+                onPress={() => setReplacementSelection({ ...replacementSelection, selectedIndices: replacementSelection.selectedIndices.includes(index) ? replacementSelection.selectedIndices.filter(i => i !== index) : [...replacementSelection.selectedIndices, index] })}
+                style={[s.menuRow, { borderColor: colors.rule }]}>
+                <Icon name={replacementSelection.selectedIndices.includes(index) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{food.display_name} · {food.kcal} kcal</Text>
+              </Pressable>)}
+              <Text accessibilityLiveRegion="polite" style={note}>确认后 {replacementSelection.selectedIndices.length ? replacement.oldFoods.length - replacementSelection.removedFoodIds.length + replacementSelection.selectedIndices.length : replacement.oldFoods.length} 项食物；热量变化 {replacementSelection.selectedIndices.length ? Math.round(replacement.foods.reduce((n, f, i) => n + (replacementSelection.selectedIndices.includes(i) ? f.kcal ?? 0 : 0), 0) - replacement.oldFoods.reduce((n, f) => n + (replacementSelection.removedFoodIds.includes(f.id) ? f.kcal_est : 0), 0)) : 0} kcal</Text>
+            </> : null}
             {replacement.error ? <Text style={note}>换图识别失败，沿用原照片和结果。{replacement.error}</Text> : null}
-            {replacement.foods?.length ? <PillButton label="确认替换" variant="primary" busy={busy} onPress={() => { void resolveReplacement(true); }} />
+            {replacement.foods?.length ? <PillButton label="确认替换" variant="primary" disabled={replacement.policy.blocked} busy={busy} onPress={() => { if (!replacementSelection.selectedIndices.length) setConfirm('photoOnly'); else void resolveReplacement(true); }} />
               : <PillButton label={hasKey && !pauseReason ? '识别新照片' : '去设置 AI Key'} disabled={replacement.state === 'processing' || (replacement.state === 'retry_wait' && consentMatches && record?.consent_state === 'granted' && !!record.remaining_requests)} busy={busy}
                 onPress={() => { if (hasKey && !pauseReason) setConfirm('retry'); else onAiKey(); }} />}
+            {replacement.foods && !replacement.policy.blocked ? <PillButton label="仅替换照片，保留食物" busy={busy} onPress={() => setConfirm('photoOnly')} /> : null}
             <PillButton label="放弃换图" busy={busy} onPress={() => { void resolveReplacement(false); }} />
           </View> : null}
           {pendingAppend ? <View style={{ gap: 12 }}>
@@ -308,6 +337,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     </ScrollView>
     <Sheet visible={correctionVisible} title="告诉 AI 这是什么" onClose={() => { if (!busy) setCorrectionVisible(false); }} opaque>
       <View style={s.correctionBody}>
+        {photoList.length > 1 ? <View style={s.chips}>{photoList.map((p, i) => <PillButton key={p.id} label={`照片 ${i + 1}${i === currentIndex ? '（已选）' : ''}`} onPress={() => setPhotoIndex(i)} />)}<Text style={note}>只发送选中的这一张照片，预览后确认局部更新。</Text></View> : null}
         <View style={s.chips}>
           {displayFoods?.map((food, index) => <Pressable key={`${food.display_name}-${index}`} accessibilityRole="button"
             accessibilityLabel={`把${food.display_name}带入补充说明`} onPress={() => {
@@ -347,8 +377,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {menuRow('修改日期', () => openEditor('date'))}
         {menuRow('修改餐次', () => openEditor('type'))}
       </> : null}
-      {!missing && photoCount === 1 ? menuRow('换这张', startReplace) : null}
-      {!missing && photoCount > 1 ? <Text style={note}>多张照片的餐暂不支持换图</Text> : null}
+      {!missing ? menuRow('换这张', startReplace) : null}
       {onAppend && !missing ? menuRow('补拍照片', startAppend) : null}
       {menuRow('删除这条记录', () => { setActionError(null); setConfirm('delete'); }, { danger: true })}
     </Sheet>
@@ -361,19 +390,22 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       ]} />
     <ConfirmDialog visible={confirm === 'retry'} title="重新识别这份餐食？" busy={busy} cancelLabel="暂不重试" confirmLabel="重新识别"
       onCancel={() => setConfirm(null)} onConfirm={doRetry}
-      paragraphs={[replacement ? '只发送新换的这张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : record?.idempotency_key?.startsWith(APPEND_PREFIX) ? '只发送新补拍的照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : '仅发送这一餐的 1 张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。', '如果之前的请求已送达但未收到结果，再次发送可能重复收费。', '选「暂不重试」不会保存授权，也不会发出请求。']} />
+      paragraphs={[replacement?.review.mode === 'correction' ? '只发送选中的这一张照片和本次说明给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : replacement ? '只发送新换的这张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : record?.idempotency_key?.startsWith(APPEND_PREFIX) ? '只发送新补拍的照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : '仅发送这一餐的 1 张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。', '如果之前的请求已送达但未收到结果，再次发送可能重复收费。', '选「暂不重试」不会保存授权，也不会发出请求。']} />
     <ConfirmDialog visible={confirm === 'correction'} title="重新识别？" busy={busy} cancelLabel="返回修改" confirmLabel="确认并发送"
       onCancel={() => { setConfirm(null); setCorrectionVisible(true); }} onConfirm={doCorrect}
-      paragraphs={['重新识别会再次向 DeepSeek 发送这张照片，可能产生费用。']} />
+      paragraphs={['只发送选中的这一张照片和本次补充说明给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。']} />
     <Sheet visible={appendSource} title="补拍照片" onClose={() => setAppendSource(false)}>
       <PillButton label="拍照补拍" onPress={() => { setAppendSource(false); onAppend?.('camera'); }} />
       <PillButton label="从相册选择" onPress={() => { setAppendSource(false); onAppend?.('library'); }} />
     </Sheet>
+    <ConfirmDialog visible={confirm === 'photoOnly'} title="仅换照片、保留食物？" busy={busy} cancelLabel="返回预览" confirmLabel="确认仅换照片、保留食物"
+      paragraphs={['食物和营养估算未更新。所有旧食物都会保留，不加入新食物。']} onCancel={() => setConfirm(null)} onConfirm={() => { void resolveReplacement(true, true); }} />
     <ConfirmDialog visible={!!appendConsentJob} title={replaceConsent ? "识别替换照片？" : "识别补拍照片？"} busy={busy} cancelLabel="只保存照片" confirmLabel="同意并识别"
+      input={<TextInput value={taskDescription} onChangeText={setTaskDescription} maxLength={1000} placeholder="本次说明（可选，不沿用整餐说明）" accessibilityLabel="本次照片说明" style={[s.descriptionInput, { color: colors.ink, borderColor: colors.rule }]} />}
       onCancel={() => onDismissAppendConsent?.()} onConfirm={() => {
         if (!appendConsentJob || !onAuthorizeAppend || actionLock.current) return;
         actionLock.current = true; setBusy(true); setActionError(null);
-        void onAuthorizeAppend(appendConsentJob).catch(error => setActionError(error instanceof Error ? error.message : '授权失败，请重试'))
+        void onAuthorizeAppend(appendConsentJob, taskDescription).catch(error => setActionError(error instanceof Error ? error.message : '授权失败，请重试'))
           .finally(() => { actionLock.current = false; setBusy(false); });
       }} paragraphs={[replaceConsent || replacement ? '只发送新换的这张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : '只发送新补拍的照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。', '取消授权只保存照片，不会发送请求。']} />
     <Modal visible={original} animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setOriginal(false)}>

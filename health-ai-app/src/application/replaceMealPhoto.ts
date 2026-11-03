@@ -1,8 +1,10 @@
+import { attributionPolicy } from '../domain/meals/foodAttribution.ts';
+import { loadFoodAttribution } from '../infrastructure/persistence/foodAttributionRepository.ts';
 import type { AppDeps } from './deps.ts';
 import type { SubmitPhotoInput } from './submitPhoto.ts';
 import { persistPhoto } from '../infrastructure/photos/photoStore.ts';
 import { assertMealCanChangePhotos } from '../infrastructure/persistence/appendPhotoRepository.ts';
-import { REPLACE_PREFIX, officialPhoto, resolveReplace } from '../infrastructure/persistence/replacePhotoRepository.ts';
+import { REPLACE_PREFIX, officialPhoto, resolveReplace, replaceReview, type ReplaceSelection } from '../infrastructure/persistence/replacePhotoRepository.ts';
 import { PROMPT_VERSION } from '../infrastructure/deepseek/config.ts';
 
 type Result = { created: boolean; mealId: string; jobId: string };
@@ -32,9 +34,10 @@ async function save(deps: AppDeps, input: SubmitPhotoInput & { mealId: string; t
       }
       await assertMealCanChangePhotos(tx, input.mealId);
       const photos = await tx.getAllAsync<{ id: string }>(`SELECT p.id FROM meal_photos p WHERE p.meal_id=? AND p.status!='deleted' AND ${officialPhoto('p')}`, [input.mealId]);
-      if (photos.length !== 1) throw new Error('多张照片的餐暂不支持换图');
-      if (photos[0]!.id !== input.targetPhotoId) throw new Error('目标照片已变化，请刷新');
+      if (!photos.some(p => p.id === input.targetPhotoId)) throw new Error('目标照片已变化，请刷新');
       const meal = await tx.getFirstAsync<{ revision: number }>('SELECT revision FROM meals WHERE id=?', [input.mealId]);
+      const { origins } = await loadFoodAttribution(tx, input.mealId, meal!.revision);
+      if (attributionPolicy(origins, input.targetPhotoId).blocked) throw new Error('食物归属不明，暂不能替换，请保留原结果');
       const now = deps.now();
       const jobId = deps.newId();
       await tx.runAsync(`INSERT INTO meal_photos (id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at)
@@ -51,12 +54,14 @@ async function save(deps: AppDeps, input: SubmitPhotoInput & { mealId: string; t
   }
 }
 
-export async function resolveMealReplacement(deps: AppDeps, mealId: string, jobId: string, accept: boolean): Promise<void> {
+export async function resolveMealReplacement(deps: AppDeps, mealId: string, jobId: string, accept: boolean, selection?: ReplaceSelection): Promise<void> {
   if (accept) {
+    const job = await deps.db.getFirstAsync<{ result_json: string | null }>('SELECT result_json FROM ai_jobs WHERE id=? AND meal_id=?', [jobId, mealId]);
+    if (replaceReview(job?.result_json ?? null)?.status === 'accepted') return;
     const candidate = await deps.db.getFirstAsync<{ relative_path: string }>('SELECT relative_path FROM meal_photos WHERE id=(SELECT photo_id FROM ai_jobs WHERE id=? AND meal_id=?)', [jobId, mealId]);
     if (candidate && !await deps.files.exists(candidate.relative_path)) throw new Error('候选照片不可用，请放弃后重新换图');
   }
-  const result = await resolveReplace(deps.db, mealId, jobId, accept, deps.now());
+  const result = await resolveReplace(deps.db, mealId, jobId, accept, deps.now(), selection);
   for (const path of result.paths) await deps.files.remove(path).catch(() => undefined);
   if (result.stale && accept) throw new Error('餐食或目标照片已变化，候选已放弃');
 }

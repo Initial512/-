@@ -1,3 +1,5 @@
+import { loadFoodAttribution } from './foodAttributionRepository.ts';
+import type { FoodOrigin } from '../../domain/meals/foodAttribution.ts';
 import { officialPhoto } from './replacePhotoRepository.ts';
 import type { SqlDatabase } from './sqlDatabase.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
@@ -12,9 +14,9 @@ export async function assertMealCanChangePhotos(tx: Pick<SqlDatabase, 'getFirstA
   if (await tx.getFirstAsync("SELECT id FROM ai_jobs WHERE meal_id=? AND state IN ('queued','processing','retry_wait') LIMIT 1", [mealId])) {
     throw new Error('这一餐正在识别，完成后再补拍或修改说明');
   }
-  if (await tx.getFirstAsync(`SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE 'replace_photo:v1:%' AND json_extract(result_json,'$.replace_review.status')='pending' LIMIT 1`, [mealId])) throw new Error('请先确认或放弃待确认替换照片，再补拍或修改说明');
+  if (await tx.getFirstAsync(`SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE 'replace_photo:v1:%' AND json_extract(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.replace_review.status')='pending' LIMIT 1`, [mealId])) throw new Error('请先确认或放弃待确认替换照片，再补拍或修改说明');
   if (await tx.getFirstAsync(`SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE 'append_photo:v1:%'
-    AND state='completed' AND json_extract(result_json,'$.append_review.status')='pending' LIMIT 1`, [mealId])) {
+    AND state='completed' AND json_extract(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.append_review.status')='pending' LIMIT 1`, [mealId])) {
     throw new Error('请先确认或放弃待确认新增食物，再补拍或修改说明');
   }
 }
@@ -25,7 +27,7 @@ export async function listMealPhotos(db: SqlDatabase, mealId: string): Promise<M
 export async function pendingAppend(db: SqlDatabase, mealId: string) {
   const row = await db.getFirstAsync<{ id: string; result_json: string }>(`SELECT id,result_json FROM ai_jobs WHERE meal_id=?
     AND idempotency_key LIKE 'append_photo:v1:%' AND state='completed'
-    AND json_extract(result_json,'$.append_review.status')='pending' LIMIT 1`, [mealId]);
+    AND json_extract(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.append_review.status')='pending' LIMIT 1`, [mealId]);
   if (!row) return null;
   const parsed = parseFoodRecognition(row.result_json);
   return parsed.ok ? { jobId: row.id, foods: parsed.value.food_items } : null;
@@ -47,6 +49,11 @@ export async function resolveAppend(db: SqlDatabase, mealId: string, jobId: stri
     result.append_review = { ...review, status: indices.length ? 'accepted' : 'discarded', selectedIndices: indices };
     if (indices.length) {
       const next = row.revision + 1;
+      const { foods, origins } = await loadFoodAttribution(tx, mealId, row.revision);
+      const nextOrigins: Record<string, FoodOrigin> = Object.fromEntries(foods.map(f => [`${jobId}:copy:${f.id}`, origins[f.id]!]));
+      const job = await tx.getFirstAsync<{ photo_id: string }>('SELECT photo_id FROM ai_jobs WHERE id=?', [jobId]);
+      for (const i of indices) nextOrigins[`${jobId}:${i}`] = { sourcePhotoId: job!.photo_id, sourceJobId: jobId, candidateIndex: i, attribution: 'user_confirmed' };
+      result.append_review.attributionSnapshot = { version: 1, baseRevision: row.revision, appliedRevision: next, origins: nextOrigins };
       await tx.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at)
         SELECT ? || ':copy:' || id,meal_id,?,display_name,'active',kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,?
         FROM food_items WHERE meal_id=? AND meal_revision=? AND status='active'`, [jobId, next, now, mealId, row.revision]);

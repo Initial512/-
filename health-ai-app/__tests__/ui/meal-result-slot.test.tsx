@@ -283,7 +283,7 @@ test('pending candidates start unchecked, confirm only selected items, discard p
 });
 
 test('append consent copy sends only new photo; cancel only dismisses and confirms exact new job', async () => {
-  const onAuthorizeAppend = jest.fn(async (_id: string) => {});
+  const onAuthorizeAppend = jest.fn(async (_id: string, _description?: string) => {});
   const onDismissAppendConsent = jest.fn();
   await render(<Providers><MealResultScreen {...props({ appendConsentJob: 'new-job', onAuthorizeAppend, onDismissAppendConsent })} /></Providers>);
   expect(screen.getByText(/只发送新补拍的照片给 DeepSeek/)).toBeTruthy();
@@ -291,7 +291,7 @@ test('append consent copy sends only new photo; cancel only dismisses and confir
   expect(onDismissAppendConsent).toHaveBeenCalledTimes(1);
   expect(onAuthorizeAppend).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByRole('button', { name: '同意并识别' }));
-  await waitFor(() => expect(onAuthorizeAppend).toHaveBeenCalledWith('new-job'));
+  await waitFor(() => expect(onAuthorizeAppend).toHaveBeenCalledWith('new-job', ''));
 });
 
 test('detail replace entry passes the current official photo id without completing or retrying the meal', async () => {
@@ -303,28 +303,27 @@ test('detail replace entry passes the current official photo id without completi
   expect(p.onRetry).not.toHaveBeenCalled(); expect(p.onComplete).not.toHaveBeenCalled();
 });
 
-test('multi-photo menu hides replacement and explains unsupported operation', async () => {
+test('multi-photo menu offers replacement for the selected photo', async () => {
   const p = props({ presentation: 'detail', photoCount: 2 });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
-  expect(screen.queryByRole('button', { name: '换这张' })).toBeNull();
-  expect(screen.getByText('多张照片的餐暂不支持换图')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '换这张' })).toBeTruthy();
   expect(p.onRetake).not.toHaveBeenCalled();
 });
 
 test('replacement consent names only new photo; cancel never authorizes, confirm authorizes exact job', async () => {
-  const onAuthorizeAppend = jest.fn(async (_id: string) => {}); const onDismissAppendConsent = jest.fn();
+  const onAuthorizeAppend = jest.fn(async (_id: string, _description?: string) => {}); const onDismissAppendConsent = jest.fn();
   await render(<Providers><MealResultScreen {...props({ replaceConsent: true, appendConsentJob: 'replacement-job', onAuthorizeAppend, onDismissAppendConsent })} /></Providers>);
   expect(screen.getByText(/只发送新换的这张照片/)).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '只保存照片' }));
   expect(onAuthorizeAppend).not.toHaveBeenCalled(); expect(onDismissAppendConsent).toHaveBeenCalledTimes(1);
   await fireEvent.press(screen.getByRole('button', { name: '同意并识别' }));
-  await waitFor(() => expect(onAuthorizeAppend).toHaveBeenCalledWith('replacement-job'));
+  await waitFor(() => expect(onAuthorizeAppend).toHaveBeenCalledWith('replacement-job', ''));
 });
 
-const replacement = { jobId: 'new', path: 'photos/new.jpg', uri: 'file:///new.jpg', state: 'queued', error: null, foods: null };
+const replacement = { review: { status: 'pending' as const, baseRevision: 1, targetPhotoId: 'current' }, oldFoods: [], policy: { hasUnknown: false, blocked: false, photoOnly: false, defaultRemovedIds: [] }, jobId: 'new', path: 'photos/new.jpg', uri: 'file:///new.jpg', state: 'queued', error: null, foods: null };
 test('unapproved candidate keeps original display, can request new-photo consent later or discard', async () => {
-  const onResolveReplace = jest.fn(async (_accept: boolean) => {}); const onRetry = jest.fn(async () => {});
+  const onResolveReplace = jest.fn(async (_accept: boolean, _selection?: import('../../src/infrastructure/persistence/replacePhotoRepository.ts').ReplaceSelection) => {}); const onRetry = jest.fn(async () => {});
   await render(<Providers><MealResultScreen {...props({ record, replacement, onResolveReplace, onRetry })} /></Providers>);
   expect(screen.getByLabelText('本机餐食照片').props.source.uri).toBe('file:///test.jpg');
   expect(screen.getByLabelText('候选替换照片').props.source.uri).toBe('file:///new.jpg');
@@ -337,12 +336,12 @@ test('unapproved candidate keeps original display, can request new-photo consent
 });
 
 test('successful replacement preview confirms entire food list explicitly', async () => {
-  const onResolveReplace = jest.fn(async (_accept: boolean) => {});
+  const onResolveReplace = jest.fn(async (_accept: boolean, _selection?: import('../../src/infrastructure/persistence/replacePhotoRepository.ts').ReplaceSelection) => {});
   const foods = [{ display_name: '鸡蛋', kcal: 80, protein_g: 6, fat_g: 5, carbs_g: 1, visual_evidence: '鸡蛋', estimated_portion_g: 50, portion_lower_g: 40, portion_upper_g: 60, preparation: '熟制', possible_hidden_ingredients: [], needs_user_confirmation: false }];
   await render(<Providers><MealResultScreen {...props({ replacement: { ...replacement, state: 'completed', foods }, onResolveReplace })} /></Providers>);
   expect(screen.getByText('鸡蛋 · 80 kcal')).toBeTruthy(); expect(onResolveReplace).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByRole('button', { name: '确认替换' }));
-  await waitFor(() => expect(onResolveReplace).toHaveBeenCalledWith(true));
+  await waitFor(() => expect(onResolveReplace).toHaveBeenCalledWith(true, { selectedIndices: [0], removedFoodIds: [] }));
 });
 
 test('replacement candidate blocks append and correction entries', async () => {
@@ -350,4 +349,29 @@ test('replacement candidate blocks append and correction entries', async () => {
   await render(<Providers><MealResultScreen {...props({ replacement, onAppend })} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '补拍照片' }));
   expect(screen.getByRole('alert')).toHaveTextContent(/请先确认或放弃待确认替换照片/); expect(onAppend).not.toHaveBeenCalled();
+});
+
+test('replacement old/new checkboxes show delta; empty selection waits for explicit confirmation and keeps foods', async () => {
+  const onResolveReplace = jest.fn(async (_accept: boolean, _selection?: import('../../src/infrastructure/persistence/replacePhotoRepository.ts').ReplaceSelection) => {});
+  const food = { display_name: '鸡蛋', kcal: 80, protein_g: 6, fat_g: 5, carbs_g: 1, visual_evidence: '鸡蛋', estimated_portion_g: 50, portion_lower_g: 40, portion_upper_g: 60, preparation: '熟制', possible_hidden_ingredients: [], needs_user_confirmation: false };
+  const preview = { ...replacement, state: 'completed', foods: [food], oldFoods: [{ id: 'old', meal_revision: 1, display_name: '米饭', kcal_est: 195, protein_g: 4, fat_g: 0.4, carbs_g: 42, status: 'active' }], policy: { ...replacement.policy, hasUnknown: true } };
+  await render(<Providers><MealResultScreen {...props({ replacement: preview, onResolveReplace })} /></Providers>);
+  expect(screen.getByText(/无法确定部分食物来自哪张照片/)).toBeTruthy();
+  expect(screen.getByRole('checkbox', { name: '移除米饭，195 kcal' }).props.accessibilityState.checked).toBe(false);
+  await fireEvent.press(screen.getByRole('checkbox', { name: '移除米饭，195 kcal' }));
+  expect(screen.getByText('确认后 1 项食物；热量变化 -115 kcal')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('checkbox', { name: '加入鸡蛋，80 kcal' }));
+  await fireEvent.press(screen.getByRole('button', { name: '确认替换' }));
+  expect(onResolveReplace).not.toHaveBeenCalled();
+  expect(screen.getByText(/食物和营养估算未更新/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '确认仅换照片、保留食物' }));
+  await waitFor(() => expect(onResolveReplace).toHaveBeenCalledWith(true, { removedFoodIds: [], selectedIndices: [], confirmPhotoOnly: true }));
+});
+
+test('replacement fee dialog accepts optional hint for only this task', async () => {
+  const onAuthorizeAppend = jest.fn(async (_id: string, _hint?: string) => {});
+  await render(<Providers><MealResultScreen {...props({ replaceConsent: true, appendConsentJob: 'new-hint', onAuthorizeAppend })} /></Providers>);
+  await fireEvent.changeText(screen.getByLabelText('本次照片说明'), '这一张是鸡蛋');
+  await fireEvent.press(screen.getByRole('button', { name: '同意并识别' }));
+  await waitFor(() => expect(onAuthorizeAppend).toHaveBeenCalledWith('new-hint', '这一张是鸡蛋'));
 });

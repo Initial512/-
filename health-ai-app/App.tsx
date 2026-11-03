@@ -46,7 +46,7 @@ import { logger } from './src/infrastructure/logging/logger.ts';
 import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
 import { loadPlanningState, type PlanningState } from './src/infrastructure/persistence/healthRepository.ts';
 import {
-  authorizeJobs, getKeyPauseReason, countMealPhotos, countMeals, findMealRecord, queueMealCorrection, setMealType, updateMealDate, type MealListRow,
+  authorizeJobs, getKeyPauseReason, countMealPhotos, countMeals, findMealRecord, queueMealCorrection, setPhotoTaskDescription, setMealType, updateMealDate, type MealListRow,
 } from './src/infrastructure/persistence/mealRepository.ts';
 
 import type { DashboardState } from './src/features/dashboard/dashboardState.ts';
@@ -406,9 +406,9 @@ function AppContent() {
       const path = d?.meal?.photoPath ?? (d?.record?.photo_status === 'local_saved' ? d.record.relative_path : null);
       screen = <MealResultScreen photos={d?.photos.map(p => ({ id: p.id, uri: deps.files.toUri(p.relative_path), available: p.status === 'local_saved' }))}
         replacement={d?.replacement ? { ...d.replacement, uri: deps.files.toUri(d.replacement.path) } : null}
-        onResolveReplace={async (accept) => {
+        onResolveReplace={async (accept, selection) => {
           if (!d?.replacement) return;
-          try { await resolveMealReplacement(deps, route.mealId, d.replacement.jobId, accept); }
+          try { await resolveMealReplacement(deps, route.mealId, d.replacement.jobId, accept, selection); }
           finally { await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]); }
         }}
         pendingAppend={d?.pendingAppend} onResolveAppend={async (jobId, indices) => {
@@ -416,10 +416,11 @@ function AppContent() {
           await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
         }} onAppend={(source) => { void pick(source, 'home', false, route.mealId); }}
         replaceConsent={replaceConsent} appendConsentJob={appendConsentJob} onDismissAppendConsent={() => setAppendConsentJob(null)}
-        onAuthorizeAppend={async (jobId) => {
+        onAuthorizeAppend={async (jobId, description) => {
           await withKeyGate(async () => {
             const instance = await deps.keys.verifiedInstance();
             if (!instance || await getKeyPauseReason(deps.db)) throw new Error('请先重新测试或恢复 AI Key，照片已保存但未授权');
+            await setPhotoTaskDescription(deps.db, jobId, description ?? '', deps.now());
             await authorizeJobs(deps.db, [jobId], instance, deps.now(), 'manual');
           });
           setAppendConsentJob(null); await refresh(deps); void runQueue(deps, 'manual');
@@ -464,12 +465,12 @@ function AppContent() {
           await refresh(deps);
           if (requeued) void runQueue(deps, 'manual');
         }}
-        onCorrect={async (description) => {
+        onCorrect={async (description, targetPhotoId) => {
           if (running) throw new Error('正在识别，请稍后再试');
           await withKeyGate(async () => {
             const instance = await deps.keys.verifiedInstance();
             if (!instance) throw new Error('请先在「我的」配置并验证 AI Key');
-            await queueMealCorrection(deps.db, { mealId: route.mealId, jobId: deps.newId(), description,
+            await queueMealCorrection(deps.db, { mealId: route.mealId, jobId: deps.newId(), description, targetPhotoId,
               promptVersion: PROMPT_VERSION, now: deps.now(), keyInstanceId: instance });
           });
           await refresh(deps);
