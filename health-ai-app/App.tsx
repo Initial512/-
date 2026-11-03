@@ -404,8 +404,8 @@ function AppContent() {
       hasKey={keyState.hasKey} verified={keyState.kind === 'verified' && !keyState.pauseReason} message={submitMsg}
       onCapture={(asset) => acceptPhoto(asset, 'camera', cameraFrom)} onLibrary={() => {void pick('library', cameraFrom);}}
       onClose={() => {if (!submissionLock.current) {setCameraFrom(null); setCameraPhoto(null); setPending(null); setSubmitMsg(null);}}}
-      onRetake={() => {setPending(null); setCameraPhoto(null); setSubmitMsg(null); setCameraStage('capture'); if (cameraSource === 'library') void pick('library', cameraFrom);}}
-      onSave={() => {void save(1);}} onRecognize={() => {void save(1, true);}}
+      onCancelReview={() => {setPending(null); setCameraPhoto(null); setSubmitMsg(null); setCameraSource('camera'); setCameraStage('capture');}}
+      onRecognize={() => {void save(1, true);}}
       onAiKey={() => {setCameraFrom(null); setCameraPhoto(null); setPending(null); push({name:'aiKey'});}} /> : null}
   </BackProvider>;
 }
