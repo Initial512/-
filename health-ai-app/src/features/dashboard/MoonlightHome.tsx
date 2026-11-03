@@ -10,7 +10,7 @@ import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { describeMealStatus, NO_RECOGNITION } from '../meals/mealStatus.ts';
 import type { DashboardState } from './dashboardState.ts';
 
-import { mealCalories, nutrientBalance } from '../records/dietPresentation.ts';
+import { calorieOverCopy, mealCalories, nutrientBalance } from '../records/dietPresentation.ts';
 
 import { MealPhotoPlaceholder } from '../../ui/oura/MealPhotoPlaceholder.tsx';
 import { MealThumbnail } from '../../ui/oura/MealThumbnail.tsx';
@@ -28,6 +28,7 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
   const inset = useSafeAreaInsets();
   const data = state.kind === 'ready' && state.data.statisticsDate === homeDate ? state.data : null;
   const calories = nutrientBalance(data?.total?.kcal, data?.target?.kcal, 'kcal', !!data?.incompleteCount);
+  const calorieCopy = calories.over ? calorieOverCopy(calories.amount ?? 0, homeDate === today) : null;
   const periods = mealCalories(data?.meals ?? []);
   const maxMealKcal = Math.max(1, ...periods.map(p => p.kcal ?? 0));
   return <MoonlightScene><View style={s.root}><BackgroundWash />
@@ -48,9 +49,9 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
           <Card style={s.summary}>
             <View style={s.energyRow}>
               <View style={s.flex}>
-                <Text style={s.ringLabel}>{calories.over ? '已超出' : '还可以吃'}</Text>
-                {state.kind === 'loading' ? <ActivityIndicator color={ink} /> : <NumberText style={[s.ringValue, calories.over && { color: colors.calorie }]} value={data?.remaining == null ? null : Math.abs(data.remaining)}><Text style={s.ringUnit}> kcal</Text></NumberText>}
-                <Text style={s.ringHint}>{state.kind === 'error' ? '本机数据读取失败' : !data?.target ? '设置并确认营养目标后查看剩余' : data.incompleteCount ? '有记录可重新识别，暂不计算剩余' : `参考目标 ${Math.round(data.target.kcal)} kcal · 已摄入 ${Math.round(data.total?.kcal ?? 0)}`}</Text>
+                <Text style={s.ringLabel}>{calorieCopy?.label ?? '还可以吃'}</Text>
+                {state.kind === 'loading' ? <ActivityIndicator color={ink} /> : <NumberText style={[s.ringValue, calorieCopy?.exceeded && { color: colors.protein }]} value={calorieCopy?.amount ?? (data?.remaining == null ? null : Math.abs(data.remaining))}><Text style={s.ringUnit}> kcal</Text></NumberText>}
+                <Text style={s.ringHint}>{state.kind === 'error' ? '本机数据读取失败' : !data?.target ? '设置并确认营养目标后查看剩余' : data.incompleteCount ? '有记录可重新识别，暂不计算剩余' : `${calorieCopy ? `${calorieCopy.hint}\n` : ''}参考目标 ${Math.round(data.target.kcal)} kcal · 已摄入 ${Math.round(data.total?.kcal ?? 0)}`}</Text>
               </View>
             </View>
             <EnergyBar value={data?.remaining == null ? null : progress(data.total?.kcal ?? null, data.target?.kcal)} />

@@ -30,7 +30,7 @@ export function DietSummary({ data, hour }: { data: DashboardData; hour: number 
     </View>
     <View style={s.macros}>{macros.map(m => {
       const balance = nutrientBalance(data.total?.[m.key], data.target?.[m.key], 'g', !!data.incompleteCount);
-      return <View key={m.key} style={s.macro}><View style={s.macroHeading}><ScoreRing size={25} strokeWidth={5} color={balance.over ? colors.calorie : m.color} value={balance.progress} /><Text style={s.label}>{m.label}</Text></View><Text style={[s.remaining, balance.over && { color: colors.calorie }]}>{balance.text}</Text></View>;
+      return <View key={m.key} style={s.macro}><View style={s.macroHeading}><ScoreRing size={25} strokeWidth={5} color={balance.over ? colors.protein : m.color} value={balance.progress} /><Text style={s.label}>{m.label}</Text></View><Text style={[s.remaining, balance.over && { color: colors.protein }]}>{balance.text}</Text></View>;
     })}</View>
     <View style={s.insight}>
       <Text style={s.insightHeading}>今日小结</Text>

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { aggregateDashboard, zeroNutrients, type DashboardMeal } from '../src/domain/dashboard/dashboard.ts';
-import { nutrientBalance, dietInsight, mealCalories } from '../src/features/records/dietPresentation.ts';
+import { calorieOverCopy, nutrientBalance, dietInsight, mealCalories } from '../src/features/records/dietPresentation.ts';
 const target = { kcal: 2020, protein: 101, fat: 67.3, carbs: 252.5, methodVersion: 'test' };
 const meal = (hour = 12, overrides: Partial<DashboardMeal> = {}): DashboardMeal => ({ id: String(hour), capturedAt: Date.UTC(2026, 10, 2, hour - 8), tzOffset: 480, mealType: null, status: 'completed', names: [], photoPath: null, nutrition: { kcal: 1564, low: 1400, high: 1700, protein: 104.5, fat: 57, carbs: 159.2 }, incomplete: false, ...overrides });
 const data = () => aggregateDashboard('2026-11-02', [meal()], target);
@@ -32,11 +32,33 @@ test('insight prioritizes calories, then over macros, and uses explicit time inp
   assert.match(dietInsight(data(), null), /下一餐/);
   assert.match(dietInsight(data(), 18), /下一餐/);
   const d = data(); d.total!.kcal = 2120;
-  assert.match(dietInsight(d, 15), /^热量已超出 100 kcal/);
+  assert.equal(dietInsight(d, 15), '比目标多 100 kcal，在合理范围内');
   for (const key of ['fat', 'carbs'] as const) {
     const d = data(); d.total!.protein = 90; d.total![key] = target[key] + 10;
     assert.match(dietInsight(d, 12), /已超出 10.0g/);
   }
+});
+
+for (const [over, amount, exceeded] of [[0.4, 0, false], [100, 100, false], [100.4, 100, true], [101, 101, true], [250.6, 251, true]] as const) {
+  for (const isToday of [true, false]) {
+    test(`calorie copy uses raw boundary and rounded amount: ${over}, today=${isToday}`, () => {
+      const hint = exceeded
+        ? isToday ? `今天多吃了 ${amount} kcal，明天清淡点就好` : `这天多吃了 ${amount} kcal，偶尔一次没关系`
+        : amount === 0 ? '刚好达到目标' : `比目标多 ${amount} kcal，在合理范围内`;
+      assert.deepEqual(calorieOverCopy(over, isToday), { amount, exceeded, label: exceeded ? '多吃了' : '基本达标', hint });
+      const d = data();
+      d.total!.kcal = target.kcal + over;
+      const before = JSON.stringify(d);
+      assert.equal(dietInsight(d, isToday ? 0 : null), hint);
+      assert.equal(JSON.stringify(d), before);
+      assert.doesNotMatch(hint, /<1|超出/);
+    });
+  }
+}
+
+test('calorie copy leaves non-positive and invalid differences unchanged and defaults to today', () => {
+  for (const over of [0, -0.4, -100, NaN, Infinity, -Infinity]) assert.equal(calorieOverCopy(over), null);
+  assert.equal(calorieOverCopy(250.6)?.hint, '今天多吃了 251 kcal，明天清淡点就好');
 });
 test('insight covers reached goals, remaining and zero intake without mutating input', () => {
   const d = data(); d.total!.protein = 101;
