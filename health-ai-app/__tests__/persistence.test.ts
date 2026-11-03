@@ -5,6 +5,9 @@ import { describe, test } from 'node:test';
 import { MIGRATIONS, migrate } from '../src/infrastructure/persistence/migrations.ts';
 import {
   claimNextJob,
+  setMealType,
+  findMealRecord,
+  listActiveMeals,
   authorizeJobs,
   createMealWithPhotoAndJob,
   recoverInterruptedJobs,
@@ -140,4 +143,27 @@ describe('SQLite 迁移与约束（node:sqlite 实际执行同一套 SQL）', ()
       tmp.cleanup();
     }
   });
+});
+
+
+test('setMealType changes only meal_type and updated_at, preserves related rows, and rejects deleted meals', async () => {
+  const tmp = makeTempDir('meal-slot-');
+  const { db, close } = await openNodeDb(join(tmp.dir, 'a.sqlite'));
+  try {
+    await createMealWithPhotoAndJob(db, input({ consent: { keyInstanceId: 'test-instance', source: 'new_photo', allowedRequests: 3 } }));
+    const before = await db.getFirstAsync<Record<string, unknown>>('SELECT * FROM meals WHERE id=?', ['meal-1']);
+    const related = async () => Promise.all(['ai_jobs', 'meal_photos', 'food_items', 'job_cost_consents'].map(t => db.getAllAsync(`SELECT * FROM ${t}`)));
+    const relatedBefore = await related();
+    await setMealType(db, 'meal-1', '晚餐', 2000);
+    const after = await db.getFirstAsync<Record<string, unknown>>('SELECT * FROM meals WHERE id=?', ['meal-1']);
+    assert.deepEqual({ ...after }, { ...before, meal_type: '晚餐', updated_at: 2000 });
+    assert.deepEqual(await related(), relatedBefore);
+    assert.equal((await findMealRecord(db, 'meal-1'))?.meal_type, '晚餐');
+    assert.equal((await listActiveMeals(db))[0]?.meal_type, '晚餐');
+    assert.equal((await findMealRecord(db, 'meal-1'))?.local_tz_offset_min, 480);
+    await db.runAsync('UPDATE meals SET deleted_at=3000 WHERE id=?', ['meal-1']);
+    await assert.rejects(setMealType(db, 'meal-1', '早餐', 4000), /记录不可用/);
+    assert.equal((await db.getFirstAsync<{ meal_type: string }>('SELECT meal_type FROM meals'))?.meal_type, '晚餐');
+    await assert.rejects(setMealType(db, 'missing', '早餐', 4000), /记录不可用/);
+  } finally { close(); tmp.cleanup(); }
 });

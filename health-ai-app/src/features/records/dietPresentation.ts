@@ -2,7 +2,7 @@
 import type { DashboardData, DashboardMeal } from '../../domain/dashboard/dashboard.ts';
 import { progress } from '../../domain/dashboard/dashboard.ts';
 import { formatClock } from '../../domain/time/display.ts';
-import { mealPeriod } from './recordsModel.ts';
+import { periodOf } from './recordsModel.ts';
 
 export function nutrientBalance(value: number | null | undefined, target: number | null | undefined, unit: 'g' | 'kcal', incomplete = false) {
   if (incomplete || value == null || !Number.isFinite(value) || value < 0 || target == null || !Number.isFinite(target) || target <= 0) {
@@ -17,7 +17,7 @@ export function nutrientBalance(value: number | null | undefined, target: number
 
 export function mealCalories(meals: DashboardMeal[]) {
   return (['早餐', '午餐', '晚餐', '加餐'] as const).map(label => {
-    const rows = meals.filter(m => mealPeriod(formatClock(m.capturedAt, m.tzOffset)) === label);
+    const rows = meals.filter(m => periodOf(m.mealType, formatClock(m.capturedAt, m.tzOffset)) === label);
     const known = rows.filter(m => m.nutrition !== null);
     return { label, kcal: rows.length && known.length !== rows.length ? null : known.reduce((sum, m) => sum + m.nutrition!.kcal, 0) };
   });

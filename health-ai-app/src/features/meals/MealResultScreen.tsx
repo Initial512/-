@@ -4,7 +4,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DashboardMeal } from '../../domain/dashboard/dashboard.ts';
 import type { MealListRow } from '../../infrastructure/persistence/mealRepository.ts';
 import { summarizeRecognition } from '../../infrastructure/deepseek/foodRecognition.ts';
-import { formatDateTime } from '../../domain/time/display.ts';
+import { formatClock, formatDateTime } from '../../domain/time/display.ts';
+import { periodOf, type mealPeriod } from '../records/recordsModel.ts';
 import { currentTzOffsetMinutes } from '../../domain/time/statisticsDate.ts';
 import { SurfaceIconButton, Surface } from '../../ui/moonlight/Surface.tsx';
 import { NumberText } from '../../ui/oura/Texture.tsx';
@@ -17,16 +18,17 @@ import { describeMealStatus, suggestsRetake } from './mealStatus.ts';
 import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } from './presentation.ts';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
-export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri, photoCount, consentMatches, onBack, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, presentation = 'detail' }: {
+export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, presentation = 'detail' }: {
   presentation?: 'result' | 'detail';
   meal: DashboardMeal | null; record: MealListRow | null; refreshingError: boolean; hasKey: boolean | null; pauseReason: string | null; running: boolean;
   photoUri: string | null; photoCount: number; consentMatches: boolean; onBack: () => void; onRetry: () => Promise<void>; onRetake: () => void;
+  onComplete: (slot: ReturnType<typeof mealPeriod>) => Promise<void>;
   onAiKey: () => void; onConfirmDelete: () => Promise<boolean>; onCorrect: (description: string) => Promise<void>;
 }) {
   const { colors, reduceMotion } = useMoonlight();
   const inset = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
-  const [sources, setSources] = useState(false);
+  const [selectedSlot, setSelectedSlot] = useState<ReturnType<typeof mealPeriod> | null>(null);
   const [original, setOriginal] = useState(false);
   const [menu, setMenu] = useState(false);
   const [confirm, setConfirm] = useState<'delete' | 'retry' | 'correction' | null>(null);
@@ -54,10 +56,16 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const processing = view.kind === 'processing';
   const jobInFlight = ['queued', 'processing', 'retry_wait'].includes(meal?.jobState ?? record?.job_state ?? '');
   const capturedAt = meal?.capturedAt ?? record?.captured_at_utc ?? null;
-  const tz = meal?.tzOffset ?? currentTzOffsetMinutes();
+  const tz = meal?.tzOffset ?? record?.local_tz_offset_min ?? currentTzOffsetMinutes();
+  const slot = selectedSlot ?? periodOf(meal?.mealType ?? record?.meal_type, capturedAt === null ? '' : formatClock(capturedAt, tz));
   const when = capturedAt ? formatDateTime(capturedAt, tz) : '';
   const body = { color: colors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 };
   const note = { color: colors.muted, fontSize: 14, lineHeight: 22, flexShrink: 1 };
+  const doComplete = () => {
+    if (busy) return;
+    setBusy(true); setActionError(null);
+    void onComplete(slot).catch(() => setActionError('餐次保存失败，请重试。')).finally(() => setBusy(false));
+  };
   const doRetry = () => {
     if (busy || running) return;
     setBusy(true); setActionError(null);
@@ -79,7 +87,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     void onConfirmDelete().then((ok) => { if (!ok) setActionError('删除没有完成，请重试。'); setConfirm(null); }).finally(() => setBusy(false));
   };
   const menuRow = (label: string, run: () => void, opts: { danger?: boolean } = {}) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label}
-    onPress={() => { setMenu(false); setTimeout(run, reduceMotion ? 0 : 240); }} style={({ pressed }) => [s.sourceRow, { backgroundColor: pressed ? colors.pressed : 'transparent', borderColor: colors.rule }]}>
+    onPress={() => { setMenu(false); setTimeout(run, reduceMotion ? 0 : 240); }} style={({ pressed }) => [s.menuRow, { backgroundColor: pressed ? colors.pressed : 'transparent', borderColor: colors.rule }]}>
     {opts.danger ? <Icon name="trash" color={colors.error} size={20} /> : null}
     <View style={{ flex: 1 }}><Text style={[body, opts.danger && { color: colors.error }]}>{label}</Text></View>
     <Icon name="chevron" color={opts.danger ? colors.error : colors.ink} />
@@ -93,7 +101,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       run: action === 'retry' ? () => setConfirm('retry') : action === 'retake' ? onRetake : onAiKey }
     : view.kind === 'no_key' || view.kind === 'paused' ? { icon: 'key' as const, label: '去设置 AI Key', text: '去设置', run: onAiKey }
       : retake ? { icon: 'camera' as const, label: '重新拍摄餐食照片，会新建一条记录', text: '重拍', run: onRetake }
-        : { icon: processing ? 'home' as const : 'check' as const, label: '完成查看并返回', text: null, run: onBack };
+        : { icon: processing ? 'home' as const : 'check' as const, label: '完成查看并返回', text: null, run: presentation === 'result' ? doComplete : onBack };
   return <View style={{ flex: 1, backgroundColor: colors.background }}>
     <ScrollView importantForAccessibility={menu || original || confirm ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingTop: inset.top + 12, minHeight: height, paddingBottom: inset.bottom + 16 }} keyboardShouldPersistTaps="handled">
       <View style={s.top}>
@@ -150,17 +158,19 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
               : record.remaining_requests === 0 ? '已用完允许的请求次数，请重新确认。' : '已确认费用，等待符合条件时识别。'}</Text> : null}
           {when ? <Text style={note}>{when}</Text> : null}
           {actionError ? <Text accessibilityRole="alert" style={[note, { color: colors.error }]}>{actionError}</Text> : null}
-          <Pressable accessibilityRole="button" accessibilityLabel="查看来源与估算依据" accessibilityState={{ expanded: sources }}
-            onPress={() => setSources(v => !v)} style={[s.sourceRow, { borderColor: colors.rule }]}>
-            <Text style={[body, { flex: 1 }]}>来源与估算依据</Text><Icon name="chevron" color={colors.ink} />
-          </Pressable>
-          {sources ? <View style={s.details}>
-            {recognition?.uncertainty_notes.map((text, i) => <Text key={i} style={note}>{text}</Text>)}
-            {recognition?.unreliable_image ? <Text style={note}>图片暂不足以支持可靠估算。</Text> : null}
+          {presentation === 'result' ? <View style={{ gap: 10 }}>
+            <Text style={[body, { fontWeight: '700' }]}>餐次</Text>
+            <View style={s.chips}>
+              {(['早餐', '午餐', '晚餐', '加餐'] as const).map(period => <Pressable key={period} accessibilityRole="button" accessibilityLabel={period}
+                accessibilityState={{ selected: period === slot, disabled: busy }} disabled={busy} onPress={() => setSelectedSlot(period)}
+                style={[s.slotChip, { backgroundColor: period === slot ? colors.ink : colors.tint }]}>
+                <Text style={{ color: period === slot ? '#FFFFFF' : colors.ink, fontSize: 16, fontWeight: '600' }}>{period}</Text>
+              </Pressable>)}
+            </View>
           </View> : null}
         </View>
         <View style={s.actions}>
-          <Pressable testID="result-action" accessibilityRole="button" accessibilityLabel={primary.text ? primary.label : presentation === 'result' ? '完成记录' : '完成查看'} accessibilityHint={primary.text ? undefined : '仅返回，不确认摄入'}
+          <Pressable testID="result-action" accessibilityRole="button" accessibilityLabel={primary.text ? primary.label : presentation === 'result' ? '完成记录' : '完成查看'} accessibilityHint={primary.text ? undefined : presentation === 'result' ? '保存餐次并返回' : '仅返回，不确认摄入'}
             accessibilityState={{ disabled: busy || (failed && action === 'retry' && running) }} disabled={busy || (failed && action === 'retry' && running)} onPress={primary.run}
             style={({ pressed }) => [s.actionButton, s.primaryAction, { opacity: busy || (failed && action === 'retry' && running) ? 0.45 : pressed ? 0.7 : 1 }]}>
             <Icon name={primary.icon} size={24} color="#FFFFFF" /><Text style={s.primaryActionText}>{primary.text ?? (presentation === 'result' ? '完成记录' : '完成查看')}</Text>
@@ -229,8 +239,9 @@ const s = StyleSheet.create({
   nutrients: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: orea.border, paddingTop: 18, gap: 10 }, nutrient: { flex: 1, gap: 6 }, nutrientDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: orea.border, paddingLeft: 12 },
   nutrientLabel: { flexDirection: 'row', gap: 5, alignItems: 'center' }, nutrientDot: { width: 7, height: 7, borderRadius: 4 }, nutrientValue: { fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'] }, nutrientUnit: { fontSize: 10.35, fontWeight: '600', fontFamily: 'System', letterSpacing: 0 },
   center: { textAlign: 'center' }, actions: { flexDirection: 'row', gap: 12 }, actionButton: { flex: 1, minHeight: 48, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 8, paddingVertical: 10 }, primaryAction: { backgroundColor: orea.text }, primaryActionText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600', flexShrink: 1 },
-  details: { gap: 16 }, food: { gap: 4, paddingBottom: 12, borderBottomWidth: 1 }, sourceRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, gap: 8 },
+  details: { gap: 16 }, food: { gap: 4, paddingBottom: 12, borderBottomWidth: 1 }, menuRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, gap: 8 },
   correctionLink: { flexDirection: 'row', minHeight: 40, alignItems: 'center', gap: 6, alignSelf: 'flex-start' }, correctionText: { color: orea.action, fontSize: 14, textDecorationLine: 'underline', textDecorationColor: orea.action },
+  slotChip: { minHeight: 44, minWidth: 48, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
   correctionBody: { gap: 16 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, foodChip: { minHeight: 36, justifyContent: 'center', borderWidth: 1, borderRadius: 18, paddingHorizontal: 14 },
   descriptionInput: { minHeight: 116, borderWidth: 1, borderRadius: 16, backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, lineHeight: 24 },
 });

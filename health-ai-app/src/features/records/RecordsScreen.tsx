@@ -13,7 +13,7 @@ import { colors as orea, Card } from '../../ui/oura/index.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { BACKFILL_TIMES, clampBackfillDate, type BackfillSlot } from './albumBackfill.ts';
-import { buildRecordRows, pendingRows, mealPeriod } from './recordsModel.ts';
+import { buildRecordRows, pendingRows, periodOf } from './recordsModel.ts';
 
 /** R1 饮食记录整页 + R2 选日期（W1-06）。按统计日列出；以后的日期不能点；相册补记在这里。 */
 export function RecordsScreen({ date, today, data, loading, error, recordDates, hasKey, keyPaused, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload }: {
@@ -51,7 +51,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
     {!loading && !error && !rows.length ? <EmptyState icon="records" title="这一天还没有记录" body="可以回首页拍照，或从相册补记。" /> : null}
     {!loading && !error && rows.length ? <View style={{ gap: 12 }}>
       {(['早餐', '午餐', '晚餐', '加餐'] as const).map(period => {
-        const group = shown.filter(r => mealPeriod(r.time) === period);
+        const group = shown.filter(r => periodOf(r.mealType, r.time) === period);
         if (!group.length) return null;
         const meals = group.map(r => data?.meals.find(m => m.id === r.id));
         const complete = meals.every(m => !!m?.nutrition);

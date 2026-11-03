@@ -466,6 +466,8 @@ export interface MealListRow {
   client_op_id: string;
   captured_at_utc: number;
   statistics_date: string;
+  meal_type?: string | null;
+  local_tz_offset_min?: number;
   meal_status: string;
   user_description?: string | null;
   revision: number;
@@ -495,7 +497,7 @@ export interface MealListRow {
 
 export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<MealListRow[]> {
   return db.getAllAsync<MealListRow>(
-    `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
+    `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
             p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
             j.id AS job_id, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
@@ -517,7 +519,7 @@ export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<Meal
 /** W1-09：打开任意一天的餐食详情时按 id 读这一餐（不受「最近 50 条」限制）。只读。 */
 export async function findMealRecord(db: SqlDatabase, mealId: string): Promise<MealListRow | null> {
   return db.getFirstAsync<MealListRow>(
-    `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
+    `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
             p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
             j.id AS job_id, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
@@ -627,4 +629,10 @@ export async function setKeyPauseReason(db: SqlDatabase, reason: KeyPauseReason 
       [KEY_PAUSE, reason],
     );
   }
+}
+
+/** 只保存餐次，不影响识别版本、记录时间或统计日。 */
+export async function setMealType(db: SqlDatabase, mealId: string, slot: '早餐' | '午餐' | '晚餐' | '加餐', now: number): Promise<void> {
+  const result = await db.runAsync('UPDATE meals SET meal_type=?, updated_at=? WHERE id=? AND deleted_at IS NULL', [slot, now, mealId]);
+  if (result.changes !== 1) throw new Error('记录不可用，无法保存餐次');
 }

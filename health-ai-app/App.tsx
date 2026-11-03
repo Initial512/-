@@ -40,7 +40,7 @@ import { logger } from './src/infrastructure/logging/logger.ts';
 import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
 import { loadPlanningState, type PlanningState } from './src/infrastructure/persistence/healthRepository.ts';
 import {
-  authorizeJobs, countMealPhotos, countMeals, findMealRecord, queueMealCorrection, type MealListRow,
+  authorizeJobs, countMealPhotos, countMeals, findMealRecord, queueMealCorrection, setMealType, type MealListRow,
 } from './src/infrastructure/persistence/mealRepository.ts';
 
 import type { DashboardState } from './src/features/dashboard/dashboardState.ts';
@@ -376,6 +376,11 @@ function AppContent() {
       screen = <MealResultScreen presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} refreshingError={dashboard.kind === 'error'}
         hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
         photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
+        onComplete={async (slot) => {
+          await setMealType(deps.db, route.mealId, slot, deps.now());
+          pop();
+          await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
+        }}
         onAiKey={() => push({ name: 'aiKey' })} onRetake={() => { void pick('camera', 'home'); }}
         onConfirmDelete={async () => {
           try { await deleteMeal(deps, route.mealId); dispatch({ type: 'closeMeal', mealId: route.mealId }); await refresh(deps); return true; }

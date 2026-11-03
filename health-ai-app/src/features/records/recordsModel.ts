@@ -9,6 +9,7 @@ import { describeMealStatus, NO_RECOGNITION, type MealStatusView } from '../meal
 export interface RecordRow {
   id: string;
   time: string;
+  mealType: string | null;
   timeSource: { label: string; warn: boolean };
   status: MealStatusView;
   photoPath: string | null;
@@ -18,6 +19,7 @@ export interface RecordRow {
 export function buildRecordRows(meals: DashboardMeal[], ctx: { hasKey: boolean | null; keyPaused: boolean }): RecordRow[] {
   return [...meals].sort((a, b) => a.capturedAt - b.capturedAt).map((m) => ({
     id: m.id,
+    mealType: m.mealType,
     time: formatClock(m.capturedAt, m.tzOffset),
     timeSource: timeSourceLabel(m.captureSource),
     status: describeMealStatus({ status: m.status, recognition: m.recognition ?? NO_RECOGNITION, hasNutrition: !!m.nutrition,
@@ -44,4 +46,10 @@ export function daySummary(data: DashboardData | null): string {
 export function mealPeriod(time: string): '早餐' | '午餐' | '晚餐' | '加餐' {
   const hour = Number(time.split(':')[0]);
   return hour >= 4 && hour < 11 ? '早餐' : hour >= 11 && hour < 14 ? '午餐' : hour >= 17 && hour < 21 ? '晚餐' : '加餐';
+}
+
+/** 优先使用用户选择的餐次；旧记录或未知值按本地时间分组。 */
+export function periodOf(mealType: string | null | undefined, time: string): ReturnType<typeof mealPeriod> {
+  return mealType === '早餐' || mealType === '午餐' || mealType === '晚餐' || mealType === '加餐'
+    ? mealType : mealPeriod(time);
 }
