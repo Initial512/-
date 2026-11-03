@@ -1,3 +1,5 @@
+import { isMaintenanceActive } from '../../application/maintenanceLock.ts';
+import { useRef, useState } from 'react';
 import { OnboardingButton, OnboardingScaffold } from '../health/OnboardingUI.tsx';
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
@@ -9,7 +11,7 @@ import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { APP_VERSION, ANDROID_VERSION_CODE } from '../../app/version.ts';
 import type { MeRow } from '../../app/featureFlags.ts';
 import type { KeyStatusKind } from '../../application/keySetup.ts';
-import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
+import { ConfirmDialog, PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 
 /** W1 欢迎·隐私（W1-13）：只在第一次打开时出现，不放 Key 输入；返回键退出 App（它是根页）。 */
 export function WelcomeScreen({ onStart, onPrivacy }: { onStart: () => void; onPrivacy: () => void }) {
@@ -39,7 +41,19 @@ export function PrivacyScreen({ onBack }: { onBack: () => void }) {
 const KEY_STATUS_TEXT: Record<KeyStatusKind | 'loading' | 'error', string> = { none: '未设置', verified: '已验证', unverified: '未验证', legacy: '未测试', paused: '已暂停', awaiting_resume: '等待确认', loading: '读取中', error: '读取失败' };
 
 /** M1 我的（W1-10）：整页；没做好的行不显示。 */
-export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile, onWeightTrend, onOpen }: { rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error'; planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onWeightTrend?: () => void; onBack: () => void; onOpen: (row: MeRow) => void }) {
+export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile, onWeightTrend, onOpen, onClearData }: { onClearData?: () => Promise<void>; rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error'; planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onWeightTrend?: () => void; onBack: () => void; onOpen: (row: MeRow) => void }) {
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
+  const clearLock = useRef(false);
+  const clear = async () => {
+    if (!onClearData || clearLock.current) return;
+    clearLock.current = true;
+    setClearing(true); setClearError(null);
+    try { await onClearData(); setConfirmClear(false); }
+    catch (error) { setClearError(error instanceof Error ? error.message : '清除失败，请重试'); }
+    finally { clearLock.current = false; setClearing(false); }
+  };
   const inset = useSafeAreaInsets();
   const label: Record<MeRow, string> = { aiKey: 'AI 与 Key', health: '健康档案与目标', reminders: '提醒与时间规则', data: '数据与隐私', privacy: '隐私说明', help: '使用帮助', internal: '内部诊断' };
   const settingsRows = rows.filter((row) => row !== 'health');
@@ -49,7 +63,7 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
     <View style={s.meHeader}>
       <Text accessibilityRole="header" style={s.meTitle}>我的</Text>
     </View>
-    <ScrollView contentContainerStyle={[s.meContent, {paddingBottom: inset.bottom + 32}]}>
+    <ScrollView accessibilityElementsHidden={confirmClear} importantForAccessibility={confirmClear ? 'no-hide-descendants' : 'auto'} contentContainerStyle={[s.meContent, {paddingBottom: inset.bottom + 32}]}>
       <FadeIn>
         <ProfileSummary onWeightTrend={onWeightTrend} variant="oura" state={planning} now={now} onView={() => onOpen('health')} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
       </FadeIn>
@@ -65,9 +79,13 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
             {i < settingsRows.length - 1 ? <View style={s.divider}/> : null}
           </Pressable>)}
         </Card>
+        <PillButton label="清除数据" variant="danger" busy={clearing} onPress={() => { setClearError(null); setConfirmClear(true); }} />
       </View>
       <Text style={s.version}>AI 健康管理 {APP_VERSION}（{ANDROID_VERSION_CODE}）</Text>
     </ScrollView>
+    <ConfirmDialog visible={confirmClear} title="清除所有数据？" destructive busy={clearing}
+      cancelLabel="取消" confirmLabel="清除数据" onCancel={() => { if (!clearing && !isMaintenanceActive()) setConfirmClear(false); }} onConfirm={() => { void clear(); }}
+      paragraphs={['将清除所有餐食记录与照片、目标、健康档案和设置，只保留 DeepSeek Key（及其暂停设置）。此操作不可撤销。', clearError]} />
   </View>;
 }
 

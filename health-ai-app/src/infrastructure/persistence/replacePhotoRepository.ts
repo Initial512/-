@@ -1,4 +1,5 @@
-import { attributionPolicy, validateAttributionSelection, jsonObject, type FoodOrigin } from '../../domain/meals/foodAttribution.ts';
+import { assertEditingAvailable } from '../../application/maintenanceLock.ts';
+import { attributionPolicy, validateAttributionSelection, jsonObject } from '../../domain/meals/foodAttribution.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
@@ -38,13 +39,19 @@ export async function pendingReplace(db: SqlDatabase, mealId: string) {
   if (!row) return null;
   const parsed = parseFoodRecognition(row.result_json);
   const review = replaceReview(row.result_json)!;
-  const attribution = await loadFoodAttribution(db, mealId, review.baseRevision);
+  let attribution: Awaited<ReturnType<typeof loadFoodAttribution>>;
+  try { attribution = await loadFoodAttribution(db, mealId, review.baseRevision); }
+  catch (error) {
+    if (!(error instanceof Error) || error.message !== '食物来源数据缺失，无法提交修改') throw error;
+    return { review, oldFoods: [], policy: { defaultRemovedIds: [] as string[] }, jobId: row.id, path: row.relative_path, state: row.state, error: error.message, foods: null };
+  }
   return { review, oldFoods: attribution.foods, policy: attributionPolicy(attribution.origins, review.targetPhotoId), jobId: row.id, path: row.relative_path, state: row.state, error: row.last_error_message,
     foods: row.state === 'completed' && parsed.ok && !parsed.value.unreliable_image ? parsed.value.food_items : null };
 }
 export type ReplaceSelection = { removedFoodIds: string[]; selectedIndices: number[]; confirmPhotoOnly?: boolean };
 /** Returns files to remove only after the transaction commits. */
 export async function resolveReplace(db: SqlDatabase, mealId: string, jobId: string, accept: boolean, now: number, selection?: ReplaceSelection): Promise<{ paths: string[]; stale: boolean }> {
+  assertEditingAvailable();
   const paths: string[] = [];
   let stale = false;
   await db.transaction(async tx => {
@@ -68,26 +75,24 @@ export async function resolveReplace(db: SqlDatabase, mealId: string, jobId: str
     const indices = [...new Set(selection?.selectedIndices ?? parsed.value.food_items.map((_, i) => i))];
     const requestedRemoved = [...new Set(selection?.removedFoodIds ?? policy.defaultRemovedIds)];
     if (indices.some(i => !Number.isInteger(i) || i < 0 || i >= parsed.value.food_items.length) || requestedRemoved.some(id => !foods.some(f => f.id === id))) throw new Error('食物选择无效');
-    const removed = validateAttributionSelection(policy, { selectedIndices: indices, removedFoodIds: requestedRemoved, confirmPhotoOnly: selection?.confirmPhotoOnly });
-    const nextOrigins: Record<string, FoodOrigin> = {};
+    const removed = validateAttributionSelection({ selectedIndices: indices, removedFoodIds: requestedRemoved, confirmPhotoOnly: selection?.confirmPhotoOnly });
+    const job = await tx.getFirstAsync<{ photo_id: string }>('SELECT photo_id FROM ai_jobs WHERE id=?', [jobId]);
+    if (review.mode === 'correction' && job?.photo_id !== review.targetPhotoId) throw new Error('纠正任务照片与选定照片不一致');
     if (review.mode !== 'correction') await tx.runAsync("UPDATE meal_photos SET status='deleted' WHERE id=?", [review.targetPhotoId]);
     for (const f of foods.filter(f => !removed.includes(f.id))) {
       const id = `${jobId}:copy:${f.id}`;
-      await tx.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at)
-        SELECT ?,meal_id,?,display_name,'active',kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,? FROM food_items WHERE id=?`, [id, next, now, f.id]);
-      nextOrigins[id] = origins[f.id]!;
+      await tx.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index)
+        SELECT ?,meal_id,?,display_name,'active',kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,?,source_photo_id,source_job_id,candidate_index FROM food_items WHERE id=?`, [id, next, now, f.id]);
     }
     await tx.runAsync("UPDATE food_items SET status='deleted',updated_at=? WHERE meal_id=? AND meal_revision=? AND status='active'", [now, mealId, review.baseRevision]);
-    const job = await tx.getFirstAsync<{ photo_id: string }>('SELECT photo_id FROM ai_jobs WHERE id=?', [jobId]);
     for (const i of indices) {
       const f = parsed.value.food_items[i]!;
-      nextOrigins[`${jobId}:${i}`] = { sourcePhotoId: job!.photo_id, sourceJobId: jobId, candidateIndex: i, attribution: 'user_confirmed' };
-      await tx.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at)
-        VALUES (?,?,?,?,'active',?,?,?,?,?,?,'ai_fallback',?,?,?,?)`,
-      [`${jobId}:${i}`, mealId, next, f.display_name, f.kcal!, f.kcal!, f.kcal!, f.protein_g!, f.fat_g!, f.carbs_g!, `deepseek:${jobId}`, row.prompt_version, JSON.stringify(parsed.value.uncertainty_notes), now]);
+      await tx.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index)
+        VALUES (?,?,?,?,'active',?,?,?,?,?,?,'ai_fallback',?,?,?,?,?,?,?)`,
+      [`${jobId}:${i}`, mealId, next, f.display_name, f.kcal!, f.kcal!, f.kcal!, f.protein_g!, f.fat_g!, f.carbs_g!, `deepseek:${jobId}`, row.prompt_version, JSON.stringify(parsed.value.uncertainty_notes), now, job!.photo_id, jobId, i]);
     }
     await tx.runAsync("UPDATE meals SET revision=?,status='completed',updated_at=? WHERE id=?", [next, now, mealId]);
-    await tx.runAsync('UPDATE ai_jobs SET result_json=?,updated_at=? WHERE id=?', [JSON.stringify({ ...JSON.parse(row.result_json), replace_review: { ...review, status: 'accepted', selectedIndices: indices, removedFoodIds: removed, attributionSnapshot: { version: 1, baseRevision: review.baseRevision, appliedRevision: next, origins: nextOrigins } } }), now, jobId]);
+    await tx.runAsync('UPDATE ai_jobs SET result_json=?,updated_at=? WHERE id=?', [JSON.stringify({ ...JSON.parse(row.result_json), replace_review: { ...review, status: 'accepted', selectedIndices: indices, removedFoodIds: removed } }), now, jobId]);
     if (old && review.mode !== 'correction') paths.push(old.relative_path);
   });
   return { paths, stale };

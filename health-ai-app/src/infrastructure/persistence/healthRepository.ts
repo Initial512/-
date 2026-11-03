@@ -1,3 +1,4 @@
+import { assertEditingAvailable } from '../../application/maintenanceLock.ts';
 import { emptyProfileDetails, validateProfileDetails, localDateKey, ageOn, BODY_METRIC_VERSION, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { assessHealth, emptyHealthInput, METHOD_VERSION, reviewStatus, type HealthInput, type PlanEstimate } from '../../domain/health/nutritionPlan.ts';
 import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
@@ -58,11 +59,13 @@ export async function loadPlanningState(db: SqlDatabase, now: number): Promise<P
 }
 
 export async function skipHealthOnboarding(db: SqlDatabase): Promise<void> {
+  assertEditingAvailable();
   await db.runAsync("INSERT INTO app_settings(key,value) VALUES('health_onboarding_seen','1') ON CONFLICT(key) DO UPDATE SET value='1'");
 }
 
 /** Invalid values are rejected; missing values can be saved as an explicit incomplete profile. */
 export async function saveHealthProfile(db: SqlDatabase, input: HealthInput, expectedRevision: number | null, now: number, details?: ProfileDetails): Promise<HealthProfile> {
+  assertEditingAvailable();
   safeTime(now);
   // Store only the declared fields, never arbitrary caller payloads.
   const clean = Object.fromEntries(Object.keys(emptyHealthInput()).map((k) => [k, input[k as keyof HealthInput]])) as unknown as HealthInput;
@@ -103,6 +106,7 @@ export function estimateFromPlan(plan: StoredPlan): PlanEstimate {
 
 /** Preview is persisted but never effective. Repeated preview with the same id is idempotent. */
 export async function prepareNutritionPlan(db: SqlDatabase, id: string, revision: number, now: number, kind: 'new' | 'keep' = 'new'): Promise<StoredPlan> {
+  assertEditingAvailable();
   safeTime(now);
   let result!: StoredPlan;
   await db.transaction(async (tx) => {
@@ -129,6 +133,7 @@ export async function prepareNutritionPlan(db: SqlDatabase, id: string, revision
 
 /** Revalidate inside the same transaction; stale profile/plan cannot be confirmed. */
 export async function confirmNutritionPlan(db: SqlDatabase, id: string, now: number): Promise<StoredPlan> {
+  assertEditingAvailable();
   safeTime(now);
   let result!: StoredPlan;
   await db.transaction(async (tx) => {

@@ -93,6 +93,12 @@ export function nodeFileOps(root: string): FileOps {
         return [];
       }
     },
+    async listAllPhotos() {
+      try {
+        const entries = await readdir(join(root, PHOTO_DIR), { recursive: true, withFileTypes: true });
+        return entries.filter(e => e.isFile()).map(e => `${PHOTO_DIR}/${join(e.parentPath, e.name).slice(join(root, PHOTO_DIR).length + 1)}`);
+      } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; }
+    },
     toUri(rel) {
       return abs(rel);
     },

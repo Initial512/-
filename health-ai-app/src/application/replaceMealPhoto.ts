@@ -1,4 +1,4 @@
-import { attributionPolicy } from '../domain/meals/foodAttribution.ts';
+import { withLocalActivity } from './maintenanceLock.ts';
 import { loadFoodAttribution } from '../infrastructure/persistence/foodAttributionRepository.ts';
 import type { AppDeps } from './deps.ts';
 import type { SubmitPhotoInput } from './submitPhoto.ts';
@@ -13,7 +13,7 @@ export function replaceMealPhoto(deps: AppDeps, input: SubmitPhotoInput & { meal
   const key = `${input.mealId}:${input.clientOpId}`;
   const pending = inFlight.get(key);
   if (pending) return pending.then(r => ({ ...r, created: false }));
-  const promise = save(deps, input).finally(() => inFlight.delete(key));
+  const promise = withLocalActivity(() => save(deps, input)).finally(() => inFlight.delete(key));
   inFlight.set(key, promise);
   return promise;
 }
@@ -36,8 +36,7 @@ async function save(deps: AppDeps, input: SubmitPhotoInput & { mealId: string; t
       const photos = await tx.getAllAsync<{ id: string }>(`SELECT p.id FROM meal_photos p WHERE p.meal_id=? AND p.status!='deleted' AND ${officialPhoto('p')}`, [input.mealId]);
       if (!photos.some(p => p.id === input.targetPhotoId)) throw new Error('目标照片已变化，请刷新');
       const meal = await tx.getFirstAsync<{ revision: number }>('SELECT revision FROM meals WHERE id=?', [input.mealId]);
-      const { origins } = await loadFoodAttribution(tx, input.mealId, meal!.revision);
-      if (attributionPolicy(origins, input.targetPhotoId).blocked) throw new Error('食物归属不明，暂不能替换，请保留原结果');
+      await loadFoodAttribution(tx, input.mealId, meal!.revision);
       const now = deps.now();
       const jobId = deps.newId();
       await tx.runAsync(`INSERT INTO meal_photos (id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at)
@@ -54,7 +53,7 @@ async function save(deps: AppDeps, input: SubmitPhotoInput & { mealId: string; t
   }
 }
 
-export async function resolveMealReplacement(deps: AppDeps, mealId: string, jobId: string, accept: boolean, selection?: ReplaceSelection): Promise<void> {
+async function doResolveMealReplacement(deps: AppDeps, mealId: string, jobId: string, accept: boolean, selection?: ReplaceSelection): Promise<void> {
   if (accept) {
     const job = await deps.db.getFirstAsync<{ result_json: string | null }>('SELECT result_json FROM ai_jobs WHERE id=? AND meal_id=?', [jobId, mealId]);
     if (replaceReview(job?.result_json ?? null)?.status === 'accepted') return;
@@ -64,4 +63,8 @@ export async function resolveMealReplacement(deps: AppDeps, mealId: string, jobI
   const result = await resolveReplace(deps.db, mealId, jobId, accept, deps.now(), selection);
   for (const path of result.paths) await deps.files.remove(path).catch(() => undefined);
   if (result.stale && accept) throw new Error('餐食或目标照片已变化，候选已放弃');
+}
+
+export function resolveMealReplacement(deps: AppDeps, mealId: string, jobId: string, accept: boolean, selection?: ReplaceSelection): Promise<void> {
+  return withLocalActivity(() => doResolveMealReplacement(deps, mealId, jobId, accept, selection));
 }

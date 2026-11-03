@@ -1,4 +1,3 @@
-import { UNKNOWN_ATTRIBUTION_COPY } from '../../domain/meals/foodAttribution.ts';
 import type { ReplaceSelection, pendingReplace } from '../../infrastructure/persistence/replacePhotoRepository.ts';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
@@ -77,7 +76,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const setTaskDescription = (value: string) => { if (appendConsentJob) setTaskDescriptions(prev => ({ ...prev, [appendConsentJob]: value })); };
   const replacementSelection = replacementSelections[replacement?.jobId ?? ''] ?? {
     removedFoodIds: replacement?.policy.defaultRemovedIds ?? [],
-    selectedIndices: replacement?.policy.photoOnly ? [] : replacement?.foods?.map((_, i) => i) ?? [],
+    selectedIndices: replacement?.foods?.map((_, i) => i) ?? [],
   };
   const setReplacementSelection = (value: ReplaceSelection) => { if (replacement) setReplacementSelections(prev => ({ ...prev, [replacement.jobId]: value })); };
   const selectedFoods = foodSelections[pendingAppend?.jobId ?? ''] ?? [];
@@ -275,20 +274,17 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             <Text accessibilityRole="header" style={[body, { fontWeight: '700' }]}>{replacement.review.mode === 'correction' ? '待确认局部纠正' : '待确认替换照片'}</Text>
             <Image source={{ uri: replacement.uri }} resizeMode="contain" style={{ height: 200, width: '100%' }} accessibilityLabel="候选替换照片" />
             <Text style={note}>只识别所选照片。确认后按勾选局部更新，其他照片不会重新识别。</Text>
-            {replacement.policy.hasUnknown ? <Text style={note}>{UNKNOWN_ATTRIBUTION_COPY}</Text> : null}
-            {replacement.policy.blocked ? <Text style={note}>食物归属不明，暂不能替换，请保留原结果。</Text> : null}
-            {replacement.policy.photoOnly ? <Text style={note}>食物归属不明，仅允许替换照片、保留食物。</Text> : null}
             {replacement.foods ? <>
               <Text style={body}>将移除的旧食物</Text>
               {replacement.oldFoods.map(food => <Pressable key={food.id} accessibilityRole="checkbox" accessibilityLabel={`移除${food.display_name}，${food.kcal_est} kcal`}
-                accessibilityState={{ checked: replacementSelection.removedFoodIds.includes(food.id), disabled: busy || replacement.policy.photoOnly || replacement.policy.blocked }} disabled={busy || replacement.policy.photoOnly || replacement.policy.blocked}
+                accessibilityState={{ checked: replacementSelection.removedFoodIds.includes(food.id), disabled: busy }} disabled={busy}
                 onPress={() => setReplacementSelection({ ...replacementSelection, removedFoodIds: replacementSelection.removedFoodIds.includes(food.id) ? replacementSelection.removedFoodIds.filter(id => id !== food.id) : [...replacementSelection.removedFoodIds, food.id] })}
                 style={[s.menuRow, { borderColor: colors.rule }]}>
                 <Icon name={replacementSelection.removedFoodIds.includes(food.id) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{food.display_name} · {food.kcal_est} kcal</Text>
               </Pressable>)}
               <Text style={body}>将加入的新食物</Text>
               {replacement.foods.map((food, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityLabel={`加入${food.display_name}，${food.kcal} kcal`}
-                accessibilityState={{ checked: replacementSelection.selectedIndices.includes(index), disabled: busy || replacement.policy.photoOnly || replacement.policy.blocked }} disabled={busy || replacement.policy.photoOnly || replacement.policy.blocked}
+                accessibilityState={{ checked: replacementSelection.selectedIndices.includes(index), disabled: busy }} disabled={busy}
                 onPress={() => setReplacementSelection({ ...replacementSelection, selectedIndices: replacementSelection.selectedIndices.includes(index) ? replacementSelection.selectedIndices.filter(i => i !== index) : [...replacementSelection.selectedIndices, index] })}
                 style={[s.menuRow, { borderColor: colors.rule }]}>
                 <Icon name={replacementSelection.selectedIndices.includes(index) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{food.display_name} · {food.kcal} kcal</Text>
@@ -296,10 +292,10 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
               <Text accessibilityLiveRegion="polite" style={note}>确认后 {replacementSelection.selectedIndices.length ? replacement.oldFoods.length - replacementSelection.removedFoodIds.length + replacementSelection.selectedIndices.length : replacement.oldFoods.length} 项食物；热量变化 {replacementSelection.selectedIndices.length ? Math.round(replacement.foods.reduce((n, f, i) => n + (replacementSelection.selectedIndices.includes(i) ? f.kcal ?? 0 : 0), 0) - replacement.oldFoods.reduce((n, f) => n + (replacementSelection.removedFoodIds.includes(f.id) ? f.kcal_est : 0), 0)) : 0} kcal</Text>
             </> : null}
             {replacement.error ? <Text style={note}>换图识别失败，沿用原照片和结果。{replacement.error}</Text> : null}
-            {replacement.foods?.length ? <PillButton label="确认替换" variant="primary" disabled={replacement.policy.blocked} busy={busy} onPress={() => { if (!replacementSelection.selectedIndices.length) setConfirm('photoOnly'); else void resolveReplacement(true); }} />
+            {replacement.foods?.length ? <PillButton label="确认替换" variant="primary" busy={busy} onPress={() => { if (!replacementSelection.selectedIndices.length) setConfirm('photoOnly'); else void resolveReplacement(true); }} />
               : <PillButton label={hasKey && !pauseReason ? '识别新照片' : '去设置 AI Key'} disabled={replacement.state === 'processing' || (replacement.state === 'retry_wait' && consentMatches && record?.consent_state === 'granted' && !!record.remaining_requests)} busy={busy}
                 onPress={() => { if (hasKey && !pauseReason) setConfirm('retry'); else onAiKey(); }} />}
-            {replacement.foods && !replacement.policy.blocked ? <PillButton label="仅替换照片，保留食物" busy={busy} onPress={() => setConfirm('photoOnly')} /> : null}
+            {replacement.foods ? <PillButton label="仅替换照片，保留食物" busy={busy} onPress={() => setConfirm('photoOnly')} /> : null}
             <PillButton label="放弃换图" busy={busy} onPress={() => { void resolveReplacement(false); }} />
           </View> : null}
           {pendingAppend ? <View style={{ gap: 12 }}>

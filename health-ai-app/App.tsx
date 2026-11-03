@@ -1,3 +1,4 @@
+import { clearAllData, resumeDataClear } from './src/application/clearData.ts';
 import { replaceMealPhoto, resolveMealReplacement } from './src/application/replaceMealPhoto.ts';
 import { pendingReplace } from './src/infrastructure/persistence/replacePhotoRepository.ts';
 import { PREVIEW_FEATURES } from './src/config/previewFeatures.ts';
@@ -70,11 +71,12 @@ type KeyState = { kind: KeyStatusKind | 'loading' | 'error'; hasKey: boolean | n
 let coldStartScheduled = false;
 
 export default function App() {
+  const [dataEpoch, setDataEpoch] = useState(0);
   if (isNativeTestBuild()) return <SafeAreaProvider><NativeTestScreen /></SafeAreaProvider>;
-  return <SafeAreaProvider><MoonlightProvider><AppContent /></MoonlightProvider></SafeAreaProvider>;
+  return <SafeAreaProvider><MoonlightProvider><AppContent key={dataEpoch} onDataCleared={() => setDataEpoch(value => value + 1)} /></MoonlightProvider></SafeAreaProvider>;
 }
 
-function AppContent() {
+function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const { fontScale } = useWindowDimensions();
   const registry = useMemo(() => createBackRegistry(), []);
   const [nav, dispatch] = useReducer(navReducer, initialNav());
@@ -214,12 +216,13 @@ function AppContent() {
       try {
         const d = await retryLocal(createAppDeps, () => !cancelled);
         if (cancelled) return;
+        const cleared = await resumeDataClear(d);
         await startupRecovery(d);
         if (cancelled) return;
         const [planState, count, key] = await retryLocal(() => Promise.all([loadPlanningState(d.db, d.now()).catch(() => null), countMeals(d.db), d.keys.status()]), () => !cancelled);
         if (cancelled) return;
         // W1-13：只有真正的新装才进 W1；覆盖安装的旧用户（有餐食、Key、档案或看过引导）一律回首页
-        const firstLaunch = shouldShowWelcome({ planningReadable: !!planState, hasProfile: !!planState?.profile, onboardingSeen: !!planState?.onboardingSeen, mealCount: count, hasKey: key.hasKey });
+        const firstLaunch = cleared || shouldShowWelcome({ planningReadable: !!planState, hasProfile: !!planState?.profile, onboardingSeen: !!planState?.onboardingSeen, mealCount: count, hasKey: key.hasKey });
         dispatch({ type: 'reset', stack: [firstLaunch ? { name: 'welcome' } : { name: 'home' }] });
         setDeps(d);
         await refresh(d);
@@ -391,7 +394,7 @@ function AppContent() {
         onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
     case 'weightTrend': screen = PREVIEW_FEATURES.weightTrend ? <WeightTrendScreen data={buildWeightTrendData(planning)} onBack={pop} /> : null; break;
     case 'privacy': screen = <PrivacyScreen onBack={pop} />; break;
-    case 'me': screen = <MeScreen rows={meRows(WAVE1_FEATURES, isInternalBuild())} keyStatus={keyState.kind} planning={planning} now={deps.now()} onWeightTrend={PREVIEW_FEATURES.weightTrend ? () => push({name:'weightTrend'}) : undefined} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onBack={pop} onOpen={openMe} />; break;
+    case 'me': screen = <MeScreen onClearData={async () => { await clearAllData(deps); onDataCleared(); }} rows={meRows(WAVE1_FEATURES, isInternalBuild())} keyStatus={keyState.kind} planning={planning} now={deps.now()} onWeightTrend={PREVIEW_FEATURES.weightTrend ? () => push({name:'weightTrend'}) : undefined} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onBack={pop} onOpen={openMe} />; break;
     case 'aiKey':
       screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
         onChanged={() => { void refresh(deps); }} onStartQueue={() => { void runQueue(deps, 'key_verified'); }} />; break;
@@ -483,7 +486,7 @@ function AppContent() {
         pendingUri={pending?.from === 'internal' ? pending.input.sourceUri : null} submitting={submitting} submitMsg={submitMsg}
         onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={() => abortRef.current?.abort()} onRefresh={() => { void refresh(deps); }}
         onBack={pop} onPick={() => { void pick('library', 'internal'); }} onSubmitTimes={(n) => { void save(n); }} />
-        : <MeScreen rows={meRows(WAVE1_FEATURES, false)} keyStatus={keyState.kind} planning={planning} now={deps.now()} onWeightTrend={PREVIEW_FEATURES.weightTrend ? () => push({name:'weightTrend'}) : undefined} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onBack={pop} onOpen={openMe} />; break;
+        : <MeScreen onClearData={async () => { await clearAllData(deps); onDataCleared(); }} rows={meRows(WAVE1_FEATURES, false)} keyStatus={keyState.kind} planning={planning} now={deps.now()} onWeightTrend={PREVIEW_FEATURES.weightTrend ? () => push({name:'weightTrend'}) : undefined} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onBack={pop} onOpen={openMe} />; break;
     case 'exercise': screen = <ExerciseScreen />; break;
     case 'home':
     default:

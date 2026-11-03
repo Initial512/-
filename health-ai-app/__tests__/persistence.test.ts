@@ -179,8 +179,8 @@ for (const mealType of [null, 'legacy', '晚餐']) {
         consent: { keyInstanceId: 'local', source: 'new_photo', allowedRequests: 3 } }));
       await db.runAsync('UPDATE meals SET meal_type=? WHERE id=?', [mealType, 'meal-1']);
       await db.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,
-        protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at)
-        VALUES ('food','meal-1',1,'米饭','active',100,90,110,1,1,20,'ai_fallback','local','v1','',1000)`);
+        protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index)
+        VALUES ('food','meal-1',1,'米饭','active',100,90,110,1,1,20,'ai_fallback','local','v1','',1000,'photo-1','job-1',0)`);
       const before = await db.getFirstAsync<Record<string, unknown>>('SELECT * FROM meals');
       const related = async () => Promise.all(['food_items', 'meal_photos', 'ai_jobs', 'job_cost_consents', 'job_request_attempts']
         .map(table => db.getAllAsync(`SELECT * FROM ${table}`)));

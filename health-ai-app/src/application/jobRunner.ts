@@ -1,3 +1,4 @@
+import { isMaintenanceActive, withLocalActivity } from './maintenanceLock.ts';
 /**
  * 识别任务调度器：在 App 启动 / 回到前台 / 网络恢复 / 手动触发时运行。
  * 不依赖后台精确定时；任务状态全部持久化在 SQLite 中，可随时中断与恢复。
@@ -56,8 +57,9 @@ export function isQueueRunActive(): boolean {
 }
 
 export function runPendingJobs(deps: AppDeps, opts: RunOptions = {}): Promise<RunSummary> {
+  if (isMaintenanceActive()) return Promise.resolve({ ...emptySummary(), stopReason: 'busy' });
   if (activeRun) { rerunRequested = true; return activeRun; }
-  activeRun = (async () => {
+  activeRun = withLocalActivity(async () => {
     const total = emptySummary();
     const permit = deps.recovery ? await deps.recovery.permit(opts.trigger ?? 'automatic') : { check: async () => true };
     if (!permit) return { ...total, stopReason: 'configuration_unknown' as const };
@@ -73,9 +75,9 @@ export function runPendingJobs(deps: AppDeps, opts: RunOptions = {}): Promise<Ru
       // 运行中出现的新触发保留一次补跑机会，即使上一轮因网络/暂停提前退出。
       if (round.stopReason !== 'done') { if (rerunRequested) continue; break; }
       if (round.processed >= (opts.maxJobs ?? 10)) rerunRequested = true;
-    } while (rerunRequested);
+    } while (rerunRequested && !isMaintenanceActive());
     return total;
-  })().finally(() => {
+  }).finally(() => {
     activeRun = null;
   });
   return activeRun;
@@ -102,13 +104,13 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
   if (!(await deps.isOnline())) return { ...s, stopReason: 'offline' };
 
   const maxJobs = opts.maxJobs ?? 10;
-  while (s.processed < maxJobs) {
+  while (s.processed < maxJobs && !isMaintenanceActive()) {
     if (opts.signal?.aborted) return { ...s, stopReason: 'cancelled' };
     if (!(await checkConfiguration())) return { ...s, stopReason: 'configuration_unknown' };
     const online = await deps.isOnline();
     if (!online) return { ...s, stopReason: 'offline' };
     const job = await withKeyGate(() => claimNextJob(deps.db, deps.now(), instance, online, async () =>
-      await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey, PROMPT_VERSION));
+      await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey && !isMaintenanceActive(), PROMPT_VERSION));
     if (!job) break;
     s.processed += 1;
     notifyRecordsChanged(opts);
@@ -205,10 +207,10 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
   return withKeyGate(async () => {
   if (!(await configurationCheck())) return fail(deps, job, 'cancelled', '配置状态未确认，未发送请求');
   if (opts.signal?.aborted || !(await reserveRequest(deps.db, job.jobId, instance, deps.now(), true, async () =>
-    !opts.signal?.aborted && await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey))) {
+    !opts.signal?.aborted && await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey && !isMaintenanceActive()))) {
     return fail(deps, job, 'cancelled', '未发送请求：授权或运行条件已变化');
   }
-  if (!(await configurationCheck())) {
+  if (!(await configurationCheck()) || isMaintenanceActive()) {
     await deps.db.transaction(async (tx) => {
       const released = await tx.runAsync("UPDATE job_request_attempts SET outcome='not_sent', finished_at=? WHERE job_id=? AND outcome='reserved'", [deps.now(), job.jobId]);
       if (released.changes) await tx.runAsync('UPDATE job_cost_consents SET remaining_requests=MIN(allowed_requests,remaining_requests+1) WHERE job_id=?', [job.jobId]);

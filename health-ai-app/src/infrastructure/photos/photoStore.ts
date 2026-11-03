@@ -13,6 +13,8 @@ export interface FileOps {
   remove(relativePath: string): Promise<void>;
   /** 列出 photos/ 目录下的正式文件相对路径（不含 tmp） */
   listPhotos(): Promise<string[]>;
+  /** Recursively enumerate every file, including photos/tmp/. Used only for full cleanup. */
+  listAllPhotos(): Promise<string[]>;
   /** 返回 App 内可显示的 uri */
   toUri(relativePath: string): string;
 }

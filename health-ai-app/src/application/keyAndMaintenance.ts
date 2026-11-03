@@ -1,3 +1,4 @@
+import { withLocalActivity } from './maintenanceLock.ts';
 /**
  * 用例：Key 保存/删除（同时管理暂停标记）、删除餐食、启动时一致性修复、Key 泄露自检。
  */
@@ -41,9 +42,11 @@ export async function deleteApiKey(deps: AppDeps): Promise<void> {
 }
 
 export async function deleteMeal(deps: AppDeps, mealId: string): Promise<void> {
+  return withLocalActivity(async () => {
   const paths = await cancelMeal(deps.db, mealId, deps.now());
   for (const p of paths) await deps.files.remove(p).catch(() => undefined);
   logger.info('meal.deleted', { mealId, photos: paths.length });
+  });
 }
 
 /** 仅在本进程没有活动队列时恢复中断任务；界面重建可能与既有请求重叠。 */

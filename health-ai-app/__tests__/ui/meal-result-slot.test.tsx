@@ -321,7 +321,7 @@ test('replacement consent names only new photo; cancel never authorizes, confirm
   await waitFor(() => expect(onAuthorizeAppend).toHaveBeenCalledWith('replacement-job', ''));
 });
 
-const replacement = { review: { status: 'pending' as const, baseRevision: 1, targetPhotoId: 'current' }, oldFoods: [], policy: { hasUnknown: false, blocked: false, photoOnly: false, defaultRemovedIds: [] }, jobId: 'new', path: 'photos/new.jpg', uri: 'file:///new.jpg', state: 'queued', error: null, foods: null };
+const replacement = { review: { status: 'pending' as const, baseRevision: 1, targetPhotoId: 'current' }, oldFoods: [], policy: { defaultRemovedIds: [] }, jobId: 'new', path: 'photos/new.jpg', uri: 'file:///new.jpg', state: 'queued', error: null, foods: null };
 test('unapproved candidate keeps original display, can request new-photo consent later or discard', async () => {
   const onResolveReplace = jest.fn(async (_accept: boolean, _selection?: import('../../src/infrastructure/persistence/replacePhotoRepository.ts').ReplaceSelection) => {}); const onRetry = jest.fn(async () => {});
   await render(<Providers><MealResultScreen {...props({ record, replacement, onResolveReplace, onRetry })} /></Providers>);
@@ -354,9 +354,8 @@ test('replacement candidate blocks append and correction entries', async () => {
 test('replacement old/new checkboxes show delta; empty selection waits for explicit confirmation and keeps foods', async () => {
   const onResolveReplace = jest.fn(async (_accept: boolean, _selection?: import('../../src/infrastructure/persistence/replacePhotoRepository.ts').ReplaceSelection) => {});
   const food = { display_name: '鸡蛋', kcal: 80, protein_g: 6, fat_g: 5, carbs_g: 1, visual_evidence: '鸡蛋', estimated_portion_g: 50, portion_lower_g: 40, portion_upper_g: 60, preparation: '熟制', possible_hidden_ingredients: [], needs_user_confirmation: false };
-  const preview = { ...replacement, state: 'completed', foods: [food], oldFoods: [{ id: 'old', meal_revision: 1, display_name: '米饭', kcal_est: 195, protein_g: 4, fat_g: 0.4, carbs_g: 42, status: 'active' }], policy: { ...replacement.policy, hasUnknown: true } };
+  const preview = { ...replacement, state: 'completed', foods: [food], oldFoods: [{ id: 'old', meal_revision: 1, display_name: '米饭', kcal_est: 195, protein_g: 4, fat_g: 0.4, carbs_g: 42, status: 'active', source_photo_id: 'current', source_job_id: 'original', candidate_index: 0 }], policy: { ...replacement.policy,  } };
   await render(<Providers><MealResultScreen {...props({ replacement: preview, onResolveReplace })} /></Providers>);
-  expect(screen.getByText(/无法确定部分食物来自哪张照片/)).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: '移除米饭，195 kcal' }).props.accessibilityState.checked).toBe(false);
   await fireEvent.press(screen.getByRole('checkbox', { name: '移除米饭，195 kcal' }));
   expect(screen.getByText('确认后 1 项食物；热量变化 -115 kcal')).toBeTruthy();

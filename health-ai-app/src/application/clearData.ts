@@ -1,0 +1,45 @@
+import type { AppDeps } from './deps.ts';
+import { withMaintenance, setCleanupPending } from './maintenanceLock.ts';
+
+export const KEY_SETTING_KEYS = ['deepseek_key_paused_reason'] as const;
+type Progress = { paths_json: string; completed: number };
+/** This dedicated table survives app_settings cleanup. The delete and manifest commit together. */
+async function finishFiles(deps: AppDeps, progress: Progress): Promise<void> {
+  if (progress.completed) { setCleanupPending(false); return; }
+  setCleanupPending(true);
+  const remaining: string[] = JSON.parse(progress.paths_json);
+  try {
+    while (remaining.length) {
+      const path = remaining[0]!;
+      if (await deps.files.exists(path)) await deps.files.remove(path);
+      remaining.shift();
+      await deps.db.runAsync('UPDATE data_clear_progress SET paths_json=? WHERE id=1', [JSON.stringify(remaining)]);
+    }
+    await deps.db.runAsync('UPDATE data_clear_progress SET completed=1 WHERE id=1');
+    setCleanupPending(false);
+  } catch {
+    throw new Error('数据已清除，照片清理待重试；请重启应用重试');
+  }
+}
+export async function clearAllData(deps: AppDeps): Promise<void> {
+  return withMaintenance(async () => {
+    const prior = await deps.db.getFirstAsync<Progress>('SELECT * FROM data_clear_progress WHERE id=1');
+    if (prior && !prior.completed) { await finishFiles(deps, prior); return; }
+    const paths = await deps.files.listAllPhotos();
+    await deps.db.transaction(async tx => {
+      await tx.runAsync('INSERT OR REPLACE INTO data_clear_progress(id,paths_json,completed) VALUES(1,?,0)', [JSON.stringify(paths)]);
+      for (const table of ['food_items', 'ai_jobs', 'meal_photos', 'meals', 'nutrition_plans', 'health_profiles']) await tx.runAsync(`DELETE FROM ${table}`);
+      await tx.runAsync('DELETE FROM app_settings WHERE key NOT IN (?)', [...KEY_SETTING_KEYS]);
+    });
+    await finishFiles(deps, { paths_json: JSON.stringify(paths), completed: 0 });
+  });
+}
+/** On restart only file cleanup is retried. Never replay the database deletion. */
+export async function resumeDataClear(deps: AppDeps): Promise<boolean> {
+  const progress = await deps.db.getFirstAsync<Progress>('SELECT * FROM data_clear_progress WHERE id=1');
+  if (!progress) return false;
+  await withMaintenance(() => finishFiles(deps, progress));
+  const seen = await deps.db.getFirstAsync("SELECT key FROM app_settings WHERE key='health_onboarding_seen'");
+  if (seen) { await deps.db.runAsync('DELETE FROM data_clear_progress WHERE id=1'); return false; }
+  return true;
+}

@@ -157,6 +157,27 @@ CREATE INDEX idx_job_request_attempts_job ON job_request_attempts(job_id, id);
     version: 5,
     sql: `ALTER TABLE meals ADD COLUMN user_description TEXT;`,
   },
+  {
+    version: 6,
+    sql: `
+CREATE TABLE data_clear_progress (id INTEGER PRIMARY KEY CHECK(id=1), paths_json TEXT NOT NULL, completed INTEGER NOT NULL DEFAULT 0);
+ALTER TABLE food_items ADD COLUMN source_photo_id TEXT REFERENCES meal_photos(id) ON DELETE RESTRICT;
+ALTER TABLE food_items ADD COLUMN source_job_id TEXT REFERENCES ai_jobs(id) ON DELETE RESTRICT;
+ALTER TABLE food_items ADD COLUMN candidate_index INTEGER CHECK (candidate_index IS NULL OR (typeof(candidate_index)='integer' AND candidate_index >= 0));
+CREATE INDEX idx_food_items_source_photo ON food_items(meal_id,meal_revision,source_photo_id,status);
+CREATE INDEX idx_food_items_source_job ON food_items(source_job_id);
+CREATE TRIGGER food_source_insert BEFORE INSERT ON food_items
+WHEN NEW.source_photo_id IS NULL OR NEW.source_job_id IS NULL OR NEW.candidate_index IS NULL
+ OR NOT EXISTS (SELECT 1 FROM ai_jobs j JOIN meal_photos p ON p.id=j.photo_id
+ WHERE j.id=NEW.source_job_id AND j.meal_id=NEW.meal_id AND j.photo_id=NEW.source_photo_id AND p.meal_id=NEW.meal_id)
+BEGIN SELECT RAISE(ABORT,'invalid food source'); END;
+CREATE TRIGGER food_source_update BEFORE UPDATE OF source_photo_id,source_job_id,candidate_index,meal_id ON food_items
+WHEN NEW.source_photo_id IS NULL OR NEW.source_job_id IS NULL OR NEW.candidate_index IS NULL
+ OR NOT EXISTS (SELECT 1 FROM ai_jobs j JOIN meal_photos p ON p.id=j.photo_id
+ WHERE j.id=NEW.source_job_id AND j.meal_id=NEW.meal_id AND j.photo_id=NEW.source_photo_id AND p.meal_id=NEW.meal_id)
+BEGIN SELECT RAISE(ABORT,'invalid food source'); END;
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

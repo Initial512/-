@@ -1,3 +1,4 @@
+import { withLocalActivity } from './maintenanceLock.ts';
 /**
  * 用例：保存一张餐食照片并创建识别任务。
  * 顺序：照片落盘（私有目录）→ 单事务写 Meal/MealPhoto/AIJob → 由调度器异步识别。
@@ -33,7 +34,7 @@ export function submitPhoto(deps: AppDeps, input: SubmitPhotoInput): Promise<Sub
   // 第一道防线：同一进程内并发连点直接复用同一 Promise
   const pending = inFlight.get(input.clientOpId);
   if (pending) return pending.then((r) => ({ ...r, created: false }));
-  const p = doSubmit(deps, input).finally(() => inFlight.delete(input.clientOpId));
+  const p = withLocalActivity(() => doSubmit(deps, input)).finally(() => inFlight.delete(input.clientOpId));
   inFlight.set(input.clientOpId, p);
   return p;
 }

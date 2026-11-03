@@ -20,9 +20,9 @@ async function meal(db: SqlDatabase, id = 'a', date = '2026-10-27', status = 'co
 }
 async function food(db: SqlDatabase, id: string, mealId: string, kcal = 123.45, status = 'active', revision = 1) {
   await db.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,
-    kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at)
-    VALUES (?,?,?,'测试食品',?,?,?,?,10.25,5.5,20.75,'database','test-only','fixture-v1','测试数据',?)`,
-  [id, mealId, revision, status, kcal, kcal * 0.8, kcal * 1.2, NOW]);
+    kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index)
+    VALUES (?,?,?,'测试食品',?,?,?,?,10.25,5.5,20.75,'database','test-only','fixture-v1','测试数据',?,?,?,0)`,
+  [id, mealId, revision, status, kcal, kcal * 0.8, kcal * 1.2, NOW, `p-${mealId}`, `j-${mealId}`]);
 }
 async function plan(db: SqlDatabase, id = 'plan', effective = NOW, confirmed: number | null = NOW) {
   // M1-2 requires an explicitly saved eligible profile before showing a target.

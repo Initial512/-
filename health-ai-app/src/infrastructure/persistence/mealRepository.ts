@@ -1,5 +1,6 @@
+import { assertEditingAvailable } from '../../application/maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
-import { attributionPolicy, jsonObject, type FoodOrigin } from '../../domain/meals/foodAttribution.ts';
+import { jsonObject } from '../../domain/meals/foodAttribution.ts';
 import { REPLACE_PREFIX, officialPhoto, replaceReview, validReplaceTarget, discardReplacement } from './replacePhotoRepository.ts';
 /**
  * Meal / MealPhoto / AIJob 的持久化操作。所有关联写入都在单一事务内完成。
@@ -154,6 +155,7 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
 
 /** 明确同意后只授权指定任务；不存在或已删除/在途的任务不能获得授权。 */
 export async function authorizeJobs(db: SqlDatabase, jobIds: string[], keyInstanceId: string, now: number, source: 'manual', allowedRequests = 3): Promise<number> {
+  assertEditingAvailable();
   if (!keyInstanceId || !Number.isInteger(allowedRequests) || allowedRequests < 1 || allowedRequests > 3) throw new Error('授权参数无效');
   const ids = [...new Set(jobIds)];
   let count = 0;
@@ -186,6 +188,7 @@ async function grantJobConsent(txn: Pick<SqlDatabase, 'runAsync'>, jobId: string
 export async function queueMealCorrection(db: SqlDatabase, i: {
   mealId: string; jobId: string; description: string; promptVersion: string; now: number; keyInstanceId: string; targetPhotoId?: string;
 }): Promise<string> {
+  assertEditingAvailable();
   const description = i.description.trim();
   if (!description || description.length > 1000) throw new Error('补充说明需要在 1–1000 个字符之间');
   if (!i.keyInstanceId) throw new Error('请先重新测试 AI Key');
@@ -197,8 +200,7 @@ export async function queueMealCorrection(db: SqlDatabase, i: {
     if (photos.length > 1) {
       if (!i.targetPhotoId || !photos.some(p => p.id === i.targetPhotoId && p.status === 'local_saved')) throw new Error('请选择要补充说明的照片');
       const meal = await txn.getFirstAsync<{ revision: number }>('SELECT revision FROM meals WHERE id=? AND deleted_at IS NULL', [i.mealId]);
-      const { origins } = await loadFoodAttribution(txn, i.mealId, meal!.revision);
-      if (attributionPolicy(origins, i.targetPhotoId).blocked) throw new Error('食物归属不明，暂不能纠正，请保留原结果');
+      await loadFoodAttribution(txn, i.mealId, meal!.revision);
       await txn.runAsync(`INSERT INTO ai_jobs (id,idempotency_key,kind,meal_id,photo_id,state,attempts,next_attempt_at,prompt_version,result_json,created_at,updated_at)
         VALUES (?,?,'recognize_photo',?,?,'queued',0,?,?,?,?,?)`,
       [i.jobId, `${REPLACE_PREFIX}correction:${i.jobId}`, i.mealId, i.targetPhotoId, i.now, i.promptVersion,
@@ -385,27 +387,19 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
       outcome = 'committed';
       return;
     }
+    const originJob = await txn.getFirstAsync<{ photo_id: string }>('SELECT photo_id FROM ai_jobs WHERE id=?', [i.jobId]);
     if (hasNutrition) {
       await txn.runAsync(`UPDATE food_items SET status='deleted',updated_at=? WHERE meal_id=? AND status!='deleted'`, [i.now, row.meal_id]);
       for (const [index, food] of recognition.value.food_items.entries()) {
         await txn.runAsync(
           `INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,
-            protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at)
-           VALUES (?,?,?,?,'active',?,?,?,?,?,?, 'ai_fallback',?,?,?,?)`,
+            protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index)
+           VALUES (?,?,?,?,'active',?,?,?,?,?,?, 'ai_fallback',?,?,?,?,?,?,?)`,
           [`${i.jobId}:${index}`, row.meal_id, nextRevision, food.display_name,
             food.kcal!, food.kcal!, food.kcal!, food.protein_g!, food.fat_g!, food.carbs_g!,
-            `deepseek:${i.model ?? 'vision'}`, row.prompt_version, JSON.stringify(recognition.value.uncertainty_notes), i.now]);
+            `deepseek:${i.model ?? 'vision'}`, row.prompt_version, JSON.stringify(recognition.value.uncertainty_notes), i.now, originJob!.photo_id, i.jobId, index]);
       }
     }
-    const originJob = await txn.getFirstAsync<{ photo_id: string }>('SELECT photo_id FROM ai_jobs WHERE id=?', [i.jobId]);
-    const photos = await txn.getAllAsync<{ id: string }>(`SELECT p.id FROM meal_photos p WHERE p.meal_id=? AND p.status!='deleted' AND ${officialPhoto('p')}`, [row.meal_id]);
-    const isCorrection = row.idempotency_key.endsWith(`:${i.jobId}`);
-    const origins: Record<string, FoodOrigin> = Object.fromEntries(recognition.value.food_items.map((_, index) => [`${i.jobId}:${index}`, {
-      sourcePhotoId: isCorrection && photos.length !== 1 ? null : originJob!.photo_id, sourceJobId: i.jobId, candidateIndex: index,
-      attribution: isCorrection && photos.length !== 1 ? 'unknown' : 'direct',
-    }]));
-    result.nutrition_review = { ...result.nutrition_review, attributionSnapshot: { version: 1, baseRevision: row.meal_revision, appliedRevision: nextRevision, origins } };
-    await txn.runAsync('UPDATE ai_jobs SET result_json=? WHERE id=?', [JSON.stringify(result), i.jobId]);
     await txn.runAsync(`UPDATE meals SET status = 'completed', revision = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`,
       [nextRevision, i.now, row.meal_id]);
     outcome = 'committed';
@@ -703,6 +697,7 @@ export async function setKeyPauseReason(db: SqlDatabase, reason: KeyPauseReason 
 
 /** 只保存餐次，不影响识别版本、记录时间或统计日。 */
 export async function setMealType(db: SqlDatabase, mealId: string, slot: '早餐' | '午餐' | '晚餐' | '加餐', now: number): Promise<void> {
+  assertEditingAvailable();
   const result = await db.runAsync('UPDATE meals SET meal_type=?, updated_at=? WHERE id=? AND deleted_at IS NULL', [slot, now, mealId]);
   if (result.changes !== 1) throw new MealEditDeletedError();
 }
@@ -715,6 +710,7 @@ export class MealEditDeletedError extends Error {
 
 export async function updateMealDate(db: SqlDatabase, mealId: string,
   input: Omit<MealDateEditInput, 'capturedAtUtc' | 'tzOffsetMin'>): Promise<void> {
+  assertEditingAvailable();
   await db.transaction(async txn => {
     const row = await txn.getFirstAsync<{
       captured_at_utc: number; local_tz_offset_min: number; statistics_date: string; meal_type: string | null;
@@ -733,6 +729,7 @@ export async function updateMealDate(db: SqlDatabase, mealId: string,
 
 /** Task-local hint, saved before this job's existing independent fee authorization. */
 export async function setPhotoTaskDescription(db: SqlDatabase, jobId: string, description: string, now: number): Promise<void> {
+  assertEditingAvailable();
   if (description.trim().length > 1000) throw new Error('本次说明最多 1000 个字符');
   await db.transaction(async tx => {
     const job = await tx.getFirstAsync<{ result_json: string | null }>(`SELECT result_json FROM ai_jobs WHERE id=? AND state IN ('queued','retry_wait','failed_final') AND (idempotency_key LIKE 'replace_photo:v1:%' OR idempotency_key LIKE 'append_photo:v1:%')`, [jobId]);

@@ -54,6 +54,11 @@ export const expoFileOps: FileOps = {
       .filter((e): e is File => e instanceof File)
       .map((f) => `${PHOTO_DIR}/${f.name}`);
   },
+  async listAllPhotos() {
+    const walk = (dir: Directory, prefix: string): string[] => !dir.exists ? [] : dir.list().flatMap(entry =>
+      entry instanceof Directory ? walk(entry, `${prefix}/${entry.name}`) : [`${prefix}/${entry.name}`]);
+    return walk(new Directory(Paths.document, PHOTO_DIR), PHOTO_DIR);
+  },
   toUri(relativePath) {
     return resolve(relativePath).uri;
   },

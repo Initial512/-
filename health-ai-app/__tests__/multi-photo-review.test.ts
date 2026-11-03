@@ -1,3 +1,4 @@
+import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
@@ -46,7 +47,7 @@ test('multi-photo only new image and task hint sent; duplicate-name unaffected n
     await resolveMealReplacement(env.deps, mealId, job.jobId, true);
     assert.equal(await revision(), base + 1); await resolveMealReplacement(env.deps, mealId, job.jobId, true); assert.equal(await revision(), base + 1);
     const copied = (await db.getFirstAsync<Record<string, unknown>>('SELECT * FROM food_items WHERE id=?', [`${job.jobId}:copy:${kept.id}`]))!;
-    for (const k of ['display_name', 'kcal_est', 'kcal_low', 'kcal_high', 'protein_g', 'fat_g', 'carbs_g', 'source_kind', 'source_ref', 'source_version', 'uncertainty_notes']) assert.equal(copied[k], oldRow[k], k);
+    for (const k of ['display_name', 'kcal_est', 'kcal_low', 'kcal_high', 'protein_g', 'fat_g', 'carbs_g', 'source_kind', 'source_ref', 'source_version', 'uncertainty_notes', 'source_photo_id', 'source_job_id', 'candidate_index']) assert.equal(copied[k], oldRow[k], k);
     const current = await loadFoodAttribution(db, mealId, base + 1); assert.equal(current.foods.length, 2);
     assert.equal(current.origins[copied.id as string]!.sourcePhotoId, photos[1]!.id);
     const meal = await db.getFirstAsync<{ meal_type: string; statistics_date: string; user_description: string }>('SELECT meal_type,statistics_date,user_description FROM meals WHERE id=?', [mealId]);
@@ -63,8 +64,8 @@ test('append ignores old whole-meal hint and preserves task/result extensions an
     await approve(job.jobId); const body = JSON.stringify(env.calls.at(-1)!.body); assert.match(body, /本次补拍/); assert.doesNotMatch(body, /不发送旧说明/);
     await resolveAppend(db, mealId, job.jobId, [0], env.clock.t);
     const result = JSON.parse((await db.getFirstAsync<{ result_json: string }>('SELECT result_json FROM ai_jobs WHERE id=?', [job.jobId]))!.result_json);
-    assert.equal(result.custom_extension.retained, true); assert.equal(Object.keys(result.append_review.attributionSnapshot.origins).length, 3);
-    assert.equal(Object.values((await loadFoodAttribution(db, mealId, await revision())).origins).every(o => o.attribution !== 'unknown'), true);
+    assert.equal(result.custom_extension.retained, true); assert.equal(result.append_review.attributionSnapshot, undefined);
+    assert.equal(Object.values((await loadFoodAttribution(db, mealId, await revision())).origins).every(o => !!o.sourcePhotoId && !!o.sourceJobId && o.candidateIndex >= 0), true);
   } finally { env.cleanup(); }
 });
 test('empty candidates selection requires explicit photo-only confirmation and overrides all removals', async () => {
@@ -77,6 +78,8 @@ test('empty candidates selection requires explicit photo-only confirmation and o
     await resolveMealReplacement(env.deps, mealId, job.jobId, true, { ...selection, confirmPhotoOnly: true });
     const after = await loadFoodAttribution(db, mealId, base + 1); assert.equal(after.foods.length, before.foods.length);
     assert.deepEqual(after.foods.map(f => f.kcal_est), before.foods.map(f => f.kcal_est));
+    assert.deepEqual(Object.values(after.origins), Object.values(before.origins));
+    assert.equal((await loadDashboard(db, env.clock.t, 480)).total?.kcal, before.foods.reduce((sum, f) => sum + f.kcal_est, 0));
     assert.equal((await listMealPhotos(db, mealId)).some(p => p.id === next.targetPhotoId), false);
   } finally { env.cleanup(); }
 });
@@ -113,17 +116,17 @@ for (const change of ['discard', 'revision', 'target', 'failure'] as const) test
     assert.deepEqual((await loadFoodAttribution(db, mealId, base)).foods, before.foods);
   } finally { env.cleanup(); }
 });
-test('damaged history yields unknown default unchecked and manual removal is by ID, not duplicate name', async () => {
+test('damaged recognition history does not affect explicit sources; same-name removal uses IDs', async () => {
   const { env, db, mealId, next, approve, revision } = await setup();
   try {
     const base = await revision();
     await db.runAsync("UPDATE ai_jobs SET result_json='{broken' WHERE meal_id=?", [mealId]);
     const job = await replaceMealPhoto(env.deps, next); await approve(job.jobId);
-    const p = (await pendingReplace(db, mealId))!; assert.equal(p.policy.hasUnknown, true); assert.deepEqual(p.policy.defaultRemovedIds, []);
+    const p = (await pendingReplace(db, mealId))!; assert.equal(p.policy.defaultRemovedIds.length, 1);
     assert.equal(p.oldFoods[0]!.display_name, p.oldFoods[1]!.display_name);
     await resolveMealReplacement(env.deps, mealId, job.jobId, true, { removedFoodIds: [p.oldFoods[0]!.id], selectedIndices: [0] });
     const after = await loadFoodAttribution(db, mealId, base + 1); assert.equal(after.foods.length, 2);
-    assert.equal(after.origins[`${job.jobId}:copy:${p.oldFoods[1]!.id}`]!.attribution, 'unknown');
+    assert.equal(after.origins[`${job.jobId}:copy:${p.oldFoods[1]!.id}`]!.sourcePhotoId, p.oldFoods[1]!.source_photo_id);
   } finally { env.cleanup(); }
 });
 for (const kind of ['replace', 'append'] as const) test(`${kind} default sends no old whole-meal description`, async () => {
@@ -174,5 +177,25 @@ test('multi-photo correction never falls back to whole-meal overwrite when anoth
     await queueMealCorrection(db, { ...args, targetPhotoId: photos[1]!.id });
     const base = await revision(); await runPendingJobs(env.deps); assert.equal(await revision(), base);
     assert.equal((await pendingReplace(db, mealId))!.review.mode, 'correction');
+  } finally { env.cleanup(); }
+});
+
+test('partial append and replacement preserve original candidate indices through repeated copies', async () => {
+  const { env, db, input, mealId, approve, revision, photos } = await setup();
+  try {
+    const result = JSON.parse(VALID_RECOGNITION);
+    result.food_items = [0, 1, 2].map(i => ({ ...result.food_items[0], kcal: 100 + i }));
+    env.setResponder(async () => okCompletion(JSON.stringify(result)));
+    const append = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'partial' });
+    await approve(append.jobId); await resolveAppend(db, mealId, append.jobId, [2], env.clock.t);
+    const source = (await loadFoodAttribution(db, mealId, await revision())).origins[`${append.jobId}:2`]!;
+    assert.equal(source.candidateIndex, 2); assert.equal(source.sourceJobId, append.jobId);
+    const replace = await replaceMealPhoto(env.deps, { ...input, mealId, targetPhotoId: photos[0]!.id, clientOpId: 'partial-replace' });
+    await approve(replace.jobId);
+    await resolveMealReplacement(env.deps, mealId, replace.jobId, true, { selectedIndices: [1], removedFoodIds: [] });
+    const current = await loadFoodAttribution(db, mealId, await revision());
+    assert.equal(current.origins[`${replace.jobId}:1`]!.candidateIndex, 1);
+    assert.deepEqual(current.origins[`${replace.jobId}:copy:${append.jobId}:2`], source);
+    for (const job of await db.getAllAsync<{ result_json: string }>('SELECT result_json FROM ai_jobs WHERE result_json IS NOT NULL')) assert.doesNotMatch(job.result_json, /attributionSnapshot/);
   } finally { env.cleanup(); }
 });

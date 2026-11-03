@@ -1,3 +1,4 @@
+import { withLocalActivity } from './maintenanceLock.ts';
 import type { AppDeps } from './deps.ts';
 import type { SubmitPhotoInput } from './submitPhoto.ts';
 import { persistPhoto } from '../infrastructure/photos/photoStore.ts';
@@ -11,7 +12,7 @@ export function appendMealPhoto(deps: AppDeps, input: SubmitPhotoInput & { mealI
   const key = `${input.mealId}:${input.clientOpId}`;
   const pending = inFlight.get(key);
   if (pending) return pending.then(r => ({ ...r, created: false }));
-  const promise = save(deps, input).finally(() => inFlight.delete(key));
+  const promise = withLocalActivity(() => save(deps, input)).finally(() => inFlight.delete(key));
   inFlight.set(key, promise);
   return promise;
 }
