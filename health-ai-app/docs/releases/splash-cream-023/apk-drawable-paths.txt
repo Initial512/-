@@ -1,0 +1,11 @@
+    resource 0x7f080109 drawable/splashscreen_logo
+      (mdpi) (file) res/gV.png type=PNG
+      (night-mdpi) (file) res/pv.png type=PNG
+      (hdpi) (file) res/Zt.png type=PNG
+      (night-hdpi) (file) res/tg.png type=PNG
+      (xhdpi) (file) res/42.png type=PNG
+      (night-xhdpi) (file) res/NN.png type=PNG
+      (xxhdpi) (file) res/St.png type=PNG
+      (night-xxhdpi) (file) res/98.png type=PNG
+      (xxxhdpi) (file) res/S7.png type=PNG
+      (night-xxxhdpi) (file) res/Rq.png type=PNG

@@ -16,7 +16,9 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Network from 'expo-network';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AndroidStartupScreen } from './src/app/AndroidStartupScreen.tsx';
+import startup from './assets/brand/startup.json';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { AppDeps } from './src/application/deps.ts';
@@ -283,10 +285,11 @@ function AppContent() {
   }, [deps, detailId, version]);
 
   if (initError) return <View style={styles.center}>
+    {Platform.OS === 'android' ? <StatusBar style="dark" /> : null}
     <Text style={styles.error}>本地数据库初始化失败，请重试。</Text>
     <Pressable accessibilityRole="button" accessibilityLabel="重试初始化" style={styles.retry} onPress={() => { setInitError(null); setInitAttempt((n) => n + 1); }}><Text>重试初始化</Text></Pressable>
   </View>;
-  if (!deps || !ready) return <View style={styles.center}><ActivityIndicator /><Text>正在打开本地数据库…</Text></View>;
+  if (!deps || !ready) return Platform.OS === 'android' ? <AndroidStartupScreen /> : <View style={styles.center}><ActivityIndicator /><Text>正在打开本地数据库…</Text></View>;
 
   const push = (r: Route) => dispatch({ type: 'push', route: r });
   const pop = () => dispatch({ type: 'pop' });
@@ -453,7 +456,7 @@ function AppContent() {
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8, backgroundColor: Platform.OS === 'android' ? startup.backgroundColor : undefined },
   error: { color: '#9F303B' },
   retry: { minHeight: 48, paddingHorizontal: 16, justifyContent: 'center', borderWidth: 1, borderRadius: 24 },
 });

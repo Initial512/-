@@ -1,0 +1,3 @@
+MainActivity theme: @ref/0x7f130221 => Theme.App.SplashScreen
+debuggable=false
+allowBackup=false

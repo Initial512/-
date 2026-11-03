@@ -29,8 +29,9 @@ export function OnboardingButton({ label, onPress, disabled = false, primary = f
     <View style={{flexDirection:'row',alignItems:'center',gap:8}}>{busy?<ActivityIndicator size={16} color={primary?'#FFFFFF':colors.text}/>:null}<Text style={{ color: primary ? '#FFFFFF' : colors.text, fontSize: 16, lineHeight: 24, fontWeight: '700', textAlign: 'center' }}>{busy ? '保存中…' : label}</Text></View>
   </OnboardingPressable>;
 }
-export function OnboardingScaffold({ title, onBack, backLabel, footer, children, step, progress, brand }: {
+export function OnboardingScaffold({ title, onBack, backLabel, footer, children, step, progress, brand, scrollFooter = false }: {
   title: string; onBack?: () => void; backLabel?: string; footer?: ReactNode; children: ReactNode; step?: number; progress?: ReactNode; brand?: ReactNode;
+  scrollFooter?: boolean;
 }) {
   const inset = useSafeAreaInsets();
   const { numberFontLoaded } = useMoonlight();
@@ -42,14 +43,15 @@ export function OnboardingScaffold({ title, onBack, backLabel, footer, children,
       </OnboardingPressable> : <View style={{ width: 44 }} />}
       {step !== undefined ? <Text accessibilityLabel={`第 ${step + 1} 步，共 5 步`} style={{ color: colors.muted, fontSize: 16, fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined }}>{step + 1} / 5</Text> : null}
     </View>
-    <ScrollView key={step} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-      contentContainerStyle={ui.content}>
+    <ScrollView key={step} testID={scrollFooter ? 'onboarding-scroll-content' : undefined} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+      contentContainerStyle={[ui.content, scrollFooter && { flexGrow: 1 }]}>
       {progress}
       {brand}
       <Text accessibilityRole="header" style={ui.title}>{title}</Text>
       {children}
+      {scrollFooter && footer ? <View testID="onboarding-scroll-footer" style={{ marginTop: 'auto', paddingTop: 12, paddingBottom: Math.max(inset.bottom, 16) }}>{footer}</View> : null}
     </ScrollView>
-    {footer ? <View style={[ui.footer, { paddingBottom: Math.max(inset.bottom, 16) }]}><View style={ui.footerInner}>{footer}</View></View> : null}
+    {!scrollFooter && footer ? <View style={[ui.footer, { paddingBottom: Math.max(inset.bottom, 16) }]}><View style={ui.footerInner}>{footer}</View></View> : null}
   </View>;
 }
 export const ui = StyleSheet.create({

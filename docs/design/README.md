@@ -1,3 +1,21 @@
+# 设计资料索引
+
+更新：2026-11-03。当前是 **Orea 浅色健康 UI**；有效规则见 [DESIGN.md](../DESIGN.md)，实际功能与验收见 [PROJECT_PROGRESS.md](../../PROJECT_PROGRESS.md)。
+
+| 资料 | 用途与状态 |
+|---|---|
+| [Orea 迭代报告与截图](../../health-ai-app/docs/design/orea-redesign/REPORT.md) | UI 演进/问题追溯；旧版颜色、日期入口和功能说明不可直接当当前规范 |
+| [Orea 历史迭代目录](../../health-ai-app/docs/design/orea-redesign/) | 多轮证据保留。相同截图也可能有不同检查上下文，删除需核实引用与唯一性 |
+| [旧 Oura 深色探索](../../health-ai-app/docs/design/oura-redesign/) | 已被 Orea 替代的历史设计，不恢复为当前主题 |
+| round-2 / round-3 / round-4 / round-5 | 早期月白、结构、趋势或原型，不是当前完整产品交付清单 |
+| [当前审计台账](../../health-ai-app/FULL_CODE_AUDIT_REPORT.md) | 实现与安全回归边界 |
+| [清理清单](../PROJECT_CLEANUP_REPORT.md) | A/B/C/D、重复资源实际消费者及待批准材料 |
+
+渲染脚本、CSS、原型与其图片需沿引用链整体审查；无生产 import 不能证明设计资源可删。旧方案的31屏冻结不等于31屏全部实现，运动、真实体重等能力仍按源码判断。
+
+<details>
+<summary>历史 Round4 设计入口与批准记录（原文保留，非当前）</summary>
+
 # 设计文档入口
 
 **当前设计入口只有一个：Round 4。** 更新于 2026-10-28。
@@ -50,3 +68,5 @@ Round 4 的页面结构（31 屏）和三页月白高保真稿都已确认。第
 ## 限制
 
 所有图都是设计稿，不是安卓运行截图。安卓玻璃的模糊参数在实施时用现有 expo-blur 调，以正式页面的真机验收为准。Glass Lab 方案已放弃，[../../GLASS_TECH_EVALUATION.md](../../GLASS_TECH_EVALUATION.md) 只作历史参考。
+
+</details>

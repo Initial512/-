@@ -1,0 +1,15 @@
+    resource 0x7f060312 color/splashscreen_background
+      () #fffef7ee
+
+    resource 0x7f130221 style/Theme.App.SplashScreen
+      () (style) size=10 parent=style/Theme.SplashScreen (0x7f130295)
+        0x01010054=#fffef7ee
+        0x01010451=#fffef7ee
+        0x01010452=#fffef7ee
+        0x010104e0=true
+        0x0101056c=true
+        0x01010668=1
+        postSplashScreenTheme(0x7f0403a2)=@style/AppTheme
+        windowSplashScreenAnimatedIcon(0x7f040503)=@drawable/splashscreen_logo
+        windowSplashScreenBackground(0x7f040505)=@color/splashscreen_background
+        windowSplashScreenIconBackgroundColor(0x7f040506)=@0x0106000d

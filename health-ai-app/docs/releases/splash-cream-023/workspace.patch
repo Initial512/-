@@ -1,0 +1,158 @@
+diff --git a/health-ai-app/App.tsx b/health-ai-app/App.tsx
+index 74503ef..a47df30 100644
+--- a/health-ai-app/App.tsx
++++ b/health-ai-app/App.tsx
+@@ -16,7 +16,9 @@ import * as ImagePicker from 'expo-image-picker';
+ import * as Network from 'expo-network';
+ import { StatusBar } from 'expo-status-bar';
+ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+-import { ActivityIndicator, AppState, BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
++import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
++import { AndroidStartupScreen } from './src/app/AndroidStartupScreen.tsx';
++import startup from './assets/brand/startup.json';
+ import { SafeAreaProvider } from 'react-native-safe-area-context';
+ 
+ import type { AppDeps } from './src/application/deps.ts';
+@@ -283,10 +285,11 @@ function AppContent() {
+   }, [deps, detailId, version]);
+ 
+   if (initError) return <View style={styles.center}>
++    {Platform.OS === 'android' ? <StatusBar style="dark" /> : null}
+     <Text style={styles.error}>本地数据库初始化失败，请重试。</Text>
+     <Pressable accessibilityRole="button" accessibilityLabel="重试初始化" style={styles.retry} onPress={() => { setInitError(null); setInitAttempt((n) => n + 1); }}><Text>重试初始化</Text></Pressable>
+   </View>;
+-  if (!deps || !ready) return <View style={styles.center}><ActivityIndicator /><Text>正在打开本地数据库…</Text></View>;
++  if (!deps || !ready) return Platform.OS === 'android' ? <AndroidStartupScreen /> : <View style={styles.center}><ActivityIndicator /><Text>正在打开本地数据库…</Text></View>;
+ 
+   const push = (r: Route) => dispatch({ type: 'push', route: r });
+   const pop = () => dispatch({ type: 'pop' });
+@@ -453,7 +456,7 @@ function AppContent() {
+ }
+ 
+ const styles = StyleSheet.create({
+-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
++  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8, backgroundColor: Platform.OS === 'android' ? startup.backgroundColor : undefined },
+   error: { color: '#9F303B' },
+   retry: { minHeight: 48, paddingHorizontal: 16, justifyContent: 'center', borderWidth: 1, borderRadius: 24 },
+ });
+diff --git a/health-ai-app/__tests__/native-test-build.test.ts b/health-ai-app/__tests__/native-test-build.test.ts
+index 0226488..4d0a4ac 100644
+--- a/health-ai-app/__tests__/native-test-build.test.ts
++++ b/health-ai-app/__tests__/native-test-build.test.ts
+@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
+ import { createDeepSeekProductionGate, isAllowedDeepSeekApplicationId } from '../src/infrastructure/deepseek/productionTransportGate.ts';
+ const require = createRequire(import.meta.url);
+ 
+-test('native-test 配置真实独立包名且移除网络权限，preview 原配置不变', () => {
++test('native-test 配置真实独立包名且移除网络权限，preview 仅增加明确的 Android 启动主题', () => {
+   const config = require('../app.json').expo;
+   const packageMetadata = require('../package.json');
+   const devClient = config.plugins.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-dev-client');
+@@ -22,10 +22,17 @@ test('native-test 配置真实独立包名且移除网络权限，preview 原配
+     assert.ok(testConfig.android.blockedPermissions.includes('android.permission.INTERNET'));
+     process.env.EAS_BUILD_PROFILE = 'preview';
+     const previewConfig = configure({ config });
++    const expectedPlugins = structuredClone(config.plugins);
++    expectedPlugins.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen')[1].android = {
++      backgroundColor: '#FEF7EE', image: './assets/brand/foreground.png', imageWidth: 240, resizeMode: 'contain',
++      dark: { backgroundColor: '#FEF7EE', image: './assets/brand/foreground.png' },
++    };
++    expectedPlugins.unshift('./plugins/withAndroidStartupTheme.cjs');
+     assert.deepEqual(previewConfig, {
+       ...config,
+       version: packageMetadata.version,
+       android: { ...config.android, versionCode: packageMetadata.androidVersionCode },
++      plugins: expectedPlugins,
+     });
+     const eas = require('../eas.json');
+     assert.equal(eas.build['native-test'].android.buildType, 'apk');
+diff --git a/health-ai-app/__tests__/ui/records-camera.test.tsx b/health-ai-app/__tests__/ui/records-camera.test.tsx
+index 57aa25a..4a68f57 100644
+--- a/health-ai-app/__tests__/ui/records-camera.test.tsx
++++ b/health-ai-app/__tests__/ui/records-camera.test.tsx
+@@ -5,6 +5,7 @@ import { aggregateDashboard, type DashboardMeal } from '../../src/domain/dashboa
+ import { DatePickerSheet, RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
+ import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx';
+ import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
++import { mealTitle } from '../../src/features/meals/presentation.ts';
+ 
+ const mockCameraPermissionRequest = jest.fn(async (): Promise<{ granted: boolean; canAskAgain: boolean }> => ({ granted: false, canAskAgain: false }));
+ let mockCameraPermissionState = { granted: false, canAskAgain: false };
+@@ -34,6 +35,27 @@ const meal: DashboardMeal = {
+ };
+ 
+ describe('RecordsScreen interactions', () => {
++  test('list title is simplified on one line while original names and row data stay intact', async () => {
++    const originalNames = ['红油麻辣汤锅（含豆腐、青菜、粉条等）', '冰粉(约一碗)'];
++    const record: DashboardMeal = { ...meal, names: [...originalNames], photoPath: 'photos/synthetic.jpg', photoAvailable: true,
++      nutrition: { kcal: 427, low: 350, high: 500, protein: 20, fat: 12, carbs: 40 }, incomplete: false };
++    const onOpenMeal = jest.fn();
++    await render(<Providers><RecordsScreen date={today} today={today} data={aggregateDashboard(today, [record], null)} loading={false} error={false} recordDates={[today]}
++      hasKey={false} keyPaused={false} toUri={(p) => `file:///${p}`} onSelectDate={jest.fn()} onOpenMeal={onOpenMeal} onLibrary={jest.fn()}
++      onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
++
++    const title = screen.getByText('红油麻辣汤锅、冰粉');
++    expect(title.props.numberOfLines).toBe(1);
++    expect(title.props.ellipsizeMode).toBe('tail');
++    expect(screen.getByText('12:30')).toBeTruthy();
++    expect(screen.getByLabelText('餐食缩略图').props.source.uri).toBe('file:///photos/synthetic.jpg');
++    await fireEvent.press(screen.getByRole('button', { name: '12:30，427 kcal，查看餐食详情' }));
++    expect(onOpenMeal).toHaveBeenCalledWith(record.id);
++    expect(record.names).toEqual(originalNames);
++    expect(record.nutrition?.kcal).toBe(427);
++    expect(mealTitle(record)).toBe('红油麻辣汤锅（含豆腐、青菜、粉条等）、冰粉(约一碗)');
++  });
++
+   test('rapid date choices resolve to the final selected day', async () => {
+     const onSelectDate = jest.fn();
+     const onBack = jest.fn();
+diff --git a/health-ai-app/app.config.cjs b/health-ai-app/app.config.cjs
+index 3b263eb..015b70f 100644
+--- a/health-ai-app/app.config.cjs
++++ b/health-ai-app/app.config.cjs
+@@ -1,5 +1,6 @@
+ if (process.env.EAS_BUILD_PROFILE === 'preview' && process.env.APP_VARIANT && process.env.APP_VARIANT !== 'preview') throw new Error('Preview cannot use an isolated APP_VARIANT');
+ const packageMetadata = require('./package.json');
++const startup = require('./assets/brand/startup.json');
+ if (!Number.isSafeInteger(packageMetadata.androidVersionCode) || packageMetadata.androidVersionCode < 1) throw new Error('package.json must define a positive androidVersionCode');
+ module.exports = ({ config }) => {
+   const test = process.env.EAS_BUILD_PROFILE === 'native-test' || process.env.APP_VARIANT === 'native-test';
+@@ -7,6 +8,17 @@ module.exports = ({ config }) => {
+     ...config,
+     version: packageMetadata.version,
+     android: { ...config.android, versionCode: packageMetadata.androidVersionCode },
++    plugins: [
++      // Android mods execute in reverse registration order: run this after Expo's splash mod.
++      './plugins/withAndroidStartupTheme.cjs',
++      ...(config.plugins ?? []).map((entry) => {
++        if (!Array.isArray(entry) || entry[0] !== 'expo-splash-screen') return entry;
++        return [entry[0], { ...entry[1], android: {
++          ...entry[1]?.android, ...startup, resizeMode: 'contain',
++          dark: { backgroundColor: startup.backgroundColor, image: startup.image },
++        } }];
++      }),
++    ],
+   };
+   if (!test) return versioned;
+   return {
+diff --git a/health-ai-app/src/features/records/RecordsScreen.tsx b/health-ai-app/src/features/records/RecordsScreen.tsx
+index 1fb5ae6..9e79c50 100644
+--- a/health-ai-app/src/features/records/RecordsScreen.tsx
++++ b/health-ai-app/src/features/records/RecordsScreen.tsx
+@@ -14,6 +14,7 @@ import { Sheet } from '../../ui/moonlight/Sheet.tsx';
+ import { useMoonlight } from '../../ui/moonlight/theme.tsx';
+ import { BACKFILL_TIMES, clampBackfillDate, type BackfillSlot } from './albumBackfill.ts';
+ import { buildRecordRows, pendingRows, periodOf } from './recordsModel.ts';
++import { formatRecordTitle } from './recordTitle.ts';
+ 
+ /** R1 饮食记录整页 + R2 选日期（W1-06）。按统计日列出；以后的日期不能点；相册补记在这里。 */
+ export function RecordsScreen({ date, today, data, loading, error, recordDates, hasKey, keyPaused, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload }: {
+@@ -62,7 +63,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates,
+             return <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.time}，${calories}，查看餐食详情`} onPress={() => onOpenMeal(r.id)}
+             style={({ pressed }) => [s.row, { borderColor: colors.rule, borderBottomWidth: i === group.length - 1 ? 0 : StyleSheet.hairlineWidth, opacity: pressed ? 0.65 : 1 }]}>
+             {r.photoPath ? <MealThumbnail uri={toUri(r.photoPath)} imageStyle={s.thumb} accessibilityLabel="餐食缩略图" /> : <MealPhotoPlaceholder />}
+-            <View style={{ flex: 1 }}><Text numberOfLines={2} style={[body, { fontSize: 15, fontWeight: '600' }]}>{insightTitle(r.status, r.names, data?.meals.find(m => m.id === r.id)?.recognition?.quality ?? 'none')}</Text>
++            <View style={{ flex: 1 }}><Text numberOfLines={1} ellipsizeMode="tail" style={[body, { fontSize: 15, fontWeight: '600' }]}>{formatRecordTitle(insightTitle(r.status, r.names, data?.meals.find(m => m.id === r.id)?.recognition?.quality ?? 'none'))}</Text>
+               <Text style={[note, { fontSize: 12 }]}>{r.time}</Text>
+             </View>
+             <Text style={[body, { fontSize: 14, fontWeight: '700' }]}>{calories}</Text>

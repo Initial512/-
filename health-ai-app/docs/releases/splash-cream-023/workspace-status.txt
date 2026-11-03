@@ -1,0 +1,13 @@
+ M App.tsx
+ M __tests__/native-test-build.test.ts
+ M __tests__/ui/records-camera.test.tsx
+ M app.config.cjs
+ M src/features/records/RecordsScreen.tsx
+?? __tests__/record-title.test.ts
+?? __tests__/startup-appearance.test.ts
+?? __tests__/ui/startup-screen.test.tsx
+?? assets/brand/startup.json
+?? docs/releases/splash-cream-023/
+?? plugins/
+?? src/app/AndroidStartupScreen.tsx
+?? src/features/records/recordTitle.ts

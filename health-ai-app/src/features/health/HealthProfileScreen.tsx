@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 import { useBackInterceptor } from '../../app/navigation/BackContext.tsx';
 import { Callout, Panel, PillButton } from '../../ui/moonlight/Page.tsx';
-import { Sheet } from '../../ui/moonlight/Sheet.tsx';
+import { TargetConfirmationActions } from './TargetConfirmationActions.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { assessHealth, emptyHealthInput, type HealthErrors, type HealthInput } from '../../domain/health/nutritionPlan.ts';
 import { confirmNutritionPlan, estimateFromPlan, loadPlanningState, PlanningError, prepareNutritionPlan, saveHealthProfile, skipHealthOnboarding,
@@ -54,7 +54,6 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
   const [draftRevision,setDraftRevision]=useState<number|null>(null);
   const [details, setDetails] = useState<ProfileDetails>(emptyProfileDetails);
   const [step, setStep] = useState(Math.max(0,Math.min(4,initialStep ?? 0)));
-  const [methodOpen,setMethodOpen]=useState(false);
   const [phase] = useState(()=>new Animated.Value(1));
   const saving=useRef(false);
   useEffect(() => {
@@ -144,10 +143,12 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
     {step<4?<HealthAction primary label="继续" disabled={busy} onPress={nextStep}/>:
       <HealthAction primary busy={busy} label="保存并预览参考目标" disabled={busy}
         onPress={()=>{void save(draftAssessment.kind==='eligible');}}/>}
-  </View>:mode==='confirm'&&preview&&estimate?<HealthAction primary busy={busy} label={busy?'正在确认…':'确认并启用这份目标'} disabled={busy||ageChanged}
-    onPress={()=>{void perform(async()=>{await confirmNutritionPlan(db, preview.id, now());await reload();if(confirmedProfileDestination(onboarding) === 'home') await onExit();else {setPreview(null);setMode('overview');}});}}/>:undefined;
+  </View>:mode==='confirm'&&preview?(estimate?<TargetConfirmationActions busy={busy} confirmDisabled={ageChanged}
+    onBack={() => { setPreview(null); setStep(4); setMode('edit'); }}
+    onConfirm={()=>{void perform(async()=>{await confirmNutritionPlan(db, preview.id, now());await reload();if(confirmedProfileDestination(onboarding) === 'home') await onExit();else {setPreview(null);setMode('overview');}});}}/>:
+    <HealthAction label="返回修改（暂不启用）" disabled={busy} onPress={() => { setPreview(null); setStep(4); setMode('edit'); }} />):undefined;
   return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':'height'}><OnboardingScaffold step={mode === 'edit' ? step : undefined} title={mode === 'confirm' ? '确认营养目标' : mode === 'edit' ? PROFILE_STEPS[step]! : '健康档案与目标'}
-    footer={footer} progress={state && mode === 'edit' ? <View accessibilityRole="tablist" style={{flexDirection:'row',gap:8,marginTop:-8}}>
+    footer={footer} scrollFooter={mode === 'confirm'} progress={state && mode === 'edit' ? <View accessibilityRole="tablist" style={{flexDirection:'row',gap:8,marginTop:-8}}>
         {PROFILE_STEPS.map((title,index)=><OnboardingPressable key={title} accessibilityRole="tab" accessibilityState={{selected:step===index}} accessibilityLabel={`第${index+1}步，${title}`} disabled={busy}
           onPress={()=>{Keyboard.dismiss();setStep(index);setMessage(null);}} style={{flex:1,minHeight:44,justifyContent:'center'}}>
           <View style={{height:5,borderRadius:3,backgroundColor:step===index?orea.blue:index<step?'#A8C9F5':'#DFE7F0'}}/>
@@ -177,13 +178,6 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
           </View>)}</View>
         </> : <Text style={text}>草稿校验失败，请返回重新计算。</Text>}
       </Panel>
-      {estimate ? <>
-        <OnboardingPressable accessibilityRole="button" accessibilityLabel="计算方式" onPress={()=>setMethodOpen(true)} style={{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={{color:orea.text,fontSize:15,fontWeight:'700'}}>计算方式</Text><Text style={{color:orea.muted,fontSize:22}}>›</Text></OnboardingPressable>
-        <Sheet opaque visible={methodOpen} title="计算方式" onClose={()=>setMethodOpen(false)}>
-          <Text style={text}>静息能量约 {Math.round(estimate.restingKcal)} kcal × 活动系数 {estimate.activityFactor} = 维持参考约 {Math.round(estimate.maintenanceKcal)} kcal；目标系数 {estimate.goalFactor}。热量取整至 10 kcal，宏量至 0.1 g。</Text>
-        </Sheet>
-      </> : null}
-      <PillButton variant="text" label="返回修改（暂不启用）" disabled={busy} onPress={() => { setPreview(null); setStep(4); setMode('edit'); }} />
     </> : null}
     {!state?.profile && mode==='edit' && step<4 ? <PillButton variant="text" label="稍后建档，先去拍照记录" disabled={busy} onPress={() => { void exit(); }} /> : null}
   </OnboardingScaffold></KeyboardAvoidingView>;

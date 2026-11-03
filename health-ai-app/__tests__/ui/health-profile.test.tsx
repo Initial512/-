@@ -2,7 +2,7 @@ import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { HealthProfileScreen } from '../../src/features/health/HealthProfileScreen.tsx';
-import { loadPlanningState } from '../../src/infrastructure/persistence/healthRepository.ts';
+import { confirmNutritionPlan, loadPlanningState, prepareNutritionPlan, saveHealthProfile } from '../../src/infrastructure/persistence/healthRepository.ts';
 import { BackProvider, createBackRegistry } from '../../src/app/navigation/BackContext.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 import { makeEnv, type TestEnv } from '../helpers/nodeAdapters.ts';
@@ -46,11 +46,41 @@ describe('Health profile five-step flow', () => {
 
     await waitFor(() => expect(screen.getByText('确认营养目标')).toBeTruthy());
     expect(screen.getByText(/每日目标/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '计算方式' })).toBeNull();
+    expect(screen.queryByText('计算方式')).toBeNull();
+    expect((await loadPlanningState(env.deps.db, env.clock.t)).current).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: '返回修改（暂不启用）' }));
+    expect(await screen.findByRole('radio', { name: '健康维持' })).toBeTruthy();
+    expect(screen.queryByText('确认营养目标')).toBeNull();
+    expect((await loadPlanningState(env.deps.db, env.clock.t)).current).toBeNull();
+    expect(onExit).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: '保存并预览参考目标' }));
+    await screen.findByText('确认营养目标');
     await fireEvent.press(screen.getByRole('button', { name: '确认并启用这份目标' }));
     await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
 
     const saved = await loadPlanningState(env.deps.db, env.clock.t);
     expect(saved.profile?.input).toMatchObject({ age: 30, heightCm: 170, weightKg: 70, sex: 'male', activity: 'moderate', goal: 'maintain' });
     expect(saved.current).not.toBeNull();
+  });
+
+  test('returning to edit preserves an existing active goal until the separate confirmation', async () => {
+    env = await makeEnv();
+    const now = () => env!.clock.t;
+    const input = { age: 30, heightCm: 170, weightKg: 70, sex: 'male' as const, activity: 'moderate' as const, goal: 'maintain' as const, healthScope: 'general' as const };
+    const profile = await saveHealthProfile(env.deps.db, input, null, now());
+    const draft = await prepareNutritionPlan(env.deps.db, 'original-target', profile.revision, now());
+    const current = await confirmNutritionPlan(env.deps.db, draft.id, now());
+    const onExit = jest.fn(async () => undefined);
+    const newId = () => env!.deps.newId();
+    await render(<Providers><HealthProfileScreen db={env.deps.db} now={now} newId={newId} onExit={onExit} initialStep={4} /></Providers>);
+    await fireEvent.press(await screen.findByRole('radio', { name: '健康维持' }));
+    await fireEvent.press(screen.getByRole('button', { name: '保存并预览参考目标' }));
+    await screen.findByText('确认营养目标');
+    expect((await loadPlanningState(env.deps.db, now())).current).toEqual(current);
+    await fireEvent.press(screen.getByRole('button', { name: '返回修改（暂不启用）' }));
+    expect(await screen.findByRole('radio', { name: '健康维持' })).toBeTruthy();
+    expect((await loadPlanningState(env.deps.db, now())).current).toEqual(current);
+    expect(onExit).not.toHaveBeenCalled();
   });
 });

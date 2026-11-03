@@ -1,5 +1,6 @@
 if (process.env.EAS_BUILD_PROFILE === 'preview' && process.env.APP_VARIANT && process.env.APP_VARIANT !== 'preview') throw new Error('Preview cannot use an isolated APP_VARIANT');
 const packageMetadata = require('./package.json');
+const startup = require('./assets/brand/startup.json');
 if (!Number.isSafeInteger(packageMetadata.androidVersionCode) || packageMetadata.androidVersionCode < 1) throw new Error('package.json must define a positive androidVersionCode');
 module.exports = ({ config }) => {
   const test = process.env.EAS_BUILD_PROFILE === 'native-test' || process.env.APP_VARIANT === 'native-test';
@@ -7,6 +8,17 @@ module.exports = ({ config }) => {
     ...config,
     version: packageMetadata.version,
     android: { ...config.android, versionCode: packageMetadata.androidVersionCode },
+    plugins: [
+      // Android mods execute in reverse registration order: run this after Expo's splash mod.
+      './plugins/withAndroidStartupTheme.cjs',
+      ...(config.plugins ?? []).map((entry) => {
+        if (!Array.isArray(entry) || entry[0] !== 'expo-splash-screen') return entry;
+        return [entry[0], { ...entry[1], android: {
+          ...entry[1]?.android, ...startup, resizeMode: 'contain',
+          dark: { backgroundColor: startup.backgroundColor, image: startup.image },
+        } }];
+      }),
+    ],
   };
   if (!test) return versioned;
   return {

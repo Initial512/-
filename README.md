@@ -1,73 +1,138 @@
-# AI 健康管理 App
+# 轻食记｜AI 健康管理 App
 
-拍照识别食物，估算营养和热量的健康管理 App。Android 优先，Expo SDK 58 + React Native 0.88。识别用用户自己的 DeepSeek Key，数据都存在本机。
+面向希望记录日常饮食、了解参考营养摄入的 Android 用户。通过拍照或相册记录餐食，使用用户自己的 DeepSeek API Key（BYOK）获取食物与营养估算，在本机保存餐食、照片、健康档案和已确认目标。AI 结果是参考估算，不是实测摄入或医疗诊断。
 
-整理日期：2026-10-28（Round 4 设计已确认；文件已清理，见 `docs/PROJECT_CLEANUP_REPORT.md`）
+当前源码版本 **0.2.3 / versionCode 8**，Android 包名 `com.aihealth.mvp`。唯一版本来源是 [package.json](health-ai-app/package.json)，Expo 配置和应用内展示从该来源读取。项目阶段、验收范围与未提交改动以唯一权威进度文件 [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md) 为准。
 
-## 现在以哪些文件为准
+## 已实现的核心功能
 
-| 内容 | 文件 | 状态 |
-|---|---|---|
-| 产品需求 | `AI健康管理App_MVP1.0_完整PRD_v3.4.md` | 当前基准 |
-| 技术设计 | `AI健康管理App_MVP1.0_技术设计_v1.1.md` | 当前基准，已同步 Round 4 |
-| 页面结构与交互 | `docs/design/round-4/IA_INTERACTION_SPEC.md`（v0.3）、`docs/design/round-4/wireframes.html`（31 屏，可点击） | 已确认并冻结 |
-| 设计系统 | `docs/DESIGN.md`（v0.6） | 当前基准 |
-| 月白视觉统一规范 | `docs/design/round-4/visual/VISUAL_SPEC.md`（v1.5） | 已确认并冻结 |
-| 三页高保真稿 | `docs/design/round-4/visual/index.html`、`renders/` | 已确认（approved） |
-| 冲突对照与决策追溯 | `docs/design/round-4/CHANGE_MAP.md` | 历史依据，保留 |
-| 进度与交接 | `PROJECT_PROGRESS.md` | 当前 |
+- 首页按统计日读取本地餐食、估算摘要和已确认目标；周日期与日历入口可查看历史日。
+- 饮食记录按日期、餐次展示，提供待处理状态、详情、删除、重新识别及相册补记日期/餐次；本地统计日以 04:00 为边界。
+- 相机与相册选择、预览取消、照片压缩与本地持久化；无 Key 或无逐任务授权时可先保存在本机。
+- 五步健康档案、BMI、离线营养目标预览，以及单独确认后启用；修改档案不自动替换已确认目标。
+- Key 安全保存、测试、替换、删除、错误/暂停提示；测试 Key 与恢复旧授权任务分别告知和确认。
+- 持久任务队列、请求额度与 attempt 记录；未知送达状态阻止自动重发。
+- Orea 浅色圆润 UI、Android NativeConfig 配置快照和字体安全门禁。
 
-设计入口只有一个：`docs/design/README.md`。
+**尚未完成：** 运动页目前为“暂未接入”空状态；完整食品营养数据库、真实体重历史/趋势、日报、系统提醒、完整备份/恢复及完整数据管理流程仍未交付。开发态体重预览使用明确标注的合成数据，不能当作用户真实体重功能。旧 feature flag 或旧设计画面不能证明功能已经完成。
 
-## 目录
+饮食标题简化、奶油白冷启动及目标确认页双按钮已在当前工作区实现并通过自动化；这些后续改动的真机验收状态单列在进度文件中。
+
+## 技术架构
+
+| 层次 | 当前实现 |
+|---|---|
+| 客户端 | Expo SDK 58，React Native 0.88.1，React 19.3.0，TypeScript 6 |
+| 数据与照片 | expo-sqlite；`health_data.sqlite`，连续迁移 v1–v5；Repository 封装 SQL；餐食照片保存在应用本地文件目录 |
+| AI | DeepSeek 视觉请求与结构化结果校验；食物热量/宏量为模型估算，历史缺少营养字段时不补造数字；没有完整本地食品库 |
+| Key | expo-secure-store；Key 实例用于绑定授权。Key 不写入业务 SQLite、日志或发布证据 |
+| 费用授权 | 每个任务持久授权、Key 实例匹配、剩余额度和请求 attempt；本地确定未发送用 not_sent，网络送达不明用 delivery_uncertain |
+| Android | Expo local module `modules/native-config` 的 Kotlin 快照，配合应用层配置门禁；原生缺失时自动恢复安全拒绝 |
+| UI | Orea 组件与 token；`src/ui/oura` 是保留的历史目录名，`src/ui/moonlight` 仍有运行时消费者，并非可批量删除的旧 UI |
+| 测试 | Node test + 临时 Node SQLite + Mock 网络；Jest / jest-expo / RNTL 组件交互测试 |
+
+业务层与依赖注入位于 application/bootstrap，纯规则位于 domain，平台实现位于 infrastructure，界面位于 features。当前架构与安全审计见 [工程审计台账](health-ai-app/FULL_CODE_AUDIT_REPORT.md)；营养目标依据与适用边界见 [nutrition-method.md](health-ai-app/docs/nutrition-method.md)。
+
+## 项目结构
 
 ```text
-AI健康APP/
-├─ README.md                      本文件
-├─ AI健康管理App_MVP1.0_完整PRD_v3.4.md
-├─ AI健康管理App_MVP1.0_技术设计_v1.1.md
-├─ PROJECT_PROGRESS.md            进度与交接记录
-├─ GLASS_TECH_EVALUATION.md       玻璃材质专项评估（历史资料：Glass Lab 方案已放弃）
-├─ docs/
-│  ├─ DESIGN.md                   设计系统 v0.5
-│  ├─ design/                     设计入口：round-4 当前，round-2/3 为历史参考
-│  ├─ ui-implementation/          0.1.3 月白 UI 的源码复核与验收单
-│  ├─ M0_REPORT.md  M1_1_REPORT.md  M1_2_REPORT.md
-│  ├─ MOONLIGHT_UI_REPORT.md  MOONLIGHT_UI_ANDROID_TEST_REPORT.md
-│  └─ PROJECT_CLEANUP_REPORT.md   清理记录
-└─ health-ai-app/                 React Native 工程
-   ├─ src/  App.tsx  __tests__/
-   └─ docs/evidence/              真机验收证据与构建记录
+./
+├── README.md                  开发入口
+├── PROJECT_PROGRESS.md        唯一当前进度与验收状态
+├── docs/
+│   ├── DESIGN.md              当前 Orea 约束；旧月白规范标为历史
+│   ├── design/                设计索引与历史方案，非全部已实现
+│   └── PROJECT_CLEANUP_REPORT.md  本轮清理清单与待批准材料
+└── health-ai-app/
+    ├── App.tsx                页面组合、导航与应用生命周期
+    ├── app.config.cjs / app.json / eas.json
+    ├── src/{app,application,bootstrap,config,domain,features,infrastructure,ui}/
+    ├── modules/native-config/ Android Kotlin 与 Expo module config
+    ├── assets/brand/          生产品牌图片及启动配置
+    ├── plugins/               Android 启动主题配置插件
+    ├── __tests__/             逻辑、SQLite 与组件测试
+    ├── scripts/               密钥扫描与历史源码导出工具
+    ├── docs/                  方法说明、历史设计与发布证据
+    └── artifacts/             本地 APK（忽略提交，保留基线）
 ```
 
-## 打开设计稿
+现存 App 根级 `android/` 是被忽略的本地生成工程，可能仍含旧版本配置，不是正式 Release 的版本权威来源。不要按其目录存在就直接发布 `assembleRelease`，也不要无检查执行 clean/prebuild 覆盖其中手工配置。
 
-- 可点击线框：用浏览器打开 `docs/design/round-4/wireframes.html`。
-- 三页高保真稿：打开 `docs/design/round-4/visual/index.html`。加 `?board=states` 看关键状态，加 `?only=home` 看单屏。
-- 第一批首次使用与个人中心：打开 `docs/design/round-4/visual/batch-1.html`，用 `?board=mine` 或 `?board=states` 查看其他展板；出稿时的功能标注与当前代码状态的区别见 `BATCH-1.md`。
-- 重新出图：`sh docs/design/round-4/visual/render.sh`（用本机 Chrome 无头模式，只读本地文件）。
+## 环境要求
 
-## 验证证据
+- Node 符合 `^22.13.0 || ^24.3.0`；本轮验证使用 Node 24.22.1、npm 11.19.1。锁文件使用 npm lockfile v3。
+- Mac 本地 Android 构建已验证 JDK 21、Gradle Wrapper 9.4.1、Android SDK platform/build-tools 37（targetSdk 36）、NDK 27.1.12297006。Gradle/CMake/Kotlin 的具体版本由 Expo/RN 与生成工程约束确定。
+- 访问 npm、Expo 服务与 Android 依赖仓库的网络。EAS 本地构建仍需认证并获取既有签名凭证，不意味着完全离线。
+- 开发相机、SecureStore、SQLite 和 NativeConfig 需兼容的原生客户端；Expo Go 不能代替这些原生能力或 Release Splash 的验证。
 
-- `health-ai-app/docs/evidence/`：M0、M1-1、M1-2、月白 0.1.3 的真机截图、日志和构建记录。不要删。
-- `health-ai-app/docs/evidence/glass-lab/`：Glass Lab 的真机原始数据。方案已放弃，独立工程已由用户删除，这里只作历史资料。
-- 证据的最新独立备份（项目外，379 / 379 文件 SHA-256 校验通过）：`/Users/initial512/Desktop/AI健康APP-evidence-verified-20261029-194917/`。旧备份仍保留，复核差异见清理报告第 13 节。
+## 本地运行
 
-## 开发
+在仓库根目录：
 
-在 `health-ai-app/` 里：`npm run verify`（类型检查、lint、测试、密钥扫描）。Android 用 EAS 云构建（`npm run build:apk:android`），不在本机装 Android Studio。
+```sh
+cd health-ai-app
+npm ci
+npm run verify
+npm run start
+```
 
-## 底线
+`npm run start` 执行 `expo start --dev-client`，需已有匹配当前原生依赖的 development client。`npm run android` 执行 `expo run:android`，仅在核对本地原生目录后用于开发编译。原有 `build:apk:android` / `build:dev:android` scripts 调用的是 EAS 云构建，**不是下面的本地构建流程**。
 
-- 未知值显示「待估算」，不当作 0。AI 估算要标明来源和不确定性。
-- API Key 不进数据库、日志或备份。测试不接真实 DeepSeek Key，也不接生产 SQLite。
-- 不把 GPL / AGPL 项目的源码直接放进正式 App。
-- `needs_confirmation`（需要确认 · 暂不计入）的保护规则不能删，也不能绕过。
+## 测试与验证
 
-## 清理与恢复
+```sh
+npm run typecheck
+npm run lint
+npm test
+npm run test:ui
+npm run scan:secrets
+npm run verify
+npx expo install --check
+npx expo-doctor
+npx expo-modules-autolinking resolve --platform android --json
+npx expo-modules-autolinking verify --platform android --verbose
+```
 
-项目外有清理备份和两份证据备份，都只在本机，都不要删除、移动或覆盖：
+当前工作区完整 verify 为 **371/371 PASS（337 逻辑 + 34 组件），0 skipped**；执行时间和范围见进度文件及清理报告。历史 303、313、323 等数字仅是当时快照。Node 测试使用临时 SQLite/合成餐食与 Mock fetch；RNTL 验证组件与事件，不等于 Android 系统权限、实际相机、字体缩放或真机验收。
 
-- 清理备份：`/Users/initial512/Desktop/AI健康APP-cleanup-backup-20261028/`。2026-10-28 清理删掉的 54 个文件原样副本（路径与项目内一致）、sha256 清单和恢复脚本，用法见该目录里的 RESTORE.md。其中 20 个文件只存在于这里。
-- 旧证据备份：`/Users/initial512/Desktop/AI健康APP-evidence-backup-20261028/`。2026-10-29 复核时仅备份中的根 `.DS_Store` 与旧清单不一致，其余 378 个文件一致。
-- 新证据备份：`/Users/initial512/Desktop/AI健康APP-evidence-verified-20261029-194917/`。379 个文件全部与原件 SHA-256 一致，清单为该目录里的 `SHA256SUMS`。
+## Android APK：已验证的本地 EAS 流程
+
+先固定源码提交，确认无意外工作区差异；有未提交改动时保存完整 diff、实际构建输入快照与哈希，不能把 APK 冒称为仅对应 HEAD。版本只改 package.json 的 version/androidVersionCode，并运行一致性测试；发布新版本通常应增加 versionCode，本仓库已有多个 0.2.3/8 内测快照，必须同时核对 APK 哈希。
+
+完成上述全部门禁及生产 audit 检查，再预览实际归档：
+
+```sh
+npx --yes eas-cli@27.3.0 build:inspect --platform android --stage archive --profile preview --output /tmp/health-apk-archive
+```
+
+确认源文件、资源、插件、package/lock 和 NativeConfig Kotlin/Gradle/module config 完整，并排除 Git 元数据、Key、用户数据和原生缓存。有效 `.easignore` 位于仓库根目录。
+
+在 Mac 配好 JDK/SDK并登录自己的 EAS 账号后，使用独立文件名：
+
+```sh
+export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+export ANDROID_HOME="$HOME/Android/sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+mkdir -p artifacts
+release_apk="./artifacts/health-0.2.3-local-$(date +%Y%m%d-%H%M%S).apk"
+CI=1 APP_VARIANT=preview EXPO_PUBLIC_INTERNAL_BUILD=false \
+GRADLE_OPTS='-Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false -Dorg.gradle.jvmargs=-Xmx4096m' \
+npx --yes eas-cli@27.3.0 build --profile preview --platform android --local --non-interactive \
+  --output "$release_apk"
+```
+
+本流程在本机临时副本生成原生工程并调用 `:app:assembleRelease`；`--local` 与 EAS 云端执行不同。现有正式签名由 EAS 临时提供，不能擅自生成新密钥替代；项目自带 debug.keystore 不能推断为正式签名。用 SDK 的 `apksigner verify --print-certs` 和 `apkanalyzer apk summary` 检查实际包名、版本、证书及哈希，不能凭文件名判断。
+
+覆盖升级需包名一致、证书兼容、versionCode 合适；保留旧 APK，先备份并由用户人工确认数据/SecureStore 保留，不自动卸载或清除数据。构建成功不等于装机验收。Key、keystore、凭证、真实数据与日志不得提交；完整发布证据保留在本地受控目录，勿未经脱敏公开。
+
+## 隐私与费用边界
+
+餐食、档案、目标、任务与照片以本地为主保存；SQLite/照片不能被描述成已加密数据库。用户明确授权识别时，照片及必要请求内容会发送到 DeepSeek，BYOK 不代表没有第三方数据传输或没有费用。Key 测试也可能产生一次明确告知的费用。
+
+旧任务缺授权、Key 实例不匹配、额度耗尽或原生配置不可信时不得自动付费恢复；delivery_uncertain 不自动重发。Key 测试成功不会替用户默默恢复旧任务，需要独立确认。调试记录、媒体与证据可能包含隐私，文件忽略规则和密钥扫描不能取代人工检查。
+
+## 开发进度与已知限制
+
+[PROJECT_PROGRESS.md](PROJECT_PROGRESS.md) 是唯一当前状态；[设计入口](docs/design/README.md) 区分 Orea 与历史原型；[清理报告](docs/PROJECT_CLEANUP_REPORT.md) 列出未批准删除的证据。
+
+0.2.3 已有本地 Release 和用户汇总验收反馈，但没有据此把所有 Android 版本、相机/权限、配置变化、断网重试和后续 UI 改动标记 PASS。运动、体重真实趋势、完整营养数据库等规划不得当作已完成。当前记录列表未虚拟化，App.tsx 仍有组合职责，剩余 Low/Moderate 依赖告警需继续评估。

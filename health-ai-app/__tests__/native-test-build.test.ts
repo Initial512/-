@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createDeepSeekProductionGate, isAllowedDeepSeekApplicationId } from '../src/infrastructure/deepseek/productionTransportGate.ts';
 const require = createRequire(import.meta.url);
 
-test('native-test 配置真实独立包名且移除网络权限，preview 原配置不变', () => {
+test('native-test 配置真实独立包名且移除网络权限，preview 仅增加明确的 Android 启动主题', () => {
   const config = require('../app.json').expo;
   const packageMetadata = require('../package.json');
   const devClient = config.plugins.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-dev-client');
@@ -22,10 +22,17 @@ test('native-test 配置真实独立包名且移除网络权限，preview 原配
     assert.ok(testConfig.android.blockedPermissions.includes('android.permission.INTERNET'));
     process.env.EAS_BUILD_PROFILE = 'preview';
     const previewConfig = configure({ config });
+    const expectedPlugins = structuredClone(config.plugins);
+    expectedPlugins.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen')[1].android = {
+      backgroundColor: '#FEF7EE', image: './assets/brand/foreground.png', imageWidth: 240, resizeMode: 'contain',
+      dark: { backgroundColor: '#FEF7EE', image: './assets/brand/foreground.png' },
+    };
+    expectedPlugins.unshift('./plugins/withAndroidStartupTheme.cjs');
     assert.deepEqual(previewConfig, {
       ...config,
       version: packageMetadata.version,
       android: { ...config.android, versionCode: packageMetadata.androidVersionCode },
+      plugins: expectedPlugins,
     });
     const eas = require('../eas.json');
     assert.equal(eas.build['native-test'].android.buildType, 'apk');

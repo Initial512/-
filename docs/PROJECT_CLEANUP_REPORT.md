@@ -1,3 +1,194 @@
+# 项目清理与文档规范化报告｜Round 5
+
+日期：2026-11-03（Asia/Shanghai）。复用本路径为**唯一当前清理报告**；末尾保留原始历史清理/备份证据，不另生成重复总结报告。
+
+## 1. 结论与边界
+
+完成全仓文件元数据盘点、引用辅助分析、A/B/C/D分类、README重写、唯一进度更新、设计/技术入口纠偏和审计内容精简。**仅删除1个已跟踪的无效空锁文件（90字节）**。没有批量删除APK、日志、截图、快照或缓存来制造空间收益。
+
+当前代码版本0.2.3/8，Expo SDK58/RN0.88.1、SQLite迁移v5、Orea UI与本地EAS构建已经复核。当前verify **371/371 PASS、0 skipped**；用户曾反馈0.2.3汇总“验收通过”，不扩展为所有后续UI和所有机型通过。
+
+本轮无业务/Schema/费用授权/UI/依赖修改，无APK构建、设备操作、真实AI请求或远程推送。
+
+**Git阻断仍存在：** 分支ui/orea-redesign，起始HEAD `70459f28d2bf318a9b1d7dd07e56960682c84698`。所谓“Splash已经建立基线”的前置条件与现场不一致：三项UI改动仍未提交。当前会话明确将.git设为只读，没有写索引、修改权限或创建提交。独立可回退提交仍需用户在正常终端完成，命令见第9节；不声称这个门禁已完成。
+
+## 2. 全仓清单与计量口径
+
+机器清单：[/private/tmp/round5-file-inventory.csv](/private/tmp/round5-file-inventory.csv)，包含**每个文件**的相对路径、前后大小、创建/修改时间、tracked/ignored状态、范围、分类、引用来源、敏感性标记、动作与判定理由。D候选可按category=D筛选；不是另一份文字总结报告，未将庞大的依赖清单加入仓库。初始JSON、重复哈希和产物身份明细也留在本机 `/private/tmp/round5-*`；长期保存可由用户归档这些附件。
+
+扫描包括仓库根与App子目录，包含Git、node_modules和本地生成文件的元数据。普通项目文本提取Markdown/HTML/CSS/配置/源码路径，再对实际清理候选手工追踪；动态导入、Metro/Expo/autolinking/脚本变量不能仅靠静态扫描排除。保留的未知项标记未完全验证，不假称每个二进制/私有数据都已人工判读。
+
+| 范围（互斥） | 清理前文件 / 字节 | 清理后文件 / 字节 |
+|---|---:|---:|
+| project | 1,141 / 1,381,763,659 | 1,140 / 1,381,763,053 |
+| generated | 1,722 / 2,860,526,087 | 1,722 / 2,860,526,087 |
+| dependencies | 74,161 / 714,194,724 | 74,161 / 714,194,724 |
+| git | 199 / 435,401,810 | 199 / 435,401,810 |
+| 总计 | 77,223 / 5,391,886,280 | 77,222 / 5,391,885,674 |
+
+单位为文件逻辑字节（不是磁盘分配空间），不跟随符号链接；目录体积按其下文件求和。project排除Git、依赖、生成目录；generated包含根android/build/.gradle/.cxx等，所以不是“全部可删”。文件时间来自本机文件系统，并非源代码提交或APK内部构建时间。
+
+大部分体积来自忽略的APK、原生输出及设备证据；本轮不删除这些D材料。新当前说明与保留的历史折叠区可能增加部分Markdown体积，空间净变化不是本轮价值指标。
+
+## 3. 分类与实际动作
+
+| 分类 | 初始project文件数 | 处理 |
+|---|---:|---|
+| A 必须保留 | 182 | 源码、迁移、测试、NativeConfig、资源、配置、当前文档入口保留；代码哈希核对 |
+| B 保留精简 | 58 | 主要处理3份审计文件；旧设计入口明确历史身份，不删除其消费者与批准记录 |
+| C 确定可清理 | 25 | 1个根空锁文件删除；project内24个Finder缓存保留。全仓Finder缓存共161个，未执行删除 |
+| D 先确认 | 876 | APK/快照/发布身份/设备日志/媒体/原型及用途未明材料保留；完整候选见CSV |
+
+### 唯一实际删除
+
+`/package-lock.json`（仓库根、90字节、Git跟踪）：packages={}，根目录没有package.json。真正应用依赖由 `health-ai-app/package.json` 与其配套lockfile管理。
+
+曾出现两个静态假阳性引用：wave1.test.ts里的root是测试目录上一级App目录；export-preview-source.py的root是脚本parents[1]即App目录。它们使用的都是App锁文件，不是本次删除项。旧文档记录过根空文件，这是历史上下文而非运行依赖。有效.easignore也已排除根锁文件，官方归档再次通过。App package/lock未改，锁SHA-256仍为 `dea6a49cf894897a26b0983587a442c3d5b8e80724201ae5e8d3bcf5386e280b`。
+
+该删除和文档修改均是跟踪文件，可通过独立清理提交的父版本逐路径恢复。因为当前没有Git写权限，未执行任何不能由该提交恢复的忽略缓存清理。没有删除SQLite、迁移、测试、密钥或原生源码。
+
+### 审计精简前后（字节 / 行）
+
+| 文件 | 前 | 后 |
+|---|---:|---:|
+| `health-ai-app/FULL_CODE_AUDIT_REPORT.md` | 36,829 / 277 | 15,288 / 112 |
+| `health-ai-app/CODE_AUDIT_FIX_ROUND1_REPORT.md` | 10,627 / 113 | 1,575 / 18 |
+| `health-ai-app/CODE_AUDIT_FIX_ROUND3_REPORT.md` | 8,956 / 94 | 1,936 / 27 |
+
+FULL保留全部7项原问题证据与旧行号，但加当前处置台账；Round1保留四项决策、not_sent/uncertain边界与303项历史结果；Round3保留触发矩阵、25次render计数证据、313项历史结果与残余风险。原始完整跟踪版本可在起始HEAD同路径读取。Round2包含桌面APK等独特元数据，依赖/发布/签名报告也可能是唯一溯源材料，保持原文。
+
+PROJECT_PROGRESS和设计入口原文折叠保留，特别是历史进度可能包含本机健康资料/设备细节；没有为了缩减文档删除真实健康数据或备份线索。原技术设计和PRD仅增加历史/当前优先级说明，不改原需求。
+
+## 4. 重复资源实际引用追踪
+
+共发现13组内容哈希相同的project文件。并没有发现可不经上下文判断就删除的一批Markdown副本。
+
+| 组 | 单件字节 | 实际路径 | 决定 |
+|---|---:|---|---|
+| 1 | 153,297 | `health-ai-app/docs/design/orea-redesign/v6/screenshots/02-diet.png`<br>`health-ai-app/docs/design/orea-redesign/v5/screenshots/02-diet.png` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 2 | 136,210 | `health-ai-app/docs/design/orea-redesign/v8/screenshots/04b-settings-flag-off.png`<br>`health-ai-app/docs/design/orea-redesign/v7/screenshots/04-settings.png` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 3 | 111,576 | `health-ai-app/docs/design/orea-redesign/v9/screenshots/08-onboarding-00-welcome.png`<br>`health-ai-app/docs/design/orea-redesign/v8.1/screenshots/08-onboarding-00-welcome.png` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 4 | 51,274 | `health-ai-app/docs/design/orea-redesign/v4/screenshots/05-exercise.png`<br>`health-ai-app/docs/design/orea-redesign/v3/screenshots/05-exercise.png` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 5 | 78 | `health-ai-app/docs/releases/local023/expo-doctor.log`<br>`health-ai-app/docs/releases/splash-cream-023/expo-doctor.log`<br>`health-ai-app/docs/evidence/m0-mac-expo-doctor.log`<br>`health-ai-app/docs/evidence/m1-2-expo-doctor.log`<br>`health-ai-app/docs/evidence/m1-1-expo-doctor.log` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 6 | 28 | `health-ai-app/docs/releases/local023/expo-check.log`<br>`health-ai-app/docs/releases/splash-cream-023/expo-check.log`<br>`health-ai-app/docs/evidence/m1-2-expo-install-check.log` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 7 | 8,202 | `health-ai-app/docs/releases/local023/audit-production.json`<br>`health-ai-app/docs/releases/splash-cream-023/audit-production.json` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 8 | 2,283 | `health-ai-app/docs/releases/local023/autolink-verify.log`<br>`health-ai-app/docs/releases/splash-cream-023/autolink.log` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 9 | 44 | `health-ai-app/docs/releases/local023/cloud-build-cancelled.log`<br>`health-ai-app/docs/evidence/moonlight-superseded-build.log` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 10 | 237,901 | `health-ai-app/docs/releases/splash-cream-023/apk-day.png`<br>`health-ai-app/docs/releases/splash-cream-023/apk-night.png`<br>`health-ai-app/docs/releases/splash-cream-023/generated-native/drawable-xxxhdpi.png`<br>`health-ai-app/docs/releases/splash-cream-023/generated-native/drawable-night-xxxhdpi.png` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 11 | 36 | `health-ai-app/docs/evidence/glass-lab/00-install-retry.log`<br>`health-ai-app/docs/evidence/m1-2-device/01-install-upgrade.log`<br>`health-ai-app/docs/evidence/moonlight-device/01-install-upgrade.log` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 12 | 584,137 | `health-ai-app/docs/evidence/m1-1-device/test-photo/meal-test.jpg`<br>`docs/design/round-4/visual/assets/meal-test.jpg` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 13 | 1,510,457 | `health-ai-app/assets/moonlight-background.png`<br>`docs/design/round-4/visual/assets/moonlight-background.png` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+
+例如v3/v4的运动截图各被所在版本REPORT引用；v5/v6饮食截图和v8/v7设置截图亦有不同历史消费者。4张Splash导出PNG虽然像素相同，分别证明打包与生成、日间与夜间路径，不当作无用途副本。meal-test与旧背景图片被原型HTML/CSS或历史证据引用；仍有消费者的moonlight组件、Kotlin/Expo模块与资源不按名称清理。
+
+## 5. 待用户批准的D类清单
+
+以下10个APK/源码快照都原样保留，已只读读取实际身份/哈希；APK文件名不作为版本或源码证明。桌面0.2.2在仓库外，不在清理范围，仍保留。
+
+| 路径 | 字节 | 跟踪状态 | APK实际元数据或类型 | SHA-256 |
+|---|---:|---|---|---|
+| `health-ai-app/AI健康管理-native-test-256fb26b.apk` | 84,156,170 | ignored/untracked | `com.aihealth.mvp.nativeconfigtest	5	0.2.0` | `7b60b17c00229f7bafc63c4821053074543b13023d9a1d2f649b3c21d00a680d` |
+| `health-ai-app/AI健康管理-0.2.1-preview-2660ebd0.apk` | 84,904,098 | ignored/untracked | `com.aihealth.mvp	6	0.2.1` | `125fc60fe5768c1985d7701a62dac94c718e7f856301dd4e6ea77c08e900833c` |
+| `health-ai-app/AI健康管理-0.2.0-preview-c532f41c.apk` | 84,106,906 | ignored/untracked | `com.aihealth.mvp	5	0.2.0` | `e87eeb225174ba4f663ae97bd8d0f077088214f36ce43b87f8e54102dc967d27` |
+| `health-ai-app/artifacts/AI健康管理-0.2.3-local-release-9f9c5f0.apk` | 106,648,560 | ignored/untracked | `com.aihealth.mvp	8	0.2.3` | `a84c108fc58373c53499bcf5b37406a44a2b436ee76b4ea0f1872eed4547104e` |
+| `health-ai-app/artifacts/轻食记-0.2.3-splash-cream-test.apk` | 107,421,792 | ignored/untracked | `com.aihealth.mvp	8	0.2.3` | `b20683324890fee20c08381d81895efb16a532e7a204db780f6270cbf041d3d8` |
+| `health-ai-app/artifacts/AI健康管理-0.2.3-local-release-1bad492.apk` | 106,648,620 | ignored/untracked | `com.aihealth.mvp	8	0.2.3` | `e4e9b87007a40fe3ea9e487acea2e259dbe451a9dd905f5d3588c3c41e455a53` |
+| `health-ai-app/artifacts/AI健康管理-0.2.3-local-release-5f95f99.apk` | 106,645,492 | ignored/untracked | `com.aihealth.mvp	8	0.2.3` | `e812995af54e8b34e8f4c9414c3cf104a7e542a1a748950bf71fe4068c5a172f` |
+| `health-ai-app/artifacts/轻食记-0.2.3-local-release-2f4145f.apk` | 106,652,760 | ignored/untracked | `com.aihealth.mvp	8	0.2.3` | `1ce46ecd4c7e3b656a46cea1bdd6e30360c6e220805f8391268bf95ccc551075` |
+| `health-ai-app/docs/releases/local023/source-snapshot.tar` | 4,147,200 | tracked | `source snapshot` | `96ed179d0557ae57ddb57f535dab8b34886b1a2651f5f3353d8ba7f6baaf961a` |
+| `health-ai-app/docs/releases/splash-cream-023/source-snapshot.tar` | 4,167,680 | ignored/untracked | `source snapshot` | `dc8c389a1d8803421c85c62feea53d4c9ab869b8d829a22d49765d444db09ec5` |
+
+其余D候选按目录分组如下，CSV含逐文件时间、大小、引用与敏感性标记：
+
+- `health-ai-app/docs/evidence/`：479文件、444.98MiB的早期/Glass/设备证据，可能含真实照片、健康数据、设备标识及唯一复现过程；不因方案放弃就删除。
+- `health-ai-app/docs/releases/`：44文件、9.36MiB，本地构建、源快照、签名、哈希、输入比对和日志；含当前未提交Splash证据。
+- `health-ai-app/docs/native-config/`、`docs/integration-021/`：原生注册、DEX、归档与旧APK验证依据。
+- 仓库与App下历史设计screenshots/renders/references、`.screenshots/`、原型HTML/脚本及未知临时配置：可能是唯一批准或复现记录，引用链未完全证明可删。
+- Git元数据、签名/凭证、实际数据和备份：保护，不属于常规“释放空间”建议。
+- generated约2.66GiB中的旧原生工程、APK/debug输出、Gradle缓存：需细分后另批确认；不能把整个android目录视作缓存。纯Finder缓存虽属C也因本轮独立Git回退要求未动。
+
+批准时请明确“具体路径/目录范围、保留哪个可用APK/快照、外部备份与恢复方式”。本轮没有预选批准，没有使用git clean或无差别rm -rf。
+
+## 6. 文档一致性与验收纠偏
+
+| 原冲突 | 当前处理 |
+|---|---|
+| README把月白/31屏冻结当当前产品 | 当前Orea；31屏及旧prototype是历史/规划，不等于已完成 |
+| README主推云构建、称不用本地SDK | 主推已证实的EAS --local，解释远程签名/认证与本机编译区别 |
+| 进度把0.1.3当最近验收、0.2.0待构建 | 当前0.2.3/8；记录本地Release及用户汇总反馈，后续快照单列 |
+| 以历史323等测试数代替当前执行 | 当前371，历史303/313/323仅在里程碑或原报告时点出现 |
+| 营养引擎/数据库规划混为已完成 | 当前AI营养字段估算与本地目标公式已接入；完整食品数据库未实现 |
+| 运动、真实体重与31屏稿件存在便算完成 | 运动仍空状态，开发态体重合成预览不等于正式数据功能 |
+| Splash声称有已提交基线 | 起始现场三项UI仍未提交；记录实际HEAD、工作区和独立快照 |
+| 构建成功等于全部设备PASS | 用户仅汇总验收0.2.3；Splash Android12/16、确认页小屏等仍待真机 |
+| 旧进度包含个人路径/健康或设备记录 | README移除绝对个人路径/凭证；原历史数据折叠保留、标隐私风险待批准 |
+
+README的核心功能、架构、目录、环境、运行、测试、安全、版本与本地构建全部重写，链接唯一进度。当前README/进度/设计/审计的活动区链接均存在；历史区的旧路径/旧状态不自动当成当前要求。技术设计/PRD/实施计划的旧正文保留，但明确当前实现与进度优先。
+
+## 7. 验证证据与隐私限制
+
+- npm run verify：337/337 Node +34/34 RN组件，371/371、0 skipped；TypeScript与ESLint由verify实际执行，PASS。
+- App密钥扫描603项目文本文件PASS；另对全仓673文本文件（包括大日志流式读取）执行已知sk-模式扫描，0命中。二进制/截图/录屏/压缩快照及任意凭证/真实健康语义仍需人工，不能将模式扫描写成全隐私PASS。
+- 初始小文本扫描39份有本机绝对路径指示；未复制其值进README。真实媒体/历史数据保留并标D，未打开或修改用户数据库。
+- Expo install --check PASS；Expo Doctor20/20；public config解析0.2.3/8/com.aihealth.mvp；autolinking resolve/verify PASS，NativeConfig仍可发现。
+- npm audit完整：1 low、45 moderate、0 high/critical；omit=dev：13 moderate、0 high/critical。未隐藏警告、升级依赖或把开发链告警冒称Android可利用漏洞。
+- 官方本地archive：129文件、4,060,666字节；全部与工作区输入一致，3个Kotlin源码及Gradle/module config/启动插件/图片/package/lock完整，无docs/Git/用户媒体/DB/APK/缓存等禁止输入。无APK构建。
+- 当前生产源、原UI工作及其未跟踪证据42文件均哈希未变；项目package/lock/EAS配置没有本轮变动。git diff --check PASS。
+
+本轮执行日志、官方归档和扫描明细位于 `/private/tmp/round5-*`，未新增多份文字报告或把扫描依赖输出塞入生产仓库。
+
+## 8. 保留证据与剩余风险
+
+现有可用APK、全部发布源快照与签名材料、真实测试数据、空crash日志等负证据都保留；“空日志”可能表示当时无崩溃，并非确认无用。历史证据带隐私时不得无脱敏公开，忽略规则只防常规上传，不能防手工泄露。未修改原有运行时引用组件或NativeConfig。
+
+主要剩余事项是Git独立提交、D类处置批准、未提交UI及真机验收、Low/Moderate依赖和长列表/应用组合职责。盘点未宣称整个缓存目录、所有媒体或所有动态调用均已穷尽审查。目录不会因保留证据瞬间变小，后续可经用户批准移到受控外部归档，而非冒险删除。
+
+## 9. 独立Git提交与回滚（待正常终端执行）
+
+当前暂存区为空；没有创建本轮提交，不能宣称已形成回退SHA。下面只暂存**本轮12个已核对的文档/根空锁文件路径**，不包括饮食/Splash/确认页代码或未提交证据。不要使用add -A；执行前重新核对工作区。若先提交UI导致HEAD变化，下面仍只匹配本轮文档范围。
+
+```sh
+(
+set -e
+cd '/Users/initial512/Desktop/AI健康APP'
+test "$(git branch --show-current)" = 'ui/orea-redesign'
+git diff --cached --quiet
+git add -- \
+  README.md \
+  PROJECT_PROGRESS.md \
+  'AI健康管理App_MVP1.0_完整PRD_v3.4.md' \
+  'AI健康管理App_MVP1.0_技术设计_v1.1.md' \
+  docs/DESIGN.md \
+  docs/design/README.md \
+  docs/ROUND4_IMPLEMENTATION_PLAN.md \
+  docs/PROJECT_CLEANUP_REPORT.md \
+  health-ai-app/FULL_CODE_AUDIT_REPORT.md \
+  health-ai-app/CODE_AUDIT_FIX_ROUND1_REPORT.md \
+  health-ai-app/CODE_AUDIT_FIX_ROUND3_REPORT.md \
+  package-lock.json
+git diff --cached --check
+git diff --cached --stat
+git diff --cached --name-only
+)
+```
+
+确认暂存仅含上面12路径后：
+
+```sh
+git commit -m 'docs: normalize project status and consolidate audit history'
+git rev-parse HEAD
+git status --short
+```
+
+本轮涉及的跟踪文件可通过该提交父版本逐路径恢复（`git restore --source=<清理提交SHA>^ -- <上述具体路径>`，根空锁文件也可恢复）；不要reset整仓或覆盖其他UI工作。起始文档副本另在 `/private/tmp/round5-document-originals/`，不是新增长期仓库副本，不包含新获取的签名密钥。
+
+## 10. 原始历史清理与备份记录
+
+以下原文包含之前删除文件/独立备份的位置与唯一恢复证据，未改写、未删除；它的“当前”等措辞只适用于原日期，不能取代本报告前述现状。历史分类字母的含义也与本轮不同，不得直接据此重新执行旧删除或恢复命令。保留它是D类保护，不是又生成一份总结报告。
+
+<details>
+<summary>2026-10-28/29 原始清理报告（历史原文，含备份线索）</summary>
+
 # 项目清理报告
 
 日期：2026-10-28 · 授权：用户 2026-10-28 15:37 的清理指令 · 范围：文档、设计资产和确认废弃的原型文件
@@ -343,3 +534,5 @@ React Native 业务代码、SQLite、DeepSeek、任务队列、营养计算、EA
 - 旧证据备份 379 个文件均在，其中 378 个与原清单一致；唯一差异是备份副本根目录的 Finder 元数据 `evidence/.DS_Store`。旧备份未作修复或覆盖；第 12 节的“全部 OK”是当时的记录，不代表本次复核结果。
 - 新建独立完整备份：`/Users/initial512/Desktop/AI健康APP-evidence-verified-20261029-194917/`。379 / 379 文件逐个与原件 SHA-256 一致，清单为该目录的 `SHA256SUMS`。没有修改原始证据，也没有上传任何资料。
 - 三个备份都在本机，不能防范同一设备或硬盘故障；均应保留，不删除、移动或覆盖。证据可能包含私人信息，不能直接推送远程。
+
+</details>
