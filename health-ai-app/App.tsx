@@ -52,7 +52,8 @@ import { ExerciseScreen } from './src/features/dashboard/ExerciseScreen.tsx';
 import { MealResultScreen } from './src/features/meals/MealResultScreen.tsx';
 import { AiKeyScreen } from './src/features/me/AiKeyScreen.tsx';
 import { MeScreen, PrivacyScreen, WelcomeScreen } from './src/features/me/StaticScreens.tsx';
-import { RecordsScreen } from './src/features/records/RecordsScreen.tsx';
+import { backfillCapturedAt, clampBackfillDate, earliestUseDate } from './src/features/records/albumBackfill.ts';
+import { DatePickerSheet, RecordsScreen } from './src/features/records/RecordsScreen.tsx';
 import { useRecordsData } from './src/features/records/useRecordsData.ts';
 import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
 
@@ -90,6 +91,7 @@ function AppContent() {
 
   const [resultMealId, setResultMealId] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
+  const [albumBackfill, setAlbumBackfill] = useState<Pending | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [cameraFrom, setCameraFrom] = useState<Pending['from'] | null>(null);
   const [cameraPhoto, setCameraPhoto] = useState<string | null>(null);
@@ -269,14 +271,18 @@ function AppContent() {
   const push = (r: Route) => dispatch({ type: 'push', route: r });
   const pop = () => dispatch({ type: 'pop' });
 
-  const acceptPhoto = (asset: CameraAsset, source: 'camera' | 'library', from: Pending['from']) => {
-    const next: Pending = {source, from, input: {clientOpId: deps.newId(), sourceUri: asset.uri, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, capturedAtUtc: null}};
+  const reviewPhoto = (next: Pending) => {
     setPending(next);
-    if (from === 'internal') return;
-    setCameraFrom(from); setCameraPhoto(asset.uri); setCameraSource(source); setCameraStage('review');
+    if (next.from === 'internal') return;
+    setCameraFrom(next.from); setCameraPhoto(next.input.sourceUri); setCameraSource(next.source); setCameraStage('review');
     if (photoReviewMode(keyState.hasKey, keyState.kind === 'verified' && !keyState.pauseReason) === 'save_first') void save(1, false, next, true);
   };
-  const pick = async (source: 'camera' | 'library', from: Pending['from']) => {
+  const acceptPhoto = (asset: CameraAsset, source: 'camera' | 'library', from: Pending['from'], backfill = false) => {
+    const next: Pending = {source, from, input: {clientOpId: deps.newId(), sourceUri: asset.uri, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, capturedAtUtc: null}};
+    if (backfill && from === 'records' && source === 'library') { setAlbumBackfill(next); return; }
+    reviewPhoto(next);
+  };
+  const pick = async (source: 'camera' | 'library', from: Pending['from'], backfill = false) => {
     if (submissionLock.current || pickerLock.current) return;
     setSubmitMsg(null);
     if (source === 'camera') {
@@ -289,7 +295,7 @@ function AppContent() {
         camera: async () => ({canceled: true, assets: null}),
         library: () => ImagePicker.launchImageLibraryAsync({mediaTypes: ['images'], quality: 1, exif: false}),
       });
-      if (result.kind === 'selected') acceptPhoto(result.asset, source, from);
+      if (result.kind === 'selected') acceptPhoto(result.asset, source, from, backfill);
     } catch { setSubmitMsg('打开相册失败，请重试。'); logger.warn('photo.pick_failed', {source}); }
     finally { pickerLock.current = false; }
   };
@@ -343,7 +349,7 @@ function AppContent() {
       screen = <RecordsScreen date={recordsDate ?? today ?? ''} today={today ?? ''} data={recordsData.date === recordsDate ? recordsData.data : null}
         loading={!recordsData.date || recordsData.date !== recordsDate || recordsData.loading} error={recordsData.date === recordsDate && recordsData.error} recordDates={recordsData.dates} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
         toUri={deps.files.toUri} onBack={pop} onReload={() => { void refreshRecordsAll(); }} onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}}
-        onSelectDate={(d) => dispatch({ type: 'replaceTop', route: { name: 'records', date: d } })} onLibrary={() => { void pick('library', 'records'); }} />; break;
+        onSelectDate={(d) => dispatch({ type: 'replaceTop', route: { name: 'records', date: d } })} onLibrary={() => { void pick('library', 'records', true); }} />; break;
     case 'meal': {
       const d = detail?.mealId === route.mealId ? detail : null;
       const path = d?.meal?.photoPath ?? (d?.record?.photo_status === 'local_saved' ? d.record.relative_path : null);
@@ -398,6 +404,15 @@ function AppContent() {
     {(['home', 'records', 'aiInsights', 'exercise', 'me'] as string[]).includes(route.name) ? <OreaTabs active={(route.name === 'aiInsights' ? 'records' : route.name) as OreaTab}
       onSelect={(tab) => { const next: Route = tab === 'records' ? { name: 'records', date: null } : { name: tab }; dispatch({ type: 'reset', stack: tab === 'home' ? [next] : [{ name: 'home' }, next] }); }}
       onPickSource={(source) => pick(source, route.name === 'records' || route.name === 'aiInsights' ? 'records' : 'home')} /> : null}
+    {albumBackfill && today ? <DatePickerSheet visible selected={today} today={today} recordDates={new Set(recordsData.dates)}
+      onClose={() => { setAlbumBackfill(null); }} onPick={() => undefined}
+      backfill={{ minDate: earliestUseDate(recordsData.dates, today), onConfirm: (date, slot) => {
+        const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
+        const selectedDate = clampBackfillDate(date, earliestUseDate(recordsData.dates, currentDay), currentDay);
+        const next = { ...albumBackfill, input: { ...albumBackfill.input, capturedAtUtc: backfillCapturedAt(selectedDate, slot, deps.tzOffsetMin()) } };
+        setAlbumBackfill(null);
+        reviewPhoto(next);
+      } }} /> : null}
     {cameraFrom ? <MealCameraScreen uri={cameraPhoto} stage={cameraStage} source={cameraSource}
       hasKey={keyState.hasKey} verified={keyState.kind === 'verified' && !keyState.pauseReason} message={submitMsg}
       onCapture={(asset) => acceptPhoto(asset, 'camera', cameraFrom)} onLibrary={() => {void pick('library', cameraFrom);}}

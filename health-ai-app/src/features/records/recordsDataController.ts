@@ -1,5 +1,4 @@
 import type { DashboardData } from '../../domain/dashboard/dashboard.ts';
-import { addDays } from '../../domain/time/display.ts';
 import type { AppDeps } from '../../application/deps.ts';
 import { loadDashboard } from '../../infrastructure/persistence/dashboardRepository.ts';
 import { listRecordDates } from '../../infrastructure/persistence/mealRepository.ts';
@@ -164,6 +163,7 @@ export class RecordsDataController {
 export function createRecordsDataController(deps: AppDeps): RecordsDataController {
   return new RecordsDataController({
     loadDashboard: (date) => loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), date),
-    listRecordDates: (today) => listRecordDates(deps.db, addDays(today, -400), today),
+    // 补记最早日取全部已有统计日，不再截取近 400 天。
+    listRecordDates: (today) => listRecordDates(deps.db, '0001-01-01', today),
   });
 }

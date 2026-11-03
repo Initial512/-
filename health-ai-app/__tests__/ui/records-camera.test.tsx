@@ -2,7 +2,7 @@ import { describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { aggregateDashboard, type DashboardMeal } from '../../src/domain/dashboard/dashboard.ts';
-import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
+import { DatePickerSheet, RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
 import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 
@@ -136,5 +136,35 @@ describe('MealCameraScreen permissions and review cancellation', () => {
     expect(uri).toBeNull();
     expect(request).not.toHaveBeenCalled();
     expect(latest).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('Album backfill date and meal slot sheet', () => {
+  test('defaults to today, disables out-of-range days, and confirms the selected date and slot', async () => {
+    const onConfirm = jest.fn();
+    await render(<Providers><DatePickerSheet visible selected={today} today={today} recordDates={new Set(['2026-10-24'])}
+      onClose={jest.fn()} onPick={jest.fn()} backfill={{ minDate: '2026-10-24', onConfirm }} /></Providers>);
+    expect(screen.getByRole('button', { name: /^10月26日/ }).props.accessibilityState.selected).toBe(true);
+    expect(screen.getByRole('button', { name: /10月23日/ }).props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: /10月27日/ }).props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: '上个月' }).props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: /10月27日/ }));
+    expect(screen.getByRole('button', { name: /^10月26日/ }).props.accessibilityState.selected).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: /10月24日/ }));
+    await fireEvent.press(screen.getByRole('button', { name: '晚餐' }));
+    expect(onConfirm).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: '确认补记 10月24日' }));
+    expect(onConfirm).toHaveBeenCalledWith('2026-10-24', '晚餐');
+  });
+
+  test('closing discards the selection without confirming', async () => {
+    const onClose = jest.fn();
+    const onConfirm = jest.fn();
+    await render(<Providers><DatePickerSheet visible selected={today} today={today} recordDates={new Set()}
+      onClose={onClose} onPick={jest.fn()} backfill={{ minDate: today, onConfirm }} /></Providers>);
+    await fireEvent.press(screen.getAllByRole('button', { name: '关闭补记日期与餐次' })[0]!);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 });

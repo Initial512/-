@@ -12,6 +12,7 @@ import { insightTitle } from '../ai/insightPresentation.ts';
 import { colors as orea, Card } from '../../ui/oura/index.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
+import { BACKFILL_TIMES, clampBackfillDate, type BackfillSlot } from './albumBackfill.ts';
 import { buildRecordRows, pendingRows, mealPeriod } from './recordsModel.ts';
 
 /** R1 饮食记录整页 + R2 选日期（W1-06）。按统计日列出；以后的日期不能点；相册补记在这里。 */
@@ -77,36 +78,51 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
 }
 
 /** R2 选日期：关闭 / 返回键回 R1，不换日期；以后的日期不能点。 */
-export function DatePickerSheet({ visible, selected, today, recordDates, onClose, onPick }: {
+export function DatePickerSheet({ visible, selected, today, recordDates, onClose, onPick, backfill }: {
   visible: boolean; selected: string; today: string; recordDates: Set<string>; onClose: () => void; onPick: (date: string) => void;
+  backfill?: { minDate: string; onConfirm: (date: string, slot: BackfillSlot) => void };
 }) {
   const { colors, numberFontLoaded } = useMoonlight();
   const [month, setMonth] = useState(() => { const p = parseIsoDate(selected); return { y: p.y, m: p.m }; });
-  const [choice, setChoice] = useState(selected);
+  const [choice, setChoice] = useState(backfill ? clampBackfillDate(selected, backfill.minDate, today) : selected);
+  const [slot, setSlot] = useState<BackfillSlot>('午餐');
+  const min = backfill ? parseIsoDate(backfill.minDate) : null;
+  const canPrevious = !min || month.y > min.y || (month.y === min.y && month.m > min.m);
+  const disabledDate = (date: string) => date > today || !!(backfill && date < backfill.minDate);
   const t = parseIsoDate(today);
   const canNext = month.y < t.y || (month.y === t.y && month.m < t.m);
   const shift = (n: number) => setMonth(({ y, m }) => { const k = y * 12 + (m - 1) + n; return { y: Math.floor(k / 12), m: (k % 12) + 1 }; });
   const note = { color: colors.muted, fontSize: 14, lineHeight: 22 };
-  return <Sheet visible={visible} title="选择日期" onClose={onClose}>
+  return <Sheet visible={visible} title={backfill ? '补记日期与餐次' : '选择日期'} onClose={onClose}>
     <View style={s.monthBar}>
-      <SurfaceIconButton compact icon="back" label="上个月" onPress={() => shift(-1)} />
+      <SurfaceIconButton compact icon="back" label="上个月" disabled={!canPrevious} onPress={() => shift(-1)} />
       <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 18, fontWeight: '800', fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined, flex: 1, textAlign: 'center' }}>{month.y}年{month.m}月</Text>
       <SurfaceIconButton compact icon="chevron" label="下个月" disabled={!canNext} onPress={() => shift(1)} />
     </View>
     <View style={s.grid}>
       {['一', '二', '三', '四', '五', '六', '日'].map((w) => <Text key={w} style={[note, s.cell, { textAlign: 'center' }]}>{w}</Text>)}
-      {monthGrid(month.y, month.m).map((d, i) => d === null ? <View key={`b${i}`} style={s.cell} /> : <Pressable key={d} disabled={d > today}
-        onPress={() => setChoice(d)} accessibilityRole="button" accessibilityState={{ selected: d === choice, disabled: d > today }}
+      {monthGrid(month.y, month.m).map((d, i) => d === null ? <View key={`b${i}`} style={s.cell} /> : <Pressable key={d} disabled={disabledDate(d)}
+        onPress={() => setChoice(d)} accessibilityRole="button" accessibilityState={{ selected: d === choice, disabled: disabledDate(d) }}
         accessibilityLabel={`${formatDayLabel(d)}${d === today ? '，今天' : ''}${recordDates.has(d) ? '，有记录' : ''}`} style={s.cell}>
         <View style={[s.dayCircle, d === choice ? { borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.ink } : d === today ? { borderWidth: 1.5, borderColor: orea.blue } : null]}>
-          <Text style={{ color: d === choice ? '#FFFFFF' : d > today ? '#B5BFCD' : colors.ink, fontSize: 15, fontWeight: '600' }}>{parseIsoDate(d).d}</Text>
+          <Text style={{ color: d === choice ? '#FFFFFF' : disabledDate(d) ? '#B5BFCD' : colors.ink, fontSize: 15, fontWeight: '600' }}>{parseIsoDate(d).d}</Text>
         </View>
         <View style={[s.dot, { backgroundColor: recordDates.has(d) ? orea.blue : 'transparent' }]} />
       </Pressable>)}
     </View>
+    {backfill ? <View style={{ gap: 10 }}>
+      <Text style={{ color: colors.ink, fontSize: 16, fontWeight: '700' }}>餐次</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {(Object.keys(BACKFILL_TIMES) as BackfillSlot[]).map((period) => <Pressable key={period} accessibilityRole="button" accessibilityLabel={period}
+          accessibilityState={{ selected: period === slot }} onPress={() => setSlot(period)}
+          style={[s.chip, { minHeight: 44, backgroundColor: period === slot ? colors.ink : colors.tint }]}>
+          <Text style={{ color: period === slot ? '#FFFFFF' : colors.ink, fontSize: 16, fontWeight: '600' }}>{period}</Text>
+        </Pressable>)}
+      </View>
+    </View> : null}
     <View style={{flexDirection: 'row', gap: 12}}>
       <View style={{flex: 1}}><PillButton label="回到今天" onPress={() => {setChoice(today); setMonth({y:t.y,m:t.m});}} /></View>
-      <View style={{flex: 1.35}}><PillButton variant="primary" label={`查看 ${formatMonthDay(choice)}`} onPress={() => onPick(choice)} /></View>
+      <View style={{flex: 1.35}}><PillButton variant="primary" label={backfill ? `确认补记 ${formatMonthDay(choice)}` : `查看 ${formatMonthDay(choice)}`} onPress={() => backfill ? backfill.onConfirm(clampBackfillDate(choice, backfill.minDate, today), slot) : onPick(choice)} /></View>
     </View>
   </Sheet>;
 }
