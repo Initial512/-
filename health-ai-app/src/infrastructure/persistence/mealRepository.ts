@@ -7,6 +7,7 @@ import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
 import { computeMealDateEdit, type MealDateEditInput } from '../../domain/time/mealDateEdit.ts';
 import { formatClock } from '../../domain/time/display.ts';
 import { periodOf } from '../../features/records/recordsModel.ts';
+import { APPEND_PREFIX, assertMealCanChangePhotos } from './appendPhotoRepository.ts';
 import type { SqlDatabase } from './sqlDatabase.ts';
 
 export interface NewMealInput {
@@ -92,6 +93,7 @@ export interface ClaimedJob {
   relativePath: string;
   attempts: number;
   userDescription: string | null;
+  isAppend?: boolean;
 }
 
 /** 原子领取一个到期任务：queued/retry_wait → processing，attempts+1 */
@@ -106,8 +108,9 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
       relative_path: string;
       attempts: number;
       user_description: string | null;
+      idempotency_key: string;
     }>(
-      `SELECT j.id, j.meal_id, j.photo_id, p.relative_path, j.attempts, m.user_description
+      `SELECT j.id, j.meal_id, j.photo_id, p.relative_path, j.attempts, m.user_description, j.idempotency_key
          FROM ai_jobs j
          JOIN meals m ON m.id = j.meal_id
          JOIN meal_photos p ON p.id = j.photo_id
@@ -137,6 +140,7 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
       relativePath: row.relative_path,
       attempts: row.attempts + 1,
       userDescription: row.user_description,
+      isAppend: row.idempotency_key.startsWith(APPEND_PREFIX),
     };
   });
   return claimed;
@@ -186,9 +190,7 @@ export async function queueMealCorrection(db: SqlDatabase, i: {
        WHERE m.id=? AND m.deleted_at IS NULL AND p.status='local_saved'
        ORDER BY p.created_at,p.id LIMIT 1`, [i.mealId]);
     if (!meal) throw new Error('本地照片不可用，请重新选择照片');
-    const active = await txn.getFirstAsync<{ id: string }>(
-      `SELECT id FROM ai_jobs WHERE meal_id=? AND state IN ('queued','processing','retry_wait') LIMIT 1`, [i.mealId]);
-    if (active) throw new Error('这条记录正在识别，请稍后再试');
+    await assertMealCanChangePhotos(txn, i.mealId);
     await txn.runAsync('UPDATE meals SET user_description=?,updated_at=? WHERE id=? AND deleted_at IS NULL',
       [description, i.now, i.mealId]);
     await txn.runAsync(
@@ -320,12 +322,15 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
   }
   let outcome: CommitOutcome = 'discarded';
   await db.transaction(async (txn) => {
-    const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; meal_revision: number; prompt_version: string; deleted_at: number | null }>(
-      `SELECT j.state, j.meal_id, m.revision AS meal_revision, j.prompt_version, m.deleted_at
+    const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; meal_revision: number; prompt_version: string; idempotency_key: string; deleted_at: number | null }>(
+      `SELECT j.state, j.meal_id, m.revision AS meal_revision, j.prompt_version, j.idempotency_key, m.deleted_at
        FROM ai_jobs j JOIN meals m ON m.id = j.meal_id WHERE j.id = ?`,
       [i.jobId],
     );
     if (!row || row.state !== 'processing' || row.deleted_at !== null) return;
+    const isAppend = row.idempotency_key.startsWith(APPEND_PREFIX);
+    const hasNutrition = !recognition.value.unreliable_image && recognition.value.food_items.length > 0;
+    const resultJson = isAppend && hasNutrition ? JSON.stringify({ ...recognition.value, append_review: { status: 'pending', baseRevision: row.meal_revision } }) : i.resultJson;
     await txn.runAsync(`UPDATE job_request_attempts SET outcome='succeeded', finished_at=? WHERE job_id=? AND outcome='reserved'`, [i.now, i.jobId]);
     await txn.runAsync(
       `UPDATE ai_jobs SET state = 'completed', locked_at = NULL, next_attempt_at = NULL,
@@ -341,13 +346,18 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
         i.completionTokens,
         i.totalTokens,
         i.latencyMs,
-        i.resultJson,
+        resultJson,
         i.now,
         i.jobId,
       ],
     );
     const nextRevision = row.meal_revision + 1;
-    const hasNutrition = !recognition.value.unreliable_image && recognition.value.food_items.length > 0;
+    if (isAppend || !hasNutrition) {
+      if (isAppend && !hasNutrition) await txn.runAsync(`UPDATE ai_jobs SET state='failed_final',last_error_class='response_parse',last_error_message='照片已加入，更新失败，沿用上次结果' WHERE id=?`, [i.jobId]);
+      await syncMealStatusFromJobs(txn, i.now, row.meal_id);
+      outcome = 'committed';
+      return;
+    }
     if (hasNutrition) {
       await txn.runAsync(`UPDATE food_items SET status='deleted',updated_at=? WHERE meal_id=? AND status!='deleted'`, [i.now, row.meal_id]);
       for (const [index, food] of recognition.value.food_items.entries()) {
@@ -493,6 +503,8 @@ export interface MealListRow {
   latency_ms: number | null;
   result_json: string | null;
   raw_content_excerpt: string | null;
+  snapshot_foods_json?: string;
+  idempotency_key?: string;
   consent_state?: 'granted' | 'revoked' | 'delivery_uncertain' | null;
   remaining_requests?: number | null;
   consent_key_instance_id?: string | null;
@@ -502,10 +514,15 @@ export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<Meal
   return db.getAllAsync<MealListRow>(
     `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
             p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
-            j.id AS job_id, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
+            j.id AS job_id, j.idempotency_key, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
             j.completion_tokens, j.total_tokens, j.latency_ms,
-            COALESCE(j.result_json,(SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=m.id AND old.state='completed' AND old.result_json IS NOT NULL ORDER BY old.updated_at DESC,old.id DESC LIMIT 1)) AS result_json,
+            (SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=m.id AND old.state='completed' AND old.result_json IS NOT NULL
+              AND (old.idempotency_key NOT LIKE 'append_photo:v1:%' OR json_extract(old.result_json,'$.append_review.status')='accepted')
+              ORDER BY CASE WHEN EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active')
+                AND CASE WHEN json_valid(old.result_json) THEN (json_extract(old.result_json,'$.unreliable_image')=1 OR json_array_length(old.result_json,'$.food_items')=0) ELSE 1 END THEN 1 ELSE 0 END,old.updated_at DESC,old.id DESC LIMIT 1) AS result_json,
+            (SELECT json_group_array(json_object('display_name',f.display_name,'kcal',f.kcal_est)) FROM food_items f
+              WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active') AS snapshot_foods_json,
             j.raw_content_excerpt,
             c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
        FROM meals m
@@ -524,10 +541,15 @@ export async function findMealRecord(db: SqlDatabase, mealId: string): Promise<M
   return db.getFirstAsync<MealListRow>(
     `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
             p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
-            j.id AS job_id, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
+            j.id AS job_id, j.idempotency_key, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
             j.completion_tokens, j.total_tokens, j.latency_ms,
-            COALESCE(j.result_json,(SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=m.id AND old.state='completed' AND old.result_json IS NOT NULL ORDER BY old.updated_at DESC,old.id DESC LIMIT 1)) AS result_json,
+            (SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=m.id AND old.state='completed' AND old.result_json IS NOT NULL
+              AND (old.idempotency_key NOT LIKE 'append_photo:v1:%' OR json_extract(old.result_json,'$.append_review.status')='accepted')
+              ORDER BY CASE WHEN EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active')
+                AND CASE WHEN json_valid(old.result_json) THEN (json_extract(old.result_json,'$.unreliable_image')=1 OR json_array_length(old.result_json,'$.food_items')=0) ELSE 1 END THEN 1 ELSE 0 END,old.updated_at DESC,old.id DESC LIMIT 1) AS result_json,
+            (SELECT json_group_array(json_object('display_name',f.display_name,'kcal',f.kcal_est)) FROM food_items f
+              WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active') AS snapshot_foods_json,
             j.raw_content_excerpt,
             c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
        FROM meals m

@@ -64,7 +64,7 @@ test('review sheet has consent and cancel only; cancel returns to camera without
   const camera = read('src/features/meals/MealCameraScreen.tsx');
   const review = camera.slice(camera.indexOf("{stage === 'review'"), camera.indexOf('<NoKeySheet'));
   assert.equal((review.match(/<PillButton/g) ?? []).length, 2);
-  assert.match(review, /variant="primary" label="同意并识别" onPress=\{onRecognize\}/);
+  assert.match(review, /variant="primary" label=\{appendMode \? "保存照片" : "同意并识别"\} onPress=\{onRecognize\}/);
   assert.match(review, /variant="text" label="取消" onPress=\{onCancelReview\}/);
   assert.doesNotMatch(review, /仅保存到本机|onSave/);
   assert.match(review, /当前 Key 未验证或识别已暂停；照片未发送。/);

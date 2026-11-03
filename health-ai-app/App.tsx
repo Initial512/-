@@ -25,6 +25,8 @@ import type { AppDeps } from './src/application/deps.ts';
 import { runPendingJobs, type RunSummary } from './src/application/jobRunner.ts';
 import { deleteMeal, startupRecovery } from './src/application/keyAndMaintenance.ts';
 import type { KeyStatusKind } from './src/application/keySetup.ts';
+import { appendMealPhoto } from './src/application/appendMealPhoto.ts';
+import { listMealPhotos, pendingAppend, resolveAppend, type MealPhoto } from './src/infrastructure/persistence/appendPhotoRepository.ts';
 import { submitPhoto, type SubmitPhotoInput } from './src/application/submitPhoto.ts';
 import { PROMPT_VERSION } from './src/infrastructure/deepseek/config.ts';
 import { withKeyGate } from './src/application/keyGate.ts';
@@ -42,7 +44,7 @@ import { logger } from './src/infrastructure/logging/logger.ts';
 import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
 import { loadPlanningState, type PlanningState } from './src/infrastructure/persistence/healthRepository.ts';
 import {
-  authorizeJobs, countMealPhotos, countMeals, findMealRecord, queueMealCorrection, setMealType, updateMealDate, type MealListRow,
+  authorizeJobs, getKeyPauseReason, countMealPhotos, countMeals, findMealRecord, queueMealCorrection, setMealType, updateMealDate, type MealListRow,
 } from './src/infrastructure/persistence/mealRepository.ts';
 
 import type { DashboardState } from './src/features/dashboard/dashboardState.ts';
@@ -60,8 +62,8 @@ import { DatePickerSheet, RecordsScreen } from './src/features/records/RecordsSc
 import { useRecordsData } from './src/features/records/useRecordsData.ts';
 import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
 
-type Pending = { input: SubmitPhotoInput; source: 'camera' | 'library'; from: 'home' | 'records' | 'internal' };
-type Detail = { mealId: string; meal: DashboardMeal | null; record: MealListRow | null; photoCount: number; consentMatches: boolean };
+type Pending = { input: SubmitPhotoInput; source: 'camera' | 'library'; from: 'home' | 'records' | 'internal'; mealId?: string };
+type Detail = { photos: MealPhoto[]; pendingAppend: Awaited<ReturnType<typeof pendingAppend>>; mealId: string; meal: DashboardMeal | null; record: MealListRow | null; photoCount: number; consentMatches: boolean };
 type KeyState = { kind: KeyStatusKind | 'loading' | 'error'; hasKey: boolean | null; pauseReason: string | null };
 let coldStartScheduled = false;
 
@@ -102,6 +104,8 @@ function AppContent() {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [albumBackfill, setAlbumBackfill] = useState<Pending | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  const cameraMealId = useRef<string | undefined>(undefined);
+  const [appendConsentJob, setAppendConsentJob] = useState<string | null>(null);
   const [cameraFrom, setCameraFrom] = useState<Pending['from'] | null>(null);
   const [cameraPhoto, setCameraPhoto] = useState<string | null>(null);
   const [cameraSource, setCameraSource] = useState<'camera' | 'library'>('camera');
@@ -280,9 +284,11 @@ function AppContent() {
       const record = await findMealRecord(deps.db, detailId);
       const data = record ? await loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), record.statistics_date) : null;
       const photoCount = await countMealPhotos(deps.db, detailId);
+      const photos = await listMealPhotos(deps.db, detailId);
+      const review = await pendingAppend(deps.db, detailId);
       const instance = await deps.keys.verifiedInstance();
-      if (active) setDetail({ mealId: detailId, record, meal: data?.meals.find((m) => m.id === detailId) ?? null, photoCount, consentMatches: !!instance && record?.consent_key_instance_id === instance });
-    })().catch(() => { if (active) setDetail({ mealId: detailId, record: null, meal: null, photoCount: 0, consentMatches: false }); });
+      if (active) setDetail({ photos, pendingAppend: review, mealId: detailId, record, meal: data?.meals.find((m) => m.id === detailId) ?? null, photoCount, consentMatches: !!instance && record?.consent_key_instance_id === instance });
+    })().catch(() => { if (active) setDetail({ photos: [], pendingAppend: null, mealId: detailId, record: null, meal: null, photoCount: 0, consentMatches: false }); });
     return () => { active = false; };
   }, [deps, detailId, version]);
 
@@ -300,15 +306,17 @@ function AppContent() {
     setPending(next);
     if (next.from === 'internal') return;
     setCameraFrom(next.from); setCameraPhoto(next.input.sourceUri); setCameraSource(next.source); setCameraStage('review');
+    if (next.mealId) { void save(1, false, next); return; }
     if (photoReviewMode(keyState.hasKey, keyState.kind === 'verified' && !keyState.pauseReason) === 'save_first') void save(1, false, next, true);
   };
   const acceptPhoto = (asset: CameraAsset, source: 'camera' | 'library', from: Pending['from'], backfill = false) => {
-    const next: Pending = {source, from, input: {clientOpId: deps.newId(), sourceUri: asset.uri, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, capturedAtUtc: null}};
-    if (backfill && from === 'records' && source === 'library') { setAlbumBackfill(next); return; }
+    const next: Pending = {source, from, mealId: cameraMealId.current, input: {clientOpId: deps.newId(), sourceUri: asset.uri, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, capturedAtUtc: null}};
+    if (!next.mealId && backfill && from === 'records' && source === 'library') { setAlbumBackfill(next); return; }
     reviewPhoto(next);
   };
-  const pick = async (source: 'camera' | 'library', from: Pending['from'], backfill = false) => {
+  const pick = async (source: 'camera' | 'library', from: Pending['from'], backfill = false, mealId?: string) => {
     if (submissionLock.current || pickerLock.current) return;
+    cameraMealId.current = mealId;
     setSubmitMsg(null);
     if (source === 'camera') {
       setPending(null); setCameraPhoto(null); setCameraSource('camera'); setCameraStage('capture'); setCameraFrom(from); return;
@@ -321,6 +329,7 @@ function AppContent() {
         library: () => ImagePicker.launchImageLibraryAsync({mediaTypes: ['images'], quality: 1, exif: false}),
       });
       if (result.kind === 'selected') acceptPhoto(result.asset, source, from, backfill);
+      else if (!cameraFrom) cameraMealId.current = undefined;
     } catch { setSubmitMsg('打开相册失败，请重试。'); logger.warn('photo.pick_failed', {source}); }
     finally { pickerLock.current = false; }
   };
@@ -331,6 +340,14 @@ function AppContent() {
     setSubmitMsg(null);
     if (selected.from !== 'internal') setCameraStage('saving');
     try {
+      if (selected.mealId) {
+        const result = await appendMealPhoto(deps, { ...selected.input, mealId: selected.mealId });
+        setCameraFrom(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined;
+        setResultMealId(null);
+        if (await deps.keys.verifiedInstance() && !await getKeyPauseReason(deps.db)) setAppendConsentJob(result.jobId);
+        await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
+        return;
+      }
       const results = await Promise.all(Array.from({ length: times }, () => submitPhoto(deps, { ...selected.input, recognizeWithConsent: recognize ? true : undefined })));
       if (results.some((result) => result.created)) void refreshRecordsAfterMealChange();
       const first = results[0];
@@ -345,8 +362,8 @@ function AppContent() {
       if (recognize) { setCameraStage('recognizing'); await runQueue(deps, 'submitted'); }
       if (noKey) setCameraStage('saved_no_key');
       else if (selected.from !== 'internal') { setCameraFrom(null); setCameraPhoto(null); }
-    } catch {
-      setSubmitMsg('保存失败，照片没有留下，请重试。');
+    } catch (error) {
+      setSubmitMsg(selected.mealId && error instanceof Error ? error.message : '保存失败，照片没有留下，请重试。');
       if (selected.from !== 'internal') setCameraStage('review');
     } finally { submissionLock.current = false; setSubmitting(false); }
   };
@@ -378,7 +395,20 @@ function AppContent() {
     case 'meal': {
       const d = detail?.mealId === route.mealId ? detail : null;
       const path = d?.meal?.photoPath ?? (d?.record?.photo_status === 'local_saved' ? d.record.relative_path : null);
-      screen = <MealResultScreen presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} refreshingError={dashboard.kind === 'error'}
+      screen = <MealResultScreen photos={d?.photos.map(p => ({ id: p.id, uri: deps.files.toUri(p.relative_path), available: p.status === 'local_saved' }))}
+        pendingAppend={d?.pendingAppend} onResolveAppend={async (jobId, indices) => {
+          await resolveAppend(deps.db, route.mealId, jobId, indices, deps.now());
+          await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
+        }} onAppend={(source) => { void pick(source, 'home', false, route.mealId); }}
+        appendConsentJob={appendConsentJob} onDismissAppendConsent={() => setAppendConsentJob(null)}
+        onAuthorizeAppend={async (jobId) => {
+          await withKeyGate(async () => {
+            const instance = await deps.keys.verifiedInstance();
+            if (!instance || await getKeyPauseReason(deps.db)) throw new Error('请先重新测试或恢复 AI Key，照片已保存但未授权');
+            await authorizeJobs(deps.db, [jobId], instance, deps.now(), 'manual');
+          });
+          setAppendConsentJob(null); await refresh(deps); void runQueue(deps, 'manual');
+        }} presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} refreshingError={dashboard.kind === 'error'}
         hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
         photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
         edit={today ? {
@@ -393,7 +423,7 @@ function AppContent() {
             if (metadataRefreshFailed.current) throw new Error('local refresh failed');
             const record = await findMealRecord(deps.db, route.mealId);
             const data = record ? await loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), record.statistics_date) : null;
-            setDetail({ mealId: route.mealId, record, meal: data?.meals.find(m => m.id === route.mealId) ?? null,
+            setDetail({ photos: d?.photos ?? [], pendingAppend: d?.pendingAppend ?? null, mealId: route.mealId, record, meal: data?.meals.find(m => m.id === route.mealId) ?? null,
               photoCount: d?.photoCount ?? 1, consentMatches: d?.consentMatches ?? false });
           },
         } : undefined}
@@ -463,10 +493,10 @@ function AppContent() {
         setAlbumBackfill(null);
         reviewPhoto(next);
       } }} /> : null}
-    {cameraFrom ? <MealCameraScreen uri={cameraPhoto} stage={cameraStage} source={cameraSource}
+    {cameraFrom ? <MealCameraScreen appendMode={!!pending?.mealId} uri={cameraPhoto} stage={cameraStage} source={cameraSource}
       hasKey={keyState.hasKey} verified={keyState.kind === 'verified' && !keyState.pauseReason} message={submitMsg}
-      onCapture={(asset) => acceptPhoto(asset, 'camera', cameraFrom)} onLibrary={() => {void pick('library', cameraFrom);}}
-      onClose={() => {if (!submissionLock.current) {setCameraFrom(null); setCameraPhoto(null); setPending(null); setSubmitMsg(null);}}}
+      onCapture={(asset) => acceptPhoto(asset, 'camera', cameraFrom)} onLibrary={() => {void pick('library', cameraFrom, false, cameraMealId.current);}}
+      onClose={() => {if (!submissionLock.current) {setCameraFrom(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; setSubmitMsg(null);}}}
       onCancelReview={() => {setPending(null); setCameraPhoto(null); setSubmitMsg(null); setCameraSource('camera'); setCameraStage('capture');}}
       onRecognize={() => {void save(1, true);}}
       onAiKey={() => {setCameraFrom(null); setCameraPhoto(null); setPending(null); push({name:'aiKey'});}} /> : null}

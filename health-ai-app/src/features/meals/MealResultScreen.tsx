@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DashboardMeal } from '../../domain/dashboard/dashboard.ts';
+import { APPEND_PREFIX } from '../../infrastructure/persistence/appendPhotoRepository.ts';
+import type { pendingAppend as loadPendingAppend } from '../../infrastructure/persistence/appendPhotoRepository.ts';
 import type { MealListRow } from '../../infrastructure/persistence/mealRepository.ts';
 import { summarizeRecognition } from '../../infrastructure/deepseek/foodRecognition.ts';
 import { formatClock, formatDateTime } from '../../domain/time/display.ts';
@@ -22,7 +24,14 @@ import { MealEditDeletedError } from '../../infrastructure/persistence/mealRepos
 import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } from './presentation.ts';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
-export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, edit, presentation = 'detail' }: {
+export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri: initialPhotoUri, photos, pendingAppend, onResolveAppend, onAppend, appendConsentJob, onDismissAppendConsent, onAuthorizeAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, edit, presentation = 'detail' }: {
+  photos?: { id: string; uri: string; available: boolean }[];
+  pendingAppend?: Awaited<ReturnType<typeof loadPendingAppend>>;
+  onResolveAppend?: (jobId: string, indices: number[]) => Promise<void>;
+  onAppend?: (source: 'camera' | 'library') => void;
+  appendConsentJob?: string | null;
+  onDismissAppendConsent?: () => void;
+  onAuthorizeAppend?: (jobId: string) => Promise<void>;
   presentation?: 'result' | 'detail';
   edit?: {
     today: string; minDate: string; recordDates: readonly string[];
@@ -53,7 +62,18 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const [correctionError, setCorrectionError] = useState<string | null>(null);
   const correctionTouched = useRef(false);
   const correctionInput = useRef<ComponentRef<typeof TextInput> | null>(null);
-  const [photoUnavailable, setPhotoUnavailable] = useState(false);
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const [brokenPhotos, setBrokenPhotos] = useState<Record<string, boolean>>({});
+  const [appendSource, setAppendSource] = useState(false);
+  const [foodSelections, setFoodSelections] = useState<Record<string, number[]>>({});
+  const selectedFoods = foodSelections[pendingAppend?.jobId ?? ''] ?? [];
+  const actionLock = useRef(false);
+  const photoList = photos?.length ? photos : [{ id: 'original', uri: initialPhotoUri ?? '', available: !!initialPhotoUri }];
+  const currentIndex = Math.min(photoIndex, photoList.length - 1);
+  const selectedPhoto = photoList[currentIndex]!;
+  const photoUri = selectedPhoto.uri;
+  const photoUnavailable = !!brokenPhotos[selectedPhoto.id];
+  const markBroken = () => setBrokenPhotos(prev => ({ ...prev, [selectedPhoto.id]: true }));
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   useEffect(() => {
@@ -61,8 +81,13 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   }, [record?.user_description]);
   const status = meal?.status ?? record?.meal_status ?? 'unavailable';
   const recognition = recognitionFromRow(record);
+  // The active revision is authoritative; accepted append jobs retain their own single-photo candidates.
+  const snapshotFoods: { display_name: string; kcal: number; estimated_portion_g?: number }[] = (() => {
+    try { return JSON.parse(record?.snapshot_foods_json ?? '[]'); } catch { return []; }
+  })();
+  const displayFoods = snapshotFoods.length ? snapshotFoods.map(food => ({ ...food, estimated_portion_g: recognition?.food_items.find(f => f.display_name === food.display_name)?.estimated_portion_g })) : recognition?.food_items;
   const missing = !meal && !record;
-  const photoUsable = !!photoUri && !photoUnavailable && (meal?.photoAvailable ?? record?.photo_status === 'local_saved');
+  const photoUsable = !!photoUri && !photoUnavailable && selectedPhoto.available;
   const view = describeMealStatus({ status, recognition: meal?.recognition ?? summarizeRecognition(record?.result_json ? 'completed' : record?.job_state, record?.result_json),
     hasNutrition: !!meal?.nutrition, photoAvailable: photoUsable, hasKey, keyPaused: !!pauseReason, jobState: meal?.jobState ?? record?.job_state });
   const estimate = estimateText(meal?.nutrition);
@@ -71,6 +96,18 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const failed = view.kind === 'failed';
   const processing = view.kind === 'processing';
   const jobInFlight = ['queued', 'processing', 'retry_wait'].includes(meal?.jobState ?? record?.job_state ?? '');
+  const changeBlock = jobInFlight ? '这一餐正在识别，完成后再补拍或修改说明' : pendingAppend ? '请先确认或放弃待确认新增食物，再补拍或修改说明' : null;
+  const startAppend = () => {
+    if (changeBlock || photoCount >= 5) { setActionError(changeBlock ?? '每餐最多 5 张照片'); return; }
+    setActionError(null); setAppendSource(true);
+  };
+  const resolveFoods = async (indices: number[]) => {
+    if (!pendingAppend || !onResolveAppend || actionLock.current) return;
+    actionLock.current = true; setBusy(true); setActionError(null);
+    try { await onResolveAppend(pendingAppend.jobId, indices); }
+    catch (error) { setActionError(error instanceof Error ? error.message : '确认失败，请重试'); }
+    finally { actionLock.current = false; setBusy(false); }
+  };
   const capturedAt = meal?.capturedAt ?? record?.captured_at_utc ?? null;
   const tz = meal?.tzOffset ?? record?.local_tz_offset_min ?? currentTzOffsetMinutes();
   const slot = selectedSlot ?? periodOf(meal?.mealType ?? record?.meal_type, capturedAt === null ? '' : formatClock(capturedAt, tz));
@@ -152,9 +189,20 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={photoUsable ? '查看完整餐食照片' : '照片不可用'} disabled={!photoUsable} onPress={() => setOriginal(true)}
         style={[s.photo, { backgroundColor: orea.surfaceRaised, minHeight: Math.min(320, height * 0.37) }]}>
-        {photoUsable && photoUri ? <Image source={{ uri: photoUri }} onError={() => setPhotoUnavailable(true)} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityLabel="本机餐食照片" /> : <><View style={s.photoPlaceholderIcon}><Icon name="photo" color={orea.blue} size={32} /></View><Text style={[note, { color: colors.muted }]}>照片不可用</Text></>}
+        {photoUsable && photoUri ? <Image source={{ uri: photoUri }} onError={markBroken} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityLabel="本机餐食照片" /> : <><View style={s.photoPlaceholderIcon}><Icon name="photo" color={orea.blue} size={32} /></View><Text style={[note, { color: colors.muted }]}>照片不可用</Text></>}
         {photoUsable ? <View pointerEvents="none" style={s.photoHint}><Surface radius={18} style={s.photoHintSurface}><Icon name="photo" color={colors.ink} size={16} /><Text style={[note, { fontSize: 12 }]}>查看原图</Text></Surface></View> : null}
       </Pressable>
+      {photoList.length > 1 ? <View style={{ paddingHorizontal: 20, gap: 8, marginTop: 12 }}>
+        <Text style={note}>第 {currentIndex + 1}/{photoList.length} 张</Text>
+        <ScrollView horizontal contentContainerStyle={{ gap: 10 }}>
+          {photoList.map((photo, index) => <Pressable key={photo.id} accessibilityRole="button" accessibilityLabel={`查看第 ${index + 1} 张照片`}
+            accessibilityState={{ selected: index === currentIndex }} onPress={() => setPhotoIndex(index)}
+            style={{ width: 64, height: 64, borderRadius: 12, overflow: 'hidden', borderWidth: 2, borderColor: index === currentIndex ? orea.blue : colors.rule, justifyContent: 'center' }}>
+            {photo.available && !brokenPhotos[photo.id] ? <Image source={{ uri: photo.uri }} resizeMode="cover" style={StyleSheet.absoluteFill}
+              onError={() => setBrokenPhotos(prev => ({ ...prev, [photo.id]: true }))} /> : <Text style={note}>不可用</Text>}
+          </Pressable>)}
+        </ScrollView>
+      </View> : null}
       <Card style={s.panel}>
         <View style={s.status}>
           <>
@@ -183,11 +231,11 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           {view.kind === 'needs_rerecognition' || view.kind === 'estimated' ? <Text style={[s.mealName, { color: colors.ink }]}>{title}</Text> : null}
           <Text accessibilityRole="header" style={[body, {fontWeight:'700'}]}>食物列表</Text>
           {view.kind === 'unreliable' && recognition?.food_items.length ? <Text style={note}>以下只是可能的线索，图片不够可靠，不计入今日估算。</Text> : null}
-          {recognition?.food_items.length ? recognition.food_items.map((food, i) => <View key={`${food.display_name}-${i}`} style={[s.food, { borderColor: colors.rule }]}>
+          {displayFoods?.length ? displayFoods.map((food, i) => <View key={`${food.display_name}-${i}`} style={[s.food, { borderColor: colors.rule }]}>
             <Text style={body}>{food.display_name}</Text>
-            <Text style={note}>约 {Math.round(food.estimated_portion_g)} g{food.kcal === null ? '' : ` · ${Math.round(food.kcal)} kcal`}</Text>
+            <Text style={note}>{food.estimated_portion_g === undefined ? '' : `约 ${Math.round(food.estimated_portion_g)} g · `}{food.kcal === null ? '' : `${Math.round(food.kcal)} kcal`}</Text>
           </View>) : <Text style={body}>{missing ? '记录不可用' : '食物线索尚未生成'}</Text>}
-          {recognition?.food_items.length && photoUsable ? <Pressable accessibilityRole="button" accessibilityLabel="不对？补充说明" onPress={() => { setCorrectionError(null); setCorrectionVisible(true); }} style={s.correctionLink}>
+          {displayFoods?.length && photoUsable ? <Pressable accessibilityRole="button" accessibilityLabel="不对？补充说明" onPress={() => { if (changeBlock) { setActionError(changeBlock); return; } setCorrectionError(null); setCorrectionVisible(true); }} style={s.correctionLink}>
             <Icon name="pencil" color={orea.action} size={17} /><Text style={s.correctionText}>不对？补充说明</Text>
           </Pressable> : null}
           {missing ? <Text style={note}>记录可能已被删除</Text> : failed ? <Text style={note}>{errorCopy(record?.last_error_class)} · {view.detail}</Text>
@@ -197,6 +245,22 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             ? '上次请求可能已送达，继续识别可能重复收费，请重新确认。'
             : record.consent_state !== 'granted' || !consentMatches ? '这张照片尚未确认当前 Key 的费用，不会自动发送。'
               : record.remaining_requests === 0 ? '已用完允许的请求次数，请重新确认。' : '已确认费用，等待符合条件时识别。'}</Text> : null}
+          {record?.idempotency_key?.startsWith(APPEND_PREFIX) && record.last_error_class ? <Text accessibilityLiveRegion="polite" style={note}>照片已加入，更新失败，沿用上次结果</Text> : null}
+          {pendingAppend ? <View style={{ gap: 12 }}>
+            <Text accessibilityRole="header" style={[body, { fontWeight: '700' }]}>待确认新增食物</Text>
+            <Text style={note}>只勾选这餐还未记录的食物，同一盘换角度拍摄可能重复计入。</Text>
+            {pendingAppend.foods.map((food, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityLabel={`${food.display_name}，约 ${food.kcal} kcal`}
+              accessibilityState={{ checked: selectedFoods.includes(index), disabled: busy }} disabled={busy}
+              onPress={() => setFoodSelections(prev => {
+                const key = pendingAppend.jobId; const indices = prev[key] ?? [];
+                return { ...prev, [key]: indices.includes(index) ? indices.filter(i => i !== index) : [...indices, index] };
+              })}
+              style={[s.menuRow, { borderColor: colors.rule, gap: 12 }]}>
+              <Icon name={selectedFoods.includes(index) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{food.display_name} · {food.kcal} kcal</Text>
+            </Pressable>)}
+            <PillButton label="确认新增食物" variant="primary" disabled={!selectedFoods.length} busy={busy} onPress={() => { void resolveFoods(selectedFoods); }} />
+            <PillButton label="全部放弃" busy={busy} onPress={() => { void resolveFoods([]); }} />
+          </View> : null}
           {when ? <Text style={note}>{when}</Text> : null}
           {actionError ? <Text accessibilityRole="alert" style={[note, { color: colors.error }]}>{actionError}</Text> : null}
           {presentation === 'result' ? <View style={{ gap: 10 }}>
@@ -211,13 +275,14 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             <Icon name={primary.icon} size={24} color="#FFFFFF" /><Text style={s.primaryActionText}>{primary.text ?? (presentation === 'result' ? '完成记录' : '完成查看')}</Text>
           </Pressable>
         </View>
+        {presentation === 'result' && onAppend && !missing ? <PillButton label="补拍照片" variant="text" onPress={startAppend} /> : null}
         {failed && action === 'retry' ? <Text style={[note, s.center]}>重试可能产生调用费用</Text> : null}
       </Card>
     </ScrollView>
     <Sheet visible={correctionVisible} title="告诉 AI 这是什么" onClose={() => { if (!busy) setCorrectionVisible(false); }} opaque>
       <View style={s.correctionBody}>
         <View style={s.chips}>
-          {recognition?.food_items.map((food, index) => <Pressable key={`${food.display_name}-${index}`} accessibilityRole="button"
+          {displayFoods?.map((food, index) => <Pressable key={`${food.display_name}-${index}`} accessibilityRole="button"
             accessibilityLabel={`把${food.display_name}带入补充说明`} onPress={() => {
               correctionTouched.current = true; setDescription(food.display_name);
               setTimeout(() => correctionInput.current?.focus(), reduceMotion ? 0 : 120);
@@ -255,6 +320,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {menuRow('修改日期', () => openEditor('date'))}
         {menuRow('修改餐次', () => openEditor('type'))}
       </> : null}
+      {onAppend && !missing ? menuRow('补拍照片', startAppend) : null}
       {menuRow('删除这条记录', () => { setActionError(null); setConfirm('delete'); }, { danger: true })}
     </Sheet>
     <ConfirmDialog visible={confirm === 'delete'} title="删除这条饮食记录？" busy={busy} destructive cancelLabel="保留" confirmLabel="删除"
@@ -266,14 +332,30 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       ]} />
     <ConfirmDialog visible={confirm === 'retry'} title="重新识别这份餐食？" busy={busy} cancelLabel="暂不重试" confirmLabel="重新识别"
       onCancel={() => setConfirm(null)} onConfirm={doRetry}
-      paragraphs={['仅发送这一餐的 1 张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。', '如果之前的请求已送达但未收到结果，再次发送可能重复收费。', '选「暂不重试」不会保存授权，也不会发出请求。']} />
+      paragraphs={[record?.idempotency_key?.startsWith(APPEND_PREFIX) ? '只发送新补拍的照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : '仅发送这一餐的 1 张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。', '如果之前的请求已送达但未收到结果，再次发送可能重复收费。', '选「暂不重试」不会保存授权，也不会发出请求。']} />
     <ConfirmDialog visible={confirm === 'correction'} title="重新识别？" busy={busy} cancelLabel="返回修改" confirmLabel="确认并发送"
       onCancel={() => { setConfirm(null); setCorrectionVisible(true); }} onConfirm={doCorrect}
       paragraphs={['重新识别会再次向 DeepSeek 发送这张照片，可能产生费用。']} />
+    <Sheet visible={appendSource} title="补拍照片" onClose={() => setAppendSource(false)}>
+      <PillButton label="拍照补拍" onPress={() => { setAppendSource(false); onAppend?.('camera'); }} />
+      <PillButton label="从相册选择" onPress={() => { setAppendSource(false); onAppend?.('library'); }} />
+    </Sheet>
+    <ConfirmDialog visible={!!appendConsentJob} title="识别补拍照片？" busy={busy} cancelLabel="只保存照片" confirmLabel="同意并识别"
+      onCancel={() => onDismissAppendConsent?.()} onConfirm={() => {
+        if (!appendConsentJob || !onAuthorizeAppend || actionLock.current) return;
+        actionLock.current = true; setBusy(true); setActionError(null);
+        void onAuthorizeAppend(appendConsentJob).catch(error => setActionError(error instanceof Error ? error.message : '授权失败，请重试'))
+          .finally(() => { actionLock.current = false; setBusy(false); });
+      }} paragraphs={['只发送新补拍的照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。', '取消授权只保存照片，不会发送请求。']} />
     <Modal visible={original} animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setOriginal(false)}>
       <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: inset.top, paddingBottom: inset.bottom }}>
         <View style={{ paddingHorizontal: 20 }}><SurfaceIconButton icon="close" label="关闭完整照片" onPress={() => setOriginal(false)} /></View>
-        {photoUri ? <Image source={{ uri: photoUri }} resizeMode="contain" style={{ flex: 1 }} accessibilityLabel="完整餐食照片，未裁切" /> : null}
+        {photoUsable ? <Image onError={markBroken} source={{ uri: photoUri }} resizeMode="contain" style={{ flex: 1 }} accessibilityLabel="完整餐食照片，未裁切" /> : <Text style={note}>照片不可用</Text>}
+        {photoList.length > 1 ? <View style={{ flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center' }}>
+          <PillButton label="上一张" disabled={currentIndex === 0} onPress={() => setPhotoIndex(currentIndex - 1)} />
+          <Text style={note}>第 {currentIndex + 1}/{photoList.length} 张</Text>
+          <PillButton label="下一张" disabled={currentIndex === photoList.length - 1} onPress={() => setPhotoIndex(currentIndex + 1)} />
+        </View> : null}
         {when ? <Text style={[note, s.center, { padding: 12 }]}>{when}</Text> : null}
       </View>
     </Modal>

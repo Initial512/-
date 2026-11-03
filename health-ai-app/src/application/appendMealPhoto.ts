@@ -1,0 +1,45 @@
+import type { AppDeps } from './deps.ts';
+import type { SubmitPhotoInput } from './submitPhoto.ts';
+import { persistPhoto } from '../infrastructure/photos/photoStore.ts';
+import { APPEND_PREFIX, assertMealCanChangePhotos } from '../infrastructure/persistence/appendPhotoRepository.ts';
+import { PROMPT_VERSION } from '../infrastructure/deepseek/config.ts';
+
+type Result = { created: boolean; mealId: string; jobId: string };
+const inFlight = new Map<string, Promise<Result>>();
+export function appendMealPhoto(deps: AppDeps, input: SubmitPhotoInput & { mealId: string }): Promise<Result> {
+  const key = `${input.mealId}:${input.clientOpId}`;
+  const pending = inFlight.get(key);
+  if (pending) return pending.then(r => ({ ...r, created: false }));
+  const promise = save(deps, input).finally(() => inFlight.delete(key));
+  inFlight.set(key, promise);
+  return promise;
+}
+async function save(deps: AppDeps, input: SubmitPhotoInput & { mealId: string }): Promise<Result> {
+  const key = `${APPEND_PREFIX}${encodeURIComponent(input.mealId)}:${encodeURIComponent(input.clientOpId)}`;
+  const existing = await deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE idempotency_key=?', [key]);
+  if (existing) return { created: false, mealId: input.mealId, jobId: existing.id };
+  const photoId = deps.newId();
+  const photo = await persistPhoto(deps.files, input.sourceUri, photoId);
+  let result: Result = { created: false, mealId: input.mealId, jobId: '' };
+  try {
+    await deps.db.transaction(async tx => {
+      const duplicate = await tx.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE idempotency_key=?', [key]);
+      if (duplicate) { result.jobId = duplicate.id; return; }
+      await assertMealCanChangePhotos(tx, input.mealId);
+      const count = await tx.getFirstAsync<{ n: number }>("SELECT count(*) n FROM meal_photos WHERE meal_id=? AND status!='deleted'", [input.mealId]);
+      if ((count?.n ?? 0) >= 5) throw new Error('每餐最多 5 张照片');
+      const now = deps.now();
+      const jobId = deps.newId();
+      await tx.runAsync(`INSERT INTO meal_photos (id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at)
+        VALUES (?,?,?,?,?,?,?,?,'local_saved',?)`, [photoId, input.mealId, photo.relativePath, photo.sha256, photo.byteSize, input.width, input.height, input.captureSource, now]);
+      await tx.runAsync(`INSERT INTO ai_jobs (id,idempotency_key,kind,meal_id,photo_id,state,attempts,next_attempt_at,prompt_version,created_at,updated_at)
+        VALUES (?,?,'recognize_photo',?,?,'queued',0,?,?,?,?)`, [jobId, key, input.mealId, photoId, now, PROMPT_VERSION, now, now]);
+      result = { created: true, mealId: input.mealId, jobId };
+    });
+    if (!result.created) await deps.files.remove(photo.relativePath);
+    return result;
+  } catch (error) {
+    await deps.files.remove(photo.relativePath).catch(() => undefined);
+    throw error;
+  }
+}

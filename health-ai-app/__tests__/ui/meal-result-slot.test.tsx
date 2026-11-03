@@ -227,3 +227,69 @@ test('deleted record type failure is recognizable', async () => {
   await openEdit('修改餐次'); await fireEvent.press(screen.getByRole('button', { name: '保存餐次' }));
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('记录已删除，无法保存。'));
 });
+
+test('multi photo thumbnails and original viewer switch photos; broken photo does not hide another', async () => {
+  const p = props({ photos: [{ id: 'one', uri: 'file:///one.jpg', available: true }, { id: 'two', uri: 'file:///two.jpg', available: true }], photoCount: 2 });
+  await render(<Providers><MealResultScreen {...p} /></Providers>);
+  expect(screen.getByText('第 1/2 张')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '查看第 2 张照片' }));
+  expect(screen.getByLabelText('本机餐食照片').props.source.uri).toBe('file:///two.jpg');
+  await fireEvent.press(screen.getByRole('button', { name: '查看完整餐食照片' }));
+  expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe('file:///two.jpg');
+  await fireEvent.press(screen.getByRole('button', { name: '上一张' }));
+  expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe('file:///one.jpg');
+  await fireEvent.press(screen.getByRole('button', { name: '下一张' }));
+  await fireEvent.press(screen.getByRole('button', { name: '关闭完整照片' }));
+  await fireEvent(screen.getByLabelText('本机餐食照片'), 'error');
+  expect(screen.getByRole('button', { name: '照片不可用' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('button', { name: '查看第 1 张照片' }));
+  expect(screen.getByLabelText('本机餐食照片').props.source.uri).toBe('file:///one.jpg');
+});
+
+test.each(['detail', 'result'] as const)('%s append entry offers camera and album through the same flow', async presentation => {
+  const onAppend = jest.fn();
+  await render(<Providers><MealResultScreen {...props({ presentation, onAppend })} /></Providers>);
+  if (presentation === 'detail') {
+    await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
+  }
+  await fireEvent.press(screen.getByRole('button', { name: '补拍照片' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '从相册选择' })).toBeTruthy());
+  await fireEvent.press(screen.getByRole('button', { name: '从相册选择' }));
+  expect(onAppend).toHaveBeenCalledWith('library');
+});
+
+test.each([
+  [{ ...record, job_state: 'queued' as const }, null, 1, '这一餐正在识别'],
+  [record, { jobId: 'pending', foods: [] }, 2, '请先确认或放弃'],
+  [record, null, 5, '每餐最多 5 张照片'],
+])('append blocked UI explains task / pending / photo limit', async (r, review, count, message) => {
+  const onAppend = jest.fn();
+  await render(<Providers><MealResultScreen {...props({ record: r, meal: { ...meal, jobState: r.job_state }, pendingAppend: review, photoCount: count, onAppend })} /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '补拍照片' }));
+  expect(screen.getByRole('alert')).toHaveTextContent(new RegExp(message));
+  expect(onAppend).not.toHaveBeenCalled();
+});
+
+test('pending candidates start unchecked, confirm only selected items, discard passes empty selection', async () => {
+  const onResolveAppend = jest.fn(async (_jobId: string, _indices: number[]) => {});
+  const foods = [{ display_name: '米饭', kcal: 195, protein_g: 4, fat_g: 0.4, carbs_g: 42, visual_evidence: '米饭', estimated_portion_g: 150, portion_lower_g: 100, portion_upper_g: 200, preparation: '熟制', possible_hidden_ingredients: [], needs_user_confirmation: false }];
+  await render(<Providers><MealResultScreen {...props({ pendingAppend: { jobId: 'pending', foods }, onResolveAppend })} /></Providers>);
+  expect(screen.getByRole('button', { name: '确认新增食物' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('checkbox', { name: '米饭，约 195 kcal' }));
+  await fireEvent.press(screen.getByRole('button', { name: '确认新增食物' }));
+  await waitFor(() => expect(onResolveAppend).toHaveBeenCalledWith('pending', [0]));
+  await fireEvent.press(screen.getByRole('button', { name: '全部放弃' }));
+  await waitFor(() => expect(onResolveAppend).toHaveBeenCalledWith('pending', []));
+});
+
+test('append consent copy sends only new photo; cancel only dismisses and confirms exact new job', async () => {
+  const onAuthorizeAppend = jest.fn(async (_id: string) => {});
+  const onDismissAppendConsent = jest.fn();
+  await render(<Providers><MealResultScreen {...props({ appendConsentJob: 'new-job', onAuthorizeAppend, onDismissAppendConsent })} /></Providers>);
+  expect(screen.getByText(/只发送新补拍的照片给 DeepSeek/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '只保存照片' }));
+  expect(onDismissAppendConsent).toHaveBeenCalledTimes(1);
+  expect(onAuthorizeAppend).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: '同意并识别' }));
+  await waitFor(() => expect(onAuthorizeAppend).toHaveBeenCalledWith('new-job'));
+});

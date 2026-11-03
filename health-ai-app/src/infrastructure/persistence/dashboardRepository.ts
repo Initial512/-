@@ -28,7 +28,10 @@ export async function loadDashboard(db: SqlDatabase, now: number, tzOffset: numb
     const rows = await tx.getAllAsync<MealRow>(
       `SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.status, m.revision,
         (SELECT relative_path FROM meal_photos WHERE meal_id=m.id AND status='local_saved' ORDER BY created_at,id LIMIT 1) AS photo_path,
-        (SELECT result_json FROM ai_jobs WHERE meal_id=m.id AND state='completed' ORDER BY updated_at DESC,id LIMIT 1) AS result_json,
+        (SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=m.id AND old.state='completed' AND old.result_json IS NOT NULL
+              AND (old.idempotency_key NOT LIKE 'append_photo:v1:%' OR json_extract(old.result_json,'$.append_review.status')='accepted')
+              ORDER BY CASE WHEN EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active')
+                AND CASE WHEN json_valid(old.result_json) THEN (json_extract(old.result_json,'$.unreliable_image')=1 OR json_array_length(old.result_json,'$.food_items')=0) ELSE 1 END THEN 1 ELSE 0 END,old.updated_at DESC,old.id DESC LIMIT 1) AS result_json,
         (SELECT capture_source FROM meal_photos WHERE meal_id=m.id ORDER BY created_at,id LIMIT 1) AS capture_source,
         (SELECT state FROM ai_jobs WHERE meal_id=m.id ORDER BY created_at DESC,id LIMIT 1) AS job_state
        FROM meals m WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date=?

@@ -190,3 +190,16 @@ describe('Album backfill date and meal slot sheet', () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 });
+
+test('append save-error review preserves original meal date and offers local save before separate consent', async () => {
+  const onSave = jest.fn();
+  await render(<Providers><MealCameraScreen appendMode uri="file:///synthetic/append.jpg" stage="review" hasKey={false} verified={false}
+    message="这一餐正在识别，完成后再补拍或修改说明" source="library" onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()}
+    onCancelReview={jest.fn()} onRecognize={onSave} onAiKey={jest.fn()} /></Providers>);
+  expect(screen.queryByText(/时间按导入这一刻记录/)).toBeNull();
+  expect(screen.getByText(/保存后需单独确认费用/)).toBeTruthy();
+  expect(screen.getByRole('alert')).toHaveTextContent('这一餐正在识别，完成后再补拍或修改说明');
+  await fireEvent.press(screen.getByRole('button', { name: '保存照片' }));
+  expect(onSave).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: '同意并识别' })).toBeNull();
+});

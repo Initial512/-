@@ -264,8 +264,8 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
       totalTokens: res.usage?.totalTokens ?? null,
     });
   }
-  if (job.userDescription && (parsed.value.unreliable_image || parsed.value.food_items.length === 0)) {
-    return fail(deps, job, 'response_parse', '补充线索下没有得到可靠的食物营养结果，已保留原识别', {
+  if ((job.userDescription || job.isAppend) && (parsed.value.unreliable_image || parsed.value.food_items.length === 0)) {
+    return fail(deps, job, 'response_parse', job.isAppend ? '照片已加入，更新失败，沿用上次结果' : '补充线索下没有得到可靠的食物营养结果，已保留原识别', {
       httpStatus: res.httpStatus, latencyMs: res.latencyMs,
       rawContentExcerpt: truncate(redactSecrets(res.content, [apiKey]), 2000),
       promptTokens: res.usage?.promptTokens ?? null,
