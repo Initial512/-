@@ -44,6 +44,7 @@ import {
 } from './src/infrastructure/persistence/mealRepository.ts';
 
 import type { DashboardState } from './src/features/dashboard/dashboardState.ts';
+import { resolveHomeDate } from './src/features/dashboard/homeDate.ts';
 import { MoonlightHome } from './src/features/dashboard/MoonlightHome.tsx';
 import { HealthProfileScreen } from './src/features/health/HealthProfileScreen.tsx';
 import { InternalDiagnosticsScreen } from './src/features/internal/InternalDiagnosticsScreen.tsx';
@@ -80,6 +81,11 @@ function AppContent() {
   const [initError, setInitError] = useState<string | null>(null);
   const [initAttempt, setInitAttempt] = useState(0);
   const [planning, setPlanning] = useState<PlanningState | null>(null);
+  // null follows the current 04:00 statistics day; explicit past dates survive refresh/tab changes.
+  const [homeDate, setHomeDate] = useState<string | null>(null);
+  const homeDateRef = useRef<string | null>(null);
+  const [homeCalendar, setHomeCalendar] = useState(false);
+  const [homeRecordDates, setHomeRecordDates] = useState<string[]>([]);
   const [dashboard, setDashboard] = useState<DashboardState>({ kind: 'loading' });
   const [keyState, setKeyState] = useState<KeyState>({ kind: 'loading', hasKey: null, pauseReason: null });
   const keyStateRef = useRef<KeyState>({ kind: 'loading', hasKey: null, pauseReason: null });
@@ -87,7 +93,7 @@ function AppContent() {
   const [version, setVersion] = useState(0);
   const alive = useRef(false);
   const lifecycle = useRef(0);
-  const readerRef = useRef<ReturnType<typeof createLocalReader<AppDeps, LocalSnapshot>> | null>(null);
+  const readerRef = useRef<ReturnType<typeof createLocalReader<{ deps: AppDeps; forDate: string }, LocalSnapshot>> | null>(null);
 
   const [resultMealId, setResultMealId] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -128,16 +134,30 @@ function AppContent() {
   const refresh = useCallback((d: AppDeps) => {
     const reader = readerRef.current;
     if (!reader) return Promise.resolve();
-    return reader.request(d);
+    const currentDay = computeStatisticsDate(d.now(), d.tzOffsetMin());
+    return reader.request({ deps: d, forDate: resolveHomeDate(homeDateRef.current, currentDay) });
   }, []);
+
+  const selectHomeDate = (date: string) => {
+    if (!deps) return;
+    const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
+    if (date > currentDay) return;
+    const selected = date === currentDay ? null : date;
+    homeDateRef.current = selected;
+    setHomeDate(selected);
+    setHomeCalendar(false);
+    setDashboard({ kind: 'loading' });
+    void refresh(deps);
+  };
 
   // 本机数据与 Key 独立读取；短暂失败时只重试本机读取，不调用 AI 队列。
   useEffect(() => {
     alive.current = true;
     lifecycle.current += 1;
-    const reader = createLocalReader<AppDeps, LocalSnapshot>({
-      load: (d) => loadLocalSnapshot(d, isInternalBuild()),
+    const reader = createLocalReader<{ deps: AppDeps; forDate: string }, LocalSnapshot>({
+      load: ({ deps: d, forDate }) => loadLocalSnapshot(d, isInternalBuild(), forDate),
       publish: (snapshot) => {
+        if (snapshot.recordDates.status === 'fulfilled') setHomeRecordDates(snapshot.recordDates.value);
         setPlanning(snapshot.plan.status === 'fulfilled' ? snapshot.plan.value : null);
         setDashboard(snapshot.dashboard.status === 'fulfilled' ? { kind: 'ready', data: snapshot.dashboard.value } : { kind: 'error' });
         const nextKey: KeyState = snapshot.key.status === 'fulfilled'
@@ -239,7 +259,7 @@ function AppContent() {
     return () => { active = false; clearInterval(dueTimer); appSub.remove(); netSub.remove(); };
   }, [deps, runQueue, refresh, refreshRecordsAll]);
 
-  useEffect(() => { if (deps) void refresh(deps); }, [deps, fontScale, refresh]);
+  useEffect(() => { if (deps && route.name === 'home') void refresh(deps); }, [deps, fontScale, refresh, route.name]);
 
   useEffect(() => {
     if (!deps) return;
@@ -394,7 +414,8 @@ function AppContent() {
     case 'exercise': screen = <ExerciseScreen />; break;
     case 'home':
     default:
-      screen = <MoonlightHome state={dashboard} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
+      screen = <MoonlightHome homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''}
+        onSelectDate={selectHomeDate} onOpenCalendar={() => setHomeCalendar(true)} state={dashboard} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
         toUri={deps.files.toUri} planning={planning} onRecords={() => push({ name: 'records', date: null })}
         onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}} />;
   }
@@ -404,6 +425,9 @@ function AppContent() {
     {(['home', 'records', 'aiInsights', 'exercise', 'me'] as string[]).includes(route.name) ? <OreaTabs active={(route.name === 'aiInsights' ? 'records' : route.name) as OreaTab}
       onSelect={(tab) => { const next: Route = tab === 'records' ? { name: 'records', date: null } : { name: tab }; dispatch({ type: 'reset', stack: tab === 'home' ? [next] : [{ name: 'home' }, next] }); }}
       onPickSource={(source) => pick(source, route.name === 'records' || route.name === 'aiInsights' ? 'records' : 'home')} /> : null}
+    {homeCalendar && today ? <DatePickerSheet visible selected={resolveHomeDate(homeDate, today)} today={today}
+      minDate={earliestUseDate(homeRecordDates, today)} recordDates={new Set(homeRecordDates)}
+      onClose={() => setHomeCalendar(false)} onPick={selectHomeDate} /> : null}
     {albumBackfill && today ? <DatePickerSheet visible selected={today} today={today} recordDates={new Set(recordsData.dates)}
       onClose={() => { setAlbumBackfill(null); }} onPick={() => undefined}
       backfill={{ minDate: earliestUseDate(recordsData.dates, today), onConfirm: (date, slot) => {

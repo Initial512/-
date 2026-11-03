@@ -19,13 +19,14 @@ const ink = colors.text;
 const muted = colors.muted;
 
 /** 首页只呈现现有饮食数据；没有目标或估算时环形轨道保持为空。 */
-export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMeal, toUri, planning }: {
+export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMeal, toUri, planning, homeDate, today, onSelectDate, onOpenCalendar }: {
   state: DashboardState; hasKey: boolean | null; pauseReason: string | null;
+  homeDate: string; today: string; onSelectDate: (date: string) => void; onOpenCalendar: () => void;
   onRecords: () => void;
   onOpenMeal: (id: string) => void; toUri: (path: string) => string; planning: PlanningState | null;
 }) {
   const inset = useSafeAreaInsets();
-  const data = state.kind === 'ready' ? state.data : null;
+  const data = state.kind === 'ready' && state.data.statisticsDate === homeDate ? state.data : null;
   const calories = nutrientBalance(data?.total?.kcal, data?.target?.kcal, 'kcal', !!data?.incompleteCount);
   const periods = mealCalories(data?.meals ?? []);
   const maxMealKcal = Math.max(1, ...periods.map(p => p.kcal ?? 0));
@@ -34,10 +35,16 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
       <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.page, { paddingTop: inset.top + 24, paddingBottom: inset.bottom + tabBarHeight + 24 }]} keyboardShouldPersistTaps="handled">
         <FadeIn>
           <View style={s.header}>
-            <Text accessibilityRole="header" style={s.title}>今天</Text>
-            <Text style={s.smallLabel}>{data ? formatDayLabel(data.statisticsDate) : '本机饮食记录'}</Text>
+            <View style={s.titleGroup}>
+              <Text accessibilityRole="header" style={[s.title, homeDate !== today && s.dateTitle]}>{homeDate === today ? '今天' : formatDayLabel(homeDate)}</Text>
+              {homeDate !== today ? <Pressable accessibilityRole="button" onPress={() => onSelectDate(today)} style={s.dateAction}><Text style={s.dateActionText}>回到今天</Text></Pressable> : null}
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="打开首页日历" onPress={onOpenCalendar} style={s.dateAction}><Text style={s.dateActionText}>日历</Text></Pressable>
           </View>
-          {data ? <View style={s.week} accessibilityLabel="本周日期，历史记录可从全部记录查看">{weekOf(data.statisticsDate).map(day => <View key={day} style={[s.day, day === data.statisticsDate && s.selectedDay, day > data.statisticsDate && s.futureDay]}><Text style={[s.dayNumber, day === data.statisticsDate && { color: ink }]}>{parseIsoDate(day).d}</Text><Text style={s.dayLabel}>周{weekdayOf(day)}</Text></View>)}</View> : null}
+          <View style={s.week} accessibilityLabel="选择查看日期">{weekOf(homeDate).map(day => <Pressable key={day}
+            accessibilityRole="button" accessibilityLabel={formatDayLabel(day)} accessibilityState={{ selected: day === homeDate, disabled: day > today }}
+            disabled={day > today} onPress={() => onSelectDate(day)}
+            style={[s.day, day === homeDate && s.selectedDay, day > today && s.futureDay]}><Text style={[s.dayNumber, day === homeDate && { color: ink }]}>{parseIsoDate(day).d}</Text><Text style={s.dayLabel}>周{weekdayOf(day)}</Text></Pressable>)}</View>
           <Card style={s.summary}>
             <View style={s.energyRow}>
               <View style={s.flex}>
@@ -56,7 +63,7 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
           <View style={s.grid}>
             <Card style={s.metric}>
               <View style={s.mealTotal}><Icon name="flame" color={colors.calorie} size={22} /><NumberText value={data?.total?.kcal} style={s.mealValue}><Text style={s.mealUnit}> kcal</Text></NumberText></View>
-              <Text style={s.metricLabel}>今日各餐</Text>
+              <Text style={s.metricLabel}>{homeDate === today ? '今日各餐' : '当日各餐'}</Text>
               <View style={s.mealChart}>{periods.map(period => <View key={period.label} style={s.mealColumn} accessible accessibilityLabel={`${period.label} ${period.kcal === null ? '暂无热量数据' : `${Math.round(period.kcal)} kcal`}`}>
                 <Text style={s.barValue}>{!data || period.kcal === null ? '—' : Math.round(period.kcal)}</Text>
                 <View style={s.barSlot}><MealBar ratio={data ? (period.kcal ?? 0) / maxMealKcal : 0} color={colors.calorie} /></View>
@@ -89,7 +96,7 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
             </Card>;
           })}</View> : <Card style={s.empty}><Text style={s.cardTitle}>从记录一餐开始</Text><Text style={s.cardNote}>照片和营养估算会保存在这里。</Text></Card>}
           <Pressable accessibilityRole="button" onPress={onRecords} style={s.listAction}>
-            <Text style={s.listActionText}>全部记录{data ? ` · 今日共 ${data.meals.length} 条` : ''}</Text><Icon name="chevron" color={muted} size={18} />
+            <Text style={s.listActionText}>全部记录{data ? ` · ${homeDate === today ? '今日' : '当日'}共 ${data.meals.length} 条` : ''}</Text><Icon name="chevron" color={muted} size={18} />
           </Pressable>
         </FadeIn>
       </ScrollView>
@@ -101,6 +108,8 @@ const s = StyleSheet.create({
   futureDay: { opacity: 0.6 }, week: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 24, marginBottom: 20 }, day: { width: 42, minHeight: 62, justifyContent: 'center', alignItems: 'center', gap: 5, borderRadius: 16 }, selectedDay: { width:56, minHeight:64, backgroundColor: '#FFFFFF', boxShadow: '0px 2px 8px rgba(23,36,59,0.06)' }, dayNumber: { color: '#9AA4B2', fontSize: 18, fontWeight: '800' }, dayLabel: { color: muted, fontSize: 12 },
   summary: { padding: 20 }, energyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   root: { flex: 1, backgroundColor: colors.background }, page: { paddingHorizontal: 20, alignSelf: 'center', width: '100%', maxWidth: 600 },
+  titleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  dateTitle: { fontSize: 24 }, dateAction: { minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' }, dateActionText: { color: colors.action, fontSize: 13, fontWeight: '600' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },  title: rootTitleStyle,
   ringLabel: { color: muted, fontSize: 13, marginBottom: 8 }, ringValue: { color: ink, fontSize: 32, fontWeight: '700', fontVariant: ['tabular-nums'] },  ringUnit: { color: muted, fontSize: 14.4, fontFamily: 'System', fontWeight: '600', letterSpacing: 0 }, ringHint: { color: muted, fontSize: 12, marginTop: 12 }, centerNote: { color: muted, marginTop: 12, lineHeight: 21, fontSize: 13 },
   mealTotal: { flexDirection: 'row', alignItems: 'center', gap: 7 }, mealValue: { color: ink, fontSize: 28, fontWeight: '800', fontVariant: ['tabular-nums'] }, mealChart: { flexDirection: 'row', gap: 5, marginTop: 10 }, mealColumn: { flex: 1, alignItems: 'center' }, barSlot: { height: 40, width: '100%', alignItems: 'center', justifyContent: 'flex-end' }, barValue: { color: muted, fontSize: 11, marginBottom: 3 }, barLabel: { color: '#8A96A7', fontSize: 11, marginTop: 5 },

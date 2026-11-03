@@ -78,17 +78,20 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
 }
 
 /** R2 选日期：关闭 / 返回键回 R1，不换日期；以后的日期不能点。 */
-export function DatePickerSheet({ visible, selected, today, recordDates, onClose, onPick, backfill }: {
+export function DatePickerSheet({ visible, selected, today, recordDates, onClose, onPick, backfill, minDate }: {
   visible: boolean; selected: string; today: string; recordDates: Set<string>; onClose: () => void; onPick: (date: string) => void;
+  minDate?: string;
   backfill?: { minDate: string; onConfirm: (date: string, slot: BackfillSlot) => void };
 }) {
   const { colors, numberFontLoaded } = useMoonlight();
-  const [month, setMonth] = useState(() => { const p = parseIsoDate(selected); return { y: p.y, m: p.m }; });
-  const [choice, setChoice] = useState(backfill ? clampBackfillDate(selected, backfill.minDate, today) : selected);
+  const firstDate = backfill?.minDate ?? minDate;
+  const initialDate = firstDate ? clampBackfillDate(selected, firstDate, today) : selected;
+  const [month, setMonth] = useState(() => { const p = parseIsoDate(initialDate); return { y: p.y, m: p.m }; });
+  const [choice, setChoice] = useState(initialDate);
   const [slot, setSlot] = useState<BackfillSlot>('午餐');
-  const min = backfill ? parseIsoDate(backfill.minDate) : null;
+  const min = firstDate ? parseIsoDate(firstDate) : null;
   const canPrevious = !min || month.y > min.y || (month.y === min.y && month.m > min.m);
-  const disabledDate = (date: string) => date > today || !!(backfill && date < backfill.minDate);
+  const disabledDate = (date: string) => date > today || !!(firstDate && date < firstDate);
   const t = parseIsoDate(today);
   const canNext = month.y < t.y || (month.y === t.y && month.m < t.m);
   const shift = (n: number) => setMonth(({ y, m }) => { const k = y * 12 + (m - 1) + n; return { y: Math.floor(k / 12), m: (k % 12) + 1 }; });

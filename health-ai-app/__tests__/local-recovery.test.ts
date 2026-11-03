@@ -125,7 +125,7 @@ test('配置变化的本机恢复只读：暂停状态与已排队任务保留�
 test('字体变化只读本机，后台返回时另行调度授权队列', () => {
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
   assert.match(app, /state === 'active'[\s\S]*?void refresh\(deps\)/);
-  assert.match(app, /\[deps, fontScale, refresh\]/);
+  assert.match(app, /\[deps, fontScale, refresh, route.name\]/);
   assert.match(app, /triggers\.appState\(state\)/);
 });
 
