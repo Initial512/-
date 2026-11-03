@@ -31,6 +31,8 @@ export interface RunOptions {
   jsonMode?: boolean;
   timeoutMs?: number;
   maxJobs?: number;
+  /** Called only after SQLite job state has actually changed. */
+  onRecordsChanged?: () => void;
 }
 
 export type RunStopReason = 'done' | 'no_key' | 'key_paused' | 'offline' | 'cancelled' | 'network_error' | 'busy' | 'configuration_unknown' | 'transport_blocked';
@@ -86,7 +88,10 @@ function emptySummary(): RunSummary {
 async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => Promise<boolean>): Promise<RunSummary> {
   const s = emptySummary();
   const recovered = await recoverInterruptedJobs(deps.db, deps.now(), PROCESSING_LEASE_MS);
-  if (recovered > 0) logger.warn('jobs.recovered_interrupted', { count: recovered });
+  if (recovered > 0) {
+    logger.warn('jobs.recovered_interrupted', { count: recovered });
+    notifyRecordsChanged(opts);
+  }
 
   const instance = await deps.keys.verifiedInstance();
   const apiKey = await deps.keys.load();
@@ -106,7 +111,9 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
       await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey, PROMPT_VERSION));
     if (!job) break;
     s.processed += 1;
+    notifyRecordsChanged(opts);
     const out = await processJob(deps, job, apiKey, instance, opts, checkConfiguration);
+    notifyRecordsChanged(opts);
     if (out.kind === 'completed') s.completed += 1;
     else if (out.kind === 'failed') s.failed += 1;
     else s.discarded += 1;
@@ -121,6 +128,10 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
     if (out.errorClass === 'network' || out.errorClass === 'timeout') return { ...s, stopReason: 'network_error' };
   }
   return s;
+}
+
+function notifyRecordsChanged(opts: RunOptions): void {
+  try { opts.onRecordsChanged?.(); } catch { /* UI refresh failures must not alter queue outcomes. */ }
 }
 
 async function fail(

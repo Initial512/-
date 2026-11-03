@@ -34,14 +34,13 @@ import { createLocalReader, retryLocal } from './src/app/localRecovery.ts';
 import { loadLocalSnapshot, type LocalSnapshot } from './src/app/localSnapshot.ts';
 import { createQueueTriggers } from './src/app/queueTriggers.ts';
 import { currentRoute, initialNav, navReducer, resolveBack, type Route } from './src/app/navigation/stack.ts';
-import type { DashboardData, DashboardMeal } from './src/domain/dashboard/dashboard.ts';
-import { addDays } from './src/domain/time/display.ts';
+import type { DashboardMeal } from './src/domain/dashboard/dashboard.ts';
 import { computeStatisticsDate } from './src/domain/time/statisticsDate.ts';
 import { logger } from './src/infrastructure/logging/logger.ts';
 import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
 import { loadPlanningState, type PlanningState } from './src/infrastructure/persistence/healthRepository.ts';
 import {
-  authorizeJobs, countMealPhotos, countMeals, findMealRecord, listRecordDates, queueMealCorrection, type MealListRow,
+  authorizeJobs, countMealPhotos, countMeals, findMealRecord, queueMealCorrection, type MealListRow,
 } from './src/infrastructure/persistence/mealRepository.ts';
 
 import type { DashboardState } from './src/features/dashboard/dashboardState.ts';
@@ -54,6 +53,7 @@ import { MealResultScreen } from './src/features/meals/MealResultScreen.tsx';
 import { AiKeyScreen } from './src/features/me/AiKeyScreen.tsx';
 import { MeScreen, PrivacyScreen, WelcomeScreen } from './src/features/me/StaticScreens.tsx';
 import { RecordsScreen } from './src/features/records/RecordsScreen.tsx';
+import { useRecordsData } from './src/features/records/useRecordsData.ts';
 import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
 
 type Pending = { input: SubmitPhotoInput; source: 'camera' | 'library'; from: 'home' | 'records' | 'internal' };
@@ -88,7 +88,6 @@ function AppContent() {
   const lifecycle = useRef(0);
   const readerRef = useRef<ReturnType<typeof createLocalReader<AppDeps, LocalSnapshot>> | null>(null);
 
-  const [records, setRecords] = useState<{ date: string; data: DashboardData | null; loading: boolean; error: boolean; dates: string[] } | null>(null);
   const [resultMealId, setResultMealId] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -114,6 +113,15 @@ function AppContent() {
   useEffect(() => { optsRef.current = { jsonMode, timeoutSec }; }, [jsonMode, timeoutSec]);
 
   const today = deps ? computeStatisticsDate(deps.now(), deps.tzOffsetMin()) : null;
+  const recordsDate = route.name === 'records' ? route.date ?? today : route.name === 'aiInsights' ? today : null;
+  const recordsData = useRecordsData(deps, {
+    enabled: !!deps && !!recordsDate && !!today,
+    date: recordsDate,
+    today,
+  });
+  const refreshRecordsAll = recordsData.refreshAll;
+  const refreshRecords = recordsData.refreshData;
+  const refreshRecordsAfterMealChange = recordsData.mealChanged;
 
   const refresh = useCallback((d: AppDeps) => {
     const reader = readerRef.current;
@@ -154,7 +162,8 @@ function AppContent() {
     setRunning(true);
     logger.info('queue.run', { trigger });
     try {
-      const result = await runPendingJobs(d, { trigger, signal: controller.signal, jsonMode: optsRef.current.jsonMode, timeoutMs: optsRef.current.timeoutSec * 1000 });
+      const result = await runPendingJobs(d, { trigger, signal: controller.signal, jsonMode: optsRef.current.jsonMode, timeoutMs: optsRef.current.timeoutSec * 1000,
+        onRecordsChanged: () => { void refreshRecords(); } });
       if (alive.current && lifecycle.current === startedIn) setLastRun(result);
     } catch (e) {
       logger.error('queue.run_crashed', { message: e instanceof Error ? e.message : 'unknown' });
@@ -162,7 +171,7 @@ function AppContent() {
       abortRef.current = null;
       if (alive.current && lifecycle.current === startedIn) { setRunning(false); await refresh(d); }
     }
-  }, [refresh]);
+  }, [refresh, refreshRecords]);
 
   // 启动：打开数据库 → 迁移 → 一致性修复 → 决定首页还是欢迎页；界面恢复只读，不启动收费队列。
   useEffect(() => {
@@ -208,6 +217,7 @@ function AppContent() {
     const appSub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         void refresh(deps);
+        void refreshRecordsAll();
       }
       void triggers.appState(state);
     });
@@ -225,7 +235,7 @@ function AppContent() {
     // 前台尽力唤醒到期任务；系统后台不保证运行时间。
     const dueTimer = setInterval(() => { if (AppState.currentState === 'active') void runQueue(deps, 'due_check'); }, 30_000);
     return () => { active = false; clearInterval(dueTimer); appSub.remove(); netSub.remove(); };
-  }, [deps, runQueue, refresh]);
+  }, [deps, runQueue, refresh, refreshRecordsAll]);
 
   useEffect(() => { if (deps) void refresh(deps); }, [deps, fontScale, refresh]);
 
@@ -235,16 +245,7 @@ function AppContent() {
     return () => clearInterval(timer);
   }, [deps, refresh, running]);
 
-  // 页面数据：记录页读选中的统计日；详情页按 id 读这一餐所在的统计日
-  const recordsDate = route.name === 'records' ? route.date ?? today : route.name === 'aiInsights' ? today : null;
-  useEffect(() => {
-    if (!deps || !recordsDate || !today) return;
-    let active = true;
-    void Promise.all([loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), recordsDate), listRecordDates(deps.db, addDays(today, -400), today)])
-      .then(([data, dates]) => { if (active) setRecords({ date: recordsDate, data, loading: false, error: false, dates }); })
-      .catch(() => { if (active) setRecords((old) => ({ date: recordsDate, data: null, loading: false, error: true, dates: old?.dates ?? [] })); });
-    return () => { active = false; };
-  }, [deps, recordsDate, today, version]);
+  // 记录页数据由 useRecordsData 管理，与首页快照 version 解耦。
   const detailId = route.name === 'meal' ? route.mealId : null;
   useEffect(() => {
     if (!deps || !detailId) return;
@@ -300,6 +301,7 @@ function AppContent() {
     if (selected.from !== 'internal') setCameraStage('saving');
     try {
       const results = await Promise.all(Array.from({ length: times }, () => submitPhoto(deps, { ...selected.input, recognizeWithConsent: recognize ? true : undefined })));
+      if (results.some((result) => result.created)) void refreshRecordsAfterMealChange();
       const first = results[0];
       if (selected.from === 'internal') {
         setSubmitMsg(`提交 ${times} 次 → 新建 ${results.filter((r) => r.created).length} 条，其余判为重复`);
@@ -338,9 +340,9 @@ function AppContent() {
         onChanged={() => { void refresh(deps); }} onStartQueue={() => { void runQueue(deps, 'key_verified'); }} />; break;
     case 'aiInsights':
     case 'records':
-      screen = <RecordsScreen date={recordsDate ?? today ?? ''} today={today ?? ''} data={records?.date === recordsDate ? records.data : null}
-        loading={!records || records.date !== recordsDate} error={records?.date === recordsDate && records.error} recordDates={records?.dates ?? []} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
-        toUri={deps.files.toUri} onBack={pop} onReload={() => { void refresh(deps); }} onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}}
+      screen = <RecordsScreen date={recordsDate ?? today ?? ''} today={today ?? ''} data={recordsData.date === recordsDate ? recordsData.data : null}
+        loading={!recordsData.date || recordsData.date !== recordsDate || recordsData.loading} error={recordsData.date === recordsDate && recordsData.error} recordDates={recordsData.dates} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
+        toUri={deps.files.toUri} onBack={pop} onReload={() => { void refreshRecordsAll(); }} onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}}
         onSelectDate={(d) => dispatch({ type: 'replaceTop', route: { name: 'records', date: d } })} onLibrary={() => { void pick('library', 'records'); }} />; break;
     case 'meal': {
       const d = detail?.mealId === route.mealId ? detail : null;
