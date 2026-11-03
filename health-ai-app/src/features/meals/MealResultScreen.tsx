@@ -6,7 +6,7 @@ import type { MealListRow } from '../../infrastructure/persistence/mealRepositor
 import { summarizeRecognition } from '../../infrastructure/deepseek/foodRecognition.ts';
 import { formatClock, formatDateTime } from '../../domain/time/display.ts';
 import { periodOf, type mealPeriod } from '../records/recordsModel.ts';
-import { currentTzOffsetMinutes } from '../../domain/time/statisticsDate.ts';
+import { computeStatisticsDate, currentTzOffsetMinutes } from '../../domain/time/statisticsDate.ts';
 import { SurfaceIconButton, Surface } from '../../ui/moonlight/Surface.tsx';
 import { NumberText } from '../../ui/oura/Texture.tsx';
 import { Card, colors as orea } from '../../ui/oura/index.tsx';
@@ -15,11 +15,20 @@ import { ConfirmDialog, PillButton } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { describeMealStatus, suggestsRetake } from './mealStatus.ts';
+import { MealTypeChips, type MealType } from './MealTypeChips.tsx';
+import { DatePickerSheet } from '../records/RecordsScreen.tsx';
+import { MealDateEditError } from '../../domain/time/mealDateEdit.ts';
+import { MealEditDeletedError } from '../../infrastructure/persistence/mealRepository.ts';
 import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } from './presentation.ts';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
-export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, presentation = 'detail' }: {
+export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, edit, presentation = 'detail' }: {
   presentation?: 'result' | 'detail';
+  edit?: {
+    today: string; minDate: string; recordDates: readonly string[];
+    saveDate: (date: string) => Promise<void>; saveType: (slot: MealType) => Promise<void>;
+    refresh: () => Promise<void>;
+  };
   meal: DashboardMeal | null; record: MealListRow | null; refreshingError: boolean; hasKey: boolean | null; pauseReason: string | null; running: boolean;
   photoUri: string | null; photoCount: number; consentMatches: boolean; onBack: () => void; onRetry: () => Promise<void>; onRetake: () => void;
   onComplete: (slot: ReturnType<typeof mealPeriod>) => Promise<void>;
@@ -29,6 +38,13 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const inset = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
   const [selectedSlot, setSelectedSlot] = useState<ReturnType<typeof mealPeriod> | null>(null);
+  const [editor, setEditor] = useState<'date' | 'type' | null>(null);
+  const [editSlot, setEditSlot] = useState<MealType>('午餐');
+  const [editError, setEditError] = useState<string | null>(null);
+  const editBusy = useRef(false);
+  const editSaved = useRef(false);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { editSaved.current = false; }, [editor]);
   const [original, setOriginal] = useState(false);
   const [menu, setMenu] = useState(false);
   const [confirm, setConfirm] = useState<'delete' | 'retry' | 'correction' | null>(null);
@@ -61,6 +77,31 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const when = capturedAt ? formatDateTime(capturedAt, tz) : '';
   const body = { color: colors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 };
   const note = { color: colors.muted, fontSize: 14, lineHeight: 22, flexShrink: 1 };
+  const originalDate = record?.statistics_date ?? (capturedAt === null ? '' : computeStatisticsDate(capturedAt, tz));
+  const closeEditor = () => { if (!editBusy.current) { setEditor(null); setEditError(null); } };
+  const openEditor = (kind: 'date' | 'type') => {
+    setSaved(false); setEditError(null); setEditSlot(slot); setEditor(kind);
+  };
+  const saveEdit = async (date?: string) => {
+    if (!edit || editBusy.current) return;
+    if (!editSaved.current && editor === 'date' && date === originalDate) { closeEditor(); return; }
+    editBusy.current = true; setBusy(true); setEditError(null);
+    try {
+      if (!editSaved.current) {
+        if (editor === 'date' && date) await edit.saveDate(date);
+        else await edit.saveType(editSlot);
+        editSaved.current = true; setSaved(true);
+      }
+      await edit.refresh();
+      setEditor(null);
+    } catch (error) {
+      const message = editSaved.current ? '已保存，刷新失败，请重试'
+        : error instanceof MealEditDeletedError ? '记录已删除，无法保存。'
+          : error instanceof MealDateEditError && error.code === 'future_time' ? error.message
+            : editor === 'date' ? '日期保存失败，请重试。' : '餐次保存失败，请重试。';
+      setEditError(message);
+    } finally { editBusy.current = false; setBusy(false); }
+  };
   const doComplete = () => {
     if (busy) return;
     setBusy(true); setActionError(null);
@@ -103,7 +144,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       : retake ? { icon: 'camera' as const, label: '重新拍摄餐食照片，会新建一条记录', text: '重拍', run: onRetake }
         : { icon: processing ? 'home' as const : 'check' as const, label: '完成查看并返回', text: null, run: presentation === 'result' ? doComplete : onBack };
   return <View style={{ flex: 1, backgroundColor: colors.background }}>
-    <ScrollView importantForAccessibility={menu || original || confirm ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingTop: inset.top + 12, minHeight: height, paddingBottom: inset.bottom + 16 }} keyboardShouldPersistTaps="handled">
+    <ScrollView importantForAccessibility={menu || original || confirm || editor ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingTop: inset.top + 12, minHeight: height, paddingBottom: inset.bottom + 16 }} keyboardShouldPersistTaps="handled">
       <View style={s.top}>
         <SurfaceIconButton icon="back" label="返回上一页" onPress={onBack} />
         <Text accessibilityRole="header" style={[s.pageTitle, { color: colors.ink }]}>{presentation === 'result' ? '识别结果' : '餐食详情'}</Text>
@@ -160,13 +201,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           {actionError ? <Text accessibilityRole="alert" style={[note, { color: colors.error }]}>{actionError}</Text> : null}
           {presentation === 'result' ? <View style={{ gap: 10 }}>
             <Text style={[body, { fontWeight: '700' }]}>餐次</Text>
-            <View style={s.chips}>
-              {(['早餐', '午餐', '晚餐', '加餐'] as const).map(period => <Pressable key={period} accessibilityRole="button" accessibilityLabel={period}
-                accessibilityState={{ selected: period === slot, disabled: busy }} disabled={busy} onPress={() => setSelectedSlot(period)}
-                style={[s.slotChip, { backgroundColor: period === slot ? colors.ink : colors.tint }]}>
-                <Text style={{ color: period === slot ? '#FFFFFF' : colors.ink, fontSize: 16, fontWeight: '600' }}>{period}</Text>
-              </Pressable>)}
-            </View>
+            <MealTypeChips value={slot} onChange={setSelectedSlot} disabled={busy} />
           </View> : null}
         </View>
         <View style={s.actions}>
@@ -200,7 +235,26 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           onPress={() => { setCorrectionVisible(false); setConfirm('correction'); }} />
       </View>
     </Sheet>
+    {editor === 'date' && edit ? <DatePickerSheet visible={!busy && !editError} selected={originalDate} today={edit.today} minDate={edit.minDate}
+      recordDates={new Set(edit.recordDates)} onClose={closeEditor} onPick={(date) => { void saveEdit(date); }} /> : null}
+    <Sheet visible={editor === 'date' && (busy || !!editError)} title="修改日期" closeDisabled={busy} onClose={() => { if (saved) closeEditor(); else setEditError(null); }}>
+      {busy ? <ActivityIndicator accessibilityLabel="正在保存日期" color={colors.ink} /> : <>
+        <Text accessibilityRole="alert" style={[note, { color: colors.error }]}>{editError}</Text>
+        <PillButton label={saved ? '重试刷新' : '返回修改'} onPress={() => { if (saved) void saveEdit(); else setEditError(null); }} />
+      </>}
+    </Sheet>
+    <Sheet closeDisabled={busy} visible={editor === 'type'} title="修改餐次" onClose={closeEditor}>
+      <View style={s.correctionBody}>
+        <MealTypeChips value={editSlot} onChange={setEditSlot} disabled={busy || saved} />
+        {editError ? <Text accessibilityRole="alert" style={[note, { color: colors.error }]}>{editError}</Text> : null}
+        <PillButton variant="primary" label={saved ? '重试刷新' : '保存餐次'} busy={busy} onPress={() => { void saveEdit(); }} />
+      </View>
+    </Sheet>
     <Sheet visible={menu} title="餐食操作" onClose={() => setMenu(false)}>
+      {presentation === 'detail' && edit && !missing ? <>
+        {menuRow('修改日期', () => openEditor('date'))}
+        {menuRow('修改餐次', () => openEditor('type'))}
+      </> : null}
       {menuRow('删除这条记录', () => { setActionError(null); setConfirm('delete'); }, { danger: true })}
     </Sheet>
     <ConfirmDialog visible={confirm === 'delete'} title="删除这条饮食记录？" busy={busy} destructive cancelLabel="保留" confirmLabel="删除"
@@ -241,7 +295,6 @@ const s = StyleSheet.create({
   center: { textAlign: 'center' }, actions: { flexDirection: 'row', gap: 12 }, actionButton: { flex: 1, minHeight: 48, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 8, paddingVertical: 10 }, primaryAction: { backgroundColor: orea.text }, primaryActionText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600', flexShrink: 1 },
   details: { gap: 16 }, food: { gap: 4, paddingBottom: 12, borderBottomWidth: 1 }, menuRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, gap: 8 },
   correctionLink: { flexDirection: 'row', minHeight: 40, alignItems: 'center', gap: 6, alignSelf: 'flex-start' }, correctionText: { color: orea.action, fontSize: 14, textDecorationLine: 'underline', textDecorationColor: orea.action },
-  slotChip: { minHeight: 44, minWidth: 48, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
   correctionBody: { gap: 16 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, foodChip: { minHeight: 36, justifyContent: 'center', borderWidth: 1, borderRadius: 18, paddingHorizontal: 14 },
   descriptionInput: { minHeight: 116, borderWidth: 1, borderRadius: 16, backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, lineHeight: 24 },
 });

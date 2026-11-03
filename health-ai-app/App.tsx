@@ -42,7 +42,7 @@ import { logger } from './src/infrastructure/logging/logger.ts';
 import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
 import { loadPlanningState, type PlanningState } from './src/infrastructure/persistence/healthRepository.ts';
 import {
-  authorizeJobs, countMealPhotos, countMeals, findMealRecord, queueMealCorrection, setMealType, type MealListRow,
+  authorizeJobs, countMealPhotos, countMeals, findMealRecord, queueMealCorrection, setMealType, updateMealDate, type MealListRow,
 } from './src/infrastructure/persistence/mealRepository.ts';
 
 import type { DashboardState } from './src/features/dashboard/dashboardState.ts';
@@ -98,6 +98,7 @@ function AppContent() {
   const readerRef = useRef<ReturnType<typeof createLocalReader<{ deps: AppDeps; forDate: string }, LocalSnapshot>> | null>(null);
 
   const [resultMealId, setResultMealId] = useState<string | null>(null);
+  const metadataRefreshFailed = useRef(false);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [albumBackfill, setAlbumBackfill] = useState<Pending | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -159,6 +160,7 @@ function AppContent() {
     const reader = createLocalReader<{ deps: AppDeps; forDate: string }, LocalSnapshot>({
       load: ({ deps: d, forDate }) => loadLocalSnapshot(d, isInternalBuild(), forDate),
       publish: (snapshot) => {
+        metadataRefreshFailed.current = snapshot.dashboard.status === 'rejected' || snapshot.recordDates.status === 'rejected';
         if (snapshot.recordDates.status === 'fulfilled') setHomeRecordDates(snapshot.recordDates.value);
         setPlanning(snapshot.plan.status === 'fulfilled' ? snapshot.plan.value : null);
         setDashboard(snapshot.dashboard.status === 'fulfilled' ? { kind: 'ready', data: snapshot.dashboard.value } : { kind: 'error' });
@@ -172,7 +174,7 @@ function AppContent() {
         if (snapshot.dashboard.status === 'rejected' || snapshot.key.status === 'rejected') logger.error('dashboard.load_failed', {});
         setVersion((v) => v + 1);
       },
-      onError: () => { const unavailable: KeyState = { kind: 'error', hasKey: null, pauseReason: null }; keyStateRef.current = unavailable; setDashboard({ kind: 'error' }); setKeyState(unavailable); logger.error('dashboard.load_failed', {}); },
+      onError: () => { metadataRefreshFailed.current = true; const unavailable: KeyState = { kind: 'error', hasKey: null, pauseReason: null }; keyStateRef.current = unavailable; setDashboard({ kind: 'error' }); setKeyState(unavailable); logger.error('dashboard.load_failed', {}); },
     });
     readerRef.current = reader;
     return () => { alive.current = false; lifecycle.current += 1; reader.dispose(); if (readerRef.current === reader) readerRef.current = null; };
@@ -379,6 +381,22 @@ function AppContent() {
       screen = <MealResultScreen presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} refreshingError={dashboard.kind === 'error'}
         hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
         photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
+        edit={today ? {
+          today, minDate: earliestUseDate(homeRecordDates, today), recordDates: homeRecordDates,
+          saveDate: (selectedDate) => updateMealDate(deps.db, route.mealId, {
+            selectedDate, minDate: earliestUseDate(homeRecordDates, computeStatisticsDate(deps.now(), deps.tzOffsetMin())),
+            today: computeStatisticsDate(deps.now(), deps.tzOffsetMin()), now: deps.now(),
+          }),
+          saveType: (slot) => setMealType(deps.db, route.mealId, slot, deps.now()),
+          refresh: async () => {
+            await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
+            if (metadataRefreshFailed.current) throw new Error('local refresh failed');
+            const record = await findMealRecord(deps.db, route.mealId);
+            const data = record ? await loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), record.statistics_date) : null;
+            setDetail({ mealId: route.mealId, record, meal: data?.meals.find(m => m.id === route.mealId) ?? null,
+              photoCount: d?.photoCount ?? 1, consentMatches: d?.consentMatches ?? false });
+          },
+        } : undefined}
         onComplete={async (slot) => {
           await setMealType(deps.db, route.mealId, slot, deps.now());
           pop();

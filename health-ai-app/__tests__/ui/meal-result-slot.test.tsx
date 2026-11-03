@@ -1,6 +1,10 @@
 import { expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
+import * as mealRepository from '../../src/infrastructure/persistence/mealRepository.ts';
+import * as jobRunner from '../../src/application/jobRunner.ts';
+import { MealEditDeletedError } from '../../src/infrastructure/persistence/mealRepository.ts';
+import { MealDateEditError } from '../../src/domain/time/mealDateEdit.ts';
 import type { MealListRow } from '../../src/infrastructure/persistence/mealRepository.ts';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { DashboardMeal } from '../../src/domain/dashboard/dashboard.ts';
@@ -8,6 +12,10 @@ import { MealResultScreen } from '../../src/features/meals/MealResultScreen.tsx'
 import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
 import { aggregateDashboard } from '../../src/domain/dashboard/dashboard.ts';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
+
+const authorizeJobs = jest.spyOn(mealRepository, 'authorizeJobs');
+const queueMealCorrection = jest.spyOn(mealRepository, 'queueMealCorrection');
+const runPendingJobs = jest.spyOn(jobRunner, 'runPendingJobs');
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('../../src/ui/oura/Texture.tsx', () => {
@@ -72,7 +80,7 @@ test('async loaded meal sets default; a failed write stays with selection and al
   await fireEvent.press(screen.getByRole('button', { name: '完成记录' }));
   expect(onComplete).toHaveBeenCalledTimes(2);
 });
-test('detail has no slot selector or source row and its primary action only returns', async () => {
+test('detail defaults to collapsed slot selector and its primary action only returns', async () => {
   const p = props({ presentation: 'detail' });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
   for (const name of ['早餐', '午餐', '晚餐', '加餐', '查看来源与估算依据']) expect(screen.queryByRole('button', { name })).toBeNull();
@@ -114,4 +122,108 @@ test('record-only defaults use stored timezone and meal_type, falling back for i
   expect(screen.getByRole('button', { name: '晚餐' }).props.accessibilityState.selected).toBe(true);
   await view.rerender(<Providers><MealResultScreen {...p} record={{ ...record, meal_type: 'legacy' }} /></Providers>);
   expect(screen.getByRole('button', { name: '早餐' }).props.accessibilityState.selected).toBe(true);
+});
+
+function editProps(overrides: Partial<NonNullable<ComponentProps<typeof MealResultScreen>['edit']>> = {}) {
+  return { today: '2026-11-04', minDate: '2026-11-01', recordDates: ['2026-11-03'],
+    saveDate: jest.fn(async (_date: string) => {}), saveType: jest.fn(async (_slot: string) => {}),
+    refresh: jest.fn(async () => {}), ...overrides };
+}
+async function openEdit(name: '修改日期' | '修改餐次') {
+  await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
+  expect(screen.getByRole('button', { name: '修改日期' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '修改餐次' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name }));
+  await waitFor(() => expect(screen.getByRole('header', { name: name === '修改日期' ? '选择日期' : '修改餐次' })).toBeTruthy());
+}
+function expectNoRecognition(p: ReturnType<typeof props>) {
+  expect(authorizeJobs).not.toHaveBeenCalled();
+  expect(queueMealCorrection).not.toHaveBeenCalled();
+  expect(runPendingJobs).not.toHaveBeenCalled();
+  expect(p.onComplete).not.toHaveBeenCalled();
+  expect(p.onRetry).not.toHaveBeenCalled();
+  expect(p.onCorrect).not.toHaveBeenCalled();
+  expect(p.onBack).not.toHaveBeenCalled();
+}
+test('detail defaults collapsed; menu exposes editors; cancelling changes neither date nor type', async () => {
+  const edit = editProps(); const p = props({ presentation: 'detail', record, edit });
+  await render(<Providers><MealResultScreen {...p} /></Providers>);
+  expect(screen.queryByRole('button', { name: '早餐' })).toBeNull();
+  await openEdit('修改餐次');
+  await fireEvent.press(screen.getByRole('button', { name: '晚餐' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: '关闭修改餐次' })[0]!);
+  await openEdit('修改日期');
+  await fireEvent.press(screen.getByRole('button', { name: /^11月2日/ }));
+  await fireEvent.press(screen.getAllByRole('button', { name: '关闭选择日期' })[0]!);
+  expect(edit.saveDate).not.toHaveBeenCalled(); expect(edit.saveType).not.toHaveBeenCalled();
+  expectNoRecognition(p);
+});
+test('detail type save failure retains choice; success refreshes and stays in detail', async () => {
+  const saveType = jest.fn(async (_slot: string) => {}).mockRejectedValueOnce(new Error('disk'));
+  const edit = editProps({ saveType }); const p = props({ presentation: 'detail', record, edit });
+  await render(<Providers><MealResultScreen {...p} /></Providers>);
+  await openEdit('修改餐次');
+  await fireEvent.press(screen.getByRole('button', { name: '晚餐' }));
+  await fireEvent.press(screen.getByRole('button', { name: '保存餐次' }));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('餐次保存失败，请重试。'));
+  expect(screen.getByRole('button', { name: '晚餐' }).props.accessibilityState.selected).toBe(true);
+  expect(edit.refresh).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: '保存餐次' }));
+  await waitFor(() => expect(screen.queryByRole('header', { name: '修改餐次' })).toBeNull());
+  expect(saveType).toHaveBeenLastCalledWith('晚餐'); expect(edit.refresh).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('header', { name: '餐食详情' })).toBeTruthy(); expectNoRecognition(p);
+});
+test('date range is disabled; same statistics day closes without a write', async () => {
+  const edit = editProps(); const p = props({ presentation: 'detail', record, edit });
+  await render(<Providers><MealResultScreen {...p} /></Providers>);
+  await openEdit('修改日期');
+  expect(screen.getByRole('button', { name: /11月5日/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '上个月' })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('button', { name: '查看 11月3日' }));
+  expect(edit.saveDate).not.toHaveBeenCalled(); expect(edit.refresh).not.toHaveBeenCalled();
+  expect(screen.queryByRole('header', { name: '选择日期' })).toBeNull(); expectNoRecognition(p);
+});
+test.each([
+  [new Error('disk'), '日期保存失败，请重试。'],
+  [new MealEditDeletedError(), '记录已删除，无法保存。'],
+  [new MealDateEditError('future_time', '这一餐原来的时间 08:00 还没到，暂时不能改到这一天'), '这一餐原来的时间 08:00 还没到，暂时不能改到这一天'],
+])('date failure keeps picked day and offers retry: %s', async (error, message) => {
+  const saveDate = jest.fn(async (_date: string) => {}).mockRejectedValueOnce(error);
+  const edit = editProps({ saveDate }); const p = props({ presentation: 'detail', record, edit });
+  await render(<Providers><MealResultScreen {...p} /></Providers>);
+  await openEdit('修改日期');
+  await fireEvent.press(screen.getByRole('button', { name: /^11月2日/ }));
+  await fireEvent.press(screen.getByRole('button', { name: '查看 11月2日' }));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(message));
+  await fireEvent.press(screen.getByRole('button', { name: '返回修改' }));
+  expect(screen.getByRole('button', { name: /^11月2日/ }).props.accessibilityState.selected).toBe(true);
+  await fireEvent.press(screen.getByRole('button', { name: '查看 11月2日' }));
+  await waitFor(() => expect(screen.queryByRole('header', { name: '选择日期' })).toBeNull());
+  expect(saveDate).toHaveBeenLastCalledWith('2026-11-02'); expect(edit.refresh).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('header', { name: '餐食详情' })).toBeTruthy(); expectNoRecognition(p);
+});
+test.each(['修改日期', '修改餐次'] as const)('%s prevents duplicate submits and retries only refresh after committing', async name => {
+  let resolve!: () => void;
+  const pending = new Promise<void>(r => { resolve = r; });
+  const refresh = jest.fn(async () => {}).mockRejectedValueOnce(new Error('read'));
+  const saveDate = jest.fn(() => pending); const saveType = jest.fn(() => pending);
+  const edit = editProps({ refresh, saveDate, saveType }); const p = props({ presentation: 'detail', record, edit });
+  await render(<Providers><MealResultScreen {...p} /></Providers>);
+  await openEdit(name);
+  if (name === '修改日期') await fireEvent.press(screen.getByRole('button', { name: /^11月2日/ }));
+  const button = screen.getByRole('button', { name: name === '修改日期' ? '查看 11月2日' : '保存餐次' });
+  await fireEvent.press(button); await fireEvent.press(button);
+  const save = name === '修改日期' ? saveDate : saveType;
+  expect(save).toHaveBeenCalledTimes(1);
+  resolve();
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('已保存，刷新失败，请重试'));
+  await fireEvent.press(screen.getByRole('button', { name: '重试刷新' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '重试刷新' })).toBeNull());
+  expect(save).toHaveBeenCalledTimes(1); expect(refresh).toHaveBeenCalledTimes(2); expectNoRecognition(p);
+});
+test('deleted record type failure is recognizable', async () => {
+  const edit = editProps({ saveType: jest.fn(async () => { throw new MealEditDeletedError(); }) });
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', record, edit })} /></Providers>);
+  await openEdit('修改餐次'); await fireEvent.press(screen.getByRole('button', { name: '保存餐次' }));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('记录已删除，无法保存。'));
 });

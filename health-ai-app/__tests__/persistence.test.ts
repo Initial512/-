@@ -6,6 +6,8 @@ import { MIGRATIONS, migrate } from '../src/infrastructure/persistence/migration
 import {
   claimNextJob,
   setMealType,
+  updateMealDate,
+  MealEditDeletedError,
   findMealRecord,
   listActiveMeals,
   authorizeJobs,
@@ -167,3 +169,47 @@ test('setMealType changes only meal_type and updated_at, preserves related rows,
     await assert.rejects(setMealType(db, 'missing', '早餐', 4000), /记录不可用/);
   } finally { close(); tmp.cleanup(); }
 });
+
+for (const mealType of [null, 'legacy', '晚餐']) {
+  test(`updateMealDate preserves snapshot/related rows and original displayed slot (${mealType})`, async () => {
+    const tmp = makeTempDir('meal-date-');
+    const { db, close } = await openNodeDb(join(tmp.dir, 'a.sqlite'));
+    try {
+      await createMealWithPhotoAndJob(db, input({ capturedAtUtc: Date.UTC(2026, 9, 31, 19, 59), statisticsDate: '2026-10-31',
+        consent: { keyInstanceId: 'local', source: 'new_photo', allowedRequests: 3 } }));
+      await db.runAsync('UPDATE meals SET meal_type=? WHERE id=?', [mealType, 'meal-1']);
+      await db.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,
+        protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at)
+        VALUES ('food','meal-1',1,'米饭','active',100,90,110,1,1,20,'ai_fallback','local','v1','',1000)`);
+      const before = await db.getFirstAsync<Record<string, unknown>>('SELECT * FROM meals');
+      const related = async () => Promise.all(['food_items', 'meal_photos', 'ai_jobs', 'job_cost_consents', 'job_request_attempts']
+        .map(table => db.getAllAsync(`SELECT * FROM ${table}`)));
+      const relatedBefore = await related();
+      const args = { selectedDate: '2026-11-01', today: '2026-11-03', minDate: '2026-10-01', now: Date.UTC(2026, 10, 3) };
+      await updateMealDate(db, 'meal-1', args);
+      const after = await db.getFirstAsync<Record<string, unknown>>('SELECT * FROM meals');
+      assert.deepEqual({ ...after }, { ...before, captured_at_utc: Date.UTC(2026, 10, 1, 19, 59),
+        statistics_date: args.selectedDate, updated_at: args.now, meal_type: mealType === '晚餐' ? mealType : '加餐' });
+      assert.deepEqual(await related(), relatedBefore);
+      await updateMealDate(db, 'meal-1', { ...args, now: args.now + 1000 });
+      assert.deepEqual(await db.getFirstAsync('SELECT * FROM meals'), after, 'same day is a no-op');
+      await assert.rejects(updateMealDate(db, 'meal-1', { ...args, selectedDate: '2026-11-04' }));
+      assert.deepEqual(await db.getFirstAsync('SELECT * FROM meals'), after);
+      // Force a failure after the SQL update, so rollback must undo every changed column.
+      const failingDb: typeof db = { ...db, transaction: task => db.transaction(txn => task({ ...txn,
+        runAsync: async (sql, params) => { await txn.runAsync(sql, params); throw new Error('disk failure'); },
+      })) };
+      await assert.rejects(updateMealDate(failingDb, 'meal-1', { ...args, selectedDate: '2026-11-02' }), /disk failure/);
+      assert.deepEqual(await db.getFirstAsync('SELECT * FROM meals'), after);
+      const noChangesDb: typeof db = { ...db, transaction: task => db.transaction(txn => task({ ...txn,
+        runAsync: async (sql, params) => { await txn.runAsync(sql, params); return { changes: 0 }; },
+      })) };
+      await assert.rejects(updateMealDate(noChangesDb, 'meal-1', { ...args, selectedDate: '2026-11-02' }), MealEditDeletedError);
+      assert.deepEqual(await db.getFirstAsync('SELECT * FROM meals'), after);
+      await db.runAsync('UPDATE meals SET deleted_at=1 WHERE id=?', ['meal-1']);
+      await assert.rejects(updateMealDate(db, 'meal-1', args), MealEditDeletedError);
+      await assert.rejects(updateMealDate(db, 'missing', args), MealEditDeletedError);
+      assert.deepEqual(await related(), relatedBefore);
+    } finally { close(); tmp.cleanup(); }
+  });
+}

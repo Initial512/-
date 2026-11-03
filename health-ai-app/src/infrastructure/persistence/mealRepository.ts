@@ -4,6 +4,9 @@
 import type { ErrorClass, FailureDecision, JobState } from '../../domain/jobs/jobPolicy.ts';
 import { MAX_ATTEMPTS } from '../../domain/jobs/jobPolicy.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
+import { computeMealDateEdit, type MealDateEditInput } from '../../domain/time/mealDateEdit.ts';
+import { formatClock } from '../../domain/time/display.ts';
+import { periodOf } from '../../features/records/recordsModel.ts';
 import type { SqlDatabase } from './sqlDatabase.ts';
 
 export interface NewMealInput {
@@ -634,5 +637,29 @@ export async function setKeyPauseReason(db: SqlDatabase, reason: KeyPauseReason 
 /** 只保存餐次，不影响识别版本、记录时间或统计日。 */
 export async function setMealType(db: SqlDatabase, mealId: string, slot: '早餐' | '午餐' | '晚餐' | '加餐', now: number): Promise<void> {
   const result = await db.runAsync('UPDATE meals SET meal_type=?, updated_at=? WHERE id=? AND deleted_at IS NULL', [slot, now, mealId]);
-  if (result.changes !== 1) throw new Error('记录不可用，无法保存餐次');
+  if (result.changes !== 1) throw new MealEditDeletedError();
+}
+
+/** Distinguishable for both local metadata editors; no AI work is scheduled. */
+export class MealEditDeletedError extends Error {
+  readonly code = 'meal_deleted';
+  constructor() { super('记录不可用，无法保存'); this.name = 'MealEditDeletedError'; }
+}
+
+export async function updateMealDate(db: SqlDatabase, mealId: string,
+  input: Omit<MealDateEditInput, 'capturedAtUtc' | 'tzOffsetMin'>): Promise<void> {
+  await db.transaction(async txn => {
+    const row = await txn.getFirstAsync<{
+      captured_at_utc: number; local_tz_offset_min: number; statistics_date: string; meal_type: string | null;
+    }>('SELECT captured_at_utc, local_tz_offset_min, statistics_date, meal_type FROM meals WHERE id=? AND deleted_at IS NULL', [mealId]);
+    if (!row) throw new MealEditDeletedError();
+    if (row.statistics_date === input.selectedDate) return;
+    const edited = computeMealDateEdit({ ...input, capturedAtUtc: row.captured_at_utc, tzOffsetMin: row.local_tz_offset_min });
+    const slot = periodOf(row.meal_type, formatClock(row.captured_at_utc, row.local_tz_offset_min));
+    const needsSlot = row.meal_type !== slot;
+    const result = await txn.runAsync(
+      `UPDATE meals SET captured_at_utc=?, statistics_date=?, updated_at=?${needsSlot ? ', meal_type=?' : ''} WHERE id=? AND deleted_at IS NULL`,
+      [edited.capturedAtUtc, edited.statisticsDate, input.now, ...(needsSlot ? [slot] : []), mealId]);
+    if (result.changes !== 1) throw new MealEditDeletedError();
+  });
 }
