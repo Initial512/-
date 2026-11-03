@@ -46,10 +46,20 @@ node_modules/
 **/npm-debug.log*
 **/__tests__/
 **/docs/evidence/
+**/docs/
+**/.kiro/
+**/.screenshots/
+**/*.md
+**/*.log
+**/*.raw
+**/*.br
 **/tmp/
 **/temp/
 **/*.tmp
 **/*.bak
+
+# The repository-root lockfile is an empty placeholder; the app lockfile is nested.
+/package-lock.json
 
 /health-ai-app/photos/
 /health-ai-app/backups/

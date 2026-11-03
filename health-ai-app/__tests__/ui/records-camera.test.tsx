@@ -1,0 +1,140 @@
+import { describe, expect, jest, test } from '@jest/globals';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { aggregateDashboard, type DashboardMeal } from '../../src/domain/dashboard/dashboard.ts';
+import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
+import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx';
+import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
+
+const mockCameraPermissionRequest = jest.fn(async (): Promise<{ granted: boolean; canAskAgain: boolean }> => ({ granted: false, canAskAgain: false }));
+let mockCameraPermissionState = { granted: false, canAskAgain: false };
+jest.mock('expo-font', () => ({ useFonts: () => [true] }));
+jest.mock('expo-camera', () => {
+  const React = jest.requireActual('react') as typeof import('react');
+  const { View } = jest.requireActual('react-native') as typeof import('react-native');
+  return {
+    CameraView: (props: object) => React.createElement(View, props),
+    useCameraPermissions: () => [mockCameraPermissionState, mockCameraPermissionRequest, jest.fn()],
+  };
+});
+jest.mock('../../src/features/meals/albumThumbnail.ts', () => ({ readAlbumThumbnail: jest.fn(async () => null) }));
+
+function Providers({ children }: React.PropsWithChildren) {
+  return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+    <MoonlightProvider>{children}</MoonlightProvider>
+  </SafeAreaProvider>;
+}
+
+const today = '2026-10-26';
+const emptyData = () => aggregateDashboard(today, [], null);
+const meal: DashboardMeal = {
+  id: 'meal-ui-1', capturedAt: Date.UTC(2026, 9, 26, 4, 30), tzOffset: 480, mealType: null,
+  status: 'completed', names: ['家常米饭'], photoPath: null, nutrition: null, incomplete: true,
+  recognition: { quality: 'reliable', candidateCount: 1 }, photoAvailable: false, captureSource: 'camera', jobState: 'completed',
+};
+
+describe('RecordsScreen interactions', () => {
+  test('rapid date choices resolve to the final selected day', async () => {
+    const onSelectDate = jest.fn();
+    const onBack = jest.fn();
+    await render(<Providers><RecordsScreen date={today} today={today} data={emptyData()} loading={false} error={false} recordDates={[]}
+      hasKey={false} keyPaused={false} toUri={(p) => p} onSelectDate={onSelectDate} onOpenMeal={jest.fn()} onLibrary={jest.fn()}
+      onBack={onBack} onReload={jest.fn()} /></Providers>);
+
+    await fireEvent.press(screen.getByRole('button', { name: '选择日期' }));
+    await fireEvent.press(screen.getByRole('button', { name: /10月24日/ }));
+    await fireEvent.press(screen.getByRole('button', { name: /10月25日/ }));
+    await fireEvent.press(screen.getByRole('button', { name: '查看 10月25日' }));
+    expect(onSelectDate).toHaveBeenCalledTimes(1);
+    expect(onSelectDate).toHaveBeenCalledWith('2026-10-25');
+    expect(onBack).not.toHaveBeenCalled(); // RecordsScreen is a bottom-navigation root and intentionally hides its page back control.
+  });
+
+  test('meal rows appear and disappear when the owning data snapshot changes', async () => {
+    const onOpenMeal = jest.fn();
+    const view = await render(<Providers><RecordsScreen date={today} today={today} data={emptyData()} loading={false} error={false} recordDates={[]}
+      hasKey={false} keyPaused={false} toUri={(p) => p} onSelectDate={jest.fn()} onOpenMeal={onOpenMeal} onLibrary={jest.fn()}
+      onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
+    expect(screen.getByText('这一天还没有记录')).toBeTruthy();
+
+    await view.rerender(<Providers><RecordsScreen date={today} today={today} data={aggregateDashboard(today, [meal], null)} loading={false} error={false} recordDates={[today]}
+      hasKey={false} keyPaused={false} toUri={(p) => p} onSelectDate={jest.fn()} onOpenMeal={onOpenMeal} onLibrary={jest.fn()}
+      onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
+    expect(screen.getByText('家常米饭')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: /查看餐食详情/ }));
+    expect(onOpenMeal).toHaveBeenCalledWith('meal-ui-1');
+
+    await view.rerender(<Providers><RecordsScreen date={today} today={today} data={emptyData()} loading={false} error={false} recordDates={[]}
+      hasKey={false} keyPaused={false} toUri={(p) => p} onSelectDate={jest.fn()} onOpenMeal={onOpenMeal} onLibrary={jest.fn()}
+      onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
+    expect(screen.getByText('这一天还没有记录')).toBeTruthy();
+    expect(screen.queryByText('家常米饭')).toBeNull();
+  });
+
+  test('local read error exposes a retry button that calls the reload action', async () => {
+    const onReload = jest.fn();
+    await render(<Providers><RecordsScreen date={today} today={today} data={null} loading={false} error recordDates={[]}
+      hasKey={false} keyPaused={false} toUri={(p) => p} onSelectDate={jest.fn()} onOpenMeal={jest.fn()} onLibrary={jest.fn()}
+      onBack={jest.fn()} onReload={onReload} /></Providers>);
+    expect(screen.getByRole('alert').props.children).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '重新读取' }));
+    expect(onReload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('MealCameraScreen permissions and review cancellation', () => {
+  test('permanently denied camera permission offers the album fallback without asking again', async () => {
+    mockCameraPermissionRequest.mockClear();
+    mockCameraPermissionState = { granted: false, canAskAgain: false };
+    const onLibrary = jest.fn();
+    const onClose = jest.fn();
+    await render(<Providers><MealCameraScreen uri={null} stage="capture" hasKey={false} verified={false} message={null} source="camera"
+      onCapture={jest.fn()} onLibrary={onLibrary} onClose={onClose} onCancelReview={jest.fn()} onRecognize={jest.fn()} onAiKey={jest.fn()} /></Providers>);
+
+    expect(screen.getByText(/需要相机权限/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '从相册选择' }));
+    expect(onLibrary).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: '关闭相机' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mockCameraPermissionRequest).not.toHaveBeenCalled();
+  });
+
+  test('requestable camera permission that is denied remains unavailable after the permission state refresh', async () => {
+    mockCameraPermissionRequest.mockClear();
+    mockCameraPermissionRequest.mockResolvedValueOnce({ granted: false, canAskAgain: false });
+    mockCameraPermissionState = { granted: false, canAskAgain: true };
+    const props = { uri: null, stage: 'capture' as const, hasKey: false, verified: false, message: null, source: 'camera' as const,
+      onCapture: jest.fn(), onLibrary: jest.fn(), onClose: jest.fn(), onCancelReview: jest.fn(), onRecognize: jest.fn(), onAiKey: jest.fn() };
+    const view = await render(<Providers><MealCameraScreen {...props} /></Providers>);
+    await waitFor(() => expect(mockCameraPermissionRequest).toHaveBeenCalledTimes(1));
+    mockCameraPermissionState = { granted: false, canAskAgain: false };
+    await view.rerender(<Providers><MealCameraScreen {...props} /></Providers>);
+    expect(screen.getByText(/需要相机权限/)).toBeTruthy();
+    expect(mockCameraPermissionRequest).toHaveBeenCalledTimes(1);
+  });
+
+  test('photo review sheet opens and cancel returns to camera flow without recognizing', async () => {
+    const onCancelReview = jest.fn();
+    const onRecognize = jest.fn();
+    await render(<Providers><MealCameraScreen uri="file:///synthetic/photo.jpg" stage="review" hasKey={false} verified={false} message={null} source="library"
+      onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()} onCancelReview={onCancelReview} onRecognize={onRecognize} onAiKey={jest.fn()} /></Providers>);
+
+    expect(screen.getByText('照片已就绪')).toBeTruthy();
+    expect(screen.getByText(/时间按导入这一刻记录/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '取消' }));
+    expect(onCancelReview).toHaveBeenCalledTimes(1);
+    expect(onRecognize).not.toHaveBeenCalled();
+  });
+
+  test('denied photo-library permission stays empty and does not query private photos', async () => {
+    const { readAlbumThumbnail } = jest.requireActual('../../src/features/meals/albumThumbnail.ts') as typeof import('../../src/features/meals/albumThumbnail.ts');
+    const request = jest.fn(async () => ({ granted: false, canAskAgain: false }));
+    const latest = jest.fn(async () => 'file:///private/photo.jpg');
+    const uri = await readAlbumThumbnail({
+      permission: async () => ({ granted: false, canAskAgain: false }), request, latest,
+    });
+    expect(uri).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+    expect(latest).not.toHaveBeenCalled();
+  });
+});

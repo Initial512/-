@@ -1,7 +1,7 @@
 {
   "name": "health-ai-app",
-  "version": "0.2.2",
-  "androidVersionCode": 7,
+  "version": "0.2.3",
+  "androidVersionCode": 8,
   "private": true,
   "main": "index.ts",
   "engines": {
@@ -13,8 +13,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "node --test --test-isolation=none --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"__tests__/**/*.test.ts\"",
+    "test:ui": "jest --config jest.config.cjs --runInBand",
     "scan:secrets": "node scripts/scan-secrets.js",
-    "verify": "npm run typecheck && npm run lint && npm test && npm run scan:secrets",
+    "verify": "npm run typecheck && npm run lint && npm test && npm run test:ui && npm run scan:secrets",
     "deps:check": "expo install --check",
     "build:dev:android": "eas build --profile development --platform android",
     "build:apk:android": "eas build --profile preview --platform android"
@@ -22,31 +23,36 @@
   "dependencies": {
     "@expo-google-fonts/nunito": "^0.4.2",
     "@react-native-community/datetimepicker": "9.2.1",
-    "expo": "58.0.19",
+    "expo": "~58.0.22",
     "expo-camera": "~58.0.14",
     "expo-crypto": "58.0.7",
-    "expo-dev-client": "58.0.15",
-    "expo-file-system": "58.0.11",
+    "expo-dev-client": "~58.0.18",
+    "expo-file-system": "~58.0.13",
     "expo-font": "~58.0.11",
     "expo-haptics": "~58.0.7",
-    "expo-image-manipulator": "58.0.15",
+    "expo-image-manipulator": "~58.0.16",
     "expo-image-picker": "58.0.10",
     "expo-media-library": "~58.0.13",
     "expo-network": "58.0.4",
     "expo-secure-store": "58.0.2",
     "expo-splash-screen": "~58.0.12",
-    "expo-sqlite": "58.0.14",
+    "expo-sqlite": "~58.0.15",
     "expo-status-bar": "58.0.4",
     "react": "19.3.0",
-    "react-native": "0.88.0",
+    "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.10.1",
     "react-native-svg": "15.16.0"
   },
   "devDependencies": {
+    "@testing-library/react-native": "^14.1.0",
+    "@types/jest": "^30.0.0",
     "@types/node": "24.19.2",
     "@types/react": "19.3.0",
     "eslint": "9.39.5",
     "eslint-config-expo": "58.0.4",
+    "jest": "^30.5.2",
+    "jest-expo": "~58.0.13",
+    "test-renderer": "^1.3.1",
     "typescript": "6.0.3"
   }
 }
