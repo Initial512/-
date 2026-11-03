@@ -1,0 +1,14 @@
+{
+  "package": "com.aihealth.mvp",
+  "versionCode": "8",
+  "versionName": "0.2.3",
+  "debuggable": "false",
+  "allowBackup": "false",
+  "sensitiveFilePaths": [],
+  "nativeConfigDexString": false,
+  "bundle": [
+    "assets/index.android.bundle"
+  ],
+  "suspectedApiKeyFiles": [],
+  "bytes": 106645492
+}

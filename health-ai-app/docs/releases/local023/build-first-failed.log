@@ -1,0 +1,1490 @@
+Resolved "preview" environment for the build. Learn more: https://docs.expo.dev/eas/environment-variables/#setting-the-environment-for-your-builds
+No environment variables with visibility "Plain text" and "Sensitive" found for the "preview" environment on EAS.
+Environment variables loaded from the "preview" build profile "env" configuration: EXPO_PUBLIC_INTERNAL_BUILD, APP_VARIANT.
+
+✔ Using remote Android credentials (Expo server)
+✔ Using Keystore from configuration: Build Credentials FS8WUE-ZCK (default)
+- Compressing project files
+- Computing project fingerprint
+✔ Computed project fingerprint
+ANDROID_NDK_HOME environment variable was not specified, continuing build without NDK
+[SETUP_WORKINGDIR] Preparing workingdir /var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a
+[START_BUILD] Starting build
+  "job": {
+    "type": "managed",
+    "platform": "android",
+    "projectRootDirectory": "health-ai-app",
+    "projectArchive": {
+      "type": "PATH",
+      "path": "/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-cli-nodejs/1ffa6fac-ec8a-4736-be68-00b7ba1ffab7.tar.gz"
+    },
+    "builderEnvironment": {
+      "env": {
+        "EXPO_PUBLIC_INTERNAL_BUILD": "false",
+        "APP_VARIANT": "preview"
+      }
+    },
+    "cache": {
+      "disabled": false,
+      "paths": [],
+      "clear": false
+    },
+    "updates": {},
+    "buildType": "apk",
+    "username": "initial512",
+    "experimental": {},
+    "mode": "build",
+    "triggeredBy": "EAS_CLI",
+    "appId": "b471d863-d2f8-4935-a344-57b99d0b343c",
+    "initiatingUserId": "ac846bef-0667-4c72-8d0b-c80ca1962228"
+  }
+[PREPARE_PROJECT] Normalizing project source permissions
+[READ_EAS_JSON] Using eas.json:
+[READ_EAS_JSON] {
+  "cli": {
+    "appVersionSource": "local"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_INTERNAL_BUILD": "true"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_INTERNAL_BUILD": "false",
+        "APP_VARIANT": "preview"
+      }
+    },
+    "native-test": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "APP_VARIANT": "native-test",
+        "EXPO_PUBLIC_INTERNAL_BUILD": "false"
+      }
+    }
+  }
+}
+
+[READ_PACKAGE_JSON] Using package.json:
+[READ_PACKAGE_JSON] {
+  "name": "health-ai-app",
+  "version": "0.2.3",
+  "androidVersionCode": 8,
+  "private": true,
+  "main": "index.ts",
+  "engines": {
+    "node": "^22.13.0 || ^24.3.0"
+  },
+  "scripts": {
+    "start": "expo start --dev-client",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "node --test --test-isolation=none --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"__tests__/**/*.test.ts\"",
+    "test:ui": "jest --config jest.config.cjs --runInBand",
+    "scan:secrets": "node scripts/scan-secrets.js",
+    "verify": "npm run typecheck && npm run lint && npm test && npm run test:ui && npm run scan:secrets",
+    "deps:check": "expo install --check",
+    "build:dev:android": "eas build --profile development --platform android",
+    "build:apk:android": "eas build --profile preview --platform android"
+  },
+  "dependencies": {
+    "@expo-google-fonts/nunito": "^0.4.2",
+    "@react-native-community/datetimepicker": "9.2.1",
+    "expo": "~58.0.22",
+    "expo-camera": "~58.0.14",
+    "expo-crypto": "58.0.7",
+    "expo-dev-client": "~58.0.18",
+    "expo-file-system": "~58.0.13",
+    "expo-font": "~58.0.11",
+    "expo-haptics": "~58.0.7",
+    "expo-image-manipulator": "~58.0.16",
+    "expo-image-picker": "58.0.10",
+    "expo-media-library": "~58.0.13",
+    "expo-network": "58.0.4",
+    "expo-secure-store": "58.0.2",
+    "expo-splash-screen": "~58.0.12",
+    "expo-sqlite": "~58.0.15",
+    "expo-status-bar": "58.0.4",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.10.1",
+    "react-native-svg": "15.16.0"
+  },
+  "devDependencies": {
+    "@testing-library/react-native": "^14.1.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "eslint": "9.39.5",
+    "eslint-config-expo": "58.0.4",
+    "jest": "^30.5.2",
+    "jest-expo": "~58.0.13",
+    "test-renderer": "^1.3.1",
+    "typescript": "6.0.3"
+  }
+}
+[INSTALL_DEPENDENCIES] Running "npm ci --include=dev" in /var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app directory
+[INSTALL_DEPENDENCIES] npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+[INSTALL_DEPENDENCIES] npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+[INSTALL_DEPENDENCIES] npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+[INSTALL_DEPENDENCIES] npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+[INSTALL_DEPENDENCIES] npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+[INSTALL_DEPENDENCIES] npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+[INSTALL_DEPENDENCIES] npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+[INSTALL_DEPENDENCIES] npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+[INSTALL_DEPENDENCIES] npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+[INSTALL_DEPENDENCIES] npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+[INSTALL_DEPENDENCIES] npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+[INSTALL_DEPENDENCIES] added 1309 packages, and audited 1310 packages in 6s
+[INSTALL_DEPENDENCIES] 213 packages are looking for funding
+[INSTALL_DEPENDENCIES]   run `npm fund` for details
+[INSTALL_DEPENDENCIES] 46 vulnerabilities (1 low, 45 moderate)
+[INSTALL_DEPENDENCIES] 
+[INSTALL_DEPENDENCIES] To address all issues possible (including breaking changes), run:
+[INSTALL_DEPENDENCIES]   npm audit fix --force
+[INSTALL_DEPENDENCIES] 
+[INSTALL_DEPENDENCIES] Some issues need review, and may require choosing
+[INSTALL_DEPENDENCIES] a different dependency.
+[INSTALL_DEPENDENCIES] 
+[INSTALL_DEPENDENCIES] Run `npm audit` for details.
+[INSTALL_DEPENDENCIES] npm warn install-scripts 3 packages have install scripts not yet covered by allowScripts:
+[INSTALL_DEPENDENCIES] npm warn install-scripts   @parcel/watcher@2.6.0 (install: node scripts/build-from-source.js)
+[INSTALL_DEPENDENCIES] npm warn install-scripts   fsevents@2.3.3 (install: (install scripts present))
+[INSTALL_DEPENDENCIES] npm warn install-scripts   unrs-resolver@1.12.2 (postinstall: node postinstall.js)
+[INSTALL_DEPENDENCIES] npm warn install-scripts
+[INSTALL_DEPENDENCIES] npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+The NODE_ENV environment variable is required but was not specified. Ensure the project is bundled with Expo CLI or NODE_ENV is set.
+Proceeding without mode-specific .env
+[READ_APP_CONFIG] Using app configuration:
+[READ_APP_CONFIG] {
+  "name": "AI健康管理",
+  "slug": "app",
+  "orientation": "portrait",
+  "userInterfaceStyle": "automatic",
+  "android": {
+    "package": "com.aihealth.mvp",
+    "allowBackup": false,
+    "permissions": [
+      "android.permission.CAMERA",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+      "android.permission.READ_MEDIA_IMAGES"
+    ],
+    "blockedPermissions": [
+      "android.permission.RECORD_AUDIO",
+      "android.permission.READ_MEDIA_VIDEO",
+      "android.permission.READ_MEDIA_AUDIO",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.ACCESS_MEDIA_LOCATION"
+    ],
+    "predictiveBackGestureEnabled": false,
+    "adaptiveIcon": {
+      "foregroundImage": "./assets/brand/foreground.png",
+      "backgroundImage": "./assets/brand/background.png",
+      "monochromeImage": "./assets/brand/monochrome.png"
+    },
+    "versionCode": 8
+  },
+  "ios": {
+    "bundleIdentifier": "com.aihealth.mvp",
+    "supportsTablet": false
+  },
+  "plugins": [
+    [
+      "expo-dev-client",
+      {
+        "launchMode": "most-recent"
+      }
+    ],
+    [
+      "expo-image-picker",
+      {
+        "photosPermission": "需要访问相册，以选择要记录的餐食照片。",
+        "cameraPermission": "需要使用相机，以拍摄要记录的餐食照片。",
+        "microphonePermission": false
+      }
+    ],
+    [
+      "expo-camera",
+      {
+        "cameraPermission": "需要使用相机，以拍摄要记录的餐食照片。",
+        "microphonePermission": false,
+        "recordAudioAndroid": false,
+        "barcodeScannerEnabled": false
+      }
+    ],
+    "expo-secure-store",
+    "expo-sqlite",
+    "@react-native-community/datetimepicker",
+    [
+      "expo-media-library",
+      {
+        "photosPermission": "需要读取相册中可访问的最近一张照片，以显示相册入口缩略图。",
+        "savePhotosPermission": false,
+        "granularPermissions": [
+          "photo"
+        ],
+        "isAccessMediaLocationEnabled": false,
+        "preventAutomaticLimitedAccessAlert": true
+      }
+    ],
+    [
+      "expo-splash-screen",
+      {
+        "backgroundColor": "#EAF3FF",
+        "image": "./assets/brand/splash-icon.png",
+        "imageWidth": 180,
+        "resizeMode": "contain"
+      }
+    ]
+  ],
+  "extra": {
+    "eas": {
+      "projectId": "b471d863-d2f8-4935-a344-57b99d0b343c"
+    }
+  },
+  "owner": "initial512s-team",
+  "icon": "./assets/brand/icon.png",
+  "version": "0.2.3",
+  "sdkVersion": "58.0.0",
+  "platforms": [
+    "ios",
+    "android"
+  ]
+}
+[RUN_EXPO_DOCTOR] Running "expo doctor"
+[RUN_EXPO_DOCTOR] Running 20 checks on your project...
+[RUN_EXPO_DOCTOR] 20/20 checks passed. No issues detected!
+[PREBUILD] - Clearing android
+[PREBUILD] ✔ Cleared android code
+[PREBUILD] - Creating native directory (./android)
+[PREBUILD] ✔ Created native directory
+[PREBUILD] - Updating package.json
+[PREBUILD] ✔ Updated package.json | no changes
+[PREBUILD] - Running prebuild
+[PREBUILD] » android: userInterfaceStyle: Install expo-system-ui in your project to enable this feature.
+[PREBUILD] - Running prebuild
+[PREBUILD] ✔ Finished prebuild
+[PREBUILD] Running "npm install --include=dev" in /var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app directory
+[PREBUILD] up to date, audited 1310 packages in 2s
+[PREBUILD] 213 packages are looking for funding
+[PREBUILD]   run `npm fund` for details
+[PREBUILD] 46 vulnerabilities (1 low, 45 moderate)
+[PREBUILD] 
+[PREBUILD] To address all issues (including breaking changes), run:
+[PREBUILD]   npm audit fix --force
+[PREBUILD] 
+[PREBUILD] Run `npm audit` for details.
+[PREBUILD] npm warn install-scripts 3 packages have install scripts not yet covered by allowScripts:
+[PREBUILD] npm warn install-scripts   @parcel/watcher@2.6.0 (install: node-gyp rebuild)
+[PREBUILD] npm warn install-scripts   fsevents@2.3.3 (install: (install scripts present))
+[PREBUILD] npm warn install-scripts   unrs-resolver@1.12.2 (postinstall: node postinstall.js)
+[PREBUILD] npm warn install-scripts
+[PREBUILD] npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+[RESTORE_CACHE] Local builds do not support restoring cache
+[PREPARE_CREDENTIALS] Writing secrets to the project's directory
+[PREPARE_CREDENTIALS] Injecting signing config into build.gradle
+[PREPARE_CREDENTIALS] Signing config injected
+[EAGER_BUNDLE] Using src/app as the root directory for Expo Router.
+[EAGER_BUNDLE] Starting Metro Bundler
+[EAGER_BUNDLE] | (node:78990) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[EAGER_BUNDLE] | (Use `node --trace-warnings ...` to show where the warning was created)
+[EAGER_BUNDLE] | (node:78990) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[EAGER_BUNDLE] | (Use `node --trace-warnings ...` to show where the warning was created)
+[EAGER_BUNDLE] | (node:78990) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[EAGER_BUNDLE] | (Use `node --trace-warnings ...` to show where the warning was created)
+[EAGER_BUNDLE] | (node:78990) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[EAGER_BUNDLE] | (Use `node --trace-warnings ...` to show where the warning was created)
+[EAGER_BUNDLE] | (node:78990) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[EAGER_BUNDLE] | (Use `node --trace-warnings ...` to show where the warning was created)
+[EAGER_BUNDLE] | (node:78990) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[EAGER_BUNDLE] | (Use `node --trace-warnings ...` to show where the warning was created)
+[EAGER_BUNDLE] | (node:78990) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[EAGER_BUNDLE] | (Use `node --trace-warnings ...` to show where the warning was created)
+[EAGER_BUNDLE] | (node:78990) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[EAGER_BUNDLE] | (Use `node --trace-warnings ...` to show where the warning was created)
+[EAGER_BUNDLE] Android Bundled 2262ms index.ts (941 modules)
+[EAGER_BUNDLE] Writing bundle output to: /var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/aq5tai10pyj/index.js
+[EAGER_BUNDLE] Copying 2 asset files
+[EAGER_BUNDLE] Done writing bundle output
+[RUN_GRADLEW] Running 'gradlew :app:assembleRelease' in /var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/android
+[RUN_GRADLEW] > Task :gradle-plugin:settings-plugin:checkKotlinGradlePluginConfigurationErrors
+[RUN_GRADLEW] SKIPPED
+[RUN_GRADLEW] > Task :gradle-plugin:shared:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-plugin-shared:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-settings-plugin:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-settings-plugin:pluginDescriptors
+[RUN_GRADLEW] > Task :gradle-plugin:settings-plugin:pluginDescriptors
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-settings-plugin:processResources
+[RUN_GRADLEW] > Task :gradle-plugin:settings-plugin:processResources
+[RUN_GRADLEW] > Task :gradle-plugin:shared:processResources
+[RUN_GRADLEW] NO-SOURCE
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-plugin-shared:processResources NO-SOURCE
+[RUN_GRADLEW] > Task :gradle-plugin:shared:compileKotlin
+[RUN_GRADLEW] > Task :gradle-plugin:shared:compileJava NO-SOURCE
+[RUN_GRADLEW] > Task :gradle-plugin:shared:classes UP-TO-DATE
+[RUN_GRADLEW] > Task :gradle-plugin:shared:jar
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-plugin-shared:compileKotlin
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-plugin-shared:compileJava NO-SOURCE
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-plugin-shared:classes UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-plugin-shared:jar
+[RUN_GRADLEW] > Task :gradle-plugin:settings-plugin:compileKotlin
+[RUN_GRADLEW] > Task :gradle-plugin:settings-plugin:compileJava NO-SOURCE
+[RUN_GRADLEW] > Task :gradle-plugin:settings-plugin:classes
+[RUN_GRADLEW] > Task :gradle-plugin:settings-plugin:jar
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-settings-plugin:compileKotlin
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-settings-plugin:compileJava
+[RUN_GRADLEW] NO-SOURCE
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-settings-plugin:classes
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-settings-plugin:jar
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-plugin:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-max-sdk-override-plugin:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :gradle-plugin:react-native-gradle-plugin:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-module-gradle-plugin:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-dev-launcher-gradle-plugin:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-dev-launcher-gradle-plugin:pluginDescriptors
+[RUN_GRADLEW] > Task :expo-module-gradle-plugin:pluginDescriptors
+[RUN_GRADLEW] > Task :expo-dev-launcher-gradle-plugin:processResources
+[RUN_GRADLEW] > Task :expo-module-gradle-plugin:processResources
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-max-sdk-override-plugin:pluginDescriptors
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-plugin:pluginDescriptors
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-max-sdk-override-plugin:processResources
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-plugin:processResources
+[RUN_GRADLEW] > Task :gradle-plugin:react-native-gradle-plugin:pluginDescriptors
+[RUN_GRADLEW] > Task :gradle-plugin:react-native-gradle-plugin:processResources
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-max-sdk-override-plugin:compileKotlin
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-max-sdk-override-plugin:compileJava NO-SOURCE
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-max-sdk-override-plugin:classes
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-max-sdk-override-plugin:jar
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-plugin:compileKotlin
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-plugin:compileJava NO-SOURCE
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-plugin:classes
+[RUN_GRADLEW] > Task :expo-gradle-plugin:expo-autolinking-plugin:jar
+[RUN_GRADLEW] > Task :gradle-plugin:react-native-gradle-plugin:compileKotlin
+[RUN_GRADLEW] > Task :gradle-plugin:react-native-gradle-plugin:compileJava NO-SOURCE
+[RUN_GRADLEW] > Task :gradle-plugin:react-native-gradle-plugin:classes
+[RUN_GRADLEW] > Task :gradle-plugin:react-native-gradle-plugin:jar
+[RUN_GRADLEW] > Task :expo-dev-launcher-gradle-plugin:compileKotlin
+[RUN_GRADLEW] > Task :expo-dev-launcher-gradle-plugin:compileJava NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dev-launcher-gradle-plugin:classes
+[RUN_GRADLEW] > Task :expo-dev-launcher-gradle-plugin:jar
+[RUN_GRADLEW] > Task :expo-module-gradle-plugin:compileKotlin
+[RUN_GRADLEW] > Task :expo-module-gradle-plugin:compileJava NO-SOURCE
+[RUN_GRADLEW] > Task :expo-module-gradle-plugin:classes
+[RUN_GRADLEW] > Task :expo-module-gradle-plugin:jar
+[RUN_GRADLEW] > Configure project :
+[RUN_GRADLEW] [32m[ExpoRootProject][0m The Kotlin Gradle plugin used by this build is [32m2.2.10[0m, but the version catalog declares [33m2.2.0[0m. Using the plugin version.
+[RUN_GRADLEW] [32m[ExpoRootProject][0m Using the following versions:
+[RUN_GRADLEW]   - buildTools:  [32m37.0.0[0m
+[RUN_GRADLEW]   - minSdk:      [32m24[0m
+[RUN_GRADLEW] - compileSdk:  [32m37[0m
+[RUN_GRADLEW]   - targetSdk:   [32m36[0m
+[RUN_GRADLEW]   - ndk:         [32m27.1.12297006[0m
+[RUN_GRADLEW]   - kotlin:      [32m2.2.10[0m
+[RUN_GRADLEW]   - ksp:         [32m2.2.10-2.0.2[0m
+[RUN_GRADLEW] > Configure project :app
+[RUN_GRADLEW] WARNING: The option setting 'android.builtInKotlin=false' is deprecated.
+[RUN_GRADLEW] The current default is 'true'.
+[RUN_GRADLEW] It will be removed in version 10.0 of the Android Gradle plugin.
+[RUN_GRADLEW] WARNING: The option setting 'android.newDsl=false' is deprecated.
+[RUN_GRADLEW] The current default is 'true'.
+[RUN_GRADLEW] It will be removed in version 10.0 of the Android Gradle plugin.
+[RUN_GRADLEW] ℹ️  [33mApplying gradle plugin[0m '[32mexpo-max-sdk-override-plugin[0m'
+[RUN_GRADLEW]   [expo-max-sdk-override-plugin] This plugin will find all permissions declared with `android:maxSdkVersion`. If there exists a declaration with the `android:maxSdkVersion` annotation and another one without, the plugin will remove the annotation from the final merged manifest. In order to see a log with the changes run a clean build of the app.
+[RUN_GRADLEW] WARNING: API 'applicationVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+[RUN_GRADLEW] It will be removed in version 10.0 of the Android Gradle plugin.
+[RUN_GRADLEW] The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+[RUN_GRADLEW]     android.newDsl=false
+[RUN_GRADLEW] to this project's gradle.properties file.
+[RUN_GRADLEW] For more information, see http://developer.android.com/build/r/new-dsl.
+[RUN_GRADLEW] To determine what is calling applicationVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+[RUN_GRADLEW] WARNING: API 'testVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+[RUN_GRADLEW] It will be removed in version 10.0 of the Android Gradle plugin.
+[RUN_GRADLEW] The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+[RUN_GRADLEW]     android.newDsl=false
+[RUN_GRADLEW] to this project's gradle.properties file.
+[RUN_GRADLEW] For more information, see http://developer.android.com/build/r/new-dsl.
+[RUN_GRADLEW] To determine what is calling testVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+[RUN_GRADLEW] WARNING: API 'unitTestVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+[RUN_GRADLEW] It will be removed in version 10.0 of the Android Gradle plugin.
+[RUN_GRADLEW] The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+[RUN_GRADLEW]     android.newDsl=false
+[RUN_GRADLEW] to this project's gradle.properties file.
+[RUN_GRADLEW] For more information, see http://developer.android.com/build/r/new-dsl.
+[RUN_GRADLEW] To determine what is calling unitTestVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+[RUN_GRADLEW]  ℹ️  [33mApplying gradle plugin[0m '[32mexpo-dev-launcher-gradle-plugin[0m'
+[RUN_GRADLEW] > Configure project :ai-health-native-config
+[RUN_GRADLEW] WARNING: API 'libraryVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+[RUN_GRADLEW] It will be removed in version 10.0 of the Android Gradle plugin.
+[RUN_GRADLEW] The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+[RUN_GRADLEW]     android.newDsl=false
+[RUN_GRADLEW] to this project's gradle.properties file.
+[RUN_GRADLEW] For more information, see http://developer.android.com/build/r/new-dsl.
+[RUN_GRADLEW] To determine what is calling libraryVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+[RUN_GRADLEW] > Configure project :expo
+[RUN_GRADLEW] Using expo modules
+[RUN_GRADLEW]   - [32mai-health-native-config[0m (0.1.0)
+[RUN_GRADLEW]   - [32mexpo-dom-webview[0m (58.0.2)
+[RUN_GRADLEW]   - [32mexpo-log-box[0m (58.0.14)
+[RUN_GRADLEW]   - [32mexpo-constants[0m (58.0.14)
+[RUN_GRADLEW]   - [32mexpo-dev-client[0m (58.0.18)
+[RUN_GRADLEW]   - [32mexpo-dev-launcher[0m (58.0.18)
+[RUN_GRADLEW]   - [32mexpo-dev-menu[0m (58.0.12)
+[RUN_GRADLEW]   - [32mexpo-dev-menu-interface[0m (58.0.1)
+[RUN_GRADLEW]   - [32mexpo-json-utils[0m (58.0.1)
+[RUN_GRADLEW]   - [32mexpo-manifests[0m (58.0.1)
+[RUN_GRADLEW]   - [32mexpo-modules-core[0m (58.0.29)
+[RUN_GRADLEW]   - [32mexpo-updates-interface[0m (58.0.1)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-asset[0m (58.0.19)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-camera[0m (58.0.14)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-crypto[0m (58.0.7)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-file-system[0m (58.0.13)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-font[0m (58.0.11)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-haptics[0m (58.0.7)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-image-loader[0m (58.0.3)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-image-manipulator[0m (58.0.16)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-image-picker[0m (58.0.10)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-keep-awake[0m (58.0.3)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-media-library[0m (58.0.13)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-network[0m (58.0.4)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-secure-store[0m (58.0.2)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-splash-screen[0m (58.0.12)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-sqlite[0m (58.0.15)
+[RUN_GRADLEW]   - [33m[📦][0m [32mexpo-status-bar[0m (58.0.4)
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:preBuild
+[RUN_GRADLEW] UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dev-menu:preBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-json-utils:preBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-manifests:preBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :ai-health-native-config:preBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-log-box:preBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dev-launcher:preBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dev-client:preBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-constants:preBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dom-webview:preBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dev-client:preReleaseBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-updates-interface:preBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :ai-health-native-config:preReleaseBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dev-menu:preReleaseBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dev-launcher:preReleaseBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:preReleaseBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :app:generateAutolinkingNewArchitectureFiles
+[RUN_GRADLEW] > Task :app:generateAutolinkingPackageList
+[RUN_GRADLEW] > Task :app:generateCodegenSchemaFromJavaScript SKIPPED
+[RUN_GRADLEW] > Task :app:generateCodegenArtifactsFromSchema SKIPPED
+[RUN_GRADLEW] > Task :app:generateReactNativeEntryPoint
+[RUN_GRADLEW] > Task :expo-dom-webview:preReleaseBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :ai-health-native-config:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :expo-dev-client:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :expo-dev-launcher:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :expo-dev-menu:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :expo-dom-webview:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :expo-dom-webview:mergeReleaseNativeLibs
+[RUN_GRADLEW] NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dev-client:mergeReleaseNativeLibs NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dev-menu:mergeReleaseNativeLibs NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dev-launcher:mergeReleaseNativeLibs NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:mergeReleaseNativeLibs NO-SOURCE
+[RUN_GRADLEW] > Task :ai-health-native-config:mergeReleaseNativeLibs NO-SOURCE
+[RUN_GRADLEW] > Task :ai-health-native-config:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :expo-dom-webview:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :expo-json-utils:preReleaseBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-log-box:preReleaseBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dev-menu:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :expo-dev-launcher:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :expo-dev-client:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :expo-manifests:preReleaseBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-updates-interface:preReleaseBuild UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dev-client:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :ai-health-native-config:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-manifests:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :expo-json-utils:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :expo-log-box:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :expo-json-utils:mergeReleaseNativeLibs NO-SOURCE
+[RUN_GRADLEW] > Task :expo-manifests:mergeReleaseNativeLibs NO-SOURCE
+[RUN_GRADLEW] > Task :expo-log-box:mergeReleaseNativeLibs NO-SOURCE
+[RUN_GRADLEW] > Task :expo-json-utils:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :ai-health-native-config:generateReleaseResources
+[RUN_GRADLEW] > Task :expo-dev-launcher:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-log-box:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :expo:generateInlineModules
+[RUN_GRADLEW] > Task :expo-dev-menu:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo:generatePackagesList
+[RUN_GRADLEW] > Task :expo:preBuild
+[RUN_GRADLEW] > Task :expo:preReleaseBuild
+[RUN_GRADLEW] > Task :expo-dev-menu:generateReleaseBuildConfig
+[RUN_GRADLEW] > Task :expo-dev-menu:generateReleaseResources
+[RUN_GRADLEW] > Task :expo-dev-menu:packageReleaseResources
+[RUN_GRADLEW] > Task :react-native-safe-area-context:generateCodegenSchemaFromJavaScript
+[RUN_GRADLEW] > Task :expo-dev-menu:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :ai-health-native-config:packageReleaseResources
+[RUN_GRADLEW] > Task :ai-health-native-config:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :expo-manifests:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:generateReleaseResources
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:packageReleaseResources
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:generateCodegenSchemaFromJavaScript
+[RUN_GRADLEW] > Task :expo-constants:createReleaseExpoConfig
+[RUN_GRADLEW] > Task :expo-constants:preReleaseBuild
+[RUN_GRADLEW] > Task :react-native-svg:generateCodegenSchemaFromJavaScript
+[RUN_GRADLEW] > Task :react-native-safe-area-context:generateCodegenArtifactsFromSchema
+[RUN_GRADLEW] > Task :react-native-safe-area-context:preBuild
+[RUN_GRADLEW] > Task :react-native-safe-area-context:preReleaseBuild
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:generateCodegenArtifactsFromSchema
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:preBuild
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:preReleaseBuild
+[RUN_GRADLEW] > Task :react-native-safe-area-context:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :react-native-safe-area-context:mergeReleaseNativeLibs NO-SOURCE
+[RUN_GRADLEW] > Task :expo-constants:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :expo-constants:mergeReleaseNativeLibs NO-SOURCE
+[RUN_GRADLEW] > Task :expo:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :expo:mergeReleaseNativeLibs NO-SOURCE
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:mergeReleaseNativeLibs NO-SOURCE
+[RUN_GRADLEW] > Task :react-native-svg:generateCodegenArtifactsFromSchema
+[RUN_GRADLEW] > Task :react-native-svg:preBuild
+[RUN_GRADLEW] > Task :react-native-svg:preReleaseBuild
+[RUN_GRADLEW] > Task :react-native-svg:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :react-native-svg:mergeReleaseNativeLibs NO-SOURCE
+[RUN_GRADLEW] > Task :expo-updates-interface:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :expo-updates-interface:mergeReleaseNativeLibs NO-SOURCE
+[RUN_GRADLEW] > Task :react-native-safe-area-context:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:generateReleaseBuildConfig
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:generateReleaseResources
+[RUN_GRADLEW] > Task :expo-constants:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :react-native-safe-area-context:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :react-native-safe-area-context:generateReleaseBuildConfig
+[RUN_GRADLEW] > Task :react-native-safe-area-context:generateReleaseResources
+[RUN_GRADLEW] > Task :react-native-safe-area-context:packageReleaseResources
+[RUN_GRADLEW] > Task :react-native-safe-area-context:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:packageReleaseResources
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :expo-modules-core:decompressPrebuiltNativeLibs
+[RUN_GRADLEW] > Task :expo-modules-core:preBuild
+[RUN_GRADLEW] > Task :app:preBuild
+[RUN_GRADLEW] > Task :app:preReleaseBuild
+[RUN_GRADLEW] > Task :expo-updates-interface:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :expo-modules-core:preReleaseBuild
+[RUN_GRADLEW] > Task :expo-modules-core:unpackExpoModulesV2Cpp
+[RUN_GRADLEW] > Task :react-native-svg:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :expo:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo:generateReleaseResources
+[RUN_GRADLEW] > Task :expo:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :expo-constants:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-constants:generateReleaseResources
+[RUN_GRADLEW] > Task :expo-constants:packageReleaseResources
+[RUN_GRADLEW] > Task :expo-constants:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :expo:packageReleaseResources
+[RUN_GRADLEW] > Task :expo-constants:javaPreCompileRelease
+[RUN_GRADLEW] > Task :expo:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:javaPreCompileRelease
+[RUN_GRADLEW] > Task :expo:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :expo-constants:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :expo-dev-menu:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :ai-health-native-config:javaPreCompileRelease
+[RUN_GRADLEW] > Task :expo-dom-webview:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :ai-health-native-config:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :expo-dom-webview:generateReleaseResources
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo-dev-menu:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo-constants:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo-json-utils:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-log-box:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo-dev-menu:javaPreCompileRelease
+[RUN_GRADLEW] > Task :expo-manifests:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-updates-interface:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-json-utils:generateReleaseResources
+[RUN_GRADLEW] > Task :expo-log-box:generateReleaseBuildConfig
+[RUN_GRADLEW] > Task :expo-manifests:generateReleaseResources
+[RUN_GRADLEW] > Task :expo-updates-interface:generateReleaseResources
+[RUN_GRADLEW] > Task :ai-health-native-config:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo-dom-webview:packageReleaseResources
+[RUN_GRADLEW] > Task :expo-log-box:generateReleaseResources
+[RUN_GRADLEW] > Task :expo-dom-webview:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :expo:javaPreCompileRelease
+[RUN_GRADLEW] > Task :expo-updates-interface:packageReleaseResources
+[RUN_GRADLEW] > Task :react-native-svg:generateReleaseBuildConfig
+[RUN_GRADLEW] > Task :expo-json-utils:packageReleaseResources
+[RUN_GRADLEW] > Task :expo-manifests:packageReleaseResources
+[RUN_GRADLEW] > Task :expo-json-utils:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :expo-updates-interface:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :expo-manifests:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :expo-dom-webview:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :expo-dom-webview:javaPreCompileRelease
+[RUN_GRADLEW] > Task :react-native-svg:generateReleaseResources
+[RUN_GRADLEW] > Task :expo-log-box:packageReleaseResources
+[RUN_GRADLEW] > Task :expo-json-utils:javaPreCompileRelease
+[RUN_GRADLEW] > Task :expo-updates-interface:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :expo-json-utils:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :expo-manifests:javaPreCompileRelease
+[RUN_GRADLEW] > Task :expo-manifests:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :expo-dom-webview:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo-log-box:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :ai-health-native-config:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :expo-updates-interface:javaPreCompileRelease
+[RUN_GRADLEW] > Task :expo-updates-interface:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo-json-utils:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo-manifests:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :react-native-svg:packageReleaseResources
+[RUN_GRADLEW] > Task :expo-log-box:javaPreCompileRelease
+[RUN_GRADLEW] > Task :expo-log-box:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :expo-constants:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :react-native-svg:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :expo-dom-webview:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :expo-dev-menu:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :expo-json-utils:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :expo-updates-interface:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :expo-manifests:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :expo-log-box:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :ai-health-native-config:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :react-native-svg:javaPreCompileRelease
+[RUN_GRADLEW] > Task :expo-log-box:generateReleaseRFile
+[RUN_GRADLEW] > Task :react-native-svg:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :react-native-svg:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :expo-constants:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-dev-menu:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-dom-webview:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-json-utils:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-manifests:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-log-box:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :react-native-svg:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-dev-menu:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :react-native-svg:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :expo-updates-interface:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-constants:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:processReleaseManifest
+[RUN_GRADLEW] > Task :expo:processReleaseManifest
+[RUN_GRADLEW] > Task :expo-dev-menu:processReleaseManifest
+[RUN_GRADLEW] > Task :expo-constants:processReleaseManifest
+[RUN_GRADLEW] > Task :react-native-safe-area-context:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :expo-json-utils:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :react-native-safe-area-context:javaPreCompileRelease
+[RUN_GRADLEW] > Task :expo-log-box:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :expo-dom-webview:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :expo-manifests:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :react-native-safe-area-context:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo-log-box:processReleaseManifest
+[RUN_GRADLEW] > Task :expo-dom-webview:processReleaseManifest
+[RUN_GRADLEW] > Task :expo-json-utils:processReleaseManifest
+[RUN_GRADLEW] > Task :expo-manifests:processReleaseManifest
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:javaPreCompileRelease
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :expo-updates-interface:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :expo:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :expo-constants:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :expo-dev-menu:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :expo-updates-interface:processReleaseManifest
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:processReleaseManifest
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :ai-health-native-config:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :expo-dev-menu:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :expo-json-utils:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :ai-health-native-config:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-log-box:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :expo-dom-webview:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :ai-health-native-config:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :expo-constants:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :expo-log-box:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :expo-dom-webview:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :expo:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-updates-interface:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :expo-manifests:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :expo:mergeReleaseAssets
+[RUN_GRADLEW] > Task :expo-json-utils:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :ai-health-native-config:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-constants:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-updates-interface:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :expo-dev-menu:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-manifests:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dev-menu:mergeReleaseAssets
+[RUN_GRADLEW] > Task :expo-dom-webview:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :ai-health-native-config:mergeReleaseAssets
+[RUN_GRADLEW] > Task :expo-json-utils:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:mergeReleaseAssets
+[RUN_GRADLEW] > Task :expo-log-box:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dom-webview:mergeReleaseAssets
+[RUN_GRADLEW] > Task :ai-health-native-config:processReleaseManifest
+[RUN_GRADLEW] > Task :expo-updates-interface:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-log-box:mergeReleaseAssets
+[RUN_GRADLEW] > Task :expo-manifests:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-json-utils:mergeReleaseAssets
+[RUN_GRADLEW] > Task :expo-constants:mergeReleaseAssets
+[RUN_GRADLEW] > Task :expo-manifests:mergeReleaseAssets
+[RUN_GRADLEW] > Task :ai-health-native-config:extractProguardFiles
+[RUN_GRADLEW] > Task :expo-constants:extractProguardFiles
+[RUN_GRADLEW] > Task :expo:extractProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-menu:extractProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:extractProguardFiles
+[RUN_GRADLEW] > Task :expo-updates-interface:mergeReleaseAssets
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :expo-constants:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :expo-dev-menu:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :expo-dom-webview:extractProguardFiles
+[RUN_GRADLEW] > Task :expo-json-utils:extractProguardFiles
+[RUN_GRADLEW] > Task :expo-manifests:extractProguardFiles
+[RUN_GRADLEW] > Task :expo-log-box:extractProguardFiles
+[RUN_GRADLEW] > Task :ai-health-native-config:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :expo-dom-webview:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :expo-log-box:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :expo-manifests:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :expo-json-utils:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :expo-updates-interface:extractProguardFiles
+[RUN_GRADLEW] > Task :expo:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :expo:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :expo-updates-interface:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :expo:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :expo:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :expo-constants:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-dom-webview:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :ai-health-native-config:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :ai-health-native-config:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dom-webview:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :expo-constants:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dom-webview:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :ai-health-native-config:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :expo-constants:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :expo-constants:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :expo-dom-webview:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :ai-health-native-config:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :expo-json-utils:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-dev-menu:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-json-utils:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dev-menu:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :expo-manifests:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :expo-manifests:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-dev-menu:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :expo-manifests:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :expo-json-utils:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :expo-dev-menu:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :expo-manifests:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :expo-json-utils:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :expo-updates-interface:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-updates-interface:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :ai-health-native-config:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :expo-constants:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :expo-dom-webview:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :expo-dev-menu:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :expo-updates-interface:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :expo-updates-interface:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :expo-json-utils:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :expo-manifests:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :expo-updates-interface:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :expo:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :expo-dev-client:dataBindingMergeDependencyArtifactsRelease
+[RUN_GRADLEW] > Task :expo-dev-client:generateReleaseResources
+[RUN_GRADLEW] > Task :expo-dev-client:packageReleaseResources
+[RUN_GRADLEW] > Task :expo-dev-client:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :expo-dev-client:generateReleaseBuildConfig
+[RUN_GRADLEW] > Task :expo-dev-client:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :expo-dev-client:javaPreCompileRelease
+[RUN_GRADLEW] > Task :expo-dev-client:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :expo-dev-client:dataBindingGenBaseClassesRelease
+[RUN_GRADLEW] > Task :expo-dev-client:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-dev-client:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo-dev-client:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :expo-dev-client:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :expo-dev-client:processReleaseManifest
+[RUN_GRADLEW] > Task :expo-dev-client:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dev-client:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :expo-dev-client:mergeReleaseAssets
+[RUN_GRADLEW] > Task :expo-dev-client:extractProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-client:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :expo-dev-client:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dev-client:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-dev-client:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :expo-dev-client:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :expo-dev-client:writeReleaseLintModelMetadata
+[RUN_GRADLEW] The Daemon will expire after the build after running out of JVM Metaspace.
+[RUN_GRADLEW] The project memory settings are likely not configured or are configured to an insufficient value.
+[RUN_GRADLEW] The daemon will restart for the next build, which may increase subsequent build times.
+[RUN_GRADLEW] These settings can be adjusted by setting 'org.gradle.jvmargs' in 'gradle.properties'.
+[RUN_GRADLEW] The currently configured max heap space is '2 GiB' and the configured max metaspace is '512 MiB'.
+[RUN_GRADLEW] For more information on how to set these values, please refer to https://docs.gradle.org/9.4.1/userguide/build_environment.html#sec:configuring_jvm_memory in the Gradle documentation.
+[RUN_GRADLEW] To disable this warning, set 'org.gradle.daemon.performance.disable-logging=true'.
+[RUN_GRADLEW] Daemon will be stopped at the end of the build after running out of JVM Metaspace
+[RUN_GRADLEW] > Task :expo-dev-launcher:dataBindingMergeDependencyArtifactsRelease
+[RUN_GRADLEW] > Task :app:configureCMakeRelWithDebInfo[arm64-v8a]
+[RUN_GRADLEW] > Task :expo-modules-core:configureCMakeRelWithDebInfo[arm64-v8a]
+[RUN_GRADLEW] > Task :react-native-svg:compileReleaseJavaWithJavac
+[RUN_GRADLEW] > Task :react-native-safe-area-context:compileReleaseKotlin
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:compileReleaseKotlin
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-log-box:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :react-native-safe-area-context:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :react-native-safe-area-context:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :react-native-safe-area-context:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:mergeReleaseAssets
+[RUN_GRADLEW] > Task :react-native-safe-area-context:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :react-native-safe-area-context:processReleaseManifest
+[RUN_GRADLEW] package="com.th3rdwave.safeareacontext" found in source AndroidManifest.xml: /private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/react-native-safe-area-context/android/src/main/AndroidManifest.xml.
+[RUN_GRADLEW] Setting the namespace via the package attribute in the source AndroidManifest.xml is no longer supported, and the value is ignored.
+[RUN_GRADLEW] Recommendation: remove package="com.th3rdwave.safeareacontext" from the source AndroidManifest.xml: /private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/react-native-safe-area-context/android/src/main/AndroidManifest.xml.
+[RUN_GRADLEW] > Task :react-native-safe-area-context:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:extractProguardFiles
+[RUN_GRADLEW] > Task :react-native-safe-area-context:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :react-native-safe-area-context:mergeReleaseAssets
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :react-native-safe-area-context:extractProguardFiles
+[RUN_GRADLEW] > Task :react-native-safe-area-context:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :react-native-svg:compileReleaseJavaWithJavac
+[RUN_GRADLEW] Note: Some input files use or override a deprecated API.
+[RUN_GRADLEW] Note: Recompile with -Xlint:deprecation for details.
+[RUN_GRADLEW] Note: Some input files use unchecked or unsafe operations.
+[RUN_GRADLEW] Note: Recompile with -Xlint:unchecked for details.
+[RUN_GRADLEW] > Task :react-native-svg:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :react-native-svg:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :react-native-svg:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :react-native-svg:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :react-native-svg:processReleaseManifest
+[RUN_GRADLEW] > Task :react-native-svg:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :react-native-svg:processReleaseJavaRes NO-SOURCE
+[RUN_GRADLEW] > Task :react-native-svg:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :react-native-svg:mergeReleaseAssets
+[RUN_GRADLEW] > Task :react-native-svg:extractProguardFiles
+[RUN_GRADLEW] > Task :react-native-svg:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :react-native-svg:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :react-native-safe-area-context:compileReleaseKotlin
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/react-native-safe-area-context/android/src/main/java/com/th3rdwave/safeareacontext/SafeAreaProviderManager.kt:40:19 'fun getEventDispatcherForReactTag(context: ReactContext, reactTag: Int): EventDispatcher?' is deprecated. reactTag is no longer needed.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/react-native-safe-area-context/android/src/main/java/com/th3rdwave/safeareacontext/SafeAreaView.kt:8:8 'class UIManagerModule : ReactContextBaseJavaModule, LifecycleEventListener, UIManager' is deprecated. This class is part of Legacy Architecture and will be removed in a future release.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/react-native-safe-area-context/android/src/main/java/com/th3rdwave/safeareacontext/SafeAreaView.kt:46:54 'class UIManagerModule : ReactContextBaseJavaModule, LifecycleEventListener, UIManager' is deprecated. This class is part of Legacy Architecture and will be removed in a future release.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/react-native-safe-area-context/android/src/main/java/com/th3rdwave/safeareacontext/SafeAreaViewShadowNode.kt:9:32 'class LayoutShadowNode : ReactShadowNodeImpl' is deprecated. This class is part of Legacy Architecture and will be removed in a future release.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/react-native-safe-area-context/android/src/main/java/com/th3rdwave/safeareacontext/SafeAreaViewShadowNode.kt:110:61 'class NativeViewHierarchyOptimizer : Any' is deprecated. This class is part of Legacy Architecture and will be removed in a future release.
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :expo-log-box:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :expo-log-box:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :react-native-safe-area-context:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :expo-log-box:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :expo-log-box:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :expo-dev-launcher:generateReleaseResources
+[RUN_GRADLEW] > Task :expo-dev-launcher:packageReleaseResources
+[RUN_GRADLEW] > Task :expo-dev-launcher:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :expo-dev-launcher:generateReleaseBuildConfig
+[RUN_GRADLEW] > Task :expo-dev-launcher:javaPreCompileRelease
+[RUN_GRADLEW] > Task :expo-dev-launcher:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :expo-dev-launcher:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :expo-dev-launcher:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-dev-launcher:dataBindingGenBaseClassesRelease
+[RUN_GRADLEW] > Task :expo-dev-launcher:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :expo-dev-launcher:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo-dev-launcher:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :expo-dev-launcher:processReleaseManifest
+[RUN_GRADLEW] > Task :expo-dev-launcher:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-dev-launcher:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :expo-dev-launcher:mergeReleaseAssets
+[RUN_GRADLEW] > Task :expo-dev-launcher:extractProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-launcher:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :expo-dev-launcher:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dev-launcher:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :expo-dev-launcher:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-dev-launcher:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :expo-dev-launcher:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :react-native-svg:generateReleaseLintModel
+[RUN_GRADLEW] > Task :react-native-svg:createFullJarRelease
+[RUN_GRADLEW] > Task :react-native-svg:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :react-native-svg:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :react-native-svg:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :react-native-svg:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :react-native-svg:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :react-native-svg:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :react-native-svg:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :react-native-svg:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :react-native-svg:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :react-native-svg:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :react-native-svg:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :react-native-svg:syncReleaseLibJars
+[RUN_GRADLEW] > Task :react-native-svg:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :react-native-safe-area-context:compileReleaseJavaWithJavac
+[RUN_GRADLEW] > Task :react-native-safe-area-context:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :react-native-safe-area-context:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :react-native-safe-area-context:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :react-native-safe-area-context:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :react-native-safe-area-context:processReleaseJavaRes
+[RUN_GRADLEW] > Task :react-native-safe-area-context:createFullJarRelease
+[RUN_GRADLEW] > Task :react-native-safe-area-context:generateReleaseLintModel
+[RUN_GRADLEW] > Task :react-native-safe-area-context:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :react-native-safe-area-context:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :react-native-safe-area-context:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :react-native-safe-area-context:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :react-native-safe-area-context:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :react-native-safe-area-context:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :react-native-safe-area-context:syncReleaseLibJars
+[RUN_GRADLEW] > Task :react-native-safe-area-context:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :react-native-safe-area-context:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :react-native-safe-area-context:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :react-native-safe-area-context:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:compileReleaseJavaWithJavac
+[RUN_GRADLEW] Note: Some input files use or override a deprecated API.
+[RUN_GRADLEW] Note: Recompile with -Xlint:deprecation for details.
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:processReleaseJavaRes
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:createFullJarRelease
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:generateReleaseLintModel
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:stripReleaseDebugSymbols NO-SOURCE
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:syncReleaseLibJars
+[RUN_GRADLEW] > Task :react-native-community_datetimepicker:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :expo-modules-core:buildCMakeRelWithDebInfo[arm64-v8a]
+[RUN_GRADLEW] > Task :expo-modules-core:configureCMakeRelWithDebInfo[armeabi-v7a]
+[RUN_GRADLEW] > Task :app:buildCMakeRelWithDebInfo[arm64-v8a]
+[RUN_GRADLEW] > Task :app:configureCMakeRelWithDebInfo[armeabi-v7a]
+[RUN_GRADLEW] > Task :expo-modules-core:buildCMakeRelWithDebInfo[armeabi-v7a]
+[RUN_GRADLEW] > Task :expo-modules-core:configureCMakeRelWithDebInfo[x86]
+[RUN_GRADLEW] > Task :expo-modules-core:buildCMakeRelWithDebInfo[x86]
+[RUN_GRADLEW] > Task :expo-modules-core:configureCMakeRelWithDebInfo[x86_64]
+[RUN_GRADLEW] > Task :app:buildCMakeRelWithDebInfo[armeabi-v7a]
+[RUN_GRADLEW] > Task :app:configureCMakeRelWithDebInfo[x86]
+[RUN_GRADLEW] > Task :expo-modules-core:buildCMakeRelWithDebInfo[x86_64]
+[RUN_GRADLEW] > Task :expo-modules-core:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :expo-modules-core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :expo-modules-core:generateReleaseBuildConfig
+[RUN_GRADLEW] > Task :expo-modules-core:generateReleaseResources
+[RUN_GRADLEW] > Task :expo-modules-core:packageReleaseResources
+[RUN_GRADLEW] > Task :expo-modules-core:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :expo-modules-core:javaPreCompileRelease
+[RUN_GRADLEW] > Task :expo-modules-core:prepareReleaseArtProfile
+[RUN_GRADLEW] > Task :expo-modules-core:writeReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-modules-core:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :expo-modules-core:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :expo-modules-core:generateReleaseRFile
+[RUN_GRADLEW] > Task :expo-modules-core:mergeReleaseNativeLibs
+[RUN_GRADLEW] > Task :expo-modules-core:processReleaseManifest
+[RUN_GRADLEW] /private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/AndroidManifest.xml:8:9-11:45 Warning:
+[RUN_GRADLEW] 	meta-data#com.facebook.soloader.enabled@android:value was tagged at AndroidManifest.xml:8 to replace other declarations but no other declaration present
+[RUN_GRADLEW] > Task :expo:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-modules-core:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :expo-modules-core:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :expo-modules-core:compileReleaseLibraryResources
+[RUN_GRADLEW] > Task :expo-modules-core:mergeReleaseAssets
+[RUN_GRADLEW] > Task :expo-modules-core:copyReleaseJniLibsProjectOnly
+[RUN_GRADLEW] > Task :expo-modules-core:extractProguardFiles
+[RUN_GRADLEW] > Task :expo-modules-core:prepareLintJarForPublish
+[RUN_GRADLEW] > Task :expo-modules-core:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :expo-modules-core:extractDeepLinksForAarRelease
+[RUN_GRADLEW] > Task :expo-modules-core:writeReleaseLintModelMetadata
+[RUN_GRADLEW] > Task :expo-modules-core:stripReleaseDebugSymbols
+[RUN_GRADLEW] > Task :expo-modules-core:copyReleaseJniLibsProjectAndLocalJars
+[RUN_GRADLEW] > Task :app:buildCMakeRelWithDebInfo[x86]
+[RUN_GRADLEW] > Task :app:configureCMakeRelWithDebInfo[x86_64]
+[RUN_GRADLEW] > Task :expo-modules-core:compileReleaseKotlin
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/jni/CppType.kt:42:23 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/jni/JavaCallback.kt:38:10 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/jni/JavaCallback.kt:96:45 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/jni/NativeArrayBuffer.kt:49:15 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/jni/NativeArrayBuffer.kt:64:30 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/jni/NativeArrayBuffer.kt:66:14 'constructor(byteBuffer: ByteBuffer): NativeArrayBuffer' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/jni/NativeArrayBuffer.kt:74:39 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/jni/NativeArrayBuffer.kt:75:7 'constructor(byteBuffer: ByteBuffer): NativeArrayBuffer' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/jni/NativeArrayBuffer.kt:80:37 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/jni/NativeArrayBuffer.kt:86:47 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/jni/NativeArrayBuffer.kt:92:23 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/jni/NativeArrayBuffer.kt:92:43 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/jni/NativeArrayBuffer.kt:95:41 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/jni/NativeArrayBuffer.kt:105:14 'constructor(byteBuffer: ByteBuffer): NativeArrayBuffer' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/types/ColorCompat.kt:115:5 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+[RUN_GRADLEW] - To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+[RUN_GRADLEW] - To keep applying to the value parameter only, use the '@param:' annotation target.
+[RUN_GRADLEW] See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/types/JSTypeConverter.kt:7:8 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/types/JSTypeConverter.kt:245:55 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/types/JSTypeConverter.kt:247:19 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/types/ReturnType.kt:6:8 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/types/ReturnType.kt:45:5 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/types/TypeConverterProvider.kt:19:8 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/types/TypeConverterProvider.kt:254:7 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] > Task :expo-modules-core:compileReleaseJavaWithJavac
+[RUN_GRADLEW] > Task :expo-modules-core:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :expo-modules-core:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-modules-core:processReleaseJavaRes
+[RUN_GRADLEW] Note: Some input files use or override a deprecated API.
+[RUN_GRADLEW] Note: Recompile with -Xlint:deprecation for details.
+[RUN_GRADLEW] > Task :expo-modules-core:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :expo-modules-core:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:compileReleaseKotlin NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dev-client:compileReleaseKotlin NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:compileReleaseJavaWithJavac NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :expo-modules-core:generateReleaseLintModel
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:processReleaseJavaRes NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:createFullJarRelease
+[RUN_GRADLEW] > Task :expo-modules-core:createFullJarRelease
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :expo-modules-core:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :expo-modules-core:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-modules-core:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:generateReleaseLintModel
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-client:compileReleaseJavaWithJavac
+[RUN_GRADLEW] > Task :expo-dev-client:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :expo-dev-client:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-client:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-client:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :expo-dev-client:processReleaseJavaRes NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dev-client:createFullJarRelease
+[RUN_GRADLEW] > Task :expo-dev-client:generateReleaseLintModel
+[RUN_GRADLEW] > Task :expo-dev-client:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :expo-dev-client:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-client:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:syncReleaseLibJars
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :expo-dev-client:syncReleaseLibJars
+[RUN_GRADLEW] > Task :expo-dev-client:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :expo-dev-client:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :expo-modules-core:syncReleaseLibJars
+[RUN_GRADLEW] > Task :expo-modules-core:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :expo-json-utils:compileReleaseKotlin
+[RUN_GRADLEW] > Task :expo-json-utils:compileReleaseJavaWithJavac NO-SOURCE
+[RUN_GRADLEW] > Task :expo-json-utils:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :expo-updates-interface:compileReleaseKotlin
+[RUN_GRADLEW] > Task :expo-updates-interface:compileReleaseJavaWithJavac NO-SOURCE
+[RUN_GRADLEW] > Task :expo-updates-interface:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :expo-json-utils:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :expo-updates-interface:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :expo-json-utils:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-updates-interface:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-json-utils:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :expo-updates-interface:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :expo-json-utils:processReleaseJavaRes
+[RUN_GRADLEW] > Task :expo-updates-interface:processReleaseJavaRes
+[RUN_GRADLEW] > Task :expo-updates-interface:createFullJarRelease
+[RUN_GRADLEW] > Task :expo-json-utils:createFullJarRelease
+[RUN_GRADLEW] > Task :expo-updates-interface:generateReleaseLintModel
+[RUN_GRADLEW] > Task :expo-json-utils:generateReleaseLintModel
+[RUN_GRADLEW] > Task :expo-dev-client:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :expo-dev-menu-interface:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :expo-modules-core:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :expo-updates-interface:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :expo-json-utils:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :expo-updates-interface:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-json-utils:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-json-utils:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :expo-updates-interface:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :expo-json-utils:syncReleaseLibJars
+[RUN_GRADLEW] > Task :expo-modules-core:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :expo-updates-interface:syncReleaseLibJars
+[RUN_GRADLEW] > Task :expo-json-utils:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :expo-updates-interface:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :expo-updates-interface:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :expo-json-utils:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :expo-json-utils:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :expo-updates-interface:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :expo-constants:compileReleaseKotlin
+[RUN_GRADLEW] > Task :expo-constants:compileReleaseJavaWithJavac NO-SOURCE
+[RUN_GRADLEW] > Task :expo-constants:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :expo-constants:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :expo-constants:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-constants:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :expo-constants:processReleaseJavaRes
+[RUN_GRADLEW] > Task :expo-constants:createFullJarRelease
+[RUN_GRADLEW] > Task :expo-constants:generateReleaseLintModel
+[RUN_GRADLEW] > Task :expo-constants:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :expo-constants:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-constants:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :expo-constants:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :expo-constants:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :expo-constants:syncReleaseLibJars
+[RUN_GRADLEW] > Task :expo-constants:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :expo-dev-menu:compileReleaseKotlin
+[RUN_GRADLEW] > Task :ai-health-native-config:compileReleaseKotlin
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/modules/native-config/android/src/main/java/expo/modules/nativeconfig/NativeConfigModule.kt:10:5 'fun Constants(vararg constants: Pair<String, Any?>): Unit' is deprecated. Use `Constant` or `Property` instead.
+[RUN_GRADLEW] > Task :ai-health-native-config:compileReleaseJavaWithJavac NO-SOURCE
+[RUN_GRADLEW] > Task :ai-health-native-config:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :ai-health-native-config:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :ai-health-native-config:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-launcher:compileReleaseKotlin
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-dev-launcher/android/src/main/java/expo/modules/devlauncher/DevLauncherPackage.kt:15:16 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+[RUN_GRADLEW] > Task :ai-health-native-config:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :ai-health-native-config:processReleaseJavaRes
+[RUN_GRADLEW] > Task :ai-health-native-config:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :ai-health-native-config:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :ai-health-native-config:createFullJarRelease
+[RUN_GRADLEW] > Task :ai-health-native-config:generateReleaseLintModel
+[RUN_GRADLEW] > Task :ai-health-native-config:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :expo-dev-menu:compileReleaseJavaWithJavac
+[RUN_GRADLEW] > Task :ai-health-native-config:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-menu:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :expo-dev-menu:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-menu:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :ai-health-native-config:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :expo-dev-menu:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :ai-health-native-config:syncReleaseLibJars
+[RUN_GRADLEW] > Task :expo-dev-menu:processReleaseJavaRes
+[RUN_GRADLEW] > Task :expo-dev-menu:createFullJarRelease
+[RUN_GRADLEW] > Task :ai-health-native-config:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :expo-dev-launcher:compileReleaseJavaWithJavac
+[RUN_GRADLEW] > Task :expo-dev-launcher:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-launcher:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :expo-dev-menu:generateReleaseLintModel
+[RUN_GRADLEW] > Task :expo-dev-launcher:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-launcher:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :expo-dev-menu:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :expo-dev-launcher:processReleaseJavaRes
+[RUN_GRADLEW] > Task :expo-dev-menu:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-launcher:createFullJarRelease
+[RUN_GRADLEW] > Task :expo-dev-menu:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :expo-dev-menu:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :expo-dev-menu:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :expo-dev-menu:syncReleaseLibJars
+[RUN_GRADLEW] > Task :expo-dev-menu:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :expo-dev-launcher:generateReleaseLintModel
+[RUN_GRADLEW] > Task :expo-manifests:compileReleaseKotlin
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-manifests/android/src/main/java/expo/modules/manifests/core/EmbeddedManifest.kt:19:16 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-manifests/android/src/main/java/expo/modules/manifests/core/EmbeddedManifest.kt:19:86 'fun getLegacyID(): String' is deprecated. Prefer scopeKey or projectId depending on use case.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-manifests/android/src/main/java/expo/modules/manifests/core/ExpoUpdatesManifest.kt:16:16 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-manifests/android/src/main/java/expo/modules/manifests/core/Manifest.kt:13:3 Deprecations and opt-ins on a method overridden from 'Any' may not be reported.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo-manifests/android/src/main/java/expo/modules/manifests/core/Manifest.kt:15:12 'fun getRawJson(): JSONObject' is deprecated. Prefer to use specific field getters.
+[RUN_GRADLEW] > Task :expo-manifests:compileReleaseJavaWithJavac NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dev-launcher:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :expo-dev-launcher:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-log-box:compileReleaseKotlin
+[RUN_GRADLEW] > Task :expo-manifests:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-launcher:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :expo-manifests:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :expo-manifests:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-dev-launcher:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :expo-manifests:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :expo-manifests:processReleaseJavaRes
+[RUN_GRADLEW] > Task :expo-dev-launcher:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :expo-manifests:createFullJarRelease
+[RUN_GRADLEW] > Task :expo-dev-launcher:syncReleaseLibJars
+[RUN_GRADLEW] > Task :expo-dev-launcher:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :expo-manifests:generateReleaseLintModel
+[RUN_GRADLEW] > Task :expo-manifests:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :expo-manifests:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-manifests:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :expo-manifests:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :expo-manifests:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :expo-manifests:syncReleaseLibJars
+[RUN_GRADLEW] > Task :expo-manifests:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :expo-log-box:compileReleaseJavaWithJavac
+[RUN_GRADLEW] > Task :expo-log-box:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :expo-log-box:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-log-box:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :expo-log-box:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :expo-log-box:processReleaseJavaRes
+[RUN_GRADLEW] > Task :expo-log-box:createFullJarRelease
+[RUN_GRADLEW] > Task :expo-log-box:generateReleaseLintModel
+[RUN_GRADLEW] > Task :expo-log-box:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :expo-log-box:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-log-box:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :expo-log-box:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :expo-log-box:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :expo-log-box:syncReleaseLibJars
+[RUN_GRADLEW] > Task :expo-log-box:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :expo-dom-webview:compileReleaseKotlin
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo/node_modules/@expo/dom-webview/android/src/main/java/expo/modules/webview/DomWebView.kt:200:16 'var allowFileAccessFromFileURLs: Boolean' is deprecated. Deprecated in Java.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo/node_modules/@expo/dom-webview/android/src/main/java/expo/modules/webview/DomWebView.kt:254:18 'fun executeOnJavaScriptThread(runnable: Runnable): Unit' is deprecated. Use RuntimeContext.schedule instead.
+[RUN_GRADLEW] > Task :expo-dom-webview:compileReleaseJavaWithJavac NO-SOURCE
+[RUN_GRADLEW] > Task :expo-dom-webview:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :expo-dom-webview:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-dom-webview:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :expo-dom-webview:processReleaseJavaRes
+[RUN_GRADLEW] > Task :expo-dom-webview:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :expo-dom-webview:generateReleaseLintModel
+[RUN_GRADLEW] > Task :expo-dom-webview:createFullJarRelease
+[RUN_GRADLEW] > Task :expo-dom-webview:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :expo-dom-webview:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo-dom-webview:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :expo-dom-webview:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :expo-dom-webview:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :expo-dom-webview:syncReleaseLibJars
+[RUN_GRADLEW] > Task :expo-dom-webview:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :app:buildCMakeRelWithDebInfo[x86_64]
+[RUN_GRADLEW] > Task :app:mergeReleaseJniLibFolders
+[RUN_GRADLEW] > Task :expo:compileReleaseKotlin
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo/android/src/main/java/expo/modules/ExpoModulesPackage.kt:34:16 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo/android/src/main/java/expo/modules/ReactActivityDelegateWrapper.kt:22:8 'class ReactInstanceManager : Any' is deprecated. Deprecated in Java.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo/android/src/main/java/expo/modules/ReactActivityDelegateWrapper.kt:103:16 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo/android/src/main/java/expo/modules/ReactActivityDelegateWrapper.kt:103:43 'class ReactInstanceManager : Any' is deprecated. Deprecated in Java.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo/android/src/main/java/expo/modules/ReactActivityDelegateWrapper.kt:104:21 'val reactInstanceManager: ReactInstanceManager' is deprecated. Deprecated in Java.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo/android/src/main/java/expo/modules/fetch/ExpoFetchModule.kt:15:8 'class NativeArrayBuffer : Destructible' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo/android/src/main/java/expo/modules/fetch/ExpoFetchModule.kt:33:39 'constructor(reactContext: ReactContext): ForwardingCookieHandler' is deprecated. Use the default constructor.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo/android/src/main/java/expo/modules/fetch/ExpoFetchModule.kt:111:27 'constructor(byteBuffer: ByteBuffer): NativeArrayBuffer' is deprecated. Use ArrayBuffer instead.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo/android/src/main/java/expo/modules/fetch/NativeResponse.kt:44:16 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/node_modules/expo/android/src/main/java/expo/modules/fetch/NativeResponse.kt:46:11 'fun deallocate(): Unit' is deprecated. Use sharedObjectDidRelease() instead.
+[RUN_GRADLEW] > Task :expo:compileReleaseJavaWithJavac NO-SOURCE
+[RUN_GRADLEW] > Task :expo:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :expo:exportReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo:processReleaseJavaRes
+[RUN_GRADLEW] > Task :expo:bundleLibCompileToJarRelease
+[RUN_GRADLEW] > Task :expo:bundleLibRuntimeToJarRelease
+[RUN_GRADLEW] > Task :expo:generateReleaseLintModel
+[RUN_GRADLEW] > Task :expo:createFullJarRelease
+[RUN_GRADLEW] > Task :expo:extractReleaseAnnotations
+[RUN_GRADLEW] > Task :expo:mergeReleaseConsumerProguardFiles
+[RUN_GRADLEW] > Task :expo:lintVitalAnalyzeRelease SKIPPED
+[RUN_GRADLEW] > Task :expo:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :expo:generateReleaseLintVitalModel
+[RUN_GRADLEW] > Task :expo:syncReleaseLibJars
+[RUN_GRADLEW] > Task :expo:bundleReleaseLocalLintAar
+[RUN_GRADLEW] > Task :app:buildKotlinToolingMetadata
+[RUN_GRADLEW] > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+[RUN_GRADLEW] > Task :app:generateReleaseBuildConfig
+[RUN_GRADLEW] > Task :app:checkReleaseDuplicateClasses
+[RUN_GRADLEW] > Task :app:createBundleReleaseJsAndAssets
+[RUN_GRADLEW] Using src/app as the root directory for Expo Router.
+[RUN_GRADLEW] Starting Metro Bundler
+[RUN_GRADLEW] Android Bundled 284ms index.ts (905 modules)
+[RUN_GRADLEW] Writing bundle output to: /private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/android/app/build/generated/assets/react/release/index.android.bundle
+[RUN_GRADLEW] Writing sourcemap output to: /private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/android/app/build/intermediates/sourcemaps/react/release/index.android.bundle.packager.map
+[RUN_GRADLEW] Copying 2 asset files
+[RUN_GRADLEW] Done writing bundle output
+[RUN_GRADLEW] Done writing sourcemap output
+[RUN_GRADLEW] > Task :app:mergeReleaseNativeLibs
+[RUN_GRADLEW] > Task :app:generateReleaseResValues
+[RUN_GRADLEW] > Task :app:generateReleaseResources
+[RUN_GRADLEW] > Task :app:packageReleaseResources
+[RUN_GRADLEW] > Task :app:processReleaseNavigationResources
+[RUN_GRADLEW] > Task :app:javaPreCompileRelease
+[RUN_GRADLEW] > Task :app:parseReleaseLocalResources
+[RUN_GRADLEW] > Task :app:stripReleaseDebugSymbols
+[RUN_GRADLEW] > Task :app:mergeReleaseArtProfile
+[RUN_GRADLEW] > Task :app:generateReleaseRFile
+[RUN_GRADLEW] > Task :app:checkReleaseAarMetadata
+[RUN_GRADLEW] > Task :app:mapReleaseSourceSetPaths
+[RUN_GRADLEW] > Task :app:compileReleaseNavigationResources
+[RUN_GRADLEW] > Task :app:extractReleaseNativeSymbolTables
+[RUN_GRADLEW] > Task :app:compileReleaseKotlin
+[RUN_GRADLEW] w: file:///private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/android/app/src/main/java/com/aihealth/mvp/MainActivity.kt:40:20 'constructor(activity: ReactActivity, mainComponentName: String, fabricEnabled: Boolean): DefaultReactActivityDelegate' is deprecated. Creating DefaultReactActivityDelegate with flags is deprecated.
+[RUN_GRADLEW] > Task :app:compileReleaseJavaWithJavac
+[RUN_GRADLEW] > Task :app:createReleaseCompatibleScreenManifests
+[RUN_GRADLEW] > Task :app:extractDeepLinksRelease
+[RUN_GRADLEW] > Task :app:processReleaseMainManifest
+[RUN_GRADLEW] /private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/android/app/src/main/AndroidManifest.xml:2:3-97 Warning:
+[RUN_GRADLEW] 	uses-permission#android.permission.ACCESS_MEDIA_LOCATION was tagged at AndroidManifest.xml:2 to remove other declarations but no other declaration present
+[RUN_GRADLEW] /private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/android/app/src/main/AndroidManifest.xml:6:3-92 Warning:
+[RUN_GRADLEW] 	uses-permission#android.permission.READ_MEDIA_AUDIO was tagged at AndroidManifest.xml:6 to remove other declarations but no other declaration present
+[RUN_GRADLEW] /private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/android/app/src/main/AndroidManifest.xml:8:3-92 Warning:
+[RUN_GRADLEW] 	uses-permission#android.permission.READ_MEDIA_VIDEO was tagged at AndroidManifest.xml:8 to remove other declarations but no other declaration present
+[RUN_GRADLEW] /private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/android/app/src/main/AndroidManifest.xml:10:3-88 Warning:
+[RUN_GRADLEW] 	uses-permission#android.permission.RECORD_AUDIO was tagged at AndroidManifest.xml:10 to remove other declarations but no other declaration present
+[RUN_GRADLEW] /private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/android/app/src/main/AndroidManifest.xml Warning:
+[RUN_GRADLEW] 	provider#expo.modules.filesystem.FileSystemFileProvider@android:authorities was tagged at AndroidManifest.xml:0 to replace other declarations but no other declaration present
+[RUN_GRADLEW] /private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/android/app/src/main/AndroidManifest.xml Warning:
+[RUN_GRADLEW] 	activity#expo.modules.imagepicker.ExpoCropImageActivity@android:exported was tagged at AndroidManifest.xml:0 to replace other declarations but no other declaration present
+[RUN_GRADLEW] > Task :app:expoReleaseOverrideMaxSdkConflicts
+[RUN_GRADLEW] [33m---------- Expo Max Sdk Override Plugin ----------[0m
+[RUN_GRADLEW] [32m>>> No 'android:maxSdkVersion' conflicts found[0m
+[RUN_GRADLEW] [33m--------------------------------------------------[0m
+[RUN_GRADLEW] > Task :app:processReleaseManifest
+[RUN_GRADLEW] > Task :app:extractProguardFiles
+[RUN_GRADLEW] > Task :app:processReleaseJavaRes
+[RUN_GRADLEW] > Task :app:mergeReleaseStartupProfile
+[RUN_GRADLEW] > Task :app:generateReleaseAssets UP-TO-DATE
+[RUN_GRADLEW] > Task :app:mergeReleaseAssets
+[RUN_GRADLEW] > Task :app:compressReleaseAssets
+[RUN_GRADLEW] > Task :app:extractReleaseVersionControlInfo
+[RUN_GRADLEW] > Task :app:mergeReleaseResources
+[RUN_GRADLEW] > Task :app:mergeReleaseJavaResource
+[RUN_GRADLEW] > Task :app:mergeReleaseNativeDebugMetadata
+[RUN_GRADLEW] > Task :app:generateReleaseLintVitalReportModel
+[RUN_GRADLEW] > Task :app:collectReleaseDependencies
+[RUN_GRADLEW] > Task :app:sdkReleaseDependencyData
+[RUN_GRADLEW] > Task :app:validateSigningRelease
+[RUN_GRADLEW] > Task :app:writeReleaseAppMetadata
+[RUN_GRADLEW] > Task :app:writeReleaseSigningConfigVersions
+[RUN_GRADLEW] > Task :app:processReleaseManifestForPackage
+[RUN_GRADLEW] > Task :app:processReleaseResources
+[RUN_GRADLEW] > Task :app:mergeReleaseGeneratedProguardFiles
+[RUN_GRADLEW] > Task :app:optimizeReleaseResources
+[RUN_GRADLEW] > Task :app:expandReleaseArtProfileWildcards
+[RUN_GRADLEW] > Task :app:lintVitalAnalyzeRelease
+[RUN_GRADLEW] > Task :app:lintVitalReportRelease
+[RUN_GRADLEW] > Task :app:lintVitalRelease
+[RUN_GRADLEW] > Task :app:minifyReleaseWithR8
+[RUN_GRADLEW] AAPT2 aapt2-9.2.1-15009934-osx Daemon #3: Idle daemon unexpectedly exit. This should not happen.
+[RUN_GRADLEW] AAPT2 aapt2-9.2.1-15009934-osx Daemon #0: Idle daemon unexpectedly exit. This should not happen.
+[RUN_GRADLEW] AAPT2 aapt2-9.2.1-15009934-osx Daemon #2: Idle daemon unexpectedly exit. This should not happen.
+[RUN_GRADLEW] AAPT2 aapt2-9.2.1-15009934-osx Daemon #4: Idle daemon unexpectedly exit. This should not happen.
+[RUN_GRADLEW] AAPT2 aapt2-9.2.1-15009934-osx Daemon #1: Idle daemon unexpectedly exit. This should not happen.
+[RUN_GRADLEW] Remove shutdown hook failed
+[RUN_GRADLEW] java.lang.IllegalStateException: Shutdown in progress
+[RUN_GRADLEW] 	at java.base/java.lang.ApplicationShutdownHooks.remove(ApplicationShutdownHooks.java:83)
+[RUN_GRADLEW] 	at java.base/java.lang.Runtime.removeShutdownHook(Runtime.java:281)
+[RUN_GRADLEW] 	at org.gradle.process.internal.shutdown.ShutdownHooks.removeShutdownHook(ShutdownHooks.java:38)
+[RUN_GRADLEW] 	at org.gradle.process.internal.DefaultExecHandle.setEndStateInfo(DefaultExecHandle.java:212)
+[RUN_GRADLEW] 	at org.gradle.process.internal.DefaultExecHandle.aborted(DefaultExecHandle.java:408)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.completed(ExecHandleRunner.java:211)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.lambda$run$2(ExecHandleRunner.java:176)
+[RUN_GRADLEW] 	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:84)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.run(ExecHandleRunner.java:174)
+[RUN_GRADLEW] 	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
+[RUN_GRADLEW] 	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:47)
+[RUN_GRADLEW] 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+[RUN_GRADLEW] 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+[RUN_GRADLEW] 	at java.base/java.lang.Thread.run(Thread.java:1583)
+[RUN_GRADLEW] Remove shutdown hook failed
+[RUN_GRADLEW] java.lang.IllegalStateException: Shutdown in progress
+[RUN_GRADLEW] 	at java.base/java.lang.ApplicationShutdownHooks.remove(ApplicationShutdownHooks.java:83)
+[RUN_GRADLEW] 	at java.base/java.lang.Runtime.removeShutdownHook(Runtime.java:281)
+[RUN_GRADLEW] 	at org.gradle.process.internal.shutdown.ShutdownHooks.removeShutdownHook(ShutdownHooks.java:38)
+[RUN_GRADLEW] 	at org.gradle.process.internal.DefaultExecHandle.setEndStateInfo(DefaultExecHandle.java:212)
+[RUN_GRADLEW] 	at org.gradle.process.internal.DefaultExecHandle.aborted(DefaultExecHandle.java:408)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.completed(ExecHandleRunner.java:211)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.lambda$run$2(ExecHandleRunner.java:176)
+[RUN_GRADLEW] 	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:84)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.run(ExecHandleRunner.java:174)
+[RUN_GRADLEW] 	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
+[RUN_GRADLEW] 	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:47)
+[RUN_GRADLEW] 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+[RUN_GRADLEW] 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+[RUN_GRADLEW] 	at java.base/java.lang.Thread.run(Thread.java:1583)
+[RUN_GRADLEW] Remove shutdown hook failed
+[RUN_GRADLEW] java.lang.IllegalStateException: Shutdown in progress
+[RUN_GRADLEW] 	at java.base/java.lang.ApplicationShutdownHooks.remove(ApplicationShutdownHooks.java:83)
+[RUN_GRADLEW] 	at java.base/java.lang.Runtime.removeShutdownHook(Runtime.java:281)
+[RUN_GRADLEW] 	at org.gradle.process.internal.shutdown.ShutdownHooks.removeShutdownHook(ShutdownHooks.java:38)
+[RUN_GRADLEW] 	at org.gradle.process.internal.DefaultExecHandle.setEndStateInfo(DefaultExecHandle.java:212)
+[RUN_GRADLEW] 	at org.gradle.process.internal.DefaultExecHandle.aborted(DefaultExecHandle.java:408)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.completed(ExecHandleRunner.java:211)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.lambda$run$2(ExecHandleRunner.java:176)
+[RUN_GRADLEW] 	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:84)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.run(ExecHandleRunner.java:174)
+[RUN_GRADLEW] 	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
+[RUN_GRADLEW] 	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:47)
+[RUN_GRADLEW] 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+[RUN_GRADLEW] 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+[RUN_GRADLEW] 	at java.base/java.lang.Thread.run(Thread.java:1583)
+[RUN_GRADLEW] Remove shutdown hook failed
+[RUN_GRADLEW] java.lang.IllegalStateException: Shutdown in progress
+[RUN_GRADLEW] 	at java.base/java.lang.ApplicationShutdownHooks.remove(ApplicationShutdownHooks.java:83)
+[RUN_GRADLEW] 	at java.base/java.lang.Runtime.removeShutdownHook(Runtime.java:281)
+[RUN_GRADLEW] 	at org.gradle.process.internal.shutdown.ShutdownHooks.removeShutdownHook(ShutdownHooks.java:38)
+[RUN_GRADLEW] 	at org.gradle.process.internal.DefaultExecHandle.setEndStateInfo(DefaultExecHandle.java:212)
+[RUN_GRADLEW] 	at org.gradle.process.internal.DefaultExecHandle.aborted(DefaultExecHandle.java:408)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.completed(ExecHandleRunner.java:211)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.lambda$run$2(ExecHandleRunner.java:176)
+[RUN_GRADLEW] 	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:84)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.run(ExecHandleRunner.java:174)
+[RUN_GRADLEW] 	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
+[RUN_GRADLEW] 	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:47)
+[RUN_GRADLEW] 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+[RUN_GRADLEW] 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+[RUN_GRADLEW] 	at java.base/java.lang.Thread.run(Thread.java:1583)
+[RUN_GRADLEW] The message received from the daemon indicates that the daemon has disappeared.
+[RUN_GRADLEW] Build request sent: Build{id=b84b898b-e246-4720-8a58-bd738bc1217d, currentDir=/private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/eas-build-local-nodejs/2ce10e90-b4b8-4839-99ea-71d83ae68e5a/build/health-ai-app/android}
+[RUN_GRADLEW] Attempting to read last messages from the daemon log...
+[RUN_GRADLEW] Daemon pid: 20238
+[RUN_GRADLEW]   log file: /Users/initial512/.gradle/daemon/9.4.1/daemon-20238.out.log
+[RUN_GRADLEW] ----- Last 20 lines from daemon log file - daemon-20238.out.log -----
+[RUN_GRADLEW] 	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:47)
+[RUN_GRADLEW] 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+[RUN_GRADLEW] 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+[RUN_GRADLEW] 	at java.base/java.lang.Thread.run(Thread.java:1583)
+[RUN_GRADLEW] Remove shutdown hook failed
+[RUN_GRADLEW] java.lang.IllegalStateException: Shutdown in progress
+[RUN_GRADLEW] 	at java.base/java.lang.ApplicationShutdownHooks.remove(ApplicationShutdownHooks.java:83)
+[RUN_GRADLEW] 	at java.base/java.lang.Runtime.removeShutdownHook(Runtime.java:281)
+[RUN_GRADLEW] 	at org.gradle.process.internal.shutdown.ShutdownHooks.removeShutdownHook(ShutdownHooks.java:38)
+[RUN_GRADLEW] 	at org.gradle.process.internal.DefaultExecHandle.setEndStateInfo(DefaultExecHandle.java:212)
+[RUN_GRADLEW] 	at org.gradle.process.internal.DefaultExecHandle.aborted(DefaultExecHandle.java:408)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.completed(ExecHandleRunner.java:211)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.lambda$run$2(ExecHandleRunner.java:176)
+[RUN_GRADLEW] 	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:84)
+[RUN_GRADLEW] 	at org.gradle.process.internal.ExecHandleRunner.run(ExecHandleRunner.java:174)
+[RUN_GRADLEW] 	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)
+[RUN_GRADLEW] 	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:47)
+[RUN_GRADLEW] 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144)
+[RUN_GRADLEW] 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642)
+[RUN_GRADLEW] 	at java.base/java.lang.Thread.run(Thread.java:1583)----- End of the daemon log -----
+[RUN_GRADLEW] FAILURE: Build failed with an exception.
+[RUN_GRADLEW] * What went wrong:
+[RUN_GRADLEW] Gradle build daemon disappeared unexpectedly (it may have been killed or may have crashed)
+[RUN_GRADLEW] * Try:
+[RUN_GRADLEW] > Run with --stacktrace option to get the stack trace.
+[RUN_GRADLEW] >
+[RUN_GRADLEW] Run with --info or --debug option to get more log output.
+[RUN_GRADLEW] > Run with --scan to get full insights from a Build Scan (powered by Develocity).
+[RUN_GRADLEW] > Get more help at https://help.gradle.org.
+[RUN_GRADLEW] Error: Gradle build failed with unknown error. See logs for the "Run gradlew" phase for more information.
+
+Build failed
+Gradle build failed with unknown error. See logs for the "Run gradlew" phase for more information.
+Error: Gradle build failed with unknown error. See logs for the "Run gradlew" phase for more information.
+    at resolveBuildPhaseErrorAsync (/Users/initial512/.npm/_npx/c4498e0517300fc3/node_modules/@expo/build-tools/dist/buildErrors/detectError.js:61:12)
+    at async BuildContext.handleBuildPhaseErrorAsync (/Users/initial512/.npm/_npx/c4498e0517300fc3/node_modules/@expo/build-tools/dist/context.js:197:28)
+    at async BuildContext.runBuildPhase (/Users/initial512/.npm/_npx/c4498e0517300fc3/node_modules/@expo/build-tools/dist/context.js:142:35)
+    at async buildInnerAsync (/Users/initial512/.npm/_npx/c4498e0517300fc3/node_modules/@expo/build-tools/dist/builders/android.js:153:5)
+    at async buildAsync (/Users/initial512/.npm/_npx/c4498e0517300fc3/node_modules/@expo/build-tools/dist/builders/android.js:47:9)
+    at async runBuilderWithHooksAsync (/Users/initial512/.npm/_npx/c4498e0517300fc3/node_modules/@expo/build-tools/dist/builders/common.js:13:13)
+    at async Object.androidBuilder (/Users/initial512/.npm/_npx/c4498e0517300fc3/node_modules/@expo/build-tools/dist/builders/android.js:32:16)
+    at async buildAndroidAsync (/Users/initial512/.npm/_npx/c4498e0517300fc3/node_modules/eas-cli-local-build-plugin/dist/android.js:43:12)
+    at async buildAsync (/Users/initial512/.npm/_npx/c4498e0517300fc3/node_modules/eas-cli-local-build-plugin/dist/build.js:54:29)
+    at async main (/Users/initial512/.npm/_npx/c4498e0517300fc3/node_modules/eas-cli-local-build-plugin/dist/main.js:16:9)
+
+Build context (for debugging this failed local build):
+  Platform: android
+  Build profile: preview
+  Workflow: managed
+  Distribution: internal
+  Credentials source: remote
+  Project root directory: health-ai-app
+  Required package manager: npm
+  eas-cli version: 27.3.0
+  SDK version: 58.0.0
+  React Native version: 0.88.1
+  Expo package version: 58.0.22
+  App version: 0.2.3
+  Fingerprint hash: d4422afa36551c99e017dd24e663e40503a3cc29
+  Git commit: 5f95f994273142f5f62d3758dec9daa5968ee427
+  Git working tree dirty: true
+  Build tracking ID: 83974e5c-3366-47e3-8311-ab36a63c4358
+  Project ID: b471d863-d2f8-4935-a344-57b99d0b343c
+npx -y eas-cli-local-build-plugin@27.3.0 exited with non-zero code: 1
+    Error: build command failed.
