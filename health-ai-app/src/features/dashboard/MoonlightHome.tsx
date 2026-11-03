@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { progress } from '../../domain/dashboard/dashboard.ts';
 import { formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
@@ -14,6 +13,7 @@ import type { DashboardState } from './dashboardState.ts';
 import { mealCalories, nutrientBalance } from '../records/dietPresentation.ts';
 
 import { MealPhotoPlaceholder } from '../../ui/oura/MealPhotoPlaceholder.tsx';
+import { MealThumbnail } from '../../ui/oura/MealThumbnail.tsx';
 
 const ink = colors.text;
 const muted = colors.muted;
@@ -83,7 +83,7 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
             const time = formatClock(meal.capturedAt, meal.tzOffset);
             const note = meal.nutrition && status.kind === 'estimated' ? time : `${time} · ${status.line}`;
             return <Card key={meal.id} onPress={() => onOpenMeal(meal.id)} accessibilityLabel={`查看${index === 0 ? '最近一餐' : '餐食'}，${time}，${status.line}`} style={s.recent}>
-              {meal.photoPath ? <MealThumb key={meal.photoPath} uri={toUri(meal.photoPath)} /> : <MealPhotoPlaceholder style={s.thumb} />}
+              {meal.photoPath ? <MealThumbnail key={meal.photoPath} uri={toUri(meal.photoPath)} imageStyle={s.thumb} placeholderStyle={s.thumb} accessibilityLabel="最近一餐照片" /> : <MealPhotoPlaceholder style={s.thumb} />}
               <View style={s.flex}><Text numberOfLines={1} style={s.cardTitle}>{meal.names.length && (status.counted || status.kind === 'needs_rerecognition') ? meal.names.join(' · ') : '餐食记录'}</Text><Text style={s.cardNote}>{note}</Text></View>
               <Icon name="chevron" color={muted} size={18} />
             </Card>;
@@ -97,10 +97,6 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
   </View></MoonlightScene>;
 }
 
-function MealThumb({ uri }: { uri: string }) {
-  const [failed, setFailed] = useState(false);
-  return failed ? <MealPhotoPlaceholder style={s.thumb} /> : <Image source={{ uri }} style={s.thumb} onError={() => setFailed(true)} accessibilityLabel="最近一餐照片" />;
-}
 const s = StyleSheet.create({
   futureDay: { opacity: 0.6 }, week: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 24, marginBottom: 20 }, day: { width: 42, minHeight: 62, justifyContent: 'center', alignItems: 'center', gap: 5, borderRadius: 16 }, selectedDay: { width:56, minHeight:64, backgroundColor: '#FFFFFF', boxShadow: '0px 2px 8px rgba(23,36,59,0.06)' }, dayNumber: { color: '#9AA4B2', fontSize: 18, fontWeight: '800' }, dayLabel: { color: muted, fontSize: 12 },
   summary: { padding: 20 }, energyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },

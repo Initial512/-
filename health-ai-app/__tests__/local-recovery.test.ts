@@ -5,7 +5,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { canResumeOnNetwork, createLocalReader, retryLocal, shareInitialization } from '../src/app/localRecovery.ts';
 import { createSerializedDatabase, type SqlExecutor } from '../src/infrastructure/persistence/sqlDatabase.ts';
 import { loadLocalSnapshot } from '../src/app/localSnapshot.ts';
-import { homeConditionRows, WAVE1_FEATURES } from '../src/app/featureFlags.ts';
 import { describeMealStatus, NO_RECOGNITION } from '../src/features/meals/mealStatus.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
@@ -88,7 +87,6 @@ test('Key 未读取成功不是未设置：独立读取失败和 Dashboard 失�
     assert.equal(keyFailed.value.dashboard.status, 'fulfilled');
     assert.equal(keyFailed.value.key.status, 'rejected');
     assert.equal(keyFailed.retry, true);
-    assert.deepEqual(homeConditionRows(WAVE1_FEATURES, { hasKey: null, keyPaused: false, todayReportReady: false }), []);
     const meal = describeMealStatus({ status: 'queued', recognition: NO_RECOGNITION, hasNutrition: false, photoAvailable: true, hasKey: null, keyPaused: false });
     assert.equal(meal.ai, 'AI 状态暂不可用');
     assert.doesNotMatch(meal.line, /未设置/);

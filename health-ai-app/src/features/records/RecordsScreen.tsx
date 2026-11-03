@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { DashboardData } from '../../domain/dashboard/dashboard.ts';
 import { formatDayLabel, formatMonthDay, monthGrid, parseIsoDate } from '../../domain/time/display.ts';
 import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { EmptyState, PageScaffold, PillButton } from '../../ui/moonlight/Page.tsx';
 import { MealPhotoPlaceholder } from '../../ui/oura/MealPhotoPlaceholder.tsx';
+import { MealThumbnail } from '../../ui/oura/MealThumbnail.tsx';
 import { DietSummary } from './DietSummary.tsx';
 import { insightTitle } from '../ai/insightPresentation.ts';
 import { colors as orea, Card } from '../../ui/oura/index.tsx';
@@ -59,7 +60,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
           {group.map((r,i) => { const meal = meals[i]; const calories = meal?.nutrition ? `${Math.round(meal.nutrition.kcal)} kcal` : '—';
             return <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.time}，${calories}，查看餐食详情`} onPress={() => onOpenMeal(r.id)}
             style={({ pressed }) => [s.row, { borderColor: colors.rule, borderBottomWidth: i === group.length - 1 ? 0 : StyleSheet.hairlineWidth, opacity: pressed ? 0.65 : 1 }]}>
-            {r.photoPath ? <MealImage uri={toUri(r.photoPath)} /> : <MealPhotoPlaceholder />}
+            {r.photoPath ? <MealThumbnail uri={toUri(r.photoPath)} imageStyle={s.thumb} accessibilityLabel="餐食缩略图" /> : <MealPhotoPlaceholder />}
             <View style={{ flex: 1 }}><Text numberOfLines={2} style={[body, { fontSize: 15, fontWeight: '600' }]}>{insightTitle(r.status, r.names, data?.meals.find(m => m.id === r.id)?.recognition?.quality ?? 'none')}</Text>
               <Text style={[note, { fontSize: 12 }]}>{r.time}</Text>
             </View>
@@ -73,11 +74,6 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
     {date && today ? <DatePickerSheet key={picker ? `open-${date}` : 'closed'} visible={picker} selected={date} today={today} recordDates={hasRecord} onClose={() => setPicker(false)}
       onPick={(d) => { setPicker(false); onSelectDate(d); }} /> : null}
   </PageScaffold>;
-}
-
-function MealImage({ uri }: { uri: string }) {
-  const [failed, setFailed] = useState(false);
-  return failed ? <MealPhotoPlaceholder /> : <Image source={{ uri }} style={s.thumb} onError={() => setFailed(true)} accessibilityLabel="餐食缩略图" />;
 }
 
 /** R2 选日期：关闭 / 返回键回 R1，不换日期；以后的日期不能点。 */

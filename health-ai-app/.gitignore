@@ -27,3 +27,7 @@ credentials.json
 # Local Expo Android module source is versioned, unlike the generated root android project.
 !modules/native-config/android/
 !modules/native-config/android/**
+
+# Reproducible Gradle/Kotlin outputs; keep Android source and module config tracked.
+modules/native-config/android/build/
+modules/native-config/android/.gradle/

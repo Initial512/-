@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describeMealStatus, summarizeRecognition, suggestsRetake, type MealStatusInput } from '../src/features/meals/mealStatus.ts';
 import { createBackRegistry, currentRoute, initialNav, navReducer, resolveBack, type NavState } from '../src/app/navigation/stack.ts';
-import { homeConditionRows, homeDockSlots, isInternalBuild, mealMenuItems, meRows, parseInternalFlag, runInternalOnly, WAVE1_FEATURES } from '../src/app/featureFlags.ts';
+import { isInternalBuild, meRows, parseInternalFlag, runInternalOnly, WAVE1_FEATURES } from '../src/app/featureFlags.ts';
 import { addDays, formatClock, formatDayLabel, monthGrid, parseIsoDate, timeSourceLabel, weekOf } from '../src/domain/time/display.ts';
 import { ANDROID_VERSION_CODE, APP_VERSION } from '../src/app/version.ts';
 import { buildRecordRows, daySummary, pendingRows } from '../src/features/records/recordsModel.ts';
@@ -166,15 +166,9 @@ test('eas.json：development 打开内部版，preview 关闭，其他配置不�
   for (const [name, profile] of Object.entries(eas.build)) if (name !== 'development') assert.notEqual(profile.env?.EXPO_PUBLIC_INTERNAL_BUILD, 'true', name);
 });
 
-test('K4 入口表：第一波没做好的功能一律不出现', () => {
-  assert.deepEqual(homeDockSlots(WAVE1_FEATURES), ['records', 'camera', 'me'], 'CR-HOME-NAV-01 三个入口');
-  assert.deepEqual(homeDockSlots({ ...WAVE1_FEATURES, weightTrends: true }), ['records', 'camera', 'me']);
+test('Me 页面入口只显示已接入功能；内部诊断单独门控', () => {
   assert.deepEqual(meRows(WAVE1_FEATURES, false), ['aiKey', 'health', 'privacy']);
   assert.deepEqual(meRows(WAVE1_FEATURES, true), ['aiKey', 'health', 'privacy', 'internal']);
-  assert.deepEqual(mealMenuItems(WAVE1_FEATURES, true), ['delete']);
-  assert.deepEqual(mealMenuItems(WAVE1_FEATURES, false), ['delete']);
-  assert.deepEqual(homeConditionRows(WAVE1_FEATURES, { hasKey: true, keyPaused: false, todayReportReady: true }), [], '日报没做好不出现日报行');
-  assert.deepEqual(homeConditionRows(WAVE1_FEATURES, { hasKey: false, keyPaused: false, todayReportReady: false }), ['aiSetup']);
   for (const v of Object.values(WAVE1_FEATURES)) assert.equal(v, false);
 });
 

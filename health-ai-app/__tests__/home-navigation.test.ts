@@ -1,12 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { homeDockSlots, WAVE1_FEATURES } from '../src/app/featureFlags.ts';
 import { createPhotoSourceController, selectPhotoSource } from '../src/features/meals/photoSourceFlow.ts';
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('五个底部入口连接首页、饮食、照片来源、运动与我的，旧记录入口仍可达', () => {
-  assert.deepEqual(homeDockSlots(WAVE1_FEATURES), ['records','camera','me']);
   const tabs = read('src/ui/oura/OreaTabs.tsx');
   for (const label of ['首页', '饮食', '记录一餐', '运动', '我的']) assert.ok(tabs.includes(`label: '${label}'`));
   assert.match(tabs, /tab.key === 'camera' \? onPickSource\('camera'\) : onSelect\(tab.key\)/);

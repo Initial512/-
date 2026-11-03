@@ -86,8 +86,6 @@ function AppContent() {
   const [version, setVersion] = useState(0);
   const alive = useRef(false);
   const lifecycle = useRef(0);
-  const localReadInProgress = useRef(false);
-  const localReadTicket = useRef(0);
   const readerRef = useRef<ReturnType<typeof createLocalReader<AppDeps, LocalSnapshot>> | null>(null);
 
   const [records, setRecords] = useState<{ date: string; data: DashboardData | null; loading: boolean; error: boolean; dates: string[] } | null>(null);
@@ -120,9 +118,7 @@ function AppContent() {
   const refresh = useCallback((d: AppDeps) => {
     const reader = readerRef.current;
     if (!reader) return Promise.resolve();
-    const ticket = ++localReadTicket.current;
-    localReadInProgress.current = true;
-    return reader.request(d).finally(() => { if (localReadTicket.current === ticket) localReadInProgress.current = false; });
+    return reader.request(d);
   }, []);
 
   // 本机数据与 Key 独立读取；短暂失败时只重试本机读取，不调用 AI 队列。

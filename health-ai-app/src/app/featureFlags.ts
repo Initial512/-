@@ -39,13 +39,6 @@ export const WAVE1_FEATURES: FeatureAvailability = Object.freeze({
   mealTimeEdit: false, extraPhoto: false, portionEdit: false, help: false,
 });
 
-export type DockSlot = 'records' | 'camera' | 'me';
-
-/** CR-HOME-NAV-01：三个独立圆形入口固定为记录 / 照片来源 / 我的。 */
-export function homeDockSlots(_features?: FeatureAvailability): [DockSlot, DockSlot, DockSlot] {
-  return ['records', 'camera', 'me'];
-}
-
 export type MeRow = 'aiKey' | 'health' | 'reminders' | 'data' | 'privacy' | 'help' | 'internal';
 
 export function meRows(f: FeatureAvailability, internal: boolean): MeRow[] {
@@ -56,21 +49,5 @@ export function meRows(f: FeatureAvailability, internal: boolean): MeRow[] {
     'privacy',
     ...(f.help ? ['help' as const] : []),
     ...(internal ? ['internal' as const] : []),
-  ];
-}
-
-export type MealMenuItem = 'fullPhoto' | 'extraPhoto' | 'mealTime' | 'reread' | 'aiKey' | 'delete';
-
-/** D3 餐食更多：照片不可用时不放「查看完整照片」；补拍、改餐次做好前不显示。 */
-export function mealMenuItems(f: FeatureAvailability, photoAvailable: boolean): MealMenuItem[] {
-  void f; void photoAvailable;
-  return ['delete'];
-}
-
-/** 首页条件行：「今日日报」只在日报可用且当天已生成时出现（K4）。 */
-export function homeConditionRows(f: FeatureAvailability, s: { hasKey: boolean | null; keyPaused: boolean; todayReportReady: boolean }): ('dailyReport' | 'aiSetup')[] {
-  return [
-    ...(f.dailyReport && s.todayReportReady ? ['dailyReport' as const] : []),
-    ...(s.hasKey !== null && (!s.hasKey || s.keyPaused) ? ['aiSetup' as const] : []),
   ];
 }

@@ -12,11 +12,9 @@ export const colors = {
 } as const;
 // Includes the 52 dp targets, vertical padding and border; safe-area inset is added by callers.
 export const tabBarHeight = 70;
-export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, section: 40 } as const;
 export const radius = { sm: 12, md: 18, card: 18, pill: 999 } as const;
 export const motion = { quick: 140, entrance: 360, ring: 600 } as const;
 export const rootTitleStyle = { color: colors.text, fontSize: 32, lineHeight: 42, fontWeight: '700' as const };
-export const typography = { label: 11, caption: 13, body: 15, title: 24, display: 48 } as const;
 export const shadow = '0px 1px 2px rgba(16,24,40,0.04), 0px 8px 24px rgba(16,24,40,0.06)';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
