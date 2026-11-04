@@ -1,5 +1,5 @@
 import { expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
 import * as mealRepository from '../../src/infrastructure/persistence/mealRepository.ts';
 import * as jobRunner from '../../src/application/jobRunner.ts';
@@ -25,7 +25,7 @@ jest.mock('../../src/ui/oura/Texture.tsx', () => {
   return { ...actual, NumberText: ({ value, children, ...rest }: { value: number; children?: React.ReactNode }) => React.createElement(Text, rest, value, children) };
 });
 function Providers({ children }: React.PropsWithChildren) {
-  return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+  return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 44, left: 0, right: 0, bottom: 34 } }}>
     <MoonlightProvider>{children}</MoonlightProvider>
   </SafeAreaProvider>;
 }
@@ -80,13 +80,17 @@ test('async loaded meal sets default; a failed write stays with selection and al
   await fireEvent.press(screen.getByRole('button', { name: '完成记录' }));
   expect(onComplete).toHaveBeenCalledTimes(2);
 });
-test('detail defaults to collapsed slot selector and its primary action only returns', async () => {
-  const p = props({ presentation: 'detail' });
+test('detail primary action appends a photo without completing or returning', async () => {
+  const onAppend = jest.fn();
+  const p = props({ presentation: 'detail', onAppend });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
   for (const name of ['早餐', '午餐', '晚餐', '加餐', '查看来源与估算依据']) expect(screen.queryByRole('button', { name })).toBeNull();
   expect(screen.queryByText('来源与估算依据')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: '完成查看' }));
-  expect(p.onBack).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: '完成查看' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '补拍照片' }));
+  await fireEvent.press(screen.getByRole('button', { name: '拍照补拍' }));
+  expect(onAppend).toHaveBeenCalledWith('camera');
+  expect(p.onBack).not.toHaveBeenCalled();
   expect(p.onComplete).not.toHaveBeenCalled();
 });
 test('retry primary action does not save the chosen slot', async () => {
@@ -249,9 +253,6 @@ test('multi photo thumbnails and original viewer switch photos; broken photo doe
 test.each(['detail', 'result'] as const)('%s append entry offers camera and album through the same flow', async presentation => {
   const onAppend = jest.fn();
   await render(<Providers><MealResultScreen {...props({ presentation, onAppend })} /></Providers>);
-  if (presentation === 'detail') {
-    await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
-  }
   await fireEvent.press(screen.getByRole('button', { name: '补拍照片' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '从相册选择' })).toBeTruthy());
   await fireEvent.press(screen.getByRole('button', { name: '从相册选择' }));
@@ -294,21 +295,48 @@ test('append consent copy sends only new photo; cancel only dismisses and confir
   await waitFor(() => expect(onAuthorizeAppend).toHaveBeenCalledWith('new-job', ''));
 });
 
-test('detail replace entry passes the current official photo id without completing or retrying the meal', async () => {
-  const p = props({ presentation: 'detail', record, photos: [{ id: 'current', uri: 'file:///current.jpg', available: true }] });
+test.each([1, 2])('detail menu has only date, type and delete with %s photos', async photoCount => {
+  const p = props({ presentation: 'detail', record, photoCount, edit: editProps(), onAppend: jest.fn() });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
+  expect(screen.queryByRole('button', { name: /换这张/ })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
-  await fireEvent.press(screen.getByRole('button', { name: '换这张' }));
-  await waitFor(() => expect(p.onRetake).toHaveBeenCalledWith('current'));
-  expect(p.onRetry).not.toHaveBeenCalled(); expect(p.onComplete).not.toHaveBeenCalled();
+  for (const name of ['修改日期', '修改餐次', '删除这条记录']) expect(screen.getByRole('button', { name })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /换这张|补拍照片/ })).toBeNull();
+  expect(p.onRetake).not.toHaveBeenCalled();
 });
 
-test('multi-photo menu offers replacement for the selected photo', async () => {
-  const p = props({ presentation: 'detail', photoCount: 2 });
-  await render(<Providers><MealResultScreen {...p} /></Providers>);
-  await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
-  expect(screen.getByRole('button', { name: '换这张' })).toBeTruthy();
-  expect(p.onRetake).not.toHaveBeenCalled();
+test.each(['detail', 'result'] as const)('%s header scroll placement and safe area remain scoped', async presentation => {
+  await render(<Providers><MealResultScreen {...props({ presentation })} /></Providers>);
+  const content = screen.getByTestId('meal-content');
+  const header = screen.getByTestId('meal-header');
+  if (presentation === 'detail') {
+    expect(header).toHaveStyle({ paddingTop: 56, backgroundColor: '#F6F9FC' });
+    expect(within(content).queryByRole('header', { name: '餐食详情' })).toBeNull();
+    await fireEvent.scroll(content, { nativeEvent: { contentOffset: { y: 600, x: 0 } } });
+    expect(within(header).getByRole('header', { name: '餐食详情' })).toBeTruthy();
+    expect(within(header).getByRole('button', { name: '返回上一页' })).toBeTruthy();
+    expect(within(header).getByRole('button', { name: '餐食更多操作' })).toBeTruthy();
+  } else {
+    expect(within(content).getByRole('header', { name: '识别结果' })).toBeTruthy();
+  }
+});
+
+test.each([
+  { running: true },
+  { meal: { ...meal, jobState: 'queued' as const } },
+  { meal: { ...meal, jobState: 'processing' as const } },
+  { meal: { ...meal, jobState: 'retry_wait' as const } },
+  { pendingAppend: { jobId: 'pending', foods: [] } },
+  { replacement: { review: { status: 'pending' as const, baseRevision: 1, targetPhotoId: 'current' }, oldFoods: [], policy: { defaultRemovedIds: [] }, jobId: 'new', path: 'photos/new.jpg', uri: 'file:///new.jpg', state: 'queued', error: null, foods: null } },
+  { photoCount: 5 },
+  { meal: null, record: null },
+])('detail append button is disabled during unsafe states %o', async overrides => {
+  const onAppend = jest.fn();
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', onAppend, ...overrides })} /></Providers>);
+  expect(screen.getByTestId('result-action')).toBeDisabled();
+  await fireEvent.press(screen.getByTestId('result-action'));
+  expect(screen.queryByRole('button', { name: '拍照补拍' })).toBeNull();
+  expect(onAppend).not.toHaveBeenCalled();
 });
 
 test('replacement consent names only new photo; cancel never authorizes, confirm authorizes exact job', async () => {

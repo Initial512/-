@@ -122,8 +122,10 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     catch (error) { setActionError(error instanceof Error ? error.message : '确认失败，请重试'); }
     finally { actionLock.current = false; setBusy(false); }
   };
+  const appendDisabled = busy || running || processing || !!changeBlock || !!appendConsentJob || missing || !onAppend || photoCount >= 5;
   const startAppend = () => {
     if (changeBlock || photoCount >= 5) { setActionError(changeBlock ?? '每餐最多 5 张照片'); return; }
+    if (busy || running || processing || appendConsentJob || missing || !onAppend) return;
     setActionError(null); setAppendSource(true);
   };
   const resolveFoods = async (indices: number[]) => {
@@ -196,7 +198,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     <Icon name="chevron" color={opts.danger ? colors.error : colors.ink} />
   </Pressable>;
   const retake = suggestsRetake(view) && !processing && photoCount === 1;
-  const primary = !failed && action === 'retry'
+  const primary = presentation === 'detail'
+    ? { icon: 'camera' as const, label: '补拍照片', text: '补拍照片', run: startAppend }
+    : !failed && action === 'retry'
     ? { icon: 'retry' as const, label: '继续识别这份餐食', text: '继续识别', run: () => setConfirm('retry') }
     : failed && (action !== 'retake' || photoCount === 1)
     ? { icon: action === 'retry' ? 'retry' as const : action === 'retake' ? 'camera' as const : 'settings' as const,
@@ -204,15 +208,20 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       run: action === 'retry' ? () => setConfirm('retry') : action === 'retake' ? startReplace : onAiKey }
     : view.kind === 'no_key' || view.kind === 'paused' ? { icon: 'key' as const, label: '去设置 AI Key', text: '去设置', run: onAiKey }
       : retake ? { icon: 'camera' as const, label: '换这张照片', text: '换这张', run: startReplace }
-        : { icon: processing ? 'home' as const : 'check' as const, label: '完成查看并返回', text: null, run: presentation === 'result' ? doComplete : onBack };
+        : { icon: processing ? 'home' as const : 'check' as const, label: '完成记录', text: null, run: doComplete };
   if (detailLoading || detailError) return <View style={{ flex: 1, backgroundColor: colors.background, padding: 24, paddingTop: inset.top + 24, gap: 16 }}><PillButton label="返回上一页" onPress={onBack} />{detailLoading ? <ActivityIndicator accessibilityLabel="正在读取餐食详情" /> : <><Text accessibilityRole="alert" style={note}>{detailError}</Text><PillButton label="重新读取" onPress={() => onReloadDetail?.()} /></>}</View>;
+  const overlayOpen = !!(menu || original || confirm || editor);
+  const header = <View testID="meal-header" style={[s.top, presentation === 'detail' && { paddingTop: inset.top + 12, paddingBottom: 20, marginBottom: 0, backgroundColor: colors.background }]}
+    importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'}>
+    <SurfaceIconButton icon="back" label="返回上一页" onPress={onBack} />
+    <Text accessibilityRole="header" style={[s.pageTitle, { color: colors.ink }]}>{presentation === 'result' ? '识别结果' : '餐食详情'}</Text>
+    <SurfaceIconButton icon="more" label="餐食更多操作" opensOverlay onPress={() => setMenu(true)} />
+  </View>;
+  const primaryDisabled = presentation === 'detail' ? appendDisabled : busy || (failed && action === 'retry' && running);
   return <View style={{ flex: 1, backgroundColor: colors.background }}>
-    <ScrollView importantForAccessibility={menu || original || confirm || editor ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingTop: inset.top + 12, minHeight: height, paddingBottom: inset.bottom + 16 }} keyboardShouldPersistTaps="handled">
-      <View style={s.top}>
-        <SurfaceIconButton icon="back" label="返回上一页" onPress={onBack} />
-        <Text accessibilityRole="header" style={[s.pageTitle, { color: colors.ink }]}>{presentation === 'result' ? '识别结果' : '餐食详情'}</Text>
-        <SurfaceIconButton icon="more" label="餐食更多操作" opensOverlay onPress={() => setMenu(true)} />
-      </View>
+    {presentation === 'detail' ? header : null}
+    <ScrollView testID="meal-content" style={{ flex: 1 }} importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingTop: presentation === 'detail' ? 0 : inset.top + 12, minHeight: presentation === 'detail' ? undefined : height, paddingBottom: inset.bottom + 16 }} keyboardShouldPersistTaps="handled">
+      {presentation === 'result' ? header : null}
       <Pressable accessibilityRole="button" accessibilityLabel={photoUsable ? '查看完整餐食照片' : '照片不可用'} disabled={!photoUsable} onPress={() => setOriginal(true)}
         style={[s.photo, { backgroundColor: orea.surfaceRaised, minHeight: Math.min(320, height * 0.37) }]}>
         {photoUsable && photoUri ? <Image source={{ uri: photoUri }} onError={markBroken} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityLabel="本机餐食照片" /> : <><View style={s.photoPlaceholderIcon}><Icon name="photo" color={orea.blue} size={32} /></View><Text style={[note, { color: colors.muted }]}>照片不可用</Text></>}
@@ -325,13 +334,14 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           </View> : null}
         </View>
         <View style={s.actions}>
-          <Pressable testID="result-action" accessibilityRole="button" accessibilityLabel={primary.text ? primary.label : presentation === 'result' ? '完成记录' : '完成查看'} accessibilityHint={primary.text ? undefined : presentation === 'result' ? '保存餐次并返回' : '仅返回，不确认摄入'}
-            accessibilityState={{ disabled: busy || (failed && action === 'retry' && running) }} disabled={busy || (failed && action === 'retry' && running)} onPress={primary.run}
-            style={({ pressed }) => [s.actionButton, s.primaryAction, { opacity: busy || (failed && action === 'retry' && running) ? 0.45 : pressed ? 0.7 : 1 }]}>
-            <Icon name={primary.icon} size={24} color="#FFFFFF" /><Text style={s.primaryActionText}>{primary.text ?? (presentation === 'result' ? '完成记录' : '完成查看')}</Text>
+          <Pressable testID="result-action" accessibilityRole="button" accessibilityLabel={primary.label} accessibilityHint={primary.text ? undefined : '保存餐次并返回'}
+            accessibilityState={{ disabled: primaryDisabled }} disabled={primaryDisabled} onPress={primary.run}
+            style={({ pressed }) => [s.actionButton, s.primaryAction, { opacity: primaryDisabled ? 0.45 : pressed ? 0.7 : 1 }]}>
+            <Icon name={primary.icon} size={24} color="#FFFFFF" /><Text style={s.primaryActionText}>{primary.text ?? '完成记录'}</Text>
           </Pressable>
         </View>
         {presentation === 'result' && onAppend && !missing ? <PillButton label="补拍照片" variant="text" onPress={startAppend} /> : null}
+        {presentation === 'detail' && (changeBlock || photoCount >= 5) ? <Text style={[note, s.center]}>{changeBlock ?? '每餐最多 5 张照片'}</Text> : null}
         {failed && action === 'retry' ? <Text style={[note, s.center]}>重试可能产生调用费用</Text> : null}
       </Card>
     </ScrollView>
@@ -377,8 +387,8 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {menuRow('修改日期', () => openEditor('date'))}
         {menuRow('修改餐次', () => openEditor('type'))}
       </> : null}
-      {!missing ? menuRow('换这张', startReplace) : null}
-      {onAppend && !missing ? menuRow('补拍照片', startAppend) : null}
+      {presentation === 'result' && !missing ? menuRow('换这张', startReplace) : null}
+      {presentation === 'result' && onAppend && !missing ? menuRow('补拍照片', startAppend) : null}
       {menuRow('删除这条记录', () => { setActionError(null); setConfirm('delete'); }, { danger: true })}
     </Sheet>
     <ConfirmDialog error={actionError} visible={confirm === 'delete'} title="删除这条饮食记录？" busy={busy} destructive cancelLabel="保留" confirmLabel="删除"
