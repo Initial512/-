@@ -25,7 +25,7 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
         <View style={s.handle} /><View style={s.header}><Text ref={heading} accessible accessibilityRole="header" style={[s.title, { color: colors.ink }]}>{title}</Text>
           <SurfaceIconButton icon="close" label={`关闭${title}`} disabled={closeDisabled} onPress={onClose} />
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>{children}</ScrollView>
+        <ScrollView testID="sheet-scroll-content" showsVerticalScrollIndicator={false} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>{children}</ScrollView>
       </Surface>
     </View>
   </Modal>;

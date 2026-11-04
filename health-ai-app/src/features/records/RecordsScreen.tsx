@@ -96,15 +96,22 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
   const canNext = month.y < t.y || (month.y === t.y && month.m < t.m);
   const shift = (n: number) => setMonth(({ y, m }) => { const k = y * 12 + (m - 1) + n; return { y: Math.floor(k / 12), m: (k % 12) + 1 }; });
   const note = { color: colors.muted, fontSize: 14, lineHeight: 22 };
+  const days = monthGrid(month.y, month.m);
+  // Explicit seven-cell rows avoid Android percentage rounding wrapping Sunday.
+  const weeks = Array.from({ length: Math.ceil(days.length / 7) }, (_, week) =>
+    Array.from({ length: 7 }, (_, column) => days[week * 7 + column] ?? null));
   return <Sheet visible={visible} title={backfill ? '补记日期与餐次' : '选择日期'} onClose={onClose}>
     <View style={s.monthBar}>
       <SurfaceIconButton compact icon="back" label="上个月" disabled={!canPrevious} onPress={() => shift(-1)} />
       <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 18, fontWeight: '800', fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined, flex: 1, textAlign: 'center' }}>{month.y}年{month.m}月</Text>
       <SurfaceIconButton compact icon="chevron" label="下个月" disabled={!canNext} onPress={() => shift(1)} />
     </View>
-    <View style={s.grid}>
-      {['一', '二', '三', '四', '五', '六', '日'].map((w) => <Text key={w} style={[note, s.cell, { textAlign: 'center' }]}>{w}</Text>)}
-      {monthGrid(month.y, month.m).map((d, i) => d === null ? <View key={`b${i}`} style={s.cell} /> : <Pressable key={d} disabled={disabledDate(d)}
+    <View testID="date-picker-calendar">
+      <View testID="date-picker-weekdays" style={s.calendarRow}>
+        {['一', '二', '三', '四', '五', '六', '日'].map((w) => <View key={w} style={s.cell}><Text style={note}>{w}</Text></View>)}
+      </View>
+      {weeks.map((week, row) => <View key={row} testID={`date-picker-week-${row}`} style={s.calendarRow}>
+      {week.map((d, i) => d === null ? <View key={`b${i}`} style={s.cell} /> : <Pressable key={d} disabled={disabledDate(d)}
         onPress={() => setChoice(d)} accessibilityRole="button" accessibilityState={{ selected: d === choice, disabled: disabledDate(d) }}
         accessibilityLabel={`${formatDayLabel(d)}${d === today ? '，今天' : ''}${recordDates.has(d) ? '，有记录' : ''}`} style={s.cell}>
         <View style={[s.dayCircle, d === choice ? { borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.ink, borderRadius: 20 } : d === today ? { borderWidth: 1.5, borderColor: orea.blue, borderRadius: 20 } : null]}>
@@ -112,6 +119,7 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
         </View>
         <View style={[s.dot, { backgroundColor: recordDates.has(d) ? orea.blue : 'transparent' }]} />
       </Pressable>)}
+      </View>)}
     </View>
     {backfill ? <View style={{ gap: 10 }}>
       <Text style={{ color: colors.ink, fontSize: 16, fontWeight: '700' }}>餐次</Text>
@@ -123,9 +131,9 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
         </Pressable>)}
       </View>
     </View> : null}
-    <View style={{flexDirection: 'row', gap: 12}}>
-      <View style={{flex: 1}}><PillButton label="回到今天" onPress={() => {setChoice(today); setMonth({y:t.y,m:t.m});}} /></View>
-      <View style={{flex: 1.35}}><PillButton variant="primary" label={backfill ? `确认补记 ${formatMonthDay(choice)}` : `查看 ${formatMonthDay(choice)}`} onPress={() => backfill ? backfill.onConfirm(clampBackfillDate(choice, backfill.minDate, today), slot) : onPick(choice)} /></View>
+    <View testID="date-picker-actions" style={{flexDirection: 'row', gap: 12}}>
+      <PillButton style={s.calendarAction} numberOfLines={1} label="回到今天" onPress={() => {setChoice(today); setMonth({y:t.y,m:t.m});}} />
+      <PillButton style={s.calendarAction} numberOfLines={1} variant="primary" label={backfill ? `确认补记 ${formatMonthDay(choice)}` : `查看 ${formatMonthDay(choice)}`} onPress={() => backfill ? backfill.onConfirm(clampBackfillDate(choice, backfill.minDate, today), slot) : onPick(choice)} />
     </View>
   </Sheet>;
 }
@@ -141,6 +149,7 @@ const s = StyleSheet.create({
   row: { minHeight: 86, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   thumb: { width: 56, height: 56, borderRadius: 14, boxShadow: '0px 2px 6px rgba(16,24,40,0.08)' },
   monthBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: `${100 / 7}%`, alignItems: 'center', minHeight: 52, justifyContent: 'center' },
+  calendarRow: { flexDirection: 'row' },
+  cell: { flex: 1, minWidth: 0, alignItems: 'center', minHeight: 52, justifyContent: 'center' },
+  calendarAction: { flex: 1, minWidth: 0, height: 56, minHeight: 56, paddingHorizontal: 10 },
 });
