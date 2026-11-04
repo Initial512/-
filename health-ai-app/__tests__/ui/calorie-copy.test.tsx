@@ -77,7 +77,7 @@ test.each([
 ] as const)('diet summary uses existing hour prop for difference %s at hour %s', async (over, hour, hint) => {
   await render(<Providers><DietSummary data={dataFor(over)} hour={hour} /></Providers>);
   expect(screen.getByText(hint)).toBeTruthy();
-  for (const text of screen.getAllByText('超出 10.0g')) expect(text).toHaveStyle({ color: colors.protein });
+  for (const text of screen.getAllByText('超出 10.0g')) expect(text).toHaveStyle({ color: colors.error });
   const rings = screen.root?.queryAll(node => node.props.strokeOpacity === 0.12 && node.props.strokeWidth === 5);
   expect(rings).toHaveLength(3);
   for (const ring of rings ?? []) expect(ring.props.stroke).toEqual({ type: 0, payload: processColor(colors.protein) });
