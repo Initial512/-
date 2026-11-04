@@ -1,6 +1,6 @@
 import { assertEditingAvailable } from '../../application/maintenanceLock.ts';
 import { emptyProfileDetails, validateProfileDetails, localDateKey, ageOn, BODY_METRIC_VERSION, type ProfileDetails } from '../../domain/health/profileDetails.ts';
-import { assessHealth, emptyHealthInput, METHOD_VERSION, reviewStatus, type HealthInput, type PlanEstimate } from '../../domain/health/nutritionPlan.ts';
+import { assessHealth, emptyHealthInput, LEGACY_METHOD_VERSION_V1, METHOD_VERSION, reviewStatus, type HealthInput, type LegacyPlanEstimateV1, type StoredPlanEstimate } from '../../domain/health/nutritionPlan.ts';
 import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
 
 export interface HealthProfile { details?: ProfileDetails; revision: number; input: HealthInput; eligibility: string; updatedAt: number }
@@ -93,12 +93,24 @@ export async function saveHealthProfile(db: SqlDatabase, input: HealthInput, exp
   return saved;
 }
 
-export function estimateFromPlan(plan: StoredPlan): PlanEstimate {
+/**
+ * Validate a stored plan by its own method version.
+ * v1 (historical): only the kcal/macro columns are checked against the stored snapshot; the snapshot is returned
+ * as-is, never recalculated with the current method and never rewritten. v2: full recalculation must match exactly.
+ */
+export function estimateFromPlan(plan: StoredPlan): StoredPlanEstimate {
   try {
-    if (!plan.input_json || !plan.calculation_json || plan.method_version !== METHOD_VERSION) throw new Error();
-    const assessment = assessHealth(JSON.parse(plan.input_json) as HealthInput);
-    if (assessment.kind !== 'eligible' || JSON.stringify(assessment.estimate) !== plan.calculation_json) throw new Error();
-    const e = assessment.estimate;
+    if (!plan.input_json || !plan.calculation_json) throw new Error();
+    let e: StoredPlanEstimate;
+    if (plan.method_version === LEGACY_METHOD_VERSION_V1) {
+      const snapshot = JSON.parse(plan.calculation_json) as LegacyPlanEstimateV1 | null;
+      if (!snapshot || typeof snapshot !== 'object' || snapshot.methodVersion !== LEGACY_METHOD_VERSION_V1) throw new Error();
+      e = snapshot;
+    } else if (plan.method_version === METHOD_VERSION) {
+      const assessment = assessHealth(JSON.parse(plan.input_json) as HealthInput);
+      if (assessment.kind !== 'eligible' || JSON.stringify(assessment.estimate) !== plan.calculation_json) throw new Error();
+      e = assessment.estimate;
+    } else throw new Error();
     if (e.kcal !== plan.kcal_target || e.protein !== plan.protein_g || e.fat !== plan.fat_g || e.carbs !== plan.carbs_g) throw new Error();
     return e;
   } catch { throw new PlanningError('corrupt'); }

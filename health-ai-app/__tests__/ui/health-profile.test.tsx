@@ -95,3 +95,16 @@ test('unsupported draft clearly saves a profile without promising goal preview',
   await waitFor(() => expect(screen.getByRole('header', { name: '健康档案与目标' })).toBeTruthy());
   expect((await loadPlanningState(env.deps.db, env.clock.t)).draft).toBeNull();
 });
+
+test('v2 confirmation shows goal note and the lifestyle-estimate footer for BMI 24–<25 weight loss', async () => {
+  env = await makeEnv();
+  await saveHealthProfile(env.deps.db, { sex: 'male', age: 30, heightCm: 170, weightKg: 70, activity: 'moderate', goal: 'maintain', healthScope: 'general' }, null, env.clock.t);
+  await render(<Providers><HealthProfileScreen db={env.deps.db} now={() => env!.clock.t} newId={env.deps.newId} onExit={jest.fn(async () => {})} initialStep={4} /></Providers>);
+  await fireEvent.press(await screen.findByRole('radio', { name: '合理减脂' }));
+  expect(screen.queryByText(/BMI 小于 25/)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '保存并预览参考目标' }));
+  await screen.findByText('确认营养目标');
+  const note = screen.getByTestId('target-method-note');
+  expect(note).toHaveTextContent(/超重（24\.0≤BMI<28\.0）/);
+  expect(note).toHaveTextContent(/以上为生活方式参考估算，不是医学诊断或处方$/);
+});

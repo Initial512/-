@@ -1,22 +1,36 @@
 # M1-2 营养目标方法与适用边界
 
-算法版本：`mifflin-pal-amdr-v1`。此方法完全离线；是生活方式参考估算，不是实测能量消耗、实际摄入或医学营养处方。未对本 App 中国用户完成个人准确性校准。
+算法版本：`mifflin-pal-amdr-v2`（新建或重新计算的计划）。历史 `mifflin-pal-amdr-v1` 计划按原快照读取，见文末「版本兼容」。此方法完全离线；是生活方式参考估算，不是实测能量消耗、实际摄入或医学营养处方。未对本 App 中国用户完成个人准确性校准。
 
 ## 外部依据
 
 1. **Mifflin–St Jeor（1990）**：健康正常体重及肥胖成年受试者，原研究年龄 19–78 岁。采用简化静息能量（REE）公式：`10 × 体重kg + 6.25 × 身高cm − 5 × 年龄周岁 + s`，男性参数 `s=5`，女性参数 `s=−161`。不是以体脂率推导；不能据此宣称测得基础代谢。来源：[原始论文 PubMed / DOI 10.1093/ajcn/51.2.241](https://pubmed.ncbi.nlm.nih.gov/2305711/)。
 2. **EFSA DRV 总结报告（2017，能量章节）**：全天活动系数 PAL 采用 1.4 / 1.6 / 1.8 / 2.0，依次代表久坐或低活动、中等活动、活动较多和高活动生活方式。`维持参考 = REE × PAL`。这里将 PAL 作为个体自报分档的近似，不能把一般人群平均需要量当作个人精确需求。来源：[EFSA 原报告](https://www.efsa.europa.eu/sites/default/files/2017_09_DRVs_summary_report.pdf)。
-3. **成人 AMDR**：本 App 从成人可接受供能范围中选择蛋白质 20%、脂肪 30%、碳水 50%，不声称该分配是个体最佳比例。`蛋白质g = kcal×20%÷4`；`脂肪g = kcal×30%÷9`；`碳水g = kcal×50%÷4`。蛋白质/碳水按 4 kcal/g、脂肪按 9 kcal/g 的通用换算。来源：[Health Canada DRI 成人宏量营养素参考表](https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-macronutrients.html)。
+3. **WS/T 428—2013《成人体重判定》**：中国成人 BMI 分类，18.5≤BMI<24.0 正常，24.0≤BMI<28.0 超重，BMI≥28.0 肥胖。v2 的减脂缺口分档和增重限制均按此分类，使用未舍入的 BMI。来源：[国家卫生健康委 PDF](https://www.nhc.gov.cn/wjw/yingyang/201308/a233d450fdbc47c5ad4f08b7e394d1e8/files/1739783525660_19757.pdf)。
+4. **减重缺口与最低热量的参考范围**：成人肥胖食养指南（2024 年版）、2013 AHA/ACC/TOS 指南（女性 1200–1500、男性 1500–1800 kcal/天的减重饮食）、NICE CG189、NHS（约 600 kcal/天缺口）给出的缺口与下限范围；v2 取保守端。来源：[成人肥胖食养指南](https://www.nhc.gov.cn/wjw/c100378/202402/afd5dda4bd6745fda10aad8d43a16369/files/1732845128308_77058.pdf)、[AHA/ACC/TOS PubMed 24222017](https://pubmed.ncbi.nlm.nih.gov/24222017/)、[NICE CG189](https://www.nice.org.uk/guidance/cg189)、[NHS](https://www.nhs.uk/better-health/lose-weight/calorie-counting/)。
+5. **能量与体重换算**：按约 7700 kcal ≈ 1 kg 体重估算预计每周变化，只作量级参考，实际变化会随体成分与适应性产热偏离。来源：[Wishnofsky 1958 PubMed 13594881](https://pubmed.ncbi.nlm.nih.gov/13594881/)、[Hall 2012 PubMed 22535969](https://pubmed.ncbi.nlm.nih.gov/22535969/)。
+6. **成人 AMDR**：本 App 从成人可接受供能范围中选择蛋白质 20%、脂肪 30%、碳水 50%，不声称该分配是个体最佳比例。`蛋白质g = kcal×20%÷4`；`脂肪g = kcal×30%÷9`；`碳水g = kcal×50%÷4`。蛋白质/碳水按 4 kcal/g、脂肪按 9 kcal/g 的通用换算。来源：[Health Canada DRI 成人宏量营养素参考表](https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-macronutrients.html)。
 
 ## 明确区分的产品策略（不是论文给出的个性化处方）
 
-- 维持系数 1；合理减脂起始系数 0.9；合理增重起始系数 1.1。±10% 是本版本保守的可复核起点，未经个人效果验证；不会按过去趋势自动增减，也不许用户填写任意极端热量。
+- **维持**：目标 = TDEE = REE × PAL，四舍五入至 10 kcal。
+- **合理减脂**（v2 不再使用 0.9 系数）：
+  - 18.5≤BMI<24.0：缺口 `d = min(300, 15% × TDEE)`；24.0≤BMI<40：`d = min(500, 20% × TDEE)`。
+  - 28 天 BMI 投影保护：`bmiCap = max(0, 体重kg − 18.5 × 身高m²) × 7700 ÷ 28`，`d = min(d, bmiCap)`。若 bmiCap 是三者中最小的，记 `bmi_floor`。
+  - `d < 100` 不生成减脂目标，提示选择健康维持。
+  - `t = TDEE − d`；安全下限 `floor = max(男性参数 1500 / 女性参数 1200, REE)`；`t < floor` 时上调到 floor 并记 `kcal_floor`。
+  - 上调后 `TDEE − t < 100` 不生成。目标向上取整至 10 kcal，避免取整后低于下限。
+- **合理增重**（v2 不再使用 1.1 系数）：BMI≥24.0 不生成；否则 `TDEE + 300`，四舍五入至 10 kcal。
+- 维持和增重：未舍入目标低于 floor 或高于 4000 kcal 时拒绝，不裁剪。所有目标取整后高于 4000 kcal 时拒绝。
+- 这些缺口、盈余、100 kcal 最小缺口和 28 天投影保护是本 App 的产品规则，取指南范围的保守端，未经个人效果验证；不会按过去趋势自动增减，也不许用户填写任意极端热量。
+- 计算快照另存 `bmi`、`bmiBand`（underweight/normal/overweight/obese）、`goalDeltaKcal = kcal − TDEE`、`expectedWeeklyChangeKg = goalDeltaKcal × 7 ÷ 7700`（保留 2 位小数）、`safetyAdjustments`（`kcal_floor`/`bmi_floor`）和 `goalNote`（减脂说明文案；维持和增重为空）。`goalFactor` 保留，改为 `kcal ÷ TDEE` 派生。
+- 确认页在目标数字下方显示 `goalNote` 和页脚「以上为生活方式参考估算，不是医学诊断或处方」。
 - 适用性声明、年龄、身高、体重、生理参数、活动和目标必须由用户主动提供。维持目标是 PRD 默认选项；没有默认年龄、身高、体重、活动或生理参数。
 - 本版本只生成 19–64 岁普通成人目标；孕哺期、需疾病营养治疗、进食障碍、特殊生理情况、专业竞技训练或不确定适用性时拒绝估算。男/女是公式研究参数，不从性别认同、姓名或外观推断；不愿提供或不适用可保存档案但无目标。
 - 表单数值工程范围：年龄 1–120 整数、身高 100–250 cm、体重 25–350 kg。范围内不等于适用；低龄也可保存资料但不能生成目标。拒绝 NaN/Infinity、负数和带单位/指数等歧义文本。
-- 进一步采用保守产品适用边界：BMI 18.5 至小于 40；BMI <25 不生成减脂限制，BMI ≥25 不生成增重盈余。此边界不是中国成人肥胖诊断标准，也不计算体脂率。
-- 未舍入 REE 为内部估算；热量目标四舍五入至 10 kcal，宏量目标至 0.1 g（可存在小于 1 kcal 的显示换算差）。内部完整计算输入、REE、PAL、维持值和目标系数与计划同时保存，支持复现。
-- 计算结果低于男性参数 1500 / 女性参数 1200 kcal、低于自身 REE 或高于 4000 kcal，直接拒绝生成，不裁剪成默认值。这些是产品拒绝门槛，不能当作个人安全保证；特殊人群应由专业人员评估。
+- 进一步采用保守产品适用边界：BMI 18.5 至小于 40。正常 BMI 可生成温和减脂目标；BMI≥24.0（WS/T 428—2013 超重）不生成增重盈余。不计算体脂率。
+- 未舍入 REE 为内部估算；热量目标按上文取整至 10 kcal，宏量目标至 0.1 g（可存在小于 1 kcal 的显示换算差）。内部完整计算输入、REE、PAL、维持值、目标系数及 v2 新增字段与计划同时保存，支持复现。
+- 减脂目标低于男性参数 1500 / 女性参数 1200 kcal 或自身 REE 时上调至该下限并提示实际缺口；维持、增重结果低于下限或高于 4000 kcal 时直接拒绝。这些是产品门槛，不能当作个人安全保证；特殊人群应由专业人员评估。
 
 ## 生效与复核
 
@@ -27,3 +41,12 @@
 28 天按 `confirmed_at + 28×24h` 计算，UTC 毫秒与统计日日界无关；App 前台读取时提示，错过多周期仍只有一个到期状态。用户“保持原目标”也要预览并确认，会产生数值相同的新版本并重新计时。档案已改则必须重新计算；没有体重趋势时不提出自动调整。回拨时显示时间异常，不提前复核、不允许倒序写入或确认，首页不回退到较旧 v3 目标。
 
 本轮没有既有系统通知设施可复用，因此只有 App 内提示，不新增后台定时或通知权限。
+
+## 版本兼容
+
+计划按自身 `method_version` 校验，不改表结构，不加迁移：
+
+- `mifflin-pal-amdr-v1`（历史计划）：只校验 `calculation_json` 中的 kcal、蛋白质、脂肪、碳水与数据库列一致，原样返回旧快照，不用 v2 重算，也不改写已有行。首页继续显示旧目标。28 天复核「保持原目标」时复制旧快照为新版本，仍标 v1、数值不变。若用户档案按 v2 规则已不适用（例如 v1 时 BMI 24.0–<25 的增重目标），「保持原目标」会被拒绝，需要重新计算。
+- `mifflin-pal-amdr-v2`：用当前算法按输入快照完整重算，`calculation_json` 必须逐字一致。
+- 其他版本：判为数据损坏，不展示、不确认。
+- 新建或重新计算的计划一律写 v2。

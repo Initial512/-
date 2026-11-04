@@ -11,7 +11,7 @@ import { useBackInterceptor } from '../../app/navigation/BackContext.tsx';
 import { Callout, Panel, PillButton } from '../../ui/moonlight/Page.tsx';
 import { TargetConfirmationActions } from './TargetConfirmationActions.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { assessHealth, emptyHealthInput, type HealthErrors, type HealthInput } from '../../domain/health/nutritionPlan.ts';
+import { assessHealth, emptyHealthInput, PLAN_FOOTER, type HealthErrors, type HealthInput, type StoredPlanEstimate } from '../../domain/health/nutritionPlan.ts';
 import { confirmNutritionPlan, estimateFromPlan, loadPlanningState, PlanningError, prepareNutritionPlan, saveHealthProfile, skipHealthOnboarding,
   type PlanningState, type StoredPlan } from '../../infrastructure/persistence/healthRepository.ts';
 import type { SqlDatabase } from '../../infrastructure/persistence/sqlDatabase.ts';
@@ -137,7 +137,7 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
   const draftAssessment=assessHealth(effectiveProfile(input,numbers,'',true,now()));
   const ageChanged=!!state?.profile?.details?.birthDate && ageOn(state.profile.details.birthDate,localDateKey(now()))!==state.profile.input.age;
   const nextStep=()=>{Keyboard.dismiss();setMessage(null);setErrors({});setStep(Math.min(4,step+1));};
-  let estimate = null;
+  let estimate: StoredPlanEstimate | null = null;
   if (preview) { try { estimate = estimateFromPlan(preview); } catch { /* Repository rejects corrupt drafts. */ } }
   const footer=state && mode==='edit'?<View style={s.stack}>
     {step<4?<HealthAction primary label="继续" disabled={busy} onPress={nextStep}/>:
@@ -179,6 +179,7 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
           </View>)}</View>
         </> : <Text style={text}>草稿校验失败，请返回重新计算。</Text>}
       </Panel>
+      {estimate ? <Text testID="target-method-note" style={muted}>{'goalNote' in estimate && estimate.goalNote ? `${estimate.goalNote}\n` : ''}{PLAN_FOOTER}</Text> : null}
     </> : null}
     {!state?.profile && mode==='edit' && step<4 ? <PillButton variant="text" label="稍后建档，先去拍照记录" disabled={busy} onPress={() => { void exit(); }} /> : null}
   </OnboardingScaffold></KeyboardAvoidingView>;

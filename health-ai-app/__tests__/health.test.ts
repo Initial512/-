@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { ACTIVITIES, assessHealth, emptyHealthInput, METHOD_VERSION, parseHealthNumber, REVIEW_PERIOD_MS, reviewStatus, type HealthInput } from '../src/domain/health/nutritionPlan.ts';
+import { ACTIVITIES, assessHealth, emptyHealthInput, LEGACY_METHOD_VERSION_V1, METHOD_VERSION, parseHealthNumber, REVIEW_PERIOD_MS, reviewStatus, type HealthInput } from '../src/domain/health/nutritionPlan.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { confirmNutritionPlan, estimateFromPlan, loadPlanningState, prepareNutritionPlan, saveHealthProfile, skipHealthOnboarding } from '../src/infrastructure/persistence/healthRepository.ts';
 import { createMealWithPhotoAndJob } from '../src/infrastructure/persistence/mealRepository.ts';
@@ -50,11 +50,18 @@ test('建档：四种活动水平采用已记录的 PAL，单调增加', () => {
     assert.ok(e.kcal > previous); previous = e.kcal;
   }
 });
-test('建档：维持/减脂/增重独立目标策略，不修改原始对象', () => {
+test('建档 v2：维持/减脂/增重按缺口与盈余计算，goalFactor 由 kcal/维持量派生，不修改原始对象', () => {
+  const keep = estimate();
+  assert.equal(keep.goalFactor, keep.kcal / keep.maintenanceKcal); assert.equal(keep.goalNote, ''); assert.deepEqual(keep.safetyAdjustments, []);
   const loss = estimate({ ...INPUT, weightKg: 90, goal: 'lose' });
-  assert.equal(loss.goalFactor, 0.9); assert.equal(loss.kcal, Math.round(loss.maintenanceKcal * 0.9 / 10) * 10);
+  assert.equal(loss.bmiBand, 'overweight');
+  assert.equal(loss.kcal, Math.ceil((loss.maintenanceKcal - 500) / 10) * 10);
+  assert.equal(loss.goalFactor, loss.kcal / loss.maintenanceKcal); assert.notEqual(loss.goalFactor, 0.9);
+  assert.equal(loss.goalDeltaKcal, loss.kcal - loss.maintenanceKcal);
+  assert.equal(loss.expectedWeeklyChangeKg, Math.round(loss.goalDeltaKcal * 7 / 7700 * 100) / 100);
   const gain = estimate({ ...INPUT, weightKg: 70, goal: 'gain' });
-  assert.equal(gain.goalFactor, 1.1); assert.equal(gain.kcal, Math.round(gain.maintenanceKcal * 1.1 / 10) * 10);
+  assert.equal(gain.kcal, Math.round((gain.maintenanceKcal + 300) / 10) * 10);
+  assert.equal(gain.goalFactor, gain.kcal / gain.maintenanceKcal); assert.notEqual(gain.goalFactor, 1.1);
   assert.equal(INPUT.goal, 'maintain');
 });
 test('建档：每一个必填参数缺失均不产生伪精确结果', () => {
@@ -80,10 +87,12 @@ test('建档：未成年、18 岁、65 岁以上和特殊/不确定健康状态�
   assert.equal(assessHealth({ ...INPUT, age: 19 }).kind, 'eligible');
   assert.equal(assessHealth({ ...INPUT, age: 64 }).kind, 'eligible');
 });
-test('建档：低体重/重度肥胖、正常 BMI 减脂和较高 BMI 增重均不盲目给目标', () => {
-  for (const input of [{ weightKg: 50 }, { weightKg: 140 }, { goal: 'lose' as const }, { weightKg: 90, goal: 'gain' as const }]) {
+test('建档：低体重/重度肥胖、BMI 投影保护后无缺口和超重增重均不盲目给目标', () => {
+  // 180 cm：50 kg 为 BMI 15.4，140 kg 为 43.2，60.2 kg 为 18.58（28 天投影保护后缺口 <100），78 kg 为 24.07（增重）。
+  for (const input of [{ weightKg: 50 }, { weightKg: 140 }, { weightKg: 60.2, goal: 'lose' as const }, { weightKg: 78, goal: 'gain' as const }]) {
     assert.equal(assessHealth({ ...INPUT, ...input }).kind, 'unsupported');
   }
+  assert.equal(assessHealth({ ...INPUT, goal: 'lose' }).kind, 'eligible');
 });
 test('建档：极端能量结果拒绝，不裁剪成貌似有效的默认目标', () => {
   assert.equal(assessHealth({ ...INPUT, heightCm: 250, weightKg: 200, activity: 'very_active' }).kind, 'unsupported');
@@ -267,4 +276,116 @@ test('计划：设备回拨到草稿之前不能确认，但草稿可在时间�
 test('首页：即使存在旧版已确认目标，没有健康档案也不展示个人目标', () => envTest(async ({ deps }) => {
   await deps.db.runAsync("INSERT INTO nutrition_plans(id,effective_at,confirmed_at,kcal_target,protein_g,fat_g,carbs_g,method_version) VALUES('legacy',0,0,2000,100,60,250,'legacy')");
   assert.equal((await loadDashboard(deps.db, NOW, 480)).target, null);
+}));
+
+// ---- v2 验收用例（数值按 Mifflin–St Jeor × 实际 PAL 独立核对） ----
+const F = (v: Partial<HealthInput>): HealthInput => ({ ...INPUT, sex: 'female', ...v });
+test('v2 验收：男 30 岁 175 cm 80 kg 中等活动减脂（BMI 26.1）→ 2300', () => {
+  const e = estimate({ ...INPUT, heightCm: 175, weightKg: 80, goal: 'lose' });
+  assert.equal(e.restingKcal, 1748.75); assert.equal(e.activityFactor, 1.6); assert.equal(e.maintenanceKcal, 2798);
+  assert.equal(Math.round(e.bmi * 10) / 10, 26.1); assert.equal(e.bmiBand, 'overweight');
+  assert.equal(e.kcal, 2300); assert.equal(e.goalDeltaKcal, -498); assert.equal(e.expectedWeeklyChangeKg, -0.45);
+  assert.deepEqual(e.safetyAdjustments, []); assert.equal(e.methodVersion, 'mifflin-pal-amdr-v2');
+  assert.match(e.goalNote, /WS\/T 428—2013/); assert.match(e.goalNote, /超重/); assert.match(e.goalNote, /最多约 500 kcal/);
+  assert.doesNotMatch(e.goalNote, /咨询专业人员|安全下限/);
+});
+test('v2 验收：女 28 岁 162 cm 58 kg 中等活动，减脂 → 1770，增重 → 2370', () => {
+  const lose = estimate(F({ age: 28, heightCm: 162, weightKg: 58, goal: 'lose' }));
+  assert.equal(lose.restingKcal, 1291.5); assert.equal(lose.maintenanceKcal, 2066.4); assert.equal(lose.bmiBand, 'normal');
+  assert.equal(lose.kcal, 1770); assert.deepEqual(lose.safetyAdjustments, []);
+  assert.equal(lose.goalNote, '你的 BMI 处于中国成人正常范围。已按温和缺口估算：每日最多约 300 kcal（不超过维持量的 15%），预计每周约减 0.2–0.3 kg。体重接近 BMI 18.5 时请改为健康维持。');
+  const gain = estimate(F({ age: 28, heightCm: 162, weightKg: 58, goal: 'gain' }));
+  assert.equal(gain.kcal, 2370); assert.equal(Math.round(gain.goalDeltaKcal * 10) / 10, 303.6); assert.deepEqual(gain.safetyAdjustments, []);
+});
+test('v2 验收：女 60 岁 150 cm 55 kg 久坐减脂 → 1200，触发 kcal_floor', () => {
+  const e = estimate(F({ age: 60, heightCm: 150, weightKg: 55, activity: 'sedentary', goal: 'lose' }));
+  assert.equal(e.restingKcal, 1026.5); assert.equal(e.activityFactor, 1.4); assert.ok(Math.abs(e.maintenanceKcal - 1437.1) < 1e-9);
+  assert.equal(e.bmiBand, 'overweight'); assert.equal(e.kcal, 1200); assert.deepEqual(e.safetyAdjustments, ['kcal_floor']);
+  assert.match(e.goalNote, /已按安全下限调整，实际缺口约 237 kcal\/天/);
+});
+test('v2 验收：BMI 24.49 减脂必须生成（男 30 岁 175 cm 75 kg）', () => {
+  const e = estimate({ ...INPUT, heightCm: 175, weightKg: 75, goal: 'lose' });
+  assert.equal(Math.round(e.bmi * 100) / 100, 24.49); assert.equal(e.bmiBand, 'overweight');
+  assert.equal(e.maintenanceKcal, 2718); assert.equal(e.kcal, 2220); assert.match(e.goalNote, /超重/);
+});
+test('v2 验收：BMI 24.0 增重不生成，文案按 WS/T 428—2013；BMI 23.9 增重 = TDEE+300', () => {
+  const at24 = assessHealth(F({ heightCm: 150, weightKg: 54, goal: 'gain' }));
+  assert.equal(54 / 1.5 ** 2, 24); assert.equal(at24.kind, 'unsupported');
+  assert.deepEqual(at24.reasons, ['按《成人体重判定》（WS/T 428—2013），BMI 达到 24.0 已属超重，本版本不生成增重热量盈余；建议选择健康维持，或咨询专业人员评估增肌方案。']);
+  const e = estimate(F({ heightCm: 150, weightKg: 53.775, goal: 'gain' }));
+  assert.equal(Math.round(e.bmi * 10) / 10, 23.9); assert.ok(e.bmi < 24);
+  assert.equal(e.kcal, Math.round((e.maintenanceKcal + 300) / 10) * 10);
+});
+test('v2：肥胖档文案另加咨询建议；BMI 投影保护记 bmi_floor；保护后无缺口提示维持', () => {
+  const obese = estimate(F({ age: 35, heightCm: 160, weightKg: 75, activity: 'sedentary', goal: 'lose' }));
+  assert.equal(obese.bmiBand, 'obese'); assert.equal(obese.kcal, 1590); assert.match(obese.goalNote, /肥胖/); assert.match(obese.goalNote, /建议同时咨询专业人员/);
+  const near = estimate(F({ heightCm: 160, weightKg: 47.9, activity: 'sedentary', goal: 'lose' }));
+  assert.deepEqual(near.safetyAdjustments, ['bmi_floor']); assert.equal(near.kcal, 1490);
+  assert.ok(47.9 + near.goalDeltaKcal * 28 / 7700 >= 18.5 * 1.6 ** 2); // 28 天投影不低于 BMI 18.5
+  assert.match(near.goalNote, /已按安全下限调整，实际缺口约 145 kcal\/天/);
+  const blocked = assessHealth(F({ heightCm: 160, weightKg: 47.5, goal: 'lose' }));
+  assert.equal(blocked.kind, 'unsupported'); assert.match(blocked.reasons[0]!, /建议选择健康维持/);
+  for (const r of [assessHealth({ ...INPUT, goal: 'lose' }), assessHealth(F({ age: 28, heightCm: 162, weightKg: 58, goal: 'lose' }))]) {
+    assert.ok(r.reasons.every((x) => !x.includes('BMI 小于 25')));
+  }
+});
+
+// ---- v1 历史计划兼容 ----
+/** 独立复刻 v1（0.9/1.1 系数）当时写入的 calculation_json，用于模拟升级前的真实存量数据。 */
+function v1Snapshot(input: HealthInput) {
+  const restingKcal = 10 * input.weightKg! + 6.25 * input.heightCm! - 5 * input.age! + (input.sex === 'male' ? 5 : -161);
+  const activityFactor = ACTIVITIES[input.activity!]; const maintenanceKcal = restingKcal * activityFactor;
+  const goalFactor = input.goal === 'lose' ? 0.9 : input.goal === 'gain' ? 1.1 : 1;
+  const kcal = Math.round(maintenanceKcal * goalFactor / 10) * 10; const r1 = (v: number) => Math.round(v * 10) / 10;
+  return { methodVersion: LEGACY_METHOD_VERSION_V1, input: { ...input }, restingKcal, activityFactor, maintenanceKcal, goalFactor,
+    kcal, protein: r1(kcal * 0.2 / 4), fat: r1(kcal * 0.3 / 9), carbs: r1(kcal * 0.5 / 4) };
+}
+async function seedV1(db: Awaited<ReturnType<typeof makeEnv>>['deps']['db'], input: HealthInput, at = NOW) {
+  const profile = await saveHealthProfile(db, input, null, at); const snap = v1Snapshot(input);
+  await db.runAsync(`INSERT INTO nutrition_plans(id,effective_at,confirmed_at,kcal_target,protein_g,fat_g,carbs_g,method_version,
+    profile_revision,input_json,calculation_json,version,previous_plan_id,created_at,confirmation_kind) VALUES('v1',?,?,?,?,?,?,?,?,?,?,1,NULL,?,'new')`,
+  [at, at, snap.kcal, snap.protein, snap.fat, snap.carbs, LEGACY_METHOD_VERSION_V1, profile.revision, JSON.stringify(input), JSON.stringify(snap), at]);
+  return { profile, snap };
+}
+const rowV1 = (db: Awaited<ReturnType<typeof makeEnv>>['deps']['db']) => db.getFirstAsync<Record<string, unknown>>("SELECT * FROM nutrition_plans WHERE id='v1'");
+test('v1 兼容：历史计划按旧快照读取，不重算、不报 corrupt、不改写数据库', () => envTest(async ({ deps }) => {
+  const lose = { ...INPUT, weightKg: 90, goal: 'lose' as const };
+  const { snap } = await seedV1(deps.db, lose); const before = await rowV1(deps.db);
+  const state = await loadPlanningState(deps.db, NOW + 1);
+  assert.equal(state.current?.id, 'v1');
+  const e = estimateFromPlan(state.current!);
+  assert.deepEqual(e, snap); assert.equal(e.goalFactor, 0.9); assert.equal(e.methodVersion, LEGACY_METHOD_VERSION_V1);
+  assert.notEqual(e.kcal, estimate(lose).kcal); // v2 结果不同，但旧目标保持原值
+  assert.equal((await loadDashboard(deps.db, NOW + 1, 480)).target?.kcal, snap.kcal);
+  assert.deepEqual(await rowV1(deps.db), before);
+}));
+test('v1 兼容：到期「保持原目标」可预览并确认，数值不变，仍标 v1，旧行不改写', () => envTest(async ({ deps }) => {
+  const { profile, snap } = await seedV1(deps.db, INPUT); const before = await rowV1(deps.db); const due = NOW + REVIEW_PERIOD_MS;
+  assert.equal((await loadPlanningState(deps.db, due)).review?.due, true);
+  const draft = await prepareNutritionPlan(deps.db, 'keep', profile.revision, due, 'keep');
+  assert.equal(draft.method_version, LEGACY_METHOD_VERSION_V1); assert.equal(draft.calculation_json, JSON.stringify(snap));
+  assert.deepEqual(estimateFromPlan(draft), snap);
+  const kept = await confirmNutritionPlan(deps.db, 'keep', due + 1);
+  assert.equal(kept.kcal_target, snap.kcal); assert.equal(kept.version, 2); assert.equal(kept.previous_plan_id, 'v1');
+  assert.equal((await loadDashboard(deps.db, due + 1, 480)).target?.kcal, snap.kcal);
+  assert.equal((await loadPlanningState(deps.db, due + 1)).review?.due, false);
+  assert.deepEqual(await rowV1(deps.db), before);
+}));
+test('v1 兼容：重新计算的新计划写 v2；v1 数值被篡改或版本未知仍判 corrupt', () => envTest(async ({ deps }) => {
+  const { profile } = await seedV1(deps.db, INPUT);
+  const next = await prepareNutritionPlan(deps.db, 'new', profile.revision, NOW + 1);
+  assert.equal(next.method_version, METHOD_VERSION); assert.equal(METHOD_VERSION, 'mifflin-pal-amdr-v2');
+  assert.equal(JSON.parse(next.calculation_json!).methodVersion, METHOD_VERSION);
+  assert.equal((await confirmNutritionPlan(deps.db, 'new', NOW + 2)).version, 2);
+  const v1 = (await deps.db.getFirstAsync<Parameters<typeof estimateFromPlan>[0]>("SELECT * FROM nutrition_plans WHERE id='v1'"))!;
+  assert.throws(() => estimateFromPlan({ ...v1, kcal_target: v1.kcal_target + 10 }), /corrupt/);
+  assert.throws(() => estimateFromPlan({ ...v1, calculation_json: '{"kcal":1}' }), /corrupt/);
+  assert.throws(() => estimateFromPlan({ ...v1, method_version: 'mifflin-pal-amdr-v0' }), /corrupt/);
+  assert.throws(() => estimateFromPlan({ ...v1, method_version: METHOD_VERSION }), /corrupt/);
+}));
+test('v1 兼容：v1 时 BMI 24–<25 的增重目标，v2 下不再允许「保持原目标」生成新盈余版本，但旧计划照常读取', () => envTest(async ({ deps }) => {
+  const gain = { ...INPUT, weightKg: 79, goal: 'gain' as const }; // 180 cm，BMI 24.38
+  const { profile, snap } = await seedV1(deps.db, gain);
+  assert.deepEqual(estimateFromPlan((await loadPlanningState(deps.db, NOW)).current!), snap);
+  await assert.rejects(prepareNutritionPlan(deps.db, 'keep', profile.revision, NOW + REVIEW_PERIOD_MS, 'keep'), /unsupported/);
 }));
