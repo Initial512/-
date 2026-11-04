@@ -21,7 +21,7 @@ describe('Orea bottom navigation', () => {
     function NavigationHarness() {
       const [state, dispatch] = useReducer(navReducer, initialNav());
       const route = currentRoute(state);
-      const active = route.name === 'aiInsights' ? 'records' : route.name;
+      const active = route.name as 'home' | 'records' | 'exercise' | 'me';
       return <>
         <Text accessibilityRole="header">当前页面：{route.name}</Text>
         <OreaTabs active={active as 'home' | 'records' | 'exercise' | 'me'} onPickSource={onPickSource}

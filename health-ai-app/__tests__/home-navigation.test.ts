@@ -89,7 +89,7 @@ test('来源选择不创建餐食、不调用AI；预览保存、费用授权与
   const app=read('App.tsx');const pick=app.slice(app.indexOf('  const pick ='),app.indexOf('  const save ='));
   assert.doesNotMatch(pick,/submitPhoto\(|runQueue\(|authorizeJobs\(/);
   assert.match(pick,/exif: false/);assert.match(app,/capturedAtUtc: null/);assert.match(app,/setPending\(next\)/);
-  assert.match(app,/onPickSource=\{\(source\) => pick\(source, route.name === 'records' \|\| route.name === 'aiInsights' \? 'records' : 'home'\)\}/);
+  assert.match(app,/onPickSource=\{\(source\) => pick\(source, route.name === 'records' \? 'records' : 'home'\)\}/);
   assert.match(app,/onLibrary=\{\(\) => \{ void pick\('library', 'records', true\)/);
   assert.match(app,/recognizeWithConsent: recognize \? true : undefined/);
   const draft=read('src/features/meals/MealCameraScreen.tsx');

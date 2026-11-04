@@ -1,6 +1,9 @@
 /**
  * 任务可见性片段：纯字符串构造，无任何 import，供仓储与状态同步共用。
  * 放在独立模块是为了避免 replacePhotoRepository ↔ mealRepository 的循环依赖。
+ *
+ * 这里是这两个片段的**唯一来源**：dashboardRepository / appendPhotoRepository /
+ * appendMealPhoto / replacePhotoRepository 都直接从这里引用，不要再经由其它仓储中转导出。
  */
 
 /**

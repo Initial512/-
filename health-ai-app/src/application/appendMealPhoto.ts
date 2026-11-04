@@ -3,7 +3,7 @@ import type { AppDeps } from './deps.ts';
 import type { SubmitPhotoInput } from './submitPhoto.ts';
 import { persistPhoto } from '../infrastructure/photos/photoStore.ts';
 import { APPEND_PREFIX, assertMealCanChangePhotos } from '../infrastructure/persistence/appendPhotoRepository.ts';
-import { officialPhoto } from '../infrastructure/persistence/replacePhotoRepository.ts';
+import { officialPhoto } from '../infrastructure/persistence/jobFilters.ts';
 import { PROMPT_VERSION } from '../infrastructure/deepseek/config.ts';
 
 type Result = { created: boolean; mealId: string; jobId: string };

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { previewFeaturesFor } from '../src/config/previewFeatures.ts';
 import { initialNav, navReducerWithPreview as navReducer } from '../src/app/navigation/stack.ts';
-import { calculateBmi } from '../src/features/weight/bmi.ts';
+import { calculateBmi } from '../src/domain/health/bmi.ts';
 import { MOCK_WEIGHT, buildWeightTrendData, weightSeriesStats } from '../src/features/preview/mockWeightData.ts';
 import type { PlanningState } from '../src/infrastructure/persistence/healthRepository.ts';
 

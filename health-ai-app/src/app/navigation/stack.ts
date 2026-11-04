@@ -13,7 +13,6 @@ export type Route =
   | { name: 'settings' }
   | { name: 'weightTrend' }
   | { name: 'aiKey' }
-  | { name: 'aiInsights' }
   | { name: 'health'; onboarding: boolean; step?: number }
   | { name: 'privacy' }
   | { name: 'internal' };

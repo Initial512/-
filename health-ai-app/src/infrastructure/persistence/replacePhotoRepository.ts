@@ -6,8 +6,6 @@ import { syncMealStatusFromJobs } from './mealStatusSync.ts';
 import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
 
-export { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
-
 export const REPLACE_PREFIX = 'replace_photo:v1:';
 export type ReplaceReview = { status: 'pending' | 'accepted' | 'discarded'; baseRevision: number; targetPhotoId: string; mode?: 'correction'; selectedIndices?: number[]; removedFoodIds?: string[] };
 export function replaceReview(json: string | null): ReplaceReview | null {

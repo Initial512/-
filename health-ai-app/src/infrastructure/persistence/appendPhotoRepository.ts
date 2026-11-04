@@ -1,6 +1,6 @@
 import { assertEditingAvailable } from '../../application/maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
-import { officialPhoto, retiredReplaceJob } from './replacePhotoRepository.ts';
+import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 import type { SqlDatabase } from './sqlDatabase.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
 

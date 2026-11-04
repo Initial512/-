@@ -88,6 +88,9 @@ const ME_ROUTES: Record<MeRow, Route | null> = {
   internal: null,
 };
 
+/** 带底部标签栏的路由；其余页面（详情、档案、设置等）全屏显示。 */
+const TAB_ROUTES: readonly string[] = ['home', 'records', 'exercise', 'me'];
+
 export default function App() {
   const [dataEpoch, setDataEpoch] = useState(0);
   if (isNativeTestBuild()) return <SafeAreaProvider><NativeTestScreen /></SafeAreaProvider>;
@@ -172,7 +175,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   useEffect(() => { optsRef.current = { jsonMode, timeoutSec }; }, [jsonMode, timeoutSec]);
 
   const today = deps ? computeStatisticsDate(deps.now(), deps.tzOffsetMin()) : null;
-  const recordsDate = route.name === 'records' ? route.date ?? today : route.name === 'aiInsights' ? today : null;
+  const recordsDate = route.name === 'records' ? route.date ?? today : null;
   const recordsData = useRecordsData(deps, {
     enabled: !!deps && !!recordsDate && !!today,
     date: recordsDate,
@@ -308,7 +311,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         // 只刷新当前可见页要用的数据。记录页由 RecordsDataController 自己读，若这里再 refresh()
         // 会把同一天的 dashboard 算两遍（首页快照 + 记录页数据），listRecordDates 也会重复。
         const name = currentRoute(navRef.current).name;
-        if (name === 'records' || name === 'aiInsights') void refreshRecordsAll();
+        if (name === 'records') void refreshRecordsAll();
         else void refresh(deps);
         setDetailEpoch((n) => n + 1);
       }
@@ -518,7 +521,6 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     case 'aiKey':
       screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
         onChanged={() => { void refresh(deps); }} onStartQueue={() => { void runQueue(deps, 'key_verified'); }} />; break;
-    case 'aiInsights':
     case 'records':
       screen = <RecordsScreen date={recordsDate ?? today ?? ''} today={today ?? ''} data={recordsData.date === recordsDate ? recordsData.data : null}
         loading={!recordsData.date || recordsData.date !== recordsDate || recordsData.loading} error={recordsData.date === recordsDate && recordsData.error} recordDates={recordsData.dates} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
@@ -597,7 +599,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         onAiKey={() => push({ name: 'aiKey' })} onRetake={() => {
           // 回到进入识别前的同一个拍摄页：按这页下面是记录页还是首页决定保存后的去向。
           const below = navRef.current.stack.at(-2)?.name;
-          void pick('camera', below === 'records' || below === 'aiInsights' ? 'records' : 'home', false, undefined, route.mealId);
+          void pick('camera', below === 'records' ? 'records' : 'home', false, undefined, route.mealId);
         }}
         onConfirmDelete={async () => {
           try { await deleteMeal(deps, route.mealId); setPhotoConsent(null); dispatch({ type: 'closeMeal', mealId: route.mealId }); await refresh(deps); return true; }
@@ -642,9 +644,9 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   return <BackProvider registry={registry}>
     <StatusBar style="dark" />
     <View style={{ flex: 1 }}>{screen}</View>
-    {(['home', 'records', 'aiInsights', 'exercise', 'me'] as string[]).includes(route.name) ? <OreaTabs active={(route.name === 'aiInsights' ? 'records' : route.name) as OreaTab}
+    {TAB_ROUTES.includes(route.name) ? <OreaTabs active={route.name as OreaTab}
       onSelect={(tab) => { const next: Route = tab === 'records' ? { name: 'records', date: null } : { name: tab }; dispatch({ type: 'reset', stack: tab === 'home' ? [next] : [{ name: 'home' }, next] }); }}
-      onPickSource={(source) => pick(source, route.name === 'records' || route.name === 'aiInsights' ? 'records' : 'home')} /> : null}
+      onPickSource={(source) => pick(source, route.name === 'records' ? 'records' : 'home')} /> : null}
     {homeCalendar && today ? <DatePickerSheet visible selected={resolveHomeDate(homeDate, today)} today={today}
       recordDates={new Set(homeRecordDates)}
       onClose={() => setHomeCalendar(false)} onPick={selectHomeDate} /> : null}

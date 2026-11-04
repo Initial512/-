@@ -375,4 +375,89 @@ return <>
 
 **为什么不做 run 级 Key 缓存**：`claimNextJob` / `reserveRequest` 的 `validate` 是「发送前 Key 仍是同一把」的最后一道闸，缓存会把这层保护换成最多 30 秒的时间窗，一旦用户中途换 Key 就可能用旧 Key 计费。本轮只删掉纯冗余的那一次读取，实际收益（每轮 -3 次解密）已经拿到，风险为零。
 
+## 附录三：第三批已实施（2026-11-04）
+
+`npm run verify` 全绿：typecheck ✔ / lint ✔ / node:test **454/454** ✔（+4）/ jest 169/169 ✔ / scan:secrets ✔。
+
+### P2-2 只读事务
+
+| 文件 | 改动 |
+|---|---|
+| `sqlDatabase.ts:18-31, 46-61` | `SqlDatabase` 增加 `readTransaction`；抽出 `runTransaction(begin)`，写事务用 `BEGIN IMMEDIATE`、只读事务用 `BEGIN DEFERRED`。接口注释明确「task 内不得写库」。 |
+| `dashboardRepository.ts:29` | `loadDashboard` 改用 `readTransaction`（三次查询在 DEFERRED 下拿到一致快照）。 |
+| `healthRepository.ts:45-50` | `loadPlanningState` 改用 `readTransaction`（纯查询，心跳每 30 秒会调一次）。 |
+
+`healthRepository` 里另外三个事务（建档/建草稿/确认目标）仍是写事务，未改动。
+
+### P2-5 软删除保留策略
+
+新增 `src/infrastructure/persistence/retention.ts`：
+
+- `purgeDeletedMealRemnants(db, now, opts)`：只回收**已删除餐食**的子行，顺序为 `job_request_attempts → food_items → ai_jobs → meal_photos`（受四个 `ON DELETE RESTRICT` 外键约束，反序会直接 `FOREIGN KEY constraint failed`）。
+- 三重闸门：`RETENTION_INTERVAL_MS`（7 天扫一次，记录在 `app_settings.meal_retention_last_run_v1`）、`DELETED_MEAL_RETENTION_MS`（删除满 24h 才回收，刚删完还在看的不要动）、`NOT EXISTS(job.state IN queued/processing/retry_wait)`（删除与领取几乎同时发生时不动它）。
+- 调用点：`startupRecovery`，`try/catch` 包住——维护动作失败绝不能阻断启动，下次冷启动再试。
+
+**边界说明（重要）**
+- `meals` 行**故意保留**：删除痕迹留给将来「恢复误删」，且它就是新装判断 `countMeals` 的依据；占空间的是 `ai_jobs.result_json` 和每次纠正复制的 `food_items`，那才是回收目标。
+- **正常餐食的历史一律不动**：`ai_jobs` / `food_items` 是识别与纠正的审计记录（含计费、图像来源），删掉会破坏「当前 revision 的食物来自哪张照片/哪次任务」的追溯。所以这不是「自动瘦身」，而是「只清理用户已经删掉的东西」。
+- 因此本项的收益是**有界**的：它防的是「用户删过很多餐」的场景，不会让长期正常使用者的 `ai_jobs` 停止增长。那部分要靠附录四的物化列/归档议程解决。
+
+### 测试
+
+| 文件 | 用例 |
+|---|---|
+| `__tests__/meal-retention.test.ts`（新增 4 条） | ① 超期删除的餐食子行全清、`meals` 行与其它餐食不动、请求审计只清已删除那一餐的；② 未满 24h 不动；③ 周期内第二次调用 `skipped`；④ 有在途任务时跳过、任务收敛后正常回收。 |
+| `__tests__/dashboard.test.ts:151` | 读失败桩从 `transaction` 改 `readTransaction`（保持「错误向上抛」的原意）。 |
+| `__tests__/local-recovery.test.ts:94-100` | 同上。 |
+| `__tests__/flows.test.ts:286` | `startupRecovery` 返回值新增 `purged` 字段，同步断言。 |
+
+> 环境备注：`npm test` 默认并发跑 20 个测试文件时，本机偶发 `ENOENT`/「module does not provide an export」这类加载期错误（同一份代码 `--test-concurrency=2` 连跑两轮均 454/454 通过）。这是执行环境的文件访问层在高压并发下失败，不是用例断言失败；如 CI 上也出现，可给脚本加 `--test-concurrency=2`。
+
+### 未做：物化列（建议单独立项）
+
+`retiredReplaceJob` 的逐行 `json_extract` 与 `activeResultJson` 的相关子查询，彻底解决需要迁移 v8 新增 `ai_jobs.is_retired` / `meals.active_result_json` 派生列，并改动 `completeJob`、`discardReplacement`、纠错任务创建三处写路径。一旦上线不可回退，建议与「食品营养数据库」同批排期，不要单独做。
+
+## 附录四：清理类已实施（2026-11-04）
+
+`npm run verify` 全绿：typecheck ✔ / lint ✔ / node:test 454/454 ✔ / jest 169/169 ✔ / scan:secrets ✔。
+
+### B-6 删除 `aiInsights` 死路由
+
+`aiInsights` 是记录页早期 IA 的别名，**没有任何生产代码 push 它**（只有测试在 push）。共改动 7 处：
+
+| 位置 | 改动 |
+|---|---|
+| `stack.ts:16` | 从 `Route` 联合类型删除 |
+| `App.tsx:175` | `recordsDate` 的三元去掉一个分支 |
+| `App.tsx:311` | 回前台分流只剩 `records` |
+| `App.tsx:521` | 删除 `case 'aiInsights':` 落空分支 |
+| `App.tsx:600` | 重拍的 `below` 判断简化 |
+| `App.tsx:645` / `647` | tab 栏判断简化，并顺手把内联数组提成模块常量 `TAB_ROUTES`（原报告 4.5 的微优化，每次渲染不再新建数组） |
+| `__tests__/ai-insights.test.ts` | 第二条用例改用 `records` 路由，保留「进入餐食/Key 并逐级返回」的覆盖；新增 `assert.doesNotMatch(app, /aiInsights/)` 防回流 |
+| `__tests__/home-navigation.test.ts:92`、`__tests__/ui/critical-components.test.tsx:24` | 同步去掉该分支 |
+
+### 4.3 删除 `features/weight/bmi.ts` 转发壳
+
+该文件只有一行 `export {...} from '../../domain/health/bmi.ts'`。三个消费者改为直连 domain：`WeightTrendScreen.tsx:1`、`preview/mockWeightData.ts:2`、`__tests__/weight-preview.test.ts:5`。文件已删除。
+
+### 4.2 `jobFilters` 成为唯一来源
+
+原先 `officialPhoto` / `retiredReplaceJob` 有两条获取路径（直连 jobFilters、经 replacePhotoRepository 中转）。现在四处全部直连：
+
+- `dashboardRepository.ts:1`、`appendPhotoRepository.ts:3`、`application/appendMealPhoto.ts:6` 改为 `jobFilters.ts`；
+- 删除 `replacePhotoRepository.ts` 的 `export { officialPhoto, retiredReplaceJob } from './jobFilters.ts'` 中转行；
+- `jobFilters.ts` 头部注释补上「这里是唯一来源，不要再经其它仓储中转」。
+
+改完后 `replacePhotoRepository` 只剩自己的 API（`pendingReplace` / `resolveReplace` / `REPLACE_PREFIX` / `replaceReview` / `validReplaceTarget` / `discardReplacement`），依赖方向变为单向。
+
+### 仍未处理
+
+| 项 | 原因 |
+|---|---|
+| 移除 `@react-native-community/datetimepicker` | `src` 零 import，但它是 `app.json` 的 config plugin，删除需重新 prebuild 并回归原生构建，不能在当前环境验证 |
+| 28 个「只在本文件使用」的 `export` | 纯声明式清理，无运行时收益；一次改 28 个文件会让这次 diff 失焦，建议单独提一个 `chore:` 提交 |
+| `ME_ROUTES.internal = null` | 由 `Record<MeRow, Route \| null>` 的类型护栏要求，删除会编译报错；它不可达但有文档价值 |
+
+
+
 

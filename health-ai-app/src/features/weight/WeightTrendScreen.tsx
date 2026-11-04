@@ -1,4 +1,4 @@
-import { BMI_BANDS, classifyBmi, bmiPosition } from './bmi.ts';
+import { BMI_BANDS, classifyBmi, bmiPosition } from '../../domain/health/bmi.ts';
 import { formatWeightKg, roundWeightKg } from '../../domain/health/bodyMeasurement.ts';
 import { useId, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';

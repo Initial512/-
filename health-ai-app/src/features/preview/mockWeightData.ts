@@ -1,5 +1,5 @@
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
-import { calculateBmi } from '../weight/bmi.ts';
+import { calculateBmi } from '../../domain/health/bmi.ts';
 export type WeightPeriod = 'day' | 'week' | 'month';
 export interface WeightPoint { label: string; kg: number }
 export interface WeightSeries { title: string; comparison: string; points: readonly WeightPoint[] }
