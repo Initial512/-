@@ -199,8 +199,12 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     <Icon name="chevron" color={opts.danger ? colors.error : colors.ink} />
   </Pressable>;
   const retake = suggestsRetake(view) && !processing && canRetake;
+  // 详情页与结果页同一规则：识别出食物才给「添加照片」；没有食物时只在 canRetake 时给「重新拍摄」，否则只给返回，不暗示还能补救。
+  const detailAction = hasFoods ? 'append' : canRetake ? 'retake' : 'back';
   const primary = presentation === 'detail'
-    ? { icon: 'camera' as const, label: '添加照片', text: '添加照片', run: startAppend }
+    ? detailAction === 'append' ? { icon: 'camera' as const, label: '添加照片', text: '添加照片', run: startAppend }
+      : detailAction === 'retake' ? { icon: 'camera' as const, label: '重新拍摄', text: '重新拍摄', run: startRetake }
+        : { icon: 'back' as const, label: '返回上一页', text: '返回', run: onBack }
     : !failed && action === 'retry'
     ? { icon: 'retry' as const, label: '继续识别这份餐食', text: '继续识别', run: () => setConfirm('retry') }
     : failed && (action !== 'retake' || canRetake)
@@ -218,7 +222,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     <Text accessibilityRole="header" style={[s.pageTitle, { color: colors.ink }]}>{presentation === 'result' ? '识别结果' : '餐食详情'}</Text>
     <SurfaceIconButton icon="more" label="餐食更多操作" opensOverlay onPress={() => setMenu(true)} />
   </View>;
-  const primaryDisabled = presentation === 'detail' ? appendDisabled : busy || (failed && action === 'retry' && running);
+  const primaryDisabled = presentation === 'detail' ? detailAction === 'append' ? appendDisabled : detailAction === 'retake' && busy : busy || (failed && action === 'retry' && running);
   return <View style={{ flex: 1, backgroundColor: colors.background }}>
     {presentation === 'detail' ? header : null}
     <ScrollView testID="meal-content" style={{ flex: 1 }} importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingTop: presentation === 'detail' ? 0 : inset.top + 12, minHeight: presentation === 'detail' ? undefined : height, paddingBottom: inset.bottom + 16 }} keyboardShouldPersistTaps="handled">
@@ -344,7 +348,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {presentation === 'result' && onAppend && !missing && hasFoods ? <View testID="result-append-row" style={s.actions}>
           <PillButton icon="camera" label="添加照片" onPress={startAppend} style={s.actionButton} />
         </View> : null}
-        {presentation === 'detail' && (changeBlock || photoCount >= 5) ? <Text style={[note, s.center]}>{changeBlock ?? '每餐最多 5 张照片'}</Text> : null}
+        {presentation === 'detail' && hasFoods && (changeBlock || photoCount >= 5) ? <Text style={[note, s.center]}>{changeBlock ?? '每餐最多 5 张照片'}</Text> : null}
         {failed && action === 'retry' ? <Text style={[note, s.center]}>重试可能产生调用费用</Text> : null}
       </Card>
     </ScrollView>

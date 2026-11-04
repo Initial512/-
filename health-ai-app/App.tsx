@@ -61,7 +61,7 @@ import { MealResultScreen } from './src/features/meals/MealResultScreen.tsx';
 import { AiKeyScreen } from './src/features/me/AiKeyScreen.tsx';
 import { SettingsScreen } from './src/features/me/SettingsScreen.tsx';
 import { MeScreen, PrivacyScreen, WelcomeScreen } from './src/features/me/StaticScreens.tsx';
-import { backfillCapturedAt, clampBackfillDate, selectableMinDate } from './src/features/records/albumBackfill.ts';
+import { backfillCapturedAt, clampBackfillDate, retakePlacement, selectableMinDate } from './src/features/records/albumBackfill.ts';
 import { DatePickerSheet, RecordsScreen } from './src/features/records/RecordsScreen.tsx';
 import { useRecordsData } from './src/features/records/useRecordsData.ts';
 import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
@@ -387,7 +387,11 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
         return;
       }
-      const results = await Promise.all(Array.from({ length: times }, () => submitPhoto(deps, { ...selected.input, recognizeWithConsent: recognize ? true : undefined })));
+      // 重新拍摄：新记录沿用被替代记录的统计日和餐次（含补记到历史日期的记录），与相册补记一样通过 capturedAtUtc 写入。
+      const retakeOld = selected.retakeOf ? await findMealRecord(deps.db, selected.retakeOf) : null;
+      const placement = retakeOld ? retakePlacement(retakeOld, deps.tzOffsetMin()) : null;
+      const input = placement ? { ...selected.input, capturedAtUtc: placement.capturedAtUtc } : selected.input;
+      const results = await Promise.all(Array.from({ length: times }, () => submitPhoto(deps, { ...input, recognizeWithConsent: recognize ? true : undefined })));
       if (results.some((result) => result.created)) void refreshRecordsAfterMealChange();
       const first = results[0];
       if (selected.from === 'internal') {
@@ -397,13 +401,22 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
           // 新照片已按正常流程建成新记录，再用普通删除（软删除）移除被重拍的未识别记录。
           const retaken = selected.retakeOf;
           cameraRetakeOf.current = undefined;
-          try { if (first.created && await canDiscardForRetake(deps.db, retaken)) await deleteMeal(deps, retaken); }
+          let placed = true;
+          if (first.created && placement?.mealType) {
+            try { await setMealType(deps.db, first.mealId, placement.mealType, deps.now()); }
+            catch { placed = false; logger.warn('meal.retake_slot_failed', {}); }
+          }
+          // 餐次没能沿用时保留旧记录，不让这一餐从原餐次消失。
+          try { if (placed && first.created && await canDiscardForRetake(deps.db, retaken)) await deleteMeal(deps, retaken); }
           catch { logger.warn('meal.retake_discard_failed', {}); }
           if (photoConsentRef.current?.mealId === retaken) setPhotoConsent(null);
           dispatch({ type: 'closeMeal', mealId: retaken });
         }
         setResultMealId(first.mealId);
-        if (selected.from === 'records' && selected.source === 'camera') {
+        if (selected.from === 'records' && placement) {
+          // 重拍的记录留在原日期，饮食页停在那一天。
+          dispatch({ type: 'replaceTop', route: { name: 'records', date: computeStatisticsDate(placement.capturedAtUtc, deps.tzOffsetMin()) } });
+        } else if (selected.from === 'records' && selected.source === 'camera') {
           const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
           dispatch({ type: 'replaceTop', route: { name: 'records', date: currentDay } });
           if (recordsDate && recordsDate !== currentDay) Alert.alert('已记录到今天', '拍照餐食按当前时间记录，饮食页已切换到今天。');

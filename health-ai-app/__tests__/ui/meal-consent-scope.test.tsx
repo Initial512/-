@@ -13,6 +13,10 @@ import { createAppDeps } from '../../src/bootstrap/composition.ts';
 import { runPendingJobs } from '../../src/application/jobRunner.ts';
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
 import { makeEnv, TEST_KEY, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
+import { backfillCapturedAt } from '../../src/features/records/albumBackfill.ts';
+import { periodOf } from '../../src/features/records/recordsModel.ts';
+import { formatClock } from '../../src/domain/time/display.ts';
+import { loadDashboard } from '../../src/infrastructure/persistence/dashboardRepository.ts';
 
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('../../src/features/records/RecordsScreen.tsx', () => ({ ...jest.requireActual<object>('../../src/features/records/RecordsScreen.tsx'), RecordsScreen: jest.fn(() => null) }));
@@ -248,5 +252,82 @@ test('重新拍摄 keeps the old record when it is no longer an unrecognized sin
   await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
   expect((await mealRow(mealA))!.deleted_at).toBeNull();
   expect(await livePhotos(mealA)).toBe(1);
+  expect(env.calls).toHaveLength(0);
+});
+
+const placement = (id: string) => env.deps.db.getFirstAsync<{ id: string; captured_at_utc: number; local_tz_offset_min: number; statistics_date: string; meal_type: string | null; deleted_at: number | null }>(
+  'SELECT id, captured_at_utc, local_tz_offset_min, statistics_date, meal_type, deleted_at FROM meals WHERE id=?', [id]);
+const slotOf = (row: { captured_at_utc: number; local_tz_offset_min: number; meal_type: string | null }) => periodOf(row.meal_type, formatClock(row.captured_at_utc, row.local_tz_offset_min));
+
+test('重新拍摄 a backfilled historical record keeps its date and slot, soft-deletes it, and records stays on that day', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  // Same fields the album backfill writes: representative captured time on the chosen day.
+  await env.deps.db.runAsync("UPDATE meals SET captured_at_utc=?, statistics_date='2026-10-20' WHERE id=?", [backfillCapturedAt('2026-10-20', '晚餐', 480), mealA]);
+  env.clock.t += 3 * 3600_000; // shooting now (today, afternoon) must not decide the date or slot
+  await render(<App />);
+  await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
+  await act(async () => home().onRecords());
+  const records = () => jest.mocked(RecordsScreen).mock.calls.at(-1)![0];
+  await act(async () => records().onSelectDate('2026-10-20'));
+  await act(async () => records().onOpenMeal(mealA));
+  await waitFor(() => expect(detail().record?.meal_id).toBe(mealA));
+  await act(async () => detail().onRetake());
+  await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
+  await act(async () => camera().onRecognize());
+  await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
+  const created = (await placement(detail().record!.meal_id))!;
+  expect(created.statistics_date).toBe('2026-10-20');
+  expect(slotOf(created)).toBe('晚餐');
+  expect(detail().record!.statistics_date).toBe('2026-10-20');
+  expect((await placement(mealA))!.deleted_at).not.toBeNull();
+  expect(alert).not.toHaveBeenCalledWith('已记录到今天', expect.any(String));
+  // Records day list and calendar dots read statistics_date: the new meal is on 2026-10-20 only.
+  expect(await mealRepository.listRecordDates(env.deps.db, '2026-10-01', '2026-10-31')).toEqual(['2026-10-20', '2026-10-26']);
+  const day = await loadDashboard(env.deps.db, env.deps.now(), 480, '2026-10-20');
+  expect(day.meals.map(m => m.id)).toEqual([created.id]);
+  expect(periodOf(day.meals[0]!.mealType, formatClock(day.meals[0]!.capturedAt, day.meals[0]!.tzOffset))).toBe('晚餐');
+  expect((await loadDashboard(env.deps.db, env.deps.now(), 480, '2026-10-26')).meals.map(m => m.id)).toEqual([mealB]);
+  await act(async () => detail().onBack());
+  expect(records().date).toBe('2026-10-20');
+  expect(env.calls).toHaveLength(0);
+  alert.mockRestore();
+});
+
+test('重新拍摄 a record from today keeps its date and the slot the user picked, not the retake time', async () => {
+  await mealRepository.setMealType(env.deps.db, mealA, '加餐', env.clock.t);
+  const before = (await placement(mealA))!;
+  expect(slotOf({ ...before, meal_type: null })).toBe('午餐');
+  env.clock.t += 6 * 3600_000; // 18:30 would be 晚餐 if the retake time decided the slot
+  await render(<App />);
+  await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
+  await open(mealA);
+  await act(async () => detail().onRetake());
+  await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
+  await act(async () => camera().onRecognize());
+  await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
+  const created = (await placement(detail().record!.meal_id))!;
+  expect(created.statistics_date).toBe(before.statistics_date);
+  expect(created.captured_at_utc).toBe(before.captured_at_utc);
+  expect(slotOf(created)).toBe('加餐');
+  expect((await placement(mealA))!.deleted_at).not.toBeNull();
+  expect(env.calls).toHaveLength(0);
+});
+
+test('重新拍摄 cancelled at review or camera keeps the old historical record and creates nothing', async () => {
+  await env.deps.db.runAsync("UPDATE meals SET captured_at_utc=?, statistics_date='2026-10-20' WHERE id=?", [backfillCapturedAt('2026-10-20', '午餐', 480), mealA]);
+  await render(<App />);
+  await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
+  await open(mealA);
+  await act(async () => detail().onRetake());
+  await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
+  expect(camera().stage).toBe('review');
+  await act(async () => camera().onCancelReview());
+  await act(async () => camera().onClose());
+  const kept = (await placement(mealA))!;
+  expect(kept.deleted_at).toBeNull();
+  expect(kept.statistics_date).toBe('2026-10-20');
+  expect(await livePhotos(mealA)).toBe(1);
+  expect(await env.deps.db.getFirstAsync<{ n: number }>('SELECT count(*) n FROM meals')).toEqual({ n: 2 });
+  expect(detail().record?.meal_id).toBe(mealA);
   expect(env.calls).toHaveLength(0);
 });

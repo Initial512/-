@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BACKFILL_TIMES, backfillCapturedAt, clampBackfillDate, earliestUseDate, type BackfillSlot } from '../src/features/records/albumBackfill.ts';
-import { mealPeriod } from '../src/features/records/recordsModel.ts';
+import { BACKFILL_TIMES, backfillCapturedAt, clampBackfillDate, earliestUseDate, retakePlacement, type BackfillSlot } from '../src/features/records/albumBackfill.ts';
+import { mealPeriod, periodOf } from '../src/features/records/recordsModel.ts';
 import { formatClock } from '../src/domain/time/display.ts';
 import { computeStatisticsDate } from '../src/domain/time/statisticsDate.ts';
 import { createRecordsDataController } from '../src/features/records/recordsDataController.ts';
@@ -44,4 +44,19 @@ test('submitPhoto persists the selected past day and local meal slot before reco
     assert.deepEqual(controller.getSnapshot().dates, ['2024-02-29'], 'records includes meals older than 400 days');
     controller.dispose();
   } finally { await env.cleanup(); }
+});
+
+test('retake placement keeps the replaced record statistics day and slot', () => {
+  const at = backfillCapturedAt('2026-10-20', '晚餐', 480);
+  // 同一时区：直接沿用原时刻；时刻本身就能推出餐次时不额外写 meal_type。
+  assert.deepEqual(retakePlacement({ captured_at_utc: at, local_tz_offset_min: 480, statistics_date: '2026-10-20', meal_type: null }, 480), { capturedAtUtc: at, mealType: null });
+  // 手动改过餐次：时刻不变，餐次通过 setMealType 沿用。
+  assert.deepEqual(retakePlacement({ captured_at_utc: at, local_tz_offset_min: 480, statistics_date: '2026-10-20', meal_type: '加餐' }, 480), { capturedAtUtc: at, mealType: '加餐' });
+  // 时区变化后原时刻会落到别的统计日：改用补记代表时间，统计日与餐次仍与原记录一致。
+  const late = backfillCapturedAt('2026-10-20', '晚餐', 480) + 5 * 3600_000; // 本地 23:30
+  for (const offset of [-420, 840]) {
+    const placed = retakePlacement({ captured_at_utc: late, local_tz_offset_min: 480, statistics_date: '2026-10-20', meal_type: null }, offset);
+    assert.equal(computeStatisticsDate(placed.capturedAtUtc, offset), '2026-10-20');
+    assert.equal(periodOf(placed.mealType, formatClock(placed.capturedAtUtc, offset)), '加餐');
+  }
 });

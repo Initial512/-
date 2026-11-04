@@ -342,7 +342,6 @@ test.each([
   { pendingAppend: { jobId: 'pending', foods: [] } },
   { replacement: { review: { status: 'pending' as const, mode: 'correction' as const, baseRevision: 1, targetPhotoId: 'current' }, oldFoods: [], policy: { defaultRemovedIds: [] }, jobId: 'new', path: 'photos/new.jpg', uri: 'file:///new.jpg', state: 'queued', error: null, foods: null } },
   { photoCount: 5 },
-  { meal: null, record: null },
 ])('detail append button is disabled during unsafe states %o', async overrides => {
   const onAppend = jest.fn();
   await render(<Providers><MealResultScreen {...props({ presentation: 'detail', onAppend, ...overrides })} /></Providers>);
@@ -544,5 +543,57 @@ test.each([
   await render(<Providers><MealResultScreen {...p} /></Providers>);
   expect(screen.queryByRole('button', { name: '重新拍摄' })).toBeNull();
   expect(screen.queryByRole('button', { name: /换这张/ })).toBeNull();
+  expect(p.onRetake).not.toHaveBeenCalled();
+});
+
+const unrecognizedDetail = (overrides: Partial<ComponentProps<typeof MealResultScreen>> = {}) =>
+  props({ presentation: 'detail', meal: null, record: { ...record, meal_status: 'completed', job_state: 'completed' }, onAppend: jest.fn(), ...overrides });
+
+test('detail without foods has no 添加照片, only 重新拍摄 which behaves like the result page', async () => {
+  const p = unrecognizedDetail();
+  await render(<Providers><MealResultScreen {...p} /></Providers>);
+  expect(screen.queryByRole('button', { name: '添加照片' })).toBeNull();
+  expect(screen.queryByText('添加照片')).toBeNull();
+  const primary = screen.getByTestId('result-action');
+  expect(primary.props.accessibilityLabel).toBe('重新拍摄');
+  expect(primary).not.toBeDisabled();
+  await fireEvent.press(primary);
+  expect(p.onRetake).toHaveBeenCalledTimes(1);
+  expect(p.onRetake).toHaveBeenCalledWith();
+  expect(screen.queryByRole('button', { name: '拍照添加' })).toBeNull();
+  expect(p.onAppend).not.toHaveBeenCalled();
+  expect(p.onComplete).not.toHaveBeenCalled();
+});
+
+test.each([
+  { photoCount: 2 },
+  { record: { ...record, meal_status: 'queued', job_state: 'queued' as const } },
+  { record: null },
+])('detail without foods and without canRetake only offers 返回 %o', async overrides => {
+  const p = unrecognizedDetail(overrides);
+  await render(<Providers><MealResultScreen {...p} /></Providers>);
+  expect(screen.queryByRole('button', { name: '添加照片' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '重新拍摄' })).toBeNull();
+  expect(screen.queryByText(/添加照片/)).toBeNull();
+  const primary = screen.getByTestId('result-action');
+  expect(primary.props.accessibilityLabel).toBe('返回上一页');
+  await fireEvent.press(primary);
+  expect(p.onBack).toHaveBeenCalledTimes(1);
+  expect(p.onRetake).not.toHaveBeenCalled();
+  expect(p.onAppend).not.toHaveBeenCalled();
+  expect(p.onComplete).not.toHaveBeenCalled();
+});
+
+test.each([
+  { meal },
+  { meal: null, record: { ...record, snapshot_foods_json: JSON.stringify([{ display_name: '米饭', kcal: 100 }]) } },
+])('detail with recognized foods still offers 添加照片 %#', async overrides => {
+  const p = props({ presentation: 'detail', onAppend: jest.fn(), ...overrides });
+  await render(<Providers><MealResultScreen {...p} /></Providers>);
+  const primary = screen.getByTestId('result-action');
+  expect(primary.props.accessibilityLabel).toBe('添加照片');
+  expect(screen.queryByRole('button', { name: '重新拍摄' })).toBeNull();
+  await fireEvent.press(primary);
+  expect(screen.getByRole('button', { name: '拍照添加' })).toBeTruthy();
   expect(p.onRetake).not.toHaveBeenCalled();
 });
