@@ -1,0 +1,26 @@
+/**
+ * 列表 / 详情 / 首页共用的取数片段。抽成函数只为消除三份手抄 SQL 的分叉；
+ * 输出文本与原先逐字一致（除下方注明的 ORDER BY 修正）。
+ */
+
+/**
+ * 取「这一餐当前有效的结果快照」的 result_json。
+ *
+ * 修正（SQLite ≥3.51 起严格执行）：子查询的 ORDER BY 里不能出现最外层别名
+ * （`m.id` / `m.revision`），否则报 `no such column: m.id`；WHERE 里则可以。
+ * 因此判断「当前 revision 是否有有效食物」时改用 old.meal_id + 标量子查询取 revision，
+ * 语义等价（WHERE 已限定 old.meal_id = 外层餐食 id），且在任意 SQLite 版本都能解析。
+ */
+export function activeResultJson(mealAlias: string): string {
+  return `(SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=${mealAlias}.id AND old.state='completed' AND old.result_json IS NOT NULL
+              AND (old.idempotency_key NOT LIKE 'replace_photo:v1:%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.replace_review.status')='accepted')
+              AND (old.idempotency_key NOT LIKE 'append_photo:v1:%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.append_review.status')='accepted')
+              ORDER BY CASE WHEN EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=old.meal_id AND f.meal_revision=(SELECT rm.revision FROM meals rm WHERE rm.id=old.meal_id) AND f.status='active')
+                AND CASE WHEN json_valid(old.result_json) THEN (json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.unreliable_image')=1 OR json_array_length(old.result_json,'$.food_items')=0) ELSE 1 END THEN 1 ELSE 0 END,old.updated_at DESC,old.id DESC LIMIT 1)`;
+}
+
+/** 当前 revision 的有效食物名称 + 热量，供记录行显示用。 */
+export function snapshotFoodsJson(mealAlias: string): string {
+  return `(SELECT json_group_array(json_object('display_name',f.display_name,'kcal',f.kcal_est)) FROM food_items f
+              WHERE f.meal_id=${mealAlias}.id AND f.meal_revision=${mealAlias}.revision AND f.status='active')`;
+}

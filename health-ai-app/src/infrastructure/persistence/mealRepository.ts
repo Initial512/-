@@ -1,12 +1,15 @@
 import { assertEditingAvailable } from '../../application/maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { jsonObject } from '../../domain/meals/foodAttribution.ts';
-import { REPLACE_PREFIX, officialPhoto, replaceReview, retiredReplaceJob, validReplaceTarget, discardReplacement } from './replacePhotoRepository.ts';
+import { REPLACE_PREFIX, replaceReview, validReplaceTarget, discardReplacement } from './replacePhotoRepository.ts';
+import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
+import { syncMealStatusFromJobs } from './mealStatusSync.ts';
+import { activeResultJson, snapshotFoodsJson } from './sqlFragments.ts';
 /**
  * Meal / MealPhoto / AIJob 的持久化操作。所有关联写入都在单一事务内完成。
  */
 import type { ErrorClass, FailureDecision, JobState } from '../../domain/jobs/jobPolicy.ts';
-import { MAX_ATTEMPTS } from '../../domain/jobs/jobPolicy.ts';
+import { MAX_ATTEMPTS, PROCESSING_LEASE_MS } from '../../domain/jobs/jobPolicy.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
 import { computeMealDateEdit, type MealDateEditInput } from '../../domain/time/mealDateEdit.ts';
 import { formatClock } from '../../domain/time/display.ts';
@@ -100,11 +103,18 @@ export interface ClaimedJob {
   isAppend?: boolean;
 }
 
-/** 原子领取一个到期任务：queued/retry_wait → processing，attempts+1 */
+/**
+ * 原子领取一个到期任务：queued/retry_wait → processing，attempts+1
+ *
+ * `validate` 在事务**之前**执行：它要读 SecureStore 与原生网络状态，放进 BEGIN IMMEDIATE
+ * 会让整个本地读写（包括首页渲染要的查询）排队等它几十毫秒。
+ * 原子性不依赖它：事务内的 WHERE 已覆盖 online 标记、consent.key_instance_id、暂停标记、
+ * 餐食未删除、租约与 next_attempt_at；UPDATE 还要求 `changes === 1`，所以并发领取仍然只有一个成功。
+ */
 export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId = '', online = false, validate?: () => Promise<boolean>, promptVersion?: string): Promise<ClaimedJob | null> {
+  if (validate && !(await validate())) return null;
   let claimed: ClaimedJob | null = null;
   await db.transaction(async (txn) => {
-    if (validate && !(await validate())) return;
     const row = await txn.getFirstAsync<{
       id: string;
       meal_id: string;
@@ -138,7 +148,7 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
       [now, promptVersion ?? null, now, row.id],
     );
     if (upd.changes !== 1) return;
-    await syncMealStatusFromJobs(txn, now, row.meal_id);
+    await syncMealStatusFromJobs(txn, now, [row.meal_id]);
     claimed = {
       jobId: row.id,
       mealId: row.meal_id,
@@ -158,17 +168,19 @@ export async function authorizeJobs(db: SqlDatabase, jobIds: string[], keyInstan
   if (!keyInstanceId || !Number.isInteger(allowedRequests) || allowedRequests < 1 || allowedRequests > 3) throw new Error('授权参数无效');
   const ids = [...new Set(jobIds)];
   let count = 0;
+  const affected = new Set<string>();
   await db.transaction(async (txn) => {
     for (const id of ids) {
-      const row = await txn.getFirstAsync<{ id: string }>(`SELECT j.id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id
+      const row = await txn.getFirstAsync<{ id: string; meal_id: string }>(`SELECT j.id, j.meal_id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id
         JOIN meal_photos p ON p.id=j.photo_id WHERE j.id=? AND j.state IN ('queued','retry_wait','failed_final')
         AND m.deleted_at IS NULL AND p.status='local_saved' AND NOT ${retiredReplaceJob('j')}`, [id]);
       if (!row) throw new Error('任务已变化，请重新确认');
+      affected.add(row.meal_id);
       await grantJobConsent(txn, id, keyInstanceId, now, source, allowedRequests);
       await txn.runAsync(`UPDATE ai_jobs SET state='queued', attempts=0, next_attempt_at=?, locked_at=NULL, updated_at=? WHERE id=?`, [now, now, id]);
       count += 1;
     }
-    await syncMealStatusFromJobs(txn, now);
+    await syncMealStatusFromJobs(txn, now, [...affected]);
   });
   return count;
 }
@@ -241,42 +253,58 @@ export async function reserveRequest(db: SqlDatabase, jobId: string, instance: s
 
 export async function markDeliveryUncertain(db: SqlDatabase, jobId: string, now: number, errorClass: ErrorClass = 'unknown'): Promise<void> {
   await db.transaction(async (txn) => {
+    const job = await txn.getFirstAsync<{ meal_id: string }>('SELECT meal_id FROM ai_jobs WHERE id=?', [jobId]);
     await txn.runAsync(`UPDATE job_request_attempts SET outcome='delivery_uncertain', finished_at=? WHERE job_id=? AND outcome='reserved'`, [now, jobId]);
     await txn.runAsync(`UPDATE job_cost_consents SET state='delivery_uncertain' WHERE job_id=?`, [jobId]);
     await txn.runAsync(`UPDATE ai_jobs SET state='queued', locked_at=NULL, last_error_class=?, last_error_message='请求可能已送达，请确认后继续', updated_at=? WHERE id=? AND state='processing'`, [errorClass, now, jobId]);
-    await syncMealStatusFromJobs(txn, now);
+    if (job) await syncMealStatusFromJobs(txn, now, [job.meal_id]);
   });
+}
+
+/** 退回一次「已预留但确定未发送」的请求额度；返回是否真的退回过。 */
+export async function releaseReservedRequest(txn: Pick<SqlDatabase, 'runAsync'>, jobId: string, now: number): Promise<boolean> {
+  const released = await txn.runAsync(
+    `UPDATE job_request_attempts SET outcome='not_sent', finished_at=? WHERE job_id=? AND outcome='reserved'`,
+    [now, jobId],
+  );
+  if (!released.changes) return false;
+  await txn.runAsync(`UPDATE job_cost_consents SET remaining_requests=MIN(allowed_requests,remaining_requests+1)
+    WHERE job_id=? AND state='granted'`, [jobId]);
+  return true;
 }
 
 /** 本地 transport 在 fetch 前明确阻止请求：退回预留额度并停止任务，禁止自动重发。 */
 export async function markRequestNotSent(db: SqlDatabase, jobId: string, now: number, message: string): Promise<void> {
   await db.transaction(async (txn) => {
-    const job = await txn.getFirstAsync<{ id: string }>(`SELECT id FROM ai_jobs WHERE id=? AND state='processing'`, [jobId]);
+    const job = await txn.getFirstAsync<{ id: string; meal_id: string }>(`SELECT id, meal_id FROM ai_jobs WHERE id=? AND state='processing'`, [jobId]);
     if (!job) return;
-    const released = await txn.runAsync(
-      `UPDATE job_request_attempts SET outcome='not_sent', finished_at=? WHERE job_id=? AND outcome='reserved'`,
-      [now, jobId],
-    );
-    if (released.changes) {
-      await txn.runAsync(`UPDATE job_cost_consents SET remaining_requests=MIN(allowed_requests,remaining_requests+1)
-        WHERE job_id=? AND state='granted'`, [jobId]);
+    if (await releaseReservedRequest(txn, jobId, now)) {
       await txn.runAsync(`UPDATE ai_jobs SET attempts=MAX(0,attempts-1) WHERE id=? AND state='processing'`, [jobId]);
     }
     await txn.runAsync(`UPDATE ai_jobs SET state='failed_final', locked_at=NULL, next_attempt_at=NULL,
       last_error_class='transport_blocked', last_error_message=?, updated_at=? WHERE id=? AND state='processing'`,
     [message, now, jobId]);
-    await syncMealStatusFromJobs(txn, now);
+    await syncMealStatusFromJobs(txn, now, [job.meal_id]);
   });
 }
 
 /**
  * 恢复被中断的 processing 任务（进程被杀/卡死）。请求可能已发出并计费，
  * 因此已计入的 attempts 不回退；已达上限的直接 failed_final。
+ *
+ * sweepAllMeals：仅冷启动传 true。旧版本会在每次同步时顺带修复「升级前遗留的餐食状态」，
+ * 这个全表修复只在启动做一次；队列心跳（每 30s）只同步真正受影响的餐食，没有则完全不写库。
  */
-export async function recoverInterruptedJobs(db: SqlDatabase, now: number, olderThanMs: number): Promise<number> {
+export async function recoverInterruptedJobs(db: SqlDatabase, now: number, olderThanMs: number, sweepAllMeals = false): Promise<number> {
+  const cutoff = now - olderThanMs;
+  // 只读预检：没有超过租约仍停在 processing 的任务时直接返回，不开写事务、不写任何行。
+  // 受影响餐食必须在 UPDATE 之前取：更新后这些行就不再满足 state='processing'。
+  const stale = await db.getAllAsync<{ meal_id: string }>(
+    `SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked_at<=?`, [cutoff]);
+  if (!stale.length && !sweepAllMeals) return 0;
+  const mealIds = stale.map((row) => row.meal_id);
   let recovered = 0;
   await db.transaction(async (txn) => {
-    const cutoff = now - olderThanMs;
     await txn.runAsync(`UPDATE job_cost_consents SET state='delivery_uncertain' WHERE job_id IN
       (SELECT j.id FROM ai_jobs j JOIN job_request_attempts a ON a.job_id=j.id WHERE j.state='processing' AND j.locked_at<=? AND a.outcome='reserved')`, [cutoff]);
     await txn.runAsync(`UPDATE job_request_attempts SET outcome='delivery_uncertain', finished_at=? WHERE outcome='reserved' AND job_id IN
@@ -292,29 +320,11 @@ export async function recoverInterruptedJobs(db: SqlDatabase, now: number, older
         WHERE state = 'processing' AND locked_at <= ?`,
       [now, now, cutoff],
     );
-    await syncMealStatusFromJobs(txn, now);
     recovered = exhausted.changes + requeued.changes;
+    if (sweepAllMeals) await syncMealStatusFromJobs(txn, now);
+    else if (recovered > 0) await syncMealStatusFromJobs(txn, now, mealIds);
   });
   return recovered;
-}
-
-async function syncMealStatusFromJobs(
-  txn: Pick<SqlDatabase, 'runAsync'>,
-  now: number,
-  mealId?: string,
-): Promise<void> {
-  // Keep the last valid snapshot active while a same-meal correction is queued,
-  // running, or fails. The latest AI job still carries its own state.
-  await txn.runAsync(
-    `UPDATE meals SET status = CASE WHEN EXISTS (
-              SELECT 1 FROM food_items f WHERE f.meal_id = meals.id AND f.meal_revision = meals.revision AND f.status = 'active'
-            ) THEN 'completed'
-            ELSE (SELECT j.state FROM ai_jobs j WHERE j.meal_id = meals.id AND j.state!='cancelled' AND NOT ${retiredReplaceJob('j')} ORDER BY j.created_at DESC, j.id DESC LIMIT 1) END,
-            updated_at = ?
-      WHERE deleted_at IS NULL ${mealId ? 'AND id = ?' : ''}
-        AND EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id = meals.id)`,
-    mealId ? [now, mealId] : [now],
-  );
 }
 
 export interface JobSuccessInput {
@@ -382,7 +392,7 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
     const nextRevision = row.meal_revision + 1;
     if (isAppend || isReplace || !hasNutrition) {
       if ((isAppend || isReplace) && !hasNutrition) await txn.runAsync(`UPDATE ai_jobs SET state='failed_final',last_error_class='response_parse',last_error_message=? WHERE id=?`, [isReplace ? '补充线索下没有得到可靠的食物营养结果，已保留原识别' : '照片已加入，更新失败，沿用上次结果', i.jobId]);
-      await syncMealStatusFromJobs(txn, i.now, row.meal_id);
+      await syncMealStatusFromJobs(txn, i.now, [row.meal_id]);
       outcome = 'committed';
       return;
     }
@@ -460,7 +470,7 @@ export async function failJob(db: SqlDatabase, i: JobFailureInput): Promise<Comm
         i.jobId,
       ],
     );
-    await syncMealStatusFromJobs(txn, i.now, row.meal_id);
+    await syncMealStatusFromJobs(txn, i.now, [row.meal_id]);
     outcome = 'committed';
   });
   return outcome;
@@ -506,7 +516,10 @@ export async function requeueFailedJob(db: SqlDatabase, jobId: string, now: numb
       [now, now, jobId],
     );
     ok = r.changes === 1;
-    if (ok) await syncMealStatusFromJobs(txn, now);
+    if (ok) {
+      const job = await txn.getFirstAsync<{ meal_id: string }>('SELECT meal_id FROM ai_jobs WHERE id=?', [jobId]);
+      if (job) await syncMealStatusFromJobs(txn, now, [job.meal_id]);
+    }
   });
   return ok;
 }
@@ -554,13 +567,8 @@ export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<Meal
             j.id AS job_id, j.idempotency_key, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
             j.completion_tokens, j.total_tokens, j.latency_ms,
-            (SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=m.id AND old.state='completed' AND old.result_json IS NOT NULL
-              AND (old.idempotency_key NOT LIKE 'replace_photo:v1:%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.replace_review.status')='accepted')
-              AND (old.idempotency_key NOT LIKE 'append_photo:v1:%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.append_review.status')='accepted')
-              ORDER BY CASE WHEN EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active')
-                AND CASE WHEN json_valid(old.result_json) THEN (json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.unreliable_image')=1 OR json_array_length(old.result_json,'$.food_items')=0) ELSE 1 END THEN 1 ELSE 0 END,old.updated_at DESC,old.id DESC LIMIT 1) AS result_json,
-            (SELECT json_group_array(json_object('display_name',f.display_name,'kcal',f.kcal_est)) FROM food_items f
-              WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active') AS snapshot_foods_json,
+            ${activeResultJson('m')} AS result_json,
+            ${snapshotFoodsJson('m')} AS snapshot_foods_json,
             j.raw_content_excerpt,
             c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
        FROM meals m
@@ -582,13 +590,8 @@ export async function findMealRecord(db: SqlDatabase, mealId: string): Promise<M
             j.id AS job_id, j.idempotency_key, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
             j.completion_tokens, j.total_tokens, j.latency_ms,
-            (SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=m.id AND old.state='completed' AND old.result_json IS NOT NULL
-              AND (old.idempotency_key NOT LIKE 'replace_photo:v1:%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.replace_review.status')='accepted')
-              AND (old.idempotency_key NOT LIKE 'append_photo:v1:%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.append_review.status')='accepted')
-              ORDER BY CASE WHEN EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active')
-                AND CASE WHEN json_valid(old.result_json) THEN (json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.unreliable_image')=1 OR json_array_length(old.result_json,'$.food_items')=0) ELSE 1 END THEN 1 ELSE 0 END,old.updated_at DESC,old.id DESC LIMIT 1) AS result_json,
-            (SELECT json_group_array(json_object('display_name',f.display_name,'kcal',f.kcal_est)) FROM food_items f
-              WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active') AS snapshot_foods_json,
+            ${activeResultJson('m')} AS result_json,
+            ${snapshotFoodsJson('m')} AS snapshot_foods_json,
             j.raw_content_excerpt,
             c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
        FROM meals m
@@ -615,6 +618,38 @@ export async function listReferencedPhotoPaths(db: SqlDatabase): Promise<string[
     `SELECT relative_path FROM meal_photos WHERE status != 'deleted'`,
   );
   return rows.map((r) => r.relative_path);
+}
+
+/**
+ * 心跳用：只在确实有任务可推进时才唤醒队列，避免空转读取 Key 与原生配置。只读。
+ *
+ * 条件必须与 claimNextJob 一致，否则会出现「心跳说有事、领取说没事」的稳定空转：
+ * - 退避中的 retry_wait 不算可运行（原来的实现漏了 next_attempt_at，退避最长 30 分钟里
+ *   每 30 秒都会唤醒一次整条队列：写事务 + 多次 Keystore 解密 + 原生网络查询，全部空跑）；
+ * - 没有有效授权（无 Key、额度用尽）不算可运行；
+ * - Key 处于暂停状态不算可运行。
+ *
+ * 仍待处理的 processing 任务（超过租约）照旧唤醒：它需要被 recoverInterruptedJobs 回收并纠正状态，
+ * 即使回收后暂时无法领取，也应该先把「正在识别」的状态收敛掉，否则界面会一直卡在进行中。
+ *
+ * 注意：这里无法校验 consent.key_instance_id（读取当前实例要走 Keystore，正是本函数要避免的）。
+ * 更换 Key 后旧授权任务会在心跳里多唤醒一次、由 claimNextJob 拒绝后停止，代价可接受。
+ */
+export async function hasRunnableJobs(db: SqlDatabase, now: number): Promise<boolean> {
+  const r = await db.getFirstAsync<{ ok: number }>(
+    `SELECT 1 AS ok FROM ai_jobs j JOIN meals m ON m.id = j.meal_id
+      WHERE m.deleted_at IS NULL AND NOT ${retiredReplaceJob('j')}
+        AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = '${KEY_PAUSE}')
+        AND (
+          (j.state IN ('queued','retry_wait')
+            AND (j.next_attempt_at IS NULL OR j.next_attempt_at <= ?)
+            AND EXISTS (SELECT 1 FROM job_cost_consents c
+                        WHERE c.job_id = j.id AND c.state = 'granted' AND c.remaining_requests > 0))
+          OR (j.state = 'processing' AND j.locked_at <= ?)
+        )
+      LIMIT 1`, [now, now - PROCESSING_LEASE_MS],
+  );
+  return r?.ok === 1;
 }
 
 /**

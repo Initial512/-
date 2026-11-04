@@ -39,7 +39,7 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
     let active = true;
     albumRequest.current ??= readAlbumThumbnail({
       permission: () => MediaLibrary.getPermissionsAsync(false, ['photo']),
-      request: () => MediaLibrary.getPermissionsAsync(false, ['photo']),
+      request: () => MediaLibrary.requestPermissionsAsync(false, ['photo']),
       latest: async () => {
         const assets = await new MediaLibrary.Query().eq(MediaLibrary.AssetField.MEDIA_TYPE, MediaLibrary.MediaType.IMAGE)
           .orderBy({key: MediaLibrary.AssetField.CREATION_TIME, ascending: false}).limit(1).exe();

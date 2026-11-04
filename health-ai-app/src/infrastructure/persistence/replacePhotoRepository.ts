@@ -1,28 +1,17 @@
 import { assertEditingAvailable } from '../../application/maintenanceLock.ts';
 import { attributionPolicy, validateAttributionSelection, jsonObject } from '../../domain/meals/foodAttribution.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
+import { officialPhoto } from './jobFilters.ts';
+import { syncMealStatusFromJobs } from './mealStatusSync.ts';
 import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
+
+export { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 
 export const REPLACE_PREFIX = 'replace_photo:v1:';
 export type ReplaceReview = { status: 'pending' | 'accepted' | 'discarded'; baseRevision: number; targetPhotoId: string; mode?: 'correction'; selectedIndices?: number[]; removedFoodIds?: string[] };
 export function replaceReview(json: string | null): ReplaceReview | null {
   try { return json ? JSON.parse(json).replace_review ?? null : null; } catch { return null; }
-}
-/**
- * 键前缀 replace_photo:v1: 现在只由「局部纠正」(replace_review.mode='correction') 写入。
- * 已移除的「换这张」功能在旧数据里留下了非 correction 的替换任务：未采纳的这类任务不再领取、授权、发送、
- * 计入队列，也不参与餐食状态和最新任务判断；它们的候选照片仍不算正式照片。数据原样保留（不改表、不迁移），
- * 删除这一餐时随餐一起清理。已采纳的旧替换任务是正式历史，不受影响。
- */
-export function retiredReplaceJob(alias: string): string {
-  return `(${alias}.idempotency_key LIKE 'replace_photo:v1:%'
-    AND COALESCE(json_extract(CASE WHEN json_valid(${alias}.result_json) THEN ${alias}.result_json ELSE '{}' END,'$.replace_review.mode'),'replace')!='correction'
-    AND COALESCE(json_extract(CASE WHEN json_valid(${alias}.result_json) THEN ${alias}.result_json ELSE '{}' END,'$.replace_review.status'),'pending')!='accepted')`;
-}
-/** 旧替换任务的候选照片保持 local_saved（文件不被孤儿清理删除），但永远不进入正式照片查询。 */
-export function officialPhoto(alias: string): string {
-  return `NOT EXISTS (SELECT 1 FROM ai_jobs replacement WHERE replacement.photo_id=${alias}.id AND ${retiredReplaceJob('replacement')})`;
 }
 export async function validReplaceTarget(tx: SqlExecutor, mealId: string, review: ReplaceReview): Promise<boolean> {
   const meal = await tx.getFirstAsync<{ revision: number }>('SELECT revision FROM meals WHERE id=? AND deleted_at IS NULL', [mealId]);
@@ -34,10 +23,8 @@ export async function discardReplacement(tx: SqlExecutor, jobId: string, json: s
   const result = jsonObject(json);
   result.replace_review.status = 'discarded';
   await tx.runAsync("UPDATE ai_jobs SET state='cancelled',result_json=?,locked_at=NULL,next_attempt_at=NULL,updated_at=? WHERE id=?", [JSON.stringify(result), now, jobId]);
-  await tx.runAsync(`UPDATE meals SET status=CASE WHEN EXISTS (
-      SELECT 1 FROM food_items f WHERE f.meal_id=meals.id AND f.meal_revision=meals.revision AND f.status='active'
-    ) THEN 'completed' ELSE (SELECT j.state FROM ai_jobs j WHERE j.meal_id=meals.id AND j.state!='cancelled' AND NOT ${retiredReplaceJob('j')} ORDER BY j.created_at DESC,j.id DESC LIMIT 1) END,
-    updated_at=? WHERE id=(SELECT meal_id FROM ai_jobs WHERE id=?) AND deleted_at IS NULL`, [now, jobId]);
+  const job = await tx.getFirstAsync<{ meal_id: string }>('SELECT meal_id FROM ai_jobs WHERE id=?', [jobId]);
+  if (job) await syncMealStatusFromJobs(tx, now, [job.meal_id]);
 }
 export async function pendingReplace(db: SqlDatabase, mealId: string) {
   const row = await db.getFirstAsync<{ id: string; result_json: string; state: string; relative_path: string; last_error_message: string | null }>(`SELECT j.id,j.result_json,j.state,p.relative_path,j.last_error_message

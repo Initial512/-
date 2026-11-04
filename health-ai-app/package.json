@@ -12,7 +12,7 @@
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "node --test --test-isolation=none --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"__tests__/**/*.test.ts\"",
+    "test": "node --test --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"__tests__/**/*.test.ts\"",
     "test:ui": "jest --config jest.config.cjs --runInBand",
     "scan:secrets": "node scripts/scan-secrets.js",
     "verify": "npm run typecheck && npm run lint && npm test && npm run test:ui && npm run scan:secrets",

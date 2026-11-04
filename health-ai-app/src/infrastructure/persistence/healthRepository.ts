@@ -45,7 +45,8 @@ async function latestPlan(tx: SqlExecutor): Promise<StoredPlan | null> {
 export async function loadPlanningState(db: SqlDatabase, now: number): Promise<PlanningState> {
   safeTime(now);
   let result!: PlanningState;
-  await db.transaction(async (tx) => {
+  // 纯查询：用只读事务，避免 30 秒心跳每次刷新都去拿写锁。
+  await db.readTransaction(async (tx) => {
     const profile = await readProfile(tx);
     const current = await latestPlan(tx);
     const draft = profile ? await tx.getFirstAsync<StoredPlan>(

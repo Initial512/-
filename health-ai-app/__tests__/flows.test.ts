@@ -283,7 +283,8 @@ describe('识别任务调度', () => {
     const reopened = await openNodeDb(env.dbPath);
     const deps2 = { ...env.deps, db: reopened.db };
     const rec = await startupRecovery(deps2);
-    assert.deepEqual(rec, { recovered: 1, orphansRemoved: 1 });
+    // purged：软删除残留回收；本用例没有已删除餐食，所以是 0
+    assert.deepEqual(rec, { recovered: 1, orphansRemoved: 1, purged: 0 });
     assert.equal((await runPendingJobs(deps2)).completed, 1);
     reopened.close();
   });

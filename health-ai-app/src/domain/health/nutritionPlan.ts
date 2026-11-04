@@ -5,7 +5,6 @@ export const LEGACY_METHOD_VERSION_V1 = 'mifflin-pal-amdr-v1';
 export const PLAN_FOOTER = '以上为生活方式参考估算，不是医学诊断或处方';
 export const REVIEW_PERIOD_MS = 28 * 24 * 60 * 60 * 1000;
 export const ACTIVITIES = { sedentary: 1.4, moderate: 1.6, active: 1.8, very_active: 2.0 } as const;
-export const ACTIVITY_LABELS = { sedentary: '久坐 / 活动较少（1.4）', moderate: '日常中等活动（1.6）', active: '活动较多（1.8）', very_active: '高活动量（2.0）' };
 export const GOAL_LABELS = { maintain: '健康维持', lose: '合理减脂', gain: '合理增重' };
 export interface HealthInput {
   age: number | null;

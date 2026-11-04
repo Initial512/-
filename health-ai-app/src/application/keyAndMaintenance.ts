@@ -11,6 +11,7 @@ import {
   setKeyPauseReason,
 } from '../infrastructure/persistence/mealRepository.ts';
 import { findOrphanPhotos } from '../infrastructure/photos/photoStore.ts';
+import { purgeDeletedMealRemnants } from '../infrastructure/persistence/retention.ts';
 import { validateApiKeyFormat, type KeyValidation } from '../infrastructure/secrets/apiKeyStore.ts';
 import type { AppDeps } from './deps.ts';
 import { isQueueRunActive } from './jobRunner.ts';
@@ -50,12 +51,20 @@ export async function deleteMeal(deps: AppDeps, mealId: string): Promise<void> {
 }
 
 /** 仅在本进程没有活动队列时恢复中断任务；界面重建可能与既有请求重叠。 */
-export async function startupRecovery(deps: AppDeps): Promise<{ recovered: number; orphansRemoved: number }> {
-  const recovered = isQueueRunActive() ? 0 : await recoverInterruptedJobs(deps.db, deps.now(), 0);
+export async function startupRecovery(deps: AppDeps): Promise<{ recovered: number; orphansRemoved: number; purged: number }> {
+  // 冷启动额外做一次全表餐食状态修复：旧版本升级可能留下与任务不一致的 meals.status。
+  const recovered = isQueueRunActive() ? 0 : await recoverInterruptedJobs(deps.db, deps.now(), 0, true);
   const orphans = await findOrphanPhotos(deps.files, await listReferencedPhotoPaths(deps.db));
   for (const o of orphans) await deps.files.remove(o).catch(() => undefined);
-  logger.info('startup.recovery', { recovered, orphansRemoved: orphans.length });
-  return { recovered, orphansRemoved: orphans.length };
+  // 软删除残留的回收（7 天一次，内部自带节流）。维护失败绝不能阻断启动。
+  let purged = 0;
+  try {
+    purged = (await purgeDeletedMealRemnants(deps.db, deps.now())).purged;
+  } catch (error) {
+    logger.warn('startup.retention_failed', { message: error instanceof Error ? error.message : 'unknown' });
+  }
+  logger.info('startup.recovery', { recovered, orphansRemoved: orphans.length, purged });
+  return { recovered, orphansRemoved: orphans.length, purged };
 }
 
 export interface LeakScanResult {

@@ -6,7 +6,7 @@
  * 任何字号下内容的底边都在动作区上方。
  */
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SurfaceIconButton, Surface, MoonlightScene } from './Surface.tsx';
 import { rootTitleStyle } from '../oura/index.tsx';
@@ -25,8 +25,10 @@ export function useTextStyles() {
 }
 
 /** 整页：返回钮 + 粗体标题；内容滚动；底部动作区独立占位。 */
-export function PageScaffold({ title, onBack, backLabel = '返回上一页', right, footer, children, hideBack = false, rootTitle = false }: {
+export function PageScaffold({ title, onBack, backLabel = '返回上一页', right, footer, children, hideBack = false, rootTitle = false, compactFooter = false }: {
   title: string; onBack?: () => void; backLabel?: string; right?: ReactNode; footer?: ReactNode; children: ReactNode; hideBack?: boolean; rootTitle?: boolean;
+  /** 底部还有导航栏时用：上下各 8，不再叠加系统底部安全区。 */
+  compactFooter?: boolean;
 }) {
   const inset = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -43,7 +45,7 @@ export function PageScaffold({ title, onBack, backLabel = '返回上一页', rig
         keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
-      {footer ? <View style={[s.footer, { paddingHorizontal: side, paddingBottom: inset.bottom + 16 }]}>{footer}</View> : null}
+      {footer ? <View style={[s.footer, { paddingHorizontal: side, paddingBottom: compactFooter ? 8 : inset.bottom + 16 }, compactFooter && { paddingTop: 8 }]}>{footer}</View> : null}
     </View>
   </MoonlightScene>;
 }
@@ -79,16 +81,6 @@ export function SettingsRow({ label, detail, value, icon, onPress, danger = fals
   return <Pressable accessibilityRole="button" accessibilityLabel={[label, value].filter(Boolean).join('，')} accessibilityHint={hint}
     accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [...style, { opacity: disabled ? 0.45 : 1, backgroundColor: pressed ? colors.pressed : 'transparent' }]}>{content}</Pressable>;
-}
-
-export function SwitchRow({ label, detail, value, onValueChange, last = false }: { label: string; detail?: string; value: boolean; onValueChange: (v: boolean) => void; last?: boolean }) {
-  const { colors } = useMoonlight();
-  const t = useTextStyles();
-  return <View style={[s.row, { minHeight: 56, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderColor: colors.rule }]}>
-    <View style={s.flex}><Text style={t.body}>{label}</Text>{detail ? <Text style={t.note}>{detail}</Text> : null}</View>
-    <Switch value={value} onValueChange={onValueChange} accessibilityLabel={detail ? `${label}，${detail}` : label}
-      trackColor={{ true: colors.focus, false: colors.rule }} />
-  </View>;
 }
 
 /** 提示条：粗体写结论，后面写原因；警示为浅暖色底 + 警示色图标。 */

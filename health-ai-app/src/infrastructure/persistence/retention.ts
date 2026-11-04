@@ -1,0 +1,74 @@
+/**
+ * 软删除数据的保留策略。
+ *
+ * 只回收「用户已经删除的餐食」留下的子行：任务、请求审计、食物快照、照片元数据。
+ * 正常餐食的历史一律不动 —— `ai_jobs` / `food_items` 是识别与纠正的审计记录（含计费与
+ * 图像来源），删掉会破坏「当前 revision 的食物来自哪张照片/哪次任务」的追溯。
+ *
+ * `meals` 行本身也保留（只清子行）：删除痕迹要留给将来可能的「恢复误删」，
+ * 而占空间的是 `ai_jobs.result_json` / `raw_content_excerpt` 和每次纠正复制的 `food_items`。
+ *
+ * 删除顺序受外键约束（全部 ON DELETE RESTRICT）：
+ *   job_request_attempts → food_items → ai_jobs → meal_photos（meals 不动）
+ * 反过来会直接 FOREIGN KEY constraint failed。
+ */
+import type { SqlDatabase } from './sqlDatabase.ts';
+
+/** 每 7 天最多扫一次：这是维护动作，不值得每次冷启动都跑。 */
+export const RETENTION_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+/** 删除满 24 小时才回收：刚删完还在页面上看着的那一餐不要立刻动。 */
+export const DELETED_MEAL_RETENTION_MS = 24 * 60 * 60 * 1000;
+/** 单次最多处理的餐食数：把长事务切小，避免拖慢冷启动。 */
+const BATCH = 50;
+
+const SETTING = 'meal_retention_last_run_v1';
+
+export interface PurgeResult {
+  /** 本次清理了子行的餐食数量 */
+  purged: number;
+  /** 未到扫描周期，本次跳过 */
+  skipped: boolean;
+}
+
+export async function purgeDeletedMealRemnants(
+  db: SqlDatabase,
+  now: number,
+  options: { intervalMs?: number; retentionMs?: number; batch?: number } = {},
+): Promise<PurgeResult> {
+  const intervalMs = options.intervalMs ?? RETENTION_INTERVAL_MS;
+  const retentionMs = options.retentionMs ?? DELETED_MEAL_RETENTION_MS;
+  const batch = options.batch ?? BATCH;
+
+  const last = await db.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key = ?', [SETTING]);
+  const lastRun = Number(last?.value);
+  if (Number.isFinite(lastRun) && lastRun > 0 && now - lastRun < intervalMs) return { purged: 0, skipped: true };
+
+  // 候选：已软删除、过保留期，且没有任何在途任务（删除与领取几乎同时发生时不要动它）。
+  const meals = await db.getAllAsync<{ id: string }>(
+    `SELECT m.id FROM meals m
+      WHERE m.deleted_at IS NOT NULL AND m.deleted_at <= ?
+        AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id = m.id AND j.state IN ('queued','processing','retry_wait'))
+      ORDER BY m.deleted_at
+      LIMIT ?`,
+    [now - retentionMs, batch],
+  );
+
+  await db.transaction(async (tx) => {
+    for (const meal of meals) {
+      const id = meal.id;
+      // 只删已结清的请求审计；reserved 说明可能还有一筆没落定，留着。
+      await tx.runAsync(
+        `DELETE FROM job_request_attempts WHERE outcome != 'reserved'
+          AND job_id IN (SELECT id FROM ai_jobs WHERE meal_id = ?)`, [id]);
+      await tx.runAsync('DELETE FROM food_items WHERE meal_id = ?', [id]);
+      await tx.runAsync('DELETE FROM ai_jobs WHERE meal_id = ?', [id]);
+      await tx.runAsync('DELETE FROM meal_photos WHERE meal_id = ?', [id]);
+    }
+    // 没有候选也要记时间戳：否则每次冷启动都会重复做一次范围查询。
+    await tx.runAsync(
+      'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      [SETTING, String(now)]);
+  });
+
+  return { purged: meals.length, skipped: false };
+}

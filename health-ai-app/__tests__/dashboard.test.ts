@@ -149,7 +149,7 @@ test('首页：纯聚合拒绝 NaN、Infinity、非法区间和未完成餐食�
 });
 
 test('首页：数据库读取错误向上抛出供 UI 显示重试，不回退伪造零摄入', () => withDb(async (db) => {
-  const broken: SqlDatabase = { ...db, transaction: async () => { throw new Error('read failure'); } };
+  const broken: SqlDatabase = { ...db, readTransaction: async () => { throw new Error('read failure'); } };
   await assert.rejects(loadDashboard(broken, NOW, 480), /read failure/);
 }));
 

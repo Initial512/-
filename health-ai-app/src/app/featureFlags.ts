@@ -24,19 +24,13 @@ export function runInternalOnly<T>(internal: boolean, action: () => T, onBlocked
 
 /** 第一波里各功能是否真实可用。上线一个功能时只改这里，并补对应测试。 */
 export interface FeatureAvailability {
-  weightTrends: boolean;   // T1 / T2（第 2b 波）
-  dailyReport: boolean;    // T4 / T5、首页日报行（第 5 波）
   reminders: boolean;      // M4（第 5 波）
   dataPrivacy: boolean;    // M6 / M7（第 6 波）
-  mealTimeEdit: boolean;   // D5、D3「改餐次与时间」（第 2a 波）
-  extraPhoto: boolean;     // D3「补拍」（第 7 波）
-  portionEdit: boolean;    // D4（不进 MVP）
   help: boolean;           // 使用帮助（P1）
 }
 
 export const WAVE1_FEATURES: FeatureAvailability = Object.freeze({
-  weightTrends: false, dailyReport: false, reminders: false, dataPrivacy: false,
-  mealTimeEdit: false, extraPhoto: false, portionEdit: false, help: false,
+  reminders: false, dataPrivacy: false, help: false,
 });
 
 export type MeRow = 'aiKey' | 'health' | 'reminders' | 'data' | 'privacy' | 'help' | 'internal';

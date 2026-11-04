@@ -7,7 +7,7 @@ import { createSerializedDatabase, type SqlExecutor } from '../src/infrastructur
 import { loadLocalSnapshot } from '../src/app/localSnapshot.ts';
 import { describeMealStatus, NO_RECOGNITION } from '../src/features/meals/mealStatus.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
-import { setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
+import { claimNextJob, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeEnv, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 function deferred<T>() {
@@ -91,14 +91,56 @@ test('Key 未读取成功不是未设置：独立读取失败和 Dashboard 失�
     assert.equal(meal.ai, 'AI 状态暂不可用');
     assert.doesNotMatch(meal.line, /未设置/);
     env.deps.keys.status = status;
-    const tx = env.deps.db.transaction;
-    env.deps.db.transaction = async () => { throw new Error('local read failed'); };
+    const tx = env.deps.db.readTransaction;
+    env.deps.db.readTransaction = async () => { throw new Error('local read failed'); };
     const dashboardFailed = await loadLocalSnapshot(env.deps, false);
     assert.equal(dashboardFailed.value.dashboard.status, 'rejected');
     assert.equal(dashboardFailed.value.key.status, 'fulfilled');
     if (dashboardFailed.value.key.status === 'fulfilled') assert.notEqual(dashboardFailed.value.key.value.kind, 'none');
-    env.deps.db.transaction = tx;
+    env.deps.db.readTransaction = tx;
     assert.equal((await loadLocalSnapshot(env.deps, false)).retry, false);
+  } finally { env.cleanup(); }
+});
+
+test('轻量快照（心跳）不读日历与补记下限，全量快照仍然返回它们', async () => {
+  const env = await makeEnv();
+  try {
+    const photo = await writeFakePhoto(env.srcDir, 'light.jpg');
+    await submitPhoto(env.deps, { clientOpId: 'light-1', sourceUri: photo, captureSource: 'camera', width: 10, height: 10 });
+
+    // 全量：日历源必须照旧返回，首页周条与日期选择器依赖它。
+    const full = await loadLocalSnapshot(env.deps, false);
+    assert.equal(full.value.recordDates?.status, 'fulfilled');
+    assert.equal(full.value.dateFloorSources?.status, 'fulfilled');
+    assert.equal(full.retry, false);
+
+    // 轻量：这两项显式返回 null（调用方据此保留上一次的值），其余照常。
+    const light = await loadLocalSnapshot(env.deps, false, undefined, false);
+    assert.equal(light.value.recordDates, null);
+    assert.equal(light.value.dateFloorSources, null);
+    assert.equal(light.value.dashboard.status, 'fulfilled');
+    assert.equal(light.value.key.status, 'fulfilled');
+    assert.equal(light.retry, false);
+  } finally { env.cleanup(); }
+});
+
+test('并发领取即使带 validate 也只有一个成功', async () => {
+  const env = await makeEnv();
+  try {
+    await env.deps.keys.save(TEST_KEY);
+    await env.deps.keys.markVerified(env.clock.t);
+    const instance = (await env.deps.keys.verifiedInstance())!;
+    const photo = await writeFakePhoto(env.srcDir, 'race.jpg');
+    await submitPhoto(env.deps, { clientOpId: 'race-1', sourceUri: photo, captureSource: 'camera', width: 10, height: 10, recognizeWithConsent: true });
+
+    let validations = 0;
+    const validate = async () => { validations += 1; return true; };
+    const [a, b] = await Promise.all([
+      claimNextJob(env.deps.db, env.clock.t, instance, true, validate),
+      claimNextJob(env.deps.db, env.clock.t, instance, true, validate),
+    ]);
+    assert.equal([a, b].filter(Boolean).length, 1);
+    assert.equal(validations, 2, 'validate 在事务外各执行一次');
   } finally { env.cleanup(); }
 });
 

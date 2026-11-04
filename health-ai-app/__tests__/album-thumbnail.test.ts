@@ -12,12 +12,13 @@ test('full and partial photo access read only the latest accessible image, witho
     assert.equal(requests,0); assert.equal(reads,1);
   }
 });
-test('opening camera never requests album access; denial never reads assets', async () => {
-  for (const answer of [limited,denied]) {
-    let reads=0, requests=0;
-    const uri=await readAlbumThumbnail({permission:async()=>({...denied,canAskAgain:true}),request:async()=>{requests++;return answer;},latest:async()=>{reads++;return 'content://selected';}});
-    assert.equal(requests,0);assert.equal(reads,0);assert.equal(uri,null);
-  }
+test('opening camera asks once when album access can still be requested, and denial never reads assets', async () => {
+  let reads = 0, requests = 0;
+  assert.equal(await readAlbumThumbnail({permission:async()=>({...denied,canAskAgain:true}),request:async()=>{requests++;return limited;},latest:async()=>{reads++;return 'content://selected';}}),'content://selected');
+  assert.equal(requests,1); assert.equal(reads,1);
+  reads = 0; requests = 0;
+  assert.equal(await readAlbumThumbnail({permission:async()=>({...denied,canAskAgain:true}),request:async()=>{requests++;return denied;},latest:async()=>{reads++;return 'content://selected';}}),null);
+  assert.equal(requests,1); assert.equal(reads,0);
 });
 test('permanent denial, empty album and every failing port silently fall back to the album icon', async () => {
   assert.equal(await readAlbumThumbnail({permission:async()=>denied,request:async()=>{throw Error('must not request');},latest:async()=>{throw Error('must not read');}}),null);

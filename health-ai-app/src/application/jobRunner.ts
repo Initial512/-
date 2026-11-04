@@ -20,6 +20,7 @@ import {
   markRequestNotSent,
   reserveRequest,
   recoverInterruptedJobs,
+  releaseReservedRequest,
   setKeyPauseReason,
   type ClaimedJob,
 } from '../infrastructure/persistence/mealRepository.ts';
@@ -100,7 +101,9 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
   if (!apiKey) return { ...s, stopReason: 'no_key' };
   const paused = await getKeyPauseReason(deps.db);
   if (paused) return { ...s, stopReason: 'key_paused' };
-  if (!instance || await deps.keys.verifiedInstance() !== instance) return { ...s, stopReason: 'key_paused' };
+  // 不再紧跟一次 verifiedInstance() 复核：中间只隔一次 DB 读，防护价值极低，却多付 3 次 Keystore 解密。
+  // 「发送前 Key 仍是同一个」由 claimNextJob / reserveRequest 的 validate 与 consent.key_instance_id 保证。
+  if (!instance) return { ...s, stopReason: 'key_paused' };
   if (!(await deps.isOnline())) return { ...s, stopReason: 'offline' };
 
   const maxJobs = opts.maxJobs ?? 10;
@@ -208,10 +211,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
     return fail(deps, job, 'cancelled', '未发送请求：授权或运行条件已变化');
   }
   if (!(await configurationCheck()) || isMaintenanceActive()) {
-    await deps.db.transaction(async (tx) => {
-      const released = await tx.runAsync("UPDATE job_request_attempts SET outcome='not_sent', finished_at=? WHERE job_id=? AND outcome='reserved'", [deps.now(), job.jobId]);
-      if (released.changes) await tx.runAsync('UPDATE job_cost_consents SET remaining_requests=MIN(allowed_requests,remaining_requests+1) WHERE job_id=?', [job.jobId]);
-    });
+    await deps.db.transaction(async (tx) => { await releaseReservedRequest(tx, job.jobId, deps.now()); });
     return fail(deps, job, 'cancelled', '配置发生变化，未发送请求');
   }
   logger.info('deepseek.request', { jobId: job.jobId, attempt: job.attempts, b64Chars: base64.length, promptVersion: PROMPT_VERSION });

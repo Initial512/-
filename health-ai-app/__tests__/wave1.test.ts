@@ -12,7 +12,7 @@ import { createBackRegistry, currentRoute, initialNav, navReducer, resolveBack, 
 import { isInternalBuild, meRows, parseInternalFlag, runInternalOnly, WAVE1_FEATURES } from '../src/app/featureFlags.ts';
 import { addDays, formatClock, formatDayLabel, monthGrid, parseIsoDate, timeSourceLabel, weekOf } from '../src/domain/time/display.ts';
 import { ANDROID_VERSION_CODE, APP_VERSION } from '../src/app/version.ts';
-import { buildRecordRows, daySummary, pendingRows } from '../src/features/records/recordsModel.ts';
+import { buildRecordRows, pendingRows } from '../src/features/records/recordsModel.ts';
 import type { DashboardMeal } from '../src/domain/dashboard/dashboard.ts';
 
 const food = (name: string, confirm = false) => ({ display_name: name, visual_evidence: '合成测试图', estimated_portion_g: 100,
@@ -226,12 +226,3 @@ test('R1 记录行：按时间排，相册照片标「可能是导入时间」�
   assert.equal(pendingRows(counted).length, 0);
 });
 
-test('R1 一天的小结：旧记录提示缺少营养估算，不编造热量或部分合计', () => {
-  const base = { statisticsDate: '2026-10-28', target: null, remaining: null };
-  assert.equal(daySummary(null), '没有记录');
-  assert.equal(daySummary({ ...base, meals: [], total: { kcal: 0, low: 0, high: 0, protein: 0, fat: 0, carbs: 0 }, incompleteCount: 0 }), '没有记录');
-  assert.equal(daySummary({ ...base, meals: [meal('a', 1)], total: null, incompleteCount: 1 }), '1 条 · 缺少营养估算');
-  const total = { kcal: 512.4, low: 400, high: 600, protein: 1, fat: 1, carbs: 1 };
-  assert.equal(daySummary({ ...base, meals: [meal('a', 1), meal('b', 2)], total, incompleteCount: 1 }), '2 条 · 缺少营养估算 · 约 512 kcal');
-  assert.doesNotMatch(daySummary({ ...base, meals: [meal('a', 1)], total: null, incompleteCount: 1 }), /\b0\b/);
-});

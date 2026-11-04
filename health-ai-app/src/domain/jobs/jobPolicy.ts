@@ -62,10 +62,6 @@ const TRAITS: Record<ErrorClass, ErrorTraits> = {
   unknown: { retryable: true, pausesKey: false, countsAttempt: true },
 };
 
-export function errorTraits(errorClass: ErrorClass): ErrorTraits {
-  return TRAITS[errorClass];
-}
-
 /** 指数退避：30s, 120s, 480s ... 上限 30 分钟。attempt 从 1 开始。 */
 export function backoffMs(attempt: number): number {
   const exp = Math.max(0, attempt - 1);

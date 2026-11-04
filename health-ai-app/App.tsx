@@ -47,7 +47,7 @@ import { logger } from './src/infrastructure/logging/logger.ts';
 import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
 import { loadPlanningState, type PlanningState } from './src/infrastructure/persistence/healthRepository.ts';
 import {
-  authorizeJobs, canDiscardForRetake, getKeyPauseReason, countMealPhotos, countMeals, findMealRecord, queueMealCorrection, setPhotoTaskDescription, setMealType, updateMealDate, type MealListRow,
+  authorizeJobs, canDiscardForRetake, getKeyPauseReason, countMealPhotos, countMeals, findMealRecord, hasRunnableJobs, queueMealCorrection, setPhotoTaskDescription, setMealType, updateMealDate, type MealListRow,
 } from './src/infrastructure/persistence/mealRepository.ts';
 
 import type { DashboardState } from './src/features/dashboard/dashboardState.ts';
@@ -68,9 +68,25 @@ import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
 
 /** mealId：给已有餐食添加照片；retakeOf：重新拍摄时被替代的未识别记录（新记录保存成功后才处理）。 */
 type Pending = { input: SubmitPhotoInput; source: 'camera' | 'library'; from: 'home' | 'records' | 'internal'; mealId?: string; retakeOf?: string; backfilledAt?: string };
+/** 一次快照读取的参数：includePicker=false 表示心跳的轻量模式，不读日历/补记下限那两项。 */
+type SnapshotRequest = { deps: AppDeps; forDate: string; includePicker: boolean };
 type Detail = { replacement: Awaited<ReturnType<typeof pendingReplace>>; photos: MealPhoto[]; pendingAppend: Awaited<ReturnType<typeof pendingAppend>>; mealId: string; meal: DashboardMeal | null; record: MealListRow | null; photoCount: number; consentMatches: boolean };
 type KeyState = { kind: KeyStatusKind | 'loading' | 'error'; hasKey: boolean | null; pauseReason: string | null };
 let coldStartScheduled = false;
+
+/**
+ * 设置页入口 → 目标页面。未实现的功能显式写 null：以后新增 MeRow 时这里会编译报错，
+ * 避免出现「入口能点但没有任何反应」的静默失败。
+ */
+const ME_ROUTES: Record<MeRow, Route | null> = {
+  aiKey: { name: 'aiKey' },
+  health: { name: 'health', onboarding: false },
+  privacy: { name: 'privacy' },
+  reminders: null,
+  data: null,
+  help: null,
+  internal: null,
+};
 
 export default function App() {
   const [dataEpoch, setDataEpoch] = useState(0);
@@ -101,10 +117,15 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const [keyState, setKeyState] = useState<KeyState>({ kind: 'loading', hasKey: null, pauseReason: null });
   const keyStateRef = useRef<KeyState>({ kind: 'loading', hasKey: null, pauseReason: null });
   const [failedCount, setFailedCount] = useState(0);
-  const [version, setVersion] = useState(0);
+  // 详情页的失效计数：只在数据真的可能变化时自增（任务状态变化、保存、编辑、回前台）。
+  // 心跳不再推动它，避免详情页每 30s（识别中每 2s）重查 6~7 次数据库。
+  const [detailEpoch, setDetailEpoch] = useState(0);
+  // 跨过 04:00 统计日边界时自增，用来让 today 重新推导（记录页据此刷新）。
+  const [, pulseDay] = useState(0);
+  const statsDayRef = useRef<string | null>(null);
   const alive = useRef(false);
   const lifecycle = useRef(0);
-  const readerRef = useRef<ReturnType<typeof createLocalReader<{ deps: AppDeps; forDate: string }, LocalSnapshot>> | null>(null);
+  const readerRef = useRef<ReturnType<typeof createLocalReader<SnapshotRequest, LocalSnapshot>> | null>(null);
 
   const [resultMealId, setResultMealId] = useState<string | null>(null);
   const metadataRefreshFailed = useRef(false);
@@ -164,11 +185,15 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const minSelectableDate = (day: string) => selectableMinDate({ sourceTimestamps: dateFloorSources,
     recordDates: [...homeRecordDates, ...recordsData.dates], today: day, tzOffsetMin: deps?.tzOffsetMin() ?? 0 });
 
-  const refresh = useCallback((d: AppDeps) => {
+  /**
+   * @param includePicker 是否顺带读「日历 / 补记下限」那两项查询。30 秒心跳传 false：
+   *   它们与首页渲染无关，结果又几乎不变，没必要每次都做全历史 DISTINCT。
+   */
+  const refresh = useCallback((d: AppDeps, includePicker = true) => {
     const reader = readerRef.current;
     if (!reader) return Promise.resolve();
     const currentDay = computeStatisticsDate(d.now(), d.tzOffsetMin());
-    return reader.request({ deps: d, forDate: resolveHomeDate(homeDateRef.current, currentDay) });
+    return reader.request({ deps: d, forDate: resolveHomeDate(homeDateRef.current, currentDay), includePicker });
   }, []);
 
   const selectHomeDate = (date: string) => {
@@ -187,12 +212,13 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   useEffect(() => {
     alive.current = true;
     lifecycle.current += 1;
-    const reader = createLocalReader<{ deps: AppDeps; forDate: string }, LocalSnapshot>({
-      load: ({ deps: d, forDate }) => loadLocalSnapshot(d, isInternalBuild(), forDate),
+    const reader = createLocalReader<SnapshotRequest, LocalSnapshot>({
+      load: ({ deps: d, forDate, includePicker }) => loadLocalSnapshot(d, isInternalBuild(), forDate, includePicker),
       publish: (snapshot) => {
-        metadataRefreshFailed.current = snapshot.dashboard.status === 'rejected' || snapshot.recordDates.status === 'rejected';
-        if (snapshot.recordDates.status === 'fulfilled') setHomeRecordDates(snapshot.recordDates.value);
-        if (snapshot.dateFloorSources.status === 'fulfilled') setDateFloorSources(snapshot.dateFloorSources.value);
+        // null = 本次没读（心跳的轻量模式），保留上一次的值，不要当成"没有记录"。
+        metadataRefreshFailed.current = snapshot.dashboard.status === 'rejected' || snapshot.recordDates?.status === 'rejected';
+        if (snapshot.recordDates?.status === 'fulfilled') setHomeRecordDates(snapshot.recordDates.value);
+        if (snapshot.dateFloorSources?.status === 'fulfilled') setDateFloorSources(snapshot.dateFloorSources.value);
         setPlanning(snapshot.plan.status === 'fulfilled' ? snapshot.plan.value : null);
         setDashboard(snapshot.dashboard.status === 'fulfilled' ? { kind: 'ready', data: snapshot.dashboard.value } : { kind: 'error' });
         const nextKey: KeyState = snapshot.key.status === 'fulfilled'
@@ -203,7 +229,6 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         if (snapshot.failed.status === 'fulfilled') setFailedCount(snapshot.failed.value);
         if (snapshot.internal.status === 'fulfilled' && snapshot.internal.value) { setMeals(snapshot.internal.value[0]); setMealCount(snapshot.internal.value[1]); }
         if (snapshot.dashboard.status === 'rejected' || snapshot.key.status === 'rejected') logger.error('dashboard.load_failed', {});
-        setVersion((v) => v + 1);
       },
       onError: () => { metadataRefreshFailed.current = true; const unavailable: KeyState = { kind: 'error', hasKey: null, pauseReason: null }; keyStateRef.current = unavailable; setDashboard({ kind: 'error' }); setKeyState(unavailable); logger.error('dashboard.load_failed', {}); },
     });
@@ -218,15 +243,21 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     abortRef.current = controller;
     setRunning(true);
     logger.info('queue.run', { trigger });
+    let keyPaused = false;
     try {
       const result = await runPendingJobs(d, { trigger, signal: controller.signal, jsonMode: optsRef.current.jsonMode, timeoutMs: optsRef.current.timeoutSec * 1000,
-        onRecordsChanged: () => { void refreshRecords(); } });
+        onRecordsChanged: () => { setDetailEpoch((n) => n + 1); void refreshRecords(); } });
+      keyPaused = result.stopReason === 'key_paused';
       if (alive.current && lifecycle.current === startedIn) setLastRun(result);
     } catch (e) {
       logger.error('queue.run_crashed', { message: e instanceof Error ? e.message : 'unknown' });
     } finally {
       abortRef.current = null;
-      if (alive.current && lifecycle.current === startedIn) { setRunning(false); await refresh(d); }
+      if (alive.current && lifecycle.current === startedIn) {
+        setRunning(false);
+        // 首页需要整份快照；记录页/详情页已由 onRecordsChanged 增量刷新。Key 被暂停要让所有页立刻看到。
+        if (keyPaused || currentRoute(navRef.current).name === 'home') await refresh(d);
+      }
     }
   }, [refresh, refreshRecords]);
 
@@ -274,8 +305,12 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     if (!coldStartScheduled) { coldStartScheduled = true; void triggers.start(); }
     const appSub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        void refresh(deps);
-        void refreshRecordsAll();
+        // 只刷新当前可见页要用的数据。记录页由 RecordsDataController 自己读，若这里再 refresh()
+        // 会把同一天的 dashboard 算两遍（首页快照 + 记录页数据），listRecordDates 也会重复。
+        const name = currentRoute(navRef.current).name;
+        if (name === 'records' || name === 'aiInsights') void refreshRecordsAll();
+        else void refresh(deps);
+        setDetailEpoch((n) => n + 1);
       }
       void triggers.appState(state);
     });
@@ -290,20 +325,35 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       wasOnline = nowOnline;
     });
     Network.getNetworkStateAsync().then((s) => { if (active && !receivedNetworkEvent) { wasOnline = s.isConnected === true && s.isInternetReachable !== false; setOnline(wasOnline); void triggers.network(wasOnline); } }).catch(() => undefined);
-    // 前台尽力唤醒到期任务；系统后台不保证运行时间。
-    const dueTimer = setInterval(() => { if (AppState.currentState === 'active') void runQueue(deps, 'due_check'); }, 30_000);
+    // 前台尽力唤醒到期任务；没有排队任务时连队列都不启动（避免每 30s 读一遍 Key 与配置）。
+    const dueTimer = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      void hasRunnableJobs(deps.db, deps.now()).then((has) => (has ? runQueue(deps, 'due_check') : undefined)).catch(() => undefined);
+    }, 30_000);
     return () => { active = false; clearInterval(dueTimer); appSub.remove(); netSub.remove(); };
   }, [deps, runQueue, refresh, refreshRecordsAll]);
 
   useEffect(() => { if (deps && route.name === 'home') void refresh(deps); }, [deps, fontScale, refresh, route.name]);
 
+  // 心跳只服务当前可见页：首页需要整份快照；记录页与详情页分别由 RecordsDataController 和
+  // detailEpoch 驱动。空闲停在其它页面时，心跳不读快照、不读 SecureStore。
   useEffect(() => {
     if (!deps) return;
-    const timer = setInterval(() => { if (AppState.currentState === 'active') void refresh(deps); }, running ? 2_000 : 30_000);
+    statsDayRef.current ??= computeStatisticsDate(deps.now(), deps.tzOffsetMin());
+    const timer = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
+      if (statsDayRef.current !== currentDay) {
+        // 跨过 04:00 统计日边界：重算 today，记录页据此自动刷新。
+        statsDayRef.current = currentDay;
+        pulseDay((n) => n + 1);
+      }
+      if (currentRoute(navRef.current).name === 'home') void refresh(deps, false);
+    }, running ? 2_000 : 30_000);
     return () => clearInterval(timer);
   }, [deps, refresh, running]);
 
-  // 记录页数据由 useRecordsData 管理，与首页快照 version 解耦。
+  // 记录页数据由 useRecordsData 管理，与首页快照解耦。
   const detailId = route.name === 'meal' ? route.mealId : null;
   useEffect(() => {
     // A consent belongs to the detail route's lifecycle, including hardware back.
@@ -334,7 +384,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       }
     })().catch(() => { if (active) setDetailError({ mealId: detailId, message: '餐食详情读取失败，请重试。' }); });
     return () => { active = false; };
-  }, [deps, detailId, version, detailAttempt]);
+  }, [deps, detailId, detailEpoch, detailAttempt]);
 
   if (initError) return <View style={styles.center}>
     {Platform.OS === 'android' ? <StatusBar style="dark" /> : null}
@@ -394,6 +444,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
           if (current.name === 'meal' && current.mealId === selected.mealId) setPhotoConsent({ jobId: result.jobId, mealId: selected.mealId });
         }
         await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
+        setDetailEpoch((n) => n + 1);
         return;
       }
       // 重新拍摄：新记录沿用被替代记录的统计日和餐次（含补记到历史日期的记录），与相册补记一样通过 capturedAtUtc 写入。
@@ -443,11 +494,16 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     } finally { submissionLock.current = false; setSubmitting(false); }
   };
   const openMe = (row: MeRow) => {
-    if (row === 'aiKey') push({ name: 'aiKey' });
-    else if (row === 'health') push({ name: 'health', onboarding: false });
-    else if (row === 'privacy') push({ name: 'privacy' });
-    else if (row === 'internal') runInternalOnly(isInternalBuild(), () => push({ name: 'internal' }), () => logger.warn('internal.blocked'));
+    if (row === 'internal') { runInternalOnly(isInternalBuild(), () => push({ name: 'internal' }), () => logger.warn('internal.blocked')); return; }
+    const target = ME_ROUTES[row];
+    // 未实现的入口在入口表里显式为 null；记一笔日志，不要静默吞掉点击。
+    if (!target) { logger.warn('me.row_without_screen', { row }); return; }
+    push(target);
   };
+  const homeScreen = <MoonlightHome homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''} recordDates={homeRecordDates}
+    onSelectDate={selectHomeDate} onOpenCalendar={() => setHomeCalendar(true)} state={dashboard} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
+    toUri={deps.files.toUri} planning={planning} onReload={() => { void refresh(deps); }} onOpenHealth={() => push({ name: 'health', onboarding: false })} onRecords={() => push({ name: 'records', date: null })}
+    onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}} />;
   let screen: ReactNode;
   switch (route.name) {
     case 'welcome':
@@ -455,7 +511,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     case 'health':
       screen = <HealthProfileScreen key={`health-${route.onboarding}`} db={deps.db} now={deps.now} newId={deps.newId} onboarding={route.onboarding} initialStep={route.step}
         onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
-    case 'weightTrend': screen = PREVIEW_FEATURES.weightTrend ? <WeightTrendScreen data={buildWeightTrendData(planning)} onBack={pop} /> : null; break;
+    case 'weightTrend': screen = PREVIEW_FEATURES.weightTrend ? <WeightTrendScreen data={buildWeightTrendData(planning)} onBack={pop} /> : homeScreen; break;
     case 'privacy': screen = <PrivacyScreen onBack={pop} />; break;
     case 'settings': screen = <SettingsScreen rows={meRows(WAVE1_FEATURES, isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
     case 'me': screen = <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onWeightTrend={PREVIEW_FEATURES.weightTrend ? () => push({name:'weightTrend'}) : undefined} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
@@ -490,11 +546,12 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         onResolveReplace={async (accept, selection) => {
           if (!d?.replacement) return;
           try { await resolveMealReplacement(deps, route.mealId, d.replacement.jobId, accept, selection); }
-          finally { await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]); }
+          finally { await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]); setDetailEpoch((n) => n + 1); }
         }}
         pendingAppend={d?.pendingAppend} onResolveAppend={async (jobId, indices) => {
           await resolveAppend(deps.db, route.mealId, jobId, indices, deps.now());
           await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
+          setDetailEpoch((n) => n + 1);
         }} onAppend={(source) => { void pick(source, 'home', false, route.mealId); }}
         appendConsentJob={photoConsent?.mealId === route.mealId ? photoConsent.jobId : null} onDismissAppendConsent={() => setPhotoConsent(null)}
         onAuthorizeAppend={async (jobId, description) => {
@@ -580,10 +637,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     case 'exercise': screen = <ExerciseScreen />; break;
     case 'home':
     default:
-      screen = <MoonlightHome homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''} recordDates={homeRecordDates}
-        onSelectDate={selectHomeDate} onOpenCalendar={() => setHomeCalendar(true)} state={dashboard} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
-        toUri={deps.files.toUri} planning={planning} onReload={() => { void refresh(deps); }} onOpenHealth={() => push({ name: 'health', onboarding: false })} onRecords={() => push({ name: 'records', date: null })}
-        onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}} />;
+      screen = homeScreen;
   }
   return <BackProvider registry={registry}>
     <StatusBar style="dark" />

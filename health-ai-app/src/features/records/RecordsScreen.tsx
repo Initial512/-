@@ -47,7 +47,6 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
   const selectedIds = selection ? rows.filter(r => selection.has(r.id)).map(r => r.id) : [];
   const toggle = (id: string) => setSelection(prev => { const next = new Set(prev ?? []); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const startSelection = (id: string) => { if (!onDeleteMeals) return; if (selection) toggle(id); else { setDeleteError(null); setSelection(new Set([id])); } };
-  const selectedInFlight = selectedIds.some(id => ['queued', 'processing', 'retry_wait'].includes(data?.meals.find(m => m.id === id)?.jobState ?? ''));
   const runDelete = () => {
     if (deleting || !onDeleteMeals || !selectedIds.length) return;
     const ids = selectedIds;
@@ -79,7 +78,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
         onPress={() => { setDeleteError(null); setConfirmDelete(true); }} />
     </View>
   </View> : undefined;
-  return <PageScaffold title="饮食" rootTitle hideBack onBack={onBack} footer={footer}
+  return <PageScaffold title="饮食" rootTitle hideBack onBack={onBack} footer={footer} compactFooter
     right={<SurfaceIconButton icon="calendar" label="选择日期" opensOverlay onPress={() => setPicker(true)} />}>
     <Text style={[body, { textAlign: 'center', fontWeight: '600' }]}>{date ? formatDayLabel(date) : '正在读取统计日'}</Text>
     {!loading && !error && data ? <DietSummary data={data} hour={date === today ? new Date().getHours() : null} /> : null}
@@ -128,12 +127,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
     {date && today ? <DatePickerSheet key={picker ? `open-${date}` : 'closed'} visible={picker} selected={date} today={today} recordDates={hasRecord} onClose={() => setPicker(false)}
       onPick={(d) => { setPicker(false); onSelectDate(d); }} /> : null}
     <ConfirmDialog visible={confirmDelete && !!selection} title={`删除选中的 ${selectedIds.length} 条饮食记录？`} busy={deleting} destructive cancelLabel="保留" confirmLabel={`删除 ${selectedIds.length} 条`}
-      onCancel={() => setConfirmDelete(false)} onConfirm={runDelete}
-      paragraphs={[
-        `将删除 ${selectedIds.length} 条记录，它们的照片、识别结果和食物明细会一起删除，当天估算会重新计算。`,
-        selectedInFlight && '其中有正在识别的记录。删除后，App 不再接收、也不使用结果。已发给 DeepSeek 的请求仍可能执行并收费。',
-        '删除后不能撤销。已经发给 DeepSeek 的照片，App 收不回来。',
-      ]} />
+      onCancel={() => setConfirmDelete(false)} onConfirm={runDelete} paragraphs={[]} />
   </PageScaffold>;
 }
 
@@ -223,7 +217,7 @@ const s = StyleSheet.create({
   pill: { minHeight: 40, borderRadius: 20, borderWidth: 1, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
   dayHeader: { paddingBottom: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   selectBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  selectAction: { minWidth: 88, paddingHorizontal: 16 },
+  selectAction: { minWidth: 88, minHeight: 44, paddingHorizontal: 16 },
   check: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   row: { minHeight: 86, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   thumb: { width: 56, height: 56, borderRadius: 14, boxShadow: '0px 2px 6px rgba(16,24,40,0.08)' },

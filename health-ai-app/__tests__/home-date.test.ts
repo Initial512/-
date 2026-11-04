@@ -49,7 +49,7 @@ test('snapshot repeatedly loads the requested day and supplies all historical ca
 test('App keeps date selection through the shared refresh path and reuses the normal picker', () => {
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
   assert.match(app, /forDate: resolveHomeDate\(homeDateRef.current, currentDay\)/);
-  assert.match(app, /loadLocalSnapshot\(d, isInternalBuild\(\), forDate\)/);
+  assert.match(app, /loadLocalSnapshot\(d, isInternalBuild\(\), forDate, includePicker\)/);
   assert.match(app, /homeDateRef.current = selected/);
   assert.match(app, /setHomeDate\(selected\)/);
   assert.match(app, /if \(date > currentDay\) return/);

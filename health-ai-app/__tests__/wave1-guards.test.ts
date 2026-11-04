@@ -72,7 +72,7 @@ test('内部版隔离：调试功能不再用 __DEV__ 判断，危险操作在�
 test('第一波不读 EXIF、增量迁移含授权与描述字段、产品里没有示例数据和占位符', () => {
   assert.match(src('App.tsx'), /exif: false/);
   const migrations = src('src/infrastructure/persistence/migrations.ts');
-  assert.equal((migrations.match(/version: \d+/g) ?? []).length, 6, '迁移追加至 v6');
+  assert.equal((migrations.match(/version: \d+/g) ?? []).length, 7, '迁移追加至 v7');
   for (const f of sources) {
     // V8 explicitly permits labelled weight preview; all other production screens retain the guard.
     if (f.path !== 'src/features/weight/WeightTrendScreen.tsx') assert.doesNotMatch(code(f.text), /示例数据|〔|〕/, f.path);

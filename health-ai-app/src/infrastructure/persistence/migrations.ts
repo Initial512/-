@@ -178,6 +178,17 @@ WHEN NEW.source_photo_id IS NULL OR NEW.source_job_id IS NULL OR NEW.candidate_i
 BEGIN SELECT RAISE(ABORT,'invalid food source'); END;
 `,
   },
+  {
+    version: 7,
+    // 只补索引，不改表结构：覆盖高频的「按餐食取任务/照片」相关子查询与按拍摄时间排序。
+    sql: `
+CREATE INDEX IF NOT EXISTS idx_ai_jobs_meal_created ON ai_jobs(meal_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_ai_jobs_state_locked ON ai_jobs(state, locked_at);
+CREATE INDEX IF NOT EXISTS idx_meals_captured ON meals(captured_at_utc) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_consents_instance ON job_cost_consents(key_instance_id, state, remaining_requests);
+CREATE INDEX IF NOT EXISTS idx_photos_meal_status ON meal_photos(meal_id, status, created_at);
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

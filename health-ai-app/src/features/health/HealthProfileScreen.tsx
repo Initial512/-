@@ -25,23 +25,6 @@ const errorMessage = (error: unknown): string => {
     stale: '资料或计划已变化，请重新打开档案并计算。', clock: '设备时间早于已保存记录，请校准时间后重试。', missing: '找不到此计划，请重新计算。', corrupt: '计划数据校验未通过，请重新计算。' })[error.code];
 };
 
-export function PlanningCard({ state, onOpen }: { state: PlanningState | null; onOpen: () => void }) {
-  const { colors } = useMoonlight();
-  return <View style={[s.card, { backgroundColor: colors.tint }]}>
-    <Text style={[s.heading, { color: colors.ink }]}>健康档案与营养目标</Text>
-    <Text style={{ color: colors.muted }}>
-      {!state ? '档案暂时无法读取，请打开重试。' : state.review?.clockReversed ? '设备时间早于计划确认时间，请校准；不会自动调整目标。'
-        : state.review?.due ? '已到 28 天复核时间。请确认维持原目标，或更新资料后重新计算。'
-          : state.profile?.eligibility === 'unsupported' ? '目前资料不适用通用估算，首页暂不展示旧目标。'
-            : state.profile?.eligibility === 'incomplete' ? '档案待补充，暂不展示个人目标。'
-              : state.current && state.profile?.revision !== state.current.profile_revision ? '档案已修改，原计划保留；新目标需重新计算并确认。'
-                : state.current ? `当前计划版本 ${state.current.version ?? '旧版'} · 目标为生活方式参考估算`
-                  : state.profile ? '档案已保存，计算并确认后目标才生效。' : '建立本机健康档案，生成可复核的参考目标；也可稍后设置。'}
-    </Text>
-    <HealthAction label={state?.review?.due ? '复核营养目标' : state?.profile ? '查看健康档案' : '开始健康建档'} onPress={onOpen} />
-  </View>;
-}
-
 /** W2 / W3 / M3（W1-12）：沿用原有档案和目标逻辑，只换成月白整页；返回键由集中返回栈处理。 */
 export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false, initialStep }: { db: SqlDatabase; now: () => number; newId: () => string; onExit: () => Promise<void>; onboarding?: boolean; initialStep?: number }) {
   const { colors, reduceMotion } = useMoonlight();

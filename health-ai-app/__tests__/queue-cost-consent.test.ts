@@ -168,7 +168,7 @@ test('v3 升级 v5 保留历史餐食、照片、任务和档案，旧任务没�
   try {
     const migrated = await openNodeDb(path);
     try {
-      assert.equal((await migrated.db.getFirstAsync<{ v: number }>('SELECT MAX(version) v FROM schema_migrations'))?.v, 6);
+      assert.equal((await migrated.db.getFirstAsync<{ v: number }>('SELECT MAX(version) v FROM schema_migrations'))?.v, 7);
       for (const table of ['meals','meal_photos','ai_jobs','health_profiles']) assert.equal((await migrated.db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) n FROM ${table}`))?.n, 1);
       assert.equal((await migrated.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM job_cost_consents'))?.n, 0);
       assert.equal(await claimNextJob(migrated.db, 10, 'random', true), null);
