@@ -33,8 +33,19 @@ test('home view calendar: recorded day ink, empty past day grey but tappable, fu
   expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-05').props.style).opacity).toBe(0.45);
   expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-03').props.style).opacity).toBeUndefined();
   expect(dayButton(/^11月5日/)).toBeDisabled();
+  // 选中日（今天 11-04，无记录）白底黑字，不变灰
+  expect(color('date-picker-day-2026-11-04')).toBe(ink);
+  expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-04').props.style).backgroundColor).toBe('#FFFFFF');
   const empty = dayButton(/^11月3日/);
   expect(empty).not.toBeDisabled();
+  await fireEvent.press(empty);
+  // 选中的无记录日 11-03 改为黑字白底；11-04 恢复无记录灰
+  expect(color('date-picker-day-2026-11-03')).toBe(ink);
+  expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-03').props.style).backgroundColor).toBe('#FFFFFF');
+  expect(color('date-picker-day-2026-11-04')).toBe('#9AA4B2');
+  await fireEvent.press(dayButton(/^11月2日/));
+  expect(color('date-picker-day-2026-11-02')).toBe(ink);
+  expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-02').props.style).backgroundColor).toBe('#FFFFFF');
   await fireEvent.press(empty);
   await fireEvent.press(screen.getByRole('button', { name: '查看 11月3日' }));
   expect(onPick).toHaveBeenCalledWith('2026-11-03');
@@ -101,15 +112,17 @@ function Home({ recordDates, initial = today, onSelect = jest.fn() }: { recordDa
     onOpenCalendar={jest.fn()} onSelectDate={d => { onSelect(d); setDate(d); }} />;
 }
 
-test('week strip colours by records: recorded ink, empty past grey, future grey and disabled; selected keeps white', async () => {
+test('week strip colours by records: recorded ink, empty past grey, future grey and disabled; selected is ink on white', async () => {
   await render(<Providers><Home recordDates={['2026-11-02']} initial="2026-11-03" /></Providers>);
   const label = (day: string) => within(screen.getByTestId(`home-week-day-${day}`).parent!).getByText(/^周/);
   expect(color('home-week-day-2026-11-02')).toBe(colors.text);
   expect(StyleSheet.flatten(label('2026-11-02').props.style).color).toBe(colors.text);
-  // 0 kcal / 无记录的过去日期（包括选中的 11-03）保持灰色
-  expect(color('home-week-day-2026-11-03')).toBe('#9AA4B2');
+  // 选中的 11-03 虽无记录，数字和星期都是黑字
+  expect(color('home-week-day-2026-11-03')).toBe(colors.text);
+  expect(StyleSheet.flatten(label('2026-11-03').props.style).color).toBe(colors.text);
+  // 未选中、无记录的过去日期保持灰色
   expect(color('home-week-day-2026-11-04')).toBe('#9AA4B2');
-  expect(StyleSheet.flatten(label('2026-11-03').props.style).color).toBe(colors.muted);
+  expect(StyleSheet.flatten(label('2026-11-04').props.style).color).toBe(colors.muted);
   expect(color('home-week-day-2026-11-06')).toBe('#9AA4B2');
   const future = screen.getByRole('button', { name: '11月6日 周五' });
   expect(future).toBeDisabled();
@@ -120,40 +133,61 @@ test('week strip colours by records: recorded ink, empty past grey, future grey 
   expect(selected.props.accessibilityState.selected).toBe(true);
   expect(StyleSheet.flatten(selected.props.style).backgroundColor).toBe('#FFFFFF');
   expect(screen.getByRole('button', { name: '11月4日 周三' })).not.toBeDisabled();
+  // 改选有记录的 11-02：仍是黑字白底；11-03 退回无记录灰
+  await fireEvent.press(recorded);
+  expect(color('home-week-day-2026-11-02')).toBe(colors.text);
+  expect(StyleSheet.flatten(screen.getByRole('button', { name: '11月2日 周一，有记录' }).props.style).backgroundColor).toBe('#FFFFFF');
+  expect(color('home-week-day-2026-11-03')).toBe('#9AA4B2');
+  expect(StyleSheet.flatten(label('2026-11-03').props.style).color).toBe(colors.muted);
   // 相邻页对读屏隐藏
   expect(screen.queryByRole('button', { name: '11月1日 周日' })).toBeNull();
 });
 
-test('week strip pages one week at a time into earlier weeks but never past the current week', async () => {
+test('week strip pages back to last week only, never earlier and never past the current week', async () => {
   const onSelect = jest.fn();
   await render(<Providers><Home recordDates={['2026-10-27']} onSelect={onSelect} /></Providers>);
-  const strip = screen.getByTestId('home-week-strip');
-  expect(strip.props.horizontal).toBe(true);
-  expect(strip.props.pagingEnabled).toBe(true);
+  const strip = () => screen.getByTestId('home-week-strip');
+  const offsetX = () => (strip().props.contentOffset as { x: number }).x;
+  expect(strip().props.horizontal).toBe(true);
+  expect(strip().props.pagingEnabled).toBe(true);
   const width = StyleSheet.flatten(screen.getByTestId('home-week-2026-11-02').props.style).width as number;
-  // 本周是最后一页：只有上一周 + 本周，没有下一周
+  const pageTo = (page: number) => fireEvent(strip(), 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: width * page, y: 0 } } });
+  // 本周：只有上一周 + 本周，没有下一周；本周在第 2 页
   expect(screen.getByTestId('home-week-2026-10-26', { includeHiddenElements: true })).toBeTruthy();
   expect(screen.queryByTestId('home-week-2026-11-09', { includeHiddenElements: true })).toBeNull();
-  expect(strip.props.accessibilityLabel).toBe('选择查看日期，11月2日 周一至11月8日 周日');
-  // 往后滑（停在最后一页）不变
-  await fireEvent(strip, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: width * 5, y: 0 } } });
-  expect(strip.props.accessibilityLabel).toBe('选择查看日期，11月2日 周一至11月8日 周日');
-  // 滑到前一周
-  await fireEvent(strip, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
-  expect(screen.getByTestId('home-week-strip').props.accessibilityLabel).toBe('选择查看日期，10月26日 周一至11月1日 周日');
-  expect(screen.getByTestId('home-week-2026-10-19', { includeHiddenElements: true })).toBeTruthy();
+  expect(strip().props.accessibilityLabel).toBe('选择查看日期，11月2日 周一至11月8日 周日');
+  expect(offsetX()).toBe(width);
+  // 本周不能往后滑
+  await pageTo(5);
+  expect(strip().props.accessibilityLabel).toBe('选择查看日期，11月2日 周一至11月8日 周日');
+  expect(screen.queryByTestId('home-week-2026-11-09', { includeHiddenElements: true })).toBeNull();
+  // 本周可以滑到上一周
+  await pageTo(0);
+  expect(strip().props.accessibilityLabel).toBe('选择查看日期，10月26日 周一至11月1日 周日');
+  // 上一周是最早一页：没有 10-19 那一周，上一周在第 1 页
+  expect(screen.queryByTestId('home-week-2026-10-19', { includeHiddenElements: true })).toBeNull();
   expect(screen.getByTestId('home-week-2026-11-02', { includeHiddenElements: true })).toBeTruthy();
+  expect(offsetX()).toBe(0);
   expect(color('home-week-day-2026-10-27')).toBe(colors.text);
   expect(color('home-week-day-2026-10-28')).toBe('#9AA4B2');
-  await fireEvent.press(screen.getByRole('button', { name: '10月27日 周二，有记录' }));
-  expect(onSelect).toHaveBeenLastCalledWith('2026-10-27');
-  // 继续往更早滑
-  await fireEvent(screen.getByTestId('home-week-strip'), 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
-  expect(screen.getByTestId('home-week-strip').props.accessibilityLabel).toBe('选择查看日期，10月19日 周一至10月25日 周日');
-  // 再往后滑回到 10-26 那一周，再滑回本周
-  await fireEvent(screen.getByTestId('home-week-strip'), 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: width * 2, y: 0 } } });
-  await fireEvent(screen.getByTestId('home-week-strip'), 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: width * 2, y: 0 } } });
-  expect(screen.getByTestId('home-week-strip').props.accessibilityLabel).toBe('选择查看日期，11月2日 周一至11月8日 周日');
+  // 在上一周不能再往更早滑
+  await pageTo(0);
+  await pageTo(-3);
+  expect(strip().props.accessibilityLabel).toBe('选择查看日期，10月26日 周一至11月1日 周日');
+  expect(screen.queryByTestId('home-week-2026-10-19', { includeHiddenElements: true })).toBeNull();
+  // 在上一周选中无记录的 10-28：黑字白底，周条停留在上一周
+  await fireEvent.press(screen.getByRole('button', { name: '10月28日 周三' }));
+  expect(onSelect).toHaveBeenLastCalledWith('2026-10-28');
+  expect(color('home-week-day-2026-10-28')).toBe(colors.text);
+  expect(StyleSheet.flatten(screen.getByRole('button', { name: '10月28日 周三' }).props.style).backgroundColor).toBe('#FFFFFF');
+  expect(strip().props.accessibilityLabel).toBe('选择查看日期，10月26日 周一至11月1日 周日');
+  await pageTo(0);
+  expect(strip().props.accessibilityLabel).toBe('选择查看日期，10月26日 周一至11月1日 周日');
+  // 往后滑回本周，之后仍不能越过本周
+  await pageTo(1);
+  expect(strip().props.accessibilityLabel).toBe('选择查看日期，11月2日 周一至11月8日 周日');
+  await pageTo(2);
+  expect(strip().props.accessibilityLabel).toBe('选择查看日期，11月2日 周一至11月8日 周日');
   expect(screen.queryByTestId('home-week-2026-11-09', { includeHiddenElements: true })).toBeNull();
 });
 

@@ -99,7 +99,8 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
   const canPrevious = !min || month.y > min.y || (month.y === min.y && month.m > min.m);
   const disabledDate = (date: string) => date > today || !!(firstDate && date < firstDate);
   const viewMode = !firstDate;
-  const dayColor = (date: string) => date === choice ? '#FFFFFF'
+  // 首页查看日历：选中日固定白底黑字，不随有无记录变灰；补记 / 修改日期仍是深色实心圆白字。
+  const dayColor = (date: string) => date === choice ? viewMode ? colors.ink : '#FFFFFF'
     : viewMode ? date > today ? DAY_FUTURE : recordDates.has(date) ? colors.ink : DAY_EMPTY
       : disabledDate(date) ? DAY_FUTURE : colors.ink;
   const t = parseIsoDate(today);
@@ -124,7 +125,7 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
       {week.map((d, i) => d === null ? <View key={`b${i}`} style={s.cell} /> : <Pressable key={d} disabled={disabledDate(d)}
         onPress={() => setChoice(d)} accessibilityRole="button" accessibilityState={{ selected: d === choice, disabled: disabledDate(d) }}
         accessibilityLabel={`${formatDayLabel(d)}${d === today ? '，今天' : ''}${recordDates.has(d) ? '，有记录' : ''}`} style={s.cell}>
-        <View testID={`date-picker-circle-${d}`} style={[s.dayCircle, viewMode && d > today && d !== choice && s.futureCircle, d === choice ? { borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.ink, borderRadius: 20 } : d === today ? { borderWidth: 1.5, borderColor: orea.blue, borderRadius: 20 } : null]}>
+        <View testID={`date-picker-circle-${d}`} style={[s.dayCircle, viewMode && d > today && d !== choice && s.futureCircle, d === choice ? { borderWidth: 1.5, borderColor: colors.ink, backgroundColor: viewMode ? '#FFFFFF' : colors.ink, borderRadius: 20 } : d === today ? { borderWidth: 1.5, borderColor: orea.blue, borderRadius: 20 } : null]}>
           <Text testID={`date-picker-day-${d}`} style={{ color: dayColor(d), fontSize: 15, fontWeight: '600' }}>{parseIsoDate(d).d}</Text>
         </View>
         <View style={[s.dot, { backgroundColor: recordDates.has(d) ? orea.blue : 'transparent' }]} />

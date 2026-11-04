@@ -107,8 +107,10 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
 }
 
 /**
- * 首页周条：一次一页（一周），可往更早的周滑，最多到本周。只渲染上一周 / 当前周 / 下一周三页，
- * 每次翻页后把当前页移回中间。有记录的日期黑色，无记录灰色，未来日期灰且不可点。
+ * 首页周条：一次一页（一周）。从本周最多往前滑到上一周，不能往后滑过本周。
+ * 只渲染当前页两侧可达的相邻页，每次翻页后把当前页移回可视位置。
+ * 选中日固定白底黑字；其余有记录的日期黑色，无记录灰色，未来日期灰且不可点。
+ * 若选中日期本身早于上一周（日历里选的），周条显示那一周，但不能再往更早滑。
  */
 function WeekStrip({ homeDate, today, recordDates, onSelectDate }: {
   homeDate: string; today: string; recordDates: readonly string[]; onSelectDate: (date: string) => void;
@@ -121,10 +123,13 @@ function WeekStrip({ homeDate, today, recordDates, onSelectDate }: {
   const [syncedWeek, setSyncedWeek] = useState(homeWeek);
   const [weekStart, setWeekStart] = useState(homeWeek);
   if (syncedWeek !== homeWeek) { setSyncedWeek(homeWeek); setWeekStart(homeWeek); }
-  const shown = weekStart > currentWeek ? currentWeek : weekStart;
-  const pages = [addDays(shown, -7), shown, ...(shown < currentWeek ? [addDays(shown, 7)] : [])];
+  const lastWeek = addDays(currentWeek, -7);
+  const floorWeek = homeWeek < lastWeek ? homeWeek : lastWeek;
+  const shown = weekStart > currentWeek ? currentWeek : weekStart < floorWeek ? floorWeek : weekStart;
+  const pages = [...(shown > floorWeek ? [addDays(shown, -7)] : []), shown, ...(shown < currentWeek ? [addDays(shown, 7)] : [])];
+  const shownOffset = pages.indexOf(shown) * pageWidth;
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
-  useLayoutEffect(() => { scroller.current?.scrollTo({ x: pageWidth, animated: false }); }, [shown, pageWidth]);
+  useLayoutEffect(() => { scroller.current?.scrollTo({ x: shownOffset, animated: false }); }, [shownOffset]);
   const hasRecord = new Set(recordDates);
   const onPageEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const page = Math.round(e.nativeEvent.contentOffset.x / pageWidth);
@@ -133,7 +138,7 @@ function WeekStrip({ homeDate, today, recordDates, onSelectDate }: {
   };
   const days = weekOf(shown);
   return <ScrollView ref={scroller} testID="home-week-strip" horizontal pagingEnabled showsHorizontalScrollIndicator={false}
-    contentOffset={{ x: pageWidth, y: 0 }} onMomentumScrollEnd={onPageEnd} style={s.weekScroller}
+    contentOffset={{ x: shownOffset, y: 0 }} onMomentumScrollEnd={onPageEnd} style={s.weekScroller}
     accessibilityLabel={`选择查看日期，${formatDayLabel(days[0]!)}至${formatDayLabel(days[6]!)}`}
     onLayout={(e) => { const w = e.nativeEvent.layout.width; if (w > 0 && Math.abs(w - pageWidth) > 0.5) setPageWidth(w); }}>
     {pages.map(start => <View key={start} testID={`home-week-${start}`} style={[s.week, { width: pageWidth }]}
@@ -141,7 +146,7 @@ function WeekStrip({ homeDate, today, recordDates, onSelectDate }: {
       {weekOf(start).map(day => {
         const future = day > today;
         const recorded = !future && hasRecord.has(day);
-        const tone = recorded ? { color: ink } : null;
+        const tone = recorded || day === homeDate ? { color: ink } : null;
         return <Pressable key={day}
           accessibilityRole="button" accessibilityLabel={`${formatDayLabel(day)}${recorded ? '，有记录' : ''}`} accessibilityState={{ selected: day === homeDate, disabled: future }}
           disabled={future} onPress={() => onSelectDate(day)}
