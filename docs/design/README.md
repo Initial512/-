@@ -1,6 +1,6 @@
 # 设计资料索引
 
-更新：2026-11-03。当前是 **Orea 浅色健康 UI**；有效规则见 [DESIGN.md](../DESIGN.md)，实际功能与验收见 [PROJECT_PROGRESS.md](../../PROJECT_PROGRESS.md)。
+更新：2026-11-03。当前是 **Orea 浅色健康 UI**；有效规则见 [DESIGN.md](../DESIGN.md)，实际功能与验收见 [项目进度与交接.md](../../项目进度与交接.md)。
 
 | 资料 | 用途与状态 |
 |---|---|

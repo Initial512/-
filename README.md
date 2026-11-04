@@ -2,7 +2,7 @@
 
 面向希望记录日常饮食、了解参考营养摄入的 Android 用户。通过拍照或相册记录餐食，使用用户自己的 DeepSeek API Key（BYOK）获取食物与营养估算，在本机保存餐食、照片、健康档案和已确认目标。AI 结果是参考估算，不是实测摄入或医疗诊断。
 
-当前源码版本 **0.2.3 / versionCode 8**，Android 包名 `com.aihealth.mvp`。唯一版本来源是 [package.json](health-ai-app/package.json)，Expo 配置和应用内展示从该来源读取。项目阶段、验收范围与未提交改动以唯一权威进度文件 [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md) 为准。
+当前源码版本 **0.2.3 / versionCode 8**，Android 包名 `com.aihealth.mvp`。唯一版本来源是 [package.json](health-ai-app/package.json)，Expo 配置和应用内展示从该来源读取。项目阶段、验收范围与未提交改动以唯一权威进度文件 [项目进度与交接.md](项目进度与交接.md) 为准。
 
 ## 已实现的核心功能
 
@@ -38,7 +38,7 @@
 ```text
 ./
 ├── README.md                  开发入口
-├── PROJECT_PROGRESS.md        唯一当前进度与验收状态
+├── 项目进度与交接.md        唯一当前进度与验收状态
 ├── docs/
 │   ├── DESIGN.md              当前 Orea 约束；旧月白规范标为历史
 │   ├── design/                设计索引与历史方案，非全部已实现
@@ -133,6 +133,6 @@ npx --yes eas-cli@27.3.0 build --profile preview --platform android --local --no
 
 ## 开发进度与已知限制
 
-[PROJECT_PROGRESS.md](PROJECT_PROGRESS.md) 是唯一当前状态；[设计入口](docs/design/README.md) 区分 Orea 与历史原型；[清理报告](docs/PROJECT_CLEANUP_REPORT.md) 列出未批准删除的证据。
+[项目进度与交接.md](项目进度与交接.md) 是唯一当前状态；[设计入口](docs/design/README.md) 区分 Orea 与历史原型；[清理报告](docs/PROJECT_CLEANUP_REPORT.md) 列出未批准删除的证据。
 
 0.2.3 已有本地 Release 和用户汇总验收反馈，但没有据此把所有 Android 版本、相机/权限、配置变化、断网重试和后续 UI 改动标记 PASS。运动、体重真实趋势、完整营养数据库等规划不得当作已完成。当前记录列表未虚拟化，App.tsx 仍有组合职责，剩余 Low/Moderate 依赖告警需继续评估。

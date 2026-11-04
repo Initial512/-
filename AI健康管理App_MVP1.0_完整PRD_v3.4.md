@@ -1,6 +1,6 @@
 > **2026-11-03 状态说明：本文是历史需求/方案基准，不代表所有规划已实现。当前版本0.2.3/8、SDK58/RN0.88.1、SQLite迁移v5、Orea UI及本地 EAS --local 构建以当前源码和权威进度为准；旧的版本、月白视觉、测试数量和云构建状态仅适用于原记录时点。费用/授权实现与当前安全台账优先，不按旧方案绕过逐任务授权。**
 
-[当前进度](PROJECT_PROGRESS.md) · [开发入口](README.md)
+[当前进度](项目进度与交接.md) · [开发入口](README.md)
 
 # AI 个人健康管理 App — MVP 1.0 产品需求文档（PRD）
 
@@ -522,4 +522,4 @@ V3.4 补充（K5）：
 | **V3.4** | **2026-10-28** | **同步 Round 4 页面结构与交互（R4-D1–D7、K1–K7）：首页为根 + 底部「趋势 / 拍照 / 记录」，「我的」右上整页，日报进趋势；Key 不进首次引导；删除 P-08，保留 `needs_confirmation`；改份量改为未来；相册移到记录页；页面表加实现状态；新增 §1.1、§4.7、§4.8、T-16–T-19。被替代原文用删除线保留。冲突明细见 `docs/design/round-4/CHANGE_MAP.md`** |
 | **V3.4.1** | **2026-10-29** | **Round 4 设计冻结同步：R4-D8 餐次按用餐时间、R4-D9 体重上线前的两按钮 dock、R4-D10 日报由用户开启并同意费用（生成与通知分开）、R4-D11 体重 20–300 kg / 1 位小数；K8 日报版本与过期、K9 体重和日报进备份导出恢复清除、K10 无可靠快照不显示虚构图表。被替代原文用删除线保留。冻结说明 `docs/design/round-4/DESIGN_FREEZE.md`，实施计划 `docs/ROUND4_IMPLEMENTATION_PLAN.md`** |
 
-**状态：完整需求基线已形成。V3.4 已同步 Round 4 页面结构；M0、M1-1、M1-2 已交付（见 `PROJECT_PROGRESS.md`），M1-3 营养计算尚未开始；Round 4 月白高保真稿已确认（approved，`docs/design/round-4/visual/`）。B1–B4 已按确认约束处理，后续还有两项决定：B1 歧义食物怎么解除，B3 疑似重复的餐食级标记（见 CHANGE_MAP 第 4 节）。V3.4.1（2026-10-29）：Round 4 的 31 个画面设计全部确认并冻结（`docs/design/round-4/DESIGN_FREEZE.md`）；B3 已定为独立的 `meals.duplicate_state`（技术设计 v1.1 §6.2），B4 过渡 dock 已定（R4-D9）；还未决的只有 B1。**
+**状态：完整需求基线已形成。V3.4 已同步 Round 4 页面结构；M0、M1-1、M1-2 已交付（见 `项目进度与交接.md`），M1-3 营养计算尚未开始；Round 4 月白高保真稿已确认（approved，`docs/design/round-4/visual/`）。B1–B4 已按确认约束处理，后续还有两项决定：B1 歧义食物怎么解除，B3 疑似重复的餐食级标记（见 CHANGE_MAP 第 4 节）。V3.4.1（2026-10-29）：Round 4 的 31 个画面设计全部确认并冻结（`docs/design/round-4/DESIGN_FREEZE.md`）；B3 已定为独立的 `meals.duplicate_state`（技术设计 v1.1 §6.2），B4 过渡 dock 已定（R4-D9）；还未决的只有 B1。**
