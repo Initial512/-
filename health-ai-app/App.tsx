@@ -59,6 +59,7 @@ import { OreaTabs, type OreaTab } from './src/ui/oura/OreaTabs.tsx';
 import { ExerciseScreen } from './src/features/dashboard/ExerciseScreen.tsx';
 import { MealResultScreen } from './src/features/meals/MealResultScreen.tsx';
 import { AiKeyScreen } from './src/features/me/AiKeyScreen.tsx';
+import { SettingsScreen } from './src/features/me/SettingsScreen.tsx';
 import { MeScreen, PrivacyScreen, WelcomeScreen } from './src/features/me/StaticScreens.tsx';
 import { backfillCapturedAt, clampBackfillDate, earliestUseDate } from './src/features/records/albumBackfill.ts';
 import { DatePickerSheet, RecordsScreen } from './src/features/records/RecordsScreen.tsx';
@@ -421,7 +422,8 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
     case 'weightTrend': screen = PREVIEW_FEATURES.weightTrend ? <WeightTrendScreen data={buildWeightTrendData(planning)} onBack={pop} /> : null; break;
     case 'privacy': screen = <PrivacyScreen onBack={pop} />; break;
-    case 'me': screen = <MeScreen onClearData={async () => { await clearAllData(deps); onDataCleared(); }} rows={meRows(WAVE1_FEATURES, isInternalBuild())} keyStatus={keyState.kind} planning={planning} now={deps.now()} onWeightTrend={PREVIEW_FEATURES.weightTrend ? () => push({name:'weightTrend'}) : undefined} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onBack={pop} onOpen={openMe} />; break;
+    case 'settings': screen = <SettingsScreen rows={meRows(WAVE1_FEATURES, isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
+    case 'me': screen = <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onWeightTrend={PREVIEW_FEATURES.weightTrend ? () => push({name:'weightTrend'}) : undefined} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'aiKey':
       screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
         onChanged={() => { void refresh(deps); }} onStartQueue={() => { void runQueue(deps, 'key_verified'); }} />; break;
@@ -521,7 +523,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         pendingUri={pending?.from === 'internal' ? pending.input.sourceUri : null} submitting={submitting} submitMsg={submitMsg}
         onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={() => abortRef.current?.abort()} onRefresh={() => { void refresh(deps); }}
         onBack={pop} onPick={() => { void pick('library', 'internal'); }} onSubmitTimes={(n) => { void save(n); }} />
-        : <MeScreen onClearData={async () => { await clearAllData(deps); onDataCleared(); }} rows={meRows(WAVE1_FEATURES, false)} keyStatus={keyState.kind} planning={planning} now={deps.now()} onWeightTrend={PREVIEW_FEATURES.weightTrend ? () => push({name:'weightTrend'}) : undefined} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onBack={pop} onOpen={openMe} />; break;
+        : <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onWeightTrend={PREVIEW_FEATURES.weightTrend ? () => push({name:'weightTrend'}) : undefined} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'exercise': screen = <ExerciseScreen />; break;
     case 'home':
     default:

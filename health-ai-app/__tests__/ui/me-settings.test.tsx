@@ -1,0 +1,76 @@
+import { expect, jest, test } from '@jest/globals';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { useReducer } from 'react';
+import { Pressable } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { currentRoute, initialNav, navReducer, resolveBack } from '../../src/app/navigation/stack.ts';
+import { meRows, WAVE1_FEATURES } from '../../src/app/featureFlags.ts';
+import { APP_VERSION, ANDROID_VERSION_CODE } from '../../src/app/version.ts';
+import { MeScreen } from '../../src/features/me/StaticScreens.tsx';
+import { SettingsScreen } from '../../src/features/me/SettingsScreen.tsx';
+import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
+
+jest.mock('expo-font', () => ({ useFonts: () => [true] }));
+
+function Providers({ children }: React.PropsWithChildren) {
+  return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+    <MoonlightProvider>{children}</MoonlightProvider>
+  </SafeAreaProvider>;
+}
+
+const version = `轻食记 ${APP_VERSION}（${ANDROID_VERSION_CODE}）`;
+
+test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 回我的，版本仅在我的', async () => {
+  const onOpen = jest.fn();
+  function NavigationHarness() {
+    const [state, dispatch] = useReducer(navReducer, initialNav({ name: 'me' }));
+    const pop = () => dispatch({ type: 'pop' });
+    return <>
+      {currentRoute(state).name === 'settings'
+        ? <SettingsScreen rows={meRows(WAVE1_FEATURES, false)} keyStatus="verified" onBack={pop} onOpen={onOpen} />
+        : <MeScreen now={0} onOpen={onOpen} onSettings={() => dispatch({ type: 'push', route: { name: 'settings' } })} />}
+      <Pressable accessibilityRole="button" accessibilityLabel="模拟系统返回" onPress={() => { if (resolveBack(state, false) === 'pop') pop(); }} />
+    </>;
+  }
+  await render(<Providers><NavigationHarness /></Providers>);
+  expect(screen.getByRole('header', { name: '我的' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: '健康档案' })).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: '设置' })).toHaveLength(1);
+  expect(screen.getAllByText(version)).toHaveLength(1);
+  expect(screen.queryByText('AI 与 Key')).toBeNull();
+  expect(screen.queryByRole('button', { name: '清除数据' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '查看健康档案与目标' }));
+  expect(onOpen).toHaveBeenCalledWith('health');
+
+  await fireEvent.press(screen.getByRole('button', { name: '设置' }));
+  expect(screen.getByRole('header', { name: '设置' })).toBeTruthy();
+  expect(screen.queryByRole('header', { name: '健康档案' })).toBeNull();
+  expect(screen.queryByText(version)).toBeNull();
+  expect(screen.queryByText('内部诊断')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 与 Key，已验证' }));
+  expect(onOpen).toHaveBeenCalledWith('aiKey');
+  await fireEvent.press(screen.getByRole('button', { name: '隐私说明' }));
+  expect(onOpen).toHaveBeenCalledWith('privacy');
+  expect(screen.getByRole('button', { name: '清除数据' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '返回我的' }));
+  expect(screen.getByRole('header', { name: '我的' })).toBeTruthy();
+  expect(screen.getAllByText(version)).toHaveLength(1);
+  await fireEvent.press(screen.getByRole('button', { name: '设置' }));
+  await fireEvent.press(screen.getByRole('button', { name: '模拟系统返回' }));
+  expect(screen.getByRole('header', { name: '我的' })).toBeTruthy();
+});
+
+test('设置页沿用传入的全部现有设置项，排除档案；内部诊断保留状态与回调', async () => {
+  const onOpen = jest.fn();
+  const features = { ...WAVE1_FEATURES, reminders: true, dataPrivacy: true, help: true };
+  await render(<Providers><SettingsScreen rows={meRows(features, true)} keyStatus="paused" onBack={() => {}} onOpen={onOpen} /></Providers>);
+  for (const [label, row] of [
+    ['AI 与 Key，已暂停', 'aiKey'], ['提醒与时间规则', 'reminders'], ['数据与隐私', 'data'],
+    ['隐私说明', 'privacy'], ['使用帮助', 'help'], ['内部诊断，内部测试版', 'internal'],
+  ]) {
+    await fireEvent.press(screen.getByRole('button', { name: label }));
+    expect(onOpen).toHaveBeenLastCalledWith(row);
+  }
+  expect(screen.queryByText('健康档案与目标')).toBeNull();
+  expect(screen.queryByText(version)).toBeNull();
+});

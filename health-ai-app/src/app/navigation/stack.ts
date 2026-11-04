@@ -10,6 +10,7 @@ export type Route =
   | { name: 'records'; date: string | null }
   | { name: 'meal'; mealId: string }
   | { name: 'me' }
+  | { name: 'settings' }
   | { name: 'weightTrend' }
   | { name: 'aiKey' }
   | { name: 'aiInsights' }

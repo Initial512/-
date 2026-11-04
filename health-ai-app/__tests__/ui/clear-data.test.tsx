@@ -1,7 +1,7 @@
 import { jest, test, expect } from '@jest/globals';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { MeScreen } from '../../src/features/me/StaticScreens.tsx';
+import { SettingsScreen } from '../../src/features/me/SettingsScreen.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 function Providers({ children }: React.PropsWithChildren) {
@@ -10,7 +10,7 @@ function Providers({ children }: React.PropsWithChildren) {
 test('persistent destructive button requires confirmation; cancel does not clear; repeated use and busy feedback', async () => {
   let resolve!: () => void;
   const onClearData = jest.fn(() => new Promise<void>(done => { resolve = done; }));
-  await render(<Providers><MeScreen rows={['aiKey', 'privacy']} keyStatus="verified" now={0} onBack={() => {}} onOpen={() => {}} onClearData={onClearData} /></Providers>);
+  await render(<Providers><SettingsScreen rows={['aiKey', 'privacy']} keyStatus="verified" onBack={() => {}} onOpen={() => {}} onClearData={onClearData} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '清除数据' }));
   expect(screen.getByText('将清除所有餐食记录与照片、目标、健康档案和设置，只保留 DeepSeek Key（及其暂停设置）。此操作不可撤销。')).toBeTruthy();
   expect(onClearData).not.toHaveBeenCalled();
@@ -27,7 +27,7 @@ test('persistent destructive button requires confirmation; cancel does not clear
 });
 test('photo failure is explicit and can be retried', async () => {
   const onClearData = jest.fn(async () => { throw new Error('数据已清除，照片清理待重试；请重启应用重试'); });
-  await render(<Providers><MeScreen rows={[]} keyStatus="paused" now={0} onBack={() => {}} onOpen={() => {}} onClearData={onClearData} /></Providers>);
+  await render(<Providers><SettingsScreen rows={[]} keyStatus="paused" onBack={() => {}} onOpen={() => {}} onClearData={onClearData} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '清除数据' }));
   await fireEvent.press(screen.getByRole('button', { name: '清除数据' }));
   await waitFor(() => expect(screen.getByText(/数据已清除，照片清理待重试/)).toBeTruthy());
