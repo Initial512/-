@@ -1,4 +1,5 @@
-import { parseIsoDate } from '../../domain/time/display.ts';
+import { addDays, parseIsoDate } from '../../domain/time/display.ts';
+import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
 
 // 本地代表时间均在 04:00 日界之后，且与 recordsModel.mealPeriod 的分组一致。
 export const BACKFILL_TIMES = { 早餐: '08:00', 午餐: '12:00', 晚餐: '18:30', 加餐: '15:00' } as const;
@@ -6,6 +7,25 @@ export type BackfillSlot = keyof typeof BACKFILL_TIMES;
 
 export function earliestUseDate(recordDates: readonly string[], today: string): string {
   return recordDates.reduce((earliest, date) => date < earliest ? date : earliest, today);
+}
+
+/** 补记 / 修改日期的保底天数：今天为第 0 天，至少能选到今天减 7 天。 */
+export const SELECTABLE_FLOOR_DAYS = 7;
+
+/**
+ * 补记与修改日期共用的最早可选日。
+ * 来源：计划 created_at / confirmed_at / effective_at、健康档案 updated_at（UTC 毫秒，按本地统计日换算，NULL 忽略）
+ * 与饮食记录统计日，取最早者（都没有取今天）；再与「今天减 7 天」比较取更早者。未来日期由调用方禁用。
+ */
+export function selectableMinDate(input: {
+  sourceTimestamps: readonly (number | null | undefined)[]; recordDates: readonly string[]; today: string; tzOffsetMin: number;
+}): string {
+  const sourceDates = input.sourceTimestamps
+    .filter((ts): ts is number => typeof ts === 'number' && Number.isFinite(ts))
+    .map((ts) => computeStatisticsDate(ts, input.tzOffsetMin));
+  const earliestSource = earliestUseDate([...sourceDates, ...input.recordDates], input.today);
+  const floor = addDays(input.today, -SELECTABLE_FLOOR_DAYS);
+  return earliestSource < floor ? earliestSource : floor;
 }
 
 export function clampBackfillDate(date: string, minDate: string, today: string): string {

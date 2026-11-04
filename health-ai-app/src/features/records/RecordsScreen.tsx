@@ -77,10 +77,16 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
   </PageScaffold>;
 }
 
-/** R2 选日期：关闭 / 返回键回 R1，不换日期；以后的日期不能点。 */
-export function DatePickerSheet({ visible, selected, today, recordDates, onClose, onPick, backfill, minDate }: {
+/**
+ * R2 选日期：关闭 / 返回键回 R1，不换日期；以后的日期不能点。
+ * 查看模式（不传 backfill / minDate）：有记录黑色，无记录的过去日期灰色可点，未来日期更淡且不可点。
+ * 选择模式（补记 / 修改日期）：只区分能选（黑）和不能选（灰），不按有无记录上色。
+ */
+export function DatePickerSheet({ visible, selected, today, recordDates, onClose, onPick, backfill, minDate, confirmPrefix = '查看' }: {
   visible: boolean; selected: string; today: string; recordDates: Set<string>; onClose: () => void; onPick: (date: string) => void;
   minDate?: string;
+  /** 非补记模式下主按钮的前缀，如修改日期用「确认修改」；默认「查看」。 */
+  confirmPrefix?: string;
   backfill?: { minDate: string; onConfirm: (date: string, slot: BackfillSlot) => void };
 }) {
   const { colors, numberFontLoaded } = useMoonlight();
@@ -92,6 +98,10 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
   const min = firstDate ? parseIsoDate(firstDate) : null;
   const canPrevious = !min || month.y > min.y || (month.y === min.y && month.m > min.m);
   const disabledDate = (date: string) => date > today || !!(firstDate && date < firstDate);
+  const viewMode = !firstDate;
+  const dayColor = (date: string) => date === choice ? '#FFFFFF'
+    : viewMode ? date > today ? DAY_FUTURE : recordDates.has(date) ? colors.ink : DAY_EMPTY
+      : disabledDate(date) ? DAY_FUTURE : colors.ink;
   const t = parseIsoDate(today);
   const canNext = month.y < t.y || (month.y === t.y && month.m < t.m);
   const shift = (n: number) => setMonth(({ y, m }) => { const k = y * 12 + (m - 1) + n; return { y: Math.floor(k / 12), m: (k % 12) + 1 }; });
@@ -114,8 +124,8 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
       {week.map((d, i) => d === null ? <View key={`b${i}`} style={s.cell} /> : <Pressable key={d} disabled={disabledDate(d)}
         onPress={() => setChoice(d)} accessibilityRole="button" accessibilityState={{ selected: d === choice, disabled: disabledDate(d) }}
         accessibilityLabel={`${formatDayLabel(d)}${d === today ? '，今天' : ''}${recordDates.has(d) ? '，有记录' : ''}`} style={s.cell}>
-        <View style={[s.dayCircle, d === choice ? { borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.ink, borderRadius: 20 } : d === today ? { borderWidth: 1.5, borderColor: orea.blue, borderRadius: 20 } : null]}>
-          <Text style={{ color: d === choice ? '#FFFFFF' : disabledDate(d) ? '#B5BFCD' : colors.ink, fontSize: 15, fontWeight: '600' }}>{parseIsoDate(d).d}</Text>
+        <View testID={`date-picker-circle-${d}`} style={[s.dayCircle, viewMode && d > today && d !== choice && s.futureCircle, d === choice ? { borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.ink, borderRadius: 20 } : d === today ? { borderWidth: 1.5, borderColor: orea.blue, borderRadius: 20 } : null]}>
+          <Text testID={`date-picker-day-${d}`} style={{ color: dayColor(d), fontSize: 15, fontWeight: '600' }}>{parseIsoDate(d).d}</Text>
         </View>
         <View style={[s.dot, { backgroundColor: recordDates.has(d) ? orea.blue : 'transparent' }]} />
       </Pressable>)}
@@ -133,12 +143,17 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
     </View> : null}
     <View testID="date-picker-actions" style={{flexDirection: 'row', gap: 12}}>
       <PillButton style={s.calendarAction} numberOfLines={1} label="回到今天" onPress={() => {setChoice(today); setMonth({y:t.y,m:t.m});}} />
-      <PillButton style={s.calendarAction} numberOfLines={1} variant="primary" label={backfill ? `确认补记 ${formatMonthDay(choice)}` : `查看 ${formatMonthDay(choice)}`} onPress={() => backfill ? backfill.onConfirm(clampBackfillDate(choice, backfill.minDate, today), slot) : onPick(choice)} />
+      <PillButton style={s.calendarAction} numberOfLines={1} variant="primary" label={backfill ? `确认补记 ${formatMonthDay(choice)}` : `${confirmPrefix} ${formatMonthDay(choice)}`} onPress={() => backfill ? backfill.onConfirm(clampBackfillDate(choice, backfill.minDate, today), slot) : onPick(choice)} />
     </View>
   </Sheet>;
 }
 
+/** 无记录的过去日期（查看模式）与不可选 / 未来日期的两种灰；未来日期在查看模式下再降透明度。 */
+const DAY_EMPTY = '#9AA4B2';
+const DAY_FUTURE = '#B5BFCD';
+
 const s = StyleSheet.create({
+  futureCircle: { opacity: 0.45 },
 
   dayCircle: { width: 40, height: 40, aspectRatio: 1, borderRadius: 20, overflow: 'hidden', flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 4, height: 4, borderRadius: 2, position: 'absolute', bottom: 2 },

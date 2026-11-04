@@ -154,3 +154,15 @@ export async function confirmNutritionPlan(db: SqlDatabase, id: string, now: num
   });
   return result;
 }
+
+/**
+ * 只读：日期下限的来源时间（UTC 毫秒）。计划表三列各取 MIN（SQLite MIN 忽略 NULL，因此等价于取最早计划里非空的最早值），
+ * 加上健康档案 updated_at。没有数据时返回空数组。不写库、不依赖 schema 变更。
+ */
+export async function loadDateFloorSources(db: SqlDatabase): Promise<number[]> {
+  const plan = await db.getFirstAsync<{ created_at: number | null; confirmed_at: number | null; effective_at: number | null }>(
+    'SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at, MIN(effective_at) AS effective_at FROM nutrition_plans');
+  const profile = await db.getFirstAsync<{ updated_at: number | null }>('SELECT MIN(updated_at) AS updated_at FROM health_profiles');
+  return [plan?.created_at, plan?.confirmed_at, plan?.effective_at, profile?.updated_at]
+    .filter((ts): ts is number => typeof ts === 'number' && Number.isFinite(ts));
+}

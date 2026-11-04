@@ -341,7 +341,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             <Icon name={primary.icon} size={24} color="#FFFFFF" /><Text style={s.primaryActionText}>{primary.text ?? '完成记录'}</Text>
           </Pressable>
         </View>
-        {presentation === 'result' && onAppend && !missing ? <PillButton label="添加照片" variant="text" onPress={startAppend} /> : null}
+        {presentation === 'result' && onAppend && !missing ? <View testID="result-append-row" style={s.actions}>
+          <PillButton icon="camera" label="添加照片" onPress={startAppend} style={s.actionButton} />
+        </View> : null}
         {presentation === 'detail' && (changeBlock || photoCount >= 5) ? <Text style={[note, s.center]}>{changeBlock ?? '每餐最多 5 张照片'}</Text> : null}
         {failed && action === 'retry' ? <Text style={[note, s.center]}>重试可能产生调用费用</Text> : null}
       </Card>
@@ -368,7 +370,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           onPress={() => { setCorrectionVisible(false); setConfirm('correction'); }} />
       </View>
     </Sheet>
-    {editor === 'date' && edit ? <DatePickerSheet visible={!busy && !editError} selected={originalDate} today={edit.today} minDate={edit.minDate}
+    {editor === 'date' && edit ? <DatePickerSheet visible={!busy && !editError} selected={originalDate} today={edit.today} minDate={edit.minDate} confirmPrefix="确认修改"
       recordDates={new Set(edit.recordDates)} onClose={closeEditor} onPick={(date) => { void saveEdit(date); }} /> : null}
     <Sheet visible={editor === 'date' && (busy || !!editError)} title="修改日期" closeDisabled={busy} onClose={() => { if (saved) closeEditor(); else setEditError(null); }}>
       {busy ? <ActivityIndicator accessibilityLabel="正在保存日期" color={colors.ink} /> : <>
@@ -388,8 +390,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {menuRow('修改日期', () => openEditor('date'))}
         {menuRow('修改餐次', () => openEditor('type'))}
       </> : null}
-      {presentation === 'result' && !missing ? menuRow('换这张', startReplace) : null}
-      {presentation === 'result' && onAppend && !missing ? menuRow('添加照片', startAppend) : null}
       {menuRow('删除这条记录', () => { setActionError(null); setConfirm('delete'); }, { danger: true })}
     </Sheet>
     <ConfirmDialog error={actionError} visible={confirm === 'delete'} title="删除这条饮食记录？" busy={busy} destructive cancelLabel="保留" confirmLabel="删除"

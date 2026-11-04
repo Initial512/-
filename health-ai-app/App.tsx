@@ -61,7 +61,7 @@ import { MealResultScreen } from './src/features/meals/MealResultScreen.tsx';
 import { AiKeyScreen } from './src/features/me/AiKeyScreen.tsx';
 import { SettingsScreen } from './src/features/me/SettingsScreen.tsx';
 import { MeScreen, PrivacyScreen, WelcomeScreen } from './src/features/me/StaticScreens.tsx';
-import { backfillCapturedAt, clampBackfillDate, earliestUseDate } from './src/features/records/albumBackfill.ts';
+import { backfillCapturedAt, clampBackfillDate, selectableMinDate } from './src/features/records/albumBackfill.ts';
 import { DatePickerSheet, RecordsScreen } from './src/features/records/RecordsScreen.tsx';
 import { useRecordsData } from './src/features/records/useRecordsData.ts';
 import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
@@ -95,6 +95,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const homeDateRef = useRef<string | null>(null);
   const [homeCalendar, setHomeCalendar] = useState(false);
   const [homeRecordDates, setHomeRecordDates] = useState<string[]>([]);
+  const [dateFloorSources, setDateFloorSources] = useState<number[]>([]);
   const [dashboard, setDashboard] = useState<DashboardState>({ kind: 'loading' });
   const [keyState, setKeyState] = useState<KeyState>({ kind: 'loading', hasKey: null, pauseReason: null });
   const keyStateRef = useRef<KeyState>({ kind: 'loading', hasKey: null, pauseReason: null });
@@ -149,6 +150,9 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const refreshRecordsAll = recordsData.refreshAll;
   const refreshRecords = recordsData.refreshData;
   const refreshRecordsAfterMealChange = recordsData.mealChanged;
+  // 补记与修改日期共用的下限：计划/档案/最早记录与「今天减 7 天」取更早者。
+  const minSelectableDate = (day: string) => selectableMinDate({ sourceTimestamps: dateFloorSources,
+    recordDates: [...homeRecordDates, ...recordsData.dates], today: day, tzOffsetMin: deps?.tzOffsetMin() ?? 0 });
 
   const refresh = useCallback((d: AppDeps) => {
     const reader = readerRef.current;
@@ -178,6 +182,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       publish: (snapshot) => {
         metadataRefreshFailed.current = snapshot.dashboard.status === 'rejected' || snapshot.recordDates.status === 'rejected';
         if (snapshot.recordDates.status === 'fulfilled') setHomeRecordDates(snapshot.recordDates.value);
+        if (snapshot.dateFloorSources.status === 'fulfilled') setDateFloorSources(snapshot.dateFloorSources.value);
         setPlanning(snapshot.plan.status === 'fulfilled' ? snapshot.plan.value : null);
         setDashboard(snapshot.dashboard.status === 'fulfilled' ? { kind: 'ready', data: snapshot.dashboard.value } : { kind: 'error' });
         const nextKey: KeyState = snapshot.key.status === 'fulfilled'
@@ -468,9 +473,9 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
         photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
         edit={today ? {
-          today, minDate: earliestUseDate(homeRecordDates, today), recordDates: homeRecordDates,
+          today, minDate: minSelectableDate(today), recordDates: homeRecordDates,
           saveDate: (selectedDate) => updateMealDate(deps.db, route.mealId, {
-            selectedDate, minDate: earliestUseDate(homeRecordDates, computeStatisticsDate(deps.now(), deps.tzOffsetMin())),
+            selectedDate, minDate: minSelectableDate(computeStatisticsDate(deps.now(), deps.tzOffsetMin())),
             today: computeStatisticsDate(deps.now(), deps.tzOffsetMin()), now: deps.now(),
           }),
           saveType: (slot) => setMealType(deps.db, route.mealId, slot, deps.now()),
@@ -527,7 +532,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     case 'exercise': screen = <ExerciseScreen />; break;
     case 'home':
     default:
-      screen = <MoonlightHome homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''}
+      screen = <MoonlightHome homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''} recordDates={homeRecordDates}
         onSelectDate={selectHomeDate} onOpenCalendar={() => setHomeCalendar(true)} state={dashboard} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
         toUri={deps.files.toUri} planning={planning} onReload={() => { void refresh(deps); }} onOpenHealth={() => push({ name: 'health', onboarding: false })} onRecords={() => push({ name: 'records', date: null })}
         onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}} />;
@@ -543,9 +548,9 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       onClose={() => setHomeCalendar(false)} onPick={selectHomeDate} /> : null}
     {albumBackfill && today ? <DatePickerSheet visible selected={today} today={today} recordDates={new Set(recordsData.dates)}
       onClose={() => { setAlbumBackfill(null); }} onPick={() => undefined}
-      backfill={{ minDate: earliestUseDate(recordsData.dates, today), onConfirm: (date, slot) => {
+      backfill={{ minDate: minSelectableDate(today), onConfirm: (date, slot) => {
         const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
-        const selectedDate = clampBackfillDate(date, earliestUseDate(recordsData.dates, currentDay), currentDay);
+        const selectedDate = clampBackfillDate(date, minSelectableDate(currentDay), currentDay);
         const next = { ...albumBackfill, backfilledAt: `${selectedDate} ${slot}`, input: { ...albumBackfill.input, capturedAtUtc: backfillCapturedAt(selectedDate, slot, deps.tzOffsetMin()) } };
         setAlbumBackfill(null);
         reviewPhoto(next);

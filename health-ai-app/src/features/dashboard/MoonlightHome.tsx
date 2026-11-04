@@ -1,8 +1,9 @@
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatMealTitle } from '../../utils/foodDisplay.ts';
 import { progress } from '../../domain/dashboard/dashboard.ts';
-import { formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
+import { addDays, formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
 import { Card, FadeIn, SectionHeader, colors, tabBarHeight, rootTitleStyle } from '../../ui/oura/index.tsx';
 import { BackgroundWash, EnergyBar, MealBar, NumberText } from '../../ui/oura/Texture.tsx';
@@ -20,9 +21,11 @@ const ink = colors.text;
 const muted = colors.muted;
 
 /** 首页只呈现现有饮食数据；没有目标或估算时环形轨道保持为空。 */
-export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMeal, toUri, planning, homeDate, today, onSelectDate, onOpenCalendar, onReload, onOpenHealth }: {
+export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMeal, toUri, planning, homeDate, today, recordDates = [], onSelectDate, onOpenCalendar, onReload, onOpenHealth }: {
   state: DashboardState; hasKey: boolean | null; pauseReason: string | null;
   homeDate: string; today: string; onSelectDate: (date: string) => void; onOpenCalendar: () => void;
+  /** 至少有一条未删除餐食的本地统计日，用于周条上色。 */
+  recordDates?: readonly string[];
   onRecords: () => void; onReload?: () => void; onOpenHealth?: () => void;
   onOpenMeal: (id: string) => void; toUri: (path: string) => string; planning: PlanningState | null;
 }) {
@@ -43,10 +46,7 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="打开首页日历" onPress={onOpenCalendar} style={s.dateAction}><Text style={s.dateActionText}>日历</Text></Pressable>
           </View>
-          <View style={s.week} accessibilityLabel="选择查看日期">{weekOf(homeDate).map(day => <Pressable key={day}
-            accessibilityRole="button" accessibilityLabel={formatDayLabel(day)} accessibilityState={{ selected: day === homeDate, disabled: day > today }}
-            disabled={day > today} onPress={() => onSelectDate(day)}
-            style={[s.day, day === homeDate && s.selectedDay, day > today && s.futureDay]}><Text style={[s.dayNumber, day === homeDate && { color: ink }]}>{parseIsoDate(day).d}</Text><Text style={s.dayLabel}>周{weekdayOf(day)}</Text></Pressable>)}</View>
+          <WeekStrip homeDate={homeDate} today={today} recordDates={recordDates} onSelectDate={onSelectDate} />
           <Card style={s.summary}>
             <View style={s.energyRow}>
               <View style={s.flex}>
@@ -106,9 +106,54 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
   </View></MoonlightScene>;
 }
 
+/**
+ * 首页周条：一次一页（一周），可往更早的周滑，最多到本周。只渲染上一周 / 当前周 / 下一周三页，
+ * 每次翻页后把当前页移回中间。有记录的日期黑色，无记录灰色，未来日期灰且不可点。
+ */
+function WeekStrip({ homeDate, today, recordDates, onSelectDate }: {
+  homeDate: string; today: string; recordDates: readonly string[]; onSelectDate: (date: string) => void;
+}) {
+  const { width: windowWidth } = useWindowDimensions();
+  const [pageWidth, setPageWidth] = useState(() => Math.max(1, Math.min(windowWidth, 600) - 40));
+  const currentWeek = weekOf(today)[0]!;
+  const homeWeek = weekOf(homeDate)[0]!;
+  // 选中日期换周（日历选了更早日期 / 回到今天）时，周条跟着跳到那一周。
+  const [syncedWeek, setSyncedWeek] = useState(homeWeek);
+  const [weekStart, setWeekStart] = useState(homeWeek);
+  if (syncedWeek !== homeWeek) { setSyncedWeek(homeWeek); setWeekStart(homeWeek); }
+  const shown = weekStart > currentWeek ? currentWeek : weekStart;
+  const pages = [addDays(shown, -7), shown, ...(shown < currentWeek ? [addDays(shown, 7)] : [])];
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  useLayoutEffect(() => { scroller.current?.scrollTo({ x: pageWidth, animated: false }); }, [shown, pageWidth]);
+  const hasRecord = new Set(recordDates);
+  const onPageEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const page = Math.round(e.nativeEvent.contentOffset.x / pageWidth);
+    const next = pages[Math.max(0, Math.min(pages.length - 1, page))]!;
+    if (next !== shown) setWeekStart(next);
+  };
+  const days = weekOf(shown);
+  return <ScrollView ref={scroller} testID="home-week-strip" horizontal pagingEnabled showsHorizontalScrollIndicator={false}
+    contentOffset={{ x: pageWidth, y: 0 }} onMomentumScrollEnd={onPageEnd} style={s.weekScroller}
+    accessibilityLabel={`选择查看日期，${formatDayLabel(days[0]!)}至${formatDayLabel(days[6]!)}`}
+    onLayout={(e) => { const w = e.nativeEvent.layout.width; if (w > 0 && Math.abs(w - pageWidth) > 0.5) setPageWidth(w); }}>
+    {pages.map(start => <View key={start} testID={`home-week-${start}`} style={[s.week, { width: pageWidth }]}
+      importantForAccessibility={start === shown ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={start !== shown}>
+      {weekOf(start).map(day => {
+        const future = day > today;
+        const recorded = !future && hasRecord.has(day);
+        const tone = recorded ? { color: ink } : null;
+        return <Pressable key={day}
+          accessibilityRole="button" accessibilityLabel={`${formatDayLabel(day)}${recorded ? '，有记录' : ''}`} accessibilityState={{ selected: day === homeDate, disabled: future }}
+          disabled={future} onPress={() => onSelectDate(day)}
+          style={[s.day, day === homeDate && s.selectedDay, future && s.futureDay]}><Text testID={`home-week-day-${day}`} style={[s.dayNumber, tone]}>{parseIsoDate(day).d}</Text><Text style={[s.dayLabel, tone]}>周{weekdayOf(day)}</Text></Pressable>;
+      })}
+    </View>)}
+  </ScrollView>;
+}
+
 const s = StyleSheet.create({
   healthAction: { minHeight: 44, justifyContent: 'center' },
-  futureDay: { opacity: 0.6 }, week: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 24, marginBottom: 20 }, day: { width: 42, minHeight: 62, justifyContent: 'center', alignItems: 'center', gap: 5, borderRadius: 16 }, selectedDay: { width:56, minHeight:64, backgroundColor: '#FFFFFF', boxShadow: '0px 2px 8px rgba(23,36,59,0.06)' }, dayNumber: { color: '#9AA4B2', fontSize: 18, fontWeight: '800' }, dayLabel: { color: muted, fontSize: 12 },
+  futureDay: { opacity: 0.6 }, week: { flexDirection: 'row', justifyContent: 'space-between' }, weekScroller: { marginTop: 24, marginBottom: 20, flexGrow: 0 }, day: { width: 42, minHeight: 62, justifyContent: 'center', alignItems: 'center', gap: 5, borderRadius: 16 }, selectedDay: { width:56, minHeight:64, backgroundColor: '#FFFFFF', boxShadow: '0px 2px 8px rgba(23,36,59,0.06)' }, dayNumber: { color: '#9AA4B2', fontSize: 18, fontWeight: '800' }, dayLabel: { color: muted, fontSize: 12 },
   summary: { padding: 20 }, energyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   root: { flex: 1, backgroundColor: colors.background }, page: { paddingHorizontal: 20, alignSelf: 'center', width: '100%', maxWidth: 600 },
   titleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },

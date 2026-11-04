@@ -1,5 +1,6 @@
 import { expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import type { ComponentProps } from 'react';
 import * as mealRepository from '../../src/infrastructure/persistence/mealRepository.ts';
 import * as jobRunner from '../../src/application/jobRunner.ts';
@@ -195,7 +196,7 @@ test('date range is disabled; same statistics day closes without a write', async
   await openEdit('修改日期');
   expect(screen.getByRole('button', { name: /11月5日/ })).toBeDisabled();
   expect(screen.getByRole('button', { name: '上个月' })).toBeDisabled();
-  await fireEvent.press(screen.getByRole('button', { name: '查看 11月3日' }));
+  await fireEvent.press(screen.getByRole('button', { name: '确认修改 11月3日' }));
   expect(edit.saveDate).not.toHaveBeenCalled(); expect(edit.refresh).not.toHaveBeenCalled();
   expect(screen.queryByRole('header', { name: '选择日期' })).toBeNull(); expectNoRecognition(p);
 });
@@ -209,11 +210,11 @@ test.each([
   await render(<Providers><MealResultScreen {...p} /></Providers>);
   await openEdit('修改日期');
   await fireEvent.press(screen.getByRole('button', { name: /^11月2日/ }));
-  await fireEvent.press(screen.getByRole('button', { name: '查看 11月2日' }));
+  await fireEvent.press(screen.getByRole('button', { name: '确认修改 11月2日' }));
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(message));
   await fireEvent.press(screen.getByRole('button', { name: '返回修改' }));
   expect(screen.getByRole('button', { name: /^11月2日/ }).props.accessibilityState.selected).toBe(true);
-  await fireEvent.press(screen.getByRole('button', { name: '查看 11月2日' }));
+  await fireEvent.press(screen.getByRole('button', { name: '确认修改 11月2日' }));
   await waitFor(() => expect(screen.queryByRole('header', { name: '选择日期' })).toBeNull());
   expect(saveDate).toHaveBeenLastCalledWith('2026-11-02'); expect(edit.refresh).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('header', { name: '餐食详情' })).toBeTruthy(); expectNoRecognition(p);
@@ -227,7 +228,7 @@ test.each(['修改日期', '修改餐次'] as const)('%s prevents duplicate subm
   await render(<Providers><MealResultScreen {...p} /></Providers>);
   await openEdit(name);
   if (name === '修改日期') await fireEvent.press(screen.getByRole('button', { name: /^11月2日/ }));
-  const button = screen.getByRole('button', { name: name === '修改日期' ? '查看 11月2日' : '保存餐次' });
+  const button = screen.getByRole('button', { name: name === '修改日期' ? '确认修改 11月2日' : '保存餐次' });
   await fireEvent.press(button); await fireEvent.press(button);
   const save = name === '修改日期' ? saveDate : saveType;
   expect(save).toHaveBeenCalledTimes(1);
@@ -489,4 +490,30 @@ test('correction chip displays a cleaned name but keeps the original editable hi
   await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
   await fireEvent.press(screen.getByRole('button', { name: '确认并发送' }));
   await waitFor(() => expect(onCorrect).toHaveBeenCalledWith(raw, record.photo_id));
+});
+
+test('result menu only offers delete; no replace or add photo entries', async () => {
+  const p = props({ presentation: 'result', record, onAppend: jest.fn(), edit: editProps() });
+  await render(<Providers><MealResultScreen {...p} /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '删除这条记录' })).toBeTruthy());
+  // 菜单打开时页面内容对读屏隐藏，剩下可见的按钮只属于菜单。
+  for (const name of [/换这张/, '添加照片', '修改日期', '修改餐次']) expect(screen.queryByRole('button', { name })).toBeNull();
+});
+
+test('result bottom add photo is a secondary button as wide as 完成记录', async () => {
+  const onAppend = jest.fn();
+  await render(<Providers><MealResultScreen {...props({ presentation: 'result', record, onAppend })} /></Providers>);
+  const complete = screen.getByTestId('result-action');
+  const append = screen.getByRole('button', { name: '添加照片' });
+  const appendStyle = StyleSheet.flatten(append.props.style);
+  const completeStyle = StyleSheet.flatten(complete.props.style);
+  expect(appendStyle).toMatchObject({ flex: 1, minHeight: completeStyle.minHeight, borderRadius: completeStyle.borderRadius, borderWidth: 1 });
+  expect(completeStyle.flex).toBe(1);
+  expect(appendStyle.backgroundColor).toBeTruthy();
+  expect(appendStyle.backgroundColor).not.toBe('transparent');
+  // 两个按钮各自独占一行相同的 actions 容器，因而等宽。
+  expect(StyleSheet.flatten(screen.getByTestId('result-append-row').props.style)).toEqual(StyleSheet.flatten(complete.parent!.props.style));
+  await fireEvent.press(append);
+  await waitFor(() => expect(screen.getByRole('button', { name: '拍照添加' })).toBeTruthy());
 });
