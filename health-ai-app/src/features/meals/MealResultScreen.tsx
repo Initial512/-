@@ -333,7 +333,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           </View> : null}
           {when ? <Text style={note}>{when}</Text> : null}
           {actionError ? <Text accessibilityRole="alert" style={[note, { color: colors.error }]}>{actionError}</Text> : null}
-          {presentation === 'result' ? <View style={{ gap: 10 }}>
+          {presentation === 'result' && hasFoods ? <View testID="result-meal-type" style={{ gap: 10 }}>
             <Text style={[body, { fontWeight: '700' }]}>餐次</Text>
             <MealTypeChips value={slot} onChange={setSelectedSlot} disabled={busy} />
           </View> : null}

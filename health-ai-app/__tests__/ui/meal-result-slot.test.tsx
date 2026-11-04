@@ -134,10 +134,12 @@ test.each(['result', 'detail'] as const)('%s never renders uncertainty or source
   expect(screen.queryByText('图片暂不足以支持可靠估算。')).toBeNull();
 });
 test('record-only defaults use stored timezone and meal_type, falling back for invalid values', async () => {
-  const p = props({ meal: null, record: { ...record, meal_type: '晚餐' } });
+  // 识别出食物后才显示餐次芯片；这里给一份快照，只测默认选中逻辑。
+  const withFoods = { ...record, meal_type: '晚餐', snapshot_foods_json: JSON.stringify([{ display_name: '米饭', kcal: 100 }]) };
+  const p = props({ meal: null, record: withFoods });
   const view = await render(<Providers><MealResultScreen {...p} /></Providers>);
   expect(screen.getByRole('button', { name: '晚餐' }).props.accessibilityState.selected).toBe(true);
-  await view.rerender(<Providers><MealResultScreen {...p} record={{ ...record, meal_type: 'legacy' }} /></Providers>);
+  await view.rerender(<Providers><MealResultScreen {...p} record={{ ...withFoods, meal_type: 'legacy' }} /></Providers>);
   expect(screen.getByRole('button', { name: '早餐' }).props.accessibilityState.selected).toBe(true);
 });
 
@@ -510,7 +512,7 @@ test('result bottom add photo is a secondary button as wide as 完成记录', as
 });
 
 const unreliableRecord: MealListRow = { ...record, meal_status: 'completed', job_state: 'completed' };
-test('unreliable result offers only 重新拍摄: no 换这张 and no 添加照片', async () => {
+test('unreliable result offers only 重新拍摄: no 换这张, no 添加照片, and no 餐次 chips', async () => {
   const p = props({ meal: null, record: unreliableRecord, onAppend: jest.fn() });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
   expect(screen.getByText('无法可靠识别')).toBeTruthy();
@@ -522,10 +524,21 @@ test('unreliable result offers only 重新拍摄: no 换这张 and no 添加照�
   expect(within(primary).getByText('重新拍摄')).toBeTruthy();
   expect(screen.queryByTestId('result-append-row')).toBeNull();
   expect(screen.queryByRole('button', { name: '添加照片' })).toBeNull();
+  expect(screen.queryByTestId('result-meal-type')).toBeNull();
+  expect(screen.queryByText('餐次')).toBeNull();
+  for (const name of ['早餐', '午餐', '晚餐', '加餐']) expect(screen.queryByRole('button', { name })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '重新拍摄' }));
   expect(p.onRetake).toHaveBeenCalledTimes(1);
   expect(p.onRetake).toHaveBeenCalledWith();
   expect(p.onComplete).not.toHaveBeenCalled();
+});
+
+test('recognized result still shows 餐次 chips with 添加照片', async () => {
+  await render(<Providers><MealResultScreen {...props({ presentation: 'result', record, onAppend: jest.fn() })} /></Providers>);
+  expect(screen.getByTestId('result-meal-type')).toBeTruthy();
+  expect(screen.getByText('餐次')).toBeTruthy();
+  for (const name of ['早餐', '午餐', '晚餐', '加餐']) expect(screen.getByRole('button', { name })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '添加照片' })).toBeTruthy();
 });
 
 test('missing local photo failure also offers 重新拍摄 for a single-photo meal without foods', async () => {
