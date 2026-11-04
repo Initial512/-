@@ -110,7 +110,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const failed = view.kind === 'failed';
   const processing = view.kind === 'processing';
   const jobInFlight = ['queued', 'processing', 'retry_wait'].includes(meal?.jobState ?? record?.job_state ?? '');
-  const changeBlock = replacement ? '请先确认或放弃待确认替换照片，再补拍或修改说明' : jobInFlight ? '这一餐正在识别，完成后再补拍或修改说明' : pendingAppend ? '请先确认或放弃待确认新增食物，再补拍或修改说明' : null;
+  const changeBlock = replacement ? '请先确认或放弃待确认替换照片，再添加照片或修改说明' : jobInFlight ? '这一餐正在识别，完成后再添加照片或修改说明' : pendingAppend ? '请先确认或放弃待确认新增食物，再添加照片或修改说明' : null;
   const startReplace = () => {
     if (changeBlock) { setActionError(changeBlock); return; }
     setActionError(null); onRetake(selectedPhoto.id === 'original' ? record?.photo_id : selectedPhoto.id);
@@ -199,7 +199,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   </Pressable>;
   const retake = suggestsRetake(view) && !processing && photoCount === 1;
   const primary = presentation === 'detail'
-    ? { icon: 'camera' as const, label: '补拍照片', text: '补拍照片', run: startAppend }
+    ? { icon: 'camera' as const, label: '添加照片', text: '添加照片', run: startAppend }
     : !failed && action === 'retry'
     ? { icon: 'retry' as const, label: '继续识别这份餐食', text: '继续识别', run: () => setConfirm('retry') }
     : failed && (action !== 'retake' || photoCount === 1)
@@ -340,7 +340,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             <Icon name={primary.icon} size={24} color="#FFFFFF" /><Text style={s.primaryActionText}>{primary.text ?? '完成记录'}</Text>
           </Pressable>
         </View>
-        {presentation === 'result' && onAppend && !missing ? <PillButton label="补拍照片" variant="text" onPress={startAppend} /> : null}
+        {presentation === 'result' && onAppend && !missing ? <PillButton label="添加照片" variant="text" onPress={startAppend} /> : null}
         {presentation === 'detail' && (changeBlock || photoCount >= 5) ? <Text style={[note, s.center]}>{changeBlock ?? '每餐最多 5 张照片'}</Text> : null}
         {failed && action === 'retry' ? <Text style={[note, s.center]}>重试可能产生调用费用</Text> : null}
       </Card>
@@ -388,7 +388,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {menuRow('修改餐次', () => openEditor('type'))}
       </> : null}
       {presentation === 'result' && !missing ? menuRow('换这张', startReplace) : null}
-      {presentation === 'result' && onAppend && !missing ? menuRow('补拍照片', startAppend) : null}
+      {presentation === 'result' && onAppend && !missing ? menuRow('添加照片', startAppend) : null}
       {menuRow('删除这条记录', () => { setActionError(null); setConfirm('delete'); }, { danger: true })}
     </Sheet>
     <ConfirmDialog error={actionError} visible={confirm === 'delete'} title="删除这条饮食记录？" busy={busy} destructive cancelLabel="保留" confirmLabel="删除"
@@ -400,24 +400,24 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       ]} />
     <ConfirmDialog error={actionError} visible={confirm === 'retry'} title="重新识别这份餐食？" busy={busy} cancelLabel="暂不重试" confirmLabel="重新识别"
       onCancel={() => setConfirm(null)} onConfirm={doRetry}
-      paragraphs={[replacement?.review.mode === 'correction' ? '只发送选中的这一张照片和本次说明给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : replacement ? '只发送新换的这张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : record?.idempotency_key?.startsWith(APPEND_PREFIX) ? '只发送新补拍的照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : '仅发送这一餐的 1 张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。', '如果之前的请求已送达但未收到结果，再次发送可能重复收费。', '选「暂不重试」不会保存授权，也不会发出请求。']} />
+      paragraphs={[replacement?.review.mode === 'correction' ? '只发送选中的这一张照片和本次说明给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : replacement ? '只发送新换的这张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : record?.idempotency_key?.startsWith(APPEND_PREFIX) ? '只发送新添加的照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : '仅发送这一餐的 1 张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。', '如果之前的请求已送达但未收到结果，再次发送可能重复收费。', '选「暂不重试」不会保存授权，也不会发出请求。']} />
     <ConfirmDialog error={actionError} visible={confirm === 'correction'} title="重新识别？" busy={busy} cancelLabel="返回修改" confirmLabel="确认并发送"
       onCancel={() => { setConfirm(null); setCorrectionVisible(true); }} onConfirm={doCorrect}
       paragraphs={['只发送选中的这一张照片和本次补充说明给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。']} />
-    <Sheet visible={appendSource} title="补拍照片" onClose={() => setAppendSource(false)}>
-      <PillButton label="拍照补拍" onPress={() => { setAppendSource(false); onAppend?.('camera'); }} />
+    <Sheet visible={appendSource} title="添加照片" onClose={() => setAppendSource(false)}>
+      <PillButton label="拍照添加" onPress={() => { setAppendSource(false); onAppend?.('camera'); }} />
       <PillButton label="从相册选择" onPress={() => { setAppendSource(false); onAppend?.('library'); }} />
     </Sheet>
     <ConfirmDialog error={actionError} visible={confirm === 'photoOnly'} title="仅换照片、保留食物？" busy={busy} cancelLabel="返回预览" confirmLabel="确认仅换照片、保留食物"
       paragraphs={['食物和营养估算未更新。所有旧食物都会保留，不加入新食物。']} onCancel={() => setConfirm(null)} onConfirm={() => { void resolveReplacement(true, true); }} />
-    <ConfirmDialog visible={!!appendConsentJob} title={replaceConsent ? "识别替换照片？" : "识别补拍照片？"} busy={busy} cancelLabel="只保存照片" confirmLabel="同意并识别"
+    <ConfirmDialog visible={!!appendConsentJob} title={replaceConsent ? "识别替换照片？" : "识别添加的照片？"} busy={busy} cancelLabel="只保存照片" confirmLabel="同意并识别"
       input={<TextInput value={taskDescription} onChangeText={setTaskDescription} maxLength={1000} placeholder="本次说明（可选，不沿用整餐说明）" accessibilityLabel="本次照片说明" style={[s.descriptionInput, { color: colors.ink, borderColor: colors.rule }]} />}
       onCancel={() => onDismissAppendConsent?.()} onConfirm={() => {
         if (!appendConsentJob || !onAuthorizeAppend || actionLock.current) return;
         actionLock.current = true; setBusy(true); setActionError(null);
         void onAuthorizeAppend(appendConsentJob, taskDescription).catch(error => { onDismissAppendConsent?.(); setActionError(error instanceof Error ? error.message : '授权失败，请重试'); })
           .finally(() => { actionLock.current = false; setBusy(false); });
-      }} paragraphs={[replaceConsent || replacement ? '只发送新换的这张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : '只发送新补拍的照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。', '取消授权只保存照片，不会发送请求。']} />
+      }} paragraphs={[replaceConsent || replacement ? '只发送新换的这张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : '只发送新添加的照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。', '取消授权只保存照片，不会发送请求。']} />
     <Modal visible={original} animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setOriginal(false)}>
       <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: inset.top, paddingBottom: inset.bottom }}>
         <View style={{ paddingHorizontal: 20 }}><SurfaceIconButton icon="close" label="关闭完整照片" onPress={() => setOriginal(false)} /></View>

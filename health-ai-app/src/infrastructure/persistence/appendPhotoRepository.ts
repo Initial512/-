@@ -11,14 +11,14 @@ export function appendReview(json: string | null): AppendReview | null {
 }
 export async function assertMealCanChangePhotos(tx: Pick<SqlDatabase, 'getFirstAsync'>, mealId: string): Promise<void> {
   assertEditingAvailable();
-  if (!await tx.getFirstAsync('SELECT id FROM meals WHERE id=? AND deleted_at IS NULL', [mealId])) throw new Error('记录已删除，无法补拍');
+  if (!await tx.getFirstAsync('SELECT id FROM meals WHERE id=? AND deleted_at IS NULL', [mealId])) throw new Error('记录已删除，无法添加照片');
   if (await tx.getFirstAsync("SELECT id FROM ai_jobs WHERE meal_id=? AND state IN ('queued','processing','retry_wait') LIMIT 1", [mealId])) {
-    throw new Error('这一餐正在识别，完成后再补拍或修改说明');
+    throw new Error('这一餐正在识别，完成后再添加照片或修改说明');
   }
-  if (await tx.getFirstAsync(`SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE 'replace_photo:v1:%' AND json_extract(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.replace_review.status')='pending' LIMIT 1`, [mealId])) throw new Error('请先确认或放弃待确认替换照片，再补拍或修改说明');
+  if (await tx.getFirstAsync(`SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE 'replace_photo:v1:%' AND json_extract(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.replace_review.status')='pending' LIMIT 1`, [mealId])) throw new Error('请先确认或放弃待确认替换照片，再添加照片或修改说明');
   if (await tx.getFirstAsync(`SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE 'append_photo:v1:%'
     AND state='completed' AND json_extract(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.append_review.status')='pending' LIMIT 1`, [mealId])) {
-    throw new Error('请先确认或放弃待确认新增食物，再补拍或修改说明');
+    throw new Error('请先确认或放弃待确认新增食物，再添加照片或修改说明');
   }
 }
 export interface MealPhoto { id: string; relative_path: string; status: string }

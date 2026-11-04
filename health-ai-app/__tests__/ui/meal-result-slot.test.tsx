@@ -87,8 +87,8 @@ test('detail primary action appends a photo without completing or returning', as
   for (const name of ['早餐', '午餐', '晚餐', '加餐', '查看来源与估算依据']) expect(screen.queryByRole('button', { name })).toBeNull();
   expect(screen.queryByText('来源与估算依据')).toBeNull();
   expect(screen.queryByRole('button', { name: '完成查看' })).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: '补拍照片' }));
-  await fireEvent.press(screen.getByRole('button', { name: '拍照补拍' }));
+  await fireEvent.press(screen.getByRole('button', { name: '添加照片' }));
+  await fireEvent.press(screen.getByRole('button', { name: '拍照添加' }));
   expect(onAppend).toHaveBeenCalledWith('camera');
   expect(p.onBack).not.toHaveBeenCalled();
   expect(p.onComplete).not.toHaveBeenCalled();
@@ -253,7 +253,7 @@ test('multi photo thumbnails and original viewer switch photos; broken photo doe
 test.each(['detail', 'result'] as const)('%s append entry offers camera and album through the same flow', async presentation => {
   const onAppend = jest.fn();
   await render(<Providers><MealResultScreen {...props({ presentation, onAppend })} /></Providers>);
-  await fireEvent.press(screen.getByRole('button', { name: '补拍照片' }));
+  await fireEvent.press(screen.getByRole('button', { name: '添加照片' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '从相册选择' })).toBeTruthy());
   await fireEvent.press(screen.getByRole('button', { name: '从相册选择' }));
   expect(onAppend).toHaveBeenCalledWith('library');
@@ -266,7 +266,7 @@ test.each([
 ])('append blocked UI explains task / pending / photo limit', async (r, review, count, message) => {
   const onAppend = jest.fn();
   await render(<Providers><MealResultScreen {...props({ record: r, meal: { ...meal, jobState: r.job_state }, pendingAppend: review, photoCount: count, onAppend })} /></Providers>);
-  await fireEvent.press(screen.getByRole('button', { name: '补拍照片' }));
+  await fireEvent.press(screen.getByRole('button', { name: '添加照片' }));
   expect(screen.getByRole('alert')).toHaveTextContent(new RegExp(message));
   expect(onAppend).not.toHaveBeenCalled();
 });
@@ -287,7 +287,7 @@ test('append consent copy sends only new photo; cancel only dismisses and confir
   const onAuthorizeAppend = jest.fn(async (_id: string, _description?: string) => {});
   const onDismissAppendConsent = jest.fn();
   await render(<Providers><MealResultScreen {...props({ appendConsentJob: 'new-job', onAuthorizeAppend, onDismissAppendConsent })} /></Providers>);
-  expect(screen.getByText(/只发送新补拍的照片给 DeepSeek/)).toBeTruthy();
+  expect(screen.getByText(/只发送新添加的照片给 DeepSeek/)).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '只保存照片' }));
   expect(onDismissAppendConsent).toHaveBeenCalledTimes(1);
   expect(onAuthorizeAppend).not.toHaveBeenCalled();
@@ -301,7 +301,7 @@ test.each([1, 2])('detail menu has only date, type and delete with %s photos', a
   expect(screen.queryByRole('button', { name: /换这张/ })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
   for (const name of ['修改日期', '修改餐次', '删除这条记录']) expect(screen.getByRole('button', { name })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: /换这张|补拍照片/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /换这张|添加照片/ })).toBeNull();
   expect(p.onRetake).not.toHaveBeenCalled();
 });
 
@@ -335,7 +335,7 @@ test.each([
   await render(<Providers><MealResultScreen {...props({ presentation: 'detail', onAppend, ...overrides })} /></Providers>);
   expect(screen.getByTestId('result-action')).toBeDisabled();
   await fireEvent.press(screen.getByTestId('result-action'));
-  expect(screen.queryByRole('button', { name: '拍照补拍' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '拍照添加' })).toBeNull();
   expect(onAppend).not.toHaveBeenCalled();
 });
 
@@ -375,7 +375,7 @@ test('successful replacement preview confirms entire food list explicitly', asyn
 test('replacement candidate blocks append and correction entries', async () => {
   const onAppend = jest.fn();
   await render(<Providers><MealResultScreen {...props({ replacement, onAppend })} /></Providers>);
-  await fireEvent.press(screen.getByRole('button', { name: '补拍照片' }));
+  await fireEvent.press(screen.getByRole('button', { name: '添加照片' }));
   expect(screen.getByRole('alert')).toHaveTextContent(/请先确认或放弃待确认替换照片/); expect(onAppend).not.toHaveBeenCalled();
 });
 
