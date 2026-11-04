@@ -28,4 +28,15 @@ export function useBackInterceptor(active: boolean, handler: () => boolean | voi
   }, [active, registry]);
 }
 
+/** 同 useBackInterceptor，但没有 BackProvider 时（如单独渲染的组件测试）不拦截、也不报错。 */
+export function useOptionalBackInterceptor(active: boolean, handler: () => boolean | void): void {
+  const registry = useContext(Context);
+  const ref = useRef(handler);
+  useEffect(() => { ref.current = handler; }, [handler]);
+  useEffect(() => {
+    if (!active || !registry) return;
+    return registry.register(() => ref.current() !== false);
+  }, [active, registry]);
+}
+
 export { createBackRegistry };

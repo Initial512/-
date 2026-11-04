@@ -467,7 +467,21 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       screen = <RecordsScreen date={recordsDate ?? today ?? ''} today={today ?? ''} data={recordsData.date === recordsDate ? recordsData.data : null}
         loading={!recordsData.date || recordsData.date !== recordsDate || recordsData.loading} error={recordsData.date === recordsDate && recordsData.error} recordDates={recordsData.dates} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
         toUri={deps.files.toUri} onBack={pop} onReload={() => { void refreshRecordsAll(); }} onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}}
-        onSelectDate={(d) => dispatch({ type: 'replaceTop', route: { name: 'records', date: d } })} onLibrary={() => { void pick('library', 'records', true); }} />; break;
+        onSelectDate={(d) => dispatch({ type: 'replaceTop', route: { name: 'records', date: d } })} onLibrary={() => { void pick('library', 'records', true); }}
+        onDeleteMeals={async (ids) => {
+          // 批量删除 = 逐条走单条删除（软删除、取消任务、删照片）；某条失败不影响其余，最后统一刷新首页、列表和日历。
+          const failed: string[] = [];
+          for (const id of ids) {
+            try {
+              await deleteMeal(deps, id);
+              if (photoConsentRef.current?.mealId === id) setPhotoConsent(null);
+              dispatch({ type: 'closeMeal', mealId: id });
+            } catch { failed.push(id); }
+          }
+          if (failed.length) logger.warn('meal.batch_delete_partial', { failed: failed.length, total: ids.length });
+          await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]).catch(() => undefined);
+          return failed;
+        }} />; break;
     case 'meal': {
       const d = detail?.mealId === route.mealId ? detail : null;
       const path = d?.meal?.photoPath ?? (d?.record?.photo_status === 'local_saved' ? d.record.relative_path : null);

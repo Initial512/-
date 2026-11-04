@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { DashboardData } from '../../domain/dashboard/dashboard.ts';
 import { formatDayLabel, formatMonthDay, monthGrid, parseIsoDate } from '../../domain/time/display.ts';
 import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { EmptyState, PageScaffold, PillButton } from '../../ui/moonlight/Page.tsx';
+import { ConfirmDialog, EmptyState, PageScaffold, PillButton } from '../../ui/moonlight/Page.tsx';
+import { useOptionalBackInterceptor } from '../../app/navigation/BackContext.tsx';
 import { MealPhotoPlaceholder } from '../../ui/oura/MealPhotoPlaceholder.tsx';
 import { MealThumbnail } from '../../ui/oura/MealThumbnail.tsx';
 import { DietSummary } from './DietSummary.tsx';
@@ -15,15 +16,51 @@ import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { BACKFILL_TIMES, clampBackfillDate, type BackfillSlot } from './albumBackfill.ts';
 import { buildRecordRows, pendingRows, periodOf } from './recordsModel.ts';
 
-/** R1 饮食记录整页 + R2 选日期（W1-06）。按统计日列出；以后的日期不能点；相册补记在这里。 */
-export function RecordsScreen({ date, today, data, loading, error, recordDates, hasKey, keyPaused, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload }: {
+/**
+ * R1 饮食记录整页 + R2 选日期（W1-06）。按统计日列出；以后的日期不能点；相册补记在这里。
+ * 长按记录进入多选（传了 onDeleteMeals 才启用）：点击切换勾选，底部动作区显示「已选 N 条 / 取消 / 删除」；
+ * 取消、返回键、切换日期都退出多选；离开页面时组件卸载，选择随之清空。
+ */
+export function RecordsScreen({ date, today, data, loading, error, recordDates, hasKey, keyPaused, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload, onDeleteMeals }: {
   date: string; today: string; data: DashboardData | null; loading: boolean; error: boolean; recordDates: string[]; hasKey: boolean | null; keyPaused: boolean;
   toUri: (path: string) => string; onSelectDate: (date: string) => void; onOpenMeal: (id: string) => void; onLibrary: () => void; onBack: () => void; onReload: () => void;
+  /** 逐条删除选中的记录，返回没删掉的记录 id。 */
+  onDeleteMeals?: (ids: string[]) => Promise<string[]>;
 }) {
   const { colors } = useMoonlight();
   const [filter, setFilter] = useState<'all' | 'pending'>('all');
   const [picker, setPicker] = useState(false);
+  // null = 不在多选模式；空集合 = 多选模式但没有勾选。
+  const [selection, setSelection] = useState<Set<string> | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const exitSelection = () => { if (deleting) return; setSelection(null); setConfirmDelete(false); setDeleteError(null); };
+  const dateRef = useRef(date);
+  useEffect(() => { dateRef.current = date; }, [date]);
+  // 切换日期即退出多选（渲染期按日期重置，避免 effect 里 setState）。
+  const [selectionDate, setSelectionDate] = useState(date);
+  if (selectionDate !== date) { setSelectionDate(date); setSelection(null); setConfirmDelete(false); setDeleteError(null); }
+  useOptionalBackInterceptor(selection !== null, () => { exitSelection(); return true; });
   const rows = useMemo(() => buildRecordRows(data?.meals ?? [], { hasKey, keyPaused }), [data, hasKey, keyPaused]);
+  // 只统计仍在列表里的记录；删掉的记录刷新后自然从选择里消失。
+  const selectedIds = selection ? rows.filter(r => selection.has(r.id)).map(r => r.id) : [];
+  const toggle = (id: string) => setSelection(prev => { const next = new Set(prev ?? []); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const startSelection = (id: string) => { if (!onDeleteMeals) return; if (selection) toggle(id); else { setDeleteError(null); setSelection(new Set([id])); } };
+  const selectedInFlight = selectedIds.some(id => ['queued', 'processing', 'retry_wait'].includes(data?.meals.find(m => m.id === id)?.jobState ?? ''));
+  const runDelete = () => {
+    if (deleting || !onDeleteMeals || !selectedIds.length) return;
+    const ids = selectedIds;
+    const startedOn = date;
+    setDeleting(true); setDeleteError(null);
+    void onDeleteMeals(ids).catch(() => ids).then((failed) => {
+      setConfirmDelete(false);
+      // 删除过程中换了日期：多选已随日期退出，不再把失败项带到新日期。
+      if (!failed.length || dateRef.current !== startedOn) { setSelection(null); return; }
+      setSelection(new Set(failed));
+      setDeleteError(`有 ${failed.length} 条记录没有删除，已保持选中，可再次删除重试。`);
+    }).finally(() => setDeleting(false));
+  };
   const pending = pendingRows(rows);
   const shown = filter === 'pending' ? pending : rows;
   const body = { color: colors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 };
@@ -33,7 +70,16 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
     onPress={onPress} style={[s.chip, { borderColor: selected ? colors.ink : colors.rule, borderWidth: selected ? 1.5 : 1, backgroundColor: colors.tint }]}>
     <Text style={[note, { color: colors.ink }]}>{label}</Text>
   </Pressable>;
-  return <PageScaffold title="饮食" rootTitle hideBack onBack={onBack}
+  const footer = selection ? <View style={{ gap: 8 }}>
+    {deleteError ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[note, { color: colors.error }]}>{deleteError}</Text> : null}
+    <View style={s.selectBar}>
+      <Text style={[body, { flex: 1, fontWeight: '600' }]}>已选 {selectedIds.length} 条</Text>
+      <PillButton style={s.selectAction} label="取消" onPress={exitSelection} disabled={deleting} />
+      <PillButton style={s.selectAction} label="删除" variant="danger" icon="trash" busy={deleting} disabled={!selectedIds.length}
+        onPress={() => { setDeleteError(null); setConfirmDelete(true); }} />
+    </View>
+  </View> : undefined;
+  return <PageScaffold title="饮食" rootTitle hideBack onBack={onBack} footer={footer}
     right={<SurfaceIconButton icon="calendar" label="选择日期" opensOverlay onPress={() => setPicker(true)} />}>
     <Text style={[body, { textAlign: 'center', fontWeight: '600' }]}>{date ? formatDayLabel(date) : '正在读取统计日'}</Text>
     {!loading && !error && data ? <DietSummary data={data} hour={date === today ? new Date().getHours() : null} /> : null}
@@ -59,8 +105,15 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
         return <Card key={period} style={{ padding: 20 }}>
           <View style={s.dayHeader}><Text style={[body, { fontWeight: '700' }]}>{period}</Text><Text style={[note, { color: orea.calorie }]}>{complete ? `${Math.round(kcal)} kcal` : meals.some(m => !!m?.nutrition) ? `已知 ${Math.round(kcal)} kcal · ${meals.filter(m => !m?.nutrition).length} 条未计入` : '— kcal'}</Text></View>
           {group.map((r,i) => { const meal = meals[i]; const calories = meal?.nutrition ? `${Math.round(meal.nutrition.kcal)} kcal` : '—';
-            return <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.time}，${calories}，查看餐食详情`} onPress={() => onOpenMeal(r.id)}
+            const checked = !!selection?.has(r.id);
+            return <Pressable key={r.id} accessibilityRole={selection ? 'checkbox' : 'button'} accessibilityState={selection ? { checked } : undefined}
+              accessibilityLabel={selection ? `${r.time}，${calories}，${checked ? '已选中' : '未选中'}` : `${r.time}，${calories}，查看餐食详情`}
+              accessibilityHint={onDeleteMeals && !selection ? '长按进入多选' : undefined}
+              onPress={() => selection ? toggle(r.id) : onOpenMeal(r.id)} onLongPress={onDeleteMeals ? () => startSelection(r.id) : undefined}
             style={({ pressed }) => [s.row, { borderColor: colors.rule, borderBottomWidth: i === group.length - 1 ? 0 : StyleSheet.hairlineWidth, opacity: pressed ? 0.65 : 1 }]}>
+            {selection ? <View testID={`record-check-${r.id}`} style={[s.check, { borderColor: checked ? colors.ink : colors.rule, backgroundColor: checked ? colors.ink : 'transparent' }]}>
+              {checked ? <Icon name="check" color="#FFFFFF" size={16} /> : null}
+            </View> : null}
             {r.photoPath ? <MealThumbnail uri={toUri(r.photoPath)} imageStyle={s.thumb} accessibilityLabel="餐食缩略图" /> : <MealPhotoPlaceholder />}
             <View style={{ flex: 1 }}><Text numberOfLines={1} ellipsizeMode="tail" style={[body, { fontSize: 15, fontWeight: '600' }]}>{insightTitle(r.status, r.names, meal?.recognition?.quality ?? 'none')}</Text>
               <Text style={[note, { fontSize: 12 }]}>{r.time}</Text>
@@ -74,6 +127,13 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
     {/* 每次打开都从当前选中的日期开始（key 变化即重新开始）；关掉不换日期 */}
     {date && today ? <DatePickerSheet key={picker ? `open-${date}` : 'closed'} visible={picker} selected={date} today={today} recordDates={hasRecord} onClose={() => setPicker(false)}
       onPick={(d) => { setPicker(false); onSelectDate(d); }} /> : null}
+    <ConfirmDialog visible={confirmDelete && !!selection} title={`删除选中的 ${selectedIds.length} 条饮食记录？`} busy={deleting} destructive cancelLabel="保留" confirmLabel={`删除 ${selectedIds.length} 条`}
+      onCancel={() => setConfirmDelete(false)} onConfirm={runDelete}
+      paragraphs={[
+        `将删除 ${selectedIds.length} 条记录，它们的照片、识别结果和食物明细会一起删除，当天估算会重新计算。`,
+        selectedInFlight && '其中有正在识别的记录。删除后，App 不再接收、也不使用结果。已发给 DeepSeek 的请求仍可能执行并收费。',
+        '删除后不能撤销。已经发给 DeepSeek 的照片，App 收不回来。',
+      ]} />
   </PageScaffold>;
 }
 
@@ -162,6 +222,9 @@ const s = StyleSheet.create({
   chip: { minHeight: 36, minWidth: 48, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
   pill: { minHeight: 40, borderRadius: 20, borderWidth: 1, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
   dayHeader: { paddingBottom: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  selectBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  selectAction: { minWidth: 88, paddingHorizontal: 16 },
+  check: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   row: { minHeight: 86, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   thumb: { width: 56, height: 56, borderRadius: 14, boxShadow: '0px 2px 6px rgba(16,24,40,0.08)' },
   monthBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
