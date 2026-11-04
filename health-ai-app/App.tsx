@@ -1,5 +1,5 @@
 import { clearAllData, resumeDataClear } from './src/application/clearData.ts';
-import { replaceMealPhoto, resolveMealReplacement } from './src/application/replaceMealPhoto.ts';
+import { resolveMealReplacement } from './src/application/replaceMealPhoto.ts';
 import { pendingReplace } from './src/infrastructure/persistence/replacePhotoRepository.ts';
 import { PREVIEW_FEATURES } from './src/config/previewFeatures.ts';
 import { WeightTrendScreen } from './src/features/weight/WeightTrendScreen.tsx';
@@ -47,7 +47,7 @@ import { logger } from './src/infrastructure/logging/logger.ts';
 import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
 import { loadPlanningState, type PlanningState } from './src/infrastructure/persistence/healthRepository.ts';
 import {
-  authorizeJobs, getKeyPauseReason, countMealPhotos, countMeals, findMealRecord, queueMealCorrection, setPhotoTaskDescription, setMealType, updateMealDate, type MealListRow,
+  authorizeJobs, canDiscardForRetake, getKeyPauseReason, countMealPhotos, countMeals, findMealRecord, queueMealCorrection, setPhotoTaskDescription, setMealType, updateMealDate, type MealListRow,
 } from './src/infrastructure/persistence/mealRepository.ts';
 
 import type { DashboardState } from './src/features/dashboard/dashboardState.ts';
@@ -66,7 +66,8 @@ import { DatePickerSheet, RecordsScreen } from './src/features/records/RecordsSc
 import { useRecordsData } from './src/features/records/useRecordsData.ts';
 import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
 
-type Pending = { input: SubmitPhotoInput; source: 'camera' | 'library'; from: 'home' | 'records' | 'internal'; mealId?: string; targetPhotoId?: string; backfilledAt?: string };
+/** mealId：给已有餐食添加照片；retakeOf：重新拍摄时被替代的未识别记录（新记录保存成功后才处理）。 */
+type Pending = { input: SubmitPhotoInput; source: 'camera' | 'library'; from: 'home' | 'records' | 'internal'; mealId?: string; retakeOf?: string; backfilledAt?: string };
 type Detail = { replacement: Awaited<ReturnType<typeof pendingReplace>>; photos: MealPhoto[]; pendingAppend: Awaited<ReturnType<typeof pendingAppend>>; mealId: string; meal: DashboardMeal | null; record: MealListRow | null; photoCount: number; consentMatches: boolean };
 type KeyState = { kind: KeyStatusKind | 'loading' | 'error'; hasKey: boolean | null; pauseReason: string | null };
 let coldStartScheduled = false;
@@ -110,9 +111,9 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [albumBackfill, setAlbumBackfill] = useState<Pending | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
-  const cameraTargetPhotoId = useRef<string | undefined>(undefined);
+  const cameraRetakeOf = useRef<string | undefined>(undefined);
   const cameraMealId = useRef<string | undefined>(undefined);
-  type PhotoConsent = { jobId: string; mealId: string; replace: boolean };
+  type PhotoConsent = { jobId: string; mealId: string };
   const [photoConsent, updatePhotoConsent] = useState<PhotoConsent | null>(null);
   const photoConsentRef = useRef<PhotoConsent | null>(null);
   const setPhotoConsent = useCallback((value: PhotoConsent | null) => { photoConsentRef.current = value; updatePhotoConsent(value); }, []);
@@ -344,14 +345,14 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     if (photoReviewMode(keyState.hasKey, keyState.kind === 'verified' && !keyState.pauseReason) === 'save_first') void save(1, false, next, true);
   };
   const acceptPhoto = (asset: CameraAsset, source: 'camera' | 'library', from: Pending['from'], backfill = false) => {
-    const next: Pending = {source, from, mealId: cameraMealId.current, targetPhotoId: cameraTargetPhotoId.current, input: {clientOpId: deps.newId(), sourceUri: asset.uri, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, capturedAtUtc: null}};
+    const next: Pending = {source, from, mealId: cameraMealId.current, retakeOf: cameraRetakeOf.current, input: {clientOpId: deps.newId(), sourceUri: asset.uri, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, capturedAtUtc: null}};
     if (!next.mealId && backfill && from === 'records' && source === 'library') { setAlbumBackfill(next); return; }
     reviewPhoto(next);
   };
-  const pick = async (source: 'camera' | 'library', from: Pending['from'], backfill = false, mealId?: string, targetPhotoId?: string) => {
+  const pick = async (source: 'camera' | 'library', from: Pending['from'], backfill = false, mealId?: string, retakeOf?: string) => {
     if (submissionLock.current || pickerLock.current) return;
     cameraMealId.current = mealId;
-    cameraTargetPhotoId.current = targetPhotoId;
+    cameraRetakeOf.current = retakeOf;
     setSubmitMsg(null);
     if (source === 'camera') {
       setPending(null); setCameraPhoto(null); setCameraSource('camera'); setCameraStage('capture'); setCameraFrom(from); return;
@@ -364,7 +365,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         library: () => ImagePicker.launchImageLibraryAsync({mediaTypes: ['images'], quality: 1, exif: false}),
       });
       if (result.kind === 'selected') acceptPhoto(result.asset, source, from, backfill);
-      else if (!cameraFrom) cameraMealId.current = undefined;
+      else if (!cameraFrom) { cameraMealId.current = undefined; cameraRetakeOf.current = undefined; }
     } catch { Alert.alert('打开相册失败', '请重试，或从拍照入口记录餐食。'); setSubmitMsg('打开相册失败，请重试。'); logger.warn('photo.pick_failed', {source}); }
     finally { pickerLock.current = false; }
   };
@@ -376,14 +377,12 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     if (selected.from !== 'internal') setCameraStage('saving');
     try {
       if (selected.mealId) {
-        const result = selected.targetPhotoId
-          ? await replaceMealPhoto(deps, { ...selected.input, mealId: selected.mealId, targetPhotoId: selected.targetPhotoId })
-          : await appendMealPhoto(deps, { ...selected.input, mealId: selected.mealId });
+        const result = await appendMealPhoto(deps, { ...selected.input, mealId: selected.mealId });
         setCameraFrom(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined;
         setResultMealId(null);
         if (await deps.keys.verifiedInstance() && !await getKeyPauseReason(deps.db)) {
           const current = currentRoute(navRef.current);
-          if (current.name === 'meal' && current.mealId === selected.mealId) setPhotoConsent({ jobId: result.jobId, mealId: selected.mealId, replace: !!selected.targetPhotoId });
+          if (current.name === 'meal' && current.mealId === selected.mealId) setPhotoConsent({ jobId: result.jobId, mealId: selected.mealId });
         }
         await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
         return;
@@ -394,6 +393,15 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       if (selected.from === 'internal') {
         setSubmitMsg(`提交 ${times} 次 → 新建 ${results.filter((r) => r.created).length} 条，其余判为重复`);
       } else if (first?.mealId) {
+        if (selected.retakeOf) {
+          // 新照片已按正常流程建成新记录，再用普通删除（软删除）移除被重拍的未识别记录。
+          const retaken = selected.retakeOf;
+          cameraRetakeOf.current = undefined;
+          try { if (first.created && await canDiscardForRetake(deps.db, retaken)) await deleteMeal(deps, retaken); }
+          catch { logger.warn('meal.retake_discard_failed', {}); }
+          if (photoConsentRef.current?.mealId === retaken) setPhotoConsent(null);
+          dispatch({ type: 'closeMeal', mealId: retaken });
+        }
         setResultMealId(first.mealId);
         if (selected.from === 'records' && selected.source === 'camera') {
           const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
@@ -452,7 +460,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
           await resolveAppend(deps.db, route.mealId, jobId, indices, deps.now());
           await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
         }} onAppend={(source) => { void pick(source, 'home', false, route.mealId); }}
-        replaceConsent={photoConsent?.mealId === route.mealId && photoConsent.replace} appendConsentJob={photoConsent?.mealId === route.mealId ? photoConsent.jobId : null} onDismissAppendConsent={() => setPhotoConsent(null)}
+        appendConsentJob={photoConsent?.mealId === route.mealId ? photoConsent.jobId : null} onDismissAppendConsent={() => setPhotoConsent(null)}
         onAuthorizeAppend={async (jobId, description) => {
           await withKeyGate(async () => {
             const assertCurrentMeal = () => {
@@ -493,7 +501,11 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
           pop();
           await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
         }}
-        onAiKey={() => push({ name: 'aiKey' })} onRetake={(photoId) => { void pick('camera', 'home', false, route.mealId, photoId ?? d?.photos[0]?.id); }}
+        onAiKey={() => push({ name: 'aiKey' })} onRetake={() => {
+          // 回到进入识别前的同一个拍摄页：按这页下面是记录页还是首页决定保存后的去向。
+          const below = navRef.current.stack.at(-2)?.name;
+          void pick('camera', below === 'records' || below === 'aiInsights' ? 'records' : 'home', false, undefined, route.mealId);
+        }}
         onConfirmDelete={async () => {
           try { await deleteMeal(deps, route.mealId); setPhotoConsent(null); dispatch({ type: 'closeMeal', mealId: route.mealId }); await refresh(deps); return true; }
           catch { await refresh(deps); return false; }
@@ -555,13 +567,13 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         setAlbumBackfill(null);
         reviewPhoto(next);
       } }} /> : null}
-    {cameraFrom ? <MealCameraScreen backfilledAt={pending?.backfilledAt} replaceMode={!!pending?.targetPhotoId} appendMode={!!pending?.mealId && !pending.targetPhotoId} uri={cameraPhoto} stage={cameraStage} source={cameraSource}
+    {cameraFrom ? <MealCameraScreen backfilledAt={pending?.backfilledAt} appendMode={!!pending?.mealId} uri={cameraPhoto} stage={cameraStage} source={cameraSource}
       hasKey={keyState.hasKey} verified={keyState.kind === 'verified' && !keyState.pauseReason} message={submitMsg}
-      onCapture={(asset) => acceptPhoto(asset, 'camera', cameraFrom)} onLibrary={() => {void pick('library', cameraFrom, false, cameraMealId.current, cameraTargetPhotoId.current);}}
-      onClose={() => {if (!submissionLock.current) {setCameraFrom(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; setSubmitMsg(null);}}}
+      onCapture={(asset) => acceptPhoto(asset, 'camera', cameraFrom)} onLibrary={() => {void pick('library', cameraFrom, false, cameraMealId.current, cameraRetakeOf.current);}}
+      onClose={() => {if (!submissionLock.current) {setCameraFrom(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; cameraRetakeOf.current = undefined; setSubmitMsg(null);}}}
       onCancelReview={() => {setPending(null); setCameraPhoto(null); setSubmitMsg(null); setCameraSource('camera'); setCameraStage('capture');}}
       onRecognize={() => {void save(1, true);}}
-      onAiKey={() => {setCameraFrom(null); setCameraPhoto(null); setPending(null); push({name:'aiKey'});}} /> : null}
+      onAiKey={() => {setCameraFrom(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; cameraRetakeOf.current = undefined; push({name:'aiKey'});}} /> : null}
   </BackProvider>;
 }
 

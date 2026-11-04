@@ -1,4 +1,4 @@
-import { officialPhoto } from './replacePhotoRepository.ts';
+import { officialPhoto, retiredReplaceJob } from './replacePhotoRepository.ts';
 import { aggregateDashboard, addNutrients, validNutrients, zeroNutrients,
   type DashboardData, type DashboardMeal, type Nutrients, type NutritionTarget,
 } from '../../domain/dashboard/dashboard.ts';
@@ -35,7 +35,7 @@ export async function loadDashboard(db: SqlDatabase, now: number, tzOffset: numb
               ORDER BY CASE WHEN EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active')
                 AND CASE WHEN json_valid(old.result_json) THEN (json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.unreliable_image')=1 OR json_array_length(old.result_json,'$.food_items')=0) ELSE 1 END THEN 1 ELSE 0 END,old.updated_at DESC,old.id DESC LIMIT 1) AS result_json,
         (SELECT capture_source FROM meal_photos p WHERE meal_id=m.id AND status!='deleted' AND ${officialPhoto('p')} ORDER BY created_at,id LIMIT 1) AS capture_source,
-        (SELECT state FROM ai_jobs WHERE meal_id=m.id AND state!='cancelled' ORDER BY created_at DESC,id LIMIT 1) AS job_state
+        (SELECT j.state FROM ai_jobs j WHERE j.meal_id=m.id AND j.state!='cancelled' AND NOT ${retiredReplaceJob('j')} ORDER BY j.created_at DESC,j.id LIMIT 1) AS job_state
        FROM meals m WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date=?
        ORDER BY captured_at_utc DESC,id`, [date]);
     const foods = await tx.getAllAsync<FoodRow>(

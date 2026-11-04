@@ -49,11 +49,11 @@ async function open(id: string) {
   await act(async () => home().onOpenMeal(id));
   await waitFor(() => expect(detail().record?.meal_id).toBe(id));
 }
-async function pendingConsent(replace = false) {
+async function pendingConsent() {
   await render(<App />);
   await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
   await open(mealA);
-  await act(async () => { if (replace) detail().onRetake(detail().photos![0]!.id); else detail().onAppend!('camera'); });
+  await act(async () => detail().onAppend!('camera'));
   await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
   expect(camera().stage).toBe('review');
   expect(await env.deps.db.getFirstAsync<{n: number}>('SELECT count(*) n FROM ai_jobs WHERE meal_id=?', [mealA])).toEqual({ n: 1 });
@@ -65,9 +65,8 @@ async function consents() {
   return env.deps.db.getAllAsync('SELECT * FROM job_cost_consents');
 }
 
-test.each([false, true])('review save (replace=%s); leaving clears consent; another meal never displays or authorizes it', async replace => {
-  const { jobId, authorize } = await pendingConsent(replace);
-  expect(!!detail().replaceConsent).toBe(replace);
+test('review save; leaving clears consent; another meal never displays or authorizes it', async () => {
+  const { jobId, authorize } = await pendingConsent();
   expect(await consents()).toEqual([]);
   await act(async () => detail().onBack());
   await open(mealB);
@@ -178,4 +177,76 @@ test('camera save from historical records returns to today with visible notice',
   expect(records().date).toBe(records().today);
   expect(env.calls).toHaveLength(0);
   alert.mockRestore();
+});
+
+const mealRow = (id: string) => env.deps.db.getFirstAsync<{ deleted_at: number | null }>('SELECT deleted_at FROM meals WHERE id=?', [id]);
+const livePhotos = async (id: string) => (await env.deps.db.getFirstAsync<{ n: number }>("SELECT count(*) n FROM meal_photos WHERE meal_id=? AND status!='deleted'", [id]))!.n;
+
+test('重新拍摄 opens the same capture camera; the new photo becomes a new record, then only the unrecognized one is soft-deleted', async () => {
+  await render(<App />);
+  await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
+  await open(mealA);
+  await act(async () => detail().onRetake());
+  expect(camera().stage).toBe('capture');
+  expect(camera().uri).toBeNull();
+  expect(camera().appendMode).toBe(false);
+  expect((await mealRow(mealA))!.deleted_at).toBeNull();
+  await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
+  expect(camera().stage).toBe('review');
+  await act(async () => camera().onRecognize());
+  await waitFor(() => expect(detail().record?.meal_id).toBeDefined());
+  await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
+  const created = detail().record!.meal_id;
+  expect(detail().presentation).toBe('result');
+  expect((await mealRow(mealA))!.deleted_at).not.toBeNull();
+  expect(await livePhotos(mealA)).toBe(0);
+  expect((await mealRow(mealB))!.deleted_at).toBeNull();
+  expect(await livePhotos(mealB)).toBe(1);
+  expect(await livePhotos(created)).toBe(1);
+  expect(await env.deps.db.getFirstAsync<{ n: number }>('SELECT count(*) n FROM meals WHERE deleted_at IS NULL')).toEqual({ n: 2 });
+  await act(async () => detail().onBack());
+  expect(jest.mocked(MoonlightHome).mock.calls.length).toBeGreaterThan(0);
+  expect(env.calls).toHaveLength(0);
+});
+
+test('重新拍摄 from the records page returns there; closing the camera keeps the record and later new meals do not delete it', async () => {
+  await render(<App />);
+  await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
+  await act(async () => home().onRecords());
+  const records = () => jest.mocked(RecordsScreen).mock.calls.at(-1)![0];
+  await act(async () => records().onOpenMeal(mealA));
+  await waitFor(() => expect(detail().record?.meal_id).toBe(mealA));
+  await act(async () => detail().onRetake());
+  await act(async () => camera().onClose());
+  expect((await mealRow(mealA))!.deleted_at).toBeNull();
+  expect(detail().record?.meal_id).toBe(mealA);
+  await act(async () => detail().onRetake());
+  await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
+  await act(async () => camera().onRecognize());
+  await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
+  expect((await mealRow(mealA))!.deleted_at).not.toBeNull();
+  const renders = jest.mocked(RecordsScreen).mock.calls.length;
+  await act(async () => detail().onBack());
+  expect(jest.mocked(RecordsScreen).mock.calls.length).toBeGreaterThan(renders);
+  expect(records().date).toBe(records().today);
+  // A plain new meal afterwards never inherits the retake target.
+  await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
+  await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
+  await act(async () => camera().onRecognize());
+  expect((await mealRow(mealB))!.deleted_at).toBeNull();
+  expect(env.calls).toHaveLength(0);
+});
+
+test('重新拍摄 keeps the old record when it is no longer an unrecognized single-photo meal', async () => {
+  await render(<App />);
+  await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
+  await open(mealA);
+  await act(async () => detail().onRetake());
+  await env.deps.db.runAsync("UPDATE ai_jobs SET state='queued' WHERE meal_id=?", [mealA]);
+  await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
+  await act(async () => camera().onRecognize());
+  await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
+  expect((await mealRow(mealA))!.deleted_at).toBeNull();
+  expect(await livePhotos(mealA)).toBe(1);
+  expect(env.calls).toHaveLength(0);
 });
