@@ -16,7 +16,7 @@ import { ConfirmDialog, PageScaffold, PillButton, useTextStyles } from '../../ui
 /** W1 欢迎·隐私（W1-13）：只在第一次打开时出现，不放 Key 输入；返回键退出 App（它是根页）。 */
 export function WelcomeScreen({ onStart, onPrivacy }: { onStart: () => void; onPrivacy: () => void }) {
   const t = useTextStyles();
-  return <OnboardingScaffold brand={<WelcomeBrand />} title="AI 健康管理" footer={<OnboardingButton primary label="开始建档" onPress={onStart} />}>
+  return <OnboardingScaffold brand={<WelcomeBrand />} title="轻食记" footer={<OnboardingButton primary label="开始建档" onPress={onStart} />}>
     <Text style={[t.body, { fontSize: 18, lineHeight: 28 }]}>拍一张照片，记下这一餐。</Text>
     <PillButton variant="text" label="查看隐私说明" onPress={onPrivacy} />
   </OnboardingScaffold>;
@@ -81,7 +81,7 @@ export function MeScreen({ rows, keyStatus, planning = null, now, onEditProfile,
         </Card>
         <PillButton label="清除数据" variant="danger" busy={clearing} onPress={() => { setClearError(null); setConfirmClear(true); }} />
       </View>
-      <Text style={s.version}>AI 健康管理 {APP_VERSION}（{ANDROID_VERSION_CODE}）</Text>
+      <Text style={s.version}>轻食记 {APP_VERSION}（{ANDROID_VERSION_CODE}）</Text>
     </ScrollView>
     <ConfirmDialog visible={confirmClear} title="清除所有数据？" destructive busy={clearing}
       cancelLabel="取消" confirmLabel="清除数据" onCancel={() => { if (!clearing && !isMaintenanceActive()) setConfirmClear(false); }} onConfirm={() => { void clear(); }}

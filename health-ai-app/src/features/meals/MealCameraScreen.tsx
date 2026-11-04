@@ -14,21 +14,20 @@ import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { cameraPermissionState } from './cameraPolicy.ts';
 import { getCameraFrameLayout } from './cameraLayout.ts';
 
-// Request at most once per app session, only after opening this camera surface.
-let albumPermissionAsked = false;
 
 export type CameraAsset = {uri: string; width?: number; height?: number};
 export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing' | 'saved_no_key';
 
 /** Production camera shell. Camera/network/storage are provided by the existing application flow. */
-export function MealCameraScreen({ appendMode = false, replaceMode = false, uri, stage, hasKey, verified, message, source, onCapture, onLibrary, onClose, onCancelReview, onRecognize, onAiKey }: {
-  appendMode?: boolean; replaceMode?: boolean;
+export function MealCameraScreen({ appendMode = false, replaceMode = false, backfilledAt, uri, stage, hasKey, verified, message, source, onCapture, onLibrary, onClose, onCancelReview, onRecognize, onAiKey }: {
+  appendMode?: boolean; replaceMode?: boolean; backfilledAt?: string;
   uri: string | null; stage: CameraStage; hasKey: boolean | null; verified: boolean; message: string | null; source: 'camera' | 'library';
   onCapture: (asset: CameraAsset) => void; onLibrary: () => void; onClose: () => void; onCancelReview: () => void; onRecognize: () => void; onAiKey: () => void;
 }) {
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState(false);
+  const [cameraAttempt, setCameraAttempt] = useState(0);
   const [capturing, setCapturing] = useState(false);
   const [torch, setTorch] = useState(false);
   const [cameraRequestSettled, setCameraRequestSettled] = useState(false);
@@ -40,11 +39,7 @@ export function MealCameraScreen({ appendMode = false, replaceMode = false, uri,
     let active = true;
     albumRequest.current ??= readAlbumThumbnail({
       permission: () => MediaLibrary.getPermissionsAsync(false, ['photo']),
-      request: () => {
-        if (albumPermissionAsked) return MediaLibrary.getPermissionsAsync(false, ['photo']);
-        albumPermissionAsked = true;
-        return MediaLibrary.requestPermissionsAsync(false, ['photo']);
-      },
+      request: () => MediaLibrary.getPermissionsAsync(false, ['photo']),
       latest: async () => {
         const assets = await new MediaLibrary.Query().eq(MediaLibrary.AssetField.MEDIA_TYPE, MediaLibrary.MediaType.IMAGE)
           .orderBy({key: MediaLibrary.AssetField.CREATION_TIME, ascending: false}).limit(1).exe();
@@ -71,16 +66,18 @@ export function MealCameraScreen({ appendMode = false, replaceMode = false, uri,
     finally { setCapturing(false); }
   };
   const unavailable = cameraError || state !== 'ready';
-  return <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+  const busy = capturing || stage === 'saving' || stage === 'recognizing';
+  const close = () => { if (!busy) onClose(); };
+  return <Modal visible animationType="slide" onRequestClose={close} statusBarTranslucent>
     <StatusBar style="light" />
-    <CameraPresentation albumUri={albumUri} uri={uri} stage={stage} message={message} unavailable={!uri && unavailable} permissionLoading={state === 'loading'}
-      interactionBusy={capturing} onClose={() => {if (!capturing) onClose();}} onLibrary={() => {if (!capturing) onLibrary();}} onTake={() => {void take();}} shutterDisabled={!cameraReady || capturing}
+    <CameraPresentation albumUri={albumUri} uri={uri} stage={stage} message={message} unavailable={!uri && unavailable} permissionLoading={state === 'loading' && !cameraError} cameraError={cameraError} onRetry={() => { setCameraReady(false); setCameraError(false); setCameraAttempt(n => n + 1); }}
+      interactionBusy={capturing} onClose={close} onLibrary={() => {if (!busy) onLibrary();}} onTake={() => {void take();}} shutterDisabled={!cameraReady || capturing}
       torch={torch} onTorch={() => setTorch(v => !v)} onSettings={() => { void Linking.openSettings(); }}
-      camera={!uri && !unavailable && foreground ? <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" mode="picture" enableTorch={torch} onCameraReady={() => setCameraReady(true)} onMountError={() => setCameraError(true)} /> : null}
+      camera={!uri && !unavailable && foreground ? <CameraView key={cameraAttempt} ref={camera} style={StyleSheet.absoluteFill} facing="back" mode="picture" enableTorch={torch} onCameraReady={() => setCameraReady(true)} onMountError={() => setCameraError(true)} /> : null}
     />
     {stage === 'review' ? <Sheet visible title={replaceMode ? '保存替换候选照片' : appendMode ? '保存补拍照片' : verified ? '准备识别这一餐' : '先把照片存下来'} onClose={onCancelReview}>
-      {source === 'library' && !appendMode && !replaceMode ? <Text style={s.note}>时间按导入这一刻记录，可能是导入时间。</Text> : null}
-      <Text style={s.note}>{replaceMode ? '新图先保存为候选；只发送新换的这张照片，保存后需单独确认费用。采纳前原图和结果保留。' : appendMode ? '照片保存到原来这一餐；只发送新补拍的照片，保存后需单独确认费用。' : hasKey === null ? 'AI 状态不可用；照片未发送，之后需单独确认。' : !verified ? '当前 Key 未验证或识别已暂停；照片未发送。' : '发送这张照片给 DeepSeek；首次请求可能收费，最多自动重试两次，每次都可能收费。'}</Text>
+      {backfilledAt ? <Text style={s.note}>时间已按你选择的 {backfilledAt} 记录。</Text> : source === 'library' && !appendMode && !replaceMode ? <Text style={s.note}>时间按导入这一刻记录，可能是导入时间。</Text> : null}
+      <Text style={s.note}>{replaceMode ? '只保存为候选，不会立即发送；保存后需单独确认费用才会发送新换的这张照片。采纳前原图和结果保留。' : appendMode ? '照片保存到原来这一餐；只发送新补拍的照片，保存后需单独确认费用。' : hasKey === null ? 'AI 状态不可用；照片未发送，之后需单独确认。' : !verified ? '当前 Key 未验证或识别已暂停；照片未发送。' : '发送这张照片给 DeepSeek；首次请求可能收费，最多自动重试两次，每次都可能收费。'}</Text>
       {message ? <Text accessibilityRole="alert" style={s.note}>{message}</Text> : null}
       {appendMode || replaceMode || verified ? <PillButton variant="primary" label={appendMode || replaceMode ? "保存照片" : "同意并识别"} onPress={onRecognize} /> : null}
       <PillButton variant="text" label="取消" onPress={onCancelReview} />
@@ -98,8 +95,8 @@ export function NoKeySheet({visible, onAiKey, onKeep}: {visible: boolean; onAiKe
 }
 
 /** Same renderable view used by the real camera and isolated web state captures. */
-export function CameraPresentation({albumUri, uri, stage, message, unavailable, permissionLoading = false, camera, torch = false, onTorch, onSettings, onClose, onLibrary, onTake, shutterDisabled = false, interactionBusy = false}: {
-  albumUri?: string | null; uri: string | null; stage: CameraStage; message?: string | null; unavailable: boolean; permissionLoading?: boolean; camera?: React.ReactNode; torch?: boolean;
+export function CameraPresentation({albumUri, uri, stage, message, unavailable, permissionLoading = false, cameraError = false, onRetry, camera, torch = false, onTorch, onSettings, onClose, onLibrary, onTake, shutterDisabled = false, interactionBusy = false}: {
+  albumUri?: string | null; uri: string | null; stage: CameraStage; message?: string | null; unavailable: boolean; permissionLoading?: boolean; cameraError?: boolean; onRetry?: () => void; camera?: React.ReactNode; torch?: boolean;
   onTorch: () => void; onSettings: () => void; onClose: () => void; onLibrary: () => void; onTake: () => void; shutterDisabled?: boolean; interactionBusy?: boolean;
 }) {
   const [brokenAlbumUri, setBrokenAlbumUri] = useState<string | null>(null);
@@ -128,9 +125,9 @@ export function CameraPresentation({albumUri, uri, stage, message, unavailable, 
     </View>
     {unavailable ? <View style={s.permission}>
       <View style={s.permissionIcon}><Icon name="camera" color={colors.blue} size={38} /></View>
-      <Text accessibilityRole="header" style={s.permissionTitle}>{permissionLoading ? '正在打开相机' : '让这一餐，留在记录里'}</Text>
-      <Text style={s.permissionCopy}>{permissionLoading ? '正在读取相机权限…' : '需要相机权限来拍下食物。\n也可以直接从相册选择一张照片。'}</Text>
-      <View style={s.permissionActions}><PillButton variant="primary" label="去开启" onPress={onSettings} /><PillButton label="从相册选择" onPress={onLibrary} /></View>
+      <Text accessibilityRole="header" style={s.permissionTitle}>{cameraError ? '相机启动失败' : permissionLoading ? '正在打开相机' : '让这一餐，留在记录里'}</Text>
+      <Text style={s.permissionCopy}>{cameraError ? '暂时无法启动相机，请重试，或从相册选择照片。' : permissionLoading ? '正在读取相机权限…' : '需要相机权限来拍下食物。\n也可以直接从相册选择一张照片。'}</Text>
+      <View style={s.permissionActions}><PillButton variant="primary" label={cameraError ? "重试相机" : "去开启"} onPress={cameraError ? () => onRetry?.() : onSettings} disabled={permissionLoading} /><PillButton label="从相册选择" onPress={onLibrary} /></View>
     </View> : <View pointerEvents="none" style={s.finder}>
       {maskPath ? <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
         <Path d={maskPath} fill="#000000" fillOpacity={0.4} fillRule="evenodd" />
@@ -160,7 +157,7 @@ function AlbumThumbnail({uri, onError}: {uri?: string | null; onError: () => voi
   return uri ? <Image source={{uri}} onError={onError} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="最近一张可访问的照片" /> : <Icon name="library" color="#FFFFFF" size={26}/>;
 }
 const s=StyleSheet.create({
-  root:{flex:1,backgroundColor:'#000000',overflow:'hidden'},top:{position:'absolute',left:20,right:20,flexDirection:'row',justifyContent:'space-between',zIndex:2},round:{width:40,height:40,borderRadius:20,backgroundColor:'rgba(0,0,0,0.5)',alignItems:'center',justifyContent:'center'},
+  root:{flex:1,backgroundColor:'#000000',overflow:'hidden'},top:{position:'absolute',left:20,right:20,flexDirection:'row',justifyContent:'space-between',zIndex:2},round:{width:44,height:44,borderRadius:22,backgroundColor:'rgba(0,0,0,0.5)',alignItems:'center',justifyContent:'center'},
   finder:{flex:1,position:'relative',alignItems:'center',justifyContent:'center',paddingBottom:90},scanColumn:{alignItems:'center'},frame:{position:'relative',overflow:'hidden',borderRadius:20},corner:{position:'absolute',width:42,height:42,borderColor:'#FFFFFF',borderWidth:0},cornerTL:{top:0,left:0,borderTopWidth:4,borderLeftWidth:4,borderTopLeftRadius:20},cornerTR:{top:0,right:0,borderTopWidth:4,borderRightWidth:4,borderTopRightRadius:20},cornerBL:{bottom:0,left:0,borderBottomWidth:4,borderLeftWidth:4,borderBottomLeftRadius:20},cornerBR:{bottom:0,right:0,borderBottomWidth:4,borderRightWidth:4,borderBottomRightRadius:20},
   scanCaption:{gap:12,alignItems:'center'},caption:{color:'#FFFFFF',fontSize:16,fontWeight:'800'},bottom:{position:'absolute',left:24,right:24,height:84,alignItems:'center',justifyContent:'center'},shutterOuter:{width:84,height:84,borderRadius:42,borderWidth:2,borderColor:'#FFFFFF',alignItems:'center',justifyContent:'center'},shutter:{width:72,height:72,borderRadius:36,backgroundColor:'#FFFFFF'},album:{position:'absolute',right:0,width:48,height:48,borderRadius:14,overflow:'hidden',backgroundColor:'#26303D',alignItems:'center',justifyContent:'center'},
   permission:{flex:1,alignItems:'center',justifyContent:'center',padding:28},permissionIcon:{width:88,height:88,borderRadius:28,backgroundColor:'#EAF2FF',alignItems:'center',justifyContent:'center',marginBottom:26},permissionTitle:{color:'#FFFFFF',fontSize:23,fontWeight:'700',textAlign:'center'},permissionCopy:{color:'#BDC7D6',fontSize:15,lineHeight:25,textAlign:'center',marginTop:14},permissionActions:{alignSelf:'stretch',gap:12,marginTop:32},note:{color:colors.muted,fontSize:14,lineHeight:23},error:{position:'absolute',bottom:150,left:24,right:24,color:'#FFFFFF',fontSize:14,textAlign:'center'},

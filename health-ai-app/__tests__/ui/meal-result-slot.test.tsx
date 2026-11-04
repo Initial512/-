@@ -374,3 +374,38 @@ test('replacement fee dialog accepts optional hint for only this task', async ()
   await fireEvent.press(screen.getByRole('button', { name: '同意并识别' }));
   await waitFor(() => expect(onAuthorizeAppend).toHaveBeenCalledWith('new-hint', '这一张是鸡蛋'));
 });
+
+test('initial detail read has loading feedback, errors retry, auxiliary failure preserves meal', async () => {
+  const onReloadDetail = jest.fn();
+  const p = props({ meal: null, record: null, detailLoading: true, onReloadDetail });
+  const result = await render(<Providers><MealResultScreen {...p} /></Providers>);
+  expect(screen.getByLabelText('正在读取餐食详情')).toBeTruthy();
+  expect(screen.queryByText('记录可能已被删除')).toBeNull();
+  await result.rerender(<Providers><MealResultScreen {...p} detailLoading={false} detailError="餐食详情读取失败，请重试。" /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '重新读取' }));
+  expect(onReloadDetail).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText('记录可能已被删除')).toBeNull();
+  await result.rerender(<Providers><MealResultScreen {...props({ detailWarning: '照片列表读取失败', onReloadDetail })} /></Providers>);
+  expect(screen.getByText('照片列表读取失败')).toBeTruthy();
+  expect(screen.getByText('估算热量')).toBeTruthy();
+});
+
+test('authorization failure dismisses consent and exposes reason', async () => {
+  const onDismissAppendConsent = jest.fn();
+  const onAuthorizeAppend = jest.fn(async () => { throw new Error('任务不属于当前餐食，未授权。'); });
+  await render(<Providers><MealResultScreen {...props({ appendConsentJob: 'invalid', onDismissAppendConsent, onAuthorizeAppend })} /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '同意并识别' }));
+  await waitFor(() => expect(onDismissAppendConsent).toHaveBeenCalledTimes(1));
+  expect(screen.getByRole('alert')).toHaveTextContent('任务不属于当前餐食，未授权。');
+});
+
+test('retry failure is visible inside confirmation and allows another attempt', async () => {
+  const onRetry = jest.fn(async () => { throw new Error('disk'); });
+  await render(<Providers><MealResultScreen {...props({ record: { ...record, job_state: 'failed_final', meal_status: 'failed_final', last_error_class: 'network' }, meal: { ...meal, status: 'failed_final', jobState: 'failed_final' }, onRetry })} /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别这份餐食' }));
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('暂时无法重新排队，请稍后重试。'));
+  expect(screen.getByRole('header', { name: '重新识别这份餐食？' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
+  await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(2));
+});

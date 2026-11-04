@@ -40,9 +40,9 @@ export function mealCalories(meals: DashboardMeal[]) {
 
 /** hour 为调用者提供的本地当前小时；历史日期传 null，避免对过去的晚餐提建议。 */
 export function dietInsight(data: DashboardData, hour: number | null): string {
-  if (!data.meals.length) return '今天还没有餐食记录，记录后可回顾各餐摄入。';
+  if (!data.meals.length) return `${hour === null ? '这一天' : '今天'}还没有餐食记录，记录后可回顾各餐摄入。`;
   if (!data.target) return `已记录 ${data.meals.length} 餐，设置并确认目标后可查看摄入与目标的差额。`;
-  if (!data.total || data.incompleteCount) return `已记录 ${data.meals.length} 餐，有记录可重新识别，暂不比较目标。`;
+  if (!data.total || data.incompleteCount) return `已记录 ${data.meals.length} 餐，有记录缺少营养估算，暂不比较目标。`;
   const { total, target } = data;
   const kcal = nutrientBalance(total.kcal, target.kcal, 'kcal');
   const calorieCopy = calorieOverCopy(total.kcal - target.kcal, hour !== null);

@@ -141,12 +141,12 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
   if (preview) { try { estimate = estimateFromPlan(preview); } catch { /* Repository rejects corrupt drafts. */ } }
   const footer=state && mode==='edit'?<View style={s.stack}>
     {step<4?<HealthAction primary label="继续" disabled={busy} onPress={nextStep}/>:
-      <HealthAction primary busy={busy} label="保存并预览参考目标" disabled={busy}
+      <HealthAction primary busy={busy} label={draftAssessment.kind === 'eligible' ? '保存并预览参考目标' : '保存档案（暂不生成目标）'} disabled={busy}
         onPress={()=>{void save(draftAssessment.kind==='eligible');}}/>}
   </View>:mode==='confirm'&&preview?(estimate?<TargetConfirmationActions busy={busy} confirmDisabled={ageChanged}
     onBack={() => { setPreview(null); setStep(4); setMode('edit'); }}
     onConfirm={()=>{void perform(async()=>{await confirmNutritionPlan(db, preview.id, now());await reload();if(confirmedProfileDestination(onboarding) === 'home') await onExit();else {setPreview(null);setMode('overview');}});}}/>:
-    <HealthAction label="返回修改（暂不启用）" disabled={busy} onPress={() => { setPreview(null); setStep(4); setMode('edit'); }} />):undefined;
+    <HealthAction label="返回修改资料" disabled={busy} onPress={() => { setPreview(null); setStep(4); setMode('edit'); }} />):undefined;
   return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':'height'}><OnboardingScaffold step={mode === 'edit' ? step : undefined} title={mode === 'confirm' ? '确认营养目标' : mode === 'edit' ? PROFILE_STEPS[step]! : '健康档案与目标'}
     footer={footer} scrollFooter={mode === 'confirm'} progress={state && mode === 'edit' ? <View accessibilityRole="tablist" style={{flexDirection:'row',gap:8,marginTop:-8}}>
         {PROFILE_STEPS.map((title,index)=><OnboardingPressable key={title} accessibilityRole="tab" accessibilityState={{selected:step===index}} accessibilityLabel={`第${index+1}步，${title}`} disabled={busy}
@@ -169,6 +169,7 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
       </View>
     </> : null}
     {mode === 'confirm' && preview ? <>
+      {ageChanged ? <Text accessibilityRole="alert" style={muted}>年龄已随生日变化。请返回修改资料，保存后重新预览；原目标不会自动覆盖。</Text> : null}
       <Panel style={ui.card}>
         {estimate ? <>
           <Text style={{color:orea.muted,fontSize:13}}>每日目标</Text>

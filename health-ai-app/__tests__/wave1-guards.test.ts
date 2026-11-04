@@ -49,7 +49,9 @@ test('返回栈：只有 App.tsx 注册系统返回键', () => {
 });
 
 test('费用确认和删除确认都用月白确认框，不用系统 Alert', () => {
-  for (const f of sources) assert.doesNotMatch(f.text, /Alert\.alert\(/, f.path);
+  for (const f of sources.filter(f => f.path !== 'App.tsx')) assert.doesNotMatch(f.text, /Alert\.alert\(/, f.path);
+  const app = src('App.tsx');
+  assert.deepEqual([...app.matchAll(/Alert\.alert\('([^']+)'/g)].map(m => m[1]), ['打开相册失败', '已记录到今天']);
   assert.match(src('src/features/me/AiKeyScreen.tsx'), /同意并测试/);
   assert.match(src('src/features/meals/MealResultScreen.tsx'), /已发给 DeepSeek 的请求仍可能执行并收费/);
 });

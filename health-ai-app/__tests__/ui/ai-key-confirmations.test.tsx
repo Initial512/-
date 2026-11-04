@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import * as keySetup from '../../src/application/keySetup.ts';
 import { AiKeyScreen } from '../../src/features/me/AiKeyScreen.tsx';
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
 import { setKeyPauseReason } from '../../src/infrastructure/persistence/mealRepository.ts';
@@ -71,4 +72,35 @@ describe('AI Key retest and authorized-task recovery confirmations', () => {
     expect(env.calls).toHaveLength(1); // The queue runner is not invoked by this component test.
     expect(onChanged).toHaveBeenCalled();
   });
+});
+
+test('delete Key and security scan failures give visible feedback', async () => {
+  env = await makeEnv();
+  await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
+  await render(<Providers><AiKeyScreen deps={env.deps} failedCount={0} onBack={jest.fn()} onPrivacy={jest.fn()} onStartQueue={jest.fn()} onChanged={jest.fn()} /></Providers>);
+  await fireEvent.press(await screen.findByRole('button', { name: '删除 Key' }));
+  jest.spyOn(env.deps.keys, 'remove').mockRejectedValueOnce(new Error('secure storage failed'));
+  await fireEvent.press(screen.getByRole('button', { name: '删除' }));
+  expect(await screen.findByText('删除 Key 失败，请重试。')).toBeTruthy();
+  expect(screen.queryByRole('header', { name: '删除这个 Key？' })).toBeNull();
+  jest.spyOn(env.deps.keys, 'load').mockRejectedValueOnce(new Error('secure storage failed'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Key 安全自检' }));
+  expect(await screen.findByText('Key 安全自检失败，请重试。')).toBeTruthy();
+  expect(env.calls).toHaveLength(0);
+});
+
+
+test.each(['稍后', '继续处理'])('authorized task recovery failure for %s is visible and never starts the queue', async decision => {
+  env = await makeEnv();
+  await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
+  await setKeyPauseReason(env.deps.db, 'awaiting_resume_confirmation');
+  const onStartQueue = jest.fn();
+  await render(<Providers><AiKeyScreen deps={env.deps} failedCount={0} onBack={jest.fn()} onPrivacy={jest.fn()} onStartQueue={onStartQueue} onChanged={jest.fn()} /></Providers>);
+  await fireEvent.press(await screen.findByRole('button', { name: '解除识别等待' }));
+  const resolve = jest.spyOn(keySetup, 'resolveAuthorizedQueueResume').mockRejectedValueOnce(new Error('storage failed'));
+  await fireEvent.press(screen.getByRole('button', { name: decision }));
+  expect(await screen.findByText(decision === '稍后' ? '无法保持任务暂停，请重新读取状态后重试。' : '无法恢复已授权任务，请重试。')).toBeTruthy();
+  expect(screen.queryByRole('header', { name: '继续处理已授权任务？' })).toBeNull();
+  expect(onStartQueue).not.toHaveBeenCalled(); expect(env.calls).toHaveLength(0);
+  resolve.mockRestore();
 });

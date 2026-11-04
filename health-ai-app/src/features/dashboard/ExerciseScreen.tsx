@@ -8,7 +8,7 @@ export function ExerciseScreen() {
   return <View style={[s.page, { paddingTop: inset.top + 24 }]}>
     <BackgroundWash /><Text accessibilityRole="header" style={s.title}>运动</Text>
     <View style={s.empty}><View style={s.mark}><Icon name="exercise" size={38} color={colors.blue} /></View>
-      <Text style={s.heading}>运动数据，暂未接入</Text><Text style={s.copy}>接入后，可在这里查看运动记录与消耗。{ '\n' }目前没有可展示的运动数据。</Text>
+      <Text style={s.heading}>暂未提供运动记录</Text><Text style={s.copy}>当前版本尚未提供运动记录与消耗统计。</Text>
     </View>
   </View>;
 }

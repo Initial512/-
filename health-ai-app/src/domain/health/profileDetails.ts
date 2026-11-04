@@ -36,7 +36,7 @@ export function validateProfileDetails(details: ProfileDetails, input: HealthInp
 export function bodyMetrics(input: Pick<HealthInput,'heightCm'|'weightKg'|'age'|'healthScope'>) {
   const {heightCm:h,weightKg:w,age,healthScope}=input;
   if (h===null || w===null || !Number.isFinite(h) || !Number.isFinite(w) || h<100 || h>250 || w<25 || w>350 ||
-      age===null || !Number.isInteger(age) || age<20 || age>64 || healthScope!=='general') return null;
+      age===null || !Number.isInteger(age) || age<19 || age>64 || healthScope!=='general') return null;
   const bmi=calculateBmi(w,h)!;
   const category=classifyBmi(bmi)!.label;
   return {bmi,category,version:BODY_METRIC_VERSION};

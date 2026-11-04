@@ -53,7 +53,7 @@ test('production camera wiring keeps save-first and explicit consent branches an
   assert.match(app, /recognizeWithConsent: recognize \? true : undefined/);
   assert.doesNotMatch(app, /launchCameraAsync|PhotoDraftSheet/);
   const camera = read('src/features/meals/MealCameraScreen.tsx');
-  assert.match(camera, /CameraView/); assert.match(camera, /onMountError/); assert.match(camera, /onRequestClose=\{onClose\}/);
+  assert.match(camera, /CameraView/); assert.match(camera, /onMountError/); assert.match(camera, /onRequestClose=\{close\}/);
   assert.match(camera, /getPermission\(\)/); assert.match(camera, /takePictureAsync\(\{quality: 1, exif: false\}\)/);
   for (const file of ['src/ui/moonlight/Surface.tsx','src/ui/moonlight/theme.tsx','src/features/me/StaticScreens.tsx']) assert.doesNotMatch(read(file), /expo-blur|BlurView|canBlur|reducedGlass|setReducedGlass/);
   assert.doesNotMatch(read('src/features/dashboard/MoonlightHome.tsx'), /AI 未设置|减少透明效果/);

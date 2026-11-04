@@ -24,7 +24,7 @@ test('BMI：独立kg/m²公式及成人阈值，不将BMI推断成体脂率',()=
   assert.equal(Object.hasOwn(result!,'bodyFatPercent'),false);
 });
 test('年龄不足、特殊情况、适用性未知、缺失及非有限身体数据不显示BMI结论',()=>{
-  for(const change of [{age:19},{age:65},{age:null},{healthScope:'special' as const},{healthScope:'unsure' as const},{heightCm:NaN},{weightKg:null}])
+  for(const change of [{age:18},{age:65},{age:null},{healthScope:'special' as const},{healthScope:'unsure' as const},{heightCm:NaN},{weightKg:null}])
     assert.equal(bodyMetrics({...INPUT,...change}),null);
 });
 test('不提供生理参数可保存不适用档案，但不产生能量建议',()=>{
@@ -96,7 +96,7 @@ test('UI接线：五步骤、仅年龄刻度尺、精简身体步骤与原确认
   assert.match(screen,/setInput\(\{\.\.\.data,healthScope:'general'\}\)/);
   assert.match(screen,/const extra:ProfileDetails=\{\.\.\.details,birthDate:null,measuredBodyFatPercent:null\}/);
   assert.match(screen,/setStep\(step-1\)/);assert.match(screen,/footer=\{footer\}/);assert.match(screen,/confirmNutritionPlan\(db, preview.id, now\(\)\)/);
-  assert.match(screen,/label="保存并预览参考目标"/);
+  assert.match(screen,/draftAssessment.kind === 'eligible' \? '保存并预览参考目标' : '保存档案（暂不生成目标）'/);
   assert.match(screen,/save\(draftAssessment\.kind==='eligible'\)/);
   assert.doesNotMatch(screen,/仅保存档案/);
   assert.doesNotMatch(wizard,/男性参数|女性参数|选择公式使用的研究参数|仅供适用的能量公式/);
@@ -125,4 +125,11 @@ test('年龄沿用1–120整数校验，空值可存档，非法值不被身高�
     assert.ok(assessHealth(input).errors.age,raw);
   }
   assert.equal(effectiveProfile(INPUT,{age:'',heightCm:'180',weightKg:'80',bodyFat:''},'',true,NOW).age,null);
+});
+
+test('19–64岁 BMI 与营养目标适用年龄一致',()=>{
+  for (const age of [19,64]) {
+    assert.ok(bodyMetrics({...INPUT,age}));
+    assert.equal(assessHealth({...INPUT,age}).kind,'eligible');
+  }
 });

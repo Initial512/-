@@ -19,10 +19,10 @@ const ink = colors.text;
 const muted = colors.muted;
 
 /** 首页只呈现现有饮食数据；没有目标或估算时环形轨道保持为空。 */
-export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMeal, toUri, planning, homeDate, today, onSelectDate, onOpenCalendar }: {
+export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMeal, toUri, planning, homeDate, today, onSelectDate, onOpenCalendar, onReload, onOpenHealth }: {
   state: DashboardState; hasKey: boolean | null; pauseReason: string | null;
   homeDate: string; today: string; onSelectDate: (date: string) => void; onOpenCalendar: () => void;
-  onRecords: () => void;
+  onRecords: () => void; onReload?: () => void; onOpenHealth?: () => void;
   onOpenMeal: (id: string) => void; toUri: (path: string) => string; planning: PlanningState | null;
 }) {
   const inset = useSafeAreaInsets();
@@ -51,14 +51,14 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
               <View style={s.flex}>
                 <Text style={s.ringLabel}>{calorieCopy?.label ?? '还可以吃'}</Text>
                 {state.kind === 'loading' ? <ActivityIndicator color={ink} /> : <NumberText style={[s.ringValue, calorieCopy?.exceeded && { color: colors.protein }]} value={calorieCopy?.amount ?? (data?.remaining == null ? null : Math.abs(data.remaining))}><Text style={s.ringUnit}> kcal</Text></NumberText>}
-                <Text style={s.ringHint}>{state.kind === 'error' ? '本机数据读取失败' : !data?.target ? '设置并确认营养目标后查看剩余' : data.incompleteCount ? '有记录可重新识别，暂不计算剩余' : `${calorieCopy ? `${calorieCopy.hint}\n` : ''}参考目标 ${Math.round(data.target.kcal)} kcal · 已摄入 ${Math.round(data.total?.kcal ?? 0)}`}</Text>
+                <Text style={s.ringHint}>{state.kind === 'loading' || (state.kind === 'ready' && !data) ? '正在读取这一天的记录…' : state.kind === 'error' ? '本机数据读取失败' : !data?.target ? '设置并确认营养目标后查看剩余' : data.incompleteCount ? '有记录缺少营养估算，暂不计算剩余' : `${calorieCopy ? `${calorieCopy.hint}\n` : ''}参考目标 ${Math.round(data.target.kcal)} kcal · 已摄入 ${Math.round(data.total?.kcal ?? 0)}`}</Text>
               </View>
             </View>
             <EnergyBar value={data?.remaining == null ? null : progress(data.total?.kcal ?? null, data.target?.kcal)} />
           </Card>
-          {planning?.review?.due ? <Text style={s.centerNote}>已到28天复核时间 · 请在健康档案中复核</Text> : null}
-          {planning?.review?.clockReversed ? <Text style={s.centerNote}>设备时间已回拨 · 请校准时间</Text> : null}
-          {planning?.current && planning.profile?.revision !== planning.current.profile_revision ? <Text style={s.centerNote}>档案已修改 · 新目标需确认后生效</Text> : null}
+          {planning?.review?.due ? <Pressable accessibilityRole="button" onPress={onOpenHealth} style={s.healthAction}><Text style={s.centerNote}>已到28天复核时间 · 请在健康档案中复核</Text></Pressable> : null}
+          {planning?.review?.clockReversed ? <Pressable accessibilityRole="button" onPress={onOpenHealth} style={s.healthAction}><Text style={s.centerNote}>设备时间已回拨 · 请校准时间</Text></Pressable> : null}
+          {planning?.current && planning.profile?.revision !== planning.current.profile_revision ? <Pressable accessibilityRole="button" onPress={onOpenHealth} style={s.healthAction}><Text style={s.centerNote}>档案已修改 · 新目标需确认后生效</Text></Pressable> : null}
         </FadeIn>
         <FadeIn delay={100} style={s.section}>
           <View style={s.grid}>
@@ -95,7 +95,7 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
               <View style={s.flex}><Text numberOfLines={1} style={s.cardTitle}>{meal.names.length && (status.counted || status.kind === 'needs_rerecognition') ? meal.names.join(' · ') : '餐食记录'}</Text><Text style={s.cardNote}>{note}</Text></View>
               <Icon name="chevron" color={muted} size={18} />
             </Card>;
-          })}</View> : <Card style={s.empty}><Text style={s.cardTitle}>从记录一餐开始</Text><Text style={s.cardNote}>照片和营养估算会保存在这里。</Text></Card>}
+          })}</View> : state.kind === 'error' ? <Card style={s.empty}><Text accessibilityRole="alert" style={s.cardNote}>本机数据读取失败，请重试。</Text><Pressable accessibilityRole="button" onPress={onReload} style={s.listAction}><Text style={s.listActionText}>重新读取</Text></Pressable></Card> : data ? <Card style={s.empty}><Text style={s.cardTitle}>从记录一餐开始</Text><Text style={s.cardNote}>照片和营养估算会保存在这里。</Text></Card> : <ActivityIndicator accessibilityLabel="正在读取饮食记录" />}
           <Pressable accessibilityRole="button" onPress={onRecords} style={s.listAction}>
             <Text style={s.listActionText}>全部记录{data ? ` · ${homeDate === today ? '今日' : '当日'}共 ${data.meals.length} 条` : ''}</Text><Icon name="chevron" color={muted} size={18} />
           </Pressable>
@@ -106,6 +106,7 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
 }
 
 const s = StyleSheet.create({
+  healthAction: { minHeight: 44, justifyContent: 'center' },
   futureDay: { opacity: 0.6 }, week: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 24, marginBottom: 20 }, day: { width: 42, minHeight: 62, justifyContent: 'center', alignItems: 'center', gap: 5, borderRadius: 16 }, selectedDay: { width:56, minHeight:64, backgroundColor: '#FFFFFF', boxShadow: '0px 2px 8px rgba(23,36,59,0.06)' }, dayNumber: { color: '#9AA4B2', fontSize: 18, fontWeight: '800' }, dayLabel: { color: muted, fontSize: 12 },
   summary: { padding: 20 }, energyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   root: { flex: 1, backgroundColor: colors.background }, page: { paddingHorizontal: 20, alignSelf: 'center', width: '100%', maxWidth: 600 },

@@ -30,7 +30,7 @@ for (const size of [
   const footer = within(scroll).getByTestId('onboarding-scroll-footer');
   expect(StyleSheet.flatten(scroll.props.contentContainerStyle).flexGrow).toBe(1);
   expect(StyleSheet.flatten(footer.props.style).paddingBottom).toBe(34);
-  const backLabel = '返回修改（暂不启用）';
+  const backLabel = '返回修改资料';
   const confirmLabel = '确认并启用这份目标';
   await fireEvent(screen.getByText(backLabel), 'textLayout', { nativeEvent: { lines: Array.from({ length: size.lines }, () => ({ height: 24 * size.fontScale })) } });
   await fireEvent(screen.getByText(confirmLabel), 'textLayout', { nativeEvent: { lines: [{ height: 24 * size.fontScale }] } });
@@ -57,7 +57,7 @@ for (const size of [
 test('confirmation busy state disables both independent actions', async () => {
   const onBack = jest.fn(); const onConfirm = jest.fn();
   await render(<MoonlightProvider><TargetConfirmationActions busy confirmDisabled={false} onBack={onBack} onConfirm={onConfirm} /></MoonlightProvider>);
-  await fireEvent.press(screen.getByRole('button', { name: '返回修改（暂不启用）' }));
+  await fireEvent.press(screen.getByRole('button', { name: '返回修改资料' }));
   await fireEvent.press(screen.getByRole('button', { name: '正在确认…' }));
   expect(onBack).not.toHaveBeenCalled();
   expect(onConfirm).not.toHaveBeenCalled();

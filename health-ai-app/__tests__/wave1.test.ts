@@ -42,8 +42,8 @@ test('F-01 不可靠但有候选：仍是「无法可靠识别」，候选不当
 
 test('旧记录缺少营养快照时提供重新识别入口文案，不写 0', () => {
   const v = describeMealStatus(input());
-  assert.equal(v.line, '可重新识别');
-  assert.equal(v.headline, '可重新识别');
+  assert.equal(v.line, '缺少营养估算');
+  assert.equal(v.headline, '缺少营养估算');
   assert.doesNotMatch(v.line + v.detail, /\b0\b|kcal/);
   assert.equal(v.counted, false);
 });
@@ -97,7 +97,7 @@ test('识别成功的完整营养快照计入；重识别期间和失败时保�
 
 test('F-01 needs_confirmation 不计入，也不能被别的状态绕过', () => {
   const v = describeMealStatus(input({ status: 'needs_confirmation', hasNutrition: true }));
-  assert.equal(v.line, '可重新识别');
+  assert.equal(v.line, '缺少营养估算');
   assert.equal(v.counted, false);
 });
 
@@ -219,19 +219,19 @@ test('R1 记录行：按时间排，相册照片标「可能是导入时间」�
   assert.deepEqual(rows.map((r) => r.id), ['a', 'b']);
   assert.equal(rows[0]!.time, '08:10');
   assert.deepEqual(rows[0]!.timeSource, { label: '可能是导入时间', warn: true });
-  assert.equal(rows[0]!.status.line, '可重新识别');
+  assert.equal(rows[0]!.status.line, '缺少营养估算');
   assert.equal(rows[1]!.status.line, '照片已保存 · 正在识别');
   assert.equal(pendingRows(rows).length, 2, '没有营养快照的都还没计入');
   const counted = buildRecordRows([meal('c', 5, { nutrition: { kcal: 500, low: 400, high: 600, protein: 20, fat: 15, carbs: 60 }, incomplete: false })], { hasKey: true, keyPaused: false });
   assert.equal(pendingRows(counted).length, 0);
 });
 
-test('R1 一天的小结：旧记录提示可重新识别，不编造热量或部分合计', () => {
+test('R1 一天的小结：旧记录提示缺少营养估算，不编造热量或部分合计', () => {
   const base = { statisticsDate: '2026-10-28', target: null, remaining: null };
   assert.equal(daySummary(null), '没有记录');
   assert.equal(daySummary({ ...base, meals: [], total: { kcal: 0, low: 0, high: 0, protein: 0, fat: 0, carbs: 0 }, incompleteCount: 0 }), '没有记录');
-  assert.equal(daySummary({ ...base, meals: [meal('a', 1)], total: null, incompleteCount: 1 }), '1 条 · 可重新识别');
+  assert.equal(daySummary({ ...base, meals: [meal('a', 1)], total: null, incompleteCount: 1 }), '1 条 · 缺少营养估算');
   const total = { kcal: 512.4, low: 400, high: 600, protein: 1, fat: 1, carbs: 1 };
-  assert.equal(daySummary({ ...base, meals: [meal('a', 1), meal('b', 2)], total, incompleteCount: 1 }), '2 条 · 可重新识别 · 约 512 kcal');
+  assert.equal(daySummary({ ...base, meals: [meal('a', 1), meal('b', 2)], total, incompleteCount: 1 }), '2 条 · 缺少营养估算 · 约 512 kcal');
   assert.doesNotMatch(daySummary({ ...base, meals: [meal('a', 1)], total: null, incompleteCount: 1 }), /\b0\b/);
 });

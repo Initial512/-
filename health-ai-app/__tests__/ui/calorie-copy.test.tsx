@@ -64,7 +64,7 @@ test.each([0, -20])('home non-excess difference %s keeps original display', asyn
 
 test('home incomplete records do not claim excess or basic target achievement', async () => {
   await renderHome(100, today, true);
-  expect(screen.getByText('有记录可重新识别，暂不计算剩余')).toBeTruthy();
+  expect(screen.getByText('有记录缺少营养估算，暂不计算剩余')).toBeTruthy();
   expect(screen.queryByText('基本达标')).toBeNull();
   expect(screen.queryByText('多吃了')).toBeNull();
 });

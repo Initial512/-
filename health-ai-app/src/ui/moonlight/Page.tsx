@@ -143,9 +143,9 @@ export function StatusTag({ label, tone }: { label: string; tone: 'ok' | 'warn' 
 }
 
 /** 确认框：不透明、取消在左；返回键 = 取消（进行中不能关）。 */
-export function ConfirmDialog({ visible, title, paragraphs, cancelLabel, confirmLabel, onCancel, onConfirm, destructive = false, busy = false, input }: {
+export function ConfirmDialog({ visible, title, paragraphs, cancelLabel, confirmLabel, onCancel, onConfirm, destructive = false, busy = false, input, error }: {
   visible: boolean; title: string; paragraphs: (string | null | false | undefined)[]; cancelLabel: string; confirmLabel: string;
-  onCancel: () => void; onConfirm: () => void; destructive?: boolean; busy?: boolean; input?: import('react').ReactNode;
+  onCancel: () => void; onConfirm: () => void; destructive?: boolean; busy?: boolean; input?: import('react').ReactNode; error?: string | null;
 }) {
   const { colors, dark, reduceMotion } = useMoonlight();
   const t = useTextStyles();
@@ -156,6 +156,7 @@ export function ConfirmDialog({ visible, title, paragraphs, cancelLabel, confirm
           <Text accessibilityRole="header" style={[t.title, { fontSize: 22, lineHeight: 30 }]}>{title}</Text>
           {paragraphs.filter((p): p is string => !!p).map((p, i) => <Text key={i} style={t.body}>{p}</Text>)}
           {input}
+          {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[t.body, { color: colors.error }]}>{error}</Text> : null}
         </ScrollView>
         <View style={s.dialogActions}>
           <View style={s.dialogButton}><PillButton label={cancelLabel} onPress={onCancel} disabled={busy} /></View>

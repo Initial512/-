@@ -6,8 +6,7 @@ export async function readAlbumThumbnail(ports: {
   latest: () => Promise<string | null>;
 }): Promise<string | null> {
   try {
-    let permission = await ports.permission();
-    if (!permission.granted && permission.accessPrivileges !== 'limited' && permission.canAskAgain) permission = await ports.request();
+    const permission = await ports.permission();
     if (!permission.granted && permission.accessPrivileges !== 'limited') return null;
     return await ports.latest();
   } catch { return null; }

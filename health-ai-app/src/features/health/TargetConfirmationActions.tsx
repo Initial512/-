@@ -15,9 +15,9 @@ export function TargetConfirmationActions({ onBack, onConfirm, busy, confirmDisa
     setTextHeights(current => current[index] === measured ? current : current.map((value, i) => i === index ? measured : value));
   };
   return <View testID="target-confirmation-actions" style={s.actions}>
-    <OnboardingPressable accessibilityRole="button" accessibilityLabel="返回修改（暂不启用）" disabled={busy} onPress={onBack}
+    <OnboardingPressable accessibilityRole="button" accessibilityLabel="返回修改资料" disabled={busy} onPress={onBack}
       style={[ui.button, s.button, { height, backgroundColor: '#FFFFFF', borderColor: colors.border }]}>
-      <Text onTextLayout={measure(0)} style={[s.label, { color: colors.text }]}>返回修改（暂不启用）</Text>
+      <Text onTextLayout={measure(0)} style={[s.label, { color: colors.text }]}>返回修改资料</Text>
     </OnboardingPressable>
     <OnboardingPressable accessibilityRole="button" accessibilityLabel={busy ? '正在确认…' : '确认并启用这份目标'} disabled={confirmDisabled || busy} busy={busy} onPress={onConfirm}
       style={[ui.button, s.button, { height, backgroundColor: colors.text, borderColor: 'transparent' }]}>

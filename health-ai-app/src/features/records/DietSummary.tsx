@@ -33,7 +33,7 @@ export function DietSummary({ data, hour }: { data: DashboardData; hour: number 
       return <View key={m.key} style={s.macro}><View style={s.macroHeading}><ScoreRing size={25} strokeWidth={5} color={balance.over ? colors.protein : m.color} value={balance.progress} /><Text style={s.label}>{m.label}</Text></View><Text style={[s.remaining, balance.over && { color: colors.protein }]}>{balance.text}</Text></View>;
     })}</View>
     <View style={s.insight}>
-      <Text style={s.insightHeading}>今日小结</Text>
+      <Text style={s.insightHeading}>{hour === null ? '当日小结' : '今日小结'}</Text>
       <Text style={s.insightCopy}>{dietInsight(data, hour)}</Text>
     </View>
   </Card>;

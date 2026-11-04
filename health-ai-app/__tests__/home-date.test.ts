@@ -54,7 +54,8 @@ test('App keeps date selection through the shared refresh path and reuses the no
   assert.match(app, /setHomeDate\(selected\)/);
   assert.match(app, /if \(date > currentDay\) return/);
   assert.match(app, /route.name === 'home'\) void refresh\(deps\)/);
-  assert.match(app, /homeCalendar && today \? <DatePickerSheet[\s\S]*?minDate=\{earliestUseDate\(homeRecordDates, today\)\}[\s\S]*?onPick=\{selectHomeDate\}/);
+  assert.match(app, /homeCalendar && today \? <DatePickerSheet[\s\S]*?recordDates=\{new Set\(homeRecordDates\)\}[\s\S]*?onPick=\{selectHomeDate\}/);
+  assert.doesNotMatch(app.slice(app.indexOf('{homeCalendar &&'), app.indexOf('{albumBackfill &&')), /minDate=/);
   assert.match(app, /onSelectDate=\{selectHomeDate\} onOpenCalendar=/);
 });
 

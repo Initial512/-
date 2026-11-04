@@ -86,7 +86,7 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
     } finally { setBusy(false); setDialog(followUp); }
   };
   const deferResume = () => {
-    void resolveAuthorizedQueueResume(deps, 'later').then((r) => { if (r.kind === 'deferred') setDialog(null); });
+    void resolveAuthorizedQueueResume(deps, 'later').then((r) => { if (r.kind === 'deferred') setDialog(null); }).catch(() => { setDialog(null); setMessage({ text: '无法保持任务暂停，请重新读取状态后重试。', tone: 'error' }); });
   };
   const continueAuthorizedQueue = async () => {
     if (busy) return;
@@ -110,6 +110,7 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
     if (busy) return;
     setBusy(true);
     try { await deleteApiKey(deps); setMessage({ text: '已删除 Key。已有记录都保留。', tone: 'normal' }); reload(); onChanged(); }
+    catch { setMessage({ text: '删除 Key 失败，请重试。', tone: 'error' }); }
     finally { setBusy(false); setDialog(null); }
   };
   const kind: KeyStatusKind = status?.kind ?? 'none';
@@ -155,7 +156,7 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
     <SectionTitle>调用与任务</SectionTitle>
     <Panel>
       <SettingsRow label={`识别未完成 ${failedCount} 条`} detail={failedCount ? '在饮食记录里打开那一餐，可以重试或重拍' : null} />
-      <SettingsRow label="Key 安全自检" detail={leak} onPress={kind === 'none' ? undefined : () => { void scanForKeyLeak(deps).then((r) => setLeak(!r ? '还没有保存 Key' : r.hits.length ? `发现 Key 原文：${r.hits.length} 处，请删除 Key 后重新保存` : `已检查 ${r.scannedTables} 张表和 ${r.scannedLogEntries} 条日志，没有发现 Key 原文`)); }} />
+      <SettingsRow label="Key 安全自检" detail={leak} onPress={kind === 'none' ? undefined : () => { void scanForKeyLeak(deps).then((r) => setLeak(!r ? '还没有保存 Key' : r.hits.length ? `发现 Key 原文：${r.hits.length} 处，请删除 Key 后重新保存` : `已检查 ${r.scannedTables} 张表和 ${r.scannedLogEntries} 条日志，没有发现 Key 原文`)).catch(() => { setLeak('安全自检失败，请重试。'); setMessage({ text: 'Key 安全自检失败，请重试。', tone: 'error' }); }); }} />
       <SettingsRow label="隐私说明" onPress={onPrivacy} last />
     </Panel>
     <ConfirmDialog visible={!!testDialog} busy={busy}

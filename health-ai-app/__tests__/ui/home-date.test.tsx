@@ -69,3 +69,37 @@ test('normal date picker uses earliest-use bound and markers, disallows future a
   await fireEvent.press(screen.getByRole('button', { name: '查看 10月15日' }));
   expect(onPick).toHaveBeenCalledWith('2026-10-15');
 });
+
+test('loading and database failure never show missing goal or empty meal copy; failure retries', async () => {
+  const onReload = jest.fn();
+  const p = { homeDate: today, today, hasKey: false, pauseReason: null, planning: null, toUri: (s: string) => s,
+    onRecords: jest.fn(), onOpenMeal: jest.fn(), onOpenCalendar: jest.fn(), onSelectDate: jest.fn(), onReload };
+  const result = await render(<Providers><MoonlightHome {...p} state={{ kind: 'loading' }} /></Providers>);
+  expect(screen.getByText('正在读取这一天的记录…')).toBeTruthy();
+  expect(screen.queryByText('设置并确认营养目标后查看剩余')).toBeNull();
+  expect(screen.queryByText('从记录一餐开始')).toBeNull();
+  await result.rerender(<Providers><MoonlightHome {...p} state={{ kind: 'error' }} /></Providers>);
+  expect(screen.queryByText('从记录一餐开始')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '重新读取' }));
+  expect(onReload).toHaveBeenCalledTimes(1);
+  await result.rerender(<Providers><MoonlightHome {...p} state={{ kind: 'ready', data: aggregateDashboard(today, [], null) }} /></Providers>);
+  expect(screen.getByText('从记录一餐开始')).toBeTruthy();
+  expect(screen.getByText('设置并确认营养目标后查看剩余')).toBeTruthy();
+});
+
+test('unbounded browsing calendar can go to last month without records', async () => {
+  await render(<Providers><DatePickerSheet visible selected={today} today={today} recordDates={new Set()} onPick={jest.fn()} onClose={jest.fn()} /></Providers>);
+  expect(screen.getByRole('button', { name: '上个月' })).not.toBeDisabled();
+  await fireEvent.press(screen.getByRole('button', { name: '上个月' }));
+  expect(screen.getByRole('header', { name: '2026年10月' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /10月1日/ })).not.toBeDisabled();
+});
+
+test('health review reminder opens the health profile', async () => {
+  const onOpenHealth = jest.fn();
+  await render(<Providers><MoonlightHome homeDate={today} today={today} state={{ kind: 'ready', data: aggregateDashboard(today, [], null) }}
+    hasKey={false} pauseReason={null} planning={{ profile: null, current: null, draft: null, history: [], onboardingSeen: true, review: { due: true, clockReversed: false, dueAt: 0 } }}
+    toUri={p => p} onRecords={jest.fn()} onOpenMeal={jest.fn()} onOpenCalendar={jest.fn()} onSelectDate={jest.fn()} onOpenHealth={onOpenHealth} /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '已到28天复核时间 · 请在健康档案中复核' }));
+  expect(onOpenHealth).toHaveBeenCalledTimes(1);
+});

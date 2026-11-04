@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { aggregateDashboard, type DashboardMeal } from '../../src/domain/dashboard/dashboard.ts';
 import { DatePickerSheet, RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
-import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx';
+import { MealCameraScreen, CameraPresentation } from '../../src/features/meals/MealCameraScreen.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 import { mealTitle } from '../../src/features/meals/presentation.ts';
 
@@ -210,9 +210,51 @@ test('replacement save-error review keeps candidate-only copy and local save wit
     message="保存失败" source="library" onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()}
     onCancelReview={jest.fn()} onRecognize={onSave} onAiKey={jest.fn()} /></Providers>);
   expect(screen.queryByText(/时间按导入这一刻记录/)).toBeNull();
-  expect(screen.getByText(/新图先保存为候选/)).toBeTruthy();
-  expect(screen.getByText(/只发送新换的这张照片/)).toBeTruthy();
+  expect(screen.getByText(/只保存为候选/)).toBeTruthy();
+  expect(screen.getByText(/才会发送新换的这张照片/)).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '保存照片' }));
   expect(onSave).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('button', { name: '同意并识别' })).toBeNull();
+});
+
+test('historical summary names that day and mixed group retains known subtotal', async () => {
+  const date = '2026-10-25';
+  const known = { ...meal, id: 'known', nutrition: { kcal: 123, low: 100, high: 150, protein: 5, fat: 2, carbs: 20 }, incomplete: false };
+  const result = await render(<Providers><RecordsScreen date={date} today={today} data={aggregateDashboard(date, [], null)} loading={false} error={false} recordDates={[]}
+    hasKey={false} keyPaused={false} toUri={p => p} onSelectDate={jest.fn()} onOpenMeal={jest.fn()} onLibrary={jest.fn()} onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
+  expect(screen.getByText('当日小结')).toBeTruthy();
+  expect(screen.getByText('这一天还没有餐食记录，记录后可回顾各餐摄入。')).toBeTruthy();
+  await result.rerender(<Providers><RecordsScreen date={date} today={today} data={aggregateDashboard(date, [meal, known], null)} loading={false} error={false} recordDates={[]}
+    hasKey={false} keyPaused={false} toUri={p => p} onSelectDate={jest.fn()} onOpenMeal={jest.fn()} onLibrary={jest.fn()} onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
+  expect(screen.getByText('已知 123 kcal · 1 条未计入')).toBeTruthy();
+});
+
+test('camera startup error retries without offering system settings', async () => {
+  const onRetry = jest.fn(); const onSettings = jest.fn(); const onLibrary = jest.fn();
+  await render(<Providers><CameraPresentation uri={null} stage="capture" unavailable cameraError onRetry={onRetry} onSettings={onSettings} onLibrary={onLibrary} onClose={jest.fn()} onTake={jest.fn()} onTorch={jest.fn()} /></Providers>);
+  expect(screen.getByText('相机启动失败')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '去开启' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '重试相机' }));
+  await fireEvent.press(screen.getByRole('button', { name: '从相册选择' }));
+  expect(onRetry).toHaveBeenCalledTimes(1); expect(onLibrary).toHaveBeenCalledTimes(1); expect(onSettings).not.toHaveBeenCalled();
+});
+
+test.each(['saving', 'recognizing'] as const)('hardware and close button both guard %s', async stage => {
+  const onClose = jest.fn();
+  await render(<Providers><MealCameraScreen uri="file:///synthetic.jpg" stage={stage} hasKey verified message={null} source="camera"
+    onCapture={jest.fn()} onLibrary={jest.fn()} onClose={onClose} onCancelReview={jest.fn()} onRecognize={jest.fn()} onAiKey={jest.fn()} /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '关闭相机' }));
+  // The native Modal receives the guarded handler too.
+  await fireEvent(screen.getByRole('button', { name: '关闭相机' }), 'requestClose');
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test('backfill review uses selected date and ordinary import keeps import-time warning', async () => {
+  const p = { uri: 'file:///synthetic.jpg', stage: 'review' as const, hasKey: true, verified: true, message: null, source: 'library' as const,
+    onCapture: jest.fn(), onLibrary: jest.fn(), onClose: jest.fn(), onCancelReview: jest.fn(), onRecognize: jest.fn(), onAiKey: jest.fn() };
+  const result = await render(<Providers><MealCameraScreen {...p} backfilledAt="2026-10-25 午餐" /></Providers>);
+  expect(screen.getByText('时间已按你选择的 2026-10-25 午餐 记录。')).toBeTruthy();
+  expect(screen.queryByText(/时间按导入这一刻记录/)).toBeNull();
+  await result.rerender(<Providers><MealCameraScreen {...p} /></Providers>);
+  expect(screen.getByText(/时间按导入这一刻记录/)).toBeTruthy();
 });

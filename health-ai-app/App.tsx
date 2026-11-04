@@ -19,7 +19,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Network from 'expo-network';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, AppState, BackHandler, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { AndroidStartupScreen } from './src/app/AndroidStartupScreen.tsx';
 import startup from './assets/brand/startup.json';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -65,7 +65,7 @@ import { DatePickerSheet, RecordsScreen } from './src/features/records/RecordsSc
 import { useRecordsData } from './src/features/records/useRecordsData.ts';
 import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
 
-type Pending = { input: SubmitPhotoInput; source: 'camera' | 'library'; from: 'home' | 'records' | 'internal'; mealId?: string; targetPhotoId?: string };
+type Pending = { input: SubmitPhotoInput; source: 'camera' | 'library'; from: 'home' | 'records' | 'internal'; mealId?: string; targetPhotoId?: string; backfilledAt?: string };
 type Detail = { replacement: Awaited<ReturnType<typeof pendingReplace>>; photos: MealPhoto[]; pendingAppend: Awaited<ReturnType<typeof pendingAppend>>; mealId: string; meal: DashboardMeal | null; record: MealListRow | null; photoCount: number; consentMatches: boolean };
 type KeyState = { kind: KeyStatusKind | 'loading' | 'error'; hasKey: boolean | null; pauseReason: string | null };
 let coldStartScheduled = false;
@@ -110,8 +110,13 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const [pending, setPending] = useState<Pending | null>(null);
   const cameraTargetPhotoId = useRef<string | undefined>(undefined);
   const cameraMealId = useRef<string | undefined>(undefined);
-  const [replaceConsent, setReplaceConsent] = useState(false);
-  const [appendConsentJob, setAppendConsentJob] = useState<string | null>(null);
+  type PhotoConsent = { jobId: string; mealId: string; replace: boolean };
+  const [photoConsent, updatePhotoConsent] = useState<PhotoConsent | null>(null);
+  const photoConsentRef = useRef<PhotoConsent | null>(null);
+  const setPhotoConsent = useCallback((value: PhotoConsent | null) => { photoConsentRef.current = value; updatePhotoConsent(value); }, []);
+  const [detailError, setDetailError] = useState<{ mealId: string; message: string } | null>(null);
+  const [detailWarning, setDetailWarning] = useState<string | null>(null);
+  const [detailAttempt, setDetailAttempt] = useState(0);
   const [cameraFrom, setCameraFrom] = useState<Pending['from'] | null>(null);
   const [cameraPhoto, setCameraPhoto] = useState<string | null>(null);
   const [cameraSource, setCameraSource] = useState<'camera' | 'library'>('camera');
@@ -285,20 +290,35 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   // 记录页数据由 useRecordsData 管理，与首页快照 version 解耦。
   const detailId = route.name === 'meal' ? route.mealId : null;
   useEffect(() => {
+    // A consent belongs to the detail route's lifecycle, including hardware back.
+    if (photoConsentRef.current?.mealId !== detailId) setPhotoConsent(null);
+  }, [detailId, setPhotoConsent]);
+  useEffect(() => {
     if (!deps || !detailId) return;
     let active = true;
     void (async () => {
       const record = await findMealRecord(deps.db, detailId);
-      const data = record ? await loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), record.statistics_date) : null;
-      const photoCount = await countMealPhotos(deps.db, detailId);
-      const photos = await listMealPhotos(deps.db, detailId);
-      const review = await pendingAppend(deps.db, detailId);
-      const replacement = await pendingReplace(deps.db, detailId);
-      const instance = await deps.keys.verifiedInstance();
-      if (active) setDetail({ replacement, photos, pendingAppend: review, mealId: detailId, record, meal: data?.meals.find((m) => m.id === detailId) ?? null, photoCount, consentMatches: !!instance && record?.consent_key_instance_id === instance });
-    })().catch(() => { if (active) setDetail({ replacement: null, photos: [], pendingAppend: null, mealId: detailId, record: null, meal: null, photoCount: 0, consentMatches: false }); });
+      if (active) setDetailError(null);
+      const results = await Promise.allSettled([
+        record ? loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), record.statistics_date) : Promise.resolve(null),
+        countMealPhotos(deps.db, detailId), listMealPhotos(deps.db, detailId), pendingAppend(deps.db, detailId),
+        pendingReplace(deps.db, detailId), deps.keys.verifiedInstance(),
+      ] as const);
+      const [dashboardResult, countResult, photosResult, appendResult, replaceResult, keyResult] = results;
+      if (active) {
+        setDetailWarning(results.some(r => r.status === 'rejected') ? '部分详情暂时无法读取，可重新读取；已保存的记录仍保留。' : null);
+        setDetail({ mealId: detailId, record,
+          meal: dashboardResult.status === 'fulfilled' ? dashboardResult.value?.meals.find(m => m.id === detailId) ?? null : null,
+          photoCount: countResult.status === 'fulfilled' ? countResult.value : 1,
+          photos: photosResult.status === 'fulfilled' ? photosResult.value : [],
+          pendingAppend: appendResult.status === 'fulfilled' ? appendResult.value : null,
+          replacement: replaceResult.status === 'fulfilled' ? replaceResult.value : null,
+          consentMatches: keyResult.status === 'fulfilled' && !!keyResult.value && record?.consent_key_instance_id === keyResult.value,
+        });
+      }
+    })().catch(() => { if (active) setDetailError({ mealId: detailId, message: '餐食详情读取失败，请重试。' }); });
     return () => { active = false; };
-  }, [deps, detailId, version]);
+  }, [deps, detailId, version, detailAttempt]);
 
   if (initError) return <View style={styles.center}>
     {Platform.OS === 'android' ? <StatusBar style="dark" /> : null}
@@ -314,7 +334,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     setPending(next);
     if (next.from === 'internal') return;
     setCameraFrom(next.from); setCameraPhoto(next.input.sourceUri); setCameraSource(next.source); setCameraStage('review');
-    if (next.mealId) { void save(1, false, next); return; }
+    if (next.mealId) return;
     if (photoReviewMode(keyState.hasKey, keyState.kind === 'verified' && !keyState.pauseReason) === 'save_first') void save(1, false, next, true);
   };
   const acceptPhoto = (asset: CameraAsset, source: 'camera' | 'library', from: Pending['from'], backfill = false) => {
@@ -339,7 +359,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       });
       if (result.kind === 'selected') acceptPhoto(result.asset, source, from, backfill);
       else if (!cameraFrom) cameraMealId.current = undefined;
-    } catch { setSubmitMsg('打开相册失败，请重试。'); logger.warn('photo.pick_failed', {source}); }
+    } catch { Alert.alert('打开相册失败', '请重试，或从拍照入口记录餐食。'); setSubmitMsg('打开相册失败，请重试。'); logger.warn('photo.pick_failed', {source}); }
     finally { pickerLock.current = false; }
   };
   const save = async (times = 1, recognize = false, selected = pending, noKey = false) => {
@@ -355,8 +375,10 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
           : await appendMealPhoto(deps, { ...selected.input, mealId: selected.mealId });
         setCameraFrom(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined;
         setResultMealId(null);
-        setReplaceConsent(!!selected.targetPhotoId);
-        if (await deps.keys.verifiedInstance() && !await getKeyPauseReason(deps.db)) setAppendConsentJob(result.jobId);
+        if (await deps.keys.verifiedInstance() && !await getKeyPauseReason(deps.db)) {
+          const current = currentRoute(navRef.current);
+          if (current.name === 'meal' && current.mealId === selected.mealId) setPhotoConsent({ jobId: result.jobId, mealId: selected.mealId, replace: !!selected.targetPhotoId });
+        }
         await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
         return;
       }
@@ -367,6 +389,11 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         setSubmitMsg(`提交 ${times} 次 → 新建 ${results.filter((r) => r.created).length} 条，其余判为重复`);
       } else if (first?.mealId) {
         setResultMealId(first.mealId);
+        if (selected.from === 'records' && selected.source === 'camera') {
+          const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
+          dispatch({ type: 'replaceTop', route: { name: 'records', date: currentDay } });
+          if (recordsDate && recordsDate !== currentDay) Alert.alert('已记录到今天', '拍照餐食按当前时间记录，饮食页已切换到今天。');
+        }
         dispatch({ type: 'openSavedMeal', mealId: first.mealId, from: selected.from === 'records' ? 'records' : 'camera' });
       }
       setPending(null);
@@ -407,7 +434,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     case 'meal': {
       const d = detail?.mealId === route.mealId ? detail : null;
       const path = d?.meal?.photoPath ?? (d?.record?.photo_status === 'local_saved' ? d.record.relative_path : null);
-      screen = <MealResultScreen photos={d?.photos.map(p => ({ id: p.id, uri: deps.files.toUri(p.relative_path), available: p.status === 'local_saved' }))}
+      screen = <MealResultScreen detailLoading={!d && detailError?.mealId !== route.mealId} detailError={detailError?.mealId === route.mealId ? detailError.message : null} detailWarning={detailWarning} onReloadDetail={() => setDetailAttempt(n => n + 1)} photos={d?.photos.map(p => ({ id: p.id, uri: deps.files.toUri(p.relative_path), available: p.status === 'local_saved' }))}
         replacement={d?.replacement ? { ...d.replacement, uri: deps.files.toUri(d.replacement.path) } : null}
         onResolveReplace={async (accept, selection) => {
           if (!d?.replacement) return;
@@ -418,15 +445,23 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
           await resolveAppend(deps.db, route.mealId, jobId, indices, deps.now());
           await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
         }} onAppend={(source) => { void pick(source, 'home', false, route.mealId); }}
-        replaceConsent={replaceConsent} appendConsentJob={appendConsentJob} onDismissAppendConsent={() => setAppendConsentJob(null)}
+        replaceConsent={photoConsent?.mealId === route.mealId && photoConsent.replace} appendConsentJob={photoConsent?.mealId === route.mealId ? photoConsent.jobId : null} onDismissAppendConsent={() => setPhotoConsent(null)}
         onAuthorizeAppend={async (jobId, description) => {
           await withKeyGate(async () => {
+            const assertCurrentMeal = () => {
+              const current = currentRoute(navRef.current);
+              if (current.name !== 'meal' || current.mealId !== route.mealId || photoConsentRef.current?.mealId !== current.mealId || photoConsentRef.current.jobId !== jobId) throw new Error('餐食已切换，请回到对应餐食重新确认。');
+            };
+            assertCurrentMeal();
+            const job = await deps.db.getFirstAsync<{ meal_id: string }>('SELECT meal_id FROM ai_jobs WHERE id=?', [jobId]);
+            if (job?.meal_id !== route.mealId) throw new Error('任务不属于当前餐食，未授权。');
             const instance = await deps.keys.verifiedInstance();
             if (!instance || await getKeyPauseReason(deps.db)) throw new Error('请先重新测试或恢复 AI Key，照片已保存但未授权');
             await setPhotoTaskDescription(deps.db, jobId, description ?? '', deps.now());
+            assertCurrentMeal();
             await authorizeJobs(deps.db, [jobId], instance, deps.now(), 'manual');
           });
-          setAppendConsentJob(null); await refresh(deps); void runQueue(deps, 'manual');
+          setPhotoConsent(null); await refresh(deps); void runQueue(deps, 'manual');
         }} presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} refreshingError={dashboard.kind === 'error'}
         hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
         photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
@@ -453,7 +488,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         }}
         onAiKey={() => push({ name: 'aiKey' })} onRetake={(photoId) => { void pick('camera', 'home', false, route.mealId, photoId ?? d?.photos[0]?.id); }}
         onConfirmDelete={async () => {
-          try { await deleteMeal(deps, route.mealId); dispatch({ type: 'closeMeal', mealId: route.mealId }); await refresh(deps); return true; }
+          try { await deleteMeal(deps, route.mealId); setPhotoConsent(null); dispatch({ type: 'closeMeal', mealId: route.mealId }); await refresh(deps); return true; }
           catch { await refresh(deps); return false; }
         }}
         onRetry={async () => {
@@ -492,7 +527,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     default:
       screen = <MoonlightHome homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''}
         onSelectDate={selectHomeDate} onOpenCalendar={() => setHomeCalendar(true)} state={dashboard} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
-        toUri={deps.files.toUri} planning={planning} onRecords={() => push({ name: 'records', date: null })}
+        toUri={deps.files.toUri} planning={planning} onReload={() => { void refresh(deps); }} onOpenHealth={() => push({ name: 'health', onboarding: false })} onRecords={() => push({ name: 'records', date: null })}
         onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}} />;
   }
   return <BackProvider registry={registry}>
@@ -502,18 +537,18 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       onSelect={(tab) => { const next: Route = tab === 'records' ? { name: 'records', date: null } : { name: tab }; dispatch({ type: 'reset', stack: tab === 'home' ? [next] : [{ name: 'home' }, next] }); }}
       onPickSource={(source) => pick(source, route.name === 'records' || route.name === 'aiInsights' ? 'records' : 'home')} /> : null}
     {homeCalendar && today ? <DatePickerSheet visible selected={resolveHomeDate(homeDate, today)} today={today}
-      minDate={earliestUseDate(homeRecordDates, today)} recordDates={new Set(homeRecordDates)}
+      recordDates={new Set(homeRecordDates)}
       onClose={() => setHomeCalendar(false)} onPick={selectHomeDate} /> : null}
     {albumBackfill && today ? <DatePickerSheet visible selected={today} today={today} recordDates={new Set(recordsData.dates)}
       onClose={() => { setAlbumBackfill(null); }} onPick={() => undefined}
       backfill={{ minDate: earliestUseDate(recordsData.dates, today), onConfirm: (date, slot) => {
         const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
         const selectedDate = clampBackfillDate(date, earliestUseDate(recordsData.dates, currentDay), currentDay);
-        const next = { ...albumBackfill, input: { ...albumBackfill.input, capturedAtUtc: backfillCapturedAt(selectedDate, slot, deps.tzOffsetMin()) } };
+        const next = { ...albumBackfill, backfilledAt: `${selectedDate} ${slot}`, input: { ...albumBackfill.input, capturedAtUtc: backfillCapturedAt(selectedDate, slot, deps.tzOffsetMin()) } };
         setAlbumBackfill(null);
         reviewPhoto(next);
       } }} /> : null}
-    {cameraFrom ? <MealCameraScreen replaceMode={!!pending?.targetPhotoId} appendMode={!!pending?.mealId && !pending.targetPhotoId} uri={cameraPhoto} stage={cameraStage} source={cameraSource}
+    {cameraFrom ? <MealCameraScreen backfilledAt={pending?.backfilledAt} replaceMode={!!pending?.targetPhotoId} appendMode={!!pending?.mealId && !pending.targetPhotoId} uri={cameraPhoto} stage={cameraStage} source={cameraSource}
       hasKey={keyState.hasKey} verified={keyState.kind === 'verified' && !keyState.pauseReason} message={submitMsg}
       onCapture={(asset) => acceptPhoto(asset, 'camera', cameraFrom)} onLibrary={() => {void pick('library', cameraFrom, false, cameraMealId.current, cameraTargetPhotoId.current);}}
       onClose={() => {if (!submissionLock.current) {setCameraFrom(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; setSubmitMsg(null);}}}

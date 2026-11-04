@@ -49,7 +49,7 @@ describe('Health profile five-step flow', () => {
     expect(screen.queryByRole('button', { name: '计算方式' })).toBeNull();
     expect(screen.queryByText('计算方式')).toBeNull();
     expect((await loadPlanningState(env.deps.db, env.clock.t)).current).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: '返回修改（暂不启用）' }));
+    await fireEvent.press(screen.getByRole('button', { name: '返回修改资料' }));
     expect(await screen.findByRole('radio', { name: '健康维持' })).toBeTruthy();
     expect(screen.queryByText('确认营养目标')).toBeNull();
     expect((await loadPlanningState(env.deps.db, env.clock.t)).current).toBeNull();
@@ -78,9 +78,20 @@ describe('Health profile five-step flow', () => {
     await fireEvent.press(screen.getByRole('button', { name: '保存并预览参考目标' }));
     await screen.findByText('确认营养目标');
     expect((await loadPlanningState(env.deps.db, now())).current).toEqual(current);
-    await fireEvent.press(screen.getByRole('button', { name: '返回修改（暂不启用）' }));
+    await fireEvent.press(screen.getByRole('button', { name: '返回修改资料' }));
     expect(await screen.findByRole('radio', { name: '健康维持' })).toBeTruthy();
     expect((await loadPlanningState(env.deps.db, now())).current).toEqual(current);
     expect(onExit).not.toHaveBeenCalled();
   });
+});
+
+test('unsupported draft clearly saves a profile without promising goal preview', async () => {
+  env = await makeEnv();
+  await saveHealthProfile(env.deps.db, { sex: 'female', age: 18, heightCm: 165, weightKg: 55, activity: 'moderate', goal: 'maintain', healthScope: 'general' }, null, env.clock.t);
+  await render(<Providers><HealthProfileScreen db={env.deps.db} now={() => env!.clock.t} newId={env.deps.newId} onExit={jest.fn(async () => {})} initialStep={4} /></Providers>);
+  const save = await screen.findByRole('button', { name: '保存档案（暂不生成目标）' });
+  expect(screen.queryByRole('button', { name: '保存并预览参考目标' })).toBeNull();
+  await fireEvent.press(save);
+  await waitFor(() => expect(screen.getByRole('header', { name: '健康档案与目标' })).toBeTruthy());
+  expect((await loadPlanningState(env.deps.db, env.clock.t)).draft).toBeNull();
 });

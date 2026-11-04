@@ -15,7 +15,7 @@ const candidate = { food_items: [{ display_name: '米饭', visual_evidence: '餐
   unreliable_image: false, uncertainty_notes: ['份量为视觉估计'] };
 
 test('UI legacy record without a nutrition snapshot offers another recognition pass', () => {
-  for (const n of [null, undefined]) assert.deepEqual(estimateText(n), { value: '可重新识别', unit: '' });
+  for (const n of [null, undefined]) assert.deepEqual(estimateText(n), { value: '缺少营养估算', unit: '' });
 });
 test('UI formats the stored point estimate without a calorie interval', () => {
   assert.deepEqual(estimateText({ kcal: 0, low: 0, high: 0, protein: 0, fat: 0, carbs: 0 }), { value: '约 0', unit: 'kcal' });
@@ -27,8 +27,8 @@ const statusOf = (status: string, changes: Partial<MealStatusInput> = {}) => des
   recognition: summarizeRecognition('completed', JSON.stringify(candidate)), hasNutrition: false,
   photoAvailable: true, hasKey: true, keyPaused: false, ...changes });
 test('UI distinguishes completed recognition from nutrition availability', () => {
-  assert.equal(statusOf('completed').line, '可重新识别');
-  assert.equal(statusOf('completed').headline, '可重新识别');
+  assert.equal(statusOf('completed').line, '缺少营养估算');
+  assert.equal(statusOf('completed').headline, '缺少营养估算');
   assert.equal(statusOf('completed', { hasNutrition: true }).line, '已估算');
   assert.equal(statusOf('completed', { hasNutrition: true }).headline, null);
 });
@@ -36,7 +36,7 @@ test('UI preserves processing and failure states; old confirmation states offer 
   assert.match(statusOf('processing').line, /正在识别/);
   assert.match(statusOf('retry_wait').line, /等待重试/);
   assert.match(statusOf('failed_final').line, /识别未完成/);
-  assert.match(statusOf('needs_confirmation').line, /可重新识别/);
+  assert.match(statusOf('needs_confirmation').line, /缺少营养估算/);
   assert.match(statusOf('queued').line, /已保存/);
   for (const s of ['processing', 'retry_wait', 'failed_final', 'needs_confirmation', 'queued']) assert.equal(statusOf(s).counted, false);
 });

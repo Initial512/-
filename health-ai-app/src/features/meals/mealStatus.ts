@@ -61,7 +61,7 @@ export function describeMealStatus(i: MealStatusInput): MealStatusView {
     case 'processing': return view('processing', '正在识别', '正在识别', `照片已保存 · ${NOT_COUNTED}`, '照片已保存 · 正在识别');
     case 'retry_wait': return view('retry_wait', '等待重试', '等待重试', `照片已保存 · ${NOT_COUNTED}`, '照片已保存 · 等待重试');
     case 'failed_final': return view('failed', '识别未完成', '识别未完成', '照片已保留', '识别未完成 · 照片已保留');
-    case 'needs_confirmation': return view('needs_rerecognition', 'AI 已完成', '可重新识别', '重新识别即可补齐这条旧记录', '可重新识别');
+    case 'needs_confirmation': return view('needs_rerecognition', 'AI 已完成', '缺少营养估算', '这条旧记录缺少营养估算，暂不计入', '缺少营养估算');
     case 'cancelled': return view('cancelled', '已删除', '已删除', '这条记录已删除', '已删除');
     case 'completed': break;
     default: return view('queued', '等待识别', '等待识别', `照片已保存 · ${NOT_COUNTED}`, '照片已保存 · 等待识别');
@@ -77,7 +77,7 @@ export function describeMealStatus(i: MealStatusInput): MealStatusView {
   if (i.recognition.quality === 'unreliable') return view('unreliable', 'AI 已完成', '无法可靠识别', '这张照片不足以估算 · 不计入今日估算', '无法可靠识别 · 不计入');
   if (i.recognition.quality !== 'reliable') return view('invalid', 'AI 已完成', '识别结果不可用', '没有可靠的食物线索 · 不计入今日估算', '识别结果不可用 · 不计入');
   if (i.recognition.candidateCount === 0) return view('no_food', 'AI 已完成', '没有识别出食物', '照片里没有可靠的食物线索 · 不计入今日估算', '没有识别出食物 · 不计入');
-  return view('needs_rerecognition', 'AI 已完成', '可重新识别', '这条旧记录没有营养数据', '可重新识别');
+  return view('needs_rerecognition', 'AI 已完成', '缺少营养估算', '这条旧记录没有营养数据', '缺少营养估算');
 }
 
 /** 换图入口：不可靠或照片丢失时提示换这张；是否可换由单图及任务互斥检查决定。 */
