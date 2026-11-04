@@ -97,3 +97,46 @@ test('footer uses equal bounded single-line buttons and sheet hides scroll indic
   expect(scroll.props.showsVerticalScrollIndicator).toBe(false);
   expect(scroll.props.alwaysBounceVertical).toBe(false);
 });
+
+// Home "选择日期" sheet (App.tsx homeCalendar) renders the same DatePickerSheet without backfill/minDate.
+async function openHomeCalendar(width = 390) {
+  const today = computeStatisticsDate(Date.now(), 480);
+  const onPick = jest.fn();
+  const size = { width, height: 844, scale: 1, fontScale: 1 };
+  Dimensions.set({ window: size, screen: size });
+  await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width, height: 844 }, insets: { top: 24, bottom: 24, left: 0, right: 0 } }}>
+    <MoonlightProvider><DatePickerSheet visible selected={today} today={today} recordDates={new Set(['2026-10-20'])}
+      onClose={jest.fn()} onPick={onPick} /></MoonlightProvider>
+  </SafeAreaProvider>);
+  return onPick;
+}
+
+test.each([320, 390, 412])('home date picker has seven columns with aligned weekdays at %s dp', async width => {
+  await openHomeCalendar(width);
+  expect(screen.getByText('选择日期')).toBeTruthy();
+  const header = screen.getByTestId('date-picker-weekdays');
+  expect(header.children).toHaveLength(7);
+  const rows = screen.getAllByTestId(/^date-picker-week-\d+$/);
+  for (const row of [header, ...rows]) {
+    expect(StyleSheet.flatten(row.props.style)).toEqual({ flexDirection: 'row' });
+    expect(row.children).toHaveLength(7);
+  }
+  expect(rows[0]!.children[6]).toBe(screen.getByRole('button', { name: '11月1日 周日' }));
+  expect(rows[1]!.children[2]).toBe(screen.getByRole('button', { name: '11月4日 周三，今天' }));
+});
+
+test('home date picker keeps past dates selectable, future disabled, and equal footer buttons', async () => {
+  const onPick = await openHomeCalendar(320);
+  for (const day of [1, 2, 3]) expect(screen.getByRole('button', { name: new RegExp(`^11月${day}日`) })).not.toBeDisabled();
+  expect(screen.getByRole('button', { name: /^11月5日/ })).toBeDisabled();
+  await fireEvent.press(screen.getByRole('button', { name: '上个月' }));
+  const past = screen.getByRole('button', { name: /^10月3日/ });
+  expect(past).not.toBeDisabled();
+  await fireEvent.press(past);
+  await fireEvent.press(screen.getByRole('button', { name: '查看 10月3日' }));
+  expect(onPick).toHaveBeenLastCalledWith('2026-10-03');
+  const actions = screen.getByTestId('date-picker-actions');
+  const buttons = within(actions).getAllByRole('button');
+  expect(buttons.map(b => b.props.accessibilityLabel)).toEqual(['回到今天', '查看 10月3日']);
+  for (const button of buttons) expect(StyleSheet.flatten(button.props.style)).toMatchObject({ flex: 1, minWidth: 0, height: 56, minHeight: 56 });
+});
