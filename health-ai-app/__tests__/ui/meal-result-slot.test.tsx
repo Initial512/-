@@ -511,7 +511,7 @@ test('result bottom add photo is a secondary button as wide as 完成记录', as
 });
 
 const unreliableRecord: MealListRow = { ...record, meal_status: 'completed', job_state: 'completed' };
-test('unreliable result offers 重新拍摄 instead of 换这张; add photo stays below', async () => {
+test('unreliable result offers only 重新拍摄: no 换这张 and no 添加照片', async () => {
   const p = props({ meal: null, record: unreliableRecord, onAppend: jest.fn() });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
   expect(screen.getByText('无法可靠识别')).toBeTruthy();
@@ -521,14 +521,12 @@ test('unreliable result offers 重新拍摄 instead of 换这张; add photo stay
   const primary = screen.getByTestId('result-action');
   expect(primary.props.accessibilityLabel).toBe('重新拍摄');
   expect(within(primary).getByText('重新拍摄')).toBeTruthy();
-  expect(within(screen.getByTestId('result-append-row')).getByRole('button', { name: '添加照片' })).toBeTruthy();
+  expect(screen.queryByTestId('result-append-row')).toBeNull();
+  expect(screen.queryByRole('button', { name: '添加照片' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '重新拍摄' }));
   expect(p.onRetake).toHaveBeenCalledTimes(1);
   expect(p.onRetake).toHaveBeenCalledWith();
   expect(p.onComplete).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button', { name: '添加照片' }));
-  expect(screen.getByRole('button', { name: '拍照添加' })).toBeTruthy();
-  expect(p.onRetake).toHaveBeenCalledTimes(1);
 });
 
 test('missing local photo failure also offers 重新拍摄 for a single-photo meal without foods', async () => {

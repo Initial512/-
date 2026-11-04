@@ -113,6 +113,8 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const changeBlock = replacement ? '请先确认或放弃待确认局部纠正，再添加照片或修改说明' : jobInFlight ? '这一餐正在识别，完成后再添加照片或修改说明' : pendingAppend ? '请先确认或放弃待确认新增食物，再添加照片或修改说明' : null;
   // 重新拍摄只给单张照片、没有任何食物估算、也没有在途识别的记录；旧记录由调用方在新照片保存后处理。
   const canRetake = photoCount === 1 && !missing && !meal?.nutrition && !snapshotFoods.length && !jobInFlight;
+  // 结果页只有识别出食物时才给「添加照片」；未识别时只留「重新拍摄」。
+  const hasFoods = !!meal?.nutrition || snapshotFoods.length > 0;
   const startRetake = () => { setActionError(null); onRetake(); };
   const resolveReplacement = async (accept: boolean, photoOnly = false) => {
     if (!onResolveReplace || actionLock.current) return;
@@ -339,7 +341,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             <Icon name={primary.icon} size={24} color="#FFFFFF" /><Text style={s.primaryActionText}>{primary.text ?? '完成记录'}</Text>
           </Pressable>
         </View>
-        {presentation === 'result' && onAppend && !missing ? <View testID="result-append-row" style={s.actions}>
+        {presentation === 'result' && onAppend && !missing && hasFoods ? <View testID="result-append-row" style={s.actions}>
           <PillButton icon="camera" label="添加照片" onPress={startAppend} style={s.actionButton} />
         </View> : null}
         {presentation === 'detail' && (changeBlock || photoCount >= 5) ? <Text style={[note, s.center]}>{changeBlock ?? '每餐最多 5 张照片'}</Text> : null}
