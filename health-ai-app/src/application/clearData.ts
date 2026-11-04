@@ -3,6 +3,12 @@ import { withMaintenance, setCleanupPending } from './maintenanceLock.ts';
 
 export const KEY_SETTING_KEYS = ['deepseek_key_paused_reason'] as const;
 type Progress = { paths_json: string; completed: number };
+/**
+ * 每删多少个文件写一次剩余清单。
+ * 原来每删一张就重写整个数组，N 张照片的总写入约 N²/2 条路径（1000 张 ≈ 20MB 无意义写入）。
+ * 崩溃重试是幂等的（`exists` 为 false 就跳过），所以按批写不会留下未清理的文件。
+ */
+const FILE_BATCH = 25;
 /** This dedicated table survives app_settings cleanup. The delete and manifest commit together. */
 async function finishFiles(deps: AppDeps, progress: Progress): Promise<void> {
   if (progress.completed) { setCleanupPending(false); return; }
@@ -10,10 +16,13 @@ async function finishFiles(deps: AppDeps, progress: Progress): Promise<void> {
   const remaining: string[] = JSON.parse(progress.paths_json);
   try {
     while (remaining.length) {
-      const path = remaining[0]!;
-      if (await deps.files.exists(path)) await deps.files.remove(path);
-      remaining.shift();
-      await deps.db.runAsync('UPDATE data_clear_progress SET paths_json=? WHERE id=1', [JSON.stringify(remaining)]);
+      const batch = remaining.splice(0, FILE_BATCH);
+      for (const path of batch) {
+        if (await deps.files.exists(path)) await deps.files.remove(path);
+      }
+      if (remaining.length) {
+        await deps.db.runAsync('UPDATE data_clear_progress SET paths_json=? WHERE id=1', [JSON.stringify(remaining)]);
+      }
     }
     await deps.db.runAsync('UPDATE data_clear_progress SET completed=1 WHERE id=1');
     setCleanupPending(false);

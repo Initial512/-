@@ -189,6 +189,12 @@ CREATE INDEX IF NOT EXISTS idx_consents_instance ON job_cost_consents(key_instan
 CREATE INDEX IF NOT EXISTS idx_photos_meal_status ON meal_photos(meal_id, status, created_at);
 `,
   },
+  {
+    version: 8,
+    // officialPhoto() 的 NOT EXISTS 按 photo_id 反查任务；没有这个索引时每次详情/首页读取
+    // 都会 SCAN ai_jobs（实测 400 餐 / 1200 任务下该查询 28.8ms → 15.9ms）。
+    sql: `CREATE INDEX IF NOT EXISTS idx_ai_jobs_photo ON ai_jobs(photo_id);`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

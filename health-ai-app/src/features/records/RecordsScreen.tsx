@@ -62,6 +62,10 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
   };
   const pending = pendingRows(rows);
   const shown = filter === 'pending' ? pending : rows;
+  // 一次分组替代「每个餐次 filter 一遍 + 每行再 find 一遍」：原写法对 n 行记录是 O(4n + n×组内大小)。
+  const mealById = new Map((data?.meals ?? []).map((m) => [m.id, m]));
+  const groups: Record<ReturnType<typeof periodOf>, typeof rows> = { 早餐: [], 午餐: [], 晚餐: [], 加餐: [] };
+  for (const row of shown) groups[periodOf(row.mealType, row.time)].push(row);
   const body = { color: colors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 };
   const note = { color: colors.muted, fontSize: 14, lineHeight: 22, flexShrink: 1 };
   const hasRecord = new Set(recordDates);
@@ -95,10 +99,10 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
     {error ? <View style={{ gap: 12 }}><Text accessibilityRole="alert" style={body}>本机记录读取失败。</Text><PillButton label="重新读取" onPress={onReload} /></View> : null}
     {!loading && !error && !rows.length ? <EmptyState icon="records" title="这一天还没有记录" body="可以回首页拍照，或从相册补记。" /> : null}
     {!loading && !error && rows.length ? <View style={{ gap: 12 }}>
-      {(['早餐', '午餐', '晚餐', '加餐'] as const).map(period => {
-        const group = shown.filter(r => periodOf(r.mealType, r.time) === period);
+      {PERIODS.map(period => {
+        const group = groups[period];
         if (!group.length) return null;
-        const meals = group.map(r => data?.meals.find(m => m.id === r.id));
+        const meals = group.map(r => mealById.get(r.id));
         const complete = meals.every(m => !!m?.nutrition);
         const kcal = meals.reduce((sum, m) => sum + (m?.nutrition?.kcal ?? 0), 0);
         return <Card key={period} style={{ padding: 20 }}>
@@ -202,6 +206,9 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
     </View>
   </Sheet>;
 }
+
+/** 固定展示顺序；与 periodOf 的返回值一一对应。 */
+const PERIODS = ['早餐', '午餐', '晚餐', '加餐'] as const;
 
 /** 无记录的过去日期（查看模式）与不可选 / 未来日期的两种灰；未来日期在查看模式下再降透明度。 */
 const DAY_EMPTY = '#9AA4B2';

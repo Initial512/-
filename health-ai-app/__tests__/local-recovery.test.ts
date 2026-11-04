@@ -96,7 +96,7 @@ test('Key 未读取成功不是未设置：独立读取失败和 Dashboard 失�
     const dashboardFailed = await loadLocalSnapshot(env.deps, false);
     assert.equal(dashboardFailed.value.dashboard.status, 'rejected');
     assert.equal(dashboardFailed.value.key.status, 'fulfilled');
-    if (dashboardFailed.value.key.status === 'fulfilled') assert.notEqual(dashboardFailed.value.key.value.kind, 'none');
+    if (dashboardFailed.value.key.status === 'fulfilled') assert.notEqual(dashboardFailed.value.key.value?.kind, 'none');
     env.deps.db.readTransaction = tx;
     assert.equal((await loadLocalSnapshot(env.deps, false)).retry, false);
   } finally { env.cleanup(); }
@@ -121,6 +121,17 @@ test('轻量快照（心跳）不读日历与补记下限，全量快照仍然�
     assert.equal(light.value.dashboard.status, 'fulfilled');
     assert.equal(light.value.key.status, 'fulfilled');
     assert.equal(light.retry, false);
+
+    // 识别中的 2 秒心跳连 Key 状态也不读（每次读取 = 5 次 Keystore 解密）。
+    let keyReads = 0;
+    const status = env.deps.keys.status;
+    env.deps.keys.status = async () => { keyReads += 1; return status(); };
+    const noKey = await loadLocalSnapshot(env.deps, false, undefined, false, false);
+    env.deps.keys.status = status;
+    assert.equal(keyReads, 0);
+    assert.equal(noKey.value.key.status, 'fulfilled');
+    assert.equal(noKey.value.key.value, null);
+    assert.equal(noKey.retry, false);
   } finally { env.cleanup(); }
 });
 
@@ -153,7 +164,7 @@ test('配置变化的本机恢复只读：暂停状态与已排队任务保留�
     await setKeyPauseReason(env.deps.db, 'unverified');
     const values: string[] = [];
     const reader = createLocalReader({ load: () => loadLocalSnapshot(env.deps, false), publish: (snapshot) => {
-      if (snapshot.key.status === 'fulfilled') values.push(snapshot.key.value.kind);
+      if (snapshot.key.status === 'fulfilled' && snapshot.key.value) values.push(snapshot.key.value.kind);
     }, onError: () => assert.fail() });
     await reader.request(null); await reader.request(null); await reader.request(null);
     assert.deepEqual(values, ['unverified', 'unverified', 'unverified']);

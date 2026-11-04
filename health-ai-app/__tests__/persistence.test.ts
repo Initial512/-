@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, test } from 'node:test';
 
 import { MIGRATIONS, migrate } from '../src/infrastructure/persistence/migrations.ts';
+import { syncMealStatusFromJobs } from '../src/infrastructure/persistence/mealStatusSync.ts';
 import {
   claimNextJob,
   setMealType,
@@ -54,6 +55,24 @@ describe('SQLite 迁移与约束（node:sqlite 实际执行同一套 SQL）', ()
         ),
         /FOREIGN KEY/,
       );
+      close();
+    } finally {
+      tmp.cleanup();
+    }
+  });
+
+  test('v8 索引：任务按 photo_id 反查走索引，不再全表扫描 ai_jobs', async () => {
+    const tmp = makeTempDir('m0-db-');
+    try {
+      const { db, close } = await openNodeDb(join(tmp.dir, 'a.sqlite'));
+      const index = await db.getFirstAsync<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type='index' AND name='idx_ai_jobs_photo'");
+      assert.equal(index?.name, 'idx_ai_jobs_photo');
+      // 读取路径（loadDashboard / listActiveMeals）都用 officialPhoto() 的这个反查；
+      // 计划里出现 SCAN 就说明索引失效了。
+      const plan = await db.getAllAsync<{ detail: string }>(
+        `EXPLAIN QUERY PLAN SELECT 1 FROM ai_jobs replacement WHERE replacement.photo_id = 'photo-1'`);
+      assert.ok(plan.some((row) => /idx_ai_jobs_photo/.test(row.detail)), JSON.stringify(plan));
       close();
     } finally {
       tmp.cleanup();
@@ -123,6 +142,57 @@ describe('SQLite 迁移与约束（node:sqlite 实际执行同一套 SQL）', ()
       const meal = await second.db.getFirstAsync<{ status: string }>('SELECT status FROM meals');
       assert.equal(meal?.status, 'queued');
       second.close();
+    } finally {
+      tmp.cleanup();
+    }
+  });
+
+  test('餐食状态镜像只在状态真的变化时写库，不白刷 updated_at', async () => {
+    const tmp = makeTempDir('m0-db-');
+    try {
+      const { db, close } = await openNodeDb(join(tmp.dir, 'mirror.sqlite'));
+      try {
+        await createMealWithPhotoAndJob(db, input()); // meals.status='queued'，任务 queued
+        const created = await db.getFirstAsync<{ status: string; updated_at: number }>('SELECT status, updated_at FROM meals');
+        assert.equal(created?.status, 'queued');
+
+        // 状态没变：整行不写，updated_at 保持创建时间
+        await syncMealStatusFromJobs(db, 5_000, ['meal-1']);
+        const untouched = await db.getFirstAsync<{ updated_at: number }>('SELECT updated_at FROM meals');
+        assert.equal(untouched?.updated_at, created?.updated_at);
+
+        // 任务进入 processing：状态跟着变，时间戳一起更新
+        await db.runAsync("UPDATE ai_jobs SET state='processing' WHERE id='job-1'");
+        await syncMealStatusFromJobs(db, 6_000, ['meal-1']);
+        const moved = await db.getFirstAsync<{ status: string; updated_at: number }>('SELECT status, updated_at FROM meals');
+        assert.deepEqual({ ...moved }, { status: 'processing', updated_at: 6_000 });
+
+        // 再同步一次：状态相同，不再改动
+        await syncMealStatusFromJobs(db, 7_000, ['meal-1']);
+        const stable = await db.getFirstAsync<{ updated_at: number }>('SELECT updated_at FROM meals');
+        assert.equal(stable?.updated_at, 6_000);
+      } finally {
+        close();
+      }
+    } finally {
+      tmp.cleanup();
+    }
+  });
+
+  test('镜像算不出状态（任务全被 cancelled/retired 过滤）时不写 NULL、不抛约束错误', async () => {
+    const tmp = makeTempDir('m0-db-');
+    try {
+      const { db, close } = await openNodeDb(join(tmp.dir, 'mirror-null.sqlite'));
+      try {
+        await createMealWithPhotoAndJob(db, input());
+        // 病态数据：唯一任务被取消，但餐食没被软删除（例如历史上的异常中断）
+        await db.runAsync("UPDATE ai_jobs SET state='cancelled' WHERE id='job-1'");
+        await syncMealStatusFromJobs(db, 8_000, ['meal-1']);
+        const row = await db.getFirstAsync<{ status: string; updated_at: number }>('SELECT status, updated_at FROM meals');
+        assert.equal(row?.status, 'queued', '状态算不出来时保持原值，不能写成 NULL');
+      } finally {
+        close();
+      }
     } finally {
       tmp.cleanup();
     }

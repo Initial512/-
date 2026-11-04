@@ -42,18 +42,31 @@ export async function deleteApiKey(deps: AppDeps): Promise<void> {
   });
 }
 
+/**
+ * 单条删除：软删除 + 删照片文件。
+ * 文件删除并行发起——一张餐食可能有多张照片，串行等每一张会让批量删除的耗时随照片数线性叠加。
+ * 单张失败只吞掉自己的错误，不影响其余文件，也不回退已经提交的软删除。
+ */
 export async function deleteMeal(deps: AppDeps, mealId: string): Promise<void> {
   return withLocalActivity(async () => {
   const paths = await cancelMeal(deps.db, mealId, deps.now());
-  for (const p of paths) await deps.files.remove(p).catch(() => undefined);
+  await Promise.all(paths.map((p) => deps.files.remove(p).catch(() => undefined)));
   logger.info('meal.deleted', { mealId, photos: paths.length });
   });
 }
 
+/**
+ * 冷启动回收用的租约。**0 是有意为之，不是漏传**：
+ * 此时本进程还没有任何在途请求（`isQueueRunActive()` 为 false 才会走到这里），
+ * 数据库里所有 processing 都来自上一个已死的进程，可以立即重排。
+ * 若改成 PROCESSING_LEASE_MS，崩溃后的任务要白等 3 分钟才恢复。
+ */
+const COLD_START_LEASE_MS = 0;
+
 /** 仅在本进程没有活动队列时恢复中断任务；界面重建可能与既有请求重叠。 */
 export async function startupRecovery(deps: AppDeps): Promise<{ recovered: number; orphansRemoved: number; purged: number }> {
   // 冷启动额外做一次全表餐食状态修复：旧版本升级可能留下与任务不一致的 meals.status。
-  const recovered = isQueueRunActive() ? 0 : await recoverInterruptedJobs(deps.db, deps.now(), 0, true);
+  const recovered = isQueueRunActive() ? 0 : await recoverInterruptedJobs(deps.db, deps.now(), COLD_START_LEASE_MS, true);
   const orphans = await findOrphanPhotos(deps.files, await listReferencedPhotoPaths(deps.db));
   for (const o of orphans) await deps.files.remove(o).catch(() => undefined);
   // 软删除残留的回收（7 天一次，内部自带节流）。维护失败绝不能阻断启动。

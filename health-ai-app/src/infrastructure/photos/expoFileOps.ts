@@ -2,6 +2,7 @@ import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 
 import { PHOTO_DIR, PHOTO_TMP_DIR, type FileOps } from './photoStore.ts';
+import { toHex } from './hex.ts';
 
 function resolve(relativePath: string): File {
   if (relativePath.includes('..')) throw new Error('非法路径');
@@ -11,10 +12,6 @@ function resolve(relativePath: string): File {
 function ensureDir(relativeDir: string): void {
   const dir = new Directory(Paths.document, ...relativeDir.split('/'));
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-}
-
-function toHex(buf: ArrayBuffer): string {
-  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** 基于 expo-file-system（SDK 58 面向对象 API）的私有目录文件操作 */

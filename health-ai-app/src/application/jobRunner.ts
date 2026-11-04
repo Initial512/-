@@ -33,8 +33,8 @@ export interface RunOptions {
   jsonMode?: boolean;
   timeoutMs?: number;
   maxJobs?: number;
-  /** Called only after SQLite job state has actually changed. */
-  onRecordsChanged?: () => void;
+  /** Called only after SQLite job state has actually changed. 带上餐食 id，界面只刷新受影响的那一页。 */
+  onRecordsChanged?: (mealId?: string) => void;
 }
 
 export type RunStopReason = 'done' | 'no_key' | 'key_paused' | 'offline' | 'cancelled' | 'network_error' | 'busy' | 'configuration_unknown' | 'transport_blocked';
@@ -116,9 +116,9 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
       await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey && !isMaintenanceActive(), PROMPT_VERSION));
     if (!job) break;
     s.processed += 1;
-    notifyRecordsChanged(opts);
+    notifyRecordsChanged(opts, job.mealId);
     const out = await processJob(deps, job, apiKey, instance, opts, checkConfiguration);
-    notifyRecordsChanged(opts);
+    notifyRecordsChanged(opts, job.mealId);
     if (out.kind === 'completed') s.completed += 1;
     else if (out.kind === 'failed') s.failed += 1;
     else s.discarded += 1;
@@ -135,8 +135,8 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
   return s;
 }
 
-function notifyRecordsChanged(opts: RunOptions): void {
-  try { opts.onRecordsChanged?.(); } catch { /* UI refresh failures must not alter queue outcomes. */ }
+function notifyRecordsChanged(opts: RunOptions, mealId?: string): void {
+  try { opts.onRecordsChanged?.(mealId); } catch { /* UI refresh failures must not alter queue outcomes. */ }
 }
 
 async function fail(

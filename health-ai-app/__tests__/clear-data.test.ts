@@ -49,7 +49,9 @@ test('file failure persists remaining paths; restart retries files without clear
     await assert.rejects(clearAllData(env.deps), /数据已清除，照片清理待重试/);
     assert.equal(isMaintenanceActive(), true);
     const progress = await env.deps.db.getFirstAsync<{ paths_json: string }>('SELECT * FROM data_clear_progress');
-    assert.equal(JSON.parse(progress!.paths_json).length, 1);
+    // 清单按批（25 个）写：第 2 个文件失败时整批都还没删完，所以清单仍保留这一批。
+    // 重启时逐张 exists 检查，幂等；这里只要求「待删清单没有丢」。
+    assert.ok(JSON.parse(progress!.paths_json).length > 0, '失败后仍保留待删清单');
     // An independent sentinel demonstrates restart never replays DELETEs.
     await env.deps.db.runAsync("INSERT INTO app_settings VALUES('sentinel','keep')");
     const tx = env.deps.db.transaction;

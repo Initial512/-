@@ -22,10 +22,14 @@ async function loadPickerSources(d: AppDeps) {
  *
  * @param includePicker 为 false 时跳过 {@link loadPickerSources}（心跳用），
  *   此时 `recordDates` / `dateFloorSources` 为 null，调用方应保留上一次的值。
+ * @param includeKey 为 false 时跳过 {@link readKeyStatus}（识别中的 2 秒心跳）。Key 状态在一次
+ *   队列运行期间不会变化，而每次读取是 5 次 Keystore 解密；此时 `key` 为 fulfilled(null)，
+ *   调用方同样保留上一次的值。
  */
-export async function loadLocalSnapshot(d: AppDeps, internal: boolean, forDate?: string, includePicker = true) {
+export async function loadLocalSnapshot(d: AppDeps, internal: boolean, forDate?: string, includePicker = true, includeKey = true) {
   const core = Promise.allSettled([
-    loadPlanningState(d.db, d.now()), loadDashboard(d.db, d.now(), d.tzOffsetMin(), forDate), readKeyStatus(d), countFailedRecognition(d.db),
+    loadPlanningState(d.db, d.now()), loadDashboard(d.db, d.now(), d.tzOffsetMin(), forDate),
+    includeKey ? readKeyStatus(d) : Promise.resolve(null), countFailedRecognition(d.db),
     internal ? Promise.all([listActiveMeals(d.db), countMeals(d.db)]) : Promise.resolve(null),
   ]);
   const picker = includePicker ? loadPickerSources(d) : null;

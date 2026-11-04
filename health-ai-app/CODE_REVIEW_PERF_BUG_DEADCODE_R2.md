@@ -458,6 +458,69 @@ return <>
 | 28 个「只在本文件使用」的 `export` | 纯声明式清理，无运行时收益；一次改 28 个文件会让这次 diff 失焦，建议单独提一个 `chore:` 提交 |
 | `ME_ROUTES.internal = null` | 由 `Record<MeRow, Route \| null>` 的类型护栏要求，删除会编译报错；它不可达但有文档价值 |
 
+## 附录五：§2 遗留风险项收尾（2026-11-04）
+
+`npm run verify` 全绿：typecheck ✔ / lint ✔ / node:test **455/455** ✔（+1）/ jest 169/169 ✔ / scan:secrets ✔。
+
+上一轮只处理了 §2 里的 B-1、B-6，另外 5 条一直空着。本轮全部收掉：
+
+### B-3 数据清除的 O(N²) 写放大 → 按批写
+
+`clearData.ts:7-31`。原来每删一张照片就 `UPDATE data_clear_progress SET paths_json=?...` 重写整个剩余数组，N 张 ≈ N²/2 条路径（1000 张约 20MB）。
+
+改为 `FILE_BATCH = 25` 分批：每批删完写一次剩余。总写入降到约 N²/50，且**不需要加列迁移**。崩溃重试仍然幂等——清单是「未删完」的超集，重启时逐张 `exists` 检查，已删的直接跳过。
+
+### B-7 餐食状态镜像无条件写 `updated_at` → 状态不变就不写
+
+`mealStatusSync.ts:21-38`。把那个 CASE 提成局部常量 `mirrored`，SQL 变成：
+
+```sql
+UPDATE meals SET status = <mirrored>, updated_at = ?
+ WHERE ... AND status IS NOT <mirrored>
+```
+
+状态没变时整行不写。这样每次任务状态流转不再重刷 `meals.updated_at`（原先 8 个调用点都在放大 WAL）。新增用例 `persistence.test.ts`「餐食状态镜像只在状态真的变化时写库」固定这个语义。
+
+### B-4 冷启动租约 0 → 命名常量 + 说明前提
+
+`keyAndMaintenance.ts:53-63`。原来直接传 `0`，看起来像漏传。现在提成 `COLD_START_LEASE_MS`，注释写明：走到这里必然 `isQueueRunActive() === false`，库里所有 `processing` 都来自已死进程，可以立即重排；改成 `PROCESSING_LEASE_MS` 会让崩溃后的任务白等 3 分钟。
+
+### B-5 `coldStartScheduled` 模块级标记 → `useRef`
+
+`App.tsx`。模块级 `let` 在进程生命周期内永不复位，与「App 启动」的注释不符：数据清除后 `AppContent` 以新 key 重挂载，却不会重放 `app_start`。改为组件内 `useRef`，重挂载即视为一次新启动。
+
+### B-2 批量删除 → 并发发起，但**没有**合并成一个事务
+
+`App.tsx` 的 `onDeleteMeals` 由串行 `for await` 改为 `Promise.allSettled(ids.map(deleteMeal))`；`deleteMeal` 内部的文件删除也由串行改为 `Promise.all`。
+
+**这里我改了原计划**：报告原本建议「`cancelMeal` 支持批量 id」，但那样会把 N 条各自的事务合成一个，而**「部分成功」是现有产品语义并且有测试守着**（`records-batch-delete-app.test.tsx` 的「one failing meal does not stop the rest and is reported back for retry」）。合并事务会让一条失败导致整批回滚，界面就无法「保持选中可重试」。
+
+所以选了不动事务边界、只并行化调用与文件 I/O 的方案：既保留了逐条语义，又把「等 20 条串行」变成「等待最慢的一条」。真正的瓶颈是文件删除而不是 `BEGIN/COMMIT`（单次约 1-3ms），所以这个取舍的实际收益反而更大。
+
+### 补记：两处此前漏做的项（本轮补齐）
+
+| 项 | 位置 | 改动 |
+|---|---|---|
+| P2-6 后半 | `RecordsScreen.tsx` | 原来每个餐次 `shown.filter(...)` 再对每行 `data.meals.find(...)`，对 n 行是 O(4n + n×组内大小)。改为组件内一次遍历分组（`groups` + `mealById`），并把餐次常量提成 `PERIODS`。 |
+| 4.4 | `OreaTabs.tsx:16` | 删除只包一个子元素的 Fragment，直接返回 `<Surface>`。 |
+
+### 明确不做的可读性建议
+
+| 项 | 原因 |
+|---|---|
+| `MealListRow.client_op_id` | 它确实没有 UI 消费者，但**测试夹具把它当作 `MealListRow` 的一部分在构造**（`meal-result-slot.test.tsx`、`ui-presentation.test.ts`）。删类型字段要连带改夹具，收益只是每行少读一个 UUID，不值。 |
+| `App.tsx` 的 `styles` 合并进 `AndroidStartupScreen` | 纯文件组织，3 条样式，改动只会让 diff 变大。 |
+| `App.tsx` 拆 `useMealCapture` hook | 这是重构议题不是缺陷；涉及相机/相册/保存三条流程的搬迁，应当独立排期并配 UI 回归，不适合塞进审查修复里。 |
+
+### 仍未处理（与上轮相同，均需当前环境之外的条件）
+
+| 项 | 原因 |
+|---|---|
+| 物化列（迁移 v8） | 需要设计决策 + 不可回退，建议与食品营养数据库同批 |
+| 移除 `@react-native-community/datetimepicker` | 需重新 prebuild 并回归原生构建 |
+| 28 个只在本文件使用的 `export` | 建议单独 `chore:` 提交 |
+
+
 
 
 

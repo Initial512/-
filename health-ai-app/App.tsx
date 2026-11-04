@@ -69,10 +69,9 @@ import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
 /** mealId：给已有餐食添加照片；retakeOf：重新拍摄时被替代的未识别记录（新记录保存成功后才处理）。 */
 type Pending = { input: SubmitPhotoInput; source: 'camera' | 'library'; from: 'home' | 'records' | 'internal'; mealId?: string; retakeOf?: string; backfilledAt?: string };
 /** 一次快照读取的参数：includePicker=false 表示心跳的轻量模式，不读日历/补记下限那两项。 */
-type SnapshotRequest = { deps: AppDeps; forDate: string; includePicker: boolean };
+type SnapshotRequest = { deps: AppDeps; forDate: string; includePicker: boolean; includeKey: boolean };
 type Detail = { replacement: Awaited<ReturnType<typeof pendingReplace>>; photos: MealPhoto[]; pendingAppend: Awaited<ReturnType<typeof pendingAppend>>; mealId: string; meal: DashboardMeal | null; record: MealListRow | null; photoCount: number; consentMatches: boolean };
 type KeyState = { kind: KeyStatusKind | 'loading' | 'error'; hasKey: boolean | null; pauseReason: string | null };
-let coldStartScheduled = false;
 
 /**
  * 设置页入口 → 目标页面。未实现的功能显式写 null：以后新增 MeRow 时这里会编译报错，
@@ -127,6 +126,9 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const [, pulseDay] = useState(0);
   const statsDayRef = useRef<string | null>(null);
   const alive = useRef(false);
+  // 每次挂载只跑一次「启动触发」。放在 ref 而不是模块级变量：数据清除后 AppContent
+  // 会以新的 key 重新挂载，那时应该像一次新的启动，而不是沿用上一个实例的标记。
+  const coldStartScheduled = useRef(false);
   const lifecycle = useRef(0);
   const readerRef = useRef<ReturnType<typeof createLocalReader<SnapshotRequest, LocalSnapshot>> | null>(null);
 
@@ -191,12 +193,14 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   /**
    * @param includePicker 是否顺带读「日历 / 补记下限」那两项查询。30 秒心跳传 false：
    *   它们与首页渲染无关，结果又几乎不变，没必要每次都做全历史 DISTINCT。
+   * @param includeKey 是否读 Key 状态（5 次 Keystore 解密）。识别中的 2 秒心跳传 false：
+   *   一次运行期间 Key 状态不会变，变化由 runQueue 结束后的完整 refresh 带回来。
    */
-  const refresh = useCallback((d: AppDeps, includePicker = true) => {
+  const refresh = useCallback((d: AppDeps, includePicker = true, includeKey = true) => {
     const reader = readerRef.current;
     if (!reader) return Promise.resolve();
     const currentDay = computeStatisticsDate(d.now(), d.tzOffsetMin());
-    return reader.request({ deps: d, forDate: resolveHomeDate(homeDateRef.current, currentDay), includePicker });
+    return reader.request({ deps: d, forDate: resolveHomeDate(homeDateRef.current, currentDay), includePicker, includeKey });
   }, []);
 
   const selectHomeDate = (date: string) => {
@@ -216,7 +220,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     alive.current = true;
     lifecycle.current += 1;
     const reader = createLocalReader<SnapshotRequest, LocalSnapshot>({
-      load: ({ deps: d, forDate, includePicker }) => loadLocalSnapshot(d, isInternalBuild(), forDate, includePicker),
+      load: ({ deps: d, forDate, includePicker, includeKey }) => loadLocalSnapshot(d, isInternalBuild(), forDate, includePicker, includeKey),
       publish: (snapshot) => {
         // null = 本次没读（心跳的轻量模式），保留上一次的值，不要当成"没有记录"。
         metadataRefreshFailed.current = snapshot.dashboard.status === 'rejected' || snapshot.recordDates?.status === 'rejected';
@@ -224,11 +228,15 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         if (snapshot.dateFloorSources?.status === 'fulfilled') setDateFloorSources(snapshot.dateFloorSources.value);
         setPlanning(snapshot.plan.status === 'fulfilled' ? snapshot.plan.value : null);
         setDashboard(snapshot.dashboard.status === 'fulfilled' ? { kind: 'ready', data: snapshot.dashboard.value } : { kind: 'error' });
-        const nextKey: KeyState = snapshot.key.status === 'fulfilled'
-          ? { kind: snapshot.key.value.kind, hasKey: snapshot.key.value.kind !== 'none', pauseReason: snapshot.key.value.pauseReason }
-          : { kind: 'error', hasKey: null, pauseReason: null };
-        keyStateRef.current = nextKey;
-        setKeyState(nextKey);
+        if (snapshot.key.status === 'fulfilled' && snapshot.key.value) {
+          const nextKey: KeyState = { kind: snapshot.key.value.kind, hasKey: snapshot.key.value.kind !== 'none', pauseReason: snapshot.key.value.pauseReason };
+          keyStateRef.current = nextKey;
+          setKeyState(nextKey);
+        } else if (snapshot.key.status === 'rejected') {
+          const unavailable: KeyState = { kind: 'error', hasKey: null, pauseReason: null };
+          keyStateRef.current = unavailable;
+          setKeyState(unavailable);
+        }
         if (snapshot.failed.status === 'fulfilled') setFailedCount(snapshot.failed.value);
         if (snapshot.internal.status === 'fulfilled' && snapshot.internal.value) { setMeals(snapshot.internal.value[0]); setMealCount(snapshot.internal.value[1]); }
         if (snapshot.dashboard.status === 'rejected' || snapshot.key.status === 'rejected') logger.error('dashboard.load_failed', {});
@@ -242,24 +250,37 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const runQueue = useCallback(async (d: AppDeps, trigger: string) => {
     if (!alive.current) return;
     const startedIn = lifecycle.current;
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setRunning(true);
-    logger.info('queue.run', { trigger });
+    // 已有一轮在跑时 runPendingJobs 只会复用它（并记一次补跑），不会消费我们新建的 signal。
+    // 所以并发调用必须共用同一个 controller，否则 abortRef 会被换成空 controller，「取消」按钮失效。
+    const joined = abortRef.current !== null;
+    const controller = abortRef.current ?? new AbortController();
+    if (!joined) {
+      abortRef.current = controller;
+      setRunning(true);
+      logger.info('queue.run', { trigger });
+    }
     let keyPaused = false;
     try {
       const result = await runPendingJobs(d, { trigger, signal: controller.signal, jsonMode: optsRef.current.jsonMode, timeoutMs: optsRef.current.timeoutSec * 1000,
-        onRecordsChanged: () => { setDetailEpoch((n) => n + 1); void refreshRecords(); } });
+        // 只有正在看的那一餐才需要重查详情；队列识别别的餐食时不要连带刷新当前页。
+        onRecordsChanged: (changedMealId) => {
+          const open = currentRoute(navRef.current);
+          if (open.name === 'meal' && (!changedMealId || open.mealId === changedMealId)) setDetailEpoch((n) => n + 1);
+          void refreshRecords();
+        } });
       keyPaused = result.stopReason === 'key_paused';
-      if (alive.current && lifecycle.current === startedIn) setLastRun(result);
+      if (!joined && alive.current && lifecycle.current === startedIn) setLastRun(result);
     } catch (e) {
       logger.error('queue.run_crashed', { message: e instanceof Error ? e.message : 'unknown' });
     } finally {
-      abortRef.current = null;
-      if (alive.current && lifecycle.current === startedIn) {
-        setRunning(false);
-        // 首页需要整份快照；记录页/详情页已由 onRecordsChanged 增量刷新。Key 被暂停要让所有页立刻看到。
-        if (keyPaused || currentRoute(navRef.current).name === 'home') await refresh(d);
+      // 收尾只做一次：由发起这一轮的一方负责。
+      if (!joined) {
+        abortRef.current = null;
+        if (alive.current && lifecycle.current === startedIn) {
+          setRunning(false);
+          // 首页需要整份快照；记录页/详情页已由 onRecordsChanged 增量刷新。Key 被暂停要让所有页立刻看到。
+          if (keyPaused || currentRoute(navRef.current).name === 'home') await refresh(d);
+        }
       }
     }
   }, [refresh, refreshRecords]);
@@ -305,7 +326,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     if (!deps) return;
     let active = true;
     const triggers = createQueueTriggers((trigger) => runQueue(deps, trigger), AppState.currentState ?? 'unknown');
-    if (!coldStartScheduled) { coldStartScheduled = true; void triggers.start(); }
+    if (!coldStartScheduled.current) { coldStartScheduled.current = true; void triggers.start(); }
     const appSub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         // 只刷新当前可见页要用的数据。记录页由 RecordsDataController 自己读，若这里再 refresh()
@@ -331,6 +352,9 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     // 前台尽力唤醒到期任务；没有排队任务时连队列都不启动（避免每 30s 读一遍 Key 与配置）。
     const dueTimer = setInterval(() => {
       if (AppState.currentState !== 'active') return;
+      // 离线时直接跳过：hasRunnableJobs 不含网络条件，唤醒后 doRun 仍要付 3~5 次 Keystore
+      // 解密 + 一次原生网络查询才能得出「离线」。恢复联网时 network 监听会自己触发一次。
+      if (wasOnline === false) return;
       void hasRunnableJobs(deps.db, deps.now()).then((has) => (has ? runQueue(deps, 'due_check') : undefined)).catch(() => undefined);
     }, 30_000);
     return () => { active = false; clearInterval(dueTimer); appSub.remove(); netSub.remove(); };
@@ -351,7 +375,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         statsDayRef.current = currentDay;
         pulseDay((n) => n + 1);
       }
-      if (currentRoute(navRef.current).name === 'home') void refresh(deps, false);
+      if (currentRoute(navRef.current).name === 'home') void refresh(deps, false, false);
     }, running ? 2_000 : 30_000);
     return () => clearInterval(timer);
   }, [deps, refresh, running]);
@@ -527,15 +551,17 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         toUri={deps.files.toUri} onBack={pop} onReload={() => { void refreshRecordsAll(); }} onOpenMeal={(id) => {setResultMealId(null); push({ name: 'meal', mealId: id });}}
         onSelectDate={(d) => dispatch({ type: 'replaceTop', route: { name: 'records', date: d } })} onLibrary={() => { void pick('library', 'records', true); }}
         onDeleteMeals={async (ids) => {
-          // 批量删除 = 逐条走单条删除（软删除、取消任务、删照片）；某条失败不影响其余，最后统一刷新首页、列表和日历。
+          // 逐条走单条删除（软删除、取消任务、删照片），但并发发起：每条都要等自己的文件删除，
+          // 串行会让总耗时随选中条数线性叠加。某条失败不影响其余，失败项返回给界面保持选中可重试。
+          // 不用「一个大事务」合并，是因为那会把「部分成功」变成「全有或全无」，与界面语义冲突。
+          const settled = await Promise.allSettled(ids.map((id) => deleteMeal(deps, id)));
           const failed: string[] = [];
-          for (const id of ids) {
-            try {
-              await deleteMeal(deps, id);
-              if (photoConsentRef.current?.mealId === id) setPhotoConsent(null);
-              dispatch({ type: 'closeMeal', mealId: id });
-            } catch { failed.push(id); }
-          }
+          settled.forEach((result, index) => {
+            const id = ids[index]!;
+            if (result.status === 'rejected') { failed.push(id); return; }
+            if (photoConsentRef.current?.mealId === id) setPhotoConsent(null);
+            dispatch({ type: 'closeMeal', mealId: id });
+          });
           if (failed.length) logger.warn('meal.batch_delete_partial', { failed: failed.length, total: ids.length });
           await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]).catch(() => undefined);
           return failed;
