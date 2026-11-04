@@ -23,6 +23,7 @@ import { DatePickerSheet } from '../records/RecordsScreen.tsx';
 import { MealDateEditError } from '../../domain/time/mealDateEdit.ts';
 import { MealEditDeletedError } from '../../infrastructure/persistence/mealRepository.ts';
 import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } from './presentation.ts';
+import { displayFoodName } from '../../utils/foodDisplay.ts';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
 export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, replaceConsent, appendConsentJob, onDismissAppendConsent, onAuthorizeAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail }: {
@@ -269,7 +270,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           <Text accessibilityRole="header" style={[body, {fontWeight:'700'}]}>食物列表</Text>
           {view.kind === 'unreliable' && recognition?.food_items.length ? <Text style={note}>以下只是可能的线索，图片不够可靠，不计入今日估算。</Text> : null}
           {displayFoods?.length ? displayFoods.map((food, i) => <View key={`${food.display_name}-${i}`} style={[s.food, { borderColor: colors.rule }]}>
-            <Text style={body}>{food.display_name}</Text>
+            <Text style={body}>{displayFoodName(food.display_name)}</Text>
             <Text style={note}>{food.estimated_portion_g === undefined ? '' : `约 ${Math.round(food.estimated_portion_g)} g · `}{food.kcal === null ? '' : `${Math.round(food.kcal)} kcal`}</Text>
           </View>) : <Text style={body}>{missing ? '记录不可用' : '食物线索尚未生成'}</Text>}
           {displayFoods?.length && photoUsable ? <Pressable accessibilityRole="button" accessibilityLabel="不对？补充说明" onPress={() => { if (changeBlock) { setActionError(changeBlock); return; } setCorrectionError(null); setCorrectionVisible(true); }} style={s.correctionLink}>

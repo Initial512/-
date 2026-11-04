@@ -50,6 +50,18 @@ function props(overrides: Partial<ComponentProps<typeof MealResultScreen>> = {})
     onBack: jest.fn(), onComplete: jest.fn(async () => {}), onRetry: jest.fn(async () => {}), onRetake: jest.fn(),
     onAiKey: jest.fn(), onConfirmDelete: jest.fn(async () => true), onCorrect: jest.fn(async () => {}), ...overrides };
 }
+test.each(['result', 'detail'] as const)('%s cleans every food row and counts duplicates only in the title', async presentation => {
+  const names = ['麦当劳薯条（大份）', '可乐(小杯)', '麦当劳薯条', '麦当劳薯条(小份)', '麦当劳薯条（中份）'];
+  const snapshot = JSON.stringify(names.map(display_name => ({ display_name, kcal: 100 })));
+  const p = props({ presentation, meal: { ...meal, names }, record: { ...record, snapshot_foods_json: snapshot } });
+  await render(<Providers><MealResultScreen {...p} /></Providers>);
+  expect(screen.getByText('麦当劳薯条 ×4、可乐')).toBeTruthy();
+  expect(screen.getAllByText('麦当劳薯条')).toHaveLength(4);
+  expect(screen.getByText('可乐')).toBeTruthy();
+  expect(screen.queryByText('麦当劳薯条（大份）')).toBeNull();
+  expect(p.meal?.names).toEqual(names);
+  expect(p.record?.snapshot_foods_json).toBe(snapshot);
+});
 test('result defaults from local captured time; selection writes only on complete, back does not write', async () => {
   const p = props();
   await render(<Providers><MealResultScreen {...p} /></Providers>);

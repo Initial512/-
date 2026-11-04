@@ -18,7 +18,8 @@ const paths: Partial<Record<IconName, string>> = {
   check: 'm4 12 5 5L21 5', retry: 'M20 8A8 8 0 1 0 20 16M20 3v5h-5',
   close: 'm6 6 12 12M18 6 6 18', chevron: 'm9 5 7 7-7 7',
   records: 'M7 3H4v18h16V3h-3M8 9h8M8 13h8M8 17h5',
-  library: 'm3 17 6-6 4 4 3-3 5 5', settings: 'M12 8v8M8 12h8',
+  library: 'm3 17 6-6 4 4 3-3 5 5',
+  settings: 'M10 1h4l.6 2.6 1.4.6 2.3-1.4 2.9 2.9-1.4 2.3.6 1.4L23 10v4l-2.6.6-.6 1.4 1.4 2.3-2.9 2.9-2.3-1.4-1.4.6L14 23h-4l-.6-2.6-1.4-.6-2.3 1.4-2.9-2.9L4.2 16l-.6-1.4L1 14v-4l2.6-.6.6-1.4-1.4-2.3 2.9-2.9L8 4.2l1.4-.6Z',
   trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
   home: 'm3 11 9-8 9 8M5 10v11h14V10M10 21v-7h4v7',
   // W1：VISUAL_SPEC §5 新增图标，沿用 1.8 线宽
@@ -48,6 +49,7 @@ export function Icon({ name, color, size = 24, weight }: { name: IconName; color
     {name === 'records' ? <Rect x={8} y={2} width={8} height={3} rx={1} /> : null}
     {name === 'library' ? <><Rect x={2} y={3} width={20} height={18} rx={2} /><Circle cx={16} cy={8} r={2} /></> : null}
     {name === 'key' ? <Circle cx={7.5} cy={16.5} r={4} /> : null}
+    {name === 'settings' ? <Circle cx={12} cy={12} r={3} /> : null}
     {paths[name] ? <Path d={paths[name]} /> : null}
   </Svg>;
 }

@@ -36,7 +36,7 @@ const meal: DashboardMeal = {
 
 describe('RecordsScreen interactions', () => {
   test('list title is simplified on one line while original names and row data stay intact', async () => {
-    const originalNames = ['红油麻辣汤锅（含豆腐、青菜、粉条等）', '冰粉(约一碗)'];
+    const originalNames = ['红油麻辣汤锅（含豆腐、青菜、粉条等）', '冰粉(约一碗)', '红油麻辣汤锅(小份)', '冰粉', '冰粉（小碗）'];
     const record: DashboardMeal = { ...meal, names: [...originalNames], photoPath: 'photos/synthetic.jpg', photoAvailable: true,
       nutrition: { kcal: 427, low: 350, high: 500, protein: 20, fat: 12, carbs: 40 }, incomplete: false };
     const onOpenMeal = jest.fn();
@@ -44,7 +44,7 @@ describe('RecordsScreen interactions', () => {
       hasKey={false} keyPaused={false} toUri={(p) => `file:///${p}`} onSelectDate={jest.fn()} onOpenMeal={onOpenMeal} onLibrary={jest.fn()}
       onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
 
-    const title = screen.getByText('红油麻辣汤锅、冰粉');
+    const title = screen.getByText('红油麻辣汤锅 ×2、冰粉 ×3');
     expect(title.props.numberOfLines).toBe(1);
     expect(title.props.ellipsizeMode).toBe('tail');
     expect(screen.getByText('12:30')).toBeTruthy();
@@ -53,7 +53,7 @@ describe('RecordsScreen interactions', () => {
     expect(onOpenMeal).toHaveBeenCalledWith(record.id);
     expect(record.names).toEqual(originalNames);
     expect(record.nutrition?.kcal).toBe(427);
-    expect(mealTitle(record)).toBe('红油麻辣汤锅（含豆腐、青菜、粉条等）、冰粉(约一碗)');
+    expect(mealTitle(record)).toBe(title.props.children);
   });
 
   test('rapid date choices resolve to the final selected day', async () => {

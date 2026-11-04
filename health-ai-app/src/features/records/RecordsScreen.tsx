@@ -14,7 +14,6 @@ import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { BACKFILL_TIMES, clampBackfillDate, type BackfillSlot } from './albumBackfill.ts';
 import { buildRecordRows, pendingRows, periodOf } from './recordsModel.ts';
-import { formatRecordTitle } from './recordTitle.ts';
 
 /** R1 饮食记录整页 + R2 选日期（W1-06）。按统计日列出；以后的日期不能点；相册补记在这里。 */
 export function RecordsScreen({ date, today, data, loading, error, recordDates, hasKey, keyPaused, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload }: {
@@ -63,7 +62,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
             return <Pressable key={r.id} accessibilityRole="button" accessibilityLabel={`${r.time}，${calories}，查看餐食详情`} onPress={() => onOpenMeal(r.id)}
             style={({ pressed }) => [s.row, { borderColor: colors.rule, borderBottomWidth: i === group.length - 1 ? 0 : StyleSheet.hairlineWidth, opacity: pressed ? 0.65 : 1 }]}>
             {r.photoPath ? <MealThumbnail uri={toUri(r.photoPath)} imageStyle={s.thumb} accessibilityLabel="餐食缩略图" /> : <MealPhotoPlaceholder />}
-            <View style={{ flex: 1 }}><Text numberOfLines={1} ellipsizeMode="tail" style={[body, { fontSize: 15, fontWeight: '600' }]}>{formatRecordTitle(insightTitle(r.status, r.names, data?.meals.find(m => m.id === r.id)?.recognition?.quality ?? 'none'))}</Text>
+            <View style={{ flex: 1 }}><Text numberOfLines={1} ellipsizeMode="tail" style={[body, { fontSize: 15, fontWeight: '600' }]}>{insightTitle(r.status, r.names, meal?.recognition?.quality ?? 'none')}</Text>
               <Text style={[note, { fontSize: 12 }]}>{r.time}</Text>
             </View>
             <Text style={[body, { fontSize: 14, fontWeight: '700' }]}>{calories}</Text>

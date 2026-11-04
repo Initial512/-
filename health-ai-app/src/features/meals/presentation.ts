@@ -2,6 +2,7 @@
 import type { DashboardMeal, Nutrients } from '../../domain/dashboard/dashboard.ts';
 import { parseFoodRecognition } from '../../infrastructure/deepseek/foodRecognition.ts';
 import type { MealListRow } from '../../infrastructure/persistence/mealRepository.ts';
+import { formatMealTitle } from '../../utils/foodDisplay.ts';
 
 export function recognitionFromRow(row?: MealListRow | null) {
   if (!row?.result_json) return null;
@@ -23,7 +24,7 @@ export function retryAction(row: MealListRow | null, hasKey: boolean | null, pau
   return 'retry' as const;
 }
 export function mealTitle(meal?: DashboardMeal | null, row?: MealListRow | null) {
-  return meal?.names.join('、') || recognitionFromRow(row)?.food_items.map(f => f.display_name).join('、') || '餐食照片';
+  return formatMealTitle(meal?.names ?? []) || formatMealTitle(recognitionFromRow(row)?.food_items.map(f => f.display_name) ?? []) || '餐食照片';
 }
 export function errorCopy(kind: string | null | undefined) {
   const messages: Record<string, string> = { network: '网络请求未完成', timeout: '识别请求超时', auth: '请检查识别服务配置',
