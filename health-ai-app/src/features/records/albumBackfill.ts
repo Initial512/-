@@ -52,3 +52,10 @@ export function retakePlacement(old: {
     ? old.captured_at_utc : backfillCapturedAt(old.statistics_date, slot, tzOffsetMin);
   return { capturedAtUtc, mealType: old.meal_type || periodOf(null, formatClock(capturedAtUtc, tzOffsetMin)) !== slot ? slot : null };
 }
+
+/** 重新拍摄预览页提示用：新记录将落到的「统计日 餐次」，与 retakePlacement 的结果一致。 */
+export function retakeLabel(old: Parameters<typeof retakePlacement>[0], tzOffsetMin: number): string {
+  const placed = retakePlacement(old, tzOffsetMin);
+  const slot = placed.mealType ?? periodOf(null, formatClock(placed.capturedAtUtc, tzOffsetMin));
+  return `${computeStatisticsDate(placed.capturedAtUtc, tzOffsetMin)} ${slot}`;
+}

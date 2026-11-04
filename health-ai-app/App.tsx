@@ -61,7 +61,7 @@ import { MealResultScreen } from './src/features/meals/MealResultScreen.tsx';
 import { AiKeyScreen } from './src/features/me/AiKeyScreen.tsx';
 import { SettingsScreen } from './src/features/me/SettingsScreen.tsx';
 import { MeScreen, PrivacyScreen, WelcomeScreen } from './src/features/me/StaticScreens.tsx';
-import { backfillCapturedAt, clampBackfillDate, retakePlacement, selectableMinDate } from './src/features/records/albumBackfill.ts';
+import { backfillCapturedAt, clampBackfillDate, retakeLabel, retakePlacement, selectableMinDate } from './src/features/records/albumBackfill.ts';
 import { DatePickerSheet, RecordsScreen } from './src/features/records/RecordsScreen.tsx';
 import { useRecordsData } from './src/features/records/useRecordsData.ts';
 import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
@@ -111,6 +111,15 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [albumBackfill, setAlbumBackfill] = useState<Pending | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  // 重新拍摄从相册选图时，预览页提示新记录将沿用的原日期和餐次。
+  const [retakeTo, setRetakeTo] = useState<{ mealId: string; label: string } | null>(null);
+  const retakeTarget = pending?.retakeOf;
+  useEffect(() => {
+    if (!retakeTarget || !deps) return;
+    let live = true;
+    void findMealRecord(deps.db, retakeTarget).then((old) => { if (live && old) setRetakeTo({ mealId: retakeTarget, label: retakeLabel(old, deps.tzOffsetMin()) }); }).catch(() => {});
+    return () => { live = false; };
+  }, [retakeTarget, deps]);
   const cameraRetakeOf = useRef<string | undefined>(undefined);
   const cameraMealId = useRef<string | undefined>(undefined);
   type PhotoConsent = { jobId: string; mealId: string };
@@ -580,7 +589,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         setAlbumBackfill(null);
         reviewPhoto(next);
       } }} /> : null}
-    {cameraFrom ? <MealCameraScreen backfilledAt={pending?.backfilledAt} appendMode={!!pending?.mealId} uri={cameraPhoto} stage={cameraStage} source={cameraSource}
+    {cameraFrom ? <MealCameraScreen backfilledAt={pending?.backfilledAt} retakeTo={retakeTarget && retakeTo?.mealId === retakeTarget ? retakeTo.label : undefined} appendMode={!!pending?.mealId} uri={cameraPhoto} stage={cameraStage} source={cameraSource}
       hasKey={keyState.hasKey} verified={keyState.kind === 'verified' && !keyState.pauseReason} message={submitMsg}
       onCapture={(asset) => acceptPhoto(asset, 'camera', cameraFrom)} onLibrary={() => {void pick('library', cameraFrom, false, cameraMealId.current, cameraRetakeOf.current);}}
       onClose={() => {if (!submissionLock.current) {setCameraFrom(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; cameraRetakeOf.current = undefined; setSubmitMsg(null);}}}

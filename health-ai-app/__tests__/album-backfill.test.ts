@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BACKFILL_TIMES, backfillCapturedAt, clampBackfillDate, earliestUseDate, retakePlacement, type BackfillSlot } from '../src/features/records/albumBackfill.ts';
+import { BACKFILL_TIMES, backfillCapturedAt, clampBackfillDate, earliestUseDate, retakeLabel, retakePlacement, type BackfillSlot } from '../src/features/records/albumBackfill.ts';
 import { mealPeriod, periodOf } from '../src/features/records/recordsModel.ts';
 import { formatClock } from '../src/domain/time/display.ts';
 import { computeStatisticsDate } from '../src/domain/time/statisticsDate.ts';
@@ -59,4 +59,9 @@ test('retake placement keeps the replaced record statistics day and slot', () =>
     assert.equal(computeStatisticsDate(placed.capturedAtUtc, offset), '2026-10-20');
     assert.equal(periodOf(placed.mealType, formatClock(placed.capturedAtUtc, offset)), '加餐');
   }
+});
+
+test('retakeLabel names the original statistics date and slot the retake will use', () => {
+  assert.equal(retakeLabel({ captured_at_utc: backfillCapturedAt('2026-10-20', '晚餐', 480), local_tz_offset_min: 480, statistics_date: '2026-10-20', meal_type: null }, 480), '2026-10-20 晚餐');
+  assert.equal(retakeLabel({ captured_at_utc: backfillCapturedAt('2026-10-20', '午餐', 480), local_tz_offset_min: 480, statistics_date: '2026-10-20', meal_type: '加餐' }, 480), '2026-10-20 加餐');
 });

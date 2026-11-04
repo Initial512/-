@@ -273,6 +273,8 @@ test('重新拍摄 a backfilled historical record keeps its date and slot, soft-
   await waitFor(() => expect(detail().record?.meal_id).toBe(mealA));
   await act(async () => detail().onRetake());
   await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
+  // 预览页提示新记录将落到原日期和原餐次。
+  await waitFor(() => expect(camera().retakeTo).toBe('2026-10-20 晚餐'));
   await act(async () => camera().onRecognize());
   await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
   const created = (await placement(detail().record!.meal_id))!;

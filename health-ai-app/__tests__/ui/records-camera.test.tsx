@@ -236,6 +236,14 @@ test.each(['saving', 'recognizing'] as const)('hardware and close button both gu
   expect(onClose).not.toHaveBeenCalled();
 });
 
+test('retake from the album shows where the new record goes instead of the import-time warning', async () => {
+  const p = { uri: 'file:///synthetic.jpg', stage: 'review' as const, hasKey: true, verified: true, message: null, source: 'library' as const,
+    onCapture: jest.fn(), onLibrary: jest.fn(), onClose: jest.fn(), onCancelReview: jest.fn(), onRecognize: jest.fn(), onAiKey: jest.fn() };
+  await render(<Providers><MealCameraScreen {...p} retakeTo="2026-10-20 晚餐" /></Providers>);
+  expect(screen.getByText('将记录到 2026-10-20 晚餐。')).toBeTruthy();
+  expect(screen.queryByText(/时间按导入这一刻记录/)).toBeNull();
+});
+
 test('backfill review uses selected date and ordinary import keeps import-time warning', async () => {
   const p = { uri: 'file:///synthetic.jpg', stage: 'review' as const, hasKey: true, verified: true, message: null, source: 'library' as const,
     onCapture: jest.fn(), onLibrary: jest.fn(), onClose: jest.fn(), onCancelReview: jest.fn(), onRecognize: jest.fn(), onAiKey: jest.fn() };
