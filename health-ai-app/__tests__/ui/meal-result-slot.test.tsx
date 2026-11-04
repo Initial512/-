@@ -449,3 +449,44 @@ test('retry failure is visible inside confirmation and allows another attempt', 
   await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
   await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(2));
 });
+
+
+const namedFood = { display_name: '鸡蛋(新照片)', kcal: 80, protein_g: 6, fat_g: 5, carbs_g: 1, visual_evidence: '鸡蛋', estimated_portion_g: 50, portion_lower_g: 40, portion_upper_g: 60, preparation: '熟制', possible_hidden_ingredients: [], needs_user_confirmation: false };
+test('append review cleans names in text and accessibility labels without changing selected candidates', async () => {
+  const onResolveAppend = jest.fn(async (_job: string, _indices: number[]) => {});
+  const pendingAppend = { jobId: 'named-append', foods: [namedFood] };
+  await render(<Providers><MealResultScreen {...props({ pendingAppend, onResolveAppend })} /></Providers>);
+  expect(screen.getByText('鸡蛋 · 80 kcal')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('checkbox', { name: '鸡蛋，约 80 kcal' }));
+  await fireEvent.press(screen.getByRole('button', { name: '确认新增食物' }));
+  await waitFor(() => expect(onResolveAppend).toHaveBeenCalledWith('named-append', [0]));
+  expect(namedFood.display_name).toBe('鸡蛋(新照片)');
+});
+
+test('replacement review cleans both old and new food names, preserving IDs and candidate indices', async () => {
+  const onResolveReplace = jest.fn(async (_accept: boolean, _selection?: import('../../src/infrastructure/persistence/replacePhotoRepository.ts').ReplaceSelection) => {});
+  const oldFood = { id: 'old-named', meal_revision: 1, display_name: '米饭（旧照片）', kcal_est: 195, protein_g: 4, fat_g: 0.4, carbs_g: 42, status: 'active', source_photo_id: 'current', source_job_id: 'original', candidate_index: 0 };
+  const preview = { ...replacement, state: 'completed', foods: [namedFood], oldFoods: [oldFood] };
+  await render(<Providers><MealResultScreen {...props({ replacement: preview, onResolveReplace })} /></Providers>);
+  expect(screen.getByText('米饭 · 195 kcal')).toBeTruthy();
+  expect(screen.getByText('鸡蛋 · 80 kcal')).toBeTruthy();
+  expect(screen.queryByRole('checkbox', { name: /旧照片|新照片/ })).toBeNull();
+  await fireEvent.press(screen.getByRole('checkbox', { name: '移除米饭，195 kcal' }));
+  expect(screen.getByRole('checkbox', { name: '加入鸡蛋，80 kcal' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '确认替换' }));
+  await waitFor(() => expect(onResolveReplace).toHaveBeenCalledWith(true, { selectedIndices: [0], removedFoodIds: ['old-named'] }));
+  expect(oldFood.display_name).toBe('米饭（旧照片）');
+  expect(namedFood.display_name).toBe('鸡蛋(新照片)');
+});
+
+test('correction chip displays a cleaned name but keeps the original editable hint and AI payload', async () => {
+  const raw = '米饭（原始说明）';
+  const onCorrect = jest.fn(async (_hint: string, _photoId?: string) => {});
+  await render(<Providers><MealResultScreen {...props({ record: { ...record, snapshot_foods_json: JSON.stringify([{ display_name: raw, kcal: 100 }]) }, onCorrect })} /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '不对？补充说明' }));
+  await fireEvent.press(screen.getByRole('button', { name: '把米饭带入补充说明' }));
+  expect(screen.getByLabelText('补充食物说明').props.value).toBe(raw);
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
+  await fireEvent.press(screen.getByRole('button', { name: '确认并发送' }));
+  await waitFor(() => expect(onCorrect).toHaveBeenCalledWith(raw, record.photo_id));
+});

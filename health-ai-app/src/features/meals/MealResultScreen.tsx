@@ -290,18 +290,18 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             <Text style={note}>只识别所选照片。确认后按勾选局部更新，其他照片不会重新识别。</Text>
             {replacement.foods ? <>
               <Text style={body}>将移除的旧食物</Text>
-              {replacement.oldFoods.map(food => <Pressable key={food.id} accessibilityRole="checkbox" accessibilityLabel={`移除${food.display_name}，${food.kcal_est} kcal`}
+              {replacement.oldFoods.map(food => <Pressable key={food.id} accessibilityRole="checkbox" accessibilityLabel={`移除${displayFoodName(food.display_name)}，${food.kcal_est} kcal`}
                 accessibilityState={{ checked: replacementSelection.removedFoodIds.includes(food.id), disabled: busy }} disabled={busy}
                 onPress={() => setReplacementSelection({ ...replacementSelection, removedFoodIds: replacementSelection.removedFoodIds.includes(food.id) ? replacementSelection.removedFoodIds.filter(id => id !== food.id) : [...replacementSelection.removedFoodIds, food.id] })}
                 style={[s.menuRow, { borderColor: colors.rule }]}>
-                <Icon name={replacementSelection.removedFoodIds.includes(food.id) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{food.display_name} · {food.kcal_est} kcal</Text>
+                <Icon name={replacementSelection.removedFoodIds.includes(food.id) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{displayFoodName(food.display_name)} · {food.kcal_est} kcal</Text>
               </Pressable>)}
               <Text style={body}>将加入的新食物</Text>
-              {replacement.foods.map((food, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityLabel={`加入${food.display_name}，${food.kcal} kcal`}
+              {replacement.foods.map((food, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityLabel={`加入${displayFoodName(food.display_name)}，${food.kcal} kcal`}
                 accessibilityState={{ checked: replacementSelection.selectedIndices.includes(index), disabled: busy }} disabled={busy}
                 onPress={() => setReplacementSelection({ ...replacementSelection, selectedIndices: replacementSelection.selectedIndices.includes(index) ? replacementSelection.selectedIndices.filter(i => i !== index) : [...replacementSelection.selectedIndices, index] })}
                 style={[s.menuRow, { borderColor: colors.rule }]}>
-                <Icon name={replacementSelection.selectedIndices.includes(index) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{food.display_name} · {food.kcal} kcal</Text>
+                <Icon name={replacementSelection.selectedIndices.includes(index) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{displayFoodName(food.display_name)} · {food.kcal} kcal</Text>
               </Pressable>)}
               <Text accessibilityLiveRegion="polite" style={note}>确认后 {replacementSelection.selectedIndices.length ? replacement.oldFoods.length - replacementSelection.removedFoodIds.length + replacementSelection.selectedIndices.length : replacement.oldFoods.length} 项食物；热量变化 {replacementSelection.selectedIndices.length ? Math.round(replacement.foods.reduce((n, f, i) => n + (replacementSelection.selectedIndices.includes(i) ? f.kcal ?? 0 : 0), 0) - replacement.oldFoods.reduce((n, f) => n + (replacementSelection.removedFoodIds.includes(f.id) ? f.kcal_est : 0), 0)) : 0} kcal</Text>
             </> : null}
@@ -315,14 +315,14 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           {pendingAppend ? <View style={{ gap: 12 }}>
             <Text accessibilityRole="header" style={[body, { fontWeight: '700' }]}>待确认新增食物</Text>
             <Text style={note}>只勾选这餐还未记录的食物，同一盘换角度拍摄可能重复计入。</Text>
-            {pendingAppend.foods.map((food, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityLabel={`${food.display_name}，约 ${food.kcal} kcal`}
+            {pendingAppend.foods.map((food, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityLabel={`${displayFoodName(food.display_name)}，约 ${food.kcal} kcal`}
               accessibilityState={{ checked: selectedFoods.includes(index), disabled: busy }} disabled={busy}
               onPress={() => setFoodSelections(prev => {
                 const key = pendingAppend.jobId; const indices = prev[key] ?? [];
                 return { ...prev, [key]: indices.includes(index) ? indices.filter(i => i !== index) : [...indices, index] };
               })}
               style={[s.menuRow, { borderColor: colors.rule, gap: 12 }]}>
-              <Icon name={selectedFoods.includes(index) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{food.display_name} · {food.kcal} kcal</Text>
+              <Icon name={selectedFoods.includes(index) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{displayFoodName(food.display_name)} · {food.kcal} kcal</Text>
             </Pressable>)}
             <PillButton label="确认新增食物" variant="primary" disabled={!selectedFoods.length} busy={busy} onPress={() => { void resolveFoods(selectedFoods); }} />
             <PillButton label="全部放弃" busy={busy} onPress={() => { void resolveFoods([]); }} />
@@ -351,11 +351,11 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {photoList.length > 1 ? <View style={s.chips}>{photoList.map((p, i) => <PillButton key={p.id} label={`照片 ${i + 1}${i === currentIndex ? '（已选）' : ''}`} onPress={() => setPhotoIndex(i)} />)}<Text style={note}>只发送选中的这一张照片，预览后确认局部更新。</Text></View> : null}
         <View style={s.chips}>
           {displayFoods?.map((food, index) => <Pressable key={`${food.display_name}-${index}`} accessibilityRole="button"
-            accessibilityLabel={`把${food.display_name}带入补充说明`} onPress={() => {
+            accessibilityLabel={`把${displayFoodName(food.display_name)}带入补充说明`} onPress={() => {
               correctionTouched.current = true; setDescription(food.display_name);
               setTimeout(() => correctionInput.current?.focus(), reduceMotion ? 0 : 120);
             }} style={({ pressed }) => [s.foodChip, { backgroundColor: pressed ? orea.surfaceRaised : '#FFFFFF', borderColor: orea.border }]}>
-            <Text style={{ color: colors.ink, fontSize: 14 }}>{food.display_name}</Text>
+            <Text style={{ color: colors.ink, fontSize: 14 }}>{displayFoodName(food.display_name)}</Text>
           </Pressable>)}
         </View>
         <TextInput ref={correctionInput} value={description} onChangeText={(value) => {

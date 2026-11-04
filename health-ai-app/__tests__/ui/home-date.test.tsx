@@ -2,7 +2,7 @@ import { expect, jest, test } from '@jest/globals';
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { aggregateDashboard } from '../../src/domain/dashboard/dashboard.ts';
+import { aggregateDashboard, zeroNutrients } from '../../src/domain/dashboard/dashboard.ts';
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
 import { DatePickerSheet } from '../../src/features/records/RecordsScreen.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
@@ -102,4 +102,25 @@ test('health review reminder opens the health profile', async () => {
     toUri={p => p} onRecords={jest.fn()} onOpenMeal={jest.fn()} onOpenCalendar={jest.fn()} onSelectDate={jest.fn()} onOpenHealth={onOpenHealth} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '已到28天复核时间 · 请在健康档案中复核' }));
   expect(onOpenHealth).toHaveBeenCalledTimes(1);
+});
+
+
+test.each([today, '2026-11-02'])('home meal list cleans and counts names while preserving its dot separator on %s', async date => {
+  const names = Object.freeze(['麦当劳薯条(左后袋)', '可乐（小杯）', '麦当劳薯条（右前袋）', '麦当劳薯条']);
+  const onOpenMeal = jest.fn();
+  const data = aggregateDashboard(date, [{
+    id: 'named-meal', capturedAt: Date.UTC(2026, 10, 2, 4), tzOffset: 480, mealType: '午餐',
+    status: 'completed', names: [...names], photoPath: null, incomplete: false,
+    nutrition: { ...zeroNutrients(), kcal: 300, high: 300 },
+    recognition: { quality: 'reliable', candidateCount: 4 },
+  }], null);
+  await render(<Providers><MoonlightHome homeDate={date} today={today} state={{ kind: 'ready', data }}
+    hasKey={false} pauseReason={null} planning={null} toUri={p => p} onRecords={jest.fn()} onOpenMeal={onOpenMeal}
+    onOpenCalendar={jest.fn()} onSelectDate={jest.fn()} /></Providers>);
+  expect(screen.getByText('饮食记录 · 1 条')).toBeTruthy();
+  expect(screen.getByText('麦当劳薯条 ×3 · 可乐')).toBeTruthy();
+  expect(screen.queryByText(/左后袋|右前袋|小杯/)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: /查看最近一餐/ }));
+  expect(onOpenMeal).toHaveBeenCalledWith('named-meal');
+  expect(data.meals[0]!.names).toEqual(names);
 });

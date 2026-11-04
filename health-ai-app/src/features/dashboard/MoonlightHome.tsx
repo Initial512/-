@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { formatMealTitle } from '../../utils/foodDisplay.ts';
 import { progress } from '../../domain/dashboard/dashboard.ts';
 import { formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
@@ -92,7 +93,7 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
             const note = meal.nutrition && status.kind === 'estimated' ? time : `${time} · ${status.line}`;
             return <Card key={meal.id} onPress={() => onOpenMeal(meal.id)} accessibilityLabel={`查看${index === 0 ? '最近一餐' : '餐食'}，${time}，${status.line}`} style={s.recent}>
               {meal.photoPath ? <MealThumbnail key={meal.photoPath} uri={toUri(meal.photoPath)} imageStyle={s.thumb} placeholderStyle={s.thumb} accessibilityLabel="最近一餐照片" /> : <MealPhotoPlaceholder style={s.thumb} />}
-              <View style={s.flex}><Text numberOfLines={1} style={s.cardTitle}>{meal.names.length && (status.counted || status.kind === 'needs_rerecognition') ? meal.names.join(' · ') : '餐食记录'}</Text><Text style={s.cardNote}>{note}</Text></View>
+              <View style={s.flex}><Text numberOfLines={1} style={s.cardTitle}>{meal.names.length && (status.counted || status.kind === 'needs_rerecognition') ? formatMealTitle(meal.names, ' · ') : '餐食记录'}</Text><Text style={s.cardNote}>{note}</Text></View>
               <Icon name="chevron" color={muted} size={18} />
             </Card>;
           })}</View> : state.kind === 'error' ? <Card style={s.empty}><Text accessibilityRole="alert" style={s.cardNote}>本机数据读取失败，请重试。</Text><Pressable accessibilityRole="button" onPress={onReload} style={s.listAction}><Text style={s.listActionText}>重新读取</Text></Pressable></Card> : data ? <Card style={s.empty}><Text style={s.cardTitle}>从记录一餐开始</Text><Text style={s.cardNote}>照片和营养估算会保存在这里。</Text></Card> : <ActivityIndicator accessibilityLabel="正在读取饮食记录" />}

@@ -80,5 +80,34 @@ test.each([
   for (const text of screen.getAllByText('超出 10.0g')) expect(text).toHaveStyle({ color: colors.error });
   const rings = screen.root?.queryAll(node => node.props.strokeOpacity === 0.12 && node.props.strokeWidth === 5);
   expect(rings).toHaveLength(3);
-  for (const ring of rings ?? []) expect(ring.props.stroke).toEqual({ type: 0, payload: processColor(colors.protein) });
+  for (const ring of rings ?? []) expect(ring.props.stroke).toEqual({ type: 0, payload: processColor(colors.error) });
+});
+
+
+function expectMacroRingColors(expected: string[]) {
+  const tracks = screen.root!.queryAll(node => node.props.strokeOpacity === 0.12 && node.props.strokeWidth === 5);
+  const arcs = screen.root!.queryAll(node => node.props.strokeWidth === 5 && node.props.stroke?.type === 1);
+  expect(tracks).toHaveLength(3);
+  expect(arcs).toHaveLength(3);
+  tracks.forEach((track, i) => expect(track.props.stroke).toEqual({ type: 0, payload: processColor(expected[i]!) }));
+  // Check each rendered progress arc's referenced gradient, not only its faint track.
+  arcs.forEach((arc, i) => {
+    const gradient = screen.root!.queryAll(node => node.props.name === arc.props.stroke.brushRef && Array.isArray(node.props.gradient));
+    expect(gradient).toHaveLength(1);
+    const rgb = (processColor(expected[i]!) as number) & 0x00ffffff;
+    expect(gradient[0]!.props.gradient[1] & 0x00ffffff).toBe(rgb);
+    expect(gradient[0]!.props.gradient[3] & 0x00ffffff).toBe(rgb);
+  });
+}
+
+test.each(['carbs', 'fat', 'protein'] as const)('only the exceeded %s macro ring turns error; others keep their color and equality is not excess', async key => {
+  const data = dataFor(-100);
+  data.total = { ...data.total!, carbs: 90, fat: 100, protein: 80, [key]: 100.01 };
+  const result = await render(<Providers><DietSummary data={data} hour={12} /></Providers>);
+  const keys = ['carbs', 'fat', 'protein'] as const;
+  expectMacroRingColors(keys.map(k => k === key ? colors.error : colors[k]));
+  expect(screen.getByText('超出 <0.1g')).toHaveStyle({ color: colors.error });
+  // Reuse the same rendered component to check the color resets at the target.
+  await result.rerender(<Providers><DietSummary data={{ ...data, total: { ...data.total!, [key]: 100 } }} hour={12} /></Providers>);
+  expectMacroRingColors(keys.map(k => colors[k]));
 });
