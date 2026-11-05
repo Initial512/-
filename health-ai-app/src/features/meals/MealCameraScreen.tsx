@@ -2,7 +2,7 @@ import * as MediaLibrary from 'expo-media-library';
 import { readAlbumThumbnail } from './albumThumbnail.ts';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, AppState, Image, Linking, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, AppState, Image, Linking, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { StatusBar } from 'expo-status-bar';
@@ -10,6 +10,7 @@ import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { PillButton } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { colors } from '../../ui/oura/index.tsx';
+import { AnimatedCheck, PulseDot } from '../../ui/oura/premium/index.ts';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { cameraPermissionState } from './cameraPolicy.ts';
 import { getCameraFrameLayout } from './cameraLayout.ts';
@@ -103,7 +104,7 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
 
 export function NoKeySheet({visible, onAiKey, onKeep}: {visible: boolean; onAiKey: () => void; onKeep: () => void}) {
   return <Sheet radius={24} visible={visible} title="照片已存好" onClose={onKeep}>
-    <Text style={s.note}>照片保存在本机，尚未发送。</Text>
+    <View style={{flexDirection: 'row', alignItems: 'center', gap: 10}}><AnimatedCheck play={visible} /><Text style={[s.note, {flex: 1}]}>照片保存在本机，尚未发送。</Text></View>
     <PillButton variant="primary" label="去设置" onPress={onAiKey} />
     <PillButton label="先存下来" onPress={onKeep} />
   </Sheet>;
@@ -158,7 +159,7 @@ export function CameraPresentation({albumUri, uri, stage, message, unavailable, 
             <Svg width="100%" height={4}><Defs><LinearGradient id="camera-scan" x1="0" x2="1"><Stop offset="0" stopColor={colors.blue} stopOpacity={0}/><Stop offset=".5" stopColor={colors.blue}/><Stop offset="1" stopColor={colors.blue} stopOpacity={0}/></LinearGradient></Defs><Rect width="100%" height={4} fill="url(#camera-scan)" /></Svg>
           </Animated.View>
         </View>
-        <View testID="camera-scan-caption" style={[s.scanCaption,{marginTop:captionGap}]}>{busy ? <ActivityIndicator color="#FFFFFF" /> : null}<Text accessibilityLiveRegion="polite" style={[s.caption,{fontFamily:numberFontLoaded?'Nunito_800ExtraBold':undefined}]}>{stage === 'recognizing' ? '识别中' : stage === 'saving' ? '正在保存照片' : uri ? '照片已就绪' : '把食物放在框内'}</Text></View>
+        <View testID="camera-scan-caption" style={[s.scanCaption,{marginTop:captionGap}]}>{busy ? <PulseDot color="#FFFFFF" size={8} /> : null}<Text accessibilityLiveRegion="polite" style={[s.caption,{fontFamily:numberFontLoaded?'Nunito_800ExtraBold':undefined}]}>{stage === 'recognizing' ? '识别中' : stage === 'saving' ? '正在保存照片' : uri ? '照片已就绪' : '把食物放在框内'}</Text></View>
       </View>
     </View>}
     {message && stage !== 'review' ? <Text accessibilityRole="alert" style={s.error}>{message}</Text> : null}

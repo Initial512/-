@@ -1,6 +1,6 @@
 import type { ReplaceSelection, pendingReplace } from '../../infrastructure/persistence/replacePhotoRepository.ts';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DashboardMeal } from '../../domain/dashboard/dashboard.ts';
 import { APPEND_PREFIX } from '../../infrastructure/persistence/appendPhotoRepository.ts';
@@ -24,6 +24,7 @@ import { MealDateEditError } from '../../domain/time/mealDateEdit.ts';
 import { MealEditDeletedError } from '../../infrastructure/persistence/mealRepository.ts';
 import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } from './presentation.ts';
 import { displayFoodName } from '../../utils/foodDisplay.ts';
+import { StepProgress, type ProgressStep } from '../../ui/oura/premium/index.ts';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
 export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, appendConsentJob, onDismissAppendConsent, onAuthorizeAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail }: {
@@ -119,7 +120,8 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const action = retryAction(record, hasKey, pauseReason);
   const failed = view.kind === 'failed';
   const processing = view.kind === 'processing';
-  const jobInFlight = ['queued', 'processing', 'retry_wait'].includes(meal?.jobState ?? record?.job_state ?? '');
+  const jobState = meal?.jobState ?? record?.job_state ?? null;
+  const jobInFlight = ['queued', 'processing', 'retry_wait'].includes(jobState ?? '');
   // 排队中但没有可用的费用授权：队列不会领取它，必须给用户一个重新确认的入口，否则这一餐永久卡住。
   const awaitingConsent = !!record && !replacement && ['queued', 'retry_wait'].includes(record.job_state)
     && (record.consent_state !== 'granted' || !consentMatches || record.remaining_requests === 0);
@@ -240,11 +242,14 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     {presentation === 'detail' ? header : null}
     <ScrollView testID="meal-content" style={{ flex: 1 }} importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingTop: presentation === 'detail' ? 0 : inset.top + 12, minHeight: presentation === 'detail' ? undefined : height, paddingBottom: inset.bottom + 16 }} keyboardShouldPersistTaps="handled">
       {presentation === 'result' ? header : null}
+      {photoList.length > 1 ? <PhotoPager photos={photoList} index={currentIndex} onIndex={setPhotoIndex} broken={brokenPhotos}
+        onBroken={(id) => setBrokenPhotos(prev => ({ ...prev, [id]: true }))} onOpen={() => setOriginal(true)} minHeight={Math.min(320, height * 0.37)} /> : <>
       <Pressable accessibilityRole="button" accessibilityLabel={photoUsable ? '查看完整餐食照片' : '照片不可用'} disabled={!photoUsable} onPress={() => setOriginal(true)}
         style={[s.photo, { backgroundColor: orea.surfaceRaised, minHeight: Math.min(320, height * 0.37) }]}>
         {photoUsable && photoUri ? <Image source={{ uri: photoUri }} onError={markBroken} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityLabel="本机餐食照片" /> : <><View style={s.photoPlaceholderIcon}><Icon name="photo" color={orea.blue} size={32} /></View><Text style={[note, { color: colors.muted }]}>照片不可用</Text></>}
         {photoUsable ? <View pointerEvents="none" style={s.photoHint}><Surface radius={18} style={s.photoHintSurface}><Icon name="photo" color={colors.ink} size={16} /><Text style={[note, { fontSize: 12 }]}>查看大图</Text></Surface></View> : null}
       </Pressable>
+      </>}
       {photoList.length > 1 ? <View style={{ paddingHorizontal: 20, gap: 8, marginTop: 12 }}>
         <Text style={note}>第 {currentIndex + 1}/{photoList.length} 张</Text>
         <ScrollView horizontal contentContainerStyle={{ gap: 10 }}>
@@ -281,7 +286,10 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             <View style={[s.statusBadge, { backgroundColor: view.counted ? '#EAF8F0' : orea.surfaceRaised }]}><View style={[s.statusDot, { backgroundColor: view.counted ? orea.sage : orea.blue }]} /><Text style={[note, { fontSize: 12, color: view.counted ? '#23774B' : colors.muted }]}>{view.ai}</Text></View>
             <Text style={[note, { fontSize: 12 }]}>{view.photo}</Text>
           </View>}
-          {(processing || busy) ? <ActivityIndicator size="small" color={colors.ink} accessibilityLabel={busy ? '正在处理' : '正在识别餐食'} /> : null}
+          {busy ? <ActivityIndicator size="small" color={colors.ink} accessibilityLabel="正在处理" />
+            : processing || (jobInFlight && !awaitingConsent) ? <View accessible accessibilityRole="progressbar" accessibilityLabel={jobState === 'processing' ? '正在识别餐食' : '等待识别'} accessibilityLiveRegion="polite">
+              <StepProgress steps={recognitionSteps(jobState)} progress={jobState === 'processing' ? 0.5 : 0.25} />
+            </View> : null}
           {refreshingError ? <Text accessibilityLiveRegion="polite" style={note}>读取更新失败，以下为上次读取结果</Text> : null}
           {view.kind === 'needs_rerecognition' || view.kind === 'estimated' ? <Text style={[s.mealName, { color: colors.ink }]}>{title}</Text> : null}
           <Text accessibilityRole="header" style={[body, {fontWeight:'700'}]}>食物列表</Text>
@@ -453,10 +461,60 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     </Modal>
   </View>;
 }
+/**
+ * 识别进度：已保存 → 排队 → 识别 → 完成。只按任务状态走，不估时间。
+ * retry_wait 表示上次失败、等着重试，仍停在排队这一步。
+ */
+export function recognitionSteps(jobState: string | null): ProgressStep[] {
+  const running = jobState === 'processing';
+  return [
+    { key: 'saved', label: '照片已保存', state: 'done' },
+    { key: 'queued', label: '排队等待', note: jobState === 'retry_wait' ? '稍后重试' : undefined, state: running ? 'done' : 'active' },
+    { key: 'ai', label: 'AI 识别', state: running ? 'active' : 'pending' },
+    { key: 'done', label: '完成', state: 'pending' },
+  ];
+}
+
+/** 多张照片：主图左右滑动吸附，下方圆点跟着走；点缩略图也会滑到那一张。 */
+function PhotoPager({ photos, index, onIndex, broken, onBroken, onOpen, minHeight }: {
+  photos: { id: string; uri: string; available: boolean }[]; index: number; onIndex: (index: number) => void;
+  broken: Record<string, boolean>; onBroken: (id: string) => void; onOpen: () => void; minHeight: number;
+}) {
+  const { colors, reduceMotion } = useMoonlight();
+  const { width: windowWidth } = useWindowDimensions();
+  // 先按屏宽减左右边距估一个宽度，布局量到真实宽度后再换。
+  const [width, setWidth] = useState(() => Math.max(1, windowWidth - 40));
+  const [scrollX] = useState(() => new Animated.Value(0));
+  const scroller = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  useEffect(() => { if (width > 0) scroller.current?.scrollTo({ x: index * width, animated: !reduceMotion }); }, [index, width, reduceMotion]);
+  return <View onLayout={e => { const w = e.nativeEvent.layout.width; if (w > 0 && Math.abs(w - width) > 0.5) setWidth(w); }} style={[s.photo, { backgroundColor: orea.surfaceRaised, minHeight }]}>
+    {width > 0 ? <Animated.ScrollView ref={scroller} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={StyleSheet.absoluteFill}
+      contentOffset={{ x: index * width, y: 0 }} scrollEventThrottle={16}
+      onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: true })}
+      onMomentumScrollEnd={e => { const next = Math.round(e.nativeEvent.contentOffset.x / width); if (next !== index) onIndex(Math.max(0, Math.min(photos.length - 1, next))); }}>
+      {photos.map((photo, i) => { const usable = photo.available && !!photo.uri && !broken[photo.id]; const current = i === index;
+        return <Pressable key={photo.id} accessibilityRole="button" importantForAccessibility={current ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!current}
+          accessibilityLabel={current ? usable ? '查看完整餐食照片' : '照片不可用' : usable ? `查看第 ${i + 1} 张完整照片` : `第 ${i + 1} 张照片不可用`}
+          disabled={!usable} onPress={onOpen} style={{ width, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+          {usable ? <Image source={{ uri: photo.uri }} onError={() => onBroken(photo.id)} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityLabel={current ? '本机餐食照片' : `第 ${i + 1} 张餐食照片`} />
+            : <><View style={s.photoPlaceholderIcon}><Icon name="photo" color={orea.blue} size={32} /></View><Text style={{ color: colors.muted, fontSize: 14 }}>照片不可用</Text></>}
+        </Pressable>; })}
+    </Animated.ScrollView> : null}
+    {width > 0 ? <View pointerEvents="none" style={s.dots}>
+      {photos.map((photo, i) => <Animated.View key={photo.id} style={[s.dot, {
+        opacity: scrollX.interpolate({ inputRange: [(i - 1) * width, i * width, (i + 1) * width], outputRange: [0.5, 1, 0.5], extrapolate: 'clamp' }),
+        transform: [{ scaleX: scrollX.interpolate({ inputRange: [(i - 1) * width, i * width, (i + 1) * width], outputRange: [1, 2.4, 1], extrapolate: 'clamp' }) }],
+      }]} />)}
+    </View> : null}
+  </View>;
+}
+
 const s = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 20 },
   pageTitle: { flexShrink: 1, fontSize: 21, lineHeight: 30, fontWeight: '700' },
   photo: { marginHorizontal: 20, marginBottom: 0, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  dots: { position: 'absolute', bottom: 14, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 10 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#FFFFFF', boxShadow: '0px 1px 3px rgba(23,36,59,0.25)' },
   photoPlaceholderIcon: { width: 64, height: 64, borderRadius: 22, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   photoHint: { position: 'absolute', right: 14, bottom: 14, borderRadius: 18, overflow: 'hidden' }, photoHintSurface: { borderRadius: 18, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 5, gap: 6 },
   panel: { padding: 20, marginHorizontal: 20, marginTop: 14, gap: 18 },

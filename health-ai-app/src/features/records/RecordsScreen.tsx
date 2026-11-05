@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import type { DashboardData } from '../../domain/dashboard/dashboard.ts';
-import { formatDayLabel, formatMonthDay, monthGrid, parseIsoDate } from '../../domain/time/display.ts';
+import { addDays, formatDayLabel, formatMonthDay, monthGrid, parseIsoDate } from '../../domain/time/display.ts';
 import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { ConfirmDialog, EmptyState, PageScaffold, PillButton } from '../../ui/moonlight/Page.tsx';
@@ -16,6 +17,7 @@ import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { BACKFILL_TIMES, clampBackfillDate, type BackfillSlot } from './albumBackfill.ts';
 import { buildRecordRows, pendingRows, periodOf } from './recordsModel.ts';
+import { ContentFade, ImageShimmer, MealListSkeleton, SegmentedControl } from '../../ui/oura/premium/index.ts';
 
 /**
  * R1 饮食记录整页 + R2 选日期（W1-06）。按统计日列出；以后的日期不能点；相册补记在这里。
@@ -77,10 +79,6 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
   const body = { color: colors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 };
   const note = { color: colors.muted, fontSize: 14, lineHeight: 22, flexShrink: 1 };
   const hasRecord = new Set(recordDates);
-  const chip = (label: string, selected: boolean, onPress: () => void) => <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }}
-    onPress={onPress} style={[s.chip, { borderColor: selected ? colors.ink : colors.rule, borderWidth: selected ? 1.5 : 1, backgroundColor: colors.tint }]}>
-    <Text style={[note, { color: colors.ink }]}>{label}</Text>
-  </Pressable>;
   const footer = selection ? <View style={{ gap: 8 }}>
     {deleteError ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[note, { color: colors.error }]}>{deleteError}</Text> : null}
     <View style={s.selectBar}>
@@ -92,21 +90,20 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
   </View> : undefined;
   return <PageScaffold title="饮食" rootTitle hideBack onBack={onBack} footer={footer} compactFooter
     right={<SurfaceIconButton icon="calendar" label="选择日期" opensOverlay onPress={() => setPicker(true)} />}>
-    <Text style={[body, { textAlign: 'center', fontWeight: '600' }]}>{date ? formatDayLabel(date) : '正在读取统计日'}</Text>
-    {!loading && !error && data ? <DietSummary data={data} hour={date === today ? new Date().getHours() : null} /> : null}
+    <DateSwitcher date={date} today={today} onSelectDate={onSelectDate} disabled={!!selection} />
+    {!loading && !error && data ? <ContentFade><DietSummary data={data} hour={date === today ? new Date().getHours() : null} /></ContentFade> : null}
     <View style={s.chips}>
-      {chip('全部', filter === 'all', () => setFilter('all'))}
-      {chip(`待处理 ${pending.length}`, filter === 'pending', () => setFilter('pending'))}
-      <View style={{ flex: 1 }} />
+      <SegmentedControl style={s.segments} value={filter} onChange={setFilter}
+        options={[{ key: 'all', label: '全部' }, { key: 'pending', label: `待处理 ${pending.length}` }]} />
       <Pressable accessibilityRole="button" accessibilityLabel="从相册补记" onPress={onLibrary}
         style={({ pressed }) => [s.pill, { borderColor: colors.rule, backgroundColor: pressed ? colors.pressed : colors.tint }]}>
         <Icon name="library" color={colors.ink} size={20} /><Text style={[note, { color: colors.ink }]}>从相册补记</Text>
       </Pressable>
     </View>
-    {loading ? <ActivityIndicator color={colors.ink} accessibilityLabel="正在读取记录" /> : null}
+    {loading ? <MealListSkeleton rows={3} label="正在读取记录" /> : null}
     {error ? <View style={{ gap: 12 }}><Text accessibilityRole="alert" style={body}>本机记录读取失败。</Text><PillButton label="重新读取" onPress={onReload} /></View> : null}
     {!loading && !error && !rows.length ? <EmptyState icon="records" title="这一天还没有记录" body="可以回首页拍照，或从相册补记。" /> : null}
-    {!loading && !error && rows.length ? <View style={{ gap: 12 }}>
+    {!loading && !error && rows.length ? <ContentFade style={{ gap: 12 }}>
       {PERIODS.map(period => {
         const group = groups[period];
         if (!group.length) return null;
@@ -125,7 +122,10 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
             {selection ? <View testID={`record-check-${r.id}`} style={[s.check, { borderColor: checked ? colors.ink : colors.rule, backgroundColor: checked ? colors.ink : 'transparent' }]}>
               {checked ? <Icon name="check" color="#FFFFFF" size={16} /> : null}
             </View> : null}
-            {r.photoPath ? <MealThumbnail uri={toUri(thumbRelativePath(r.photoPath))} fallbackUri={toUri(r.photoPath)} imageStyle={s.thumb} accessibilityLabel="餐食缩略图" /> : <MealPhotoPlaceholder />}
+            <View>
+              {r.photoPath ? <MealThumbnail uri={toUri(thumbRelativePath(r.photoPath))} fallbackUri={toUri(r.photoPath)} imageStyle={s.thumb} accessibilityLabel="餐食缩略图" /> : <MealPhotoPlaceholder />}
+              <ImageShimmer active={r.status.kind === 'processing'} />
+            </View>
             <View style={{ flex: 1 }}><Text numberOfLines={1} ellipsizeMode="tail" style={[body, { fontSize: 15, fontWeight: '600' }]}>{insightTitle(r.status, r.names, meal?.recognition?.quality ?? 'none')}</Text>
               <Text style={[note, { fontSize: 12 }]}>{r.time}{r.timeSource.warn ? ` · ${r.timeSource.label}` : ''}</Text>
             </View>
@@ -134,7 +134,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
         </Card>;
       })}
       {!shown.length ? <Text style={note}>这一天没有待处理的记录。</Text> : null}
-    </View> : null}
+    </ContentFade> : null}
     {/* 每次打开都从当前选中的日期开始（key 变化即重新开始）；关掉不换日期 */}
     {date && today ? <DatePickerSheet key={picker ? `open-${date}` : 'closed'} visible={picker} selected={date} today={today} recordDates={hasRecord} onClose={() => setPicker(false)}
       onPick={(d) => { setPicker(false); onSelectDate(d); }} /> : null}
@@ -216,6 +216,41 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
   </Sheet>;
 }
 
+/**
+ * 饮食页日期行：左右按钮各换一天，也可以在这一行上左右滑。往左滑看后一天，不能滑过今天。
+ * 多选时锁住，避免换日期把选择清掉。
+ */
+function DateSwitcher({ date, today, onSelectDate, disabled }: { date: string; today: string; onSelectDate: (date: string) => void; disabled: boolean }) {
+  const { colors, reduceMotion } = useMoonlight();
+  const [slide] = useState(() => new Animated.Value(0));
+  const canNext = !!date && !!today && date < today;
+  const pan = useMemo(() => {
+    const go = (step: number) => {
+      if (!date || disabled) return;
+      const next = addDays(date, step);
+      if (today && next > today) return;
+      void Haptics.selectionAsync().catch(() => undefined);
+      onSelectDate(next);
+      if (reduceMotion) return;
+      slide.setValue(step * 28);
+      Animated.timing(slide, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    };
+    return { go, responder: PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 16 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+      onPanResponderRelease: (_, g) => { if (g.dx <= -40) go(1); else if (g.dx >= 40) go(-1); },
+      onPanResponderTerminationRequest: () => true,
+    }) };
+  }, [date, today, disabled, onSelectDate, reduceMotion, slide]);
+  return <View {...pan.responder.panHandlers} style={s.dateRow}>
+    <SurfaceIconButton compact icon="back" label="前一天" disabled={!date || disabled} onPress={() => pan.go(-1)} />
+    <Animated.Text accessibilityLiveRegion="polite" style={{ flex: 1, textAlign: 'center', color: colors.ink, fontSize: 16, lineHeight: 24, fontWeight: '600',
+      opacity: slide.interpolate({ inputRange: [-28, 0, 28], outputRange: [0.2, 1, 0.2] }), transform: [{ translateX: slide }] }}>
+      {date ? formatDayLabel(date) : '正在读取统计日'}
+    </Animated.Text>
+    <SurfaceIconButton compact icon="chevron" label="后一天" disabled={!canNext || disabled} onPress={() => pan.go(1)} />
+  </View>;
+}
+
 /** 固定展示顺序；与 periodOf 的返回值一一对应。 */
 const PERIODS = ['早餐', '午餐', '晚餐', '加餐'] as const;
 
@@ -229,6 +264,8 @@ const s = StyleSheet.create({
   dayCircle: { width: 40, height: 40, aspectRatio: 1, borderRadius: 20, overflow: 'hidden', flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 4, height: 4, borderRadius: 2, position: 'absolute', bottom: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  segments: { flexGrow: 1, flexBasis: 176, maxWidth: 280 },
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   chip: { minHeight: 36, minWidth: 48, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
   pill: { minHeight: 40, borderRadius: 20, borderWidth: 1, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
   dayHeader: { paddingBottom: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

@@ -19,7 +19,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import { ActivityIndicator, Alert, AppState, BackHandler, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { AndroidStartupScreen } from './src/app/AndroidStartupScreen.tsx';
 import startup from './assets/brand/startup.json';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { AppDeps } from './src/application/deps.ts';
 import { runPendingJobs, type RunSummary } from './src/application/jobRunner.ts';
@@ -53,6 +53,8 @@ import { MoonlightHome } from './src/features/dashboard/MoonlightHome.tsx';
 import { HealthProfileScreen } from './src/features/health/HealthProfileScreen.tsx';
 import { InternalDiagnosticsScreen } from './src/features/internal/InternalDiagnosticsScreen.tsx';
 import { OreaTabs, type OreaTab } from './src/ui/oura/OreaTabs.tsx';
+import { tabBarHeight } from './src/ui/oura/index.tsx';
+import { ToastStack, TOAST_DURATION_MS, useToastQueue } from './src/ui/oura/premium/index.ts';
 import { ExerciseScreen } from './src/features/dashboard/ExerciseScreen.tsx';
 import { MealResultScreen } from './src/features/meals/MealResultScreen.tsx';
 import { AiKeyScreen } from './src/features/me/AiKeyScreen.tsx';
@@ -92,6 +94,10 @@ export default function App() {
 
 function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const { fontScale } = useWindowDimensions();
+  const inset = useSafeAreaInsets();
+  // 异步结果的轻提示（删除、保存、识别完成）。不带撤销。
+  const toast = useToastQueue();
+  const showToast = toast.show;
   const registry = useMemo(() => createBackRegistry(), []);
   const [nav, dispatch] = useReducer(navReducer, initialNav());
   const navRef = useRef(nav);
@@ -263,7 +269,11 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
           void refreshRecords();
         } });
       keyPaused = result.stopReason === 'key_paused';
-      if (!joined && alive.current && lifecycle.current === startedIn) setLastRun(result);
+      if (!joined && alive.current && lifecycle.current === startedIn) {
+        setLastRun(result);
+        if (result.completed > 0) showToast(result.completed === 1 ? '识别完成' : `${result.completed} 餐识别完成`);
+        if (result.failed > 0) showToast(`${result.failed} 餐识别没有成功，可在详情里重试`);
+      }
     } catch (e) {
       logger.error('queue.run_crashed', { message: e instanceof Error ? e.message : 'unknown' });
     } finally {
@@ -278,7 +288,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         }
       }
     }
-  }, [refresh, refreshRecords]);
+  }, [refresh, refreshRecords, showToast]);
 
   // 启动：打开数据库 → 迁移 → 一致性修复 → 决定首页还是欢迎页；界面恢复只读，不启动收费队列。
   useEffect(() => {
@@ -477,6 +487,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         }
         await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
         setDetailEpoch((n) => n + 1);
+        showToast('照片已添加');
         return;
       }
       // 重新拍摄：新记录沿用被替代记录的统计日和餐次（含补记到历史日期的记录），与相册补记一样通过 capturedAtUtc 写入。
@@ -520,7 +531,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       if (recognize) { setCameraStage('recognizing'); await runQueue(deps, 'submitted'); }
       else await refresh(deps);
       if (noKey) setCameraStage('saved_no_key');
-      else if (selected.from !== 'internal') { setCameraFrom(null); setCameraPhoto(null); }
+      else if (selected.from !== 'internal') { setCameraFrom(null); setCameraPhoto(null); if (!recognize && first?.created) showToast('照片已保存，还没发送识别'); }
     } catch (error) {
       setSubmitMsg(selected.mealId && error instanceof Error ? error.message : '保存失败，照片没有留下，请重试。');
       if (selected.from !== 'internal') setCameraStage('review');
@@ -568,6 +579,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
             dispatch({ type: 'closeMeal', mealId: id });
           });
           if (failed.length) logger.warn('meal.batch_delete_partial', { failed: failed.length, total: ids.length });
+          if (ids.length > failed.length) showToast(`已删除 ${ids.length - failed.length} 条记录`);
           await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]).catch(() => undefined);
           return failed;
         }} />; break;
@@ -633,7 +645,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
           void pick('camera', below === 'records' ? 'records' : 'home', false, undefined, route.mealId);
         }}
         onConfirmDelete={async () => {
-          try { await deleteMeal(deps, route.mealId); setPhotoConsent(null); dispatch({ type: 'closeMeal', mealId: route.mealId }); await refresh(deps); return true; }
+          try { await deleteMeal(deps, route.mealId); setPhotoConsent(null); dispatch({ type: 'closeMeal', mealId: route.mealId }); showToast('已删除这条记录'); await refresh(deps); return true; }
           catch { await refresh(deps); return false; }
         }}
         onRetry={async () => {
@@ -697,6 +709,8 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       onCancelReview={() => {setPending(null); setCameraPhoto(null); setSubmitMsg(null); setCameraSource('camera'); setCameraStage('capture');}}
       onRecognize={() => {void save(1, true);}} onSaveLocal={() => {void save(1, false);}}
       onAiKey={() => {setCameraFrom(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; cameraRetakeOf.current = undefined; push({name:'aiKey'});}} /> : null}
+    {toast.toasts.length ? <ToastStack toasts={toast.toasts} onExpire={toast.expire} duration={TOAST_DURATION_MS}
+      bottom={inset.bottom + (TAB_ROUTES.includes(route.name) && !cameraFrom ? tabBarHeight : 0)} /> : null}
   </BackProvider>;
 }
 

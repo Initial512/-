@@ -5,6 +5,7 @@ import { confirmKeySetup, keyFailureText, prepareKeySetup, prepareRetest, readKe
 import { deleteApiKey, scanForKeyLeak } from '../../application/keyAndMaintenance.ts';
 import type { ErrorClass } from '../../domain/jobs/jobPolicy.ts';
 import type { ResumableAuthorizedJobs } from '../../infrastructure/persistence/mealRepository.ts';
+import { AnimatedCheck } from '../../ui/oura/premium/index.ts';
 import { Callout, ConfirmDialog, PageScaffold, Panel, PillButton, SectionTitle, SettingsRow, StatusTag, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { keyOutcomeNotice, shouldShowKeyStatusCallout } from './keyNotice.ts';
@@ -127,7 +128,7 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onStartQueue
     {kind !== 'none' && status ? <Panel>
       <View style={{ paddingVertical: 14, gap: 8 }} accessible accessibilityLabel={`当前 Key ${status.masked ?? ''}，${kind === 'verified' || kind === 'awaiting_resume' ? '已验证' : '未验证'}`}>
         <Text style={t.body}>当前 Key {status.masked}</Text>
-        {tag}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>{kind === 'verified' ? <AnimatedCheck size={20} play={kind === 'verified'} /> : null}{tag}</View>
         {(kind === 'verified' || kind === 'awaiting_resume') && status.verifiedAt ? <Text style={t.note}>{new Date(status.verifiedAt).toLocaleString()} 测试成功</Text> : null}
       </View>
     </Panel> : null}

@@ -12,6 +12,7 @@ import { SurfaceIconButton, Surface, MoonlightScene } from './Surface.tsx';
 import { rootTitleStyle } from '../oura/index.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { useMoonlight } from './theme.tsx';
+import { EdgeFade } from '../oura/premium/Motion.tsx';
 
 export function useTextStyles() {
   const { colors } = useMoonlight();
@@ -45,7 +46,7 @@ export function PageScaffold({ title, onBack, backLabel = '返回上一页', rig
         keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
-      {footer ? <View style={[s.footer, { paddingHorizontal: side, paddingBottom: compactFooter ? 8 : inset.bottom + 16 }, compactFooter && { paddingTop: 8 }]}>{footer}</View> : null}
+      {footer ? <View style={[s.footer, { paddingHorizontal: side, paddingBottom: compactFooter ? 8 : inset.bottom + 16 }, compactFooter && { paddingTop: 8 }]}><EdgeFade style={{ top: -18 }} />{footer}</View> : null}
     </View>
   </MoonlightScene>;
 }

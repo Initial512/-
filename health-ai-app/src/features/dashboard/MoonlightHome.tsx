@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatMealTitle } from '../../utils/foodDisplay.ts';
 import { progress } from '../../domain/dashboard/dashboard.ts';
@@ -17,6 +17,7 @@ import { calorieOverCopy, mealCalories, nutrientBalance } from '../records/dietP
 import { MealPhotoPlaceholder } from '../../ui/oura/MealPhotoPlaceholder.tsx';
 import { MealThumbnail } from '../../ui/oura/MealThumbnail.tsx';
 import { thumbRelativePath } from '../../infrastructure/photos/photoStore.ts';
+import { ContentFade, ImageShimmer, MealListSkeleton, Skeleton, useDelayedFlag } from '../../ui/oura/premium/index.ts';
 
 const ink = colors.text;
 const muted = colors.muted;
@@ -36,6 +37,8 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
   const calorieCopy = calories.over ? calorieOverCopy(calories.amount ?? 0, homeDate === today) : null;
   const periods = mealCalories(data?.meals ?? []);
   const maxMealKcal = Math.max(1, ...periods.map(p => p.kcal ?? 0));
+  // 首读超过 300ms 才出占位，避免一闪。
+  const showSkeleton = useDelayedFlag(state.kind === 'loading');
   return <MoonlightScene><View style={s.root}><BackgroundWash />
     <View style={{ flex: 1 }}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.page, { paddingTop: inset.top + 24, paddingBottom: inset.bottom + tabBarHeight + 24 }]} keyboardShouldPersistTaps="handled">
@@ -52,7 +55,7 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
             <View style={s.energyRow}>
               <View style={s.flex}>
                 <Text style={s.ringLabel}>{calorieCopy?.label ?? '还可以吃'}</Text>
-                {state.kind === 'loading' ? <ActivityIndicator color={ink} /> : <NumberText style={[s.ringValue, calorieCopy?.exceeded && { color: colors.protein }]} value={calorieCopy?.amount ?? (data?.remaining == null ? null : Math.abs(data.remaining))}><Text style={s.ringUnit}> kcal</Text></NumberText>}
+                {state.kind === 'loading' ? <View accessible accessibilityRole="progressbar" accessibilityLabel="正在读取热量" style={s.valueSlot}>{showSkeleton ? <Skeleton width={132} height={30} radius={10} /> : null}</View> : <NumberText style={[s.ringValue, calorieCopy?.exceeded && { color: colors.protein }]} value={calorieCopy?.amount ?? (data?.remaining == null ? null : Math.abs(data.remaining))}><Text style={s.ringUnit}> kcal</Text></NumberText>}
                 <Text style={s.ringHint}>{state.kind === 'loading' || (state.kind === 'ready' && !data) ? '正在读取这一天的记录…' : state.kind === 'error' ? '本机数据读取失败' : !data?.target ? '设置并确认营养目标后查看剩余' : data.incompleteCount ? '有记录缺少营养估算，暂不计算剩余' : `${calorieCopy ? `${calorieCopy.hint}\n` : ''}参考目标 ${Math.round(data.target.kcal)} kcal · 已摄入 ${Math.round(data.total?.kcal ?? 0)}`}</Text>
               </View>
             </View>
@@ -88,16 +91,19 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
         </FadeIn>
         <FadeIn delay={180} style={s.section}>
           <SectionHeader title={`饮食记录${data ? data.meals.length > 4 ? ' · 最近 4 条' : ` · ${data.meals.length} 条` : ''}`} />
-          {data?.meals.length ? <View style={{ gap: 12, marginTop: 14 }}>{data.meals.slice(0, 4).map((meal, index) => {
+          {data?.meals.length ? <ContentFade style={{ gap: 12, marginTop: 14 }}>{data.meals.slice(0, 4).map((meal, index) => {
             const status = describeMealStatus({ status: meal.status, recognition: meal.recognition ?? NO_RECOGNITION, hasNutrition: !!meal.nutrition, photoAvailable: meal.photoAvailable ?? !!meal.photoPath, hasKey, keyPaused: !!pauseReason, jobState: meal.jobState });
             const time = formatClock(meal.capturedAt, meal.tzOffset);
             const note = meal.nutrition && status.kind === 'estimated' ? time : `${time} · ${status.line}`;
             return <Card key={meal.id} onPress={() => onOpenMeal(meal.id)} accessibilityLabel={`查看${index === 0 ? '最近一餐' : '餐食'}，${time}，${status.line}`} style={s.recent}>
-              {meal.photoPath ? <MealThumbnail key={meal.photoPath} uri={toUri(thumbRelativePath(meal.photoPath))} fallbackUri={toUri(meal.photoPath)} imageStyle={s.thumb} placeholderStyle={s.thumb} accessibilityLabel="最近一餐照片" /> : <MealPhotoPlaceholder style={s.thumb} />}
+              <View>
+                {meal.photoPath ? <MealThumbnail key={meal.photoPath} uri={toUri(thumbRelativePath(meal.photoPath))} fallbackUri={toUri(meal.photoPath)} imageStyle={s.thumb} placeholderStyle={s.thumb} accessibilityLabel="最近一餐照片" /> : <MealPhotoPlaceholder style={s.thumb} />}
+                <ImageShimmer active={status.kind === 'processing'} />
+              </View>
               <View style={s.flex}><Text numberOfLines={1} style={s.cardTitle}>{meal.names.length && (status.counted || status.kind === 'needs_rerecognition') ? formatMealTitle(meal.names, ' · ') : '餐食记录'}</Text><Text style={s.cardNote}>{note}</Text></View>
               <Icon name="chevron" color={muted} size={18} />
             </Card>;
-          })}</View> : state.kind === 'error' ? <Card style={s.empty}><Text accessibilityRole="alert" style={s.cardNote}>本机数据读取失败，请重试。</Text><Pressable accessibilityRole="button" onPress={onReload} style={s.listAction}><Text style={s.listActionText}>重新读取</Text></Pressable></Card> : data ? <Card style={s.empty}><Text style={s.cardTitle}>从记录一餐开始</Text><Text style={s.cardNote}>照片和营养估算会保存在这里。</Text></Card> : <ActivityIndicator accessibilityLabel="正在读取饮食记录" />}
+          })}</ContentFade> : state.kind === 'error' ? <Card style={s.empty}><Text accessibilityRole="alert" style={s.cardNote}>本机数据读取失败，请重试。</Text><Pressable accessibilityRole="button" onPress={onReload} style={s.listAction}><Text style={s.listActionText}>重新读取</Text></Pressable></Card> : data ? <Card style={s.empty}><Text style={s.cardTitle}>从记录一餐开始</Text><Text style={s.cardNote}>照片和营养估算会保存在这里。</Text></Card> : <View style={{ marginTop: 14 }}><MealListSkeleton rows={2} label="正在读取饮食记录" /></View>}
           <Pressable accessibilityRole="button" onPress={onRecords} style={s.listAction}>
             <Text style={s.listActionText}>全部记录{data ? ` · ${homeDate === today ? '今日' : '当日'}共 ${data.meals.length} 条` : ''}</Text><Icon name="chevron" color={muted} size={18} />
           </Pressable>
@@ -160,7 +166,7 @@ function WeekStrip({ homeDate, today, recordDates, onSelectDate }: {
 const s = StyleSheet.create({
   healthAction: { minHeight: 44, justifyContent: 'center' },
   futureDay: { opacity: 0.6 }, week: { flexDirection: 'row', justifyContent: 'space-between' }, weekScroller: { marginTop: 24, marginBottom: 20, flexGrow: 0 }, day: { width: 42, minHeight: 62, justifyContent: 'center', alignItems: 'center', gap: 5, borderRadius: 16 }, selectedDay: { width:56, minHeight:64, backgroundColor: '#FFFFFF', boxShadow: '0px 2px 8px rgba(23,36,59,0.06)' }, dayNumber: { color: '#9AA4B2', fontSize: 18, fontWeight: '800' }, dayLabel: { color: muted, fontSize: 12 },
-  summary: { padding: 20 }, energyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  summary: { padding: 20 }, valueSlot: { height: 42, justifyContent: 'center' }, energyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   root: { flex: 1, backgroundColor: colors.background }, page: { paddingHorizontal: 20, alignSelf: 'center', width: '100%', maxWidth: 600 },
   titleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   dateTitle: { fontSize: 24 }, dateAction: { minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' }, dateActionText: { color: colors.action, fontSize: 13, fontWeight: '600' },
