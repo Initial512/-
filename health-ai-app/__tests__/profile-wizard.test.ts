@@ -8,11 +8,12 @@ import { makeEnv } from './helpers/nodeAdapters.ts';
 import { MIGRATIONS } from '../src/infrastructure/persistence/migrations.ts';
 const NOW=new Date(2026,9,31,12).getTime();
 const INPUT:HealthInput={age:30,heightCm:180,weightKg:80,sex:'male',activity:'moderate',goal:'maintain',healthScope:'general'};
-const DETAILS={exerciseFrequency:'one_two',measuredBodyFatPercent:20} as const;
+const DETAILS={exerciseFrequency:'one_two'} as const;
 const read=(p:string)=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
 
-test('不再支持生日：旧版存下的 birthDate 读取时丢弃，只保留声明字段',()=>{
+test('不再支持生日：旧版存下的 birthDate / measuredBodyFatPercent 读取时丢弃，只保留声明字段',()=>{
   assert.deepEqual(pickProfileDetails({birthDate:'1996-10-31',exerciseFrequency:'one_two',measuredBodyFatPercent:20}),DETAILS);
+  assert.equal(Object.hasOwn(pickProfileDetails({measuredBodyFatPercent:20})!, 'measuredBodyFatPercent'), false);
   assert.equal(pickProfileDetails(null),null);
 });
 test('BMI：独立kg/m²公式及成人阈值，不将BMI推断成体脂率',()=>{
@@ -29,14 +30,15 @@ test('不提供生理参数可保存不适用档案，但不产生能量建议',
   const result=assessHealth({...INPUT,sex:'not_applicable'});assert.equal(result.kind,'unsupported');assert.equal(Object.hasOwn(result,'estimate'),false);
 });
 test('步间草稿派生不修改原对象，年龄只取用户填写的数字',()=>{
-  const input=emptyHealthInput();const original=JSON.stringify(input);const n={age:'30',heightCm:'180.5',weightKg:'80.2',bodyFat:''};
+  const input=emptyHealthInput();const original=JSON.stringify(input);const n={age:'30',heightCm:'180.5',weightKg:'80.2'};
   assert.equal(effectiveProfile(input,n).age,30);assert.equal(effectiveProfile(input,{...n,age:''}).age,null);
   assert.equal(effectiveProfile(input,n).heightCm,181);
   assert.equal(JSON.stringify(input),original);
 });
-test('测量体脂率限百分比，不允许NaN',()=>{
+test('补充资料只接受声明字段，运动频率非法值被拒绝',()=>{
   assert.equal(validateProfileDetails(DETAILS),true);
-  for(const value of [NaN,Infinity,-1,101])assert.equal(validateProfileDetails({...DETAILS,measuredBodyFatPercent:value}),false);
+  assert.equal(validateProfileDetails({exerciseFrequency:null}),true);
+  assert.equal(validateProfileDetails({exerciseFrequency:'bogus' as never}),false);
 });
 test('旧版只存年龄：补充资料为空，不推断生日；schema v5增量字段保持兼容',async()=>{
   const env=await makeEnv();try{
@@ -50,7 +52,7 @@ test('新补充资料与档案原子保存、跨读预填；编辑不覆盖确�
     const p=await saveHealthProfile(env.deps.db,INPUT,null,NOW,DETAILS);
     const draft=await prepareNutritionPlan(env.deps.db,'profile-plan',p.revision,NOW);const old=await confirmNutritionPlan(env.deps.db,draft.id,NOW);
     const changed=await saveHealthProfile(env.deps.db,{...INPUT,weightKg:82},p.revision,NOW+1,DETAILS);
-    const state=await loadPlanningState(env.deps.db,NOW+1);assert.deepEqual(state.profile?.details,DETAILS);assert.equal(state.profile?.revision,changed.revision);
+    const state=await loadPlanningState(env.deps.db,NOW+1,{includePlanDetails:true});assert.deepEqual(state.profile?.details,DETAILS);assert.equal(state.profile?.revision,changed.revision);
     assert.deepEqual({...state.current},old);assert.equal(state.history.length,1);assert.equal(state.draft,null);assert.equal(env.calls.length,0);
   }finally{env.cleanup();}
 });
@@ -89,7 +91,7 @@ test('UI接线：五步骤、仅年龄刻度尺、精简身体步骤与原确认
   assert.match(wizard,/position!==null/);
   assert.match(wizard,/中国标准/);
   assert.match(screen,/setInput\(\{\.\.\.data,healthScope:'general'\}\)/);
-  assert.match(screen,/const extra:ProfileDetails=\{\.\.\.details,measuredBodyFatPercent:null\}/);
+  assert.match(screen,/const extra: ProfileDetails = \{ \.\.\.details \}/);
   assert.doesNotMatch(screen,/birthDate|年龄已随生日变化/);
   assert.match(screen,/setStep\(step-1\)/);assert.match(screen,/footer=\{footer\}/);assert.match(screen,/confirmNutritionPlan\(db, preview.id, now\(\)\)/);
   assert.match(screen,/draftAssessment.kind === 'eligible' \? '保存并预览参考目标' : '保存档案（暂不生成目标）'/);
@@ -101,15 +103,14 @@ test('UI接线：五步骤、仅年龄刻度尺、精简身体步骤与原确认
 });
 
 
-test('仅年龄档案沿用现有结构保存，生日和体脂留空、默认普通成人，确认前不启用目标',async()=>{
+test('仅年龄档案沿用现有结构保存，生日留空、默认普通成人，确认前不启用目标',async()=>{
   const env=await makeEnv();try{
     const input=effectiveProfile({...emptyHealthInput(),sex:'male',activity:'moderate',healthScope:'general'},
-      {age:'30',heightCm:'180',weightKg:'80',bodyFat:''});
+      {age:'30',heightCm:'180',weightKg:'80'});
     const profile=await saveHealthProfile(env.deps.db,input,null,NOW,emptyProfileDetails());
     await prepareNutritionPlan(env.deps.db,'age-only',profile.revision,NOW);
-    const state=await loadPlanningState(env.deps.db,NOW);
+    const state=await loadPlanningState(env.deps.db,NOW,{includePlanDetails:true});
     assert.equal(state.profile?.input.age,30);assert.equal(state.profile?.input.healthScope,'general');
-    assert.equal(state.profile?.details?.measuredBodyFatPercent,null);
     assert.equal(state.current,null);assert.equal(state.draft?.id,'age-only');assert.equal(env.calls.length,0);
     assert.deepEqual(MIGRATIONS.map(m=>m.version),[1,2,3,4,5,6,7,8]);
   }finally{env.cleanup();}
@@ -117,10 +118,10 @@ test('仅年龄档案沿用现有结构保存，生日和体脂留空、默认�
 test('年龄沿用1–120整数校验，空值可存档，非法值不被身高取整逻辑接受',()=>{
   for(const age of [1,19,30,64,120])assert.equal(assessHealth({...INPUT,age}).errors.age,undefined);
   for(const raw of ['0','0.5','30.5','121','1e2','-1']){
-    const input=effectiveProfile(INPUT,{age:raw,heightCm:'180',weightKg:'80',bodyFat:''});
+    const input=effectiveProfile(INPUT,{age:raw,heightCm:'180',weightKg:'80'});
     assert.ok(assessHealth(input).errors.age,raw);
   }
-  assert.equal(effectiveProfile(INPUT,{age:'',heightCm:'180',weightKg:'80',bodyFat:''}).age,null);
+  assert.equal(effectiveProfile(INPUT,{age:'',heightCm:'180',weightKg:'80'}).age,null);
 });
 
 test('19–64岁 BMI 与营养目标适用年龄一致',()=>{

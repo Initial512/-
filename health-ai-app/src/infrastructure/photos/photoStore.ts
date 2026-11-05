@@ -6,7 +6,6 @@
 export interface FileOps {
   /** 把外部 uri（相册/相机缓存）复制到私有目录相对路径 */
   copyIn(sourceUri: string, relativePath: string): Promise<void>;
-  move(fromRelative: string, toRelative: string): Promise<void>;
   exists(relativePath: string): Promise<boolean>;
   size(relativePath: string): Promise<number>;
   sha256(relativePath: string): Promise<string>;
@@ -18,7 +17,7 @@ export interface FileOps {
   remove(relativePath: string): Promise<void>;
   /** 列出 photos/ 目录下的正式文件相对路径（不含 tmp） */
   listPhotos(): Promise<string[]>;
-  /** Recursively enumerate every file, including photos/tmp/. Used only for full cleanup. */
+  /** Recursively enumerate every file, including photos/tmp/. Used for full cleanup and orphan recovery. */
   listAllPhotos(): Promise<string[]>;
   /** 返回 App 内可显示的 uri */
   toUri(relativePath: string): string;
@@ -58,8 +57,9 @@ export interface PersistedPhoto {
 }
 
 /**
- * 原图只作临时文件：复制进 tmp → 校验大小 → 对原图算 sha256（「文件完全相同」按原图判断）
- * → 压成主图 + 缩略图 → 删除原图。byteSize 记录落盘主图的大小。
+ * 原图只作临时文件：复制进 tmp → 校验大小 → 压成主图 + 缩略图
+ * → 对落盘主图算 sha256 → 删除原图。byteSize 记录落盘主图的大小。
+ * 摘要放在压缩之后，避免把最大 40MB 的原图整份读入 JS 内存。
  */
 export async function persistPhoto(fs: FileOps, sourceUri: string, photoId: string): Promise<PersistedPhoto> {
   const finalPath = photoRelativePath(photoId);
@@ -72,11 +72,11 @@ export async function persistPhoto(fs: FileOps, sourceUri: string, photoId: stri
     const sourceSize = await fs.size(tmpPath);
     if (sourceSize <= 0) throw new Error('照片文件为空');
     if (sourceSize > MAX_SOURCE_PHOTO_BYTES) throw new Error('照片文件过大');
-    const sha256 = await fs.sha256(tmpPath);
     await fs.compressPhoto(tmpPath, finalPath, thumbPath);
     written = true;
     const byteSize = await fs.size(finalPath);
     if (byteSize <= 0) throw new Error('照片压缩失败');
+    const sha256 = await fs.sha256(finalPath);
     return { relativePath: finalPath, sha256, byteSize };
   } catch (e) {
     if (written) await Promise.all([finalPath, thumbPath].map(p => fs.remove(p).catch(() => undefined)));
@@ -86,9 +86,10 @@ export async function persistPhoto(fs: FileOps, sourceUri: string, photoId: stri
   }
 }
 
-/** 孤儿文件：磁盘上存在但数据库未引用（例如落盘后、事务前进程被杀） */
+/** 孤儿文件：磁盘上存在但数据库未引用（含 photos/tmp 下崩溃残留的原图） */
 export async function findOrphanPhotos(fs: FileOps, referenced: readonly string[]): Promise<string[]> {
   const ref = new Set(referenced.flatMap((p) => [p, thumbRelativePath(p)]));
-  const onDisk = await fs.listPhotos();
+  // 启动扫描必须递归覆盖 photos/tmp，否则复制后、压缩前被杀会留下永远无人回收的原图。
+  const onDisk = await fs.listAllPhotos();
   return onDisk.filter((p) => !ref.has(p));
 }

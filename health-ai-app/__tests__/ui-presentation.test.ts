@@ -5,7 +5,7 @@ import { describeMealStatus, summarizeRecognition, type MealStatusInput } from '
 import type { MealListRow } from '../src/infrastructure/persistence/mealRepository.ts';
 
 function record(changes: Partial<MealListRow> = {}): MealListRow {
-  return { meal_id: 'meal', client_op_id: 'op', captured_at_utc: 1, statistics_date: '2026-10-27', meal_status: 'failed_final', revision: 1,
+  return { meal_id: 'meal', captured_at_utc: 1, statistics_date: '2026-10-27', meal_status: 'failed_final', revision: 1,
     photo_id: 'photo', relative_path: 'photos/a.jpg', photo_status: 'local_saved', byte_size: 100, job_id: 'job', job_state: 'failed_final',
     attempts: 3, next_attempt_at: null, last_error_class: 'network', last_error_message: null, last_http_status: null, model: null, finish_reason: null,
     prompt_tokens: null, completion_tokens: null, total_tokens: null, latency_ms: null, result_json: null, raw_content_excerpt: null, ...changes };

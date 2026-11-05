@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { clearLogs, getLogEntries, logger } from '../src/infrastructure/logging/logger.ts';
+import { getLogEntries, logger } from '../src/infrastructure/logging/logger.ts';
 import { redactSecrets } from '../src/infrastructure/logging/redact.ts';
 import {
   API_KEY_STORAGE_KEY,
@@ -67,7 +67,6 @@ describe('日志脱敏', () => {
   });
 
   test('非 sk- 格式的已登记 Key 也会被精确替换', async () => {
-    clearLogs();
     const odd = 'zzKEYzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz';
     const store = createApiKeyStore(memorySecretStorage());
     await store.save(odd);

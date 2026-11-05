@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ComponentRef } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Line, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { parseHeightInput, parseWeightInput } from '../../domain/health/profileDetails.ts';
@@ -7,6 +7,19 @@ import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { colors } from '../../ui/oura/index.tsx';
 import { ui } from './OnboardingUI.tsx';
 import { clampRulerValue, formatBodyMeasurement, formatRulerLabel, isRulerLabelVisible, RULER_SPACING, rulerOffsetToValue, rulerValueToOffset } from './rulerMath.ts';
+
+type RulerLabel = { value: number; text: string; x: number };
+/** 刻度线/标签层只依赖窗口与布局；memo 后数值变化不会重建数十条 SVG 元素。 */
+const RulerSvg = memo(function RulerSvg({ labels, visibleCount, groupWidth, windowStart, min, step, group, tickCount, width, scrollOffset, labelWidths }: {
+  labels: RulerLabel[]; visibleCount: number; groupWidth: number; windowStart: number; min: number; step: number; group: number;
+  tickCount: number; width: number; scrollOffset: number; labelWidths: Record<string, number>;
+}) {
+  return <Svg width={(visibleCount + 1) * groupWidth + 64} height={62} style={{position:'absolute',left:windowStart*groupWidth - 32}} accessible={false}>
+    {Array.from({ length: tickCount + 1 }, (_, i) => <Line key={i} x1={32 + i * RULER_SPACING} x2={32 + i * RULER_SPACING} y1={(min + windowStart * group + i * step) % group === 0 ? 6 : i % 5 === 0 ? 14 : 21} y2={30} stroke={(min + windowStart * group + i * step) % group === 0 ? '#9DADBF' : '#CEDAE7'} strokeWidth={(min + windowStart * group + i * step) % group === 0 ? 1.5 : 1} />)}
+    {labels.map(({ text, x }) => isRulerLabelVisible(width / 2 + windowStart * groupWidth + x - scrollOffset, labelWidths[text] ?? 0, width)
+      ? <SvgText key={text} x={32 + x} y={54} textAnchor="middle" fill="#697588" fontFamily="Nunito_600SemiBold" fontWeight="600" fontSize={13}>{text}</SvgText> : null)}
+  </Svg>;
+});
 
 /** Height and age use whole steps; weight uses 0.5 kg steps. */
 export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, disabled = false, defaultValue = min === 100 ? 170 : 70, integerOnly = false }: {
@@ -30,6 +43,7 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
   const displayValue = editing ? measurementDraft : value && parsed !== null && Number.isFinite(parsed) && parsed >= min && parsed <= max && (!integerOnly || Number.isInteger(parsed)) ? current.toFixed(step === 1 ? 0 : 1) : value;
   const interacting = useRef(false);
   const [windowStart, setWindowStart] = useState(0);
+  const windowStartRef = useRef(0);
   const emitted = useRef<string | null>(null);
   const ready = useRef(false);
   const previousWidth = useRef(width);
@@ -39,8 +53,12 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
     ready.current = false;
     const offset = rulerValueToOffset(current, min, max, step);
     interacting.current = false;
+    const nextWindowStart = Math.max(0, Math.floor(offset / groupWidth) - 2);
+    if (nextWindowStart !== windowStartRef.current) {
+      windowStartRef.current = nextWindowStart;
+      setWindowStart(nextWindowStart);
+    }
     setScrollOffset(offset);
-    setWindowStart(Math.max(0, Math.floor(offset / groupWidth) - 2));
     const frame = requestAnimationFrame(() => { scroll.current?.scrollTo({ x: offset, animated: false }); ready.current = true; });
     return () => cancelAnimationFrame(frame);
   }, [current, min, max, width, value, step, groupWidth]);
@@ -49,12 +67,15 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
   const count = Math.ceil((max - min) / group);
   const visibleCount = Math.min(count - windowStart, Math.ceil(width / groupWidth) + 5);
   const labelStart = Math.ceil((min + windowStart * group) / group) * group;
-  const labels = Array.from({ length: visibleCount + 1 }, (_, i) => ({
+  const labels = useMemo(() => Array.from({ length: visibleCount + 1 }, (_, i) => ({
     value: labelStart + i * group,
     text: formatRulerLabel(labelStart + i * group),
     x: (labelStart - min - windowStart * group + i * group) / step * RULER_SPACING,
-  })).filter(label => label.value <= max);
-  const tickCount = Math.min(visibleCount * subdivisions, Math.floor((max - min - windowStart * group) / step));
+  })).filter(label => label.value <= max), [visibleCount, labelStart, min, max, step, group, windowStart]);
+  const tickCount = useMemo(
+    () => Math.min(visibleCount * subdivisions, Math.floor((max - min - windowStart * group) / step)),
+    [visibleCount, subdivisions, max, min, windowStart, step, group],
+  );
   const gesture = () => { if (disabled) return; interacting.current = true; if (!value.trim()) change(current); };
   const webWheel = Platform.OS === 'web' ? { onWheel: gesture } : {};
   return <View style={ui.card}>
@@ -88,17 +109,19 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
         onAccessibilityAction={event => { if (!disabled) onChange(String(rulerOffsetToValue(rulerValueToOffset(current, min, max, step) + (event.nativeEvent.actionName === 'increment' ? RULER_SPACING : -RULER_SPACING), min, max, step))); }}
         onScroll={event => {
           const offset = event.nativeEvent.contentOffset.x;
-          setScrollOffset(offset);
-          setWindowStart(Math.max(0, Math.min(count, Math.floor(offset / groupWidth) - 2)));
+          // 只在跨过窗口边界时 setState；滚动期间不再每个事件重渲染整把尺子。
+          const nextWindowStart = Math.max(0, Math.min(count, Math.floor(offset / groupWidth) - 2));
+          if (nextWindowStart !== windowStartRef.current) {
+            windowStartRef.current = nextWindowStart;
+            setWindowStart(nextWindowStart);
+            setScrollOffset(offset);
+          }
           if (!ready.current || !interacting.current) return;
           change(rulerOffsetToValue(offset, min, max, step));
         }}>
         <View style={{width:(max - min) / step * RULER_SPACING + 1,height:62}}>
-        <Svg width={(visibleCount + 1) * groupWidth + 64} height={62} style={{position:'absolute',left:windowStart*groupWidth - 32}} accessible={false}>
-          {Array.from({ length: tickCount + 1 }, (_, i) => <Line key={i} x1={32 + i * RULER_SPACING} x2={32 + i * RULER_SPACING} y1={(min + windowStart * group + i * step) % group === 0 ? 6 : i % 5 === 0 ? 14 : 21} y2={30} stroke={(min + windowStart * group + i * step) % group === 0 ? '#9DADBF' : '#CEDAE7'} strokeWidth={(min + windowStart * group + i * step) % group === 0 ? 1.5 : 1} />)}
-          {labels.map(({ text, x }) => isRulerLabelVisible(width / 2 + windowStart * groupWidth + x - scrollOffset, labelWidths[text] ?? 0, width)
-            ? <SvgText key={text} x={32 + x} y={54} textAnchor="middle" fill="#697588" fontFamily="Nunito_600SemiBold" fontWeight="600" fontSize={13}>{text}</SvgText> : null)}
-        </Svg>
+        <RulerSvg labels={labels} visibleCount={visibleCount} groupWidth={groupWidth} windowStart={windowStart}
+          min={min} step={step} group={group} tickCount={tickCount} width={width} scrollOffset={scrollOffset} labelWidths={labelWidths} />
         </View>
       </ScrollView>
       <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>

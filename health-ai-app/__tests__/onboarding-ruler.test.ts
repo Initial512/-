@@ -54,7 +54,7 @@ test('身高显示四舍五入、手动输入保存整数，未编辑旧值保�
   assert.equal(parseHeightInput(''), null);
   assert.ok(Number.isNaN(parseHeightInput('1e2')));
   const input: HealthInput = {age:30,heightCm:180.56789,weightKg:80.123456,sex:'male',activity:'moderate',goal:'maintain',healthScope:'general'};
-  const numbers = {age:'30',heightCm:'180.56789',weightKg:'80.123456',bodyFat:''};
+  const numbers = {age:'30',heightCm:'180.56789',weightKg:'80.123456'};
   const legacy = effectiveProfile(input, numbers);
   assert.equal(legacy.heightCm, 180.56789);
   assert.equal(formatBodyMeasurement(String(legacy.heightCm), 0), '181');
@@ -79,7 +79,7 @@ test('体重显示与手动保存按最近0.5，旧值未编辑不回写', () =>
   assert.equal(parseWeightInput(''),null);
   for (const raw of ['1e2','-70','70,1','70.']) assert.ok(Number.isNaN(parseWeightInput(raw)));
   const input: HealthInput = {age:30,heightCm:180.56789,weightKg:81.2,sex:'male',activity:'moderate',goal:'maintain',healthScope:'general'};
-  const numbers = {age:'30',heightCm:'180.56789',weightKg:'81.2',bodyFat:''};
+  const numbers = {age:'30',heightCm:'180.56789',weightKg:'81.2'};
   assert.equal(effectiveProfile(input,numbers).weightKg,81.2);
   assert.equal(effectiveProfile(input,{...numbers,weightKg:'81.3'}).weightKg,81.5);
   assert.equal(input.weightKg,81.2);

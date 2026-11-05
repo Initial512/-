@@ -33,7 +33,7 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
   const [state, setState] = useState<PlanningState | null>(null);
   const [mode, setMode] = useState<'overview' | 'edit' | 'confirm'>('overview');
   const [input, setInput] = useState<HealthInput>(emptyHealthInput);
-  const [numbers, setNumbers] = useState<ProfileNumbers>({ age: '', heightCm: '', weightKg: '', bodyFat: '' });
+  const [numbers, setNumbers] = useState<ProfileNumbers>({ age: '', heightCm: '', weightKg: '' });
   const [draftRevision,setDraftRevision]=useState<number|null>(null);
   const [details, setDetails] = useState<ProfileDetails>(emptyProfileDetails);
   const [step, setStep] = useState(Math.max(0,Math.min(4,initialStep ?? 0)));
@@ -51,8 +51,8 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<StoredPlan | null>(null);
   const fill = useCallback((data: HealthInput, extra: ProfileDetails = emptyProfileDetails(), revision: number|null = null) => {
-    setDraftRevision(revision); setInput({...data,healthScope:'general'}); setDetails({...extra,measuredBodyFatPercent:null});
-    setNumbers({ age: data.age?.toString() ?? '', heightCm: data.heightCm?.toString() ?? '', weightKg: data.weightKg?.toString() ?? '', bodyFat: '' });
+    setDraftRevision(revision); setInput({...data,healthScope:'general'}); setDetails(extra);
+    setNumbers({ age: data.age?.toString() ?? '', heightCm: data.heightCm?.toString() ?? '', weightKg: data.weightKg?.toString() ?? '' });
   }, []);
   const reload = useCallback(async () => {
     const data = await loadPlanningState(db, now()); setState(data); fill(data.profile?.input ?? emptyHealthInput(), data.profile?.details, data.profile?.revision ?? null); return data;
@@ -102,7 +102,7 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
   const save = async (calculate: boolean) => {
     Keyboard.dismiss();
     const data = effectiveProfile(input,numbers);
-    const extra:ProfileDetails={...details,measuredBodyFatPercent:null};
+    const extra: ProfileDetails = { ...details };
     const assessment = assessHealth(data); setErrors(assessment.errors);
     if (assessment.kind === 'invalid') { setStep(assessment.errors.age ? 1 : 2); setMessage('请修正标出的输入错误。'); return; }
     if (calculate && assessment.kind !== 'eligible') { setMessage(assessment.reasons.join('\n')); return; }

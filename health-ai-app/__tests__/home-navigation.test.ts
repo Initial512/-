@@ -1,8 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createPhotoSourceController, selectPhotoSource } from '../src/features/meals/photoSourceFlow.ts';
+import { selectPhotoSource, type PhotoSource } from '../src/features/meals/photoSourceFlow.ts';
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+
+/** 测试专用：保留已删除的 UI 控制器行为断言，不再把实现放进生产包。 */
+function createPhotoSourceController(publish: (visible: boolean) => void) {
+  let visible = false;
+  let selected: PhotoSource | null = null;
+  let busy = false;
+  return {
+    open() { if (busy || visible || selected) return; visible = true; selected = null; publish(true); },
+    cancel() { visible = false; selected = null; publish(false); },
+    choose(source: PhotoSource) { if (!visible || busy) return; selected = source; visible = false; publish(false); },
+    async flush(pick: (source: PhotoSource) => void | Promise<void>) {
+      if (visible || busy || !selected) return;
+      const source = selected; selected = null; busy = true;
+      try { await pick(source); } finally { busy = false; }
+    },
+  };
+}
 
 test('五个底部入口连接首页、饮食、照片来源、运动与我的，旧记录入口仍可达', () => {
   const tabs = read('src/ui/oura/OreaTabs.tsx');

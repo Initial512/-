@@ -56,7 +56,3 @@ export const logger = {
 export function getLogEntries(): readonly LogEntry[] {
   return buffer.slice();
 }
-
-export function clearLogs(): void {
-  buffer.length = 0;
-}

@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
-import { startupRecovery } from '../src/application/keyAndMaintenance.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { authorizeJobs, claimNextJob, listActiveMeals, reserveRequest, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
 import { createApiKeyStore, API_KEY_INSTANCE_STORAGE_KEY } from '../src/infrastructure/secrets/apiKeyStore.ts';
-import { makeEnv, TEST_KEY, memorySecretStorage, okCompletion, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, TEST_KEY, memorySecretStorage, okCompletion, startupRecovery, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 async function verified(env: Awaited<ReturnType<typeof makeEnv>>) {
   await env.deps.keys.save(TEST_KEY);

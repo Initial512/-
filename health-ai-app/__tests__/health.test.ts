@@ -128,13 +128,23 @@ test('计划：草稿不生效，明确确认后首页读取真实目标，摄�
   assert.equal(home.target?.kcal, 2850); assert.equal(home.total?.kcal, 0);
   assert.deepEqual(estimateFromPlan(plan), estimate());
 }));
+test('规划状态默认不查草稿/历史，显式请求时才读取', () => envTest(async ({ deps }) => {
+  await saveHealthProfile(deps.db, INPUT, null, NOW);
+  await prepareNutritionPlan(deps.db, 'lean-draft', 1, NOW);
+  const lean = await loadPlanningState(deps.db, NOW + 1);
+  assert.equal(lean.draft, null);
+  assert.deepEqual(lean.history, []);
+  const detailed = await loadPlanningState(deps.db, NOW + 1, { includePlanDetails: true });
+  assert.equal(detailed.draft?.id, 'lean-draft');
+  assert.deepEqual(detailed.history, []);
+}));
 test('计划：重复预览/确认幂等，并发确认同一草稿只产生一个版本', () => envTest(async ({ deps }) => {
   await saveHealthProfile(deps.db, INPUT, null, NOW);
   const a = await prepareNutritionPlan(deps.db, 'd', 1, NOW);
   assert.deepEqual(await prepareNutritionPlan(deps.db, 'd', 1, NOW), a);
   const [p, q] = await Promise.all([confirmNutritionPlan(deps.db, 'd', NOW), confirmNutritionPlan(deps.db, 'd', NOW + 1)]);
   assert.equal(p.version, q.version); assert.equal(p.confirmed_at, q.confirmed_at);
-  assert.equal((await loadPlanningState(deps.db, NOW + 2)).history.length, 1);
+  assert.equal((await loadPlanningState(deps.db, NOW + 2, { includePlanDetails: true })).history.length, 1);
 }));
 test('计划：修改有效档案不覆盖原计划，新计划确认后保留版本链和旧输入快照', () => envTest(async (env) => {
   const { db } = env.deps; const original = await confirmed(env);
@@ -145,7 +155,7 @@ test('计划：修改有效档案不覆盖原计划，新计划确认后保留�
   const updated = await confirmNutritionPlan(db, 'p2', NOW + 3);
   assert.equal(updated.version, 2); assert.equal(updated.previous_plan_id, original.id);
   assert.equal((await loadDashboard(db, NOW + 3, 480)).target?.kcal, updated.kcal_target);
-  assert.equal(JSON.parse((await loadPlanningState(db, NOW + 3)).history[1]!.input_json!).weightKg, 80);
+  assert.equal(JSON.parse((await loadPlanningState(db, NOW + 3, { includePlanDetails: true })).history[1]!.input_json!).weightKg, 80);
 }));
 test('计划：旧页面修改档案或确认过期草稿被拒绝', () => envTest(async ({ deps }) => {
   await saveHealthProfile(deps.db, INPUT, null, NOW); await prepareNutritionPlan(deps.db, 'd', 1, NOW);
@@ -216,7 +226,7 @@ test('计划：跨日、关闭重开后，档案/草稿/确认计划/28天状态
   await confirmed(env); await prepareNutritionPlan(env.deps.db, 'draft', 1, NOW + 1);
   const reopened = await openNodeDb(env.dbPath);
   try {
-    const state = await loadPlanningState(reopened.db, NOW + REVIEW_PERIOD_MS);
+    const state = await loadPlanningState(reopened.db, NOW + REVIEW_PERIOD_MS, { includePlanDetails: true });
     assert.equal(state.profile?.input.weightKg, 80); assert.equal(state.current?.version, 1);
     assert.equal(state.draft?.id, 'draft'); assert.equal(state.review?.due, true);
     assert.equal((await loadDashboard(reopened.db, NOW + 86_400_000, 480)).target?.kcal, 2850);
@@ -258,7 +268,7 @@ test('计划：确认写入中途失败会回滚，草稿保持未确认', () =>
   })) };
   await assert.rejects(confirmNutritionPlan(failing, 'd', NOW), /disk failure/);
   assert.equal((await loadPlanningState(deps.db, NOW)).current, null);
-  assert.equal((await loadPlanningState(deps.db, NOW)).draft?.version, null);
+  assert.equal((await loadPlanningState(deps.db, NOW, { includePlanDetails: true })).draft?.version, null);
 }));
 test('建档：事务失败不留下半份档案，也不标记引导已完成', () => envTest(async ({ deps }) => {
   const failing = { ...deps.db, transaction: (task: Parameters<typeof deps.db.transaction>[0]) => deps.db.transaction((tx) => task({ ...tx,

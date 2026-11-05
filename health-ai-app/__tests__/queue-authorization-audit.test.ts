@@ -3,12 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
-import { startupRecovery } from '../src/application/keyAndMaintenance.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { getKeyPauseReason, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
 import { retryAction } from '../src/features/meals/presentation.ts';
 import type { MealListRow } from '../src/infrastructure/persistence/mealRepository.ts';
-import { makeEnv, okCompletion, openNodeDb, VALID_RECOGNITION, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, okCompletion, openNodeDb, startupRecovery, VALID_RECOGNITION, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 async function queue(env: Awaited<ReturnType<typeof makeEnv>>, name: string, authorized = false) {
   const uri = await writeFakePhoto(env.srcDir, name);

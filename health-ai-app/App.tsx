@@ -274,8 +274,9 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         abortRef.current = null;
         if (alive.current && lifecycle.current === startedIn) {
           setRunning(false);
-          // 首页需要整份快照；记录页/详情页已由 onRecordsChanged 增量刷新。Key 被暂停要让所有页立刻看到。
-          if (keyPaused || currentRoute(navRef.current).name === 'home') await refresh(d);
+          // 首页与 AI Key 页需要整份快照；记录页/详情页已由 onRecordsChanged 增量刷新。Key 被暂停要让所有页立刻看到。
+          const routeName = currentRoute(navRef.current).name;
+          if (keyPaused || routeName === 'home' || routeName === 'aiKey') await refresh(d);
         }
       }
     }

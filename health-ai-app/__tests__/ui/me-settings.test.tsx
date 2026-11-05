@@ -8,6 +8,8 @@ import { meRows } from '../../src/app/featureFlags.ts';
 import { APP_VERSION, ANDROID_VERSION_CODE } from '../../src/app/version.ts';
 import { MeScreen } from '../../src/features/me/StaticScreens.tsx';
 import { SettingsScreen } from '../../src/features/me/SettingsScreen.tsx';
+import { ProfileSummary } from '../../src/features/health/ProfileSummary.tsx';
+import type { PlanningState } from '../../src/infrastructure/persistence/healthRepository.ts';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
@@ -19,6 +21,17 @@ function Providers({ children }: React.PropsWithChildren) {
 }
 
 const version = `轻食记 ${APP_VERSION}（${ANDROID_VERSION_CODE}）`;
+
+test('健康档案摘要展示已填写的运动频率', async () => {
+  const planning: PlanningState = {
+    profile: { revision: 1, eligibility: 'eligible', updatedAt: 1, details: { exerciseFrequency: 'three_four' },
+      input: { age: 30, heightCm: 175, weightKg: 70, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general' } },
+    current: null, draft: null, history: [], onboardingSeen: true, review: null,
+  };
+  await render(<Providers><ProfileSummary state={planning} now={0} onEdit={jest.fn()} /></Providers>);
+  expect(screen.getByText('运动频率')).toBeTruthy();
+  expect(screen.getByText('每周 3–4 次')).toBeTruthy();
+});
 
 test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 回我的，版本仅在我的', async () => {
   const onOpen = jest.fn();

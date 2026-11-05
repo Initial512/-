@@ -12,25 +12,9 @@ import {
 } from '../infrastructure/persistence/mealRepository.ts';
 import { findOrphanPhotos, removePhotoFiles } from '../infrastructure/photos/photoStore.ts';
 import { purgeDeletedMealRemnants } from '../infrastructure/persistence/retention.ts';
-import { validateApiKeyFormat, type KeyValidation } from '../infrastructure/secrets/apiKeyStore.ts';
 import type { AppDeps } from './deps.ts';
 import { isQueueRunActive } from './jobRunner.ts';
 import { withKeyGate } from './keyGate.ts';
-
-export async function saveApiKey(deps: AppDeps, input: string): Promise<KeyValidation> {
-  const validation = validateApiKeyFormat(input);
-  if (!validation.ok) return validation;
-  return withKeyGate(async () => {
-  await setKeyPauseReason(deps.db, 'unverified');
-  const r = await deps.keys.save(input);
-  if (r.ok) {
-    logger.info('key.saved');
-  } else {
-    logger.warn('key.rejected_format');
-  }
-  return r;
-  });
-}
 
 export async function deleteApiKey(deps: AppDeps): Promise<void> {
   await withKeyGate(async () => {
@@ -92,13 +76,6 @@ export async function deferredStartupMaintenance(deps: AppDeps): Promise<{ orpha
     logger.warn('startup.orphan_scan_failed', { message: error instanceof Error ? error.message : 'unknown' });
   }
   return { orphansRemoved, purged };
-}
-
-export async function startupRecovery(deps: AppDeps): Promise<{ recovered: number; orphansRemoved: number; purged: number }> {
-  const recovered = await recoverOnStartup(deps);
-  const { orphansRemoved, purged } = await deferredStartupMaintenance(deps);
-  logger.info('startup.recovery', { recovered, orphansRemoved, purged });
-  return { recovered, orphansRemoved, purged };
 }
 
 export interface LeakScanResult {

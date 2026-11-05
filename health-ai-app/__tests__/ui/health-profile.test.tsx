@@ -93,7 +93,7 @@ test('unsupported draft clearly saves a profile without promising goal preview',
   expect(screen.queryByRole('button', { name: '保存并预览参考目标' })).toBeNull();
   await fireEvent.press(save);
   await waitFor(() => expect(screen.getByRole('header', { name: '健康档案与目标' })).toBeTruthy());
-  expect((await loadPlanningState(env.deps.db, env.clock.t)).draft).toBeNull();
+  expect((await loadPlanningState(env.deps.db, env.clock.t, { includePlanDetails: true })).draft).toBeNull();
 });
 
 test('v2 confirmation shows goal note and the lifestyle-estimate footer for BMI 24–<25 weight loss', async () => {

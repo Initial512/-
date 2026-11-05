@@ -38,7 +38,7 @@ describe('RecordsScreen interactions', () => {
   test('list title is simplified on one line while original names and row data stay intact', async () => {
     const originalNames = ['红油麻辣汤锅（含豆腐、青菜、粉条等）', '冰粉(约一碗)', '红油麻辣汤锅(小份)', '冰粉', '冰粉（小碗）'];
     const record: DashboardMeal = { ...meal, names: [...originalNames], photoPath: 'photos/synthetic.jpg', photoAvailable: true,
-      nutrition: { kcal: 427, low: 350, high: 500, protein: 20, fat: 12, carbs: 40 }, incomplete: false };
+      captureSource: 'library', nutrition: { kcal: 427, low: 350, high: 500, protein: 20, fat: 12, carbs: 40 }, incomplete: false };
     const onOpenMeal = jest.fn();
     await render(<Providers><RecordsScreen date={today} today={today} data={aggregateDashboard(today, [record], null)} loading={false} error={false} recordDates={[today]}
       hasKey={false} keyPaused={false} toUri={(p) => `file:///${p}`} onSelectDate={jest.fn()} onOpenMeal={onOpenMeal} onLibrary={jest.fn()}
@@ -47,7 +47,7 @@ describe('RecordsScreen interactions', () => {
     const title = screen.getByText('红油麻辣汤锅 ×2、冰粉 ×3');
     expect(title.props.numberOfLines).toBe(1);
     expect(title.props.ellipsizeMode).toBe('tail');
-    expect(screen.getByText('12:30')).toBeTruthy();
+    expect(screen.getByText('12:30 · 可能是导入时间')).toBeTruthy();
     // 列表先读缩略图；读不到再回退主图。
     expect(screen.getByLabelText('餐食缩略图').props.source.uri).toBe('file:///photos/synthetic.thumb.jpg');
     await fireEvent(screen.getByLabelText('餐食缩略图'), 'error');

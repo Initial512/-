@@ -105,16 +105,3 @@ export function decideAfterFailure(
   }
   return { state: 'failed_final', attempts, nextAttemptAt: null, pauseKey: false };
 }
-
-const ALLOWED: Record<JobState, readonly JobState[]> = {
-  queued: ['processing', 'cancelled'],
-  processing: ['completed', 'retry_wait', 'failed_final', 'queued', 'cancelled'],
-  retry_wait: ['processing', 'queued', 'cancelled'],
-  completed: [],
-  failed_final: ['cancelled'],
-  cancelled: [],
-};
-
-export function canTransition(from: JobState, to: JobState): boolean {
-  return ALLOWED[from].includes(to);
-}

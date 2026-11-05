@@ -24,12 +24,6 @@ export const expoFileOps: FileOps = {
     // SDK 58 文档中 copy/move 标注为返回 Promise（另有 *Sync 版本）；统一 await，兼容同步实现
     await new File(sourceUri).copy(dest);
   },
-  async move(fromRelative, toRelative) {
-    ensureDir(PHOTO_DIR);
-    const dest = resolve(toRelative);
-    if (dest.exists) throw new Error('目标照片已存在');
-    await resolve(fromRelative).move(dest);
-  },
   async exists(relativePath) {
     return resolve(relativePath).exists;
   },
@@ -37,6 +31,7 @@ export const expoFileOps: FileOps = {
     return resolve(relativePath).size;
   },
   async sha256(relativePath) {
+    // persistPhoto 只对压缩后的主图调用；这里仍是整文件接口，但输入已从最多 40MB 降到约 1MB。
     const bytes = await resolve(relativePath).bytes();
     return toHex(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes));
   },

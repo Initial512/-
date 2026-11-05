@@ -4,12 +4,13 @@
  */
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 import type { AppDeps, PreparedImageLike } from '../../src/application/deps.ts';
+import { deferredStartupMaintenance, recoverOnStartup } from '../../src/application/keyAndMaintenance.ts';
 import type { FetchLike } from '../../src/infrastructure/deepseek/client.ts';
 import { migrate } from '../../src/infrastructure/persistence/migrations.ts';
 import {
@@ -73,10 +74,6 @@ export function nodeFileOps(root: string): FileOps {
       await copyFile(abs(from), abs(main));
       await copyFile(abs(from), abs(thumb));
     },
-    async move(from, to) {
-      await mkdir(dirname(abs(to)), { recursive: true });
-      await rename(abs(from), abs(to));
-    },
     async exists(rel) {
       try {
         await stat(abs(rel));
@@ -112,6 +109,13 @@ export function nodeFileOps(root: string): FileOps {
       return abs(rel);
     },
   };
+}
+
+/** 测试专用：等价于 App 启动时「任务恢复 + 首屏后维护」的组合。 */
+export async function startupRecovery(deps: AppDeps): Promise<{ recovered: number; orphansRemoved: number; purged: number }> {
+  const recovered = await recoverOnStartup(deps);
+  const { orphansRemoved, purged } = await deferredStartupMaintenance(deps);
+  return { recovered, orphansRemoved, purged };
 }
 
 export function memorySecretStorage(): SecretStorage & { dump: () => Map<string, string> } {

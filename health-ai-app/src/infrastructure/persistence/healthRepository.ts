@@ -42,17 +42,24 @@ async function latestPlan(tx: SqlExecutor): Promise<StoredPlan | null> {
   return tx.getFirstAsync<StoredPlan>('SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY version DESC,confirmed_at DESC,id DESC LIMIT 1');
 }
 
-export async function loadPlanningState(db: SqlDatabase, now: number): Promise<PlanningState> {
+export async function loadPlanningState(
+  db: SqlDatabase,
+  now: number,
+  options: { includePlanDetails?: boolean } = {},
+): Promise<PlanningState> {
   safeTime(now);
   let result!: PlanningState;
   // 纯查询：用只读事务，避免 30 秒心跳每次刷新都去拿写锁。
   await db.readTransaction(async (tx) => {
     const profile = await readProfile(tx);
     const current = await latestPlan(tx);
-    const draft = profile ? await tx.getFirstAsync<StoredPlan>(
-      'SELECT * FROM nutrition_plans WHERE confirmed_at IS NULL AND profile_revision=? ORDER BY created_at DESC,id DESC LIMIT 1', [profile.revision]) : null;
     const seen = await tx.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key='health_onboarding_seen'");
-    const history = await tx.getAllAsync<StoredPlan>('SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY version DESC,confirmed_at DESC,id DESC LIMIT 20');
+    // 首页快照只需要档案/当前计划/引导标记；草稿与 20 条历史只在测试或未来历史页按需读取。
+    const draft = options.includePlanDetails && profile ? await tx.getFirstAsync<StoredPlan>(
+      'SELECT * FROM nutrition_plans WHERE confirmed_at IS NULL AND profile_revision=? ORDER BY created_at DESC,id DESC LIMIT 1', [profile.revision]) : null;
+    const history = options.includePlanDetails
+      ? await tx.getAllAsync<StoredPlan>('SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY version DESC,confirmed_at DESC,id DESC LIMIT 20')
+      : [];
     result = { profile, current, draft, history, onboardingSeen: seen?.value === '1',
       review: current?.confirmed_at !== null && current?.confirmed_at !== undefined ? reviewStatus(current.confirmed_at, now) : null };
   });
@@ -70,7 +77,7 @@ export async function saveHealthProfile(db: SqlDatabase, input: HealthInput, exp
   safeTime(now);
   // Store only the declared fields, never arbitrary caller payloads.
   const clean = Object.fromEntries(Object.keys(emptyHealthInput()).map((k) => [k, input[k as keyof HealthInput]])) as unknown as HealthInput;
-  const extra: ProfileDetails | undefined = details ? { exerciseFrequency: details.exerciseFrequency, measuredBodyFatPercent: details.measuredBodyFatPercent } : undefined;
+  const extra: ProfileDetails | undefined = details ? { exerciseFrequency: details.exerciseFrequency } : undefined;
   const assessment = assessHealth(clean);
   if (assessment.kind === 'invalid' || (extra && !validateProfileDetails(extra))) throw new PlanningError('invalid');
   let saved!: HealthProfile;

@@ -36,7 +36,7 @@ const meal: DashboardMeal = {
   nutrition: { kcal: 100, low: 90, high: 110, protein: 1, fat: 1, carbs: 20 }, incomplete: false,
 };
 const record: MealListRow = {
-  meal_id: meal.id, client_op_id: 'op', captured_at_utc: meal.capturedAt, local_tz_offset_min: 480,
+  meal_id: meal.id, captured_at_utc: meal.capturedAt, local_tz_offset_min: 480,
   meal_type: null, statistics_date: '2026-11-03', meal_status: 'completed', revision: 1,
   photo_id: 'photo', relative_path: 'photos/test.jpg', photo_status: 'local_saved', byte_size: 1,
   job_id: 'job', job_state: 'completed', attempts: 1, next_attempt_at: null,

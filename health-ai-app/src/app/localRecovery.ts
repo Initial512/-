@@ -3,11 +3,6 @@ export type LocalReadResult<T> = { value: T; retry: boolean };
 export type Wait = (ms: number) => Promise<void>;
 export const localWait: Wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Network recovery may use the existing queue only after local state is known and unpaused. */
-export function canResumeOnNetwork(recovering: boolean, hasKey: boolean | null, pauseReason: string | null): boolean {
-  return !recovering && hasKey === true && !pauseReason;
-}
-
 /** Reuse one initialized resource across overlapping UI lifecycles; a failed open can be retried. */
 export function shareInitialization<T>(open: () => Promise<T>): () => Promise<T> {
   let current: Promise<T> | null = null;

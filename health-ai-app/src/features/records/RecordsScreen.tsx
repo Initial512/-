@@ -127,7 +127,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
             </View> : null}
             {r.photoPath ? <MealThumbnail uri={toUri(thumbRelativePath(r.photoPath))} fallbackUri={toUri(r.photoPath)} imageStyle={s.thumb} accessibilityLabel="餐食缩略图" /> : <MealPhotoPlaceholder />}
             <View style={{ flex: 1 }}><Text numberOfLines={1} ellipsizeMode="tail" style={[body, { fontSize: 15, fontWeight: '600' }]}>{insightTitle(r.status, r.names, meal?.recognition?.quality ?? 'none')}</Text>
-              <Text style={[note, { fontSize: 12 }]}>{r.time}</Text>
+              <Text style={[note, { fontSize: 12 }]}>{r.time}{r.timeSource.warn ? ` · ${r.timeSource.label}` : ''}</Text>
             </View>
             <Text style={[body, { fontSize: 14, fontWeight: '700' }]}>{calories}</Text>
           </Pressable>; })}

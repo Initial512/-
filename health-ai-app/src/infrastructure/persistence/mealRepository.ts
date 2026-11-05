@@ -532,7 +532,6 @@ export async function requeueFailedJob(db: SqlDatabase, jobId: string, now: numb
 
 export interface MealListRow {
   meal_id: string;
-  client_op_id: string;
   captured_at_utc: number;
   statistics_date: string;
   meal_type?: string | null;
@@ -570,7 +569,7 @@ export interface MealListRow {
  * 餐食列表行（MealListRow）的列清单与「首张正式照片」JOIN，listActiveMeals 与 findMealRecord 共用。
  * 两者只在「取哪一条任务」和 WHERE 上不同，列清单改一处即可。
  */
-const MEAL_LIST_SELECT = `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
+const MEAL_LIST_SELECT = `SELECT m.id AS meal_id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
             p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
             j.id AS job_id, j.idempotency_key, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
@@ -609,8 +608,20 @@ export async function findMealRecord(db: SqlDatabase, mealId: string): Promise<M
 
 /** W1-11：M2「识别未完成 N 条」。只读。 */
 export async function countFailedRecognition(db: SqlDatabase): Promise<number> {
+  // 只统计「当前仍没有可用营养、且最新有效任务失败」的餐食：
+  // 旧任务作为审计保留，不能因为曾经失败一次就永久计入；纠正任务成功后应回到 0。
   const r = await db.getFirstAsync<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM ai_jobs j JOIN meals m ON m.id = j.meal_id WHERE j.state = 'failed_final' AND m.deleted_at IS NULL AND NOT ${retiredReplaceJob('j')}`,
+    `SELECT COUNT(*) AS n FROM ai_jobs j JOIN meals m ON m.id = j.meal_id
+      WHERE j.state = 'failed_final' AND m.deleted_at IS NULL AND NOT ${retiredReplaceJob('j')}
+        AND j.id = (
+          SELECT latest.id FROM ai_jobs latest
+          WHERE latest.meal_id = m.id AND latest.state != 'cancelled' AND NOT ${retiredReplaceJob('latest')}
+          ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM food_items f
+          WHERE f.meal_id = m.id AND f.meal_revision = m.revision AND f.status = 'active'
+        )`,
   );
   return r?.n ?? 0;
 }

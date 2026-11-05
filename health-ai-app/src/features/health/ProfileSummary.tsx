@@ -2,7 +2,7 @@ import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { formatWeightKg } from '../../domain/health/bodyMeasurement.ts';
 import { Pressable, Text, View } from 'react-native';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
-import { bodyMetrics, DAILY_ACTIVITY_LABELS } from '../../domain/health/profileDetails.ts';
+import { bodyMetrics, DAILY_ACTIVITY_LABELS, EXERCISE_LABELS } from '../../domain/health/profileDetails.ts';
 import { Surface } from '../../ui/moonlight/Surface.tsx';
 import { PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
@@ -12,9 +12,11 @@ export function ProfileSummary({state,now,onEdit,onWeightTrend,onView,variant='m
   const {numberFontLoaded}=useMoonlight();const t=useTextStyles();const saved=state?.profile?.input;
   const age=saved?.age??null;
   const metrics=saved?bodyMetrics({...saved,age}):null;
+  const exercise=state?.profile?.details?.exerciseFrequency??null;
   const rows=[['年龄',age===null?'待补充':`${age} 岁`,1],['身高',saved?.heightCm===null||saved?.heightCm===undefined?'待补充':`${Math.round(saved.heightCm)} cm`,2],
     ['体重',saved?.weightKg===null||saved?.weightKg===undefined?'待补充':`${formatWeightKg(saved.weightKg)} kg`,2],['BMI（中国标准）',metrics?`${metrics.bmi.toFixed(1)} · ${metrics.category}`:'暂不评估',2],
-    ['活动水平',saved?.activity?DAILY_ACTIVITY_LABELS[saved.activity]:'待补充',3],['已确认目标',state?.current?`${state.current.kcal_target} kcal / 天`:'尚未确认',4]] as const;
+    ['活动水平',saved?.activity?DAILY_ACTIVITY_LABELS[saved.activity]:'待补充',3],['运动频率',exercise?EXERCISE_LABELS[exercise]:'待补充',3],
+    ['已确认目标',state?.current?`${state.current.kcal_target} kcal / 天`:'尚未确认',4]] as const;
   if (variant === 'oura') return <Card style={{padding: 20}}>
     <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 18}}>
       <View style={{flex: 1}}><Text accessibilityRole="header" style={{color: colors.text, fontSize: 19, fontWeight: '700'}}>健康档案</Text></View>

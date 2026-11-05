@@ -6,14 +6,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
-import { scanForKeyLeak, startupRecovery } from '../src/application/keyAndMaintenance.ts';
+import { scanForKeyLeak } from '../src/application/keyAndMaintenance.ts';
 import { confirmKeySetup, prepareKeySetup, prepareRetest, readKeyStatus, resolveAuthorizedQueueResume, retestSavedKey } from '../src/application/keySetup.ts';
 import { callDeepSeekChat } from '../src/infrastructure/deepseek/client.ts';
 import { buildVisionRequestBody } from '../src/infrastructure/deepseek/visionRequest.ts';
 import { getLogEntries } from '../src/infrastructure/logging/logger.ts';
 import { authorizeJobs, getKeyPauseReason, listActiveMeals, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
 import { API_KEY_STORAGE_KEY, API_KEY_VERIFIED_STORAGE_KEY } from '../src/infrastructure/secrets/apiKeyStore.ts';
-import { hangUntilAborted, makeEnv, okCompletion, openNodeDb, writeFakePhoto, TEST_KEY, VALID_RECOGNITION, type TestEnv } from './helpers/nodeAdapters.ts';
+import { hangUntilAborted, makeEnv, okCompletion, openNodeDb, startupRecovery, writeFakePhoto, TEST_KEY, VALID_RECOGNITION, type TestEnv } from './helpers/nodeAdapters.ts';
 
 const OTHER_KEY = 'sk-test0000000000000000000000000002';
 const UNRELIABLE = JSON.stringify({ food_items: [], shared_plate_or_portion_ambiguous: false, unreliable_image: true, uncertainty_notes: ['合成测试图'] });

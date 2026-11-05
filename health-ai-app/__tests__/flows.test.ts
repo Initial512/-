@@ -6,11 +6,12 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 
 import { runPendingJobs } from '../src/application/jobRunner.ts';
-import { deleteMeal, saveApiKey, scanForKeyLeak, startupRecovery } from '../src/application/keyAndMaintenance.ts';
+import { deleteMeal, scanForKeyLeak } from '../src/application/keyAndMaintenance.ts';
 import { submitPhoto, type SubmitPhotoInput } from '../src/application/submitPhoto.ts';
 import { getLogEntries } from '../src/infrastructure/logging/logger.ts';
 import { thumbRelativePath } from '../src/infrastructure/photos/photoStore.ts';
-import { authorizeJobs, claimNextJob, listActiveMeals, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
+import { authorizeJobs, claimNextJob, countFailedRecognition, listActiveMeals, queueMealCorrection, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
+import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
 import {
   TEST_KEY,
   VALID_RECOGNITION,
@@ -18,6 +19,7 @@ import {
   makeEnv,
   okCompletion,
   openNodeDb,
+  startupRecovery,
   writeFakePhoto,
   type TestEnv,
 } from './helpers/nodeAdapters.ts';
@@ -55,6 +57,8 @@ describe('照片保存与幂等', () => {
     assert.ok(await env.deps.files.exists(row.relative_path));
     assert.equal(row.job_state, 'queued');
     assert.equal(row.statistics_date, '2026-10-26'); // 12:30 北京时间
+    const stored = await env.deps.db.getFirstAsync<{ sha256: string }>('SELECT sha256 FROM meal_photos');
+    assert.equal(stored?.sha256, await env.deps.files.sha256(row.relative_path), 'sha256 记录的是落盘主图，而不是原图');
     const tmp = await env.deps.files.listPhotos();
     // 原图只作临时文件：落盘后只剩主图和缩略图。
     assert.deepEqual(tmp.sort(), [row.relative_path, thumbRelativePath(row.relative_path)].sort(), 'tmp 文件不应残留');
@@ -165,7 +169,7 @@ describe('识别任务调度', () => {
     assert.equal(row.last_error_class, 'auth');
 
     env.setResponder(async () => okCompletion(VALID_RECOGNITION));
-    await saveApiKey(env.deps, 'sk-newkey00000000000000000000000002');
+    await env.deps.keys.save('sk-newkey00000000000000000000000002');
     await env.deps.keys.markVerified(env.clock.t);
     await setKeyPauseReason(env.deps.db, null);
     assert.equal((await runPendingJobs(env.deps)).completed, 0);
@@ -278,17 +282,42 @@ describe('识别任务调度', () => {
     await env.deps.keys.markVerified(env.clock.t);
     await submitPhoto(env.deps, { ...await pickInput(), recognizeWithConsent: true });
     await claimNextJob(env.deps.db, env.clock.t, (await env.deps.keys.verifiedInstance())!, true); // 模拟请求途中进程被杀
-    await env.deps.files.copyIn(await writeFakePhoto(env.srcDir, 'orphan.jpg'), 'photos/tmp/orphan.jpg');
-    await env.deps.files.move('photos/tmp/orphan.jpg', 'photos/orphan-0000.jpg');
+    await env.deps.files.copyIn(await writeFakePhoto(env.srcDir, 'orphan.jpg'), 'photos/orphan-0000.jpg');
+    // 模拟复制后、压缩前进程被杀：tmp 残留也必须进入启动孤儿扫描。
+    await env.deps.files.copyIn(await writeFakePhoto(env.srcDir, 'orphan-tmp.jpg'), 'photos/tmp/orphan.jpg');
 
     env.nodeDb.close();
     const reopened = await openNodeDb(env.dbPath);
     const deps2 = { ...env.deps, db: reopened.db };
     const rec = await startupRecovery(deps2);
     // purged：软删除残留回收；本用例没有已删除餐食，所以是 0
-    assert.deepEqual(rec, { recovered: 1, orphansRemoved: 1, purged: 0 });
+    assert.deepEqual(rec, { recovered: 1, orphansRemoved: 2, purged: 0 });
     assert.equal((await runPendingJobs(deps2)).completed, 1);
     reopened.close();
+  });
+});
+
+describe('识别未完成计数', () => {
+  test('初次失败后补充说明成功，旧 failed_final 任务不再计入', async () => {
+    await env.deps.keys.save(TEST_KEY);
+    await env.deps.keys.markVerified(env.clock.t);
+    env.setResponder(async () => okCompletion('这不是 JSON'));
+    await submitPhoto(env.deps, { ...await pickInput('failed.jpg', 'failed-op'), recognizeWithConsent: true });
+    assert.equal((await runPendingJobs(env.deps)).failed, 1);
+    assert.equal(await countFailedRecognition(env.deps.db), 1);
+
+    env.setResponder(async () => okCompletion(VALID_RECOGNITION));
+    env.clock.t += 60_000;
+    const row = (await listActiveMeals(env.deps.db))[0]!;
+    await queueMealCorrection(env.deps.db, {
+      mealId: row.meal_id, jobId: 'correct-after-failure', description: '这是米饭',
+      promptVersion: PROMPT_VERSION, now: env.clock.t, keyInstanceId: (await env.deps.keys.verifiedInstance())!,
+    });
+    assert.equal((await runPendingJobs(env.deps, { trigger: 'manual' })).completed, 1);
+    const after = (await listActiveMeals(env.deps.db))[0]!;
+    assert.equal(after.meal_status, 'completed');
+    assert.equal(after.job_state, 'completed');
+    assert.equal(await countFailedRecognition(env.deps.db), 0);
   });
 });
 

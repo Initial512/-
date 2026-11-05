@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { canResumeOnNetwork, createLocalReader, retryLocal, shareInitialization } from '../src/app/localRecovery.ts';
+import { createLocalReader, retryLocal, shareInitialization } from '../src/app/localRecovery.ts';
 import { createSerializedDatabase, type SqlExecutor } from '../src/infrastructure/persistence/sqlDatabase.ts';
 import { loadLocalSnapshot } from '../src/app/localSnapshot.ts';
 import { describeMealStatus, NO_RECOGNITION } from '../src/features/meals/mealStatus.ts';
@@ -180,15 +180,7 @@ test('字体变化只读本机，后台返回时另行调度授权队列', () =>
   assert.match(app, /state === 'active'[\s\S]*?void refresh\(deps\)/);
   assert.match(app, /\[deps, fontScale, refresh, route.name\]/);
   assert.match(app, /triggers\.appState\(state\)/);
-});
-
-test('网络恢复仅在本机读取结束且 Key 状态明确、未暂停时允许现有队列运行', () => {
-  assert.equal(canResumeOnNetwork(true, true, null), false);
-  assert.equal(canResumeOnNetwork(false, null, null), false);
-  assert.equal(canResumeOnNetwork(false, false, null), false);
-  assert.equal(canResumeOnNetwork(false, true, 'unverified'), false);
-  assert.equal(canResumeOnNetwork(false, true, 'auth'), false);
-  assert.equal(canResumeOnNetwork(false, true, null), true);
+  assert.match(app, /keyPaused \|\| routeName === 'home' \|\| routeName === 'aiKey'/, '队列结束刷新必须覆盖 AI Key 页');
 });
 
 test('同一 SQLite 连接使用两个独立串行器可复现事务冲突；共享串行器不会冲突', async () => {

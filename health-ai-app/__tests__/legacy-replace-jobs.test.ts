@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
-import { deleteMeal, startupRecovery } from '../src/application/keyAndMaintenance.ts';
+import { deleteMeal } from '../src/application/keyAndMaintenance.ts';
 import { resolveMealReplacement } from '../src/application/replaceMealPhoto.ts';
 import { persistPhoto } from '../src/infrastructure/photos/photoStore.ts';
 import {
@@ -14,7 +14,7 @@ import { listMealPhotos } from '../src/infrastructure/persistence/appendPhotoRep
 import { pendingReplace } from '../src/infrastructure/persistence/replacePhotoRepository.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
-import { TEST_KEY, VALID_RECOGNITION, makeEnv, okCompletion, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { TEST_KEY, VALID_RECOGNITION, makeEnv, okCompletion, startupRecovery, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 /** 已移除的「换这张」在旧版本写下的数据形状：候选照片 + replace_photo:v1: 任务（无 mode），可能已获授权。 */
 async function setupLegacy(state: 'queued' | 'retry_wait' | 'processing' | 'failed_final' | 'completed', granted = true) {

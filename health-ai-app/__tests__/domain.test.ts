@@ -4,7 +4,6 @@ import { describe, test } from 'node:test';
 import {
   MAX_ATTEMPTS,
   backoffMs,
-  canTransition,
   decideAfterFailure,
 } from '../src/domain/jobs/jobPolicy.ts';
 import { computeStatisticsDate } from '../src/domain/time/statisticsDate.ts';
@@ -45,12 +44,6 @@ describe('jobPolicy', () => {
     }
   });
 
-  test('状态迁移白名单', () => {
-    assert.ok(canTransition('queued', 'processing'));
-    assert.ok(canTransition('processing', 'completed'));
-    assert.ok(!canTransition('completed', 'processing'));
-    assert.ok(!canTransition('cancelled', 'queued'));
-  });
 });
 
 describe('statisticsDate', () => {

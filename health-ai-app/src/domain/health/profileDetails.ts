@@ -7,19 +7,16 @@ export const EXERCISE_LABELS = { none: '基本不运动', one_two: '每周 1–2
 /** 产品只填写年龄；不存生日，也不从生日推算年龄。 */
 export interface ProfileDetails {
   exerciseFrequency: keyof typeof EXERCISE_LABELS | null;
-  measuredBodyFatPercent: number | null;
 }
-export const emptyProfileDetails = (): ProfileDetails => ({ exerciseFrequency: null, measuredBodyFatPercent: null });
-/** 只保留声明的字段：旧版本存下的 birthDate 等多余键在读取时丢弃。 */
+export const emptyProfileDetails = (): ProfileDetails => ({ exerciseFrequency: null });
+/** 只保留声明的字段：旧版本存下的 birthDate / measuredBodyFatPercent 等多余键在读取时丢弃。 */
 export function pickProfileDetails(value: unknown): ProfileDetails | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as Partial<Record<keyof ProfileDetails, unknown>>;
-  return { exerciseFrequency: (v.exerciseFrequency ?? null) as ProfileDetails['exerciseFrequency'], measuredBodyFatPercent: (v.measuredBodyFatPercent ?? null) as number | null };
+  return { exerciseFrequency: (v.exerciseFrequency ?? null) as ProfileDetails['exerciseFrequency'] };
 }
 export function validateProfileDetails(details: ProfileDetails): boolean {
-  if (details.exerciseFrequency !== null && !Object.hasOwn(EXERCISE_LABELS,details.exerciseFrequency)) return false;
-  const fat=details.measuredBodyFatPercent;
-  return fat === null || (typeof fat==='number' && Number.isFinite(fat) && fat>=0 && fat<=100);
+  return details.exerciseFrequency === null || Object.hasOwn(EXERCISE_LABELS, details.exerciseFrequency);
 }
 export function bodyMetrics(input: Pick<HealthInput,'heightCm'|'weightKg'|'age'|'healthScope'>) {
   const {heightCm:h,weightKg:w,age,healthScope}=input;
@@ -30,7 +27,7 @@ export function bodyMetrics(input: Pick<HealthInput,'heightCm'|'weightKg'|'age'|
   return {bmi,category,version:BODY_METRIC_VERSION};
 }
 
-export interface ProfileNumbers { age: string; heightCm: string; weightKg: string; bodyFat: string }
+export interface ProfileNumbers { age: string; heightCm: string; weightKg: string }
 export function effectiveProfile(input: HealthInput, numbers: ProfileNumbers): HealthInput {
   // Explicit zero must reach integer-range validation.
   return { ...input, age:parseHealthNumber(numbers.age), heightCm:parseHeightInput(numbers.heightCm, input.heightCm), weightKg:parseWeightInput(numbers.weightKg, input.weightKg) };
