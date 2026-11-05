@@ -1,8 +1,6 @@
 import { clearAllData, resumeDataClear } from './src/application/clearData.ts';
 import { resolveMealReplacement } from './src/application/replaceMealPhoto.ts';
 import { pendingReplace } from './src/infrastructure/persistence/replacePhotoRepository.ts';
-import { devWeightTrendData, PREVIEW_FEATURES } from './src/config/previewFeatures.ts';
-import { WeightTrendScreen } from './src/features/weight/WeightTrendScreen.tsx';
 import { selectPhotoSource } from './src/features/meals/photoSourceFlow.ts';
 import { photoReviewMode } from './src/features/meals/cameraPolicy.ts';
 import { MealCameraScreen, type CameraAsset, type CameraStage } from './src/features/meals/MealCameraScreen.tsx';
@@ -546,10 +544,9 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     case 'health':
       screen = <HealthProfileScreen key={`health-${route.onboarding}`} db={deps.db} now={deps.now} newId={deps.newId} onboarding={route.onboarding} initialStep={route.step}
         onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
-    case 'weightTrend': screen = PREVIEW_FEATURES.weightTrend ? (devWeightTrendData ? <WeightTrendScreen data={devWeightTrendData(planning)} onBack={pop} /> : homeScreen) : homeScreen; break;
     case 'privacy': screen = <PrivacyScreen onBack={pop} />; break;
     case 'settings': screen = <SettingsScreen rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
-    case 'me': screen = <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onWeightTrend={PREVIEW_FEATURES.weightTrend ? () => push({name:'weightTrend'}) : undefined} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
+    case 'me': screen = <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'aiKey':
       screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
         onChanged={() => { void refresh(deps); }} onStartQueue={() => { void runQueue(deps, 'key_verified'); }} />; break;
@@ -669,7 +666,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         pendingUri={pending?.from === 'internal' ? pending.input.sourceUri : null} submitting={submitting} submitMsg={submitMsg}
         onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={() => abortRef.current?.abort()} onRefresh={() => { void refresh(deps); }}
         onBack={pop} onPick={() => { void pick('library', 'internal'); }} onSubmitTimes={(n) => { void save(n); }} />
-        : <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onWeightTrend={PREVIEW_FEATURES.weightTrend ? () => push({name:'weightTrend'}) : undefined} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
+        : <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'exercise': screen = <ExerciseScreen />; break;
     case 'home':
     default:

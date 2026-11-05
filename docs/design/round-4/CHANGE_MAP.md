@@ -49,7 +49,7 @@ Round 4 规格里的 R4-D1–D7（见 IA 规格第 1 节），加上 2026-10-28 
 | C22 | `docs/design/README.md` | 写着 Round 4 尚未同步，规范在根 `DESIGN.md` | 已同步；规范在 `docs/DESIGN.md`；Round 4 是唯一当前入口 | 重写 | README |
 | C23 | IA v0.1 §8 下一步 | 视觉阶段先画 T1、R1、M1、M2、T5 | 先画首页、餐食详情、今日饮食记录 3 页；已确认（approved） | 更新 | IA v0.2 |
 
-历史实施记录（`docs/MOONLIGHT_UI_REPORT.md`、`docs/design/round-3/RN_IMPLEMENTATION.md`、各测试报告）写的是当时做了什么，本轮不改。
+历史实施记录（`docs/reports/stage-and-ui-changes.md`、`docs/design/round-3/RN_IMPLEMENTATION.md`、各测试报告）写的是当时做了什么，本轮不改。
 
 ## 3. 实现状态（31 个画面）
 
@@ -117,10 +117,10 @@ Round 4 规格里的 R4-D1–D7（见 IA 规格第 1 节），加上 2026-10-28 
 | `docs/design/round-4/visual/` | 新建：视觉统一规范、三页高保真稿、关键状态稿、渲染脚本。已确认（approved） |
 | `docs/design/README.md` | 重写为唯一设计入口 |
 | `README.md`（项目根） | 新建：项目入口 |
-| `docs/design/round-2/README.md`、`docs/design/round-3/README.md` | 重写，只描述保留的文件 |
+| `_archive/md-cleanup-2026-11-05/docs/design/round-2/README.md`、`docs/design/round-3/README.md` | 重写，只描述保留的文件 |
 | `docs/design/SCREEN_SPEC.md` | 顶部加保留原因 |
-| `docs/PROJECT_CLEANUP_REPORT.md` | 新建：清理报告 |
+| `docs/reports/stage-and-ui-changes.md` | 新建：清理报告 |
 
 ## 6. 文件清理（2026-10-28）
 
-按用户授权清理了第一轮 A/B、第二轮 D 和早期状态板、旧版规范、未采用的信息架构提案与原型，共 54 个文件。清单、原因、前后数量和体积见 `docs/PROJECT_CLEANUP_REPORT.md`。清理前备份在项目外：`/Users/initial512/Desktop/AI健康APP-cleanup-backup-20261028/`（含 sha256 清单和恢复脚本）。
+按用户授权清理了第一轮 A/B、第二轮 D 和早期状态板、旧版规范、未采用的信息架构提案与原型，共 54 个文件。清单、原因、前后数量和体积见 `docs/reports/stage-and-ui-changes.md`。清理前备份在项目外：`/Users/initial512/Desktop/AI健康APP-cleanup-backup-20261028/`（含 sha256 清单和恢复脚本）。

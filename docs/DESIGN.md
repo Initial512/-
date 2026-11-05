@@ -24,7 +24,7 @@ v0.6 · 2026-10-29 · Android / Expo SDK 58 / React Native。（v0.5：2026-10-2
 
 **v0.6：Round 4 设计基线冻结（2026-10-29）。** 31 个画面的结构和月白视觉全部确认，冻结说明见 `docs/design/round-4/DESIGN_FREEZE.md`。`docs/design/round-4/visual/VISUAL_SPEC.md`（v1.5）以引用方式并入本文件：页面和组件的视觉细则以它和 `visual/` 稿件为准；颜色、字号、玻璃等令牌仍以本文件为准，两者冲突时先问，不自行取舍。本版只加设计冻结决定 A1、A2、A3 / A4、A8 和约束 K8–K10 的界面规则（见文末「v0.6 冻结约束」），令牌不改。
 
-**v0.5 只同步 Round 4 页面结构、导航和状态规则（见 `docs/design/round-4/IA_INTERACTION_SPEC.md` v0.2、`CHANGE_MAP.md`）；颜色、字号、玻璃等令牌沿用 v0.4，不改。** 月白视觉统一规范（`docs/design/round-4/visual/VISUAL_SPEC.md`）和首页、餐食详情、今日饮食记录三页高保真稿（`docs/design/round-4/visual/`）**已确认（approved，2026-10-28）**，后续并入本文件（v0.6）。v0.4 及更早的旧版文件已在 2026-10-28 清理（清单见 `docs/PROJECT_CLEANUP_REPORT.md`）；被替代的 v0.4 条目在下文用删除线保留。
+**v0.5 只同步 Round 4 页面结构、导航和状态规则（见 `docs/design/round-4/IA_INTERACTION_SPEC.md` v0.2、`CHANGE_MAP.md`）；颜色、字号、玻璃等令牌沿用 v0.4，不改。** 月白视觉统一规范（`docs/design/round-4/visual/VISUAL_SPEC.md`）和首页、餐食详情、今日饮食记录三页高保真稿（`docs/design/round-4/visual/`）**已确认（approved，2026-10-28）**，后续并入本文件（v0.6）。v0.4 及更早的旧版文件已在 2026-10-28 清理（清单见 `docs/reports/stage-and-ui-changes.md`）；被替代的 v0.4 条目在下文用删除线保留。
 
 **C「月白」第三轮视觉已最终确认，现进入React Native正式UI实施。唯一主要视觉基准为 references/final-approved-glass-controls.png（见第三轮目录）。所有右下角操作按钮统一半透明磨砂玻璃；不重新探索风格。** D「日常」退出候选，第一轮 A/B 的候选图已清理；第二轮只保留「C月白原稿」和四张用户参考图。本文件为当前设计依据。
 

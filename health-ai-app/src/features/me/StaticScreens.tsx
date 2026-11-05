@@ -36,7 +36,7 @@ export function PrivacyScreen({ onBack }: { onBack: () => void }) {
 }
 
 /** M1 我的：档案卡、设置入口与版本信息。 */
-export function MeScreen({ planning = null, now, onEditProfile, onWeightTrend, onOpen, onSettings }: { planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onWeightTrend?: () => void; onOpen: (row: MeRow) => void; onSettings: () => void }) {
+export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettings }: { planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onOpen: (row: MeRow) => void; onSettings: () => void }) {
   const inset = useSafeAreaInsets();
   return <View style={{flex: 1, backgroundColor: colors.background, paddingTop: inset.top}}>
     <BackgroundWash />
@@ -45,7 +45,7 @@ export function MeScreen({ planning = null, now, onEditProfile, onWeightTrend, o
     </View>
     <ScrollView contentContainerStyle={[s.meContent, {paddingBottom: inset.bottom + 32}]}>
       <FadeIn>
-        <ProfileSummary onWeightTrend={onWeightTrend} variant="oura" state={planning} now={now} onView={() => onOpen('health')} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
+        <ProfileSummary variant="oura" state={planning} now={now} onView={() => onOpen('health')} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
       </FadeIn>
       <Card style={{paddingHorizontal: 20}}>
         <Pressable accessibilityRole="button" accessibilityLabel="设置" onPress={onSettings}

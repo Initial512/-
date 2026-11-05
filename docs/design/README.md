@@ -4,12 +4,12 @@
 
 | 资料 | 用途与状态 |
 |---|---|
-| [Orea 迭代报告与截图](../../health-ai-app/docs/design/orea-redesign/REPORT.md) | UI 演进/问题追溯；旧版颜色、日期入口和功能说明不可直接当当前规范 |
+| [Orea 迭代报告与截图](../reports/design-evolution.md) | UI 演进/问题追溯；原始报告已归档，截图仍在 `health-ai-app/docs/design/orea-redesign/` |
 | [Orea 历史迭代目录](../../health-ai-app/docs/design/orea-redesign/) | 多轮证据保留。相同截图也可能有不同检查上下文，删除需核实引用与唯一性 |
 | [旧 Oura 深色探索](../../health-ai-app/docs/design/oura-redesign/) | 已被 Orea 替代的历史设计，不恢复为当前主题 |
 | round-2 / round-3 / round-4 / round-5 | 早期月白、结构、趋势或原型，不是当前完整产品交付清单 |
-| [当前审计台账](../../health-ai-app/FULL_CODE_AUDIT_REPORT.md) | 实现与安全回归边界 |
-| [清理清单](../PROJECT_CLEANUP_REPORT.md) | A/B/C/D、重复资源实际消费者及待批准材料 |
+| [当前审计台账](../reports/code-review-and-audit.md) | 实现与安全回归边界 |
+| [清理清单](../reports/stage-and-ui-changes.md) | A/B/C/D、重复资源实际消费者及待批准材料 |
 
 渲染脚本、CSS、原型与其图片需沿引用链整体审查；无生产 import 不能证明设计资源可删。旧方案的31屏冻结不等于31屏全部实现，运动、真实体重等能力仍按源码判断。
 
@@ -20,7 +20,7 @@
 
 **当前设计入口只有一个：Round 4。** 更新于 2026-10-28。
 
-Round 4 的页面结构（31 屏）和三页月白高保真稿都已确认。第一轮 A/B、第二轮 D 等被放弃的方案，已在 2026-10-28 的清理中从工作区移除（备份与清单见 [PROJECT_CLEANUP_REPORT.md](../PROJECT_CLEANUP_REPORT.md)）。
+Round 4 的页面结构（31 屏）和三页月白高保真稿都已确认。第一轮 A/B、第二轮 D 等被放弃的方案，已在 2026-10-28 的清理中从工作区移除（备份与清单见 [清理清单](../reports/stage-and-ui-changes.md)）。
 
 ## 当前有效（Round 4）
 
@@ -36,7 +36,7 @@ Round 4 的页面结构（31 屏）和三页月白高保真稿都已确认。第
 | [round-4/visual/BATCH-4.md](round-4/visual/BATCH-4.md)、[batch-4.html](round-4/visual/batch-4.html) | 第四批：T1–T5 + 5 个状态 | **已确认（2026-10-29）** |
 | [round-4/ROUND4_AUDIT.md](round-4/ROUND4_AUDIT.md) | Round 4 全部 31 个画面的统一审计 | **已确认（2026-10-29）** |
 | [round-4/DESIGN_FREEZE.md](round-4/DESIGN_FREEZE.md) | 设计基线冻结说明：31 屏导航、源文件、功能现状、上线条件、禁止项、变更流程 | **冻结（2026-10-29）** |
-| [../ROUND4_IMPLEMENTATION_PLAN.md](../ROUND4_IMPLEMENTATION_PLAN.md) | React Native 实施计划 | v1.0 已确认（2026-10-29） |
+| [../reports/stage-and-ui-changes.md](../reports/stage-and-ui-changes.md) | React Native 实施计划 | v1.0 已确认（2026-10-29） |
 | [round-4/CHANGE_MAP.md](round-4/CHANGE_MAP.md) | 旧文档与新方案的冲突对照、实现状态、B1–B4 处理 | 历史依据，保留 |
 | [../DESIGN.md](../DESIGN.md) | 设计系统 v0.6：令牌、组件、状态、无障碍、冻结约束 | 当前基准 |
 | [../../AI健康管理App_MVP1.0_完整PRD_v3.4.md](../../AI健康管理App_MVP1.0_完整PRD_v3.4.md) | 需求基线 | 当前基准 |

@@ -8,7 +8,7 @@ import { PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { Card, colors } from '../../ui/oura/index.tsx';
 
-export function ProfileSummary({state,now,onEdit,onWeightTrend,onView,variant='moonlight'}: {state:PlanningState|null;now:number;onEdit:(step:number)=>void;onWeightTrend?:()=>void;onView?:()=>void;variant?:'moonlight'|'oura'}) {
+export function ProfileSummary({state,now,onEdit,onView,variant='moonlight'}: {state:PlanningState|null;now:number;onEdit:(step:number)=>void;onView?:()=>void;variant?:'moonlight'|'oura'}) {
   const {numberFontLoaded}=useMoonlight();const t=useTextStyles();const saved=state?.profile?.input;
   const age=saved?.age??null;
   const metrics=saved?bodyMetrics({...saved,age}):null;
@@ -26,7 +26,7 @@ export function ProfileSummary({state,now,onEdit,onWeightTrend,onView,variant='m
     </View>
     {!state ? <Text style={{color: colors.muted, fontSize: 14, marginBottom: 12}}>资料暂时无法读取，请进入后重试。</Text> : null}
     <View style={{flexDirection: 'row', flexWrap: 'wrap'}}>
-      {rows.map(([label,value,step]) => { const weight = label === '体重'; return <View key={label} style={{width:'50%',borderTopWidth:1,borderColor:colors.border}}><Card onPress={weight ? (onWeightTrend??(()=>onEdit(2))) : () => onEdit(step)} accessibilityLabel={weight ? `体重，${value}，${onWeightTrend?'查看体重趋势':'编辑相关资料'}` : `${label}，${value}，编辑相关资料`} style={{padding:0,paddingTop:13,paddingBottom:12,paddingRight:8,minHeight:71,borderWidth:0,borderRadius:0,boxShadow:'none',backgroundColor:'transparent'}}><Text style={{color:colors.muted,fontSize:12,marginBottom:6}}>{label}</Text><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{color:colors.text,fontSize:16,lineHeight:23,fontWeight:'600',flexShrink:1}}>{value}</Text><Icon name="chevron" color="#B6BECB" size={16}/></View></Card></View>; })}
+      {rows.map(([label,value,step]) => <View key={label} style={{width:'50%',borderTopWidth:1,borderColor:colors.border}}><Card onPress={() => onEdit(step)} accessibilityLabel={`${label}，${value}，编辑相关资料`} style={{padding:0,paddingTop:13,paddingBottom:12,paddingRight:8,minHeight:71,borderWidth:0,borderRadius:0,boxShadow:'none',backgroundColor:'transparent'}}><Text style={{color:colors.muted,fontSize:12,marginBottom:6}}>{label}</Text><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{color:colors.text,fontSize:16,lineHeight:23,fontWeight:'600',flexShrink:1}}>{value}</Text><Icon name="chevron" color="#B6BECB" size={16}/></View></Card></View>)}
     </View>
   </Card>;
   return <Surface radius={28} style={{padding:20,gap:0}}>

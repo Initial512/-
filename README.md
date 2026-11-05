@@ -31,7 +31,7 @@
 | UI | Orea 组件与 token；`src/ui/oura` 是保留的历史目录名，`src/ui/moonlight` 仍有运行时消费者，并非可批量删除的旧 UI |
 | 测试 | Node test + 临时 Node SQLite + Mock 网络；Jest / jest-expo / RNTL 组件交互测试 |
 
-业务层与依赖注入位于 application/bootstrap，纯规则位于 domain，平台实现位于 infrastructure，界面位于 features。当前架构与安全审计见 [工程审计台账](health-ai-app/FULL_CODE_AUDIT_REPORT.md)；营养目标依据与适用边界见 [nutrition-method.md](health-ai-app/docs/nutrition-method.md)。
+业务层与依赖注入位于 application/bootstrap，纯规则位于 domain，平台实现位于 infrastructure，界面位于 features。当前架构与安全审计见 [代码审查与审计合并册](docs/reports/code-review-and-audit.md)；营养目标依据与适用边界见 [nutrition-method.md](health-ai-app/docs/nutrition-method.md)。
 
 ## 项目结构
 
@@ -42,7 +42,7 @@
 ├── docs/
 │   ├── DESIGN.md              当前 Orea 约束；旧月白规范标为历史
 │   ├── design/                设计索引与历史方案，非全部已实现
-│   └── PROJECT_CLEANUP_REPORT.md  本轮清理清单与待批准材料
+│   └── reports/               历史报告合并册（过程记录已归档）
 └── health-ai-app/
     ├── App.tsx                页面组合、导航与应用生命周期
     ├── app.config.cjs / app.json / eas.json
@@ -133,6 +133,6 @@ npx --yes eas-cli@27.3.0 build --profile preview --platform android --local --no
 
 ## 开发进度与已知限制
 
-[项目进度与交接.md](项目进度与交接.md) 是唯一当前状态；[设计入口](docs/design/README.md) 区分 Orea 与历史原型；[清理报告](docs/PROJECT_CLEANUP_REPORT.md) 列出未批准删除的证据。
+[项目进度与交接.md](项目进度与交接.md) 是唯一当前状态；[设计入口](docs/design/README.md) 区分 Orea 与历史原型；[清理记录](docs/reports/stage-and-ui-changes.md) 列出未批准删除的证据。
 
 0.2.3 已有本地 Release 和用户汇总验收反馈，但没有据此把所有 Android 版本、相机/权限、配置变化、断网重试和后续 UI 改动标记 PASS。运动、体重真实趋势、完整营养数据库等规划不得当作已完成。当前记录列表未虚拟化，App.tsx 仍有组合职责，剩余 Low/Moderate 依赖告警需继续评估。

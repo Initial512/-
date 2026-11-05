@@ -117,7 +117,7 @@ RN0.88本地AccessibilityInfo.js中，isReduceTransparencyEnabled标注iOS，And
 2. 再加SDK58局部blur，在API31+设备验证target/渲染顺序/照片加载后更新，在旧系统验证none路径。
 3. 用真实授权测试餐图检查光线复杂、深色/浅色照片、非圆形餐食、竖图/横图；文字不足对比则升tint/切contrast，不改图片食物内容。
 4. 验证48dp命中、首用图标理解、tooltip、TalkBack焦点/中文标签、2×字体、safe-area、系统Back、展开/收起、相机返回/取消/保存失败。
-5. 验证无快照、部分估算、等待、processing、retry_wait、failed_final、未确认目标及数据更新。本次已执行完整121项自动化、类型/代码/密钥检查、Android导出和Expo Doctor，并提交EAS云构建；这些不替代真机交互验证。最终构建结果见根MOONLIGHT_UI_REPORT.md。
+5. 验证无快照、部分估算、等待、processing、retry_wait、failed_final、未确认目标及数据更新。本次已执行完整121项自动化、类型/代码/密钥检查、Android导出和Expo Doctor，并提交EAS云构建；这些不替代真机交互验证。最终构建结果见 `../../reports/stage-and-ui-changes.md`。
 
 ## 一手资料与本地证据
 

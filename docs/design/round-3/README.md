@@ -1,6 +1,6 @@
 # 第三轮 · C月白玻璃精修（已确认，保留作视觉参考）
 
-> **已最终确认，并已进入正式 UI 落地。** 当前设计系统是 [../../DESIGN.md](../../DESIGN.md)（v0.5），页面结构以 [../round-4/](../round-4/IA_INTERACTION_SPEC.md) 为准。实施结果与 APK 见 [../../MOONLIGHT_UI_REPORT.md](../../MOONLIGHT_UI_REPORT.md)。本目录的图只作视觉参考，不再请求选择或确认方向。
+> **已最终确认，并已进入正式 UI 落地。** 当前设计系统是 [../../DESIGN.md](../../DESIGN.md)（v0.5），页面结构以 [../round-4/](../round-4/IA_INTERACTION_SPEC.md) 为准。实施结果与 APK 见 [../../reports/stage-and-ui-changes.md](../../reports/stage-and-ui-changes.md)。本目录的图只作视觉参考，不再请求选择或确认方向。
 
 2026-10-27 · C 方向已定，本轮只设计了首页与 AI 识别结果。
 
@@ -33,4 +33,4 @@
 
 ## 已清理（2026-10-28）
 
-第三轮早期状态板 states.png（被最终批准稿取代）、DESIGN v0.3 / v0.4 旧规范、RN 落地说明 v0.3 副本，以及按旧底色算的 checks.json 与 verify_design.py。清单与备份位置见 [../../PROJECT_CLEANUP_REPORT.md](../../PROJECT_CLEANUP_REPORT.md)。
+第三轮早期状态板 states.png（被最终批准稿取代）、DESIGN v0.3 / v0.4 旧规范、RN 落地说明 v0.3 副本，以及按旧底色算的 checks.json 与 verify_design.py。清单与备份位置见 [../../reports/stage-and-ui-changes.md](../../reports/stage-and-ui-changes.md)。

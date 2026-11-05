@@ -63,7 +63,7 @@ test('Key：界面不直接保存 Key、不直接启动 key_saved 队列，必�
 });
 
 test('内部版隔离：调试功能不再用 __DEV__ 判断，危险操作在执行层再判断', () => {
-  for (const f of sources) if (!['src/infrastructure/logging/logger.ts', 'src/config/previewFeatures.ts'].includes(f.path)) assert.doesNotMatch(f.text, /__DEV__/, f.path);
+  for (const f of sources) if (!['src/infrastructure/logging/logger.ts'].includes(f.path)) assert.doesNotMatch(f.text, /__DEV__/, f.path);
   const internal = src('src/features/internal/InternalDiagnosticsScreen.tsx');
   assert.equal((internal.match(/runInternalOnly\(isInternalBuild\(\)/g) ?? []).length, 2, '删除照片文件、并发提交两处');
   assert.match(src('App.tsx'), /case 'internal':\n\s+screen = isInternalBuild\(\)/);
@@ -74,15 +74,13 @@ test('第一波不读 EXIF、增量迁移含授权与描述字段、产品里没
   const migrations = src('src/infrastructure/persistence/migrations.ts');
   assert.equal((migrations.match(/version: \d+/g) ?? []).length, 8, '迁移追加至 v8');
   for (const f of sources) {
-    // V8 explicitly permits labelled weight preview; all other production screens retain the guard.
-    if (f.path !== 'src/features/weight/WeightTrendScreen.tsx') assert.doesNotMatch(code(f.text), /示例数据|〔|〕/, f.path);
+    assert.doesNotMatch(code(f.text), /示例数据|〔|〕/, f.path);
     assert.doesNotMatch(code(f.text), /今日日报|趋势页|记录体重|改份量/, `${f.path}：没上线的功能没有入口文案`);
   }
 });
 
-test('V8 体重预览例外限于开发开关，不影响内部诊断隔离', () => {
-  assert.match(src('src/config/previewFeatures.ts'), /typeof __DEV__ !== 'undefined' && __DEV__/);
-  assert.match(src('App.tsx'), /case 'weightTrend': screen = PREVIEW_FEATURES.weightTrend \?/);
-  assert.match(src('App.tsx'), /onWeightTrend=\{PREVIEW_FEATURES.weightTrend \?/);
-  assert.match(src('src/app/navigation/stack.ts'), /if \(!canOpenWeightTrend\(weightPreviewEnabled\)\)/);
+test('体重趋势预览已移除：没有路由、入口和合成体重数据', () => {
+  assert.doesNotMatch(src('App.tsx'), /weightTrend|WeightTrend|previewFeatures/);
+  assert.doesNotMatch(src('src/app/navigation/stack.ts'), /weightTrend/);
+  for (const f of sources) assert.doesNotMatch(f.text, /mockWeightData|onWeightTrend/, f.path);
 });
