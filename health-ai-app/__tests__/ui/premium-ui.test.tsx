@@ -80,6 +80,31 @@ test('热量超出时显示趋势胶囊，没超出不显示', async () => {
   expect(screen.queryByLabelText(/^热量超出/)).toBeNull();
 });
 
+test('饮食汇总卡供能环：线宽 9，分段之间留 3 的间隙；只有一种宏量时画满整圈', async () => {
+  const view = await render(<Providers><DietSummary data={dayData(800)} hour={12} /></Providers>);
+  // 读屏标签不变：碳水 200 / 脂肪 450 / 蛋白质 200 kcal
+  expect(screen.getByLabelText('宏量营养素供能占比，碳水 24%，脂肪 53%，蛋白质 24%')).toBeTruthy();
+  const ringNodes = () => screen.root!.queryAll(node => node.props.strokeWidth === 9 && node.props.r === 27);
+  const track = ringNodes().filter(node => node.props.strokeOpacity === 0.12);
+  const arcs = () => ringNodes().filter(node => node.props.strokeOpacity !== 0.12);
+  expect(track).toHaveLength(1);
+  expect(arcs()).toHaveLength(3);
+  // 旧的 6 宽环已不存在（宏量小环 strokeWidth 5 不受影响）
+  expect(screen.root!.queryAll(node => node.props.strokeWidth === 6 && node.props.r === 27)).toHaveLength(0);
+  const C = 2 * Math.PI * 27;
+  const lengths = [200, 450, 200].map(e => e / 850 * C);
+  // 每段在自己的份额内居中：起点后移 (9 + 3) / 2 = 6
+  const offsets = arcs().map(arc => Number(arc.props.strokeDashoffset));
+  expect(offsets[0]).toBeCloseTo(-6);
+  expect(offsets[1]).toBeCloseTo(-(lengths[0]! + 6));
+  expect(offsets[2]).toBeCloseTo(-(lengths[0]! + lengths[1]! + 6));
+  const only = dayData(800);
+  only.total = { ...only.total!, carbs: 0, protein: 0, fat: 50 };
+  await view.rerender(<Providers><DietSummary data={only} hour={12} /></Providers>);
+  expect(arcs()).toHaveLength(1);
+  expect(Number(arcs()[0]!.props.strokeDashoffset)).toBeCloseTo(0);
+});
+
 test('识别进度只按任务状态走：排队 → 识别', () => {
   expect(recognitionSteps('queued').map(s => s.state)).toEqual(['done', 'active', 'pending', 'pending']);
   expect(recognitionSteps('retry_wait')[1]).toMatchObject({ state: 'active', note: '稍后重试' });

@@ -27,6 +27,13 @@ function expectCalendarFooter(buttons: ReturnType<typeof screen.getAllByRole>) {
   expect(primary!.flex as number).toBeGreaterThan(secondary!.flex as number);
 }
 const dayButton = (re: RegExp) => screen.getByRole('button', { name: re });
+/** 日历 sheet 选中日：墨色实心圆、无描边，数字白色 700。 */
+function expectSelected(date: string, ink: string) {
+  const circle = StyleSheet.flatten(screen.getByTestId(`date-picker-circle-${date}`).props.style);
+  expect(circle.backgroundColor).toBe(ink);
+  expect(circle.borderWidth).toBeUndefined();
+  expect(StyleSheet.flatten(screen.getByTestId(`date-picker-day-${date}`).props.style)).toMatchObject({ color: '#FFFFFF', fontWeight: '700' });
+}
 
 /* ---------- DatePickerSheet ---------- */
 
@@ -42,19 +49,25 @@ test('home view calendar: recorded day ink, empty past day muted but tappable, f
   expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-05').props.style).opacity).toBeUndefined();
   expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-03').props.style).opacity).toBeUndefined();
   expect(dayButton(/^11月5日/)).toBeDisabled();
-  // 选中日（今天 11-04，无记录）白底黑字，不变灰
-  expect(color('date-picker-day-2026-11-04')).toBe(ink);
-  expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-04').props.style).backgroundColor).toBe('#FFFFFF');
+  // 选中日（今天 11-04，无记录）墨色实心圆 + 白字，不变灰；不再是空心描边圈
+  expectSelected('2026-11-04', ink);
+  expect(dayButton(/^11月4日/).props.accessibilityState.selected).toBe(true);
   const empty = dayButton(/^11月3日/);
   expect(empty).not.toBeDisabled();
   await fireEvent.press(empty);
-  // 选中的无记录日 11-03 改为黑字白底；11-04 恢复无记录灰
-  expect(color('date-picker-day-2026-11-03')).toBe(ink);
-  expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-03').props.style).backgroundColor).toBe('#FFFFFF');
+  // 选中的无记录日 11-03 改为实心圆白字；11-04 恢复无记录灰，并以蓝色描边圈标出今天
+  expectSelected('2026-11-03', ink);
   expect(color('date-picker-day-2026-11-04')).toBe(colors.muted);
+  const todayCircle = StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-04').props.style);
+  expect(todayCircle).toMatchObject({ borderWidth: 1.5, borderColor: colors.blue });
+  expect(todayCircle.backgroundColor).toBeUndefined();
+  expect(dayButton(/^11月4日 周三，今天$/).props.accessibilityState.selected).toBe(false);
   await fireEvent.press(dayButton(/^11月2日/));
-  expect(color('date-picker-day-2026-11-02')).toBe(ink);
-  expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-02').props.style).backgroundColor).toBe('#FFFFFF');
+  expectSelected('2026-11-02', ink);
+  // 有记录的选中日：实心圆下方仍有同色同位的记录点
+  expect(StyleSheet.flatten(screen.getByTestId('date-picker-dot-2026-11-02').props.style)).toMatchObject({ backgroundColor: colors.blue, bottom: 0 });
+  expect(StyleSheet.flatten(screen.getByTestId('date-picker-dot-2026-11-03').props.style).backgroundColor).toBe('transparent');
+  expect(dayButton(/^11月2日.*有记录$/).props.accessibilityState.selected).toBe(true);
   await fireEvent.press(empty);
   await fireEvent.press(screen.getByRole('button', { name: '查看 11月3日' }));
   expect(onPick).toHaveBeenCalledWith('2026-11-03');
@@ -70,6 +83,7 @@ test.each([
   expect(color('date-picker-day-2026-11-03')).toBe(ink);
   expect(color('date-picker-day-2026-11-05')).toBe(colors.disabled);
   expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-05').props.style).opacity).toBeUndefined();
+  expectSelected('2026-11-04', ink);
   await fireEvent.press(screen.getByRole('button', { name: '上个月' }));
   expect(color('date-picker-day-2026-10-28')).toBe(ink);
   expect(color('date-picker-day-2026-10-27')).toBe(colors.disabled);

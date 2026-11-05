@@ -166,8 +166,8 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
   const canPrevious = !min || month.y > min.y || (month.y === min.y && month.m > min.m);
   const disabledDate = (date: string) => date > today || !!(firstDate && date < firstDate);
   const viewMode = !firstDate;
-  // 首页查看日历：选中日固定白底黑字，不随有无记录变灰；补记 / 修改日期仍是深色实心圆白字。
-  const dayColor = (date: string) => date === choice ? viewMode ? colors.ink : '#FFFFFF'
+  // 所有模式的选中日都是墨色实心圆 + 白字（700），不随有无记录变灰；今天未选中时保留蓝色描边圈。
+  const dayColor = (date: string) => date === choice ? '#FFFFFF'
     : viewMode ? date > today ? DAY_FUTURE : recordDates.has(date) ? colors.ink : DAY_EMPTY
       : disabledDate(date) ? DAY_FUTURE : colors.ink;
   const t = parseIsoDate(today);
@@ -191,10 +191,10 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
       {week.map((d, i) => d === null ? <View key={`b${i}`} style={s.cell} /> : <Pressable key={d} disabled={disabledDate(d)}
         onPress={() => setChoice(d)} accessibilityRole="button" accessibilityState={{ selected: d === choice, disabled: disabledDate(d) }}
         accessibilityLabel={`${formatDayLabel(d)}${d === today ? '，今天' : ''}${recordDates.has(d) ? '，有记录' : ''}`} style={s.cell}>
-        <View testID={`date-picker-circle-${d}`} style={[s.dayCircle, d === choice ? { borderWidth: 1.5, borderColor: colors.ink, backgroundColor: viewMode ? '#FFFFFF' : colors.ink, borderRadius: 20 } : d === today ? { borderWidth: 1.5, borderColor: orea.blue, borderRadius: 20 } : null]}>
-          <Text testID={`date-picker-day-${d}`} style={{ color: dayColor(d), fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{parseIsoDate(d).d}</Text>
+        <View testID={`date-picker-circle-${d}`} style={[s.dayCircle, d === choice ? { backgroundColor: colors.ink, borderRadius: 20 } : d === today ? { borderWidth: 1.5, borderColor: orea.blue, borderRadius: 20 } : null]}>
+          <Text testID={`date-picker-day-${d}`} style={{ color: dayColor(d), fontSize: 15, fontWeight: d === choice ? '700' : '600', fontVariant: ['tabular-nums'] }}>{parseIsoDate(d).d}</Text>
         </View>
-        <View style={[s.dot, { backgroundColor: recordDates.has(d) ? orea.blue : 'transparent' }]} />
+        <View testID={`date-picker-dot-${d}`} style={[s.dot, { backgroundColor: recordDates.has(d) ? orea.blue : 'transparent' }]} />
       </Pressable>)}
       </View>)}
     </View>
@@ -263,7 +263,8 @@ const DAY_FUTURE = orea.disabled;
 const s = StyleSheet.create({
 
   dayCircle: { width: 40, height: 40, aspectRatio: 1, borderRadius: 20, overflow: 'hidden', flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 4, height: 4, borderRadius: 2, position: 'absolute', bottom: 2 },
+  // 记录点贴单元格底边：40 圆在 52 高单元格里底边在 46，点占 48–52，与圆留 2 的缝，实心选中圆下也不粘连。
+  dot: { width: 4, height: 4, borderRadius: 2, position: 'absolute', bottom: 0 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   segments: { flexGrow: 1, flexBasis: 176, maxWidth: 280 },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
