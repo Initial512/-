@@ -12,12 +12,15 @@ test('full and partial photo access read only the latest accessible image, witho
     assert.equal(requests,0); assert.equal(reads,1);
   }
 });
-test('opening camera asks once when album access can still be requested, and denial never reads assets', async () => {
+test('opening the camera never prompts for album access; only the album tap may ask once', async () => {
   let reads = 0, requests = 0;
-  assert.equal(await readAlbumThumbnail({permission:async()=>({...denied,canAskAgain:true}),request:async()=>{requests++;return limited;},latest:async()=>{reads++;return 'content://selected';}}),'content://selected');
+  const ask = {permission:async()=>({...denied,canAskAgain:true}),request:async()=>{requests++;return limited;},latest:async()=>{reads++;return 'content://selected';}};
+  assert.equal(await readAlbumThumbnail(ask),null);
+  assert.equal(requests,0); assert.equal(reads,0);
+  assert.equal(await readAlbumThumbnail(ask, true),'content://selected');
   assert.equal(requests,1); assert.equal(reads,1);
   reads = 0; requests = 0;
-  assert.equal(await readAlbumThumbnail({permission:async()=>({...denied,canAskAgain:true}),request:async()=>{requests++;return denied;},latest:async()=>{reads++;return 'content://selected';}}),null);
+  assert.equal(await readAlbumThumbnail({permission:async()=>({...denied,canAskAgain:true}),request:async()=>{requests++;return denied;},latest:async()=>{reads++;return 'content://selected';}}, true),null);
   assert.equal(requests,1); assert.equal(reads,0);
 });
 test('permanent denial, empty album and every failing port silently fall back to the album icon', async () => {
@@ -26,6 +29,6 @@ test('permanent denial, empty album and every failing port silently fall back to
   for (const failing of ['permission','request','latest'] as const) {
     const ports={permission:async()=>({...denied,canAskAgain:true}),request:async()=>granted,latest:async():Promise<string|null>=>'content://recent'};
     ports[failing]=async()=>{throw Error('unavailable');};
-    assert.equal(await readAlbumThumbnail(ports),null);
+    assert.equal(await readAlbumThumbnail(ports, true),null);
   }
 });

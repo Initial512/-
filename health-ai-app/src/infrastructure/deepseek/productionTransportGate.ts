@@ -1,3 +1,10 @@
+/**
+ * 由 metro.config.js 别名注入，勿删：非 native-test 打包时用它替换 transportGate.ts。
+ * 静态引用分析会把它判为孤儿；删掉后生产包会失去 transport 防护（真能发请求）。
+ *
+ * 放行 com.aihealth.mvp.dev 是有意的：dev 变体需要真实调用 DeepSeek 做联调。
+ * transportGate.ts（native-test 与 node 测试用）只放行正式包名，两者不同是设计如此，不要「统一」。
+ */
 import type { FetchLike } from './client.ts';
 
 type NativeIdentityGlobal = typeof globalThis & { __aihealthNativeApplicationId?: string };

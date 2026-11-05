@@ -60,7 +60,9 @@ function bool(v: unknown, path: string): boolean {
 function bounded(v: unknown, path: string, min: number, max: number): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) fail(path, '应为有限数字');
   if (v < min) fail(path, `不能小于 ${min}`);
-  return Math.min(max, v);
+  // 超上界判失败而不是夹到上限：夹出来的数字看似合理但是错的。response_parse 不自动重试，不会多收费。
+  if (v > max) fail(path, `不能大于 ${max}`);
+  return v;
 }
 
 function nutrition(o: Record<string, unknown>, path: string, portion: number) {

@@ -1,9 +1,8 @@
 import { clearAllData, resumeDataClear } from './src/application/clearData.ts';
 import { resolveMealReplacement } from './src/application/replaceMealPhoto.ts';
 import { pendingReplace } from './src/infrastructure/persistence/replacePhotoRepository.ts';
-import { PREVIEW_FEATURES } from './src/config/previewFeatures.ts';
+import { devWeightTrendData, PREVIEW_FEATURES } from './src/config/previewFeatures.ts';
 import { WeightTrendScreen } from './src/features/weight/WeightTrendScreen.tsx';
-import { buildWeightTrendData } from './src/features/preview/mockWeightData.ts';
 import { selectPhotoSource } from './src/features/meals/photoSourceFlow.ts';
 import { photoReviewMode } from './src/features/meals/cameraPolicy.ts';
 import { MealCameraScreen, type CameraAsset, type CameraStage } from './src/features/meals/MealCameraScreen.tsx';
@@ -26,7 +25,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { AppDeps } from './src/application/deps.ts';
 import { runPendingJobs, type RunSummary } from './src/application/jobRunner.ts';
-import { deleteMeal, startupRecovery } from './src/application/keyAndMaintenance.ts';
+import { deferredStartupMaintenance, deleteMeal, recoverOnStartup } from './src/application/keyAndMaintenance.ts';
 import type { KeyStatusKind } from './src/application/keySetup.ts';
 import { appendMealPhoto } from './src/application/appendMealPhoto.ts';
 import { listMealPhotos, pendingAppend, resolveAppend, type MealPhoto } from './src/infrastructure/persistence/appendPhotoRepository.ts';
@@ -34,7 +33,7 @@ import { submitPhoto, type SubmitPhotoInput } from './src/application/submitPhot
 import { PROMPT_VERSION } from './src/infrastructure/deepseek/config.ts';
 import { withKeyGate } from './src/application/keyGate.ts';
 import { createAppDeps } from './src/bootstrap/composition.ts';
-import { isInternalBuild, meRows, runInternalOnly, WAVE1_FEATURES, type MeRow } from './src/app/featureFlags.ts';
+import { isInternalBuild, meRows, runInternalOnly, type MeRow } from './src/app/featureFlags.ts';
 import { BackProvider, createBackRegistry } from './src/app/navigation/BackContext.tsx';
 import { shouldShowWelcome } from './src/app/startup.ts';
 import { createLocalReader, retryLocal } from './src/app/localRecovery.ts';
@@ -47,7 +46,7 @@ import { logger } from './src/infrastructure/logging/logger.ts';
 import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
 import { loadPlanningState, type PlanningState } from './src/infrastructure/persistence/healthRepository.ts';
 import {
-  authorizeJobs, canDiscardForRetake, getKeyPauseReason, countMealPhotos, countMeals, findMealRecord, hasRunnableJobs, queueMealCorrection, setPhotoTaskDescription, setMealType, updateMealDate, type MealListRow,
+  authorizeJobs, inFlightJobSignature, canDiscardForRetake, getKeyPauseReason, countMealPhotos, countMeals, findMealRecord, hasRunnableJobs, queueMealCorrection, setPhotoTaskDescription, setMealType, updateMealDate, type MealListRow,
 } from './src/infrastructure/persistence/mealRepository.ts';
 
 import type { DashboardState } from './src/features/dashboard/dashboardState.ts';
@@ -74,16 +73,13 @@ type Detail = { replacement: Awaited<ReturnType<typeof pendingReplace>>; photos:
 type KeyState = { kind: KeyStatusKind | 'loading' | 'error'; hasKey: boolean | null; pauseReason: string | null };
 
 /**
- * 设置页入口 → 目标页面。未实现的功能显式写 null：以后新增 MeRow 时这里会编译报错，
- * 避免出现「入口能点但没有任何反应」的静默失败。
+ * 设置页入口 → 目标页面。以后新增 MeRow 时这里会编译报错，必须同时给出页面。
+ * internal 走 runInternalOnly，单独处理，所以是 null。
  */
 const ME_ROUTES: Record<MeRow, Route | null> = {
   aiKey: { name: 'aiKey' },
   health: { name: 'health', onboarding: false },
   privacy: { name: 'privacy' },
-  reminders: null,
-  data: null,
-  help: null,
   internal: null,
 };
 
@@ -293,7 +289,8 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         const d = await retryLocal(createAppDeps, () => !cancelled);
         if (cancelled) return;
         const cleared = await resumeDataClear(d);
-        await startupRecovery(d);
+        // 首屏前只做队列依赖的任务恢复；目录遍历、残留回收放到首屏之后。
+        const recovered = await recoverOnStartup(d);
         if (cancelled) return;
         const [planState, count, key] = await retryLocal(() => Promise.all([loadPlanningState(d.db, d.now()).catch(() => null), countMeals(d.db), d.keys.status()]), () => !cancelled);
         if (cancelled) return;
@@ -301,9 +298,10 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         const firstLaunch = cleared || shouldShowWelcome({ planningReadable: !!planState, hasProfile: !!planState?.profile, onboardingSeen: !!planState?.onboardingSeen, mealCount: count, hasKey: key.hasKey });
         dispatch({ type: 'reset', stack: [firstLaunch ? { name: 'welcome' } : { name: 'home' }] });
         setDeps(d);
-        await refresh(d);
-        if (cancelled) return;
+        // 先出页面骨架（首页卡片显示读取中），再填数据；快照不再挡在首屏前。
         setReady(true);
+        void refresh(d);
+        void deferredStartupMaintenance(d).then((m) => logger.info('startup.recovery', { recovered, ...m }));
       } catch (e) {
         if (!cancelled) setInitError(e instanceof Error ? e.message : String(e));
       }
@@ -367,6 +365,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   useEffect(() => {
     if (!deps) return;
     statsDayRef.current ??= computeStatisticsDate(deps.now(), deps.tzOffsetMin());
+    let lastSignature: string | null = null;
     const timer = setInterval(() => {
       if (AppState.currentState !== 'active') return;
       const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
@@ -375,7 +374,14 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         statsDayRef.current = currentDay;
         pulseDay((n) => n + 1);
       }
-      if (currentRoute(navRef.current).name === 'home') void refresh(deps, false, false);
+      if (currentRoute(navRef.current).name !== 'home') return;
+      if (!running) { void refresh(deps, false, false); return; }
+      // 识别中每 2 秒只查一条在途任务指纹；没变就不读快照，也不触发首页重渲染。
+      void inFlightJobSignature(deps.db).then((sig) => {
+        if (sig === lastSignature) return;
+        lastSignature = sig;
+        return refresh(deps, false, false);
+      }).catch(() => undefined);
     }, running ? 2_000 : 30_000);
     return () => clearInterval(timer);
   }, [deps, refresh, running]);
@@ -511,8 +517,9 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         dispatch({ type: 'openSavedMeal', mealId: first.mealId, from: selected.from === 'records' ? 'records' : 'camera' });
       }
       setPending(null);
-      await refresh(deps);
+      // 识别路径不在这里刷新：runQueue 收尾会刷新一次，回到首页时 route 监听也会刷新，两次快照是重复的。
       if (recognize) { setCameraStage('recognizing'); await runQueue(deps, 'submitted'); }
+      else await refresh(deps);
       if (noKey) setCameraStage('saved_no_key');
       else if (selected.from !== 'internal') { setCameraFrom(null); setCameraPhoto(null); }
     } catch (error) {
@@ -538,9 +545,9 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     case 'health':
       screen = <HealthProfileScreen key={`health-${route.onboarding}`} db={deps.db} now={deps.now} newId={deps.newId} onboarding={route.onboarding} initialStep={route.step}
         onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
-    case 'weightTrend': screen = PREVIEW_FEATURES.weightTrend ? <WeightTrendScreen data={buildWeightTrendData(planning)} onBack={pop} /> : homeScreen; break;
+    case 'weightTrend': screen = PREVIEW_FEATURES.weightTrend ? (devWeightTrendData ? <WeightTrendScreen data={devWeightTrendData(planning)} onBack={pop} /> : homeScreen) : homeScreen; break;
     case 'privacy': screen = <PrivacyScreen onBack={pop} />; break;
-    case 'settings': screen = <SettingsScreen rows={meRows(WAVE1_FEATURES, isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
+    case 'settings': screen = <SettingsScreen rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
     case 'me': screen = <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onWeightTrend={PREVIEW_FEATURES.weightTrend ? () => push({name:'weightTrend'}) : undefined} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'aiKey':
       screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
@@ -690,7 +697,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       onCapture={(asset) => acceptPhoto(asset, 'camera', cameraFrom)} onLibrary={() => {void pick('library', cameraFrom, false, cameraMealId.current, cameraRetakeOf.current);}}
       onClose={() => {if (!submissionLock.current) {setCameraFrom(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; cameraRetakeOf.current = undefined; setSubmitMsg(null);}}}
       onCancelReview={() => {setPending(null); setCameraPhoto(null); setSubmitMsg(null); setCameraSource('camera'); setCameraStage('capture');}}
-      onRecognize={() => {void save(1, true);}}
+      onRecognize={() => {void save(1, true);}} onSaveLocal={() => {void save(1, false);}}
       onAiKey={() => {setCameraFrom(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; cameraRetakeOf.current = undefined; push({name:'aiKey'});}} /> : null}
   </BackProvider>;
 }

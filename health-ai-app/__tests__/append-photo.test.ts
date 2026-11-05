@@ -188,8 +188,8 @@ for (const hasOld of [true, false]) for (const description of [null, '用户说�
 test('deletion while append file is being persisted rejects DB association and cleans the newly saved file', async () => {
   const { env, mealId, input } = await setup();
   try {
-    const move = env.deps.files.move;
-    env.deps.files.move = async (from, to) => { await move(from, to); await deleteMeal(env.deps, mealId); };
+    const compress = env.deps.files.compressPhoto;
+    env.deps.files.compressPhoto = async (from, main, thumb) => { await compress(from, main, thumb); await deleteMeal(env.deps, mealId); };
     await assert.rejects(appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'race-delete' }), /记录已删除/);
     assert.deepEqual(await env.deps.files.listPhotos(), []);
     assert.equal((await listMealPhotos(env.deps.db, mealId)).length, 0);

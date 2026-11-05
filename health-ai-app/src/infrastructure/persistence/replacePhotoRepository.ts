@@ -1,5 +1,5 @@
 import { assertEditingAvailable } from '../../application/maintenanceLock.ts';
-import { attributionPolicy, validateAttributionSelection, jsonObject } from '../../domain/meals/foodAttribution.ts';
+import { attributionPolicy, validateAttributionSelection, jsonObject, objectField } from '../../domain/meals/foodAttribution.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { officialPhoto } from './jobFilters.ts';
 import { syncMealStatusFromJobs } from './mealStatusSync.ts';
@@ -19,7 +19,7 @@ export async function validReplaceTarget(tx: SqlExecutor, mealId: string, review
 export async function discardReplacement(tx: SqlExecutor, jobId: string, json: string, now: number): Promise<void> {
   await tx.runAsync("UPDATE job_request_attempts SET outcome='delivery_uncertain',finished_at=? WHERE job_id=? AND outcome='reserved'", [now, jobId]);
   const result = jsonObject(json);
-  result.replace_review.status = 'discarded';
+  result.replace_review = { ...objectField(result.replace_review), status: 'discarded' };
   await tx.runAsync("UPDATE ai_jobs SET state='cancelled',result_json=?,locked_at=NULL,next_attempt_at=NULL,updated_at=? WHERE id=?", [JSON.stringify(result), now, jobId]);
   const job = await tx.getFirstAsync<{ meal_id: string }>('SELECT meal_id FROM ai_jobs WHERE id=?', [jobId]);
   if (job) await syncMealStatusFromJobs(tx, now, [job.meal_id]);

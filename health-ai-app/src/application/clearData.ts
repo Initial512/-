@@ -1,8 +1,16 @@
 import type { AppDeps } from './deps.ts';
 import { withMaintenance, setCleanupPending } from './maintenanceLock.ts';
+import { logger } from '../infrastructure/logging/logger.ts';
 
 export const KEY_SETTING_KEYS = ['deepseek_key_paused_reason'] as const;
 type Progress = { paths_json: string; completed: number };
+/** 清单不是字符串数组时返回 null，调用方按「无可删文件」处理。 */
+function parsePaths(json: string): string[] | null {
+  try {
+    const value: unknown = JSON.parse(json);
+    return Array.isArray(value) && value.every(v => typeof v === 'string') ? value : null;
+  } catch { return null; }
+}
 /**
  * 每删多少个文件写一次剩余清单。
  * 原来每删一张就重写整个数组，N 张照片的总写入约 N²/2 条路径（1000 张 ≈ 20MB 无意义写入）。
@@ -13,7 +21,14 @@ const FILE_BATCH = 25;
 async function finishFiles(deps: AppDeps, progress: Progress): Promise<void> {
   if (progress.completed) { setCleanupPending(false); return; }
   setCleanupPending(true);
-  const remaining: string[] = JSON.parse(progress.paths_json);
+  const remaining = parsePaths(progress.paths_json);
+  if (!remaining) {
+    // 清单损坏不能挡住启动：库已在事务里清空，剩下的文件由启动时的孤儿扫描回收。
+    logger.error('data_clear.manifest_corrupt');
+    await deps.db.runAsync('UPDATE data_clear_progress SET completed=1 WHERE id=1');
+    setCleanupPending(false);
+    return;
+  }
   try {
     while (remaining.length) {
       const batch = remaining.splice(0, FILE_BATCH);

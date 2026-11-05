@@ -4,31 +4,19 @@ import { parseHealthNumber, type HealthInput } from './nutritionPlan.ts';
 export const BODY_METRIC_VERSION = 'bmi-cn-wst428-v1';
 export const DAILY_ACTIVITY_LABELS = { sedentary:'久坐为主', moderate:'经常走动', active:'活动较多', very_active:'高强度体力活动' } as const;
 export const EXERCISE_LABELS = { none: '基本不运动', one_two: '每周 1–2 次', three_four: '每周 3–4 次', five_plus: '每周 5 次及以上' } as const;
+/** 产品只填写年龄；不存生日，也不从生日推算年龄。 */
 export interface ProfileDetails {
-  birthDate: string | null;
   exerciseFrequency: keyof typeof EXERCISE_LABELS | null;
   measuredBodyFatPercent: number | null;
 }
-export const emptyProfileDetails = (): ProfileDetails => ({ birthDate: null, exerciseFrequency: null, measuredBodyFatPercent: null });
-export function localDateKey(time: number): string {
-  const d = new Date(time); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+export const emptyProfileDetails = (): ProfileDetails => ({ exerciseFrequency: null, measuredBodyFatPercent: null });
+/** 只保留声明的字段：旧版本存下的 birthDate 等多余键在读取时丢弃。 */
+export function pickProfileDetails(value: unknown): ProfileDetails | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Partial<Record<keyof ProfileDetails, unknown>>;
+  return { exerciseFrequency: (v.exerciseFrequency ?? null) as ProfileDetails['exerciseFrequency'], measuredBodyFatPercent: (v.measuredBodyFatPercent ?? null) as number | null };
 }
-export function daysInMonth(year: number, month: number): number { return new Date(year, month, 0).getDate(); }
-export function validBirthDate(value: string, today: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > today) return false;
-  const [y,m,d] = value.split('-').map(Number) as [number,number,number];
-  return y >= 1900 && m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y,m);
-}
-/** Local calendar age; a Feb 29 birthday advances on Mar 1 in non-leap years. */
-export function ageOn(birthDate: string, today: string): number | null {
-  if (!validBirthDate(birthDate,today)) return null;
-  return Number(today.slice(0,4))-Number(birthDate.slice(0,4))-(today.slice(5)<birthDate.slice(5)?1:0);
-}
-export function validateProfileDetails(details: ProfileDetails, input: HealthInput, now: number): boolean {
-  if (details.birthDate !== null) {
-    const age=ageOn(details.birthDate,localDateKey(now));
-    if (age === null || age > 120 || input.age !== (age === 0 ? null : age)) return false;
-  }
+export function validateProfileDetails(details: ProfileDetails): boolean {
   if (details.exerciseFrequency !== null && !Object.hasOwn(EXERCISE_LABELS,details.exerciseFrequency)) return false;
   const fat=details.measuredBodyFatPercent;
   return fat === null || (typeof fat==='number' && Number.isFinite(fat) && fat>=0 && fat<=100);
@@ -43,10 +31,9 @@ export function bodyMetrics(input: Pick<HealthInput,'heightCm'|'weightKg'|'age'|
 }
 
 export interface ProfileNumbers { age: string; heightCm: string; weightKg: string; bodyFat: string }
-export function effectiveProfile(input: HealthInput, numbers: ProfileNumbers, birth: string, ageOnly: boolean, now: number): HealthInput {
-  const age=ageOnly ? parseHealthNumber(numbers.age) : birth ? ageOn(birth,localDateKey(now)) : null;
-  // Only a birthday-derived newborn age is missing; explicit zero must reach integer-range validation.
-  return { ...input, age:!ageOnly && age===0?null:age, heightCm:parseHeightInput(numbers.heightCm, input.heightCm), weightKg:parseWeightInput(numbers.weightKg, input.weightKg) };
+export function effectiveProfile(input: HealthInput, numbers: ProfileNumbers): HealthInput {
+  // Explicit zero must reach integer-range validation.
+  return { ...input, age:parseHealthNumber(numbers.age), heightCm:parseHeightInput(numbers.heightCm, input.heightCm), weightKg:parseWeightInput(numbers.weightKg, input.weightKg) };
 }
 
 /** Keep untouched legacy precision; round only a user-supplied height draft. */

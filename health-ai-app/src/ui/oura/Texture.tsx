@@ -3,6 +3,9 @@ import { Animated, Easing, StyleSheet, Text, View, type TextProps } from 'react-
 import Svg, { Circle, Path, Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useMoonlight } from '../moonlight/theme.tsx';
 
+/** 入场计数动画的台阶数：每个数字最多 setState 这么多次。 */
+const COUNT_STEPS = 8;
+
 /** Always render the system fallback while the bundled figure font is loading. */
 export function NumberText({ value, decimals = 0, grouped = false, children, style, ...props }: TextProps & { value: number | null | undefined; decimals?: number; grouped?: boolean }) {
   const { reduceMotion, numberFontLoaded } = useMoonlight();
@@ -10,9 +13,16 @@ export function NumberText({ value, decimals = 0, grouped = false, children, sty
   useEffect(() => {
     if (value == null || reduceMotion) return;
     const progress = new Animated.Value(0);
-    const listener = progress.addListener(({ value: fraction }) => setDisplay(value * fraction));
+    // 只在跨过一个台阶时 setState：原来每帧一次（600ms ≈ 36 次 / 个数字），首页 5 个数字同时入场会占满 JS 线程。
+    let step = -1;
+    const listener = progress.addListener(({ value: fraction }) => {
+      const next = fraction >= 1 ? COUNT_STEPS : Math.floor(fraction * COUNT_STEPS);
+      if (next === step) return;
+      step = next;
+      setDisplay(value * (next / COUNT_STEPS));
+    });
     const animation = Animated.timing(progress, { toValue: 1, duration: 600, easing: Easing.out(Easing.cubic), useNativeDriver: false });
-    animation.start();
+    animation.start(({ finished }) => { if (finished) setDisplay(value); });
     return () => { animation.stop(); progress.removeListener(listener); };
   }, [value, reduceMotion]);
   const format = (n: number) => grouped ? n.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : n.toFixed(decimals);

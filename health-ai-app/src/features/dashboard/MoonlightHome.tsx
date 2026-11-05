@@ -16,6 +16,7 @@ import { calorieOverCopy, mealCalories, nutrientBalance } from '../records/dietP
 
 import { MealPhotoPlaceholder } from '../../ui/oura/MealPhotoPlaceholder.tsx';
 import { MealThumbnail } from '../../ui/oura/MealThumbnail.tsx';
+import { thumbRelativePath } from '../../infrastructure/photos/photoStore.ts';
 
 const ink = colors.text;
 const muted = colors.muted;
@@ -92,7 +93,7 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
             const time = formatClock(meal.capturedAt, meal.tzOffset);
             const note = meal.nutrition && status.kind === 'estimated' ? time : `${time} · ${status.line}`;
             return <Card key={meal.id} onPress={() => onOpenMeal(meal.id)} accessibilityLabel={`查看${index === 0 ? '最近一餐' : '餐食'}，${time}，${status.line}`} style={s.recent}>
-              {meal.photoPath ? <MealThumbnail key={meal.photoPath} uri={toUri(meal.photoPath)} imageStyle={s.thumb} placeholderStyle={s.thumb} accessibilityLabel="最近一餐照片" /> : <MealPhotoPlaceholder style={s.thumb} />}
+              {meal.photoPath ? <MealThumbnail key={meal.photoPath} uri={toUri(thumbRelativePath(meal.photoPath))} fallbackUri={toUri(meal.photoPath)} imageStyle={s.thumb} placeholderStyle={s.thumb} accessibilityLabel="最近一餐照片" /> : <MealPhotoPlaceholder style={s.thumb} />}
               <View style={s.flex}><Text numberOfLines={1} style={s.cardTitle}>{meal.names.length && (status.counted || status.kind === 'needs_rerecognition') ? formatMealTitle(meal.names, ' · ') : '餐食记录'}</Text><Text style={s.cardNote}>{note}</Text></View>
               <Icon name="chevron" color={muted} size={18} />
             </Card>;

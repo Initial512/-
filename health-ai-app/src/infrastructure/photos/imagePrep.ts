@@ -1,5 +1,5 @@
 import { File } from 'expo-file-system';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { ImageManipulator, SaveFormat, type ImageResult } from 'expo-image-manipulator';
 
 import { UPLOAD_JPEG_QUALITY, UPLOAD_MAX_EDGE_PX } from '../deepseek/config.ts';
 
@@ -10,17 +10,28 @@ export interface PreparedImage {
 }
 
 /**
- * 上传前压缩：解码时限制最长边，重新编码为 JPEG。
+ * 解码时限制最长边，重新编码为 JPEG。结果写在缓存目录，由调用方移动或删除。
+ * 原生上下文与图片引用用完立即释放：原生图片内存不等 JS GC，连续处理时峰值不叠加。
+ */
+export async function renderJpeg(fileUri: string, maxEdge: number, compress: number, base64 = false): Promise<ImageResult> {
+  const ctx = ImageManipulator.manipulate(fileUri, { maxWidth: maxEdge, maxHeight: maxEdge });
+  let ref: Awaited<ReturnType<typeof ctx.renderAsync>> | null = null;
+  try {
+    ref = await ctx.renderAsync();
+    return await ref.saveAsync({ format: SaveFormat.JPEG, compress, base64 });
+  } finally {
+    ref?.release();
+    ctx.release();
+  }
+}
+
+/**
+ * 上传前压缩。
  * 重新编码会生成不含原始 EXIF（含 GPS）的新文件；是否完全剥离需在真机上用导出文件核对。
- * 压缩结果只存在于缓存目录与内存，原图保留在私有目录。
+ * 压缩结果只存在于缓存目录与内存。
  */
 export async function prepareImageForUpload(fileUri: string): Promise<PreparedImage> {
-  const ctx = ImageManipulator.manipulate(fileUri, {
-    maxWidth: UPLOAD_MAX_EDGE_PX,
-    maxHeight: UPLOAD_MAX_EDGE_PX,
-  });
-  const ref = await ctx.renderAsync();
-  const saved = await ref.saveAsync({ format: SaveFormat.JPEG, compress: UPLOAD_JPEG_QUALITY, base64: true });
+  const saved = await renderJpeg(fileUri, UPLOAD_MAX_EDGE_PX, UPLOAD_JPEG_QUALITY, true);
   try {
     const tmp = new File(saved.uri);
     if (tmp.exists) tmp.delete();

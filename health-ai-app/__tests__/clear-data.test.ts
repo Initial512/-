@@ -26,7 +26,8 @@ test('clear all data preserves migrations, three SecureStore entries and Key pau
   try {
     const secrets = new Map(env.secrets.dump()); assert.equal(secrets.size, 3);
     const migrations = await env.deps.db.getAllAsync('SELECT * FROM schema_migrations');
-    assert.equal((await env.deps.files.listAllPhotos()).length, 2);
+    // 主图 + 缩略图 + tmp 里的残留原图
+    assert.equal((await env.deps.files.listAllPhotos()).length, 3);
     await clearAllData(env.deps);
     for (const table of tables) assert.deepEqual(await env.deps.db.getAllAsync(`SELECT * FROM ${table}`), [], table);
     assert.deepEqual(await env.deps.db.getAllAsync('SELECT * FROM schema_migrations'), migrations);
@@ -115,8 +116,8 @@ for (const operation of ['queue', 'photo'] as const) test(`clear drains an actua
       env.setResponder(async () => { entered(); await waiting; return okCompletion(VALID_RECOGNITION); });
       inFlight = runPendingJobs(env.deps);
     } else {
-      const move = env.deps.files.move;
-      env.deps.files.move = async (from, to) => { entered(); await waiting; await move(from, to); };
+      const compress = env.deps.files.compressPhoto;
+      env.deps.files.compressPhoto = async (from, main, thumb) => { entered(); await waiting; await compress(from, main, thumb); };
       inFlight = submitPhoto(env.deps, input);
     }
     await started;

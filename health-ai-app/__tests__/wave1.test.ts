@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describeMealStatus, summarizeRecognition, suggestsRetake, type MealStatusInput } from '../src/features/meals/mealStatus.ts';
 import { createBackRegistry, currentRoute, initialNav, navReducer, resolveBack, type NavState } from '../src/app/navigation/stack.ts';
-import { isInternalBuild, meRows, parseInternalFlag, runInternalOnly, WAVE1_FEATURES } from '../src/app/featureFlags.ts';
+import { isInternalBuild, meRows, parseInternalFlag, runInternalOnly } from '../src/app/featureFlags.ts';
 import { addDays, formatClock, formatDayLabel, monthGrid, parseIsoDate, timeSourceLabel, weekOf } from '../src/domain/time/display.ts';
 import { ANDROID_VERSION_CODE, APP_VERSION } from '../src/app/version.ts';
 import { buildRecordRows, pendingRows } from '../src/features/records/recordsModel.ts';
@@ -167,9 +167,8 @@ test('eas.json：development 打开内部版，preview 关闭，其他配置不�
 });
 
 test('Me 页面入口只显示已接入功能；内部诊断单独门控', () => {
-  assert.deepEqual(meRows(WAVE1_FEATURES, false), ['aiKey', 'health', 'privacy']);
-  assert.deepEqual(meRows(WAVE1_FEATURES, true), ['aiKey', 'health', 'privacy', 'internal']);
-  for (const v of Object.values(WAVE1_FEATURES)) assert.equal(v, false);
+  assert.deepEqual(meRows(false), ['aiKey', 'health', 'privacy']);
+  assert.deepEqual(meRows(true), ['aiKey', 'health', 'privacy', 'internal']);
 });
 
 test('时间显示：按记录自己的时区，统计日日期运算', () => {

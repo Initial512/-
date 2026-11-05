@@ -1,7 +1,7 @@
 import { withLocalActivity } from './maintenanceLock.ts';
 import type { AppDeps } from './deps.ts';
 import type { SubmitPhotoInput } from './submitPhoto.ts';
-import { persistPhoto } from '../infrastructure/photos/photoStore.ts';
+import { persistPhoto, removePhotoFiles } from '../infrastructure/photos/photoStore.ts';
 import { APPEND_PREFIX, assertMealCanChangePhotos } from '../infrastructure/persistence/appendPhotoRepository.ts';
 import { officialPhoto } from '../infrastructure/persistence/jobFilters.ts';
 import { PROMPT_VERSION } from '../infrastructure/deepseek/config.ts';
@@ -12,7 +12,7 @@ export function appendMealPhoto(deps: AppDeps, input: SubmitPhotoInput & { mealI
   const key = `${input.mealId}:${input.clientOpId}`;
   const pending = inFlight.get(key);
   if (pending) return pending.then(r => ({ ...r, created: false }));
-  const promise = withLocalActivity(() => save(deps, input)).finally(() => inFlight.delete(key));
+  const promise = withLocalActivity(() => save(deps, input), true).finally(() => inFlight.delete(key));
   inFlight.set(key, promise);
   return promise;
 }
@@ -38,10 +38,10 @@ async function save(deps: AppDeps, input: SubmitPhotoInput & { mealId: string })
         VALUES (?,?,'recognize_photo',?,?,'queued',0,?,?,?,?)`, [jobId, key, input.mealId, photoId, now, PROMPT_VERSION, now, now]);
       result = { created: true, mealId: input.mealId, jobId };
     });
-    if (!result.created) await deps.files.remove(photo.relativePath);
+    if (!result.created) await removePhotoFiles(deps.files, photo.relativePath);
     return result;
   } catch (error) {
-    await deps.files.remove(photo.relativePath).catch(() => undefined);
+    await removePhotoFiles(deps.files, photo.relativePath).catch(() => undefined);
     throw error;
   }
 }

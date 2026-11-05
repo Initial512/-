@@ -4,7 +4,7 @@ import { useReducer } from 'react';
 import { Pressable } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { currentRoute, initialNav, navReducer, resolveBack } from '../../src/app/navigation/stack.ts';
-import { meRows, WAVE1_FEATURES } from '../../src/app/featureFlags.ts';
+import { meRows } from '../../src/app/featureFlags.ts';
 import { APP_VERSION, ANDROID_VERSION_CODE } from '../../src/app/version.ts';
 import { MeScreen } from '../../src/features/me/StaticScreens.tsx';
 import { SettingsScreen } from '../../src/features/me/SettingsScreen.tsx';
@@ -27,7 +27,7 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
     const pop = () => dispatch({ type: 'pop' });
     return <>
       {currentRoute(state).name === 'settings'
-        ? <SettingsScreen rows={meRows(WAVE1_FEATURES, false)} keyStatus="verified" onBack={pop} onOpen={onOpen} />
+        ? <SettingsScreen rows={meRows(false)} keyStatus="verified" onBack={pop} onOpen={onOpen} />
         : <MeScreen now={0} onOpen={onOpen} onSettings={() => dispatch({ type: 'push', route: { name: 'settings' } })} />}
       <Pressable accessibilityRole="button" accessibilityLabel="模拟系统返回" onPress={() => { if (resolveBack(state, false) === 'pop') pop(); }} />
     </>;
@@ -62,11 +62,9 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
 
 test('设置页沿用传入的全部现有设置项，排除档案；内部诊断保留状态与回调', async () => {
   const onOpen = jest.fn();
-  const features = { ...WAVE1_FEATURES, reminders: true, dataPrivacy: true, help: true };
-  await render(<Providers><SettingsScreen rows={meRows(features, true)} keyStatus="paused" onBack={() => {}} onOpen={onOpen} /></Providers>);
+  await render(<Providers><SettingsScreen rows={meRows(true)} keyStatus="paused" onBack={() => {}} onOpen={onOpen} /></Providers>);
   for (const [label, row] of [
-    ['AI 与 Key，已暂停', 'aiKey'], ['提醒与时间规则', 'reminders'], ['数据与隐私', 'data'],
-    ['隐私说明', 'privacy'], ['使用帮助', 'help'], ['内部诊断，内部测试版', 'internal'],
+    ['AI 与 Key，已暂停', 'aiKey'], ['隐私说明', 'privacy'], ['内部诊断，内部测试版', 'internal'],
   ]) {
     await fireEvent.press(screen.getByRole('button', { name: label }));
     expect(onOpen).toHaveBeenLastCalledWith(row);

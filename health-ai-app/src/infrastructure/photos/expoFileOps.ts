@@ -1,7 +1,8 @@
 import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { PHOTO_DIR, PHOTO_TMP_DIR, type FileOps } from './photoStore.ts';
+import { PHOTO_DIR, PHOTO_TMP_DIR, STORED_JPEG_QUALITY, STORED_MAX_EDGE_PX, THUMB_JPEG_QUALITY, THUMB_MAX_EDGE_PX, type FileOps } from './photoStore.ts';
+import { renderJpeg } from './imagePrep.ts';
 import { toHex } from './hex.ts';
 
 function resolve(relativePath: string): File {
@@ -38,6 +39,26 @@ export const expoFileOps: FileOps = {
   async sha256(relativePath) {
     const bytes = await resolve(relativePath).bytes();
     return toHex(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes));
+  },
+  async compressPhoto(fromRelative, mainRelative, thumbRelative) {
+    ensureDir(PHOTO_DIR);
+    const main = resolve(mainRelative);
+    const thumb = resolve(thumbRelative);
+    if (main.exists || thumb.exists) throw new Error('目标照片已存在');
+    const source = resolve(fromRelative).uri;
+    const outputs: File[] = [];
+    try {
+      const big = await renderJpeg(source, STORED_MAX_EDGE_PX, STORED_JPEG_QUALITY);
+      outputs.push(new File(big.uri));
+      // 缩略图从压好的主图再缩：解码 2048 比解码原图省内存。
+      const small = await renderJpeg(big.uri, THUMB_MAX_EDGE_PX, THUMB_JPEG_QUALITY);
+      outputs.push(new File(small.uri));
+      await outputs[0]!.move(main);
+      await outputs[1]!.move(thumb);
+    } catch (e) {
+      for (const f of [...outputs, main, thumb]) { try { if (f.exists) f.delete(); } catch { /* 孤儿扫描兜底 */ } }
+      throw e;
+    }
   },
   async remove(relativePath) {
     const f = resolve(relativePath);

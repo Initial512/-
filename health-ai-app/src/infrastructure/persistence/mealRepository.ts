@@ -1,6 +1,6 @@
 import { assertEditingAvailable } from '../../application/maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
-import { jsonObject } from '../../domain/meals/foodAttribution.ts';
+import { jsonObject, objectField } from '../../domain/meals/foodAttribution.ts';
 import { REPLACE_PREFIX, replaceReview, validReplaceTarget, discardReplacement } from './replacePhotoRepository.ts';
 import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 import { syncMealStatusFromJobs } from './mealStatusSync.ts';
@@ -13,9 +13,15 @@ import { MAX_ATTEMPTS, PROCESSING_LEASE_MS } from '../../domain/jobs/jobPolicy.t
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
 import { computeMealDateEdit, type MealDateEditInput } from '../../domain/time/mealDateEdit.ts';
 import { formatClock } from '../../domain/time/display.ts';
-import { periodOf } from '../../features/records/recordsModel.ts';
+import { periodOf } from '../../domain/meals/period.ts';
 import { APPEND_PREFIX, assertMealCanChangePhotos } from './appendPhotoRepository.ts';
 import type { SqlDatabase } from './sqlDatabase.ts';
+
+/** 追加 / 纠正任务的本次说明存在 result_json.task_description 里。 */
+function taskDescriptionOf(json: string | null): string | null {
+  const value = jsonObject(json).task_description;
+  return typeof value === 'string' ? value : null;
+}
 
 export interface NewMealInput {
   clientOpId: string;
@@ -155,7 +161,7 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
       photoId: row.photo_id,
       relativePath: row.relative_path,
       attempts: row.attempts + 1,
-      userDescription: row.idempotency_key.startsWith(APPEND_PREFIX) || row.idempotency_key.startsWith(REPLACE_PREFIX) ? jsonObject(row.result_json).task_description ?? null : row.user_description,
+      userDescription: row.idempotency_key.startsWith(APPEND_PREFIX) || row.idempotency_key.startsWith(REPLACE_PREFIX) ? taskDescriptionOf(row.result_json) : row.user_description,
       isAppend: row.idempotency_key.startsWith(APPEND_PREFIX),
     };
   });
@@ -366,7 +372,7 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
     }
     const hasNutrition = !recognition.value.unreliable_image && recognition.value.food_items.length > 0;
     const result = { ...jsonObject(row.result_json), ...jsonObject(i.resultJson) };
-    if (isAppend && hasNutrition) result.append_review = { ...result.append_review, status: 'pending', baseRevision: row.meal_revision };
+    if (isAppend && hasNutrition) result.append_review = { ...objectField(result.append_review), status: 'pending', baseRevision: row.meal_revision };
     if (isReplace) result.replace_review = review;
     const resultJson = JSON.stringify(result);
     await txn.runAsync(`UPDATE job_request_attempts SET outcome='succeeded', finished_at=? WHERE job_id=? AND outcome='reserved'`, [i.now, i.jobId]);
@@ -560,9 +566,11 @@ export interface MealListRow {
   consent_key_instance_id?: string | null;
 }
 
-export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<MealListRow[]> {
-  return db.getAllAsync<MealListRow>(
-    `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
+/**
+ * 餐食列表行（MealListRow）的列清单与「首张正式照片」JOIN，listActiveMeals 与 findMealRecord 共用。
+ * 两者只在「取哪一条任务」和 WHERE 上不同，列清单改一处即可。
+ */
+const MEAL_LIST_SELECT = `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
             p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
             j.id AS job_id, j.idempotency_key, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
@@ -572,7 +580,11 @@ export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<Meal
             j.raw_content_excerpt,
             c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
        FROM meals m
-       JOIN meal_photos p ON p.id=(SELECT official.id FROM meal_photos official WHERE official.meal_id=m.id AND official.status!='deleted' AND ${officialPhoto('official')} ORDER BY official.created_at,official.id LIMIT 1)
+       JOIN meal_photos p ON p.id=(SELECT official.id FROM meal_photos official WHERE official.meal_id=m.id AND official.status!='deleted' AND ${officialPhoto('official')} ORDER BY official.created_at,official.id LIMIT 1)`;
+
+export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<MealListRow[]> {
+  return db.getAllAsync<MealListRow>(
+    `${MEAL_LIST_SELECT}
        JOIN ai_jobs j ON j.meal_id = m.id AND j.id = (SELECT latest.id FROM ai_jobs latest WHERE latest.meal_id=m.id AND latest.state!='cancelled' AND NOT ${retiredReplaceJob('latest')} ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL
@@ -585,17 +597,7 @@ export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<Meal
 /** W1-09：打开任意一天的餐食详情时按 id 读这一餐（不受「最近 50 条」限制）。只读。 */
 export async function findMealRecord(db: SqlDatabase, mealId: string): Promise<MealListRow | null> {
   return db.getFirstAsync<MealListRow>(
-    `SELECT m.id AS meal_id, m.client_op_id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
-            p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
-            j.id AS job_id, j.idempotency_key, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
-            j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
-            j.completion_tokens, j.total_tokens, j.latency_ms,
-            ${activeResultJson('m')} AS result_json,
-            ${snapshotFoodsJson('m')} AS snapshot_foods_json,
-            j.raw_content_excerpt,
-            c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
-       FROM meals m
-       JOIN meal_photos p ON p.id=(SELECT official.id FROM meal_photos official WHERE official.meal_id=m.id AND official.status!='deleted' AND ${officialPhoto('official')} ORDER BY official.created_at,official.id LIMIT 1)
+    `${MEAL_LIST_SELECT}
        JOIN ai_jobs j ON j.meal_id = m.id
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL AND m.id = ? AND j.state!='cancelled' AND NOT ${retiredReplaceJob('j')}
@@ -635,6 +637,17 @@ export async function listReferencedPhotoPaths(db: SqlDatabase): Promise<string[
  * 注意：这里无法校验 consent.key_instance_id（读取当前实例要走 Keystore，正是本函数要避免的）。
  * 更换 Key 后旧授权任务会在心跳里多唤醒一次、由 claimNextJob 拒绝后停止，代价可接受。
  */
+/**
+ * 识别中心跳用的轻量指纹：在途任务的条数 + 最新更新时刻。走 state 索引，一条 SQL。
+ * 指纹不变说明首页要显示的内容没变，心跳就不读整份快照、不 setState。
+ * 任务完成会离开在途集合（条数或时刻变化），因此完成那一刻一定会刷新。
+ */
+export async function inFlightJobSignature(db: SqlDatabase): Promise<string> {
+  const r = await db.getFirstAsync<{ n: number; u: number | null }>(
+    `SELECT COUNT(*) AS n, MAX(updated_at) AS u FROM ai_jobs WHERE state IN ('queued','processing','retry_wait')`);
+  return `${r?.n ?? 0}:${r?.u ?? 0}`;
+}
+
 export async function hasRunnableJobs(db: SqlDatabase, now: number): Promise<boolean> {
   const r = await db.getFirstAsync<{ ok: number }>(
     `SELECT 1 AS ok FROM ai_jobs j JOIN meals m ON m.id = j.meal_id

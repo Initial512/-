@@ -4,8 +4,8 @@ import { colors } from '../../ui/oura/index.tsx';
 import { OnboardingPressable, ui } from './OnboardingUI.tsx';
 
 /** Shared measured height lets either label wrap without making the actions unequal. */
-export function TargetConfirmationActions({ onBack, onConfirm, busy, confirmDisabled }: {
-  onBack: () => void; onConfirm: () => void; busy: boolean; confirmDisabled: boolean;
+export function TargetConfirmationActions({ onBack, onConfirm, busy, confirmDisabled = false }: {
+  onBack: () => void; onConfirm: () => void; busy: boolean; confirmDisabled?: boolean;
 }) {
   const { fontScale } = useWindowDimensions();
   const [textHeights, setTextHeights] = useState([0, 0]);

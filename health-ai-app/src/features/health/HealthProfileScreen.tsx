@@ -1,5 +1,5 @@
 import { initialProfileMode, confirmedProfileDestination } from './profileNavigation.ts';
-import { emptyProfileDetails, ageOn, localDateKey, effectiveProfile, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
+import { emptyProfileDetails, effectiveProfile, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { ProfileWizardStep, PROFILE_STEPS } from './ProfileWizardStep.tsx';
 import { OnboardingButton, OnboardingPressable, OnboardingScaffold, ui } from './OnboardingUI.tsx';
 import { NumberText } from '../../ui/oura/Texture.tsx';
@@ -51,9 +51,9 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<StoredPlan | null>(null);
   const fill = useCallback((data: HealthInput, extra: ProfileDetails = emptyProfileDetails(), revision: number|null = null) => {
-    setDraftRevision(revision); setInput({...data,healthScope:'general'}); setDetails({...extra,birthDate:null,measuredBodyFatPercent:null});
-    setNumbers({ age: (extra.birthDate ? ageOn(extra.birthDate,localDateKey(now())) : data.age)?.toString() ?? '', heightCm: data.heightCm?.toString() ?? '', weightKg: data.weightKg?.toString() ?? '', bodyFat: '' });
-  }, [now]);
+    setDraftRevision(revision); setInput({...data,healthScope:'general'}); setDetails({...extra,measuredBodyFatPercent:null});
+    setNumbers({ age: data.age?.toString() ?? '', heightCm: data.heightCm?.toString() ?? '', weightKg: data.weightKg?.toString() ?? '', bodyFat: '' });
+  }, []);
   const reload = useCallback(async () => {
     const data = await loadPlanningState(db, now()); setState(data); fill(data.profile?.input ?? emptyHealthInput(), data.profile?.details, data.profile?.revision ?? null); return data;
   }, [db, now, fill]);
@@ -65,7 +65,8 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
     }).catch(() => { if (active) setMessage('本地档案读取失败，请重试。'); });
     return () => { active = false; };
   }, [db, now, fill, initialStep, onboarding]);
-  // Refresh review timing on resume and while overview stays open; never overwrite an editing form.
+  // Refresh review timing on resume; never overwrite an editing form.
+  // 不再 30 秒轮询：「28 天复核」按天变化，回到前台读一次就够了。
   useEffect(() => {
     if (mode !== 'overview') return;
     let active = true;
@@ -74,9 +75,8 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
       void loadPlanningState(db, now()).then((data) => { if (active) setState(data); })
         .catch(() => { if (active) setMessage('本地档案读取失败，请返回首页后重试。'); });
     };
-    const timer = setInterval(refreshTiming, 30_000);
     const sub = AppState.addEventListener('change', (value) => { if (value === 'active') refreshTiming(); });
-    return () => { active = false; clearInterval(timer); sub.remove(); };
+    return () => { active = false; sub.remove(); };
   }, [db, now, mode]);
   const exit = useCallback(async () => {
     if (saving.current) return;
@@ -101,8 +101,8 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
   };
   const save = async (calculate: boolean) => {
     Keyboard.dismiss();
-    const data = effectiveProfile(input,numbers,'',true,now());
-    const extra:ProfileDetails={...details,birthDate:null,measuredBodyFatPercent:null};
+    const data = effectiveProfile(input,numbers);
+    const extra:ProfileDetails={...details,measuredBodyFatPercent:null};
     const assessment = assessHealth(data); setErrors(assessment.errors);
     if (assessment.kind === 'invalid') { setStep(assessment.errors.age ? 1 : 2); setMessage('请修正标出的输入错误。'); return; }
     if (calculate && assessment.kind !== 'eligible') { setMessage(assessment.reasons.join('\n')); return; }
@@ -117,8 +117,7 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
       }
     });
   };
-  const draftAssessment=assessHealth(effectiveProfile(input,numbers,'',true,now()));
-  const ageChanged=!!state?.profile?.details?.birthDate && ageOn(state.profile.details.birthDate,localDateKey(now()))!==state.profile.input.age;
+  const draftAssessment=assessHealth(effectiveProfile(input,numbers));
   const nextStep=()=>{Keyboard.dismiss();setMessage(null);setErrors({});setStep(Math.min(4,step+1));};
   let estimate: StoredPlanEstimate | null = null;
   if (preview) { try { estimate = estimateFromPlan(preview); } catch { /* Repository rejects corrupt drafts. */ } }
@@ -126,7 +125,7 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
     {step<4?<HealthAction primary label="继续" disabled={busy} onPress={nextStep}/>:
       <HealthAction primary busy={busy} label={draftAssessment.kind === 'eligible' ? '保存并预览参考目标' : '保存档案（暂不生成目标）'} disabled={busy}
         onPress={()=>{void save(draftAssessment.kind==='eligible');}}/>}
-  </View>:mode==='confirm'&&preview?(estimate?<TargetConfirmationActions busy={busy} confirmDisabled={ageChanged}
+  </View>:mode==='confirm'&&preview?(estimate?<TargetConfirmationActions busy={busy}
     onBack={() => { setPreview(null); setStep(4); setMode('edit'); }}
     onConfirm={()=>{void perform(async()=>{await confirmNutritionPlan(db, preview.id, now());await reload();if(confirmedProfileDestination(onboarding) === 'home') await onExit();else {setPreview(null);setMode('overview');}});}}/>:
     <HealthAction label="返回修改资料" disabled={busy} onPress={() => { setPreview(null); setStep(4); setMode('edit'); }} />):undefined;
@@ -148,11 +147,9 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
     {state && mode === 'overview' ? <>
       <View style={s.stack}>
         <ProfileSummary state={state} now={now()} onEdit={(target)=>{setStep(target);setErrors({});setMessage(null);setMode('edit');}}/>
-        {ageChanged?<Text style={muted}>年龄已随生日变化。请编辑并保存资料后重新预览；原目标不会自动覆盖。</Text>:null}
       </View>
     </> : null}
     {mode === 'confirm' && preview ? <>
-      {ageChanged ? <Text accessibilityRole="alert" style={muted}>年龄已随生日变化。请返回修改资料，保存后重新预览；原目标不会自动覆盖。</Text> : null}
       <Panel style={ui.card}>
         {estimate ? <>
           <Text style={{color:orea.muted,fontSize:13}}>每日目标</Text>

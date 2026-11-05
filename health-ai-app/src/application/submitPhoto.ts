@@ -7,7 +7,7 @@ import { withLocalActivity } from './maintenanceLock.ts';
 import { PROMPT_VERSION } from '../infrastructure/deepseek/config.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
 import { createMealWithPhotoAndJob } from '../infrastructure/persistence/mealRepository.ts';
-import { persistPhoto } from '../infrastructure/photos/photoStore.ts';
+import { persistPhoto, removePhotoFiles } from '../infrastructure/photos/photoStore.ts';
 import { computeStatisticsDate } from '../domain/time/statisticsDate.ts';
 import type { AppDeps } from './deps.ts';
 
@@ -34,7 +34,7 @@ export function submitPhoto(deps: AppDeps, input: SubmitPhotoInput): Promise<Sub
   // 第一道防线：同一进程内并发连点直接复用同一 Promise
   const pending = inFlight.get(input.clientOpId);
   if (pending) return pending.then((r) => ({ ...r, created: false }));
-  const p = withLocalActivity(() => doSubmit(deps, input)).finally(() => inFlight.delete(input.clientOpId));
+  const p = withLocalActivity(() => doSubmit(deps, input), true).finally(() => inFlight.delete(input.clientOpId));
   inFlight.set(input.clientOpId, p);
   return p;
 }
@@ -77,7 +77,7 @@ async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitP
       consent: instance ? { keyInstanceId: instance, source: 'new_photo', allowedRequests: 3 } : undefined,
     });
     if (!res.created) {
-      await deps.files.remove(persisted.relativePath);
+      await removePhotoFiles(deps.files, persisted.relativePath);
       logger.info('submit.duplicate_ignored', { mealId: res.mealId });
     } else {
       logger.info('submit.created', { mealId: res.mealId, bytes: persisted.byteSize });
@@ -85,7 +85,7 @@ async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitP
     return res;
   } catch (e) {
     // 数据库失败：删除刚落盘的文件，避免孤儿
-    await deps.files.remove(persisted.relativePath).catch(() => undefined);
+    await removePhotoFiles(deps.files, persisted.relativePath).catch(() => undefined);
     logger.error('submit.db_failed', { message: e instanceof Error ? e.message : 'unknown' });
     throw e;
   }

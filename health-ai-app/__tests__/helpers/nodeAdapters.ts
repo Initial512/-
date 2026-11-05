@@ -64,6 +64,15 @@ export function nodeFileOps(root: string): FileOps {
       await mkdir(dirname(abs(rel)), { recursive: true });
       await copyFile(sourceUri, abs(rel));
     },
+    async compressPhoto(from, main, thumb) {
+      // 测试里不做真实图像处理：两份都复制原文件，只验证路径、清理与引用。
+      for (const to of [main, thumb]) {
+        try { await stat(abs(to)); throw new Error('目标照片已存在'); } catch (e) { if (e instanceof Error && e.message === '目标照片已存在') throw e; }
+      }
+      await mkdir(dirname(abs(main)), { recursive: true });
+      await copyFile(abs(from), abs(main));
+      await copyFile(abs(from), abs(thumb));
+    },
     async move(from, to) {
       await mkdir(dirname(abs(to)), { recursive: true });
       await rename(abs(from), abs(to));

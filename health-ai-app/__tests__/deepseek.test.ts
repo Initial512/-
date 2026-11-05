@@ -165,15 +165,18 @@ describe('识别结果解析（不可信输入校验）', () => {
       result.value.food_items[0]?.fat_g, result.value.food_items[0]?.carbs_g], [null, null, null, null]);
   });
 
-  test('营养字段不完整拒绝；过高热量与宏量值按份量上限钳制', () => {
+  test('营养字段不完整拒绝；单项超上界判失败，宏量总和超份量按比例缩放', () => {
     const mutate = (fn: (o: Record<string, unknown>) => void) => {
       const o = JSON.parse(VALID_RECOGNITION) as Record<string, unknown>;
       fn(o); return JSON.stringify(o);
     };
     const foods = (o: Record<string, unknown>) => (o.food_items as Record<string, unknown>[])[0]!;
     assert.equal(parseFoodRecognition(mutate(o => { delete foods(o).fat_g; })).ok, false);
+    // 热量超过「份量 × 12 kcal/g」：不再静默夹到上限，整份结果判为无法可靠解析。
+    assert.equal(parseFoodRecognition(mutate(o => { foods(o).kcal = 99999; })).ok, false);
+    assert.equal(parseFoodRecognition(mutate(o => { foods(o).protein_g = 99999; })).ok, false);
     const result = parseFoodRecognition(mutate(o => {
-      const item = foods(o); item.kcal = 99999; item.protein_g = 100; item.fat_g = 100; item.carbs_g = 100;
+      const item = foods(o); item.kcal = 1800; item.protein_g = 100; item.fat_g = 100; item.carbs_g = 100;
     }));
     assert.equal(result.ok, true);
     if (result.ok) {

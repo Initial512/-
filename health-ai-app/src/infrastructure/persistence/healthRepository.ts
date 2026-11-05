@@ -1,5 +1,5 @@
 import { assertEditingAvailable } from '../../application/maintenanceLock.ts';
-import { emptyProfileDetails, validateProfileDetails, localDateKey, ageOn, BODY_METRIC_VERSION, type ProfileDetails } from '../../domain/health/profileDetails.ts';
+import { emptyProfileDetails, pickProfileDetails, validateProfileDetails, BODY_METRIC_VERSION, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { assessHealth, emptyHealthInput, LEGACY_METHOD_VERSION_V1, METHOD_VERSION, reviewStatus, type HealthInput, type LegacyPlanEstimateV1, type StoredPlanEstimate } from '../../domain/health/nutritionPlan.ts';
 import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
 
@@ -32,9 +32,9 @@ async function readProfile(tx: SqlExecutor): Promise<HealthProfile | null> {
   if (extra) {
     try {
       const saved = JSON.parse(extra.value);
-      if (saved.profileRevision === row.revision && validateProfileDetails({ ...saved.details, birthDate: null }, input, row.updated_at) &&
-          (saved.details.birthDate === null || ageOn(saved.details.birthDate, saved.ageAsOfDate ?? localDateKey(row.updated_at)) === (input.age ?? 0))) details = saved.details;
-    } catch { /* Invalid supplemental metadata is not used to fabricate a birthday or body metric. */ }
+      const picked = pickProfileDetails(saved?.details);
+      if (saved.profileRevision === row.revision && picked && validateProfileDetails(picked)) details = picked;
+    } catch { /* Invalid supplemental metadata is not used to fabricate a body metric. */ }
   }
   return { revision: row.revision, input, eligibility: row.eligibility_status, updatedAt: row.updated_at, details };
 }
@@ -70,9 +70,9 @@ export async function saveHealthProfile(db: SqlDatabase, input: HealthInput, exp
   safeTime(now);
   // Store only the declared fields, never arbitrary caller payloads.
   const clean = Object.fromEntries(Object.keys(emptyHealthInput()).map((k) => [k, input[k as keyof HealthInput]])) as unknown as HealthInput;
-  const extra: ProfileDetails | undefined = details ? { birthDate: details.birthDate, exerciseFrequency: details.exerciseFrequency, measuredBodyFatPercent: details.measuredBodyFatPercent } : undefined;
+  const extra: ProfileDetails | undefined = details ? { exerciseFrequency: details.exerciseFrequency, measuredBodyFatPercent: details.measuredBodyFatPercent } : undefined;
   const assessment = assessHealth(clean);
-  if (assessment.kind === 'invalid' || (extra && !validateProfileDetails(extra, clean, now))) throw new PlanningError('invalid');
+  if (assessment.kind === 'invalid' || (extra && !validateProfileDetails(extra))) throw new PlanningError('invalid');
   let saved!: HealthProfile;
   await db.transaction(async (tx) => {
     const old = await readProfile(tx);
@@ -86,9 +86,9 @@ export async function saveHealthProfile(db: SqlDatabase, input: HealthInput, exp
     [revision, json, assessment.kind, now]);
     await tx.runAsync("INSERT INTO app_settings(key,value) VALUES('health_onboarding_seen','1') ON CONFLICT(key) DO UPDATE SET value='1'");
     const nextDetails = extra ?? old?.details ?? emptyProfileDetails();
-    if (!validateProfileDetails(nextDetails, clean, now)) throw new PlanningError('invalid');
+    if (!validateProfileDetails(nextDetails)) throw new PlanningError('invalid');
     await tx.runAsync("INSERT INTO app_settings(key,value) VALUES('health_profile_details_v1',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-      [JSON.stringify({ profileRevision: revision, details: nextDetails, ageAsOfDate: localDateKey(now), bodyMetricVersion: BODY_METRIC_VERSION })]);
+      [JSON.stringify({ profileRevision: revision, details: nextDetails, bodyMetricVersion: BODY_METRIC_VERSION })]);
     saved = { revision, input: clean, eligibility: assessment.kind, updatedAt: now, details: nextDetails };
   });
   return saved;
@@ -127,7 +127,6 @@ export async function prepareNutritionPlan(db: SqlDatabase, id: string, revision
     if (existing) { result = existing; return; }
     const profile = await readProfile(tx);
     if (!profile || profile.revision !== revision) throw new PlanningError('stale');
-    if (profile.details?.birthDate && ageOn(profile.details.birthDate, localDateKey(now)) !== (profile.input.age ?? 0)) throw new PlanningError('stale');
     if (now < profile.updatedAt) throw new PlanningError('clock');
     const assessment = assessHealth(profile.input);
     if (assessment.kind !== 'eligible') throw new PlanningError(assessment.kind);
@@ -155,7 +154,6 @@ export async function confirmNutritionPlan(db: SqlDatabase, id: string, now: num
     if (draft.confirmed_at !== null) { result = draft; return; }
     const profile = await readProfile(tx);
     if (!profile || profile.revision !== draft.profile_revision || profile.eligibility !== 'eligible') throw new PlanningError('stale');
-    if (profile.details?.birthDate && ageOn(profile.details.birthDate, localDateKey(now)) !== (profile.input.age ?? 0)) throw new PlanningError('stale');
     if (JSON.stringify(profile.input) !== draft.input_json) throw new PlanningError('stale');
     estimateFromPlan(draft);
     const previous = await latestPlan(tx);
@@ -169,8 +167,9 @@ export async function confirmNutritionPlan(db: SqlDatabase, id: string, now: num
 }
 
 /**
- * 只读：日期下限的来源时间（UTC 毫秒）。计划表三列各取 MIN（SQLite MIN 忽略 NULL，因此等价于取最早计划里非空的最早值），
- * 加上健康档案 updated_at。没有数据时返回空数组。不写库、不依赖 schema 变更。
+ * 只读：日期下限的来源时间（UTC 毫秒）。计划表三列各自取 MIN（列级最小，可能来自不同的计划行；SQLite MIN 忽略 NULL），
+ * 加上健康档案 updated_at。调用方 selectableMinDate 只取这些时间里最早的一个，所以列级取最小与逐行取最小结果相同。
+ * 若以后要按「同一份计划」的时间做判断，需要改成逐行查询。没有数据时返回空数组。不写库、不依赖 schema 变更。
  */
 export async function loadDateFloorSources(db: SqlDatabase): Promise<number[]> {
   const plan = await db.getFirstAsync<{ created_at: number | null; confirmed_at: number | null; effective_at: number | null }>(

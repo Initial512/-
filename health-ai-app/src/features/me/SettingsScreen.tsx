@@ -33,9 +33,9 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onClearData }:
     finally { clearLock.current = false; setClearing(false); }
   };
   const inset = useSafeAreaInsets();
-  const label: Record<MeRow, string> = { aiKey: 'AI 与 Key', health: '健康档案与目标', reminders: '提醒与时间规则', data: '数据与隐私', privacy: '隐私说明', help: '使用帮助', internal: '内部诊断' };
+  const label: Record<MeRow, string> = { aiKey: 'AI 与 Key', health: '健康档案与目标', privacy: '隐私说明', internal: '内部诊断' };
   const settingsRows = rows.filter((row) => row !== 'health');
-  const icon = { aiKey: 'key', health: 'person', reminders: 'calendar', data: 'shield', privacy: 'document', help: 'details', internal: 'settings' } as const;
+  const icon = { aiKey: 'key', health: 'person', privacy: 'document', internal: 'settings' } as const;
   return <View style={{flex: 1, backgroundColor: colors.background, paddingTop: inset.top}}>
     <BackgroundWash />
     <View accessibilityElementsHidden={confirmClear} importantForAccessibility={confirmClear ? 'no-hide-descendants' : 'auto'} style={s.header}>
@@ -46,7 +46,7 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onClearData }:
         <Card style={{paddingHorizontal: 20}}>
           {settingsRows.map((r, i) => <Pressable key={r} accessibilityRole="button" accessibilityLabel={[label[r], r === 'aiKey' ? KEY_STATUS_TEXT[keyStatus] : r === 'internal' ? '内部测试版' : null].filter(Boolean).join('，')} onPress={() => onOpen(r)}
             style={({pressed}) => [s.settingRow, {opacity: pressed ? 0.55 : 1}]}>
-            <View style={s.settingIcon}><Icon name={icon[r]} color={r === 'aiKey' ? colors.blue : r === 'data' || r === 'privacy' ? colors.sage : colors.lavender} size={20} /></View>
+            <View style={s.settingIcon}><Icon name={icon[r]} color={r === 'aiKey' ? colors.blue : r === 'privacy' ? colors.sage : colors.lavender} size={20} /></View>
             <Text style={s.settingLabel}>{label[r]}</Text>
             {r === 'aiKey' || r === 'internal' ? <Text style={s.settingValue}>{r === 'aiKey' ? KEY_STATUS_TEXT[keyStatus] : '内部测试版'}</Text> : null}
             <Icon name="chevron" color={colors.subtle} size={18} />

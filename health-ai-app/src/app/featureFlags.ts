@@ -22,26 +22,12 @@ export function runInternalOnly<T>(internal: boolean, action: () => T, onBlocked
   return action();
 }
 
-/** 第一波里各功能是否真实可用。上线一个功能时只改这里，并补对应测试。 */
-export interface FeatureAvailability {
-  reminders: boolean;      // M4（第 5 波）
-  dataPrivacy: boolean;    // M6 / M7（第 6 波）
-  help: boolean;           // 使用帮助（P1）
-}
+/**
+ * 设置页入口。只列出已有页面的功能：提醒（M4）、数据与隐私（M6/M7）、使用帮助上线时，
+ * 先实现页面，再在这里和 App.tsx 的 ME_ROUTES 各加一项（漏加 ME_ROUTES 会编译报错）。
+ */
+export type MeRow = 'aiKey' | 'health' | 'privacy' | 'internal';
 
-export const WAVE1_FEATURES: FeatureAvailability = Object.freeze({
-  reminders: false, dataPrivacy: false, help: false,
-});
-
-export type MeRow = 'aiKey' | 'health' | 'reminders' | 'data' | 'privacy' | 'help' | 'internal';
-
-export function meRows(f: FeatureAvailability, internal: boolean): MeRow[] {
-  return [
-    'aiKey', 'health',
-    ...(f.reminders ? ['reminders' as const] : []),
-    ...(f.dataPrivacy ? ['data' as const] : []),
-    'privacy',
-    ...(f.help ? ['help' as const] : []),
-    ...(internal ? ['internal' as const] : []),
-  ];
+export function meRows(internal: boolean): MeRow[] {
+  return ['aiKey', 'health', 'privacy', ...(internal ? ['internal' as const] : [])];
 }

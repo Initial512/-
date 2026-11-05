@@ -15,14 +15,25 @@ import { cameraPermissionState } from './cameraPolicy.ts';
 import { getCameraFrameLayout } from './cameraLayout.ts';
 
 
+const albumPorts = {
+  permission: () => MediaLibrary.getPermissionsAsync(false, ['photo']),
+  request: () => MediaLibrary.requestPermissionsAsync(false, ['photo']),
+  latest: async () => {
+    const assets = await new MediaLibrary.Query().eq(MediaLibrary.AssetField.MEDIA_TYPE, MediaLibrary.MediaType.IMAGE)
+      .orderBy({key: MediaLibrary.AssetField.CREATION_TIME, ascending: false}).limit(1).exe();
+    return assets[0] ? assets[0].getUri() : null;
+  },
+};
+
 export type CameraAsset = {uri: string; width?: number; height?: number};
 export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing' | 'saved_no_key';
 
 /** Production camera shell. Camera/network/storage are provided by the existing application flow. */
-export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, uri, stage, hasKey, verified, message, source, onCapture, onLibrary, onClose, onCancelReview, onRecognize, onAiKey }: {
+export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, uri, stage, hasKey, verified, message, source, onCapture, onLibrary, onClose, onCancelReview, onRecognize, onSaveLocal, onAiKey }: {
   appendMode?: boolean; backfilledAt?: string; /** 重新拍摄时新记录将沿用的「原日期 原餐次」。 */ retakeTo?: string;
   uri: string | null; stage: CameraStage; hasKey: boolean | null; verified: boolean; message: string | null; source: 'camera' | 'library';
-  onCapture: (asset: CameraAsset) => void; onLibrary: () => void; onClose: () => void; onCancelReview: () => void; onRecognize: () => void; onAiKey: () => void;
+  onCapture: (asset: CameraAsset) => void; onLibrary: () => void; onClose: () => void; onCancelReview: () => void; onRecognize: () => void;
+  /** Key 未验证 / 已暂停 / 状态不可用时，只把照片存进本机，不建费用授权。 */ onSaveLocal?: () => void; onAiKey: () => void;
 }) {
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [cameraReady, setCameraReady] = useState(false);
@@ -33,22 +44,25 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
   const [cameraRequestSettled, setCameraRequestSettled] = useState(false);
   const [albumUri, setAlbumUri] = useState<string | null>(null);
   const albumRequest = useRef<Promise<string | null> | null>(null);
+  const albumAsked = useRef(false);
   const state = cameraPermissionState(permission);
+  // 进相机页只读已有的相册权限，不弹窗：此刻用户只想拍照。
   useEffect(() => {
     if (Platform.OS === 'web' || (!uri && (state === 'loading' || state === 'request') && !cameraRequestSettled)) return;
     let active = true;
-    albumRequest.current ??= readAlbumThumbnail({
-      permission: () => MediaLibrary.getPermissionsAsync(false, ['photo']),
-      request: () => MediaLibrary.requestPermissionsAsync(false, ['photo']),
-      latest: async () => {
-        const assets = await new MediaLibrary.Query().eq(MediaLibrary.AssetField.MEDIA_TYPE, MediaLibrary.MediaType.IMAGE)
-          .orderBy({key: MediaLibrary.AssetField.CREATION_TIME, ascending: false}).limit(1).exe();
-        return assets[0] ? assets[0].getUri() : null;
-      },
-    });
+    albumRequest.current ??= readAlbumThumbnail(albumPorts);
     void albumRequest.current.then(uri => {if (active) setAlbumUri(uri);});
     return () => {active = false;};
   }, [state, cameraRequestSettled, uri]);
+  /** 用户点相册按钮时才申请相册权限（每次进入相机页最多一次），之后照常打开系统选图。 */
+  const openLibrary = async () => {
+    if (Platform.OS !== 'web' && !albumUri && !albumAsked.current) {
+      albumAsked.current = true;
+      const latest = await readAlbumThumbnail(albumPorts, true);
+      if (mounted.current) setAlbumUri(latest);
+    }
+    onLibrary();
+  };
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const camera = useRef<CameraView>(null);
   const requested = useRef(false);
@@ -71,7 +85,7 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
   return <Modal visible animationType="slide" onRequestClose={close} statusBarTranslucent>
     <StatusBar style="light" />
     <CameraPresentation albumUri={albumUri} uri={uri} stage={stage} message={message} unavailable={!uri && unavailable} permissionLoading={state === 'loading' && !cameraError} cameraError={cameraError} onRetry={() => { setCameraReady(false); setCameraError(false); setCameraAttempt(n => n + 1); }}
-      interactionBusy={capturing} onClose={close} onLibrary={() => {if (!busy) onLibrary();}} onTake={() => {void take();}} shutterDisabled={!cameraReady || capturing}
+      interactionBusy={capturing} onClose={close} onLibrary={() => {if (!busy) void openLibrary();}} onTake={() => {void take();}} shutterDisabled={!cameraReady || capturing}
       torch={torch} onTorch={() => setTorch(v => !v)} onSettings={() => { void Linking.openSettings(); }}
       camera={!uri && !unavailable && foreground ? <CameraView key={cameraAttempt} ref={camera} style={StyleSheet.absoluteFill} facing="back" mode="picture" enableTorch={torch} onCameraReady={() => setCameraReady(true)} onMountError={() => setCameraError(true)} /> : null}
     />
@@ -79,7 +93,8 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
       {backfilledAt ? <Text style={s.note}>时间已按你选择的 {backfilledAt} 记录。</Text> : retakeTo && source === 'library' ? <Text style={s.note}>将记录到 {retakeTo}。</Text> : source === 'library' && !appendMode ? <Text style={s.note}>时间按导入这一刻记录，可能是导入时间。</Text> : null}
       <Text style={s.note}>{appendMode ? '照片保存到原来这一餐；只发送新添加的照片，保存后需单独确认费用。' : hasKey === null ? 'AI 状态不可用；照片未发送，之后需单独确认。' : !verified ? '当前 Key 未验证或识别已暂停；照片未发送。' : '发送这张照片给 DeepSeek；首次请求可能收费，最多自动重试两次，每次都可能收费。'}</Text>
       {message ? <Text accessibilityRole="alert" style={s.note}>{message}</Text> : null}
-      {appendMode || verified ? <PillButton variant="primary" label={appendMode ? "保存照片" : "同意并识别"} onPress={onRecognize} /> : null}
+      {appendMode || verified ? <PillButton variant="primary" label={appendMode ? "保存照片" : "同意并识别"} onPress={onRecognize} />
+        : onSaveLocal ? <PillButton variant="primary" label="只存本机" onPress={onSaveLocal} /> : null}
       <PillButton variant="text" label="取消" onPress={onCancelReview} />
     </Sheet> : null}
     <NoKeySheet visible={stage === 'saved_no_key'} onAiKey={onAiKey} onKeep={onClose} />

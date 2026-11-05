@@ -2,15 +2,21 @@ import { useState } from 'react';
 import { Image, type ImageStyle, type StyleProp, type ViewStyle } from 'react-native';
 import { MealPhotoPlaceholder } from './MealPhotoPlaceholder.tsx';
 
-/** Meal photo thumbnail shared by Home and Records, with the existing local placeholder on load failure. */
-export function MealThumbnail({ uri, imageStyle, placeholderStyle, accessibilityLabel }: {
+/**
+ * Meal photo thumbnail shared by Home and Records.
+ * 先读列表缩略图；旧版本照片没有缩略图时回退到主图，主图也读不到才显示占位。
+ */
+export function MealThumbnail({ uri, fallbackUri, imageStyle, placeholderStyle, accessibilityLabel }: {
   uri: string;
+  fallbackUri?: string;
   imageStyle: StyleProp<ImageStyle>;
   placeholderStyle?: StyleProp<ViewStyle>;
   accessibilityLabel: string;
 }) {
-  const [failed, setFailed] = useState(false);
-  return failed
+  const sources = fallbackUri && fallbackUri !== uri ? [uri, fallbackUri] : [uri];
+  const [attempt, setAttempt] = useState(0);
+  const current = sources[attempt];
+  return current === undefined
     ? <MealPhotoPlaceholder style={placeholderStyle} />
-    : <Image source={{ uri }} style={imageStyle} onError={() => setFailed(true)} accessibilityLabel={accessibilityLabel} />;
+    : <Image key={current} source={{ uri: current }} style={imageStyle} onError={() => setAttempt(n => n + 1)} accessibilityLabel={accessibilityLabel} />;
 }

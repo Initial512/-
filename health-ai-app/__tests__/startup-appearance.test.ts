@@ -42,6 +42,18 @@ test('resolved Android day/night splash matches startup while iOS and launcher i
   assert.equal(config.plugins[0], './plugins/withAndroidStartupTheme.cjs');
 });
 
+test('build-size plugin disables GIF everywhere and limits only preview APKs to arm64-v8a', () => {
+  const { applyBuildSize } = require('../plugins/withAndroidBuildSize.cjs');
+  const base = () => [{ type: 'property', key: 'reactNativeArchitectures', value: 'armeabi-v7a,arm64-v8a,x86,x86_64' }, { type: 'property', key: 'expo.gif.enabled', value: 'true' }];
+  const value = (props: { key: string; value: string }[], key: string) => props.find(p => p.key === key)?.value;
+  const preview = applyBuildSize(base(), { preview: true });
+  assert.equal(value(preview, 'reactNativeArchitectures'), 'arm64-v8a');
+  assert.equal(value(preview, 'expo.gif.enabled'), 'false');
+  const dev = applyBuildSize(base(), { preview: false });
+  assert.equal(value(dev, 'reactNativeArchitectures'), 'armeabi-v7a,arm64-v8a,x86,x86_64');
+  assert.equal(value(dev, 'expo.gif.enabled'), 'false');
+});
+
 test('real Expo splash mod chain preserves the final launch theme overrides', async () => {
   const { withPlugins } = require('expo/config-plugins');
   const resolved = configure({ config: structuredClone(app) });

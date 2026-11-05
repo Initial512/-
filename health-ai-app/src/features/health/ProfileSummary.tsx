@@ -2,7 +2,7 @@ import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { formatWeightKg } from '../../domain/health/bodyMeasurement.ts';
 import { Pressable, Text, View } from 'react-native';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
-import { ageOn, bodyMetrics, localDateKey, DAILY_ACTIVITY_LABELS } from '../../domain/health/profileDetails.ts';
+import { bodyMetrics, DAILY_ACTIVITY_LABELS } from '../../domain/health/profileDetails.ts';
 import { Surface } from '../../ui/moonlight/Surface.tsx';
 import { PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
@@ -10,7 +10,7 @@ import { Card, colors } from '../../ui/oura/index.tsx';
 
 export function ProfileSummary({state,now,onEdit,onWeightTrend,onView,variant='moonlight'}: {state:PlanningState|null;now:number;onEdit:(step:number)=>void;onWeightTrend?:()=>void;onView?:()=>void;variant?:'moonlight'|'oura'}) {
   const {numberFontLoaded}=useMoonlight();const t=useTextStyles();const saved=state?.profile?.input;
-  const age=state?.profile?.details?.birthDate?ageOn(state.profile.details.birthDate,localDateKey(now)):saved?.age??null;
+  const age=saved?.age??null;
   const metrics=saved?bodyMetrics({...saved,age}):null;
   const rows=[['年龄',age===null?'待补充':`${age} 岁`,1],['身高',saved?.heightCm===null||saved?.heightCm===undefined?'待补充':`${Math.round(saved.heightCm)} cm`,2],
     ['体重',saved?.weightKg===null||saved?.weightKg===undefined?'待补充':`${formatWeightKg(saved.weightKg)} kg`,2],['BMI（中国标准）',metrics?`${metrics.bmi.toFixed(1)} · ${metrics.category}`:'暂不评估',2],

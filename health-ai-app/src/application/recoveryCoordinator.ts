@@ -29,7 +29,8 @@ export function createRecoveryCoordinator(db: SqlDatabase, read: () => Promise<F
           const normalRecovery = trigger === 'app_resume' && (!current.native || (!!prior?.native &&
             prior.native.processId === current.native.processId && current.native.resumeSequence > (prior.blockedResume ?? prior.native.resumeSequence)));
           allowed = same && (!prior?.blocked || normalRecovery);
-          await tx.runAsync('INSERT INTO app_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+          // 内容不变时不写：每轮队列都会走到这里，无条件 UPSERT 会产生无意义的写事务。
+          await tx.runAsync('INSERT INTO app_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE value IS NOT excluded.value',
             [SETTING, JSON.stringify({ scale: current.scale, blocked: !allowed, native: current.native, blockedResume: allowed ? undefined : (!same ? current.native?.resumeSequence : prior?.blockedResume ?? prior?.native?.resumeSequence) })]);
         });
         if (!allowed) return null;

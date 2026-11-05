@@ -48,14 +48,18 @@ export interface ApiKeyStore {
 }
 
 export function createApiKeyStore(storage: SecretStorage, newInstance: () => string = () => globalThis.crypto.randomUUID()): ApiKeyStore {
-  async function verifiedInstance(): Promise<string | null> {
+  /** 一次读出实例与验证时刻；verifiedAt 复用同一次读取，不再重读验证标记。 */
+  async function readVerified(): Promise<{ instance: string; at: number } | null> {
     const [key, instance, verified] = await Promise.all([
       storage.getItemAsync(API_KEY_STORAGE_KEY), storage.getItemAsync(API_KEY_INSTANCE_STORAGE_KEY),
       storage.getItemAsync(API_KEY_VERIFIED_STORAGE_KEY),
     ]);
     if (!key || !instance || instance === 'pending' || !verified?.startsWith(`${instance}:`)) return null;
-    const timestamp = Number(verified.slice(instance.length + 1));
-    return Number.isFinite(timestamp) && timestamp > 0 ? instance : null;
+    const at = Number(verified.slice(instance.length + 1));
+    return Number.isFinite(at) && at > 0 ? { instance, at } : null;
+  }
+  async function verifiedInstance(): Promise<string | null> {
+    return (await readVerified())?.instance ?? null;
   }
   return {
     async save(input) {
@@ -97,11 +101,7 @@ export function createApiKeyStore(storage: SecretStorage, newInstance: () => str
       await storage.setItemAsync(API_KEY_VERIFIED_STORAGE_KEY, `${instance}:${Math.trunc(at)}`);
     },
     async verifiedAt() {
-      const instance = await verifiedInstance();
-      if (!instance) return null;
-      const stored = await storage.getItemAsync(API_KEY_VERIFIED_STORAGE_KEY);
-      const v = Number(stored?.slice(instance.length + 1));
-      return Number.isFinite(v) && v > 0 ? v : null;
+      return (await readVerified())?.at ?? null;
     },
     verifiedInstance,
   };

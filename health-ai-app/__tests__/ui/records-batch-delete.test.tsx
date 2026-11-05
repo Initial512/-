@@ -105,9 +105,19 @@ describe('RecordsScreen long-press multi-select', () => {
     expect(screen.getByText('删除选中的 2 条饮食记录？')).toBeTruthy();
     expect(screen.queryByText(/将删除 2 条记录/)).toBeNull();
     expect(screen.queryByText(/删除后不能撤销/)).toBeNull();
+    expect(screen.queryByText(/可能已收费/)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: '保留' }));
     expect(onDeleteMeals).not.toHaveBeenCalled();
     expect(screen.getByText('已选 2 条')).toBeTruthy();
+  });
+
+  test('a selection that includes an in-flight meal adds one billing line', async () => {
+    const { ui } = setup({ data: [base, { ...meals[1]!, status: 'processing', jobState: 'processing', nutrition: null }] });
+    await render(ui());
+    await fireEvent(row('12:00'), 'longPress');
+    await fireEvent.press(row('12:10'));
+    await fireEvent.press(screen.getByRole('button', { name: '删除' }));
+    expect(screen.getByText('有记录正在识别，可能已收费。')).toBeTruthy();
   });
 
   test('confirming deletes only the selected ids, shows busy state, then exits multi-select', async () => {

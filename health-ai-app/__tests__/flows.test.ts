@@ -9,6 +9,7 @@ import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { deleteMeal, saveApiKey, scanForKeyLeak, startupRecovery } from '../src/application/keyAndMaintenance.ts';
 import { submitPhoto, type SubmitPhotoInput } from '../src/application/submitPhoto.ts';
 import { getLogEntries } from '../src/infrastructure/logging/logger.ts';
+import { thumbRelativePath } from '../src/infrastructure/photos/photoStore.ts';
 import { authorizeJobs, claimNextJob, listActiveMeals, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
 import {
   TEST_KEY,
@@ -55,7 +56,8 @@ describe('照片保存与幂等', () => {
     assert.equal(row.job_state, 'queued');
     assert.equal(row.statistics_date, '2026-10-26'); // 12:30 北京时间
     const tmp = await env.deps.files.listPhotos();
-    assert.deepEqual(tmp, [row.relative_path], 'tmp 文件不应残留');
+    // 原图只作临时文件：落盘后只剩主图和缩略图。
+    assert.deepEqual(tmp.sort(), [row.relative_path, thumbRelativePath(row.relative_path)].sort(), 'tmp 文件不应残留');
   });
 
   test('并发连点两次：只生成一条餐食，只保留一个照片文件', async () => {
@@ -65,7 +67,7 @@ describe('照片保存与幂等', () => {
     assert.equal([a, b].filter((x) => x.created).length, 1);
     const n = await env.deps.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM meals');
     assert.equal(n?.n, 1);
-    assert.equal((await env.deps.files.listPhotos()).length, 1);
+    assert.equal((await env.deps.files.listPhotos()).filter((p) => !p.endsWith('.thumb.jpg')).length, 1);
   });
 
   test('顺序重复提交（含进程重启后重放）同样只生成一条', async () => {

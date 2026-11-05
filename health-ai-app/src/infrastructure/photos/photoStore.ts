@@ -10,6 +10,11 @@ export interface FileOps {
   exists(relativePath: string): Promise<boolean>;
   size(relativePath: string): Promise<number>;
   sha256(relativePath: string): Promise<string>;
+  /**
+   * 把原图压成两份 JPEG：主图（长边 ≤ STORED_MAX_EDGE_PX）和列表缩略图（长边 ≤ THUMB_MAX_EDGE_PX）。
+   * 两份都写完才返回；失败时不留下半成品。
+   */
+  compressPhoto(fromRelative: string, mainRelative: string, thumbRelative: string): Promise<void>;
   remove(relativePath: string): Promise<void>;
   /** 列出 photos/ 目录下的正式文件相对路径（不含 tmp） */
   listPhotos(): Promise<string[]>;
@@ -22,6 +27,12 @@ export interface FileOps {
 export const PHOTO_DIR = 'photos';
 export const PHOTO_TMP_DIR = 'photos/tmp';
 export const MAX_SOURCE_PHOTO_BYTES = 40 * 1024 * 1024;
+/** 落盘主图长边。AI 上传只需 1280，2048 留给详情页与「查看完整照片」。 */
+export const STORED_MAX_EDGE_PX = 2048;
+export const STORED_JPEG_QUALITY = 0.85;
+/** 列表缩略图长边：首页 / 饮食页 56–60dp，3x 屏约 180px，裁成方形后仍清晰。 */
+export const THUMB_MAX_EDGE_PX = 320;
+export const THUMB_JPEG_QUALITY = 0.8;
 
 const SAFE_ID = /^[A-Za-z0-9-]{8,64}$/;
 
@@ -30,32 +41,54 @@ export function photoRelativePath(photoId: string): string {
   return `${PHOTO_DIR}/${photoId}.jpg`;
 }
 
+/** 缩略图与主图同目录：photos/<id>.jpg → photos/<id>.thumb.jpg。旧版本照片没有缩略图，界面回退到主图。 */
+export function thumbRelativePath(relativePath: string): string {
+  return relativePath.replace(/\.jpg$/, '.thumb.jpg');
+}
+
+/** 删除一张照片的主图与缩略图；缩略图不存在不算失败。 */
+export async function removePhotoFiles(fs: FileOps, relativePath: string): Promise<void> {
+  await Promise.all([fs.remove(relativePath), fs.remove(thumbRelativePath(relativePath)).catch(() => undefined)]);
+}
+
 export interface PersistedPhoto {
   relativePath: string;
   sha256: string;
   byteSize: number;
 }
 
+/**
+ * 原图只作临时文件：复制进 tmp → 校验大小 → 对原图算 sha256（「文件完全相同」按原图判断）
+ * → 压成主图 + 缩略图 → 删除原图。byteSize 记录落盘主图的大小。
+ */
 export async function persistPhoto(fs: FileOps, sourceUri: string, photoId: string): Promise<PersistedPhoto> {
   const finalPath = photoRelativePath(photoId);
+  const thumbPath = thumbRelativePath(finalPath);
   const tmpPath = `${PHOTO_TMP_DIR}/${photoId}.jpg`;
   await fs.copyIn(sourceUri, tmpPath);
+  // 只清理本次写出的文件：目标已存在时 compressPhoto 会拒绝，不能误删别人的照片。
+  let written = false;
   try {
-    const byteSize = await fs.size(tmpPath);
-    if (byteSize <= 0) throw new Error('照片文件为空');
-    if (byteSize > MAX_SOURCE_PHOTO_BYTES) throw new Error('照片文件过大');
+    const sourceSize = await fs.size(tmpPath);
+    if (sourceSize <= 0) throw new Error('照片文件为空');
+    if (sourceSize > MAX_SOURCE_PHOTO_BYTES) throw new Error('照片文件过大');
     const sha256 = await fs.sha256(tmpPath);
-    await fs.move(tmpPath, finalPath);
+    await fs.compressPhoto(tmpPath, finalPath, thumbPath);
+    written = true;
+    const byteSize = await fs.size(finalPath);
+    if (byteSize <= 0) throw new Error('照片压缩失败');
     return { relativePath: finalPath, sha256, byteSize };
   } catch (e) {
-    await fs.remove(tmpPath).catch(() => undefined);
+    if (written) await Promise.all([finalPath, thumbPath].map(p => fs.remove(p).catch(() => undefined)));
     throw e;
+  } finally {
+    await fs.remove(tmpPath).catch(() => undefined);
   }
 }
 
 /** 孤儿文件：磁盘上存在但数据库未引用（例如落盘后、事务前进程被杀） */
 export async function findOrphanPhotos(fs: FileOps, referenced: readonly string[]): Promise<string[]> {
-  const ref = new Set(referenced);
+  const ref = new Set(referenced.flatMap((p) => [p, thumbRelativePath(p)]));
   const onDisk = await fs.listPhotos();
   return onDisk.filter((p) => !ref.has(p));
 }

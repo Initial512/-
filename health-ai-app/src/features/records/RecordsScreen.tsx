@@ -8,6 +8,7 @@ import { ConfirmDialog, EmptyState, PageScaffold, PillButton } from '../../ui/mo
 import { useOptionalBackInterceptor } from '../../app/navigation/BackContext.tsx';
 import { MealPhotoPlaceholder } from '../../ui/oura/MealPhotoPlaceholder.tsx';
 import { MealThumbnail } from '../../ui/oura/MealThumbnail.tsx';
+import { thumbRelativePath } from '../../infrastructure/photos/photoStore.ts';
 import { DietSummary } from './DietSummary.tsx';
 import { insightTitle } from '../ai/insightPresentation.ts';
 import { colors as orea, Card } from '../../ui/oura/index.tsx';
@@ -21,6 +22,8 @@ import { buildRecordRows, pendingRows, periodOf } from './recordsModel.ts';
  * 长按记录进入多选（传了 onDeleteMeals 才启用）：点击切换勾选，底部动作区显示「已选 N 条 / 取消 / 删除」；
  * 取消、返回键、切换日期都退出多选；离开页面时组件卸载，选择随之清空。
  */
+const IN_FLIGHT = new Set(['queued', 'processing', 'retry_wait']);
+
 export function RecordsScreen({ date, today, data, loading, error, recordDates, hasKey, keyPaused, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload, onDeleteMeals }: {
   date: string; today: string; data: DashboardData | null; loading: boolean; error: boolean; recordDates: string[]; hasKey: boolean | null; keyPaused: boolean;
   toUri: (path: string) => string; onSelectDate: (date: string) => void; onOpenMeal: (id: string) => void; onLibrary: () => void; onBack: () => void; onReload: () => void;
@@ -47,6 +50,10 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
   const selectedIds = selection ? rows.filter(r => selection.has(r.id)).map(r => r.id) : [];
   const toggle = (id: string) => setSelection(prev => { const next = new Set(prev ?? []); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const startSelection = (id: string) => { if (!onDeleteMeals) return; if (selection) toggle(id); else { setDeleteError(null); setSelection(new Set([id])); } };
+  // 一次分组：只随数据变化重算，勾选 / 取消不再重新分组。
+  const mealById = useMemo(() => new Map((data?.meals ?? []).map((m) => [m.id, m])), [data]);
+  // 确认框只留一句标题；选中项含识别中的记录时，补一句收费提示。
+  const selectedInFlight = selectedIds.some(id => IN_FLIGHT.has(mealById.get(id)?.jobState ?? ''));
   const runDelete = () => {
     if (deleting || !onDeleteMeals || !selectedIds.length) return;
     const ids = selectedIds;
@@ -60,12 +67,13 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
       setDeleteError(`有 ${failed.length} 条记录没有删除，已保持选中，可再次删除重试。`);
     }).finally(() => setDeleting(false));
   };
-  const pending = pendingRows(rows);
+  const pending = useMemo(() => pendingRows(rows), [rows]);
   const shown = filter === 'pending' ? pending : rows;
-  // 一次分组替代「每个餐次 filter 一遍 + 每行再 find 一遍」：原写法对 n 行记录是 O(4n + n×组内大小)。
-  const mealById = new Map((data?.meals ?? []).map((m) => [m.id, m]));
-  const groups: Record<ReturnType<typeof periodOf>, typeof rows> = { 早餐: [], 午餐: [], 晚餐: [], 加餐: [] };
-  for (const row of shown) groups[periodOf(row.mealType, row.time)].push(row);
+  const groups = useMemo(() => {
+    const out: Record<ReturnType<typeof periodOf>, typeof rows> = { 早餐: [], 午餐: [], 晚餐: [], 加餐: [] };
+    for (const row of shown) out[periodOf(row.mealType, row.time)].push(row);
+    return out;
+  }, [shown]);
   const body = { color: colors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 };
   const note = { color: colors.muted, fontSize: 14, lineHeight: 22, flexShrink: 1 };
   const hasRecord = new Set(recordDates);
@@ -117,7 +125,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
             {selection ? <View testID={`record-check-${r.id}`} style={[s.check, { borderColor: checked ? colors.ink : colors.rule, backgroundColor: checked ? colors.ink : 'transparent' }]}>
               {checked ? <Icon name="check" color="#FFFFFF" size={16} /> : null}
             </View> : null}
-            {r.photoPath ? <MealThumbnail uri={toUri(r.photoPath)} imageStyle={s.thumb} accessibilityLabel="餐食缩略图" /> : <MealPhotoPlaceholder />}
+            {r.photoPath ? <MealThumbnail uri={toUri(thumbRelativePath(r.photoPath))} fallbackUri={toUri(r.photoPath)} imageStyle={s.thumb} accessibilityLabel="餐食缩略图" /> : <MealPhotoPlaceholder />}
             <View style={{ flex: 1 }}><Text numberOfLines={1} ellipsizeMode="tail" style={[body, { fontSize: 15, fontWeight: '600' }]}>{insightTitle(r.status, r.names, meal?.recognition?.quality ?? 'none')}</Text>
               <Text style={[note, { fontSize: 12 }]}>{r.time}</Text>
             </View>
@@ -131,7 +139,8 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
     {date && today ? <DatePickerSheet key={picker ? `open-${date}` : 'closed'} visible={picker} selected={date} today={today} recordDates={hasRecord} onClose={() => setPicker(false)}
       onPick={(d) => { setPicker(false); onSelectDate(d); }} /> : null}
     <ConfirmDialog visible={confirmDelete && !!selection} title={`删除选中的 ${selectedIds.length} 条饮食记录？`} busy={deleting} destructive cancelLabel="保留" confirmLabel={`删除 ${selectedIds.length} 条`}
-      onCancel={() => setConfirmDelete(false)} onConfirm={runDelete} paragraphs={[]} />
+      onCancel={() => setConfirmDelete(false)} onConfirm={runDelete}
+      paragraphs={selectedInFlight ? ['有记录正在识别，可能已收费。'] : []} />
   </PageScaffold>;
 }
 

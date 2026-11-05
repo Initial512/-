@@ -18,6 +18,7 @@ module.exports = ({ config }) => {
           dark: { backgroundColor: startup.backgroundColor, image: startup.image },
         } }];
       }),
+      './plugins/withAndroidBuildSize.cjs',
     ],
   };
   if (!test) return versioned;

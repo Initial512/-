@@ -1,4 +1,4 @@
-import { withLocalActivity } from './maintenanceLock.ts';
+import { withLocalActivity, withPhotoScan } from './maintenanceLock.ts';
 /**
  * 用例：Key 保存/删除（同时管理暂停标记）、删除餐食、启动时一致性修复、Key 泄露自检。
  */
@@ -10,7 +10,7 @@ import {
   recoverInterruptedJobs,
   setKeyPauseReason,
 } from '../infrastructure/persistence/mealRepository.ts';
-import { findOrphanPhotos } from '../infrastructure/photos/photoStore.ts';
+import { findOrphanPhotos, removePhotoFiles } from '../infrastructure/photos/photoStore.ts';
 import { purgeDeletedMealRemnants } from '../infrastructure/persistence/retention.ts';
 import { validateApiKeyFormat, type KeyValidation } from '../infrastructure/secrets/apiKeyStore.ts';
 import type { AppDeps } from './deps.ts';
@@ -50,7 +50,7 @@ export async function deleteApiKey(deps: AppDeps): Promise<void> {
 export async function deleteMeal(deps: AppDeps, mealId: string): Promise<void> {
   return withLocalActivity(async () => {
   const paths = await cancelMeal(deps.db, mealId, deps.now());
-  await Promise.all(paths.map((p) => deps.files.remove(p).catch(() => undefined)));
+  await Promise.all(paths.map((p) => removePhotoFiles(deps.files, p).catch(() => undefined)));
   logger.info('meal.deleted', { mealId, photos: paths.length });
   });
 }
@@ -63,21 +63,42 @@ export async function deleteMeal(deps: AppDeps, mealId: string): Promise<void> {
  */
 const COLD_START_LEASE_MS = 0;
 
-/** 仅在本进程没有活动队列时恢复中断任务；界面重建可能与既有请求重叠。 */
-export async function startupRecovery(deps: AppDeps): Promise<{ recovered: number; orphansRemoved: number; purged: number }> {
+/** 仅在本进程没有活动队列时恢复中断任务；界面重建可能与既有请求重叠。首屏之前必须做完，队列启动依赖它。 */
+export async function recoverOnStartup(deps: AppDeps): Promise<number> {
   // 冷启动额外做一次全表餐食状态修复：旧版本升级可能留下与任务不一致的 meals.status。
-  const recovered = isQueueRunActive() ? 0 : await recoverInterruptedJobs(deps.db, deps.now(), COLD_START_LEASE_MS, true);
-  const orphans = await findOrphanPhotos(deps.files, await listReferencedPhotoPaths(deps.db));
-  for (const o of orphans) await deps.files.remove(o).catch(() => undefined);
-  // 软删除残留的回收（7 天一次，内部自带节流）。维护失败绝不能阻断启动。
+  return isQueueRunActive() ? 0 : recoverInterruptedJobs(deps.db, deps.now(), COLD_START_LEASE_MS, true);
+}
+
+/**
+ * 首屏之后再做的维护：先回收软删除残留的照片行，再扫孤儿文件，这样被回收的照片文件一次启动就能清掉。
+ * 目录遍历随照片数线性增长，不挡首屏。维护失败绝不能影响使用。
+ */
+export async function deferredStartupMaintenance(deps: AppDeps): Promise<{ orphansRemoved: number; purged: number }> {
+  // 软删除残留的回收（7 天一次，内部自带节流）。
   let purged = 0;
   try {
     purged = (await purgeDeletedMealRemnants(deps.db, deps.now())).purged;
   } catch (error) {
     logger.warn('startup.retention_failed', { message: error instanceof Error ? error.message : 'unknown' });
   }
-  logger.info('startup.recovery', { recovered, orphansRemoved: orphans.length, purged });
-  return { recovered, orphansRemoved: orphans.length, purged };
+  let orphansRemoved = 0;
+  try {
+    orphansRemoved = await withPhotoScan(async () => {
+      const orphans = await findOrphanPhotos(deps.files, await listReferencedPhotoPaths(deps.db));
+      for (const o of orphans) await deps.files.remove(o).catch(() => undefined);
+      return orphans.length;
+    });
+  } catch (error) {
+    logger.warn('startup.orphan_scan_failed', { message: error instanceof Error ? error.message : 'unknown' });
+  }
+  return { orphansRemoved, purged };
+}
+
+export async function startupRecovery(deps: AppDeps): Promise<{ recovered: number; orphansRemoved: number; purged: number }> {
+  const recovered = await recoverOnStartup(deps);
+  const { orphansRemoved, purged } = await deferredStartupMaintenance(deps);
+  logger.info('startup.recovery', { recovered, orphansRemoved, purged });
+  return { recovered, orphansRemoved, purged };
 }
 
 export interface LeakScanResult {
@@ -97,17 +118,18 @@ export async function scanForKeyLeak(deps: AppDeps): Promise<LeakScanResult | nu
   const tables = await deps.db.getAllAsync<{ name: string }>(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
   );
+  // 每张表只扫一遍：一条 SELECT 同时算出各文本列是否命中（原来是「表 × 列」次全表扫描）。
+  // 不按声明类型跳过列：SQLite 是动态类型，INTEGER 列也能存下一段文本，跳过会缩小自检覆盖面。
   for (const t of tables) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(t.name)) continue;
-    const cols = await deps.db.getAllAsync<{ name: string }>(`PRAGMA table_info(${t.name})`);
-    for (const c of cols) {
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(c.name)) continue;
-      const r = await deps.db.getFirstAsync<{ n: number }>(
-        `SELECT COUNT(*) AS n FROM ${t.name} WHERE instr(CAST(${c.name} AS TEXT), ?) > 0`,
-        [key],
-      );
-      if ((r?.n ?? 0) > 0) hits.push(`sqlite:${t.name}.${c.name}`);
-    }
+    const cols = (await deps.db.getAllAsync<{ name: string }>(`PRAGMA table_info(${t.name})`))
+      .filter(c => /^[A-Za-z_][A-Za-z0-9_]*$/.test(c.name));
+    if (!cols.length) continue;
+    const r = await deps.db.getFirstAsync<Record<string, number | null>>(
+      `SELECT ${cols.map((c, i) => `MAX(instr(CAST(${c.name} AS TEXT), ?1) > 0) AS c${i}`).join(', ')} FROM ${t.name}`,
+      [key],
+    );
+    cols.forEach((c, i) => { if ((r?.[`c${i}`] ?? 0) > 0) hits.push(`sqlite:${t.name}.${c.name}`); });
   }
   const logs = getLogEntries();
   logs.forEach((e, i) => {

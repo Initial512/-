@@ -275,7 +275,8 @@ test.each(['detail', 'result'] as const)('%s append entry offers camera and albu
 });
 
 test.each([
-  [{ ...record, job_state: 'queued' as const }, null, 1, '这一餐正在识别'],
+  [{ ...record, job_state: 'queued' as const, consent_state: 'granted' as const, remaining_requests: 3 }, null, 1, '这一餐正在识别'],
+  [{ ...record, job_state: 'queued' as const, consent_state: null }, null, 1, '这张照片还没确认费用'],
   [record, { jobId: 'pending', foods: [] }, 2, '请先确认或放弃'],
   [record, null, 5, '每餐最多 5 张照片'],
 ])('append blocked UI explains task / pending / photo limit', async (r, review, count, message) => {
@@ -427,9 +428,11 @@ test('initial detail read has loading feedback, errors retry, auxiliary failure 
 test('authorization failure dismisses consent and exposes reason', async () => {
   const onDismissAppendConsent = jest.fn();
   const onAuthorizeAppend = jest.fn(async () => { throw new Error('任务不属于当前餐食，未授权。'); });
-  await render(<Providers><MealResultScreen {...props({ appendConsentJob: 'invalid', onDismissAppendConsent, onAuthorizeAppend })} /></Providers>);
+  const view = await render(<Providers><MealResultScreen {...props({ appendConsentJob: 'invalid', onDismissAppendConsent, onAuthorizeAppend })} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '同意并识别' }));
   await waitFor(() => expect(onDismissAppendConsent).toHaveBeenCalledTimes(1));
+  // 和 App 一样：关闭授权框后 appendConsentJob 清空，底层内容重新可被读屏访问。
+  await view.rerender(<Providers><MealResultScreen {...props({ appendConsentJob: null, onDismissAppendConsent, onAuthorizeAppend })} /></Providers>);
   expect(screen.getByRole('alert')).toHaveTextContent('任务不属于当前餐食，未授权。');
 });
 
@@ -609,4 +612,13 @@ test.each([
   await fireEvent.press(primary);
   expect(screen.getByRole('button', { name: '拍照添加' })).toBeTruthy();
   expect(p.onRetake).not.toHaveBeenCalled();
+});
+
+test('a queued photo without a usable cost consent offers re-confirmation instead of staying stuck', async () => {
+  const onRetry = jest.fn(async () => {});
+  const r = { ...record, job_state: 'queued' as const, meal_status: 'queued' as const, consent_state: null };
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', record: r, meal: { ...meal, status: 'queued', jobState: 'queued' }, onRetry })} /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '确认费用并识别' }));
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
+  await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(1));
 });

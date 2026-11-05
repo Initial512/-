@@ -59,15 +59,17 @@ test('production camera wiring keeps save-first and explicit consent branches an
   assert.doesNotMatch(read('src/features/dashboard/MoonlightHome.tsx'), /AI 未设置|减少透明效果/);
 });
 
-test('review sheet has consent and cancel only; cancel returns to camera without saving', () => {
+test('review sheet: consent or local-only save (unverified key), plus cancel; cancel returns to camera without saving', () => {
   const read = (file: string) => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
   const camera = read('src/features/meals/MealCameraScreen.tsx');
   const review = camera.slice(camera.indexOf("{stage === 'review'"), camera.indexOf('<NoKeySheet'));
-  assert.equal((review.match(/<PillButton/g) ?? []).length, 2);
+  assert.equal((review.match(/<PillButton/g) ?? []).length, 3);
+  // 已验证时只有「同意并识别」；未验证 / 暂停时只给「只存本机」，不会发出请求。
+  assert.match(review, /: onSaveLocal \? <PillButton variant="primary" label="只存本机" onPress=\{onSaveLocal\} \/> : null/);
   assert.match(review, /variant="primary" label=\{appendMode \? "保存照片" : "同意并识别"\} onPress=\{onRecognize\}/);
   assert.doesNotMatch(camera, /replaceMode|替换候选|新换的这张/);
   assert.match(review, /variant="text" label="取消" onPress=\{onCancelReview\}/);
-  assert.doesNotMatch(review, /仅保存到本机|onSave/);
+  assert.doesNotMatch(review, /仅保存到本机/);
   assert.match(review, /当前 Key 未验证或识别已暂停；照片未发送。/);
   assert.match(review, /发送这张照片给 DeepSeek；首次请求可能收费，最多自动重试两次，每次都可能收费。/);
   assert.doesNotMatch(camera, /\bonRetake\b|\bonSave\b/);

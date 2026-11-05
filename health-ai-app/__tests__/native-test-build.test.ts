@@ -28,6 +28,7 @@ test('native-test 配置真实独立包名且移除网络权限，preview 仅增
       dark: { backgroundColor: '#FEF7EE', image: './assets/brand/foreground.png' },
     };
     expectedPlugins.unshift('./plugins/withAndroidStartupTheme.cjs');
+    expectedPlugins.push('./plugins/withAndroidBuildSize.cjs');
     assert.deepEqual(previewConfig, {
       ...config,
       version: packageMetadata.version,

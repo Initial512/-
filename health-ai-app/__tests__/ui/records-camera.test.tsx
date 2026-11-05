@@ -48,6 +48,9 @@ describe('RecordsScreen interactions', () => {
     expect(title.props.numberOfLines).toBe(1);
     expect(title.props.ellipsizeMode).toBe('tail');
     expect(screen.getByText('12:30')).toBeTruthy();
+    // 列表先读缩略图；读不到再回退主图。
+    expect(screen.getByLabelText('餐食缩略图').props.source.uri).toBe('file:///photos/synthetic.thumb.jpg');
+    await fireEvent(screen.getByLabelText('餐食缩略图'), 'error');
     expect(screen.getByLabelText('餐食缩略图').props.source.uri).toBe('file:///photos/synthetic.jpg');
     await fireEvent.press(screen.getByRole('button', { name: '12:30，427 kcal，查看餐食详情' }));
     expect(onOpenMeal).toHaveBeenCalledWith(record.id);
@@ -145,6 +148,17 @@ describe('MealCameraScreen permissions and review cancellation', () => {
     expect(screen.getByText(/时间按导入这一刻记录/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '取消' }));
     expect(onCancelReview).toHaveBeenCalledTimes(1);
+    expect(onRecognize).not.toHaveBeenCalled();
+  });
+
+  test('an unverified or paused key still offers saving the photo locally, never recognition', async () => {
+    const onRecognize = jest.fn();
+    const onSaveLocal = jest.fn();
+    await render(<Providers><MealCameraScreen uri="file:///synthetic/photo.jpg" stage="review" hasKey verified={false} message={null} source="camera"
+      onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()} onCancelReview={jest.fn()} onRecognize={onRecognize} onSaveLocal={onSaveLocal} onAiKey={jest.fn()} /></Providers>);
+    expect(screen.queryByRole('button', { name: '同意并识别' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: '只存本机' }));
+    expect(onSaveLocal).toHaveBeenCalledTimes(1);
     expect(onRecognize).not.toHaveBeenCalled();
   });
 
