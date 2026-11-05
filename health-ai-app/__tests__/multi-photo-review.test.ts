@@ -201,3 +201,31 @@ test('partial append and local correction preserve original candidate indices th
     for (const job of await db.getAllAsync<{ result_json: string }>('SELECT result_json FROM ai_jobs WHERE result_json IS NOT NULL')) assert.doesNotMatch(job.result_json, /attributionSnapshot/);
   } finally { env.cleanup(); }
 });
+
+test('App 模式：加照片识别完成后食物直接并入，不留待确认；旧的待确认在启动时并入', async () => {
+  const { acceptAllPendingAppends, pendingAppend } = await import('../src/infrastructure/persistence/appendPhotoRepository.ts');
+  const env = await makeEnv(); const db = env.deps.db;
+  await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
+  const keyInstanceId = (await env.deps.keys.verifiedInstance())!;
+  const input = { clientOpId: 'original', sourceUri: await writeFakePhoto(env.srcDir, 'meal.jpg'), captureSource: 'camera' as const, width: 320, height: 240 };
+  const { mealId } = await submitPhoto(env.deps, { ...input, recognizeWithConsent: true });
+  await runPendingJobs(env.deps, { acceptAppendFoods: true });
+  const foods = async () => (await db.getAllAsync<{ id: string }>("SELECT id FROM food_items WHERE meal_id=? AND status='active'", [mealId])).length;
+  const before = await foods();
+  assert.ok(before > 0);
+  const auto = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'auto' });
+  await authorizeJobs(db, [auto.jobId], keyInstanceId, ++env.clock.t, 'manual');
+  await runPendingJobs(env.deps, { acceptAppendFoods: true });
+  assert.equal(await pendingAppend(db, mealId), null);
+  const added = await foods() - before;
+  assert.ok(added > 0, '新照片的食物已并入');
+  // 关掉选项（旧行为）仍留待确认；启动时一次性并入。
+  const legacy = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'legacy' });
+  await authorizeJobs(db, [legacy.jobId], keyInstanceId, ++env.clock.t, 'manual');
+  await runPendingJobs(env.deps);
+  assert.equal((await pendingAppend(db, mealId))?.jobId, legacy.jobId);
+  assert.equal(await acceptAllPendingAppends(db, ++env.clock.t), 1);
+  assert.equal(await pendingAppend(db, mealId), null);
+  assert.equal(await foods(), before + 2 * added);
+  assert.equal(await acceptAllPendingAppends(db, ++env.clock.t), 0);
+});

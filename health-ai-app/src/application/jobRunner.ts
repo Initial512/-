@@ -26,6 +26,7 @@ import {
 } from '../infrastructure/persistence/mealRepository.ts';
 import type { AppDeps } from './deps.ts';
 import { withKeyGate } from './keyGate.ts';
+import { acceptPendingAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
 
 export interface RunOptions {
   trigger?: string;
@@ -35,6 +36,8 @@ export interface RunOptions {
   maxJobs?: number;
   /** Called only after SQLite job state has actually changed. 带上餐食 id，界面只刷新受影响的那一页。 */
   onRecordsChanged?: (mealId?: string) => void;
+  /** 加照片识别完成后，把识别出的食物直接并入这一餐（App 打开）。关掉时结果留作「待确认新增食物」。 */
+  acceptAppendFoods?: boolean;
 }
 
 export type RunStopReason = 'done' | 'no_key' | 'key_paused' | 'offline' | 'cancelled' | 'network_error' | 'busy' | 'configuration_unknown' | 'transport_blocked';
@@ -291,6 +294,11 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
   if (outcome === 'discarded') {
     logger.warn('job.late_result_discarded', { jobId: job.jobId });
     return { kind: 'discarded' };
+  }
+  // 加照片识别出的食物直接并入这一餐；并不进去（这一餐中途被改过等）时留给详情页的「待确认新增食物」。
+  if (job.isAppend && opts.acceptAppendFoods) {
+    await acceptPendingAppend(deps.db, job.mealId, deps.now(), job.jobId)
+      .catch(() => logger.warn('append.auto_accept_failed', { jobId: job.jobId }));
   }
   return { kind: 'completed' };
   });

@@ -26,7 +26,7 @@ import { runPendingJobs, type RunSummary } from './src/application/jobRunner.ts'
 import { deferredStartupMaintenance, deleteMeal, recoverOnStartup } from './src/application/keyAndMaintenance.ts';
 import type { KeyStatusKind } from './src/application/keySetup.ts';
 import { appendMealPhoto } from './src/application/appendMealPhoto.ts';
-import { listMealPhotos, pendingAppend, resolveAppend, type MealPhoto } from './src/infrastructure/persistence/appendPhotoRepository.ts';
+import { acceptAllPendingAppends, listMealPhotos, pendingAppend, resolveAppend, type MealPhoto } from './src/infrastructure/persistence/appendPhotoRepository.ts';
 import { submitPhoto, type SubmitPhotoInput } from './src/application/submitPhoto.ts';
 import { PROMPT_VERSION } from './src/infrastructure/deepseek/config.ts';
 import { withKeyGate } from './src/application/keyGate.ts';
@@ -261,7 +261,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     }
     let keyPaused = false;
     try {
-      const result = await runPendingJobs(d, { trigger, signal: controller.signal, jsonMode: optsRef.current.jsonMode, timeoutMs: optsRef.current.timeoutSec * 1000,
+      const result = await runPendingJobs(d, { trigger, signal: controller.signal, jsonMode: optsRef.current.jsonMode, timeoutMs: optsRef.current.timeoutSec * 1000, acceptAppendFoods: true,
         // 只有正在看的那一餐才需要重查详情；队列识别别的餐食时不要连带刷新当前页。
         onRecordsChanged: (changedMealId) => {
           const open = currentRoute(navRef.current);
@@ -300,6 +300,8 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         const cleared = await resumeDataClear(d);
         // 首屏前只做队列依赖的任务恢复；目录遍历、残留回收放到首屏之后。
         const recovered = await recoverOnStartup(d);
+        // 旧版本留下的「待确认新增食物」也直接并入这一餐，不再让用户勾选。
+        await acceptAllPendingAppends(d.db, d.now()).catch(() => logger.warn('append.auto_accept_startup_failed', {}));
         if (cancelled) return;
         const [planState, count, key] = await retryLocal(() => Promise.all([loadPlanningState(d.db, d.now()).catch(() => null), countMeals(d.db), d.keys.status()]), () => !cancelled);
         if (cancelled) return;
@@ -442,8 +444,12 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     setPending(next);
     if (next.from === 'internal') return;
     setCameraFrom(next.from); setCameraPhoto(next.input.sourceUri); setCameraSource(next.source); setCameraStage('review');
-    if (next.mealId) return;
-    if (photoReviewMode(keyState.hasKey, keyState.kind === 'verified' && !keyState.pauseReason) === 'save_first') void save(1, false, next, true);
+    // 拍完或选完不再弹确认：给已有餐食加照片直接保存（保存后自动识别）；新的一餐 Key 可用就直接识别，否则只存本机。
+    // 费用已在「我的 → AI 与 Key」保存 Key 时同意过。
+    if (next.mealId) { void save(1, false, next); return; }
+    const mode = photoReviewMode(keyState.hasKey, keyState.kind === 'verified' && !keyState.pauseReason);
+    if (mode === 'save_first') void save(1, false, next, true);
+    else void save(1, mode === 'consent', next);
   };
   const acceptPhoto = (asset: CameraAsset, source: 'camera' | 'library', from: Pending['from'], backfill = false) => {
     const next: Pending = {source, from, mealId: cameraMealId.current, retakeOf: cameraRetakeOf.current, input: {clientOpId: deps.newId(), sourceUri: asset.uri, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, capturedAtUtc: null}};
@@ -481,13 +487,21 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         const result = await appendMealPhoto(deps, { ...selected.input, mealId: selected.mealId });
         setCameraFrom(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined;
         setResultMealId(null);
-        if (await deps.keys.verifiedInstance() && !await getKeyPauseReason(deps.db)) {
-          const current = currentRoute(navRef.current);
-          if (current.name === 'meal' && current.mealId === selected.mealId) setPhotoConsent({ jobId: result.jobId, mealId: selected.mealId });
+        // 加照片后直接识别，不再弹「识别添加的照片？」。Key 不可用时只保存照片，详情页仍有「确认费用并识别」。
+        let queued = false;
+        if (result.created) {
+          try {
+            queued = await withKeyGate(async () => {
+              const instance = await deps.keys.verifiedInstance();
+              if (!instance || await getKeyPauseReason(deps.db)) return false;
+              return await authorizeJobs(deps.db, [result.jobId], instance, deps.now(), 'manual') > 0;
+            });
+          } catch { logger.warn('append.auto_authorize_failed', {}); }
         }
         await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
         setDetailEpoch((n) => n + 1);
-        showToast('照片已添加');
+        showToast(queued ? '照片已添加，正在识别' : '照片已添加');
+        if (queued) void runQueue(deps, 'manual');
         return;
       }
       // 重新拍摄：新记录沿用被替代记录的统计日和餐次（含补记到历史日期的记录），与相册补记一样通过 capturedAtUtc 写入。

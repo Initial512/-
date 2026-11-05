@@ -53,89 +53,51 @@ async function open(id: string) {
   await act(async () => home().onOpenMeal(id));
   await waitFor(() => expect(detail().record?.meal_id).toBe(id));
 }
-async function pendingConsent() {
+async function consents() {
+  return env.deps.db.getAllAsync<{ job_id: string; state: string }>('SELECT job_id,state FROM job_cost_consents');
+}
+async function addPhotoTo(id: string) {
   await render(<App />);
   await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
-  await open(mealA);
+  await open(id);
+  jest.mocked(runPendingJobs).mockClear();
   await act(async () => detail().onAppend!('camera'));
   await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
-  expect(camera().stage).toBe('review');
-  expect(await env.deps.db.getFirstAsync<{n: number}>('SELECT count(*) n FROM ai_jobs WHERE meal_id=?', [mealA])).toEqual({ n: 1 });
-  await act(async () => camera().onRecognize());
-  await waitFor(() => expect(detail().appendConsentJob).toBeTruthy());
-  return { jobId: detail().appendConsentJob!, authorize: detail().onAuthorizeAppend! };
 }
-async function consents() {
-  return env.deps.db.getAllAsync('SELECT * FROM job_cost_consents');
-}
+const appendJobs = (id: string) => env.deps.db.getAllAsync<{ id: string }>("SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE 'append_photo:v1:%'", [id]);
 
-test('review save; leaving clears consent; another meal never displays or authorizes it', async () => {
-  const { jobId, authorize } = await pendingConsent();
-  expect(await consents()).toEqual([]);
-  await act(async () => detail().onBack());
-  await open(mealB);
+test('加照片：拍完直接保存并只授权这一张的识别，不弹确认框，也不碰别的餐', async () => {
+  await addPhotoTo(mealA);
+  await waitFor(async () => expect(await appendJobs(mealA)).toHaveLength(1));
+  const [job] = await appendJobs(mealA);
+  await waitFor(async () => expect(await consents()).toEqual([{ job_id: job!.id, state: 'granted' }]));
   expect(detail().appendConsentJob).toBeNull();
-  await expect(authorize(jobId, '')).rejects.toThrow('餐食已切换');
-  expect(await consents()).toEqual([]);
-  await act(async () => detail().onBack());
-  await open(mealA);
-  expect(detail().appendConsentJob).toBeNull();
-  await expect(authorize(jobId, '')).rejects.toThrow('餐食已切换');
-  expect(await consents()).toEqual([]);
-  expect(env.calls).toHaveLength(0);
-});
-
-test('authorization rechecks database job mealId before granting costs', async () => {
-  const { jobId, authorize } = await pendingConsent();
-  await env.deps.db.runAsync('UPDATE ai_jobs SET meal_id=? WHERE id=?', [mealB, jobId]);
-  await expect(authorize(jobId, '')).rejects.toThrow('任务不属于当前餐食');
-  expect(await consents()).toEqual([]);
-  expect(env.calls).toHaveLength(0);
-});
-
-test('navigation during an awaited key lookup prevents authorization', async () => {
-  const { jobId, authorize } = await pendingConsent();
-  let release!: (value: string) => void;
-  jest.spyOn(env.deps.keys, 'verifiedInstance').mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
-  const result = authorize(jobId, '').catch((error: Error) => error);
-  await waitFor(() => expect(release).toBeDefined());
-  await act(async () => detail().onBack());
-  await open(mealB);
-  release('synthetic-instance');
-  expect(await result).toBeInstanceOf(Error);
-  expect(await consents()).toEqual([]);
-});
-
-test('current meal can authorize exactly the saved job after explicit confirmation', async () => {
-  const { jobId, authorize } = await pendingConsent();
-  jest.mocked(runPendingJobs).mockClear();
-  await act(async () => { await authorize(jobId, '本次补拍'); });
-  expect(detail().appendConsentJob).toBeNull();
-  const rows = await env.deps.db.getAllAsync<{job_id: string; state: string}>('SELECT job_id,state FROM job_cost_consents');
-  expect(rows).toEqual([{ job_id: jobId, state: 'granted' }]);
   expect(jest.mocked(runPendingJobs)).toHaveBeenCalled();
+  expect(await appendJobs(mealB)).toHaveLength(0);
   expect(env.calls).toHaveLength(0);
 });
 
-test('cancel review creates no photo job, deleting a meal clears its consent', async () => {
-  await pendingConsent();
-  const deleteMeal = detail().onConfirmDelete;
-  await act(async () => { expect(await deleteMeal()).toBe(true); });
-  await open(mealB);
+test('加照片：Key 已暂停时只保存照片，不授权费用', async () => {
+  await mealRepository.setKeyPauseReason(env.deps.db, 'auth');
+  await addPhotoTo(mealA);
+  await waitFor(async () => expect(await appendJobs(mealA)).toHaveLength(1));
+  expect(await consents()).toEqual([]);
   expect(detail().appendConsentJob).toBeNull();
-  await act(async () => detail().onAppend!('camera'));
-  await act(async () => camera().onCapture({ uri: photo }));
-  await act(async () => camera().onCancelReview());
-  expect(camera().stage).toBe('capture');
-  expect(await env.deps.db.getFirstAsync<{n: number}>('SELECT count(*) n FROM ai_jobs WHERE meal_id=?', [mealB])).toEqual({ n: 1 });
+  expect(env.calls).toHaveLength(0);
 });
 
-
-test('a different job cannot reuse current meal consent', async () => {
-  const { authorize } = await pendingConsent();
-  const otherJob = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [mealB]))!.id;
-  await expect(authorize(otherJob, '')).rejects.toThrow('餐食已切换');
-  expect(await consents()).toEqual([]);
+test('底栏拍照：拍完直接存成新的一餐并授权识别，不停在预览确认', async () => {
+  await render(<App />);
+  await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
+  const before = (await consents()).length;
+  await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
+  await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
+  await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
+  const created = detail().record!.meal_id;
+  const rows = await env.deps.db.getAllAsync<{ state: string }>('SELECT c.state FROM job_cost_consents c JOIN ai_jobs j ON j.id=c.job_id WHERE j.meal_id=?', [created]);
+  expect(rows).toEqual([{ state: 'granted' }]);
+  expect((await consents()).length).toBe(before + 1);
+  expect(env.calls).toHaveLength(0);
 });
 
 test('album failure on detail is visible through Alert', async () => {
@@ -195,9 +157,8 @@ test('重新拍摄 opens the same capture camera; the new photo becomes a new re
   expect(camera().uri).toBeNull();
   expect(camera().appendMode).toBe(false);
   expect((await mealRow(mealA))!.deleted_at).toBeNull();
+  // 拍下即保存并识别，不再停在预览确认。
   await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
-  expect(camera().stage).toBe('review');
-  await act(async () => camera().onRecognize());
   await waitFor(() => expect(detail().record?.meal_id).toBeDefined());
   await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
   const created = detail().record!.meal_id;
@@ -315,15 +276,13 @@ test('重新拍摄 a record from today keeps its date and the slot the user pick
   expect(env.calls).toHaveLength(0);
 });
 
-test('重新拍摄 cancelled at review or camera keeps the old historical record and creates nothing', async () => {
+test('重新拍摄 closed before capturing keeps the old historical record and creates nothing', async () => {
   await env.deps.db.runAsync("UPDATE meals SET captured_at_utc=?, statistics_date='2026-10-20' WHERE id=?", [backfillCapturedAt('2026-10-20', '午餐', 480), mealA]);
   await render(<App />);
   await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
   await open(mealA);
   await act(async () => detail().onRetake());
-  await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
-  expect(camera().stage).toBe('review');
-  await act(async () => camera().onCancelReview());
+  // 拍下即保存，所以「取消」只剩拍之前关掉相机。
   await act(async () => camera().onClose());
   const kept = (await placement(mealA))!;
   expect(kept.deleted_at).toBeNull();

@@ -36,6 +36,28 @@ export async function pendingAppend(db: SqlDatabase, mealId: string) {
   return parsed.ok ? { jobId: row.id, foods: parsed.value.food_items } : null;
 }
 
+/**
+ * 加照片识别出的食物直接并入这一餐，不再让用户逐个勾选。
+ * 识别期间这一餐被改过（版本对不上）或结果不可用时会抛错，这时保留「待确认新增食物」让用户自己处理。
+ * jobId 给了就只处理这一个任务；没给就处理这一餐当前待确认的那条。返回是否并入。
+ */
+export async function acceptPendingAppend(db: SqlDatabase, mealId: string, now: number, jobId?: string): Promise<boolean> {
+  const pending = await pendingAppend(db, mealId);
+  if (!pending || (jobId && pending.jobId !== jobId) || !pending.foods.length) return false;
+  await resolveAppend(db, mealId, pending.jobId, pending.foods.map((_, index) => index), now);
+  return true;
+}
+
+/** 启动时把所有餐食里还在等勾选的新增食物都并入；单条失败不影响其他。返回并入条数。 */
+export async function acceptAllPendingAppends(db: SqlDatabase, now: number): Promise<number> {
+  const rows = await db.getAllAsync<{ meal_id: string }>(`SELECT DISTINCT j.meal_id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id
+    WHERE m.deleted_at IS NULL AND j.idempotency_key LIKE 'append_photo:v1:%' AND j.state='completed'
+    AND json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json ELSE '{}' END,'$.append_review.status')='pending'`);
+  let merged = 0;
+  for (const { meal_id } of rows) if (await acceptPendingAppend(db, meal_id, now).catch(() => false)) merged += 1;
+  return merged;
+}
+
 /** Serialized review: preserve all current food columns; only selected candidates join the new snapshot. */
 export async function resolveAppend(db: SqlDatabase, mealId: string, jobId: string, selected: number[], now: number): Promise<void> {
   assertEditingAvailable();
