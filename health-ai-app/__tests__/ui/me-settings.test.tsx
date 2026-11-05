@@ -5,7 +5,7 @@ import { Pressable } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { currentRoute, initialNav, navReducer, resolveBack } from '../../src/app/navigation/stack.ts';
 import { meRows } from '../../src/app/featureFlags.ts';
-import { APP_VERSION, ANDROID_VERSION_CODE } from '../../src/app/version.ts';
+import { APP_VERSION } from '../../src/app/version.ts';
 import { MeScreen } from '../../src/features/me/StaticScreens.tsx';
 import { SettingsScreen } from '../../src/features/me/SettingsScreen.tsx';
 import { ProfileSummary } from '../../src/features/health/ProfileSummary.tsx';
@@ -20,7 +20,7 @@ function Providers({ children }: React.PropsWithChildren) {
   </SafeAreaProvider>;
 }
 
-const version = `轻食记 ${APP_VERSION}（${ANDROID_VERSION_CODE}）`;
+const version = `轻食记 ${APP_VERSION}`;
 
 test('健康档案摘要展示已填写的运动频率', async () => {
   const planning: PlanningState = {

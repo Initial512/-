@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackgroundWash, WelcomeBrand } from '../../ui/oura/Texture.tsx';
 import { Card, colors, FadeIn, rootTitleStyle } from '../../ui/oura/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { APP_VERSION, ANDROID_VERSION_CODE } from '../../app/version.ts';
+import { APP_VERSION } from '../../app/version.ts';
 import type { MeRow } from '../../app/featureFlags.ts';
 import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 
@@ -55,7 +55,7 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
           <Icon name="chevron" color={colors.subtle} size={18} />
         </Pressable>
       </Card>
-      <Text style={s.version}>轻食记 {APP_VERSION}（{ANDROID_VERSION_CODE}）</Text>
+      <Text style={s.version}>轻食记 {APP_VERSION}</Text>
     </ScrollView>
   </View>;
 }
