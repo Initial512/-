@@ -1,15 +1,13 @@
-import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { formatWeightKg } from '../../domain/health/bodyMeasurement.ts';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
 import { bodyMetrics, DAILY_ACTIVITY_LABELS, EXERCISE_LABELS } from '../../domain/health/profileDetails.ts';
-import { Surface } from '../../ui/moonlight/Surface.tsx';
 import { PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { Card, colors } from '../../ui/oura/index.tsx';
 
 export function ProfileSummary({state,now,onEdit,onView,variant='moonlight'}: {state:PlanningState|null;now:number;onEdit:(step:number)=>void;onView?:()=>void;variant?:'moonlight'|'oura'}) {
-  const {numberFontLoaded}=useMoonlight();const t=useTextStyles();const saved=state?.profile?.input;
+  const t=useTextStyles();const saved=state?.profile?.input;
   const age=saved?.age??null;
   const metrics=saved?bodyMetrics({...saved,age}):null;
   const exercise=state?.profile?.details?.exerciseFrequency??null;
@@ -26,16 +24,19 @@ export function ProfileSummary({state,now,onEdit,onView,variant='moonlight'}: {s
     </View>
     {!state ? <Text style={{color: colors.muted, fontSize: 14, marginBottom: 12}}>资料暂时无法读取，请进入后重试。</Text> : null}
     <View style={{flexDirection: 'row', flexWrap: 'wrap'}}>
-      {rows.map(([label,value,step]) => <View key={label} style={{width:'50%',borderTopWidth:1,borderColor:colors.border}}><Card onPress={() => onEdit(step)} accessibilityLabel={`${label}，${value}，编辑相关资料`} style={{padding:0,paddingTop:13,paddingBottom:12,paddingRight:8,minHeight:71,borderWidth:0,borderRadius:0,boxShadow:'none',backgroundColor:'transparent'}}><Text style={{color:colors.muted,fontSize:12,marginBottom:6}}>{label}</Text><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{color:colors.text,fontSize:16,lineHeight:23,fontWeight:'600',flexShrink:1}}>{value}</Text><Icon name="chevron" color="#B6BECB" size={16}/></View></Card></View>)}
+      {rows.map(([label,value,step]) => <View key={label} style={{width:'50%',borderTopWidth:1,borderColor:colors.border}}><Card onPress={() => onEdit(step)} accessibilityLabel={`${label}，${value}，编辑相关资料`} style={{padding:0,paddingTop:13,paddingBottom:12,paddingRight:8,minHeight:71,borderWidth:0,borderRadius:0,boxShadow:'none',backgroundColor:'transparent'}}><Text style={{color:colors.muted,fontSize:12,marginBottom:6}}>{label}</Text><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{color:colors.text,fontSize:16,lineHeight:23,fontWeight:'600',flexShrink:1}}>{value}</Text><Icon name="chevron" color={colors.disabled} size={16}/></View></Card></View>)}
     </View>
   </Card>;
-  return <Surface radius={28} style={{padding:20,gap:0}}>
-    <Text accessibilityRole="header" style={[t.title,{marginBottom:12}]}>健康档案</Text>
+  // 与首页营养卡同一张白卡；卡内标题与 SectionHeader 同级（19/700），每行尾部浅色 › 表示可点。
+  return <Card style={{padding:20,paddingBottom:16,gap:0}}>
+    <Text accessibilityRole="header" style={[t.title,{fontSize:19,lineHeight:26,marginBottom:6}]}>健康档案</Text>
     {!state?<Text style={t.note}>资料暂时无法读取，请进入后重试。</Text>:null}
-    {rows.map(([label,value,step])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`${label}，${value}，编辑相关资料`} onPress={()=>onEdit(step)}
-      style={{minHeight:52,borderBottomWidth:1,borderColor:colors.border,flexDirection:'row',justifyContent:'space-between',gap:8,alignItems:'center'}}>
-      <Text style={t.note}>{label}</Text><Text style={[t.body,{flexShrink:1,fontFamily:numberFontLoaded?'Nunito_600SemiBold':undefined}]}>{value}</Text>
+    {rows.map(([label,value,step],i)=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`${label}，${value}，编辑相关资料`} onPress={()=>onEdit(step)}
+      style={({pressed})=>({minHeight:52,borderBottomWidth:i===rows.length-1?0:StyleSheet.hairlineWidth,borderColor:colors.border,flexDirection:'row',gap:8,alignItems:'center',opacity:pressed?0.6:1})}>
+      <Text style={[t.note,{flex:1}]}>{label}</Text>
+      <Text style={[t.body,{fontSize:15,lineHeight:22,fontWeight:'600',flexShrink:1,textAlign:'right',fontVariant:['tabular-nums']}]}>{value}</Text>
+      <Icon name="chevron" color={colors.muted} size={16}/>
     </Pressable>)}
-    <View style={{marginTop:20}}><PillButton label={state?.profile?'编辑档案':'开始健康建档'} onPress={()=>onEdit(0)}/></View>
-  </Surface>;
+    <View style={{marginTop:16}}><PillButton icon={state?.profile?'pencil':undefined} label={state?.profile?'编辑档案':'开始健康建档'} onPress={()=>onEdit(0)}/></View>
+  </Card>;
 }

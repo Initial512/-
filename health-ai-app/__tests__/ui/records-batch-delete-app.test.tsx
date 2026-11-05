@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { act, render, waitFor } from '@testing-library/react-native';
+import { act, render, screen, waitFor } from '@testing-library/react-native';
 import App from '../../App.tsx';
 import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
@@ -91,6 +91,8 @@ test('confirmed batch delete soft-deletes each selected meal via deleteMeal and 
 
   await waitFor(() => expect(listIds()).toEqual([c]));
   expect(env.calls).toHaveLength(0);
+  // 删除成功后不再弹底部提示条。
+  expect(screen.queryByText(/已删除/)).toBeNull();
 
   // Deleting the last meal of the day removes the date marker from the records calendar ...
   await act(async () => { await records().onDeleteMeals!([c]); });
@@ -113,8 +115,23 @@ test('one failing meal does not stop the rest and is reported back for retry', a
   expect((await mealRow(c))?.deleted_at).not.toBeNull();
   expect((await mealRow(b))?.deleted_at).toBeNull();
   await waitFor(() => expect(listIds()).toEqual([b]));
+  // 部分失败：没有成功条数的提示条；失败提示由饮食页自己在多选底栏上方用红字显示。
+  expect(screen.queryByText(/已删除/)).toBeNull();
   await act(async () => records().onBack());
   await waitFor(() => expect(homeMealIds()).toEqual([b]));
+});
+
+test('single delete from the detail page closes it without a bottom toast', async () => {
+  const [a] = ids as [string];
+  await openRecords();
+  await act(async () => records().onOpenMeal(a));
+  await waitFor(() => expect(jest.mocked(MealResultScreen).mock.calls.at(-1)?.[0].record?.meal_id).toBe(a));
+  let ok = false;
+  await act(async () => { ok = await jest.mocked(MealResultScreen).mock.calls.at(-1)![0].onConfirmDelete(); });
+  expect(ok).toBe(true);
+  expect((await mealRow(a))?.deleted_at).not.toBeNull();
+  await waitFor(() => expect(listIds()).toHaveLength(2));
+  expect(screen.queryByText(/已删除/)).toBeNull();
 });
 
 test('a deleted meal that is open in the detail page is closed like single delete', async () => {

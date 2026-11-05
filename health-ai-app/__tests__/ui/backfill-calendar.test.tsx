@@ -18,6 +18,15 @@ afterEach(() => {
   Dimensions.set(original);
 });
 
+/** 底部两按钮：同高同圆角；主按钮比「回到今天」宽，放得下完整日期。 */
+function expectCalendarFooter(buttons: ReturnType<typeof screen.getAllByRole>) {
+  const [secondary, primary] = buttons.map(b => StyleSheet.flatten(b.props.style));
+  for (const style of [secondary!, primary!]) expect(style).toMatchObject({ minWidth: 0, height: 52, minHeight: 52 });
+  expect(secondary!.borderRadius).toBe(primary!.borderRadius);
+  expect(secondary!.flex).toBe(1);
+  expect(primary!.flex as number).toBeGreaterThan(secondary!.flex as number);
+}
+
 async function openCalendar(recordDates = ['2026-10-15'], width = 390) {
   const today = computeStatisticsDate(Date.now(), 480);
   const onConfirm = jest.fn();
@@ -81,14 +90,14 @@ test.each([{ dates: [] }, { dates: ['2026-11-04'] }])('lower bound stays Novembe
   expect(screen.getByRole('button', { name: '上个月' })).toBeDisabled();
 });
 
-test('footer uses equal bounded single-line buttons and sheet hides scroll indicators', async () => {
+test('footer uses aligned bounded single-line buttons and sheet hides scroll indicators', async () => {
   await openCalendar(undefined, 320);
   const actions = screen.getByTestId('date-picker-actions');
   expect(StyleSheet.flatten(actions.props.style)).toEqual({ flexDirection: 'row', gap: 12 });
   const buttons = within(actions).getAllByRole('button');
   expect(buttons).toHaveLength(2);
+  expectCalendarFooter(buttons);
   for (const button of buttons) {
-    expect(StyleSheet.flatten(button.props.style)).toMatchObject({ flex: 1, minWidth: 0, height: 56, minHeight: 56 });
     const text = within(button).getByText(button.props.accessibilityLabel);
     expect(text.props.numberOfLines).toBe(1);
     expect(text.props.ellipsizeMode).toBe('tail');
@@ -125,7 +134,7 @@ test.each([320, 390, 412])('home date picker has seven columns with aligned week
   expect(rows[1]!.children[2]).toBe(screen.getByRole('button', { name: '11月4日 周三，今天' }));
 });
 
-test('home date picker keeps past dates selectable, future disabled, and equal footer buttons', async () => {
+test('home date picker keeps past dates selectable, future disabled, and aligned footer buttons', async () => {
   const onPick = await openHomeCalendar(320);
   for (const day of [1, 2, 3]) expect(screen.getByRole('button', { name: new RegExp(`^11月${day}日`) })).not.toBeDisabled();
   expect(screen.getByRole('button', { name: /^11月5日/ })).toBeDisabled();
@@ -138,5 +147,5 @@ test('home date picker keeps past dates selectable, future disabled, and equal f
   const actions = screen.getByTestId('date-picker-actions');
   const buttons = within(actions).getAllByRole('button');
   expect(buttons.map(b => b.props.accessibilityLabel)).toEqual(['回到今天', '查看 10月3日']);
-  for (const button of buttons) expect(StyleSheet.flatten(button.props.style)).toMatchObject({ flex: 1, minWidth: 0, height: 56, minHeight: 56 });
+  expectCalendarFooter(buttons);
 });

@@ -5,7 +5,7 @@ import { Nunito_800ExtraBold } from '@expo-google-fonts/nunito/800ExtraBold';
 import { AccessibilityInfo, View } from 'react-native';
 
 const oreaPalette = { background: '#F6F9FC', surface: '#FFFFFF', tint: '#F0F5FA', edge: '#FFFFFF',
-  ink: '#17243B', muted: '#697588', outline: '#788598', pressed: '#E8F1FA', focus: '#245FAF',
+  ink: '#17243B', muted: '#5F6B7E', outline: '#788598', pressed: '#E8F1FA', focus: '#245FAF',
   error: '#B83D45', rule: '#EAF0F5', warning: '#925A16' };
 export const palettes = { light: oreaPalette, dark: oreaPalette };
 

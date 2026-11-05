@@ -13,7 +13,7 @@ import { computeStatisticsDate, currentTzOffsetMinutes } from '../../domain/time
 import { SurfaceIconButton, Surface } from '../../ui/moonlight/Surface.tsx';
 import { NumberText } from '../../ui/oura/Texture.tsx';
 import { Card, colors as orea } from '../../ui/oura/index.tsx';
-import { Icon } from '../../ui/moonlight/Icon.tsx';
+import { Icon, type IconName } from '../../ui/moonlight/Icon.tsx';
 import { ConfirmDialog, PillButton } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
@@ -207,11 +207,12 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     setBusy(true); setActionError(null);
     void onConfirmDelete().catch(() => false).then((ok) => { if (!ok) setActionError('删除没有完成，请重试。'); setConfirm(null); }).finally(() => setBusy(false));
   };
-  const menuRow = (label: string, run: () => void, opts: { danger?: boolean } = {}) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label}
-    onPress={() => { setMenu(false); later(run, reduceMotion ? 0 : 240); }} style={({ pressed }) => [s.menuRow, { backgroundColor: pressed ? colors.pressed : 'transparent', borderColor: colors.rule }]}>
-    {opts.danger ? <Icon name="trash" color={colors.error} size={20} /> : null}
-    <View style={{ flex: 1 }}><Text style={[body, opts.danger && { color: colors.error }]}>{label}</Text></View>
-    <Icon name="chevron" color={opts.danger ? colors.error : colors.ink} />
+  // 菜单行：每行都有同尺寸的描边图标，文字左边缘对齐；进入下一步的行带浅色 ›，删除行不带（它不进下一页）。
+  const menuRow = (label: string, icon: IconName, run: () => void, opts: { danger?: boolean } = {}) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label}
+    onPress={() => { setMenu(false); later(run, reduceMotion ? 0 : 240); }} style={({ pressed }) => [s.menuItem, { backgroundColor: pressed ? (opts.danger ? orea.dangerTint : colors.pressed) : 'transparent' }]}>
+    <Icon name={icon} weight="regular" color={opts.danger ? colors.error : colors.ink} size={20} />
+    <Text style={[s.menuLabel, { color: opts.danger ? colors.error : colors.ink }]}>{label}</Text>
+    {opts.danger ? null : <Icon name="chevron" color={colors.muted} size={18} />}
   </Pressable>;
   const retake = suggestsRetake(view) && !processing && canRetake;
   // 详情页与结果页同一规则：识别出食物才给「添加照片」；没有食物时只在 canRetake 时给「重新拍摄」，否则只给返回，不暗示还能补救。
@@ -294,12 +295,18 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           {view.kind === 'needs_rerecognition' || view.kind === 'estimated' ? <Text style={[s.mealName, { color: colors.ink }]}>{title}</Text> : null}
           <Text accessibilityRole="header" style={[body, {fontWeight:'700'}]}>食物列表</Text>
           {view.kind === 'unreliable' && recognition?.food_items.length ? <Text style={note}>以下只是可能的线索，图片不够可靠，不计入今日估算。</Text> : null}
-          {displayFoods?.length ? displayFoods.map((food, i) => <View key={`${food.display_name}-${i}`} style={[s.food, { borderColor: colors.rule }]}>
-            <Text style={body}>{displayFoodName(food.display_name)}</Text>
-            <Text style={note}>{food.estimated_portion_g === undefined ? '' : `约 ${Math.round(food.estimated_portion_g)} g · `}{food.kcal === null ? '' : `${Math.round(food.kcal)} kcal`}</Text>
-          </View>) : <Text style={body}>{missing ? '记录不可用' : '食物线索尚未生成'}</Text>}
-          {displayFoods?.length && photoUsable ? <Pressable accessibilityRole="button" accessibilityLabel="不对？补充说明" onPress={() => { if (changeBlock) { setActionError(changeBlock); return; } setCorrectionError(null); setCorrectionVisible(true); }} style={s.correctionLink}>
-            <Icon name="pencil" color={orea.action} size={17} /><Text style={s.correctionText}>不对？补充说明</Text>
+          {/* 食物列表：一组无间距的行，左边名称 + 份量，右边热量右对齐成一列。 */}
+          {displayFoods?.length ? <View style={s.foodList}>{displayFoods.map((food, i) => <View key={`${food.display_name}-${i}`}
+            style={[s.food, i < displayFoods.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.rule }]}>
+            <View style={s.foodMain}>
+              <Text style={[s.foodName, { color: colors.ink }]}>{displayFoodName(food.display_name)}</Text>
+              {food.estimated_portion_g === undefined ? null : <Text style={[s.foodMeta, { color: colors.muted }]}>约 {Math.round(food.estimated_portion_g)} g</Text>}
+            </View>
+            {food.kcal === null ? null : <Text style={[s.foodKcal, { color: colors.ink }]}>{Math.round(food.kcal)}<Text style={[s.foodUnit, { color: colors.muted }]}> kcal</Text></Text>}
+          </View>)}</View> : <Text style={body}>{missing ? '记录不可用' : '食物线索尚未生成'}</Text>}
+          {displayFoods?.length && photoUsable ? <Pressable accessibilityRole="button" accessibilityLabel="不对？补充说明" hitSlop={4} onPress={() => { if (changeBlock) { setActionError(changeBlock); return; } setCorrectionError(null); setCorrectionVisible(true); }}
+            style={({ pressed }) => [s.correctionLink, pressed && { backgroundColor: colors.pressed }]}>
+            <Icon name="pencil" color={orea.action} size={16} /><Text style={s.correctionText}>不对？补充说明</Text>
           </Pressable> : null}
           {missing ? <Text style={note}>记录可能已被删除</Text> : failed ? <Text style={note}>{errorCopy(record?.last_error_class)} · {view.detail}</Text>
             : ['processing', 'needs_rerecognition', 'unreliable', 'no_food', 'invalid', 'queued', 'no_key', 'paused', 'retry_wait'].includes(view.kind)
@@ -366,7 +373,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           <Pressable testID="result-action" accessibilityRole="button" accessibilityLabel={primary.label} accessibilityHint={primary.text ? undefined : '保存餐次并返回'}
             accessibilityState={{ disabled: primaryDisabled }} disabled={primaryDisabled} onPress={primary.run}
             style={({ pressed }) => [s.actionButton, s.primaryAction, { opacity: primaryDisabled ? 0.45 : pressed ? 0.7 : 1 }]}>
-            <Icon name={primary.icon} size={24} color="#FFFFFF" /><Text style={s.primaryActionText}>{primary.text ?? '完成记录'}</Text>
+            <Icon name={primary.icon} size={20} color="#FFFFFF" /><Text style={s.primaryActionText}>{primary.text ?? '完成记录'}</Text>
           </Pressable>
         </View>
         {presentation === 'result' && onAppend && !missing && hasFoods ? <View testID="result-append-row" style={s.actions}>
@@ -384,7 +391,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             accessibilityLabel={`把${displayFoodName(food.display_name)}带入补充说明`} onPress={() => {
               correctionTouched.current = true; setDescription(food.display_name);
               later(() => correctionInput.current?.focus(), reduceMotion ? 0 : 120);
-            }} style={({ pressed }) => [s.foodChip, { backgroundColor: pressed ? orea.surfaceRaised : '#FFFFFF', borderColor: orea.border }]}>
+            }} style={({ pressed }) => [s.foodChip, { backgroundColor: pressed ? orea.surfaceRaised : '#FFFFFF', borderColor: orea.control }]}>
             <Text style={{ color: colors.ink, fontSize: 14 }}>{displayFoodName(food.display_name)}</Text>
           </Pressable>)}
         </View>
@@ -414,11 +421,14 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       </View>
     </Sheet>
     <Sheet visible={menu} title="餐食操作" onClose={() => setMenu(false)}>
-      {presentation === 'detail' && edit && !missing ? <>
-        {menuRow('修改日期', () => openEditor('date'))}
-        {menuRow('修改餐次', () => openEditor('type'))}
-      </> : null}
-      {menuRow('删除这条记录', () => { setActionError(null); setConfirm('delete'); }, { danger: true })}
+      <View style={s.menuGroup}>
+        {presentation === 'detail' && edit && !missing ? <>
+          {menuRow('修改日期', 'calendar', () => openEditor('date'))}
+          {menuRow('修改餐次', 'meal', () => openEditor('type'))}
+          <View style={[s.menuDivider, { backgroundColor: colors.rule }]} />
+        </> : null}
+        {menuRow('删除这条记录', 'trash', () => { setActionError(null); setConfirm('delete'); }, { danger: true })}
+      </View>
     </Sheet>
     <ConfirmDialog error={actionError} visible={confirm === 'delete'} title="删除这条饮食记录？" busy={busy} destructive cancelLabel="保留" confirmLabel="删除"
       onCancel={() => setConfirm(null)} onConfirm={doDelete}
@@ -524,9 +534,16 @@ const s = StyleSheet.create({
   energyValue: { flexDirection: 'row', alignItems: 'baseline', gap: 7, flexWrap: 'wrap' }, value: { fontSize: 43, lineHeight: 54, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.5 }, unit: { fontSize: 19.35, fontWeight: '600' }, unknown: { fontSize: 28, lineHeight: 38, fontWeight: '700' },
   nutrients: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: orea.border, paddingTop: 18, gap: 10 }, nutrient: { flex: 1, gap: 6 }, nutrientDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: orea.border, paddingLeft: 12 },
   nutrientLabel: { flexDirection: 'row', gap: 5, alignItems: 'center' }, nutrientDot: { width: 7, height: 7, borderRadius: 4 }, nutrientValue: { fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'] }, nutrientUnit: { fontSize: 10.35, fontWeight: '600', fontFamily: 'System', letterSpacing: 0 },
-  center: { textAlign: 'center' }, actions: { flexDirection: 'row', gap: 12 }, actionButton: { flex: 1, minHeight: 48, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 8, paddingVertical: 10 }, primaryAction: { backgroundColor: orea.text }, primaryActionText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600', flexShrink: 1 },
-  details: { gap: 16 }, food: { gap: 4, paddingBottom: 12, borderBottomWidth: 1 }, menuRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, gap: 8 },
-  correctionLink: { flexDirection: 'row', minHeight: 40, alignItems: 'center', gap: 6, alignSelf: 'flex-start' }, correctionText: { color: orea.action, fontSize: 14, textDecorationLine: 'underline', textDecorationColor: orea.action },
+  // 主按钮与全站胶囊同形：52 高、完整圆角，图标 20 比字小。
+  center: { textAlign: 'center' }, actions: { flexDirection: 'row', gap: 12 }, actionButton: { flex: 1, minHeight: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12 }, primaryAction: { backgroundColor: orea.text }, primaryActionText: { color: '#FFFFFF', fontSize: 16, lineHeight: 22, fontWeight: '600', flexShrink: 1 },
+  details: { gap: 16 }, menuRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, gap: 8 },
+  foodList: { marginTop: -4 }, food: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }, foodMain: { flex: 1, gap: 2 },
+  foodName: { fontSize: 15, lineHeight: 22, fontWeight: '600' }, foodMeta: { fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] },
+  foodKcal: { fontSize: 15, lineHeight: 22, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'right' }, foodUnit: { fontSize: 12, fontWeight: '600' },
+  menuGroup: { marginHorizontal: -8 }, menuItem: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 8, borderRadius: 14 },
+  menuLabel: { flex: 1, fontSize: 16, lineHeight: 24, fontWeight: '500' }, menuDivider: { height: StyleSheet.hairlineWidth, marginVertical: 6, marginHorizontal: 8 },
+  // 「不对？补充说明」：淡底小胶囊，不再是带下划线的网页链接；40 高 + 4 外扩 = 48 触控。
+  correctionLink: { flexDirection: 'row', minHeight: 40, alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 14, borderRadius: 18, backgroundColor: orea.surfaceRaised }, correctionText: { color: orea.action, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   correctionBody: { gap: 16 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, foodChip: { minHeight: 36, justifyContent: 'center', borderWidth: 1, borderRadius: 18, paddingHorizontal: 14 },
   descriptionInput: { minHeight: 116, borderWidth: 1, borderRadius: 16, backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, lineHeight: 24 },
 });

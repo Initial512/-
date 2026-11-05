@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SurfaceIconButton, Surface, MoonlightScene } from './Surface.tsx';
-import { rootTitleStyle } from '../oura/index.tsx';
+import { colors as orea, radius as radii, rootTitleStyle, shadow, shadowFloat } from '../oura/index.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { useMoonlight } from './theme.tsx';
 import { EdgeFade } from '../oura/premium/Motion.tsx';
@@ -51,9 +51,9 @@ export function PageScaffold({ title, onBack, backLabel = '返回上一页', rig
   </MoonlightScene>;
 }
 
-/** 列表面板：实底白卡，行在里面用细线分开。 */
+/** 列表面板：与首页营养卡同一套白卡（18 圆角、1px 卡片边、柔影），行在里面用细线分开。 */
 export function Panel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <Surface radius={24} style={[s.panel, style]}>{children}</Surface>;
+  return <Surface radius={radii.card} style={[s.panel, style]}>{children}</Surface>;
 }
 
 export function SectionTitle({ children }: { children: string }) {
@@ -100,30 +100,37 @@ export function Callout({ title, body, tone = 'normal', icon }: { title?: string
 export function EmptyState({ icon, title, body, action }: { icon: IconName; title: string; body?: string; action?: ReactNode }) {
   const { colors } = useMoonlight();
   const t = useTextStyles();
-  return <View style={[s.empty, {backgroundColor: '#FFFFFF', borderRadius: 24, padding: 24}]}>
-    <Surface radius={32} style={s.emptyIcon}><Icon name={icon} color={colors.ink} size={28} /></Surface>
-    <Text style={[t.title, { fontSize: 22, lineHeight: 30, textAlign: 'center' }]}>{title}</Text>
+  return <View style={s.empty}>
+    <View style={s.emptyIcon}><Icon name={icon} color={colors.muted} size={26} /></View>
+    <Text style={[t.title, { fontSize: 17, lineHeight: 24, textAlign: 'center' }]}>{title}</Text>
     {body ? <Text style={[t.note, { textAlign: 'center' }]}>{body}</Text> : null}
     {action}
   </View>;
 }
 
-/** 胶囊按钮：主 / 次 / 危险 / 文字；不可用默认降低不透明度，读屏报「不可用」。 */
+/**
+ * 胶囊按钮：主（深色实底）/ 次（白底 + 控件描边）/ 危险（淡红底红字）/ 破坏性确认（红色实底，只给确认框的最终删除）/ 文字。
+ * 主、次、危险同为 52 高的完整胶囊，并排时高度和圆角对齐。不可用默认降低不透明度，读屏报「不可用」。
+ */
 export function PillButton({ label, onPress, variant = 'secondary', disabled = false, busy = false, hint, icon, disabledOpacity = 0.45, style, numberOfLines }: {
-  label: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'danger' | 'text'; disabled?: boolean; busy?: boolean; hint?: string; icon?: IconName; disabledOpacity?: number;
+  label: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'danger' | 'destructive' | 'text'; disabled?: boolean; busy?: boolean; hint?: string; icon?: IconName; disabledOpacity?: number;
   style?: StyleProp<ViewStyle>; numberOfLines?: number;
 }) {
   const { colors } = useMoonlight();
   const off = disabled || busy;
-  const color = variant === 'primary' ? '#FFFFFF' : variant === 'danger' ? colors.error : colors.ink;
-  const base: ViewStyle = variant === 'primary' ? { minHeight: 56, borderRadius: 28, borderWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.ink }
-    : variant === 'text' ? { minHeight: 48 }
-      : { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: variant === 'danger' ? colors.error : colors.rule, backgroundColor: colors.tint };
+  const solid = variant === 'primary' || variant === 'destructive';
+  const color = solid ? '#FFFFFF' : variant === 'danger' ? colors.error : variant === 'text' ? orea.action : colors.ink;
+  const base: ViewStyle = variant === 'primary' ? { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.ink, backgroundColor: colors.ink }
+    : variant === 'destructive' ? { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.error, backgroundColor: colors.error }
+      : variant === 'text' ? { minHeight: 48 }
+        : variant === 'danger' ? { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: orea.dangerTint, backgroundColor: orea.dangerTint }
+          : { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: orea.control, backgroundColor: colors.surface };
+  const pressedFill = variant === 'primary' ? '#283B58' : variant === 'destructive' ? '#9C333A' : variant === 'danger' ? '#F6DEE0' : colors.pressed;
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: off, busy }}
     disabled={off} onPress={onPress}
-    style={({ pressed }) => [s.pill, base, style, { opacity: off ? disabledOpacity : 1 }, pressed && { backgroundColor: variant === 'primary' ? '#283B58' : colors.pressed }]}>
+    style={({ pressed }) => [s.pill, base, style, { opacity: off ? disabledOpacity : 1 }, pressed && { backgroundColor: pressedFill }]}>
     {busy ? <ActivityIndicator color={color} /> : icon ? <Icon name={icon} color={color} size={20} /> : null}
-    <Text numberOfLines={numberOfLines} ellipsizeMode="tail" style={{ color, fontSize: 16, lineHeight: 22, fontWeight: variant === 'primary' ? '500' : '400', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
+    <Text numberOfLines={numberOfLines} ellipsizeMode="tail" style={{ color, fontSize: variant === 'text' ? 15 : 16, lineHeight: 22, fontWeight: variant === 'secondary' ? '500' : '600', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
   </Pressable>;
 }
 
@@ -145,16 +152,16 @@ export function ConfirmDialog({ visible, title, paragraphs, cancelLabel, confirm
   const t = useTextStyles();
   return <Modal transparent visible={visible} statusBarTranslucent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => { if (!busy) onCancel(); }}>
     <View style={[s.scrim]}>
-      <View accessibilityViewIsModal style={[s.dialog, { backgroundColor: dark ? colors.surface : '#FFFFFF', borderColor: colors.rule }]}>
+      <View accessibilityViewIsModal style={[s.dialog, { backgroundColor: dark ? colors.surface : '#FFFFFF' }]}>
         <ScrollView contentContainerStyle={{ gap: 12 }}>
-          <Text accessibilityRole="header" style={[t.title, { fontSize: 22, lineHeight: 30 }]}>{title}</Text>
+          <Text accessibilityRole="header" style={[t.title, { fontSize: 20, lineHeight: 28, letterSpacing: -0.3 }]}>{title}</Text>
           {paragraphs.filter((p): p is string => !!p).map((p, i) => <Text key={i} style={t.body}>{p}</Text>)}
           {input}
           {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[t.body, { color: colors.error }]}>{error}</Text> : null}
         </ScrollView>
         <View style={s.dialogActions}>
           <View style={s.dialogButton}><PillButton label={cancelLabel} onPress={onCancel} disabled={busy} /></View>
-          <View style={s.dialogButton}><PillButton label={confirmLabel} onPress={onConfirm} busy={busy} variant={destructive ? 'danger' : 'primary'} /></View>
+          <View style={s.dialogButton}><PillButton label={confirmLabel} onPress={onConfirm} busy={busy} variant={destructive ? 'destructive' : 'primary'} /></View>
         </View>
       </View>
     </View>
@@ -166,16 +173,16 @@ const s = StyleSheet.create({
   header: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   content: { gap: 12, paddingTop: 8 },
   footer: { gap: 12, paddingTop: 12 },
-  panel: { paddingHorizontal: 16 },
+  panel: { paddingHorizontal: 16, borderWidth: 1, borderColor: orea.cardEdge, boxShadow: shadow },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   rowIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   callout: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 14, borderRadius: 18, borderWidth: 1 },
-  empty: { alignItems: 'center', gap: 12, paddingVertical: 24 },
-  emptyIcon: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
+  empty: { alignItems: 'center', gap: 10, padding: 24, backgroundColor: orea.surface, borderRadius: radii.card, borderWidth: 1, borderColor: orea.cardEdge, boxShadow: shadow },
+  emptyIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: orea.surfaceRaised, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
   pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 10 },
   tag: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 30, borderRadius: 15, borderWidth: 1, paddingHorizontal: 10, alignSelf: 'flex-start' },
   scrim: { flex: 1, backgroundColor: 'rgba(12,18,36,0.34)', justifyContent: 'center', paddingHorizontal: 16 },
-  dialog: { borderRadius: 28, borderWidth: 1, padding: 24, gap: 20, maxHeight: '86%' },
+  dialog: { borderRadius: 24, padding: 24, gap: 24, maxHeight: '86%', boxShadow: shadowFloat },
   dialogActions: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
   // 2 倍字体时两个按钮放不下就换行，取消仍在前面
   dialogButton: { flexGrow: 1, flexBasis: 140 },

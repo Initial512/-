@@ -49,10 +49,10 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.backdrop, { opacity: backdrop }]} />
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} disabled={closeDisabled} accessibilityState={{ disabled: closeDisabled }} accessibilityRole="button" accessibilityLabel={`关闭${title}`} />
       {/* 与 Surface 同样的实底白卡；这里直接用 Animated.View，才能跟手位移。 */}
-      <Animated.View style={[s.panel, { borderRadius: radius }, opaque && {backgroundColor:'#FFFFFF'}, { marginTop: inset.top + 20, paddingBottom: Math.max(inset.bottom, 16), transform: [{ translateY: drag }] }]}>
+      <Animated.View style={[s.panel, { borderTopLeftRadius: radius, borderTopRightRadius: radius }, opaque && {backgroundColor:'#FFFFFF'}, { marginTop: inset.top + 20, paddingBottom: Math.max(inset.bottom, 16), transform: [{ translateY: drag }] }]}>
           <View testID="sheet-drag-handle" {...pan.panHandlers}>
             <View style={s.handle} /><View style={s.header}><Text ref={heading} accessible accessibilityRole="header" style={[s.title, { color: colors.ink }]}>{title}</Text>
-              <SurfaceIconButton icon="close" label={`关闭${title}`} disabled={closeDisabled} onPress={onClose} />
+              <SurfaceIconButton compact icon="close" label={`关闭${title}`} disabled={closeDisabled} onPress={onClose} />
             </View>
           </View>
           <ScrollView testID="sheet-scroll-content" showsVerticalScrollIndicator={false} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>{children}</ScrollView>
@@ -63,7 +63,9 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
 const s = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { backgroundColor: 'rgba(23,36,59,0.45)' },
-  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#DCE2EA', alignSelf: 'center', marginTop: 10 },
-  panel: { maxHeight: '88%', paddingHorizontal: 20, backgroundColor: '#FFFFFF' }, header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16 },
-  title: { fontSize: 24, lineHeight: 32, flex: 1 }, content: { paddingBottom: 24, gap: 20 },
+  // 把手 40×4：比旧的 36 更容易看到，颜色比控件描边深一级。
+  handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#D5DDE7', alignSelf: 'center', marginTop: 8 },
+  // 只圆上两角：面板贴着屏幕底边，下两角圆了像一张没放稳的卡。
+  panel: { maxHeight: '88%', paddingHorizontal: 20, backgroundColor: '#FFFFFF' }, header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 12, paddingBottom: 16 },
+  title: { fontSize: 20, lineHeight: 28, fontWeight: '700', letterSpacing: -0.3, flex: 1 }, content: { paddingBottom: 24, gap: 20 },
 });

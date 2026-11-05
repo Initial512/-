@@ -12,7 +12,7 @@ import { MealThumbnail } from '../../ui/oura/MealThumbnail.tsx';
 import { thumbRelativePath } from '../../infrastructure/photos/photoStore.ts';
 import { DietSummary } from './DietSummary.tsx';
 import { insightTitle } from '../ai/insightPresentation.ts';
-import { colors as orea, Card } from '../../ui/oura/index.tsx';
+import { colors as orea, Card, shadow } from '../../ui/oura/index.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { BACKFILL_TIMES, clampBackfillDate, type BackfillSlot } from './albumBackfill.ts';
@@ -82,7 +82,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
   const footer = selection ? <View style={{ gap: 8 }}>
     {deleteError ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[note, { color: colors.error }]}>{deleteError}</Text> : null}
     <View style={s.selectBar}>
-      <Text style={[body, { flex: 1, fontWeight: '600' }]}>已选 {selectedIds.length} 条</Text>
+      <Text style={[body, s.selectCount]}>已选 {selectedIds.length} 条</Text>
       <PillButton style={s.selectAction} label="取消" onPress={exitSelection} disabled={deleting} />
       <PillButton style={s.selectAction} label="删除" variant="danger" icon="trash" busy={deleting} disabled={!selectedIds.length}
         onPress={() => { setDeleteError(null); setConfirmDelete(true); }} />
@@ -96,8 +96,8 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
       <SegmentedControl style={s.segments} value={filter} onChange={setFilter}
         options={[{ key: 'all', label: '全部' }, { key: 'pending', label: `待处理 ${pending.length}` }]} />
       <Pressable accessibilityRole="button" accessibilityLabel="从相册补记" onPress={onLibrary}
-        style={({ pressed }) => [s.pill, { borderColor: colors.rule, backgroundColor: pressed ? colors.pressed : colors.tint }]}>
-        <Icon name="library" color={colors.ink} size={20} /><Text style={[note, { color: colors.ink }]}>从相册补记</Text>
+        style={({ pressed }) => [s.pill, { backgroundColor: pressed ? colors.pressed : colors.surface }]}>
+        <Icon name="library" color={colors.ink} size={18} /><Text style={s.pillText}>从相册补记</Text>
       </Pressable>
     </View>
     {loading ? <MealListSkeleton rows={3} label="正在读取记录" /> : null}
@@ -111,7 +111,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
         const complete = meals.every(m => !!m?.nutrition);
         const kcal = meals.reduce((sum, m) => sum + (m?.nutrition?.kcal ?? 0), 0);
         return <Card key={period} style={{ padding: 20 }}>
-          <View style={s.dayHeader}><Text style={[body, { fontWeight: '700' }]}>{period}</Text><Text style={[note, { color: orea.calorie }]}>{complete ? `${Math.round(kcal)} kcal` : meals.some(m => !!m?.nutrition) ? `已知 ${Math.round(kcal)} kcal · ${meals.filter(m => !m?.nutrition).length} 条未计入` : '— kcal'}</Text></View>
+          <View style={s.dayHeader}><Text style={[body, { fontWeight: '700' }]}>{period}</Text><View style={s.periodKcalRow}><Icon name="flame" color={orea.calorie} size={14} /><Text style={[note, s.periodKcal]}>{complete ? `${Math.round(kcal)} kcal` : meals.some(m => !!m?.nutrition) ? `已知 ${Math.round(kcal)} kcal · ${meals.filter(m => !m?.nutrition).length} 条未计入` : '— kcal'}</Text></View></View>
           {group.map((r,i) => { const meal = meals[i]; const calories = meal?.nutrition ? `${Math.round(meal.nutrition.kcal)} kcal` : '—';
             const checked = !!selection?.has(r.id);
             return <Pressable key={r.id} accessibilityRole={selection ? 'checkbox' : 'button'} accessibilityState={selection ? { checked } : undefined}
@@ -127,9 +127,9 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
               <ImageShimmer active={r.status.kind === 'processing'} />
             </View>
             <View style={{ flex: 1 }}><Text numberOfLines={1} ellipsizeMode="tail" style={[body, { fontSize: 15, fontWeight: '600' }]}>{insightTitle(r.status, r.names, meal?.recognition?.quality ?? 'none')}</Text>
-              <Text style={[note, { fontSize: 12 }]}>{r.time}{r.timeSource.warn ? ` · ${r.timeSource.label}` : ''}</Text>
+              <Text style={[note, { fontSize: 13, lineHeight: 20 }]}>{r.time}{r.timeSource.warn ? ` · ${r.timeSource.label}` : ''}</Text>
             </View>
-            <Text style={[body, { fontSize: 14, fontWeight: '700' }]}>{calories}</Text>
+            <Text style={[body, s.rowKcal]}>{calories}</Text>
           </Pressable>; })}
         </Card>;
       })}
@@ -156,7 +156,7 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
   confirmPrefix?: string;
   backfill?: { minDate: string; onConfirm: (date: string, slot: BackfillSlot) => void };
 }) {
-  const { colors, numberFontLoaded } = useMoonlight();
+  const { colors } = useMoonlight();
   const firstDate = backfill?.minDate ?? minDate;
   const initialDate = firstDate ? clampBackfillDate(selected, firstDate, today) : selected;
   const [month, setMonth] = useState(() => { const p = parseIsoDate(initialDate); return { y: p.y, m: p.m }; });
@@ -173,27 +173,26 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
   const t = parseIsoDate(today);
   const canNext = month.y < t.y || (month.y === t.y && month.m < t.m);
   const shift = (n: number) => setMonth(({ y, m }) => { const k = y * 12 + (m - 1) + n; return { y: Math.floor(k / 12), m: (k % 12) + 1 }; });
-  const note = { color: colors.muted, fontSize: 14, lineHeight: 22 };
   const days = monthGrid(month.y, month.m);
   // Explicit seven-cell rows avoid Android percentage rounding wrapping Sunday.
   const weeks = Array.from({ length: Math.ceil(days.length / 7) }, (_, week) =>
     Array.from({ length: 7 }, (_, column) => days[week * 7 + column] ?? null));
   return <Sheet visible={visible} title={backfill ? '补记日期与餐次' : '选择日期'} onClose={onClose}>
     <View style={s.monthBar}>
-      <SurfaceIconButton compact icon="back" label="上个月" disabled={!canPrevious} onPress={() => shift(-1)} />
-      <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 18, fontWeight: '800', fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined, flex: 1, textAlign: 'center' }}>{month.y}年{month.m}月</Text>
+      <SurfaceIconButton compact icon="chevronBack" label="上个月" disabled={!canPrevious} onPress={() => shift(-1)} />
+      <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 17, lineHeight: 24, fontWeight: '700', fontVariant: ['tabular-nums'], flex: 1, textAlign: 'center' }}>{month.y}年{month.m}月</Text>
       <SurfaceIconButton compact icon="chevron" label="下个月" disabled={!canNext} onPress={() => shift(1)} />
     </View>
     <View testID="date-picker-calendar">
       <View testID="date-picker-weekdays" style={s.calendarRow}>
-        {['一', '二', '三', '四', '五', '六', '日'].map((w) => <View key={w} style={s.cell}><Text style={note}>{w}</Text></View>)}
+        {['一', '二', '三', '四', '五', '六', '日'].map((w) => <View key={w} style={[s.cell, s.headCell]}><Text style={s.weekday}>{w}</Text></View>)}
       </View>
       {weeks.map((week, row) => <View key={row} testID={`date-picker-week-${row}`} style={s.calendarRow}>
       {week.map((d, i) => d === null ? <View key={`b${i}`} style={s.cell} /> : <Pressable key={d} disabled={disabledDate(d)}
         onPress={() => setChoice(d)} accessibilityRole="button" accessibilityState={{ selected: d === choice, disabled: disabledDate(d) }}
         accessibilityLabel={`${formatDayLabel(d)}${d === today ? '，今天' : ''}${recordDates.has(d) ? '，有记录' : ''}`} style={s.cell}>
-        <View testID={`date-picker-circle-${d}`} style={[s.dayCircle, viewMode && d > today && d !== choice && s.futureCircle, d === choice ? { borderWidth: 1.5, borderColor: colors.ink, backgroundColor: viewMode ? '#FFFFFF' : colors.ink, borderRadius: 20 } : d === today ? { borderWidth: 1.5, borderColor: orea.blue, borderRadius: 20 } : null]}>
-          <Text testID={`date-picker-day-${d}`} style={{ color: dayColor(d), fontSize: 15, fontWeight: '600' }}>{parseIsoDate(d).d}</Text>
+        <View testID={`date-picker-circle-${d}`} style={[s.dayCircle, d === choice ? { borderWidth: 1.5, borderColor: colors.ink, backgroundColor: viewMode ? '#FFFFFF' : colors.ink, borderRadius: 20 } : d === today ? { borderWidth: 1.5, borderColor: orea.blue, borderRadius: 20 } : null]}>
+          <Text testID={`date-picker-day-${d}`} style={{ color: dayColor(d), fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{parseIsoDate(d).d}</Text>
         </View>
         <View style={[s.dot, { backgroundColor: recordDates.has(d) ? orea.blue : 'transparent' }]} />
       </Pressable>)}
@@ -204,14 +203,14 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {(Object.keys(BACKFILL_TIMES) as BackfillSlot[]).map((period) => <Pressable key={period} accessibilityRole="button" accessibilityLabel={period}
           accessibilityState={{ selected: period === slot }} onPress={() => setSlot(period)}
-          style={[s.chip, { minHeight: 44, backgroundColor: period === slot ? colors.ink : colors.tint }]}>
-          <Text style={{ color: period === slot ? '#FFFFFF' : colors.ink, fontSize: 16, fontWeight: '600' }}>{period}</Text>
+          style={[s.chip, period === slot ? { backgroundColor: colors.ink, borderColor: colors.ink } : { backgroundColor: colors.surface, borderColor: orea.control }]}>
+          <Text style={{ color: period === slot ? '#FFFFFF' : colors.ink, fontSize: 15, fontWeight: '600' }}>{period}</Text>
         </Pressable>)}
       </View>
     </View> : null}
     <View testID="date-picker-actions" style={{flexDirection: 'row', gap: 12}}>
-      <PillButton style={s.calendarAction} numberOfLines={1} label="回到今天" onPress={() => {setChoice(today); setMonth({y:t.y,m:t.m});}} />
-      <PillButton style={s.calendarAction} numberOfLines={1} variant="primary" label={backfill ? `确认补记 ${formatMonthDay(choice)}` : `${confirmPrefix} ${formatMonthDay(choice)}`} onPress={() => backfill ? backfill.onConfirm(clampBackfillDate(choice, backfill.minDate, today), slot) : onPick(choice)} />
+      <PillButton style={s.calendarSecondary} numberOfLines={1} label="回到今天" onPress={() => {setChoice(today); setMonth({y:t.y,m:t.m});}} />
+      <PillButton style={s.calendarPrimary} numberOfLines={1} variant="primary" label={backfill ? `确认补记 ${formatMonthDay(choice)}` : `${confirmPrefix} ${formatMonthDay(choice)}`} onPress={() => backfill ? backfill.onConfirm(clampBackfillDate(choice, backfill.minDate, today), slot) : onPick(choice)} />
     </View>
   </Sheet>;
 }
@@ -242,8 +241,8 @@ function DateSwitcher({ date, today, onSelectDate, disabled }: { date: string; t
     }) };
   }, [date, today, disabled, onSelectDate, reduceMotion, slide]);
   return <View {...pan.responder.panHandlers} style={s.dateRow}>
-    <SurfaceIconButton compact icon="back" label="前一天" disabled={!date || disabled} onPress={() => pan.go(-1)} />
-    <Animated.Text accessibilityLiveRegion="polite" style={{ flex: 1, textAlign: 'center', color: colors.ink, fontSize: 16, lineHeight: 24, fontWeight: '600',
+    <SurfaceIconButton compact icon="chevronBack" label="前一天" disabled={!date || disabled} onPress={() => pan.go(-1)} />
+    <Animated.Text accessibilityLiveRegion="polite" style={{ flex: 1, textAlign: 'center', color: colors.ink, fontSize: 16, lineHeight: 24, fontWeight: '700',
       opacity: slide.interpolate({ inputRange: [-28, 0, 28], outputRange: [0.2, 1, 0.2] }), transform: [{ translateX: slide }] }}>
       {date ? formatDayLabel(date) : '正在读取统计日'}
     </Animated.Text>
@@ -254,28 +253,42 @@ function DateSwitcher({ date, today, onSelectDate, disabled }: { date: string; t
 /** 固定展示顺序；与 periodOf 的返回值一一对应。 */
 const PERIODS = ['早餐', '午餐', '晚餐', '加餐'] as const;
 
-/** 无记录的过去日期（查看模式）与不可选 / 未来日期的两种灰；未来日期在查看模式下再降透明度。 */
-const DAY_EMPTY = '#9AA4B2';
-const DAY_FUTURE = '#B5BFCD';
+/**
+ * 无记录的过去日期（查看模式，仍可点）用次文字色，白底上约 4.7:1；
+ * 不可选 / 未来日期用不可用灰，不再叠透明度（叠了之后几乎看不见）。
+ */
+const DAY_EMPTY = orea.muted;
+const DAY_FUTURE = orea.disabled;
 
 const s = StyleSheet.create({
-  futureCircle: { opacity: 0.45 },
 
   dayCircle: { width: 40, height: 40, aspectRatio: 1, borderRadius: 20, overflow: 'hidden', flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 4, height: 4, borderRadius: 2, position: 'absolute', bottom: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   segments: { flexGrow: 1, flexBasis: 176, maxWidth: 280 },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
-  chip: { minHeight: 36, minWidth: 48, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
-  pill: { minHeight: 40, borderRadius: 20, borderWidth: 1, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  chip: { minHeight: 44, minWidth: 64, borderRadius: 22, borderWidth: 1, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  // 「从相册补记」与分段控件同高（44），白底 + 控件描边。
+  pill: { minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: orea.control, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pillText: { color: orea.text, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   dayHeader: { paddingBottom: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  selectBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  selectAction: { minWidth: 88, minHeight: 44, paddingHorizontal: 16 },
+  // 热量字用墨色（橙字只有 2.7:1），橙色只留在火焰图标上，和首页营养卡同一做法。
+  periodKcalRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
+  periodKcal: { color: orea.text, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  rowKcal: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  // 多选底栏：一条浮起的白色胶囊，和营养卡同边线同阴影。
+  selectBar: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 6, paddingLeft: 18, borderRadius: 28, backgroundColor: orea.surface, borderWidth: 1, borderColor: orea.cardEdge, boxShadow: shadow },
+  selectCount: { flex: 1, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  selectAction: { minWidth: 88, minHeight: 44, paddingHorizontal: 16, paddingVertical: 8 },
   check: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   row: { minHeight: 86, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   thumb: { width: 56, height: 56, borderRadius: 14, boxShadow: '0px 2px 6px rgba(16,24,40,0.08)' },
   monthBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   calendarRow: { flexDirection: 'row' },
   cell: { flex: 1, minWidth: 0, alignItems: 'center', minHeight: 52, justifyContent: 'center' },
-  calendarAction: { flex: 1, minWidth: 0, height: 56, minHeight: 56, paddingHorizontal: 10 },
+  // 星期表头比日期行矮、字更小，层级与日期数字分开。
+  headCell: { minHeight: 32 }, weekday: { color: orea.muted, fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  // 底部两按钮同高同圆角；次 : 主 = 1 : 1.5，主按钮放得下完整日期。
+  calendarSecondary: { flex: 1, minWidth: 0, height: 52, minHeight: 52, paddingHorizontal: 10 },
+  calendarPrimary: { flex: 1.5, minWidth: 0, height: 52, minHeight: 52, paddingHorizontal: 10 },
 });

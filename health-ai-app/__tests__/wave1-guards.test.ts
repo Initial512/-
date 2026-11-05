@@ -34,6 +34,13 @@ test('F-01：界面不再用旧的 statusText；「食物已识别」只由 desc
   }
 });
 
+test('底部轻提示条已移除：没有 Toast / Snackbar / ToastAndroid，也没有新的提示浮层', () => {
+  for (const f of sources) assert.doesNotMatch(code(f.text), /toast|snackbar/i, f.path);
+  assert.ok(!sources.some(f => /premium\/(toast\.ts|ToastStack\.tsx)$/.test(f.path)), '提示条组件文件已删除');
+  // Alert 只保留原有的两处（相册打开失败、拍照记到今天），不拿它顶替被删的提示条。
+  assert.equal((src('App.tsx').match(/Alert\.alert\(/g) ?? []).length, 2);
+});
+
 test('F-02：首页 dock 独立占位，不悬浮在内容上，不靠固定补白', () => {
   const home = src('src/ui/oura/OreaTabs.tsx');
   const dockStyle = /dock:\s*\{[^}]*\}/.exec(home)?.[0] ?? '';

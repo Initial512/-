@@ -37,9 +37,11 @@ export function SegmentedControl<K extends string>({ options, value, onChange, s
 }
 
 const s = StyleSheet.create({
-  track: { flexDirection: 'row', minHeight: 44, padding: PAD, borderRadius: 22, backgroundColor: '#E9EEF5' },
-  thumb: { position: 'absolute', top: PAD, bottom: PAD, left: PAD, borderRadius: 19, backgroundColor: colors.surface, boxShadow: '0px 1px 3px rgba(23,36,59,0.10)' },
+  track: { flexDirection: 'row', minHeight: 44, padding: PAD, borderRadius: 22, backgroundColor: colors.selected },
+  // 滑块：白底 + 卡片边，靠和轨道的色阶分开，不加阴影。
+  thumb: { position: 'absolute', top: PAD, bottom: PAD, left: PAD, borderRadius: 19, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.cardEdge },
   segment: { flex: 1, minHeight: 38, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  label: { color: colors.muted, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  selected: { color: colors.text, fontWeight: '700' },
+  // 未选中的字也用墨色：次文字色放在浅蓝轨道上不到 4.5:1。选中态由白色滑块 + 字重表示。
+  label: { color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: '500' },
+  selected: { fontWeight: '600' },
 });

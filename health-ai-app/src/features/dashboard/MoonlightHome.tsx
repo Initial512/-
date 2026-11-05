@@ -5,9 +5,10 @@ import { formatMealTitle } from '../../utils/foodDisplay.ts';
 import { progress } from '../../domain/dashboard/dashboard.ts';
 import { addDays, formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
 import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
-import { Card, FadeIn, SectionHeader, colors, tabBarHeight, rootTitleStyle } from '../../ui/oura/index.tsx';
+import { Card, FadeIn, SectionHeader, colors, radius, tabBarHeight, rootTitleStyle } from '../../ui/oura/index.tsx';
 import { BackgroundWash, EnergyBar, MealBar, NumberText } from '../../ui/oura/Texture.tsx';
 import { MoonlightScene } from '../../ui/moonlight/Surface.tsx';
+import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { describeMealStatus, NO_RECOGNITION } from '../meals/mealStatus.ts';
 import type { DashboardState } from './dashboardState.ts';
@@ -46,9 +47,13 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
           <View style={s.header}>
             <View style={s.titleGroup}>
               <Text accessibilityRole="header" style={[s.title, homeDate !== today && s.dateTitle]}>{homeDate === today ? '今天' : formatDayLabel(homeDate)}</Text>
-              {homeDate !== today ? <Pressable accessibilityRole="button" onPress={() => onSelectDate(today)} style={s.dateAction}><Text style={s.dateActionText}>回到今天</Text></Pressable> : null}
+              {homeDate !== today ? <Pressable accessibilityRole="button" onPress={() => onSelectDate(today)} style={s.dateAction}>
+                {({ pressed }) => <View style={[s.chip, pressed && s.chipPressed]}><Text style={[s.chipText, { color: colors.action }]}>回到今天</Text></View>}
+              </Pressable> : null}
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="打开首页日历" onPress={onOpenCalendar} style={s.dateAction}><Text style={s.dateActionText}>日历</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="打开首页日历" onPress={onOpenCalendar} style={s.dateAction}>
+              {({ pressed }) => <View style={[s.chip, pressed && s.chipPressed]}><Icon name="calendar" color={ink} size={16} /><Text style={s.chipText}>日历</Text></View>}
+            </Pressable>
           </View>
           <WeekStrip homeDate={homeDate} today={today} recordDates={recordDates} onSelectDate={onSelectDate} />
           <Card style={s.summary}>
@@ -123,6 +128,7 @@ function WeekStrip({ homeDate, today, recordDates, onSelectDate }: {
   homeDate: string; today: string; recordDates: readonly string[]; onSelectDate: (date: string) => void;
 }) {
   const { width: windowWidth } = useWindowDimensions();
+  const { numberFontLoaded } = useMoonlight();
   const [pageWidth, setPageWidth] = useState(() => Math.max(1, Math.min(windowWidth, 600) - 40));
   const currentWeek = weekOf(today)[0]!;
   const homeWeek = weekOf(homeDate)[0]!;
@@ -153,11 +159,12 @@ function WeekStrip({ homeDate, today, recordDates, onSelectDate }: {
       {weekOf(start).map(day => {
         const future = day > today;
         const recorded = !future && hasRecord.has(day);
-        const tone = recorded || day === homeDate ? { color: ink } : null;
+        // 三档：有记录 / 选中为墨色；无记录的过去日期为次文字色（≥4.5:1）；未来日期为不可用灰。
+        const tone = recorded || day === homeDate ? { color: ink } : future ? { color: colors.disabled } : null;
         return <Pressable key={day}
           accessibilityRole="button" accessibilityLabel={`${formatDayLabel(day)}${recorded ? '，有记录' : ''}`} accessibilityState={{ selected: day === homeDate, disabled: future }}
           disabled={future} onPress={() => onSelectDate(day)}
-          style={[s.day, day === homeDate && s.selectedDay, future && s.futureDay]}><Text testID={`home-week-day-${day}`} style={[s.dayNumber, tone]}>{parseIsoDate(day).d}</Text><Text style={[s.dayLabel, tone]}>周{weekdayOf(day)}</Text></Pressable>;
+          style={[s.day, day === homeDate && s.selectedDay]}><Text testID={`home-week-day-${day}`} style={[s.dayNumber, numberFontLoaded && s.dayNumberFont, tone]}>{parseIsoDate(day).d}</Text><Text style={[s.dayLabel, tone]}>周{weekdayOf(day)}</Text></Pressable>;
       })}
     </View>)}
   </ScrollView>;
@@ -165,11 +172,19 @@ function WeekStrip({ homeDate, today, recordDates, onSelectDate }: {
 
 const s = StyleSheet.create({
   healthAction: { minHeight: 44, justifyContent: 'center' },
-  futureDay: { opacity: 0.6 }, week: { flexDirection: 'row', justifyContent: 'space-between' }, weekScroller: { marginTop: 24, marginBottom: 20, flexGrow: 0 }, day: { width: 42, minHeight: 62, justifyContent: 'center', alignItems: 'center', gap: 5, borderRadius: 16 }, selectedDay: { width:56, minHeight:64, backgroundColor: '#FFFFFF', boxShadow: '0px 2px 8px rgba(23,36,59,0.06)' }, dayNumber: { color: '#9AA4B2', fontSize: 18, fontWeight: '800' }, dayLabel: { color: muted, fontSize: 12 },
+  // 周条：七格同宽，选中只换底不换尺寸；选中格是营养卡的白底 + 卡片边 + 卡片圆角，小格子不套卡片阴影。
+  week: { flexDirection: 'row', justifyContent: 'space-between' }, weekScroller: { marginTop: 20, marginBottom: 20, flexGrow: 0 },
+  day: { width: 44, minHeight: 64, justifyContent: 'center', alignItems: 'center', gap: 4, borderRadius: radius.card, borderWidth: 1, borderColor: 'transparent' },
+  selectedDay: { backgroundColor: '#FFFFFF', borderColor: colors.control },
+  dayNumber: { color: muted, fontSize: 18, lineHeight: 24, fontWeight: '800', fontVariant: ['tabular-nums'] }, dayNumberFont: { fontFamily: 'Nunito_800ExtraBold' }, dayLabel: { color: muted, fontSize: 12, lineHeight: 16, fontWeight: '500' },
   summary: { padding: 20 }, valueSlot: { height: 42, justifyContent: 'center' }, energyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   root: { flex: 1, backgroundColor: colors.background }, page: { paddingHorizontal: 20, alignSelf: 'center', width: '100%', maxWidth: 600 },
   titleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  dateTitle: { fontSize: 24 }, dateAction: { minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' }, dateActionText: { color: colors.action, fontSize: 13, fontWeight: '600' },
+  dateTitle: { fontSize: 26, lineHeight: 34, letterSpacing: -0.4 },
+  // 顶栏的「日历」「回到今天」：同一种白色小胶囊（白底 + 控件描边，与次按钮同一种控件语言），外层保证 44 触控。
+  dateAction: { minHeight: 44, justifyContent: 'center' },
+  chip: { height: 34, paddingHorizontal: 14, borderRadius: 17, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.control },
+  chipPressed: { backgroundColor: colors.surfaceRaised }, chipText: { color: ink, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },  title: rootTitleStyle,
   ringLabel: { color: muted, fontSize: 13, marginBottom: 8 }, ringValue: { color: ink, fontSize: 32, fontWeight: '700', fontVariant: ['tabular-nums'] },  ringUnit: { color: muted, fontSize: 14.4, fontFamily: 'System', fontWeight: '600', letterSpacing: 0 }, ringHint: { color: muted, fontSize: 12, marginTop: 12 }, centerNote: { color: muted, marginTop: 12, lineHeight: 21, fontSize: 13 },
   mealTotal: { flexDirection: 'row', alignItems: 'center', gap: 7 }, mealValue: { color: ink, fontSize: 28, fontWeight: '800', fontVariant: ['tabular-nums'] }, mealChart: { flexDirection: 'row', gap: 5, marginTop: 10 }, mealColumn: { flex: 1, alignItems: 'center' }, barSlot: { height: 40, width: '100%', alignItems: 'center', justifyContent: 'flex-end' }, barValue: { color: muted, fontSize: 11, marginBottom: 3 }, barLabel: { color: '#8A96A7', fontSize: 11, marginTop: 5 },

@@ -18,19 +18,28 @@ function Providers({ children }: React.PropsWithChildren) {
   </SafeAreaProvider>;
 }
 const color = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style).color as string;
+/** 底部两按钮：同高同圆角、不换行；主按钮比「回到今天」宽，放得下完整日期。 */
+function expectCalendarFooter(buttons: ReturnType<typeof screen.getAllByRole>) {
+  const [secondary, primary] = buttons.map(b => StyleSheet.flatten(b.props.style));
+  for (const style of [secondary!, primary!]) expect(style).toMatchObject({ minWidth: 0, height: 52, minHeight: 52 });
+  expect(secondary!.borderRadius).toBe(primary!.borderRadius);
+  expect(secondary!.flex).toBe(1);
+  expect(primary!.flex as number).toBeGreaterThan(secondary!.flex as number);
+}
 const dayButton = (re: RegExp) => screen.getByRole('button', { name: re });
 
 /* ---------- DatePickerSheet ---------- */
 
-test('home view calendar: recorded day ink, empty past day grey but tappable, future lighter and disabled', async () => {
+test('home view calendar: recorded day ink, empty past day muted but tappable, future disabled grey', async () => {
   const onPick = jest.fn();
   await render(<Providers><DatePickerSheet visible selected={today} today={today} recordDates={new Set(['2026-11-02'])}
     onClose={jest.fn()} onPick={onPick} /></Providers>);
   const ink = color('date-picker-day-2026-11-02');
-  expect(color('date-picker-day-2026-11-03')).toBe('#9AA4B2');
-  expect(color('date-picker-day-2026-11-05')).toBe('#B5BFCD');
-  expect(new Set([ink, '#9AA4B2', '#B5BFCD']).size).toBe(3);
-  expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-05').props.style).opacity).toBe(0.45);
+  // 无记录的过去日期用次文字色（≥4.5:1），未来日期用不可用灰；三档互不相同，且不再靠透明度压暗。
+  expect(color('date-picker-day-2026-11-03')).toBe(colors.muted);
+  expect(color('date-picker-day-2026-11-05')).toBe(colors.disabled);
+  expect(new Set([ink, colors.muted, colors.disabled]).size).toBe(3);
+  expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-05').props.style).opacity).toBeUndefined();
   expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-03').props.style).opacity).toBeUndefined();
   expect(dayButton(/^11月5日/)).toBeDisabled();
   // 选中日（今天 11-04，无记录）白底黑字，不变灰
@@ -42,7 +51,7 @@ test('home view calendar: recorded day ink, empty past day grey but tappable, fu
   // 选中的无记录日 11-03 改为黑字白底；11-04 恢复无记录灰
   expect(color('date-picker-day-2026-11-03')).toBe(ink);
   expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-03').props.style).backgroundColor).toBe('#FFFFFF');
-  expect(color('date-picker-day-2026-11-04')).toBe('#9AA4B2');
+  expect(color('date-picker-day-2026-11-04')).toBe(colors.muted);
   await fireEvent.press(dayButton(/^11月2日/));
   expect(color('date-picker-day-2026-11-02')).toBe(ink);
   expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-02').props.style).backgroundColor).toBe('#FFFFFF');
@@ -59,14 +68,14 @@ test.each([
     onClose={jest.fn()} onPick={jest.fn()} {...extra} /></Providers>);
   const ink = color('date-picker-day-2026-11-02');
   expect(color('date-picker-day-2026-11-03')).toBe(ink);
-  expect(color('date-picker-day-2026-11-05')).toBe('#B5BFCD');
+  expect(color('date-picker-day-2026-11-05')).toBe(colors.disabled);
   expect(StyleSheet.flatten(screen.getByTestId('date-picker-circle-2026-11-05').props.style).opacity).toBeUndefined();
   await fireEvent.press(screen.getByRole('button', { name: '上个月' }));
   expect(color('date-picker-day-2026-10-28')).toBe(ink);
-  expect(color('date-picker-day-2026-10-27')).toBe('#B5BFCD');
+  expect(color('date-picker-day-2026-10-27')).toBe(colors.disabled);
 });
 
-test('edit date: 7-day floor after clear data, seven columns, equal buttons, confirm says 确认修改', async () => {
+test('edit date: 7-day floor after clear data, seven columns, aligned footer buttons, confirm says 确认修改', async () => {
   const onPick = jest.fn();
   const minDate = selectableMinDate({ sourceTimestamps: [], recordDates: [], today, tzOffsetMin: 480 });
   expect(minDate).toBe('2026-10-28');
@@ -81,7 +90,7 @@ test('edit date: 7-day floor after clear data, seven columns, equal buttons, con
   await fireEvent.press(dayButton(/^10月28日/));
   const actions = within(screen.getByTestId('date-picker-actions')).getAllByRole('button');
   expect(actions.map(b => b.props.accessibilityLabel)).toEqual(['回到今天', '确认修改 10月28日']);
-  for (const button of actions) expect(StyleSheet.flatten(button.props.style)).toMatchObject({ flex: 1, minWidth: 0, height: 56, minHeight: 56 });
+  expectCalendarFooter(actions);
   expect(screen.queryByRole('button', { name: /^查看/ })).toBeNull();
   await fireEvent.press(actions[1]!);
   expect(onPick).toHaveBeenCalledWith('2026-10-28');
@@ -112,7 +121,7 @@ function Home({ recordDates, initial = today, onSelect = jest.fn() }: { recordDa
     onOpenCalendar={jest.fn()} onSelectDate={d => { onSelect(d); setDate(d); }} />;
 }
 
-test('week strip colours by records: recorded ink, empty past grey, future grey and disabled; selected is ink on white', async () => {
+test('week strip colours by records: recorded ink, empty past muted, future disabled grey; selected is ink on white', async () => {
   await render(<Providers><Home recordDates={['2026-11-02']} initial="2026-11-03" /></Providers>);
   const label = (day: string) => within(screen.getByTestId(`home-week-day-${day}`).parent!).getByText(/^周/);
   expect(color('home-week-day-2026-11-02')).toBe(colors.text);
@@ -121,12 +130,14 @@ test('week strip colours by records: recorded ink, empty past grey, future grey 
   expect(color('home-week-day-2026-11-03')).toBe(colors.text);
   expect(StyleSheet.flatten(label('2026-11-03').props.style).color).toBe(colors.text);
   // 未选中、无记录的过去日期保持灰色
-  expect(color('home-week-day-2026-11-04')).toBe('#9AA4B2');
+  expect(color('home-week-day-2026-11-04')).toBe(colors.muted);
   expect(StyleSheet.flatten(label('2026-11-04').props.style).color).toBe(colors.muted);
-  expect(color('home-week-day-2026-11-06')).toBe('#9AA4B2');
+  // 未来日期用不可用灰区分，不再叠透明度；选中与未选中同宽，选中只换底。
+  expect(color('home-week-day-2026-11-06')).toBe(colors.disabled);
   const future = screen.getByRole('button', { name: '11月6日 周五' });
   expect(future).toBeDisabled();
-  expect(StyleSheet.flatten(future.props.style).opacity).toBe(0.6);
+  expect(StyleSheet.flatten(future.props.style).opacity).toBeUndefined();
+  expect(StyleSheet.flatten(future.props.style).width).toBe(StyleSheet.flatten(screen.getByRole('button', { name: '11月3日 周二' }).props.style).width);
   const recorded = screen.getByRole('button', { name: '11月2日 周一，有记录' });
   expect(recorded).not.toBeDisabled();
   const selected = screen.getByRole('button', { name: '11月3日 周二' });
@@ -137,7 +148,7 @@ test('week strip colours by records: recorded ink, empty past grey, future grey 
   await fireEvent.press(recorded);
   expect(color('home-week-day-2026-11-02')).toBe(colors.text);
   expect(StyleSheet.flatten(screen.getByRole('button', { name: '11月2日 周一，有记录' }).props.style).backgroundColor).toBe('#FFFFFF');
-  expect(color('home-week-day-2026-11-03')).toBe('#9AA4B2');
+  expect(color('home-week-day-2026-11-03')).toBe(colors.muted);
   expect(StyleSheet.flatten(label('2026-11-03').props.style).color).toBe(colors.muted);
   // 相邻页对读屏隐藏
   expect(screen.queryByRole('button', { name: '11月1日 周日' })).toBeNull();
@@ -169,7 +180,7 @@ test('week strip pages back to last week only, never earlier and never past the 
   expect(screen.getByTestId('home-week-2026-11-02', { includeHiddenElements: true })).toBeTruthy();
   expect(offsetX()).toBe(0);
   expect(color('home-week-day-2026-10-27')).toBe(colors.text);
-  expect(color('home-week-day-2026-10-28')).toBe('#9AA4B2');
+  expect(color('home-week-day-2026-10-28')).toBe(colors.muted);
   // 在上一周不能再往更早滑
   await pageTo(0);
   await pageTo(-3);

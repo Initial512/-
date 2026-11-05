@@ -1,5 +1,5 @@
 import { expect, jest, test } from '@jest/globals';
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 import { Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -9,7 +9,8 @@ import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
 import { recognitionSteps } from '../../src/features/meals/MealResultScreen.tsx';
 import { Sheet, shouldDismissSheet } from '../../src/ui/moonlight/Sheet.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
-import { SegmentedControl, useToastQueue, TOAST_LIMIT } from '../../src/ui/oura/premium/index.ts';
+import * as premium from '../../src/ui/oura/premium/index.ts';
+import { SegmentedControl } from '../../src/ui/oura/premium/index.ts';
 import { NumberText } from '../../src/ui/oura/Texture.tsx';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
@@ -95,13 +96,6 @@ test('底部弹层：拖够远或甩得快才关闭', async () => {
   expect(screen.getByTestId('sheet-scroll-content')).toBeTruthy();
 });
 
-test('轻提示：最多 3 条，新的在前，同样文案不重复', async () => {
-  const { result } = await renderHook(() => useToastQueue());
-  await act(() => { for (const m of ['a', 'b', 'c', 'd']) result.current.show(m); });
-  expect(result.current.toasts.map(t => t.message)).toEqual(['d', 'c', 'b']);
-  expect(result.current.toasts).toHaveLength(TOAST_LIMIT);
-  await act(() => { result.current.show('b'); });
-  expect(result.current.toasts.map(t => t.message)).toEqual(['b', 'd', 'c']);
-  await act(() => { result.current.expire(result.current.toasts[0]!.id); });
-  expect(result.current.toasts.map(t => t.message)).toEqual(['d', 'c']);
+test('底部轻提示已移除：premium 不再导出任何 toast 组件或队列', () => {
+  for (const name of Object.keys(premium)) expect(name).not.toMatch(/toast|snackbar/i);
 });

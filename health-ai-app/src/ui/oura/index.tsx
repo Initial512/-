@@ -6,16 +6,24 @@ import { useMoonlight } from '../moonlight/theme.tsx';
 // Orea light / solid surface tokens. Historical import path is kept for compatibility.
 export const colors = {
   background: '#F6F9FC', surface: '#FFFFFF', surfaceRaised: '#EFF5FB',
-  text: '#17243B', muted: '#697588', subtle: '#697588', border: '#EAF0F5',
+  // muted 由 #697588 微调到 #5F6B7E：放在页面渐变顶部（#DDEEFF）也有 4.5:1。
+  text: '#17243B', muted: '#5F6B7E', subtle: '#5F6B7E', border: '#EAF0F5',
   blue: '#417FE8', lavender: '#9B77E7', gold: '#EEA24B', sage: '#32B982',
   carbs: '#32B982', fat: '#417FE8', protein: '#F5A524', calorie: '#FF7058', action: '#245FAF', error: '#B83D45',
+  // 控件描边比卡片边线深一级；不可用 / 未来日期的灰；选中指示器底色；危险操作的淡底。
+  control: '#DCE3EC', disabled: '#9AA6B6', selected: '#E7EEF7', dangerTint: '#FBEDEE',
+  // 卡片 1px 边：与首页营养卡同一条。
+  cardEdge: 'rgba(23,36,59,0.05)',
 } as const;
 // Includes the 52 dp targets, vertical padding and border; safe-area inset is added by callers.
 export const tabBarHeight = 70;
 export const radius = { sm: 12, md: 18, card: 18, pill: 999 } as const;
 export const motion = { quick: 140, entrance: 360, ring: 600 } as const;
-export const rootTitleStyle = { color: colors.text, fontSize: 32, lineHeight: 42, fontWeight: '700' as const };
+// 一级页标题（首页 / 饮食 / 我的）：32/700，字距收紧约 -0.02em，和营养卡数字的紧字距一致。
+export const rootTitleStyle = { color: colors.text, fontSize: 32, lineHeight: 42, fontWeight: '700' as const, letterSpacing: -0.6 };
 export const shadow = '0px 1px 2px rgba(16,24,40,0.04), 0px 8px 24px rgba(16,24,40,0.06)';
+/** 真正浮起来的东西（确认框、多选底栏）。 */
+export const shadowFloat = '0px 2px 6px rgba(16,24,40,0.06), 0px 16px 40px rgba(16,24,40,0.14)';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -67,7 +75,7 @@ export function FadeIn({ children, delay = 0, style }: { children: ReactNode; de
   return <Animated.View style={[style, { opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>{children}</Animated.View>;
 }
 const styles = StyleSheet.create({
-  card: { backgroundColor: colors.surface, borderColor: 'rgba(23,36,59,0.05)', borderWidth: 1, borderRadius: radius.card, padding: 20, boxShadow: shadow },
+  card: { backgroundColor: colors.surface, borderColor: colors.cardEdge, borderWidth: 1, borderRadius: radius.card, padding: 20, boxShadow: shadow },
   section: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   sectionTitle: { color: colors.text, fontSize: 19, lineHeight: 26, fontWeight: '700' },
   caption: { color: colors.muted, fontSize: 13, lineHeight: 20, marginTop: 4 },
