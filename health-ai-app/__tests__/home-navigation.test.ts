@@ -40,6 +40,8 @@ test('实底底栏独立占位，保留手势安全区及足够触控尺寸', ()
   assert.match(tabs, /paddingLeft: inset.left \+ 8/);
   assert.match(tabs, /minWidth: 44, minHeight: 52/);
   assert.doesNotMatch(tabs, /position: 'absolute'/);
+  // 选中 / 按压都不画色块：没有指示器胶囊、涟漪或按压底色。
+  assert.doesNotMatch(tabs, /indicatorOn|colors\.selected|android_ripple|pressed \? \{ backgroundColor/);
   const app = read('App.tsx');
   assert.match(app, /<View style=\{\{ flex: 1 \}\}>\{screen\}<\/View>/);
 });
