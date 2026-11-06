@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { createMealAppend } from '../src/application/mealAppend.ts';
+import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
+import { submitPhoto } from '../src/application/submitPhoto.ts';
+import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { authorizeJobs, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
+import { pendingAppend } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
+import { TEST_KEY, makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
+
+let env: TestEnv;
+let input: { sourceUri: string; captureSource: 'camera'; width: number; height: number };
+
+beforeEach(async () => {
+  env = await makeEnv();
+  input = { sourceUri: await writeFakePhoto(env.srcDir, 'append-case.jpg'), captureSource: 'camera', width: 10, height: 10 };
+});
+afterEach(() => {
+  env.cleanup();
+  jest.restoreAllMocks();
+});
+
+const useCase = () => createMealAppend({ db: env.deps.db, now: env.deps.now, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+
+async function verifiedInstance() {
+  await env.deps.keys.save(TEST_KEY);
+  await env.deps.keys.markVerified(env.clock.t);
+  return (await env.deps.keys.verifiedInstance())!;
+}
+
+/** 建一餐并完成首次识别；返回 mealId 与已完成任务的 jobId。 */
+async function completedMeal(clientOpId = 'base') {
+  const instance = await verifiedInstance();
+  const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId, recognizeWithConsent: true });
+  await runPendingJobs(env.deps);
+  const row = await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=? ORDER BY created_at,id LIMIT 1', [mealId]);
+  return { mealId, jobId: row!.id, instance };
+}
+
+/** 追加一张照片并完成识别，留下待确认的 append_review。 */
+async function pendingAppendJob(mealId: string, instance: string, clientOpId = 'append') {
+  const appended = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId });
+  await authorizeJobs(env.deps.db, [appended.jobId], instance, env.clock.t, 'manual');
+  await runPendingJobs(env.deps);
+  return appended.jobId;
+}
+
+const revisionOf = async (mealId: string) => (await env.deps.db.getFirstAsync<{ revision: number }>('SELECT revision FROM meals WHERE id=?', [mealId]))!.revision;
+const consentOf = async (jobId: string) => env.deps.db.getFirstAsync<{ state: string; remaining_requests: number }>('SELECT state,remaining_requests FROM job_cost_consents WHERE job_id=?', [jobId]);
+
+test('resolvePendingAppend 正常采纳：合并候选食物、推进一次 revision、清除待确认', async () => {
+  const { mealId, instance } = await completedMeal();
+  const jobId = await pendingAppendJob(mealId, instance);
+  expect((await pendingAppend(env.deps.db, mealId))?.jobId).toBe(jobId);
+  const before = await revisionOf(mealId);
+
+  await useCase().resolvePendingAppend({ mealId, jobId, indices: [0] });
+
+  expect(await pendingAppend(env.deps.db, mealId)).toBeNull();
+  expect(await revisionOf(mealId)).toBe(before + 1);
+  const foods = await env.deps.db.getAllAsync<{ n: number }>('SELECT count(*) n FROM food_items WHERE meal_id=? AND meal_revision=? AND status=\'active\'', [mealId, before + 1]);
+  expect(foods[0]!.n).toBeGreaterThan(0);
+});
+
+test('resolvePendingAppend 没有待确认 review 时拒绝', async () => {
+  const { mealId, instance } = await completedMeal();
+  const jobId = await pendingAppendJob(mealId, instance);
+  await useCase().resolvePendingAppend({ mealId, jobId, indices: [0] });
+  await expect(useCase().resolvePendingAppend({ mealId, jobId, indices: [0] })).rejects.toThrow('待确认结果已变化，请刷新');
+});
+
+test('resolvePendingAppend 餐食 revision 变化时拒绝且不写入', async () => {
+  const { mealId, instance } = await completedMeal();
+  const jobId = await pendingAppendJob(mealId, instance);
+  await env.deps.db.runAsync('UPDATE meals SET revision=revision+1 WHERE id=?', [mealId]);
+  const bumped = await revisionOf(mealId);
+
+  await expect(useCase().resolvePendingAppend({ mealId, jobId, indices: [0] })).rejects.toThrow('餐食已变化，请放弃本次结果后重试');
+  expect(await revisionOf(mealId)).toBe(bumped);
+  expect((await pendingAppend(env.deps.db, mealId))?.jobId).toBe(jobId);
+});
+
+test('resolvePendingAppend 选择无效时整笔拒绝，任务仍保持待确认', async () => {
+  const { mealId, instance } = await completedMeal();
+  const jobId = await pendingAppendJob(mealId, instance);
+  const before = await revisionOf(mealId);
+
+  await expect(useCase().resolvePendingAppend({ mealId, jobId, indices: [99] })).rejects.toThrow('食物选择无效');
+  expect(await revisionOf(mealId)).toBe(before);
+  expect((await pendingAppend(env.deps.db, mealId))?.jobId).toBe(jobId);
+});
+
+test('authorizeRetryJob 有有效实例时授权本次任务并入队', async () => {
+  const instance = await verifiedInstance();
+  const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'retry-ok' });
+  const jobId = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [mealId]))!.id;
+
+  expect(await useCase().authorizeRetryJob({ jobId })).toBe(1);
+  expect((await consentOf(jobId))?.state).toBe('granted');
+  expect((await consentOf(jobId))?.remaining_requests).toBe(3);
+  const row = await env.deps.db.getFirstAsync<{ state: string; attempts: number }>('SELECT state,attempts FROM ai_jobs WHERE id=?', [jobId]);
+  expect(row).toEqual({ state: 'queued', attempts: 0 });
+  expect(await env.deps.keys.verifiedInstance()).toBe(instance);
+});
+
+test('authorizeRetryJob 没有 Key 实例时抛原有错误', async () => {
+  const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'retry-no-key' });
+  const jobId = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [mealId]))!.id;
+  await expect(useCase().authorizeRetryJob({ jobId })).rejects.toThrow('请先重新测试 Key');
+});
+
+test('Key 暂停时授权照常完成，但队列不领取发送', async () => {
+  await verifiedInstance();
+  const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'retry-paused' });
+  const jobId = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [mealId]))!.id;
+  await setKeyPauseReason(env.deps.db, 'auth');
+
+  expect(await useCase().authorizeRetryJob({ jobId })).toBe(1);
+  expect((await consentOf(jobId))?.state).toBe('granted');
+  const run = await runPendingJobs(env.deps);
+  expect(run.stopReason).toBe('key_paused');
+  expect(env.calls.length).toBe(0);
+  expect((await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM ai_jobs WHERE id=?', [jobId]))?.state).toBe('queued');
+});
+
+test('重复授权不产生重复请求，预算按原规则重置', async () => {
+  await verifiedInstance();
+  const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'retry-twice' });
+  const jobId = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [mealId]))!.id;
+
+  expect(await useCase().authorizeRetryJob({ jobId })).toBe(1);
+  expect(await useCase().authorizeRetryJob({ jobId })).toBe(1);
+  expect((await consentOf(jobId))?.remaining_requests).toBe(3);
+
+  await runPendingJobs(env.deps);
+  expect(env.calls.length).toBe(1);
+  expect((await consentOf(jobId))?.remaining_requests).toBe(2);
+});
+
+test('再次授权把剩余预算重置为 3', async () => {
+  await verifiedInstance();
+  const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'retry-budget' });
+  const jobId = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [mealId]))!.id;
+
+  await useCase().authorizeRetryJob({ jobId });
+  await env.deps.db.runAsync('UPDATE job_cost_consents SET remaining_requests=1 WHERE job_id=?', [jobId]);
+  expect((await consentOf(jobId))?.remaining_requests).toBe(1);
+
+  await useCase().authorizeRetryJob({ jobId });
+  expect((await consentOf(jobId))?.remaining_requests).toBe(3);
+});

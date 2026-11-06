@@ -1,7 +1,7 @@
 import { resolveMealReplacement } from '../../application/replaceMealPhoto.ts';
 import { deleteMeal } from '../../application/keyAndMaintenance.ts';
+import { createMealAppend } from '../../application/mealAppend.ts';
 import { createMealEditing } from '../../application/mealEditing.ts';
-import { resolveAppend } from '../../infrastructure/persistence/appendPhotoRepository.ts';
 import { PROMPT_VERSION } from '../../infrastructure/deepseek/config.ts';
 import { withKeyGate } from '../../application/keyGate.ts';
 import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
@@ -41,6 +41,7 @@ export function MealRoute({ deps, route, today, nav, session, detail: mealDetail
   const { state: { resultMealId }, actions: photoActions } = photo;
   const { pick } = photoActions;
   const editing = useMemo(() => createMealEditing({ db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin }), [deps]);
+  const append = useMemo(() => createMealAppend({ db: deps.db, now: deps.now, verifiedKeyInstance: () => deps.keys.verifiedInstance() }), [deps]);
   const d = detail?.mealId === route.mealId ? detail : null;
   const path = d?.meal?.photoPath ?? (d?.record?.photo_status === 'local_saved' ? d.record.relative_path : null);
   return <MealResultScreen detailLoading={!d && detailError?.mealId !== route.mealId} detailError={detailError?.mealId === route.mealId ? detailError.message : null} detailWarning={detailWarning} onReloadDetail={() => setDetailAttempt(n => n + 1)} photos={d?.photos.map(p => ({ id: p.id, uri: deps.files.toUri(p.relative_path), available: p.status === 'local_saved' }))}
@@ -51,7 +52,7 @@ export function MealRoute({ deps, route, today, nav, session, detail: mealDetail
       finally { await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]); bumpDetailEpoch(); }
     }}
     pendingAppend={d?.pendingAppend} onResolveAppend={async (jobId, indices) => {
-      await resolveAppend(deps.db, route.mealId, jobId, indices, deps.now());
+      await append.resolvePendingAppend({ mealId: route.mealId, jobId, indices });
       await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
       bumpDetailEpoch();
     }} onAppend={(source) => { void pick(source, 'home', false, route.mealId); }}
@@ -102,11 +103,7 @@ export function MealRoute({ deps, route, today, nav, session, detail: mealDetail
       const record = d?.record;
       const jobId = d?.replacement?.jobId ?? record?.job_id;
       if (!jobId || running) return;
-      const requeued = await withKeyGate(async () => {
-        const instance = await deps.keys.verifiedInstance();
-        if (!instance) throw new Error('请先重新测试 Key');
-        return authorizeJobs(deps.db, [jobId], instance, deps.now(), 'manual');
-      });
+      const requeued = await append.authorizeRetryJob({ jobId });
       await refresh(deps);
       if (requeued) void runQueue(deps, 'manual');
     }}
