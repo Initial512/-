@@ -50,3 +50,25 @@ test('正式 Preview 配置拒绝混用隔离 APP_VARIANT',()=>{
     if(variant===undefined)delete process.env.APP_VARIANT;else process.env.APP_VARIANT=variant;
   }
 });
+
+test('内部诊断屏：非内部构建换成空桩，内部构建保留真实现',()=>{
+  const file=require.resolve('../metro.config.js');
+  const prior=process.env.EXPO_PUBLIC_INTERNAL_BUILD;
+  const context={resolveRequest:(_:unknown,name:string)=>({type:'normal',name})};
+  const resolveWith=(env?:string)=>{
+    delete require.cache[file];
+    if(env===undefined)delete process.env.EXPO_PUBLIC_INTERNAL_BUILD;else process.env.EXPO_PUBLIC_INTERNAL_BUILD=env;
+    const config=require('../metro.config.js');
+    return config.resolver.resolveRequest(context,'./src/features/internal/InternalDiagnosticsScreen.tsx','android');
+  };
+  try {
+    assert.match(resolveWith(undefined).filePath,/internalDisabled\.tsx$/,'未设变量按正式版处理');
+    assert.match(resolveWith('false').filePath,/internalDisabled\.tsx$/,'EAS preview 写 "false"');
+    assert.match(resolveWith('TRUE').filePath,/internalDisabled\.tsx$/,'只有严格 "true" 才保留');
+    assert.equal(resolveWith('true').type,'normal','development 内部版保留真实现');
+    assert.match(require('../metro.config.js').resolver.resolveRequest(context,'./src/features/nativeTest/NativeTestScreen.tsx','android').filePath,/nativeTestDisabled\.tsx$/,'本次改动不影响 native-test 隔离');
+  } finally {
+    delete require.cache[file];
+    if(prior===undefined)delete process.env.EXPO_PUBLIC_INTERNAL_BUILD;else process.env.EXPO_PUBLIC_INTERNAL_BUILD=prior;
+  }
+});
