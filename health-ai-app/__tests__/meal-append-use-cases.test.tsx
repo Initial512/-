@@ -148,3 +148,140 @@ test('再次授权把剩余预算重置为 3', async () => {
   await useCase().authorizeRetryJob({ jobId });
   expect((await consentOf(jobId))?.remaining_requests).toBe(3);
 });
+
+// —— authorizeAppendJob（手动追加授权）——
+
+async function queuedAppendFor(mealId: string, clientOpId = 'manual-append') {
+  return (await appendMealPhoto(env.deps, { ...input, mealId, clientOpId })).jobId;
+}
+
+const jobRowOf = (jobId: string) => env.deps.db.getFirstAsync<{ state: string; result_json: string | null }>(
+  'SELECT state,result_json FROM ai_jobs WHERE id=?', [jobId]);
+const consentCountOf = async (jobId: string) => (await env.deps.db.getAllAsync<{ job_id: string }>(
+  'SELECT job_id FROM job_cost_consents WHERE job_id=?', [jobId]).then((rows) => rows.length));
+const taskDescriptionOf = async (jobId: string) => {
+  const raw = (await jobRowOf(jobId))?.result_json;
+  return raw ? JSON.parse(raw).task_description ?? null : null;
+};
+
+const assertPass = () => undefined;
+
+test('authorizeAppendJob 正常流程：写入说明并授权，job 回到 queued', async () => {
+  const { mealId } = await completedMeal();
+  await verifiedInstance();
+  const jobId = await queuedAppendFor(mealId);
+  let asserts = 0;
+
+  expect(await useCase().authorizeAppendJob({ mealId, jobId, description: '少油', assertCurrent: () => { asserts += 1; } })).toBe(1);
+
+  expect(asserts).toBe(2);
+  expect(await taskDescriptionOf(jobId)).toBe('少油');
+  expect((await consentOf(jobId))?.state).toBe('granted');
+  expect((await jobRowOf(jobId))?.state).toBe('queued');
+});
+
+test('第一次 assertCurrent 失败：不写说明、不授权', async () => {
+  const { mealId } = await completedMeal();
+  await verifiedInstance();
+  const jobId = await queuedAppendFor(mealId);
+  let asserts = 0;
+
+  await expect(useCase().authorizeAppendJob({ mealId, jobId, description: '少油',
+    assertCurrent: () => { asserts += 1; throw new Error('餐食已切换，请回到对应餐食重新确认。'); } }))
+    .rejects.toThrow('餐食已切换，请回到对应餐食重新确认。');
+
+  expect(asserts).toBe(1);
+  expect(await taskDescriptionOf(jobId)).toBeNull();
+  expect(await consentCountOf(jobId)).toBe(0);
+});
+
+test('任务不属于当前餐食：拒绝且不授权', async () => {
+  const { mealId } = await completedMeal();
+  await verifiedInstance();
+  const jobId = await queuedAppendFor(mealId);
+
+  await expect(useCase().authorizeAppendJob({ mealId: 'other-meal', jobId, description: '少油', assertCurrent: assertPass }))
+    .rejects.toThrow('任务不属于当前餐食，未授权。');
+  expect(await taskDescriptionOf(jobId)).toBeNull();
+  expect(await consentCountOf(jobId)).toBe(0);
+});
+
+test('Key 未验证：明确拒绝且不写说明', async () => {
+  const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'append-no-key' });
+  await env.deps.db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE meal_id=?", [mealId]);
+  const jobId = await queuedAppendFor(mealId);
+
+  await expect(useCase().authorizeAppendJob({ mealId, jobId, description: '少油', assertCurrent: assertPass }))
+    .rejects.toThrow('请先重新测试或恢复 AI Key，照片已保存但未授权');
+  expect(await taskDescriptionOf(jobId)).toBeNull();
+  expect(await consentCountOf(jobId)).toBe(0);
+});
+
+test('Key 暂停：保持原行为，不写说明、不授权', async () => {
+  const { mealId } = await completedMeal();
+  await verifiedInstance();
+  await setKeyPauseReason(env.deps.db, 'auth');
+  const jobId = await queuedAppendFor(mealId);
+
+  await expect(useCase().authorizeAppendJob({ mealId, jobId, description: '少油', assertCurrent: assertPass }))
+    .rejects.toThrow('请先重新测试或恢复 AI Key，照片已保存但未授权');
+  expect(await taskDescriptionOf(jobId)).toBeNull();
+  expect(await consentCountOf(jobId)).toBe(0);
+});
+
+test('第二次 assertCurrent 失败：说明保留、不授权，重新确认后可恢复', async () => {
+  const { mealId } = await completedMeal();
+  await verifiedInstance();
+  const jobId = await queuedAppendFor(mealId);
+  let asserts = 0;
+
+  await expect(useCase().authorizeAppendJob({ mealId, jobId, description: '少油',
+    assertCurrent: () => { asserts += 1; if (asserts === 2) throw new Error('餐食已切换，请回到对应餐食重新确认。'); } }))
+    .rejects.toThrow('餐食已切换，请回到对应餐食重新确认。');
+
+  expect(asserts).toBe(2);
+  expect(await taskDescriptionOf(jobId)).toBe('少油');
+  expect(await consentCountOf(jobId)).toBe(0);
+  expect((await jobRowOf(jobId))?.state).toBe('queued');
+
+  expect(await useCase().authorizeAppendJob({ mealId, jobId, description: '少油', assertCurrent: assertPass })).toBe(1);
+  expect((await consentOf(jobId))?.state).toBe('granted');
+});
+
+test('说明写入事务失败：不执行授权', async () => {
+  const { mealId } = await completedMeal();
+  await verifiedInstance();
+  const jobId = await queuedAppendFor(mealId);
+  let transactions = 0;
+  const failingDb = { ...env.deps.db, transaction: async (task: Parameters<typeof env.deps.db.transaction>[0]) => {
+    transactions += 1;
+    if (transactions === 1) throw new Error('transaction A failed');
+    return env.deps.db.transaction(task);
+  } };
+
+  const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+  await expect(failingUseCase.authorizeAppendJob({ mealId, jobId, description: '少油', assertCurrent: assertPass }))
+    .rejects.toThrow('transaction A failed');
+  expect(await consentCountOf(jobId)).toBe(0);
+});
+
+test('授权事务失败：保留已写入的说明，不产生授权', async () => {
+  const { mealId } = await completedMeal();
+  await verifiedInstance();
+  const jobId = await queuedAppendFor(mealId);
+  let transactions = 0;
+  const failingDb = { ...env.deps.db, transaction: async (task: Parameters<typeof env.deps.db.transaction>[0]) => {
+    transactions += 1;
+    if (transactions === 2) throw new Error('transaction B failed');
+    return env.deps.db.transaction(task);
+  } };
+
+  const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+  await expect(failingUseCase.authorizeAppendJob({ mealId, jobId, description: '少油', assertCurrent: assertPass }))
+    .rejects.toThrow('transaction B failed');
+  expect(transactions).toBe(2);
+  expect(await taskDescriptionOf(jobId)).toBe('少油');
+  expect(await consentCountOf(jobId)).toBe(0);
+  expect((await jobRowOf(jobId))?.state).toBe('queued');
+});
+

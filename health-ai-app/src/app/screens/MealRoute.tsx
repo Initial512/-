@@ -8,7 +8,7 @@ import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
 import { useMemo } from 'react';
 import { MealResultScreen } from '../../features/meals/MealResultScreen.tsx';
 import {
-  authorizeJobs, getKeyPauseReason, queueMealCorrection, setPhotoTaskDescription,
+  queueMealCorrection,
 } from '../../infrastructure/persistence/mealRepository.ts';
 import { currentRoute, type Route } from '../navigation/stack.ts';
 import type { AppDeps } from '../../application/deps.ts';
@@ -58,20 +58,11 @@ export function MealRoute({ deps, route, today, nav, session, detail: mealDetail
     }} onAppend={(source) => { void pick(source, 'home', false, route.mealId); }}
     appendConsentJob={photoConsent?.mealId === route.mealId ? photoConsent.jobId : null} onDismissAppendConsent={() => clearConsent()}
     onAuthorizeAppend={async (jobId, description) => {
-      await withKeyGate(async () => {
-        const assertCurrentMeal = () => {
+      await append.authorizeAppendJob({ mealId: route.mealId, jobId, description,
+        assertCurrent: () => {
           const current = currentRoute(navRef.current);
           if (current.name !== 'meal' || current.mealId !== route.mealId || photoConsentRef.current?.mealId !== current.mealId || photoConsentRef.current.jobId !== jobId) throw new Error('餐食已切换，请回到对应餐食重新确认。');
-        };
-        assertCurrentMeal();
-        const job = await deps.db.getFirstAsync<{ meal_id: string }>('SELECT meal_id FROM ai_jobs WHERE id=?', [jobId]);
-        if (job?.meal_id !== route.mealId) throw new Error('任务不属于当前餐食，未授权。');
-        const instance = await deps.keys.verifiedInstance();
-        if (!instance || await getKeyPauseReason(deps.db)) throw new Error('请先重新测试或恢复 AI Key，照片已保存但未授权');
-        await setPhotoTaskDescription(deps.db, jobId, description ?? '', deps.now());
-        assertCurrentMeal();
-        await authorizeJobs(deps.db, [jobId], instance, deps.now(), 'manual');
-      });
+        } });
       clearConsent(); await refresh(deps); void runQueue(deps, 'manual');
     }} presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} refreshingError={dashboard.kind === 'error'}
     hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
