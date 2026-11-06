@@ -1,13 +1,14 @@
 import { resolveMealReplacement } from '../../application/replaceMealPhoto.ts';
 import { deleteMeal } from '../../application/keyAndMaintenance.ts';
+import { createMealEditing } from '../../application/mealEditing.ts';
 import { resolveAppend } from '../../infrastructure/persistence/appendPhotoRepository.ts';
 import { PROMPT_VERSION } from '../../infrastructure/deepseek/config.ts';
 import { withKeyGate } from '../../application/keyGate.ts';
 import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
-import { loadDashboard } from '../../infrastructure/persistence/dashboardRepository.ts';
+import { useMemo } from 'react';
 import { MealResultScreen } from '../../features/meals/MealResultScreen.tsx';
 import {
-  authorizeJobs, getKeyPauseReason, findMealRecord, queueMealCorrection, setPhotoTaskDescription, setMealType, updateMealDate,
+  authorizeJobs, getKeyPauseReason, queueMealCorrection, setPhotoTaskDescription,
 } from '../../infrastructure/persistence/mealRepository.ts';
 import { currentRoute, type Route } from '../navigation/stack.ts';
 import type { AppDeps } from '../../application/deps.ts';
@@ -39,6 +40,7 @@ export function MealRoute({ deps, route, today, nav, session, detail: mealDetail
   const { running, runQueue } = queue;
   const { state: { resultMealId }, actions: photoActions } = photo;
   const { pick } = photoActions;
+  const editing = useMemo(() => createMealEditing({ db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin }), [deps]);
   const d = detail?.mealId === route.mealId ? detail : null;
   const path = d?.meal?.photoPath ?? (d?.record?.photo_status === 'local_saved' ? d.record.relative_path : null);
   return <MealResultScreen detailLoading={!d && detailError?.mealId !== route.mealId} detailError={detailError?.mealId === route.mealId ? detailError.message : null} detailWarning={detailWarning} onReloadDetail={() => setDetailAttempt(n => n + 1)} photos={d?.photos.map(p => ({ id: p.id, uri: deps.files.toUri(p.relative_path), available: p.status === 'local_saved' }))}
@@ -75,22 +77,19 @@ export function MealRoute({ deps, route, today, nav, session, detail: mealDetail
     photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
     edit={today ? {
       today, minDate: minSelectableDate(today), recordDates: homeRecordDates,
-      saveDate: (selectedDate) => updateMealDate(deps.db, route.mealId, {
-        selectedDate, minDate: minSelectableDate(computeStatisticsDate(deps.now(), deps.tzOffsetMin())),
-        today: computeStatisticsDate(deps.now(), deps.tzOffsetMin()), now: deps.now(),
-      }),
-      saveType: (slot) => setMealType(deps.db, route.mealId, slot, deps.now()),
+      saveDate: (selectedDate) => editing.updateDate({ mealId: route.mealId, selectedDate, minDate: minSelectableDate(computeStatisticsDate(deps.now(), deps.tzOffsetMin())),
+        today: computeStatisticsDate(deps.now(), deps.tzOffsetMin()) }),
+      saveType: (slot) => editing.updateType({ mealId: route.mealId, slot }),
       refresh: async () => {
         await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
         if (metadataRefreshFailed.current) throw new Error('local refresh failed');
-        const record = await findMealRecord(deps.db, route.mealId);
-        const data = record ? await loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), record.statistics_date) : null;
-        setDetail({ replacement: d?.replacement ?? null, photos: d?.photos ?? [], pendingAppend: d?.pendingAppend ?? null, mealId: route.mealId, record, meal: data?.meals.find(m => m.id === route.mealId) ?? null,
+        const { record, meal } = await editing.readRecordView(route.mealId);
+        setDetail({ replacement: d?.replacement ?? null, photos: d?.photos ?? [], pendingAppend: d?.pendingAppend ?? null, mealId: route.mealId, record, meal,
           photoCount: d?.photoCount ?? 1, consentMatches: d?.consentMatches ?? false });
       },
     } : undefined}
     onComplete={async (slot) => {
-      await setMealType(deps.db, route.mealId, slot, deps.now());
+      await editing.updateType({ mealId: route.mealId, slot });
       pop();
       await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
     }}

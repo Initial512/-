@@ -1,0 +1,42 @@
+/**
+ * 用例：餐食编辑（日期 / 餐次）与编辑后的记录视图。
+ * 日期下限、今天与页面状态仍由路由层计算；这里只接收已算好的参数。
+ */
+import type { MealDateEditInput } from '../domain/time/mealDateEdit.ts';
+import type { DashboardMeal } from '../domain/dashboard/dashboard.ts';
+import { loadDashboard } from '../infrastructure/persistence/dashboardRepository.ts';
+import { findMealRecord, setMealType, updateMealDate, type MealListRow } from '../infrastructure/persistence/mealRepository.ts';
+import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+
+type MealDateUpdate = Omit<MealDateEditInput, 'capturedAtUtc' | 'tzOffsetMin' | 'now'>;
+export type MealDateInput = MealDateUpdate & { mealId: string };
+type MealSlot = Parameters<typeof setMealType>[2];
+
+export interface MealEditingDeps {
+  db: SqlDatabase;
+  now: () => number;
+  tzOffsetMin: () => number;
+}
+
+export interface MealRecordView {
+  record: MealListRow | null;
+  meal: DashboardMeal | null;
+}
+
+export interface MealEditing {
+  updateDate(input: MealDateInput): Promise<void>;
+  updateType(input: { mealId: string; slot: MealSlot }): Promise<void>;
+  readRecordView(mealId: string): Promise<MealRecordView>;
+}
+
+export function createMealEditing(deps: MealEditingDeps): MealEditing {
+  return {
+    updateDate: ({ mealId, ...input }) => updateMealDate(deps.db, mealId, { ...input, now: deps.now() }),
+    updateType: (input) => setMealType(deps.db, input.mealId, input.slot, deps.now()),
+    async readRecordView(mealId) {
+      const record = await findMealRecord(deps.db, mealId);
+      const data = record ? await loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), record.statistics_date) : null;
+      return { record, meal: data?.meals.find((meal) => meal.id === mealId) ?? null };
+    },
+  };
+}

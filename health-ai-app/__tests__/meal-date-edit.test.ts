@@ -52,10 +52,17 @@ test('invalid dates, offsets and cutoff are rejected', () => {
 test('App detail editing callbacks are local-only, refresh in place, and never authorize or enqueue jobs', () => {
   const source = readFileSync(new URL('../src/app/screens/MealRoute.tsx', import.meta.url), 'utf8');
   const callbacks = sourceSection(source, '    edit={today ? {', '    onComplete={async (slot) => {', 'MealRoute detail edit callbacks');
-  assert.match(callbacks, /updateMealDate\(deps.db/);
-  assert.match(callbacks, /setMealType\(deps.db/);
+  assert.match(callbacks, /editing\.updateDate\(/);
+  assert.match(callbacks, /editing\.updateType\(/);
+  assert.match(callbacks, /editing\.readRecordView\(/);
   assert.match(callbacks, /refresh\(deps\)/);
   assert.match(callbacks, /refreshRecordsAfterMealChange\(\)/);
   assert.match(callbacks, /setDetail\(/);
   assert.doesNotMatch(callbacks, /authorizeJobs|queueMealCorrection|runQueue|runPendingJobs|pop\(|dispatch\(/);
+  // 数据库更新仍走原仓储：日期保留事务，餐次保留单语句；二者都在 Application 用例内，行为测试见 meal-editing.test.tsx。
+  const editing = readFileSync(new URL('../src/application/mealEditing.ts', import.meta.url), 'utf8');
+  assert.match(editing, /updateMealDate\(deps\.db/);
+  assert.match(editing, /setMealType\(deps\.db/);
+  assert.match(editing, /findMealRecord\(deps\.db/);
+  assert.match(editing, /loadDashboard\(deps\.db/);
 });
