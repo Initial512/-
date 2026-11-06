@@ -1,6 +1,5 @@
 import { clearAllData } from './src/application/clearData.ts';
 import { resolveMealReplacement } from './src/application/replaceMealPhoto.ts';
-import { pendingReplace } from './src/infrastructure/persistence/replacePhotoRepository.ts';
 import { selectPhotoSource } from './src/features/meals/photoSourceFlow.ts';
 import { photoReviewMode } from './src/features/meals/cameraPolicy.ts';
 import { MealCameraScreen, type CameraAsset, type CameraStage } from './src/features/meals/MealCameraScreen.tsx';
@@ -13,35 +12,34 @@ import { isNativeTestBuild } from './src/infrastructure/deepseek/transportGate.t
  * - 入口跟着真实功能走（featureFlags.ts）；调试功能只在内部测试版。
  */
 import * as ImagePicker from 'expo-image-picker';
-import * as Network from 'expo-network';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, AppState, BackHandler, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Alert, BackHandler, View, useWindowDimensions } from 'react-native';
 import { StartupFallback } from './src/app/StartupFallback.tsx';
 import { ME_ROUTES, TAB_ROUTES } from './src/app/routes.ts';
+import { useAppLifecycle } from './src/app/useAppLifecycle.ts';
+import { useJobQueue } from './src/app/useJobQueue.ts';
+import { useMealDetail } from './src/app/useMealDetail.ts';
 import { useAppBoot } from './src/app/useAppBoot.ts';
 import { useLocalSnapshot } from './src/app/useLocalSnapshot.ts';
 import { useNavigation } from './src/app/useNavigation.ts';
-import type { Detail, Pending } from './src/app/appTypes.ts';
+import type { Pending } from './src/app/appTypes.ts';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import type { AppDeps } from './src/application/deps.ts';
-import { runPendingJobs, type RunSummary } from './src/application/jobRunner.ts';
 import { deleteMeal } from './src/application/keyAndMaintenance.ts';
 import { appendMealPhoto } from './src/application/appendMealPhoto.ts';
-import { listMealPhotos, pendingAppend, resolveAppend } from './src/infrastructure/persistence/appendPhotoRepository.ts';
+import { resolveAppend } from './src/infrastructure/persistence/appendPhotoRepository.ts';
 import { submitPhoto } from './src/application/submitPhoto.ts';
 import { PROMPT_VERSION } from './src/infrastructure/deepseek/config.ts';
 import { withKeyGate } from './src/application/keyGate.ts';
 import { isInternalBuild, meRows, runInternalOnly, type MeRow } from './src/app/featureFlags.ts';
 import { BackProvider } from './src/app/navigation/BackContext.tsx';
-import { createQueueTriggers } from './src/app/queueTriggers.ts';
 import { currentRoute, resolveBack, type Route } from './src/app/navigation/stack.ts';
 import { computeStatisticsDate } from './src/domain/time/statisticsDate.ts';
 import { logger } from './src/infrastructure/logging/logger.ts';
 import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
 import {
-  authorizeJobs, inFlightJobSignature, canDiscardForRetake, getKeyPauseReason, countMealPhotos, findMealRecord, hasRunnableJobs, queueMealCorrection, setPhotoTaskDescription, setMealType, updateMealDate,
+  authorizeJobs, canDiscardForRetake, getKeyPauseReason, findMealRecord, queueMealCorrection, setPhotoTaskDescription, setMealType, updateMealDate,
 } from './src/infrastructure/persistence/mealRepository.ts';
 
 import { resolveHomeDate } from './src/features/dashboard/homeDate.ts';
@@ -69,18 +67,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const { fontScale } = useWindowDimensions();
   const { route, navRef, registry, dispatch, push, pop } = useNavigation();
 
-  // 详情页的失效计数：只在数据真的可能变化时自增（任务状态变化、保存、编辑、回前台）。
-  // 心跳不再推动它，避免详情页每 30s（识别中每 2s）重查 6~7 次数据库。
-  const [detailEpoch, setDetailEpoch] = useState(0);
-  // 跨过 04:00 统计日边界时自增，用来让 today 重新推导（记录页据此刷新）。
-  const [, pulseDay] = useState(0);
-  const statsDayRef = useRef<string | null>(null);
-  // 每次挂载只跑一次「启动触发」。放在 ref 而不是模块级变量：数据清除后 AppContent
-  // 会以新的 key 重新挂载，那时应该像一次新的启动，而不是沿用上一个实例的标记。
-  const coldStartScheduled = useRef(false);
-
   const [resultMealId, setResultMealId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<Detail | null>(null);
   const [albumBackfill, setAlbumBackfill] = useState<Pending | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   // 重新拍摄从相册选图时，预览页提示新记录将沿用的原日期和餐次。
@@ -88,13 +75,6 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const retakeTarget = pending?.retakeOf;
   const cameraRetakeOf = useRef<string | undefined>(undefined);
   const cameraMealId = useRef<string | undefined>(undefined);
-  type PhotoConsent = { jobId: string; mealId: string };
-  const [photoConsent, updatePhotoConsent] = useState<PhotoConsent | null>(null);
-  const photoConsentRef = useRef<PhotoConsent | null>(null);
-  const setPhotoConsent = useCallback((value: PhotoConsent | null) => { photoConsentRef.current = value; updatePhotoConsent(value); }, []);
-  const [detailError, setDetailError] = useState<{ mealId: string; message: string } | null>(null);
-  const [detailWarning, setDetailWarning] = useState<string | null>(null);
-  const [detailAttempt, setDetailAttempt] = useState(0);
   const [cameraFrom, setCameraFrom] = useState<Pending['from'] | null>(null);
   const [cameraPhoto, setCameraPhoto] = useState<string | null>(null);
   const [cameraSource, setCameraSource] = useState<'camera' | 'library'>('camera');
@@ -103,15 +83,6 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const pickerLock = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitMsg, setSubmitMsg] = useState<string | null>(null);
-
-  const [running, setRunning] = useState(false);
-  const [lastRun, setLastRun] = useState<RunSummary | null>(null);
-  const [online, setOnline] = useState<boolean | null>(null);
-  const [jsonMode, setJsonMode] = useState(false);
-  const [timeoutSec, setTimeoutSec] = useState<number>(60);
-  const abortRef = useRef<AbortController | null>(null);
-  const optsRef = useRef({ jsonMode, timeoutSec });
-  useEffect(() => { optsRef.current = { jsonMode, timeoutSec }; }, [jsonMode, timeoutSec]);
 
   const { data, home, refresh, lifetime, metadataRefreshFailed } = useLocalSnapshot();
   const { planning, homeRecordDates, dateFloorSources, dashboard, keyState, failedCount, meals, mealCount } = data;
@@ -141,44 +112,11 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const minSelectableDate = (day: string) => selectableMinDate({ sourceTimestamps: dateFloorSources,
     recordDates: [...homeRecordDates, ...recordsData.dates], today: day, tzOffsetMin: deps?.tzOffsetMin() ?? 0 });
 
-  const runQueue = useCallback(async (d: AppDeps, trigger: string) => {
-    if (!lifetime.current.alive) return;
-    const startedIn = lifetime.current.lifecycle;
-    // 已有一轮在跑时 runPendingJobs 只会复用它（并记一次补跑），不会消费我们新建的 signal。
-    // 所以并发调用必须共用同一个 controller，否则 abortRef 会被换成空 controller，「取消」按钮失效。
-    const joined = abortRef.current !== null;
-    const controller = abortRef.current ?? new AbortController();
-    if (!joined) {
-      abortRef.current = controller;
-      setRunning(true);
-      logger.info('queue.run', { trigger });
-    }
-    let keyPaused = false;
-    try {
-      const result = await runPendingJobs(d, { trigger, signal: controller.signal, jsonMode: optsRef.current.jsonMode, timeoutMs: optsRef.current.timeoutSec * 1000, acceptAppendFoods: true,
-        // 只有正在看的那一餐才需要重查详情；队列识别别的餐食时不要连带刷新当前页。
-        onRecordsChanged: (changedMealId) => {
-          const open = currentRoute(navRef.current);
-          if (open.name === 'meal' && (!changedMealId || open.mealId === changedMealId)) setDetailEpoch((n) => n + 1);
-          void refreshRecords();
-        } });
-      keyPaused = result.stopReason === 'key_paused';
-      if (!joined && lifetime.current.alive && lifetime.current.lifecycle === startedIn) setLastRun(result);
-    } catch (e) {
-      logger.error('queue.run_crashed', { message: e instanceof Error ? e.message : 'unknown' });
-    } finally {
-      // 收尾只做一次：由发起这一轮的一方负责。
-      if (!joined) {
-        abortRef.current = null;
-        if (lifetime.current.alive && lifetime.current.lifecycle === startedIn) {
-          setRunning(false);
-          // 首页与 AI Key 页需要整份快照；记录页/详情页已由 onRecordsChanged 增量刷新。Key 被暂停要让所有页立刻看到。
-          const routeName = currentRoute(navRef.current).name;
-          if (keyPaused || routeName === 'home' || routeName === 'aiKey') await refresh(d);
-        }
-      }
-    }
-  }, [refresh, refreshRecords, navRef, lifetime]);
+  const { detail, setDetail, detailError, detailWarning, setDetailAttempt, bumpDetailEpoch,
+    consent: { value: photoConsent, ref: photoConsentRef, clear: clearConsent } } =
+    useMealDetail(deps, route.name === 'meal' ? route.mealId : null);
+  const { runQueue, running, lastRun, jsonMode, setJsonMode, timeoutSec, setTimeoutSec, cancelRun } =
+    useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDetailEpoch });
 
   // 唯一的系统返回键处理：拦截器 → 上一页 → 根页时交给系统退出
   useEffect(() => {
@@ -190,105 +128,9 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     return () => sub.remove();
   }, [registry, dispatch, navRef]);
 
-  // 回到前台 / 网络恢复时补做
-  useEffect(() => {
-    if (!deps) return;
-    let active = true;
-    const triggers = createQueueTriggers((trigger) => runQueue(deps, trigger), AppState.currentState ?? 'unknown');
-    if (!coldStartScheduled.current) { coldStartScheduled.current = true; void triggers.start(); }
-    const appSub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        // 只刷新当前可见页要用的数据。记录页由 RecordsDataController 自己读，若这里再 refresh()
-        // 会把同一天的 dashboard 算两遍（首页快照 + 记录页数据），listRecordDates 也会重复。
-        const name = currentRoute(navRef.current).name;
-        if (name === 'records') void refreshRecordsAll();
-        else void refresh(deps);
-        setDetailEpoch((n) => n + 1);
-      }
-      void triggers.appState(state);
-    });
-    let wasOnline: boolean | null = null;
-    let receivedNetworkEvent = false;
-    const netSub = Network.addNetworkStateListener((s) => {
-      if (!active) return;
-      receivedNetworkEvent = true;
-      const nowOnline = s.isConnected === true && s.isInternetReachable !== false;
-      setOnline(nowOnline);
-      void triggers.network(nowOnline);
-      wasOnline = nowOnline;
-    });
-    Network.getNetworkStateAsync().then((s) => { if (active && !receivedNetworkEvent) { wasOnline = s.isConnected === true && s.isInternetReachable !== false; setOnline(wasOnline); void triggers.network(wasOnline); } }).catch(() => undefined);
-    // 前台尽力唤醒到期任务；没有排队任务时连队列都不启动（避免每 30s 读一遍 Key 与配置）。
-    const dueTimer = setInterval(() => {
-      if (AppState.currentState !== 'active') return;
-      // 离线时直接跳过：hasRunnableJobs 不含网络条件，唤醒后 doRun 仍要付 3~5 次 Keystore
-      // 解密 + 一次原生网络查询才能得出「离线」。恢复联网时 network 监听会自己触发一次。
-      if (wasOnline === false) return;
-      void hasRunnableJobs(deps.db, deps.now()).then((has) => (has ? runQueue(deps, 'due_check') : undefined)).catch(() => undefined);
-    }, 30_000);
-    return () => { active = false; clearInterval(dueTimer); appSub.remove(); netSub.remove(); };
-  }, [deps, runQueue, refresh, refreshRecordsAll, navRef]);
+  const { online } = useAppLifecycle({ deps, navRef, refresh, refreshRecordsAll, runQueue, running, bumpDetailEpoch });
 
   useEffect(() => { if (deps && route.name === 'home') void refresh(deps); }, [deps, fontScale, refresh, route.name]);
-
-  // 心跳只服务当前可见页：首页需要整份快照；记录页与详情页分别由 RecordsDataController 和
-  // detailEpoch 驱动。空闲停在其它页面时，心跳不读快照、不读 SecureStore。
-  useEffect(() => {
-    if (!deps) return;
-    statsDayRef.current ??= computeStatisticsDate(deps.now(), deps.tzOffsetMin());
-    let lastSignature: string | null = null;
-    const timer = setInterval(() => {
-      if (AppState.currentState !== 'active') return;
-      const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
-      if (statsDayRef.current !== currentDay) {
-        // 跨过 04:00 统计日边界：重算 today，记录页据此自动刷新。
-        statsDayRef.current = currentDay;
-        pulseDay((n) => n + 1);
-      }
-      if (currentRoute(navRef.current).name !== 'home') return;
-      if (!running) { void refresh(deps, false, false); return; }
-      // 识别中每 2 秒只查一条在途任务指纹；没变就不读快照，也不触发首页重渲染。
-      void inFlightJobSignature(deps.db).then((sig) => {
-        if (sig === lastSignature) return;
-        lastSignature = sig;
-        return refresh(deps, false, false);
-      }).catch(() => undefined);
-    }, running ? 2_000 : 30_000);
-    return () => clearInterval(timer);
-  }, [deps, refresh, running, navRef]);
-
-  // 记录页数据由 useRecordsData 管理，与首页快照解耦。
-  const detailId = route.name === 'meal' ? route.mealId : null;
-  useEffect(() => {
-    // A consent belongs to the detail route's lifecycle, including hardware back.
-    if (photoConsentRef.current?.mealId !== detailId) setPhotoConsent(null);
-  }, [detailId, setPhotoConsent]);
-  useEffect(() => {
-    if (!deps || !detailId) return;
-    let active = true;
-    void (async () => {
-      const record = await findMealRecord(deps.db, detailId);
-      if (active) setDetailError(null);
-      const results = await Promise.allSettled([
-        record ? loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), record.statistics_date) : Promise.resolve(null),
-        countMealPhotos(deps.db, detailId), listMealPhotos(deps.db, detailId), pendingAppend(deps.db, detailId),
-        pendingReplace(deps.db, detailId), deps.keys.verifiedInstance(),
-      ] as const);
-      const [dashboardResult, countResult, photosResult, appendResult, replaceResult, keyResult] = results;
-      if (active) {
-        setDetailWarning(results.some(r => r.status === 'rejected') ? '部分详情暂时无法读取，可重新读取；已保存的记录仍保留。' : null);
-        setDetail({ mealId: detailId, record,
-          meal: dashboardResult.status === 'fulfilled' ? dashboardResult.value?.meals.find(m => m.id === detailId) ?? null : null,
-          photoCount: countResult.status === 'fulfilled' ? countResult.value : 1,
-          photos: photosResult.status === 'fulfilled' ? photosResult.value : [],
-          pendingAppend: appendResult.status === 'fulfilled' ? appendResult.value : null,
-          replacement: replaceResult.status === 'fulfilled' ? replaceResult.value : null,
-          consentMatches: keyResult.status === 'fulfilled' && !!keyResult.value && record?.consent_key_instance_id === keyResult.value,
-        });
-      }
-    })().catch(() => { if (active) setDetailError({ mealId: detailId, message: '餐食详情读取失败，请重试。' }); });
-    return () => { active = false; };
-  }, [deps, detailId, detailEpoch, detailAttempt]);
 
   if (initError || !deps || !ready) return <StartupFallback initError={initError} onRetry={retryInit} />;
 
@@ -351,7 +193,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
           } catch { logger.warn('append.auto_authorize_failed', {}); }
         }
         await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
-        setDetailEpoch((n) => n + 1);
+        bumpDetailEpoch();
         if (queued) void runQueue(deps, 'manual');
         return;
       }
@@ -377,7 +219,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
           // 餐次没能沿用时保留旧记录，不让这一餐从原餐次消失。
           try { if (placed && first.created && await canDiscardForRetake(deps.db, retaken)) await deleteMeal(deps, retaken); }
           catch { logger.warn('meal.retake_discard_failed', {}); }
-          if (photoConsentRef.current?.mealId === retaken) setPhotoConsent(null);
+          if (photoConsentRef.current?.mealId === retaken) clearConsent();
           dispatch({ type: 'closeMeal', mealId: retaken });
         }
         setResultMealId(first.mealId);
@@ -440,7 +282,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
           settled.forEach((result, index) => {
             const id = ids[index]!;
             if (result.status === 'rejected') { failed.push(id); return; }
-            if (photoConsentRef.current?.mealId === id) setPhotoConsent(null);
+            if (photoConsentRef.current?.mealId === id) clearConsent();
             dispatch({ type: 'closeMeal', mealId: id });
           });
           if (failed.length) logger.warn('meal.batch_delete_partial', { failed: failed.length, total: ids.length });
@@ -455,14 +297,14 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         onResolveReplace={async (accept, selection) => {
           if (!d?.replacement) return;
           try { await resolveMealReplacement(deps, route.mealId, d.replacement.jobId, accept, selection); }
-          finally { await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]); setDetailEpoch((n) => n + 1); }
+          finally { await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]); bumpDetailEpoch(); }
         }}
         pendingAppend={d?.pendingAppend} onResolveAppend={async (jobId, indices) => {
           await resolveAppend(deps.db, route.mealId, jobId, indices, deps.now());
           await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
-          setDetailEpoch((n) => n + 1);
+          bumpDetailEpoch();
         }} onAppend={(source) => { void pick(source, 'home', false, route.mealId); }}
-        appendConsentJob={photoConsent?.mealId === route.mealId ? photoConsent.jobId : null} onDismissAppendConsent={() => setPhotoConsent(null)}
+        appendConsentJob={photoConsent?.mealId === route.mealId ? photoConsent.jobId : null} onDismissAppendConsent={() => clearConsent()}
         onAuthorizeAppend={async (jobId, description) => {
           await withKeyGate(async () => {
             const assertCurrentMeal = () => {
@@ -478,7 +320,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
             assertCurrentMeal();
             await authorizeJobs(deps.db, [jobId], instance, deps.now(), 'manual');
           });
-          setPhotoConsent(null); await refresh(deps); void runQueue(deps, 'manual');
+          clearConsent(); await refresh(deps); void runQueue(deps, 'manual');
         }} presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} refreshingError={dashboard.kind === 'error'}
         hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
         photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
@@ -509,7 +351,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
           void pick('camera', below === 'records' ? 'records' : 'home', false, undefined, route.mealId);
         }}
         onConfirmDelete={async () => {
-          try { await deleteMeal(deps, route.mealId); setPhotoConsent(null); dispatch({ type: 'closeMeal', mealId: route.mealId }); await refresh(deps); return true; }
+          try { await deleteMeal(deps, route.mealId); clearConsent(); dispatch({ type: 'closeMeal', mealId: route.mealId }); await refresh(deps); return true; }
           catch { await refresh(deps); return false; }
         }}
         onRetry={async () => {
@@ -540,7 +382,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       screen = isInternalBuild() ? <InternalDiagnosticsScreen deps={deps} meals={meals} mealCount={mealCount} online={online} running={running} lastRun={lastRun}
         jsonMode={jsonMode} setJsonMode={setJsonMode} timeoutSec={timeoutSec} setTimeoutSec={setTimeoutSec}
         pendingUri={pending?.from === 'internal' ? pending.input.sourceUri : null} submitting={submitting} submitMsg={submitMsg}
-        onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={() => abortRef.current?.abort()} onRefresh={() => { void refresh(deps); }}
+        onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={cancelRun} onRefresh={() => { void refresh(deps); }}
         onBack={pop} onPick={() => { void pick('library', 'internal'); }} onSubmitTimes={(n) => { void save(n); }} />
         : <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'exercise': screen = <ExerciseScreen />; break;

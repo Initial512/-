@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
+import * as Network from 'expo-network';
 import App from '../App.tsx';
+import { useAppLifecycle } from '../src/app/useAppLifecycle.ts';
+import { useJobQueue } from '../src/app/useJobQueue.ts';
+import { useMealDetail } from '../src/app/useMealDetail.ts';
+import { initialNav } from '../src/app/navigation/stack.ts';
 import { loadLocalSnapshot } from '../src/app/localSnapshot.ts';
 import { useLocalSnapshot } from '../src/app/useLocalSnapshot.ts';
 import { MoonlightHome } from '../src/features/dashboard/MoonlightHome.tsx';
@@ -8,10 +13,13 @@ import { RecordsScreen } from '../src/features/records/RecordsScreen.tsx';
 import { createAppDeps } from '../src/bootstrap/composition.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
+import * as mealRepository from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 
 let mockFontScale = 1;
 const mockAppStateListeners: ((state: string) => void)[] = [];
+const mockRemoveAppState = jest.fn();
+const mockRemoveNetwork = jest.fn();
 let mockNetworkListener: ((state: { isConnected: boolean; isInternetReachable: boolean | null }) => void) | null = null;
 const mockRefreshRecordsAll = jest.fn(async () => undefined);
 const mockRefreshRecordsData = jest.fn(async () => undefined);
@@ -27,17 +35,17 @@ jest.mock('react-native/Libraries/AppState/AppState', () => ({
     get currentState() { return 'active'; },
     addEventListener: jest.fn((event: string, listener: (state: string) => void) => {
       if (event === 'change') mockAppStateListeners.push(listener);
-      return { remove: jest.fn() };
+      return { remove: mockRemoveAppState };
     }),
   },
 }));
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-network', () => ({
-  addNetworkStateListener: (listener: typeof mockNetworkListener) => {
+  addNetworkStateListener: jest.fn((listener: typeof mockNetworkListener) => {
     mockNetworkListener = listener;
-    return { remove: jest.fn() };
-  },
-  getNetworkStateAsync: async () => ({ isConnected: false, isInternetReachable: false }),
+    return { remove: mockRemoveNetwork };
+  }),
+  getNetworkStateAsync: jest.fn(async () => ({ isConnected: false, isInternetReachable: false })),
 }));
 jest.mock('../src/bootstrap/composition.ts', () => ({ createAppDeps: jest.fn() }));
 jest.mock('../src/application/jobRunner.ts', () => ({ isQueueRunActive: () => false, runPendingJobs: jest.fn(async () => ({ stopReason: 'done', processed: 0, completed: 0, failed: 0, discarded: 0 })) }));
@@ -77,7 +85,7 @@ beforeEach(async () => {
   });
   jest.mocked(loadLocalSnapshot).mockClear();
 });
-afterEach(() => env.cleanup());
+afterEach(() => { jest.restoreAllMocks(); env.cleanup(); });
 
 async function mountApp() {
   const view = await render(<App />);
@@ -99,6 +107,9 @@ test('fontScale changes refresh the local snapshot once', async () => {
   mockFontScale = 1.3;
   await view.rerender(<App />);
   await waitFor(() => expect(jest.mocked(loadLocalSnapshot)).toHaveBeenCalledTimes(1));
+  expect(jest.mocked(runPendingJobs).mock.calls.map(([, opts]) => opts?.trigger)).toEqual(['app_start']);
+  expect(mockAppStateListeners).toHaveLength(1);
+  expect(Network.addNetworkStateListener).toHaveBeenCalledTimes(1);
 });
 
 test('foreground recovery schedules app_resume and performs a local read', async () => {
@@ -200,4 +211,181 @@ test('snapshot lifetime and refresh stay stable across renders and discard resul
   expect(metadataRefreshFailed.current).toBe(false);
   await refresh(env.deps);
   expect(jest.mocked(loadLocalSnapshot)).toHaveBeenCalledTimes(1);
+});
+
+test('repeated foreground and connectivity notifications schedule once per transition and old listeners are inert', async () => {
+  let resolveInitialNetwork!: (state: Network.NetworkState) => void;
+  jest.mocked(Network.getNetworkStateAsync).mockImplementationOnce(() => new Promise((resolve) => { resolveInitialNetwork = resolve; }));
+  const view = await mountApp();
+  const appState = mockAppStateListeners[0]!;
+  const network = mockNetworkListener!;
+  const connected = { isConnected: true, isInternetReachable: true };
+  const offline = { isConnected: false, isInternetReachable: false };
+  await act(() => { appState('active'); appState('background'); appState('active'); appState('active'); });
+  await act(() => { network(connected); resolveInitialNetwork(offline); });
+  await act(() => network(connected));
+  expect(jest.mocked(runPendingJobs).mock.calls.map(([, opts]) => opts?.trigger)).toEqual(['app_start', 'app_resume']);
+  await act(() => { network(offline); network(offline); network(connected); network(connected); });
+  expect(jest.mocked(runPendingJobs).mock.calls.map(([, opts]) => opts?.trigger)).toEqual(['app_start', 'app_resume', 'network_restored']);
+  expect(mockAppStateListeners).toHaveLength(1);
+  expect(Network.addNetworkStateListener).toHaveBeenCalledTimes(1);
+
+  await view.unmount();
+  expect(mockRemoveAppState).toHaveBeenCalledTimes(1);
+  expect(mockRemoveNetwork).toHaveBeenCalledTimes(1);
+  jest.mocked(loadLocalSnapshot).mockClear();
+  await act(() => { appState('background'); appState('active'); network(offline); network(connected); });
+  expect(runPendingJobs).toHaveBeenCalledTimes(3);
+  expect(loadLocalSnapshot).not.toHaveBeenCalled();
+  expect(env.calls).toHaveLength(0);
+});
+
+test('only the heartbeat switches between 30s and 2s and stale timer results are discarded', async () => {
+  const timers = jest.spyOn(globalThis, 'setInterval');
+  const clear = jest.spyOn(globalThis, 'clearInterval');
+  const signature = jest.spyOn(mealRepository, 'inFlightJobSignature').mockResolvedValue('same-job');
+  const runnable = jest.spyOn(mealRepository, 'hasRunnableJobs').mockResolvedValue(true);
+  const refresh = jest.fn<Parameters<typeof useAppLifecycle>[0]['refresh']>().mockResolvedValue(undefined);
+  const runQueue = jest.fn<Parameters<typeof useAppLifecycle>[0]['runQueue']>().mockResolvedValue(undefined);
+  const inputs = {
+    deps: env.deps, navRef: { current: initialNav() }, refresh,
+    refreshRecordsAll: jest.fn(async () => undefined), runQueue, bumpDetailEpoch: jest.fn(),
+  };
+  const fireTimer = (index: number) => act(async () => {
+    const callback = timers.mock.calls[index]?.[0];
+    if (typeof callback !== 'function') throw new Error('Expected a timer callback');
+    callback();
+  });
+  const view = await renderHook((running: boolean) => useAppLifecycle({ ...inputs, running }), { initialProps: false });
+  expect(timers.mock.calls.map(([, delay]) => delay)).toEqual([30_000, 30_000]);
+  await fireTimer(1);
+  expect(refresh).toHaveBeenLastCalledWith(env.deps, false, false);
+  expect(signature).not.toHaveBeenCalled();
+  await view.rerender(true);
+  expect(timers.mock.calls.map(([, delay]) => delay)).toEqual([30_000, 30_000, 2_000]);
+  expect(clear.mock.calls.map(([id]) => id)).toContain(timers.mock.results[1]!.value);
+  await fireTimer(2);
+  await fireTimer(2);
+  expect(signature).toHaveBeenCalledTimes(2);
+  expect(refresh).toHaveBeenCalledTimes(2);
+
+  let finishSignature!: (value: string) => void;
+  signature.mockImplementationOnce(() => new Promise((resolve) => { finishSignature = resolve; }));
+  await fireTimer(2);
+  await view.rerender(false);
+  expect(timers.mock.calls.map(([, delay]) => delay)).toEqual([30_000, 30_000, 2_000, 30_000]);
+  expect(clear.mock.calls.map(([id]) => id)).toContain(timers.mock.results[2]!.value);
+  await act(() => finishSignature('new-job'));
+  expect(refresh).toHaveBeenCalledTimes(2);
+  expect(mockAppStateListeners).toHaveLength(1);
+  expect(Network.addNetworkStateListener).toHaveBeenCalledTimes(1);
+
+  await act(() => mockNetworkListener!({ isConnected: true, isInternetReachable: true }));
+  await fireTimer(0);
+  expect(runQueue).toHaveBeenLastCalledWith(env.deps, 'due_check');
+  let finishDue!: (value: boolean) => void;
+  runnable.mockImplementationOnce(() => new Promise((resolve) => { finishDue = resolve; }));
+  await fireTimer(0);
+  runQueue.mockClear();
+  await act(() => {
+    mockNetworkListener!({ isConnected: false, isInternetReachable: false });
+    mockNetworkListener!({ isConnected: true, isInternetReachable: true });
+  });
+  await act(() => finishDue(true));
+  expect(runQueue).toHaveBeenCalledTimes(1);
+  expect(runQueue).toHaveBeenLastCalledWith(env.deps, 'network_restored');
+
+  runnable.mockImplementationOnce(() => new Promise((resolve) => { finishDue = resolve; }));
+  await fireTimer(0);
+  runQueue.mockClear();
+  await view.unmount();
+  expect(clear.mock.calls.map(([id]) => id)).toContain(timers.mock.results[0]!.value);
+  expect(clear.mock.calls.map(([id]) => id)).toContain(timers.mock.results[3]!.value);
+  await act(() => finishDue(true));
+  expect(runQueue).not.toHaveBeenCalled();
+});
+
+test('joined queue triggers share cancellation and callbacks from an unmounted run are ignored', async () => {
+  const runner = jest.mocked(runPendingJobs);
+  let finishRun!: (value: typeof summary) => void;
+  const sharedRun = new Promise<typeof summary>((resolve) => { finishRun = resolve; });
+  runner.mockReturnValueOnce(sharedRun).mockReturnValueOnce(sharedRun);
+  const navRef = { current: initialNav({ name: 'meal', mealId: 'current' }) };
+  const refresh = jest.fn(async () => undefined);
+  const refreshRecords = jest.fn(async () => undefined);
+  const bumpDetailEpoch = jest.fn();
+  const view = await renderHook(() => {
+    const { lifetime } = useLocalSnapshot();
+    return useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDetailEpoch });
+  });
+  const { runQueue, cancelRun } = view.result.current;
+  let runs: Promise<void>[] = [];
+  await act(() => { runs = [runQueue(env.deps, 'app_start'), runQueue(env.deps, 'network_restored')]; });
+  expect(view.result.current.running).toBe(true);
+  expect(view.result.current.runQueue).toBe(runQueue);
+  expect(view.result.current.cancelRun).toBe(cancelRun);
+  expect(runner).toHaveBeenCalledTimes(2);
+  const first = runner.mock.calls[0]![1]!;
+  const second = runner.mock.calls[1]![1]!;
+  expect(first.signal).toBeDefined();
+  expect(first.signal).toBe(second.signal);
+  await act(() => first.onRecordsChanged?.('other'));
+  expect(bumpDetailEpoch).not.toHaveBeenCalled();
+  navRef.current = initialNav({ name: 'meal', mealId: 'new-current' });
+  await act(() => first.onRecordsChanged?.('new-current'));
+  expect(bumpDetailEpoch).toHaveBeenCalledTimes(1);
+  expect(refreshRecords).toHaveBeenCalledTimes(2);
+  cancelRun();
+  expect(first.signal?.aborted).toBe(true);
+
+  await view.unmount();
+  navRef.current = initialNav();
+  await act(async () => {
+    first.onRecordsChanged?.();
+    finishRun(summary);
+    await Promise.all(runs);
+  });
+  expect(refreshRecords).toHaveBeenCalledTimes(2);
+  expect(bumpDetailEpoch).toHaveBeenCalledTimes(1);
+  expect(refresh).not.toHaveBeenCalled();
+  await runQueue(env.deps, 'manual');
+  expect(runner).toHaveBeenCalledTimes(2);
+  expect(env.calls).toHaveLength(0);
+});
+
+test('queue reads current options and refreshes even a records route when Key is paused', async () => {
+  const runner = jest.mocked(runPendingJobs);
+  const navRef = { current: initialNav({ name: 'records', date: null }) };
+  const lifetime = { current: { alive: true, lifecycle: 1 } };
+  const refresh = jest.fn<Parameters<typeof useJobQueue>[0]['refresh']>().mockResolvedValue(undefined);
+  const refreshRecords = jest.fn(async () => undefined);
+  const bumpDetailEpoch = jest.fn();
+  const view = await renderHook(() => useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDetailEpoch }));
+  const { runQueue } = view.result.current;
+  await act(() => { view.result.current.setJsonMode(true); view.result.current.setTimeoutSec(25); });
+  expect(view.result.current.runQueue).toBe(runQueue);
+  runner.mockResolvedValueOnce({ ...summary, stopReason: 'key_paused' });
+  await act(() => runQueue(env.deps, 'manual'));
+  expect(runner.mock.calls[0]?.[1]).toMatchObject({ jsonMode: true, timeoutMs: 25_000 });
+  expect(view.result.current.lastRun?.stopReason).toBe('key_paused');
+  expect(view.result.current.running).toBe(false);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(refresh).toHaveBeenCalledWith(env.deps);
+  await act(() => runner.mock.calls[0]?.[1]?.onRecordsChanged?.());
+  expect(refreshRecords).not.toHaveBeenCalled();
+});
+
+test('switching meal details clears old consent and discards a late read error', async () => {
+  let rejectOld!: (error: Error) => void;
+  jest.spyOn(mealRepository, 'findMealRecord').mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectOld = reject; }));
+  const view = await renderHook((mealId: string) => useMealDetail(env.deps, mealId), { initialProps: 'old-meal' });
+  await act(() => view.result.current.consent.set({ mealId: 'old-meal', jobId: 'old-job' }));
+  expect(view.result.current.consent.ref.current?.jobId).toBe('old-job');
+  await view.rerender('new-meal');
+  await waitFor(() => expect(view.result.current.detail?.mealId).toBe('new-meal'));
+  expect(view.result.current.consent.value).toBeNull();
+  expect(view.result.current.consent.ref.current).toBeNull();
+  await act(() => rejectOld(new Error('old meal read failed')));
+  expect(view.result.current.detailError).toBeNull();
+  expect(view.result.current.detail?.mealId).toBe('new-meal');
 });

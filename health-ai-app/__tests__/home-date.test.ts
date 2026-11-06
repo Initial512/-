@@ -50,10 +50,11 @@ test('snapshot repeatedly loads the requested day and supplies all historical ca
 test('App keeps date selection through the shared refresh path and reuses the normal picker', () => {
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
   const snapshot = readFileSync(new URL('../src/app/useLocalSnapshot.ts', import.meta.url), 'utf8');
+  const lifecycle = readFileSync(new URL('../src/app/useAppLifecycle.ts', import.meta.url), 'utf8');
   assert.match(snapshot, /forDate: resolveHomeDate\(homeDateRef.current, currentDay\)/);
   assert.match(snapshot, /loadLocalSnapshot\(d, isInternalBuild\(\), forDate, includePicker, includeKey\)/);
   // 心跳（识别中 2s）不读 Key 状态：每次读取是 5 次 Keystore 解密，运行期间它不会变。
-  assert.match(app, /void refresh\(deps, false, false\)/);
+  assert.match(lifecycle, /void refresh\(deps, false, false\)/);
   assert.match(snapshot, /homeDateRef.current = selected/);
   assert.match(snapshot, /setHomeDate\(selected\)/);
   assert.match(snapshot, /if \(date > currentDay\) return/);

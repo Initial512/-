@@ -27,9 +27,10 @@ test('逐任务费用授权有独立表，不能从 Key 或任务状态推断授
 
 test('冷启动和前台恢复独立调度授权任务，本地刷新单独运行', () => {
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /triggers\.start\(\)/);
-  assert.match(app, /triggers\.appState\(state\)/);
-  assert.match(app, /triggers\.network\(nowOnline\)/);
+  const lifecycle = readFileSync(new URL('../src/app/useAppLifecycle.ts', import.meta.url), 'utf8');
+  assert.match(lifecycle, /triggers\.start\(\)/);
+  assert.match(lifecycle, /triggers\.appState\(state\)/);
+  assert.match(lifecycle, /triggers\.network\(nowOnline\)/);
   assert.match(app, /runQueue\(deps, 'submitted'\)/);
 });
 

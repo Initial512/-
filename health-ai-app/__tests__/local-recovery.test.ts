@@ -177,10 +177,12 @@ test('配置变化的本机恢复只读：暂停状态与已排队任务保留�
 
 test('字体变化只读本机，后台返回时另行调度授权队列', () => {
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /state === 'active'[\s\S]*?void refresh\(deps\)/);
+  const lifecycle = readFileSync(new URL('../src/app/useAppLifecycle.ts', import.meta.url), 'utf8');
+  const queue = readFileSync(new URL('../src/app/useJobQueue.ts', import.meta.url), 'utf8');
+  assert.match(lifecycle, /state === 'active'[\s\S]*?void refresh\(deps\)/);
   assert.match(app, /\[deps, fontScale, refresh, route.name\]/);
-  assert.match(app, /triggers\.appState\(state\)/);
-  assert.match(app, /keyPaused \|\| routeName === 'home' \|\| routeName === 'aiKey'/, '队列结束刷新必须覆盖 AI Key 页');
+  assert.match(lifecycle, /triggers\.appState\(state\)/);
+  assert.match(queue, /keyPaused \|\| routeName === 'home' \|\| routeName === 'aiKey'/, '队列结束刷新必须覆盖 AI Key 页');
 });
 
 test('同一 SQLite 连接使用两个独立串行器可复现事务冲突；共享串行器不会冲突', async () => {
