@@ -2,7 +2,7 @@
 
 日期：2026-11-06（Asia/Shanghai）
 基线分支：`master`
-阶段 0 基线 HEAD：`c40b3523a331381e158e91c526e66c4dfee702ad`
+阶段 0.5 开始时的 HEAD（阶段 0 报告提交）：`c40b3523a331381e158e91c526e66c4dfee702ad`
 基线 tag：`refactor-baseline-0.3.1`（阶段 0 已验证）
 
 ## 范围与方案

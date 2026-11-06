@@ -15,30 +15,30 @@ import { isNativeTestBuild } from './src/infrastructure/deepseek/transportGate.t
 import * as ImagePicker from 'expo-image-picker';
 import * as Network from 'expo-network';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, AppState, BackHandler, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { AndroidStartupScreen } from './src/app/AndroidStartupScreen.tsx';
-import startup from './assets/brand/startup.json';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Alert, AppState, BackHandler, View, useWindowDimensions } from 'react-native';
+import { StartupFallback } from './src/app/StartupFallback.tsx';
+import { ME_ROUTES, TAB_ROUTES } from './src/app/routes.ts';
+import { useNavigation } from './src/app/useNavigation.ts';
+import type { Detail, KeyState, Pending, SnapshotRequest } from './src/app/appTypes.ts';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { AppDeps } from './src/application/deps.ts';
 import { runPendingJobs, type RunSummary } from './src/application/jobRunner.ts';
 import { deferredStartupMaintenance, deleteMeal, recoverOnStartup } from './src/application/keyAndMaintenance.ts';
-import type { KeyStatusKind } from './src/application/keySetup.ts';
 import { appendMealPhoto } from './src/application/appendMealPhoto.ts';
-import { acceptAllPendingAppends, listMealPhotos, pendingAppend, resolveAppend, type MealPhoto } from './src/infrastructure/persistence/appendPhotoRepository.ts';
-import { submitPhoto, type SubmitPhotoInput } from './src/application/submitPhoto.ts';
+import { acceptAllPendingAppends, listMealPhotos, pendingAppend, resolveAppend } from './src/infrastructure/persistence/appendPhotoRepository.ts';
+import { submitPhoto } from './src/application/submitPhoto.ts';
 import { PROMPT_VERSION } from './src/infrastructure/deepseek/config.ts';
 import { withKeyGate } from './src/application/keyGate.ts';
 import { createAppDeps } from './src/bootstrap/composition.ts';
 import { isInternalBuild, meRows, runInternalOnly, type MeRow } from './src/app/featureFlags.ts';
-import { BackProvider, createBackRegistry } from './src/app/navigation/BackContext.tsx';
+import { BackProvider } from './src/app/navigation/BackContext.tsx';
 import { shouldShowWelcome } from './src/app/startup.ts';
 import { createLocalReader, retryLocal } from './src/app/localRecovery.ts';
 import { loadLocalSnapshot, type LocalSnapshot } from './src/app/localSnapshot.ts';
 import { createQueueTriggers } from './src/app/queueTriggers.ts';
-import { currentRoute, initialNav, navReducer, resolveBack, type Route } from './src/app/navigation/stack.ts';
-import type { DashboardMeal } from './src/domain/dashboard/dashboard.ts';
+import { currentRoute, resolveBack, type Route } from './src/app/navigation/stack.ts';
 import { computeStatisticsDate } from './src/domain/time/statisticsDate.ts';
 import { logger } from './src/infrastructure/logging/logger.ts';
 import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
@@ -63,27 +63,6 @@ import { DatePickerSheet, RecordsScreen } from './src/features/records/RecordsSc
 import { useRecordsData } from './src/features/records/useRecordsData.ts';
 import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
 
-/** mealId：给已有餐食添加照片；retakeOf：重新拍摄时被替代的未识别记录（新记录保存成功后才处理）。 */
-type Pending = { input: SubmitPhotoInput; source: 'camera' | 'library'; from: 'home' | 'records' | 'internal'; mealId?: string; retakeOf?: string; backfilledAt?: string };
-/** 一次快照读取的参数：includePicker=false 表示心跳的轻量模式，不读日历/补记下限那两项。 */
-type SnapshotRequest = { deps: AppDeps; forDate: string; includePicker: boolean; includeKey: boolean };
-type Detail = { replacement: Awaited<ReturnType<typeof pendingReplace>>; photos: MealPhoto[]; pendingAppend: Awaited<ReturnType<typeof pendingAppend>>; mealId: string; meal: DashboardMeal | null; record: MealListRow | null; photoCount: number; consentMatches: boolean };
-type KeyState = { kind: KeyStatusKind | 'loading' | 'error'; hasKey: boolean | null; pauseReason: string | null };
-
-/**
- * 设置页入口 → 目标页面。以后新增 MeRow 时这里会编译报错，必须同时给出页面。
- * internal 走 runInternalOnly，单独处理，所以是 null。
- */
-const ME_ROUTES: Record<MeRow, Route | null> = {
-  aiKey: { name: 'aiKey' },
-  health: { name: 'health', onboarding: false },
-  privacy: { name: 'privacy' },
-  internal: null,
-};
-
-/** 带底部标签栏的路由；其余页面（详情、档案、设置等）全屏显示。 */
-const TAB_ROUTES: readonly string[] = ['home', 'records', 'exercise', 'me'];
-
 export default function App() {
   const [dataEpoch, setDataEpoch] = useState(0);
   if (isNativeTestBuild()) return <SafeAreaProvider><NativeTestScreen /></SafeAreaProvider>;
@@ -92,11 +71,7 @@ export default function App() {
 
 function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const { fontScale } = useWindowDimensions();
-  const registry = useMemo(() => createBackRegistry(), []);
-  const [nav, dispatch] = useReducer(navReducer, initialNav());
-  const navRef = useRef(nav);
-  useEffect(() => { navRef.current = nav; }, [nav]);
-  const route = currentRoute(nav);
+  const { route, navRef, registry, dispatch, push, pop } = useNavigation();
 
   const [deps, setDeps] = useState<AppDeps | null>(null);
   const [ready, setReady] = useState(false);
@@ -278,7 +253,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         }
       }
     }
-  }, [refresh, refreshRecords]);
+  }, [refresh, refreshRecords, navRef]);
 
   // 启动：打开数据库 → 迁移 → 一致性修复 → 决定首页还是欢迎页；界面恢复只读，不启动收费队列。
   useEffect(() => {
@@ -308,7 +283,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       }
     })();
     return () => { cancelled = true; };
-  }, [refresh, initAttempt]);
+  }, [refresh, initAttempt, dispatch]);
 
   // 唯一的系统返回键处理：拦截器 → 上一页 → 根页时交给系统退出
   useEffect(() => {
@@ -318,7 +293,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       return r !== 'exit';
     });
     return () => sub.remove();
-  }, [registry]);
+  }, [registry, dispatch, navRef]);
 
   // 回到前台 / 网络恢复时补做
   useEffect(() => {
@@ -357,7 +332,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       void hasRunnableJobs(deps.db, deps.now()).then((has) => (has ? runQueue(deps, 'due_check') : undefined)).catch(() => undefined);
     }, 30_000);
     return () => { active = false; clearInterval(dueTimer); appSub.remove(); netSub.remove(); };
-  }, [deps, runQueue, refresh, refreshRecordsAll]);
+  }, [deps, runQueue, refresh, refreshRecordsAll, navRef]);
 
   useEffect(() => { if (deps && route.name === 'home') void refresh(deps); }, [deps, fontScale, refresh, route.name]);
 
@@ -385,7 +360,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       }).catch(() => undefined);
     }, running ? 2_000 : 30_000);
     return () => clearInterval(timer);
-  }, [deps, refresh, running]);
+  }, [deps, refresh, running, navRef]);
 
   // 记录页数据由 useRecordsData 管理，与首页快照解耦。
   const detailId = route.name === 'meal' ? route.mealId : null;
@@ -420,15 +395,10 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     return () => { active = false; };
   }, [deps, detailId, detailEpoch, detailAttempt]);
 
-  if (initError) return <View style={styles.center}>
-    {Platform.OS === 'android' ? <StatusBar style="dark" /> : null}
-    <Text style={styles.error}>本地数据库初始化失败，请重试。</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel="重试初始化" style={styles.retry} onPress={() => { setInitError(null); setInitAttempt((n) => n + 1); }}><Text>重试初始化</Text></Pressable>
-  </View>;
-  if (!deps || !ready) return Platform.OS === 'android' ? <AndroidStartupScreen /> : <View style={styles.center}><ActivityIndicator /><Text>正在打开本地数据库…</Text></View>;
-
-  const push = (r: Route) => dispatch({ type: 'push', route: r });
-  const pop = () => dispatch({ type: 'pop' });
+  if (initError || !deps || !ready) return <StartupFallback initError={initError} onRetry={() => {
+    setInitError(null);
+    setInitAttempt((n) => n + 1);
+  }} />;
 
   const reviewPhoto = (next: Pending) => {
     setPending(next);
@@ -713,9 +683,3 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
       onAiKey={() => {setCameraFrom(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; cameraRetakeOf.current = undefined; push({name:'aiKey'});}} /> : null}
   </BackProvider>;
 }
-
-const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8, backgroundColor: Platform.OS === 'android' ? startup.backgroundColor : undefined },
-  error: { color: '#9F303B' },
-  retry: { minHeight: 48, paddingHorizontal: 16, justifyContent: 'center', borderWidth: 1, borderRadius: 24 },
-});

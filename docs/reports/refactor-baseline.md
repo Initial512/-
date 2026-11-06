@@ -7,16 +7,17 @@
 
 | 项目 | 记录 |
 |---|---|
-| 基线 HEAD | `6bec7acfea507e86ea59df09b3d92447de0127cd` (`docs: record 0.3.1 build and install`) |
+| 阶段 0 开始时的源码基线提交 | `6bec7acfea507e86ea59df09b3d92447de0127cd` (`docs: record 0.3.1 build and install`) |
+| 阶段 0 报告提交 | `c40b3523a331381e158e91c526e66c4dfee702ad` (`docs: record App.tsx refactor baseline`) |
 | 分支 | `master` |
 | 基线前工作区 | 只有既存未跟踪文件 `.workbuddy/memory/2026-11-06.md`；没有 tracked、staged 或 unstaged diff。该文件未打开写入、暂存或纳入提交。 |
 | 现存 stash | `stash@{0}` `On round4/wave1: !!GitHub_Desktop<round4/wave1>`；`stash@{1}` `On ui/orea-redesign: mac-2248-v6-wip`。两条均保留，未 pop、未删除。 |
 | 远程 | 未配置 Git remote；未推送。 |
-| 基线 tag | 初始检查时不存在；Stage 0 收尾已创建 annotated tag `refactor-baseline-0.3.1`，peeled commit 与上述完整 HEAD 一致；未覆盖同名 tag。 |
+| 基线 tag | 初始检查时不存在；Stage 0 收尾已创建 annotated tag `refactor-baseline-0.3.1`，解析后的提交为上述源码基线提交；未覆盖同名 tag。 |
 
 ## 测试基线
 
-在上述 HEAD 执行 `npm run verify`，退出码 0，总耗时 **19.37 秒**。验证顺序为 TypeScript、ESLint、Node 测试、Jest/RNTL、密钥扫描。
+在源码基线提交 `6bec7ac` 执行 `npm run verify`，退出码 0，总耗时 **19.37 秒**。验证顺序为 TypeScript、ESLint、Node 测试、Jest/RNTL、密钥扫描。
 
 | 检查 | 结果 |
 |---|---|
