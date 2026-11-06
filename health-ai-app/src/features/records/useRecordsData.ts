@@ -1,14 +1,14 @@
 import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
-import type { AppDeps } from '../../application/deps.ts';
-import { createRecordsDataController, type RecordsDataContext, type RecordsDataState } from './recordsDataController.ts';
+import type { RecordsDataSource } from '../../application/recordsData.ts';
+import { RecordsDataController, type RecordsDataContext, type RecordsDataState } from './recordsDataController.ts';
 
 const empty: RecordsDataState = { date: null, data: null, loading: false, error: false, dates: [] };
 const noopSubscribe = () => () => undefined;
 const noopSnapshot = () => empty;
 
-export function useRecordsData(deps: AppDeps | null, context: RecordsDataContext) {
+export function useRecordsData(source: RecordsDataSource | null, context: RecordsDataContext) {
   const { enabled, date, today } = context;
-  const controller = useMemo(() => deps ? createRecordsDataController(deps) : null, [deps]);
+  const controller = useMemo(() => source ? new RecordsDataController(source) : null, [source]);
   const state = useSyncExternalStore(
     controller?.subscribe ?? noopSubscribe,
     controller?.getSnapshot ?? noopSnapshot,

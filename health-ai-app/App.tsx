@@ -7,7 +7,7 @@
 import { NativeTestScreen } from './src/features/nativeTest/NativeTestScreen.tsx';
 import { isNativeTestBuild } from './src/infrastructure/deepseek/transportGate.ts';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, View, useWindowDimensions } from 'react-native';
 import { StartupFallback } from './src/app/StartupFallback.tsx';
 import { useAppLifecycle } from './src/app/useAppLifecycle.ts';
@@ -23,6 +23,7 @@ import { resolveBack } from './src/app/navigation/stack.ts';
 import { computeStatisticsDate } from './src/domain/time/statisticsDate.ts';
 import { selectableMinDate } from './src/features/records/albumBackfill.ts';
 import { useRecordsData } from './src/features/records/useRecordsData.ts';
+import { createRecordsDataSource } from './src/application/recordsData.ts';
 import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
 import { AppRouter } from './src/app/screens/AppRouter.tsx';
 import { RootTabs } from './src/app/overlays/RootTabs.tsx';
@@ -52,7 +53,8 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   };
   const today = deps ? computeStatisticsDate(deps.now(), deps.tzOffsetMin()) : null;
   const recordsDate = route.name === 'records' ? route.date ?? today : null;
-  const recordsData = useRecordsData(deps, {
+  const recordsSource = useMemo(() => (deps ? createRecordsDataSource(deps) : null), [deps]);
+  const recordsData = useRecordsData(recordsSource, {
     enabled: !!deps && !!recordsDate && !!today,
     date: recordsDate,
     today,

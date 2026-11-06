@@ -9,7 +9,8 @@ import { computeStatisticsDate } from '../src/domain/time/statisticsDate.ts';
 import { aggregateDashboard, type DashboardData } from '../src/domain/dashboard/dashboard.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { listRecordDates } from '../src/infrastructure/persistence/mealRepository.ts';
-import { RecordsDataController, type RecordsDataSource } from '../src/features/records/recordsDataController.ts';
+import { RecordsDataController } from '../src/features/records/recordsDataController.ts';
+import type { RecordsDataSource } from '../src/application/recordsData.ts';
 import { addDays } from '../src/domain/time/display.ts';
 import { makeEnv, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
 

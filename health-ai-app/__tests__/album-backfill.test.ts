@@ -4,7 +4,8 @@ import { BACKFILL_TIMES, backfillCapturedAt, clampBackfillDate, earliestUseDate,
 import { mealPeriod, periodOf } from '../src/features/records/recordsModel.ts';
 import { formatClock } from '../src/domain/time/display.ts';
 import { computeStatisticsDate } from '../src/domain/time/statisticsDate.ts';
-import { createRecordsDataController } from '../src/features/records/recordsDataController.ts';
+import { createRecordsDataSource } from '../src/application/recordsData.ts';
+import { RecordsDataController } from '../src/features/records/recordsDataController.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
@@ -39,7 +40,7 @@ test('submitPhoto persists the selected past day and local meal slot before reco
     assert.equal(row?.captured_at_utc, at);
     assert.equal(row?.statistics_date, '2024-02-29');
     assert.equal(env.calls.length, 0);
-    const controller = createRecordsDataController(env.deps);
+    const controller = new RecordsDataController(createRecordsDataSource(env.deps));
     await controller.setContext({ enabled: true, date: '2026-10-26', today: '2026-10-26' });
     assert.deepEqual(controller.getSnapshot().dates, ['2024-02-29'], 'records includes meals older than 400 days');
     controller.dispose();

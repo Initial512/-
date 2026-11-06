@@ -1,7 +1,5 @@
 import type { DashboardData } from '../../domain/dashboard/dashboard.ts';
-import type { AppDeps } from '../../application/deps.ts';
-import { loadDashboard } from '../../infrastructure/persistence/dashboardRepository.ts';
-import { listRecordDates } from '../../infrastructure/persistence/mealRepository.ts';
+import type { RecordsDataSource } from '../../application/recordsData.ts';
 
 export interface RecordsDataState {
   date: string | null;
@@ -9,11 +7,6 @@ export interface RecordsDataState {
   loading: boolean;
   error: boolean;
   dates: string[];
-}
-
-export interface RecordsDataSource {
-  loadDashboard(date: string): Promise<DashboardData>;
-  listRecordDates(today: string): Promise<string[]>;
 }
 
 export interface RecordsDataContext {
@@ -158,12 +151,4 @@ export class RecordsDataController {
     this.state = { ...this.state, ...patch, error: this.dashboardError || this.datesError };
     for (const listener of this.listeners) listener();
   }
-}
-
-export function createRecordsDataController(deps: AppDeps): RecordsDataController {
-  return new RecordsDataController({
-    loadDashboard: (date) => loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), date),
-    // 补记最早日取全部已有统计日，不再截取近 400 天。
-    listRecordDates: (today) => listRecordDates(deps.db, '0001-01-01', today),
-  });
 }
