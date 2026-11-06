@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { isMaintenanceActive } from '../../application/maintenanceLock.ts';
+import { isMaintenanceActive } from '../../infrastructure/maintenanceLock.ts';
 import type { MeRow } from '../../app/featureFlags.ts';
 import type { KeyStatusKind } from '../../application/keySetup.ts';
 import { BackgroundWash } from '../../ui/oura/Texture.tsx';

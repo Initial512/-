@@ -1,4 +1,4 @@
-import { withLocalActivity, withPhotoScan } from './maintenanceLock.ts';
+import { withLocalActivity, withPhotoScan } from '../infrastructure/maintenanceLock.ts';
 /**
  * 用例：Key 保存/删除（同时管理暂停标记）、删除餐食、启动时一致性修复、Key 泄露自检。
  */

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clearAllData, resumeDataClear, KEY_SETTING_KEYS } from '../src/application/clearData.ts';
-import { isMaintenanceActive, withLocalActivity } from '../src/application/maintenanceLock.ts';
+import { isMaintenanceActive, withLocalActivity } from '../src/infrastructure/maintenanceLock.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { setMealType } from '../src/infrastructure/persistence/mealRepository.ts';

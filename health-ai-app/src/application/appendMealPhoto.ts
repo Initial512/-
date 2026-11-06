@@ -1,4 +1,4 @@
-import { withLocalActivity } from './maintenanceLock.ts';
+import { withLocalActivity } from '../infrastructure/maintenanceLock.ts';
 import type { AppDeps } from './deps.ts';
 import type { SubmitPhotoInput } from './submitPhoto.ts';
 import { persistPhoto, removePhotoFiles } from '../infrastructure/photos/photoStore.ts';

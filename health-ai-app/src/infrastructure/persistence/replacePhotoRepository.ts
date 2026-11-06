@@ -1,4 +1,4 @@
-import { assertEditingAvailable } from '../../application/maintenanceLock.ts';
+import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { attributionPolicy, validateAttributionSelection, jsonObject, objectField } from '../../domain/meals/foodAttribution.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { officialPhoto } from './jobFilters.ts';

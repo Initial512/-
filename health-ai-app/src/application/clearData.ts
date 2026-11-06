@@ -1,5 +1,5 @@
 import type { AppDeps } from './deps.ts';
-import { withMaintenance, setCleanupPending } from './maintenanceLock.ts';
+import { withMaintenance, setCleanupPending } from '../infrastructure/maintenanceLock.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
 
 export const KEY_SETTING_KEYS = ['deepseek_key_paused_reason'] as const;

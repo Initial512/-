@@ -1,4 +1,4 @@
-import { assertEditingAvailable } from '../../application/maintenanceLock.ts';
+import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { jsonObject, objectField } from '../../domain/meals/foodAttribution.ts';
 import { REPLACE_PREFIX, replaceReview, validReplaceTarget, discardReplacement } from './replacePhotoRepository.ts';

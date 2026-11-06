@@ -1,4 +1,4 @@
-import { withLocalActivity } from './maintenanceLock.ts';
+import { withLocalActivity } from '../infrastructure/maintenanceLock.ts';
 /**
  * 用例：保存一张餐食照片并创建识别任务。
  * 顺序：照片落盘（私有目录）→ 单事务写 Meal/MealPhoto/AIJob → 由调度器异步识别。

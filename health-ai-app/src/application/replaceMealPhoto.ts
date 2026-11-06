@@ -1,4 +1,4 @@
-import { withLocalActivity } from './maintenanceLock.ts';
+import { withLocalActivity } from '../infrastructure/maintenanceLock.ts';
 import type { AppDeps } from './deps.ts';
 import { resolveReplace, type ReplaceSelection } from '../infrastructure/persistence/replacePhotoRepository.ts';
 

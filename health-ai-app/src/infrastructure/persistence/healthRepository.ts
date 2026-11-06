@@ -1,4 +1,4 @@
-import { assertEditingAvailable } from '../../application/maintenanceLock.ts';
+import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { emptyProfileDetails, pickProfileDetails, validateProfileDetails, BODY_METRIC_VERSION, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { assessHealth, emptyHealthInput, LEGACY_METHOD_VERSION_V1, METHOD_VERSION, reviewStatus, type HealthInput, type LegacyPlanEstimateV1, type StoredPlanEstimate } from '../../domain/health/nutritionPlan.ts';
 import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';

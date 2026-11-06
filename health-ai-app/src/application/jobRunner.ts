@@ -1,4 +1,4 @@
-import { isMaintenanceActive, withLocalActivity } from './maintenanceLock.ts';
+import { isMaintenanceActive, withLocalActivity } from '../infrastructure/maintenanceLock.ts';
 /**
  * 识别任务调度器：在 App 启动 / 回到前台 / 网络恢复 / 手动触发时运行。
  * 不依赖后台精确定时；任务状态全部持久化在 SQLite 中，可随时中断与恢复。

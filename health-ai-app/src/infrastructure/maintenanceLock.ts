@@ -1,3 +1,7 @@
+/**
+ * 进程级维护锁：数据清除期间关闭写入准入，并等待在途操作结束。
+ * 由 application 迁入 infrastructure，避免 Persistence 反向依赖 Application；全局状态仅此一份。
+ */
 /** The lock closes admission synchronously, then drains complete queue/photo operations. */
 let locked = false;
 let pendingCleanup = false;
