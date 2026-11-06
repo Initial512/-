@@ -1,5 +1,5 @@
 module.exports = {
   preset: 'jest-expo',
-  testMatch: ['<rootDir>/__tests__/ui/**/*.test.tsx'],
+  testMatch: ['<rootDir>/__tests__/**/*.test.tsx'],
   clearMocks: true,
 };

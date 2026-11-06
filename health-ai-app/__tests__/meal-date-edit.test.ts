@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
+import { sourceSection } from './helpers/sourceSection.ts';
 import { computeMealDateEdit, MealDateEditError } from '../src/domain/time/mealDateEdit.ts';
 import { computeStatisticsDate } from '../src/domain/time/statisticsDate.ts';
 import { formatClock } from '../src/domain/time/display.ts';
@@ -50,7 +51,7 @@ test('invalid dates, offsets and cutoff are rejected', () => {
 
 test('App detail editing callbacks are local-only, refresh in place, and never authorize or enqueue jobs', () => {
   const source = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
-  const callbacks = source.slice(source.indexOf('        edit={today ? {'), source.indexOf('        onComplete={async (slot) => {'));
+  const callbacks = sourceSection(source, '        edit={today ? {', '        onComplete={async (slot) => {', 'App.tsx detail edit callbacks');
   assert.match(callbacks, /updateMealDate\(deps.db/);
   assert.match(callbacks, /setMealType\(deps.db/);
   assert.match(callbacks, /refresh\(deps\)/);

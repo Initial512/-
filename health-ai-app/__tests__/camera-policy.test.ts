@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { sourceSection } from './helpers/sourceSection.ts';
 import { cameraPermissionState, photoReviewMode } from '../src/features/meals/cameraPolicy.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
@@ -62,7 +63,7 @@ test('production camera wiring keeps save-first and explicit consent branches an
 test('review sheet: consent or local-only save (unverified key), plus cancel; cancel returns to camera without saving', () => {
   const read = (file: string) => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
   const camera = read('src/features/meals/MealCameraScreen.tsx');
-  const review = camera.slice(camera.indexOf("{stage === 'review'"), camera.indexOf('<NoKeySheet'));
+  const review = sourceSection(camera, "{stage === 'review'", '<NoKeySheet', 'MealCameraScreen review sheet');
   assert.equal((review.match(/<PillButton/g) ?? []).length, 3);
   // 已验证时只有「同意并识别」；未验证 / 暂停时只给「只存本机」，不会发出请求。
   assert.match(review, /: onSaveLocal \? <PillButton variant="primary" label="只存本机" onPress=\{onSaveLocal\} \/> : null/);

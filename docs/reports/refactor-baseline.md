@@ -78,7 +78,7 @@ APK 二进制检查使用 `apkanalyzer` 与 Android SDK `apksigner`；没有重�
 | L1 | 有 Key 与档案冷启动 | `local-recovery`、启动屏组件测试提供局部覆盖；未验证真实骨架时机/闪白。 | `MANUAL_PENDING` |
 | L2 | 全新安装进入欢迎页 | `wave1-guards.test.ts` 覆盖首次使用判定逻辑。 | `MANUAL_PENDING`；真实全新安装只可在隔离设备/模拟器执行。 |
 | L3 | 拍照 → 识别 → 详情 | `meal-consent-scope` 对 App 回调与数据作 Mock/RNTL 覆盖；不包含真实相机。 | `MANUAL_PENDING` |
-| L4 | 无 Key 拍照 | `camera-policy.test.ts` 验证本地保存、无网络请求、无费用授权；但测试明确读到 `job_state='queued'`。 | `MANUAL_PENDING`。**方案预期“0 job”与当前源码/测试不一致**：当前照片提交创建未授权的 queued job。阶段 0 不改生产行为；阶段 0.5 前须澄清验收应保持现状（0 请求、0 授权）还是方案的 0 job 预期。 |
+| L4 | 无 Key 拍照 | `camera-policy.test.ts` 验证本地保存、无网络请求、无费用授权；测试明确读到 `job_state='queued'`。 | `MANUAL_PENDING`。阶段 0.5 启动时，用户批准将方案预期统一为：允许 queued job 和本地照片；无费用授权、无 DeepSeek 请求；后续设置 Key 不自动恢复，须用户明确选择任务并确认费用后才能继续。自动化将验证此边界。 |
 | L5 | 相册补记历史日期 | `ui/records-camera.test.tsx`、日期下限/夹取测试覆盖组件与日期逻辑。 | `MANUAL_PENDING` |
 | L6 | 重新拍摄沿用日期/餐次并软删除旧记录 | `ui/meal-consent-scope.test.tsx` 覆盖历史日、餐次、取消与删除条件。 | `MANUAL_PENDING` |
 | L7 | 识别中切后台再返回 | 队列生命周期 Mock/控制器测试覆盖前后台触发与请求保护；App 计时器实际频率未验证。 | `MANUAL_PENDING` |

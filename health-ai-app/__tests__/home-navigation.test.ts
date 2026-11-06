@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { sourceSection } from './helpers/sourceSection.ts';
 import { selectPhotoSource, type PhotoSource } from '../src/features/meals/photoSourceFlow.ts';
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -105,7 +106,7 @@ test('picker 异常交给原入口错误处理；在途期间不允许再次打�
 test('来源选择不创建餐食、不调用AI；预览保存、费用授权与原有导入时间规则仍保留', () => {
   const flow=read('src/features/meals/photoSourceFlow.ts');
   assert.doesNotMatch(flow,/submitPhoto|runPendingJobs|DeepSeekChat|createMealWithPhotoAndJob|recognizeWithConsent/);
-  const app=read('App.tsx');const pick=app.slice(app.indexOf('  const pick ='),app.indexOf('  const save ='));
+  const app=read('App.tsx');const pick=sourceSection(app,'  const pick =','  const save =','App.tsx pick handler');
   assert.doesNotMatch(pick,/submitPhoto\(|runQueue\(|authorizeJobs\(/);
   assert.match(pick,/exif: false/);assert.match(app,/capturedAtUtc: null/);assert.match(app,/setPending\(next\)/);
   assert.match(app,/onPickSource=\{\(source\) => pick\(source, route.name === 'records' \? 'records' : 'home'\)\}/);
