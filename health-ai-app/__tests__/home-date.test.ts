@@ -6,6 +6,7 @@ import { computeStatisticsDate } from '../src/domain/time/statisticsDate.ts';
 import { loadLocalSnapshot } from '../src/app/localSnapshot.ts';
 import { createMealWithPhotoAndJob } from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeEnv } from './helpers/nodeAdapters.ts';
+import { sourceSection } from './helpers/sourceSection.ts';
 
 test('home follows today across 04:00 while explicit past choices stay fixed', () => {
   const before = computeStatisticsDate(Date.UTC(2026, 10, 2, 19, 59), 480);
@@ -48,16 +49,18 @@ test('snapshot repeatedly loads the requested day and supplies all historical ca
 
 test('App keeps date selection through the shared refresh path and reuses the normal picker', () => {
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /forDate: resolveHomeDate\(homeDateRef.current, currentDay\)/);
-  assert.match(app, /loadLocalSnapshot\(d, isInternalBuild\(\), forDate, includePicker, includeKey\)/);
+  const snapshot = readFileSync(new URL('../src/app/useLocalSnapshot.ts', import.meta.url), 'utf8');
+  assert.match(snapshot, /forDate: resolveHomeDate\(homeDateRef.current, currentDay\)/);
+  assert.match(snapshot, /loadLocalSnapshot\(d, isInternalBuild\(\), forDate, includePicker, includeKey\)/);
   // 心跳（识别中 2s）不读 Key 状态：每次读取是 5 次 Keystore 解密，运行期间它不会变。
   assert.match(app, /void refresh\(deps, false, false\)/);
-  assert.match(app, /homeDateRef.current = selected/);
-  assert.match(app, /setHomeDate\(selected\)/);
-  assert.match(app, /if \(date > currentDay\) return/);
+  assert.match(snapshot, /homeDateRef.current = selected/);
+  assert.match(snapshot, /setHomeDate\(selected\)/);
+  assert.match(snapshot, /if \(date > currentDay\) return/);
   assert.match(app, /route.name === 'home'\) void refresh\(deps\)/);
-  assert.match(app, /homeCalendar && today \? <DatePickerSheet[\s\S]*?recordDates=\{new Set\(homeRecordDates\)\}[\s\S]*?onPick=\{selectHomeDate\}/);
-  assert.doesNotMatch(app.slice(app.indexOf('{homeCalendar &&'), app.indexOf('{albumBackfill &&')), /minDate=/);
+  const calendar = sourceSection(app, '{homeCalendar &&', '{albumBackfill &&', 'home calendar');
+  assert.match(calendar, /homeCalendar && today \? <DatePickerSheet[\s\S]*?recordDates=\{new Set\(homeRecordDates\)\}[\s\S]*?onPick=\{selectHomeDate\}/);
+  assert.doesNotMatch(calendar, /minDate=/);
   assert.match(app, /onSelectDate=\{selectHomeDate\} onOpenCalendar=/);
 });
 

@@ -1,4 +1,4 @@
-import { clearAllData, resumeDataClear } from './src/application/clearData.ts';
+import { clearAllData } from './src/application/clearData.ts';
 import { resolveMealReplacement } from './src/application/replaceMealPhoto.ts';
 import { pendingReplace } from './src/infrastructure/persistence/replacePhotoRepository.ts';
 import { selectPhotoSource } from './src/features/meals/photoSourceFlow.ts';
@@ -19,35 +19,31 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, AppState, BackHandler, View, useWindowDimensions } from 'react-native';
 import { StartupFallback } from './src/app/StartupFallback.tsx';
 import { ME_ROUTES, TAB_ROUTES } from './src/app/routes.ts';
+import { useAppBoot } from './src/app/useAppBoot.ts';
+import { useLocalSnapshot } from './src/app/useLocalSnapshot.ts';
 import { useNavigation } from './src/app/useNavigation.ts';
-import type { Detail, KeyState, Pending, SnapshotRequest } from './src/app/appTypes.ts';
+import type { Detail, Pending } from './src/app/appTypes.ts';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import type { AppDeps } from './src/application/deps.ts';
 import { runPendingJobs, type RunSummary } from './src/application/jobRunner.ts';
-import { deferredStartupMaintenance, deleteMeal, recoverOnStartup } from './src/application/keyAndMaintenance.ts';
+import { deleteMeal } from './src/application/keyAndMaintenance.ts';
 import { appendMealPhoto } from './src/application/appendMealPhoto.ts';
-import { acceptAllPendingAppends, listMealPhotos, pendingAppend, resolveAppend } from './src/infrastructure/persistence/appendPhotoRepository.ts';
+import { listMealPhotos, pendingAppend, resolveAppend } from './src/infrastructure/persistence/appendPhotoRepository.ts';
 import { submitPhoto } from './src/application/submitPhoto.ts';
 import { PROMPT_VERSION } from './src/infrastructure/deepseek/config.ts';
 import { withKeyGate } from './src/application/keyGate.ts';
-import { createAppDeps } from './src/bootstrap/composition.ts';
 import { isInternalBuild, meRows, runInternalOnly, type MeRow } from './src/app/featureFlags.ts';
 import { BackProvider } from './src/app/navigation/BackContext.tsx';
-import { shouldShowWelcome } from './src/app/startup.ts';
-import { createLocalReader, retryLocal } from './src/app/localRecovery.ts';
-import { loadLocalSnapshot, type LocalSnapshot } from './src/app/localSnapshot.ts';
 import { createQueueTriggers } from './src/app/queueTriggers.ts';
 import { currentRoute, resolveBack, type Route } from './src/app/navigation/stack.ts';
 import { computeStatisticsDate } from './src/domain/time/statisticsDate.ts';
 import { logger } from './src/infrastructure/logging/logger.ts';
 import { loadDashboard } from './src/infrastructure/persistence/dashboardRepository.ts';
-import { loadPlanningState, type PlanningState } from './src/infrastructure/persistence/healthRepository.ts';
 import {
-  authorizeJobs, inFlightJobSignature, canDiscardForRetake, getKeyPauseReason, countMealPhotos, countMeals, findMealRecord, hasRunnableJobs, queueMealCorrection, setPhotoTaskDescription, setMealType, updateMealDate, type MealListRow,
+  authorizeJobs, inFlightJobSignature, canDiscardForRetake, getKeyPauseReason, countMealPhotos, findMealRecord, hasRunnableJobs, queueMealCorrection, setPhotoTaskDescription, setMealType, updateMealDate,
 } from './src/infrastructure/persistence/mealRepository.ts';
 
-import type { DashboardState } from './src/features/dashboard/dashboardState.ts';
 import { resolveHomeDate } from './src/features/dashboard/homeDate.ts';
 import { MoonlightHome } from './src/features/dashboard/MoonlightHome.tsx';
 import { HealthProfileScreen } from './src/features/health/HealthProfileScreen.tsx';
@@ -73,48 +69,23 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const { fontScale } = useWindowDimensions();
   const { route, navRef, registry, dispatch, push, pop } = useNavigation();
 
-  const [deps, setDeps] = useState<AppDeps | null>(null);
-  const [ready, setReady] = useState(false);
-  const [initError, setInitError] = useState<string | null>(null);
-  const [initAttempt, setInitAttempt] = useState(0);
-  const [planning, setPlanning] = useState<PlanningState | null>(null);
-  // null follows the current 04:00 statistics day; explicit past dates survive refresh/tab changes.
-  const [homeDate, setHomeDate] = useState<string | null>(null);
-  const homeDateRef = useRef<string | null>(null);
-  const [homeCalendar, setHomeCalendar] = useState(false);
-  const [homeRecordDates, setHomeRecordDates] = useState<string[]>([]);
-  const [dateFloorSources, setDateFloorSources] = useState<number[]>([]);
-  const [dashboard, setDashboard] = useState<DashboardState>({ kind: 'loading' });
-  const [keyState, setKeyState] = useState<KeyState>({ kind: 'loading', hasKey: null, pauseReason: null });
-  const keyStateRef = useRef<KeyState>({ kind: 'loading', hasKey: null, pauseReason: null });
-  const [failedCount, setFailedCount] = useState(0);
   // 详情页的失效计数：只在数据真的可能变化时自增（任务状态变化、保存、编辑、回前台）。
   // 心跳不再推动它，避免详情页每 30s（识别中每 2s）重查 6~7 次数据库。
   const [detailEpoch, setDetailEpoch] = useState(0);
   // 跨过 04:00 统计日边界时自增，用来让 today 重新推导（记录页据此刷新）。
   const [, pulseDay] = useState(0);
   const statsDayRef = useRef<string | null>(null);
-  const alive = useRef(false);
   // 每次挂载只跑一次「启动触发」。放在 ref 而不是模块级变量：数据清除后 AppContent
   // 会以新的 key 重新挂载，那时应该像一次新的启动，而不是沿用上一个实例的标记。
   const coldStartScheduled = useRef(false);
-  const lifecycle = useRef(0);
-  const readerRef = useRef<ReturnType<typeof createLocalReader<SnapshotRequest, LocalSnapshot>> | null>(null);
 
   const [resultMealId, setResultMealId] = useState<string | null>(null);
-  const metadataRefreshFailed = useRef(false);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [albumBackfill, setAlbumBackfill] = useState<Pending | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   // 重新拍摄从相册选图时，预览页提示新记录将沿用的原日期和餐次。
   const [retakeTo, setRetakeTo] = useState<{ mealId: string; label: string } | null>(null);
   const retakeTarget = pending?.retakeOf;
-  useEffect(() => {
-    if (!retakeTarget || !deps) return;
-    let live = true;
-    void findMealRecord(deps.db, retakeTarget).then((old) => { if (live && old) setRetakeTo({ mealId: retakeTarget, label: retakeLabel(old, deps.tzOffsetMin()) }); }).catch(() => {});
-    return () => { live = false; };
-  }, [retakeTarget, deps]);
   const cameraRetakeOf = useRef<string | undefined>(undefined);
   const cameraMealId = useRef<string | undefined>(undefined);
   type PhotoConsent = { jobId: string; mealId: string };
@@ -133,9 +104,6 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const [submitting, setSubmitting] = useState(false);
   const [submitMsg, setSubmitMsg] = useState<string | null>(null);
 
-  // 内部诊断用
-  const [meals, setMeals] = useState<MealListRow[]>([]);
-  const [mealCount, setMealCount] = useState(0);
   const [running, setRunning] = useState(false);
   const [lastRun, setLastRun] = useState<RunSummary | null>(null);
   const [online, setOnline] = useState<boolean | null>(null);
@@ -145,6 +113,20 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const optsRef = useRef({ jsonMode, timeoutSec });
   useEffect(() => { optsRef.current = { jsonMode, timeoutSec }; }, [jsonMode, timeoutSec]);
 
+  const { data, home, refresh, lifetime, metadataRefreshFailed } = useLocalSnapshot();
+  const { planning, homeRecordDates, dateFloorSources, dashboard, keyState, failedCount, meals, mealCount } = data;
+  const { date: homeDate, calendar: homeCalendar, setCalendar: setHomeCalendar, select: selectSnapshotDate } = home;
+  const { deps, ready, initError, retryInit } = useAppBoot({ dispatch, refresh });
+
+  useEffect(() => {
+    if (!retakeTarget || !deps) return;
+    let live = true;
+    void findMealRecord(deps.db, retakeTarget).then((old) => { if (live && old) setRetakeTo({ mealId: retakeTarget, label: retakeLabel(old, deps.tzOffsetMin()) }); }).catch(() => {});
+    return () => { live = false; };
+  }, [retakeTarget, deps]);
+  const selectHomeDate = (date: string) => {
+    if (deps) selectSnapshotDate(deps, date);
+  };
   const today = deps ? computeStatisticsDate(deps.now(), deps.tzOffsetMin()) : null;
   const recordsDate = route.name === 'records' ? route.date ?? today : null;
   const recordsData = useRecordsData(deps, {
@@ -159,66 +141,9 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const minSelectableDate = (day: string) => selectableMinDate({ sourceTimestamps: dateFloorSources,
     recordDates: [...homeRecordDates, ...recordsData.dates], today: day, tzOffsetMin: deps?.tzOffsetMin() ?? 0 });
 
-  /**
-   * @param includePicker 是否顺带读「日历 / 补记下限」那两项查询。30 秒心跳传 false：
-   *   它们与首页渲染无关，结果又几乎不变，没必要每次都做全历史 DISTINCT。
-   * @param includeKey 是否读 Key 状态（5 次 Keystore 解密）。识别中的 2 秒心跳传 false：
-   *   一次运行期间 Key 状态不会变，变化由 runQueue 结束后的完整 refresh 带回来。
-   */
-  const refresh = useCallback((d: AppDeps, includePicker = true, includeKey = true) => {
-    const reader = readerRef.current;
-    if (!reader) return Promise.resolve();
-    const currentDay = computeStatisticsDate(d.now(), d.tzOffsetMin());
-    return reader.request({ deps: d, forDate: resolveHomeDate(homeDateRef.current, currentDay), includePicker, includeKey });
-  }, []);
-
-  const selectHomeDate = (date: string) => {
-    if (!deps) return;
-    const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
-    if (date > currentDay) return;
-    const selected = date === currentDay ? null : date;
-    homeDateRef.current = selected;
-    setHomeDate(selected);
-    setHomeCalendar(false);
-    setDashboard({ kind: 'loading' });
-    void refresh(deps);
-  };
-
-  // 本机数据与 Key 独立读取；短暂失败时只重试本机读取，不调用 AI 队列。
-  useEffect(() => {
-    alive.current = true;
-    lifecycle.current += 1;
-    const reader = createLocalReader<SnapshotRequest, LocalSnapshot>({
-      load: ({ deps: d, forDate, includePicker, includeKey }) => loadLocalSnapshot(d, isInternalBuild(), forDate, includePicker, includeKey),
-      publish: (snapshot) => {
-        // null = 本次没读（心跳的轻量模式），保留上一次的值，不要当成"没有记录"。
-        metadataRefreshFailed.current = snapshot.dashboard.status === 'rejected' || snapshot.recordDates?.status === 'rejected';
-        if (snapshot.recordDates?.status === 'fulfilled') setHomeRecordDates(snapshot.recordDates.value);
-        if (snapshot.dateFloorSources?.status === 'fulfilled') setDateFloorSources(snapshot.dateFloorSources.value);
-        setPlanning(snapshot.plan.status === 'fulfilled' ? snapshot.plan.value : null);
-        setDashboard(snapshot.dashboard.status === 'fulfilled' ? { kind: 'ready', data: snapshot.dashboard.value } : { kind: 'error' });
-        if (snapshot.key.status === 'fulfilled' && snapshot.key.value) {
-          const nextKey: KeyState = { kind: snapshot.key.value.kind, hasKey: snapshot.key.value.kind !== 'none', pauseReason: snapshot.key.value.pauseReason };
-          keyStateRef.current = nextKey;
-          setKeyState(nextKey);
-        } else if (snapshot.key.status === 'rejected') {
-          const unavailable: KeyState = { kind: 'error', hasKey: null, pauseReason: null };
-          keyStateRef.current = unavailable;
-          setKeyState(unavailable);
-        }
-        if (snapshot.failed.status === 'fulfilled') setFailedCount(snapshot.failed.value);
-        if (snapshot.internal.status === 'fulfilled' && snapshot.internal.value) { setMeals(snapshot.internal.value[0]); setMealCount(snapshot.internal.value[1]); }
-        if (snapshot.dashboard.status === 'rejected' || snapshot.key.status === 'rejected') logger.error('dashboard.load_failed', {});
-      },
-      onError: () => { metadataRefreshFailed.current = true; const unavailable: KeyState = { kind: 'error', hasKey: null, pauseReason: null }; keyStateRef.current = unavailable; setDashboard({ kind: 'error' }); setKeyState(unavailable); logger.error('dashboard.load_failed', {}); },
-    });
-    readerRef.current = reader;
-    return () => { alive.current = false; lifecycle.current += 1; reader.dispose(); if (readerRef.current === reader) readerRef.current = null; };
-  }, []);
-
   const runQueue = useCallback(async (d: AppDeps, trigger: string) => {
-    if (!alive.current) return;
-    const startedIn = lifecycle.current;
+    if (!lifetime.current.alive) return;
+    const startedIn = lifetime.current.lifecycle;
     // 已有一轮在跑时 runPendingJobs 只会复用它（并记一次补跑），不会消费我们新建的 signal。
     // 所以并发调用必须共用同一个 controller，否则 abortRef 会被换成空 controller，「取消」按钮失效。
     const joined = abortRef.current !== null;
@@ -238,14 +163,14 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
           void refreshRecords();
         } });
       keyPaused = result.stopReason === 'key_paused';
-      if (!joined && alive.current && lifecycle.current === startedIn) setLastRun(result);
+      if (!joined && lifetime.current.alive && lifetime.current.lifecycle === startedIn) setLastRun(result);
     } catch (e) {
       logger.error('queue.run_crashed', { message: e instanceof Error ? e.message : 'unknown' });
     } finally {
       // 收尾只做一次：由发起这一轮的一方负责。
       if (!joined) {
         abortRef.current = null;
-        if (alive.current && lifecycle.current === startedIn) {
+        if (lifetime.current.alive && lifetime.current.lifecycle === startedIn) {
           setRunning(false);
           // 首页与 AI Key 页需要整份快照；记录页/详情页已由 onRecordsChanged 增量刷新。Key 被暂停要让所有页立刻看到。
           const routeName = currentRoute(navRef.current).name;
@@ -253,37 +178,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
         }
       }
     }
-  }, [refresh, refreshRecords, navRef]);
-
-  // 启动：打开数据库 → 迁移 → 一致性修复 → 决定首页还是欢迎页；界面恢复只读，不启动收费队列。
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const d = await retryLocal(createAppDeps, () => !cancelled);
-        if (cancelled) return;
-        const cleared = await resumeDataClear(d);
-        // 首屏前只做队列依赖的任务恢复；目录遍历、残留回收放到首屏之后。
-        const recovered = await recoverOnStartup(d);
-        // 旧版本留下的「待确认新增食物」也直接并入这一餐，不再让用户勾选。
-        await acceptAllPendingAppends(d.db, d.now()).catch(() => logger.warn('append.auto_accept_startup_failed', {}));
-        if (cancelled) return;
-        const [planState, count, key] = await retryLocal(() => Promise.all([loadPlanningState(d.db, d.now()).catch(() => null), countMeals(d.db), d.keys.status()]), () => !cancelled);
-        if (cancelled) return;
-        // W1-13：只有真正的新装才进 W1；覆盖安装的旧用户（有餐食、Key、档案或看过引导）一律回首页
-        const firstLaunch = cleared || shouldShowWelcome({ planningReadable: !!planState, hasProfile: !!planState?.profile, onboardingSeen: !!planState?.onboardingSeen, mealCount: count, hasKey: key.hasKey });
-        dispatch({ type: 'reset', stack: [firstLaunch ? { name: 'welcome' } : { name: 'home' }] });
-        setDeps(d);
-        // 先出页面骨架（首页卡片显示读取中），再填数据；快照不再挡在首屏前。
-        setReady(true);
-        void refresh(d);
-        void deferredStartupMaintenance(d).then((m) => logger.info('startup.recovery', { recovered, ...m }));
-      } catch (e) {
-        if (!cancelled) setInitError(e instanceof Error ? e.message : String(e));
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [refresh, initAttempt, dispatch]);
+  }, [refresh, refreshRecords, navRef, lifetime]);
 
   // 唯一的系统返回键处理：拦截器 → 上一页 → 根页时交给系统退出
   useEffect(() => {
@@ -395,10 +290,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     return () => { active = false; };
   }, [deps, detailId, detailEpoch, detailAttempt]);
 
-  if (initError || !deps || !ready) return <StartupFallback initError={initError} onRetry={() => {
-    setInitError(null);
-    setInitAttempt((n) => n + 1);
-  }} />;
+  if (initError || !deps || !ready) return <StartupFallback initError={initError} onRetry={retryInit} />;
 
   const reviewPhoto = (next: Pending) => {
     setPending(next);

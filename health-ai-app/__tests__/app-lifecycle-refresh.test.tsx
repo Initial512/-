@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { act, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import App from '../App.tsx';
 import { loadLocalSnapshot } from '../src/app/localSnapshot.ts';
+import { useLocalSnapshot } from '../src/app/useLocalSnapshot.ts';
 import { MoonlightHome } from '../src/features/dashboard/MoonlightHome.tsx';
 import { RecordsScreen } from '../src/features/records/RecordsScreen.tsx';
 import { createAppDeps } from '../src/bootstrap/composition.ts';
@@ -132,4 +133,71 @@ test('queue completion refreshes the home snapshot but does not duplicate a reco
   expect(mockRefreshRecordsAll).not.toHaveBeenCalled();
   expect(jest.mocked(loadLocalSnapshot)).not.toHaveBeenCalled();
   expect(env.calls).toHaveLength(0);
+});
+
+test('refresh and return to home keep the selected historical statistics day', async () => {
+  await mountApp();
+  const selected = '2026-10-25';
+  const expectSelectedSnapshot = () => {
+    expect(home().homeDate).toBe(selected);
+    expect(home().state).toMatchObject({ kind: 'ready', data: { statisticsDate: selected } });
+    expect(jest.mocked(loadLocalSnapshot)).toHaveBeenLastCalledWith(env.deps, expect.any(Boolean), selected, true, true);
+  };
+
+  await act(() => home().onSelectDate(selected));
+  await waitFor(expectSelectedSnapshot);
+  jest.mocked(loadLocalSnapshot).mockClear();
+  await act(() => home().onReload!());
+  await waitFor(expectSelectedSnapshot);
+
+  await act(() => home().onRecords());
+  const records = jest.mocked(RecordsScreen).mock.calls.at(-1)?.[0];
+  expect(records).toBeDefined();
+  jest.mocked(loadLocalSnapshot).mockClear();
+  await act(() => records!.onBack());
+  await waitFor(expectSelectedSnapshot);
+  expect(env.calls).toHaveLength(0);
+});
+
+test('startup exhaustion offers a retry without reading the snapshot or scheduling the queue early', async () => {
+  const open = jest.mocked(createAppDeps);
+  const failure = new Error('test database unavailable');
+  open.mockRejectedValueOnce(failure).mockRejectedValueOnce(failure).mockRejectedValueOnce(failure);
+
+  await render(<App />);
+  const retry = await screen.findByRole('button', { name: '重试初始化' }, { timeout: 3000 });
+  expect(open).toHaveBeenCalledTimes(3);
+  expect(jest.mocked(loadLocalSnapshot)).not.toHaveBeenCalled();
+  expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
+  await fireEvent.press(retry);
+  await waitFor(() => expect(home().state.kind).toBe('ready'));
+  expect(open).toHaveBeenCalledTimes(4);
+  expect(env.calls).toHaveLength(0);
+});
+
+test('snapshot lifetime and refresh stay stable across renders and discard results after unmount', async () => {
+  let rejectRead!: (error: Error) => void;
+  jest.mocked(loadLocalSnapshot).mockImplementationOnce(() => new Promise((_resolve, reject) => {
+    rejectRead = reject;
+  }));
+  const { result, rerender, unmount } = await renderHook(() => useLocalSnapshot());
+  const { refresh, lifetime, metadataRefreshFailed } = result.current;
+  const initialLifecycle = lifetime.current.lifecycle;
+  expect(lifetime.current.alive).toBe(true);
+
+  await rerender(undefined);
+  expect(result.current.refresh).toBe(refresh);
+  expect(result.current.lifetime).toBe(lifetime);
+  expect(lifetime.current.lifecycle).toBe(initialLifecycle);
+
+  const pending = refresh(env.deps);
+  expect(jest.mocked(loadLocalSnapshot)).toHaveBeenCalledTimes(1);
+  await unmount();
+  expect(lifetime.current.alive).toBe(false);
+  expect(lifetime.current.lifecycle).toBe(initialLifecycle + 1);
+  rejectRead(new Error('read completed after unmount'));
+  await pending;
+  expect(metadataRefreshFailed.current).toBe(false);
+  await refresh(env.deps);
+  expect(jest.mocked(loadLocalSnapshot)).toHaveBeenCalledTimes(1);
 });
