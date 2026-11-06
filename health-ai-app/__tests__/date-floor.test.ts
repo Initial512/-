@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { clampBackfillDate, selectableMinDate } from '../src/features/records/albumBackfill.ts';
 import { clearAllData } from '../src/application/clearData.ts';
-import { loadLocalSnapshot } from '../src/app/localSnapshot.ts';
+import { loadLocalSnapshot } from '../src/application/homeSnapshot.ts';
 import { loadDateFloorSources, saveHealthProfile } from '../src/infrastructure/persistence/healthRepository.ts';
 import { computeStatisticsDate } from '../src/domain/time/statisticsDate.ts';
 import { makeEnv } from './helpers/nodeAdapters.ts';

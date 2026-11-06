@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createLocalReader, retryLocal, shareInitialization } from '../src/app/localRecovery.ts';
 import { createSerializedDatabase, type SqlExecutor } from '../src/infrastructure/persistence/sqlDatabase.ts';
-import { loadLocalSnapshot } from '../src/app/localSnapshot.ts';
+import { loadLocalSnapshot } from '../src/application/homeSnapshot.ts';
 import { describeMealStatus, NO_RECOGNITION } from '../src/features/meals/mealStatus.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { claimNextJob, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';

@@ -6,7 +6,7 @@ import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
 import { MealResultScreen } from '../../src/features/meals/MealResultScreen.tsx';
 import { createAppDeps } from '../../src/bootstrap/composition.ts';
 import { deleteMeal } from '../../src/application/keyAndMaintenance.ts';
-import { loadLocalSnapshot } from '../../src/app/localSnapshot.ts';
+import { loadLocalSnapshot } from '../../src/application/homeSnapshot.ts';
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
 import { makeEnv, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
 
@@ -20,8 +20,8 @@ jest.mock('../../src/application/keyAndMaintenance.ts', () => {
   const actual = jest.requireActual<typeof import('../../src/application/keyAndMaintenance.ts')>('../../src/application/keyAndMaintenance.ts');
   return { ...actual, deleteMeal: jest.fn(actual.deleteMeal) };
 });
-jest.mock('../../src/app/localSnapshot.ts', () => {
-  const actual = jest.requireActual<typeof import('../../src/app/localSnapshot.ts')>('../../src/app/localSnapshot.ts');
+jest.mock('../../src/application/homeSnapshot.ts', () => {
+  const actual = jest.requireActual<typeof import('../../src/application/homeSnapshot.ts')>('../../src/application/homeSnapshot.ts');
   return { ...actual, loadLocalSnapshot: jest.fn(actual.loadLocalSnapshot) };
 });
 jest.mock('../../src/features/nativeTest/NativeTestScreen.tsx', () => ({ NativeTestScreen: () => null }));

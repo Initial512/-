@@ -1,0 +1,23 @@
+/**
+ * 用例：生命周期触发时的队列活动查询。
+ * 只封装查询与参数组合；AppState / 网络监听、定时器与触发时机仍留在 app 层。
+ */
+import { hasRunnableJobs, inFlightJobSignature } from '../infrastructure/persistence/mealRepository.ts';
+import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+
+export interface AppLifecycleQueriesDeps {
+  db: SqlDatabase;
+  now: () => number;
+}
+
+export interface AppLifecycleQueries {
+  hasRunnableJobs(): Promise<boolean>;
+  inFlightJobSignature(): Promise<string>;
+}
+
+export function createAppLifecycleQueries(deps: AppLifecycleQueriesDeps): AppLifecycleQueries {
+  return {
+    hasRunnableJobs: () => hasRunnableJobs(deps.db, deps.now()),
+    inFlightJobSignature: () => inFlightJobSignature(deps.db),
+  };
+}

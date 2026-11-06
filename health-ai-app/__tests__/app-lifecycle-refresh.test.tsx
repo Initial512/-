@@ -6,7 +6,7 @@ import { useAppLifecycle } from '../src/app/useAppLifecycle.ts';
 import { useJobQueue } from '../src/app/useJobQueue.ts';
 import { useMealDetail } from '../src/app/useMealDetail.ts';
 import { initialNav } from '../src/app/navigation/stack.ts';
-import { loadLocalSnapshot } from '../src/app/localSnapshot.ts';
+import { loadLocalSnapshot } from '../src/application/homeSnapshot.ts';
 import { useLocalSnapshot } from '../src/app/useLocalSnapshot.ts';
 import { MoonlightHome } from '../src/features/dashboard/MoonlightHome.tsx';
 import { RecordsScreen } from '../src/features/records/RecordsScreen.tsx';
@@ -49,8 +49,8 @@ jest.mock('expo-network', () => ({
 }));
 jest.mock('../src/bootstrap/composition.ts', () => ({ createAppDeps: jest.fn() }));
 jest.mock('../src/application/jobRunner.ts', () => ({ isQueueRunActive: () => false, runPendingJobs: jest.fn(async () => ({ stopReason: 'done', processed: 0, completed: 0, failed: 0, discarded: 0 })) }));
-jest.mock('../src/app/localSnapshot.ts', () => {
-  const actual = jest.requireActual<typeof import('../src/app/localSnapshot.ts')>('../src/app/localSnapshot.ts');
+jest.mock('../src/application/homeSnapshot.ts', () => {
+  const actual = jest.requireActual<typeof import('../src/application/homeSnapshot.ts')>('../src/application/homeSnapshot.ts');
   return { ...actual, loadLocalSnapshot: jest.fn(actual.loadLocalSnapshot) };
 });
 jest.mock('../src/features/records/useRecordsData.ts', () => ({

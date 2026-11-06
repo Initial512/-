@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { resolveHomeDate } from '../src/features/dashboard/homeDate.ts';
 import { computeStatisticsDate } from '../src/domain/time/statisticsDate.ts';
-import { loadLocalSnapshot } from '../src/app/localSnapshot.ts';
+import { loadLocalSnapshot } from '../src/application/homeSnapshot.ts';
 import { createMealWithPhotoAndJob } from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeEnv } from './helpers/nodeAdapters.ts';
 

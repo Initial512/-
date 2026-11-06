@@ -1,6 +1,11 @@
-import type { AppDeps } from '../application/deps.ts';
+/**
+ * 用例：首页快照。
+ * 只读组合：档案、当日看板、Key 状态、失败计数，以及按需的日期选择器 / 诊断数据。
+ * 保持 includePicker / includeKey 的跳过语义，避免心跳多读。
+ */
+import type { AppDeps } from './deps.ts';
 import { computeStatisticsDate } from '../domain/time/statisticsDate.ts';
-import { readKeyStatus } from '../application/keySetup.ts';
+import { readKeyStatus } from './keySetup.ts';
 import { loadDashboard } from '../infrastructure/persistence/dashboardRepository.ts';
 import { loadDateFloorSources, loadPlanningState } from '../infrastructure/persistence/healthRepository.ts';
 import { countFailedRecognition, countMeals, listActiveMeals, listRecordDates } from '../infrastructure/persistence/mealRepository.ts';

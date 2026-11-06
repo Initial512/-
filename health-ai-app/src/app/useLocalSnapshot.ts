@@ -9,7 +9,7 @@ import type { MealListRow } from '../infrastructure/persistence/mealRepository.t
 import type { KeyState, SnapshotRequest } from './appTypes.ts';
 import { isInternalBuild } from './featureFlags.ts';
 import { createLocalReader } from './localRecovery.ts';
-import { loadLocalSnapshot, type LocalSnapshot } from './localSnapshot.ts';
+import { loadLocalSnapshot, type LocalSnapshot } from '../application/homeSnapshot.ts';
 
 export function useLocalSnapshot() {
   const [planning, setPlanning] = useState<PlanningState | null>(null);
