@@ -47,14 +47,15 @@ test('no-Key camera photo is durably saved once before the prompt, and adding a 
 
 test('production camera wiring keeps save-first and explicit consent branches and removes glass surfaces', () => {
   const read = (file: string) => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
-  const app = read('App.tsx');
+  const overlay = read('src/app/overlays/CameraOverlay.tsx');
   const capture = read('src/app/usePhotoCapture.ts');
   assert.match(capture, /=== 'save_first'\) void save\(1, false, next, true\)/);
   assert.match(capture, /if \(noKey && presentsResult\) setCameraStage\('saved_no_key'\)/);
-  assert.match(app, /onRecognize=\{photoActions\.recognize\}/);
+  assert.match(overlay, /onRecognize=\{photoActions\.recognize\}/);
   assert.match(capture, /const recognize = useCallback\(\(\) => \{ void save\(1, true\)/);
   assert.match(capture, /recognizeWithConsent: recognize \? true : undefined/);
-  assert.doesNotMatch(app, /launchCameraAsync|PhotoDraftSheet/);
+  assert.doesNotMatch(read('App.tsx'), /launchCameraAsync|PhotoDraftSheet/);
+  assert.doesNotMatch(overlay, /launchCameraAsync|PhotoDraftSheet/);
   assert.doesNotMatch(capture, /launchCameraAsync|PhotoDraftSheet/);
   const camera = read('src/features/meals/MealCameraScreen.tsx');
   assert.match(camera, /CameraView/); assert.match(camera, /onMountError/); assert.match(camera, /onRequestClose=\{close\}/);
@@ -77,9 +78,9 @@ test('review sheet: consent or local-only save (unverified key), plus cancel; ca
   assert.match(review, /当前 Key 未验证或识别已暂停；照片未发送。/);
   assert.match(review, /发送这张照片给 DeepSeek；首次请求可能收费，最多自动重试两次，每次都可能收费。/);
   assert.doesNotMatch(camera, /\bonRetake\b|\bonSave\b/);
-  const app = read('App.tsx');
+  const overlay = read('src/app/overlays/CameraOverlay.tsx');
   const capture = read('src/app/usePhotoCapture.ts');
-  assert.match(app, /onCancelReview=\{photoActions\.cancelReview\}/);
+  assert.match(overlay, /onCancelReview=\{photoActions\.cancelReview\}/);
   assert.match(sourceSection(capture, '  const cancelReview =', '  const openAiKey =', 'capture review cancel'),
     /setPending\(null\); setCameraPhoto\(null\); setSubmitMsg\(null\); setCameraSource\('camera'\); setCameraStage\('capture'\);/);
 });

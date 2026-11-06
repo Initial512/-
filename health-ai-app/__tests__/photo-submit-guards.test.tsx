@@ -334,3 +334,29 @@ test('a Key snapshot refreshed while the picker is open cannot upgrade a local-o
   expect(jest.mocked(runPendingJobs).mock.calls.filter(([, opts]) => opts?.trigger === 'submitted')).toHaveLength(0);
   expect(env.calls).toHaveLength(0);
 });
+
+test('records album backfill keeps the selected historical date and meal slot without authorizing a job', async () => {
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({
+    canceled: false, assets: [{ uri: sourcePhoto, width: 10, height: 10 }],
+  });
+  await render(<App />);
+  await waitFor(() => expect(MoonlightHome).toHaveBeenCalled());
+  await act(() => home().onRecords());
+  await waitFor(() => expect(RecordsScreen).toHaveBeenCalled());
+  await act(() => records().onLibrary());
+  expect(screen.getByText('补记日期与餐次')).toBeTruthy();
+  expect(await tableCount('meal_photos')).toBe(1);
+  await fireEvent.press(screen.getByRole('button', { name: /^10月25日/ }));
+  await fireEvent.press(screen.getByRole('button', { name: '晚餐' }));
+  await fireEvent.press(screen.getByRole('button', { name: '确认补记 10月25日' }));
+  await waitFor(() => expect(camera().stage).toBe('saved_no_key'));
+  expect(screen.queryByText('补记日期与餐次')).toBeNull();
+  expect(await env.deps.db.getFirstAsync(
+    'SELECT m.statistics_date, m.captured_at_utc, j.state FROM meals m JOIN ai_jobs j ON j.meal_id=m.id WHERE m.id != ?',
+    [seedMealId],
+  )).toMatchObject({ statistics_date: '2026-10-25', captured_at_utc: Date.UTC(2026, 9, 25, 10, 30), state: 'queued' });
+  expect(await tableCount('meal_photos')).toBe(2);
+  expect(await tableCount('job_cost_consents')).toBe(0);
+  expect(await tableCount('job_request_attempts')).toBe(0);
+  expect(env.calls).toHaveLength(0);
+});

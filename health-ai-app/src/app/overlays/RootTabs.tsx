@@ -1,0 +1,13 @@
+import { OreaTabs, type OreaTab } from '../../ui/oura/OreaTabs.tsx';
+import type { Route } from '../navigation/stack.ts';
+import { TAB_ROUTES } from '../routes.ts';
+import type { useNavigation } from '../useNavigation.ts';
+import type { usePhotoCapture } from '../usePhotoCapture.ts';
+
+export function RootTabs({ route, dispatch, pick }: Pick<ReturnType<typeof useNavigation>, 'route' | 'dispatch'> & {
+  pick: ReturnType<typeof usePhotoCapture>['actions']['pick'];
+}) {
+  return TAB_ROUTES.includes(route.name) ? <OreaTabs active={route.name as OreaTab}
+    onSelect={(tab) => { const next: Route = tab === 'records' ? { name: 'records', date: null } : { name: tab }; dispatch({ type: 'reset', stack: tab === 'home' ? [next] : [{ name: 'home' }, next] }); }}
+    onPickSource={(source) => pick(source, route.name === 'records' ? 'records' : 'home')} /> : null;
+}

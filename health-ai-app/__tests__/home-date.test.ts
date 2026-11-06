@@ -6,7 +6,6 @@ import { computeStatisticsDate } from '../src/domain/time/statisticsDate.ts';
 import { loadLocalSnapshot } from '../src/app/localSnapshot.ts';
 import { createMealWithPhotoAndJob } from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeEnv } from './helpers/nodeAdapters.ts';
-import { sourceSection } from './helpers/sourceSection.ts';
 
 test('home follows today across 04:00 while explicit past choices stay fixed', () => {
   const before = computeStatisticsDate(Date.UTC(2026, 10, 2, 19, 59), 480);
@@ -59,10 +58,11 @@ test('App keeps date selection through the shared refresh path and reuses the no
   assert.match(snapshot, /setHomeDate\(selected\)/);
   assert.match(snapshot, /if \(date > currentDay\) return/);
   assert.match(app, /route.name === 'home'\) void refresh\(deps\)/);
-  const calendar = sourceSection(app, '{homeCalendar &&', '{albumBackfill &&', 'home calendar');
+  const calendar = readFileSync(new URL('../src/app/overlays/HomeCalendar.tsx', import.meta.url), 'utf8');
+  const router = readFileSync(new URL('../src/app/screens/AppRouter.tsx', import.meta.url), 'utf8');
   assert.match(calendar, /homeCalendar && today \? <DatePickerSheet[\s\S]*?recordDates=\{new Set\(homeRecordDates\)\}[\s\S]*?onPick=\{selectHomeDate\}/);
-  assert.doesNotMatch(calendar, /minDate=/);
-  assert.match(app, /onSelectDate=\{selectHomeDate\} onOpenCalendar=/);
+  assert.doesNotMatch(calendar, /\bminDate\b/);
+  assert.match(router, /onSelectDate=\{selectHomeDate\} onOpenCalendar=/);
 });
 
 // The daily repository total remains authoritative for history as well as today.

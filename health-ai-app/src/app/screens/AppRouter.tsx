@@ -1,0 +1,115 @@
+import { clearAllData } from '../../application/clearData.ts';
+import { deleteMeal } from '../../application/keyAndMaintenance.ts';
+import { ME_ROUTES } from '../routes.ts';
+import { isInternalBuild, meRows, runInternalOnly, type MeRow } from '../featureFlags.ts';
+import { logger } from '../../infrastructure/logging/logger.ts';
+import { resolveHomeDate } from '../../features/dashboard/homeDate.ts';
+import { MoonlightHome } from '../../features/dashboard/MoonlightHome.tsx';
+import { HealthProfileScreen } from '../../features/health/HealthProfileScreen.tsx';
+import { InternalDiagnosticsScreen } from '../../features/internal/InternalDiagnosticsScreen.tsx';
+import { ExerciseScreen } from '../../features/dashboard/ExerciseScreen.tsx';
+import { AiKeyScreen } from '../../features/me/AiKeyScreen.tsx';
+import { SettingsScreen } from '../../features/me/SettingsScreen.tsx';
+import { MeScreen, PrivacyScreen, WelcomeScreen } from '../../features/me/StaticScreens.tsx';
+import { RecordsScreen } from '../../features/records/RecordsScreen.tsx';
+import type { ReactNode } from 'react';
+import type { AppDeps } from '../../application/deps.ts';
+import type { useRecordsData } from '../../features/records/useRecordsData.ts';
+import type { useJobQueue } from '../useJobQueue.ts';
+import type { useLocalSnapshot } from '../useLocalSnapshot.ts';
+import type { useMealDetail } from '../useMealDetail.ts';
+import type { useNavigation } from '../useNavigation.ts';
+import type { usePhotoCapture } from '../usePhotoCapture.ts';
+import { MealRoute } from './MealRoute.tsx';
+
+interface AppRouterProps {
+  deps: AppDeps;
+  today: string | null;
+  recordsDate: string | null;
+  nav: ReturnType<typeof useNavigation>;
+  session: ReturnType<typeof useLocalSnapshot>;
+  records: ReturnType<typeof useRecordsData>;
+  detail: ReturnType<typeof useMealDetail>;
+  queue: ReturnType<typeof useJobQueue>;
+  photo: ReturnType<typeof usePhotoCapture>;
+  online: boolean | null;
+  minSelectableDate: (day: string) => string;
+  selectHomeDate: (date: string) => void;
+  openMeal: (id: string) => void;
+  onDataCleared: () => void;
+}
+
+export function AppRouter({ deps, today, recordsDate, nav, session, records: recordsData,
+  detail, queue, photo, online, minSelectableDate, selectHomeDate, openMeal, onDataCleared }: AppRouterProps) {
+  const { route, dispatch, push, pop } = nav;
+  const { data, home, refresh } = session;
+  const { planning, homeRecordDates, dashboard, keyState, failedCount, meals, mealCount } = data;
+  const { date: homeDate, setCalendar: setHomeCalendar } = home;
+  const { refreshAll: refreshRecordsAll, mealChanged: refreshRecordsAfterMealChange } = recordsData;
+  const { ref: photoConsentRef, clear: clearConsent } = detail.consent;
+  const { runQueue, running, lastRun, jsonMode, setJsonMode, timeoutSec, setTimeoutSec, cancelRun } = queue;
+  const { state: { pending, submitting, submitMsg }, actions: { pick, save } } = photo;
+
+  const openMe = (row: MeRow) => {
+    if (row === 'internal') { runInternalOnly(isInternalBuild(), () => push({ name: 'internal' }), () => logger.warn('internal.blocked')); return; }
+    const target = ME_ROUTES[row];
+    // 未实现的入口在入口表里显式为 null；记一笔日志，不要静默吞掉点击。
+    if (!target) { logger.warn('me.row_without_screen', { row }); return; }
+    push(target);
+  };
+  const homeScreen = <MoonlightHome homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''} recordDates={homeRecordDates}
+    onSelectDate={selectHomeDate} onOpenCalendar={() => setHomeCalendar(true)} state={dashboard} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
+    toUri={deps.files.toUri} planning={planning} onReload={() => { void refresh(deps); }} onOpenHealth={() => push({ name: 'health', onboarding: false })} onRecords={() => push({ name: 'records', date: null })}
+    onOpenMeal={openMeal} />;
+  let screen: ReactNode;
+  switch (route.name) {
+    case 'welcome':
+      screen = <WelcomeScreen onStart={() => push({ name: 'health', onboarding: true })} onPrivacy={() => push({ name: 'privacy' })} />; break;
+    case 'health':
+      screen = <HealthProfileScreen key={`health-${route.onboarding}`} db={deps.db} now={deps.now} newId={deps.newId} onboarding={route.onboarding} initialStep={route.step}
+        onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
+    case 'privacy': screen = <PrivacyScreen onBack={pop} />; break;
+    case 'settings': screen = <SettingsScreen rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
+    case 'me': screen = <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
+    case 'aiKey':
+      screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
+        onChanged={() => { void refresh(deps); }} onStartQueue={() => { void runQueue(deps, 'key_verified'); }} />; break;
+    case 'records':
+      screen = <RecordsScreen date={recordsDate ?? today ?? ''} today={today ?? ''} data={recordsData.date === recordsDate ? recordsData.data : null}
+        loading={!recordsData.date || recordsData.date !== recordsDate || recordsData.loading} error={recordsData.date === recordsDate && recordsData.error} recordDates={recordsData.dates} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
+        toUri={deps.files.toUri} onBack={pop} onReload={() => { void refreshRecordsAll(); }} onOpenMeal={openMeal}
+        onSelectDate={(d) => dispatch({ type: 'replaceTop', route: { name: 'records', date: d } })} onLibrary={() => { void pick('library', 'records', true); }}
+        onDeleteMeals={async (ids) => {
+          // 逐条走单条删除（软删除、取消任务、删照片），但并发发起：每条都要等自己的文件删除，
+          // 串行会让总耗时随选中条数线性叠加。某条失败不影响其余，失败项返回给界面保持选中可重试。
+          // 不用「一个大事务」合并，是因为那会把「部分成功」变成「全有或全无」，与界面语义冲突。
+          const settled = await Promise.allSettled(ids.map((id) => deleteMeal(deps, id)));
+          const failed: string[] = [];
+          settled.forEach((result, index) => {
+            const id = ids[index]!;
+            if (result.status === 'rejected') { failed.push(id); return; }
+            if (photoConsentRef.current?.mealId === id) clearConsent();
+            dispatch({ type: 'closeMeal', mealId: id });
+          });
+          if (failed.length) logger.warn('meal.batch_delete_partial', { failed: failed.length, total: ids.length });
+          await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]).catch(() => undefined);
+          return failed;
+        }} />; break;
+    case 'meal':
+      screen = <MealRoute deps={deps} route={route} today={today} nav={nav} session={session} detail={detail}
+        queue={queue} photo={photo} refreshRecordsAfterMealChange={refreshRecordsAfterMealChange}
+        minSelectableDate={minSelectableDate} />; break;
+    case 'internal':
+      screen = isInternalBuild() ? <InternalDiagnosticsScreen deps={deps} meals={meals} mealCount={mealCount} online={online} running={running} lastRun={lastRun}
+        jsonMode={jsonMode} setJsonMode={setJsonMode} timeoutSec={timeoutSec} setTimeoutSec={setTimeoutSec}
+        pendingUri={pending?.from === 'internal' ? pending.input.sourceUri : null} submitting={submitting} submitMsg={submitMsg}
+        onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={cancelRun} onRefresh={() => { void refresh(deps); }}
+        onBack={pop} onPick={() => { void pick('library', 'internal'); }} onSubmitTimes={(n) => { void save(n); }} />
+        : <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
+    case 'exercise': screen = <ExerciseScreen />; break;
+    case 'home':
+    default:
+      screen = homeScreen;
+  }
+  return screen;
+}

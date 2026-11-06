@@ -65,7 +65,9 @@ test('费用确认和删除确认都用月白确认框，不用系统 Alert', ()
 });
 
 test('Key：界面不直接保存 Key、不直接启动 key_saved 队列，必须走 keySetup 的确认流程', () => {
-  assert.doesNotMatch(src('App.tsx'), /saveApiKey|'key_saved'/);
+  for (const f of sources.filter(f => f.path === 'App.tsx' || /^src\/app\/(screens|overlays)\//.test(f.path))) {
+    assert.doesNotMatch(f.text, /keys\.save\(|saveApiKey|'key_saved'/, f.path);
+  }
   assert.doesNotMatch(src('src/app/usePhotoCapture.ts'), /keys\.save\(|saveApiKey|'key_saved'/);
   assert.doesNotMatch(src('src/features/me/AiKeyScreen.tsx'), /keys\.save\(|saveApiKey/);
   assert.match(src('src/features/me/AiKeyScreen.tsx'), /confirmKeySetup\(deps, dialog\.input, \{ agreed: true \}\)/);
@@ -75,7 +77,7 @@ test('内部版隔离：调试功能不再用 __DEV__ 判断，危险操作在�
   for (const f of sources) if (!['src/infrastructure/logging/logger.ts'].includes(f.path)) assert.doesNotMatch(f.text, /__DEV__/, f.path);
   const internal = src('src/features/internal/InternalDiagnosticsScreen.tsx');
   assert.equal((internal.match(/runInternalOnly\(isInternalBuild\(\)/g) ?? []).length, 2, '删除照片文件、并发提交两处');
-  assert.match(src('App.tsx'), /case 'internal':\n\s+screen = isInternalBuild\(\)/);
+  assert.match(src('src/app/screens/AppRouter.tsx'), /case 'internal':\n\s+screen = isInternalBuild\(\)/);
 });
 
 test('第一波不读 EXIF、增量迁移含授权与描述字段、产品里没有示例数据和占位符', () => {
@@ -90,6 +92,7 @@ test('第一波不读 EXIF、增量迁移含授权与描述字段、产品里没
 
 test('体重趋势预览已移除：没有路由、入口和合成体重数据', () => {
   assert.doesNotMatch(src('App.tsx'), /weightTrend|WeightTrend|previewFeatures/);
+  assert.doesNotMatch(src('src/app/screens/AppRouter.tsx'), /weightTrend|WeightTrend|previewFeatures/);
   assert.doesNotMatch(src('src/app/navigation/stack.ts'), /weightTrend/);
   for (const f of sources) assert.doesNotMatch(f.text, /mockWeightData|onWeightTrend/, f.path);
 });

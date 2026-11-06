@@ -50,8 +50,8 @@ test('invalid dates, offsets and cutoff are rejected', () => {
 });
 
 test('App detail editing callbacks are local-only, refresh in place, and never authorize or enqueue jobs', () => {
-  const source = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
-  const callbacks = sourceSection(source, '        edit={today ? {', '        onComplete={async (slot) => {', 'App.tsx detail edit callbacks');
+  const source = readFileSync(new URL('../src/app/screens/MealRoute.tsx', import.meta.url), 'utf8');
+  const callbacks = sourceSection(source, '    edit={today ? {', '    onComplete={async (slot) => {', 'MealRoute detail edit callbacks');
   assert.match(callbacks, /updateMealDate\(deps.db/);
   assert.match(callbacks, /setMealType\(deps.db/);
   assert.match(callbacks, /refresh\(deps\)/);

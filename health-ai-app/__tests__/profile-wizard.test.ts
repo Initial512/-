@@ -98,7 +98,7 @@ test('UI接线：五步骤、仅年龄刻度尺、精简身体步骤与原确认
   assert.match(screen,/save\(draftAssessment\.kind==='eligible'\)/);
   assert.doesNotMatch(screen,/仅保存档案/);
   assert.doesNotMatch(wizard,/男性参数|女性参数|选择公式使用的研究参数|仅供适用的能量公式/);
-  assert.match(read('src/features/me/StaticScreens.tsx'),/<ProfileSummary/);assert.match(read('App.tsx'),/initialStep=\{route.step\}/);
+  assert.match(read('src/features/me/StaticScreens.tsx'),/<ProfileSummary/);assert.match(read('src/app/screens/AppRouter.tsx'),/initialStep=\{route.step\}/);
   assert.doesNotMatch(wizard,/DeepSeekChat|runPendingJobs|fetch\(/);
 });
 

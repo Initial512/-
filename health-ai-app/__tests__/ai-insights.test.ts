@@ -33,7 +33,9 @@ test('记录页：从首页进入，可继续进入餐食或 Key 并逐级返回
   const homeScreen = readFileSync('src/features/dashboard/MoonlightHome.tsx', 'utf8');
   assert.doesNotMatch(homeScreen, /识别工具|查看 AI 识别结果/);
   const app = readFileSync('App.tsx', 'utf8');
-  assert.match(app, /case 'records':[\s\S]*?<RecordsScreen/);
+  const router = readFileSync('src/app/screens/AppRouter.tsx', 'utf8');
+  assert.match(router, /case 'records':\s*screen = <RecordsScreen/);
   // 早期 IA 的 aiInsights 别名已删除，不应再出现在路由类型或页面分支里
   assert.doesNotMatch(app, /aiInsights/);
+  assert.doesNotMatch(router, /aiInsights/);
 });

@@ -69,11 +69,15 @@ test('App routes backfill and detail date edits through the shared lower bound',
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
   const snapshot = readFileSync(new URL('../src/app/useLocalSnapshot.ts', import.meta.url), 'utf8');
   const capture = readFileSync(new URL('../src/app/usePhotoCapture.ts', import.meta.url), 'utf8');
+  const mealRoute = readFileSync(new URL('../src/app/screens/MealRoute.tsx', import.meta.url), 'utf8');
+  const backfill = readFileSync(new URL('../src/app/overlays/AlbumBackfill.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(app, /earliestUseDate/);
+  assert.doesNotMatch(mealRoute, /earliestUseDate/);
+  assert.doesNotMatch(backfill, /earliestUseDate/);
   assert.doesNotMatch(snapshot, /earliestUseDate/);
-  assert.match(app, /today, minDate: minSelectableDate\(today\)/);
-  assert.match(app, /selectedDate, minDate: minSelectableDate\(computeStatisticsDate\(deps.now\(\), deps.tzOffsetMin\(\)\)\)/);
-  assert.match(app, /backfill=\{\{ minDate: minSelectableDate\(today\)/);
+  assert.match(mealRoute, /today, minDate: minSelectableDate\(today\)/);
+  assert.match(mealRoute, /selectedDate, minDate: minSelectableDate\(computeStatisticsDate\(deps.now\(\), deps.tzOffsetMin\(\)\)\)/);
+  assert.match(backfill, /backfill=\{\{ minDate: minSelectableDate\(today\)/);
   assert.match(capture, /clampBackfillDate\(date, minSelectableDate\(currentDay\), currentDay\)/);
   assert.match(snapshot, /setDateFloorSources\(snapshot.dateFloorSources.value\)/);
 });

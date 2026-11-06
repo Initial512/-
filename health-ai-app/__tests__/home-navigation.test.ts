@@ -27,11 +27,12 @@ test('五个底部入口连接首页、饮食、照片来源、运动与我的�
   for (const label of ['首页', '饮食', '记录一餐', '运动', '我的']) assert.ok(tabs.includes(`label: '${label}'`));
   assert.match(tabs, /tab.key === 'camera' \? onPickSource\('camera'\) : onSelect\(tab.key\)/);
   assert.match(tabs, /accessibilityRole="button" accessibilityLabel=\{tab.label\}/);
-  const app = read('App.tsx');
-  assert.match(app, /<OreaTabs active=/);
-  assert.match(app, /case 'exercise': screen = <ExerciseScreen/);
-  assert.match(app, /onRecords=\{\(\) => push\(\{ name: 'records'/);
-  assert.match(app, /onSelect=\{\(tab\) => \{ const next: Route = tab === 'records'/);
+  const rootTabs = read('src/app/overlays/RootTabs.tsx');
+  const router = read('src/app/screens/AppRouter.tsx');
+  assert.match(rootTabs, /<OreaTabs active=/);
+  assert.match(router, /case 'exercise': screen = <ExerciseScreen/);
+  assert.match(router, /onRecords=\{\(\) => push\(\{ name: 'records'/);
+  assert.match(rootTabs, /onSelect=\{\(tab\) => \{ const next: Route = tab === 'records'/);
 });
 
 test('实底底栏独立占位，保留手势安全区及足够触控尺寸', () => {
@@ -106,13 +107,14 @@ test('picker 异常交给原入口错误处理；在途期间不允许再次打�
 test('来源选择不创建餐食、不调用AI；预览保存、费用授权与原有导入时间规则仍保留', () => {
   const flow=read('src/features/meals/photoSourceFlow.ts');
   assert.doesNotMatch(flow,/submitPhoto|runPendingJobs|DeepSeekChat|createMealWithPhotoAndJob|recognizeWithConsent/);
-  const app=read('App.tsx');
+  const rootTabs=read('src/app/overlays/RootTabs.tsx');
+  const router=read('src/app/screens/AppRouter.tsx');
   const capture=read('src/app/usePhotoCapture.ts');
   const pick=sourceSection(capture,'  const pick =','  const capture =','usePhotoCapture pick handler');
   assert.doesNotMatch(pick,/submitPhoto\(|runQueue\(|authorizeJobs\(/);
   assert.match(pick,/exif: false/);assert.match(capture,/capturedAtUtc: null/);assert.match(capture,/setPending\(next\)/);
-  assert.match(app,/onPickSource=\{\(source\) => pick\(source, route.name === 'records' \? 'records' : 'home'\)\}/);
-  assert.match(app,/onLibrary=\{\(\) => \{ void pick\('library', 'records', true\)/);
+  assert.match(rootTabs,/onPickSource=\{\(source\) => pick\(source, route.name === 'records' \? 'records' : 'home'\)\}/);
+  assert.match(router,/onLibrary=\{\(\) => \{ void pick\('library', 'records', true\)/);
   assert.match(capture,/recognizeWithConsent: recognize \? true : undefined/);
   const draft=read('src/features/meals/MealCameraScreen.tsx');
   assert.match(draft,/同意并识别/);assert.match(draft,/label="取消"/);assert.doesNotMatch(draft,/仅保存到本机|同意费用并保存识别/);assert.match(draft,/可能是导入时间/);
