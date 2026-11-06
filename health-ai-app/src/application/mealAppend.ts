@@ -3,13 +3,15 @@
  * 只做编排：事务、状态机与预算仍由仓储函数负责；Key 闸门与实例读取在此处串行。
  */
 import { resolveAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
-import { authorizeJobs, getKeyPauseReason, setPhotoTaskDescription } from '../infrastructure/persistence/mealRepository.ts';
+import { authorizeJobs, getKeyPauseReason, queueMealCorrection, setPhotoTaskDescription } from '../infrastructure/persistence/mealRepository.ts';
+import { PROMPT_VERSION } from '../infrastructure/deepseek/config.ts';
 import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 import { withKeyGate } from './keyGate.ts';
 
 export interface MealAppendDeps {
   db: SqlDatabase;
   now: () => number;
+  newId: () => string;
   verifiedKeyInstance: () => Promise<string | null>;
 }
 
@@ -22,6 +24,11 @@ export interface MealAppend {
    * assertCurrent 依赖调用方的当前路由与 consent ref，因此由调用方传入，并在说明写入前后各执行一次。
    */
   authorizeAppendJob(input: { mealId: string; jobId: string; description?: string; assertCurrent: () => void }): Promise<number>;
+  /**
+   * 餐食纠正：Key 闸门内读取已验证实例，再交给仓储在单事务内创建任务并授权。
+   * 保持原行为：不检查 Key 暂停（由队列领取条件兜底）。
+   */
+  queueCorrection(input: { mealId: string; description: string; targetPhotoId?: string }): Promise<void>;
 }
 
 export function createMealAppend(deps: MealAppendDeps): MealAppend {
@@ -41,6 +48,12 @@ export function createMealAppend(deps: MealAppendDeps): MealAppend {
       await setPhotoTaskDescription(deps.db, jobId, description ?? '', deps.now());
       assertCurrent();
       return authorizeJobs(deps.db, [jobId], instance, deps.now(), 'manual');
+    }),
+    queueCorrection: ({ mealId, description, targetPhotoId }) => withKeyGate(async () => {
+      const instance = await deps.verifiedKeyInstance();
+      if (!instance) throw new Error('请先在「我的」配置并验证 AI Key');
+      await queueMealCorrection(deps.db, { mealId, jobId: deps.newId(), description, targetPhotoId,
+        promptVersion: PROMPT_VERSION, now: deps.now(), keyInstanceId: instance });
     }),
   };
 }

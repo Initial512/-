@@ -19,7 +19,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const useCase = () => createMealAppend({ db: env.deps.db, now: env.deps.now, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+const useCase = () => createMealAppend({ db: env.deps.db, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
 
 async function verifiedInstance() {
   await env.deps.keys.save(TEST_KEY);
@@ -259,7 +259,7 @@ test('说明写入事务失败：不执行授权', async () => {
     return env.deps.db.transaction(task);
   } };
 
-  const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+  const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
   await expect(failingUseCase.authorizeAppendJob({ mealId, jobId, description: '少油', assertCurrent: assertPass }))
     .rejects.toThrow('transaction A failed');
   expect(await consentCountOf(jobId)).toBe(0);
@@ -276,7 +276,7 @@ test('授权事务失败：保留已写入的说明，不产生授权', async ()
     return env.deps.db.transaction(task);
   } };
 
-  const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+  const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
   await expect(failingUseCase.authorizeAppendJob({ mealId, jobId, description: '少油', assertCurrent: assertPass }))
     .rejects.toThrow('transaction B failed');
   expect(transactions).toBe(2);
@@ -284,4 +284,85 @@ test('授权事务失败：保留已写入的说明，不产生授权', async ()
   expect(await consentCountOf(jobId)).toBe(0);
   expect((await jobRowOf(jobId))?.state).toBe('queued');
 });
+
+// —— queueCorrection（餐食纠正）——
+
+const jobsOf = (mealId: string) => env.deps.db.getAllAsync<{ id: string; state: string; idempotency_key: string }>(
+  'SELECT id,state,idempotency_key FROM ai_jobs WHERE meal_id=?', [mealId]);
+const userDescriptionOf = async (mealId: string) => (await env.deps.db.getFirstAsync<{ user_description: string | null }>(
+  'SELECT user_description FROM meals WHERE id=?', [mealId]))?.user_description;
+
+test('queueCorrection 单图：写入整餐说明并在同一事务内入队+授权', async () => {
+  const { mealId } = await completedMeal();
+  const before = await jobsOf(mealId);
+
+  await useCase().queueCorrection({ mealId, description: '多了米饭' });
+
+  const added = (await jobsOf(mealId)).filter((job) => !before.some((old) => old.id === job.id));
+  expect(added).toHaveLength(1);
+  expect(added[0]!.state).toBe('queued');
+  expect((await consentOf(added[0]!.id))?.state).toBe('granted');
+  expect((await consentOf(added[0]!.id))?.remaining_requests).toBe(3);
+  expect(await userDescriptionOf(mealId)).toBe('多了米饭');
+});
+
+test('queueCorrection 多图未选照片：拒绝且不创建任务', async () => {
+  const { mealId } = await completedMeal();
+  const appended = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'multi-photo' });
+  await env.deps.db.runAsync("UPDATE ai_jobs SET state='completed' WHERE id=?", [appended.jobId]);
+  const before = await jobsOf(mealId);
+
+  await expect(useCase().queueCorrection({ mealId, description: '多了米饭' })).rejects.toThrow('请选择要补充说明的照片');
+  expect((await jobsOf(mealId)).filter((job) => !before.some((old) => old.id === job.id))).toHaveLength(0);
+  expect(await consentCountOf(appended.jobId)).toBe(0);
+});
+
+test('queueCorrection 无 Key 实例：抛原有提示且不创建任务', async () => {
+  const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'correction-no-key' });
+  await env.deps.db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE meal_id=?", [mealId]);
+  const before = await jobsOf(mealId);
+
+  await expect(useCase().queueCorrection({ mealId, description: '多了米饭' })).rejects.toThrow('请先在「我的」配置并验证 AI Key');
+  expect((await jobsOf(mealId)).filter((job) => !before.some((old) => old.id === job.id))).toHaveLength(0);
+});
+
+test('queueCorrection Key 暂停：照常入队并授权，但队列不发送', async () => {
+  const { mealId } = await completedMeal();
+  await setKeyPauseReason(env.deps.db, 'auth');
+  const before = await jobsOf(mealId);
+
+  await useCase().queueCorrection({ mealId, description: '多了米饭' });
+  const added = (await jobsOf(mealId)).filter((job) => !before.some((old) => old.id === job.id));
+  expect(added).toHaveLength(1);
+  expect((await consentOf(added[0]!.id))?.state).toBe('granted');
+
+  const callsBefore = env.calls.length;
+  const run = await runPendingJobs(env.deps);
+  expect(run.stopReason).toBe('key_paused');
+  expect(env.calls.length).toBe(callsBefore);
+});
+
+test('queueCorrection 记录已删除：拒绝且不写库', async () => {
+  const { mealId } = await completedMeal();
+  await env.deps.db.runAsync('UPDATE meals SET deleted_at=? WHERE id=?', [env.clock.t, mealId]);
+
+  await expect(useCase().queueCorrection({ mealId, description: '多了米饭' })).rejects.toThrow('记录已删除，无法添加照片');
+});
+
+test('queueCorrection 事务失败：任务与授权都不落库', async () => {
+  const { mealId } = await completedMeal();
+  const before = await jobsOf(mealId);
+  let transactions = 0;
+  const failingDb = { ...env.deps.db, transaction: async (task: Parameters<typeof env.deps.db.transaction>[0]) => {
+    transactions += 1;
+    throw new Error('transaction failed');
+  } };
+
+  const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+  await expect(failingUseCase.queueCorrection({ mealId, description: '多了米饭' })).rejects.toThrow('transaction failed');
+  expect(transactions).toBe(1);
+  expect((await jobsOf(mealId)).filter((job) => !before.some((old) => old.id === job.id))).toHaveLength(0);
+  expect(await userDescriptionOf(mealId)).toBeNull();
+});
+
 

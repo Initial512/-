@@ -2,14 +2,9 @@ import { resolveMealReplacement } from '../../application/replaceMealPhoto.ts';
 import { deleteMeal } from '../../application/keyAndMaintenance.ts';
 import { createMealAppend } from '../../application/mealAppend.ts';
 import { createMealEditing } from '../../application/mealEditing.ts';
-import { PROMPT_VERSION } from '../../infrastructure/deepseek/config.ts';
-import { withKeyGate } from '../../application/keyGate.ts';
 import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
 import { useMemo } from 'react';
 import { MealResultScreen } from '../../features/meals/MealResultScreen.tsx';
-import {
-  queueMealCorrection,
-} from '../../infrastructure/persistence/mealRepository.ts';
 import { currentRoute, type Route } from '../navigation/stack.ts';
 import type { AppDeps } from '../../application/deps.ts';
 import type { useJobQueue } from '../useJobQueue.ts';
@@ -41,7 +36,7 @@ export function MealRoute({ deps, route, today, nav, session, detail: mealDetail
   const { state: { resultMealId }, actions: photoActions } = photo;
   const { pick } = photoActions;
   const editing = useMemo(() => createMealEditing({ db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin }), [deps]);
-  const append = useMemo(() => createMealAppend({ db: deps.db, now: deps.now, verifiedKeyInstance: () => deps.keys.verifiedInstance() }), [deps]);
+  const append = useMemo(() => createMealAppend({ db: deps.db, now: deps.now, newId: deps.newId, verifiedKeyInstance: () => deps.keys.verifiedInstance() }), [deps]);
   const d = detail?.mealId === route.mealId ? detail : null;
   const path = d?.meal?.photoPath ?? (d?.record?.photo_status === 'local_saved' ? d.record.relative_path : null);
   return <MealResultScreen detailLoading={!d && detailError?.mealId !== route.mealId} detailError={detailError?.mealId === route.mealId ? detailError.message : null} detailWarning={detailWarning} onReloadDetail={() => setDetailAttempt(n => n + 1)} photos={d?.photos.map(p => ({ id: p.id, uri: deps.files.toUri(p.relative_path), available: p.status === 'local_saved' }))}
@@ -100,12 +95,7 @@ export function MealRoute({ deps, route, today, nav, session, detail: mealDetail
     }}
     onCorrect={async (description, targetPhotoId) => {
       if (running) throw new Error('正在识别，请稍后再试');
-      await withKeyGate(async () => {
-        const instance = await deps.keys.verifiedInstance();
-        if (!instance) throw new Error('请先在「我的」配置并验证 AI Key');
-        await queueMealCorrection(deps.db, { mealId: route.mealId, jobId: deps.newId(), description, targetPhotoId,
-          promptVersion: PROMPT_VERSION, now: deps.now(), keyInstanceId: instance });
-      });
+      await append.queueCorrection({ mealId: route.mealId, description, targetPhotoId });
       await refresh(deps);
       void runQueue(deps, 'manual');
     }} />;
