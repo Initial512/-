@@ -1,14 +1,12 @@
 /** Read-only UI formatting. No persistence, aggregation, retries or nutrition generation. */
 import type { DashboardMeal, Nutrients } from '../../domain/dashboard/dashboard.ts';
-import { parseFoodRecognition } from '../../infrastructure/deepseek/foodRecognition.ts';
-import type { MealListRow } from '../../infrastructure/persistence/mealRepository.ts';
+import { recognitionFromRow } from '../../application/recognitionResult.ts';
+import type { MealDetailView } from '../../application/mealDetail.ts';
 import { formatMealTitle } from '../../utils/foodDisplay.ts';
 
-export function recognitionFromRow(row?: MealListRow | null) {
-  if (!row?.result_json) return null;
-  const parsed = parseFoodRecognition(row.result_json);
-  return parsed.ok ? parsed.value : null;
-}
+export { recognitionFromRow } from '../../application/recognitionResult.ts';
+type MealListRow = NonNullable<MealDetailView['record']>;
+
 export function estimateText(n: Nutrients | null | undefined) {
   return n ? { value: `约 ${Math.round(n.kcal)}`, unit: 'kcal' } : { value: '缺少营养估算', unit: '' };
 }

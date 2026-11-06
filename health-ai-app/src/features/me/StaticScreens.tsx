@@ -1,13 +1,13 @@
 import { OnboardingButton, OnboardingScaffold } from '../health/OnboardingUI.tsx';
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
-import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
+import type { PlanningState } from '../../application/healthPlanning.ts';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackgroundWash, WelcomeBrand } from '../../ui/oura/Texture.tsx';
 import { Card, colors, FadeIn, rootTitleStyle } from '../../ui/oura/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { APP_VERSION } from '../../app/version.ts';
-import type { MeRow } from '../../app/featureFlags.ts';
+import { APP_VERSION } from '../../config/appMetadata.ts';
+import type { MeRow } from '../../config/featureFlags.ts';
 import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 
 /** W1 欢迎·隐私（W1-13）：只在第一次打开时出现，不放 Key 输入；返回键退出 App（它是根页）。 */

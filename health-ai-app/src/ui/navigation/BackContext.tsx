@@ -3,7 +3,7 @@
  * 对话框和 sheet 是 RN Modal，由 Modal 的 onRequestClose 自己处理，不经过这里。
  */
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
-import { createBackRegistry, type BackRegistry } from './stack.ts';
+import { createBackRegistry, type BackRegistry } from './backRegistry.ts';
 
 const Context = createContext<BackRegistry | null>(null);
 

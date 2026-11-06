@@ -1,3 +1,5 @@
+import { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
+export { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
 /**
  * 照片落盘：先写临时文件 → 校验 → 原子改名到正式路径，之后才允许写数据库引用（TDD §4.2）。
  * 文件系统操作抽象为 FileOps，App 内由 expo-file-system 实现，单测用 Node fs 实现。
@@ -38,11 +40,6 @@ const SAFE_ID = /^[A-Za-z0-9-]{8,64}$/;
 export function photoRelativePath(photoId: string): string {
   if (!SAFE_ID.test(photoId)) throw new Error('photoId 不合法');
   return `${PHOTO_DIR}/${photoId}.jpg`;
-}
-
-/** 缩略图与主图同目录：photos/<id>.jpg → photos/<id>.thumb.jpg。旧版本照片没有缩略图，界面回退到主图。 */
-export function thumbRelativePath(relativePath: string): string {
-  return relativePath.replace(/\.jpg$/, '.thumb.jpg');
 }
 
 /** 删除一张照片的主图与缩略图；缩略图不存在不算失败。 */

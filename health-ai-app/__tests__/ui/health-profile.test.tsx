@@ -4,7 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { HealthProfileScreen } from '../../src/features/health/HealthProfileScreen.tsx';
 import { createHealthPlanning } from '../../src/application/healthPlanning.ts';
 import { confirmNutritionPlan, loadPlanningState, prepareNutritionPlan, saveHealthProfile } from '../../src/infrastructure/persistence/healthRepository.ts';
-import { BackProvider, createBackRegistry } from '../../src/app/navigation/BackContext.tsx';
+import { BackProvider, createBackRegistry } from '../../src/ui/navigation/BackContext.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 import { makeEnv, type TestEnv } from '../helpers/nodeAdapters.ts';
 

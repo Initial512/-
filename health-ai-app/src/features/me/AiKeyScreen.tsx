@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import type { AppDeps } from '../../application/deps.ts';
-import { confirmKeySetup, keyFailureText, prepareKeySetup, prepareRetest, readKeyStatus, resolveAuthorizedQueueResume, retestSavedKey, type KeyStatusKind } from '../../application/keySetup.ts';
+import { confirmKeySetup, keyFailureText, prepareKeySetup, prepareRetest, readKeyStatus, resolveAuthorizedQueueResume, retestSavedKey, type KeyStatusKind, type ResumableAuthorizedJobs } from '../../application/keySetup.ts';
 import { deleteApiKey, scanForKeyLeak } from '../../application/keyAndMaintenance.ts';
 import type { ErrorClass } from '../../domain/jobs/jobPolicy.ts';
-import type { ResumableAuthorizedJobs } from '../../infrastructure/persistence/mealRepository.ts';
 import { AnimatedCheck } from '../../ui/oura/premium/index.ts';
 import { Callout, ConfirmDialog, PageScaffold, Panel, PillButton, SectionTitle, SettingsRow, StatusTag, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';

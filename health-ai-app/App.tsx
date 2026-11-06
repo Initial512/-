@@ -18,7 +18,7 @@ import { useLocalSnapshot } from './src/app/useLocalSnapshot.ts';
 import { usePhotoCapture } from './src/app/usePhotoCapture.ts';
 import { useNavigation } from './src/app/useNavigation.ts';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { BackProvider } from './src/app/navigation/BackContext.tsx';
+import { BackProvider } from './src/ui/navigation/BackContext.tsx';
 import { resolveBack } from './src/app/navigation/stack.ts';
 import { computeStatisticsDate } from './src/domain/time/statisticsDate.ts';
 import { selectableMinDate } from './src/features/records/albumBackfill.ts';

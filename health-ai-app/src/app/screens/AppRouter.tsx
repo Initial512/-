@@ -1,8 +1,9 @@
+import { isMaintenanceActive } from '../../infrastructure/maintenanceLock.ts';
 import { clearAllData } from '../../application/clearData.ts';
 import { createHealthPlanning } from '../../application/healthPlanning.ts';
 import { deleteMeal } from '../../application/keyAndMaintenance.ts';
 import { ME_ROUTES } from '../routes.ts';
-import { isInternalBuild, meRows, runInternalOnly, type MeRow } from '../featureFlags.ts';
+import { isInternalBuild, meRows, runInternalOnly, type MeRow } from '../../config/featureFlags.ts';
 import { logger } from '../../infrastructure/logging/logger.ts';
 import { resolveHomeDate } from '../../features/dashboard/homeDate.ts';
 import { MoonlightHome } from '../../features/dashboard/MoonlightHome.tsx';
@@ -71,7 +72,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
       screen = <HealthProfileScreen key={`health-${route.onboarding}`} planning={healthPlanning} onboarding={route.onboarding} initialStep={route.step}
         onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
     case 'privacy': screen = <PrivacyScreen onBack={pop} />; break;
-    case 'settings': screen = <SettingsScreen rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
+    case 'settings': screen = <SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
     case 'me': screen = <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'aiKey':
       screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}

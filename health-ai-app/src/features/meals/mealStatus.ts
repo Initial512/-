@@ -7,7 +7,7 @@
  * - 旧记录没有可靠营养快照：提示可以重新识别，不写 0。
  * - 等待、识别中、重试、失败、需要确认：都「暂不计入」。
  */
-import { NO_RECOGNITION, summarizeRecognition, type RecognitionQuality, type RecognitionSummary } from '../../infrastructure/deepseek/foodRecognition.ts';
+import { NO_RECOGNITION, summarizeRecognition, type RecognitionQuality, type RecognitionSummary } from '../../application/recognitionResult.ts';
 
 export { NO_RECOGNITION, summarizeRecognition, type RecognitionQuality, type RecognitionSummary };
 

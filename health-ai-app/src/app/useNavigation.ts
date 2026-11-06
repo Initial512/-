@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
-import { createBackRegistry } from './navigation/BackContext.tsx';
+import { createBackRegistry } from '../ui/navigation/BackContext.tsx';
 import { currentRoute, initialNav, navReducer, type Route } from './navigation/stack.ts';
 
 export function useNavigation() {

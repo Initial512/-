@@ -6,10 +6,10 @@ import { addDays, formatDayLabel, formatMonthDay, monthGrid, parseIsoDate } from
 import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { ConfirmDialog, EmptyState, PageScaffold, PillButton } from '../../ui/moonlight/Page.tsx';
-import { useOptionalBackInterceptor } from '../../app/navigation/BackContext.tsx';
+import { useOptionalBackInterceptor } from '../../ui/navigation/BackContext.tsx';
 import { MealPhotoPlaceholder } from '../../ui/oura/MealPhotoPlaceholder.tsx';
 import { MealThumbnail } from '../../ui/oura/MealThumbnail.tsx';
-import { thumbRelativePath } from '../../infrastructure/photos/photoStore.ts';
+import { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
 import { DietSummary } from './DietSummary.tsx';
 import { insightTitle } from '../ai/insightPresentation.ts';
 import { colors as orea, Card, shadow } from '../../ui/oura/index.tsx';

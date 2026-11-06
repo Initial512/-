@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatMealTitle } from '../../utils/foodDisplay.ts';
 import { progress } from '../../domain/dashboard/dashboard.ts';
 import { addDays, formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
-import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
+import type { PlanningState } from '../../application/healthPlanning.ts';
 import { Card, FadeIn, SectionHeader, colors, radius, tabBarHeight, rootTitleStyle } from '../../ui/oura/index.tsx';
 import { BackgroundWash, EnergyBar, MealBar, NumberText } from '../../ui/oura/Texture.tsx';
 import { MoonlightScene } from '../../ui/moonlight/Surface.tsx';
@@ -17,7 +17,7 @@ import { calorieOverCopy, mealCalories, nutrientBalance } from '../records/dietP
 
 import { MealPhotoPlaceholder } from '../../ui/oura/MealPhotoPlaceholder.tsx';
 import { MealThumbnail } from '../../ui/oura/MealThumbnail.tsx';
-import { thumbRelativePath } from '../../infrastructure/photos/photoStore.ts';
+import { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
 import { ContentFade, ImageShimmer, MealListSkeleton, Skeleton, useDelayedFlag } from '../../ui/oura/premium/index.ts';
 
 const ink = colors.text;

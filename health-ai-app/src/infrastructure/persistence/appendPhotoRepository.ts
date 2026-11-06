@@ -4,7 +4,7 @@ import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 import type { SqlDatabase } from './sqlDatabase.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
 
-export const APPEND_PREFIX = 'append_photo:v1:';
+export { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
 export type AppendReview = { status: 'pending' | 'accepted' | 'discarded'; baseRevision: number; selectedIndices?: number[] };
 export function appendReview(json: string | null): AppendReview | null {
   try { return json ? JSON.parse(json).append_review ?? null : null; } catch { return null; }

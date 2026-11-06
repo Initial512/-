@@ -1,4 +1,4 @@
-import type { MeRow } from './featureFlags.ts';
+import type { MeRow } from '../config/featureFlags.ts';
 import type { Route } from './navigation/stack.ts';
 
 /**

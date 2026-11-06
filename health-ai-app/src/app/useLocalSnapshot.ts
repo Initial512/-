@@ -7,7 +7,7 @@ import { logger } from '../infrastructure/logging/logger.ts';
 import type { PlanningState } from '../infrastructure/persistence/healthRepository.ts';
 import type { MealListRow } from '../infrastructure/persistence/mealRepository.ts';
 import type { KeyState, SnapshotRequest } from './appTypes.ts';
-import { isInternalBuild } from './featureFlags.ts';
+import { isInternalBuild } from '../config/featureFlags.ts';
 import { createLocalReader } from './localRecovery.ts';
 import { loadLocalSnapshot, type LocalSnapshot } from '../application/homeSnapshot.ts';
 

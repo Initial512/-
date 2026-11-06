@@ -1,3 +1,4 @@
+import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { jsonObject, objectField } from '../../domain/meals/foodAttribution.ts';
@@ -16,6 +17,8 @@ import { formatClock } from '../../domain/time/display.ts';
 import { periodOf } from '../../domain/meals/period.ts';
 import { APPEND_PREFIX, assertMealCanChangePhotos } from './appendPhotoRepository.ts';
 import type { SqlDatabase } from './sqlDatabase.ts';
+
+export { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 
 /** 追加 / 纠正任务的本次说明存在 result_json.task_description 里。 */
 function taskDescriptionOf(json: string | null): string | null {
@@ -773,12 +776,6 @@ export async function setMealType(db: SqlDatabase, mealId: string, slot: '早餐
   assertEditingAvailable();
   const result = await db.runAsync('UPDATE meals SET meal_type=?, updated_at=? WHERE id=? AND deleted_at IS NULL', [slot, now, mealId]);
   if (result.changes !== 1) throw new MealEditDeletedError();
-}
-
-/** Distinguishable for both local metadata editors; no AI work is scheduled. */
-export class MealEditDeletedError extends Error {
-  readonly code = 'meal_deleted';
-  constructor() { super('记录不可用，无法保存'); this.name = 'MealEditDeletedError'; }
 }
 
 export async function updateMealDate(db: SqlDatabase, mealId: string,

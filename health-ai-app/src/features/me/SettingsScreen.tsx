@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { isMaintenanceActive } from '../../infrastructure/maintenanceLock.ts';
-import type { MeRow } from '../../app/featureFlags.ts';
+import type { MeRow } from '../../config/featureFlags.ts';
 import type { KeyStatusKind } from '../../application/keySetup.ts';
 import { BackgroundWash } from '../../ui/oura/Texture.tsx';
 import { Card, colors, rootTitleStyle } from '../../ui/oura/index.tsx';
@@ -13,12 +12,13 @@ import { ConfirmDialog, PillButton } from '../../ui/moonlight/Page.tsx';
 const KEY_STATUS_TEXT: Record<KeyStatusKind | 'loading' | 'error', string> = { none: '未设置', verified: '已验证', unverified: '未验证', legacy: '未测试', paused: '已暂停', awaiting_resume: '等待确认', loading: '读取中', error: '读取失败' };
 
 /** 我的子页：沿用原设置项、功能门控与清除数据确认流程。 */
-export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onClearData }: {
+export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onClearData, isMaintenanceActive }: {
   rows: MeRow[];
   keyStatus: KeyStatusKind | 'loading' | 'error';
   onBack: () => void;
   onOpen: (row: MeRow) => void;
   onClearData?: () => Promise<void>;
+  isMaintenanceActive: () => boolean;
 }) {
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);

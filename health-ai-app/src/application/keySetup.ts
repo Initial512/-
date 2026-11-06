@@ -193,3 +193,5 @@ export async function readKeyStatus(deps: AppDeps): Promise<{ kind: KeyStatusKin
     : pauseReason === 'unverified' ? 'unverified' : pauseReason ? 'paused' : verifiedAt ? 'verified' : 'legacy';
   return { kind, masked: status.masked, verifiedAt, pauseReason };
 }
+
+export type { ResumableAuthorizedJobs } from '../infrastructure/persistence/mealRepository.ts';

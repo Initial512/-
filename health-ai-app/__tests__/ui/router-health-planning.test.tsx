@@ -8,8 +8,8 @@ import { saveHealthProfile } from '../../src/infrastructure/persistence/healthRe
 import { makeEnv, type TestEnv } from '../helpers/nodeAdapters.ts';
 
 let mockInternalBuild = false;
-jest.mock('../../src/app/featureFlags.ts', () => {
-  const actual = jest.requireActual<object>('../../src/app/featureFlags.ts');
+jest.mock('../../src/config/featureFlags.ts', () => {
+  const actual = jest.requireActual<object>('../../src/config/featureFlags.ts');
   return { ...actual, isInternalBuild: () => mockInternalBuild };
 });
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));

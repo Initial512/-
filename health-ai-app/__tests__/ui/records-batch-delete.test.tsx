@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { aggregateDashboard, type DashboardMeal } from '../../src/domain/dashboard/dashboard.ts';
 import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
-import { BackProvider, createBackRegistry } from '../../src/app/navigation/BackContext.tsx';
+import { BackProvider, createBackRegistry } from '../../src/ui/navigation/BackContext.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));

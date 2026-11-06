@@ -7,7 +7,7 @@ import { colors as orea } from '../../ui/oura/index.tsx';
 import { ProfileSummary } from './ProfileSummary.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
-import { useBackInterceptor } from '../../app/navigation/BackContext.tsx';
+import { useBackInterceptor } from '../../ui/navigation/BackContext.tsx';
 import { Callout, Panel, PillButton } from '../../ui/moonlight/Page.tsx';
 import { TargetConfirmationActions } from './TargetConfirmationActions.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';

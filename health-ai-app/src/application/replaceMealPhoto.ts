@@ -1,6 +1,7 @@
 import { withLocalActivity } from '../infrastructure/maintenanceLock.ts';
 import type { AppDeps } from './deps.ts';
 import { resolveReplace, type ReplaceSelection } from '../infrastructure/persistence/replacePhotoRepository.ts';
+export type { ReplaceSelection } from '../infrastructure/persistence/replacePhotoRepository.ts';
 
 /** 采纳或放弃多图餐食的「局部纠正」结果（数据仍沿用 replace_photo:v1: 键与 replace_review 字段）。 */
 export function resolveMealReplacement(deps: AppDeps, mealId: string, jobId: string, accept: boolean, selection?: ReplaceSelection): Promise<void> {

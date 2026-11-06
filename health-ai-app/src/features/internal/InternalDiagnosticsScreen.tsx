@@ -3,7 +3,7 @@ import { Image, Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import type { AppDeps } from '../../application/deps.ts';
 import type { RunSummary } from '../../application/jobRunner.ts';
 import { deleteMeal } from '../../application/keyAndMaintenance.ts';
-import { isInternalBuild, runInternalOnly } from '../../app/featureFlags.ts';
+import { isInternalBuild, runInternalOnly } from '../../config/featureFlags.ts';
 import { DEEPSEEK_VISION_MODEL } from '../../infrastructure/deepseek/config.ts';
 import { getLogEntries, logger } from '../../infrastructure/logging/logger.ts';
 import { requeueFailedJob, type MealListRow } from '../../infrastructure/persistence/mealRepository.ts';

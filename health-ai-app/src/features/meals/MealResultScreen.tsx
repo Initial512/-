@@ -1,12 +1,11 @@
-import type { ReplaceSelection, pendingReplace } from '../../infrastructure/persistence/replacePhotoRepository.ts';
+import type { ReplaceSelection } from '../../application/replaceMealPhoto.ts';
+import type { MealDetailView } from '../../application/mealDetail.ts';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DashboardMeal } from '../../domain/dashboard/dashboard.ts';
-import { APPEND_PREFIX } from '../../infrastructure/persistence/appendPhotoRepository.ts';
-import type { pendingAppend as loadPendingAppend } from '../../infrastructure/persistence/appendPhotoRepository.ts';
-import type { MealListRow } from '../../infrastructure/persistence/mealRepository.ts';
-import { summarizeRecognition } from '../../infrastructure/deepseek/foodRecognition.ts';
+import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
+import { summarizeRecognition } from '../../application/recognitionResult.ts';
 import { formatClock, formatDateTime } from '../../domain/time/display.ts';
 import { periodOf, type mealPeriod } from '../records/recordsModel.ts';
 import { computeStatisticsDate, currentTzOffsetMinutes } from '../../domain/time/statisticsDate.ts';
@@ -21,7 +20,7 @@ import { describeMealStatus, suggestsRetake } from './mealStatus.ts';
 import { MealTypeChips, type MealType } from './MealTypeChips.tsx';
 import { DatePickerSheet } from '../records/RecordsScreen.tsx';
 import { MealDateEditError } from '../../domain/time/mealDateEdit.ts';
-import { MealEditDeletedError } from '../../infrastructure/persistence/mealRepository.ts';
+import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } from './presentation.ts';
 import { displayFoodName } from '../../utils/foodDisplay.ts';
 import { StepProgress, type ProgressStep } from '../../ui/oura/premium/index.ts';
@@ -29,10 +28,10 @@ import { StepProgress, type ProgressStep } from '../../ui/oura/premium/index.ts'
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
 export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail }: {
   detailLoading?: boolean; detailError?: string | null; detailWarning?: string | null; onReloadDetail?: () => void;
-  replacement?: (NonNullable<Awaited<ReturnType<typeof pendingReplace>>> & { uri: string }) | null;
+  replacement?: (NonNullable<MealDetailView['replacement']> & { uri: string }) | null;
   onResolveReplace?: (accept: boolean, selection?: ReplaceSelection) => Promise<void>;
   photos?: { id: string; uri: string; available: boolean }[];
-  pendingAppend?: Awaited<ReturnType<typeof loadPendingAppend>>;
+  pendingAppend?: MealDetailView['pendingAppend'];
   onResolveAppend?: (jobId: string, indices: number[]) => Promise<void>;
   onAppend?: (source: 'camera' | 'library') => void;
   presentation?: 'result' | 'detail';
@@ -41,7 +40,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     saveDate: (date: string) => Promise<void>; saveType: (slot: MealType) => Promise<void>;
     refresh: () => Promise<void>;
   };
-  meal: DashboardMeal | null; record: MealListRow | null; refreshingError: boolean; hasKey: boolean | null; pauseReason: string | null; running: boolean;
+  meal: DashboardMeal | null; record: MealDetailView['record']; refreshingError: boolean; hasKey: boolean | null; pauseReason: string | null; running: boolean;
   photoUri: string | null; photoCount: number; consentMatches: boolean; onBack: () => void; onRetry: () => Promise<void>; onRetake: () => void;
   onComplete: (slot: ReturnType<typeof mealPeriod>) => Promise<void>;
   onAiKey: () => void; onConfirmDelete: () => Promise<boolean>; onCorrect: (description: string, photoId?: string) => Promise<void>;

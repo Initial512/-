@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { BackHandler } from 'react-native';
-import { useBackInterceptor } from '../src/app/navigation/BackContext.tsx';
+import { useBackInterceptor } from '../src/ui/navigation/BackContext.tsx';
 import App from '../App.tsx';
 import { MoonlightHome } from '../src/features/dashboard/MoonlightHome.tsx';
 import { ExerciseScreen } from '../src/features/dashboard/ExerciseScreen.tsx';
@@ -17,8 +17,8 @@ import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 
 let mockInternalBuild = false;
-jest.mock('../src/app/featureFlags.ts', () => {
-  const actual = jest.requireActual<object>('../src/app/featureFlags.ts');
+jest.mock('../src/config/featureFlags.ts', () => {
+  const actual = jest.requireActual<object>('../src/config/featureFlags.ts');
   return { ...actual, isInternalBuild: () => mockInternalBuild };
 });
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));

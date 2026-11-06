@@ -1,7 +1,7 @@
-import type { NativeConfigurationToken } from '../infrastructure/config/nativeConfig.ts';
+import type { FontEvidence, NativeConfigurationToken } from '../infrastructure/config/nativeConfig.ts';
 import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 
-export interface FontEvidence { scale: number; trusted: boolean; native?: NativeConfigurationToken }
+export type { FontEvidence } from '../infrastructure/config/nativeConfig.ts';
 export interface RecoveryPermit { check(): Promise<boolean> }
 const SETTING = 'queue_font_baseline_v1';
 /** Only event comparison writes the baseline. A blocked event cannot be cleared by network/timer events. */

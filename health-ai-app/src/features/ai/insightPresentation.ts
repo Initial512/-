@@ -1,4 +1,4 @@
-import type { RecognitionQuality } from '../../infrastructure/deepseek/foodRecognition.ts';
+import type { RecognitionQuality } from '../../application/recognitionResult.ts';
 import type { MealStatusView } from '../meals/mealStatus.ts';
 import { formatMealTitle } from '../../utils/foodDisplay.ts';
 

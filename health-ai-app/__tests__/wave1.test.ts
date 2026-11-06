@@ -9,9 +9,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describeMealStatus, summarizeRecognition, suggestsRetake, type MealStatusInput } from '../src/features/meals/mealStatus.ts';
 import { createBackRegistry, currentRoute, initialNav, navReducer, resolveBack, type NavState } from '../src/app/navigation/stack.ts';
-import { isInternalBuild, meRows, parseInternalFlag, runInternalOnly } from '../src/app/featureFlags.ts';
+import { isInternalBuild, meRows, parseInternalFlag, runInternalOnly } from '../src/config/featureFlags.ts';
 import { addDays, formatClock, formatDayLabel, monthGrid, parseIsoDate, timeSourceLabel, weekOf } from '../src/domain/time/display.ts';
-import { ANDROID_VERSION_CODE, APP_VERSION } from '../src/app/version.ts';
+import { ANDROID_VERSION_CODE, APP_VERSION } from '../src/config/appMetadata.ts';
 import { buildRecordRows, pendingRows } from '../src/features/records/recordsModel.ts';
 import type { DashboardMeal } from '../src/domain/dashboard/dashboard.ts';
 

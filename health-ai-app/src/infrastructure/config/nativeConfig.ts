@@ -1,4 +1,3 @@
-import type { FontEvidence } from '../../application/recoveryCoordinator.ts';
 export interface NativeConfigurationToken {
   processId: string;
   activitySequence: number;
@@ -6,6 +5,7 @@ export interface NativeConfigurationToken {
   resumeSequence: number;
   configurationSequence: number;
 }
+export interface FontEvidence { scale: number; trusted: boolean; native?: NativeConfigurationToken }
 /** Each read crosses the bridge and actively samples Resources on the Android main thread. */
 export function createNativeConfigReader(module: { getSnapshot(requestId: string): Promise<unknown> } | null) {
   let request = 0;
