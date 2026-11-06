@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as dashboardRepository from '../src/infrastructure/persistence/dashboardRepository.ts';
+import * as mealRepository from '../src/infrastructure/persistence/mealRepository.ts';
 import { createMealEditing } from '../src/application/mealEditing.ts';
 import { deleteMeal } from '../src/application/keyAndMaintenance.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
@@ -84,6 +85,23 @@ test('编辑后视图：记录不存在时返回空视图', async () => {
   const view = await editing().readRecordView('missing-meal');
   expect(view.record).toBeNull();
   expect(view.meal).toBeNull();
+});
+
+test('重拍读取：返回真实餐食；记录不存在时返回 null', async () => {
+  expect((await editing().readRecord(mealId))?.meal_id).toBe(mealId);
+  expect(await editing().readRecord('missing-meal')).toBeNull();
+});
+
+test('重拍删除前置条件：沿用 SQLite 查询结果，缺失记录不可删除', async () => {
+  expect(await editing().canDiscardForRetake(mealId)).toBe(false);
+  await env.deps.db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE meal_id=?", [mealId]);
+  expect(await editing().canDiscardForRetake(mealId)).toBe(true);
+  expect(await editing().canDiscardForRetake('missing-meal')).toBe(false);
+});
+
+test('重拍记录读取失败：原样向调用方传播', async () => {
+  jest.spyOn(mealRepository, 'findMealRecord').mockRejectedValueOnce(new Error('meal read failed'));
+  await expect(editing().readRecord(mealId)).rejects.toThrow('meal read failed');
 });
 
 test('编辑后视图：读取失败时错误向上传播', async () => {

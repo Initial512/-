@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 import type { AppDeps } from '../application/deps.ts';
 import { appendMealPhoto } from '../application/appendMealPhoto.ts';
 import { createMealAppend } from '../application/mealAppend.ts';
+import { createMealEditing } from '../application/mealEditing.ts';
 import { deleteMeal } from '../application/keyAndMaintenance.ts';
 import { submitPhoto } from '../application/submitPhoto.ts';
 import { computeStatisticsDate } from '../domain/time/statisticsDate.ts';
@@ -12,7 +13,6 @@ import type { CameraAsset, CameraStage } from '../features/meals/MealCameraScree
 import { selectPhotoSource, type PhotoSource } from '../features/meals/photoSourceFlow.ts';
 import { backfillCapturedAt, clampBackfillDate, retakeLabel, retakePlacement } from '../features/records/albumBackfill.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
-import { canDiscardForRetake, findMealRecord, setMealType } from '../infrastructure/persistence/mealRepository.ts';
 import type { KeyState, Pending } from './appTypes.ts';
 import type { NavState } from './navigation/stack.ts';
 import type { useJobQueue } from './useJobQueue.ts';
@@ -41,6 +41,9 @@ export function usePhotoCapture({
   const append = useMemo(() => deps ? createMealAppend({
     db: deps.db, now: deps.now, newId: deps.newId, verifiedKeyInstance: () => deps.keys.verifiedInstance(),
   }) : null, [deps]);
+  const editing = useMemo(() => deps ? createMealEditing({
+    db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin,
+  }) : null, [deps]);
   const [resultMealId, setResultMealId] = useState<string | null>(null);
   const [albumBackfill, updateAlbumBackfill] = useState<PhotoSelection | null>(null);
   const backfillRef = useRef<PhotoSelection | null>(null);
@@ -61,13 +64,13 @@ export function usePhotoCapture({
   const [submitMsg, setSubmitMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!retakeTarget || !deps) return;
+    if (!retakeTarget || !deps || !editing) return;
     let live = true;
-    void findMealRecord(deps.db, retakeTarget).then((old) => {
+    void editing.readRecord(retakeTarget).then((old) => {
       if (live && old) setRetakeTo({ mealId: retakeTarget, label: retakeLabel(old, deps.tzOffsetMin()) });
     }).catch(() => {});
     return () => { live = false; };
-  }, [retakeTarget, deps]);
+  }, [retakeTarget, deps, editing]);
 
   const isCurrentRoute = useCallback(() => lifetime.current.alive && navRef.current === nav, [lifetime, navRef, nav]);
   const setPending = useCallback((photo: Pending | null) => {
@@ -84,7 +87,7 @@ export function usePhotoCapture({
   }, []);
 
   const save = useCallback(async (times = 1, recognize = false, selected = pending, noKey = false) => {
-    if (!deps || !append || !isCurrentRoute() || !selected || pendingRef.current?.photo !== selected
+    if (!deps || !append || !editing || !isCurrentRoute() || !selected || pendingRef.current?.photo !== selected
       || pendingRef.current.nav !== nav || submissionLock.current) return;
     const generation = lifetime.current.lifecycle;
     const isLive = () => lifetime.current.alive && lifetime.current.lifecycle === generation;
@@ -115,7 +118,7 @@ export function usePhotoCapture({
         return;
       }
       // 重新拍摄：新记录沿用被替代记录的统计日和餐次（含补记到历史日期的记录），与相册补记一样通过 capturedAtUtc 写入。
-      const retakeOld = selected.retakeOf ? await findMealRecord(deps.db, selected.retakeOf) : null;
+      const retakeOld = selected.retakeOf ? await editing.readRecord(selected.retakeOf) : null;
       const placement = retakeOld ? retakePlacement(retakeOld, deps.tzOffsetMin()) : null;
       const input = placement ? { ...selected.input, capturedAtUtc: placement.capturedAtUtc } : selected.input;
       const results = await Promise.all(Array.from({ length: times }, () => submitPhoto(deps, { ...input, recognizeWithConsent: recognize ? true : undefined })));
@@ -130,11 +133,11 @@ export function usePhotoCapture({
           if (isLive()) cameraRetakeOf.current = undefined;
           let placed = true;
           if (first.created && placement?.mealType) {
-            try { await setMealType(deps.db, first.mealId, placement.mealType, deps.now()); }
+            try { await editing.updateType({ mealId: first.mealId, slot: placement.mealType }); }
             catch { placed = false; logger.warn('meal.retake_slot_failed', {}); }
           }
           // 餐次没能沿用时保留旧记录，不让这一餐从原餐次消失。
-          try { if (placed && first.created && await canDiscardForRetake(deps.db, retaken)) await deleteMeal(deps, retaken); }
+          try { if (placed && first.created && await editing.canDiscardForRetake(retaken)) await deleteMeal(deps, retaken); }
           catch { logger.warn('meal.retake_discard_failed', {}); }
           if (isLive() && photoConsentRef.current?.mealId === retaken) clearConsent();
         }
@@ -173,7 +176,7 @@ export function usePhotoCapture({
       submissionLock.current = false;
       if (isLive()) setSubmitting(false);
     }
-  }, [deps, append, isCurrentRoute, pending, nav, lifetime, setCameraSession, setPending, refresh, refreshRecordsAfterMealChange,
+  }, [deps, append, editing, isCurrentRoute, pending, nav, lifetime, setCameraSession, setPending, refresh, refreshRecordsAfterMealChange,
     bumpDetailEpoch, runQueue, photoConsentRef, clearConsent, dispatch, recordsDate]);
 
   const reviewPhoto = useCallback((next: Pending) => {
