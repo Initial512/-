@@ -71,7 +71,7 @@ test('加照片：拍完直接保存并只授权这一张的识别，不弹确�
   await waitFor(async () => expect(await appendJobs(mealA)).toHaveLength(1));
   const [job] = await appendJobs(mealA);
   await waitFor(async () => expect(await consents()).toEqual([{ job_id: job!.id, state: 'granted' }]));
-  expect(detail().appendConsentJob).toBeNull();
+  expect('appendConsentJob' in detail()).toBe(false);
   expect(jest.mocked(runPendingJobs)).toHaveBeenCalled();
   expect(await appendJobs(mealB)).toHaveLength(0);
   expect(env.calls).toHaveLength(0);
@@ -82,7 +82,7 @@ test('加照片：Key 已暂停时只保存照片，不授权费用', async () =
   await addPhotoTo(mealA);
   await waitFor(async () => expect(await appendJobs(mealA)).toHaveLength(1));
   expect(await consents()).toEqual([]);
-  expect(detail().appendConsentJob).toBeNull();
+  expect('appendConsentJob' in detail()).toBe(false);
   expect(env.calls).toHaveLength(0);
 });
 

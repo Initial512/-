@@ -27,7 +27,7 @@ import { displayFoodName } from '../../utils/foodDisplay.ts';
 import { StepProgress, type ProgressStep } from '../../ui/oura/premium/index.ts';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
-export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, appendConsentJob, onDismissAppendConsent, onAuthorizeAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail }: {
+export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail }: {
   detailLoading?: boolean; detailError?: string | null; detailWarning?: string | null; onReloadDetail?: () => void;
   replacement?: (NonNullable<Awaited<ReturnType<typeof pendingReplace>>> & { uri: string }) | null;
   onResolveReplace?: (accept: boolean, selection?: ReplaceSelection) => Promise<void>;
@@ -35,9 +35,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   pendingAppend?: Awaited<ReturnType<typeof loadPendingAppend>>;
   onResolveAppend?: (jobId: string, indices: number[]) => Promise<void>;
   onAppend?: (source: 'camera' | 'library') => void;
-  appendConsentJob?: string | null;
-  onDismissAppendConsent?: () => void;
-  onAuthorizeAppend?: (jobId: string, description?: string) => Promise<void>;
   presentation?: 'result' | 'detail';
   edit?: {
     today: string; minDate: string; recordDates: readonly string[];
@@ -73,9 +70,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const [appendSource, setAppendSource] = useState(false);
   const [foodSelections, setFoodSelections] = useState<Record<string, number[]>>({});
   const [replacementSelections, setReplacementSelections] = useState<Record<string, ReplaceSelection>>({});
-  const [taskDescriptions, setTaskDescriptions] = useState<Record<string, string>>({});
-  const taskDescription = taskDescriptions[appendConsentJob ?? ''] ?? '';
-  const setTaskDescription = (value: string) => { if (appendConsentJob) setTaskDescriptions(prev => ({ ...prev, [appendConsentJob]: value })); };
   const replacementSelection = replacementSelections[replacement?.jobId ?? ''] ?? {
     removedFoodIds: replacement?.policy.defaultRemovedIds ?? [],
     selectedIndices: replacement?.foods?.map((_, i) => i) ?? [],
@@ -138,10 +132,10 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     catch (error) { setActionError(error instanceof Error ? error.message : '确认失败，请重试'); }
     finally { actionLock.current = false; setBusy(false); }
   };
-  const appendDisabled = busy || running || processing || !!changeBlock || !!appendConsentJob || missing || !onAppend || photoCount >= 5;
+  const appendDisabled = busy || running || processing || !!changeBlock || missing || !onAppend || photoCount >= 5;
   const startAppend = () => {
     if (changeBlock || photoCount >= 5) { setActionError(changeBlock ?? '每餐最多 5 张照片'); return; }
-    if (busy || running || processing || appendConsentJob || missing || !onAppend) return;
+    if (busy || running || processing || missing || !onAppend) return;
     setActionError(null); setAppendSource(true);
   };
   const resolveFoods = async (indices: number[]) => {
@@ -231,7 +225,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       : retake ? { icon: 'camera' as const, label: '重新拍摄', text: '重新拍摄', run: startRetake }
         : { icon: processing ? 'home' as const : 'check' as const, label: '完成记录', text: null, run: doComplete };
   if (detailLoading || detailError) return <View style={{ flex: 1, backgroundColor: colors.background, padding: 24, paddingTop: inset.top + 24, gap: 16 }}><PillButton label="返回上一页" onPress={onBack} />{detailLoading ? <ActivityIndicator accessibilityLabel="正在读取餐食详情" /> : <><Text accessibilityRole="alert" style={note}>{detailError}</Text><PillButton label="重新读取" onPress={() => onReloadDetail?.()} /></>}</View>;
-  const overlayOpen = !!(menu || original || confirm || editor || correctionVisible || appendSource || appendConsentJob);
+  const overlayOpen = !!(menu || original || confirm || editor || correctionVisible || appendSource);
   const header = <View testID="meal-header" style={[s.top, presentation === 'detail' && { paddingTop: inset.top + 12, paddingBottom: 20, marginBottom: 0, backgroundColor: colors.background }]}
     importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'}>
     <SurfaceIconButton icon="back" label="返回上一页" onPress={onBack} />
@@ -449,14 +443,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     </Sheet>
     <ConfirmDialog error={actionError} visible={confirm === 'photoOnly'} title="保留原食物？" busy={busy} cancelLabel="返回预览" confirmLabel="确认保留原食物"
       paragraphs={['食物和营养估算未更新。所有旧食物都会保留，不加入新食物。']} onCancel={() => setConfirm(null)} onConfirm={() => { void resolveReplacement(true, true); }} />
-    <ConfirmDialog visible={!!appendConsentJob} title="识别添加的照片？" busy={busy} cancelLabel="只保存照片" confirmLabel="同意并识别"
-      input={<TextInput value={taskDescription} onChangeText={setTaskDescription} maxLength={1000} placeholder="本次说明（可选，不沿用整餐说明）" accessibilityLabel="本次照片说明" style={[s.descriptionInput, { color: colors.ink, borderColor: colors.rule }]} />}
-      onCancel={() => onDismissAppendConsent?.()} onConfirm={() => {
-        if (!appendConsentJob || !onAuthorizeAppend || actionLock.current) return;
-        actionLock.current = true; setBusy(true); setActionError(null);
-        void onAuthorizeAppend(appendConsentJob, taskDescription).catch(error => { onDismissAppendConsent?.(); setActionError(error instanceof Error ? error.message : '授权失败，请重试'); })
-          .finally(() => { actionLock.current = false; setBusy(false); });
-      }} paragraphs={['只发送新添加的照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。', '取消授权只保存照片，不会发送请求。']} />
     <Modal visible={original} animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setOriginal(false)}>
       <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: inset.top, paddingBottom: inset.bottom }}>
         <View style={{ paddingHorizontal: 20 }}><SurfaceIconButton icon="close" label="关闭完整照片" onPress={() => setOriginal(false)} /></View>

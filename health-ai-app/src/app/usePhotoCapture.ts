@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import type { AppDeps } from '../application/deps.ts';
 import { appendMealPhoto } from '../application/appendMealPhoto.ts';
@@ -24,7 +24,7 @@ type PhotoSelection = { photo: Pending; nav: NavState };
 
 export function usePhotoCapture({
   deps, nav, navRef, dispatch, push, refresh, refreshRecordsAfterMealChange, bumpDetailEpoch,
-  runQueue, keyState, recordsDate, minSelectableDate, photoConsentRef, clearConsent, lifetime,
+  runQueue, keyState, recordsDate, minSelectableDate, lifetime,
 }: Pick<ReturnType<typeof useNavigation>, 'nav' | 'navRef' | 'dispatch' | 'push'> & {
   deps: AppDeps | null;
   refresh: ReturnType<typeof useLocalSnapshot>['refresh'];
@@ -34,8 +34,6 @@ export function usePhotoCapture({
   keyState: KeyState;
   recordsDate: string | null;
   minSelectableDate: (day: string) => string;
-  photoConsentRef: RefObject<{ mealId: string } | null>;
-  clearConsent: () => void;
   lifetime: ReturnType<typeof useLocalSnapshot>['lifetime'];
 }) {
   const append = useMemo(() => deps ? createMealAppend({
@@ -139,7 +137,6 @@ export function usePhotoCapture({
           // 餐次没能沿用时保留旧记录，不让这一餐从原餐次消失。
           try { if (placed && first.created && await editing.canDiscardForRetake(retaken)) await deleteMeal(deps, retaken); }
           catch { logger.warn('meal.retake_discard_failed', {}); }
-          if (isLive() && photoConsentRef.current?.mealId === retaken) clearConsent();
         }
         if (isLive() && isCurrentRoute()) {
           if (selected.retakeOf) dispatch({ type: 'closeMeal', mealId: selected.retakeOf });
@@ -177,7 +174,7 @@ export function usePhotoCapture({
       if (isLive()) setSubmitting(false);
     }
   }, [deps, append, editing, isCurrentRoute, pending, nav, lifetime, setCameraSession, setPending, refresh, refreshRecordsAfterMealChange,
-    bumpDetailEpoch, runQueue, photoConsentRef, clearConsent, dispatch, recordsDate]);
+    bumpDetailEpoch, runQueue, dispatch, recordsDate]);
 
   const reviewPhoto = useCallback((next: Pending) => {
     setPending(next);

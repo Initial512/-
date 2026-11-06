@@ -375,16 +375,12 @@ test('queue reads current options and refreshes even a records route when Key is
   expect(refreshRecords).not.toHaveBeenCalled();
 });
 
-test('switching meal details clears old consent and discards a late read error', async () => {
+test('switching meal details discards a late read error', async () => {
   let rejectOld!: (error: Error) => void;
   jest.spyOn(mealRepository, 'findMealRecord').mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectOld = reject; }));
   const view = await renderHook((mealId: string) => useMealDetail(env.deps, mealId), { initialProps: 'old-meal' });
-  await act(() => view.result.current.consent.set({ mealId: 'old-meal', jobId: 'old-job' }));
-  expect(view.result.current.consent.ref.current?.jobId).toBe('old-job');
   await view.rerender('new-meal');
   await waitFor(() => expect(view.result.current.detail?.mealId).toBe('new-meal'));
-  expect(view.result.current.consent.value).toBeNull();
-  expect(view.result.current.consent.ref.current).toBeNull();
   await act(() => rejectOld(new Error('old meal read failed')));
   expect(view.result.current.detailError).toBeNull();
   expect(view.result.current.detail?.mealId).toBe('new-meal');

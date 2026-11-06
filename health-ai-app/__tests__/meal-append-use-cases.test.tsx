@@ -109,6 +109,26 @@ test('authorizeRetryJob 没有 Key 实例时抛原有错误', async () => {
   await expect(useCase().authorizeRetryJob({ jobId })).rejects.toThrow('请先重新测试 Key');
 });
 
+test('确认等待 Key 期间切换餐食不会授权旧任务', async () => {
+  const instance = await verifiedInstance();
+  const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'retry-stale' });
+  const jobId = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [mealId]))!.id;
+  let release!: (value: string) => void;
+  let started!: () => void;
+  const entered = new Promise<void>(resolve => { started = resolve; });
+  const key = new Promise<string>(resolve => { release = resolve; });
+  const editing = createMealAppend({ db: env.deps.db, now: env.deps.now, newId: env.deps.newId,
+    verifiedKeyInstance: () => { started(); return key; } });
+  let current = true;
+  const result = editing.authorizeRetryJob({ jobId, assertCurrent: () => { if (!current) throw new Error('餐食已切换'); } });
+  await entered;
+  current = false;
+  release(instance);
+  await expect(result).rejects.toThrow('餐食已切换');
+  expect(await consentOf(jobId)).toBeNull();
+  expect(env.calls).toHaveLength(0);
+});
+
 test('Key 暂停时授权照常完成，但队列不领取发送', async () => {
   await verifiedInstance();
   const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'retry-paused' });

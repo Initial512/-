@@ -19,7 +19,7 @@ interface MealRouteProps {
   today: string | null;
   nav: Pick<ReturnType<typeof useNavigation>, 'navRef' | 'dispatch' | 'push' | 'pop'>;
   session: Pick<ReturnType<typeof useLocalSnapshot>, 'data' | 'refresh' | 'metadataRefreshFailed'>;
-  detail: Pick<ReturnType<typeof useMealDetail>, 'detail' | 'setDetail' | 'detailError' | 'detailWarning' | 'setDetailAttempt' | 'bumpDetailEpoch' | 'consent'>;
+  detail: Pick<ReturnType<typeof useMealDetail>, 'detail' | 'setDetail' | 'detailError' | 'detailWarning' | 'setDetailAttempt' | 'bumpDetailEpoch'>;
   queue: Pick<ReturnType<typeof useJobQueue>, 'running' | 'runQueue'>;
   photo: ReturnType<typeof usePhotoCapture>;
   refreshRecordsAfterMealChange: () => Promise<void>;
@@ -30,8 +30,7 @@ export function MealRoute({ deps, route, today, nav, session, detail: mealDetail
   refreshRecordsAfterMealChange, minSelectableDate }: MealRouteProps) {
   const { navRef, dispatch, push, pop } = nav;
   const { data: { dashboard, keyState, homeRecordDates }, refresh, metadataRefreshFailed } = session;
-  const { detail, setDetail, detailError, detailWarning, setDetailAttempt, bumpDetailEpoch,
-    consent: { value: photoConsent, ref: photoConsentRef, clear: clearConsent } } = mealDetail;
+  const { detail, setDetail, detailError, detailWarning, setDetailAttempt, bumpDetailEpoch } = mealDetail;
   const { running, runQueue } = queue;
   const { state: { resultMealId }, actions: photoActions } = photo;
   const { pick } = photoActions;
@@ -51,15 +50,7 @@ export function MealRoute({ deps, route, today, nav, session, detail: mealDetail
       await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
       bumpDetailEpoch();
     }} onAppend={(source) => { void pick(source, 'home', false, route.mealId); }}
-    appendConsentJob={photoConsent?.mealId === route.mealId ? photoConsent.jobId : null} onDismissAppendConsent={() => clearConsent()}
-    onAuthorizeAppend={async (jobId, description) => {
-      await append.authorizeAppendJob({ mealId: route.mealId, jobId, description,
-        assertCurrent: () => {
-          const current = currentRoute(navRef.current);
-          if (current.name !== 'meal' || current.mealId !== route.mealId || photoConsentRef.current?.mealId !== current.mealId || photoConsentRef.current.jobId !== jobId) throw new Error('餐食已切换，请回到对应餐食重新确认。');
-        } });
-      clearConsent(); await refresh(deps); void runQueue(deps, 'manual');
-    }} presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} refreshingError={dashboard.kind === 'error'}
+    presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} refreshingError={dashboard.kind === 'error'}
     hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
     photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
     edit={today ? {
@@ -82,14 +73,18 @@ export function MealRoute({ deps, route, today, nav, session, detail: mealDetail
     }}
     onAiKey={() => push({ name: 'aiKey' })} onRetake={() => photoActions.retake(route.mealId)}
     onConfirmDelete={async () => {
-      try { await deleteMeal(deps, route.mealId); clearConsent(); dispatch({ type: 'closeMeal', mealId: route.mealId }); await refresh(deps); return true; }
+      try { await deleteMeal(deps, route.mealId); dispatch({ type: 'closeMeal', mealId: route.mealId }); await refresh(deps); return true; }
       catch { await refresh(deps); return false; }
     }}
     onRetry={async () => {
       const record = d?.record;
       const jobId = d?.replacement?.jobId ?? record?.job_id;
       if (!jobId || running) return;
-      const requeued = await append.authorizeRetryJob({ jobId });
+      const assertCurrent = () => {
+        if (currentRoute(navRef.current) !== route) throw new Error('餐食已切换，请回到对应餐食重新确认。');
+      };
+      assertCurrent();
+      const requeued = await append.authorizeRetryJob({ jobId, assertCurrent });
       await refresh(deps);
       if (requeued) void runQueue(deps, 'manual');
     }}

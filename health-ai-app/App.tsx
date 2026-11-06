@@ -67,7 +67,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     recordDates: [...homeRecordDates, ...recordsData.dates], today: day, tzOffsetMin: deps?.tzOffsetMin() ?? 0 });
 
   const detail = useMealDetail(deps, route.name === 'meal' ? route.mealId : null);
-  const { bumpDetailEpoch, consent: { ref: photoConsentRef, clear: clearConsent } } = detail;
+  const { bumpDetailEpoch } = detail;
   const queue = useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDetailEpoch });
   const { runQueue, running } = queue;
 
@@ -87,7 +87,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
 
   const photo = usePhotoCapture({
     deps, nav, navRef, dispatch, push, refresh, refreshRecordsAfterMealChange, bumpDetailEpoch,
-    runQueue, keyState, recordsDate, minSelectableDate, photoConsentRef, clearConsent, lifetime,
+    runQueue, keyState, recordsDate, minSelectableDate, lifetime,
   });
   if (initError || !deps || !ready) return <StartupFallback initError={initError} onRetry={retryInit} />;
 

@@ -1,9 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AppDeps } from '../application/deps.ts';
 import { createMealDetailReader, type MealDetailView } from '../application/mealDetail.ts';
 import type { Detail } from './appTypes.ts';
-
-type PhotoConsent = { jobId: string; mealId: string };
 
 /** 视图里多出的 degraded 只用于映射警告文案，不进入界面状态。 */
 function toDetail(view: MealDetailView): Detail {
@@ -16,9 +14,6 @@ export function useMealDetail(deps: AppDeps | null, detailId: string | null) {
   // 心跳不再推动它，避免详情页每 30s（识别中每 2s）重查 6~7 次数据库。
   const [detailEpoch, setDetailEpoch] = useState(0);
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [photoConsent, updatePhotoConsent] = useState<PhotoConsent | null>(null);
-  const photoConsentRef = useRef<PhotoConsent | null>(null);
-  const setPhotoConsent = useCallback((value: PhotoConsent | null) => { photoConsentRef.current = value; updatePhotoConsent(value); }, []);
   const [detailError, setDetailError] = useState<{ mealId: string; message: string } | null>(null);
   const [detailWarning, setDetailWarning] = useState<string | null>(null);
   const [detailAttempt, setDetailAttempt] = useState(0);
@@ -27,12 +22,6 @@ export function useMealDetail(deps: AppDeps | null, detailId: string | null) {
   }) : null, [deps]);
 
   const bumpDetailEpoch = useCallback(() => setDetailEpoch((n) => n + 1), []);
-  const clearConsent = useCallback(() => setPhotoConsent(null), [setPhotoConsent]);
-
-  useEffect(() => {
-    // A consent belongs to the detail route's lifecycle, including hardware back.
-    if (photoConsentRef.current?.mealId !== detailId) setPhotoConsent(null);
-  }, [detailId, setPhotoConsent]);
   useEffect(() => {
     if (!reader || !detailId) return;
     let active = true;
@@ -47,6 +36,5 @@ export function useMealDetail(deps: AppDeps | null, detailId: string | null) {
 
   return {
     detail, setDetail, detailError, detailWarning, detailAttempt, setDetailAttempt, detailEpoch, bumpDetailEpoch, detailId,
-    consent: { value: photoConsent, set: setPhotoConsent, ref: photoConsentRef, clear: clearConsent },
   };
 }

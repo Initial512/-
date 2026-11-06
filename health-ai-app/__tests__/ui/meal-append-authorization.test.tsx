@@ -46,42 +46,30 @@ beforeEach(async () => {
 afterEach(() => env.cleanup());
 
 const consentOf = (jobId: string) => env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM job_cost_consents WHERE job_id=?', [jobId]);
-const descriptionOf = async (jobId: string) => {
-  const raw = (await env.deps.db.getFirstAsync<{ result_json: string | null }>('SELECT result_json FROM ai_jobs WHERE id=?', [jobId]))?.result_json;
-  return raw ? JSON.parse(raw).task_description ?? null : null;
-};
 
 async function openMeal(id: string) {
   await act(async () => home().onOpenMeal(id));
   await waitFor(() => expect(detail().record?.meal_id).toBe(id));
 }
 
-async function expectNoSideEffects(run: () => Promise<void>) {
-  jest.mocked(runPendingJobs).mockClear();
-  let error: unknown;
-  await act(async () => { try { await run(); } catch (caught) { error = caught; } });
-  expect((error as Error).message).toMatch(/餐食已切换，请回到对应餐食重新确认。/);
-  expect(await consentOf(appendJob)).toBeNull();
-  expect(await descriptionOf(appendJob)).toBeNull();
-  expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
-}
-
-test('切换到另一餐后，旧餐的追加授权被路由守卫拒绝且无副作用', async () => {
+test('切换到另一餐后，旧详情的确认回调不能授权或调度队列', async () => {
   await render(<App />);
   await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
   await openMeal(mealA);
-  const stale = detail();
+  const stale = detail().onRetry;
   await openMeal(mealB);
-
-  await expectNoSideEffects(() => stale.onAuthorizeAppend!(appendJob, '少油'));
+  jest.mocked(runPendingJobs).mockClear();
+  await expect(stale()).rejects.toThrow('餐食已切换');
+  expect(await consentOf(appendJob)).toBeNull();
+  expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
+  expect(env.calls).toHaveLength(0);
 });
 
-test('未写入 consent 时，同餐追加授权同样被守卫拒绝且无副作用', async () => {
-  // 既有缺口：consent ref 在当前生产代码中没有任何写入路径（见 B3-3b 报告「剩余风险」），
-  // 因此 onAuthorizeAppend 的首次 assertCurrent 必然拒绝，成功路径只能在用例层覆盖。
+test('当前餐食的确认回调授权待处理任务', async () => {
   await render(<App />);
   await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
   await openMeal(mealA);
-
-  await expectNoSideEffects(() => detail().onAuthorizeAppend!(appendJob, '少油'));
+  await act(async () => { await detail().onRetry(); });
+  expect(await consentOf(appendJob)).toMatchObject({ state: 'granted' });
+  expect(env.calls).toHaveLength(0);
 });

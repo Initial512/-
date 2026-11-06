@@ -48,7 +48,6 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
   const { planning, homeRecordDates, dashboard, keyState, failedCount, meals, mealCount } = data;
   const { date: homeDate, setCalendar: setHomeCalendar } = home;
   const { refreshAll: refreshRecordsAll, mealChanged: refreshRecordsAfterMealChange } = recordsData;
-  const { ref: photoConsentRef, clear: clearConsent } = detail.consent;
   const { runQueue, running, lastRun, jsonMode, setJsonMode, timeoutSec, setTimeoutSec, cancelRun } = queue;
   const { state: { pending, submitting, submitMsg }, actions: { pick, save } } = photo;
 
@@ -91,7 +90,6 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
           settled.forEach((result, index) => {
             const id = ids[index]!;
             if (result.status === 'rejected') { failed.push(id); return; }
-            if (photoConsentRef.current?.mealId === id) clearConsent();
             dispatch({ type: 'closeMeal', mealId: id });
           });
           if (failed.length) logger.warn('meal.batch_delete_partial', { failed: failed.length, total: ids.length });

@@ -299,16 +299,17 @@ test('pending candidates start unchecked, confirm only selected items, discard p
   await waitFor(() => expect(onResolveAppend).toHaveBeenCalledWith('pending', []));
 });
 
-test('append consent copy sends only new photo; cancel only dismisses and confirms exact new job', async () => {
-  const onAuthorizeAppend = jest.fn(async (_id: string, _description?: string) => {});
-  const onDismissAppendConsent = jest.fn();
-  await render(<Providers><MealResultScreen {...props({ appendConsentJob: 'new-job', onAuthorizeAppend, onDismissAppendConsent })} /></Providers>);
+test('pending append consent: cancel does not retry; confirm invokes retry', async () => {
+  const onRetry = jest.fn(async () => {});
+  const pending = { ...record, job_state: 'queued' as const, consent_state: null, idempotency_key: 'append_photo:v1:test' };
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', record: pending, onRetry })} /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '确认费用并识别' }));
   expect(screen.getByText(/只发送新添加的照片给 DeepSeek/)).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: '只保存照片' }));
-  expect(onDismissAppendConsent).toHaveBeenCalledTimes(1);
-  expect(onAuthorizeAppend).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button', { name: '同意并识别' }));
-  await waitFor(() => expect(onAuthorizeAppend).toHaveBeenCalledWith('new-job', ''));
+  await fireEvent.press(screen.getByRole('button', { name: '暂不重试' }));
+  expect(onRetry).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: '确认费用并识别' }));
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
+  await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(1));
 });
 
 test.each([1, 2])('detail menu has only date, type and delete with %s photos', async photoCount => {
@@ -401,13 +402,11 @@ test('correction old/new checkboxes show delta; empty selection waits for explic
   await waitFor(() => expect(onResolveReplace).toHaveBeenCalledWith(true, { removedFoodIds: [], selectedIndices: [], confirmPhotoOnly: true }));
 });
 
-test('append fee dialog accepts optional hint for only this task', async () => {
-  const onAuthorizeAppend = jest.fn(async (_id: string, _hint?: string) => {});
-  await render(<Providers><MealResultScreen {...props({ appendConsentJob: 'new-hint', onAuthorizeAppend })} /></Providers>);
-  expect(screen.getByText('识别添加的照片？')).toBeTruthy();
-  await fireEvent.changeText(screen.getByLabelText('本次照片说明'), '这一张是鸡蛋');
-  await fireEvent.press(screen.getByRole('button', { name: '同意并识别' }));
-  await waitFor(() => expect(onAuthorizeAppend).toHaveBeenCalledWith('new-hint', '这一张是鸡蛋'));
+test('pending append confirmation describes only the new photo', async () => {
+  const pending = { ...record, job_state: 'queued' as const, consent_state: null, idempotency_key: 'append_photo:v1:test' };
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', record: pending })} /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '确认费用并识别' }));
+  expect(screen.getByText(/只发送新添加的照片给 DeepSeek/)).toBeTruthy();
 });
 
 test('initial detail read has loading feedback, errors retry, auxiliary failure preserves meal', async () => {
@@ -425,15 +424,13 @@ test('initial detail read has loading feedback, errors retry, auxiliary failure 
   expect(screen.getByText('估算热量')).toBeTruthy();
 });
 
-test('authorization failure dismisses consent and exposes reason', async () => {
-  const onDismissAppendConsent = jest.fn();
-  const onAuthorizeAppend = jest.fn(async () => { throw new Error('任务不属于当前餐食，未授权。'); });
-  const view = await render(<Providers><MealResultScreen {...props({ appendConsentJob: 'invalid', onDismissAppendConsent, onAuthorizeAppend })} /></Providers>);
-  await fireEvent.press(screen.getByRole('button', { name: '同意并识别' }));
-  await waitFor(() => expect(onDismissAppendConsent).toHaveBeenCalledTimes(1));
-  // 和 App 一样：关闭授权框后 appendConsentJob 清空，底层内容重新可被读屏访问。
-  await view.rerender(<Providers><MealResultScreen {...props({ appendConsentJob: null, onDismissAppendConsent, onAuthorizeAppend })} /></Providers>);
-  expect(screen.getByRole('alert')).toHaveTextContent('任务不属于当前餐食，未授权。');
+test('pending consent authorization failure remains visible for retry', async () => {
+  const pending = { ...record, job_state: 'queued' as const, consent_state: null };
+  const onRetry = jest.fn(async () => { throw new Error('failed'); });
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', record: pending, onRetry })} /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '确认费用并识别' }));
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('暂时无法重新排队，请稍后重试。'));
 });
 
 test('retry failure is visible inside confirmation and allows another attempt', async () => {
