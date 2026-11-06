@@ -106,12 +106,14 @@ test('picker 异常交给原入口错误处理；在途期间不允许再次打�
 test('来源选择不创建餐食、不调用AI；预览保存、费用授权与原有导入时间规则仍保留', () => {
   const flow=read('src/features/meals/photoSourceFlow.ts');
   assert.doesNotMatch(flow,/submitPhoto|runPendingJobs|DeepSeekChat|createMealWithPhotoAndJob|recognizeWithConsent/);
-  const app=read('App.tsx');const pick=sourceSection(app,'  const pick =','  const save =','App.tsx pick handler');
+  const app=read('App.tsx');
+  const capture=read('src/app/usePhotoCapture.ts');
+  const pick=sourceSection(capture,'  const pick =','  const capture =','usePhotoCapture pick handler');
   assert.doesNotMatch(pick,/submitPhoto\(|runQueue\(|authorizeJobs\(/);
-  assert.match(pick,/exif: false/);assert.match(app,/capturedAtUtc: null/);assert.match(app,/setPending\(next\)/);
+  assert.match(pick,/exif: false/);assert.match(capture,/capturedAtUtc: null/);assert.match(capture,/setPending\(next\)/);
   assert.match(app,/onPickSource=\{\(source\) => pick\(source, route.name === 'records' \? 'records' : 'home'\)\}/);
   assert.match(app,/onLibrary=\{\(\) => \{ void pick\('library', 'records', true\)/);
-  assert.match(app,/recognizeWithConsent: recognize \? true : undefined/);
+  assert.match(capture,/recognizeWithConsent: recognize \? true : undefined/);
   const draft=read('src/features/meals/MealCameraScreen.tsx');
   assert.match(draft,/同意并识别/);assert.match(draft,/label="取消"/);assert.doesNotMatch(draft,/仅保存到本机|同意费用并保存识别/);assert.match(draft,/可能是导入时间/);
 });

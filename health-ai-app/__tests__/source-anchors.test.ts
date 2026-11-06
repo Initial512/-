@@ -11,7 +11,7 @@ test('source-section guards reject missing anchors and fail on in-memory forbidd
   assert.throws(() => sourceSection('const save = () => {}; const pick = () => {}', 'const pick', 'const save', 'pick'), /end anchor not found/);
 
   const app = read('App.tsx');
-  const pick = sourceSection(app, '  const pick =', '  const save =', 'pick reverse probe');
+  const pick = sourceSection(read('src/app/usePhotoCapture.ts'), '  const pick =', '  const capture =', 'pick reverse probe');
   const mutatedPick = pick.replace('const result = await selectPhotoSource', "runQueue(deps, 'submitted'); const result = await selectPhotoSource");
   assert.notEqual(mutatedPick, pick, 'reverse probe must inject into the real pick section');
   assert.throws(() => assert.doesNotMatch(mutatedPick, /submitPhoto\(|runQueue\(|authorizeJobs\(/));

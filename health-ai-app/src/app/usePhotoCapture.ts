@@ -1,0 +1,294 @@
+import * as ImagePicker from 'expo-image-picker';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { Alert } from 'react-native';
+import type { AppDeps } from '../application/deps.ts';
+import { appendMealPhoto } from '../application/appendMealPhoto.ts';
+import { deleteMeal } from '../application/keyAndMaintenance.ts';
+import { withKeyGate } from '../application/keyGate.ts';
+import { submitPhoto } from '../application/submitPhoto.ts';
+import { computeStatisticsDate } from '../domain/time/statisticsDate.ts';
+import { photoReviewMode } from '../features/meals/cameraPolicy.ts';
+import type { CameraAsset, CameraStage } from '../features/meals/MealCameraScreen.tsx';
+import { selectPhotoSource, type PhotoSource } from '../features/meals/photoSourceFlow.ts';
+import { backfillCapturedAt, clampBackfillDate, retakeLabel, retakePlacement } from '../features/records/albumBackfill.ts';
+import { logger } from '../infrastructure/logging/logger.ts';
+import { authorizeJobs, canDiscardForRetake, findMealRecord, getKeyPauseReason, setMealType } from '../infrastructure/persistence/mealRepository.ts';
+import type { KeyState, Pending } from './appTypes.ts';
+import type { NavState } from './navigation/stack.ts';
+import type { useJobQueue } from './useJobQueue.ts';
+import type { useLocalSnapshot } from './useLocalSnapshot.ts';
+import type { useNavigation } from './useNavigation.ts';
+
+type CameraSession = { from: Pending['from']; origin: NavState };
+type PhotoSelection = { photo: Pending; nav: NavState };
+
+export function usePhotoCapture({
+  deps, nav, navRef, dispatch, push, refresh, refreshRecordsAfterMealChange, bumpDetailEpoch,
+  runQueue, keyState, recordsDate, minSelectableDate, photoConsentRef, clearConsent, lifetime,
+}: Pick<ReturnType<typeof useNavigation>, 'nav' | 'navRef' | 'dispatch' | 'push'> & {
+  deps: AppDeps | null;
+  refresh: ReturnType<typeof useLocalSnapshot>['refresh'];
+  refreshRecordsAfterMealChange: () => Promise<void>;
+  bumpDetailEpoch: () => void;
+  runQueue: ReturnType<typeof useJobQueue>['runQueue'];
+  keyState: KeyState;
+  recordsDate: string | null;
+  minSelectableDate: (day: string) => string;
+  photoConsentRef: RefObject<{ mealId: string } | null>;
+  clearConsent: () => void;
+  lifetime: ReturnType<typeof useLocalSnapshot>['lifetime'];
+}) {
+  const [resultMealId, setResultMealId] = useState<string | null>(null);
+  const [albumBackfill, updateAlbumBackfill] = useState<PhotoSelection | null>(null);
+  const backfillRef = useRef<PhotoSelection | null>(null);
+  const [pending, updatePending] = useState<Pending | null>(null);
+  const pendingRef = useRef<PhotoSelection | null>(null);
+  const [retakeTo, setRetakeTo] = useState<{ mealId: string; label: string } | null>(null);
+  const retakeTarget = pending?.retakeOf;
+  const cameraRetakeOf = useRef<string | undefined>(undefined);
+  const cameraMealId = useRef<string | undefined>(undefined);
+  const [cameraSession, updateCameraSession] = useState<CameraSession | null>(null);
+  const cameraSessionRef = useRef<CameraSession | null>(null);
+  const [cameraPhoto, setCameraPhoto] = useState<string | null>(null);
+  const [cameraSource, setCameraSource] = useState<PhotoSource>('camera');
+  const [cameraStage, setCameraStage] = useState<CameraStage>('capture');
+  const submissionLock = useRef(false);
+  const pickerLock = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitMsg, setSubmitMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!retakeTarget || !deps) return;
+    let live = true;
+    void findMealRecord(deps.db, retakeTarget).then((old) => {
+      if (live && old) setRetakeTo({ mealId: retakeTarget, label: retakeLabel(old, deps.tzOffsetMin()) });
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [retakeTarget, deps]);
+
+  const isCurrentRoute = useCallback(() => lifetime.current.alive && navRef.current === nav, [lifetime, navRef, nav]);
+  const setPending = useCallback((photo: Pending | null) => {
+    pendingRef.current = photo ? { photo, nav } : null;
+    updatePending(photo);
+  }, [nav]);
+  const setAlbumBackfill = useCallback((selection: PhotoSelection | null) => {
+    backfillRef.current = selection;
+    updateAlbumBackfill(selection);
+  }, []);
+  const setCameraSession = useCallback((session: CameraSession | null) => {
+    cameraSessionRef.current = session;
+    updateCameraSession(session);
+  }, []);
+
+  const save = useCallback(async (times = 1, recognize = false, selected = pending, noKey = false) => {
+    if (!deps || !isCurrentRoute() || !selected || pendingRef.current?.photo !== selected
+      || pendingRef.current.nav !== nav || submissionLock.current) return;
+    const generation = lifetime.current.lifecycle;
+    const isLive = () => lifetime.current.alive && lifetime.current.lifecycle === generation;
+    submissionLock.current = true;
+    setSubmitting(true);
+    setSubmitMsg(null);
+    if (selected.from !== 'internal') setCameraStage('saving');
+    let presentsResult = false;
+    try {
+      if (selected.mealId) {
+        const result = await appendMealPhoto(deps, { ...selected.input, mealId: selected.mealId });
+        if (isLive()) {
+          setCameraSession(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined;
+          setResultMealId(null);
+        }
+        // 加照片后直接识别，不再弹「识别添加的照片？」。Key 不可用时只保存照片，详情页仍有「确认费用并识别」。
+        let queued = false;
+        if (result.created) {
+          try {
+            queued = await withKeyGate(async () => {
+              const instance = await deps.keys.verifiedInstance();
+              if (!instance || await getKeyPauseReason(deps.db)) return false;
+              return await authorizeJobs(deps.db, [result.jobId], instance, deps.now(), 'manual') > 0;
+            });
+          } catch { logger.warn('append.auto_authorize_failed', {}); }
+        }
+        if (isLive()) {
+          await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
+          if (isLive()) {
+            bumpDetailEpoch();
+            if (queued) void runQueue(deps, 'manual');
+          }
+        }
+        return;
+      }
+      // 重新拍摄：新记录沿用被替代记录的统计日和餐次（含补记到历史日期的记录），与相册补记一样通过 capturedAtUtc 写入。
+      const retakeOld = selected.retakeOf ? await findMealRecord(deps.db, selected.retakeOf) : null;
+      const placement = retakeOld ? retakePlacement(retakeOld, deps.tzOffsetMin()) : null;
+      const input = placement ? { ...selected.input, capturedAtUtc: placement.capturedAtUtc } : selected.input;
+      const results = await Promise.all(Array.from({ length: times }, () => submitPhoto(deps, { ...input, recognizeWithConsent: recognize ? true : undefined })));
+      if (isLive() && results.some((result) => result.created)) void refreshRecordsAfterMealChange();
+      const first = results[0];
+      if (selected.from === 'internal') {
+        if (isLive() && isCurrentRoute()) setSubmitMsg(`提交 ${times} 次 → 新建 ${results.filter((r) => r.created).length} 条，其余判为重复`);
+      } else if (first?.mealId) {
+        if (selected.retakeOf) {
+          // 新照片已按正常流程建成新记录，再用普通删除（软删除）移除被重拍的未识别记录。
+          const retaken = selected.retakeOf;
+          if (isLive()) cameraRetakeOf.current = undefined;
+          let placed = true;
+          if (first.created && placement?.mealType) {
+            try { await setMealType(deps.db, first.mealId, placement.mealType, deps.now()); }
+            catch { placed = false; logger.warn('meal.retake_slot_failed', {}); }
+          }
+          // 餐次没能沿用时保留旧记录，不让这一餐从原餐次消失。
+          try { if (placed && first.created && await canDiscardForRetake(deps.db, retaken)) await deleteMeal(deps, retaken); }
+          catch { logger.warn('meal.retake_discard_failed', {}); }
+          if (isLive() && photoConsentRef.current?.mealId === retaken) clearConsent();
+        }
+        if (isLive() && isCurrentRoute()) {
+          if (selected.retakeOf) dispatch({ type: 'closeMeal', mealId: selected.retakeOf });
+          presentsResult = true;
+          setResultMealId(first.mealId);
+          if (selected.from === 'records' && placement) {
+            // 重拍的记录留在原日期，饮食页停在那一天。
+            dispatch({ type: 'replaceTop', route: { name: 'records', date: computeStatisticsDate(placement.capturedAtUtc, deps.tzOffsetMin()) } });
+          } else if (selected.from === 'records' && selected.source === 'camera') {
+            const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
+            dispatch({ type: 'replaceTop', route: { name: 'records', date: currentDay } });
+            if (recordsDate && recordsDate !== currentDay) Alert.alert('已记录到今天', '拍照餐食按当前时间记录，饮食页已切换到今天。');
+          }
+          dispatch({ type: 'openSavedMeal', mealId: first.mealId, from: selected.from === 'records' ? 'records' : 'camera' });
+        }
+      }
+      if (!isLive()) return;
+      setPending(null);
+      // 识别路径不在这里刷新：runQueue 收尾会刷新一次，回到首页时 route 监听也会刷新，两次快照是重复的。
+      if (recognize) { setCameraStage('recognizing'); await runQueue(deps, 'submitted'); }
+      else await refresh(deps);
+      if (!isLive()) return;
+      if (noKey && presentsResult) setCameraStage('saved_no_key');
+      else if (selected.from !== 'internal') { setCameraSession(null); setCameraPhoto(null); }
+    } catch (error) {
+      if (!isLive()) return;
+      if (!isCurrentRoute()) {
+        setCameraSession(null); setCameraPhoto(null); setPending(null);
+        return;
+      }
+      setSubmitMsg(selected.mealId && error instanceof Error ? error.message : '保存失败，照片没有留下，请重试。');
+      if (selected.from !== 'internal') setCameraStage('review');
+    } finally {
+      submissionLock.current = false;
+      if (isLive()) setSubmitting(false);
+    }
+  }, [deps, isCurrentRoute, pending, nav, lifetime, setCameraSession, setPending, refresh, refreshRecordsAfterMealChange,
+    bumpDetailEpoch, runQueue, photoConsentRef, clearConsent, dispatch, recordsDate]);
+
+  const reviewPhoto = useCallback((next: Pending) => {
+    setPending(next);
+    if (next.from === 'internal') return;
+    setCameraSession({ from: next.from, origin: nav });
+    setCameraPhoto(next.input.sourceUri); setCameraSource(next.source); setCameraStage('review');
+    if (next.mealId) { void save(1, false, next); return; }
+    // 保留发起拍照或选图时的费用分支，选图返回时不能因较新的 Key 状态升级为识别。
+    const mode = photoReviewMode(keyState.hasKey, keyState.kind === 'verified' && !keyState.pauseReason);
+    if (mode === 'save_first') void save(1, false, next, true);
+    else void save(1, mode === 'consent', next);
+  }, [setPending, setCameraSession, nav, save, keyState]);
+
+  const acceptPhoto = useCallback((asset: CameraAsset, source: PhotoSource, from: Pending['from'], backfill = false) => {
+    if (!deps || !isCurrentRoute() || submissionLock.current) return;
+    const next: Pending = { source, from, mealId: cameraMealId.current, retakeOf: cameraRetakeOf.current,
+      input: { clientOpId: deps.newId(), sourceUri: asset.uri, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, capturedAtUtc: null } };
+    if (!next.mealId && backfill && from === 'records' && source === 'library') {
+      setAlbumBackfill({ photo: next, nav });
+      return;
+    }
+    reviewPhoto(next);
+  }, [deps, isCurrentRoute, nav, reviewPhoto, setAlbumBackfill]);
+
+  const pick = useCallback(async (source: PhotoSource, from: Pending['from'], backfill = false, mealId?: string, retakeOf?: string) => {
+    if (!deps || !isCurrentRoute() || submissionLock.current || pickerLock.current) return;
+    cameraMealId.current = mealId;
+    cameraRetakeOf.current = retakeOf;
+    setSubmitMsg(null);
+    if (source === 'camera') {
+      setPending(null); setCameraPhoto(null); setCameraSource('camera'); setCameraStage('capture');
+      setCameraSession({ from, origin: nav });
+      return;
+    }
+    const session = cameraSessionRef.current;
+    const generation = lifetime.current.lifecycle;
+    const canUseResult = () => isCurrentRoute() && lifetime.current.lifecycle === generation && cameraSessionRef.current === session;
+    pickerLock.current = true;
+    try {
+      const result = await selectPhotoSource('library', {
+        requestCameraPermission: async () => true,
+        camera: async () => ({canceled: true, assets: null}),
+        library: () => ImagePicker.launchImageLibraryAsync({mediaTypes: ['images'], quality: 1, exif: false}),
+      });
+      if (!canUseResult()) return;
+      if (result.kind === 'selected') acceptPhoto(result.asset, source, from, backfill);
+      else if (!session) { cameraMealId.current = undefined; cameraRetakeOf.current = undefined; }
+    } catch {
+      if (!canUseResult()) return;
+      Alert.alert('打开相册失败', '请重试，或从拍照入口记录餐食。');
+      setSubmitMsg('打开相册失败，请重试。');
+      logger.warn('photo.pick_failed', {source});
+    } finally { pickerLock.current = false; }
+  }, [deps, isCurrentRoute, nav, lifetime, setPending, setCameraSession, acceptPhoto]);
+
+  const capture = useCallback((asset: CameraAsset) => {
+    if (!cameraSession || cameraSessionRef.current !== cameraSession || cameraSession.origin !== nav
+      || cameraStage !== 'capture' || pickerLock.current) return;
+    acceptPhoto(asset, 'camera', cameraSession.from);
+  }, [cameraSession, cameraStage, nav, acceptPhoto]);
+
+  const pickFromCamera = useCallback(() => {
+    if (cameraSession && cameraSessionRef.current === cameraSession && cameraSession.origin === nav) {
+      void pick('library', cameraSession.from, false, cameraMealId.current, cameraRetakeOf.current);
+    }
+  }, [cameraSession, nav, pick]);
+
+  const closeCamera = useCallback(() => {
+    if (!lifetime.current.alive || cameraSessionRef.current !== cameraSession || !cameraSession || submissionLock.current) return;
+    setCameraSession(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; cameraRetakeOf.current = undefined; setSubmitMsg(null);
+  }, [cameraSession, lifetime, setCameraSession, setPending]);
+  const cancelReview = useCallback(() => {
+    if (!isCurrentRoute() || !cameraSession || cameraSessionRef.current !== cameraSession || cameraSession.origin !== nav || submissionLock.current) return;
+    setPending(null); setCameraPhoto(null); setSubmitMsg(null); setCameraSource('camera'); setCameraStage('capture');
+  }, [isCurrentRoute, cameraSession, nav, setPending]);
+  const openAiKey = useCallback(() => {
+    if (!lifetime.current.alive || !cameraSession || cameraSessionRef.current !== cameraSession || submissionLock.current) return;
+    setCameraSession(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; cameraRetakeOf.current = undefined;
+    push({name:'aiKey'});
+  }, [lifetime, cameraSession, setCameraSession, setPending, push]);
+
+  const closeBackfill = useCallback(() => {
+    if (lifetime.current.alive && backfillRef.current === albumBackfill) setAlbumBackfill(null);
+  }, [albumBackfill, lifetime, setAlbumBackfill]);
+  const confirmBackfill = useCallback((date: string, slot: Parameters<typeof backfillCapturedAt>[1]) => {
+    if (!deps || !isCurrentRoute() || !albumBackfill || albumBackfill.nav !== nav
+      || backfillRef.current !== albumBackfill || submissionLock.current) return;
+    const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
+    const selectedDate = clampBackfillDate(date, minSelectableDate(currentDay), currentDay);
+    const photo = albumBackfill.photo;
+    const next = { ...photo, backfilledAt: `${selectedDate} ${slot}`, input: { ...photo.input, capturedAtUtc: backfillCapturedAt(selectedDate, slot, deps.tzOffsetMin()) } };
+    setAlbumBackfill(null);
+    reviewPhoto(next);
+  }, [deps, isCurrentRoute, nav, albumBackfill, minSelectableDate, setAlbumBackfill, reviewPhoto]);
+
+  const retake = useCallback((mealId: string) => {
+    const below = navRef.current.stack.at(-2)?.name;
+    void pick('camera', below === 'records' ? 'records' : 'home', false, undefined, mealId);
+  }, [navRef, pick]);
+  const clearResult = useCallback(() => {
+    if (isCurrentRoute()) setResultMealId(null);
+  }, [isCurrentRoute]);
+  const recognize = useCallback(() => { void save(1, true); }, [save]);
+  const saveLocal = useCallback(() => { void save(1, false); }, [save]);
+
+  return {
+    state: {
+      resultMealId, pending, albumBackfill: albumBackfill?.nav === nav ? albumBackfill.photo : null,
+      retakeTo: retakeTarget && retakeTo?.mealId === retakeTarget ? retakeTo.label : undefined,
+      cameraFrom: cameraSession?.from ?? null, cameraPhoto, cameraSource, cameraStage, submitting, submitMsg,
+    },
+    actions: { pick, save, capture, pickFromCamera, closeCamera, cancelReview, openAiKey, closeBackfill, confirmBackfill, retake, clearResult, recognize, saveLocal },
+  };
+}

@@ -38,7 +38,7 @@ test('底部轻提示条已移除：没有 Toast / Snackbar / ToastAndroid，也
   for (const f of sources) assert.doesNotMatch(code(f.text), /toast|snackbar/i, f.path);
   assert.ok(!sources.some(f => /premium\/(toast\.ts|ToastStack\.tsx)$/.test(f.path)), '提示条组件文件已删除');
   // Alert 只保留原有的两处（相册打开失败、拍照记到今天），不拿它顶替被删的提示条。
-  assert.equal((src('App.tsx').match(/Alert\.alert\(/g) ?? []).length, 2);
+  assert.equal((src('src/app/usePhotoCapture.ts').match(/Alert\.alert\(/g) ?? []).length, 2);
 });
 
 test('F-02：首页 dock 独立占位，不悬浮在内容上，不靠固定补白', () => {
@@ -56,15 +56,17 @@ test('返回栈：只有 App.tsx 注册系统返回键', () => {
 });
 
 test('费用确认和删除确认都用月白确认框，不用系统 Alert', () => {
-  for (const f of sources.filter(f => f.path !== 'App.tsx')) assert.doesNotMatch(f.text, /Alert\.alert\(/, f.path);
-  const app = src('App.tsx');
-  assert.deepEqual([...app.matchAll(/Alert\.alert\('([^']+)'/g)].map(m => m[1]), ['打开相册失败', '已记录到今天']);
+  const capturePath = 'src/app/usePhotoCapture.ts';
+  for (const f of sources.filter(f => f.path !== capturePath)) assert.doesNotMatch(f.text, /Alert\.alert\(/, f.path);
+  assert.deepEqual([...src(capturePath).matchAll(/Alert\.alert\('([^']+)', '([^']+)'\)/g)].map(m => [m[1], m[2]]).sort(),
+    [['已记录到今天', '拍照餐食按当前时间记录，饮食页已切换到今天。'], ['打开相册失败', '请重试，或从拍照入口记录餐食。']]);
   assert.match(src('src/features/me/AiKeyScreen.tsx'), /同意并测试/);
   assert.match(src('src/features/meals/MealResultScreen.tsx'), /已发给 DeepSeek 的请求仍可能执行并收费/);
 });
 
 test('Key：界面不直接保存 Key、不直接启动 key_saved 队列，必须走 keySetup 的确认流程', () => {
   assert.doesNotMatch(src('App.tsx'), /saveApiKey|'key_saved'/);
+  assert.doesNotMatch(src('src/app/usePhotoCapture.ts'), /keys\.save\(|saveApiKey|'key_saved'/);
   assert.doesNotMatch(src('src/features/me/AiKeyScreen.tsx'), /keys\.save\(|saveApiKey/);
   assert.match(src('src/features/me/AiKeyScreen.tsx'), /confirmKeySetup\(deps, dialog\.input, \{ agreed: true \}\)/);
 });
@@ -77,7 +79,7 @@ test('内部版隔离：调试功能不再用 __DEV__ 判断，危险操作在�
 });
 
 test('第一波不读 EXIF、增量迁移含授权与描述字段、产品里没有示例数据和占位符', () => {
-  assert.match(src('App.tsx'), /exif: false/);
+  assert.match(src('src/app/usePhotoCapture.ts'), /exif: false/);
   const migrations = src('src/infrastructure/persistence/migrations.ts');
   assert.equal((migrations.match(/version: \d+/g) ?? []).length, 8, '迁移追加至 v8');
   for (const f of sources) {

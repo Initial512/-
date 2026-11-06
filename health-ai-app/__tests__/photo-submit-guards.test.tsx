@@ -60,10 +60,11 @@ beforeEach(async () => {
 afterEach(() => env.cleanup());
 
 async function openAppCamera() {
-  await render(<App />);
+  const view = await render(<App />);
   await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
   await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
   await waitFor(() => expect(jest.mocked(MealCameraScreen)).toHaveBeenCalled());
+  return view;
 }
 
 function holdNextCompression() {
@@ -81,7 +82,7 @@ function holdNextCompression() {
   return { started, release: () => release(), calls: () => calls };
 }
 
-const tableCount = async (table: 'meals' | 'ai_jobs' | 'job_cost_consents') =>
+const tableCount = async (table: 'meals' | 'meal_photos' | 'ai_jobs' | 'job_cost_consents' | 'job_request_attempts') =>
   (await env.deps.db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`))!.n;
 
 test('rapid capture taps persist one meal and one queued job', async () => {
@@ -109,7 +110,8 @@ test('repeated recognize presses while a submission is in flight do not create a
   await act(async () => { camera().onCapture({ uri: sourcePhoto, width: 10, height: 10 }); });
   await held.started;
   await waitFor(() => expect(camera().stage).toBe('saving'));
-  await act(async () => { camera().onRecognize(); camera().onRecognize(); });
+  const recognize = camera().onRecognize;
+  await act(async () => { recognize(); recognize(); });
   expect(held.calls()).toBe(1);
   held.release();
 
@@ -118,6 +120,9 @@ test('repeated recognize presses while a submission is in flight do not create a
   expect(await tableCount('job_cost_consents')).toBe(1);
   expect(env.calls).toHaveLength(0);
   expect(jest.mocked(runPendingJobs)).toHaveBeenCalledWith(env.deps, expect.objectContaining({ trigger: 'submitted' }));
+  await act(() => { recognize(); });
+  expect(jest.mocked(runPendingJobs).mock.calls.filter(([, opts]) => opts?.trigger === 'submitted')).toHaveLength(1);
+  expect(await tableCount('meal_photos')).toBe(2);
 });
 
 test('canceling the photo review invokes no save or recognition callback and creates no job', async () => {
@@ -171,5 +176,161 @@ test('overlapping album picker taps open the system picker only once', async () 
   await act(async () => { await pickerPending; });
   expect(await tableCount('meals')).toBe(beforeMeals);
   expect(await tableCount('ai_jobs')).toBe(beforeJobs);
+  expect(env.calls).toHaveLength(0);
+});
+
+test('a requestable camera permission denied by the system never makes a photo submission', async () => {
+  mockCameraPermissionState = { granted: false, canAskAgain: true };
+  mockRequestCameraPermission.mockResolvedValueOnce({ granted: false, canAskAgain: false });
+  const onCapture = jest.fn();
+  const onRecognize = jest.fn();
+  await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen uri={null} stage="capture"
+    hasKey={false} verified={false} message={null} source="camera" onCapture={onCapture} onLibrary={jest.fn()} onClose={jest.fn()}
+    onCancelReview={jest.fn()} onRecognize={onRecognize} onSaveLocal={jest.fn()} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
+  await waitFor(() => expect(mockRequestCameraPermission).toHaveBeenCalledTimes(1));
+  expect(screen.getByText(/需要相机权限/)).toBeTruthy();
+  expect(onCapture).not.toHaveBeenCalled();
+  expect(onRecognize).not.toHaveBeenCalled();
+  expect(await tableCount('meals')).toBe(1);
+  expect(await tableCount('ai_jobs')).toBe(1);
+  expect(await tableCount('job_cost_consents')).toBe(0);
+});
+
+test('album cancellation releases the lock and keeps the open camera in capture mode', async () => {
+  const picker = jest.mocked(ImagePicker.launchImageLibraryAsync);
+  picker.mockResolvedValue({ canceled: true, assets: null });
+  await openAppCamera();
+  await act(() => camera().onLibrary());
+  await act(() => camera().onLibrary());
+  expect(picker).toHaveBeenCalledTimes(2);
+  expect(camera().stage).toBe('capture');
+  expect(camera().uri).toBeNull();
+  expect(await tableCount('meals')).toBe(1);
+  expect(await tableCount('ai_jobs')).toBe(1);
+  expect(await tableCount('job_cost_consents')).toBe(0);
+});
+
+test('a capture callback from a closed camera cannot submit into a reopened camera', async () => {
+  await openAppCamera();
+  const previous = camera();
+  await act(() => previous.onClose());
+  await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
+  await act(() => previous.onCapture({ uri: sourcePhoto }));
+  expect(camera().stage).toBe('capture');
+  expect(await tableCount('meal_photos')).toBe(1);
+  expect(await tableCount('ai_jobs')).toBe(1);
+});
+
+test.each(['navigation', 'unmount'] as const)('late album selection after %s never persists or authorizes a photo', async (exit) => {
+  let finishPicker!: (result: ImagePicker.ImagePickerResult) => void;
+  const pickerPending = new Promise<ImagePicker.ImagePickerResult>((resolve) => { finishPicker = resolve; });
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockReturnValueOnce(pickerPending);
+  const view = exit === 'unmount' ? await openAppCamera() : await render(<App />);
+  if (exit === 'navigation') {
+    await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
+    await act(() => home().onRecords());
+    await waitFor(() => expect(jest.mocked(RecordsScreen)).toHaveBeenCalled());
+    await act(() => records().onLibrary());
+  } else {
+    await act(() => camera().onLibrary());
+  }
+  expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledTimes(1);
+  if (exit === 'navigation') await act(() => records().onBack());
+  else await view.unmount();
+  jest.mocked(MealCameraScreen).mockClear();
+  await act(async () => {
+    finishPicker({ canceled: false, assets: [{ uri: sourcePhoto, width: 10, height: 10 }] });
+    await pickerPending;
+  });
+  expect(MealCameraScreen).not.toHaveBeenCalled();
+  expect(screen.queryByText('补记日期与餐次')).toBeNull();
+  expect(await tableCount('meal_photos')).toBe(1);
+  expect(await tableCount('ai_jobs')).toBe(1);
+  expect(await tableCount('job_cost_consents')).toBe(0);
+  expect(env.calls).toHaveLength(0);
+});
+
+test('failed photo storage returns to review, cleans temporary files and retries only once', async () => {
+  const filesBefore = (await env.deps.files.listAllPhotos()).sort();
+  const compress = env.deps.files.compressPhoto;
+  const compressAttempt = jest.fn(compress).mockRejectedValueOnce(new Error('disk full'));
+  env.deps.files.compressPhoto = compressAttempt;
+  await openAppCamera();
+  await act(() => camera().onCapture({ uri: sourcePhoto }));
+  await waitFor(() => expect(camera()).toMatchObject({
+    stage: 'review', message: '保存失败，照片没有留下，请重试。', uri: sourcePhoto,
+  }));
+  expect((await env.deps.files.listAllPhotos()).sort()).toEqual(filesBefore);
+  expect(await tableCount('meals')).toBe(1);
+  expect(await tableCount('meal_photos')).toBe(1);
+  expect(await tableCount('ai_jobs')).toBe(1);
+  const retry = camera().onSaveLocal!;
+  await act(() => { retry(); retry(); });
+  await waitFor(async () => expect(await tableCount('meals')).toBe(2));
+  expect(await tableCount('ai_jobs')).toBe(2);
+  expect(await tableCount('meal_photos')).toBe(2);
+  expect(await tableCount('job_cost_consents')).toBe(0);
+  expect(compressAttempt).toHaveBeenCalledTimes(2);
+  expect(env.calls).toHaveLength(0);
+});
+
+test('a save already in progress finishes its local transaction after unmount without scheduling recognition', async () => {
+  await env.deps.keys.save(TEST_KEY);
+  await env.deps.keys.markVerified(env.clock.t);
+  const held = holdNextCompression();
+  const view = await openAppCamera();
+  jest.mocked(runPendingJobs).mockClear();
+  await act(() => camera().onCapture({ uri: sourcePhoto }));
+  await held.started;
+  await view.unmount();
+  held.release();
+  await waitFor(async () => expect(await tableCount('meals')).toBe(2));
+  expect(await tableCount('meal_photos')).toBe(2);
+  expect(await tableCount('ai_jobs')).toBe(2);
+  expect(await tableCount('job_cost_consents')).toBe(1);
+  expect(runPendingJobs).not.toHaveBeenCalled();
+  expect(env.calls).toHaveLength(0);
+});
+
+test('an App capture without a Key keeps a local photo and an unauthorized queued task after Key setup', async () => {
+  await openAppCamera();
+  await act(() => camera().onCapture({ uri: sourcePhoto }));
+  await waitFor(() => expect(camera().stage).toBe('saved_no_key'));
+  const photo = await env.deps.db.getFirstAsync<{ state: string; relative_path: string }>(
+    'SELECT j.state, p.relative_path FROM ai_jobs j JOIN meal_photos p ON p.id = j.photo_id WHERE j.meal_id != ?', [seedMealId]);
+  expect(photo?.state).toBe('queued');
+  expect(await env.deps.files.exists(photo!.relative_path)).toBe(true);
+  expect(await tableCount('job_cost_consents')).toBe(0);
+  await env.deps.keys.save(TEST_KEY);
+  await env.deps.keys.markVerified(env.clock.t);
+  const actual = jest.requireActual<typeof import('../src/application/jobRunner.ts')>('../src/application/jobRunner.ts');
+  for (const trigger of ['key_verified', 'app_resume', 'network_restored']) {
+    expect((await actual.runPendingJobs(env.deps, { trigger })).processed).toBe(0);
+  }
+  expect(await tableCount('job_cost_consents')).toBe(0);
+  expect(await tableCount('job_request_attempts')).toBe(0);
+  expect(env.calls).toHaveLength(0);
+});
+
+test('a Key snapshot refreshed while the picker is open cannot upgrade a local-only selection', async () => {
+  let finishPicker!: (result: ImagePicker.ImagePickerResult) => void;
+  const pending = new Promise<ImagePicker.ImagePickerResult>((resolve) => { finishPicker = resolve; });
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockReturnValueOnce(pending);
+  await openAppCamera();
+  expect(camera().hasKey).toBe(false);
+  await act(() => camera().onLibrary());
+  await env.deps.keys.save(TEST_KEY);
+  await env.deps.keys.markVerified(env.clock.t);
+  await act(() => home().onReload?.());
+  await waitFor(() => expect(camera().verified).toBe(true));
+  await act(async () => {
+    finishPicker({ canceled: false, assets: [{ uri: sourcePhoto, width: 10, height: 10 }] });
+    await pending;
+  });
+  await waitFor(() => expect(camera().stage).toBe('saved_no_key'));
+  expect(await tableCount('meal_photos')).toBe(2);
+  expect(await tableCount('ai_jobs')).toBe(2);
+  expect(await tableCount('job_cost_consents')).toBe(0);
+  expect(jest.mocked(runPendingJobs).mock.calls.filter(([, opts]) => opts?.trigger === 'submitted')).toHaveLength(0);
   expect(env.calls).toHaveLength(0);
 });

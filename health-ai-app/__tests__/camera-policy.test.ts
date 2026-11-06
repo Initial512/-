@@ -48,11 +48,14 @@ test('no-Key camera photo is durably saved once before the prompt, and adding a 
 test('production camera wiring keeps save-first and explicit consent branches and removes glass surfaces', () => {
   const read = (file: string) => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
   const app = read('App.tsx');
-  assert.match(app, /=== 'save_first'\) void save\(1, false, next, true\)/);
-  assert.match(app, /if \(noKey\) setCameraStage\('saved_no_key'\)/);
-  assert.match(app, /onRecognize=\{\(\) => \{void save\(1, true\)/);
-  assert.match(app, /recognizeWithConsent: recognize \? true : undefined/);
+  const capture = read('src/app/usePhotoCapture.ts');
+  assert.match(capture, /=== 'save_first'\) void save\(1, false, next, true\)/);
+  assert.match(capture, /if \(noKey && presentsResult\) setCameraStage\('saved_no_key'\)/);
+  assert.match(app, /onRecognize=\{photoActions\.recognize\}/);
+  assert.match(capture, /const recognize = useCallback\(\(\) => \{ void save\(1, true\)/);
+  assert.match(capture, /recognizeWithConsent: recognize \? true : undefined/);
   assert.doesNotMatch(app, /launchCameraAsync|PhotoDraftSheet/);
+  assert.doesNotMatch(capture, /launchCameraAsync|PhotoDraftSheet/);
   const camera = read('src/features/meals/MealCameraScreen.tsx');
   assert.match(camera, /CameraView/); assert.match(camera, /onMountError/); assert.match(camera, /onRequestClose=\{close\}/);
   assert.match(camera, /getPermission\(\)/); assert.match(camera, /takePictureAsync\(\{quality: 1, exif: false\}\)/);
@@ -75,6 +78,8 @@ test('review sheet: consent or local-only save (unverified key), plus cancel; ca
   assert.match(review, /发送这张照片给 DeepSeek；首次请求可能收费，最多自动重试两次，每次都可能收费。/);
   assert.doesNotMatch(camera, /\bonRetake\b|\bonSave\b/);
   const app = read('App.tsx');
-  assert.match(app, /onCancelReview=\{\(\) => \{/);
-  assert.match(app, /setPending\(null\); setCameraPhoto\(null\); setSubmitMsg\(null\); setCameraSource\('camera'\); setCameraStage\('capture'\);/);
+  const capture = read('src/app/usePhotoCapture.ts');
+  assert.match(app, /onCancelReview=\{photoActions\.cancelReview\}/);
+  assert.match(sourceSection(capture, '  const cancelReview =', '  const openAiKey =', 'capture review cancel'),
+    /setPending\(null\); setCameraPhoto\(null\); setSubmitMsg\(null\); setCameraSource\('camera'\); setCameraStage\('capture'\);/);
 });
