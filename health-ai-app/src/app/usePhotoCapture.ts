@@ -1,10 +1,10 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Alert } from 'react-native';
 import type { AppDeps } from '../application/deps.ts';
 import { appendMealPhoto } from '../application/appendMealPhoto.ts';
+import { createMealAppend } from '../application/mealAppend.ts';
 import { deleteMeal } from '../application/keyAndMaintenance.ts';
-import { withKeyGate } from '../application/keyGate.ts';
 import { submitPhoto } from '../application/submitPhoto.ts';
 import { computeStatisticsDate } from '../domain/time/statisticsDate.ts';
 import { photoReviewMode } from '../features/meals/cameraPolicy.ts';
@@ -12,7 +12,7 @@ import type { CameraAsset, CameraStage } from '../features/meals/MealCameraScree
 import { selectPhotoSource, type PhotoSource } from '../features/meals/photoSourceFlow.ts';
 import { backfillCapturedAt, clampBackfillDate, retakeLabel, retakePlacement } from '../features/records/albumBackfill.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
-import { authorizeJobs, canDiscardForRetake, findMealRecord, getKeyPauseReason, setMealType } from '../infrastructure/persistence/mealRepository.ts';
+import { canDiscardForRetake, findMealRecord, setMealType } from '../infrastructure/persistence/mealRepository.ts';
 import type { KeyState, Pending } from './appTypes.ts';
 import type { NavState } from './navigation/stack.ts';
 import type { useJobQueue } from './useJobQueue.ts';
@@ -38,6 +38,9 @@ export function usePhotoCapture({
   clearConsent: () => void;
   lifetime: ReturnType<typeof useLocalSnapshot>['lifetime'];
 }) {
+  const append = useMemo(() => deps ? createMealAppend({
+    db: deps.db, now: deps.now, newId: deps.newId, verifiedKeyInstance: () => deps.keys.verifiedInstance(),
+  }) : null, [deps]);
   const [resultMealId, setResultMealId] = useState<string | null>(null);
   const [albumBackfill, updateAlbumBackfill] = useState<PhotoSelection | null>(null);
   const backfillRef = useRef<PhotoSelection | null>(null);
@@ -81,7 +84,7 @@ export function usePhotoCapture({
   }, []);
 
   const save = useCallback(async (times = 1, recognize = false, selected = pending, noKey = false) => {
-    if (!deps || !isCurrentRoute() || !selected || pendingRef.current?.photo !== selected
+    if (!deps || !append || !isCurrentRoute() || !selected || pendingRef.current?.photo !== selected
       || pendingRef.current.nav !== nav || submissionLock.current) return;
     const generation = lifetime.current.lifecycle;
     const isLive = () => lifetime.current.alive && lifetime.current.lifecycle === generation;
@@ -100,13 +103,7 @@ export function usePhotoCapture({
         // 加照片后直接识别，不再弹「识别添加的照片？」。Key 不可用时只保存照片，详情页仍有「确认费用并识别」。
         let queued = false;
         if (result.created) {
-          try {
-            queued = await withKeyGate(async () => {
-              const instance = await deps.keys.verifiedInstance();
-              if (!instance || await getKeyPauseReason(deps.db)) return false;
-              return await authorizeJobs(deps.db, [result.jobId], instance, deps.now(), 'manual') > 0;
-            });
-          } catch { logger.warn('append.auto_authorize_failed', {}); }
+          queued = await append.tryAuthorizeAppendedJob({ jobId: result.jobId });
         }
         if (isLive()) {
           await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
@@ -176,7 +173,7 @@ export function usePhotoCapture({
       submissionLock.current = false;
       if (isLive()) setSubmitting(false);
     }
-  }, [deps, isCurrentRoute, pending, nav, lifetime, setCameraSession, setPending, refresh, refreshRecordsAfterMealChange,
+  }, [deps, append, isCurrentRoute, pending, nav, lifetime, setCameraSession, setPending, refresh, refreshRecordsAfterMealChange,
     bumpDetailEpoch, runQueue, photoConsentRef, clearConsent, dispatch, recordsDate]);
 
   const reviewPhoto = useCallback((next: Pending) => {

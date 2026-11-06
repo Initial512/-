@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { createMealAppend } from '../src/application/mealAppend.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
+import { deleteMeal } from '../src/application/keyAndMaintenance.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { authorizeJobs, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
@@ -364,5 +365,73 @@ test('queueCorrection 事务失败：任务与授权都不落库', async () => {
   expect((await jobsOf(mealId)).filter((job) => !before.some((old) => old.id === job.id))).toHaveLength(0);
   expect(await userDescriptionOf(mealId)).toBeNull();
 });
+
+// —— tryAuthorizeAppendedJob（自动追加授权）——
+
+test('tryAuthorizeAppendedJob 有效 Key：授权成功并返回 true', async () => {
+  const { mealId } = await completedMeal();
+  const jobId = await queuedAppendFor(mealId);
+
+  expect(await useCase().tryAuthorizeAppendedJob({ jobId })).toBe(true);
+  expect((await consentOf(jobId))?.state).toBe('granted');
+  expect((await consentOf(jobId))?.remaining_requests).toBe(3);
+  expect((await jobRowOf(jobId))?.state).toBe('queued');
+});
+
+test('tryAuthorizeAppendedJob 无 Key：返回 false 且不授权', async () => {
+  const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'auto-no-key' });
+  await env.deps.db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE meal_id=?", [mealId]);
+  const jobId = await queuedAppendFor(mealId);
+
+  expect(await useCase().tryAuthorizeAppendedJob({ jobId })).toBe(false);
+  expect(await consentCountOf(jobId)).toBe(0);
+});
+
+test('tryAuthorizeAppendedJob Key 暂停：返回 false 且不授权', async () => {
+  const { mealId } = await completedMeal();
+  await setKeyPauseReason(env.deps.db, 'auth');
+  const jobId = await queuedAppendFor(mealId);
+
+  expect(await useCase().tryAuthorizeAppendedJob({ jobId })).toBe(false);
+  expect(await consentCountOf(jobId)).toBe(0);
+});
+
+test('tryAuthorizeAppendedJob 任务不存在或已删除：捕获异常并返回 false', async () => {
+  const { mealId } = await completedMeal();
+
+  expect(await useCase().tryAuthorizeAppendedJob({ jobId: 'missing-job' })).toBe(false);
+
+  const jobId = await queuedAppendFor(mealId);
+  await deleteMeal(env.deps, mealId);
+  expect(await useCase().tryAuthorizeAppendedJob({ jobId })).toBe(false);
+  expect(await consentCountOf(jobId)).toBe(0);
+});
+
+test('tryAuthorizeAppendedJob 换 Key 后旧授权不能让任务被领取', async () => {
+  const { mealId } = await completedMeal();
+  const jobId = await queuedAppendFor(mealId);
+  expect(await useCase().tryAuthorizeAppendedJob({ jobId })).toBe(true);
+
+  const callsBefore = env.calls.length;
+  await env.deps.keys.save(TEST_KEY);
+  await env.deps.keys.markVerified(env.clock.t);
+  await runPendingJobs(env.deps);
+  expect(env.calls.length).toBe(callsBefore);
+});
+
+test('tryAuthorizeAppendedJob 重复调用：不产生重复请求，预算按原规则重置', async () => {
+  const { mealId } = await completedMeal();
+  const jobId = await queuedAppendFor(mealId);
+
+  expect(await useCase().tryAuthorizeAppendedJob({ jobId })).toBe(true);
+  expect(await useCase().tryAuthorizeAppendedJob({ jobId })).toBe(true);
+  expect((await consentOf(jobId))?.remaining_requests).toBe(3);
+
+  const callsBefore = env.calls.length;
+  await runPendingJobs(env.deps);
+  expect(env.calls.length).toBe(callsBefore + 1);
+  expect((await consentOf(jobId))?.remaining_requests).toBe(2);
+});
+
 
 
