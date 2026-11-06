@@ -43,11 +43,16 @@ export async function purgeDeletedMealRemnants(
   const lastRun = Number(last?.value);
   if (Number.isFinite(lastRun) && lastRun > 0 && now - lastRun < intervalMs) return { purged: 0, skipped: true };
 
-  // 候选：已软删除、过保留期，且没有任何在途任务（删除与领取几乎同时发生时不要动它）。
+  // 只选过保留期、无在途任务且仍有子行的已删除餐食，避免已清空的墓碑占用批次名额。
   const meals = await db.getAllAsync<{ id: string }>(
     `SELECT m.id FROM meals m
       WHERE m.deleted_at IS NOT NULL AND m.deleted_at <= ?
         AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id = m.id AND j.state IN ('queued','processing','retry_wait'))
+        AND (
+          EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id = m.id)
+          OR EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id = m.id)
+          OR EXISTS (SELECT 1 FROM meal_photos p WHERE p.meal_id = m.id)
+        )
       ORDER BY m.deleted_at
       LIMIT ?`,
     [now - retentionMs, batch],

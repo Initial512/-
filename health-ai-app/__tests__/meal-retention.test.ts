@@ -118,3 +118,125 @@ test('已删除餐食仍有在途任务时跳过，避免与领取/落结果打�
     assert.equal((await purgeDeletedMealRemnants(env.deps.db, env.clock.t + 26 * HOUR, { intervalMs: 0 })).purged, 1);
   } finally { env.cleanup(); }
 });
+
+async function deletedMeals(env: Env, count: number): Promise<string[]> {
+  await verified(env);
+  const ids: string[] = [];
+  for (let i = 0; i < count; i++) {
+    ids.push(await capturedMeal(env, `retention-${i}.jpg`));
+  }
+  await runPendingJobs(env.deps);
+  for (const id of ids) {
+    await deleteMeal(env.deps, id);
+    env.clock.t += 1;
+  }
+  return ids;
+}
+
+const retainedTables = ['meals', 'meal_photos', 'food_items', 'ai_jobs', 'job_cost_consents', 'job_request_attempts'];
+
+function snapshot(env: Env, tables = retainedTables) {
+  return Promise.all(tables.map(table => env.deps.db.getAllAsync(`SELECT * FROM ${table} ORDER BY rowid`)));
+}
+
+test('每个清理周期继续推进，五餐按 2、2、1 分批回收', async () => {
+  const env = await makeEnv();
+  try {
+    const ids = await deletedMeals(env, 5);
+    const at = env.clock.t + 25 * HOUR;
+    const [tombstones] = await snapshot(env, ['meals']);
+    assert.equal(await countFor(env, 'ai_jobs', 'state', 'completed'), 5);
+    for (const [cycle, purged, remaining] of [[0, 2, 3], [1, 2, 1], [2, 1, 0]] as const) {
+      const result = await purgeDeletedMealRemnants(env.deps.db, at + cycle * RETENTION_INTERVAL_MS, { batch: 2 });
+      assert.deepEqual(result, { purged, skipped: false });
+      assert.deepEqual(
+        await Promise.all(ids.map(id => countFor(env, 'ai_jobs', 'meal_id', id))),
+        ids.map((_, index) => index < ids.length - remaining ? 0 : 1),
+      );
+    }
+    assert.deepEqual(await snapshot(env), [tombstones, [], [], [], [], []]);
+  } finally { env.cleanup(); }
+});
+
+test('历史空墓碑不占批次，只有照片元数据的餐仍可清理', async () => {
+  const env = await makeEnv();
+  try {
+    const [oldId, laterId] = await deletedMeals(env, 2);
+    // 模拟升级前已清空的墓碑，以及只剩照片元数据的已删除餐。
+    for (const id of [oldId!, laterId!]) {
+      await env.deps.db.runAsync('DELETE FROM food_items WHERE meal_id=?', [id]);
+      await env.deps.db.runAsync('DELETE FROM ai_jobs WHERE meal_id=?', [id]);
+    }
+    await env.deps.db.runAsync('DELETE FROM meal_photos WHERE meal_id=?', [oldId!]);
+    assert.equal(await countFor(env, 'meal_photos', 'meal_id', laterId!), 1);
+    const tombstones = await snapshot(env, ['meals']);
+    assert.deepEqual(await purgeDeletedMealRemnants(env.deps.db, env.clock.t + 25 * HOUR, { batch: 1 }),
+      { purged: 1, skipped: false });
+    assert.equal(await countFor(env, 'meal_photos', 'meal_id', laterId!), 0);
+    assert.deepEqual(await snapshot(env, ['meals']), tombstones);
+  } finally { env.cleanup(); }
+});
+
+test('清理完成后重跑返回零且餐食与关联数据保持原样', async () => {
+  const env = await makeEnv();
+  try {
+    await deletedMeals(env, 1);
+    const at = env.clock.t + 25 * HOUR;
+    assert.deepEqual(await purgeDeletedMealRemnants(env.deps.db, at, { intervalMs: 0 }), { purged: 1, skipped: false });
+    const after = await snapshot(env);
+    for (const offset of [1, 2]) {
+      assert.deepEqual(await purgeDeletedMealRemnants(env.deps.db, at + offset, { intervalMs: 0 }),
+        { purged: 0, skipped: false });
+      assert.deepEqual(await snapshot(env), after);
+    }
+  } finally { env.cleanup(); }
+});
+
+test('较早的在途餐保留，后续符合条件的餐可进入同一轮清理', async () => {
+  const env = await makeEnv();
+  try {
+    const [protectedId, eligibleId] = await deletedMeals(env, 2);
+    await env.deps.db.runAsync("UPDATE ai_jobs SET state='processing' WHERE meal_id=?", [protectedId!]);
+    assert.deepEqual(await purgeDeletedMealRemnants(env.deps.db, env.clock.t + 25 * HOUR, { batch: 1 }),
+      { purged: 1, skipped: false });
+    for (const table of ['ai_jobs', 'meal_photos', 'food_items']) {
+      assert.equal(await countFor(env, table, 'meal_id', protectedId!), 1);
+      assert.equal(await countFor(env, table, 'meal_id', eligibleId!), 0);
+    }
+  } finally { env.cleanup(); }
+});
+
+test('保留期限前一毫秒仍保留，到期即可清理', async () => {
+  const env = await makeEnv();
+  try {
+    const deletedAt = env.clock.t;
+    const [id] = await deletedMeals(env, 1);
+    const at = deletedAt + 24 * HOUR;
+    assert.equal((await purgeDeletedMealRemnants(env.deps.db, at - 1, { intervalMs: 0 })).purged, 0);
+    assert.equal(await countFor(env, 'meal_photos', 'meal_id', id!), 1);
+    assert.equal((await purgeDeletedMealRemnants(env.deps.db, at, { intervalMs: 0 })).purged, 1);
+    assert.equal(await countFor(env, 'meal_photos', 'meal_id', id!), 0);
+  } finally { env.cleanup(); }
+});
+
+test('第二餐删除失败时回滚整批及节流状态，移除故障后可立即重试', async () => {
+  const env = await makeEnv();
+  try {
+    const [, secondId] = await deletedMeals(env, 2);
+    await env.deps.db.runAsync("INSERT INTO app_settings(key, value) VALUES ('retention_test_failure_meal', ?)", [secondId!]);
+    await env.deps.db.execAsync(`
+      CREATE TEMP TRIGGER retention_test_failure BEFORE DELETE ON meal_photos
+      WHEN OLD.meal_id = (SELECT value FROM app_settings WHERE key='retention_test_failure_meal')
+      BEGIN SELECT RAISE(ABORT, 'injected retention delete failure'); END;
+    `);
+    const tables = [...retainedTables, 'app_settings'];
+    const before = await snapshot(env, tables);
+    const at = env.clock.t + 25 * HOUR;
+    await assert.rejects(purgeDeletedMealRemnants(env.deps.db, at, { batch: 2 }), /injected retention delete failure/);
+    assert.deepEqual(await snapshot(env, tables), before);
+    await env.deps.db.execAsync('DROP TRIGGER retention_test_failure');
+    assert.deepEqual(await purgeDeletedMealRemnants(env.deps.db, at, { batch: 2 }), { purged: 2, skipped: false });
+    assert.deepEqual(await snapshot(env), [before[0], [], [], [], [], []]);
+    assert.deepEqual(await env.deps.db.getAllAsync('PRAGMA foreign_key_check'), []);
+  } finally { env.cleanup(); }
+});
