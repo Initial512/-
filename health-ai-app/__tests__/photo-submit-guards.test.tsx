@@ -3,6 +3,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import App from '../App.tsx';
+import { AppState } from 'react-native';
+import { createRecoveryCoordinator } from '../src/application/recoveryCoordinator.ts';
+import { createNativeConfigReader } from '../src/infrastructure/config/nativeConfig.ts';
 import { MealCameraScreen } from '../src/features/meals/MealCameraScreen.tsx';
 import { MoonlightHome } from '../src/features/dashboard/MoonlightHome.tsx';
 import { RecordsScreen } from '../src/features/records/RecordsScreen.tsx';
@@ -359,4 +362,78 @@ test('records album backfill keeps the selected historical date and meal slot wi
   expect(await tableCount('job_cost_consents')).toBe(0);
   expect(await tableCount('job_request_attempts')).toBe(0);
   expect(env.calls).toHaveLength(0);
+});
+
+
+test('persisted capture resumes only authorized matching work after a permitted foreground transition', async () => {
+  await env.deps.keys.save(TEST_KEY);
+  await env.deps.keys.markVerified(env.clock.t);
+  let resumeSequence = 1;
+  let lifecycleSequence = 1;
+  let processId = 'first-process';
+  const read = createNativeConfigReader({ getSnapshot: async (requestId) => ({
+    requestId, version: 1, valid: true, state: 'resumed', processId,
+    fontScale: 1, activitySequence: 1, lifecycleSequence, resumeSequence,
+    configurationSequence: 1, capturedAtElapsedMs: lifecycleSequence,
+  }) });
+  env.deps.recovery = createRecoveryCoordinator(env.deps.db, read);
+  const actual = jest.requireActual<typeof import('../src/application/jobRunner.ts')>('../src/application/jobRunner.ts');
+  jest.mocked(runPendingJobs).mockImplementation(actual.runPendingJobs);
+  let listener: ((state: 'active' | 'background') => void) | undefined;
+  const appState = jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, callback) => {
+    listener = callback as typeof listener;
+    return { remove: () => { listener = undefined; } };
+  });
+  try {
+    const held = holdNextCompression();
+    const view = await openAppCamera();
+    await waitFor(() => expect(runPendingJobs).toHaveBeenCalled());
+    await act(() => camera().onCapture({ uri: sourcePhoto }));
+    await held.started;
+    await view.unmount();
+    jest.mocked(runPendingJobs).mockClear();
+    jest.mocked(MealCameraScreen).mockClear();
+    held.release();
+    await waitFor(async () => expect(await tableCount('job_cost_consents')).toBe(1));
+    expect(MealCameraScreen).not.toHaveBeenCalled();
+    expect(runPendingJobs).not.toHaveBeenCalled();
+    expect(env.calls).toHaveLength(0);
+    const before = await env.deps.db.getFirstAsync<{ remaining_requests: number }>('SELECT remaining_requests FROM job_cost_consents');
+    expect(before?.remaining_requests).toBe(3);
+    const authorized = await env.deps.db.getFirstAsync<{ job_id: string; key_instance_id: string }>(
+      'SELECT job_id, key_instance_id FROM job_cost_consents');
+    expect(authorized?.key_instance_id).toBe(await env.deps.keys.verifiedInstance());
+    expect(await tableCount('job_request_attempts')).toBe(0);
+
+    processId = 'second-process';
+    const newRead = createNativeConfigReader({ getSnapshot: async (requestId) => ({
+      requestId, version: 1, valid: true, state: 'resumed', processId,
+      fontScale: 1, activitySequence: 1, lifecycleSequence, resumeSequence,
+      configurationSequence: 1, capturedAtElapsedMs: lifecycleSequence,
+    }) });
+    env.deps.recovery = createRecoveryCoordinator(env.deps.db, newRead);
+    jest.mocked(MoonlightHome).mockClear();
+    const reopened = await render(<App />);
+    await waitFor(() => expect(MoonlightHome).toHaveBeenCalled());
+    await waitFor(() => expect(runPendingJobs).toHaveBeenCalledWith(env.deps, expect.objectContaining({ trigger: 'app_start' })));
+    await waitFor(async () => expect((await env.deps.db.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key='queue_font_baseline_v1'"))?.value).toContain('second-process'));
+    expect(env.calls).toHaveLength(0);
+    expect(await tableCount('job_request_attempts')).toBe(0);
+    expect((await env.deps.db.getFirstAsync<{ remaining_requests: number }>('SELECT remaining_requests FROM job_cost_consents'))?.remaining_requests).toBe(3);
+
+    lifecycleSequence = 3;
+    resumeSequence = 2;
+    await act(() => { listener?.('background'); listener?.('active'); });
+    await waitFor(() => expect(env.calls).toHaveLength(1));
+    await waitFor(async () => expect(await tableCount('job_request_attempts')).toBe(1));
+    expect(await env.deps.db.getFirstAsync('SELECT job_id FROM job_request_attempts')).toMatchObject({ job_id: authorized?.job_id });
+    await act(async () => { await actual.runPendingJobs(env.deps, { trigger: 'app_resume' }); await actual.runPendingJobs(env.deps, { trigger: 'network_restored' }); });
+    expect(env.calls).toHaveLength(1);
+    expect(await env.deps.db.getFirstAsync('SELECT state FROM ai_jobs WHERE meal_id=?', [seedMealId])).toMatchObject({ state: 'queued' });
+    expect(await tableCount('job_cost_consents')).toBe(1);
+    await reopened.unmount();
+  } finally {
+    appState.mockRestore();
+    jest.mocked(runPendingJobs).mockImplementation(async () => ({ stopReason: 'done', processed: 0, completed: 0, failed: 0, discarded: 0 }));
+  }
 });
