@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppDeps } from '../application/deps.ts';
-import { listMealPhotos, pendingAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
-import { loadDashboard } from '../infrastructure/persistence/dashboardRepository.ts';
-import { countMealPhotos, findMealRecord } from '../infrastructure/persistence/mealRepository.ts';
-import { pendingReplace } from '../infrastructure/persistence/replacePhotoRepository.ts';
+import { createMealDetailReader, type MealDetailView } from '../application/mealDetail.ts';
 import type { Detail } from './appTypes.ts';
 
 type PhotoConsent = { jobId: string; mealId: string };
+
+/** 视图里多出的 degraded 只用于映射警告文案，不进入界面状态。 */
+function toDetail(view: MealDetailView): Detail {
+  return { mealId: view.mealId, record: view.record, meal: view.meal, photoCount: view.photoCount,
+    photos: view.photos, pendingAppend: view.pendingAppend, replacement: view.replacement, consentMatches: view.consentMatches };
+}
 
 export function useMealDetail(deps: AppDeps | null, detailId: string | null) {
   // 详情页的失效计数：只在数据真的可能变化时自增（任务状态变化、保存、编辑、回前台）。
@@ -19,6 +22,9 @@ export function useMealDetail(deps: AppDeps | null, detailId: string | null) {
   const [detailError, setDetailError] = useState<{ mealId: string; message: string } | null>(null);
   const [detailWarning, setDetailWarning] = useState<string | null>(null);
   const [detailAttempt, setDetailAttempt] = useState(0);
+  const reader = useMemo(() => deps ? createMealDetailReader({
+    db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin, verifiedKeyInstance: () => deps.keys.verifiedInstance(),
+  }) : null, [deps]);
 
   const bumpDetailEpoch = useCallback(() => setDetailEpoch((n) => n + 1), []);
   const clearConsent = useCallback(() => setPhotoConsent(null), [setPhotoConsent]);
@@ -28,31 +34,16 @@ export function useMealDetail(deps: AppDeps | null, detailId: string | null) {
     if (photoConsentRef.current?.mealId !== detailId) setPhotoConsent(null);
   }, [detailId, setPhotoConsent]);
   useEffect(() => {
-    if (!deps || !detailId) return;
+    if (!reader || !detailId) return;
     let active = true;
-    void (async () => {
-      const record = await findMealRecord(deps.db, detailId);
-      if (active) setDetailError(null);
-      const results = await Promise.allSettled([
-        record ? loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), record.statistics_date) : Promise.resolve(null),
-        countMealPhotos(deps.db, detailId), listMealPhotos(deps.db, detailId), pendingAppend(deps.db, detailId),
-        pendingReplace(deps.db, detailId), deps.keys.verifiedInstance(),
-      ] as const);
-      const [dashboardResult, countResult, photosResult, appendResult, replaceResult, keyResult] = results;
-      if (active) {
-        setDetailWarning(results.some(r => r.status === 'rejected') ? '部分详情暂时无法读取，可重新读取；已保存的记录仍保留。' : null);
-        setDetail({ mealId: detailId, record,
-          meal: dashboardResult.status === 'fulfilled' ? dashboardResult.value?.meals.find(m => m.id === detailId) ?? null : null,
-          photoCount: countResult.status === 'fulfilled' ? countResult.value : 1,
-          photos: photosResult.status === 'fulfilled' ? photosResult.value : [],
-          pendingAppend: appendResult.status === 'fulfilled' ? appendResult.value : null,
-          replacement: replaceResult.status === 'fulfilled' ? replaceResult.value : null,
-          consentMatches: keyResult.status === 'fulfilled' && !!keyResult.value && record?.consent_key_instance_id === keyResult.value,
-        });
-      }
-    })().catch(() => { if (active) setDetailError({ mealId: detailId, message: '餐食详情读取失败，请重试。' }); });
+    void reader.read(detailId).then((view) => {
+      if (!active) return;
+      setDetailError(null);
+      setDetailWarning(view.degraded ? '部分详情暂时无法读取，可重新读取；已保存的记录仍保留。' : null);
+      setDetail(toDetail(view));
+    }).catch(() => { if (active) setDetailError({ mealId: detailId, message: '餐食详情读取失败，请重试。' }); });
     return () => { active = false; };
-  }, [deps, detailId, detailEpoch, detailAttempt]);
+  }, [reader, detailId, detailEpoch, detailAttempt]);
 
   return {
     detail, setDetail, detailError, detailWarning, detailAttempt, setDetailAttempt, detailEpoch, bumpDetailEpoch, detailId,
