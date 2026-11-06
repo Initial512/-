@@ -93,7 +93,7 @@ test('UI接线：五步骤、仅年龄刻度尺、精简身体步骤与原确认
   assert.match(screen,/setInput\(\{\.\.\.data,healthScope:'general'\}\)/);
   assert.match(screen,/const extra: ProfileDetails = \{ \.\.\.details \}/);
   assert.doesNotMatch(screen,/birthDate|年龄已随生日变化/);
-  assert.match(screen,/setStep\(step-1\)/);assert.match(screen,/footer=\{footer\}/);assert.match(screen,/confirmNutritionPlan\(db, preview.id, now\(\)\)/);
+  assert.match(screen,/setStep\(step-1\)/);assert.match(screen,/footer=\{footer\}/);assert.match(screen,/planning\.confirm\(preview\.id\)/);
   assert.match(screen,/draftAssessment.kind === 'eligible' \? '保存并预览参考目标' : '保存档案（暂不生成目标）'/);
   assert.match(screen,/save\(draftAssessment\.kind==='eligible'\)/);
   assert.doesNotMatch(screen,/仅保存档案/);

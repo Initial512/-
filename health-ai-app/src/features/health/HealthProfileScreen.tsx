@@ -12,9 +12,7 @@ import { Callout, Panel, PillButton } from '../../ui/moonlight/Page.tsx';
 import { TargetConfirmationActions } from './TargetConfirmationActions.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { assessHealth, emptyHealthInput, PLAN_FOOTER, type HealthErrors, type HealthInput, type StoredPlanEstimate } from '../../domain/health/nutritionPlan.ts';
-import { confirmNutritionPlan, estimateFromPlan, loadPlanningState, PlanningError, prepareNutritionPlan, saveHealthProfile, skipHealthOnboarding,
-  type PlanningState, type StoredPlan } from '../../infrastructure/persistence/healthRepository.ts';
-import type { SqlDatabase } from '../../infrastructure/persistence/sqlDatabase.ts';
+import { estimateFromPlan, PlanningError, type HealthPlanning, type PlanningState, type StoredPlan } from '../../application/healthPlanning.ts';
 
 export function HealthAction({ label, onPress, disabled = false, primary = false, busy = false }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean; busy?: boolean }) {
   return <OnboardingButton label={label} onPress={onPress} disabled={disabled} primary={primary} busy={busy} />;
@@ -26,7 +24,7 @@ const errorMessage = (error: unknown): string => {
 };
 
 /** W2 / W3 / M3（W1-12）：沿用原有档案和目标逻辑，只换成月白整页；返回键由集中返回栈处理。 */
-export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false, initialStep }: { db: SqlDatabase; now: () => number; newId: () => string; onExit: () => Promise<void>; onboarding?: boolean; initialStep?: number }) {
+export function HealthProfileScreen({ planning, onExit, onboarding = false, initialStep }: { planning: HealthPlanning; onExit: () => Promise<void>; onboarding?: boolean; initialStep?: number }) {
   const { colors, reduceMotion } = useMoonlight();
   const text = { color: colors.ink, fontSize: 16, lineHeight: 24 };
   const muted = { color: colors.muted, fontSize: 14, lineHeight: 22 };
@@ -55,16 +53,16 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
     setNumbers({ age: data.age?.toString() ?? '', heightCm: data.heightCm?.toString() ?? '', weightKg: data.weightKg?.toString() ?? '' });
   }, []);
   const reload = useCallback(async () => {
-    const data = await loadPlanningState(db, now()); setState(data); fill(data.profile?.input ?? emptyHealthInput(), data.profile?.details, data.profile?.revision ?? null); return data;
-  }, [db, now, fill]);
+    const data = await planning.read(); setState(data); fill(data.profile?.input ?? emptyHealthInput(), data.profile?.details, data.profile?.revision ?? null); return data;
+  }, [planning, fill]);
   useEffect(() => {
     let active = true;
-    void loadPlanningState(db, now()).then((data) => {
+    void planning.read().then((data) => {
       if (!active) return;
       setState(data); fill(data.profile?.input ?? emptyHealthInput(), data.profile?.details, data.profile?.revision ?? null); setMode(initialProfileMode(onboarding, initialStep));
     }).catch(() => { if (active) setMessage('本地档案读取失败，请重试。'); });
     return () => { active = false; };
-  }, [db, now, fill, initialStep, onboarding]);
+  }, [planning, fill, initialStep, onboarding]);
   // Refresh review timing on resume; never overwrite an editing form.
   // 不再 30 秒轮询：「28 天复核」按天变化，回到前台读一次就够了。
   useEffect(() => {
@@ -72,18 +70,18 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
     let active = true;
     const refreshTiming = () => {
       if (AppState.currentState !== 'active') return;
-      void loadPlanningState(db, now()).then((data) => { if (active) setState(data); })
+      void planning.read().then((data) => { if (active) setState(data); })
         .catch(() => { if (active) setMessage('本地档案读取失败，请返回首页后重试。'); });
     };
     const sub = AppState.addEventListener('change', (value) => { if (value === 'active') refreshTiming(); });
     return () => { active = false; sub.remove(); };
-  }, [db, now, mode]);
+  }, [planning, mode]);
   const exit = useCallback(async () => {
     if (saving.current) return;
     saving.current=true; setBusy(true);
-    try { await skipHealthOnboarding(db); await onExit(); }
+    try { await planning.skipOnboarding(); await onExit(); }
     catch (e) { setMessage(errorMessage(e)); saving.current=false; setBusy(false); }
-  }, [db, onExit]);
+  }, [planning, onExit]);
   // 返回键：确认页 → 修改；修改（已有档案）→ 概览；否则离开（首次使用时等于「稍后建档」，原逻辑）
   const back = useCallback(() => {
     if(saving.current)return;
@@ -107,10 +105,10 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
     if (assessment.kind === 'invalid') { setStep(assessment.errors.age ? 1 : 2); setMessage('请修正标出的输入错误。'); return; }
     if (calculate && assessment.kind !== 'eligible') { setMessage(assessment.reasons.join('\n')); return; }
     await perform(async () => {
-      const profile = await saveHealthProfile(db, data, draftRevision, now(), extra);
+      const profile = await planning.save(data, draftRevision, extra);
       const next = await reload();
       if (calculate) {
-        const draft = await prepareNutritionPlan(db, newId(), profile.revision, now());
+        const draft = await planning.preview(profile.revision);
         setPreview(draft); setMode('confirm');
       } else {
         setMode('overview'); setMessage(next.profile?.eligibility === 'eligible' ? '档案已保存。当前目标不会自动变化。' : assessment.reasons.join('\n'));
@@ -127,7 +125,7 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
         onPress={()=>{void save(draftAssessment.kind==='eligible');}}/>}
   </View>:mode==='confirm'&&preview?(estimate?<TargetConfirmationActions busy={busy}
     onBack={() => { setPreview(null); setStep(4); setMode('edit'); }}
-    onConfirm={()=>{void perform(async()=>{await confirmNutritionPlan(db, preview.id, now());await reload();if(confirmedProfileDestination(onboarding) === 'home') await onExit();else {setPreview(null);setMode('overview');}});}}/>:
+    onConfirm={()=>{void perform(async()=>{await planning.confirm(preview.id);await reload();if(confirmedProfileDestination(onboarding) === 'home') await onExit();else {setPreview(null);setMode('overview');}});}}/>:
     <HealthAction label="返回修改资料" disabled={busy} onPress={() => { setPreview(null); setStep(4); setMode('edit'); }} />):undefined;
   return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':'height'}><OnboardingScaffold step={mode === 'edit' ? step : undefined} title={mode === 'confirm' ? '确认营养目标' : mode === 'edit' ? PROFILE_STEPS[step]! : '健康档案与目标'}
     footer={footer} scrollFooter={mode === 'confirm'} progress={state && mode === 'edit' ? <View accessibilityRole="tablist" style={{flexDirection:'row',gap:8,marginTop:-8}}>
@@ -146,7 +144,7 @@ export function HealthProfileScreen({ db, now, newId, onExit, onboarding = false
     </> : null}
     {state && mode === 'overview' ? <>
       <View style={s.stack}>
-        <ProfileSummary state={state} now={now()} onEdit={(target)=>{setStep(target);setErrors({});setMessage(null);setMode('edit');}}/>
+        <ProfileSummary state={state} now={planning.now()} onEdit={(target)=>{setStep(target);setErrors({});setMessage(null);setMode('edit');}}/>
       </View>
     </> : null}
     {mode === 'confirm' && preview ? <>

@@ -1,6 +1,6 @@
 import { formatWeightKg } from '../../domain/health/bodyMeasurement.ts';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { PlanningState } from '../../infrastructure/persistence/healthRepository.ts';
+import type { PlanningState } from '../../application/healthPlanning.ts';
 import { bodyMetrics, DAILY_ACTIVITY_LABELS, EXERCISE_LABELS } from '../../domain/health/profileDetails.ts';
 import { PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';

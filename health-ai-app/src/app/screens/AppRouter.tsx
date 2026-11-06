@@ -1,4 +1,5 @@
 import { clearAllData } from '../../application/clearData.ts';
+import { createHealthPlanning } from '../../application/healthPlanning.ts';
 import { deleteMeal } from '../../application/keyAndMaintenance.ts';
 import { ME_ROUTES } from '../routes.ts';
 import { isInternalBuild, meRows, runInternalOnly, type MeRow } from '../featureFlags.ts';
@@ -13,6 +14,7 @@ import { SettingsScreen } from '../../features/me/SettingsScreen.tsx';
 import { MeScreen, PrivacyScreen, WelcomeScreen } from '../../features/me/StaticScreens.tsx';
 import { RecordsScreen } from '../../features/records/RecordsScreen.tsx';
 import type { ReactNode } from 'react';
+import { useMemo } from 'react';
 import type { AppDeps } from '../../application/deps.ts';
 import type { useRecordsData } from '../../features/records/useRecordsData.ts';
 import type { useJobQueue } from '../useJobQueue.ts';
@@ -61,12 +63,13 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
     onSelectDate={selectHomeDate} onOpenCalendar={() => setHomeCalendar(true)} state={dashboard} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
     toUri={deps.files.toUri} planning={planning} onReload={() => { void refresh(deps); }} onOpenHealth={() => push({ name: 'health', onboarding: false })} onRecords={() => push({ name: 'records', date: null })}
     onOpenMeal={openMeal} />;
+  const healthPlanning = useMemo(() => createHealthPlanning(deps), [deps]);
   let screen: ReactNode;
   switch (route.name) {
     case 'welcome':
       screen = <WelcomeScreen onStart={() => push({ name: 'health', onboarding: true })} onPrivacy={() => push({ name: 'privacy' })} />; break;
     case 'health':
-      screen = <HealthProfileScreen key={`health-${route.onboarding}`} db={deps.db} now={deps.now} newId={deps.newId} onboarding={route.onboarding} initialStep={route.step}
+      screen = <HealthProfileScreen key={`health-${route.onboarding}`} planning={healthPlanning} onboarding={route.onboarding} initialStep={route.step}
         onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
     case 'privacy': screen = <PrivacyScreen onBack={pop} />; break;
     case 'settings': screen = <SettingsScreen rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
