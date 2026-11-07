@@ -1,0 +1,53 @@
+import { requireOptionalNativeModule } from 'expo-modules-core';
+import type { SharedRef } from 'expo-modules-core/types';
+
+export type PhotoTempRecoveryStats = {
+  sessionsScanned: number;
+  staleSessionsRemoved: number;
+  activeSessionsSkipped: number;
+  unknownEntriesSkipped: number;
+  partFilesRemoved: number;
+  completeFilesRemoved: number;
+  bytesRemoved: number;
+  failures: number;
+};
+
+export type PhotoTempInitializeResult = {
+  sessionId: string;
+  created: boolean;
+  reused: boolean;
+  recovery: PhotoTempRecoveryStats;
+};
+
+export type PhotoTempSaveResult = {
+  fileId: string;
+  uri: string;
+  width: number;
+  height: number;
+  byteSize: number;
+  sessionId: string;
+  format: 'jpg';
+  qualityPercent: number;
+};
+
+export type PhotoTempReleaseResult = {
+  fileId: string;
+  deleted: boolean;
+  status: string;
+};
+
+export type PhotoTempDebugWindow = 'A' | 'B' | 'C';
+
+export type PhotoTempNativeModule = {
+  initialize(): Promise<PhotoTempInitializeResult>;
+  savePictureRef(
+    pictureRef: SharedRef<'image'>,
+    options?: { quality?: number }
+  ): Promise<PhotoTempSaveResult>;
+  release(fileId: string): Promise<PhotoTempReleaseResult>;
+  recoverStaleSessions(): Promise<PhotoTempRecoveryStats>;
+  debugTerminateInWindow?(window: PhotoTempDebugWindow): Promise<boolean>;
+};
+
+// Expo Go / 旧 APK 中没有这个原生模块时返回 null，原型页只展示不可用状态。
+export const photoTempModule = requireOptionalNativeModule<PhotoTempNativeModule>('ExpoPhotoTemp');

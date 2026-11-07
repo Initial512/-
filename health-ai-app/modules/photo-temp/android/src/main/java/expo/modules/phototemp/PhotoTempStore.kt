@@ -1,0 +1,487 @@
+package expo.modules.phototemp
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.os.Process as AndroidProcess
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.channels.OverlappingFileLockException
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * 受控临时照片保存器（Android 原型）。
+ *
+ * 目录约束：
+ * - 只写入 `<cacheDir>/photo-temp/<sessionId>/`
+ * - 文件名由 UUID 生成，先写 `.part`，fsync 后同目录 rename 发布
+ * - 从不触碰 Document/photos、系统相册或 CacheDirectory 其他内容
+ */
+internal class PhotoTempStore(
+  private val cacheDir: File,
+  private val sessionIdFactory: () -> String = { UUID.randomUUID().toString() },
+  private val fileIdFactory: () -> String = { UUID.randomUUID().toString() },
+  private val logger: PhotoTempLogger = NoopPhotoTempLogger
+) {
+  // 仅测试与原生终止窗口验证使用；生产流程保持 null。
+  internal var beforeCreateHook: (() -> Unit)? = null
+  internal var writeFaultHook: ((File) -> Unit)? = null
+  internal var afterPublishHook: ((File) -> Unit)? = null
+  internal var deleteOverride: ((File) -> Boolean)? = null
+  internal var renameOverride: ((File, File) -> Boolean)? = null
+
+  private val stateLock = Any()
+  private val managedFiles = ConcurrentHashMap<String, PhotoTempManagedFile>()
+  private var activeSession: Session? = null
+
+  fun initialize(): PhotoTempInitializeResult = synchronized(stateLock) {
+    val root = ensuredRoot()
+    val existing = activeSession
+    if (existing != null) {
+      val recovery = recoverInternal(root, existing)
+      return PhotoTempInitializeResult(existing.id, created = false, reused = true, recovery = recovery)
+    }
+
+    val sessionId = sessionIdFactory()
+    requireUuid(sessionId, "E_INVALID_SESSION_ID")
+    val dir = ensureSessionDir(root, File(root, sessionId))
+    if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory) {
+      throw PhotoTempException("E_SESSION_CREATE_FAILED", "could not create session directory")
+    }
+
+    val handle = try {
+      acquireSessionLock(dir)
+    } catch (error: Throwable) {
+      runCatching { dir.delete() }
+      throw error
+    }
+
+    val session = Session(sessionId, dir, handle)
+    activeSession = session
+    val recovery = recoverInternal(root, session)
+    logger.log("i", "session.created", mapOf("recoveredSessions" to recovery.staleSessionsRemoved))
+    return PhotoTempInitializeResult(sessionId, created = true, reused = false, recovery = recovery)
+  }
+
+  fun recoverStaleSessions(): PhotoTempRecoveryStats = synchronized(stateLock) {
+    val root = ensuredRoot()
+    recoverInternal(root, activeSession)
+  }
+
+  fun save(bitmap: Bitmap, qualityPercent: Int): PhotoTempSaveOutcome = synchronized(stateLock) {
+    val session = activeSession
+      ?: return PhotoTempSaveOutcome.Failure("E_NOT_INITIALIZED", "initialize() must run before saving")
+    if (!bitmap.isUsableForPhotoTemp()) {
+      return PhotoTempSaveOutcome.Failure("E_INVALID_BITMAP", "bitmap is empty or already recycled")
+    }
+
+    val quality = qualityPercent.coerceIn(0, 100)
+    val fileId = fileIdFactory()
+    if (!UUID_PATTERN.matches(fileId)) {
+      return PhotoTempSaveOutcome.Failure("E_INVALID_FILE_ID", "file id must be a lowercase UUID")
+    }
+
+    val part = ensureInsideSession(session, File(session.dir, "$fileId$PHOTO_SUFFIX$PART_SUFFIX"))
+    val target = ensureInsideSession(session, File(session.dir, "$fileId$PHOTO_SUFFIX"))
+    if (part.exists() || target.exists()) {
+      return PhotoTempSaveOutcome.Failure("E_FILE_ID_COLLISION", "generated file id already exists")
+    }
+
+    var partCreated = false
+    var published = false
+    try {
+      beforeCreateHook?.invoke()
+      FileOutputStream(part).use { output ->
+        partCreated = true
+        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
+          throw PhotoTempException("E_ENCODE_FAILED", "bitmap compression failed")
+        }
+        writeFaultHook?.invoke(part)
+        output.flush()
+        output.fd.sync()
+      }
+      if (!part.isFile || part.length() <= 0L) {
+        throw PhotoTempException("E_PART_FILE_EMPTY", "partial file is missing or empty")
+      }
+      if (target.exists()) {
+        throw PhotoTempException("E_FILE_ID_COLLISION", "target file appeared before rename")
+      }
+      val renamed = renameOverride?.invoke(part, target) ?: part.renameTo(target)
+      if (!renamed) {
+        throw PhotoTempException("E_RENAME_FAILED", "atomic rename failed")
+      }
+      published = true
+      if (!target.isFile || target.length() <= 0L) {
+        throw PhotoTempException("E_PUBLISHED_FILE_MISSING", "published file is missing or empty")
+      }
+
+      val byteSize = target.length()
+      managedFiles[fileId] = PhotoTempManagedFile(
+        fileId = fileId,
+        file = target,
+        sessionId = session.id,
+        width = bitmap.width,
+        height = bitmap.height,
+        byteSize = byteSize
+      )
+      logger.log(
+        "i",
+        "save.published",
+        mapOf(
+          "width" to bitmap.width,
+          "height" to bitmap.height,
+          "bytes" to byteSize,
+          "quality" to quality
+        )
+      )
+      afterPublishHook?.invoke(target)
+      return PhotoTempSaveOutcome.Success(
+        PhotoTempSaveSuccess(
+          fileId = fileId,
+          uri = Uri.fromFile(target).toString(),
+          width = bitmap.width,
+          height = bitmap.height,
+          byteSize = byteSize,
+          sessionId = session.id,
+          qualityPercent = quality
+        )
+      )
+    } catch (error: Throwable) {
+      runCatching { if (partCreated && part.exists()) deleteFile(part) }
+      if (published) {
+        runCatching { if (target.exists()) deleteFile(target) }
+      }
+      val code = when (error) {
+        is PhotoTempException -> error.errorCode
+        is IOException -> "E_WRITE_IO"
+        else -> "E_WRITE_UNEXPECTED"
+      }
+      logger.log(
+        "e",
+        "save.failed",
+        mapOf("code" to code, "partCreated" to partCreated, "published" to published)
+      )
+      PhotoTempSaveOutcome.Failure(code, "photo temp save failed")
+    }
+  }
+
+  fun release(fileId: String): PhotoTempReleaseOutcome = synchronized(stateLock) {
+    val normalized = normalizeUuid(fileId)
+      ?: return PhotoTempReleaseOutcome(fileId, deleted = false, status = "invalid_file_id")
+    val session = activeSession
+      ?: return PhotoTempReleaseOutcome(normalized, deleted = false, status = "not_initialized")
+    val entry = managedFiles.remove(normalized)
+      ?: return PhotoTempReleaseOutcome(normalized, deleted = false, status = "unknown_file_id")
+
+    if (entry.sessionId != session.id) {
+      managedFiles[normalized] = entry
+      return PhotoTempReleaseOutcome(normalized, deleted = false, status = "wrong_session")
+    }
+    val contained = runCatching { ensureInsideSession(session, entry.file) }.isSuccess
+    if (!contained) {
+      managedFiles[normalized] = entry
+      return PhotoTempReleaseOutcome(normalized, deleted = false, status = "path_outside_root")
+    }
+    if (!entry.file.exists()) {
+      logger.log("i", "release.already_absent", emptyMap())
+      return PhotoTempReleaseOutcome(normalized, deleted = true, status = "already_absent")
+    }
+    val deleted = deleteFile(entry.file)
+    if (!deleted) {
+      managedFiles[normalized] = entry
+      logger.log("w", "release.failed", emptyMap())
+      return PhotoTempReleaseOutcome(normalized, deleted = false, status = "delete_failed")
+    }
+    logger.log("i", "release.released", mapOf("bytes" to entry.byteSize))
+    return PhotoTempReleaseOutcome(normalized, deleted = true, status = "released")
+  }
+
+  /**
+   * 仅测试使用：模拟进程在窗口 A 前终止（文件尚未创建）。
+   */
+  internal fun debugTerminateBeforeCreate(): Nothing {
+    requireActiveSession()
+    logger.log("w", "process.terminate", mapOf("window" to "A"))
+    terminateProcess()
+  }
+
+  /**
+   * 仅测试使用：模拟进程在窗口 B 终止（`.part` 只写入了一小段 JPEG 头）。
+   */
+  internal fun debugWritePartialPartThenTerminate(): Nothing {
+    val session = requireActiveSession()
+    val fileId = newFileId()
+    val part = ensureInsideSession(session, File(session.dir, "$fileId$PHOTO_SUFFIX$PART_SUFFIX"))
+    if (part.exists()) throw PhotoTempException("E_FILE_ID_COLLISION", "partial file already exists")
+    FileOutputStream(part).use { output ->
+      // SOI + 不完整 APP0：文件故意不可解码，且没有 rename。
+      output.write(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x00.toByte(), 0x10.toByte(),
+        0x4A.toByte(), 0x46.toByte(), 0x49.toByte(), 0x46.toByte(), 0x00.toByte()))
+      output.flush()
+      output.fd.sync()
+    }
+    logger.log("w", "process.terminate", mapOf("window" to "B"))
+    terminateProcess()
+  }
+
+  /**
+   * 仅测试使用：走真实保存路径，rename 完成后、URI 返回 JS 前终止进程（窗口 C）。
+   */
+  internal fun debugSaveThenTerminateAfterPublish(): PhotoTempSaveOutcome {
+    val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+    val previous = afterPublishHook
+    afterPublishHook = {
+      logger.log("w", "process.terminate", mapOf("window" to "C"))
+      terminateProcess()
+    }
+    return try {
+      save(bitmap, 100)
+    } finally {
+      afterPublishHook = previous
+      if (!bitmap.isRecycled) bitmap.recycle()
+    }
+  }
+
+  internal fun shutdownForTests() {
+    synchronized(stateLock) {
+      activeSession?.handle?.release()
+      activeSession = null
+      managedFiles.clear()
+    }
+  }
+
+  private fun recoverInternal(root: File, current: Session?): PhotoTempRecoveryStats {
+    var stats = PhotoTempRecoveryStats()
+    val entries = root.listFiles() ?: return stats
+    for (entry in entries) {
+      stats = stats.copy(sessionsScanned = stats.sessionsScanned + 1)
+      val canonicalDir = runCatching { entry.canonicalFile }.getOrNull()
+      if (!entry.isDirectory || canonicalDir == null || canonicalDir != entry || canonicalDir.parentFile != root) {
+        stats = stats.copy(unknownEntriesSkipped = stats.unknownEntriesSkipped + 1)
+        continue
+      }
+      if (current != null && canonicalDir == current.dir) {
+        stats = stats.copy(activeSessionsSkipped = stats.activeSessionsSkipped + 1)
+        continue
+      }
+      if (!UUID_PATTERN.matches(entry.name)) {
+        stats = stats.copy(unknownEntriesSkipped = stats.unknownEntriesSkipped + 1)
+        continue
+      }
+      when (probeSessionLock(canonicalDir)) {
+        LockProbe.ACTIVE -> stats = stats.copy(activeSessionsSkipped = stats.activeSessionsSkipped + 1)
+        LockProbe.UNKNOWN -> stats = stats.copy(failures = stats.failures + 1)
+        LockProbe.STALE -> {
+          val cleanup = cleanupSession(root, canonicalDir)
+          stats = stats.copy(
+            staleSessionsRemoved = stats.staleSessionsRemoved + if (cleanup.sessionRemoved) 1 else 0,
+            partFilesRemoved = stats.partFilesRemoved + cleanup.partFiles,
+            completeFilesRemoved = stats.completeFilesRemoved + cleanup.completeFiles,
+            bytesRemoved = stats.bytesRemoved + cleanup.bytes,
+            failures = stats.failures + cleanup.failures
+          )
+        }
+      }
+    }
+    if (stats.staleSessionsRemoved > 0 || stats.failures > 0) {
+      logger.log(
+        "i",
+        "recovery.finished",
+        mapOf(
+          "staleSessions" to stats.staleSessionsRemoved,
+          "activeSessions" to stats.activeSessionsSkipped,
+          "partFiles" to stats.partFilesRemoved,
+          "completeFiles" to stats.completeFilesRemoved,
+          "failures" to stats.failures
+        )
+      )
+    }
+    return stats
+  }
+
+  private fun cleanupSession(root: File, dir: File): CleanupOutcome {
+    if (dir.canonicalFile.parentFile != root) {
+      return CleanupOutcome(failures = 1)
+    }
+    val children = dir.listFiles() ?: return CleanupOutcome(failures = 1)
+    var partFiles = 0
+    var completeFiles = 0
+    var bytes = 0L
+    var failures = 0
+    for (child in children) {
+      val canonical = runCatching { child.canonicalFile }.getOrNull()
+      if (canonical == null || canonical.parentFile != dir || canonical != child || canonical.isDirectory) {
+        // 符号链接、子目录或路径伪装一律不删除，计入失败。
+        failures += 1
+        continue
+      }
+      val size = canonical.length()
+      if (!deleteFile(canonical)) {
+        failures += 1
+        continue
+      }
+      bytes += size
+      when {
+        canonical.name == SESSION_LOCK_FILE_NAME -> Unit
+        canonical.name.endsWith(PART_SUFFIX) -> partFiles += 1
+        else -> completeFiles += 1
+      }
+    }
+    if (!dir.delete()) failures += 1
+    return CleanupOutcome(partFiles, completeFiles, bytes, failures, sessionRemoved = failures == 0)
+  }
+
+  private fun probeSessionLock(dir: File): LockProbe {
+    val lockFile = File(dir, SESSION_LOCK_FILE_NAME)
+    val canonical = runCatching { lockFile.canonicalFile }.getOrNull()
+    if (canonical == null || canonical.parentFile != dir) return LockProbe.UNKNOWN
+    return try {
+      RandomAccessFile(canonical, "rw").use { access ->
+        access.channel.use { channel ->
+          val lock = channel.tryLock()
+          if (lock == null) {
+            LockProbe.ACTIVE
+          } else {
+            runCatching { lock.release() }
+            LockProbe.STALE
+          }
+        }
+      }
+    } catch (_: OverlappingFileLockException) {
+      // 同一进程已持有锁：视为活动 session，绝不删除。
+      LockProbe.ACTIVE
+    } catch (_: IOException) {
+      LockProbe.UNKNOWN
+    } catch (_: SecurityException) {
+      LockProbe.UNKNOWN
+    }
+  }
+
+  private fun acquireSessionLock(dir: File): LockHandle {
+    val lockFile = ensureInsideRoot(File(dir, SESSION_LOCK_FILE_NAME))
+    val access = RandomAccessFile(lockFile, "rw")
+    val channel = access.channel
+    val lock = try {
+      channel.tryLock()
+    } catch (error: Throwable) {
+      runCatching { channel.close() }
+      runCatching { access.close() }
+      throw error
+    }
+    if (lock == null) {
+      runCatching { channel.close() }
+      runCatching { access.close() }
+      throw PhotoTempException("E_SESSION_LOCKED", "session lock is held by another process")
+    }
+    return LockHandle(access, channel, lock)
+  }
+
+  private fun ensuredRoot(): File {
+    val cache = runCatching { cacheDir.canonicalFile }.getOrElse {
+      throw PhotoTempException("E_CACHE_UNAVAILABLE", "cache directory is unavailable")
+    }
+    if (!cache.isDirectory) throw PhotoTempException("E_CACHE_UNAVAILABLE", "cache directory is unavailable")
+    val root = File(cache, ROOT_DIR_NAME)
+    if (!root.exists() && !root.mkdirs() && !root.isDirectory) {
+      throw PhotoTempException("E_ROOT_CREATE_FAILED", "could not create photo-temp root")
+    }
+    val canonical = runCatching { root.canonicalFile }.getOrElse {
+      throw PhotoTempException("E_ROOT_UNAVAILABLE", "photo-temp root is unavailable")
+    }
+    if (canonical.parentFile != cache || canonical.name != ROOT_DIR_NAME || !canonical.isDirectory) {
+      throw PhotoTempException("E_ROOT_OUTSIDE_CACHE", "photo-temp root escapes the cache directory")
+    }
+    return canonical
+  }
+
+  private fun ensureSessionDir(root: File, dir: File): File {
+    val canonical = runCatching { dir.canonicalFile }.getOrElse {
+      throw PhotoTempException("E_SESSION_PATH_INVALID", "session path is invalid")
+    }
+    if (canonical.parentFile != root || canonical.name != dir.name) {
+      throw PhotoTempException("E_SESSION_OUTSIDE_ROOT", "session directory escapes the photo-temp root")
+    }
+    return canonical
+  }
+
+  private fun ensureInsideSession(session: Session, file: File): File {
+    val canonical = runCatching { file.canonicalFile }.getOrElse {
+      throw PhotoTempException("E_FILE_PATH_INVALID", "file path is invalid")
+    }
+    if (canonical.parentFile != session.dir) {
+      throw PhotoTempException("E_FILE_OUTSIDE_SESSION", "file escapes the session directory")
+    }
+    return canonical
+  }
+
+  internal fun ensureInsideRoot(file: File): File {
+    val root = ensuredRoot()
+    val canonical = runCatching { file.canonicalFile }.getOrElse {
+      throw PhotoTempException("E_PATH_INVALID", "file path is invalid")
+    }
+    val prefix = root.path + File.separator
+    if (canonical.path != root.path && !canonical.path.startsWith(prefix)) {
+      throw PhotoTempException("E_PATH_OUTSIDE_ROOT", "file escapes the photo-temp root")
+    }
+    return canonical
+  }
+
+  private fun requireActiveSession(): Session = activeSession
+    ?: throw PhotoTempException("E_NOT_INITIALIZED", "initialize() must run before this operation")
+
+  private fun newFileId(): String {
+    val fileId = fileIdFactory()
+    requireUuid(fileId, "E_INVALID_FILE_ID")
+    return fileId
+  }
+
+  private fun requireUuid(value: String, code: String) {
+    if (!UUID_PATTERN.matches(value)) throw PhotoTempException(code, "value must be a lowercase UUID")
+  }
+
+  private fun normalizeUuid(value: String): String? {
+    if (!UUID_PATTERN.matches(value)) return null
+    return runCatching { UUID.fromString(value).toString() }.getOrNull()
+  }
+
+  private fun deleteFile(file: File): Boolean = deleteOverride?.invoke(file) ?: file.delete()
+
+  private fun terminateProcess(): Nothing {
+    AndroidProcess.killProcess(AndroidProcess.myPid())
+    Thread.sleep(5_000)
+    throw IllegalStateException("process termination requested")
+  }
+
+  private class Session(
+    val id: String,
+    val dir: File,
+    val handle: LockHandle
+  )
+
+  private class LockHandle(
+    private val access: RandomAccessFile,
+    private val channel: FileChannel,
+    private val lock: FileLock
+  ) {
+    fun release() {
+      runCatching { lock.release() }
+      runCatching { channel.close() }
+      runCatching { access.close() }
+    }
+  }
+
+  private enum class LockProbe { ACTIVE, STALE, UNKNOWN }
+
+  private data class CleanupOutcome(
+    val partFiles: Int = 0,
+    val completeFiles: Int = 0,
+    val bytes: Long = 0,
+    val failures: Int = 0,
+    val sessionRemoved: Boolean = false
+  )
+}

@@ -10,7 +10,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_INTERNAL_BUILD": "true"
+        "EXPO_PUBLIC_INTERNAL_BUILD": "true",
+        "EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE": "true"
       }
     },
     "preview": {

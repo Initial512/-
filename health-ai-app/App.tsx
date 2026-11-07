@@ -5,6 +5,8 @@
  * - 入口跟着真实功能走（featureFlags.ts）；调试功能只在内部测试版。
  */
 import { NativeTestScreen } from './src/features/nativeTest/NativeTestScreen.tsx';
+import { PhotoTempPrototypeScreen } from './src/features/photoTemp/PhotoTempPrototypeScreen.tsx';
+import { isPhotoTempPrototypeEnabled } from './src/features/photoTemp/photoTempGate.ts';
 import { isNativeTestBuild } from './src/infrastructure/deepseek/transportGate.ts';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
@@ -34,6 +36,8 @@ import { CameraOverlay } from './src/app/overlays/CameraOverlay.tsx';
 export default function App() {
   const [dataEpoch, setDataEpoch] = useState(0);
   if (isNativeTestBuild()) return <SafeAreaProvider><NativeTestScreen /></SafeAreaProvider>;
+  // 仅开发构建显式开启的原型页；非该构建由 metro.config.js 别名替换为空桩。
+  if (isPhotoTempPrototypeEnabled()) return <SafeAreaProvider><PhotoTempPrototypeScreen /></SafeAreaProvider>;
   return <SafeAreaProvider><MoonlightProvider><AppContent key={dataEpoch} onDataCleared={() => setDataEpoch(value => value + 1)} /></MoonlightProvider></SafeAreaProvider>;
 }
 
