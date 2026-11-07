@@ -37,6 +37,8 @@ internal class PhotoTempStore(
 
   private val stateLock = Any()
   private val managedFiles = ConcurrentHashMap<String, PhotoTempManagedFile>()
+  // 仅记录本进程内成功释放（或确认已不存在）的 fileId。用于区分幂等重放与真正未知的 ID。
+  private val releasedFileIds = mutableSetOf<String>()
   private var activeSession: Session? = null
 
   fun initialize(): PhotoTempInitializeResult = synchronized(stateLock) {
@@ -175,28 +177,38 @@ internal class PhotoTempStore(
       ?: return PhotoTempReleaseOutcome(fileId, deleted = false, status = "invalid_file_id")
     val session = activeSession
       ?: return PhotoTempReleaseOutcome(normalized, deleted = false, status = "not_initialized")
-    val entry = managedFiles.remove(normalized)
-      ?: return PhotoTempReleaseOutcome(normalized, deleted = false, status = "unknown_file_id")
+    val entry = managedFiles[normalized]
+    if (entry == null) {
+      // 只有本进程内已成功释放的 fileId 才允许幂等成功；未知 ID 仍必须拒绝。
+      return if (releasedFileIds.contains(normalized)) {
+        logger.log("i", "release.already_absent", emptyMap())
+        PhotoTempReleaseOutcome(normalized, deleted = true, status = "already_absent")
+      } else {
+        PhotoTempReleaseOutcome(normalized, deleted = false, status = "unknown_file_id")
+      }
+    }
 
     if (entry.sessionId != session.id) {
-      managedFiles[normalized] = entry
       return PhotoTempReleaseOutcome(normalized, deleted = false, status = "wrong_session")
     }
     val contained = runCatching { ensureInsideSession(session, entry.file) }.isSuccess
     if (!contained) {
-      managedFiles[normalized] = entry
       return PhotoTempReleaseOutcome(normalized, deleted = false, status = "path_outside_root")
     }
     if (!entry.file.exists()) {
+      managedFiles.remove(normalized)
+      releasedFileIds.add(normalized)
       logger.log("i", "release.already_absent", emptyMap())
       return PhotoTempReleaseOutcome(normalized, deleted = true, status = "already_absent")
     }
     val deleted = deleteFile(entry.file)
     if (!deleted) {
-      managedFiles[normalized] = entry
+      // 保留 managed 条目，允许后续重试；不能把真实删除失败伪装成幂等成功。
       logger.log("w", "release.failed", emptyMap())
       return PhotoTempReleaseOutcome(normalized, deleted = false, status = "delete_failed")
     }
+    managedFiles.remove(normalized)
+    releasedFileIds.add(normalized)
     logger.log("i", "release.released", mapOf("bytes" to entry.byteSize))
     return PhotoTempReleaseOutcome(normalized, deleted = true, status = "released")
   }
@@ -252,6 +264,7 @@ internal class PhotoTempStore(
       activeSession?.handle?.release()
       activeSession = null
       managedFiles.clear()
+      releasedFileIds.clear()
     }
   }
 

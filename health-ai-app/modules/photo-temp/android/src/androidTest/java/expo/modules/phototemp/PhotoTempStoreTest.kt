@@ -21,6 +21,10 @@ import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class PhotoTempStoreTest {
@@ -255,6 +259,11 @@ class PhotoTempStoreTest {
       assertTrue(repeat.deleted)
       assertEquals("already_absent", repeat.status)
 
+      val third = fixture.store.release(firstOutcome.value.fileId)
+      assertTrue(third.deleted)
+      assertEquals("already_absent", third.status)
+      assertTrue("重复释放不得影响其他文件", secondFile.isFile)
+
       val unknown = fixture.store.release(UUID.randomUUID().toString())
       assertFalse(unknown.deleted)
       assertEquals("unknown_file_id", unknown.status)
@@ -291,6 +300,143 @@ class PhotoTempStoreTest {
     }
     assertTrue(outsider.isFile)
     assertTrue(parentLike.isDirectory)
+  }
+
+  @Test
+  fun releaseManagedFileThatDisappearedIsIdempotent() {
+    val fixture = createStore()
+    fixture.store.initialize()
+    val bitmap = createBitmap()
+    try {
+      val outcome = fixture.store.save(bitmap, 100) as PhotoTempSaveOutcome.Success
+      val file = File(Uri.parse(outcome.value.uri).path!!)
+      assertTrue(file.delete())
+
+      val first = fixture.store.release(outcome.value.fileId)
+      assertTrue(first.deleted)
+      assertEquals("already_absent", first.status)
+
+      val repeat = fixture.store.release(outcome.value.fileId)
+      assertTrue(repeat.deleted)
+      assertEquals("already_absent", repeat.status)
+
+      val unknown = fixture.store.release(UUID.randomUUID().toString())
+      assertFalse(unknown.deleted)
+      assertEquals("unknown_file_id", unknown.status)
+    } finally {
+      bitmap.recycle()
+    }
+  }
+
+  @Test
+  fun concurrentReleaseSameFileIsIdempotent() {
+    val fixture = createStore()
+    fixture.store.initialize()
+    val first = createBitmap(60, 40)
+    val second = createBitmap(50, 30)
+    val executor = Executors.newFixedThreadPool(2)
+    try {
+      val firstOutcome = fixture.store.save(first, 100) as PhotoTempSaveOutcome.Success
+      val secondOutcome = fixture.store.save(second, 100) as PhotoTempSaveOutcome.Success
+      val firstFile = File(Uri.parse(firstOutcome.value.uri).path!!)
+      val secondFile = File(Uri.parse(secondOutcome.value.uri).path!!)
+      assertTrue(firstFile.isFile)
+      assertTrue(secondFile.isFile)
+
+      val start = CountDownLatch(1)
+      val futures = listOf(
+        executor.submit(Callable {
+          start.await(2, TimeUnit.SECONDS)
+          fixture.store.release(firstOutcome.value.fileId)
+        }),
+        executor.submit(Callable {
+          start.await(2, TimeUnit.SECONDS)
+          fixture.store.release(firstOutcome.value.fileId)
+        })
+      )
+      start.countDown()
+      val outcomes = futures.map { it.get(5, TimeUnit.SECONDS) }
+
+      assertTrue("并发释放两次都必须符合幂等语义，实际 $outcomes", outcomes.all { it.deleted })
+      assertEquals(
+        listOf("already_absent", "released"),
+        outcomes.map { it.status }.sorted()
+      )
+      assertFalse("只能发生一次实际删除", firstFile.exists())
+      assertTrue("不得影响其他文件", secondFile.isFile)
+
+      val remaining = fixture.store.release(secondOutcome.value.fileId)
+      assertTrue(remaining.deleted)
+      assertEquals("released", remaining.status)
+      assertFalse(secondFile.exists())
+    } finally {
+      executor.shutdownNow()
+      first.recycle()
+      second.recycle()
+    }
+  }
+
+  @Test
+  fun deleteFailureKeepsManagedEntryAndAllowsRetry() {
+    val fixture = createStore()
+    fixture.store.initialize()
+    val bitmap = createBitmap()
+    try {
+      val outcome = fixture.store.save(bitmap, 100) as PhotoTempSaveOutcome.Success
+      val file = File(Uri.parse(outcome.value.uri).path!!)
+      assertTrue(file.isFile)
+
+      fixture.store.deleteOverride = { false }
+      val failed = fixture.store.release(outcome.value.fileId)
+      assertFalse(failed.deleted)
+      assertEquals("delete_failed", failed.status)
+      assertTrue("删除失败必须保留文件和管理状态", file.isFile)
+
+      val failedAgain = fixture.store.release(outcome.value.fileId)
+      assertFalse("删除失败不得被当成已释放", failedAgain.deleted)
+      assertEquals("delete_failed", failedAgain.status)
+
+      fixture.store.deleteOverride = null
+      val retry = fixture.store.release(outcome.value.fileId)
+      assertTrue(retry.deleted)
+      assertEquals("released", retry.status)
+      assertFalse(file.exists())
+
+      val after = fixture.store.release(outcome.value.fileId)
+      assertTrue(after.deleted)
+      assertEquals("already_absent", after.status)
+    } finally {
+      bitmap.recycle()
+    }
+  }
+
+  @Test
+  fun repeatReleaseDoesNotAffectRecoveryOrSessionLock() {
+    val fixture = createStore()
+    val init = fixture.store.initialize()
+    val bitmap = createBitmap()
+    try {
+      val outcome = fixture.store.save(bitmap, 100) as PhotoTempSaveOutcome.Success
+      assertTrue(fixture.store.release(outcome.value.fileId).deleted)
+      assertTrue(fixture.store.release(outcome.value.fileId).deleted)
+
+      val stats = fixture.store.recoverStaleSessions()
+      assertTrue("当前 session 必须被保护", stats.activeSessionsSkipped >= 1)
+      assertEquals(0, stats.staleSessionsRemoved)
+      assertEquals(0, stats.failures)
+      val current = sessionDir(fixture, init)
+      assertTrue(current.isDirectory)
+      assertTrue(File(current, SESSION_LOCK_FILE_NAME).isFile)
+
+      val third = fixture.store.release(outcome.value.fileId)
+      assertTrue(third.deleted)
+      assertEquals("already_absent", third.status)
+      val reused = fixture.store.initialize()
+      assertTrue(reused.reused)
+      assertEquals(init.sessionId, reused.sessionId)
+    } finally {
+      bitmap.recycle()
+    }
   }
 
   @Test

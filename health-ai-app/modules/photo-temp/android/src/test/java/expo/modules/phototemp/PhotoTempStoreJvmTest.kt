@@ -155,6 +155,27 @@ class PhotoTempStoreJvmTest {
   }
 
   @Test
+  fun unknownReleaseDoesNotAffectSessionLockOrRecovery() {
+    val fixture = createStore()
+    val init = fixture.store.initialize()
+    val unknown = fixture.store.release(UUID.randomUUID().toString())
+    assertFalse(unknown.deleted)
+    assertEquals("unknown_file_id", unknown.status)
+
+    val stats = fixture.store.recoverStaleSessions()
+    assertTrue(stats.activeSessionsSkipped >= 1)
+    assertEquals(0, stats.staleSessionsRemoved)
+    assertEquals(0, stats.failures)
+
+    val current = sessionDir(fixture, init.sessionId)
+    assertTrue(current.isDirectory)
+    assertTrue(File(current, SESSION_LOCK_FILE_NAME).isFile)
+    val reused = fixture.store.initialize()
+    assertTrue(reused.reused)
+    assertEquals(init.sessionId, reused.sessionId)
+  }
+
+  @Test
   fun ensureInsideRootRejectsOutsidePaths() {
     val fixture = createStore()
     fixture.store.initialize()
