@@ -17,7 +17,7 @@ credentials.json
 /photos/
 /backups/
 /exports/
-node_modules/
+node_modules
 .expo/
 .DS_Store
 .screenshots/
