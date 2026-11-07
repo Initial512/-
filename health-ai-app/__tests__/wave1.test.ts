@@ -196,8 +196,8 @@ test('版本号：package.json 为唯一来源，Expo 动态配置和 App 展示
     version: string; android: { versionCode: number };
   };
   const resolved = configure({ config: appJson.expo });
-  assert.equal(pkg.version, '0.3.1');
-  assert.equal(pkg.androidVersionCode, 17);
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+  assert.ok(Number.isSafeInteger(pkg.androidVersionCode) && pkg.androidVersionCode > 0);
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[''].version, pkg.version);
   assert.equal(APP_VERSION, pkg.version);
