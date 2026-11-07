@@ -252,6 +252,7 @@ describe('识别任务调度', () => {
     await env.deps.keys.save(TEST_KEY);
     await env.deps.keys.markVerified(env.clock.t);
     const { mealId } = await submitPhoto(env.deps, { ...await pickInput(), recognizeWithConsent: true });
+    await env.deps.db.runAsync('UPDATE meals SET user_description=? WHERE id=?', ['late private note', mealId]);
     let release: () => void = () => undefined;
     env.setResponder(
       () =>
@@ -265,12 +266,14 @@ describe('识别任务调度', () => {
     release();
     const s = await run;
     assert.equal(s.discarded, 1);
-    const m = await env.deps.db.getFirstAsync<{ status: string; deleted_at: number | null }>(
-      'SELECT status, deleted_at FROM meals WHERE id = ?',
+    const m = await env.deps.db.getFirstAsync<{ status: string; deleted_at: number | null; user_description: string | null }>(
+      'SELECT status, deleted_at, user_description FROM meals WHERE id = ?',
       [mealId],
     );
     assert.equal(m?.status, 'cancelled');
     assert.notEqual(m?.deleted_at, null);
+    assert.equal(m?.user_description, null);
+    assert.equal(env.calls.length, 1);
     const j = await env.deps.db.getFirstAsync<{ state: string; result_json: string | null }>(
       'SELECT state, result_json FROM ai_jobs',
     );
@@ -314,11 +317,20 @@ describe('识别未完成计数', () => {
       mealId: row.meal_id, jobId: 'correct-after-failure', description: '这是米饭',
       promptVersion: PROMPT_VERSION, now: env.clock.t, keyInstanceId: (await env.deps.keys.verifiedInstance())!,
     });
+    assert.equal((await listActiveMeals(env.deps.db))[0]?.user_description, '这是米饭');
     assert.equal((await runPendingJobs(env.deps, { trigger: 'manual' })).completed, 1);
+    assert.ok(JSON.stringify(env.calls.at(-1)?.body).includes('这是米饭'));
     const after = (await listActiveMeals(env.deps.db))[0]!;
     assert.equal(after.meal_status, 'completed');
     assert.equal(after.job_state, 'completed');
     assert.equal(await countFailedRecognition(env.deps.db), 0);
+    await queueMealCorrection(env.deps.db, {
+      mealId: row.meal_id, jobId: 'correct-edited', description: '这是糙米饭',
+      promptVersion: PROMPT_VERSION, now: env.clock.t, keyInstanceId: (await env.deps.keys.verifiedInstance())!,
+    });
+    assert.equal((await listActiveMeals(env.deps.db))[0]?.user_description, '这是糙米饭');
+    assert.equal((await runPendingJobs(env.deps, { trigger: 'manual' })).completed, 1);
+    assert.ok(JSON.stringify(env.calls.at(-1)?.body).includes('这是糙米饭'));
   });
 });
 
@@ -397,6 +409,7 @@ describe('删餐与传输启动仲裁', () => {
 
   test('删餐先提交：拦截 fetch，保留 cancelled 并退回一次预留', { timeout: 5000 }, async () => {
     const id = await authorizedMeal('delete-first');
+    await env.deps.db.runAsync('UPDATE meals SET user_description=? WHERE id=?', ['pre-send private note', id]);
     const { entered, resume } = pauseAfterReservation();
     const run = runPendingJobs(env.deps);
     try {
@@ -408,6 +421,7 @@ describe('删餐与传输启动仲裁', () => {
     } finally { resume.open(); await run; }
     assert.equal((await run).discarded, 1);
     assert.equal(env.calls.length, 0);
+    assert.equal((await env.deps.db.getFirstAsync<{ user_description: string | null }>('SELECT user_description FROM meals WHERE id=?', [id]))?.user_description, null);
     assert.deepEqual({ ...await stateOf(id) }, {
       state: 'cancelled', deleted_at: env.clock.t, remaining_requests: 3, consent: 'granted',
     });
@@ -501,6 +515,7 @@ describe('删餐与传输启动仲裁', () => {
 
   test('删除事务失败会回滚，后续合法传输仍可启动', { timeout: 5000 }, async () => {
     const id = await authorizedMeal('delete-error');
+    await env.deps.db.runAsync('UPDATE meals SET user_description=? WHERE id=?', ['rollback private note', id]);
     const { entered, resume } = pauseAfterReservation();
     const run = runPendingJobs(env.deps);
     try {
@@ -510,6 +525,7 @@ describe('删餐与传输启动仲裁', () => {
       await assert.rejects(deleteMeal(env.deps, id), /test deletion failed/);
       assert.equal((await stateOf(id))?.deleted_at, null);
       assert.equal((await stateOf(id))?.state, 'processing');
+      assert.equal((await env.deps.db.getFirstAsync<{ user_description: string | null }>('SELECT user_description FROM meals WHERE id=?', [id]))?.user_description, 'rollback private note');
       await env.deps.db.execAsync('DROP TRIGGER c21_delete_fail');
     } finally { resume.open(); await run; }
     assert.equal(env.calls.length, 1);

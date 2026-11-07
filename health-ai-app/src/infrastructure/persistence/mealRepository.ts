@@ -511,7 +511,7 @@ export async function cancelMeal(db: SqlDatabase, mealId: string, now: number): 
   let paths: string[] = [];
   await db.transaction(async (txn) => {
     await txn.runAsync(
-      `UPDATE meals SET status = 'cancelled', deleted_at = ?, updated_at = ?, revision = revision + 1
+      `UPDATE meals SET status = 'cancelled', deleted_at = ?, updated_at = ?, revision = revision + 1, user_description = NULL
         WHERE id = ? AND deleted_at IS NULL`,
       [now, now, mealId],
     );

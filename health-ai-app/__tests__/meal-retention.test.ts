@@ -5,15 +5,88 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { deleteMeal } from '../src/application/keyAndMaintenance.ts';
+import { deferredStartupMaintenance, deleteMeal } from '../src/application/keyAndMaintenance.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
-import { purgeDeletedMealRemnants, RETENTION_INTERVAL_MS } from '../src/infrastructure/persistence/retention.ts';
+import { clearDeletedMealDescriptions, purgeDeletedMealRemnants, RETENTION_INTERVAL_MS } from '../src/infrastructure/persistence/retention.ts';
 import { reserveRequest, startReservedMealRequest } from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeEnv, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 type Env = Awaited<ReturnType<typeof makeEnv>>;
 const HOUR = 60 * 60 * 1000;
+
+test('单餐删除在同一事务清除说明并保留墓碑和取消任务', async () => {
+  const env = await makeEnv();
+  try {
+    await verified(env);
+    const id = await capturedMeal(env, 'privacy-single.jpg');
+    await env.deps.db.runAsync('UPDATE meals SET user_description=? WHERE id=?', ['single private note', id]);
+    await deleteMeal(env.deps, id);
+    const meal = await env.deps.db.getFirstAsync<{ deleted_at: number | null; user_description: string | null }>(
+      'SELECT deleted_at,user_description FROM meals WHERE id=?', [id]);
+    assert.ok(meal);
+    assert.equal(meal.deleted_at, env.clock.t);
+    assert.equal(meal.user_description, null);
+    assert.equal((await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM ai_jobs WHERE meal_id=?', [id]))?.state, 'cancelled');
+  } finally { env.cleanup(); }
+});
+
+test('批量删餐逐条清除说明且均保留墓碑', async () => {
+  const env = await makeEnv();
+  try {
+    await verified(env);
+    const ids = await Promise.all(['privacy-batch-a.jpg', 'privacy-batch-b.jpg', 'privacy-batch-c.jpg'].map(name => capturedMeal(env, name)));
+    for (const [index, id] of ids.entries()) await env.deps.db.runAsync('UPDATE meals SET user_description=? WHERE id=?', [`note ${index}`, id]);
+    await Promise.all(ids.map(id => deleteMeal(env.deps, id)));
+    for (const id of ids) {
+      const meal = await env.deps.db.getFirstAsync<{ deleted_at: number | null; user_description: string | null }>('SELECT deleted_at,user_description FROM meals WHERE id=?', [id]);
+      assert.ok(meal);
+      assert.notEqual(meal.deleted_at, null);
+      assert.equal(meal.user_description, null);
+    }
+  } finally { env.cleanup(); }
+});
+
+test('历史墓碑无论是否有子行都清除说明，正常餐食保持不变且可重复', async () => {
+  const env = await makeEnv();
+  try {
+    await verified(env);
+    const ids: string[] = [];
+    for (const name of ['history-child.jpg', 'history-empty.jpg', 'history-null.jpg', 'history-active.jpg']) ids.push(await capturedMeal(env, name));
+    for (const [index, id] of ids.entries()) {
+      await env.deps.db.runAsync('UPDATE meals SET user_description=?,deleted_at=? WHERE id=?',
+        [index === 2 ? null : `history ${index}`, index === 3 ? null : env.clock.t, id]);
+    }
+    await env.deps.db.runAsync('DELETE FROM ai_jobs WHERE meal_id=?', [ids[1]!]);
+    await env.deps.db.runAsync('DELETE FROM meal_photos WHERE meal_id=?', [ids[1]!]);
+    assert.equal(await countFor(env, 'ai_jobs', 'meal_id', ids[0]!), 1);
+    assert.equal(await countFor(env, 'meal_photos', 'meal_id', ids[1]!), 0);
+    await clearDeletedMealDescriptions(env.deps.db);
+    await clearDeletedMealDescriptions(env.deps.db);
+    for (const [index, id] of ids.entries()) {
+      const meal = await env.deps.db.getFirstAsync<{ deleted_at: number | null; user_description: string | null }>('SELECT deleted_at,user_description FROM meals WHERE id=?', [id]);
+      assert.ok(meal);
+      assert.equal(meal.user_description, index === 3 ? 'history 3' : null);
+      assert.equal(meal.deleted_at, index === 3 ? null : env.clock.t);
+    }
+  } finally { env.cleanup(); }
+});
+
+test('启动隐私清理不受七天节流影响，也不执行子行清理', async () => {
+  const env = await makeEnv();
+  try {
+    await verified(env);
+    const id = await capturedMeal(env, 'privacy-throttle.jpg');
+    await env.deps.db.runAsync('UPDATE meals SET user_description=?,deleted_at=? WHERE id=?', ['old note', env.clock.t - 25 * HOUR, id]);
+    await env.deps.db.runAsync("UPDATE ai_jobs SET state='cancelled' WHERE meal_id=?", [id]);
+    await env.deps.db.runAsync("INSERT INTO app_settings(key,value) VALUES('meal_retention_last_run_v1',?)", [String(env.clock.t)]);
+    assert.deepEqual(await deferredStartupMaintenance(env.deps), { purged: 0, orphansRemoved: 0 });
+    assert.equal((await env.deps.db.getFirstAsync<{ user_description: string | null }>('SELECT user_description FROM meals WHERE id=?', [id]))?.user_description, null);
+    assert.equal(await countFor(env, 'ai_jobs', 'meal_id', id), 1);
+    assert.equal(await countFor(env, 'meal_photos', 'meal_id', id), 1);
+    assert.deepEqual(await purgeDeletedMealRemnants(env.deps.db, env.clock.t + 1), { purged: 0, skipped: true });
+  } finally { env.cleanup(); }
+});
 
 async function verified(env: Env) {
   await env.deps.keys.save(TEST_KEY);

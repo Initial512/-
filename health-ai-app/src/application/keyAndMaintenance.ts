@@ -11,7 +11,7 @@ import {
   setKeyPauseReason,
 } from '../infrastructure/persistence/mealRepository.ts';
 import { findOrphanPhotos, removePhotoFiles } from '../infrastructure/photos/photoStore.ts';
-import { purgeDeletedMealRemnants } from '../infrastructure/persistence/retention.ts';
+import { clearDeletedMealDescriptions, purgeDeletedMealRemnants } from '../infrastructure/persistence/retention.ts';
 import type { AppDeps } from './deps.ts';
 import { isQueueRunActive } from './jobRunner.ts';
 import { withKeyGate } from './keyGate.ts';
@@ -58,6 +58,11 @@ export async function recoverOnStartup(deps: AppDeps): Promise<number> {
  * 目录遍历随照片数线性增长，不挡首屏。维护失败绝不能影响使用。
  */
 export async function deferredStartupMaintenance(deps: AppDeps): Promise<{ orphansRemoved: number; purged: number }> {
+  try {
+    await clearDeletedMealDescriptions(deps.db);
+  } catch (error) {
+    logger.warn('startup.deleted_descriptions_failed', { message: error instanceof Error ? error.message : 'unknown' });
+  }
   // 软删除残留的回收（7 天一次，内部自带节流）。
   let purged = 0;
   try {

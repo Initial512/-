@@ -5,7 +5,7 @@
  * 正常餐食的历史一律不动 —— `ai_jobs` / `food_items` 是识别与纠正的审计记录（含计费与
  * 图像来源），删掉会破坏「当前 revision 的食物来自哪张照片/哪次任务」的追溯。
  *
- * `meals` 行本身也保留（只清子行）：删除痕迹要留给将来可能的「恢复误删」，
+ * `meals` 行本身保留删除痕迹，用户说明由删餐和启动维护清除；
  * 而占空间的是 `ai_jobs.result_json` / `raw_content_excerpt` 和每次纠正复制的 `food_items`。
  *
  * 删除顺序受外键约束：
@@ -22,6 +22,13 @@ export const DELETED_MEAL_RETENTION_MS = 24 * 60 * 60 * 1000;
 const BATCH = 50;
 
 const SETTING = 'meal_retention_last_run_v1';
+
+/** 不受子行清理节流和批次限制，清除旧墓碑中的用户说明。 */
+export async function clearDeletedMealDescriptions(db: SqlDatabase): Promise<void> {
+  await db.transaction(async tx => {
+    await tx.runAsync('UPDATE meals SET user_description = NULL WHERE deleted_at IS NOT NULL AND user_description IS NOT NULL');
+  });
+}
 
 export interface PurgeResult {
   /** 本次清理了子行的餐食数量 */
