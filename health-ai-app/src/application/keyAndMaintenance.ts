@@ -10,7 +10,7 @@ import {
   recoverInterruptedJobs,
   setKeyPauseReason,
 } from '../infrastructure/persistence/mealRepository.ts';
-import { findOrphanPhotos, removePhotoFiles } from '../infrastructure/photos/photoStore.ts';
+import { findOrphanPhotos, removePhotoFile, removePhotoFilesWithResult, thumbRelativePath, type PhotoRemovalResult } from '../infrastructure/photos/photoStore.ts';
 import { clearDeletedMealDescriptions, clearDeletedMealTaskText, purgeDeletedMealRemnants } from '../infrastructure/persistence/retention.ts';
 import type { AppDeps } from './deps.ts';
 import { isQueueRunActive } from './jobRunner.ts';
@@ -31,11 +31,24 @@ export async function deleteApiKey(deps: AppDeps): Promise<void> {
  * 文件删除并行发起——一张餐食可能有多张照片，串行等每一张会让批量删除的耗时随照片数线性叠加。
  * 单张失败只吞掉自己的错误，不影响其余文件，也不回退已经提交的软删除。
  */
-export async function deleteMeal(deps: AppDeps, mealId: string): Promise<void> {
+export async function deleteMeal(deps: AppDeps, mealId: string): Promise<PhotoRemovalResult[]> {
   return withLocalActivity(async () => {
   const paths = await cancelMeal(deps.db, mealId, deps.now());
-  await Promise.all(paths.map((p) => removePhotoFiles(deps.files, p).catch(() => undefined)));
+  let referenced: Set<string>;
+  try {
+    referenced = new Set((await listReferencedPhotoPaths(deps.db)).flatMap(path => [path, thumbRelativePath(path)]));
+  } catch {
+    logger.warn('meal.photo_cleanup_reference_check_failed', { mealId });
+    return paths.map(() => ({ main: 'failed', thumbnail: 'failed' }));
+  }
+  const results = await Promise.all(paths.map((p) => removePhotoFilesWithResult(deps.files, p, referenced)));
+  const mainFailed = results.filter(result => result.main === 'failed').length;
+  const thumbnailFailed = results.filter(result => result.thumbnail === 'failed').length;
+  const referencedCount = results.reduce((count, result) => count + Number(result.main === 'referenced') + Number(result.thumbnail === 'referenced'), 0);
+  if (mainFailed || thumbnailFailed) logger.warn('meal.photo_cleanup_failed', { mealId, mainFailed, thumbnailFailed });
+  if (referencedCount) logger.warn('meal.photo_cleanup_referenced', { mealId, count: referencedCount });
   logger.info('meal.deleted', { mealId, photos: paths.length });
+  return results;
   });
 }
 
@@ -57,7 +70,7 @@ export async function recoverOnStartup(deps: AppDeps): Promise<number> {
  * 首屏之后再做的维护：先回收软删除残留的照片行，再扫孤儿文件，这样被回收的照片文件一次启动就能清掉。
  * 目录遍历随照片数线性增长，不挡首屏。维护失败绝不能影响使用。
  */
-export async function deferredStartupMaintenance(deps: AppDeps): Promise<{ orphansRemoved: number; purged: number }> {
+export async function deferredStartupMaintenance(deps: AppDeps): Promise<{ orphansRemoved: number; orphansFailed: number; purged: number }> {
   try {
     await clearDeletedMealDescriptions(deps.db);
   } catch (error) {
@@ -76,16 +89,21 @@ export async function deferredStartupMaintenance(deps: AppDeps): Promise<{ orpha
     logger.warn('startup.retention_failed', { message: error instanceof Error ? error.message : 'unknown' });
   }
   let orphansRemoved = 0;
+  let orphansFailed = 0;
   try {
-    orphansRemoved = await withPhotoScan(async () => {
+    await withPhotoScan(async () => {
       const orphans = await findOrphanPhotos(deps.files, await listReferencedPhotoPaths(deps.db));
-      for (const o of orphans) await deps.files.remove(o).catch(() => undefined);
-      return orphans.length;
+      for (const orphan of orphans) {
+        const result = await removePhotoFile(deps.files, orphan);
+        if (result === 'deleted') orphansRemoved++;
+        if (result === 'failed') orphansFailed++;
+      }
     });
-  } catch (error) {
-    logger.warn('startup.orphan_scan_failed', { message: error instanceof Error ? error.message : 'unknown' });
+    if (orphansFailed) logger.warn('startup.orphan_cleanup_failed', { count: orphansFailed });
+  } catch {
+    logger.warn('startup.orphan_scan_failed', {});
   }
-  return { orphansRemoved, purged };
+  return { orphansRemoved, orphansFailed, purged };
 }
 
 export interface LeakScanResult {

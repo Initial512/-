@@ -80,7 +80,7 @@ test('启动隐私清理不受七天节流影响，也不执行子行清理', as
     await env.deps.db.runAsync('UPDATE meals SET user_description=?,deleted_at=? WHERE id=?', ['old note', env.clock.t - 25 * HOUR, id]);
     await env.deps.db.runAsync("UPDATE ai_jobs SET state='cancelled' WHERE meal_id=?", [id]);
     await env.deps.db.runAsync("INSERT INTO app_settings(key,value) VALUES('meal_retention_last_run_v1',?)", [String(env.clock.t)]);
-    assert.deepEqual(await deferredStartupMaintenance(env.deps), { purged: 0, orphansRemoved: 0 });
+    assert.deepEqual(await deferredStartupMaintenance(env.deps), { purged: 0, orphansRemoved: 0, orphansFailed: 0 });
     assert.equal((await env.deps.db.getFirstAsync<{ user_description: string | null }>('SELECT user_description FROM meals WHERE id=?', [id]))?.user_description, null);
     assert.equal(await countFor(env, 'ai_jobs', 'meal_id', id), 1);
     assert.equal(await countFor(env, 'meal_photos', 'meal_id', id), 1);

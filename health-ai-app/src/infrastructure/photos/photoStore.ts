@@ -42,9 +42,44 @@ export function photoRelativePath(photoId: string): string {
   return `${PHOTO_DIR}/${photoId}.jpg`;
 }
 
-/** 删除一张照片的主图与缩略图；缩略图不存在不算失败。 */
+export type PhotoFileRemoval = 'deleted' | 'already_missing' | 'failed' | 'referenced';
+export interface PhotoRemovalResult { main: PhotoFileRemoval; thumbnail: PhotoFileRemoval }
+
+const pendingRemovals = new WeakMap<FileOps, Map<string, Promise<PhotoFileRemoval>>>();
+
+/** 不暴露底层异常，避免文件路径进入日志。 */
+export async function removePhotoFile(fs: FileOps, relativePath: string): Promise<PhotoFileRemoval> {
+  let paths = pendingRemovals.get(fs);
+  if (!paths) { paths = new Map(); pendingRemovals.set(fs, paths); }
+  const previous = paths.get(relativePath);
+  const removal = (async (): Promise<PhotoFileRemoval> => {
+    if (previous) await previous;
+    try {
+      if (!await fs.exists(relativePath)) return 'already_missing';
+      await fs.remove(relativePath);
+      return await fs.exists(relativePath) ? 'failed' : 'deleted';
+    } catch {
+      return 'failed';
+    }
+  })();
+  paths.set(relativePath, removal);
+  try { return await removal; }
+  finally { if (paths.get(relativePath) === removal) paths.delete(relativePath); }
+}
+
+export async function removePhotoFilesWithResult(fs: FileOps, relativePath: string, referenced: ReadonlySet<string> = new Set()): Promise<PhotoRemovalResult> {
+  const thumb = thumbRelativePath(relativePath);
+  const [main, thumbnail] = await Promise.all([
+    referenced.has(relativePath) ? Promise.resolve('referenced' as const) : removePhotoFile(fs, relativePath),
+    referenced.has(thumb) ? Promise.resolve('referenced' as const) : removePhotoFile(fs, thumb),
+  ]);
+  return { main, thumbnail };
+}
+
+/** 保存失败的调用方仍以主图删除失败作为错误，缩略图失败由启动扫描恢复。 */
 export async function removePhotoFiles(fs: FileOps, relativePath: string): Promise<void> {
-  await Promise.all([fs.remove(relativePath), fs.remove(thumbRelativePath(relativePath)).catch(() => undefined)]);
+  const result = await removePhotoFilesWithResult(fs, relativePath);
+  if (result.main === 'failed') throw new Error('照片文件清理失败');
 }
 
 export interface PersistedPhoto {
