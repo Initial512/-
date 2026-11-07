@@ -1,4 +1,4 @@
-import { relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 
@@ -9,8 +9,11 @@ export const productionReplacements = {
   'src/infrastructure/deepseek/transportGate.ts': 'src/infrastructure/deepseek/productionTransportGate.ts',
 } as const;
 
+const featureLayer = 'src/features/';
+type FeatureExit = 'within-features' | 'application' | 'other';
+
 const rules = [
-  { source: 'src/features/', forbidden: ['src/app/', 'src/infrastructure/'] },
+  { source: featureLayer, forbidden: ['src/app/', 'src/infrastructure/'] },
   { source: 'src/infrastructure/persistence/', forbidden: ['src/app/'] },
 ];
 
@@ -34,16 +37,30 @@ export function auditArchitecture(root: string): string[] {
 
   const localPath = (file: string) => relative(root, file).split(sep).join('/');
   const violations: string[] = [];
-  // Check native and platform-specific variants as well as the TypeScript default.
-  const resolvers = ['', '.android', '.ios', '.web'].map(platform => {
-    const options = platform ? {...parsed.options, moduleSuffixes: [platform, '.native', ...(parsed.options.moduleSuffixes ?? [''])]} : parsed.options;
-    const cache = ts.createModuleResolutionCache(root, file => ts.sys.useCaseSensitiveFileNames ? file : file.toLowerCase(), options);
-    return (specifier: string, file: string) => ts.resolveModuleName(specifier, file, options, ts.sys, cache).resolvedModule?.resolvedFileName;
+  const extensions = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs'];
+  const aliases = Object.keys(parsed.options.paths ?? {});
+  const matchesAlias = (specifier: string) => aliases.some(pattern => {
+    const star = pattern.indexOf('*');
+    if (star === -1) return pattern === specifier;
+    const prefix = pattern.slice(0, star);
+    const suffix = pattern.slice(star + 1);
+    return specifier.length >= prefix.length + suffix.length && specifier.startsWith(prefix) && specifier.endsWith(suffix);
   });
-  for (const file of ts.sys.readDirectory(resolve(root, 'src'), ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs']).sort()) {
-    const source = localPath(file);
-    const rule = rules.find(rule => source.startsWith(rule.source));
-    if (!rule || Object.hasOwn(productionReplacements, source)) continue;
+  const resolvers = ['', '.android', '.ios', '.web', '.native'].map(platform => {
+    const suffixes = parsed.options.moduleSuffixes ?? [''];
+    const options = platform ? {...parsed.options, moduleSuffixes: [...new Set([platform, '.native', ...suffixes])]} : parsed.options;
+    const cache = ts.createModuleResolutionCache(root, file => ts.sys.useCaseSensitiveFileNames ? file : file.toLowerCase(), options);
+    return (specifier: string, file: string) => ts.resolveModuleName(specifier, file, options, ts.sys, cache).resolvedModule;
+  });
+
+  type Edge = { line: number; specifier: string; target: string } | { line: number; error: string };
+  const graph = new Map<string, Edge[]>();
+  function edges(source: string): Edge[] {
+    const cached = graph.get(source);
+    if (cached) return cached;
+    const result: Edge[] = [];
+    graph.set(source, result);
+    const file = resolve(root, source);
     const contents = ts.sys.readFile(file);
     if (contents === undefined) throw new Error(`Cannot read ${source}`);
     const ast = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, true);
@@ -52,18 +69,70 @@ export function auditArchitecture(root: string): string[] {
       if (ref) {
         const line = ast.getLineAndCharacterOfPosition(ref.getStart(ast)).line + 1;
         if (!ts.isStringLiteralLike(ref)) {
-          violations.push(`${source}:${line} ${rule.source} → unresolved: use a literal module specifier so the architecture guard can resolve it`);
+          result.push({line, error: 'use a literal module specifier so the architecture guard can resolve it'});
         } else {
-          const targets = new Set(resolvers.map(resolveModule => resolveModule(ref.text, file)).filter(target => target !== undefined).map(localPath));
-          for (const target of targets) {
-            const boundary = rule.forbidden.find(prefix => target.startsWith(prefix));
-            if (boundary) violations.push(`${source}:${line} ${rule.source} → ${boundary}: forbidden dependency "${ref.text}" resolves to ${target}`);
+          const specifier = ref.text;
+          const relativeRequest = /^\.{1,2}(?:\/|$)/.test(specifier) || isAbsolute(specifier);
+          const targets = resolvers.map(resolveModule => resolveModule(specifier, file)).filter(target => target !== undefined);
+          const baseUrl = parsed.options.baseUrl;
+          const firstSegment = specifier.split('/')[0]!;
+          const baseUrlRequest = !relativeRequest && baseUrl !== undefined &&
+            ts.sys.directoryExists(resolve(baseUrl, firstSegment));
+          if (!targets.length && (relativeRequest || matchesAlias(specifier) || baseUrlRequest || specifier.startsWith('#'))) {
+            // Metro also accepts concrete assets that are outside the TypeScript module graph.
+            const asset = relativeRequest && /\.(?:png|jpe?g|gif|webp|ttf|otf|json)$/i.test(specifier) &&
+              ts.sys.fileExists(resolve(dirname(file), specifier));
+            if (!asset) result.push({line, error: `unresolved internal dependency "${specifier}"`});
+          }
+          const localTargets = new Set(targets.filter(target => !target.isExternalLibraryImport)
+            .map(target => localPath(target.resolvedFileName))
+            .filter(target => !target.startsWith('../') && !target.split('/').includes('node_modules')));
+          for (const target of localTargets) {
+            const replacement = productionReplacements[target as keyof typeof productionReplacements] ?? target;
+            if (extensions.some(ext => replacement.endsWith(ext))) result.push({line, specifier, target: replacement});
           }
         }
       }
       ts.forEachChild(node, visit);
     };
     visit(ast);
+    return result;
+  }
+
+  for (const file of ts.sys.readDirectory(resolve(root, 'src'), extensions).sort()) {
+    const entry = localPath(file);
+    const rule = rules.find(rule => entry.startsWith(rule.source));
+    if (!rule || Object.hasOwn(productionReplacements, entry)) continue;
+    const initialExit: FeatureExit = rule.source === featureLayer ? 'within-features' : 'other';
+    // The same module can be reached through both an approved entry and a bypass.
+    const visited = new Set([`${initialExit}:${entry}`]);
+    const pending: {source: string; chain: string[]; exit: FeatureExit}[] = [
+      {source: entry, chain: [], exit: initialExit},
+    ];
+    for (const {source, chain, exit} of pending) {
+      for (const edge of edges(source)) {
+        const location = `${source}:${edge.line}`;
+        const suffix = chain.length ? `; chain: ${[...chain, location, 'target' in edge ? edge.target : '(unresolved)'].join(' → ')}` : '';
+        if ('error' in edge) {
+          violations.push(`${location} ${rule.source} → unresolved: ${edge.error}${suffix}`);
+          continue;
+        }
+        const nextExit = exit === 'within-features' && !edge.target.startsWith(featureLayer)
+          ? (edge.target.startsWith('src/application/') ? 'application' : 'other')
+          : exit;
+        const boundary = rule.forbidden.find(prefix => edge.target.startsWith(prefix) &&
+          !(prefix === 'src/infrastructure/' && nextExit === 'application'));
+        if (boundary) {
+          violations.push(`${location} ${rule.source} → ${boundary}: forbidden dependency "${edge.specifier}" resolves to ${edge.target}${suffix}`);
+          continue;
+        }
+        const key = `${nextExit}:${edge.target}`;
+        if (!visited.has(key)) {
+          visited.add(key);
+          pending.push({source: edge.target, chain: [...chain, location], exit: nextExit});
+        }
+      }
+    }
   }
   return violations;
 }
