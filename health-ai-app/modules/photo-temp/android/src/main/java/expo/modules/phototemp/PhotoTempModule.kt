@@ -2,7 +2,15 @@ package expo.modules.phototemp
 
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.net.Uri
+import expo.modules.kotlin.activityresult.AppContextActivityResultLauncher
 import expo.modules.kotlin.exception.CodedException
+import expo.modules.kotlin.functions.Coroutine
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -18,8 +26,13 @@ internal data class PhotoTempSaveOptions(
 ) : Record
 
 class PhotoTempModule : Module() {
+  private data class PendingPick(val request: PhotoPickerRequest, val result: CompletableDeferred<List<Uri>>)
+  private lateinit var picker: AppContextActivityResultLauncher<PhotoPickerRequest, List<Uri>>
+  private val pendingPick = AtomicReference<PendingPick?>()
+  private val pickerCleanup = mutableSetOf<String>()
+
   private val store: PhotoTempStore by lazy {
-    val cacheDir = requireNotNull(appContext.reactContext?.cacheDir) {
+    val cacheDir = requireNotNull(appContext.reactContext?.let { appContext.cacheDirectory }) {
       "react context is unavailable"
     }
     PhotoTempStore(cacheDir, logger = AndroidPhotoTempLogger())
@@ -32,16 +45,54 @@ class PhotoTempModule : Module() {
       store.initialize().toMap()
     }.runOnQueue(Queues.DEFAULT)
 
-    /**
-     * 直接接收 expo-camera 的 PictureRef。声明为 SharedRef<Bitmap> 后，Expo Modules
-     * 的 SharedRefTypeConverter 会按 ref 的实际类型检查，不需要依赖 expo-camera 的 Kotlin 类。
-     */
+    // Expo resolves the native SharedRef and validates the Bitmap payload. Camera and Manipulator are prebuilt modules. before invoking Kotlin.
     AsyncFunction("savePictureRef") { picture: SharedRef<Bitmap>, options: PhotoTempSaveOptions? ->
-      val quality = (options?.quality ?: 1.0).coerceIn(0.0, 1.0)
-      when (val outcome = store.save(picture.ref, (quality * 100).roundToInt())) {
-        is PhotoTempSaveOutcome.Success -> outcome.value.toMap()
-        is PhotoTempSaveOutcome.Failure -> throw CodedException(outcome.code, outcome.message, null)
+      saveRef(picture, options, "expo.modules.camera.PictureRef")
+    }.runOnQueue(Queues.DEFAULT)
+
+    AsyncFunction("saveImageRef") { image: SharedRef<Bitmap>, options: PhotoTempSaveOptions? ->
+      saveRef(image, options, "expo.modules.imagemanipulator.ImageRef")
+    }.runOnQueue(Queues.DEFAULT)
+
+    RegisterActivityContracts {
+      // A restored result without a live caller has no valid meal/review context. Import nothing.
+      picker = registerForActivityResult(PhotoPickerContract()) { request, uris ->
+        pendingPick.get()?.takeIf { it.request == request }?.result?.complete(uris)
       }
+    }
+
+    AsyncFunction("pickImages") Coroutine { limit: Int ->
+      val pending = PendingPick(PhotoPickerRequest(UUID.randomUUID().toString(), limit), CompletableDeferred())
+      if (limit !in 1..10 || !pendingPick.compareAndSet(null, pending)) {
+        throw CodedException("E_PICKER_REQUEST", "invalid limit or picker already open", null)
+      }
+      val imported = mutableListOf<PhotoTempSaveSuccess>()
+      try {
+        withContext(Dispatchers.Main) {
+          picker.launch(pending.request) { uris -> pending.result.complete(uris) }
+        }
+        val uris = pending.result.await()
+        withContext(Dispatchers.IO) {
+          pickerCleanup.removeAll { store.release(it).deleted }
+          val resolver = requireNotNull(appContext.reactContext).contentResolver
+          for (uri in uris) {
+            if (uri.scheme != "content") throw CodedException("E_IMAGE_URI", "expected content URI", null)
+            imported.add(requireSaved(store.importImage(resolver, uri)))
+          }
+        }
+        imported.map { it.toMap() - "format" - "qualityPercent" }
+      } catch (error: Exception) {
+        imported.forEach { if (!store.release(it.fileId).deleted) pickerCleanup.add(it.fileId) }
+        if (error is kotlinx.coroutines.CancellationException || error is CodedException) throw error
+        throw CodedException("E_IMAGE_IMPORT", "unable to import selected images", null)
+      } finally {
+        pending.result.cancel()
+        pendingPick.compareAndSet(pending, null)
+      }
+    }
+
+    AsyncFunction("promoteJpeg") { fileId: String, name: String ->
+      store.promoteJpeg(fileId, appContext.persistentFilesDirectory, name)
     }.runOnQueue(Queues.DEFAULT)
 
     AsyncFunction("release") { fileId: String ->
@@ -68,6 +119,19 @@ class PhotoTempModule : Module() {
         }
       }.runOnQueue(Queues.DEFAULT)
     }
+  }
+
+  private fun saveRef(ref: SharedRef<Bitmap>, options: PhotoTempSaveOptions?, expectedClass: String): Map<String, Any> {
+    if (ref.javaClass.name != expectedClass) {
+      throw CodedException("E_IMAGE_REF", "unexpected native image reference", null)
+    }
+    val quality = (options?.quality ?: 1.0).coerceIn(0.0, 1.0)
+    return requireSaved(store.save(ref.ref, (quality * 100).roundToInt())).toMap()
+  }
+
+  private fun requireSaved(outcome: PhotoTempSaveOutcome): PhotoTempSaveSuccess = when (outcome) {
+    is PhotoTempSaveOutcome.Success -> outcome.value
+    is PhotoTempSaveOutcome.Failure -> throw CodedException(outcome.code, outcome.message, null)
   }
 
   private fun PhotoTempInitializeResult.toMap(): Map<String, Any> = mapOf(

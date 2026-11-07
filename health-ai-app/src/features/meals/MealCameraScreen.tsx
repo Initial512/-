@@ -1,3 +1,4 @@
+import { getAndroidPhotoTemp, releaseAndroidPhoto } from '../../infrastructure/photos/androidPhotoTemp.ts';
 import * as MediaLibrary from 'expo-media-library';
 import { readAlbumThumbnail } from './albumThumbnail.ts';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -26,7 +27,7 @@ const albumPorts = {
   },
 };
 
-export type CameraAsset = {uri: string; width?: number; height?: number};
+export type CameraAsset = {uri: string; width?: number; height?: number; fileId?: string};
 export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing' | 'saved_no_key';
 
 /** Production camera shell. Camera/network/storage are provided by the existing application flow. */
@@ -57,7 +58,7 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
   }, [state, cameraRequestSettled, uri]);
   /** 用户点相册按钮时才申请相册权限（每次进入相机页最多一次），之后照常打开系统选图。 */
   const openLibrary = async () => {
-    if (Platform.OS !== 'web' && !albumUri && !albumAsked.current) {
+    if (Platform.OS !== 'android' && Platform.OS !== 'web' && !albumUri && !albumAsked.current) {
       albumAsked.current = true;
       const latest = await readAlbumThumbnail(albumPorts, true);
       if (mounted.current) setAlbumUri(latest);
@@ -76,9 +77,30 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
   const take = async () => {
     if (!cameraReady || capturing || !camera.current) return;
     setCapturing(true);
-    try { const asset = await camera.current.takePictureAsync({quality: 1, exif: false}); if (asset && mounted.current) onCapture(asset); }
-    catch { setCameraError(true); }
-    finally { setCapturing(false); }
+    const view = camera.current;
+    try {
+      if (Platform.OS === 'android') {
+        const native = await getAndroidPhotoTemp();
+        if (!mounted.current || camera.current !== view) return;
+        const ref = await view.takePictureAsync({pictureRef: true, quality: 1, exif: false});
+        if (!ref) return;
+        try {
+          if (!mounted.current) return;
+          const asset = await native.savePictureRef(ref, {quality: 1});
+          if (mounted.current) onCapture(asset);
+          else await releaseAndroidPhoto(asset.fileId);
+        } finally {
+          ref.release();
+        }
+      } else {
+        const asset = await view.takePictureAsync({quality: 1, exif: false});
+        if (asset && mounted.current) onCapture(asset);
+      }
+    } catch {
+      if (mounted.current) setCameraError(true);
+    } finally {
+      if (mounted.current) setCapturing(false);
+    }
   };
   const unavailable = cameraError || state !== 'ready';
   const busy = capturing || stage === 'saving' || stage === 'recognizing';

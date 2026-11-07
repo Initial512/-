@@ -1,5 +1,9 @@
 package expo.modules.phototemp
 
+import android.app.Activity
+import android.content.ClipData
+import android.content.Intent
+import androidx.core.content.FileProvider
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -85,6 +89,68 @@ class PhotoTempStoreTest {
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.absolutePath, options)
     return options
+  }
+
+  @Test
+  fun pickerContractPreservesResultOrderAndEnforcesFallbackLimit() {
+    val selected = List(3) { Uri.parse("content://fixtures/$it") }
+    val clip = ClipData.newRawUri("selected", selected[1])
+    clip.addItem(ClipData.Item(selected[0]))
+    clip.addItem(ClipData.Item(selected[2]))
+    val intent = Intent().apply { clipData = clip }
+    val contract = PhotoPickerContract()
+    assertEquals(listOf(selected[1], selected[0]), contract.parseResult(PhotoPickerRequest("multi", 2), Activity.RESULT_OK, intent))
+    assertEquals(listOf(selected[2]), contract.parseResult(PhotoPickerRequest("single", 1), Activity.RESULT_OK, Intent().setData(selected[2])))
+    assertTrue(contract.parseResult(PhotoPickerRequest("multi", 2), Activity.RESULT_CANCELED, intent).isEmpty())
+  }
+
+  @Test
+  fun importsContentBytesAndRejectsMismatchedUnreadableAndOversizedFiles() {
+    val fixture = createStore()
+    val init = fixture.store.initialize()
+    fun uri(file: File) = FileProvider.getUriForFile(context, context.packageName + ".photo-fixtures", file)
+    val jpeg = File(fixture.parent, "source.jpg")
+    val bitmap = createBitmap()
+    try {
+      jpeg.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it)) }
+    } finally { bitmap.recycle() }
+
+    val result = fixture.store.importImage(context.contentResolver, uri(jpeg)) as PhotoTempSaveOutcome.Success
+    val saved = File(Uri.parse(result.value.uri).path!!)
+    assertArrayEquals(jpeg.readBytes(), saved.readBytes())
+    assertEquals(80, decodeBounds(saved).outWidth)
+    assertTrue(fixture.store.release(result.value.fileId).deleted)
+
+    val wrongType = File(fixture.parent, "wrong.png")
+    jpeg.copyTo(wrongType)
+    val oversized = File(fixture.parent, "oversized.jpg")
+    RandomAccessFile(oversized, "rw").use { it.setLength(40L * 1024 * 1024 + 1) }
+    assertEquals("E_IMAGE_FORMAT", (fixture.store.importImage(context.contentResolver, uri(wrongType)) as PhotoTempSaveOutcome.Failure).code)
+    assertEquals("E_IMAGE_TOO_LARGE", (fixture.store.importImage(context.contentResolver, uri(oversized)) as PhotoTempSaveOutcome.Failure).code)
+    assertTrue(fixture.store.importImage(context.contentResolver, uri(File(fixture.parent, "missing.jpg"))) is PhotoTempSaveOutcome.Failure)
+    assertEquals(listOf(SESSION_LOCK_FILE_NAME), visibleFiles(sessionDir(fixture, init)))
+  }
+
+  @Test
+  fun promotedJpegSurvivesReleaseAndSessionRecovery() {
+    val fixture = createStore()
+    fixture.store.initialize()
+    val bitmap = createBitmap(120, 70)
+    val result = try {
+      fixture.store.save(bitmap, 85) as PhotoTempSaveOutcome.Success
+    } finally { bitmap.recycle() }
+    fixture.store.promoteJpeg(result.value.fileId, fixture.parent, "owned-id.thumb.jpg")
+    assertEquals("already_absent", fixture.store.release(result.value.fileId).status)
+    fixture.store.shutdownForTests()
+    fixture.store.recoverStaleSessions()
+
+    val formal = File(fixture.parent, "photos/owned-id.thumb.jpg")
+    val decoded = BitmapFactory.decodeFile(formal.path)
+    assertNotNull(decoded)
+    try {
+      assertEquals(120, decoded.width)
+      assertEquals(70, decoded.height)
+    } finally { decoded.recycle() }
   }
 
   @Test

@@ -1,10 +1,13 @@
 package expo.modules.phototemp
 
+import android.content.ContentResolver
+import android.graphics.BitmapFactory
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Process as AndroidProcess
 import java.io.File
+import android.system.Os
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -75,21 +78,71 @@ internal class PhotoTempStore(
     recoverInternal(root, activeSession)
   }
 
-  fun save(bitmap: Bitmap, qualityPercent: Int): PhotoTempSaveOutcome = synchronized(stateLock) {
-    val session = activeSession
-      ?: return PhotoTempSaveOutcome.Failure("E_NOT_INITIALIZED", "initialize() must run before saving")
+  fun save(bitmap: Bitmap, qualityPercent: Int): PhotoTempSaveOutcome {
     if (!bitmap.isUsableForPhotoTemp()) {
       return PhotoTempSaveOutcome.Failure("E_INVALID_BITMAP", "bitmap is empty or already recycled")
     }
-
     val quality = qualityPercent.coerceIn(0, 100)
+    return writePhoto(".jpg", quality, { bitmap.width to bitmap.height }) { output ->
+      if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
+        throw PhotoTempException("E_ENCODE_FAILED", "bitmap compression failed")
+      }
+    }
+  }
+
+  fun importImage(resolver: ContentResolver, uri: Uri): PhotoTempSaveOutcome {
+    val mime = resolver.getType(uri)?.lowercase()
+    val suffix = when (mime) {
+      "image/jpeg" -> ".jpg"
+      "image/png" -> ".png"
+      "image/webp" -> ".webp"
+      "image/heic", "image/heif" -> ".heic"
+      "image/gif" -> ".gif"
+      else -> return PhotoTempSaveOutcome.Failure("E_IMAGE_FORMAT", "unsupported image type")
+    }
+    return writePhoto(suffix, 0, { part ->
+      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeFile(part.path, bounds)
+      val matchingMime = bounds.outMimeType == mime ||
+        (suffix == ".heic" && bounds.outMimeType in setOf("image/heif", "image/heic"))
+      if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || !matchingMime) {
+        throw PhotoTempException("E_IMAGE_FORMAT", "image bytes do not match the declared type")
+      }
+      bounds.outWidth to bounds.outHeight
+    }) { output ->
+      val source = resolver.openInputStream(uri)
+        ?: throw PhotoTempException("E_IMAGE_UNREADABLE", "image stream is unavailable")
+      source.use { input ->
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+          val count = input.read(buffer)
+          if (count < 0) break
+          total += count
+          if (total > 40L * 1024 * 1024) {
+            throw PhotoTempException("E_IMAGE_TOO_LARGE", "image exceeds the size limit")
+          }
+          output.write(buffer, 0, count)
+        }
+      }
+    }
+  }
+
+  private fun writePhoto(
+    suffix: String,
+    quality: Int,
+    dimensions: (File) -> Pair<Int, Int>,
+    write: (FileOutputStream) -> Unit
+  ): PhotoTempSaveOutcome = synchronized(stateLock) {
+    val session = activeSession
+      ?: return PhotoTempSaveOutcome.Failure("E_NOT_INITIALIZED", "initialize() must run before saving")
     val fileId = fileIdFactory()
     if (!UUID_PATTERN.matches(fileId)) {
       return PhotoTempSaveOutcome.Failure("E_INVALID_FILE_ID", "file id must be a lowercase UUID")
     }
 
-    val part = ensureInsideSession(session, File(session.dir, "$fileId$PHOTO_SUFFIX$PART_SUFFIX"))
-    val target = ensureInsideSession(session, File(session.dir, "$fileId$PHOTO_SUFFIX"))
+    val part = ensureInsideSession(session, File(session.dir, "$fileId$suffix$PART_SUFFIX"))
+    val target = ensureInsideSession(session, File(session.dir, "$fileId$suffix"))
     if (part.exists() || target.exists()) {
       return PhotoTempSaveOutcome.Failure("E_FILE_ID_COLLISION", "generated file id already exists")
     }
@@ -100,9 +153,7 @@ internal class PhotoTempStore(
       beforeCreateHook?.invoke()
       FileOutputStream(part).use { output ->
         partCreated = true
-        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
-          throw PhotoTempException("E_ENCODE_FAILED", "bitmap compression failed")
-        }
+        write(output)
         writeFaultHook?.invoke(part)
         output.flush()
         output.fd.sync()
@@ -110,6 +161,7 @@ internal class PhotoTempStore(
       if (!part.isFile || part.length() <= 0L) {
         throw PhotoTempException("E_PART_FILE_EMPTY", "partial file is missing or empty")
       }
+      val (width, height) = dimensions(part)
       if (target.exists()) {
         throw PhotoTempException("E_FILE_ID_COLLISION", "target file appeared before rename")
       }
@@ -127,16 +179,16 @@ internal class PhotoTempStore(
         fileId = fileId,
         file = target,
         sessionId = session.id,
-        width = bitmap.width,
-        height = bitmap.height,
+        width = width,
+        height = height,
         byteSize = byteSize
       )
       logger.log(
         "i",
         "save.published",
         mapOf(
-          "width" to bitmap.width,
-          "height" to bitmap.height,
+          "width" to width,
+          "height" to height,
           "bytes" to byteSize,
           "quality" to quality
         )
@@ -146,14 +198,15 @@ internal class PhotoTempStore(
         PhotoTempSaveSuccess(
           fileId = fileId,
           uri = Uri.fromFile(target).toString(),
-          width = bitmap.width,
-          height = bitmap.height,
+          width = width,
+          height = height,
           byteSize = byteSize,
           sessionId = session.id,
           qualityPercent = quality
         )
       )
     } catch (error: Throwable) {
+      managedFiles.remove(fileId)
       runCatching { if (partCreated && part.exists()) deleteFile(part) }
       if (published) {
         runCatching { if (target.exists()) deleteFile(target) }
@@ -170,6 +223,27 @@ internal class PhotoTempStore(
       )
       PhotoTempSaveOutcome.Failure(code, "photo temp save failed")
     }
+  }
+
+  fun promoteJpeg(fileId: String, filesDir: File, name: String) = synchronized(stateLock) {
+    val session = requireActiveSession()
+    val entry = managedFiles[fileId]
+    if (entry == null || entry.sessionId != session.id || !entry.file.name.endsWith(".jpg")) {
+      throw PhotoTempException("E_PHOTO_OWNERSHIP", "JPEG is not owned by the current session")
+    }
+    if (!Regex("[A-Za-z0-9-]{8,64}(?:\\.thumb)?\\.jpg").matches(name)) {
+      throw PhotoTempException("E_PHOTO_DESTINATION", "invalid formal photo name")
+    }
+    val base = filesDir.canonicalFile
+    val dir = File(base, "photos")
+    if (dir.canonicalFile != dir || (!dir.isDirectory && !dir.mkdirs())) {
+      throw PhotoTempException("E_PHOTO_DESTINATION", "formal directory is unavailable")
+    }
+    val target = File(dir, name)
+    if (target.canonicalFile != target || target.exists()) {
+      throw PhotoTempException("E_PHOTO_DESTINATION", "formal photo already exists")
+    }
+    Os.rename(ensureInsideSession(session, entry.file).path, target.path)
   }
 
   fun release(fileId: String): PhotoTempReleaseOutcome = synchronized(stateLock) {

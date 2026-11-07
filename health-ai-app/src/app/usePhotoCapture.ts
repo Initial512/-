@@ -1,11 +1,11 @@
+import { getAndroidPhotoTemp, releaseAndroidPhoto } from '../infrastructure/photos/androidPhotoTemp.ts';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import type { AppDeps } from '../application/deps.ts';
 import { appendMealPhoto } from '../application/appendMealPhoto.ts';
 import { createMealAppend } from '../application/mealAppend.ts';
 import { createMealEditing } from '../application/mealEditing.ts';
-import { deleteMeal } from '../application/keyAndMaintenance.ts';
 import { submitPhoto } from '../application/submitPhoto.ts';
 import { computeStatisticsDate } from '../domain/time/statisticsDate.ts';
 import { photoReviewMode } from '../features/meals/cameraPolicy.ts';
@@ -58,6 +58,14 @@ export function usePhotoCapture({
   const [cameraStage, setCameraStage] = useState<CameraStage>('capture');
   const submissionLock = useRef(false);
   const pickerLock = useRef(false);
+  const savingFile = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    return () => {
+      for (const fileId of [pendingRef.current?.photo.input.tempFileId, backfillRef.current?.photo.input.tempFileId]) {
+        if (fileId !== savingFile.current) void releaseAndroidPhoto(fileId);
+      }
+    };
+  }, []);
   const [submitting, setSubmitting] = useState(false);
   const [submitMsg, setSubmitMsg] = useState<string | null>(null);
 
@@ -72,6 +80,8 @@ export function usePhotoCapture({
 
   const isCurrentRoute = useCallback(() => lifetime.current.alive && navRef.current === nav, [lifetime, navRef, nav]);
   const setPending = useCallback((photo: Pending | null) => {
+    const previous = pendingRef.current?.photo.input.tempFileId;
+    if (previous !== photo?.input.tempFileId && previous !== savingFile.current) void releaseAndroidPhoto(previous);
     pendingRef.current = photo ? { photo, nav } : null;
     updatePending(photo);
   }, [nav]);
@@ -90,6 +100,7 @@ export function usePhotoCapture({
     const generation = lifetime.current.lifecycle;
     const isLive = () => lifetime.current.alive && lifetime.current.lifecycle === generation;
     submissionLock.current = true;
+    savingFile.current = selected.input.tempFileId;
     setSubmitting(true);
     setSubmitMsg(null);
     if (selected.from !== 'internal') setCameraStage('saving');
@@ -118,26 +129,18 @@ export function usePhotoCapture({
       // 重新拍摄：新记录沿用被替代记录的统计日和餐次（含补记到历史日期的记录），与相册补记一样通过 capturedAtUtc 写入。
       const retakeOld = selected.retakeOf ? await editing.readRecord(selected.retakeOf) : null;
       const placement = retakeOld ? retakePlacement(retakeOld, deps.tzOffsetMin()) : null;
-      const input = placement ? { ...selected.input, capturedAtUtc: placement.capturedAtUtc } : selected.input;
+      const input = selected.retakeOf ? {
+        ...selected.input,
+        capturedAtUtc: placement?.capturedAtUtc,
+        retake: { oldMealId: selected.retakeOf, mealType: placement?.mealType ?? null },
+      } : selected.input;
       const results = await Promise.all(Array.from({ length: times }, () => submitPhoto(deps, { ...input, recognizeWithConsent: recognize ? true : undefined })));
       if (isLive() && results.some((result) => result.created)) void refreshRecordsAfterMealChange();
       const first = results[0];
       if (selected.from === 'internal') {
         if (isLive() && isCurrentRoute()) setSubmitMsg(`提交 ${times} 次 → 新建 ${results.filter((r) => r.created).length} 条，其余判为重复`);
       } else if (first?.mealId) {
-        if (selected.retakeOf) {
-          // 新照片已按正常流程建成新记录，再用普通删除（软删除）移除被重拍的未识别记录。
-          const retaken = selected.retakeOf;
-          if (isLive()) cameraRetakeOf.current = undefined;
-          let placed = true;
-          if (first.created && placement?.mealType) {
-            try { await editing.updateType({ mealId: first.mealId, slot: placement.mealType }); }
-            catch { placed = false; logger.warn('meal.retake_slot_failed', {}); }
-          }
-          // 餐次没能沿用时保留旧记录，不让这一餐从原餐次消失。
-          try { if (placed && first.created && await editing.canDiscardForRetake(retaken)) await deleteMeal(deps, retaken); }
-          catch { logger.warn('meal.retake_discard_failed', {}); }
-        }
+        if (selected.retakeOf && isLive()) cameraRetakeOf.current = undefined;
         if (isLive() && isCurrentRoute()) {
           if (selected.retakeOf) dispatch({ type: 'closeMeal', mealId: selected.retakeOf });
           presentsResult = true;
@@ -170,6 +173,9 @@ export function usePhotoCapture({
       setSubmitMsg(selected.mealId && error instanceof Error ? error.message : '保存失败，照片没有留下，请重试。');
       if (selected.from !== 'internal') setCameraStage('review');
     } finally {
+      const fileId = savingFile.current;
+      savingFile.current = undefined;
+      if (!isLive() || pendingRef.current?.photo !== selected) void releaseAndroidPhoto(fileId);
       submissionLock.current = false;
       if (isLive()) setSubmitting(false);
     }
@@ -189,10 +195,14 @@ export function usePhotoCapture({
   }, [setPending, setCameraSession, nav, save, keyState]);
 
   const acceptPhoto = useCallback((asset: CameraAsset, source: PhotoSource, from: Pending['from'], backfill = false) => {
-    if (!deps || !isCurrentRoute() || submissionLock.current) return;
+    if (!deps || !isCurrentRoute() || submissionLock.current) {
+      void releaseAndroidPhoto(asset.fileId);
+      return;
+    }
     const next: Pending = { source, from, mealId: cameraMealId.current, retakeOf: cameraRetakeOf.current,
-      input: { clientOpId: deps.newId(), sourceUri: asset.uri, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, capturedAtUtc: null } };
+      input: { clientOpId: deps.newId(), sourceUri: asset.uri, tempFileId: asset.fileId, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, capturedAtUtc: null } };
     if (!next.mealId && backfill && from === 'records' && source === 'library') {
+      void releaseAndroidPhoto(backfillRef.current?.photo.input.tempFileId);
       setAlbumBackfill({ photo: next, nav });
       return;
     }
@@ -214,6 +224,15 @@ export function usePhotoCapture({
     const canUseResult = () => isCurrentRoute() && lifetime.current.lifecycle === generation && cameraSessionRef.current === session;
     pickerLock.current = true;
     try {
+      if (Platform.OS === 'android') {
+        const native = await getAndroidPhotoTemp();
+        if (!canUseResult()) return;
+        const [asset] = await native.pickImages(1);
+        if (!canUseResult()) { await releaseAndroidPhoto(asset?.fileId); return; }
+        if (asset) acceptPhoto(asset, source, from, backfill);
+        else if (!session) { cameraMealId.current = undefined; cameraRetakeOf.current = undefined; }
+        return;
+      }
       const result = await selectPhotoSource('library', {
         requestCameraPermission: async () => true,
         camera: async () => ({canceled: true, assets: null}),
@@ -232,7 +251,10 @@ export function usePhotoCapture({
 
   const capture = useCallback((asset: CameraAsset) => {
     if (!cameraSession || cameraSessionRef.current !== cameraSession || cameraSession.origin !== nav
-      || cameraStage !== 'capture' || pickerLock.current) return;
+      || cameraStage !== 'capture' || pickerLock.current) {
+      void releaseAndroidPhoto(asset.fileId);
+      return;
+    }
     acceptPhoto(asset, 'camera', cameraSession.from);
   }, [cameraSession, cameraStage, nav, acceptPhoto]);
 
@@ -257,7 +279,10 @@ export function usePhotoCapture({
   }, [lifetime, cameraSession, setCameraSession, setPending, push]);
 
   const closeBackfill = useCallback(() => {
-    if (lifetime.current.alive && backfillRef.current === albumBackfill) setAlbumBackfill(null);
+    if (lifetime.current.alive && backfillRef.current === albumBackfill) {
+      void releaseAndroidPhoto(albumBackfill?.photo.input.tempFileId);
+      setAlbumBackfill(null);
+    }
   }, [albumBackfill, lifetime, setAlbumBackfill]);
   const confirmBackfill = useCallback((date: string, slot: Parameters<typeof backfillCapturedAt>[1]) => {
     if (!deps || !isCurrentRoute() || !albumBackfill || albumBackfill.nav !== nav

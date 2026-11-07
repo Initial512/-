@@ -1,7 +1,9 @@
+import { Platform } from 'react-native';
+import { getAndroidPhotoTemp, releaseAndroidPhoto } from './androidPhotoTemp.ts';
 import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { PHOTO_DIR, PHOTO_TMP_DIR, STORED_JPEG_QUALITY, STORED_MAX_EDGE_PX, THUMB_JPEG_QUALITY, THUMB_MAX_EDGE_PX, type FileOps } from './photoStore.ts';
+import { MAX_SOURCE_PHOTO_BYTES, PHOTO_DIR, PHOTO_TMP_DIR, STORED_JPEG_QUALITY, STORED_MAX_EDGE_PX, THUMB_JPEG_QUALITY, THUMB_MAX_EDGE_PX, type FileOps } from './photoStore.ts';
 import { renderJpeg } from './imagePrep.ts';
 import { toHex } from './hex.ts';
 
@@ -13,6 +15,46 @@ function resolve(relativePath: string): File {
 function ensureDir(relativeDir: string): void {
   const dir = new Directory(Paths.document, ...relativeDir.split('/'));
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+}
+
+async function compressPhoto(sourceUri: string, mainRelative: string, thumbRelative: string): Promise<void> {
+  const source = new File(sourceUri);
+  if (!source.exists || source.size <= 0) throw new Error('照片文件为空');
+  if (source.size > MAX_SOURCE_PHOTO_BYTES) throw new Error('照片文件过大');
+  ensureDir(PHOTO_DIR);
+  const main = resolve(mainRelative);
+  const thumb = resolve(thumbRelative);
+  if (main.exists || thumb.exists) throw new Error('目标照片已存在');
+
+  const outputs: Awaited<ReturnType<typeof renderJpeg>>[] = [];
+  const published: File[] = [];
+  try {
+    const big = await renderJpeg(source.uri, STORED_MAX_EDGE_PX, STORED_JPEG_QUALITY);
+    outputs.push(big);
+    outputs.push(await renderJpeg(big.uri, THUMB_MAX_EDGE_PX, THUMB_JPEG_QUALITY));
+    for (const [index, dest] of [main, thumb].entries()) {
+      const output = outputs[index]!;
+      if (output.fileId) {
+        const native = await getAndroidPhotoTemp();
+        await native.promoteJpeg(output.fileId, dest.name);
+      } else {
+        await new File(output.uri).move(dest);
+      }
+      published.push(dest);
+    }
+  } catch (error) {
+    for (const file of published) {
+      try { if (file.exists) file.delete(); } catch { /* Startup orphan scan retries. */ }
+    }
+    throw error;
+  } finally {
+    for (const output of outputs) {
+      if (output.fileId) await releaseAndroidPhoto(output.fileId);
+      else {
+        try { const file = new File(output.uri); if (file.exists) file.delete(); } catch { /* Cache cleanup. */ }
+      }
+    }
+  }
 }
 
 /** 基于 expo-file-system（SDK 58 面向对象 API）的私有目录文件操作 */
@@ -36,25 +78,9 @@ export const expoFileOps: FileOps = {
     return toHex(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes));
   },
   async compressPhoto(fromRelative, mainRelative, thumbRelative) {
-    ensureDir(PHOTO_DIR);
-    const main = resolve(mainRelative);
-    const thumb = resolve(thumbRelative);
-    if (main.exists || thumb.exists) throw new Error('目标照片已存在');
-    const source = resolve(fromRelative).uri;
-    const outputs: File[] = [];
-    try {
-      const big = await renderJpeg(source, STORED_MAX_EDGE_PX, STORED_JPEG_QUALITY);
-      outputs.push(new File(big.uri));
-      // 缩略图从压好的主图再缩：解码 2048 比解码原图省内存。
-      const small = await renderJpeg(big.uri, THUMB_MAX_EDGE_PX, THUMB_JPEG_QUALITY);
-      outputs.push(new File(small.uri));
-      await outputs[0]!.move(main);
-      await outputs[1]!.move(thumb);
-    } catch (e) {
-      for (const f of [...outputs, main, thumb]) { try { if (f.exists) f.delete(); } catch { /* 孤儿扫描兜底 */ } }
-      throw e;
-    }
+    await compressPhoto(resolve(fromRelative).uri, mainRelative, thumbRelative);
   },
+  compressControlledPhoto: Platform.OS === 'android' ? compressPhoto : undefined,
   async remove(relativePath) {
     const f = resolve(relativePath);
     if (f.exists) f.delete();

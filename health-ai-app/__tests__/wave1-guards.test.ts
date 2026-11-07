@@ -84,7 +84,7 @@ test('内部版隔离：调试功能不再用 __DEV__ 判断，危险操作在�
 test('第一波不读 EXIF、增量迁移含授权与描述字段、产品里没有示例数据和占位符', () => {
   assert.match(src('src/app/usePhotoCapture.ts'), /exif: false/);
   const migrations = src('src/infrastructure/persistence/migrations.ts');
-  assert.equal((migrations.match(/version: \d+/g) ?? []).length, 8, '迁移追加至 v8');
+  assert.equal((migrations.match(/version: \d+/g) ?? []).length, 9, '迁移追加至 v9');
   for (const f of sources) {
     assert.doesNotMatch(code(f.text), /示例数据|〔|〕/, f.path);
     assert.doesNotMatch(code(f.text), /今日日报|趋势页|记录体重|改份量/, `${f.path}：没上线的功能没有入口文案`);

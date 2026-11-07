@@ -18,16 +18,16 @@ test('v5→v6 ALTER preserves legacy rows as NULL, foreign keys stay enabled; re
     raw.exec(mealSql); raw.exec(legacyFood); raw.close();
     const db = await openNodeDb(path);
     try {
-      assert.equal(await migrate(db.db), 8);
+      assert.equal(await migrate(db.db), 9);
       assert.deepEqual({ ...await db.db.getFirstAsync<Record<string, unknown>>('SELECT source_photo_id,source_job_id,candidate_index FROM food_items') }, { source_photo_id: null, source_job_id: null, candidate_index: null });
       await assert.rejects(loadFoodAttribution(db.db, 'old', 1), /来源数据缺失/);
       await db.db.runAsync("UPDATE food_items SET status='deleted' WHERE id='old-food'");
       assert.equal((await db.db.getFirstAsync<{ foreign_keys: number }>('PRAGMA foreign_keys'))!.foreign_keys, 1);
     } finally { db.close(); }
     const reopened = await openNodeDb(path);
-    assert.equal(await migrate(reopened.db), 8); reopened.close();
+    assert.equal(await migrate(reopened.db), 9); reopened.close();
     const fresh = await openNodeDb(join(tmp.dir, 'fresh.sqlite'));
-    assert.equal(await migrate(fresh.db), 8); fresh.close();
+    assert.equal(await migrate(fresh.db), 9); fresh.close();
   } finally { tmp.cleanup(); }
 });
 test('source INSERT/UPDATE triggers reject incomplete, cross-meal and wrong-photo bindings; source FKs RESTRICT hard deletion', async () => {
