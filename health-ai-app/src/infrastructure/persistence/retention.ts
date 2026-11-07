@@ -13,6 +13,7 @@
  * 食物来源外键使用 RESTRICT，请求尝试和费用授权则在删除任务时级联删除。
  */
 import type { SqlDatabase } from './sqlDatabase.ts';
+import { clearMealTaskText } from './mealTaskPrivacy.ts';
 
 /** 每 7 天最多扫一次：这是维护动作，不值得每次冷启动都跑。 */
 export const RETENTION_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -28,6 +29,11 @@ export async function clearDeletedMealDescriptions(db: SqlDatabase): Promise<voi
   await db.transaction(async tx => {
     await tx.runAsync('UPDATE meals SET user_description = NULL WHERE deleted_at IS NOT NULL AND user_description IS NOT NULL');
   });
+}
+
+/** 独立于保留清理节流，收敛历史任务中的直接说明和失败摘录。 */
+export async function clearDeletedMealTaskText(db: SqlDatabase): Promise<void> {
+  await db.transaction(async tx => { await clearMealTaskText(tx); });
 }
 
 export interface PurgeResult {

@@ -430,6 +430,8 @@ describe('删餐与传输启动仲裁', () => {
 
   test('fetch 先启动：响应未返回时可以删餐，晚到成功不写食物也不退款', { timeout: 5000 }, async () => {
     const id = await authorizedMeal('fetch-first');
+    await env.deps.db.runAsync('UPDATE ai_jobs SET result_json=?,raw_content_excerpt=? WHERE meal_id=?',
+      ['{"task_description":"before send","keep":true}', 'old excerpt', id]);
     const checked = barrier();
     const start = barrier();
     const entered = barrier();
@@ -472,6 +474,39 @@ describe('删餐与传输启动仲裁', () => {
     assert.equal((await stateOf(id))?.remaining_requests, 2);
     assert.deepEqual(await outcomesOf(id), ['reserved']);
     assert.deepEqual(await env.deps.db.getAllAsync('SELECT id FROM food_items WHERE meal_id=?', [id]), []);
+    const task = (await env.deps.db.getFirstAsync<{ result_json: string; raw_content_excerpt: string | null }>('SELECT result_json,raw_content_excerpt FROM ai_jobs WHERE meal_id=?', [id]))!;
+    assert.deepEqual(JSON.parse(task.result_json), { keep: true });
+    assert.equal(task.raw_content_excerpt, null);
+  });
+
+  test('删餐后晚到解析失败与送达不确定不恢复任务文本', { timeout: 5000 }, async () => {
+    await env.deps.keys.save(TEST_KEY);
+    await env.deps.keys.markVerified(env.clock.t);
+    for (const uncertain of [false, true]) {
+      const id = await anotherMeal(uncertain ? 'late-uncertain' : 'late-invalid');
+      await env.deps.db.runAsync('UPDATE ai_jobs SET result_json=?,raw_content_excerpt=? WHERE meal_id=?',
+        ['{"task_description":"private","keep":1}', 'previous excerpt', id]);
+      const entered = barrier();
+      const resume = barrier();
+      env.setResponder(async () => {
+        entered.open();
+        await resume.wait;
+        if (uncertain) throw new Error('network unavailable');
+        return okCompletion('late private invalid response');
+      });
+      const run = runPendingJobs(env.deps);
+      try {
+        await entered.wait;
+        await deleteMeal(env.deps, id);
+      } finally { resume.open(); await run; }
+      const task = (await env.deps.db.getFirstAsync<{ state: string; result_json: string; raw_content_excerpt: string | null }>(
+        'SELECT state,result_json,raw_content_excerpt FROM ai_jobs WHERE meal_id=?', [id]))!;
+      assert.equal(task.state, 'cancelled');
+      assert.deepEqual(JSON.parse(task.result_json), { keep: 1 });
+      assert.equal(task.raw_content_excerpt, null);
+      assert.deepEqual(await outcomesOf(id), [uncertain ? 'delivery_uncertain' : 'reserved']);
+      if (uncertain) assert.equal((await stateOf(id))?.consent, 'delivery_uncertain');
+    }
   });
 
   test('并发重复删同一餐只写一次墓碑且只结算一次预留', { timeout: 5000 }, async () => {
@@ -516,6 +551,8 @@ describe('删餐与传输启动仲裁', () => {
   test('删除事务失败会回滚，后续合法传输仍可启动', { timeout: 5000 }, async () => {
     const id = await authorizedMeal('delete-error');
     await env.deps.db.runAsync('UPDATE meals SET user_description=? WHERE id=?', ['rollback private note', id]);
+    await env.deps.db.runAsync('UPDATE ai_jobs SET result_json=?,raw_content_excerpt=? WHERE meal_id=?',
+      ['{"task_description":"rollback"}', 'rollback excerpt', id]);
     const { entered, resume } = pauseAfterReservation();
     const run = runPendingJobs(env.deps);
     try {
@@ -526,6 +563,9 @@ describe('删餐与传输启动仲裁', () => {
       assert.equal((await stateOf(id))?.deleted_at, null);
       assert.equal((await stateOf(id))?.state, 'processing');
       assert.equal((await env.deps.db.getFirstAsync<{ user_description: string | null }>('SELECT user_description FROM meals WHERE id=?', [id]))?.user_description, 'rollback private note');
+      const task = await env.deps.db.getFirstAsync<{ result_json: string; raw_content_excerpt: string }>('SELECT result_json,raw_content_excerpt FROM ai_jobs WHERE meal_id=?', [id]);
+      assert.equal(task?.result_json, '{"task_description":"rollback"}');
+      assert.equal(task?.raw_content_excerpt, 'rollback excerpt');
       await env.deps.db.execAsync('DROP TRIGGER c21_delete_fail');
     } finally { resume.open(); await run; }
     assert.equal(env.calls.length, 1);

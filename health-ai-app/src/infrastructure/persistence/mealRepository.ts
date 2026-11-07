@@ -6,6 +6,7 @@ import { REPLACE_PREFIX, replaceReview, validReplaceTarget, discardReplacement }
 import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 import { syncMealStatusFromJobs } from './mealStatusSync.ts';
 import { activeResultJson, snapshotFoodsJson } from './sqlFragments.ts';
+import { clearMealTaskText } from './mealTaskPrivacy.ts';
 /**
  * Meal / MealPhoto / AIJob 的持久化操作。所有关联写入都在单一事务内完成。
  */
@@ -520,6 +521,7 @@ export async function cancelMeal(db: SqlDatabase, mealId: string, now: number): 
         WHERE meal_id = ? AND state NOT IN ('completed','cancelled')`,
       [now, mealId],
     );
+    await clearMealTaskText(txn, mealId);
     const rows = await txn.getAllAsync<{ relative_path: string }>(
       `SELECT relative_path FROM meal_photos WHERE meal_id = ? AND status != 'deleted'`,
       [mealId],

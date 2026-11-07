@@ -11,7 +11,7 @@ import {
   setKeyPauseReason,
 } from '../infrastructure/persistence/mealRepository.ts';
 import { findOrphanPhotos, removePhotoFiles } from '../infrastructure/photos/photoStore.ts';
-import { clearDeletedMealDescriptions, purgeDeletedMealRemnants } from '../infrastructure/persistence/retention.ts';
+import { clearDeletedMealDescriptions, clearDeletedMealTaskText, purgeDeletedMealRemnants } from '../infrastructure/persistence/retention.ts';
 import type { AppDeps } from './deps.ts';
 import { isQueueRunActive } from './jobRunner.ts';
 import { withKeyGate } from './keyGate.ts';
@@ -62,6 +62,11 @@ export async function deferredStartupMaintenance(deps: AppDeps): Promise<{ orpha
     await clearDeletedMealDescriptions(deps.db);
   } catch (error) {
     logger.warn('startup.deleted_descriptions_failed', { message: error instanceof Error ? error.message : 'unknown' });
+  }
+  try {
+    await clearDeletedMealTaskText(deps.db);
+  } catch {
+    logger.warn('startup.deleted_task_text_failed', {});
   }
   // 软删除残留的回收（7 天一次，内部自带节流）。
   let purged = 0;
