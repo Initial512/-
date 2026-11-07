@@ -13,6 +13,10 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     if (moduleName.endsWith('/nativeTest/NativeTestScreen.tsx')) return { type: 'sourceFile', filePath: path.join(__dirname, 'src/features/nativeTestDisabled.tsx') };
   }
   if (!internalEnabled && moduleName.endsWith('/internal/InternalDiagnosticsScreen.tsx')) return { type: 'sourceFile', filePath: path.join(__dirname, 'src/features/internalDisabled.tsx') };
+  // C2-3-2b.2 原型页只在开发构建显式开启时保留；其余构建（含 preview / native-test）替换为空桩。
+  const photoTempEnabled = process.env.EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE === 'true' &&
+    process.env.EAS_BUILD_PROFILE !== 'preview' && process.env.EAS_BUILD_PROFILE !== 'native-test';
+  if (!photoTempEnabled && moduleName.endsWith('/photoTemp/PhotoTempPrototypeScreen.tsx')) return { type: 'sourceFile', filePath: path.join(__dirname, 'src/features/photoTemp/photoTempDisabled.tsx') };
   return context.resolveRequest(context, moduleName, platform);
 };
 module.exports = config;

@@ -1,3 +1,4 @@
+import { finishRetake } from './retakeRecovery.ts';
 import { withLocalActivity } from '../infrastructure/maintenanceLock.ts';
 /**
  * 用例：保存一张餐食照片并创建识别任务。
@@ -13,7 +14,9 @@ import type { AppDeps } from './deps.ts';
 
 export interface SubmitPhotoInput {
   clientOpId: string;
+  retake?: { oldMealId: string; mealType: string | null };
   sourceUri: string;
+  tempFileId?: string;
   captureSource: 'camera' | 'library';
   width: number | null;
   height: number | null;
@@ -46,6 +49,7 @@ async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitP
     input.clientOpId,
   ]);
   if (existing) {
+    if (input.retake) await finishRetake(deps, input.clientOpId);
     logger.info('submit.duplicate_ignored', { mealId: existing.id });
     return { created: false, mealId: existing.id };
   }
@@ -56,10 +60,12 @@ async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitP
   const capturedAt = input.capturedAtUtc ?? now;
   const tz = deps.tzOffsetMin();
 
+  let res: SubmitPhotoResult;
   try {
     // 第二道防线：数据库 UNIQUE(client_op_id)，覆盖进程重启后的重放
-    const res = await createMealWithPhotoAndJob(deps.db, {
+    res = await createMealWithPhotoAndJob(deps.db, {
       clientOpId: input.clientOpId,
+      retake: input.retake,
       mealId: deps.newId(),
       photoId,
       jobId: deps.newId(),
@@ -76,17 +82,18 @@ async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitP
       now,
       consent: instance ? { keyInstanceId: instance, source: 'new_photo', allowedRequests: 3 } : undefined,
     });
-    if (!res.created) {
-      await removePhotoFiles(deps.files, persisted.relativePath);
-      logger.info('submit.duplicate_ignored', { mealId: res.mealId });
-    } else {
-      logger.info('submit.created', { mealId: res.mealId, bytes: persisted.byteSize });
-    }
-    return res;
   } catch (e) {
     // 数据库失败：删除刚落盘的文件，避免孤儿
     await removePhotoFiles(deps.files, persisted.relativePath).catch(() => undefined);
     logger.error('submit.db_failed', { message: e instanceof Error ? e.message : 'unknown' });
     throw e;
   }
+  if (!res.created) {
+    await removePhotoFiles(deps.files, persisted.relativePath).catch(() => undefined);
+    logger.info('submit.duplicate_ignored', { mealId: res.mealId });
+  } else {
+    logger.info('submit.created', { mealId: res.mealId, bytes: persisted.byteSize });
+  }
+  if (input.retake) await finishRetake(deps, input.clientOpId);
+  return res;
 }

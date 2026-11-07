@@ -37,6 +37,8 @@ docs/evidence/
 # Ignore generated Gradle output while preserving Kotlin and module configuration.
 modules/native-config/android/build/
 modules/native-config/android/.gradle/
+modules/photo-temp/android/build/
+modules/photo-temp/android/.gradle/
 
 # User-generated private media/data should never enter a cloud build archive.
 **/.screenshots/

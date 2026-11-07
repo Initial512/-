@@ -1,0 +1,74 @@
+import type { AppDeps } from './deps.ts';
+import { logger } from '../infrastructure/logging/logger.ts';
+import { cancelMealInTransaction, canDiscardForRetake, listReferencedPhotoPaths } from '../infrastructure/persistence/mealRepository.ts';
+import { removePhotoFilesWithResult, thumbRelativePath } from '../infrastructure/photos/photoStore.ts';
+
+const TERMINAL_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+export async function finishRetake(deps: AppDeps, operationId: string): Promise<void> {
+  const now = deps.now();
+  let paths: string[] = [];
+  try {
+    await deps.db.transaction(async tx => {
+      const operation = await tx.getFirstAsync<{old_meal_id: string; new_meal_id: string; photo_id: string; job_id: string}>(
+        "SELECT old_meal_id, new_meal_id, photo_id, job_id FROM retake_operations WHERE operation_id=? AND status='pending'", [operationId],
+      );
+      if (!operation) return;
+      const replacement = await tx.getFirstAsync<{relative_path: string; byte_size: number; sha256: string}>(
+        `SELECT p.relative_path, p.byte_size, p.sha256 FROM meals m
+         JOIN meal_photos p ON p.meal_id=m.id
+         JOIN ai_jobs j ON j.meal_id=m.id AND j.photo_id=p.id
+         WHERE m.id=? AND m.client_op_id=? AND m.deleted_at IS NULL AND p.id=? AND j.id=? AND p.status='local_saved'`,
+        [operation.new_meal_id, operationId, operation.photo_id, operation.job_id],
+      );
+      let status = 'completed';
+      let error: string | null = null;
+      if (!replacement) {
+        status = 'failed';
+        error = 'replacement_records_missing';
+      } else if (await deps.files.size(replacement.relative_path) !== replacement.byte_size
+        || await deps.files.size(thumbRelativePath(replacement.relative_path)) <= 0
+        || await deps.files.sha256(replacement.relative_path) !== replacement.sha256) {
+        status = 'pending';
+        error = 'replacement_files_incomplete';
+      } else {
+        const old = await tx.getFirstAsync<{id: string}>('SELECT id FROM meals WHERE id=? AND deleted_at IS NULL', [operation.old_meal_id]);
+        if (old) {
+          if (await canDiscardForRetake(tx, old.id)) paths = await cancelMealInTransaction(tx, old.id, now);
+          else {
+            status = 'pending';
+            error = 'original_not_discardable';
+          }
+        }
+      }
+      // Logical deletion and completion commit together. File deletion is recoverable by the orphan scan.
+      await tx.runAsync('UPDATE retake_operations SET status=?, last_error=?, attempts=attempts+1, updated_at=? WHERE operation_id=?',
+        [status, error, now, operationId]);
+    });
+  } catch {
+    await deps.db.runAsync(
+      "UPDATE retake_operations SET last_error='retryable_io_or_db', attempts=attempts+1, updated_at=? WHERE operation_id=? AND status='pending'",
+      [now, operationId],
+    ).catch(() => undefined);
+    logger.warn('retake.recovery_retry');
+    return;
+  }
+  if (!paths.length) return;
+  try {
+    const referenced = new Set((await listReferencedPhotoPaths(deps.db)).flatMap(path => [path, thumbRelativePath(path)]));
+    await Promise.all(paths.map(path => removePhotoFilesWithResult(deps.files, path, referenced)));
+  } catch {
+    logger.warn('retake.file_cleanup_deferred');
+  }
+}
+
+export async function recoverRetakes(deps: AppDeps): Promise<void> {
+  const pending = await deps.db.getAllAsync<{operation_id: string}>(
+    "SELECT operation_id FROM retake_operations WHERE status='pending' ORDER BY updated_at",
+  );
+  for (const operation of pending) await finishRetake(deps, operation.operation_id);
+  await deps.db.runAsync(
+    "DELETE FROM retake_operations WHERE status IN ('completed','failed') AND updated_at < ?",
+    [deps.now() - TERMINAL_RETENTION_MS],
+  );
+}

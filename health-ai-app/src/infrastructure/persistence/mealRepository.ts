@@ -17,7 +17,7 @@ import { computeMealDateEdit, type MealDateEditInput } from '../../domain/time/m
 import { formatClock } from '../../domain/time/display.ts';
 import { periodOf } from '../../domain/meals/period.ts';
 import { APPEND_PREFIX, assertMealCanChangePhotos } from './appendPhotoRepository.ts';
-import type { SqlDatabase } from './sqlDatabase.ts';
+import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
 
 export { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 
@@ -43,6 +43,7 @@ export interface NewMealInput {
   statisticsDate: string;
   promptVersion: string;
   now: number;
+  retake?: { oldMealId: string; mealType: string | null };
   consent?: { keyInstanceId: string; source: 'new_photo'; allowedRequests: number };
 }
 
@@ -60,10 +61,10 @@ export async function createMealWithPhotoAndJob(db: SqlDatabase, i: NewMealInput
   let result: CreateMealResult = { created: false, mealId: '' };
   await db.transaction(async (txn) => {
     const ins = await txn.runAsync(
-      `INSERT INTO meals (id, client_op_id, captured_at_utc, local_tz_offset_min, statistics_date, status, revision, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, 'queued', 1, ?, ?)
+      `INSERT INTO meals (id, client_op_id, captured_at_utc, local_tz_offset_min, statistics_date, meal_type, status, revision, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'queued', 1, ?, ?)
        ON CONFLICT(client_op_id) DO NOTHING`,
-      [i.mealId, i.clientOpId, i.capturedAtUtc, i.tzOffsetMin, i.statisticsDate, i.now, i.now],
+      [i.mealId, i.clientOpId, i.capturedAtUtc, i.tzOffsetMin, i.statisticsDate, i.retake?.mealType ?? null, i.now, i.now],
     );
     if (ins.changes === 0) {
       const existing = await txn.getFirstAsync<{ id: string }>('SELECT id FROM meals WHERE client_op_id = ?', [
@@ -96,6 +97,13 @@ export async function createMealWithPhotoAndJob(db: SqlDatabase, i: NewMealInput
         `INSERT INTO job_cost_consents (job_id,state,authorized_at,source,notice_version,rule_version,allowed_requests,remaining_requests,key_instance_id)
          VALUES (?, 'granted', ?, ?, 'cost-notice-v1', 'queue-v1', ?, ?, ?)`,
         [i.jobId, i.now, i.consent.source, i.consent.allowedRequests, i.consent.allowedRequests, i.consent.keyInstanceId],
+      );
+    }
+    if (i.retake) {
+      await txn.runAsync(
+        `INSERT INTO retake_operations (operation_id, old_meal_id, new_meal_id, photo_id, job_id, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
+        [i.clientOpId, i.retake.oldMealId, i.mealId, i.photoId, i.jobId, i.now, i.now],
       );
     }
     result = { created: true, mealId: i.mealId };
@@ -510,26 +518,28 @@ export async function failJob(db: SqlDatabase, i: JobFailureInput): Promise<Comm
 /** 用户删除餐食：软删除 + 取消任务。照片文件由调用方在事务提交后删除。 */
 export async function cancelMeal(db: SqlDatabase, mealId: string, now: number): Promise<string[]> {
   let paths: string[] = [];
-  await db.transaction(async (txn) => {
-    await txn.runAsync(
-      `UPDATE meals SET status = 'cancelled', deleted_at = ?, updated_at = ?, revision = revision + 1, user_description = NULL
-        WHERE id = ? AND deleted_at IS NULL`,
-      [now, now, mealId],
-    );
-    await txn.runAsync(
-      `UPDATE ai_jobs SET state = 'cancelled', locked_at = NULL, updated_at = ?
-        WHERE meal_id = ? AND state NOT IN ('completed','cancelled')`,
-      [now, mealId],
-    );
-    await clearMealTaskText(txn, mealId);
-    const rows = await txn.getAllAsync<{ relative_path: string }>(
-      `SELECT relative_path FROM meal_photos WHERE meal_id = ? AND status != 'deleted'`,
-      [mealId],
-    );
-    await txn.runAsync(`UPDATE meal_photos SET status = 'deleted' WHERE meal_id = ?`, [mealId]);
-    paths = rows.map((r) => r.relative_path);
-  });
+  await db.transaction(async (txn) => { paths = await cancelMealInTransaction(txn, mealId, now); });
   return paths;
+}
+
+export async function cancelMealInTransaction(txn: SqlExecutor, mealId: string, now: number): Promise<string[]> {
+  await txn.runAsync(
+    `UPDATE meals SET status = 'cancelled', deleted_at = ?, updated_at = ?, revision = revision + 1, user_description = NULL
+      WHERE id = ? AND deleted_at IS NULL`,
+    [now, now, mealId],
+  );
+  await txn.runAsync(
+    `UPDATE ai_jobs SET state = 'cancelled', locked_at = NULL, updated_at = ?
+      WHERE meal_id = ? AND state NOT IN ('completed','cancelled')`,
+    [now, mealId],
+  );
+  await clearMealTaskText(txn, mealId);
+  const rows = await txn.getAllAsync<{ relative_path: string }>(
+    `SELECT relative_path FROM meal_photos WHERE meal_id = ? AND status != 'deleted'`,
+    [mealId],
+  );
+  await txn.runAsync(`UPDATE meal_photos SET status = 'deleted' WHERE meal_id = ?`, [mealId]);
+  return rows.map(r => r.relative_path);
 }
 
 export async function markPhotoMissing(db: SqlDatabase, photoId: string): Promise<void> {
@@ -738,7 +748,7 @@ export async function countResumableAuthorizedJobs(db: SqlDatabase, keyInstanceI
  * 重新拍摄：只有单张正式照片、当前版本没有有效食物、也没有在途识别任务的记录，
  * 才会在新照片保存成功后按普通删除流程（软删除）移除。只读。
  */
-export async function canDiscardForRetake(db: SqlDatabase, mealId: string): Promise<boolean> {
+export async function canDiscardForRetake(db: SqlExecutor, mealId: string): Promise<boolean> {
   const r = await db.getFirstAsync<{ ok: number }>(
     `SELECT ((SELECT COUNT(*) FROM meal_photos p WHERE p.meal_id=m.id AND p.status!='deleted' AND ${officialPhoto('p')}) = 1
         AND NOT EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active')

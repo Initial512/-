@@ -15,10 +15,12 @@
     "test": "node --test --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"__tests__/**/*.test.ts\"",
     "test:ui": "jest --config jest.config.cjs --runInBand",
     "scan:secrets": "node scripts/scan-secrets.js",
-    "verify": "npm run typecheck && npm run lint && npm test && npm run test:ui && npm run scan:secrets",
+    "verify": "npm run typecheck && npm run lint && npm run audit && npm test && npm run test:ui && npm run scan:secrets && npm run audit:bundle",
     "deps:check": "expo install --check",
     "build:dev:android": "eas build --profile development --platform android",
-    "build:apk:android": "eas build --profile preview --platform android"
+    "build:apk:android": "eas build --profile preview --platform android",
+    "audit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/architecture-audit.ts",
+    "audit:bundle": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/audit-production-bundle.ts"
   },
   "dependencies": {
     "@expo-google-fonts/nunito": "^0.4.2",

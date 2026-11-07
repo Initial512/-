@@ -1,3 +1,4 @@
+import { recoverRetakes } from './retakeRecovery.ts';
 import { withLocalActivity, withPhotoScan } from '../infrastructure/maintenanceLock.ts';
 /**
  * 用例：Key 保存/删除（同时管理暂停标记）、删除餐食、启动时一致性修复、Key 泄露自检。
@@ -71,6 +72,11 @@ export async function recoverOnStartup(deps: AppDeps): Promise<number> {
  * 目录遍历随照片数线性增长，不挡首屏。维护失败绝不能影响使用。
  */
 export async function deferredStartupMaintenance(deps: AppDeps): Promise<{ orphansRemoved: number; orphansFailed: number; purged: number }> {
+  try {
+    await withLocalActivity(() => recoverRetakes(deps), true);
+  } catch {
+    logger.warn('startup.retake_recovery_failed');
+  }
   try {
     await clearDeletedMealDescriptions(deps.db);
   } catch (error) {

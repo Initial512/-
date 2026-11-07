@@ -74,7 +74,8 @@ test('Key：界面不直接保存 Key、不直接启动 key_saved 队列，必�
 });
 
 test('内部版隔离：调试功能不再用 __DEV__ 判断，危险操作在执行层再判断', () => {
-  for (const f of sources) if (!['src/infrastructure/logging/logger.ts'].includes(f.path)) assert.doesNotMatch(f.text, /__DEV__/, f.path);
+  // photoTempGate.ts 是 C2-3-2b.2 原型明确要求“仅 __DEV__”的唯一例外，其余源码仍禁用 __DEV__。
+  for (const f of sources) if (!['src/infrastructure/logging/logger.ts', 'src/features/photoTemp/photoTempGate.ts'].includes(f.path)) assert.doesNotMatch(f.text, /__DEV__/, f.path);
   const internal = src('src/features/internal/InternalDiagnosticsScreen.tsx');
   assert.equal((internal.match(/runInternalOnly\(isInternalBuild\(\)/g) ?? []).length, 2, '删除照片文件、并发提交两处');
   assert.match(src('src/app/screens/AppRouter.tsx'), /case 'internal':\n\s+screen = isInternalBuild\(\)/);
@@ -83,7 +84,7 @@ test('内部版隔离：调试功能不再用 __DEV__ 判断，危险操作在�
 test('第一波不读 EXIF、增量迁移含授权与描述字段、产品里没有示例数据和占位符', () => {
   assert.match(src('src/app/usePhotoCapture.ts'), /exif: false/);
   const migrations = src('src/infrastructure/persistence/migrations.ts');
-  assert.equal((migrations.match(/version: \d+/g) ?? []).length, 8, '迁移追加至 v8');
+  assert.equal((migrations.match(/version: \d+/g) ?? []).length, 9, '迁移追加至 v9');
   for (const f of sources) {
     assert.doesNotMatch(code(f.text), /示例数据|〔|〕/, f.path);
     assert.doesNotMatch(code(f.text), /今日日报|趋势页|记录体重|改份量/, `${f.path}：没上线的功能没有入口文案`);

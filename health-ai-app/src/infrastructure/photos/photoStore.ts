@@ -16,6 +16,8 @@ export interface FileOps {
    * 两份都写完才返回；失败时不留下半成品。
    */
   compressPhoto(fromRelative: string, mainRelative: string, thumbRelative: string): Promise<void>;
+  /** Controlled Android sources are already staged by PhotoTempStore. */
+  compressControlledPhoto?(sourceUri: string, mainRelative: string, thumbRelative: string): Promise<void>;
   remove(relativePath: string): Promise<void>;
   /** 列出 photos/ 目录下的正式文件相对路径（不含 tmp） */
   listPhotos(): Promise<string[]>;
@@ -97,14 +99,18 @@ export async function persistPhoto(fs: FileOps, sourceUri: string, photoId: stri
   const finalPath = photoRelativePath(photoId);
   const thumbPath = thumbRelativePath(finalPath);
   const tmpPath = `${PHOTO_TMP_DIR}/${photoId}.jpg`;
-  await fs.copyIn(sourceUri, tmpPath);
+  const controlled = fs.compressControlledPhoto;
+  if (!controlled) await fs.copyIn(sourceUri, tmpPath);
   // 只清理本次写出的文件：目标已存在时 compressPhoto 会拒绝，不能误删别人的照片。
   let written = false;
   try {
-    const sourceSize = await fs.size(tmpPath);
-    if (sourceSize <= 0) throw new Error('照片文件为空');
-    if (sourceSize > MAX_SOURCE_PHOTO_BYTES) throw new Error('照片文件过大');
-    await fs.compressPhoto(tmpPath, finalPath, thumbPath);
+    if (controlled) await controlled(sourceUri, finalPath, thumbPath);
+    else {
+      const sourceSize = await fs.size(tmpPath);
+      if (sourceSize <= 0) throw new Error('照片文件为空');
+      if (sourceSize > MAX_SOURCE_PHOTO_BYTES) throw new Error('照片文件过大');
+      await fs.compressPhoto(tmpPath, finalPath, thumbPath);
+    }
     written = true;
     const byteSize = await fs.size(finalPath);
     if (byteSize <= 0) throw new Error('照片压缩失败');
@@ -114,7 +120,7 @@ export async function persistPhoto(fs: FileOps, sourceUri: string, photoId: stri
     if (written) await Promise.all([finalPath, thumbPath].map(p => fs.remove(p).catch(() => undefined)));
     throw e;
   } finally {
-    await fs.remove(tmpPath).catch(() => undefined);
+    if (!controlled) await fs.remove(tmpPath).catch(() => undefined);
   }
 }
 

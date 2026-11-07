@@ -31,3 +31,5 @@ credentials.json
 # Reproducible Gradle/Kotlin outputs; keep Android source and module config tracked.
 modules/native-config/android/build/
 modules/native-config/android/.gradle/
+modules/photo-temp/android/build/
+modules/photo-temp/android/.gradle/

@@ -26,13 +26,18 @@ const albumPorts = {
   },
 };
 
-export type CameraAsset = {uri: string; width?: number; height?: number};
+export type CameraAsset = {uri: string; width?: number; height?: number; fileId?: string};
+export type CameraPhotoPort = {
+  capture: (view: Pick<CameraView, 'takePictureAsync'>, isActive: () => boolean) => Promise<CameraAsset | undefined>;
+  release: (asset: CameraAsset) => Promise<void>;
+};
 export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing' | 'saved_no_key';
 
 /** Production camera shell. Camera/network/storage are provided by the existing application flow. */
-export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, uri, stage, hasKey, verified, message, source, onCapture, onLibrary, onClose, onCancelReview, onRecognize, onSaveLocal, onAiKey }: {
+export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, uri, stage, hasKey, verified, message, source, cameraPhotos, onCapture, onLibrary, onClose, onCancelReview, onRecognize, onSaveLocal, onAiKey }: {
   appendMode?: boolean; backfilledAt?: string; /** 重新拍摄时新记录将沿用的「原日期 原餐次」。 */ retakeTo?: string;
   uri: string | null; stage: CameraStage; hasKey: boolean | null; verified: boolean; message: string | null; source: 'camera' | 'library';
+  cameraPhotos: CameraPhotoPort;
   onCapture: (asset: CameraAsset) => void; onLibrary: () => void; onClose: () => void; onCancelReview: () => void; onRecognize: () => void;
   /** Key 未验证 / 已暂停 / 状态不可用时，只把照片存进本机，不建费用授权。 */ onSaveLocal?: () => void; onAiKey: () => void;
 }) {
@@ -57,7 +62,7 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
   }, [state, cameraRequestSettled, uri]);
   /** 用户点相册按钮时才申请相册权限（每次进入相机页最多一次），之后照常打开系统选图。 */
   const openLibrary = async () => {
-    if (Platform.OS !== 'web' && !albumUri && !albumAsked.current) {
+    if (Platform.OS !== 'android' && Platform.OS !== 'web' && !albumUri && !albumAsked.current) {
       albumAsked.current = true;
       const latest = await readAlbumThumbnail(albumPorts, true);
       if (mounted.current) setAlbumUri(latest);
@@ -76,9 +81,25 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
   const take = async () => {
     if (!cameraReady || capturing || !camera.current) return;
     setCapturing(true);
-    try { const asset = await camera.current.takePictureAsync({quality: 1, exif: false}); if (asset && mounted.current) onCapture(asset); }
-    catch { setCameraError(true); }
-    finally { setCapturing(false); }
+    const view = camera.current;
+    try {
+      const asset = await cameraPhotos.capture(view, () => mounted.current && camera.current === view);
+      if (!asset) return;
+      if (!mounted.current) {
+        await cameraPhotos.release(asset);
+        return;
+      }
+      try {
+        onCapture(asset);
+      } catch (error) {
+        await cameraPhotos.release(asset);
+        throw error;
+      }
+    } catch {
+      if (mounted.current) setCameraError(true);
+    } finally {
+      if (mounted.current) setCapturing(false);
+    }
   };
   const unavailable = cameraError || state !== 'ready';
   const busy = capturing || stage === 'saving' || stage === 'recognizing';

@@ -1,3 +1,4 @@
+import { recoverAndroidPhotoTemp } from '../infrastructure/photos/androidPhotoTemp.ts';
 import { useEffect, useState, type Dispatch } from 'react';
 import { resumeDataClear } from '../application/clearData.ts';
 import type { AppDeps } from '../application/deps.ts';
@@ -37,6 +38,7 @@ export function useAppBoot({ dispatch, refresh }: {
         // 先出页面骨架（首页卡片显示读取中），再填数据；快照不再挡在首屏前。
         setReady(true);
         void refresh(d);
+        void recoverAndroidPhotoTemp().catch(() => logger.warn('startup.photo_temp_recovery_failed'));
         void deferredStartupMaintenance(d).then((m) => logger.info('startup.recovery', { recovered, ...m }));
       } catch (e) {
         if (!cancelled) setInitError(e instanceof Error ? e.message : String(e));

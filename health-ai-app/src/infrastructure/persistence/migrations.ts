@@ -195,6 +195,24 @@ CREATE INDEX IF NOT EXISTS idx_photos_meal_status ON meal_photos(meal_id, status
     // 都会 SCAN ai_jobs（实测 400 餐 / 1200 任务下该查询 28.8ms → 15.9ms）。
     sql: `CREATE INDEX IF NOT EXISTS idx_ai_jobs_photo ON ai_jobs(photo_id);`,
   },
+  {
+    version: 9,
+    sql: `
+CREATE TABLE retake_operations (
+  operation_id TEXT PRIMARY KEY NOT NULL,
+  old_meal_id TEXT NOT NULL,
+  new_meal_id TEXT NOT NULL UNIQUE CHECK (new_meal_id <> old_meal_id),
+  photo_id TEXT NOT NULL,
+  job_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','completed','failed')),
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  last_error TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX idx_retake_recovery ON retake_operations(status, updated_at);
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {
