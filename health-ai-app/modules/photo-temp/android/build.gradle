@@ -4,12 +4,21 @@ plugins {
 }
 group = 'expo.modules.phototemp'
 version = '0.1.0'
+// 仅原生测试构建使用的 ARM64 开关：
+// ./gradlew :ai-health-photo-temp:assembleDebugAndroidTest -PphotoTempTestArm64Only=true
+// 默认关闭，正式 App/EAS 构建不受影响。
+def photoTempTestArm64Only = providers.gradleProperty('photoTempTestArm64Only').orNull == 'true'
 android {
   namespace 'expo.modules.phototemp'
   defaultConfig {
     versionCode 1
     versionName '0.1.0'
     testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    if (photoTempTestArm64Only) {
+      ndk {
+        abiFilters 'arm64-v8a'
+      }
+    }
   }
   testOptions {
     // JVM 单元测试只覆盖文件/锁/恢复逻辑，不调用 Bitmap 或 Uri 等 Android 实现。
