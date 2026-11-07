@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 
-import { shareInitialization } from '../../app/localRecovery.ts';
+import { shareInitialization } from './initialization.ts';
 import { migrate } from './migrations.ts';
 import { createSerializedDatabase, type SqlDatabase, type SqlExecutor } from './sqlDatabase.ts';
 

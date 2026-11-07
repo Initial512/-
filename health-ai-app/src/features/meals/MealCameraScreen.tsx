@@ -1,4 +1,3 @@
-import { getAndroidPhotoTemp, releaseAndroidPhoto } from '../../infrastructure/photos/androidPhotoTemp.ts';
 import * as MediaLibrary from 'expo-media-library';
 import { readAlbumThumbnail } from './albumThumbnail.ts';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -28,12 +27,17 @@ const albumPorts = {
 };
 
 export type CameraAsset = {uri: string; width?: number; height?: number; fileId?: string};
+export type CameraPhotoPort = {
+  capture: (view: Pick<CameraView, 'takePictureAsync'>, isActive: () => boolean) => Promise<CameraAsset | undefined>;
+  release: (asset: CameraAsset) => Promise<void>;
+};
 export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing' | 'saved_no_key';
 
 /** Production camera shell. Camera/network/storage are provided by the existing application flow. */
-export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, uri, stage, hasKey, verified, message, source, onCapture, onLibrary, onClose, onCancelReview, onRecognize, onSaveLocal, onAiKey }: {
+export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, uri, stage, hasKey, verified, message, source, cameraPhotos, onCapture, onLibrary, onClose, onCancelReview, onRecognize, onSaveLocal, onAiKey }: {
   appendMode?: boolean; backfilledAt?: string; /** 重新拍摄时新记录将沿用的「原日期 原餐次」。 */ retakeTo?: string;
   uri: string | null; stage: CameraStage; hasKey: boolean | null; verified: boolean; message: string | null; source: 'camera' | 'library';
+  cameraPhotos: CameraPhotoPort;
   onCapture: (asset: CameraAsset) => void; onLibrary: () => void; onClose: () => void; onCancelReview: () => void; onRecognize: () => void;
   /** Key 未验证 / 已暂停 / 状态不可用时，只把照片存进本机，不建费用授权。 */ onSaveLocal?: () => void; onAiKey: () => void;
 }) {
@@ -79,22 +83,17 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
     setCapturing(true);
     const view = camera.current;
     try {
-      if (Platform.OS === 'android') {
-        const native = await getAndroidPhotoTemp();
-        if (!mounted.current || camera.current !== view) return;
-        const ref = await view.takePictureAsync({pictureRef: true, quality: 1, exif: false});
-        if (!ref) return;
-        try {
-          if (!mounted.current) return;
-          const asset = await native.savePictureRef(ref, {quality: 1});
-          if (mounted.current) onCapture(asset);
-          else await releaseAndroidPhoto(asset.fileId);
-        } finally {
-          ref.release();
-        }
-      } else {
-        const asset = await view.takePictureAsync({quality: 1, exif: false});
-        if (asset && mounted.current) onCapture(asset);
+      const asset = await cameraPhotos.capture(view, () => mounted.current && camera.current === view);
+      if (!asset) return;
+      if (!mounted.current) {
+        await cameraPhotos.release(asset);
+        return;
+      }
+      try {
+        onCapture(asset);
+      } catch (error) {
+        await cameraPhotos.release(asset);
+        throw error;
       }
     } catch {
       if (mounted.current) setCameraError(true);

@@ -3,15 +3,6 @@ export type LocalReadResult<T> = { value: T; retry: boolean };
 export type Wait = (ms: number) => Promise<void>;
 export const localWait: Wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Reuse one initialized resource across overlapping UI lifecycles; a failed open can be retried. */
-export function shareInitialization<T>(open: () => Promise<T>): () => Promise<T> {
-  let current: Promise<T> | null = null;
-  return () => {
-    if (!current) current = Promise.resolve().then(open).catch((error) => { current = null; throw error; });
-    return current;
-  };
-}
-
 /** Retry transient initialization failures; callers must check lifecycle before using results. */
 export async function retryLocal<T>(operation: () => Promise<T>, active: () => boolean, wait: Wait = localWait): Promise<T> {
   const delays = [300, 1000];

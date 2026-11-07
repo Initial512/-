@@ -1,11 +1,14 @@
 import { describe, expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { aggregateDashboard, type DashboardMeal } from '../../src/domain/dashboard/dashboard.ts';
 import { DatePickerSheet, RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
-import { MealCameraScreen, CameraPresentation } from '../../src/features/meals/MealCameraScreen.tsx';
+import { MealCameraScreen, CameraPresentation, type CameraAsset, type CameraPhotoPort } from '../../src/features/meals/MealCameraScreen.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 import { mealTitle } from '../../src/features/meals/presentation.ts';
+
+const cameraPhotos = { capture: async () => undefined, release: async () => {} };
 
 const mockCameraPermissionRequest = jest.fn(async (): Promise<{ granted: boolean; canAskAgain: boolean }> => ({ granted: false, canAskAgain: false }));
 let mockCameraPermissionState = { granted: false, canAskAgain: false };
@@ -14,7 +17,7 @@ jest.mock('expo-camera', () => {
   const React = jest.requireActual('react') as typeof import('react');
   const { View } = jest.requireActual('react-native') as typeof import('react-native');
   return {
-    CameraView: (props: object) => React.createElement(View, props),
+    CameraView: (props: object) => React.createElement(View, { ...props, testID: 'test-camera-view' }),
     useCameraPermissions: () => [mockCameraPermissionState, mockCameraPermissionRequest, jest.fn()],
   };
 });
@@ -113,7 +116,7 @@ describe('MealCameraScreen permissions and review cancellation', () => {
     mockCameraPermissionState = { granted: false, canAskAgain: false };
     const onLibrary = jest.fn();
     const onClose = jest.fn();
-    await render(<Providers><MealCameraScreen uri={null} stage="capture" hasKey={false} verified={false} message={null} source="camera"
+    await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} uri={null} stage="capture" hasKey={false} verified={false} message={null} source="camera"
       onCapture={jest.fn()} onLibrary={onLibrary} onClose={onClose} onCancelReview={jest.fn()} onRecognize={jest.fn()} onAiKey={jest.fn()} /></Providers>);
 
     expect(screen.getByText(/需要相机权限/)).toBeTruthy();
@@ -130,10 +133,10 @@ describe('MealCameraScreen permissions and review cancellation', () => {
     mockCameraPermissionState = { granted: false, canAskAgain: true };
     const props = { uri: null, stage: 'capture' as const, hasKey: false, verified: false, message: null, source: 'camera' as const,
       onCapture: jest.fn(), onLibrary: jest.fn(), onClose: jest.fn(), onCancelReview: jest.fn(), onRecognize: jest.fn(), onAiKey: jest.fn() };
-    const view = await render(<Providers><MealCameraScreen {...props} /></Providers>);
+    const view = await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} {...props} /></Providers>);
     await waitFor(() => expect(mockCameraPermissionRequest).toHaveBeenCalledTimes(1));
     mockCameraPermissionState = { granted: false, canAskAgain: false };
-    await view.rerender(<Providers><MealCameraScreen {...props} /></Providers>);
+    await view.rerender(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} {...props} /></Providers>);
     expect(screen.getByText(/需要相机权限/)).toBeTruthy();
     expect(mockCameraPermissionRequest).toHaveBeenCalledTimes(1);
   });
@@ -141,7 +144,7 @@ describe('MealCameraScreen permissions and review cancellation', () => {
   test('photo review sheet opens and cancel returns to camera flow without recognizing', async () => {
     const onCancelReview = jest.fn();
     const onRecognize = jest.fn();
-    await render(<Providers><MealCameraScreen uri="file:///synthetic/photo.jpg" stage="review" hasKey={false} verified={false} message={null} source="library"
+    await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic/photo.jpg" stage="review" hasKey={false} verified={false} message={null} source="library"
       onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()} onCancelReview={onCancelReview} onRecognize={onRecognize} onAiKey={jest.fn()} /></Providers>);
 
     expect(screen.getByText('照片已就绪')).toBeTruthy();
@@ -154,13 +157,58 @@ describe('MealCameraScreen permissions and review cancellation', () => {
   test('an unverified or paused key still offers saving the photo locally, never recognition', async () => {
     const onRecognize = jest.fn();
     const onSaveLocal = jest.fn();
-    await render(<Providers><MealCameraScreen uri="file:///synthetic/photo.jpg" stage="review" hasKey verified={false} message={null} source="camera"
+    await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic/photo.jpg" stage="review" hasKey verified={false} message={null} source="camera"
       onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()} onCancelReview={jest.fn()} onRecognize={onRecognize} onSaveLocal={onSaveLocal} onAiKey={jest.fn()} /></Providers>);
     expect(screen.queryByRole('button', { name: '同意并识别' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: '只存本机' }));
     expect(onSaveLocal).toHaveBeenCalledTimes(1);
     expect(onRecognize).not.toHaveBeenCalled();
   });
+
+  test.each(['success', 'failure', 'cancel', 'unmount', 'rejected handoff'] as const)(
+    'camera capture delegates %s to the injected port and keeps ownership explicit',
+    async scenario => {
+      const previousAppState = AppState.currentState;
+      AppState.currentState = 'active';
+      mockCameraPermissionState = { granted: true, canAskAgain: true };
+      const asset = { uri: 'file:///synthetic/captured.jpg', fileId: 'capture-1' };
+      let settle!: (result?: typeof asset) => void;
+      let fail!: (error: Error) => void;
+      const pending = new Promise<typeof asset | undefined>((resolve, reject) => { settle = resolve; fail = reject; });
+      const capture = jest.fn<CameraPhotoPort['capture']>().mockReturnValue(pending);
+      const release = jest.fn<CameraPhotoPort['release']>().mockResolvedValue(undefined);
+      const onCapture = jest.fn<(asset: CameraAsset) => void>(() => {
+        if (scenario === 'rejected handoff') throw new Error('consumer rejected the photo');
+      });
+      try {
+        const view = await render(<Providers><MealCameraScreen cameraPhotos={{capture, release}}
+          uri={null} stage="capture" hasKey={false} verified={false} message={null} source="camera"
+          onCapture={onCapture} onLibrary={jest.fn()} onClose={jest.fn()} onCancelReview={jest.fn()}
+          onRecognize={jest.fn()} onAiKey={jest.fn()} /></Providers>);
+        await fireEvent(screen.getByTestId('test-camera-view'), 'cameraReady');
+        await fireEvent.press(screen.getByRole('button', { name: '拍下这一餐' }));
+        expect(capture).toHaveBeenCalledTimes(1);
+        const isActive = capture.mock.calls[0]![1];
+        expect(isActive()).toBe(true);
+        if (scenario === 'unmount') {
+          await view.unmount();
+          expect(isActive()).toBe(false);
+        }
+        await act(async () => {
+          if (scenario === 'failure') fail(new Error('camera failed'));
+          else settle(scenario === 'cancel' ? undefined : asset);
+        });
+        if (scenario === 'success' || scenario === 'rejected handoff') expect(onCapture).toHaveBeenCalledWith(asset);
+        else expect(onCapture).not.toHaveBeenCalled();
+        if (scenario === 'unmount' || scenario === 'rejected handoff') expect(release).toHaveBeenCalledWith(asset);
+        else expect(release).not.toHaveBeenCalled();
+        if (scenario === 'failure' || scenario === 'rejected handoff') expect(screen.getByText('相机启动失败')).toBeTruthy();
+        if (scenario === 'cancel') expect(screen.getByRole('button', { name: '拍下这一餐' }).props.accessibilityState?.disabled).toBe(false);
+      } finally {
+        AppState.currentState = previousAppState;
+      }
+    },
+  );
 
   test('denied photo-library permission stays empty and does not query private photos', async () => {
     const { readAlbumThumbnail } = jest.requireActual('../../src/features/meals/albumThumbnail.ts') as typeof import('../../src/features/meals/albumThumbnail.ts');
@@ -207,7 +255,7 @@ describe('Album backfill date and meal slot sheet', () => {
 
 test('append save-error review preserves original meal date and offers local save before separate consent', async () => {
   const onSave = jest.fn();
-  await render(<Providers><MealCameraScreen appendMode uri="file:///synthetic/append.jpg" stage="review" hasKey={false} verified={false}
+  await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} appendMode uri="file:///synthetic/append.jpg" stage="review" hasKey={false} verified={false}
     message="这一餐正在识别，完成后再添加照片或修改说明" source="library" onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()}
     onCancelReview={jest.fn()} onRecognize={onSave} onAiKey={jest.fn()} /></Providers>);
   expect(screen.queryByText(/时间按导入这一刻记录/)).toBeNull();
@@ -242,7 +290,7 @@ test('camera startup error retries without offering system settings', async () =
 
 test.each(['saving', 'recognizing'] as const)('hardware and close button both guard %s', async stage => {
   const onClose = jest.fn();
-  await render(<Providers><MealCameraScreen uri="file:///synthetic.jpg" stage={stage} hasKey verified message={null} source="camera"
+  await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic.jpg" stage={stage} hasKey verified message={null} source="camera"
     onCapture={jest.fn()} onLibrary={jest.fn()} onClose={onClose} onCancelReview={jest.fn()} onRecognize={jest.fn()} onAiKey={jest.fn()} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '关闭相机' }));
   // The native Modal receives the guarded handler too.
@@ -253,7 +301,7 @@ test.each(['saving', 'recognizing'] as const)('hardware and close button both gu
 test('retake from the album shows where the new record goes instead of the import-time warning', async () => {
   const p = { uri: 'file:///synthetic.jpg', stage: 'review' as const, hasKey: true, verified: true, message: null, source: 'library' as const,
     onCapture: jest.fn(), onLibrary: jest.fn(), onClose: jest.fn(), onCancelReview: jest.fn(), onRecognize: jest.fn(), onAiKey: jest.fn() };
-  await render(<Providers><MealCameraScreen {...p} retakeTo="2026-10-20 晚餐" /></Providers>);
+  await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} {...p} retakeTo="2026-10-20 晚餐" /></Providers>);
   expect(screen.getByText('将记录到 2026-10-20 晚餐。')).toBeTruthy();
   expect(screen.queryByText(/时间按导入这一刻记录/)).toBeNull();
 });
@@ -261,9 +309,9 @@ test('retake from the album shows where the new record goes instead of the impor
 test('backfill review uses selected date and ordinary import keeps import-time warning', async () => {
   const p = { uri: 'file:///synthetic.jpg', stage: 'review' as const, hasKey: true, verified: true, message: null, source: 'library' as const,
     onCapture: jest.fn(), onLibrary: jest.fn(), onClose: jest.fn(), onCancelReview: jest.fn(), onRecognize: jest.fn(), onAiKey: jest.fn() };
-  const result = await render(<Providers><MealCameraScreen {...p} backfilledAt="2026-10-25 午餐" /></Providers>);
+  const result = await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} {...p} backfilledAt="2026-10-25 午餐" /></Providers>);
   expect(screen.getByText('时间已按你选择的 2026-10-25 午餐 记录。')).toBeTruthy();
   expect(screen.queryByText(/时间按导入这一刻记录/)).toBeNull();
-  await result.rerender(<Providers><MealCameraScreen {...p} /></Providers>);
+  await result.rerender(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} {...p} /></Providers>);
   expect(screen.getByText(/时间按导入这一刻记录/)).toBeTruthy();
 });

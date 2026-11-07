@@ -15,6 +15,8 @@ import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { makeEnv, TEST_KEY, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 import { MoonlightProvider } from '../src/ui/moonlight/theme.tsx';
 
+const cameraPhotos = { capture: async () => undefined, release: async () => {} };
+
 let mockCameraPermissionState: { granted: boolean; canAskAgain: boolean } = { granted: false, canAskAgain: false };
 const mockRequestCameraPermission = jest.fn(async () => mockCameraPermissionState);
 jest.mock('expo-camera', () => {
@@ -134,7 +136,7 @@ test('canceling the photo review invokes no save or recognition callback and cre
   const onCancelReview = jest.fn();
   const onRecognize = jest.fn();
   const onSaveLocal = jest.fn();
-  await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen uri="file:///synthetic/review.jpg" stage="review"
+  await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic/review.jpg" stage="review"
     hasKey={false} verified={false} message={null} source="camera" onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()}
     onCancelReview={onCancelReview} onRecognize={onRecognize} onSaveLocal={onSaveLocal} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
   await fireEvent.press(screen.getByRole('button', { name: '取消' }));
@@ -151,7 +153,7 @@ test('camera permission denial leaves capture unavailable and does not create a 
   const beforeMeals = await tableCount('meals');
   const beforeJobs = await tableCount('ai_jobs');
   const onCapture = jest.fn();
-  await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen uri={null} stage="capture"
+  await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen cameraPhotos={cameraPhotos} uri={null} stage="capture"
     hasKey={false} verified={false} message={null} source="camera" onCapture={onCapture} onLibrary={jest.fn()} onClose={jest.fn()}
     onCancelReview={jest.fn()} onRecognize={jest.fn()} onSaveLocal={jest.fn()} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
   expect(screen.getByText(/需要相机权限/)).toBeTruthy();
@@ -187,7 +189,7 @@ test('a requestable camera permission denied by the system never makes a photo s
   mockRequestCameraPermission.mockResolvedValueOnce({ granted: false, canAskAgain: false });
   const onCapture = jest.fn();
   const onRecognize = jest.fn();
-  await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen uri={null} stage="capture"
+  await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen cameraPhotos={cameraPhotos} uri={null} stage="capture"
     hasKey={false} verified={false} message={null} source="camera" onCapture={onCapture} onLibrary={jest.fn()} onClose={jest.fn()}
     onCancelReview={jest.fn()} onRecognize={onRecognize} onSaveLocal={jest.fn()} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
   await waitFor(() => expect(mockRequestCameraPermission).toHaveBeenCalledTimes(1));
