@@ -1,24 +1,32 @@
 {
   "files": [
     {
-      "path": "QA_REPORT.md",
+      "path": "../../../_archive/md-cleanup-2026-11-05/docs/design/round-5/QA_REPORT.md",
       "bytes": 4401,
-      "sha256": "b9befded14fa16e882ba9d9b686615f00ef3b2d148846a9bac30e393e886de57"
+      "sha256": "b9befded14fa16e882ba9d9b686615f00ef3b2d148846a9bac30e393e886de57",
+      "sourceSha256": "b9befded14fa16e882ba9d9b686615f00ef3b2d148846a9bac30e393e886de57",
+      "sourceBytes": 4401
     },
     {
-      "path": "README.md",
-      "bytes": 1107,
-      "sha256": "fe4628d11abb12a43ca137a2ce16a510028eed0d381e20ef52dd4b038986cc4f"
+      "path": "../../../_archive/md-cleanup-2026-11-05/docs/design/round-5/README.md",
+      "bytes": 1282,
+      "sha256": "0a6b2e027cc2fda7168ccdb3fe372f350a866422a36e789557a1226714ad3c05",
+      "sourceSha256": "fe4628d11abb12a43ca137a2ce16a510028eed0d381e20ef52dd4b038986cc4f",
+      "sourceBytes": 1107
     },
     {
-      "path": "REFERENCES.md",
+      "path": "../../../_archive/md-cleanup-2026-11-05/docs/design/round-5/REFERENCES.md",
       "bytes": 2635,
-      "sha256": "39d57b6630921dda6ad81de36a7ba9569090a0a83c94e5746bf87c3be4a74f72"
+      "sha256": "39d57b6630921dda6ad81de36a7ba9569090a0a83c94e5746bf87c3be4a74f72",
+      "sourceSha256": "39d57b6630921dda6ad81de36a7ba9569090a0a83c94e5746bf87c3be4a74f72",
+      "sourceBytes": 2635
     },
     {
-      "path": "VISUAL_EXPLORATION.md",
-      "bytes": 11931,
-      "sha256": "68c44346f5d6e848e2ae91dffa031194946e5820a1b38df83e56cfdd4e52056e"
+      "path": "../../../_archive/md-cleanup-2026-11-05/docs/design/round-5/VISUAL_EXPLORATION.md",
+      "bytes": 12071,
+      "sha256": "6e9c2cd399a821320b2502203c654396f2e39cc89e1831b61bffebe47109370a",
+      "sourceSha256": "68c44346f5d6e848e2ae91dffa031194946e5820a1b38df83e56cfdd4e52056e",
+      "sourceBytes": 11931
     },
     {
       "path": "design-tokens.json",

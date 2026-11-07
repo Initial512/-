@@ -99,12 +99,6 @@
 
 本轮只固化计划，不设未经用户确认的成功阈值，也不虚构结果。开始前应明确研究说明、数据最小化、用户撤回方式及 AI 请求可能产生的费用。
 
-## 8. 工程基线与验证
+## 8. 历史材料与工程状态入口
 
-- 本轮整理开始前 `master` HEAD 为 `a0545645aa2ad49f744a5adc47cb325f92505e0c`；B4、C、D0 和 D0.1 整改及 D-Final 合并均已在其历史中。
-- `spike/c2-3-2b2-android-camera` HEAD 为 `fd24e7485de2d1321f2ab8298f9f385ff34a8eff`，是 master 的祖先；本轮不删除分支或 Worktree。
-- 本轮 `npm run verify`：exit 0；Node 528/528，Jest 31 suites / 289 tests，TypeScript 通过，ESLint 0 error（1 条既有 warning），AST 架构检查通过，密钥扫描 402 个文件通过，生产 Android Bundle audit 通过（1,656,395 bytes）。`git diff --check` 通过。
-- Node 测试包含合成 v8 SQLite 数据库升级 v9、模拟迁移中断和重试用例；这不等于已用真实旧版本用户数据库完成升级验收。
-- Git 整理：`health-ai-app/node_modules` mode 120000 软链接已从索引移除，本地链接仍指向 `/Users/initial512/Desktop/AI健康APP/health-ai-app/node_modules`，`.gitignore` 命中。当前 master tree 不含大型 logcat 与四段 Glass Lab 视频；这些文件的 Git 历史对象仍保留，本轮不重写历史。两份 0.2.3 source snapshot tar 继续跟踪，作为构建来源快照保留。
-- 正式修改只在 master Worktree；桌面实验 Worktree 的预存删除、未跟踪报告及 `moonlight-background.png` 删除状态未动。未推送远程。
-- 本产品基线随本轮指定范围的文档与工程卫生修改一并提交；不推送远程。
+当前工程分支、Worktree 和最近一次 npm run verify 结果只维护在根目录的 [项目进度与交接](../../项目进度与交接.md)。架构、数据库、照片、AI 请求和阶段验收的历史决策见 [项目历史总结](PROJECT_HISTORY_SUMMARY.md)。本文件是产品版本、功能边界、内测 APK 摘要、真机总体反馈、延期债务和发布条件的唯一版本基线。

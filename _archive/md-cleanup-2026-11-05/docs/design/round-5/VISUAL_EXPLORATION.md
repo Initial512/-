@@ -8,13 +8,13 @@
 
 | 对应展示顺序 | 方案及预览 | 视觉差异 | 需要权衡 |
 |---|---|---|---|
-| 1 | [抹茶小日子](previews/a-matcha-board.png) | 奶油 / 浅抹茶、分组列表、较安静的排版；插画作点景 | 三套中偏克制，但生成稿人物仍较明显，选定后可再减量 |
-| 2 | [蜜桃便当簿](previews/b-peach-board.png) | 蜜桃强调、食物白边贴纸、独立餐食对象卡；抹茶仍是主操作色 | 更有食欲和温度，需要控制贴纸用量及长列表高度 |
-| 3 | [芋见好习惯](previews/c-taro-board.png) | 香芋信息分区、更显著的成人插画、时间左栏 | 更有陪伴感，需防止插画挤占大字体的信息空间 |
+| 1 | [抹茶小日子](../../../../../docs/design/round-5/previews/a-matcha-board.png) | 奶油 / 浅抹茶、分组列表、较安静的排版；插画作点景 | 三套中偏克制，但生成稿人物仍较明显，选定后可再减量 |
+| 2 | [蜜桃便当簿](../../../../../docs/design/round-5/previews/b-peach-board.png) | 蜜桃强调、食物白边贴纸、独立餐食对象卡；抹茶仍是主操作色 | 更有食欲和温度，需要控制贴纸用量及长列表高度 |
+| 3 | [芋见好习惯](../../../../../docs/design/round-5/previews/c-taro-board.png) | 香芋信息分区、更显著的成人插画、时间左栏 | 更有陪伴感，需防止插画挤占大字体的信息空间 |
 
 三套都使用奶油白、深墨绿、抹茶主操作，以及蜜桃和香芋辅助色；区别不仅是换色，也包括记录分组方式、人物参与程度及信息分区。没有选出默认赢家。
 
-[机器可读设计 Token](design-tokens.json) · [参考来源与生成说明](REFERENCES.md) · [基线 / 业务 / 可读性检查](QA_REPORT.md)。生成使用内置 image_gen，完整提示词保存于 prompts/，没有调用 DeepSeek。
+[机器可读设计 Token](../../../../../docs/design/round-5/design-tokens.json) · [参考来源与生成说明](REFERENCES.md) · [基线 / 业务 / 可读性检查](QA_REPORT.md)。生成使用内置 image_gen，完整提示词保存于 prompts/，没有调用 DeepSeek。
 
 ## 统一产品情景
 
