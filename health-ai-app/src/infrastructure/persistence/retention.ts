@@ -8,9 +8,9 @@
  * `meals` 行本身也保留（只清子行）：删除痕迹要留给将来可能的「恢复误删」，
  * 而占空间的是 `ai_jobs.result_json` / `raw_content_excerpt` 和每次纠正复制的 `food_items`。
  *
- * 删除顺序受外键约束（全部 ON DELETE RESTRICT）：
+ * 删除顺序受外键约束：
  *   job_request_attempts → food_items → ai_jobs → meal_photos（meals 不动）
- * 反过来会直接 FOREIGN KEY constraint failed。
+ * 食物来源外键使用 RESTRICT，请求尝试和费用授权则在删除任务时级联删除。
  */
 import type { SqlDatabase } from './sqlDatabase.ts';
 
@@ -61,7 +61,8 @@ export async function purgeDeletedMealRemnants(
   await db.transaction(async (tx) => {
     for (const meal of meals) {
       const id = meal.id;
-      // 只删已结清的请求审计；reserved 说明可能还有一筆没落定，留着。
+      // 在途任务受到候选查询保护。reserved 是本地额度预留，不能证明请求送达或产生费用。
+      // 此处先删除其他尝试；任务物理删除时，剩余 reserved 尝试也会级联删除。
       await tx.runAsync(
         `DELETE FROM job_request_attempts WHERE outcome != 'reserved'
           AND job_id IN (SELECT id FROM ai_jobs WHERE meal_id = ?)`, [id]);

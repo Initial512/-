@@ -9,6 +9,7 @@ import { deleteMeal } from '../src/application/keyAndMaintenance.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { purgeDeletedMealRemnants, RETENTION_INTERVAL_MS } from '../src/infrastructure/persistence/retention.ts';
+import { reserveRequest, startReservedMealRequest } from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeEnv, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 type Env = Awaited<ReturnType<typeof makeEnv>>;
@@ -237,6 +238,81 @@ test('第二餐删除失败时回滚整批及节流状态，移除故障后可�
     await env.deps.db.execAsync('DROP TRIGGER retention_test_failure');
     assert.deepEqual(await purgeDeletedMealRemnants(env.deps.db, at, { batch: 2 }), { purged: 2, skipped: false });
     assert.deepEqual(await snapshot(env), [before[0], [], [], [], [], []]);
+    assert.deepEqual(await env.deps.db.getAllAsync('PRAGMA foreign_key_check'), []);
+  } finally { env.cleanup(); }
+});
+
+async function reserveForMeal(env: Env, mealId: string): Promise<string> {
+  const job = await env.deps.db.getFirstAsync<{ id: string; key_instance_id: string }>(
+    'SELECT j.id, c.key_instance_id FROM ai_jobs j JOIN job_cost_consents c ON c.job_id=j.id WHERE j.meal_id=?', [mealId],
+  );
+  assert.ok(job);
+  await env.deps.db.runAsync("UPDATE ai_jobs SET state='processing' WHERE id=?", [job.id]);
+  assert.equal(await reserveRequest(env.deps.db, job.id, job.key_instance_id, env.clock.t, true), true);
+  return job.id;
+}
+
+test('在途任务保护本地预留及额度，外键约束在临时数据库中启用', async () => {
+  const env = await makeEnv();
+  try {
+    await verified(env);
+    const id = await capturedMeal(env, 'reserved-active.jpg');
+    const jobId = await reserveForMeal(env, id);
+    await deleteMeal(env.deps, id);
+    // 模拟删餐与领取交错后尚未收敛的在途状态。
+    await env.deps.db.runAsync("UPDATE ai_jobs SET state='processing' WHERE id=?", [jobId]);
+    assert.equal((await env.deps.db.getFirstAsync<{ foreign_keys: number }>('PRAGMA foreign_keys'))?.foreign_keys, 1);
+    assert.deepEqual(await purgeDeletedMealRemnants(env.deps.db, env.clock.t + 25 * HOUR, { intervalMs: 0 }),
+      { purged: 0, skipped: false });
+    assert.equal(await countFor(env, 'ai_jobs', 'id', jobId), 1);
+    assert.equal(await countFor(env, 'job_request_attempts', 'job_id', jobId), 1);
+    assert.equal((await env.deps.db.getFirstAsync<{ outcome: string }>('SELECT outcome FROM job_request_attempts WHERE job_id=?', [jobId]))?.outcome, 'reserved');
+    assert.equal((await env.deps.db.getFirstAsync<{ remaining_requests: number }>('SELECT remaining_requests FROM job_cost_consents WHERE job_id=?', [jobId]))?.remaining_requests, 2);
+  } finally { env.cleanup(); }
+});
+
+test('最终清理级联删除同一任务的所有尝试，保留其他餐食及墓碑', async () => {
+  const env = await makeEnv();
+  try {
+    await verified(env);
+    const id = await capturedMeal(env, 'cascade-deleted.jpg');
+    const otherId = await capturedMeal(env, 'cascade-kept.jpg');
+    const jobId = await reserveForMeal(env, id);
+    const otherJobId = await reserveForMeal(env, otherId);
+    for (const outcome of ['not_sent', 'failed', 'succeeded', 'delivery_uncertain']) {
+      await env.deps.db.runAsync('INSERT INTO job_request_attempts(job_id,started_at,finished_at,outcome) VALUES (?,?,?,?)',
+        [jobId, env.clock.t, env.clock.t, outcome]);
+    }
+    await deleteMeal(env.deps, id);
+    assert.equal(await countFor(env, 'job_request_attempts', 'job_id', jobId), 5);
+    assert.deepEqual(await purgeDeletedMealRemnants(env.deps.db, env.clock.t + 25 * HOUR, { intervalMs: 0 }),
+      { purged: 1, skipped: false });
+    assert.equal(await countFor(env, 'ai_jobs', 'id', jobId), 0);
+    assert.equal(await countFor(env, 'job_request_attempts', 'job_id', jobId), 0);
+    assert.equal(await countFor(env, 'job_request_attempts', 'job_id', otherJobId), 1);
+    assert.equal((await env.deps.db.getFirstAsync<{ deleted_at: number }>('SELECT deleted_at FROM meals WHERE id=?', [id]))?.deleted_at, env.clock.t);
+    assert.deepEqual(await env.deps.db.getAllAsync('PRAGMA foreign_key_check'), []);
+  } finally { env.cleanup(); }
+});
+
+test('C2-1 未发送预留只退款一次，最终清理级联删除记录且重跑不退款', async () => {
+  const env = await makeEnv();
+  try {
+    await verified(env);
+    const id = await capturedMeal(env, 'cascade-refund.jpg');
+    await env.deps.db.runAsync('UPDATE job_cost_consents SET allowed_requests=5 WHERE job_id IN (SELECT id FROM ai_jobs WHERE meal_id=?)', [id]);
+    const jobId = await reserveForMeal(env, id);
+    await deleteMeal(env.deps, id);
+    const start = () => { throw new Error('已删除餐食不能启动请求'); };
+    assert.equal(await startReservedMealRequest(env.deps.db, jobId, () => env.clock.t, start), 'inactive');
+    assert.equal(await startReservedMealRequest(env.deps.db, jobId, () => env.clock.t, start), 'inactive');
+    assert.equal((await env.deps.db.getFirstAsync<{ outcome: string }>('SELECT outcome FROM job_request_attempts WHERE job_id=?', [jobId]))?.outcome, 'not_sent');
+    assert.equal((await env.deps.db.getFirstAsync<{ remaining_requests: number }>('SELECT remaining_requests FROM job_cost_consents WHERE job_id=?', [jobId]))?.remaining_requests, 3);
+    const at = env.clock.t + 25 * HOUR;
+    assert.equal((await purgeDeletedMealRemnants(env.deps.db, at, { intervalMs: 0 })).purged, 1);
+    assert.equal((await purgeDeletedMealRemnants(env.deps.db, at + 1, { intervalMs: 0 })).purged, 0);
+    assert.equal(await countFor(env, 'job_request_attempts', 'job_id', jobId), 0);
+    assert.equal(await countFor(env, 'job_cost_consents', 'job_id', jobId), 0);
     assert.deepEqual(await env.deps.db.getAllAsync('PRAGMA foreign_key_check'), []);
   } finally { env.cleanup(); }
 });
