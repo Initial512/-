@@ -21,6 +21,7 @@ import {
   reserveRequest,
   recoverInterruptedJobs,
   releaseReservedRequest,
+  startReservedMealRequest,
   setKeyPauseReason,
   type ClaimedJob,
 } from '../infrastructure/persistence/mealRepository.ts';
@@ -217,17 +218,36 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
     await deps.db.transaction(async (tx) => { await releaseReservedRequest(tx, job.jobId, deps.now()); });
     return fail(deps, job, 'cancelled', '配置发生变化，未发送请求');
   }
-  logger.info('deepseek.request', { jobId: job.jobId, attempt: job.attempts, b64Chars: base64.length, promptVersion: PROMPT_VERSION });
   const res = await callDeepSeekChat({
     apiKey,
     body,
     fetchImpl: deps.fetchImpl,
+    startFetch: async start => {
+      let invoked = false;
+      try {
+        return await startReservedMealRequest(deps.db, job.jobId, deps.now, () => {
+          invoked = !isMaintenanceActive() && start();
+          if (invoked) logger.info('deepseek.request', {
+            jobId: job.jobId, attempt: job.attempts, b64Chars: base64.length, promptVersion: PROMPT_VERSION,
+          });
+          return invoked;
+        });
+      } catch (error) {
+        // A commit error after invocation cannot establish that the request was never sent.
+        if (invoked) throw error;
+        await deps.db.transaction(async tx => { await releaseReservedRequest(tx, job.jobId, deps.now()); });
+        logger.warn('job.request_start_check_failed', { jobId: job.jobId });
+        return 'aborted';
+      }
+    },
     timeoutMs: opts.timeoutMs,
     signal: opts.signal,
     now: deps.now,
   });
 
   if (!res.ok) {
+    if (res.startSkipped === 'inactive') return { kind: 'discarded' };
+    if (res.startSkipped === 'aborted') return fail(deps, job, 'cancelled', '未发送请求：启动条件已变化');
     if (res.transportBlocked) {
       await markRequestNotSent(deps.db, job.jobId, deps.now(), `${res.message}，未发送。`);
       return { kind: 'failed', errorClass: 'transport_blocked', stopQueue: true };

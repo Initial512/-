@@ -282,6 +282,27 @@ export async function releaseReservedRequest(txn: Pick<SqlDatabase, 'runAsync'>,
   return true;
 }
 
+/** Invoke the transport synchronously while the same write boundary excludes meal deletion. */
+export async function startReservedMealRequest(
+  db: SqlDatabase, jobId: string, now: () => number, start: () => boolean,
+): Promise<'started' | 'inactive' | 'aborted'> {
+  let result: 'started' | 'inactive' | 'aborted' = 'inactive';
+  await db.transaction(async tx => {
+    const live = await tx.getFirstAsync(
+      `SELECT 1 FROM ai_jobs j JOIN meals m ON m.id=j.meal_id
+       WHERE j.id=? AND j.state='processing' AND m.deleted_at IS NULL`, [jobId]);
+    if (live) {
+      if (start()) {
+        result = 'started';
+        return;
+      }
+      result = 'aborted';
+    }
+    await releaseReservedRequest(tx, jobId, now());
+  });
+  return result;
+}
+
 /** 本地 transport 在 fetch 前明确阻止请求：退回预留额度并停止任务，禁止自动重发。 */
 export async function markRequestNotSent(db: SqlDatabase, jobId: string, now: number, message: string): Promise<void> {
   await db.transaction(async (txn) => {

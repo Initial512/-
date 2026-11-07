@@ -12,6 +12,7 @@ import { getLogEntries } from '../src/infrastructure/logging/logger.ts';
 import { thumbRelativePath } from '../src/infrastructure/photos/photoStore.ts';
 import { authorizeJobs, claimNextJob, countFailedRecognition, listActiveMeals, queueMealCorrection, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
+import type { SqlValue } from '../src/infrastructure/persistence/sqlDatabase.ts';
 import {
   TEST_KEY,
   VALID_RECOGNITION,
@@ -342,5 +343,222 @@ describe('Key 泄露自检', () => {
     await env.deps.db.runAsync('INSERT INTO app_settings (key, value) VALUES (?, ?)', ['oops', `x${TEST_KEY}x`]);
     const r = await scanForKeyLeak(env.deps);
     assert.deepEqual(r?.hits, ['sqlite:app_settings.value']);
+  });
+});
+
+describe('删餐与传输启动仲裁', () => {
+  async function authorizedMeal(name: string) {
+    await env.deps.keys.save(TEST_KEY);
+    await env.deps.keys.markVerified(env.clock.t);
+    return (await submitPhoto(env.deps, {
+      ...await pickInput(name + '.jpg', name), recognizeWithConsent: true,
+    })).mealId;
+  }
+
+  // Extra meals share the already verified Key instance.
+  async function anotherMeal(name: string) {
+    return (await submitPhoto(env.deps, {
+      ...await pickInput(name + '.jpg', name), recognizeWithConsent: true,
+    })).mealId;
+  }
+
+  function barrier() {
+    let open!: () => void;
+    const wait = new Promise<void>(resolve => { open = resolve; });
+    return { wait, open };
+  }
+
+  function pauseAfterReservation() {
+    const entered = barrier();
+    const resume = barrier();
+    let paused = false;
+    env.deps.recovery = { permit: async () => ({
+      check: async () => {
+        if (!paused && await env.deps.db.getFirstAsync("SELECT 1 FROM job_request_attempts WHERE outcome='reserved'")) {
+          paused = true;
+          entered.open();
+          await resume.wait;
+        }
+        return true;
+      },
+    }) };
+    return { entered, resume };
+  }
+
+  const stateOf = (id: string) => env.deps.db.getFirstAsync<{
+    state: string; deleted_at: number | null; remaining_requests: number; consent: string;
+  }>(
+    `SELECT j.state,m.deleted_at,c.remaining_requests,c.state AS consent
+     FROM ai_jobs j JOIN meals m ON m.id=j.meal_id JOIN job_cost_consents c ON c.job_id=j.id
+     WHERE m.id=?`, [id]);
+  const outcomesOf = async (id: string) => (await env.deps.db.getAllAsync<{ outcome: string }>(
+    'SELECT a.outcome FROM job_request_attempts a JOIN ai_jobs j ON j.id=a.job_id WHERE j.meal_id=? ORDER BY a.id', [id],
+  )).map(row => row.outcome);
+
+  test('删餐先提交：拦截 fetch，保留 cancelled 并退回一次预留', { timeout: 5000 }, async () => {
+    const id = await authorizedMeal('delete-first');
+    const { entered, resume } = pauseAfterReservation();
+    const run = runPendingJobs(env.deps);
+    try {
+      await entered.wait;
+      assert.deepEqual(await outcomesOf(id), ['reserved']);
+      assert.equal((await stateOf(id))?.remaining_requests, 2);
+      await deleteMeal(env.deps, id);
+      assert.equal(env.calls.length, 0);
+    } finally { resume.open(); await run; }
+    assert.equal((await run).discarded, 1);
+    assert.equal(env.calls.length, 0);
+    assert.deepEqual({ ...await stateOf(id) }, {
+      state: 'cancelled', deleted_at: env.clock.t, remaining_requests: 3, consent: 'granted',
+    });
+    assert.deepEqual(await outcomesOf(id), ['not_sent']);
+  });
+
+  test('fetch 先启动：响应未返回时可以删餐，晚到成功不写食物也不退款', { timeout: 5000 }, async () => {
+    const id = await authorizedMeal('fetch-first');
+    const checked = barrier();
+    const start = barrier();
+    const entered = barrier();
+    const resume = barrier();
+    const order: string[] = [];
+    const db = env.deps.db;
+    env.deps.db = {
+      ...db,
+      transaction: task => db.transaction(tx => task({
+        ...tx,
+        getFirstAsync: async <T>(sql: string, params?: SqlValue[]) => {
+          const row = await tx.getFirstAsync<T>(sql, params);
+          if (sql.includes('SELECT 1 FROM ai_jobs j JOIN meals m')) {
+            checked.open();
+            await start.wait;
+          }
+          return row;
+        },
+      })),
+    };
+    env.setResponder(async () => {
+      order.push('fetch');
+      entered.open();
+      await resume.wait;
+      return okCompletion(VALID_RECOGNITION);
+    });
+    const run = runPendingJobs(env.deps);
+    try {
+      await checked.wait;
+      const deletion = deleteMeal(env.deps, id).then(() => { order.push('delete'); });
+      start.open();
+      await entered.wait;
+      assert.equal(env.calls.length, 1);
+      await deletion;
+      assert.deepEqual(order, ['fetch', 'delete']);
+      assert.equal((await stateOf(id))?.state, 'cancelled');
+    } finally { start.open(); resume.open(); await run; }
+    assert.equal((await run).discarded, 1);
+    assert.equal(env.calls.length, 1);
+    assert.equal((await stateOf(id))?.remaining_requests, 2);
+    assert.deepEqual(await outcomesOf(id), ['reserved']);
+    assert.deepEqual(await env.deps.db.getAllAsync('SELECT id FROM food_items WHERE meal_id=?', [id]), []);
+  });
+
+  test('并发重复删同一餐只写一次墓碑且只结算一次预留', { timeout: 5000 }, async () => {
+    const id = await authorizedMeal('delete-twice');
+    const { entered, resume } = pauseAfterReservation();
+    const run = runPendingJobs(env.deps);
+    try {
+      await entered.wait;
+      await Promise.all([deleteMeal(env.deps, id), deleteMeal(env.deps, id)]);
+    } finally { resume.open(); await run; }
+    const snapshot = await env.deps.db.getFirstAsync<{ deleted_at: number; revision: number }>(
+      'SELECT deleted_at,revision FROM meals WHERE id=?', [id],
+    );
+    assert.deepEqual({ ...snapshot }, { deleted_at: env.clock.t, revision: 2 });
+    env.clock.t += 1;
+    await deleteMeal(env.deps, id);
+    await runPendingJobs(env.deps);
+    assert.deepEqual(await env.deps.db.getFirstAsync('SELECT deleted_at,revision FROM meals WHERE id=?', [id]), snapshot);
+    assert.equal((await stateOf(id))?.state, 'cancelled');
+    assert.equal((await stateOf(id))?.remaining_requests, 3);
+    assert.deepEqual(await outcomesOf(id), ['not_sent']);
+    assert.equal(env.calls.length, 0);
+  });
+
+  test('删餐拦截不会阻止同一轮发送另一餐', { timeout: 5000 }, async () => {
+    const id = await authorizedMeal('skip-first');
+    env.clock.t += 1;
+    const other = await anotherMeal('send-second');
+    const { entered, resume } = pauseAfterReservation();
+    const run = runPendingJobs(env.deps);
+    try {
+      await entered.wait;
+      assert.equal((await stateOf(id))?.state, 'processing');
+      await deleteMeal(env.deps, id);
+    } finally { resume.open(); await run; }
+    assert.equal(env.calls.length, 1);
+    assert.deepEqual(await outcomesOf(id), ['not_sent']);
+    assert.deepEqual(await outcomesOf(other), ['succeeded']);
+    assert.equal((await stateOf(other))?.state, 'completed');
+  });
+
+  test('删除事务失败会回滚，后续合法传输仍可启动', { timeout: 5000 }, async () => {
+    const id = await authorizedMeal('delete-error');
+    const { entered, resume } = pauseAfterReservation();
+    const run = runPendingJobs(env.deps);
+    try {
+      await entered.wait;
+      await env.deps.db.execAsync(`CREATE TEMP TRIGGER c21_delete_fail BEFORE UPDATE OF status ON meal_photos
+        WHEN NEW.status='deleted' BEGIN SELECT RAISE(ABORT,'test deletion failed'); END;`);
+      await assert.rejects(deleteMeal(env.deps, id), /test deletion failed/);
+      assert.equal((await stateOf(id))?.deleted_at, null);
+      assert.equal((await stateOf(id))?.state, 'processing');
+      await env.deps.db.execAsync('DROP TRIGGER c21_delete_fail');
+    } finally { resume.open(); await run; }
+    assert.equal(env.calls.length, 1);
+    assert.deepEqual(await outcomesOf(id), ['succeeded']);
+  });
+
+  test('启动查询失败时不发送，退款后下次可重试', { timeout: 5000 }, async () => {
+    const id = await authorizedMeal('start-error');
+    const db = env.deps.db;
+    let faultInjected = false;
+    env.deps.db = {
+      ...db,
+      transaction: task => db.transaction(tx => task({
+        ...tx,
+        getFirstAsync: (sql, params) => {
+          if (!faultInjected && sql.includes('SELECT 1 FROM ai_jobs j JOIN meals m')) {
+            faultInjected = true;
+            // SQLite 真实执行并报错，外层仍使用真实 transaction/rollback。
+            return tx.getFirstAsync('SELECT * FROM c21_missing_test_table');
+          }
+          return tx.getFirstAsync(sql, params);
+        },
+      })),
+    };
+    await runPendingJobs(env.deps);
+    assert.equal(faultInjected, true);
+    assert.equal(env.calls.length, 0);
+    assert.equal((await stateOf(id))?.remaining_requests, 3);
+    assert.deepEqual(await outcomesOf(id), ['not_sent']);
+    await runPendingJobs(env.deps);
+    assert.equal(env.calls.length, 1);
+    assert.deepEqual(await outcomesOf(id), ['not_sent', 'succeeded']);
+  });
+
+  test('fetch 同步抛错按送达不确定处理，后续餐食可以发送', { timeout: 5000 }, async () => {
+    const id = await authorizedMeal('sync-throw');
+    env.clock.t += 1;
+    const other = await anotherMeal('after-throw');
+    const mock = env.deps.fetchImpl;
+    let invoked = 0;
+    env.deps.fetchImpl = () => { invoked += 1; throw new Error('test synchronous transport failure'); };
+    await runPendingJobs(env.deps);
+    assert.equal(invoked, 1);
+    assert.equal((await stateOf(id))?.remaining_requests, 2);
+    assert.equal((await stateOf(id))?.consent, 'delivery_uncertain');
+    assert.deepEqual(await outcomesOf(id), ['delivery_uncertain']);
+    env.deps.fetchImpl = mock;
+    await runPendingJobs(env.deps);
+    assert.equal(env.calls.length, 1);
+    assert.deepEqual(await outcomesOf(other), ['succeeded']);
   });
 });

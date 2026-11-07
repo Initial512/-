@@ -35,6 +35,7 @@ export interface DeepSeekFailure extends ClassifiedError {
   latencyMs: number;
   /** Local identity gate stopped the request before fetch; this is not an HTTP 400. */
   transportBlocked?: true;
+  startSkipped?: 'inactive' | 'aborted';
 }
 
 export type DeepSeekResult = DeepSeekSuccess | DeepSeekFailure;
@@ -43,6 +44,8 @@ export interface CallOptions {
   apiKey: string;
   body: ChatCompletionBody;
   fetchImpl?: FetchLike;
+  /** The gate may call start once. It must never await the response inside its boundary. */
+  startFetch?: (start: () => boolean) => Promise<'started' | 'inactive' | 'aborted'>;
   timeoutMs?: number;
   signal?: AbortSignal;
   now?: () => number;
@@ -81,23 +84,48 @@ export async function callDeepSeekChat(opts: CallOptions): Promise<DeepSeekResul
     if (opts.signal.aborted) onExternalAbort();
     else opts.signal.addEventListener('abort', onExternalAbort, { once: true });
   }
-  const timer = setTimeout(() => {
-    ctx.timedOut = true;
-    controller.abort();
-  }, opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let response: ReturnType<FetchLike> | undefined;
+  const start = (): boolean => {
+    if (controller.signal.aborted) return false;
+    timer = setTimeout(() => {
+      ctx.timedOut = true;
+      controller.abort();
+    }, opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+    try {
+      response = fetchImpl(DEEPSEEK_CHAT_COMPLETIONS_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${opts.apiKey}`,
+        },
+        body: JSON.stringify(opts.body),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      response = Promise.reject(error);
+    }
+    // The transport can reject before the short database transaction commits.
+    void response.catch(() => undefined);
+    return true;
+  };
 
   try {
-    if (ctx.cancelled) throw new Error('aborted before start');
-    const res = await fetchImpl(DEEPSEEK_CHAT_COMPLETIONS_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        Authorization: `Bearer ${opts.apiKey}`,
-      },
-      body: JSON.stringify(opts.body),
-      signal: controller.signal,
-    });
+    if (opts.startFetch) {
+      const outcome = await opts.startFetch(start).catch(error => {
+        // A failed database commit can leave an already-started transport in flight.
+        if (response) controller.abort();
+        throw error;
+      });
+      if (outcome !== 'started') return {
+        ok: false, latencyMs: now() - started, errorClass: 'cancelled', httpStatus: null,
+        message: '未启动请求', startSkipped: outcome,
+      };
+    } else if (!start()) {
+      throw new Error('aborted before start');
+    }
+    const res = await response!;
     const text = await res.text();
     const latencyMs = now() - started;
 
