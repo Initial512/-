@@ -712,3 +712,25 @@ test('F-04 append confirmation ignores repeated taps and waits for the user', as
   expect(onAuthorize).toHaveBeenCalledTimes(1);
   await act(async () => { finish(); });
 });
+
+test('F-01 evidence-only detail keeps correction and append actions', async () => {
+  const onCorrect = jest.fn<NonNullable<ComponentProps<typeof MealResultScreen>['onCorrect']>>(async () => {});
+  const onAppend = jest.fn();
+  const result = { food_items: [], shared_plate_or_portion_ambiguous: true, unreliable_image: false, uncertainty_notes: [],
+    excluded_items: [{ display_name: '香辣烤鱼', visual_evidence: '整鱼覆辣椒', preparation: '烤', exclusion_reason: '个人摄入不明',
+      portion: { group: 'fish', region: '主盘', scope: 'shared', kind: 'mixed', size: 'large', basis: '' } }] };
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', meal: null, onCorrect, onAppend,
+    record: { ...record, result_json: JSON.stringify(result) } })} /></Providers>);
+  expect(screen.getByRole('button', { name: '添加照片' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '不对？补充说明' })).toBeTruthy();
+
+  await fireEvent.press(screen.getByRole('button', { name: '添加照片' }));
+  await fireEvent.press(screen.getByRole('button', { name: '拍照添加' }));
+  expect(onAppend).toHaveBeenCalledWith('camera');
+
+  await fireEvent.press(screen.getByRole('button', { name: '不对？补充说明' }));
+  await fireEvent.changeText(screen.getByTestId('correction-input'), '这是一份共享的鱼');
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
+  await fireEvent.press(screen.getByRole('button', { name: '确认并发送' }));
+  await waitFor(() => expect(onCorrect).toHaveBeenCalledWith('这是一份共享的鱼', 'photo'));
+});

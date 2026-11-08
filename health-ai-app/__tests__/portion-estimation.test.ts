@@ -283,6 +283,31 @@ test('FOOD-2 非法 JSON 与本机写入失败独立报告技术异常，各只�
   assert.equal(unsaved.rows.length, 0);
 });
 
+test('FOOD-1 仅未估算证据的重新识别失败后仍保留原证据', async () => {
+  const env = await makeEnv();
+  try {
+    await env.deps.keys.save(TEST_KEY);
+    await env.deps.keys.markVerified(env.clock.t);
+    env.setResponder(async () => okCompletion(JSON.stringify(meal([fishClue]))));
+    const photo = await writeFakePhoto(env.srcDir, 'evidence-only.jpg');
+    const { mealId } = await submitPhoto(env.deps, { clientOpId: 'evidence-only', sourceUri: photo,
+      captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null, recognizeWithConsent: true });
+    assert.equal((await runPendingJobs(env.deps)).completed, 1);
+    const before = (await findMealRecord(env.deps.db, mealId))!;
+    const beforeExcluded = JSON.parse(before.result_json!).excluded_items;
+    assert.equal(beforeExcluded[0].display_name, '香辣烤鱼');
+
+    env.setResponder(async () => ({ status: 400, body: '{}' }));
+    await queueMealCorrection(env.deps.db, { mealId, jobId: 'evidence-failed', description: '再试一次',
+      promptVersion: PROMPT_VERSION, now: ++env.clock.t, keyInstanceId: (await env.deps.keys.verifiedInstance())! });
+    await runPendingJobs(env.deps);
+
+    const after = (await findMealRecord(env.deps.db, mealId))!;
+    assert.deepEqual(JSON.parse(after.result_json!).excluded_items, beforeExcluded);
+    assert.equal((await loadDashboard(env.deps.db, env.clock.t, 480)).total, null);
+  } finally { env.cleanup(); }
+});
+
 const wholeFish = candidate('香辣烤鱼', 400, 800, evidence({
   scope: 'whole_dish', kind: 'mixed', size: 'large', group: 'fish',
   basis: '按盘和餐具估计可食鱼肉，扣除骨刺和剩余油汁',
