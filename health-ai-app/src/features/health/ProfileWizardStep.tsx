@@ -6,7 +6,8 @@ import { colors as orea } from '../../ui/oura/index.tsx';
 import { useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { EXERCISE_LABELS, DAILY_ACTIVITY_LABELS, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { GOAL_LABELS, type HealthInput } from '../../domain/health/nutritionPlan.ts';
-import { BMI_BANDS, bmiPosition, calculateBmi, classifyBmi } from '../../domain/health/bmi.ts';
+import { EnergyBar } from '../../ui/oura/Texture.tsx';
+import { bmiPosition, calculateBmi, classifyBmi } from '../../domain/health/bmi.ts';
 
 export const PROFILE_STEPS = ['先来认识你','你的年龄是？','了解你的身体','你平时运动多吗？','你的健康目标'] as const;
 function PersonCard({ female, selected, onPress, disabled }: { female: boolean; selected: boolean; onPress: () => void; disabled: boolean }) {
@@ -43,21 +44,16 @@ function BmiPreview({heightCm,weightKg}:{heightCm:string;weightKg:string}) {
   const weight=weightKg.trim()?Number(weightKg):null;
   const bmi=calculateBmi(weight,height);
   const band=classifyBmi(bmi);
-  const position=bmi===null?null:bmiPosition(bmi)*100;
+  const position=bmi===null?null:bmiPosition(bmi);
   return <View testID="onboarding-bmi" accessible accessibilityLabel={`BMI ${bmi===null?'未知':bmi.toFixed(1)}，${band?.label??'—'}，中国标准`} style={[ui.card,{padding:16,gap:10}]}>
-    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
+    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',columnGap:12}}>
       <Text style={{color:orea.text,fontSize:16,fontWeight:'700'}}>BMI · 中国标准</Text>
       <View style={{flexDirection:'row',alignItems:'baseline',gap:10}}>
         <Text style={{color:orea.text,fontSize:28,lineHeight:34,fontWeight:'800',fontVariant:['tabular-nums']}}>{bmi===null?'—':bmi.toFixed(1)}</Text>
         <Text style={{color:band?.textColor??orea.muted,fontSize:14,fontWeight:'700'}}>{band?.label??'—'}</Text>
       </View>
     </View>
-    <View style={{height:24,justifyContent:'center'}}>
-      <View style={{height:12,borderRadius:6,overflow:'hidden',flexDirection:'row'}}>
-        {BMI_BANDS.map(item=><View key={item.label} style={{flex:item.max-item.min,backgroundColor:item.color}}/>)}
-      </View>
-      {position!==null?<View pointerEvents="none" style={{position:'absolute',left:`${position}%`,top:1,width:4,height:22,borderRadius:2,backgroundColor:'#263F62',borderWidth:1,borderColor:'#FFFFFF',transform:[{translateX:-2}]}}/>:null}
-    </View>
+    <EnergyBar value={position} variant="scale" />
   </View>;
 }
 export function ProfileWizardStep({step,input,setInput,numbers,setNumbers,details,setDetails,disabled=false}: {

@@ -87,8 +87,9 @@ test('UI接线：五步骤、仅年龄刻度尺、精简身体步骤与原确认
   assert.match(wizard,/<BodyRuler label="年龄" unit="岁" step=\{1\} min=\{1\} max=\{120\} defaultValue=\{30\} integerOnly/);
   for(const removed of ['DateTimePicker','出生日期','YYYY-MM-DD','改为填写','先确认身体指标','查看适用范围','实际测量体脂率','<Sheet'])assert.ok(!wizard.includes(removed),removed);
   assert.match(wizard,/calculateBmi\(weight,height\)/);
-  assert.match(wizard,/BMI_BANDS\.map/);
-  assert.match(wizard,/position!==null/);
+  assert.match(wizard,/classifyBmi\(bmi\)/);
+  assert.match(wizard,/bmiPosition\(bmi\)/);
+  assert.match(wizard,/<EnergyBar value=\{position\} variant="scale"/);
   assert.match(wizard,/中国标准/);
   assert.match(screen,/setInput\(\{\.\.\.data,healthScope:'general'\}\)/);
   assert.match(screen,/const extra: ProfileDetails = \{ \.\.\.details \}/);

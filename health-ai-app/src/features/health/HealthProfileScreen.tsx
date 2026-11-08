@@ -6,12 +6,12 @@ import { NumberText } from '../../ui/oura/Texture.tsx';
 import { colors as orea } from '../../ui/oura/index.tsx';
 import { ProfileSummary } from './ProfileSummary.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useBackInterceptor } from '../../ui/navigation/BackContext.tsx';
 import { Callout, Panel, PillButton } from '../../ui/moonlight/Page.tsx';
 import { TargetConfirmationActions } from './TargetConfirmationActions.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { assessHealth, emptyHealthInput, PLAN_FOOTER, type HealthErrors, type HealthInput, type StoredPlanEstimate } from '../../domain/health/nutritionPlan.ts';
+import { assessHealth, emptyHealthInput, type HealthErrors, type HealthInput, type StoredPlanEstimate } from '../../domain/health/nutritionPlan.ts';
 import { estimateFromPlan, PlanningError, type HealthPlanning, type PlanningState, type StoredPlan } from '../../application/healthPlanning.ts';
 
 export function HealthAction({ label, onPress, disabled = false, primary = false, busy = false }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean; busy?: boolean }) {
@@ -26,6 +26,8 @@ const errorMessage = (error: unknown): string => {
 /** W2 / W3 / M3（W1-12）：沿用原有档案和目标逻辑，只换成月白整页；返回键由集中返回栈处理。 */
 export function HealthProfileScreen({ planning, onExit, onboarding = false, initialStep }: { planning: HealthPlanning; onExit: () => Promise<void>; onboarding?: boolean; initialStep?: number }) {
   const { colors, reduceMotion } = useMoonlight();
+  const { width, fontScale } = useWindowDimensions();
+  const stackedMacros = (width - 88) / fontScale < 220;
   const text = { color: colors.ink, fontSize: 16, lineHeight: 24 };
   const muted = { color: colors.muted, fontSize: 14, lineHeight: 22 };
   const [state, setState] = useState<PlanningState | null>(null);
@@ -152,12 +154,11 @@ export function HealthProfileScreen({ planning, onExit, onboarding = false, init
         {estimate ? <>
           <Text style={{color:orea.muted,fontSize:13}}>每日目标</Text>
           <NumberText value={estimate.kcal} style={{fontSize:40,lineHeight:54,color:orea.text}}><Text style={{fontSize:14,fontWeight:'700',color:orea.muted}}> kcal/天</Text></NumberText>
-          <View style={{flexDirection:'row'}}>{([['蛋白质',estimate.protein],['脂肪',estimate.fat],['碳水',estimate.carbs]] as const).map(([label,value],i)=><View key={label} style={{flex:1,alignItems:'center',gap:6,borderLeftWidth:i?1:0,borderColor:'#EEF1F5'}}>
+          <View style={{flexDirection:stackedMacros?'column':'row',gap:stackedMacros?16:0}}>{([['蛋白质',estimate.protein],['脂肪',estimate.fat],['碳水',estimate.carbs]] as const).map(([label,value],i)=><View key={label} style={{flex:stackedMacros?undefined:1,alignItems:'center',gap:6,borderLeftWidth:i&&!stackedMacros?1:0,borderColor:'#EEF1F5'}}>
             <Text style={{color:orea.muted,fontSize:12}}>{label}</Text><NumberText value={value} decimals={1} style={{fontSize:18,color:orea.text}}><Text style={{fontSize:12,color:orea.muted}}> g</Text></NumberText>
           </View>)}</View>
         </> : <Text style={text}>草稿校验失败，请返回重新计算。</Text>}
       </Panel>
-      {estimate ? <Text testID="target-method-note" style={muted}>{'goalNote' in estimate && estimate.goalNote ? `${estimate.goalNote}\n` : ''}{PLAN_FOOTER}</Text> : null}
     </> : null}
     {!state?.profile && mode==='edit' && step<4 ? <PillButton variant="text" label="稍后建档，先去拍照记录" disabled={busy} onPress={() => { void exit(); }} /> : null}
   </OnboardingScaffold></KeyboardAvoidingView>;

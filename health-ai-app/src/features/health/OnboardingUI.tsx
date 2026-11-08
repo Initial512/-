@@ -26,11 +26,11 @@ export function OnboardingPressable({ children, style, onPress, disabled, busy =
 export function OnboardingButton({ label, onPress, disabled = false, primary = false, busy = false }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean; busy?: boolean }) {
   return <OnboardingPressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled || busy} busy={busy} onPress={onPress}
     style={[ui.button, { backgroundColor: primary ? colors.text : '#FFFFFF', borderColor: primary ? 'transparent' : colors.border }]}>
-    <View style={{flexDirection:'row',alignItems:'center',gap:8}}>{busy?<ActivityIndicator size={16} color={primary?'#FFFFFF':colors.text}/>:null}<Text style={{ color: primary ? '#FFFFFF' : colors.text, fontSize: 16, lineHeight: 24, fontWeight: '700', textAlign: 'center' }}>{busy ? '保存中…' : label}</Text></View>
+    <View style={{flexDirection:'row',alignItems:'center',gap:8,maxWidth:'100%'}}>{busy?<ActivityIndicator size={16} color={primary?'#FFFFFF':colors.text}/>:null}<Text style={{ color: primary ? '#FFFFFF' : colors.text, fontSize: 16, lineHeight: 24, fontWeight: '700', textAlign: 'center', flexShrink: 1 }}>{busy ? '保存中…' : label}</Text></View>
   </OnboardingPressable>;
 }
-export function OnboardingScaffold({ title, onBack, backLabel, footer, children, step, progress, brand, scrollFooter = false }: {
-  title: string; onBack?: () => void; backLabel?: string; footer?: ReactNode; children: ReactNode; step?: number; progress?: ReactNode; brand?: ReactNode;
+export function OnboardingScaffold({ title, onBack, backLabel, footer, children, step, progress, scrollFooter = false }: {
+  title: string; onBack?: () => void; backLabel?: string; footer?: ReactNode; children: ReactNode; step?: number; progress?: ReactNode;
   scrollFooter?: boolean;
 }) {
   const inset = useSafeAreaInsets();
@@ -46,10 +46,9 @@ export function OnboardingScaffold({ title, onBack, backLabel, footer, children,
     <ScrollView key={step} testID={scrollFooter ? 'onboarding-scroll-content' : undefined} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={[ui.content, scrollFooter && { flexGrow: 1 }]}>
       {progress}
-      {brand}
       <Text accessibilityRole="header" style={ui.title}>{title}</Text>
       {children}
-      {scrollFooter && footer ? <View testID="onboarding-scroll-footer" style={{ marginTop: 'auto', paddingTop: 12, paddingBottom: Math.max(inset.bottom, 16) }}>{footer}</View> : null}
+      {scrollFooter && footer ? <View testID="onboarding-scroll-footer" style={{ paddingBottom: Math.max(inset.bottom, 16) }}>{footer}</View> : null}
     </ScrollView>
     {!scrollFooter && footer ? <View style={[ui.footer, { paddingBottom: Math.max(inset.bottom, 16) }]}><View style={ui.footerInner}>{footer}</View></View> : null}
   </View>;

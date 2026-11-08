@@ -1,9 +1,9 @@
-import { OnboardingButton, OnboardingScaffold } from '../health/OnboardingUI.tsx';
+import { OnboardingButton } from '../health/OnboardingUI.tsx';
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../application/healthPlanning.ts';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BackgroundWash, WelcomeBrand } from '../../ui/oura/Texture.tsx';
+import { BackgroundWash } from '../../ui/oura/Texture.tsx';
 import { Card, colors, FadeIn, rootTitleStyle } from '../../ui/oura/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { APP_VERSION } from '../../config/appMetadata.ts';
@@ -12,12 +12,43 @@ import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page
 
 /** W1 欢迎·隐私（W1-13）：只在第一次打开时出现，不放 Key 输入；返回键退出 App（它是根页）。 */
 export function WelcomeScreen({ onStart, onPrivacy }: { onStart: () => void; onPrivacy: () => void }) {
-  const t = useTextStyles();
-  return <OnboardingScaffold brand={<WelcomeBrand />} title="轻食记" footer={<OnboardingButton primary label="开始建档" onPress={onStart} />}>
-    <Text style={[t.body, { fontSize: 18, lineHeight: 28 }]}>拍一张照片，记下这一餐。</Text>
-    <PillButton variant="text" label="查看隐私说明" onPress={onPrivacy} />
-  </OnboardingScaffold>;
+  const inset = useSafeAreaInsets();
+  const { width, height, fontScale } = useWindowDimensions();
+  const artworkSize = Math.min(320, width - inset.left - inset.right - 48, Math.max(144, (height - inset.top - inset.bottom) * (fontScale > 1.3 ? 0.34 : 0.46)));
+  return <View style={welcome.screen}>
+    <BackgroundWash />
+    <ScrollView contentContainerStyle={[welcome.content, { paddingTop: inset.top + 24, paddingBottom: Math.max(inset.bottom, 16), paddingLeft: inset.left + 24, paddingRight: inset.right + 24 }]}>
+      <View style={welcome.hero}>
+        <View style={welcome.copy}>
+          <Text accessibilityRole="header" style={welcome.title}>轻食记</Text>
+          <Text style={welcome.tagline}>拍一张照片，记下这一餐。</Text>
+        </View>
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+          style={[welcome.artwork, { width: artworkSize, height: artworkSize }]}>
+          <View style={welcome.plate} />
+          <Image source={require('../../../assets/brand/foreground.png')} resizeMode="contain" style={welcome.mascot} />
+        </View>
+      </View>
+      <View style={welcome.actions}>
+        <PillButton variant="text" label="查看隐私说明" onPress={onPrivacy} />
+        <OnboardingButton primary label="开始建档" onPress={onStart} />
+      </View>
+    </ScrollView>
+  </View>;
 }
+
+const welcome = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { flexGrow: 1, width: '100%', maxWidth: 460, alignSelf: 'center', gap: 20 },
+  hero: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 24 },
+  copy: { alignSelf: 'stretch', alignItems: 'center', gap: 8 },
+  title: { fontSize: 40, fontWeight: '800', letterSpacing: -0.8, color: colors.text, textAlign: 'center' },
+  tagline: { fontSize: 17, lineHeight: 26, color: colors.muted, textAlign: 'center' },
+  artwork: { alignItems: 'center', justifyContent: 'center' },
+  plate: { position: 'absolute', width: '76%', aspectRatio: 1, borderRadius: 999, backgroundColor: '#F9FCFF', borderWidth: 1, borderColor: colors.border },
+  mascot: { width: '120%', height: '120%' },
+  actions: { gap: 8 },
+});
 
 /** M5 隐私说明（W1-13）：只写现在真有的数据；日报的发送说明等日报上线再加。 */
 export function PrivacyScreen({ onBack }: { onBack: () => void }) {
