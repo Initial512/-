@@ -1,7 +1,9 @@
 import { recognitionFoodValues } from './recognitionFoodValues.ts';
+import { carriedExcludedEvidence } from '../../domain/recognition/excludedEvidence.ts';
 import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
+import { activeResultJson } from './sqlFragments.ts';
 import type { SqlDatabase } from './sqlDatabase.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
 
@@ -76,7 +78,12 @@ export async function resolveAppend(db: SqlDatabase, mealId: string, jobId: stri
     result.append_review = { ...review, status: indices.length ? 'accepted' : 'discarded', selectedIndices: indices };
     if (indices.length) {
       const next = row.revision + 1;
-      await loadFoodAttribution(tx, mealId, row.revision);
+      const attribution = await loadFoodAttribution(tx, mealId, row.revision);
+      const selectedFoods = indices.map(i => parsed.value.food_items[i]!);
+      const countedNames = [...attribution.foods.map(food => food.display_name), ...selectedFoods.map(food => food.display_name)];
+      const prior = await tx.getFirstAsync<{ result_json: string | null }>(
+        `SELECT ${activeResultJson('m')} AS result_json FROM meals m WHERE m.id=?`, [mealId]);
+      const carried = carriedExcludedEvidence(prior?.result_json ?? null, parsed.value.excluded_items ?? [], countedNames);
       const job = await tx.getFirstAsync<{ photo_id: string }>('SELECT photo_id FROM ai_jobs WHERE id=?', [jobId]);
       await tx.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index,intake_ratio)
         SELECT ? || ':copy:' || id,meal_id,?,display_name,'active',kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,?,source_photo_id,source_job_id,candidate_index,intake_ratio
@@ -89,6 +96,8 @@ export async function resolveAppend(db: SqlDatabase, mealId: string, jobId: stri
         [`${jobId}:${i}`, mealId, next, f.display_name, ...recognitionFoodValues(f, `deepseek:${jobId}`, row.prompt_version, parsed.value.uncertainty_notes), now, job!.photo_id, jobId, i]);
       }
       await tx.runAsync("UPDATE meals SET revision=?,status='completed',updated_at=? WHERE id=?", [next, now, mealId]);
+      if (carried.carried.length) result.carried_excluded_items = carried.carried;
+      if (carried.portionWarning || parsed.value.portion_warning) result.portion_warning = true;
     }
     await tx.runAsync('UPDATE ai_jobs SET result_json=?,updated_at=? WHERE id=?', [JSON.stringify(result), now, jobId]);
   });

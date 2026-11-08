@@ -1,5 +1,7 @@
 import { recognitionFoodValues } from './recognitionFoodValues.ts';
 import { planIntakeCarryover } from '../../domain/meals/intakeCarryover.ts';
+import { carriedExcludedEvidence } from '../../domain/recognition/excludedEvidence.ts';
+import { activeResultJson } from './sqlFragments.ts';
 import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { attributionPolicy, validateAttributionSelection, jsonObject, objectField } from '../../domain/meals/foodAttribution.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
@@ -77,7 +79,12 @@ export async function resolveReplace(db: SqlDatabase, mealId: string, jobId: str
       selectedFoods.map(f => f.display_name),
       review.targetPhotoId,
     );
-    for (const f of foods.filter(f => !removed.includes(f.id))) {
+    const keptFoods = foods.filter(f => !removed.includes(f.id));
+    const countedNames = [...keptFoods.map(food => food.display_name), ...selectedFoods.map(food => food.display_name)];
+    const prior = await tx.getFirstAsync<{ result_json: string | null }>(
+      `SELECT ${activeResultJson('m')} AS result_json FROM meals m WHERE m.id=?`, [mealId]);
+    const carried = carriedExcludedEvidence(prior?.result_json ?? null, parsed.value.excluded_items ?? [], countedNames);
+    for (const f of keptFoods) {
       const id = `${jobId}:copy:${f.id}`;
       await tx.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index,intake_ratio)
         SELECT ?,meal_id,?,display_name,'active',kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,?,source_photo_id,source_job_id,candidate_index,intake_ratio FROM food_items WHERE id=?`, [id, next, now, f.id]);
@@ -93,6 +100,8 @@ export async function resolveReplace(db: SqlDatabase, mealId: string, jobId: str
     await tx.runAsync("UPDATE meals SET revision=?,status='completed',updated_at=? WHERE id=?", [next, now, mealId]);
     const nextResult = { ...JSON.parse(row.result_json), replace_review: { ...review, status: 'accepted', selectedIndices: indices, removedFoodIds: removed } };
     if (carryover.warnings.length) nextResult.ratio_carryover = { reset: carryover.warnings };
+    if (carried.carried.length) nextResult.carried_excluded_items = carried.carried;
+    if (carried.portionWarning || parsed.value.portion_warning) nextResult.portion_warning = true;
     await tx.runAsync('UPDATE ai_jobs SET result_json=?,updated_at=? WHERE id=?', [JSON.stringify(nextResult), now, jobId]);
   });
   return { stale };

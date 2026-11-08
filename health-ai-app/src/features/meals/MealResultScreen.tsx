@@ -1,6 +1,6 @@
 import { INTAKE_PORTIONS, type IntakePortion } from '../../domain/meals/intakePortion.ts';
 import { carryoverWarnings } from '../../domain/meals/intakeCarryover.ts';
-import { unestimatedFoods } from '../../domain/recognition/foodRecognition.ts';
+import { visibleExcludedEvidence } from '../../domain/recognition/excludedEvidence.ts';
 import type { ReplaceSelection } from '../../application/replaceMealPhoto.ts';
 import type { MealDetailView } from '../../application/mealDetail.ts';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -8,7 +8,7 @@ import { ActivityIndicator, Animated, Image, Modal, Pressable, ScrollView, Style
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DashboardMeal } from '../../domain/dashboard/dashboard.ts';
 import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
-import { summarizeRecognition } from '../../application/recognitionResult.ts';
+import { summarizeRecognition, excludedEvidenceFromRow } from '../../application/recognitionResult.ts';
 import { formatClock, formatDateTime } from '../../domain/time/display.ts';
 import { periodOf, type mealPeriod } from '../records/recordsModel.ts';
 import { computeStatisticsDate, currentTzOffsetMinutes } from '../../domain/time/statisticsDate.ts';
@@ -123,7 +123,15 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     try { return JSON.parse(snapshotJson ?? '[]'); } catch { return []; }
   }, [snapshotJson]);
   const displayFoods = snapshotFoods.length ? snapshotFoods : recognition?.food_items;
-  const unestimated = recognition ? unestimatedFoods(recognition) : [];
+  const evidence = useMemo(() => excludedEvidenceFromRow(resultJson ? { result_json: resultJson } : null), [resultJson]);
+  const unestimated = useMemo(() => {
+    if (!recognition || recognition.unreliable_image) return [];
+    const countedNames = snapshotFoods.length
+      ? snapshotFoods.map(food => food.display_name)
+      : recognition.food_items.map(food => food.display_name);
+    return visibleExcludedEvidence(evidence.excluded, countedNames);
+  }, [recognition, evidence, snapshotFoods]);
+  const portionWarning = !!recognition && !recognition.unreliable_image && (recognition.portion_warning || evidence.portionWarning);
   const missing = !meal && !record;
   const photoUsable = !!photoUri && !photoUnavailable && selectedPhoto.available;
   const view = describeMealStatus({ status, recognition: meal?.recognition ?? summarizeRecognition(record?.result_json ? 'completed' : record?.job_state, record?.result_json),
@@ -300,11 +308,11 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           </View>)}
         </View> : null}
         {meal?.nutrition ? <Text style={note}>AI 估算，实际摄入可能随份量和做法变化。</Text> : null}
-        {(recognition?.portion_warning || unestimated.length > 0) && view.kind !== 'recognized_unestimated' ? <Text style={note}>
+        {(portionWarning || unestimated.length > 0) && view.kind !== 'recognized_unestimated' ? <Text style={note}>
           {unestimated.length > 0
             ? '部分食物缺少可靠的份量、个人摄入或营养依据，暂未计入。' : snapshotFoods.some(food => food.whole_dish) ? '整道菜的营养为粗略估算，可按实际摄入调整。' : '部分食物的份量或营养依据有限，结果为粗略估算。'}
         </Text> : null}
-        {recognition?.portion_warning && meal?.nutrition && Math.round(meal.nutrition.high) > Math.round(meal.nutrition.low)
+        {portionWarning && meal?.nutrition && Math.round(meal.nutrition.high) > Math.round(meal.nutrition.low)
           ? <Text style={note}>已计入食物约 {Math.round(meal.nutrition.low)}–{Math.round(meal.nutrition.high)} kcal</Text> : null}
         <View style={s.details}>
           {missing || completedDetail || separatedAppend ? null : <View accessible accessibilityLabel={`${view.photo}，${view.ai}`} style={s.statusLine}>

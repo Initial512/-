@@ -320,3 +320,40 @@ test('delivery_uncertain appended job is not automatically resent', async () => 
     assert.equal(env.calls.length, calls);
   } finally { env.cleanup(); }
 });
+
+test('accepted append keeps the original excluded evidence and does not recount it', async () => {
+  const env = await makeEnv();
+  try {
+    await env.deps.keys.save(TEST_KEY);
+    await env.deps.keys.markVerified(env.clock.t);
+    const fish = { display_name: '香辣烤鱼', visual_evidence: '整鱼覆辣椒', preparation: '烤', exclusion_reason: '个人摄入不明',
+      portion: { group: 'fish', region: '主盘', scope: 'shared', kind: 'mixed', size: 'large', basis: '' } };
+    env.setResponder(async () => okCompletion(JSON.stringify({ food_items: [], shared_plate_or_portion_ambiguous: true,
+      unreliable_image: false, uncertainty_notes: [], excluded_items: [fish] })));
+    const input = { sourceUri: await writeFakePhoto(env.srcDir, 'fish.jpg'), captureSource: 'camera' as const, width: 320, height: 240 };
+    const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'fish-base', recognizeWithConsent: true });
+    await runPendingJobs(env.deps);
+    assert.equal((await loadDashboard(env.deps.db, env.clock.t, 480)).total, null);
+
+    const added = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'fish-append' });
+    const egg = JSON.parse(VALID_RECOGNITION);
+    egg.food_items[0].display_name = '鸡蛋';
+    env.setResponder(async () => okCompletion(JSON.stringify(egg)));
+    await approve(env, added.jobId);
+    await runPendingJobs(env.deps, { acceptAppendFoods: true });
+
+    const result = JSON.parse((await findMealRecord(env.deps.db, mealId))!.result_json!);
+    assert.deepEqual(result.carried_excluded_items.map((food: { display_name: string }) => food.display_name), ['香辣烤鱼']);
+    assert.deepEqual((await loadDashboard(env.deps.db, env.clock.t, 480)).meals[0]!.names, ['鸡蛋']);
+    assert.equal((await loadDashboard(env.deps.db, env.clock.t, 480)).total?.kcal, 195);
+
+    const second = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'fish-append-2' });
+    const greens = JSON.parse(VALID_RECOGNITION);
+    greens.food_items[0].display_name = '炒青菜';
+    env.setResponder(async () => okCompletion(JSON.stringify(greens)));
+    await approve(env, second.jobId);
+    await runPendingJobs(env.deps, { acceptAppendFoods: true });
+    const after = JSON.parse((await findMealRecord(env.deps.db, mealId))!.result_json!);
+    assert.deepEqual(after.carried_excluded_items.map((food: { display_name: string }) => food.display_name), ['香辣烤鱼']);
+  } finally { env.cleanup(); }
+});

@@ -734,3 +734,17 @@ test('F-01 evidence-only detail keeps correction and append actions', async () =
   await fireEvent.press(screen.getByRole('button', { name: '确认并发送' }));
   await waitFor(() => expect(onCorrect).toHaveBeenCalledWith('这是一份共享的鱼', 'photo'));
 });
+
+test('F-02 carried excluded evidence stays visible after append and solved names are hidden', async () => {
+  const evidence = (display_name: string, scope: 'shared' | 'uncertain') => ({ display_name, visual_evidence: `${display_name} 的可见证据`,
+    preparation: '烤', exclusion_reason: '个人摄入不明', portion: { group: display_name, region: '主盘', scope, kind: 'mixed', size: 'large', basis: '' } });
+  const result = { food_items: [], shared_plate_or_portion_ambiguous: true, unreliable_image: false, uncertainty_notes: [],
+    excluded_items: [evidence('麻辣香锅', 'shared')],
+    carried_excluded_items: [evidence('香辣烤鱼', 'uncertain'), evidence('香辣烤鱼', 'uncertain'), evidence('鸡蛋', 'uncertain')],
+    portion_warning: true };
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', record: { ...record,
+    result_json: JSON.stringify(result), snapshot_foods_json: JSON.stringify([{ display_name: '米饭', kcal: 100 }, { display_name: '鸡蛋', kcal: 80 }]) } })} /></Providers>);
+  expect(screen.getByText('香辣烤鱼')).toBeTruthy();
+  expect(screen.getByText('麻辣香锅')).toBeTruthy();
+  expect(screen.getAllByText('营养未估算')).toHaveLength(2);
+});
