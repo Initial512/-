@@ -295,7 +295,9 @@ export function usePhotoCapture({
     const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
     const selectedDate = clampBackfillDate(date, minSelectableDate(currentDay), currentDay);
     const photo = albumBackfill.photo;
-    const next = { ...photo, backfilledAt: `${selectedDate} ${slot}`, input: { ...photo.input, capturedAtUtc: backfillCapturedAt(selectedDate, slot, deps.tzOffsetMin()) } };
+    const tz = deps.tzOffsetMin();
+    const next = { ...photo, backfilledAt: `${selectedDate} ${slot}`, input: { ...photo.input,
+      capturedAtUtc: backfillCapturedAt(selectedDate, slot, tz), captureTzOffsetMin: tz } };
     setAlbumBackfill(null);
     reviewPhoto(next);
   }, [deps, isCurrentRoute, nav, albumBackfill, minSelectableDate, setAlbumBackfill, reviewPhoto]);
