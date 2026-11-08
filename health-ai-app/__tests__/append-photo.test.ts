@@ -259,3 +259,35 @@ test('confirm failure rolls back copied foods, deleted old rows, review state an
     assert.equal((await loadDashboard(env.deps.db, env.clock.t, 480)).total?.kcal, 390);
   } finally { env.cleanup(); }
 });
+
+test('UX-2 追加任务按 ID 读取新增照片，自动合并保留原比例和相同餐食', async () => {
+  const { env, mealId, before, input } = await setup();
+  try {
+    const db = env.deps.db;
+    const oldPhotos = await listMealPhotos(db, mealId);
+    await db.runAsync("UPDATE food_items SET intake_ratio=0.5 WHERE meal_id=? AND status='active'", [mealId]);
+    env.clock.t -= 2; // A wall-clock rollback cannot move a newly appended photo ahead of the original.
+    const result = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'ux2' });
+    const duplicate = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'ux2' });
+    assert.equal(duplicate.jobId, result.jobId);
+    assert.equal(duplicate.created, false);
+    const job = (await findMealRecord(db, mealId, result.jobId))!;
+    assert.equal((await findMealRecord(db, mealId))?.job_id, result.jobId);
+    const photos = await listMealPhotos(db, mealId);
+    assert.equal(job.photo_id, before.photo_id);
+    assert.deepEqual(photos.slice(0, 1), oldPhotos);
+    assert.equal(job.job_photo_id, photos[1]?.id);
+    assert.equal(await findMealRecord(db, mealId, before.job_id), null);
+    const response = JSON.parse(VALID_RECOGNITION);
+    response.food_items[0].display_name = '鸡蛋';
+    env.setResponder(async () => okCompletion(JSON.stringify(response)));
+    await approve(env, result.jobId);
+    await runPendingJobs(env.deps, { acceptAppendFoods: true });
+    assert.equal((await findMealRecord(db, mealId, result.jobId))!.append_review_status, 'accepted');
+    const totals = await loadDashboard(db, env.clock.t, 480);
+    assert.equal(totals.meals.length, 1);
+    assert.equal(totals.total?.kcal, 195 * 1.5);
+    const foods = await db.getAllAsync<{ display_name: string; intake_ratio: number }>('SELECT display_name,intake_ratio FROM food_items WHERE meal_id=? AND status=\'active\' ORDER BY intake_ratio', [mealId]);
+    assert.deepEqual(foods.map(f => [f.display_name, f.intake_ratio]), [['米饭', 0.5], ['鸡蛋', 1]]);
+  } finally { env.cleanup(); }
+});

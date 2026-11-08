@@ -7,7 +7,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'exercise' }
   | { name: 'records'; date: string | null }
-  | { name: 'meal'; mealId: string }
+  | { name: 'meal'; mealId: string; appendJobId?: string }
   | { name: 'me' }
   | { name: 'settings' }
   | { name: 'aiKey' }
@@ -20,6 +20,7 @@ export interface NavState { stack: readonly Route[] }
 export type NavAction =
   | { type: 'push'; route: Route }
   | { type: 'pop' }
+  | { type: 'finishAppend'; mealId: string; jobId: string }
   | { type: 'reset'; stack: Route[] }
   | { type: 'replaceTop'; route: Route }
   /** 保存照片后打开详情：拍照 → 栈是「首页 › 详情」；从记录页补记 → 详情压在记录页上面 */
@@ -40,6 +41,11 @@ export function navReducer(state: NavState, action: NavAction): NavState {
       return same(stack[stack.length - 1], action.route) ? state : { stack: [...stack, action.route] };
     case 'pop':
       return stack.length > 1 ? { stack: stack.slice(0, -1) } : state;
+    case 'finishAppend': {
+      const top = stack[stack.length - 1];
+      return stack.length > 1 && top?.name === 'meal' && top.mealId === action.mealId && top.appendJobId === action.jobId
+        ? { stack: stack.slice(0, -1) } : state;
+    }
     case 'reset':
       return { stack: action.stack.length ? [...action.stack] : [HOME] };
     case 'replaceTop':

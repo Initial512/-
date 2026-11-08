@@ -28,14 +28,18 @@ async function save(deps: AppDeps, input: SubmitPhotoInput & { mealId: string })
       const duplicate = await tx.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE idempotency_key=?', [key]);
       if (duplicate) { result.jobId = duplicate.id; return; }
       await assertMealCanChangePhotos(tx, input.mealId);
-      const count = await tx.getFirstAsync<{ n: number }>(`SELECT count(*) n FROM meal_photos p WHERE meal_id=? AND status!='deleted' AND ${officialPhoto('p')}`, [input.mealId]);
+      const count = await tx.getFirstAsync<{ n: number; latest: number | null }>(`SELECT count(*) n, MAX(created_at) latest FROM meal_photos p WHERE meal_id=? AND status!='deleted' AND ${officialPhoto('p')}`, [input.mealId]);
       if ((count?.n ?? 0) >= 5) throw new Error('每餐最多 5 张照片');
       const now = deps.now();
       const jobId = deps.newId();
+      const previousJob = await tx.getFirstAsync<{ latest: number | null }>('SELECT MAX(created_at) latest FROM ai_jobs WHERE meal_id=?', [input.mealId]);
+      const jobOrder = Math.max(now, (previousJob?.latest ?? now - 1) + 1);
+      // Use a stable append order even if the device clock moved back or both inserts share a millisecond.
+      const photoOrder = Math.max(now, (count?.latest ?? now - 1) + 1);
       await tx.runAsync(`INSERT INTO meal_photos (id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at)
-        VALUES (?,?,?,?,?,?,?,?,'local_saved',?)`, [photoId, input.mealId, photo.relativePath, photo.sha256, photo.byteSize, input.width, input.height, input.captureSource, now]);
+        VALUES (?,?,?,?,?,?,?,?,'local_saved',?)`, [photoId, input.mealId, photo.relativePath, photo.sha256, photo.byteSize, input.width, input.height, input.captureSource, photoOrder]);
       await tx.runAsync(`INSERT INTO ai_jobs (id,idempotency_key,kind,meal_id,photo_id,state,attempts,next_attempt_at,prompt_version,created_at,updated_at)
-        VALUES (?,?,'recognize_photo',?,?,'queued',0,?,?,?,?)`, [jobId, key, input.mealId, photoId, now, PROMPT_VERSION, now, now]);
+        VALUES (?,?,'recognize_photo',?,?,'queued',0,?,?,?,?)`, [jobId, key, input.mealId, photoId, now, PROMPT_VERSION, jobOrder, now]);
       result = { created: true, mealId: input.mealId, jobId };
     });
     if (!result.created) await removePhotoFiles(deps.files, photo.relativePath);

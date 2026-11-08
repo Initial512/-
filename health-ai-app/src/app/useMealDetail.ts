@@ -9,7 +9,7 @@ function toDetail(view: MealDetailView): Detail {
     photos: view.photos, pendingAppend: view.pendingAppend, replacement: view.replacement, consentMatches: view.consentMatches };
 }
 
-export function useMealDetail(deps: AppDeps | null, detailId: string | null) {
+export function useMealDetail(deps: AppDeps | null, detailId: string | null, appendJobId?: string) {
   // 详情页的失效计数：只在数据真的可能变化时自增（任务状态变化、保存、编辑、回前台）。
   // 心跳不再推动它，避免详情页每 30s（识别中每 2s）重查 6~7 次数据库。
   const [detailEpoch, setDetailEpoch] = useState(0);
@@ -25,14 +25,14 @@ export function useMealDetail(deps: AppDeps | null, detailId: string | null) {
   useEffect(() => {
     if (!reader || !detailId) return;
     let active = true;
-    void reader.read(detailId).then((view) => {
+    void reader.read(detailId, appendJobId).then((view) => {
       if (!active) return;
       setDetailError(null);
       setDetailWarning(view.degraded ? '部分详情暂时无法读取，可重新读取；已保存的记录仍保留。' : null);
       setDetail(toDetail(view));
     }).catch(() => { if (active) setDetailError({ mealId: detailId, message: '餐食详情读取失败，请重试。' }); });
     return () => { active = false; };
-  }, [reader, detailId, detailEpoch, detailAttempt]);
+  }, [reader, detailId, detailEpoch, detailAttempt, appendJobId]);
 
   return {
     detail, setDetail, detailError, detailWarning, detailAttempt, setDetailAttempt, detailEpoch, bumpDetailEpoch, detailId,

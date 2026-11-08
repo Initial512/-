@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { act, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import App from '../../App.tsx';
+import * as ImagePicker from 'expo-image-picker';
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
 import { MealResultScreen } from '../../src/features/meals/MealResultScreen.tsx';
 import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx';
@@ -10,6 +11,7 @@ import { submitPhoto } from '../../src/application/submitPhoto.ts';
 import { setKeyPauseReason } from '../../src/infrastructure/persistence/mealRepository.ts';
 import { TEST_KEY, makeEnv, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
 
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-network', () => ({ addNetworkStateListener: () => ({ remove() {} }), getNetworkStateAsync: async () => ({ isConnected: false }) }));
 jest.mock('../../src/bootstrap/composition.ts', () => ({ createAppDeps: jest.fn() }));
@@ -111,4 +113,31 @@ test('自动授权失败：照片与任务保留、无 consent、不调度队列
   expect(consent?.n).toBe(0);
   expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
   await view.unmount();
+});
+
+test('UX-2 追加拍照可取消；成功保存后打开新增照片的识别页，返回仍是原餐食', async () => {
+  await openDetail();
+  await startAppend();
+  await act(async () => camera().onClose());
+  expect(await tableCount('meal_photos')).toBe(1);
+  await startAppend();
+  await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
+  expect(await screen.findByRole('header', { name: '新增照片识别' })).toBeTruthy();
+  expect(await screen.findByLabelText('本次新增照片')).toBeTruthy();
+  expect(await tableCount('meal_photos')).toBe(2);
+  await fireEvent.press(screen.getByRole('button', { name: '返回餐食详情' }));
+  await waitFor(() => expect(detail().record?.meal_id).toBe(mealId));
+});
+
+test('UX-2 复用系统相册，取消不保存，选定后显示新增照片', async () => {
+  await openDetail();
+  const picker = jest.mocked(ImagePicker.launchImageLibraryAsync);
+  picker.mockResolvedValueOnce({ canceled: true, assets: null });
+  await act(async () => detail().onAppend!('library'));
+  expect(picker).toHaveBeenCalledWith(expect.objectContaining({ mediaTypes: ['images'] }));
+  expect(await tableCount('meal_photos')).toBe(1);
+  picker.mockResolvedValueOnce({ canceled: false, assets: [{ uri: photo, width: 10, height: 10 }] });
+  await act(async () => detail().onAppend!('library'));
+  expect(await screen.findByLabelText('本次新增照片')).toBeTruthy();
+  expect(await tableCount('meal_photos')).toBe(2);
 });

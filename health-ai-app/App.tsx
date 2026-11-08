@@ -70,7 +70,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const minSelectableDate = (day: string) => selectableMinDate({ sourceTimestamps: dateFloorSources,
     recordDates: [...homeRecordDates, ...recordsData.dates], today: day, tzOffsetMin: deps?.tzOffsetMin() ?? 0 });
 
-  const detail = useMealDetail(deps, route.name === 'meal' ? route.mealId : null);
+  const detail = useMealDetail(deps, route.name === 'meal' ? route.mealId : null, route.name === 'meal' ? route.appendJobId : undefined);
   const { bumpDetailEpoch } = detail;
   const queue = useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDetailEpoch });
   const { runQueue, running } = queue;

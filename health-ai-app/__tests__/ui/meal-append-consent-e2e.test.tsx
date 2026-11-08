@@ -56,12 +56,20 @@ async function openMeal(id: string) {
   await waitFor(() => expect(screen.queryByLabelText('正在读取餐食详情')).toBeNull());
 }
 
+async function openAppendJob() {
+  await fireEvent.press(await screen.findByRole('button', { name: '查看新增照片识别' }));
+  expect(await screen.findByRole('header', { name: '新增照片识别' })).toBeTruthy();
+  expect(await screen.findByLabelText('本次新增照片')).toBeTruthy();
+  await screen.findByRole('button', { name: '确认费用并识别' });
+}
+
 const consentEntry = () => screen.queryByRole('button', { name: '确认费用并识别' });
 
-test('未授权追加任务在详情页显示确认入口；取消不授权、不发送、入口保留', async () => {
+test('未授权追加任务可从详情恢复到独立识别页；取消不授权、不发送', async () => {
   await openApp();
   await openMeal(mealA);
-  expect(consentEntry()).toBeTruthy();
+  expect(consentEntry()).toBeNull();
+  await openAppendJob();
 
   jest.mocked(runPendingJobs).mockClear();
   await fireEvent.press(consentEntry()!);
@@ -79,7 +87,8 @@ test('未授权追加任务在详情页显示确认入口；取消不授权、�
 test('明确确认后完成授权并调度队列，期间无网络请求', async () => {
   await openApp();
   await openMeal(mealA);
-  expect(consentEntry()).toBeTruthy();
+  expect(consentEntry()).toBeNull();
+  await openAppendJob();
 
   jest.mocked(runPendingJobs).mockClear();
   await fireEvent.press(consentEntry()!);
@@ -97,13 +106,31 @@ test('明确确认后完成授权并调度队列，期间无网络请求', async
 test('切换餐食不串任务；重新进入原餐食可从持久化状态恢复入口', async () => {
   await openApp();
   await openMeal(mealA);
-  expect(consentEntry()).toBeTruthy();
+  await openAppendJob();
+  await fireEvent.press(screen.getByRole('button', { name: '返回餐食详情' }));
 
   await act(async () => home().onOpenMeal(mealB));
   await waitFor(() => expect(consentEntry()).toBeNull());
   expect(await consentOf(appendJob)).toBeNull();
 
   await act(async () => home().onOpenMeal(mealA));
-  await waitFor(() => expect(consentEntry()).toBeTruthy());
+  await openAppendJob();
   expect(await consentOf(appendJob)).toBeNull();
+});
+
+test('新增照片任务已合并时自动返回原餐食，不创建新餐食', async () => {
+  await openApp();
+  await openMeal(mealA);
+  await openAppendJob();
+  jest.mocked(runPendingJobs).mockImplementationOnce(async (_deps, options) => {
+    await env.deps.db.runAsync("UPDATE ai_jobs SET state='completed',result_json=? WHERE id=?",
+      [JSON.stringify({ append_review: { status: 'accepted' } }), appendJob]);
+    options?.onRecordsChanged?.(mealA);
+    return { stopReason: 'done', processed: 1, completed: 1, failed: 0, discarded: 0 };
+  });
+  await fireEvent.press(consentEntry()!);
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
+  await waitFor(() => expect(screen.getByRole('header', { name: '餐食详情' })).toBeTruthy());
+  expect(screen.queryByRole('header', { name: '新增照片识别' })).toBeNull();
+  expect((await env.deps.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM meals'))?.n).toBe(2);
 });

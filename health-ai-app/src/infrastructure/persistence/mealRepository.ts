@@ -582,6 +582,8 @@ export interface MealListRow {
   photo_status: string;
   byte_size: number;
   job_id: string;
+  job_photo_id?: string;
+  append_review_status?: string | null;
   job_state: JobState;
   attempts: number;
   next_attempt_at: number | null;
@@ -609,7 +611,8 @@ export interface MealListRow {
  */
 const MEAL_LIST_SELECT = `SELECT m.id AS meal_id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
             p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
-            j.id AS job_id, j.idempotency_key, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
+            j.id AS job_id, j.photo_id AS job_photo_id, j.idempotency_key,
+            json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json ELSE '{}' END,'$.append_review.status') AS append_review_status, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
             j.last_error_message, j.last_http_status, j.model, j.finish_reason, j.prompt_tokens,
             j.completion_tokens, j.total_tokens, j.latency_ms,
             ${activeResultJson('m')} AS result_json,
@@ -632,15 +635,16 @@ export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<Meal
 }
 
 /** W1-09：打开任意一天的餐食详情时按 id 读这一餐（不受「最近 50 条」限制）。只读。 */
-export async function findMealRecord(db: SqlDatabase, mealId: string): Promise<MealListRow | null> {
+export async function findMealRecord(db: SqlDatabase, mealId: string, appendJobId?: string): Promise<MealListRow | null> {
   return db.getFirstAsync<MealListRow>(
     `${MEAL_LIST_SELECT}
        JOIN ai_jobs j ON j.meal_id = m.id
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL AND m.id = ? AND j.state!='cancelled' AND NOT ${retiredReplaceJob('j')}
+        ${appendJobId ? "AND j.id=? AND j.idempotency_key LIKE 'append_photo:v1:%'" : ''}
       ORDER BY j.created_at DESC, j.id DESC
       LIMIT 1`,
-    [mealId],
+    appendJobId ? [mealId, appendJobId] : [mealId],
   );
 }
 

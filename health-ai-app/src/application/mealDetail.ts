@@ -30,7 +30,7 @@ export interface MealDetailView {
 }
 
 export interface MealDetailReader {
-  read(mealId: string): Promise<MealDetailView>;
+  read(mealId: string, appendJobId?: string): Promise<MealDetailView>;
 }
 
 /**
@@ -39,8 +39,8 @@ export interface MealDetailReader {
  */
 export function createMealDetailReader(deps: MealDetailDeps): MealDetailReader {
   return {
-    async read(mealId) {
-      const record = await findMealRecord(deps.db, mealId);
+    async read(mealId, appendJobId) {
+      const record = await findMealRecord(deps.db, mealId, appendJobId);
       const results = await Promise.allSettled([
         record ? loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), record.statistics_date) : Promise.resolve(null),
         countMealPhotos(deps.db, mealId),

@@ -111,18 +111,17 @@ export function usePhotoCapture({
         if (isLive()) {
           setCameraSession(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined;
           setResultMealId(null);
+          if (isCurrentRoute()) dispatch({ type: 'push', route: { name: 'meal', mealId: selected.mealId, appendJobId: result.jobId } });
         }
-        // 加照片后直接识别，不再弹「识别添加的照片？」。Key 不可用时只保存照片，详情页仍有「确认费用并识别」。
+        // 加照片后直接识别，不再弹「识别添加的照片？」。Key 不可用时只保存照片，新增照片识别页提供费用确认。
         let queued = false;
         if (result.created) {
           queued = await append.tryAuthorizeAppendedJob({ jobId: result.jobId });
         }
         if (isLive()) {
-          await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
-          if (isLive()) {
-            bumpDetailEpoch();
-            if (queued) void runQueue(deps, 'manual');
-          }
+          bumpDetailEpoch();
+          if (queued) void runQueue(deps, 'manual');
+          await Promise.allSettled([refresh(deps), refreshRecordsAfterMealChange()]);
         }
         return;
       }

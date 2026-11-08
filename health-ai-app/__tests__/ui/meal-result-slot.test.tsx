@@ -666,3 +666,26 @@ test('FOOD-3 per-dish selector exposes the selected ratio and submits only the c
   await fireEvent.press(screen.getByRole('radio', { name: '香辣烤鱼 ¼ 份' }));
   expect(onChangeIntake).toHaveBeenCalledWith('fish', 0.25);
 });
+
+test('UX-2 completed detail keeps the nutrition visible without a queue progress bar', async () => {
+  const onOpenAppendJob = jest.fn<(jobId: string) => void>();
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', onOpenAppendJob,
+    meal: { ...meal, jobState: 'processing' }, record: { ...record, job_state: 'processing', idempotency_key: 'append_photo:v1:meal:operation' } })} /></Providers>);
+  expect(screen.queryByRole('progressbar')).toBeNull();
+  expect(screen.queryByText('照片已保存')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '查看新增照片识别' }));
+  expect(onOpenAppendJob).toHaveBeenCalledWith(record.job_id);
+});
+
+test('UX-2 correction input is multiline inside the keyboard-aware sheet with a separate action', async () => {
+  await render(<Providers><MealResultScreen {...props({ record: { ...record, snapshot_foods_json: JSON.stringify([{ display_name: '米饭', kcal: 100 }]) } })} /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '不对？补充说明' }));
+  const sheet = screen.getByTestId('keyboard-aware-sheet');
+  const input = within(sheet).getByTestId('correction-input');
+  const scroll = within(sheet).getByTestId('sheet-scroll-content');
+  expect(within(scroll).getByTestId('correction-input').props.multiline).toBe(true);
+  expect(within(scroll).queryByRole('button', { name: '重新识别' })).toBeNull();
+  await fireEvent.changeText(input, '米饭\n少量汤汁');
+  expect(within(sheet).getByTestId('correction-input').props.value).toBe('米饭\n少量汤汁');
+  expect(within(sheet).getByRole('button', { name: '重新识别' }).props.accessibilityState.disabled).toBe(false);
+});

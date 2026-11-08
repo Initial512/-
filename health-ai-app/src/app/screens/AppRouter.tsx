@@ -98,7 +98,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
           return failed;
         }} />; break;
     case 'meal':
-      screen = <MealRoute deps={deps} route={route} today={today} nav={nav} session={session} detail={detail}
+      screen = <MealRoute deps={deps} route={route} today={today} online={online} nav={nav} session={session} detail={detail}
         queue={queue} photo={photo} refreshRecordsAfterMealChange={refreshRecordsAfterMealChange}
         minSelectableDate={minSelectableDate} />; break;
     case 'internal':

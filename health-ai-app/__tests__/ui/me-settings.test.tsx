@@ -32,6 +32,7 @@ test('健康档案摘要展示已填写的运动频率', async () => {
   await render(<Providers><ProfileSummary state={planning} now={0} onEdit={jest.fn()} /></Providers>);
   expect(screen.getByText('运动频率')).toBeTruthy();
   expect(screen.getByText('每周 3–4 次')).toBeTruthy();
+  expect(screen.getByText('22.9 · 正常')).toBeTruthy();
 });
 
 test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 回我的，版本仅在我的', async () => {
@@ -85,4 +86,19 @@ test('设置页沿用传入的全部现有设置项，排除档案；内部诊�
   }
   expect(screen.queryByText('健康档案与目标')).toBeNull();
   expect(screen.queryByText(version)).toBeNull();
+});
+
+test('UX-2 我的档案卡只展示一位小数的 BMI，并保留档案入口', async () => {
+  const onOpen = jest.fn();
+  const planning: PlanningState = {
+    profile: { revision: 1, eligibility: 'eligible', updatedAt: 1, details: { exerciseFrequency: null },
+      input: { age: 30, heightCm: 170, weightKg: 78, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general' } },
+    current: null, draft: null, history: [], onboardingSeen: true, review: null,
+  };
+  await render(<Providers><MeScreen planning={planning} now={0} onOpen={onOpen} onSettings={jest.fn()} /></Providers>);
+  expect(screen.getByText('BMI（中国标准）')).toBeTruthy();
+  expect(screen.getByText('27.0')).toBeTruthy();
+  expect(screen.queryByText(/超重/)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '查看健康档案与目标' }));
+  expect(onOpen).toHaveBeenCalledWith('health');
 });

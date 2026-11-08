@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type ComponentRef } from 'react';
-import { AccessibilityInfo, Animated, Easing, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SurfaceIconButton } from './Surface.tsx';
 import { useMoonlight } from './theme.tsx';
@@ -14,10 +14,17 @@ export const shouldDismissSheet = (dy: number, vy: number) => dy > SHEET_DISMISS
  * 只有顶部把手和标题这一条能拖：往下拖跟手，背景跟着变淡，松手按距离决定关闭或弹回。
  * 不接管内容区滚动。关闭按钮和点背景照常可用。
  */
-export function Sheet({ visible, title, onClose, children, closeDisabled = false, restoreFocusOnClose = true, opaque = false, radius = 28 }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; restoreFocusOnClose?: boolean; opaque?: boolean; radius?: number }) {
+export function Sheet({ visible, title, onClose, children, closeDisabled = false, restoreFocusOnClose = true, opaque = false, radius = 28, keyboardAware = false, footer }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; restoreFocusOnClose?: boolean; opaque?: boolean; radius?: number; keyboardAware?: boolean; footer?: ReactNode }) {
   const { colors, reduceMotion, restoreFocus } = useMoonlight();
   const inset = useSafeAreaInsets();
   const heading = useRef<ComponentRef<typeof Text> | null>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  useEffect(() => {
+    if (!visible || !keyboardAware) return;
+    const shown = Keyboard.addListener('keyboardDidShow', () => scroll.current?.scrollToEnd({ animated: false }));
+    return () => shown.remove();
+  }, [visible, keyboardAware]);
+  const scrollHeight = useRef(0);
   const wasVisible = useRef(false);
   const [drag] = useState(() => new Animated.Value(0));
   useEffect(() => { if (visible) drag.setValue(0); }, [visible, drag]);
@@ -43,9 +50,10 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
     onPanResponderTerminate: () => drag.setValue(0),
   }), [drag, onClose, closeDisabled, reduceMotion]);
   const backdrop = drag.interpolate({ inputRange: [0, 320], outputRange: [1, 0], extrapolate: 'clamp' });
+  const Overlay = keyboardAware ? KeyboardAvoidingView : View;
   return <Modal transparent visible={visible} statusBarTranslucent animationType={reduceMotion ? 'none' : 'fade'}
     onRequestClose={() => { if (!closeDisabled) onClose(); }} onShow={() => { if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus'); }}>
-    <View style={s.overlay}>
+    <Overlay testID={keyboardAware ? 'keyboard-aware-sheet' : undefined} style={s.overlay} {...(keyboardAware ? { behavior: Platform.OS === 'ios' ? 'padding' as const : 'height' as const } : {})}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.backdrop, { opacity: backdrop }]} />
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} disabled={closeDisabled} accessibilityState={{ disabled: closeDisabled }} accessibilityRole="button" accessibilityLabel={`关闭${title}`} />
       {/* 与 Surface 同样的实底白卡；这里直接用 Animated.View，才能跟手位移。 */}
@@ -55,12 +63,19 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
               <SurfaceIconButton compact icon="close" label={`关闭${title}`} disabled={closeDisabled} onPress={onClose} />
             </View>
           </View>
-          <ScrollView testID="sheet-scroll-content" showsVerticalScrollIndicator={false} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>{children}</ScrollView>
+          <ScrollView ref={scroll} testID="sheet-scroll-content" showsVerticalScrollIndicator={false} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}
+            onLayout={keyboardAware ? event => {
+              const height = event.nativeEvent.layout.height;
+              if (height < scrollHeight.current) scroll.current?.scrollToEnd({ animated: false });
+              scrollHeight.current = height;
+            } : undefined}>{children}</ScrollView>
+          {footer ? <View style={s.footer}>{footer}</View> : null}
       </Animated.View>
-    </View>
+    </Overlay>
   </Modal>;
 }
 const s = StyleSheet.create({
+  footer: { paddingTop: 8, flexShrink: 0 },
   overlay: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { backgroundColor: 'rgba(23,36,59,0.45)' },
   // 把手 40×4：比旧的 36 更容易看到，颜色比控件描边深一级。
