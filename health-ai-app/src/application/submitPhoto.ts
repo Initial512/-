@@ -22,6 +22,7 @@ export interface SubmitPhotoInput {
   height: number | null;
   /** 可靠拍摄时间；缺失时以导入时间暂代（PRD §6.3） */
   capturedAtUtc?: number | null;
+  captureTzOffsetMin?: number;
   /** 用户明确同意这一张照片的首次请求及最多两次重试。 */
   recognizeWithConsent?: true;
 }
@@ -58,7 +59,7 @@ async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitP
   const photoId = deps.newId();
   const persisted = await persistPhoto(deps.files, input.sourceUri, photoId);
   const capturedAt = input.capturedAtUtc ?? now;
-  const tz = deps.tzOffsetMin();
+  const tz = input.captureTzOffsetMin ?? deps.tzOffsetMin();
 
   let res: SubmitPhotoResult;
   try {

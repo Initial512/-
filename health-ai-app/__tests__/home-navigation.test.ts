@@ -112,10 +112,10 @@ test('来源选择不创建餐食、不调用AI；预览保存、费用授权与
   const capture=read('src/app/usePhotoCapture.ts');
   const pick=sourceSection(capture,'  const pick =','  const capture =','usePhotoCapture pick handler');
   assert.doesNotMatch(pick,/submitPhoto\(|runQueue\(|authorizeJobs\(/);
-  assert.match(pick,/exif: false/);assert.match(capture,/capturedAtUtc: null/);assert.match(capture,/setPending\(next\)/);
+  assert.match(pick,/exif: true/);assert.match(capture,/photoCaptureTime\(deps.now\(\), deps.tzOffsetMin\(\), source === 'library' \? asset.exif : undefined\)/);assert.match(capture,/setPending\(next\)/);
   assert.match(rootTabs,/onPickSource=\{\(source\) => pick\(source, route.name === 'records' \? 'records' : 'home'\)\}/);
   assert.match(router,/onLibrary=\{\(\) => \{ void pick\('library', 'records', true\)/);
   assert.match(capture,/recognizeWithConsent: recognize \? true : undefined/);
   const draft=read('src/features/meals/MealCameraScreen.tsx');
-  assert.match(draft,/同意并识别/);assert.match(draft,/label="取消"/);assert.doesNotMatch(draft,/仅保存到本机|同意费用并保存识别/);assert.match(draft,/可能是导入时间/);
+  assert.match(draft,/同意并识别/);assert.match(draft,/label="取消"/);assert.doesNotMatch(draft,/仅保存到本机|同意费用并保存识别/);assert.match(draft,/无法读取时使用导入时间/);
 });

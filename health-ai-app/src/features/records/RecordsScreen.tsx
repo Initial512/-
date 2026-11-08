@@ -127,7 +127,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
               <ImageShimmer active={r.status.kind === 'processing'} />
             </View>
             <View style={{ flex: 1 }}><Text numberOfLines={1} ellipsizeMode="tail" style={[body, { fontSize: 15, fontWeight: '600' }]}>{insightTitle(r.status, r.names, meal?.recognition?.quality ?? 'none')}</Text>
-              <Text style={[note, { fontSize: 13, lineHeight: 20 }]}>{r.time}{r.timeSource.warn ? ` · ${r.timeSource.label}` : ''}</Text>
+              <Text style={[note, { fontSize: 13, lineHeight: 20 }]}>{r.time}</Text>
             </View>
             <Text style={[body, s.rowKcal]}>{calories}</Text>
           </Pressable>; })}

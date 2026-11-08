@@ -81,8 +81,8 @@ test('内部版隔离：调试功能不再用 __DEV__ 判断，危险操作在�
   assert.match(src('src/app/screens/AppRouter.tsx'), /case 'internal':\n\s+screen = isInternalBuild\(\)/);
 });
 
-test('第一波不读 EXIF、增量迁移含授权与描述字段、产品里没有示例数据和占位符', () => {
-  assert.match(src('src/app/usePhotoCapture.ts'), /exif: false/);
+test('仅相册读取拍摄时间 EXIF、增量迁移含授权与描述字段、产品里没有示例数据和占位符', () => {
+  assert.match(src('src/app/usePhotoCapture.ts'), /exif: true/);
   const migrations = src('src/infrastructure/persistence/migrations.ts');
   assert.equal((migrations.match(/version: \d+/g) ?? []).length, 10, '迁移追加至 v10');
   for (const f of sources) {

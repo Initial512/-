@@ -28,6 +28,7 @@ android {
 }
 dependencies {
   implementation 'androidx.activity:activity:1.11.0'
+  implementation 'androidx.exifinterface:exifinterface:1.4.2'
   testImplementation 'junit:junit:4.13.2'
   // 原型验证用：仅本模块的仪器测试需要，不进入宿主 App 运行时依赖。
   androidTestImplementation 'androidx.test:runner:1.6.2'

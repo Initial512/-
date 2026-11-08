@@ -45,7 +45,9 @@ export type PhotoTempNativeModule = {
     options?: { quality?: number }
   ): Promise<PhotoTempSaveResult>;
   saveImageRef(imageRef: SharedRef<'image'>, options?: { quality?: number }): Promise<PhotoTempSaveResult>;
-  pickImages(limit: number): Promise<Omit<PhotoTempSaveResult, 'format' | 'qualityPercent'>[]>;
+  pickImages(limit: number): Promise<(Omit<PhotoTempSaveResult, 'format' | 'qualityPercent'> & {
+    exif?: { DateTimeOriginal?: string; OffsetTimeOriginal?: string };
+  })[]>;
   promoteJpeg(fileId: string, name: string): Promise<void>;
   release(fileId: string): Promise<PhotoTempReleaseResult>;
   recoverStaleSessions(): Promise<PhotoTempRecoveryStats>;

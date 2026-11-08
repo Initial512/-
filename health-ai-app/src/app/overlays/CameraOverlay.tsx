@@ -6,14 +6,21 @@ import type { usePhotoCapture } from '../usePhotoCapture.ts';
 
 const cameraPhotos: CameraPhotoPort = {
   async capture(view, isActive) {
-    if (Platform.OS !== 'android') return view.takePictureAsync({quality: 1, exif: false});
-
-    const native = await getAndroidPhotoTemp();
+    const native = Platform.OS === 'android' ? await getAndroidPhotoTemp() : null;
     if (!isActive()) return;
+    const capturedAtUtc = Date.now();
+    if (!native) {
+      const asset = await view.takePictureAsync({quality: 1, exif: false});
+      return asset ? { ...asset, capturedAtUtc } : undefined;
+    }
+
     const ref = await view.takePictureAsync({pictureRef: true, quality: 1, exif: false});
     if (!ref) return;
     try {
-      if (isActive()) return await native.savePictureRef(ref, {quality: 1});
+      if (isActive()) {
+        const asset = await native.savePictureRef(ref, {quality: 1});
+        return { ...asset, capturedAtUtc };
+      }
     } finally {
       ref.release();
     }

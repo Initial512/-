@@ -50,7 +50,8 @@ describe('RecordsScreen interactions', () => {
     const title = screen.getByText('红油麻辣汤锅 ×2、冰粉 ×3');
     expect(title.props.numberOfLines).toBe(1);
     expect(title.props.ellipsizeMode).toBe('tail');
-    expect(screen.getByText('12:30 · 可能是导入时间')).toBeTruthy();
+    expect(screen.getByText('12:30')).toBeTruthy();
+    expect(screen.queryByText(/可能是导入时间/)).toBeNull();
     // 列表先读缩略图；读不到再回退主图。
     expect(screen.getByLabelText('餐食缩略图').props.source.uri).toBe('file:///photos/synthetic.thumb.jpg');
     await fireEvent(screen.getByLabelText('餐食缩略图'), 'error');
@@ -148,7 +149,7 @@ describe('MealCameraScreen permissions and review cancellation', () => {
       onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()} onCancelReview={onCancelReview} onRecognize={onRecognize} onAiKey={jest.fn()} /></Providers>);
 
     expect(screen.getByText('照片已就绪')).toBeTruthy();
-    expect(screen.getByText(/时间按导入这一刻记录/)).toBeTruthy();
+    expect(screen.getByText(/优先使用照片拍摄时间/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '取消' }));
     expect(onCancelReview).toHaveBeenCalledTimes(1);
     expect(onRecognize).not.toHaveBeenCalled();
@@ -258,7 +259,7 @@ test('append save-error review preserves original meal date and offers local sav
   await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} appendMode uri="file:///synthetic/append.jpg" stage="review" hasKey={false} verified={false}
     message="这一餐正在识别，完成后再添加照片或修改说明" source="library" onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()}
     onCancelReview={jest.fn()} onRecognize={onSave} onAiKey={jest.fn()} /></Providers>);
-  expect(screen.queryByText(/时间按导入这一刻记录/)).toBeNull();
+  expect(screen.queryByText(/优先使用照片拍摄时间/)).toBeNull();
   expect(screen.getByText(/保存后需单独确认费用/)).toBeTruthy();
   expect(screen.getByRole('alert')).toHaveTextContent('这一餐正在识别，完成后再添加照片或修改说明');
   await fireEvent.press(screen.getByRole('button', { name: '保存照片' }));
@@ -303,7 +304,7 @@ test('retake from the album shows where the new record goes instead of the impor
     onCapture: jest.fn(), onLibrary: jest.fn(), onClose: jest.fn(), onCancelReview: jest.fn(), onRecognize: jest.fn(), onAiKey: jest.fn() };
   await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} {...p} retakeTo="2026-10-20 晚餐" /></Providers>);
   expect(screen.getByText('将记录到 2026-10-20 晚餐。')).toBeTruthy();
-  expect(screen.queryByText(/时间按导入这一刻记录/)).toBeNull();
+  expect(screen.queryByText(/优先使用照片拍摄时间/)).toBeNull();
 });
 
 test('backfill review uses selected date and ordinary import keeps import-time warning', async () => {
@@ -311,7 +312,7 @@ test('backfill review uses selected date and ordinary import keeps import-time w
     onCapture: jest.fn(), onLibrary: jest.fn(), onClose: jest.fn(), onCancelReview: jest.fn(), onRecognize: jest.fn(), onAiKey: jest.fn() };
   const result = await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} {...p} backfilledAt="2026-10-25 午餐" /></Providers>);
   expect(screen.getByText('时间已按你选择的 2026-10-25 午餐 记录。')).toBeTruthy();
-  expect(screen.queryByText(/时间按导入这一刻记录/)).toBeNull();
+  expect(screen.queryByText(/优先使用照片拍摄时间/)).toBeNull();
   await result.rerender(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} {...p} /></Providers>);
-  expect(screen.getByText(/时间按导入这一刻记录/)).toBeTruthy();
+  expect(screen.getByText(/优先使用照片拍摄时间/)).toBeTruthy();
 });

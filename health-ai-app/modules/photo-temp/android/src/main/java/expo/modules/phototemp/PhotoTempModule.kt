@@ -3,6 +3,8 @@ package expo.modules.phototemp
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.exifinterface.media.ExifInterface
+import java.io.IOException
 import expo.modules.kotlin.activityresult.AppContextActivityResultLauncher
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.functions.Coroutine
@@ -79,8 +81,8 @@ class PhotoTempModule : Module() {
             if (uri.scheme != "content") throw CodedException("E_IMAGE_URI", "expected content URI", null)
             imported.add(requireSaved(store.importImage(resolver, uri)))
           }
+          imported.map { (it.toMap() - "format" - "qualityPercent") + ("exif" to readCaptureExif(it.uri)) }
         }
-        imported.map { it.toMap() - "format" - "qualityPercent" }
       } catch (error: Exception) {
         imported.forEach { if (!store.release(it.fileId).deleted) pickerCleanup.add(it.fileId) }
         if (error is kotlinx.coroutines.CancellationException || error is CodedException) throw error
@@ -118,6 +120,23 @@ class PhotoTempModule : Module() {
           else -> throw CodedException("E_INVALID_WINDOW", "window must be A, B or C", null)
         }
       }.runOnQueue(Queues.DEFAULT)
+    }
+  }
+
+  private fun readCaptureExif(uri: String): Map<String, String> {
+    val path = Uri.parse(uri).path ?: return emptyMap()
+    return try {
+      val exif = ExifInterface(path)
+      val original = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) ?: return emptyMap()
+      val offset = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
+      buildMap {
+        put("DateTimeOriginal", original)
+        if (offset != null) put("OffsetTimeOriginal", offset)
+      }
+    } catch (_: IOException) {
+      emptyMap()
+    } catch (_: IllegalArgumentException) {
+      emptyMap()
     }
   }
 
