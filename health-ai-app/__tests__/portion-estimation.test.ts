@@ -5,12 +5,12 @@ import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { estimateRecognizedMeal } from '../src/domain/recognition/portionValidation.ts';
 import type { PortionEvidence } from '../src/domain/recognition/portionEvidence.ts';
 import { parseFoodRecognition } from '../src/infrastructure/deepseek/foodRecognition.ts';
-import { canDiscardForRetake, findMealRecord, queueMealCorrection } from '../src/infrastructure/persistence/mealRepository.ts';
+import { canDiscardForRetake, findMealRecord, queueMealCorrection, setFoodIntake } from '../src/infrastructure/persistence/mealRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
 import { describeMealStatus, suggestsRetake } from '../src/features/meals/mealStatus.ts';
 import { createMealDetailReader } from '../src/application/mealDetail.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
-import { makeEnv, okCompletion, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, okCompletion, openNodeDb, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 const meal = (food_items: unknown[]) => ({
   food_items, shared_plate_or_portion_ambiguous: false, unreliable_image: false, uncertainty_notes: [],
@@ -49,8 +49,8 @@ async function recognize(foods: unknown[], raw?: string, failWrite = false) {
     assert.equal(env.calls.length, 1);
     const record = (await findMealRecord(env.deps.db, mealId))!;
     const dashboard = await loadDashboard(env.deps.db, env.clock.t, 480);
-    const rows = await env.deps.db.getAllAsync<{ source_kind: string; source_ref: string; display_name: string }>(
-      "SELECT source_kind, source_ref, display_name FROM food_items WHERE status = 'active' ORDER BY candidate_index");
+    const rows = await env.deps.db.getAllAsync<{ id: string; source_kind: string; source_ref: string; display_name: string }>(
+      "SELECT id, source_kind, source_ref, display_name FROM food_items WHERE status = 'active' ORDER BY candidate_index");
     const reopened = await createMealDetailReader({ db: env.deps.db, now: env.deps.now,
       tzOffsetMin: () => 480, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() }).read(mealId);
     const entry = dashboard.meals[0]!;
@@ -86,7 +86,7 @@ test('FOOD-1 用户 A 形态回归：合成响应通过任务、SQLite、详情�
   assert.equal(snapshot.excluded_items.length, 3);
   assert.equal(snapshot.portion_warning, true);
   assert.deepEqual(JSON.parse(updated.record.snapshot_foods_json!), [
-    { display_name: '白绿水饺', estimated_portion_g: 330, kcal: 528 },
+    { id: updated.rows[0]?.id, intake_ratio: 1, whole_dish: 0, display_name: '白绿水饺', estimated_portion_g: 330, kcal: 528 },
   ]);
   assert.equal(updated.dashboard.meals[0]?.nutrition?.kcal, 528);
   assert.equal(updated.dashboard.total?.kcal, 528);
@@ -281,4 +281,75 @@ test('FOOD-2 非法 JSON 与本机写入失败独立报告技术异常，各只�
   assert.equal(unsaved.record.last_error_class, 'result_save');
   assert.equal(unsaved.status.kind, 'failed');
   assert.equal(unsaved.rows.length, 0);
+});
+
+const wholeFish = candidate('香辣烤鱼', 400, 800, evidence({
+  scope: 'whole_dish', kind: 'mixed', size: 'large', group: 'fish',
+  basis: '按盘和餐具估计可食鱼肉，扣除骨刺和剩余油汁',
+}), '烤');
+
+test('FOOD-3 本餐共享主菜有整份估算，缺证据或异常密度时只保留名称', async () => {
+  const whole = await recognize([wholeFish]);
+  assert.equal(whole.status.kind, 'estimated');
+  assert.equal(whole.dashboard.total?.kcal, 800);
+  assert.equal(whole.dashboard.total?.low, 640);
+  assert.equal(whole.dashboard.total?.high, 960);
+  assert.equal(JSON.parse(whole.record.snapshot_foods_json!)[0].intake_ratio, 1);
+  for (const fish of [
+    { ...wholeFish, visual_evidence: '' },
+    { ...wholeFish, kcal: 2800, protein_g: 40, fat_g: 280, carbs_g: 30 },
+  ]) {
+    const uncertain = await recognize([fish]);
+    assert.equal(uncertain.status.kind, 'recognized_unestimated');
+    assert.equal(uncertain.dashboard.total, null);
+  }
+});
+
+test('FOOD-3 每道菜独立保存比例，从原估算缩放并在重开详情后与首页一致', async () => {
+  const env = await makeEnv();
+  try {
+    await env.deps.keys.save(TEST_KEY);
+    await env.deps.keys.markVerified(env.clock.t);
+    const rice = candidate('白米饭', 100, 130, evidence({ kind: 'staple', group: 'rice' }), '蒸');
+    env.setResponder(async () => okCompletion(JSON.stringify(meal([wholeFish, rice]))));
+    const photo = await writeFakePhoto(env.srcDir, 'food3.jpg');
+    const { mealId } = await submitPhoto(env.deps, { clientOpId: 'food3', sourceUri: photo,
+      captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null, recognizeWithConsent: true });
+    assert.equal((await runPendingJobs(env.deps)).completed, 1);
+    const { id } = (await env.deps.db.getFirstAsync<{ id: string }>("SELECT id FROM food_items WHERE display_name='香辣烤鱼'"))!;
+    const read = () => loadDashboard(env.deps.db, env.clock.t, 480);
+    const baseline = (await read()).total!;
+    const savedResult = (await findMealRecord(env.deps.db, mealId))!.result_json;
+    for (const ratio of [0.5, 0.25, 1] as const) {
+      await setFoodIntake(env.deps.db, mealId, id, ratio, ++env.clock.t);
+      const reader = createMealDetailReader({ db: env.deps.db, now: env.deps.now,
+        tzOffsetMin: () => 480, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+      const reopened = await reader.read(mealId);
+      assert.deepEqual(reopened.meal?.nutrition, (await read()).total);
+      const snapshots = JSON.parse(reopened.record!.snapshot_foods_json!) as { id: string; display_name: string; intake_ratio: number; estimated_portion_g: number; kcal: number }[];
+      const fish = snapshots.find(food => food.id === id)!;
+      const riceRow = snapshots.find(food => food.display_name === '白米饭')!;
+      if (ratio === 0.5) {
+        const restarted = await openNodeDb(env.dbPath);
+        try {
+          const saved = await findMealRecord(restarted.db, mealId);
+          assert.ok(JSON.parse(saved!.snapshot_foods_json!).some((food: { id: string; intake_ratio: number }) => food.id === id && food.intake_ratio === 0.5));
+          assert.deepEqual((await loadDashboard(restarted.db, env.clock.t, 480)).total, reopened.meal?.nutrition);
+        } finally { restarted.close(); }
+      }
+      assert.equal(fish.intake_ratio, ratio);
+      assert.equal(fish.estimated_portion_g, 400 * ratio);
+      assert.equal(fish.kcal, 800 * ratio);
+      assert.equal(riceRow.kcal, 130);
+      assert.equal(riceRow.intake_ratio, 1);
+      const expected = { kcal: 800 * ratio + 130, low: 640 * ratio + 104, high: 960 * ratio + 156,
+        protein: 40 * ratio + 2.69, fat: (800 / 30) * ratio + 0.28, carbs: 100 * ratio + 28.17 };
+      for (const key of Object.keys(expected) as (keyof typeof expected)[])
+        assert.ok(Math.abs(reopened.meal!.nutrition![key] - expected[key]) < 1e-8, key);
+    }
+    assert.deepEqual((await read()).total, baseline);
+    assert.equal((await findMealRecord(env.deps.db, mealId))!.result_json, savedResult);
+    await assert.rejects(setFoodIntake(env.deps.db, 'other-meal', id, 0.5, env.clock.t), /已更新/);
+    assert.equal(env.calls.length, 1);
+  } finally { env.cleanup(); }
 });

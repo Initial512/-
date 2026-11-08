@@ -1,3 +1,4 @@
+import { INTAKE_PORTIONS, type IntakePortion } from '../../domain/meals/intakePortion.ts';
 import { unestimatedFoods } from '../../domain/recognition/foodRecognition.ts';
 import type { ReplaceSelection } from '../../application/replaceMealPhoto.ts';
 import type { MealDetailView } from '../../application/mealDetail.ts';
@@ -27,7 +28,7 @@ import { displayFoodName } from '../../utils/foodDisplay.ts';
 import { StepProgress, type ProgressStep } from '../../ui/oura/premium/index.ts';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
-export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail }: {
+export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, onChangeIntake, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail }: {
   detailLoading?: boolean; detailError?: string | null; detailWarning?: string | null; onReloadDetail?: () => void;
   replacement?: (NonNullable<MealDetailView['replacement']> & { uri: string }) | null;
   onResolveReplace?: (accept: boolean, selection?: ReplaceSelection) => Promise<void>;
@@ -36,6 +37,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   onResolveAppend?: (jobId: string, indices: number[]) => Promise<void>;
   onAppend?: (source: 'camera' | 'library') => void;
   presentation?: 'result' | 'detail';
+  onChangeIntake?: (foodId: string, ratio: IntakePortion) => Promise<void>;
   edit?: {
     today: string; minDate: string; recordDates: readonly string[];
     saveDate: (date: string) => Promise<void>; saveType: (slot: MealType) => Promise<void>;
@@ -91,6 +93,18 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const photoUnavailable = !!brokenPhotos[selectedPhoto.id];
   const markBroken = () => setBrokenPhotos(prev => ({ ...prev, [selectedPhoto.id]: true }));
   const [busy, setBusy] = useState(false);
+  const intakeLock = useRef(false);
+  const [savingIntake, setSavingIntake] = useState(false);
+  const [intakeError, setIntakeError] = useState<string | null>(null);
+  const changeIntake = async (foodId: string, ratio: IntakePortion) => {
+    if (!onChangeIntake || intakeLock.current) return;
+    intakeLock.current = true;
+    setSavingIntake(true);
+    setIntakeError(null);
+    try { await onChangeIntake(foodId, ratio); }
+    catch { setIntakeError('摄入比例暂时无法更新，请重新打开记录后再试。'); }
+    finally { intakeLock.current = false; setSavingIntake(false); }
+  };
   const [actionError, setActionError] = useState<string | null>(null);
   useEffect(() => {
     if (photoCount === 1 && !correctionTouched.current && record?.user_description) setDescription(record.user_description);
@@ -101,7 +115,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const recognition = useMemo(() => (resultJson ? recognitionFromRow({ result_json: resultJson } as NonNullable<typeof record>) : null), [resultJson]);
   // The active revision is authoritative; accepted append jobs retain their own single-photo candidates.
   const snapshotJson = record?.snapshot_foods_json;
-  const snapshotFoods = useMemo<{ display_name: string; kcal: number; estimated_portion_g?: number | null }[]>(() => {
+  const snapshotFoods = useMemo<{ id?: string; intake_ratio?: IntakePortion; whole_dish?: number; display_name: string; kcal: number; estimated_portion_g?: number | null }[]>(() => {
     try { return JSON.parse(snapshotJson ?? '[]'); } catch { return []; }
   }, [snapshotJson]);
   const displayFoods = snapshotFoods.length ? snapshotFoods : recognition?.food_items;
@@ -279,7 +293,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {meal?.nutrition ? <Text style={note}>AI 估算，实际摄入可能随份量和做法变化。</Text> : null}
         {(recognition?.portion_warning || unestimated.length > 0) && view.kind !== 'recognized_unestimated' ? <Text style={note}>
           {unestimated.length > 0
-            ? '部分食物缺少可靠的份量、个人摄入或营养依据，暂未计入。' : '部分食物的份量或营养依据有限，结果为粗略估算。'}
+            ? '部分食物缺少可靠的份量、个人摄入或营养依据，暂未计入。' : snapshotFoods.some(food => food.whole_dish) ? '整道菜的营养为粗略估算，可按实际摄入调整。' : '部分食物的份量或营养依据有限，结果为粗略估算。'}
         </Text> : null}
         {recognition?.portion_warning && meal?.nutrition && Math.round(meal.nutrition.high) > Math.round(meal.nutrition.low)
           ? <Text style={note}>已计入食物约 {Math.round(meal.nutrition.low)}–{Math.round(meal.nutrition.high)} kcal</Text> : null}
@@ -296,14 +310,34 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           {view.kind === 'needs_rerecognition' || view.kind === 'estimated' ? <Text style={[s.mealName, { color: colors.ink }]}>{title}</Text> : null}
           <Text accessibilityRole="header" style={[body, {fontWeight:'700'}]}>食物列表</Text>
           {view.kind === 'unreliable' && recognition?.food_items.length ? <Text style={note}>以下只是可能的线索，图片不够可靠，不计入今日估算。</Text> : null}
-          {/* 食物列表：一组无间距的行，左边名称 + 份量，右边热量右对齐成一列。 */}
-          {displayFoods?.length ? <View style={s.foodList}>{displayFoods.map((food, i) => <View key={`${food.display_name}-${i}`}
-            style={[s.food, i < displayFoods.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.rule }]}>
-            <View style={s.foodMain}>
-              <Text style={[s.foodName, { color: colors.ink }]}>{displayFoodName(food.display_name)}</Text>
-              {typeof food.estimated_portion_g !== 'number' ? null : <Text style={[s.foodMeta, { color: colors.muted }]}>约 {Math.round(food.estimated_portion_g)} g</Text>}
+          {onChangeIntake && snapshotFoods.some(food => food.id) ? <Text style={note}>1 份指照片中的整道菜。</Text> : null}
+          {intakeError ? <Text accessibilityRole="alert" style={note}>{intakeError}</Text> : null}
+          {displayFoods?.length ? <View style={s.foodList}>{displayFoods.map((food, i) => <View key={'id' in food && food.id ? food.id : `${food.display_name}-${i}`}
+            style={[s.portionRow, i < displayFoods.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.rule }]}>
+            <View style={[s.food, { paddingVertical: 0, flexWrap: 'wrap', gap: 8 }]}>
+              <View style={[s.foodMain, { flexShrink: 1 }]}>
+                <Text style={[s.foodName, { color: colors.ink }]}>{displayFoodName(food.display_name)}</Text>
+                {typeof food.estimated_portion_g !== 'number' ? null : <Text style={[s.foodMeta, { color: colors.muted }]}>约 {Math.round(food.estimated_portion_g)} g</Text>}
+              </View>
+              {food.kcal === null ? null : <Text style={[s.foodKcal, { color: colors.ink, fontVariant: ['tabular-nums'] }]}>{Math.round(food.kcal)}<Text style={[s.foodUnit, { color: colors.muted }]}> kcal</Text></Text>}
             </View>
-            {food.kcal === null ? null : <Text style={[s.foodKcal, { color: colors.ink }]}>{Math.round(food.kcal)}<Text style={[s.foodUnit, { color: colors.muted }]}> kcal</Text></Text>}
+            {'id' in food && food.id && onChangeIntake ? <View accessibilityRole="radiogroup" accessibilityLabel={`${displayFoodName(food.display_name)}摄入比例`}
+              style={s.portionGroup}>
+              {INTAKE_PORTIONS.map(option => {
+                const selected = (food.intake_ratio ?? 1) === option.value;
+                return <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={`${displayFoodName(food.display_name)} ${option.label}`}
+                  accessibilityState={{ checked: selected, disabled: savingIntake }} disabled={savingIntake}
+                  onPress={() => { if (!selected && food.id) void changeIntake(food.id, option.value); }}
+                  style={s.portionOption}>
+                  {({ pressed }) => <View style={[s.portionChip, {
+                    borderColor: selected ? orea.action : orea.control,
+                    backgroundColor: pressed ? colors.pressed : selected ? orea.surfaceRaised : colors.surface,
+                  }]}>
+                    <Text style={[s.portionLabel, { color: selected ? orea.action : colors.ink }]}>{option.label}</Text>
+                  </View>}
+                </Pressable>;
+              })}
+            </View> : null}
           </View>)}</View> : !unestimated.length && !failed ? <Text style={body}>{missing ? '记录不可用' : '食物线索尚未生成'}</Text> : null}
           {unestimated.length ? <View style={s.foodList}>{unestimated.map(food => <View key={food.portion.group}
             style={s.food}>
@@ -335,11 +369,11 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             <Text style={note}>只识别所选照片。确认后按勾选局部更新，其他照片不会重新识别。</Text>
             {replacement.foods ? <>
               <Text style={body}>将移除的旧食物</Text>
-              {replacement.oldFoods.map(food => <Pressable key={food.id} accessibilityRole="checkbox" accessibilityLabel={`移除${displayFoodName(food.display_name)}，${food.kcal_est} kcal`}
+              {replacement.oldFoods.map(food => <Pressable key={food.id} accessibilityRole="checkbox" accessibilityLabel={`移除${displayFoodName(food.display_name)}，${Math.round(food.kcal_est * (food.intake_ratio ?? 1))} kcal`}
                 accessibilityState={{ checked: replacementSelection.removedFoodIds.includes(food.id), disabled: busy }} disabled={busy}
                 onPress={() => setReplacementSelection({ ...replacementSelection, removedFoodIds: replacementSelection.removedFoodIds.includes(food.id) ? replacementSelection.removedFoodIds.filter(id => id !== food.id) : [...replacementSelection.removedFoodIds, food.id] })}
                 style={[s.menuRow, { borderColor: colors.rule }]}>
-                <Icon name={replacementSelection.removedFoodIds.includes(food.id) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{displayFoodName(food.display_name)} · {food.kcal_est} kcal</Text>
+                <Icon name={replacementSelection.removedFoodIds.includes(food.id) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{displayFoodName(food.display_name)} · {Math.round(food.kcal_est * (food.intake_ratio ?? 1))} kcal</Text>
               </Pressable>)}
               <Text style={body}>将加入的新食物</Text>
               {replacement.foods.map((food, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityLabel={`加入${displayFoodName(food.display_name)}，${food.kcal} kcal`}
@@ -348,7 +382,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
                 style={[s.menuRow, { borderColor: colors.rule }]}>
                 <Icon name={replacementSelection.selectedIndices.includes(index) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{displayFoodName(food.display_name)} · {food.kcal} kcal</Text>
               </Pressable>)}
-              <Text accessibilityLiveRegion="polite" style={note}>确认后 {replacementSelection.selectedIndices.length ? replacement.oldFoods.length - replacementSelection.removedFoodIds.length + replacementSelection.selectedIndices.length : replacement.oldFoods.length} 项食物；热量变化 {replacementSelection.selectedIndices.length ? Math.round(replacement.foods.reduce((n, f, i) => n + (replacementSelection.selectedIndices.includes(i) ? f.kcal ?? 0 : 0), 0) - replacement.oldFoods.reduce((n, f) => n + (replacementSelection.removedFoodIds.includes(f.id) ? f.kcal_est : 0), 0)) : 0} kcal</Text>
+              <Text accessibilityLiveRegion="polite" style={note}>确认后 {replacementSelection.selectedIndices.length ? replacement.oldFoods.length - replacementSelection.removedFoodIds.length + replacementSelection.selectedIndices.length : replacement.oldFoods.length} 项食物；热量变化 {replacementSelection.selectedIndices.length ? Math.round(replacement.foods.reduce((n, f, i) => n + (replacementSelection.selectedIndices.includes(i) ? f.kcal ?? 0 : 0), 0) - replacement.oldFoods.reduce((n, f) => n + (replacementSelection.removedFoodIds.includes(f.id) ? f.kcal_est * (f.intake_ratio ?? 1) : 0), 0)) : 0} kcal</Text>
             </> : null}
             {replacement.error ? <Text style={note}>纠正识别失败，沿用原结果。{replacement.error}</Text> : null}
             {replacement.foods?.length ? <PillButton label="确认纠正" variant="primary" busy={busy} onPress={() => { if (!replacementSelection.selectedIndices.length) setConfirm('photoOnly'); else void resolveReplacement(true); }} />
@@ -533,6 +567,11 @@ const s = StyleSheet.create({
   status: { gap: 10, paddingTop: 2 }, statusLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 },
   statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 }, statusDot: { width: 6, height: 6, borderRadius: 3 },
   mealName: { fontSize: 21, lineHeight: 30, fontWeight: '700', marginTop: 2 }, energyLabel: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 2 },
+  portionRow: { paddingVertical: 10, gap: 2 },
+  portionGroup: { flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', gap: 6 },
+  portionOption: { minWidth: 54, minHeight: 48, justifyContent: 'center' },
+  portionChip: { minHeight: 32, borderRadius: 8, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4, justifyContent: 'center' },
+  portionLabel: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
   energyValue: { flexDirection: 'row', alignItems: 'baseline', gap: 7, flexWrap: 'wrap' }, value: { fontSize: 43, lineHeight: 54, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.5 }, unit: { fontSize: 19.35, fontWeight: '600' }, unknown: { fontSize: 28, lineHeight: 38, fontWeight: '700' },
   nutrients: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: orea.border, paddingTop: 18, gap: 10 }, nutrient: { flex: 1, gap: 6 }, nutrientDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: orea.border, paddingLeft: 12 },
   nutrientLabel: { flexDirection: 'row', gap: 5, alignItems: 'center' }, nutrientDot: { width: 7, height: 7, borderRadius: 4 }, nutrientValue: { fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'] }, nutrientUnit: { fontSize: 10.35, fontWeight: '600', fontFamily: 'System', letterSpacing: 0 },

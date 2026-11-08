@@ -36,7 +36,7 @@ test('multi-photo correction sends only the selected photo and its hint; duplica
     await db.runAsync('UPDATE meals SET user_description=? WHERE id=?', ['旧整餐说明不应发送', mealId]);
     const base = await revision(); const before = await loadFoodAttribution(db, mealId, base);
     const kept = before.foods.find(f => before.origins[f.id]!.sourcePhotoId === photos[1]!.id)!;
-    await db.runAsync('UPDATE food_items SET kcal_low=111,kcal_high=999,source_ref=?,uncertainty_notes=? WHERE id=?', ['custom-source', '["keep"]', kept.id]);
+    await db.runAsync('UPDATE food_items SET kcal_low=111,kcal_high=999,intake_ratio=0.5,source_ref=?,uncertainty_notes=? WHERE id=?', ['custom-source', '["keep"]', kept.id]);
     const oldRow = (await db.getFirstAsync<Record<string, unknown>>('SELECT * FROM food_items WHERE id=?', [kept.id]))!;
     const prepared: string[] = []; env.deps.prepareImage = async uri => { prepared.push(uri); return { base64: 'TkVX', width: 1, height: 1 }; };
     const jobId = await correct(photos[0]!.id, '本次纠正说明');
@@ -49,7 +49,7 @@ test('multi-photo correction sends only the selected photo and its hint; duplica
     await resolveMealReplacement(env.deps, mealId, jobId, true);
     assert.equal(await revision(), base + 1); await resolveMealReplacement(env.deps, mealId, jobId, true); assert.equal(await revision(), base + 1);
     const copied = (await db.getFirstAsync<Record<string, unknown>>('SELECT * FROM food_items WHERE id=?', [`${jobId}:copy:${kept.id}`]))!;
-    for (const k of ['display_name', 'kcal_est', 'kcal_low', 'kcal_high', 'protein_g', 'fat_g', 'carbs_g', 'source_kind', 'source_ref', 'source_version', 'uncertainty_notes', 'source_photo_id', 'source_job_id', 'candidate_index']) assert.equal(copied[k], oldRow[k], k);
+    for (const k of ['display_name', 'intake_ratio', 'kcal_est', 'kcal_low', 'kcal_high', 'protein_g', 'fat_g', 'carbs_g', 'source_kind', 'source_ref', 'source_version', 'uncertainty_notes', 'source_photo_id', 'source_job_id', 'candidate_index']) assert.equal(copied[k], oldRow[k], k);
     const current = await loadFoodAttribution(db, mealId, base + 1); assert.equal(current.foods.length, 2);
     assert.equal(current.origins[copied.id as string]!.sourcePhotoId, photos[1]!.id);
     const meal = await db.getFirstAsync<{ meal_type: string; statistics_date: string; user_description: string }>('SELECT meal_type,statistics_date,user_description FROM meals WHERE id=?', [mealId]);

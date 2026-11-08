@@ -1,5 +1,5 @@
 export type FoodOrigin = { sourcePhotoId: string; sourceJobId: string; candidateIndex: number };
-export type AttributionFood = { id: string; meal_revision: number; display_name: string; kcal_est: number; protein_g: number; fat_g: number; carbs_g: number; source_photo_id: string | null; source_job_id: string | null; candidate_index: number | null };
+export type AttributionFood = { id: string; meal_revision: number; display_name: string; kcal_est: number; intake_ratio?: number; protein_g: number; fat_g: number; carbs_g: number; source_photo_id: string | null; source_job_id: string | null; candidate_index: number | null };
 export function jsonObject(json: string | null): Record<string, unknown> { // JSON extensions must survive parsing recognition fields.
   try { const value = JSON.parse(json ?? '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { return {}; }
 }

@@ -18,16 +18,17 @@ test('v5→v6 ALTER preserves legacy rows as NULL, foreign keys stay enabled; re
     raw.exec(mealSql); raw.exec(legacyFood); raw.close();
     const db = await openNodeDb(path);
     try {
-      assert.equal(await migrate(db.db), 9);
+      assert.equal(await migrate(db.db), 10);
       assert.deepEqual({ ...await db.db.getFirstAsync<Record<string, unknown>>('SELECT source_photo_id,source_job_id,candidate_index FROM food_items') }, { source_photo_id: null, source_job_id: null, candidate_index: null });
+      assert.deepEqual({ ...await db.db.getFirstAsync<{ kcal_est: number; intake_ratio: number }>('SELECT kcal_est,intake_ratio FROM food_items') }, { kcal_est: 100, intake_ratio: 1 });
       await assert.rejects(loadFoodAttribution(db.db, 'old', 1), /来源数据缺失/);
       await db.db.runAsync("UPDATE food_items SET status='deleted' WHERE id='old-food'");
       assert.equal((await db.db.getFirstAsync<{ foreign_keys: number }>('PRAGMA foreign_keys'))!.foreign_keys, 1);
     } finally { db.close(); }
     const reopened = await openNodeDb(path);
-    assert.equal(await migrate(reopened.db), 9); reopened.close();
+    assert.equal(await migrate(reopened.db), 10); reopened.close();
     const fresh = await openNodeDb(join(tmp.dir, 'fresh.sqlite'));
-    assert.equal(await migrate(fresh.db), 9); fresh.close();
+    assert.equal(await migrate(fresh.db), 10); fresh.close();
   } finally { tmp.cleanup(); }
 });
 test('source INSERT/UPDATE triggers reject incomplete, cross-meal and wrong-photo bindings; source FKs RESTRICT hard deletion', async () => {
@@ -38,7 +39,7 @@ test('source INSERT/UPDATE triggers reject incomplete, cross-meal and wrong-phot
     for (const [p, j, i] of [[null, 'j-a', 0], ['p-a', null, 0], ['p-a', 'j-a', null], ['p-b', 'j-b', 0], ['p-b', 'j-a', 0], ['p-a', 'j-a', -1], ['p-a', 'j-a', 1.5]] as const) await assert.rejects(db.runAsync(insert, ['bad', p, j, i]));
     await db.runAsync(insert, ['good', 'p-a', 'j-a', 2]);
     for (const sql of ["UPDATE food_items SET source_job_id=NULL", "UPDATE food_items SET source_photo_id='p-b'", "UPDATE food_items SET meal_id='b'", "UPDATE food_items SET candidate_index=-1"]) await assert.rejects(db.runAsync(sql));
-    await db.runAsync(`INSERT INTO food_items SELECT 'copy',meal_id,2,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index FROM food_items WHERE id='good'`);
+    await db.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index) SELECT 'copy',meal_id,2,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index FROM food_items WHERE id='good'`);
     await assert.rejects(db.runAsync("DELETE FROM ai_jobs WHERE id='j-a'"), /FOREIGN KEY/);
     await assert.rejects(db.runAsync("DELETE FROM meal_photos WHERE id='p-a'"), /FOREIGN KEY/);
     await db.runAsync("UPDATE meal_photos SET status='deleted' WHERE id='p-a'");

@@ -1,3 +1,4 @@
+import { INTAKE_PORTIONS, type IntakePortion } from '../../domain/meals/intakePortion.ts';
 import { unestimatedFoods } from '../../domain/recognition/foodRecognition.ts';
 import { recognitionFoodValues } from './recognitionFoodValues.ts';
 import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
@@ -841,5 +842,18 @@ export async function setPhotoTaskDescription(db: SqlDatabase, jobId: string, de
     const job = await tx.getFirstAsync<{ result_json: string | null }>(`SELECT result_json FROM ai_jobs WHERE id=? AND state IN ('queued','retry_wait','failed_final') AND idempotency_key LIKE 'append_photo:v1:%'`, [jobId]);
     if (!job) throw new Error('任务已变化，请刷新');
     await tx.runAsync('UPDATE ai_jobs SET result_json=?,updated_at=? WHERE id=?', [JSON.stringify({ ...jsonObject(job.result_json), task_description: description.trim() || null }), now, jobId]);
+  });
+}
+
+/** Edit only the current active row. The original estimate remains the basis of every calculation. */
+export async function setFoodIntake(db: SqlDatabase, mealId: string, foodId: string, ratio: IntakePortion, now: number): Promise<void> {
+  assertEditingAvailable();
+  if (!INTAKE_PORTIONS.some(option => option.value === ratio)) throw new Error('无效的摄入比例');
+  await db.transaction(async tx => {
+    const updated = await tx.runAsync(`UPDATE food_items SET intake_ratio=?,updated_at=?
+      WHERE id=? AND meal_id=? AND status='active' AND meal_revision=(
+        SELECT revision FROM meals WHERE id=? AND deleted_at IS NULL
+      )`, [ratio, now, foodId, mealId, mealId]);
+    if (!updated.changes) throw new Error('食物记录已更新，请刷新后再试');
   });
 }

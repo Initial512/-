@@ -73,12 +73,70 @@ test('v8 SQLite upgrades in place, retries an interrupted v9 transaction and pre
     } finally { old.close(); }
     const upgraded = await openNodeDb(path);
     try {
-      assert.equal(await migrate(upgraded.db), 9);
+      assert.equal(await migrate(upgraded.db), 10);
       assert.deepEqual(await upgraded.db.getAllAsync('PRAGMA foreign_key_check'), []);
       assert.equal((await upgraded.db.getFirstAsync<{relative_path: string}>('SELECT relative_path FROM meal_photos'))?.relative_path, 'photos/legacy.jpg');
       assert.equal((await upgraded.db.getFirstAsync<{n: number}>('SELECT count(*) n FROM ai_jobs'))?.n, 2);
       assert.equal((await upgraded.db.getFirstAsync<{remaining_requests: number}>('SELECT remaining_requests FROM job_cost_consents'))?.remaining_requests, 2);
       assert.equal(await upgraded.db.getFirstAsync("SELECT job_id FROM job_cost_consents WHERE job_id='waiting'"), null);
     } finally { upgraded.close(); }
+  } finally { temp.cleanup(); }
+});
+
+test('v9 SQLite retries an interrupted v10 upgrade and preserves food, photo, consent and request snapshots', async () => {
+  const temp = makeTempDir('intake-v9-');
+  const path = join(temp.dir, 'health_data.sqlite');
+  const tables = ['meals', 'meal_photos', 'food_items', 'ai_jobs', 'job_cost_consents', 'job_request_attempts'];
+  const capture = (db: DatabaseSync) => tables.map(table => db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
+  try {
+    const old = new DatabaseSync(path);
+    let before: ReturnType<typeof capture>;
+    try {
+      old.exec('PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);');
+      for (const migration of MIGRATIONS.filter(m => m.version <= 9)) {
+        old.exec(migration.sql);
+        old.prepare('INSERT INTO schema_migrations VALUES (?, 0)').run(migration.version);
+      }
+      old.exec(`INSERT INTO meals(id,client_op_id,captured_at_utc,local_tz_offset_min,statistics_date,status,revision,created_at,updated_at)
+        VALUES ('legacy','op',0,480,'2026-10-01','completed',1,0,0);
+        INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,capture_source,status,created_at)
+        VALUES ('photo','legacy','photos/legacy.jpg',printf('%064d',0),256,'library','local_saved',0);
+        INSERT INTO ai_jobs(id,idempotency_key,kind,meal_id,photo_id,state,prompt_version,created_at,updated_at)
+        VALUES ('saved','saved','recognize_photo','legacy','photo','completed','old',0,0),
+          ('queued','queued','recognize_photo','legacy','photo','queued','old',0,0),
+          ('uncertain','uncertain','recognize_photo','legacy','photo','queued','old',0,0);
+        INSERT INTO job_cost_consents VALUES
+          ('queued','granted',0,'new_photo','old','old',3,2,'instance'),
+          ('uncertain','delivery_uncertain',0,'new_photo','old','old',3,1,'instance');
+        INSERT INTO job_request_attempts(job_id,started_at,finished_at,outcome)
+        VALUES ('queued',1,2,'not_sent'), ('uncertain',3,4,'delivery_uncertain');
+        INSERT INTO food_items(id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,
+          source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index)
+        VALUES ('food','legacy',1,'历史菜品','active',156.25,110.5,212.25,12.5,3.25,19.75,'ai_fallback','old','old','[]',0,'photo','saved',0);`);
+      before = capture(old);
+      old.exec('BEGIN IMMEDIATE;');
+      old.exec(MIGRATIONS.find(m => m.version === 10)!.sql);
+      old.exec('INSERT INTO schema_migrations VALUES (10, 0);');
+    } finally { old.close(); }
+
+    const recovery = new DatabaseSync(path);
+    try {
+      assert.equal(recovery.prepare('SELECT MAX(version) AS v FROM schema_migrations').get()!.v, 9);
+      assert.deepEqual(capture(recovery), before);
+    } finally { recovery.close(); }
+
+    const upgraded = await openNodeDb(path);
+    try {
+      assert.equal(await migrate(upgraded.db), 10);
+      assert.equal(await migrate(upgraded.db), 10);
+      assert.deepEqual(await upgraded.db.getAllAsync('PRAGMA foreign_key_check'), []);
+    } finally { upgraded.close(); }
+    const reopened = new DatabaseSync(path);
+    try {
+      const after = capture(reopened);
+      assert.equal(after[2]![0]!.intake_ratio, 1);
+      delete after[2]![0]!.intake_ratio;
+      assert.deepEqual(after, before);
+    } finally { reopened.close(); }
   } finally { temp.cleanup(); }
 });

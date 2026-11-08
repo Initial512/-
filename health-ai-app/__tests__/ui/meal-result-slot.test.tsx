@@ -653,3 +653,16 @@ test('FOOD-2 mixed meal labels the excluded dish while keeping the counted estim
   expect(screen.getByText(/暂未计入/)).toBeTruthy();
   expect(screen.queryByText('已识别食物，营养未估算')).toBeNull();
 });
+
+test('FOOD-3 per-dish selector exposes the selected ratio and submits only the chosen row', async () => {
+  const onChangeIntake = jest.fn<NonNullable<ComponentProps<typeof MealResultScreen>['onChangeIntake']>>(async () => {});
+  await render(<Providers><MealResultScreen {...props({ onChangeIntake,
+    record: { ...record, snapshot_foods_json: JSON.stringify([
+      { id: 'rice', intake_ratio: 1, display_name: '米饭', kcal: 130 },
+      { id: 'fish', intake_ratio: 0.5, display_name: '香辣烤鱼', kcal: 400 },
+    ]) } })} /></Providers>);
+  expect(screen.getByRole('radio', { name: '米饭 1 份', checked: true })).toBeTruthy();
+  expect(screen.getByRole('radio', { name: '香辣烤鱼 ½ 份', checked: true })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: '香辣烤鱼 ¼ 份' }));
+  expect(onChangeIntake).toHaveBeenCalledWith('fish', 0.25);
+});

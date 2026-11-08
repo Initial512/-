@@ -213,6 +213,10 @@ CREATE TABLE retake_operations (
 CREATE INDEX idx_retake_recovery ON retake_operations(status, updated_at);
 `,
   },
+  {
+    version: 10,
+    sql: `ALTER TABLE food_items ADD COLUMN intake_ratio REAL NOT NULL DEFAULT 1 CHECK (intake_ratio IN (0.25, 0.5, 1));`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

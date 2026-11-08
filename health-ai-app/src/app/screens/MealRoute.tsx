@@ -53,6 +53,13 @@ export function MealRoute({ deps, route, today, nav, session, detail: mealDetail
     presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} refreshingError={dashboard.kind === 'error'}
     hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
     photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
+    onChangeIntake={async (foodId, ratio) => {
+      await editing.updateIntake({ mealId: route.mealId, foodId, ratio });
+      const { record, meal } = await editing.readRecordView(route.mealId);
+      setDetail(current => current?.mealId === route.mealId ? { ...current, record, meal } : current);
+      await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
+      bumpDetailEpoch();
+    }}
     edit={today ? {
       today, minDate: minSelectableDate(today), recordDates: homeRecordDates,
       saveDate: (selectedDate) => editing.updateDate({ mealId: route.mealId, selectedDate, minDate: minSelectableDate(computeStatisticsDate(deps.now(), deps.tzOffsetMin())),

@@ -44,7 +44,7 @@ test('旧版只存年龄：补充资料为空，不推断生日；schema v5增�
   const env=await makeEnv();try{
     await saveHealthProfile(env.deps.db,INPUT,null,NOW);const state=await loadPlanningState(env.deps.db,NOW);
     assert.equal(state.profile?.input.age,30);assert.deepEqual(state.profile?.details,emptyProfileDetails());
-    assert.deepEqual(MIGRATIONS.map(m=>m.version),[1,2,3,4,5,6,7,8,9]);assert.equal(env.calls.length,0);
+    assert.deepEqual(MIGRATIONS.map(m=>m.version),[1,2,3,4,5,6,7,8,9,10]);assert.equal(env.calls.length,0);
   }finally{env.cleanup();}
 });
 test('新补充资料与档案原子保存、跨读预填；编辑不覆盖确认目标',async()=>{
@@ -112,7 +112,7 @@ test('仅年龄档案沿用现有结构保存，生日留空、默认普通成�
     const state=await loadPlanningState(env.deps.db,NOW,{includePlanDetails:true});
     assert.equal(state.profile?.input.age,30);assert.equal(state.profile?.input.healthScope,'general');
     assert.equal(state.current,null);assert.equal(state.draft?.id,'age-only');assert.equal(env.calls.length,0);
-    assert.deepEqual(MIGRATIONS.map(m=>m.version),[1,2,3,4,5,6,7,8,9]);
+    assert.deepEqual(MIGRATIONS.map(m=>m.version),[1,2,3,4,5,6,7,8,9,10]);
   }finally{env.cleanup();}
 });
 test('年龄沿用1–120整数校验，空值可存档，非法值不被身高取整逻辑接受',()=>{

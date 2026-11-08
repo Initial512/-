@@ -153,9 +153,15 @@ export function estimateRecognizedMeal(recognition: FoodRecognition): FoodRecogn
     }
     const weight = assessWeight(food, portion);
     const nutrition = weight && nutrientEstimate(food, portion, weight.estimate);
-    if (!weight || !nutrition) {
-      exclude('uncertain', weight ? '缺少可靠的营养依据，未计入' : '无法可靠估算份量，未计入', !!weight);
+    const wholeDish = portion.scope === 'whole_dish';
+    if (!weight || !nutrition || (wholeDish && (!food.visual_evidence || weight.low >= weight.high || nutrition.kcal / weight.estimate > 6))) {
+      exclude('uncertain', wholeDish ? '缺少可信的整道菜估算依据，未计入'
+        : weight ? '缺少可靠的营养依据，未计入' : '无法可靠估算份量，未计入', !!weight && !wholeDish);
       continue;
+    }
+    if (wholeDish) {
+      portionWarning = true;
+      note('整道菜为粗略估算，可按实际摄入比例调整');
     }
     groups.add(portion.group);
     visualMatches.add(visualKey);

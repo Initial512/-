@@ -15,6 +15,7 @@ interface MealRow {
 }
 interface FoodRow {
   meal_id: string; meal_revision: number; display_name: string; status: string;
+  intake_ratio: number;
   kcal_est: number; kcal_low: number; kcal_high: number; protein_g: number; fat_g: number; carbs_g: number;
   source_kind: string; source_ref: string; source_version: string;
 }
@@ -60,7 +61,8 @@ export async function loadDashboard(db: SqlDatabase, now: number, tzOffset: numb
           || !['database', 'recipe_template', 'ai_fallback'].includes(f.source_kind)
           || !f.source_ref.trim() || !f.source_version.trim()) { incomplete = true; continue; }
         valid++;
-        sum = addNutrients(sum, n);
+        sum = addNutrients(sum, { kcal: n.kcal * f.intake_ratio, low: n.low * f.intake_ratio, high: n.high * f.intake_ratio,
+          protein: n.protein * f.intake_ratio, fat: n.fat * f.intake_ratio, carbs: n.carbs * f.intake_ratio });
         names.push(f.display_name);
       }
       if (!names.length && m.result_json) {

@@ -185,7 +185,7 @@ export function validateFoodRecognition(raw: unknown): ParseResult {
       const path = `$.food_items[${i}]`;
       const candidate = rawItem as Partial<FoodItemCandidate> | null;
       const portion = candidate?.portion === undefined ? undefined : portionEvidence(candidate.portion, `${path}.portion`);
-      if (portion && portion.scope !== 'meal') {
+      if (portion && portion.scope !== 'meal' && portion.scope !== 'whole_dish') {
         const fields = candidate as Partial<ExcludedFood>;
         excludedItems.push({
           display_name: str(fields.display_name, `${path}.display_name`, false),

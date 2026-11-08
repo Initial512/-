@@ -71,8 +71,8 @@ export async function resolveReplace(db: SqlDatabase, mealId: string, jobId: str
     const removed = validateAttributionSelection({ selectedIndices: indices, removedFoodIds: requestedRemoved, confirmPhotoOnly: selection?.confirmPhotoOnly });
     for (const f of foods.filter(f => !removed.includes(f.id))) {
       const id = `${jobId}:copy:${f.id}`;
-      await tx.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index)
-        SELECT ?,meal_id,?,display_name,'active',kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,?,source_photo_id,source_job_id,candidate_index FROM food_items WHERE id=?`, [id, next, now, f.id]);
+      await tx.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index,intake_ratio)
+        SELECT ?,meal_id,?,display_name,'active',kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,?,source_photo_id,source_job_id,candidate_index,intake_ratio FROM food_items WHERE id=?`, [id, next, now, f.id]);
     }
     await tx.runAsync("UPDATE food_items SET status='deleted',updated_at=? WHERE meal_id=? AND meal_revision=? AND status='active'", [now, mealId, review.baseRevision]);
     for (const i of indices) {

@@ -1,6 +1,6 @@
 export const PORTION_KINDS = ['dumpling', 'bun', 'egg', 'sushi', 'staple', 'mixed', 'sauce', 'other'] as const;
 export const PORTION_SIZES = ['small', 'medium', 'large', 'unknown'] as const;
-export const PORTION_SCOPES = ['meal', 'background', 'shared', 'uncertain', 'duplicate'] as const;
+export const PORTION_SCOPES = ['meal', 'whole_dish', 'background', 'shared', 'uncertain', 'duplicate'] as const;
 
 export interface PortionEvidence {
   /** ID for one physical serving within this image, independent of color or name. */

@@ -236,7 +236,7 @@ test('计划：不改写既有餐食、食品快照、任务、照片和安全�
   const { db } = env.deps; await env.deps.keys.save(TEST_KEY);
   await createMealWithPhotoAndJob(db, { clientOpId: 'o', mealId: 'm', photoId: 'p', jobId: 'j', relativePath: 'photos/p.jpg', sha256: 'a'.repeat(64), byteSize: 10,
     width: 10, height: 10, captureSource: 'camera', capturedAtUtc: NOW, tzOffsetMin: 480, statisticsDate: '2026-10-27', promptVersion: 'test', now: NOW });
-  await db.runAsync("INSERT INTO food_items VALUES('f','m',1,'测试','active',100,80,120,5,3,10,'database','test','v1','合成',0,'p','j',0)");
+  await db.runAsync("INSERT INTO food_items VALUES('f','m',1,'测试','active',100,80,120,5,3,10,'database','test','v1','合成',0,'p','j',0,1)");
   const snapshot = async () => Promise.all(['meals', 'food_items', 'meal_photos', 'ai_jobs'].map((table) => db.getAllAsync(`SELECT * FROM ${table}`)));
   const before = await snapshot(); await confirmed(env);
   assert.deepEqual(await snapshot(), before); assert.equal(await env.deps.keys.load(), TEST_KEY);
@@ -251,7 +251,7 @@ test('迁移：真实 SQLite v2→v6 保留原计划/餐食，幂等，无虚构
         VALUES('m','o',0,480,'2026-10-26',NULL,'queued',1,0,0,NULL);`); raw.close();
     const upgraded = await openNodeDb(path);
     try {
-      assert.equal(await migrate(upgraded.db), 9); assert.equal(await migrate(upgraded.db), 9);
+      assert.equal(await migrate(upgraded.db), 10); assert.equal(await migrate(upgraded.db), 10);
       assert.equal((await upgraded.db.getFirstAsync<{ n: number }>('SELECT count(*) n FROM health_profiles'))?.n, 0);
       assert.equal((await upgraded.db.getFirstAsync<{ n: number }>('SELECT count(*) n FROM nutrition_plans'))?.n, 1);
       assert.equal((await upgraded.db.getFirstAsync<{ id: string }>('SELECT id FROM meals'))?.id, 'm');
