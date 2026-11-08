@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { planIntakeCarryover } from '../src/domain/meals/intakeCarryover.ts';
 import { queueMealCorrection, setFoodIntake, findMealRecord, authorizeJobs } from '../src/infrastructure/persistence/mealRepository.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
-import { resolveAppend, listMealPhotos } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
+import { listMealPhotos } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
 import { resolveMealReplacement } from '../src/application/replaceMealPhoto.ts';
 import { pendingReplace } from '../src/infrastructure/persistence/replacePhotoRepository.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';

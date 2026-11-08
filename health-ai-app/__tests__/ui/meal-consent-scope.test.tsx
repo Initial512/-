@@ -66,13 +66,12 @@ async function addPhotoTo(id: string) {
 }
 const appendJobs = (id: string) => env.deps.db.getAllAsync<{ id: string }>("SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE 'append_photo:v1:%'", [id]);
 
-test('加照片：拍完直接保存并只授权这一张的识别，不弹确认框，也不碰别的餐', async () => {
+test('加照片：拍完直接保存但不授权识别，等待用户在识别页确认费用，也不碰别的餐', async () => {
   await addPhotoTo(mealA);
   await waitFor(async () => expect(await appendJobs(mealA)).toHaveLength(1));
-  const [job] = await appendJobs(mealA);
-  await waitFor(async () => expect(await consents()).toEqual([{ job_id: job!.id, state: 'granted' }]));
+  expect(await consents()).toEqual([]);
   expect('appendConsentJob' in detail()).toBe(false);
-  expect(jest.mocked(runPendingJobs)).toHaveBeenCalled();
+  expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
   expect(await appendJobs(mealB)).toHaveLength(0);
   expect(env.calls).toHaveLength(0);
 });
