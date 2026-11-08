@@ -1,3 +1,4 @@
+import { estimateRecognizedMeal } from '../domain/recognition/portionValidation.ts';
 import { isMaintenanceActive, withLocalActivity } from '../infrastructure/maintenanceLock.ts';
 /**
  * 识别任务调度器：在 App 启动 / 回到前台 / 网络恢复 / 手动触发时运行。
@@ -280,7 +281,8 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
     });
   }
 
-  if (parsed.value.food_items.some((food) => food.kcal === null || food.protein_g === null || food.fat_g === null || food.carbs_g === null)) {
+  const recognition = estimateRecognizedMeal(parsed.value);
+  if (recognition.food_items.some((food) => food.kcal === null || food.protein_g === null || food.fat_g === null || food.carbs_g === null)) {
     return fail(deps, job, 'response_parse', '识别结果缺少每项食物的营养估算', {
       httpStatus: res.httpStatus, latencyMs: res.latencyMs,
       rawContentExcerpt: truncate(redactSecrets(res.content, [apiKey]), 2000),
@@ -289,7 +291,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
       totalTokens: res.usage?.totalTokens ?? null,
     });
   }
-  if ((job.userDescription || job.isAppend) && (parsed.value.unreliable_image || parsed.value.food_items.length === 0)) {
+  if ((job.userDescription || job.isAppend) && (recognition.unreliable_image || recognition.food_items.length === 0)) {
     return fail(deps, job, 'response_parse', job.isAppend ? '照片已加入，更新失败，沿用上次结果' : '补充线索下没有得到可靠的食物营养结果，已保留原识别', {
       httpStatus: res.httpStatus, latencyMs: res.latencyMs,
       rawContentExcerpt: truncate(redactSecrets(res.content, [apiKey]), 2000),
@@ -309,7 +311,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
     completionTokens: res.usage?.completionTokens ?? null,
     totalTokens: res.usage?.totalTokens ?? null,
     latencyMs: res.latencyMs,
-    resultJson: JSON.stringify(parsed.value),
+    resultJson: JSON.stringify(recognition),
   });
   if (outcome === 'discarded') {
     logger.warn('job.late_result_discarded', { jobId: job.jobId });

@@ -1,3 +1,4 @@
+import { recognitionFoodValues } from './recognitionFoodValues.ts';
 import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { attributionPolicy, validateAttributionSelection, jsonObject, objectField } from '../../domain/meals/foodAttribution.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
@@ -77,8 +78,8 @@ export async function resolveReplace(db: SqlDatabase, mealId: string, jobId: str
     for (const i of indices) {
       const f = parsed.value.food_items[i]!;
       await tx.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index)
-        VALUES (?,?,?,?,'active',?,?,?,?,?,?,'ai_fallback',?,?,?,?,?,?,?)`,
-      [`${jobId}:${i}`, mealId, next, f.display_name, f.kcal!, f.kcal!, f.kcal!, f.protein_g!, f.fat_g!, f.carbs_g!, `deepseek:${jobId}`, row.prompt_version, JSON.stringify(parsed.value.uncertainty_notes), now, row.photo_id, jobId, i]);
+        VALUES (?,?,?,?,'active',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [`${jobId}:${i}`, mealId, next, f.display_name, ...recognitionFoodValues(f, `deepseek:${jobId}`, row.prompt_version, parsed.value.uncertainty_notes), now, row.photo_id, jobId, i]);
     }
     await tx.runAsync("UPDATE meals SET revision=?,status='completed',updated_at=? WHERE id=?", [next, now, mealId]);
     await tx.runAsync('UPDATE ai_jobs SET result_json=?,updated_at=? WHERE id=?', [JSON.stringify({ ...JSON.parse(row.result_json), replace_review: { ...review, status: 'accepted', selectedIndices: indices, removedFoodIds: removed } }), now, jobId]);

@@ -13,7 +13,7 @@
 import type { ErrorClass } from '../domain/jobs/jobPolicy.ts';
 import { callDeepSeekChat } from '../infrastructure/deepseek/client.ts';
 import { KEY_TEST_IMAGE_BASE64 } from '../infrastructure/deepseek/keyTestImage.ts';
-import { buildVisionRequestBody } from '../infrastructure/deepseek/visionRequest.ts';
+import { buildKeyVerificationRequestBody } from '../infrastructure/deepseek/visionRequest.ts';
 import { logger, registerCandidateSecretForRedaction } from '../infrastructure/logging/logger.ts';
 import { countPendingRecognition, countResumableAuthorizedJobs, getKeyPauseReason, setKeyPauseReason, type KeyPauseReason, type ResumableAuthorizedJobs } from '../infrastructure/persistence/mealRepository.ts';
 import { validateApiKeyFormat } from '../infrastructure/secrets/apiKeyStore.ts';
@@ -74,7 +74,7 @@ export async function testDeepSeekKey(deps: AppDeps, apiKey: string, signal?: Ab
   if (!(await deps.isOnline())) return { ok: false, errorClass: 'network' };
   logger.info('key.test_request');
   const res = await callDeepSeekChat({
-    apiKey, body: buildVisionRequestBody({ base64Jpeg: KEY_TEST_IMAGE_BASE64, jsonMode: false }),
+    apiKey, body: buildKeyVerificationRequestBody(KEY_TEST_IMAGE_BASE64),
     fetchImpl: deps.fetchImpl, timeoutMs: KEY_TEST_TIMEOUT_MS, signal, now: deps.now,
   });
   if (!res.ok) { logger.warn('key.test_failed', { errorClass: res.errorClass, httpStatus: res.httpStatus }); return { ok: false, errorClass: res.errorClass, ...(res.transportBlocked ? { reason: res.message } : {}) }; }

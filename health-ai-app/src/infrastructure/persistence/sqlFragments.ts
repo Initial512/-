@@ -21,6 +21,9 @@ export function activeResultJson(mealAlias: string): string {
 
 /** 当前 revision 的有效食物名称 + 热量，供记录行显示用。 */
 export function snapshotFoodsJson(mealAlias: string): string {
-  return `(SELECT json_group_array(json_object('display_name',f.display_name,'kcal',f.kcal_est)) FROM food_items f
+  return `(SELECT json_group_array(json_object('display_name',f.display_name,'kcal',f.kcal_est,
+                'estimated_portion_g', CASE WHEN f.candidate_index >= 0 AND json_valid(j.result_json)
+                  THEN json_extract(j.result_json, '$.food_items[' || f.candidate_index || '].estimated_portion_g') END))
+              FROM food_items f LEFT JOIN ai_jobs j ON j.id=f.source_job_id
               WHERE f.meal_id=${mealAlias}.id AND f.meal_revision=${mealAlias}.revision AND f.status='active')`;
 }

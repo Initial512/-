@@ -1,3 +1,4 @@
+import { recognitionFoodValues } from './recognitionFoodValues.ts';
 import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
@@ -442,10 +443,9 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
         await txn.runAsync(
           `INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,
             protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index)
-           VALUES (?,?,?,?,'active',?,?,?,?,?,?, 'ai_fallback',?,?,?,?,?,?,?)`,
+           VALUES (?,?,?,?,'active',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           [`${i.jobId}:${index}`, row.meal_id, nextRevision, food.display_name,
-            food.kcal!, food.kcal!, food.kcal!, food.protein_g!, food.fat_g!, food.carbs_g!,
-            `deepseek:${i.model ?? 'vision'}`, row.prompt_version, JSON.stringify(recognition.value.uncertainty_notes), i.now, originJob!.photo_id, i.jobId, index]);
+            ...recognitionFoodValues(food, `deepseek:${i.model ?? 'vision'}`, row.prompt_version, recognition.value.uncertainty_notes), i.now, originJob!.photo_id, i.jobId, index]);
       }
     }
     await txn.runAsync(`UPDATE meals SET status = 'completed', revision = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`,

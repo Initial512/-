@@ -1,0 +1,207 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { submitPhoto } from '../src/application/submitPhoto.ts';
+import { estimateRecognizedMeal } from '../src/domain/recognition/portionValidation.ts';
+import type { PortionEvidence } from '../src/domain/recognition/portionEvidence.ts';
+import { parseFoodRecognition } from '../src/infrastructure/deepseek/foodRecognition.ts';
+import { findMealRecord, queueMealCorrection } from '../src/infrastructure/persistence/mealRepository.ts';
+import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
+import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
+import { makeEnv, okCompletion, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
+
+const meal = (food_items: unknown[]) => ({
+  food_items, shared_plate_or_portion_ambiguous: false, unreliable_image: false, uncertainty_notes: [],
+});
+
+function evidence(overrides: Partial<PortionEvidence> = {}): PortionEvidence {
+  return { group: 'plate-a', region: '近处主盘', scope: 'meal', kind: 'dumpling', size: 'medium',
+    basis: '按近处餐叉和盘中可见轮廓估算', ...overrides };
+}
+
+function candidate(name: string, grams: number, kcal: number, portion: PortionEvidence, preparation = '水煮') {
+  return { display_name: name, visual_evidence: '近处餐叉旁可见数个褶皱轮廓', preparation,
+    estimated_portion_g: grams, portion_lower_g: grams * 0.8, portion_upper_g: grams * 1.2,
+    kcal, protein_g: kcal / 20, fat_g: kcal / 30, carbs_g: kcal / 8,
+    possible_hidden_ingredients: [], needs_user_confirmation: false, portion };
+}
+
+function estimate(...foods: unknown[]) {
+  const parsed = parseFoodRecognition(JSON.stringify(meal(foods)));
+  if (!parsed.ok) assert.fail(parsed.reason);
+  return estimateRecognizedMeal(parsed.value);
+}
+
+async function recognize(foods: unknown[]) {
+  const env = await makeEnv();
+  try {
+    await env.deps.keys.save(TEST_KEY);
+    await env.deps.keys.markVerified(env.clock.t);
+    env.setResponder(async () => okCompletion(JSON.stringify(meal(foods))));
+    const photo = await writeFakePhoto(env.srcDir, 'synthetic.jpg');
+    const { mealId } = await submitPhoto(env.deps, { clientOpId: 'portion-fixture', sourceUri: photo,
+      captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null, recognizeWithConsent: true });
+    assert.equal((await runPendingJobs(env.deps)).completed, 1);
+    assert.equal(env.calls.length, 1);
+    const record = (await findMealRecord(env.deps.db, mealId))!;
+    const dashboard = await loadDashboard(env.deps.db, env.clock.t, 480);
+    const rows = await env.deps.db.getAllAsync<{ source_kind: string; source_ref: string; display_name: string }>(
+      "SELECT source_kind, source_ref, display_name FROM food_items WHERE status = 'active' ORDER BY candidate_index");
+    return { record, dashboard, rows };
+  } finally {
+    env.cleanup();
+  }
+}
+
+test('FOOD-1 用户 A 形态回归：合成响应通过任务、SQLite、详情快照和日汇总只计一次', async () => {
+  // Reported observations: approximately 15 dumplings, mixed colors, sauce and background candidates, about 1390 kcal.
+  // The row-level numbers, overlapping coverage and unit-weight evidence below are invented for this replay.
+  const portions = [
+    candidate('白绿水饺', 600, 960, evidence({ count: [14, 16], unit_g: [20, 24] })),
+    candidate('绿色水饺', 175, 300, evidence({ count: [5, 6], unit_g: [20, 24] })),
+    candidate('蘸料', 30, 35, evidence({ group: 'sauce', kind: 'sauce', scope: 'uncertain' })),
+    candidate('背景盘水饺', 80, 95, evidence({ group: 'background', region: '后桌', scope: 'background' })),
+  ];
+  const oldShape = portions.map(({ portion: _portion, ...food }) => food);
+  const legacy = await recognize(oldShape);
+  assert.equal(legacy.rows.length, 4);
+  assert.equal(legacy.dashboard.total?.kcal, 1390);
+
+  const updated = await recognize(portions);
+  const snapshot = JSON.parse(updated.record.result_json!);
+  assert.equal(updated.rows.length, 1);
+  assert.equal(updated.rows[0]?.source_kind, 'ai_fallback');
+  assert.equal(snapshot.food_items[0].estimated_portion_g, 330);
+  assert.equal(snapshot.food_items[0].portion_lower_g, 280);
+  assert.equal(snapshot.food_items[0].portion_upper_g, 384);
+  assert.equal(snapshot.excluded_items.length, 3);
+  assert.equal(snapshot.portion_warning, true);
+  assert.deepEqual(JSON.parse(updated.record.snapshot_foods_json!), [
+    { display_name: '白绿水饺', estimated_portion_g: 330, kcal: 528 },
+  ]);
+  assert.equal(updated.dashboard.meals[0]?.nutrition?.kcal, 528);
+  assert.equal(updated.dashboard.total?.kcal, 528);
+  assert.ok(Math.abs(updated.dashboard.total!.protein - 26.4) < 1e-8);
+  assert.ok(Math.abs(updated.dashboard.total!.fat - 17.6) < 1e-8);
+  assert.ok(Math.abs(updated.dashboard.total!.carbs - 66) < 1e-8);
+});
+
+test('同组子项在前时仍使用完整餐盘，另一个区域的同名食物独立计入', () => {
+  const result = estimate(
+    candidate('绿色水饺', 105, 180, evidence({ count: [5, 6] })),
+    candidate('水饺', 320, 600, evidence({ count: [13, 16] })),
+    candidate('水饺', 125, 225, evidence({ group: 'second', region: '近处小碟', count: [5, 6] })),
+  );
+  assert.deepEqual(result.food_items.map(f => f.estimated_portion_g), [320, 125]);
+  assert.equal(result.excluded_items?.[0]?.portion.scope, 'duplicate');
+});
+
+test('不同组但精确指向同一区域与视觉线索时去重', () => {
+  const result = estimate(candidate('水饺', 180, 300, evidence({ count: [8, 9] })),
+    candidate('白色饺子', 180, 300, evidence({ count: [8, 9], group: 'extra' })));
+  assert.equal(result.food_items.length, 1);
+});
+
+test('单件重量支持大型煎饺 600 g 时保留，异常偏低和单件单位冲突时重估', () => {
+  const result = estimate(
+    candidate('煎饺', 600, 1100, evidence({ size: 'large', count: [13, 15], unit_g: [38, 45] }), '煎'),
+    candidate('水饺', 45, 80, evidence({ region: '小碟', group: 'second', count: [10, 12], unit_g: [20, 24] })),
+    candidate('水饺', 860, 1400, evidence({ region: '白碟', group: 'third', count: [9, 11], unit_g: [90, 95] })),
+  );
+  assert.deepEqual(result.food_items.map(f => f.estimated_portion_g), [600, 242, 235]);
+  assert.deepEqual(result.food_items.map(f => f.preparation), ['煎', '水煮', '水煮']);
+});
+
+test('白饭和全熟蛋按可食克重用本地参考，清炒菜保留 AI 来源', async () => {
+  const rice = candidate('白米饭', 180, 350, evidence({ kind: 'staple' }), '蒸');
+  const egg = candidate('水煮鸡蛋', 49, 120, evidence({ group: 'egg', region: '左格', kind: 'egg', count: [1, 1] }));
+  const greens = candidate('清炒芥兰', 110, 90, evidence({ group: 'greens', region: '右格', kind: 'mixed' }), '炒');
+  const { rows, dashboard } = await recognize([rice, egg, greens]);
+  assert.deepEqual(rows.map(f => f.source_kind), ['database', 'database', 'ai_fallback']);
+  assert.deepEqual(rows.slice(0, 2).map(f => f.source_ref), ['usda-fdc:169757', 'usda-fdc:173424']);
+  assert.ok(Math.abs(dashboard.total!.kcal - (234 + 75.95 + 90)) < 1e-8);
+});
+
+test('共享拼桌、遮挡盖饭和用量不明的蘸料允许只返回识别证据', () => {
+  const result = estimate(
+    { display_name: '盖饭', portion: evidence({ kind: 'mixed', scope: 'uncertain', size: 'unknown' }) },
+    { display_name: '桌中鲈鱼', portion: evidence({ kind: 'mixed', scope: 'shared' }) },
+    { display_name: '辣油', portion: evidence({ kind: 'sauce', scope: 'uncertain' }) },
+    { display_name: '远处甜品', portion: evidence({ kind: 'other', scope: 'background' }) },
+  );
+  assert.equal(result.food_items.length, 0);
+  assert.equal(result.excluded_items?.length, 4);
+  assert.equal(result.portion_warning, true);
+});
+
+test('没有可信重量或营养依据时保留排除记录，有依据的少量蘸料保留区间', () => {
+  const result = estimate(
+    candidate('寿司', 960, 1200, evidence({ kind: 'sushi', size: 'unknown', count: [3, 5] })),
+    { ...candidate('芋头扣肉', 130, 200, evidence({ group: 'pork', kind: 'mixed' })),
+      kcal: null, protein_g: null, fat_g: null, carbs_g: null },
+    candidate('蘸汁', 8, 10, evidence({ group: 'dip', kind: 'sauce', basis: '盘边有少量沾汁' })),
+  );
+  assert.deepEqual(result.food_items.map(f => f.display_name), ['蘸汁']);
+  assert.ok(result.food_items[0]!.portion_upper_g > result.food_items[0]!.portion_lower_g);
+  assert.equal(result.excluded_items?.length, 2);
+});
+
+test('有宏量依据时校正不一致的 AI 热量，混合菜不会冒用参考条目', () => {
+  const result = estimate({
+    ...candidate('酱油炒饭', 180, 500, evidence({ kind: 'staple' }), '炒'),
+    nutrition_reference: 'plain_rice', protein_g: 7, fat_g: 8, carbs_g: 35,
+  });
+  assert.equal(result.food_items[0]?.kcal, 240);
+  assert.equal(result.food_items[0]?.nutrition_reference, undefined);
+  assert.equal(result.portion_warning, true);
+});
+
+test('结构化数量拒绝非整数或倒序范围，未知数量可以省略', () => {
+  for (const count of [[3.5, 6], [6, 3]] as [number, number][]) {
+    const input = candidate('包子', 130, 200, evidence({ kind: 'bun', count }));
+    assert.equal(parseFoodRecognition(JSON.stringify(meal([input]))).ok, false);
+  }
+  const result = estimate(candidate('包子', 130, 200, evidence({ kind: 'bun', size: 'unknown' })));
+  assert.equal(result.food_items[0]?.portion?.count, undefined);
+  assert.equal(result.portion_warning, true);
+});
+
+test('只有无法归属的食物时保存识别证据，餐食热量仍为未知且不重试', async () => {
+  const { record, dashboard, rows } = await recognize([
+    { display_name: '桌中炖菜', portion: evidence({ kind: 'mixed', scope: 'shared' }) },
+  ]);
+  assert.equal(rows.length, 0);
+  assert.equal(dashboard.total, null);
+  assert.equal(dashboard.incompleteCount, 1);
+  const result = JSON.parse(record.result_json!);
+  assert.equal(result.portion_warning, true);
+  assert.equal(result.excluded_items[0].display_name, '桌中炖菜');
+});
+
+test('自愿补充说明后替换旧快照并用新份量重算，保留旧识别供追踪', async () => {
+  const env = await makeEnv();
+  try {
+    await env.deps.keys.save(TEST_KEY);
+    await env.deps.keys.markVerified(env.clock.t);
+    const photo = await writeFakePhoto(env.srcDir, 'correction.jpg');
+    const { mealId } = await submitPhoto(env.deps, { clientOpId: 'portion-correction', sourceUri: photo,
+      captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null, recognizeWithConsent: true });
+    assert.equal((await runPendingJobs(env.deps)).completed, 1);
+    assert.equal((await loadDashboard(env.deps.db, env.clock.t, 480)).total?.kcal, 195);
+
+    env.clock.t += 1;
+    await queueMealCorrection(env.deps.db, { mealId, jobId: 'portion-corrected', description: '白煮蛋',
+      promptVersion: PROMPT_VERSION, now: env.clock.t, keyInstanceId: (await env.deps.keys.verifiedInstance())! });
+    env.setResponder(async () => okCompletion(JSON.stringify(meal([
+      candidate('白煮蛋', 200, 310, evidence({ kind: 'egg', count: [2, 2], unit_g: [45, 55] })),
+    ]))));
+    assert.equal((await runPendingJobs(env.deps)).completed, 1);
+    assert.equal(env.calls.length, 2);
+    assert.equal((await loadDashboard(env.deps.db, env.clock.t, 480)).total?.kcal, 155);
+    const snapshots = await env.deps.db.getAllAsync<{ status: string; kcal_est: number }>(
+      'SELECT status, kcal_est FROM food_items ORDER BY meal_revision');
+    assert.deepEqual(snapshots.map(row => [row.status, row.kcal_est]), [['deleted', 195], ['active', 155]]);
+  } finally {
+    env.cleanup();
+  }
+});

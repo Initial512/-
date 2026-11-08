@@ -100,10 +100,10 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const recognition = useMemo(() => (resultJson ? recognitionFromRow({ result_json: resultJson } as NonNullable<typeof record>) : null), [resultJson]);
   // The active revision is authoritative; accepted append jobs retain their own single-photo candidates.
   const snapshotJson = record?.snapshot_foods_json;
-  const snapshotFoods = useMemo<{ display_name: string; kcal: number; estimated_portion_g?: number }[]>(() => {
+  const snapshotFoods = useMemo<{ display_name: string; kcal: number; estimated_portion_g?: number | null }[]>(() => {
     try { return JSON.parse(snapshotJson ?? '[]'); } catch { return []; }
   }, [snapshotJson]);
-  const displayFoods = snapshotFoods.length ? snapshotFoods.map(food => ({ ...food, estimated_portion_g: recognition?.food_items.find(f => f.display_name === food.display_name)?.estimated_portion_g })) : recognition?.food_items;
+  const displayFoods = snapshotFoods.length ? snapshotFoods : recognition?.food_items;
   const missing = !meal && !record;
   const photoUsable = !!photoUri && !photoUnavailable && selectedPhoto.available;
   const view = describeMealStatus({ status, recognition: meal?.recognition ?? summarizeRecognition(record?.result_json ? 'completed' : record?.job_state, record?.result_json),
@@ -275,6 +275,12 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           </View>)}
         </View> : null}
         {meal?.nutrition ? <Text style={note}>AI 估算，实际摄入可能随份量和做法变化。</Text> : null}
+        {recognition?.portion_warning ? <Text style={note}>
+          {recognition.excluded_items?.some(food => food.portion.scope === 'shared' || food.portion.scope === 'uncertain')
+            ? '部分食物的摄入量或归属不明，暂未计入。' : '部分食物的份量或营养依据有限，结果为粗略估算。'}
+        </Text> : null}
+        {recognition?.portion_warning && meal?.nutrition && Math.round(meal.nutrition.high) > Math.round(meal.nutrition.low)
+          ? <Text style={note}>已计入食物约 {Math.round(meal.nutrition.low)}–{Math.round(meal.nutrition.high)} kcal</Text> : null}
         <View style={s.details}>
           {missing ? null : <View accessible accessibilityLabel={`${view.photo}，${view.ai}`} style={s.statusLine}>
             <View style={[s.statusBadge, { backgroundColor: view.counted ? '#EAF8F0' : orea.surfaceRaised }]}><View style={[s.statusDot, { backgroundColor: view.counted ? orea.sage : orea.blue }]} /><Text style={[note, { fontSize: 12, color: view.counted ? '#23774B' : colors.muted }]}>{view.ai}</Text></View>
@@ -293,7 +299,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             style={[s.food, i < displayFoods.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.rule }]}>
             <View style={s.foodMain}>
               <Text style={[s.foodName, { color: colors.ink }]}>{displayFoodName(food.display_name)}</Text>
-              {food.estimated_portion_g === undefined ? null : <Text style={[s.foodMeta, { color: colors.muted }]}>约 {Math.round(food.estimated_portion_g)} g</Text>}
+              {typeof food.estimated_portion_g !== 'number' ? null : <Text style={[s.foodMeta, { color: colors.muted }]}>约 {Math.round(food.estimated_portion_g)} g</Text>}
             </View>
             {food.kcal === null ? null : <Text style={[s.foodKcal, { color: colors.ink }]}>{Math.round(food.kcal)}<Text style={[s.foodUnit, { color: colors.muted }]}> kcal</Text></Text>}
           </View>)}</View> : <Text style={body}>{missing ? '记录不可用' : '食物线索尚未生成'}</Text>}

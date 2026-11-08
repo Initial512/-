@@ -1,3 +1,5 @@
+import { PORTION_KINDS, PORTION_SCOPES, PORTION_SIZES, type PortionEvidence } from './portionEvidence.ts';
+
 /**
  * 模型输出的结构化校验（TDD §3.2）。模型输出是不可信输入：
  * 任何字段不合规都判为解析失败，不做“尽量猜”的宽松修补。
@@ -14,6 +16,8 @@ export interface FoodItemCandidate {
   preparation: string;
   possible_hidden_ingredients: string[];
   needs_user_confirmation: boolean;
+  portion?: PortionEvidence;
+  nutrition_reference?: 'plain_rice' | 'boiled_egg';
   /** v2 estimates; historical v1 rows remain readable with null nutrient values. */
   kcal: number | null;
   protein_g: number | null;
@@ -21,11 +25,18 @@ export interface FoodItemCandidate {
   carbs_g: number | null;
 }
 
+export interface ExcludedFood {
+  display_name: string;
+  portion: PortionEvidence;
+}
+
 export interface FoodRecognition {
   food_items: FoodItemCandidate[];
   shared_plate_or_portion_ambiguous: boolean;
   unreliable_image: boolean;
   uncertainty_notes: string[];
+  portion_warning?: boolean;
+  excluded_items?: ExcludedFood[];
 }
 
 export type ParseResult =
@@ -87,6 +98,36 @@ function strList(v: unknown, path: string): string[] {
   return v.map((x, i) => str(x, `${path}[${i}]`, false));
 }
 
+function choice<T extends string>(v: unknown, allowed: readonly T[], path: string): T {
+  const value = allowed.find((entry) => entry === v);
+  if (value === undefined) fail(path, '取值不受支持');
+  return value;
+}
+
+function range(v: unknown, path: string, max: number, integer = false): [number, number] | undefined {
+  if (v === undefined || v === null) return undefined;
+  if (!Array.isArray(v) || v.length !== 2) fail(path, '应为两个数字的范围');
+  const low = bounded(v[0], path, 1, max);
+  const high = bounded(v[1], path, low, max);
+  if (integer && (!Number.isInteger(low) || !Number.isInteger(high))) fail(path, '数量应为整数');
+  return [low, high];
+}
+
+function portionEvidence(raw: unknown, path: string): PortionEvidence {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail(path, '应为对象');
+  const o = raw as Record<string, unknown>;
+  return {
+    group: str(o.group, `${path}.group`, false),
+    region: str(o.region, `${path}.region`, false),
+    scope: choice(o.scope, PORTION_SCOPES, `${path}.scope`),
+    kind: choice(o.kind, PORTION_KINDS, `${path}.kind`),
+    size: choice(o.size, PORTION_SIZES, `${path}.size`),
+    count: range(o.count, `${path}.count`, 200, true),
+    unit_g: range(o.unit_g, `${path}.unit_g`, 1000),
+    basis: str(o.basis, `${path}.basis`),
+  };
+}
+
 function item(v: unknown, path: string): FoodItemCandidate {
   if (!v || typeof v !== 'object' || Array.isArray(v)) fail(path, '应为对象');
   const o = v as Record<string, unknown>;
@@ -104,6 +145,10 @@ function item(v: unknown, path: string): FoodItemCandidate {
     preparation: str(o.preparation, `${path}.preparation`),
     possible_hidden_ingredients: strList(o.possible_hidden_ingredients, `${path}.possible_hidden_ingredients`),
     needs_user_confirmation: bool(o.needs_user_confirmation, `${path}.needs_user_confirmation`),
+    ...(o.portion === undefined ? {} : { portion: portionEvidence(o.portion, `${path}.portion`) }),
+    ...(o.nutrition_reference === undefined ? {} : {
+      nutrition_reference: choice(o.nutrition_reference, ['plain_rice', 'boiled_egg'] as const, `${path}.nutrition_reference`),
+    }),
     ...nutrients,
   };
 }
@@ -115,11 +160,28 @@ export function validateFoodRecognition(raw: unknown): ParseResult {
     const o = raw as Record<string, unknown>;
     if (!Array.isArray(o.food_items)) fail('$.food_items', '应为数组');
     if (o.food_items.length > MAX_ITEMS) fail('$.food_items', `超过 ${MAX_ITEMS} 项`);
+    const foodItems: FoodItemCandidate[] = [];
+    const excludedItems: ExcludedFood[] = [];
+    const excluded = o.excluded_items === undefined ? [] : o.excluded_items;
+    if (!Array.isArray(excluded) || o.food_items.length + excluded.length > MAX_ITEMS) fail('$.excluded_items', '排除项无效或总项数过多');
+    for (const [i, rawItem] of [...o.food_items, ...excluded].entries()) {
+      const path = `$.food_items[${i}]`;
+      const candidate = rawItem as Partial<FoodItemCandidate> | null;
+      const portion = candidate?.portion === undefined ? undefined : portionEvidence(candidate.portion, `${path}.portion`);
+      if (portion && portion.scope !== 'meal') {
+        excludedItems.push({ display_name: str(candidate?.display_name, `${path}.display_name`, false), portion });
+      } else {
+        if (i >= o.food_items.length) fail(path, '排除项不能计为本餐食物');
+        foodItems.push(item(rawItem, path));
+      }
+    }
     const value: FoodRecognition = {
-      food_items: o.food_items.map((x, i) => item(x, `$.food_items[${i}]`)),
+      food_items: foodItems,
+      ...(excludedItems.length ? { excluded_items: excludedItems } : {}),
       shared_plate_or_portion_ambiguous: bool(o.shared_plate_or_portion_ambiguous, '$.shared_plate_or_portion_ambiguous'),
       unreliable_image: bool(o.unreliable_image, '$.unreliable_image'),
       uncertainty_notes: strList(o.uncertainty_notes, '$.uncertainty_notes'),
+      ...(o.portion_warning === undefined ? {} : { portion_warning: bool(o.portion_warning, '$.portion_warning') }),
     };
     return { ok: true, value };
   } catch (e) {

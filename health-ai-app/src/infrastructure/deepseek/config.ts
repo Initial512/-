@@ -6,7 +6,7 @@
  */
 export const DEEPSEEK_CHAT_COMPLETIONS_URL = 'https://api.deepseek.com/chat/completions';
 export const DEEPSEEK_VISION_MODEL = 'deepseek-flash';
-export const PROMPT_VERSION = 'm0-food-v2';
+export const PROMPT_VERSION = 'food-portion-v3';
 
 export const DEFAULT_TIMEOUT_MS = 60_000;
 export const MAX_COMPLETION_TOKENS = 2048;
