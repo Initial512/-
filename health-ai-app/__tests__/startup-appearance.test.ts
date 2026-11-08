@@ -10,15 +10,15 @@ const configure = require('../app.config.cjs');
 const { PNG } = require('pngjs');
 const { applyStartupTheme } = require('../plugins/withAndroidStartupTheme.cjs');
 
-test('Android startup uses the exact original icon background and existing transparent artwork', () => {
+test('Android launcher uses the welcome tint while startup retains its cream backdrop', () => {
   const background = PNG.sync.read(readFileSync('assets/brand/background.png'));
   const icon = PNG.sync.read(readFileSync('assets/brand/icon.png'));
   const foreground = PNG.sync.read(readFileSync(startup.image));
   assert.equal(startup.backgroundColor, '#FEF7EE');
   for (let i = 0; i < background.data.length; i += 4) {
-    assert.deepEqual([...background.data.subarray(i, i + 4)], [254, 247, 238, 255]);
+    assert.deepEqual([...background.data.subarray(i, i + 4)], [221, 238, 255, 255]);
   }
-  assert.deepEqual([...icon.data.subarray(0, 4)], [254, 247, 238, 255]);
+  assert.deepEqual([...icon.data.subarray(0, 4)], [221, 238, 255, 255]);
   assert.equal(foreground.width, 1024);
   assert.equal(foreground.height, 1024);
   assert.equal(foreground.data[3], 0);
