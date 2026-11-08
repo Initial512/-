@@ -127,9 +127,11 @@ export function estimateRecognizedMeal(recognition: FoodRecognition): FoodRecogn
       continue;
     }
     const note = (reason: string) => notes.push(`${food.display_name}：${reason}`.slice(0, 200));
-    const exclude = (scope: 'duplicate' | 'uncertain', reason: string) => {
+    const exclude = (scope: 'duplicate' | 'uncertain', reason: string, weightEstimable = false) => {
       note(reason);
-      excluded.push({ display_name: food.display_name, portion: { ...portion, scope } });
+      excluded.push({ display_name: food.display_name, visual_evidence: food.visual_evidence,
+        preparation: food.preparation, exclusion_reason: reason, portion: { ...portion, scope },
+        ...(scope === 'uncertain' ? { portion_estimable: weightEstimable, intake_estimable: weightEstimable } : {}) });
       if (scope === 'uncertain') portionWarning = true;
     };
     const visualKey = JSON.stringify([
@@ -152,7 +154,7 @@ export function estimateRecognizedMeal(recognition: FoodRecognition): FoodRecogn
     const weight = assessWeight(food, portion);
     const nutrition = weight && nutrientEstimate(food, portion, weight.estimate);
     if (!weight || !nutrition) {
-      exclude('uncertain', '无法可靠估算份量或营养，未计入');
+      exclude('uncertain', weight ? '缺少可靠的营养依据，未计入' : '无法可靠估算份量，未计入', !!weight);
       continue;
     }
     groups.add(portion.group);

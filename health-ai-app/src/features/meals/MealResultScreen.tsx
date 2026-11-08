@@ -1,3 +1,4 @@
+import { unestimatedFoods } from '../../domain/recognition/foodRecognition.ts';
 import type { ReplaceSelection } from '../../application/replaceMealPhoto.ts';
 import type { MealDetailView } from '../../application/mealDetail.ts';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -104,6 +105,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     try { return JSON.parse(snapshotJson ?? '[]'); } catch { return []; }
   }, [snapshotJson]);
   const displayFoods = snapshotFoods.length ? snapshotFoods : recognition?.food_items;
+  const unestimated = recognition ? unestimatedFoods(recognition) : [];
   const missing = !meal && !record;
   const photoUsable = !!photoUri && !photoUnavailable && selectedPhoto.available;
   const view = describeMealStatus({ status, recognition: meal?.recognition ?? summarizeRecognition(record?.result_json ? 'completed' : record?.job_state, record?.result_json),
@@ -120,7 +122,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     && (record.consent_state !== 'granted' || !consentMatches || record.remaining_requests === 0);
   const changeBlock = replacement ? '请先确认或放弃待确认局部纠正，再添加照片或修改说明' : awaitingConsent ? '这张照片还没确认费用，确认识别或删除记录后再添加照片或修改说明' : jobInFlight ? '这一餐正在识别，完成后再添加照片或修改说明' : pendingAppend ? '请先确认或放弃待确认新增食物，再添加照片或修改说明' : null;
   // 重新拍摄只给单张照片、没有任何食物估算、也没有在途识别的记录；旧记录由调用方在新照片保存后处理。
-  const canRetake = photoCount === 1 && !missing && !meal?.nutrition && !snapshotFoods.length && !jobInFlight;
+  const canRetake = photoCount === 1 && !missing && !meal?.nutrition && !snapshotFoods.length && !unestimated.length && !jobInFlight;
   // 结果页只有识别出食物时才给「添加照片」；未识别时只留「重新拍摄」。
   const hasFoods = !!meal?.nutrition || snapshotFoods.length > 0;
   const startRetake = () => { setActionError(null); onRetake(); };
@@ -275,9 +277,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           </View>)}
         </View> : null}
         {meal?.nutrition ? <Text style={note}>AI 估算，实际摄入可能随份量和做法变化。</Text> : null}
-        {recognition?.portion_warning ? <Text style={note}>
-          {recognition.excluded_items?.some(food => food.portion.scope === 'shared' || food.portion.scope === 'uncertain')
-            ? '部分食物的摄入量或归属不明，暂未计入。' : '部分食物的份量或营养依据有限，结果为粗略估算。'}
+        {(recognition?.portion_warning || unestimated.length > 0) && view.kind !== 'recognized_unestimated' ? <Text style={note}>
+          {unestimated.length > 0
+            ? '部分食物缺少可靠的份量、个人摄入或营养依据，暂未计入。' : '部分食物的份量或营养依据有限，结果为粗略估算。'}
         </Text> : null}
         {recognition?.portion_warning && meal?.nutrition && Math.round(meal.nutrition.high) > Math.round(meal.nutrition.low)
           ? <Text style={note}>已计入食物约 {Math.round(meal.nutrition.low)}–{Math.round(meal.nutrition.high)} kcal</Text> : null}
@@ -302,13 +304,22 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
               {typeof food.estimated_portion_g !== 'number' ? null : <Text style={[s.foodMeta, { color: colors.muted }]}>约 {Math.round(food.estimated_portion_g)} g</Text>}
             </View>
             {food.kcal === null ? null : <Text style={[s.foodKcal, { color: colors.ink }]}>{Math.round(food.kcal)}<Text style={[s.foodUnit, { color: colors.muted }]}> kcal</Text></Text>}
-          </View>)}</View> : <Text style={body}>{missing ? '记录不可用' : '食物线索尚未生成'}</Text>}
+          </View>)}</View> : !unestimated.length && !failed ? <Text style={body}>{missing ? '记录不可用' : '食物线索尚未生成'}</Text> : null}
+          {unestimated.length ? <View style={s.foodList}>{unestimated.map(food => <View key={food.portion.group}
+            style={s.food}>
+            <View style={[s.foodMain, { flex: 1 }]}>
+              <Text style={[s.foodName, { color: colors.ink }]}>{displayFoodName(food.display_name)}</Text>
+              {food.visual_evidence || food.preparation ? <Text style={note}>{[food.preparation, food.visual_evidence].filter(Boolean).join(' · ')}</Text> : null}
+              <Text style={note}>{food.exclusion_reason || (food.portion.scope === 'shared' ? '共享餐食，个人摄入不明' : food.portion.basis || '缺少可靠的份量或摄入依据')}</Text>
+            </View>
+            <Text style={[s.foodMeta, { color: colors.muted }]}>营养未估算</Text>
+          </View>)}</View> : null}
           {displayFoods?.length && photoUsable ? <Pressable accessibilityRole="button" accessibilityLabel="不对？补充说明" hitSlop={4} onPress={() => { if (changeBlock) { setActionError(changeBlock); return; } setCorrectionError(null); setCorrectionVisible(true); }}
             style={({ pressed }) => [s.correctionLink, pressed && { backgroundColor: colors.pressed }]}>
             <Icon name="pencil" color={orea.action} size={16} /><Text style={s.correctionText}>不对？补充说明</Text>
           </Pressable> : null}
           {missing ? <Text style={note}>记录可能已被删除</Text> : failed ? <Text style={note}>{errorCopy(record?.last_error_class)} · {view.detail}</Text>
-            : ['processing', 'needs_rerecognition', 'unreliable', 'no_food', 'invalid', 'queued', 'no_key', 'paused', 'retry_wait'].includes(view.kind)
+            : ['processing', 'needs_rerecognition', 'recognized_unestimated', 'unreliable', 'no_food', 'invalid', 'queued', 'no_key', 'paused', 'retry_wait'].includes(view.kind)
               ? <Text style={note}>{view.detail}</Text> : null}
           {record && ['queued', 'retry_wait'].includes(record.job_state) ? <Text style={[note, s.center]}>{record.consent_state === 'delivery_uncertain'
             ? '上次请求可能已送达，继续识别可能重复收费，请重新确认。'

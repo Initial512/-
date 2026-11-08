@@ -619,3 +619,37 @@ test('a queued photo without a usable cost consent offers re-confirmation instea
   await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
   await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(1));
 });
+
+test('FOOD-2 evidence-only fish survives reopening detail without no-food copy or destructive retake', async () => {
+  const result = { food_items: [], shared_plate_or_portion_ambiguous: true, unreliable_image: false, uncertainty_notes: [],
+    excluded_items: [{ display_name: '香辣烤鱼', visual_evidence: '整鱼覆辣椒，周围有红油', preparation: '烤',
+      exclusion_reason: '个人摄入不明', portion: { group: 'fish', region: '主盘', scope: 'shared', kind: 'mixed', size: 'large', basis: '' } }] };
+  await render(<Providers><MealResultScreen {...props({ meal: null, presentation: 'detail',
+    record: { ...record, result_json: JSON.stringify(result) } })} /></Providers>);
+  expect(screen.getByText('已识别食物，营养未估算')).toBeTruthy();
+  expect(screen.getByText('香辣烤鱼')).toBeTruthy();
+  expect(screen.getByText(/整鱼覆辣椒/)).toBeTruthy();
+  expect(screen.getByText('个人摄入不明')).toBeTruthy();
+  expect(screen.queryByText('没有识别出食物')).toBeNull();
+  expect(screen.queryByText('食物线索尚未生成')).toBeNull();
+  expect(screen.queryByRole('button', { name: '重新拍摄' })).toBeNull();
+});
+
+test('FOOD-2 parse failure shows technical copy instead of a missing-food label', async () => {
+  await render(<Providers><MealResultScreen {...props({ meal: null, record: { ...record, meal_status: 'failed_final',
+    job_state: 'failed_final', last_error_class: 'response_parse', result_json: null } })} /></Providers>);
+  expect(screen.getByText(/识别结果暂时无法可靠解析/)).toBeTruthy();
+  expect(screen.queryByText('没有识别出食物')).toBeNull();
+  expect(screen.queryByText('食物线索尚未生成')).toBeNull();
+});
+
+test('FOOD-2 mixed meal labels the excluded dish while keeping the counted estimate', async () => {
+  const result = { food_items: [], shared_plate_or_portion_ambiguous: true, unreliable_image: false, uncertainty_notes: [],
+    excluded_items: [{ display_name: '麻辣香锅', portion: { group: 'wok', region: '桌中', scope: 'shared', kind: 'mixed', size: 'large', basis: '' } }] };
+  await render(<Providers><MealResultScreen {...props({ record: { ...record, result_json: JSON.stringify(result),
+    snapshot_foods_json: JSON.stringify([{ display_name: '米饭', kcal: 100 }]) } })} /></Providers>);
+  expect(screen.getByText('麻辣香锅')).toBeTruthy();
+  expect(screen.getByText('营养未估算')).toBeTruthy();
+  expect(screen.getByText(/暂未计入/)).toBeTruthy();
+  expect(screen.queryByText('已识别食物，营养未估算')).toBeNull();
+});

@@ -1,3 +1,4 @@
+import { unestimatedFoods } from '../../domain/recognition/foodRecognition.ts';
 import { recognitionFoodValues } from './recognitionFoodValues.ts';
 import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 import { assertEditingAvailable } from '../maintenanceLock.ts';
@@ -745,17 +746,19 @@ export async function countResumableAuthorizedJobs(db: SqlDatabase, keyInstanceI
 }
 
 /**
- * 重新拍摄：只有单张正式照片、当前版本没有有效食物、也没有在途识别任务的记录，
+ * 重新拍摄：只有单张正式照片、没有有效营养或前景食物线索、也没有在途任务的记录，
  * 才会在新照片保存成功后按普通删除流程（软删除）移除。只读。
  */
 export async function canDiscardForRetake(db: SqlExecutor, mealId: string): Promise<boolean> {
-  const r = await db.getFirstAsync<{ ok: number }>(
+  const r = await db.getFirstAsync<{ ok: number; result_json: string | null }>(
     `SELECT ((SELECT COUNT(*) FROM meal_photos p WHERE p.meal_id=m.id AND p.status!='deleted' AND ${officialPhoto('p')}) = 1
         AND NOT EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active')
-        AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id=m.id AND j.state IN ('queued','processing','retry_wait') AND NOT ${retiredReplaceJob('j')})) AS ok
+        AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id=m.id AND j.state IN ('queued','processing','retry_wait') AND NOT ${retiredReplaceJob('j')})) AS ok, ${activeResultJson('m')} AS result_json
        FROM meals m WHERE m.id=? AND m.deleted_at IS NULL`, [mealId],
   );
-  return r?.ok === 1;
+  if (r?.ok !== 1) return false;
+  const parsed = r.result_json ? parseFoodRecognition(r.result_json) : null;
+  return !parsed?.ok || !unestimatedFoods(parsed.value).length;
 }
 
 /** W1-09：删除确认框写「这一餐的 N 张照片」。只读。 */

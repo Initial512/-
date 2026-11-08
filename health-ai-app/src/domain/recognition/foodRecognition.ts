@@ -27,6 +27,11 @@ export interface FoodItemCandidate {
 
 export interface ExcludedFood {
   display_name: string;
+  visual_evidence?: string;
+  preparation?: string;
+  exclusion_reason?: string;
+  portion_estimable?: boolean;
+  intake_estimable?: boolean;
   portion: PortionEvidence;
 }
 
@@ -37,6 +42,18 @@ export interface FoodRecognition {
   uncertainty_notes: string[];
   portion_warning?: boolean;
   excluded_items?: ExcludedFood[];
+}
+
+/** Foreground evidence remains recognizable even when no personal intake can be calculated. */
+export function unestimatedFoods(recognition: FoodRecognition): ExcludedFood[] {
+  if (recognition.unreliable_image) return [];
+  const groups = new Set(recognition.food_items.flatMap(food => food.portion ? [food.portion.group] : []));
+  return (recognition.excluded_items ?? []).filter(food => {
+    const { scope, group } = food.portion;
+    if ((scope !== 'shared' && scope !== 'uncertain') || groups.has(group)) return false;
+    groups.add(group);
+    return true;
+  });
 }
 
 export type ParseResult =
@@ -169,7 +186,16 @@ export function validateFoodRecognition(raw: unknown): ParseResult {
       const candidate = rawItem as Partial<FoodItemCandidate> | null;
       const portion = candidate?.portion === undefined ? undefined : portionEvidence(candidate.portion, `${path}.portion`);
       if (portion && portion.scope !== 'meal') {
-        excludedItems.push({ display_name: str(candidate?.display_name, `${path}.display_name`, false), portion });
+        const fields = candidate as Partial<ExcludedFood>;
+        excludedItems.push({
+          display_name: str(fields.display_name, `${path}.display_name`, false),
+          portion,
+          ...(fields.visual_evidence === undefined ? {} : { visual_evidence: str(fields.visual_evidence, `${path}.visual_evidence`) }),
+          ...(fields.preparation === undefined ? {} : { preparation: str(fields.preparation, `${path}.preparation`) }),
+          ...(fields.exclusion_reason === undefined ? {} : { exclusion_reason: str(fields.exclusion_reason, `${path}.exclusion_reason`) }),
+          ...(fields.portion_estimable === undefined ? {} : { portion_estimable: bool(fields.portion_estimable, `${path}.portion_estimable`) }),
+          ...(fields.intake_estimable === undefined ? {} : { intake_estimable: bool(fields.intake_estimable, `${path}.intake_estimable`) }),
+        });
       } else {
         if (i >= o.food_items.length) fail(path, '排除项不能计为本餐食物');
         foodItems.push(item(rawItem, path));

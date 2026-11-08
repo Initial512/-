@@ -5,8 +5,10 @@ import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { estimateRecognizedMeal } from '../src/domain/recognition/portionValidation.ts';
 import type { PortionEvidence } from '../src/domain/recognition/portionEvidence.ts';
 import { parseFoodRecognition } from '../src/infrastructure/deepseek/foodRecognition.ts';
-import { findMealRecord, queueMealCorrection } from '../src/infrastructure/persistence/mealRepository.ts';
+import { canDiscardForRetake, findMealRecord, queueMealCorrection } from '../src/infrastructure/persistence/mealRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
+import { describeMealStatus, suggestsRetake } from '../src/features/meals/mealStatus.ts';
+import { createMealDetailReader } from '../src/application/mealDetail.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { makeEnv, okCompletion, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
@@ -32,22 +34,29 @@ function estimate(...foods: unknown[]) {
   return estimateRecognizedMeal(parsed.value);
 }
 
-async function recognize(foods: unknown[]) {
+async function recognize(foods: unknown[], raw?: string, failWrite = false) {
   const env = await makeEnv();
   try {
     await env.deps.keys.save(TEST_KEY);
     await env.deps.keys.markVerified(env.clock.t);
-    env.setResponder(async () => okCompletion(JSON.stringify(meal(foods))));
+    env.setResponder(async () => okCompletion(raw ?? JSON.stringify(meal(foods))));
     const photo = await writeFakePhoto(env.srcDir, 'synthetic.jpg');
     const { mealId } = await submitPhoto(env.deps, { clientOpId: 'portion-fixture', sourceUri: photo,
       captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null, recognizeWithConsent: true });
-    assert.equal((await runPendingJobs(env.deps)).completed, 1);
+    if (failWrite) await env.deps.db.runAsync(`CREATE TRIGGER reject_food_insert BEFORE INSERT ON food_items
+      BEGIN SELECT RAISE(ABORT, 'fixture disk error'); END`);
+    assert.equal((await runPendingJobs(env.deps)).completed, raw || failWrite ? 0 : 1);
     assert.equal(env.calls.length, 1);
     const record = (await findMealRecord(env.deps.db, mealId))!;
     const dashboard = await loadDashboard(env.deps.db, env.clock.t, 480);
     const rows = await env.deps.db.getAllAsync<{ source_kind: string; source_ref: string; display_name: string }>(
       "SELECT source_kind, source_ref, display_name FROM food_items WHERE status = 'active' ORDER BY candidate_index");
-    return { record, dashboard, rows };
+    const reopened = await createMealDetailReader({ db: env.deps.db, now: env.deps.now,
+      tzOffsetMin: () => 480, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() }).read(mealId);
+    const entry = dashboard.meals[0]!;
+    const status = describeMealStatus({ status: entry.status, recognition: entry.recognition!, hasNutrition: !!entry.nutrition,
+      photoAvailable: true, hasKey: true, keyPaused: false, jobState: entry.jobState });
+    return { record, dashboard, rows, reopened, status, discardable: await canDiscardForRetake(env.deps.db, mealId) };
   } finally {
     env.cleanup();
   }
@@ -204,4 +213,72 @@ test('自愿补充说明后替换旧快照并用新份量重算，保留旧识�
   } finally {
     env.cleanup();
   }
+});
+
+const fishClue = {
+  display_name: '香辣烤鱼', visual_evidence: '主盘可见整鱼、红油和辣椒', preparation: '烤',
+  portion_estimable: false, intake_estimable: false,
+  exclusion_reason: '无法确定可食份量及本人摄入', portion: evidence({ kind: 'mixed', scope: 'uncertain', basis: '' }),
+};
+
+test('FOOD-2 烤鱼份量未知：重开详情保留视觉和做法，统计无热量，原餐不会因重拍被自动清除', async () => {
+  const result = await recognize([fishClue]);
+  assert.equal(result.status.kind, 'recognized_unestimated');
+  assert.equal(result.status.counted, false);
+  assert.equal(suggestsRetake(result.status), false);
+  assert.equal(result.discardable, false);
+  assert.equal(result.rows.length, 0);
+  assert.equal(result.dashboard.total, null);
+  assert.deepEqual(result.reopened.meal?.names, ['香辣烤鱼']);
+  assert.deepEqual(JSON.parse(result.reopened.record!.result_json!).excluded_items, [fishClue]);
+});
+
+test('FOOD-2 共享烤鱼与火锅保留名称，即使 AI 提供整盘重量也不计入', async () => {
+  const shared = evidence({ kind: 'mixed', scope: 'shared' });
+  const result = await recognize([
+    { ...candidate('香辣烤鱼', 900, 1500, shared, '烤'), portion_estimable: true, intake_estimable: false },
+    { display_name: '火锅', portion: { ...shared, group: 'pot' } },
+  ]);
+  assert.equal(result.status.kind, 'recognized_unestimated');
+  assert.deepEqual(result.dashboard.meals[0]?.names, ['香辣烤鱼', '火锅']);
+  const [fish] = JSON.parse(result.record.result_json!).excluded_items;
+  assert.equal(fish.portion_estimable, true);
+  assert.equal(fish.intake_estimable, false);
+  assert.equal(result.dashboard.total, null);
+});
+
+test('FOOD-2 个人白饭和共享麻辣香锅混合时只汇总个人白饭', async () => {
+  const result = await recognize([
+    candidate('白米饭', 100, 130, evidence({ kind: 'staple', group: 'rice' }), '蒸'),
+    { ...fishClue, display_name: '麻辣香锅', portion: { ...fishClue.portion, scope: 'shared' } },
+  ]);
+  assert.equal(result.status.kind, 'estimated');
+  assert.equal(result.dashboard.total?.kcal, 130);
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.reopened.meal?.recognition?.unestimatedCount, 1);
+});
+
+test('FOOD-2 真实无食物的合成响应仍显示未识别，并允许重拍', async () => {
+  const result = await recognize([]);
+  assert.equal(result.status.kind, 'no_food');
+  assert.equal(result.discardable, true);
+});
+
+test('FOOD-2 只有广告菜名的合成响应没有食物，背景和重复候选不升级为已识别本餐', async () => {
+  const result = await recognize([
+    { ...fishClue, portion: { ...fishClue.portion, scope: 'background' } },
+    { ...fishClue, portion: { ...fishClue.portion, scope: 'duplicate' } },
+  ]);
+  assert.equal(result.status.kind, 'no_food');
+  assert.deepEqual(result.reopened.meal?.names, []);
+});
+
+test('FOOD-2 非法 JSON 与本机写入失败独立报告技术异常，各只发送一次', async () => {
+  const invalid = await recognize([], '{not JSON');
+  assert.equal(invalid.record.last_error_class, 'response_parse');
+  assert.equal(invalid.status.kind, 'failed');
+  const unsaved = await recognize([candidate('白米饭', 100, 130, evidence({ kind: 'staple' }), '蒸')], undefined, true);
+  assert.equal(unsaved.record.last_error_class, 'result_save');
+  assert.equal(unsaved.status.kind, 'failed');
+  assert.equal(unsaved.rows.length, 0);
 });

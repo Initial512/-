@@ -23,6 +23,7 @@ export type ErrorClass =
   | 'transport_blocked'
   | 'invalid_params'
   | 'response_parse'
+  | 'result_save'
   | 'photo_missing'
   | 'photo_unreadable'
   | 'payload_too_large'
@@ -55,6 +56,7 @@ const TRAITS: Record<ErrorClass, ErrorTraits> = {
   bad_request: { retryable: false, pausesKey: false, countsAttempt: true },
   transport_blocked: { retryable: false, pausesKey: false, countsAttempt: false },
   invalid_params: { retryable: false, pausesKey: false, countsAttempt: true },
+  result_save: { retryable: false, pausesKey: false, countsAttempt: true },
   response_parse: { retryable: false, pausesKey: false, countsAttempt: true },
   photo_missing: { retryable: false, pausesKey: false, countsAttempt: true },
   photo_unreadable: { retryable: false, pausesKey: false, countsAttempt: true },

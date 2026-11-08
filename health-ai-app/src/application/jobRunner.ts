@@ -301,18 +301,29 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
     });
   }
 
-  const outcome = await completeJob(deps.db, {
-    jobId: job.jobId,
-    now: deps.now(),
-    httpStatus: res.httpStatus,
-    model: res.model,
-    finishReason: res.finishReason,
-    promptTokens: res.usage?.promptTokens ?? null,
-    completionTokens: res.usage?.completionTokens ?? null,
-    totalTokens: res.usage?.totalTokens ?? null,
-    latencyMs: res.latencyMs,
-    resultJson: JSON.stringify(recognition),
-  });
+  let outcome: Awaited<ReturnType<typeof completeJob>>;
+  try {
+    outcome = await completeJob(deps.db, {
+      jobId: job.jobId,
+      now: deps.now(),
+      httpStatus: res.httpStatus,
+      model: res.model,
+      finishReason: res.finishReason,
+      promptTokens: res.usage?.promptTokens ?? null,
+      completionTokens: res.usage?.completionTokens ?? null,
+      totalTokens: res.usage?.totalTokens ?? null,
+      latencyMs: res.latencyMs,
+      resultJson: JSON.stringify(recognition),
+    });
+  } catch {
+    // The provider already responded. A local write error must not trigger another paid request.
+    return fail(deps, job, 'result_save', '识别结果未能保存到本机', {
+      httpStatus: res.httpStatus, latencyMs: res.latencyMs,
+      promptTokens: res.usage?.promptTokens ?? null,
+      completionTokens: res.usage?.completionTokens ?? null,
+      totalTokens: res.usage?.totalTokens ?? null,
+    });
+  }
   if (outcome === 'discarded') {
     logger.warn('job.late_result_discarded', { jobId: job.jobId });
     return { kind: 'discarded' };

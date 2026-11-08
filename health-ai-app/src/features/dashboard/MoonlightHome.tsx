@@ -105,7 +105,7 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
                 {meal.photoPath ? <MealThumbnail key={meal.photoPath} uri={toUri(thumbRelativePath(meal.photoPath))} fallbackUri={toUri(meal.photoPath)} imageStyle={s.thumb} placeholderStyle={s.thumb} accessibilityLabel="最近一餐照片" /> : <MealPhotoPlaceholder style={s.thumb} />}
                 <ImageShimmer active={status.kind === 'processing'} />
               </View>
-              <View style={s.flex}><Text numberOfLines={1} style={s.cardTitle}>{meal.names.length && (status.counted || status.kind === 'needs_rerecognition') ? formatMealTitle(meal.names, ' · ') : '餐食记录'}</Text><Text style={s.cardNote}>{note}</Text></View>
+              <View style={s.flex}><Text numberOfLines={1} style={s.cardTitle}>{meal.names.length && (status.counted || status.kind === 'needs_rerecognition' || status.kind === 'recognized_unestimated') ? formatMealTitle(meal.names, ' · ') : '餐食记录'}</Text><Text style={s.cardNote}>{note}</Text></View>
               <Icon name="chevron" color={muted} size={18} />
             </Card>;
           })}</ContentFade> : state.kind === 'error' ? <Card style={s.empty}><Text accessibilityRole="alert" style={s.cardNote}>本机数据读取失败，请重试。</Text><Pressable accessibilityRole="button" onPress={onReload} style={s.listAction}><Text style={s.listActionText}>重新读取</Text></Pressable></Card> : data ? <Card style={s.empty}><Text style={s.cardTitle}>从记录一餐开始</Text><Text style={s.cardNote}>照片和营养估算会保存在这里。</Text></Card> : <View style={{ marginTop: 14 }}><MealListSkeleton rows={2} label="正在读取饮食记录" /></View>}

@@ -1,3 +1,4 @@
+import { unestimatedFoods } from '../../domain/recognition/foodRecognition.ts';
 import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 import { activeResultJson } from './sqlFragments.ts';
 import { aggregateDashboard, addNutrients, validNutrients, zeroNutrients,
@@ -65,7 +66,7 @@ export async function loadDashboard(db: SqlDatabase, now: number, tzOffset: numb
       if (!names.length && m.result_json) {
         try {
           const recognition = parseFoodRecognition(m.result_json);
-          if (recognition.ok) names.push(...recognition.value.food_items.map((f) => f.display_name));
+          if (recognition.ok) names.push(...[...recognition.value.food_items, ...unestimatedFoods(recognition.value)].map((f) => f.display_name));
         } catch { /* Legacy/corrupt recognition is not a nutrition source. */ }
       }
       return { id: m.id, capturedAt: m.captured_at_utc, tzOffset: m.local_tz_offset_min,

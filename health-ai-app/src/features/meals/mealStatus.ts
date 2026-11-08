@@ -13,7 +13,7 @@ export { NO_RECOGNITION, summarizeRecognition, type RecognitionQuality, type Rec
 
 export type MealStatusKind =
   | 'no_key' | 'paused' | 'queued' | 'processing' | 'retry_wait' | 'failed'
-  | 'estimated' | 'needs_rerecognition' | 'no_food' | 'unreliable' | 'invalid' | 'cancelled';
+  | 'estimated' | 'recognized_unestimated' | 'needs_rerecognition' | 'no_food' | 'unreliable' | 'invalid' | 'cancelled';
 
 export interface MealStatusInput {
   /** meals.status（M0 起镜像任务状态） */
@@ -75,7 +75,9 @@ export function describeMealStatus(i: MealStatusInput): MealStatusView {
   }
   if (i.hasNutrition) return view('estimated', 'AI 已完成', null, '已估算摄入', '已估算', true);
   if (i.recognition.quality === 'unreliable') return view('unreliable', 'AI 已完成', '无法可靠识别', '这张照片不足以估算 · 不计入今日估算', '无法可靠识别 · 不计入');
-  if (i.recognition.quality !== 'reliable') return view('invalid', 'AI 已完成', '识别结果不可用', '没有可靠的食物线索 · 不计入今日估算', '识别结果不可用 · 不计入');
+  if (i.recognition.quality !== 'reliable') return view('invalid', 'AI 已完成', '识别结果不可用', '识别结果无法读取 · 不计入今日估算', '识别结果不可用 · 不计入');
+  if (i.recognition.unestimatedCount) return view('recognized_unestimated', 'AI 已完成', '已识别食物，营养未估算',
+    '份量、个人摄入或营养依据不足 · 不计入今日估算', '已识别食物 · 营养未估算');
   if (i.recognition.candidateCount === 0) return view('no_food', 'AI 已完成', '没有识别出食物', '照片里没有可靠的食物线索 · 不计入今日估算', '没有识别出食物 · 不计入');
   return view('needs_rerecognition', 'AI 已完成', '缺少营养估算', '这条旧记录没有营养数据', '缺少营养估算');
 }
