@@ -187,11 +187,12 @@ test('时间显示：按记录自己的时区，统计日日期运算', () => {
   assert.equal(timeSourceLabel(null).label, '记录时间');
 });
 
-test('版本号：package.json 为唯一来源，Expo 动态配置和 App 展示一致', () => {
+test('版本号：package.json 为唯一来源，锁文件、EAS、Expo 和 App 展示一致', () => {
   const root = join(import.meta.dirname, '..');
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string; androidVersionCode: number };
   const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as { version: string; packages: { '': { version: string } } };
   const appJson = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8')) as { expo: Record<string, unknown> };
+  const eas = JSON.parse(readFileSync(join(root, 'eas.json'), 'utf8')) as { cli: { appVersionSource: string } };
   const configure = createRequire(import.meta.url)(join(root, 'app.config.cjs')) as (input: { config: Record<string, unknown> }) => {
     version: string; android: { versionCode: number };
   };
@@ -200,6 +201,7 @@ test('版本号：package.json 为唯一来源，Expo 动态配置和 App 展示
   assert.ok(Number.isSafeInteger(pkg.androidVersionCode) && pkg.androidVersionCode > 0);
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[''].version, pkg.version);
+  assert.equal(eas.cli.appVersionSource, 'local');
   assert.equal(APP_VERSION, pkg.version);
   assert.equal(ANDROID_VERSION_CODE, pkg.androidVersionCode);
   assert.equal(resolved.version, pkg.version);
