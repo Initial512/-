@@ -44,7 +44,7 @@ export function EnergyBar({ value, variant = 'progress' }: { value: number | nul
   const gradientWidth = scale ? width : x;
   return <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ height, marginTop: scale ? 0 : 14 }} accessible={false}>
     <Svg width="100%" height={height}>
-      <Defs><LinearGradient id={id} x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor="#FF635D" /><Stop offset="0.28" stopColor="#FFA347" /><Stop offset="0.55" stopColor="#E47EEB" /><Stop offset="0.8" stopColor="#8997F5" /><Stop offset="1" stopColor="#72B6FF" /></LinearGradient></Defs>
+      <Defs><LinearGradient id={id} x1={scale ? "1" : "0"} y1="0" x2={scale ? "0" : "1"} y2="0"><Stop offset="0" stopColor="#FF635D" /><Stop offset="0.28" stopColor="#FFA347" /><Stop offset="0.55" stopColor="#E47EEB" /><Stop offset="0.8" stopColor="#8997F5" /><Stop offset="1" stopColor="#72B6FF" /></LinearGradient></Defs>
       <Rect y={y} width={width} height={10} rx={5} fill="#EEF2F7" />
       {width > 0 && (scale || value !== null) ? <Rect y={y} width={gradientWidth} height={10} rx={5} fill={`url(#${id})`} /> : null}
     </Svg>

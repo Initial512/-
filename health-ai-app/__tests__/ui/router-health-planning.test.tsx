@@ -65,6 +65,10 @@ test('AppRouter 注入的 planning 通过真实 SQLite 读回健康档案', asyn
   expect(screen.getByLabelText('体重，70.0 kg，编辑相关资料')).toBeTruthy();
   // 目标未确认时档案概览保持原样文案，说明读回的是完整 PlanningState 而不只是档案行。
   expect(screen.getByLabelText('已确认目标，尚未确认，编辑相关资料')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '编辑档案' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '返回首页' }));
+  expect(screen.queryByText('健康档案与目标')).toBeNull();
+  expect(screen.getByRole('button', { name: '首页' }).props.accessibilityState.selected).toBe(true);
 });
 
 test('档案读取失败时显示错误，重试后恢复为可读状态', async () => {

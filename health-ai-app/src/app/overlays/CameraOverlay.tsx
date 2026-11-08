@@ -36,7 +36,7 @@ export function CameraOverlay({ photo, keyState }: {
   return cameraFrom ? <MealCameraScreen cameraPhotos={cameraPhotos} backfilledAt={pending?.backfilledAt} retakeTo={retakeTo} appendMode={!!pending?.mealId} uri={cameraPhoto} stage={cameraStage} source={cameraSource}
     hasKey={keyState.hasKey} verified={keyState.kind === 'verified' && !keyState.pauseReason} message={submitMsg}
     onCapture={photoActions.capture} onLibrary={photoActions.pickFromCamera}
-    onClose={photoActions.closeCamera} onCancelReview={photoActions.cancelReview}
+    onClose={photoActions.closeCamera} onReturnHome={photoActions.returnHomeFromRecognition} onCancelReview={photoActions.cancelReview}
     onRecognize={photoActions.recognize} onSaveLocal={photoActions.saveLocal}
     onAiKey={photoActions.openAiKey} /> : null;
 }

@@ -24,7 +24,7 @@ const errorMessage = (error: unknown): string => {
 };
 
 /** W2 / W3 / M3（W1-12）：沿用原有档案和目标逻辑，只换成月白整页；返回键由集中返回栈处理。 */
-export function HealthProfileScreen({ planning, onExit, onboarding = false, initialStep }: { planning: HealthPlanning; onExit: () => Promise<void>; onboarding?: boolean; initialStep?: number }) {
+export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding = false, initialStep }: { planning: HealthPlanning; onExit: () => Promise<void>; onReturnHome?: () => void; onboarding?: boolean; initialStep?: number }) {
   const { colors, reduceMotion } = useMoonlight();
   const { width, fontScale } = useWindowDimensions();
   const stackedMacros = (width - 88) / fontScale < 220;
@@ -128,7 +128,7 @@ export function HealthProfileScreen({ planning, onExit, onboarding = false, init
   </View>:mode==='confirm'&&preview?(estimate?<TargetConfirmationActions busy={busy}
     onBack={() => { setPreview(null); setStep(4); setMode('edit'); }}
     onConfirm={()=>{void perform(async()=>{await planning.confirm(preview.id);await reload();if(confirmedProfileDestination(onboarding) === 'home') await onExit();else {setPreview(null);setMode('overview');}});}}/>:
-    <HealthAction label="返回修改资料" disabled={busy} onPress={() => { setPreview(null); setStep(4); setMode('edit'); }} />):undefined;
+    <HealthAction label="返回修改资料" disabled={busy} onPress={() => { setPreview(null); setStep(4); setMode('edit'); }} />):mode === 'overview' && onReturnHome ? <HealthAction primary label="返回首页" onPress={onReturnHome} /> : undefined;
   return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':'height'}><OnboardingScaffold step={mode === 'edit' ? step : undefined} title={mode === 'confirm' ? '确认营养目标' : mode === 'edit' ? PROFILE_STEPS[step]! : '健康档案与目标'}
     footer={footer} scrollFooter={mode === 'confirm'} progress={state && mode === 'edit' ? <View accessibilityRole="tablist" style={{flexDirection:'row',gap:8,marginTop:-8}}>
         {PROFILE_STEPS.map((title,index)=><OnboardingPressable key={title} accessibilityRole="tab" accessibilityState={{selected:step===index}} accessibilityLabel={`第${index+1}步，${title}`} disabled={busy}

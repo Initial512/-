@@ -141,3 +141,32 @@ test('UX-2 复用系统相册，取消不保存，选定后显示新增照片', 
   expect(await screen.findByLabelText('本次新增照片')).toBeTruthy();
   expect(await tableCount('meal_photos')).toBe(2);
 });
+
+test('普通识别返回首页后，已保存餐食和在途队列继续保留', async () => {
+  const view = await render(<App />);
+  await screen.findByRole('button', { name: '记录一餐' });
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  const run = jest.mocked(runPendingJobs);
+  run.mockClear();
+  run.mockImplementationOnce(async () => {
+    await gate;
+    return { stopReason: 'done', processed: 0, completed: 0, failed: 0, discarded: 0 };
+  });
+
+  try {
+    await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
+    await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
+    await waitFor(() => expect(camera().stage).toBe('recognizing'));
+    const request = run.mock.calls.find(([, options]) => options?.trigger === 'submitted');
+    expect(request).toBeDefined();
+    await act(async () => camera().onReturnHome?.());
+    expect(screen.getByRole('button', { name: '首页' }).props.accessibilityState.selected).toBe(true);
+    expect(request?.[1]?.signal?.aborted).toBe(false);
+    expect(await tableCount('meal_photos')).toBe(2);
+    expect(await tableCount('job_cost_consents')).toBe(2);
+  } finally {
+    await act(async () => finish());
+    await view.unmount();
+  }
+});

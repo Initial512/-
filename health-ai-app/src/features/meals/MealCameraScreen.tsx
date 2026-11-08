@@ -13,6 +13,7 @@ import { colors } from '../../ui/oura/index.tsx';
 import { AnimatedCheck, PulseDot } from '../../ui/oura/premium/index.ts';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { cameraPermissionState } from './cameraPolicy.ts';
+import { RecognitionProgressScreen } from './RecognitionProgressScreen.tsx';
 import { getCameraFrameLayout } from './cameraLayout.ts';
 
 
@@ -34,11 +35,11 @@ export type CameraPhotoPort = {
 export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing' | 'saved_no_key';
 
 /** Production camera shell. Camera/network/storage are provided by the existing application flow. */
-export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, uri, stage, hasKey, verified, message, source, cameraPhotos, onCapture, onLibrary, onClose, onCancelReview, onRecognize, onSaveLocal, onAiKey }: {
+export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, uri, stage, hasKey, verified, message, source, cameraPhotos, onCapture, onLibrary, onClose, onReturnHome, onCancelReview, onRecognize, onSaveLocal, onAiKey }: {
   appendMode?: boolean; backfilledAt?: string; /** 重新拍摄时新记录将沿用的「原日期 原餐次」。 */ retakeTo?: string;
   uri: string | null; stage: CameraStage; hasKey: boolean | null; verified: boolean; message: string | null; source: 'camera' | 'library';
   cameraPhotos: CameraPhotoPort;
-  onCapture: (asset: CameraAsset) => void; onLibrary: () => void; onClose: () => void; onCancelReview: () => void; onRecognize: () => void;
+  onCapture: (asset: CameraAsset) => void; onLibrary: () => void; onClose: () => void; onReturnHome?: () => void; onCancelReview: () => void; onRecognize: () => void;
   /** Key 未验证 / 已暂停 / 状态不可用时，只把照片存进本机，不建费用授权。 */ onSaveLocal?: () => void; onAiKey: () => void;
 }) {
   const [permission, requestPermission, getPermission] = useCameraPermissions();
@@ -102,8 +103,17 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
     }
   };
   const unavailable = cameraError || state !== 'ready';
-  const busy = capturing || stage === 'saving' || stage === 'recognizing';
+  const busy = capturing || stage === 'saving';
   const close = () => { if (!busy) onClose(); };
+  if (stage === 'recognizing') {
+    const returnHome = onReturnHome ?? onClose;
+    return <Modal visible animationType="none" onRequestClose={returnHome} statusBarTranslucent>
+      <StatusBar style="dark" />
+      <RecognitionProgressScreen title="正在识别" photoUri={uri} photoLabel="本次选择的餐食照片"
+        status="AI 正在识别这张照片" detail="照片已保存，识别结果会更新到这餐。" busy
+        returnLabel="返回首页" onReturn={returnHome} />
+    </Modal>;
+  }
   return <Modal visible animationType="slide" onRequestClose={close} statusBarTranslucent>
     <StatusBar style="light" />
     <CameraPresentation albumUri={albumUri} uri={uri} stage={stage} message={message} unavailable={!uri && unavailable} permissionLoading={state === 'loading' && !cameraError} cameraError={cameraError} onRetry={() => { setCameraReady(false); setCameraError(false); setCameraAttempt(n => n + 1); }}
@@ -133,7 +143,7 @@ export function NoKeySheet({visible, onAiKey, onKeep}: {visible: boolean; onAiKe
 
 /** Same renderable view used by the real camera and isolated web state captures. */
 export function CameraPresentation({albumUri, uri, stage, message, unavailable, permissionLoading = false, cameraError = false, onRetry, camera, torch = false, onTorch, onSettings, onClose, onLibrary, onTake, shutterDisabled = false, interactionBusy = false}: {
-  albumUri?: string | null; uri: string | null; stage: CameraStage; message?: string | null; unavailable: boolean; permissionLoading?: boolean; cameraError?: boolean; onRetry?: () => void; camera?: React.ReactNode; torch?: boolean;
+  albumUri?: string | null; uri: string | null; stage: Exclude<CameraStage, 'recognizing'>; message?: string | null; unavailable: boolean; permissionLoading?: boolean; cameraError?: boolean; onRetry?: () => void; camera?: React.ReactNode; torch?: boolean;
   onTorch: () => void; onSettings: () => void; onClose: () => void; onLibrary: () => void; onTake: () => void; shutterDisabled?: boolean; interactionBusy?: boolean;
 }) {
   const [brokenAlbumUri, setBrokenAlbumUri] = useState<string | null>(null);
@@ -146,7 +156,7 @@ export function CameraPresentation({albumUri, uri, stage, message, unavailable, 
   const radius = Math.min(20, size / 2);
   const roundedHole = frameOrigin ? `M${frameOrigin.x + radius} ${frameOrigin.y}H${frameOrigin.x + size - radius}Q${frameOrigin.x + size} ${frameOrigin.y} ${frameOrigin.x + size} ${frameOrigin.y + radius}V${frameOrigin.y + size - radius}Q${frameOrigin.x + size} ${frameOrigin.y + size} ${frameOrigin.x + size - radius} ${frameOrigin.y + size}H${frameOrigin.x + radius}Q${frameOrigin.x} ${frameOrigin.y + size} ${frameOrigin.x} ${frameOrigin.y + size - radius}V${frameOrigin.y + radius}Q${frameOrigin.x} ${frameOrigin.y} ${frameOrigin.x + radius} ${frameOrigin.y}Z` : null;
   const maskPath = roundedHole ? `M0 0H${width}V${height}H0Z ${roundedHole}` : null;
-  const busy = interactionBusy || stage === 'saving' || stage === 'recognizing';
+  const busy = interactionBusy || stage === 'saving';
   const locked = busy || stage === 'saved_no_key';
   useEffect(() => {
     scan.setValue(0);
@@ -180,7 +190,7 @@ export function CameraPresentation({albumUri, uri, stage, message, unavailable, 
             <Svg width="100%" height={4}><Defs><LinearGradient id="camera-scan" x1="0" x2="1"><Stop offset="0" stopColor={colors.blue} stopOpacity={0}/><Stop offset=".5" stopColor={colors.blue}/><Stop offset="1" stopColor={colors.blue} stopOpacity={0}/></LinearGradient></Defs><Rect width="100%" height={4} fill="url(#camera-scan)" /></Svg>
           </Animated.View>
         </View>
-        <View testID="camera-scan-caption" style={[s.scanCaption,{marginTop:captionGap}]}>{busy ? <PulseDot color="#FFFFFF" size={8} /> : null}<Text accessibilityLiveRegion="polite" style={[s.caption,{fontFamily:numberFontLoaded?'Nunito_800ExtraBold':undefined}]}>{stage === 'recognizing' ? '识别中' : stage === 'saving' ? '正在保存照片' : uri ? '照片已就绪' : '把食物放在框内'}</Text></View>
+        <View testID="camera-scan-caption" style={[s.scanCaption,{marginTop:captionGap}]}>{busy ? <PulseDot color="#FFFFFF" size={8} /> : null}<Text accessibilityLiveRegion="polite" style={[s.caption,{fontFamily:numberFontLoaded?'Nunito_800ExtraBold':undefined}]}>{stage === 'saving' ? '正在保存照片' : uri ? '照片已就绪' : '把食物放在框内'}</Text></View>
       </View>
     </View>}
     {message && stage !== 'review' ? <Text accessibilityRole="alert" style={s.error}>{message}</Text> : null}

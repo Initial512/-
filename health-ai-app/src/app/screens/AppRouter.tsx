@@ -70,6 +70,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
       screen = <WelcomeScreen onStart={() => push({ name: 'health', onboarding: true })} onPrivacy={() => push({ name: 'privacy' })} />; break;
     case 'health':
       screen = <HealthProfileScreen key={`health-${route.onboarding}`} planning={healthPlanning} onboarding={route.onboarding} initialStep={route.step}
+        onReturnHome={() => dispatch({ type: 'reset', stack: [{ name: 'home' }] })}
         onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
     case 'privacy': screen = <PrivacyScreen onBack={pop} />; break;
     case 'settings': screen = <SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;

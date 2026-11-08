@@ -289,13 +289,28 @@ test('camera startup error retries without offering system settings', async () =
   expect(onRetry).toHaveBeenCalledTimes(1); expect(onLibrary).toHaveBeenCalledTimes(1); expect(onSettings).not.toHaveBeenCalled();
 });
 
-test.each(['saving', 'recognizing'] as const)('hardware and close button both guard %s', async stage => {
+test('hardware and close button both guard saving', async () => {
   const onClose = jest.fn();
-  await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic.jpg" stage={stage} hasKey verified message={null} source="camera"
+  await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic.jpg" stage="saving" hasKey verified message={null} source="camera"
     onCapture={jest.fn()} onLibrary={jest.fn()} onClose={onClose} onCancelReview={jest.fn()} onRecognize={jest.fn()} onAiKey={jest.fn()} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '关闭相机' }));
   // The native Modal receives the guarded handler too.
   await fireEvent(screen.getByRole('button', { name: '关闭相机' }), 'requestClose');
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test.each(['camera', 'library'] as const)('recognition from %s replaces camera controls with the shared progress page', async source => {
+  const onReturnHome = jest.fn();
+  const onClose = jest.fn();
+  await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic.jpg" stage="recognizing"
+    hasKey verified message={null} source={source} onReturnHome={onReturnHome} onCapture={jest.fn()}
+    onLibrary={jest.fn()} onClose={onClose} onCancelReview={jest.fn()} onRecognize={jest.fn()} onAiKey={jest.fn()} /></Providers>);
+  expect(screen.getByRole('header', { name: '正在识别' })).toBeTruthy();
+  expect(screen.getByText('AI 正在识别这张照片')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '拍下这一餐' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '返回首页' }));
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  expect(onReturnHome).toHaveBeenCalledTimes(2);
   expect(onClose).not.toHaveBeenCalled();
 });
 

@@ -273,6 +273,13 @@ export function usePhotoCapture({
     if (!lifetime.current.alive || cameraSessionRef.current !== cameraSession || !cameraSession || submissionLock.current) return;
     setCameraSession(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; cameraRetakeOf.current = undefined; setSubmitMsg(null);
   }, [cameraSession, lifetime, setCameraSession, setPending]);
+  const returnHomeFromRecognition = useCallback(() => {
+    if (!lifetime.current.alive || !cameraSession || cameraSessionRef.current !== cameraSession || cameraStage !== 'recognizing') return;
+    setCameraSession(null);
+    setCameraPhoto(null);
+    setResultMealId(null);
+    dispatch({ type: 'reset', stack: [{ name: 'home' }] });
+  }, [lifetime, cameraSession, cameraStage, setCameraSession, dispatch]);
   const cancelReview = useCallback(() => {
     if (!isCurrentRoute() || !cameraSession || cameraSessionRef.current !== cameraSession || cameraSession.origin !== nav || submissionLock.current) return;
     setPending(null); setCameraPhoto(null); setSubmitMsg(null); setCameraSource('camera'); setCameraStage('capture');
@@ -318,6 +325,6 @@ export function usePhotoCapture({
       retakeTo: retakeTarget && retakeTo?.mealId === retakeTarget ? retakeTo.label : undefined,
       cameraFrom: cameraSession?.from ?? null, cameraPhoto, cameraSource, cameraStage, submitting, submitMsg,
     },
-    actions: { pick, save, capture, pickFromCamera, closeCamera, cancelReview, openAiKey, closeBackfill, confirmBackfill, retake, clearResult, recognize, saveLocal },
+    actions: { pick, save, capture, pickFromCamera, closeCamera, returnHomeFromRecognition, cancelReview, openAiKey, closeBackfill, confirmBackfill, retake, clearResult, recognize, saveLocal },
   };
 }
