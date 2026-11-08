@@ -8,7 +8,6 @@ import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx'
 import { createAppDeps } from '../../src/bootstrap/composition.ts';
 import { runPendingJobs } from '../../src/application/jobRunner.ts';
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
-import { setKeyPauseReason } from '../../src/infrastructure/persistence/mealRepository.ts';
 import { TEST_KEY, makeEnv, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
 
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
@@ -79,7 +78,7 @@ function holdNextCompression() {
   return { started, release: () => release() };
 }
 
-test('追加保存中卸载：照片与数据库按原规则完成，但不调度识别', async () => {
+test('追加保存中卸载：照片与任务完成，但在用户确认前不授权、不调度识别', async () => {
   const held = holdNextCompression();
   const view = await openDetail();
   await startAppend();
@@ -92,13 +91,12 @@ test('追加保存中卸载：照片与数据库按原规则完成，但不调�
 
   await waitFor(async () => expect(await tableCount('meal_photos')).toBe(2));
   expect(await tableCount('ai_jobs')).toBe(2);
-  // 两个任务的授权：首餐 1 条 + 追加自动授权 1 条（授权在卸载后仍按原规则完成）。
-  expect(await tableCount('job_cost_consents')).toBe(2);
+  // 只有首餐任务有授权；追加任务必须等用户在识别页确认费用。
+  expect(await tableCount('job_cost_consents')).toBe(1);
   expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
 });
 
-test('自动授权失败：照片与任务保留、无 consent、不调度队列', async () => {
-  await setKeyPauseReason(env.deps.db, 'auth');
+test('有效 Key 下追加照片仍不自动授权：照片与任务保留、无 consent、不调度队列', async () => {
   const view = await openDetail();
   await startAppend();
   jest.mocked(runPendingJobs).mockClear();

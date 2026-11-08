@@ -29,7 +29,7 @@ export function AppendRecognitionScreen({ record, photoUri, loading, error, cons
     : !authorized ? '等待确认识别费用'
     : online === false ? '等待网络恢复' : state === 'retry_wait' ? '等待重试' : '等待识别');
   return <RecognitionProgressScreen title="新增照片识别" photoUri={photoUri} photoLabel="本次新增照片"
-    status={status} detail={record ? photoUri ? '照片已保存到这餐' : '新增照片暂不可查看' : undefined}
+    status={status} detail={record ? photoUri ? '照片已保存到这餐；确认费用前不会发送 AI 请求。' : '新增照片暂不可查看' : undefined}
     busy={!error && (loading || state === 'processing')} error={!!error || state === 'failed_final'}
     returnLabel="返回餐食详情" onReturn={onBack}>
     {error ? <PillButton label="重新读取" onPress={onReload} /> : null}

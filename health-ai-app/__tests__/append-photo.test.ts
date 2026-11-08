@@ -4,7 +4,7 @@ import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { deleteMeal } from '../src/application/keyAndMaintenance.ts';
-import { authorizeJobs, completeJob, findMealRecord, queueMealCorrection, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
+import { authorizeJobs, completeJob, findMealRecord, queueMealCorrection, setKeyPauseReason, markDeliveryUncertain } from '../src/infrastructure/persistence/mealRepository.ts';
 import { listMealPhotos, pendingAppend, resolveAppend } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
@@ -289,5 +289,34 @@ test('UX-2 追加任务按 ID 读取新增照片，自动合并保留原比例�
     assert.equal(totals.total?.kcal, 195 * 1.5);
     const foods = await db.getAllAsync<{ display_name: string; intake_ratio: number }>('SELECT display_name,intake_ratio FROM food_items WHERE meal_id=? AND status=\'active\' ORDER BY intake_ratio', [mealId]);
     assert.deepEqual(foods.map(f => [f.display_name, f.intake_ratio]), [['米饭', 0.5], ['鸡蛋', 1]]);
+  } finally { env.cleanup(); }
+});
+
+test('unconfirmed appended photo stays queued across queue runs and restart without sending', async () => {
+  const { env, mealId, input } = await setup();
+  try {
+    const added = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'consent-required' });
+    const calls = env.calls.length;
+    await runPendingJobs(env.deps);
+    await runPendingJobs(env.deps);
+    const job = await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM ai_jobs WHERE id=?', [added.jobId]);
+    const consent = await env.deps.db.getFirstAsync('SELECT * FROM job_cost_consents WHERE job_id=?', [added.jobId]);
+    assert.equal(job?.state, 'queued');
+    assert.equal(consent, null);
+    assert.equal(env.calls.length, calls);
+  } finally { env.cleanup(); }
+});
+
+test('delivery_uncertain appended job is not automatically resent', async () => {
+  const { env, mealId, input } = await setup();
+  try {
+    const added = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'uncertain' });
+    await approve(env, added.jobId);
+    await markDeliveryUncertain(env.deps.db, added.jobId, ++env.clock.t);
+    const calls = env.calls.length;
+    await runPendingJobs(env.deps);
+    const consent = await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM job_cost_consents WHERE job_id=?', [added.jobId]);
+    assert.equal(consent?.state, 'delivery_uncertain');
+    assert.equal(env.calls.length, calls);
   } finally { env.cleanup(); }
 });

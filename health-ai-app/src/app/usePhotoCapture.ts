@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform } from 'react-native';
 import type { AppDeps } from '../application/deps.ts';
 import { appendMealPhoto } from '../application/appendMealPhoto.ts';
-import { createMealAppend } from '../application/mealAppend.ts';
 import { createMealEditing } from '../application/mealEditing.ts';
 import { submitPhoto } from '../application/submitPhoto.ts';
 import { photoCaptureTime } from '../domain/time/photoCaptureTime.ts';
@@ -37,9 +36,6 @@ export function usePhotoCapture({
   minSelectableDate: (day: string) => string;
   lifetime: ReturnType<typeof useLocalSnapshot>['lifetime'];
 }) {
-  const append = useMemo(() => deps ? createMealAppend({
-    db: deps.db, now: deps.now, newId: deps.newId, verifiedKeyInstance: () => deps.keys.verifiedInstance(),
-  }) : null, [deps]);
   const editing = useMemo(() => deps ? createMealEditing({
     db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin,
   }) : null, [deps]);
@@ -96,7 +92,7 @@ export function usePhotoCapture({
   }, []);
 
   const save = useCallback(async (times = 1, recognize = false, selected = pending, noKey = false) => {
-    if (!deps || !append || !editing || !isCurrentRoute() || !selected || pendingRef.current?.photo !== selected
+    if (!deps || !editing || !isCurrentRoute() || !selected || pendingRef.current?.photo !== selected
       || pendingRef.current.nav !== nav || submissionLock.current) return;
     const generation = lifetime.current.lifecycle;
     const isLive = () => lifetime.current.alive && lifetime.current.lifecycle === generation;
@@ -114,14 +110,9 @@ export function usePhotoCapture({
           setResultMealId(null);
           if (isCurrentRoute()) dispatch({ type: 'push', route: { name: 'meal', mealId: selected.mealId, appendJobId: result.jobId } });
         }
-        // 加照片后直接识别，不再弹「识别添加的照片？」。Key 不可用时只保存照片，新增照片识别页提供费用确认。
-        let queued = false;
-        if (result.created) {
-          queued = await append.tryAuthorizeAppendedJob({ jobId: result.jobId });
-        }
+        // 追加只保存照片与任务；费用确认和发送由新增照片识别页单独完成。
         if (isLive()) {
           bumpDetailEpoch();
-          if (queued) void runQueue(deps, 'manual');
           await Promise.allSettled([refresh(deps), refreshRecordsAfterMealChange()]);
         }
         return;
@@ -180,7 +171,7 @@ export function usePhotoCapture({
       submissionLock.current = false;
       if (isLive()) setSubmitting(false);
     }
-  }, [deps, append, editing, isCurrentRoute, pending, nav, lifetime, setCameraSession, setPending, refresh, refreshRecordsAfterMealChange,
+  }, [deps, editing, isCurrentRoute, pending, nav, lifetime, setCameraSession, setPending, refresh, refreshRecordsAfterMealChange,
     bumpDetailEpoch, runQueue, dispatch, recordsDate]);
 
   const reviewPhoto = useCallback((next: Pending) => {

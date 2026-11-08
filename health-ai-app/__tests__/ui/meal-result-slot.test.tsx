@@ -1,5 +1,5 @@
 import { expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import type { ComponentProps } from 'react';
 import * as mealRepository from '../../src/infrastructure/persistence/mealRepository.ts';
@@ -10,6 +10,7 @@ import type { MealListRow } from '../../src/infrastructure/persistence/mealRepos
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { DashboardMeal } from '../../src/domain/dashboard/dashboard.ts';
 import { MealResultScreen } from '../../src/features/meals/MealResultScreen.tsx';
+import { AppendRecognitionScreen } from '../../src/features/meals/AppendRecognitionScreen.tsx';
 import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
 import { aggregateDashboard } from '../../src/domain/dashboard/dashboard.ts';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
@@ -695,4 +696,19 @@ test('F-03 re-recognition ratio reset is visible instead of silent', async () =>
     uncertainty_notes: [], ratio_carryover: { reset: [{ display_name: '米饭', previous_ratios: [0.5] }] } };
   await render(<Providers><MealResultScreen {...props({ record: { ...record, result_json: JSON.stringify(result) } })} /></Providers>);
   expect(screen.getByText(/米饭.*无法安全匹配原比例.*已重置为 1 份/)).toBeTruthy();
+});
+
+test('F-04 append confirmation ignores repeated taps and waits for the user', async () => {
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  const onAuthorize = jest.fn(() => gate);
+  const appendRecord = { ...record, idempotency_key: 'append_photo:v1:meal:op', job_state: 'queued' as const, consent_state: null };
+  await render(<Providers><AppendRecognitionScreen record={appendRecord} photoUri="file:///test.jpg" loading={false} error={null}
+    consentMatches={false} hasKey paused={false} online={null} onBack={jest.fn()} onReload={jest.fn()} onAiKey={jest.fn()}
+    onAuthorize={onAuthorize} /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '确认费用并识别' }));
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
+  expect(onAuthorize).toHaveBeenCalledTimes(1);
+  await act(async () => { finish(); });
 });

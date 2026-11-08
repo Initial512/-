@@ -5,7 +5,6 @@
 import { resolveAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
 import { authorizeJobs, getKeyPauseReason, queueMealCorrection, setPhotoTaskDescription } from '../infrastructure/persistence/mealRepository.ts';
 import { PROMPT_VERSION } from '../infrastructure/deepseek/config.ts';
-import { logger } from '../infrastructure/logging/logger.ts';
 import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 import { withKeyGate } from './keyGate.ts';
 
@@ -30,10 +29,6 @@ export interface MealAppend {
    * 保持原行为：不检查 Key 暂停（由队列领取条件兜底）。
    */
   queueCorrection(input: { mealId: string; description: string; targetPhotoId?: string }): Promise<void>;
-  /**
-   * 自动追加：新建任务成功后按现有规则尝试授权。Key 不可用/暂停或授权异常时返回 false，不抛出。
-   */
-  tryAuthorizeAppendedJob(input: { jobId: string }): Promise<boolean>;
 }
 
 export function createMealAppend(deps: MealAppendDeps): MealAppend {
@@ -62,17 +57,5 @@ export function createMealAppend(deps: MealAppendDeps): MealAppend {
       await queueMealCorrection(deps.db, { mealId, jobId: deps.newId(), description, targetPhotoId,
         promptVersion: PROMPT_VERSION, now: deps.now(), keyInstanceId: instance });
     }),
-    tryAuthorizeAppendedJob: async ({ jobId }) => {
-      try {
-        return await withKeyGate(async () => {
-          const instance = await deps.verifiedKeyInstance();
-          if (!instance || await getKeyPauseReason(deps.db)) return false;
-          return await authorizeJobs(deps.db, [jobId], instance, deps.now(), 'manual') > 0;
-        });
-      } catch {
-        logger.warn('append.auto_authorize_failed', {});
-        return false;
-      }
-    },
   };
 }
