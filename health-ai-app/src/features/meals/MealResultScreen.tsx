@@ -1,4 +1,5 @@
 import { INTAKE_PORTIONS, type IntakePortion } from '../../domain/meals/intakePortion.ts';
+import { carryoverWarnings } from '../../domain/meals/intakeCarryover.ts';
 import { unestimatedFoods } from '../../domain/recognition/foodRecognition.ts';
 import type { ReplaceSelection } from '../../application/replaceMealPhoto.ts';
 import type { MealDetailView } from '../../application/mealDetail.ts';
@@ -114,6 +115,8 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   // 只在 JSON 文本变化时解析：编辑器、确认框、忙碌态切换都会重渲染本组件。
   const resultJson = record?.result_json;
   const recognition = useMemo(() => (resultJson ? recognitionFromRow({ result_json: resultJson } as NonNullable<typeof record>) : null), [resultJson]);
+  const ratioWarnings = useMemo(() => carryoverWarnings(resultJson), [resultJson]);
+  const ratioWarningNames = `${ratioWarnings.slice(0, 3).map(item => item.display_name).join('、')}${ratioWarnings.length > 3 ? ' 等' : ''}`;
   // The active revision is authoritative; accepted append jobs retain their own single-photo candidates.
   const snapshotJson = record?.snapshot_foods_json;
   const snapshotFoods = useMemo<{ id?: string; intake_ratio?: IntakePortion; whole_dish?: number; display_name: string; kcal: number; estimated_portion_g?: number | null }[]>(() => {
@@ -315,6 +318,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           <Text accessibilityRole="header" style={[body, {fontWeight:'700'}]}>食物列表</Text>
           {view.kind === 'unreliable' && recognition?.food_items.length ? <Text style={note}>以下只是可能的线索，图片不够可靠，不计入今日估算。</Text> : null}
           {onChangeIntake && snapshotFoods.some(food => food.id) ? <Text style={note}>1 份指照片中的整道菜。</Text> : null}
+          {ratioWarnings.length ? <Text accessibilityRole="alert" style={note}>重新识别后，{ratioWarningNames}无法安全匹配原比例，已重置为 1 份，请确认。</Text> : null}
           {intakeError ? <Text accessibilityRole="alert" style={note}>{intakeError}</Text> : null}
           {displayFoods?.length ? <View style={s.foodList}>{displayFoods.map((food, i) => <View key={'id' in food && food.id ? food.id : `${food.display_name}-${i}`}
             style={[s.portionRow, i < displayFoods.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.rule }]}>

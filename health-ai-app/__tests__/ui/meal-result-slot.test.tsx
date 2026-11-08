@@ -689,3 +689,10 @@ test('UX-2 correction input is multiline inside the keyboard-aware sheet with a 
   expect(within(sheet).getByTestId('correction-input').props.value).toBe('米饭\n少量汤汁');
   expect(within(sheet).getByRole('button', { name: '重新识别' }).props.accessibilityState.disabled).toBe(false);
 });
+
+test('F-03 re-recognition ratio reset is visible instead of silent', async () => {
+  const result = { food_items: [], shared_plate_or_portion_ambiguous: false, unreliable_image: false,
+    uncertainty_notes: [], ratio_carryover: { reset: [{ display_name: '米饭', previous_ratios: [0.5] }] } };
+  await render(<Providers><MealResultScreen {...props({ record: { ...record, result_json: JSON.stringify(result) } })} /></Providers>);
+  expect(screen.getByText(/米饭.*无法安全匹配原比例.*已重置为 1 份/)).toBeTruthy();
+});

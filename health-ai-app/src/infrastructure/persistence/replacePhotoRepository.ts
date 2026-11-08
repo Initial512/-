@@ -1,4 +1,5 @@
 import { recognitionFoodValues } from './recognitionFoodValues.ts';
+import { planIntakeCarryover } from '../../domain/meals/intakeCarryover.ts';
 import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { attributionPolicy, validateAttributionSelection, jsonObject, objectField } from '../../domain/meals/foodAttribution.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
@@ -69,20 +70,30 @@ export async function resolveReplace(db: SqlDatabase, mealId: string, jobId: str
     const requestedRemoved = [...new Set(selection?.removedFoodIds ?? policy.defaultRemovedIds)];
     if (indices.some(i => !Number.isInteger(i) || i < 0 || i >= parsed.value.food_items.length) || requestedRemoved.some(id => !foods.some(f => f.id === id))) throw new Error('食物选择无效');
     const removed = validateAttributionSelection({ selectedIndices: indices, removedFoodIds: requestedRemoved, confirmPhotoOnly: selection?.confirmPhotoOnly });
+    const selectedFoods = indices.map(i => parsed.value.food_items[i]!);
+    // Only foods removed from this target photo can hand their ratio to a new food with the same name.
+    const carryover = planIntakeCarryover(
+      foods.filter(f => removed.includes(f.id)).map(f => ({ display_name: f.display_name, intake_ratio: f.intake_ratio ?? 1, source_photo_id: f.source_photo_id })),
+      selectedFoods.map(f => f.display_name),
+      review.targetPhotoId,
+    );
     for (const f of foods.filter(f => !removed.includes(f.id))) {
       const id = `${jobId}:copy:${f.id}`;
       await tx.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index,intake_ratio)
         SELECT ?,meal_id,?,display_name,'active',kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,?,source_photo_id,source_job_id,candidate_index,intake_ratio FROM food_items WHERE id=?`, [id, next, now, f.id]);
     }
     await tx.runAsync("UPDATE food_items SET status='deleted',updated_at=? WHERE meal_id=? AND meal_revision=? AND status='active'", [now, mealId, review.baseRevision]);
-    for (const i of indices) {
+    for (const [position, i] of indices.entries()) {
       const f = parsed.value.food_items[i]!;
-      await tx.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index)
-        VALUES (?,?,?,?,'active',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [`${jobId}:${i}`, mealId, next, f.display_name, ...recognitionFoodValues(f, `deepseek:${jobId}`, row.prompt_version, parsed.value.uncertainty_notes), now, row.photo_id, jobId, i]);
+      await tx.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index,intake_ratio)
+        VALUES (?,?,?,?,'active',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [`${jobId}:${i}`, mealId, next, f.display_name, ...recognitionFoodValues(f, `deepseek:${jobId}`, row.prompt_version, parsed.value.uncertainty_notes),
+        now, row.photo_id, jobId, i, carryover.ratios[position] ?? 1]);
     }
     await tx.runAsync("UPDATE meals SET revision=?,status='completed',updated_at=? WHERE id=?", [next, now, mealId]);
-    await tx.runAsync('UPDATE ai_jobs SET result_json=?,updated_at=? WHERE id=?', [JSON.stringify({ ...JSON.parse(row.result_json), replace_review: { ...review, status: 'accepted', selectedIndices: indices, removedFoodIds: removed } }), now, jobId]);
+    const nextResult = { ...JSON.parse(row.result_json), replace_review: { ...review, status: 'accepted', selectedIndices: indices, removedFoodIds: removed } };
+    if (carryover.warnings.length) nextResult.ratio_carryover = { reset: carryover.warnings };
+    await tx.runAsync('UPDATE ai_jobs SET result_json=?,updated_at=? WHERE id=?', [JSON.stringify(nextResult), now, jobId]);
   });
   return { stale };
 }
