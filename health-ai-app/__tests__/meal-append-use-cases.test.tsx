@@ -1,3 +1,4 @@
+import { createRecognitionConsentIntent } from '../src/application/recognitionConsentIntent.ts';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { createMealAppend } from '../src/application/mealAppend.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
@@ -94,7 +95,7 @@ test('authorizeRetryJob 有有效实例时授权本次任务并入队', async ()
   const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'retry-ok' });
   const jobId = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [mealId]))!.id;
 
-  expect(await useCase().authorizeRetryJob({ jobId })).toBe(1);
+  expect(await useCase().authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId })).toBe(1);
   expect((await consentOf(jobId))?.state).toBe('granted');
   expect((await consentOf(jobId))?.remaining_requests).toBe(3);
   const row = await env.deps.db.getFirstAsync<{ state: string; attempts: number }>('SELECT state,attempts FROM ai_jobs WHERE id=?', [jobId]);
@@ -105,7 +106,7 @@ test('authorizeRetryJob 有有效实例时授权本次任务并入队', async ()
 test('authorizeRetryJob 没有 Key 实例时抛原有错误', async () => {
   const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'retry-no-key' });
   const jobId = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [mealId]))!.id;
-  await expect(useCase().authorizeRetryJob({ jobId })).rejects.toThrow('请先重新测试 Key');
+  await expect(useCase().authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId })).rejects.toThrow('请先重新测试 Key');
 });
 
 test('确认等待 Key 期间切换餐食不会授权旧任务', async () => {
@@ -119,7 +120,7 @@ test('确认等待 Key 期间切换餐食不会授权旧任务', async () => {
   const editing = createMealAppend({ db: env.deps.db, now: env.deps.now, newId: env.deps.newId,
     verifiedKeyInstance: () => { started(); return key; } });
   let current = true;
-  const result = editing.authorizeRetryJob({ jobId, assertCurrent: () => { if (!current) throw new Error('餐食已切换'); } });
+  const result = editing.authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId, assertCurrent: () => { if (!current) throw new Error('餐食已切换'); } });
   await entered;
   current = false;
   release(instance);
@@ -134,7 +135,7 @@ test('Key 暂停时授权照常完成，但队列不领取发送', async () => {
   const jobId = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [mealId]))!.id;
   await setKeyPauseReason(env.deps.db, 'auth');
 
-  expect(await useCase().authorizeRetryJob({ jobId })).toBe(1);
+  expect(await useCase().authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId })).toBe(1);
   expect((await consentOf(jobId))?.state).toBe('granted');
   const run = await runPendingJobs(env.deps);
   expect(run.stopReason).toBe('key_paused');
@@ -147,8 +148,8 @@ test('重复授权不产生重复请求，预算按原规则重置', async () =>
   const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'retry-twice' });
   const jobId = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [mealId]))!.id;
 
-  expect(await useCase().authorizeRetryJob({ jobId })).toBe(1);
-  expect(await useCase().authorizeRetryJob({ jobId })).toBe(1);
+  expect(await useCase().authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId })).toBe(1);
+  expect(await useCase().authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId })).toBe(1);
   expect((await consentOf(jobId))?.remaining_requests).toBe(3);
 
   await runPendingJobs(env.deps);
@@ -161,11 +162,11 @@ test('再次授权把剩余预算重置为 3', async () => {
   const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'retry-budget' });
   const jobId = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [mealId]))!.id;
 
-  await useCase().authorizeRetryJob({ jobId });
+  await useCase().authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId });
   await env.deps.db.runAsync('UPDATE job_cost_consents SET remaining_requests=1 WHERE job_id=?', [jobId]);
   expect((await consentOf(jobId))?.remaining_requests).toBe(1);
 
-  await useCase().authorizeRetryJob({ jobId });
+  await useCase().authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId });
   expect((await consentOf(jobId))?.remaining_requests).toBe(3);
 });
 
@@ -192,7 +193,7 @@ test('authorizeAppendJob 正常流程：写入说明并授权，job 回到 queue
   const jobId = await queuedAppendFor(mealId);
   let asserts = 0;
 
-  expect(await useCase().authorizeAppendJob({ mealId, jobId, description: '少油', assertCurrent: () => { asserts += 1; } })).toBe(1);
+  expect(await useCase().authorizeAppendJob({ intent: createRecognitionConsentIntent(), mealId, jobId, description: '少油', assertCurrent: () => { asserts += 1; } })).toBe(1);
 
   expect(asserts).toBe(2);
   expect(await taskDescriptionOf(jobId)).toBe('少油');
@@ -206,7 +207,7 @@ test('第一次 assertCurrent 失败：不写说明、不授权', async () => {
   const jobId = await queuedAppendFor(mealId);
   let asserts = 0;
 
-  await expect(useCase().authorizeAppendJob({ mealId, jobId, description: '少油',
+  await expect(useCase().authorizeAppendJob({ intent: createRecognitionConsentIntent(), mealId, jobId, description: '少油',
     assertCurrent: () => { asserts += 1; throw new Error('餐食已切换，请回到对应餐食重新确认。'); } }))
     .rejects.toThrow('餐食已切换，请回到对应餐食重新确认。');
 
@@ -220,7 +221,7 @@ test('任务不属于当前餐食：拒绝且不授权', async () => {
   await verifiedInstance();
   const jobId = await queuedAppendFor(mealId);
 
-  await expect(useCase().authorizeAppendJob({ mealId: 'other-meal', jobId, description: '少油', assertCurrent: assertPass }))
+  await expect(useCase().authorizeAppendJob({ intent: createRecognitionConsentIntent(), mealId: 'other-meal', jobId, description: '少油', assertCurrent: assertPass }))
     .rejects.toThrow('任务不属于当前餐食，未授权。');
   expect(await taskDescriptionOf(jobId)).toBeNull();
   expect(await consentCountOf(jobId)).toBe(0);
@@ -231,7 +232,7 @@ test('Key 未验证：明确拒绝且不写说明', async () => {
   await env.deps.db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE meal_id=?", [mealId]);
   const jobId = await queuedAppendFor(mealId);
 
-  await expect(useCase().authorizeAppendJob({ mealId, jobId, description: '少油', assertCurrent: assertPass }))
+  await expect(useCase().authorizeAppendJob({ intent: createRecognitionConsentIntent(), mealId, jobId, description: '少油', assertCurrent: assertPass }))
     .rejects.toThrow('请先重新测试或恢复 AI Key，照片已保存但未授权');
   expect(await taskDescriptionOf(jobId)).toBeNull();
   expect(await consentCountOf(jobId)).toBe(0);
@@ -243,7 +244,7 @@ test('Key 暂停：保持原行为，不写说明、不授权', async () => {
   await setKeyPauseReason(env.deps.db, 'auth');
   const jobId = await queuedAppendFor(mealId);
 
-  await expect(useCase().authorizeAppendJob({ mealId, jobId, description: '少油', assertCurrent: assertPass }))
+  await expect(useCase().authorizeAppendJob({ intent: createRecognitionConsentIntent(), mealId, jobId, description: '少油', assertCurrent: assertPass }))
     .rejects.toThrow('请先重新测试或恢复 AI Key，照片已保存但未授权');
   expect(await taskDescriptionOf(jobId)).toBeNull();
   expect(await consentCountOf(jobId)).toBe(0);
@@ -255,7 +256,7 @@ test('第二次 assertCurrent 失败：说明保留、不授权，重新确认�
   const jobId = await queuedAppendFor(mealId);
   let asserts = 0;
 
-  await expect(useCase().authorizeAppendJob({ mealId, jobId, description: '少油',
+  await expect(useCase().authorizeAppendJob({ intent: createRecognitionConsentIntent(), mealId, jobId, description: '少油',
     assertCurrent: () => { asserts += 1; if (asserts === 2) throw new Error('餐食已切换，请回到对应餐食重新确认。'); } }))
     .rejects.toThrow('餐食已切换，请回到对应餐食重新确认。');
 
@@ -264,7 +265,7 @@ test('第二次 assertCurrent 失败：说明保留、不授权，重新确认�
   expect(await consentCountOf(jobId)).toBe(0);
   expect((await jobRowOf(jobId))?.state).toBe('queued');
 
-  expect(await useCase().authorizeAppendJob({ mealId, jobId, description: '少油', assertCurrent: assertPass })).toBe(1);
+  expect(await useCase().authorizeAppendJob({ intent: createRecognitionConsentIntent(), mealId, jobId, description: '少油', assertCurrent: assertPass })).toBe(1);
   expect((await consentOf(jobId))?.state).toBe('granted');
 });
 
@@ -280,7 +281,7 @@ test('说明写入事务失败：不执行授权', async () => {
   } };
 
   const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
-  await expect(failingUseCase.authorizeAppendJob({ mealId, jobId, description: '少油', assertCurrent: assertPass }))
+  await expect(failingUseCase.authorizeAppendJob({ intent: createRecognitionConsentIntent(), mealId, jobId, description: '少油', assertCurrent: assertPass }))
     .rejects.toThrow('transaction A failed');
   expect(await consentCountOf(jobId)).toBe(0);
 });
@@ -297,7 +298,7 @@ test('授权事务失败：保留已写入的说明，不产生授权', async ()
   } };
 
   const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
-  await expect(failingUseCase.authorizeAppendJob({ mealId, jobId, description: '少油', assertCurrent: assertPass }))
+  await expect(failingUseCase.authorizeAppendJob({ intent: createRecognitionConsentIntent(), mealId, jobId, description: '少油', assertCurrent: assertPass }))
     .rejects.toThrow('transaction B failed');
   expect(transactions).toBe(2);
   expect(await taskDescriptionOf(jobId)).toBe('少油');
@@ -316,7 +317,7 @@ test('queueCorrection 单图：写入整餐说明并在同一事务内入队+授
   const { mealId } = await completedMeal();
   const before = await jobsOf(mealId);
 
-  await useCase().queueCorrection({ mealId, description: '多了米饭' });
+  await useCase().queueCorrection({ intent: createRecognitionConsentIntent(), mealId, description: '多了米饭' });
 
   const added = (await jobsOf(mealId)).filter((job) => !before.some((old) => old.id === job.id));
   expect(added).toHaveLength(1);
@@ -332,7 +333,7 @@ test('queueCorrection 多图未选照片：拒绝且不创建任务', async () =
   await env.deps.db.runAsync("UPDATE ai_jobs SET state='completed' WHERE id=?", [appended.jobId]);
   const before = await jobsOf(mealId);
 
-  await expect(useCase().queueCorrection({ mealId, description: '多了米饭' })).rejects.toThrow('请选择要补充说明的照片');
+  await expect(useCase().queueCorrection({ intent: createRecognitionConsentIntent(), mealId, description: '多了米饭' })).rejects.toThrow('请选择要补充说明的照片');
   expect((await jobsOf(mealId)).filter((job) => !before.some((old) => old.id === job.id))).toHaveLength(0);
   expect(await consentCountOf(appended.jobId)).toBe(0);
 });
@@ -342,7 +343,7 @@ test('queueCorrection 无 Key 实例：抛原有提示且不创建任务', async
   await env.deps.db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE meal_id=?", [mealId]);
   const before = await jobsOf(mealId);
 
-  await expect(useCase().queueCorrection({ mealId, description: '多了米饭' })).rejects.toThrow('请先在「我的」配置并验证 AI Key');
+  await expect(useCase().queueCorrection({ intent: createRecognitionConsentIntent(), mealId, description: '多了米饭' })).rejects.toThrow('请先在「我的」配置并验证 AI Key');
   expect((await jobsOf(mealId)).filter((job) => !before.some((old) => old.id === job.id))).toHaveLength(0);
 });
 
@@ -351,7 +352,7 @@ test('queueCorrection Key 暂停：照常入队并授权，但队列不发送', 
   await setKeyPauseReason(env.deps.db, 'auth');
   const before = await jobsOf(mealId);
 
-  await useCase().queueCorrection({ mealId, description: '多了米饭' });
+  await useCase().queueCorrection({ intent: createRecognitionConsentIntent(), mealId, description: '多了米饭' });
   const added = (await jobsOf(mealId)).filter((job) => !before.some((old) => old.id === job.id));
   expect(added).toHaveLength(1);
   expect((await consentOf(added[0]!.id))?.state).toBe('granted');
@@ -366,7 +367,7 @@ test('queueCorrection 记录已删除：拒绝且不写库', async () => {
   const { mealId } = await completedMeal();
   await env.deps.db.runAsync('UPDATE meals SET deleted_at=? WHERE id=?', [env.clock.t, mealId]);
 
-  await expect(useCase().queueCorrection({ mealId, description: '多了米饭' })).rejects.toThrow('记录已删除，无法添加照片');
+  await expect(useCase().queueCorrection({ intent: createRecognitionConsentIntent(), mealId, description: '多了米饭' })).rejects.toThrow('记录已删除，无法添加照片');
 });
 
 test('queueCorrection 事务失败：任务与授权都不落库', async () => {
@@ -379,7 +380,7 @@ test('queueCorrection 事务失败：任务与授权都不落库', async () => {
   } };
 
   const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
-  await expect(failingUseCase.queueCorrection({ mealId, description: '多了米饭' })).rejects.toThrow('transaction failed');
+  await expect(failingUseCase.queueCorrection({ intent: createRecognitionConsentIntent(), mealId, description: '多了米饭' })).rejects.toThrow('transaction failed');
   expect(transactions).toBe(1);
   expect((await jobsOf(mealId)).filter((job) => !before.some((old) => old.id === job.id))).toHaveLength(0);
   expect(await userDescriptionOf(mealId)).toBeNull();

@@ -14,6 +14,7 @@ import { expoFileOps } from '../infrastructure/photos/expoFileOps.ts';
 import { prepareImageForUpload } from '../infrastructure/photos/imagePrep.ts';
 import { createApiKeyStore } from '../infrastructure/secrets/apiKeyStore.ts';
 import { expoSecureStorage } from '../infrastructure/secrets/expoSecureStorage.ts';
+import { isSingleRequestTestMode, SINGLE_REQUEST_APPLICATION_ID } from '../config/featureFlags.ts';
 
 initializeDeepSeekTransport(nativeApplicationId);
 
@@ -28,6 +29,9 @@ export async function isOnlineNow(): Promise<boolean> {
 }
 
 export async function createAppDeps(): Promise<AppDeps> {
+  if (isSingleRequestTestMode() !== (nativeApplicationId === SINGLE_REQUEST_APPLICATION_ID)) {
+    throw new Error('单次请求构建与 Android 包名不匹配');
+  }
   const db = await openHealthDatabase();
   return {
     db,

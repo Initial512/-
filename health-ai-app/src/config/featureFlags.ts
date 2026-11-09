@@ -21,6 +21,7 @@ const INTERNAL_BUILD = parseInternalFlag(process.env.EXPO_PUBLIC_INTERNAL_BUILD)
 // 只有显式的 single-request 构建配置设为 "true"；生产 preview/development 明确设为 "false"。
 // 这是编译期常量，运行时没有界面或设置项可以切换。
 const SINGLE_REQUEST_TEST_MODE = parseSingleRequestFlag(process.env.EXPO_PUBLIC_SINGLE_REQUEST_TEST);
+export const SINGLE_REQUEST_APPLICATION_ID = 'com.aihealth.mvp.single';
 
 export function isInternalBuild(): boolean {
   return INTERNAL_BUILD;

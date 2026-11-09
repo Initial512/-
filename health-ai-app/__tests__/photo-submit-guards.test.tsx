@@ -140,7 +140,7 @@ test('canceling the photo review invokes no save or recognition callback and cre
   await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic/review.jpg" stage="review"
     hasKey={false} verified={false} message={null} source="camera" onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()}
     onCancelReview={onCancelReview} onRecognize={onRecognize} onSaveLocal={onSaveLocal} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
-  await fireEvent.press(screen.getByRole('button', { name: '取消' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: '关闭先把照片存下来' }).at(-1)!);
   expect(onCancelReview).toHaveBeenCalledTimes(1);
   expect(onRecognize).not.toHaveBeenCalled();
   expect(onSaveLocal).not.toHaveBeenCalled();

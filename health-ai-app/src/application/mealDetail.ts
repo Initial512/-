@@ -10,6 +10,7 @@ import { loadHistoricalExcludedEvidence } from '../infrastructure/persistence/me
 import { countMealPhotos, findMealRecord, type MealListRow } from '../infrastructure/persistence/mealRepository.ts';
 import { pendingReplace } from '../infrastructure/persistence/replacePhotoRepository.ts';
 import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+import { pendingRetake } from './retakeRecovery.ts';
 
 export interface MealDetailDeps {
   db: SqlDatabase;
@@ -26,6 +27,7 @@ export interface MealDetailView {
   photos: MealPhoto[];
   pendingAppend: Awaited<ReturnType<typeof pendingAppend>> | null;
   replacement: Awaited<ReturnType<typeof pendingReplace>> | null;
+  retake?: Awaited<ReturnType<typeof pendingRetake>>;
   /** 旧 accepted 追加/替换任务中的 excluded 线索；用于兼容修复前已完成的记录。 */
   historicalExcluded: ExcludedFood[];
   consentMatches: boolean;
@@ -53,8 +55,9 @@ export function createMealDetailReader(deps: MealDetailDeps): MealDetailReader {
         pendingReplace(deps.db, mealId),
         deps.verifiedKeyInstance(),
         loadHistoricalExcludedEvidence(deps.db, mealId),
+        record ? pendingRetake(deps.db, mealId) : Promise.resolve(null),
       ] as const);
-      const [dashboardResult, countResult, photosResult, appendResult, replaceResult, keyResult, evidenceResult] = results;
+      const [dashboardResult, countResult, photosResult, appendResult, replaceResult, keyResult, evidenceResult, retakeResult] = results;
       const dashboard = dashboardResult.status === 'fulfilled' ? dashboardResult.value : null;
       return {
         mealId,
@@ -64,6 +67,7 @@ export function createMealDetailReader(deps: MealDetailDeps): MealDetailReader {
         photos: photosResult.status === 'fulfilled' ? photosResult.value : [],
         pendingAppend: appendResult.status === 'fulfilled' ? appendResult.value : null,
         replacement: replaceResult.status === 'fulfilled' ? replaceResult.value : null,
+        retake: retakeResult.status === 'fulfilled' ? retakeResult.value : null,
         historicalExcluded: evidenceResult.status === 'fulfilled' ? evidenceResult.value : [],
         consentMatches: keyResult.status === 'fulfilled' && !!keyResult.value && record?.consent_key_instance_id === keyResult.value,
         degraded: results.some((result) => result.status === 'rejected'),

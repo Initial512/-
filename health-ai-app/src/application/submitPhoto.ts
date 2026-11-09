@@ -7,7 +7,7 @@ import { withLocalActivity } from '../infrastructure/maintenanceLock.ts';
  */
 import { PROMPT_VERSION } from '../infrastructure/deepseek/config.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
-import { createMealWithPhotoAndJob } from '../infrastructure/persistence/mealRepository.ts';
+import { assertRetakeAvailable, createMealWithPhotoAndJob } from '../infrastructure/persistence/mealRepository.ts';
 import { persistPhoto, removePhotoFiles } from '../infrastructure/photos/photoStore.ts';
 import { computeStatisticsDate } from '../domain/time/statisticsDate.ts';
 import type { AppDeps } from './deps.ts';
@@ -54,6 +54,7 @@ async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitP
     logger.info('submit.duplicate_ignored', { mealId: existing.id });
     return { created: false, mealId: existing.id };
   }
+  if (input.retake) await assertRetakeAvailable(deps.db, input.retake.oldMealId);
 
   const now = deps.now();
   const photoId = deps.newId();

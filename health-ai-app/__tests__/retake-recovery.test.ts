@@ -3,11 +3,87 @@ import test from 'node:test';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
+import { createMealDetailReader } from '../src/application/mealDetail.ts';
+import { keepRetakeRecords, recoverRetakes } from '../src/application/retakeRecovery.ts';
 import { deferredStartupMaintenance } from '../src/application/keyAndMaintenance.ts';
 import { cancelMeal } from '../src/infrastructure/persistence/mealRepository.ts';
 import { MIGRATIONS, migrate } from '../src/infrastructure/persistence/migrations.ts';
 import { thumbRelativePath } from '../src/infrastructure/photos/photoStore.ts';
 import { makeEnv, makeTempDir, openNodeDb, writeFakePhoto } from './helpers/nodeAdapters.ts';
+
+test('F-05 预检拒绝不可替换的旧记录，重拍文件复制失败时可用同一操作重试', async () => {
+  const env = await makeEnv();
+  try {
+    const { deps } = env;
+    const sourceUri = await writeFakePhoto(env.srcDir, 'original.jpg');
+    const input = { sourceUri, captureSource: 'camera' as const, width: 60, height: 80 };
+    const old = await submitPhoto(deps, { ...input, clientOpId: 'original' });
+    const retake = { ...input, clientOpId: 'replacement', retake: { oldMealId: old.mealId, mealType: null } };
+    await assert.rejects(submitPhoto(deps, retake), /原记录状态已变化/);
+    await deps.db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE meal_id=?", [old.mealId]);
+    await assert.rejects(submitPhoto(deps, { ...retake, sourceUri: sourceUri + '-missing' }));
+    assert.equal((await deps.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM meals'))?.n, 1);
+    const original = await deps.db.getFirstAsync<{relative_path: string}>('SELECT relative_path FROM meal_photos');
+    assert.ok(await deps.files.size(original!.relative_path) > 0);
+    const saved = await submitPhoto(deps, retake);
+    assert.equal((await submitPhoto(deps, retake)).mealId, saved.mealId);
+    assert.equal((await deps.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM meals WHERE deleted_at IS NULL'))?.n, 1);
+  } finally { env.cleanup(); }
+});
+
+for (const winner of ['keep', 'recovery'] as const) {
+  test(`FIX2 retake first committed decision wins: ${winner}`, async () => {
+    const env = await makeEnv();
+    try {
+      const input = { sourceUri: await writeFakePhoto(env.srcDir, 'retake-race.jpg'), captureSource: 'camera' as const, width: 60, height: 80 };
+      const old = await submitPhoto(env.deps, { ...input, clientOpId: 'old' });
+      await env.deps.db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE meal_id=?", [old.mealId]);
+      await env.deps.db.execAsync(`CREATE TRIGGER interrupt_retake BEFORE UPDATE OF status ON retake_operations
+        WHEN NEW.status='completed' BEGIN SELECT RAISE(ABORT, 'interrupted'); END;`);
+      await submitPhoto(env.deps, { ...input, clientOpId: 'new', retake: { oldMealId: old.mealId, mealType: null } });
+      await env.deps.db.execAsync('DROP TRIGGER interrupt_retake');
+      const reopened = await openNodeDb(env.dbPath);
+      try {
+        const deps = { ...env.deps, db: reopened.db };
+        const entered = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        const sha = deps.files.sha256.bind(deps.files);
+        let hashCalls = 0;
+        deps.files = { ...deps.files, sha256: async path => {
+          hashCalls++;
+          entered.resolve();
+          await release.promise;
+          return sha(path);
+        } };
+        if (winner === 'recovery') {
+          const recovery = recoverRetakes(deps);
+          await entered.promise;
+          const keep = keepRetakeRecords(deps, 'new');
+          release.resolve();
+          await recovery;
+          assert.equal(await keep, 'already_replaced');
+        } else {
+          const wait = deps.db.transaction(async () => { entered.resolve(); await release.promise; });
+          await entered.promise;
+          const keep = keepRetakeRecords(deps, 'new');
+          const recovery = recoverRetakes(deps);
+          release.resolve();
+          await wait;
+          assert.equal(await keep, 'kept');
+          await recovery;
+        }
+        assert.equal(await keepRetakeRecords(deps, 'new'), winner === 'keep' ? 'kept' : 'already_replaced');
+        await recoverRetakes(deps);
+        assert.equal(hashCalls, winner === 'keep' ? 0 : 1);
+        const row = await deps.db.getFirstAsync<{ deleted_at: number | null; relative_path: string }>(
+          'SELECT m.deleted_at,p.relative_path FROM meals m JOIN meal_photos p ON p.meal_id=m.id WHERE m.id=?', [old.mealId]);
+        assert.equal(row?.deleted_at === null, winner === 'keep');
+        assert.equal(await deps.files.exists(row!.relative_path), winner === 'keep');
+        assert.equal(await deps.files.exists(thumbRelativePath(row!.relative_path)), winner === 'keep');
+      } finally { reopened.close(); }
+    } finally { env.cleanup(); }
+  });
+}
 
 for (const scenario of ['atomic_retry', 'old_already_gone', 'missing_thumbnail', 'missing_replacement'] as const) {
   test(`retake recovery: ${scenario}`, async () => {
@@ -37,13 +113,25 @@ for (const scenario of ['atomic_retry', 'old_already_gone', 'missing_thumbnail',
       }
       if (scenario === 'missing_replacement') await cancelMeal(deps.db, replacement.mealId, deps.now());
 
-      await deferredStartupMaintenance(deps);
-      await deferredStartupMaintenance(deps);
+      const reopened = await openNodeDb(env.dbPath);
+      try {
+        await deferredStartupMaintenance({ ...deps, db: reopened.db });
+        await deferredStartupMaintenance({ ...deps, db: reopened.db });
+      } finally { reopened.close(); }
       const incomplete = scenario === 'missing_thumbnail' || scenario === 'missing_replacement';
       assert.equal((await oldRow())?.deleted_at, incomplete ? null : deps.now());
       assert.equal((await operation())?.status, scenario === 'missing_thumbnail' ? 'pending' : scenario === 'missing_replacement' ? 'failed' : 'completed');
       assert.equal((await deps.db.getFirstAsync<{n: number}>('SELECT COUNT(*) n FROM ai_jobs WHERE meal_id=?', [replacement.mealId]))?.n, 1);
       assert.equal((await deps.db.getFirstAsync<{meal_type: string}>('SELECT meal_type FROM meals WHERE id=?', [replacement.mealId]))?.meal_type, '晚餐');
+      if (scenario === 'missing_thumbnail') {
+        const reader = createMealDetailReader({ ...deps, verifiedKeyInstance: () => Promise.resolve(null) });
+        assert.equal((await reader.read(old.mealId)).retake?.last_error, 'replacement_files_incomplete');
+        assert.equal((await reader.read(replacement.mealId)).retake?.operation_id, 'retake');
+        await keepRetakeRecords(deps, 'retake');
+        await deferredStartupMaintenance(deps);
+        assert.equal((await oldRow())?.deleted_at, null);
+        assert.equal((await reader.read(old.mealId)).retake, null);
+      }
     } finally { env.cleanup(); }
   });
 }

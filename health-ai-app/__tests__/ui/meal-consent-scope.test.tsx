@@ -1,3 +1,4 @@
+import { createRecognitionConsentIntent } from '../../src/application/recognitionConsentIntent.ts';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, screen, render, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
@@ -100,7 +101,7 @@ test('底栏拍照：拍完先存成本地一餐，费用确认后才授权', as
   expect(detail().record?.job_state).toBe('queued');
 
   // 用户单独确认费用后，才会写入授权；请求由所依赖队列负责。
-  await act(async () => detail().onRetry!());
+  await act(async () => detail().onRetry!(createRecognitionConsentIntent()));
   await waitFor(async () => expect((await consents()).length).toBe(before + 1));
   const rows = await env.deps.db.getAllAsync<{ state: string }>('SELECT c.state FROM job_cost_consents c JOIN ai_jobs j ON j.id=c.job_id WHERE j.meal_id=?', [created]);
   expect(rows).toEqual([{ state: 'granted' }]);
@@ -209,7 +210,7 @@ test('重新拍摄 from the records page returns there; closing the camera keeps
   expect(env.calls).toHaveLength(0);
 });
 
-test('重新拍摄 keeps the old record when it is no longer an unrecognized single-photo meal', async () => {
+test('F-05 重新拍摄 rejects the new record when the original is no longer replaceable', async () => {
   await render(<App />);
   await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
   await open(mealA);
@@ -217,7 +218,9 @@ test('重新拍摄 keeps the old record when it is no longer an unrecognized sin
   await env.deps.db.runAsync("UPDATE ai_jobs SET state='queued' WHERE meal_id=?", [mealA]);
   await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
   await act(async () => camera().onRecognize());
-  await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
+  await waitFor(() => expect(camera().message).toContain('原记录状态已变化'));
+  expect(detail().record?.meal_id).toBe(mealA);
+  expect(await env.deps.db.getFirstAsync('SELECT COUNT(*) n FROM meals WHERE deleted_at IS NULL')).toEqual({ n: 2 });
   expect((await mealRow(mealA))!.deleted_at).toBeNull();
   expect(await livePhotos(mealA)).toBe(1);
   expect(env.calls).toHaveLength(0);

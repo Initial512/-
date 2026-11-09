@@ -431,18 +431,23 @@ test('pending consent authorization failure remains visible for retry', async ()
   await render(<Providers><MealResultScreen {...props({ presentation: 'detail', record: pending, onRetry })} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '确认费用并识别' }));
   await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
-  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('暂时无法重新排队，请稍后重试。'));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('暂时无法重新排队，请重新确认后再试。'));
 });
 
-test('retry failure is visible inside confirmation and allows another attempt', async () => {
-  const onRetry = jest.fn(async () => { throw new Error('disk'); });
+test('retry failure requires reopening confirmation and creates a fresh intent', async () => {
+  const onRetry = jest.fn<ComponentProps<typeof MealResultScreen>['onRetry']>(async intent => {
+    expect(intent.consume()).toBe(true);
+    if (onRetry.mock.calls.length === 1) throw new Error('disk');
+  });
   await render(<Providers><MealResultScreen {...props({ record: { ...record, job_state: 'failed_final', meal_status: 'failed_final', last_error_class: 'network' }, meal: { ...meal, status: 'failed_final', jobState: 'failed_final' }, onRetry })} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '重新识别这份餐食' }));
   await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
-  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('暂时无法重新排队，请稍后重试。'));
-  expect(screen.getByRole('header', { name: '重新识别这份餐食？' })).toBeTruthy();
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('暂时无法重新排队，请重新确认后再试。'));
+  expect(screen.queryByRole('header', { name: '重新识别这份餐食？' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别这份餐食' }));
   await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
   await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(2));
+  expect(onRetry.mock.calls[0]?.[0]).not.toBe(onRetry.mock.calls[1]?.[0]);
 });
 
 
@@ -476,14 +481,14 @@ test('correction review cleans both old and new food names, preserving IDs and c
 
 test('correction chip displays a cleaned name but keeps the original editable hint and AI payload', async () => {
   const raw = '米饭（原始说明）';
-  const onCorrect = jest.fn(async (_hint: string, _photoId?: string) => {});
+  const onCorrect = jest.fn<ComponentProps<typeof MealResultScreen>['onCorrect']>(async () => {});
   await render(<Providers><MealResultScreen {...props({ record: { ...record, snapshot_foods_json: JSON.stringify([{ display_name: raw, kcal: 100 }]) }, onCorrect })} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '不对？补充说明' }));
   await fireEvent.press(screen.getByRole('button', { name: '把米饭带入补充说明' }));
   expect(screen.getByLabelText('补充食物说明').props.value).toBe(raw);
   await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
   await fireEvent.press(screen.getByRole('button', { name: '确认并发送' }));
-  await waitFor(() => expect(onCorrect).toHaveBeenCalledWith(raw, record.photo_id));
+  await waitFor(() => expect(onCorrect).toHaveBeenCalledWith(raw, record.photo_id, expect.any(Object)));
 });
 
 test('result menu only offers delete; no replace or add photo entries', async () => {
@@ -732,7 +737,7 @@ test('F-01 evidence-only detail keeps correction and append actions', async () =
   await fireEvent.changeText(screen.getByTestId('correction-input'), '这是一份共享的鱼');
   await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
   await fireEvent.press(screen.getByRole('button', { name: '确认并发送' }));
-  await waitFor(() => expect(onCorrect).toHaveBeenCalledWith('这是一份共享的鱼', 'photo'));
+  await waitFor(() => expect(onCorrect).toHaveBeenCalledWith('这是一份共享的鱼', 'photo', expect.any(Object)));
 });
 
 test('F-02 carried excluded evidence stays visible after append and solved names are hidden', async () => {

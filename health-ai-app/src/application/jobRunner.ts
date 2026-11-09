@@ -118,7 +118,7 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
   if (!(await deps.isOnline())) return { ...s, stopReason: 'offline' };
 
   const maxJobs = opts.maxJobs ?? 10;
-  const singleRequest = opts.singleRequest ?? isSingleRequestTestMode();
+  const singleRequest = isSingleRequestTestMode() || opts.singleRequest === true;
   while (s.processed < maxJobs && !isMaintenanceActive()) {
     if (opts.signal?.aborted) return { ...s, stopReason: 'cancelled' };
     if (!(await checkConfiguration())) return { ...s, stopReason: 'configuration_unknown' };

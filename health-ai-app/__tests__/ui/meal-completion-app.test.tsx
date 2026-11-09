@@ -1,3 +1,4 @@
+import { createRecognitionConsentIntent } from '../../src/application/recognitionConsentIntent.ts';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -8,6 +9,10 @@ import { appendMealPhoto } from '../../src/application/appendMealPhoto.ts';
 import { runPendingJobs } from '../../src/application/jobRunner.ts';
 import { createMealAppend } from '../../src/application/mealAppend.ts';
 import { createRecordsDataSource } from '../../src/application/recordsData.ts';
+import { deleteMeal } from '../../src/application/keyAndMaintenance.ts';
+import { recoverRetakes } from '../../src/application/retakeRecovery.ts';
+import { submitPhoto } from '../../src/application/submitPhoto.ts';
+import { thumbRelativePath } from '../../src/infrastructure/photos/photoStore.ts';
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
 import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx';
 import { makeEnv, okCompletion, openNodeDb, TEST_KEY, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
@@ -166,12 +171,10 @@ test('camera shutter at 04:00 starts the new device statistics day', async () =>
   }
 });
 
-test('diet backfill saves the explicitly selected historical day and meal slot', async () => {
+test('P2-2 diet backfill opens its saved historical day from a different records day', async () => {
   await pickerPhoto({ DateTimeOriginal: '2026:05:04 12:34:56', OffsetTimeOriginal: '+09:00' });
   await render(<App />);
   await waitFor(() => expect(snapshot()?.statisticsDate).toBe(today));
-  await act(() => home().onSelectDate(photoDay));
-  await waitFor(() => expect(snapshot()?.statisticsDate).toBe(photoDay));
   await fireEvent.press(screen.getByRole('button', { name: '饮食' }));
   await fireEvent.press(await screen.findByRole('button', { name: '从相册补记' }));
   await fireEvent.press(await screen.findByRole('button', { name: /^10月25日/ }));
@@ -191,6 +194,76 @@ test('diet backfill saves the explicitly selected historical day and meal slot',
     captured_at_utc: Date.UTC(2026, 9, 25, 10, 30), meal_type: '晚餐', local_tz_offset_min: 480,
   });
   expect(env.calls).toHaveLength(1);
+});
+
+test('P2-3 an accidental selection can be deleted from the result before approving any fee', async () => {
+  await pickerPhoto();
+  await render(<App />);
+  await waitFor(() => expect(snapshot()?.statisticsDate).toBe(today));
+  await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
+  await act(async () => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onLibrary());
+  const remove = await screen.findByRole('button', { name: '删除本次记录' });
+  const db = env.deps.db;
+  const photo = (await db.getFirstAsync<{ relative_path: string }>('SELECT relative_path FROM meal_photos'))!;
+  expect(await env.deps.files.exists(photo.relative_path)).toBe(true);
+  await fireEvent.press(remove);
+  await fireEvent.press(screen.getByRole('button', { name: '保留' }));
+  expect(await env.deps.files.exists(photo.relative_path)).toBe(true);
+  await fireEvent.press(screen.getByRole('button', { name: '删除本次记录' }));
+  await fireEvent.press(screen.getByRole('button', { name: '删除' }));
+  await screen.findByRole('button', { name: '记录一餐' });
+  expect(await db.getFirstAsync('SELECT state FROM ai_jobs')).toEqual({ state: 'cancelled' });
+  expect(await db.getFirstAsync('SELECT COUNT(*) n FROM meals WHERE deleted_at IS NULL')).toEqual({ n: 0 });
+  expect(await db.getFirstAsync('SELECT COUNT(*) n FROM job_cost_consents')).toEqual({ n: 0 });
+  expect(await env.deps.files.exists(photo.relative_path)).toBe(false);
+  expect(await env.deps.files.exists(thumbRelativePath(photo.relative_path))).toBe(false);
+  expect(env.calls).toHaveLength(0);
+});
+
+test('P2-3 a stale unapproved deletion cannot cancel an already authorized record', async () => {
+  await pickerPhoto();
+  await startFromPlus();
+  await screen.findAllByText('米饭');
+  const row = await persisted();
+  await expect(deleteMeal(env.deps, row.id, true)).rejects.toThrow('记录状态已变化');
+  expect(await persisted()).toEqual(row);
+  expect(env.calls).toHaveLength(1);
+});
+
+test.each([false, true])('F-05 incomplete retake reports whether recovery committed first (%s)', async (recoveryWins) => {
+  const { db, files } = env.deps;
+  const sourceUri = await writeFakePhoto(env.srcDir, 'pending-retake.jpg');
+  const input = { sourceUri, captureSource: 'camera' as const, width: 10, height: 10 };
+  const old = await submitPhoto(env.deps, { ...input, clientOpId: 'retake-old' });
+  await db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE meal_id=?", [old.mealId]);
+  await db.execAsync(`CREATE TRIGGER interrupt_retake BEFORE UPDATE OF status ON retake_operations
+    WHEN NEW.status='completed' BEGIN SELECT RAISE(ABORT, 'fixture interruption'); END;`);
+  env.clock.t += 60_000;
+  const replacement = await submitPhoto(env.deps, { ...input, clientOpId: 'retake-new', retake: { oldMealId: old.mealId, mealType: null } });
+  const path = (await db.getFirstAsync<{ relative_path: string }>('SELECT relative_path FROM meal_photos WHERE meal_id=?', [replacement.mealId]))!.relative_path;
+  await files.remove(thumbRelativePath(path));
+  await db.execAsync('DROP TRIGGER interrupt_retake');
+  await render(<App />);
+  await waitFor(() => expect(snapshot()?.meals).toHaveLength(2));
+  await fireEvent.press(screen.getByRole('button', { name: '饮食' }));
+  await fireEvent.press((await screen.findAllByRole('button', { name: /查看餐食详情/ }))[0]!);
+  expect(await screen.findByText(/重新拍摄尚未完成.*原记录已保留/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '重试完成重新拍摄' }));
+  await screen.findByText(/新照片文件不完整/);
+  await waitFor(() => expect(screen.getByRole('button', { name: '保留两条记录' }).props.accessibilityState.disabled).toBe(false));
+  if (recoveryWins) {
+    await files.copyIn(sourceUri, thumbRelativePath(path));
+    await recoverRetakes(env.deps);
+  }
+  await fireEvent.press(screen.getByRole('button', { name: '保留两条记录' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '保留两条记录' })).toBeNull());
+  if (recoveryWins) {
+    expect(await screen.findByText(/原记录已不在列表中，无法再保留两条/)).toBeTruthy();
+  }
+  expect(await db.getFirstAsync('SELECT last_error FROM retake_operations')).toEqual({ last_error: recoveryWins ? null : 'kept_both' });
+  expect(await db.getFirstAsync('SELECT COUNT(*) n FROM meals WHERE deleted_at IS NULL')).toEqual({ n: recoveryWins ? 1 : 2 });
+  expect(await files.exists(path)).toBe(true);
+  expect(env.calls).toHaveLength(0);
 });
 
 test('a current-day add returns from a historical home view and saves once despite repeated taps', async () => {
@@ -281,12 +354,12 @@ test('append and correction keep the same saved meal after plus completion', asy
   const edit = createMealAppend({ db, now, newId, verifiedKeyInstance: () => keys.verifiedInstance() });
   const sourceUri = await writeFakePhoto(env.srcDir, 'meal-append.jpg', 3000);
   env.clock.t += 60_000;
-  await edit.queueCorrection({ mealId: original.id, description: '这是米饭' });
+  await edit.queueCorrection({ intent: createRecognitionConsentIntent(), mealId: original.id, description: '这是米饭' });
   expect(await runPendingJobs(env.deps, { trigger: 'manual' })).toMatchObject({ completed: 1 });
   env.clock.t += 60_000;
   const added = await appendMealPhoto(env.deps, { mealId: original.id, sourceUri, clientOpId: newId(), captureSource: 'library', width: 10, height: 10 });
   expect(env.calls).toHaveLength(2);
-  await edit.authorizeRetryJob({ jobId: added.jobId });
+  await edit.authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId: added.jobId });
   expect(await runPendingJobs(env.deps, { trigger: 'manual', acceptAppendFoods: true })).toMatchObject({ completed: 1 });
   expect(await db.getAllAsync('SELECT id FROM meals')).toEqual([{ id: original.id }]);
   expect(await db.getAllAsync('SELECT meal_id FROM meal_photos')).toEqual([{ meal_id: original.id }, { meal_id: original.id }]);

@@ -1,3 +1,4 @@
+import { beverageEvidence } from './beverageEvidence.ts';
 import type { FoodItemCandidate, FoodRecognition } from './foodRecognition.ts';
 import type { PortionEvidence } from './portionEvidence.ts';
 
@@ -41,23 +42,34 @@ function referenceFor(food: FoodItemCandidate, portion: PortionEvidence): FoodIt
     && /^(水煮|白煮|水煮全熟|煮熟)$/.test(preparation)) return 'boiled_egg';
 }
 
-function nutrientEstimate(food: FoodItemCandidate, portion: PortionEvidence, grams: number) {
+function nutrientEstimate(food: FoodItemCandidate, portion: PortionEvidence, grams: number, drink: ReturnType<typeof beverageEvidence>) {
   const reference = referenceFor(food, portion);
   if (reference) {
     const { kcal, protein_g, fat_g, carbs_g } = NUTRITION_REFERENCES[reference];
     const factor = grams / 100;
     return { kcal: kcal * factor, protein_g: protein_g * factor, fat_g: fat_g * factor,
-      carbs_g: carbs_g * factor, nutrition_reference: reference, inconsistent: false };
+      carbs_g: carbs_g * factor, nutrition_reference: reference, nutritionIssue: '' };
   }
   const { kcal, protein_g, fat_g, carbs_g } = food;
   if (kcal === null || protein_g === null || fat_g === null || carbs_g === null) return null;
   const macroEnergy = 4 * (protein_g + carbs_g) + 9 * fat_g;
-  if (!macroEnergy && !kcal) return null;
-  const inconsistent = Math.abs(kcal - macroEnergy) > Math.max(15, Math.max(kcal, macroEnergy) * 0.25);
-  if (inconsistent && macroEnergy === 0) return null;
+  const tolerance = Math.max(15, Math.max(kcal, macroEnergy) * 0.25);
+  const inconsistent = Math.abs(kcal - macroEnergy) > tolerance;
   const factor = grams / food.estimated_portion_g;
-  return { kcal: (inconsistent ? macroEnergy : kcal) * factor, protein_g: protein_g * factor,
-    fat_g: fat_g * factor, carbs_g: carbs_g * factor, nutrition_reference: undefined, inconsistent };
+  if (!macroEnergy && !kcal && !drink?.zeroAllowed) return null;
+  if (drink?.water && (macroEnergy || kcal)) return null;
+  if (drink?.label) {
+    const proteinFatEnergy = 4 * protein_g + 9 * fat_g;
+    // Carbohydrates need not all contribute 4 kcal/g. Retain plausible label values and flag the discrepancy.
+    if (drink.labelConflict || (drink.labelKcal !== null && Math.abs(kcal - drink.labelKcal) > Math.max(2, drink.labelKcal * 0.05))
+      || kcal + tolerance < proteinFatEnergy || kcal > macroEnergy + tolerance
+      || protein_g + fat_g + carbs_g >= food.estimated_portion_g) return null;
+  } else if (inconsistent && macroEnergy === 0) return null;
+  const nutritionIssue = !inconsistent ? '' : drink?.label
+    ? '可读标签热量与宏量换算有差异，保留标签热量'
+    : 'AI 热量与宏量营养不符，按宏量营养换算';
+  return { kcal: (inconsistent && !drink?.label ? macroEnergy : kcal) * factor, protein_g: protein_g * factor,
+    fat_g: fat_g * factor, carbs_g: carbs_g * factor, nutrition_reference: undefined, nutritionIssue };
 }
 
 function assessWeight(food: FoodItemCandidate, portion: PortionEvidence) {
@@ -151,12 +163,18 @@ export function estimateRecognizedMeal(recognition: FoodRecognition): FoodRecogn
       exclude('uncertain', '缺少份量依据，未计入');
       continue;
     }
+    const drink = beverageEvidence(food, portion);
+    if (drink?.conflict) {
+      exclude('uncertain', '饮料估算重量与参考容量冲突，暂未计入');
+      continue;
+    }
     const weight = assessWeight(food, portion);
-    const nutrition = weight && nutrientEstimate(food, portion, weight.estimate);
+    const nutrition = weight && nutrientEstimate(food, portion, weight.estimate, drink);
     const wholeDish = portion.scope === 'whole_dish';
     if (!weight || !nutrition || (wholeDish && (!food.visual_evidence || weight.low >= weight.high || nutrition.kcal / weight.estimate > 6))) {
       exclude('uncertain', wholeDish ? '缺少可信的整道菜估算依据，未计入'
-        : weight ? '缺少可靠的营养依据，未计入' : '无法可靠估算份量，未计入', !!weight && !wholeDish);
+        : drink?.label ? '饮料标签热量或宏量营养明显冲突，暂未计入'
+          : weight ? '缺少可靠的营养依据，未计入' : '无法可靠估算份量，未计入', !!weight && !wholeDish);
       continue;
     }
     if (wholeDish) {
@@ -165,14 +183,16 @@ export function estimateRecognizedMeal(recognition: FoodRecognition): FoodRecogn
     }
     groups.add(portion.group);
     visualMatches.add(visualKey);
-    const { inconsistent, ...nutrients } = nutrition;
+    const { nutritionIssue, ...nutrients } = nutrition;
     const methodConflict = portion.kind === 'dumpling'
       && (/煎|鍋貼|锅贴/.test(food.display_name) && /水煮|清蒸/.test(food.preparation)
         || /水饺|水餃/.test(food.display_name) && /煎|炸/.test(food.preparation));
-    if (weight.issue || inconsistent || methodConflict || food.needs_user_confirmation) {
+    if (drink && !drink.uncertain) note('按包装标注容量记录参考份量，可按实际饮用量调整');
+    if (weight.issue || nutritionIssue || drink?.uncertain || methodConflict || food.needs_user_confirmation) {
       portionWarning = true;
       if (weight.issue) note(weight.issue);
-      if (inconsistent) note('AI 热量与宏量营养不符，按宏量营养换算');
+      if (nutritionIssue) note(nutritionIssue);
+      if (drink?.uncertain) note('参考容量为粗估，可按实际饮用量调整');
       if (methodConflict) note('名称与烹饪方式线索冲突，营养估算不确定');
     }
     foodItems.push({ ...food, ...nutrients, estimated_portion_g: weight.estimate,

@@ -2,11 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
+import { loadLocalSnapshot } from '../src/application/homeSnapshot.ts';
+import { createRecordsDataSource } from '../src/application/recordsData.ts';
 import { estimateRecognizedMeal } from '../src/domain/recognition/portionValidation.ts';
 import type { PortionEvidence } from '../src/domain/recognition/portionEvidence.ts';
 import { parseFoodRecognition } from '../src/infrastructure/deepseek/foodRecognition.ts';
 import { canDiscardForRetake, findMealRecord, queueMealCorrection, setFoodIntake } from '../src/infrastructure/persistence/mealRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
+import { PORTION_EXAMPLE_CASES } from '../src/infrastructure/deepseek/portionExamples.ts';
+import { buildRecordRows } from '../src/features/records/recordsModel.ts';
+import { mealCalories } from '../src/features/records/dietPresentation.ts';
 import { describeMealStatus, suggestsRetake } from '../src/features/meals/mealStatus.ts';
 import { createMealDetailReader } from '../src/application/mealDetail.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
@@ -14,6 +19,123 @@ import { makeEnv, okCompletion, openNodeDb, TEST_KEY, writeFakePhoto } from './h
 
 const meal = (food_items: unknown[]) => ({
   food_items, shared_plate_or_portion_ambiguous: false, unreliable_image: false, uncertainty_notes: [],
+});
+
+function drink(name: string, grams: number, basis: string, kcal: number, carbs: number, protein = 0, fat = 0) {
+  const portion = evidence({ group: name, region: `${name}容器`, kind: 'other', basis });
+  return { ...candidate(name, grams, kcal, portion, ''), visual_evidence: basis,
+    carbs_g: carbs, protein_g: protein, fat_g: fat };
+}
+
+test('F-14 饮料 Fixture 按参考份量估算，区分无糖与含糖，保留标签依据及粗估区间', () => {
+  const full = drink('雪碧（含糖）', 888, '包装容量：888 ml，按汽水类别粗估', 355.2, 88.8);
+  const half = drink('雪碧（含糖）', 444, '参考容量：约444 ml，按汽水类别粗估', 177.6, 44.4);
+  assert.equal(estimate(full).food_items[0]?.kcal, 2 * estimate(half).food_items[0]!.kcal!);
+  const drinks = [
+    drink('无糖雪碧（零热量）', 444, '半瓶，包装可见零热量标识', 0, 0),
+    drink('可乐', 300, '透明杯约 300 ml，采用含糖可乐类别参考', 126, 31.5),
+    drink('橙汁', 200, '按参考容量：200 ml；标签每 100 ml 为 52 kcal、13 g 碳水', 104, 26),
+    drink('牛奶', 206, '参考容量：200 ml；按约 1.03 g/ml 换算；标签每 100 ml 为 60 kcal', 120, 10, 6, 6),
+    drink('含糖红茶', 250, '参考容量：约250 ml；按杯型粗估', 75, 18.75),
+    drink('咖啡乳饮料', 200, '瓶身标签为每份 100 ml，估计约两份', 110, 14, 4, 4),
+    drink('矿泉水', 300, '按瓶形粗估约 300 ml', 0, 0),
+  ];
+  const estimated = estimate(...drinks);
+  assert.deepEqual(estimated.food_items.map(f => f.kcal), [0, 126, 104, 120, 75, 110, 0]);
+  assert.deepEqual(estimated.food_items.map(f => f.carbs_g), [0, 31.5, 26, 10, 18.75, 14, 0]);
+  assert.equal(estimated.excluded_items, undefined);
+  assert.equal(estimated.food_items[3]?.estimated_portion_g, 206);
+  assert.equal(estimated.food_items[4]?.portion_lower_g, 200);
+  assert.equal(estimated.food_items[4]?.portion_upper_g, 300);
+  for (const name of ['普通可乐', '无糖牛奶', '10卡果味饮料']) {
+    assert.equal(estimate(drink(name, 200, '杯内约 200 ml', 0, 0)).food_items.length, 0);
+  }
+});
+
+test('FIX3 F-14 采用包装参考容量并校验标签口径与零热量', () => {
+  const bottle = drink('含糖汽水', 888, '包装容量：888 ml；类别粗估', 355.2, 88.8);
+  bottle.visual_evidence = '液面在瓶身中部，已经饮用一部分';
+  assert.equal(estimate(bottle).food_items[0]?.kcal, 355.2);
+  assert.equal(estimate(drink('含糖汽水', 450, bottle.portion.basis, 180, 45)).food_items.length, 0);
+  for (const label of ['每100ml：52 kcal、碳水13 g', '每份100 ml：52 kcal、碳水13 g', '整瓶：104 kcal、碳水26 g']) {
+    const basis = `包装容量：200 ml；标签${label}`;
+    assert.equal(estimate(drink('橙汁', 200, basis, 104, 26)).food_items[0]?.kcal, 104);
+    assert.equal(estimate(drink('橙汁', 200, basis + '；标签换算热量：52 kcal', 52, 13)).food_items.length, 0);
+    assert.equal(estimate(drink('橙汁', 200, basis, 104, 13)).food_items.length, 0);
+  }
+  const uncertain = estimate(drink('果味饮料', 230, '参考容量：约230 ml；按杯型与类别粗估，无标签', 92, 23));
+  assert.equal(uncertain.food_items[0]?.kcal, 92);
+  assert.match(uncertain.uncertainty_notes.join(' '), /参考容量为粗估/);
+
+  const label = estimate(drink('无糖茶饮', 450, '参考容量：450 ml；可读标签标示整份20 kcal、碳水20 g', 20, 20));
+  assert.equal(label.food_items[0]?.kcal, 20);
+  assert.match(label.uncertainty_notes.join(' '), /保留标签热量/);
+  const labelMismatch = estimate(drink('果汁', 200, '参考容量：200 ml；营养来源：可读标签；标签换算热量：40 kcal', 80, 20));
+  assert.match(labelMismatch.excluded_items?.[0]?.exclusion_reason ?? '', /标签.*冲突/);
+  const impossible = estimate(drink('咖啡乳饮料', 200, '参考容量：200 ml；按可读标签，整瓶5 kcal、蛋白质10 g、脂肪20 g', 5, 0, 10, 20));
+  assert.match(impossible.excluded_items?.[0]?.exclusion_reason ?? '', /标签.*冲突/);
+  assert.equal(estimate(drink('无糖茶饮', 450, '参考容量：450 ml；无标签，类别粗估', 20, 20)).food_items[0]?.kcal, 80);
+
+  for (const name of ['示例牌饮用天然矿泉水（550ml）', '百岁山天然矿泉水550ml', '示例牌纯净水500ml', '矿泉水', '瓶装水', '白水']) {
+    assert.equal(estimate(drink(name, 200, '参考容量：约200 ml；按白水参考', 0, 0)).food_items[0]?.kcal, 0);
+  }
+  assert.equal(estimate(drink('原味气泡水', 200, '参考容量：200 ml；配料：水、二氧化碳', 0, 0)).food_items[0]?.kcal, 0);
+  assert.equal(estimate(drink('无糖汽水', 200, '参考容量：200 ml；包装可见0 kcal标识', 0, 0)).food_items[0]?.kcal, 0);
+  assert.equal(estimate(drink('无糖奶茶（非零热量）', 200, '参考容量：200 ml；乳饮料类别粗估', 36, 0, 0, 4)).food_items[0]?.kcal, 36);
+  for (const name of ['含糖汽水', '低糖汽水', '含糖汽水（非零热量）', '无糖汽水（不是零热量）', '零热量代糖蛋糕', '零热量咖啡蛋糕']) {
+    assert.equal(estimate(drink(name, 200, '包装标签有零热量标识', 0, 0)).food_items.length, 0, name);
+  }
+  assert.equal(estimate(drink('无糖汽水（零热量）', 200, '杯内约200 ml，标签看不清', 0, 0)).food_items.length, 0);
+});
+
+test('F-14 模拟请求包含饮料 Few-shot，瓶装雪碧和零热量水分别进入 SQLite、首页及饮食页', async () => {
+  const env = await makeEnv();
+  try {
+    await env.deps.keys.save(TEST_KEY);
+    await env.deps.keys.markVerified(env.clock.t);
+    const fixtures = PORTION_EXAMPLE_CASES.slice(-2);
+    for (const [index, fixture] of fixtures.entries()) {
+      env.setResponder(async () => okCompletion(fixture));
+      const photo = await writeFakePhoto(env.srcDir, `beverage-${index}.jpg`);
+      await submitPhoto(env.deps, { clientOpId: `beverage-${index}`, sourceUri: photo,
+        captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null, recognizeWithConsent: true });
+      assert.equal((await runPendingJobs(env.deps)).completed, 1);
+    }
+    assert.equal(env.calls.length, 2, '每张照片仅发送一次 mock 请求');
+    for (const call of env.calls) {
+      const body = call.body as { messages: { role: string; content: string }[] };
+      assert.equal(body.messages[0]?.role, 'system');
+      for (const fixture of fixtures) assert.ok(body.messages[0]?.content.includes(fixture));
+    }
+    const rows = await env.deps.db.getAllAsync<{ display_name: string; kcal_est: number; carbs_g: number }>(
+      'SELECT display_name, kcal_est, carbs_g FROM food_items ORDER BY kcal_est DESC');
+    assert.deepEqual(rows.map(row => ({ ...row })), [
+      { display_name: '雪碧（含糖）', kcal_est: 355.2, carbs_g: 88.8 },
+      { display_name: '矿泉水', kcal_est: 0, carbs_g: 0 },
+    ]);
+    const home = (await loadLocalSnapshot(env.deps, false)).value.dashboard;
+    assert.equal(home.status, 'fulfilled');
+    assert.equal(home.value.total?.kcal, 355.2);
+    assert.equal(home.value.incompleteCount, 0);
+    const records = await createRecordsDataSource(env.deps).loadDashboard(home.value.statisticsDate);
+    assert.deepEqual(records.total, home.value.total);
+    assert.equal(records.meals.find(m => m.names.includes('矿泉水'))?.nutrition?.kcal, 0);
+    assert.equal(mealCalories(records.meals).reduce((sum, period) => sum + period.kcal!, 0), 355.2);
+    assert.ok(buildRecordRows(records.meals, { hasKey: true, keyPaused: false })
+      .every(row => row.status.kind === 'estimated' && row.status.counted));
+    const soda = await env.deps.db.getFirstAsync<{ id: string; meal_id: string }>(
+      "SELECT id, meal_id FROM food_items WHERE display_name = '雪碧（含糖）'");
+    assert.ok(soda);
+    await setFoodIntake(env.deps.db, soda.meal_id, soda.id, 0.5, env.clock.t);
+    const edited = await createRecordsDataSource(env.deps).loadDashboard(home.value.statisticsDate);
+    assert.equal(edited.total?.kcal, 177.6);
+    assert.equal(edited.total?.carbs, 44.4);
+    assert.equal(env.calls.length, 2, '调整摄入比例在本机完成');
+    assert.equal((await env.deps.db.getFirstAsync<{ version: number }>(
+      'SELECT MAX(version) AS version FROM schema_migrations'))?.version, 10);
+  } finally {
+    env.cleanup();
+  }
 });
 
 function evidence(overrides: Partial<PortionEvidence> = {}): PortionEvidence {

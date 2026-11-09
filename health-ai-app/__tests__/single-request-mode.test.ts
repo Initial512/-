@@ -1,10 +1,16 @@
+import { createRecognitionConsentIntent } from '../src/application/recognitionConsentIntent.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
+import { prepareRetest } from '../src/application/keySetup.ts';
+import { createMealAppend } from '../src/application/mealAppend.ts';
 import { authorizeJobs, claimNextJob, queueMealCorrection, reserveRequest, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
+import { REPLACE_PREFIX } from '../src/infrastructure/persistence/replacePhotoRepository.ts';
 import { createQueueTriggers } from '../src/app/queueTriggers.ts';
 import { isSingleRequestTestMode, parseSingleRequestFlag } from '../src/config/featureFlags.ts';
 import { appendConsentText, captureConsentNote, privacySendLine, retryDialogNotice, SINGLE_REQUEST_NOTICE } from '../src/features/meals/consentCopy.ts';
@@ -53,6 +59,123 @@ async function noExtraAfter(env: Env, calls: number, single = true) {
   await runPendingJobs(env.deps, { trigger: 'network_restored', singleRequest: single });
   assert.equal(env.calls.length, calls);
 }
+
+test('P2-1 actual build-mode consent budgets agree with recovery in both profiles', () => {
+  for (const flag of ['false', 'true']) {
+    const env: NodeJS.ProcessEnv = { ...process.env, EXPO_PUBLIC_SINGLE_REQUEST_TEST: flag, REMEDIATION_CONSENT_FIXTURE: '1' };
+    delete env.NODE_TEST_CONTEXT;
+    const result = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON',
+      '--test', '--test-name-pattern=P2-1 budget fixture', fileURLToPath(import.meta.url)], {
+      env, encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /pass 1/);
+  }
+});
+
+test('P2-1 budget fixture', { skip: !process.env.REMEDIATION_CONSENT_FIXTURE }, async () => {
+  const budget = process.env.EXPO_PUBLIC_SINGLE_REQUEST_TEST === 'true' ? 1 : 3;
+  const env = await makeEnv();
+  try {
+    await verified(env);
+    const { mealId } = await photo(env, 'budget.jpg');
+    const { job_id: jobId } = await firstJob(env);
+    const unspent = { state: 'granted', allowed_requests: budget, remaining_requests: budget };
+    assert.deepEqual({ ...await consentRow(env, jobId) }, unspent);
+    await restart(env);
+    assert.deepEqual((await prepareRetest(env.deps)).resumable, { taskCount: 1, remainingRequests: budget });
+    if (budget === 1) {
+      await env.deps.db.runAsync('UPDATE job_cost_consents SET allowed_requests=3,remaining_requests=3');
+      assert.equal((await prepareRetest(env.deps)).resumable.remainingRequests, 1);
+    }
+    const appendActions = createMealAppend({ ...env.deps, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+    await appendActions.authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId });
+    assert.deepEqual({ ...await consentRow(env, jobId) }, unspent);
+    env.deps.isOnline = async () => false;
+    await runPendingJobs(env.deps);
+    assert.equal(env.calls.length, 0);
+    assert.deepEqual({ ...await consentRow(env, jobId) }, unspent);
+    env.deps.isOnline = async () => true;
+    await runPendingJobs(env.deps);
+    const added = await appendMealPhoto(env.deps, { mealId, clientOpId: 'budget-append',
+      sourceUri: await writeFakePhoto(env.srcDir, 'budget-append.jpg', 3072), captureSource: 'library', width: 10, height: 10 });
+    await appendActions.authorizeAppendJob({ intent: createRecognitionConsentIntent(), mealId, jobId: added.jobId, assertCurrent: () => {} });
+    assert.deepEqual({ ...await consentRow(env, added.jobId) }, unspent);
+    await runPendingJobs(env.deps);
+    await appendActions.resolvePendingAppend({ mealId, jobId: added.jobId, indices: [0] });
+    const target = await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM meal_photos WHERE meal_id=? ORDER BY id LIMIT 1', [mealId]);
+    env.clock.t++;
+    await appendActions.queueCorrection({ intent: createRecognitionConsentIntent(), mealId, description: '请重新估算', targetPhotoId: target?.id });
+    const correction = await env.deps.db.getFirstAsync<{ id: string }>(
+      'SELECT id FROM ai_jobs WHERE idempotency_key LIKE ? ORDER BY created_at DESC LIMIT 1', [REPLACE_PREFIX + '%']);
+    assert.ok(correction);
+    assert.deepEqual({ ...await consentRow(env, correction.id) }, unspent);
+    assert.equal(env.calls.length, 2);
+    if (budget === 1) {
+      env.setResponder(async () => SERVER_ERROR);
+      await runPendingJobs(env.deps, { singleRequest: false });
+      assert.equal((await jobRow(env, correction.id))?.state, 'failed_final');
+      await noExtraAfter(env, 3, false);
+    }
+  } finally { env.cleanup(); }
+});
+
+test('FIX2 fee-confirmation replays across network and restart in both build modes', () => {
+  for (const flag of ['false', 'true']) {
+    const env: NodeJS.ProcessEnv = { ...process.env, EXPO_PUBLIC_SINGLE_REQUEST_TEST: flag, REMEDIATION_CONSENT_FIXTURE: '1' };
+    delete env.NODE_TEST_CONTEXT;
+    const result = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON',
+      '--test', '--test-name-pattern=FIX2 replay fixture', fileURLToPath(import.meta.url)], { env, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /pass 1/);
+  }
+});
+
+test('FIX2 replay fixture', { skip: !process.env.REMEDIATION_CONSENT_FIXTURE }, async () => {
+  for (const outcome of ['http500', 'success', 'uncertain'] as const) {
+    const env = await makeEnv();
+    try {
+      await verified(env);
+      await photo(env, `replay-${outcome}.jpg`, { recognizeWithConsent: undefined });
+      const { job_id: jobId } = await firstJob(env);
+      const actions = () => createMealAppend({ ...env.deps, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+      const intent = createRecognitionConsentIntent();
+      const confirm = () => actions().authorizeRetryJob({ intent, jobId, assertCurrent: () => {} });
+      assert.deepEqual(await Promise.all([confirm(), confirm()]), [1, 0]);
+      const started = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      env.setResponder(async () => {
+        started.resolve();
+        await release.promise;
+        if (outcome === 'uncertain') throw new Error('connection lost after invocation');
+        return outcome === 'success' ? okCompletion(VALID_RECOGNITION) : SERVER_ERROR;
+      });
+      const first = runPendingJobs(env.deps);
+      await started.promise;
+      const during = confirm();
+      release.resolve();
+      await first;
+      assert.equal(await during, 0);
+      const after = await consentRow(env, jobId);
+      assert.equal(await confirm(), 0);
+      assert.deepEqual(await consentRow(env, jobId), after);
+      assert.equal(env.calls.length, 1);
+      if (outcome === 'uncertain') assert.equal(after?.state, 'delivery_uncertain');
+      if (outcome === 'success') assert.equal((await jobRow(env, jobId))?.state, 'completed');
+      await restart(env);
+      assert.equal(await confirm(), 0);
+      await runPendingJobs(env.deps, { trigger: 'app_start' });
+      assert.equal(env.calls.length, 1);
+      if (outcome !== 'success') {
+        env.clock.t++;
+        env.setResponder(async () => okCompletion(VALID_RECOGNITION));
+        assert.equal(await actions().authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId }), 1);
+        await runPendingJobs(env.deps);
+        assert.equal(env.calls.length, 2);
+      }
+    } finally { env.cleanup(); }
+  }
+});
 
 test('1/2 HTTP 500 与 429：单次模式只发一次并直接 failed_final', async () => {
   for (const [name, response] of [['500', SERVER_ERROR], ['429', RATE_LIMITED]] as const) {

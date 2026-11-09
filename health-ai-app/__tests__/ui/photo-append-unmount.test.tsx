@@ -1,3 +1,4 @@
+import { createRecognitionConsentIntent } from '../../src/application/recognitionConsentIntent.ts';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import App from '../../App.tsx';
@@ -159,7 +160,7 @@ test('普通识别返回首页后，已保存餐食和在途队列继续保留',
     const created = detail().record!.meal_id;
     // 新餐食先保存本地；用户单独确认费用后才进入队列。
     expect(await tableCount('job_cost_consents')).toBe(1);
-    await act(async () => detail().onRetry!());
+    await act(async () => detail().onRetry!(createRecognitionConsentIntent()));
     await waitFor(async () => expect(await tableCount('job_cost_consents')).toBe(2));
     await waitFor(() => expect(run).toHaveBeenCalled());
     const request = run.mock.calls.find(([, options]) => options?.trigger === 'manual');

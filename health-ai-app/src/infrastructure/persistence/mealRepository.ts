@@ -65,6 +65,11 @@ export function recognizeJobIdempotencyKey(photoId: string, promptVersion: strin
 export async function createMealWithPhotoAndJob(db: SqlDatabase, i: NewMealInput): Promise<CreateMealResult> {
   let result: CreateMealResult = { created: false, mealId: '' };
   await db.transaction(async (txn) => {
+    if (i.retake) {
+      const existing = await txn.getFirstAsync<{ id: string }>('SELECT id FROM meals WHERE client_op_id=?', [i.clientOpId]);
+      if (existing) { result = { created: false, mealId: existing.id }; return; }
+      await assertRetakeAvailable(txn, i.retake.oldMealId);
+    }
     const ins = await txn.runAsync(
       `INSERT INTO meals (id, client_op_id, captured_at_utc, local_tz_offset_min, statistics_date, meal_type, status, revision, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, 'queued', 1, ?, ?)
@@ -98,11 +103,7 @@ export async function createMealWithPhotoAndJob(db: SqlDatabase, i: NewMealInput
       ],
     );
     if (i.consent) {
-      await txn.runAsync(
-        `INSERT INTO job_cost_consents (job_id,state,authorized_at,source,notice_version,rule_version,allowed_requests,remaining_requests,key_instance_id)
-         VALUES (?, 'granted', ?, ?, 'cost-notice-v1', 'queue-v1', ?, ?, ?)`,
-        [i.jobId, i.now, i.consent.source, i.consent.allowedRequests, i.consent.allowedRequests, i.consent.keyInstanceId],
-      );
+      await grantJobConsent(txn, i.jobId, i.consent.keyInstanceId, i.now, i.consent.source, i.consent.allowedRequests);
     }
     if (i.retake) {
       await txn.runAsync(
@@ -186,9 +187,9 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
 }
 
 /** 明确同意后只授权指定任务；不存在或已删除/在途的任务不能获得授权。 */
-export async function authorizeJobs(db: SqlDatabase, jobIds: string[], keyInstanceId: string, now: number, source: 'manual', allowedRequests = 3): Promise<number> {
+export async function authorizeJobs(db: SqlDatabase, jobIds: string[], keyInstanceId: string, now: number, source: 'manual', allowedRequests = MAX_ATTEMPTS): Promise<number> {
   assertEditingAvailable();
-  if (!keyInstanceId || !Number.isInteger(allowedRequests) || allowedRequests < 1 || allowedRequests > 3) throw new Error('授权参数无效');
+  if (!keyInstanceId || !Number.isInteger(allowedRequests) || allowedRequests < 1 || allowedRequests > MAX_ATTEMPTS) throw new Error('授权参数无效');
   const ids = [...new Set(jobIds)];
   let count = 0;
   const affected = new Set<string>();
@@ -209,13 +210,14 @@ export async function authorizeJobs(db: SqlDatabase, jobIds: string[], keyInstan
 }
 
 async function grantJobConsent(txn: Pick<SqlDatabase, 'runAsync'>, jobId: string, keyInstanceId: string, now: number,
-  source: 'manual', allowedRequests: number): Promise<void> {
+  source: 'manual' | 'new_photo', allowedRequests = MAX_ATTEMPTS): Promise<void> {
+  const budget = isSingleRequestTestMode() ? 1 : allowedRequests;
   await txn.runAsync(`INSERT INTO job_cost_consents (job_id,state,authorized_at,source,notice_version,rule_version,allowed_requests,remaining_requests,key_instance_id)
     VALUES (?, 'granted', ?, ?, 'cost-notice-v1', 'queue-v1', ?, ?, ?)
     ON CONFLICT(job_id) DO UPDATE SET state='granted', authorized_at=excluded.authorized_at, source=excluded.source,
     notice_version=excluded.notice_version, rule_version=excluded.rule_version, allowed_requests=excluded.allowed_requests,
     remaining_requests=excluded.remaining_requests, key_instance_id=excluded.key_instance_id`,
-  [jobId, now, source, allowedRequests, allowedRequests, keyInstanceId]);
+  [jobId, now, source, budget, budget, keyInstanceId]);
 }
 
 /** Save the hint locally and enqueue a new job against the existing photo. */
@@ -239,7 +241,7 @@ export async function queueMealCorrection(db: SqlDatabase, i: {
         VALUES (?,?,'recognize_photo',?,?,'queued',0,?,?,?,?,?)`,
       [i.jobId, `${REPLACE_PREFIX}correction:${i.jobId}`, i.mealId, i.targetPhotoId, i.now, i.promptVersion,
         JSON.stringify({ task_description: description, replace_review: { status: 'pending', mode: 'correction', baseRevision: meal!.revision, targetPhotoId: i.targetPhotoId } }), i.now, i.now]);
-      await grantJobConsent(txn, i.jobId, i.keyInstanceId, i.now, 'manual', 3);
+      await grantJobConsent(txn, i.jobId, i.keyInstanceId, i.now, 'manual');
       photoId = i.targetPhotoId;
       return;
     }
@@ -251,14 +253,14 @@ export async function queueMealCorrection(db: SqlDatabase, i: {
       `INSERT INTO ai_jobs (id,idempotency_key,kind,meal_id,photo_id,state,attempts,next_attempt_at,prompt_version,created_at,updated_at)
        VALUES (?,?,'recognize_photo',?,?,'queued',0,?,?,?,?)`,
       [i.jobId, `recognize_photo:${meal.photo_id}:${i.promptVersion}:${i.jobId}`, i.mealId, meal.photo_id, i.now, i.promptVersion, i.now, i.now]);
-    await grantJobConsent(txn, i.jobId, i.keyInstanceId, i.now, 'manual', 3);
+    await grantJobConsent(txn, i.jobId, i.keyInstanceId, i.now, 'manual');
     photoId = meal.photo_id;
   });
   return photoId;
 }
 
 /** 请求前先记录可能送达并扣预算；崩溃时保守要求重新确认。 */
-export async function reserveRequest(db: SqlDatabase, jobId: string, instance: string, now: number, online: boolean, validate?: () => Promise<boolean>, singleRequest = isSingleRequestTestMode()): Promise<boolean> {
+export async function reserveRequest(db: SqlDatabase, jobId: string, instance: string, now: number, online: boolean, validate?: () => Promise<boolean>, singleRequest = false): Promise<boolean> {
   let reserved = false;
   await db.transaction(async (txn) => {
     if (validate && !(await validate())) return;
@@ -266,7 +268,7 @@ export async function reserveRequest(db: SqlDatabase, jobId: string, instance: s
       WHERE job_id=? AND state='granted' AND key_instance_id=? AND remaining_requests>0 AND ?=1
       AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key='deepseek_key_paused_reason')
       AND EXISTS (SELECT 1 FROM ai_jobs j JOIN meals m ON m.id=j.meal_id WHERE j.id=job_cost_consents.job_id AND j.state='processing' AND m.deleted_at IS NULL AND NOT ${retiredReplaceJob('j')})`,
-    [singleRequest ? 1 : 0, jobId, instance, online ? 1 : 0]);
+    [isSingleRequestTestMode() || singleRequest ? 1 : 0, jobId, instance, online ? 1 : 0]);
     if (!update.changes) return;
     await txn.runAsync(`INSERT INTO job_request_attempts (job_id,started_at,outcome) VALUES (?,?,'reserved')`, [jobId, now]);
     reserved = true;
@@ -534,9 +536,21 @@ export async function failJob(db: SqlDatabase, i: JobFailureInput): Promise<Comm
 }
 
 /** 用户删除餐食：软删除 + 取消任务。照片文件由调用方在事务提交后删除。 */
-export async function cancelMeal(db: SqlDatabase, mealId: string, now: number): Promise<string[]> {
+export async function cancelMeal(db: SqlDatabase, mealId: string, now: number, unapprovedOnly = false): Promise<string[]> {
   let paths: string[] = [];
-  await db.transaction(async (txn) => { paths = await cancelMealInTransaction(txn, mealId, now); });
+  await db.transaction(async (txn) => {
+    if (unapprovedOnly && !await txn.getFirstAsync(
+      `SELECT 1 FROM meals m JOIN ai_jobs j ON j.meal_id=m.id
+       WHERE m.id=? AND m.deleted_at IS NULL AND m.status='queued' AND m.revision=1
+         AND j.state='queued' AND j.attempts=0 AND j.kind='recognize_photo'
+         AND (SELECT COUNT(*) FROM ai_jobs WHERE meal_id=m.id)=1
+         AND (SELECT COUNT(*) FROM meal_photos WHERE meal_id=m.id)=1
+         AND NOT EXISTS (SELECT 1 FROM job_cost_consents WHERE job_id=j.id)
+         AND NOT EXISTS (SELECT 1 FROM job_request_attempts WHERE job_id=j.id)
+         AND NOT EXISTS (SELECT 1 FROM food_items WHERE meal_id=m.id)`, [mealId],
+    )) throw new Error('记录状态已变化，请返回查看最新状态。');
+    paths = await cancelMealInTransaction(txn, mealId, now);
+  });
   return paths;
 }
 
@@ -754,14 +768,14 @@ export interface ResumableAuthorizedJobs {
 export async function countResumableAuthorizedJobs(db: SqlDatabase, keyInstanceId: string): Promise<ResumableAuthorizedJobs> {
   if (!keyInstanceId) return { taskCount: 0, remainingRequests: 0 };
   const r = await db.getFirstAsync<{ task_count: number; remaining_requests: number }>(
-    `SELECT COUNT(*) AS task_count, COALESCE(SUM(c.remaining_requests), 0) AS remaining_requests
+    `SELECT COUNT(*) AS task_count, COALESCE(SUM(MIN(c.remaining_requests, ?)), 0) AS remaining_requests
        FROM ai_jobs j
        JOIN meals m ON m.id=j.meal_id
        JOIN meal_photos p ON p.id=j.photo_id
        JOIN job_cost_consents c ON c.job_id=j.id
       WHERE j.state IN ('queued','retry_wait') AND m.deleted_at IS NULL AND p.status='local_saved' AND NOT ${retiredReplaceJob('j')}
         AND c.state='granted' AND c.remaining_requests>0 AND c.key_instance_id=?`,
-    [keyInstanceId],
+    [isSingleRequestTestMode() ? 1 : MAX_ATTEMPTS, keyInstanceId],
   );
   return { taskCount: r?.task_count ?? 0, remainingRequests: r?.remaining_requests ?? 0 };
 }
@@ -780,6 +794,19 @@ export async function canDiscardForRetake(db: SqlExecutor, mealId: string): Prom
   if (r?.ok !== 1) return false;
   const parsed = r.result_json ? parseFoodRecognition(r.result_json) : null;
   return !parsed?.ok || !unestimatedFoods(parsed.value).length;
+}
+
+export class RetakeUnavailableError extends Error {}
+
+export async function assertRetakeAvailable(db: SqlExecutor, mealId: string): Promise<void> {
+  const pending = await db.getFirstAsync(
+    "SELECT 1 FROM retake_operations WHERE status='pending' AND (old_meal_id=? OR new_meal_id=?)",
+    [mealId, mealId],
+  );
+  if (pending) throw new RetakeUnavailableError('这条记录已有待处理的重新拍摄，请先在餐食详情中处理。');
+  if (!await canDiscardForRetake(db, mealId)) {
+    throw new RetakeUnavailableError('原记录状态已变化，暂时无法重新拍摄。请返回查看原记录。');
+  }
 }
 
 /** W1-09：删除确认框写「这一餐的 N 张照片」。只读。 */

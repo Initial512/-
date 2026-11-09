@@ -11,6 +11,7 @@ import type { CameraAsset, CameraStage } from '../features/meals/MealCameraScree
 import { selectPhotoSource, type PhotoSource } from '../features/meals/photoSourceFlow.ts';
 import { backfillCapturedAt, clampBackfillDate, retakeLabel, retakePlacement } from '../features/records/albumBackfill.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
+import { RetakeUnavailableError } from '../infrastructure/persistence/mealRepository.ts';
 import type { KeyState, Pending } from './appTypes.ts';
 import type { NavState } from './navigation/stack.ts';
 import type { useJobQueue } from './useJobQueue.ts';
@@ -160,7 +161,8 @@ export function usePhotoCapture({
         setCameraSession(null); setCameraPhoto(null); setPending(null);
         return;
       }
-      setSubmitMsg(selected.mealId && error instanceof Error ? error.message : '保存失败，照片没有留下，请重试。');
+      setSubmitMsg(error instanceof RetakeUnavailableError || (selected.mealId && error instanceof Error)
+        ? error.message : selected.retakeOf ? '新照片保存失败，原记录已保留。请重试。' : '保存失败，照片没有留下，请重试。');
       if (selected.from !== 'internal') setCameraStage('review');
     } finally {
       const fileId = savingFile.current;

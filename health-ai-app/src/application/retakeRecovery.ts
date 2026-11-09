@@ -2,8 +2,40 @@ import type { AppDeps } from './deps.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
 import { cancelMealInTransaction, canDiscardForRetake, listReferencedPhotoPaths } from '../infrastructure/persistence/mealRepository.ts';
 import { removePhotoFilesWithResult, thumbRelativePath } from '../infrastructure/photos/photoStore.ts';
+import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 
 const TERMINAL_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function pendingRetake(db: SqlDatabase, mealId: string) {
+  return db.getFirstAsync<{ operation_id: string; last_error: string | null }>(
+    "SELECT operation_id,last_error FROM retake_operations WHERE status='pending' AND (old_meal_id=? OR new_meal_id=?) ORDER BY created_at LIMIT 1",
+    [mealId, mealId],
+  );
+}
+
+export type KeepRetakeResult = 'kept' | 'already_replaced' | 'unavailable';
+
+export async function keepRetakeRecords(deps: AppDeps, operationId: string): Promise<KeepRetakeResult> {
+  let result: KeepRetakeResult = 'unavailable';
+  await deps.db.transaction(async tx => {
+    // The first committed decision wins. A stale click cannot undo completed recovery.
+    const update = await tx.runAsync(
+      `UPDATE retake_operations SET status='failed',last_error='kept_both',updated_at=?
+       WHERE operation_id=? AND status='pending'
+         AND EXISTS (SELECT 1 FROM meals WHERE id=old_meal_id AND deleted_at IS NULL)
+         AND EXISTS (SELECT 1 FROM meals WHERE id=new_meal_id AND deleted_at IS NULL)`,
+      [deps.now(), operationId],
+    );
+    if (update.changes === 1) { result = 'kept'; return; }
+    const operation = await tx.getFirstAsync<{ status: string; last_error: string | null; live_meals: number }>(
+      `SELECT status,last_error,(SELECT COUNT(*) FROM meals WHERE id IN (old_meal_id,new_meal_id)
+         AND deleted_at IS NULL) AS live_meals FROM retake_operations WHERE operation_id=?`, [operationId],
+    );
+    if (operation?.status === 'completed') result = 'already_replaced';
+    else if (operation?.last_error === 'kept_both' && operation.live_meals === 2) result = 'kept';
+  });
+  return result;
+}
 
 export async function finishRetake(deps: AppDeps, operationId: string): Promise<void> {
   const now = deps.now();
@@ -26,7 +58,9 @@ export async function finishRetake(deps: AppDeps, operationId: string): Promise<
       if (!replacement) {
         status = 'failed';
         error = 'replacement_records_missing';
-      } else if (await deps.files.size(replacement.relative_path) !== replacement.byte_size
+      } else if (!await deps.files.exists(replacement.relative_path)
+        || !await deps.files.exists(thumbRelativePath(replacement.relative_path))
+        || await deps.files.size(replacement.relative_path) !== replacement.byte_size
         || await deps.files.size(thumbRelativePath(replacement.relative_path)) <= 0
         || await deps.files.sha256(replacement.relative_path) !== replacement.sha256) {
         status = 'pending';

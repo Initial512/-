@@ -32,9 +32,9 @@ export async function deleteApiKey(deps: AppDeps): Promise<void> {
  * 文件删除并行发起——一张餐食可能有多张照片，串行等每一张会让批量删除的耗时随照片数线性叠加。
  * 单张失败只吞掉自己的错误，不影响其余文件，也不回退已经提交的软删除。
  */
-export async function deleteMeal(deps: AppDeps, mealId: string): Promise<PhotoRemovalResult[]> {
+export async function deleteMeal(deps: AppDeps, mealId: string, unapprovedOnly = false): Promise<PhotoRemovalResult[]> {
   return withLocalActivity(async () => {
-  const paths = await cancelMeal(deps.db, mealId, deps.now());
+  const paths = await cancelMeal(deps.db, mealId, deps.now(), unapprovedOnly);
   let referenced: Set<string>;
   try {
     referenced = new Set((await listReferencedPhotoPaths(deps.db)).flatMap(path => [path, thumbRelativePath(path)]));

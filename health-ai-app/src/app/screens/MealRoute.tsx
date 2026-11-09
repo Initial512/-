@@ -3,6 +3,7 @@ import { resolveMealReplacement } from '../../application/replaceMealPhoto.ts';
 import { deleteMeal } from '../../application/keyAndMaintenance.ts';
 import { createMealAppend } from '../../application/mealAppend.ts';
 import { createMealEditing } from '../../application/mealEditing.ts';
+import { finishRetake, keepRetakeRecords } from '../../application/retakeRecovery.ts';
 import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
 import { useEffect, useMemo, useRef } from 'react';
 import { MealResultScreen } from '../../features/meals/MealResultScreen.tsx';
@@ -58,17 +59,31 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       loading={!error && (!d || (!!d.record && !appendRecord))} error={error} consentMatches={d?.consentMatches ?? false}
       hasKey={keyState.hasKey} paused={!!keyState.pauseReason || keyState.kind !== 'verified'} online={online}
       onBack={pop} onReload={() => setDetailAttempt(n => n + 1)} onAiKey={() => push({ name: 'aiKey' })}
-      onAuthorize={async () => {
+      onAuthorize={async intent => {
         const assertCurrent = () => {
           if (currentRoute(navRef.current) !== route) throw new Error('餐食已切换');
         };
-        const requeued = await append.authorizeRetryJob({ jobId, assertCurrent });
+        const requeued = await append.authorizeRetryJob({ intent, jobId, assertCurrent });
         bumpDetailEpoch();
         if (requeued) void runQueue(deps, 'manual');
         await refresh(deps).catch(() => undefined);
       }} />;
   }
   return <MealResultScreen detailLoading={!d && detailError?.mealId !== route.mealId} detailError={detailError?.mealId === route.mealId ? detailError.message : null} detailWarning={detailWarning} onReloadDetail={() => setDetailAttempt(n => n + 1)} photos={d?.photos.map(p => ({ id: p.id, uri: deps.files.toUri(p.relative_path), available: p.status === 'local_saved' }))}
+    retakePending={d?.retake}
+    onResolveRetake={async keepBoth => {
+      if (!d?.retake) return;
+      const id = d.retake.operation_id;
+      try {
+        if (!keepBoth) { await finishRetake(deps, id); return; }
+        const result = await keepRetakeRecords(deps, id);
+        if (result === 'already_replaced') return '重拍操作已完成，原记录已不在列表中，无法再保留两条。';
+        if (result === 'unavailable') return '重拍记录已变化，无法保留两条。请返回饮食页查看。';
+      } finally {
+        bumpDetailEpoch();
+        await Promise.allSettled([refresh(deps), refreshRecordsAfterMealChange()]);
+      }
+    }}
     replacement={d?.replacement ? { ...d.replacement, uri: deps.files.toUri(d.replacement.path) } : null}
     onResolveReplace={async (accept, selection) => {
       if (!d?.replacement) return;
@@ -100,7 +115,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
         await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
         if (metadataRefreshFailed.current) throw new Error('local refresh failed');
         const { record, meal } = await editing.readRecordView(route.mealId);
-        setDetail({ replacement: d?.replacement ?? null, photos: d?.photos ?? [], pendingAppend: d?.pendingAppend ?? null, mealId: route.mealId, record, meal,
+        setDetail({ replacement: d?.replacement ?? null, retake: d?.retake ?? null, photos: d?.photos ?? [], pendingAppend: d?.pendingAppend ?? null, mealId: route.mealId, record, meal,
           photoCount: d?.photoCount ?? 1, consentMatches: d?.consentMatches ?? false, historicalExcluded: d?.historicalExcluded ?? [] });
       },
     } : undefined}
@@ -109,22 +124,34 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       completing.current = (async () => {
         await editing.updateType({ mealId: route.mealId, slot });
         // The queue has committed the result. Reveal its saved day after the slot write.
+        const day = (await editing.readRecord(route.mealId))?.statistics_date;
         const navState = navRef.current;
-        const day = d?.record?.statistics_date;
         const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
         const revealDay = day && currentRoute(navState) === route && navState.stack.at(-2)?.name === 'home'
           && day !== (home.date ?? currentDay) && day <= currentDay;
         await Promise.all([revealDay ? home.select(deps, day) : refresh(deps), refreshRecordsAfterMealChange()]);
-        if (currentRoute(navRef.current) === route) pop();
+        if (currentRoute(navRef.current) === route) {
+          if (day && navRef.current.stack.at(-2)?.name === 'records') {
+            dispatch({ type: 'completeMealOnRecordsDay', mealId: route.mealId, date: day });
+          } else pop();
+        }
       })().finally(() => { completing.current = null; });
       return completing.current;
     }}
     onAiKey={() => push({ name: 'aiKey' })} onRetake={() => photoActions.retake(route.mealId)}
-    onConfirmDelete={async () => {
-      try { await deleteMeal(deps, route.mealId); dispatch({ type: 'closeMeal', mealId: route.mealId }); await refresh(deps); return true; }
-      catch { await refresh(deps); return false; }
+    onConfirmDelete={async unapprovedOnly => {
+      try {
+        await deleteMeal(deps, route.mealId, unapprovedOnly);
+        dispatch({ type: 'closeMeal', mealId: route.mealId });
+        await Promise.allSettled([refresh(deps), refreshRecordsAfterMealChange()]);
+        return true;
+      } catch {
+        bumpDetailEpoch();
+        await refresh(deps);
+        return false;
+      }
     }}
-    onRetry={async () => {
+    onRetry={async intent => {
       const record = d?.record;
       const jobId = d?.replacement?.jobId ?? record?.job_id;
       if (!jobId || running) return;
@@ -132,13 +159,13 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
         if (currentRoute(navRef.current) !== route) throw new Error('餐食已切换，请回到对应餐食重新确认。');
       };
       assertCurrent();
-      const requeued = await append.authorizeRetryJob({ jobId, assertCurrent });
+      const requeued = await append.authorizeRetryJob({ intent, jobId, assertCurrent });
       await refresh(deps);
       if (requeued) void runQueue(deps, 'manual');
     }}
-    onCorrect={async (description, targetPhotoId) => {
+    onCorrect={async (description, targetPhotoId, intent) => {
       if (running) throw new Error('正在识别，请稍后再试');
-      await append.queueCorrection({ mealId: route.mealId, description, targetPhotoId });
+      if (!await append.queueCorrection({ intent, mealId: route.mealId, description, targetPhotoId })) return;
       await refresh(deps);
       void runQueue(deps, 'manual');
     }} />;

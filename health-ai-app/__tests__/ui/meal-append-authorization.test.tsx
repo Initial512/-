@@ -1,3 +1,4 @@
+import { createRecognitionConsentIntent } from '../../src/application/recognitionConsentIntent.ts';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, render, waitFor } from '@testing-library/react-native';
 import App from '../../App.tsx';
@@ -59,7 +60,7 @@ test('切换到另一餐后，旧详情的确认回调不能授权或调度队�
   const stale = detail().onRetry;
   await openMeal(mealB);
   jest.mocked(runPendingJobs).mockClear();
-  await expect(stale()).rejects.toThrow('餐食已切换');
+  await expect(stale(createRecognitionConsentIntent())).rejects.toThrow('餐食已切换');
   expect(await consentOf(appendJob)).toBeNull();
   expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
   expect(env.calls).toHaveLength(0);
@@ -69,7 +70,7 @@ test('当前餐食的确认回调授权待处理任务', async () => {
   await render(<App />);
   await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
   await openMeal(mealA);
-  await act(async () => { await detail().onRetry(); });
+  await act(async () => { await detail().onRetry(createRecognitionConsentIntent()); });
   expect(await consentOf(appendJob)).toMatchObject({ state: 'granted' });
   expect(env.calls).toHaveLength(0);
 });

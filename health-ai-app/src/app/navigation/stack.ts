@@ -25,6 +25,7 @@ export type NavAction =
   | { type: 'replaceTop'; route: Route }
   /** 保存照片后打开详情：拍照 → 栈是「首页 › 详情」；从记录页补记 → 详情压在记录页上面 */
   | { type: 'openSavedMeal'; mealId: string; from: 'camera' | 'records' }
+  | { type: 'completeMealOnRecordsDay'; mealId: string; date: string }
   /** 删除一餐后回到打开详情的那一页：去掉这餐的所有详情页 */
   | { type: 'closeMeal'; mealId: string };
 
@@ -54,6 +55,11 @@ export function navReducer(state: NavState, action: NavAction): NavState {
       const meal: Route = { name: 'meal', mealId: action.mealId };
       if (action.from === 'camera') return { stack: [HOME, meal] };
       return same(stack[stack.length - 1], meal) ? state : { stack: [...stack, meal] };
+    }
+    case 'completeMealOnRecordsDay': {
+      const meal = stack.at(-1);
+      if (meal?.name !== 'meal' || meal.mealId !== action.mealId || stack.at(-2)?.name !== 'records') return state;
+      return { stack: [...stack.slice(0, -2), { name: 'records', date: action.date }] };
     }
     case 'closeMeal': {
       const rest = stack.filter((r) => !(r.name === 'meal' && r.mealId === action.mealId));

@@ -150,7 +150,7 @@ describe('MealCameraScreen permissions and review cancellation', () => {
 
     expect(screen.getByText('照片已就绪')).toBeTruthy();
     expect(screen.getByText(/按选图时间记录/)).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: '取消' }));
+    await fireEvent.press(screen.getAllByRole('button', { name: '关闭先把照片存下来' }).at(-1)!);
     expect(onCancelReview).toHaveBeenCalledTimes(1);
     expect(onRecognize).not.toHaveBeenCalled();
   });

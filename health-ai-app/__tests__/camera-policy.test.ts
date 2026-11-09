@@ -71,19 +71,16 @@ test('production camera wiring saves locally before explicit consent and removes
   assert.doesNotMatch(read('src/features/dashboard/MoonlightHome.tsx'), /AI 未设置|减少透明效果/);
 });
 
-test('review sheet: consent or local-only save (unverified key), plus cancel; cancel returns to camera without saving', () => {
+test('review fallback only saves locally and closes without submitting', () => {
   const read = (file: string) => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
   const camera = read('src/features/meals/MealCameraScreen.tsx');
   const review = sourceSection(camera, "{stage === 'review'", '<NoKeySheet', 'MealCameraScreen review sheet');
-  assert.equal((review.match(/<PillButton/g) ?? []).length, 3);
-  // 已验证时只有「同意并识别」；未验证 / 暂停时只给「只存本机」，不会发出请求。
   assert.match(review, /: onSaveLocal \? <PillButton variant="primary" label="只存本机" onPress=\{onSaveLocal\} \/> : null/);
-  assert.match(review, /variant="primary" label=\{appendMode \? "保存照片" : "同意并识别"\} onPress=\{onRecognize\}/);
+  assert.doesNotMatch(review, /同意并识别/);
   assert.doesNotMatch(camera, /replaceMode|替换候选|新换的这张/);
-  assert.match(review, /variant="text" label="取消" onPress=\{onCancelReview\}/);
+  assert.match(review, /onClose=\{onCancelReview\}/);
   assert.doesNotMatch(review, /仅保存到本机/);
   assert.match(review, /当前 Key 未验证或识别已暂停；照片未发送。/);
-  assert.match(review, /captureConsentNote\(\)/);
   assert.doesNotMatch(camera, /\bonRetake\b|\bonSave\b/);
   const overlay = read('src/app/overlays/CameraOverlay.tsx');
   const capture = read('src/app/usePhotoCapture.ts');

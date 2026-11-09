@@ -1,4 +1,7 @@
-import { useRef, useState } from 'react';
+import { Text } from 'react-native';
+import type { RecognitionConsentIntent } from '../../application/recognitionConsentIntent.ts';
+import { useRecognitionConsent } from './useRecognitionConsent.ts';
+import { useState } from 'react';
 import type { MealDetailView } from '../../application/mealDetail.ts';
 import { ConfirmDialog, PillButton } from '../../ui/moonlight/Page.tsx';
 import { RecognitionProgressScreen } from './RecognitionProgressScreen.tsx';
@@ -10,12 +13,11 @@ type Record = NonNullable<MealDetailView['record']>;
 export function AppendRecognitionScreen({ record, photoUri, loading, error, consentMatches, hasKey, paused, online, onBack, onReload, onAiKey, onAuthorize }: {
   record: Record | null; photoUri: string | null; loading: boolean; error: string | null; consentMatches: boolean;
   hasKey: boolean | null; paused: boolean; online: boolean | null; onBack: () => void; onReload: () => void; onAiKey: () => void;
-  onAuthorize: () => Promise<void>;
+  onAuthorize: (intent: RecognitionConsentIntent) => Promise<void>;
 }) {
-  const [confirm, setConfirm] = useState(false);
+  const consent = useRecognitionConsent();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const lock = useRef(false);
   const state = record?.job_state;
   const uncertain = record?.consent_state === 'delivery_uncertain';
   const authorized = consentMatches && record?.consent_state === 'granted' && (record.remaining_requests ?? 0) > 0;
@@ -34,16 +36,20 @@ export function AppendRecognitionScreen({ record, photoUri, loading, error, cons
     busy={!error && (loading || state === 'processing')} error={!!error || state === 'failed_final'}
     returnLabel="返回餐食详情" onReturn={onBack}>
     {error ? <PillButton label="重新读取" onPress={onReload} /> : null}
-    {canAuthorize && hasKey && !paused ? <PillButton variant="primary" label="确认费用并识别" onPress={() => { setFailure(null); setConfirm(true); }} /> : null}
+    {canAuthorize && hasKey && !paused ? <PillButton variant="primary" label="确认费用并识别" onPress={() => { setFailure(null); consent.open(); }} /> : null}
     {(waiting || state === 'failed_final') && hasKey !== null && (!hasKey || paused) ? <PillButton label="去设置 AI Key" onPress={onAiKey} /> : null}
-    <ConfirmDialog visible={confirm} title="重新识别这份餐食？"
+    {failure ? <Text accessibilityRole="alert">{failure}</Text> : null}
+    <ConfirmDialog visible={!!consent.intent} title="重新识别这份餐食？"
       paragraphs={[appendConsentText(undefined, uncertain)]}
-      cancelLabel="暂不重试" confirmLabel="重新识别" busy={busy} error={failure} onCancel={() => setConfirm(false)}
+      cancelLabel="暂不重试" confirmLabel="重新识别" busy={busy} error={failure} onCancel={consent.close}
       onConfirm={() => {
-        if (lock.current) return;
-        lock.current = true; setBusy(true); setFailure(null);
-        void onAuthorize().then(() => setConfirm(false)).catch(() => setFailure('授权未完成，请检查 AI Key 后再试。'))
-          .finally(() => { lock.current = false; setBusy(false); });
+        const intent = consent.intent;
+        if (!intent?.isAvailable()) return;
+        setBusy(true); setFailure(null);
+        void onAuthorize(intent).then(consent.close).catch(() => {
+          consent.close();
+          setFailure('授权未完成，请检查 AI Key 后重新确认。');
+        }).finally(() => setBusy(false));
       }} />
   </RecognitionProgressScreen>;
 }

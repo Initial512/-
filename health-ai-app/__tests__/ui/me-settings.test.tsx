@@ -7,7 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { currentRoute, initialNav, navReducer, resolveBack } from '../../src/app/navigation/stack.ts';
 import { meRows } from '../../src/config/featureFlags.ts';
 import { APP_VERSION } from '../../src/config/appMetadata.ts';
-import { MeScreen } from '../../src/features/me/StaticScreens.tsx';
+import { MeScreen, PrivacyScreen } from '../../src/features/me/StaticScreens.tsx';
 import { SettingsScreen } from '../../src/features/me/SettingsScreen.tsx';
 import { ProfileSummary } from '../../src/features/health/ProfileSummary.tsx';
 import type { PlanningState } from '../../src/infrastructure/persistence/healthRepository.ts';
@@ -22,6 +22,17 @@ function Providers({ children }: React.PropsWithChildren) {
 }
 
 const version = `轻食记 ${APP_VERSION}`;
+
+test('F-03 健康目标算法与适用边界仅在隐私说明中显示', async () => {
+  const title = '健康目标计算依据与免责声明';
+  const view = await render(<Providers><MeScreen now={0} onOpen={jest.fn()} onSettings={jest.fn()} /></Providers>);
+  expect(screen.queryByText(title)).toBeNull();
+  await view.rerender(<Providers><PrivacyScreen onBack={jest.fn()} /></Providers>);
+  expect(screen.getByRole('header', { name: title })).toBeTruthy();
+  expect(screen.getByText(/Mifflin–St Jeor 公式.*活动系数/)).toBeTruthy();
+  expect(screen.getByText(/20%、30% 和 50%.*识别或估算误差/)).toBeTruthy();
+  expect(screen.getByText(/日常饮食记录.*医学诊断、医疗处方或专业营养治疗建议.*特殊人群专属营养管理/)).toBeTruthy();
+});
 
 test('健康档案摘要展示已填写的运动频率', async () => {
   const planning: PlanningState = {

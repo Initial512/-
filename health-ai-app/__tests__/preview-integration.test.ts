@@ -43,7 +43,8 @@ test('正式 Preview 配置拒绝混用隔离 APP_VARIANT',()=>{
   const file=require.resolve('../app.config.cjs');delete require.cache[file];
   try {
     process.env.EAS_BUILD_PROFILE='preview';process.env.APP_VARIANT='native-test';
-    assert.throws(()=>require('../app.config.cjs'),/Preview cannot use an isolated/);
+    const configure = require('../app.config.cjs');
+    assert.throws(() => configure({ config: require('../app.json').expo }), /Preview cannot use an isolated/);
   } finally {
     delete require.cache[file];
     if(profile===undefined)delete process.env.EAS_BUILD_PROFILE;else process.env.EAS_BUILD_PROFILE=profile;

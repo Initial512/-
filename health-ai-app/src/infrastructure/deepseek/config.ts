@@ -6,7 +6,7 @@
  */
 export const DEEPSEEK_CHAT_COMPLETIONS_URL = 'https://api.deepseek.com/chat/completions';
 export const DEEPSEEK_VISION_MODEL = 'deepseek-flash';
-export const PROMPT_VERSION = 'food-portion-v5';
+export const PROMPT_VERSION = 'food-portion-v8';
 
 export const DEFAULT_TIMEOUT_MS = 60_000;
 /** 保持 2048，避免未经批准提高单次输出费用；截断由 finish_reason=length 明确失败。 */

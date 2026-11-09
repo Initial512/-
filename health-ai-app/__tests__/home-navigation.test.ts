@@ -117,5 +117,5 @@ test('来源选择不创建餐食、不调用AI；预览保存、费用授权与
   assert.match(router,/onLibrary=\{\(\) => \{ void pick\('library', 'records', true\)/);
   assert.match(capture,/recognizeWithConsent: recognize \? true : undefined/);
   const draft=read('src/features/meals/MealCameraScreen.tsx');
-  assert.match(draft,/同意并识别/);assert.match(draft,/label="取消"/);assert.doesNotMatch(draft,/仅保存到本机|同意费用并保存识别/);assert.match(draft,/按选图时间记录/);
+  assert.doesNotMatch(draft,/同意并识别/);assert.doesNotMatch(draft,/仅保存到本机|同意费用并保存识别/);assert.match(draft,/按选图时间记录/);
 });

@@ -10,7 +10,8 @@ import { listMealPhotos, resolveAppend } from '../src/infrastructure/persistence
 import { pendingReplace } from '../src/infrastructure/persistence/replacePhotoRepository.ts';
 import { loadFoodAttribution } from '../src/infrastructure/persistence/foodAttributionRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
-import { makeEnv, writeFakePhoto, TEST_KEY, VALID_RECOGNITION, okCompletion } from './helpers/nodeAdapters.ts';
+import { makeEnv, openNodeDb, writeFakePhoto, TEST_KEY, VALID_RECOGNITION, okCompletion } from './helpers/nodeAdapters.ts';
+import { prepareStartupState } from '../src/application/startupQueries.ts';
 async function setup() {
   const env = await makeEnv(); const db = env.deps.db;
   await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
@@ -220,6 +221,7 @@ test('App 模式：加照片识别完成后食物直接并入，不留待确认�
   assert.equal(await pendingAppend(db, mealId), null);
   const added = await foods() - before;
   assert.ok(added > 0, '新照片的食物已并入');
+  assert.deepEqual((await loadDashboard(db, env.clock.t, 480)).meals[0]?.names, ['米饭', '米饭']);
   // 关掉选项（旧行为）仍留待确认；启动时一次性并入。
   const legacy = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'legacy' });
   await authorizeJobs(db, [legacy.jobId], keyInstanceId, ++env.clock.t, 'manual');
@@ -228,5 +230,14 @@ test('App 模式：加照片识别完成后食物直接并入，不留待确认�
   assert.equal(await acceptAllPendingAppends(db, ++env.clock.t), 1);
   assert.equal(await pendingAppend(db, mealId), null);
   assert.equal(await foods(), before + 2 * added);
-  assert.equal(await acceptAllPendingAppends(db, ++env.clock.t), 0);
+  const reopened = await openNodeDb(env.dbPath);
+  try {
+    await prepareStartupState({ ...env.deps, db: reopened.db });
+    await prepareStartupState({ ...env.deps, db: reopened.db });
+    assert.equal(await acceptAllPendingAppends(reopened.db, ++env.clock.t), 0);
+    assert.deepEqual((await loadDashboard(reopened.db, env.clock.t, 480)).meals[0]?.names, ['米饭', '米饭', '米饭']);
+  } finally {
+    reopened.close();
+    env.cleanup();
+  }
 });
