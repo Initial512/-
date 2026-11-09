@@ -45,6 +45,11 @@ async function pickerPhoto(exif?: { DateTimeOriginal: string; OffsetTimeOriginal
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [{ uri, width: 10, height: 10, exif }] });
 }
 
+async function confirmFee() {
+  await fireEvent.press(await screen.findByTestId('result-action'));
+  await fireEvent.press(await screen.findByRole('button', { name: '重新识别' }));
+}
+
 async function startFromPlus(homeDay = today, initialDay = today) {
   const app = await render(<App />);
   await waitFor(() => expect(snapshot()?.statisticsDate).toBe(initialDay));
@@ -54,6 +59,7 @@ async function startFromPlus(homeDay = today, initialDay = today) {
   }
   await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
   await act(async () => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onLibrary());
+  await confirmFee();
   return app;
 }
 
@@ -122,6 +128,7 @@ test('different album photos with identical May 4 metadata use their separate se
   await pickerPhoto(exif, 'second-meal-fixture.jpg', 3072);
   await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
   await act(async () => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onLibrary());
+  await confirmFee();
   await screen.findAllByText('米饭');
   await complete();
   await waitFor(() => expect(snapshot()).toMatchObject({ statisticsDate: today, total: { kcal: 390 } }));
@@ -145,6 +152,7 @@ test('camera shutter at 04:00 starts the new device statistics day', async () =>
     await waitFor(() => expect(snapshot()?.statisticsDate).toBe(today));
     await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
     await act(() => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onCapture({ uri, capturedAtUtc: shotAt, width: 10, height: 10 }));
+    await confirmFee();
     await screen.findAllByText('米饭');
     await complete();
     await waitFor(() => expect(snapshot()).toMatchObject({ statisticsDate: today, meals: [{ capturedAt: shotAt, tzOffset: deviceOffset, captureSource: 'camera' }] }));
@@ -169,6 +177,12 @@ test('diet backfill saves the explicitly selected historical day and meal slot',
   await fireEvent.press(await screen.findByRole('button', { name: /^10月25日/ }));
   await fireEvent.press(screen.getByRole('button', { name: '晚餐' }));
   await fireEvent.press(screen.getByRole('button', { name: '确认补记 10月25日' }));
+  // 确认补记只保存日期与餐次；费用必须单独确认后才会发送请求。
+  await screen.findByRole('button', { name: '确认费用并识别' });
+  expect(screen.queryByText('米饭')).toBeNull();
+  expect(env.calls).toHaveLength(0);
+  await fireEvent.press(screen.getByTestId('result-action'));
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
   await screen.findAllByText('米饭');
   await complete();
   expect(await screen.findByText('米饭')).toBeTruthy();

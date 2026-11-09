@@ -7,7 +7,6 @@ import { appendMealPhoto } from '../application/appendMealPhoto.ts';
 import { createMealEditing } from '../application/mealEditing.ts';
 import { submitPhoto } from '../application/submitPhoto.ts';
 import { computeStatisticsDate, currentTzOffsetMinutes } from '../domain/time/statisticsDate.ts';
-import { photoReviewMode } from '../features/meals/cameraPolicy.ts';
 import type { CameraAsset, CameraStage } from '../features/meals/MealCameraScreen.tsx';
 import { selectPhotoSource, type PhotoSource } from '../features/meals/photoSourceFlow.ts';
 import { backfillCapturedAt, clampBackfillDate, retakeLabel, retakePlacement } from '../features/records/albumBackfill.ts';
@@ -179,10 +178,9 @@ export function usePhotoCapture({
     setCameraSession({ from: next.from, origin: nav });
     setCameraPhoto(next.input.sourceUri); setCameraSource(next.source); setCameraStage('review');
     if (next.mealId) { void save(1, false, next); return; }
-    // 保留发起拍照或选图时的费用分支，选图返回时不能因较新的 Key 状态升级为识别。
-    const mode = photoReviewMode(keyState.hasKey, keyState.kind === 'verified' && !keyState.pauseReason);
-    if (mode === 'save_first') void save(1, false, next, true);
-    else void save(1, mode === 'consent', next);
+    // 新餐食一律先落本地并保留 queued 任务；费用必须在结果页单独确认，选择照片不等于同意发送。
+    const canRecognize = keyState.hasKey === true && keyState.kind === 'verified' && !keyState.pauseReason;
+    void save(1, false, next, !canRecognize);
   }, [setPending, setCameraSession, nav, save, keyState]);
 
   const acceptPhoto = useCallback((asset: CameraAsset, source: PhotoSource, from: Pending['from'], backfill = false) => {
@@ -297,6 +295,7 @@ export function usePhotoCapture({
     const next = { ...photo, backfilledAt: `${selectedDate} ${slot}`, input: { ...photo.input,
       capturedAtUtc: backfillCapturedAt(selectedDate, slot, tz), captureTzOffsetMin: tz } };
     setAlbumBackfill(null);
+    // 日期选择只决定本地归属；识别费用必须在结果页再次确认。
     reviewPhoto(next);
   }, [deps, isCurrentRoute, nav, albumBackfill, minSelectableDate, setAlbumBackfill, reviewPhoto]);
 

@@ -45,11 +45,13 @@ test('no-Key camera photo is durably saved once before the prompt, and adding a 
   } finally {env.cleanup();}
 });
 
-test('production camera wiring keeps save-first and explicit consent branches and removes glass surfaces', () => {
+test('production camera wiring saves locally before explicit consent and removes glass surfaces', () => {
   const read = (file: string) => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
   const overlay = read('src/app/overlays/CameraOverlay.tsx');
   const capture = read('src/app/usePhotoCapture.ts');
-  assert.match(capture, /=== 'save_first'\) void save\(1, false, next, true\)/);
+  assert.match(capture, /const canRecognize = keyState\.hasKey === true && keyState\.kind === 'verified' && !keyState\.pauseReason/);
+  assert.match(capture, /void save\(1, false, next, !canRecognize\)/);
+  assert.doesNotMatch(capture, /save\(1, mode === 'consent'/);
   assert.match(capture, /if \(noKey && presentsResult\) setCameraStage\('saved_no_key'\)/);
   assert.match(overlay, /onRecognize=\{photoActions\.recognize\}/);
   assert.match(capture, /const recognize = useCallback\(\(\) => \{ void save\(1, true\)/);
@@ -81,7 +83,7 @@ test('review sheet: consent or local-only save (unverified key), plus cancel; ca
   assert.match(review, /variant="text" label="取消" onPress=\{onCancelReview\}/);
   assert.doesNotMatch(review, /仅保存到本机/);
   assert.match(review, /当前 Key 未验证或识别已暂停；照片未发送。/);
-  assert.match(review, /发送这张照片给 DeepSeek；首次请求可能收费，最多自动重试两次，每次都可能收费。/);
+  assert.match(review, /captureConsentNote\(\)/);
   assert.doesNotMatch(camera, /\bonRetake\b|\bonSave\b/);
   const overlay = read('src/app/overlays/CameraOverlay.tsx');
   const capture = read('src/app/usePhotoCapture.ts');

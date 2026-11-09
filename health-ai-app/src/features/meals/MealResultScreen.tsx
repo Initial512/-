@@ -18,6 +18,7 @@ import { NumberText } from '../../ui/oura/Texture.tsx';
 import { Card, colors as orea } from '../../ui/oura/index.tsx';
 import { Icon, type IconName } from '../../ui/moonlight/Icon.tsx';
 import { ConfirmDialog, PillButton } from '../../ui/moonlight/Page.tsx';
+import { retryDialogNotice } from './consentCopy.ts';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { describeMealStatus, suggestsRetake } from './mealStatus.ts';
@@ -185,6 +186,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const when = capturedAt ? formatDateTime(capturedAt, tz) : '';
   const body = { color: colors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 };
   const note = { color: colors.muted, fontSize: 14, lineHeight: 22, flexShrink: 1 };
+  const retryNotice = retryDialogNotice();
   const originalDate = record?.statistics_date ?? (capturedAt === null ? '' : computeStatisticsDate(capturedAt, tz));
   const closeEditor = () => { if (!editBusy.current) { setEditor(null); setEditError(null); } };
   const openEditor = (kind: 'date' | 'type') => {
@@ -253,7 +255,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       : detailAction === 'retake' ? { icon: 'camera' as const, label: '重新拍摄', text: '重新拍摄', run: startRetake }
         : { icon: 'back' as const, label: '返回上一页', text: '返回', run: onBack }
     : !failed && action === 'retry'
-    ? { icon: 'retry' as const, label: '继续识别这份餐食', text: '继续识别', run: () => setConfirm('retry') }
+    ? { icon: 'retry' as const, label: awaitingConsent ? '确认费用并识别' : '继续识别这份餐食', text: awaitingConsent ? '确认费用并识别' : '继续识别', run: () => setConfirm('retry') }
     : failed && (action !== 'retake' || canRetake)
     ? { icon: action === 'retry' ? 'retry' as const : action === 'retake' ? 'camera' as const : 'settings' as const,
       label: action === 'retry' ? '重新识别这份餐食' : action === 'retake' ? '重新拍摄' : '打开AI与Key', text: action === 'retry' ? '重试' : action === 'retake' ? '重新拍摄' : '去设置',
@@ -508,10 +510,10 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       ]} />
     <ConfirmDialog error={actionError} visible={confirm === 'retry'} title="重新识别这份餐食？" busy={busy} cancelLabel="暂不重试" confirmLabel="重新识别"
       onCancel={() => setConfirm(null)} onConfirm={doRetry}
-      paragraphs={[replacement ? '只发送选中的这一张照片和本次说明给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : record?.idempotency_key?.startsWith(APPEND_PREFIX) ? '只发送新添加的照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。' : '仅发送这一餐的 1 张照片给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。', '如果之前的请求已送达但未收到结果，再次发送可能重复收费。', '选「暂不重试」不会保存授权，也不会发出请求。']} />
+      paragraphs={[`${replacement ? '只发送选中的这一张照片和本次说明给 DeepSeek。' : record?.idempotency_key?.startsWith(APPEND_PREFIX) ? '只发送新添加的照片给 DeepSeek。' : '仅发送这一餐的 1 张照片给 DeepSeek。'}${retryNotice}`, '如果之前的请求已送达但未收到结果，再次发送可能重复收费。', '选「暂不重试」不会保存授权，也不会发出请求。']} />
     <ConfirmDialog error={actionError} visible={confirm === 'correction'} title="重新识别？" busy={busy} cancelLabel="返回修改" confirmLabel="确认并发送"
       onCancel={() => { setConfirm(null); setCorrectionVisible(true); }} onConfirm={doCorrect}
-      paragraphs={['只发送选中的这一张照片和本次补充说明给 DeepSeek。首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。']} />
+      paragraphs={[`只发送选中的这一张照片和本次补充说明给 DeepSeek。${retryNotice}`]} />
     <Sheet visible={appendSource} title="添加照片" onClose={() => setAppendSource(false)}>
       <PillButton label="拍照添加" onPress={() => { setAppendSource(false); onAppend?.('camera'); }} />
       <PillButton label="从相册选择" onPress={() => { setAppendSource(false); onAppend?.('library'); }} />

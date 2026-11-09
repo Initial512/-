@@ -155,14 +155,21 @@ test('普通识别返回首页后，已保存餐食和在途队列继续保留',
   try {
     await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
     await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
-    await waitFor(() => expect(camera().stage).toBe('recognizing'));
-    const request = run.mock.calls.find(([, options]) => options?.trigger === 'submitted');
+    await waitFor(() => expect(detail().record?.meal_id).toBeTruthy());
+    const created = detail().record!.meal_id;
+    // 新餐食先保存本地；用户单独确认费用后才进入队列。
+    expect(await tableCount('job_cost_consents')).toBe(1);
+    await act(async () => detail().onRetry!());
+    await waitFor(async () => expect(await tableCount('job_cost_consents')).toBe(2));
+    await waitFor(() => expect(run).toHaveBeenCalled());
+    const request = run.mock.calls.find(([, options]) => options?.trigger === 'manual');
     expect(request).toBeDefined();
-    await act(async () => camera().onReturnHome?.());
+    await act(async () => detail().onBack!());
     expect(screen.getByRole('button', { name: '首页' }).props.accessibilityState.selected).toBe(true);
     expect(request?.[1]?.signal?.aborted).toBe(false);
     expect(await tableCount('meal_photos')).toBe(2);
     expect(await tableCount('job_cost_consents')).toBe(2);
+    expect(created).toBeTruthy();
   } finally {
     await act(async () => finish());
     await view.unmount();

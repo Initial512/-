@@ -85,7 +85,7 @@ test('加照片：Key 已暂停时只保存照片，不授权费用', async () =
   expect(env.calls).toHaveLength(0);
 });
 
-test('底栏拍照：拍完直接存成新的一餐并授权识别，不停在预览确认', async () => {
+test('底栏拍照：拍完先存成本地一餐，费用确认后才授权', async () => {
   await render(<App />);
   await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
   const before = (await consents()).length;
@@ -93,9 +93,17 @@ test('底栏拍照：拍完直接存成新的一餐并授权识别，不停在�
   await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
   await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
   const created = detail().record!.meal_id;
+  const rowsBefore = await env.deps.db.getAllAsync<{ state: string }>('SELECT c.state FROM job_cost_consents c JOIN ai_jobs j ON j.id=c.job_id WHERE j.meal_id=?', [created]);
+  expect(rowsBefore).toEqual([]);
+  expect((await consents()).length).toBe(before);
+  expect(env.calls).toHaveLength(0);
+  expect(detail().record?.job_state).toBe('queued');
+
+  // 用户单独确认费用后，才会写入授权；请求由所依赖队列负责。
+  await act(async () => detail().onRetry!());
+  await waitFor(async () => expect((await consents()).length).toBe(before + 1));
   const rows = await env.deps.db.getAllAsync<{ state: string }>('SELECT c.state FROM job_cost_consents c JOIN ai_jobs j ON j.id=c.job_id WHERE j.meal_id=?', [created]);
   expect(rows).toEqual([{ state: 'granted' }]);
-  expect((await consents()).length).toBe(before + 1);
   expect(env.calls).toHaveLength(0);
 });
 

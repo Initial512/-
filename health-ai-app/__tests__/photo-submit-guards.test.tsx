@@ -12,6 +12,7 @@ import { RecordsScreen } from '../src/features/records/RecordsScreen.tsx';
 import { createAppDeps } from '../src/bootstrap/composition.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
+import { authorizeJobs } from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeEnv, TEST_KEY, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 import { MoonlightProvider } from '../src/ui/moonlight/theme.tsx';
 
@@ -106,7 +107,7 @@ test('rapid capture taps persist one meal and one queued job', async () => {
   expect(seedMealId).toBeTruthy();
 });
 
-test('repeated recognize presses while a submission is in flight do not create another job', async () => {
+test('repeated recognize presses while a submission is in flight do not create another job or send', async () => {
   await env.deps.keys.save(TEST_KEY);
   await env.deps.keys.markVerified(env.clock.t);
   const held = holdNextCompression();
@@ -122,11 +123,11 @@ test('repeated recognize presses while a submission is in flight do not create a
 
   await waitFor(async () => expect(await tableCount('meals')).toBe(2));
   expect(await tableCount('ai_jobs')).toBe(2);
-  expect(await tableCount('job_cost_consents')).toBe(1);
+  expect(await tableCount('job_cost_consents')).toBe(0);
   expect(env.calls).toHaveLength(0);
-  expect(jest.mocked(runPendingJobs)).toHaveBeenCalledWith(env.deps, expect.objectContaining({ trigger: 'submitted' }));
+  expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
   await act(() => { recognize(); });
-  expect(jest.mocked(runPendingJobs).mock.calls.filter(([, opts]) => opts?.trigger === 'submitted')).toHaveLength(1);
+  expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
   expect(await tableCount('meal_photos')).toBe(2);
 });
 
@@ -292,7 +293,7 @@ test('a save already in progress finishes its local transaction after unmount wi
   await waitFor(async () => expect(await tableCount('meals')).toBe(2));
   expect(await tableCount('meal_photos')).toBe(2);
   expect(await tableCount('ai_jobs')).toBe(2);
-  expect(await tableCount('job_cost_consents')).toBe(1);
+  expect(await tableCount('job_cost_consents')).toBe(0);
   expect(runPendingJobs).not.toHaveBeenCalled();
   expect(env.calls).toHaveLength(0);
 });
@@ -396,16 +397,15 @@ test('persisted capture resumes only authorized matching work after a permitted 
     jest.mocked(runPendingJobs).mockClear();
     jest.mocked(MealCameraScreen).mockClear();
     held.release();
-    await waitFor(async () => expect(await tableCount('job_cost_consents')).toBe(1));
+    await waitFor(async () => expect(await tableCount('meals')).toBe(2));
+    expect(await tableCount('job_cost_consents')).toBe(0);
     expect(MealCameraScreen).not.toHaveBeenCalled();
     expect(runPendingJobs).not.toHaveBeenCalled();
     expect(env.calls).toHaveLength(0);
-    const before = await env.deps.db.getFirstAsync<{ remaining_requests: number }>('SELECT remaining_requests FROM job_cost_consents');
-    expect(before?.remaining_requests).toBe(3);
-    const authorized = await env.deps.db.getFirstAsync<{ job_id: string; key_instance_id: string }>(
-      'SELECT job_id, key_instance_id FROM job_cost_consents');
-    expect(authorized?.key_instance_id).toBe(await env.deps.keys.verifiedInstance());
     expect(await tableCount('job_request_attempts')).toBe(0);
+    const queued = await env.deps.db.getFirstAsync<{ id: string }>(
+      "SELECT id FROM ai_jobs WHERE meal_id<>? AND state='queued' ORDER BY created_at DESC LIMIT 1", [seedMealId]);
+    expect(queued?.id).toBeTruthy();
 
     processId = 'second-process';
     const newRead = createNativeConfigReader({ getSnapshot: async (requestId) => ({
@@ -421,14 +421,19 @@ test('persisted capture resumes only authorized matching work after a permitted 
     await waitFor(async () => expect((await env.deps.db.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key='queue_font_baseline_v1'"))?.value).toContain('second-process'));
     expect(env.calls).toHaveLength(0);
     expect(await tableCount('job_request_attempts')).toBe(0);
-    expect((await env.deps.db.getFirstAsync<{ remaining_requests: number }>('SELECT remaining_requests FROM job_cost_consents'))?.remaining_requests).toBe(3);
+    expect(await tableCount('job_cost_consents')).toBe(0);
+
+    // 用户在同一次启动后单独确认费用，才允许继续处理这个匹配任务。
+    const instance = await env.deps.keys.verifiedInstance();
+    await authorizeJobs(env.deps.db, [queued!.id], instance!, env.clock.t, 'manual');
+    await waitFor(async () => expect(await tableCount('job_cost_consents')).toBe(1));
 
     lifecycleSequence = 3;
     resumeSequence = 2;
     await act(() => { listener?.('background'); listener?.('active'); });
     await waitFor(() => expect(env.calls).toHaveLength(1));
     await waitFor(async () => expect(await tableCount('job_request_attempts')).toBe(1));
-    expect(await env.deps.db.getFirstAsync('SELECT job_id FROM job_request_attempts')).toMatchObject({ job_id: authorized?.job_id });
+    expect(await env.deps.db.getFirstAsync('SELECT job_id FROM job_request_attempts')).toMatchObject({ job_id: queued!.id });
     await act(async () => { await actual.runPendingJobs(env.deps, { trigger: 'app_resume' }); await actual.runPendingJobs(env.deps, { trigger: 'network_restored' }); });
     expect(env.calls).toHaveLength(1);
     expect(await env.deps.db.getFirstAsync('SELECT state FROM ai_jobs WHERE meal_id=?', [seedMealId])).toMatchObject({ state: 'queued' });
