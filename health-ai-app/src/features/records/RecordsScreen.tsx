@@ -177,13 +177,7 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
   // Explicit seven-cell rows avoid Android percentage rounding wrapping Sunday.
   const weeks = Array.from({ length: Math.ceil(days.length / 7) }, (_, week) =>
     Array.from({ length: 7 }, (_, column) => days[week * 7 + column] ?? null));
-  return <Sheet visible={visible} title={backfill ? '补记日期与餐次' : '选择日期'} onClose={onClose} footer={<View style={{ gap: 12 }}>
-    {backfill ? <Text testID="backfill-summary" accessibilityLiveRegion="polite" style={{ color: colors.ink, fontSize: 16, lineHeight: 24, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{formatMonthDay(choice)} · {slot}</Text> : null}
-    <View testID="date-picker-actions" style={{flexDirection: 'row', gap: 12}}>
-      <PillButton style={s.calendarSecondary} numberOfLines={1} label="回到今天" onPress={() => {setChoice(today); setMonth({y:t.y,m:t.m});}} />
-      <PillButton style={s.calendarPrimary} numberOfLines={1} variant="primary" label={backfill ? `确认补记 ${formatMonthDay(choice)}` : `${confirmPrefix} ${formatMonthDay(choice)}`} onPress={() => backfill ? backfill.onConfirm(clampBackfillDate(choice, backfill.minDate, today), slot) : onPick(choice)} />
-    </View>
-  </View>}>
+  return <Sheet visible={visible} title={backfill ? '补记日期与餐次' : '选择日期'} onClose={onClose}>
     <View style={s.monthBar}>
       <SurfaceIconButton compact icon="chevronBack" label="上个月" disabled={!canPrevious} onPress={() => shift(-1)} />
       <Text accessibilityRole="header" style={{ color: colors.ink, fontSize: 17, lineHeight: 24, fontWeight: '700', fontVariant: ['tabular-nums'], flex: 1, textAlign: 'center' }}>{month.y}年{month.m}月</Text>
@@ -214,7 +208,10 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
         </Pressable>)}
       </View>
     </View> : null}
-
+    <View testID="date-picker-actions" style={{flexDirection: 'row', gap: 12}}>
+      <PillButton style={s.calendarSecondary} numberOfLines={1} label="回到今天" onPress={() => {setChoice(today); setMonth({y:t.y,m:t.m});}} />
+      <PillButton style={s.calendarPrimary} numberOfLines={1} variant="primary" label={backfill ? `确认补记 ${formatMonthDay(choice)}` : `${confirmPrefix} ${formatMonthDay(choice)}`} onPress={() => backfill ? backfill.onConfirm(clampBackfillDate(choice, backfill.minDate, today), slot) : onPick(choice)} />
+    </View>
   </Sheet>;
 }
 

@@ -2,12 +2,11 @@ import type { ReactNode } from 'react';
 import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { RecognitionStatusCard } from './RecognitionStatusCard.tsx';
-import type { RecognitionStatusInput } from './recognitionStatus.ts';
+import { PulseDot } from '../../ui/oura/premium/Motion.tsx';
 
-export function RecognitionProgressScreen({ title, photoUri, photoLabel, status, detail, error, recognition, placement, returnLabel, onReturn, children }: {
+export function RecognitionProgressScreen({ title, photoUri, photoLabel, status, detail, busy, error, returnLabel, onReturn, children }: {
   title: string; photoUri: string | null; photoLabel: string;
-  status?: string; detail?: string; busy?: boolean; error?: boolean; recognition?: RecognitionStatusInput; placement?: string;
+  status: string; detail?: string; busy?: boolean; error?: boolean;
   returnLabel: string; onReturn: () => void; children?: ReactNode;
 }) {
   const text = useTextStyles();
@@ -18,10 +17,14 @@ export function RecognitionProgressScreen({ title, photoUri, photoLabel, status,
     <View style={s.content}>
       {photoUri ? <Image source={{ uri: photoUri }} accessibilityLabel={photoLabel} resizeMode="cover"
         style={[s.photo, { maxHeight: Math.round(height * 0.48), backgroundColor: colors.tint }]} /> : null}
-      {recognition ? <RecognitionStatusCard input={recognition} placement={placement} error={error ? status : null} /> : <View style={s.status}>
-        <Text accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion="polite" style={[text.body, s.statusText]}>{status}</Text>
+      <View style={s.status}>
+        <View style={s.statusRow}>
+          <Text accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion="polite"
+            style={[text.body, s.statusText]}>{status}</Text>
+          {busy ? <PulseDot size={8} /> : null}
+        </View>
         {detail ? <Text style={text.note}>{detail}</Text> : null}
-      </View>}
+      </View>
       {children}
     </View>
   </PageScaffold>;
@@ -32,5 +35,6 @@ const s = StyleSheet.create({
   footerButton: { width: '100%', maxWidth: 520, alignSelf: 'center' },
   photo: { width: '100%', aspectRatio: 1, borderRadius: 20 },
   status: { gap: 4 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   statusText: { fontSize: 18, lineHeight: 26, fontWeight: '700' },
 });

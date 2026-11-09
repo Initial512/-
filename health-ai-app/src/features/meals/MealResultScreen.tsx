@@ -27,7 +27,7 @@ import { MealDateEditError } from '../../domain/time/mealDateEdit.ts';
 import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } from './presentation.ts';
 import { displayFoodName } from '../../utils/foodDisplay.ts';
-import { RecognitionStatusCard } from './RecognitionStatusCard.tsx';
+import { StepProgress, type ProgressStep } from '../../ui/oura/premium/index.ts';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
 export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, historicalExcluded, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, onOpenAppendJob, onChangeIntake, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail }: {
@@ -247,7 +247,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const completedDetail = presentation === 'detail' && status === 'completed' && (hasFoods || unestimated.length > 0);
   const appendJob = record?.idempotency_key?.startsWith(APPEND_PREFIX) && record.job_state !== 'completed' ? record.job_id : null;
   const separatedAppend = !!appendJob && !!onOpenAppendJob;
-  const showRecognition = !missing && !separatedAppend && (!completedDetail || jobInFlight || failed);
   const detailAction = hasEvidence ? 'append' : canRetake ? 'retake' : 'back';
   const primary = presentation === 'detail'
     ? detailAction === 'append' ? { icon: 'camera' as const, label: '添加照片', text: '添加照片', run: startAppend }
@@ -294,13 +293,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           </Pressable>)}
         </ScrollView>
       </View> : null}
-      {showRecognition ? <View style={{ marginHorizontal: 20, marginTop: 18 }}><RecognitionStatusCard
-        input={{ jobState, mealStatus: status, consentState: record?.consent_state, consentMatches,
-          remainingRequests: record?.remaining_requests, hasKey, paused: !!pauseReason, counted: view.counted, fallback: view }}
-        placement={`${originalDate} · ${slot}`} /></View> : null}
       {detailWarning ? <View style={{ padding: 20 }}><Text accessibilityRole="alert" style={note}>{detailWarning}</Text><PillButton label="重新读取" onPress={() => onReloadDetail?.()} /></View> : null}
       <Card style={s.panel}>
-        {!showRecognition || meal?.nutrition ? <View style={s.status}>
+        <View style={s.status}>
           <>
           <View style={s.energyLabel}><Icon name="flame" color={orea.calorie} size={20} /><Text style={[note, { fontSize: 13 }]}>{meal?.nutrition ? '估算热量' : '识别状态'}</Text></View>
           <View style={s.energyValue}>
@@ -310,7 +305,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             {meal?.nutrition && view.headline === null ? <Text style={[s.unit, { color: colors.muted }]}>{estimate.unit}</Text> : null}
           </View>
           </>
-        </View> : null}
+        </View>
         {meal?.nutrition ? <View style={[s.nutrients, fontScale > 1.3 && { flexDirection: 'column' }]}>
           {(['protein', 'fat', 'carbs'] as const).map((key, i) => <View key={key} style={[s.nutrient, i > 0 && fontScale <= 1.3 && s.nutrientDivider]}>
             <View style={s.nutrientLabel}><View style={[s.nutrientDot, { backgroundColor: [orea.protein, orea.fat, orea.carbs][i] }]} /><Text style={[note, { fontSize: 12 }]}>{['蛋白质', '脂肪', '碳水'][i]}</Text></View>
@@ -325,7 +320,14 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {portionWarning && meal?.nutrition && Math.round(meal.nutrition.high) > Math.round(meal.nutrition.low)
           ? <Text style={note}>已计入食物约 {Math.round(meal.nutrition.low)}–{Math.round(meal.nutrition.high)} kcal</Text> : null}
         <View style={s.details}>
-          {busy ? <ActivityIndicator size="small" color={colors.ink} accessibilityLabel="正在处理" /> : null}
+          {missing || completedDetail || separatedAppend ? null : <View accessible accessibilityLabel={`${view.photo}，${view.ai}`} style={s.statusLine}>
+            <View style={[s.statusBadge, { backgroundColor: view.counted ? '#EAF8F0' : orea.surfaceRaised }]}><View style={[s.statusDot, { backgroundColor: view.counted ? orea.sage : orea.blue }]} /><Text style={[note, { fontSize: 12, color: view.counted ? '#23774B' : colors.muted }]}>{view.ai}</Text></View>
+            <Text style={[note, { fontSize: 12 }]}>{view.photo}</Text>
+          </View>}
+          {busy ? <ActivityIndicator size="small" color={colors.ink} accessibilityLabel="正在处理" />
+            : !completedDetail && !separatedAppend && (processing || (jobInFlight && !awaitingConsent)) ? <View accessible accessibilityRole="progressbar" accessibilityLabel={jobState === 'processing' ? '正在识别餐食' : '等待识别'} accessibilityLiveRegion="polite">
+              <StepProgress steps={recognitionSteps(jobState)} progress={jobState === 'processing' ? 0.5 : 0.25} />
+            </View> : null}
           {refreshingError ? <Text accessibilityLiveRegion="polite" style={note}>读取更新失败，以下为上次读取结果</Text> : null}
           {view.kind === 'needs_rerecognition' || view.kind === 'estimated' ? <Text style={[s.mealName, { color: colors.ink }]}>{title}</Text> : null}
           <Text accessibilityRole="header" style={[body, {fontWeight:'700'}]}>食物列表</Text>
@@ -352,9 +354,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
                   style={s.portionOption}>
                   {({ pressed }) => <View style={[s.portionChip, {
                     borderColor: selected ? orea.action : orea.control,
-                    backgroundColor: selected ? orea.action : pressed ? colors.pressed : colors.surface,
+                    backgroundColor: pressed ? colors.pressed : selected ? orea.surfaceRaised : colors.surface,
                   }]}>
-                    <Text style={[s.portionLabel, { color: selected ? '#FFFFFF' : colors.ink }]}>{option.label}</Text>
+                    <Text style={[s.portionLabel, { color: selected ? orea.action : colors.ink }]}>{option.label}</Text>
                   </View>}
                 </Pressable>;
               })}
@@ -373,7 +375,14 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             style={({ pressed }) => [s.correctionLink, pressed && { backgroundColor: colors.pressed }]}>
             <Icon name="pencil" color={orea.action} size={16} /><Text style={s.correctionText}>不对？补充说明</Text>
           </Pressable> : null}
-          {missing ? <Text style={note}>记录可能已被删除</Text> : failed && !separatedAppend ? <Text style={note}>{errorCopy(record?.last_error_class)}</Text> : null}
+          {missing ? <Text style={note}>记录可能已被删除</Text> : failed && !separatedAppend ? <Text style={note}>{errorCopy(record?.last_error_class)} · {view.detail}</Text>
+            : ['processing', 'needs_rerecognition', 'recognized_unestimated', 'unreliable', 'no_food', 'invalid', 'queued', 'no_key', 'paused', 'retry_wait'].includes(view.kind)
+              && !(view.kind === 'processing' && (completedDetail || separatedAppend))
+              ? <Text style={note}>{view.detail}</Text> : null}
+          {!completedDetail && !separatedAppend && record && ['queued', 'retry_wait'].includes(record.job_state) ? <Text style={[note, s.center]}>{record.consent_state === 'delivery_uncertain'
+            ? '上次请求可能已送达，继续识别可能重复收费，请重新确认。'
+            : record.consent_state !== 'granted' || !consentMatches ? '这张照片尚未确认当前 Key 的费用，不会自动发送。'
+              : record.remaining_requests === 0 ? '已用完允许的请求次数，请重新确认。' : '已确认费用，等待符合条件时识别。'}</Text> : null}
           {!separatedAppend && awaitingConsent && presentation === 'detail' ? hasKey && !pauseReason
             ? <PillButton variant="primary" icon="retry" label="确认费用并识别" disabled={busy || running} busy={busy} onPress={() => { setActionError(null); setConfirm('retry'); }} />
             : hasKey !== null ? <PillButton label="去设置 AI Key" onPress={onAiKey} /> : null : null}
@@ -443,10 +452,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {failed && action === 'retry' ? <Text style={[note, s.center]}>重试可能产生调用费用</Text> : null}
       </Card>
     </ScrollView>
-    <Sheet closeDisabled={busy} visible={correctionVisible} title="告诉 AI 这是什么" onClose={() => { if (!busy) setCorrectionVisible(false); }} opaque keyboardAware footer={<PillButton variant="primary" label="重新识别" disabled={!description.trim() || running} disabledOpacity={0.82} busy={busy || running}
+    <Sheet visible={correctionVisible} title="告诉 AI 这是什么" onClose={() => { if (!busy) setCorrectionVisible(false); }} opaque keyboardAware footer={<PillButton variant="primary" label="重新识别" disabled={!description.trim() || running} disabledOpacity={0.82} busy={busy || running}
           onPress={() => { setCorrectionVisible(false); setConfirm('correction'); }} />}>
       <View style={s.correctionBody}>
-        <Text style={note}>补充食物名称、份量或做法，下一步确认发送费用。</Text>
         {photoList.length > 1 ? <View style={s.chips}>{photoList.map((p, i) => <PillButton key={p.id} label={`照片 ${i + 1}${i === currentIndex ? '（已选）' : ''}`} onPress={() => setPhotoIndex(i)} />)}<Text style={note}>只发送选中的这一张照片，预览后确认局部更新。</Text></View> : null}
         <View style={s.chips}>
           {displayFoods?.map((food, index) => <Pressable key={`${food.display_name}-${index}`} accessibilityRole="button"
@@ -482,12 +490,12 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       </View>
     </Sheet>
     <Sheet visible={menu} title="餐食操作" onClose={() => setMenu(false)}>
-      {presentation === 'detail' && edit && !missing ? <View style={s.menuGroup}>
-        {menuRow('修改日期', 'calendar', () => openEditor('date'))}
-        {menuRow('修改餐次', 'meal', () => openEditor('type'))}
-      </View> : null}
-      <View testID="meal-danger-actions" style={{ borderTopWidth: 1, borderTopColor: colors.rule, paddingTop: 16 }}>
-        <Text style={[note, { marginBottom: 8 }]}>删除记录与照片</Text>
+      <View style={s.menuGroup}>
+        {presentation === 'detail' && edit && !missing ? <>
+          {menuRow('修改日期', 'calendar', () => openEditor('date'))}
+          {menuRow('修改餐次', 'meal', () => openEditor('type'))}
+          <View style={[s.menuDivider, { backgroundColor: colors.rule }]} />
+        </> : null}
         {menuRow('删除这条记录', 'trash', () => { setActionError(null); setConfirm('delete'); }, { danger: true })}
       </View>
     </Sheet>
@@ -524,6 +532,20 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     </Modal>
   </View>;
 }
+/**
+ * 识别进度：已保存 → 排队 → 识别 → 完成。只按任务状态走，不估时间。
+ * retry_wait 表示上次失败、等着重试，仍停在排队这一步。
+ */
+export function recognitionSteps(jobState: string | null): ProgressStep[] {
+  const running = jobState === 'processing';
+  return [
+    { key: 'saved', label: '照片已保存', state: 'done' },
+    { key: 'queued', label: '排队等待', note: jobState === 'retry_wait' ? '稍后重试' : undefined, state: running ? 'done' : 'active' },
+    { key: 'ai', label: 'AI 识别', state: running ? 'active' : 'pending' },
+    { key: 'done', label: '完成', state: 'pending' },
+  ];
+}
+
 /** 多张照片：主图左右滑动吸附，下方圆点跟着走；点缩略图也会滑到那一张。 */
 function PhotoPager({ photos, index, onIndex, broken, onBroken, onOpen, minHeight }: {
   photos: { id: string; uri: string; available: boolean }[]; index: number; onIndex: (index: number) => void;
@@ -571,13 +593,13 @@ const s = StyleSheet.create({
   statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 }, statusDot: { width: 6, height: 6, borderRadius: 3 },
   mealName: { fontSize: 21, lineHeight: 30, fontWeight: '700', marginTop: 2 }, energyLabel: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 2 },
   portionRow: { paddingVertical: 10, gap: 2 },
-  portionGroup: { flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', gap: 4, padding: 4, borderRadius: 16, backgroundColor: orea.surfaceRaised },
+  portionGroup: { flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', gap: 6 },
   portionOption: { minWidth: 54, minHeight: 48, justifyContent: 'center' },
-  portionChip: { minHeight: 44, borderRadius: 12, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4, justifyContent: 'center' },
+  portionChip: { minHeight: 32, borderRadius: 8, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4, justifyContent: 'center' },
   portionLabel: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
-  energyValue: { flexDirection: 'row', alignItems: 'baseline', gap: 7, flexWrap: 'wrap' }, value: { fontSize: 43, lineHeight: 54, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.5 }, unit: { fontSize: 14, fontFamily: 'System', fontWeight: '600', letterSpacing: 0 }, unknown: { fontSize: 28, lineHeight: 38, fontWeight: '700' },
+  energyValue: { flexDirection: 'row', alignItems: 'baseline', gap: 7, flexWrap: 'wrap' }, value: { fontSize: 43, lineHeight: 54, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.5 }, unit: { fontSize: 19.35, fontWeight: '600' }, unknown: { fontSize: 28, lineHeight: 38, fontWeight: '700' },
   nutrients: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: orea.border, paddingTop: 18, gap: 10 }, nutrient: { flex: 1, gap: 6 }, nutrientDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: orea.border, paddingLeft: 12 },
-  nutrientLabel: { flexDirection: 'row', gap: 5, alignItems: 'center' }, nutrientDot: { width: 7, height: 7, borderRadius: 4 }, nutrientValue: { fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'] }, nutrientUnit: { fontSize: 12, fontWeight: '600', fontFamily: 'System', letterSpacing: 0 },
+  nutrientLabel: { flexDirection: 'row', gap: 5, alignItems: 'center' }, nutrientDot: { width: 7, height: 7, borderRadius: 4 }, nutrientValue: { fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'] }, nutrientUnit: { fontSize: 10.35, fontWeight: '600', fontFamily: 'System', letterSpacing: 0 },
   // 主按钮与全站胶囊同形：52 高、完整圆角，图标 20 比字小。
   center: { textAlign: 'center' }, actions: { flexDirection: 'row', gap: 12 }, actionButton: { flex: 1, minHeight: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12 }, primaryAction: { backgroundColor: orea.text }, primaryActionText: { color: '#FFFFFF', fontSize: 16, lineHeight: 22, fontWeight: '600', flexShrink: 1 },
   details: { gap: 16 }, menuRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, gap: 8 },
@@ -588,6 +610,6 @@ const s = StyleSheet.create({
   menuLabel: { flex: 1, fontSize: 16, lineHeight: 24, fontWeight: '500' }, menuDivider: { height: StyleSheet.hairlineWidth, marginVertical: 6, marginHorizontal: 8 },
   // 「不对？补充说明」：淡底小胶囊，不再是带下划线的网页链接；40 高 + 4 外扩 = 48 触控。
   correctionLink: { flexDirection: 'row', minHeight: 40, alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 14, borderRadius: 18, backgroundColor: orea.surfaceRaised }, correctionText: { color: orea.action, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  correctionBody: { gap: 16 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, foodChip: { minHeight: 48, justifyContent: 'center', borderWidth: 1, borderRadius: 18, paddingHorizontal: 14 },
+  correctionBody: { gap: 16 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, foodChip: { minHeight: 36, justifyContent: 'center', borderWidth: 1, borderRadius: 18, paddingHorizontal: 14 },
   descriptionInput: { minHeight: 96, maxHeight: 160, borderWidth: 1, borderRadius: 16, backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, lineHeight: 24 },
 });

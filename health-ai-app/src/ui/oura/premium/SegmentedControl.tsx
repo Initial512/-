@@ -20,7 +20,7 @@ export function SegmentedControl<K extends string>({ options, value, onChange, s
   useEffect(() => {
     const target = index * segment;
     if (reduceMotion || segment === 0) { x.setValue(target); return; }
-    const spring = Animated.spring(x, { toValue: target, speed: 28, bounciness: 0, useNativeDriver: true });
+    const spring = Animated.spring(x, { toValue: target, speed: 22, bounciness: 3, useNativeDriver: true });
     spring.start();
     return () => spring.stop();
   }, [index, segment, reduceMotion, x]);
@@ -29,7 +29,7 @@ export function SegmentedControl<K extends string>({ options, value, onChange, s
     {options.map(option => {
       const selected = option.key === value;
       return <Pressable key={option.key} accessibilityRole="button" accessibilityLabel={option.label} accessibilityState={{ selected }}
-        onPress={() => { if (!selected) onChange(option.key); }} style={[s.segment, selected && segment === 0 && s.fallbackSelected]}>
+        onPress={() => { if (!selected) onChange(option.key); }} style={s.segment}>
         <Text numberOfLines={1} style={[s.label, selected && s.selected]}>{option.label}</Text>
       </Pressable>;
     })}
@@ -37,12 +37,11 @@ export function SegmentedControl<K extends string>({ options, value, onChange, s
 }
 
 const s = StyleSheet.create({
-  track: { flexDirection: 'row', minHeight: 54, padding: PAD, borderRadius: 22, backgroundColor: colors.selected },
+  track: { flexDirection: 'row', minHeight: 44, padding: PAD, borderRadius: 22, backgroundColor: colors.selected },
   // 滑块：白底 + 卡片边，靠和轨道的色阶分开，不加阴影。
   thumb: { position: 'absolute', top: PAD, bottom: PAD, left: PAD, borderRadius: 19, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.cardEdge },
-  segment: { flex: 1, minHeight: 48, borderRadius: 22, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  segment: { flex: 1, minHeight: 38, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   // 未选中的字也用墨色：次文字色放在浅蓝轨道上不到 4.5:1。选中态由白色滑块 + 字重表示。
   label: { color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: '500' },
   selected: { fontWeight: '600' },
-  fallbackSelected: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.cardEdge },
 });

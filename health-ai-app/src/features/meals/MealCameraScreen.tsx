@@ -1,4 +1,3 @@
-import type { MealDetailView } from '../../application/mealDetail.ts';
 import * as MediaLibrary from 'expo-media-library';
 import { readAlbumThumbnail } from './albumThumbnail.ts';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -36,15 +35,13 @@ export type CameraPhotoPort = {
 export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing' | 'saved_no_key';
 
 /** Production camera shell. Camera/network/storage are provided by the existing application flow. */
-export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, uri, stage, hasKey, verified, message, source, recognitionDetail, paused = false, cameraPhotos, onCapture, onLibrary, onClose, onReturnHome, onCancelReview, onRecognize, onSaveLocal, onAiKey }: {
-  recognitionDetail?: Pick<MealDetailView, 'record' | 'consentMatches' | 'meal'> | null; paused?: boolean;
+export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, uri, stage, hasKey, verified, message, source, cameraPhotos, onCapture, onLibrary, onClose, onReturnHome, onCancelReview, onRecognize, onSaveLocal, onAiKey }: {
   appendMode?: boolean; backfilledAt?: string; /** 重新拍摄时新记录将沿用的「原日期 原餐次」。 */ retakeTo?: string;
   uri: string | null; stage: CameraStage; hasKey: boolean | null; verified: boolean; message: string | null; source: 'camera' | 'library';
   cameraPhotos: CameraPhotoPort;
   onCapture: (asset: CameraAsset) => void; onLibrary: () => void; onClose: () => void; onReturnHome?: () => void; onCancelReview: () => void; onRecognize: () => void;
   /** Key 未验证 / 已暂停 / 状态不可用时，只把照片存进本机，不建费用授权。 */ onSaveLocal?: () => void; onAiKey: () => void;
 }) {
-  const { reduceMotion } = useMoonlight();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState(false);
@@ -113,15 +110,11 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
     return <Modal visible animationType="none" onRequestClose={returnHome} statusBarTranslucent>
       <StatusBar style="dark" />
       <RecognitionProgressScreen title="正在识别" photoUri={uri} photoLabel="本次选择的餐食照片"
-        recognition={{ jobState: recognitionDetail?.record?.job_state, mealStatus: recognitionDetail?.record?.meal_status,
-          consentState: recognitionDetail?.record?.consent_state, consentMatches: recognitionDetail?.consentMatches ?? false,
-          remainingRequests: recognitionDetail?.record?.remaining_requests, hasKey, paused,
-          counted: !!recognitionDetail?.meal?.nutrition }}
-        placement={recognitionDetail?.record ? `${recognitionDetail.record.statistics_date} · ${recognitionDetail.record.meal_type ?? ''}` : undefined}
+        status="AI 正在识别这张照片" detail="照片已保存，识别结果会更新到这餐。" busy
         returnLabel="返回首页" onReturn={returnHome} />
     </Modal>;
   }
-  return <Modal visible animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={close} statusBarTranslucent>
+  return <Modal visible animationType="slide" onRequestClose={close} statusBarTranslucent>
     <StatusBar style="light" />
     <CameraPresentation albumUri={albumUri} uri={uri} stage={stage} message={message} unavailable={!uri && unavailable} permissionLoading={state === 'loading' && !cameraError} cameraError={cameraError} onRetry={() => { setCameraReady(false); setCameraError(false); setCameraAttempt(n => n + 1); }}
       interactionBusy={capturing} onClose={close} onLibrary={() => {if (!busy) void openLibrary();}} onTake={() => {void take();}} shutterDisabled={!cameraReady || capturing}
