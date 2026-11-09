@@ -75,7 +75,7 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
   </Modal>;
 }
 const s = StyleSheet.create({
-  footer: { paddingTop: 8, flexShrink: 0 },
+  footer: { paddingTop: 16, paddingBottom: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#EAF0F5', flexShrink: 0 },
   overlay: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { backgroundColor: 'rgba(23,36,59,0.45)' },
   // 把手 40×4：比旧的 36 更容易看到，颜色比控件描边深一级。

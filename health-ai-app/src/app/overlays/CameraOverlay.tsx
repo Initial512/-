@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import { getAndroidPhotoTemp, releaseAndroidPhoto } from '../../infrastructure/photos/androidPhotoTemp.ts';
 import { MealCameraScreen, type CameraPhotoPort } from '../../features/meals/MealCameraScreen.tsx';
-import type { KeyState } from '../appTypes.ts';
+import type { Detail, KeyState } from '../appTypes.ts';
 import type { usePhotoCapture } from '../usePhotoCapture.ts';
 
 const cameraPhotos: CameraPhotoPort = {
@@ -28,12 +28,13 @@ const cameraPhotos: CameraPhotoPort = {
   release: asset => releaseAndroidPhoto(asset.fileId),
 };
 
-export function CameraOverlay({ photo, keyState }: {
+export function CameraOverlay({ photo, keyState, detail }: {
   photo: ReturnType<typeof usePhotoCapture>;
-  keyState: KeyState;
+  keyState: KeyState; detail?: Detail | null;
 }) {
-  const { state: { pending, retakeTo, cameraFrom, cameraPhoto, cameraSource, cameraStage, submitMsg }, actions: photoActions } = photo;
+  const { state: { pending, resultMealId, retakeTo, cameraFrom, cameraPhoto, cameraSource, cameraStage, submitMsg }, actions: photoActions } = photo;
   return cameraFrom ? <MealCameraScreen cameraPhotos={cameraPhotos} backfilledAt={pending?.backfilledAt} retakeTo={retakeTo} appendMode={!!pending?.mealId} uri={cameraPhoto} stage={cameraStage} source={cameraSource}
+    recognitionDetail={detail?.mealId === resultMealId ? detail : null} paused={!!keyState.pauseReason || keyState.kind !== 'verified'}
     hasKey={keyState.hasKey} verified={keyState.kind === 'verified' && !keyState.pauseReason} message={submitMsg}
     onCapture={photoActions.capture} onLibrary={photoActions.pickFromCamera}
     onClose={photoActions.closeCamera} onReturnHome={photoActions.returnHomeFromRecognition} onCancelReview={photoActions.cancelReview}

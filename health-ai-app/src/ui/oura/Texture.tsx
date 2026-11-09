@@ -1,32 +1,14 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, type TextProps } from 'react-native';
 import Svg, { Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useMoonlight } from '../moonlight/theme.tsx';
 
 /** Always render the system fallback while the bundled figure font is loading. */
 export function NumberText({ value, decimals = 0, grouped = false, children, style, ...props }: TextProps & { value: number | null | undefined; decimals?: number; grouped?: boolean }) {
-  const { reduceMotion, numberFontLoaded } = useMoonlight();
-  const [display, setDisplay] = useState(value ?? 0);
-  // 上一次停下来的数字：值变化时从这里滚到新值，而不是每次都从 0 重新数。首次出现仍从 0 入场。
-  const from = useRef(0);
-  useEffect(() => {
-    if (value == null || reduceMotion) { if (value != null) from.current = value; return; }
-    const start = from.current;
-    if (start === value) { setDisplay(value); return; }
-    const progress = new Animated.Value(0);
-    // 跟随屏幕刷新率逐帧更新，60Hz / 120Hz 都自然顺滑；每次 setState 只重渲染当前 Text。
-    // 不再使用固定台阶（8/36 阶在真机上会表现为一段一段跳数字）。
-    let current = start;
-    const listener = progress.addListener(({ value: fraction }) => {
-      current = start + (value - start) * fraction;
-      setDisplay(current);
-    });
-    const animation = Animated.timing(progress, { toValue: 1, duration: 600, easing: Easing.out(Easing.cubic), useNativeDriver: false });
-    animation.start(({ finished }) => { if (finished) { current = value; setDisplay(value); } });
-    return () => { animation.stop(); progress.removeListener(listener); from.current = current; };
-  }, [value, reduceMotion]);
+  const { numberFontLoaded } = useMoonlight();
+  // 数字直接呈现真实值，首次显示与系统减少动态效果模式都不滚动。
   const format = (n: number) => grouped ? n.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : n.toFixed(decimals);
-  return <Text {...props} style={[style, { fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.5 }]}>{value == null ? '—' : format(reduceMotion ? value : display)}{children}</Text>;
+  return <Text {...props} style={[style, { fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.5 }]}>{value == null ? '—' : format(value)}{children}</Text>;
 }
 
 export function BackgroundWash() {

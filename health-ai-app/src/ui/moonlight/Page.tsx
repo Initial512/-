@@ -100,9 +100,9 @@ export function Callout({ title, body, tone = 'normal', icon }: { title?: string
 export function EmptyState({ icon, title, body, action }: { icon: IconName; title: string; body?: string; action?: ReactNode }) {
   const { colors } = useMoonlight();
   const t = useTextStyles();
-  return <View style={s.empty}>
-    <View style={s.emptyIcon}><Icon name={icon} color={colors.muted} size={26} /></View>
-    <Text style={[t.title, { fontSize: 17, lineHeight: 24, textAlign: 'center' }]}>{title}</Text>
+  return <View testID="empty-state" style={s.empty}>
+    <View testID="empty-state-icon" accessible={false} style={s.emptyIcon}><Icon name={icon} color={colors.muted} size={26} /></View>
+    <Text accessibilityRole="header" style={[t.title, { fontSize: 17, lineHeight: 24, textAlign: 'center' }]}>{title}</Text>
     {body ? <Text style={[t.note, { textAlign: 'center' }]}>{body}</Text> : null}
     {action}
   </View>;

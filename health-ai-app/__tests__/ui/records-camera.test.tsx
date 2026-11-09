@@ -306,7 +306,7 @@ test.each(['camera', 'library'] as const)('recognition from %s replaces camera c
     hasKey verified message={null} source={source} onReturnHome={onReturnHome} onCapture={jest.fn()}
     onLibrary={jest.fn()} onClose={onClose} onCancelReview={jest.fn()} onRecognize={jest.fn()} onAiKey={jest.fn()} /></Providers>);
   expect(screen.getByRole('header', { name: '正在识别' })).toBeTruthy();
-  expect(screen.getByText('AI 正在识别这张照片')).toBeTruthy();
+  expect(screen.getByText('正在读取识别任务')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '拍下这一餐' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '返回首页' }));
   await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));

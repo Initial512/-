@@ -106,6 +106,6 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     <RootTabs route={route} dispatch={dispatch} pick={photo.actions.pick} />
     <HomeCalendar home={home} today={today} homeRecordDates={homeRecordDates} selectHomeDate={selectHomeDate} />
     <AlbumBackfill photo={photo} today={today} recordDates={recordsData.dates} minSelectableDate={minSelectableDate} />
-    <CameraOverlay photo={photo} keyState={keyState} />
+    <CameraOverlay photo={photo} keyState={keyState} detail={detail.detail} />
   </BackProvider>;
 }

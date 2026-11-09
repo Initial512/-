@@ -664,6 +664,10 @@ test('FOOD-3 per-dish selector exposes the selected ratio and submits only the c
     ]) } })} /></Providers>);
   expect(screen.getByRole('radio', { name: '米饭 1 份', checked: true })).toBeTruthy();
   expect(screen.getByRole('radio', { name: '香辣烤鱼 ½ 份', checked: true })).toBeTruthy();
+  const selected = screen.getByRole('radio', { name: '香辣烤鱼 ½ 份' });
+  expect(StyleSheet.flatten(selected.props.style).minHeight).toBeGreaterThanOrEqual(48);
+  expect(StyleSheet.flatten(within(selected).getByText('½ 份').props.style).color).toBe('#FFFFFF');
+  expect(screen.getByRole('radio', { name: '香辣烤鱼 ¼ 份' }).props.accessibilityState.checked).toBe(false);
   await fireEvent.press(screen.getByRole('radio', { name: '香辣烤鱼 ¼ 份' }));
   expect(onChangeIntake).toHaveBeenCalledWith('fish', 0.25);
 });
@@ -756,4 +760,27 @@ test('F-02 historical accepted append evidence is merged into the detail view', 
   await render(<Providers><MealResultScreen {...props({ presentation: 'detail', historicalExcluded: [fish],
     record: { ...record, result_json: JSON.stringify(result) } })} /></Providers>);
   expect(screen.getByText('香辣烤鱼')).toBeTruthy();
+});
+
+test('识别详情卡使用真实 processing 状态与不确定进度，保留旧估算', async () => {
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', record: { ...record, job_state: 'processing' } })} /></Providers>);
+  const card = screen.getByTestId('recognition-status-card');
+  expect(within(card).getByText('正在识别')).toBeTruthy();
+  expect(within(card).getByText('已保留原有摄入估算，本次结果尚未更新。')).toBeTruthy();
+  expect(screen.queryByRole('progressbar')).toBeNull();
+});
+
+test('操作 Sheet 危险操作单独分组，纠正说明保留固定确认区', async () => {
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', record, edit: { today: '2026-11-04', minDate: '2026-11-01', recordDates: [], saveDate: jest.fn(async () => {}), saveType: jest.fn(async () => {}), refresh: jest.fn(async () => {}) } })} /></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
+  const group = screen.getByTestId('meal-danger-actions');
+  expect(within(group).getByRole('button', { name: '删除这条记录' })).toBeTruthy();
+  expect(within(group).queryByRole('button', { name: '修改日期' })).toBeNull();
+  expect(StyleSheet.flatten(group.props.style)).toMatchObject({ borderTopWidth: 1, paddingTop: 16 });
+});
+
+test('详情热量与宏量单位使用统一字号并对齐数字基线', async () => {
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail' })} /></Providers>);
+  expect(StyleSheet.flatten(screen.getByText('kcal').props.style)).toMatchObject({ fontSize: 14, fontFamily: 'System' });
+  for (const unit of screen.getAllByText(' g')) expect(StyleSheet.flatten(unit.props.style)).toMatchObject({ fontSize: 12, fontFamily: 'System' });
 });
