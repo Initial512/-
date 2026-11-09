@@ -103,7 +103,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   return <BackProvider registry={registry}>
     <StatusBar style="dark" />
     <View style={{ flex: 1 }}>{screen}</View>
-    <RootTabs route={route} dispatch={dispatch} pick={photo.actions.pick} />
+    <RootTabs homeDate={home.date} route={route} dispatch={dispatch} pick={photo.actions.pick} />
     <HomeCalendar home={home} today={today} homeRecordDates={homeRecordDates} selectHomeDate={selectHomeDate} />
     <AlbumBackfill photo={photo} today={today} recordDates={recordsData.dates} minSelectableDate={minSelectableDate} />
     <CameraOverlay photo={photo} keyState={keyState} />

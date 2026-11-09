@@ -1,0 +1,300 @@
+import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import * as ImagePicker from 'expo-image-picker';
+import App from '../../App.tsx';
+import { createAppDeps } from '../../src/bootstrap/composition.ts';
+import { loadLocalSnapshot } from '../../src/application/homeSnapshot.ts';
+import { appendMealPhoto } from '../../src/application/appendMealPhoto.ts';
+import { runPendingJobs } from '../../src/application/jobRunner.ts';
+import { createMealAppend } from '../../src/application/mealAppend.ts';
+import { createRecordsDataSource } from '../../src/application/recordsData.ts';
+import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
+import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx';
+import { makeEnv, okCompletion, openNodeDb, TEST_KEY, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
+
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
+jest.mock('expo-font', () => ({ useFonts: () => [true] }));
+jest.mock('expo-network', () => ({ addNetworkStateListener: () => ({ remove() {} }), getNetworkStateAsync: async () => ({ isConnected: false }) }));
+jest.mock('../../src/bootstrap/composition.ts', () => ({ createAppDeps: jest.fn() }));
+jest.mock('../../src/features/nativeTest/NativeTestScreen.tsx', () => ({ NativeTestScreen: () => null }));
+jest.mock('react-native-safe-area-context', () => (jest.requireActual('react-native-safe-area-context/jest/mock') as { default: object }).default);
+jest.mock('../../src/features/dashboard/MoonlightHome.tsx', () => ({
+  MoonlightHome: jest.fn(jest.requireActual<typeof import('../../src/features/dashboard/MoonlightHome.tsx')>('../../src/features/dashboard/MoonlightHome.tsx').MoonlightHome),
+}));
+jest.mock('../../src/features/meals/MealCameraScreen.tsx', () => ({ MealCameraScreen: jest.fn(() => null) }));
+
+let env: TestEnv;
+const today = '2026-10-26';
+const photoDay = '2026-10-25';
+const home = () => jest.mocked(MoonlightHome).mock.calls.at(-1)![0];
+const snapshot = () => {
+  const state = home().state;
+  return state.kind === 'ready' ? state.data : null;
+};
+
+beforeEach(async () => {
+  env = await makeEnv();
+  await env.deps.keys.save(TEST_KEY);
+  await env.deps.keys.markVerified(env.clock.t);
+  jest.mocked(createAppDeps).mockResolvedValue(env.deps);
+});
+afterEach(() => env.cleanup());
+
+async function pickerPhoto(exif?: { DateTimeOriginal: string; OffsetTimeOriginal: string }, name = 'meal-fixture.jpg', bytes = 2048) {
+  const uri = await writeFakePhoto(env.srcDir, name, bytes);
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [{ uri, width: 10, height: 10, exif }] });
+}
+
+async function startFromPlus(homeDay = today, initialDay = today) {
+  const app = await render(<App />);
+  await waitFor(() => expect(snapshot()?.statisticsDate).toBe(initialDay));
+  if (homeDay !== initialDay) {
+    await act(() => home().onSelectDate(homeDay));
+    await waitFor(() => expect(snapshot()?.statisticsDate).toBe(homeDay));
+  }
+  await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
+  await act(async () => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onLibrary());
+  return app;
+}
+
+async function complete() {
+  await fireEvent.press(await screen.findByRole('button', { name: '完成记录' }));
+}
+
+async function persisted() {
+  const rows = await env.deps.db.getAllAsync(
+    `SELECT m.id, m.statistics_date, m.local_tz_offset_min, m.status, m.revision,
+      p.relative_path, j.state, f.meal_revision, f.kcal_est
+      FROM meals m JOIN meal_photos p ON p.meal_id=m.id
+      JOIN ai_jobs j ON j.meal_id=m.id AND j.photo_id=p.id
+      JOIN food_items f ON f.meal_id=m.id AND f.source_photo_id=p.id AND f.source_job_id=j.id AND f.status='active'`);
+  expect(rows).toHaveLength(1);
+  const row = rows[0] as { id: string; relative_path: string };
+  expect(await env.deps.files.exists(row.relative_path)).toBe(true);
+  return row;
+}
+
+test('album selection at 03:59 keeps its statistics day through completion and restart in another timezone', async () => {
+  const afterCutoff = env.clock.t;
+  env.clock.t = Date.UTC(2026, 9, 25, 19, 59);
+  await pickerPhoto({ DateTimeOriginal: '2026:05:04 12:34:56', OffsetTimeOriginal: '+09:00' });
+  const app = await startFromPlus(photoDay, photoDay);
+  await screen.findAllByText('米饭');
+  env.clock.t = afterCutoff;
+  const beforeComplete = await persisted();
+  await complete();
+  const row = await persisted();
+  expect(row).toEqual(beforeComplete);
+  expect(row).toMatchObject({ statistics_date: photoDay, local_tz_offset_min: 480, status: 'completed', state: 'completed', revision: 2, meal_revision: 2, kcal_est: 195 });
+  const local = await loadLocalSnapshot(env.deps, false, photoDay);
+  expect(local.value.dashboard).toMatchObject({ status: 'fulfilled', value: { meals: [{ id: row.id }], total: { kcal: 195 } } });
+  const source = createRecordsDataSource(env.deps);
+  expect(await source.loadDashboard(photoDay)).toMatchObject({ meals: [{ id: row.id }], total: { kcal: 195 } });
+  expect(await source.loadDashboard(today)).toMatchObject({ meals: [], total: { kcal: 0 } });
+  await waitFor(() => expect(snapshot()).toMatchObject({ statisticsDate: photoDay, meals: [{ id: row.id }], total: { kcal: 195 } }));
+  expect(await screen.findByText('米饭')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '饮食' }));
+  expect(await screen.findByText('米饭')).toBeTruthy();
+
+  await app.unmount();
+  env.nodeDb.close();
+  env.nodeDb = await openNodeDb(env.dbPath);
+  env.deps.db = env.nodeDb.db;
+  env.deps.tzOffsetMin = () => 540;
+  await render(<App />);
+  await waitFor(() => expect(home().recordDates).toContain(photoDay));
+  await act(() => home().onSelectDate(photoDay));
+  expect(await screen.findByText('米饭')).toBeTruthy();
+  expect(await persisted()).toEqual(row);
+  expect(env.calls).toHaveLength(1);
+});
+
+test('different album photos with identical May 4 metadata use their separate selection times', async () => {
+  const exif = { DateTimeOriginal: '2026:05:04 12:34:56', OffsetTimeOriginal: '+08:00' };
+  const firstSelected = env.clock.t;
+  await pickerPhoto(exif);
+  await startFromPlus();
+  await screen.findAllByText('米饭');
+  await complete();
+  await waitFor(() => expect(snapshot()?.meals).toHaveLength(1));
+
+  env.clock.t += 60_000;
+  await pickerPhoto(exif, 'second-meal-fixture.jpg', 3072);
+  await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
+  await act(async () => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onLibrary());
+  await screen.findAllByText('米饭');
+  await complete();
+  await waitFor(() => expect(snapshot()).toMatchObject({ statisticsDate: today, total: { kcal: 390 } }));
+  expect(await env.deps.db.getAllAsync('SELECT captured_at_utc, statistics_date FROM meals ORDER BY captured_at_utc')).toEqual([
+    { captured_at_utc: firstSelected, statistics_date: today },
+    { captured_at_utc: firstSelected + 60_000, statistics_date: today },
+  ]);
+  expect((await createRecordsDataSource(env.deps).loadDashboard('2026-05-04')).meals).toHaveLength(0);
+  expect(env.calls).toHaveLength(2);
+});
+
+test('camera shutter at 04:00 starts the new device statistics day', async () => {
+  const shotAt = Date.UTC(2026, 9, 26, 11);
+  const deviceOffset = -420;
+  env.clock.t = shotAt + 60_000;
+  env.deps.tzOffsetMin = () => deviceOffset;
+  const timezone = jest.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(-deviceOffset);
+  try {
+    const uri = await writeFakePhoto(env.srcDir, 'camera-cutoff.jpg');
+    await render(<App />);
+    await waitFor(() => expect(snapshot()?.statisticsDate).toBe(today));
+    await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
+    await act(() => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onCapture({ uri, capturedAtUtc: shotAt, width: 10, height: 10 }));
+    await screen.findAllByText('米饭');
+    await complete();
+    await waitFor(() => expect(snapshot()).toMatchObject({ statisticsDate: today, meals: [{ capturedAt: shotAt, tzOffset: deviceOffset, captureSource: 'camera' }] }));
+    expect(await env.deps.db.getAllAsync('SELECT captured_at_utc, local_tz_offset_min, statistics_date FROM meals')).toEqual([
+      { captured_at_utc: shotAt, local_tz_offset_min: deviceOffset, statistics_date: today },
+    ]);
+    expect((await createRecordsDataSource(env.deps).loadDashboard(photoDay)).meals).toHaveLength(0);
+    expect(env.calls).toHaveLength(1);
+  } finally {
+    timezone.mockRestore();
+  }
+});
+
+test('diet backfill saves the explicitly selected historical day and meal slot', async () => {
+  await pickerPhoto({ DateTimeOriginal: '2026:05:04 12:34:56', OffsetTimeOriginal: '+09:00' });
+  await render(<App />);
+  await waitFor(() => expect(snapshot()?.statisticsDate).toBe(today));
+  await act(() => home().onSelectDate(photoDay));
+  await waitFor(() => expect(snapshot()?.statisticsDate).toBe(photoDay));
+  await fireEvent.press(screen.getByRole('button', { name: '饮食' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '从相册补记' }));
+  await fireEvent.press(await screen.findByRole('button', { name: /^10月25日/ }));
+  await fireEvent.press(screen.getByRole('button', { name: '晚餐' }));
+  await fireEvent.press(screen.getByRole('button', { name: '确认补记 10月25日' }));
+  await screen.findAllByText('米饭');
+  await complete();
+  expect(await screen.findByText('米饭')).toBeTruthy();
+  expect(await persisted()).toMatchObject({ statistics_date: photoDay, state: 'completed', revision: 2 });
+  expect(await env.deps.db.getFirstAsync('SELECT captured_at_utc, meal_type, local_tz_offset_min FROM meals')).toEqual({
+    captured_at_utc: Date.UTC(2026, 9, 25, 10, 30), meal_type: '晚餐', local_tz_offset_min: 480,
+  });
+  expect(env.calls).toHaveLength(1);
+});
+
+test('a current-day add returns from a historical home view and saves once despite repeated taps', async () => {
+  await pickerPhoto();
+  await startFromPlus(photoDay);
+  await screen.findAllByText('米饭');
+  const db = env.deps.db;
+  const run = db.runAsync.bind(db);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const writes = jest.spyOn(db, 'runAsync').mockImplementation(async (sql, params) => {
+    if (sql.startsWith('UPDATE meals SET meal_type=')) await gate;
+    return run(sql, params);
+  });
+  try {
+    await fireEvent.press(screen.getByRole('radio', { name: '米饭 ½ 份' }));
+    await screen.findByRole('radio', { name: '米饭 ½ 份', checked: true });
+    const button = screen.getByRole('button', { name: '完成记录' });
+    await act(async () => { await Promise.all([fireEvent.press(button), fireEvent.press(button)]); });
+    expect(screen.queryByRole('button', { name: '饮食' })).toBeNull();
+    expect(writes.mock.calls.filter(([sql]) => sql.startsWith('UPDATE meals SET meal_type='))).toHaveLength(1);
+    await act(() => release());
+    await waitFor(() => expect(snapshot()?.total?.kcal).toBe(97.5));
+    expect(await persisted()).toMatchObject({ statistics_date: today, revision: 2 });
+    expect(await db.getFirstAsync('SELECT COUNT(*) n FROM meals')).toEqual({ n: 1 });
+    expect(await db.getFirstAsync("SELECT intake_ratio FROM food_items WHERE status='active'")).toEqual({ intake_ratio: 0.5 });
+    expect(env.calls).toHaveLength(1);
+  } finally {
+    release();
+    writes.mockRestore();
+  }
+});
+
+test('leaving the result during a slot write lets it commit without popping the new screen', async () => {
+  await pickerPhoto();
+  await startFromPlus();
+  await screen.findAllByText('米饭');
+  await fireEvent.press(screen.getByRole('button', { name: '晚餐' }));
+
+  const db = env.deps.db;
+  const run = db.runAsync.bind(db);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const writes = jest.spyOn(db, 'runAsync').mockImplementation(async (sql, params) => {
+    if (sql.startsWith('UPDATE meals SET meal_type=')) await gate;
+    return run(sql, params);
+  });
+  try {
+    await complete();
+    await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+    await fireEvent.press(await screen.findByRole('button', { name: '饮食' }));
+    expect(await screen.findByRole('header', { name: '饮食' })).toBeTruthy();
+    await act(() => release());
+    await waitFor(async () => expect(await db.getFirstAsync('SELECT meal_type FROM meals')).toEqual({ meal_type: '晚餐' }));
+    expect(await screen.findByText('晚餐')).toBeTruthy();
+    expect(screen.getByRole('header', { name: '饮食' })).toBeTruthy();
+    expect(env.calls).toHaveLength(1);
+  } finally {
+    release();
+    writes.mockRestore();
+  }
+});
+
+test('SQLite write failure keeps the recognized result visible and allows a local retry', async () => {
+  await pickerPhoto();
+  await startFromPlus();
+  await screen.findAllByText('米饭');
+  const db = env.deps.db;
+  await db.execAsync("CREATE TRIGGER fail_slot BEFORE UPDATE OF meal_type ON meals BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END;");
+  await complete();
+  expect(await screen.findByRole('alert')).toHaveTextContent('餐次保存失败，请重试。');
+  expect(screen.queryByRole('button', { name: '饮食' })).toBeNull();
+  expect(await persisted()).toMatchObject({ state: 'completed', revision: 2 });
+  await db.execAsync('DROP TRIGGER fail_slot');
+  await complete();
+  await waitFor(() => expect(snapshot()?.meals).toHaveLength(1));
+  expect(env.calls).toHaveLength(1);
+});
+
+test('append and correction keep the same saved meal after plus completion', async () => {
+  await pickerPhoto();
+  await startFromPlus();
+  await screen.findAllByText('米饭');
+  await complete();
+  await waitFor(() => expect(snapshot()?.meals).toHaveLength(1));
+  const original = await persisted();
+  const { db, now, newId, keys } = env.deps;
+  const edit = createMealAppend({ db, now, newId, verifiedKeyInstance: () => keys.verifiedInstance() });
+  const sourceUri = await writeFakePhoto(env.srcDir, 'meal-append.jpg', 3000);
+  env.clock.t += 60_000;
+  await edit.queueCorrection({ mealId: original.id, description: '这是米饭' });
+  expect(await runPendingJobs(env.deps, { trigger: 'manual' })).toMatchObject({ completed: 1 });
+  env.clock.t += 60_000;
+  const added = await appendMealPhoto(env.deps, { mealId: original.id, sourceUri, clientOpId: newId(), captureSource: 'library', width: 10, height: 10 });
+  expect(env.calls).toHaveLength(2);
+  await edit.authorizeRetryJob({ jobId: added.jobId });
+  expect(await runPendingJobs(env.deps, { trigger: 'manual', acceptAppendFoods: true })).toMatchObject({ completed: 1 });
+  expect(await db.getAllAsync('SELECT id FROM meals')).toEqual([{ id: original.id }]);
+  expect(await db.getAllAsync('SELECT meal_id FROM meal_photos')).toEqual([{ meal_id: original.id }, { meal_id: original.id }]);
+  expect(await db.getAllAsync('SELECT DISTINCT meal_id FROM ai_jobs')).toEqual([{ meal_id: original.id }]);
+  expect(env.calls).toHaveLength(3);
+});
+
+test('evidence-only result is saved and listed without calories or active food rows', async () => {
+  env.setResponder(async () => okCompletion(JSON.stringify({
+    food_items: [], unreliable_image: false, shared_plate_or_portion_ambiguous: true, uncertainty_notes: [],
+    excluded_items: [{ display_name: '香辣烤鱼', visual_evidence: '整鱼覆辣椒', preparation: '烤', exclusion_reason: '个人摄入不明',
+      portion: { group: 'fish', region: '主盘', scope: 'shared', kind: 'mixed', size: 'large', basis: '多人共享' } }],
+  })));
+  await pickerPhoto();
+  await startFromPlus();
+  await screen.findAllByText('香辣烤鱼');
+  await complete();
+  await waitFor(() => expect(snapshot()).toMatchObject({ meals: [{ names: ['香辣烤鱼'], nutrition: null }], total: null }));
+  expect(await env.deps.db.getAllAsync('SELECT status,revision FROM meals')).toEqual([{ status: 'completed', revision: 1 }]);
+  expect(await env.deps.db.getAllAsync('SELECT state FROM ai_jobs')).toEqual([{ state: 'completed' }]);
+  expect(await env.deps.db.getAllAsync('SELECT id FROM food_items')).toEqual([]);
+  await fireEvent.press(screen.getByRole('button', { name: '饮食' }));
+  expect(await screen.findByText('已识别食物，营养未估算')).toBeTruthy();
+  expect(env.calls).toHaveLength(1);
+});

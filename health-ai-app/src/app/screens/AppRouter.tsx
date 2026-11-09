@@ -61,7 +61,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
   };
   const homeScreen = <MoonlightHome homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''} recordDates={homeRecordDates}
     onSelectDate={selectHomeDate} onOpenCalendar={() => setHomeCalendar(true)} state={dashboard} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
-    toUri={deps.files.toUri} planning={planning} onReload={() => { void refresh(deps); }} onOpenHealth={() => push({ name: 'health', onboarding: false })} onRecords={() => push({ name: 'records', date: null })}
+    toUri={deps.files.toUri} planning={planning} onReload={() => { void refresh(deps); }} onOpenHealth={() => push({ name: 'health', onboarding: false })} onRecords={() => push({ name: 'records', date: homeDate })}
     onOpenMeal={openMeal} />;
   const healthPlanning = useMemo(() => createHealthPlanning(deps), [deps]);
   let screen: ReactNode;

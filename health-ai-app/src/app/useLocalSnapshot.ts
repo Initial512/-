@@ -50,7 +50,7 @@ export function useLocalSnapshot() {
     setHomeDate(selected);
     setHomeCalendar(false);
     setDashboard({ kind: 'loading' });
-    void refresh(deps);
+    return refresh(deps);
   };
 
   // 本机数据与 Key 独立读取；短暂失败时只重试本机读取，不调用 AI 队列。

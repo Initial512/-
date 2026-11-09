@@ -4,7 +4,7 @@ import { deleteMeal } from '../../application/keyAndMaintenance.ts';
 import { createMealAppend } from '../../application/mealAppend.ts';
 import { createMealEditing } from '../../application/mealEditing.ts';
 import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { MealResultScreen } from '../../features/meals/MealResultScreen.tsx';
 import { currentRoute, type Route } from '../navigation/stack.ts';
 import type { AppDeps } from '../../application/deps.ts';
@@ -20,7 +20,7 @@ interface MealRouteProps {
   today: string | null;
   online?: boolean | null;
   nav: Pick<ReturnType<typeof useNavigation>, 'navRef' | 'dispatch' | 'push' | 'pop'>;
-  session: Pick<ReturnType<typeof useLocalSnapshot>, 'data' | 'refresh' | 'metadataRefreshFailed'>;
+  session: Pick<ReturnType<typeof useLocalSnapshot>, 'data' | 'home' | 'refresh' | 'metadataRefreshFailed'>;
   detail: Pick<ReturnType<typeof useMealDetail>, 'detail' | 'setDetail' | 'detailError' | 'detailWarning' | 'setDetailAttempt' | 'bumpDetailEpoch'>;
   queue: Pick<ReturnType<typeof useJobQueue>, 'running' | 'runQueue'>;
   photo: ReturnType<typeof usePhotoCapture>;
@@ -31,11 +31,12 @@ interface MealRouteProps {
 export function MealRoute({ deps, route, today, online = null, nav, session, detail: mealDetail, queue, photo,
   refreshRecordsAfterMealChange, minSelectableDate }: MealRouteProps) {
   const { navRef, dispatch, push, pop } = nav;
-  const { data: { dashboard, keyState, homeRecordDates }, refresh, metadataRefreshFailed } = session;
+  const { data: { dashboard, keyState, homeRecordDates }, home, refresh, metadataRefreshFailed } = session;
   const { detail, setDetail, detailError, detailWarning, setDetailAttempt, bumpDetailEpoch } = mealDetail;
   const { running, runQueue } = queue;
   const { state: { resultMealId }, actions: photoActions } = photo;
   const { pick } = photoActions;
+  const completing = useRef<Promise<void> | null>(null);
   const editing = useMemo(() => createMealEditing({ db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin }), [deps]);
   const append = useMemo(() => createMealAppend({ db: deps.db, now: deps.now, newId: deps.newId, verifiedKeyInstance: () => deps.keys.verifiedInstance() }), [deps]);
   const d = detail?.mealId === route.mealId ? detail : null;
@@ -104,9 +105,19 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       },
     } : undefined}
     onComplete={async (slot) => {
-      await editing.updateType({ mealId: route.mealId, slot });
-      pop();
-      await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
+      if (completing.current) return completing.current;
+      completing.current = (async () => {
+        await editing.updateType({ mealId: route.mealId, slot });
+        // The queue has committed the result. Reveal its saved day after the slot write.
+        const navState = navRef.current;
+        const day = d?.record?.statistics_date;
+        const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
+        const revealDay = day && currentRoute(navState) === route && navState.stack.at(-2)?.name === 'home'
+          && day !== (home.date ?? currentDay) && day <= currentDay;
+        await Promise.all([revealDay ? home.select(deps, day) : refresh(deps), refreshRecordsAfterMealChange()]);
+        if (currentRoute(navRef.current) === route) pop();
+      })().finally(() => { completing.current = null; });
+      return completing.current;
     }}
     onAiKey={() => push({ name: 'aiKey' })} onRetake={() => photoActions.retake(route.mealId)}
     onConfirmDelete={async () => {

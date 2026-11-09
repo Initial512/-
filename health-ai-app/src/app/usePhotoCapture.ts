@@ -6,7 +6,6 @@ import type { AppDeps } from '../application/deps.ts';
 import { appendMealPhoto } from '../application/appendMealPhoto.ts';
 import { createMealEditing } from '../application/mealEditing.ts';
 import { submitPhoto } from '../application/submitPhoto.ts';
-import { photoCaptureTime } from '../domain/time/photoCaptureTime.ts';
 import { computeStatisticsDate, currentTzOffsetMinutes } from '../domain/time/statisticsDate.ts';
 import { photoReviewMode } from '../features/meals/cameraPolicy.ts';
 import type { CameraAsset, CameraStage } from '../features/meals/MealCameraScreen.tsx';
@@ -191,9 +190,10 @@ export function usePhotoCapture({
       void releaseAndroidPhoto(asset.fileId);
       return;
     }
+    // 普通新增按快门或选图时刻记餐，补记日期由 confirmBackfill 单独写入。
     const shotAt = source === 'camera' ? asset.capturedAtUtc : undefined;
     const time = shotAt === undefined
-      ? photoCaptureTime(deps.now(), deps.tzOffsetMin(), source === 'library' ? asset.exif : undefined)
+      ? { capturedAtUtc: deps.now(), captureTzOffsetMin: deps.tzOffsetMin() }
       : { capturedAtUtc: shotAt, captureTzOffsetMin: currentTzOffsetMinutes(new Date(shotAt)) };
     const next: Pending = { source, from, mealId: cameraMealId.current, retakeOf: cameraRetakeOf.current,
       input: { clientOpId: deps.newId(), sourceUri: asset.uri, tempFileId: asset.fileId, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, ...time } };
@@ -232,7 +232,7 @@ export function usePhotoCapture({
       const result = await selectPhotoSource('library', {
         requestCameraPermission: async () => true,
         camera: async () => ({canceled: true, assets: null}),
-        library: () => ImagePicker.launchImageLibraryAsync({mediaTypes: ['images'], quality: 1, exif: true}),
+        library: () => ImagePicker.launchImageLibraryAsync({mediaTypes: ['images'], quality: 1}),
       });
       if (!canUseResult()) return;
       if (result.kind === 'selected') acceptPhoto(result.asset, source, from, backfill);

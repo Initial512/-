@@ -122,7 +122,7 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
       camera={!uri && !unavailable && foreground ? <CameraView key={cameraAttempt} ref={camera} style={StyleSheet.absoluteFill} facing="back" mode="picture" enableTorch={torch} onCameraReady={() => setCameraReady(true)} onMountError={() => setCameraError(true)} /> : null}
     />
     {stage === 'review' ? <Sheet visible title={appendMode ? '保存添加的照片' : verified ? '准备识别这一餐' : '先把照片存下来'} onClose={onCancelReview}>
-      {backfilledAt ? <Text style={s.note}>时间已按你选择的 {backfilledAt} 记录。</Text> : retakeTo && source === 'library' ? <Text style={s.note}>将记录到 {retakeTo}。</Text> : source === 'library' && !appendMode ? <Text style={s.note}>优先使用照片拍摄时间，无法读取时使用导入时间。</Text> : null}
+      {backfilledAt ? <Text style={s.note}>时间已按你选择的 {backfilledAt} 记录。</Text> : retakeTo && source === 'library' ? <Text style={s.note}>将记录到 {retakeTo}。</Text> : source === 'library' && !appendMode ? <Text style={s.note}>按选图时间记录。</Text> : null}
       <Text style={s.note}>{appendMode ? '照片保存到原来这一餐；只发送新添加的照片，保存后需单独确认费用。' : hasKey === null ? 'AI 状态不可用；照片未发送，之后需单独确认。' : !verified ? '当前 Key 未验证或识别已暂停；照片未发送。' : '发送这张照片给 DeepSeek；首次请求可能收费，最多自动重试两次，每次都可能收费。'}</Text>
       {message ? <Text accessibilityRole="alert" style={s.note}>{message}</Text> : null}
       {appendMode || verified ? <PillButton variant="primary" label={appendMode ? "保存照片" : "同意并识别"} onPress={onRecognize} />
