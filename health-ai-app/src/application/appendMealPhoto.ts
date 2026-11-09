@@ -20,6 +20,13 @@ async function save(deps: AppDeps, input: SubmitPhotoInput & { mealId: string })
   const key = `${APPEND_PREFIX}${encodeURIComponent(input.mealId)}:${encodeURIComponent(input.clientOpId)}`;
   const existing = await deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE idempotency_key=?', [key]);
   if (existing) return { created: false, mealId: input.mealId, jobId: existing.id };
+  // 旧版无来源字段的食物无法安全复制到新 revision；在保存照片/授权前给出明确失败。
+  const missingSource = await deps.db.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) n FROM food_items
+     WHERE meal_id=? AND meal_revision=(SELECT revision FROM meals WHERE id=?) AND status='active'
+       AND (source_photo_id IS NULL OR source_job_id IS NULL OR candidate_index IS NULL OR candidate_index < 0)`,
+    [input.mealId, input.mealId]);
+  if ((missingSource?.n ?? 0) > 0) throw new Error('旧记录缺少食物来源，暂不支持追加照片；原记录保持不变');
   const photoId = deps.newId();
   const photo = await persistPhoto(deps.files, input.sourceUri, photoId);
   let result: Result = { created: false, mealId: input.mealId, jobId: '' };

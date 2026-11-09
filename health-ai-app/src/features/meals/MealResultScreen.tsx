@@ -1,5 +1,6 @@
 import { INTAKE_PORTIONS, type IntakePortion } from '../../domain/meals/intakePortion.ts';
 import { carryoverWarnings } from '../../domain/meals/intakeCarryover.ts';
+import type { ExcludedFood } from '../../domain/recognition/foodRecognition.ts';
 import { visibleExcludedEvidence } from '../../domain/recognition/excludedEvidence.ts';
 import type { ReplaceSelection } from '../../application/replaceMealPhoto.ts';
 import type { MealDetailView } from '../../application/mealDetail.ts';
@@ -29,7 +30,7 @@ import { displayFoodName } from '../../utils/foodDisplay.ts';
 import { StepProgress, type ProgressStep } from '../../ui/oura/premium/index.ts';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
-export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, onOpenAppendJob, onChangeIntake, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail }: {
+export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, historicalExcluded, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, onOpenAppendJob, onChangeIntake, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail }: {
   detailLoading?: boolean; detailError?: string | null; detailWarning?: string | null; onReloadDetail?: () => void;
   replacement?: (NonNullable<MealDetailView['replacement']> & { uri: string }) | null;
   onResolveReplace?: (accept: boolean, selection?: ReplaceSelection) => Promise<void>;
@@ -46,6 +47,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     refresh: () => Promise<void>;
   };
   meal: DashboardMeal | null; record: MealDetailView['record']; refreshingError: boolean; hasKey: boolean | null; pauseReason: string | null; running: boolean;
+  historicalExcluded?: ExcludedFood[];
   photoUri: string | null; photoCount: number; consentMatches: boolean; onBack: () => void; onRetry: () => Promise<void>; onRetake: () => void;
   onComplete: (slot: ReturnType<typeof mealPeriod>) => Promise<void>;
   onAiKey: () => void; onConfirmDelete: () => Promise<boolean>; onCorrect: (description: string, photoId?: string) => Promise<void>;
@@ -123,7 +125,10 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     try { return JSON.parse(snapshotJson ?? '[]'); } catch { return []; }
   }, [snapshotJson]);
   const displayFoods = snapshotFoods.length ? snapshotFoods : recognition?.food_items;
-  const evidence = useMemo(() => excludedEvidenceFromRow(resultJson ? { result_json: resultJson } : null), [resultJson]);
+  const evidence = useMemo(() => {
+    const current = excludedEvidenceFromRow(resultJson ? { result_json: resultJson } : null);
+    return { excluded: [...current.excluded, ...(historicalExcluded ?? [])], portionWarning: current.portionWarning };
+  }, [resultJson, historicalExcluded]);
   const unestimated = useMemo(() => {
     if (!recognition || recognition.unreliable_image) return [];
     const countedNames = snapshotFoods.length

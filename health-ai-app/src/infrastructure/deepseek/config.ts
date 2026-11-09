@@ -9,6 +9,7 @@ export const DEEPSEEK_VISION_MODEL = 'deepseek-flash';
 export const PROMPT_VERSION = 'food-portion-v5';
 
 export const DEFAULT_TIMEOUT_MS = 60_000;
+/** 保持 2048，避免未经批准提高单次输出费用；截断由 finish_reason=length 明确失败。 */
 export const MAX_COMPLETION_TOKENS = 2048;
 
 /** 上传前压缩参数：DeepSeek 会把大图缩至约 1300×1300 总像素，再大只浪费带宽 */

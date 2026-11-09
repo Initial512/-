@@ -6,7 +6,8 @@ import type { Detail } from './appTypes.ts';
 /** 视图里多出的 degraded 只用于映射警告文案，不进入界面状态。 */
 function toDetail(view: MealDetailView): Detail {
   return { mealId: view.mealId, record: view.record, meal: view.meal, photoCount: view.photoCount,
-    photos: view.photos, pendingAppend: view.pendingAppend, replacement: view.replacement, consentMatches: view.consentMatches };
+    photos: view.photos, pendingAppend: view.pendingAppend, replacement: view.replacement, consentMatches: view.consentMatches,
+    historicalExcluded: view.historicalExcluded };
 }
 
 export function useMealDetail(deps: AppDeps | null, detailId: string | null, appendJobId?: string) {

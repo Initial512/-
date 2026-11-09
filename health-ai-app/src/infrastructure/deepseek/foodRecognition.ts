@@ -8,14 +8,14 @@ export function stripCodeFence(content: string): string {
   return m?.[1] ?? t;
 }
 
-export function parseFoodRecognition(content: string): ParseResult {
+export function parseFoodRecognition(content: string, options: { requirePortion?: boolean } = {}): ParseResult {
   let raw: unknown;
   try {
     raw = JSON.parse(stripCodeFence(content));
   } catch {
     return { ok: false, reason: '不是合法 JSON' };
   }
-  return validateFoodRecognition(raw);
+  return validateFoodRecognition(raw, options);
 }
 
 

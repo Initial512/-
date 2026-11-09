@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { createMealDetailReader } from '../src/application/mealDetail.ts';
 import { deleteMeal } from '../src/application/keyAndMaintenance.ts';
 import { authorizeJobs, completeJob, findMealRecord, queueMealCorrection, setKeyPauseReason, markDeliveryUncertain } from '../src/infrastructure/persistence/mealRepository.ts';
 import { listMealPhotos, pendingAppend, resolveAppend } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
@@ -47,8 +48,10 @@ test('append preserves identity/date/slot; independently authorized single new p
     const prepared: string[] = [];
     env.deps.prepareImage = async uri => { prepared.push(uri); return { base64: 'TkVX', width: 10, height: 10 }; };
     const result = JSON.parse(VALID_RECOGNITION);
-    result.food_items = [ { ...result.food_items[0], display_name: '鸡蛋', kcal: 80, protein_g: 6, fat_g: 5, carbs_g: 1 },
-      { ...result.food_items[0], display_name: '重复的米饭' } ];
+    result.food_items = [ { ...result.food_items[0], display_name: '鸡蛋', kcal: 80, protein_g: 6, fat_g: 5, carbs_g: 1,
+      portion: { ...(result.food_items[0].portion as Record<string, unknown>), group: 'egg' } },
+      { ...result.food_items[0], display_name: '重复的米饭',
+        portion: { ...(result.food_items[0].portion as Record<string, unknown>), group: 'rice-2' } } ];
     env.setResponder(async () => okCompletion(JSON.stringify(result)));
     await approve(env, added.jobId);
     await runPendingJobs(env.deps);
@@ -215,7 +218,8 @@ test('many accepted candidates across photos keep canonical detail foods and nut
   const { env, mealId, input } = await setup();
   try {
     const result = JSON.parse(VALID_RECOGNITION);
-    result.food_items = Array.from({ length: 20 }, (_, i) => ({ ...result.food_items[0], display_name: `食物${i}` }));
+    result.food_items = Array.from({ length: 20 }, (_, i) => ({ ...result.food_items[0], display_name: `食物${i}`,
+      portion: { ...(result.food_items[0].portion as Record<string, unknown>), group: `g${i}` } }));
     env.setResponder(async () => okCompletion(JSON.stringify(result)));
     for (let i = 0; i < 2; i++) {
       const add = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: `twenty-${i}` });
@@ -355,5 +359,35 @@ test('accepted append keeps the original excluded evidence and does not recount 
     await runPendingJobs(env.deps, { acceptAppendFoods: true });
     const after = JSON.parse((await findMealRecord(env.deps.db, mealId))!.result_json!);
     assert.deepEqual(after.carried_excluded_items.map((food: { display_name: string }) => food.display_name), ['香辣烤鱼']);
+  } finally { env.cleanup(); }
+});
+
+test('historical accepted append without carried field still exposes old excluded evidence', async () => {
+  const env = await makeEnv();
+  try {
+    await env.deps.keys.save(TEST_KEY);
+    await env.deps.keys.markVerified(env.clock.t);
+    const fish = { display_name: '香辣烤鱼', visual_evidence: '整鱼覆辣椒', preparation: '烤', exclusion_reason: '个人摄入不明',
+      portion: { group: 'fish', region: '主盘', scope: 'shared', kind: 'mixed', size: 'large', basis: '' } };
+    env.setResponder(async () => okCompletion(JSON.stringify({ food_items: [], shared_plate_or_portion_ambiguous: true,
+      unreliable_image: false, uncertainty_notes: [], excluded_items: [fish] })));
+    const input = { sourceUri: await writeFakePhoto(env.srcDir, 'history-fish.jpg'), captureSource: 'camera' as const, width: 320, height: 240 };
+    const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'history-fish-base', recognizeWithConsent: true });
+    await runPendingJobs(env.deps);
+    const added = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'history-fish-append' });
+    env.setResponder(async () => okCompletion(VALID_RECOGNITION));
+    await approve(env, added.jobId);
+    await runPendingJobs(env.deps, { acceptAppendFoods: true });
+
+    // Simulate a pre-fix accepted append: remove only the newly introduced carried field.
+    const active = await env.deps.db.getFirstAsync<{ id: string; result_json: string }>(
+      "SELECT id,result_json FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE 'append_photo:v1:%' ORDER BY updated_at DESC LIMIT 1", [mealId]);
+    const old = JSON.parse(active!.result_json);
+    delete old.carried_excluded_items;
+    await env.deps.db.runAsync('UPDATE ai_jobs SET result_json=? WHERE id=?', [JSON.stringify(old), active!.id]);
+
+    const view = await createMealDetailReader({ db: env.deps.db, now: env.deps.now, tzOffsetMin: env.deps.tzOffsetMin,
+      verifiedKeyInstance: () => env.deps.keys.verifiedInstance() }).read(mealId);
+    assert.deepEqual(view.historicalExcluded.map((food: { display_name: string }) => food.display_name), ['香辣烤鱼']);
   } finally { env.cleanup(); }
 });

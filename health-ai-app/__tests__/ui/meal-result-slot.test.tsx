@@ -748,3 +748,12 @@ test('F-02 carried excluded evidence stays visible after append and solved names
   expect(screen.getByText('麻辣香锅')).toBeTruthy();
   expect(screen.getAllByText('营养未估算')).toHaveLength(2);
 });
+
+test('F-02 historical accepted append evidence is merged into the detail view', async () => {
+  const fish = { display_name: '香辣烤鱼', visual_evidence: '整鱼覆辣椒', preparation: '烤', exclusion_reason: '个人摄入不明',
+    portion: { group: 'fish', region: '主盘', scope: 'shared' as const, kind: 'mixed' as const, size: 'large' as const, basis: '' } };
+  const result = { food_items: [], shared_plate_or_portion_ambiguous: false, unreliable_image: false, uncertainty_notes: [] };
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', historicalExcluded: [fish],
+    record: { ...record, result_json: JSON.stringify(result) } })} /></Providers>);
+  expect(screen.getByText('香辣烤鱼')).toBeTruthy();
+});

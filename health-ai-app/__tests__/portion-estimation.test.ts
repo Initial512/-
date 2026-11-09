@@ -34,7 +34,7 @@ function estimate(...foods: unknown[]) {
   return estimateRecognizedMeal(parsed.value);
 }
 
-async function recognize(foods: unknown[], raw?: string, failWrite = false) {
+async function recognize(foods: unknown[], raw?: string, failWrite = false, expectedCompleted = raw || failWrite ? 0 : 1) {
   const env = await makeEnv();
   try {
     await env.deps.keys.save(TEST_KEY);
@@ -45,7 +45,7 @@ async function recognize(foods: unknown[], raw?: string, failWrite = false) {
       captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null, recognizeWithConsent: true });
     if (failWrite) await env.deps.db.runAsync(`CREATE TRIGGER reject_food_insert BEFORE INSERT ON food_items
       BEGIN SELECT RAISE(ABORT, 'fixture disk error'); END`);
-    assert.equal((await runPendingJobs(env.deps)).completed, raw || failWrite ? 0 : 1);
+    assert.equal((await runPendingJobs(env.deps)).completed, expectedCompleted);
     assert.equal(env.calls.length, 1);
     const record = (await findMealRecord(env.deps.db, mealId))!;
     const dashboard = await loadDashboard(env.deps.db, env.clock.t, 480);
@@ -72,9 +72,10 @@ test('FOOD-1 用户 A 形态回归：合成响应通过任务、SQLite、详情�
     candidate('背景盘水饺', 80, 95, evidence({ group: 'background', region: '后桌', scope: 'background' })),
   ];
   const oldShape = portions.map(({ portion: _portion, ...food }) => food);
-  const legacy = await recognize(oldShape);
-  assert.equal(legacy.rows.length, 4);
-  assert.equal(legacy.dashboard.total?.kcal, 1390);
+  // F-07：新任务的新协议响应必须带 portion；旧格式只允许历史读取，不能再进入新任务营养统计。
+  const rejected = await recognize(oldShape, undefined, false, 0);
+  assert.equal(rejected.rows.length, 0);
+  assert.equal(rejected.dashboard.total, null);
 
   const updated = await recognize(portions);
   const snapshot = JSON.parse(updated.record.result_json!);

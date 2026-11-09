@@ -4,6 +4,7 @@
  */
 import { PORTION_EXAMPLES } from './portionExamples.ts';
 import { DEEPSEEK_VISION_MODEL, MAX_COMPLETION_TOKENS } from './config.ts';
+import { MAX_RECOGNITION_ITEMS } from '../../domain/recognition/foodRecognition.ts';
 
 export interface VisionRequestOptions {
   base64Jpeg: string;
@@ -30,8 +31,9 @@ export const SYSTEM_PROMPT = [
   '"portion":{"group":string,"region":string,"scope":"meal|whole_dish|background|shared|uncertain|duplicate","kind":"dumpling|bun|egg|sushi|staple|mixed|sauce|other","size":"small|medium|large|unknown","count":[整数下限,整数上限]或省略,"unit_g":[克下限,克上限]或省略,"basis":string},',
   '"preparation":string,"possible_hidden_ingredients":string[],"needs_user_confirmation":boolean}],',
   '"shared_plate_or_portion_ambiguous":boolean,"unreliable_image":boolean,"uncertainty_notes":string[]}',
-  '约束：份量单位为克且下限 <= 点估计 <= 上限；营养值为非负数、按该份量估算；三宏量克数之和不得超过份量；food_items 最多 20 项。简洁输出，scope 不是 meal 或 whole_dish 时保留名称、portion、visual_evidence；有依据时提供 preparation。shared/uncertain 请独立给出 portion_estimable（整份可食份量是否可估）、intake_estimable（本人摄入是否可估）两个布尔值及 exclusion_reason；省略重量和营养数字。',
-  '以下是人工编写的合成示例。箭头右侧是结构片段，实际输出须按上面的结构；重量只是推断示意。',
+  'excluded_items 可省略；每项与 food_items 同结构，但 scope 为 shared/uncertain/background/duplicate，省略重量和营养，并给出 portion_estimable、intake_estimable、exclusion_reason。',
+  `约束：份量单位为克且下限 <= 点估计 <= 上限；营养值为非负数、按该份量估算；三宏量克数之和不得超过份量；food_items 与 excluded_items 合计最多 ${MAX_RECOGNITION_ITEMS} 项。简洁输出，scope 不是 meal 或 whole_dish 时保留名称、portion、visual_evidence；有依据时提供 preparation。shared/uncertain 请独立给出 portion_estimable（整份可食份量是否可估）、intake_estimable（本人摄入是否可估）两个布尔值及 exclusion_reason；省略重量和营养数字。`,
+  '以下是人工编写的合成示例，均为完整 JSON 响应，可直接按上面的结构解析；重量只是推断示意。',
   PORTION_EXAMPLES,
 ].join('\n');
 
@@ -46,7 +48,7 @@ const KEY_CHECK_SYSTEM_PROMPT = [
   '"kcal":number,"protein_g":number,"fat_g":number,"carbs_g":number,',
   '"preparation":string,"possible_hidden_ingredients":string[],"needs_user_confirmation":boolean}],',
   '"shared_plate_or_portion_ambiguous":boolean,"unreliable_image":boolean,"uncertainty_notes":string[]}',
-  '约束：份量单位为克且下限 <= 点估计 <= 上限；营养值为非负数、按该份量估算；三宏量克数之和不得超过份量；food_items 最多 20 项。',
+  `约束：份量单位为克且下限 <= 点估计 <= 上限；营养值为非负数、按该份量估算；三宏量克数之和不得超过份量；food_items 最多 ${MAX_RECOGNITION_ITEMS} 项。`,
 ].join('\n');
 
 export const USER_PROMPT = '请识别这张餐食照片中的食物，并按要求估算每项营养，输出 json。';

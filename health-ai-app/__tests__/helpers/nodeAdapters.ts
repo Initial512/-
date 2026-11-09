@@ -191,6 +191,7 @@ export const VALID_RECOGNITION = JSON.stringify({
       protein_g: 4,
       fat_g: 0.4,
       carbs_g: 42,
+      portion: { group: 'a', region: '主盘', scope: 'meal', kind: 'staple', size: 'medium', basis: '按碗和盛装深度估算' },
     },
   ],
   shared_plate_or_portion_ambiguous: false,

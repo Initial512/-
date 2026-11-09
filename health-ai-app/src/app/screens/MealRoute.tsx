@@ -79,7 +79,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
       bumpDetailEpoch();
     }} onAppend={(source) => { void pick(source, 'home', false, route.mealId); }}
-    presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} refreshingError={dashboard.kind === 'error'}
+    presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} historicalExcluded={d?.historicalExcluded} refreshingError={dashboard.kind === 'error'}
     hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
     photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
     onOpenAppendJob={appendJobId => push({ name: 'meal', mealId: route.mealId, appendJobId })}
@@ -100,7 +100,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
         if (metadataRefreshFailed.current) throw new Error('local refresh failed');
         const { record, meal } = await editing.readRecordView(route.mealId);
         setDetail({ replacement: d?.replacement ?? null, photos: d?.photos ?? [], pendingAppend: d?.pendingAppend ?? null, mealId: route.mealId, record, meal,
-          photoCount: d?.photoCount ?? 1, consentMatches: d?.consentMatches ?? false });
+          photoCount: d?.photoCount ?? 1, consentMatches: d?.consentMatches ?? false, historicalExcluded: d?.historicalExcluded ?? [] });
       },
     } : undefined}
     onComplete={async (slot) => {

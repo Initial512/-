@@ -269,7 +269,18 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
     latencyMs: res.latencyMs,
   });
 
-  const parsed = parseFoodRecognition(res.content);
+  if (res.finishReason === 'length') {
+    return fail(deps, job, 'response_parse', 'AI 响应达到长度上限，结果不完整；未采用被截断的部分结果', {
+      httpStatus: res.httpStatus,
+      latencyMs: res.latencyMs,
+      rawContentExcerpt: truncate(redactSecrets(res.content, [apiKey]), 2000),
+      promptTokens: res.usage?.promptTokens ?? null,
+      completionTokens: res.usage?.completionTokens ?? null,
+      totalTokens: res.usage?.totalTokens ?? null,
+    });
+  }
+
+  const parsed = parseFoodRecognition(res.content, { requirePortion: true });
   if (!parsed.ok) {
     return fail(deps, job, 'response_parse', parsed.reason, {
       httpStatus: res.httpStatus,

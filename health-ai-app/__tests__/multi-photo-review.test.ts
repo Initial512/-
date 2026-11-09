@@ -187,7 +187,8 @@ test('partial append and local correction preserve original candidate indices th
   const { env, db, input, mealId, approve, correct, revision, photos } = await setup();
   try {
     const result = JSON.parse(VALID_RECOGNITION);
-    result.food_items = [0, 1, 2].map(i => ({ ...result.food_items[0], kcal: 100 + i }));
+    result.food_items = [0, 1, 2].map(i => ({ ...result.food_items[0], display_name: `菜${i}`, kcal: 100 + i,
+      portion: { ...(result.food_items[0].portion as Record<string, unknown>), group: `g${i}` } }));
     env.setResponder(async () => okCompletion(JSON.stringify(result)));
     const append = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'partial' });
     await approve(append.jobId); await resolveAppend(db, mealId, append.jobId, [2], env.clock.t);

@@ -60,11 +60,18 @@ export type ParseResult =
   | { ok: true; value: FoodRecognition }
   | { ok: false; reason: string };
 
-const MAX_ITEMS = 20;
 const MAX_STR = 200;
 const MAX_LIST = 10;
 const MAX_PORTION_G = 5000;
 const MAX_KCAL_PER_G = 12;
+
+/** 单次响应中 food_items + excluded_items 的硬上限；Prompt、校验器和测试共用。 */
+export const MAX_RECOGNITION_ITEMS = 20;
+
+export interface ValidateFoodRecognitionOptions {
+  /** 新协议响应必须提供 portion；历史只读校验保持宽松。 */
+  requirePortion?: boolean;
+}
 
 class ValidationError extends Error {}
 
@@ -145,9 +152,10 @@ function portionEvidence(raw: unknown, path: string): PortionEvidence {
   };
 }
 
-function item(v: unknown, path: string): FoodItemCandidate {
+function item(v: unknown, path: string, requirePortion: boolean): FoodItemCandidate {
   if (!v || typeof v !== 'object' || Array.isArray(v)) fail(path, '应为对象');
   const o = v as Record<string, unknown>;
+  if (requirePortion && o.portion === undefined) fail(`${path}.portion`, '新版响应必须提供 portion');
   const est = bounded(o.estimated_portion_g, `${path}.estimated_portion_g`, 1, MAX_PORTION_G);
   const lo = bounded(o.portion_lower_g, `${path}.portion_lower_g`, 1, MAX_PORTION_G);
   const hi = bounded(o.portion_upper_g, `${path}.portion_upper_g`, 1, MAX_PORTION_G);
@@ -171,16 +179,16 @@ function item(v: unknown, path: string): FoodItemCandidate {
 }
 
 /** 只验证已解码的数据，JSON 与代码围栏由协议层处理。 */
-export function validateFoodRecognition(raw: unknown): ParseResult {
+export function validateFoodRecognition(raw: unknown, options: ValidateFoodRecognitionOptions = {}): ParseResult {
   try {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('$', '应为对象');
     const o = raw as Record<string, unknown>;
     if (!Array.isArray(o.food_items)) fail('$.food_items', '应为数组');
-    if (o.food_items.length > MAX_ITEMS) fail('$.food_items', `超过 ${MAX_ITEMS} 项`);
+    if (o.food_items.length > MAX_RECOGNITION_ITEMS) fail('$.food_items', `超过 ${MAX_RECOGNITION_ITEMS} 项`);
     const foodItems: FoodItemCandidate[] = [];
     const excludedItems: ExcludedFood[] = [];
     const excluded = o.excluded_items === undefined ? [] : o.excluded_items;
-    if (!Array.isArray(excluded) || o.food_items.length + excluded.length > MAX_ITEMS) fail('$.excluded_items', '排除项无效或总项数过多');
+    if (!Array.isArray(excluded) || o.food_items.length + excluded.length > MAX_RECOGNITION_ITEMS) fail('$.excluded_items', '排除项无效或总项数过多');
     for (const [i, rawItem] of [...o.food_items, ...excluded].entries()) {
       const path = `$.food_items[${i}]`;
       const candidate = rawItem as Partial<FoodItemCandidate> | null;
@@ -198,7 +206,7 @@ export function validateFoodRecognition(raw: unknown): ParseResult {
         });
       } else {
         if (i >= o.food_items.length) fail(path, '排除项不能计为本餐食物');
-        foodItems.push(item(rawItem, path));
+        foodItems.push(item(rawItem, path, options.requirePortion === true));
       }
     }
     const value: FoodRecognition = {
