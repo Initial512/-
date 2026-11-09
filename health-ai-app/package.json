@@ -1,7 +1,7 @@
 {
   "name": "health-ai-app",
-  "version": "0.3.8",
-  "androidVersionCode": 24,
+  "version": "0.3.9",
+  "androidVersionCode": 25,
   "private": true,
   "main": "index.ts",
   "engines": {
