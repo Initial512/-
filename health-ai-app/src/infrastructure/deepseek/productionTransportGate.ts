@@ -6,10 +6,12 @@
  * transportGate.ts（native-test 与 node 测试用）只放行正式包名，两者不同是设计如此，不要「统一」。
  */
 import type { FetchLike } from './client.ts';
+import { isSingleRequestTestMode, SINGLE_REQUEST_APPLICATION_ID } from '../../config/featureFlags.ts';
 
 type NativeIdentityGlobal = typeof globalThis & { __aihealthNativeApplicationId?: string };
 
 export function isAllowedDeepSeekApplicationId(id: string | null): boolean {
+  if (isSingleRequestTestMode()) return id === SINGLE_REQUEST_APPLICATION_ID;
   return id === 'com.aihealth.mvp' || id === 'com.aihealth.mvp.dev';
 }
 

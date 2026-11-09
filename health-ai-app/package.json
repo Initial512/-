@@ -19,6 +19,8 @@
     "deps:check": "expo install --check",
     "build:dev:android": "eas build --profile development --platform android",
     "build:apk:android": "eas build --profile preview --platform android",
+    "build:apk:single-request": "eas build --profile single-request --platform android",
+    "verify:apk": "node scripts/verify-android-apk.cjs",
     "audit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/architecture-audit.ts",
     "audit:bundle": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/audit-production-bundle.ts"
   },

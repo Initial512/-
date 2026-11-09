@@ -48,7 +48,78 @@ test('正式传输门控允许正式包与开发包，只拒绝其他身份', ()
   assert.equal(isAllowedDeepSeekApplicationId('com.aihealth.mvp'), true);
   assert.equal(isAllowedDeepSeekApplicationId('com.aihealth.mvp.dev'), true);
   assert.equal(isAllowedDeepSeekApplicationId('com.aihealth.mvp.nativeconfigtest'), false);
+  assert.equal(isAllowedDeepSeekApplicationId('com.aihealth.mvp.single'), false);
   assert.equal(isAllowedDeepSeekApplicationId(null), false);
+});
+
+test('F-08 single-request transport only accepts its native application ID', () => {
+  execFileSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import {createDeepSeekProductionGate} from './src/infrastructure/deepseek/productionTransportGate.ts';
+    const mock = async () => ({ status: 200, text: async () => 'fixture' });
+    for (const id of ['com.aihealth.mvp', 'com.aihealth.mvp.dev', 'com.aihealth.mvp.nativeconfigtest', 'com.aihealth.mvp.single.other', null]) {
+      assert.equal(createDeepSeekProductionGate(() => id).select(mock), null);
+    }
+    const selected = createDeepSeekProductionGate(() => 'com.aihealth.mvp.single').select(mock);
+    assert.equal(selected, mock);
+    assert.equal(await (await selected()).text(), 'fixture');
+  `], {
+    cwd: new URL('..', import.meta.url), env: { ...process.env, EXPO_PUBLIC_SINGLE_REQUEST_TEST: 'true' },
+  });
+});
+
+test('F-08/F-13 Expo resolves isolated package and manifest metadata and rejects profile mismatches', async () => {
+  const eas = require('../eas.json');
+  const sha = 'ab'.repeat(20);
+  const cli = require.resolve('expo/bin/cli');
+  const readConfig = (profile: 'preview' | 'single-request') => JSON.parse(execFileSync(process.execPath,
+    [cli, 'config', '--type', 'introspect', '--json'], {
+      cwd: new URL('..', import.meta.url), encoding: 'utf8',
+      env: { ...process.env, ...eas.build[profile].env, EAS_BUILD_PROFILE: profile, EAS_BUILD: 'true',
+        EAS_BUILD_PLATFORM: 'android', EAS_BUILD_GIT_COMMIT_HASH: sha, EXPO_OFFLINE: '1', EXPO_NO_DOTENV: '1' },
+    }));
+  const preview = readConfig('preview');
+  const single = readConfig('single-request');
+  assert.equal(preview.android.package, 'com.aihealth.mvp');
+  assert.equal(single.android.package, 'com.aihealth.mvp.single');
+  assert.equal(single.android.allowBackup, false);
+  const { verifyApkMetadata } = require('../scripts/verify-android-apk.cjs');
+  const { XML } = require('expo/config-plugins');
+  for (const [profile, config] of [['preview', preview], ['single-request', single]]) {
+    const android = config._internal.modResults.android;
+    assert.equal(android.gradleProperties.find((item: { key: string }) => item.key === 'reactNativeArchitectures')?.value, 'arm64-v8a');
+    const manifest = android.manifest.manifest;
+    // Package is assigned by Gradle when it assembles the final binary manifest.
+    manifest.$.package = config.android.package;
+    manifest.$['android:versionName'] = config.version;
+    manifest.$['android:versionCode'] = String(config.android.versionCode);
+    const xml = XML.format({ manifest });
+    const arm64 = 'lib/arm64-v8a/libreactnative.so\n';
+    assert.equal((await verifyApkMetadata(xml, arm64, profile, sha)).singleRequest, profile === 'single-request');
+    for (const attribute of ['versionName', 'versionCode']) {
+      const field = new RegExp(` android:${attribute}="[^"]+"`, 'u');
+      for (const replacement of ['', ` android:${attribute}="999"`]) {
+        await assert.rejects(verifyApkMetadata(xml.replace(field, replacement), arm64, profile, sha), /version mismatch/);
+      }
+    }
+    await assert.rejects(verifyApkMetadata(xml, arm64, profile, 'cd'.repeat(20)), /gitSha/);
+    await assert.rejects(verifyApkMetadata(xml, arm64 + 'lib/x86_64/libreactnative.so', profile, sha), /ABI mismatch/);
+    await assert.rejects(verifyApkMetadata(xml.replace(`android:value="${profile}"`, 'android:value="development"'),
+      arm64, profile, sha), /metadata mismatch for profile/);
+  }
+  const { readAndroidBuildProfile } = require('../plugins/androidBuildProfile.cjs');
+  assert.throws(() => readAndroidBuildProfile({ ...eas.build['single-request'].env, EAS_BUILD_PROFILE: 'preview' }), /Preview/);
+  assert.throws(() => readAndroidBuildProfile({ ...eas.build.preview.env, EAS_BUILD_PROFILE: 'single-request' }), /match its EAS build profile/);
+  assert.throws(() => readAndroidBuildProfile({ ...eas.build['single-request'].env, EXPO_PUBLIC_SINGLE_REQUEST_TEST: 'false' }), /build flag/);
+  const profiles = ['development', 'preview', 'single-request', 'native-test'];
+  for (const profile of profiles) {
+    for (const variant of profiles) {
+      const env = { ...eas.build[profile].env, EAS_BUILD: 'true', EAS_BUILD_PROFILE: profile, APP_VARIANT: variant };
+      if (profile === variant) assert.equal(readAndroidBuildProfile(env).profile, profile);
+      else assert.throws(() => readAndroidBuildProfile(env), /Preview cannot|must match/);
+    }
+    assert.throws(() => readAndroidBuildProfile({ EAS_BUILD: 'true', EAS_BUILD_PROFILE: profile }), /matching APP_VARIANT/);
+  }
 });
 
 test('Fast Refresh 后新门控在首次选择时惰性读取原生 applicationId', () => {

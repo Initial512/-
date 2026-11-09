@@ -1,9 +1,9 @@
-if (process.env.EAS_BUILD_PROFILE === 'preview' && process.env.APP_VARIANT && process.env.APP_VARIANT !== 'preview') throw new Error('Preview cannot use an isolated APP_VARIANT');
+const { SINGLE_REQUEST_APPLICATION_ID, readAndroidBuildProfile } = require('./plugins/androidBuildProfile.cjs');
 const packageMetadata = require('./package.json');
 const startup = require('./assets/brand/startup.json');
 if (!Number.isSafeInteger(packageMetadata.androidVersionCode) || packageMetadata.androidVersionCode < 1) throw new Error('package.json must define a positive androidVersionCode');
 module.exports = ({ config }) => {
-  const test = process.env.EAS_BUILD_PROFILE === 'native-test' || process.env.APP_VARIANT === 'native-test';
+  const { profile, singleRequest, nativeTest } = readAndroidBuildProfile(process.env);
   const versioned = {
     ...config,
     version: packageMetadata.version,
@@ -21,7 +21,17 @@ module.exports = ({ config }) => {
       './plugins/withAndroidBuildSize.cjs',
     ],
   };
-  if (!test) return versioned;
+  if (process.env.EAS_BUILD === 'true' && process.env.EAS_BUILD_PLATFORM === 'android') {
+    versioned.plugins.push(['./plugins/withAndroidBuildMetadata.cjs', {
+      profile, gitSha: process.env.EAS_BUILD_GIT_COMMIT_HASH, singleRequest,
+    }]);
+  }
+  if (singleRequest) return {
+    ...versioned,
+    name: '轻食记·单次请求内测',
+    android: { ...versioned.android, package: SINGLE_REQUEST_APPLICATION_ID, allowBackup: false },
+  };
+  if (!nativeTest) return versioned;
   return {
     ...versioned,
     name: 'AI健康·原生隔离测试',

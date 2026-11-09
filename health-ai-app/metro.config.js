@@ -1,9 +1,10 @@
-if (process.env.EAS_BUILD_PROFILE === 'preview' && process.env.APP_VARIANT && process.env.APP_VARIANT !== 'preview') throw new Error('Preview cannot use an isolated APP_VARIANT');
+const { readAndroidBuildProfile } = require('./plugins/androidBuildProfile.cjs');
 const { getDefaultConfig } = require('expo/metro-config');
 const path = require('node:path');
 const config = getDefaultConfig(__dirname);
 // Official resolver aliases keep isolated test code out of every non-test bundle.
-const isolated = process.env.EAS_BUILD_PROFILE === 'native-test' || process.env.APP_VARIANT === 'native-test';
+const { profile, singleRequest, nativeTest: isolated } = readAndroidBuildProfile(process.env);
+if (singleRequest && profile !== 'single-request') throw new Error('Bundle single-request only through its EAS build profile');
 // 内部诊断只认 EXPO_PUBLIC_INTERNAL_BUILD：development 构建 internal=true isolated=false，
 // 用 isolated 判定会把内部版的诊断能力一起删掉。这里与 Babel 内联的是同一个变量。
 const internalEnabled = process.env.EXPO_PUBLIC_INTERNAL_BUILD === 'true';

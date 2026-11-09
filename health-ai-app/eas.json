@@ -10,6 +10,7 @@
         "buildType": "apk"
       },
       "env": {
+        "APP_VARIANT": "development",
         "EXPO_PUBLIC_INTERNAL_BUILD": "true",
         "EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE": "true",
         "EXPO_PUBLIC_SINGLE_REQUEST_TEST": "false"
@@ -34,7 +35,8 @@
       "env": {
         "EXPO_PUBLIC_INTERNAL_BUILD": "false",
         "EXPO_PUBLIC_SINGLE_REQUEST_TEST": "true",
-        "APP_VARIANT": "preview"
+        "APP_VARIANT": "single-request",
+        "EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE": "false"
       }
     },
     "native-test": {
