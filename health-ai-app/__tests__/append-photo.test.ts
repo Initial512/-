@@ -281,7 +281,8 @@ test('UX-2 追加任务按 ID 读取新增照片，自动合并保留原比例�
     assert.equal(job.photo_id, before.photo_id);
     assert.deepEqual(photos.slice(0, 1), oldPhotos);
     assert.equal(job.job_photo_id, photos[1]?.id);
-    assert.equal(await findMealRecord(db, mealId, before.job_id), null);
+    assert.equal((await findMealRecord(db, mealId, before.job_id))?.job_id, before.job_id);
+    assert.equal(await findMealRecord(db, "different-meal", before.job_id), null);
     const response = JSON.parse(VALID_RECOGNITION);
     response.food_items[0].display_name = '鸡蛋';
     env.setResponder(async () => okCompletion(JSON.stringify(response)));

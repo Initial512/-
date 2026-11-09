@@ -31,7 +31,7 @@ test('冷启动和前台恢复独立调度授权任务，本地刷新单独运�
   assert.match(lifecycle, /triggers\.start\(\)/);
   assert.match(lifecycle, /triggers\.appState\(state\)/);
   assert.match(lifecycle, /triggers\.network\(nowOnline\)/);
-  assert.match(capture, /runQueue\(deps, 'submitted'\)/);
+  assert.match(capture, /runQueue\(deps, 'manual', first.jobId\)/);
 });
 
 test('网络异常不会立即发送；未验证和已暂停 Key 不执行识别', async () => {

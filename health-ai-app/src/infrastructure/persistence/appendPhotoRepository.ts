@@ -4,7 +4,7 @@ import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 import { activeResultJson } from './sqlFragments.ts';
-import type { SqlDatabase } from './sqlDatabase.ts';
+import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
 
 export { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
@@ -64,7 +64,10 @@ export async function acceptAllPendingAppends(db: SqlDatabase, now: number): Pro
 /** Serialized review: preserve all current food columns; only selected candidates join the new snapshot. */
 export async function resolveAppend(db: SqlDatabase, mealId: string, jobId: string, selected: number[], now: number): Promise<void> {
   assertEditingAvailable();
-  await db.transaction(async tx => {
+  await db.transaction(tx => applyAppend(tx, mealId, jobId, selected, now));
+}
+
+export async function applyAppend(tx: SqlExecutor, mealId: string, jobId: string, selected: number[], now: number): Promise<void> {
     const row = await tx.getFirstAsync<{ result_json: string; revision: number; prompt_version: string }>(`SELECT j.result_json,m.revision,j.prompt_version FROM ai_jobs j JOIN meals m ON m.id=j.meal_id
       WHERE j.id=? AND j.meal_id=? AND m.deleted_at IS NULL AND j.state='completed' AND j.idempotency_key LIKE 'append_photo:v1:%'`, [jobId, mealId]);
     const review = appendReview(row?.result_json ?? null);
@@ -100,5 +103,4 @@ export async function resolveAppend(db: SqlDatabase, mealId: string, jobId: stri
       if (carried.portionWarning || parsed.value.portion_warning) result.portion_warning = true;
     }
     await tx.runAsync('UPDATE ai_jobs SET result_json=?,updated_at=? WHERE id=?', [JSON.stringify(result), now, jobId]);
-  });
 }

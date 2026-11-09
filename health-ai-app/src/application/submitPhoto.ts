@@ -30,6 +30,7 @@ export interface SubmitPhotoInput {
 export interface SubmitPhotoResult {
   created: boolean;
   mealId: string;
+  jobId?: string;
 }
 
 const inFlight = new Map<string, Promise<SubmitPhotoResult>>();
@@ -63,6 +64,7 @@ async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitP
   const tz = input.captureTzOffsetMin ?? deps.tzOffsetMin();
 
   let res: SubmitPhotoResult;
+  const jobId = deps.newId();
   try {
     // 第二道防线：数据库 UNIQUE(client_op_id)，覆盖进程重启后的重放
     res = await createMealWithPhotoAndJob(deps.db, {
@@ -70,7 +72,7 @@ async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitP
       retake: input.retake,
       mealId: deps.newId(),
       photoId,
-      jobId: deps.newId(),
+      jobId,
       relativePath: persisted.relativePath,
       sha256: persisted.sha256,
       byteSize: persisted.byteSize,
@@ -97,5 +99,5 @@ async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitP
     logger.info('submit.created', { mealId: res.mealId, bytes: persisted.byteSize });
   }
   if (input.retake) await finishRetake(deps, input.clientOpId);
-  return res;
+  return res.created ? { ...res, jobId } : res;
 }

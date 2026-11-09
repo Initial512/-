@@ -1,4 +1,3 @@
-import { createRecognitionConsentIntent } from '../../src/application/recognitionConsentIntent.ts';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import App from '../../App.tsx';
@@ -110,7 +109,7 @@ test('有效 Key 下追加照片仍不自动授权：照片与任务保留、无
   expect(appendJob?.state).toBe('queued');
   const consent = await env.deps.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM job_cost_consents WHERE job_id=?', [appendJob!.id]);
   expect(consent?.n).toBe(0);
-  expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
+  expect(runPendingJobs).toHaveBeenCalledWith(env.deps, expect.objectContaining({ targetJobId: appendJob!.id }));
   await view.unmount();
 });
 
@@ -121,10 +120,10 @@ test('UX-2 追加拍照可取消；成功保存后打开新增照片的识别页
   expect(await tableCount('meal_photos')).toBe(1);
   await startAppend();
   await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
-  expect(await screen.findByRole('header', { name: '新增照片识别' })).toBeTruthy();
-  expect(await screen.findByLabelText('本次新增照片')).toBeTruthy();
+  expect(await screen.findByRole('header', { name: '识别照片' })).toBeTruthy();
+  expect(await screen.findByLabelText('餐食照片')).toBeTruthy();
   expect(await tableCount('meal_photos')).toBe(2);
-  await fireEvent.press(screen.getByRole('button', { name: '返回餐食详情' }));
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
   await waitFor(() => expect(detail().record?.meal_id).toBe(mealId));
 });
 
@@ -137,7 +136,7 @@ test('UX-2 复用系统相册，取消不保存，选定后显示新增照片', 
   expect(await tableCount('meal_photos')).toBe(1);
   picker.mockResolvedValueOnce({ canceled: false, assets: [{ uri: photo, width: 10, height: 10 }] });
   await act(async () => detail().onAppend!('library'));
-  expect(await screen.findByLabelText('本次新增照片')).toBeTruthy();
+  expect(await screen.findByLabelText('餐食照片')).toBeTruthy();
   expect(await tableCount('meal_photos')).toBe(2);
 });
 
@@ -156,21 +155,14 @@ test('普通识别返回首页后，已保存餐食和在途队列继续保留',
   try {
     await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
     await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
-    await waitFor(() => expect(detail().record?.meal_id).toBeTruthy());
-    const created = detail().record!.meal_id;
-    // 新餐食先保存本地；用户单独确认费用后才进入队列。
-    expect(await tableCount('job_cost_consents')).toBe(1);
-    await act(async () => detail().onRetry!(createRecognitionConsentIntent()));
-    await waitFor(async () => expect(await tableCount('job_cost_consents')).toBe(2));
-    await waitFor(() => expect(run).toHaveBeenCalled());
-    const request = run.mock.calls.find(([, options]) => options?.trigger === 'manual');
+    await screen.findByText('AI 正在识别这张照片');
+    const request = run.mock.calls.find(([, options]) => options?.targetJobId);
     expect(request).toBeDefined();
-    await act(async () => detail().onBack!());
+    await fireEvent.press(screen.getByRole('button', { name: '返回首页' }));
     expect(screen.getByRole('button', { name: '首页' }).props.accessibilityState.selected).toBe(true);
     expect(request?.[1]?.signal?.aborted).toBe(false);
     expect(await tableCount('meal_photos')).toBe(2);
-    expect(await tableCount('job_cost_consents')).toBe(2);
-    expect(created).toBeTruthy();
+    expect(await tableCount('job_cost_consents')).toBe(1);
   } finally {
     await act(async () => finish());
     await view.unmount();

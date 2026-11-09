@@ -55,20 +55,20 @@ describe('AI Key retest and authorized-task recovery confirmations', () => {
     const confirmRetest = await screen.findByRole('button', { name: '同意并测试' });
     await fireEvent.press(confirmRetest);
     await waitFor(() => expect(env!.calls).toHaveLength(1));
-    expect(await screen.findByText('继续处理已授权任务？')).toBeTruthy();
-    expect(screen.getByText(/测试成功。之前已授权的任务仍暂停/)).toBeTruthy();
+    expect(await screen.findByText('解除识别暂停？')).toBeTruthy();
+    expect(screen.getAllByText(/请解除识别暂停/).length).toBeGreaterThan(0);
     expect(onStartQueue).not.toHaveBeenCalled();
 
     await fireEvent.press(screen.getByRole('button', { name: '稍后' }));
-    await waitFor(() => expect(screen.queryByText('继续处理已授权任务？')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('解除识别暂停？')).toBeNull());
     expect(env.calls).toHaveLength(1);
     expect(onStartQueue).not.toHaveBeenCalled();
 
-    await fireEvent.press(screen.getByRole('button', { name: '继续处理 1 条已授权任务' }));
-    expect(await screen.findByText('继续处理已授权任务？')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '解除识别暂停' }));
+    expect(await screen.findByText('解除识别暂停？')).toBeTruthy();
     expect(env.calls).toHaveLength(1);
-    await fireEvent.press(screen.getByRole('button', { name: /^继续处理$/ }));
-    await waitFor(() => expect(onStartQueue).toHaveBeenCalledTimes(1));
+    await fireEvent.press(screen.getByRole('button', { name: /^解除暂停$/ }));
+    await waitFor(() => expect(onStartQueue).not.toHaveBeenCalled());
     expect(env.calls).toHaveLength(1); // The queue runner is not invoked by this component test.
     expect(onChanged).toHaveBeenCalled();
   });
@@ -90,7 +90,7 @@ test('delete Key and security scan failures give visible feedback', async () => 
 });
 
 
-test.each(['稍后', '继续处理'])('authorized task recovery failure for %s is visible and never starts the queue', async decision => {
+test.each(['稍后', '解除暂停'])('authorized task recovery failure for %s is visible and never starts the queue', async decision => {
   env = await makeEnv();
   await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
   await setKeyPauseReason(env.deps.db, 'awaiting_resume_confirmation');
@@ -100,7 +100,18 @@ test.each(['稍后', '继续处理'])('authorized task recovery failure for %s i
   const resolve = jest.spyOn(keySetup, 'resolveAuthorizedQueueResume').mockRejectedValueOnce(new Error('storage failed'));
   await fireEvent.press(screen.getByRole('button', { name: decision }));
   expect(await screen.findByText(decision === '稍后' ? '无法保持任务暂停，请重新读取状态后重试。' : '无法恢复已授权任务，请重试。')).toBeTruthy();
-  expect(screen.queryByRole('header', { name: '继续处理已授权任务？' })).toBeNull();
+  expect(screen.queryByRole('header', { name: '解除识别暂停？' })).toBeNull();
   expect(onStartQueue).not.toHaveBeenCalled(); expect(env.calls).toHaveLength(0);
   resolve.mockRestore();
+});
+
+test('a verified Key screen has no automatic recognition switch', async () => {
+  env = await makeEnv();
+  await env.deps.keys.save(TEST_KEY);
+  await env.deps.keys.markVerified(env.clock.t);
+  await render(<Providers><AiKeyScreen deps={env.deps} failedCount={0} onBack={jest.fn()} onPrivacy={jest.fn()} onChanged={jest.fn()} /></Providers>);
+  await screen.findByRole('button', { name: '替换 Key' });
+  expect(screen.queryByRole('button', { name: '关闭自动识别' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '同意费用并开启自动识别' })).toBeNull();
+  expect(env.calls).toHaveLength(0);
 });

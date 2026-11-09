@@ -38,7 +38,7 @@ test('Key 测试与旧任务恢复使用两个确认步骤；恢复弹层取消�
   assert.match(screenSource, /resolveAuthorizedQueueResume\(deps, 'later'\)/);
   assert.match(screenSource, /onCancel=\{deferResume\}/);
   assert.match(screenSource, /onConfirm=\{\(\) => \{ void continueAuthorizedQueue\(\); \}\}/);
-  assert.match(screenSource, /剩余授权最多允许 .*次请求/);
+  assert.match(screenSource, /已有照片仍需从餐食记录手动启动/);
   assert.doesNotMatch(screenSource, /if \(outcome\.kind === 'verified'\) onStartQueue\(\)/);
 });
 

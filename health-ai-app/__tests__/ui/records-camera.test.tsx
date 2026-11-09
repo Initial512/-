@@ -260,7 +260,7 @@ test('append save-error review preserves original meal date and offers local sav
     message="这一餐正在识别，完成后再添加照片或修改说明" source="library" onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()}
     onCancelReview={jest.fn()} onRecognize={onSave} onAiKey={jest.fn()} /></Providers>);
   expect(screen.queryByText(/按选图时间记录/)).toBeNull();
-  expect(screen.getByText(/保存后需单独确认费用/)).toBeTruthy();
+  expect(screen.getByText(/Key 可用时/)).toBeTruthy();
   expect(screen.getByRole('alert')).toHaveTextContent('这一餐正在识别，完成后再添加照片或修改说明');
   await fireEvent.press(screen.getByRole('button', { name: '保存照片' }));
   expect(onSave).toHaveBeenCalledTimes(1);

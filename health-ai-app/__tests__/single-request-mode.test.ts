@@ -168,7 +168,7 @@ test('FIX2 replay fixture', { skip: !process.env.REMEDIATION_CONSENT_FIXTURE }, 
       assert.equal(env.calls.length, 1);
       if (outcome !== 'success') {
         env.clock.t++;
-        env.setResponder(async () => okCompletion(VALID_RECOGNITION));
+    env.setResponder(async () => okCompletion(VALID_RECOGNITION));
         assert.equal(await actions().authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId }), 1);
         await runPendingJobs(env.deps);
         assert.equal(env.calls.length, 2);
@@ -465,4 +465,67 @@ test('15 开关默认关闭、严格解析，且测试/生产文案互不残留'
   assert.equal(eas.build['native-test'].env.EXPO_PUBLIC_SINGLE_REQUEST_TEST, 'false');
   assert.equal(eas.build['single-request'].env.EXPO_PUBLIC_SINGLE_REQUEST_TEST, 'true');
   assert.match(readFileSync(new URL('../plugins/withAndroidBuildSize.cjs', import.meta.url), 'utf8'), /EAS_BUILD_PROFILE === 'single-request'/);
+});
+
+test('explicit automatic recognition targets one job and never wakes historical grants', async () => {
+  const env = await makeEnv();
+  try {
+    const old = await photo(env, 'old-auto.jpg', { recognizeWithConsent: undefined });
+    const current = await photo(env, 'current-auto.jpg', { recognizeWithConsent: undefined });
+    const targetJobId = current.jobId!;
+    assert.equal((await runPendingJobs(env.deps, { targetJobId })).stopReason, 'no_key');
+    const key = await verified(env);
+    // An opt-out left by an older release no longer blocks explicit new operations.
+    await env.deps.db.runAsync("INSERT INTO app_settings (key,value) VALUES ('automatic_photo_recognition_key_instance','disabled')");
+    await authorizeJobs(env.deps.db, [old.jobId!], key, env.clock.t, 'manual');
+
+    env.online.v = false;
+    assert.equal((await runPendingJobs(env.deps, { targetJobId })).stopReason, 'offline');
+    assert.equal(env.calls.length, 0);
+    env.online.v = true;
+    await restart(env);
+    for (const trigger of ['app_start', 'network_restored', 'app_resume', 'due_check']) {
+      await runPendingJobs(env.deps, { localOnly: true, trigger });
+    }
+    assert.equal(env.calls.length, 0);
+    env.setResponder(async () => SERVER_ERROR);
+    const first = runPendingJobs(env.deps, { targetJobId });
+    const duplicate = runPendingJobs(env.deps, { targetJobId });
+    await Promise.all([first, duplicate]);
+    assert.equal(env.calls.length, 1);
+    assert.equal((await jobRow(env, targetJobId))?.state, 'failed_final');
+    assert.equal((await jobRow(env, old.jobId!))?.attempts, 0);
+    await runPendingJobs(env.deps, { localOnly: true, trigger: 'network_restored' });
+    assert.equal(env.calls.length, 1);
+    await setKeyPauseReason(env.deps.db, 'auth');
+    await restart(env);
+    assert.equal((await runPendingJobs(env.deps, { targetJobId })).stopReason, 'key_paused');
+    await setKeyPauseReason(env.deps.db, null);
+    env.setResponder(async () => okCompletion(VALID_RECOGNITION));
+    assert.equal((await runPendingJobs(env.deps, { targetJobId })).completed, 1);
+    assert.equal(env.calls.length, 2);
+  } finally { env.cleanup(); }
+});
+
+test('rerecognition updates one meal revision and preserves it on a subsequent failure', async () => {
+  const env = await makeEnv();
+  try {
+    await verified(env);
+    const saved = await photo(env, 'rerecognize.jpg', { recognizeWithConsent: undefined });
+    await runPendingJobs(env.deps, { targetJobId: saved.jobId! });
+    const active = () => env.deps.db.getAllAsync<{ meal_revision: number; kcal_est: number }>("SELECT meal_revision,kcal_est FROM food_items WHERE status='active'");
+    const initial = await active();
+    assert.equal(initial.length, 1);
+    for (const fail of [false, true]) {
+      env.clock.t++;
+      const jobId = env.deps.newId();
+      await queueMealCorrection(env.deps.db, { mealId: saved.mealId, jobId, description: '', rerecognize: true,
+        keyInstanceId: '', now: env.clock.t, promptVersion: 'fixture' });
+      if (fail) env.setResponder(async () => SERVER_ERROR);
+      await runPendingJobs(env.deps, { targetJobId: jobId });
+      assert.deepEqual((await active()).map(row => ({ ...row })), [{ meal_revision: 3, kcal_est: 195 }]);
+    }
+    assert.equal(env.calls.length, 3);
+    assert.equal((await env.deps.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM meals'))?.n, 1);
+  } finally { env.cleanup(); }
 });

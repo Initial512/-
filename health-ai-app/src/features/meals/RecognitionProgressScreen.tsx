@@ -4,15 +4,15 @@ import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { PulseDot } from '../../ui/oura/premium/Motion.tsx';
 
-export function RecognitionProgressScreen({ title, photoUri, photoLabel, status, detail, busy, error, returnLabel, onReturn, children }: {
+export function RecognitionProgressScreen({ title, photoUri, photoLabel, status, detail, busy, error, returnLabel, onReturn, onBack = onReturn, children }: {
   title: string; photoUri: string | null; photoLabel: string;
   status: string; detail?: string; busy?: boolean; error?: boolean;
-  returnLabel: string; onReturn: () => void; children?: ReactNode;
+  returnLabel: string; onBack?: () => void; onReturn: () => void; children?: ReactNode;
 }) {
   const text = useTextStyles();
   const { colors } = useMoonlight();
   const { height } = useWindowDimensions();
-  return <PageScaffold title={title} onBack={onReturn}
+  return <PageScaffold title={title} onBack={onBack}
     footer={<PillButton label={returnLabel} variant="primary" onPress={onReturn} style={s.footerButton} />}>
     <View style={s.content}>
       {photoUri ? <Image source={{ uri: photoUri }} accessibilityLabel={photoLabel} resizeMode="cover"

@@ -50,17 +50,21 @@ export type ReplaceSelection = { removedFoodIds: string[]; selectedIndices: numb
 export async function resolveReplace(db: SqlDatabase, mealId: string, jobId: string, accept: boolean, now: number, selection?: ReplaceSelection): Promise<{ stale: boolean }> {
   assertEditingAvailable();
   let stale = false;
-  await db.transaction(async tx => {
+  await db.transaction(async tx => { stale = (await applyReplacement(tx, mealId, jobId, accept, now, selection)).stale; });
+  return { stale };
+}
+
+export async function applyReplacement(tx: SqlExecutor, mealId: string, jobId: string, accept: boolean, now: number, selection?: ReplaceSelection): Promise<{ stale: boolean }> {
     const row = await tx.getFirstAsync<{ result_json: string; state: string; prompt_version: string; photo_id: string; photo_status: string }>(`SELECT j.result_json,j.state,j.prompt_version,j.photo_id,p.status AS photo_status FROM ai_jobs j JOIN meal_photos p ON p.id=j.photo_id
       WHERE j.id=? AND j.meal_id=? AND j.idempotency_key LIKE 'replace_photo:v1:%'`, [jobId, mealId]);
     const review = replaceReview(row?.result_json ?? null);
     if (review?.mode !== 'correction') throw new Error('待确认结果已变化，请刷新');
-    if (row && review.status === 'accepted' && accept) return;
+    if (row && review.status === 'accepted' && accept) return { stale: false };
     if (!row || review.status !== 'pending') throw new Error('待确认结果已变化，请刷新');
-    stale = !await validReplaceTarget(tx, mealId, review);
+    const stale = !await validReplaceTarget(tx, mealId, review);
     if (!accept || stale) {
       await discardReplacement(tx, jobId, row.result_json, now);
-      return;
+      return { stale };
     }
     const parsed = parseFoodRecognition(row.result_json);
     if (row.photo_status !== 'local_saved' || row.state !== 'completed' || !parsed.ok || parsed.value.unreliable_image || !parsed.value.food_items.length) throw new Error('结果不可用，请重试或放弃');
@@ -103,6 +107,5 @@ export async function resolveReplace(db: SqlDatabase, mealId: string, jobId: str
     if (carried.carried.length) nextResult.carried_excluded_items = carried.carried;
     if (carried.portionWarning || parsed.value.portion_warning) nextResult.portion_warning = true;
     await tx.runAsync('UPDATE ai_jobs SET result_json=?,updated_at=? WHERE id=?', [JSON.stringify(nextResult), now, jobId]);
-  });
-  return { stale };
+    return { stale };
 }

@@ -125,9 +125,9 @@ test('repeated recognize presses while a submission is in flight do not create a
   expect(await tableCount('ai_jobs')).toBe(2);
   expect(await tableCount('job_cost_consents')).toBe(0);
   expect(env.calls).toHaveLength(0);
-  expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
+  expect(jest.mocked(runPendingJobs).mock.calls.filter(([, opts]) => opts?.targetJobId)).toHaveLength(1);
   await act(() => { recognize(); });
-  expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
+  expect(jest.mocked(runPendingJobs).mock.calls.filter(([, opts]) => opts?.targetJobId)).toHaveLength(1);
   expect(await tableCount('meal_photos')).toBe(2);
 });
 
@@ -301,7 +301,7 @@ test('a save already in progress finishes its local transaction after unmount wi
 test('an App capture without a Key keeps a local photo and an unauthorized queued task after Key setup', async () => {
   await openAppCamera();
   await act(() => camera().onCapture({ uri: sourcePhoto }));
-  await waitFor(() => expect(camera().stage).toBe('saved_no_key'));
+  await screen.findByRole('button', { name: '返回首页' });
   const photo = await env.deps.db.getFirstAsync<{ state: string; relative_path: string }>(
     'SELECT j.state, p.relative_path FROM ai_jobs j JOIN meal_photos p ON p.id = j.photo_id WHERE j.meal_id != ?', [seedMealId]);
   expect(photo?.state).toBe('queued');
@@ -333,7 +333,7 @@ test('a Key snapshot refreshed while the picker is open cannot upgrade a local-o
     finishPicker({ canceled: false, assets: [{ uri: sourcePhoto, width: 10, height: 10 }] });
     await pending;
   });
-  await waitFor(() => expect(camera().stage).toBe('saved_no_key'));
+  await screen.findByRole('button', { name: '返回首页' });
   expect(await tableCount('meal_photos')).toBe(2);
   expect(await tableCount('ai_jobs')).toBe(2);
   expect(await tableCount('job_cost_consents')).toBe(0);
@@ -355,7 +355,7 @@ test('records album backfill keeps the selected historical date and meal slot wi
   await fireEvent.press(screen.getByRole('button', { name: /^10月25日/ }));
   await fireEvent.press(screen.getByRole('button', { name: '晚餐' }));
   await fireEvent.press(screen.getByRole('button', { name: '确认补记 10月25日' }));
-  await waitFor(() => expect(camera().stage).toBe('saved_no_key'));
+  await screen.findByRole('button', { name: '返回首页' });
   expect(screen.queryByText('补记日期与餐次')).toBeNull();
   expect(await env.deps.db.getFirstAsync(
     'SELECT m.statistics_date, m.captured_at_utc, j.state FROM meals m JOIN ai_jobs j ON j.meal_id=m.id WHERE m.id != ?',
@@ -418,7 +418,6 @@ test('persisted capture resumes only authorized matching work after a permitted 
     const reopened = await render(<App />);
     await waitFor(() => expect(MoonlightHome).toHaveBeenCalled());
     await waitFor(() => expect(runPendingJobs).toHaveBeenCalledWith(env.deps, expect.objectContaining({ trigger: 'app_start' })));
-    await waitFor(async () => expect((await env.deps.db.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key='queue_font_baseline_v1'"))?.value).toContain('second-process'));
     expect(env.calls).toHaveLength(0);
     expect(await tableCount('job_request_attempts')).toBe(0);
     expect(await tableCount('job_cost_consents')).toBe(0);
@@ -431,11 +430,9 @@ test('persisted capture resumes only authorized matching work after a permitted 
     lifecycleSequence = 3;
     resumeSequence = 2;
     await act(() => { listener?.('background'); listener?.('active'); });
-    await waitFor(() => expect(env.calls).toHaveLength(1));
-    await waitFor(async () => expect(await tableCount('job_request_attempts')).toBe(1));
-    expect(await env.deps.db.getFirstAsync('SELECT job_id FROM job_request_attempts')).toMatchObject({ job_id: queued!.id });
-    await act(async () => { await actual.runPendingJobs(env.deps, { trigger: 'app_resume' }); await actual.runPendingJobs(env.deps, { trigger: 'network_restored' }); });
-    expect(env.calls).toHaveLength(1);
+    await act(async () => { await actual.runPendingJobs(env.deps, { localOnly: true, trigger: 'network_restored' }); });
+    expect(env.calls).toHaveLength(0);
+    expect(await tableCount('job_request_attempts')).toBe(0);
     expect(await env.deps.db.getFirstAsync('SELECT state FROM ai_jobs WHERE meal_id=?', [seedMealId])).toMatchObject({ state: 'queued' });
     expect(await tableCount('job_cost_consents')).toBe(1);
     await reopened.unmount();

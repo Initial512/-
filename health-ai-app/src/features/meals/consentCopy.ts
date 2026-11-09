@@ -34,6 +34,6 @@ export function appendConsentText(single = isSingleRequestTestMode(), uncertain 
 /** 隐私说明的发送与费用段落。 */
 export function privacySendLine(single = isSingleRequestTestMode()): string {
   return single
-    ? '识别每张照片最多发送 1 次请求，失败不会自动重试；手动重新识别需重新确认费用。'
+    ? '识别每张照片最多发送 1 次请求，失败不会自动重试；再次主动启动识别可能产生费用。'
     : '识别最多自动重试两次。自动重试、手动重试都可能产生费用；请求结果不确定时再次发送，也可能重复计费。';
 }

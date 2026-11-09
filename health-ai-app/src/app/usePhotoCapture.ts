@@ -23,7 +23,7 @@ type PhotoSelection = { photo: Pending; nav: NavState };
 
 export function usePhotoCapture({
   deps, nav, navRef, dispatch, push, refresh, refreshRecordsAfterMealChange, bumpDetailEpoch,
-  runQueue, keyState, recordsDate, minSelectableDate, lifetime,
+  runQueue, recordsDate, minSelectableDate, lifetime,
 }: Pick<ReturnType<typeof useNavigation>, 'nav' | 'navRef' | 'dispatch' | 'push'> & {
   deps: AppDeps | null;
   refresh: ReturnType<typeof useLocalSnapshot>['refresh'];
@@ -90,7 +90,7 @@ export function usePhotoCapture({
     updateCameraSession(session);
   }, []);
 
-  const save = useCallback(async (times = 1, recognize = false, selected = pending, noKey = false) => {
+  const save = useCallback(async (times = 1, recognize = false, selected = pending) => {
     if (!deps || !editing || !isCurrentRoute() || !selected || pendingRef.current?.photo !== selected
       || pendingRef.current.nav !== nav || submissionLock.current) return;
     const generation = lifetime.current.lifecycle;
@@ -100,7 +100,7 @@ export function usePhotoCapture({
     setSubmitting(true);
     setSubmitMsg(null);
     if (selected.from !== 'internal') setCameraStage('saving');
-    let presentsResult = false;
+
     try {
       if (selected.mealId) {
         const result = await appendMealPhoto(deps, { ...selected.input, mealId: selected.mealId });
@@ -109,7 +109,7 @@ export function usePhotoCapture({
           setResultMealId(null);
           if (isCurrentRoute()) dispatch({ type: 'push', route: { name: 'meal', mealId: selected.mealId, appendJobId: result.jobId } });
         }
-        // 追加只保存照片与任务；费用确认和发送由新增照片识别页单独完成。
+        if (isLive()) void runQueue(deps, 'manual', result.jobId);
         if (isLive()) {
           bumpDetailEpoch();
           await Promise.allSettled([refresh(deps), refreshRecordsAfterMealChange()]);
@@ -134,7 +134,7 @@ export function usePhotoCapture({
         if (selected.retakeOf && isLive()) cameraRetakeOf.current = undefined;
         if (isLive() && isCurrentRoute()) {
           if (selected.retakeOf) dispatch({ type: 'closeMeal', mealId: selected.retakeOf });
-          presentsResult = true;
+
           setResultMealId(first.mealId);
           if (selected.from === 'records' && placement) {
             // 重拍的记录留在原日期，饮食页停在那一天。
@@ -150,11 +150,11 @@ export function usePhotoCapture({
       if (!isLive()) return;
       setPending(null);
       // 识别路径不在这里刷新：runQueue 收尾会刷新一次，回到首页时 route 监听也会刷新，两次快照是重复的。
-      if (recognize) { setCameraStage('recognizing'); await runQueue(deps, 'submitted'); }
-      else await refresh(deps);
-      if (!isLive()) return;
-      if (noKey && presentsResult) setCameraStage('saved_no_key');
-      else if (selected.from !== 'internal') { setCameraSession(null); setCameraPhoto(null); }
+      if (selected.from !== 'internal') {
+        setCameraSession(null); setCameraPhoto(null);
+        if (first?.created && first.jobId) void runQueue(deps, 'manual', first.jobId);
+      }
+      await refresh(deps);
     } catch (error) {
       if (!isLive()) return;
       if (!isCurrentRoute()) {
@@ -179,11 +179,8 @@ export function usePhotoCapture({
     if (next.from === 'internal') return;
     setCameraSession({ from: next.from, origin: nav });
     setCameraPhoto(next.input.sourceUri); setCameraSource(next.source); setCameraStage('review');
-    if (next.mealId) { void save(1, false, next); return; }
-    // 新餐食一律先落本地并保留 queued 任务；费用必须在结果页单独确认，选择照片不等于同意发送。
-    const canRecognize = keyState.hasKey === true && keyState.kind === 'verified' && !keyState.pauseReason;
-    void save(1, false, next, !canRecognize);
-  }, [setPending, setCameraSession, nav, save, keyState]);
+    void save(1, false, next);
+  }, [setPending, setCameraSession, nav, save]);
 
   const acceptPhoto = useCallback((asset: CameraAsset, source: PhotoSource, from: Pending['from'], backfill = false) => {
     if (!deps || !isCurrentRoute() || submissionLock.current) {
@@ -297,7 +294,6 @@ export function usePhotoCapture({
     const next = { ...photo, backfilledAt: `${selectedDate} ${slot}`, input: { ...photo.input,
       capturedAtUtc: backfillCapturedAt(selectedDate, slot, tz), captureTzOffsetMin: tz } };
     setAlbumBackfill(null);
-    // 日期选择只决定本地归属；识别费用必须在结果页再次确认。
     reviewPhoto(next);
   }, [deps, isCurrentRoute, nav, albumBackfill, minSelectableDate, setAlbumBackfill, reviewPhoto]);
 
@@ -308,7 +304,7 @@ export function usePhotoCapture({
   const clearResult = useCallback(() => {
     if (isCurrentRoute()) setResultMealId(null);
   }, [isCurrentRoute]);
-  const recognize = useCallback(() => { void save(1, true); }, [save]);
+  const recognize = useCallback(() => { void save(1, false); }, [save]);
   const saveLocal = useCallback(() => { void save(1, false); }, [save]);
 
   return {

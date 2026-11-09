@@ -6,7 +6,7 @@ import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { jsonObject, objectField } from '../../domain/meals/foodAttribution.ts';
-import { REPLACE_PREFIX, replaceReview, validReplaceTarget, discardReplacement } from './replacePhotoRepository.ts';
+import { REPLACE_PREFIX, replaceReview, validReplaceTarget, discardReplacement, applyReplacement } from './replacePhotoRepository.ts';
 import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 import { syncMealStatusFromJobs } from './mealStatusSync.ts';
 import { activeResultJson, snapshotFoodsJson } from './sqlFragments.ts';
@@ -21,7 +21,7 @@ import { isSingleRequestTestMode } from '../../config/featureFlags.ts';
 import { computeMealDateEdit, type MealDateEditInput } from '../../domain/time/mealDateEdit.ts';
 import { formatClock } from '../../domain/time/display.ts';
 import { periodOf } from '../../domain/meals/period.ts';
-import { APPEND_PREFIX, assertMealCanChangePhotos } from './appendPhotoRepository.ts';
+import { APPEND_PREFIX, applyAppend, assertMealCanChangePhotos } from './appendPhotoRepository.ts';
 import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
 
 export { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
@@ -135,7 +135,7 @@ export interface ClaimedJob {
  * 原子性不依赖它：事务内的 WHERE 已覆盖 online 标记、consent.key_instance_id、暂停标记、
  * 餐食未删除、租约与 next_attempt_at；UPDATE 还要求 `changes === 1`，所以并发领取仍然只有一个成功。
  */
-export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId = '', online = false, validate?: () => Promise<boolean>, promptVersion?: string): Promise<ClaimedJob | null> {
+export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId = '', online = false, validate?: () => Promise<boolean>, promptVersion?: string, targetJobId?: string): Promise<ClaimedJob | null> {
   if (validate && !(await validate())) return null;
   let claimed: ClaimedJob | null = null;
   await db.transaction(async (txn) => {
@@ -155,6 +155,7 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
          JOIN meal_photos p ON p.id = j.photo_id
          JOIN job_cost_consents c ON c.job_id = j.id
         WHERE j.state IN ('queued','retry_wait')
+          AND (? IS NULL OR j.id = ?)
           AND c.state = 'granted' AND c.remaining_requests > 0 AND c.key_instance_id = ?
           AND ? = 1 AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'deepseek_key_paused_reason')
           AND (j.next_attempt_at IS NULL OR j.next_attempt_at <= ?)
@@ -162,7 +163,7 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
           AND NOT ${retiredReplaceJob('j')}
         ORDER BY j.created_at ASC
         LIMIT 1`,
-      [keyInstanceId, online ? 1 : 0, now],
+      [targetJobId ?? null, targetJobId ?? null, keyInstanceId, online ? 1 : 0, now],
     );
     if (!row) return;
     const upd = await txn.runAsync(
@@ -222,12 +223,12 @@ async function grantJobConsent(txn: Pick<SqlDatabase, 'runAsync'>, jobId: string
 
 /** Save the hint locally and enqueue a new job against the existing photo. */
 export async function queueMealCorrection(db: SqlDatabase, i: {
-  mealId: string; jobId: string; description: string; promptVersion: string; now: number; keyInstanceId: string; targetPhotoId?: string;
+  mealId: string; jobId: string; description: string; promptVersion: string; now: number; keyInstanceId: string; targetPhotoId?: string; rerecognize?: boolean;
 }): Promise<string> {
   assertEditingAvailable();
   const description = i.description.trim();
-  if (!description || description.length > 1000) throw new Error('补充说明需要在 1–1000 个字符之间');
-  if (!i.keyInstanceId) throw new Error('请先重新测试 AI Key');
+  if ((!description && !i.rerecognize) || description.length > 1000) throw new Error('补充说明需要在 1–1000 个字符之间');
+  if (!i.keyInstanceId && !i.rerecognize) throw new Error('请先重新测试 AI Key');
   let photoId = '';
   await db.transaction(async (txn) => {
     await assertMealCanChangePhotos(txn, i.mealId);
@@ -241,19 +242,19 @@ export async function queueMealCorrection(db: SqlDatabase, i: {
         VALUES (?,?,'recognize_photo',?,?,'queued',0,?,?,?,?,?)`,
       [i.jobId, `${REPLACE_PREFIX}correction:${i.jobId}`, i.mealId, i.targetPhotoId, i.now, i.promptVersion,
         JSON.stringify({ task_description: description, replace_review: { status: 'pending', mode: 'correction', baseRevision: meal!.revision, targetPhotoId: i.targetPhotoId } }), i.now, i.now]);
-      await grantJobConsent(txn, i.jobId, i.keyInstanceId, i.now, 'manual');
+      if (i.keyInstanceId) await grantJobConsent(txn, i.jobId, i.keyInstanceId, i.now, 'manual');
       photoId = i.targetPhotoId;
       return;
     }
     if (photos[0]!.status !== 'local_saved' || (i.targetPhotoId && i.targetPhotoId !== photos[0]!.id)) throw new Error('本地照片不可用，请重新选择照片');
     const meal = { photo_id: photos[0]!.id };
-    await txn.runAsync('UPDATE meals SET user_description=?,updated_at=? WHERE id=? AND deleted_at IS NULL',
+    if (!i.rerecognize) await txn.runAsync('UPDATE meals SET user_description=?,updated_at=? WHERE id=? AND deleted_at IS NULL',
       [description, i.now, i.mealId]);
     await txn.runAsync(
       `INSERT INTO ai_jobs (id,idempotency_key,kind,meal_id,photo_id,state,attempts,next_attempt_at,prompt_version,created_at,updated_at)
        VALUES (?,?,'recognize_photo',?,?,'queued',0,?,?,?,?)`,
       [i.jobId, `recognize_photo:${meal.photo_id}:${i.promptVersion}:${i.jobId}`, i.mealId, meal.photo_id, i.now, i.promptVersion, i.now, i.now]);
-    await grantJobConsent(txn, i.jobId, i.keyInstanceId, i.now, 'manual');
+    if (i.keyInstanceId) await grantJobConsent(txn, i.jobId, i.keyInstanceId, i.now, 'manual');
     photoId = meal.photo_id;
   });
   return photoId;
@@ -374,6 +375,7 @@ export async function recoverInterruptedJobs(db: SqlDatabase, now: number, older
 }
 
 export interface JobSuccessInput {
+  autoApply?: boolean;
   jobId: string;
   now: number;
   httpStatus: number;
@@ -450,6 +452,24 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
       ],
     );
     const nextRevision = row.meal_revision + 1;
+    if (isAppend && hasNutrition && i.autoApply) {
+      await applyAppend(txn, row.meal_id, i.jobId, recognition.value.food_items.map((_, index) => index), i.now);
+      outcome = 'committed';
+      return;
+    }
+    if (isReplace && hasNutrition && i.autoApply) {
+      await applyReplacement(txn, row.meal_id, i.jobId, true, i.now);
+      outcome = 'committed';
+      return;
+    }
+    if (!hasNutrition && i.autoApply && await txn.getFirstAsync(
+      "SELECT id FROM food_items WHERE meal_id=? AND meal_revision=? AND status='active' LIMIT 1", [row.meal_id, row.meal_revision])) {
+      await txn.runAsync("UPDATE ai_jobs SET state='failed_final',last_error_class='response_parse',last_error_message=? WHERE id=?",
+        ['未得到可靠的新结果，已保留上次结果', i.jobId]);
+      await syncMealStatusFromJobs(txn, i.now, [row.meal_id]);
+      outcome = 'committed';
+      return;
+    }
     if (isAppend || isReplace || !hasNutrition) {
       if ((isAppend || isReplace) && !hasNutrition) await txn.runAsync(`UPDATE ai_jobs SET state='failed_final',last_error_class='response_parse',last_error_message=? WHERE id=?`, [isReplace ? '补充线索下没有得到可靠的食物营养结果，已保留原识别' : '照片已加入，更新失败，沿用上次结果', i.jobId]);
       await syncMealStatusFromJobs(txn, i.now, [row.meal_id]);
@@ -665,16 +685,16 @@ export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<Meal
 }
 
 /** W1-09：打开任意一天的餐食详情时按 id 读这一餐（不受「最近 50 条」限制）。只读。 */
-export async function findMealRecord(db: SqlDatabase, mealId: string, appendJobId?: string): Promise<MealListRow | null> {
+export async function findMealRecord(db: SqlDatabase, mealId: string, jobId?: string): Promise<MealListRow | null> {
   return db.getFirstAsync<MealListRow>(
     `${MEAL_LIST_SELECT}
        JOIN ai_jobs j ON j.meal_id = m.id
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL AND m.id = ? AND j.state!='cancelled' AND NOT ${retiredReplaceJob('j')}
-        ${appendJobId ? "AND j.id=? AND j.idempotency_key LIKE 'append_photo:v1:%'" : ''}
+        ${jobId ? 'AND j.id=?' : ''}
       ORDER BY j.created_at DESC, j.id DESC
       LIMIT 1`,
-    appendJobId ? [mealId, appendJobId] : [mealId],
+    jobId ? [mealId, jobId] : [mealId],
   );
 }
 

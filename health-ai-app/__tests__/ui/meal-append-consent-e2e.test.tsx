@@ -58,12 +58,12 @@ async function openMeal(id: string) {
 
 async function openAppendJob() {
   await fireEvent.press(await screen.findByRole('button', { name: '查看新增照片识别' }));
-  expect(await screen.findByRole('header', { name: '新增照片识别' })).toBeTruthy();
-  expect(await screen.findByLabelText('本次新增照片')).toBeTruthy();
-  await screen.findByRole('button', { name: '确认费用并识别' });
+  expect(await screen.findByRole('header', { name: '识别照片' })).toBeTruthy();
+  expect(await screen.findByLabelText('餐食照片')).toBeTruthy();
+  await screen.findByRole('button', { name: '重试识别' });
 }
 
-const consentEntry = () => screen.queryByRole('button', { name: '确认费用并识别' });
+const consentEntry = () => screen.queryByRole('button', { name: '重试识别' });
 
 test('未授权追加任务可从详情恢复到独立识别页；取消不授权、不发送', async () => {
   await openApp();
@@ -72,11 +72,7 @@ test('未授权追加任务可从详情恢复到独立识别页；取消不授�
   await openAppendJob();
 
   jest.mocked(runPendingJobs).mockClear();
-  await fireEvent.press(consentEntry()!);
-  expect(await screen.findByText('重新识别这份餐食？')).toBeTruthy();
-
-  await fireEvent.press(screen.getByRole('button', { name: '暂不重试' }));
-  await waitFor(() => expect(screen.queryByText('重新识别这份餐食？')).toBeNull());
+  expect(screen.queryByText('重新识别这份餐食？')).toBeNull();
   expect(await consentOf(appendJob)).toBeNull();
   expect(env.calls.length).toBe(0);
   expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
@@ -92,14 +88,12 @@ test('明确确认后完成授权并调度队列，期间无网络请求', async
 
   jest.mocked(runPendingJobs).mockClear();
   await fireEvent.press(consentEntry()!);
-  expect(await screen.findByText('重新识别这份餐食？')).toBeTruthy();
-
-  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
+  expect(screen.queryByText('重新识别这份餐食？')).toBeNull();
   await waitFor(() => expect(jest.mocked(runPendingJobs)).toHaveBeenCalled());
-  expect(await consentOf(appendJob)).toMatchObject({ state: 'granted' });
+  expect(await consentOf(appendJob)).toBeNull();
   expect((await jobStateOf(appendJob))).toMatchObject({ state: 'queued', attempts: 0 });
   const opts = jest.mocked(runPendingJobs).mock.calls.at(-1)?.[1] as { trigger?: string } | undefined;
-  expect(opts?.trigger).toBe('manual');
+  expect(opts).toMatchObject({ trigger: 'manual', targetJobId: appendJob });
   expect(env.calls.length).toBe(0);
 });
 
@@ -107,7 +101,7 @@ test('切换餐食不串任务；重新进入原餐食可从持久化状态恢�
   await openApp();
   await openMeal(mealA);
   await openAppendJob();
-  await fireEvent.press(screen.getByRole('button', { name: '返回餐食详情' }));
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
 
   await act(async () => home().onOpenMeal(mealB));
   await waitFor(() => expect(consentEntry()).toBeNull());
@@ -129,8 +123,7 @@ test('新增照片任务已合并时自动返回原餐食，不创建新餐食',
     return { stopReason: 'done', processed: 1, completed: 1, failed: 0, discarded: 0 };
   });
   await fireEvent.press(consentEntry()!);
-  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
   await waitFor(() => expect(screen.getByRole('header', { name: '餐食详情' })).toBeTruthy());
-  expect(screen.queryByRole('header', { name: '新增照片识别' })).toBeNull();
+  expect(screen.queryByRole('header', { name: '识别照片' })).toBeNull();
   expect((await env.deps.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM meals'))?.n).toBe(2);
 });

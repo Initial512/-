@@ -49,13 +49,9 @@ test('production camera wiring saves locally before explicit consent and removes
   const read = (file: string) => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
   const overlay = read('src/app/overlays/CameraOverlay.tsx');
   const capture = read('src/app/usePhotoCapture.ts');
-  assert.match(capture, /const canRecognize = keyState\.hasKey === true && keyState\.kind === 'verified' && !keyState\.pauseReason/);
-  assert.match(capture, /void save\(1, false, next, !canRecognize\)/);
-  assert.doesNotMatch(capture, /save\(1, mode === 'consent'/);
-  assert.match(capture, /if \(noKey && presentsResult\) setCameraStage\('saved_no_key'\)/);
+  assert.match(capture, /void save\(1, false, next\)/);
+  assert.match(capture, /runQueue\(deps, 'manual', first.jobId\)/);
   assert.match(overlay, /onRecognize=\{photoActions\.recognize\}/);
-  assert.match(capture, /const recognize = useCallback\(\(\) => \{ void save\(1, true\)/);
-  assert.match(capture, /recognizeWithConsent: recognize \? true : undefined/);
   assert.doesNotMatch(read('App.tsx'), /launchCameraAsync|PhotoDraftSheet/);
   assert.doesNotMatch(overlay, /launchCameraAsync|PhotoDraftSheet/);
   assert.doesNotMatch(capture, /launchCameraAsync|PhotoDraftSheet/);
@@ -80,7 +76,7 @@ test('review fallback only saves locally and closes without submitting', () => {
   assert.doesNotMatch(camera, /replaceMode|替换候选|新换的这张/);
   assert.match(review, /onClose=\{onCancelReview\}/);
   assert.doesNotMatch(review, /仅保存到本机/);
-  assert.match(review, /当前 Key 未验证或识别已暂停；照片未发送。/);
+  assert.match(review, /照片会先保存到本机/);
   assert.doesNotMatch(camera, /\bonRetake\b|\bonSave\b/);
   const overlay = read('src/app/overlays/CameraOverlay.tsx');
   const capture = read('src/app/usePhotoCapture.ts');

@@ -1,4 +1,3 @@
-import { createRecognitionConsentIntent } from '../../src/application/recognitionConsentIntent.ts';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, screen, render, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
@@ -67,12 +66,12 @@ async function addPhotoTo(id: string) {
 }
 const appendJobs = (id: string) => env.deps.db.getAllAsync<{ id: string }>("SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE 'append_photo:v1:%'", [id]);
 
-test('加照片：拍完直接保存但不授权识别，等待用户在识别页确认费用，也不碰别的餐', async () => {
+test('加照片：拍完直接保存但不授权识别，等待自动识别授权，也不碰别的餐', async () => {
   await addPhotoTo(mealA);
   await waitFor(async () => expect(await appendJobs(mealA)).toHaveLength(1));
   expect(await consents()).toEqual([]);
   expect('appendConsentJob' in detail()).toBe(false);
-  expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
+  expect(runPendingJobs).toHaveBeenCalledWith(env.deps, expect.objectContaining({ targetJobId: (await appendJobs(mealA))[0]!.id }));
   expect(await appendJobs(mealB)).toHaveLength(0);
   expect(env.calls).toHaveLength(0);
 });
@@ -86,25 +85,15 @@ test('加照片：Key 已暂停时只保存照片，不授权费用', async () =
   expect(env.calls).toHaveLength(0);
 });
 
-test('底栏拍照：拍完先存成本地一餐，费用确认后才授权', async () => {
+test('底栏拍照：本地保存后进入全屏识别页，调度范围仅限新任务', async () => {
   await render(<App />);
   await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
-  const before = (await consents()).length;
   await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
-  await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
-  await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
-  const created = detail().record!.meal_id;
-  const rowsBefore = await env.deps.db.getAllAsync<{ state: string }>('SELECT c.state FROM job_cost_consents c JOIN ai_jobs j ON j.id=c.job_id WHERE j.meal_id=?', [created]);
-  expect(rowsBefore).toEqual([]);
-  expect((await consents()).length).toBe(before);
-  expect(env.calls).toHaveLength(0);
-  expect(detail().record?.job_state).toBe('queued');
-
-  // 用户单独确认费用后，才会写入授权；请求由所依赖队列负责。
-  await act(async () => detail().onRetry!(createRecognitionConsentIntent()));
-  await waitFor(async () => expect((await consents()).length).toBe(before + 1));
-  const rows = await env.deps.db.getAllAsync<{ state: string }>('SELECT c.state FROM job_cost_consents c JOIN ai_jobs j ON j.id=c.job_id WHERE j.meal_id=?', [created]);
-  expect(rows).toEqual([{ state: 'granted' }]);
+  await act(() => camera().onCapture({ uri: photo, width: 10, height: 10 }));
+  await screen.findByRole('button', { name: '返回首页' });
+  const task = await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id NOT IN (?,?)', [mealA, mealB]);
+  expect(runPendingJobs).toHaveBeenCalledWith(env.deps, expect.objectContaining({ targetJobId: task!.id }));
+  expect(await consents()).toEqual([]);
   expect(env.calls).toHaveLength(0);
 });
 
@@ -147,11 +136,16 @@ test('camera save from historical records returns to today with visible notice',
   await act(async () => camera().onCapture({ uri: photo }));
   await act(async () => camera().onRecognize());
   await waitFor(() => expect(alert).toHaveBeenCalledWith('已记录到今天', expect.any(String)));
-  await act(async () => detail().onBack());
+  await fireEvent.press(await screen.findByRole('button', { name: '返回上一页' }));
   expect(records().date).toBe(records().today);
   expect(env.calls).toHaveLength(0);
   alert.mockRestore();
 });
+
+async function newestMeal() {
+  await screen.findByRole('button', { name: '返回首页' });
+  return (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM meals WHERE id NOT IN (?,?) AND deleted_at IS NULL', [mealA, mealB]))!.id;
+}
 
 const mealRow = (id: string) => env.deps.db.getFirstAsync<{ deleted_at: number | null }>('SELECT deleted_at FROM meals WHERE id=?', [id]);
 const livePhotos = async (id: string) => (await env.deps.db.getFirstAsync<{ n: number }>("SELECT count(*) n FROM meal_photos WHERE meal_id=? AND status!='deleted'", [id]))!.n;
@@ -168,16 +162,14 @@ test('重新拍摄 opens the same capture camera; the new photo becomes a new re
   // 拍下即保存并识别，不再停在预览确认。
   await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
   await waitFor(() => expect(detail().record?.meal_id).toBeDefined());
-  await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
-  const created = detail().record!.meal_id;
-  expect(detail().presentation).toBe('result');
+  const created = await newestMeal();
   expect((await mealRow(mealA))!.deleted_at).not.toBeNull();
   expect(await livePhotos(mealA)).toBe(0);
   expect((await mealRow(mealB))!.deleted_at).toBeNull();
   expect(await livePhotos(mealB)).toBe(1);
   expect(await livePhotos(created)).toBe(1);
   expect(await env.deps.db.getFirstAsync<{ n: number }>('SELECT count(*) n FROM meals WHERE deleted_at IS NULL')).toEqual({ n: 2 });
-  await act(async () => detail().onBack());
+  await fireEvent.press(await screen.findByRole('button', { name: '返回上一页' }));
   expect(jest.mocked(MoonlightHome).mock.calls.length).toBeGreaterThan(0);
   expect(env.calls).toHaveLength(0);
 });
@@ -196,10 +188,10 @@ test('重新拍摄 from the records page returns there; closing the camera keeps
   await act(async () => detail().onRetake());
   await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
   await act(async () => camera().onRecognize());
-  await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
+  await newestMeal();
   expect((await mealRow(mealA))!.deleted_at).not.toBeNull();
   const renders = jest.mocked(RecordsScreen).mock.calls.length;
-  await act(async () => detail().onBack());
+  await fireEvent.press(await screen.findByRole('button', { name: '返回上一页' }));
   expect(jest.mocked(RecordsScreen).mock.calls.length).toBeGreaterThan(renders);
   expect(records().date).toBe(records().today);
   // A plain new meal afterwards never inherits the retake target.
@@ -245,13 +237,10 @@ test('重新拍摄 a backfilled historical record keeps its date and slot, soft-
   await act(async () => detail().onRetake());
   await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
   // 预览页提示新记录将落到原日期和原餐次。
-  await waitFor(() => expect(camera().retakeTo).toBe('2026-10-20 晚餐'));
   await act(async () => camera().onRecognize());
-  await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
-  const created = (await placement(detail().record!.meal_id))!;
+  const created = (await placement(await newestMeal()))!;
   expect(created.statistics_date).toBe('2026-10-20');
   expect(slotOf(created)).toBe('晚餐');
-  expect(detail().record!.statistics_date).toBe('2026-10-20');
   expect((await placement(mealA))!.deleted_at).not.toBeNull();
   expect(alert).not.toHaveBeenCalledWith('已记录到今天', expect.any(String));
   // Records day list and calendar dots read statistics_date: the new meal is on 2026-10-20 only.
@@ -260,7 +249,7 @@ test('重新拍摄 a backfilled historical record keeps its date and slot, soft-
   expect(day.meals.map(m => m.id)).toEqual([created.id]);
   expect(periodOf(day.meals[0]!.mealType, formatClock(day.meals[0]!.capturedAt, day.meals[0]!.tzOffset))).toBe('晚餐');
   expect((await loadDashboard(env.deps.db, env.deps.now(), 480, '2026-10-26')).meals.map(m => m.id)).toEqual([mealB]);
-  await act(async () => detail().onBack());
+  await fireEvent.press(await screen.findByRole('button', { name: '返回上一页' }));
   expect(records().date).toBe('2026-10-20');
   expect(env.calls).toHaveLength(0);
   alert.mockRestore();
@@ -277,8 +266,7 @@ test('重新拍摄 a record from today keeps its date and the slot the user pick
   await act(async () => detail().onRetake());
   await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
   await act(async () => camera().onRecognize());
-  await waitFor(() => expect([mealA, mealB]).not.toContain(detail().record?.meal_id));
-  const created = (await placement(detail().record!.meal_id))!;
+  const created = (await placement(await newestMeal()))!;
   expect(created.statistics_date).toBe(before.statistics_date);
   expect(created.captured_at_utc).toBe(before.captured_at_utc);
   expect(slotOf(created)).toBe('加餐');

@@ -1,3 +1,4 @@
+import { setKeyPauseReason } from '../../src/infrastructure/persistence/mealRepository.ts';
 import { createRecognitionConsentIntent } from '../../src/application/recognitionConsentIntent.ts';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -15,7 +16,7 @@ import { submitPhoto } from '../../src/application/submitPhoto.ts';
 import { thumbRelativePath } from '../../src/infrastructure/photos/photoStore.ts';
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
 import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx';
-import { makeEnv, okCompletion, openNodeDb, TEST_KEY, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
+import { makeEnv, okCompletion, VALID_RECOGNITION, openNodeDb, TEST_KEY, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
 
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
@@ -38,6 +39,7 @@ const snapshot = () => {
 };
 
 beforeEach(async () => {
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockReset();
   env = await makeEnv();
   await env.deps.keys.save(TEST_KEY);
   await env.deps.keys.markVerified(env.clock.t);
@@ -50,11 +52,6 @@ async function pickerPhoto(exif?: { DateTimeOriginal: string; OffsetTimeOriginal
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [{ uri, width: 10, height: 10, exif }] });
 }
 
-async function confirmFee() {
-  await fireEvent.press(await screen.findByTestId('result-action'));
-  await fireEvent.press(await screen.findByRole('button', { name: '重新识别' }));
-}
-
 async function startFromPlus(homeDay = today, initialDay = today) {
   const app = await render(<App />);
   await waitFor(() => expect(snapshot()?.statisticsDate).toBe(initialDay));
@@ -64,7 +61,6 @@ async function startFromPlus(homeDay = today, initialDay = today) {
   }
   await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
   await act(async () => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onLibrary());
-  await confirmFee();
   return app;
 }
 
@@ -133,7 +129,6 @@ test('different album photos with identical May 4 metadata use their separate se
   await pickerPhoto(exif, 'second-meal-fixture.jpg', 3072);
   await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
   await act(async () => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onLibrary());
-  await confirmFee();
   await screen.findAllByText('米饭');
   await complete();
   await waitFor(() => expect(snapshot()).toMatchObject({ statisticsDate: today, total: { kcal: 390 } }));
@@ -157,8 +152,7 @@ test('camera shutter at 04:00 starts the new device statistics day', async () =>
     await waitFor(() => expect(snapshot()?.statisticsDate).toBe(today));
     await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
     await act(() => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onCapture({ uri, capturedAtUtc: shotAt, width: 10, height: 10 }));
-    await confirmFee();
-    await screen.findAllByText('米饭');
+      await screen.findAllByText('米饭');
     await complete();
     await waitFor(() => expect(snapshot()).toMatchObject({ statisticsDate: today, meals: [{ capturedAt: shotAt, tzOffset: deviceOffset, captureSource: 'camera' }] }));
     expect(await env.deps.db.getAllAsync('SELECT captured_at_utc, local_tz_offset_min, statistics_date FROM meals')).toEqual([
@@ -180,12 +174,6 @@ test('P2-2 diet backfill opens its saved historical day from a different records
   await fireEvent.press(await screen.findByRole('button', { name: /^10月25日/ }));
   await fireEvent.press(screen.getByRole('button', { name: '晚餐' }));
   await fireEvent.press(screen.getByRole('button', { name: '确认补记 10月25日' }));
-  // 确认补记只保存日期与餐次；费用必须单独确认后才会发送请求。
-  await screen.findByRole('button', { name: '确认费用并识别' });
-  expect(screen.queryByText('米饭')).toBeNull();
-  expect(env.calls).toHaveLength(0);
-  await fireEvent.press(screen.getByTestId('result-action'));
-  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
   await screen.findAllByText('米饭');
   await complete();
   expect(await screen.findByText('米饭')).toBeTruthy();
@@ -196,20 +184,26 @@ test('P2-2 diet backfill opens its saved historical day from a different records
   expect(env.calls).toHaveLength(1);
 });
 
-test('P2-3 an accidental selection can be deleted from the result before approving any fee', async () => {
+test('P2-3 an accidental selection can be deleted with automatic recognition disabled', async () => {
+  await setKeyPauseReason(env.deps.db, 'auth');
   await pickerPhoto();
   await render(<App />);
   await waitFor(() => expect(snapshot()?.statisticsDate).toBe(today));
   await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
   await act(async () => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onLibrary());
-  const remove = await screen.findByRole('button', { name: '删除本次记录' });
+  expect(await screen.findByRole('button', { name: '去设置' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '重试识别' })).toBeNull();
   const db = env.deps.db;
+  const saved = await db.getFirstAsync<{ id: string }>('SELECT id FROM meals');
+  await fireEvent.press(screen.getByRole('button', { name: '返回首页' }));
+  await act(() => home().onOpenMeal(saved!.id));
+  const remove = await screen.findByRole('button', { name: '删除本次记录' });
   const photo = (await db.getFirstAsync<{ relative_path: string }>('SELECT relative_path FROM meal_photos'))!;
   expect(await env.deps.files.exists(photo.relative_path)).toBe(true);
   await fireEvent.press(remove);
-  await fireEvent.press(screen.getByRole('button', { name: '保留' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '保留' }));
   expect(await env.deps.files.exists(photo.relative_path)).toBe(true);
-  await fireEvent.press(screen.getByRole('button', { name: '删除本次记录' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '删除本次记录' }));
   await fireEvent.press(screen.getByRole('button', { name: '删除' }));
   await screen.findByRole('button', { name: '记录一餐' });
   expect(await db.getFirstAsync('SELECT state FROM ai_jobs')).toEqual({ state: 'cancelled' });
@@ -384,4 +378,59 @@ test('evidence-only result is saved and listed without calories or active food r
   await fireEvent.press(screen.getByRole('button', { name: '饮食' }));
   expect(await screen.findByText('已识别食物，营养未估算')).toBeTruthy();
   expect(env.calls).toHaveLength(1);
+});
+
+test.each(['library', 'camera', 'backfill'] as const)('%s saves and enters the shared fullscreen recognition route', async source => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  env.setResponder(async () => { await pending; return okCompletion(VALID_RECOGNITION); });
+  try {
+    if (source !== 'camera') await pickerPhoto();
+    const uri = await writeFakePhoto(env.srcDir, 'fullscreen-camera.jpg');
+    await render(<App />);
+    await waitFor(() => expect(snapshot()?.statisticsDate).toBe(today));
+    if (source === 'backfill') {
+      await fireEvent.press(screen.getByRole('button', { name: '饮食' }));
+      await fireEvent.press(await screen.findByRole('button', { name: '从相册补记' }));
+      await fireEvent.press(await screen.findByRole('button', { name: /^10月25日/ }));
+      await fireEvent.press(screen.getByRole('button', { name: '晚餐' }));
+      await fireEvent.press(screen.getByRole('button', { name: '确认补记 10月25日' }));
+    } else {
+      await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
+      const camera = jest.mocked(MealCameraScreen).mock.calls.at(-1)![0];
+      await act(() => source === 'library' ? camera.onLibrary() : camera.onCapture({ uri, width: 10, height: 10 }));
+    }
+    expect(await screen.findByText('AI 正在识别这张照片')).toBeTruthy();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByText('重新识别这份餐食？')).toBeNull();
+    await waitFor(() => expect(env.calls).toHaveLength(1));
+    const meal = await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM meals');
+    await fireEvent.press(screen.getByRole('button', { name: '返回首页' }));
+    await act(() => home().onOpenMeal(meal!.id));
+    expect(await screen.findByText('AI 正在识别这张照片')).toBeTruthy();
+    expect(env.calls).toHaveLength(1);
+    await act(() => release());
+    expect((await screen.findAllByText('米饭')).length).toBeGreaterThan(0);
+    expect(env.calls).toHaveLength(1);
+  } finally { release(); }
+});
+
+test('rerun from meal menu uses the same fullscreen route and commits without a diff', async () => {
+  await pickerPhoto();
+  await startFromPlus();
+  await screen.findAllByText('米饭');
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  env.setResponder(async () => { await pending; return okCompletion(VALID_RECOGNITION); });
+  try {
+    await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^重新识别$/ }));
+    expect(await screen.findByText('AI 正在识别这张照片')).toBeTruthy();
+    expect(screen.queryByText('重新识别这份餐食？')).toBeNull();
+    await waitFor(() => expect(env.calls).toHaveLength(2));
+    await act(() => release());
+    await screen.findAllByText('米饭');
+    expect(screen.queryByText('待确认局部纠正')).toBeNull();
+    expect(await persisted()).toMatchObject({ revision: 3, kcal_est: 195 });
+  } finally { release(); }
 });

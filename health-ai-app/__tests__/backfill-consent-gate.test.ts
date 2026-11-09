@@ -55,12 +55,12 @@ async function restart(env: Env) {
   env.nodeDb = reopened;
 }
 
-test('源码门控：补记与新餐食只保存本地，不再以确认日期/选图触发识别', () => {
+test('源码门控：补记与新餐食共用本地保存入口', () => {
   const confirm = capture.slice(capture.indexOf('const confirmBackfill = useCallback'), capture.indexOf('const retake = useCallback'));
   assert.match(confirm, /reviewPhoto\(next\)/);
   assert.doesNotMatch(confirm, /save\(1, true|recognize=true|recognizeWithConsent/);
   const review = capture.slice(capture.indexOf('const reviewPhoto = useCallback'), capture.indexOf('const acceptPhoto = useCallback'));
-  assert.match(review, /void save\(1, false, next, !canRecognize\)/);
+  assert.match(review, /void save\(1, false, next\)/);
   assert.doesNotMatch(review, /save\(1, true/);
 });
 

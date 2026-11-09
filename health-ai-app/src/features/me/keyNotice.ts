@@ -7,7 +7,7 @@ export function keyOutcomeNotice(outcome: KeySetupOutcome, pending: number, oper
   const reason = 'errorClass' in outcome ? outcome.reason ?? keyFailureText(outcome.errorClass) : null;
   switch (outcome.kind) {
     case 'verified':
-      return { text: pending ? '测试成功，Key 已保存。排队照片仍需单独确认费用。' : '测试成功，Key 已保存。', tone: 'normal' };
+      return { text: pending ? '测试成功，Key 已保存。排队照片仍需手动启动识别。' : '测试成功，Key 已保存。', tone: 'normal' };
     case 'rejected':
       return { text: `测试没有成功：${reason}。${outcome.keptExisting ? '原来的 Key 没有改变。' : 'Key 没有保存。'}`, tone: 'error' };
     case 'kept_existing':

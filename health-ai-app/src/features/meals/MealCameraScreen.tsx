@@ -35,7 +35,7 @@ export type CameraPhotoPort = {
 export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing' | 'saved_no_key';
 
 /** Production camera shell. Camera/network/storage are provided by the existing application flow. */
-export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, uri, stage, hasKey, verified, message, source, cameraPhotos, onCapture, onLibrary, onClose, onReturnHome, onCancelReview, onRecognize, onSaveLocal, onAiKey }: {
+export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, uri, stage, message, source, cameraPhotos, onCapture, onLibrary, onClose, onReturnHome, onCancelReview, onRecognize, onSaveLocal, onAiKey }: {
   appendMode?: boolean; backfilledAt?: string; /** 重新拍摄时新记录将沿用的「原日期 原餐次」。 */ retakeTo?: string;
   uri: string | null; stage: CameraStage; hasKey: boolean | null; verified: boolean; message: string | null; source: 'camera' | 'library';
   cameraPhotos: CameraPhotoPort;
@@ -123,7 +123,7 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
     />
     {stage === 'review' ? <Sheet visible title={appendMode ? '保存添加的照片' : '先把照片存下来'} onClose={onCancelReview}>
       {backfilledAt ? <Text style={s.note}>时间已按你选择的 {backfilledAt} 记录。</Text> : retakeTo && source === 'library' ? <Text style={s.note}>将记录到 {retakeTo}。</Text> : source === 'library' && !appendMode ? <Text style={s.note}>按选图时间记录。</Text> : null}
-      <Text style={s.note}>{appendMode ? '照片保存到原来这一餐；只发送新添加的照片，保存后需单独确认费用。' : hasKey === null ? 'AI 状态不可用；照片未发送，之后需单独确认。' : !verified ? '当前 Key 未验证或识别已暂停；照片未发送。' : '照片先保存在本机。保存后可在结果页确认费用。'}</Text>
+      <Text style={s.note}>照片会先保存到本机。Key 可用时将发送这张照片。</Text>
       {message ? <Text accessibilityRole="alert" style={s.note}>{message}</Text> : null}
       {appendMode ? <PillButton variant="primary" label="保存照片" onPress={onRecognize} />
         : onSaveLocal ? <PillButton variant="primary" label="只存本机" onPress={onSaveLocal} /> : null}

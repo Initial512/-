@@ -14,6 +14,7 @@ import { logger } from '../infrastructure/logging/logger.ts';
 import { redactSecrets, truncate } from '../infrastructure/logging/redact.ts';
 import {
   claimNextJob,
+  authorizeJobs,
   completeJob,
   failJob,
   getKeyPauseReason,
@@ -33,6 +34,8 @@ import { acceptPendingAppend } from '../infrastructure/persistence/appendPhotoRe
 
 export interface RunOptions {
   trigger?: string;
+  targetJobId?: string;
+  localOnly?: boolean;
   signal?: AbortSignal;
   jsonMode?: boolean;
   timeoutMs?: number;
@@ -70,7 +73,11 @@ export function isQueueRunActive(): boolean {
 
 export function runPendingJobs(deps: AppDeps, opts: RunOptions = {}): Promise<RunSummary> {
   if (isMaintenanceActive()) return Promise.resolve({ ...emptySummary(), stopReason: 'busy' });
-  if (activeRun) { rerunRequested = true; return activeRun; }
+  if (opts.localOnly) return withLocalActivity(async () => {
+    if (!activeRun && await recoverInterruptedJobs(deps.db, deps.now(), PROCESSING_LEASE_MS)) notifyRecordsChanged(opts);
+    return emptySummary();
+  });
+  if (activeRun) { if (!opts.targetJobId) rerunRequested = true; return activeRun; }
   activeRun = withLocalActivity(async () => {
     const total = emptySummary();
     const permit = deps.recovery ? await deps.recovery.permit(opts.trigger ?? 'automatic') : { check: async () => true };
@@ -86,8 +93,8 @@ export function runPendingJobs(deps: AppDeps, opts: RunOptions = {}): Promise<Ru
       if (opts.signal?.aborted) break;
       // 运行中出现的新触发保留一次补跑机会，即使上一轮因网络/暂停提前退出。
       if (round.stopReason !== 'done') { if (rerunRequested) continue; break; }
-      if (round.processed >= (opts.maxJobs ?? 10)) rerunRequested = true;
-    } while (rerunRequested && !isMaintenanceActive());
+      if (!opts.targetJobId && round.processed >= (opts.maxJobs ?? 10)) rerunRequested = true;
+    } while (!opts.targetJobId && rerunRequested && !isMaintenanceActive());
     return total;
   }).finally(() => {
     activeRun = null;
@@ -108,6 +115,7 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
   }
 
   const instance = await deps.keys.verifiedInstance();
+  if (opts.targetJobId && !instance) return { ...s, stopReason: 'no_key' };
   const apiKey = await deps.keys.load();
   if (!apiKey) return { ...s, stopReason: 'no_key' };
   const paused = await getKeyPauseReason(deps.db);
@@ -117,15 +125,23 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
   if (!instance) return { ...s, stopReason: 'key_paused' };
   if (!(await deps.isOnline())) return { ...s, stopReason: 'offline' };
 
-  const maxJobs = opts.maxJobs ?? 10;
-  const singleRequest = isSingleRequestTestMode() || opts.singleRequest === true;
+  if (opts.targetJobId) {
+    const authorized = await withKeyGate(async () => {
+      if (await deps.keys.verifiedInstance() !== instance) return false;
+      await authorizeJobs(deps.db, [opts.targetJobId!], instance, deps.now(), 'manual', 1);
+      return true;
+    });
+    if (!authorized) return { ...s, stopReason: 'key_paused' };
+  }
+  const maxJobs = opts.targetJobId ? 1 : opts.maxJobs ?? 10;
+  const singleRequest = !!opts.targetJobId || isSingleRequestTestMode() || opts.singleRequest === true;
   while (s.processed < maxJobs && !isMaintenanceActive()) {
     if (opts.signal?.aborted) return { ...s, stopReason: 'cancelled' };
     if (!(await checkConfiguration())) return { ...s, stopReason: 'configuration_unknown' };
     const online = await deps.isOnline();
     if (!online) return { ...s, stopReason: 'offline' };
     const job = await withKeyGate(() => claimNextJob(deps.db, deps.now(), instance, online, async () =>
-      await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey && !isMaintenanceActive(), PROMPT_VERSION));
+      await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey && !isMaintenanceActive(), PROMPT_VERSION, opts.targetJobId));
     if (!job) break;
     s.processed += 1;
     notifyRecordsChanged(opts, job.mealId);
@@ -333,6 +349,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
       totalTokens: res.usage?.totalTokens ?? null,
       latencyMs: res.latencyMs,
       resultJson: JSON.stringify(recognition),
+      autoApply: !!opts.targetJobId,
     });
   } catch {
     // The provider already responded. A local write error must not trigger another paid request.
@@ -348,7 +365,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
     return { kind: 'discarded' };
   }
   // 加照片识别出的食物直接并入这一餐；并不进去（这一餐中途被改过等）时留给详情页的「待确认新增食物」。
-  if (job.isAppend && opts.acceptAppendFoods) {
+  if (!opts.targetJobId && job.isAppend && opts.acceptAppendFoods) {
     await acceptPendingAppend(deps.db, job.mealId, deps.now(), job.jobId)
       .catch(() => logger.warn('append.auto_accept_failed', { jobId: job.jobId }));
   }
