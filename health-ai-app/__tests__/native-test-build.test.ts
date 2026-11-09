@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createDeepSeekProductionGate, isAllowedDeepSeekApplicationId } from '../src/infrastructure/deepseek/productionTransportGate.ts';
 const require = createRequire(import.meta.url);
+const { isEasBuild, readAndroidBuildProfile, resolveBuildGitSha } = require('../plugins/androidBuildProfile.cjs');
 
 test('native-test 配置真实独立包名且移除网络权限，preview 仅增加明确的 Android 启动主题', () => {
   const config = require('../app.json').expo;
@@ -70,16 +72,24 @@ test('F-08 single-request transport only accepts its native application ID', () 
 
 test('F-08/F-13 Expo resolves isolated package and manifest metadata and rejects profile mismatches', async () => {
   const eas = require('../eas.json');
-  const sha = 'ab'.repeat(20);
+  const projectRoot = fileURLToPath(new URL('..', import.meta.url));
+  const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: projectRoot, encoding: 'utf8' }).trim();
   const cli = require.resolve('expo/bin/cli');
   const readConfig = (profile: 'preview' | 'single-request') => JSON.parse(execFileSync(process.execPath,
     [cli, 'config', '--type', 'introspect', '--json'], {
-      cwd: new URL('..', import.meta.url), encoding: 'utf8',
-      env: { ...process.env, ...eas.build[profile].env, EAS_BUILD_PROFILE: profile, EAS_BUILD: 'true',
+      cwd: projectRoot, encoding: 'utf8',
+      env: { ...process.env, ...eas.build[profile].env, EAS_BUILD_PROFILE: profile, EAS_BUILD: '1',
         EAS_BUILD_PLATFORM: 'android', EAS_BUILD_GIT_COMMIT_HASH: sha, EXPO_OFFLINE: '1', EXPO_NO_DOTENV: '1' },
     }));
   const preview = readConfig('preview');
   const single = readConfig('single-request');
+  assert.equal(isEasBuild({ EAS_BUILD: '1' }), true, 'EAS Local Build uses EAS_BUILD=1');
+  assert.equal(isEasBuild({ EAS_BUILD: 'true' }), true, 'EAS Cloud build uses EAS_BUILD=true');
+  assert.equal(isEasBuild({ EAS_BUILD: undefined }), false);
+  assert.equal(resolveBuildGitSha({ EAS_BUILD_GIT_COMMIT_HASH: sha }, projectRoot), sha);
+  assert.throws(() => resolveBuildGitSha({}, projectRoot), /full EAS Git commit SHA/);
+  assert.throws(() => resolveBuildGitSha({ EAS_BUILD_GIT_COMMIT_HASH: 'bad-sha' }, projectRoot), /full EAS Git commit SHA/);
+  assert.throws(() => resolveBuildGitSha({ EAS_BUILD_GIT_COMMIT_HASH: 'ab'.repeat(20) }, projectRoot), /does not match current Git HEAD/);
   assert.equal(preview.android.package, 'com.aihealth.mvp');
   assert.equal(single.android.package, 'com.aihealth.mvp.single');
   assert.equal(single.android.allowBackup, false);
@@ -89,6 +99,16 @@ test('F-08/F-13 Expo resolves isolated package and manifest metadata and rejects
     const android = config._internal.modResults.android;
     assert.equal(android.gradleProperties.find((item: { key: string }) => item.key === 'reactNativeArchitectures')?.value, 'arm64-v8a');
     const manifest = android.manifest.manifest;
+    const metadata = Object.fromEntries((manifest.application[0]['meta-data'] ?? [])
+      .filter((item: { $: { 'android:name': string } }) => item.$['android:name'].startsWith('com.aihealth.build.'))
+      .map((item: { $: { 'android:name': string; 'android:value': string } }) => [
+        item.$['android:name'].slice('com.aihealth.build.'.length), item.$['android:value'],
+      ]));
+    assert.deepEqual(metadata, {
+      profile,
+      gitSha: sha,
+      singleRequest: String(profile === 'single-request'),
+    }, `${profile} Expo Manifest Mod output must contain all three build metadata fields`);
     // Package is assigned by Gradle when it assembles the final binary manifest.
     manifest.$.package = config.android.package;
     manifest.$['android:versionName'] = config.version;
@@ -96,6 +116,21 @@ test('F-08/F-13 Expo resolves isolated package and manifest metadata and rejects
     const xml = XML.format({ manifest });
     const arm64 = 'lib/arm64-v8a/libreactnative.so\n';
     assert.equal((await verifyApkMetadata(xml, arm64, profile, sha)).singleRequest, profile === 'single-request');
+    for (const key of ['profile', 'gitSha', 'singleRequest']) {
+      const fieldName = `com.aihealth.build.${key}`;
+      const missing = structuredClone(manifest);
+      missing.application[0]['meta-data'] = missing.application[0]['meta-data']
+        .filter((item: { $: { 'android:name': string } }) => item.$['android:name'] !== fieldName);
+      await assert.rejects(verifyApkMetadata(XML.format({ manifest: missing }), arm64, profile, sha),
+        new RegExp(`metadata mismatch for ${key}`, 'u'));
+
+      const inconsistent = structuredClone(manifest);
+      const field = inconsistent.application[0]['meta-data']
+        .find((item: { $: { 'android:name': string } }) => item.$['android:name'] === fieldName);
+      field.$['android:value'] = key === 'singleRequest' ? String(profile !== 'single-request') : 'mismatch';
+      await assert.rejects(verifyApkMetadata(XML.format({ manifest: inconsistent }), arm64, profile, sha),
+        new RegExp(`metadata mismatch for ${key}`, 'u'));
+    }
     for (const attribute of ['versionName', 'versionCode']) {
       const field = new RegExp(` android:${attribute}="[^"]+"`, 'u');
       for (const replacement of ['', ` android:${attribute}="999"`]) {
@@ -107,14 +142,13 @@ test('F-08/F-13 Expo resolves isolated package and manifest metadata and rejects
     await assert.rejects(verifyApkMetadata(xml.replace(`android:value="${profile}"`, 'android:value="development"'),
       arm64, profile, sha), /metadata mismatch for profile/);
   }
-  const { readAndroidBuildProfile } = require('../plugins/androidBuildProfile.cjs');
   assert.throws(() => readAndroidBuildProfile({ ...eas.build['single-request'].env, EAS_BUILD_PROFILE: 'preview' }), /Preview/);
   assert.throws(() => readAndroidBuildProfile({ ...eas.build.preview.env, EAS_BUILD_PROFILE: 'single-request' }), /match its EAS build profile/);
   assert.throws(() => readAndroidBuildProfile({ ...eas.build['single-request'].env, EXPO_PUBLIC_SINGLE_REQUEST_TEST: 'false' }), /build flag/);
   const profiles = ['development', 'preview', 'single-request', 'native-test'];
   for (const profile of profiles) {
     for (const variant of profiles) {
-      const env = { ...eas.build[profile].env, EAS_BUILD: 'true', EAS_BUILD_PROFILE: profile, APP_VARIANT: variant };
+      const env = { ...eas.build[profile].env, EAS_BUILD: '1', EAS_BUILD_PROFILE: profile, APP_VARIANT: variant };
       if (profile === variant) assert.equal(readAndroidBuildProfile(env).profile, profile);
       else assert.throws(() => readAndroidBuildProfile(env), /Preview cannot|must match/);
     }

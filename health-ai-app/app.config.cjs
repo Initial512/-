@@ -1,5 +1,11 @@
-const { SINGLE_REQUEST_APPLICATION_ID, readAndroidBuildProfile } = require('./plugins/androidBuildProfile.cjs');
+const {
+  SINGLE_REQUEST_APPLICATION_ID,
+  isEasBuild,
+  readAndroidBuildProfile,
+  resolveBuildGitSha,
+} = require('./plugins/androidBuildProfile.cjs');
 const packageMetadata = require('./package.json');
+const appRoot = require('node:path').dirname(require.resolve('./package.json'));
 const startup = require('./assets/brand/startup.json');
 if (!Number.isSafeInteger(packageMetadata.androidVersionCode) || packageMetadata.androidVersionCode < 1) throw new Error('package.json must define a positive androidVersionCode');
 module.exports = ({ config }) => {
@@ -21,9 +27,11 @@ module.exports = ({ config }) => {
       './plugins/withAndroidBuildSize.cjs',
     ],
   };
-  if (process.env.EAS_BUILD === 'true' && process.env.EAS_BUILD_PLATFORM === 'android') {
+  if (isEasBuild(process.env) && process.env.EAS_BUILD_PLATFORM === 'android') {
     versioned.plugins.push(['./plugins/withAndroidBuildMetadata.cjs', {
-      profile, gitSha: process.env.EAS_BUILD_GIT_COMMIT_HASH, singleRequest,
+      profile,
+      gitSha: resolveBuildGitSha(process.env, appRoot),
+      singleRequest,
     }]);
   }
   if (singleRequest) return {
