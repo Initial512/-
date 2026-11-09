@@ -3,6 +3,7 @@ import type { MealDetailView } from '../../application/mealDetail.ts';
 import { ConfirmDialog, PillButton } from '../../ui/moonlight/Page.tsx';
 import { RecognitionProgressScreen } from './RecognitionProgressScreen.tsx';
 import { errorCopy } from './presentation.ts';
+import { appendConsentText } from './consentCopy.ts';
 
 type Record = NonNullable<MealDetailView['record']>;
 
@@ -36,7 +37,7 @@ export function AppendRecognitionScreen({ record, photoUri, loading, error, cons
     {canAuthorize && hasKey && !paused ? <PillButton variant="primary" label="确认费用并识别" onPress={() => { setFailure(null); setConfirm(true); }} /> : null}
     {(waiting || state === 'failed_final') && hasKey !== null && (!hasKey || paused) ? <PillButton label="去设置 AI Key" onPress={onAiKey} /> : null}
     <ConfirmDialog visible={confirm} title="重新识别这份餐食？"
-      paragraphs={[uncertain ? '上次请求可能已送达，继续识别可能重复收费。' : '将发送这张新增照片，首次请求及最多两次自动重试都可能收费。']}
+      paragraphs={[appendConsentText(undefined, uncertain)]}
       cancelLabel="暂不重试" confirmLabel="重新识别" busy={busy} error={failure} onCancel={() => setConfirm(false)}
       onConfirm={() => {
         if (lock.current) return;

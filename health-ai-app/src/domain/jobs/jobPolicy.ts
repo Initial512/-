@@ -86,6 +86,7 @@ export function decideAfterFailure(
   errorClass: ErrorClass,
   attemptsIncludingThis: number,
   now: number,
+  maxAttempts: number = MAX_ATTEMPTS,
 ): FailureDecision {
   const t = TRAITS[errorClass];
   const attempts = t.countsAttempt ? attemptsIncludingThis : Math.max(0, attemptsIncludingThis - 1);
@@ -97,7 +98,7 @@ export function decideAfterFailure(
   if (errorClass === 'cancelled') {
     return { state: 'queued', attempts, nextAttemptAt: now, pauseKey: false };
   }
-  if (t.retryable && attempts < MAX_ATTEMPTS) {
+  if (t.retryable && attempts < maxAttempts) {
     return {
       state: 'retry_wait',
       attempts,

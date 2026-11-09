@@ -5,6 +5,7 @@ import { keyOutcomeNotice, shouldShowKeyStatusCallout } from '../src/features/me
 
 const screenSource = readFileSync(new URL('../src/features/me/AiKeyScreen.tsx', import.meta.url), 'utf8');
 const privacySource = readFileSync(new URL('../src/features/me/StaticScreens.tsx', import.meta.url), 'utf8');
+const consentSource = readFileSync(new URL('../src/features/meals/consentCopy.ts', import.meta.url), 'utf8');
 
 test('新 Key 暂时失败并保存为未验证时只显示一个与当前状态一致的提示', () => {
   const notice = keyOutcomeNotice({ kind: 'saved_unverified', errorClass: 'network' }, 0, 'test');
@@ -43,7 +44,7 @@ test('Key 测试与旧任务恢复使用两个确认步骤；恢复弹层取消�
 
 test('隐私说明集中保留本地存储、发送费用、Key 保存与删除信息', () => {
   for (const detail of ['本机数据', '发送与费用', '系统安全存储', '自动重试两次', '删除餐食']) {
-    assert.ok(privacySource.includes(detail), detail);
+    assert.ok(privacySource.includes(detail) || consentSource.includes(detail), detail);
   }
   assert.doesNotMatch(screenSource, /费用由你的 DeepSeek 账户承担/);
   assert.doesNotMatch(screenSource, /Key 存在系统安全存储里，不进数据库、日志和备份/);

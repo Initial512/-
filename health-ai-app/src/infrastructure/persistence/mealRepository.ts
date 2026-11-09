@@ -17,6 +17,7 @@ import { clearMealTaskText } from './mealTaskPrivacy.ts';
 import type { ErrorClass, FailureDecision, JobState } from '../../domain/jobs/jobPolicy.ts';
 import { MAX_ATTEMPTS, PROCESSING_LEASE_MS } from '../../domain/jobs/jobPolicy.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
+import { isSingleRequestTestMode } from '../../config/featureFlags.ts';
 import { computeMealDateEdit, type MealDateEditInput } from '../../domain/time/mealDateEdit.ts';
 import { formatClock } from '../../domain/time/display.ts';
 import { periodOf } from '../../domain/meals/period.ts';
@@ -257,15 +258,15 @@ export async function queueMealCorrection(db: SqlDatabase, i: {
 }
 
 /** 请求前先记录可能送达并扣预算；崩溃时保守要求重新确认。 */
-export async function reserveRequest(db: SqlDatabase, jobId: string, instance: string, now: number, online: boolean, validate?: () => Promise<boolean>): Promise<boolean> {
+export async function reserveRequest(db: SqlDatabase, jobId: string, instance: string, now: number, online: boolean, validate?: () => Promise<boolean>, singleRequest = isSingleRequestTestMode()): Promise<boolean> {
   let reserved = false;
   await db.transaction(async (txn) => {
     if (validate && !(await validate())) return;
-    const update = await txn.runAsync(`UPDATE job_cost_consents SET remaining_requests=remaining_requests-1
+    const update = await txn.runAsync(`UPDATE job_cost_consents SET remaining_requests=CASE WHEN ?=1 THEN 0 ELSE remaining_requests-1 END
       WHERE job_id=? AND state='granted' AND key_instance_id=? AND remaining_requests>0 AND ?=1
       AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key='deepseek_key_paused_reason')
       AND EXISTS (SELECT 1 FROM ai_jobs j JOIN meals m ON m.id=j.meal_id WHERE j.id=job_cost_consents.job_id AND j.state='processing' AND m.deleted_at IS NULL AND NOT ${retiredReplaceJob('j')})`,
-    [jobId, instance, online ? 1 : 0]);
+    [singleRequest ? 1 : 0, jobId, instance, online ? 1 : 0]);
     if (!update.changes) return;
     await txn.runAsync(`INSERT INTO job_request_attempts (job_id,started_at,outcome) VALUES (?,?,'reserved')`, [jobId, now]);
     reserved = true;

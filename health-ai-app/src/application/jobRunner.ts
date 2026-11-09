@@ -4,7 +4,8 @@ import { isMaintenanceActive, withLocalActivity } from '../infrastructure/mainte
  * 识别任务调度器：在 App 启动 / 回到前台 / 网络恢复 / 手动触发时运行。
  * 不依赖后台精确定时；任务状态全部持久化在 SQLite 中，可随时中断与恢复。
  */
-import { decideAfterFailure, PROCESSING_LEASE_MS, type ErrorClass } from '../domain/jobs/jobPolicy.ts';
+import { decideAfterFailure, MAX_ATTEMPTS, PROCESSING_LEASE_MS, type ErrorClass } from '../domain/jobs/jobPolicy.ts';
+import { isSingleRequestTestMode } from '../config/featureFlags.ts';
 import { callDeepSeekChat } from '../infrastructure/deepseek/client.ts';
 import { PROMPT_VERSION, UPLOAD_MAX_BASE64_CHARS } from '../infrastructure/deepseek/config.ts';
 import { parseFoodRecognition } from '../infrastructure/deepseek/foodRecognition.ts';
@@ -40,6 +41,11 @@ export interface RunOptions {
   onRecordsChanged?: (mealId?: string) => void;
   /** 加照片识别完成后，把识别出的食物直接并入这一餐（App 打开）。关掉时结果留作「待确认新增食物」。 */
   acceptAppendFoods?: boolean;
+  /**
+   * 测试专用覆盖：不设置时由构建期 SINGLE_REQUEST_TEST_MODE 决定。
+   * 仅用于 Node 测试同时验证开启/关闭两种行为，界面与生产调度不暴露此参数。
+   */
+  singleRequest?: boolean;
 }
 
 export type RunStopReason = 'done' | 'no_key' | 'key_paused' | 'offline' | 'cancelled' | 'network_error' | 'busy' | 'configuration_unknown' | 'transport_blocked';
@@ -112,6 +118,7 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
   if (!(await deps.isOnline())) return { ...s, stopReason: 'offline' };
 
   const maxJobs = opts.maxJobs ?? 10;
+  const singleRequest = opts.singleRequest ?? isSingleRequestTestMode();
   while (s.processed < maxJobs && !isMaintenanceActive()) {
     if (opts.signal?.aborted) return { ...s, stopReason: 'cancelled' };
     if (!(await checkConfiguration())) return { ...s, stopReason: 'configuration_unknown' };
@@ -122,7 +129,7 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
     if (!job) break;
     s.processed += 1;
     notifyRecordsChanged(opts, job.mealId);
-    const out = await processJob(deps, job, apiKey, instance, opts, checkConfiguration);
+    const out = await processJob(deps, job, apiKey, instance, opts, checkConfiguration, singleRequest);
     notifyRecordsChanged(opts, job.mealId);
     if (out.kind === 'completed') s.completed += 1;
     else if (out.kind === 'failed') s.failed += 1;
@@ -157,9 +164,10 @@ async function fail(
     completionTokens?: number | null;
     totalTokens?: number | null;
   } = {},
+  singleRequest = false,
 ): Promise<JobOutcome> {
   const now = deps.now();
-  const decision = decideAfterFailure(errorClass, job.attempts, now);
+  const decision = decideAfterFailure(errorClass, job.attempts, now, singleRequest ? 1 : MAX_ATTEMPTS);
   const committed = await failJob(deps.db, {
     jobId: job.jobId,
     now,
@@ -185,7 +193,7 @@ async function fail(
   return { kind: 'failed', errorClass, pauseKey: decision.pauseKey };
 }
 
-async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instance: string, opts: RunOptions, configurationCheck: () => Promise<boolean>): Promise<JobOutcome> {
+async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instance: string, opts: RunOptions, configurationCheck: () => Promise<boolean>, singleRequest: boolean): Promise<JobOutcome> {
   if (!(await deps.files.exists(job.relativePath))) {
     await markPhotoMissing(deps.db, job.photoId);
     return fail(deps, job, 'photo_missing', '本地照片文件不存在');
@@ -212,7 +220,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
   return withKeyGate(async () => {
   if (!(await configurationCheck())) return fail(deps, job, 'cancelled', '配置状态未确认，未发送请求');
   if (opts.signal?.aborted || !(await reserveRequest(deps.db, job.jobId, instance, deps.now(), true, async () =>
-    !opts.signal?.aborted && await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey && !isMaintenanceActive()))) {
+    !opts.signal?.aborted && await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey && !isMaintenanceActive(), singleRequest))) {
     return fail(deps, job, 'cancelled', '未发送请求：授权或运行条件已变化');
   }
   if (!(await configurationCheck()) || isMaintenanceActive()) {
@@ -257,7 +265,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
       await markDeliveryUncertain(deps.db, job.jobId, deps.now(), res.errorClass);
       return { kind: 'failed', errorClass: res.errorClass };
     }
-    return fail(deps, job, res.errorClass, res.message, { httpStatus: res.httpStatus, latencyMs: res.latencyMs });
+    return fail(deps, job, res.errorClass, res.message, { httpStatus: res.httpStatus, latencyMs: res.latencyMs }, singleRequest);
   }
 
   logger.info('deepseek.response', {

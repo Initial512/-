@@ -8,12 +8,27 @@ export function parseInternalFlag(raw: unknown): boolean {
   return raw === 'true';
 }
 
+/** 单次请求内测开关：同样只接受严格字符串 "true"，其余（含未设置）都为生产模式。 */
+export function parseSingleRequestFlag(raw: unknown): boolean {
+  return raw === 'true';
+}
+
 // 必须直接写 process.env.EXPO_PUBLIC_INTERNAL_BUILD，Expo 才会在打包时内联。
 // eas.json：development 设为 "true"；preview 设为 "false"；其他配置不设即为关闭。
 const INTERNAL_BUILD = parseInternalFlag(process.env.EXPO_PUBLIC_INTERNAL_BUILD);
 
+// 必须直接写 process.env.EXPO_PUBLIC_SINGLE_REQUEST_TEST，Expo 才会在打包时内联。
+// 只有显式的 single-request 构建配置设为 "true"；生产 preview/development 明确设为 "false"。
+// 这是编译期常量，运行时没有界面或设置项可以切换。
+const SINGLE_REQUEST_TEST_MODE = parseSingleRequestFlag(process.env.EXPO_PUBLIC_SINGLE_REQUEST_TEST);
+
 export function isInternalBuild(): boolean {
   return INTERNAL_BUILD;
+}
+
+/** 内测单次请求保护：开启后每次授权最多 1 次真实请求，且失败不自动重试。 */
+export function isSingleRequestTestMode(): boolean {
+  return SINGLE_REQUEST_TEST_MODE;
 }
 
 /** 执行层保护：调试操作在真正执行前再判断一次，正式版里即使被调用也不执行。 */

@@ -11,7 +11,8 @@
       },
       "env": {
         "EXPO_PUBLIC_INTERNAL_BUILD": "true",
-        "EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE": "true"
+        "EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE": "true",
+        "EXPO_PUBLIC_SINGLE_REQUEST_TEST": "false"
       }
     },
     "preview": {
@@ -21,6 +22,18 @@
       },
       "env": {
         "EXPO_PUBLIC_INTERNAL_BUILD": "false",
+        "EXPO_PUBLIC_SINGLE_REQUEST_TEST": "false",
+        "APP_VARIANT": "preview"
+      }
+    },
+    "single-request": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_INTERNAL_BUILD": "false",
+        "EXPO_PUBLIC_SINGLE_REQUEST_TEST": "true",
         "APP_VARIANT": "preview"
       }
     },
@@ -31,7 +44,8 @@
       },
       "env": {
         "APP_VARIANT": "native-test",
-        "EXPO_PUBLIC_INTERNAL_BUILD": "false"
+        "EXPO_PUBLIC_INTERNAL_BUILD": "false",
+        "EXPO_PUBLIC_SINGLE_REQUEST_TEST": "false"
       }
     }
   }

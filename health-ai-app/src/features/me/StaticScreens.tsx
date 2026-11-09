@@ -8,6 +8,7 @@ import { Card, colors, FadeIn, rootTitleStyle } from '../../ui/oura/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { APP_VERSION } from '../../config/appMetadata.ts';
 import type { MeRow } from '../../config/featureFlags.ts';
+import { privacySendLine } from '../meals/consentCopy.ts';
 import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 
 /** W1 欢迎·隐私（W1-13）：只在第一次打开时出现，不放 Key 输入；返回键退出 App（它是根页）。 */
@@ -59,7 +60,7 @@ export function PrivacyScreen({ onBack }: { onBack: () => void }) {
   </View>;
   return <PageScaffold title="隐私说明" onBack={onBack}>
     {block('本机数据', ['健康档案、餐食记录和照片保存在这台手机。没有备份时，卸载或清除应用数据会丢失记录。', 'App 没有账号，也没有自有服务器。'])}
-    {block('发送与费用', ['只有确认识别后，当前餐食照片和必要提示才会直接发送给 DeepSeek，不经过 App 服务器。', '测试 Key 会发送一张内置测试图，不会发送你的餐食照片；测试可能产生费用，由你的 DeepSeek 账户承担。', '识别最多自动重试两次。自动重试、手动重试都可能产生费用；请求结果不确定时再次发送，也可能重复计费。', '测试 Key 不会授权排队照片。每张餐食照片都要单独确认费用后才发送。'])}
+    {block('发送与费用', ['只有确认识别后，当前餐食照片和必要提示才会直接发送给 DeepSeek，不经过 App 服务器。', '测试 Key 会发送一张内置测试图，不会发送你的餐食照片；测试可能产生费用，由你的 DeepSeek 账户承担。', privacySendLine(), '测试 Key 不会授权排队照片。每张餐食照片都要单独确认费用后才发送。'])}
     {block('Key', ['Key 保存在系统安全存储中，不进入数据库、日志或备份。', '删除 Key 后不会开始新的识别；已有餐食记录和排队照片仍保存在本机。'])}
     {block('记录与估算', ['删除餐食会一并删除照片、识别结果和食物明细，且无法撤销。已经发出的请求无法收回，仍可能继续处理或产生费用。', '识别结果是照片估算，不是实测或医学诊断。'])}
     <Text style={t.note}>DeepSeek 如何处理收到的数据，以 DeepSeek 官方隐私政策为准。</Text>
