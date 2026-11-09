@@ -341,4 +341,5 @@ test('15 开关默认关闭、严格解析，且测试/生产文案互不残留'
   assert.equal(eas.build.preview.env.EXPO_PUBLIC_SINGLE_REQUEST_TEST, 'false');
   assert.equal(eas.build['native-test'].env.EXPO_PUBLIC_SINGLE_REQUEST_TEST, 'false');
   assert.equal(eas.build['single-request'].env.EXPO_PUBLIC_SINGLE_REQUEST_TEST, 'true');
+  assert.match(readFileSync(new URL('../plugins/withAndroidBuildSize.cjs', import.meta.url), 'utf8'), /EAS_BUILD_PROFILE === 'single-request'/);
 });

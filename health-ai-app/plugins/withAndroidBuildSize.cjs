@@ -17,7 +17,8 @@ function applyBuildSize(properties, { preview }) {
 }
 
 module.exports = (config) => withGradleProperties(config, (mod) => {
-  mod.modResults = applyBuildSize(mod.modResults, { preview: process.env.EAS_BUILD_PROFILE === 'preview' });
+  const preview = process.env.EAS_BUILD_PROFILE === 'preview' || process.env.EAS_BUILD_PROFILE === 'single-request';
+  mod.modResults = applyBuildSize(mod.modResults, { preview });
   return mod;
 });
 module.exports.applyBuildSize = applyBuildSize;
