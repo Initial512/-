@@ -2,7 +2,6 @@
 export const METHOD_VERSION = 'mifflin-pal-amdr-v2';
 /** Historical confirmed plans keep their own snapshot; never recalculate them with a newer method. */
 export const LEGACY_METHOD_VERSION_V1 = 'mifflin-pal-amdr-v1';
-export const PLAN_FOOTER = '以上为生活方式参考估算，不是医学诊断或处方';
 export const REVIEW_PERIOD_MS = 28 * 24 * 60 * 60 * 1000;
 export const ACTIVITIES = { sedentary: 1.4, moderate: 1.6, active: 1.8, very_active: 2.0 } as const;
 export const GOAL_LABELS = { maintain: '健康维持', lose: '合理减脂', gain: '合理增重' };

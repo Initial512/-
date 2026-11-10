@@ -1,4 +1,4 @@
-import { DatePickerSheet } from '../../features/records/RecordsScreen.tsx';
+import { DatePickerSheet } from '../../features/records/DatePickerSheet.tsx';
 import type { usePhotoCapture } from '../usePhotoCapture.ts';
 
 export function AlbumBackfill({ photo, today, recordDates, minSelectableDate }: {

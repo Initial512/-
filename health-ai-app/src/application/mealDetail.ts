@@ -5,7 +5,7 @@
 import type { DashboardMeal } from '../domain/dashboard/dashboard.ts';
 import type { ExcludedFood } from '../domain/recognition/foodRecognition.ts';
 import { listMealPhotos, pendingAppend, type MealPhoto } from '../infrastructure/persistence/appendPhotoRepository.ts';
-import { loadDashboard } from '../infrastructure/persistence/dashboardRepository.ts';
+import { loadDashboardMeal } from '../infrastructure/persistence/dashboardRepository.ts';
 import { loadHistoricalExcludedEvidence } from '../infrastructure/persistence/mealEvidenceRepository.ts';
 import { countMealPhotos, findMealRecord, type MealListRow } from '../infrastructure/persistence/mealRepository.ts';
 import { pendingReplace } from '../infrastructure/persistence/replacePhotoRepository.ts';
@@ -40,7 +40,8 @@ export interface MealDetailReader {
 }
 
 /**
- * 读取顺序必须与旧实现一致：先读主记录（失败直接抛出），成功后并发读其余 5 项。
+ * 读取顺序必须与旧实现一致：先读主记录（失败直接抛出），成功后再读其余 8 项。
+ * 单连接串行队列下这些读取实际按顺序执行；allSettled 的作用是单项失败只降级对应字段。
  * 附加读取单项失败只降级对应字段，不改变其他字段与主记录。
  */
 export function createMealDetailReader(deps: MealDetailDeps): MealDetailReader {
@@ -48,7 +49,7 @@ export function createMealDetailReader(deps: MealDetailDeps): MealDetailReader {
     async read(mealId, appendJobId) {
       const record = await findMealRecord(deps.db, mealId, appendJobId);
       const results = await Promise.allSettled([
-        record ? loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), record.statistics_date) : Promise.resolve(null),
+        record ? loadDashboardMeal(deps.db, record.statistics_date, mealId) : Promise.resolve(null),
         countMealPhotos(deps.db, mealId),
         listMealPhotos(deps.db, mealId),
         pendingAppend(deps.db, mealId),
@@ -57,12 +58,11 @@ export function createMealDetailReader(deps: MealDetailDeps): MealDetailReader {
         loadHistoricalExcludedEvidence(deps.db, mealId),
         record ? pendingRetake(deps.db, mealId) : Promise.resolve(null),
       ] as const);
-      const [dashboardResult, countResult, photosResult, appendResult, replaceResult, keyResult, evidenceResult, retakeResult] = results;
-      const dashboard = dashboardResult.status === 'fulfilled' ? dashboardResult.value : null;
+      const [mealResult, countResult, photosResult, appendResult, replaceResult, keyResult, evidenceResult, retakeResult] = results;
       return {
         mealId,
         record,
-        meal: dashboard?.meals.find((meal) => meal.id === mealId) ?? null,
+        meal: mealResult.status === 'fulfilled' ? mealResult.value : null,
         photoCount: countResult.status === 'fulfilled' ? countResult.value : 1,
         photos: photosResult.status === 'fulfilled' ? photosResult.value : [],
         pendingAppend: appendResult.status === 'fulfilled' ? appendResult.value : null,

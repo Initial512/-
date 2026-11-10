@@ -8,7 +8,7 @@ import { keepRetakeRecords, recoverRetakes } from '../src/application/retakeReco
 import { deferredStartupMaintenance } from '../src/application/keyAndMaintenance.ts';
 import { cancelMeal } from '../src/infrastructure/persistence/mealRepository.ts';
 import { MIGRATIONS, migrate } from '../src/infrastructure/persistence/migrations.ts';
-import { thumbRelativePath } from '../src/infrastructure/photos/photoStore.ts';
+import { thumbRelativePath } from '../src/domain/photos/photoPaths.ts';
 import { makeEnv, makeTempDir, openNodeDb, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 test('F-05 预检拒绝不可替换的旧记录，重拍文件复制失败时可用同一操作重试', async () => {
@@ -31,7 +31,8 @@ test('F-05 预检拒绝不可替换的旧记录，重拍文件复制失败时可
   } finally { env.cleanup(); }
 });
 
-for (const winner of ['keep', 'recovery'] as const) {
+// 'verifying'：恢复流程正在事务外校验文件时，用户点了「两条都保留」——它先提交，于是它生效，恢复不再改动任何东西。
+for (const winner of ['keep', 'verifying'] as const) {
   test(`FIX2 retake first committed decision wins: ${winner}`, async () => {
     const env = await makeEnv();
     try {
@@ -55,13 +56,12 @@ for (const winner of ['keep', 'recovery'] as const) {
           await release.promise;
           return sha(path);
         } };
-        if (winner === 'recovery') {
+        if (winner === 'verifying') {
           const recovery = recoverRetakes(deps);
           await entered.promise;
-          const keep = keepRetakeRecords(deps, 'new');
+          assert.equal(await keepRetakeRecords(deps, 'new'), 'kept', '文件校验不再占写锁，用户的选择可以先提交');
           release.resolve();
           await recovery;
-          assert.equal(await keep, 'already_replaced');
         } else {
           const wait = deps.db.transaction(async () => { entered.resolve(); await release.promise; });
           await entered.promise;
@@ -72,18 +72,35 @@ for (const winner of ['keep', 'recovery'] as const) {
           assert.equal(await keep, 'kept');
           await recovery;
         }
-        assert.equal(await keepRetakeRecords(deps, 'new'), winner === 'keep' ? 'kept' : 'already_replaced');
+        assert.equal(await keepRetakeRecords(deps, 'new'), 'kept');
         await recoverRetakes(deps);
         assert.equal(hashCalls, winner === 'keep' ? 0 : 1);
         const row = await deps.db.getFirstAsync<{ deleted_at: number | null; relative_path: string }>(
           'SELECT m.deleted_at,p.relative_path FROM meals m JOIN meal_photos p ON p.meal_id=m.id WHERE m.id=?', [old.mealId]);
-        assert.equal(row?.deleted_at === null, winner === 'keep');
-        assert.equal(await deps.files.exists(row!.relative_path), winner === 'keep');
-        assert.equal(await deps.files.exists(thumbRelativePath(row!.relative_path)), winner === 'keep');
+        assert.equal(row?.deleted_at, null);
+        assert.equal(await deps.files.exists(row!.relative_path), true);
+        assert.equal(await deps.files.exists(thumbRelativePath(row!.relative_path)), true);
       } finally { reopened.close(); }
     } finally { env.cleanup(); }
   });
 }
+
+test('FIX2 retake first committed decision wins: recovery (a stale keep cannot undo it)', async () => {
+  const env = await makeEnv();
+  try {
+    const input = { sourceUri: await writeFakePhoto(env.srcDir, 'retake-done.jpg'), captureSource: 'camera' as const, width: 60, height: 80 };
+    const old = await submitPhoto(env.deps, { ...input, clientOpId: 'old' });
+    await env.deps.db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE meal_id=?", [old.mealId]);
+    await env.deps.db.execAsync(`CREATE TRIGGER interrupt_retake BEFORE UPDATE OF status ON retake_operations
+      WHEN NEW.status='completed' BEGIN SELECT RAISE(ABORT, 'interrupted'); END;`);
+    await submitPhoto(env.deps, { ...input, clientOpId: 'new', retake: { oldMealId: old.mealId, mealType: null } });
+    await env.deps.db.execAsync('DROP TRIGGER interrupt_retake');
+    await recoverRetakes(env.deps);
+    assert.equal(await keepRetakeRecords(env.deps, 'new'), 'already_replaced');
+    const row = await env.deps.db.getFirstAsync<{ deleted_at: number | null }>('SELECT deleted_at FROM meals WHERE id=?', [old.mealId]);
+    assert.notEqual(row?.deleted_at, null);
+  } finally { env.cleanup(); }
+});
 
 for (const scenario of ['atomic_retry', 'old_already_gone', 'missing_thumbnail', 'missing_replacement'] as const) {
   test(`retake recovery: ${scenario}`, async () => {

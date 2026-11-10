@@ -6,7 +6,7 @@ import { aggregateDashboard, addNutrients, validNutrients, zeroNutrients,
 } from '../../domain/dashboard/dashboard.ts';
 import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
 import { parseFoodRecognition, summarizeRecognition } from '../deepseek/foodRecognition.ts';
-import type { SqlDatabase } from './sqlDatabase.ts';
+import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
 
 interface MealRow {
   id: string; captured_at_utc: number; local_tz_offset_min: number; meal_type: string | null;
@@ -20,6 +20,57 @@ interface FoodRow {
   source_kind: string; source_ref: string; source_version: string;
 }
 
+/** 读一个统计日的餐食（可只取其中一餐）；营养合计、目标由调用方决定是否计算。须在只读事务内调用。 */
+async function readDashboardMeals(tx: SqlExecutor, date: string, mealId: string | null): Promise<DashboardMeal[]> {
+  const rows = await tx.getAllAsync<MealRow>(
+    `SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.status, m.revision,
+      (SELECT relative_path FROM meal_photos p WHERE meal_id=m.id AND status='local_saved' AND ${officialPhoto('p')} ORDER BY created_at,id LIMIT 1) AS photo_path,
+      ${activeResultJson('m')} AS result_json,
+      (SELECT capture_source FROM meal_photos p WHERE meal_id=m.id AND status!='deleted' AND ${officialPhoto('p')} ORDER BY created_at,id LIMIT 1) AS capture_source,
+      (SELECT j.state FROM ai_jobs j WHERE j.meal_id=m.id AND j.state!='cancelled' AND NOT ${retiredReplaceJob('j')} ORDER BY j.created_at DESC,j.id LIMIT 1) AS job_state
+     FROM meals m WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date=? AND (? IS NULL OR m.id=?)
+     ORDER BY captured_at_utc DESC,id`, [date, mealId, mealId]);
+  const foods = await tx.getAllAsync<FoodRow>(
+    `SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id
+     WHERE m.deleted_at IS NULL AND m.statistics_date=? AND (? IS NULL OR m.id=?) AND f.status != 'deleted'`, [date, mealId, mealId]);
+  const grouped = new Map<string, FoodRow[]>();
+  // 原地 push：原来的 [...arr, f] 每个元素都复制一次数组，k 个食物是 k²/2 次拷贝。
+  for (const f of foods) {
+    const bucket = grouped.get(f.meal_id);
+    if (bucket) bucket.push(f);
+    else grouped.set(f.meal_id, [f]);
+  }
+  return rows.map((m) => {
+    const items = grouped.get(m.id) ?? [];
+    let sum = zeroNutrients();
+    let valid = 0;
+    let incomplete = !items.length;
+    const names: string[] = [];
+    for (const f of items) {
+      const n: Nutrients = { kcal: f.kcal_est, low: f.kcal_low, high: f.kcal_high,
+        protein: f.protein_g, fat: f.fat_g, carbs: f.carbs_g };
+      if (f.status !== 'active' || f.meal_revision !== m.revision || !validNutrients(n)
+        || !['database', 'recipe_template', 'ai_fallback'].includes(f.source_kind)
+        || !f.source_ref.trim() || !f.source_version.trim()) { incomplete = true; continue; }
+      valid++;
+      sum = addNutrients(sum, { kcal: n.kcal * f.intake_ratio, low: n.low * f.intake_ratio, high: n.high * f.intake_ratio,
+        protein: n.protein * f.intake_ratio, fat: n.fat * f.intake_ratio, carbs: n.carbs * f.intake_ratio });
+      names.push(f.display_name);
+    }
+    if (!names.length && m.result_json) {
+      try {
+        const recognition = parseFoodRecognition(m.result_json);
+        if (recognition.ok) names.push(...[...recognition.value.food_items, ...unestimatedFoods(recognition.value)].map((f) => f.display_name));
+      } catch { /* Legacy/corrupt recognition is not a nutrition source. */ }
+    }
+    return { id: m.id, capturedAt: m.captured_at_utc, tzOffset: m.local_tz_offset_min,
+      mealType: m.meal_type, status: m.status, photoPath: m.photo_path, names,
+      nutrition: valid ? sum : null, incomplete,
+      recognition: summarizeRecognition(m.result_json ? 'completed' : null, m.result_json),
+      photoAvailable: m.photo_path !== null, captureSource: m.capture_source, jobState: m.job_state };
+  });
+}
+
 /**
  * Single serialized transaction gives a coherent snapshot; no 50-record UI limit.
  * W1-06：可选 forDate 读某一个统计日（R1 / R2），只是查询条件，不改表结构。
@@ -30,53 +81,7 @@ export async function loadDashboard(db: SqlDatabase, now: number, tzOffset: numb
   let target: NutritionTarget | null = null;
   // 只读快照：DEFERRED 事务拿一致性视图，不抢写锁，也不占用写事务的排队位。
   await db.readTransaction(async (tx) => {
-    const rows = await tx.getAllAsync<MealRow>(
-      `SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.status, m.revision,
-        (SELECT relative_path FROM meal_photos p WHERE meal_id=m.id AND status='local_saved' AND ${officialPhoto('p')} ORDER BY created_at,id LIMIT 1) AS photo_path,
-        ${activeResultJson('m')} AS result_json,
-        (SELECT capture_source FROM meal_photos p WHERE meal_id=m.id AND status!='deleted' AND ${officialPhoto('p')} ORDER BY created_at,id LIMIT 1) AS capture_source,
-        (SELECT j.state FROM ai_jobs j WHERE j.meal_id=m.id AND j.state!='cancelled' AND NOT ${retiredReplaceJob('j')} ORDER BY j.created_at DESC,j.id LIMIT 1) AS job_state
-       FROM meals m WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date=?
-       ORDER BY captured_at_utc DESC,id`, [date]);
-    const foods = await tx.getAllAsync<FoodRow>(
-      `SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id
-       WHERE m.deleted_at IS NULL AND m.statistics_date=? AND f.status != 'deleted'`, [date]);
-    const grouped = new Map<string, FoodRow[]>();
-    // 原地 push：原来的 [...arr, f] 每个元素都复制一次数组，k 个食物是 k²/2 次拷贝。
-    for (const f of foods) {
-      const bucket = grouped.get(f.meal_id);
-      if (bucket) bucket.push(f);
-      else grouped.set(f.meal_id, [f]);
-    }
-    meals = rows.map((m) => {
-      const items = grouped.get(m.id) ?? [];
-      let sum = zeroNutrients();
-      let valid = 0;
-      let incomplete = !items.length;
-      const names: string[] = [];
-      for (const f of items) {
-        const n: Nutrients = { kcal: f.kcal_est, low: f.kcal_low, high: f.kcal_high,
-          protein: f.protein_g, fat: f.fat_g, carbs: f.carbs_g };
-        if (f.status !== 'active' || f.meal_revision !== m.revision || !validNutrients(n)
-          || !['database', 'recipe_template', 'ai_fallback'].includes(f.source_kind)
-          || !f.source_ref.trim() || !f.source_version.trim()) { incomplete = true; continue; }
-        valid++;
-        sum = addNutrients(sum, { kcal: n.kcal * f.intake_ratio, low: n.low * f.intake_ratio, high: n.high * f.intake_ratio,
-          protein: n.protein * f.intake_ratio, fat: n.fat * f.intake_ratio, carbs: n.carbs * f.intake_ratio });
-        names.push(f.display_name);
-      }
-      if (!names.length && m.result_json) {
-        try {
-          const recognition = parseFoodRecognition(m.result_json);
-          if (recognition.ok) names.push(...[...recognition.value.food_items, ...unestimatedFoods(recognition.value)].map((f) => f.display_name));
-        } catch { /* Legacy/corrupt recognition is not a nutrition source. */ }
-      }
-      return { id: m.id, capturedAt: m.captured_at_utc, tzOffset: m.local_tz_offset_min,
-        mealType: m.meal_type, status: m.status, photoPath: m.photo_path, names,
-        nutrition: valid ? sum : null, incomplete,
-        recognition: summarizeRecognition(m.result_json ? 'completed' : null, m.result_json),
-        photoAvailable: m.photo_path !== null, captureSource: m.capture_source, jobState: m.job_state };
-    });
+    meals = await readDashboardMeals(tx, date, null);
     const plan = await tx.getFirstAsync<{
       kcal_target: number; protein_g: number; fat_g: number; carbs_g: number; method_version: string;
     }>(`SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL AND confirmed_at<=? AND effective_at<=?
@@ -87,4 +92,14 @@ export async function loadDashboard(db: SqlDatabase, now: number, tzOffset: numb
       carbs: plan.carbs_g, methodVersion: plan.method_version };
   });
   return aggregateDashboard(date, meals, target);
+}
+
+/**
+ * 详情页只要这一餐：不读整天其余餐食与营养目标。单餐归一化与 aggregateDashboard 完全一致
+ * （它对每餐独立处理），所以结果与从整天看板里取出的同一餐相同。
+ */
+export async function loadDashboardMeal(db: SqlDatabase, date: string, mealId: string): Promise<DashboardMeal | null> {
+  let meals: DashboardMeal[] = [];
+  await db.readTransaction(async (tx) => { meals = await readDashboardMeals(tx, date, mealId); });
+  return aggregateDashboard(date, meals, null).meals[0] ?? null;
 }

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { auditArchitecture } from '../scripts/architecture-audit.ts';
+import { fileURLToPath } from 'node:url';
+import { auditArchitecture, auditProductionReplacements, productionReplacements } from '../scripts/architecture-audit.ts';
 import { makeTempDir } from './helpers/nodeAdapters.ts';
 
 function fixture(t: TestContext) {
@@ -144,4 +145,22 @@ test('architecture audit still forbids reaching App through an approved Applicat
   put('src/application/useCase.ts', 'export * from "@/infrastructure/photos";');
   put('src/infrastructure/photos/index.ts', 'export * from "@/app/entry";');
   assert.match(audit().join('\n'), /chain: src\/features\/meals\/screen.ts:1 → src\/application\/useCase.ts:1 → src\/infrastructure\/photos\/index.ts:1 → src\/app\/entry.ts/);
+});
+
+test('production replacements: real project passes; missing stub, missing route or missing used export fail', t => {
+  assert.deepEqual(auditProductionReplacements(fileURLToPath(new URL('..', import.meta.url))), []);
+  const { dir, cleanup } = makeTempDir('replacement-audit-');
+  t.after(cleanup);
+  const put = (file: string, contents: string) => { mkdirSync(dirname(join(dir, file)), { recursive: true }); writeFileSync(join(dir, file), contents); };
+  const entries = Object.entries(productionReplacements);
+  put('metro.config.js', entries.map(([, to]) => `'${to}'`).join('\n'));
+  for (const [from, to] of entries) { put(from, 'export const real = 1; export const devOnly = 2;'); put(to, 'export const real = 1;'); }
+  put('src/app/user.ts', "import { real } from '../infrastructure/deepseek/transportGate.ts';\nexport const x = real;");
+  assert.deepEqual(auditProductionReplacements(dir), [], '只被替换模块使用的 devOnly 不要求桩提供');
+  put('src/app/user.ts', "import { real, devOnly } from '../infrastructure/deepseek/transportGate.ts';\nexport const x = real + devOnly;");
+  assert.match(auditProductionReplacements(dir).join('\n'), /productionTransportGate\.ts: missing exports imported from .*transportGate\.ts: devOnly/);
+  put('metro.config.js', '');
+  assert.match(auditProductionReplacements(dir).join('\n'), /does not route src\/infrastructure\/deepseek\/transportGate\.ts/);
+  rmSync(join(dir, 'src/infrastructure/deepseek/productionTransportGate.ts'));
+  assert.match(auditProductionReplacements(dir).join('\n'), /productionTransportGate\.ts: production replacement for .* is missing/);
 });

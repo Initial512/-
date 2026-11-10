@@ -5,7 +5,7 @@ import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { aggregateDashboard } from '../../src/domain/dashboard/dashboard.ts';
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
-import { DatePickerSheet } from '../../src/features/records/RecordsScreen.tsx';
+import { DatePickerSheet } from '../../src/features/records/DatePickerSheet.tsx';
 import { selectableMinDate } from '../../src/features/records/albumBackfill.ts';
 import { colors } from '../../src/ui/oura/index.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';

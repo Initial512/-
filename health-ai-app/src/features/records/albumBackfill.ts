@@ -1,6 +1,6 @@
 import { addDays, formatClock, parseIsoDate } from '../../domain/time/display.ts';
 import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
-import { periodOf } from './recordsModel.ts';
+import { periodOf } from '../../domain/meals/period.ts';
 
 // 本地代表时间均在 04:00 日界之后，且与 recordsModel.mealPeriod 的分组一致。
 export const BACKFILL_TIMES = { 早餐: '08:00', 午餐: '12:00', 晚餐: '18:30', 加餐: '15:00' } as const;

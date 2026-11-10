@@ -51,11 +51,9 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
             if (open.name === 'meal' && (!changedMealId || open.mealId === changedMealId)) bumpDetailEpoch();
             void refreshRecords();
           } });
-        if (jobId) setOperations(previous => ({ ...previous, [jobId]: result.stopReason }));
         keyPaused = result.stopReason === 'key_paused';
         if (!joined && lifetime.current.alive && lifetime.current.lifecycle === startedIn) setLastRun(result);
       } catch (e) {
-        if (jobId) setOperations(previous => ({ ...previous, [jobId]: 'failed' }));
         logger.error('queue.run_crashed', { message: e instanceof Error ? e.message : 'unknown' });
       } finally {
         // 收尾只做一次：由发起这一轮的一方负责。
@@ -81,6 +79,8 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
     chain.current = task.catch(() => undefined);
     try { await task; } finally {
       active.current.delete(jobId);
+      // 界面只关心「是否仍在运行」：结束即删除这条记录，长会话里不再按 jobId 无限累积。
+      setOperations(({ [jobId]: _finished, ...rest }) => rest);
       const deferred = deferredLocal.current;
       if (deferred && !active.current.size) { deferredLocal.current = null; void runQueueRef.current?.(deferred.d, deferred.trigger); }
     }

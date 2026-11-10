@@ -1,5 +1,7 @@
+import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
+
 /**
- * 任务可见性片段：纯字符串构造，无任何 import，供仓储与状态同步共用。
+ * 任务可见性片段：纯字符串构造，只依赖 domain 常量，供仓储与状态同步共用。
  * 放在独立模块是为了避免 replacePhotoRepository ↔ mealRepository 的循环依赖。
  *
  * 这里是这两个片段的**唯一来源**：dashboardRepository / appendPhotoRepository /
@@ -13,7 +15,7 @@
  * 删除这一餐时随餐一起清理。已采纳的旧替换任务是正式历史，不受影响。
  */
 export function retiredReplaceJob(alias: string): string {
-  return `(${alias}.idempotency_key LIKE 'replace_photo:v1:%'
+  return `(${alias}.idempotency_key LIKE '${REPLACE_PREFIX}%'
     AND COALESCE(json_extract(CASE WHEN json_valid(${alias}.result_json) THEN ${alias}.result_json ELSE '{}' END,'$.replace_review.mode'),'replace')!='correction'
     AND COALESCE(json_extract(CASE WHEN json_valid(${alias}.result_json) THEN ${alias}.result_json ELSE '{}' END,'$.replace_review.status'),'pending')!='accepted')`;
 }

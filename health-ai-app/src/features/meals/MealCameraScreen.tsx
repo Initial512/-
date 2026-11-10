@@ -61,6 +61,8 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
     void albumRequest.current.then(uri => {if (active) setAlbumUri(uri);});
     return () => {active = false;};
   }, [state, cameraRequestSettled, uri]);
+  const mounted = useRef(true);
+  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
   /** 用户点相册按钮时才申请相册权限（每次进入相机页最多一次），之后照常打开系统选图。 */
   const openLibrary = async () => {
     if (Platform.OS !== 'android' && Platform.OS !== 'web' && !albumUri && !albumAsked.current) {
@@ -73,8 +75,6 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const camera = useRef<CameraView>(null);
   const requested = useRef(false);
-  const mounted = useRef(true);
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
   useEffect(() => {
     if (!uri && state === 'request' && !requested.current && Platform.OS !== 'web') { requested.current = true; void requestPermission().catch(() => setCameraError(true)).finally(() => setCameraRequestSettled(true)); }
   }, [state, requestPermission, uri]);

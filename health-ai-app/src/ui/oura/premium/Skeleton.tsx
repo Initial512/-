@@ -4,7 +4,7 @@ import { useMoonlight } from '../../moonlight/theme.tsx';
 import { colors, radius as radii } from '../index.tsx';
 
 /** 读取不到 300ms 就不显示占位，避免一闪而过。 */
-export const SKELETON_DELAY_MS = 300;
+const SKELETON_DELAY_MS = 300;
 /** 内容替换占位时的淡入时长。 */
 export const CONTENT_FADE_MS = 180;
 

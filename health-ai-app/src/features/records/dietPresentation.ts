@@ -2,7 +2,7 @@
 import type { DashboardData, DashboardMeal } from '../../domain/dashboard/dashboard.ts';
 import { progress } from '../../domain/dashboard/dashboard.ts';
 import { formatClock } from '../../domain/time/display.ts';
-import { periodOf } from './recordsModel.ts';
+import { periodOf } from '../../domain/meals/period.ts';
 
 /** 按原始差额判断状态，只对展示数值取整；不改变摄入、目标或剩余数据。 */
 export function calorieOverCopy(over: number, isToday = true) {

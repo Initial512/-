@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BACKFILL_TIMES, backfillCapturedAt, clampBackfillDate, earliestUseDate, retakeLabel, retakePlacement, type BackfillSlot } from '../src/features/records/albumBackfill.ts';
-import { mealPeriod, periodOf } from '../src/features/records/recordsModel.ts';
+import { mealPeriod, periodOf } from '../src/domain/meals/period.ts';
 import { formatClock } from '../src/domain/time/display.ts';
 import { computeStatisticsDate } from '../src/domain/time/statisticsDate.ts';
 import { createRecordsDataSource } from '../src/application/recordsData.ts';

@@ -1,5 +1,5 @@
 import { resolveHomeDate } from '../../features/dashboard/homeDate.ts';
-import { DatePickerSheet } from '../../features/records/RecordsScreen.tsx';
+import { DatePickerSheet } from '../../features/records/DatePickerSheet.tsx';
 import type { useLocalSnapshot } from '../useLocalSnapshot.ts';
 
 export function HomeCalendar({ home, today, homeRecordDates, selectHomeDate }: {

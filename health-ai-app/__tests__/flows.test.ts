@@ -9,7 +9,7 @@ import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { deleteMeal, scanForKeyLeak } from '../src/application/keyAndMaintenance.ts';
 import { submitPhoto, type SubmitPhotoInput } from '../src/application/submitPhoto.ts';
 import { getLogEntries } from '../src/infrastructure/logging/logger.ts';
-import { thumbRelativePath } from '../src/infrastructure/photos/photoStore.ts';
+import { thumbRelativePath } from '../src/domain/photos/photoPaths.ts';
 import { authorizeJobs, claimNextJob, countFailedRecognition, listActiveMeals, queueMealCorrection, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
 import type { SqlValue } from '../src/infrastructure/persistence/sqlDatabase.ts';

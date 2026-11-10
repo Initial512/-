@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { mealPeriod } from '../records/recordsModel.ts';
+import type { mealPeriod } from '../../domain/meals/period.ts';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { colors as orea } from '../../ui/oura/index.tsx';
 

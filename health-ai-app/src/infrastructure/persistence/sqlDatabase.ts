@@ -16,7 +16,11 @@ export interface SqlExecutor {
 }
 
 export interface SqlDatabase extends SqlExecutor {
-  /** 串行化的写事务（BEGIN IMMEDIATE）；task 内只能使用传入的 txn 执行 SQL */
+  /**
+   * 串行化的写事务（BEGIN IMMEDIATE）；task 内只能使用传入的 txn 执行 SQL。
+   * **在 task 内调用外层 db（包括再开 db.transaction / db.runAsync）会永久死锁**：它排在本事务之后，
+   * 而本事务在等它。单连接串行队列无法在运行时区分这种误用与其他流程的正常排队，所以只能靠这条约定。
+   */
   transaction(task: (txn: SqlExecutor) => Promise<void>): Promise<void>;
   /**
    * 只读事务（BEGIN DEFERRED）：用于首页/档案这类纯查询的一致性快照。

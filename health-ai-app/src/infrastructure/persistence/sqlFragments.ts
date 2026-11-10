@@ -1,3 +1,5 @@
+import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
+import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
 /**
  * 列表 / 详情 / 首页共用的取数片段。抽成函数只为消除三份手抄 SQL 的分叉；
  * 输出文本与原先逐字一致（除下方注明的 ORDER BY 修正）。
@@ -13,8 +15,8 @@
  */
 export function activeResultJson(mealAlias: string): string {
   return `(SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=${mealAlias}.id AND old.state='completed' AND old.result_json IS NOT NULL
-              AND (old.idempotency_key NOT LIKE 'replace_photo:v1:%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.replace_review.status')='accepted')
-              AND (old.idempotency_key NOT LIKE 'append_photo:v1:%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.append_review.status')='accepted')
+              AND (old.idempotency_key NOT LIKE '${REPLACE_PREFIX}%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.replace_review.status')='accepted')
+              AND (old.idempotency_key NOT LIKE '${APPEND_PREFIX}%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.append_review.status')='accepted')
               ORDER BY CASE WHEN EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=old.meal_id AND f.meal_revision=(SELECT rm.revision FROM meals rm WHERE rm.id=old.meal_id) AND f.status='active')
                 AND CASE WHEN json_valid(old.result_json) THEN (json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.unreliable_image')=1 OR json_array_length(old.result_json,'$.food_items')=0) ELSE 1 END THEN 1 ELSE 0 END,old.updated_at DESC,old.id DESC LIMIT 1)`;
 }

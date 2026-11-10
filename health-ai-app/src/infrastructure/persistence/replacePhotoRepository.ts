@@ -9,8 +9,8 @@ import { officialPhoto } from './jobFilters.ts';
 import { syncMealStatusFromJobs } from './mealStatusSync.ts';
 import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
+import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
 
-export const REPLACE_PREFIX = 'replace_photo:v1:';
 export type ReplaceReview = { status: 'pending' | 'accepted' | 'discarded'; baseRevision: number; targetPhotoId: string; mode?: 'correction'; selectedIndices?: number[]; removedFoodIds?: string[] };
 export function replaceReview(json: string | null): ReplaceReview | null {
   try { return json ? JSON.parse(json).replace_review ?? null : null; } catch { return null; }
@@ -30,7 +30,7 @@ export async function discardReplacement(tx: SqlExecutor, jobId: string, json: s
 }
 export async function pendingReplace(db: SqlDatabase, mealId: string) {
   const row = await db.getFirstAsync<{ id: string; result_json: string; state: string; relative_path: string; last_error_message: string | null }>(`SELECT j.id,j.result_json,j.state,p.relative_path,j.last_error_message
-    FROM ai_jobs j JOIN meal_photos p ON p.id=j.photo_id WHERE j.meal_id=? AND j.idempotency_key LIKE 'replace_photo:v1:%'
+    FROM ai_jobs j JOIN meal_photos p ON p.id=j.photo_id WHERE j.meal_id=? AND j.idempotency_key LIKE '${REPLACE_PREFIX}%'
     AND json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json ELSE '{}' END,'$.replace_review.mode')='correction'
     AND json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json ELSE '{}' END,'$.replace_review.status')='pending' AND p.status!='deleted' LIMIT 1`, [mealId]);
   if (!row) return null;
@@ -56,7 +56,7 @@ export async function resolveReplace(db: SqlDatabase, mealId: string, jobId: str
 
 export async function applyReplacement(tx: SqlExecutor, mealId: string, jobId: string, accept: boolean, now: number, selection?: ReplaceSelection): Promise<{ stale: boolean }> {
     const row = await tx.getFirstAsync<{ result_json: string; state: string; prompt_version: string; photo_id: string; photo_status: string }>(`SELECT j.result_json,j.state,j.prompt_version,j.photo_id,p.status AS photo_status FROM ai_jobs j JOIN meal_photos p ON p.id=j.photo_id
-      WHERE j.id=? AND j.meal_id=? AND j.idempotency_key LIKE 'replace_photo:v1:%'`, [jobId, mealId]);
+      WHERE j.id=? AND j.meal_id=? AND j.idempotency_key LIKE '${REPLACE_PREFIX}%'`, [jobId, mealId]);
     const review = replaceReview(row?.result_json ?? null);
     if (review?.mode !== 'correction') throw new Error('待确认结果已变化，请刷新');
     if (row && review.status === 'accepted' && accept) return { stale: false };

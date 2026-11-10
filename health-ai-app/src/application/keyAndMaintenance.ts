@@ -11,7 +11,8 @@ import {
   recoverInterruptedJobs,
   setKeyPauseReason,
 } from '../infrastructure/persistence/mealRepository.ts';
-import { findOrphanPhotos, removePhotoFile, removePhotoFilesWithResult, thumbRelativePath, type PhotoRemovalResult } from '../infrastructure/photos/photoStore.ts';
+import { findOrphanPhotos, removePhotoFile, removePhotoFilesWithResult, type PhotoRemovalResult } from '../infrastructure/photos/photoStore.ts';
+import { thumbRelativePath } from '../domain/photos/photoPaths.ts';
 import { clearDeletedMealDescriptions, clearDeletedMealTaskText, purgeDeletedMealRemnants } from '../infrastructure/persistence/retention.ts';
 import type { AppDeps } from './deps.ts';
 import { isQueueRunActive } from './jobRunner.ts';
@@ -50,6 +51,37 @@ export async function deleteMeal(deps: AppDeps, mealId: string, unapprovedOnly =
   if (referencedCount) logger.warn('meal.photo_cleanup_referenced', { mealId, count: referencedCount });
   logger.info('meal.deleted', { mealId, photos: paths.length });
   return results;
+  });
+}
+
+/**
+ * 批量删除：逐条软删除（各自一个事务，某条失败不影响其余，界面据此保留失败项可重试），
+ * 全部提交后**只扫一次**仍被引用的照片，再并发删文件。
+ * 原来每条各扫一次全表引用，N 条就是 N 次全表扫描。文件清理失败不算删除失败（与 deleteMeal 一致）。
+ */
+export async function deleteMeals(deps: AppDeps, mealIds: readonly string[]): Promise<{ deleted: string[]; failed: string[] }> {
+  return withLocalActivity(async () => {
+  const removed: { mealId: string; paths: string[] }[] = [];
+  const failed: string[] = [];
+  for (const mealId of mealIds) {
+    try { removed.push({ mealId, paths: await cancelMeal(deps.db, mealId, deps.now()) }); }
+    catch { failed.push(mealId); }
+  }
+  const deleted = removed.map(r => r.mealId);
+  if (!removed.length) return { deleted, failed };
+  let referenced: Set<string>;
+  try {
+    referenced = new Set((await listReferencedPhotoPaths(deps.db)).flatMap(path => [path, thumbRelativePath(path)]));
+  } catch {
+    logger.warn('meal.photo_cleanup_reference_check_failed', { count: removed.length });
+    return { deleted, failed };
+  }
+  const results = await Promise.all(removed.flatMap(r => r.paths.map(p => removePhotoFilesWithResult(deps.files, p, referenced))));
+  const mainFailed = results.filter(result => result.main === 'failed').length;
+  const thumbnailFailed = results.filter(result => result.thumbnail === 'failed').length;
+  if (mainFailed || thumbnailFailed) logger.warn('meal.photo_cleanup_failed', { count: removed.length, mainFailed, thumbnailFailed });
+  logger.info('meal.batch_deleted', { count: removed.length, photos: results.length });
+  return { deleted, failed };
   });
 }
 

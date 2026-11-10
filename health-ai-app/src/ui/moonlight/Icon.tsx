@@ -43,7 +43,7 @@ const filled: Partial<Record<IconName, string>> = {
  * 描边图标在屏幕上的目标线宽（dp）。按尺寸换算回 24 网格，18–30 号图标渲染出来都是 1.75dp；
  * 网格线宽夹在 1.4–2.6 之间，所以更小的图标略细（14 号约 1.5dp）、更大的略粗，避免糊成一团或细成发丝。
  */
-export const ICON_STROKE = 1.75;
+const ICON_STROKE = 1.75;
 export function Icon({ name, color, size = 24, weight, strokeWidth = ICON_STROKE }: { name: IconName; color: string; size?: number; weight?: 'fill' | 'regular'; strokeWidth?: number }) {
   const solid = weight !== 'regular' && filled[name];
   if (solid) return <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}><Path d={solid} fill={color} fillRule="evenodd" /></Svg>;

@@ -1,6 +1,6 @@
 import { createRecognitionConsentIntent } from '../src/application/recognitionConsentIntent.ts';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { createMealAppend } from '../src/application/mealAppend.ts';
+import { createMealAppend } from './helpers/legacyMealAppend.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';

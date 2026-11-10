@@ -1,7 +1,7 @@
 import { isMaintenanceActive } from '../../infrastructure/maintenanceLock.ts';
 import { clearAllData } from '../../application/clearData.ts';
 import { createHealthPlanning } from '../../application/healthPlanning.ts';
-import { deleteMeal } from '../../application/keyAndMaintenance.ts';
+import { deleteMeals } from '../../application/keyAndMaintenance.ts';
 import { ME_ROUTES } from '../routes.ts';
 import { isInternalBuild, meRows, runInternalOnly, type MeRow } from '../../config/featureFlags.ts';
 import { logger } from '../../infrastructure/logging/logger.ts';
@@ -84,16 +84,10 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         toUri={deps.files.toUri} onBack={pop} onReload={() => { void refreshRecordsAll(); }} onOpenMeal={openMeal}
         onSelectDate={(d) => dispatch({ type: 'replaceTop', route: { name: 'records', date: d } })} onLibrary={() => { void pick('library', 'records', true); }}
         onDeleteMeals={async (ids) => {
-          // 逐条走单条删除（软删除、取消任务、删照片），但并发发起：每条都要等自己的文件删除，
-          // 串行会让总耗时随选中条数线性叠加。某条失败不影响其余，失败项返回给界面保持选中可重试。
-          // 不用「一个大事务」合并，是因为那会把「部分成功」变成「全有或全无」，与界面语义冲突。
-          const settled = await Promise.allSettled(ids.map((id) => deleteMeal(deps, id)));
-          const failed: string[] = [];
-          settled.forEach((result, index) => {
-            const id = ids[index]!;
-            if (result.status === 'rejected') { failed.push(id); return; }
-            dispatch({ type: 'closeMeal', mealId: id });
-          });
+          // 逐条软删除（各自一个事务），某条失败不影响其余，失败项返回给界面保持选中可重试；
+          // 引用照片只扫一次，文件并发删除。不用「一个大事务」：那会把「部分成功」变成「全有或全无」。
+          const { deleted, failed } = await deleteMeals(deps, ids).catch(() => ({ deleted: [] as string[], failed: ids }));
+          for (const id of deleted) dispatch({ type: 'closeMeal', mealId: id });
           if (failed.length) logger.warn('meal.batch_delete_partial', { failed: failed.length, total: ids.length });
           await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]).catch(() => undefined);
           return failed;

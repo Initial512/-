@@ -5,7 +5,7 @@ import { createMealEditing } from '../src/application/mealEditing.ts';
 import { deleteMeal } from '../src/application/keyAndMaintenance.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { MealDateEditError } from '../src/domain/time/mealDateEdit.ts';
-import { MealEditDeletedError } from '../src/infrastructure/persistence/mealRepository.ts';
+import { MealEditDeletedError } from '../src/domain/meals/mealEditError.ts';
 import { addDays, formatClock } from '../src/domain/time/display.ts';
 import { computeStatisticsDate } from '../src/domain/time/statisticsDate.ts';
 import { makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
@@ -105,6 +105,6 @@ test('重拍记录读取失败：原样向调用方传播', async () => {
 });
 
 test('编辑后视图：读取失败时错误向上传播', async () => {
-  jest.spyOn(dashboardRepository, 'loadDashboard').mockRejectedValueOnce(new Error('dashboard failed'));
+  jest.spyOn(dashboardRepository, 'loadDashboardMeal').mockRejectedValueOnce(new Error('dashboard failed'));
   await expect(editing().readRecordView(mealId)).rejects.toThrow('dashboard failed');
 });

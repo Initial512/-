@@ -11,7 +11,7 @@ export function BackProvider({ registry, children }: { registry: BackRegistry; c
   return <Context.Provider value={registry}>{children}</Context.Provider>;
 }
 
-export function useBackRegistry(): BackRegistry {
+function useBackRegistry(): BackRegistry {
   const value = useContext(Context);
   if (!value) throw new Error('BackProvider is required');
   return value;

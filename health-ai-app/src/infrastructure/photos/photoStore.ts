@@ -1,5 +1,4 @@
 import { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
-export { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
 /**
  * 照片落盘：先写临时文件 → 校验 → 原子改名到正式路径，之后才允许写数据库引用（TDD §4.2）。
  * 文件系统操作抽象为 FileOps，App 内由 expo-file-system 实现，单测用 Node fs 实现。
@@ -39,7 +38,7 @@ export const THUMB_JPEG_QUALITY = 0.8;
 
 const SAFE_ID = /^[A-Za-z0-9-]{8,64}$/;
 
-export function photoRelativePath(photoId: string): string {
+function photoRelativePath(photoId: string): string {
   if (!SAFE_ID.test(photoId)) throw new Error('photoId 不合法');
   return `${PHOTO_DIR}/${photoId}.jpg`;
 }

@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { aggregateDashboard, type DashboardMeal } from '../../src/domain/dashboard/dashboard.ts';
-import { DatePickerSheet, RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
+import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
+import { DatePickerSheet } from '../../src/features/records/DatePickerSheet.tsx';
 import { MealCameraScreen, CameraPresentation, type CameraAsset, type CameraPhotoPort } from '../../src/features/meals/MealCameraScreen.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 import { mealTitle } from '../../src/features/meals/presentation.ts';

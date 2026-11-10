@@ -6,7 +6,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { aggregateDashboard, zeroNutrients } from '../../src/domain/dashboard/dashboard.ts';
 import { DietSummary } from '../../src/features/records/DietSummary.tsx';
 import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
-import { recognitionSteps } from '../../src/features/meals/MealResultScreen.tsx';
 import { Sheet, shouldDismissSheet } from '../../src/ui/moonlight/Sheet.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 import * as premium from '../../src/ui/oura/premium/index.ts';
@@ -103,12 +102,6 @@ test('饮食汇总卡供能环：线宽 9，分段之间留 3 的间隙；只有
   await view.rerender(<Providers><DietSummary data={only} hour={12} /></Providers>);
   expect(arcs()).toHaveLength(1);
   expect(Number(arcs()[0]!.props.strokeDashoffset)).toBeCloseTo(0);
-});
-
-test('识别进度只按任务状态走：排队 → 识别', () => {
-  expect(recognitionSteps('queued').map(s => s.state)).toEqual(['done', 'active', 'pending', 'pending']);
-  expect(recognitionSteps('retry_wait')[1]).toMatchObject({ state: 'active', note: '稍后重试' });
-  expect(recognitionSteps('processing').map(s => s.state)).toEqual(['done', 'done', 'active', 'pending']);
 });
 
 test('底部弹层：拖够远或甩得快才关闭', async () => {

@@ -148,11 +148,11 @@ export function ConfirmDialog({ visible, title, paragraphs, cancelLabel, confirm
   visible: boolean; title: string; paragraphs: (string | null | false | undefined)[]; cancelLabel: string; confirmLabel: string;
   onCancel: () => void; onConfirm: () => void; destructive?: boolean; busy?: boolean; input?: import('react').ReactNode; error?: string | null;
 }) {
-  const { colors, dark, reduceMotion } = useMoonlight();
+  const { colors, reduceMotion } = useMoonlight();
   const t = useTextStyles();
   return <Modal transparent visible={visible} statusBarTranslucent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => { if (!busy) onCancel(); }}>
     <View style={[s.scrim]}>
-      <View accessibilityViewIsModal style={[s.dialog, { backgroundColor: dark ? colors.surface : '#FFFFFF' }]}>
+      <View accessibilityViewIsModal style={[s.dialog, { backgroundColor: '#FFFFFF' }]}>
         <ScrollView contentContainerStyle={{ gap: 12 }}>
           <Text accessibilityRole="header" style={[t.title, { fontSize: 20, lineHeight: 28, letterSpacing: -0.3 }]}>{title}</Text>
           {paragraphs.filter((p): p is string => !!p).map((p, i) => <Text key={i} style={t.body}>{p}</Text>)}

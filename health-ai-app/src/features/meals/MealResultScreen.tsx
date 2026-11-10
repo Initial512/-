@@ -12,7 +12,7 @@ import type { DashboardMeal } from '../../domain/dashboard/dashboard.ts';
 import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
 import { summarizeRecognition, excludedEvidenceFromRow } from '../../application/recognitionResult.ts';
 import { formatClock, formatDateTime } from '../../domain/time/display.ts';
-import { periodOf, type mealPeriod } from '../records/recordsModel.ts';
+import { periodOf, type mealPeriod } from '../../domain/meals/period.ts';
 import { computeStatisticsDate, currentTzOffsetMinutes } from '../../domain/time/statisticsDate.ts';
 import { SurfaceIconButton, Surface } from '../../ui/moonlight/Surface.tsx';
 import { NumberText } from '../../ui/oura/Texture.tsx';
@@ -23,13 +23,12 @@ import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { describeMealStatus, suggestsRetake } from './mealStatus.ts';
 import { MealTypeChips, type MealType } from './MealTypeChips.tsx';
-import { DatePickerSheet } from '../records/RecordsScreen.tsx';
+import { DatePickerSheet } from '../records/DatePickerSheet.tsx';
 import { CorrectionSheet } from './CorrectionSheet.tsx';
 import { MealDateEditError } from '../../domain/time/mealDateEdit.ts';
 import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } from './presentation.ts';
 import { displayFoodName } from '../../utils/foodDisplay.ts';
-import { type ProgressStep } from '../../ui/oura/premium/index.ts';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
 export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, historicalExcluded, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, onOpenAppendJob, onChangeIntake, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail, retakePending, onResolveRetake }: {
@@ -523,20 +522,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     </Modal>
   </View>;
 }
-/**
- * 识别进度：已保存 → 排队 → 识别 → 完成。只按任务状态走，不估时间。
- * retry_wait 表示上次失败、等着重试，仍停在排队这一步。
- */
-export function recognitionSteps(jobState: string | null): ProgressStep[] {
-  const running = jobState === 'processing';
-  return [
-    { key: 'saved', label: '照片已保存', state: 'done' },
-    { key: 'queued', label: '排队等待', note: jobState === 'retry_wait' ? '稍后重试' : undefined, state: running ? 'done' : 'active' },
-    { key: 'ai', label: 'AI 识别', state: running ? 'active' : 'pending' },
-    { key: 'done', label: '完成', state: 'pending' },
-  ];
-}
-
 /** 多张照片：主图左右滑动吸附，下方圆点跟着走；点缩略图也会滑到那一张。 */
 function PhotoPager({ photos, index, onIndex, broken, onBroken, onOpen, minHeight }: {
   photos: { id: string; uri: string; available: boolean }[]; index: number; onIndex: (index: number) => void;

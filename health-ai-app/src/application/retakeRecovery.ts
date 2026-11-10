@@ -1,8 +1,9 @@
 import type { AppDeps } from './deps.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
 import { cancelMealInTransaction, canDiscardForRetake, listReferencedPhotoPaths } from '../infrastructure/persistence/mealRepository.ts';
-import { removePhotoFilesWithResult, thumbRelativePath } from '../infrastructure/photos/photoStore.ts';
-import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+import { removePhotoFilesWithResult } from '../infrastructure/photos/photoStore.ts';
+import { thumbRelativePath } from '../domain/photos/photoPaths.ts';
+import type { SqlDatabase, SqlExecutor } from '../infrastructure/persistence/sqlDatabase.ts';
 
 const TERMINAL_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -37,32 +38,51 @@ export async function keepRetakeRecords(deps: AppDeps, operationId: string): Pro
   return result;
 }
 
+type RetakeTarget = {
+  operation: { old_meal_id: string; new_meal_id: string; photo_id: string; job_id: string };
+  replacement: { relative_path: string; byte_size: number; sha256: string } | null;
+};
+async function readRetakeTarget(db: SqlExecutor, operationId: string): Promise<RetakeTarget | null> {
+  const operation = await db.getFirstAsync<RetakeTarget['operation']>(
+    "SELECT old_meal_id, new_meal_id, photo_id, job_id FROM retake_operations WHERE operation_id=? AND status='pending'", [operationId],
+  );
+  if (!operation) return null;
+  const replacement = await db.getFirstAsync<NonNullable<RetakeTarget['replacement']>>(
+    `SELECT p.relative_path, p.byte_size, p.sha256 FROM meals m
+     JOIN meal_photos p ON p.meal_id=m.id
+     JOIN ai_jobs j ON j.meal_id=m.id AND j.photo_id=p.id
+     WHERE m.id=? AND m.client_op_id=? AND m.deleted_at IS NULL AND p.id=? AND j.id=? AND p.status='local_saved'`,
+    [operation.new_meal_id, operationId, operation.photo_id, operation.job_id],
+  );
+  return { operation, replacement };
+}
+async function replacementFilesComplete(deps: AppDeps, r: NonNullable<RetakeTarget['replacement']>): Promise<boolean> {
+  const thumb = thumbRelativePath(r.relative_path);
+  return await deps.files.exists(r.relative_path) && await deps.files.exists(thumb)
+    && await deps.files.size(r.relative_path) === r.byte_size && await deps.files.size(thumb) > 0
+    && await deps.files.sha256(r.relative_path) === r.sha256;
+}
+
 export async function finishRetake(deps: AppDeps, operationId: string): Promise<void> {
   const now = deps.now();
   let paths: string[] = [];
   try {
+    // 文件校验（exists / size / sha256）放在写事务之前：它们是原生 IO，放进 BEGIN IMMEDIATE 会挡住所有本地读写。
+    // 照片落盘后同一路径不再改写，事务内只需重读记录、确认与校验时是同一份文件。
+    const checked = await readRetakeTarget(deps.db, operationId);
+    if (!checked) return;
+    const filesOk = checked.replacement ? await replacementFilesComplete(deps, checked.replacement) : false;
     await deps.db.transaction(async tx => {
-      const operation = await tx.getFirstAsync<{old_meal_id: string; new_meal_id: string; photo_id: string; job_id: string}>(
-        "SELECT old_meal_id, new_meal_id, photo_id, job_id FROM retake_operations WHERE operation_id=? AND status='pending'", [operationId],
-      );
-      if (!operation) return;
-      const replacement = await tx.getFirstAsync<{relative_path: string; byte_size: number; sha256: string}>(
-        `SELECT p.relative_path, p.byte_size, p.sha256 FROM meals m
-         JOIN meal_photos p ON p.meal_id=m.id
-         JOIN ai_jobs j ON j.meal_id=m.id AND j.photo_id=p.id
-         WHERE m.id=? AND m.client_op_id=? AND m.deleted_at IS NULL AND p.id=? AND j.id=? AND p.status='local_saved'`,
-        [operation.new_meal_id, operationId, operation.photo_id, operation.job_id],
-      );
+      const current = await readRetakeTarget(tx, operationId);
+      if (!current) return;
+      const { operation, replacement } = current;
       let status = 'completed';
       let error: string | null = null;
       if (!replacement) {
         status = 'failed';
         error = 'replacement_records_missing';
-      } else if (!await deps.files.exists(replacement.relative_path)
-        || !await deps.files.exists(thumbRelativePath(replacement.relative_path))
-        || await deps.files.size(replacement.relative_path) !== replacement.byte_size
-        || await deps.files.size(thumbRelativePath(replacement.relative_path)) <= 0
-        || await deps.files.sha256(replacement.relative_path) !== replacement.sha256) {
+      } else if (!filesOk || replacement.relative_path !== checked.replacement?.relative_path
+        || replacement.byte_size !== checked.replacement.byte_size || replacement.sha256 !== checked.replacement.sha256) {
         status = 'pending';
         error = 'replacement_files_incomplete';
       } else {

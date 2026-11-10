@@ -42,7 +42,7 @@ test('正常读取：主记录、当日餐食与照片来自真实 SQLite', asyn
 
 test('主记录读取失败直接抛出，不执行附加读取', async () => {
   jest.spyOn(mealRepository, 'findMealRecord').mockRejectedValueOnce(new Error('record failed'));
-  const dashboard = jest.spyOn(dashboardRepository, 'loadDashboard');
+  const dashboard = jest.spyOn(dashboardRepository, 'loadDashboardMeal');
   await expect(makeReader().read(mealId)).rejects.toThrow('record failed');
   expect(dashboard).not.toHaveBeenCalled();
 });
@@ -92,7 +92,7 @@ test('替换任务读取失败：replacement 回退为 null，不中断详情', 
 });
 
 test('看板读取失败：只丢 meal，主记录与照片保留并标记降级', async () => {
-  jest.spyOn(dashboardRepository, 'loadDashboard').mockRejectedValueOnce(new Error('dashboard failed'));
+  jest.spyOn(dashboardRepository, 'loadDashboardMeal').mockRejectedValueOnce(new Error('dashboard failed'));
   const view = await makeReader().read(mealId);
   expect(view.meal).toBeNull();
   expect(view.record?.meal_id).toBe(mealId);

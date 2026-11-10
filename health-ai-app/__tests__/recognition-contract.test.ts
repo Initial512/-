@@ -115,3 +115,10 @@ test('F-10 finish_reason=length is a clear failure and never uses partial JSON',
     assert.equal((await env.deps.db.getFirstAsync<{ n: number }>("SELECT COUNT(*) n FROM food_items WHERE status='active'"))?.n, 0);
   } finally { env.cleanup(); }
 });
+
+test('排除项校验失败时，错误路径指向 excluded_items 而不是 food_items', () => {
+  const bad = { ...excluded(), display_name: 42 };
+  const result = validateFoodRecognition({ ...base(), excluded_items: [excluded(), bad] });
+  assert.equal(result.ok, false);
+  assert.match((result as { reason: string }).reason, /^\$\.excluded_items\[1\]\.display_name/);
+});

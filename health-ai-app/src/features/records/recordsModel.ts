@@ -34,5 +34,3 @@ export function pendingRows(rows: RecordRow[]): RecordRow[] {
   return rows.filter((r) => !r.status.counted);
 }
 
-/** 餐次划分已下沉到 domain/meals/period.ts；这里转出，界面层的导入不变。 */
-export { mealPeriod, periodOf } from '../../domain/meals/period.ts';

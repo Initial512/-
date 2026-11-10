@@ -13,7 +13,7 @@ export interface ClassifiedError {
   message: string;
 }
 
-export function classifyHttpStatus(status: number): ErrorClass {
+function classifyHttpStatus(status: number): ErrorClass {
   if (status === 401 || status === 403) return 'auth';
   if (status === 402) return 'insufficient_balance';
   if (status === 413) return 'payload_too_large';

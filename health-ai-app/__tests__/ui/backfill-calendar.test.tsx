@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Dimensions, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { DatePickerSheet } from '../../src/features/records/RecordsScreen.tsx';
+import { DatePickerSheet } from '../../src/features/records/DatePickerSheet.tsx';
 import { earliestUseDate } from '../../src/features/records/albumBackfill.ts';
 import { computeStatisticsDate } from '../../src/domain/time/statisticsDate.ts';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';

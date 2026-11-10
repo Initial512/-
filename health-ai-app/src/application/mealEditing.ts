@@ -5,7 +5,7 @@ import type { IntakePortion } from '../domain/meals/intakePortion.ts';
  */
 import type { MealDateEditInput } from '../domain/time/mealDateEdit.ts';
 import type { DashboardMeal } from '../domain/dashboard/dashboard.ts';
-import { loadDashboard } from '../infrastructure/persistence/dashboardRepository.ts';
+import { loadDashboardMeal } from '../infrastructure/persistence/dashboardRepository.ts';
 import { canDiscardForRetake as canDiscardForRetakeQuery, findMealRecord, setFoodIntake, setMealType, updateMealDate, type MealListRow } from '../infrastructure/persistence/mealRepository.ts';
 import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 
@@ -43,8 +43,7 @@ export function createMealEditing(deps: MealEditingDeps): MealEditing {
     canDiscardForRetake: (mealId) => canDiscardForRetakeQuery(deps.db, mealId),
     async readRecordView(mealId) {
       const record = await readRecord(mealId);
-      const data = record ? await loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), record.statistics_date) : null;
-      return { record, meal: data?.meals.find((meal) => meal.id === mealId) ?? null };
+      return { record, meal: record ? await loadDashboardMeal(deps.db, record.statistics_date, mealId) : null };
     },
   };
 }

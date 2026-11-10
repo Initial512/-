@@ -4,7 +4,7 @@ import { StyleSheet } from 'react-native';
 import type { ComponentProps } from 'react';
 import * as mealRepository from '../../src/infrastructure/persistence/mealRepository.ts';
 import * as jobRunner from '../../src/application/jobRunner.ts';
-import { MealEditDeletedError } from '../../src/infrastructure/persistence/mealRepository.ts';
+import { MealEditDeletedError } from '../../src/domain/meals/mealEditError.ts';
 import { MealDateEditError } from '../../src/domain/time/mealDateEdit.ts';
 import type { MealListRow } from '../../src/infrastructure/persistence/mealRepository.ts';
 import { SafeAreaProvider } from 'react-native-safe-area-context';

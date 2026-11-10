@@ -14,7 +14,7 @@ import { runPendingJobs } from '../../src/application/jobRunner.ts';
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
 import { makeEnv, TEST_KEY, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
 import { backfillCapturedAt } from '../../src/features/records/albumBackfill.ts';
-import { periodOf } from '../../src/features/records/recordsModel.ts';
+import { periodOf } from '../../src/domain/meals/period.ts';
 import { formatClock } from '../../src/domain/time/display.ts';
 import { loadDashboard } from '../../src/infrastructure/persistence/dashboardRepository.ts';
 

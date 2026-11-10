@@ -5,7 +5,8 @@ import { deleteMeal, deferredStartupMaintenance } from '../src/application/keyAn
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { getLogEntries } from '../src/infrastructure/logging/logger.ts';
 import { purgeDeletedMealRemnants } from '../src/infrastructure/persistence/retention.ts';
-import { removePhotoFile, thumbRelativePath } from '../src/infrastructure/photos/photoStore.ts';
+import { removePhotoFile } from '../src/infrastructure/photos/photoStore.ts';
+import { thumbRelativePath } from '../src/domain/photos/photoPaths.ts';
 import { makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 type Env = Awaited<ReturnType<typeof makeEnv>>;

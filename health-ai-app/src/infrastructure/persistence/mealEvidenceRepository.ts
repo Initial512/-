@@ -2,6 +2,8 @@ import { excludedItemsFromJson, visibleExcludedEvidence } from '../../domain/rec
 import type { ExcludedFood } from '../../domain/recognition/foodRecognition.ts';
 import { officialPhoto } from './jobFilters.ts';
 import type { SqlDatabase } from './sqlDatabase.ts';
+import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
+import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
 
 /** Selected result per photo, so a newer accepted result supersedes older evidence from that photo. */
 export async function loadHistoricalExcludedEvidence(db: SqlDatabase, mealId: string): Promise<ExcludedFood[]> {
@@ -16,10 +18,10 @@ export async function loadHistoricalExcludedEvidence(db: SqlDatabase, mealId: st
   for (const row of rows) {
     let raw: Record<string, unknown>;
     try { raw = JSON.parse(row.result_json) as Record<string, unknown>; } catch { continue; }
-    if (row.idempotency_key.startsWith('append_photo:v1:')) {
+    if (row.idempotency_key.startsWith(APPEND_PREFIX)) {
       const review = raw.append_review as { status?: unknown } | undefined;
       if (!review || review.status !== 'accepted') continue;
-    } else if (row.idempotency_key.startsWith('replace_photo:v1:')) {
+    } else if (row.idempotency_key.startsWith(REPLACE_PREFIX)) {
       const review = raw.replace_review as { status?: unknown } | undefined;
       if (!review || review.status !== 'accepted') continue;
     }

@@ -82,7 +82,8 @@ test('meal bars use the same local clock boundaries as diet groups, including of
 });
 
 test('periodOf, record rows and mealCalories prefer valid mealType and fall back for legacy values', async () => {
-  const { periodOf, buildRecordRows } = await import('../src/features/records/recordsModel.ts');
+  const { buildRecordRows } = await import('../src/features/records/recordsModel.ts');
+  const { periodOf } = await import('../src/domain/meals/period.ts');
   for (const slot of ['早餐', '午餐', '晚餐', '加餐']) assert.equal(periodOf(slot, '12:00'), slot);
   for (const slot of [null, undefined, '', 'legacy']) assert.equal(periodOf(slot, '08:00'), '早餐');
   const meals = [meal(8, { mealType: '晚餐' }), meal(12, { mealType: 'legacy' })];

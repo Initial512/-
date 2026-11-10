@@ -7,7 +7,8 @@ import { activeResultJson } from './sqlFragments.ts';
 import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
 
-export { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
+import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
+import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
 export type AppendReview = { status: 'pending' | 'accepted' | 'discarded'; baseRevision: number; selectedIndices?: number[] };
 export function appendReview(json: string | null): AppendReview | null {
   try { return json ? JSON.parse(json).append_review ?? null : null; } catch { return null; }
@@ -18,10 +19,10 @@ export async function assertMealCanChangePhotos(tx: Pick<SqlDatabase, 'getFirstA
   if (await tx.getFirstAsync(`SELECT id FROM ai_jobs j WHERE j.meal_id=? AND j.state IN ('queued','processing','retry_wait') AND NOT ${retiredReplaceJob('j')} LIMIT 1`, [mealId])) {
     throw new Error('这一餐正在识别，完成后再添加照片或修改说明');
   }
-  if (await tx.getFirstAsync(`SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE 'replace_photo:v1:%'
+  if (await tx.getFirstAsync(`SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE '${REPLACE_PREFIX}%'
     AND json_extract(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.replace_review.mode')='correction'
     AND json_extract(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.replace_review.status')='pending' LIMIT 1`, [mealId])) throw new Error('请先确认或放弃待确认局部纠正，再添加照片或修改说明');
-  if (await tx.getFirstAsync(`SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE 'append_photo:v1:%'
+  if (await tx.getFirstAsync(`SELECT id FROM ai_jobs WHERE meal_id=? AND idempotency_key LIKE '${APPEND_PREFIX}%'
     AND state='completed' AND json_extract(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.append_review.status')='pending' LIMIT 1`, [mealId])) {
     throw new Error('请先确认或放弃待确认新增食物，再添加照片或修改说明');
   }
@@ -32,7 +33,7 @@ export async function listMealPhotos(db: SqlDatabase, mealId: string): Promise<M
 }
 export async function pendingAppend(db: SqlDatabase, mealId: string) {
   const row = await db.getFirstAsync<{ id: string; result_json: string }>(`SELECT id,result_json FROM ai_jobs WHERE meal_id=?
-    AND idempotency_key LIKE 'append_photo:v1:%' AND state='completed'
+    AND idempotency_key LIKE '${APPEND_PREFIX}%' AND state='completed'
     AND json_extract(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.append_review.status')='pending' LIMIT 1`, [mealId]);
   if (!row) return null;
   const parsed = parseFoodRecognition(row.result_json);
@@ -54,7 +55,7 @@ export async function acceptPendingAppend(db: SqlDatabase, mealId: string, now: 
 /** 启动时把所有餐食里还在等勾选的新增食物都并入；单条失败不影响其他。返回并入条数。 */
 export async function acceptAllPendingAppends(db: SqlDatabase, now: number): Promise<number> {
   const rows = await db.getAllAsync<{ meal_id: string }>(`SELECT DISTINCT j.meal_id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id
-    WHERE m.deleted_at IS NULL AND j.idempotency_key LIKE 'append_photo:v1:%' AND j.state='completed'
+    WHERE m.deleted_at IS NULL AND j.idempotency_key LIKE '${APPEND_PREFIX}%' AND j.state='completed'
     AND json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json ELSE '{}' END,'$.append_review.status')='pending'`);
   let merged = 0;
   for (const { meal_id } of rows) if (await acceptPendingAppend(db, meal_id, now).catch(() => false)) merged += 1;
@@ -69,7 +70,7 @@ export async function resolveAppend(db: SqlDatabase, mealId: string, jobId: stri
 
 export async function applyAppend(tx: SqlExecutor, mealId: string, jobId: string, selected: number[], now: number): Promise<void> {
     const row = await tx.getFirstAsync<{ result_json: string; revision: number; prompt_version: string }>(`SELECT j.result_json,m.revision,j.prompt_version FROM ai_jobs j JOIN meals m ON m.id=j.meal_id
-      WHERE j.id=? AND j.meal_id=? AND m.deleted_at IS NULL AND j.state='completed' AND j.idempotency_key LIKE 'append_photo:v1:%'`, [jobId, mealId]);
+      WHERE j.id=? AND j.meal_id=? AND m.deleted_at IS NULL AND j.state='completed' AND j.idempotency_key LIKE '${APPEND_PREFIX}%'`, [jobId, mealId]);
     const review = appendReview(row?.result_json ?? null);
     if (!row || review?.status !== 'pending') throw new Error('待确认结果已变化，请刷新');
     const parsed = parseFoodRecognition(row.result_json);

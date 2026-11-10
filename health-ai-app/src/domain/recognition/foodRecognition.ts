@@ -190,7 +190,8 @@ export function validateFoodRecognition(raw: unknown, options: ValidateFoodRecog
     const excluded = o.excluded_items === undefined ? [] : o.excluded_items;
     if (!Array.isArray(excluded) || o.food_items.length + excluded.length > MAX_RECOGNITION_ITEMS) fail('$.excluded_items', '排除项无效或总项数过多');
     for (const [i, rawItem] of [...o.food_items, ...excluded].entries()) {
-      const path = `$.food_items[${i}]`;
+      // 合并遍历两组；错误路径要指回各自的数组，排除项从 0 重新编号。
+      const path = i < o.food_items.length ? `$.food_items[${i}]` : `$.excluded_items[${i - o.food_items.length}]`;
       const candidate = rawItem as Partial<FoodItemCandidate> | null;
       const portion = candidate?.portion === undefined ? undefined : portionEvidence(candidate.portion, `${path}.portion`);
       if (portion && portion.scope !== 'meal' && portion.scope !== 'whole_dish') {

@@ -2,7 +2,8 @@ import { withLocalActivity } from '../infrastructure/maintenanceLock.ts';
 import type { AppDeps } from './deps.ts';
 import type { SubmitPhotoInput } from './submitPhoto.ts';
 import { persistPhoto, removePhotoFiles } from '../infrastructure/photos/photoStore.ts';
-import { APPEND_PREFIX, assertMealCanChangePhotos } from '../infrastructure/persistence/appendPhotoRepository.ts';
+import { assertMealCanChangePhotos } from '../infrastructure/persistence/appendPhotoRepository.ts';
+import { APPEND_PREFIX } from '../domain/meals/appendOperation.ts';
 import { officialPhoto } from '../infrastructure/persistence/jobFilters.ts';
 import { PROMPT_VERSION } from '../infrastructure/deepseek/config.ts';
 

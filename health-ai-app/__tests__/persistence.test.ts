@@ -4,11 +4,11 @@ import { describe, test } from 'node:test';
 
 import { MIGRATIONS, migrate } from '../src/infrastructure/persistence/migrations.ts';
 import { syncMealStatusFromJobs } from '../src/infrastructure/persistence/mealStatusSync.ts';
+import { MealEditDeletedError } from '../src/domain/meals/mealEditError.ts';
 import {
   claimNextJob,
   setMealType,
   updateMealDate,
-  MealEditDeletedError,
   findMealRecord,
   listActiveMeals,
   authorizeJobs,

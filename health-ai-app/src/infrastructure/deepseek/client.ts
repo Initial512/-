@@ -55,7 +55,7 @@ function num(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
-export function parseUsage(raw: unknown): TokenUsage | null {
+function parseUsage(raw: unknown): TokenUsage | null {
   if (!raw || typeof raw !== 'object') return null;
   const u = raw as Record<string, unknown>;
   return {

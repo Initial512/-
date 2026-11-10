@@ -64,5 +64,5 @@ test('App detail editing callbacks are local-only, refresh in place, and never a
   assert.match(editing, /updateMealDate\(deps\.db/);
   assert.match(editing, /setMealType\(deps\.db/);
   assert.match(editing, /findMealRecord\(deps\.db/);
-  assert.match(editing, /loadDashboard\(deps\.db/);
+  assert.match(editing, /loadDashboardMeal\(deps\.db/);
 });

@@ -6,7 +6,7 @@ import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { jsonObject, objectField } from '../../domain/meals/foodAttribution.ts';
-import { REPLACE_PREFIX, replaceReview, validReplaceTarget, discardReplacement, applyReplacement } from './replacePhotoRepository.ts';
+import { replaceReview, validReplaceTarget, discardReplacement, applyReplacement } from './replacePhotoRepository.ts';
 import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 import { syncMealStatusFromJobs } from './mealStatusSync.ts';
 import { activeResultJson, snapshotFoodsJson } from './sqlFragments.ts';
@@ -21,10 +21,11 @@ import { isSingleRequestTestMode } from '../../config/featureFlags.ts';
 import { computeMealDateEdit, type MealDateEditInput } from '../../domain/time/mealDateEdit.ts';
 import { formatClock } from '../../domain/time/display.ts';
 import { periodOf } from '../../domain/meals/period.ts';
-import { APPEND_PREFIX, applyAppend, assertMealCanChangePhotos } from './appendPhotoRepository.ts';
+import { applyAppend, assertMealCanChangePhotos } from './appendPhotoRepository.ts';
+import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
 import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
+import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
 
-export { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 
 /** 追加 / 纠正任务的本次说明存在 result_json.task_description 里。 */
 function taskDescriptionOf(json: string | null): string | null {
@@ -916,7 +917,7 @@ export async function setPhotoTaskDescription(db: SqlDatabase, jobId: string, de
   assertEditingAvailable();
   if (description.trim().length > 1000) throw new Error('本次说明最多 1000 个字符');
   await db.transaction(async tx => {
-    const job = await tx.getFirstAsync<{ result_json: string | null }>(`SELECT result_json FROM ai_jobs WHERE id=? AND state IN ('queued','retry_wait','failed_final') AND idempotency_key LIKE 'append_photo:v1:%'`, [jobId]);
+    const job = await tx.getFirstAsync<{ result_json: string | null }>(`SELECT result_json FROM ai_jobs WHERE id=? AND state IN ('queued','retry_wait','failed_final') AND idempotency_key LIKE '${APPEND_PREFIX}%'`, [jobId]);
     if (!job) throw new Error('任务已变化，请刷新');
     await tx.runAsync('UPDATE ai_jobs SET result_json=?,updated_at=? WHERE id=?', [JSON.stringify({ ...jsonObject(job.result_json), task_description: description.trim() || null }), now, jobId]);
   });

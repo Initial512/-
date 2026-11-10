@@ -5,7 +5,7 @@ import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
 import { MealResultScreen } from '../../src/features/meals/MealResultScreen.tsx';
 import { createAppDeps } from '../../src/bootstrap/composition.ts';
-import { deleteMeal } from '../../src/application/keyAndMaintenance.ts';
+import { deleteMeals } from '../../src/application/keyAndMaintenance.ts';
 import { loadLocalSnapshot } from '../../src/application/homeSnapshot.ts';
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
 import { makeEnv, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
@@ -18,7 +18,7 @@ jest.mock('../../src/bootstrap/composition.ts', () => ({ createAppDeps: jest.fn(
 jest.mock('../../src/application/jobRunner.ts', () => ({ isQueueRunActive: () => false, runPendingJobs: jest.fn(async () => ({ processed: 0 })) }));
 jest.mock('../../src/application/keyAndMaintenance.ts', () => {
   const actual = jest.requireActual<typeof import('../../src/application/keyAndMaintenance.ts')>('../../src/application/keyAndMaintenance.ts');
-  return { ...actual, deleteMeal: jest.fn(actual.deleteMeal) };
+  return { ...actual, deleteMeals: jest.fn(actual.deleteMeals) };
 });
 jest.mock('../../src/application/homeSnapshot.ts', () => {
   const actual = jest.requireActual<typeof import('../../src/application/homeSnapshot.ts')>('../../src/application/homeSnapshot.ts');
@@ -31,7 +31,7 @@ jest.mock('../../src/features/dashboard/MoonlightHome.tsx', () => ({ MoonlightHo
 jest.mock('../../src/features/meals/MealResultScreen.tsx', () => ({ MealResultScreen: jest.fn(() => null) }));
 jest.mock('../../src/features/meals/MealCameraScreen.tsx', () => ({ MealCameraScreen: jest.fn(() => null) }));
 
-const realDelete = jest.requireActual<typeof import('../../src/application/keyAndMaintenance.ts')>('../../src/application/keyAndMaintenance.ts').deleteMeal;
+const realDelete = jest.requireActual<typeof import('../../src/application/keyAndMaintenance.ts')>('../../src/application/keyAndMaintenance.ts').deleteMeals;
 let env: TestEnv;
 let ids: string[];
 const home = () => jest.mocked(MoonlightHome).mock.calls.at(-1)![0];
@@ -42,7 +42,7 @@ const listIds = () => records().data?.meals.map(m => m.id) ?? null;
 
 beforeEach(async () => {
   env = await makeEnv();
-  jest.mocked(deleteMeal).mockImplementation(realDelete);
+  jest.mocked(deleteMeals).mockImplementation(realDelete);
   const photo = await writeFakePhoto(env.srcDir, 'synthetic-batch.jpg');
   ids = [];
   for (const op of ['a', 'b', 'c']) {
@@ -64,7 +64,7 @@ const photoPaths = (mealId: string) => env.deps.db.getAllAsync<{ relative_path: 
 const mealRow = (mealId: string) => env.deps.db.getFirstAsync<{ deleted_at: number | null; status: string }>('SELECT deleted_at, status FROM meals WHERE id=?', [mealId]);
 const jobStates = (mealId: string) => env.deps.db.getAllAsync<{ state: string }>('SELECT state FROM ai_jobs WHERE meal_id=?', [mealId]);
 
-test('confirmed batch delete soft-deletes each selected meal via deleteMeal and refreshes home, list and calendars', async () => {
+test('confirmed batch delete soft-deletes each selected meal in one deleteMeals call and refreshes home, list and calendars', async () => {
   const [a, b, c] = ids as [string, string, string];
   const pathsA = await photoPaths(a); const pathsB = await photoPaths(b); const pathsC = await photoPaths(c);
   expect(await env.deps.files.exists(pathsA[0]!.relative_path)).toBe(true);
@@ -78,7 +78,7 @@ test('confirmed batch delete soft-deletes each selected meal via deleteMeal and 
   // The batch path itself re-reads the home snapshot (home stats + home calendar dates).
   expect(jest.mocked(loadLocalSnapshot).mock.calls.length).toBeGreaterThan(snapshotsBefore);
   expect(failed).toEqual([]);
-  expect(jest.mocked(deleteMeal).mock.calls.map(call => call[1])).toEqual([a, b]);
+  expect(jest.mocked(deleteMeals).mock.calls.map(call => call[1])).toEqual([[a, b]]);
 
   for (const id of [a, b]) {
     expect((await mealRow(id))?.deleted_at).not.toBeNull();
@@ -106,7 +106,8 @@ test('confirmed batch delete soft-deletes each selected meal via deleteMeal and 
 
 test('one failing meal does not stop the rest and is reported back for retry', async () => {
   const [a, b, c] = ids as [string, string, string];
-  jest.mocked(deleteMeal).mockImplementation(async (deps, id) => { if (id === b) throw new Error('synthetic disk error'); return realDelete(deps, id); });
+  // 只让 b 的软删除事务失败：其余照常提交，b 原样保留并报告回界面。
+  await env.deps.db.execAsync(`CREATE TRIGGER fail_one_delete BEFORE UPDATE OF deleted_at ON meals WHEN NEW.id='${b}' BEGIN SELECT RAISE(ABORT,'synthetic disk error'); END`);
   await openRecords();
   let failed: string[] = [];
   await act(async () => { failed = await records().onDeleteMeals!([a, b, c]); });

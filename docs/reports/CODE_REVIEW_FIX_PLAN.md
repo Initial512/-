@@ -27,6 +27,36 @@
 
 需真机验收：保存即识别（有 Key / 无 Key / 保存失败重试）、断网恢复与回前台补跑、进程被杀后恢复、一次授权只发一次请求。
 
+## 处理状态（P2 小项）
+
+范围：本轮只做 P2 小项。拆分 `MealResultScreen` / `mealRepository`、`claimNextJob` 改 options 对象、统一 moonlight / oura 色板另行立项。
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| premium 死组件、`recognitionSteps`、`PLAN_FOOTER` | 已删 | `MacroRings` / `TrendSparkline` / `StepProgress` / `premium/EmptyState` 无页面引用；生产包约小 15 KB |
+| `mealAppend` 测试专用方法 | 已移 | 三个逐次授权方法移到 `__tests__/helpers/legacyMealAppend.ts`，生产对象只剩 `resolvePendingAppend` |
+| `theme.tsx` 暗色分支 | 已删 | 去掉 `palettes` 与恒为 false 的 `dark`；`ConfirmDialog` 唯一消费方改为固定白底（与原实际效果相同） |
+| 再导出层 | 已删 | `periodOf`/`mealPeriod`、`thumbRelativePath`、`MealEditDeletedError`、`APPEND_PREFIX` 的中转导出；调用方直接从 domain 导入 |
+| 只在本文件用的导出 | 已收窄 | 8 个符号去掉 `export` |
+| `DatePickerSheet` | 已移 | 独立为 `features/records/DatePickerSheet.tsx`，首页日历 / 相册补记不再拉入记录页整模块 |
+| 前缀字面量 | 已修 | 新增 `domain/meals/replaceOperation.ts`；仓储层改用常量；`job-key-prefixes.test.ts` 防止回退 |
+| 排除项错误路径 | 已修 | 报错改指 `$.excluded_items[i]`，补测试 |
+| `navRef` 同步 | 已修 | 改 `useLayoutEffect` |
+| `operations` 只增不减 | 已修 | 任务结束即删除该 jobId（界面只判断是否 `running`） |
+| `MealCameraScreen` `mounted` 声明顺序 | 已修 | 声明移到 `openLibrary` 之前 |
+| 批量删除重复扫描 | 已修 | 新增 `deleteMeals`：逐条软删除、引用照片只扫一次；部分失败语义不变 |
+| 详情页读整天看板 | 已修 | 新增 `loadDashboardMeal` 只读这一餐（与整天看板中的同一餐等价，有测试）；修正"并发读"注释 |
+| 重拍恢复事务内文件 IO | 已修 | 文件校验移到写事务前，事务内重读并核对是同一份文件。行为变化：恢复校验文件期间用户点「两条都保留」会先提交并生效（仍是"先提交者胜"） |
+| metro 替换防护 | 已加 | `npm run audit` 新增：替换桩存在、metro 确实路由、生产保留模块从源文件导入的名字桩都导出 |
+| 基准测试 | 已加 | `perf-baseline.test.ts`：400 餐（全部识别完成）`listActiveMeals(50)` < 50 ms、删 10 餐 < 200 ms；本机实测中位数约 1 ms / 3–4 ms，只拦数量级回退 |
+| 事务重入死锁 | 改为文档 | 单连接串行队列无法在运行时区分误用与正常排队；在 `transaction` 的 JSDoc 写明约束 |
+| `Sheet` PanResponder 重建 | 不改 | 用 ref 规避会触发 React `react-hooks/refs` lint 错误；重建成本极低 |
+| `RecordsScreen` 渲染期重置多选 | 不改 | 这是 React 推荐的"渲染期按 props 调整 state"；改 `key={date}` 会重挂载整页、丢滚动位置 |
+| `mealStatus` 的 `needs_confirmation` | 保留 | `meals.status` 确实进不来，但 3 个测试锁定其"不计入"的防御行为 |
+| `mealRepository.ts:184` 注释与代码不符 | 误报 | 两支不同：追加 / 替换只用任务说明，其余回退到 `user_description` |
+| base64 多份字符串 | 仅评估 | 属请求构造路径（§4），本轮不改 |
+| `setPhotoTaskDescription` | 记录 | 移走测试专用方法后，生产代码已无调用方，仅测试夹具使用；随 `mealRepository` 拆分一并处理 |
+
 ---
 
 ## P0：先决策，再修

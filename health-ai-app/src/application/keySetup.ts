@@ -69,7 +69,7 @@ export async function prepareRetest(deps: AppDeps): Promise<{ pending: number; h
 }
 
 /** 用内置测试图发一次真实视觉请求（会产生费用）。离线时不发请求。 */
-export async function testDeepSeekKey(deps: AppDeps, apiKey: string, signal?: AbortSignal): Promise<KeyTestResult> {
+async function testDeepSeekKey(deps: AppDeps, apiKey: string, signal?: AbortSignal): Promise<KeyTestResult> {
   if (signal?.aborted) return { ok: false, errorClass: 'cancelled' };
   if (!(await deps.isOnline())) return { ok: false, errorClass: 'network' };
   logger.info('key.test_request');

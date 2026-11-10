@@ -137,12 +137,79 @@ export function auditArchitecture(root: string): string[] {
   return violations;
 }
 
+/** 导出的值与类型名；`export default` 记为 default。 */
+function exportedNames(file: string): Set<string> {
+  const source = ts.createSourceFile(file, ts.sys.readFile(file) ?? '', ts.ScriptTarget.Latest, true);
+  const names = new Set<string>();
+  for (const statement of source.statements) {
+    const modifiers = ts.canHaveModifiers(statement) ? ts.getModifiers(statement) ?? [] : [];
+    const exported = modifiers.some(m => m.kind === ts.SyntaxKind.ExportKeyword);
+    const isDefault = modifiers.some(m => m.kind === ts.SyntaxKind.DefaultKeyword);
+    if (ts.isExportAssignment(statement)) names.add('default');
+    else if (ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+      for (const element of statement.exportClause.elements) names.add(element.name.text);
+    } else if (exported && isDefault) names.add('default');
+    else if (exported && ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) if (ts.isIdentifier(declaration.name)) names.add(declaration.name.text);
+    } else if (exported && (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement) || ts.isInterfaceDeclaration(statement)
+      || ts.isTypeAliasDeclaration(statement) || ts.isEnumDeclaration(statement)) && statement.name) names.add(statement.name.text);
+  }
+  return names;
+}
+
+/** 生产包里仍保留的 src 模块从 target 导入的名字；`import * as` 记为 '*'。 */
+function namesImportedFrom(root: string, target: string): Set<string> {
+  const wanted = new Set<string>();
+  const replaced = new Set(Object.keys(productionReplacements).map(file => resolve(root, file)));
+  for (const file of ts.sys.readDirectory(resolve(root, 'src'), ['.ts', '.tsx'])) {
+    if (replaced.has(resolve(file))) continue;
+    const ast = ts.createSourceFile(file, ts.sys.readFile(file) ?? '', ts.ScriptTarget.Latest, true);
+    for (const statement of ast.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || statement.importClause?.isTypeOnly) continue;
+      const specifier = statement.moduleSpecifier.text;
+      if (!specifier.startsWith('.') || resolve(dirname(file), specifier) !== target) continue;
+      const clause = statement.importClause;
+      if (!clause) continue;
+      if (clause.name) wanted.add('default');
+      const bindings = clause.namedBindings;
+      if (bindings && ts.isNamespaceImport(bindings)) wanted.add('*');
+      else if (bindings) for (const element of bindings.elements) if (!element.isTypeOnly) wanted.add((element.propertyName ?? element.name).text);
+    }
+  }
+  return wanted;
+}
+
+/**
+ * Metro 按文件名把开发 / 测试模块换成生产桩（metro.config.js）。静态 import 分析会把桩判为孤儿，
+ * 所以单独核对：每对源与替换文件都存在，metro.config.js 确实引用了替换文件，
+ * 且生产包里仍保留的模块从源文件导入的每个名字，替换文件都有导出。
+ * 缺了 productionTransportGate.ts 这类桩，生产包就会回落到真实实现或拿到 undefined。
+ */
+export function auditProductionReplacements(root: string): string[] {
+  const problems: string[] = [];
+  const metro = ts.sys.readFile(resolve(root, 'metro.config.js')) ?? '';
+  for (const [source, replacement] of Object.entries(productionReplacements)) {
+    const sourceFile = resolve(root, source);
+    const replacementFile = resolve(root, replacement);
+    if (!ts.sys.fileExists(sourceFile)) { problems.push(`${source}: production replacement source is missing`); continue; }
+    if (!ts.sys.fileExists(replacementFile)) { problems.push(`${replacement}: production replacement for ${source} is missing`); continue; }
+    if (!metro.includes(`'${replacement}'`)) problems.push(`metro.config.js: does not route ${source} to ${replacement}`);
+    const provided = exportedNames(replacementFile);
+    const wanted = namesImportedFrom(root, sourceFile);
+    const missing = wanted.has('*') ? [...exportedNames(sourceFile)].filter(name => !provided.has(name))
+      : [...wanted].filter(name => !provided.has(name));
+    if (missing.length) problems.push(`${replacement}: missing exports imported from ${source}: ${missing.join(', ')}`);
+  }
+  return problems;
+}
+
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const violations = auditArchitecture(fileURLToPath(new URL('..', import.meta.url)));
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const violations = [...auditArchitecture(root), ...auditProductionReplacements(root)];
   if (violations.length) {
     process.stderr.write(violations.join('\n') + '\n');
     process.exitCode = 1;
   } else {
-    process.stdout.write('Architecture audit passed (Features and Persistence boundaries)\n');
+    process.stdout.write('Architecture audit passed (Features and Persistence boundaries, production replacements)\n');
   }
 }

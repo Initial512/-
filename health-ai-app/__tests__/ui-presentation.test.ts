@@ -80,7 +80,7 @@ test('UI errors use safe recovery copy rather than raw remote messages', () => {
 });
 
 test('饮食展示按本地记录时间分组，不依赖已存的 mealType', async () => {
-  const { mealPeriod } = await import('../src/features/records/recordsModel.ts');
+  const { mealPeriod } = await import('../src/domain/meals/period.ts');
   for (const [time, expected] of [['03:59','加餐'],['04:00','早餐'],['10:59','早餐'],['11:00','午餐'],['13:59','午餐'],['14:00','加餐'],['17:00','晚餐'],['20:59','晚餐'],['21:00','加餐']]) {
     assert.equal(mealPeriod(time!), expected);
   }

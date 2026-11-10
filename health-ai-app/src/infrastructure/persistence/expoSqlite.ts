@@ -5,7 +5,7 @@ import { migrate } from './migrations.ts';
 import { createSerializedDatabase, type SqlDatabase, type SqlExecutor } from './sqlDatabase.ts';
 import { isSingleRequestTestMode } from '../../config/featureFlags.ts';
 
-export const HEALTH_DB_NAME = 'health_data.sqlite';
+const HEALTH_DB_NAME = 'health_data.sqlite';
 
 function wrap(db: SQLite.SQLiteDatabase): SqlExecutor {
   return {
