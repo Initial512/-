@@ -41,7 +41,7 @@ export function OnboardingScaffold({ title, onBack, backLabel, footer, children,
       {onBack ? <OnboardingPressable accessibilityRole="button" accessibilityLabel={backLabel ?? '返回上一页'} onPress={onBack} style={ui.back}>
         <Icon name="back" size={22} color={colors.text} />
       </OnboardingPressable> : <View style={{ width: 44 }} />}
-      {step !== undefined ? <Text accessibilityLabel={`第 ${step + 1} 步，共 5 步`} style={{ color: colors.muted, fontSize: 16, fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined }}>{step + 1} / 5</Text> : null}
+      {step !== undefined ? <Text accessibilityLabel={`第 ${step + 1} 步，共 5 步`} style={{ color: colors.muted, fontSize: 14, fontVariant: ['tabular-nums'], fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined }}><Text style={{ color: colors.text }}>{step + 1}</Text> / 5</Text> : null}
     </View>
     <ScrollView key={step} testID={scrollFooter ? 'onboarding-scroll-content' : undefined} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={[ui.content, scrollFooter && { flexGrow: 1 }]}>
@@ -57,7 +57,8 @@ export const ui = StyleSheet.create({
   card: { backgroundColor: '#FFFFFF', padding: 20, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(23,36,59,0.05)', boxShadow: shadow, gap: 14 },
   button: { minHeight: 56, borderWidth: 1, borderRadius: 28, paddingVertical: 16, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
   top: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 64 },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderRadius: 22, borderWidth: 1, borderColor: 'rgba(23,36,59,0.05)' },
+  // 返回钮与全站圆形图标钮同一种：白底 + 控件描边。
+  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderRadius: 22, borderWidth: 1, borderColor: colors.control },
   content: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 24, gap: 20, width: '100%', maxWidth: 560, alignSelf: 'center' },
   title: { fontSize: 30, lineHeight: 42, fontWeight: '700', color: colors.text, letterSpacing: -0.6 },
   footer: { paddingTop: 12, paddingHorizontal: 24, backgroundColor: '#F6F9FC' },

@@ -1,8 +1,8 @@
-import { Text, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { OnboardingPressable, ui } from './OnboardingUI.tsx';
 import { BodyRuler } from './BodyRuler.tsx';
-import { colors as orea } from '../../ui/oura/index.tsx';
+import { colors as orea, shadow } from '../../ui/oura/index.tsx';
 import { useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { EXERCISE_LABELS, DAILY_ACTIVITY_LABELS, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { GOAL_LABELS, type HealthInput } from '../../domain/health/nutritionPlan.ts';
@@ -16,7 +16,7 @@ function PersonCard({ female, selected, onPress, disabled }: { female: boolean; 
   const tint=female?'#FDEBF2':'#EAF3FF';
   return <OnboardingPressable style={{flex:1}} accessibilityRole="radio" accessibilityState={{selected,disabled}} disabled={disabled}
     accessibilityLabel={female?'女':'男'} onPress={onPress}>
-    <View style={[ui.card,{minHeight:204,alignItems:'center',justifyContent:'center',gap:14,borderWidth:selected?2:1,borderColor:selected?accent:'rgba(23,36,59,0.05)',backgroundColor:'#FFFFFF'}]}>
+    <View style={[ui.card,{minHeight:184,alignItems:'center',justifyContent:'center',gap:12,borderWidth:selected?2:1,borderColor:selected?accent:'rgba(23,36,59,0.05)',backgroundColor:'#FFFFFF'}]}>
       <View style={{alignSelf:'flex-end'}}><ChoiceMark selected={selected} color={accent}/></View>
       <View style={{width:88,height:88,borderRadius:44,alignItems:'center',justifyContent:'center',backgroundColor:tint}}>
         <Svg width={50} height={50} viewBox="0 0 56 56" fill="none" stroke={accent} strokeWidth={4.2} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
@@ -39,6 +39,26 @@ export function ProfileChoice({label,selected,onPress,disabled=false}: {label:st
     <Text style={[t.body,{flex:1,fontWeight:selected?'700':'500'}]}>{label}</Text><ChoiceMark selected={selected}/>
   </OnboardingPressable>;
 }
+/**
+ * 一组单选：同一张白卡里分行，不再一个选项一张带阴影的卡。选中行浅底 + 粗体 + 实心勾。
+ * 每行仍是独立的 radio，读屏与测试按选项名找得到。
+ */
+function ChoiceList<K extends string>({options,value,onSelect,disabled}: {options:readonly (readonly [K,string])[];value:K|null|undefined;onSelect:(k:K)=>void;disabled:boolean}) {
+  return <View accessibilityRole="radiogroup" style={list.card}>
+    {options.map(([key,label],i)=>{const selected=value===key;return <OnboardingPressable key={key} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{selected,disabled}} disabled={disabled}
+      onPress={()=>onSelect(key)} style={[list.row,i>0&&list.divider,selected&&list.rowOn]}>
+      <Text style={[list.text,selected&&list.textOn]}>{label}</Text><ChoiceMark selected={selected}/>
+    </OnboardingPressable>;})}
+  </View>;
+}
+const list=StyleSheet.create({
+  card:{backgroundColor:'#FFFFFF',borderRadius:18,borderWidth:1,borderColor:'rgba(23,36,59,0.05)',boxShadow:shadow,overflow:'hidden'},
+  row:{minHeight:56,paddingHorizontal:18,paddingVertical:14,flexDirection:'row',alignItems:'center',gap:14},
+  divider:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:orea.border},
+  rowOn:{backgroundColor:orea.surfaceRaised},
+  text:{flex:1,color:orea.text,fontSize:16,lineHeight:24},textOn:{fontWeight:'700'},
+  label:{color:orea.muted,fontSize:13,lineHeight:18,fontWeight:'600',marginBottom:-8},
+});
 function BmiPreview({heightCm,weightKg}:{heightCm:string;weightKg:string}) {
   const height=heightCm.trim()?Number(heightCm):null;
   const weight=weightKg.trim()?Number(weightKg):null;
@@ -60,7 +80,7 @@ export function ProfileWizardStep({step,input,setInput,numbers,setNumbers,detail
   step:number;input:HealthInput;setInput:(i:HealthInput)=>void;numbers:ProfileNumbers;setNumbers:(n:ProfileNumbers)=>void;
   details:ProfileDetails;setDetails:(v:ProfileDetails)=>void;disabled?:boolean;
 }) {
-  const t=useTextStyles();const {width,fontScale}=useWindowDimensions();
+  const {width,fontScale}=useWindowDimensions();
   return <View style={{gap:20}}>
     {step===0?<>
       <View style={{flexDirection:fontScale>1.3||width<360?'column':'row',gap:16}}>
@@ -76,13 +96,11 @@ export function ProfileWizardStep({step,input,setInput,numbers,setNumbers,detail
       <BmiPreview heightCm={numbers.heightCm} weightKg={numbers.weightKg}/>
     </>:null}
     {step===3?<>
-      <Text style={t.body}>每周运动次数</Text>
-      {Object.entries(EXERCISE_LABELS).map(([value,label])=><ProfileChoice disabled={disabled} key={value} label={label} selected={details.exerciseFrequency===value} onPress={()=>setDetails({...details,exerciseFrequency:value as keyof typeof EXERCISE_LABELS})}/>)}
-      <Text style={[t.body,{marginTop:12}]}>一天里的整体活动</Text>
-      {(Object.entries(DAILY_ACTIVITY_LABELS) as [keyof typeof DAILY_ACTIVITY_LABELS,string][]).map(([value,label])=><ProfileChoice disabled={disabled} key={value} label={label} selected={input.activity===value} onPress={()=>setInput({...input,activity:value})}/>)}
+      <Text style={list.label}>每周运动次数</Text>
+      <ChoiceList disabled={disabled} options={Object.entries(EXERCISE_LABELS) as [keyof typeof EXERCISE_LABELS,string][]} value={details.exerciseFrequency} onSelect={value=>setDetails({...details,exerciseFrequency:value})}/>
+      <Text style={[list.label,{marginTop:8}]}>一天里的整体活动</Text>
+      <ChoiceList disabled={disabled} options={Object.entries(DAILY_ACTIVITY_LABELS) as [keyof typeof DAILY_ACTIVITY_LABELS,string][]} value={input.activity} onSelect={value=>setInput({...input,activity:value})}/>
     </>:null}
-    {step===4?<>
-      {Object.entries(GOAL_LABELS).map(([value,label])=><ProfileChoice disabled={disabled} key={value} label={label} selected={input.goal===value} onPress={()=>setInput({...input,goal:value as keyof typeof GOAL_LABELS})}/>)}
-    </>:null}
+    {step===4?<ChoiceList disabled={disabled} options={Object.entries(GOAL_LABELS) as [keyof typeof GOAL_LABELS,string][]} value={input.goal} onSelect={value=>setInput({...input,goal:value})}/>:null}
   </View>;
 }

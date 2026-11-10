@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { AppDeps } from '../../application/deps.ts';
 import { confirmKeySetup, keyFailureText, prepareKeySetup, prepareRetest, readKeyStatus, resolveAuthorizedQueueResume, retestSavedKey, type KeyStatusKind, type ResumableAuthorizedJobs } from '../../application/keySetup.ts';
 import { deleteApiKey, scanForKeyLeak } from '../../application/keyAndMaintenance.ts';
@@ -7,6 +7,8 @@ import type { ErrorClass } from '../../domain/jobs/jobPolicy.ts';
 import { AnimatedCheck } from '../../ui/oura/premium/index.ts';
 import { Callout, ConfirmDialog, PageScaffold, Panel, PillButton, SectionTitle, SettingsRow, StatusTag, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
+import { Icon } from '../../ui/moonlight/Icon.tsx';
+import { colors as orea } from '../../ui/oura/index.tsx';
 import { keyOutcomeNotice, shouldShowKeyStatusCallout } from './keyNotice.ts';
 
 type KeyState = Awaited<ReturnType<typeof readKeyStatus>>;
@@ -32,6 +34,7 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onChanged }:
   const [replacing, setReplacing] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: 'normal' | 'warn' | 'error' } | null>(null);
   const [lastFailure, setLastFailure] = useState<ErrorClass | null>(null);
   const [leak, setLeak] = useState<string | null>(null);
@@ -124,11 +127,20 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onChanged }:
   return <PageScaffold title="AI 与 Key" onBack={onBack}>
     <SectionTitle>DeepSeek API Key</SectionTitle>
     {kind !== 'none' && status ? <Panel>
-      <View style={{ paddingVertical: 14, gap: 8 }} accessible accessibilityLabel={`当前 Key ${status.masked ?? ''}，${kind === 'verified' || kind === 'awaiting_resume' ? '已验证' : '未验证'}`}>
-        <Text style={t.body}>当前 Key {status.masked}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>{kind === 'verified' ? <AnimatedCheck size={20} play={kind === 'verified'} /> : null}{tag}</View>
-        {(kind === 'verified' || kind === 'awaiting_resume') && status.verifiedAt ? <Text style={t.note}>{new Date(status.verifiedAt).toLocaleString()} 测试成功</Text> : null}
+      {/* 状态行：左侧圆标（验证通过画勾，否则钥匙），中间脱敏 Key 与验证时间，右侧状态标签。 */}
+      <View style={k.status} accessible accessibilityLabel={`当前 Key ${status.masked ?? ''}，${kind === 'verified' || kind === 'awaiting_resume' ? '已验证' : '未验证'}`}>
+        <View style={k.badge}>{kind === 'verified' ? <AnimatedCheck size={22} play={kind === 'verified'} /> : <Icon name="key" color={colors.ink} size={20} />}</View>
+        <View style={k.flex}>
+          <Text style={k.masked}>{status.masked}</Text>
+          {(kind === 'verified' || kind === 'awaiting_resume') && status.verifiedAt ? <Text style={k.meta}>{new Date(status.verifiedAt).toLocaleString()} 测试成功</Text> : null}
+        </View>
+        {tag}
       </View>
+      {/* 替换 / 删除是对这把 Key 的操作，收进同一张卡；破坏性的删除放最后、只用错误色。 */}
+      {!replacing ? <>
+        <SettingsRow label="替换 Key" icon="pencil" disabled={busy} onPress={() => { setMessage(null); setReplacing(true); }} />
+        <SettingsRow label="删除 Key" icon="trash" danger last disabled={busy} onPress={() => setDialog({ kind: 'delete' })} />
+      </> : null}
     </Panel> : null}
     {shouldShowKeyStatusCallout(message !== null) && kind === 'unverified' ? <Callout tone="warn" title={`测试没有成功${lastFailure ? `：${keyFailureText(lastFailure)}` : ''}。`}
       body={`Key 已保存，但还没用真实请求验证。${pending ? `排队的 ${pending} 张照片不会开始识别。` : ''}`} /> : null}
@@ -136,22 +148,21 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onChanged }:
     {kind === 'awaiting_resume' ? <Callout tone="warn" title="Key 已验证，请解除识别暂停。"
       body={`有 ${resumable.taskCount} 条旧任务仍保存在本机。`} /> : null}
     {message ? <View accessibilityLiveRegion="polite"><Callout tone={message.tone} body={message.text} /></View> : null}
-    {showInput ? <View style={{ gap: 8 }}>
-      <Text style={t.note}>{replacing ? '新的 API Key' : 'API Key'}</Text>
+    {showInput ? <View style={{ gap: 10 }}>
+      {replacing ? <Text style={t.note}>新的 API Key</Text> : null}
       <TextInput value={input} onChangeText={setInput} placeholder="粘贴你的 API Key" placeholderTextColor={colors.muted}
         secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="off" importantForAutofill="no" textContentType="password"
-        accessibilityLabel="DeepSeek API Key 输入框" editable={!busy}
-        style={{ minHeight: 52, borderRadius: 16, borderWidth: 1, borderColor: colors.rule, backgroundColor: colors.tint, color: colors.ink, paddingHorizontal: 16, fontSize: 16 }} />
+        accessibilityLabel="DeepSeek API Key 输入框" editable={!busy} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+        style={[k.input, { borderColor: focused ? colors.focus : orea.control, color: colors.ink }]} />
       {pending ? <Text style={[t.note, { color: colors.warning }]}>有 {pending} 张照片待识别。测试 Key 不会授权这些照片。</Text> : null}
       <PillButton variant="primary" label="测试并保存" disabled={!input.trim()} busy={busy} onPress={() => { void askTest(); }} />
-      {replacing ? <PillButton label="取消替换" disabled={busy} onPress={() => { setReplacing(false); setInput(''); }} /> : null}
-    </View> : <View style={{ gap: 12 }}>
-      {kind !== 'verified' ? <PillButton variant="primary" label={kind === 'legacy' ? '测试 Key' : '重新测试'} busy={busy} onPress={() => { void askRetest(); }} /> : null}
+      {replacing ? <PillButton variant="text" label="取消替换" disabled={busy} onPress={() => { setReplacing(false); setInput(''); }} /> : null}
+    </View> : kind !== 'verified' ? <View style={{ gap: 12 }}>
+      <PillButton variant="primary" label={kind === 'legacy' ? '测试 Key' : '重新测试'} busy={busy} onPress={() => { void askRetest(); }} />
       {kind === 'awaiting_resume' ? <PillButton variant="primary" label={resumable.taskCount ? `解除识别暂停` : '解除识别等待'} busy={busy}
         onPress={() => setDialog({ kind: 'resume', resumable })} /> : null}
-      <PillButton label="替换 Key" disabled={busy} onPress={() => { setMessage(null); setReplacing(true); }} />
-      <PillButton variant="danger" label="删除 Key" disabled={busy} onPress={() => setDialog({ kind: 'delete' })} />
-    </View>}
+    </View> : null}
+    <View style={{ height: 8 }} />
     <SectionTitle>调用与任务</SectionTitle>
     <Panel>
       <SettingsRow label={`识别未完成 ${failedCount} 条`} detail={failedCount ? '在饮食记录里打开那一餐，可以重试或重拍' : null} />
@@ -182,3 +193,13 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onChanged }:
       cancelLabel="保留" confirmLabel="删除" onCancel={() => setDialog(null)} onConfirm={() => { void remove(); }} />
   </PageScaffold>;
 }
+
+const k = StyleSheet.create({
+  flex: { flex: 1 },
+  status: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: orea.border },
+  badge: { width: 40, height: 40, borderRadius: 20, backgroundColor: orea.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  masked: { color: orea.text, fontSize: 16, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'], letterSpacing: 0.3 },
+  meta: { color: orea.muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
+  // 输入框白底 + 控件描边，聚焦时换成焦点色；不再是浅蓝底（看起来像不可编辑）。
+  input: { minHeight: 52, borderRadius: 14, borderWidth: 1.5, backgroundColor: '#FFFFFF', paddingHorizontal: 16, fontSize: 16 },
+});
