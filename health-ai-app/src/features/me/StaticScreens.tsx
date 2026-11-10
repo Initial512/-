@@ -84,12 +84,12 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
       <FadeIn>
         <ProfileSummary variant="oura" state={planning} now={now} onView={() => onOpen('health')} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
       </FadeIn>
-      <Card style={{paddingHorizontal: 20}}>
+      <Card style={s.settingCard}>
         <Pressable accessibilityRole="button" accessibilityLabel="设置" onPress={onSettings}
           style={({pressed}) => [s.settingRow, {opacity: pressed ? 0.55 : 1}]}>
-          <View style={s.settingIcon}><Icon name="settings" color={colors.lavender} size={20} /></View>
+          <View style={s.settingIcon}><Icon name="settings" color={colors.text} size={20} /></View>
           <Text style={s.settingLabel}>设置</Text>
-          <Icon name="chevron" color={colors.subtle} size={18} />
+          <Icon name="chevron" color={colors.disabled} size={16} />
         </Pressable>
       </Card>
       <Text style={s.version}>轻食记 {APP_VERSION}</Text>
@@ -100,9 +100,11 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
 const s = StyleSheet.create({
   meHeader: { paddingTop: 24, paddingBottom: 8, minHeight: 72, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
   meTitle: rootTitleStyle,
-  meContent: { paddingHorizontal: 20, paddingTop: 8, gap: 26, width: '100%', maxWidth: 600, alignSelf: 'center' },
-  settingIcon: { width: 20, height: 24, justifyContent: 'center', alignItems: 'center' },
-  settingRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  settingLabel: { color: colors.text, fontSize: 14, lineHeight: 22, flex: 1, fontWeight: '500' },
-  version: { color: colors.subtle, fontSize: 12, textAlign: 'center' },
+  meContent: { paddingHorizontal: 20, paddingTop: 8, gap: 12, width: '100%', maxWidth: 600, alignSelf: 'center' },
+  // 入口行：卡片上下只留 4，行自己 56 高；图标放进 36 的淡色圆里，和档案卡的浅底一个调子。
+  settingCard: { paddingVertical: 4, paddingHorizontal: 16 },
+  settingIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceRaised, justifyContent: 'center', alignItems: 'center' },
+  settingRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  settingLabel: { color: colors.text, fontSize: 16, lineHeight: 24, flex: 1 },
+  version: { color: colors.subtle, fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 12 },
 });

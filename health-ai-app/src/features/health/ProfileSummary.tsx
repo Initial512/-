@@ -15,18 +15,28 @@ export function ProfileSummary({state,now,onEdit,onView,variant='moonlight'}: {s
     ['体重',saved?.weightKg===null||saved?.weightKg===undefined?'待补充':`${formatWeightKg(saved.weightKg)} kg`,2],['BMI（中国标准）',metrics?variant === 'oura' ? metrics.bmi.toFixed(1) : `${metrics.bmi.toFixed(1)} · ${metrics.category}`:'暂不评估',2],
     ['活动水平',saved?.activity?DAILY_ACTIVITY_LABELS[saved.activity]:'待补充',3],['运动频率',exercise?EXERCISE_LABELS[exercise]:'待补充',3],
     ['已确认目标',state?.current?`${state.current.kcal_target} kcal / 天`:'尚未确认',4]] as const;
-  if (variant === 'oura') return <Card style={{padding: 20}}>
-    <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 18}}>
-      <View style={{flex: 1}}><Text accessibilityRole="header" style={{color: colors.text, fontSize: 19, fontWeight: '700'}}>健康档案</Text></View>
-      <Pressable accessibilityRole="button" accessibilityLabel={onView ? '查看健康档案与目标' : '编辑档案'} onPress={onView ?? (() => onEdit(0))} style={({pressed}) => ({paddingVertical: 10, paddingHorizontal: 12, opacity: pressed ? 0.6 : 1})}>
-        <Text style={{color: colors.text, fontSize: 15, fontWeight: '700'}}>{onView ? '查看' : state?.profile ? '编辑' : '开始建档'}</Text>
+  if (variant === 'oura') {
+    // 「我的」里的摘要：已确认目标单独成一条浅底，其余六项两列排开。整格可点，不再每格挂一个 ›。
+    const target=rows[6]; const facts=rows.slice(0,6);
+    return <Card style={o.card}>
+      <View style={o.header}>
+        <Text accessibilityRole="header" style={o.title}>健康档案</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={onView ? '查看健康档案与目标' : '编辑档案'} onPress={onView ?? (() => onEdit(0))} hitSlop={6} style={({pressed}) => [o.action, {opacity: pressed ? 0.55 : 1}]}>
+          <Text style={o.actionText}>{onView ? '查看' : state?.profile ? '编辑' : '开始建档'}</Text><Icon name="chevron" color={colors.action} size={16}/>
+        </Pressable>
+      </View>
+      {!state ? <Text style={o.unavailable}>资料暂时无法读取，请进入后重试。</Text> : null}
+      <Pressable accessibilityRole="button" accessibilityLabel={`${target[0]}，${target[1]}，编辑相关资料`} onPress={() => onEdit(target[2])} style={({pressed}) => [o.target, {opacity: pressed ? 0.6 : 1}]}>
+        <Text style={o.targetLabel}>{target[0]}</Text><Text style={o.targetValue}>{target[1]}</Text>
       </Pressable>
-    </View>
-    {!state ? <Text style={{color: colors.muted, fontSize: 14, marginBottom: 12}}>资料暂时无法读取，请进入后重试。</Text> : null}
-    <View style={{flexDirection: 'row', flexWrap: 'wrap'}}>
-      {rows.map(([label,value,step]) => <View key={label} style={{width:'50%',borderTopWidth:1,borderColor:colors.border}}><Card onPress={() => onEdit(step)} accessibilityLabel={`${label}，${value}，编辑相关资料`} style={{padding:0,paddingTop:13,paddingBottom:12,paddingRight:8,minHeight:71,borderWidth:0,borderRadius:0,boxShadow:'none',backgroundColor:'transparent'}}><Text style={{color:colors.muted,fontSize:12,marginBottom:6}}>{label}</Text><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{color:colors.text,fontSize:16,lineHeight:23,fontWeight:'600',flexShrink:1}}>{value}</Text><Icon name="chevron" color={colors.disabled} size={16}/></View></Card></View>)}
-    </View>
-  </Card>;
+      <View style={o.grid}>
+        {facts.map(([label,value,step],i) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={`${label}，${value}，编辑相关资料`} onPress={() => onEdit(step)}
+          style={({pressed}) => [o.cell, i < 4 && o.cellDivider, {opacity: pressed ? 0.6 : 1}]}>
+          <Text style={o.cellLabel}>{label}</Text><Text numberOfLines={1} style={o.cellValue}>{value}</Text>
+        </Pressable>)}
+      </View>
+    </Card>;
+  }
   // 与首页营养卡同一张白卡；卡内标题与 SectionHeader 同级（19/700），每行尾部浅色 › 表示可点。
   return <Card style={{padding:20,paddingBottom:16,gap:0}}>
     <Text accessibilityRole="header" style={[t.title,{fontSize:19,lineHeight:26,marginBottom:6}]}>健康档案</Text>
@@ -40,3 +50,19 @@ export function ProfileSummary({state,now,onEdit,onView,variant='moonlight'}: {s
     <View style={{marginTop:16}}><PillButton icon={state?.profile?'pencil':undefined} label={state?.profile?'编辑档案':'开始健康建档'} onPress={()=>onEdit(0)}/></View>
   </Card>;
 }
+const o = StyleSheet.create({
+  card: { padding: 20, paddingBottom: 8 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14 },
+  title: { flex: 1, color: colors.text, fontSize: 19, lineHeight: 26, fontWeight: '700' },
+  action: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 2 },
+  actionText: { color: colors.action, fontSize: 14, lineHeight: 20, fontWeight: '500' },
+  unavailable: { color: colors.muted, fontSize: 14, lineHeight: 22, marginBottom: 12 },
+  target: { minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, backgroundColor: colors.surfaceRaised, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  targetLabel: { color: colors.muted, fontSize: 13, lineHeight: 18 },
+  targetValue: { color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '700', fontVariant: ['tabular-nums'], flexShrink: 1, textAlign: 'right' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 },
+  cell: { width: '50%', minHeight: 68, paddingVertical: 12, paddingRight: 8, justifyContent: 'center', gap: 4 },
+  cellDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  cellLabel: { color: colors.muted, fontSize: 12, lineHeight: 16 },
+  cellValue: { color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
+});

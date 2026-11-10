@@ -36,9 +36,9 @@ async function renderHome(over: number, date = today, incomplete = false) {
 test.each([
   [0.4, 0, '基本达标', '刚好达到目标', colors.text],
   [100, 100, '基本达标', '比目标多 100 kcal，在合理范围内', colors.text],
-  [100.4, 100, '多吃了', '今天多吃了 100 kcal，明天清淡点就好', colors.protein],
-  [101, 101, '多吃了', '今天多吃了 101 kcal，明天清淡点就好', colors.protein],
-  [250.6, 251, '多吃了', '今天多吃了 251 kcal，明天清淡点就好', colors.protein],
+  [100.4, 100, '多吃了', '今天多吃了 100 kcal，明天清淡点就好', colors.warn],
+  [101, 101, '多吃了', '今天多吃了 101 kcal，明天清淡点就好', colors.warn],
+  [250.6, 251, '多吃了', '今天多吃了 251 kcal，明天清淡点就好', colors.warn],
 ] as const)('home calorie difference %s renders gentle copy, rounded number and color', async (over, amount, label, hint, color) => {
   await renderHome(over);
   expect(screen.getByText(label)).toBeTruthy();

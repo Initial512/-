@@ -373,10 +373,10 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
                   onPress={() => { if (!selected && food.id) void changeIntake(food.id, option.value); }}
                   style={s.portionOption}>
                   {({ pressed }) => <View style={[s.portionChip, {
-                    borderColor: selected ? orea.action : orea.control,
-                    backgroundColor: pressed ? colors.pressed : selected ? orea.surfaceRaised : colors.surface,
+                    borderColor: selected ? colors.ink : orea.control,
+                    backgroundColor: selected ? colors.ink : pressed ? colors.pressed : colors.surface,
                   }]}>
-                    <Text style={[s.portionLabel, { color: selected ? orea.action : colors.ink }]}>{option.label}</Text>
+                    <Text style={[s.portionLabel, { color: selected ? '#FFFFFF' : colors.ink }]}>{option.label}</Text>
                   </View>}
                 </Pressable>;
               })}
@@ -612,11 +612,12 @@ const s = StyleSheet.create({
   portionRow: { paddingVertical: 10, gap: 2 },
   portionGroup: { flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', gap: 6 },
   portionOption: { minWidth: 54, minHeight: 48, justifyContent: 'center' },
-  portionChip: { minHeight: 32, borderRadius: 8, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4, justifyContent: 'center' },
+  // 份量选项和餐次选项同一种胶囊：选中墨色实底白字。
+  portionChip: { minHeight: 32, borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 4, justifyContent: 'center' },
   portionLabel: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
-  energyValue: { flexDirection: 'row', alignItems: 'baseline', gap: 7, flexWrap: 'wrap' }, value: { fontSize: 43, lineHeight: 54, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.5 }, unit: { fontSize: 19.35, fontWeight: '600' }, unknown: { fontSize: 28, lineHeight: 38, fontWeight: '700' },
+  energyValue: { flexDirection: 'row', alignItems: 'baseline', gap: 7, flexWrap: 'wrap' }, value: { fontSize: 43, lineHeight: 54, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.5 }, unit: { fontSize: 18, fontWeight: '600' }, unknown: { fontSize: 28, lineHeight: 38, fontWeight: '700' },
   nutrients: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: orea.border, paddingTop: 18, gap: 10 }, nutrient: { flex: 1, gap: 6 }, nutrientDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: orea.border, paddingLeft: 12 },
-  nutrientLabel: { flexDirection: 'row', gap: 5, alignItems: 'center' }, nutrientDot: { width: 7, height: 7, borderRadius: 4 }, nutrientValue: { fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'] }, nutrientUnit: { fontSize: 10.35, fontWeight: '600', fontFamily: 'System', letterSpacing: 0 },
+  nutrientLabel: { flexDirection: 'row', gap: 5, alignItems: 'center' }, nutrientDot: { width: 7, height: 7, borderRadius: 4 }, nutrientValue: { fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'] }, nutrientUnit: { fontSize: 12, fontWeight: '600', fontFamily: 'System', letterSpacing: 0 },
   // 主按钮与全站胶囊同形：52 高、完整圆角，图标 20 比字小。
   center: { textAlign: 'center' }, actions: { flexDirection: 'row', gap: 12 }, actionButton: { flex: 1, minHeight: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12 }, primaryAction: { backgroundColor: orea.text }, primaryActionText: { color: '#FFFFFF', fontSize: 16, lineHeight: 22, fontWeight: '600', flexShrink: 1 },
   details: { gap: 16 }, menuRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, gap: 8 },

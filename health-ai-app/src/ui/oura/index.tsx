@@ -14,6 +14,8 @@ export const colors = {
   control: '#DCE3EC', disabled: '#9AA6B6', selected: '#E7EEF7', dangerTint: '#FBEDEE',
   // 卡片 1px 边：与首页营养卡同一条。
   cardEdge: 'rgba(23,36,59,0.05)',
+  // 超出目标的提醒色：焦橙，白底上 5:1（原来的亮琥珀只有 2:1，大字也不够）；淡底给提示条。进度条空轨道。
+  warn: '#B4530A', warnTint: '#FDF2E4', track: '#EEF2F7',
 } as const;
 // Includes the 52 dp targets, vertical padding and border; safe-area inset is added by callers.
 export const tabBarHeight = 70;

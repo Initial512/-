@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, type TextProps } from 'react-native';
-import Svg, { Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useMoonlight } from '../moonlight/theme.tsx';
 
 /** Always render the system fallback while the bundled figure font is loading. */
@@ -26,7 +26,8 @@ export function NumberText({ value, decimals = 0, grouped = false, children, sty
     return () => { animation.stop(); progress.removeListener(listener); from.current = current; };
   }, [value, reduceMotion]);
   const format = (n: number) => grouped ? n.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : n.toFixed(decimals);
-  return <Text {...props} style={[style, { fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.5 }]}>{value == null ? '—' : format(reduceMotion ? value : display)}{children}</Text>;
+  // 未知值的「—」用不可用灰：它是占位，不该和真实数字一样重。
+  return <Text {...props} style={[style, { fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.5 }, value == null && { color: '#9AA6B6' }]}>{value == null ? '—' : format(reduceMotion ? value : display)}{children}</Text>;
 }
 
 export function BackgroundWash() {
@@ -52,19 +53,18 @@ export function EnergyBar({ value, variant = 'progress' }: { value: number | nul
   </View>;
 }
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
-/** Values and labels remain provided by the existing meal-period aggregation. */
+const BAR_HEIGHT = 32;
+/** 各餐小柱：浅色整高轨道 + 实心填充。没吃的餐次留空轨道，不画虚线。数值和标签由调用方给。 */
 export function MealBar({ ratio, color }: { ratio: number; color: string }) {
   const { reduceMotion } = useMoonlight();
   const [progress] = useState(() => new Animated.Value(0));
-  const id = `bar${useId().replace(/\W/g, '')}`;
   useEffect(() => {
     if (!reduceMotion) progress.setValue(0);
     const animation = Animated.timing(progress, { toValue: ratio, duration: reduceMotion ? 0 : 600, easing: Easing.out(Easing.cubic), useNativeDriver: false });
     animation.start(); return () => animation.stop();
   }, [ratio, progress, reduceMotion]);
-  return <Svg width="100%" height={40} viewBox="0 0 30 40" preserveAspectRatio="xMidYMid meet" accessible={false}>
-    <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} /><Stop offset="1" stopColor={color} stopOpacity={0.55} /></LinearGradient></Defs>
-    <AnimatedRect x={9.5} y={progress.interpolate({ inputRange: [0, 1], outputRange: [38, 2] })} width={11} height={progress.interpolate({ inputRange: [0, 1], outputRange: [0, 36] })} rx={5.5} fill={`url(#${id})`} />
-    <Line x1={0} x2={30} y1={38.5} y2={38.5} stroke={color} strokeOpacity={0.4} strokeWidth={1} strokeDasharray="3 2" />
+  return <Svg width={10} height={BAR_HEIGHT} accessible={false}>
+    <Rect width={10} height={BAR_HEIGHT} rx={5} fill="#EEF2F7" />
+    <AnimatedRect y={progress.interpolate({ inputRange: [0, 1], outputRange: [BAR_HEIGHT, 0] })} width={10} height={progress.interpolate({ inputRange: [0, 1], outputRange: [0, BAR_HEIGHT] })} rx={5} fill={color} />
   </Svg>;
 }

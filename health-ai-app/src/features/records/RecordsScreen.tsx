@@ -110,8 +110,9 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
         const meals = group.map(r => mealById.get(r.id));
         const complete = meals.every(m => !!m?.nutrition);
         const kcal = meals.reduce((sum, m) => sum + (m?.nutrition?.kcal ?? 0), 0);
-        return <Card key={period} style={{ padding: 20 }}>
-          <View style={s.dayHeader}><Text style={[body, { fontWeight: '700' }]}>{period}</Text><View style={s.periodKcalRow}><Icon name="flame" color={orea.calorie} size={14} /><Text style={[note, s.periodKcal]}>{complete ? `${Math.round(kcal)} kcal` : meals.some(m => !!m?.nutrition) ? `已知 ${Math.round(kcal)} kcal · ${meals.filter(m => !m?.nutrition).length} 条未计入` : '— kcal'}</Text></View></View>
+        return <Card key={period} style={s.group}>
+          <View style={s.dayHeader}><Text style={s.period}>{period}</Text>{/* 只有一条且已估算时，小计和这一行的热量是同一个数，不重复写。 */}
+            {complete && group.length === 1 ? null : <View style={s.periodKcalRow}><Icon name="flame" color={orea.calorie} size={14} /><Text style={[note, s.periodKcal]}>{complete ? `${Math.round(kcal)} kcal` : meals.some(m => !!m?.nutrition) ? `已知 ${Math.round(kcal)} kcal · ${meals.filter(m => !m?.nutrition).length} 条未计入` : '— kcal'}</Text></View>}</View>
           {group.map((r,i) => { const meal = meals[i]; const calories = meal?.nutrition ? `${Math.round(meal.nutrition.kcal)} kcal` : '—';
             const checked = !!selection?.has(r.id);
             return <Pressable key={r.id} accessibilityRole={selection ? 'checkbox' : 'button'} accessibilityState={selection ? { checked } : undefined}
@@ -123,13 +124,13 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
               {checked ? <Icon name="check" color="#FFFFFF" size={16} /> : null}
             </View> : null}
             <View>
-              {r.photoPath ? <MealThumbnail uri={toUri(thumbRelativePath(r.photoPath))} fallbackUri={toUri(r.photoPath)} imageStyle={s.thumb} accessibilityLabel="餐食缩略图" /> : <MealPhotoPlaceholder />}
+              {r.photoPath ? <MealThumbnail uri={toUri(thumbRelativePath(r.photoPath))} fallbackUri={toUri(r.photoPath)} imageStyle={s.thumb} placeholderStyle={s.thumb} accessibilityLabel="餐食缩略图" /> : <MealPhotoPlaceholder style={s.thumb} />}
               <ImageShimmer active={r.status.kind === 'processing'} />
             </View>
             <View style={{ flex: 1 }}><Text numberOfLines={1} ellipsizeMode="tail" style={[body, { fontSize: 15, fontWeight: '600' }]}>{insightTitle(r.status, r.names, meal?.recognition?.quality ?? 'none')}</Text>
               <Text style={[note, { fontSize: 13, lineHeight: 20 }]}>{r.time}</Text>
             </View>
-            <Text style={[body, s.rowKcal]}>{calories}</Text>
+            <Text style={[body, s.rowKcal]}>{meal?.nutrition ? <>{Math.round(meal.nutrition.kcal)}<Text style={s.rowKcalUnit}> kcal</Text></> : calories}</Text>
           </Pressable>; })}
         </Card>;
       })}
@@ -272,7 +273,11 @@ const s = StyleSheet.create({
   // 「从相册补记」与分段控件同高（44），白底 + 控件描边。
   pill: { minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: orea.control, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
   pillText: { color: orea.text, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  dayHeader: { paddingBottom: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  // 餐次卡：上下留白收紧，行自己带 12 的内边距；餐次名是卡内小标题。
+  group: { paddingTop: 16, paddingBottom: 4, paddingHorizontal: 16 },
+  period: { color: orea.muted, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  dayHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  rowKcalUnit: { color: orea.muted, fontSize: 12, fontWeight: '500' },
   // 热量字用墨色（橙字只有 2.7:1），橙色只留在火焰图标上，和首页营养卡同一做法。
   periodKcalRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
   periodKcal: { color: orea.text, fontWeight: '600', fontVariant: ['tabular-nums'] },
@@ -282,8 +287,8 @@ const s = StyleSheet.create({
   selectCount: { flex: 1, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
   selectAction: { minWidth: 88, minHeight: 44, paddingHorizontal: 16, paddingVertical: 8 },
   check: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  row: { minHeight: 86, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  thumb: { width: 56, height: 56, borderRadius: 14, boxShadow: '0px 2px 6px rgba(16,24,40,0.08)' },
+  row: { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  thumb: { width: 52, height: 52, borderRadius: 12 },
   monthBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   calendarRow: { flexDirection: 'row' },
   cell: { flex: 1, minWidth: 0, alignItems: 'center', minHeight: 52, justifyContent: 'center' },

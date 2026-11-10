@@ -60,21 +60,23 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
             <View style={s.energyRow}>
               <View style={s.flex}>
                 <Text style={s.ringLabel}>{calorieCopy?.label ?? '还可以吃'}</Text>
-                {state.kind === 'loading' ? <View accessible accessibilityRole="progressbar" accessibilityLabel="正在读取热量" style={s.valueSlot}>{showSkeleton ? <Skeleton width={132} height={30} radius={10} /> : null}</View> : <NumberText style={[s.ringValue, calorieCopy?.exceeded && { color: colors.protein }]} value={calorieCopy?.amount ?? (data?.remaining == null ? null : Math.abs(data.remaining))}><Text style={s.ringUnit}> kcal</Text></NumberText>}
-                <Text style={s.ringHint}>{state.kind === 'loading' || (state.kind === 'ready' && !data) ? '正在读取这一天的记录…' : state.kind === 'error' ? '本机数据读取失败' : !data?.target ? '设置并确认营养目标后查看剩余' : data.incompleteCount ? '有记录缺少营养估算，暂不计算剩余' : `${calorieCopy ? `${calorieCopy.hint}\n` : ''}参考目标 ${Math.round(data.target.kcal)} kcal · 已摄入 ${Math.round(data.total?.kcal ?? 0)}`}</Text>
+                {state.kind === 'loading' ? <View accessible accessibilityRole="progressbar" accessibilityLabel="正在读取热量" style={s.valueSlot}>{showSkeleton ? <Skeleton width={148} height={36} radius={10} /> : null}</View> : <NumberText style={[s.ringValue, calorieCopy?.exceeded && { color: colors.warn }]} value={calorieCopy?.amount ?? (data?.remaining == null ? null : Math.abs(data.remaining))}><Text style={s.ringUnit}> kcal</Text></NumberText>}
               </View>
             </View>
             <EnergyBar value={data?.remaining == null ? null : progress(data.total?.kcal ?? null, data.target?.kcal)} />
+            <Text style={s.ringHint}>{state.kind === 'loading' || (state.kind === 'ready' && !data) ? '正在读取这一天的记录…' : state.kind === 'error' ? '本机数据读取失败' : !data?.target ? '设置并确认营养目标后查看剩余' : data.incompleteCount ? '有记录缺少营养估算，暂不计算剩余' : `${calorieCopy ? `${calorieCopy.hint}\n` : ''}参考目标 ${Math.round(data.target.kcal)} kcal · 已摄入 ${Math.round(data.total?.kcal ?? 0)}`}</Text>
           </Card>
-          {planning?.review?.due ? <Pressable accessibilityRole="button" onPress={onOpenHealth} style={s.healthAction}><Text style={s.centerNote}>已到28天复核时间 · 请在健康档案中复核</Text></Pressable> : null}
-          {planning?.review?.clockReversed ? <Pressable accessibilityRole="button" onPress={onOpenHealth} style={s.healthAction}><Text style={s.centerNote}>设备时间已回拨 · 请校准时间</Text></Pressable> : null}
-          {planning?.current && planning.profile?.revision !== planning.current.profile_revision ? <Pressable accessibilityRole="button" onPress={onOpenHealth} style={s.healthAction}><Text style={s.centerNote}>档案已修改 · 新目标需确认后生效</Text></Pressable> : null}
+          {planning?.review?.due ? <HealthNotice text="已到28天复核时间 · 请在健康档案中复核" onPress={onOpenHealth} /> : null}
+          {planning?.review?.clockReversed ? <HealthNotice text="设备时间已回拨 · 请校准时间" onPress={onOpenHealth} /> : null}
+          {planning?.current && planning.profile?.revision !== planning.current.profile_revision ? <HealthNotice text="档案已修改 · 新目标需确认后生效" onPress={onOpenHealth} /> : null}
         </FadeIn>
         <FadeIn delay={100} style={s.section}>
           <View style={s.grid}>
             <Card style={s.metric}>
-              <View style={s.mealTotal}><Icon name="flame" color={colors.calorie} size={22} /><NumberText value={data?.total?.kcal} style={s.mealValue}><Text style={s.mealUnit}> kcal</Text></NumberText></View>
-              <Text style={s.metricLabel}>{homeDate === today ? '今日各餐' : '当日各餐'}</Text>
+              <View>
+                <View style={s.metricTop}><Icon name="flame" color={colors.calorie} size={18} /><Text style={s.metricLabel}>{homeDate === today ? '今日各餐' : '当日各餐'}</Text></View>
+                <NumberText value={data?.total?.kcal} style={s.metricValue}><Text style={s.metricUnit}> kcal</Text></NumberText>
+              </View>
               <View style={s.mealChart}>{periods.map(period => <View key={period.label} style={s.mealColumn} accessible accessibilityLabel={`${period.label} ${period.kcal === null ? '暂无热量数据' : `${Math.round(period.kcal)} kcal`}`}>
                 <Text style={s.barValue}>{!data || period.kcal === null ? '—' : Math.round(period.kcal)}</Text>
                 <View style={s.barSlot}><MealBar ratio={data ? (period.kcal ?? 0) / maxMealKcal : 0} color={colors.calorie} /></View>
@@ -84,38 +86,58 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
             {(['carbs', 'fat', 'protein'] as const).map((key, i) => {
               const tint = [colors.carbs, colors.fat, colors.protein][i]!;
               const balance = nutrientBalance(data?.total?.[key], data?.target?.[key], 'g', !!data?.incompleteCount);
-              const accent = balance.over ? '#F2A08F' : tint;
               return <Card key={key} style={s.metric}>
-                <View style={s.metricTop}><Icon name={(['carbs', 'fat', 'protein'] as const)[i]!} color={tint} size={18} /><Text style={s.metricLabel}>{['碳水', '脂肪', '蛋白质'][i]}</Text></View>
-                <NumberText value={data?.total?.[key]} decimals={1} style={s.metricValue}><Text style={s.nutrientUnit}> g</Text></NumberText>
-                <View style={s.metricTrack}><View style={{ height: 6, borderRadius: 3, backgroundColor: accent, width: `${100 * (balance.progress ?? 0)}%` }} /></View>
-                <Text style={[s.nutrientTarget, balance.over && { color: '#E5533D' }]}>{balance.text.replace(/g$/, ' g')}</Text>
+                <View>
+                  <View style={s.metricTop}><Icon name={(['carbs', 'fat', 'protein'] as const)[i]!} color={tint} size={18} /><Text style={s.metricLabel}>{['碳水', '脂肪', '蛋白质'][i]}</Text></View>
+                  <NumberText value={data?.total?.[key]} decimals={1} style={s.metricValue}><Text style={s.metricUnit}> g</Text></NumberText>
+                </View>
+                <View>
+                  <View style={s.metricTrack}><View style={{ height: 6, borderRadius: 3, backgroundColor: tint, width: `${100 * (balance.progress ?? 0)}%` }} /></View>
+                  <Text style={[s.nutrientTarget, balance.over && { color: colors.warn }]}>{balance.text.replace(/g$/, ' g')}</Text>
+                </View>
               </Card>;
             })}
           </View>
         </FadeIn>
-        <FadeIn delay={180} style={s.section}>
-          <SectionHeader title={`饮食记录${data ? data.meals.length > 4 ? ' · 最近 4 条' : ` · ${data.meals.length} 条` : ''}`} />
-          {data?.meals.length ? <ContentFade style={{ gap: 12, marginTop: 14 }}>{data.meals.slice(0, 4).map((meal, index) => {
+        <FadeIn delay={180} style={s.listSection}>
+          <View style={s.listHeader}>
+            <View style={s.flex}><SectionHeader title={`饮食记录${data ? data.meals.length > 4 ? ' · 最近 4 条' : ` · ${data.meals.length} 条` : ''}`} /></View>
+            <Pressable accessibilityRole="button" accessibilityLabel={`全部记录${data ? `，${homeDate === today ? '今日' : '当日'}共 ${data.meals.length} 条` : ''}`} onPress={onRecords} hitSlop={8}
+              style={({ pressed }) => [s.listAction, pressed && { opacity: 0.55 }]}>
+              <Text style={s.listActionText}>全部记录</Text><Icon name="chevron" color={colors.action} size={16} />
+            </Pressable>
+          </View>
+          {data?.meals.length ? <ContentFade><Card style={s.list}>{data.meals.slice(0, 4).map((meal, index, shown) => {
             const status = describeMealStatus({ status: meal.status, recognition: meal.recognition ?? NO_RECOGNITION, hasNutrition: !!meal.nutrition, photoAvailable: meal.photoAvailable ?? !!meal.photoPath, hasKey, keyPaused: !!pauseReason, jobState: meal.jobState });
             const time = formatClock(meal.capturedAt, meal.tzOffset);
             const note = meal.nutrition && status.kind === 'estimated' ? time : `${time} · ${status.line}`;
-            return <Card key={meal.id} onPress={() => onOpenMeal(meal.id)} accessibilityLabel={`查看${index === 0 ? '最近一餐' : '餐食'}，${time}，${status.line}`} style={s.recent}>
+            return <Pressable key={meal.id} accessibilityRole="button" onPress={() => onOpenMeal(meal.id)} accessibilityLabel={`查看${index === 0 ? '最近一餐' : '餐食'}，${time}，${status.line}`}
+              style={({ pressed }) => [s.recent, index < shown.length - 1 && s.recentDivider, pressed && { opacity: 0.6 }]}>
               <View>
                 {meal.photoPath ? <MealThumbnail key={meal.photoPath} uri={toUri(thumbRelativePath(meal.photoPath))} fallbackUri={toUri(meal.photoPath)} imageStyle={s.thumb} placeholderStyle={s.thumb} accessibilityLabel="最近一餐照片" /> : <MealPhotoPlaceholder style={s.thumb} />}
                 <ImageShimmer active={status.kind === 'processing'} />
               </View>
               <View style={s.flex}><Text numberOfLines={1} style={s.cardTitle}>{meal.names.length && (status.counted || status.kind === 'needs_rerecognition' || status.kind === 'recognized_unestimated') ? formatMealTitle(meal.names, ' · ') : '餐食记录'}</Text><Text style={s.cardNote}>{note}</Text></View>
-              <Icon name="chevron" color={muted} size={18} />
-            </Card>;
-          })}</ContentFade> : state.kind === 'error' ? <Card style={s.empty}><Text accessibilityRole="alert" style={s.cardNote}>本机数据读取失败，请重试。</Text><Pressable accessibilityRole="button" onPress={onReload} style={s.listAction}><Text style={s.listActionText}>重新读取</Text></Pressable></Card> : data ? <Card style={s.empty}><Text style={s.cardTitle}>从记录一餐开始</Text><Text style={s.cardNote}>照片和营养估算会保存在这里。</Text></Card> : <View style={{ marginTop: 14 }}><MealListSkeleton rows={2} label="正在读取饮食记录" /></View>}
-          <Pressable accessibilityRole="button" onPress={onRecords} style={s.listAction}>
-            <Text style={s.listActionText}>全部记录{data ? ` · ${homeDate === today ? '今日' : '当日'}共 ${data.meals.length} 条` : ''}</Text><Icon name="chevron" color={muted} size={18} />
-          </Pressable>
+              {meal.nutrition && status.kind === 'estimated' ? <Text style={s.rowKcal}>{Math.round(meal.nutrition.kcal)}<Text style={s.rowKcalUnit}> kcal</Text></Text> : null}
+              <Icon name="chevron" color={colors.disabled} size={16} />
+            </Pressable>;
+          })}</Card></ContentFade> : state.kind === 'error' ? <Card style={s.empty}><Text accessibilityRole="alert" style={s.cardNote}>本机数据读取失败，请重试。</Text><Pressable accessibilityRole="button" onPress={onReload} style={s.retry}><Text style={s.listActionText}>重新读取</Text></Pressable></Card> : data ? <Card style={[s.empty, s.emptyRow]}>
+            <View style={s.emptyIcon}><Icon name="camera" color={colors.action} size={22} /></View>
+            <View style={s.flex}><Text style={s.cardTitle}>从记录一餐开始</Text><Text style={s.cardNote}>照片和营养估算会保存在这里。</Text></View>
+          </Card> : <MealListSkeleton rows={2} label="正在读取饮食记录" />}
         </FadeIn>
       </ScrollView>
     </View>
   </View></MoonlightScene>;
+}
+
+/** 健康档案的待办提醒（复核到期、时间回拨、档案改了还没确认目标）：点了去健康档案。 */
+function HealthNotice({ text, onPress }: { text: string; onPress?: () => void }) {
+  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.notice, pressed && { opacity: 0.7 }]}>
+    <Icon name="warning" color={colors.warn} size={18} />
+    <Text style={s.noticeText}>{text}</Text>
+    <Icon name="chevron" color={colors.warn} size={16} />
+  </Pressable>;
 }
 
 /**
@@ -171,24 +193,48 @@ function WeekStrip({ homeDate, today, recordDates, onSelectDate }: {
 }
 
 const s = StyleSheet.create({
-  healthAction: { minHeight: 44, justifyContent: 'center' },
-  // 周条：七格同宽，选中只换底不换尺寸；选中格是营养卡的白底 + 卡片边 + 卡片圆角，小格子不套卡片阴影。
-  week: { flexDirection: 'row', justifyContent: 'space-between' }, weekScroller: { marginTop: 20, marginBottom: 20, flexGrow: 0 },
-  day: { width: 44, minHeight: 64, justifyContent: 'center', alignItems: 'center', gap: 4, borderRadius: radius.card, borderWidth: 1, borderColor: 'transparent' },
-  selectedDay: { backgroundColor: '#FFFFFF', borderColor: colors.control },
-  dayNumber: { color: muted, fontSize: 18, lineHeight: 24, fontWeight: '800', fontVariant: ['tabular-nums'] }, dayNumberFont: { fontFamily: 'Nunito_800ExtraBold' }, dayLabel: { color: muted, fontSize: 12, lineHeight: 16, fontWeight: '500' },
-  summary: { padding: 20 }, valueSlot: { height: 42, justifyContent: 'center' }, energyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  root: { flex: 1, backgroundColor: colors.background }, page: { paddingHorizontal: 20, alignSelf: 'center', width: '100%', maxWidth: 600 },
+  root: { flex: 1, backgroundColor: colors.background }, page: { paddingHorizontal: 20, alignSelf: 'center', width: '100%', maxWidth: 600 }, flex: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, title: rootTitleStyle,
   titleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   dateTitle: { fontSize: 26, lineHeight: 34, letterSpacing: -0.4 },
   // 顶栏的「日历」「回到今天」：同一种白色小胶囊（白底 + 控件描边，与次按钮同一种控件语言），外层保证 44 触控。
   dateAction: { minHeight: 44, justifyContent: 'center' },
   chip: { height: 34, paddingHorizontal: 14, borderRadius: 17, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.control },
   chipPressed: { backgroundColor: colors.surfaceRaised }, chipText: { color: ink, fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },  title: rootTitleStyle,
-  ringLabel: { color: muted, fontSize: 13, marginBottom: 8 }, ringValue: { color: ink, fontSize: 32, fontWeight: '700', fontVariant: ['tabular-nums'] },  ringUnit: { color: muted, fontSize: 14.4, fontFamily: 'System', fontWeight: '600', letterSpacing: 0 }, ringHint: { color: muted, fontSize: 12, marginTop: 12 }, centerNote: { color: muted, marginTop: 12, lineHeight: 21, fontSize: 13 },
-  mealTotal: { flexDirection: 'row', alignItems: 'center', gap: 7 }, mealValue: { color: ink, fontSize: 28, fontWeight: '800', fontVariant: ['tabular-nums'] }, mealChart: { flexDirection: 'row', gap: 5, marginTop: 10 }, mealColumn: { flex: 1, alignItems: 'center' }, barSlot: { height: 40, width: '100%', alignItems: 'center', justifyContent: 'flex-end' }, barValue: { color: muted, fontSize: 11, marginBottom: 3 }, barLabel: { color: '#8A96A7', fontSize: 11, marginTop: 5 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 }, metric: { width: '48%', flexGrow: 1, padding: 20, minHeight: 166 }, metricTop: { flexDirection: 'row', alignItems: 'center', gap: 6 }, metricValue: { color: ink, fontSize: 28, fontWeight: '800', marginTop: 12, fontVariant: ['tabular-nums'] }, metricLabel: { color: muted, fontSize: 13, marginTop: 4 }, metricTrack: { height: 6, borderRadius: 3, backgroundColor: '#F0F4F8', marginTop: 16 }, section: { marginTop: 12 },  smallLabel: { color: muted, fontSize: 12 },  mealUnit: { color: muted, fontSize: 13, fontFamily: 'System', fontWeight: '700', letterSpacing: 0 }, nutrientUnit: { color: muted, fontSize: 13, fontFamily: 'System', fontWeight: '700', letterSpacing: 0 }, nutrientTarget: { color: muted, fontSize: 13, fontWeight: '700', marginTop: 8 },
-  recent: { padding: 20, flexDirection: 'row', alignItems: 'center', gap: 14 }, thumb: { width: 60, height: 60, borderRadius: 14, boxShadow: '0px 2px 6px rgba(16,24,40,0.08)' }, flex: { flex: 1 }, cardTitle: { color: ink, fontSize: 15, lineHeight: 23, fontWeight: '600' }, cardNote: { color: muted, fontSize: 13, lineHeight: 20, marginTop: 4 }, empty: { marginTop: 14, padding: 20 }, listAction: { minHeight: 48, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, listActionText: { color: colors.action, fontSize: 14, lineHeight: 22 }, notice: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14 }, noticeText: { color: muted, fontSize: 13, lineHeight: 22, marginTop: 8 },
-  sheetRow: { minHeight: 56, paddingVertical: 14, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }, split: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+  // 周条：七格同宽，选中只换底不换尺寸；选中格是营养卡的白底 + 卡片边 + 卡片圆角，小格子不套卡片阴影。
+  week: { flexDirection: 'row', justifyContent: 'space-between' }, weekScroller: { marginTop: 20, marginBottom: 20, flexGrow: 0 },
+  day: { width: 44, minHeight: 64, justifyContent: 'center', alignItems: 'center', gap: 4, borderRadius: radius.card, borderWidth: 1, borderColor: 'transparent' },
+  selectedDay: { backgroundColor: '#FFFFFF', borderColor: colors.control },
+  dayNumber: { color: muted, fontSize: 18, lineHeight: 24, fontWeight: '800', fontVariant: ['tabular-nums'] }, dayNumberFont: { fontFamily: 'Nunito_800ExtraBold' }, dayLabel: { color: muted, fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  // 剩余热量是这一屏唯一的大数字：44，比下面四张小卡的 26 高出一整级。
+  summary: { padding: 20 }, energyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, valueSlot: { height: 54, justifyContent: 'center' },
+  ringLabel: { color: muted, fontSize: 13, lineHeight: 18, marginBottom: 2 },
+  ringValue: { color: ink, fontSize: 44, lineHeight: 54, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  ringUnit: { color: muted, fontSize: 15, fontFamily: 'System', fontWeight: '600', letterSpacing: 0 },
+  ringHint: { color: muted, fontSize: 12, lineHeight: 18, marginTop: 8 },
+  // 健康档案提醒：白底小条 + 提醒色图标 + ›，看得出能点。
+  notice: { minHeight: 48, marginTop: 12, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.sm, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.warnTint },
+  noticeText: { flex: 1, color: ink, fontSize: 13, lineHeight: 20, fontWeight: '500' },
+  // 四张小卡同高：标签和数字贴顶，进度贴底，中间的空隙由卡片自己分。
+  section: { marginTop: 12 }, grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  metric: { width: '48%', flexGrow: 1, padding: 18, minHeight: 164, justifyContent: 'space-between', gap: 12 },
+  metricTop: { flexDirection: 'row', alignItems: 'center', gap: 6 }, metricLabel: { color: muted, fontSize: 13, lineHeight: 18 },
+  metricValue: { color: ink, fontSize: 26, lineHeight: 34, fontWeight: '800', marginTop: 6, fontVariant: ['tabular-nums'] },
+  metricUnit: { color: muted, fontSize: 13, fontFamily: 'System', fontWeight: '600', letterSpacing: 0 },
+  metricTrack: { height: 6, borderRadius: 3, backgroundColor: colors.track, overflow: 'hidden' },
+  nutrientTarget: { color: muted, fontSize: 12, lineHeight: 18, fontWeight: '600', marginTop: 8, fontVariant: ['tabular-nums'] },
+  mealChart: { flexDirection: 'row', gap: 4 }, mealColumn: { flex: 1, alignItems: 'center' },
+  barSlot: { height: 32, width: '100%', alignItems: 'center', justifyContent: 'flex-end' },
+  barValue: { color: ink, fontSize: 11, lineHeight: 14, fontWeight: '600', marginBottom: 4, fontVariant: ['tabular-nums'] }, barLabel: { color: muted, fontSize: 11, lineHeight: 14, marginTop: 5 },
+  // 饮食记录：一张卡里分行，不再一餐一张卡；「全部记录」收到标题右侧。
+  listSection: { marginTop: 28 }, listHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  listAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 2 }, listActionText: { color: colors.action, fontSize: 14, lineHeight: 20, fontWeight: '500' },
+  list: { paddingVertical: 4, paddingHorizontal: 16 },
+  recent: { minHeight: 76, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 }, recentDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  thumb: { width: 52, height: 52, borderRadius: 12 },
+  cardTitle: { color: ink, fontSize: 15, lineHeight: 22, fontWeight: '600' }, cardNote: { color: muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
+  rowKcal: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: '700', fontVariant: ['tabular-nums'] }, rowKcalUnit: { color: muted, fontSize: 12, fontWeight: '500' },
+  empty: { padding: 20 }, emptyRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  emptyIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  retry: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
 });
