@@ -8,15 +8,22 @@
 |---|---|---|
 | App.tsx 重构基线 | 6bec7ac | 0.3.1 源码基线；App.tsx 当时 721 行。 |
 | App.tsx 阶段 1–5 | a771a67、20250e2、ed8d51b、0a7cb61、b4a37f7 | 分离导航/启动、快照、队列与生命周期、拍照流程、路由和覆盖层；阶段 5 当时 App.tsx 为 105 行。 |
-| B4 边界整理 | de50f93、6081d09、a612cce、ed96615、510be45 | 维护锁、首页/生命周期查询、拍照 Hook 的 persistence 访问、废弃 consent 清理和 Feature 到 App 边界收敛。B4-3 原报告见 [B4-3 实施报告](architecture-remediation-b4-3-implementation.md)。 |
+| B4 边界整理 | de50f93、6081d09、a612cce、ed96615、510be45 | 维护锁、首页/生命周期查询、拍照 Hook 的 persistence 访问、废弃 consent 清理和 Feature 到 App 边界收敛。B4-3 原报告见 [B4-3 实施报告](ARCHITECTURE_HISTORY.md#report-architecture-remediation-b4-3-implementation)。 |
 | C 数据和照片安全 | 879a86b、350cede、9eb6e81、245ba59、3a46da1、ccf5b22、0b88e91、b802b82、8590f9e、bbab42f | retention、AI 删除/发送竞态、用户文本清理、照片文件删除重试、PhotoTempStore、释放幂等、ARM64 测试优化和重拍恢复。 |
-| C-Final | 审计基线 bbab42f | 审计认为 B4-4 的两条架构边界已回归，要求修复 Camera Feature 依赖及 Persistence 反向依赖；正式发布仍受签名、真实旧库、照片边界和正式 R8 验收阻挡。原件见 [C-Final 审计](architecture-remediation-c-final-audit.md)。 |
+| C-Final | 审计基线 bbab42f | 审计认为 B4-4 的两条架构边界已回归，要求修复 Camera Feature 依赖及 Persistence 反向依赖；正式发布仍受签名、真实旧库、照片边界和正式 R8 验收阻挡。原件见 [C-Final 审计](ARCHITECTURE_HISTORY.md#report-architecture-remediation-c-final-audit)。 |
 | D0 | 428098b | CameraPhotoPort 注入、Persistence 初始化协调迁移、直接 AST 守卫和当前生产 Metro Bundle 检查。 |
-| D-Final / D0.1 | D-Final 临时探针；最终 D0.1 提交 fd24e74 | D-Final 发现 Feature → UI → Infrastructure 绕行；维护者批准 Features 可经 Application 到 Infrastructure，但不能经过 UI 等其他首个出口。D0.1 建立传递依赖图、诊断不可解析内部依赖并保留精确例外。见 [D-Final 审计](architecture-remediation-d-final-audit.md)、[D0 实施](architecture-remediation-d0-implementation.md)、[D0.1 实施](architecture-remediation-d0-1-implementation.md)。 |
+| D-Final / D0.1 | D-Final 临时探针；最终 D0.1 提交 fd24e74 | D-Final 发现 Feature → UI → Infrastructure 绕行；维护者批准 Features 可经 Application 到 Infrastructure，但不能经过 UI 等其他首个出口。D0.1 建立传递依赖图、诊断不可解析内部依赖并保留精确例外。见 [D-Final 审计](ARCHITECTURE_HISTORY.md#report-architecture-remediation-d-final-audit)、[D0 实施](ARCHITECTURE_HISTORY.md#report-architecture-remediation-d0-implementation)、[D0.1 实施](ARCHITECTURE_HISTORY.md#report-architecture-remediation-d0-1-implementation)。 |
 | 最终源码合并 | 3ab94731c1d92d35360badae5cf4b63619b19566 | 实验分支六个原始提交以 no-ff 合并进 master；历史保留 D0/D0.1 与受控照片生命周期实现。 |
 | 产品基线与文档 | a054564、7274bb4 | 建立内部产品基线和文档卫生记录；具体产品版本/产物值只维护在 PRODUCT_BASELINE。 |
 
-## 2. App.tsx 分层重构
+## 2. 2026-11-09 至 2026-11-10：请求安全、识别修复与最新 APK
+
+- 0.3.10–0.3.12 阶段增加单次请求内测保护、APK 构建元数据核验和双包隔离；完整过程已并入 [AI 请求安全历史](AI_REQUEST_SAFETY_HISTORY.md) 与 [Android 构建与验收历史](ANDROID_RELEASE_HISTORY.md)。
+- 0.3.15 阶段修复单照片纠正说明丢失、并发定向识别任务丢失和误导性的自动重试文案。独立复核允许提交/构建，但对整体 AI 授权作出延期记录；具体证据见 [代码审查历史](ENGINEERING_REVIEW_HISTORY.md) 与 [功能交付历史](FEATURE_DELIVERY_HISTORY.md)。
+- 0.3.16 构建前处理了复核提出的 UI 文案与 AI 估算说明问题；0.3.17 进行了 UI 打磨。两个内部 APK 均静态校验通过，尚未安装真机；当前版本、哈希和验收范围见 [产品基线](PRODUCT_BASELINE.md) 与 [APK 索引](ANDROID_APK_INDEX.md)。
+- 追加识别的重复食物不自动去重是已接受的产品决策；进程中断后的 queued 任务需用户手动启动。AI 整体授权能力仍延期。上述项目状态以产品基线为准。
+
+## 3. App.tsx 分层重构
 
 这轮重构目标是将导航、启动、快照、队列、生命周期、详情和拍照异步状态从组合根中分离，同时保持原有 Effect 次序、异步失效保护和授权流程。阶段结果来自此前各阶段报告；本摘要只保留职责和关键提交。
 
@@ -39,7 +46,7 @@
 - 第一轮 SCREEN_SPEC.md 留存了建档页键盘避让、全表校验和错误字段移焦，以及列表虚拟化、日期切换时拒绝过期请求、返回时恢复滚动位置等历史交互约束。它是历史补充规格，不是当前已实现或当前验收的证明。
 - 早期审查决策包括统一版本来源、把明确未发送与送达不确定区分、Key 测试不自动唤醒旧授权任务、费用请求逐任务确认。历史审查的数字只代表当时的测试/源码快照；当前未结债务以产品基线为准。Wave1、0.2.x 的发布与人工验收原件仍在历史归档中。
 
-## 3. 架构边界与安全决策
+## 4. 架构边界与安全决策
 
 ### B4
 
@@ -55,7 +62,7 @@
 - D0.1 报告记录此前严格规则下 162 条路径被重新分类：141 条直接进入 Application，21 条先经过其他 Feature、但首次离开边界也进入 Application；批准规则下无违规或无法分类路径。独立 auditBridge 反向探针退出 1 并输出完整依赖链。
 - D0、D0.1 验证均是本机源码、AST、Node/Jest 与 Metro；不等于真机照片验收或正式 APK 发布验收。
 
-## 4. SQLite schema v1–v9 与事务约束
+## 5. SQLite schema v1–v10 与事务约束
 
 迁移按版本递增追加；已发布 SQL 不应被原地改写。每个迁移及 schema_migrations 版本记录在同一 SQLite 事务提交。迁移失败回滚并关闭连接，初始化共享 Promise 重置后可重试；重复启动依据已记录的最大版本跳过完成项。
 
@@ -70,12 +77,13 @@
 | v7 | 高频餐食、任务、授权及照片查询索引。 |
 | v8 | AI job photo_id 查询索引。 |
 | v9 | 独立 retake_operations 表及 pending 恢复索引；operation_id 主键、new_meal_id 唯一，记录状态、次数和错误。 |
+| v10 | food_items.intake_ratio 摄入比例字段，限定 0.25、0.5 或 1。 |
 
 retake_operations 不对旧/新餐食建立级联外键。这样删除旧餐食不会连带删除恢复意图；清空所有用户数据时由 clearData 明确删除此表。
 
-D0、D-Final 和 C2-3-2c 报告记录了以测试构造的真实 SQLite 文件和合成 v8 schema 验证新库、重复迁移、中断回滚/重试以及餐食、照片、任务、授权数据保留。没有经核验的真实用户 v8 数据库样本；正式旧库 v8→v9 原位升级仍是 UNVERIFIED。
+D0、D-Final 和 C2-3-2c 报告记录了以测试构造的真实 SQLite 文件和合成 v8 schema 验证新库、重复迁移、中断回滚/重试以及餐食、照片、任务、授权数据保留。没有经核验的真实用户 v8 数据库样本；正式旧库升级至当前 v10 的原位升级仍是 UNVERIFIED。
 
-## 5. 照片生命周期与重拍恢复
+## 6. 照片生命周期与重拍恢复
 
 - Android 系统 Photo Picker 的单选/多选结果是 content URI。原生层通过 ContentResolver 直接流式读取至 PhotoTempStore，不先生成 Expo ImagePicker 缓存副本；原始 URI 不作为正式餐食照片路径。
 - Camera PictureRef 与 ImageManipulator ImageRef 在原生适配器边界解析为 SharedRef<Bitmap>；按 Expo SDK 对应类名校验后直接保存，引用在使用完成后释放。JS 不接收默认缓存图片后再复制。
@@ -87,7 +95,7 @@ D0、D-Final 和 C2-3-2c 报告记录了以测试构造的真实 SQLite 文件�
 
 重拍设备过程终止：A 新餐食事务前、B 新餐食及 pending 提交后、D 启动恢复窗口有进程终止后的恢复证据；B 窗口由测试延迟辅助扩大。C 的删除与 completed 事务原子性有 SQLite 证据，但没有独立命中的真实进程窗口。不要将其写成四个进程窗口均通过。
 
-## 6. AI 任务、费用授权和异常恢复
+## 7. AI 任务、费用授权和异常恢复
 
 AI job 状态包括 queued、processing、retry_wait、completed、failed_final、cancelled。逐任务 consent 状态包括 granted、revoked、delivery_uncertain；request attempt 状态包括 reserved、not_sent、failed、succeeded、delivery_uncertain。
 
@@ -98,9 +106,9 @@ AI job 状态包括 queued、processing、retry_wait、completed、failed_final�
 
 这些决策由 C-Final、D-Final 及相关 queue/retention 测试报告记录。Mock/SQLite 测试不代表调用真实 DeepSeek 或验证第三方服务端行为。
 
-## 7. 历史验收、内部 APK 和未验证边界
+## 8. 历史验收、内部 APK 和未验证边界
 
-内测 APK 的当前产品版本、APK 文件大小、SHA-256、证书 SHA-256 和静态审计只在 [PRODUCT_BASELINE](PRODUCT_BASELINE.md) 维护；构建流程及早期产物对比见 [build-and-release](build-and-release.md) 和 [APK-1 报告](../../health-ai-app/docs/reports/apk-1-arm64-internal-build.md)。0.3.2 用户确认的是真机总体验收通过；没有独立逐用例报告，不能把单项设备场景外推为 PASS。
+内测 APK 的当前产品版本、APK 文件大小、SHA-256、证书 SHA-256 和静态审计只在 [PRODUCT_BASELINE](PRODUCT_BASELINE.md) 维护；构建流程及早期产物对比见 [build-and-release](ANDROID_RELEASE_HISTORY.md#report-build-and-release) 和 [APK-1 报告](ANDROID_RELEASE_HISTORY.md#report-apk11androidacceptance)。0.3.2 用户确认的是真机总体验收通过；没有独立逐用例报告，不能把单项设备场景外推为 PASS。
 
 C2-3-2c 的设备报告是受控照片路径验收；后续 0.3.2 用户总体验收与它不是同一报告或同一测试范围。正式内测真实旧库迁移、production 签名连续性、正式 applicationId 的 R8 运行时、正常场景相机画质与 EXIF 像素方向、Picker 回退/失效 URI/批次部分失败仍需按产品基线独立验收。
 
@@ -113,7 +121,7 @@ D0 锁时长测试在本机 Node v24、真实 SQLite 文件和 WAL 下运行生�
 | finishRetake 8 MiB 文件，无等待 | 3.27 ms | 本机样本常规时间较短。 |
 | finishRetake 8 MiB，文件调用注入 30 ms / 100 ms | 98.53 / 317.30 ms | 慢文件 I/O 延长写锁；建议后续评估事务外校验并在事务内复核状态与文件身份。 |
 
-## 8. 延期技术债与正式发布边界
+## 9. 延期技术债与正式发布边界
 
 以下是架构审核时确认的延期项；当前处置和发布优先级以 PRODUCT_BASELINE 为准：
 
@@ -125,69 +133,19 @@ D0 锁时长测试在本机 Node v24、真实 SQLite 文件和 WAL 下运行生�
 - 活动餐食 task_description/raw_content_excerpt 清理策略仍需明确；删餐路径会清理历史墓碑文本。
 - Release 仍可能包含开发客户端类；需要在最终候选包复查可达组件和暴露面。
 - Android 版本号的 Expo/package 与生成 Gradle 配置存在漂移风险；生产前须核实单调递增。
-- 真实旧库 v8→v9、production 签名/覆盖升级、正式 R8 运行时、备份与恢复策略均未完成正式发布验收。
+- 真实旧库升级至 v10、production 签名/覆盖升级、正式 R8 运行时、备份与恢复策略均未完成正式发布验收。
 
 D-Final 还在其审核时点列出识别摘要边界和覆盖率基线缺失；本轮只整合当时记录，不将其当作重新检查后的当前结论。
 
-## 9. 原始证据目录
+## 10. 报告与原始证据入口
 
-以下 D 类原件保留用于追溯，历史总结不能替代原始报告。归档中的设备路径、日志与截图可能含隐私；未脱敏前不要公开或推送到不受控位置。
+原始报告按主题合并，完整正文和报告间的引用均保留；报告索引见 [REPORT_INDEX.md](REPORT_INDEX.md)。
 
-### 当前报告目录
+- [代码审查与整改历史](ENGINEERING_REVIEW_HISTORY.md)：全库审计、独立审查与逐轮整改。
+- [AI 请求安全与缺陷历史](AI_REQUEST_SAFETY_HISTORY.md)：授权、预算、重试安全与 BUGFIX-039。
+- [Android 构建与验收历史](ANDROID_RELEASE_HISTORY.md)：构建、APK 静态核验、真机验收和测试计划。
+- [功能交付历史](FEATURE_DELIVERY_HISTORY.md)：FOOD、UX 与识别流程。
+- [架构整改与验收历史](ARCHITECTURE_HISTORY.md)：B4、C、D 阶段证据。
+- [Android APK 索引](ANDROID_APK_INDEX.md)：当前及历史 APK 产物。
 
-- [B4-3 实施](architecture-remediation-b4-3-implementation.md)
-- [C2-3-2c 最终实施](architecture-remediation-c2-3-2c-final-implementation.md)
-- [C2-3-2c 真机验收](architecture-remediation-c2-3-2c-final-acceptance.md)
-- [C-Final 审计](architecture-remediation-c-final-audit.md)
-- [D0 实施](architecture-remediation-d0-implementation.md)
-- [D0.1 实施](architecture-remediation-d0-1-implementation.md)
-- [D-Final 审计](architecture-remediation-d-final-audit.md)
-- [测试与验收合并册](test-and-acceptance.md)
-- [构建与发布合并册](build-and-release.md)
-- [APK-1 内部构建](../../health-ai-app/docs/reports/apk-1-arm64-internal-build.md)
-- [卸载后队列恢复补充验证](refactor-lifecycle-integration.md)
-
-### 原始 D 类证据目录（32 份）
-
-以下原件均保留；归档附件缺失状态不通过摘要或替代文件掩盖。
-
-- 当前报告目录：
-  - `docs/reports/architecture-remediation-b4-3-implementation.md`
-  - `docs/reports/architecture-remediation-c-final-audit.md`
-  - `docs/reports/architecture-remediation-c2-3-2c-final-acceptance.md`
-  - `docs/reports/architecture-remediation-c2-3-2c-final-implementation.md`
-  - `docs/reports/architecture-remediation-d-final-audit.md`
-  - `docs/reports/architecture-remediation-d0-implementation.md`
-  - `docs/reports/architecture-remediation-d0-1-implementation.md`
-  - `docs/reports/build-and-release.md`
-  - `docs/reports/refactor-lifecycle-integration.md`
-  - `docs/reports/test-and-acceptance.md`
-  - `health-ai-app/docs/reports/apk-1-arm64-internal-build.md`
-- 历史归档：
-  - `_archive/md-cleanup-2026-11-05/docs/MOONLIGHT_UI_ANDROID_TEST_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/docs/PROJECT_CLEANUP_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/docs/ui-implementation/BACKGROUND_ASSET.md`
-  - `_archive/md-cleanup-2026-11-05/docs/ui-implementation/SOURCE_REVIEW.md`
-  - `_archive/md-cleanup-2026-11-05/docs/ui-implementation/TRAE_ACCEPTANCE.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/ANDROID_MANUAL_ACCEPTANCE_023.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/DEPENDENCY_SECURITY_FIX_023_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/INTEGRATION_RELEASE_023_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/LOCAL_ANDROID_BUILD_023_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/M1_1_ANDROID_TEST_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/M1_2_ANDROID_TEST_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/RELEASE_023_BUILD_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/WAVE1_021_INTEGRATION_BUILD_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/WAVE1_ANDROID_TEST_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/WAVE1_D01_FIX_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/WAVE1_EAS_BUILD_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/WAVE1_NATIVE_CONFIG_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/WAVE1_NATIVE_TEST_BUILD_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/WAVE1_PREBUILD_REVIEW.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/WAVE1_QUEUE_AUTH_FIX_REPORT.md`
-  - `_archive/md-cleanup-2026-11-05/health-ai-app/WAVE1_QUEUE_AUTH_REVIEW.md`
-
-## 10. 报告来源与证据类型
-
-本次从实验 Worktree 的未跟踪报告中只读找回 C-Final、D-Final、D0、D0.1 和 C2-3-2c 两份实施/验收原件，并将六份原件逐字节复制到本目录；源 Worktree 未修改。C2-3-2c 原件记录 Redmi K60 真机步骤；D0/D0.1 记录 AST、Bundle、写锁测量和自动化结果；C/D-Final 记录架构风险、关闭条件和未验证边界。它们与当前源码、Git 提交和产品基线分别对应不同证据范围。
-
-归档报告原文中保留的本机绝对路径可能指向已不存在的临时资料；本仓库不提供替代内容。自动化测试、Android Instrumentation、真机 UI、进程终止恢复和真实用户旧库升级是不同证据层；本文只保留来源可定位的历史结果，不推测未记录的用例数量或通过范围。
+自动化测试、Android Instrumentation、真机 UI、进程终止恢复和真实用户旧库升级是不同证据层；历史合并不扩张原报告的通过范围。

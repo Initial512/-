@@ -1,3 +1,0 @@
-# 分批稿的渲染图是生成文件：不进 Git，用 `sh render.sh batch-N` 重新生成。
-# 已确认三页的 renders/*.png（board-main 等）已在 Git 里，不受影响。
-/renders/b[0-9]-*.png

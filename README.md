@@ -13,6 +13,7 @@
 | 当前界面规则 | [设计约束](docs/DESIGN.md) |
 | 营养目标计算 | [营养方法与边界](health-ai-app/docs/nutrition-method.md) |
 | 架构与数据历史、验收证据索引 | [项目历史总结](docs/reports/PROJECT_HISTORY_SUMMARY.md) |
+| 报告目录 | [报告索引](docs/reports/REPORT_INDEX.md) |
 
 PRD 与技术设计是方案基准，不代表其中每项规划都已实现。实现状态只按源码和产品基线判断。
 

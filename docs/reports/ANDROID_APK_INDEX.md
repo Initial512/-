@@ -1,0 +1,83 @@
+# Android APK 产物索引
+
+更新日期为 2026-11-10（Asia/Taipei）。最新产物为 0.3.17 / vc33，APK 静态验收通过，尚未安装到任何设备；旧版产物的失败与通过记录保留在下方。当前版本与发布边界见 [PRODUCT_BASELINE](PRODUCT_BASELINE.md)。
+
+
+## 当前包名的最新内部 APK
+
+| 版本 | APK | 包名 / ABI | 大小 | SHA-256 | 静态状态 | 设备状态 |
+|---|---|---|---:|---|---|---|
+| 0.3.17 / 33 | [轻食记-0.3.17-vc33-release-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.17-vc33-release-arm64.apk) | `com.aihealth.mvp` / `arm64-v8a` | 35,467,296 | `173b6a79c216d9e55d46f01f358650595cd5c5f3612830a09432d0cf5e2c6580` | PASS；`singleRequest=false`；签名与历史正式包一致 | 未安装，未验收覆盖升级/真实 AI/UI |
+| 0.3.16 / 32 | [轻食记-0.3.16-vc32-release-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.16-vc32-release-arm64.apk) | `com.aihealth.mvp` / `arm64-v8a` | 35,465,492 | `1fcb46aa46b60584f63a69d0ea1ba57ac84753c6f62d810ee30e8885c5c5915c` | PASS；`singleRequest=false` | 未安装；未验收覆盖升级 |
+
+0.3.17 的构建报告已合并到 [Android 构建与验收历史](ANDROID_RELEASE_HISTORY.md#report-release0317productionbuild)；0.3.16 的完整构建与静态检查记录见 [对应报告](ANDROID_RELEASE_HISTORY.md#report-release0316productionbuild)。两者均为 EAS `preview` 本地 Release 内部 APK，不代表商店发布。
+
+## 历史 0.3.11 产物
+
+| 文件 | 状态 | Profile 与开关 | applicationId | ABI | Git SHA |
+| --- | --- | --- | --- | --- | --- |
+| [轻食记-0.3.11-vc27-singlerequest-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.11-vc27-singlerequest-arm64.apk) | 整改前基线候选，不代表本轮整改 | single-request，开启 | com.aihealth.mvp | arm64-v8a | 审计关联 272a59455f8355f12e3102b0b954727389e25229 |
+| `轻食记-0.3.11-vc27-singlerequest-universal.apk`（文件未收录在当前工作区） | 历史废弃，不可分发，原位保留 | single-request，开启 | com.aihealth.mvp | arm64-v8a、armeabi-v7a、x86、x86_64 | 早于 272a594，确切 SHA 未验证 |
+
+| 文件 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| 0.3.11 ARM64 | 35,434,412 | 57d3d03d863a34803e8b1b1210ce2944f69b73968fa414db6d6a3674debfa2e7 |
+| 0.3.11 Universal | 106,532,239 | 5185e67ec41a861129095c3da8837dd489e267ea5ca3ef56a9bef0a448cbf075 |
+
+## 0.3.12 / vc28 修复前历史构建（两份未通过静态验收）
+
+本轮 HEAD 为 3f80c633b8f3bf7a88b596a21c03b4fa5825ea8a，EAS CLI 为 27.3.0。以下两份 APK 均读取到包名 com.aihealth.mvp.single、版本 0.3.12 / 28、显示名「轻食记·单次请求内测」、仅 arm64-v8a，签名证书 SHA-256 与测试包 EAS 凭据匹配。
+
+| 文件 | 状态 | Profile 证据 | applicationId | ABI | Git SHA 声明 |
+| --- | --- | --- | --- | --- | --- |
+| [轻食记-0.3.12-vc28-single-request-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.12-vc28-single-request-arm64.apk) | 构建成功；项目 APK 校验器失败，不可分发 | 构建命令使用 single-request；APK Manifest 缺少校验器要求的 profile 元数据 | com.aihealth.mvp.single | arm64-v8a | 构建时 HEAD 已核对；APK Manifest 未嵌入校验器所需 Git SHA 元数据 |
+| [轻食记-0.3.12-vc28-single-request-arm64-verified.apk](../../health-ai-app/artifacts/轻食记-0.3.12-vc28-single-request-arm64-verified.apk) | 构建成功；项目 APK 校验器失败，不可分发 | app config 解析列出 single-request 元数据插件；最终 Manifest 仍缺 profile 元数据 | com.aihealth.mvp.single | arm64-v8a | 构建输入为 3f80c633b8f3bf7a88b596a21c03b4fa5825ea8a；APK Manifest 未嵌入校验器所需 Git SHA 元数据 |
+
+| 文件 | 字节数 | SHA-256 | 签名证书 SHA-256 |
+| --- | ---: | --- | --- |
+| 0.3.12 指定目标文件 | 35,463,880 | 2e2d24a3b255924c9c2bdd30353e94fb2c73b2d023241a5aecffa54e6ff0f591 | 710af756c3a43bc542836bf50b2b23e8b664c0500701bcf4bd75f507590cf101 |
+| 0.3.12 元数据重跑文件 | 35,463,880 | 2728b9401745b72c8039722efb101ac7dd01eeabeec031e3c3ad2a470887d9b6 | 710af756c3a43bc542836bf50b2b23e8b664c0500701bcf4bd75f507590cf101 |
+
+EAS single 包凭据的公开证书 SHA-256 为 71:0A:F7:56:C3:A4:3B:C5:42:83:6B:F5:0B:2B:23:E8:B6:64:C0:50:07:01:BC:F4:BD:75:F5:07:59:0C:F1:01。正式包 com.aihealth.mvp 使用不同证书。APK 签名经 apksigner 验证有效。
+
+项目校验器 scripts/verify-android-apk.cjs 要求包名、版本、私有存储设置、profile、Git SHA、单次开关和 ABI 均与预期一致。两份新 APK 的包名、版本、私有存储设置与 ABI 检查符合；校验器在 profile 元数据处失败，后续 Git SHA 与 singleRequest 元数据无法通过。两份 APK 均不得作为审核通过的产物。
+
+## 构建日志
+
+| 日志 | 结果 |
+| --- | --- |
+| [指定命令构建日志](../../health-ai-app/artifacts/eas-local-single-request-0.3.12-vc28-final-cli27.3.log) | EAS Local Build 与 Gradle 成功；静态校验器失败 |
+| [不完整元数据变量探测日志](../../health-ai-app/artifacts/eas-local-single-request-0.3.12-vc28-verified-cli27.3.log) | Expo app config 解析失败，未构建 APK |
+| [完整元数据变量重跑日志](../../health-ai-app/artifacts/eas-local-single-request-0.3.12-vc28-verified-cli27.3-rerun.log) | EAS Local Build 与 Gradle 成功；最终 APK 仍缺校验器元数据 |
+| [早期 DNS 失败日志](../../health-ai-app/artifacts/eas-local-single-request-0.3.12-vc28.log) | 原样保留 |
+| [早期本地依赖失败日志](../../health-ai-app/artifacts/eas-local-single-request-0.3.12-vc28-retry1.log) | 原样保留 |
+
+## BUILD-METADATA-FIX FINAL：最终静态验收通过
+
+修复提交与构建前 HEAD：`c58708a95453b8b5ee07e1f92bd8dcb80041ce5b`。使用 EAS Local Build、固定 CLI 27.3.0 构建；退出码 0。版本保持 0.3.12/vc28，SQLite v10。新产物未覆盖下方任何历史 APK。
+
+| 文件 | 状态 | Profile / 单次保护 | applicationId | ABI | Git SHA |
+|---|---|---|---|---|---|
+| [轻食记-0.3.12-vc28-single-request-arm64-metadatafix.apk](../../health-ai-app/artifacts/轻食记-0.3.12-vc28-single-request-arm64-metadatafix.apk) | **静态验收 PASS，可进入 Android 双包并装测试** | single-request；Bundle 常量 true；每次授权额度 1 | com.aihealth.mvp.single | arm64-v8a | c58708a95453b8b5ee07e1f92bd8dcb80041ce5b |
+
+| 文件 | 字节数 | SHA-256 | 签名证书 SHA-256 |
+|---|---:|---|---|
+| 最终 metadatafix APK | 35,464,120 | `ffc03ae05345afa48384923a832d3817b579f34cd9ceb65f2d0c0a8113a2dccf` | `710af756c3a43bc542836bf50b2b23e8b664c0500701bcf4bd75f507590cf101` |
+
+最终 APK Manifest 有且仅有以下值各一条：
+
+| `android:name` | `android:value` |
+|---|---|
+| `com.aihealth.build.profile` | `single-request` |
+| `com.aihealth.build.gitSha` | `c58708a95453b8b5ee07e1f92bd8dcb80041ce5b` |
+| `com.aihealth.build.singleRequest` | `true` |
+
+`npm run verify:apk -- single-request c58708a95453b8b5ee07e1f92bd8dcb80041ce5b artifacts/轻食记-0.3.12-vc28-single-request-arm64-metadatafix.apk`：**PASS**。Manifest 包名、版本、私有存储设置和元数据匹配；归档 ABI 仅 arm64-v8a。Hermes HBC 实际反汇编确认 single-request 常量为 true，`grantJobConsent` 开启分支使用预算 1，Bundle 含单次费用确认文案。`apksigner` 验证签名有效，证书 SHA-256 与 single 包 EAS 凭据公开指纹一致，并与正式包证书不同。应用显示名为「轻食记·单次请求内测」。
+
+| 日志 | 结果 |
+|---|---|
+| [最终构建日志（脱敏）](../../health-ai-app/artifacts/eas-local-single-request-0.3.12-vc28-metadatafix.log) | 唯一一次修复后构建，Gradle 与 EAS 成功，退出码 0 |
+
+此前两份失败 APK 及所有历史日志仍原位保留。正式包 `com.aihealth.mvp`、preview 生产请求策略未修改；本轮未构建正式包、未安装 APK、未调用真实 DeepSeek。真机双包并装与运行期隔离仍待 Android 验收。构建 SHA 是 APK 内的构建声明；签名、Git 状态和构建前 HEAD 另行核查。
+
+该校验器验证 APK 中嵌入的 Git SHA 声明，不构成独立源码来源证明。真机共存安装与运行期行为，以及真实 DeepSeek 请求，均未在本轮验证。
