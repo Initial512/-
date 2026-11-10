@@ -155,15 +155,14 @@ describe('MealCameraScreen permissions and review cancellation', () => {
     expect(onRecognize).not.toHaveBeenCalled();
   });
 
-  test('an unverified or paused key still offers saving the photo locally, never recognition', async () => {
+  test('review sheet has one save-and-recognize action and no local-only button', async () => {
     const onRecognize = jest.fn();
-    const onSaveLocal = jest.fn();
     await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic/photo.jpg" stage="review" hasKey verified={false} message={null} source="camera"
-      onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()} onCancelReview={jest.fn()} onRecognize={onRecognize} onSaveLocal={onSaveLocal} onAiKey={jest.fn()} /></Providers>);
+      onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()} onCancelReview={jest.fn()} onRecognize={onRecognize} onAiKey={jest.fn()} /></Providers>);
     expect(screen.queryByRole('button', { name: '同意并识别' })).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: '只存本机' }));
-    expect(onSaveLocal).toHaveBeenCalledTimes(1);
-    expect(onRecognize).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: '只存本机' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: '保存并识别' }));
+    expect(onRecognize).toHaveBeenCalledTimes(1);
   });
 
   test.each(['success', 'failure', 'cancel', 'unmount', 'rejected handoff'] as const)(

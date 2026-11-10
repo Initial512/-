@@ -23,6 +23,9 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
   const chain = useRef(Promise.resolve());
   const active = useRef(new Set<string>());
   const [operations, setOperations] = useState<Record<string, string>>({});
+  // 定向任务进行中时到达的非定向（只做本地恢复）触发：记下来，等定向任务全部结束后补跑一次，不再静默丢弃。
+  const deferredLocal = useRef<{ d: AppDeps; trigger: string } | null>(null);
+  const runQueueRef = useRef<((d: AppDeps, trigger: string, jobId?: string) => Promise<void>) | null>(null);
   const runQueue = useCallback(async (d: AppDeps, trigger: string, jobId?: string) => {
     if ((jobId && active.current.has(jobId)) || !lifetime.current.alive) return;
     const lifecycle = lifetime.current.lifecycle;
@@ -69,14 +72,20 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
     };
     if (!jobId) {
       if (!active.current.size) await execute();
+      else deferredLocal.current = { d, trigger };
       return;
     }
     active.current.add(jobId);
     setOperations(previous => ({ ...previous, [jobId]: 'running' }));
     const task = chain.current.then(execute);
     chain.current = task.catch(() => undefined);
-    try { await task; } finally { active.current.delete(jobId); }
+    try { await task; } finally {
+      active.current.delete(jobId);
+      const deferred = deferredLocal.current;
+      if (deferred && !active.current.size) { deferredLocal.current = null; void runQueueRef.current?.(deferred.d, deferred.trigger); }
+    }
   }, [refresh, refreshRecords, navRef, lifetime, bumpDetailEpoch]);
+  useEffect(() => { runQueueRef.current = runQueue; }, [runQueue]);
 
   const cancelRun = useCallback(() => abortRef.current?.abort(), []);
 

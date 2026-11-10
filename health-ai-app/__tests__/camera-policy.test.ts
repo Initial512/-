@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { sourceSection } from './helpers/sourceSection.ts';
-import { cameraPermissionState, photoReviewMode } from '../src/features/meals/cameraPolicy.ts';
+import { cameraPermissionState } from '../src/features/meals/cameraPolicy.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { listActiveMeals } from '../src/infrastructure/persistence/mealRepository.ts';
@@ -15,19 +15,9 @@ test('camera permission policy distinguishes initial, denied, permanent denied a
   assert.equal(cameraPermissionState({granted: true, canAskAgain: false}), 'ready');
 });
 
-test('only a verified active Key allows the explicit cost-consent UI; unknown status stays local', () => {
-  for (const verified of [true, false]) {
-    assert.equal(photoReviewMode(false, verified), 'save_first');
-    assert.equal(photoReviewMode(null, verified), 'local_only');
-  }
-  assert.equal(photoReviewMode(true, true), 'consent');
-  assert.equal(photoReviewMode(true, false), 'local_only');
-});
-
 test('no-Key camera photo is durably saved once before the prompt, and adding a Key never grants consent', async () => {
   const env = await makeEnv();
   try {
-    assert.equal(photoReviewMode(false, false), 'save_first');
     const input = {clientOpId: 'v11-camera', sourceUri: await writeFakePhoto(env.srcDir, 'camera.jpg'), captureSource: 'camera' as const, width: 12, height: 12, capturedAtUtc: null};
     const [saved, duplicate] = await Promise.all([submitPhoto(env.deps, input), submitPhoto(env.deps, input)]);
     assert.equal(saved.mealId, duplicate.mealId);
@@ -71,7 +61,8 @@ test('review fallback only saves locally and closes without submitting', () => {
   const read = (file: string) => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
   const camera = read('src/features/meals/MealCameraScreen.tsx');
   const review = sourceSection(camera, "{stage === 'review'", '<NoKeySheet', 'MealCameraScreen review sheet');
-  assert.match(review, /: onSaveLocal \? <PillButton variant="primary" label="只存本机" onPress=\{onSaveLocal\} \/> : null/);
+  assert.match(review, /label=\{appendMode \? '保存照片' : '保存并识别'\} onPress=\{onRecognize\}/);
+  assert.doesNotMatch(camera, /onSaveLocal|只存本机/);
   assert.doesNotMatch(review, /同意并识别/);
   assert.doesNotMatch(camera, /replaceMode|替换候选|新换的这张/);
   assert.match(review, /onClose=\{onCancelReview\}/);

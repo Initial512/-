@@ -34,7 +34,8 @@ export function mealCalories(meals: DashboardMeal[]) {
   return (['早餐', '午餐', '晚餐', '加餐'] as const).map(label => {
     const rows = meals.filter(m => periodOf(m.mealType, formatClock(m.capturedAt, m.tzOffset)) === label);
     const known = rows.filter(m => m.nutrition !== null);
-    return { label, kcal: rows.length && known.length !== rows.length ? null : known.reduce((sum, m) => sum + m.nutrition!.kcal, 0) };
+    // 没有记录的餐次与「有记录但未估算」都不给数字（显示「—」），用 empty 区分两者的无障碍说明。
+    return { label, empty: rows.length === 0, kcal: !rows.length || known.length !== rows.length ? null : known.reduce((sum, m) => sum + m.nutrition!.kcal, 0) };
   });
 }
 

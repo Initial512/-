@@ -47,6 +47,17 @@ test('旧版只存年龄：补充资料为空，不推断生日；schema v5增�
     assert.deepEqual(MIGRATIONS.map(m=>m.version),[1,2,3,4,5,6,7,8,9,10]);assert.equal(env.calls.length,0);
   }finally{env.cleanup();}
 });
+test('内容未变的重复保存不写库、不升 revision（带与不带补充资料）',async()=>{
+  const env=await makeEnv();try{
+    const p=await saveHealthProfile(env.deps.db,INPUT,null,NOW,DETAILS);
+    const same=await saveHealthProfile(env.deps.db,{...INPUT},p.revision,NOW+1,{...DETAILS});
+    assert.equal(same.revision,p.revision);assert.equal(same.updatedAt,p.updatedAt);
+    const noDetails=await saveHealthProfile(env.deps.db,INPUT,p.revision,NOW+2);
+    assert.equal(noDetails.revision,p.revision);
+    const changed=await saveHealthProfile(env.deps.db,INPUT,p.revision,NOW+3,{exerciseFrequency:'three_four'});
+    assert.equal(changed.revision,p.revision+1);
+  }finally{env.cleanup();}
+});
 test('新补充资料与档案原子保存、跨读预填；编辑不覆盖确认目标',async()=>{
   const env=await makeEnv();try{
     const p=await saveHealthProfile(env.deps.db,INPUT,null,NOW,DETAILS);

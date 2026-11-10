@@ -77,7 +77,7 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
                 <View style={s.metricTop}><Icon name="flame" color={colors.calorie} size={18} /><Text style={s.metricLabel}>{homeDate === today ? '今日各餐' : '当日各餐'}</Text></View>
                 <NumberText value={data?.total?.kcal} style={s.metricValue}><Text style={s.metricUnit}> kcal</Text></NumberText>
               </View>
-              <View style={s.mealChart}>{periods.map(period => <View key={period.label} style={s.mealColumn} accessible accessibilityLabel={`${period.label} ${period.kcal === null ? '暂无热量数据' : `${Math.round(period.kcal)} kcal`}`}>
+              <View style={s.mealChart}>{periods.map(period => <View key={period.label} style={s.mealColumn} accessible accessibilityLabel={`${period.label} ${period.empty ? '未记录' : period.kcal === null ? '暂无热量数据' : `${Math.round(period.kcal)} kcal`}`}>
                 <Text style={s.barValue}>{!data || period.kcal === null ? '—' : Math.round(period.kcal)}</Text>
                 <View style={s.barSlot}><MealBar ratio={data ? (period.kcal ?? 0) / maxMealKcal : 0} color={colors.calorie} /></View>
                 <Text style={s.barLabel}>{period.label}</Text>

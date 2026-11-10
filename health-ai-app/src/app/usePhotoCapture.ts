@@ -304,8 +304,8 @@ export function usePhotoCapture({
   const clearResult = useCallback(() => {
     if (isCurrentRoute()) setResultMealId(null);
   }, [isCurrentRoute]);
+  // 保存即识别：不预先授权，保存成功后 save() 以 targetJobId 定向启动队列，授权与 Key 校验由 jobRunner/keyGate 负责。
   const recognize = useCallback(() => { void save(1, false); }, [save]);
-  const saveLocal = useCallback(() => { void save(1, false); }, [save]);
 
   return {
     state: {
@@ -313,6 +313,6 @@ export function usePhotoCapture({
       retakeTo: retakeTarget && retakeTo?.mealId === retakeTarget ? retakeTo.label : undefined,
       cameraFrom: cameraSession?.from ?? null, cameraPhoto, cameraSource, cameraStage, submitting, submitMsg,
     },
-    actions: { pick, save, capture, pickFromCamera, closeCamera, returnHomeFromRecognition, cancelReview, openAiKey, closeBackfill, confirmBackfill, retake, clearResult, recognize, saveLocal },
+    actions: { pick, save, capture, pickFromCamera, closeCamera, returnHomeFromRecognition, cancelReview, openAiKey, closeBackfill, confirmBackfill, retake, clearResult, recognize },
   };
 }

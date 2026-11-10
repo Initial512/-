@@ -28,6 +28,21 @@ export function useLocalSnapshot() {
   const lifetimeRef = useRef({ alive: false, lifecycle: 0 });
   const readerRef = useRef<ReturnType<typeof createLocalReader<SnapshotRequest, LocalSnapshot>> | null>(null);
   const metadataRefreshFailed = useRef(false);
+  // 心跳刷新内容不变时不 setState：否则每次都换新对象，首页整棵子树每 30 秒 reconcile 一次。
+  const dashboardSig = useRef<string | null>(null);
+  const planningSig = useRef<string | null>(null);
+  const showDashboard = useCallback((next: DashboardState) => {
+    const sig = next.kind === 'ready' ? JSON.stringify(next.data) : null;
+    if (sig !== null && sig === dashboardSig.current) return;
+    dashboardSig.current = sig;
+    setDashboard(next);
+  }, []);
+  const showPlanning = useCallback((next: PlanningState | null) => {
+    const sig = JSON.stringify(next);
+    if (sig === planningSig.current) return;
+    planningSig.current = sig;
+    setPlanning(next);
+  }, []);
 
   /**
    * @param includePicker 是否顺带读「日历 / 补记下限」那两项查询。30 秒心跳传 false：
@@ -49,7 +64,7 @@ export function useLocalSnapshot() {
     homeDateRef.current = selected;
     setHomeDate(selected);
     setHomeCalendar(false);
-    setDashboard({ kind: 'loading' });
+    showDashboard({ kind: 'loading' });
     return refresh(deps);
   };
 
@@ -65,8 +80,8 @@ export function useLocalSnapshot() {
         metadataRefreshFailed.current = snapshot.dashboard.status === 'rejected' || snapshot.recordDates?.status === 'rejected';
         if (snapshot.recordDates?.status === 'fulfilled') setHomeRecordDates(snapshot.recordDates.value);
         if (snapshot.dateFloorSources?.status === 'fulfilled') setDateFloorSources(snapshot.dateFloorSources.value);
-        setPlanning(snapshot.plan.status === 'fulfilled' ? snapshot.plan.value : null);
-        setDashboard(snapshot.dashboard.status === 'fulfilled' ? { kind: 'ready', data: snapshot.dashboard.value } : { kind: 'error' });
+        showPlanning(snapshot.plan.status === 'fulfilled' ? snapshot.plan.value : null);
+        showDashboard(snapshot.dashboard.status === 'fulfilled' ? { kind: 'ready', data: snapshot.dashboard.value } : { kind: 'error' });
         if (snapshot.key.status === 'fulfilled' && snapshot.key.value) {
           const nextKey: KeyState = { kind: snapshot.key.value.kind, hasKey: snapshot.key.value.kind !== 'none', pauseReason: snapshot.key.value.pauseReason };
           keyStateRef.current = nextKey;
@@ -80,11 +95,11 @@ export function useLocalSnapshot() {
         if (snapshot.internal.status === 'fulfilled' && snapshot.internal.value) { setMeals(snapshot.internal.value[0]); setMealCount(snapshot.internal.value[1]); }
         if (snapshot.dashboard.status === 'rejected' || snapshot.key.status === 'rejected') logger.error('dashboard.load_failed', {});
       },
-      onError: () => { metadataRefreshFailed.current = true; const unavailable: KeyState = { kind: 'error', hasKey: null, pauseReason: null }; keyStateRef.current = unavailable; setDashboard({ kind: 'error' }); setKeyState(unavailable); logger.error('dashboard.load_failed', {}); },
+      onError: () => { metadataRefreshFailed.current = true; const unavailable: KeyState = { kind: 'error', hasKey: null, pauseReason: null }; keyStateRef.current = unavailable; showDashboard({ kind: 'error' }); setKeyState(unavailable); logger.error('dashboard.load_failed', {}); },
     });
     readerRef.current = reader;
     return () => { lifetime.alive = false; lifetime.lifecycle += 1; reader.dispose(); if (readerRef.current === reader) readerRef.current = null; };
-  }, []);
+  }, [showDashboard, showPlanning]);
 
   return {
     data: { planning, homeRecordDates, dateFloorSources, dashboard, keyState, failedCount, meals, mealCount },

@@ -1,4 +1,4 @@
-import { recognitionFoodValues } from './recognitionFoodValues.ts';
+import { insertActiveFoodRows, recognitionFoodValues } from './recognitionFoodValues.ts';
 import { planIntakeCarryover } from '../../domain/meals/intakeCarryover.ts';
 import { carriedExcludedEvidence } from '../../domain/recognition/excludedEvidence.ts';
 import { activeResultJson } from './sqlFragments.ts';
@@ -94,13 +94,11 @@ export async function applyReplacement(tx: SqlExecutor, mealId: string, jobId: s
         SELECT ?,meal_id,?,display_name,'active',kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,?,source_photo_id,source_job_id,candidate_index,intake_ratio FROM food_items WHERE id=?`, [id, next, now, f.id]);
     }
     await tx.runAsync("UPDATE food_items SET status='deleted',updated_at=? WHERE meal_id=? AND meal_revision=? AND status='active'", [now, mealId, review.baseRevision]);
-    for (const [position, i] of indices.entries()) {
+    await insertActiveFoodRows(tx, indices.map((i, position) => {
       const f = parsed.value.food_items[i]!;
-      await tx.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index,intake_ratio)
-        VALUES (?,?,?,?,'active',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [`${jobId}:${i}`, mealId, next, f.display_name, ...recognitionFoodValues(f, `deepseek:${jobId}`, row.prompt_version, parsed.value.uncertainty_notes),
-        now, row.photo_id, jobId, i, carryover.ratios[position] ?? 1]);
-    }
+      return [`${jobId}:${i}`, mealId, next, f.display_name, ...recognitionFoodValues(f, `deepseek:${jobId}`, row.prompt_version, parsed.value.uncertainty_notes),
+        now, row.photo_id, jobId, i, carryover.ratios[position] ?? 1];
+    }));
     await tx.runAsync("UPDATE meals SET revision=?,status='completed',updated_at=? WHERE id=?", [next, now, mealId]);
     const nextResult = { ...JSON.parse(row.result_json), replace_review: { ...review, status: 'accepted', selectedIndices: indices, removedFoodIds: removed } };
     if (carryover.warnings.length) nextResult.ratio_carryover = { reset: carryover.warnings };

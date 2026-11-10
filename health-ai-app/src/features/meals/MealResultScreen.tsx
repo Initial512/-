@@ -6,7 +6,7 @@ import { visibleExcludedEvidence } from '../../domain/recognition/excludedEviden
 import type { ReplaceSelection } from '../../application/replaceMealPhoto.ts';
 import type { MealDetailView } from '../../application/mealDetail.ts';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DashboardMeal } from '../../domain/dashboard/dashboard.ts';
 import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
@@ -24,6 +24,7 @@ import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { describeMealStatus, suggestsRetake } from './mealStatus.ts';
 import { MealTypeChips, type MealType } from './MealTypeChips.tsx';
 import { DatePickerSheet } from '../records/RecordsScreen.tsx';
+import { CorrectionSheet } from './CorrectionSheet.tsx';
 import { MealDateEditError } from '../../domain/time/mealDateEdit.ts';
 import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } from './presentation.ts';
@@ -70,10 +71,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const [menu, setMenu] = useState(false);
   const [confirm, setConfirm] = useState<'delete' | 'deleteUnapproved' | 'photoOnly' | null>(null);
   const [correctionVisible, setCorrectionVisible] = useState(false);
-  const [description, setDescription] = useState('');
-  const [correctionError, setCorrectionError] = useState<string | null>(null);
-  const correctionTouched = useRef(false);
-  const correctionInput = useRef<ComponentRef<typeof TextInput> | null>(null);
   const [photoIndex, setPhotoIndex] = useState(0);
   const [brokenPhotos, setBrokenPhotos] = useState<Record<string, boolean>>({});
   const [appendSource, setAppendSource] = useState(false);
@@ -113,9 +110,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     finally { intakeLock.current = false; setSavingIntake(false); }
   };
   const [actionError, setActionError] = useState<string | null>(null);
-  useEffect(() => {
-    if (photoCount === 1 && !correctionTouched.current && record?.user_description) setDescription(record.user_description);
-  }, [record?.user_description, photoCount]);
   const status = meal?.status ?? record?.meal_status ?? 'unavailable';
   // 只在 JSON 文本变化时解析：编辑器、确认框、忙碌态切换都会重渲染本组件。
   const resultJson = record?.result_json;
@@ -155,7 +149,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const awaitingConsent = !!record && !replacement && ['queued', 'retry_wait'].includes(record.job_state)
     && (record.consent_state !== 'granted' || !consentMatches || record.remaining_requests === 0);
   const canDeleteUnapproved = record?.meal_status === 'queued' && record.job_state === 'queued'
-    && record.attempts === 0 && !record.consent_state && photoCount === 1 && !record.idempotency_key?.startsWith(APPEND_PREFIX);
+    && record.attempts === 0 && !record.consent_state && photoCount === 1 && !record.idempotency_key?.startsWith(APPEND_PREFIX)
+    // 与 cancelMeal(unapprovedOnly) 对齐前端可见的条件；任务数 / 请求记录只有后端能查，仍由后端兜底。
+    && record.revision === 1 && !meal?.nutrition && !snapshotFoods.length && !unestimated.length;
   const changeBlock = replacement ? '请先确认或放弃待确认局部纠正，再添加照片或修改说明' : awaitingConsent ? '请先识别这张照片，再添加照片或修改说明' : jobInFlight ? '这一餐正在识别，完成后再添加照片或修改说明' : pendingAppend ? '请先确认或放弃待确认新增食物，再添加照片或修改说明' : null;
   // 重新拍摄只给单张照片、没有任何食物估算、也没有在途识别的记录；旧记录由调用方在新照片保存后处理。
   const canRetake = !retakePending && photoCount === 1 && !missing && !meal?.nutrition && !snapshotFoods.length && !unestimated.length && !jobInFlight;
@@ -236,14 +232,11 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     void onRetry(createRecognitionConsentIntent(), selectedPhoto.id === 'original' ? record?.photo_id : selectedPhoto.id).catch((error: unknown) => setActionError(error instanceof Error ? error.message : '暂时无法识别，请重试。'))
       .finally(() => { setBusy(false); });
   };
-  const doCorrect = () => {
-    const hint = description.trim();
-    if (busy || !hint) return;
+  const submitCorrection = (hint: string) => {
+    if (busy || !hint) return Promise.resolve();
     setBusy(true);
-    setCorrectionError(null);
-    void onCorrect(hint, selectedPhoto.id === 'original' ? record?.photo_id : selectedPhoto.id, createRecognitionConsentIntent())
+    return onCorrect(hint, selectedPhoto.id === 'original' ? record?.photo_id : selectedPhoto.id, createRecognitionConsentIntent())
       .then(() => setCorrectionVisible(false))
-      .catch((error: unknown) => setCorrectionError(error instanceof Error ? error.message : '重新识别没有完成，请重试。'))
       .finally(() => { setBusy(false); });
   };
   const doDelete = () => {
@@ -391,7 +384,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             </View>
             <Text style={[s.foodMeta, { color: colors.muted }]}>营养未估算</Text>
           </View>)}</View> : null}
-          {(displayFoods?.length || unestimated.length) && photoUsable ? <Pressable accessibilityRole="button" accessibilityLabel="不对？补充说明" hitSlop={4} onPress={() => { if (changeBlock) { setActionError(changeBlock); return; } setCorrectionError(null); setCorrectionVisible(true); }}
+          {(displayFoods?.length || unestimated.length) && photoUsable ? <Pressable accessibilityRole="button" accessibilityLabel="不对？补充说明" hitSlop={4} onPress={() => { if (changeBlock) { setActionError(changeBlock); return; } setCorrectionVisible(true); }}
             style={({ pressed }) => [s.correctionLink, pressed && { backgroundColor: colors.pressed }]}>
             <Icon name="pencil" color={orea.action} size={16} /><Text style={s.correctionText}>不对？补充说明</Text>
           </Pressable> : null}
@@ -474,28 +467,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {failed && action === 'retry' ? <Text style={[note, s.center]}>重试可能产生调用费用</Text> : null}
       </Card>
     </ScrollView>
-    <Sheet visible={correctionVisible} title="告诉 AI 这是什么" onClose={() => { if (!busy) setCorrectionVisible(false); }} opaque keyboardAware footer={<PillButton variant="primary" label="重新识别" disabled={!description.trim() || running} disabledOpacity={0.82} busy={busy || running}
-          onPress={() => { doCorrect(); }} />}>
-      <View style={s.correctionBody}>
-        {photoList.length > 1 ? <View style={s.chips}>{photoList.map((p, i) => <PillButton key={p.id} label={`照片 ${i + 1}${i === currentIndex ? '（已选）' : ''}`} onPress={() => setPhotoIndex(i)} />)}<Text style={note}>只发送选中的这一张照片，预览后确认局部更新。</Text></View> : null}
-        <View style={s.chips}>
-          {displayFoods?.map((food, index) => <Pressable key={`${food.display_name}-${index}`} accessibilityRole="button"
-            accessibilityLabel={`把${displayFoodName(food.display_name)}带入补充说明`} onPress={() => {
-              correctionTouched.current = true; setDescription(food.display_name);
-              later(() => correctionInput.current?.focus(), reduceMotion ? 0 : 120);
-            }} style={({ pressed }) => [s.foodChip, { backgroundColor: pressed ? orea.surfaceRaised : '#FFFFFF', borderColor: orea.control }]}>
-            <Text style={{ color: colors.ink, fontSize: 14 }}>{displayFoodName(food.display_name)}</Text>
-          </Pressable>)}
-        </View>
-        <TextInput ref={correctionInput} testID="correction-input" value={description} onChangeText={(value) => {
-          correctionTouched.current = true; setDescription(value); setCorrectionError(null);
-        }} multiline maxLength={1000} textAlignVertical="top" placeholder="例如：一碗螺蛳粉，一碗冰豆花"
-          placeholderTextColor="#8491A4" accessibilityLabel="补充食物说明"
-          style={[s.descriptionInput, { color: colors.ink, borderColor: colors.rule }]} />
-        {correctionError ? <Text accessibilityRole="alert" style={[note, { color: colors.error }]}>{correctionError}</Text> : null}
-
-      </View>
-    </Sheet>
+    <CorrectionSheet visible={correctionVisible} busy={busy} running={running} initialDescription={photoCount === 1 ? record?.user_description ?? null : null}
+      foods={displayFoods} photoCount={photoList.length} selectedIndex={currentIndex} onSelectPhoto={setPhotoIndex}
+      onClose={() => setCorrectionVisible(false)} onSubmit={submitCorrection} />
     {editor === 'date' && edit ? <DatePickerSheet visible={!busy && !editError} selected={originalDate} today={edit.today} minDate={edit.minDate} confirmPrefix="确认修改"
       recordDates={new Set(edit.recordDates)} onClose={closeEditor} onPick={(date) => { void saveEdit(date); }} /> : null}
     <Sheet visible={editor === 'date' && (busy || !!editError)} title="修改日期" closeDisabled={busy} onClose={() => { if (saved) closeEditor(); else setEditError(null); }}>
@@ -629,5 +603,4 @@ const s = StyleSheet.create({
   // 「不对？补充说明」：淡底小胶囊，不再是带下划线的网页链接；40 高 + 4 外扩 = 48 触控。
   correctionLink: { flexDirection: 'row', minHeight: 40, alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 14, borderRadius: 18, backgroundColor: orea.surfaceRaised }, correctionText: { color: orea.action, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   correctionBody: { gap: 16 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, foodChip: { minHeight: 36, justifyContent: 'center', borderWidth: 1, borderRadius: 18, paddingHorizontal: 14 },
-  descriptionInput: { minHeight: 96, maxHeight: 160, borderWidth: 1, borderRadius: 16, backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, lineHeight: 24 },
 });

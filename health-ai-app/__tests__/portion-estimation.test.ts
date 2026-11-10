@@ -120,7 +120,7 @@ test('F-14 模拟请求包含饮料 Few-shot，瓶装雪碧和零热量水分别
     const records = await createRecordsDataSource(env.deps).loadDashboard(home.value.statisticsDate);
     assert.deepEqual(records.total, home.value.total);
     assert.equal(records.meals.find(m => m.names.includes('矿泉水'))?.nutrition?.kcal, 0);
-    assert.equal(mealCalories(records.meals).reduce((sum, period) => sum + period.kcal!, 0), 355.2);
+    assert.equal(mealCalories(records.meals).reduce((sum, period) => sum + (period.kcal ?? 0), 0), 355.2);
     assert.ok(buildRecordRows(records.meals, { hasKey: true, keyPaused: false })
       .every(row => row.status.kind === 'estimated' && row.status.counted));
     const soda = await env.deps.db.getFirstAsync<{ id: string; meal_id: string }>(

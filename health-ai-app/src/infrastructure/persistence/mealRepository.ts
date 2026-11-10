@@ -1,7 +1,7 @@
 import { INTAKE_PORTIONS, type IntakePortion } from '../../domain/meals/intakePortion.ts';
 import { planIntakeCarryover, type IntakeCarryoverPlan } from '../../domain/meals/intakeCarryover.ts';
 import { unestimatedFoods } from '../../domain/recognition/foodRecognition.ts';
-import { recognitionFoodValues } from './recognitionFoodValues.ts';
+import { insertActiveFoodRows, recognitionFoodValues } from './recognitionFoodValues.ts';
 import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
@@ -270,11 +270,17 @@ export async function queueMealCorrection(db: SqlDatabase, i: {
   return photoId;
 }
 
-/** 请求前先记录可能送达并扣预算；崩溃时保守要求重新确认。 */
+/**
+ * 请求前先记录可能送达并扣预算；崩溃时保守要求重新确认。
+ *
+ * `validate` 与 claimNextJob 一样在事务**之前**执行（读 SecureStore 与原生网络状态，不该占着写锁）。
+ * 调用方在 withKeyGate 内调用本函数，Key 的所有变更也走同一个 gate，所以 validate 与事务之间 Key 不会变；
+ * 事务内 WHERE 仍核对 key_instance_id、暂停标记、剩余额度与任务状态。
+ */
 export async function reserveRequest(db: SqlDatabase, jobId: string, instance: string, now: number, online: boolean, validate?: () => Promise<boolean>, singleRequest = false): Promise<boolean> {
+  if (validate && !(await validate())) return false;
   let reserved = false;
   await db.transaction(async (txn) => {
-    if (validate && !(await validate())) return;
     const update = await txn.runAsync(`UPDATE job_cost_consents SET remaining_requests=CASE WHEN ?=1 THEN 0 ELSE remaining_requests-1 END
       WHERE job_id=? AND state='granted' AND key_instance_id=? AND remaining_requests>0 AND ?=1
       AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key='deepseek_key_paused_reason')
@@ -488,15 +494,9 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
     }
     if (hasNutrition) {
       await txn.runAsync(`UPDATE food_items SET status='deleted',updated_at=? WHERE meal_id=? AND status!='deleted'`, [i.now, row.meal_id]);
-      for (const [index, food] of recognition.value.food_items.entries()) {
-        await txn.runAsync(
-          `INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,
-            protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index,intake_ratio)
-           VALUES (?,?,?,?,'active',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-          [`${i.jobId}:${index}`, row.meal_id, nextRevision, food.display_name,
-            ...recognitionFoodValues(food, `deepseek:${i.model ?? 'vision'}`, row.prompt_version, recognition.value.uncertainty_notes),
-            i.now, originPhotoId, i.jobId, index, carryover?.ratios[index] ?? 1]);
-      }
+      await insertActiveFoodRows(txn, recognition.value.food_items.map((food, index) => [`${i.jobId}:${index}`, row.meal_id, nextRevision, food.display_name,
+        ...recognitionFoodValues(food, `deepseek:${i.model ?? 'vision'}`, row.prompt_version, recognition.value.uncertainty_notes),
+        i.now, originPhotoId, i.jobId, index, carryover?.ratios[index] ?? 1]));
     }
     await txn.runAsync(`UPDATE meals SET status = 'completed', revision = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`,
       [nextRevision, i.now, row.meal_id]);

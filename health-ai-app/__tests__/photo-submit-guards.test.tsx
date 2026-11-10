@@ -136,14 +136,12 @@ test('canceling the photo review invokes no save or recognition callback and cre
   const beforeJobs = await tableCount('ai_jobs');
   const onCancelReview = jest.fn();
   const onRecognize = jest.fn();
-  const onSaveLocal = jest.fn();
   await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic/review.jpg" stage="review"
     hasKey={false} verified={false} message={null} source="camera" onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()}
-    onCancelReview={onCancelReview} onRecognize={onRecognize} onSaveLocal={onSaveLocal} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
+    onCancelReview={onCancelReview} onRecognize={onRecognize} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
   await fireEvent.press(screen.getAllByRole('button', { name: '关闭先把照片存下来' }).at(-1)!);
   expect(onCancelReview).toHaveBeenCalledTimes(1);
   expect(onRecognize).not.toHaveBeenCalled();
-  expect(onSaveLocal).not.toHaveBeenCalled();
   expect(await tableCount('meals')).toBe(beforeMeals);
   expect(await tableCount('ai_jobs')).toBe(beforeJobs);
   expect(env.calls).toHaveLength(0);
@@ -156,7 +154,7 @@ test('camera permission denial leaves capture unavailable and does not create a 
   const onCapture = jest.fn();
   await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen cameraPhotos={cameraPhotos} uri={null} stage="capture"
     hasKey={false} verified={false} message={null} source="camera" onCapture={onCapture} onLibrary={jest.fn()} onClose={jest.fn()}
-    onCancelReview={jest.fn()} onRecognize={jest.fn()} onSaveLocal={jest.fn()} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
+    onCancelReview={jest.fn()} onRecognize={jest.fn()} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
   expect(screen.getByText(/需要相机权限/)).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '关闭相机' }));
   expect(mockRequestCameraPermission).not.toHaveBeenCalled();
@@ -192,7 +190,7 @@ test('a requestable camera permission denied by the system never makes a photo s
   const onRecognize = jest.fn();
   await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen cameraPhotos={cameraPhotos} uri={null} stage="capture"
     hasKey={false} verified={false} message={null} source="camera" onCapture={onCapture} onLibrary={jest.fn()} onClose={jest.fn()}
-    onCancelReview={jest.fn()} onRecognize={onRecognize} onSaveLocal={jest.fn()} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
+    onCancelReview={jest.fn()} onRecognize={onRecognize} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
   await waitFor(() => expect(mockRequestCameraPermission).toHaveBeenCalledTimes(1));
   expect(screen.getByText(/需要相机权限/)).toBeTruthy();
   expect(onCapture).not.toHaveBeenCalled();
@@ -270,7 +268,7 @@ test('failed photo storage returns to review, cleans temporary files and retries
   expect(await tableCount('meals')).toBe(1);
   expect(await tableCount('meal_photos')).toBe(1);
   expect(await tableCount('ai_jobs')).toBe(1);
-  const retry = camera().onSaveLocal!;
+  const retry = camera().onRecognize;
   await act(() => { retry(); retry(); });
   await waitFor(async () => expect(await tableCount('meals')).toBe(2));
   expect(await tableCount('ai_jobs')).toBe(2);

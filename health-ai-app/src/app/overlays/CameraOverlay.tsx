@@ -37,6 +37,6 @@ export function CameraOverlay({ photo, keyState }: {
     hasKey={keyState.hasKey} verified={keyState.kind === 'verified' && !keyState.pauseReason} message={submitMsg}
     onCapture={photoActions.capture} onLibrary={photoActions.pickFromCamera}
     onClose={photoActions.closeCamera} onReturnHome={photoActions.returnHomeFromRecognition} onCancelReview={photoActions.cancelReview}
-    onRecognize={photoActions.recognize} onSaveLocal={photoActions.saveLocal}
+    onRecognize={photoActions.recognize}
     onAiKey={photoActions.openAiKey} /> : null;
 }

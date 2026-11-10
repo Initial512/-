@@ -213,6 +213,18 @@ test('snapshot lifetime and refresh stay stable across renders and discard resul
   expect(jest.mocked(loadLocalSnapshot)).toHaveBeenCalledTimes(1);
 });
 
+test('an unchanged heartbeat refresh keeps the same dashboard and planning objects', async () => {
+  const { result, unmount } = await renderHook(() => useLocalSnapshot());
+  await act(() => result.current.refresh(env.deps));
+  const first = result.current.data.dashboard;
+  const planning = result.current.data.planning;
+  expect(first.kind).toBe('ready');
+  await act(() => result.current.refresh(env.deps, false, false));
+  expect(result.current.data.dashboard).toBe(first);
+  expect(result.current.data.planning).toBe(planning);
+  await unmount();
+});
+
 test('repeated foreground and connectivity notifications schedule once per transition and old listeners are inert', async () => {
   let resolveInitialNetwork!: (state: Network.NetworkState) => void;
   jest.mocked(Network.getNetworkStateAsync).mockImplementationOnce(() => new Promise((resolve) => { resolveInitialNetwork = resolve; }));
@@ -373,6 +385,29 @@ test('queue reads current options and refreshes even a records route when Key is
   expect(refresh).toHaveBeenCalledWith(env.deps);
   await act(() => runner.mock.calls[0]?.[1]?.onRecordsChanged?.());
   expect(refreshRecords).not.toHaveBeenCalled();
+});
+
+test('a local trigger arriving during a targeted run is replayed once after it finishes', async () => {
+  const runner = jest.mocked(runPendingJobs);
+  runner.mockClear();
+  let finishTarget!: (value: typeof summary) => void;
+  runner.mockReturnValueOnce(new Promise<typeof summary>((resolve) => { finishTarget = resolve; }));
+  runner.mockResolvedValue(summary);
+  const navRef = { current: initialNav() };
+  const lifetime = { current: { alive: true, lifecycle: 1 } };
+  const view = await renderHook(() => useJobQueue({ lifetime, navRef, refresh: jest.fn(async () => undefined), refreshRecords: jest.fn(async () => undefined), bumpDetailEpoch: jest.fn() }));
+  const { runQueue } = view.result.current;
+  let target!: Promise<void>;
+  await act(async () => { target = runQueue(env.deps, 'manual', 'job-1'); });
+  await act(() => runQueue(env.deps, 'app_resume'));
+  await act(() => runQueue(env.deps, 'network_restored'));
+  expect(runner).toHaveBeenCalledTimes(1);
+  await act(async () => { finishTarget(summary); await target; });
+  await waitFor(() => expect(runner).toHaveBeenCalledTimes(2));
+  expect(runner.mock.calls[1]![1]).toMatchObject({ trigger: 'network_restored', localOnly: true });
+  expect(runner.mock.calls[1]![1]!.targetJobId).toBeUndefined();
+  await view.unmount();
+  expect(env.calls).toHaveLength(0);
 });
 
 test('switching meal details discards a late read error', async () => {

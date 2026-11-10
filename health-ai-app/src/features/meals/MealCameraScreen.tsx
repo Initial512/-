@@ -35,12 +35,12 @@ export type CameraPhotoPort = {
 export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing' | 'saved_no_key';
 
 /** Production camera shell. Camera/network/storage are provided by the existing application flow. */
-export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, uri, stage, message, source, cameraPhotos, onCapture, onLibrary, onClose, onReturnHome, onCancelReview, onRecognize, onSaveLocal, onAiKey }: {
+export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, uri, stage, message, source, cameraPhotos, onCapture, onLibrary, onClose, onReturnHome, onCancelReview, onRecognize, onAiKey }: {
   appendMode?: boolean; backfilledAt?: string; /** 重新拍摄时新记录将沿用的「原日期 原餐次」。 */ retakeTo?: string;
   uri: string | null; stage: CameraStage; hasKey: boolean | null; verified: boolean; message: string | null; source: 'camera' | 'library';
   cameraPhotos: CameraPhotoPort;
   onCapture: (asset: CameraAsset) => void; onLibrary: () => void; onClose: () => void; onReturnHome?: () => void; onCancelReview: () => void; onRecognize: () => void;
-  /** Key 未验证 / 已暂停 / 状态不可用时，只把照片存进本机，不建费用授权。 */ onSaveLocal?: () => void; onAiKey: () => void;
+  /** 保存即识别：照片先落本机；Key 可用时由队列自动发送，否则只保留在本机。 */ onAiKey: () => void;
 }) {
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [cameraReady, setCameraReady] = useState(false);
@@ -123,10 +123,9 @@ export function MealCameraScreen({ appendMode = false, backfilledAt, retakeTo, u
     />
     {stage === 'review' ? <Sheet visible title={appendMode ? '保存添加的照片' : '先把照片存下来'} onClose={onCancelReview}>
       {backfilledAt ? <Text style={s.note}>时间已按你选择的 {backfilledAt} 记录。</Text> : retakeTo && source === 'library' ? <Text style={s.note}>将记录到 {retakeTo}。</Text> : source === 'library' && !appendMode ? <Text style={s.note}>按选图时间记录。</Text> : null}
-      <Text style={s.note}>照片会先保存到本机。Key 可用时将发送这张照片。</Text>
+      <Text style={s.note}>照片会先保存到本机。Key 可用时会自动发送这张照片识别；没有可用 Key 时只保存，不会发送。</Text>
       {message ? <Text accessibilityRole="alert" style={s.note}>{message}</Text> : null}
-      {appendMode ? <PillButton variant="primary" label="保存照片" onPress={onRecognize} />
-        : onSaveLocal ? <PillButton variant="primary" label="只存本机" onPress={onSaveLocal} /> : null}
+      <PillButton variant="primary" label={appendMode ? '保存照片' : '保存并识别'} onPress={onRecognize} />
     </Sheet> : null}
     <NoKeySheet visible={stage === 'saved_no_key'} onAiKey={onAiKey} onKeep={onClose} />
   </Modal>;
