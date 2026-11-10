@@ -27,3 +27,7 @@ node_modules
 /health-ai-app/exports/
 /health-ai-app/modules/native-config/android/build/
 /health-ai-app/modules/native-config/android/.gradle/
+
+# Local build outputs and tool caches
+health-ai-app/artifacts/
+.workbuddy/
