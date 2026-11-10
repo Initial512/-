@@ -13,7 +13,7 @@ import { authorizeJobs, claimNextJob, queueMealCorrection, reserveRequest, setKe
 import { REPLACE_PREFIX } from '../src/infrastructure/persistence/replacePhotoRepository.ts';
 import { createQueueTriggers } from '../src/app/queueTriggers.ts';
 import { isSingleRequestTestMode, parseSingleRequestFlag } from '../src/config/featureFlags.ts';
-import { appendConsentText, captureConsentNote, privacySendLine, retryDialogNotice, SINGLE_REQUEST_NOTICE } from '../src/features/meals/consentCopy.ts';
+import { privacySendLine } from '../src/features/meals/consentCopy.ts';
 import { makeEnv, okCompletion, openNodeDb, TEST_KEY, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 const SERVER_ERROR = { status: 500, body: JSON.stringify({ error: { message: 'server error' } }) };
@@ -449,15 +449,12 @@ test('15 开关默认关闭、严格解析，且测试/生产文案互不残留'
   assert.equal(parseSingleRequestFlag('true'), true);
   assert.equal(isSingleRequestTestMode(), false, '测试进程未设置构建变量，默认生产模式');
 
-  const single = retryDialogNotice(true);
-  assert.equal(single, SINGLE_REQUEST_NOTICE);
-  assert.equal(single.includes('最多自动重试 2 次'), false);
-  assert.equal(retryDialogNotice(false), '首次请求可能收费，最多自动重试 2 次，每次重试也可能收费。');
-  assert.equal(captureConsentNote(false), '发送这张照片给 DeepSeek；首次请求可能收费，最多自动重试两次，每次都可能收费。');
-  assert.equal(captureConsentNote(true).includes('最多自动重试'), false);
-  assert.equal(appendConsentText(false, true), '上次请求可能已送达，继续识别可能重复收费。');
-  assert.equal(appendConsentText(true, true).includes('本次确认仅发送 1 次请求'), true);
-  assert.equal(privacySendLine(false).includes('最多自动重试两次'), true);
+  // 生产与单次模式都是「每次主动识别最多 1 次请求，失败不自动重试」；文案不得再承诺自动重试。
+  for (const mode of [true, false]) {
+    assert.equal(/最多自动重试|自动重试 ?2 ?次|自动重试两次/.test(privacySendLine(mode)), false);
+    assert.equal(privacySendLine(mode).includes('失败不会自动重试'), true);
+  }
+  assert.equal(privacySendLine(false).includes('最多发送 1 次请求'), true);
   assert.equal(privacySendLine(true).includes('最多发送 1 次请求'), true);
 
   const eas = JSON.parse(readFileSync(new URL('../eas.json', import.meta.url), 'utf8'));

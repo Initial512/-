@@ -43,7 +43,7 @@ test('Key 测试与旧任务恢复使用两个确认步骤；恢复弹层取消�
 });
 
 test('隐私说明集中保留本地存储、发送费用、Key 保存与删除信息', () => {
-  for (const detail of ['本机数据', '发送与费用', '系统安全存储', '自动重试两次', '删除餐食']) {
+  for (const detail of ['本机数据', '发送与费用', '系统安全存储', '失败不会自动重试', '删除餐食']) {
     assert.ok(privacySource.includes(detail) || consentSource.includes(detail), detail);
   }
   assert.doesNotMatch(screenSource, /费用由你的 DeepSeek 账户承担/);

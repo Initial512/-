@@ -350,7 +350,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           </View>}
           {refreshingError ? <Text accessibilityLiveRegion="polite" style={note}>读取更新失败，以下为上次读取结果</Text> : null}
           {view.kind === 'needs_rerecognition' || view.kind === 'estimated' ? <Text style={[s.mealName, { color: colors.ink }]}>{title}</Text> : null}
-          <Text accessibilityRole="header" style={[body, {fontWeight:'700'}]}>食物列表</Text>
+          <Text accessibilityRole="header" style={[body, {fontWeight:'800'}]}>食物列表</Text>
           {view.kind === 'unreliable' && recognition?.food_items.length ? <Text style={note}>以下只是可能的线索，图片不够可靠，不计入今日估算。</Text> : null}
           {onChangeIntake && snapshotFoods.some(food => food.id) ? <Text style={note}>1 份指照片中的整道菜。</Text> : null}
           {ratioWarnings.length ? <Text accessibilityRole="alert" style={note}>重新识别后，{ratioWarningNames}无法安全匹配原比例，已重置为 1 份，请确认。</Text> : null}
@@ -400,9 +400,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
               && !(view.kind === 'processing' && (completedDetail || separatedAppend))
               ? <Text style={note}>{view.detail}</Text> : null}
           {!completedDetail && !separatedAppend && record && ['queued', 'retry_wait'].includes(record.job_state) ? <Text style={[note, s.center]}>{record.consent_state === 'delivery_uncertain'
-            ? '上次请求可能已送达，继续识别可能重复收费，请重新确认。'
-            : record.consent_state !== 'granted' || !consentMatches ? '这张照片尚未确认当前 Key 的费用，不会自动发送。'
-              : record.remaining_requests === 0 ? '已用完允许的请求次数，请重新确认。' : '已确认费用，等待符合条件时识别。'}</Text> : null}
+            ? '上次请求可能已送达，再次识别可能重复计费，需要时请点击「开始识别」重试。'
+            : record.consent_state !== 'granted' || !consentMatches ? '照片已保存，点击「开始识别」后才会发送给 DeepSeek 识别。'
+              : record.remaining_requests === 0 ? '本次识别请求已发出但没有得到结果，不会自动重试，可点击「开始识别」重试。' : '已排队，等待识别。'}</Text> : null}
           {!separatedAppend && awaitingConsent && presentation === 'detail' ? hasKey && !pauseReason
             ? <PillButton variant="primary" icon="retry" label="开始识别" disabled={busy || running} busy={busy} onPress={() => { setActionError(null); doRetry(); }} />
             : hasKey !== null ? <PillButton label="去设置 AI Key" onPress={onAiKey} /> : null : null}
@@ -456,7 +456,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           {when ? <Text style={note}>{when}</Text> : null}
           {actionError ? <Text accessibilityRole="alert" style={[note, { color: colors.error }]}>{actionError}</Text> : null}
           {presentation === 'result' && hasFoods ? <View testID="result-meal-type" style={{ gap: 10 }}>
-            <Text style={[body, { fontWeight: '700' }]}>餐次</Text>
+            <Text style={[body, { fontWeight: '800' }]}>餐次</Text>
             <MealTypeChips value={slot} onChange={setSelectedSlot} disabled={busy} />
           </View> : null}
         </View>
@@ -608,7 +608,7 @@ const s = StyleSheet.create({
   panel: { padding: 20, marginHorizontal: 20, marginTop: 14, gap: 18 },
   status: { gap: 10, paddingTop: 2 }, statusLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 4 },
   statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 }, statusDot: { width: 6, height: 6, borderRadius: 3 },
-  mealName: { fontSize: 21, lineHeight: 30, fontWeight: '700', marginTop: 2 }, energyLabel: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 2 },
+  mealName: { fontSize: 21, lineHeight: 30, fontWeight: '800', marginTop: 2 }, energyLabel: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 2 },
   portionRow: { paddingVertical: 10, gap: 2 },
   portionGroup: { flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', gap: 6 },
   portionOption: { minWidth: 54, minHeight: 48, justifyContent: 'center' },
@@ -621,7 +621,7 @@ const s = StyleSheet.create({
   center: { textAlign: 'center' }, actions: { flexDirection: 'row', gap: 12 }, actionButton: { flex: 1, minHeight: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12 }, primaryAction: { backgroundColor: orea.text }, primaryActionText: { color: '#FFFFFF', fontSize: 16, lineHeight: 22, fontWeight: '600', flexShrink: 1 },
   details: { gap: 16 }, menuRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, gap: 8 },
   foodList: { marginTop: -4 }, food: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }, foodMain: { flex: 1, gap: 2 },
-  foodName: { fontSize: 15, lineHeight: 22, fontWeight: '600' }, foodMeta: { fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] },
+  foodName: { fontSize: 15, lineHeight: 22, fontWeight: '700' }, foodMeta: { fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] },
   foodKcal: { fontSize: 15, lineHeight: 22, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'right' }, foodUnit: { fontSize: 12, fontWeight: '600' },
   menuGroup: { marginHorizontal: -8 }, menuItem: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 8, borderRadius: 14 },
   menuLabel: { flex: 1, fontSize: 16, lineHeight: 24, fontWeight: '500' }, menuDivider: { height: StyleSheet.hairlineWidth, marginVertical: 6, marginHorizontal: 8 },

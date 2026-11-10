@@ -1,6 +1,10 @@
 /**
  * 用例：追加结果采纳、追加授权与已有任务的重试授权。
  * 只做编排：事务、状态机与预算仍由仓储函数负责；Key 闸门与实例读取在此处串行。
+ *
+ * 0.3.15 起生产界面只调用 resolvePendingAppend。authorizeRetryJob / authorizeAppendJob / queueCorrection
+ * 原属逐次「确认费用」弹窗，现无生产调用方（弹窗与 AppendRecognitionScreen 已删除），
+ * 但仍被单次请求预算、Key 实例校验等安全测试用作夹具，暂保留；不得在界面中重新接入逐次授权弹窗。
  */
 import { resolveAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
 import { authorizeJobs, getKeyPauseReason, queueMealCorrection, setPhotoTaskDescription } from '../infrastructure/persistence/mealRepository.ts';
@@ -21,7 +25,7 @@ export interface MealAppend {
   /** 返回本次实际授权的任务数；无有效 Key 实例时抛错，文案与此前一致。 */
   authorizeRetryJob(input: { intent: RecognitionConsentIntent; jobId: string; assertCurrent?: () => void }): Promise<number>;
   /**
-   * 手动追加的「确认费用并识别」：说明写入（事务 A）与授权（事务 B）保持分离。
+   * （历史）手动追加授权：说明写入（事务 A）与授权（事务 B）保持分离。
    * assertCurrent 依赖调用方的当前路由与 consent ref，因此由调用方传入，并在说明写入前后各执行一次。
    */
   authorizeAppendJob(input: { intent: RecognitionConsentIntent; mealId: string; jobId: string; description?: string; assertCurrent: () => void }): Promise<number>;

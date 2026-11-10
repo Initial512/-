@@ -1,5 +1,5 @@
 import { expect, jest, test } from '@jest/globals';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import type { ComponentProps } from 'react';
 import * as mealRepository from '../../src/infrastructure/persistence/mealRepository.ts';
@@ -10,7 +10,6 @@ import type { MealListRow } from '../../src/infrastructure/persistence/mealRepos
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { DashboardMeal } from '../../src/domain/dashboard/dashboard.ts';
 import { MealResultScreen } from '../../src/features/meals/MealResultScreen.tsx';
-import { AppendRecognitionScreen } from '../../src/features/meals/AppendRecognitionScreen.tsx';
 import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
 import { aggregateDashboard } from '../../src/domain/dashboard/dashboard.ts';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
@@ -685,21 +684,6 @@ test('F-03 re-recognition ratio reset is visible instead of silent', async () =>
   expect(screen.getByText(/米饭.*无法安全匹配原比例.*已重置为 1 份/)).toBeTruthy();
 });
 
-test('F-04 append confirmation ignores repeated taps and waits for the user', async () => {
-  let finish!: () => void;
-  const gate = new Promise<void>(resolve => { finish = resolve; });
-  const onAuthorize = jest.fn(() => gate);
-  const appendRecord = { ...record, idempotency_key: 'append_photo:v1:meal:op', job_state: 'queued' as const, consent_state: null };
-  await render(<Providers><AppendRecognitionScreen record={appendRecord} photoUri="file:///test.jpg" loading={false} error={null}
-    consentMatches={false} hasKey paused={false} online={null} onBack={jest.fn()} onReload={jest.fn()} onAiKey={jest.fn()}
-    onAuthorize={onAuthorize} /></Providers>);
-  await fireEvent.press(screen.getByRole('button', { name: '确认费用并识别' }));
-  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
-  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
-  expect(onAuthorize).toHaveBeenCalledTimes(1);
-  await act(async () => { finish(); });
-});
-
 test('F-01 evidence-only detail keeps correction and append actions', async () => {
   const onCorrect = jest.fn<NonNullable<ComponentProps<typeof MealResultScreen>['onCorrect']>>(async () => {});
   const onAppend = jest.fn();
@@ -742,4 +726,25 @@ test('F-02 historical accepted append evidence is merged into the detail view', 
   await render(<Providers><MealResultScreen {...props({ presentation: 'detail', historicalExcluded: [fish],
     record: { ...record, result_json: JSON.stringify(result) } })} /></Providers>);
   expect(screen.getByText('香辣烤鱼')).toBeTruthy();
+});
+
+test('0.3.16 N2 the AI estimate note shows only when the meal has a nutrition estimate', async () => {
+  await render(<Providers><MealResultScreen {...props()} /></Providers>);
+  expect(screen.getByText('AI 估算，实际摄入可能随份量和做法变化。')).toBeTruthy();
+  await screen.unmount();
+  await render(<Providers><MealResultScreen {...props({ meal: { ...meal, nutrition: null } })} /></Providers>);
+  expect(screen.queryByText('AI 估算，实际摄入可能随份量和做法变化。')).toBeNull();
+});
+
+test.each([
+  ['not started', { consent_state: null, remaining_requests: null }, '照片已保存，点击「开始识别」后才会发送给 DeepSeek 识别。'],
+  ['request sent without a result', { consent_state: 'granted' as const, remaining_requests: 0 }, '本次识别请求已发出但没有得到结果，不会自动重试，可点击「开始识别」重试。'],
+  ['delivery uncertain', { consent_state: 'delivery_uncertain' as const, remaining_requests: 0 }, '上次请求可能已送达，再次识别可能重复计费，需要时请点击「开始识别」重试。'],
+  ['queued and authorized', { consent_state: 'granted' as const, remaining_requests: 1 }, '已排队，等待识别。'],
+])('0.3.16 N1 queued photo status (%s) has no per-request fee-confirmation wording', async (_name, consent, expected) => {
+  const queued = { ...record, job_state: 'queued' as const, attempts: 0, result_json: null, ...consent };
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', meal: { ...meal, status: 'queued', nutrition: null, names: [] }, record: queued })} /></Providers>);
+  expect(screen.getByText(expected)).toBeTruthy();
+  expect(screen.queryByText(/尚未确认当前 Key|已确认费用|请重新确认|确认费用/)).toBeNull();
+  expect(screen.queryByText('重新识别这份餐食？')).toBeNull();
 });
