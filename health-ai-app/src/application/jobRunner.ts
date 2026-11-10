@@ -17,6 +17,7 @@ import {
   authorizeJobs,
   completeJob,
   failJob,
+  getJobState,
   getKeyPauseReason,
   markPhotoMissing,
   markDeliveryUncertain,
@@ -63,27 +64,68 @@ export interface RunSummary {
 
 type JobOutcome = { kind: 'completed' | 'failed' | 'discarded'; errorClass?: ErrorClass; pauseKey?: boolean; stopQueue?: boolean };
 
+/**
+ * 进程内的串行调度：同一时刻只有一轮在执行（activeRun），其余排在 tail 之后依次执行。
+ * - 定向任务（targetJobId）各自排队、各自返回自己的结果；同一 jobId 排队或执行中时合并为同一个 Promise，不会重复发送。
+ * - 非定向运行保持原语义：执行中再次触发只登记一次补跑（rerunRequested），并共享同一个 Promise。
+ * 排队只存在于内存；任务本身已在 SQLite 中，进程被杀后仍是 queued，由用户主动重试，不在后台自动补发。
+ */
 let activeRun: Promise<RunSummary> | null = null;
 let rerunRequested = false;
+let tail: Promise<unknown> = Promise.resolve();
+const targetRuns = new Map<string, Promise<RunSummary>>();
+let untargetedRun: Promise<RunSummary> | null = null;
 
-/** 同一 JS 进程中已有识别请求时，界面重建不能把它当成进程中断。 */
+/** 同一 JS 进程中已有识别请求（或已排队的定向任务）时，界面重建不能把它当成进程中断。 */
 export function isQueueRunActive(): boolean {
-  return activeRun !== null;
+  return activeRun !== null || targetRuns.size > 0 || untargetedRun !== null;
 }
 
 export function runPendingJobs(deps: AppDeps, opts: RunOptions = {}): Promise<RunSummary> {
   if (isMaintenanceActive()) return Promise.resolve({ ...emptySummary(), stopReason: 'busy' });
   if (opts.localOnly) return withLocalActivity(async () => {
-    if (!activeRun && await recoverInterruptedJobs(deps.db, deps.now(), PROCESSING_LEASE_MS)) notifyRecordsChanged(opts);
+    if (!isQueueRunActive() && await recoverInterruptedJobs(deps.db, deps.now(), PROCESSING_LEASE_MS)) notifyRecordsChanged(opts);
     return emptySummary();
   });
-  if (activeRun) { if (!opts.targetJobId) rerunRequested = true; return activeRun; }
-  activeRun = withLocalActivity(async () => {
+  const targetJobId = opts.targetJobId;
+  if (targetJobId) {
+    const pending = targetRuns.get(targetJobId);
+    if (pending) return pending;
+    const run: Promise<RunSummary> = enqueue(() => executeRun(deps, opts), () => { if (targetRuns.get(targetJobId) === run) targetRuns.delete(targetJobId); });
+    targetRuns.set(targetJobId, run);
+    return run;
+  }
+  if (untargetedRun) { rerunRequested = true; return untargetedRun; }
+  const run: Promise<RunSummary> = enqueue(() => executeRun(deps, opts), () => { if (untargetedRun === run) untargetedRun = null; });
+  untargetedRun = run;
+  return run;
+}
+
+/**
+ * 排到当前尾部之后执行；前一轮失败或抛错都不会阻塞后面的任务。
+ * settle 在本轮结果交给调用方之前同步执行，保证调用方随后再次触发（如手动重试）时不会拿到已结束的旧 Promise。
+ */
+function enqueue(work: () => Promise<RunSummary>, settle: () => void): Promise<RunSummary> {
+  const run = tail.then(() => {
+    if (isMaintenanceActive()) { settle(); return { ...emptySummary(), stopReason: 'busy' as const }; }
+    let started: Promise<RunSummary>;
+    try { started = withLocalActivity(work); } catch (error) { settle(); throw error; }
+    activeRun = started.finally(() => { activeRun = null; settle(); });
+    return activeRun;
+  });
+  tail = run.catch(() => undefined);
+  return run;
+}
+
+function executeRun(deps: AppDeps, opts: RunOptions): Promise<RunSummary> {
+  return (async () => {
     const total = emptySummary();
+    // 排队期间已被取消：不授权、不发送。
+    if (opts.signal?.aborted) return { ...total, stopReason: 'cancelled' as const };
     const permit = deps.recovery ? await deps.recovery.permit(opts.trigger ?? 'automatic') : { check: async () => true };
     if (!permit) return { ...total, stopReason: 'configuration_unknown' as const };
     do {
-      rerunRequested = false;
+      if (!opts.targetJobId) rerunRequested = false;
       const round = await doRun(deps, opts, permit.check);
       total.processed += round.processed;
       total.completed += round.completed;
@@ -92,14 +134,11 @@ export function runPendingJobs(deps: AppDeps, opts: RunOptions = {}): Promise<Ru
       total.stopReason = round.stopReason;
       if (opts.signal?.aborted) break;
       // 运行中出现的新触发保留一次补跑机会，即使上一轮因网络/暂停提前退出。
-      if (round.stopReason !== 'done') { if (rerunRequested) continue; break; }
+      if (round.stopReason !== 'done') { if (!opts.targetJobId && rerunRequested) continue; break; }
       if (!opts.targetJobId && round.processed >= (opts.maxJobs ?? 10)) rerunRequested = true;
     } while (!opts.targetJobId && rerunRequested && !isMaintenanceActive());
     return total;
-  }).finally(() => {
-    activeRun = null;
-  });
-  return activeRun;
+  })();
 }
 
 function emptySummary(): RunSummary {
@@ -126,6 +165,9 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
   if (!(await deps.isOnline())) return { ...s, stopReason: 'offline' };
 
   if (opts.targetJobId) {
+    // 任务级幂等：已完成或正在处理的任务不再授权、不再发送（重复触发同一 jobId 时只入账一次）。
+    const current = await getJobState(deps.db, opts.targetJobId);
+    if (current === 'completed' || current === 'processing') return s;
     const authorized = await withKeyGate(async () => {
       if (await deps.keys.verifiedInstance() !== instance) return false;
       await authorizeJobs(deps.db, [opts.targetJobId!], instance, deps.now(), 'manual', 1);

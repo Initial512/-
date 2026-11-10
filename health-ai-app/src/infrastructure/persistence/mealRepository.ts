@@ -180,11 +180,19 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
       photoId: row.photo_id,
       relativePath: row.relative_path,
       attempts: row.attempts + 1,
-      userDescription: row.idempotency_key.startsWith(APPEND_PREFIX) || row.idempotency_key.startsWith(REPLACE_PREFIX) ? taskDescriptionOf(row.result_json) : row.user_description,
+      // 追加 / 多照片纠正只用任务级说明；单照片纠正优先用任务级说明，没有时才沿用这餐保存的说明。
+      userDescription: row.idempotency_key.startsWith(APPEND_PREFIX) || row.idempotency_key.startsWith(REPLACE_PREFIX)
+        ? taskDescriptionOf(row.result_json) : taskDescriptionOf(row.result_json) || row.user_description,
       isAppend: row.idempotency_key.startsWith(APPEND_PREFIX),
     };
   });
   return claimed;
+}
+
+/** 只读：任务当前状态，不存在时为 null。供调度器在授权前判断任务是否已完成或在途。 */
+export async function getJobState(db: SqlDatabase, jobId: string): Promise<JobState | null> {
+  const row = await db.getFirstAsync<{ state: JobState }>('SELECT state FROM ai_jobs WHERE id=?', [jobId]);
+  return row?.state ?? null;
 }
 
 /** 明确同意后只授权指定任务；不存在或已删除/在途的任务不能获得授权。 */
@@ -250,10 +258,12 @@ export async function queueMealCorrection(db: SqlDatabase, i: {
     const meal = { photo_id: photos[0]!.id };
     if (!i.rerecognize) await txn.runAsync('UPDATE meals SET user_description=?,updated_at=? WHERE id=? AND deleted_at IS NULL',
       [description, i.now, i.mealId]);
+    // 本次纠正说明存进任务本身（result_json.task_description），连续纠正各用各的文字，互不覆盖。
     await txn.runAsync(
-      `INSERT INTO ai_jobs (id,idempotency_key,kind,meal_id,photo_id,state,attempts,next_attempt_at,prompt_version,created_at,updated_at)
-       VALUES (?,?,'recognize_photo',?,?,'queued',0,?,?,?,?)`,
-      [i.jobId, `recognize_photo:${meal.photo_id}:${i.promptVersion}:${i.jobId}`, i.mealId, meal.photo_id, i.now, i.promptVersion, i.now, i.now]);
+      `INSERT INTO ai_jobs (id,idempotency_key,kind,meal_id,photo_id,state,attempts,next_attempt_at,prompt_version,result_json,created_at,updated_at)
+       VALUES (?,?,'recognize_photo',?,?,'queued',0,?,?,?,?,?)`,
+      [i.jobId, `recognize_photo:${meal.photo_id}:${i.promptVersion}:${i.jobId}`, i.mealId, meal.photo_id, i.now, i.promptVersion,
+        description ? JSON.stringify({ task_description: description }) : null, i.now, i.now]);
     if (i.keyInstanceId) await grantJobConsent(txn, i.jobId, i.keyInstanceId, i.now, 'manual');
     photoId = meal.photo_id;
   });
