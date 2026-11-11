@@ -20,6 +20,7 @@
 - [轻食记 0.3.16 — 正式版 APK 构建与交付报告](#report-release0316productionbuild) — `RELEASE_0_3_16_PRODUCTION_BUILD.md`
 - [轻食记 0.3.17 — 正式版 APK 构建报告](#report-release0317productionbuild) — `RELEASE_0_3_17_PRODUCTION_BUILD.md`
 - [轻食记 0.3.18 — 正式版 APK 构建报告](#report-release0318productionbuild)
+- [轻食记 0.3.19 — 正式版 APK 构建报告](#report-release0319productionbuild)
 
 ---
 
@@ -2034,3 +2035,47 @@ npx --yes eas-cli@27.3.0 build --profile preview --platform android --local \
 
 - 真机安装、覆盖升级后的数据保留。
 - 相机权限页、真实取景下的提示条与扫描线、建档第 4 步大字体换行；UI 只在 react-native-web 预览中核对过。
+
+---
+
+<a id="report-release0319productionbuild"></a>
+## 轻食记 0.3.19 — 正式版 APK 构建报告
+
+- 日期：2026-11-11
+- 结论：**构建成功，静态校验通过；尚未安装到任何设备，真机未验证。**
+- 本版内容：底部“运动”占位页替换为“食谱”（321 份离线食谱、搜索与类别、结构化详情页、AI 推荐面板，`2179e54`）；食谱页 UI 优化（封面去底、搜索胶囊、详情分卡、AI 面板重做，`eb51fe9`）。schema 追加 v11（`recipe_ai_requests`，每次发送的授权记录）；新增一条食谱推荐请求路径，沿用原有 Key、传输通道与不自动重试约束。无新增权限。
+
+### 交付物
+
+| 项 | 值 |
+|---|---|
+| APK | `health-ai-app/artifacts/轻食记-0.3.19-vc35-release-arm64.apk` |
+| 大小 | 60,597,886 字节（比 0.3.18 增加约 25 MB，主要是 321 张食谱封面） |
+| SHA-256 | `342a8294f4bec0df7b1f7513d194d8af3af9d7942b582250d68029dbeeb95574` |
+| 构建日志 | `health-ai-app/artifacts/eas-local-release-0.3.19.log`（无密钥） |
+
+### 提交
+
+| 提交 | 说明 |
+|---|---|
+| `2179e54` | Replace exercise placeholder with offline recipes and AI recommendations |
+| `eb51fe9` | Polish recipe UI: cutout covers, search, structured detail, AI panel |
+| `3117936` | Bump version to 0.3.19 (versionCode 35) |
+
+构建时已跟踪文件无未提交修改；未推送远程。
+
+### 验证
+
+| 检查 | 结果 |
+|---|---|
+| `npm run verify`（typecheck、lint、架构、Node 658 pass / 2 skipped、UI 330 pass、密钥扫描、Bundle 审计） | PASS（lint 1 个既有 warning） |
+| 构建命令 | `npx --yes eas-cli@27.3.0 build --profile preview --platform android --local --non-interactive --freeze-credentials`，`Build successful` |
+| `npm run verify:apk -- preview 3117936… <apk>` | PASS：`com.aihealth.mvp`、`arm64-v8a`、`singleRequest=false`、`0.3.19` / `35`、gitSha = HEAD |
+| `debuggable` | 清单中无该属性（Release 默认 false） |
+| 签名证书 SHA-256 | `f14d413f…6e83769e`，与 0.3.18 及此前正式版一致，可覆盖升级 |
+
+### 未验证
+
+- 真机安装、从 0.3.18 覆盖升级（含 schema v10 → v11 迁移）后的数据保留。
+- 食谱页在真机上的显示：透明 webp 封面、搜索框聚焦样式、详情页排版、不同屏幕尺寸；UI 只在 react-native-web 预览中核对过。
+- 真实 DeepSeek 食谱推荐请求的推荐质量、token 用量与费用。
