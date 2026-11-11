@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Easing, FlatList, Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RECIPES, RECIPE_CATEGORIES, categoryLabel, filterRecipes, type Recipe, type RecipeCategory } from '../../domain/recipes/catalog.ts';
+import { AiOrb } from '../../ui/moonlight/AiOrb.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { colors, motion, radius, rootTitleStyle, shadow, shadowFloat } from '../../ui/oura/index.tsx';
+import { colors, motion, radius, rootTitleStyle, shadow } from '../../ui/oura/index.tsx';
 import { BackgroundWash } from '../../ui/oura/Texture.tsx';
 import { RecipeAssistantSheet } from './RecipeAssistantSheet.tsx';
 import { RECIPE_COVERS } from './recipeCovers.generated.ts';
@@ -55,6 +56,7 @@ export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey }: {
   session: RecipeSession; hasKey: boolean; onOpenRecipe: (id: string) => void; onOpenKey: () => void;
 }) {
   const inset = useSafeAreaInsets();
+  const { reduceMotion } = useMoonlight();
   const { width, fontScale } = useWindowDimensions();
   const { query, setQuery, category, setCategory, saveScroll, savedScroll, openPanel } = session;
   const list = useRef<ComponentRef<typeof FlatList<Recipe>> | null>(null);
@@ -111,8 +113,8 @@ export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey }: {
         </View>
       </Pressable>} />
     <Pressable accessibilityRole="button" accessibilityLabel="AI 推荐食谱" accessibilityHint="打开面板，用一句话描述需求" onPress={openPanel}
-      style={({ pressed }) => [s.fab, pressed && s.pressed]}>
-      <Icon name="sparkles" size={26} color={colors.surface} />
+      style={({ pressed }) => [s.fab, pressed && (reduceMotion ? s.pressed : s.fabPressed)]}>
+      {({ pressed }) => <AiOrb size={FAB} blink pressed={pressed} />}
     </Pressable>
     <RecipeAssistantSheet session={session} hasKey={hasKey} onOpenRecipe={onOpenRecipe} onOpenKey={onOpenKey} />
   </View>;
@@ -150,5 +152,6 @@ const s = StyleSheet.create({
   empty: { paddingTop: 72, alignItems: 'center', gap: 8 },
   emptyTitle: { color: colors.text, fontSize: 18, fontWeight: '700' },
   emptyBody: { color: colors.muted, fontSize: 14, lineHeight: 22, textAlign: 'center' },
-  fab: { position: 'absolute', right: FAB_MARGIN, bottom: FAB_MARGIN, width: FAB, height: FAB, borderRadius: FAB / 2, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', boxShadow: shadowFloat },
+  fab: { position: 'absolute', right: FAB_MARGIN, bottom: FAB_MARGIN, width: FAB, height: FAB, borderRadius: FAB / 2 },
+  fabPressed: { transform: [{ scale: 0.96 }] },
 });

@@ -2,6 +2,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { RECIPES, recipeById } from '../../domain/recipes/catalog.ts';
 import { MAX_QUESTION_CHARS } from '../../domain/recipes/recommendation.ts';
+import { AiOrb } from '../../ui/moonlight/AiOrb.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { Callout, PillButton } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
@@ -10,8 +11,8 @@ import { RECIPE_NO_KEY_TEXT, RECIPE_SUGGESTIONS } from './assistantCopy.ts';
 import { RECIPE_COVERS } from './recipeCovers.generated.ts';
 import type { RecipeSession } from './useRecipeSession.ts';
 
-/** 标题左侧的墨色圆章，和首页右下角的 AI 按钮同一个符号。 */
-const Badge = () => <View style={s.badge}><Icon name="sparkles" size={18} color={colors.surface} /></View>;
+/** 标题左侧的圆章：和食谱页右下角的 AI 光球同一个外观。 */
+const Badge = () => <AiOrb size={40} shadow={false} />;
 
 /**
  * AI 推荐面板：标题区（圆章 + 标题 + 一句说明）、对话区、底部输入栏（发送钮收在输入框里）。
@@ -35,8 +36,10 @@ export function RecipeAssistantSheet({ session, hasKey, onOpenRecipe, onOpenKey 
       placeholder={hasKey ? '描述想吃的，或手边有的食材' : '配置 AI 密钥后可用'} placeholderTextColor={colors.muted} accessibilityLabel="向 AI 描述你的需求"
       underlineColorAndroid="transparent" selectionColor={colors.blue} textAlignVertical="center" style={s.input} />
     <Pressable accessibilityRole="button" accessibilityLabel="发送" accessibilityState={{ disabled: !canSend, busy: sending }} hitSlop={6}
-      disabled={!canSend} onPress={submit} style={({ pressed }) => [s.send, !canSend && s.sendOff, pressed && s.pressed]}>
-      {sending ? <ActivityIndicator size="small" color={colors.surface} /> : <Icon name="arrowUp" size={18} strokeWidth={2.4} color={colors.surface} />}
+      disabled={!canSend} onPress={submit} style={({ pressed }) => [s.send, pressed && s.pressed]}>
+      {canSend || sending ? <AiOrb size={36} shadow={false} solid>{sending ? <ActivityIndicator size="small" color={colors.surface} />
+        : <Icon name="arrowUp" size={18} strokeWidth={2.4} color={colors.surface} />}</AiOrb>
+        : <View style={s.sendOff}><Icon name="arrowUp" size={18} strokeWidth={2.4} color={colors.surface} /></View>}
     </Pressable>
   </View>;
   const keyButton = <PillButton label="去设置 AI 密钥" icon="key" onPress={onOpenKey} />;
@@ -75,7 +78,6 @@ export function RecipeAssistantSheet({ session, hasKey, onOpenRecipe, onOpenKey 
 }
 
 const s = StyleSheet.create({
-  badge: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   // 输入栏：白底细边的胶囊，发送钮收在右侧；单行时总高 48，多行最多长到约 5 行。
   composer: { flexDirection: 'row', alignItems: 'flex-end', minHeight: 48, paddingLeft: 16, paddingRight: 6, paddingVertical: 6,
     borderRadius: 24, borderWidth: 1, borderColor: colors.control, backgroundColor: colors.surface },
@@ -83,8 +85,8 @@ const s = StyleSheet.create({
   composerOff: { backgroundColor: colors.surfaceRaised, borderColor: 'transparent' },
   input: { flex: 1, minHeight: 36, maxHeight: 112, paddingTop: 7, paddingBottom: 7, paddingHorizontal: 0, color: colors.text,
     fontSize: 16, lineHeight: 22, includeFontPadding: false, outlineWidth: 0 },
-  send: { width: 36, height: 36, borderRadius: 18, marginLeft: 8, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
-  sendOff: { backgroundColor: colors.control },
+  send: { width: 36, height: 36, marginLeft: 8 },
+  sendOff: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
   block: { gap: 12 },
   suggestions: { gap: 10 },
