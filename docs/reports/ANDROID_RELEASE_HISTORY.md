@@ -19,6 +19,7 @@
 - [EAS CLI 本机环境排查](#report-easclienvironmentaudit2026-11-09) — `EAS_CLI_ENVIRONMENT_AUDIT_2026-11-09.md`
 - [轻食记 0.3.16 — 正式版 APK 构建与交付报告](#report-release0316productionbuild) — `RELEASE_0_3_16_PRODUCTION_BUILD.md`
 - [轻食记 0.3.17 — 正式版 APK 构建报告](#report-release0317productionbuild) — `RELEASE_0_3_17_PRODUCTION_BUILD.md`
+- [轻食记 0.3.18 — 正式版 APK 构建报告](#report-release0318productionbuild)
 
 ---
 
@@ -1991,3 +1992,45 @@ npx --yes eas-cli@27.3.0 build --profile preview --platform android --local \
 
 - 真机安装、覆盖升级后的数据保留。
 - 新 UI 在真机上的阴影、字体回退、大字体（1.3×）下的换行；UI 只在 react-native-web 预览中核对过。
+
+---
+
+<a id="report-release0318productionbuild"></a>
+## 轻食记 0.3.18 — 正式版 APK 构建报告
+
+- 日期：2026-11-10
+- 结论：**构建成功，静态校验通过；尚未安装到任何设备，真机未验证。**
+- 本版内容：代码审查 P0/P1/P2 修复（`1ca1f5d`、`c25facc`）；UI 打磨（相机、建档向导、AI 与 Key、日历弹层，`8316313`）。无 schema、请求路径或权限改动。
+
+### 交付物
+
+| 项 | 值 |
+|---|---|
+| APK | `health-ai-app/artifacts/轻食记-0.3.18-vc34-release-arm64.apk` |
+| 大小 | 35,457,736 字节 |
+| SHA-256 | `2a122a75a5d2e52b855167dddeccfb1a97610fbf8041424db8535a2bf029b7c7` |
+| 构建日志 | `health-ai-app/artifacts/eas-local-release-0.3.18.log`（无密钥） |
+
+### 提交
+
+| 提交 | 说明 |
+|---|---|
+| `8316313` | Polish camera, profile wizard, AI key and calendar UI |
+| `fece4b5` | Bump version to 0.3.18 (versionCode 34) |
+
+构建时已跟踪文件无未提交修改；未推送远程。
+
+### 验证
+
+| 检查 | 结果 |
+|---|---|
+| `npm run verify`（typecheck、lint、架构、Node 641 pass、UI 326 pass、密钥扫描、Bundle 审计） | PASS（lint 1 个既有 warning） |
+| 构建命令 | `npx --yes eas-cli@27.3.0 build --profile preview --platform android --local --non-interactive --freeze-credentials`，`Build successful` |
+| `npm run verify:apk -- preview fece4b5… <apk>` | PASS：`com.aihealth.mvp`、`arm64-v8a`、`singleRequest=false`、`0.3.18` / `34`、gitSha = HEAD |
+| `debuggable` | `false` |
+| 签名证书 SHA-256 | `f14d413f…6e83769e`，与 0.3.17 及此前正式版一致，可覆盖升级 |
+
+### 未验证
+
+- 真机安装、覆盖升级后的数据保留。
+- 相机权限页、真实取景下的提示条与扫描线、建档第 4 步大字体换行；UI 只在 react-native-web 预览中核对过。
