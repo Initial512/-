@@ -1,12 +1,12 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 export type IconName = 'flash' | 'camera' | 'overview' | 'records' | 'person' | 'back' | 'more' | 'details' | 'check' | 'retry' | 'close' | 'chevron' | 'chevronBack' | 'library' | 'settings' | 'trash' | 'home'
-  | 'plus' | 'meal' | 'exercise' | 'flame' | 'carbs' | 'fat' | 'protein' | 'sparkles' | 'calendar' | 'key' | 'warning' | 'document' | 'shield' | 'trends' | 'photo' | 'pencil';
+  | 'plus' | 'meal' | 'recipe' | 'flame' | 'carbs' | 'fat' | 'protein' | 'sparkles' | 'calendar' | 'key' | 'warning' | 'document' | 'shield' | 'trends' | 'photo' | 'pencil';
 const paths: Partial<Record<IconName, string>> = {
   flash: 'm13 2-8 12h6l-1 8 9-13h-7l1-7Z',
   plus: 'M12 5v14M5 12h14', meal: 'M5 3v7M8 3v7M2 3v7h6M5 10v11M18 3c-4 4-4 9 0 9V3v18',
   pencil: 'm16 4 4 4M4 20l4.5-1L20 7.5 16.5 4 5 15.5Z',
-  exercise: 'm13 7-4 5 4 3-3 6M13 7l4 5h4M9 12H4M13 15l5 5M15 3h.01',
+  recipe: 'M7 13.5a4.5 4.5 0 1 1 1.6-8.7 4.5 4.5 0 0 1 6.8 0A4.5 4.5 0 1 1 17 13.5V21H7v-7.5ZM7 17h10',
   flame: 'M13 2c1 6 7 7 7 13a8 8 0 0 1-16 0c0-5 4-9 6-11 0 4 1 5 2 6l1-8ZM12 14c-4 4-2 7 0 7s4-3 0-7Z',
   carbs: 'M12 22V3M12 8C5 8 4 4 5 2c4 0 7 3 7 6ZM12 14c7 0 8-4 7-6-4 0-7 3-7 6ZM12 19c-7 0-8-4-7-6 4 0 7 3 7 6Z',
   fat: 'M12 2C9 7 5 10 5 15a7 7 0 0 0 14 0c0-5-4-8-7-13Z',
@@ -32,7 +32,7 @@ const paths: Partial<Record<IconName, string>> = {
 const filled: Partial<Record<IconName, string>> = {
   flame: 'M13 1c1 6 8 8 8 14a9 9 0 0 1-18 0c0-5 4-9 7-12 0 4 1 5 2 6l1-8ZM12 13c-4 5-3 8 0 8s4-3 0-8Z',
   meal: 'M2 2h2v6h1V2h2v6h1V2h2v7a4 4 0 0 1-3 4v9H5v-9a4 4 0 0 1-3-4V2Zm17 0h2v20h-3v-9h-3V9c0-4 2-7 4-7Z',
-  exercise: 'M15 1a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM11 6l4 1 3 4 4 1-.6 2.5-5-1-2-2.5-2 4 4 2 2 5-3 1-2-4-5-3-2 6-3-1 3-9 3-3-3 1-2 4-2-1 2-5 6-2Z',
+  recipe: 'M7.2 4.2a5 5 0 0 1 9.6 0A5 5 0 0 1 18 13.8V16H6v-2.2A5 5 0 0 1 7.2 4.2ZM6 18h12v4H6v-4Z',
   carbs: 'M11 22V7C6 8 3 6 3 2c5-1 8 1 9 4 1-3 4-4 8-4 1 4-2 6-7 7v4c2-4 5-5 8-4 0 4-3 7-8 7v6h-2ZM3 11c5-1 8 2 8 7-5 0-8-2-8-7Z',
   fat: 'M12 1C9 6 4 11 4 16a8 8 0 0 0 16 0c0-5-5-10-8-15ZM8 14c-1 3 0 5 3 6v-2c-2-1-2-2-1-4Z',
   protein: 'M10 2c5-2 11 3 12 8s-4 12-10 12S1 18 2 12s5-5 8-10Zm2 5c-2 0-2 3-4 5-2 3 0 6 3 6 4 0 7-4 6-7-1-2-3-4-5-4Z',

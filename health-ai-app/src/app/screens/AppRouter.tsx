@@ -9,7 +9,9 @@ import { resolveHomeDate } from '../../features/dashboard/homeDate.ts';
 import { MoonlightHome } from '../../features/dashboard/MoonlightHome.tsx';
 import { HealthProfileScreen } from '../../features/health/HealthProfileScreen.tsx';
 import { InternalDiagnosticsScreen } from '../../features/internal/InternalDiagnosticsScreen.tsx';
-import { ExerciseScreen } from '../../features/dashboard/ExerciseScreen.tsx';
+import { RecipeDetailScreen } from '../../features/recipes/RecipeDetailScreen.tsx';
+import { RecipesScreen } from '../../features/recipes/RecipesScreen.tsx';
+import type { RecipeSession } from '../../features/recipes/useRecipeSession.ts';
 import { AiKeyScreen } from '../../features/me/AiKeyScreen.tsx';
 import { SettingsScreen } from '../../features/me/SettingsScreen.tsx';
 import { MeScreen, PrivacyScreen, WelcomeScreen } from '../../features/me/StaticScreens.tsx';
@@ -35,6 +37,7 @@ interface AppRouterProps {
   detail: ReturnType<typeof useMealDetail>;
   queue: ReturnType<typeof useJobQueue>;
   photo: ReturnType<typeof usePhotoCapture>;
+  recipes: RecipeSession;
   online: boolean | null;
   minSelectableDate: (day: string) => string;
   selectHomeDate: (date: string) => void;
@@ -43,7 +46,7 @@ interface AppRouterProps {
 }
 
 export function AppRouter({ deps, today, recordsDate, nav, session, records: recordsData,
-  detail, queue, photo, online, minSelectableDate, selectHomeDate, openMeal, onDataCleared }: AppRouterProps) {
+  detail, queue, photo, recipes, online, minSelectableDate, selectHomeDate, openMeal, onDataCleared }: AppRouterProps) {
   const { route, dispatch, push, pop } = nav;
   const { data, home, refresh } = session;
   const { planning, homeRecordDates, dashboard, keyState, failedCount, meals, mealCount } = data;
@@ -103,7 +106,8 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={cancelRun} onRefresh={() => { void refresh(deps); }}
         onBack={pop} onPick={() => { void pick('library', 'internal'); }} onSubmitTimes={(n) => { void save(n); }} />
         : <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
-    case 'exercise': screen = <ExerciseScreen />; break;
+    case 'recipes': screen = <RecipesScreen session={recipes} hasKey={keyState.hasKey !== false} onOpenRecipe={(id) => push({ name: 'recipe', recipeId: id })} onOpenKey={() => push({ name: 'aiKey' })} />; break;
+    case 'recipe': screen = <RecipeDetailScreen recipeId={route.recipeId} onBack={pop} />; break;
     case 'home':
     default:
       screen = homeScreen;

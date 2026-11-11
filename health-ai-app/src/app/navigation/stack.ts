@@ -5,7 +5,8 @@
 export type Route =
   | { name: 'welcome' }
   | { name: 'home' }
-  | { name: 'exercise' }
+  | { name: 'recipes' }
+  | { name: 'recipe'; recipeId: string }
   | { name: 'records'; date: string | null }
   | { name: 'meal'; mealId: string; appendJobId?: string }
   | { name: 'me' }

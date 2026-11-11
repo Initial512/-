@@ -6,10 +6,10 @@ import { Icon, type IconName } from '../moonlight/Icon.tsx';
 import { type PhotoSource } from '../../features/meals/photoSourceFlow.ts';
 import { colors, radius, tabBarHeight } from './index.tsx';
 import { EdgeFade } from './premium/Motion.tsx';
-export type OreaTab = 'home' | 'records' | 'exercise' | 'me';
+export type OreaTab = 'home' | 'records' | 'recipes' | 'me';
 const tabs: { key: OreaTab | 'camera'; label: string; icon: IconName }[] = [
   { key: 'home', label: '首页', icon: 'home' }, { key: 'records', label: '饮食', icon: 'meal' },
-  { key: 'camera', label: '记录一餐', icon: 'plus' }, { key: 'exercise', label: '运动', icon: 'exercise' }, { key: 'me', label: '我的', icon: 'person' },
+  { key: 'camera', label: '记录一餐', icon: 'plus' }, { key: 'recipes', label: '食谱', icon: 'recipe' }, { key: 'me', label: '我的', icon: 'person' },
 ];
 /**
  * 所有主页面的加号直接打开应用内相机。

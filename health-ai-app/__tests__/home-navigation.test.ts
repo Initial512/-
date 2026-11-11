@@ -22,15 +22,15 @@ function createPhotoSourceController(publish: (visible: boolean) => void) {
   };
 }
 
-test('五个底部入口连接首页、饮食、照片来源、运动与我的，旧记录入口仍可达', () => {
+test('五个底部入口连接首页、饮食、照片来源、食谱与我的，旧记录入口仍可达', () => {
   const tabs = read('src/ui/oura/OreaTabs.tsx');
-  for (const label of ['首页', '饮食', '记录一餐', '运动', '我的']) assert.ok(tabs.includes(`label: '${label}'`));
+  for (const label of ['首页', '饮食', '记录一餐', '食谱', '我的']) assert.ok(tabs.includes(`label: '${label}'`));
   assert.match(tabs, /tab.key === 'camera' \? onPickSource\('camera'\) : onSelect\(tab.key\)/);
   assert.match(tabs, /accessibilityRole="button" accessibilityLabel=\{tab.label\}/);
   const rootTabs = read('src/app/overlays/RootTabs.tsx');
   const router = read('src/app/screens/AppRouter.tsx');
   assert.match(rootTabs, /<OreaTabs active=/);
-  assert.match(router, /case 'exercise': screen = <ExerciseScreen/);
+  assert.match(router, /case 'recipes': screen = <RecipesScreen/);
   assert.match(router, /onRecords=\{\(\) => push\(\{ name: 'records'/);
   assert.match(rootTabs, /onSelect=\{\(tab\) => \{ const next: Route = tab === 'records'/);
 });

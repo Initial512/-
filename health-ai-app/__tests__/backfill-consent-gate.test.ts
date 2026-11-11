@@ -204,8 +204,8 @@ test('11 Key 验证缺少独立同意时不发请求', async () => {
   } finally { env.cleanup(); }
 });
 
-test('13 SQLite 仍为 v10，补记不会改写历史餐食', async () => {
-  assert.equal(Math.max(...MIGRATIONS.map(m => m.version)), 10);
+test('13 SQLite 仍为 v11，补记不会改写历史餐食', async () => {
+  assert.equal(Math.max(...MIGRATIONS.map(m => m.version)), 11);
   const env = await makeEnv();
   try {
     await verified(env);

@@ -4,7 +4,8 @@ import { BackHandler } from 'react-native';
 import { useBackInterceptor } from '../src/ui/navigation/BackContext.tsx';
 import App from '../App.tsx';
 import { MoonlightHome } from '../src/features/dashboard/MoonlightHome.tsx';
-import { ExerciseScreen } from '../src/features/dashboard/ExerciseScreen.tsx';
+import { RecipesScreen } from '../src/features/recipes/RecipesScreen.tsx';
+import { RecipeDetailScreen } from '../src/features/recipes/RecipeDetailScreen.tsx';
 import { HealthProfileScreen } from '../src/features/health/HealthProfileScreen.tsx';
 import { MeScreen } from '../src/features/me/StaticScreens.tsx';
 import { RecordsScreen } from '../src/features/records/RecordsScreen.tsx';
@@ -29,7 +30,8 @@ jest.mock('../src/features/nativeTest/NativeTestScreen.tsx', () => ({ NativeTest
 jest.mock('react-native-safe-area-context', () => (jest.requireActual('react-native-safe-area-context/jest/mock') as { default: object }).default);
 jest.mock('../src/features/records/RecordsScreen.tsx', () => ({ ...jest.requireActual<object>('../src/features/records/RecordsScreen.tsx'), RecordsScreen: jest.fn(() => null) }));
 jest.mock('../src/features/dashboard/MoonlightHome.tsx', () => ({ MoonlightHome: jest.fn(() => null) }));
-jest.mock('../src/features/dashboard/ExerciseScreen.tsx', () => ({ ExerciseScreen: jest.fn(() => null) }));
+jest.mock('../src/features/recipes/RecipesScreen.tsx', () => ({ RecipesScreen: jest.fn(() => null) }));
+jest.mock('../src/features/recipes/RecipeDetailScreen.tsx', () => ({ RecipeDetailScreen: jest.fn(() => null) }));
 jest.mock('../src/features/health/HealthProfileScreen.tsx', () => ({ HealthProfileScreen: jest.fn(() => null) }));
 jest.mock('../src/features/me/StaticScreens.tsx', () => ({ MeScreen: jest.fn(() => null), PrivacyScreen: jest.fn(() => null), WelcomeScreen: jest.fn(() => null) }));
 jest.mock('../src/features/internal/InternalDiagnosticsScreen.tsx', () => ({ InternalDiagnosticsScreen: jest.fn(() => null) }));
@@ -50,14 +52,14 @@ beforeEach(async () => {
     clientOpId: 'router-seed', sourceUri: await writeFakePhoto(env.srcDir, 'router-seed.jpg'), captureSource: 'camera', width: 10, height: 10,
   })).mealId;
   jest.mocked(createAppDeps).mockResolvedValue(env.deps);
-  for (const component of [MoonlightHome, ExerciseScreen, HealthProfileScreen, MeScreen, RecordsScreen, MealCameraScreen, MealResultScreen, InternalDiagnosticsScreen]) {
+  for (const component of [MoonlightHome, RecipesScreen, RecipeDetailScreen, HealthProfileScreen, MeScreen, RecordsScreen, MealCameraScreen, MealResultScreen, InternalDiagnosticsScreen]) {
     jest.mocked(component).mockClear();
   }
   jest.mocked(runPendingJobs).mockClear();
 });
 afterEach(() => { env.cleanup(); mockInternalBuild = false; });
 
-test('AppRouter dispatches records, exercise, health step, and internal fallback routes', async () => {
+test('AppRouter dispatches records, recipes, health step, and internal fallback routes', async () => {
   await render(<App />);
   await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
 
@@ -66,8 +68,19 @@ test('AppRouter dispatches records, exercise, health step, and internal fallback
   expect(records().date).toBe('2026-10-26');
   await act(async () => records().onBack());
 
-  await fireEvent.press(screen.getByRole('button', { name: '运动' }));
-  await waitFor(() => expect(jest.mocked(ExerciseScreen)).toHaveBeenCalled());
+  await fireEvent.press(screen.getByRole('button', { name: '食谱' }));
+  await waitFor(() => expect(jest.mocked(RecipesScreen)).toHaveBeenCalled());
+  const recipes = () => jest.mocked(RecipesScreen).mock.calls.at(-1)![0];
+  // 打开面板、进入详情再返回：详情全屏无底栏，返回后面板状态仍在。
+  await act(async () => recipes().session.openPanel());
+  await act(async () => recipes().onOpenRecipe('r0b90403d'));
+  await waitFor(() => expect(jest.mocked(RecipeDetailScreen).mock.calls.at(-1)?.[0].recipeId).toBe('r0b90403d'));
+  expect(screen.queryByRole('button', { name: '食谱' })).toBeNull();
+  await act(async () => jest.mocked(RecipeDetailScreen).mock.calls.at(-1)![0].onBack());
+  expect(screen.getByRole('button', { name: '食谱' })).toBeTruthy();
+  expect(recipes().session.panelOpen).toBe(true);
+  await act(async () => recipes().session.closePanel());
+  expect(recipes().session.panelOpen).toBe(false);
 
   await fireEvent.press(screen.getByRole('button', { name: '我的' }));
   await waitFor(() => expect(jest.mocked(MeScreen)).toHaveBeenCalled());
@@ -88,7 +101,7 @@ test('AppRouter dispatches records, exercise, health step, and internal fallback
   await waitFor(() => expect(jest.mocked(MeScreen).mock.calls.length).toBeGreaterThan(meRenders));
   expect(jest.mocked(MeScreen).mock.calls.at(-1)?.[0].onSettings).toBeDefined();
   expect(InternalDiagnosticsScreen).not.toHaveBeenCalled();
-  expect(screen.queryByRole('button', { name: '运动' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '食谱' })).toBeNull();
 });
 
 
@@ -145,7 +158,7 @@ test('the home calendar selects a historical date and keeps it after changing ta
   await fireEvent.press(screen.getByRole('button', { name: '查看 10月25日' }));
   await waitFor(() => expect(home().homeDate).toBe('2026-10-25'));
   expect(screen.queryByText('选择日期')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: '运动' }));
+  await fireEvent.press(screen.getByRole('button', { name: '食谱' }));
   await fireEvent.press(screen.getByRole('button', { name: '首页' }));
   expect(home().homeDate).toBe('2026-10-25');
 });

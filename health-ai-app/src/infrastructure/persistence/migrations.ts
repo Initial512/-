@@ -217,6 +217,28 @@ CREATE INDEX idx_retake_recovery ON retake_operations(status, updated_at);
     version: 10,
     sql: `ALTER TABLE food_items ADD COLUMN intake_ratio REAL NOT NULL DEFAULT 1 CHECK (intake_ratio IN (0.25, 0.5, 1));`,
   },
+  {
+    version: 11,
+    // 食谱 AI 推荐：每次点击发送即一次授权，发送前先落一行。不保存用户输入和返回内容，只留长度与结果类别。
+    sql: `
+CREATE TABLE recipe_ai_requests (
+  id TEXT PRIMARY KEY NOT NULL,
+  authorized_at INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  notice_version TEXT NOT NULL,
+  prompt_version TEXT NOT NULL,
+  key_instance_id TEXT NOT NULL,
+  turn INTEGER NOT NULL CHECK (turn >= 1),
+  input_chars INTEGER NOT NULL CHECK (input_chars > 0),
+  outcome TEXT NOT NULL CHECK (outcome IN ('authorized','not_sent','failed','succeeded','delivery_uncertain')),
+  finished_at INTEGER,
+  error_class TEXT,
+  http_status INTEGER,
+  total_tokens INTEGER
+);
+CREATE INDEX idx_recipe_ai_requests_time ON recipe_ai_requests(authorized_at);
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

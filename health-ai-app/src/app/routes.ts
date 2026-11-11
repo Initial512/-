@@ -13,4 +13,4 @@ export const ME_ROUTES: Record<MeRow, Route | null> = {
 };
 
 /** 带底部标签栏的路由；其余页面（详情、档案、设置等）全屏显示。 */
-export const TAB_ROUTES: readonly string[] = ['home', 'records', 'exercise', 'me'];
+export const TAB_ROUTES: readonly string[] = ['home', 'records', 'recipes', 'me'];

@@ -52,7 +52,7 @@ export async function clearAllData(deps: AppDeps): Promise<void> {
     const paths = await deps.files.listAllPhotos();
     await deps.db.transaction(async tx => {
       await tx.runAsync('INSERT OR REPLACE INTO data_clear_progress(id,paths_json,completed) VALUES(1,?,0)', [JSON.stringify(paths)]);
-      for (const table of ['retake_operations', 'food_items', 'ai_jobs', 'meal_photos', 'meals', 'nutrition_plans', 'health_profiles']) await tx.runAsync(`DELETE FROM ${table}`);
+      for (const table of ['recipe_ai_requests', 'retake_operations', 'food_items', 'ai_jobs', 'meal_photos', 'meals', 'nutrition_plans', 'health_profiles']) await tx.runAsync(`DELETE FROM ${table}`);
       await tx.runAsync('DELETE FROM app_settings WHERE key NOT IN (?)', [...KEY_SETTING_KEYS]);
     });
     await finishFiles(deps, { paths_json: JSON.stringify(paths), completed: 0 });

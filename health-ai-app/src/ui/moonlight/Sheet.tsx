@@ -14,7 +14,7 @@ export const shouldDismissSheet = (dy: number, vy: number) => dy > SHEET_DISMISS
  * 只有顶部把手和标题这一条能拖：往下拖跟手，背景跟着变淡，松手按距离决定关闭或弹回。
  * 不接管内容区滚动。关闭按钮和点背景照常可用。
  */
-export function Sheet({ visible, title, onClose, children, closeDisabled = false, restoreFocusOnClose = true, opaque = false, radius = 28, keyboardAware = false, footer }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; restoreFocusOnClose?: boolean; opaque?: boolean; radius?: number; keyboardAware?: boolean; footer?: ReactNode }) {
+export function Sheet({ visible, title, onClose, children, closeDisabled = false, restoreFocusOnClose = true, opaque = false, radius = 28, keyboardAware = false, stickToEnd = false, footer }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; restoreFocusOnClose?: boolean; opaque?: boolean; radius?: number; keyboardAware?: boolean; /** 内容变长时自动滚到底（对话）。 */ stickToEnd?: boolean; footer?: ReactNode }) {
   const { colors, reduceMotion, restoreFocus } = useMoonlight();
   const inset = useSafeAreaInsets();
   const heading = useRef<ComponentRef<typeof Text> | null>(null);
@@ -64,6 +64,7 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
             </View>
           </View>
           <ScrollView ref={scroll} testID="sheet-scroll-content" showsVerticalScrollIndicator={false} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}
+            onContentSizeChange={stickToEnd ? () => scroll.current?.scrollToEnd({ animated: false }) : undefined}
             onLayout={keyboardAware ? event => {
               const height = event.nativeEvent.layout.height;
               if (height < scrollHeight.current) scroll.current?.scrollToEnd({ animated: false });

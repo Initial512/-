@@ -22,7 +22,7 @@ jest.mock('../../src/application/jobRunner.ts', () => ({
 jest.mock('../../src/features/nativeTest/NativeTestScreen.tsx', () => ({ NativeTestScreen: () => null }));
 jest.mock('react-native-safe-area-context', () => (jest.requireActual('react-native-safe-area-context/jest/mock') as { default: object }).default);
 jest.mock('../../src/features/dashboard/MoonlightHome.tsx', () => ({ MoonlightHome: jest.fn(() => null) }));
-jest.mock('../../src/features/dashboard/ExerciseScreen.tsx', () => ({ ExerciseScreen: jest.fn(() => null) }));
+jest.mock('../../src/features/recipes/RecipesScreen.tsx', () => ({ RecipesScreen: jest.fn(() => null) }));
 jest.mock('../../src/features/me/StaticScreens.tsx', () => ({ MeScreen: jest.fn(() => null), PrivacyScreen: jest.fn(() => null), WelcomeScreen: jest.fn(() => null) }));
 jest.mock('../../src/features/internal/InternalDiagnosticsScreen.tsx', () => ({ InternalDiagnosticsScreen: jest.fn(() => null) }));
 jest.mock('../../src/features/meals/MealResultScreen.tsx', () => ({ MealResultScreen: jest.fn(() => null) }));

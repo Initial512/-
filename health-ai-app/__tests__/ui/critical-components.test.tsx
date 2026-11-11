@@ -21,10 +21,10 @@ describe('Orea bottom navigation', () => {
     function NavigationHarness() {
       const [state, dispatch] = useReducer(navReducer, initialNav());
       const route = currentRoute(state);
-      const active = route.name as 'home' | 'records' | 'exercise' | 'me';
+      const active = route.name as 'home' | 'records' | 'recipes' | 'me';
       return <>
         <Text accessibilityRole="header">当前页面：{route.name}</Text>
-        <OreaTabs active={active as 'home' | 'records' | 'exercise' | 'me'} onPickSource={onPickSource}
+        <OreaTabs active={active as 'home' | 'records' | 'recipes' | 'me'} onPickSource={onPickSource}
           onSelect={(tab) => {
             const next = tab === 'records' ? { name: 'records' as const, date: null } : { name: tab };
             dispatch({ type: 'reset', stack: tab === 'home' ? [next] : [{ name: 'home' }, next] });
@@ -40,8 +40,8 @@ describe('Orea bottom navigation', () => {
     await fireEvent.press(screen.getByRole('button', { name: '饮食' }));
     expect(screen.getByText('当前页面：records')).toBeTruthy();
     expect(screen.getByRole('button', { name: '饮食' }).props.accessibilityState.selected).toBe(true);
-    await fireEvent.press(screen.getByRole('button', { name: '运动' }));
-    expect(screen.getByText('当前页面：exercise')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '食谱' }));
+    expect(screen.getByText('当前页面：recipes')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '我的' }));
     expect(screen.getByText('当前页面：me')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));

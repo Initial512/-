@@ -1,0 +1,140 @@
+import { expect, jest, test } from '@jest/globals';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { useState } from 'react';
+import { Pressable } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import type { RecipeAskResult } from '../../src/application/recipeAssistant.ts';
+import { RECIPES } from '../../src/domain/recipes/catalog.ts';
+import { RecipeDetailScreen } from '../../src/features/recipes/RecipeDetailScreen.tsx';
+import { RecipesScreen } from '../../src/features/recipes/RecipesScreen.tsx';
+import { RECIPE_SEND_NOTICE } from '../../src/features/recipes/assistantCopy.ts';
+import { useRecipeSession, type RecipeAsk } from '../../src/features/recipes/useRecipeSession.ts';
+import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
+
+jest.mock('expo-font', () => ({ useFonts: () => [true] }));
+
+const egg = RECIPES.find(r => r.name === '炒滑蛋')!;
+const onKeyChanged = jest.fn();
+const onOpenKey = jest.fn();
+
+/** 和 App 一样：会话状态在页面之上，进入详情时食谱首页被卸载。 */
+function Harness({ ask, hasKey = true }: { ask: RecipeAsk; hasKey?: boolean }) {
+  const session = useRecipeSession(ask, onKeyChanged);
+  const [detail, setDetail] = useState<string | null>(null);
+  return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+    <MoonlightProvider>
+      {detail ? <RecipeDetailScreen recipeId={detail} onBack={() => setDetail(null)} />
+        : <RecipesScreen session={session} hasKey={hasKey} onOpenRecipe={setDetail} onOpenKey={onOpenKey} />}
+      <Pressable accessibilityRole="button" accessibilityLabel="测试：关闭面板" onPress={session.closePanel} />
+    </MoonlightProvider>
+  </SafeAreaProvider>;
+}
+const answer = (reply: string): RecipeAskResult => ({ kind: 'ok', answer: { reply, picks: [{ id: egg.id, reason: '只需要鸡蛋和牛奶' }] } });
+
+test('离线浏览：搜索、类别筛选、空结果，点卡片进入完整教程再返回时条件还在', async () => {
+  await render(<Harness ask={jest.fn<RecipeAsk>()} />);
+  expect(screen.getByRole('header', { name: '食谱' })).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('搜索菜名'), '炒滑蛋');
+  expect(screen.getByRole('button', { name: '炒滑蛋，素菜' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '类别：饮品' }));
+  expect(screen.getByText('没有找到相关食谱')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '类别：全部' }));
+
+  await fireEvent.press(screen.getByRole('button', { name: '炒滑蛋，素菜' }));
+  expect(screen.getByRole('header', { name: '炒滑蛋' })).toBeTruthy();
+  expect(screen.getByText('素菜 · 难度 ★')).toBeTruthy();
+  expect(screen.getByRole('header', { name: '必备原料和工具' })).toBeTruthy();
+  expect(screen.getByText('翻炒至鸡蛋大致凝固后关火，装盘')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  expect(screen.getByLabelText('搜索菜名').props.value).toBe('炒滑蛋');
+
+  await fireEvent.press(screen.getByRole('button', { name: '清除搜索' }));
+  await fireEvent.press(screen.getByRole('button', { name: '类别：饮品' }));
+  expect(screen.getByRole('button', { name: '柠檬水，饮品' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '炒滑蛋，素菜' })).toBeNull();
+});
+
+test('AI 面板：常驻发送说明，点发送才请求，连续追问带历史，进详情返回后对话还在，关闭即清除', async () => {
+  const ask = jest.fn<RecipeAsk>().mockResolvedValueOnce(answer('挑了一道快手菜。')).mockResolvedValueOnce(answer('这道同样不辣。'));
+  await render(<Harness ask={ask} />);
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+  expect(screen.getByText(RECIPE_SEND_NOTICE)).toBeTruthy();
+  expect(screen.getByRole('button', { name: '发送' }).props.accessibilityState.disabled).toBe(true);
+  expect(ask).not.toHaveBeenCalled();
+
+  await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '有鸡蛋，做个快手菜');
+  await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(screen.getByText('挑了一道快手菜。')).toBeTruthy());
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(ask.mock.calls[0]![0]).toEqual([]);
+  expect(ask.mock.calls[0]![1]).toBe('有鸡蛋，做个快手菜');
+  expect(screen.getByText(RECIPE_SEND_NOTICE)).toBeTruthy();
+
+  await fireEvent.press(screen.getByRole('button', { name: '炒滑蛋，只需要鸡蛋和牛奶' }));
+  expect(screen.getByRole('header', { name: '炒滑蛋' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  expect(screen.getByText('有鸡蛋，做个快手菜')).toBeTruthy();
+  expect(screen.getByText('挑了一道快手菜。')).toBeTruthy();
+
+  await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '要不辣的');
+  await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(screen.getByText('这道同样不辣。')).toBeTruthy());
+  expect(ask.mock.calls[1]![0]).toEqual([{ question: '有鸡蛋，做个快手菜', answer: { reply: '挑了一道快手菜。', picks: [{ id: egg.id, reason: '只需要鸡蛋和牛奶' }] } }]);
+
+  await fireEvent.press(screen.getByRole('button', { name: '测试：关闭面板' }));
+  expect(screen.queryByText('挑了一道快手菜。')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+  expect(screen.queryByText('有鸡蛋，做个快手菜')).toBeNull();
+  await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '重新开始');
+  ask.mockResolvedValueOnce({ kind: 'ok', answer: { reply: '食谱库里没有合适的。', picks: [] } });
+  await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(screen.getByText('食谱库里没有合适的。')).toBeTruthy());
+  expect(ask.mock.calls[2]![0]).toEqual([]);
+});
+
+test('失败只提示、不重试；失败的一轮不进入追问历史；关闭面板后才回来的结果被丢弃', async () => {
+  let release: (result: RecipeAskResult) => void = () => undefined;
+  const ask = jest.fn<RecipeAsk>()
+    .mockResolvedValueOnce({ kind: 'failed', errorClass: 'network', delivery: 'uncertain', keyPaused: false })
+    .mockResolvedValueOnce({ kind: 'failed', errorClass: 'auth', delivery: 'sent', keyPaused: true })
+    .mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  await render(<Harness ask={ask} />);
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+  const send = async (text: string) => {
+    await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), text);
+    await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+  };
+  await send('吃什么');
+  await waitFor(() => expect(screen.getByText(/网络不可用，没有得到推荐。请求可能已经送达并计费；不会自动重试/)).toBeTruthy());
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(onKeyChanged).not.toHaveBeenCalled();
+
+  await send('再问一次');
+  await waitFor(() => expect(screen.getByText(/Key 无效，没有得到推荐，AI 功能已暂停/)).toBeTruthy());
+  expect(ask.mock.calls[1]![0]).toEqual([]);
+  expect(onKeyChanged).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByRole('button', { name: '去设置 AI 密钥' }));
+  expect(onOpenKey).toHaveBeenCalledTimes(1);
+
+  await send('第三次');
+  expect(screen.getByLabelText('正在等待 AI 回复')).toBeTruthy();
+  expect(ask.mock.calls[2]![2].aborted).toBe(false);
+  await fireEvent.press(screen.getByRole('button', { name: '测试：关闭面板' }));
+  expect(ask.mock.calls[2]![2].aborted).toBe(true);
+  await act(async () => { release(answer('迟到的结果')); });
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+  expect(screen.queryByText('迟到的结果')).toBeNull();
+  expect(ask).toHaveBeenCalledTimes(3);
+});
+
+test('未配置密钥：说明原因并给出设置入口，输入不可用，浏览照常', async () => {
+  const ask = jest.fn<RecipeAsk>();
+  await render(<Harness ask={ask} hasKey={false} />);
+  expect(screen.getByRole('button', { name: `${RECIPES[0]!.name}，荤菜` })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+  expect(screen.getByText(/还没有配置 DeepSeek Key/)).toBeTruthy();
+  expect(screen.getByTestId('recipe-assistant-input').props.editable).toBe(false);
+  await fireEvent.press(screen.getByRole('button', { name: '去设置 AI 密钥' }));
+  expect(onOpenKey).toHaveBeenCalled();
+  expect(ask).not.toHaveBeenCalled();
+});

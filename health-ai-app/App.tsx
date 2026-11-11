@@ -9,7 +9,7 @@ import { PhotoTempPrototypeScreen } from './src/features/photoTemp/PhotoTempProt
 import { isPhotoTempPrototypeEnabled } from './src/features/photoTemp/photoTempGate.ts';
 import { isNativeTestBuild } from './src/infrastructure/deepseek/transportGate.ts';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, View, useWindowDimensions } from 'react-native';
 import { StartupFallback } from './src/app/StartupFallback.tsx';
 import { useAppLifecycle } from './src/app/useAppLifecycle.ts';
@@ -26,6 +26,8 @@ import { computeStatisticsDate } from './src/domain/time/statisticsDate.ts';
 import { selectableMinDate } from './src/features/records/albumBackfill.ts';
 import { useRecordsData } from './src/features/records/useRecordsData.ts';
 import { createRecordsDataSource } from './src/application/recordsData.ts';
+import { askRecipeAssistant } from './src/application/recipeAssistant.ts';
+import { useRecipeSession, type RecipeAsk } from './src/features/recipes/useRecipeSession.ts';
 import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
 import { AppRouter } from './src/app/screens/AppRouter.tsx';
 import { RootTabs } from './src/app/overlays/RootTabs.tsx';
@@ -70,6 +72,10 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const minSelectableDate = (day: string) => selectableMinDate({ sourceTimestamps: dateFloorSources,
     recordDates: [...homeRecordDates, ...recordsData.dates], today: day, tzOffsetMin: deps?.tzOffsetMin() ?? 0 });
 
+  // 食谱页的浏览条件和 AI 对话放在根部：进入详情再返回时仍在。
+  const recipeAsk = useMemo<RecipeAsk | null>(() => (deps ? (history, question, signal) => askRecipeAssistant(deps, history, question, signal) : null), [deps]);
+  const recipes = useRecipeSession(recipeAsk, useCallback(() => { if (deps) void refresh(deps); }, [deps, refresh]));
+
   const detail = useMealDetail(deps, route.name === 'meal' ? route.mealId : null, route.name === 'meal' ? route.appendJobId : undefined);
   const { bumpDetailEpoch } = detail;
   const queue = useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDetailEpoch });
@@ -97,7 +103,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
 
   const openMeal = (id: string) => { photo.actions.clearResult(); push({ name: 'meal', mealId: id }); };
   const screen = <AppRouter deps={deps} today={today} recordsDate={recordsDate}
-    nav={navigation} session={session} records={recordsData} detail={detail} queue={queue} photo={photo}
+    nav={navigation} session={session} records={recordsData} detail={detail} queue={queue} photo={photo} recipes={recipes}
     online={online} minSelectableDate={minSelectableDate} selectHomeDate={selectHomeDate}
     openMeal={openMeal} onDataCleared={onDataCleared} />;
   return <BackProvider registry={registry}>
