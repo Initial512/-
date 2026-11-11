@@ -43,11 +43,12 @@ test('离线浏览：搜索、类别筛选、空结果，点卡片进入完整�
   expect(screen.getByRole('header', { name: '炒滑蛋' })).toBeTruthy();
   // 详情按用料、步骤、小贴士分卡，难度用 5 个点表示，原文的「预估烹饪难度」行不再出现。
   expect(screen.getByLabelText('难度 1/5')).toBeTruthy();
+  expect(screen.getByLabelText('用时约 5 分钟')).toBeTruthy();
   expect(screen.getByRole('header', { name: '用料' })).toBeTruthy();
   expect(screen.getByRole('header', { name: '步骤' })).toBeTruthy();
   expect(screen.getByRole('header', { name: '小贴士' })).toBeTruthy();
   expect(screen.getByText('鸡蛋')).toBeTruthy();
-  expect(screen.getByText('4 颗')).toBeTruthy();
+  expect(screen.getByLabelText('鸡蛋，4 颗')).toBeTruthy();
   expect(screen.getByLabelText('第 5 步')).toBeTruthy();
   expect(screen.getByText('翻炒至鸡蛋大致凝固后关火，装盘')).toBeTruthy();
   expect(screen.queryByText(/预估烹饪难度/)).toBeNull();
@@ -64,6 +65,18 @@ test('离线浏览：搜索、类别筛选、空结果，点卡片进入完整�
   await fireEvent.press(screen.getByRole('button', { name: '类别：饮品' }));
   expect(screen.getByRole('button', { name: '柠檬水，饮品' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '炒滑蛋，素菜' })).toBeNull();
+});
+
+test('详情的用料卡：份量在右上角，可选有小标签，括号备注和「每次制作前…」这类说明不再出现', async () => {
+  const liver = RECIPES.find(r => r.name === '小炒鸡肝')!;
+  await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+    <MoonlightProvider><RecipeDetailScreen recipeId={liver.id} onBack={jest.fn()} /></MoonlightProvider>
+  </SafeAreaProvider>);
+  expect(screen.getByText('2 人份')).toBeTruthy();
+  expect(screen.getByLabelText('蒜苗，约 200g')).toBeTruthy();
+  expect(screen.getByLabelText('芝麻，可选，5g')).toBeTruthy();
+  expect(screen.queryByText(/每次制作前/)).toBeNull();
+  expect(screen.queryByText(/喜欢吃的可以多放|也可以是味精/)).toBeNull();
 });
 
 test('AI 面板：只有输入栏和发送钮，点发送才请求，连续追问带历史，进详情返回后对话还在，关闭即清除', async () => {

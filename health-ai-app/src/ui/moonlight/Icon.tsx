@@ -1,9 +1,10 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 export type IconName = 'flash' | 'camera' | 'overview' | 'records' | 'person' | 'back' | 'more' | 'details' | 'check' | 'retry' | 'close' | 'chevron' | 'chevronBack' | 'library' | 'settings' | 'trash' | 'home'
-  | 'plus' | 'meal' | 'recipe' | 'flame' | 'carbs' | 'fat' | 'protein' | 'sparkles' | 'calendar' | 'key' | 'warning' | 'document' | 'shield' | 'trends' | 'photo' | 'pencil' | 'search' | 'arrowUp';
+  | 'plus' | 'meal' | 'recipe' | 'flame' | 'carbs' | 'fat' | 'protein' | 'sparkles' | 'calendar' | 'key' | 'warning' | 'document' | 'shield' | 'trends' | 'photo' | 'pencil' | 'search' | 'arrowUp' | 'clock';
 const paths: Partial<Record<IconName, string>> = {
   flash: 'm13 2-8 12h6l-1 8 9-13h-7l1-7Z',
+  clock: 'M12 7v5l3 2',
   search: 'M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15ZM16 16l4.5 4.5', arrowUp: 'M12 19V5M6 11l6-6 6 6',
   plus: 'M12 5v14M5 12h14', meal: 'M5 3v7M8 3v7M2 3v7h6M5 10v11M18 3c-4 4-4 9 0 9V3v18',
   pencil: 'm16 4 4 4M4 20l4.5-1L20 7.5 16.5 4 5 15.5Z',
@@ -57,6 +58,7 @@ export function Icon({ name, color, size = 24, weight, strokeWidth = ICON_STROKE
     {name === 'library' ? <><Rect x={2} y={3} width={20} height={18} rx={2} /><Circle cx={16} cy={8} r={2} /></> : null}
     {name === 'key' ? <Circle cx={7.5} cy={16.5} r={4} /> : null}
     {name === 'settings' ? <Circle cx={12} cy={12} r={3} /> : null}
+    {name === 'clock' ? <Circle cx={12} cy={12} r={9} /> : null}
     {paths[name] ? <Path d={paths[name]} /> : null}
   </Svg>;
 }

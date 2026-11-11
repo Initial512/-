@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Animated, Image, StyleSheet, Text, View, useWindowDimensions, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { categoryLabel, recipeById } from '../../domain/recipes/catalog.ts';
-import { structureRecipe, type IngredientRow, type StepEntry } from '../../domain/recipes/structure.ts';
+import { structureRecipe, type IngredientEntry, type StepEntry } from '../../domain/recipes/structure.ts';
 import type { TutorialBlock, TutorialSpan } from '../../domain/recipes/tutorial.ts';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { EmptyState, PageScaffold } from '../../ui/moonlight/Page.tsx';
@@ -51,24 +51,42 @@ function DifficultyDots({ stars }: { stars: number }) {
   </View>;
 }
 
-function Ingredients({ rows }: { rows: IngredientRow[] }) {
-  return <View>{rows.map((row, i) => <View key={i} style={[s.ingredient, i > 0 && s.hairlineTop, row.depth > 0 && { paddingLeft: 14 * row.depth }]}>
-    <Text style={[s.ingredientName, row.depth > 0 && s.ingredientSub, !row.amount && s.flex]}>{row.name}</Text>
-    {row.amount ? <Text style={s.ingredientAmount}>{row.amount}</Text> : null}
-  </View>)}</View>;
+const OptionalTag = () => <View style={s.optional}><Text style={s.optionalText}>可选</Text></View>;
+
+function GroupLabel({ title, first }: { title: string; first: boolean }) {
+  return <View style={[s.group, first && { marginTop: 4 }]}>
+    <View style={s.groupMark} /><Text accessibilityRole="header" style={s.groupTitle}>{title}</Text>
+  </View>;
+}
+
+/** 名称在左、用量右对齐；名称较长时用量换到下一行，不把右栏挤成两行。没写用量的显示「适量」。 */
+function Ingredients({ entries }: { entries: IngredientEntry[] }) {
+  return <View>{entries.map((entry, i) => {
+    if (entry.kind === 'group') return <GroupLabel key={i} title={entry.title} first={i === 0} />;
+    const divider = entries[i - 1]?.kind === 'item';
+    const amount = entry.amount || '适量';
+    const stacked = [...entry.name].length + [...amount].length > 18;
+    return <View key={i} accessible accessibilityLabel={`${entry.name}${entry.optional ? '，可选' : ''}，${amount}`}
+      style={[s.ingredient, stacked && s.ingredientStacked, divider && s.hairlineTop, entry.depth > 0 && { paddingLeft: 14 * entry.depth }]}>
+      <View style={[s.ingredientNameRow, !stacked && s.flexShrink]}>
+        <Text style={[s.ingredientName, entry.depth > 0 && s.ingredientSub]}>{entry.name}</Text>
+        {entry.optional ? <OptionalTag /> : null}
+      </View>
+      <Text style={[s.ingredientAmount, !entry.amount && s.ingredientVague, stacked && s.ingredientAmountStacked]}>{amount}</Text>
+    </View>;
+  })}</View>;
 }
 
 function Steps({ entries }: { entries: StepEntry[] }) {
   return <View>{entries.map((entry, i) => {
     // 相邻两步之间画细线；分组标题和穿插的段落前后不画。
     const divider = entry.kind === 'step' && entries[i - 1]?.kind === 'step';
-    if (entry.kind === 'group') return <View key={i} style={[s.group, i === 0 && { marginTop: 4 }]}>
-      <View style={s.groupMark} /><Text accessibilityRole="header" style={s.groupTitle}>{entry.title}</Text>
-    </View>;
+    if (entry.kind === 'group') return <GroupLabel key={i} title={entry.title} first={i === 0} />;
     if (entry.kind === 'block') return <View key={i} style={s.stepBlock}><Block block={entry.block} /></View>;
-    return <View key={i} style={[s.step, divider && s.hairlineTop]} accessible accessibilityLabel={`第 ${entry.number} 步`}>
+    return <View key={i} style={[s.step, divider && s.hairlineTop]} accessible accessibilityLabel={`第 ${entry.number} 步${entry.optional ? '，可选' : ''}`}>
       <Text style={s.stepNumber}>{String(entry.number).padStart(2, '0')}</Text>
       <View style={s.flex}>
+        {entry.optional ? <View style={s.stepTag}><OptionalTag /></View> : null}
         <Text style={s.body}><Spans spans={entry.spans} /></Text>
         {entry.notes.map((note, n) => <Text key={n} style={s.stepNote}><Spans spans={note} /></Text>)}
       </View>
@@ -81,7 +99,7 @@ export function RecipeDetailScreen({ recipeId, onBack }: { recipeId: string; onB
   const inset = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const recipe = recipeById(recipeId);
-  const view = useMemo(() => (recipe ? structureRecipe(recipe.tutorial) : null), [recipe]);
+  const view = useMemo(() => (recipe ? structureRecipe(recipe.tutorial, recipe.name) : null), [recipe]);
   const [scrollY] = useState(() => new Animated.Value(0));
   if (!recipe || !view) return <PageScaffold title="食谱" onBack={onBack}><EmptyState icon="recipe" title="没有找到这份食谱" body="它可能已在新版本中调整，请返回食谱列表重新选择。" /></PageScaffold>;
   const cover = Math.round(Math.min(width * 0.7, 320));
@@ -102,13 +120,15 @@ export function RecipeDetailScreen({ recipeId, onBack }: { recipeId: string; onB
           <View style={s.metaRow}>
             <View style={s.chip}><Text style={s.chipText}>{categoryLabel(recipe.category)}</Text></View>
             {recipe.difficulty ? <DifficultyDots stars={recipe.difficulty} /> : null}
+            {view.duration ? <View accessible accessibilityLabel={`用时${view.duration}`} style={s.duration}>
+              <Icon name="clock" size={14} color={colors.muted} /><Text style={s.metaText}>{view.duration}</Text>
+            </View> : null}
           </View>
           {view.intro.map((block, i) => <View key={i}>{block.type === 'paragraph' ? <Text style={s.intro}><Spans spans={block.spans} /></Text> : <Block block={block} />}</View>)}
         </View>
 
-        <Card title="用料" accessory={view.servingNote}>
-          <Ingredients rows={view.ingredients} />
-          {view.calcNotes.length ? <View style={s.cardNotes}>{view.calcNotes.map((block, i) => <Block key={i} block={block} />)}</View> : null}
+        <Card title="用料" accessory={view.servings}>
+          <Ingredients entries={view.ingredients} />
           {view.tools.length ? <View style={s.tools}>
             <Text style={s.toolsLabel}>还需准备</Text>
             <View style={s.toolChips}>{view.tools.map(tool => <View key={tool} style={s.toolChip}><Text style={s.toolText}>{tool}</Text></View>)}</View>
@@ -153,12 +173,19 @@ const s = StyleSheet.create({
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
   cardTitle: { flex: 1, color: colors.text, fontSize: 18, lineHeight: 26, fontWeight: '700', letterSpacing: -0.2 },
   cardAccessory: { color: colors.muted, fontSize: 13, lineHeight: 18 },
-  cardNotes: { gap: 8, paddingTop: 10, paddingBottom: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.control },
   hairlineTop: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.control },
-  ingredient: { flexDirection: 'row', alignItems: 'baseline', gap: 16, paddingVertical: 11 },
+  flexShrink: { flexShrink: 1 },
+  ingredient: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 11 },
+  ingredientStacked: { flexDirection: 'column', alignItems: 'stretch', gap: 2 },
+  ingredientNameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   ingredientName: { flexShrink: 1, color: colors.text, fontSize: 15, lineHeight: 22 },
   ingredientSub: { color: colors.muted, fontSize: 14 },
   ingredientAmount: { flex: 1, color: colors.muted, fontSize: 15, lineHeight: 22, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  ingredientAmountStacked: { textAlign: 'left', fontSize: 14, lineHeight: 20 },
+  ingredientVague: { color: colors.disabled },
+  optional: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: radius.pill, backgroundColor: colors.surfaceRaised },
+  optionalText: { color: colors.muted, fontSize: 11, lineHeight: 16, fontWeight: '600' },
+  duration: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tools: { gap: 8, paddingTop: 12, paddingBottom: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.control },
   toolsLabel: { color: colors.muted, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   toolChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -168,6 +195,7 @@ const s = StyleSheet.create({
   groupMark: { width: 3, height: 14, borderRadius: 1.5, backgroundColor: colors.blue },
   groupTitle: { color: colors.text, fontSize: 15, lineHeight: 22, fontWeight: '700' },
   step: { flexDirection: 'row', gap: 14, paddingVertical: 14 },
+  stepTag: { flexDirection: 'row', marginTop: 3, marginBottom: 4 },
   stepNumber: { width: 30, color: colors.blue, fontSize: 20, lineHeight: 26, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.3 },
   stepNote: { marginTop: 6, color: colors.muted, fontSize: 14, lineHeight: 22 },
   stepBlock: { paddingVertical: 8 },
