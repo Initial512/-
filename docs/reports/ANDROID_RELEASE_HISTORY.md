@@ -21,6 +21,7 @@
 - [轻食记 0.3.17 — 正式版 APK 构建报告](#report-release0317productionbuild) — `RELEASE_0_3_17_PRODUCTION_BUILD.md`
 - [轻食记 0.3.18 — 正式版 APK 构建报告](#report-release0318productionbuild)
 - [轻食记 0.3.19 — 正式版 APK 构建报告](#report-release0319productionbuild)
+- [轻食记 0.3.20 — 正式版 APK 构建报告](#report-release0320productionbuild)
 
 ---
 
@@ -2079,3 +2080,46 @@ npx --yes eas-cli@27.3.0 build --profile preview --platform android --local \
 - 真机安装、从 0.3.18 覆盖升级（含 schema v10 → v11 迁移）后的数据保留。
 - 食谱页在真机上的显示：透明 webp 封面、搜索框聚焦样式、详情页排版、不同屏幕尺寸；UI 只在 react-native-web 预览中核对过。
 - 真实 DeepSeek 食谱推荐请求的推荐质量、token 用量与费用。
+
+---
+
+<a id="report-release0320productionbuild"></a>
+## 轻食记 0.3.20 — 正式版 APK 构建报告
+
+- 日期：2026-11-11
+- 结论：**构建成功，静态校验通过；尚未安装到任何设备，真机未验证。**
+- 本版内容：食谱用料清理（去括号备注和公式，难讲清的菜人工整理用量）、详情页分组（`116f28e`）；食谱页 AI 按钮改为 App 吉祥物的脸（白头盔、墨蓝面罩、笑眼，偶尔眨眼，减少动态时静止），面板圆章同款，发送钮改墨蓝实心（`465ef43`）。无 schema 变化，无新增权限。
+
+### 交付物
+
+| 项 | 值 |
+|---|---|
+| APK | `health-ai-app/artifacts/轻食记-0.3.20-vc36-release-arm64.apk` |
+| 大小 | 60,640,678 字节 |
+| SHA-256 | `6ca01ce30eacd2833b2f9560ea7d7a0351265fdbed82cdac8cd2524713d5600b` |
+| 构建日志 | `health-ai-app/artifacts/eas-local-release-0.3.20.log`（无密钥） |
+
+### 提交
+
+| 提交 | 说明 |
+|---|---|
+| `116f28e` | Clean recipe ingredient amounts and group detail sections |
+| `465ef43` | Redraw the recipe AI button as the mascot's face |
+| `47ea94e` | Bump version to 0.3.20 (versionCode 36) |
+
+构建时已跟踪文件无未提交修改；未推送远程。
+
+### 验证
+
+| 检查 | 结果 |
+|---|---|
+| `npm run verify`（typecheck、lint、架构、Node 667 pass / 2 skipped、UI 331 pass、密钥扫描、Bundle 审计） | PASS（lint 1 个既有 warning） |
+| 构建命令 | `npx --yes eas-cli@27.3.0 build --profile preview --platform android --local --non-interactive --freeze-credentials`，`Build successful` |
+| `npm run verify:apk -- preview 47ea94e… <apk>` | PASS：`arm64-v8a`、`singleRequest=false`、`0.3.20` / `36`、gitSha = HEAD |
+| 签名证书 SHA-256（`apksigner verify --print-certs`） | `f14d413f…6e83769e`，与此前正式版一致，可覆盖升级 |
+
+### 未验证
+
+- 真机安装、从 0.3.19 覆盖升级后的数据保留。
+- AI 按钮、眨眼动画和食谱详情在真机上的显示；UI 只在 react-native-web 预览中核对过。
+- 真实 DeepSeek 食谱推荐请求。
