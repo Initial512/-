@@ -2,9 +2,10 @@
  * 把 HowToCook 格式的食谱目录导入应用：
  *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/import-recipes.ts <data 目录>
  * data 目录下需要有 dishes/<类别>/<菜名>.md 和 图片/<菜名>.webp。只读源目录，不修改原文件。
- * 产物：assets/recipes/<id>.webp、src/domain/recipes/recipeData.generated.ts、src/features/recipes/recipeCovers.generated.ts。
+ * 产物：assets/recipes/<id>.webp（去掉纯色底、带透明通道，见 cutout-recipe-covers.py，需要 python3 + Pillow，约 10 分钟）、src/domain/recipes/recipeData.generated.ts、src/features/recipes/recipeCovers.generated.ts。
  * 清理规则见 cleanTutorial：去掉注释、插图和独立的外部参考链接；正文里的外链只去网址、保留文字。
  */
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -127,6 +128,9 @@ function main(): void {
   rmSync(assetDir, { recursive: true, force: true });
   mkdirSync(assetDir, { recursive: true });
   for (const cover of covers) copyFileSync(cover.from, join(assetDir, `${cover.id}.webp`));
+  // 封面统一的暖色底和 App 的冷色界面不协调：构建时去底，原地覆盖复制过来的封面。
+  const cutout = spawnSync('python3', [join(root, 'scripts/cutout-recipe-covers.py'), assetDir, assetDir], { stdio: 'inherit' });
+  if (cutout.status !== 0) throw new Error('封面去底失败：需要 python3 和 Pillow（pip3 install Pillow）');
 
   const header = '// 由 scripts/import-recipes.ts 生成，请勿手改；更新食谱请重新运行导入脚本。\n';
   mkdirSync(join(root, 'src/domain/recipes'), { recursive: true });

@@ -7,7 +7,6 @@ import type { RecipeAskResult } from '../../src/application/recipeAssistant.ts';
 import { RECIPES } from '../../src/domain/recipes/catalog.ts';
 import { RecipeDetailScreen } from '../../src/features/recipes/RecipeDetailScreen.tsx';
 import { RecipesScreen } from '../../src/features/recipes/RecipesScreen.tsx';
-import { RECIPE_SEND_NOTICE } from '../../src/features/recipes/assistantCopy.ts';
 import { useRecipeSession, type RecipeAsk } from '../../src/features/recipes/useRecipeSession.ts';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 
@@ -42,24 +41,45 @@ test('离线浏览：搜索、类别筛选、空结果，点卡片进入完整�
 
   await fireEvent.press(screen.getByRole('button', { name: '炒滑蛋，素菜' }));
   expect(screen.getByRole('header', { name: '炒滑蛋' })).toBeTruthy();
-  expect(screen.getByText('素菜 · 难度 ★')).toBeTruthy();
-  expect(screen.getByRole('header', { name: '必备原料和工具' })).toBeTruthy();
+  // 详情按用料、步骤、小贴士分卡，难度用 5 个点表示，原文的「预估烹饪难度」行不再出现。
+  expect(screen.getByLabelText('难度 1/5')).toBeTruthy();
+  expect(screen.getByRole('header', { name: '用料' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: '步骤' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: '小贴士' })).toBeTruthy();
+  expect(screen.getByText('鸡蛋')).toBeTruthy();
+  expect(screen.getByText('4 颗')).toBeTruthy();
+  expect(screen.getByLabelText('第 5 步')).toBeTruthy();
   expect(screen.getByText('翻炒至鸡蛋大致凝固后关火，装盘')).toBeTruthy();
+  expect(screen.queryByText(/预估烹饪难度/)).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
   expect(screen.getByLabelText('搜索菜名').props.value).toBe('炒滑蛋');
 
+  // 聚焦后右侧出现「取消」：清空搜索并失焦。
+  await fireEvent(screen.getByLabelText('搜索菜名'), 'focus');
+  await fireEvent.press(screen.getByRole('button', { name: '取消搜索' }));
+  expect(screen.getByLabelText('搜索菜名').props.value).toBe('');
+  await fireEvent.changeText(screen.getByLabelText('搜索菜名'), '炒');
   await fireEvent.press(screen.getByRole('button', { name: '清除搜索' }));
+  expect(screen.getByLabelText('搜索菜名').props.value).toBe('');
   await fireEvent.press(screen.getByRole('button', { name: '类别：饮品' }));
   expect(screen.getByRole('button', { name: '柠檬水，饮品' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '炒滑蛋，素菜' })).toBeNull();
 });
 
-test('AI 面板：常驻发送说明，点发送才请求，连续追问带历史，进详情返回后对话还在，关闭即清除', async () => {
+test('AI 面板：只有输入栏和发送钮，点发送才请求，连续追问带历史，进详情返回后对话还在，关闭即清除', async () => {
   const ask = jest.fn<RecipeAsk>().mockResolvedValueOnce(answer('挑了一道快手菜。')).mockResolvedValueOnce(answer('这道同样不辣。'));
   await render(<Harness ask={ask} />);
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
-  expect(screen.getByText(RECIPE_SEND_NOTICE)).toBeTruthy();
+  // 面板里不放发送与费用说明（只在隐私页），也没有引导文案。
+  expect(screen.queryByText(/产生费用|授权本次|DeepSeek/)).toBeNull();
+  expect(screen.queryByText(/最多推荐 3 道/)).toBeNull();
+  expect(screen.getAllByRole('button', { name: '关闭AI 推荐食谱' }).length).toBeGreaterThan(0);
   expect(screen.getByRole('button', { name: '发送' }).props.accessibilityState.disabled).toBe(true);
+  expect(ask).not.toHaveBeenCalled();
+  // 示例问法只填进输入框，不会替用户发送。
+  expect(screen.getByText('从 321 道食谱里帮你挑')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '填入：清淡不辣的汤' }));
+  expect(screen.getByTestId('recipe-assistant-input').props.value).toBe('清淡不辣的汤');
   expect(ask).not.toHaveBeenCalled();
 
   await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '有鸡蛋，做个快手菜');
@@ -68,7 +88,6 @@ test('AI 面板：常驻发送说明，点发送才请求，连续追问带历�
   expect(ask).toHaveBeenCalledTimes(1);
   expect(ask.mock.calls[0]![0]).toEqual([]);
   expect(ask.mock.calls[0]![1]).toBe('有鸡蛋，做个快手菜');
-  expect(screen.getByText(RECIPE_SEND_NOTICE)).toBeTruthy();
 
   await fireEvent.press(screen.getByRole('button', { name: '炒滑蛋，只需要鸡蛋和牛奶' }));
   expect(screen.getByRole('header', { name: '炒滑蛋' })).toBeTruthy();

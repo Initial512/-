@@ -14,7 +14,7 @@ export const shouldDismissSheet = (dy: number, vy: number) => dy > SHEET_DISMISS
  * 只有顶部把手和标题这一条能拖：往下拖跟手，背景跟着变淡，松手按距离决定关闭或弹回。
  * 不接管内容区滚动。关闭按钮和点背景照常可用。
  */
-export function Sheet({ visible, title, onClose, children, closeDisabled = false, restoreFocusOnClose = true, opaque = false, radius = 28, keyboardAware = false, stickToEnd = false, footer }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; restoreFocusOnClose?: boolean; opaque?: boolean; radius?: number; keyboardAware?: boolean; /** 内容变长时自动滚到底（对话）。 */ stickToEnd?: boolean; footer?: ReactNode }) {
+export function Sheet({ visible, title, onClose, children, closeDisabled = false, restoreFocusOnClose = true, opaque = false, radius = 28, keyboardAware = false, stickToEnd = false, lead, subtitle, footer }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; restoreFocusOnClose?: boolean; opaque?: boolean; radius?: number; keyboardAware?: boolean; /** 内容变长时自动滚到底（对话）。 */ stickToEnd?: boolean; /** 标题左侧的标识（如图标圆章）。 */ lead?: ReactNode; /** 标题下方的一行说明。 */ subtitle?: string; footer?: ReactNode }) {
   const { colors, reduceMotion, restoreFocus } = useMoonlight();
   const inset = useSafeAreaInsets();
   const heading = useRef<ComponentRef<typeof Text> | null>(null);
@@ -59,7 +59,8 @@ export function Sheet({ visible, title, onClose, children, closeDisabled = false
       {/* 与 Surface 同样的实底白卡；这里直接用 Animated.View，才能跟手位移。 */}
       <Animated.View style={[s.panel, { borderTopLeftRadius: radius, borderTopRightRadius: radius }, opaque && {backgroundColor:'#FFFFFF'}, { marginTop: inset.top + 20, paddingBottom: Math.max(inset.bottom, 16), transform: [{ translateY: drag }] }]}>
           <View testID="sheet-drag-handle" {...pan.panHandlers}>
-            <View style={s.handle} /><View style={s.header}><Text ref={heading} accessible accessibilityRole="header" style={[s.title, { color: colors.ink }]}>{title}</Text>
+            <View style={s.handle} /><View style={s.header}>{lead}<View style={s.titleBlock}><Text ref={heading} accessible accessibilityRole="header" style={[s.title, { color: colors.ink }]}>{title}</Text>
+              {subtitle ? <Text style={[s.subtitle, { color: colors.muted }]}>{subtitle}</Text> : null}</View>
               <SurfaceIconButton compact icon="close" label={`关闭${title}`} disabled={closeDisabled} onPress={onClose} />
             </View>
           </View>
@@ -83,5 +84,6 @@ const s = StyleSheet.create({
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#D5DDE7', alignSelf: 'center', marginTop: 8 },
   // 只圆上两角：面板贴着屏幕底边，下两角圆了像一张没放稳的卡。
   panel: { maxHeight: '88%', paddingHorizontal: 20, backgroundColor: '#FFFFFF' }, header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 12, paddingBottom: 16 },
-  title: { fontSize: 20, lineHeight: 28, fontWeight: '700', letterSpacing: -0.3, flex: 1 }, content: { paddingBottom: 24, gap: 20 },
+  titleBlock: { flex: 1, gap: 2 }, subtitle: { fontSize: 13, lineHeight: 18 },
+  title: { fontSize: 20, lineHeight: 28, fontWeight: '700', letterSpacing: -0.3 }, content: { paddingBottom: 24, gap: 20 },
 });

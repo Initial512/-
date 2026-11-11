@@ -1,12 +1,12 @@
 /**
- * 食谱 AI 面板的文案：常驻的发送说明，以及各种无法推荐的原因。纯函数。
+ * 食谱 AI 面板的文案：各种无法推荐的原因。纯函数。
+ * 发送内容与可能产生的费用只在隐私页说明，面板内不常驻显示。
  */
 import { keyFailureText } from '../../application/keySetup.ts';
 import type { RecipeAskResult } from '../../application/recipeAssistant.ts';
 
-/** 输入框上方常驻显示；改动内容时同步更新 application/recipeAssistant.ts 的 RECIPE_NOTICE_VERSION。 */
-export const RECIPE_SEND_NOTICE = '点「发送」即授权本次请求：你的输入、本次对话，以及食谱库的名称、类别和原料文字会发给 DeepSeek，每次发送都可能产生费用。不发送图片、健康档案和饮食记录；失败不会自动重试。';
-export const RECIPE_ASSISTANT_HINT = '说说想吃什么或手边有什么，例如「有鸡蛋和番茄，想做个快手菜」。每次最多推荐 3 道食谱库里的做法，可以继续追问。';
+/** 面板空状态的示例问法：点一下填入输入框，仍需用户自己点发送。 */
+export const RECIPE_SUGGESTIONS: readonly string[] = ['冰箱里有鸡蛋和番茄', '15 分钟能做好的快手菜', '清淡不辣的汤', '适合带饭的主食'];
 export const RECIPE_NO_KEY_TEXT = '还没有配置 DeepSeek Key，暂时不能使用 AI 推荐。搜索和浏览食谱不受影响。';
 
 export interface AssistantNotice { text: string; action?: 'aiKey' }

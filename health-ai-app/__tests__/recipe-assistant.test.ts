@@ -83,8 +83,8 @@ test('每次发送先落一条授权记录，只发一次请求；连续追问�
     assert.deepEqual(sent.slice(1).map(m => [m.role, m.content.slice(0, 9)]), [['user', '有鸡蛋，做个快手菜'], ['assistant', '{"reply":'], ['user', '再来一道']]);
     const instance = await env.deps.keys.verifiedInstance();
     assert.deepEqual(await rows(env), [
-      { outcome: 'succeeded', turn: 1, input_chars: 9, error_class: null, key_instance_id: instance, notice_version: 'recipe-send-v1' },
-      { outcome: 'succeeded', turn: 2, input_chars: 4, error_class: null, key_instance_id: instance, notice_version: 'recipe-send-v1' },
+      { outcome: 'succeeded', turn: 1, input_chars: 9, error_class: null, key_instance_id: instance, notice_version: 'recipe-send-v2' },
+      { outcome: 'succeeded', turn: 2, input_chars: 4, error_class: null, key_instance_id: instance, notice_version: 'recipe-send-v2' },
     ]);
     // 授权表不保存用户输入或返回内容。
     const dump = JSON.stringify(await env.deps.db.getAllAsync('SELECT * FROM recipe_ai_requests'));

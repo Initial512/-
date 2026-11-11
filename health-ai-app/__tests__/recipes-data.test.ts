@@ -28,6 +28,15 @@ test('每份食谱都有随包封面，封面表与目录一一对应', () => {
   }
 });
 
+test('封面已去掉纯色底：每张都是带透明通道的 webp（VP8X 头的 alpha 标志位）', () => {
+  for (const recipe of RECIPES) {
+    const head = readFileSync(new URL(`assets/recipes/${recipe.id}.webp`, root)).subarray(0, 21);
+    assert.equal(head.subarray(0, 4).toString(), 'RIFF', recipe.name);
+    assert.equal(head.subarray(12, 16).toString(), 'VP8X', recipe.name);
+    assert.ok((head[20]! & 0x10) !== 0, recipe.name);
+  }
+});
+
 test('清理后的教程不含外链、插图、注释或流程图，保留原料、步骤和表格', () => {
   for (const recipe of RECIPES) {
     assert.doesNotMatch(recipe.tutorial, /https?:|www\.|!\[|\]\(|<!--|mermaid/, recipe.name);

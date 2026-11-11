@@ -19,7 +19,8 @@ import type { AppDeps } from './deps.ts';
 import { withKeyGate } from './keyGate.ts';
 import { isDefinitiveRejection } from './keySetup.ts';
 
-export const RECIPE_NOTICE_VERSION = 'recipe-send-v1';
+/** v2：面板内不再常驻发送说明，发送内容与费用只在隐私页说明。 */
+export const RECIPE_NOTICE_VERSION = 'recipe-send-v2';
 export const RECIPE_TIMEOUT_MS = 45_000;
 
 export type RecipeAskResult =
