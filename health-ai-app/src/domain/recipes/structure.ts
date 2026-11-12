@@ -36,13 +36,18 @@ const normalize = (text: string) => text.replace(/[（(][^）)]*[）)]/g, '').re
 const UNIT = String.raw`(?:ml|mL|ML|l|L|g|kg|克|千克|毫升|升|颗|个|片|根|勺|小勺|大勺|汤匙|茶匙|杯|只|条|瓣|块|包|罐|袋|把|斤)`;
 const AMOUNT_FIRST = new RegExp(String.raw`^(\d[\d./~～\-–]*\s*${UNIT}|\d[\d./~～\-–]*(?=\s))\s*([^\d\s个根片瓣颗只条块克].*)$`);
 
+/** 只有数量、没有名称：「20-30g」「3个」「200」。 */
+const BARE_AMOUNT = new RegExp(String.raw`^\d[\d./~～\-–]*\s*${UNIT}?$`);
+
 /** 用料行拆成名称和用量：先认「名称：用量」「名称 = 用量」，再认「名称 数字…」「名称 约…」，再认「数字单位 名称」。拆不开就整行作为名称。 */
 export function splitIngredient(text: string): { name: string; amount: string } {
   const line = text.trim();
   const separated = /^([^：:=＝\d]{1,14}?)\s*[：:=＝]\s*(.*)$/.exec(line);
   if (separated) return { name: separated[1]!.trim(), amount: separated[2]!.trim() };
   const spaced = /^(\S(?:.*?\S)?)\s+((?:约|大约|适量|少许|少量|若干|足量|没过|半|[\d０-９.~～\-一二两三四五六七八九十几数]).*)$/.exec(line);
-  if (spaced && spaced[1]!.length <= 12) return { name: spaced[1]!, amount: spaced[2]! };
+  // 「20-30g 五花肉」：左边只是数量、右边的中文数字其实是菜名开头（五花肉、三文鱼、四季豆），交给数量在前的规则。
+  const amountFirst = spaced && BARE_AMOUNT.test(spaced[1]!) && /^[一二两三四五六七八九十几数]/.test(spaced[2]!);
+  if (spaced && spaced[1]!.length <= 12 && !amountFirst) return { name: spaced[1]!, amount: spaced[2]! };
   const first = AMOUNT_FIRST.exec(line);
   if (first) return { name: first[2]!.trim(), amount: first[1]!.trim() };
   return { name: line.replace(/[：:]\s*$/, ''), amount: '' };

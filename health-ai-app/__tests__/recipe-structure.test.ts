@@ -125,6 +125,10 @@ test('用料行拆分：冒号、等号、空格、数量在前', () => {
   assert.deepEqual(splitIngredient('五花肉：500g'), { name: '五花肉', amount: '500g' });
   assert.deepEqual(splitIngredient('125ml 淡奶油'), { name: '淡奶油', amount: '125ml' });
   assert.deepEqual(splitIngredient('2 个大碗'), { name: '大碗', amount: '2 个' });
+  // 名称以中文数字开头（五花肉、三文鱼、四季豆）时，数量在前的写法不能被当成「名称 空格 用量」。
+  assert.deepEqual(splitIngredient('20-30g 五花肉'), { name: '五花肉', amount: '20-30g' });
+  assert.deepEqual(splitIngredient('200g 三文鱼'), { name: '三文鱼', amount: '200g' });
+  assert.deepEqual(splitIngredient('3个 四季豆'), { name: '四季豆', amount: '3个' });
   assert.deepEqual(cleanIngredient('姜 120g（分成两份，一份切片 70g，一份切丁 50g）'), { kind: 'item', name: '姜', amount: '120g', optional: false, depth: 0 });
   assert.deepEqual(cleanIngredient('猪肉 (250g)'), { kind: 'item', name: '猪肉', amount: '250g', optional: false, depth: 0 });
   assert.deepEqual(cleanIngredient('鸭肉半只（约 1kg）'), { kind: 'item', name: '鸭肉', amount: '半只', optional: false, depth: 0 });
