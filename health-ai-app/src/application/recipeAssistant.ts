@@ -21,7 +21,8 @@ import { isDefinitiveRejection } from './keySetup.ts';
 
 /** v2：面板内不再常驻发送说明，发送内容与费用只在隐私页说明。 */
 export const RECIPE_NOTICE_VERSION = 'recipe-send-v2';
-export const RECIPE_TIMEOUT_MS = 45_000;
+/** 请求期间一直占着 Key 闸门（识别队列也在排这道闸），不用和识别一样等那么久。 */
+export const RECIPE_TIMEOUT_MS = 30_000;
 
 export type RecipeAskResult =
   | { kind: 'ok'; answer: RecipeAnswer }
