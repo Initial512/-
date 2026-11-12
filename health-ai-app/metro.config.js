@@ -2,6 +2,12 @@ const { readAndroidBuildProfile } = require('./plugins/androidBuildProfile.cjs')
 const { getDefaultConfig } = require('expo/metro-config');
 const path = require('node:path');
 const config = getDefaultConfig(__dirname);
+// 模块在第一次用到时才求值：食谱库（约 600 KB 数据）推迟到进入食谱页或首次 AI 提问，不在冷启动时解析。
+const defaultTransformOptions = config.transformer.getTransformOptions;
+config.transformer.getTransformOptions = async (...args) => {
+  const options = await defaultTransformOptions(...args);
+  return { ...options, transform: { ...options.transform, inlineRequires: true } };
+};
 // Official resolver aliases keep isolated test code out of every non-test bundle.
 const { profile, singleRequest, nativeTest: isolated } = readAndroidBuildProfile(process.env);
 if (singleRequest && profile !== 'single-request') throw new Error('Bundle single-request only through its EAS build profile');
