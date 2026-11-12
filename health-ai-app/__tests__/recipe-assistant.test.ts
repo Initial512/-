@@ -143,6 +143,21 @@ test('失败不自动重试：网络失败记为送达不确定，服务端错�
   });
 });
 
+test('授权落库后写结果失败：补记为送达不确定，不让记录停在 authorized', async () => {
+  await withEnv(async env => {
+    env.setResponder(async () => okCompletion(reply(['炒滑蛋'])));
+    const runAsync = env.deps.db.runAsync.bind(env.deps.db);
+    let failed = false;
+    env.deps.db.runAsync = (async (sql: string, params?: never[]) => {
+      if (!failed && /UPDATE recipe_ai_requests/.test(sql)) { failed = true; throw new Error('disk I/O error'); }
+      return runAsync(sql, params);
+    }) as typeof env.deps.db.runAsync;
+    assert.deepEqual(await askRecipeAssistant(env.deps, [], '吃什么'), { kind: 'failed', errorClass: 'unknown', delivery: 'uncertain', keyPaused: false });
+    assert.equal(env.calls.length, 1);
+    assert.deepEqual((await rows(env)).map(r => [r.outcome, r.error_class]), [['delivery_uncertain', 'unknown']]);
+  });
+});
+
 test('关闭面板取消在途请求；同一时刻只有一个请求；清除数据会删掉授权记录', async () => {
   await withEnv(async env => {
     env.setResponder((_, signal) => hangUntilAborted(signal));

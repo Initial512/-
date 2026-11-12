@@ -37,6 +37,8 @@ export async function askRecipeAssistant(deps: AppDeps, history: readonly Recipe
   if (inFlight) return { kind: 'busy' };
   inFlight = true;
   let authorized = false;
+  // 授权落库后出错时用来补记结果；只在闭包里赋值。
+  let requestId: string | null = null;
   try {
     if (isMaintenanceActive()) return { kind: 'unavailable' };
     const apiKey = await deps.keys.load();
@@ -59,6 +61,7 @@ export async function askRecipeAssistant(deps: AppDeps, history: readonly Recipe
         keyInstanceId: instance, turn: history.length + 1, inputChars: question.length,
       });
       authorized = true;
+      requestId = id;
       logger.info('recipe.request', { requestId: id, turn: history.length + 1 });
       const res = await callDeepSeekChat({ apiKey, body, fetchImpl: deps.fetchImpl, timeoutMs: RECIPE_TIMEOUT_MS, signal, now: deps.now });
 
@@ -88,6 +91,9 @@ export async function askRecipeAssistant(deps: AppDeps, history: readonly Recipe
   } catch {
     // withLocalActivity 在清除数据期间拒绝；数据库写入失败也走这里。两种情况都不重试。
     logger.warn('recipe.request_aborted_locally', { authorized });
+    // 授权已落库：补记一次，免得这一行停在 authorized、事后分不清「没发出」还是「结果没写进去」。
+    // 只更新仍是 authorized 的行；补记本身失败也不再处理。
+    if (requestId) await finishRecipeRequest(deps.db, requestId, deps.now(), 'delivery_uncertain', { errorClass: 'unknown' }).catch(() => undefined);
     // 授权已落库之后出错，无法确定请求有没有发出。
     return authorized ? { kind: 'failed', errorClass: 'unknown', delivery: 'uncertain', keyPaused: false } : { kind: 'unavailable' };
   } finally {
