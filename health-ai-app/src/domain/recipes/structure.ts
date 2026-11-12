@@ -7,7 +7,7 @@
  * - 简介里讲时长的分句（改为时长标签）和「预估烹饪难度」一行（改为难度点）。
  * 规则讲不清的菜在 overrides.ts 里人工整理，优先使用。
  */
-import { cleanAmount, cleanName, parseDuration, parseServings, splitTools, stripDurationClauses, stripNotes } from './clean.ts';
+import { ADVICE, cleanAmount, cleanName, parseDuration, parseServings, splitTools, stripDurationClauses, stripNotes } from './clean.ts';
 import { RECIPE_OVERRIDES } from './overrides.ts';
 import { parseTutorial, type TutorialBlock, type TutorialSpan } from './tutorial.ts';
 
@@ -65,7 +65,7 @@ export function cleanIngredient(text: string, depth = 0, flags?: Flags): Ingredi
     const [head, ...parts] = split.name.split(/\s*[，,]\s*/);
     const again = splitIngredient(head!);
     split.name = again.name;
-    split.amount = again.amount || parts.filter(part => /\d/.test(part) && !ADVICE_WORDS.test(part)).join(' ');
+    split.amount = again.amount || parts.filter(part => /\d/.test(part) && !ADVICE.test(part)).join(' ');
   }
   // 「鸭肉半只」「大蒜四五瓣」「两瓣大蒜」：名称首尾的中文数量拆到右栏。
   if (!split.amount) {
@@ -122,7 +122,7 @@ function collectIngredients(blocks: TutorialBlock[], flags: Flags) {
       const parts = stripNotes(text).text.split(/\s*[、，,；;]\s*/);
       const several = parts.length > 1 && parts.every(part => {
         const p = splitIngredient(part);
-        return p.amount && /\d/.test(p.amount) && !ADVICE_WORDS.test(part) && /^[^\d约每共各大个根片瓣颗只条块克g]/.test(p.name);
+        return p.amount && /\d/.test(p.amount) && !ADVICE.test(part) && /^[^\d约每共各大个根片瓣颗只条块克g]/.test(p.name);
       });
       for (const part of several ? parts : [text]) {
         const row = cleanIngredient(part, block.depth, flags);
@@ -170,7 +170,6 @@ function collectIngredients(blocks: TutorialBlock[], flags: Flags) {
   return { entries: flat, tools, notes };
 }
 
-const ADVICE_WORDS = /根据|口味|可以|建议|喜好|如果|切|即可|最为|合适/;
 const OPTIONAL_PREFIX = /^\s*[（(]\s*可选\s*[)）]\s*[，,：:]?\s*/;
 
 function buildSteps(blocks: TutorialBlock[]): StepEntry[] {
