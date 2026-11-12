@@ -4,7 +4,7 @@ import { askRecipeAssistant, type RecipeAskResult } from '../src/application/rec
 import { clearAllData } from '../src/application/clearData.ts';
 import { RECIPES } from '../src/domain/recipes/catalog.ts';
 import { NO_RELIABLE_RESULT, mentionsAlcohol, parseRecommendation, type RecipeExchange } from '../src/domain/recipes/recommendation.ts';
-import { RECIPE_SYSTEM_PROMPT, buildRecipeRequestBody } from '../src/infrastructure/deepseek/recipeRequest.ts';
+import { MAX_INGREDIENTS_PER_RECIPE, RECIPE_SYSTEM_PROMPT, buildRecipeRequestBody } from '../src/infrastructure/deepseek/recipeRequest.ts';
 import { getKeyPauseReason, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
 import { describeAskFailure } from '../src/features/recipes/assistantCopy.ts';
 import { TEST_KEY, hangUntilAborted, makeEnv, okCompletion, type TestEnv } from './helpers/nodeAdapters.ts';
@@ -63,6 +63,11 @@ test('请求体只有规则、食谱库文字和本次对话：没有图片，�
   assert.deepEqual(body.response_format, { type: 'json_object' });
   assert.doesNotMatch(JSON.stringify(body), /image_url|base64|https?:/);
   for (const recipe of RECIPES) assert.ok(RECIPE_SYSTEM_PROMPT.includes(`${recipe.id}|${recipe.name}|`), recipe.name);
+  // 每道菜只带前几个主料：整份目录每次都要发，原料是其中最长的一列。
+  const catalogLines = RECIPE_SYSTEM_PROMPT.split('\n').filter(line => /^r[0-9a-f]+\|/.test(line));
+  assert.equal(catalogLines.length, RECIPES.length);
+  for (const recipe of RECIPES) assert.ok(catalogLines.some(line => line.startsWith(`${recipe.id}|`) && line.endsWith(`|${recipe.ingredients.slice(0, MAX_INGREDIENTS_PER_RECIPE).join('、')}`)), recipe.name);
+  assert.ok(RECIPE_SYSTEM_PROMPT.length < 14_000, `prompt ${RECIPE_SYSTEM_PROMPT.length} chars`);
   assert.match(RECIPE_SYSTEM_PROMPT, new RegExp(`${id('金汤力')}\\|金汤力\\|饮品\\[含酒精\\]`));
   assert.match(RECIPE_SYSTEM_PROMPT, new RegExp(`${id('柠檬水')}\\|柠檬水\\|饮品\\|`));
   assert.match(RECIPE_SYSTEM_PROMPT, /信息不足以确认/);
