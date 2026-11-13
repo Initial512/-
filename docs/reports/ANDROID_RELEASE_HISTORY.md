@@ -22,6 +22,7 @@
 - [轻食记 0.3.18 — 正式版 APK 构建报告](#report-release0318productionbuild)
 - [轻食记 0.3.19 — 正式版 APK 构建报告](#report-release0319productionbuild)
 - [轻食记 0.3.20 — 正式版 APK 构建报告](#report-release0320productionbuild)
+- [轻食记 0.3.21 — 正式版 APK 构建报告](#report-release0321productionbuild)
 
 ---
 
@@ -2122,4 +2123,54 @@ npx --yes eas-cli@27.3.0 build --profile preview --platform android --local \
 
 - 真机安装、从 0.3.19 覆盖升级后的数据保留。
 - AI 按钮、眨眼动画和食谱详情在真机上的显示；UI 只在 react-native-web 预览中核对过。
+- 真实 DeepSeek 食谱推荐请求。
+
+---
+
+<a id="report-release0321productionbuild"></a>
+## 轻食记 0.3.21 — 正式版 APK 构建报告
+
+- 日期：2026-11-13
+- 结论：**构建成功，静态校验通过；尚未安装到任何设备，真机未验证。**
+- 本版内容（相对 0.3.20）：用料行拆分修复，「20-30g 五花肉」不再被拆成名称 `20-30g`（`70f0f29`）；食谱 AI 请求每道菜只带前 5 个原料，提示词约 17.8k→13.8k 字符，版本 `recipe-recommend-v2`（`32665da`）；授权写入后出错时补记为送达不确定（`8338d7b`）；「说明词」正则合并（`7364468`）；食谱请求超时 45 s→30 s（`a1bea5c`）；`inlineRequires` 打开，食谱库延后到首次使用时加载（`0fac8f3`）；食谱列表 `windowSize=5`、删除无引用函数（`38394de`）。无 schema 变化，无新增权限。
+
+### 交付物
+
+| 项 | 值 |
+|---|---|
+| APK | `health-ai-app/artifacts/轻食记-0.3.21-vc37-release-arm64.apk` |
+| 大小 | 60,666,938 字节 |
+| SHA-256 | `c21d2c9263a4c3efe8c7b75e4bbdb6fad974c831cd85440a3782020035c9517d` |
+| 构建日志 | `health-ai-app/artifacts/eas-local-release-0.3.21.log`（无密钥） |
+
+### 提交
+
+| 提交 | 说明 |
+|---|---|
+| `0fac8f3` | Inline requires so the recipe library loads on first use |
+| `70f0f29` | Split amount-first ingredient lines whose name starts with a numeral |
+| `32665da` | Send only the first five ingredients per recipe to the AI assistant |
+| `8338d7b` | Record an uncertain outcome when a recipe request fails after authorization |
+| `7364468` | Share one advice-word list between ingredient cleaning and structuring |
+| `a1bea5c` | Time out recipe AI requests after 30 s instead of 45 s |
+| `38394de` | Small recipe cleanups: list window, dead helper, unused import |
+| `b77b92f` | Add the on-device frame probe and lint .mjs scripts as Node ES modules |
+| `f3cf166` | Bump version to 0.3.21 (versionCode 37) |
+
+构建时已跟踪文件仅有 `AGENTS.md` 的删除未提交（与构建内容无关）；未推送远程。
+
+### 验证
+
+| 检查 | 结果 |
+|---|---|
+| `npm run verify`（typecheck、lint、架构、Node 668 pass / 2 skipped、UI 331 pass、密钥扫描、Bundle 审计） | PASS（lint 0 个问题） |
+| 构建命令 | `npx --yes eas-cli build --profile preview --platform android --local --non-interactive --freeze-credentials`（eas-cli 27.9.0），`Build successful` |
+| `npm run verify:apk -- preview f3cf166… <apk>` | PASS：`arm64-v8a`、`singleRequest=false`、`0.3.21` / `37`、gitSha = HEAD |
+| 签名证书 SHA-256（`apksigner verify --print-certs`） | `f14d413f…6e83769e`，与此前正式版一致 |
+
+### 未验证
+
+- 真机安装。手机上若装的是更高的 versionCode，需先卸载再装，无法覆盖安装。
+- 冷启动是否因 `inlineRequires` 变快，以及首次进入食谱页时食谱库加载是否有可见停顿（只在 Node 里测过求值约 30–58 ms，Hermes 未测）。
+- AI 提示词缩短（每道菜 5 个原料）后的推荐质量，以及真实的 token 变化；没有调用付费接口评估。
 - 真实 DeepSeek 食谱推荐请求。
