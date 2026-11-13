@@ -2174,3 +2174,48 @@ npx --yes eas-cli@27.3.0 build --profile preview --platform android --local \
 - 冷启动是否因 `inlineRequires` 变快，以及首次进入食谱页时食谱库加载是否有可见停顿（只在 Node 里测过求值约 30–58 ms，Hermes 未测）。
 - AI 提示词缩短（每道菜 5 个原料）后的推荐质量，以及真实的 token 变化；没有调用付费接口评估。
 - 真实 DeepSeek 食谱推荐请求。
+
+---
+
+<a id="report-release0322productionbuild"></a>
+## 轻食记 0.3.22 — 正式版 APK 构建报告
+
+- 日期：2026-11-13
+- 结论：**构建成功，静态校验通过；尚未安装到任何设备，真机未验证。**
+- 本版内容（相对 0.3.21）：底栏选中项展开出名字，下面垫一块浅色圆角块，切换时用弹簧滑过去，未选中项只显示图标（原「选中态不用底色块 + 4dp 圆点」的规则由用户决定改掉）；识别等待页的脉冲点换成 3×3 单色点阵波浪（`a8cb4c7`）。另含 0.3.21 构建之后已在 master 上的 `48b047b`、`f8799fa`、`3eadbd6`。
+
+### 交付物
+
+| 项 | 值 |
+|---|---|
+| APK | `health-ai-app/artifacts/轻食记-0.3.22-vc38-release-arm64.apk` |
+| 大小 | 60,626,434 字节 |
+| SHA-256 | `0ed7cefb12eb0ef3158cf1341b3d7e9a3899fb173221a1828ec4196cb0d8cfd0` |
+| 构建日志 | `health-ai-app/artifacts/eas-local-release-0.3.22.log` |
+
+### 提交
+
+| 提交 | 说明 |
+|---|---|
+| `48b047b` | fix: resolve P2 recognition and refresh audit findings |
+| `f8799fa` | fix: address P3 privacy, queue lifecycle and performance findings |
+| `3eadbd6` | fix: remediate dependency audit findings without framework downgrades |
+| `a8cb4c7` | Slide a tile under the active tab and show a dot wave while recognizing |
+| `01e7392` | Bump version to 0.3.22 (versionCode 38) |
+
+构建时已跟踪文件仅有 `AGENTS.md` 的删除未提交（与构建内容无关）；未推送远程。
+
+### 验证
+
+| 检查 | 结果 |
+|---|---|
+| `npm run verify`（typecheck、lint、架构、Node、UI 336 pass、密钥扫描、Bundle 审计） | PASS（版本号提交前运行，之后只改了版本号） |
+| 构建命令 | `npx --yes eas-cli@27.9.0 build --profile preview --platform android --local --non-interactive --freeze-credentials`，`Build successful` |
+| `npm run verify:apk -- preview 01e7392… <apk>` | PASS：`arm64-v8a`、`singleRequest=false`、`0.3.22` / `38`、gitSha = HEAD |
+| 签名证书 SHA-256（`apksigner verify --print-certs`） | `f14d413f…6e83769e`，与 0.3.21 正式包一致 |
+
+### 未验证
+
+- 真机安装。手机上若装的是同号或更高的 versionCode（此前丢弃的 vc38 包），无法覆盖安装。
+- 底栏浅色块滑动、名字淡入和点阵波浪在真机上的手感与流畅度；大字号下名字是否挤出浅色块。
+- 真实 DeepSeek 请求。

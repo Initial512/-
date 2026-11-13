@@ -1,12 +1,13 @@
 # Android APK 产物索引
 
-更新日期为 2026-11-13（Asia/Taipei）。最新产物为 0.3.21 / vc37，APK 静态验收通过，尚未安装到任何设备；旧版产物的失败与通过记录保留在下方。当前版本与发布边界见 [PRODUCT_BASELINE](PRODUCT_BASELINE.md)。
+更新日期为 2026-11-13（Asia/Taipei）。最新产物为 0.3.22 / vc38，APK 静态验收通过，尚未安装到任何设备；旧版产物的失败与通过记录保留在下方。当前版本与发布边界见 [PRODUCT_BASELINE](PRODUCT_BASELINE.md)。
 
 
 ## 当前包名的最新内部 APK
 
 | 版本 | APK | 包名 / ABI | 大小 | SHA-256 | 静态状态 | 设备状态 |
 |---|---|---|---:|---|---|---|
+| 0.3.22 / 38 | [轻食记-0.3.22-vc38-release-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.22-vc38-release-arm64.apk) | `com.aihealth.mvp` / `arm64-v8a` | 60,626,434 | `0ed7cefb12eb0ef3158cf1341b3d7e9a3899fb173221a1828ec4196cb0d8cfd0` | PASS；`singleRequest=false`；签名与历史正式包一致 | 未安装，未验收底栏滑块/识别点阵手感 |
 | 0.3.21 / 37 | [轻食记-0.3.21-vc37-release-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.21-vc37-release-arm64.apk) | `com.aihealth.mvp` / `arm64-v8a` | 60,666,938 | `c21d2c9263a4c3efe8c7b75e4bbdb6fad974c831cd85440a3782020035c9517d` | PASS；`singleRequest=false`；签名与历史正式包一致 | 未安装，未验收食谱修复/冷启动/真实 AI |
 | 0.3.20 / 36 | [轻食记-0.3.20-vc36-release-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.20-vc36-release-arm64.apk) | `com.aihealth.mvp` / `arm64-v8a` | 60,640,678 | `6ca01ce30eacd2833b2f9560ea7d7a0351265fdbed82cdac8cd2524713d5600b` | PASS；`singleRequest=false`；签名与历史正式包一致 | 未安装，未验收覆盖升级/AI 按钮/真实 AI |
 | 0.3.19 / 35 | [轻食记-0.3.19-vc35-release-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.19-vc35-release-arm64.apk) | `com.aihealth.mvp` / `arm64-v8a` | 60,597,886 | `342a8294f4bec0df7b1f7513d194d8af3af9d7942b582250d68029dbeeb95574` | PASS；`singleRequest=false`；签名与历史正式包一致 | 未安装，未验收覆盖升级/食谱页/真实 AI |
@@ -14,7 +15,7 @@
 | 0.3.17 / 33 | [轻食记-0.3.17-vc33-release-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.17-vc33-release-arm64.apk) | `com.aihealth.mvp` / `arm64-v8a` | 35,467,296 | `173b6a79c216d9e55d46f01f358650595cd5c5f3612830a09432d0cf5e2c6580` | PASS；`singleRequest=false`；签名与历史正式包一致 | 未安装，未验收覆盖升级/真实 AI/UI |
 | 0.3.16 / 32 | [轻食记-0.3.16-vc32-release-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.16-vc32-release-arm64.apk) | `com.aihealth.mvp` / `arm64-v8a` | 35,465,492 | `1fcb46aa46b60584f63a69d0ea1ba57ac84753c6f62d810ee30e8885c5c5915c` | PASS；`singleRequest=false` | 未安装；未验收覆盖升级 |
 
-0.3.21、0.3.20、0.3.19、0.3.18 与 0.3.17 的构建报告见 [0.3.21](ANDROID_RELEASE_HISTORY.md#report-release0321productionbuild)、[0.3.20](ANDROID_RELEASE_HISTORY.md#report-release0320productionbuild)、[0.3.19](ANDROID_RELEASE_HISTORY.md#report-release0319productionbuild)、[0.3.18](ANDROID_RELEASE_HISTORY.md#report-release0318productionbuild)、[0.3.17](ANDROID_RELEASE_HISTORY.md#report-release0317productionbuild)；0.3.16 的完整构建与静态检查记录见 [对应报告](ANDROID_RELEASE_HISTORY.md#report-release0316productionbuild)。两者均为 EAS `preview` 本地 Release 内部 APK，不代表商店发布。
+0.3.22、0.3.21、0.3.20、0.3.19、0.3.18 与 0.3.17 的构建报告见 [0.3.22](ANDROID_RELEASE_HISTORY.md#report-release0322productionbuild)、[0.3.21](ANDROID_RELEASE_HISTORY.md#report-release0321productionbuild)、[0.3.20](ANDROID_RELEASE_HISTORY.md#report-release0320productionbuild)、[0.3.19](ANDROID_RELEASE_HISTORY.md#report-release0319productionbuild)、[0.3.18](ANDROID_RELEASE_HISTORY.md#report-release0318productionbuild)、[0.3.17](ANDROID_RELEASE_HISTORY.md#report-release0317productionbuild)；0.3.16 的完整构建与静态检查记录见 [对应报告](ANDROID_RELEASE_HISTORY.md#report-release0316productionbuild)。两者均为 EAS `preview` 本地 Release 内部 APK，不代表商店发布。
 
 ## 历史 0.3.11 产物
 
