@@ -52,19 +52,19 @@ describe('Orea bottom navigation', () => {
     expect(screen.getByText('当前页面：me')).toBeTruthy();
   });
 
-  test('选中态没有底色块：只有图标、标签字色字重和 4dp 圆点变化', async () => {
+  test('选中项展开出名字，下面只有一块浅色滑块；未选中只显示图标', async () => {
     await render(<Providers><OreaTabs active="records" onSelect={() => undefined} onPickSource={() => undefined} /></Providers>);
     const diet = screen.getByRole('button', { name: '饮食' });
     expect(diet.props.accessibilityState.selected).toBe(true);
     expect(screen.getByRole('button', { name: '首页' }).props.accessibilityState.selected).toBe(false);
+    // 按钮自己不带底色；量到宽度之后才画滑块，整条栏只有一块。
     expect(StyleSheet.flatten(diet.props.style).backgroundColor).toBeUndefined();
-    // 选中项里唯一有底色的是 4×4 圆点，不能再有任何指示器胶囊或整列色块。
-    const filled = diet.queryAll(node => {
-      const fill = typeof node.type === 'string' ? StyleSheet.flatten(node.props.style)?.backgroundColor : undefined;
-      return !!fill && fill !== 'transparent';
-    });
-    expect(filled.map(node => { const st = StyleSheet.flatten(node.props.style); return [st.width, st.height]; })).toEqual([[4, 4]]);
-    expect(StyleSheet.flatten(screen.getByText('饮食').props.style)).toMatchObject({ color: '#17243B', fontWeight: '600' });
-    expect(StyleSheet.flatten(screen.getByText('首页').props.style)).toMatchObject({ color: '#5F6B7E', fontWeight: '400' });
+    expect(screen.queryByTestId('tab-tile')).toBeNull();
+    await fireEvent(screen.getByTestId('tab-row'), 'layout', { nativeEvent: { layout: { width: 350, height: 52 } } });
+    const tiles = screen.getAllByTestId('tab-tile');
+    expect(tiles).toHaveLength(1);
+    expect(StyleSheet.flatten(tiles[0]!.props.style)).toMatchObject({ backgroundColor: '#E7EEF7', width: 64, height: 40 });
+    expect(StyleSheet.flatten(screen.getByText('饮食').props.style)).toMatchObject({ color: '#17243B', fontWeight: '600', opacity: 1 });
+    expect(StyleSheet.flatten(screen.getByText('首页').props.style)).toMatchObject({ opacity: 0 });
   });
 });

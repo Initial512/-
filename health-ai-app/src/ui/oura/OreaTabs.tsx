@@ -1,49 +1,85 @@
 import * as Haptics from 'expo-haptics';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Surface } from '../moonlight/Surface.tsx';
 import { Icon, type IconName } from '../moonlight/Icon.tsx';
+import { useMoonlight } from '../moonlight/theme.tsx';
 import { type PhotoSource } from '../../features/meals/photoSourceFlow.ts';
-import { colors, radius, tabBarHeight } from './index.tsx';
+import { colors, motion, radius, tabBarHeight } from './index.tsx';
 import { EdgeFade } from './premium/Motion.tsx';
 export type OreaTab = 'home' | 'records' | 'recipes' | 'me';
-const tabs: { key: OreaTab | 'camera'; label: string; icon: IconName }[] = [
+type TabDef = { key: OreaTab | 'camera'; label: string; icon: IconName };
+const tabs: TabDef[] = [
   { key: 'home', label: '首页', icon: 'home' }, { key: 'records', label: '饮食', icon: 'meal' },
   { key: 'camera', label: '记录一餐', icon: 'plus' }, { key: 'recipes', label: '食谱', icon: 'recipe' }, { key: 'me', label: '我的', icon: 'person' },
 ];
+const ROW = 52, TILE_HEIGHT = 40, TILE_INSET = 3, LABEL_GAP = 5;
 /**
  * 所有主页面的加号直接打开应用内相机。
- * 选中态不用任何底色块：实心墨色图标 + 墨色 600 标签 + 标签下 4dp 墨色圆点；未选中为描边次文字色、400 标签。
- * 按压只降透明度，不画涟漪或底色。「+」是 48×32 墨色胶囊，比两侧图标重一级但不再是压住整条栏的大圆。
+ * 选中的入口展开出名字（图标 + 标签并排），下面垫一块浅色圆角块；切换时浅色块用弹簧滑过去。
+ * 未选中只有描边图标，名字留给读屏。按压只降透明度，不画涟漪。「+」是 48×32 墨色胶囊。
  */
 export function OreaTabs({ active, onSelect, onPickSource }: { active: OreaTab; onSelect: (tab: OreaTab) => void; onPickSource: (source: PhotoSource) => void | Promise<void> }) {
   const inset = useSafeAreaInsets();
+  const { reduceMotion } = useMoonlight();
+  const [width, setWidth] = useState(0);
+  const segment = width / tabs.length;
+  const index = tabs.findIndex(tab => tab.key === active);
+  const [x] = useState(() => new Animated.Value(0));
+  // 第一次量到宽度时直接就位，之后的切换才滑动。
+  const placed = useRef(false);
+  useEffect(() => {
+    if (segment === 0) return;
+    const target = index * segment;
+    if (reduceMotion || !placed.current) { placed.current = true; x.setValue(target); return; }
+    const spring = Animated.spring(x, { toValue: target, speed: 20, bounciness: 5, useNativeDriver: true });
+    spring.start();
+    return () => spring.stop();
+  }, [index, segment, reduceMotion, x]);
   return <Surface radius={0} style={[s.dock, { paddingBottom: inset.bottom + 8, paddingLeft: inset.left + 8, paddingRight: inset.right + 8 }]}>
     {/* 内容收进底栏前先渐隐，不用模糊。 */}
     <EdgeFade style={{ top: -18 }} />
-    {tabs.map(tab => {
-      const selected = tab.key === active;
-      const camera = tab.key === 'camera';
-      return <Pressable key={tab.key} accessibilityRole="button" accessibilityLabel={tab.label} accessibilityState={{ selected }}
-        onPress={() => { if (tab.key === 'camera') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined); return tab.key === 'camera' ? onPickSource('camera') : onSelect(tab.key); }} style={({ pressed }) => [s.tab, pressed && s.pressed]}>
-        {camera ? <View style={s.plus}><Icon name={tab.icon} size={20} color={colors.surface} /></View> : <>
-          <Icon name={tab.icon} size={24} weight={selected ? 'fill' : 'regular'} color={selected ? colors.text : colors.muted} />
-          <Text numberOfLines={1} style={[s.label, selected && s.labelOn]}>{tab.label}</Text>
-          {/* 未选中也占位，切换时图标和标签不跳。 */}
-          <View style={[s.dot, selected && s.dotOn]} />
-        </>}
-      </Pressable>;
-    })}
+    <View testID="tab-row" style={s.row} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
+      {segment > 0 ? <Animated.View testID="tab-tile" pointerEvents="none" style={[s.tile, { width: segment - TILE_INSET * 2, transform: [{ translateX: x }] }]} /> : null}
+      {tabs.map(tab => <TabItem key={tab.key} tab={tab} selected={tab.key === active}
+        onPress={() => { if (tab.key === 'camera') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined); return tab.key === 'camera' ? onPickSource('camera') : onSelect(tab.key); }} />)}
+    </View>
   </Surface>;
 }
-const DOT = 4, DOT_GAP = 3;
+
+function TabItem({ tab, selected, onPress }: { tab: TabDef; selected: boolean; onPress: () => void | Promise<void> }) {
+  const { reduceMotion } = useMoonlight();
+  const [on] = useState(() => new Animated.Value(selected ? 1 : 0));
+  const [labelWidth, setLabelWidth] = useState(0);
+  useEffect(() => {
+    const toValue = selected ? 1 : 0;
+    if (reduceMotion) { on.setValue(toValue); return; }
+    const animation = Animated.timing(on, { toValue, duration: motion.quick + 40, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [selected, reduceMotion, on]);
+  // 标签始终占位：未选中时整组右移半个标签宽，图标正好居中；选中时回到原位，标签淡入。
+  const shift = (labelWidth + LABEL_GAP) / 2;
+  return <Pressable accessibilityRole="button" accessibilityLabel={tab.label} accessibilityState={{ selected }}
+    onPress={onPress} style={({ pressed }) => [s.tab, pressed && s.pressed]}>
+    {tab.key === 'camera' ? <View style={s.plus}><Icon name={tab.icon} size={20} color={colors.surface} /></View>
+      : <Animated.View style={[s.item, { transform: [{ translateX: on.interpolate({ inputRange: [0, 1], outputRange: [shift, 0] }) }] }]}>
+        <Icon name={tab.icon} size={24} weight={selected ? 'fill' : 'regular'} color={selected ? colors.text : colors.muted} />
+        <Animated.Text numberOfLines={1} maxFontSizeMultiplier={1.3} onLayout={e => setLabelWidth(e.nativeEvent.layout.width)}
+          style={[s.label, { opacity: on }]}>{tab.label}</Animated.Text>
+      </Animated.View>}
+  </Pressable>;
+}
 const s = StyleSheet.create({
-  dock: { minHeight: tabBarHeight, flexDirection: 'row', alignItems: 'center', paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  // 整列都是触控区（约 75×52dp），图标本身不必撑到 44。
+  dock: { minHeight: tabBarHeight, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: ROW },
+  // 浅色块：选中指示器底色，放在白色底栏上；不加阴影和描边。
+  tile: { position: 'absolute', left: TILE_INSET, top: (ROW - TILE_HEIGHT) / 2, height: TILE_HEIGHT, borderRadius: radius.sm, backgroundColor: colors.selected },
+  // 整列都是触控区（约 69×52dp），图标本身不必撑到 44。
   tab: { flex: 1, minWidth: 44, minHeight: 52, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.55 },
-  label: { marginTop: 2, color: colors.muted, fontSize: 12, lineHeight: 16, fontWeight: '400', letterSpacing: 0.2 }, labelOn: { color: colors.text, fontWeight: '600' },
-  dot: { marginTop: DOT_GAP, width: DOT, height: DOT, borderRadius: DOT / 2 }, dotOn: { backgroundColor: colors.text },
-  // 底部补上与圆点行相同的 7dp，让胶囊中心对齐两侧「图标 + 标签」的中心，而不是含空圆点行的几何中心。
-  plus: { width: 48, height: 32, borderRadius: radius.pill, marginBottom: DOT_GAP + DOT, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  item: { flexDirection: 'row', alignItems: 'center', gap: LABEL_GAP },
+  label: { color: colors.text, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  plus: { width: 48, height: 32, borderRadius: radius.pill, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
 });

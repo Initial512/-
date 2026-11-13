@@ -114,6 +114,13 @@ test('底部弹层：拖够远或甩得快才关闭', async () => {
   expect(screen.getByTestId('sheet-scroll-content')).toBeTruthy();
 });
 
+test('识别等待点阵：3×3 九个点，不进读屏', async () => {
+  await render(<Providers><premium.ThinkingWave /></Providers>);
+  const wave = screen.getByTestId('thinking-wave', { includeHiddenElements: true });
+  expect(wave.props.accessible).toBe(false);
+  expect(wave.children).toHaveLength(9);
+});
+
 test('底部轻提示已移除：premium 不再导出任何 toast 组件或队列', () => {
   for (const name of Object.keys(premium)) expect(name).not.toMatch(/toast|snackbar/i);
 });

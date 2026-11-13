@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { PulseDot } from '../../ui/oura/premium/Motion.tsx';
+import { ThinkingWave } from '../../ui/oura/premium/Motion.tsx';
 
 export function RecognitionProgressScreen({ title, photoUri, photoLabel, status, detail, busy, error, returnLabel, onReturn, onBack = onReturn, children }: {
   title: string; photoUri: string | null; photoLabel: string;
@@ -19,9 +19,9 @@ export function RecognitionProgressScreen({ title, photoUri, photoLabel, status,
         style={[s.photo, { maxHeight: Math.round(height * 0.48), backgroundColor: colors.tint }]} /> : null}
       <View style={s.status}>
         <View style={s.statusRow}>
+          {busy ? <ThinkingWave /> : null}
           <Text accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion="polite"
             style={[text.body, s.statusText]}>{status}</Text>
-          {busy ? <PulseDot size={8} /> : null}
         </View>
         {detail ? <Text style={text.note}>{detail}</Text> : null}
       </View>
@@ -35,6 +35,6 @@ const s = StyleSheet.create({
   footerButton: { width: '100%', maxWidth: 520, alignSelf: 'center' },
   photo: { width: '100%', aspectRatio: 1, borderRadius: 20 },
   status: { gap: 4 },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   statusText: { fontSize: 18, lineHeight: 26, fontWeight: '700' },
 });

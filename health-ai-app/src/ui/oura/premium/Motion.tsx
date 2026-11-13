@@ -26,6 +26,29 @@ export function PulseDot({ color = colors.blue, size = 10, accessibilityLabel }:
   </View>;
 }
 
+const WAVE_CELLS = [0, 1, 2].flatMap(row => [0, 1, 2].map(col => ({ row, col })));
+
+/** AI 处理中的 3×3 单色点阵：一道亮度波沿对角线扫过。减少动态效果时静止。文字状态由调用方另写。 */
+export function ThinkingWave({ color = colors.text, dot = 4, gap = 3 }: { color?: string; dot?: number; gap?: number }) {
+  const { reduceMotion } = useMoonlight();
+  const [wave] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduceMotion) { wave.setValue(0); return; }
+    const loop = Animated.loop(Animated.timing(wave, { toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [wave, reduceMotion]);
+  const size = dot * 3 + gap * 2;
+  return <View testID="thinking-wave" accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, flexDirection: 'row', flexWrap: 'wrap', gap }}>
+    {WAVE_CELLS.map(({ row, col }) => {
+      // 同一条对角线（row + col 相同）同时亮；五条对角线依次错开。
+      const peak = 0.2 + (row + col) * 0.13;
+      return <Animated.View key={`${row}${col}`} style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color,
+        opacity: reduceMotion ? 0.6 : wave.interpolate({ inputRange: [0, peak - 0.18, peak, peak + 0.18, 1], outputRange: [0.22, 0.22, 1, 0.22, 0.22] }) }} />;
+    })}
+  </View>;
+}
+
 /** 识别中的缩略图上扫过一道白光。盖在缩略图上，radius 跟缩略图圆角一致。 */
 export function ImageShimmer({ active, radius = 14 }: { active: boolean; radius?: number }) {
   const { reduceMotion } = useMoonlight();
