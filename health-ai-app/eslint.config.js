@@ -14,7 +14,7 @@ module.exports = defineConfig([
     },
   },
   {
-    files: ['src/infrastructure/logging/logger.ts', 'scripts/**/*.js'],
+    files: ['src/infrastructure/logging/logger.ts', 'scripts/**/*.{js,mjs}'],
     rules: { 'no-console': 'off' },
   },
   {
@@ -32,6 +32,14 @@ module.exports = defineConfig([
         console: 'readonly',
         Buffer: 'readonly',
       },
+    },
+  },
+  {
+    // .mjs 脚本（如 scripts/perf 的真机探针）是 ES 模块，同样在 Node 下运行
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: { process: 'readonly', console: 'readonly', Buffer: 'readonly' },
     },
   },
 ]);
