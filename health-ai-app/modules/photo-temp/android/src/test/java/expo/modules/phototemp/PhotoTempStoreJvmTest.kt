@@ -41,6 +41,19 @@ class PhotoTempStoreJvmTest {
   private fun sessionDir(fixture: Fixture, sessionId: String): File = File(fixture.root, sessionId)
 
   @Test
+  fun importedImagePixelLimitUsesLongAndAllowsBoundary() {
+    validateImportedImageDimensions(25000, 10000)
+    for ((width, height) in listOf(25001 to 10000, Int.MAX_VALUE to Int.MAX_VALUE)) {
+      try {
+        validateImportedImageDimensions(width, height)
+        throw AssertionError("oversized image accepted")
+      } catch (error: PhotoTempException) {
+        assertEquals("E_IMAGE_TOO_LARGE", error.errorCode)
+      }
+    }
+  }
+
+  @Test
   fun initializeCreatesSessionInsideOwnRoot() {
     val fixture = createStore()
     val init = fixture.store.initialize()

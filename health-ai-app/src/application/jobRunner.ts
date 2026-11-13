@@ -22,6 +22,7 @@ import {
   markPhotoMissing,
   markDeliveryUncertain,
   markRequestNotSent,
+  requeueUnsentJob,
   reserveRequest,
   recoverInterruptedJobs,
   releaseReservedRequest,
@@ -52,7 +53,7 @@ export interface RunOptions {
   singleRequest?: boolean;
 }
 
-export type RunStopReason = 'done' | 'no_key' | 'key_paused' | 'offline' | 'cancelled' | 'network_error' | 'busy' | 'configuration_unknown' | 'transport_blocked';
+export type RunStopReason = 'done' | 'no_key' | 'key_paused' | 'offline' | 'cancelled' | 'network_error' | 'busy' | 'configuration_unknown' | 'transport_blocked' | 'local_error';
 
 export interface RunSummary {
   stopReason: RunStopReason;
@@ -62,7 +63,7 @@ export interface RunSummary {
   discarded: number;
 }
 
-type JobOutcome = { kind: 'completed' | 'failed' | 'discarded'; errorClass?: ErrorClass; pauseKey?: boolean; stopQueue?: boolean };
+type JobOutcome = { kind: 'completed' | 'failed' | 'discarded'; errorClass?: ErrorClass; pauseKey?: boolean; stopQueue?: 'transport_blocked' | 'local_error' };
 
 /**
  * 进程内的串行调度：同一时刻只有一轮在执行（activeRun），其余排在 tail 之后依次执行。
@@ -70,6 +71,16 @@ type JobOutcome = { kind: 'completed' | 'failed' | 'discarded'; errorClass?: Err
  * - 非定向运行保持原语义：执行中再次触发只登记一次补跑（rerunRequested），并共享同一个 Promise。
  * 排队只存在于内存；任务本身已在 SQLite 中，进程被杀后仍是 queued，由用户主动重试，不在后台自动补发。
  */
+const jobControllers = new Map<string, { mealId: string; controller: AbortController }>();
+
+export function abortMealJobs(mealId: string): void {
+  for (const entry of jobControllers.values()) if (entry.mealId === mealId) entry.controller.abort();
+}
+
+export function abortAllJobs(): void {
+  for (const entry of jobControllers.values()) entry.controller.abort();
+}
+
 let activeRun: Promise<RunSummary> | null = null;
 let rerunRequested = false;
 let tail: Promise<unknown> = Promise.resolve();
@@ -153,13 +164,11 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
     notifyRecordsChanged(opts);
   }
 
-  const instance = await deps.keys.verifiedInstance();
+  const { key: apiKey, instance } = await deps.keys.loadVerified();
   if (opts.targetJobId && !instance) return { ...s, stopReason: 'no_key' };
-  const apiKey = await deps.keys.load();
   if (!apiKey) return { ...s, stopReason: 'no_key' };
   const paused = await getKeyPauseReason(deps.db);
   if (paused) return { ...s, stopReason: 'key_paused' };
-  // 不再紧跟一次 verifiedInstance() 复核：中间只隔一次 DB 读，防护价值极低，却多付 3 次 Keystore 解密。
   // 「发送前 Key 仍是同一个」由 claimNextJob / reserveRequest 的 validate 与 consent.key_instance_id 保证。
   if (!instance) return { ...s, stopReason: 'key_paused' };
   if (!(await deps.isOnline())) return { ...s, stopReason: 'offline' };
@@ -175,6 +184,10 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
     });
     if (!authorized) return { ...s, stopReason: 'key_paused' };
   }
+  const keyMatches = async () => {
+    const current = await deps.keys.loadVerified();
+    return current.instance === instance && current.key === apiKey;
+  };
   const maxJobs = opts.targetJobId ? 1 : opts.maxJobs ?? 10;
   const singleRequest = !!opts.targetJobId || isSingleRequestTestMode() || opts.singleRequest === true;
   while (s.processed < maxJobs && !isMaintenanceActive()) {
@@ -183,11 +196,29 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
     const online = await deps.isOnline();
     if (!online) return { ...s, stopReason: 'offline' };
     const job = await withKeyGate(() => claimNextJob(deps.db, deps.now(), instance, online, async () =>
-      await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey && !isMaintenanceActive(), PROMPT_VERSION, opts.targetJobId));
+      await deps.isOnline() && await keyMatches() && !isMaintenanceActive(), PROMPT_VERSION, opts.targetJobId));
     if (!job) break;
     s.processed += 1;
-    notifyRecordsChanged(opts, job.mealId);
-    const out = await processJob(deps, job, apiKey, instance, opts, checkConfiguration, singleRequest);
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (opts.signal?.aborted) abort();
+    else opts.signal?.addEventListener('abort', abort, { once: true });
+    jobControllers.set(job.jobId, { mealId: job.mealId, controller });
+    const delivery = { sent: false };
+    let out: JobOutcome;
+    try {
+      notifyRecordsChanged(opts, job.mealId);
+      out = await processJob(deps, job, apiKey, instance, { ...opts, signal: controller.signal }, checkConfiguration, singleRequest, keyMatches, delivery);
+    } catch {
+      // Immediately settle unexpected local failures; never replay a possibly paid request.
+      if (delivery.sent) await markDeliveryUncertain(deps.db, job.jobId, deps.now());
+      else await requeueUnsentJob(deps.db, job.jobId, deps.now());
+      logger.warn('job.unexpected_failure', { jobId: job.jobId, possiblySent: delivery.sent });
+      out = { kind: 'failed', stopQueue: 'local_error' };
+    } finally {
+      opts.signal?.removeEventListener('abort', abort);
+      jobControllers.delete(job.jobId);
+    }
     notifyRecordsChanged(opts, job.mealId);
     if (out.kind === 'completed') s.completed += 1;
     else if (out.kind === 'failed') s.failed += 1;
@@ -197,7 +228,7 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
       await setKeyPauseReason(deps.db, out.errorClass ?? 'auth');
       return { ...s, stopReason: 'key_paused' };
     }
-    if (out.stopQueue) return { ...s, stopReason: 'transport_blocked' };
+    if (out.stopQueue) return { ...s, stopReason: out.stopQueue };
     if (out.errorClass === 'cancelled') return { ...s, stopReason: 'cancelled' };
     // 断网/超时时停止本轮，避免连续消耗其他任务的重试次数
     if (out.errorClass === 'network' || out.errorClass === 'timeout') return { ...s, stopReason: 'network_error' };
@@ -251,7 +282,7 @@ async function fail(
   return { kind: 'failed', errorClass, pauseKey: decision.pauseKey };
 }
 
-async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instance: string, opts: RunOptions, configurationCheck: () => Promise<boolean>, singleRequest: boolean): Promise<JobOutcome> {
+async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instance: string, opts: RunOptions, configurationCheck: () => Promise<boolean>, singleRequest: boolean, keyMatches: () => Promise<boolean>, delivery: { sent: boolean }): Promise<JobOutcome> {
   if (!(await deps.files.exists(job.relativePath))) {
     await markPhotoMissing(deps.db, job.photoId);
     return fail(deps, job, 'photo_missing', '本地照片文件不存在');
@@ -278,7 +309,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
   return withKeyGate(async () => {
   if (!(await configurationCheck())) return fail(deps, job, 'cancelled', '配置状态未确认，未发送请求');
   if (opts.signal?.aborted || !(await reserveRequest(deps.db, job.jobId, instance, deps.now(), true, async () =>
-    !opts.signal?.aborted && await deps.isOnline() && await deps.keys.verifiedInstance() === instance && await deps.keys.load() === apiKey && !isMaintenanceActive(), singleRequest))) {
+    !opts.signal?.aborted && await deps.isOnline() && await keyMatches() && !isMaintenanceActive(), singleRequest))) {
     return fail(deps, job, 'cancelled', '未发送请求：授权或运行条件已变化');
   }
   if (!(await configurationCheck()) || isMaintenanceActive()) {
@@ -294,6 +325,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
       try {
         return await startReservedMealRequest(deps.db, job.jobId, deps.now, () => {
           invoked = !isMaintenanceActive() && start();
+          delivery.sent = invoked;
           if (invoked) logger.info('deepseek.request', {
             jobId: job.jobId, attempt: job.attempts, b64Chars: base64.length, promptVersion: PROMPT_VERSION,
           });
@@ -312,12 +344,18 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
     now: deps.now,
   });
 
+  if (opts.signal?.aborted && delivery.sent) {
+    await markDeliveryUncertain(deps.db, job.jobId, deps.now(), 'cancelled');
+    if (await getJobState(deps.db, job.jobId) === 'cancelled') return { kind: 'discarded' };
+    return { kind: 'failed', errorClass: 'cancelled' };
+  }
+
   if (!res.ok) {
     if (res.startSkipped === 'inactive') return { kind: 'discarded' };
     if (res.startSkipped === 'aborted') return fail(deps, job, 'cancelled', '未发送请求：启动条件已变化');
     if (res.transportBlocked) {
       await markRequestNotSent(deps.db, job.jobId, deps.now(), `${res.message}，未发送。`);
-      return { kind: 'failed', errorClass: 'transport_blocked', stopQueue: true };
+      return { kind: 'failed', errorClass: 'transport_blocked', stopQueue: 'transport_blocked' };
     }
     if (res.httpStatus === null) {
       await markDeliveryUncertain(deps.db, job.jobId, deps.now(), res.errorClass);

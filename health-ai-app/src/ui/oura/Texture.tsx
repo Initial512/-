@@ -52,7 +52,6 @@ export function EnergyBar({ value, variant = 'progress' }: { value: number | nul
     {width > 0 && value !== null ? <View style={{ position: 'absolute', left: x - 10, top: (height - 20) / 2, width: 20, height: 20, borderRadius: 10, backgroundColor: scale ? '#263F62' : '#78A9FF', borderWidth: 3, borderColor: 'white', boxShadow: '0px 2px 6px rgba(65,127,232,0.24)' }} /> : null}
   </View>;
 }
-const AnimatedRect = Animated.createAnimatedComponent(Rect);
 const BAR_HEIGHT = 32;
 /** 各餐小柱：浅色整高轨道 + 实心填充。没吃的餐次留空轨道，不画虚线。数值和标签由调用方给。 */
 export function MealBar({ ratio, color }: { ratio: number; color: string }) {
@@ -60,11 +59,11 @@ export function MealBar({ ratio, color }: { ratio: number; color: string }) {
   const [progress] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!reduceMotion) progress.setValue(0);
-    const animation = Animated.timing(progress, { toValue: ratio, duration: reduceMotion ? 0 : 600, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    const animation = Animated.timing(progress, { toValue: Math.max(0, Math.min(1, ratio)), duration: reduceMotion ? 0 : 600, easing: Easing.out(Easing.cubic), useNativeDriver: true });
     animation.start(); return () => animation.stop();
   }, [ratio, progress, reduceMotion]);
-  return <Svg width={10} height={BAR_HEIGHT} accessible={false}>
-    <Rect width={10} height={BAR_HEIGHT} rx={5} fill="#EEF2F7" />
-    <AnimatedRect y={progress.interpolate({ inputRange: [0, 1], outputRange: [BAR_HEIGHT, 0] })} width={10} height={progress.interpolate({ inputRange: [0, 1], outputRange: [0, BAR_HEIGHT] })} rx={5} fill={color} />
-  </Svg>;
+  return <View accessible={false} style={{ width: 10, height: BAR_HEIGHT, borderRadius: 5, overflow: 'hidden', backgroundColor: '#EEF2F7' }}>
+    <Animated.View style={{ width: 10, height: BAR_HEIGHT, borderRadius: 5, backgroundColor: color,
+      transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [BAR_HEIGHT, 0] }) }] }} />
+  </View>;
 }

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import App from '../App.tsx';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { createRecoveryCoordinator } from '../src/application/recoveryCoordinator.ts';
 import { createNativeConfigReader } from '../src/infrastructure/config/nativeConfig.ts';
 import { MealCameraScreen } from '../src/features/meals/MealCameraScreen.tsx';
@@ -438,4 +438,17 @@ test('persisted capture resumes only authorized matching work after a permitted 
     appState.mockRestore();
     jest.mocked(runPendingJobs).mockImplementation(async () => ({ stopReason: 'done', processed: 0, completed: 0, failed: 0, discarded: 0 }));
   }
+});
+
+
+test('oversized image import reports its specific error without creating a meal', async () => {
+  const appState = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  try {
+    await openAppCamera();
+    jest.mocked(ImagePicker.launchImageLibraryAsync).mockRejectedValueOnce(Object.assign(new Error('oversized'), { code: 'E_IMAGE_TOO_LARGE' }));
+    await act(() => camera().onLibrary());
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('照片尺寸过大', '请选择尺寸较小的照片。'));
+    expect(await tableCount('meals')).toBe(1);
+  } finally { alert.mockRestore(); appState.mockRestore(); }
 });

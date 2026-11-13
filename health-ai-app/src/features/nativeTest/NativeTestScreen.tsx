@@ -28,7 +28,7 @@ export function NativeTestScreen() {
     void createAppDeps().then((d) => {
       if (!alive.current) return;
       deps.current = { ...d, isOnline: async () => online.current,
-        keys: { load: async () => 'sk-test0000000000000000000000000001', verifiedInstance: async () => 'synthetic-key-instance',
+        keys: { loadVerified: async () => ({ key: 'sk-test0000000000000000000000000001', instance: 'synthetic-key-instance' }), load: async () => 'sk-test0000000000000000000000000001', verifiedInstance: async () => 'synthetic-key-instance',
           save: async () => ({ ok: false, reason: '测试凭据不可修改' }), remove: async () => undefined,
           status: async () => ({ hasKey: true, masked: '合成凭据' }), markVerified: async () => undefined, verifiedAt: async () => 1 },
         files: { ...d.files, exists: async () => true },

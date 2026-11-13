@@ -108,6 +108,7 @@ internal class PhotoTempStore(
       if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || !matchingMime) {
         throw PhotoTempException("E_IMAGE_FORMAT", "image bytes do not match the declared type")
       }
+      validateImportedImageDimensions(bounds.outWidth, bounds.outHeight)
       bounds.outWidth to bounds.outHeight
     }) { output ->
       val source = resolver.openInputStream(uri)
@@ -571,4 +572,11 @@ internal class PhotoTempStore(
     val failures: Int = 0,
     val sessionRemoved: Boolean = false
   )
+}
+
+
+internal fun validateImportedImageDimensions(width: Int, height: Int) {
+  if (width.toLong() * height.toLong() > 250_000_000L) {
+    throw PhotoTempException("E_IMAGE_TOO_LARGE", "image exceeds 250 million pixels")
+  }
 }

@@ -58,7 +58,9 @@ export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey }: {
   const inset = useSafeAreaInsets();
   const { reduceMotion } = useMoonlight();
   const { width, fontScale } = useWindowDimensions();
-  const { query, setQuery, category, setCategory, saveScroll, savedScroll, openPanel } = session;
+  const { saveFilters, savedFilters, saveScroll, savedScroll, openPanel } = session;
+  const [query, setQuery] = useState(() => savedFilters().query);
+  const [category, setCategory] = useState<RecipeCategory | null>(() => savedFilters().category);
   const list = useRef<ComponentRef<typeof FlatList<Recipe>> | null>(null);
   const recipes = useMemo(() => filterRecipes(query, category), [query, category]);
 
@@ -74,8 +76,8 @@ export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey }: {
     if (offset > 0) list.current?.scrollToOffset({ offset, animated: false });
   }, [savedScroll]);
   const toTop = () => { saveScroll(0); list.current?.scrollToOffset({ offset: 0, animated: false }); };
-  const select = (next: RecipeCategory | null) => { setCategory(next); toTop(); };
-  const search = (text: string) => { setQuery(text); toTop(); };
+  const select = (next: RecipeCategory | null) => { setCategory(next); saveFilters(query, next); toTop(); };
+  const search = (text: string) => { setQuery(text); saveFilters(text, category); toTop(); };
 
   return <View style={[s.page, { paddingTop: inset.top + 24 }]}>
     <BackgroundWash />

@@ -472,7 +472,7 @@ describe('删餐与传输启动仲裁', () => {
     assert.equal((await run).discarded, 1);
     assert.equal(env.calls.length, 1);
     assert.equal((await stateOf(id))?.remaining_requests, 2);
-    assert.deepEqual(await outcomesOf(id), ['reserved']);
+    assert.deepEqual(await outcomesOf(id), ['delivery_uncertain']);
     assert.deepEqual(await env.deps.db.getAllAsync('SELECT id FROM food_items WHERE meal_id=?', [id]), []);
     const task = (await env.deps.db.getFirstAsync<{ result_json: string; raw_content_excerpt: string | null }>('SELECT result_json,raw_content_excerpt FROM ai_jobs WHERE meal_id=?', [id]))!;
     assert.deepEqual(JSON.parse(task.result_json), { keep: true });
@@ -504,8 +504,8 @@ describe('删餐与传输启动仲裁', () => {
       assert.equal(task.state, 'cancelled');
       assert.deepEqual(JSON.parse(task.result_json), { keep: 1 });
       assert.equal(task.raw_content_excerpt, null);
-      assert.deepEqual(await outcomesOf(id), [uncertain ? 'delivery_uncertain' : 'reserved']);
-      if (uncertain) assert.equal((await stateOf(id))?.consent, 'delivery_uncertain');
+      assert.deepEqual(await outcomesOf(id), ['delivery_uncertain']);
+      assert.equal((await stateOf(id))?.consent, 'delivery_uncertain');
     }
   });
 

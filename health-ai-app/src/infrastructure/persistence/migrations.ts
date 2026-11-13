@@ -244,6 +244,7 @@ CREATE INDEX idx_recipe_ai_requests_time ON recipe_ai_requests(authorized_at);
 export async function applyPragmas(db: SqlDatabase): Promise<void> {
   await db.execAsync('PRAGMA journal_mode = WAL;');
   await db.execAsync('PRAGMA foreign_keys = ON;');
+  await db.execAsync('PRAGMA secure_delete = ON;');
 }
 
 export async function migrate(db: SqlDatabase, now: number = Date.now()): Promise<number> {

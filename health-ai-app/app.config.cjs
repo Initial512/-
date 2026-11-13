@@ -25,6 +25,7 @@ module.exports = ({ config }) => {
         } }];
       }),
       './plugins/withAndroidBuildSize.cjs',
+      './plugins/withAndroidDataExtractionRules.cjs',
     ],
   };
   if (isEasBuild(process.env) && process.env.EAS_BUILD_PLATFORM === 'android') {

@@ -16,6 +16,7 @@ import { isMaintenanceActive, withLocalActivity } from '../infrastructure/mainte
 import { getKeyPauseReason, setKeyPauseReason } from '../infrastructure/persistence/mealRepository.ts';
 import { finishRecipeRequest, recordRecipeAuthorization } from '../infrastructure/persistence/recipeAiRepository.ts';
 import type { AppDeps } from './deps.ts';
+import { isQueueRunActive } from './jobRunner.ts';
 import { withKeyGate } from './keyGate.ts';
 import { isDefinitiveRejection } from './keySetup.ts';
 
@@ -26,7 +27,7 @@ export const RECIPE_TIMEOUT_MS = 30_000;
 
 export type RecipeAskResult =
   | { kind: 'ok'; answer: RecipeAnswer }
-  | { kind: 'no_key' | 'key_paused' | 'offline' | 'busy' | 'unavailable' }
+  | { kind: 'no_key' | 'key_paused' | 'offline' | 'busy' | 'recognition_busy' | 'unavailable' }
   /** delivery：not_sent 确定没发出；uncertain 可能已送达；sent 服务端已响应。 */
   | { kind: 'failed'; errorClass: ErrorClass; delivery: 'not_sent' | 'uncertain' | 'sent'; keyPaused: boolean };
 
@@ -35,6 +36,7 @@ let inFlight = false;
 export async function askRecipeAssistant(deps: AppDeps, history: readonly RecipeExchange[], input: string, signal?: AbortSignal): Promise<RecipeAskResult> {
   const question = input.trim().slice(0, MAX_QUESTION_CHARS);
   if (!question || signal?.aborted) return { kind: 'unavailable' };
+  if (isQueueRunActive()) return { kind: 'recognition_busy' };
   if (inFlight) return { kind: 'busy' };
   inFlight = true;
   let authorized = false;

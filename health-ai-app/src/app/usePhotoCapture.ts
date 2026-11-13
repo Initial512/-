@@ -234,8 +234,13 @@ export function usePhotoCapture({
       if (!canUseResult()) return;
       if (result.kind === 'selected') acceptPhoto(result.asset, source, from, backfill);
       else if (!session) { cameraMealId.current = undefined; cameraRetakeOf.current = undefined; }
-    } catch {
+    } catch (error) {
       if (!canUseResult()) return;
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'E_IMAGE_TOO_LARGE') {
+        Alert.alert('照片尺寸过大', '请选择尺寸较小的照片。');
+        setSubmitMsg('照片尺寸过大');
+        return;
+      }
       Alert.alert('打开相册失败', '请重试，或从拍照入口记录餐食。');
       setSubmitMsg('打开相册失败，请重试。');
       logger.warn('photo.pick_failed', {source});

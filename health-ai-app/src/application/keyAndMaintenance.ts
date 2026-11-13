@@ -15,7 +15,7 @@ import { findOrphanPhotos, removePhotoFile, removePhotoFilesWithResult, type Pho
 import { thumbRelativePath } from '../domain/photos/photoPaths.ts';
 import { clearDeletedMealDescriptions, clearDeletedMealTaskText, purgeDeletedMealRemnants } from '../infrastructure/persistence/retention.ts';
 import type { AppDeps } from './deps.ts';
-import { isQueueRunActive } from './jobRunner.ts';
+import { abortMealJobs, isQueueRunActive } from './jobRunner.ts';
 import { withKeyGate } from './keyGate.ts';
 
 export async function deleteApiKey(deps: AppDeps): Promise<void> {
@@ -36,6 +36,7 @@ export async function deleteApiKey(deps: AppDeps): Promise<void> {
 export async function deleteMeal(deps: AppDeps, mealId: string, unapprovedOnly = false): Promise<PhotoRemovalResult[]> {
   return withLocalActivity(async () => {
   const paths = await cancelMeal(deps.db, mealId, deps.now(), unapprovedOnly);
+  abortMealJobs(mealId);
   let referenced: Set<string>;
   try {
     referenced = new Set((await listReferencedPhotoPaths(deps.db)).flatMap(path => [path, thumbRelativePath(path)]));
@@ -64,7 +65,7 @@ export async function deleteMeals(deps: AppDeps, mealIds: readonly string[]): Pr
   const removed: { mealId: string; paths: string[] }[] = [];
   const failed: string[] = [];
   for (const mealId of mealIds) {
-    try { removed.push({ mealId, paths: await cancelMeal(deps.db, mealId, deps.now()) }); }
+    try { removed.push({ mealId, paths: await cancelMeal(deps.db, mealId, deps.now()) }); abortMealJobs(mealId); }
     catch { failed.push(mealId); }
   }
   const deleted = removed.map(r => r.mealId);

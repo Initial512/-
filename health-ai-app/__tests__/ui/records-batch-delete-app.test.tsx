@@ -15,7 +15,7 @@ jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-network', () => ({ addNetworkStateListener: () => ({ remove() {} }), getNetworkStateAsync: async () => ({ isConnected: false }) }));
 jest.mock('../../src/bootstrap/composition.ts', () => ({ createAppDeps: jest.fn() }));
 // No queue run and no network: these tests never reach DeepSeek.
-jest.mock('../../src/application/jobRunner.ts', () => ({ isQueueRunActive: () => false, runPendingJobs: jest.fn(async () => ({ processed: 0 })) }));
+jest.mock('../../src/application/jobRunner.ts', () => ({ abortMealJobs: jest.fn(), isQueueRunActive: () => false, runPendingJobs: jest.fn(async () => ({ processed: 0 })) }));
 jest.mock('../../src/application/keyAndMaintenance.ts', () => {
   const actual = jest.requireActual<typeof import('../../src/application/keyAndMaintenance.ts')>('../../src/application/keyAndMaintenance.ts');
   return { ...actual, deleteMeals: jest.fn(actual.deleteMeals) };

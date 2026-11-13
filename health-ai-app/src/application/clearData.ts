@@ -1,3 +1,4 @@
+import { abortAllJobs } from './jobRunner.ts';
 import type { AppDeps } from './deps.ts';
 import { withMaintenance, setCleanupPending } from '../infrastructure/maintenanceLock.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
@@ -46,7 +47,7 @@ async function finishFiles(deps: AppDeps, progress: Progress): Promise<void> {
   }
 }
 export async function clearAllData(deps: AppDeps): Promise<void> {
-  return withMaintenance(async () => {
+  const clearing = withMaintenance(async () => {
     const prior = await deps.db.getFirstAsync<Progress>('SELECT * FROM data_clear_progress WHERE id=1');
     if (prior && !prior.completed) { await finishFiles(deps, prior); return; }
     const paths = await deps.files.listAllPhotos();
@@ -55,8 +56,13 @@ export async function clearAllData(deps: AppDeps): Promise<void> {
       for (const table of ['recipe_ai_requests', 'retake_operations', 'food_items', 'ai_jobs', 'meal_photos', 'meals', 'nutrition_plans', 'health_profiles']) await tx.runAsync(`DELETE FROM ${table}`);
       await tx.runAsync('DELETE FROM app_settings WHERE key NOT IN (?)', [...KEY_SETTING_KEYS]);
     });
+    for (const sql of ['PRAGMA wal_checkpoint(TRUNCATE);', 'VACUUM;']) {
+      try { await deps.db.execAsync(sql); } catch { logger.warn('data_clear.compaction_failed', { operation: sql }); }
+    }
     await finishFiles(deps, { paths_json: JSON.stringify(paths), completed: 0 });
   });
+  abortAllJobs();
+  return clearing;
 }
 /** On restart only file cleanup is retried. Never replay the database deletion. */
 export async function resumeDataClear(deps: AppDeps): Promise<boolean> {

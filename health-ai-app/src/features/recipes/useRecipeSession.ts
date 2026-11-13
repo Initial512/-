@@ -18,8 +18,9 @@ type NewMessage = AssistantMessage extends infer M ? (M extends AssistantMessage
 export type RecipeAsk = (history: readonly RecipeExchange[], question: string, signal: AbortSignal) => Promise<RecipeAskResult>;
 
 export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () => void) {
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<RecipeCategory | null>(null);
+  const filters = useRef<{ query: string; category: RecipeCategory | null }>({ query: '', category: null });
+  const saveFilters = useCallback((query: string, category: RecipeCategory | null) => { filters.current = { query, category }; }, []);
+  const savedFilters = useCallback(() => filters.current, []);
   const scrollOffset = useRef(0);
   const [panelOpen, setPanelOpen] = useState(false);
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
@@ -72,6 +73,6 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
   const saveScroll = useCallback((offset: number) => { scrollOffset.current = offset; }, []);
   const savedScroll = useCallback(() => scrollOffset.current, []);
 
-  return { query, setQuery, category, setCategory, saveScroll, savedScroll, panelOpen, messages, sending, send, openPanel, closePanel };
+  return { saveFilters, savedFilters, saveScroll, savedScroll, panelOpen, messages, sending, send, openPanel, closePanel };
 }
 export type RecipeSession = ReturnType<typeof useRecipeSession>;

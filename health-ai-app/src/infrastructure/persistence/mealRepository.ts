@@ -304,6 +304,18 @@ export async function markDeliveryUncertain(db: SqlDatabase, jobId: string, now:
   });
 }
 
+/** Unexpected failure before transport invocation: release budget and the processing lease. */
+export async function requeueUnsentJob(db: SqlDatabase, jobId: string, now: number): Promise<void> {
+  await db.transaction(async tx => {
+    const job = await tx.getFirstAsync<{ meal_id: string }>("SELECT meal_id FROM ai_jobs WHERE id=? AND state='processing'", [jobId]);
+    if (!job) return;
+    await releaseReservedRequest(tx, jobId, now);
+    await tx.runAsync(`UPDATE ai_jobs SET state='queued', attempts=MAX(0,attempts-1), locked_at=NULL,
+      next_attempt_at=?, last_error_class='unknown', last_error_message='本地处理失败，请重试', updated_at=? WHERE id=? AND state='processing'`, [now, now, jobId]);
+    await syncMealStatusFromJobs(tx, now, [job.meal_id]);
+  });
+}
+
 /** 退回一次「已预留但确定未发送」的请求额度；返回是否真的退回过。 */
 export async function releaseReservedRequest(txn: Pick<SqlDatabase, 'runAsync'>, jobId: string, now: number): Promise<boolean> {
   const released = await txn.runAsync(

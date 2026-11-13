@@ -37,8 +37,8 @@ test('F-01：界面不再用旧的 statusText；「食物已识别」只由 desc
 test('底部轻提示条已移除：没有 Toast / Snackbar / ToastAndroid，也没有新的提示浮层', () => {
   for (const f of sources) assert.doesNotMatch(code(f.text), /toast|snackbar/i, f.path);
   assert.ok(!sources.some(f => /premium\/(toast\.ts|ToastStack\.tsx)$/.test(f.path)), '提示条组件文件已删除');
-  // Alert 只保留原有的两处（相册打开失败、拍照记到今天），不拿它顶替被删的提示条。
-  assert.equal((src('src/app/usePhotoCapture.ts').match(/Alert\.alert\(/g) ?? []).length, 2);
+  // Alert 只用于相册错误（含尺寸过大）和拍照记到今天，不拿它顶替被删的提示条。
+  assert.equal((src('src/app/usePhotoCapture.ts').match(/Alert\.alert\(/g) ?? []).length, 3);
 });
 
 test('F-02：首页 dock 独立占位，不悬浮在内容上，不靠固定补白', () => {
@@ -59,7 +59,7 @@ test('费用确认和删除确认都用月白确认框，不用系统 Alert', ()
   const capturePath = 'src/app/usePhotoCapture.ts';
   for (const f of sources.filter(f => f.path !== capturePath)) assert.doesNotMatch(f.text, /Alert\.alert\(/, f.path);
   assert.deepEqual([...src(capturePath).matchAll(/Alert\.alert\('([^']+)', '([^']+)'\)/g)].map(m => [m[1], m[2]]).sort(),
-    [['已记录到今天', '拍照餐食按当前时间记录，饮食页已切换到今天。'], ['打开相册失败', '请重试，或从拍照入口记录餐食。']]);
+    [['已记录到今天', '拍照餐食按当前时间记录，饮食页已切换到今天。'], ['打开相册失败', '请重试，或从拍照入口记录餐食。'], ['照片尺寸过大', '请选择尺寸较小的照片。']]);
   assert.match(src('src/features/me/AiKeyScreen.tsx'), /同意并测试/);
   assert.match(src('src/features/meals/MealResultScreen.tsx'), /已发给 DeepSeek 的请求仍可能执行并收费/);
 });

@@ -16,6 +16,7 @@ export function describeAskFailure(result: Exclude<RecipeAskResult, { kind: 'ok'
     case 'no_key': return { text: RECIPE_NO_KEY_TEXT, action: 'aiKey' };
     case 'key_paused': return { text: 'DeepSeek Key 还没有验证或已暂停使用，请求没有发出。请到 AI 密钥页面处理后再试。', action: 'aiKey' };
     case 'offline': return { text: '当前没有网络，请求没有发出，也没有产生费用。联网后可以重新发送。' };
+    case 'recognition_busy': return { text: '正在识别，请稍后' };
     case 'busy': return { text: '上一条还在处理中，请稍候。' };
     case 'unavailable': return { text: '现在无法发送，请求没有发出。请稍后再试。' };
     case 'failed': {

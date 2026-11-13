@@ -15,9 +15,11 @@ jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 const egg = RECIPES.find(r => r.name === '炒滑蛋')!;
 const onKeyChanged = jest.fn();
 const onOpenKey = jest.fn();
+const parentRender = jest.fn();
 
 /** 和 App 一样：会话状态在页面之上，进入详情时食谱首页被卸载。 */
 function Harness({ ask, hasKey = true }: { ask: RecipeAsk; hasKey?: boolean }) {
+  parentRender();
   const session = useRecipeSession(ask, onKeyChanged);
   const [detail, setDetail] = useState<string | null>(null);
   return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
@@ -169,4 +171,13 @@ test('未配置密钥：说明原因并给出设置入口，输入不可用，�
   await fireEvent.press(screen.getByRole('button', { name: '去设置 AI 密钥' }));
   expect(onOpenKey).toHaveBeenCalled();
   expect(ask).not.toHaveBeenCalled();
+});
+
+
+test('search and category changes stay local to the recipe screen', async () => {
+  await render(<Harness ask={jest.fn<RecipeAsk>()} />);
+  const initial = parentRender.mock.calls.length;
+  await fireEvent.changeText(screen.getByLabelText('搜索菜名'), '蛋');
+  await fireEvent.press(screen.getByRole('button', { name: '类别：素菜' }));
+  expect(parentRender).toHaveBeenCalledTimes(initial);
 });

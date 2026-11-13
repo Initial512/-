@@ -45,18 +45,21 @@ export interface ApiKeyStore {
   verifiedAt(): Promise<number | null>;
   /** 只有实例和验证记录一致时才能用于费用授权；旧 Key 需要重新测试。 */
   verifiedInstance(): Promise<string | null>;
+  /** 每次读取安全存储；instance 为空时 Key 不能用于费用授权，不做内存缓存。 */
+  loadVerified(): Promise<{ key: string | null; instance: string | null }>;
 }
 
 export function createApiKeyStore(storage: SecretStorage, newInstance: () => string = () => globalThis.crypto.randomUUID()): ApiKeyStore {
   /** 一次读出实例与验证时刻；verifiedAt 复用同一次读取，不再重读验证标记。 */
-  async function readVerified(): Promise<{ instance: string; at: number } | null> {
+  async function readVerified(): Promise<{ key: string | null; instance: string | null; at: number | null }> {
     const [key, instance, verified] = await Promise.all([
       storage.getItemAsync(API_KEY_STORAGE_KEY), storage.getItemAsync(API_KEY_INSTANCE_STORAGE_KEY),
       storage.getItemAsync(API_KEY_VERIFIED_STORAGE_KEY),
     ]);
-    if (!key || !instance || instance === 'pending' || !verified?.startsWith(`${instance}:`)) return null;
+    registerSecretForRedaction(key);
+    if (!key || !instance || instance === 'pending' || !verified?.startsWith(`${instance}:`)) return { key, instance: null, at: null };
     const at = Number(verified.slice(instance.length + 1));
-    return Number.isFinite(at) && at > 0 ? { instance, at } : null;
+    return Number.isFinite(at) && at > 0 ? { key, instance, at } : { key, instance: null, at: null };
   }
   async function verifiedInstance(): Promise<string | null> {
     return (await readVerified())?.instance ?? null;
@@ -104,5 +107,9 @@ export function createApiKeyStore(storage: SecretStorage, newInstance: () => str
       return (await readVerified())?.at ?? null;
     },
     verifiedInstance,
+    async loadVerified() {
+      const { key, instance } = await readVerified();
+      return { key, instance };
+    },
   };
 }
