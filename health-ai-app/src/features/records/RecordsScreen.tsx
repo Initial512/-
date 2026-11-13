@@ -47,6 +47,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
   const [selectionDate, setSelectionDate] = useState(date);
   if (selectionDate !== date) { setSelectionDate(date); setSelection(null); setConfirmDelete(false); setDeleteError(null); }
   useOptionalBackInterceptor(selection !== null, () => { exitSelection(); return true; });
+  const initialLoading = loading && !data;
   const rows = useMemo(() => buildRecordRows(data?.meals ?? [], { hasKey, keyPaused }), [data, hasKey, keyPaused]);
   // 只统计仍在列表里的记录；删掉的记录刷新后自然从选择里消失。
   const selectedIds = selection ? rows.filter(r => selection.has(r.id)).map(r => r.id) : [];
@@ -91,7 +92,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
   return <PageScaffold title="饮食" rootTitle hideBack onBack={onBack} footer={footer} compactFooter
     right={<SurfaceIconButton icon="calendar" label="选择日期" opensOverlay onPress={() => setPicker(true)} />}>
     <DateSwitcher date={date} today={today} onSelectDate={onSelectDate} disabled={!!selection} />
-    {!loading && !error && data ? <ContentFade><DietSummary data={data} hour={date === today ? new Date().getHours() : null} /></ContentFade> : null}
+    {!initialLoading && !error && data ? <ContentFade><DietSummary data={data} hour={date === today ? new Date().getHours() : null} /></ContentFade> : null}
     <View style={s.chips}>
       <SegmentedControl style={s.segments} value={filter} onChange={setFilter}
         options={[{ key: 'all', label: '全部' }, { key: 'pending', label: `待处理 ${pending.length}` }]} />
@@ -100,10 +101,10 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
         <Icon name="library" color={colors.ink} size={18} /><Text style={s.pillText}>从相册补记</Text>
       </Pressable>
     </View>
-    {loading ? <MealListSkeleton rows={3} label="正在读取记录" /> : null}
+    {initialLoading ? <MealListSkeleton rows={3} label="正在读取记录" /> : null}
     {error ? <View style={{ gap: 12 }}><Text accessibilityRole="alert" style={body}>本机记录读取失败。</Text><PillButton label="重新读取" onPress={onReload} /></View> : null}
-    {!loading && !error && !rows.length ? <EmptyState icon="records" title="这一天还没有记录" body="可以回首页拍照，或从相册补记。" /> : null}
-    {!loading && !error && rows.length ? <ContentFade style={{ gap: 12 }}>
+    {!initialLoading && !error && !rows.length ? <EmptyState icon="records" title="这一天还没有记录" body="可以回首页拍照，或从相册补记。" /> : null}
+    {!initialLoading && !error && rows.length ? <ContentFade style={{ gap: 12 }}>
       {PERIODS.map(period => {
         const group = groups[period];
         if (!group.length) return null;

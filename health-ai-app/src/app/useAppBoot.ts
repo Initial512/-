@@ -37,7 +37,7 @@ export function useAppBoot({ dispatch, refresh }: {
         setDeps(d);
         // 先出页面骨架（首页卡片显示读取中），再填数据；快照不再挡在首屏前。
         setReady(true);
-        void refresh(d);
+        if (firstLaunch) void refresh(d);
         void recoverAndroidPhotoTemp().catch(() => logger.warn('startup.photo_temp_recovery_failed'));
         void deferredStartupMaintenance(d).then((m) => logger.info('startup.recovery', { recovered, ...m }));
       } catch (e) {

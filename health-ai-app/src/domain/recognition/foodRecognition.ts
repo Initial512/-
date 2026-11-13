@@ -2,7 +2,7 @@ import { PORTION_KINDS, PORTION_SCOPES, PORTION_SIZES, type PortionEvidence } fr
 
 /**
  * 模型输出的结构化校验（TDD §3.2）。模型输出是不可信输入：
- * 任何字段不合规都判为解析失败，不做“尽量猜”的宽松修补。
+ * 标识、数值和枚举不合规判为解析失败；纯描述仅裁剪展示长度。
  * 说明：M0 采用手写校验而非 Zod，以便在未安装依赖时也能用 Node 原生测试运行；
  * M2 若需要更复杂的 schema 再评估引入 Zod。
  */
@@ -87,6 +87,11 @@ function str(v: unknown, path: string, allowEmpty = true): string {
   return s;
 }
 
+function description(v: unknown, path: string): string {
+  if (typeof v !== 'string') fail(path, '应为字符串');
+  return v.trim().slice(0, MAX_STR);
+}
+
 function bool(v: unknown, path: string): boolean {
   if (typeof v !== 'boolean') fail(path, '应为布尔值');
   return v;
@@ -118,8 +123,7 @@ function nutrition(o: Record<string, unknown>, path: string, portion: number) {
 
 function strList(v: unknown, path: string): string[] {
   if (!Array.isArray(v)) fail(path, '应为数组');
-  if (v.length > MAX_LIST) fail(path, `超过 ${MAX_LIST} 项`);
-  return v.map((x, i) => str(x, `${path}[${i}]`, false));
+  return v.map((x, i) => description(x, `${path}[${i}]`)).filter(Boolean).slice(0, MAX_LIST);
 }
 
 function choice<T extends string>(v: unknown, allowed: readonly T[], path: string): T {
@@ -148,7 +152,7 @@ function portionEvidence(raw: unknown, path: string): PortionEvidence {
     size: choice(o.size, PORTION_SIZES, `${path}.size`),
     count: range(o.count, `${path}.count`, 200, true),
     unit_g: range(o.unit_g, `${path}.unit_g`, 1000),
-    basis: str(o.basis, `${path}.basis`),
+    basis: description(o.basis, `${path}.basis`),
   };
 }
 
@@ -163,11 +167,11 @@ function item(v: unknown, path: string, requirePortion: boolean): FoodItemCandid
   const nutrients = nutrition(o, path, est);
   return {
     display_name: str(o.display_name, `${path}.display_name`, false),
-    visual_evidence: str(o.visual_evidence, `${path}.visual_evidence`),
+    visual_evidence: description(o.visual_evidence, `${path}.visual_evidence`),
     estimated_portion_g: est,
     portion_lower_g: lo,
     portion_upper_g: hi,
-    preparation: str(o.preparation, `${path}.preparation`),
+    preparation: description(o.preparation, `${path}.preparation`),
     possible_hidden_ingredients: strList(o.possible_hidden_ingredients, `${path}.possible_hidden_ingredients`),
     needs_user_confirmation: bool(o.needs_user_confirmation, `${path}.needs_user_confirmation`),
     ...(o.portion === undefined ? {} : { portion: portionEvidence(o.portion, `${path}.portion`) }),
@@ -199,9 +203,9 @@ export function validateFoodRecognition(raw: unknown, options: ValidateFoodRecog
         excludedItems.push({
           display_name: str(fields.display_name, `${path}.display_name`, false),
           portion,
-          ...(fields.visual_evidence === undefined ? {} : { visual_evidence: str(fields.visual_evidence, `${path}.visual_evidence`) }),
-          ...(fields.preparation === undefined ? {} : { preparation: str(fields.preparation, `${path}.preparation`) }),
-          ...(fields.exclusion_reason === undefined ? {} : { exclusion_reason: str(fields.exclusion_reason, `${path}.exclusion_reason`) }),
+          ...(fields.visual_evidence === undefined ? {} : { visual_evidence: description(fields.visual_evidence, `${path}.visual_evidence`) }),
+          ...(fields.preparation === undefined ? {} : { preparation: description(fields.preparation, `${path}.preparation`) }),
+          ...(fields.exclusion_reason === undefined ? {} : { exclusion_reason: description(fields.exclusion_reason, `${path}.exclusion_reason`) }),
           ...(fields.portion_estimable === undefined ? {} : { portion_estimable: bool(fields.portion_estimable, `${path}.portion_estimable`) }),
           ...(fields.intake_estimable === undefined ? {} : { intake_estimable: bool(fields.intake_estimable, `${path}.intake_estimable`) }),
         });

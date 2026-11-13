@@ -25,9 +25,9 @@ function setup(over: { onDeleteMeals?: (ids: string[]) => Promise<string[]>; dat
   const registry = createBackRegistry();
   const onOpenMeal = jest.fn();
   const onDeleteMeals = over.onDeleteMeals ?? jest.fn(async (_ids: string[]) => [] as string[]);
-  const ui = (date = over.date ?? today, list = over.data ?? meals) => <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+  const ui = (date = over.date ?? today, list = over.data ?? meals, loading = false) => <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
     <MoonlightProvider><BackProvider registry={registry}>
-      <RecordsScreen date={date} today={today} data={aggregateDashboard(date, list, null)} loading={false} error={false} recordDates={[today]}
+      <RecordsScreen date={date} today={today} data={aggregateDashboard(date, list, null)} loading={loading} error={false} recordDates={[today]}
         hasKey={false} keyPaused={false} toUri={(p) => p} onSelectDate={jest.fn()} onOpenMeal={onOpenMeal} onLibrary={jest.fn()}
         onBack={jest.fn()} onReload={jest.fn()} onDeleteMeals={onDeleteMeals} />
     </BackProvider></MoonlightProvider>
@@ -152,4 +152,16 @@ describe('RecordsScreen long-press multi-select', () => {
     expect(checked('12:00')).toBe(false);
     expect(screen.queryByText(/删除选中的/)).toBeNull();
   });
+});
+
+
+test('background refresh preserves visible rows and selection', async () => {
+  const { ui } = setup();
+  const view = await render(ui());
+  await fireEvent(row('12:00'), 'longPress');
+  await view.rerender(ui(today, meals, true));
+  expect(row('12:00')).toBeTruthy();
+  expect(row('12:10')).toBeTruthy();
+  expect(checked('12:00')).toBe(true);
+  expect(screen.queryByText('正在读取记录')).toBeNull();
 });

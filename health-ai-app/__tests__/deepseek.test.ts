@@ -208,7 +208,7 @@ describe('识别结果解析（不可信输入校验）', () => {
     ['空名称', mutate((o) => (item0(o).display_name = ' '))],
     ['布尔字段类型错误', mutate((o) => (o.unreliable_image = 'false'))],
     ['条目过多', mutate((o) => (o.food_items = Array.from({ length: 21 }, () => item0(o))))],
-    ['超长字符串', mutate((o) => (item0(o).visual_evidence = 'x'.repeat(201)))],
+    ['超长名称', mutate((o) => (item0(o).display_name = 'x'.repeat(201)))],
   ];
   for (const [name, content] of bad) {
     test(`拒绝：${name}`, () => {

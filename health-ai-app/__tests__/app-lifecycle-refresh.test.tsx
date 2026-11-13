@@ -420,3 +420,11 @@ test('switching meal details discards a late read error', async () => {
   expect(view.result.current.detailError).toBeNull();
   expect(view.result.current.detail?.mealId).toBe('new-meal');
 });
+
+
+test('cold boot to home reads the snapshot exactly once', async () => {
+  jest.mocked(runPendingJobs).mockImplementationOnce(() => new Promise(() => undefined));
+  await mountApp();
+  await waitFor(() => expect(home().state.kind).toBe('ready'));
+  expect(loadLocalSnapshot).toHaveBeenCalledTimes(1);
+});

@@ -122,3 +122,38 @@ test('排除项校验失败时，错误路径指向 excluded_items 而不是 foo
   assert.equal(result.ok, false);
   assert.match((result as { reason: string }).reason, /^\$\.excluded_items\[1\]\.display_name/);
 });
+
+
+test('descriptions are truncated and note lists discard blanks and keep ten entries', () => {
+  const raw = base();
+  const long = '描'.repeat(201);
+  raw.food_items[0]!.visual_evidence = long;
+  raw.food_items[0]!.preparation = long;
+  (raw.food_items[0]!.portion as Record<string, unknown>).basis = long;
+  raw.food_items[0]!.possible_hidden_ingredients = ['', '  ', ...Array(12).fill(long)];
+  raw.uncertainty_notes = ['', ...Array(12).fill(long)];
+  raw.excluded_items = [{ ...excluded(), visual_evidence: long, preparation: long, exclusion_reason: long }];
+  const parsed = validateFoodRecognition(raw, { requirePortion: true });
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  const food = parsed.value.food_items[0]!;
+  assert.equal(food.visual_evidence, '描'.repeat(200));
+  assert.equal(food.preparation.length, 200);
+  assert.equal(food.portion!.basis.length, 200);
+  assert.deepEqual(food.possible_hidden_ingredients, Array(10).fill('描'.repeat(200)));
+  assert.deepEqual(parsed.value.uncertainty_notes, Array(10).fill('描'.repeat(200)));
+  assert.equal(parsed.value.excluded_items![0]!.exclusion_reason!.length, 200);
+  assert.equal(parsed.value.excluded_items![0]!.visual_evidence!.length, 200);
+  assert.equal(parsed.value.excluded_items![0]!.preparation!.length, 200);
+});
+
+test('names, portion identifiers, and malformed description types remain strict', () => {
+  for (const field of ['display_name', 'visual_evidence', 'preparation']) {
+    const raw = base(); raw.food_items[0]![field] = field === 'display_name' ? '字'.repeat(201) : 42;
+    assert.equal(validateFoodRecognition(raw).ok, false, field);
+  }
+  for (const field of ['group', 'region']) {
+    const raw = base(); (raw.food_items[0]!.portion as Record<string, unknown>)[field] = '字'.repeat(201);
+    assert.equal(validateFoodRecognition(raw).ok, false, field);
+  }
+});
