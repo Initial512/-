@@ -152,7 +152,8 @@ export function RecipeAssistantDock({ session, hasKey, onOpenRecipe, onOpenKey }
               <AiOrb size={ASSISTANT_BAR} shadow={false} blink={!panelOpen} pressed={pressed} />
             </Animated.View>}
           </Pressable>
-          {panelOpen ? <Animated.View style={[s.field, { opacity: expand }]}>
+          {/* 输入区从一开始就是展开后的宽度，被卡片裁掉露不出来的部分：宽度变化时文字不重排，卡片只横向变宽、高度不动。 */}
+          {panelOpen ? <Animated.View style={[s.field, { width: full - ASSISTANT_BAR, opacity: expand }]}>
             <TextInput ref={input} testID="recipe-assistant-input" value={draft} onChangeText={setDraft} editable={hasKey} multiline maxLength={MAX_QUESTION_CHARS}
               onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
               placeholder={hasKey ? '想吃什么？来问问我吧！' : '配置 AI 密钥后可用'} placeholderTextColor={colors.muted} accessibilityLabel="向 AI 描述你的需求"
@@ -174,7 +175,8 @@ const s = StyleSheet.create({
   dock: { justifyContent: 'flex-end', paddingBottom: ASSISTANT_MARGIN },
   lift: { maxHeight: '100%', alignItems: 'center' },
   // 光球、输入框、对话面板是同一张白卡：圆角固定 28，收起时正好是一个圆。
-  card: { flexShrink: 1, borderRadius: ASSISTANT_BAR / 2, borderWidth: 1, borderColor: colors.cardEdge, backgroundColor: colors.surface, overflow: 'hidden', boxShadow: aiOrbShadow },
+  // 不描边：收起时卡片和光球是同一个 56 的圆，圆外不能多出一圈。
+  card: { flexShrink: 1, borderRadius: ASSISTANT_BAR / 2, backgroundColor: colors.surface, overflow: 'hidden', boxShadow: aiOrbShadow },
   handleStrip: { height: 24, alignItems: 'center', justifyContent: 'center' },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#D5DDE7' },
   chat: { flexShrink: 1 },
@@ -182,8 +184,8 @@ const s = StyleSheet.create({
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.control },
   // 输入栏：单行时总高 56，多行最多长到约 5 行；光球和发送钮贴底对齐。
   bar: { flexDirection: 'row', alignItems: 'flex-end', minHeight: ASSISTANT_BAR },
-  orb: { width: ASSISTANT_BAR - 2, height: ASSISTANT_BAR - 2, alignItems: 'center', justifyContent: 'center' },
-  field: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', paddingVertical: 9, paddingRight: 9 },
+  orb: { width: ASSISTANT_BAR, height: ASSISTANT_BAR },
+  field: { flexDirection: 'row', alignItems: 'flex-end', paddingVertical: 10, paddingRight: 10 },
   input: { flex: 1, minHeight: 36, maxHeight: 112, paddingTop: 7, paddingBottom: 7, paddingHorizontal: 0, color: colors.text,
     fontSize: 16, lineHeight: 22, includeFontPadding: false, outlineWidth: 0 },
   send: { width: 36, height: 36, marginLeft: 8 },
