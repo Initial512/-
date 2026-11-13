@@ -2219,3 +2219,49 @@ npx --yes eas-cli@27.3.0 build --profile preview --platform android --local \
 - 真机安装。手机上若装的是同号或更高的 versionCode（此前丢弃的 vc38 包），无法覆盖安装。
 - 底栏浅色块滑动、名字淡入和点阵波浪在真机上的手感与流畅度；大字号下名字是否挤出浅色块。
 - 真实 DeepSeek 请求。
+
+<a id="report-release0323productionbuild"></a>
+
+## 轻食记 0.3.23 — 正式版 APK 构建报告
+
+- 日期：2026-11-13
+- 结论：**构建成功，静态校验通过；尚未安装到任何设备，真机未验证。**
+- 本版内容（相对 0.3.22，均在 `8bb653d`）：
+  - 食谱页：卡片区入场淡入；类别选中胶囊在类别之间滑动并随宽度变形；上滑收起类别栏、下滑展开；搜索框占位改为「今天想吃什么？」。
+  - 食谱页 AI 入口：从右下角移到底部居中，点光球横向展开成输入框，发出第一条后对话区从上方出现，往下拖关闭；等待时用点阵波纹；回答在收到完整结果后逐字显示（请求链路未改，不是网络流式）；光球眨眼时在九个表情里随机切换。
+  - 四个主页面顶部统一为一行（22 号页名 + 右侧控件）；饮食页的日期切换并入顶栏成为日期胶囊，原日历按钮改为点日期打开。
+  - 底栏降低约 14dp（按钮行 52→48，上边距 8→6，不再在手势安全区上额外垫 8）。
+  - 代码、测试和文档里的 Orea / oura 命名统一改为 Qingshi（目录 `src/ui/qingshi/`）。
+
+### 交付物
+
+| 项 | 值 |
+|---|---|
+| APK | `health-ai-app/artifacts/轻食记-0.3.23-vc39-release-arm64.apk` |
+| 大小 | 60,634,894 字节 |
+| SHA-256 | `ae2ef993d07dfc7411eb3039cfa6527f45469f350aa38cc119058b66e5069231` |
+| 构建日志 | `health-ai-app/artifacts/eas-local-release-0.3.23.log` |
+
+### 提交
+
+| 提交 | 说明 |
+|---|---|
+| `8bb653d` | Rework the recipes page, compact the tab headers and rename the UI kit |
+| `f8ae1a3` | Bump version to 0.3.23 (versionCode 39) |
+
+构建时已跟踪文件仅有 `AGENTS.md` 的删除未提交（与构建内容无关）；未推送远程。
+
+### 验证
+
+| 检查 | 结果 |
+|---|---|
+| `npm run verify`（typecheck、lint、架构、Node 688 pass、UI 338 pass、密钥扫描、Bundle 审计） | PASS（版本号提交前运行，之后只改了版本号，并重跑了 Node 测试） |
+| 构建命令 | `npx --yes eas-cli@27.9.0 build --profile preview --platform android --local --non-interactive --freeze-credentials`，`Build successful` |
+| `npm run verify:apk -- preview f8ae1a3… <apk>` | PASS：`arm64-v8a`、`singleRequest=false`、`0.3.23` / `39`、gitSha = HEAD |
+| 签名证书 SHA-256（`apksigner verify --print-certs`） | `f14d413f…6e83769e`，与 0.3.22 正式包一致 |
+
+### 未验证
+
+- 真机安装。
+- 本版所有界面改动都只经过类型检查和组件测试，没有真机观感验证：食谱页入场与类别胶囊滑动、类别栏随滚动收起（列表底部附近是否跳动）、AI 输入框展开/键盘上移/下拖关闭、光球换表情、四个页面的紧凑顶栏（窄屏上饮食页顶栏是否拥挤）、底栏与系统手势条的距离。
+- 真实 DeepSeek 请求。
