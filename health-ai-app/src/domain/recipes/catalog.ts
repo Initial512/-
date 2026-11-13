@@ -32,7 +32,6 @@ export const RECIPES: readonly Recipe[] = RECIPE_DATA;
 const byId = new Map(RECIPES.map(recipe => [recipe.id, recipe]));
 export const recipeById = (id: string): Recipe | undefined => byId.get(id);
 export const categoryLabel = (key: RecipeCategory): string => RECIPE_CATEGORIES.find(c => c.key === key)?.label ?? '';
-export const difficultyLabel = (stars: number | null): string => (stars ? `难度 ${'★'.repeat(stars)}` : '');
 
 /** 名称搜索（不区分大小写、忽略空白）+ 类别筛选；保持目录原有顺序。 */
 export function filterRecipes(query: string, category: RecipeCategory | null, recipes: readonly Recipe[] = RECIPES): Recipe[] {

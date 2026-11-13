@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { act, render, screen, waitFor } from '@testing-library/react-native';
+import { act, render, waitFor } from '@testing-library/react-native';
 import App from '../../App.tsx';
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
 import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';

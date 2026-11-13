@@ -99,6 +99,8 @@ export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey }: {
       getItemLayout={(_, index) => ({ length: rowHeight, offset: rowHeight * index, index })}
       onScroll={event => saveScroll(event.nativeEvent.contentOffset.y)} scrollEventThrottle={64}
       ListEmptyComponent={<View style={s.empty}><Text style={s.emptyTitle}>没有找到相关食谱</Text><Text style={s.emptyBody}>换个菜名，或切换到其他类别看看。</Text></View>}
+      // 只保留视口上下各两屏的卡片：321 道菜，默认 21 屏会把大部分封面都留在内存里。
+      windowSize={5}
       renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`${item.name}，${categoryLabel(item.category)}`} accessibilityHint="打开完整做法"
         onPress={() => onOpenRecipe(item.id)} style={({ pressed }) => [s.card, { width: cardWidth, height: rowHeight - GAP }, pressed && s.pressed]}>
         <View style={{ width: cardWidth, height: cardWidth, alignItems: 'center', justifyContent: 'center', paddingTop: cardWidth * 0.04 }}>

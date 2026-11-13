@@ -85,6 +85,7 @@ export async function askRecipeAssistant(deps: AppDeps, history: readonly Recipe
       const totalTokens = res.usage?.totalTokens ?? null;
       // 被截断的内容不采用。
       const answer = res.finishReason === 'length' ? null : parseRecommendation(res.content, questions);
+      // outcome 记请求本身（服务端已正常响应、已计费）；内容没通过本地校验时 error_class 记 response_parse，两列各管一件事。
       await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', { errorClass: answer ? null : 'response_parse', httpStatus: res.httpStatus, totalTokens });
       logger.info('recipe.response', { requestId: id, httpStatus: res.httpStatus, totalTokens, picks: answer?.picks.length ?? null });
       return answer ? { kind: 'ok', answer } : { kind: 'failed', errorClass: 'response_parse', delivery: 'sent', keyPaused: false };
