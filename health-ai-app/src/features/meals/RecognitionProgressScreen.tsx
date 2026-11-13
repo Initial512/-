@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { ThinkingWave } from '../../ui/oura/premium/Motion.tsx';
+import { ThinkingWave } from '../../ui/qingshi/premium/Motion.tsx';
 
 export function RecognitionProgressScreen({ title, photoUri, photoLabel, status, detail, busy, error, returnLabel, onReturn, onBack = onReturn, children }: {
   title: string; photoUri: string | null; photoLabel: string;

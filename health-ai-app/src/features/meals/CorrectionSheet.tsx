@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { colors as orea } from '../../ui/oura/index.tsx';
+import { colors as qingshi } from '../../ui/qingshi/index.tsx';
 import { PillButton } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
@@ -47,7 +47,7 @@ export function CorrectionSheet({ visible, busy, running, initialDescription, fo
             touched.current = true; setDescription(food.display_name);
             if (focusTimer.current) clearTimeout(focusTimer.current);
             focusTimer.current = setTimeout(() => { focusTimer.current = null; input.current?.focus(); }, reduceMotion ? 0 : 120);
-          }} style={({ pressed }) => [s.foodChip, { backgroundColor: pressed ? orea.surfaceRaised : '#FFFFFF', borderColor: orea.control }]}>
+          }} style={({ pressed }) => [s.foodChip, { backgroundColor: pressed ? qingshi.surfaceRaised : '#FFFFFF', borderColor: qingshi.control }]}>
           <Text style={{ color: colors.ink, fontSize: 14 }}>{displayFoodName(food.display_name)}</Text>
         </Pressable>)}
       </View>

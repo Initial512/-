@@ -1,23 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import type { DashboardData } from '../../domain/dashboard/dashboard.ts';
 import { addDays, formatDayLabel } from '../../domain/time/display.ts';
-import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { ConfirmDialog, EmptyState, PageScaffold, PillButton } from '../../ui/moonlight/Page.tsx';
 import { useOptionalBackInterceptor } from '../../ui/navigation/BackContext.tsx';
-import { MealPhotoPlaceholder } from '../../ui/oura/MealPhotoPlaceholder.tsx';
-import { MealThumbnail } from '../../ui/oura/MealThumbnail.tsx';
+import { MealPhotoPlaceholder } from '../../ui/qingshi/MealPhotoPlaceholder.tsx';
+import { MealThumbnail } from '../../ui/qingshi/MealThumbnail.tsx';
 import { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
 import { DietSummary } from './DietSummary.tsx';
 import { insightTitle } from '../ai/insightPresentation.ts';
-import { colors as orea, Card, shadow } from '../../ui/oura/index.tsx';
+import { colors as qingshi, Card, shadow } from '../../ui/qingshi/index.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { DatePickerSheet } from './DatePickerSheet.tsx';
 import { buildRecordRows, pendingRows } from './recordsModel.ts';
 import { periodOf } from '../../domain/meals/period.ts';
-import { ContentFade, ImageShimmer, MealListSkeleton, SegmentedControl } from '../../ui/oura/premium/index.ts';
+import { ContentFade, ImageShimmer, MealListSkeleton, SegmentedControl } from '../../ui/qingshi/premium/index.ts';
 
 /**
  * R1 饮食记录整页 + R2 选日期（W1-06）。按统计日列出；以后的日期不能点；相册补记在这里。
@@ -90,8 +89,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
     </View>
   </View> : undefined;
   return <PageScaffold title="饮食" rootTitle hideBack onBack={onBack} footer={footer} compactFooter
-    right={<SurfaceIconButton icon="calendar" label="选择日期" opensOverlay onPress={() => setPicker(true)} />}>
-    <DateSwitcher date={date} today={today} onSelectDate={onSelectDate} disabled={!!selection} />
+    right={<DateSwitcher date={date} today={today} onSelectDate={onSelectDate} disabled={!!selection} onOpenPicker={() => setPicker(true)} />}>
     {!initialLoading && !error && data ? <ContentFade><DietSummary data={data} hour={date === today ? new Date().getHours() : null} /></ContentFade> : null}
     <View style={s.chips}>
       <SegmentedControl style={s.segments} value={filter} onChange={setFilter}
@@ -113,7 +111,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
         const kcal = meals.reduce((sum, m) => sum + (m?.nutrition?.kcal ?? 0), 0);
         return <Card key={period} style={s.group}>
           <View style={s.dayHeader}><Text style={s.period}>{period}</Text>{/* 只有一条且已估算时，小计和这一行的热量是同一个数，不重复写。 */}
-            {complete && group.length === 1 ? null : <View style={s.periodKcalRow}><Icon name="flame" color={orea.calorie} size={14} /><Text style={[note, s.periodKcal]}>{complete ? `${Math.round(kcal)} kcal` : meals.some(m => !!m?.nutrition) ? `已知 ${Math.round(kcal)} kcal · ${meals.filter(m => !m?.nutrition).length} 条未计入` : '— kcal'}</Text></View>}</View>
+            {complete && group.length === 1 ? null : <View style={s.periodKcalRow}><Icon name="flame" color={qingshi.calorie} size={14} /><Text style={[note, s.periodKcal]}>{complete ? `${Math.round(kcal)} kcal` : meals.some(m => !!m?.nutrition) ? `已知 ${Math.round(kcal)} kcal · ${meals.filter(m => !m?.nutrition).length} 条未计入` : '— kcal'}</Text></View>}</View>
           {group.map((r,i) => { const meal = meals[i]; const calories = meal?.nutrition ? `${Math.round(meal.nutrition.kcal)} kcal` : '—';
             const checked = !!selection?.has(r.id);
             return <Pressable key={r.id} accessibilityRole={selection ? 'checkbox' : 'button'} accessibilityState={selection ? { checked } : undefined}
@@ -147,11 +145,12 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
 }
 
 /**
- * 饮食页日期行：左右按钮各换一天，也可以在这一行上左右滑。往左滑看后一天，不能滑过今天。
- * 多选时锁住，避免换日期把选择清掉。
+ * 饮食页顶栏右侧的日期胶囊：左右箭头各换一天，也可以在胶囊上左右滑（往左滑看后一天，不能滑过今天）；点中间的日期打开日历。
+ * 多选时锁住换日期，避免把选择清掉。
  */
-function DateSwitcher({ date, today, onSelectDate, disabled }: { date: string; today: string; onSelectDate: (date: string) => void; disabled: boolean }) {
-  const { colors, reduceMotion } = useMoonlight();
+function DateSwitcher({ date, today, onSelectDate, disabled, onOpenPicker }: { date: string; today: string; onSelectDate: (date: string) => void; disabled: boolean; onOpenPicker: () => void }) {
+  const { colors, reduceMotion, rememberFocus } = useMoonlight();
+  const opener = useRef<ComponentRef<typeof View> | null>(null);
   const [slide] = useState(() => new Animated.Value(0));
   const canNext = !!date && !!today && date < today;
   const pan = useMemo(() => {
@@ -172,13 +171,23 @@ function DateSwitcher({ date, today, onSelectDate, disabled }: { date: string; t
     }) };
   }, [date, today, disabled, onSelectDate, reduceMotion, slide]);
   return <View {...pan.responder.panHandlers} style={s.dateRow}>
-    <SurfaceIconButton compact icon="chevronBack" label="前一天" disabled={!date || disabled} onPress={() => pan.go(-1)} />
-    <Animated.Text accessibilityLiveRegion="polite" style={{ flex: 1, textAlign: 'center', color: colors.ink, fontSize: 16, lineHeight: 24, fontWeight: '700',
-      opacity: slide.interpolate({ inputRange: [-28, 0, 28], outputRange: [0.2, 1, 0.2] }), transform: [{ translateX: slide }] }}>
-      {date ? formatDayLabel(date) : '正在读取统计日'}
-    </Animated.Text>
-    <SurfaceIconButton compact icon="chevron" label="后一天" disabled={!canNext || disabled} onPress={() => pan.go(1)} />
+    <DateArrow icon="chevronBack" label="前一天" disabled={!date || disabled} onPress={() => pan.go(-1)} />
+    <Pressable ref={opener} accessibilityRole="button" accessibilityLabel="选择日期" accessibilityValue={date ? { text: formatDayLabel(date) } : undefined}
+      onPress={() => { rememberFocus(opener); onOpenPicker(); }} style={({ pressed }) => [s.dateLabel, pressed && { opacity: 0.6 }]}>
+      <Animated.Text accessibilityLiveRegion="polite" numberOfLines={1} style={{ textAlign: 'center', color: colors.ink, fontSize: 15, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'],
+        opacity: slide.interpolate({ inputRange: [-28, 0, 28], outputRange: [0.2, 1, 0.2] }), transform: [{ translateX: slide }] }}>
+        {date ? formatDayLabel(date) : '正在读取统计日'}
+      </Animated.Text>
+    </Pressable>
+    <DateArrow icon="chevron" label="后一天" disabled={!canNext || disabled} onPress={() => pan.go(1)} />
   </View>;
+}
+
+function DateArrow({ icon, label, disabled, onPress }: { icon: 'chevron' | 'chevronBack'; label: string; disabled: boolean; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} hitSlop={4}
+    style={({ pressed }) => [s.dateArrow, pressed && { opacity: 0.5 }]}>
+    <Icon name={icon} size={18} color={disabled ? qingshi.disabled : qingshi.text} />
+  </Pressable>;
 }
 
 /** 固定展示顺序；与 periodOf 的返回值一一对应。 */
@@ -188,21 +197,24 @@ const PERIODS = ['早餐', '午餐', '晚餐', '加餐'] as const;
 const s = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   segments: { flexGrow: 1, flexBasis: 176, maxWidth: 280 },
-  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  // 日期胶囊：一块白底（控件描边、不带阴影），两端是箭头，中间是日期。
+  dateRow: { flexDirection: 'row', alignItems: 'center', height: 40, borderRadius: 20, backgroundColor: qingshi.surface, borderWidth: 1, borderColor: qingshi.control },
+  dateArrow: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  dateLabel: { minWidth: 104, height: 38, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center' },
   // 「从相册补记」与分段控件同高（44），白底 + 控件描边。
-  pill: { minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: orea.control, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  pillText: { color: orea.text, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  pill: { minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: qingshi.control, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pillText: { color: qingshi.text, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   // 餐次卡：上下留白收紧，行自己带 12 的内边距；餐次名是卡内小标题。
   group: { paddingTop: 16, paddingBottom: 4, paddingHorizontal: 16 },
-  period: { color: orea.muted, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  period: { color: qingshi.muted, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   dayHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  rowKcalUnit: { color: orea.muted, fontSize: 12, fontWeight: '500' },
+  rowKcalUnit: { color: qingshi.muted, fontSize: 12, fontWeight: '500' },
   // 热量字用墨色（橙字只有 2.7:1），橙色只留在火焰图标上，和首页营养卡同一做法。
   periodKcalRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
-  periodKcal: { color: orea.text, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  periodKcal: { color: qingshi.text, fontWeight: '600', fontVariant: ['tabular-nums'] },
   rowKcal: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
   // 多选底栏：一条浮起的白色胶囊，和营养卡同边线同阴影。
-  selectBar: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 6, paddingLeft: 18, borderRadius: 28, backgroundColor: orea.surface, borderWidth: 1, borderColor: orea.cardEdge, boxShadow: shadow },
+  selectBar: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 6, paddingLeft: 18, borderRadius: 28, backgroundColor: qingshi.surface, borderWidth: 1, borderColor: qingshi.cardEdge, boxShadow: shadow },
   selectCount: { flex: 1, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
   selectAction: { minWidth: 88, minHeight: 44, paddingHorizontal: 16, paddingVertical: 8 },
   check: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },

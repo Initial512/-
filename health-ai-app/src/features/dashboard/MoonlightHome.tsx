@@ -5,8 +5,8 @@ import { formatMealTitle } from '../../utils/foodDisplay.ts';
 import { progress } from '../../domain/dashboard/dashboard.ts';
 import { addDays, formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
 import type { PlanningState } from '../../application/healthPlanning.ts';
-import { Card, FadeIn, SectionHeader, colors, radius, tabBarHeight, rootTitleStyle } from '../../ui/oura/index.tsx';
-import { BackgroundWash, EnergyBar, MealBar, NumberText } from '../../ui/oura/Texture.tsx';
+import { Card, FadeIn, SectionHeader, colors, radius, tabBarHeight, rootTitleStyle } from '../../ui/qingshi/index.tsx';
+import { BackgroundWash, EnergyBar, MealBar, NumberText } from '../../ui/qingshi/Texture.tsx';
 import { MoonlightScene } from '../../ui/moonlight/Surface.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
@@ -15,10 +15,10 @@ import type { DashboardState } from './dashboardState.ts';
 
 import { calorieOverCopy, mealCalories, nutrientBalance } from '../records/dietPresentation.ts';
 
-import { MealPhotoPlaceholder } from '../../ui/oura/MealPhotoPlaceholder.tsx';
-import { MealThumbnail } from '../../ui/oura/MealThumbnail.tsx';
+import { MealPhotoPlaceholder } from '../../ui/qingshi/MealPhotoPlaceholder.tsx';
+import { MealThumbnail } from '../../ui/qingshi/MealThumbnail.tsx';
 import { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
-import { ContentFade, ImageShimmer, MealListSkeleton, Skeleton, useDelayedFlag } from '../../ui/oura/premium/index.ts';
+import { ContentFade, ImageShimmer, MealListSkeleton, Skeleton, useDelayedFlag } from '../../ui/qingshi/premium/index.ts';
 
 const ink = colors.text;
 const muted = colors.muted;
@@ -42,11 +42,13 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
   const showSkeleton = useDelayedFlag(state.kind === 'loading');
   return <MoonlightScene><View style={s.root}><BackgroundWash />
     <View style={{ flex: 1 }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.page, { paddingTop: inset.top + 24, paddingBottom: inset.bottom + tabBarHeight + 24 }]} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.page, { paddingTop: inset.top + 8, paddingBottom: inset.bottom + tabBarHeight + 24 }]} keyboardShouldPersistTaps="handled">
         <FadeIn>
           <View style={s.header}>
             <View style={s.titleGroup}>
-              <Text accessibilityRole="header" style={[s.title, homeDate !== today && s.dateTitle]}>{homeDate === today ? '今天' : formatDayLabel(homeDate)}</Text>
+              <Text accessibilityRole="header" style={s.title}>{homeDate === today ? '今天' : formatDayLabel(homeDate)}</Text>
+              {/* 今天：页名后面跟一句浅色的日期，标题不再是孤零零两个字。 */}
+              {homeDate === today && today ? <Text style={s.titleDate}>{formatDayLabel(today)}</Text> : null}
               {homeDate !== today ? <Pressable accessibilityRole="button" onPress={() => onSelectDate(today)} style={s.dateAction}>
                 {({ pressed }) => <View style={[s.chip, pressed && s.chipPressed]}><Text style={[s.chipText, { color: colors.action }]}>回到今天</Text></View>}
               </Pressable> : null}
@@ -195,14 +197,14 @@ function WeekStrip({ homeDate, today, recordDates, onSelectDate }: {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background }, page: { paddingHorizontal: 20, alignSelf: 'center', width: '100%', maxWidth: 600 }, flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, title: rootTitleStyle,
-  titleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  dateTitle: { fontSize: 26, lineHeight: 34, letterSpacing: -0.4 },
+  titleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
+  titleDate: { color: muted, fontSize: 14, lineHeight: 20, fontWeight: '500' },
   // 顶栏的「日历」「回到今天」：同一种白色小胶囊（白底 + 控件描边，与次按钮同一种控件语言），外层保证 44 触控。
   dateAction: { minHeight: 44, justifyContent: 'center' },
   chip: { height: 34, paddingHorizontal: 14, borderRadius: 17, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.control },
   chipPressed: { backgroundColor: colors.surfaceRaised }, chipText: { color: ink, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   // 周条：七格同宽，选中只换底不换尺寸；选中格是营养卡的白底 + 卡片边 + 卡片圆角，小格子不套卡片阴影。
-  week: { flexDirection: 'row', justifyContent: 'space-between' }, weekScroller: { marginTop: 20, marginBottom: 20, flexGrow: 0 },
+  week: { flexDirection: 'row', justifyContent: 'space-between' }, weekScroller: { marginTop: 8, marginBottom: 16, flexGrow: 0 },
   day: { width: 44, minHeight: 64, justifyContent: 'center', alignItems: 'center', gap: 4, borderRadius: radius.card, borderWidth: 1, borderColor: 'transparent' },
   selectedDay: { backgroundColor: '#FFFFFF', borderColor: colors.control },
   dayNumber: { color: muted, fontSize: 18, lineHeight: 24, fontWeight: '800', fontVariant: ['tabular-nums'] }, dayNumberFont: { fontFamily: 'Nunito_800ExtraBold' }, dayLabel: { color: muted, fontSize: 12, lineHeight: 16, fontWeight: '500' },

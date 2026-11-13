@@ -4,11 +4,11 @@ import type { AppDeps } from '../../application/deps.ts';
 import { confirmKeySetup, keyFailureText, prepareKeySetup, prepareRetest, readKeyStatus, resolveAuthorizedQueueResume, retestSavedKey, type KeyStatusKind, type ResumableAuthorizedJobs } from '../../application/keySetup.ts';
 import { deleteApiKey, scanForKeyLeak } from '../../application/keyAndMaintenance.ts';
 import type { ErrorClass } from '../../domain/jobs/jobPolicy.ts';
-import { AnimatedCheck } from '../../ui/oura/premium/index.ts';
+import { AnimatedCheck } from '../../ui/qingshi/premium/index.ts';
 import { Callout, ConfirmDialog, PageScaffold, Panel, PillButton, SectionTitle, SettingsRow, StatusTag, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { colors as orea } from '../../ui/oura/index.tsx';
+import { colors as qingshi } from '../../ui/qingshi/index.tsx';
 import { keyOutcomeNotice, shouldShowKeyStatusCallout } from './keyNotice.ts';
 
 type KeyState = Awaited<ReturnType<typeof readKeyStatus>>;
@@ -153,7 +153,7 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onChanged }:
       <TextInput value={input} onChangeText={setInput} placeholder="粘贴你的 API Key" placeholderTextColor={colors.muted}
         secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="off" importantForAutofill="no" textContentType="password"
         accessibilityLabel="DeepSeek API Key 输入框" editable={!busy} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-        style={[k.input, { borderColor: focused ? colors.focus : orea.control, color: colors.ink }]} />
+        style={[k.input, { borderColor: focused ? colors.focus : qingshi.control, color: colors.ink }]} />
       {pending ? <Text style={[t.note, { color: colors.warning }]}>有 {pending} 张照片待识别。测试 Key 不会授权这些照片。</Text> : null}
       <PillButton variant="primary" label="测试并保存" disabled={!input.trim()} busy={busy} onPress={() => { void askTest(); }} />
       {replacing ? <PillButton variant="text" label="取消替换" disabled={busy} onPress={() => { setReplacing(false); setInput(''); }} /> : null}
@@ -196,10 +196,10 @@ export function AiKeyScreen({ deps, failedCount, onBack, onPrivacy, onChanged }:
 
 const k = StyleSheet.create({
   flex: { flex: 1 },
-  status: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: orea.border },
-  badge: { width: 40, height: 40, borderRadius: 20, backgroundColor: orea.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
-  masked: { color: orea.text, fontSize: 16, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'], letterSpacing: 0.3 },
-  meta: { color: orea.muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
+  status: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: qingshi.border },
+  badge: { width: 40, height: 40, borderRadius: 20, backgroundColor: qingshi.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  masked: { color: qingshi.text, fontSize: 16, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'], letterSpacing: 0.3 },
+  meta: { color: qingshi.muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
   // 输入框白底 + 控件描边，聚焦时换成焦点色；不再是浅蓝底（看起来像不可编辑）。
   input: { minHeight: 52, borderRadius: 14, borderWidth: 1.5, backgroundColor: '#FFFFFF', paddingHorizontal: 16, fontSize: 16 },
 });

@@ -4,11 +4,11 @@ import { Nunito_600SemiBold } from '@expo-google-fonts/nunito/600SemiBold';
 import { Nunito_800ExtraBold } from '@expo-google-fonts/nunito/800ExtraBold';
 import { AccessibilityInfo, View } from 'react-native';
 
-const oreaPalette = { background: '#F6F9FC', surface: '#FFFFFF', tint: '#F0F5FA', edge: '#FFFFFF',
+const qingshiPalette = { background: '#F6F9FC', surface: '#FFFFFF', tint: '#F0F5FA', edge: '#FFFFFF',
   ink: '#17243B', muted: '#5F6B7E', outline: '#788598', pressed: '#E8F1FA', focus: '#245FAF',
   error: '#B83D45', rule: '#EAF0F5', warning: '#925A16' };
 
-type Theme = { colors: typeof oreaPalette; numberFontLoaded: boolean; reduceMotion: boolean;
+type Theme = { colors: typeof qingshiPalette; numberFontLoaded: boolean; reduceMotion: boolean;
   rememberFocus: (ref: RefObject<ComponentRef<typeof View> | null>) => void; restoreFocus: () => void };
 const Context = createContext<Theme | null>(null);
 
@@ -24,7 +24,7 @@ export function MoonlightProvider({ children }: { children: ReactNode }) {
     const motion = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
     return () => { active = false; motion.remove(); };
   }, []);
-  return <Context.Provider value={{ colors: oreaPalette, numberFontLoaded, reduceMotion, rememberFocus, restoreFocus }}>
+  return <Context.Provider value={{ colors: qingshiPalette, numberFontLoaded, reduceMotion, rememberFocus, restoreFocus }}>
     {children}
   </Context.Provider>;
 }

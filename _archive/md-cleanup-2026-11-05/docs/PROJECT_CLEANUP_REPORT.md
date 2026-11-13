@@ -6,11 +6,11 @@
 
 完成全仓文件元数据盘点、引用辅助分析、A/B/C/D分类、README重写、唯一进度更新、设计/技术入口纠偏和审计内容精简。**仅删除1个已跟踪的无效空锁文件（90字节）**。没有批量删除APK、日志、截图、快照或缓存来制造空间收益。
 
-当前代码版本0.2.3/8，Expo SDK58/RN0.88.1、SQLite迁移v5、Orea UI与本地EAS构建已经复核。当前verify **371/371 PASS、0 skipped**；用户曾反馈0.2.3汇总“验收通过”，不扩展为所有后续UI和所有机型通过。
+当前代码版本0.2.3/8，Expo SDK58/RN0.88.1、SQLite迁移v5、Qingshi UI与本地EAS构建已经复核。当前verify **371/371 PASS、0 skipped**；用户曾反馈0.2.3汇总“验收通过”，不扩展为所有后续UI和所有机型通过。
 
 本轮无业务/Schema/费用授权/UI/依赖修改，无APK构建、设备操作、真实AI请求或远程推送。
 
-**Git阻断仍存在：** 分支ui/orea-redesign，起始HEAD `70459f28d2bf318a9b1d7dd07e56960682c84698`。所谓“Splash已经建立基线”的前置条件与现场不一致：三项UI改动仍未提交。当前会话明确将.git设为只读，没有写索引、修改权限或创建提交。独立可回退提交仍需用户在正常终端完成，命令见第9节；不声称这个门禁已完成。
+**Git阻断仍存在：** 分支ui/qingshi-redesign，起始HEAD `70459f28d2bf318a9b1d7dd07e56960682c84698`。所谓“Splash已经建立基线”的前置条件与现场不一致：三项UI改动仍未提交。当前会话明确将.git设为只读，没有写索引、修改权限或创建提交。独立可回退提交仍需用户在正常终端完成，命令见第9节；不声称这个门禁已完成。
 
 ## 2. 全仓清单与计量口径
 
@@ -65,10 +65,10 @@ PROJECT_PROGRESS和设计入口原文折叠保留，特别是历史进度可能�
 
 | 组 | 单件字节 | 实际路径 | 决定 |
 |---|---:|---|---|
-| 1 | 153,297 | `health-ai-app/docs/design/orea-redesign/v6/screenshots/02-diet.png`<br>`health-ai-app/docs/design/orea-redesign/v5/screenshots/02-diet.png` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
-| 2 | 136,210 | `health-ai-app/docs/design/orea-redesign/v8/screenshots/04b-settings-flag-off.png`<br>`health-ai-app/docs/design/orea-redesign/v7/screenshots/04-settings.png` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
-| 3 | 111,576 | `health-ai-app/docs/design/orea-redesign/v9/screenshots/08-onboarding-00-welcome.png`<br>`health-ai-app/docs/design/orea-redesign/v8.1/screenshots/08-onboarding-00-welcome.png` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
-| 4 | 51,274 | `health-ai-app/docs/design/orea-redesign/v4/screenshots/05-exercise.png`<br>`health-ai-app/docs/design/orea-redesign/v3/screenshots/05-exercise.png` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 1 | 153,297 | `health-ai-app/docs/design/qingshi-redesign/v6/screenshots/02-diet.png`<br>`health-ai-app/docs/design/qingshi-redesign/v5/screenshots/02-diet.png` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 2 | 136,210 | `health-ai-app/docs/design/qingshi-redesign/v8/screenshots/04b-settings-flag-off.png`<br>`health-ai-app/docs/design/qingshi-redesign/v7/screenshots/04-settings.png` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 3 | 111,576 | `health-ai-app/docs/design/qingshi-redesign/v9/screenshots/08-onboarding-00-welcome.png`<br>`health-ai-app/docs/design/qingshi-redesign/v8.1/screenshots/08-onboarding-00-welcome.png` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
+| 4 | 51,274 | `health-ai-app/docs/design/qingshi-redesign/v4/screenshots/05-exercise.png`<br>`health-ai-app/docs/design/qingshi-redesign/v3/screenshots/05-exercise.png` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
 | 5 | 78 | `health-ai-app/docs/releases/local023/expo-doctor.log`<br>`health-ai-app/docs/releases/splash-cream-023/expo-doctor.log`<br>`health-ai-app/docs/evidence/m0-mac-expo-doctor.log`<br>`health-ai-app/docs/evidence/m1-2-expo-doctor.log`<br>`health-ai-app/docs/evidence/m1-1-expo-doctor.log` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
 | 6 | 28 | `health-ai-app/docs/releases/local023/expo-check.log`<br>`health-ai-app/docs/releases/splash-cream-023/expo-check.log`<br>`health-ai-app/docs/evidence/m1-2-expo-install-check.log` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
 | 7 | 8,202 | `health-ai-app/docs/releases/local023/audit-production.json`<br>`health-ai-app/docs/releases/splash-cream-023/audit-production.json` | 保留；引用/上下文见CSV，不以重复哈希直接删证据 |
@@ -113,7 +113,7 @@ PROJECT_PROGRESS和设计入口原文折叠保留，特别是历史进度可能�
 
 | 原冲突 | 当前处理 |
 |---|---|
-| README把月白/31屏冻结当当前产品 | 当前Orea；31屏及旧prototype是历史/规划，不等于已完成 |
+| README把月白/31屏冻结当当前产品 | 当前Qingshi；31屏及旧prototype是历史/规划，不等于已完成 |
 | README主推云构建、称不用本地SDK | 主推已证实的EAS --local，解释远程签名/认证与本机编译区别 |
 | 进度把0.1.3当最近验收、0.2.0待构建 | 当前0.2.3/8；记录本地Release及用户汇总反馈，后续快照单列 |
 | 以历史323等测试数代替当前执行 | 当前371，历史303/313/323仅在里程碑或原报告时点出现 |
@@ -151,7 +151,7 @@ README的核心功能、架构、目录、环境、运行、测试、安全、�
 (
 set -e
 cd '/Users/initial512/Desktop/AI健康APP'
-test "$(git branch --show-current)" = 'ui/orea-redesign'
+test "$(git branch --show-current)" = 'ui/qingshi-redesign'
 git diff --cached --quiet
 git add -- \
   README.md \

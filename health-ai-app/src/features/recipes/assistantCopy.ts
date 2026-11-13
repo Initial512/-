@@ -5,8 +5,6 @@
 import { keyFailureText } from '../../application/keySetup.ts';
 import type { RecipeAskResult } from '../../application/recipeAssistant.ts';
 
-/** 面板空状态的示例问法：点一下填入输入框，仍需用户自己点发送。 */
-export const RECIPE_SUGGESTIONS: readonly string[] = ['冰箱里有鸡蛋和番茄', '15 分钟能做好的快手菜', '清淡不辣的汤', '适合带饭的主食'];
 export const RECIPE_NO_KEY_TEXT = '还没有配置 DeepSeek Key，暂时不能使用 AI 推荐。搜索和浏览食谱不受影响。';
 
 export interface AssistantNotice { text: string; action?: 'aiKey' }

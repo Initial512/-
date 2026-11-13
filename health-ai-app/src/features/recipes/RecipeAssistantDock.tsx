@@ -1,0 +1,206 @@
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, Easing, Image, Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { recipeById } from '../../domain/recipes/catalog.ts';
+import { MAX_QUESTION_CHARS } from '../../domain/recipes/recommendation.ts';
+import { AiOrb, aiOrbShadow } from '../../ui/moonlight/AiOrb.tsx';
+import { Icon } from '../../ui/moonlight/Icon.tsx';
+import { Callout, PillButton } from '../../ui/moonlight/Page.tsx';
+import { shouldDismissSheet } from '../../ui/moonlight/Sheet.tsx';
+import { useMoonlight } from '../../ui/moonlight/theme.tsx';
+import { useOptionalBackInterceptor } from '../../ui/navigation/BackContext.tsx';
+import { FadeIn, colors, radius } from '../../ui/qingshi/index.tsx';
+import { ThinkingWave } from '../../ui/qingshi/premium/Motion.tsx';
+import { RECIPE_NO_KEY_TEXT } from './assistantCopy.ts';
+import { RECIPE_COVERS } from './recipeCovers.generated.ts';
+import type { RecipeSession } from './useRecipeSession.ts';
+
+/** 收起时是一颗 56 的光球；展开后同一个胶囊横向拉满，光球缩到 40 留在最左边。 */
+export const ASSISTANT_BAR = 56;
+export const ASSISTANT_MARGIN = 16;
+const ORB_INSIDE = 40;
+
+/** 回答逐字出现；animate=false（如从详情返回后重建）时直接显示全文。全文显示完才出现 children（推荐卡）。 */
+function StreamedReply({ text, animate, children }: { text: string; animate: boolean; children: ReactNode }) {
+  const { reduceMotion } = useMoonlight();
+  const [count, setCount] = useState(animate && !reduceMotion ? 0 : text.length);
+  useEffect(() => {
+    if (count >= text.length) return;
+    const timer = setTimeout(() => setCount(n => Math.min(text.length, n + 2)), 30);
+    return () => clearTimeout(timer);
+  }, [count, text.length]);
+  const done = count >= text.length;
+  return <><Text accessibilityLabel={text} style={s.reply}>{text.slice(0, count)}</Text>{done ? animate ? <FadeIn>{children}</FadeIn> : children : null}</>;
+}
+
+/**
+ * 食谱页底部的 AI 入口：一颗居中的光球，点一下横向展开成输入框（光球留在左端），不带标题和示例问法。
+ * 发出第一条后对话区从输入框上方长出来，和输入框是同一张卡；顶上的把手和输入栏都能往下拖，拖过阈值就滑下去关闭。
+ * 点卡片以外：键盘开着先收键盘，否则关闭。对话状态在 useRecipeSession 里：进详情再返回会恢复，关闭即清除。
+ */
+export function RecipeAssistantDock({ session, hasKey, onOpenRecipe, onOpenKey }: {
+  session: RecipeSession; hasKey: boolean; onOpenRecipe: (id: string) => void; onOpenKey: () => void;
+}) {
+  const { panelOpen, messages, sending, send, openPanel, closePanel } = session;
+  const inset = useSafeAreaInsets();
+  const { reduceMotion } = useMoonlight();
+  const { width } = useWindowDimensions();
+  const input = useRef<ComponentRef<typeof TextInput> | null>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const [draft, setDraft] = useState('');
+  const [focused, setFocused] = useState(false);
+  // 宽度是布局属性，只能走 JS 驱动；拖动和淡出放在外面一层，走原生驱动。
+  const [expand] = useState(() => new Animated.Value(panelOpen ? 1 : 0));
+  const [drag] = useState(() => new Animated.Value(0));
+  const [fade] = useState(() => new Animated.Value(1));
+  // 页面重建前就有的消息不再逐字播放。
+  const [seen] = useState(() => messages[messages.length - 1]?.key ?? 0);
+  const hasChat = panelOpen && (!hasKey || messages.length > 0 || sending);
+  const canSend = hasKey && !sending && draft.trim().length > 0;
+  const submit = () => { if (!canSend) return; void send(draft); setDraft(''); };
+
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) { mounted.current = true; return; }
+    const toValue = panelOpen ? 1 : 0;
+    if (reduceMotion) { expand.setValue(toValue); return; }
+    const animation = Animated.timing(expand, { toValue, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    animation.start();
+    return () => animation.stop();
+  }, [panelOpen, reduceMotion, expand]);
+
+  /** 整张卡滑下去并淡出，结束后清掉对话，光球在原位淡入。 */
+  const slideAway = () => {
+    Keyboard.dismiss();
+    const finish = () => {
+      setDraft('');
+      closePanel();
+      expand.setValue(0);
+      drag.setValue(0);
+      if (reduceMotion) { fade.setValue(1); return; }
+      Animated.timing(fade, { toValue: 1, duration: 160, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    };
+    if (reduceMotion) { finish(); return; }
+    Animated.parallel([
+      Animated.timing(drag, { toValue: 240, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(fade, { toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+    ]).start(finish);
+  };
+  const dismiss = () => {
+    if (focused) { input.current?.blur(); Keyboard.dismiss(); return; }
+    if (hasChat) { slideAway(); return; }
+    // 只有输入框时原路收回成光球。
+    setDraft('');
+    closePanel();
+  };
+  useOptionalBackInterceptor(panelOpen, dismiss);
+
+  const pan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+    onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
+    onPanResponderRelease: (_, g) => {
+      if (shouldDismissSheet(g.dy, g.vy)) { slideAway(); return; }
+      if (reduceMotion) { drag.setValue(0); return; }
+      Animated.spring(drag, { toValue: 0, speed: 20, bounciness: 4, useNativeDriver: true }).start();
+    },
+    onPanResponderTerminate: () => drag.setValue(0),
+    // slideAway 只用到稳定的引用和 reduceMotion。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [drag, reduceMotion]);
+
+  const full = width - inset.left - inset.right - ASSISTANT_MARGIN * 2;
+  const keyButton = <PillButton label="去设置 AI 密钥" icon="key" onPress={onOpenKey} />;
+
+  return <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, s.dock, { paddingTop: inset.top + 12, paddingLeft: inset.left + ASSISTANT_MARGIN, paddingRight: inset.right + ASSISTANT_MARGIN }]}>
+    {panelOpen ? <Pressable accessibilityRole="button" accessibilityLabel="关闭 AI 输入框" onPress={dismiss} style={StyleSheet.absoluteFill} /> : null}
+    <Animated.View style={[s.lift, { opacity: fade, transform: [{ translateY: drag }] }]}>
+      <Animated.View style={[s.card, { width: expand.interpolate({ inputRange: [0, 1], outputRange: [ASSISTANT_BAR, full] }) }]}>
+        {hasChat ? <>
+          <View testID="recipe-assistant-handle" {...pan.panHandlers} style={s.handleStrip}><View style={s.handle} /></View>
+          <ScrollView ref={scroll} testID="recipe-assistant-chat" showsVerticalScrollIndicator={false} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled"
+            style={s.chat} contentContainerStyle={s.chatContent} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
+            {!hasKey ? <View style={s.block}><Callout tone="warn" icon="key" body={RECIPE_NO_KEY_TEXT} />{keyButton}</View> : null}
+            {messages.map(message => {
+              const fresh = message.key > seen;
+              if (message.role === 'user') return <View key={message.key} style={s.userBubble}><Text style={s.userText}>{message.text}</Text></View>;
+              if (message.role === 'notice') return <View key={message.key} style={s.block}><Callout tone="warn" body={message.text} />{message.action === 'aiKey' ? keyButton : null}</View>;
+              return <View key={message.key} style={s.block}>
+                <StreamedReply text={message.reply} animate={fresh}>
+                  {message.picks.length ? <View style={s.picks}>{message.picks.map((pick, i) => {
+                    const recipe = recipeById(pick.id);
+                    if (!recipe) return null;
+                    return <Pressable key={pick.id} accessibilityRole="button" accessibilityLabel={`${recipe.name}，${pick.reason}`} accessibilityHint="打开完整做法"
+                      onPress={() => onOpenRecipe(recipe.id)} style={({ pressed }) => [s.pick, i > 0 && s.pickLine, pressed && s.pressed]}>
+                      <Image source={RECIPE_COVERS[recipe.id]} resizeMethod="resize" style={s.pickCover} accessible={false} />
+                      <View style={s.pickBody}><Text numberOfLines={1} style={s.pickName}>{recipe.name}</Text><Text style={s.pickReason}>{pick.reason}</Text></View>
+                      <Icon name="chevron" size={16} color={colors.disabled} />
+                    </Pressable>;
+                  })}</View> : null}
+                </StreamedReply>
+              </View>;
+            })}
+            {sending ? <View accessible accessibilityRole="progressbar" accessibilityLabel="正在等待 AI 回复" style={s.waiting}>
+              <ThinkingWave /><Text style={s.waitingText}>正在思考…</Text>
+            </View> : null}
+          </ScrollView>
+          <View style={s.rule} />
+        </> : null}
+        <View {...(panelOpen ? pan.panHandlers : null)} style={s.bar}>
+          <Pressable accessibilityRole="button" accessibilityLabel="AI 推荐食谱" accessibilityHint="展开输入框，用一句话描述需求" disabled={panelOpen} onPress={openPanel}
+            accessibilityElementsHidden={panelOpen} importantForAccessibility={panelOpen ? 'no-hide-descendants' : 'auto'} style={s.orb}>
+            {({ pressed }) => <Animated.View style={{ transform: [{ scale: expand.interpolate({ inputRange: [0, 1], outputRange: [1, ORB_INSIDE / ASSISTANT_BAR] }) }] }}>
+              <AiOrb size={ASSISTANT_BAR} shadow={false} blink={!panelOpen} pressed={pressed} />
+            </Animated.View>}
+          </Pressable>
+          {panelOpen ? <Animated.View style={[s.field, { opacity: expand }]}>
+            <TextInput ref={input} testID="recipe-assistant-input" value={draft} onChangeText={setDraft} editable={hasKey} multiline maxLength={MAX_QUESTION_CHARS}
+              onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+              placeholder={hasKey ? '想吃什么？来问问我吧！' : '配置 AI 密钥后可用'} placeholderTextColor={colors.muted} accessibilityLabel="向 AI 描述你的需求"
+              underlineColorAndroid="transparent" selectionColor={colors.blue} textAlignVertical="center" style={s.input} />
+            <Pressable accessibilityRole="button" accessibilityLabel="发送" accessibilityState={{ disabled: !canSend, busy: sending }} hitSlop={6}
+              disabled={!canSend} onPress={submit} style={({ pressed }) => [s.send, pressed && s.pressed]}>
+              {canSend || sending ? <AiOrb size={36} shadow={false} solid>{sending ? <ActivityIndicator size="small" color={colors.surface} />
+                : <Icon name="arrowUp" size={18} strokeWidth={2.4} color={colors.surface} />}</AiOrb>
+                : <View style={s.sendOff}><Icon name="arrowUp" size={18} strokeWidth={2.4} color={colors.surface} /></View>}
+            </Pressable>
+          </Animated.View> : null}
+        </View>
+      </Animated.View>
+    </Animated.View>
+  </View>;
+}
+
+const s = StyleSheet.create({
+  dock: { justifyContent: 'flex-end', paddingBottom: ASSISTANT_MARGIN },
+  lift: { maxHeight: '100%', alignItems: 'center' },
+  // 光球、输入框、对话面板是同一张白卡：圆角固定 28，收起时正好是一个圆。
+  card: { flexShrink: 1, borderRadius: ASSISTANT_BAR / 2, borderWidth: 1, borderColor: colors.cardEdge, backgroundColor: colors.surface, overflow: 'hidden', boxShadow: aiOrbShadow },
+  handleStrip: { height: 24, alignItems: 'center', justifyContent: 'center' },
+  handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#D5DDE7' },
+  chat: { flexShrink: 1 },
+  chatContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16, gap: 20 },
+  rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.control },
+  // 输入栏：单行时总高 56，多行最多长到约 5 行；光球和发送钮贴底对齐。
+  bar: { flexDirection: 'row', alignItems: 'flex-end', minHeight: ASSISTANT_BAR },
+  orb: { width: ASSISTANT_BAR - 2, height: ASSISTANT_BAR - 2, alignItems: 'center', justifyContent: 'center' },
+  field: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', paddingVertical: 9, paddingRight: 9 },
+  input: { flex: 1, minHeight: 36, maxHeight: 112, paddingTop: 7, paddingBottom: 7, paddingHorizontal: 0, color: colors.text,
+    fontSize: 16, lineHeight: 22, includeFontPadding: false, outlineWidth: 0 },
+  send: { width: 36, height: 36, marginLeft: 8 },
+  sendOff: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.6 },
+  block: { gap: 12 },
+  userBubble: { alignSelf: 'flex-end', maxWidth: '84%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, borderBottomRightRadius: 6, backgroundColor: colors.text },
+  userText: { color: colors.surface, fontSize: 15, lineHeight: 22 },
+  reply: { color: colors.text, fontSize: 15, lineHeight: 24 },
+  // 推荐卡合成一张卡分行，和 App 里列表的写法一致。
+  picks: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.cardEdge, backgroundColor: colors.surface, overflow: 'hidden' },
+  pick: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingLeft: 8, paddingRight: 14 },
+  pickLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.control },
+  pickCover: { width: 56, height: 56 },
+  pickBody: { flex: 1, gap: 2 },
+  pickName: { color: colors.text, fontSize: 15, lineHeight: 22, fontWeight: '600' },
+  pickReason: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  waiting: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  waitingText: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+});

@@ -29,7 +29,7 @@
 
 ## 处理状态（P2 小项）
 
-范围：本轮只做 P2 小项。拆分 `MealResultScreen` / `mealRepository`、`claimNextJob` 改 options 对象、统一 moonlight / oura 色板另行立项。
+范围：本轮只做 P2 小项。拆分 `MealResultScreen` / `mealRepository`、`claimNextJob` 改 options 对象、统一 moonlight / qingshi 色板另行立项。
 
 | 项 | 状态 | 说明 |
 |---|---|---|
@@ -113,8 +113,8 @@
 - `operations` 只增不减（`useJobQueue.ts:51/55/75`），终态或离页时删 key。
 
 **死代码 / 冗余（约 400 行，可直接删）**
-- `ui/oura/premium/` 的 `MacroRings`、`TrendSparkline`、`StepProgress`、`EmptyState`（仅桶文件导出）及 `MealResultScreen.tsx:556` 的 `recognitionSteps`、`nutritionPlan.ts:5` 的 `PLAN_FOOTER`。
-- `theme.tsx` 的 `palettes` 与硬编码 `dark=false`；两个 `EmptyState`；moonlight / oura 两套色板同屏混用（后者作为设计统一议题单独立项）。
+- `ui/qingshi/premium/` 的 `MacroRings`、`TrendSparkline`、`StepProgress`、`EmptyState`（仅桶文件导出）及 `MealResultScreen.tsx:556` 的 `recognitionSteps`、`nutritionPlan.ts:5` 的 `PLAN_FOOTER`。
+- `theme.tsx` 的 `palettes` 与硬编码 `dark=false`；两个 `EmptyState`；moonlight / qingshi 两套色板同屏混用（后者作为设计统一议题单独立项）。
 - 测试专用死码仍挂生产对象：`mealAppend.ts` 的 `authorizeRetryJob/authorizeAppendJob/queueCorrection`，移到 `__tests__/helpers`。
 - 不可达分支 `mealStatus.ts:64` `needs_confirmation`（B 称受 CHECK 约束，**修前先核对 `migrations.ts:20`**）。
 - 注释与代码不一致：`mealRepository.ts:184-185` 三元两支相同，`|| row.user_description` 兜底永不生效。

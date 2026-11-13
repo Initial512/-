@@ -3,8 +3,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { MeRow } from '../../config/featureFlags.ts';
 import type { KeyStatusKind } from '../../application/keySetup.ts';
-import { BackgroundWash } from '../../ui/oura/Texture.tsx';
-import { Card, colors } from '../../ui/oura/index.tsx';
+import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
+import { Card, colors } from '../../ui/qingshi/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
 import { ConfirmDialog } from '../../ui/moonlight/Page.tsx';

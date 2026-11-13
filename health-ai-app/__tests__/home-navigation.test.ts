@@ -23,24 +23,24 @@ function createPhotoSourceController(publish: (visible: boolean) => void) {
 }
 
 test('五个底部入口连接首页、饮食、照片来源、食谱与我的，旧记录入口仍可达', () => {
-  const tabs = read('src/ui/oura/OreaTabs.tsx');
+  const tabs = read('src/ui/qingshi/QingshiTabs.tsx');
   for (const label of ['首页', '饮食', '记录一餐', '食谱', '我的']) assert.ok(tabs.includes(`label: '${label}'`));
   assert.match(tabs, /tab.key === 'camera' \? onPickSource\('camera'\) : onSelect\(tab.key\)/);
   assert.match(tabs, /accessibilityRole="button" accessibilityLabel=\{tab.label\}/);
   const rootTabs = read('src/app/overlays/RootTabs.tsx');
   const router = read('src/app/screens/AppRouter.tsx');
-  assert.match(rootTabs, /<OreaTabs active=/);
+  assert.match(rootTabs, /<QingshiTabs active=/);
   assert.match(router, /case 'recipes': screen = <RecipesScreen/);
   assert.match(router, /onRecords=\{\(\) => push\(\{ name: 'records'/);
   assert.match(rootTabs, /onSelect=\{\(tab\) => \{ const next: Route = tab === 'records'/);
 });
 
 test('实底底栏独立占位，保留手势安全区及足够触控尺寸', () => {
-  const tabs = read('src/ui/oura/OreaTabs.tsx');
+  const tabs = read('src/ui/qingshi/QingshiTabs.tsx');
   assert.match(tabs, /<Surface radius=\{0\}/);
-  assert.match(tabs, /paddingBottom: inset.bottom \+ 8/);
+  assert.match(tabs, /paddingBottom: Math\.max\(inset\.bottom, 6\)/);
   assert.match(tabs, /paddingLeft: inset.left \+ 8/);
-  assert.match(tabs, /minWidth: 44, minHeight: 52/);
+  assert.match(tabs, /minWidth: 44, minHeight: 48/);
   assert.doesNotMatch(/dock:\s*\{[^}]*\}/.exec(tabs)?.[0] ?? '', /position: 'absolute'/);
   // 选中项下面只有一块滑动的浅色块；按压不画涟漪或底色。
   assert.match(tabs, /tile: \{ position: 'absolute'[^}]*backgroundColor: colors\.selected/);
@@ -58,7 +58,7 @@ test('打开照片来源仅显示面板；取消、遮罩或返回关闭后不�
     c.cancel(); await c.flush((s) => { picks.push(s); });
     assert.deepEqual(visible,[true,false],action); assert.equal(picks.length,0);
   }
-  const home=read('src/ui/oura/OreaTabs.tsx');
+  const home=read('src/ui/qingshi/QingshiTabs.tsx');
   assert.doesNotMatch(home, /<Sheet|sourceOpen|sourceController/);
   const sheet=read('src/ui/moonlight/Sheet.tsx');
   assert.match(sheet,/onRequestClose=\{\(\) => \{ if \(!closeDisabled\) onClose\(\); \}\}/);
@@ -73,7 +73,7 @@ test('选择相机或相册先关闭面板；关闭提交后只分发一次，�
     await Promise.all([c.flush((s)=>{events.push(s);}),c.flush((s)=>{events.push(s);})]);
     assert.deepEqual(events,['visible:true','visible:false',source]);
   }
-  assert.match(read('src/ui/oura/OreaTabs.tsx'), /onPickSource\('camera'\)/);
+  assert.match(read('src/ui/qingshi/QingshiTabs.tsx'), /onPickSource\('camera'\)/);
 });
 
 function ports(granted = true, cancelled = false) {

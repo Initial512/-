@@ -1,0 +1,658 @@
+{
+ "url": "http://localhost:8089/?screen=home",
+ "at": "2026-11-02T10:21:08.898Z",
+ "allow": [
+  "heavy-shadow"
+ ],
+ "viewports": [
+  {
+   "width": 390,
+   "height": 844,
+   "load": "load",
+   "screens": 1,
+   "filled": [
+    0.54
+   ],
+   "motion": {
+    "elements": 0,
+    "css": 0,
+    "transitions": 0,
+    "scripted": 0,
+    "videos": 0,
+    "playingVideos": 0
+   },
+   "metrics": {
+    "viewport": {
+     "w": 390,
+     "h": 844
+    },
+    "page": {
+     "height": 844,
+     "screens": 1,
+     "words": 63,
+     "img": 0,
+     "video": 0,
+     "canvas": 0,
+     "svg": 19,
+     "sections": 0,
+     "horizontalOverflow": 0,
+     "overflowCulprits": [],
+     "uiFragments": 0,
+     "uiAbuse": false,
+     "realPictures": 0,
+     "videoCount": 0,
+     "uiPictures": 0,
+     "pictureSamples": [],
+     "blendText": 0,
+     "sideScrollers": 0,
+     "brokenImages": [],
+     "emoji": [],
+     "videosNoPoster": 0
+    },
+    "hero": {
+     "text": "今天",
+     "words": 1,
+     "chars": 2,
+     "lines": 1,
+     "size": 32,
+     "vw": 8.2,
+     "font": "-apple-system",
+     "weight": 700,
+     "tracking": 0,
+     "leading": 1.31,
+     "top": 24,
+     "tag": "h1",
+     "kind": "heading",
+     "align": "left",
+     "position": "left"
+    },
+    "h1": {
+     "text": "今天",
+     "words": 1,
+     "lines": 1,
+     "size": 32,
+     "font": "-apple-system"
+    },
+    "headings": [
+     {
+      "text": "今天",
+      "words": 1,
+      "chars": 2,
+      "lines": 1,
+      "size": 32,
+      "vw": 8.2,
+      "font": "-apple-system",
+      "weight": 700,
+      "tracking": 0,
+      "leading": 1.31,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.16,
+      "top": 24,
+      "tag": "h1",
+      "kind": "heading"
+     },
+     {
+      "text": "— kcal",
+      "words": 2,
+      "chars": 6,
+      "lines": 1,
+      "size": 32,
+      "vw": 8.2,
+      "font": "Nunito_800ExtraBold",
+      "weight": 800,
+      "tracking": -0.016,
+      "leading": 1.2,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.79,
+      "top": 221,
+      "mixedFonts": [
+       "Nunito_800ExtraBold",
+       "-apple-system"
+      ],
+      "tag": "div",
+      "kind": "heading"
+     },
+     {
+      "text": "0 kcal",
+      "words": 2,
+      "chars": 6,
+      "lines": 1,
+      "size": 28,
+      "vw": 7.2,
+      "font": "Nunito_800ExtraBold",
+      "weight": 800,
+      "tracking": -0.018,
+      "leading": 1.2,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.12,
+      "top": 395,
+      "mixedFonts": [
+       "Nunito_800ExtraBold",
+       "-apple-system"
+      ],
+      "tag": "div",
+      "kind": "heading"
+     },
+     {
+      "text": "0.0 g",
+      "words": 2,
+      "chars": 5,
+      "lines": 1,
+      "size": 28,
+      "vw": 7.2,
+      "font": "Nunito_800ExtraBold",
+      "weight": 800,
+      "tracking": -0.018,
+      "leading": 1.2,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.33,
+      "top": 429,
+      "mixedFonts": [
+       "Nunito_800ExtraBold",
+       "-apple-system"
+      ],
+      "tag": "div",
+      "kind": "heading"
+     },
+     {
+      "text": "0.0 g",
+      "words": 2,
+      "chars": 5,
+      "lines": 1,
+      "size": 28,
+      "vw": 7.2,
+      "font": "Nunito_800ExtraBold",
+      "weight": 800,
+      "tracking": -0.018,
+      "leading": 1.2,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.33,
+      "top": 630,
+      "mixedFonts": [
+       "Nunito_800ExtraBold",
+       "-apple-system"
+      ],
+      "tag": "div",
+      "kind": "heading"
+     },
+     {
+      "text": "0.0 g",
+      "words": 2,
+      "chars": 5,
+      "lines": 1,
+      "size": 28,
+      "vw": 7.2,
+      "font": "Nunito_800ExtraBold",
+      "weight": 800,
+      "tracking": -0.018,
+      "leading": 1.2,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.33,
+      "top": 630,
+      "mixedFonts": [
+       "Nunito_800ExtraBold",
+       "-apple-system"
+      ],
+      "tag": "div",
+      "kind": "heading"
+     }
+    ],
+    "headingSummary": {
+     "count": 6,
+     "maxLines": 1,
+     "over2Lines": 0,
+     "statements": 0,
+     "centered": 0,
+     "medianWords": 2,
+     "mixedFontHeadings": 5
+    },
+    "type": {
+     "families": [
+      {
+       "family": "-apple-system",
+       "share": 0.93,
+       "mono": false
+      },
+      {
+       "family": "Nunito_800ExtraBold",
+       "share": 0.07,
+       "mono": false
+      }
+     ],
+     "familyCount": 2,
+     "sizes": [
+      11,
+      12,
+      13,
+      14,
+      15,
+      18,
+      19,
+      28,
+      32
+     ],
+     "sizeCount": 9,
+     "notLoaded": [],
+     "body": null,
+     "measureChars": null,
+     "max": {
+      "size": 32,
+      "vw": 8.2,
+      "font": "-apple-system",
+      "text": "今天"
+     },
+     "monoShare": 0,
+     "monoProseShare": 0,
+     "monoFamilies": [],
+     "monoSamples": [],
+     "microLabels": 0,
+     "microLabelShare": 0,
+     "microSamples": [],
+     "upperShare": 0.06,
+     "centerShare": 0,
+     "smallText": 1
+    },
+    "eyebrows": [
+     {
+      "text": "还可以吃",
+      "above": "— kcal",
+      "upper": false,
+      "tracked": false,
+      "mono": false,
+      "pill": false,
+      "size": 13,
+      "top": 195
+     },
+     {
+      "text": "碳水",
+      "above": "0.0 g",
+      "upper": false,
+      "tracked": false,
+      "mono": false,
+      "pill": false,
+      "size": 13,
+      "top": 399
+     },
+     {
+      "text": "脂肪",
+      "above": "0.0 g",
+      "upper": false,
+      "tracked": false,
+      "mono": false,
+      "pill": false,
+      "size": 13,
+      "top": 600
+     },
+     {
+      "text": "蛋白质",
+      "above": "0.0 g",
+      "upper": false,
+      "tracked": false,
+      "mono": false,
+      "pill": false,
+      "size": 13,
+      "top": 600
+     }
+    ],
+    "numbered": [],
+    "color": {
+     "bodyBg": "#ffffff",
+     "bodyBgHsl": {
+      "h": 0,
+      "s": 0,
+      "l": 1
+     },
+     "dark": false,
+     "sectionBgs": [
+      {
+       "color": "#f6f9fc",
+       "top": 0,
+       "hsl": {
+        "h": 210,
+        "s": 0.5,
+        "l": 0.98
+       }
+      }
+     ],
+     "textColors": [
+      {
+       "color": "#697588",
+       "share": 0.54
+      },
+      {
+       "color": "#17243b",
+       "share": 0.23
+      },
+      {
+       "color": "#245faf",
+       "share": 0.15
+      },
+      {
+       "color": "#8a96a7",
+       "share": 0.05
+      },
+      {
+       "color": "#9aa4b2",
+       "share": 0.04
+      }
+     ],
+     "button": null,
+     "lowContrast": []
+    },
+    "buttons": {
+     "count": 0,
+     "inHero": 0,
+     "withShadow": 0,
+     "withGradient": 0,
+     "mono": 0,
+     "upper": 0,
+     "heroLabels": []
+    },
+    "surfaces": {
+     "shadowStatic": 8,
+     "shadowOverlay": 0,
+     "shadowSamples": [
+      "div.css-view-g5y9jx.r-alignItems-1awozwy → rgba(23, 36, 59, 0.06) 0px 2px 8px 0px",
+      "div.css-view-g5y9jx.r-backgroundColor-14lw9ot → rgba(16, 24, 40, 0.04) 0px 1px 2px 0px, rgba(16, 24, 40, 0.06) 0px 8px 24px 0px",
+      "div.css-view-g5y9jx.r-backgroundColor-14lw9ot → rgba(16, 24, 40, 0.04) 0px 1px 2px 0px, rgba(16, 24, 40, 0.06) 0px 8px 24px 0px",
+      "div.css-view-g5y9jx.r-backgroundColor-14lw9ot → rgba(16, 24, 40, 0.04) 0px 1px 2px 0px, rgba(16, 24, 40, 0.06) 0px 8px 24px 0px"
+     ],
+     "gradients": 0,
+     "scrims": 0,
+     "gradientSamples": [],
+     "gradientText": 0,
+     "hairlines": 1,
+     "hairlineSamples": [
+      "div.css-view-g5y9jx.r-alignItems-1awozwy 390px"
+     ],
+     "outlinedBoxes": 6,
+     "dashed": 0,
+     "blurred": 0,
+     "roundedBoxes": 6,
+     "boxRadius": 18,
+     "squareMedia": 0,
+     "roundedMedia": 0,
+     "mediaRadius": 0,
+     "textShadow": 0,
+     "cardRows": []
+    },
+    "heroMedia": [
+     {
+      "type": "svg",
+      "ratio": 0.92
+     },
+     {
+      "type": "svg",
+      "ratio": 0.92
+     }
+    ],
+    "nav": null,
+    "fontsLoaded": [
+     "nunito_800extrabold",
+     "nunito_600semibold"
+    ]
+   },
+   "layout": {
+    "viewport": {
+     "w": 390,
+     "h": 844
+    },
+    "pageH": 844,
+    "margins": {
+     "left": 20,
+     "right": 20
+    },
+    "sections": [
+     {
+      "sel": "div.css-view-g5y9jx.r-bottom-1p0dtai",
+      "tag": "div",
+      "top": 0,
+      "height": 774,
+      "words": 0,
+      "media": 1,
+      "middle": 0,
+      "heading": null,
+      "left": null,
+      "right": null,
+      "textLeft": null,
+      "textRight": null,
+      "fullBleed": true,
+      "footer": false,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "div.css-view-g5y9jx.r-backgroundColor-16yfgmv",
+      "tag": "div",
+      "top": 0,
+      "height": 774,
+      "words": 22,
+      "media": 1,
+      "middle": 0,
+      "heading": {
+       "text": "今天",
+       "size": 32,
+       "tag": "h1"
+      },
+      "left": 20,
+      "right": 20,
+      "textLeft": 20,
+      "textRight": 20,
+      "fullBleed": true,
+      "footer": true,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     }
+    ],
+    "gaps": [],
+    "h1s": [
+     {
+      "text": "今天",
+      "size": 32,
+      "top": 24,
+      "firstScreen": true
+     },
+     {
+      "text": "饮食记录 · 0 条",
+      "size": 19,
+      "top": 753,
+      "firstScreen": true
+     },
+     {
+      "text": "识别工具",
+      "size": 19,
+      "top": 942,
+      "firstScreen": false
+     }
+    ],
+    "edgeText": [],
+    "edges": [
+     {
+      "x": 20,
+      "n": 2
+     }
+    ],
+    "leftBlocks": 2,
+    "bodySize": 16,
+    "stage": false,
+    "explains": false,
+    "slivers": [],
+    "voidShare": 0,
+    "voidBox": null
+   },
+   "app": {
+    "viewport": {
+     "w": 390,
+     "h": 844
+    },
+    "dark": false,
+    "ground": "#ffffff",
+    "sidebar": null,
+    "topbar": null,
+    "canvas": {
+     "left": 0,
+     "right": 0
+    },
+    "hero": {
+     "text": "今天",
+     "words": 1,
+     "chars": 2,
+     "lines": 1,
+     "size": 32,
+     "vw": 8.2,
+     "font": "-apple-system",
+     "weight": 700,
+     "tracking": 0,
+     "leading": 1.31,
+     "top": 24,
+     "tag": "h1",
+     "kind": "heading",
+     "align": "left",
+     "position": "left"
+    },
+    "charts": 0,
+    "layout": {
+     "panels": 6,
+     "firstScreen": 6,
+     "ragged": [],
+     "voids": []
+    },
+    "tiles": 1,
+    "panels": {
+     "count": 6,
+     "radii": [
+      [
+       18,
+       6
+      ]
+     ],
+     "heavyBorders": 6,
+     "borderSamples": [
+      "#14273b on #ffffff (15.18:1)",
+      "#14273b on #ffffff (15.18:1)",
+      "#14273b on #ffffff (15.18:1)"
+     ],
+     "heavyShadows": 6,
+     "softShadows": 6,
+     "shadowSamples": [
+      "rgba(16, 24, 40, 0.06) 0px 8px 24px 0px",
+      "rgba(16, 24, 40, 0.06) 0px 8px 24px 0px",
+      "rgba(16, 24, 40, 0.06) 0px 8px 24px 0px"
+     ],
+     "glass": 0
+    },
+    "chips": {
+     "count": 1,
+     "hues": 1,
+     "samples": [
+      {
+       "hue": 218,
+       "size": 48,
+       "radius": "24px"
+      }
+     ]
+    },
+    "numbers": {
+     "cells": 0,
+     "leftAligned": 0,
+     "figures": 0,
+     "tabularShare": null,
+     "kpiMax": null
+    },
+    "rows": null,
+    "chartHues": 0,
+    "placeholders": [],
+    "type": {
+     "under13": 0.22,
+     "tiny": 0,
+     "tinySamples": [],
+     "sizes": [
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      19,
+      28,
+      32
+     ]
+    },
+    "title": {
+     "text": "今天",
+     "size": 32,
+     "top": 24
+    },
+    "colourShare": 0.002
+   },
+   "consoleErrors": []
+  }
+ ],
+ "findings": [
+  {
+   "level": "WARN",
+   "id": "mixed-font-headline",
+   "width": 390,
+   "message": "5 headline(s) switch typeface or to italic mid-line (the \"one italic serif word\" move).",
+   "fix": "Set the whole headline in one face. Emphasis comes from the words."
+  },
+  {
+   "level": "WARN",
+   "id": "many-h1",
+   "width": 390,
+   "message": "3 h1 elements.",
+   "fix": "One h1 per page; section titles are h2."
+  },
+  {
+   "level": "WARN",
+   "id": "heavy-borders",
+   "width": 390,
+   "message": "6 panel borders are dark against their ground: #14273b on #ffffff (15.18:1) | #14273b on #ffffff (15.18:1) | #14273b on #ffffff (15.18:1)",
+   "fix": "A panel border is a whisper: about 1.1–1.3:1 against its ground on a light screen (#e5e7eb–#ededed on white), and about 1.2–1.5:1 on a dark one (#1a1a1a on #000, #2e2e2e on #111). Darker lines turn the screen into a grid of boxes; keep the stronger line for controls."
+  },
+  {
+   "level": "WARN",
+   "id": "app-title-size",
+   "width": 390,
+   "message": "The h1 is 32px (\"今天\").",
+   "fix": "An app screen is not a landing page: the title is 18-32px (20-24px on a phone)."
+  }
+ ],
+ "images": [
+  {
+   "viewport": "mobile",
+   "width": 390,
+   "fold": "/tmp/qingshi-review/v11-inspect-preserved/mobile-fold.jpg",
+   "pages": [
+    "/tmp/qingshi-review/v11-inspect-preserved/mobile-page-01.jpg"
+   ],
+   "film": []
+  }
+ ]
+}

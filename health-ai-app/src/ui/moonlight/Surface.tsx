@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode, type RefObject, type ComponentRef } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { BackgroundWash } from '../oura/Texture.tsx';
-import { colors as orea } from '../oura/index.tsx';
+import { BackgroundWash } from '../qingshi/Texture.tsx';
+import { colors as qingshi } from '../qingshi/index.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { useMoonlight } from './theme.tsx';
 
@@ -15,7 +15,7 @@ export function MoonlightScene({ children, photoUri, onPhotoUnavailable }: { chi
   </View>;
 }
 
-/** Solid Orea surface; no transparency or native blur target. */
+/** Solid Qingshi surface; no transparency or native blur target. */
 export function Surface({ children, style, radius = 24 }: { children?: ReactNode; style?: StyleProp<ViewStyle>; radius?: number }) {
   return <View style={[{backgroundColor: '#FFFFFF', borderRadius: radius}, style]}>{children}</View>;
 }
@@ -42,9 +42,9 @@ export function SurfaceIconButton({ icon, label, hint, onPress, disabled = false
       style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2, borderWidth: 2,
         borderColor: focused ? colors.focus : 'transparent', transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
       {({ pressed }) => <Surface radius={inner / 2} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface,
-        borderWidth: 1, borderColor: orea.control }}>
+        borderWidth: 1, borderColor: qingshi.control }}>
         {pressed ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.pressed, borderRadius: inner / 2 }]} /> : null}
-        <View style={{ zIndex: 1 }}><Icon name={icon} size={large ? 32 : compact ? 20 : 22} color={disabled ? orea.disabled : colors.ink} /></View>
+        <View style={{ zIndex: 1 }}><Icon name={icon} size={large ? 32 : compact ? 20 : 22} color={disabled ? qingshi.disabled : colors.ink} /></View>
       </Surface>}
     </Pressable>
     {tooltip ? <View pointerEvents="none" style={[styles.tooltip, { backgroundColor: colors.surface }]}><Text style={{ color: colors.ink, fontSize: 14 }}>{label}</Text></View> : null}

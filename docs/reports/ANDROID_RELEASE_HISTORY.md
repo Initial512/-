@@ -132,7 +132,7 @@
 <a id="report-build-and-release-3-5-0-2-3-本地-release-与被取消的云构建"></a>
 #### 3.5 0.2.3 · 本地 Release 与被取消的云构建
 
-- 基线：分支 `ui/orea-redesign`，原始与构建 HEAD 均为 `5f95f994273142f5f62d3758dec9daa5968ee427`（用户正常终端提交）；开始时工作区有 `ANDROID_MANUAL_ACCEPTANCE_023.md` 文档变更，工具报 `dirty=true`，报告未把全工作区声称为与 SHA 完全一致。官方 archive inspect 的 122 个输入文件逐字节等于该 HEAD，验收文档被 ignore 排除；package/lock 未被 prebuild 改写。
+- 基线：分支 `ui/qingshi-redesign`，原始与构建 HEAD 均为 `5f95f994273142f5f62d3758dec9daa5968ee427`（用户正常终端提交）；开始时工作区有 `ANDROID_MANUAL_ACCEPTANCE_023.md` 文档变更，工具报 `dirty=true`，报告未把全工作区声称为与 SHA 完全一致。官方 archive inspect 的 122 个输入文件逐字节等于该 HEAD，验收文档被 ignore 排除；package/lock 未被 prebuild 改写。
 - 追溯哈希：`package-lock.json` `dea6a49cf894897a26b0983587a442c3d5b8e80724201ae5e8d3bcf5386e280b`；122 文件源码快照 `source-snapshot.tar` `96ed179d0557ae57ddb57f535dab8b34886b1a2651f5f3353d8ba7f6baaf961a`；路径→哈希清单 `f0c4ae24756964380364eebe36b9fcca521f8540a2ae82fb4fd189af61a19e07`；构建前工作区 diff `d42dd267abf9b8088574a0e67040fc05ec2d4b097eeb448f10fbd8591c544a05`；54 个临时生成原生文件清单 `9728cbb338397bf051ead619a375883ad42abde28b0176d04dec3464c9a5f367`。
 - 环境与流程：EAS CLI 27.3.0、Temurin 21.0.13、Android SDK `/Users/initial512/Android/sdk`、Gradle 9.4.1、build-tools 37.0.0；`preview --local` 在临时副本 prebuild 后执行 `gradlew :app:assembleRelease`，`EAS_NO_VCS` 未设置，正常读取 Git，未绕过 `.git` 权限，未新建或导出 keystore。项目遗留 `android/app/build.gradle` 仍为 0.2.1/6 且其 `debug.keystore` 证书为 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`，与正式包不同，因此未直接编译该目录；构建前后 `app/build.gradle`、`settings.gradle`、`gradle.properties`、`AndroidManifest` 的 SHA-256 一致。
 - 重试：首次在原流程 R8 阶段出现 `Gradle daemon disappeared`，退出 1、无 APK；daemon 日志显示复用了上午构建的旧进程并有 512MiB Metaspace 不足告警，报告注明"不能据此完全证明根因"。随后只调整进程参数（`org.gradle.daemon=false`、workers=2、parallel=false、`-Xmx4096m`）重试一次，15:22:54.606 开始、15:25:53.472 最后写入，BUILD SUCCESSFUL in 2m 29s；未改业务源码、依赖、签名、R8 或 Gradle 配置。
@@ -207,7 +207,7 @@
 | 0.2.0 preview | 17 项 | 全部 NOT_TESTED | 覆盖安装数据保留、F-01、字体与读屏、内部入口隐藏 |
 | native-test | 7 步人工说明 | 未安装、NOT_TESTED | 原生加载、OEM 回调顺序、跨 runtime 计数 |
 | 0.2.1 preview | 9 组 | 全部 NOT_TESTED | 覆盖安装、包名/版本/签名核对、费用门禁、原生桥接 |
-| 0.2.3 local | `ANDROID_MANUAL_ACCEPTANCE_023.md` | MANUAL_REQUIRED | 0.2.2→0.2.3 数据与 SecureStore、权限、字体、Orea 动画 |
+| 0.2.3 local | `ANDROID_MANUAL_ACCEPTANCE_023.md` | MANUAL_REQUIRED | 0.2.2→0.2.3 数据与 SecureStore、权限、字体、Qingshi 动画 |
 | 0.2.3 云构建 | 无 | 已取消，无验收对象 | — |
 
 <a id="report-build-and-release-六-口径不一致"></a>
@@ -365,7 +365,7 @@
 | Camera 实拍 | 实际拍照并回传照片，验证预览、保存与识别链路。 | 月白 0.1.3 P0-12 NOT_TESTED：只出现权限弹窗并拉起系统相机，按返回取消，未实际拍摄。 | 0.2.3 清单仍待人工执行；当前没有真机实拍通过记录。 |
 | 竞态删除 | 识别处理中删除记录，晚到结果不得复活记录或写回统计。 | 月白 0.1.3 P0-11 NOT_TESTED，仅有自动化规则覆盖；0.2.0 报告亦将“删除餐食（含识别中）”列为 NOT_TESTED。 | 需受控慢网/延长超时制造竞态；当前仍为 NOT_TESTED。 |
 | Splash Android 12/16 | 冷启动 Splash 底色、夜间/字体、后台恢复衔接。 | `项目进度与交接.md` 记录 Splash 独立测试 APK SHA-256 `b2068332…d3d8`，Android 12/16 冷启动仍 MANUAL_REQUIRED；0.2.9 已构建装机但人工验收 NOT_TESTED。 | 需分别在 Android 12 与 Android 16 设备冷启动、夜间、大字体及后台恢复下人工确认。当前未通过。 |
-| 0.2.3 人工验收未执行项 | 覆盖升级数据保留；Orea 页面与底部导航；卡通/动画/滚动/键盘；相机/相册权限；日期切换与删除刷新；五步档案与 BMI；Key 重测与费用；无 Key 请求隔离；字体缩放与前后台；断网与本地持久化；以及 7 项补丁专项。 | `ANDROID_MANUAL_ACCEPTANCE_023.md` 全部复选框未勾选，无结果、备注、验收人和日期。 | 待人工按清单逐项执行；真实 DeepSeek 与恢复旧授权任务须单独明确同意费用。当前不判定通过。 |
+| 0.2.3 人工验收未执行项 | 覆盖升级数据保留；Qingshi 页面与底部导航；卡通/动画/滚动/键盘；相机/相册权限；日期切换与删除刷新；五步档案与 BMI；Key 重测与费用；无 Key 请求隔离；字体缩放与前后台；断网与本地持久化；以及 7 项补丁专项。 | `ANDROID_MANUAL_ACCEPTANCE_023.md` 全部复选框未勾选，无结果、备注、验收人和日期。 | 待人工按清单逐项执行；真实 DeepSeek 与恢复旧授权任务须单独明确同意费用。当前不判定通过。 |
 | D-01 | 系统字体 1.0→1.3 后，首页持续「本机数据读取失败」「AI 未设置」，等待 7 秒不恢复，手动「重新读取本机数据」后恢复。 | 0.2.0 报告第 7 节 P2；`50-font13-home.png`、`51-font13-home-settled.png`、`52-font13-after-retry.png`。 | 代码候选已做本地读取分项、未知 Key 不显示未设置、共享 SQLite 串行器；181/181 自动化通过。设备级根因未证明，修复包未构建、未装机，真机复测 NOT_TESTED。 |
 | P0-8 | 识别最终失败、重试按钮与费用确认。 | 月白 0.1.3 报告 NOT_TESTED，未在不改网络/Key 的前提下安全制造 `failed_final`。 | 需可控断网或测试 Key 补测；当前仍为 NOT_TESTED。 |
 | 新装首次引导 | W1 → W2 → W3 → 首页、稍后建档、W1 返回退出。 | 0.2.0 报告 17 项矩阵第 2 项 NOT_TESTED，因需卸载或清数据，明确禁止。 | 需隔离设备或测试环境；不得卸载现有 App。当前仍为 NOT_TESTED。 |
@@ -408,9 +408,9 @@
 | APK SHA-256 | `e812995af54e8b34e8f4c9414c3cf104a7e542a1a748950bf71fe4068c5a172f` |
 | 签名证书 SHA-256 | `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e` |
 | 源码基线 | `5f95f994273142f5f62d3758dec9daa5968ee427` |
-| 旧基线 | 桌面现存 Orea UI 0.2.2 / versionCode 7 |
+| 旧基线 | 桌面现存 Qingshi UI 0.2.2 / versionCode 7 |
 | 构建方式 | EAS `--local` Release；云构建已取消；非 debuggable、`allowBackup=false` |
-| 验收范围 | Round 4.2 补丁专项 7 项 + 逐项验收 10 组（升级与数据、Orea 页面、组件与布局、相机相册、记录与删除、档案与 BMI、Key 重测与费用、请求隔离、字体与前后台、断网与持久化） |
+| 验收范围 | Round 4.2 补丁专项 7 项 + 逐项验收 10 组（升级与数据、Qingshi 页面、组件与布局、相机相册、记录与删除、档案与 BMI、Key 重测与费用、请求隔离、字体与前后台、断网与持久化） |
 | 费用门禁 | Key 重测、恢复旧授权任务、真实识别都可能收费；未在测试前明确同意时，只检查静态告知与取消行为，跳过真实请求。 |
 | 当前状态 | 全部未勾选；测试机型、Android 版本、起止时间、验收结论均待填写；无逐项设备证据。 |
 
@@ -420,7 +420,7 @@
 | # | 验收组 | 关键检查 | 0.2.3 结果 |
 |---|---|---|---|
 | 1 | 从 0.2.2 覆盖升级并检查本地数据 | 旧餐食/照片/档案/目标数量；不卸载、不清数据；首启与再次打开；Key 与授权任务不意外重置 | 未执行 |
-| 2 | Orea 页面与底部导航 | 首页/饮食/运动/我的选中态；返回键先关弹层；中央“记录一餐”打开应用内相机 | 未执行 |
+| 2 | Qingshi 页面与底部导航 | 首页/饮食/运动/我的选中态；返回键先关弹层；中央“记录一餐”打开应用内相机 | 未执行 |
 | 3 | 卡通组件、动画、滚动与布局 | 插画/卡片/图标/字体完整；滚动无卡顿跳动；键盘/底栏/手势区不互遮；小屏与缩放可见 | 未执行 |
 | 4 | 相机、相册、拒绝权限和取消 | 允许/拒绝/永久拒绝/有限授权；取消不新增餐食、不发识别；相册三种权限状态 | 未执行 |
 | 5 | 饮食记录、日期切换、删除和刷新 | 快速切日不闪回；新增后首页/列表刷新；删除不复活；空/加载/成功状态；04:00 统计日 | 未执行 |
@@ -439,7 +439,7 @@
 | 2 | SQLite 58.0.15 升级 | 餐食、照片引用、档案、目标、授权状态保留；新增/删除后重启不复活 | 未执行 |
 | 3 | SecureStore 中的 Key | 状态保留、输入遮蔽；不把真实 Key 写入截图/日志/报告 | 未执行 |
 | 4 | NativeConfig 原生模块 | 实际加载；默认/大字体、字体变化与前后台恢复时门禁正确；不额外触发 AI 请求 | 未执行 |
-| 5 | RN/Expo 补丁后的 Orea 交互 | 滚动、动画、返回手势、键盘、底部栏布局 | 未执行 |
+| 5 | RN/Expo 补丁后的 Qingshi 交互 | 滚动、动画、返回手势、键盘、底部栏布局 | 未执行 |
 | 6 | 相机/相册权限与照片 | 允许/拒绝/永久拒绝/有限授权/取消；压缩与重启后照片持久化 | 未执行 |
 | 7 | Key 重测与旧授权任务恢复 | 取消不请求；同意测试只执行一次；恢复旧任务须独立告知并确认；费用前置同意 | 未执行 |
 

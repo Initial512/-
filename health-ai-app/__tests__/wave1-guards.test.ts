@@ -42,7 +42,7 @@ test('底部轻提示条已移除：没有 Toast / Snackbar / ToastAndroid，也
 });
 
 test('F-02：首页 dock 独立占位，不悬浮在内容上，不靠固定补白', () => {
-  const home = src('src/ui/oura/OreaTabs.tsx');
+  const home = src('src/ui/qingshi/QingshiTabs.tsx');
   const dockStyle = /dock:\s*\{[^}]*\}/.exec(home)?.[0] ?? '';
   assert.ok(dockStyle, '找到 dock 样式');
   assert.doesNotMatch(dockStyle, /position:\s*'absolute'/);

@@ -81,20 +81,20 @@ test('详情的用料卡：份量在右上角，可选有小标签，括号备�
   expect(screen.queryByText(/喜欢吃的可以多放|也可以是味精/)).toBeNull();
 });
 
-test('AI 面板：只有输入栏和发送钮，点发送才请求，连续追问带历史，进详情返回后对话还在，关闭即清除', async () => {
+test('AI 入口：点光球只展开一个输入框，点发送才请求，连续追问带历史，进详情返回后对话还在，关闭即清除', async () => {
   const ask = jest.fn<RecipeAsk>().mockResolvedValueOnce(answer('挑了一道快手菜。')).mockResolvedValueOnce(answer('这道同样不辣。'));
   await render(<Harness ask={ask} />);
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
   // 面板里不放发送与费用说明（只在隐私页），也没有引导文案。
   expect(screen.queryByText(/产生费用|授权本次|DeepSeek/)).toBeNull();
   expect(screen.queryByText(/最多推荐 3 道/)).toBeNull();
-  expect(screen.getAllByRole('button', { name: '关闭AI 推荐食谱' }).length).toBeGreaterThan(0);
+  // 展开后只有输入框：没有标题、说明、示例问法和关闭按钮，对话区要等发出第一条才出现。
+  expect(screen.queryByText(/AI 推荐食谱|试试这样问|道食谱里帮你挑/)).toBeNull();
+  expect(screen.queryByRole('button', { name: /^填入：/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^关闭AI/ })).toBeNull();
+  expect(screen.queryByTestId('recipe-assistant-chat')).toBeNull();
+  expect(screen.getByTestId('recipe-assistant-input').props.placeholder).toBe('想吃什么？来问问我吧！');
   expect(screen.getByRole('button', { name: '发送' }).props.accessibilityState.disabled).toBe(true);
-  expect(ask).not.toHaveBeenCalled();
-  // 示例问法只填进输入框，不会替用户发送。
-  expect(screen.getByText('从 321 道食谱里帮你挑')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: '填入：清淡不辣的汤' }));
-  expect(screen.getByTestId('recipe-assistant-input').props.value).toBe('清淡不辣的汤');
   expect(ask).not.toHaveBeenCalled();
 
   await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '有鸡蛋，做个快手菜');
@@ -103,6 +103,9 @@ test('AI 面板：只有输入栏和发送钮，点发送才请求，连续追�
   expect(ask).toHaveBeenCalledTimes(1);
   expect(ask.mock.calls[0]![0]).toEqual([]);
   expect(ask.mock.calls[0]![1]).toBe('有鸡蛋，做个快手菜');
+  // 对话区顶上只有拖动把手，没有标题栏。
+  expect(screen.getByTestId('recipe-assistant-handle')).toBeTruthy();
+  expect(screen.queryByText('AI 推荐食谱')).toBeNull();
 
   await fireEvent.press(screen.getByRole('button', { name: '炒滑蛋，只需要鸡蛋和牛奶' }));
   expect(screen.getByRole('header', { name: '炒滑蛋' })).toBeTruthy();
@@ -119,6 +122,10 @@ test('AI 面板：只有输入栏和发送钮，点发送才请求，连续追�
   expect(screen.queryByText('挑了一道快手菜。')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
   expect(screen.queryByText('有鸡蛋，做个快手菜')).toBeNull();
+  // 只有输入框时点卡片以外：收回成光球。
+  await fireEvent.press(screen.getByRole('button', { name: '关闭 AI 输入框' }));
+  expect(screen.queryByTestId('recipe-assistant-input')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
   await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '重新开始');
   ask.mockResolvedValueOnce({ kind: 'ok', answer: { reply: '食谱库里没有合适的。', picks: [] } });
   await fireEvent.press(screen.getByRole('button', { name: '发送' }));
@@ -152,6 +159,8 @@ test('失败只提示、不重试；失败的一轮不进入追问历史；关�
 
   await send('第三次');
   expect(screen.getByLabelText('正在等待 AI 回复')).toBeTruthy();
+  // 等待时用和识别进度页同一个点阵波纹。
+  expect(screen.getByTestId('thinking-wave', { includeHiddenElements: true })).toBeTruthy();
   expect(ask.mock.calls[2]![2].aborted).toBe(false);
   await fireEvent.press(screen.getByRole('button', { name: '测试：关闭面板' }));
   expect(ask.mock.calls[2]![2].aborted).toBe(true);
@@ -180,4 +189,22 @@ test('search and category changes stay local to the recipe screen', async () => 
   await fireEvent.changeText(screen.getByLabelText('搜索菜名'), '蛋');
   await fireEvent.press(screen.getByRole('button', { name: '类别：素菜' }));
   expect(parentRender).toHaveBeenCalledTimes(initial);
+});
+
+test('上滑收起类别栏只留搜索框，下滑或回到顶部再展开', async () => {
+  await render(<Harness ask={jest.fn<RecipeAsk>()} />);
+  expect(screen.getByLabelText('搜索菜名').props.placeholder).toBe('今天想吃什么？');
+  const scrollTo = (y: number) => fireEvent.scroll(screen.getByTestId('recipe-list'), { nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 9000 }, layoutMeasurement: { width: 390, height: 600 } } });
+  const hidden = () => screen.getByTestId('recipe-categories', { includeHiddenElements: true }).props.accessibilityElementsHidden;
+  expect(hidden()).toBe(false);
+  await scrollTo(200);
+  expect(hidden()).toBe(true);
+  await scrollTo(205);
+  expect(hidden()).toBe(true);
+  await scrollTo(150);
+  expect(hidden()).toBe(false);
+  await scrollTo(400);
+  expect(hidden()).toBe(true);
+  await scrollTo(0);
+  expect(hidden()).toBe(false);
 });

@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { DashboardData } from '../../domain/dashboard/dashboard.ts';
-import { Card, colors, ScoreRing } from '../../ui/oura/index.tsx';
-import { NumberText } from '../../ui/oura/Texture.tsx';
+import { Card, colors, ScoreRing } from '../../ui/qingshi/index.tsx';
+import { NumberText } from '../../ui/qingshi/Texture.tsx';
 import { nutrientBalance, dietInsight } from './dietPresentation.ts';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { TrendChip } from '../../ui/oura/premium/index.ts';
+import { TrendChip } from '../../ui/qingshi/premium/index.ts';
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 /**
  * 汇总卡右侧的供能占比环（只在本卡使用，不影响首页圆环）。

@@ -126,7 +126,7 @@ FOOD-2 能保留共享菜的名称和可见线索，但共享候选通常无法�
 <a id="report-food-3-portion-selection-结果页与视觉检查"></a>
 ### 结果页与视觉检查
 
-Taste 与 Impeccable 均已加载。Taste 运行了 App 方向抽取并保留 Orea 的颜色和字体。Impeccable 的 context 启动器因执行权限未运行，直接读取 Orea 规范并按原生 critique、layout、polish、adapt 和 harden 指引检查。主要设计判断是保留总热量的视觉层级，把选择器贴在对应菜品下方，并明确说明 1 份的含义。控件使用 Orea 浅色底和深蓝选中状态、按压反馈、读屏单选状态及至少 48 dp 的触控高度。大字号时纵排，热量使用等宽数字。
+Taste 与 Impeccable 均已加载。Taste 运行了 App 方向抽取并保留 Qingshi 的颜色和字体。Impeccable 的 context 启动器因执行权限未运行，直接读取 Qingshi 规范并按原生 critique、layout、polish、adapt 和 harden 指引检查。主要设计判断是保留总热量的视觉层级，把选择器贴在对应菜品下方，并明确说明 1 份的含义。控件使用 Qingshi 浅色底和深蓝选中状态、按压反馈、读屏单选状态及至少 48 dp 的触控高度。大字号时纵排，热量使用等宽数字。
 
 用 Chrome 渲染实际 React Native 组件，使用合成食物与营养值。修改前示例只计米饭 130 kcal，烤鱼只有线索。修改后示例为米饭 1 份和烤鱼 ½ 份，合计 530 kcal。截图检查了 390 × 844、320 × 568 和 320 × 568 模拟两倍字号。
 
@@ -163,7 +163,7 @@ Taste 与 Impeccable 均已加载。Taste 运行了 App 方向抽取并保留 Or
 
 [详情修改前](/Users/initial512/.codex/visualizations/2026/11/08/01a1ba38-ecd1-7c83-a028-382901bdee51/ux-2/before-meal-regular.png) · [详情修改后](/Users/initial512/.codex/visualizations/2026/11/08/01a1ba38-ecd1-7c83-a028-382901bdee51/ux-2/after-meal-regular.png)
 
-截图使用实际 React Native 组件的 Chrome 渲染及合成餐食数据。Taste 使用现有 Orea 排版和控件，保持结果与操作层级。Impeccable 已加载原生 critique、layout、polish 和 harden 指引，用于分离任务状态、固定弹层操作和保留滚动。其 context 启动器因执行权限未运行，直接读取了仓库设计规范。
+截图使用实际 React Native 组件的 Chrome 渲染及合成餐食数据。Taste 使用现有 Qingshi 排版和控件，保持结果与操作层级。Impeccable 已加载原生 critique、layout、polish 和 harden 指引，用于分离任务状态、固定弹层操作和保留滚动。其 context 启动器因执行权限未运行，直接读取了仓库设计规范。
 
 <a id="report-ux-2-ui-and-photo-flow-追加导航与状态"></a>
 ### 追加导航与状态

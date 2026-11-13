@@ -3,8 +3,8 @@ import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../application/healthPlanning.ts';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BackgroundWash } from '../../ui/oura/Texture.tsx';
-import { Card, colors, FadeIn, rootTitleStyle } from '../../ui/oura/index.tsx';
+import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
+import { Card, colors, FadeIn, rootTitleStyle } from '../../ui/qingshi/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { APP_VERSION } from '../../config/appMetadata.ts';
 import type { MeRow } from '../../config/featureFlags.ts';
@@ -82,7 +82,7 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
     </View>
     <ScrollView contentContainerStyle={[s.meContent, {paddingBottom: inset.bottom + 32}]}>
       <FadeIn>
-        <ProfileSummary variant="oura" state={planning} now={now} onView={() => onOpen('health')} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
+        <ProfileSummary variant="qingshi" state={planning} now={now} onView={() => onOpen('health')} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
       </FadeIn>
       <Card style={s.settingCard}>
         <Pressable accessibilityRole="button" accessibilityLabel="设置" onPress={onSettings}
@@ -98,7 +98,7 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
 }
 
 const s = StyleSheet.create({
-  meHeader: { paddingTop: 24, paddingBottom: 8, minHeight: 72, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  meHeader: { paddingTop: 8, paddingBottom: 4, minHeight: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
   meTitle: rootTitleStyle,
   meContent: { paddingHorizontal: 20, paddingTop: 8, gap: 12, width: '100%', maxWidth: 600, alignSelf: 'center' },
   // 入口行：卡片上下只留 4，行自己 56 高；图标放进 36 的淡色圆里，和档案卡的浅底一个调子。

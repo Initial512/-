@@ -19,10 +19,10 @@ const queueMealCorrection = jest.spyOn(mealRepository, 'queueMealCorrection');
 const runPendingJobs = jest.spyOn(jobRunner, 'runPendingJobs');
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
-jest.mock('../../src/ui/oura/Texture.tsx', () => {
+jest.mock('../../src/ui/qingshi/Texture.tsx', () => {
   const React = jest.requireActual('react') as typeof import('react');
   const { Text } = jest.requireActual('react-native') as typeof import('react-native');
-  const actual = jest.requireActual('../../src/ui/oura/Texture.tsx') as typeof import('../../src/ui/oura/Texture.tsx');
+  const actual = jest.requireActual('../../src/ui/qingshi/Texture.tsx') as typeof import('../../src/ui/qingshi/Texture.tsx');
   return { ...actual, NumberText: ({ value, children, ...rest }: { value: number; children?: React.ReactNode }) => React.createElement(Text, rest, value, children) };
 });
 function Providers({ children }: React.PropsWithChildren) {

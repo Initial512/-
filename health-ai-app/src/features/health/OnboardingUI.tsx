@@ -2,8 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { BackgroundWash } from '../../ui/oura/Texture.tsx';
-import { colors, shadow } from '../../ui/oura/index.tsx';
+import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
+import { colors, shadow } from '../../ui/qingshi/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 

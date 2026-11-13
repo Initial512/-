@@ -7,8 +7,8 @@ import type { TutorialBlock, TutorialSpan } from '../../domain/recipes/tutorial.
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { EmptyState, PageScaffold } from '../../ui/moonlight/Page.tsx';
 import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
-import { colors, radius, shadow } from '../../ui/oura/index.tsx';
-import { BackgroundWash } from '../../ui/oura/Texture.tsx';
+import { colors, radius, shadow } from '../../ui/qingshi/index.tsx';
+import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
 import { RECIPE_COVERS } from './recipeCovers.generated.ts';
 
 const SIDE = 20;

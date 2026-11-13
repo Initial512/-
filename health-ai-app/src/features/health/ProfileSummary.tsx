@@ -4,18 +4,18 @@ import type { PlanningState } from '../../application/healthPlanning.ts';
 import { bodyMetrics, DAILY_ACTIVITY_LABELS, EXERCISE_LABELS } from '../../domain/health/profileDetails.ts';
 import { PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { Card, colors } from '../../ui/oura/index.tsx';
+import { Card, colors } from '../../ui/qingshi/index.tsx';
 
-export function ProfileSummary({state,now,onEdit,onView,variant='moonlight'}: {state:PlanningState|null;now:number;onEdit:(step:number)=>void;onView?:()=>void;variant?:'moonlight'|'oura'}) {
+export function ProfileSummary({state,now,onEdit,onView,variant='moonlight'}: {state:PlanningState|null;now:number;onEdit:(step:number)=>void;onView?:()=>void;variant?:'moonlight'|'qingshi'}) {
   const t=useTextStyles();const saved=state?.profile?.input;
   const age=saved?.age??null;
   const metrics=saved?bodyMetrics({...saved,age}):null;
   const exercise=state?.profile?.details?.exerciseFrequency??null;
   const rows=[['年龄',age===null?'待补充':`${age} 岁`,1],['身高',saved?.heightCm===null||saved?.heightCm===undefined?'待补充':`${Math.round(saved.heightCm)} cm`,2],
-    ['体重',saved?.weightKg===null||saved?.weightKg===undefined?'待补充':`${formatWeightKg(saved.weightKg)} kg`,2],['BMI（中国标准）',metrics?variant === 'oura' ? metrics.bmi.toFixed(1) : `${metrics.bmi.toFixed(1)} · ${metrics.category}`:'暂不评估',2],
+    ['体重',saved?.weightKg===null||saved?.weightKg===undefined?'待补充':`${formatWeightKg(saved.weightKg)} kg`,2],['BMI（中国标准）',metrics?variant === 'qingshi' ? metrics.bmi.toFixed(1) : `${metrics.bmi.toFixed(1)} · ${metrics.category}`:'暂不评估',2],
     ['活动水平',saved?.activity?DAILY_ACTIVITY_LABELS[saved.activity]:'待补充',3],['运动频率',exercise?EXERCISE_LABELS[exercise]:'待补充',3],
     ['已确认目标',state?.current?`${state.current.kcal_target} kcal / 天`:'尚未确认',4]] as const;
-  if (variant === 'oura') {
+  if (variant === 'qingshi') {
     // 「我的」里的摘要：已确认目标单独成一条浅底，其余六项两列排开。整格可点，不再每格挂一个 ›。
     const target=rows[6]; const facts=rows.slice(0,6);
     return <Card style={o.card}>

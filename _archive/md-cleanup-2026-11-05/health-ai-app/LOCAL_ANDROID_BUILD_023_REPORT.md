@@ -56,7 +56,7 @@ npx --yes eas-cli@27.3.0 build --profile preview --platform android --local --no
 
 ## 4. Git 与源码可追溯性
 
-分支：`ui/orea-redesign`；原始与构建 HEAD 均为 `5f95f994273142f5f62d3758dec9daa5968ee427`，由用户在正常终端提交。本轮未修改 Git 索引、历史或权限，未推送。
+分支：`ui/qingshi-redesign`；原始与构建 HEAD 均为 `5f95f994273142f5f62d3758dec9daa5968ee427`，由用户在正常终端提交。本轮未修改 Git 索引、历史或权限，未推送。
 
 开始本地构建时工作区仅有 `ANDROID_MANUAL_ACCEPTANCE_023.md` 文档变更，完整差异与状态保存于证据目录。构建工具因此报告 dirty=true，**不能把全工作区声称为与 SHA 完全一致**。
 
@@ -104,6 +104,6 @@ NativeConfig 在成功日志中有 `:ai-health-native-config:compileReleaseKotli
 
 ## 8. 待人工验收
 
-`ANDROID_MANUAL_ACCEPTANCE_023.md` 已填写新包路径与哈希，并补充 Expo/RN/SQLite 补丁专项。覆盖升级数据与 Key 保留、NativeConfig 运行时、相机/相册权限、系统字体与前后台恢复、Orea 布局动画均待人工验收。Key 重测及恢复旧授权任务需要分别告知费用并取得明确同意；本次未执行任何真实收费测试。
+`ANDROID_MANUAL_ACCEPTANCE_023.md` 已填写新包路径与哈希，并补充 Expo/RN/SQLite 补丁专项。覆盖升级数据与 Key 保留、NativeConfig 运行时、相机/相册权限、系统字体与前后台恢复、Qingshi 布局动画均待人工验收。Key 重测及恢复旧授权任务需要分别告知费用并取得明确同意；本次未执行任何真实收费测试。
 
 本轮到此停止，等待用户自行安装及验收。

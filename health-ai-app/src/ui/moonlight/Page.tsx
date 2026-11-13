@@ -9,10 +9,10 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SurfaceIconButton, Surface, MoonlightScene } from './Surface.tsx';
-import { colors as orea, radius as radii, rootTitleStyle, shadow, shadowFloat } from '../oura/index.tsx';
+import { colors as qingshi, radius as radii, rootTitleStyle, shadow, shadowFloat } from '../qingshi/index.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { useMoonlight } from './theme.tsx';
-import { EdgeFade } from '../oura/premium/Motion.tsx';
+import { EdgeFade } from '../qingshi/premium/Motion.tsx';
 
 export function useTextStyles() {
   const { colors } = useMoonlight();
@@ -37,7 +37,7 @@ export function PageScaffold({ title, onBack, backLabel = '返回上一页', rig
   const side = width < 360 ? 16 : 24;
   return <MoonlightScene>
     <View style={{ flex: 1, paddingTop: inset.top }}>
-      <View style={[s.header, { paddingHorizontal: rootTitle ? 20 : side, ...(rootTitle ? { paddingTop: 24, paddingBottom: 8 } : {}) }]}>
+      <View style={[s.header, { paddingHorizontal: rootTitle ? 20 : side, ...(rootTitle ? { paddingTop: 8, paddingBottom: 4, minHeight: 52 } : {}) }]}>
         {!hideBack && onBack ? <SurfaceIconButton icon="back" label={backLabel} onPress={onBack} /> : null}
         <Text accessibilityRole="header" style={[t.title, rootTitle && rootTitleStyle, s.flex]}>{title}</Text>
         {right}
@@ -119,12 +119,12 @@ export function PillButton({ label, onPress, variant = 'secondary', disabled = f
   const { colors } = useMoonlight();
   const off = disabled || busy;
   const solid = variant === 'primary' || variant === 'destructive';
-  const color = solid ? '#FFFFFF' : variant === 'danger' ? colors.error : variant === 'text' ? orea.action : colors.ink;
+  const color = solid ? '#FFFFFF' : variant === 'danger' ? colors.error : variant === 'text' ? qingshi.action : colors.ink;
   const base: ViewStyle = variant === 'primary' ? { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.ink, backgroundColor: colors.ink }
     : variant === 'destructive' ? { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.error, backgroundColor: colors.error }
       : variant === 'text' ? { minHeight: 48 }
-        : variant === 'danger' ? { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: orea.dangerTint, backgroundColor: orea.dangerTint }
-          : { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: orea.control, backgroundColor: colors.surface };
+        : variant === 'danger' ? { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: qingshi.dangerTint, backgroundColor: qingshi.dangerTint }
+          : { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: qingshi.control, backgroundColor: colors.surface };
   const pressedFill = variant === 'primary' ? '#283B58' : variant === 'destructive' ? '#9C333A' : variant === 'danger' ? '#F6DEE0' : colors.pressed;
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: off, busy }}
     disabled={off} onPress={onPress}
@@ -173,12 +173,12 @@ const s = StyleSheet.create({
   header: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   content: { gap: 12, paddingTop: 8 },
   footer: { gap: 12, paddingTop: 12 },
-  panel: { paddingHorizontal: 16, borderWidth: 1, borderColor: orea.cardEdge, boxShadow: shadow },
+  panel: { paddingHorizontal: 16, borderWidth: 1, borderColor: qingshi.cardEdge, boxShadow: shadow },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   rowIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   callout: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 14, borderRadius: 18, borderWidth: 1 },
-  empty: { alignItems: 'center', gap: 10, padding: 24, backgroundColor: orea.surface, borderRadius: radii.card, borderWidth: 1, borderColor: orea.cardEdge, boxShadow: shadow },
-  emptyIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: orea.surfaceRaised, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  empty: { alignItems: 'center', gap: 10, padding: 24, backgroundColor: qingshi.surface, borderRadius: radii.card, borderWidth: 1, borderColor: qingshi.cardEdge, boxShadow: shadow },
+  emptyIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: qingshi.surfaceRaised, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
   pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 10 },
   tag: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 30, borderRadius: 15, borderWidth: 1, paddingHorizontal: 10, alignSelf: 'flex-start' },
   scrim: { flex: 1, backgroundColor: 'rgba(12,18,36,0.34)', justifyContent: 'center', paddingHorizontal: 16 },

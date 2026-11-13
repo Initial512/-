@@ -8,9 +8,9 @@ import { DietSummary } from '../../src/features/records/DietSummary.tsx';
 import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
 import { Sheet, shouldDismissSheet } from '../../src/ui/moonlight/Sheet.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
-import * as premium from '../../src/ui/oura/premium/index.ts';
-import { SegmentedControl } from '../../src/ui/oura/premium/index.ts';
-import { NumberText } from '../../src/ui/oura/Texture.tsx';
+import * as premium from '../../src/ui/qingshi/premium/index.ts';
+import { SegmentedControl } from '../../src/ui/qingshi/premium/index.ts';
+import { NumberText } from '../../src/ui/qingshi/Texture.tsx';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-haptics', () => ({ selectionAsync: () => Promise.resolve(), impactAsync: () => Promise.resolve(), ImpactFeedbackStyle: { Light: 'light' } }));
@@ -123,4 +123,13 @@ test('识别等待点阵：3×3 九个点，不进读屏', async () => {
 
 test('底部轻提示已移除：premium 不再导出任何 toast 组件或队列', () => {
   for (const name of Object.keys(premium)) expect(name).not.toMatch(/toast|snackbar/i);
+});
+
+test('AI 光球的表情：换表情不会连着两次一样，非默认表情有一半机会回到笑眼', () => {
+  const { AI_FACES, nextAiFace } = jest.requireActual<typeof import('../../src/ui/moonlight/AiOrb.tsx')>('../../src/ui/moonlight/AiOrb.tsx');
+  const faces = Object.keys(AI_FACES) as (keyof typeof AI_FACES)[];
+  expect(faces.length).toBeGreaterThanOrEqual(8);
+  for (const face of faces) for (const roll of [0, 0.3, 0.6, 0.99]) expect(nextAiFace(face, () => roll)).not.toBe(face);
+  expect(nextAiFace('wink', () => 0.2)).toBe('smile');
+  expect(nextAiFace('smile', () => 0.2)).not.toBe('smile');
 });

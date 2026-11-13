@@ -10,7 +10,7 @@ export const SHEET_DISMISS_VELOCITY = 0.9;
 export const shouldDismissSheet = (dy: number, vy: number) => dy > SHEET_DISMISS_DISTANCE || (dy > 24 && vy > SHEET_DISMISS_VELOCITY);
 
 /**
- * White Orea bottom sheet; only its backdrop is translucent.
+ * White Qingshi bottom sheet; only its backdrop is translucent.
  * 只有顶部把手和标题这一条能拖：往下拖跟手，背景跟着变淡，松手按距离决定关闭或弹回。
  * 不接管内容区滚动。关闭按钮和点背景照常可用。
  */

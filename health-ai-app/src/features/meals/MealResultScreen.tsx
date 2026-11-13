@@ -15,8 +15,8 @@ import { formatClock, formatDateTime } from '../../domain/time/display.ts';
 import { periodOf, type mealPeriod } from '../../domain/meals/period.ts';
 import { computeStatisticsDate, currentTzOffsetMinutes } from '../../domain/time/statisticsDate.ts';
 import { SurfaceIconButton, Surface } from '../../ui/moonlight/Surface.tsx';
-import { NumberText } from '../../ui/oura/Texture.tsx';
-import { Card, colors as orea } from '../../ui/oura/index.tsx';
+import { NumberText } from '../../ui/qingshi/Texture.tsx';
+import { Card, colors as qingshi } from '../../ui/qingshi/index.tsx';
 import { Icon, type IconName } from '../../ui/moonlight/Icon.tsx';
 import { ConfirmDialog, PillButton } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
@@ -245,7 +245,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   };
   // 菜单行：每行都有同尺寸的描边图标，文字左边缘对齐；进入下一步的行带浅色 ›，删除行不带（它不进下一页）。
   const menuRow = (label: string, icon: IconName, run: () => void, opts: { danger?: boolean } = {}) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label}
-    onPress={() => { setMenu(false); later(run, reduceMotion ? 0 : 240); }} style={({ pressed }) => [s.menuItem, { backgroundColor: pressed ? (opts.danger ? orea.dangerTint : colors.pressed) : 'transparent' }]}>
+    onPress={() => { setMenu(false); later(run, reduceMotion ? 0 : 240); }} style={({ pressed }) => [s.menuItem, { backgroundColor: pressed ? (opts.danger ? qingshi.dangerTint : colors.pressed) : 'transparent' }]}>
     <Icon name={icon} weight="regular" color={opts.danger ? colors.error : colors.ink} size={20} />
     <Text style={[s.menuLabel, { color: opts.danger ? colors.error : colors.ink }]}>{label}</Text>
     {opts.danger ? null : <Icon name="chevron" color={colors.muted} size={18} />}
@@ -285,8 +285,8 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       {photoList.length > 1 ? <PhotoPager photos={photoList} index={currentIndex} onIndex={setPhotoIndex} broken={brokenPhotos}
         onBroken={(id) => setBrokenPhotos(prev => ({ ...prev, [id]: true }))} onOpen={() => setOriginal(true)} minHeight={Math.min(320, height * 0.37)} /> : <>
       <Pressable accessibilityRole="button" accessibilityLabel={photoUsable ? '查看完整餐食照片' : '照片不可用'} disabled={!photoUsable} onPress={() => setOriginal(true)}
-        style={[s.photo, { backgroundColor: orea.surfaceRaised, minHeight: Math.min(320, height * 0.37) }]}>
-        {photoUsable && photoUri ? <Image source={{ uri: photoUri }} onError={markBroken} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityLabel="本机餐食照片" /> : <><View style={s.photoPlaceholderIcon}><Icon name="photo" color={orea.blue} size={32} /></View><Text style={[note, { color: colors.muted }]}>照片不可用</Text></>}
+        style={[s.photo, { backgroundColor: qingshi.surfaceRaised, minHeight: Math.min(320, height * 0.37) }]}>
+        {photoUsable && photoUri ? <Image source={{ uri: photoUri }} onError={markBroken} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityLabel="本机餐食照片" /> : <><View style={s.photoPlaceholderIcon}><Icon name="photo" color={qingshi.blue} size={32} /></View><Text style={[note, { color: colors.muted }]}>照片不可用</Text></>}
         {photoUsable ? <View pointerEvents="none" style={s.photoHint}><Surface radius={18} style={s.photoHintSurface}><Icon name="photo" color={colors.ink} size={16} /><Text style={[note, { fontSize: 12 }]}>查看大图</Text></Surface></View> : null}
       </Pressable>
       </>}
@@ -295,7 +295,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         <ScrollView horizontal contentContainerStyle={{ gap: 10 }}>
           {photoList.map((photo, index) => <Pressable key={photo.id} accessibilityRole="button" accessibilityLabel={`查看第 ${index + 1} 张照片`}
             accessibilityState={{ selected: index === currentIndex }} onPress={() => setPhotoIndex(index)}
-            style={{ width: 64, height: 64, borderRadius: 12, overflow: 'hidden', borderWidth: 2, borderColor: index === currentIndex ? orea.blue : colors.rule, justifyContent: 'center' }}>
+            style={{ width: 64, height: 64, borderRadius: 12, overflow: 'hidden', borderWidth: 2, borderColor: index === currentIndex ? qingshi.blue : colors.rule, justifyContent: 'center' }}>
             {photo.available && !brokenPhotos[photo.id] ? <Image source={{ uri: photo.uri }} resizeMode="cover" style={StyleSheet.absoluteFill}
               onError={() => setBrokenPhotos(prev => ({ ...prev, [photo.id]: true }))} /> : <Text style={note}>不可用</Text>}
           </Pressable>)}
@@ -313,7 +313,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       <Card style={s.panel}>
         <View style={s.status}>
           <>
-          <View style={s.energyLabel}><Icon name="flame" color={orea.calorie} size={20} /><Text style={[note, { fontSize: 13 }]}>{meal?.nutrition ? '估算热量' : '识别状态'}</Text></View>
+          <View style={s.energyLabel}><Icon name="flame" color={qingshi.calorie} size={20} /><Text style={[note, { fontSize: 13 }]}>{meal?.nutrition ? '估算热量' : '识别状态'}</Text></View>
           <View style={s.energyValue}>
             <Text accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={missing ? '暂不可用' : view.headline ?? estimate.value} style={[view.headline === null && !missing ? s.value : s.unknown, { color: colors.ink }]}>
               {missing ? '暂不可用' : view.headline ?? (meal?.nutrition ? <>约 <NumberText value={meal.nutrition.kcal} /></> : estimate.value)}
@@ -324,7 +324,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         </View>
         {meal?.nutrition ? <View style={[s.nutrients, fontScale > 1.3 && { flexDirection: 'column' }]}>
           {(['protein', 'fat', 'carbs'] as const).map((key, i) => <View key={key} style={[s.nutrient, i > 0 && fontScale <= 1.3 && s.nutrientDivider]}>
-            <View style={s.nutrientLabel}><View style={[s.nutrientDot, { backgroundColor: [orea.protein, orea.fat, orea.carbs][i] }]} /><Text style={[note, { fontSize: 12 }]}>{['蛋白质', '脂肪', '碳水'][i]}</Text></View>
+            <View style={s.nutrientLabel}><View style={[s.nutrientDot, { backgroundColor: [qingshi.protein, qingshi.fat, qingshi.carbs][i] }]} /><Text style={[note, { fontSize: 12 }]}>{['蛋白质', '脂肪', '碳水'][i]}</Text></View>
             <NumberText value={meal.nutrition![key]} decimals={1} style={[s.nutrientValue, { color: colors.ink }]}><Text style={[s.nutrientUnit, { color: colors.muted }]}> g</Text></NumberText>
           </View>)}
         </View> : null}
@@ -337,7 +337,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           ? <Text style={note}>已计入食物约 {Math.round(meal.nutrition.low)}–{Math.round(meal.nutrition.high)} kcal</Text> : null}
         <View style={s.details}>
           {missing || completedDetail || separatedAppend ? null : <View accessible accessibilityLabel={`${view.photo}，${view.ai}`} style={s.statusLine}>
-            <View style={[s.statusBadge, { backgroundColor: view.counted ? '#EAF8F0' : orea.surfaceRaised }]}><View style={[s.statusDot, { backgroundColor: view.counted ? orea.sage : orea.blue }]} /><Text style={[note, { fontSize: 12, color: view.counted ? '#23774B' : colors.muted }]}>{view.ai}</Text></View>
+            <View style={[s.statusBadge, { backgroundColor: view.counted ? '#EAF8F0' : qingshi.surfaceRaised }]}><View style={[s.statusDot, { backgroundColor: view.counted ? qingshi.sage : qingshi.blue }]} /><Text style={[note, { fontSize: 12, color: view.counted ? '#23774B' : colors.muted }]}>{view.ai}</Text></View>
             <Text style={[note, { fontSize: 12 }]}>{view.photo}</Text>
           </View>}
           {refreshingError ? <Text accessibilityLiveRegion="polite" style={note}>读取更新失败，以下为上次读取结果</Text> : null}
@@ -365,7 +365,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
                   onPress={() => { if (!selected && food.id) void changeIntake(food.id, option.value); }}
                   style={s.portionOption}>
                   {({ pressed }) => <View style={[s.portionChip, {
-                    borderColor: selected ? colors.ink : orea.control,
+                    borderColor: selected ? colors.ink : qingshi.control,
                     backgroundColor: selected ? colors.ink : pressed ? colors.pressed : colors.surface,
                   }]}>
                     <Text style={[s.portionLabel, { color: selected ? '#FFFFFF' : colors.ink }]}>{option.label}</Text>
@@ -385,7 +385,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           </View>)}</View> : null}
           {(displayFoods?.length || unestimated.length) && photoUsable ? <Pressable accessibilityRole="button" accessibilityLabel="不对？补充说明" hitSlop={4} onPress={() => { if (changeBlock) { setActionError(changeBlock); return; } setCorrectionVisible(true); }}
             style={({ pressed }) => [s.correctionLink, pressed && { backgroundColor: colors.pressed }]}>
-            <Icon name="pencil" color={orea.action} size={16} /><Text style={s.correctionText}>不对？补充说明</Text>
+            <Icon name="pencil" color={qingshi.action} size={16} /><Text style={s.correctionText}>不对？补充说明</Text>
           </Pressable> : null}
           {missing ? <Text style={note}>记录可能已被删除</Text> : failed && !separatedAppend ? <Text style={note}>{errorCopy(record?.last_error_class)} · {view.detail}</Text>
             : ['processing', 'needs_rerecognition', 'recognized_unestimated', 'unreliable', 'no_food', 'invalid', 'queued', 'no_key', 'paused', 'retry_wait'].includes(view.kind)
@@ -412,14 +412,14 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
                 accessibilityState={{ checked: replacementSelection.removedFoodIds.includes(food.id), disabled: busy }} disabled={busy}
                 onPress={() => setReplacementSelection({ ...replacementSelection, removedFoodIds: replacementSelection.removedFoodIds.includes(food.id) ? replacementSelection.removedFoodIds.filter(id => id !== food.id) : [...replacementSelection.removedFoodIds, food.id] })}
                 style={[s.menuRow, { borderColor: colors.rule }]}>
-                <Icon name={replacementSelection.removedFoodIds.includes(food.id) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{displayFoodName(food.display_name)} · {Math.round(food.kcal_est * (food.intake_ratio ?? 1))} kcal</Text>
+                <Icon name={replacementSelection.removedFoodIds.includes(food.id) ? 'check' : 'plus'} color={qingshi.blue} size={20} /><Text style={body}>{displayFoodName(food.display_name)} · {Math.round(food.kcal_est * (food.intake_ratio ?? 1))} kcal</Text>
               </Pressable>)}
               <Text style={body}>将加入的新食物</Text>
               {replacement.foods.map((food, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityLabel={`加入${displayFoodName(food.display_name)}，${food.kcal} kcal`}
                 accessibilityState={{ checked: replacementSelection.selectedIndices.includes(index), disabled: busy }} disabled={busy}
                 onPress={() => setReplacementSelection({ ...replacementSelection, selectedIndices: replacementSelection.selectedIndices.includes(index) ? replacementSelection.selectedIndices.filter(i => i !== index) : [...replacementSelection.selectedIndices, index] })}
                 style={[s.menuRow, { borderColor: colors.rule }]}>
-                <Icon name={replacementSelection.selectedIndices.includes(index) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{displayFoodName(food.display_name)} · {food.kcal} kcal</Text>
+                <Icon name={replacementSelection.selectedIndices.includes(index) ? 'check' : 'plus'} color={qingshi.blue} size={20} /><Text style={body}>{displayFoodName(food.display_name)} · {food.kcal} kcal</Text>
               </Pressable>)}
               <Text accessibilityLiveRegion="polite" style={note}>确认后 {replacementSelection.selectedIndices.length ? replacement.oldFoods.length - replacementSelection.removedFoodIds.length + replacementSelection.selectedIndices.length : replacement.oldFoods.length} 项食物；热量变化 {replacementSelection.selectedIndices.length ? Math.round(replacement.foods.reduce((n, f, i) => n + (replacementSelection.selectedIndices.includes(i) ? f.kcal ?? 0 : 0), 0) - replacement.oldFoods.reduce((n, f) => n + (replacementSelection.removedFoodIds.includes(f.id) ? f.kcal_est * (f.intake_ratio ?? 1) : 0), 0)) : 0} kcal</Text>
             </> : null}
@@ -440,7 +440,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
                 return { ...prev, [key]: indices.includes(index) ? indices.filter(i => i !== index) : [...indices, index] };
               })}
               style={[s.menuRow, { borderColor: colors.rule, gap: 12 }]}>
-              <Icon name={selectedFoods.includes(index) ? 'check' : 'plus'} color={orea.blue} size={20} /><Text style={body}>{displayFoodName(food.display_name)} · {food.kcal} kcal</Text>
+              <Icon name={selectedFoods.includes(index) ? 'check' : 'plus'} color={qingshi.blue} size={20} /><Text style={body}>{displayFoodName(food.display_name)} · {food.kcal} kcal</Text>
             </Pressable>)}
             <PillButton label="确认新增食物" variant="primary" disabled={!selectedFoods.length} busy={busy} onPress={() => { void resolveFoods(selectedFoods); }} />
             <PillButton label="全部放弃" busy={busy} onPress={() => { void resolveFoods([]); }} />
@@ -534,7 +534,7 @@ function PhotoPager({ photos, index, onIndex, broken, onBroken, onOpen, minHeigh
   const [scrollX] = useState(() => new Animated.Value(0));
   const scroller = useRef<ComponentRef<typeof ScrollView> | null>(null);
   useEffect(() => { if (width > 0) scroller.current?.scrollTo({ x: index * width, animated: !reduceMotion }); }, [index, width, reduceMotion]);
-  return <View onLayout={e => { const w = e.nativeEvent.layout.width; if (w > 0 && Math.abs(w - width) > 0.5) setWidth(w); }} style={[s.photo, { backgroundColor: orea.surfaceRaised, minHeight }]}>
+  return <View onLayout={e => { const w = e.nativeEvent.layout.width; if (w > 0 && Math.abs(w - width) > 0.5) setWidth(w); }} style={[s.photo, { backgroundColor: qingshi.surfaceRaised, minHeight }]}>
     {width > 0 ? <Animated.ScrollView ref={scroller} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={StyleSheet.absoluteFill}
       contentOffset={{ x: index * width, y: 0 }} scrollEventThrottle={16}
       onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: true })}
@@ -544,7 +544,7 @@ function PhotoPager({ photos, index, onIndex, broken, onBroken, onOpen, minHeigh
           accessibilityLabel={current ? usable ? '查看完整餐食照片' : '照片不可用' : usable ? `查看第 ${i + 1} 张完整照片` : `第 ${i + 1} 张照片不可用`}
           disabled={!usable} onPress={onOpen} style={{ width, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
           {usable ? <Image source={{ uri: photo.uri }} onError={() => onBroken(photo.id)} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityLabel={current ? '本机餐食照片' : `第 ${i + 1} 张餐食照片`} />
-            : <><View style={s.photoPlaceholderIcon}><Icon name="photo" color={orea.blue} size={32} /></View><Text style={{ color: colors.muted, fontSize: 14 }}>照片不可用</Text></>}
+            : <><View style={s.photoPlaceholderIcon}><Icon name="photo" color={qingshi.blue} size={32} /></View><Text style={{ color: colors.muted, fontSize: 14 }}>照片不可用</Text></>}
         </Pressable>; })}
     </Animated.ScrollView> : null}
     {width > 0 ? <View pointerEvents="none" style={s.dots}>
@@ -575,10 +575,10 @@ const s = StyleSheet.create({
   portionChip: { minHeight: 32, borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 4, justifyContent: 'center' },
   portionLabel: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
   energyValue: { flexDirection: 'row', alignItems: 'baseline', gap: 7, flexWrap: 'wrap' }, value: { fontSize: 43, lineHeight: 54, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.5 }, unit: { fontSize: 18, fontWeight: '600' }, unknown: { fontSize: 28, lineHeight: 38, fontWeight: '700' },
-  nutrients: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: orea.border, paddingTop: 18, gap: 10 }, nutrient: { flex: 1, gap: 6 }, nutrientDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: orea.border, paddingLeft: 12 },
+  nutrients: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: qingshi.border, paddingTop: 18, gap: 10 }, nutrient: { flex: 1, gap: 6 }, nutrientDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: qingshi.border, paddingLeft: 12 },
   nutrientLabel: { flexDirection: 'row', gap: 5, alignItems: 'center' }, nutrientDot: { width: 7, height: 7, borderRadius: 4 }, nutrientValue: { fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'] }, nutrientUnit: { fontSize: 12, fontWeight: '600', fontFamily: 'System', letterSpacing: 0 },
   // 主按钮与全站胶囊同形：52 高、完整圆角，图标 20 比字小。
-  center: { textAlign: 'center' }, actions: { flexDirection: 'row', gap: 12 }, actionButton: { flex: 1, minHeight: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12 }, primaryAction: { backgroundColor: orea.text }, primaryActionText: { color: '#FFFFFF', fontSize: 16, lineHeight: 22, fontWeight: '600', flexShrink: 1 },
+  center: { textAlign: 'center' }, actions: { flexDirection: 'row', gap: 12 }, actionButton: { flex: 1, minHeight: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12 }, primaryAction: { backgroundColor: qingshi.text }, primaryActionText: { color: '#FFFFFF', fontSize: 16, lineHeight: 22, fontWeight: '600', flexShrink: 1 },
   details: { gap: 16 }, menuRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, gap: 8 },
   foodList: { marginTop: -4 }, food: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }, foodMain: { flex: 1, gap: 2 },
   foodName: { fontSize: 15, lineHeight: 22, fontWeight: '700' }, foodMeta: { fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] },
@@ -586,6 +586,6 @@ const s = StyleSheet.create({
   menuGroup: { marginHorizontal: -8 }, menuItem: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 8, borderRadius: 14 },
   menuLabel: { flex: 1, fontSize: 16, lineHeight: 24, fontWeight: '500' }, menuDivider: { height: StyleSheet.hairlineWidth, marginVertical: 6, marginHorizontal: 8 },
   // 「不对？补充说明」：淡底小胶囊，不再是带下划线的网页链接；40 高 + 4 外扩 = 48 触控。
-  correctionLink: { flexDirection: 'row', minHeight: 40, alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 14, borderRadius: 18, backgroundColor: orea.surfaceRaised }, correctionText: { color: orea.action, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  correctionLink: { flexDirection: 'row', minHeight: 40, alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 14, borderRadius: 18, backgroundColor: qingshi.surfaceRaised }, correctionText: { color: qingshi.action, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   correctionBody: { gap: 16 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, foodChip: { minHeight: 36, justifyContent: 'center', borderWidth: 1, borderRadius: 18, paddingHorizontal: 14 },
 });

@@ -6,7 +6,7 @@ import { aggregateDashboard, zeroNutrients } from '../../src/domain/dashboard/da
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
 import { DietSummary } from '../../src/features/records/DietSummary.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
-import { colors } from '../../src/ui/oura/index.tsx';
+import { colors } from '../../src/ui/qingshi/index.tsx';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('../../src/ui/moonlight/theme.tsx', () => {

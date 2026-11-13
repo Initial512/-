@@ -5,15 +5,15 @@ import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { PillButton } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { colors as orea } from '../../ui/oura/index.tsx';
+import { colors as qingshi } from '../../ui/qingshi/index.tsx';
 import { BACKFILL_TIMES, clampBackfillDate, type BackfillSlot } from './albumBackfill.ts';
 
 /**
  * 无记录的过去日期（查看模式，仍可点）用次文字色，白底上约 4.7:1；
  * 不可选 / 未来日期用不可用灰，不再叠透明度（叠了之后几乎看不见）。
  */
-const DAY_EMPTY = orea.muted;
-const DAY_FUTURE = orea.disabled;
+const DAY_EMPTY = qingshi.muted;
+const DAY_FUTURE = qingshi.disabled;
 
 /**
  * R2 选日期：关闭 / 返回键回 R1，不换日期；以后的日期不能点。
@@ -63,10 +63,10 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
       {week.map((d, i) => d === null ? <View key={`b${i}`} style={s.cell} /> : <Pressable key={d} disabled={disabledDate(d)}
         onPress={() => setChoice(d)} accessibilityRole="button" accessibilityState={{ selected: d === choice, disabled: disabledDate(d) }}
         accessibilityLabel={`${formatDayLabel(d)}${d === today ? '，今天' : ''}${recordDates.has(d) ? '，有记录' : ''}`} style={s.cell}>
-        <View testID={`date-picker-circle-${d}`} style={[s.dayCircle, d === choice ? { backgroundColor: colors.ink, borderRadius: 20 } : d === today ? { borderWidth: 1.5, borderColor: orea.blue, borderRadius: 20 } : null]}>
+        <View testID={`date-picker-circle-${d}`} style={[s.dayCircle, d === choice ? { backgroundColor: colors.ink, borderRadius: 20 } : d === today ? { borderWidth: 1.5, borderColor: qingshi.blue, borderRadius: 20 } : null]}>
           <Text testID={`date-picker-day-${d}`} style={{ color: dayColor(d), fontSize: 16, fontWeight: d === choice ? '700' : '600', fontVariant: ['tabular-nums'] }}>{parseIsoDate(d).d}</Text>
         </View>
-        <View testID={`date-picker-dot-${d}`} style={[s.dot, { backgroundColor: recordDates.has(d) ? orea.blue : 'transparent' }]} />
+        <View testID={`date-picker-dot-${d}`} style={[s.dot, { backgroundColor: recordDates.has(d) ? qingshi.blue : 'transparent' }]} />
       </Pressable>)}
       </View>)}
     </View>
@@ -75,7 +75,7 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {(Object.keys(BACKFILL_TIMES) as BackfillSlot[]).map((period) => <Pressable key={period} accessibilityRole="button" accessibilityLabel={period}
           accessibilityState={{ selected: period === slot }} onPress={() => setSlot(period)}
-          style={[s.chip, period === slot ? { backgroundColor: colors.ink, borderColor: colors.ink } : { backgroundColor: colors.surface, borderColor: orea.control }]}>
+          style={[s.chip, period === slot ? { backgroundColor: colors.ink, borderColor: colors.ink } : { backgroundColor: colors.surface, borderColor: qingshi.control }]}>
           <Text style={{ color: period === slot ? '#FFFFFF' : colors.ink, fontSize: 15, fontWeight: '600' }}>{period}</Text>
         </Pressable>)}
       </View>
@@ -92,14 +92,14 @@ function MonthArrow({ icon, label, disabled, onPress }: { icon: 'chevron' | 'che
   const { colors } = useMoonlight();
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [s.arrow, pressed && { backgroundColor: colors.pressed }]}>
-    <Icon name={icon} color={disabled ? orea.disabled : colors.ink} size={22} />
+    <Icon name={icon} color={disabled ? qingshi.disabled : colors.ink} size={22} />
   </Pressable>;
 }
 
 const s = StyleSheet.create({
   month: { flex: 1, fontSize: 18, lineHeight: 26, fontWeight: '700', fontVariant: ['tabular-nums'] },
   arrow: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  label: { color: orea.muted, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  label: { color: qingshi.muted, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   dayCircle: { width: 40, height: 40, aspectRatio: 1, borderRadius: 20, overflow: 'hidden', flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   // 记录点贴单元格底边：40 圆在 52 高单元格里底边在 46，点占 48–52，与圆留 2 的缝，实心选中圆下也不粘连。
   dot: { width: 4, height: 4, borderRadius: 2, position: 'absolute', bottom: 0 },
@@ -108,7 +108,7 @@ const s = StyleSheet.create({
   calendarRow: { flexDirection: 'row' },
   cell: { flex: 1, minWidth: 0, alignItems: 'center', minHeight: 52, justifyContent: 'center' },
   // 星期表头比日期行矮、字更小，层级与日期数字分开。
-  headCell: { minHeight: 32 }, weekday: { color: orea.muted, fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  headCell: { minHeight: 32 }, weekday: { color: qingshi.muted, fontSize: 12, lineHeight: 16, fontWeight: '500' },
   // 底部两按钮同高同圆角；次 : 主 = 1 : 1.5，主按钮放得下完整日期。
   calendarSecondary: { flex: 1, minWidth: 0, height: 52, minHeight: 52, paddingHorizontal: 10 },
   calendarPrimary: { flex: 1.5, minWidth: 0, height: 52, minHeight: 52, paddingHorizontal: 10 },

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions, type TextLayoutEvent } from 'react-native';
-import { colors } from '../../ui/oura/index.tsx';
+import { colors } from '../../ui/qingshi/index.tsx';
 import { OnboardingPressable, ui } from './OnboardingUI.tsx';
 
 /** Shared measured height lets either label wrap without making the actions unequal. */

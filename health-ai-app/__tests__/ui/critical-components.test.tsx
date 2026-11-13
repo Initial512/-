@@ -5,7 +5,7 @@ import { useReducer } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { currentRoute, initialNav, navReducer, resolveBack } from '../../src/app/navigation/stack.ts';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
-import { OreaTabs } from '../../src/ui/oura/OreaTabs.tsx';
+import { QingshiTabs } from '../../src/ui/qingshi/QingshiTabs.tsx';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 
@@ -15,7 +15,7 @@ function Providers({ children }: React.PropsWithChildren) {
   </SafeAreaProvider>;
 }
 
-describe('Orea bottom navigation', () => {
+describe('Qingshi bottom navigation', () => {
   test('tab presses change the active route and nested back returns to the previous route', async () => {
     const onPickSource = jest.fn((source: 'camera' | 'library') => { void source; });
     function NavigationHarness() {
@@ -24,7 +24,7 @@ describe('Orea bottom navigation', () => {
       const active = route.name as 'home' | 'records' | 'recipes' | 'me';
       return <>
         <Text accessibilityRole="header">当前页面：{route.name}</Text>
-        <OreaTabs active={active as 'home' | 'records' | 'recipes' | 'me'} onPickSource={onPickSource}
+        <QingshiTabs active={active as 'home' | 'records' | 'recipes' | 'me'} onPickSource={onPickSource}
           onSelect={(tab) => {
             const next = tab === 'records' ? { name: 'records' as const, date: null } : { name: tab };
             dispatch({ type: 'reset', stack: tab === 'home' ? [next] : [{ name: 'home' }, next] });
@@ -53,7 +53,7 @@ describe('Orea bottom navigation', () => {
   });
 
   test('选中项展开出名字，下面只有一块浅色滑块；未选中只显示图标', async () => {
-    await render(<Providers><OreaTabs active="records" onSelect={() => undefined} onPickSource={() => undefined} /></Providers>);
+    await render(<Providers><QingshiTabs active="records" onSelect={() => undefined} onPickSource={() => undefined} /></Providers>);
     const diet = screen.getByRole('button', { name: '饮食' });
     expect(diet.props.accessibilityState.selected).toBe(true);
     expect(screen.getByRole('button', { name: '首页' }).props.accessibilityState.selected).toBe(false);

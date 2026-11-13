@@ -2,11 +2,11 @@ import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { OnboardingPressable, ui } from './OnboardingUI.tsx';
 import { BodyRuler } from './BodyRuler.tsx';
-import { colors as orea, shadow } from '../../ui/oura/index.tsx';
+import { colors as qingshi, shadow } from '../../ui/qingshi/index.tsx';
 import { useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { EXERCISE_LABELS, DAILY_ACTIVITY_LABELS, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { GOAL_LABELS, type HealthInput } from '../../domain/health/nutritionPlan.ts';
-import { EnergyBar } from '../../ui/oura/Texture.tsx';
+import { EnergyBar } from '../../ui/qingshi/Texture.tsx';
 import { bmiPosition, calculateBmi, classifyBmi } from '../../domain/health/bmi.ts';
 
 export const PROFILE_STEPS = ['先来认识你','你的年龄是？','了解你的身体','你平时运动多吗？','你的健康目标'] as const;
@@ -27,7 +27,7 @@ function PersonCard({ female, selected, onPress, disabled }: { female: boolean; 
     </View>
   </OnboardingPressable>;
 }
-function ChoiceMark({selected,color=orea.text}:{selected:boolean;color?:string}) {
+function ChoiceMark({selected,color=qingshi.text}:{selected:boolean;color?:string}) {
   return <View style={{width:22,height:22,borderRadius:11,borderWidth:selected?0:1.5,borderColor:'#A6B5C7',backgroundColor:selected?color:'transparent',alignItems:'center',justifyContent:'center'}}>
     {selected?<Svg width={14} height={14} viewBox="0 0 14 14" accessible={false}><Path d="M3 7l2.5 2.5L11 4" fill="none" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"/></Svg>:null}
   </View>;
@@ -35,7 +35,7 @@ function ChoiceMark({selected,color=orea.text}:{selected:boolean;color?:string})
 export function ProfileChoice({label,selected,onPress,disabled=false}: {label:string;selected:boolean;onPress:()=>void;disabled?:boolean}) {
   const t=useTextStyles();
   return <OnboardingPressable accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress}
-    style={[ui.card,{minHeight:62,padding:18,borderWidth:selected?2:1,borderColor:selected?orea.text:'rgba(23,36,59,0.05)',backgroundColor:'#FFFFFF',flexDirection:'row',gap:14,alignItems:'center'}]}>
+    style={[ui.card,{minHeight:62,padding:18,borderWidth:selected?2:1,borderColor:selected?qingshi.text:'rgba(23,36,59,0.05)',backgroundColor:'#FFFFFF',flexDirection:'row',gap:14,alignItems:'center'}]}>
     <Text style={[t.body,{flex:1,fontWeight:selected?'700':'500'}]}>{label}</Text><ChoiceMark selected={selected}/>
   </OnboardingPressable>;
 }
@@ -54,10 +54,10 @@ function ChoiceList<K extends string>({options,value,onSelect,disabled}: {option
 const list=StyleSheet.create({
   card:{backgroundColor:'#FFFFFF',borderRadius:18,borderWidth:1,borderColor:'rgba(23,36,59,0.05)',boxShadow:shadow,overflow:'hidden'},
   row:{minHeight:56,paddingHorizontal:18,paddingVertical:14,flexDirection:'row',alignItems:'center',gap:14},
-  divider:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:orea.border},
-  rowOn:{backgroundColor:orea.surfaceRaised},
-  text:{flex:1,color:orea.text,fontSize:16,lineHeight:24},textOn:{fontWeight:'700'},
-  label:{color:orea.muted,fontSize:13,lineHeight:18,fontWeight:'600',marginBottom:-8},
+  divider:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:qingshi.border},
+  rowOn:{backgroundColor:qingshi.surfaceRaised},
+  text:{flex:1,color:qingshi.text,fontSize:16,lineHeight:24},textOn:{fontWeight:'700'},
+  label:{color:qingshi.muted,fontSize:13,lineHeight:18,fontWeight:'600',marginBottom:-8},
 });
 function BmiPreview({heightCm,weightKg}:{heightCm:string;weightKg:string}) {
   const height=heightCm.trim()?Number(heightCm):null;
@@ -67,10 +67,10 @@ function BmiPreview({heightCm,weightKg}:{heightCm:string;weightKg:string}) {
   const position=bmi===null?null:bmiPosition(bmi);
   return <View testID="onboarding-bmi" accessible accessibilityLabel={`BMI ${bmi===null?'未知':bmi.toFixed(1)}，${band?.label??'—'}，中国标准`} style={[ui.card,{padding:16,gap:10}]}>
     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',columnGap:12}}>
-      <Text style={{color:orea.text,fontSize:16,fontWeight:'700'}}>BMI · 中国标准</Text>
+      <Text style={{color:qingshi.text,fontSize:16,fontWeight:'700'}}>BMI · 中国标准</Text>
       <View style={{flexDirection:'row',alignItems:'baseline',gap:10}}>
-        <Text style={{color:orea.text,fontSize:28,lineHeight:34,fontWeight:'800',fontVariant:['tabular-nums']}}>{bmi===null?'—':bmi.toFixed(1)}</Text>
-        <Text style={{color:band?.textColor??orea.muted,fontSize:14,fontWeight:'700'}}>{band?.label??'—'}</Text>
+        <Text style={{color:qingshi.text,fontSize:28,lineHeight:34,fontWeight:'800',fontVariant:['tabular-nums']}}>{bmi===null?'—':bmi.toFixed(1)}</Text>
+        <Text style={{color:band?.textColor??qingshi.muted,fontSize:14,fontWeight:'700'}}>{band?.label??'—'}</Text>
       </View>
     </View>
     <EnergyBar value={position} variant="scale" />

@@ -1,6 +1,6 @@
 # 0.2.3 依赖兼容与安全修复报告（Round 4.1）
 
-日期：2026-11-03。项目：`/Users/initial512/Desktop/AI健康APP/health-ai-app`，分支：`ui/orea-redesign`。
+日期：2026-11-03。项目：`/Users/initial512/Desktop/AI健康APP/health-ai-app`，分支：`ui/qingshi-redesign`。
 
 ## 结论与构建门禁
 

@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { mealPeriod } from '../../domain/meals/period.ts';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { colors as orea } from '../../ui/oura/index.tsx';
+import { colors as qingshi } from '../../ui/qingshi/index.tsx';
 
 export type MealType = ReturnType<typeof mealPeriod>;
 
@@ -12,7 +12,7 @@ export function MealTypeChips({ value, onChange, disabled = false }: {
   return <View style={s.chips}>
     {(['早餐', '午餐', '晚餐', '加餐'] as const).map(period => <Pressable key={period} accessibilityRole="button" accessibilityLabel={period}
       accessibilityState={{ selected: period === value, disabled }} disabled={disabled} onPress={() => onChange(period)}
-      style={[s.chip, period === value ? { backgroundColor: colors.ink, borderColor: colors.ink } : { backgroundColor: colors.surface, borderColor: orea.control }]}>
+      style={[s.chip, period === value ? { backgroundColor: colors.ink, borderColor: colors.ink } : { backgroundColor: colors.surface, borderColor: qingshi.control }]}>
       <Text style={{ color: period === value ? '#FFFFFF' : colors.ink, fontSize: 15, fontWeight: '600' }}>{period}</Text>
     </Pressable>)}
   </View>;

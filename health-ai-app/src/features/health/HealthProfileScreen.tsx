@@ -2,8 +2,8 @@ import { initialProfileMode, confirmedProfileDestination } from './profileNaviga
 import { emptyProfileDetails, effectiveProfile, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { ProfileWizardStep, PROFILE_STEPS } from './ProfileWizardStep.tsx';
 import { OnboardingButton, OnboardingPressable, OnboardingScaffold, ui } from './OnboardingUI.tsx';
-import { NumberText } from '../../ui/oura/Texture.tsx';
-import { colors as orea } from '../../ui/oura/index.tsx';
+import { NumberText } from '../../ui/qingshi/Texture.tsx';
+import { colors as qingshi } from '../../ui/qingshi/index.tsx';
 import { ProfileSummary } from './ProfileSummary.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, AppState, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -133,7 +133,7 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
     footer={footer} scrollFooter={mode === 'confirm'} progress={state && mode === 'edit' ? <View accessibilityRole="tablist" style={{flexDirection:'row',gap:8,marginTop:-8}}>
         {PROFILE_STEPS.map((title,index)=><OnboardingPressable key={title} accessibilityRole="tab" accessibilityState={{selected:step===index}} accessibilityLabel={`第${index+1}步，${title}`} disabled={busy}
           onPress={()=>{Keyboard.dismiss();setStep(index);setMessage(null);}} style={{flex:1,minHeight:44,justifyContent:'center'}}>
-          <View style={{height:5,borderRadius:3,backgroundColor:step===index?orea.blue:index<step?'#A8C9F5':'#DFE7F0'}}/>
+          <View style={{height:5,borderRadius:3,backgroundColor:step===index?qingshi.blue:index<step?'#A8C9F5':'#DFE7F0'}}/>
         </OnboardingPressable>)}
       </View> : undefined} onBack={back} backLabel={onboarding && !state?.profile && mode === 'edit' && step === 0 ? '稍后建档，返回' : '返回上一页'}>
     {message ? <View accessibilityLiveRegion="polite"><Callout tone="warn" body={message} /></View> : null}
@@ -152,10 +152,10 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
     {mode === 'confirm' && preview ? <>
       <Panel style={ui.card}>
         {estimate ? <>
-          <Text style={{color:orea.muted,fontSize:13}}>每日目标</Text>
-          <NumberText value={estimate.kcal} style={{fontSize:40,lineHeight:54,color:orea.text}}><Text style={{fontSize:14,fontWeight:'700',color:orea.muted}}> kcal/天</Text></NumberText>
+          <Text style={{color:qingshi.muted,fontSize:13}}>每日目标</Text>
+          <NumberText value={estimate.kcal} style={{fontSize:40,lineHeight:54,color:qingshi.text}}><Text style={{fontSize:14,fontWeight:'700',color:qingshi.muted}}> kcal/天</Text></NumberText>
           <View style={{flexDirection:stackedMacros?'column':'row',gap:stackedMacros?16:0}}>{([['蛋白质',estimate.protein],['脂肪',estimate.fat],['碳水',estimate.carbs]] as const).map(([label,value],i)=><View key={label} style={{flex:stackedMacros?undefined:1,alignItems:'center',gap:6,borderLeftWidth:i&&!stackedMacros?1:0,borderColor:'#EEF1F5'}}>
-            <Text style={{color:orea.muted,fontSize:12}}>{label}</Text><NumberText value={value} decimals={1} style={{fontSize:18,color:orea.text}}><Text style={{fontSize:12,color:orea.muted}}> g</Text></NumberText>
+            <Text style={{color:qingshi.muted,fontSize:12}}>{label}</Text><NumberText value={value} decimals={1} style={{fontSize:18,color:qingshi.text}}><Text style={{fontSize:12,color:qingshi.muted}}> g</Text></NumberText>
           </View>)}</View>
         </> : <Text style={text}>草稿校验失败，请返回重新计算。</Text>}
       </Panel>

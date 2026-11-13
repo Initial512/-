@@ -6,7 +6,7 @@
 
 ## Git 核对
 
-仓库：`/Users/initial512/Desktop/AI健康APP`；分支 `ui/orea-redesign`；HEAD `48c0e1394a89e2bed40d3f5b930ce894dfbb0ec7`。暂存区为空。
+仓库：`/Users/initial512/Desktop/AI健康APP`；分支 `ui/qingshi-redesign`；HEAD `48c0e1394a89e2bed40d3f5b930ce894dfbb0ec7`。暂存区为空。
 
 本次只读复核确认已有 12 个修改/新增文件均属于 Round 4 与 4.1：根 .easignore、package/lock、版本一致性测试、Jest 配置、4 个 UI 行为测试、3 个交付文档。未发现无关文件。本轮仅新增本阻断报告，最终待提交集合为下方列出的 13 个文件。代码差异没有涉及 App.tsx、业务源码、SQLite schema、费用授权或原生源码。未改生产代码或依赖。
 
@@ -42,7 +42,7 @@ Round 4.1 的 323/323、Expo Doctor 20/20、兼容检查、autolinking 和官方
 (
 set -e
 cd '/Users/initial512/Desktop/AI健康APP'
-test "$(git branch --show-current)" = 'ui/orea-redesign'
+test "$(git branch --show-current)" = 'ui/qingshi-redesign'
 test "$(git rev-parse HEAD)" = '48c0e1394a89e2bed40d3f5b930ce894dfbb0ec7'
 git diff --cached --quiet
 git add -- \

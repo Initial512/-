@@ -4,7 +4,7 @@ import Svg, { Defs, LinearGradient, Line, Rect, Stop, Text as SvgText } from 're
 import { parseHeightInput, parseWeightInput } from '../../domain/health/profileDetails.ts';
 import { parseHealthNumber } from '../../domain/health/nutritionPlan.ts';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { colors } from '../../ui/oura/index.tsx';
+import { colors } from '../../ui/qingshi/index.tsx';
 import { ui } from './OnboardingUI.tsx';
 import { clampRulerValue, formatBodyMeasurement, formatRulerLabel, isRulerLabelVisible, RULER_SPACING, rulerOffsetToValue, rulerValueToOffset } from './rulerMath.ts';
 

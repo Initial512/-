@@ -385,7 +385,7 @@ P3 集中在提示词契约（20 项上限口径、`excluded_items` 未定义、
 
 | 检查项 | 结论 | 证据/说明 |
 | --- | --- | --- |
-| 我的页面 BMI 只显示具体数字 | 通过 | `ProfileSummary.tsx:15` 在 `variant='oura'` 时只输出 `bmi.toFixed(1)`；`StaticScreens.tsx:79` 使用 oura 变体；UI 测试断言只显示 27.0。 |
+| 我的页面 BMI 只显示具体数字 | 通过 | `ProfileSummary.tsx:15` 在 `variant='qingshi'` 时只输出 `bmi.toFixed(1)`；`StaticScreens.tsx:79` 使用 qingshi 变体；UI 测试断言只显示 27.0。 |
 | 建档页 BMI 渐变左蓝右红 | 通过 | `Texture.tsx:47` 在 `scale` 变体使用 `x1=1 → x2=0`，红色 stop 在右侧、蓝色在左侧；`ProfileWizardStep.tsx:56` 使用 `variant="scale"`。 |
 | 补充说明输入框键盘避让 | 结构通过，真机待验 | `Sheet.tsx:22-26,56,66-72` 增加 `keyboardAware`、`KeyboardAvoidingView`、`scrollToEnd`，按钮移出滚动区固定在 `footer`；测试只验证结构，未在 Android IME 上验证。 |
 | 大字体/小屏幕溢出 | 部分缓解，真机待验 | `HealthProfileScreen` 宏量纵排阈值、`MealResultScreen` 营养列在 `fontScale>1.3` 纵排、`flexWrap` 比例控件、`OnboardingButton` `flexShrink`；仍建议 320dp + 2x 字体真机检查。 |
@@ -395,7 +395,7 @@ P3 集中在提示词契约（20 项上限口径、`excluded_items` 未定义、
 | 识别页返回首页是否影响后台任务 | 通过 | `returnHomeFromRecognition` 只重置栈并清 UI，不 abort；测试断言 `runPendingJobs` signal 未中止、照片/consent 保留。 |
 | 系统返回键与页面返回一致 | 代码通过，硬件待验 | 普通识别 Modal `onRequestClose=returnHome`，与页头/底部一致；追加页用栈 pop；详情用 pop。无 Android 硬件返回自动化。 |
 | 重复点击导致重复任务 | 通过 | `submissionLock`、`pickerLock`、`intakeLock`、`actionLock`、`AppendRecognitionScreen` confirm `lock`、`doCorrect/doRetry` busy 共同防护；追加任务有 clientOpId 幂等与 DB 唯一键。 |
-| Taste / Impeccable | 未发现需修改的视觉阻断 | 本轮未擅自调整视觉；Orea 颜色/字体沿用，控件触控高度、读屏状态基本到位。唯一视觉观察：`EnergyBar` scale 变体在 BMI 极值（≤15/≥32）时圆点可伸入卡片内边距，但不越出卡片，未列为问题。 |
+| Taste / Impeccable | 未发现需修改的视觉阻断 | 本轮未擅自调整视觉；Qingshi 颜色/字体沿用，控件触控高度、读屏状态基本到位。唯一视觉观察：`EnergyBar` scale 变体在 BMI 极值（≤15/≥32）时圆点可伸入卡片内边距，但不越出卡片，未列为问题。 |
 
 补充观察（未列入 P 清单）：单张照片纠正在途时，`completedDetail` 会隐藏状态行与进度条（`MealResultScreen.tsx:229,305-312,331-333`），详情底部仍有「这一餐正在识别」的 `changeBlock` 文案。该行为看起来是为已完成的详情页降噪而设计；若产品希望更明确的进度反馈，可单独调整，不影响本轮结论。
 
@@ -3526,7 +3526,7 @@ const time = shotAt === undefined
   - `health-ai-app/src/features/meals/MealCameraScreen.tsx:108-116`（`stage === 'recognizing'` 的全屏识别 Modal）、`:131`（`stage === 'saved_no_key'` 的 `NoKeySheet`）
   - `health-ai-app/src/app/usePhotoCapture.ts:264-270`（`returnHomeFromRecognition` 依赖 `cameraStage === 'recognizing'`，但当前无代码写入 `'recognizing'`）
   - `health-ai-app/src/features/meals/MealResultScreen.tsx:555-563`（`recognitionSteps` 导出但已无调用方）
-  - `health-ai-app/src/ui/oura/premium/StepProgress.tsx`（旧步骤进度条组件仍存在）
+  - `health-ai-app/src/ui/qingshi/premium/StepProgress.tsx`（旧步骤进度条组件仍存在）
 - **实际影响**：不影响当前运行，但会增加“存在多个识别页面”的误读风险；`returnHomeFromRecognition` 成为不可达逻辑，`NoKeySheet` 永远不显示。
 - **修复建议**：删除不可达的 `'recognizing'` / `'saved_no_key'` 阶段及相关 UI，删除未使用的 `recognitionSteps`/`StepProgress`（或明确保留给其他页面）。
 - **回归验证方法**：类型检查与 lint 无未使用告警；相机流程只保留 capture/review/saving；识别只走 `RecognitionProgressScreen`。

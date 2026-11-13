@@ -2,19 +2,19 @@
 
 2026-10-31。用于视觉探索的外部参考仅为公开产品资料，不含用户真机照片、数据库或健康档案。
 
-## Orea
+## Qingshi
 
-确认对象为 [Orea—Calorie & Workout Tracker 的官方 App Store 页面](https://apps.apple.com/us/app/orea-calorie-workout-tracker/id6749298830)，开发者页面标注为子恒 张。已通过内置浏览器直接查看公开页面和截图，参考点限于日期优先、主要营养摘要与次级指标分层，以及餐食 / 时间记录的可扫描性；未登录账户或操作该 App。
+确认对象为 [Qingshi—Calorie & Workout Tracker 的官方 App Store 页面](https://apps.apple.com/us/app/qingshi-calorie-workout-tracker/id6749298830)，开发者页面标注为子恒 张。已通过内置浏览器直接查看公开页面和截图，参考点限于日期优先、主要营养摘要与次级指标分层，以及餐食 / 时间记录的可扫描性；未登录账户或操作该 App。
 
 references/ 的三个 webp 是浏览器 pageAssets 导出的低分辨率官方公开商店宣传截图，原始版权归其权利人；**不进入生产资产、不用于抠图复用**。这些是公开宣传图，不代表已访问完整 App 或验证其运行时信息架构。提炼出的分层是本轮设计判断，不宣称竞品所有页面都如此。
 
 | 本地文件 | 来源内容 |
 |---|---|
-| orea-public-home.webp | 首页公开商店截图 |
-| orea-public-capture.webp | 拍照公开商店截图，本轮只作来源记录 |
-| orea-public-weight.webp | 身体数据分层公开商店截图 |
+| qingshi-public-home.webp | 首页公开商店截图 |
+| qingshi-public-capture.webp | 拍照公开商店截图，本轮只作来源记录 |
+| qingshi-public-weight.webp | 身体数据分层公开商店截图 |
 
-Orea 与同名 orea-ai.tech 网页不是本轮混用的参考对象；没有照搬其健康能力、数据值、品牌、图标、插画或 Liquid Glass 表现。
+Qingshi 与同名 qingshi-ai.tech 网页不是本轮混用的参考对象；没有照搬其健康能力、数据值、品牌、图标、插画或 Liquid Glass 表现。
 
 ## 项目基线
 
@@ -22,7 +22,7 @@ Orea 与同名 orea-ai.tech 网页不是本轮混用的参考对象；没有照�
 
 ## 生成
 
-内置 image_gen，三次独立生成，未调用 CLI、DeepSeek 或真实用户资料。每次提供相同公开 Orea 首页 / 体重参考图和 Round 4 home-nokey 设计示意图；新方向是用户明确要求的替换视觉世界，不继承旧玻璃色彩。
+内置 image_gen，三次独立生成，未调用 CLI、DeepSeek 或真实用户资料。每次提供相同公开 Qingshi 首页 / 体重参考图和 Round 4 home-nokey 设计示意图；新方向是用户明确要求的替换视觉世界，不继承旧玻璃色彩。
 
 | 显示顺序 | 提示词 | 工作区预览 |
 |---|---|---|

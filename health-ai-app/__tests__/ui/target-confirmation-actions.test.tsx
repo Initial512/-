@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react-native
 import { Dimensions, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
-import { colors } from '../../src/ui/oura/index.tsx';
+import { colors } from '../../src/ui/qingshi/index.tsx';
 import { OnboardingScaffold } from '../../src/features/health/OnboardingUI.tsx';
 import { TargetConfirmationActions } from '../../src/features/health/TargetConfirmationActions.tsx';
 
