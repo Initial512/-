@@ -2265,3 +2265,48 @@ npx --yes eas-cli@27.3.0 build --profile preview --platform android --local \
 - 真机安装。
 - 本版所有界面改动都只经过类型检查和组件测试，没有真机观感验证：食谱页入场与类别胶囊滑动、类别栏随滚动收起（列表底部附近是否跳动）、AI 输入框展开/键盘上移/下拖关闭、光球换表情、四个页面的紧凑顶栏（窄屏上饮食页顶栏是否拥挤）、底栏与系统手势条的距离。
 - 真实 DeepSeek 请求。
+
+<a id="report-release0324productionbuild"></a>
+
+## 轻食记 0.3.24 — 正式版 APK 构建报告
+
+- 日期：2026-11-13
+- 结论：**构建成功，静态校验通过；尚未安装到任何设备，真机未验证。**
+- 本版内容（相对 0.3.23，`cf5e71b`）：修复用户在 0.3.23 真机上报告的两个问题。
+  - 食谱页上滑时整页闪：原做法在收起类别栏时改它的高度，列表的位置和高度逐帧跟着变。现在类别栏是盖在列表顶上的浮层，收放只改透明度和 8dp 位移（原生驱动），列表布局不变，页面也不因此重渲染。
+  - 点 AI 光球时卡片先向上弹高再落回：展开初期宽度很窄，输入框占位文字被挤成多行。现在输入区从一开始按展开后的宽度排版并被卡片裁住，只横向变宽。
+  - 收起的光球圆外多出一圈：去掉卡片的 1dp 描边，卡片与光球同为 56 的圆。
+
+### 交付物
+
+| 项 | 值 |
+|---|---|
+| APK | `health-ai-app/artifacts/轻食记-0.3.24-vc40-release-arm64.apk` |
+| 大小 | 60,635,802 字节 |
+| SHA-256 | `17f976aae83673f5244d29be4c7ca298f2e6c699f3dc84a731232e5d890ac0b6` |
+| 构建日志 | `health-ai-app/artifacts/eas-local-release-0.3.24.log` |
+
+### 提交
+
+| 提交 | 说明 |
+|---|---|
+| `cf5e71b` | Stop the recipe list jumping when the category row folds |
+| `0266993` | Bump version to 0.3.24 (versionCode 40) |
+
+构建时已跟踪文件仅有 `AGENTS.md` 的删除未提交（与构建内容无关）；未推送远程。
+
+### 验证
+
+| 检查 | 结果 |
+|---|---|
+| `npm run verify`（typecheck、lint、架构、Node 688 pass、UI 338 pass、密钥扫描、Bundle 审计） | PASS（版本号提交前运行，之后只改了版本号，并重跑了 Node 测试） |
+| 构建命令 | `npx --yes eas-cli@27.9.0 build --profile preview --platform android --local --non-interactive --freeze-credentials`，`Build successful` |
+| `npm run verify:apk -- preview 0266993… <apk>` | PASS：`arm64-v8a`、`singleRequest=false`、`0.3.24` / `40`、gitSha = HEAD |
+| 签名证书 SHA-256（`apksigner verify --print-certs`） | `f14d413f…6e83769e`，与 0.3.23 正式包一致 |
+
+### 未验证
+
+- 真机安装。
+- 两处修复都是针对真机现象按原因推断后改的，没有在设备上复现和确认：上滑是否仍闪；AI 光球展开是否只横向变宽、圆外是否还有多出的部分。若上滑仍闪，按用户要求取消「上滑收起类别栏」。
+- 0.3.23 报告里列出的其余界面改动仍未逐项验收。
+- 真实 DeepSeek 请求。
