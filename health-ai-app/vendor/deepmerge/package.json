@@ -1,0 +1,15 @@
+{
+  "name": "deepmerge",
+  "version": "4.3.1-health.1",
+  "private": true,
+  "description": "Local security backport of deepmerge 4.3.1 for build and test tooling",
+  "main": "index.cjs",
+  "types": "index.d.ts",
+  "license": "MIT",
+  "files": [
+    "index.cjs",
+    "index.d.ts",
+    "LICENSE",
+    "README.md"
+  ]
+}
