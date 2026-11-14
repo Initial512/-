@@ -2357,3 +2357,47 @@ npx --yes eas-cli@27.3.0 build --profile preview --platform android --local \
 - 进出详情时底栏仍是瞬间消失/出现，本版未处理。
 - 0.3.24 的两处修复（上滑闪屏、AI 光球展开）是否生效，尚未收到真机反馈。
 - 真实 DeepSeek 请求。
+
+<a id="report-release0326productionbuild"></a>
+
+## 轻食记 0.3.26 — 正式版 APK 构建报告
+
+- 日期：2026-11-14
+- 结论：**构建成功，静态校验通过；尚未安装到任何设备，真机未验证。**
+- 本版内容（相对 0.3.25，`523c029`）：修复用户在真机上报告的两个问题。
+  - 点卡片进详情、从详情返回时，底栏的位置先空一块、约半秒后才出现：原来底栏在进详情的瞬间卸载，返回时要等退出动效播完才重新挂载。现在详情打开期间底栏留在原位（不占布局、不接收触摸、对读屏隐藏），页面层画在它上面，由详情盖住。
+  - 食谱页搜索框聚焦时，下沿的蓝色光晕被类别栏盖住、被列表裁掉：搜索框下方留出 6dp，列表和类别栏从光晕之下开始；类别栏上边距相应由 12 减为 6。
+
+### 交付物
+
+| 项 | 值 |
+|---|---|
+| APK | `health-ai-app/artifacts/轻食记-0.3.26-vc42-release-arm64.apk` |
+| 大小 | 60,640,282 字节 |
+| SHA-256 | `972b65d07adb5edf8859f69850ee8fef03e393eb10bc016b54f43124b0edf2c0` |
+| 构建日志 | `health-ai-app/artifacts/eas-local-release-0.3.26.log` |
+
+### 提交
+
+| 提交 | 说明 |
+|---|---|
+| `523c029` | Keep the tab bar under the recipe detail and clear the search glow |
+| `f113250` | Bump version to 0.3.26 (versionCode 42) |
+
+构建时已跟踪文件仅有 `AGENTS.md` 的删除未提交（与构建内容无关）；未推送远程。
+
+### 验证
+
+| 检查 | 结果 |
+|---|---|
+| `npm run verify`（typecheck、lint、架构、Node 688 pass、UI 339 pass、密钥扫描、Bundle 审计） | PASS（版本号提交前运行，之后只改了版本号，并重跑了 Node 测试） |
+| 构建命令 | `npx --yes eas-cli@27.9.0 build --profile preview --platform android --local --non-interactive --freeze-credentials`，`Build successful` |
+| `npm run verify:apk -- preview f113250… <apk>` | PASS：`arm64-v8a`、`singleRequest=false`、`0.3.26` / `42`、gitSha = HEAD |
+| 签名证书 SHA-256（`apksigner verify --print-certs`） | `f14d413f…6e83769e`，与 0.3.25 正式包一致 |
+
+### 未验证
+
+- 真机安装。
+- 底栏修复依赖页面层（`zIndex: 1`）在 Android 上确实画在底栏之上；若真机上底栏露在详情上面，需要换叠放方式。
+- 搜索框光晕是否完整露出；类别栏上移约 4dp 后的观感。
+- 真实 DeepSeek 请求。
