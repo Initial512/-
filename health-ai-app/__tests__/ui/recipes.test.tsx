@@ -7,6 +7,7 @@ import type { RecipeAskResult } from '../../src/application/recipeAssistant.ts';
 import { RECIPES } from '../../src/domain/recipes/catalog.ts';
 import { RecipeDetailScreen } from '../../src/features/recipes/RecipeDetailScreen.tsx';
 import { RecipesScreen } from '../../src/features/recipes/RecipesScreen.tsx';
+import { RecipeStack } from '../../src/features/recipes/RecipeStack.tsx';
 import { useRecipeSession, type RecipeAsk } from '../../src/features/recipes/useRecipeSession.ts';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 
@@ -54,8 +55,9 @@ test('离线浏览：搜索、类别筛选、空结果，点卡片进入完整�
   expect(screen.getByLabelText('第 5 步')).toBeTruthy();
   expect(screen.getByText('翻炒至鸡蛋大致凝固后关火，装盘')).toBeTruthy();
   expect(screen.queryByText(/预估烹饪难度/)).toBeNull();
+  // 返回先播退出动效，结束后才回到列表。
   await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
-  expect(screen.getByLabelText('搜索菜名').props.value).toBe('炒滑蛋');
+  await waitFor(() => expect(screen.getByLabelText('搜索菜名').props.value).toBe('炒滑蛋'));
 
   // 聚焦后右侧出现「取消」：清空搜索并失焦。
   await fireEvent(screen.getByLabelText('搜索菜名'), 'focus');
@@ -110,7 +112,7 @@ test('AI 入口：点光球只展开一个输入框，点发送才请求，连�
   await fireEvent.press(screen.getByRole('button', { name: '炒滑蛋，只需要鸡蛋和牛奶' }));
   expect(screen.getByRole('header', { name: '炒滑蛋' })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
-  expect(screen.getByText('有鸡蛋，做个快手菜')).toBeTruthy();
+  await waitFor(() => expect(screen.getByText('有鸡蛋，做个快手菜')).toBeTruthy());
   expect(screen.getByText('挑了一道快手菜。')).toBeTruthy();
 
   await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '要不辣的');
@@ -207,4 +209,26 @@ test('上滑收起类别栏只留搜索框，下滑或回到顶部再展开', as
   expect(hidden()).toBe(true);
   await scrollTo(0);
   expect(hidden()).toBe(false);
+});
+
+test('详情盖在列表上：打开时列表不卸载（对读屏隐藏），返回播完退出动效后回到同一个列表', async () => {
+  function Stack() {
+    const session = useRecipeSession(jest.fn<RecipeAsk>(), onKeyChanged);
+    const [id, setId] = useState<string | null>(null);
+    return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <MoonlightProvider><RecipeStack session={session} hasKey recipeId={id} onOpenRecipe={setId} onBack={() => setId(null)} onOpenKey={onOpenKey} /></MoonlightProvider>
+    </SafeAreaProvider>;
+  }
+  await render(<Stack />);
+  await fireEvent.changeText(screen.getByLabelText('搜索菜名'), '炒滑蛋');
+  await fireEvent.press(screen.getByRole('button', { name: '炒滑蛋，素菜' }));
+  expect(screen.getByRole('header', { name: '炒滑蛋' })).toBeTruthy();
+  // 列表还在，只是对读屏隐藏。
+  expect(screen.queryByLabelText('搜索菜名')).toBeNull();
+  expect(screen.getByLabelText('搜索菜名', { includeHiddenElements: true }).props.value).toBe('炒滑蛋');
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  // 连点不会返回两次。
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  await waitFor(() => expect(screen.queryByRole('header', { name: '炒滑蛋' })).toBeNull());
+  expect(screen.getByLabelText('搜索菜名').props.value).toBe('炒滑蛋');
 });

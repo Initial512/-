@@ -9,8 +9,7 @@ import { resolveHomeDate } from '../../features/dashboard/homeDate.ts';
 import { MoonlightHome } from '../../features/dashboard/MoonlightHome.tsx';
 import { HealthProfileScreen } from '../../features/health/HealthProfileScreen.tsx';
 import { InternalDiagnosticsScreen } from '../../features/internal/InternalDiagnosticsScreen.tsx';
-import { RecipeDetailScreen } from '../../features/recipes/RecipeDetailScreen.tsx';
-import { RecipesScreen } from '../../features/recipes/RecipesScreen.tsx';
+import { RecipeStack } from '../../features/recipes/RecipeStack.tsx';
 import type { RecipeSession } from '../../features/recipes/useRecipeSession.ts';
 import { AiKeyScreen } from '../../features/me/AiKeyScreen.tsx';
 import { SettingsScreen } from '../../features/me/SettingsScreen.tsx';
@@ -106,8 +105,10 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={cancelRun} onRefresh={() => { void refresh(deps); }}
         onBack={pop} onPick={() => { void pick('library', 'internal'); }} onSubmitTimes={(n) => { void save(n); }} />
         : <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
-    case 'recipes': screen = <RecipesScreen session={recipes} hasKey={keyState.hasKey !== false} onOpenRecipe={(id) => push({ name: 'recipe', recipeId: id })} onOpenKey={() => push({ name: 'aiKey' })} />; break;
-    case 'recipe': screen = <RecipeDetailScreen recipeId={route.recipeId} onBack={pop} />; break;
+    // 列表和详情是同一个组件：进出详情时列表不卸载，菜品图才能在两者之间飞。
+    case 'recipes':
+    case 'recipe': screen = <RecipeStack session={recipes} hasKey={keyState.hasKey !== false} recipeId={route.name === 'recipe' ? route.recipeId : null}
+      onOpenRecipe={(id) => push({ name: 'recipe', recipeId: id })} onBack={pop} onOpenKey={() => push({ name: 'aiKey' })} />; break;
     case 'home':
     default:
       screen = homeScreen;

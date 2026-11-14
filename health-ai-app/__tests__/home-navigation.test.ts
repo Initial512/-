@@ -30,7 +30,8 @@ test('五个底部入口连接首页、饮食、照片来源、食谱与我的�
   const rootTabs = read('src/app/overlays/RootTabs.tsx');
   const router = read('src/app/screens/AppRouter.tsx');
   assert.match(rootTabs, /<QingshiTabs active=/);
-  assert.match(router, /case 'recipes': screen = <RecipesScreen/);
+  // 食谱列表和详情共用一个容器：进出详情时列表不卸载。
+  assert.match(router, /case 'recipes':\n\s*case 'recipe': screen = <RecipeStack/);
   assert.match(router, /onRecords=\{\(\) => push\(\{ name: 'records'/);
   assert.match(rootTabs, /onSelect=\{\(tab\) => \{ const next: Route = tab === 'records'/);
 });

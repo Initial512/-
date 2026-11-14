@@ -8,6 +8,7 @@ import { FadeIn, colors, motion, radius, rootTitleStyle, shadow } from '../../ui
 import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
 import { ASSISTANT_BAR, ASSISTANT_MARGIN, RecipeAssistantDock } from './RecipeAssistantDock.tsx';
 import { RECIPE_COVERS } from './recipeCovers.generated.ts';
+import type { DishOrigin } from './RecipeDetailScreen.tsx';
 import type { RecipeSession } from './useRecipeSession.ts';
 
 const SIDE = 20, GAP = 12;
@@ -134,8 +135,12 @@ function FoldingChips({ ref, wash, onHeight, children }: {
 }
 
 /** 食谱首页：名称搜索、类别筛选、封面卡片。浏览完全离线；底部居中的 AI 光球展开成输入框。 */
-export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey }: {
-  session: RecipeSession; hasKey: boolean; onOpenRecipe: (id: string) => void; onOpenKey: () => void;
+export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey, hiddenRecipeId = null }: {
+  session: RecipeSession; hasKey: boolean; onOpenKey: () => void;
+  /** rect：被点卡片上菜品图在窗口里的位置，给详情页做飞入的起点；量不到就不传。 */
+  onOpenRecipe: (id: string, rect?: DishOrigin) => void;
+  /** 这道菜的图正在详情页里，卡片上先不画。 */
+  hiddenRecipeId?: string | null;
 }) {
   const inset = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
@@ -193,11 +198,16 @@ export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey }: {
       onScroll={event => onListScroll(event.nativeEvent.contentOffset.y)} scrollEventThrottle={64}
       ListEmptyComponent={<View style={s.empty}><Text style={s.emptyTitle}>没有找到相关食谱</Text><Text style={s.emptyBody}>换个菜名，或切换到其他类别看看。</Text></View>}
       // 只保留视口上下各两屏的卡片：321 道菜，默认 21 屏会把大部分封面都留在内存里。
-      windowSize={5}
+      windowSize={5} extraData={hiddenRecipeId}
       renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`${item.name}，${categoryLabel(item.category)}`} accessibilityHint="打开完整做法"
-        onPress={() => onOpenRecipe(item.id)} style={({ pressed }) => [s.card, { width: cardWidth, height: rowHeight - GAP }, pressed && s.pressed]}>
+        onPress={event => {
+          // 同步量出卡片的位置，再按卡片内的排版算出菜品图的位置（卡片有 1 的描边，图片区上方留了 4%）。
+          const box = (event?.currentTarget as { getBoundingClientRect?: () => { x: number; y: number; width: number } } | undefined)?.getBoundingClientRect?.();
+          const pad = cardWidth * 0.04;
+          onOpenRecipe(item.id, box?.width ? { x: box.x + (box.width - dish) / 2, y: box.y + 1 + pad + (cardWidth - pad - dish) / 2, size: dish } : undefined);
+        }} style={({ pressed }) => [s.card, { width: cardWidth, height: rowHeight - GAP }, pressed && s.pressed]}>
         <View style={{ width: cardWidth, height: cardWidth, alignItems: 'center', justifyContent: 'center', paddingTop: cardWidth * 0.04 }}>
-          <Image source={RECIPE_COVERS[item.id]} resizeMethod="resize" style={{ width: dish, height: dish }} accessible={false} />
+          <Image source={RECIPE_COVERS[item.id]} resizeMethod="resize" style={{ width: dish, height: dish, opacity: item.id === hiddenRecipeId ? 0 : 1 }} accessible={false} />
         </View>
         <View style={s.cardText}>
           <Text numberOfLines={1} style={s.cardName}>{item.name}</Text>

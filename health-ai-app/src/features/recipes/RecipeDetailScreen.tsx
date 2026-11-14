@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { Animated, Image, StyleSheet, Text, View, useWindowDimensions, type TextStyle } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { categoryLabel, recipeById } from '../../domain/recipes/catalog.ts';
 import { structureRecipe, type IngredientEntry, type StepEntry } from '../../domain/recipes/structure.ts';
@@ -7,6 +7,8 @@ import type { TutorialBlock, TutorialSpan } from '../../domain/recipes/tutorial.
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { EmptyState, PageScaffold } from '../../ui/moonlight/Page.tsx';
 import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
+import { useMoonlight } from '../../ui/moonlight/theme.tsx';
+import { useOptionalBackInterceptor } from '../../ui/navigation/BackContext.tsx';
 import { colors, radius, shadow } from '../../ui/qingshi/index.tsx';
 import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
 import { RECIPE_COVERS } from './recipeCovers.generated.ts';
@@ -95,26 +97,78 @@ function Steps({ entries }: { entries: StepEntry[] }) {
 }
 
 /** 完整做法：去底菜品悬浮在浅色渐变上，下面按简介、用料、步骤、小贴士分卡。内容随 App 发布，不联网。 */
-export function RecipeDetailScreen({ recipeId, onBack }: { recipeId: string; onBack: () => void }) {
+/** 卡片上菜品图在详情这一层里的位置（正方形）。 */
+export interface DishOrigin { x: number; y: number; size: number }
+
+/**
+ * 转场：给了 origin 时，菜品图从卡片的位置飞到顶部并放大，页面底色先铺开，标题和各张卡随后上浮淡入；
+ * 退出时反过来，菜品图缩回卡片。没有 origin（从 AI 推荐打开）或者菜品图已经滚出屏幕时，整页淡入淡出。
+ * 等菜品图加载好才开始（最多等 120ms），开始时通过 onDishTaken 告诉列表把卡片上的那张图让出来。
+ */
+export function RecipeDetailScreen({ recipeId, onBack, origin, onDishTaken }: {
+  recipeId: string; onBack: () => void; origin?: DishOrigin; onDishTaken?: (taken: boolean) => void;
+}) {
   const inset = useSafeAreaInsets();
+  const { reduceMotion } = useMoonlight();
   const { width } = useWindowDimensions();
   const recipe = recipeById(recipeId);
   const view = useMemo(() => (recipe ? structureRecipe(recipe.tutorial, recipe.name) : null), [recipe]);
   const [scrollY] = useState(() => new Animated.Value(0));
-  if (!recipe || !view) return <PageScaffold title="食谱" onBack={onBack}><EmptyState icon="recipe" title="没有找到这份食谱" body="它可能已在新版本中调整，请返回食谱列表重新选择。" /></PageScaffold>;
+  const [t] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
+  // 退出时正文可能滚动过：菜品图要多走这一段才能回到卡片上。
+  const [scrolled] = useState(() => new Animated.Value(0));
+  const [flight, setFlight] = useState(!!origin);
+  const offset = useRef(0);
+  const phase = useRef<'waiting' | 'open' | 'closing'>('waiting');
+  const taken = useRef(onDishTaken);
+  useEffect(() => { taken.current = onDishTaken; }, [onDishTaken]);
   const cover = Math.round(Math.min(width * 0.7, 320));
-  const heroBottom = inset.top + 52 + cover;
+  useEffect(() => { const id = scrollY.addListener(({ value }) => { offset.current = value; }); return () => scrollY.removeListener(id); }, [scrollY]);
+
+  const start = useCallback(() => {
+    if (phase.current !== 'waiting') return;
+    phase.current = 'open';
+    if (origin) taken.current?.(true);
+    if (reduceMotion) return;
+    Animated.timing(t, { toValue: 1, duration: origin ? 440 : 280, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: true }).start();
+  }, [origin, reduceMotion, t]);
+  useEffect(() => { const timer = setTimeout(start, 120); return () => clearTimeout(timer); }, [start]);
+
+  const close = useCallback(() => {
+    if (phase.current === 'closing') return;
+    phase.current = 'closing';
+    if (reduceMotion) { onBack(); return; }
+    // 菜品图大半已经滚出屏幕：不飞了，卡片上的图先还回去，整页淡出。
+    const fly = !!origin && offset.current < cover * 0.6;
+    if (fly) scrolled.setValue(offset.current); else { setFlight(false); taken.current?.(false); }
+    Animated.timing(t, { toValue: 0, duration: fly ? 320 : 220, easing: Easing.bezier(0.4, 0, 0.2, 1), useNativeDriver: true }).start(() => onBack());
+  }, [cover, onBack, origin, reduceMotion, scrolled, t]);
+  useOptionalBackInterceptor(true, close);
+
+  if (!recipe || !view) return <PageScaffold title="食谱" onBack={onBack}><EmptyState icon="recipe" title="没有找到这份食谱" body="它可能已在新版本中调整，请返回食谱列表重新选择。" /></PageScaffold>;
+  const heroTop = inset.top + 52;
+  const heroBottom = heroTop + cover;
   // 滚过首屏后淡入顶栏（底色 + 菜名），返回钮不再直接压在正文上。
   const barOpacity = scrollY.interpolate({ inputRange: [heroBottom - 120, heroBottom - 40], outputRange: [0, 1], extrapolate: 'clamp' });
+  const flying = origin && flight ? origin : null;
+  const backdrop = t.interpolate({ inputRange: [0, 0.5], outputRange: [0, 1], extrapolate: 'clamp' });
+  const content = { opacity: t.interpolate({ inputRange: [0.3, 1], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }] };
+  // 菜品图：从卡片上那张图的中心和大小，过渡到详情顶部的位置和大小。
+  const dish = flying ? { transform: [
+    { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [flying.x + flying.size / 2 - width / 2, 0] }) },
+    { translateY: Animated.add(t.interpolate({ inputRange: [0, 1], outputRange: [flying.y + flying.size / 2 - (heroTop + cover / 2), 0] }), Animated.multiply(t.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), scrolled)) },
+    { scale: t.interpolate({ inputRange: [0, 1], outputRange: [flying.size / cover, 1] }) },
+  ] } : content;
 
   return <View style={s.page}>
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.backdrop, { opacity: backdrop }]} />
     <Animated.ScrollView contentContainerStyle={{ paddingBottom: inset.bottom + 40 }} scrollEventThrottle={16}
       onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}>
-      <View style={[s.hero, { paddingTop: inset.top + 52 }]}>
-        <BackgroundWash />
-        <Image source={RECIPE_COVERS[recipe.id]} style={{ width: cover, height: cover }} accessibilityLabel={`${recipe.name}的成品图`} />
+      <View style={[s.hero, { paddingTop: heroTop }]}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: backdrop }]}><BackgroundWash /></Animated.View>
+        <Animated.Image source={RECIPE_COVERS[recipe.id]} onLoad={start} style={[{ width: cover, height: cover }, dish]} accessibilityLabel={`${recipe.name}的成品图`} />
       </View>
-      <View style={s.content}>
+      <Animated.View style={[s.content, content]}>
         <View style={s.titleBlock}>
           <Text accessibilityRole="header" style={s.title}>{recipe.name}</Text>
           <View style={s.metaRow}>
@@ -139,24 +193,27 @@ export function RecipeDetailScreen({ recipeId, onBack }: { recipeId: string; onB
 
         {view.tips.length ? <Card title="小贴士" tone="tint" icon="sparkles"><View style={s.gap}>{view.tips.map((block, i) => <Block key={i} block={block} />)}</View></Card> : null}
         {view.extras.map(extra => <Card key={extra.title} title={extra.title}><View style={s.gap}>{extra.blocks.map((block, i) => <Block key={i} block={block} />)}</View></Card>)}
-      </View>
+      </Animated.View>
     </Animated.ScrollView>
-    <Animated.View pointerEvents="none" style={[s.bar, { height: inset.top + 64, paddingTop: inset.top, opacity: barOpacity }]}>
+    <Animated.View pointerEvents="none" style={[s.bar, { height: inset.top + 64, paddingTop: inset.top, opacity: Animated.multiply(barOpacity, t) }]}>
       <Text numberOfLines={1} style={s.barTitle}>{recipe.name}</Text>
     </Animated.View>
-    <View style={[s.back, { top: inset.top + 8 }]}><SurfaceIconButton icon="back" label="返回上一页" onPress={onBack} /></View>
+    <Animated.View style={[s.back, { top: inset.top + 8, opacity: t }]}><SurfaceIconButton icon="back" label="返回上一页" onPress={close} /></Animated.View>
   </View>;
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
+  // 底色单独一层，转场时先于内容淡入；这一层本身透明，飞行期间能看到下面的列表。
+  page: { flex: 1 },
+  backdrop: { backgroundColor: colors.background },
   flex: { flex: 1 },
   gap: { gap: 10 },
   back: { position: 'absolute', left: 12 },
   bar: { position: 'absolute', top: 0, left: 0, right: 0, justifyContent: 'center', paddingLeft: 76, paddingRight: 24,
     backgroundColor: colors.background, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   barTitle: { color: colors.text, fontSize: 17, lineHeight: 24, fontWeight: '700' },
-  hero: { alignItems: 'center', paddingBottom: 8 },
+  // 菜品图飞行时要盖在标题和卡片上面。
+  hero: { alignItems: 'center', paddingBottom: 8, zIndex: 1 },
   content: { paddingHorizontal: SIDE, gap: 16 },
   titleBlock: { gap: 10, paddingBottom: 4 },
   title: { color: colors.text, fontSize: 28, lineHeight: 36, fontWeight: '700', letterSpacing: -0.5 },
