@@ -2310,3 +2310,50 @@ npx --yes eas-cli@27.3.0 build --profile preview --platform android --local \
 - 两处修复都是针对真机现象按原因推断后改的，没有在设备上复现和确认：上滑是否仍闪；AI 光球展开是否只横向变宽、圆外是否还有多出的部分。若上滑仍闪，按用户要求取消「上滑收起类别栏」。
 - 0.3.23 报告里列出的其余界面改动仍未逐项验收。
 - 真实 DeepSeek 请求。
+
+<a id="report-release0325productionbuild"></a>
+
+## 轻食记 0.3.25 — 正式版 APK 构建报告
+
+- 日期：2026-11-14
+- 结论：**构建成功，静态校验通过；尚未安装到任何设备，真机未验证。**
+- 本版内容（相对 0.3.24，`607bb8d`）：食谱卡片与详情之间的转场。
+  - 打开：菜品图从卡片原位飞到详情顶部并放大（440ms），页面底色先铺开，标题和各张卡随后上浮淡入。
+  - 退出：反过来，菜品图缩回原来那张卡片（320ms），已滚动的距离计入落点。
+  - 从 AI 推荐打开、或退出时菜品图已大半滚出屏幕：整页淡入淡出。减少动态效果时直接切换。
+  - 结构变化：列表与详情共用 `RecipeStack`，进详情时列表不再卸载（打开期间按原高度冻结并对读屏隐藏）。
+
+### 交付物
+
+| 项 | 值 |
+|---|---|
+| APK | `health-ai-app/artifacts/轻食记-0.3.25-vc41-release-arm64.apk` |
+| 大小 | 60,640,030 字节 |
+| SHA-256 | `9a64535912168915872401b2897aab01467f7bfadc9e130ac80de63787fc29d5` |
+| 构建日志 | `health-ai-app/artifacts/eas-local-release-0.3.25.log` |
+
+### 提交
+
+| 提交 | 说明 |
+|---|---|
+| `607bb8d` | Fly the dish between its recipe card and the detail page |
+| `36ceb20` | Bump version to 0.3.25 (versionCode 41) |
+
+构建时已跟踪文件仅有 `AGENTS.md` 的删除未提交（与构建内容无关）；未推送远程。
+
+### 验证
+
+| 检查 | 结果 |
+|---|---|
+| `npm run verify`（typecheck、lint、架构、Node 688 pass、UI 339 pass、密钥扫描、Bundle 审计） | PASS（版本号提交前运行，之后只改了版本号，并重跑了 Node 测试） |
+| 构建命令 | `npx --yes eas-cli@27.9.0 build --profile preview --platform android --local --non-interactive --freeze-credentials`，`Build successful` |
+| `npm run verify:apk -- preview 36ceb20… <apk>` | PASS：`arm64-v8a`、`singleRequest=false`、`0.3.25` / `41`、gitSha = HEAD |
+| 签名证书 SHA-256（`apksigner verify --print-certs`） | `f14d413f…6e83769e`，与 0.3.24 正式包一致 |
+
+### 未验证
+
+- 真机安装。
+- 转场只有组件测试：飞行起点依赖在真机上同步量到卡片位置（`getBoundingClientRect`），量不到时会退回整页淡入淡出；起点与落点是否对准、长详情整块淡入是否掉帧，都没有在设备上看过。
+- 进出详情时底栏仍是瞬间消失/出现，本版未处理。
+- 0.3.24 的两处修复（上滑闪屏、AI 光球展开）是否生效，尚未收到真机反馈。
+- 真实 DeepSeek 请求。
