@@ -1,13 +1,13 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { colors } from '../../ui/qingshi/index.tsx';
 import { RecipeDetailScreen, type DishOrigin } from './RecipeDetailScreen.tsx';
 import { RecipesScreen } from './RecipesScreen.tsx';
 import type { RecipeSession } from './useRecipeSession.ts';
 
 /**
  * 食谱列表 + 盖在它上面的详情。打开详情时列表不卸载：菜品图从卡片飞到详情顶部，退出时飞回原来那张卡片，
- * 飞行期间下面始终是真实的列表。详情打开后底栏会消失、这一页变高，列表按打开前的高度冻住，免得在详情淡入时跳一下。
+ * 飞行期间下面始终是真实的列表。详情打开后这一层占满整屏（底栏留在原位、被详情盖住），列表按打开前的高度冻住，
+ * 不跟着变高；冻住的列表下方是透明的，露出底栏。
  */
 export function RecipeStack({ session, hasKey, recipeId, onOpenRecipe, onBack, onOpenKey }: {
   session: RecipeSession; hasKey: boolean; recipeId: string | null; onOpenRecipe: (id: string) => void; onBack: () => void; onOpenKey: () => void;
@@ -36,6 +36,6 @@ export function RecipeStack({ session, hasKey, recipeId, onOpenRecipe, onBack, o
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
+  root: { flex: 1 },
   flex: { flex: 1 },
 });

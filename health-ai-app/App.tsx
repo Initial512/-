@@ -108,7 +108,8 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
     openMeal={openMeal} onDataCleared={onDataCleared} />;
   return <BackProvider registry={registry}>
     <StatusBar style="dark" />
-    <View style={{ flex: 1 }}>{screen}</View>
+    {/* 食谱详情打开时这一层占满整屏并画在底栏上面（底栏此时不占布局，见 RootTabs）。 */}
+    <View style={{ flex: 1, zIndex: route.name === 'recipe' ? 1 : 0 }}>{screen}</View>
     <RootTabs homeDate={home.date} route={route} dispatch={dispatch} pick={photo.actions.pick} />
     <HomeCalendar home={home} today={today} homeRecordDates={homeRecordDates} selectHomeDate={selectHomeDate} />
     <AlbumBackfill photo={photo} today={today} recordDates={recordsData.dates} minSelectableDate={minSelectableDate} />

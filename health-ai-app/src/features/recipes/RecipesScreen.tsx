@@ -104,8 +104,8 @@ function CategoryChips({ category, onSelect }: { category: RecipeCategory | null
   </ScrollView>;
 }
 
-/** 类别栏的高度：上 12 + 胶囊 36 + 下 12；实际高度量到后以量到的为准（大字号）。 */
-const CHIPS_HEIGHT = 60;
+/** 类别栏的高度：上 6 + 胶囊 36 + 下 12；实际高度量到后以量到的为准（大字号）。 */
+const CHIPS_HEIGHT = 54;
 type FoldingChipsHandle = { setHidden: (hidden: boolean) => void };
 
 /**
@@ -225,7 +225,8 @@ export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey, hidden
 
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 44, paddingHorizontal: SIDE },
+  // 下面多留 6：搜索框聚焦时四周有 4 的光晕，列表和类别栏从光晕下方才开始，不会把它裁掉或盖住。
+  top: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 44, paddingHorizontal: SIDE, paddingBottom: 6 },
   title: rootTitleStyle,
   searchRow: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   search: { flex: 1, height: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 12, borderRadius: radius.pill,
@@ -236,7 +237,7 @@ const s = StyleSheet.create({
   clear: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.disabled, alignItems: 'center', justifyContent: 'center' },
   cancel: { width: CANCEL_WIDTH, height: 40, alignItems: 'flex-end', justifyContent: 'center' },
   cancelLabel: { color: colors.action, fontSize: 16, fontWeight: '600' },
-  chips: { paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: 12, gap: 8 },
+  chips: { paddingHorizontal: SIDE, paddingTop: 6, paddingBottom: 12, gap: 8 },
   chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.72)', alignItems: 'center', justifyContent: 'center' },
   chipOn: { backgroundColor: colors.text },
   chipLabel: { color: colors.text, fontSize: 14, lineHeight: 20 },

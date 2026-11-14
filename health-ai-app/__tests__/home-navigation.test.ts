@@ -47,7 +47,11 @@ test('实底底栏独立占位，保留手势安全区及足够触控尺寸', ()
   assert.match(tabs, /tile: \{ position: 'absolute'[^}]*backgroundColor: colors\.selected/);
   assert.doesNotMatch(tabs, /android_ripple|pressed \? \{ backgroundColor/);
   const app = read('App.tsx');
-  assert.match(app, /<View style=\{\{ flex: 1 \}\}>\{screen\}<\/View>/);
+  // 页面层始终占满底栏以上的空间；只有食谱详情打开时它画在底栏上面，底栏改为不占布局、垫在下面。
+  assert.match(app, /<View style=\{\{ flex: 1, zIndex: route\.name === 'recipe' \? 1 : 0 \}\}>\{screen\}<\/View>/);
+  const rootTabs = read('src/app/overlays/RootTabs.tsx');
+  assert.match(rootTabs, /const under = route\.name === 'recipe';/);
+  assert.match(rootTabs, /style=\{under \? s\.under : undefined\}/);
 });
 
 test('打开照片来源仅显示面板；取消、遮罩或返回关闭后不会进入任何来源', async () => {
