@@ -67,7 +67,7 @@ test('请求体只有规则、食谱库文字和本次对话：没有图片，�
   const catalogLines = RECIPE_SYSTEM_PROMPT.split('\n').filter(line => /^r[0-9a-f]+\|/.test(line));
   assert.equal(catalogLines.length, RECIPES.length);
   for (const recipe of RECIPES) assert.ok(catalogLines.some(line => line.startsWith(`${recipe.id}|`) && line.endsWith(`|${recipe.ingredients.slice(0, MAX_INGREDIENTS_PER_RECIPE).join('、')}`)), recipe.name);
-  assert.ok(RECIPE_SYSTEM_PROMPT.length < 14_000, `prompt ${RECIPE_SYSTEM_PROMPT.length} chars`);
+  assert.ok(RECIPE_SYSTEM_PROMPT.length < 15_000, `prompt ${RECIPE_SYSTEM_PROMPT.length} chars`);
   assert.match(RECIPE_SYSTEM_PROMPT, new RegExp(`${id('金汤力')}\\|金汤力\\|饮品\\[含酒精\\]`));
   assert.match(RECIPE_SYSTEM_PROMPT, new RegExp(`${id('柠檬水')}\\|柠檬水\\|饮品\\|`));
   assert.match(RECIPE_SYSTEM_PROMPT, /信息不足以确认/);

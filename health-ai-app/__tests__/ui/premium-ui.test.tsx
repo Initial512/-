@@ -125,11 +125,16 @@ test('底部轻提示已移除：premium 不再导出任何 toast 组件或队�
   for (const name of Object.keys(premium)) expect(name).not.toMatch(/toast|snackbar/i);
 });
 
-test('AI 光球的表情：换表情不会连着两次一样，非默认表情有一半机会回到笑眼', () => {
-  const { AI_FACES, nextAiFace } = jest.requireActual<typeof import('../../src/ui/moonlight/AiOrb.tsx')>('../../src/ui/moonlight/AiOrb.tsx');
-  const faces = Object.keys(AI_FACES) as (keyof typeof AI_FACES)[];
-  expect(faces.length).toBeGreaterThanOrEqual(8);
-  for (const face of faces) for (const roll of [0, 0.3, 0.6, 0.99]) expect(nextAiFace(face, () => roll)).not.toBe(face);
-  expect(nextAiFace('wink', () => 0.2)).toBe('smile');
-  expect(nextAiFace('smile', () => 0.2)).not.toBe('smile');
+test('AI 光球的小动作：两个动作之间至少隔一次眨眼，同一个动作不连做，打瞌睡和其他动作一样随机出现', () => {
+  const { AI_ACTS, nextAiAct } = jest.requireActual<typeof import('../../src/ui/moonlight/AiOrb.tsx')>('../../src/ui/moonlight/AiOrb.tsx');
+  const rolls = (...values: number[]) => () => values.shift() ?? 0;
+  for (const act of AI_ACTS) expect(nextAiAct(act, undefined, () => 0.9)).toBe('blink');
+  expect(nextAiAct('blink', undefined, rolls(0.2))).toBe('blink');
+  expect(nextAiAct('blink', undefined, rolls(0.45))).toBe('doubleBlink');
+  for (const act of AI_ACTS) for (const pick of [0, 0.3, 0.6, 0.99]) {
+    const next = nextAiAct('blink', act, rolls(0.9, pick));
+    expect(AI_ACTS).toContain(next);
+    expect(next).not.toBe(act);
+  }
+  expect(nextAiAct('doubleBlink', undefined, rolls(0.9, 0.99))).toBe('doze');
 });

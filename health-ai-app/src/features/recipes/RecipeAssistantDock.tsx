@@ -19,6 +19,8 @@ import type { RecipeSession } from './useRecipeSession.ts';
 export const ASSISTANT_BAR = 56;
 export const ASSISTANT_MARGIN = 16;
 const ORB_INSIDE = 40;
+/** 对话面板最高占屏幕高度的六成，聊得再多也只在面板里滚动，不会铺满整页。 */
+const PANEL_MAX_HEIGHT = 0.6;
 
 /** 回答逐字出现；animate=false（如从详情返回后重建）时直接显示全文。全文显示完才出现 children（推荐卡）。 */
 function StreamedReply({ text, animate, children }: { text: string; animate: boolean; children: ReactNode }) {
@@ -44,7 +46,7 @@ export function RecipeAssistantDock({ session, hasKey, onOpenRecipe, onOpenKey }
   const { panelOpen, messages, sending, send, openPanel, closePanel } = session;
   const inset = useSafeAreaInsets();
   const { reduceMotion } = useMoonlight();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const input = useRef<ComponentRef<typeof TextInput> | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const [draft, setDraft] = useState('');
@@ -114,7 +116,7 @@ export function RecipeAssistantDock({ session, hasKey, onOpenRecipe, onOpenKey }
   return <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, s.dock, { paddingTop: inset.top + 12, paddingLeft: inset.left + ASSISTANT_MARGIN, paddingRight: inset.right + ASSISTANT_MARGIN }]}>
     {panelOpen ? <Pressable accessibilityRole="button" accessibilityLabel="关闭 AI 输入框" onPress={dismiss} style={StyleSheet.absoluteFill} /> : null}
     <Animated.View style={[s.lift, { opacity: fade, transform: [{ translateY: drag }] }]}>
-      <Animated.View style={[s.card, { width: expand.interpolate({ inputRange: [0, 1], outputRange: [ASSISTANT_BAR, full] }) }]}>
+      <Animated.View style={[s.card, { maxHeight: Math.round(height * PANEL_MAX_HEIGHT), width: expand.interpolate({ inputRange: [0, 1], outputRange: [ASSISTANT_BAR, full] }) }]}>
         {hasChat ? <>
           <View testID="recipe-assistant-handle" {...pan.panHandlers} style={s.handleStrip}><View style={s.handle} /></View>
           <ScrollView ref={scroll} testID="recipe-assistant-chat" showsVerticalScrollIndicator={false} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled"
