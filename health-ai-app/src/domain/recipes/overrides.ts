@@ -8,8 +8,56 @@
 import type { RecipeOverride } from './structure.ts';
 
 export const RECIPE_OVERRIDES: Readonly<Record<string, RecipeOverride>> = {
-  // 原文「白糖 5mg」是笔误。
-  农家一碗香: { ingredients: ['猪肉 | 250g', '青椒 | 3 个', '蒜片 | 2 片', '豆瓣酱 | 10g', '小米椒 | 1 个', '白糖 | 5g', '酱油 | 15ml', '姜 | 2 片'] },
+  // 以下补缺均依据随包教程；不从菜名或经验推算用量。不会改动原始教程。
+  炒意大利面: {
+    // 必备清单允许两种酱二选一，操作只给番茄酱 10 克；不能外推黑胡椒酱用量。
+    ingredientAdditions: [{ name: '番茄酱或黑胡椒酱', amount: '番茄酱 10g，另一种未注明' }, { name: '食盐', amount: '2g' }],
+  },
+  巴基斯坦牛肉咖喱: {
+    // 「计算」正文明确以 1kg 牛肉为标的，但其清单只列配菜。
+    ingredientAdditions: [{ name: '牛肉', amount: '1kg' }],
+  },
+  油醋爆蛋: {
+    // 计算清单的咖喱块/土豆与必备清单、全部操作矛盾；采用必备清单及操作用水，数量未知。
+    servings: null,
+    ingredients: ['鸡蛋 | 原文未注明用量', '小米辣 | 原文未注明用量', '小葱 | 原文未注明用量', '蒜 | 原文未注明用量',
+      '盐 | 原文未注明用量', '油 | 原文未注明用量', '香醋 | 原文未注明用量', '生抽 | 原文未注明用量', '蚝油 | 原文未注明用量',
+      '白糖 | 原文未注明用量', '水 | 原文未注明用量'],
+  },
+  糖醋鲤鱼: {
+    // 操作明确面糊用面粉 100g、一个鸡蛋、淀粉 200g；原计算的淀粉 10g 只用于料汁。
+    ingredientAdditions: [{ name: '鸡蛋', amount: '1 个' }, { name: '面粉', amount: '100g' }, { name: '食用油', amount: '约 1L' }],
+    ingredients: ['鲤鱼 | 约 3 斤', '# 腌鱼', '大葱 | 30g', '姜 | 30g', '盐 | 20g', '料酒 | 25g',
+      '# 挂糊', '淀粉 | 200g', '水 | 180g', '盐 | 5g',
+      '# 糖醋汁', '清水 | 50g', '番茄酱 | 40g', '白糖 | 20g', '白醋 | 10g', '淀粉 | 10g', '水 | 10g', '?香菜或葱花 | 原文未注明用量'],
+  },
+  中式馅饼: {
+    // 必备清单标注可选，操作明确切末、炒入馅料；计算清单漏项。
+    ingredientAdditions: [{ name: '胡萝卜', amount: '原文未注明用量', optional: true }],
+  },
+  炒年糕: {
+    // 必备清单及操作说明均列为可选辅料；「西红柿炒蛋」只是做法引用，不补西红柿。
+    ingredientAdditions: [{ name: '鸡蛋', amount: '原文未注明用量', optional: true }, { name: '青菜', amount: '原文未注明用量', optional: true }],
+  },
+  日式咖喱饭: {
+    // 计算正文明确半盒咖喱块 115g，但后续清单漏项。
+    ingredientAdditions: [{ name: '咖喱块', amount: '115g' }],
+  },
+  日式肥牛丼饭: {
+    // 操作的调料配方和计算正文「一杯米 160ml」；不把生米体积换算成成品米饭重量。
+    ingredientAdditions: [{ name: '米饭', amount: '用 1 杯米，160ml' }, { name: '味淋或料酒', amount: '40g 或 30g' },
+      { name: '酱油', amount: '30g' }, { name: '蚝油', amount: '20g' }, { name: '糖', amount: '5g' }, { name: '老抽', amount: '5g', optional: true }],
+  },
+  鲣鱼海苔玉米饭: {
+    // 必备清单为东北米，操作要求盛好米饭；无可靠用量。
+    ingredientAdditions: [{ name: '东北米', amount: '原文未注明用量' }],
+  },
+  柱候牛腩: {
+    // 操作明确「如果要吃萝卜土豆」：按可选配菜补充，不能猜测萝卜种类或数量。
+    ingredientAdditions: [{ name: '萝卜', amount: '原文未注明用量', optional: true }, { name: '土豆', amount: '原文未注明用量', optional: true }],
+  },
+  // 原文清单漏鸡蛋，但简介及操作明确打蛋、炒蛋；未注明用量。原文「白糖 5mg」沿用既有更正。
+  农家一碗香: { ingredientAdditions: [{ name: '鸡蛋', amount: '原文未注明用量' }], ingredients: ['猪肉 | 250g', '青椒 | 3 个', '蒜片 | 2 片', '豆瓣酱 | 10g', '小米椒 | 1 个', '白糖 | 5g', '酱油 | 15ml', '姜 | 2 片'] },
   // 原文按兔肉斤数给公式，这里按常见的一只 2 斤兔子算。
   冷吃兔: {
     servings: '2 斤兔肉',
@@ -61,6 +109,8 @@ export const RECIPE_OVERRIDES: Readonly<Record<string, RecipeOverride>> = {
     ingredients: ['茄子 | 约 2 个', '?八角 | 1 个', '?虾皮 | 半把', '?香葱 | 2 颗', '酱油 | 40ml', '菜籽油或花生油 | 适量'],
   },
   白灼菜心: {
+    // 操作写「有洋葱顺便加了点」：仅作为可选补充，不推定必需用量。
+    ingredientAdditions: [{ name: '洋葱', amount: '原文未注明用量', optional: true }],
     servings: '2 人份',
     ingredients: ['菜心 | 250g', '食用油 | 10g', '大蒜 | 4–5 瓣', '小米辣 | 1–2 根', '# 料汁', '生抽 | 5g', '蚝油 | 5g', '盐和糖 | 共 5g'],
   },

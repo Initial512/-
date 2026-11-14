@@ -232,3 +232,12 @@ test('详情盖在列表上：打开时列表不卸载（对读屏隐藏），�
   await waitFor(() => expect(screen.queryByRole('header', { name: '炒滑蛋' })).toBeNull());
   expect(screen.getByLabelText('搜索菜名').props.value).toBe('炒滑蛋');
 });
+
+test('B-03 搜索农家一碗香进入详情后显示鸡蛋及未知用量，不伪造数量', async () => {
+  await render(<Harness ask={jest.fn<RecipeAsk>()} />);
+  await fireEvent.changeText(screen.getByLabelText('搜索菜名'), '农家一碗香');
+  await fireEvent.press(screen.getByRole('button', { name: '农家一碗香，荤菜' }));
+  expect(screen.getByRole('header', { name: '农家一碗香' })).toBeTruthy();
+  expect(screen.getByLabelText('鸡蛋，原文未注明用量')).toBeTruthy();
+  expect(screen.getByLabelText('第 2 步')).toBeTruthy();
+});

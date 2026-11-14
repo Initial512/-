@@ -41,6 +41,9 @@ describe('Health profile five-step flow', () => {
     await fireEvent.press(screen.getByRole('radio', { name: '经常走动' }));
     await fireEvent.press(screen.getByRole('button', { name: '继续' }));
     await fireEvent.press(screen.getByRole('radio', { name: '健康维持' }));
+    expect(screen.queryByRole('button', { name: '保存并预览参考目标' })).toBeNull();
+    expect(screen.getByRole('radio', { name: '适用普通成人参考目标' }).props.accessibilityState.selected).toBe(false);
+    await fireEvent.press(screen.getByRole('radio', { name: '适用普通成人参考目标' }));
     await fireEvent.press(screen.getByRole('button', { name: '保存并预览参考目标' }));
 
     await waitFor(() => expect(screen.getByText('确认营养目标')).toBeTruthy());
@@ -59,7 +62,7 @@ describe('Health profile five-step flow', () => {
     await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
 
     const saved = await loadPlanningState(env.deps.db, env.clock.t);
-    expect(saved.profile?.input).toMatchObject({ age: 30, heightCm: 170, weightKg: 70, sex: 'male', activity: 'moderate', goal: 'maintain' });
+    expect(saved.profile?.input).toMatchObject({ age: 30, heightCm: 170, weightKg: 70, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general' });
     expect(saved.current).not.toBeNull();
   });
 
@@ -105,4 +108,75 @@ test('v2 confirmation keeps the target action and omits methodology copy for BMI
   expect(screen.queryByText(/超重（24\.0≤BMI<28\.0）/)).toBeNull();
   expect(screen.queryByText(/以上为生活方式参考估算/)).toBeNull();
   expect(screen.getByRole('button', { name: '确认并启用这份目标' })).toBeTruthy();
+});
+
+const existingInput = { sex: 'male' as const, age: 30, heightCm: 170, weightKg: 70, activity: 'moderate' as const, goal: 'maintain' as const };
+
+describe.each(['heightCm', 'weightKg'] as const)('editing %s', (field) => {
+  test.each(['general', 'special', 'unsure', null] as const)('preserves stored healthScope=%s and confirmed history', async (healthScope) => {
+    env = await makeEnv();
+    const planning = createHealthPlanning(env.deps);
+    const original = await planning.save({ ...existingInput, healthScope: 'general' }, null);
+    const draft = await planning.preview(original.revision);
+    await planning.confirm(draft.id);
+    const profile = await planning.save({ ...existingInput, healthScope }, original.revision);
+    const history = (await planning.read({ includePlanDetails: true })).history;
+    const view = await render(<Providers><HealthProfileScreen planning={planning} onExit={jest.fn(async () => {})} initialStep={2} /></Providers>);
+    const value = field === 'heightCm' ? 171 : 71;
+    await fireEvent.changeText(await screen.findByLabelText(field === 'heightCm' ? '身高（cm）' : '体重（kg）'), String(value));
+    await fireEvent.press(screen.getByRole('tab', { name: '第5步，你的健康目标' }));
+    const selected = { general: '适用普通成人参考目标', special: '有特殊情况，暂不生成目标', unsure: '不确定，暂不生成目标' };
+    for (const [scope, label] of Object.entries(selected)) {
+      expect(screen.getByRole('radio', { name: label }).props.accessibilityState.selected).toBe(scope === healthScope);
+    }
+    await fireEvent.press(screen.getByRole('button', { name: healthScope === 'general' ? '保存并预览参考目标' : '保存档案（暂不生成目标）' }));
+    await waitFor(async () => {
+      expect((await planning.read()).profile?.input).toEqual({ ...profile.input, [field]: value });
+    });
+    if (healthScope === 'general') await screen.findByText('确认营养目标');
+    else await screen.findByRole('header', { name: '健康档案与目标' });
+    const saved = await planning.read({ includePlanDetails: true });
+    expect(saved.current).toEqual(history[0]);
+    expect(saved.history).toEqual(history);
+    if (healthScope !== 'general') {
+      expect(saved.draft).toBeNull();
+      await expect(planning.preview(saved.profile!.revision)).rejects.toMatchObject({ code: healthScope === null ? 'incomplete' : 'unsupported' });
+    }
+    await view.unmount();
+    await render(<Providers><HealthProfileScreen planning={planning} onExit={jest.fn(async () => {})} initialStep={2} /></Providers>);
+    expect(Number((await screen.findByLabelText(field === 'heightCm' ? '身高（cm）' : '体重（kg）')).props.value)).toBe(value);
+    await fireEvent.press(screen.getByRole('tab', { name: '第5步，你的健康目标' }));
+    for (const [scope, label] of Object.entries(selected)) {
+      expect(screen.getByRole('radio', { name: label }).props.accessibilityState.selected).toBe(scope === healthScope);
+    }
+    expect(env.calls).toHaveLength(0);
+  });
+});
+
+test('first profile saves without inferring applicability or generating a target', async () => {
+  env = await makeEnv();
+  const planning = createHealthPlanning(env.deps);
+  await render(<Providers><HealthProfileScreen planning={planning} onExit={jest.fn(async () => {})} onboarding initialStep={4} /></Providers>);
+  await fireEvent.press(await screen.findByRole('button', { name: '保存档案（暂不生成目标）' }));
+  await screen.findByRole('header', { name: '健康档案与目标' });
+  const saved = await planning.read({ includePlanDetails: true });
+  expect(saved.profile?.input.healthScope).toBeNull();
+  expect(saved.profile?.eligibility).toBe('incomplete');
+  expect(saved.current).toBeNull();
+  expect(saved.draft).toBeNull();
+});
+
+test.each(['future-scope', undefined])('unknown stored scope %s fails closed without rewriting SQLite', async (healthScope) => {
+  env = await makeEnv();
+  const input = { ...existingInput, healthScope };
+  const json = JSON.stringify(input);
+  await env.deps.db.runAsync("INSERT INTO health_profiles(id,revision,input_json,eligibility_status,updated_at) VALUES('local',1,?,'eligible',?)", [json, env.clock.t]);
+  const planning = createHealthPlanning(env.deps);
+  await render(<Providers><HealthProfileScreen planning={planning} onExit={jest.fn(async () => {})} initialStep={4} /></Providers>);
+  await screen.findByText('本地档案读取失败，请重试。');
+  expect(screen.queryByRole('radio', { name: '适用普通成人参考目标' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^保存/ })).toBeNull();
+  await expect(planning.preview(1)).rejects.toMatchObject({ code: 'corrupt' });
+  expect(await env.deps.db.getFirstAsync('SELECT input_json FROM health_profiles')).toEqual({ input_json: json });
+  expect(await env.deps.db.getAllAsync('SELECT * FROM nutrition_plans')).toEqual([]);
 });

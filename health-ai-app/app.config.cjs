@@ -10,10 +10,17 @@ const startup = require('./assets/brand/startup.json');
 if (!Number.isSafeInteger(packageMetadata.androidVersionCode) || packageMetadata.androidVersionCode < 1) throw new Error('package.json must define a positive androidVersionCode');
 module.exports = ({ config }) => {
   const { profile, singleRequest, nativeTest } = readAndroidBuildProfile(process.env);
+  const development = profile === 'development' || process.env.APP_VARIANT === 'development';
   const versioned = {
     ...config,
     version: packageMetadata.version,
-    android: { ...config.android, versionCode: packageMetadata.androidVersionCode },
+    android: {
+      ...config.android,
+      versionCode: packageMetadata.androidVersionCode,
+      // Keep development overlays; release-like profiles remove the template/library permission.
+      blockedPermissions: [...new Set([...(config.android?.blockedPermissions ?? []),
+        ...(development ? [] : ['android.permission.SYSTEM_ALERT_WINDOW'])])],
+    },
     plugins: [
       // Android mods execute in reverse registration order: run this after Expo's splash mod.
       './plugins/withAndroidStartupTheme.cjs',

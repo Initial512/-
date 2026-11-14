@@ -102,7 +102,6 @@ test('UI接线：五步骤、仅年龄刻度尺、精简身体步骤与原确认
   assert.match(wizard,/bmiPosition\(bmi\)/);
   assert.match(wizard,/<EnergyBar value=\{position\} variant="scale"/);
   assert.match(wizard,/中国标准/);
-  assert.match(screen,/setInput\(\{\.\.\.data,healthScope:'general'\}\)/);
   assert.match(screen,/const extra: ProfileDetails = \{ \.\.\.details \}/);
   assert.doesNotMatch(screen,/birthDate|年龄已随生日变化/);
   assert.match(screen,/setStep\(step-1\)/);assert.match(screen,/footer=\{footer\}/);assert.match(screen,/planning\.confirm\(preview\.id\)/);
@@ -115,7 +114,7 @@ test('UI接线：五步骤、仅年龄刻度尺、精简身体步骤与原确认
 });
 
 
-test('仅年龄档案沿用现有结构保存，生日留空、默认普通成人，确认前不启用目标',async()=>{
+test('仅年龄档案沿用现有结构保存，生日留空、显式声明普通成人，确认前不启用目标',async()=>{
   const env=await makeEnv();try{
     const input=effectiveProfile({...emptyHealthInput(),sex:'male',activity:'moderate',healthScope:'general'},
       {age:'30',heightCm:'180',weightKg:'80'});

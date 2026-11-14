@@ -90,9 +90,9 @@ test('不丢步骤：原「操作」里每个一级条目都是一步（人工�
 });
 
 test('人工整理的菜名都存在，且每份都有用料', () => {
-  for (const [name, override] of Object.entries(RECIPE_OVERRIDES)) {
+  for (const name of Object.keys(RECIPE_OVERRIDES)) {
     assert.equal(RECIPES.filter(r => r.name === name).length, 1, name);
-    assert.ok(override.ingredients?.length || override.servings, name);
+    assert.ok(items(name).length > 0, name);
   }
 });
 

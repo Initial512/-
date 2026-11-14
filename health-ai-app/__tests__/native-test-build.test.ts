@@ -8,7 +8,7 @@ import { createDeepSeekProductionGate, isAllowedDeepSeekApplicationId } from '..
 const require = createRequire(import.meta.url);
 const { isEasBuild, readAndroidBuildProfile, resolveBuildGitSha } = require('../plugins/androidBuildProfile.cjs');
 
-test('native-test 配置真实独立包名且移除网络权限，preview 仅增加明确的 Android 启动主题', () => {
+test('native-test 配置真实独立包名且移除网络权限，preview 保留配置并移除悬浮窗权限', () => {
   const config = require('../app.json').expo;
   const packageMetadata = require('../package.json');
   const devClient = config.plugins.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-dev-client');
@@ -34,7 +34,8 @@ test('native-test 配置真实独立包名且移除网络权限，preview 仅增
     assert.deepEqual(previewConfig, {
       ...config,
       version: packageMetadata.version,
-      android: { ...config.android, versionCode: packageMetadata.androidVersionCode },
+      android: { ...config.android, versionCode: packageMetadata.androidVersionCode,
+        blockedPermissions: [...config.android.blockedPermissions, 'android.permission.SYSTEM_ALERT_WINDOW'] },
       plugins: expectedPlugins,
     });
     const eas = require('../eas.json');

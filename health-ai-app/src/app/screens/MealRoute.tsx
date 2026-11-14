@@ -1,4 +1,5 @@
 import { RecognitionProgressScreen } from '../../features/meals/RecognitionProgressScreen.tsx';
+import { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
 import { PillButton } from '../../ui/moonlight/Page.tsx';
 import { queueMealCorrection } from '../../infrastructure/persistence/mealRepository.ts';
 import { PROMPT_VERSION } from '../../infrastructure/deepseek/config.ts';
@@ -98,7 +99,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       }} /> : null}
     </RecognitionProgressScreen>;
   }
-  return <MealResultScreen detailLoading={!d && detailError?.mealId !== route.mealId} detailError={detailError?.mealId === route.mealId ? detailError.message : null} detailWarning={detailWarning} onReloadDetail={() => setDetailAttempt(n => n + 1)} photos={d?.photos.map(p => ({ id: p.id, uri: deps.files.toUri(p.relative_path), available: p.status === 'local_saved' }))}
+  return <MealResultScreen detailLoading={!d && detailError?.mealId !== route.mealId} detailError={detailError?.mealId === route.mealId ? detailError.message : null} detailWarning={detailWarning} onReloadDetail={() => setDetailAttempt(n => n + 1)} photos={d?.photos.map(p => ({ id: p.id, uri: deps.files.toUri(p.relative_path), thumbnailUri: deps.files.toUri(thumbRelativePath(p.relative_path)), available: p.status === 'local_saved' }))}
     retakePending={d?.retake}
     onResolveRetake={async keepBoth => {
       if (!d?.retake) return;

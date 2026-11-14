@@ -1,0 +1,3268 @@
+{
+  "purpose": "Exact EAS source archive inventory inspected for the 0.3.28/44 local preview Release candidate; per-file SHA-256 (not an APK digest).",
+  "gitHead": "95cf99d7b75d2e77ffa8e83d091681e63d7dba5b",
+  "version": "0.3.28",
+  "versionCode": 44,
+  "sourceRoot": "/private/tmp/round5a-git-inspect-fixed-2026-11-14",
+  "fileCount": 651,
+  "totalBytes": 39914530,
+  "canonicalPathAndSha256": "path<TAB>sha256<LF> in UTF-8, sorted by path",
+  "manifestSha256": "bba1e839053dc5fd170f36c34e9222e2f5a448886ce5e748b919abd0850add17",
+  "files": [
+    {
+      "path": ".easignore",
+      "bytes": 40479,
+      "sha256": "50cf011f898aa26f0dc8cb8f2bac02d439ecbf4eb5447e4fcdc2c7ddba65d832"
+    },
+    {
+      "path": "health-ai-app/.easignore",
+      "bytes": 1094,
+      "sha256": "9f27dab8b745020b067bd482a4299cdaa948f2b63bd8ae492f5932b4768e5682"
+    },
+    {
+      "path": "health-ai-app/.gitignore",
+      "bytes": 597,
+      "sha256": "f376583a40016f7b5c3825b0eab1e791c53dd97fc3ebc51de7694634971900ad"
+    },
+    {
+      "path": "health-ai-app/App.tsx",
+      "bytes": 7329,
+      "sha256": "4376ca7acda8fb766c537353cb4a7e0bd01df32b42426b7559492b5d16edf29b"
+    },
+    {
+      "path": "health-ai-app/app.config.cjs",
+      "bytes": 3136,
+      "sha256": "febbc9eed2faff3bcb34c96e120dc259ae5fe0cdfd653d286b55b51cafa2cdfd"
+    },
+    {
+      "path": "health-ai-app/app.json",
+      "bytes": 2498,
+      "sha256": "62168f676c6f62fd9c9bac75b56414c32ec72e351e1c44b6ca2525bc09cee027"
+    },
+    {
+      "path": "health-ai-app/assets/brand/background.png",
+      "bytes": 5861,
+      "sha256": "14ba6a1d7f2b94fdbc4011dd9b657f38ab22050a0d4251919eb0bad31f517ef5"
+    },
+    {
+      "path": "health-ai-app/assets/brand/foreground.png",
+      "bytes": 276134,
+      "sha256": "3ffc1ecac976653e1a26c805f18f2c61f39772a461ce25ceb7cd0af6490e10e2"
+    },
+    {
+      "path": "health-ai-app/assets/brand/icon.png",
+      "bytes": 304472,
+      "sha256": "116a0db37be28056224582af0056bd1c237c13ad573c29277dd016868087babc"
+    },
+    {
+      "path": "health-ai-app/assets/brand/monochrome.png",
+      "bytes": 8957,
+      "sha256": "27568a0d59b909f674f4cac7cc933330e85bf5cb47ba80d01439f7c943e0f0f6"
+    },
+    {
+      "path": "health-ai-app/assets/brand/splash-icon.png",
+      "bytes": 675557,
+      "sha256": "73b02b1f59ba478ffe515c3a089e1acd1700462374a5ba3bce1bcd0b5066571a"
+    },
+    {
+      "path": "health-ai-app/assets/brand/startup.json",
+      "bytes": 100,
+      "sha256": "0472fdb0e381baf61fb380750ed988915686bd21fee73ad811199bbee9b63676"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r008237b0.webp",
+      "bytes": 83212,
+      "sha256": "9843dcf0d1d9586f1c8915f75b1f80e8d458a1ff0786f263891df71d6a1a99bd"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r00cb3985.webp",
+      "bytes": 91516,
+      "sha256": "08416f7b044acb984121f3efab3236daec8f029098815de063970eb64c1778e2"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r01dbe43f.webp",
+      "bytes": 83846,
+      "sha256": "802af7c98d701a29d708384ff4f8f4eb30fdbb38bc6fd43673951d1b70ef1f39"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r03559d96.webp",
+      "bytes": 64894,
+      "sha256": "8d4e6139d83360573a5aaacab3fd98dbea7e5eeba8bea0463acc480b0013ed08"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r050a9b5c.webp",
+      "bytes": 85226,
+      "sha256": "a42e3971b740256cee2e651c0f281eec64e62c5fe836b567e6583e4f76bb84fe"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r054c8048.webp",
+      "bytes": 93892,
+      "sha256": "0bb7e0c72f72ab55af02017e3c2048e76a5960025f3e5c1ff7beda8cd8d204dd"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r06da3ffc.webp",
+      "bytes": 97506,
+      "sha256": "daac97383ec0883d29ce91da07274836cd48c9f59abd9593ad901e171b7c0a36"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r08b74270.webp",
+      "bytes": 83300,
+      "sha256": "b2cd9173cbc3c230752c1467aec9c0ec11741230f87dce2e2a5f4851905e113e"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r09743675.webp",
+      "bytes": 104598,
+      "sha256": "8be26f44399d07ba2fed9e592a167878fba6c6d86bff31ee263215f7ffffb887"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r0a288195.webp",
+      "bytes": 86392,
+      "sha256": "f5929c314226d1871f7ff1cd08e3863130bbb9421a85eead7df5cb7a7ff7ea09"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r0a47f582.webp",
+      "bytes": 83544,
+      "sha256": "a4ae0c36fb9e159d8b3033d5de1a63f51657c6e912b5317bbc66ff54f5d25819"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r0a5dbe21.webp",
+      "bytes": 75096,
+      "sha256": "cb1fd5e7e2f5c689329f065d580de4c8a7b30a59a1b2ffdbf842d2f6f03e6995"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r0ae874c8.webp",
+      "bytes": 84906,
+      "sha256": "56f678cd6431c54011456189602fcf7aec359cf621e7d7f1d252a3103450547e"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r0b90403d.webp",
+      "bytes": 79836,
+      "sha256": "cb0d7b6d36cd179e35b8bccebb4a7500154f2cd3d1e50119fb104a1ba7b5e34b"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r0e834b1a.webp",
+      "bytes": 64860,
+      "sha256": "07f75978b09b6d58586891d5e8670ab93e28019305e62a14ec20f4ac12a3612c"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r0e861366.webp",
+      "bytes": 81700,
+      "sha256": "7ef86ab69ddfd8ada5a08e2dec4c73e4496d96d6298e8a8fd289ab5285cf7a20"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r0e8f62ba.webp",
+      "bytes": 75238,
+      "sha256": "33fe1ab3b63bbd89b60a0ef85c09a8854897d31e1ee3994be6e922295d4ede23"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r0fefb0d0.webp",
+      "bytes": 66300,
+      "sha256": "b01422c7a1862bb2cf1758dd34a102dc6252d92d29dbf1b5d249430b8cb7877c"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r10b377bd.webp",
+      "bytes": 67848,
+      "sha256": "41601d42485f8092c8081ba5f73d7164c941c5af2cbdbb6d3491fa42e2890056"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r10f20caa.webp",
+      "bytes": 80156,
+      "sha256": "3e97be1bbf185cf58c248df3317aa5dbe104fca698c197b1d5a855eaee685ac4"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r11df15b1.webp",
+      "bytes": 84484,
+      "sha256": "98ecf11696cbea2416935f447ce02e6269819d8717365406d81c8be15e08e0fe"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r12211bc9.webp",
+      "bytes": 80768,
+      "sha256": "32b0f53fd67490fa10d01d0063c576c9ea6a7aada04f5c67e5915e8e08584d47"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r1347e2c2.webp",
+      "bytes": 66398,
+      "sha256": "87efad55653cc2542bd4de7007f8e8cc6cc9be703bf37592aa7c8b249fe443ba"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r14e492b7.webp",
+      "bytes": 56040,
+      "sha256": "f58d5148b1bc92d994481a3b17d9ab25d550e80065877e427c44fdb8fc190abf"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r1567a88f.webp",
+      "bytes": 47556,
+      "sha256": "f8273f8d69774a43a0549642a53084f6882f09330438b2992d36bd7569d1f9c8"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r18312660.webp",
+      "bytes": 58394,
+      "sha256": "78c715e07b83995309bb9f908d3a7939ac1e78e649a93a3d32b8fa121e6c3713"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r187ad485.webp",
+      "bytes": 68660,
+      "sha256": "2f182fcbd4957213bd7634108924242ffc297f71c6b24c293954073c35da805d"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r19f0f2e9.webp",
+      "bytes": 38992,
+      "sha256": "0aca97b2160c00f5ce4bc39ba53d1dfa02d2cc6bffb013647b994141965184a8"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r1a44944a.webp",
+      "bytes": 71066,
+      "sha256": "b1a08e5694aaa04286c2c7281261dc455a27d333b71cf3e4fd4c5c3586806727"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r1a8ee3d9.webp",
+      "bytes": 76670,
+      "sha256": "1c4915f490234e69fa2c957b4c13bd82843aef16c8235507521a4686ae776b06"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r1a994fd3.webp",
+      "bytes": 88690,
+      "sha256": "52912a82a197364c7d9f4047218a4297b0f1ea4a96db79ff8e19095e0064ace2"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r1b98d9c2.webp",
+      "bytes": 80126,
+      "sha256": "319329150a2d755a3ffd93aaf80b43bdbcaf764ad3929a3cf19758b7231a447c"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r1ce3045e.webp",
+      "bytes": 84238,
+      "sha256": "6a8ea89400e5039cbccb5b124400a0bf1c8938724f57c74e7ef0d71b2182b585"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r1d0f6da4.webp",
+      "bytes": 79962,
+      "sha256": "1891572775c4b33c62f2d81e3d31a88286894e7ca654b2751f134f80a7bce104"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r1d7ae688.webp",
+      "bytes": 85544,
+      "sha256": "476f2389c2e0886ba9250ec48f68216e2c4842cc631d9e5589266d0276d1edeb"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r1eacc424.webp",
+      "bytes": 84628,
+      "sha256": "75a43bf2a24d7b68c1aebe246a058845c43890102f2dffe39e8c1d435df689ad"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r1fa18318.webp",
+      "bytes": 102998,
+      "sha256": "b4024e2df471f59b42e9ef16872a0724ad4e78e7da70c66f670dcc88741da9bd"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r21677323.webp",
+      "bytes": 75760,
+      "sha256": "7989a142c952ea773a33bb18fc5e4579586c12a935bf828e6fa025b6a0109103"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r21ee1e4b.webp",
+      "bytes": 83292,
+      "sha256": "81b469ff906cda4fad9984be4cb501a671bd3445d011d28549f2f4a28754a2d4"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r22384712.webp",
+      "bytes": 50980,
+      "sha256": "fc4d9afe5554e6150b8b5b3abe919c67b83787332930b143ec55daf6e08aae7e"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r22b7bbb1.webp",
+      "bytes": 50066,
+      "sha256": "2bc63cd39bac3a6c6841d802b6661f35ff6e5ec3ac019198ecef7580da448c19"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r236724b6.webp",
+      "bytes": 73822,
+      "sha256": "cc7573d2b022e160c7fc348cb906a1913e7f7c49a796a8bf46a16cedf0c64879"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r246f1133.webp",
+      "bytes": 84098,
+      "sha256": "b6aef9391736014755d228f2510b824322b0b4df952af0cf5e1522d753e51f03"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r24d1e7a8.webp",
+      "bytes": 51826,
+      "sha256": "7df03be4a718c70debbaaf85c4434644bc2fda1028d1a49eee219ab3c8f408b4"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r25d606e6.webp",
+      "bytes": 89372,
+      "sha256": "198e0e5a8eb83769b1318b511726708bfc13caff628902154a1e9b2cf8c708cb"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r2774624e.webp",
+      "bytes": 64526,
+      "sha256": "74224027535b91f9673561a5fea2057e90ea599dcc1b3154ad5766abc8d160af"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r281d4487.webp",
+      "bytes": 95004,
+      "sha256": "f38cfcbf8f7c3096498757d552da7c0a87905805631090b2dee38dc269077296"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r29c73adc.webp",
+      "bytes": 57346,
+      "sha256": "b7b099997c458b062f7f8eb163a3cc118d8d4bade1fff8093617c0b9fb536d7d"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r2a045eef.webp",
+      "bytes": 61026,
+      "sha256": "1f5d4caae112350b7eeab603a313e096d9acbf6648d32e9be92de5c8fb927cf3"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r2a4514dd.webp",
+      "bytes": 76968,
+      "sha256": "1e316bbed7ffd98e6b59ac9f877993e564f7e8b1f487805fc14ee12af8863d8c"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r2af81421.webp",
+      "bytes": 66550,
+      "sha256": "62a34c4a747c7f6327d1282b93488debf7bfb12c7404f6c6da20220f4082da45"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r2c5149f6.webp",
+      "bytes": 86350,
+      "sha256": "c6691f53fad1edb553d10b26b21400bbd3f9728718e5cd17b89f1bb46689c21e"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r2c83c1a4.webp",
+      "bytes": 70330,
+      "sha256": "e9b18f92b9be71f11ff5eafc4466c2cb3a9bc98a7250eb267a025d7ec7cf88c2"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r2e6eae5a.webp",
+      "bytes": 67540,
+      "sha256": "fed3fa7b37bb0674b6095566233694976aa21cd05b0fbaddfccd727a05f7bbb2"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r2e7123ca.webp",
+      "bytes": 76794,
+      "sha256": "4f6405464935f862b7c35f6973fdf4b8e9061cae8ccaaa4c813b30570d0610f7"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r2e75b679.webp",
+      "bytes": 78806,
+      "sha256": "ef511e44e47edfdfd256b314e44c4df42c68a97cde2fe80c3ccf6793595a3548"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r2f541e67.webp",
+      "bytes": 80320,
+      "sha256": "ab7e1f8a655484d50c6f73dc52cda5b34b366c49b84217f9ce019d96cb65f1f9"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r31295a5d.webp",
+      "bytes": 58992,
+      "sha256": "ebdd746c259fbcde5838c7c633a726ad6515e8b3307669dfa87c94b8d8ecfbf2"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r34ead67e.webp",
+      "bytes": 74350,
+      "sha256": "80438c750da453afa02ed1d65a196672059efa28b5ca560f022b4a39cde1aac0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r367f32c5.webp",
+      "bytes": 74538,
+      "sha256": "2a15da298b86b2774270332e397bc9c8ffe53f0b4fd549331d0c662e90a03977"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r37bcb8a8.webp",
+      "bytes": 88206,
+      "sha256": "8f7a58bc7bcf1f52e59355abccd0a650de1fa7deff95745201be3dd0cebb7617"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r37f0f4c9.webp",
+      "bytes": 73604,
+      "sha256": "708bf5dd718200c374f463a28139c1caa97d0686860b7ce05c5cdb413d3efb6c"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r38174529.webp",
+      "bytes": 80324,
+      "sha256": "8b1ff7f8e488b964b8f73e698b53fd9be4637807b8c47410c10e07992c73745c"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r384fd9af.webp",
+      "bytes": 80674,
+      "sha256": "5c3a1dfb15a599d2f7dcb984fe536ce154631fb1f1dc67125a809f12b0b5b4c9"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r388ebeab.webp",
+      "bytes": 90740,
+      "sha256": "44991d5479461e7428d9c9030f069b3ee09a3cff548c715b8c82480602389e5f"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r393371cd.webp",
+      "bytes": 41240,
+      "sha256": "58033c8671b99dc48ef930a2043dfdc13e5caf5fe7a3ccd347125a52ca820fda"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r3a35d601.webp",
+      "bytes": 94002,
+      "sha256": "3d5c48b2ef3e8b2ecf39e2dbae370bc043c168d2d527c58ea216310c7e567852"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r3ad53dcb.webp",
+      "bytes": 70942,
+      "sha256": "88c2cbb1f6850410cc5fe9c52e1b8f7e25bf1fec6776373cd9f62e3eee02c09b"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r3cce2119.webp",
+      "bytes": 68934,
+      "sha256": "c379ef3e14a11f835a36ca5415e7757eade25340a94f4017fc7d579ec8c8a947"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r3d1fad00.webp",
+      "bytes": 65486,
+      "sha256": "2c6c7ebda542b0edba7a5fc602b8669d15b25f35d13a8fb92148187da4dbb9da"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r3e29cf16.webp",
+      "bytes": 69086,
+      "sha256": "41c1e77ae04d5c1bdd35a23bf805fc787d12e01c959756605b26ede16a3afaba"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r3e4c388e.webp",
+      "bytes": 86030,
+      "sha256": "bf948c217618b3dd45658576f225d0ac885df972642822f29f33a2613918b00a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r3eacc4af.webp",
+      "bytes": 85828,
+      "sha256": "70da478eee502fe2dfce6f9f9c397da7a494b2eacfd2ea83221b019fdc07a56a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r3eca0aeb.webp",
+      "bytes": 81512,
+      "sha256": "9139da95bcade647880394e34e62160cc5ed1a65340155b508ed99718deea9a4"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r405345dc.webp",
+      "bytes": 83816,
+      "sha256": "a6621fee30656e8fd2254602fef96fcabb5caf7dc7b9c6f431949959b9eda968"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r40ce7a6c.webp",
+      "bytes": 65174,
+      "sha256": "95f41967707cd37f1dfa3b27ebfa124d2ab46001e3bab5bb660d7b3fae9c7f5a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r4177a502.webp",
+      "bytes": 82146,
+      "sha256": "e805a6f2a7b12280cd727d95b433f452d7464c3444bd2f737f2883b49eded86a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r4220a54e.webp",
+      "bytes": 73066,
+      "sha256": "6230ad31f29b630db1cc95744aad59699d3593b27546d45df20d400fce5875b9"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r42339891.webp",
+      "bytes": 74848,
+      "sha256": "393b6b3c45e84db416bb168a73e719a790e09c9ce16e231ffa1a71f565ae2ce2"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r426663a9.webp",
+      "bytes": 62326,
+      "sha256": "81caa73c1fa9d653ad50b68b8a0f660093aa37a35beab94529e01b6b05708de5"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r42cdc85d.webp",
+      "bytes": 59608,
+      "sha256": "435d0a60d08aa32131bab0e7afa8135e9f312b5f528fc270b52069f256cb52b7"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r42f3f71c.webp",
+      "bytes": 56604,
+      "sha256": "fb6cf473d8ec41d0afe0c202b2b38641ef242cc35ef91be73e17db02eea76adf"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r43224a6e.webp",
+      "bytes": 66482,
+      "sha256": "0f28b37638bdd45da025797666103f68260f232fc58791f49689fa93dc33fb5d"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r44a4297a.webp",
+      "bytes": 42464,
+      "sha256": "b6fad8fcee655596d2f5f5bbda1ad6b7637205959fa434ffcb4dbafd722d672c"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r4771ff03.webp",
+      "bytes": 85696,
+      "sha256": "d65f8522f5674557bb1180c2a22b472547382a1245d0996524725a36fb3e6735"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r4868fa8a.webp",
+      "bytes": 97742,
+      "sha256": "99b52a6cb65c5be7d66706a5f96db0c3443cd054b60f0cdc9c6202644ad559e3"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r4905596d.webp",
+      "bytes": 76474,
+      "sha256": "82c088abde85cd35064cafa823a4eee7e8344d1fbe4039355be6cd7eba2958cb"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r4a302c52.webp",
+      "bytes": 80624,
+      "sha256": "e7e447f59935c91c3b5264f4d165157fad69469d6d186b612795ff1ce098f472"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r4a73010b.webp",
+      "bytes": 98504,
+      "sha256": "878dff212fa7e56acdfb372f01543d89d6790adc6083ce17fa0d4211b95f8611"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r4bd3eb5e.webp",
+      "bytes": 62304,
+      "sha256": "e06368a535f943571b0ee09bcb05e85f3534c82deafa62726c3c85835ea83d26"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r4c3b158d.webp",
+      "bytes": 64988,
+      "sha256": "fed9ee195fb507a11821dfd027fc4e5278fd60b2bb93c95d243ecba2535550cf"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r4d6cdc24.webp",
+      "bytes": 81552,
+      "sha256": "e50e30be47d293c4233591542488f3f332dcbcf16c4cfc787d323bb8c5246530"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r4d887aeb.webp",
+      "bytes": 50796,
+      "sha256": "1e1db9e69904911bd6ecbbf90b5ea6a12e360f9b406962876f349270fbb9614b"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r4df3ef20.webp",
+      "bytes": 95650,
+      "sha256": "f5ba80a30e9fa887a4d0ec1c6f681267d83c156da202b6d454e23abc7548bad3"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r4ed9df1d.webp",
+      "bytes": 51016,
+      "sha256": "8771de8e0630b91321a37b01e7fc65fbbce0a197cb4dff8cef0c956f8f7ff77d"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r50873799.webp",
+      "bytes": 96934,
+      "sha256": "a32a13ddb329788ba20f7b694b768f6e16897a6dde241293767c202e053f0736"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r50d60bfa.webp",
+      "bytes": 89492,
+      "sha256": "4622ae589cfbd1ed74c35853207209284dbb839a5f2b5aa1962fbb2490b4d7de"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r529ea7a9.webp",
+      "bytes": 81688,
+      "sha256": "75c6cacade1ad27ddd9dc27291a99f8c9abbb9f5800dfa3d325a15b04695c2ea"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r529eb3e9.webp",
+      "bytes": 81098,
+      "sha256": "e3b71817a371b7376ceb4dda99ce0559501f2f3715e0041de3758dbdda0668cd"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r5333505f.webp",
+      "bytes": 96350,
+      "sha256": "48b125d6e10b7a1a693047fe5b1857c4122d2f34ab984d04ca4e3cd16901a8af"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r534c6dce.webp",
+      "bytes": 72326,
+      "sha256": "7572fc421a97d3e49800214076a69b6f16850efc36ff33ce9193788d92a3f70e"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r534ccd70.webp",
+      "bytes": 77072,
+      "sha256": "a745c8ffc40711f27e9953cdb310e18c35d90e949ba8f7a56cb476a54efae2ce"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r53d4d572.webp",
+      "bytes": 82684,
+      "sha256": "097b339de26974ab16a33791a1dcaed8d074ac5edf8a4686dd7172ffc82a5f9a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r548c1038.webp",
+      "bytes": 84432,
+      "sha256": "2ade0736fdeac190f3c107dd21b44a001dfbac33e7bd97868763188053c81199"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r54de563a.webp",
+      "bytes": 64348,
+      "sha256": "7e5507954d31183ec3d640186b1b4708a45bcacdfd39a75ac28cc16ea440f5bc"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r557a0007.webp",
+      "bytes": 52132,
+      "sha256": "c9507e0e1019015195006d8d43e6891e55a6facd8ba637634cbb2a3a5f088218"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r576485b3.webp",
+      "bytes": 102852,
+      "sha256": "b86ffdeb450d8e8786546962157a5a2ad19d9dfe8b129d14ff5c1f2133c21a1c"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r584bb6e1.webp",
+      "bytes": 61648,
+      "sha256": "a626e57e9b31956a1a0d5e4c34a4c445d3cd911f934a36b3e84b7cab40677f4e"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r58d6ca33.webp",
+      "bytes": 74904,
+      "sha256": "7f500a7273f94531657720d9125c0d054370a2422c3d7819a2acdb8b5e1ef0e0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r58dce3c0.webp",
+      "bytes": 82820,
+      "sha256": "e1ab50b07321b8e4998c37d2d026d80bf633d93c367fd09c75c0c2745125a929"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r597756b8.webp",
+      "bytes": 74126,
+      "sha256": "d5c669b58f3545bac96cee24dccba02c34bfb0df849f4b5b78b11f32f5bc19b8"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r59c05bb3.webp",
+      "bytes": 90244,
+      "sha256": "275a5ff5a10657edd9c19e5a856951a787a0234284bf36e9efa347208651f4b8"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r59fbd751.webp",
+      "bytes": 69498,
+      "sha256": "fb5cfbce21ae19b2eeabdd3fc242e8977560f30d1bff56c6f2d9bdafb7b79751"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r5a00a420.webp",
+      "bytes": 86732,
+      "sha256": "0e47045f09316a9b750e1d4b4f732b4938d7c9f12270c86c65f8d492465fdec2"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r5a0c1896.webp",
+      "bytes": 71006,
+      "sha256": "60395025978b4e7e390c9e455a671f6bb7b1ab3800cdb2290f194b81dd98a173"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r5a8f0027.webp",
+      "bytes": 39754,
+      "sha256": "57a8c98274dba0809187495e2360599e752839e1d0db6fe0bc95bc3aadb623ab"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r5ad57a83.webp",
+      "bytes": 65170,
+      "sha256": "e6d6b2020f87755666f47bbab4af184b11d688d03781f072ed23b3f2f1c2f4d6"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r5b0e0f6e.webp",
+      "bytes": 60508,
+      "sha256": "52f5c99b8e8bca909bcf498d86a51d71bbe589fd6cd1b056483180a63a86867c"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r5ba1ea77.webp",
+      "bytes": 50788,
+      "sha256": "b5f3c4c972632ef0e877486c138951480706023efbebf3ad750a657ff0086f6e"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r5d390458.webp",
+      "bytes": 64326,
+      "sha256": "0ab4c37d05124099835250e3d61d548ddda824def927965c48ae130aec8bc47d"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r5ee5cfd9.webp",
+      "bytes": 84966,
+      "sha256": "b0e0c1244790107d94fc31851c89d780afded89e0df5731d9877f796f95a2c39"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r5f3f1a89.webp",
+      "bytes": 52846,
+      "sha256": "ad5e574fb91cdb0628384f513c589852e748b49b72cb3f69fcbbff2300ad6891"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r5f42688b.webp",
+      "bytes": 64562,
+      "sha256": "2cf2d1f148a9be66e8d68edd3909cdce3feae6bf71d3c41af8bc450d727c7235"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r5f585c13.webp",
+      "bytes": 79550,
+      "sha256": "49a509f8e6ce861f6025f3ddb70f73637e17e066d2f348ff8d1c7bf09a50859a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r602db321.webp",
+      "bytes": 95678,
+      "sha256": "8ee02e6b4a5d57ccb8813ba5542cb66940fddeed499b80100344c9299d34fcd7"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r60562056.webp",
+      "bytes": 89092,
+      "sha256": "07862e746e1f0cda23f06547e28a73debb4f9db1b7b841718b8f8c7d7dfa8807"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r60d02133.webp",
+      "bytes": 90382,
+      "sha256": "605e96826cb44c42cee21effb89e13351f09f5c53810fb035434cf766125ee7d"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r611fdcf0.webp",
+      "bytes": 76202,
+      "sha256": "d8d8b1f6f5a5b27b1cd9f01a8b4c9dba48a4025b26a27a76a873b95835775611"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r63c52767.webp",
+      "bytes": 73344,
+      "sha256": "1c684b667ad120a59097cb36fd4c9aba39200b96ec6d213d793c9593968b31b5"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r64285b98.webp",
+      "bytes": 87448,
+      "sha256": "26f09286555cbae16dd62ab487b2758db14bbd38b004cb12fd72ef1bdb68db86"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r64cbe4ad.webp",
+      "bytes": 78998,
+      "sha256": "1dbc07590adabd65d2a94f704d3014e5c0ede98ce6fe1629867cf0f02e5a7313"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r66a31d67.webp",
+      "bytes": 44710,
+      "sha256": "45f0fbebd5e1dc4524efb5f2b19d62ec7e142b99eb5e8fac3de44a66d46fa3de"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r6795fe94.webp",
+      "bytes": 80364,
+      "sha256": "795484695d07d757893d08f26cf20c3af6fd6db7aef34a6665f95ab63794289f"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r67d2f214.webp",
+      "bytes": 98800,
+      "sha256": "56232adac1421d7e5ae09f3b7b2f709701ff9ee6feea0bc1e64c48b6c952dec9"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r6816872d.webp",
+      "bytes": 81828,
+      "sha256": "dd057ed40d776596e759f92ad28b60d1b8826f151a8d59664818da8b80869056"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r6d3b9d5c.webp",
+      "bytes": 105818,
+      "sha256": "6eff627a7e3fe0bad7598e429a5915e1ad68e577230c6102f069726c4d53497d"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r6d42bf96.webp",
+      "bytes": 101166,
+      "sha256": "5ae708171497e90d245902c5b49234097a3b79d2003e66a229677d93b6960de6"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r6df3317b.webp",
+      "bytes": 56770,
+      "sha256": "b2363d237dff6eb2a62736ea802c9cd66666033d9ad48982e6938cac6a70fc0f"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r6f57272e.webp",
+      "bytes": 54022,
+      "sha256": "7e8627408f181e729ae2d1903d89f354d45518253ee9d3b3c76704155de4f5c8"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r72309935.webp",
+      "bytes": 81244,
+      "sha256": "c2be8443b26be6c8ba5a20a0a974f20fcac347349f18e3b48e13ee96dac18828"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r73cdda27.webp",
+      "bytes": 89774,
+      "sha256": "0b33f540c040ddf8bf5b2b9ad1dfb6c0adef34856a1ced738e519f5b8155de15"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r74730b07.webp",
+      "bytes": 57434,
+      "sha256": "f8c5ab8501bda3da33a5b23017cb8f87b5471ff11c7c6863418e45baed0d9de6"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r76830b0e.webp",
+      "bytes": 89022,
+      "sha256": "6c2df03854778d1fb2c819d1f0cf6ed336c44d5bb23ad50c2267121c75d2d8a3"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r76d15eb6.webp",
+      "bytes": 74602,
+      "sha256": "663a5bb8bc14779d2142af63ebaef1a405b5c383131b67c70ecbb2bbe991ab96"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r76de67df.webp",
+      "bytes": 79820,
+      "sha256": "731d744a8839c9267c5ec4f037f4622cb9f988c9a85bf1f45fcce052a4d5f7a3"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r76e11bc1.webp",
+      "bytes": 84832,
+      "sha256": "16796cfefb56685c7fe3ea80b4e5ecd33ccdc19ceda46a8bf22398ad672bf9e0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r781cbb8c.webp",
+      "bytes": 82362,
+      "sha256": "fe66eaae8c442823cdd7904e0c04196794b624adf3dc393d9b187a46460af99b"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r78efb4bc.webp",
+      "bytes": 68300,
+      "sha256": "a182148eb9c1d631b65599d6b0ebe07edb25fb4bedc7fe5fffcbd75d042a9468"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r78efee01.webp",
+      "bytes": 70536,
+      "sha256": "01e8320bebe2553f574779b2819feed60a2c1ab4403f307747864b6964889496"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r790aeb55.webp",
+      "bytes": 82696,
+      "sha256": "94060266ec00bb15667373e113a323e04841a2353007574e53d88397e7ee99e0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r7a2ba766.webp",
+      "bytes": 97834,
+      "sha256": "b25b0ef161e930f24017d3be3740e767ba94dc1861c8f2309964c86345f60993"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r7bb0407c.webp",
+      "bytes": 86864,
+      "sha256": "270451a5cf7fc91e752294a49123d311acb8c7d020ebc83ae99cb50d2af55525"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r7d755806.webp",
+      "bytes": 92790,
+      "sha256": "3ff013388e3d785698055b57619763ed99e5630010332a8c0ee805c7362994c7"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r7e173eb2.webp",
+      "bytes": 72632,
+      "sha256": "cfdb330f63a7776802e24845cece4b314c303ae8d1494c86e8882d0836af28c8"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r7f49828e.webp",
+      "bytes": 63466,
+      "sha256": "073910d1729377f7f22256def55f68191b53f925ca7a3b4028d62cc56924a0b6"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r7fcd0a58.webp",
+      "bytes": 72724,
+      "sha256": "f2dc75e4ba0b9d548aab1028bf944d56456342ef7d1cee44ce39b72f5b6351c3"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r81f89f80.webp",
+      "bytes": 72698,
+      "sha256": "3079e8906edaf3373df64694ed808b51356cd457d6e69032fa5f76f9cacba679"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r82e16bc1.webp",
+      "bytes": 74610,
+      "sha256": "546931882adcc3306661b6834f14d33570909b23efa3bc5d11bf1b2fd472e859"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r8302fa7a.webp",
+      "bytes": 71384,
+      "sha256": "50f1ff3f412e95a8f66b77d7cba27364b16236ca9e7e16cb3e1a02094ab9629a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r83f5faa5.webp",
+      "bytes": 42620,
+      "sha256": "b471036b5353075380cff71ec85e026636b594d86cd9e99c0829bf58228cc103"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r85d00db6.webp",
+      "bytes": 76038,
+      "sha256": "268f8501865851452701da5018c270efef7928fb921072bcf72125c59141c259"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r86763d40.webp",
+      "bytes": 68436,
+      "sha256": "9ce514f12342d0a4a599e6ebbe05cd53901f1e7f0c259a351d7592fc12b5928e"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r86b91445.webp",
+      "bytes": 60336,
+      "sha256": "fcff6a5368f714084cd1cb3e245acb621a11ce756d5957f4d4e080bc307b9f66"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r87072fdb.webp",
+      "bytes": 78626,
+      "sha256": "df6903ff58960cbde77819662f007fd87a2a6a27d1fc47876f200aaea522bb7f"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r871a6c3c.webp",
+      "bytes": 63416,
+      "sha256": "bdfc11fa8da2973970f67773e1a867e7c61e8385af64b4f00cef00688cfb0db0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r878280e9.webp",
+      "bytes": 88208,
+      "sha256": "d211a26fedc52a7f15117172276067001f5d9838cd7ba75820254f47ef4303aa"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r87cb9997.webp",
+      "bytes": 72576,
+      "sha256": "6d7f0d872eaec3d406ac6e6c2bc8ed528a8b75536ab27b60ac27368d40d82eb9"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r8a2b7d87.webp",
+      "bytes": 59796,
+      "sha256": "78a22af050b93569d049b52151cb46306fc90c93abf8774c85452e5f2a4ed872"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r8a39e22c.webp",
+      "bytes": 71536,
+      "sha256": "9a9aaedc268a0d2f9b0468ad944fcd2532605a4e6380fa645e24e98be7014d6a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r8b4ebc01.webp",
+      "bytes": 89992,
+      "sha256": "22c92a0c91207ba35443996c9081d06295f7a84abd31632beb16030ccb39b630"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r8b7edc35.webp",
+      "bytes": 42050,
+      "sha256": "011cb2b7b88c752de76dff89fc1972a4cc323718b30a876a8d2c53d4544adf1f"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r8cb6035f.webp",
+      "bytes": 75854,
+      "sha256": "f946861ccea8e6330ec41073a949dc6e4ce51031e093a59d20ff91b8479a156e"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r8cb6224e.webp",
+      "bytes": 82112,
+      "sha256": "4a618eb4246bef7736f275a89182d721c8d277413c4bd524ff97cfcc866bf3f4"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r8e6b5f93.webp",
+      "bytes": 75020,
+      "sha256": "b43d8ab4b44071afadb9dcf07d5d9b4914dea6894a189f54185331a6358b773d"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r8eef0fdb.webp",
+      "bytes": 59164,
+      "sha256": "737b21ca1450aa869abb4f781e1a06f593b529633af05c21bc06b4c5243dceb0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r8f5b3c33.webp",
+      "bytes": 85800,
+      "sha256": "f92f2143b39a0b077779bfb3c3aeced7314cf087344f86a528b042b1bd5a46fc"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r8f8f2e03.webp",
+      "bytes": 80418,
+      "sha256": "470bb3ab2564c770577c4002cfa0650ac719dcd34b33fcf68587637006404461"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r8f983c1a.webp",
+      "bytes": 89904,
+      "sha256": "31a11f64da47edb4ada5111b217bbde8f140b97444194703b5d3db3dea653573"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r9307ca7c.webp",
+      "bytes": 89602,
+      "sha256": "0f535ed5ef8f7e2924efbfbe8347e9e693c360d333635e9708013dd5284c113a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r932f154c.webp",
+      "bytes": 73750,
+      "sha256": "4802bc62bc93b9c4dbc5e3cbb984bcd8e2f641c02954a421c973e1a7e99046f9"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r9389d29b.webp",
+      "bytes": 96490,
+      "sha256": "7e723bbf414d4e04e03ac4637bd62d9f99d3dcffc60f9d92359f199b04c88676"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r938b0eab.webp",
+      "bytes": 67954,
+      "sha256": "beaf6259da0fde2b6e09fefa8f8044bd22d1dc3152d2746f7dd7a0a7e6cafa01"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r93ee7ae9.webp",
+      "bytes": 73944,
+      "sha256": "59c2822ffd0a6ba7128cac01898e87b977449a8d34b0f4961357e2a36e10ba98"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r9418cba2.webp",
+      "bytes": 71644,
+      "sha256": "c6c70c3a96940d1379a5e63129468082cf7e6196a2568d1b5b1eb5cfe0ca060f"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r945ad053.webp",
+      "bytes": 79366,
+      "sha256": "abb4ada464654c75f70d9812b7fd929d50f3121b31b816f11766bb42d3efefee"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r963794bb.webp",
+      "bytes": 82350,
+      "sha256": "7d2f8af41343074f1bd0bfd6baeb0da64090e9e0fc37e1090c01f3cd01012720"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r974631c3.webp",
+      "bytes": 74450,
+      "sha256": "c8438ab3c4671b9af4fc9de1b070aa9f7337be701c526d4862ee2a850a77ac0b"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r986c83ca.webp",
+      "bytes": 89796,
+      "sha256": "e9224e1b40f2d765e6762ac60803cebd79b10274631c329d43fb8db34504f3b4"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r98ee0c6a.webp",
+      "bytes": 81366,
+      "sha256": "ee0df88daba0d42c34d5f2e15ba430ecc2f200e76a9f6a33f7ccf09515ec3816"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r9a5c5db1.webp",
+      "bytes": 79544,
+      "sha256": "00356f5000b48660777d809c4ae007b170f4b133917a1ae04311a062a5d2c33a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r9b0b303e.webp",
+      "bytes": 67866,
+      "sha256": "bf658e70056a49a3e0a9c99c8106cd93c06a9cc65e88e1d846e8885a74e211de"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r9c11e482.webp",
+      "bytes": 68092,
+      "sha256": "d6fb061a6339bfe24616d1620b10e33cb8aaa109380d05ff75cfb16d3e2660c4"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r9e069541.webp",
+      "bytes": 79192,
+      "sha256": "bf03b6de55a3fc4a3d03e387874ea92e92d05f37600d1304cebbee661d1f28d3"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r9ee07b80.webp",
+      "bytes": 87408,
+      "sha256": "bdfd496b2909b485f93bc2aedea6ebf70d709fdb40d3af687c7b6a539a2a06e7"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/r9f139e8f.webp",
+      "bytes": 42580,
+      "sha256": "d6ecf2a9b81f7861b182510f2374b5b81e51a97e4fa59162ce487a43ea8593a4"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/ra0622a83.webp",
+      "bytes": 79754,
+      "sha256": "300b3b20f47fe276a66d8f0f87f6e51cbd87f315ec43a97f9259fe483ef63bbf"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/ra0a566b0.webp",
+      "bytes": 82852,
+      "sha256": "9dd4cc92b7e61afc69d1c995b525aa1eac4fcef9cfc33d7b91320e792028559e"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/ra0be5e36.webp",
+      "bytes": 68350,
+      "sha256": "1444c59ea00b791729e84e1165604dc2738712797c164d455efc700c98ab547e"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/ra2613d7e.webp",
+      "bytes": 77658,
+      "sha256": "98c70bce3e852d9cf2390e58addd0a2eaf0e59f72b21fed1fc2645e3b0bbad82"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/ra2b8f469.webp",
+      "bytes": 98234,
+      "sha256": "de9ac10b47f47d1c7d2779b63863b4007383a30d5c42a3e3d443c00b92ef38c0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/ra475e9dd.webp",
+      "bytes": 37220,
+      "sha256": "2258316f0f2f3c1d064c451e2c83f797c6c8657fd1995b505e4ded8582aa5112"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/ra551f321.webp",
+      "bytes": 74042,
+      "sha256": "7b0541005ce5e162e85df1db8d19d53b7ff00be8f39af334a50a73decd4c59d2"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/ra5f885d6.webp",
+      "bytes": 85530,
+      "sha256": "d38dc2c97721c864df81ee9dbb3e7fb05666b770094f7c032824e5a0aa239b65"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/ra94e3df5.webp",
+      "bytes": 77064,
+      "sha256": "2018367901b2f2503db1f7356a0eb6d6299880fcd9540172c30f452850152dfd"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/ra94f2618.webp",
+      "bytes": 72598,
+      "sha256": "75947d3e1a4d3a18748ce3d9ad22aa775bd299c278ac8cb960d187557339ebfa"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rab25cab5.webp",
+      "bytes": 73616,
+      "sha256": "427a09f0c4f3e3c5f4efaa8d708c208464409d19f99988692432584436d79090"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rabf9e0aa.webp",
+      "bytes": 78904,
+      "sha256": "18444bcf28962100c193abcf4095a7e560fa9ffd6eeb95adaf3f4f52b571ff6e"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rac85bda4.webp",
+      "bytes": 51640,
+      "sha256": "e304e72f75082ab9053c428f43effde7cebc04a082df676d7f52f68910c6dbe2"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rae37db2d.webp",
+      "bytes": 79718,
+      "sha256": "d24ff4d0ef54f73571cf8d1781556089f7ca4bec4770852cc8815729c2335918"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rae643d42.webp",
+      "bytes": 73110,
+      "sha256": "0856bb68466a948b6459cd59423422307aa12cd58de3b4d9ed39387584729b6c"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/raebb7157.webp",
+      "bytes": 73466,
+      "sha256": "4a8e7769802862802a58d5a868d58e9c1266ac9ca7db6b784273ffd89158e9a7"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb003846c.webp",
+      "bytes": 91712,
+      "sha256": "a5c3b7fe66d91fdcc16f51df4fbc94b0c6719040e231673efca4aed4e2684fab"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb088a0d1.webp",
+      "bytes": 61934,
+      "sha256": "d907fecbeba5bf46ab9df5afa6de495532d0a9813ee93d7cdb39b271212eb583"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb149e941.webp",
+      "bytes": 92066,
+      "sha256": "96952ea814b70d5151e09085c809ada2a8d1c2ae46300f01c6ce67f0b3b44eda"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb23ce093.webp",
+      "bytes": 91964,
+      "sha256": "0f1383d73ce8ef5a8c6e8b10d83c59da5f3be84da5c004d8bcec36a6f7cf8ba5"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb38d2d08.webp",
+      "bytes": 78344,
+      "sha256": "f16b120aaa773ca950e508523f5d41c3ac62da298aad98d2929de651e4d9aa0e"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb3bd267c.webp",
+      "bytes": 88292,
+      "sha256": "960e6871222543c133fe3ce98395f887123957b5548200503e5ccfc85a826055"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb4691c7a.webp",
+      "bytes": 82304,
+      "sha256": "3628478ebab0f3bbd0a5b01f5f9737e7b6bd902bfc914cc624e9e0b991ec4816"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb5185561.webp",
+      "bytes": 82438,
+      "sha256": "ac3d5aa76b37ef986abc3eec3f827b0a5c09b963ae7ac14a649eb36dbaf71327"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb6a03999.webp",
+      "bytes": 65742,
+      "sha256": "688c284cfd9ced45229be7a9b8b36d6fa12791da96433f9b3a0b69d0faa5184a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb6f840c5.webp",
+      "bytes": 83360,
+      "sha256": "5728396a4a7fd6cf65111813ac13c53e1914b7acb790211de17592ede029200d"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb798f8fb.webp",
+      "bytes": 84590,
+      "sha256": "8422a8fd676cfa5a5b98cea81edee6250d75b532e49b14885c53ad96d8199ec4"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb85991c2.webp",
+      "bytes": 76572,
+      "sha256": "c41321c596b9fd2bb36620aac5d09eb754070208c4b1c5e523f94130f9a07490"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb8ed2b83.webp",
+      "bytes": 79362,
+      "sha256": "391bbf2f5242d0fc3dda9c22f699c4a27901121b19cb8593fe0e4f94ca4a525f"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb98a83db.webp",
+      "bytes": 84486,
+      "sha256": "6740d3f46ae70fe5b813e2417337d0e57cafe3ab086791bbaa52841cb94ef65a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb9959305.webp",
+      "bytes": 74396,
+      "sha256": "66386792e8e1a66b15ba64154af9de239ffefabebd3b8068588ce4e44d7998f7"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb9c6d1e4.webp",
+      "bytes": 98398,
+      "sha256": "fa1734be418f90762f49e10c1f71097e1e2c80463838699221f67c1a1cde61a0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rb9d764f3.webp",
+      "bytes": 91566,
+      "sha256": "b52452fb6cdac66901749e5154944552489be97bfa4f17ccdf661616dd7ba0b3"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rba266807.webp",
+      "bytes": 76204,
+      "sha256": "f8772ab40b9a13d43e7103701182df6629c81b65c68243e348ac6c1213ea1da3"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rbae396af.webp",
+      "bytes": 105942,
+      "sha256": "9ee121e9ef210e71630c8b8c10595386d7dd4a39dde48078d879f04a9dad384b"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rbb2f098a.webp",
+      "bytes": 79590,
+      "sha256": "ac3d5dfaa0e0f7679b382a763dc412cce8104c8ae98dcaa1c1291e07f3d2b728"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rbb545f99.webp",
+      "bytes": 76832,
+      "sha256": "1f6eb52c5d98954ebe8b7e1f9af1f20eec3945226e6574f24027d47f5bb8e812"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rbc6f6123.webp",
+      "bytes": 87956,
+      "sha256": "296cba6155d2b4666faea2fc778e1240e1250b0a3bd471e43029a3fd369c001c"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rbc8897ba.webp",
+      "bytes": 56008,
+      "sha256": "6c464c8d750c3134936801889e25a4fdca8221aa1710d65f3b737b5d381c5568"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rbef8fcc4.webp",
+      "bytes": 77774,
+      "sha256": "d336375f1bed72647768fb1be3eaf8ba026fbc0596b33f9412271b4a71d7126a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rbfac60fb.webp",
+      "bytes": 74970,
+      "sha256": "184adec8b3e758db7daf50ec831d8856eb74366e79f4efe74f66872df51b44c0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc08a0451.webp",
+      "bytes": 103476,
+      "sha256": "23ef3bff1e215b18b31e3b427d30176ffc577cb1e711e07e4cac7bb061932625"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc09745d9.webp",
+      "bytes": 74344,
+      "sha256": "3b26b5cb7e46856816d0e70a0d0198e7f80e079d65c4d72cfdcfe61318625b69"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc097a771.webp",
+      "bytes": 44686,
+      "sha256": "c5389e674f05d9d6afb89a352656953fb754c1124a23a9faed0d086e94c385cd"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc0a893f9.webp",
+      "bytes": 80024,
+      "sha256": "252c25a31f97dbc4de80630d60fbacb02172a073d6021d7ab0a888776503763a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc0d2855b.webp",
+      "bytes": 98882,
+      "sha256": "7e0f63b371277cc5acb642818efd939019cb4f3d718ff449cd889d1900844615"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc1e6c591.webp",
+      "bytes": 78736,
+      "sha256": "7a60d35de4654c6d151a4d0a44e409d2a88e43ec45c29eb3619eaf43b3c912a2"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc277b7d0.webp",
+      "bytes": 86318,
+      "sha256": "bce6d6c6487126c7cfa948d9c16a595729ca2db612e3b342606e461c0c1b38b7"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc3422d10.webp",
+      "bytes": 91592,
+      "sha256": "e13b2d4724526bca85af1ce8b794b60b737a69b7099ec3238ca3f54d55ec5052"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc362387d.webp",
+      "bytes": 83392,
+      "sha256": "378eeb2cc401fc4bfa0bb49db5bb9e7c353c206b80e052f8a46013e7dba34cae"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc3f0d67e.webp",
+      "bytes": 54260,
+      "sha256": "758bf39c0b412a0c379b1ad0fb1627ff80c04ec37bb1570df1d976dab562b7a9"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc3f67868.webp",
+      "bytes": 88266,
+      "sha256": "18add5b15b2b44dee4e6594493b921b5db7112cad5934a31e3da01d468c4bef4"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc4685457.webp",
+      "bytes": 88418,
+      "sha256": "a12c1e6b008dac79d4c802af8fc4e38de67288a0cf29687dff87e873c83d976a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc474dd65.webp",
+      "bytes": 63998,
+      "sha256": "04338b54cccae45ce17241a7137899ded10d86bd76a66f286b3eb98dc3be890f"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc5e4d218.webp",
+      "bytes": 72282,
+      "sha256": "5b45a846b829f128440ecda685182ceb72b3dfb699d93350388139776c22bd00"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc7005f95.webp",
+      "bytes": 93940,
+      "sha256": "9c180af4f37bd342d05342aa27d0abb58a78d10eca5200c3ce16511aa8cd4d74"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc8082abf.webp",
+      "bytes": 73490,
+      "sha256": "7e5bac3c7aabcb01b0b2c05b35ea20a146396e02f0a39dba7e1e8c7883ceddc0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc9ba6cfa.webp",
+      "bytes": 64070,
+      "sha256": "ab4f6fa15e7fa1159934dae1fcb22cab6141b1f7642cbd80cc1f246229459911"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc9c5f339.webp",
+      "bytes": 73424,
+      "sha256": "bd2eb3857c69de27ecbd08116ee7f7f9a7c3c6a410216f683fab61da75d28ce2"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rc9dcfd9d.webp",
+      "bytes": 86930,
+      "sha256": "ed0b41900ce71f9fcc243352f6f6eeb488761136ac1237f4f291dc5bde9ba161"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rcae27631.webp",
+      "bytes": 80874,
+      "sha256": "213a813eb91f6f4f1b8fe98f4a7be84131da3e428387974ca61605ed1fc5ee58"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rcaf85a18.webp",
+      "bytes": 86464,
+      "sha256": "165247f8918a3c17a8c9e418f6a737c999c8397728b4daa90f5fdc4b74125cf1"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rcd4ef5bf.webp",
+      "bytes": 75432,
+      "sha256": "1b47ac98ea26f9ea18ff83a8acf53b946cdce8561e5be0c9494a7cec68e06cb4"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rce8b6bdc.webp",
+      "bytes": 89060,
+      "sha256": "af7e59631d22d08d00efb129484cbe1c292602930ffdd96e0c5f7e008b0c5e02"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rceb83b49.webp",
+      "bytes": 73984,
+      "sha256": "4cb0ec9f46bb57140de4ada4d9057f4010e497ab20ca5513bda196368c8966a9"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rcf347270.webp",
+      "bytes": 96576,
+      "sha256": "7e831964467a680b155e34cee0748337338a86e6c13e633fe70d2c090f9937fb"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rcff05170.webp",
+      "bytes": 72918,
+      "sha256": "9ce910108988a274c3a8ca22c70a9798d2240b80f9f6fc835c2d5b2105049d40"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd0921ad2.webp",
+      "bytes": 44154,
+      "sha256": "6cb55d8dbd5692f08283c0a64e55fc5e4542714a8cfddf8279799fb893981a4d"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd207a044.webp",
+      "bytes": 69440,
+      "sha256": "e9dae652a99037135e41f8e863b988235224addfb0ea8c3bcb4bf52e9eeeae09"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd2451be0.webp",
+      "bytes": 61414,
+      "sha256": "80068758a620db4d1e8e81baee8df7431d573909b99f96b796a07e8ba4ce54cc"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd24ba476.webp",
+      "bytes": 97644,
+      "sha256": "e43e9e44e3ebabfe7d0087e5020c7a214068e064d28c72bd020d556a71456d0a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd56a5e0b.webp",
+      "bytes": 70986,
+      "sha256": "5d7026f61e43a88e17e58f5a7c8e07425ddda8277239237fefa6f5ffc5940ea0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd6bc2662.webp",
+      "bytes": 91870,
+      "sha256": "6f7141a62965e4e09b16c6cd1ebb9b63a1479fc9211c8f767b765bf683b0edc5"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd6d6c986.webp",
+      "bytes": 89226,
+      "sha256": "af3638b4d669520b77cd7dbd80610879f82d3cf4c64db2e9ec8fab566de530e4"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd72c1cd7.webp",
+      "bytes": 74896,
+      "sha256": "63361636f91bc5b441f090e7a421f4a6ae17c4bd3bf282996644c91e94be1049"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd74ec646.webp",
+      "bytes": 74228,
+      "sha256": "329d6dc81032860589de240e1c0de1ab01f9224f41afcd1ff17ee750b23b40a5"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd755610c.webp",
+      "bytes": 51420,
+      "sha256": "9ceb059b3e03b40c8a3c523eb841704dd434e52c6c9930e27a08cbf305704428"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd7f7e57a.webp",
+      "bytes": 63558,
+      "sha256": "e130966045bf3de1ae8559b44162f55c640c835be7c30ad5863926ea68c68723"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd831d15b.webp",
+      "bytes": 60792,
+      "sha256": "20e05d09d0761899586a110e1275024fd7cd74754920e0e11ffff468fbaf7c7f"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd86abfe7.webp",
+      "bytes": 94816,
+      "sha256": "c692a8353c03a9599649af33248398ba5478e88985cd480eff5317284729ffb9"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd90a32c7.webp",
+      "bytes": 68784,
+      "sha256": "890c729573ed095305bb7475d9c339e3ca40fff25d1cc4156e112aefb573f4df"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd9f333b5.webp",
+      "bytes": 67500,
+      "sha256": "6f6162dcf087dcc5f2d247d7f6eb81f650ee0281e75073c1123b3ad34bf630ae"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rd9faeff0.webp",
+      "bytes": 67158,
+      "sha256": "4fe23d17f5706e3299e76bac615a6c61ee201bbfbc7f7485783293a1e8277b18"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rdb18bec0.webp",
+      "bytes": 105672,
+      "sha256": "31e1dd73ac0521f0498ba747ca241999ec28525b93878a169ed5f3600d4435f1"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rdedb00dc.webp",
+      "bytes": 101976,
+      "sha256": "378435bce95836a274d1073be847640067a528a6daf6e51c108bc6ba2fcdccaa"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rdf49a285.webp",
+      "bytes": 85344,
+      "sha256": "f79ebd286035519a818f57876e04e2590749fe2e6ea731c8b95eb14c6dc6ce06"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rdf4c16b7.webp",
+      "bytes": 86164,
+      "sha256": "071e69ca61984c59d0d5dd57eccb1c101733c41e05fecbe7f0184f56cf25dcc3"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rdf6a5e52.webp",
+      "bytes": 88170,
+      "sha256": "02a4d0a8bc11fc81a51e1b11c2fd9af56625979e583c9dbbf9eb1c9cc4c22cb1"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rdf727e8e.webp",
+      "bytes": 80484,
+      "sha256": "152e08c9ee9b410df5fe068a20c9056895c4ab0887496aa3dcb212487d488759"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re0669f3e.webp",
+      "bytes": 79936,
+      "sha256": "d1e4ea8a970ee669a09ec12486712e6b8f7d1d1a3c64f51e79e676bb7d115e3b"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re0773203.webp",
+      "bytes": 86340,
+      "sha256": "04437c584b754f5bcb463457ceeb87034215f0877ab42e192ed680e82f1876ea"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re0e5fc48.webp",
+      "bytes": 89446,
+      "sha256": "a61e470631367c6ba5cd1c55f6fdef536d1c9891f465f9b5e2cda7e63a5e28cb"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re1a335b3.webp",
+      "bytes": 56296,
+      "sha256": "e4416e4a13da51d91d9293c8cfe74b7273611979b76263af536c84670985f796"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re206ce2e.webp",
+      "bytes": 51388,
+      "sha256": "c3cf9ef59ebd3f80c29c55e20f0d1efa93a94ea4239c39d793d325734a37e1a9"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re29c1700.webp",
+      "bytes": 78978,
+      "sha256": "8c1c281c6175fc67810d6463b24f1c8ef01ff84b7723dc2b423f11af4c4c27ff"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re2fc3e9e.webp",
+      "bytes": 85112,
+      "sha256": "999d5631050d90b56de92002ac9be048dd719cdaccc536ba055b130d41e7ce8b"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re3cf686b.webp",
+      "bytes": 87708,
+      "sha256": "e3950cfe47b666c5387b59e6ae0c42d209fd62c4eeb4f422fbe73e06d4fdc3c2"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re3ea1f87.webp",
+      "bytes": 73454,
+      "sha256": "418baedba15f4ed76bd878c5b0b6314df16c32bc853b897b0b37f3d7ed6e2a07"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re46db9a9.webp",
+      "bytes": 56438,
+      "sha256": "13a4fe824570fedd3fff8f0ef5dca4cfb352080cdaa6829f7c01193d4a5d523b"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re5a801e4.webp",
+      "bytes": 62032,
+      "sha256": "796aeabc7eccf7ff43892ecbb2972aa24eec00f79ae8b0a97cb534b6e8fa9629"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re5e8d134.webp",
+      "bytes": 83440,
+      "sha256": "56f60e70e9e2e0c39c0d9046b1a5ac728bad09a0834443188c3605eb3e508d10"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re5f67d0f.webp",
+      "bytes": 102618,
+      "sha256": "20b25338bf1a1405e170819f1bbde6870a56e4f40fde601cf56d782a4482757e"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re6bffc5b.webp",
+      "bytes": 97464,
+      "sha256": "487cd964b3dcc4547ad193066857d9a8d791fffd77f440c0b56e7e60cc64a6c0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re8af74d4.webp",
+      "bytes": 47338,
+      "sha256": "2f808a71a50a8c5dbae747403d25513a90bc90d2e5d78d2a926bac7e785f6811"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/re94eca89.webp",
+      "bytes": 80580,
+      "sha256": "f0eb4574f277a8202d48bea44e029eaf60a5d78cc4f92b169c1dcecf5fb1798b"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rea6f835f.webp",
+      "bytes": 92840,
+      "sha256": "6fc48b099e2a75e8cf38ce9d889d3895f18133fbe4427bf31f4774d2ec7e67d0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/reb851c81.webp",
+      "bytes": 72660,
+      "sha256": "aef229681681c27c32e936f93fce93009cf72a67afc1c38f357e0bebc81de736"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/recc2f1f6.webp",
+      "bytes": 84716,
+      "sha256": "e006d1a3a77ba0c06f0f365e4cd15580966a3d2f62adbb283f9f4f2c4035c77d"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/red92fd44.webp",
+      "bytes": 49118,
+      "sha256": "589f0e1ea724fdbe5eaaca904582bc90d510df09e18d724f6a25fa9e630928d0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/ref0f72ba.webp",
+      "bytes": 70202,
+      "sha256": "f5d0d083e7ff4796feeb7c4e5db9c60663f75e1eea174fb010bbd8323e08b940"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/ref0fdcd5.webp",
+      "bytes": 88484,
+      "sha256": "7abe67667002229a61244b11c156d2ab33d080f9c7f5eb3eb8f7af9368856f6a"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/ref9cf9d5.webp",
+      "bytes": 66482,
+      "sha256": "8c688a1557cac5d2d4fa6fae5c72a79c482617369d015e615386c907531a37a4"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rf1fca68a.webp",
+      "bytes": 61596,
+      "sha256": "0aa8dfc6c8a85a6bc503883d93305f0fac0b834305f19702609d444243968cf0"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rf34e3394.webp",
+      "bytes": 71260,
+      "sha256": "cec5d3b413cae833ae76c0fdea52d51875165739ce73bbf5f31fd11949be90c5"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rf3a8a32f.webp",
+      "bytes": 75342,
+      "sha256": "acecf56dbfc831406fc161592f5b710182fd5e26cb97194f0cc5fb815516b144"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rf41bd790.webp",
+      "bytes": 60598,
+      "sha256": "4499930d9cceaef43260e43ada4392574c915827ed3f0a611b8d55161d0854eb"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rf4917a9d.webp",
+      "bytes": 46166,
+      "sha256": "fc13eda66ce1812b60cd88a54d8fa9ad55600a05e1af62242d103dcf519bc800"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rf4a2234c.webp",
+      "bytes": 86982,
+      "sha256": "cf0d2f814a94c6782e7553caf11005393ff9ef3d7522593335dacea80f9f5bcf"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rf5489fc8.webp",
+      "bytes": 85514,
+      "sha256": "f4aa353e5116158820114b4cdb752697bf0a048f50d00c123576ff979856222d"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rf54aea3d.webp",
+      "bytes": 80034,
+      "sha256": "c54efa64dbd65ed252725915cf80d7f069bb9419a0a7b065e663a50e61ddd7a4"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rf61d3a30.webp",
+      "bytes": 44326,
+      "sha256": "28d75f508eacccdcf32c0a006a4fa2a3357a5be60e4383d059692096f0097f39"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rf8e54c41.webp",
+      "bytes": 70408,
+      "sha256": "38e7c5ed016da36737f712d890b0721145b8a0adebdda40b5f34bcb94d1606fb"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rfd5fe175.webp",
+      "bytes": 98404,
+      "sha256": "4c5894e78f750c37ddf20266b5444db40a23250f185e6e9631b952eae43d4cfd"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rfea7f699.webp",
+      "bytes": 81448,
+      "sha256": "77eb7325d19157db250c77b011cd3e5908ede006ee7fe33068b13c629c9f53b6"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rfed468a2.webp",
+      "bytes": 76544,
+      "sha256": "fbf107b04e9eaca81f233888ff4deac0f616dcff77db4a9be68bf334c8255a26"
+    },
+    {
+      "path": "health-ai-app/assets/recipes/rff9113fd.webp",
+      "bytes": 71240,
+      "sha256": "0925d87ffeeefde3891f538c3c88b8f068a6a9a107b293647622fc83767828bc"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/apk-audit.json",
+      "bytes": 1839,
+      "sha256": "75ef224ecd73c37f207a42612e0ef2462d192bb3822cf3753483123411ef44cd"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/apk-bundle-audit.json",
+      "bytes": 389,
+      "sha256": "ec267b57bcf2e3e515e73ed593c9a2e7c32b04c2f92e21ae7e0493a2e8190e38"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/archive-audit.json",
+      "bytes": 14966,
+      "sha256": "790d93acbd10a0c1baf7a862d1b3c4fddf06aea502a5aea59a9fcfb97d0a20f2"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/archive-inspect.log",
+      "bytes": 694,
+      "sha256": "2f408b06c975f99e53d8ff853394aa413be3fccb88a3b2eae4a286de4675f791"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/audit_apk.py",
+      "bytes": 3457,
+      "sha256": "d4d2c0a8ae8b63c308947eea7c113eaaf0ca65bdcff0a38c6bdabc6e6ac44f99"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/audit_certificate.py",
+      "bytes": 1141,
+      "sha256": "47717ef66356e96df48baa64c88dc051d5cd1f9140d190fb27f22d96fc745359"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/audit_dex.py",
+      "bytes": 3064,
+      "sha256": "e1d23e06b2db9729c44bb16e69df54c9501b11cc4275b3ad0701af31bf5c1fa0"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/build-log-0.log",
+      "bytes": 380268,
+      "sha256": "4c9fdc59d5284e7b53869d02a6649fd51fcff66d30d1bca3f2cdcb90e67b0782"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/build-log-0.raw",
+      "bytes": 47744,
+      "sha256": "79a1724c5fca289d476ba34110d348c9caa49dadb23354d72441ddf853612dda"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/build-metadata.json",
+      "bytes": 2442,
+      "sha256": "e399bb63c241554a2acd6594c56e5454d98c750025f62ab16df5399c5f4c29f6"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/certificate-audit.json",
+      "bytes": 278,
+      "sha256": "b1b34a32058541b3965e04856550790d23ac167ed991deafbecdf285c253ed08"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/dex-audit.json",
+      "bytes": 17416,
+      "sha256": "3d7e51e6abd9220bdeef8a63f9b58abbf7f8e7f8bc61a35f40a55bbbafa49830"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/download-check.json",
+      "bytes": 138,
+      "sha256": "320bc53748a400ea01edd0af700969a4ca3a3d0be323890b3dd83b8f6c71a81e"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/evidence-sha256.json",
+      "bytes": 1651,
+      "sha256": "c3aa632696e95d57f1181a1024a80e5269c4d3beee86c2480aef69e15f2de375"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/expo-autolinking.json",
+      "bytes": 10522,
+      "sha256": "755aacbe721025d4b28ffb0cdd04297abf0d69d45f6ad63940dd68452fd5b10a"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/expo-dependencies.log",
+      "bytes": 484,
+      "sha256": "dc147ef574de145844745eb02c79a6ebb987cca5728cc62657588ac4dfc449f3"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/expo-doctor.log",
+      "bytes": 1162,
+      "sha256": "1c8be613c7afb8b4103e5200bc40df3acec3237e9c4df8d5979ab46d13682e48"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/react-native-autolinking.json",
+      "bytes": 4276,
+      "sha256": "f64b66bd24c05f9975270603d8d626c3befe329963d46a8373d9f4000b4f7e0e"
+    },
+    {
+      "path": "health-ai-app/docs/integration-021/verify.log",
+      "bytes": 22480,
+      "sha256": "a3190f24d335f1a616b033dd0f3d8987aa5afc93e5faa08e1aade7e0bd04ccd4"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test-archive-audit.json",
+      "bytes": 14066,
+      "sha256": "ddcf6ac5f00a575d5c98a1735d2d8df55a5f7e68504fe6df7fa04102b7120a7f"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/apk-audit.json",
+      "bytes": 1757,
+      "sha256": "4ffc5131f3ff02059e7f9d09b2ac69555af62589a9d75e5c21898f0726247519"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/audit_apk.py",
+      "bytes": 3260,
+      "sha256": "f88598c6900fb71e5096a15c0e5a5234f5cd1c058ac5939307d0e17bfd74652f"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/audit_dex.py",
+      "bytes": 2349,
+      "sha256": "505a3c37ea0403e2c3c0557e62d98d7f7713f1630bab27fb848901d238866654"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/build-256fb26b-e461-4b32-abd6-7040a289c1ae-0-snapshot2.br",
+      "bytes": 12362,
+      "sha256": "686aaf3652c6c729afa64ff54f8348f41751a45db79695c320dab495d49bd5a6"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/build-256fb26b-e461-4b32-abd6-7040a289c1ae-0-snapshot2.br.log",
+      "bytes": 69733,
+      "sha256": "d9aaf33c496d070580205386e5e96dda5d0a7dc27e2c72199d1b33a954d8092a"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/build-256fb26b-e461-4b32-abd6-7040a289c1ae-0-snapshot3.br",
+      "bytes": 20906,
+      "sha256": "0891dbac0b80076d258765406104092ab946673755dac2d94bb42becaa28d2d4"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/build-256fb26b-e461-4b32-abd6-7040a289c1ae-0-snapshot3.br.log",
+      "bytes": 152358,
+      "sha256": "dc0ecc9c153663bf3611211e4148719c4f09e82a4d737d13d4e81923b0df3523"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/build-256fb26b-e461-4b32-abd6-7040a289c1ae-0-snapshot4.br",
+      "bytes": 28123,
+      "sha256": "cbdf144f550cc2d4a06f2f7cdd62f4bd2a00e023d02ff8e735fea69032688c28"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/build-256fb26b-e461-4b32-abd6-7040a289c1ae-0-snapshot4.br.log",
+      "bytes": 225801,
+      "sha256": "62179334e8b54ec1aaa925ca7473df76745a7a99652a9df217242791a7136426"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/build-256fb26b-e461-4b32-abd6-7040a289c1ae-0-snapshot5.br",
+      "bytes": 40695,
+      "sha256": "5d22d15d409f5984561d2dd627bcbcef02e99b68f92bde88b2a0b54d708ea623"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/build-256fb26b-e461-4b32-abd6-7040a289c1ae-0-snapshot5.br.log",
+      "bytes": 332339,
+      "sha256": "0213aa70cfc26be422eec54fee3da1f4bcea95b6ae95c93f03ae0236010e5ba0"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/build-256fb26b-e461-4b32-abd6-7040a289c1ae-0-snapshot6.br",
+      "bytes": 45790,
+      "sha256": "44afd8146d8a1f2d03c979109b303de79c776eb722df9631f128c9593a2e3f2f"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/build-256fb26b-e461-4b32-abd6-7040a289c1ae-0-snapshot6.br.log",
+      "bytes": 366487,
+      "sha256": "5fa6dbef3dff0bc8fbef052c3fe3cf6bf5439d672af509d8c9a56ab95c69291a"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/build-256fb26b-e461-4b32-abd6-7040a289c1ae-0.log",
+      "bytes": 55189,
+      "sha256": "7b39fefdbe87ae8d9dec8b32aec96557af8b879d983c40760837b13946162e3c"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/build-256fb26b-e461-4b32-abd6-7040a289c1ae-0.log.br",
+      "bytes": 10320,
+      "sha256": "9305d8e6f72a542b896038b9aa80dab7575c47e946225eb19cb543efe6082c41"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/build-metadata.json",
+      "bytes": 791,
+      "sha256": "5c641faa663f452889040723c8348014961eb86eb6f4fb0d1f84a9d6f4c7885e"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/dex-registration-audit.json",
+      "bytes": 4792,
+      "sha256": "ed6045c9832e066ee8e6faf0129319a50c10484736d7aa20cc24816d0a69ca40"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/native-test/evidence-sha256.json",
+      "bytes": 2034,
+      "sha256": "4b14922a23f09eb435a4624335364032d39283a14d529344e7b32c27691fdee2"
+    },
+    {
+      "path": "health-ai-app/docs/native-config/source-audit.json",
+      "bytes": 2689,
+      "sha256": "dd1b1846c86770bcca8e0033f2913acaaef4e3ec6e4efd6c41966dcac725c339"
+    },
+    {
+      "path": "health-ai-app/docs/nutrition-method.md",
+      "bytes": 8339,
+      "sha256": "ca53acaa970b93b9b0f6102e48a1d501fba0a9ada5577b1916d3c8a88ab19052"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/apk-metadata.json",
+      "bytes": 301,
+      "sha256": "3142b65a83ffef4bf4adea5978fdba01bbd3a78340ba9fd9583005f8bf1fd875"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/apk-signature.txt",
+      "bytes": 1018,
+      "sha256": "76828144088b1b0351385a651995e873c4abeb903a92e0eb7a016c8463dc2296"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/audit-production.json",
+      "bytes": 8202,
+      "sha256": "2aa810b69dda3fba6de41ca78aba6b4be3bcfcfd5f0b98650d584ab0dc1ecb8a"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/autolink-verify.log",
+      "bytes": 2283,
+      "sha256": "e53e4454184125b045fac6052fe42842b780880962d668c1c76ab4cce0eb4d0c"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/build-first-failed.log",
+      "bytes": 115687,
+      "sha256": "834ed1028d04a7e30789fcab592df194f951e970b2b96e4c225b5a2f53dae0fb"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/build-input-check.json",
+      "bytes": 381,
+      "sha256": "9921cacc1dae9dedd46dfc78078e255b2c3bdc41301b836da2f84303939c6042"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/build-success.log",
+      "bytes": 111129,
+      "sha256": "710a42905fc8ec4f68cb4e705237ceb5187b6901d2fbaba882a051dab449457a"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/cloud-build-cancelled.log",
+      "bytes": 44,
+      "sha256": "c72cd5e25b81184f6df7b6c1442adacb77ff8cb07b5989a963c0362223641229"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/expo-check.log",
+      "bytes": 28,
+      "sha256": "8152e1dfe2839254529bd71a5c9d6f299c93bc1132025c5930dcc5dc042489db"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/expo-doctor.log",
+      "bytes": 78,
+      "sha256": "ab39d6a58873a0d1151d2a625641a5db22b312df3276b2c2ab3d03a3e9dbe4e1"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/generated-native-manifest.json",
+      "bytes": 6189,
+      "sha256": "9728cbb338397bf051ead619a375883ad42abde28b0176d04dec3464c9a5f367"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/gradle-version.log",
+      "bytes": 589,
+      "sha256": "f6448db0bf833bd501312eebaae8149d455dcca0a1d5bbe970f98427b60812e8"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/old-apk-signature.txt",
+      "bytes": 303,
+      "sha256": "be152e1410841de95d9afba99856d5de37c2fdcdc70048d8d1db1a5a7b578b2f"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/release-evidence.json",
+      "bytes": 544,
+      "sha256": "92b14dbf0197b9a613635c51989e4cc9c2e6a2af668509f9ece3b87d5bb8932a"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/source-manifest.json",
+      "bytes": 14290,
+      "sha256": "0c7cc197dcdc327e3c0df1c83320da25cb46677d5fa98bbb41ecf52273b9d63e"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/source-snapshot.tar",
+      "bytes": 4147200,
+      "sha256": "96ed179d0557ae57ddb57f535dab8b34886b1a2651f5f3353d8ba7f6baaf961a"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/verify.log",
+      "bytes": 29707,
+      "sha256": "0d5ce61fe0279204c99dd5893202a711a9c3cb5baa3003805f41924cb597d2c2"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/workspace-before-build-status.txt",
+      "bytes": 50,
+      "sha256": "71fbe1632342b8263f21cfc3e9ff3827e01a91ff4ba2a85ef2c97f88710c92bf"
+    },
+    {
+      "path": "health-ai-app/docs/releases/local023/workspace-before-build.patch",
+      "bytes": 2277,
+      "sha256": "59a46ae1d76e882a1ff3fb97e9c0f496989e076fac9ce6641aa7bfe813cd5337"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/apk-day.png",
+      "bytes": 237901,
+      "sha256": "8b7b2a89aae05587fe8a81cda04dda1f0162b1d9e18a9640c5c54a931ab004b9"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/apk-drawable-paths.txt",
+      "bytes": 493,
+      "sha256": "725bfe0d3de6f8cc171a0a882b4a851eca1ad5960163738da76011d47abedf3f"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/apk-launch-manifest-check.txt",
+      "bytes": 97,
+      "sha256": "7452c99424edfff0beae9778c9f8432436e0a9abf39d2d184545897b3062b6e6"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/apk-launch-resources.txt",
+      "bytes": 640,
+      "sha256": "41b6edf898824d0b853707554b9d809f4607b26c0a40cd6d98e2becd8627c37d"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/apk-night.png",
+      "bytes": 237901,
+      "sha256": "8b7b2a89aae05587fe8a81cda04dda1f0162b1d9e18a9640c5c54a931ab004b9"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/apk-signature.txt",
+      "bytes": 1018,
+      "sha256": "76828144088b1b0351385a651995e873c4abeb903a92e0eb7a016c8463dc2296"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/audit-production.json",
+      "bytes": 8202,
+      "sha256": "2aa810b69dda3fba6de41ca78aba6b4be3bcfcfd5f0b98650d584ab0dc1ecb8a"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/autolink.log",
+      "bytes": 2283,
+      "sha256": "e53e4454184125b045fac6052fe42842b780880962d668c1c76ab4cce0eb4d0c"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/build-success.log",
+      "bytes": 109012,
+      "sha256": "65f9d3ccd638f1b5c4baf10f153ff0ccd5bbe8d509492cc12b8041f576af9e24"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/build-superseded.log",
+      "bytes": 65103,
+      "sha256": "2214fd53acebcc4ed1acd5de290166c677dd321f5db885ccf8f2e49e949f7228"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/expo-check.log",
+      "bytes": 28,
+      "sha256": "8152e1dfe2839254529bd71a5c9d6f299c93bc1132025c5930dcc5dc042489db"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/expo-doctor.log",
+      "bytes": 78,
+      "sha256": "ab39d6a58873a0d1151d2a625641a5db22b312df3276b2c2ab3d03a3e9dbe4e1"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/generated-native/check.json",
+      "bytes": 1786,
+      "sha256": "eb565e55937cf15a8652867205d3e1e3b53e777cfcdd96b228b4b575093c7e32"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/generated-native/drawable-night-xxxhdpi.png",
+      "bytes": 237901,
+      "sha256": "8b7b2a89aae05587fe8a81cda04dda1f0162b1d9e18a9640c5c54a931ab004b9"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/generated-native/drawable-xxxhdpi.png",
+      "bytes": 237901,
+      "sha256": "8b7b2a89aae05587fe8a81cda04dda1f0162b1d9e18a9640c5c54a931ab004b9"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/generated-native/values-colors.xml",
+      "bytes": 172,
+      "sha256": "6dc1831f390af1a63e5d52eed99c17f9d9442d490da50f06f2d6588f6de513ad"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/generated-native/values-night-colors.xml",
+      "bytes": 80,
+      "sha256": "793bf7a1b0d72ce55e108b20f771e389d575ed58e10f0e052fcd464e9d3c3d5e"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/generated-native/values-styles.xml",
+      "bytes": 1265,
+      "sha256": "705da72feba383f5bafb21da456ff585b50e4ce5a74751a2adb4d0a4a06b02a4"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/metadata.json",
+      "bytes": 588,
+      "sha256": "e1b3978ba9b496f3cc34fe5300378a6a4b0977234a78160e6727e5007ce5f4b2"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/source-manifest.json",
+      "bytes": 14992,
+      "sha256": "8b62f12070c24a532cc4af00f17a3ab312f772ac2bc4025613e33f34f9ce981a"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/source-snapshot.tar",
+      "bytes": 4167680,
+      "sha256": "dc8c389a1d8803421c85c62feea53d4c9ab869b8d829a22d49765d444db09ec5"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/verify.log",
+      "bytes": 32036,
+      "sha256": "7d476ba126003ff0ec2842505adff54483c65dd14eb574e5d0362efbc376e4f2"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/workspace-status.txt",
+      "bytes": 415,
+      "sha256": "10b0042b6c1aeb63af26827e419351c1c9a8c89fab93f7b4ffcb5fee9e1ddf3e"
+    },
+    {
+      "path": "health-ai-app/docs/releases/splash-cream-023/workspace.patch",
+      "bytes": 10963,
+      "sha256": "2af9e2674629a79fadce824c88ab0d219c216f8e638d5c5fcd463c4f43cb9839"
+    },
+    {
+      "path": "health-ai-app/docs/reports/apk-1-arm64-internal-build.md",
+      "bytes": 7580,
+      "sha256": "88529fa6c7d8fce831f8ad558b129620c809dd68ff655e6c9ebc36c71da75344"
+    },
+    {
+      "path": "health-ai-app/eas.json",
+      "bytes": 1306,
+      "sha256": "a23197043560583216b624b684c5e20ef593d3f29b848c8a4d3380f05e5361dd"
+    },
+    {
+      "path": "health-ai-app/eslint.config.js",
+      "bytes": 1338,
+      "sha256": "ace28745c6c8619c2e6c741217979519b9ce3b97a880fac5a04f942879ccd086"
+    },
+    {
+      "path": "health-ai-app/index.ts",
+      "bytes": 169,
+      "sha256": "278c0813098e79386f9eb39cefa8344befa18bcabce85e8289a5da683dd3e8f0"
+    },
+    {
+      "path": "health-ai-app/jest.config.cjs",
+      "bytes": 117,
+      "sha256": "2e8b1c742806341e439e3291ae06924a758714fd59c9ce5d1842072ef53bdf89"
+    },
+    {
+      "path": "health-ai-app/metro.config.js",
+      "bytes": 2473,
+      "sha256": "f139fdf0a1d19e458e181b7c63c34feb0d1b89bf900bd1c7718200456ae339ec"
+    },
+    {
+      "path": "health-ai-app/modules/native-config/android/build.gradle",
+      "bytes": 242,
+      "sha256": "7e99fb4a0ac801c630d0c8b64259abe992836a780fcd27b1c09a2897da70f895"
+    },
+    {
+      "path": "health-ai-app/modules/native-config/android/src/main/AndroidManifest.xml",
+      "bytes": 72,
+      "sha256": "343d5be1ac17cdd45d1a2f2ddc616c509290e655869125a9422a96d88aa66066"
+    },
+    {
+      "path": "health-ai-app/modules/native-config/android/src/main/java/expo/modules/nativeconfig/NativeConfigModule.kt",
+      "bytes": 539,
+      "sha256": "6337f39eeb142766738a55dede98f939a7789ba6c74567c6d37afba62ab24616"
+    },
+    {
+      "path": "health-ai-app/modules/native-config/android/src/main/java/expo/modules/nativeconfig/NativeConfigPackage.kt",
+      "bytes": 1203,
+      "sha256": "8380ca4006c3d6da5dae4f0b499f7a2a48d267b02ee192d04307c32687a90c82"
+    },
+    {
+      "path": "health-ai-app/modules/native-config/android/src/main/java/expo/modules/nativeconfig/NativeConfigState.kt",
+      "bytes": 3123,
+      "sha256": "9277ceaa3bcb0a1063f91b548c23b71404003485abca0329e89caf0544333441"
+    },
+    {
+      "path": "health-ai-app/modules/native-config/expo-module.config.json",
+      "bytes": 97,
+      "sha256": "85c230d2a3995c74f3cfe35455faeb107eeee0f201eaf422c5884687bedcc8df"
+    },
+    {
+      "path": "health-ai-app/modules/native-config/index.ts",
+      "bytes": 519,
+      "sha256": "ef1685dfdc32377141e900236a2d7b9f831677727aa58bb3df223b2061135f3f"
+    },
+    {
+      "path": "health-ai-app/modules/native-config/package.json",
+      "bytes": 87,
+      "sha256": "55ce54f17337c3a57e10de3d6d81b00a0b3261467e6a7a3420ad8fc20a08f8da"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/android/build.gradle",
+      "bytes": 1349,
+      "sha256": "2b9a0f1891bdd23bc6a039210de45fb426a120cad6dc297a1a4e3b4a139f0a27"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/android/consumer-rules.pro",
+      "bytes": 249,
+      "sha256": "f5518c126c2d1a55803d7099a84783be61b20b4a43fac96f8faf6c1ab984a78a"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/android/src/androidTest/AndroidManifest.xml",
+      "bytes": 449,
+      "sha256": "bdf073fcfdd250dc9518e0ff381a7a4e1f9548c7ad43d54ae14146ff2a4375d8"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/android/src/androidTest/java/expo/modules/phototemp/PhotoTempProcessKillRecoveryTest.kt",
+      "bytes": 2452,
+      "sha256": "03b3fea1de114e7b92933cfe31fe56ba75f309808ee44043956655567d347d4a"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/android/src/androidTest/java/expo/modules/phototemp/PhotoTempProcessKillWindowTest.kt",
+      "bytes": 1238,
+      "sha256": "b25b0def388ab9338b1780e69d32db4394715aaf5d40e65f98c1e5ba8556f1a3"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/android/src/androidTest/java/expo/modules/phototemp/PhotoTempStoreTest.kt",
+      "bytes": 25722,
+      "sha256": "7824f4536475065b76c0c7d1d9c395fde551b208b02dd5c23702c2464aacfc8e"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/android/src/androidTest/res/xml/photo_fixture_paths.xml",
+      "bytes": 140,
+      "sha256": "03594301145303a04832d70812f431c2509d3e8548d6b89922585e08d1741133"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/android/src/main/AndroidManifest.xml",
+      "bytes": 72,
+      "sha256": "343d5be1ac17cdd45d1a2f2ddc616c509290e655869125a9422a96d88aa66066"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoPickerContract.kt",
+      "bytes": 1318,
+      "sha256": "36eae4d0859bf74fc82fc4c91f01950b387e07371e22b637adc63bbbb7e7ba22"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoTempModels.kt",
+      "bytes": 2618,
+      "sha256": "fa8dbeaac5e339dd46f3f6d117b3f045d7380fd756d01c9615343c487dd7254b"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoTempModule.kt",
+      "bytes": 7679,
+      "sha256": "7318a988b6972a1d51e0a2fd5403150dc4580e2872200f6c1a1b5aba5bc50bcd"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoTempStore.kt",
+      "bytes": 22344,
+      "sha256": "866c426afbc628cfdf34456946914e50aa68a910f43b762f555bac0fbad42f29"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/android/src/test/java/expo/modules/phototemp/PhotoTempStoreJvmTest.kt",
+      "bytes": 7570,
+      "sha256": "7b57a548c02a90415029a60275641e43bf6ab18e4463a04e7cbb311a8b83d019"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/expo-module.config.json",
+      "bytes": 91,
+      "sha256": "6d4e2c1e63efac09cc34e4ad64555322f0f5485fe178f27b39b06dca1ad070f1"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/index.ts",
+      "bytes": 1841,
+      "sha256": "fdaf36bf3642b5841aa065bc365d2b2fd9c5d60a4c035cb734475b1acad0f57a"
+    },
+    {
+      "path": "health-ai-app/modules/photo-temp/package.json",
+      "bytes": 84,
+      "sha256": "b08de0d7a7677fac972612d9a5c4ffc5131abfb42aeb287ab8904fcef9f48206"
+    },
+    {
+      "path": "health-ai-app/package-lock.json",
+      "bytes": 689267,
+      "sha256": "fdc4a52d3e59388dbd2653bbda8205f77fdf191f8637ad9eb110e380f7abb87b"
+    },
+    {
+      "path": "health-ai-app/package.json",
+      "bytes": 2546,
+      "sha256": "aa7a089f669e4f21e9da87aec8ac7fcdc227eb02fac36201fc273904c51cb0d1"
+    },
+    {
+      "path": "health-ai-app/plugins/androidBuildProfile.cjs",
+      "bytes": 3039,
+      "sha256": "24767b174052072791c4c839b2dc153f7e1a42e12fa1f132e9b355980b2edd8c"
+    },
+    {
+      "path": "health-ai-app/plugins/withAndroidBuildMetadata.cjs",
+      "bytes": 881,
+      "sha256": "f5d086c1813c9cf8996fc8de7e788bbd0ea6340e22fdc72b89191b5727920ded"
+    },
+    {
+      "path": "health-ai-app/plugins/withAndroidBuildSize.cjs",
+      "bytes": 1119,
+      "sha256": "3b6fbada24c905af8666857b2a5f4f6c5cf38c231ce65900642e7b979181fcaf"
+    },
+    {
+      "path": "health-ai-app/plugins/withAndroidDataExtractionRules.cjs",
+      "bytes": 1567,
+      "sha256": "175c2d72e48ec4aafdea6f4206efa808fe36f8773d8c686b6a8f789f042f1cd3"
+    },
+    {
+      "path": "health-ai-app/plugins/withAndroidStartupTheme.cjs",
+      "bytes": 1225,
+      "sha256": "0ddb1d64d5ad7aeb94a07fe319509bb08fe85747d128354a2f652bcdfdf7d12c"
+    },
+    {
+      "path": "health-ai-app/scripts/architecture-audit.ts",
+      "bytes": 12464,
+      "sha256": "f99d1035f0d9650002c65064121c2405587289427d8077e0b738ac30b280a105"
+    },
+    {
+      "path": "health-ai-app/scripts/audit-production-bundle.ts",
+      "bytes": 2901,
+      "sha256": "377c81cb9c97af7a629671d35c0c26bf308325a4479523591feeb9f5e8889ef2"
+    },
+    {
+      "path": "health-ai-app/scripts/cutout-recipe-covers.py",
+      "bytes": 3786,
+      "sha256": "4abcd53b454a7d97e94c3b37c35ae547e08423578b2ac1f603bc1398f71d9c72"
+    },
+    {
+      "path": "health-ai-app/scripts/export-preview-source.py",
+      "bytes": 1786,
+      "sha256": "0c282765f3d7579b1cbd736a05de703f861c57cc4db80b58b121e2f608919091"
+    },
+    {
+      "path": "health-ai-app/scripts/import-recipes.ts",
+      "bytes": 8513,
+      "sha256": "a7b9121f3db8383b49455d93c3ba9a38daa46af34b315316874f2479448426bb"
+    },
+    {
+      "path": "health-ai-app/scripts/perf/frame-probe.mjs",
+      "bytes": 12208,
+      "sha256": "6d654de21439e0f725e75f0f3338644a2bf92d4b7dfe9c67f20d50f1080e7ab1"
+    },
+    {
+      "path": "health-ai-app/scripts/scan-secrets.js",
+      "bytes": 1654,
+      "sha256": "8b0985d2e22036f87c607c7082a39c1fd1e21cd51c623f2108c62f895abf0e92"
+    },
+    {
+      "path": "health-ai-app/scripts/verify-android-apk.cjs",
+      "bytes": 3348,
+      "sha256": "d28ddb55be5ae61f13659b28175c7d2761f824cf7a0b4f781cfc294b6058eedc"
+    },
+    {
+      "path": "health-ai-app/src/app/AndroidStartupScreen.tsx",
+      "bytes": 806,
+      "sha256": "ea338df4bf224a45910e299197555c14242abbcd1aaf4fe886253f2c8db9d62a"
+    },
+    {
+      "path": "health-ai-app/src/app/StartupFallback.tsx",
+      "bytes": 1270,
+      "sha256": "2a06befdba7600a4e8b50153dcb751d679d3cfea1c0fa7f1e303bb0b9ce81284"
+    },
+    {
+      "path": "health-ai-app/src/app/appTypes.ts",
+      "bytes": 1720,
+      "sha256": "a126f0b2223ca7d6c4d797e14f76870cb5e4944ef90f6ec04e0962a12fa696a2"
+    },
+    {
+      "path": "health-ai-app/src/app/localRecovery.ts",
+      "bytes": 2464,
+      "sha256": "9c99f0b4a1e75cf08a36f6e935cbb2fe246cb867e608ecf481df29167dcc69cc"
+    },
+    {
+      "path": "health-ai-app/src/app/navigation/stack.ts",
+      "bytes": 3642,
+      "sha256": "9d35bd6ab5d38aa5199d98bcc299821810d20501df10e991f5d8e0a18a1b1e5b"
+    },
+    {
+      "path": "health-ai-app/src/app/overlays/AlbumBackfill.tsx",
+      "bytes": 735,
+      "sha256": "1822969ce7219c7edf73e3adcf39d3f0b1d248137409172266f22f764271e295"
+    },
+    {
+      "path": "health-ai-app/src/app/overlays/CameraOverlay.tsx",
+      "bytes": 2018,
+      "sha256": "94e5c7c9e68bc46baf0bdd06534025fe23e787b3425ed0932b8909c9adc70126"
+    },
+    {
+      "path": "health-ai-app/src/app/overlays/HomeCalendar.tsx",
+      "bytes": 777,
+      "sha256": "3665300208bc84dd9ed0c6d5b496870ab63ae513b026acbb76dc124d5b677057"
+    },
+    {
+      "path": "health-ai-app/src/app/overlays/RootTabs.tsx",
+      "bytes": 1556,
+      "sha256": "1326421397783c489c5baa00d398d8d24df4fa5d830ddd52f1d17bb623059f14"
+    },
+    {
+      "path": "health-ai-app/src/app/queueTriggers.ts",
+      "bytes": 734,
+      "sha256": "04e47ce5c28aa276c12ac1c11ecd8e4f1d8591253918fd3ca9f2cbc33f70b3a9"
+    },
+    {
+      "path": "health-ai-app/src/app/routes.ts",
+      "bytes": 664,
+      "sha256": "f4e0f3dd5117f5d8653a0bc1ca1e90f5eddc5e4bdcd83c341c8b96ef98423a5f"
+    },
+    {
+      "path": "health-ai-app/src/app/screens/AppRouter.tsx",
+      "bytes": 8734,
+      "sha256": "7fa44ef14e0c1f9b94d3de41da06760e98dd9242d144b4f43936cfaa4c111189"
+    },
+    {
+      "path": "health-ai-app/src/app/screens/MealRoute.tsx",
+      "bytes": 12658,
+      "sha256": "e8481349728be04b59831d3e000af028db89aa29f0f099da796e2f755684b313"
+    },
+    {
+      "path": "health-ai-app/src/app/startup.ts",
+      "bytes": 669,
+      "sha256": "93b3768e169e3d33de54a05edf71769668448aecb46d08e02c82a7ce5c6609c7"
+    },
+    {
+      "path": "health-ai-app/src/app/useAppBoot.ts",
+      "bytes": 2781,
+      "sha256": "24ea297dbc42620ca998595c010ae6e42753e06478159fbbdcd73b48f3eca1a4"
+    },
+    {
+      "path": "health-ai-app/src/app/useAppLifecycle.ts",
+      "bytes": 6090,
+      "sha256": "854e220a9da8cbe4732cab6966a765d1c4ef38fc438d24ec5d50aaf740bf0223"
+    },
+    {
+      "path": "health-ai-app/src/app/useJobQueue.ts",
+      "bytes": 5325,
+      "sha256": "3a1d3d7d21e9ed5c52fb05dbe851d2d41d0978d74ae9d9c6529e9005a7017d5d"
+    },
+    {
+      "path": "health-ai-app/src/app/useLocalSnapshot.ts",
+      "bytes": 6887,
+      "sha256": "fa69e3e5a2767c4890fc94d39b55b1b842efa81a9bc5881ae73437456ab5ce9e"
+    },
+    {
+      "path": "health-ai-app/src/app/useMealDetail.ts",
+      "bytes": 2399,
+      "sha256": "a68faed1829ded900b263643a7a0fb533dfd53a8d5764aefc27b8780b0670ca4"
+    },
+    {
+      "path": "health-ai-app/src/app/useNavigation.ts",
+      "bytes": 863,
+      "sha256": "0324c2d0d6a2fd30bb8d8d60dd8a555923792f055ab3cf353e6269197771f146"
+    },
+    {
+      "path": "health-ai-app/src/app/usePhotoCapture.ts",
+      "bytes": 18454,
+      "sha256": "283da8f0f6980a217d935ac8156bb667f2b6663581065d3f2c6395ae98df2619"
+    },
+    {
+      "path": "health-ai-app/src/application/appLifecycleQueries.ts",
+      "bytes": 812,
+      "sha256": "d9a419797a78fc3731378fee08719dbe16c341bffee87703901c796896aac695"
+    },
+    {
+      "path": "health-ai-app/src/application/appendMealPhoto.ts",
+      "bytes": 4316,
+      "sha256": "86dfb3353461773b249244bb444e390dea13d606e50da5b2c8e2495c057cff76"
+    },
+    {
+      "path": "health-ai-app/src/application/clearData.ts",
+      "bytes": 3996,
+      "sha256": "39d6f0992c75a8205a3ab30a39b166a25e1c6e3937986fdd7a742b486145104c"
+    },
+    {
+      "path": "health-ai-app/src/application/deps.ts",
+      "bytes": 883,
+      "sha256": "62094aa613f2d462e328096556226b12f8ddb6a4587aa975dcca63039da29a6a"
+    },
+    {
+      "path": "health-ai-app/src/application/healthPlanning.ts",
+      "bytes": 1878,
+      "sha256": "6142a065d2c6cec1fc650b90ed2872d83320eb5a3a58225fd4d1b7aeea3dff16"
+    },
+    {
+      "path": "health-ai-app/src/application/homeSnapshot.ts",
+      "bytes": 3020,
+      "sha256": "057e554a1d6fc49ba289d01a9bebcf8f30a29b228762f769105278061a5eb605"
+    },
+    {
+      "path": "health-ai-app/src/application/jobRunner.ts",
+      "bytes": 21141,
+      "sha256": "e54f19f8656d9bb76fbaef8b5c2e6e9a9a232c089b5e832b73722f8a5d07571c"
+    },
+    {
+      "path": "health-ai-app/src/application/keyAndMaintenance.ts",
+      "bytes": 9497,
+      "sha256": "9eb5a7e298f8d5122c1637168e5d9c67e40b365246eb5c6ce9224621d9f071a5"
+    },
+    {
+      "path": "health-ai-app/src/application/keyGate.ts",
+      "bytes": 328,
+      "sha256": "50350467ecb4b22edfc83628f3c20b42e81c24228e79157cd37a5aae6bae7ed5"
+    },
+    {
+      "path": "health-ai-app/src/application/keySetup.ts",
+      "bytes": 13465,
+      "sha256": "be4a9abf6316594c6b1148ae64fac76ad8de978abd38741ad8e0ed2a265da9d2"
+    },
+    {
+      "path": "health-ai-app/src/application/keySetupValidity.ts",
+      "bytes": 428,
+      "sha256": "4539e2ec18b1c96b056d686dc47bf5fd999b69e2d91da6b8be8fc2b8a0dc68f1"
+    },
+    {
+      "path": "health-ai-app/src/application/mealAppend.ts",
+      "bytes": 955,
+      "sha256": "ab4fdcac94c76805f58e97e9d13111fb8138712ab4c44c0da899dca605d4ad82"
+    },
+    {
+      "path": "health-ai-app/src/application/mealDetail.ts",
+      "bytes": 3921,
+      "sha256": "69021bc9ab96e402969766ce5fc4cbcc8571816fd302e6ee372e930818f75e31"
+    },
+    {
+      "path": "health-ai-app/src/application/mealEditing.ts",
+      "bytes": 2364,
+      "sha256": "ebcfe522ec5c375ad3a28718d9ac80986c162325a006b3b9a578dd8837ca130f"
+    },
+    {
+      "path": "health-ai-app/src/application/recipeAssistant.ts",
+      "bytes": 7049,
+      "sha256": "88047ff4db8dd0953f9898356f43d5125c886269d19b67eb339a6cfc61d4d34c"
+    },
+    {
+      "path": "health-ai-app/src/application/recognitionConsentIntent.ts",
+      "bytes": 444,
+      "sha256": "0bf951c851f656c30d55cb6a5e04028acc6196bb69cc0f7cc445f8d8eeb1cb2f"
+    },
+    {
+      "path": "health-ai-app/src/application/recognitionResult.ts",
+      "bytes": 1410,
+      "sha256": "4829092f778a023bb7348c7c71669ff6019dc01cb8107def8a69eb25844208e5"
+    },
+    {
+      "path": "health-ai-app/src/application/recordsData.ts",
+      "bytes": 924,
+      "sha256": "49d3fc086626bc29310683a43c06e5c45aa018dcb8e14dabd080e25a9eaee690"
+    },
+    {
+      "path": "health-ai-app/src/application/recoveryCoordinator.ts",
+      "bytes": 3122,
+      "sha256": "c7a7e0566db4791424afae5518f0b5faaef5ad522be5149c92fdf85143936e98"
+    },
+    {
+      "path": "health-ai-app/src/application/replaceMealPhoto.ts",
+      "bytes": 855,
+      "sha256": "fd5321a0d914ef8d0288b4ffdce8f46c0a78cc8181ca0e39102aba8e085119c1"
+    },
+    {
+      "path": "health-ai-app/src/application/retakeRecovery.ts",
+      "bytes": 6751,
+      "sha256": "c9338485807fa2e9bacf812a9d3f90367beb6801403a1ef718a6f4d994c727f7"
+    },
+    {
+      "path": "health-ai-app/src/application/startupQueries.ts",
+      "bytes": 1407,
+      "sha256": "c87a238a781a3a5b78f6be671abf3f24b014886327488eddba63a38da5868fe2"
+    },
+    {
+      "path": "health-ai-app/src/application/submitPhoto.ts",
+      "bytes": 4437,
+      "sha256": "c9f6c7a6018acffdaeb8ee0856f2a11633c2431a4001cb85227fa8ef7e069cba"
+    },
+    {
+      "path": "health-ai-app/src/bootstrap/composition.ts",
+      "bytes": 2193,
+      "sha256": "6da131f16a7096a3f7b62a6ac8d96b7f1c2a25723ee4cabb849d556ed7736f6e"
+    },
+    {
+      "path": "health-ai-app/src/config/appMetadata.ts",
+      "bytes": 300,
+      "sha256": "2c330af58cc7c8bee043f8a0bc297b8c3e7fa3be4bea93cf3586482514dac068"
+    },
+    {
+      "path": "health-ai-app/src/config/featureFlags.ts",
+      "bytes": 2417,
+      "sha256": "0d817d8149b7fdc3be0fd80f8dffd495583ea7bc7ba179198ab3586dc6665456"
+    },
+    {
+      "path": "health-ai-app/src/domain/dashboard/dashboard.ts",
+      "bytes": 3181,
+      "sha256": "ecf00cd28a5343f6130ca15220218f1397f361c5b00964b6cac88fe1e79e3413"
+    },
+    {
+      "path": "health-ai-app/src/domain/health/bmi.ts",
+      "bytes": 1217,
+      "sha256": "ecf740685be045d812cef18b82de8ede1cebf520d8e5ae09d4925b63e8ac68b9"
+    },
+    {
+      "path": "health-ai-app/src/domain/health/bodyMeasurement.ts",
+      "bytes": 270,
+      "sha256": "7b11d1a7e3530519a08857860ecbb7c60268c8442c07e57d9ce615f41eb8616c"
+    },
+    {
+      "path": "health-ai-app/src/domain/health/nutritionPlan.ts",
+      "bytes": 9524,
+      "sha256": "ecb1854228a5751b6f943f5220e39ba7a7f6f0f272e0848a18fa02a7cf75032f"
+    },
+    {
+      "path": "health-ai-app/src/domain/health/profileDetails.ts",
+      "bytes": 3055,
+      "sha256": "b2bf727501499b568048791374afd20df2378ed641b3762fa13dd3923d1bf21e"
+    },
+    {
+      "path": "health-ai-app/src/domain/jobs/jobPolicy.ts",
+      "bytes": 4022,
+      "sha256": "674454eb1b14227f9f5d416f097cc8ac66181fb6b1839b43ba1ba2776dcc72ad"
+    },
+    {
+      "path": "health-ai-app/src/domain/meals/appendOperation.ts",
+      "bytes": 129,
+      "sha256": "b6d921a52e9ab12a88005fec8e6c796384f4bab52b1da82a13fc64ce054351ac"
+    },
+    {
+      "path": "health-ai-app/src/domain/meals/foodAttribution.ts",
+      "bytes": 1564,
+      "sha256": "673a4b08a7bcf804b3d751260ffbc243746ca0b843cf4ac2ecec6a0052916505"
+    },
+    {
+      "path": "health-ai-app/src/domain/meals/intakeCarryover.ts",
+      "bytes": 3782,
+      "sha256": "182b8a0c1c30dbf8a5d0e10b7e94d8f9f2dbb952ce34276b234d424807ec9a77"
+    },
+    {
+      "path": "health-ai-app/src/domain/meals/intakePortion.ts",
+      "bytes": 218,
+      "sha256": "2abc0ca0960083292d7532fdee0636d57636e307e4fa90567b88de2c95181873"
+    },
+    {
+      "path": "health-ai-app/src/domain/meals/mealEditError.ts",
+      "bytes": 245,
+      "sha256": "ce77b81e534b14b3209b8bbd55aa2b72ee206ec5321f3eae915fa1907dea901b"
+    },
+    {
+      "path": "health-ai-app/src/domain/meals/period.ts",
+      "bytes": 873,
+      "sha256": "386557924c97b48bb7bbb55c03c80af63f139f833a99b39c9725034265f9cc81"
+    },
+    {
+      "path": "health-ai-app/src/domain/meals/replaceOperation.ts",
+      "bytes": 164,
+      "sha256": "b8dbc0c5ff70d2b9d7d519bd6a79fbb21f295bd1fef16ee873e0baf1a74389e0"
+    },
+    {
+      "path": "health-ai-app/src/domain/photos/photoPaths.ts",
+      "bytes": 210,
+      "sha256": "e4129bcbf8a99db7639c3efdd7a476633b87f71f1b399e36d47b579f33f656d7"
+    },
+    {
+      "path": "health-ai-app/src/domain/recipes/catalog.ts",
+      "bytes": 2701,
+      "sha256": "a89cfdc9bd62b1da84d034f265030d23edf5555e91d41f6c4020462fea74147c"
+    },
+    {
+      "path": "health-ai-app/src/domain/recipes/clean.ts",
+      "bytes": 8963,
+      "sha256": "f6919ab8fcc3c69011fda4ad0b5490aab4443a122d420ac5ea532556d861aa1a"
+    },
+    {
+      "path": "health-ai-app/src/domain/recipes/overrides.ts",
+      "bytes": 19766,
+      "sha256": "2d9964ba8cd6d51e7cae5681e021434b759207e324813777756ffae9553f6b19"
+    },
+    {
+      "path": "health-ai-app/src/domain/recipes/recipeData.generated.ts",
+      "bytes": 598299,
+      "sha256": "c261775131e579a27648daa2de50f4d84b76099dbdd0b053c0af089608b4a305"
+    },
+    {
+      "path": "health-ai-app/src/domain/recipes/recommendation.ts",
+      "bytes": 4675,
+      "sha256": "2e27237bbd679967483da94bdf8a4d850a934ab72163c58eb33dc873035e8c67"
+    },
+    {
+      "path": "health-ai-app/src/domain/recipes/structure.ts",
+      "bytes": 17930,
+      "sha256": "0cae44e7e5615405d681b94757c85e9df671a5ae160a67b8426ced213d67bbf5"
+    },
+    {
+      "path": "health-ai-app/src/domain/recipes/tutorial.ts",
+      "bytes": 3702,
+      "sha256": "a6744787da2609d2d961498abeb2c8e9e39d5ce45c1b82f2b31eaf71c54cb66c"
+    },
+    {
+      "path": "health-ai-app/src/domain/recognition/beverageEvidence.ts",
+      "bytes": 5637,
+      "sha256": "4ddf10b7109fcf91e7cd458074db66027b6c2666452319a4a9b9179e35699b05"
+    },
+    {
+      "path": "health-ai-app/src/domain/recognition/excludedEvidence.ts",
+      "bytes": 3172,
+      "sha256": "9a37741916c4d121445abb7bb8a5ddf1880b6b256bff94aff707821e15192cef"
+    },
+    {
+      "path": "health-ai-app/src/domain/recognition/foodRecognition.ts",
+      "bytes": 11002,
+      "sha256": "497f12fbb1760a8e481615acf358ee70f00e0fdad5ce6ed89664f10678e74b7c"
+    },
+    {
+      "path": "health-ai-app/src/domain/recognition/portionEvidence.ts",
+      "bytes": 653,
+      "sha256": "9a752dd8e2d698d40ab011e4ab098c36a2bed9ed12c3ce5793050931eee2880b"
+    },
+    {
+      "path": "health-ai-app/src/domain/recognition/portionValidation.ts",
+      "bytes": 11362,
+      "sha256": "a7737b8980238e8f1f121cdab83cc8b3e47e9b0b9c89a459776452b565c43947"
+    },
+    {
+      "path": "health-ai-app/src/domain/time/display.ts",
+      "bytes": 3545,
+      "sha256": "cb1ad49031f72900bee1d8725c710841f6d694963afb4a09aaf5365d1da6fcf3"
+    },
+    {
+      "path": "health-ai-app/src/domain/time/mealDateEdit.ts",
+      "bytes": 2156,
+      "sha256": "3e2be991858a06a4ac6a82c58111966415acd12e0d6c8a377f4f5f204294d034"
+    },
+    {
+      "path": "health-ai-app/src/domain/time/statisticsDate.ts",
+      "bytes": 977,
+      "sha256": "2886108c447560e3b0f5183572b3d5bd9572a8eb2d66540039af011d72e08273"
+    },
+    {
+      "path": "health-ai-app/src/features/ai/insightPresentation.ts",
+      "bytes": 604,
+      "sha256": "1ea45cfa05ae95666ff6ed5613e6cd6181601ba86098a20c5abee621d642bef2"
+    },
+    {
+      "path": "health-ai-app/src/features/dashboard/MoonlightHome.tsx",
+      "bytes": 21730,
+      "sha256": "35551278dc92a1ecc046f91006ce82d4f3111f6b17856ecf361dda7380d71c55"
+    },
+    {
+      "path": "health-ai-app/src/features/dashboard/dashboardState.ts",
+      "bytes": 316,
+      "sha256": "5372496684783b24f837c0885df64649a5b40f28a896abc1eff8a351fb8372e8"
+    },
+    {
+      "path": "health-ai-app/src/features/dashboard/homeDate.ts",
+      "bytes": 227,
+      "sha256": "21e6fbede0f95636c989b677f6a7a4008ad9cb2fb2da179e1d1458491d0cfa82"
+    },
+    {
+      "path": "health-ai-app/src/features/health/BodyRuler.tsx",
+      "bytes": 11863,
+      "sha256": "35a059a877d1eb77c28aa1d486abc323c9c4d2e5dc3b831de1ae3c3b49548a92"
+    },
+    {
+      "path": "health-ai-app/src/features/health/HealthProfileScreen.tsx",
+      "bytes": 13246,
+      "sha256": "fd11abab96947d2d114591412bb078706bb5ed11923d80ce01fccaaba1e3987d"
+    },
+    {
+      "path": "health-ai-app/src/features/health/OnboardingUI.tsx",
+      "bytes": 5615,
+      "sha256": "846eb78fddec7841626743309c91a496b48061b08e16912ea220ad0474114d96"
+    },
+    {
+      "path": "health-ai-app/src/features/health/ProfileSummary.tsx",
+      "bytes": 6051,
+      "sha256": "56dc1ecb85a39fd39fedb56b522e375b119a89fd3f4f93fb6edf37d1dd7fc222"
+    },
+    {
+      "path": "health-ai-app/src/features/health/ProfileWizardStep.tsx",
+      "bytes": 9116,
+      "sha256": "b4efa13ba6614907842c1dc440be6c8aad028e9619b284838fd7c53cc4aa9d7c"
+    },
+    {
+      "path": "health-ai-app/src/features/health/TargetConfirmationActions.tsx",
+      "bytes": 2418,
+      "sha256": "555b87e4e47679415688e3c0eca54a6eefaecc0e2e866429025fb43de1ff5ad6"
+    },
+    {
+      "path": "health-ai-app/src/features/health/profileNavigation.ts",
+      "bytes": 398,
+      "sha256": "25687443af96057362598fa434fd6de707600980e021c6dd9d784bc56704d68a"
+    },
+    {
+      "path": "health-ai-app/src/features/health/rulerMath.ts",
+      "bytes": 1710,
+      "sha256": "44ee5f8e11e05948676077d6053aab5806ce966394d8850bc12dd6e9d7c708f2"
+    },
+    {
+      "path": "health-ai-app/src/features/internal/InternalDiagnosticsScreen.tsx",
+      "bytes": 6213,
+      "sha256": "726350ff7f1d07aab730dc55cf225aca4c686252aa4f344187e37779fc9838f8"
+    },
+    {
+      "path": "health-ai-app/src/features/internalDisabled.tsx",
+      "bytes": 347,
+      "sha256": "50aa82417dfc86942884d6eb8ea0988f35a7a2a4eccad980a95720a2217481d5"
+    },
+    {
+      "path": "health-ai-app/src/features/me/AiKeyScreen.tsx",
+      "bytes": 15181,
+      "sha256": "36e2f77b113e3c97b6ed1bef4df574d0a2d5b8e8739927897a585047ae068e7a"
+    },
+    {
+      "path": "health-ai-app/src/features/me/SettingsScreen.tsx",
+      "bytes": 6109,
+      "sha256": "36d7ba3a1d8eb7e02808fb9429be1ef6950c9c52dd84839932cb55f51cf80ca1"
+    },
+    {
+      "path": "health-ai-app/src/features/me/StaticScreens.tsx",
+      "bytes": 8350,
+      "sha256": "cf6e7fada56779b5cf039161623d51caf8f8f1747f30ec756f1d8ec6036c52b4"
+    },
+    {
+      "path": "health-ai-app/src/features/me/keyNotice.ts",
+      "bytes": 1737,
+      "sha256": "5bd6a180f18cbe3353efc2105d363af1aec31a3fe30083107ed0d955b635e383"
+    },
+    {
+      "path": "health-ai-app/src/features/meals/CorrectionSheet.tsx",
+      "bytes": 4676,
+      "sha256": "81fda54fb7e5271c1437b412e168c020c30c984aeaab62f755bedfb2077b7830"
+    },
+    {
+      "path": "health-ai-app/src/features/meals/MealCameraScreen.tsx",
+      "bytes": 19911,
+      "sha256": "dce20c4c7aabffba9f758ed109084b33a1e5bf79aa750c70b40f1adc1a4db0fb"
+    },
+    {
+      "path": "health-ai-app/src/features/meals/MealResultScreen.tsx",
+      "bytes": 56845,
+      "sha256": "ee8515a6aae27704dd7c1222ee55507eb03a217171f2f126db459b2e214b3e99"
+    },
+    {
+      "path": "health-ai-app/src/features/meals/MealTypeChips.tsx",
+      "bytes": 1367,
+      "sha256": "82946d62293709d42a71aec21a706f3cd7d7e60cabcc930ce9f9c96c6f3038b6"
+    },
+    {
+      "path": "health-ai-app/src/features/meals/RecognitionProgressScreen.tsx",
+      "bytes": 2052,
+      "sha256": "5c35bc3ebe3b9768a1edd6553fe1679c25e4c645cd2731ad6f60b2f0f44202e4"
+    },
+    {
+      "path": "health-ai-app/src/features/meals/albumThumbnail.ts",
+      "bytes": 1150,
+      "sha256": "ad475299d5e0d195651d40a2efcf2b0f452b038f1b6ac4dcc616cf74f1a23e96"
+    },
+    {
+      "path": "health-ai-app/src/features/meals/cameraLayout.ts",
+      "bytes": 314,
+      "sha256": "96ada8f72fd10c9d7bdcdd73051ccf6382589418e52580065c316c84f39ab98f"
+    },
+    {
+      "path": "health-ai-app/src/features/meals/cameraPolicy.ts",
+      "bytes": 288,
+      "sha256": "7ff03edb7d232eb35e745946f4b751c35a403e8d40888ef5081ddbdd33a1222a"
+    },
+    {
+      "path": "health-ai-app/src/features/meals/consentCopy.ts",
+      "bytes": 976,
+      "sha256": "4853c424e23aca2948222bee0cf53e184ad5b8cf5f11168a363735a0916b3612"
+    },
+    {
+      "path": "health-ai-app/src/features/meals/mealStatus.ts",
+      "bytes": 6038,
+      "sha256": "5ea1167b593cd2aebe5e387f562fabe355a2046198db1377677ca707dd46bc65"
+    },
+    {
+      "path": "health-ai-app/src/features/meals/photoSourceFlow.ts",
+      "bytes": 787,
+      "sha256": "74e0377b9bc7bdbc1ad88e37ad5f21f4415dfdfe69d5fd3c90e6a6734eecbd6d"
+    },
+    {
+      "path": "health-ai-app/src/features/meals/presentation.ts",
+      "bytes": 2902,
+      "sha256": "d0f472239058cc90325b193c51ffff36253a7d7c65934d71a896519a158a7352"
+    },
+    {
+      "path": "health-ai-app/src/features/nativeTest/NativeTestScreen.tsx",
+      "bytes": 4838,
+      "sha256": "73a95e8c269a0697adbf7afbf3c605a96ae7b18e9ef3b9d4f91a1e93a9f905e1"
+    },
+    {
+      "path": "health-ai-app/src/features/nativeTestDisabled.tsx",
+      "bytes": 267,
+      "sha256": "ad0d48ad33f5ea7356ea07334d2d64cc46799b7346aa51bb5b37ecc191522390"
+    },
+    {
+      "path": "health-ai-app/src/features/photoTemp/PhotoTempPrototypeScreen.tsx",
+      "bytes": 11432,
+      "sha256": "8942546cebd9aa88996f14ac50450ca2664d369f9b55374c007c48782a6a0ae4"
+    },
+    {
+      "path": "health-ai-app/src/features/photoTemp/photoTempDisabled.tsx",
+      "bytes": 276,
+      "sha256": "3b44ed828fb63c644ac4e82f3ed4937086c529e6d6c7f2b2ab3aa27dc214bab1"
+    },
+    {
+      "path": "health-ai-app/src/features/photoTemp/photoTempGate.ts",
+      "bytes": 487,
+      "sha256": "5fd0f66b9fc1fca1bba6fda7181429a28ede2052afbac518907a72f8dfabdc00"
+    },
+    {
+      "path": "health-ai-app/src/features/recipes/RecipeAssistantDock.tsx",
+      "bytes": 14626,
+      "sha256": "acdd414013039cd567e77b410ff2c37b8cbba2f2534dd6fd1181b0964f01edaf"
+    },
+    {
+      "path": "health-ai-app/src/features/recipes/RecipeDetailScreen.tsx",
+      "bytes": 18919,
+      "sha256": "564326bcad042f44379bc75e5bfce7369070cd582bfc03bc0e77e57056fde04e"
+    },
+    {
+      "path": "health-ai-app/src/features/recipes/RecipeStack.tsx",
+      "bytes": 2588,
+      "sha256": "0845a0f53908f9c85d020828906793c93fbe34435e1deb3d844b2778f882ac75"
+    },
+    {
+      "path": "health-ai-app/src/features/recipes/RecipesScreen.tsx",
+      "bytes": 18858,
+      "sha256": "13134fe04b6c528aaa3b00efea21a00d54e85e6336bed02776372534ba9acdbf"
+    },
+    {
+      "path": "health-ai-app/src/features/recipes/assistantCopy.ts",
+      "bytes": 2124,
+      "sha256": "24a4d6a003ac3857fca4011be4bb6e461d4164c701522d47e6a8620ac786a87a"
+    },
+    {
+      "path": "health-ai-app/src/features/recipes/recipeCovers.generated.ts",
+      "bytes": 20712,
+      "sha256": "0161b8ed580cd27078e83ab0f829e0c5c3d6ad55b7f203f615e184816aaca213"
+    },
+    {
+      "path": "health-ai-app/src/features/recipes/useRecipeSession.ts",
+      "bytes": 4085,
+      "sha256": "dd5e1b824dd4fc0b3e461afa277383abc4342100c4cf4220ed9d42bb806e1049"
+    },
+    {
+      "path": "health-ai-app/src/features/records/DatePickerSheet.tsx",
+      "bytes": 8857,
+      "sha256": "8254a0f0f0b029e1e985bd0584b011ab5f04511f85f3d00bad7bf65d1a703786"
+    },
+    {
+      "path": "health-ai-app/src/features/records/DietSummary.tsx",
+      "bytes": 6108,
+      "sha256": "10bcc55e46a102ff5a5ebf9ae3b3dbb23e1f877803bda49a9d83d978b6dd3f5f"
+    },
+    {
+      "path": "health-ai-app/src/features/records/RecordsScreen.tsx",
+      "bytes": 17670,
+      "sha256": "8ee30c12614deb0b0b55e4baf177e4608a01b36abac55c5721f9519d489b56b9"
+    },
+    {
+      "path": "health-ai-app/src/features/records/albumBackfill.ts",
+      "bytes": 3796,
+      "sha256": "f95c25fe0841a130f3769ffa7049229fdfc8516001d1f45a0eeae4f2d023f097"
+    },
+    {
+      "path": "health-ai-app/src/features/records/dietPresentation.ts",
+      "bytes": 4438,
+      "sha256": "608b2dc92a67710c6b0f95ee5fcb4c3c37c581fa73c704835cde0f30c57cbe3d"
+    },
+    {
+      "path": "health-ai-app/src/features/records/recordsDataController.ts",
+      "bytes": 5053,
+      "sha256": "99b0eab3a324041603bc939d17ac9cb28b5860f110ee590534c7d676270745db"
+    },
+    {
+      "path": "health-ai-app/src/features/records/recordsModel.ts",
+      "bytes": 1562,
+      "sha256": "e7f7474500206da67f6c8d039a1c3105ac2806b7868d3af0ef3b37ce0a796174"
+    },
+    {
+      "path": "health-ai-app/src/features/records/useRecordsData.ts",
+      "bytes": 1339,
+      "sha256": "38a4fb51be791e8e21b59ce01fbf91377f9945d80f3bb9ef5d83ebc1fd8f4313"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/config/nativeConfig.ts",
+      "bytes": 2157,
+      "sha256": "0b0f280a8b956652aa5d645126e8076bb150b1a6f96ed2ad8117d70e4e26d1b5"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/deepseek/client.ts",
+      "bytes": 6184,
+      "sha256": "4a98ada36d30564bf5dad99d594edbbf72da774c75eefdf450b9d9fe99ac76a2"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/deepseek/config.ts",
+      "bytes": 1000,
+      "sha256": "b4a6019b1fd2eb995c21e7b13f673a7adb374cb5a31c085c127cfc7043ac9f55"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/deepseek/errors.ts",
+      "bytes": 2447,
+      "sha256": "b7a03d7ebea1bd0c0e39d047d0a2381e60c55be25abf4bace40c1c5bd4947b6d"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/deepseek/foodRecognition.ts",
+      "bytes": 1965,
+      "sha256": "b41e3c2fee16911bdc75b9fb7c0f818b4dc3898ac4adbebebd3acdac1c470a4c"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/deepseek/keyTestImage.ts",
+      "bytes": 3091,
+      "sha256": "01fa9c1432c9f9eaf9010efecb5e0e80101606e63bb60ad7952e5ff659ea1e47"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/deepseek/portionExamples.ts",
+      "bytes": 4550,
+      "sha256": "a279a0247d2cdf7d7aa135b5b3feb59fe22f70dfe01fae76ea610422c13542ea"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/deepseek/productionTransportGate.ts",
+      "bytes": 2242,
+      "sha256": "c6ae0577c0cc94bdbd3089f023f4685efc8d41fa040aff98564b3386e7dcd749"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/deepseek/recipeRequest.ts",
+      "bytes": 5896,
+      "sha256": "f2b47063041f8414d735390a14b53441e327b862348d893b9b2f5a8779fd9eea"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/deepseek/transportGate.ts",
+      "bytes": 1815,
+      "sha256": "30de0163633d6e9bb0d846431fd49b1cc9b1e2dcaa2d072281e1782fee454204"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/deepseek/visionRequest.ts",
+      "bytes": 8879,
+      "sha256": "04b62ca0ef24b4070f4688eebde4ec1010461fb15af0106608490d16c06bbd2d"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/logging/logger.ts",
+      "bytes": 2178,
+      "sha256": "95035ab1177465673f7f80f5fc5259717ce14ebec15880b67e728236047a16a6"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/logging/redact.ts",
+      "bytes": 871,
+      "sha256": "b8a64a1009a8ce1db02da3b6fea0c6f344fa9d0b54ab23d36c7316b5e1601aca"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/maintenanceLock.ts",
+      "bytes": 2354,
+      "sha256": "b69c1d8e7e4be3617eab289cb5ac40e72c2954a37175cb717447f0419a4f1bfe"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/appendPhotoRepository.ts",
+      "bytes": 9084,
+      "sha256": "5629764df19b90d23ddcf69dc1cc7e1c5d08bed9a8c08a18c768f37498694480"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/dashboardRepository.ts",
+      "bytes": 6599,
+      "sha256": "972901c4880148827a3813d9dd9923d4e7f1cc2b5bf1abf5415acacf708101eb"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/expoSqlite.ts",
+      "bytes": 1421,
+      "sha256": "3f28311c1b780dc4fba8e3b631be5ca8ebd5706655b29966311f03d835699c9e"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/foodAttributionRepository.ts",
+      "bytes": 862,
+      "sha256": "ef5000215694034d21d7ca94696bfbe80792a595e2a5ee1668d7387d01393356"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/healthRepository.ts",
+      "bytes": 12691,
+      "sha256": "992956036f55ee617593c91db9b758f7412fa081d6edb5c1c1277279df4e2117"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/initialization.ts",
+      "bytes": 379,
+      "sha256": "4e9e7c34b315ff2f13bb8ccf6be31c6319222f1e486ee3cea4b43d97870942a8"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/jobFilters.ts",
+      "bytes": 1811,
+      "sha256": "7977196137114abf21c545921aef1e6e6bf365d72edc6d9c902619493d0d0494"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/mealEvidenceRepository.ts",
+      "bytes": 2185,
+      "sha256": "e5c1616e5b588d6104dd1681adbee7a026213e436df18bad0850a0c84d6e9299"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/mealRepository.ts",
+      "bytes": 51029,
+      "sha256": "cf84ca552f5c1ace4e9c3f18726e8e491096db35964c56a91031d62f22cc9ba8"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/mealStatusSync.ts",
+      "bytes": 2172,
+      "sha256": "7bcfc1d87f3aed174c2531bee8121a9fda574c647cbdde58fb037909cd7f425e"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/mealTaskPrivacy.ts",
+      "bytes": 1417,
+      "sha256": "669d30c79d67df4b315e7147fdc564d7ebcb16ae1accf18caa1462e0d9b18387"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/migrations.ts",
+      "bytes": 11361,
+      "sha256": "539f2d86f546660e7663c84b740ae7e169a1be7e0a370d59475956269fa305b4"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/recipeAiRepository.ts",
+      "bytes": 1672,
+      "sha256": "ba3185b341c42b57bcaa96060a76780d65c633b2fa9f5c3bfc3fd950e316c86d"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/recognitionFoodValues.ts",
+      "bytes": 2408,
+      "sha256": "c7939e8d26f69b13b312a5c42cf43980abe520bd17d2d481c8522ce304c5f885"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/replacePhotoRepository.ts",
+      "bytes": 9793,
+      "sha256": "37dc8f9d19b08aa13259cbd8cc90edea6e28b1891df9e06bddfde7d3b12d4590"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/retention.ts",
+      "bytes": 4552,
+      "sha256": "b21961df680f2f564e86b97c467496530d0d2d527fd6252063a11c208ee06549"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/sqlDatabase.ts",
+      "bytes": 2846,
+      "sha256": "2fd0898bbb3e209f794b70e2554827b7b743f9081d1da0620aed127d56efe319"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/persistence/sqlFragments.ts",
+      "bytes": 3212,
+      "sha256": "0450f26e54b9fe424b671fa8f2f626f3309ee8b7c7efce72419c12eec8ae7671"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/photos/androidPhotoTemp.ts",
+      "bytes": 1169,
+      "sha256": "257d2e2f79a95b1e9e2e23ffebec94e7a4847be49f6a0f37e4e7bff6b8345570"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/photos/expoFileOps.ts",
+      "bytes": 4281,
+      "sha256": "de9c3df331da925c7901a83f822c15ecf6ac3488e66f60deb49978f4d1dcc49b"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/photos/hex.ts",
+      "bytes": 1410,
+      "sha256": "b090097d637833d35364643f7cfd7ba63285e10864a95f9bbfc2e483fe6bbe58"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/photos/imagePrep.ts",
+      "bytes": 2301,
+      "sha256": "b98e4952c827bfc9021590f52f8b4c205338b73e990efda2660fa45b9206df8d"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/photos/photoStore.ts",
+      "bytes": 6340,
+      "sha256": "4ce54960d0f7a3156af977812711214830113cfd23a893bdbccf862e1f96421c"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/secrets/apiKeyStore.ts",
+      "bytes": 5521,
+      "sha256": "8bc858231acd8e621ecbc0d6590d93a1187b83c9da8b9576befeda405d2190d3"
+    },
+    {
+      "path": "health-ai-app/src/infrastructure/secrets/expoSecureStorage.ts",
+      "bytes": 881,
+      "sha256": "6b87b7a69d6f149d76d5cacab8e813e6d77b334dc589078be373db7ad9df799f"
+    },
+    {
+      "path": "health-ai-app/src/ui/moonlight/AiOrb.tsx",
+      "bytes": 12076,
+      "sha256": "0822ea838867c88d3fb1e6e18b7602874727376cd9195b8b9c0c70c7dfa19e73"
+    },
+    {
+      "path": "health-ai-app/src/ui/moonlight/Icon.tsx",
+      "bytes": 5260,
+      "sha256": "3e8b7dbe1bb37870b3e674f5366c33a02bfb499636515d62c78a318153c226d6"
+    },
+    {
+      "path": "health-ai-app/src/ui/moonlight/Page.tsx",
+      "bytes": 13651,
+      "sha256": "48cad90e593fedbadc3fef03c35c9a171b0522902ca7f5b8b28b4b8d6e3a7404"
+    },
+    {
+      "path": "health-ai-app/src/ui/moonlight/Sheet.tsx",
+      "bytes": 6922,
+      "sha256": "3bcd70df4400d571bfadb86b5008d5a67dacf2acc9b3c7a3c6def3fec18154f0"
+    },
+    {
+      "path": "health-ai-app/src/ui/moonlight/Surface.tsx",
+      "bytes": 3984,
+      "sha256": "cbe4a35242aeba61b3f0a998ca38149d31a165472123d17d8b1dceeb3483790e"
+    },
+    {
+      "path": "health-ai-app/src/ui/moonlight/theme.tsx",
+      "bytes": 2121,
+      "sha256": "7221eb35934a57c7a72fdac437d268c115c195276eb0453bf4af323d360246ba"
+    },
+    {
+      "path": "health-ai-app/src/ui/navigation/BackContext.tsx",
+      "bytes": 1771,
+      "sha256": "8390b70d2c069c82a8175b9b2e5ded3f00a82f0e432c8ec2680618876ab487c3"
+    },
+    {
+      "path": "health-ai-app/src/ui/navigation/backRegistry.ts",
+      "bytes": 650,
+      "sha256": "6f09ebf2aadf7a1c98110af3f8640aed3227a2f4aa39cb77bedc181becd85cf7"
+    },
+    {
+      "path": "health-ai-app/src/ui/qingshi/MealPhotoPlaceholder.tsx",
+      "bytes": 1241,
+      "sha256": "e4f0d089ac8757dd190f57a6f101472cbf57a8e1496da750aca559c52dc1141d"
+    },
+    {
+      "path": "health-ai-app/src/ui/qingshi/MealThumbnail.tsx",
+      "bytes": 1101,
+      "sha256": "80e918afb0c0d971d54ea242d7a9aebc3c1d070d16bf8acb8372ac31484635f6"
+    },
+    {
+      "path": "health-ai-app/src/ui/qingshi/QingshiTabs.tsx",
+      "bytes": 5873,
+      "sha256": "f32ab5ae7c120680ad586354984bd97225737ed92a0a417c6ec299af0b4a3c0e"
+    },
+    {
+      "path": "health-ai-app/src/ui/qingshi/Texture.tsx",
+      "bytes": 5406,
+      "sha256": "b8adaddd4ae0f189dbcc66fa03f18c91745549fbbb28bf1e0aa498c113c69921"
+    },
+    {
+      "path": "health-ai-app/src/ui/qingshi/index.tsx",
+      "bytes": 7119,
+      "sha256": "ff9b309bfd6bc05a952b13c64d7195d50c7add0cbfd2a6e9e58edc85412e5d2b"
+    },
+    {
+      "path": "health-ai-app/src/ui/qingshi/premium/Motion.tsx",
+      "bytes": 6852,
+      "sha256": "c63cf6076eb313d5cc3ed5d41fd74b9b25446cdd45e1585dfe6e09550a8ec6b8"
+    },
+    {
+      "path": "health-ai-app/src/ui/qingshi/premium/SegmentedControl.tsx",
+      "bytes": 2605,
+      "sha256": "c97d544b19325e9419cd780e15e2a14f35dddffede7ce233f22ff4e1cee432a7"
+    },
+    {
+      "path": "health-ai-app/src/ui/qingshi/premium/Skeleton.tsx",
+      "bytes": 3761,
+      "sha256": "6053e46e067f1eceb6ebdc13368f49891f9d92be6de47fd5823394c9be302eed"
+    },
+    {
+      "path": "health-ai-app/src/ui/qingshi/premium/TrendChip.tsx",
+      "bytes": 2507,
+      "sha256": "7031735782a34694d366079c36b57130e4776a93a34ab7e6843fb7751a0c5b09"
+    },
+    {
+      "path": "health-ai-app/src/ui/qingshi/premium/index.ts",
+      "bytes": 321,
+      "sha256": "c7ce540c3ff99bdaf230e492bf1d097eecc76646d3799728b54c8702c273549d"
+    },
+    {
+      "path": "health-ai-app/src/utils/foodDisplay.ts",
+      "bytes": 862,
+      "sha256": "bed8274be89ed9ed557ba94cac09dfe3ba0aa2b3d3bc6b8a28a771f8b9a94e1e"
+    },
+    {
+      "path": "health-ai-app/tsconfig.json",
+      "bytes": 290,
+      "sha256": "984c1fd9c21ea957363b4b33e657c9b659ca903760a133a07c3bcb123f53bf31"
+    },
+    {
+      "path": "health-ai-app/vendor/deepmerge/LICENSE",
+      "bytes": 1116,
+      "sha256": "6cfc4687cb2f2d86f4a77e6b526290d3878e5e512f3fec2f4cb36a9cb36f798b"
+    },
+    {
+      "path": "health-ai-app/vendor/deepmerge/README.md",
+      "bytes": 1549,
+      "sha256": "019c28f0c798a950a3b50d4bc0889355c20f37072bdd74c7b304a533ee6e31f5"
+    },
+    {
+      "path": "health-ai-app/vendor/deepmerge/index.cjs",
+      "bytes": 4531,
+      "sha256": "1b4b636013484fcbd38adc53d39db33363782253c7eb832cfc56f05a4c25ab1f"
+    },
+    {
+      "path": "health-ai-app/vendor/deepmerge/index.d.ts",
+      "bytes": 823,
+      "sha256": "146ba4b99c5feb82663e17a671bf9f53bb39c704cd76345d6c5a801c26372f44"
+    },
+    {
+      "path": "health-ai-app/vendor/deepmerge/package.json",
+      "bytes": 318,
+      "sha256": "673aaac67bfb60c7bbf10a4ac312809b0f2c0f897d0ea505993dd25dfb1364c3"
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
 import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
 /**
  * 列表 / 详情 / 首页共用的取数片段。抽成函数只为消除三份手抄 SQL 的分叉；
- * 输出文本与原先逐字一致（除下方注明的 ORDER BY 修正）。
+ * 保持共用的结果选择规则；查询计划调整见下方说明。
  */
 
 /**
@@ -12,9 +12,13 @@ import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
  * （`m.id` / `m.revision`），否则报 `no such column: m.id`；WHERE 里则可以。
  * 因此判断「当前 revision 是否有有效食物」时改用 old.meal_id + 标量子查询取 revision，
  * 语义等价（WHERE 已限定 old.meal_id = 外层餐食 id），且在任意 SQLite 版本都能解析。
+ *
+ * 状态使用等价的 CASE 过滤，使它作为按餐食查找后的剩余条件：没有统计信息时，
+ * 直接 state='completed' 可能优先走全库状态索引，而非已有的 meal_id 索引。
+ * 不绑定索引名称；CASE 的真假与原 WHERE 条件一致，包括 NULL。
  */
 export function activeResultJson(mealAlias: string): string {
-  return `(SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=${mealAlias}.id AND old.state='completed' AND old.result_json IS NOT NULL
+  return `(SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=${mealAlias}.id AND CASE WHEN old.state='completed' THEN 1 ELSE 0 END AND old.result_json IS NOT NULL
               AND (old.idempotency_key NOT LIKE '${REPLACE_PREFIX}%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.replace_review.status')='accepted')
               AND (old.idempotency_key NOT LIKE '${APPEND_PREFIX}%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.append_review.status')='accepted')
               ORDER BY CASE WHEN EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=old.meal_id AND f.meal_revision=(SELECT rm.revision FROM meals rm WHERE rm.id=old.meal_id) AND f.status='active')

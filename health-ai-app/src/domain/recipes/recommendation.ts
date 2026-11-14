@@ -17,18 +17,31 @@ export interface RecipeExchange { question: string; answer: RecipeAnswer }
 
 export const NO_RELIABLE_RESULT = '食谱库里没有找到可靠匹配的做法，可以换个说法，或直接搜索、按类别浏览。';
 
-/** 用户是否明确提到想喝酒或调酒。做菜用的料酒、啤酒鸭这类说法不算。 */
+/** 只用当前用户输入决定酒类许可；历史仍供模型对话使用，不能作为当前许可。 */
+const currentClauses = (questions: readonly string[]): string[] => (questions.at(-1) ?? '')
+  .toLowerCase().split(/[，,。.!！?？;；\n]/);
+const withoutCookingAlcohol = (clause: string) => clause.replace(/料酒|黄酒|花雕|啤酒鸭|酒酿|醪糟/g, '');
+const alcoholWords = /酒|cocktail|\balcohol(?:ic)?\b|微醺|小酌/i;
+// 同一分句有否定、禁忌或不确定信号时不授予酒类许可，宁可少推荐。
+const restrictive = /不|没|别|勿|无(?:酒精|醇)|零(?:酒精|醇)|戒|忌|拒绝|避免|过敏|禁|能否|是否|可以吗|\b(?:no|not|without|avoid|don['’]t|non-alcoholic|alcohol-free)\b/i;
+const requestsAlcohol = /(?:想|要|来|推荐|需要|教|制作|做|调|喝).{0,16}(?:酒|cocktail|微醺|小酌)|(?:酒|cocktail)(?:怎么|如何)(?:做|调)/i;
+
+/** 当前明确要求酒类才允许；只提到「酒」不算，做菜用酒也不算。 */
 export function mentionsAlcohol(questions: readonly string[]): boolean {
-  return questions.some(question => /酒|cocktail|微醺|小酌/i.test(question.replace(/料酒|黄酒|花雕|啤酒鸭|酒酿|醪糟/g, '')));
+  const clauses = currentClauses(questions).map(withoutCookingAlcohol);
+  if (clauses.some(clause => alcoholWords.test(clause) && restrictive.test(clause))) return false;
+  return clauses.some(clause => !restrictive.test(clause) && requestsAlcohol.test(clause));
 }
 
-/** 酒类饮品只有在用户明确要酒，或直接点名这款饮品时才允许出现在推荐里。 */
+/** 酒类限制先于通用许可及点名许可；非酒类食谱沿用原有校验。 */
 export function alcoholAllowed(recipe: Recipe, questions: readonly string[]): boolean {
   if (!recipe.alcoholic) return true;
-  if (mentionsAlcohol(questions)) return true;
-  // 「Mojito莫吉托」这样的名字，说出中文或英文任一部分都算点名。
+  // 「Mojito莫吉托」这样的名字，中文或英文任一部分都算点名。
   const parts = (recipe.name.toLowerCase().match(/[a-z0-9]+|[^a-z0-9\s（）()]+/g) ?? []).filter(part => part.length >= 2);
-  return questions.some(question => parts.some(part => question.toLowerCase().includes(part)));
+  const named = (clause: string) => parts.some(part => clause.includes(part));
+  const clauses = currentClauses(questions);
+  if (clauses.some(clause => restrictive.test(clause) && (alcoholWords.test(withoutCookingAlcohol(clause)) || named(clause)))) return false;
+  return mentionsAlcohol(questions) || clauses.some(clause => named(clause) && !restrictive.test(clause));
 }
 
 const clip = (value: string, max: number) => (value.length > max ? `${value.slice(0, max)}…` : value);

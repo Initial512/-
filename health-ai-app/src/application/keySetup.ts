@@ -19,6 +19,7 @@ import { countPendingRecognition, countResumableAuthorizedJobs, getKeyPauseReaso
 import { validateApiKeyFormat } from '../infrastructure/secrets/apiKeyStore.ts';
 import type { AppDeps } from './deps.ts';
 import { withKeyGate } from './keyGate.ts';
+import { keySetupGeneration } from './keySetupValidity.ts';
 
 export const KEY_TEST_TIMEOUT_MS = 30_000;
 
@@ -33,6 +34,7 @@ export type KeySetupOutcome =
   | { kind: 'rejected'; errorClass: ErrorClass; keptExisting: boolean; reason?: string }
   | { kind: 'saved_unverified'; errorClass: ErrorClass; reason?: string }
   | { kind: 'kept_existing'; errorClass: ErrorClass; reason?: string }
+  | { kind: 'superseded' }
   | { kind: 'busy' };
 
 export interface KeySetupPreview { ok: true; pending: number; replacing: boolean }
@@ -69,9 +71,10 @@ export async function prepareRetest(deps: AppDeps): Promise<{ pending: number; h
 }
 
 /** 用内置测试图发一次真实视觉请求（会产生费用）。离线时不发请求。 */
-async function testDeepSeekKey(deps: AppDeps, apiKey: string, signal?: AbortSignal): Promise<KeyTestResult> {
+async function testDeepSeekKey(deps: AppDeps, apiKey: string, signal?: AbortSignal, isCurrent: () => boolean = () => true): Promise<KeyTestResult> {
   if (signal?.aborted) return { ok: false, errorClass: 'cancelled' };
   if (!(await deps.isOnline())) return { ok: false, errorClass: 'network' };
+  if (!isCurrent() || signal?.aborted) return { ok: false, errorClass: 'cancelled' };
   logger.info('key.test_request');
   const res = await callDeepSeekChat({
     apiKey, body: buildKeyVerificationRequestBody(KEY_TEST_IMAGE_BASE64),
@@ -97,12 +100,17 @@ export function confirmKeySetup(deps: AppDeps, input: string, consent: CostConse
     if (consent?.agreed !== true) throw new Error('缺少费用确认');
     const v = validateApiKeyFormat(input);
     if (!v.ok) return { kind: 'invalid_format', reason: v.reason };
+    const generation = keySetupGeneration();
+    const isCurrent = () => generation === keySetupGeneration() && !signal?.aborted;
     const existing = await deps.keys.status();
     registerCandidateSecretForRedaction(v.value);
     try {
-      const r = await testDeepSeekKey(deps, v.value, signal);
+      if (generation !== keySetupGeneration()) return { kind: 'superseded' };
+      const r = await testDeepSeekKey(deps, v.value, signal, isCurrent);
+      if (generation !== keySetupGeneration()) return { kind: 'superseded' };
       if (r.ok) {
         return withKeyGate(async () => {
+        if (!isCurrent()) return { kind: 'superseded' };
         const previousKey = existing.hasKey ? await deps.keys.load() : null;
         const previousVerifiedAt = previousKey ? await deps.keys.verifiedAt() : null;
         const previousPause = previousKey ? await getKeyPauseReason(deps.db) : null;
@@ -132,9 +140,13 @@ export function confirmKeySetup(deps: AppDeps, input: string, consent: CostConse
       if (r.errorClass === 'cancelled') return { kind: 'rejected', errorClass: 'cancelled', keptExisting: existing.hasKey };
       if (isDefinitiveRejection(r.errorClass)) return { kind: 'rejected', errorClass: r.errorClass, keptExisting: existing.hasKey, ...(r.reason ? { reason: r.reason } : {}) };
       if (existing.hasKey) return { kind: 'kept_existing', errorClass: r.errorClass, ...(r.reason ? { reason: r.reason } : {}) };
-      await withKeyGate(async () => { await setKeyPauseReason(deps.db, 'unverified'); await deps.keys.save(v.value); });
-      logger.warn('key.saved_unverified', { errorClass: r.errorClass });
-      return { kind: 'saved_unverified', errorClass: r.errorClass, ...(r.reason ? { reason: r.reason } : {}) };
+      return withKeyGate(async () => {
+        if (!isCurrent()) return { kind: 'superseded' };
+        await setKeyPauseReason(deps.db, 'unverified');
+        await deps.keys.save(v.value);
+        logger.warn('key.saved_unverified', { errorClass: r.errorClass });
+        return { kind: 'saved_unverified', errorClass: r.errorClass, ...(r.reason ? { reason: r.reason } : {}) };
+      });
     } finally {
       registerCandidateSecretForRedaction(null);
     }
@@ -145,11 +157,16 @@ export function confirmKeySetup(deps: AppDeps, input: string, consent: CostConse
 export function retestSavedKey(deps: AppDeps, consent: CostConsent, signal?: AbortSignal): Promise<KeySetupOutcome> {
   return exclusive(async () => {
     if (consent?.agreed !== true) throw new Error('缺少费用确认');
+    const generation = keySetupGeneration();
+    const isCurrent = () => generation === keySetupGeneration() && !signal?.aborted;
     const key = await deps.keys.load();
     if (!key) return { kind: 'invalid_format', reason: '还没有保存 Key' };
-    const r = await testDeepSeekKey(deps, key, signal);
+    if (generation !== keySetupGeneration()) return { kind: 'superseded' };
+    const r = await testDeepSeekKey(deps, key, signal, isCurrent);
+    if (generation !== keySetupGeneration()) return { kind: 'superseded' };
     if (r.ok) {
       return withKeyGate(async () => {
+      if (!isCurrent()) return { kind: 'superseded' };
       if (await deps.keys.load() !== key) return { kind: 'kept_existing', errorClass: 'cancelled' };
       await deps.keys.markVerified(deps.now());
       const instance = await deps.keys.verifiedInstance();
@@ -160,8 +177,12 @@ export function retestSavedKey(deps: AppDeps, consent: CostConsent, signal?: Abo
       });
     }
     if (isDefinitiveRejection(r.errorClass)) {
-      await setKeyPauseReason(deps.db, r.errorClass); // 沿用现有暂停语义：Key 无效 / 余额不足时暂停全部识别
-      return { kind: 'rejected', errorClass: r.errorClass, keptExisting: true, ...(r.reason ? { reason: r.reason } : {}) };
+      return withKeyGate(async () => {
+        if (!isCurrent()) return { kind: 'superseded' };
+        if (await deps.keys.load() !== key) return { kind: 'superseded' };
+        await setKeyPauseReason(deps.db, r.errorClass); // 当前 Key 无效 / 余额不足时暂停识别
+        return { kind: 'rejected', errorClass: r.errorClass, keptExisting: true, ...(r.reason ? { reason: r.reason } : {}) };
+      });
     }
     return { kind: 'kept_existing', errorClass: r.errorClass, ...(r.reason ? { reason: r.reason } : {}) }; // 临时失败：暂停状态保持原样
   });

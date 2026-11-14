@@ -278,7 +278,9 @@ export function structureRecipe(tutorial: string, name?: string): StructuredReci
 }
 
 export interface RecipeOverride {
-  servings?: string;
+  servings?: string | null;
+  /** 经人工核对的清单漏项；目录与详情共用，不从步骤自动猜补。 */
+  ingredientAdditions?: readonly { name: string; amount: string; optional?: boolean }[];
   /** 「名称 | 用量」；「# 标题」是分组；名称前加「?」表示可选。 */
   ingredients?: string[];
   tools?: string[];
@@ -301,8 +303,10 @@ function applyOverride(base: StructuredRecipe, override: RecipeOverride): Struct
   });
   const result: StructuredRecipe = {
     ...base,
-    servings: override.servings ?? base.servings,
-    ingredients: ingredients ?? base.ingredients,
+    servings: override.servings !== undefined ? override.servings : base.servings,
+    ingredients: [...(override.ingredientAdditions ?? []).map((item): IngredientRow => ({
+      kind: 'item', name: item.name, amount: item.amount, optional: item.optional ?? false, depth: 0,
+    })), ...(ingredients ?? base.ingredients)],
     steps: steps ?? base.steps,
   };
   result.tools = dedupeTools(override.tools ?? base.tools, result.ingredients);

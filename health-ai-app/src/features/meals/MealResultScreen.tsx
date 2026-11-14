@@ -29,6 +29,7 @@ import { MealDateEditError } from '../../domain/time/mealDateEdit.ts';
 import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } from './presentation.ts';
 import { displayFoodName } from '../../utils/foodDisplay.ts';
+import { MealThumbnail } from '../../ui/qingshi/MealThumbnail.tsx';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
 export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, historicalExcluded, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, onOpenAppendJob, onChangeIntake, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail, retakePending, onResolveRetake }: {
@@ -37,7 +38,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   onResolveRetake?: (keepBoth: boolean) => Promise<string | void>;
   replacement?: (NonNullable<MealDetailView['replacement']> & { uri: string }) | null;
   onResolveReplace?: (accept: boolean, selection?: ReplaceSelection) => Promise<void>;
-  photos?: { id: string; uri: string; available: boolean }[];
+  photos?: { id: string; uri: string; thumbnailUri?: string; available: boolean }[];
   pendingAppend?: MealDetailView['pendingAppend'];
   onResolveAppend?: (jobId: string, indices: number[]) => Promise<void>;
   onAppend?: (source: 'camera' | 'library') => void;
@@ -296,8 +297,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           {photoList.map((photo, index) => <Pressable key={photo.id} accessibilityRole="button" accessibilityLabel={`查看第 ${index + 1} 张照片`}
             accessibilityState={{ selected: index === currentIndex }} onPress={() => setPhotoIndex(index)}
             style={{ width: 64, height: 64, borderRadius: 12, overflow: 'hidden', borderWidth: 2, borderColor: index === currentIndex ? qingshi.blue : colors.rule, justifyContent: 'center' }}>
-            {photo.available && !brokenPhotos[photo.id] ? <Image source={{ uri: photo.uri }} resizeMode="cover" style={StyleSheet.absoluteFill}
-              onError={() => setBrokenPhotos(prev => ({ ...prev, [photo.id]: true }))} /> : <Text style={note}>不可用</Text>}
+            {photo.available && !brokenPhotos[photo.id] ? <MealThumbnail key={`${photo.thumbnailUri ?? photo.uri}:${photo.uri}`}
+              uri={photo.thumbnailUri ?? photo.uri} fallbackUri={photo.uri} imageStyle={StyleSheet.absoluteFill}
+              placeholder={<Text style={note}>不可用</Text>} accessibilityLabel={`第 ${index + 1} 张照片缩略图`} /> : <Text style={note}>不可用</Text>}
           </Pressable>)}
         </ScrollView>
       </View> : null}
@@ -535,7 +537,7 @@ function PhotoPager({ photos, index, onIndex, broken, onBroken, onOpen, minHeigh
   const scroller = useRef<ComponentRef<typeof ScrollView> | null>(null);
   useEffect(() => { if (width > 0) scroller.current?.scrollTo({ x: index * width, animated: !reduceMotion }); }, [index, width, reduceMotion]);
   return <View onLayout={e => { const w = e.nativeEvent.layout.width; if (w > 0 && Math.abs(w - width) > 0.5) setWidth(w); }} style={[s.photo, { backgroundColor: qingshi.surfaceRaised, minHeight }]}>
-    {width > 0 ? <Animated.ScrollView ref={scroller} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={StyleSheet.absoluteFill}
+    {width > 0 ? <Animated.ScrollView testID="meal-photo-pager" ref={scroller} horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={StyleSheet.absoluteFill}
       contentOffset={{ x: index * width, y: 0 }} scrollEventThrottle={16}
       onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: true })}
       onMomentumScrollEnd={e => { const next = Math.round(e.nativeEvent.contentOffset.x / width); if (next !== index) onIndex(Math.max(0, Math.min(photos.length - 1, next))); }}>

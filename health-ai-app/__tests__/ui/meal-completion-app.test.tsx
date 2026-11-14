@@ -434,3 +434,38 @@ test('rerun from meal menu uses the same fullscreen route and commits without a 
     expect(await persisted()).toMatchObject({ revision: 3, kcal_est: 195 });
   } finally { release(); }
 });
+
+test('saved five-photo detail maps thumbnails through SQLite and MealRoute, including legacy and missing thumbnail', async () => {
+  await pickerPhoto();
+  await startFromPlus();
+  await screen.findAllByText('米饭');
+  await complete();
+  await waitFor(() => expect(snapshot()?.meals).toHaveLength(1));
+  const original = await persisted();
+  for (let i = 1; i < 5; i++) {
+    const added = await appendMealPhoto(env.deps, { mealId: original.id,
+      clientOpId: `thumb-${i}`, sourceUri: await writeFakePhoto(env.srcDir, `thumb-${i}.jpg`),
+      captureSource: i % 2 ? 'camera' : 'library', width: 10, height: 10 });
+    await env.deps.db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE id=?", [added.jobId]);
+  }
+  const rows = await env.deps.db.getAllAsync<{ id: string; relative_path: string }>(
+    'SELECT id,relative_path FROM meal_photos WHERE meal_id=? ORDER BY created_at,id', [original.id]);
+  const legacyPath = 'photos/legacy-format.png';
+  await env.deps.files.copyIn(await writeFakePhoto(env.srcDir, 'legacy-format.png'), legacyPath);
+  await env.deps.db.runAsync('UPDATE meal_photos SET relative_path=? WHERE id=?', [legacyPath, rows[0]!.id]);
+  rows[0]!.relative_path = legacyPath;
+  await env.deps.files.remove(thumbRelativePath(rows[1]!.relative_path));
+  await act(() => home().onOpenMeal(original.id));
+  await screen.findByText('第 1/5 张');
+  for (let i = 0; i < 5; i++) {
+    expect(screen.getByLabelText(`第 ${i + 1} 张照片缩略图`).props.source.uri)
+      .toBe(env.deps.files.toUri(thumbRelativePath(rows[i]!.relative_path)));
+    await fireEvent.press(screen.getByRole('button', { name: `查看第 ${i + 1} 张照片` }));
+    expect(screen.getByLabelText('本机餐食照片').props.source.uri).toBe(env.deps.files.toUri(rows[i]!.relative_path));
+  }
+  await fireEvent(screen.getByLabelText('第 2 张照片缩略图'), 'error');
+  expect(screen.getByLabelText('第 2 张照片缩略图').props.source.uri).toBe(env.deps.files.toUri(rows[1]!.relative_path));
+  await fireEvent.press(screen.getByRole('button', { name: '查看完整餐食照片' }));
+  expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe(env.deps.files.toUri(rows[4]!.relative_path));
+  expect(env.calls).toHaveLength(1); // Only the existing fake completion; thumbnail selection sends no request.
+});

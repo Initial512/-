@@ -18,6 +18,8 @@ export function keyOutcomeNotice(outcome: KeySetupOutcome, pending: number, oper
       return { text: outcome.reason, tone: 'error' };
     case 'busy':
       return { text: '正在测试，请稍候。', tone: 'normal' };
+    case 'superseded':
+      return { text: 'Key 操作已失效，测试结果未保存。请重新读取当前状态。', tone: 'warn' };
   }
 }
 

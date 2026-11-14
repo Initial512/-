@@ -2,6 +2,7 @@
  * 随 App 发布的离线食谱目录。数据由 scripts/import-recipes.ts 生成；这里只放类型和查询，没有 I/O。
  */
 import { RECIPE_DATA } from './recipeData.generated.ts';
+import { RECIPE_OVERRIDES } from './overrides.ts';
 
 export type RecipeCategory = 'meat_dish' | 'vegetable_dish' | 'aquatic' | 'staple' | 'breakfast' | 'soup' | 'dessert' | 'drink' | 'condiment' | 'semi-finished';
 
@@ -27,7 +28,12 @@ export const RECIPE_CATEGORIES: readonly { key: RecipeCategory; label: string }[
   { key: 'semi-finished', label: '半成品' },
 ];
 
-export const RECIPES: readonly Recipe[] = RECIPE_DATA;
+/** 仅将人工确认的漏项同步给目录/AI 摘要；保留原前两项主料，新增项进入既有前五项摘要。 */
+export const RECIPES: readonly Recipe[] = RECIPE_DATA.map(recipe => {
+  const additions = RECIPE_OVERRIDES[recipe.name]?.ingredientAdditions?.map(item => item.name) ?? [];
+  const missing = additions.filter(name => !recipe.ingredients.includes(name));
+  return missing.length ? { ...recipe, ingredients: [...recipe.ingredients.slice(0, 2), ...missing, ...recipe.ingredients.slice(2)] } : recipe;
+});
 
 const byId = new Map(RECIPES.map(recipe => [recipe.id, recipe]));
 export const recipeById = (id: string): Recipe | undefined => byId.get(id);

@@ -17,14 +17,21 @@ import { clearDeletedMealDescriptions, clearDeletedMealTaskText, purgeDeletedMea
 import type { AppDeps } from './deps.ts';
 import { abortMealJobs, isQueueRunActive } from './jobRunner.ts';
 import { withKeyGate } from './keyGate.ts';
+import { invalidateKeySetups } from './keySetupValidity.ts';
 
 export async function deleteApiKey(deps: AppDeps): Promise<void> {
   await withKeyGate(async () => {
-  await setKeyPauseReason(deps.db, 'unverified');
-  await deps.keys.remove();
-  // W1-11：「未验证」只属于刚删掉的这个 Key；Key 无效 / 余额不足的暂停照旧保留（原语义）
-  if ((await getKeyPauseReason(deps.db)) === 'unverified') await setKeyPauseReason(deps.db, null);
-  logger.info('key.deleted');
+    invalidateKeySetups();
+    try {
+      await setKeyPauseReason(deps.db, 'unverified');
+      await deps.keys.remove();
+      // W1-11：「未验证」只属于刚删掉的这个 Key；Key 无效 / 余额不足的暂停照旧保留（原语义）
+      if ((await getKeyPauseReason(deps.db)) === 'unverified') await setKeyPauseReason(deps.db, null);
+      logger.info('key.deleted');
+    } finally {
+      // Verification may start while SecureStore is awaited. Fence that work too, even on failure.
+      invalidateKeySetups();
+    }
   });
 }
 
