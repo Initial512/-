@@ -2401,3 +2401,49 @@ npx --yes eas-cli@27.3.0 build --profile preview --platform android --local \
 - 底栏修复依赖页面层（`zIndex: 1`）在 Android 上确实画在底栏之上；若真机上底栏露在详情上面，需要换叠放方式。
 - 搜索框光晕是否完整露出；类别栏上移约 4dp 后的观感。
 - 真实 DeepSeek 请求。
+
+<a id="report-release0327productionbuild"></a>
+
+## 轻食记 0.3.27 — 正式版 APK 构建报告
+
+- 日期：2026-11-14
+- 结论：**构建成功，静态校验通过；尚未安装到任何设备，真机未验证。**
+- 本版内容（相对 0.3.26，`38348a3`）：食谱页 AI 入口的三处改动。
+  - AI 按钮不再定时随机换表情，改为一套行为：面罩随呼吸轻微起伏，眼睛不定时眨（偶尔连眨），隔一阵做一个表情配动作的小动作——张望、歪头眨单眼、偷笑、惊讶、放光、打瞌睡后惊醒甩头。黑色面罩会在圆形按钮内移动（左右约 12 格、下沉约 15 格，按钮直径 100 格）。两个小动作之间至少隔一次眨眼，同一个不连做；进页面和面板收起时先眨单眼打招呼。「减少动态效果」开启时保持静止。
+  - 食谱推荐提示词升到 `recipe-recommend-v3`：给 AI 设定角色（按钮里的小家伙）、性格和说话方式，禁用客服腔；打招呼、道谢等闲聊会以角色口吻接话。原有硬规则保留。提示词约 14,500 字，测试里的长度上限由 14,000 放宽到 15,000。
+  - 对话面板最高占屏幕高度的六成，对话再多也只在面板内滚动。
+
+### 交付物
+
+| 项 | 值 |
+|---|---|
+| APK | `health-ai-app/artifacts/轻食记-0.3.27-vc43-release-arm64.apk` |
+| 大小 | 60,649,638 字节 |
+| SHA-256 | `de851ee447c87c7f59dfd236e15e40c5fd05f3c357acc44dda542210ee92b261` |
+| 构建日志 | `health-ai-app/artifacts/eas-local-release-0.3.27.log` |
+
+### 提交
+
+| 提交 | 说明 |
+|---|---|
+| `38348a3` | Give the AI orb idle acts and a persona, and cap the chat panel height |
+| `95cbcc3` | Bump version to 0.3.27 (versionCode 43) |
+
+构建时已跟踪文件仅有 `AGENTS.md` 的删除未提交（与构建内容无关）；未推送远程。
+
+### 验证
+
+| 检查 | 结果 |
+|---|---|
+| `npm run verify`（typecheck、lint、架构、Node 688 pass、UI 339 pass、密钥扫描、Bundle 审计） | PASS（版本号提交前运行，之后只改了版本号，并重跑了 Node 测试） |
+| 构建命令 | `npx --yes eas-cli@27.9.0 build --profile preview --platform android --local --non-interactive --freeze-credentials`，`Build successful` |
+| `npm run verify:apk -- preview 95cbcc3… <apk>` | PASS：`arm64-v8a`、`singleRequest=false`、`0.3.27` / `43`、gitSha = HEAD |
+| 签名证书 SHA-256（`apksigner verify --print-certs`） | `f14d413f…6e83769e`，与 0.3.26 正式包一致 |
+| 新提示词的真实请求（开发机脚本，用户自有 Key，两轮共 18 次） | 回复为角色口吻；未出现库外菜品、编造热量或违规推荐酒类。个别推荐理由略超 50 字 |
+
+### 未验证
+
+- 真机安装。
+- AI 按钮各个小动作的实际观感：幅度按坐标估算，呼吸起伏（3%）可能偏弱；打瞌睡约 7 秒，出现频率是否合适。
+- 对话面板六成高度在真机和键盘弹出时的表现。
+- App 内的真实 DeepSeek 请求（上面的实测是在开发机上直接调接口，不经过 App）。
