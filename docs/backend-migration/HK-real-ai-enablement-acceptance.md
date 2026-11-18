@@ -53,3 +53,28 @@
 
 ## 本轮修改的文件
 `backend/app/{ai_admin.py,budget_policy.py(新),config.py,db.py,queue.py,real_vision_gate.py}`、`backend/migrations/versions/0008_real_ai_budget_grants.py`（新）、`backend/ops/{ai_maintenance.py,hk/compose.deepseek.yaml}`、`backend/tests/{test_cny_vision.py,test_provider_safety.py,test_real_ai_continuous.py(新)}`、`health-ai-app/src/application/accounts/visionGateway.ts`、`health-ai-app/__tests__/managed-ai-access.test.ts`，以及本报告和 `evidence/hk-real-ai-enablement/`。
+
+## 第 1 次真实探针：Android 相册餐食识别（2026-11-19，台北时间）
+证据等级：【Android 真机 HTTPS】+【真实 DeepSeek】。所有者明确批准且仅批准 1 次识别（预留 ¥2.20，使用当前服务器 Key 指纹 `cf099823`，所有者知悉该 Key 曾暴露仍同意使用）。食谱推荐本轮未开放。
+
+- **账号**：测试包 `com.aihealth.mvp.gatewaytest` 0.3.28 (44)，「我的」页邮箱与服务器 `users` 记录一致 → user_id `48d7e8eb-…e782`。正式包 `com.aihealth.mvp` 0.3.22、lastUpdateTime 2026-11-12 22:23:31，未改动。
+- **切换（按 `backend/ops/hk/real-probe-runbook.md`）**：02:15 `stop-dispatch` → 写 `policy.json`（kinds 仅 `recognition`，reviewed_by `Garwth`，review_ref `owner:20261119-call1-user-approved-first-real-probe`，0600 / uid 10001，2026-11-20 02:15:49 失效）→ 带 `compose.deepseek.yaml` 重建 api/worker → `seed-cny-real` → 全站 2026-11 ¥4.40、测试账号 2026-11-19 ¥4.40、识别发送次数 1（均 reviewer Garwth）→ `real-ai-status` 核对 global 4.4e9/0/0、send_limits recognition 1/0、legacy 两账户与 unknown=1 不变 → 02:19:38 `resume-reviewed`。
+- **调用**：02:19:52 在相册选择合成餐图（`Qingshiji-HK-Synthetic.jpg`）点按 1 次。请求 `9aada8e4-…440b`，recognition，prompt `food-portion-v8`，attempt 共 **1** 次（02:19:53 → 02:19:58），状态 `succeeded / sent`，无错误码，未重试。
+- **暂停**：02:20:15 确认 succeeded，02:20:24 `stop-dispatch`，状态 `dispatch_enabled=false, reason=administrator_stop`。按要求**未恢复 Mock**：`/health/ready` 仍为 `provider: deepseek`，策略文件保留至自然过期，识别发送次数已用尽（1/1），食谱未列入策略。
+- **识别结果（真机）**：「白粥、清炒绿叶菜、煎豆腐块」，约 **203 kcal**（白粥约 280 g 112 kcal；清炒绿叶菜约 60 g 36 kcal；煎豆腐块约 45 g 55 kcal），蛋白质 8.5 g / 脂肪 6.5 g / 碳水 28.5 g。原加载页 →「识别结果」页，未出现 Diff 弹窗；餐次保持默认「加餐」后「完成记录」；强制停止并重开 App，首页饮食记录仍显示该餐 203 kcal（SQLite 持久化）。上次真实识别把米饭误判为煎蛋，这次识别为白粥。
+- **用量与费用**：prompt 2595 tokens（缓存命中 2432、未命中 163），completion 504，总计 3099。按价目 `dsflash-doc-20261118-cny-nano-peak-v1` 结算 **¥0.00445528**（4,455,280 nano-CNY）。
+- **账本**：本请求 6 条 `cost_ledger`（global 与用户日账户各 reserve ¥2.20 → settle ¥0.00445528 → release ¥2.19554472），预留状态 `settled`。`cny:global:2026-11` 与 `cny:user:48d7e8eb…:2026-11-19` 均为 limit 4.4e9 / reserved 0 / spent 4,455,280。账本总数 82 → 88；除本请求外的旧账本 md5 前后一致（`f6a04b8b…`），legacy `cny:global`、`cny:user:6c5f…` 仍各预留 ¥2.20，历史 unknown 预留 `435e7b79-…` 未改动。
+- **发送次数**：`ai_send_limits` recognition 1/1，`ai_send_consumptions` 1 条。
+- **供应商余额（免费 `GET /user/balance`）**：调用前 ¥4.68（02:12:59），调用后 ¥4.68（02:20:49）；本次费用小于余额显示精度（0.01），供应商侧扣费可能有延迟。
+- **异常停机**：未触发（无 401/402、usage 未超预留、无 unknown）；worker 日志无 error/traceback，api 无 5xx。
+- **证书**：仍为 Let's Encrypt，notAfter 2026-11-25 11:34:47（台北时间），由宿主机 Caddy 进程负责续期，续期尚未实测。
+- **证据**：`evidence/hk-real-ai-probe1/01–04`（合成图，无隐私信息）。
+- **全程真实上游请求：1 次。**
+
+### 保持真实 AI 持续开启的条件（需所有者另行批准，未执行）
+1. Key：撤销已暴露的 `721cac4d` 与 `cf099823`，换新 Key 并由所有者本人写入服务器；清理本机会话记录中的明文。
+2. 食谱推荐单独完成 1 次真实探针（runbook 第 2 次）。
+3. 长期策略：policy.json kinds 两项、有效期 ≤ 31 天按期续审；全站月额度与 `user_daily_default` 经审核设定；发送次数改为面向普通用户的持续额度（`continuous_allocation`），否则用完即 503。
+4. 供应商余额充足且不开自动充值；设定余额告警，余额是最后兜底。
+5. 证书续期实测（预计 11-22 前后），确认 Caddy 能自动续上。
+6. 正式包仍是 BYOK，需要所有者决定发布托管版正式包。
