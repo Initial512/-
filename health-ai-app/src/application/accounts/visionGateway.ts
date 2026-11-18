@@ -56,7 +56,7 @@ export function createVisionGateway(identity: VisionGateway['identity'], hashJpe
  */
 export type GatewayRejection = 'sign_in' | 'quota' | 'rate_limited' | 'service_unavailable' | 'rejected';
 const DEFINITE_UNAVAILABLE = new Set(['dispatch_disabled', 'dispatch_isolated', 'price_unconfigured', 'budget_unconfigured',
-  'real_vision_not_approved', 'real_vision_slot_unavailable', 'real_vision_scope']);
+  'real_vision_not_approved', 'real_vision_slot_unavailable', 'real_vision_scope', 'real_ai_disabled', 'real_ai_kind_disabled']);
 export function classifyGatewayRejection(error: unknown): GatewayRejection | null {
   if (!(error instanceof AccountError)) return null;
   if (error.status === 401 || (error.status === 403 && error.code !== 'real_vision_scope')) return 'sign_in';

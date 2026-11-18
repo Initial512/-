@@ -9,8 +9,10 @@ class Settings(BaseSettings):
     provider: Literal["mock", "deepseek"] = "mock"
     allow_real_ai: bool = False
     deepseek_key_file: str | None = None
-    real_ai_approval_file: str | None = None
-    real_ai_state_dir: str | None = None
+    # Reviewed continuous-enablement policy (owner-only file, not in DB backups).
+    real_ai_policy_file: str | None = None
+    real_ai_unknown_stop_threshold: int = Field(default=3, ge=1, le=20)
+    real_ai_unknown_window_seconds: int = Field(default=3600, ge=60, le=86400)
     database_url: str = "postgresql+psycopg://qingshi:local@localhost/qingshi"
     mock_access_token: SecretStr
     auth_mode: Literal["account", "legacy_mock"] = "account"
@@ -40,8 +42,9 @@ class Settings(BaseSettings):
                 and self.content_key_file
                 and self.dispatch_marker_file
                 and self.deepseek_key_file
-                and self.real_ai_approval_file
-                and self.real_ai_state_dir
+                and self.real_ai_policy_file
+                and not self.mock_auto_allowance
+                and not self.mock_recognition_fixture_file
             ):
                 raise ValueError(
                     "real vision requires explicit isolated deployment configuration"

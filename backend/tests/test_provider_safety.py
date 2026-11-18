@@ -382,10 +382,11 @@ def test_unknown_slots_recover_without_resending_original(env):
     assert Worker(env.queue, FakeProvider("disconnect")).run_one()
     third = login(env.auth, register(env.auth))
     c = ai(env.client, third).json()["request_id"]
-    assert env.queue.claim("blocked") is None
-    reconcile(env.queue, **evidence(a))
+    # Finished unknowns stay held in the ledger but no longer occupy dispatch
+    # slots; budgets and the unknown circuit breaker bound the exposure.
     fake = FakeProvider()
     assert Worker(env.queue, fake).run_one() and fake.calls == 1
+    reconcile(env.queue, **evidence(a))
     assert status(env, c).status_code == 404
     with Session(env.engine) as db:
         assert (

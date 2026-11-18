@@ -1,82 +1,98 @@
-"""A scoped approval and one durable paid attempt per deployment epoch."""
+"""Reviewed, continuous real-AI enablement policy (replaces the one-shot grant).
+
+The operator publishes an owner-only JSON policy outside database backups. It is
+bound to the deployment epoch, lists the enabled request kinds and expires after
+at most 31 days, so real AI needs a periodic config review but never a
+per-request approval. Spending is governed by the CNY budget ledger.
+"""
 
 import json
 import os
+import re
 import stat
-from uuid import UUID
+from typing import NamedTuple
 
 from app.auth import Fault
 from app.dispatch_gate import deployment_epoch
 
+# Unproven per-request bound (see M3-B01): held until usage settles the request.
 RESERVE_NANOYUAN = 2_200_000_000
+POLICY_SCHEMA = "qingshi-real-ai-policy-v1"
+MAX_POLICY_SECONDS = 31 * 86400
+KINDS = ("recognition", "recipe")
 
 
-def approval(cfg, now):
-    """The operator publishes an owner-only file outside database backups."""
-    try:
-        fd = os.open(
-            cfg.real_ai_approval_file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-        )
-        with os.fdopen(fd, "rb") as file:
-            info = os.fstat(file.fileno())
-            if (
-                not stat.S_ISREG(info.st_mode)
-                or info.st_mode & 0o077
-                or info.st_uid != os.geteuid()
-            ):
-                raise ValueError
-            value = json.loads(file.read(4096))
-        epoch = deployment_epoch(cfg.dispatch_marker_file)
-        user = str(UUID(value["user_id"]))
-        kind = value.get("kind", "recognition")
+class RealAIPolicy(NamedTuple):
+    epoch: str
+    kinds: tuple
+    reviewed_by: str
+    review_ref: str
+    expires_at: int
+
+
+def _read_private(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as file:
+        info = os.fstat(file.fileno())
         if (
-            value["epoch"] != epoch
-            or value["currency"] != "CNY"
-            or value["model"] != "deepseek-flash"
-            or value["max_posts"] != 1
-            or kind not in ("recognition", "recipe")
-            or value["reserve_nanos"] != RESERVE_NANOYUAN
-            or value["accept_unproven_cost_bound"] is not True
-            or type(value["expires_at"]) is not int
-            or not now < value["expires_at"] <= now + 3600
+            not stat.S_ISREG(info.st_mode)
+            or info.st_mode & 0o077
+            or info.st_uid != os.geteuid()
+            or info.st_size > 4096
         ):
             raise ValueError
-        return epoch, user, kind
-    except (OSError, ValueError, TypeError, KeyError):
-        raise Fault(503, "real_vision_not_approved") from None
+        return json.loads(file.read(4097))
 
 
-def available(cfg, now, *, consume=False):
-    epoch, user, kind = approval(cfg, now)
+def real_ai_policy(cfg, now):
+    """Validate the reviewed policy file; any defect fails closed with 503."""
     try:
-        directory = os.open(
-            cfg.real_ai_state_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        if not cfg.real_ai_policy_file:
+            raise ValueError
+        value = _read_private(cfg.real_ai_policy_file)
+        expected = {
+            "schema",
+            "epoch",
+            "currency",
+            "model",
+            "kinds",
+            "reserve_nanos",
+            "accept_unproven_cost_bound",
+            "reviewed_by",
+            "review_ref",
+            "reviewed_at",
+            "expires_at",
+        }
+        if not isinstance(value, dict) or set(value) != expected:
+            raise ValueError
+        kinds = value["kinds"]
+        if (
+            value["schema"] != POLICY_SCHEMA
+            or value["epoch"] != deployment_epoch(cfg.dispatch_marker_file)
+            or value["currency"] != "CNY"
+            or value["model"] != "deepseek-flash"
+            or not isinstance(kinds, list)
+            or not kinds
+            or len(set(kinds)) != len(kinds)
+            or any(k not in KINDS for k in kinds)
+            or value["reserve_nanos"] != RESERVE_NANOYUAN
+            or value["accept_unproven_cost_bound"] is not True
+            or not isinstance(value["reviewed_by"], str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value["reviewed_by"])
+            or not isinstance(value["review_ref"], str)
+            or not re.fullmatch(r"[A-Za-z0-9:_-]{1,80}", value["review_ref"])
+            or type(value["reviewed_at"]) is not int
+            or type(value["expires_at"]) is not int
+            or not value["reviewed_at"] <= now < value["expires_at"]
+            or value["expires_at"] - value["reviewed_at"] > MAX_POLICY_SECONDS
+        ):
+            raise ValueError
+        return RealAIPolicy(
+            value["epoch"],
+            tuple(kinds),
+            value["reviewed_by"],
+            value["review_ref"],
+            value["expires_at"],
         )
-        try:
-            info = os.fstat(directory)
-            if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700:
-                raise ValueError
-            name = epoch + ".used"
-            if consume:
-                fd = os.open(
-                    name,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                    0o600,
-                    dir_fd=directory,
-                )
-                with os.fdopen(fd, "wb") as file:
-                    file.write(b"reserved\n")
-                    file.flush()
-                    os.fsync(file.fileno())
-                os.fsync(directory)
-            else:
-                try:
-                    os.stat(name, dir_fd=directory, follow_symlinks=False)
-                except FileNotFoundError:
-                    return epoch, user, kind
-                raise FileExistsError
-        finally:
-            os.close(directory)
-    except (OSError, ValueError, TypeError):
-        raise Fault(503, "real_vision_slot_unavailable") from None
-    return epoch, user, kind
+    except (OSError, ValueError, TypeError, KeyError, Fault):
+        raise Fault(503, "real_ai_disabled") from None

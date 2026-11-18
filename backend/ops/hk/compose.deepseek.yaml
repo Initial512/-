@@ -1,5 +1,7 @@
-# Apply after compose.yaml and ops/hk/compose.yaml for a reviewed paid run.
-# The API reads the grant and slot marker. Only the Worker can read the Key.
+# Reviewed continuous real AI. Apply after compose.yaml and ops/hk/compose.yaml
+# ONLY after the owner approves: real DeepSeek calls are then made for any
+# logged-in user within the CNY budgets. Rollback = re-run without this file.
+# The API and Worker read the reviewed policy; only the Worker can read the Key.
 services:
   api:
     environment: &vision
@@ -8,8 +10,7 @@ services:
       MOCK_AUTO_ALLOWANCE: "false"
       MOCK_RECOGNITION_FIXTURE_FILE: ""
       DEEPSEEK_KEY_FILE: /run/deepseek-key/api.key
-      REAL_AI_APPROVAL_FILE: /run/deepseek-state/approval.json
-      REAL_AI_STATE_DIR: /run/deepseek-state
+      REAL_AI_POLICY_FILE: /run/deepseek-state/policy.json
     volumes:
       - type: bind
         source: ./private-state/deepseek-state
@@ -23,6 +24,7 @@ services:
       - type: bind
         source: ./private-state/deepseek-state
         target: /run/deepseek-state
+        read_only: true
         bind:
           create_host_path: false
       - type: bind

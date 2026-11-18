@@ -23,6 +23,10 @@ test('server rejection codes are classified without guessing on ambiguous failur
   assert.equal(classifyGatewayRejection(new AccountError(429, 'rate_limited')), 'rate_limited');
   assert.equal(classifyGatewayRejection(new AccountError(503, 'dispatch_disabled')), 'service_unavailable');
   assert.equal(classifyGatewayRejection(new AccountError(403, 'real_vision_scope')), 'service_unavailable');
+  // Continuous real AI: missing/expired reviewed policy or a disabled kind is a definite pre-queue refusal.
+  assert.equal(classifyGatewayRejection(new AccountError(503, 'real_ai_disabled')), 'service_unavailable');
+  assert.equal(classifyGatewayRejection(new AccountError(503, 'real_ai_kind_disabled')), 'service_unavailable');
+  assert.equal(classifyGatewayRejection(new AccountError(503, 'budget_unconfigured')), 'service_unavailable');
   assert.equal(classifyGatewayRejection(new AccountError(422, 'invalid_params')), 'rejected');
   // Proxy/unknown 5xx and network loss may have reached the server: only reads may follow.
   assert.equal(classifyGatewayRejection(new AccountError(503, 'request_failed')), null);

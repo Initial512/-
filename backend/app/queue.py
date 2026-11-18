@@ -11,7 +11,7 @@ from app.ai_admin import synthetic_user_budget
 import time
 from decimal import Decimal
 from uuid import uuid4
-from sqlalchemy import select, func, delete
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session
 from app.auth import Fault
 from app.db import (
@@ -31,7 +31,8 @@ from app.gateway_provider import response_result, build_request
 from app.content_vault import ContentVault
 from app.dispatch_gate import database_identity, deployment_epoch, require_binding
 from app.price_policy import CNY_POLICY
-from app.real_vision_gate import RESERVE_NANOYUAN, available, approval
+from app.real_vision_gate import RESERVE_NANOYUAN, real_ai_policy
+from app import budget_policy
 
 
 PENDING_STATES = ("accepted", "queued", "dispatching")
@@ -68,11 +69,8 @@ class Queue:
             if request_id is not None and row is None:
                 return False
             if self.cfg.provider == "deepseek":
-                grant = approval(self.cfg, self.now())
-                _, user, kind = grant
-                if row is not None and (row.user_id != user or row.kind != kind):
-                    return False
-                if available(self.cfg, self.now(), consume=row is not None) != grant:
+                policy = real_ai_policy(self.cfg, self.now())
+                if row is not None and row.kind not in policy.kinds:
                     return False
             return True
 
@@ -128,10 +126,8 @@ class Queue:
             control = self.control(db, enabled=True)
             price = db.get(ProviderPrice, control.price_version)
             real = self.cfg.provider == "deepseek"
-            if real:
-                _, approved_user, approved_kind = available(self.cfg, self.now())
-                if kind != approved_kind or approved_user != user_id:
-                    raise Fault(403, "real_vision_scope")
+            if real and kind not in real_ai_policy(self.cfg, self.now()).kinds:
+                raise Fault(503, "real_ai_kind_disabled")
             if (
                 not price
                 or price.version != self.price_version()
@@ -164,8 +160,13 @@ class Queue:
                     + Decimal(2048 if kind == "recognition" else 700) * price.output
                 )
             )
-            prefix = "cny:" if real else ""
-            global_id, user_budget_id = prefix + "global", prefix + "user:" + user_id
+            if real:
+                # Continuous mode: reviewed monthly site budget + daily user budget.
+                month, day = budget_policy.periods(self.now())
+                global_id = budget_policy.global_id(month)
+                user_budget_id = budget_policy.ensure_user_account(db, user_id, day)
+            else:
+                global_id, user_budget_id = "global", "user:" + user_id
             if (
                 self.cfg.mock_auto_allowance
                 and not real
@@ -286,6 +287,8 @@ class Queue:
                         attempt=attempt,
                     )
             reservation.state = "unknown"
+            if not price.synthetic:
+                self.real_anomaly_stop(db)
             return
         # A release is legal only when the caller has proven no upstream send/charge.
         for bid in sorted([reservation.global_budget_id, reservation.user_budget_id]):
@@ -314,6 +317,24 @@ class Queue:
         if actual is not None and actual > reservation.amount:
             control = self.control(db)
             control.dispatch_enabled, control.reason = False, "usage_overrun"
+
+    def real_anomaly_stop(self, db):
+        """Circuit breaker: too many recent paid outcomes of unknown cost."""
+        since = self.now() - self.cfg.real_ai_unknown_window_seconds
+        recent = db.scalar(
+            select(func.count())
+            .select_from(AIReservation)
+            .join(AIAttempt, AIAttempt.request_id == AIReservation.request_id)
+            .join(ProviderPrice, ProviderPrice.version == AIReservation.price_version)
+            .where(
+                AIReservation.state == "unknown",
+                ProviderPrice.synthetic.is_(False),
+                AIAttempt.started_at >= since,
+            )
+        )
+        if recent >= self.cfg.real_ai_unknown_stop_threshold:
+            control = self.control(db)
+            control.dispatch_enabled, control.reason = False, "unknown_threshold"
 
     @staticmethod
     def cost(price, usage):
@@ -346,25 +367,22 @@ class Queue:
         with Session(self.engine) as db, db.begin():
             self.control(db, enabled=True)
             real = self.cfg.provider == "deepseek"
-            _, approved_user, approved_kind = (
-                available(self.cfg, self.now()) if real else (None, None, None)
-            )
+            kinds = real_ai_policy(self.cfg, self.now()).kinds if real else None
             matching_reservations = select(AIReservation.request_id).where(
                 AIReservation.price_version == self.price_version()
             )
-            active_states = ["dispatching", "delivery_uncertain"]
             active = db.scalar(
                 select(func.count())
                 .select_from(AIRequest)
                 .where(
-                    AIRequest.state.in_(active_states),
+                    self.occupying(),
                     AIRequest.reconciled_at.is_(None),
                 )
             )
             if active >= self.cfg.global_concurrency:
                 return None
             blocked_users = select(AIRequest.user_id).where(
-                AIRequest.state.in_(active_states),
+                self.occupying(),
                 AIRequest.user_id.is_not(None),
                 AIRequest.reconciled_at.is_(None),
             )
@@ -376,8 +394,7 @@ class Queue:
                     AIRequest.user_id.is_not(None),
                     AIRequest.user_id.not_in(blocked_users),
                     AIRequest.id.in_(matching_reservations),
-                    AIRequest.user_id == approved_user if real else True,
-                    AIRequest.kind == approved_kind if real else True,
+                    AIRequest.kind.in_(kinds) if real else True,
                 )
                 .order_by(AIRequest.created_at, AIRequest.id)
                 .with_for_update(skip_locked=True)
@@ -391,6 +408,29 @@ class Queue:
                 self.now() + self.cfg.lease_seconds,
             )
             return row.id, row.fence
+
+    def occupying(self):
+        """Requests that may still have a send in flight.
+
+        A finished uncertain request is terminal: its unknown cost stays held by
+        the budget ledger and the circuit breaker, so it no longer blocks the
+        user's or the site's next request. An uncertain request whose dead lease
+        was just reclaimed keeps its slot for one lease period, because the old
+        worker could still be sending.
+        """
+        recent = select(AIAttempt.request_id).where(
+            AIAttempt.finished_at > self.now() - self.cfg.lease_seconds
+        )
+        return or_(
+            AIRequest.state == "dispatching",
+            and_(
+                AIRequest.state == "delivery_uncertain",
+                AIRequest.error_code.in_(
+                    ("lease_expired_uncertain", "cancel_after_dispatch")
+                ),
+                AIRequest.id.in_(recent),
+            ),
+        )
 
     def owned(self, db, request_id, fence, worker_id, state):
         row = db.scalar(
@@ -426,7 +466,7 @@ class Queue:
                 select(func.count())
                 .select_from(AIRequest)
                 .where(
-                    AIRequest.state.in_(["dispatching", "delivery_uncertain"]),
+                    self.occupying(),
                     AIRequest.reconciled_at.is_(None),
                 )
             )
@@ -434,7 +474,7 @@ class Queue:
                 select(func.count())
                 .select_from(AIRequest)
                 .where(
-                    AIRequest.state.in_(["dispatching", "delivery_uncertain"]),
+                    self.occupying(),
                     AIRequest.user_id == row.user_id,
                     AIRequest.reconciled_at.is_(None),
                 )
@@ -451,8 +491,8 @@ class Queue:
             if price.version != self.price_version():
                 return None
             if self.cfg.provider == "deepseek":
-                _, user, kind = available(self.cfg, self.now())
-                if row.user_id != user or row.kind != kind:
+                if row.kind not in real_ai_policy(self.cfg, self.now()).kinds:
+                    row.lease_owner, row.lease_until = None, None
                     return None
             # A loose synthetic byte bound, NOT a real vision tokenizer.
             if price.synthetic and (
@@ -499,8 +539,6 @@ class Queue:
                 db.get(AIReservation, row.id).price_version
                 == CNY_POLICY["price_version_candidate"]
             )
-            if real:
-                control.dispatch_enabled, control.reason = False, "real_vision_one_shot"
             if failure:
                 row.error_code = (
                     "provider_" + failure.code
@@ -559,7 +597,9 @@ class Queue:
                 self.account(
                     db,
                     row,
-                    "unknown" if real else "settle",
+                    # Real requests settle from verified usage at the documented peak
+                    # rate (>= off-peak); unverifiable usage stays unknown and held.
+                    "settle",
                     raw.get("usage") if getattr(raw, "usage_verified", True) else None,
                     attempt,
                 )

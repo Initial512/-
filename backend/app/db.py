@@ -269,6 +269,27 @@ class CostAdjustment(Base):
     created_at: Mapped[int] = mapped_column(Integer)
 
 
+class AIBudgetGrant(Base):
+    """Append-only reviewed CNY quota grant. Never resets or releases old ledgers."""
+
+    __tablename__ = "ai_budget_grants"
+    __table_args__ = (
+        CheckConstraint("amount > 0"),
+        CheckConstraint("scope IN ('global','user_daily_default','user')"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    scope: Mapped[str] = mapped_column(String(20))
+    period: Mapped[str] = mapped_column(String(10), index=True)
+    user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    currency: Mapped[str] = mapped_column(String(8))
+    amount: Mapped[Decimal] = mapped_column(Numeric(24, 0))
+    reviewer: Mapped[str] = mapped_column(String(64))
+    reason: Mapped[str] = mapped_column(String(40))
+    review_ref: Mapped[str] = mapped_column(String(80))
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[int] = mapped_column(Integer)
+
+
 # Base.create_all is used by isolated tests; protect their audit rows too.
 from app.immutability import protect_table  # noqa: E402
 
@@ -277,5 +298,6 @@ for _name in (
     "cost_ledger",
     "ai_reconciliations",
     "cost_adjustments",
+    "ai_budget_grants",
 ):
     protect_table(Base.metadata.tables[_name])

@@ -158,3 +158,21 @@ def configure_cny_vision(
                 if funded_total_nanos < budget.limit_amount:
                     raise ValueError("funding ceiling cannot decrease")
                 budget.limit_amount = funded_total_nanos
+
+
+def configure_cny_continuous(engine):
+    """Select the CNY tariff for continuous real AI; dispatch stays stopped.
+
+    Budgets come only from reviewed grants (app.budget_policy). Existing CNY
+    accounts and their unknown reservations are left untouched.
+    """
+    with Session(engine) as db, db.begin():
+        control = db.scalar(
+            select(AIControl).where(AIControl.id == "global").with_for_update()
+        )
+        if not control:
+            control = AIControl(id="global")
+            db.add(control)
+        add_candidate(db, currency="CNY")
+        control.price_version = CNY_POLICY["price_version_candidate"]
+        control.dispatch_enabled, control.reason = False, "cny_review_required"
