@@ -290,6 +290,64 @@ class AIBudgetGrant(Base):
     created_at: Mapped[int] = mapped_column(Integer)
 
 
+class AISendGrant(Base):
+    """Append-only reviewed grant of real upstream sends (count, not money)."""
+
+    __tablename__ = "ai_send_grants"
+    __table_args__ = (
+        CheckConstraint("sends > 0 AND sends <= 100", name="ck_ai_send_grant_sends"),
+        CheckConstraint(
+            "kind IN ('recognition','recipe')", name="ck_ai_send_grant_kind"
+        ),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    limit_id: Mapped[str] = mapped_column(String(64), index=True)
+    kind: Mapped[str] = mapped_column(String(30))
+    user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    sends: Mapped[int] = mapped_column(Integer)
+    reviewer: Mapped[str] = mapped_column(String(64))
+    reason: Mapped[str] = mapped_column(String(40))
+    review_ref: Mapped[str] = mapped_column(String(80))
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[int] = mapped_column(Integer)
+
+
+class AISendLimit(Base):
+    """Monotonic send counter: granted only grows, used only grows, used <= granted.
+
+    A database trigger rejects any decrease, re-keying or deletion, so a consumed
+    send can never be refunded, whatever the outcome of the upstream call.
+    """
+
+    __tablename__ = "ai_send_limits"
+    __table_args__ = (
+        CheckConstraint(
+            "used >= 0 AND granted >= 0 AND used <= granted",
+            name="ck_ai_send_limit_bounds",
+        ),
+        CheckConstraint(
+            "kind IN ('recognition','recipe')", name="ck_ai_send_limit_kind"
+        ),
+    )
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(30))
+    user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    granted: Mapped[int] = mapped_column(Integer)
+    used: Mapped[int] = mapped_column(Integer)
+
+
+class AISendConsumption(Base):
+    """One row per real upstream send, written in the send-boundary transaction."""
+
+    __tablename__ = "ai_send_consumptions"
+    request_id: Mapped[str] = mapped_column(
+        ForeignKey("ai_requests.id"), primary_key=True
+    )
+    limit_id: Mapped[str] = mapped_column(ForeignKey("ai_send_limits.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(30))
+    created_at: Mapped[int] = mapped_column(Integer)
+
+
 # Base.create_all is used by isolated tests; protect their audit rows too.
 from app.immutability import protect_table  # noqa: E402
 
@@ -299,5 +357,11 @@ for _name in (
     "ai_reconciliations",
     "cost_adjustments",
     "ai_budget_grants",
+    "ai_send_grants",
+    "ai_send_consumptions",
 ):
     protect_table(Base.metadata.tables[_name])
+
+from app.immutability import protect_counter  # noqa: E402
+
+protect_counter(Base.metadata.tables["ai_send_limits"])

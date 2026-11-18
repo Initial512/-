@@ -20,6 +20,7 @@ from app.db import (
 )
 from app.dispatch_gate import deployment_epoch
 from app.real_vision_gate import RESERVE_NANOYUAN, real_ai_policy
+from app.send_limits import grant_sends
 from app.real_vision_provider import RealVisionProvider
 from app.worker import Worker
 from test_auth import ai, headers, login, register
@@ -77,6 +78,20 @@ def grant(env, scope, amount, period=None, user_id=None, op=None, **kw):  # noqa
     )
 
 
+def sends(env, kind, n, user_id=None, op=None, reason="acceptance_test"):  # noqa: F811
+    return grant_sends(
+        env.engine,
+        operation_id=op or str(uuid4()),
+        kind=kind,
+        sends=n,
+        reviewer="owner_review",
+        reason=reason,
+        review_ref="review:fixture",
+        user_id=user_id,
+        now=env.now[0],
+    )
+
+
 @pytest.fixture
 def real(env, tmp_path):  # noqa: F811
     enable_vault(env, tmp_path)
@@ -88,6 +103,8 @@ def real(env, tmp_path):  # noqa: F811
     configure_cny_continuous(env.engine)
     grant(env, "global", 50 * YUAN)
     grant(env, "user_daily_default", 5 * YUAN)
+    sends(env, "recognition", 50)
+    sends(env, "recipe", 50)
     env.queue.resume_reviewed()
     env.tmp = tmp_path
     return env
@@ -198,6 +215,7 @@ def test_budget_unconfigured_and_exhausted(env, tmp_path):  # noqa: F811
     cfg.deepseek_key_file = str(key_file(tmp_path))
     write_policy(cfg, tmp_path, env.now[0])
     configure_cny_continuous(env.engine)
+    sends(env, "recipe", 10)
     env.queue.resume_reviewed()
     r = ai(env.client, env.tokens)
     assert (r.status_code, r.json()["error"]["code"]) == (503, "budget_unconfigured")

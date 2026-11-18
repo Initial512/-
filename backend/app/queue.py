@@ -32,7 +32,7 @@ from app.content_vault import ContentVault
 from app.dispatch_gate import database_identity, deployment_epoch, require_binding
 from app.price_policy import CNY_POLICY
 from app.real_vision_gate import RESERVE_NANOYUAN, real_ai_policy
-from app import budget_policy
+from app import budget_policy, send_limits
 
 
 PENDING_STATES = ("accepted", "queued", "dispatching")
@@ -128,6 +128,9 @@ class Queue:
             real = self.cfg.provider == "deepseek"
             if real and kind not in real_ai_policy(self.cfg, self.now()).kinds:
                 raise Fault(503, "real_ai_kind_disabled")
+            if real:
+                # Independent send-count cap (advisory here; hard at dispatch).
+                send_limits.require_available(db, kind, user_id)
             if (
                 not price
                 or price.version != self.price_version()
@@ -493,6 +496,12 @@ class Queue:
             if self.cfg.provider == "deepseek":
                 if row.kind not in real_ai_policy(self.cfg, self.now()).kinds:
                     row.lease_owner, row.lease_until = None, None
+                    return None
+                # Consume one reviewed send in this send-boundary transaction,
+                # before any network I/O. Never refunded.
+                if not send_limits.consume(db, row, self.now()):
+                    self.cancel_row(db, row)
+                    row.error_code = send_limits.DISPATCH_EXHAUSTED
                     return None
             # A loose synthetic byte bound, NOT a real vision tokenizer.
             if price.synthetic and (

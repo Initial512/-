@@ -93,7 +93,7 @@ def test_readonly_balance_route_cannot_infer(tmp_path):
 )
 def test_paid_queue_one_attempt_and_mock_restore(env, tmp_path, lost_response, kind):  # noqa: F811
     """Continuous mode: one POST per request, then a reviewed switch back to mock."""
-    from test_real_ai_continuous import YUAN, grant, write_policy
+    from test_real_ai_continuous import YUAN, grant, sends, write_policy
 
     enable_vault(env, tmp_path)
     cfg = env.queue.cfg
@@ -102,6 +102,7 @@ def test_paid_queue_one_attempt_and_mock_restore(env, tmp_path, lost_response, k
     configure_cny_continuous(env.engine)
     grant(env, "global", 10 * YUAN)
     grant(env, "user_daily_default", 3 * YUAN)
+    sends(env, kind, 1, user_id=env.user)  # exactly one reviewed real send
     env.queue.resume_reviewed()
     with pytest.raises(Fault, match="real_ai_disabled"):
         Worker(env.queue).run_one()
