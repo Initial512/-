@@ -7,6 +7,7 @@ import { ME_ROUTES } from '../routes.ts';
 import { isInternalBuild, meRows, runInternalOnly, type MeRow } from '../../config/featureFlags.ts';
 import { logger } from '../../infrastructure/logging/logger.ts';
 import { resolveHomeDate } from '../../features/dashboard/homeDate.ts';
+import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
 import { MoonlightHome } from '../../features/dashboard/MoonlightHome.tsx';
 import { HealthProfileScreen } from '../../features/health/HealthProfileScreen.tsx';
 import { InternalDiagnosticsScreen } from '../../features/internal/InternalDiagnosticsScreen.tsx';
@@ -64,7 +65,9 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
     if (!target) { logger.warn('me.row_without_screen', { row }); return; }
     push(target);
   };
-  const homeScreen = <MoonlightHome homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''} recordDates={homeRecordDates}
+  // 同一时刻按 0 点算出的自然日与按 04:00 日界算出的统计日不同，说明正处于凌晨 0–4 点。
+  const beforeDayCutoff = !!today && computeStatisticsDate(deps.now(), deps.tzOffsetMin(), 0) !== today;
+  const homeScreen = <MoonlightHome homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''} beforeDayCutoff={beforeDayCutoff} recordDates={homeRecordDates}
     onSelectDate={selectHomeDate} onOpenCalendar={() => setHomeCalendar(true)} state={dashboard} managed={managed} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
     toUri={deps.files.toUri} planning={planning} onReload={() => { void refresh(deps); }} onOpenHealth={() => push({ name: 'health', onboarding: false })} onRecords={() => push({ name: 'records', date: homeDate })}
     onOpenMeal={openMeal} />;

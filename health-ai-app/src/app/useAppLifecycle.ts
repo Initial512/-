@@ -83,12 +83,14 @@ export function useAppLifecycle({ deps, navRef, refresh, refreshRecordsAll, runQ
   // detailEpoch 驱动。空闲停在其它页面时，心跳不读快照、不读 SecureStore。
   useEffect(() => {
     if (!deps || !queries) return;
-    statsDayRef.current ??= computeStatisticsDate(deps.now(), deps.tzOffsetMin());
+    // 统计日（04:00 日界）与自然日（0 点）任一变化都要重渲染：前者换「今天」，后者切换首页凌晨提示。
+    const dayKey = () => `${computeStatisticsDate(deps.now(), deps.tzOffsetMin())}|${computeStatisticsDate(deps.now(), deps.tzOffsetMin(), 0)}`;
+    statsDayRef.current ??= dayKey();
     let active = true;
     let lastSignature: string | null = null;
     const timer = setInterval(() => {
       if (!active || AppState.currentState !== 'active') return;
-      const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
+      const currentDay = dayKey();
       if (statsDayRef.current !== currentDay) {
         // 跨过 04:00 统计日边界：重算 today，记录页据此自动刷新。
         statsDayRef.current = currentDay;

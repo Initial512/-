@@ -24,9 +24,11 @@ const ink = colors.text;
 const muted = colors.muted;
 
 /** 首页只呈现现有饮食数据；没有目标或估算时环形轨道保持为空。 */
-export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, onOpenMeal, toUri, planning, homeDate, today, recordDates = [], onSelectDate, onOpenCalendar, onReload, onOpenHealth }: {
+export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, onOpenMeal, toUri, planning, homeDate, today, beforeDayCutoff = false, recordDates = [], onSelectDate, onOpenCalendar, onReload, onOpenHealth }: {
   state: DashboardState; hasKey: boolean | null; managed?: boolean; pauseReason: string | null;
   homeDate: string; today: string; onSelectDate: (date: string) => void; onOpenCalendar: () => void;
+  /** 本地时钟已过 0 点但还没到 04:00 统计日界：「今天」仍是前一个日期，需要说一句。 */
+  beforeDayCutoff?: boolean;
   /** 至少有一条未删除餐食的本地统计日，用于周条上色。 */
   recordDates?: readonly string[];
   onRecords: () => void; onReload?: () => void; onOpenHealth?: () => void;
@@ -57,6 +59,7 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
               {({ pressed }) => <View style={[s.chip, pressed && s.chipPressed]}><Icon name="calendar" color={ink} size={16} /><Text style={s.chipText}>日历</Text></View>}
             </Pressable>
           </View>
+          {beforeDayCutoff && homeDate === today && today ? <Text testID="home-day-cutoff-note" style={s.cutoffNote}>凌晨 4 点前的记录仍算在这一天</Text> : null}
           <WeekStrip homeDate={homeDate} today={today} recordDates={recordDates} onSelectDate={onSelectDate} />
           <Card style={s.summary}>
             <View style={s.energyRow}>
@@ -199,6 +202,7 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, title: rootTitleStyle,
   titleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
   titleDate: { color: muted, fontSize: 14, lineHeight: 20, fontWeight: '500' },
+  cutoffNote: { color: muted, fontSize: 13, lineHeight: 18, marginTop: -4, marginBottom: 8 },
   // 顶栏的「日历」「回到今天」：同一种白色小胶囊（白底 + 控件描边，与次按钮同一种控件语言），外层保证 44 触控。
   dateAction: { minHeight: 44, justifyContent: 'center' },
   chip: { height: 34, paddingHorizontal: 14, borderRadius: 17, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.control },

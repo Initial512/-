@@ -24,6 +24,7 @@ import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { describeMealStatus, suggestsRetake } from './mealStatus.ts';
 import { MealTypeChips, type MealType } from './MealTypeChips.tsx';
+import { useScrollTapGuard } from './scrollTapGuard.ts';
 import { DatePickerSheet } from '../records/DatePickerSheet.tsx';
 import { CorrectionSheet } from './CorrectionSheet.tsx';
 import { ManualFoodSheet } from './ManualFoodSheet.tsx';
@@ -63,6 +64,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const { colors, reduceMotion } = useMoonlight();
   const inset = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
+  const tapGuard = useScrollTapGuard();
   const [selectedSlot, setSelectedSlot] = useState<ReturnType<typeof mealPeriod> | null>(null);
   const [editor, setEditor] = useState<'date' | 'type' | null>(null);
   const [editSlot, setEditSlot] = useState<MealType>('午餐');
@@ -298,7 +300,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const primaryDisabled = presentation === 'detail' ? detailAction === 'append' ? appendDisabled : detailAction === 'retake' && busy : busy || (failed && action === 'retry' && running);
   return <View style={{ flex: 1, backgroundColor: colors.background }}>
     {presentation === 'detail' ? header : null}
-    <ScrollView testID="meal-content" style={{ flex: 1 }} importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingTop: presentation === 'detail' ? 0 : inset.top + 12, minHeight: presentation === 'detail' ? undefined : height, paddingBottom: inset.bottom + 16 }} keyboardShouldPersistTaps="handled">
+    <ScrollView testID="meal-content" {...tapGuard.scrollProps} style={{ flex: 1 }} importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingTop: presentation === 'detail' ? 0 : inset.top + 12, minHeight: presentation === 'detail' ? undefined : height, paddingBottom: inset.bottom + 16 }} keyboardShouldPersistTaps="handled">
       {presentation === 'result' ? header : null}
       {photoList.length > 1 ? <PhotoPager photos={photoList} index={currentIndex} onIndex={setPhotoIndex} broken={brokenPhotos}
         onBroken={(id) => setBrokenPhotos(prev => ({ ...prev, [id]: true }))} onOpen={() => setOriginal(true)} minHeight={Math.min(320, height * 0.37)} /> : <>
@@ -484,7 +486,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           {actionError ? <Text accessibilityRole="alert" style={[note, { color: colors.error }]}>{actionError}</Text> : null}
           {presentation === 'result' && hasFoods ? <View testID="result-meal-type" style={{ gap: 10 }}>
             <Text style={[body, { fontWeight: '800' }]}>餐次</Text>
-            <MealTypeChips value={slot} onChange={setSelectedSlot} disabled={busy} />
+            <MealTypeChips value={slot} onChange={setSelectedSlot} disabled={busy} scrollGuard={tapGuard.guard} />
           </View> : null}
         </View>
         <View style={s.actions}>
