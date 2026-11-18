@@ -1,4 +1,5 @@
 import { RecognitionProgressScreen } from '../../features/meals/RecognitionProgressScreen.tsx';
+import { useAccountEntry } from '../../application/accounts/context.tsx';
 import { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
 import { PillButton } from '../../ui/moonlight/Page.tsx';
 import { queueMealCorrection } from '../../infrastructure/persistence/mealRepository.ts';
@@ -36,6 +37,9 @@ interface MealRouteProps {
 export function MealRoute({ deps, route, today, online = null, nav, session, detail: mealDetail, queue, photo,
   refreshRecordsAfterMealChange, minSelectableDate }: MealRouteProps) {
   const { navRef, dispatch, push, pop } = nav;
+  const account = useAccountEntry();
+  const managed = !!deps.recipeCatalog;
+  const openAiAccess = () => { if (managed) account?.open(); else push({ name: 'aiKey' }); };
   const { data: { dashboard, keyState, homeRecordDates }, home, refresh, metadataRefreshFailed } = session;
   const { detail, setDetail, detailError, detailWarning, setDetailAttempt, bumpDetailEpoch } = mealDetail;
   const { running, runQueue, operations } = queue;
@@ -52,6 +56,12 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
   const jobId = route.appendJobId ?? record?.job_id;
   const operation = jobId ? operations?.[jobId] : undefined;
   const state = record?.job_state;
+  const refreshFood = async () => {
+    const { record, meal } = await editing.readRecordView(route.mealId);
+    setDetail(current => current?.mealId === route.mealId ? { ...current, record, meal } : current);
+    await Promise.allSettled([refresh(deps), refreshRecordsAfterMealChange()]);
+    bumpDetailEpoch();
+  };
   const progress = !!route.appendJobId || operation === 'running' || state === 'processing' || (resultMealId === route.mealId && state !== 'completed');
   const finished = state === 'completed' && record?.job_id === jobId && operation !== 'running';
   useEffect(() => {
@@ -84,8 +94,8 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
     const busy = operation === 'running' || state === 'processing' || (!d && !detailError);
     const photo = d?.photos.find(p => p.id === record?.job_photo_id);
     const needsSettings = !keyState.hasKey || !!keyState.pauseReason || keyState.kind !== 'verified';
-    const reason = startError || (detailError?.mealId === route.mealId ? detailError.message : null) || (!keyState.hasKey ? '尚未设置 AI Key'
-      : keyState.pauseReason || keyState.kind !== 'verified' ? 'AI Key 需要重新验证或恢复'
+    const reason = startError || (detailError?.mealId === route.mealId ? detailError.message : null) || (!keyState.hasKey ? managed ? '登录后可使用 AI 识别' : '尚未设置 AI Key'
+      : keyState.pauseReason || keyState.kind !== 'verified' ? managed ? '请重新登录后使用 AI 识别' : 'AI Key 需要重新验证或恢复'
       : online === false || operation === 'offline' ? '当前没有网络'
       : record?.last_error_message || (operation === 'configuration_unknown' ? '当前应用状态无法启动识别，请重试' : '照片已保存，等待你启动识别'));
     return <RecognitionProgressScreen title={busy ? '正在识别' : '识别照片'} photoLabel="餐食照片"
@@ -93,8 +103,8 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       status={busy ? 'AI 正在识别这张照片' : reason}
       detail={busy ? '照片已保存，识别结果会更新到这餐。' : '离开页面也会保留已保存的照片和餐食。'}
       busy={busy} onBack={pop} returnLabel="返回首页" onReturn={() => dispatch({ type: 'reset', stack: [{ name: 'home' }] })}>
-      {!busy ? <PillButton label={needsSettings ? '去设置' : '重试识别'} onPress={() => {
-        if (needsSettings) push({ name: 'aiKey' });
+      {!busy ? <PillButton label={needsSettings ? managed ? '登录轻食记' : '去设置' : '重试识别'} onPress={() => {
+        if (needsSettings) openAiAccess();
         else void start().catch((error: unknown) => setStartError(error instanceof Error ? error.message : '无法启动识别，请重试'));
       }} /> : null}
     </RecognitionProgressScreen>;
@@ -131,10 +141,12 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
     onOpenAppendJob={appendJobId => push({ name: 'meal', mealId: route.mealId, appendJobId })}
     onChangeIntake={async (foodId, ratio) => {
       await editing.updateIntake({ mealId: route.mealId, foodId, ratio });
-      const { record, meal } = await editing.readRecordView(route.mealId);
-      setDetail(current => current?.mealId === route.mealId ? { ...current, record, meal } : current);
-      await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
-      bumpDetailEpoch();
+      await refreshFood();
+    }}
+    onCorrectFood={async correction => {
+      await editing.correctFood(route.mealId, deps.newId(), correction);
+      try { await refreshFood(); }
+      catch { bumpDetailEpoch(); }
     }}
     edit={today ? {
       today, minDate: minSelectableDate(today), recordDates: homeRecordDates,
@@ -168,7 +180,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       })().finally(() => { completing.current = null; });
       return completing.current;
     }}
-    onAiKey={() => push({ name: 'aiKey' })} onRetake={() => photoActions.retake(route.mealId)}
+    managed={managed} onAiKey={openAiAccess} onRetake={() => photoActions.retake(route.mealId)}
     onConfirmDelete={async unapprovedOnly => {
       try {
         await deleteMeal(deps, route.mealId, unapprovedOnly);

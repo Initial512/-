@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Animated, Easing, FlatList, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RECIPE_CATEGORIES, categoryLabel, filterRecipes, type Recipe, type RecipeCategory } from '../../domain/recipes/catalog.ts';
@@ -10,6 +10,9 @@ import { ASSISTANT_BAR, ASSISTANT_MARGIN, RecipeAssistantDock } from './RecipeAs
 import { RECIPE_COVERS } from './recipeCovers.generated.ts';
 import type { DishOrigin } from './RecipeDetailScreen.tsx';
 import type { RecipeSession } from './useRecipeSession.ts';
+import type { CatalogRow, RemoteRecipeCatalog } from '../../application/deps.ts';
+import { useRecipeResource } from './useRecipeResource.ts';
+import { PillButton } from '../../ui/moonlight/Page.tsx';
 
 const SIDE = 20, GAP = 12;
 const NAME_LINE = 22, META_LINE = 18, CARD_TEXT_PAD = 26;
@@ -135,8 +138,9 @@ function FoldingChips({ ref, wash, onHeight, children }: {
 }
 
 /** 食谱首页：名称搜索、类别筛选、封面卡片。浏览完全离线；底部居中的 AI 光球展开成输入框。 */
-export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey, hiddenRecipeId = null }: {
+export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey, catalog, online = null, hiddenRecipeId = null }: {
   session: RecipeSession; hasKey: boolean; onOpenKey: () => void;
+  catalog?: RemoteRecipeCatalog; online?: boolean | null;
   /** rect：被点卡片上菜品图在窗口里的位置，给详情页做飞入的起点；量不到就不传。 */
   onOpenRecipe: (id: string, rect?: DishOrigin) => void;
   /** 这道菜的图正在详情页里，卡片上先不画。 */
@@ -147,8 +151,10 @@ export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey, hidden
   const { saveFilters, savedFilters, saveScroll, savedScroll } = session;
   const [query, setQuery] = useState(() => savedFilters().query);
   const [category, setCategory] = useState<RecipeCategory | null>(() => savedFilters().category);
-  const list = useRef<ComponentRef<typeof FlatList<Recipe>> | null>(null);
-  const recipes = useMemo(() => filterRecipes(query, category), [query, category]);
+  const list = useRef<ComponentRef<typeof FlatList<Recipe | CatalogRow>> | null>(null);
+  const load = useCallback((force: boolean) => catalog!.list(query, category, force), [catalog, query, category]);
+  const resource = useRecipeResource(catalog ? load : null, online, query ? 250 : 0);
+  const recipes = catalog ? resource.value?.recipes ?? [] : filterRecipes(query, category);
 
   const columns = width >= 840 ? 4 : width >= 560 ? 3 : 2;
   const cardWidth = Math.floor((width - SIDE * 2 - GAP * (columns - 1)) / columns);
@@ -188,6 +194,7 @@ export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey, hidden
       <Text accessibilityRole="header" style={s.title}>食谱</Text>
       <SearchField value={query} onChange={search} />
     </View>
+    {resource.cached ? <View style={s.cached}><Text style={s.emptyBody} accessibilityLiveRegion="polite">正在显示已保存的食谱</Text><PillButton label="刷新" variant="text" onPress={resource.retry} /></View> : null}
     {/* 和首页、「我的」同一个入场：卡片区淡入并上浮 8dp，标题和筛选不动。 */}
     <View style={s.list} onLayout={e => { const top = e.nativeEvent.layout.y; setWash(prev => prev.top === top ? prev : { ...prev, top }); }}>
     <FadeIn style={s.list}><FlatList ref={list} testID="recipe-list" key={columns} data={recipes} numColumns={columns} keyExtractor={recipe => recipe.id} keyboardShouldPersistTaps="handled"
@@ -196,7 +203,10 @@ export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey, hidden
       contentContainerStyle={[s.listContent, { paddingTop: chipsHeight, paddingBottom: ASSISTANT_BAR + ASSISTANT_MARGIN * 2 }]}
       getItemLayout={(_, index) => ({ length: rowHeight, offset: chipsHeight + rowHeight * index, index })}
       onScroll={event => onListScroll(event.nativeEvent.contentOffset.y)} scrollEventThrottle={64}
-      ListEmptyComponent={<View style={s.empty}><Text style={s.emptyTitle}>没有找到相关食谱</Text><Text style={s.emptyBody}>换个菜名，或切换到其他类别看看。</Text></View>}
+      ListEmptyComponent={<View style={s.empty}><Text style={s.emptyTitle} accessibilityLiveRegion="polite">
+        {resource.loading ? '正在读取食谱…' : resource.error ? '暂时无法读取食谱' : '没有找到相关食谱'}
+      </Text>{resource.error ? <><Text style={s.emptyBody}>请检查网络后重试。</Text><PillButton label="重试" onPress={resource.retry} /></>
+        : resource.loading ? null : <Text style={s.emptyBody}>换个菜名，或切换到其他类别看看。</Text>}</View>}
       // 只保留视口上下各两屏的卡片：321 道菜，默认 21 屏会把大部分封面都留在内存里。
       windowSize={5} extraData={hiddenRecipeId}
       renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`${item.name}，${categoryLabel(item.category)}`} accessibilityHint="打开完整做法"
@@ -207,7 +217,7 @@ export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey, hidden
           onOpenRecipe(item.id, box?.width ? { x: box.x + (box.width - dish) / 2, y: box.y + 1 + pad + (cardWidth - pad - dish) / 2, size: dish } : undefined);
         }} style={({ pressed }) => [s.card, { width: cardWidth, height: rowHeight - GAP }, pressed && s.pressed]}>
         <View style={{ width: cardWidth, height: cardWidth, alignItems: 'center', justifyContent: 'center', paddingTop: cardWidth * 0.04 }}>
-          <Image source={RECIPE_COVERS[item.id]} resizeMethod="resize" style={{ width: dish, height: dish, opacity: item.id === hiddenRecipeId ? 0 : 1 }} accessible={false} />
+          <Image source={catalog && 'cover_revision' in item ? { uri: catalog.cover(item) } : RECIPE_COVERS[item.id]} resizeMethod="resize" style={{ width: dish, height: dish, opacity: item.id === hiddenRecipeId ? 0 : 1 }} accessible={false} />
         </View>
         <View style={s.cardText}>
           <Text numberOfLines={1} style={s.cardName}>{item.name}</Text>
@@ -219,7 +229,7 @@ export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey, hidden
       </Pressable>} /></FadeIn>
     <FoldingChips ref={chips} wash={wash} onHeight={setChipsHeight}><CategoryChips category={category} onSelect={select} /></FoldingChips>
     </View>
-    <RecipeAssistantDock session={session} hasKey={hasKey} onOpenRecipe={onOpenRecipe} onOpenKey={onOpenKey} />
+    <RecipeAssistantDock session={session} hasKey={hasKey} catalog={catalog} onOpenRecipe={onOpenRecipe} onOpenKey={onOpenKey} />
   </KeyboardAvoidingView>;
 }
 
@@ -261,4 +271,5 @@ const s = StyleSheet.create({
   empty: { paddingTop: 72, alignItems: 'center', gap: 8 },
   emptyTitle: { color: colors.text, fontSize: 18, fontWeight: '700' },
   emptyBody: { color: colors.muted, fontSize: 14, lineHeight: 22, textAlign: 'center' },
+  cached: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SIDE },
 });

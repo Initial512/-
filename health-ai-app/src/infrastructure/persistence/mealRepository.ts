@@ -1,3 +1,4 @@
+import { estimateManualFood, readManualFood, type FoodCorrection, type PortionEstimate } from '../../domain/meals/manualNutrition.ts';
 import { INTAKE_PORTIONS, type IntakePortion } from '../../domain/meals/intakePortion.ts';
 import { planIntakeCarryover, type IntakeCarryoverPlan } from '../../domain/meals/intakeCarryover.ts';
 import { unestimatedFoods } from '../../domain/recognition/foodRecognition.ts';
@@ -9,7 +10,7 @@ import { jsonObject, objectField } from '../../domain/meals/foodAttribution.ts';
 import { replaceReview, validReplaceTarget, discardReplacement, applyReplacement } from './replacePhotoRepository.ts';
 import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 import { syncMealStatusFromJobs } from './mealStatusSync.ts';
-import { activeResultJson, snapshotFoodsJson } from './sqlFragments.ts';
+import { activeResultJson, foodCorrectionsJson, snapshotFoodsJson } from './sqlFragments.ts';
 import { clearMealTaskText } from './mealTaskPrivacy.ts';
 /**
  * Meal / MealPhoto / AIJob 的持久化操作。所有关联写入都在单一事务内完成。
@@ -310,6 +311,11 @@ export async function gatewayPendingJobs(db: SqlDatabase, target?: string) {
       JOIN app_settings s ON s.key='ai_gateway_operation:'||j.id
       WHERE j.state='processing' AND m.deleted_at IS NULL AND (? IS NULL OR j.id=?)
       ORDER BY j.created_at LIMIT 10`, [target ?? null, target ?? null]);
+}
+
+/** Only after the server definitively rejected the submission: no server task exists for this operation. */
+export async function clearGatewayOperation(db: SqlDatabase, jobId: string) {
+  await db.runAsync("DELETE FROM app_settings WHERE key=? AND EXISTS (SELECT 1 FROM ai_jobs WHERE id=? AND state='failed_final')", [gatewayOperation(jobId), jobId]);
 }
 
 export async function noteGatewayPending(db: SqlDatabase, jobId: string, message: string) {
@@ -632,6 +638,7 @@ export async function cancelMealInTransaction(txn: SqlExecutor, mealId: string, 
     [now, mealId],
   );
   await clearMealTaskText(txn, mealId);
+  await txn.runAsync('DELETE FROM meal_food_corrections WHERE meal_id=?', [mealId]);
   const rows = await txn.getAllAsync<{ relative_path: string }>(
     `SELECT relative_path FROM meal_photos WHERE meal_id = ? AND status != 'deleted'`,
     [mealId],
@@ -695,6 +702,7 @@ export interface MealListRow {
   result_json: string | null;
   raw_content_excerpt: string | null;
   snapshot_foods_json?: string;
+  food_corrections_json?: string;
   idempotency_key?: string;
   consent_state?: 'granted' | 'revoked' | 'delivery_uncertain' | null;
   remaining_requests?: number | null;
@@ -713,6 +721,7 @@ const MEAL_LIST_SELECT = `SELECT m.id AS meal_id, m.captured_at_utc, m.local_tz_
             j.completion_tokens, j.total_tokens, j.latency_ms,
             ${activeResultJson('m')} AS result_json,
             ${snapshotFoodsJson('m')} AS snapshot_foods_json,
+            ${foodCorrectionsJson('m')} AS food_corrections_json,
             j.raw_content_excerpt,
             c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
        FROM meals m
@@ -967,6 +976,73 @@ export async function setFoodIntake(db: SqlDatabase, mealId: string, foodId: str
       WHERE id=? AND meal_id=? AND status='active' AND meal_revision=(
         SELECT revision FROM meals WHERE id=? AND deleted_at IS NULL
       )`, [ratio, now, foodId, mealId, mealId]);
-    if (!updated.changes) throw new Error('食物记录已更新，请刷新后再试');
+    if (updated.changes) return;
+    const manual = await tx.runAsync(`UPDATE meal_food_corrections SET intake_ratio=?
+      WHERE id=? AND meal_id=? AND estimate_json IS NOT NULL AND display_name IS NOT NULL
+        AND EXISTS (SELECT 1 FROM meals WHERE id=? AND deleted_at IS NULL AND status!='cancelled'
+          AND (meal_food_corrections.food_id IS NULL OR revision=meal_food_corrections.linked_revision))`,
+    [ratio, foodId, mealId, mealId]);
+    if (!manual.changes) throw new Error('食物记录已更新，请刷新后再试');
+  });
+}
+
+function correctionOriginal(tx: SqlExecutor, mealId: string, foodId: string) {
+  return tx.getFirstAsync<{ display_name: string; meal_revision: number; status: string; grams: number | null;
+    kcal_est: number; kcal_low: number; kcal_high: number; protein_g: number; fat_g: number; carbs_g: number;
+    source_ref: string; source_version: string }>(
+    `SELECT f.*, CASE WHEN json_valid(j.result_json) AND f.candidate_index IS NOT NULL
+       THEN json_extract(j.result_json, '$.food_items[' || f.candidate_index || '].estimated_portion_g') END AS grams
+     FROM food_items f LEFT JOIN ai_jobs j ON j.id=f.source_job_id WHERE f.id=? AND f.meal_id=?`, [foodId, mealId]);
+}
+
+function originalNutrition(row: Awaited<ReturnType<typeof correctionOriginal>>, name: string | null): PortionEstimate | null {
+  if (!row || name !== row.display_name) return null;
+  return { grams: row.grams, source: row.source_ref, version: row.source_version,
+    nutrients: { kcal: row.kcal_est, low: row.kcal_low, high: row.kcal_high,
+      protein: row.protein_g, fat: row.fat_g, carbs: row.carbs_g } };
+}
+
+/** Keep the original AI snapshot. A different food requires its own nutrition evidence. */
+export async function saveFoodCorrection(db: SqlDatabase, mealId: string, id: string, correction: FoodCorrection, now: number): Promise<void> {
+  assertEditingAvailable();
+  const input = correction.name === null ? null : readManualFood(correction.name.trim(), correction.portion.trim());
+  const name = input?.name ?? null;
+  const portion = input?.portion ?? '';
+  if ((name !== null && (!name || name.length > 80)) || portion.length > 60 || (!correction.foodId && !correction.existingId && !name)) {
+    throw new Error('请填写有效的食物名称和份量');
+  }
+  await db.transaction(async tx => {
+    const meal = await tx.getFirstAsync<{ revision: number }>(`SELECT revision FROM meals m
+      WHERE m.id=? AND m.deleted_at IS NULL AND m.status!='cancelled'
+       AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id=m.id AND j.state IN ('queued','processing','retry_wait'))`, [mealId]);
+    if (!meal) throw new Error('餐食正在识别或已变化，请刷新后再试');
+    if (correction.existingId) {
+      const current = await tx.getFirstAsync<{ display_name: string | null; portion_note: string; food_id: string | null }>(
+        `SELECT display_name,portion_note,food_id FROM meal_food_corrections
+         WHERE id=? AND meal_id=? AND (food_id IS NULL OR linked_revision=?)`,
+        [correction.existingId, mealId, meal.revision]);
+      if (!current?.display_name) throw new Error('食物记录已更新，请刷新后再试');
+      if (name === null && current.food_id === null) {
+        await tx.runAsync('DELETE FROM meal_food_corrections WHERE id=?', [correction.existingId]);
+        return;
+      }
+      if (name === current.display_name && portion === current.portion_note) return;
+      const row = current.food_id && name ? await correctionOriginal(tx, mealId, current.food_id) : null;
+      const original = originalNutrition(row, name);
+      const estimate = name && estimateManualFood(name, portion, original);
+      await tx.runAsync(`UPDATE meal_food_corrections SET display_name=?,portion_note=?,estimate_json=?,intake_ratio=1 WHERE id=?`,
+        [name, portion, estimate ? JSON.stringify(estimate) : null, correction.existingId]);
+      return;
+    }
+    const row = correction.foodId ? await correctionOriginal(tx, mealId, correction.foodId) : null;
+    if (correction.foodId) {
+      if (!row || row.meal_revision !== meal.revision || row.status !== 'active') throw new Error('食物记录已更新，请刷新后再试');
+      await tx.runAsync("UPDATE food_items SET status='deleted',updated_at=? WHERE id=?", [now, correction.foodId]);
+    }
+    const estimate = name && estimateManualFood(name, portion, originalNutrition(row, name));
+    await tx.runAsync(`INSERT INTO meal_food_corrections
+      (id,meal_id,food_id,display_name,portion_note,created_at,estimate_json,linked_revision) VALUES (?,?,?,?,?,?,?,?)`,
+    [id, mealId, correction.foodId, name, portion, now, estimate ? JSON.stringify(estimate) : null,
+      correction.foodId ? meal.revision : null]);
   });
 }

@@ -132,7 +132,7 @@ test('F-14 模拟请求包含饮料 Few-shot，瓶装雪碧和零热量水分别
     assert.equal(edited.total?.carbs, 44.4);
     assert.equal(env.calls.length, 2, '调整摄入比例在本机完成');
     assert.equal((await env.deps.db.getFirstAsync<{ version: number }>(
-      'SELECT MAX(version) AS version FROM schema_migrations'))?.version, 11);
+      'SELECT MAX(version) AS version FROM schema_migrations'))?.version, 13);
   } finally {
     env.cleanup();
   }
@@ -209,7 +209,7 @@ test('FOOD-1 用户 A 形态回归：合成响应通过任务、SQLite、详情�
   assert.equal(snapshot.excluded_items.length, 3);
   assert.equal(snapshot.portion_warning, true);
   assert.deepEqual(JSON.parse(updated.record.snapshot_foods_json!), [
-    { id: updated.rows[0]?.id, intake_ratio: 1, whole_dish: 0, display_name: '白绿水饺', estimated_portion_g: 330, kcal: 528 },
+    { id: updated.rows[0]?.id, intake_ratio: 1, whole_dish: 0, display_name: '白绿水饺', estimated_portion_g: 330, visible_count: [14, 16], kcal: 528 },
   ]);
   assert.equal(updated.dashboard.meals[0]?.nutrition?.kcal, 528);
   assert.equal(updated.dashboard.total?.kcal, 528);

@@ -1,6 +1,7 @@
+import { scaleNutrients, type StoredFoodCorrection } from '../../domain/meals/manualNutrition.ts';
 import { unestimatedFoods } from '../../domain/recognition/foodRecognition.ts';
 import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
-import { activeResultJson } from './sqlFragments.ts';
+import { activeResultJson, foodCorrectionsJson } from './sqlFragments.ts';
 import { aggregateDashboard, addNutrients, validNutrients, zeroNutrients,
   type DashboardData, type DashboardMeal, type Nutrients, type NutritionTarget,
 } from '../../domain/dashboard/dashboard.ts';
@@ -12,6 +13,7 @@ interface MealRow {
   id: string; captured_at_utc: number; local_tz_offset_min: number; meal_type: string | null;
   status: string; revision: number; photo_path: string | null; result_json: string | null;
   capture_source: string | null; job_state: string | null;
+  food_corrections_json: string;
 }
 interface FoodRow {
   meal_id: string; meal_revision: number; display_name: string; status: string;
@@ -26,13 +28,14 @@ async function readDashboardMeals(tx: SqlExecutor, date: string, mealId: string 
     `SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.status, m.revision,
       (SELECT relative_path FROM meal_photos p WHERE meal_id=m.id AND status='local_saved' AND ${officialPhoto('p')} ORDER BY created_at,id LIMIT 1) AS photo_path,
       ${activeResultJson('m')} AS result_json,
+      ${foodCorrectionsJson('m')} AS food_corrections_json,
       (SELECT capture_source FROM meal_photos p WHERE meal_id=m.id AND status!='deleted' AND ${officialPhoto('p')} ORDER BY created_at,id LIMIT 1) AS capture_source,
       (SELECT j.state FROM ai_jobs j WHERE j.meal_id=m.id AND j.state!='cancelled' AND NOT ${retiredReplaceJob('j')} ORDER BY j.created_at DESC,j.id LIMIT 1) AS job_state
      FROM meals m WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date=? AND (? IS NULL OR m.id=?)
      ORDER BY captured_at_utc DESC,id`, [date, mealId, mealId]);
   const foods = await tx.getAllAsync<FoodRow>(
     `SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id
-     WHERE m.deleted_at IS NULL AND m.statistics_date=? AND (? IS NULL OR m.id=?) AND f.status != 'deleted'`, [date, mealId, mealId]);
+     WHERE m.deleted_at IS NULL AND m.statistics_date=? AND (? IS NULL OR m.id=?) AND f.status != 'deleted' AND f.meal_revision=m.revision`, [date, mealId, mealId]);
   const grouped = new Map<string, FoodRow[]>();
   // 原地 push：原来的 [...arr, f] 每个元素都复制一次数组，k 个食物是 k²/2 次拷贝。
   for (const f of foods) {
@@ -44,7 +47,7 @@ async function readDashboardMeals(tx: SqlExecutor, date: string, mealId: string 
     const items = grouped.get(m.id) ?? [];
     let sum = zeroNutrients();
     let valid = 0;
-    let incomplete = !items.length;
+    let incomplete = false;
     const names: string[] = [];
     for (const f of items) {
       const n: Nutrients = { kcal: f.kcal_est, low: f.kcal_low, high: f.kcal_high,
@@ -53,11 +56,24 @@ async function readDashboardMeals(tx: SqlExecutor, date: string, mealId: string 
         || !['database', 'recipe_template', 'ai_fallback'].includes(f.source_kind)
         || !f.source_ref.trim() || !f.source_version.trim()) { incomplete = true; continue; }
       valid++;
-      sum = addNutrients(sum, { kcal: n.kcal * f.intake_ratio, low: n.low * f.intake_ratio, high: n.high * f.intake_ratio,
-        protein: n.protein * f.intake_ratio, fat: n.fat * f.intake_ratio, carbs: n.carbs * f.intake_ratio });
+      sum = addNutrients(sum, scaleNutrients(n, f.intake_ratio));
       names.push(f.display_name);
     }
-    if (!names.length && m.result_json) {
+    const corrections: StoredFoodCorrection[] = JSON.parse(m.food_corrections_json);
+    let manualNutrition = false;
+    for (const correction of corrections) {
+      if (!correction.display_name) continue;
+      names.push(correction.display_name);
+      const estimate = correction.estimate?.nutrients;
+      if (!estimate || !validNutrients(estimate)) {
+        incomplete = true;
+        continue;
+      }
+      manualNutrition = true;
+      valid++;
+      sum = addNutrients(sum, scaleNutrients(estimate, correction.intake_ratio));
+    }
+    if (!names.length && !corrections.length && m.result_json) {
       try {
         const recognition = parseFoodRecognition(m.result_json);
         if (recognition.ok) names.push(...[...recognition.value.food_items, ...unestimatedFoods(recognition.value)].map((f) => f.display_name));
@@ -65,7 +81,7 @@ async function readDashboardMeals(tx: SqlExecutor, date: string, mealId: string 
     }
     return { id: m.id, capturedAt: m.captured_at_utc, tzOffset: m.local_tz_offset_min,
       mealType: m.meal_type, status: m.status, photoPath: m.photo_path, names,
-      nutrition: valid ? sum : null, incomplete,
+      nutrition: valid ? sum : null, manualNutrition, incomplete: incomplete || !valid,
       recognition: summarizeRecognition(m.result_json ? 'completed' : null, m.result_json),
       photoAvailable: m.photo_path !== null, captureSource: m.capture_source, jobState: m.job_state };
   });

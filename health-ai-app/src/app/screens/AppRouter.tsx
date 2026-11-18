@@ -48,6 +48,7 @@ interface AppRouterProps {
 export function AppRouter({ deps, today, recordsDate, nav, session, records: recordsData,
   detail, queue, photo, recipes, online, minSelectableDate, selectHomeDate, openMeal, onDataCleared }: AppRouterProps) {
   const account = useAccountEntry();
+  const managed = !!deps.recipeCatalog;
   const { route, dispatch, push, pop } = nav;
   const { data, home, refresh } = session;
   const { planning, homeRecordDates, dashboard, keyState, failedCount, meals, mealCount } = data;
@@ -64,7 +65,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
     push(target);
   };
   const homeScreen = <MoonlightHome homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''} recordDates={homeRecordDates}
-    onSelectDate={selectHomeDate} onOpenCalendar={() => setHomeCalendar(true)} state={dashboard} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
+    onSelectDate={selectHomeDate} onOpenCalendar={() => setHomeCalendar(true)} state={dashboard} managed={managed} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
     toUri={deps.files.toUri} planning={planning} onReload={() => { void refresh(deps); }} onOpenHealth={() => push({ name: 'health', onboarding: false })} onRecords={() => push({ name: 'records', date: homeDate })}
     onOpenMeal={openMeal} />;
   const healthPlanning = useMemo(() => createHealthPlanning(deps), [deps]);
@@ -79,16 +80,16 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
       screen = <HealthProfileScreen key={`health-${route.onboarding}`} planning={healthPlanning} onboarding={route.onboarding} initialStep={route.step}
         onReturnHome={() => dispatch({ type: 'reset', stack: [{ name: 'home' }] })}
         onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
-    case 'privacy': screen = <PrivacyScreen onBack={pop} />; break;
-    case 'settings': screen = <SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
-    case 'me': screen = <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
+    case 'privacy': screen = <PrivacyScreen managed={managed} onBack={pop} />; break;
+    case 'settings': screen = managed ? null : <SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
+    case 'me': screen = <MeScreen managed={managed} onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'aiKey':
-      if (deps.visionGateway) { screen = <WelcomeScreen onStart={() => account?.open()} onPrivacy={() => push({ name: 'privacy' })} />; break; }
+      if (managed) { screen = <WelcomeScreen onStart={() => account?.open()} onPrivacy={() => push({ name: 'privacy' })} />; break; }
       screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
         onChanged={() => { void refresh(deps); }} />; break;
     case 'records':
       screen = <RecordsScreen date={recordsDate ?? today ?? ''} today={today ?? ''} data={recordsData.date === recordsDate ? recordsData.data : null}
-        loading={!recordsData.date || recordsData.date !== recordsDate || recordsData.loading} error={recordsData.date === recordsDate && recordsData.error} recordDates={recordsData.dates} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
+        loading={!recordsData.date || recordsData.date !== recordsDate || recordsData.loading} error={recordsData.date === recordsDate && recordsData.error} recordDates={recordsData.dates} managed={managed} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
         toUri={deps.files.toUri} onBack={pop} onReload={() => { void refreshRecordsAll(); }} onOpenMeal={openMeal}
         onSelectDate={(d) => dispatch({ type: 'replaceTop', route: { name: 'records', date: d } })} onLibrary={() => { void pick('library', 'records', true); }}
         onDeleteMeals={async (ids) => {
@@ -110,11 +111,12 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         pendingUri={pending?.from === 'internal' ? pending.input.sourceUri : null} submitting={submitting} submitMsg={submitMsg}
         onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={cancelRun} onRefresh={() => { void refresh(deps); }}
         onBack={pop} onPick={() => { void pick('library', 'internal'); }} onSubmitTimes={(n) => { void save(n); }} />
-        : <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
+        : <MeScreen managed={managed} onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     // 列表和详情是同一个组件：进出详情时列表不卸载，菜品图才能在两者之间飞。
     case 'recipes':
-    case 'recipe': screen = <RecipeStack session={recipes} hasKey={!deps.visionGateway && keyState.hasKey !== false} recipeId={route.name === 'recipe' ? route.recipeId : null}
-      onOpenRecipe={(id) => push({ name: 'recipe', recipeId: id })} onBack={pop} onOpenKey={() => push({ name: 'aiKey' })} />; break;
+    case 'recipe': screen = <RecipeStack session={recipes} catalog={deps.recipeCatalog} online={online}
+      hasKey={managed ? !!account?.user && keyState.hasKey === true : keyState.hasKey !== false} recipeId={route.name === 'recipe' ? route.recipeId : null}
+      onOpenRecipe={(id) => push({ name: 'recipe', recipeId: id })} onBack={pop} onOpenKey={() => managed ? account?.open() : push({ name: 'aiKey' })} />; break;
     case 'home':
     default:
       screen = homeScreen;

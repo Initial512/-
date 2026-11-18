@@ -1,3 +1,4 @@
+import { namedNutritionReference, NUTRITION_REFERENCES } from './nutritionReferences.ts';
 import { beverageEvidence } from './beverageEvidence.ts';
 import type { FoodItemCandidate, FoodRecognition } from './foodRecognition.ts';
 import type { PortionEvidence } from './portionEvidence.ts';
@@ -28,12 +29,6 @@ function pieceWeights(kind: PortionEvidence['kind']): SizedRanges | undefined {
   }
 }
 
-// USDA FoodData Central SR Legacy, edible cooked portions per 100 g.
-export const NUTRITION_REFERENCES = {
-  plain_rice: { id: 'usda-fdc:169757', kcal: 130, protein_g: 2.69, fat_g: 0.28, carbs_g: 28.17 },
-  boiled_egg: { id: 'usda-fdc:173424', kcal: 155, protein_g: 12.58, fat_g: 10.61, carbs_g: 1.12 },
-};
-
 function referenceFor(food: FoodItemCandidate, portion: PortionEvidence): FoodItemCandidate['nutrition_reference'] {
   const preparation = food.preparation.trim();
   if (portion.kind === 'staple' && /^(白米饭|白米飯|白饭|白飯|米饭|米飯)$/.test(food.display_name)
@@ -51,7 +46,14 @@ function nutrientEstimate(food: FoodItemCandidate, portion: PortionEvidence, gra
       carbs_g: carbs_g * factor, nutrition_reference: reference, nutritionIssue: '' };
   }
   const { kcal, protein_g, fat_g, carbs_g } = food;
-  if (kcal === null || protein_g === null || fat_g === null || carbs_g === null) return null;
+  if (kcal === null || protein_g === null || fat_g === null || carbs_g === null) {
+    const fallback = namedNutritionReference(food.display_name);
+    if (!fallback || drink) return null;
+    const density = NUTRITION_REFERENCES[fallback];
+    const factor = grams / 100;
+    return { kcal: density.kcal * factor, protein_g: density.protein_g * factor, fat_g: density.fat_g * factor,
+      carbs_g: density.carbs_g * factor, nutrition_reference: fallback, nutritionIssue: '按常见食物营养参考估算' };
+  }
   const macroEnergy = 4 * (protein_g + carbs_g) + 9 * fat_g;
   const tolerance = Math.max(15, Math.max(kcal, macroEnergy) * 0.25);
   const inconsistent = Math.abs(kcal - macroEnergy) > tolerance;

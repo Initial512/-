@@ -147,7 +147,12 @@ def test_fail_closed(config):
 
 def test_openapi(client):
     schema = client.get("/openapi.json").json()
-    assert len(schema["paths"]) == 17
+    assert len(schema["paths"]) == 20
+    assert {
+        "/v1/recipes",
+        "/v1/recipes/{recipe_id}",
+        "/v1/recipes/{recipe_id}/cover/{revision}",
+    } <= schema["paths"].keys()
     assert schema["paths"]["/v1/ai/recognitions"]["post"]["security"]
 
 

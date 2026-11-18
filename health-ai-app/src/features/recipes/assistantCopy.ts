@@ -11,6 +11,11 @@ export interface AssistantNotice { text: string; action?: 'aiKey' }
 
 export function describeAskFailure(result: Exclude<RecipeAskResult, { kind: 'ok' }>): AssistantNotice {
   switch (result.kind) {
+    case 'sign_in': return { text: '请先登录轻食记，再使用 AI 推荐。' };
+    case 'service_unavailable': return { text: '食谱推荐服务暂时不可用，请稍后重试。' };
+    case 'quota': return { text: 'AI 推荐额度不足，请求没有提交。搜索和浏览食谱不受影响，请稍后再试。' };
+    case 'rate_limited': return { text: '发送太频繁，请求没有提交，请稍后再试。' };
+    case 'server_pending': return { text: '服务器暂时没有返回推荐结果。不会自动重发，需要的话请稍后重新发送。' };
     case 'no_key': return { text: RECIPE_NO_KEY_TEXT, action: 'aiKey' };
     case 'key_paused': return { text: 'DeepSeek Key 还没有验证或已暂停使用，请求没有发出。请到 AI 密钥页面处理后再试。', action: 'aiKey' };
     case 'offline': return { text: '当前没有网络，请求没有发出，也没有产生费用。联网后可以重新发送。' };

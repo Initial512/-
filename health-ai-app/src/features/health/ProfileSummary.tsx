@@ -5,8 +5,9 @@ import { bodyMetrics, DAILY_ACTIVITY_LABELS, EXERCISE_LABELS } from '../../domai
 import { PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { Card, colors } from '../../ui/qingshi/index.tsx';
+import type { ReactNode } from 'react';
 
-export function ProfileSummary({state,now,onEdit,onView,variant='moonlight'}: {state:PlanningState|null;now:number;onEdit:(step:number)=>void;onView?:()=>void;variant?:'moonlight'|'qingshi'}) {
+export function ProfileSummary({state,now,onEdit,onView,title='健康档案',footer,variant='moonlight'}: {state:PlanningState|null;now:number;onEdit:(step:number)=>void;onView?:()=>void;title?:string;footer?:ReactNode;variant?:'moonlight'|'qingshi'}) {
   const t=useTextStyles();const saved=state?.profile?.input;
   const age=saved?.age??null;
   const metrics=saved?bodyMetrics({...saved,age}):null;
@@ -20,7 +21,7 @@ export function ProfileSummary({state,now,onEdit,onView,variant='moonlight'}: {s
     const target=rows[6]; const facts=rows.slice(0,6);
     return <Card style={o.card}>
       <View style={o.header}>
-        <Text accessibilityRole="header" style={o.title}>健康档案</Text>
+        <Text accessibilityRole="header" style={o.title}>{title}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={onView ? '查看健康档案与目标' : '编辑档案'} onPress={onView ?? (() => onEdit(0))} hitSlop={6} style={({pressed}) => [o.action, {opacity: pressed ? 0.55 : 1}]}>
           <Text style={o.actionText}>{onView ? '查看' : state?.profile ? '编辑' : '开始建档'}</Text><Icon name="chevron" color={colors.action} size={16}/>
         </Pressable>
@@ -35,6 +36,7 @@ export function ProfileSummary({state,now,onEdit,onView,variant='moonlight'}: {s
           <Text style={o.cellLabel}>{label}</Text><Text numberOfLines={1} style={o.cellValue}>{value}</Text>
         </Pressable>)}
       </View>
+      {footer}
     </Card>;
   }
   // 与首页营养卡同一张白卡；卡内标题与 SectionHeader 同级（19/700），每行尾部浅色 › 表示可点。

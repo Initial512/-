@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     ai_creates_per_minute: int = Field(default=6, ge=1, le=100)
     content_key_file: str | None = None
     dispatch_marker_file: str | None = None
+    recipe_catalog_dir: str = "/run/recipes"
 
     @model_validator(mode="after")
     def safe(self):

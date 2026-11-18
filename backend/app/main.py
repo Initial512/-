@@ -18,6 +18,7 @@ from app.mail import MockMailer, FileTestMailbox
 from app.provider import BUNDLE, MockProvider
 from app.schemas import Recognition, Recipe, Status, Error
 from app.queue import Queue
+from app.recipes import recipe_routes
 
 logger = logging.getLogger("qingshi.audit")
 
@@ -33,6 +34,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         else {},
     )
     app = FastAPI(title="轻食记 M1 offline contract", version="0.1.0")
+    app.include_router(recipe_routes(cfg.recipe_catalog_dir))
     app.state.engine = engine
     provider = provider or MockProvider()
     bearer = HTTPBearer(auto_error=False)
@@ -118,7 +120,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
 
     @app.get("/health/live")
     def live():
-        return {"status": "ok", "provider": "mock"}
+        return {"status": "ok", "provider": cfg.provider}
 
     @app.get("/health/ready")
     def ready():
@@ -126,7 +128,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
             conn.execute(text("SELECT id FROM ai_requests LIMIT 0"))
             conn.execute(text("SELECT id FROM users LIMIT 0"))
             conn.execute(text("SELECT request_id FROM ai_attempts LIMIT 0"))
-        return {"status": "ready", "provider": "mock"}
+        return {"status": "ready", "provider": cfg.provider}
 
     def view(row):
         return {

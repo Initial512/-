@@ -68,10 +68,11 @@ class Queue:
             if request_id is not None and row is None:
                 return False
             if self.cfg.provider == "deepseek":
-                _, user = approval(self.cfg, self.now())
-                if row is not None and row.user_id != user:
+                grant = approval(self.cfg, self.now())
+                _, user, kind = grant
+                if row is not None and (row.user_id != user or row.kind != kind):
                     return False
-                if available(self.cfg, self.now(), consume=row is not None)[1] != user:
+                if available(self.cfg, self.now(), consume=row is not None) != grant:
                     return False
             return True
 
@@ -128,8 +129,8 @@ class Queue:
             price = db.get(ProviderPrice, control.price_version)
             real = self.cfg.provider == "deepseek"
             if real:
-                _, approved_user = available(self.cfg, self.now())
-                if kind != "recognition" or approved_user != user_id:
+                _, approved_user, approved_kind = available(self.cfg, self.now())
+                if kind != approved_kind or approved_user != user_id:
                     raise Fault(403, "real_vision_scope")
             if (
                 not price
@@ -253,6 +254,25 @@ class Queue:
         actual = self.cost(price, raw_usage) if mode == "settle" else None
         if mode == "settle" and actual is None:
             mode = "unknown"
+        # Keep verified metering with the ledger even while the billed amount
+        # is awaiting evidence. Provider extensions stay in the encrypted result.
+        safe_usage = (
+            {
+                k: v
+                for k, v in raw_usage.items()
+                if k
+                in {
+                    "prompt_tokens",
+                    "completion_tokens",
+                    "total_tokens",
+                    "prompt_cache_hit_tokens",
+                    "prompt_cache_miss_tokens",
+                }
+                and type(v) is int
+            }
+            if isinstance(raw_usage, dict)
+            else None
+        )
         if mode == "unknown":
             if reservation.state != "unknown":
                 for bid in (reservation.global_budget_id, reservation.user_budget_id):
@@ -262,6 +282,7 @@ class Queue:
                         bid,
                         "unknown",
                         reservation.amount,
+                        safe_usage,
                         attempt=attempt,
                     )
             reservation.state = "unknown"
@@ -274,21 +295,6 @@ class Queue:
             budget.reserved_amount -= reservation.amount
             if mode == "settle":
                 budget.spent_amount += actual
-                # Upstream usage extensions are untrusted and may echo content.
-                # Retain full usage only inside the encrypted raw-response cache.
-                safe_usage = {
-                    k: v
-                    for k, v in raw_usage.items()
-                    if k
-                    in {
-                        "prompt_tokens",
-                        "completion_tokens",
-                        "total_tokens",
-                        "prompt_cache_hit_tokens",
-                        "prompt_cache_miss_tokens",
-                    }
-                    and type(v) is int
-                }
                 self.event(db, reservation, bid, "settle", actual, safe_usage, attempt)
                 if actual < reservation.amount:
                     self.event(
@@ -340,7 +346,9 @@ class Queue:
         with Session(self.engine) as db, db.begin():
             self.control(db, enabled=True)
             real = self.cfg.provider == "deepseek"
-            approved_user = available(self.cfg, self.now())[1] if real else None
+            _, approved_user, approved_kind = (
+                available(self.cfg, self.now()) if real else (None, None, None)
+            )
             matching_reservations = select(AIReservation.request_id).where(
                 AIReservation.price_version == self.price_version()
             )
@@ -369,6 +377,7 @@ class Queue:
                     AIRequest.user_id.not_in(blocked_users),
                     AIRequest.id.in_(matching_reservations),
                     AIRequest.user_id == approved_user if real else True,
+                    AIRequest.kind == approved_kind if real else True,
                 )
                 .order_by(AIRequest.created_at, AIRequest.id)
                 .with_for_update(skip_locked=True)
@@ -442,8 +451,8 @@ class Queue:
             if price.version != self.price_version():
                 return None
             if self.cfg.provider == "deepseek":
-                _, user = available(self.cfg, self.now())
-                if row.user_id != user or row.kind != "recognition":
+                _, user, kind = available(self.cfg, self.now())
+                if row.user_id != user or row.kind != kind:
                     return None
             # A loose synthetic byte bound, NOT a real vision tokenizer.
             if price.synthetic and (

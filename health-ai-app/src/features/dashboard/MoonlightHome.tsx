@@ -24,8 +24,8 @@ const ink = colors.text;
 const muted = colors.muted;
 
 /** 首页只呈现现有饮食数据；没有目标或估算时环形轨道保持为空。 */
-export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMeal, toUri, planning, homeDate, today, recordDates = [], onSelectDate, onOpenCalendar, onReload, onOpenHealth }: {
-  state: DashboardState; hasKey: boolean | null; pauseReason: string | null;
+export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, onOpenMeal, toUri, planning, homeDate, today, recordDates = [], onSelectDate, onOpenCalendar, onReload, onOpenHealth }: {
+  state: DashboardState; hasKey: boolean | null; managed?: boolean; pauseReason: string | null;
   homeDate: string; today: string; onSelectDate: (date: string) => void; onOpenCalendar: () => void;
   /** 至少有一条未删除餐食的本地统计日，用于周条上色。 */
   recordDates?: readonly string[];
@@ -110,7 +110,7 @@ export function MoonlightHome({ state, hasKey, pauseReason, onRecords, onOpenMea
             </Pressable>
           </View>
           {data?.meals.length ? <ContentFade><Card style={s.list}>{data.meals.slice(0, 4).map((meal, index, shown) => {
-            const status = describeMealStatus({ status: meal.status, recognition: meal.recognition ?? NO_RECOGNITION, hasNutrition: !!meal.nutrition, photoAvailable: meal.photoAvailable ?? !!meal.photoPath, hasKey, keyPaused: !!pauseReason, jobState: meal.jobState });
+            const status = describeMealStatus({ status: meal.status, recognition: meal.recognition ?? NO_RECOGNITION, hasNutrition: !!meal.nutrition, manualNutrition: meal.manualNutrition, photoAvailable: meal.photoAvailable ?? !!meal.photoPath, hasKey, managed, keyPaused: !!pauseReason, jobState: meal.jobState });
             const time = formatClock(meal.capturedAt, meal.tzOffset);
             const note = meal.nutrition && status.kind === 'estimated' ? time : `${time} · ${status.line}`;
             return <Pressable key={meal.id} accessibilityRole="button" onPress={() => onOpenMeal(meal.id)} accessibilityLabel={`查看${index === 0 ? '最近一餐' : '餐食'}，${time}，${status.line}`}

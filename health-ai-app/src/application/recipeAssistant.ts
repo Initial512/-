@@ -19,6 +19,8 @@ import type { AppDeps } from './deps.ts';
 import { isQueueRunActive } from './jobRunner.ts';
 import { withKeyGate } from './keyGate.ts';
 import { isDefinitiveRejection } from './keySetup.ts';
+import { AccountError } from './accounts/api.ts';
+import { classifyGatewayRejection } from './accounts/visionGateway.ts';
 
 /** v2：面板内不再常驻发送说明，发送内容与费用只在隐私页说明。 */
 export const RECIPE_NOTICE_VERSION = 'recipe-send-v2';
@@ -27,11 +29,79 @@ export const RECIPE_TIMEOUT_MS = 30_000;
 
 export type RecipeAskResult =
   | { kind: 'ok'; answer: RecipeAnswer }
-  | { kind: 'no_key' | 'key_paused' | 'offline' | 'busy' | 'recognition_busy' | 'unavailable' }
+  | { kind: 'no_key' | 'key_paused' | 'offline' | 'busy' | 'recognition_busy' | 'unavailable' | 'sign_in' | 'service_unavailable' }
+  /** 香港服务端：quota 额度不足、rate_limited 提交过频（均未建任务）；server_pending 可能已排队，只能稍后重新发送。 */
+  | { kind: 'quota' | 'rate_limited' | 'server_pending' }
   /** delivery：not_sent 确定没发出；uncertain 可能已送达；sent 服务端已响应。 */
   | { kind: 'failed'; errorClass: ErrorClass; delivery: 'not_sent' | 'uncertain' | 'sent'; keyPaused: boolean };
 
 let inFlight = false;
+
+async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], question: string, signal?: AbortSignal): Promise<RecipeAskResult> {
+  const gateway = deps.visionGateway;
+  const library = deps.recipeCatalog;
+  const identity = gateway?.identity();
+  if (!gateway?.recommend || !identity || !library) return { kind: 'sign_in' };
+  if (!(await deps.isOnline())) return { kind: 'offline' };
+  const { value: { catalog_version: version } } = await library.list().catch(() => ({ value: { catalog_version: '' } }));
+  if (!version || signal?.aborted || gateway.identity() !== identity) return { kind: 'service_unavailable' };
+  return withLocalActivity(async () => {
+    if (signal?.aborted || gateway.identity() !== identity) return { kind: 'sign_in' };
+    const id = deps.newId();
+    await recordRecipeAuthorization(deps.db, {
+      id, now: deps.now(), noticeVersion: RECIPE_NOTICE_VERSION, promptVersion: RECIPE_PROMPT_VERSION,
+      keyInstanceId: identity, turn: history.length + 1, inputChars: question.length,
+    });
+    let mayBeQueued = false;
+    try {
+      let state = await gateway.recommend!(id, question, history.slice(-MAX_HISTORY_EXCHANGES), version).then(value => {
+        mayBeQueued = true;
+        return value;
+      }).catch(error => {
+        // A lost POST reply may already have queued work. Recover solely by polling its id.
+        if (error instanceof AccountError && error.status === 0) {
+          mayBeQueued = true;
+          return gateway.lookup(id);
+        }
+        throw error;
+      });
+      const deadline = Date.now() + RECIPE_TIMEOUT_MS;
+      while (['accepted', 'queued', 'dispatching'].includes(state.state) && Date.now() < deadline
+        && !signal?.aborted && gateway.identity() === identity) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        if (signal?.aborted || gateway.identity() !== identity) break;
+        state = await gateway.lookup(id);
+      }
+      if (state.state !== 'succeeded' || !state.result || signal?.aborted || gateway.identity() !== identity) {
+        const failed = state.state === 'failed' || state.state === 'cancelled';
+        await finishRecipeRequest(deps.db, id, deps.now(), failed ? 'failed' : 'delivery_uncertain', { errorClass: 'unknown' });
+        return failed ? { kind: 'service_unavailable' } : { kind: 'server_pending' };
+      }
+      const content = state.result.content;
+      let raw: { recommendations?: unknown[] } | null = null;
+      try { raw = JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { /* parsed again by the shared validator */ }
+      const ids = Array.isArray(raw?.recommendations) ? raw.recommendations.slice(0, 12).flatMap(item => {
+        const id = (item as { id?: unknown } | null)?.id;
+        return typeof id === 'string' ? [id] : [];
+      }) : [];
+      await Promise.allSettled([...new Set(ids)].map(id => library.detail(id)));
+      if (signal?.aborted || gateway.identity() !== identity) {
+        await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded');
+        return { kind: 'service_unavailable' };
+      }
+      const answer = parseRecommendation(content, [question], library.peek);
+      await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', {
+        errorClass: answer ? null : 'response_parse', totalTokens: state.result.usage?.totalTokens ?? null,
+      });
+      return answer ? { kind: 'ok', answer } : { kind: 'failed', errorClass: 'response_parse', delivery: 'sent', keyPaused: false };
+    } catch (error) {
+      const rejection = mayBeQueued ? null : classifyGatewayRejection(error);
+      await finishRecipeRequest(deps.db, id, deps.now(), rejection ? 'not_sent' : 'delivery_uncertain', { errorClass: 'unknown' }).catch(() => undefined);
+      if (!rejection) return { kind: 'server_pending' };
+      return { kind: rejection === 'sign_in' || rejection === 'quota' || rejection === 'rate_limited' ? rejection : 'service_unavailable' };
+    }
+  });
+}
 
 export async function askRecipeAssistant(deps: AppDeps, history: readonly RecipeExchange[], input: string, signal?: AbortSignal): Promise<RecipeAskResult> {
   const question = input.trim().slice(0, MAX_QUESTION_CHARS);
@@ -44,6 +114,7 @@ export async function askRecipeAssistant(deps: AppDeps, history: readonly Recipe
   let requestId: string | null = null;
   try {
     if (isMaintenanceActive()) return { kind: 'unavailable' };
+    if (deps.recipeCatalog) return await askGateway(deps, history, question, signal);
     const apiKey = await deps.keys.load();
     if (!apiKey) return { kind: 'no_key' };
     if (await getKeyPauseReason(deps.db)) return { kind: 'key_paused' };

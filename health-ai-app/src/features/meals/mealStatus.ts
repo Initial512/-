@@ -21,9 +21,11 @@ export interface MealStatusInput {
   recognition: RecognitionSummary;
   /** 有可靠营养快照（已经过 aggregateDashboard 的校验） */
   hasNutrition: boolean;
+  manualNutrition?: boolean;
   photoAvailable: boolean;
   hasKey: boolean | null;
   keyPaused: boolean;
+  managed?: boolean;
   /** 最新 AI 任务状态；餐食有旧快照时它可能与 meals.status 不同。 */
   jobState?: string | null;
 }
@@ -52,9 +54,15 @@ export function describeMealStatus(i: MealStatusInput): MealStatusView {
   const view = (kind: MealStatusKind, ai: string, headline: string | null, detail: string, line: string, counted = false): MealStatusView =>
     ({ kind, photo, ai, headline, detail, line, counted });
 
+  if (i.hasNutrition && i.manualNutrition && i.status !== 'completed' && i.status !== 'cancelled') {
+    return view('estimated', '手动记录', null, '已估算摄入', '已估算', true);
+  }
   if (WAITING.has(i.status) && i.hasKey === null) return view('queued', 'AI 状态暂不可用', '等待识别', `照片已保存 · ${NOT_COUNTED}`, '照片已保存 · AI 状态暂不可用');
-  if (WAITING.has(i.status) && !i.hasKey) return view('no_key', 'AI 未设置', '等待设置 AI Key', `等待设置 AI Key · ${NOT_COUNTED}`, '照片已保存 · 等待设置 AI Key');
-  if (WAITING.has(i.status) && i.keyPaused) return view('paused', '识别已暂停', '识别已暂停', `请在「AI 与 Key」检查 · ${NOT_COUNTED}`, '照片已保存 · 识别已暂停');
+  if (WAITING.has(i.status) && !i.hasKey) return i.managed
+    ? view('no_key', '等待登录', '登录后可识别', `登录后可识别 · ${NOT_COUNTED}`, '照片已保存 · 等待登录')
+    : view('no_key', 'AI 未设置', '等待设置 AI Key', `等待设置 AI Key · ${NOT_COUNTED}`, '照片已保存 · 等待设置 AI Key');
+  if (WAITING.has(i.status) && i.keyPaused) return view('paused', '识别已暂停', '识别已暂停',
+    i.managed ? `请稍后重试 · ${NOT_COUNTED}` : `请在「AI 与 Key」检查 · ${NOT_COUNTED}`, '照片已保存 · 识别已暂停');
   switch (i.status) {
     case 'local_saved':
     case 'queued': return view('queued', '等待识别', '等待识别', `照片已保存 · ${NOT_COUNTED}`, '照片已保存 · 等待识别');

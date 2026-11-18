@@ -23,7 +23,8 @@ export async function prepareStartupState(deps: AppDeps): Promise<StartupState> 
   const [planState, count, key] = await Promise.all([
     loadPlanningState(deps.db, deps.now()).catch(() => null),
     countMeals(deps.db),
-    deps.keys.status(),
+    // 香港服务构建不读取个人 DeepSeek Key：识别资格只看账号会话。
+    deps.visionGateway ? Promise.resolve({ hasKey: false }) : deps.keys.status(),
   ]);
   return { planningReadable: !!planState, hasProfile: !!planState?.profile, onboardingSeen: !!planState?.onboardingSeen, mealCount: count, hasKey: key.hasKey };
 }

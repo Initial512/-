@@ -3,6 +3,9 @@ import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 import type { FileOps } from '../infrastructure/photos/photoStore.ts';
 import type { ApiKeyStore } from '../infrastructure/secrets/apiKeyStore.ts';
 import type { VisionGateway } from './accounts/visionGateway.ts';
+import type { RemoteRecipeCatalog } from '../infrastructure/recipes/remoteCatalog.ts';
+/** 界面层只经应用层取用远程食谱库的类型，不直接依赖 infrastructure。 */
+export type { CatalogResult, CatalogRow, RemoteRecipeCatalog } from '../infrastructure/recipes/remoteCatalog.ts';
 
 export interface PreparedImageLike {
   base64: string;
@@ -19,6 +22,7 @@ export interface AppDeps {
   files: FileOps;
   keys: ApiKeyStore;
   visionGateway?: VisionGateway;
+  recipeCatalog?: RemoteRecipeCatalog;
   newId: () => string;
   now: () => number;
   tzOffsetMin: () => number;

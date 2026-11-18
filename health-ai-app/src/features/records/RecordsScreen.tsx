@@ -25,8 +25,8 @@ import { ContentFade, ImageShimmer, MealListSkeleton, SegmentedControl } from '.
  */
 const IN_FLIGHT = new Set(['queued', 'processing', 'retry_wait']);
 
-export function RecordsScreen({ date, today, data, loading, error, recordDates, hasKey, keyPaused, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload, onDeleteMeals }: {
-  date: string; today: string; data: DashboardData | null; loading: boolean; error: boolean; recordDates: string[]; hasKey: boolean | null; keyPaused: boolean;
+export function RecordsScreen({ date, today, data, loading, error, recordDates, hasKey, keyPaused, managed, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload, onDeleteMeals }: {
+  date: string; today: string; data: DashboardData | null; loading: boolean; error: boolean; recordDates: string[]; hasKey: boolean | null; keyPaused: boolean; managed?: boolean;
   toUri: (path: string) => string; onSelectDate: (date: string) => void; onOpenMeal: (id: string) => void; onLibrary: () => void; onBack: () => void; onReload: () => void;
   /** 逐条删除选中的记录，返回没删掉的记录 id。 */
   onDeleteMeals?: (ids: string[]) => Promise<string[]>;
@@ -47,7 +47,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
   if (selectionDate !== date) { setSelectionDate(date); setSelection(null); setConfirmDelete(false); setDeleteError(null); }
   useOptionalBackInterceptor(selection !== null, () => { exitSelection(); return true; });
   const initialLoading = loading && !data;
-  const rows = useMemo(() => buildRecordRows(data?.meals ?? [], { hasKey, keyPaused }), [data, hasKey, keyPaused]);
+  const rows = useMemo(() => buildRecordRows(data?.meals ?? [], { hasKey, keyPaused, managed }), [data, hasKey, keyPaused, managed]);
   // 只统计仍在列表里的记录；删掉的记录刷新后自然从选择里消失。
   const selectedIds = selection ? rows.filter(r => selection.has(r.id)).map(r => r.id) : [];
   const toggle = (id: string) => setSelection(prev => { const next = new Set(prev ?? []); if (next.has(id)) next.delete(id); else next.add(id); return next; });

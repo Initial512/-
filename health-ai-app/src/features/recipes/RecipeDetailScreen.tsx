@@ -5,13 +5,15 @@ import { categoryLabel, recipeById } from '../../domain/recipes/catalog.ts';
 import { structureRecipe, type IngredientEntry, type StepEntry } from '../../domain/recipes/structure.ts';
 import type { TutorialBlock, TutorialSpan } from '../../domain/recipes/tutorial.ts';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { EmptyState, PageScaffold } from '../../ui/moonlight/Page.tsx';
+import { EmptyState, PageScaffold, PillButton } from '../../ui/moonlight/Page.tsx';
 import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { useOptionalBackInterceptor } from '../../ui/navigation/BackContext.tsx';
 import { colors, radius, shadow } from '../../ui/qingshi/index.tsx';
 import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
 import { RECIPE_COVERS } from './recipeCovers.generated.ts';
+import type { RemoteRecipeCatalog } from '../../application/deps.ts';
+import { useRecipeResource } from './useRecipeResource.ts';
 
 const SIDE = 20;
 const SPAN_STYLE: Record<NonNullable<TutorialSpan['style']>, TextStyle> = {
@@ -105,13 +107,17 @@ export interface DishOrigin { x: number; y: number; size: number }
  * 退出时反过来，菜品图缩回卡片。没有 origin（从 AI 推荐打开）或者菜品图已经滚出屏幕时，整页淡入淡出。
  * 等菜品图加载好才开始（最多等 120ms），开始时通过 onDishTaken 告诉列表把卡片上的那张图让出来。
  */
-export function RecipeDetailScreen({ recipeId, onBack, origin, onDishTaken }: {
+export function RecipeDetailScreen({ recipeId, catalog, online = null, onBack, origin, onDishTaken }: {
   recipeId: string; onBack: () => void; origin?: DishOrigin; onDishTaken?: (taken: boolean) => void;
+  catalog?: RemoteRecipeCatalog; online?: boolean | null;
 }) {
   const inset = useSafeAreaInsets();
   const { reduceMotion } = useMoonlight();
   const { width } = useWindowDimensions();
-  const recipe = recipeById(recipeId);
+  const load = useCallback((force: boolean) => catalog!.detail(recipeId, force), [catalog, recipeId]);
+  const resource = useRecipeResource(catalog ? load : null, online);
+  const remote = resource.value ?? catalog?.peek(recipeId);
+  const recipe = catalog ? remote : recipeById(recipeId);
   const view = useMemo(() => (recipe ? structureRecipe(recipe.tutorial, recipe.name) : null), [recipe]);
   const [scrollY] = useState(() => new Animated.Value(0));
   const [t] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
@@ -132,9 +138,14 @@ export function RecipeDetailScreen({ recipeId, onBack, origin, onDishTaken }: {
     if (reduceMotion) return;
     Animated.timing(t, { toValue: 1, duration: origin ? 440 : 280, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: true }).start();
   }, [origin, reduceMotion, t]);
-  useEffect(() => { const timer = setTimeout(start, 120); return () => clearTimeout(timer); }, [start]);
+  useEffect(() => {
+    if (!recipe) return;
+    const timer = setTimeout(start, 120);
+    return () => clearTimeout(timer);
+  }, [start, recipe]);
 
   const close = useCallback(() => {
+    if (!recipe) { onBack(); return; }
     if (phase.current === 'closing') return;
     phase.current = 'closing';
     if (reduceMotion) { onBack(); return; }
@@ -142,10 +153,14 @@ export function RecipeDetailScreen({ recipeId, onBack, origin, onDishTaken }: {
     const fly = !!origin && offset.current < cover * 0.6;
     if (fly) scrolled.setValue(offset.current); else { setFlight(false); taken.current?.(false); }
     Animated.timing(t, { toValue: 0, duration: fly ? 320 : 220, easing: Easing.bezier(0.4, 0, 0.2, 1), useNativeDriver: true }).start(() => onBack());
-  }, [cover, onBack, origin, reduceMotion, scrolled, t]);
+  }, [cover, onBack, origin, recipe, reduceMotion, scrolled, t]);
   useOptionalBackInterceptor(true, close);
 
-  if (!recipe || !view) return <PageScaffold title="食谱" onBack={onBack}><EmptyState icon="recipe" title="没有找到这份食谱" body="它可能已在新版本中调整，请返回食谱列表重新选择。" /></PageScaffold>;
+  if (!recipe || !view) return <PageScaffold title="食谱" onBack={onBack}>
+    <EmptyState icon="recipe" title={resource.loading ? '正在读取做法…' : catalog ? '暂时无法读取这份食谱' : '没有找到这份食谱'}
+      body={resource.loading ? '请稍候。' : catalog ? '请联网后重试。' : '请返回食谱列表重新选择。'} />
+    {catalog && !resource.loading ? <PillButton label="重试" onPress={resource.retry} /> : null}
+  </PageScaffold>;
   const heroTop = inset.top + 52;
   const heroBottom = heroTop + cover;
   // 滚过首屏后淡入顶栏（底色 + 菜名），返回钮不再直接压在正文上。
@@ -166,11 +181,13 @@ export function RecipeDetailScreen({ recipeId, onBack, origin, onDishTaken }: {
       onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}>
       <View style={[s.hero, { paddingTop: heroTop }]}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: backdrop }]}><BackgroundWash /></Animated.View>
-        <Animated.Image source={RECIPE_COVERS[recipe.id]} onLoad={start} style={[{ width: cover, height: cover }, dish]} accessibilityLabel={`${recipe.name}的成品图`} />
+        <Animated.Image source={catalog && remote ? { uri: catalog.cover(remote) } : RECIPE_COVERS[recipe.id]} onLoad={start}
+          style={[{ width: cover, height: cover }, dish]} accessibilityLabel={`${recipe.name}的成品图`} />
       </View>
       <Animated.View style={[s.content, content]}>
         <View style={s.titleBlock}>
           <Text accessibilityRole="header" style={s.title}>{recipe.name}</Text>
+          {resource.cached ? <Text style={s.body}>正在显示已保存的做法</Text> : null}
           <View style={s.metaRow}>
             <View style={s.chip}><Text style={s.chipText}>{categoryLabel(recipe.category)}</Text></View>
             {recipe.difficulty ? <DifficultyDots stars={recipe.difficulty} /> : null}

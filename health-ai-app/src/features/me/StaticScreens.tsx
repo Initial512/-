@@ -1,4 +1,5 @@
 import { useAccountEntry } from '../../application/accounts/context.tsx';
+import { useState } from 'react';
 import { OnboardingButton } from '../health/OnboardingUI.tsx';
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../application/healthPlanning.ts';
@@ -10,7 +11,7 @@ import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { APP_VERSION } from '../../config/appMetadata.ts';
 import type { MeRow } from '../../config/featureFlags.ts';
 import { privacySendLine } from '../meals/consentCopy.ts';
-import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
+import { ConfirmDialog, PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 
 /** W1 欢迎·隐私（W1-13）：只在第一次打开时出现，不放 Key 输入；返回键退出 App（它是根页）。 */
 export function WelcomeScreen({ onStart, onPrivacy }: { onStart: () => void; onPrivacy: () => void }) {
@@ -55,7 +56,7 @@ const welcome = StyleSheet.create({
 });
 
 /** M5 隐私说明（W1-13）：只写现在真有的数据；日报的发送说明等日报上线再加。 */
-export function PrivacyScreen({ onBack }: { onBack: () => void }) {
+export function PrivacyScreen({ onBack, managed = false }: { onBack: () => void; managed?: boolean }) {
   const account = useAccountEntry();
   const t = useTextStyles();
   const block = (title: string, lines: string[]) => <View style={{ gap: 6 }}>
@@ -63,9 +64,9 @@ export function PrivacyScreen({ onBack }: { onBack: () => void }) {
     {lines.map((l) => <Text key={l} style={t.body}>{l}</Text>)}
   </View>;
   return <PageScaffold title="隐私说明" onBack={onBack}>
-    {block('本机数据', ['健康档案、餐食记录和照片保存在这台手机。没有备份时，卸载或清除应用数据会丢失记录。', account ? '账号开发测试只发送必要认证信息，本机健康记录不上传。' : 'App 没有账号，也没有自有服务器。'])}
-    {block('发送与费用', ['主动选图、拍照或启动识别会将当前照片和必要提示直接发送给 DeepSeek，不经过 App 服务器。', '测试 Key 会发送一张内置测试图，不会发送你的餐食照片；测试可能产生费用，由你的 DeepSeek 账户承担。', privacySendLine(), '测试 Key 不会启动旧任务。', '在食谱页使用 AI 推荐时，每次点「发送」会把你输入的文字、本次对话和食谱库的名称、类别、原料文字发送给 DeepSeek，可能产生费用；不发送图片、健康档案和饮食记录，失败不会自动重试。'])}
-    {block('Key', ['Key 保存在系统安全存储中，不进入数据库、日志或备份。', '删除 Key 后不会开始新的识别；已有餐食记录和排队照片仍保存在本机。'])}
+    {block('本机数据', ['健康档案、餐食记录和照片保存在这台手机。没有备份时，卸载或清除应用数据会丢失记录。', account ? '轻食记账号验证使用必要的认证信息。' : 'App 没有账号，也没有自有服务器。'])}
+    {block('发送与费用', managed ? ['开启识别时，当前照片和必要说明发往香港轻食记服务。使用 AI 食谱推荐时，只发送你提交的问题和本次对话。', '识别和推荐使用服务端额度，失败后不会自动重新提交。'] : ['主动选图、拍照或启动识别会将当前照片和必要提示直接发送给 DeepSeek，不经过 App 服务器。', '测试 Key 使用内置测试图，费用由你的 DeepSeek 账户承担。', privacySendLine(), '测试 Key 不会启动旧任务。', '食谱 AI 推荐会发送输入文字、本次对话和食谱参考信息，失败不会自动重试。'])}
+    {!managed ? block('Key', ['Key 保存在系统安全存储中，不进入数据库、日志或备份。', '删除 Key 后不会开始新的识别；已有餐食记录和排队照片仍保存在本机。']) : null}
     {block('记录与估算', ['删除餐食会一并删除照片、识别结果和食物明细，且无法撤销。已经发出的请求无法收回，仍可能继续处理或产生费用。', '识别结果是照片估算，不是实测或医学诊断。'])}
     {block('健康目标计算依据与免责声明', [
       '新建或重新计算目标时，App 根据档案中的年龄、身高、体重、公式生理参数、活动水平和目标，在本机使用 Mifflin–St Jeor 公式估算静息能量，再乘以活动系数估算维持热量。减脂或增重目标按现有 BMI 与热量规则调整。',
@@ -77,20 +78,26 @@ export function PrivacyScreen({ onBack }: { onBack: () => void }) {
 }
 
 /** M1 我的：档案卡、设置入口与版本信息。 */
-export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettings }: { planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onOpen: (row: MeRow) => void; onSettings: () => void }) {
+export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettings, managed = false }: { planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onOpen: (row: MeRow) => void; onSettings: () => void; managed?: boolean }) {
   const account = useAccountEntry();
   const inset = useSafeAreaInsets();
+  const [confirm, setConfirm] = useState(false);
   return <View style={{flex: 1, backgroundColor: colors.background, paddingTop: inset.top}}>
     <BackgroundWash />
     <View style={s.meHeader}>
       <Text accessibilityRole="header" style={s.meTitle}>我的</Text>
     </View>
-    <ScrollView contentContainerStyle={[s.meContent, {paddingBottom: inset.bottom + 32}]}>
+    <ScrollView contentContainerStyle={[s.meContent, managed && s.managedContent, {paddingBottom: inset.bottom + 32}]}>
       <FadeIn>
-        <ProfileSummary variant="qingshi" state={planning} now={now} onView={() => onOpen('health')} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
+        <ProfileSummary variant="qingshi" state={planning} now={now} title={managed ? '我的信息' : undefined} onView={() => onOpen('health')}
+          onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')}
+          footer={managed && account ? <Pressable accessibilityRole="button" accessibilityLabel={account.user ? '账号管理' : '登录轻食记'} onPress={account.open}
+            style={s.accountRow}>
+            <Text style={s.settingLabel}>{account.user?.email ?? '登录轻食记'}</Text><Icon name="chevron" color={colors.muted} size={16} />
+          </Pressable> : null} />
       </FadeIn>
-      {account ? <Card><PillButton label={account.user ? `账号：${account.user.email ?? "本机账号"}` : "登录 / 创建账号（开发测试）"} onPress={account.open} /></Card> : null}
-      <Card style={s.settingCard}>
+      {!managed && account ? <Card><PillButton label={account.user ? `账号：${account.user.email ?? "本机账号"}` : "登录 / 创建账号（开发测试）"} onPress={account.open} /></Card> : null}
+      {managed ? account?.user && account.logout ? <View style={s.footer}><PillButton label="退出登录" onPress={() => setConfirm(true)} /></View> : null : <><Card style={s.settingCard}>
         <Pressable accessibilityRole="button" accessibilityLabel="设置" onPress={onSettings}
           style={({pressed}) => [s.settingRow, {opacity: pressed ? 0.55 : 1}]}>
           <View style={s.settingIcon}><Icon name="settings" color={colors.text} size={20} /></View>
@@ -98,8 +105,10 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
           <Icon name="chevron" color={colors.disabled} size={16} />
         </Pressable>
       </Card>
-      <Text style={s.version}>轻食记 {APP_VERSION}</Text>
+      <Text style={s.version}>轻食记 {APP_VERSION}</Text></>}
     </ScrollView>
+    <ConfirmDialog visible={confirm} title="退出登录？" paragraphs={['本机记录会保留。重新登录后可继续查看。']} confirmLabel="退出登录" cancelLabel="取消"
+      onCancel={() => setConfirm(false)} onConfirm={() => { setConfirm(false); void account?.logout?.().catch(() => undefined); }} />
   </View>;
 }
 
@@ -107,6 +116,9 @@ const s = StyleSheet.create({
   meHeader: { paddingTop: 8, paddingBottom: 4, minHeight: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
   meTitle: rootTitleStyle,
   meContent: { paddingHorizontal: 20, paddingTop: 8, gap: 12, width: '100%', maxWidth: 600, alignSelf: 'center' },
+  managedContent: { flexGrow: 1 },
+  footer: { marginTop: 'auto', paddingTop: 24 },
+  accountRow: { minHeight: 52, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border, gap: 12, flexDirection: 'row', alignItems: 'center' },
   // 入口行：卡片上下只留 4，行自己 56 高；图标放进 36 的淡色圆里，和档案卡的浅底一个调子。
   settingCard: { paddingVertical: 4, paddingHorizontal: 16 },
   settingIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceRaised, justifyContent: 'center', alignItems: 'center' },

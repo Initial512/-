@@ -31,10 +31,11 @@ import {
   releaseReservedRequest,
   startReservedMealRequest,
   setKeyPauseReason,
+  clearGatewayOperation,
   type ClaimedJob,
 } from '../infrastructure/persistence/mealRepository.ts';
 import { AccountError } from './accounts/api.ts';
-import type { VisionStatus } from './accounts/visionGateway.ts';
+import { classifyGatewayRejection, type GatewayRejection, type VisionStatus } from './accounts/visionGateway.ts';
 import type { AppDeps } from './deps.ts';
 import { withKeyGate } from './keyGate.ts';
 import { acceptPendingAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
@@ -288,6 +289,22 @@ async function fail(
   return { kind: 'failed', errorClass, pauseKey: decision.pauseKey };
 }
 
+/** 服务器明确拒绝、没有建立任务时：不自动重试，不计次数；清掉本机操作标记，用户稍后可用同一任务重试。 */
+const GATEWAY_REJECTION: Record<GatewayRejection, [ErrorClass, string]> = {
+  sign_in: ['auth', '登录已失效，请重新登录后再识别，本次未提交'],
+  quota: ['insufficient_balance', '识别额度不足，本次未提交，请稍后再试'],
+  rate_limited: ['rate_limited', '提交太频繁，本次未提交，请稍后再试'],
+  service_unavailable: ['server', 'AI 识别服务暂不可用，本次未提交，请稍后重试'],
+  rejected: ['bad_request', '服务器未接受这次识别，本次未提交'],
+};
+async function failGatewayRejection(deps: AppDeps, job: Pick<ClaimedJob, 'jobId' | 'attempts'>, rejection: GatewayRejection, httpStatus: number): Promise<void> {
+  const [errorClass, message] = GATEWAY_REJECTION[rejection];
+  await failJob(deps.db, { jobId: job.jobId, now: deps.now(), errorClass, message, httpStatus, latencyMs: null, rawContentExcerpt: null,
+    decision: { state: 'failed_final', attempts: Math.max(0, job.attempts - 1), nextAttemptAt: null, pauseKey: false } });
+  await clearGatewayOperation(deps.db, job.jobId);
+  logger.warn('job.gateway_rejected', { jobId: job.jobId, errorClass, httpStatus });
+}
+
 async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instance: string, opts: RunOptions, configurationCheck: () => Promise<boolean>, singleRequest: boolean, keyMatches: () => Promise<boolean>, delivery: { sent: boolean }): Promise<JobOutcome> {
   if (!(await deps.files.exists(job.relativePath))) {
     await markPhotoMissing(deps.db, job.photoId);
@@ -515,8 +532,9 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
           current = await gateway.submit(job.jobId, image.base64, sha256, claimed.userDescription,
             claimed.isAppend ? 'append' : claimed.userDescription ? 'correction' : 'initial');
         } catch (error) {
-          if (error instanceof AccountError && [400, 401, 403, 409, 413, 422, 429].includes(error.status)) {
-            await fail(deps, job, 'bad_request', '服务器未接受任务，请检查账号或识别额度', { httpStatus: error.status }, true);
+          const rejection = classifyGatewayRejection(error);
+          if (rejection && error instanceof AccountError) {
+            await failGatewayRejection(deps, job, rejection, error.status);
             notifyRecordsChanged(opts, job.mealId);
             return { ...summary, processed: 1, failed: 1 };
           }
@@ -532,6 +550,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
   }
 
   const deadline = Date.now() + Math.min(opts.timeoutMs ?? 60_000, 60_000);
+  let lookupSignIn = false;
   while (!opts.signal?.aborted && gateway.identity() === identity && Date.now() < deadline) {
     try {
       current ??= await gateway.lookup(job.jobId);
@@ -543,7 +562,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
         return { ...summary, processed: 1, failed: 1 };
       }
       // A fresh 404 can race a POST whose response was lost. All retries here are reads.
-      if (!(error instanceof AccountError) || error.status !== 404) break;
+      if (!(error instanceof AccountError) || error.status !== 404) { lookupSignIn = classifyGatewayRejection(error) === 'sign_in'; break; }
     }
     if (opts.signal?.aborted || gateway.identity() !== identity) break;
     if (current?.state === 'succeeded' && current.result) {
@@ -561,7 +580,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
     current = undefined;
   }
   if (gateway.identity() === identity) {
-    await noteGatewayPending(deps.db, job.jobId, '等待服务器结果，恢复联网后继续查询');
+    await noteGatewayPending(deps.db, job.jobId, lookupSignIn ? '登录已失效，重新登录后继续查询结果，不会重复提交' : '等待服务器结果，恢复联网后继续查询');
     notifyRecordsChanged(opts, job.mealId);
   }
   return { ...summary, stopReason: opts.signal?.aborted ? 'cancelled' : 'network_error' };

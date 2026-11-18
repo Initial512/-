@@ -1,5 +1,6 @@
 import { AccountError } from './api.ts';
 import type { DeepSeekSuccess } from '../../infrastructure/deepseek/client.ts';
+import type { RecipeExchange } from '../../domain/recipes/recommendation.ts';
 
 type State = 'accepted' | 'queued' | 'dispatching' | 'succeeded' | 'failed' | 'cancelled' | 'delivery_uncertain';
 export type VisionStatus = { state: State; result?: DeepSeekSuccess };
@@ -8,6 +9,7 @@ export interface VisionGateway {
   hashJpeg(base64: string): Promise<string>;
   submit(operation: string, base64: string, sha256: string, description: string | null, intent: 'initial' | 'append' | 'correction'): Promise<VisionStatus>;
   lookup(operation: string): Promise<VisionStatus>;
+  recommend?(operation: string, question: string, history: readonly RecipeExchange[], catalogVersion: string): Promise<VisionStatus>;
 }
 
 function status(value: unknown): VisionStatus {
@@ -39,5 +41,27 @@ export function createVisionGateway(identity: VisionGateway['identity'], hashJpe
       }, 'POST'));
     },
     async lookup(operation) { return status(await request('/v1/ai/operations/' + operation, undefined, 'GET')); },
+    async recommend(operation, question, history, catalogVersion) {
+      return status(await request('/v1/ai/recipe-recommendations', {
+        operation_id: operation, consent_version: 'recipe-send-v2', catalog_version: catalogVersion, question, history,
+      }, 'POST'));
+    },
   };
+}
+
+/**
+ * 香港服务器明确拒绝了提交（任务没有建立、没有调用模型）时的分类；返回 null 表示结果不确定，
+ * 只能用同一操作标识查询，不能重新提交。503 只认服务端在建任务前给出的已知代码，
+ * 代理层或未知原因的 5xx 一律按不确定处理。
+ */
+export type GatewayRejection = 'sign_in' | 'quota' | 'rate_limited' | 'service_unavailable' | 'rejected';
+const DEFINITE_UNAVAILABLE = new Set(['dispatch_disabled', 'dispatch_isolated', 'price_unconfigured', 'budget_unconfigured',
+  'real_vision_not_approved', 'real_vision_slot_unavailable', 'real_vision_scope']);
+export function classifyGatewayRejection(error: unknown): GatewayRejection | null {
+  if (!(error instanceof AccountError)) return null;
+  if (error.status === 401 || (error.status === 403 && error.code !== 'real_vision_scope')) return 'sign_in';
+  if (error.status === 429) return error.code === 'budget_exhausted' ? 'quota' : 'rate_limited';
+  if (DEFINITE_UNAVAILABLE.has(error.code) && (error.status === 503 || error.status === 403)) return 'service_unavailable';
+  if ([400, 409, 413, 422].includes(error.status)) return 'rejected';
+  return null;
 }

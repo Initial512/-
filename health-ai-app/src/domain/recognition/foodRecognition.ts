@@ -17,7 +17,7 @@ export interface FoodItemCandidate {
   possible_hidden_ingredients: string[];
   needs_user_confirmation: boolean;
   portion?: PortionEvidence;
-  nutrition_reference?: 'plain_rice' | 'boiled_egg';
+  nutrition_reference?: 'plain_rice' | 'boiled_egg' | 'apple';
   /** v2 estimates; historical v1 rows remain readable with null nutrient values. */
   kcal: number | null;
   protein_g: number | null;
@@ -109,8 +109,7 @@ function nutrition(o: Record<string, unknown>, path: string, portion: number) {
   const keys = ['kcal', 'protein_g', 'fat_g', 'carbs_g'] as const;
   const supplied = keys.filter((key) => o[key] !== undefined && o[key] !== null);
   if (!supplied.length) return { kcal: null, protein_g: null, fat_g: null, carbs_g: null };
-  if (supplied.length !== keys.length) fail(path, '营养字段必须同时提供 kcal、protein_g、fat_g、carbs_g');
-  const kcal = bounded(o.kcal, `${path}.kcal`, 0, portion * MAX_KCAL_PER_G);
+  if (supplied.length !== keys.length && !(supplied.length === 3 && !supplied.includes('kcal'))) fail(path, '营养字段必须同时提供 kcal、protein_g、fat_g、carbs_g');
   const macros = {
     protein_g: bounded(o.protein_g, `${path}.protein_g`, 0, portion),
     fat_g: bounded(o.fat_g, `${path}.fat_g`, 0, portion),
@@ -118,6 +117,8 @@ function nutrition(o: Record<string, unknown>, path: string, portion: number) {
   };
   const total = macros.protein_g + macros.fat_g + macros.carbs_g;
   const scale = total > portion && total > 0 ? portion / total : 1;
+  const kcal = supplied.includes('kcal') ? bounded(o.kcal, `${path}.kcal`, 0, portion * MAX_KCAL_PER_G)
+    : (4 * (macros.protein_g + macros.carbs_g) + 9 * macros.fat_g) * scale;
   return { kcal, protein_g: macros.protein_g * scale, fat_g: macros.fat_g * scale, carbs_g: macros.carbs_g * scale };
 }
 
@@ -176,7 +177,7 @@ function item(v: unknown, path: string, requirePortion: boolean): FoodItemCandid
     needs_user_confirmation: bool(o.needs_user_confirmation, `${path}.needs_user_confirmation`),
     ...(o.portion === undefined ? {} : { portion: portionEvidence(o.portion, `${path}.portion`) }),
     ...(o.nutrition_reference === undefined ? {} : {
-      nutrition_reference: choice(o.nutrition_reference, ['plain_rice', 'boiled_egg'] as const, `${path}.nutrition_reference`),
+      nutrition_reference: choice(o.nutrition_reference, ['plain_rice', 'boiled_egg', 'apple'] as const, `${path}.nutrition_reference`),
     }),
     ...nutrients,
   };

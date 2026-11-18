@@ -1,0 +1,107 @@
+import { RECIPE_CATEGORIES, filterRecipes, type Recipe, type RecipeCategory } from '../../domain/recipes/catalog.ts';
+import type { SqlDatabase } from '../persistence/sqlDatabase.ts';
+
+export type CatalogRow = Omit<Recipe, 'tutorial'> & { cover_revision: string };
+export type CatalogDetail = Recipe & { cover_revision: string };
+type CatalogList = { catalog_version: string; recipes: CatalogRow[] };
+type Cached<T> = { savedAt: number; value: T };
+export type CatalogResult<T> = { value: T; cached: boolean };
+const FRESH_MS = 5 * 60 * 1000;
+const categories = new Set(RECIPE_CATEGORIES.map(entry => entry.key));
+const recipeId = /^r[a-f0-9]{8}$/;
+const revision = /^[a-f0-9]{24}$/;
+
+function recipeRow(value: unknown): value is CatalogRow {
+  const r = value as Partial<CatalogRow> | null;
+  return !!r && typeof r.id === 'string' && recipeId.test(r.id)
+    && typeof r.name === 'string' && r.name.length <= 240 && !!r.name.trim()
+    && categories.has(r.category as RecipeCategory)
+    && (r.difficulty === null || (Number.isInteger(r.difficulty) && r.difficulty! >= 1 && r.difficulty! <= 5))
+    && Array.isArray(r.ingredients) && r.ingredients.every(v => typeof v === 'string')
+    && typeof r.alcoholic === 'boolean' && typeof r.cover_revision === 'string' && revision.test(r.cover_revision);
+}
+
+function catalogList(value: unknown): value is CatalogList {
+  const r = value as Partial<CatalogList> | null;
+  return !!r && typeof r.catalog_version === 'string' && r.catalog_version.length <= 100
+    && Array.isArray(r.recipes) && r.recipes.length <= 2000 && r.recipes.every(recipeRow)
+    && new Set(r.recipes.map(v => v.id)).size === r.recipes.length;
+}
+
+export function createRemoteRecipeCatalog(db: SqlDatabase, base: string, online: () => Promise<boolean>, fetcher: typeof fetch = fetch, now = Date.now) {
+  const url = new URL(base);
+  if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('食谱服务必须使用 HTTPS');
+  const prefix = `recipe-cache:v1:${url.origin}:`;
+  const details = new Map<string, CatalogDetail>();
+  async function read<T>(key: string, validate: (v: unknown) => v is T): Promise<Cached<T> | null> {
+    try {
+      const cached = await db.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', [prefix + key]);
+      if (!cached) return null;
+      const item = JSON.parse(cached.value) as Cached<T>;
+      return Number.isSafeInteger(item.savedAt) && validate(item.value) ? item : null;
+    } catch { return null; }
+  }
+  async function save<T>(key: string, value: T) {
+    await db.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+      [prefix + key, JSON.stringify({ savedAt: now(), value })]).catch(() => undefined);
+  }
+  async function get(path: string): Promise<unknown> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetcher(url.origin + '/v1/recipes' + path, { signal: controller.signal, redirect: 'error' });
+      if (!response.ok) throw new Error(response.status === 404 ? 'recipe_not_found' : 'recipes_unavailable');
+      return await response.json();
+    } finally { clearTimeout(timer); }
+  }
+  return {
+    async list(query = '', category: RecipeCategory | null = null, force = false): Promise<CatalogResult<CatalogList>> {
+      query = query.trim().slice(0, 120);
+      const cache = await read('list', catalogList);
+      const connected = await online();
+      if (connected && (force || query || category || !cache || now() - cache.savedAt >= FRESH_MS)) {
+        try {
+          const params = new URLSearchParams();
+          if (query) params.set('q', query);
+          if (category) params.set('category', category);
+          const search = params.toString();
+          const value = await get(search ? '?' + search : '');
+          if (!catalogList(value)) throw new Error('invalid_recipe_catalog');
+          if (!query && !category) await save('list', value);
+          return { value, cached: false };
+        } catch (error) {
+          if (!cache) throw error;
+          return { cached: true, value: { ...cache.value, recipes: filterRecipes(query, category, cache.value.recipes) } };
+        }
+      }
+      if (!cache) throw new Error('recipes_unavailable');
+      return { cached: !connected, value: { ...cache.value, recipes: filterRecipes(query, category, cache.value.recipes) } };
+    },
+    async detail(id: string, force = false): Promise<CatalogResult<CatalogDetail>> {
+      if (!recipeId.test(id)) throw new Error('recipe_not_found');
+      const validate = (v: unknown): v is CatalogDetail => recipeRow(v) && v.id === id
+        && typeof (v as Partial<CatalogDetail>).tutorial === 'string';
+      const cache = await read(id, validate);
+      const connected = await online();
+      if (connected && (force || !cache || now() - cache.savedAt >= FRESH_MS)) {
+        try {
+          const value = await get('/' + id);
+          if (!validate(value)) throw new Error('invalid_recipe_detail');
+          details.set(id, value);
+          await save(id, value);
+          return { value, cached: false };
+        } catch (error) {
+          if (!cache) throw error;
+          details.set(id, cache.value);
+          return { value: cache.value, cached: true };
+        }
+      }
+      if (!cache) throw new Error('recipes_unavailable');
+      details.set(id, cache.value);
+      return { value: cache.value, cached: !connected };
+    },
+    peek: (id: string) => details.get(id),
+    cover: (row: CatalogRow) => `${url.origin}/v1/recipes/${row.id}/cover/${row.cover_revision}`,
+  };
+}
+export type RemoteRecipeCatalog = ReturnType<typeof createRemoteRecipeCatalog>;

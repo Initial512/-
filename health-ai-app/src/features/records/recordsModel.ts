@@ -16,14 +16,14 @@ export interface RecordRow {
   names: string[];
 }
 
-export function buildRecordRows(meals: DashboardMeal[], ctx: { hasKey: boolean | null; keyPaused: boolean }): RecordRow[] {
+export function buildRecordRows(meals: DashboardMeal[], ctx: { hasKey: boolean | null; keyPaused: boolean; managed?: boolean }): RecordRow[] {
   return [...meals].sort((a, b) => a.capturedAt - b.capturedAt).map((m) => ({
     id: m.id,
     mealType: m.mealType,
     time: formatClock(m.capturedAt, m.tzOffset),
     timeSource: timeSourceLabel(m.captureSource),
-    status: describeMealStatus({ status: m.status, recognition: m.recognition ?? NO_RECOGNITION, hasNutrition: !!m.nutrition,
-      photoAvailable: m.photoAvailable ?? !!m.photoPath, hasKey: ctx.hasKey, keyPaused: ctx.keyPaused, jobState: m.jobState }),
+    status: describeMealStatus({ status: m.status, recognition: m.recognition ?? NO_RECOGNITION, hasNutrition: !!m.nutrition, manualNutrition: m.manualNutrition,
+      photoAvailable: m.photoAvailable ?? !!m.photoPath, hasKey: ctx.hasKey, managed: ctx.managed, keyPaused: ctx.keyPaused, jobState: m.jobState }),
     photoPath: m.photoPath,
     names: m.names,
   }));

@@ -13,6 +13,7 @@ import { FadeIn, colors, radius } from '../../ui/qingshi/index.tsx';
 import { ThinkingWave } from '../../ui/qingshi/premium/Motion.tsx';
 import { RECIPE_NO_KEY_TEXT } from './assistantCopy.ts';
 import { RECIPE_COVERS } from './recipeCovers.generated.ts';
+import type { RemoteRecipeCatalog } from '../../application/deps.ts';
 import type { RecipeSession } from './useRecipeSession.ts';
 
 /** 收起时是一颗 56 的光球；展开后同一个胶囊横向拉满，光球缩到 40 留在最左边。 */
@@ -40,8 +41,9 @@ function StreamedReply({ text, animate, children }: { text: string; animate: boo
  * 发出第一条后对话区从输入框上方长出来，和输入框是同一张卡；顶上的把手和输入栏都能往下拖，拖过阈值就滑下去关闭。
  * 点卡片以外：键盘开着先收键盘，否则关闭。对话状态在 useRecipeSession 里：进详情再返回会恢复，关闭即清除。
  */
-export function RecipeAssistantDock({ session, hasKey, onOpenRecipe, onOpenKey }: {
+export function RecipeAssistantDock({ session, hasKey, catalog, onOpenRecipe, onOpenKey }: {
   session: RecipeSession; hasKey: boolean; onOpenRecipe: (id: string) => void; onOpenKey: () => void;
+  catalog?: RemoteRecipeCatalog;
 }) {
   const { panelOpen, messages, sending, send, openPanel, closePanel } = session;
   const inset = useSafeAreaInsets();
@@ -111,7 +113,7 @@ export function RecipeAssistantDock({ session, hasKey, onOpenRecipe, onOpenKey }
   }), [drag, reduceMotion]);
 
   const full = width - inset.left - inset.right - ASSISTANT_MARGIN * 2;
-  const keyButton = <PillButton label="去设置 AI 密钥" icon="key" onPress={onOpenKey} />;
+  const keyButton = <PillButton label={catalog ? '登录轻食记' : '去设置 AI 密钥'} icon={catalog ? 'person' : 'key'} onPress={onOpenKey} />;
 
   return <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, s.dock, { paddingTop: inset.top + 12, paddingLeft: inset.left + ASSISTANT_MARGIN, paddingRight: inset.right + ASSISTANT_MARGIN }]}>
     {panelOpen ? <Pressable accessibilityRole="button" accessibilityLabel="关闭 AI 输入框" onPress={dismiss} style={StyleSheet.absoluteFill} /> : null}
@@ -121,7 +123,7 @@ export function RecipeAssistantDock({ session, hasKey, onOpenRecipe, onOpenKey }
           <View testID="recipe-assistant-handle" {...pan.panHandlers} style={s.handleStrip}><View style={s.handle} /></View>
           <ScrollView ref={scroll} testID="recipe-assistant-chat" showsVerticalScrollIndicator={false} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled"
             style={s.chat} contentContainerStyle={s.chatContent} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
-            {!hasKey ? <View style={s.block}><Callout tone="warn" icon="key" body={RECIPE_NO_KEY_TEXT} />{keyButton}</View> : null}
+            {!hasKey ? <View style={s.block}><Callout tone="warn" body={catalog ? '登录后可使用 AI 食谱推荐。' : RECIPE_NO_KEY_TEXT} />{keyButton}</View> : null}
             {messages.map(message => {
               const fresh = message.key > seen;
               if (message.role === 'user') return <View key={message.key} style={s.userBubble}><Text style={s.userText}>{message.text}</Text></View>;
@@ -129,11 +131,12 @@ export function RecipeAssistantDock({ session, hasKey, onOpenRecipe, onOpenKey }
               return <View key={message.key} style={s.block}>
                 <StreamedReply text={message.reply} animate={fresh}>
                   {message.picks.length ? <View style={s.picks}>{message.picks.map((pick, i) => {
-                    const recipe = recipeById(pick.id);
+                    const remote = catalog?.peek(pick.id);
+                    const recipe = catalog ? remote : recipeById(pick.id);
                     if (!recipe) return null;
                     return <Pressable key={pick.id} accessibilityRole="button" accessibilityLabel={`${recipe.name}，${pick.reason}`} accessibilityHint="打开完整做法"
                       onPress={() => onOpenRecipe(recipe.id)} style={({ pressed }) => [s.pick, i > 0 && s.pickLine, pressed && s.pressed]}>
-                      <Image source={RECIPE_COVERS[recipe.id]} resizeMethod="resize" style={s.pickCover} accessible={false} />
+                      <Image source={catalog && remote ? { uri: catalog.cover(remote) } : RECIPE_COVERS[recipe.id]} resizeMethod="resize" style={s.pickCover} accessible={false} />
                       <View style={s.pickBody}><Text numberOfLines={1} style={s.pickName}>{recipe.name}</Text><Text style={s.pickReason}>{pick.reason}</Text></View>
                       <Icon name="chevron" size={16} color={colors.disabled} />
                     </Pressable>;
@@ -158,7 +161,7 @@ export function RecipeAssistantDock({ session, hasKey, onOpenRecipe, onOpenKey }
           {panelOpen ? <Animated.View style={[s.field, { width: full - ASSISTANT_BAR, opacity: expand }]}>
             <TextInput ref={input} testID="recipe-assistant-input" value={draft} onChangeText={setDraft} editable={hasKey} multiline maxLength={MAX_QUESTION_CHARS}
               onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-              placeholder={hasKey ? '想吃什么？来问问我吧！' : '配置 AI 密钥后可用'} placeholderTextColor={colors.muted} accessibilityLabel="向 AI 描述你的需求"
+              placeholder={hasKey ? '想吃什么？来问问我吧！' : catalog ? '登录后可用' : '配置 AI 密钥后可用'} placeholderTextColor={colors.muted} accessibilityLabel="向 AI 描述你的需求"
               underlineColorAndroid="transparent" selectionColor={colors.blue} textAlignVertical="center" style={s.input} />
             <Pressable accessibilityRole="button" accessibilityLabel="发送" accessibilityState={{ disabled: !canSend, busy: sending }} hitSlop={6}
               disabled={!canSend} onPress={submit} style={({ pressed }) => [s.send, pressed && s.pressed]}>

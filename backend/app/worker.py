@@ -1,4 +1,4 @@
-"""Persistent offline worker. A dead dispatch lease is unknown, never retried."""
+"""Persistent queue worker. A dead dispatch lease is unknown and never retried."""
 
 import json
 import logging

@@ -1,4 +1,4 @@
-"""Vision-only integration of the reviewed HTTPS transport for the queue Worker."""
+"""Reviewed HTTPS transport for request kinds authorized by the queue."""
 
 from http.client import HTTPSConnection
 
@@ -13,14 +13,12 @@ from app.gateway_provider import ProviderFailure
 
 
 class RealVisionProvider:
-    def __init__(self, cfg):
+    def __init__(self, cfg, *, connection_factory=HTTPSConnection):
         self.transport = LiveHTTPSTransport(
-            cfg.deepseek_key_file, connection_factory=HTTPSConnection
+            cfg.deepseek_key_file, connection_factory=connection_factory
         )
 
     def execute(self, kind, request):
-        if kind != "recognition":
-            raise ValueError("only vision is approved")
         body = prepare_body(kind, request)
         try:
             response = self.transport.post(ENDPOINT, body, {}, 60)
@@ -29,9 +27,9 @@ class RealVisionProvider:
         except (ConnectionError, OSError):
             raise ProviderFailure("disconnect") from None
         result = decode_completion_response(response)
-        if (
-            result.get("model") != MODEL
-            or (result.usage_verified and result["usage"]["completion_tokens"] > body["max_tokens"])
+        if result.get("model") != MODEL or (
+            result.usage_verified
+            and result["usage"]["completion_tokens"] > body["max_tokens"]
         ):
             raise ProviderFailure("unknown", raw_response=result)
         return result

@@ -3,14 +3,16 @@ import { StyleSheet, View } from 'react-native';
 import { RecipeDetailScreen, type DishOrigin } from './RecipeDetailScreen.tsx';
 import { RecipesScreen } from './RecipesScreen.tsx';
 import type { RecipeSession } from './useRecipeSession.ts';
+import type { RemoteRecipeCatalog } from '../../application/deps.ts';
 
 /**
  * 食谱列表 + 盖在它上面的详情。打开详情时列表不卸载：菜品图从卡片飞到详情顶部，退出时飞回原来那张卡片，
  * 飞行期间下面始终是真实的列表。详情打开后这一层占满整屏（底栏留在原位、被详情盖住），列表按打开前的高度冻住，
  * 不跟着变高；冻住的列表下方是透明的，露出底栏。
  */
-export function RecipeStack({ session, hasKey, recipeId, onOpenRecipe, onBack, onOpenKey }: {
+export function RecipeStack({ session, hasKey, recipeId, catalog, online, onOpenRecipe, onBack, onOpenKey }: {
   session: RecipeSession; hasKey: boolean; recipeId: string | null; onOpenRecipe: (id: string) => void; onBack: () => void; onOpenKey: () => void;
+  catalog?: RemoteRecipeCatalog; online?: boolean | null;
 }) {
   const root = useRef<ComponentRef<typeof View> | null>(null);
   const [origin, setOrigin] = useState<{ id: string; rect: DishOrigin } | null>(null);
@@ -26,10 +28,10 @@ export function RecipeStack({ session, hasKey, recipeId, onOpenRecipe, onBack, o
   return <View ref={root} style={s.root}>
     <View style={recipeId && frozen ? { height: frozen } : s.flex} onLayout={event => { if (!recipeId) setFrozen(event.nativeEvent.layout.height); }}
       accessibilityElementsHidden={!!recipeId} importantForAccessibility={recipeId ? 'no-hide-descendants' : 'auto'}>
-      <RecipesScreen session={session} hasKey={hasKey} onOpenRecipe={open} onOpenKey={onOpenKey} hiddenRecipeId={recipeId && takenId === recipeId ? recipeId : null} />
+      <RecipesScreen session={session} hasKey={hasKey} catalog={catalog} online={online} onOpenRecipe={open} onOpenKey={onOpenKey} hiddenRecipeId={recipeId && takenId === recipeId ? recipeId : null} />
     </View>
     {recipeId ? <View style={StyleSheet.absoluteFill}>
-      <RecipeDetailScreen key={recipeId} recipeId={recipeId} origin={origin?.id === recipeId ? origin.rect : undefined}
+      <RecipeDetailScreen key={recipeId} recipeId={recipeId} catalog={catalog} online={online} origin={origin?.id === recipeId ? origin.rect : undefined}
         onDishTaken={taken => setTakenId(taken ? recipeId : null)} onBack={onBack} />
     </View> : null}
   </View>;

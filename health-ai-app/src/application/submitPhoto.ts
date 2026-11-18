@@ -46,7 +46,7 @@ export function submitPhoto(deps: AppDeps, input: SubmitPhotoInput): Promise<Sub
 
 async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitPhotoResult> {
   const instance = input.recognizeWithConsent ? await deps.keys.verifiedInstance() : null;
-  if (input.recognizeWithConsent && !instance) throw new Error('Key 尚未验证，请先重新测试');
+  if (input.recognizeWithConsent && !instance) throw new Error(deps.visionGateway ? '请先登录轻食记后再识别' : 'Key 尚未验证，请先重新测试');
   const existing = await deps.db.getFirstAsync<{ id: string }>('SELECT id FROM meals WHERE client_op_id = ?', [
     input.clientOpId,
   ]);

@@ -99,6 +99,10 @@ export async function applyReplacement(tx: SqlExecutor, mealId: string, jobId: s
       return [`${jobId}:${i}`, mealId, next, f.display_name, ...recognitionFoodValues(f, `deepseek:${jobId}`, row.prompt_version, parsed.value.uncertainty_notes),
         now, row.photo_id, jobId, i, carryover.ratios[position] ?? 1];
     }));
+    await tx.runAsync(`UPDATE meal_food_corrections SET linked_revision=?
+      WHERE meal_id=? AND linked_revision=? AND EXISTS (
+        SELECT 1 FROM food_items WHERE id=meal_food_corrections.food_id AND source_photo_id IS NOT ?)`,
+    [next, mealId, review.baseRevision, review.targetPhotoId]);
     await tx.runAsync("UPDATE meals SET revision=?,status='completed',updated_at=? WHERE id=?", [next, now, mealId]);
     const nextResult = { ...JSON.parse(row.result_json), replace_review: { ...review, status: 'accepted', selectedIndices: indices, removedFoodIds: removed } };
     if (carryover.warnings.length) nextResult.ratio_carryover = { reset: carryover.warnings };

@@ -4,7 +4,12 @@ import argparse
 from sqlalchemy import create_engine
 from app.auth import Fault
 from app.config import Settings
-from app.ai_admin import configure_cny_vision, configure_synthetic, stop_dispatch
+from app.ai_admin import (
+    configure_cny_vision,
+    configure_synthetic,
+    select_mock,
+    stop_dispatch,
+)
 from app.queue import Queue
 
 parser = argparse.ArgumentParser()
@@ -13,6 +18,7 @@ parser.add_argument(
     choices=[
         "seed-synthetic",
         "seed-cny-vision",
+        "select-mock",
         "stop-dispatch",
         "clean",
         "authorize-empty",
@@ -21,10 +27,17 @@ parser.add_argument(
     ],
 )
 parser.add_argument("--user-id")
+parser.add_argument("--funded-global-nanos", type=int)
+parser.add_argument("--funded-user-nanos", type=int)
 parser.add_argument("--confirm-reviewed", action="store_true")
 args = parser.parse_args()
 if (
-    args.action in {"authorize-empty", "resume-reviewed", "seed-cny-vision"}
+    args.funded_global_nanos is not None or args.funded_user_nanos is not None
+) and args.action != "seed-cny-vision":
+    parser.error("CNY funding is only accepted when reviewing a CNY deployment")
+if (
+    args.action
+    in {"authorize-empty", "resume-reviewed", "seed-cny-vision", "select-mock"}
     and not args.confirm_reviewed
 ):
     parser.error("explicit review confirmation required")
@@ -41,7 +54,16 @@ try:
             raise RuntimeError(
                 "CNY vision requires the isolated provider settings and a user"
             )
-        configure_cny_vision(engine, args.user_id)
+        configure_cny_vision(
+            engine,
+            args.user_id,
+            funded_global_nanos=args.funded_global_nanos,
+            funded_user_nanos=args.funded_user_nanos,
+        )
+    elif args.action == "select-mock":
+        if cfg.provider != "mock":
+            raise RuntimeError("Mock settings are required")
+        select_mock(queue)
     elif args.action == "stop-dispatch":
         stop_dispatch(engine)
     elif args.action == "authorize-empty":

@@ -26,6 +26,7 @@ export interface DashboardMeal {
   photoPath: string | null;
   nutrition: Nutrients | null;
   incomplete: boolean;
+  manualNutrition?: boolean;
   /** W1-01（F-01）：已完成任务的识别结果是否可靠；只读展示，不参与营养计算 */
   recognition?: { quality: 'none' | 'reliable' | 'unreliable' | 'invalid'; candidateCount: number; unestimatedCount?: number };
   /** 照片文件是否仍可用（meal_photos.status = local_saved） */
@@ -63,7 +64,7 @@ export function aggregateDashboard(
   const validTarget = target && [target.kcal, target.protein, target.fat, target.carbs]
     .every((v) => Number.isFinite(v) && v > 0 && v <= 1_000_000) && target.methodVersion.trim() ? target : null;
   const normalized = meals.map((m) => {
-    const nutrition = m.status === 'completed' && m.nutrition && validNutrients(m.nutrition) ? m.nutrition : null;
+    const nutrition = (m.status === 'completed' || m.manualNutrition) && m.nutrition && validNutrients(m.nutrition) ? m.nutrition : null;
     return { ...m, nutrition, incomplete: m.incomplete || nutrition === null };
   });
   const counted = normalized.filter((m) => m.nutrition !== null);

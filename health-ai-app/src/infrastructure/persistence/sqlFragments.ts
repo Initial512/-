@@ -30,8 +30,17 @@ export function snapshotFoodsJson(mealAlias: string): string {
   return `(SELECT json_group_array(json_object('id',f.id,'intake_ratio',f.intake_ratio,'display_name',f.display_name,'kcal',f.kcal_est * f.intake_ratio,
                 'whole_dish', CASE WHEN f.candidate_index >= 0 AND json_valid(j.result_json)
                   THEN json_extract(j.result_json, '$.food_items[' || f.candidate_index || '].portion.scope') IS 'whole_dish' ELSE 0 END,
+                'visible_count', CASE WHEN f.candidate_index >= 0 AND json_valid(j.result_json)
+                  THEN json_extract(j.result_json, '$.food_items[' || f.candidate_index || '].portion.count') END,
                 'estimated_portion_g', CASE WHEN f.candidate_index >= 0 AND json_valid(j.result_json)
                   THEN json_extract(j.result_json, '$.food_items[' || f.candidate_index || '].estimated_portion_g') * f.intake_ratio END))
               FROM food_items f LEFT JOIN ai_jobs j ON j.id=f.source_job_id
               WHERE f.meal_id=${mealAlias}.id AND f.meal_revision=${mealAlias}.revision AND f.status='active')`;
+}
+
+export function foodCorrectionsJson(mealAlias: string): string {
+  return `(SELECT json_group_array(json_object('display_name',c.display_name,'portion_note',c.portion_note,'id',c.id,
+      'estimate',json(c.estimate_json),'intake_ratio',c.intake_ratio))
+    FROM meal_food_corrections c
+    WHERE c.meal_id=${mealAlias}.id AND (c.food_id IS NULL OR c.linked_revision=${mealAlias}.revision))`;
 }

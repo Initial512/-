@@ -28,17 +28,21 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('账号服务必须使用 HTTPS');
   const origin = base.replace(/\/$/, '');
   return { async request(path, body, access, method = body === undefined ? 'GET' : 'POST') {
-    const recognition = path === '/v1/ai/recognitions' && method === 'POST';
+    const aiSubmit = (path === '/v1/ai/recognitions' || path === '/v1/ai/recipe-recommendations') && method === 'POST';
     const lookup = /^\/v1\/ai\/operations\/[0-9a-f-]{36}$/i.test(path) && method === 'GET';
-    if (!recognition && !lookup && !/^\/v1\/(auth\/[a-z/-]+|me)$/.test(path)) throw new Error('账号接口路径无效');
-    const operation = recognition ? (body as { operation_id?: string })?.operation_id : undefined;
-    if (recognition && !/^[0-9a-f-]{36}$/i.test(operation ?? '')) throw new Error('AI 操作标识无效');
+    if (!aiSubmit && !lookup && !/^\/v1\/(auth\/[a-z/-]+|me)$/.test(path)) throw new Error('账号接口路径无效');
+    const operation = aiSubmit ? (body as { operation_id?: string })?.operation_id : undefined;
+    if (aiSubmit && !/^[0-9a-f-]{36}$/i.test(operation ?? '')) throw new Error('AI 操作标识无效');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
       const response = await fetcher(origin + path, { method, headers: { 'Content-Type': 'application/json', ...(access ? { Authorization: `Bearer ${access}` } : {}), ...(operation ? { 'Idempotency-Key': operation } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal, redirect: 'error' });
-      if (!response.ok) throw new AccountError(response.status,
-        path === '/v1/auth/register' && response.status === 409 ? 'email_in_use' : 'request_failed');
+      if (!response.ok) {
+        if (path === '/v1/auth/register' && response.status === 409) throw new AccountError(409, 'email_in_use');
+        // AI routes expose a stable server error code (e.g. budget_exhausted); never read message or other fields.
+        const reported = aiSubmit || lookup ? await Promise.resolve().then(() => response.json()).then(v => (v as { error?: { code?: unknown } } | null)?.error?.code, () => null) : null;
+        throw new AccountError(response.status, typeof reported === 'string' && /^[a-z_]{1,64}$/.test(reported) ? reported : 'request_failed');
+      }
       return response.status === 204 ? undefined : await response.json();
     } catch (error) { if (error instanceof AccountError) throw error; throw new AccountError(0, 'network'); }
     finally { clearTimeout(timer); }

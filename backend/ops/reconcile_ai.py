@@ -32,8 +32,14 @@ try:
     }
     if set(data) != expected:
         raise ValueError("only reconciliation metadata is allowed")
-    verify_evidence_artifact(args.proof_file, data["evidence_digest"])
-    reconcile(Queue(engine, cfg), **data)
+    proof = verify_evidence_artifact(args.proof_file, data["evidence_digest"])
+    # CNY supplier statements are normalized from an independently reviewed
+    # statement. Keep the supplier's original separately under private custody.
+    try:
+        statement = json.loads(proof)
+    except (ValueError, UnicodeError):
+        statement = None
+    reconcile(Queue(engine, cfg), **data, billing_statement=statement)
     print("append-only reconciliation completed; no model dispatch")
 finally:
     engine.dispose()

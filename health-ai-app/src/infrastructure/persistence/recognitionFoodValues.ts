@@ -1,5 +1,5 @@
 import type { FoodItemCandidate } from '../../domain/recognition/foodRecognition.ts';
-import { NUTRITION_REFERENCES } from '../../domain/recognition/portionValidation.ts';
+import { NUTRITION_REFERENCES } from '../../domain/recognition/nutritionReferences.ts';
 import type { SqlExecutor, SqlValue } from './sqlDatabase.ts';
 
 const FOOD_ROW_PARAMS = 19;

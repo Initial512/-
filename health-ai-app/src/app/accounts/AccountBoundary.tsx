@@ -94,7 +94,7 @@ export function AccountBoundary({ children }: { children: ReactNode }) {
     remove: password => transition(() => auth.deleteAccount(password)),
     refresh: async () => { try { await auth.me(); } finally { setState({ ...auth.state }); } },
   };
-  const entry = { user: state.user, handleBack: () => { if (busy || screen === 'claim') return true; if (screen !== 'account') return false; if (hardwareBack.current) hardwareBack.current(); else setScreen('app'); return true; }, open: () => { setError(''); setState({ ...auth.state }); setScreen('account'); } };
+  const entry = { user: state.user, logout: () => actions.logout(false), handleBack: () => { if (busy || screen === 'claim') return true; if (screen !== 'account') return false; if (hardwareBack.current) hardwareBack.current(); else setScreen('app'); return true; }, open: () => { setError(''); setState({ ...auth.state }); setScreen('account'); } };
   return <AccountContext.Provider value={entry}><View style={{ flex: 1, backgroundColor: colors.background }}>
     {!busy && dataset ? <View collapsable={false} style={{ flex: 1, display: screen === 'app' ? 'flex' : 'none' }} pointerEvents={screen === 'app' ? 'auto' : 'none'} accessibilityElementsHidden={screen !== 'app'} importantForAccessibility={screen === 'app' ? 'auto' : 'no-hide-descendants'}><MountedApp key={dataset.dataset_id} mount={mount} unmount={unmount}>{children}</MountedApp></View> : null}
     {busy ? <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16 }}><ActivityIndicator /><Text style={{ color: colors.text }}>正在安全切换本机数据…</Text></View> : null}

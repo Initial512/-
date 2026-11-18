@@ -99,6 +99,8 @@ export async function applyAppend(tx: SqlExecutor, mealId: string, jobId: string
           VALUES (?,?,?,?,'active',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [`${jobId}:${i}`, mealId, next, f.display_name, ...recognitionFoodValues(f, `deepseek:${jobId}`, row.prompt_version, parsed.value.uncertainty_notes), now, job!.photo_id, jobId, i]);
       }
+      await tx.runAsync('UPDATE meal_food_corrections SET linked_revision=? WHERE meal_id=? AND linked_revision=?',
+        [next, mealId, row.revision]);
       await tx.runAsync("UPDATE meals SET revision=?,status='completed',updated_at=? WHERE id=?", [next, now, mealId]);
       if (carried.carried.length) result.carried_excluded_items = carried.carried;
       if (carried.portionWarning || parsed.value.portion_warning) result.portion_warning = true;

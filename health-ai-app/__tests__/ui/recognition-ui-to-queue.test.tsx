@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import * as ImagePicker from 'expo-image-picker';
 import App from '../../App.tsx';
 import { createAppDeps } from '../../src/bootstrap/composition.ts';
+import { loadDashboard } from '../../src/infrastructure/persistence/dashboardRepository.ts';
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
 import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx';
@@ -37,14 +38,14 @@ beforeEach(async () => {
 afterEach(() => env.cleanup());
 
 /** 经真实 UI（记录一餐 → 相册）保存并识别第一餐，然后点「完成记录」回到首页。 */
-async function recordFirstMeal() {
+async function recordFirstMeal(name = '米饭') {
   const uri = await writeFakePhoto(env.srcDir, 'ui-first.jpg');
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [{ uri, width: 10, height: 10 }] });
   await render(<App />);
   await waitFor(() => expect(home().state.kind).toBe('ready'));
   await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
   await act(async () => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onLibrary());
-  await screen.findAllByText('米饭');
+  await screen.findAllByText(name);
   await fireEvent.press(await screen.findByRole('button', { name: '完成记录' }));
   const mealIds = () => { const state = home().state; return state.kind === 'ready' ? state.data.meals.map(m => m.id) : []; };
   await waitFor(() => expect(mealIds()).toHaveLength(1));
@@ -87,6 +88,41 @@ test('UI 入口「不对？补充说明」：说明经 MealRoute → 真实队�
   expect(body(2)).toContain('用户补充线索：这是一碗牛肉面');
   expect(body(2)).not.toContain('螺蛳粉');
   expect(env.calls).toHaveLength(3);
+});
+
+test('本地更正与补录更新营养、摄入比例和汇总，保留原识别并且不发新请求', async () => {
+  const recognition = JSON.parse(VALID_RECOGNITION);
+  recognition.food_items[0].display_name = '煎蛋';
+  env.setResponder(async () => okCompletion(JSON.stringify(recognition)));
+  const id = await recordFirstMeal('煎蛋');
+  const original = await env.deps.db.getFirstAsync('SELECT result_json FROM ai_jobs WHERE meal_id=?', [id]);
+  await act(async () => home().onOpenMeal(id));
+  await fireEvent.press(await screen.findByRole('button', { name: '更正煎蛋' }));
+  await fireEvent.changeText(await screen.findByLabelText('食物名称'), '米饭');
+  await fireEvent.changeText(screen.getByLabelText('数量或份量'), '1 碗');
+  await fireEvent.press(screen.getByRole('button', { name: '保存食物' }));
+  await screen.findByText('约 150 g');
+  expect(screen.queryByRole('button', { name: '更正煎蛋' })).toBeNull();
+
+  await fireEvent.press(screen.getByRole('button', { name: '补录漏识别食物' }));
+  await fireEvent.changeText(await screen.findByLabelText('食物名称'), '苹果');
+  await fireEvent.changeText(screen.getByLabelText('数量或份量'), '1 个');
+  await fireEvent.press(screen.getByRole('button', { name: '保存食物' }));
+  await screen.findByText('约 182 g');
+  await fireEvent.press(screen.getByRole('radio', { name: '米饭 ½ 份' }));
+  await screen.findByText('约 75 g');
+  const dashboard = async () => (await loadDashboard(env.deps.db, env.clock.t, 480));
+  const withApple = await dashboard();
+  expect(withApple.total?.kcal).toBeCloseTo(192.14);
+  expect(withApple.total).toEqual(withApple.meals[0]?.nutrition);
+  expect(withApple.total?.carbs).toBeCloseTo(46.2617);
+
+  await fireEvent.press(screen.getByRole('button', { name: '更正苹果' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '从本餐移除' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '更正苹果' })).toBeNull());
+  expect((await dashboard()).total?.kcal).toBe(97.5);
+  expect(await env.deps.db.getFirstAsync('SELECT result_json FROM ai_jobs WHERE meal_id=?', [id])).toEqual(original);
+  expect(env.calls).toHaveLength(1);
 });
 
 test('UI 入口并发：A 在途时从首页拍/选 B，B 在 A 结束后经真实队列自动执行，各发送一次且不串写', async () => {

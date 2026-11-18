@@ -50,7 +50,7 @@ const clip = (value: string, max: number) => (value.length > max ? `${value.slic
  * 校验模型返回的内容。返回 null 表示内容不是约定的 JSON，整条结果不可用。
  * 标识不在本地目录、重复、缺理由或违反酒类限制的条目会被丢弃；最多保留 3 条。
  */
-export function parseRecommendation(content: string, questions: readonly string[]): RecipeAnswer | null {
+export function parseRecommendation(content: string, questions: readonly string[], resolveRecipe = recipeById): RecipeAnswer | null {
   let value: unknown;
   try { value = JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { return null; }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -61,7 +61,7 @@ export function parseRecommendation(content: string, questions: readonly string[
   for (const entry of recommendations as unknown[]) {
     const id = (entry as { id?: unknown } | null)?.id;
     const reason = (entry as { reason?: unknown } | null)?.reason;
-    const recipe = typeof id === 'string' ? recipeById(id) : undefined;
+    const recipe = typeof id === 'string' ? resolveRecipe(id) : undefined;
     if (!recipe || typeof reason !== 'string' || !reason.trim() || picks.some(pick => pick.id === recipe.id) || !alcoholAllowed(recipe, questions)) { dropped = true; continue; }
     if (picks.length < MAX_RECOMMENDATIONS) picks.push({ id: recipe.id, reason: clip(reason.trim(), MAX_REASON_CHARS) });
   }

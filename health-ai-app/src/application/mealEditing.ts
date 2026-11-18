@@ -1,3 +1,4 @@
+import type { FoodCorrection } from '../domain/meals/manualNutrition.ts';
 import type { IntakePortion } from '../domain/meals/intakePortion.ts';
 /**
  * 用例：餐食编辑（日期 / 餐次）与编辑后的记录视图。
@@ -6,7 +7,7 @@ import type { IntakePortion } from '../domain/meals/intakePortion.ts';
 import type { MealDateEditInput } from '../domain/time/mealDateEdit.ts';
 import type { DashboardMeal } from '../domain/dashboard/dashboard.ts';
 import { loadDashboardMeal } from '../infrastructure/persistence/dashboardRepository.ts';
-import { canDiscardForRetake as canDiscardForRetakeQuery, findMealRecord, setFoodIntake, setMealType, updateMealDate, type MealListRow } from '../infrastructure/persistence/mealRepository.ts';
+import { canDiscardForRetake as canDiscardForRetakeQuery, findMealRecord, saveFoodCorrection, setFoodIntake, setMealType, updateMealDate, type MealListRow } from '../infrastructure/persistence/mealRepository.ts';
 import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 
 type MealDateUpdate = Omit<MealDateEditInput, 'capturedAtUtc' | 'tzOffsetMin' | 'now'>;
@@ -26,6 +27,7 @@ export interface MealRecordView {
 
 export interface MealEditing {
   updateIntake(input: { mealId: string; foodId: string; ratio: IntakePortion }): Promise<void>;
+  correctFood(mealId: string, id: string, correction: FoodCorrection): Promise<void>;
   updateDate(input: MealDateInput): Promise<void>;
   updateType(input: { mealId: string; slot: MealSlot }): Promise<void>;
   readRecord(mealId: string): Promise<MealListRow | null>;
@@ -37,6 +39,7 @@ export function createMealEditing(deps: MealEditingDeps): MealEditing {
   const readRecord = (mealId: string) => findMealRecord(deps.db, mealId);
   return {
     updateIntake: ({ mealId, foodId, ratio }) => setFoodIntake(deps.db, mealId, foodId, ratio, deps.now()),
+    correctFood: (mealId, id, correction) => saveFoodCorrection(deps.db, mealId, id, correction, deps.now()),
     updateDate: ({ mealId, ...input }) => updateMealDate(deps.db, mealId, { ...input, now: deps.now() }),
     updateType: (input) => setMealType(deps.db, input.mealId, input.slot, deps.now()),
     readRecord,

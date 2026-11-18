@@ -178,7 +178,7 @@ test('v8 SQLite upgrades in place, retries an interrupted v9 transaction and pre
     } finally { old.close(); }
     const upgraded = await openNodeDb(path);
     try {
-      assert.equal(await migrate(upgraded.db), 11);
+      assert.equal(await migrate(upgraded.db), 13);
       assert.deepEqual(await upgraded.db.getAllAsync('PRAGMA foreign_key_check'), []);
       assert.equal((await upgraded.db.getFirstAsync<{relative_path: string}>('SELECT relative_path FROM meal_photos'))?.relative_path, 'photos/legacy.jpg');
       assert.equal((await upgraded.db.getFirstAsync<{n: number}>('SELECT count(*) n FROM ai_jobs'))?.n, 2);
@@ -232,8 +232,8 @@ test('v9 SQLite retries an interrupted v10 upgrade and preserves food, photo, co
 
     const upgraded = await openNodeDb(path);
     try {
-      assert.equal(await migrate(upgraded.db), 11);
-      assert.equal(await migrate(upgraded.db), 11);
+      assert.equal(await migrate(upgraded.db), 13);
+      assert.equal(await migrate(upgraded.db), 13);
       assert.deepEqual(await upgraded.db.getAllAsync('PRAGMA foreign_key_check'), []);
     } finally { upgraded.close(); }
     const reopened = new DatabaseSync(path);

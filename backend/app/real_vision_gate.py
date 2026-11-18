@@ -28,24 +28,26 @@ def approval(cfg, now):
             value = json.loads(file.read(4096))
         epoch = deployment_epoch(cfg.dispatch_marker_file)
         user = str(UUID(value["user_id"]))
+        kind = value.get("kind", "recognition")
         if (
             value["epoch"] != epoch
             or value["currency"] != "CNY"
             or value["model"] != "deepseek-flash"
             or value["max_posts"] != 1
+            or kind not in ("recognition", "recipe")
             or value["reserve_nanos"] != RESERVE_NANOYUAN
             or value["accept_unproven_cost_bound"] is not True
             or type(value["expires_at"]) is not int
             or not now < value["expires_at"] <= now + 3600
         ):
             raise ValueError
-        return epoch, user
+        return epoch, user, kind
     except (OSError, ValueError, TypeError, KeyError):
         raise Fault(503, "real_vision_not_approved") from None
 
 
 def available(cfg, now, *, consume=False):
-    epoch, user = approval(cfg, now)
+    epoch, user, kind = approval(cfg, now)
     try:
         directory = os.open(
             cfg.real_ai_state_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -71,10 +73,10 @@ def available(cfg, now, *, consume=False):
                 try:
                     os.stat(name, dir_fd=directory, follow_symlinks=False)
                 except FileNotFoundError:
-                    return epoch, user
+                    return epoch, user, kind
                 raise FileExistsError
         finally:
             os.close(directory)
     except (OSError, ValueError, TypeError):
         raise Fault(503, "real_vision_slot_unavailable") from None
-    return epoch, user
+    return epoch, user, kind

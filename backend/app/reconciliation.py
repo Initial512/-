@@ -30,8 +30,10 @@ def verify_evidence_artifact(path, expected_digest):
             or not 0 < p.stat().st_size <= 10 * 1024 * 1024
         ):
             raise ValueError()
-        if hashlib.sha256(p.read_bytes()).hexdigest() != expected_digest:
+        content = p.read_bytes()
+        if hashlib.sha256(content).hexdigest() != expected_digest:
             raise ValueError()
+        return content
     except (OSError, ValueError):
         raise ValueError("private matching evidence artifact is required") from None
 
@@ -47,6 +49,7 @@ def reconcile(
     evidence_kind,
     evidence_ref,
     evidence_digest,
+    billing_statement=None,
 ):
     request_id = str(UUID(request_id))
     operation_id = str(UUID(operation_id))
@@ -110,6 +113,29 @@ def reconcile(
         price = db.get(ProviderPrice, reservation.price_version)
         if evidence_kind.startswith("synthetic") and not price.synthetic:
             raise ValueError("synthetic evidence cannot resolve real costs")
+        if price.currency == "CNY" and not price.synthetic:
+            exact_kind = (
+                evidence_kind == "provider_billing"
+                and reason in {"billing_confirmed", "correct_prior_amount"}
+                and actual > 0
+            ) or (
+                evidence_kind == "provider_no_charge"
+                and reason == "verified_no_charge"
+                and actual == 0
+            )
+            if (
+                not exact_kind
+                or billing_statement
+                != {
+                    "request_id": request_id,
+                    "provider": price.provider,
+                    "currency": "CNY",
+                    "actual_nanoyuan": actual,
+                    "supplier_record_ref": evidence_ref,
+                }
+                or type(billing_statement["actual_nanoyuan"]) is not int
+            ):
+                raise ValueError("matching exact supplier billing evidence required")
         previous = reservation.actual if reservation.actual is not None else Decimal(0)
         reserved_delta = (
             -reservation.amount if reservation.state == "unknown" else Decimal(0)

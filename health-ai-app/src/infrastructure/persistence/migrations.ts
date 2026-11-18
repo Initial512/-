@@ -1,3 +1,4 @@
+import { estimateManualFood } from '../../domain/meals/manualNutrition.ts';
 /**
  * health_data.sqlite 显式迁移。M0 只包含最小 meals / meal_photos / ai_jobs / app_settings。
  * 新增迁移只能追加，不得修改已发布版本的 SQL。
@@ -239,6 +240,31 @@ CREATE TABLE recipe_ai_requests (
 CREATE INDEX idx_recipe_ai_requests_time ON recipe_ai_requests(authorized_at);
 `,
   },
+  {
+    version: 12,
+    sql: `
+CREATE TABLE meal_food_corrections (
+  id TEXT PRIMARY KEY NOT NULL,
+  meal_id TEXT NOT NULL REFERENCES meals(id) ON DELETE CASCADE,
+  food_id TEXT REFERENCES food_items(id) ON DELETE CASCADE,
+  display_name TEXT,
+  portion_note TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  CHECK (display_name IS NOT NULL OR food_id IS NOT NULL),
+  UNIQUE (food_id)
+);
+CREATE INDEX idx_meal_food_corrections_meal ON meal_food_corrections(meal_id,created_at);
+`,
+  },
+  {
+    version: 13,
+    sql: `
+ALTER TABLE meal_food_corrections ADD COLUMN estimate_json TEXT CHECK (estimate_json IS NULL OR json_valid(estimate_json));
+ALTER TABLE meal_food_corrections ADD COLUMN intake_ratio REAL NOT NULL DEFAULT 1 CHECK (intake_ratio IN (0.25, 0.5, 1));
+ALTER TABLE meal_food_corrections ADD COLUMN linked_revision INTEGER;
+UPDATE meal_food_corrections SET linked_revision=(SELECT meal_revision FROM food_items WHERE id=food_id) WHERE food_id IS NOT NULL;
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {
@@ -258,6 +284,15 @@ export async function migrate(db: SqlDatabase, now: number = Date.now()): Promis
     if (m.version <= current) continue;
     await db.transaction(async (txn) => {
       await txn.execAsync(m.sql);
+      if (m.version === 13) {
+        const rows = await txn.getAllAsync<{ id: string; display_name: string; portion_note: string }>(
+          'SELECT id,display_name,portion_note FROM meal_food_corrections WHERE display_name IS NOT NULL');
+        for (const row of rows) {
+          const estimate = estimateManualFood(row.display_name, row.portion_note);
+          if (estimate) await txn.runAsync('UPDATE meal_food_corrections SET estimate_json=? WHERE id=?',
+            [JSON.stringify(estimate), row.id]);
+        }
+      }
       await txn.runAsync('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', [m.version, now]);
     });
     current = m.version;
