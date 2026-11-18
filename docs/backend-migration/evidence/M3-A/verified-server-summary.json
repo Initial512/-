@@ -1,0 +1,79 @@
+{
+  "postgresql_tests": {
+    "passed": 99,
+    "warnings": 8,
+    "seconds": 75.42,
+    "skipped": 0
+  },
+  "phases": {
+    "baseline": {
+      "passed_checks": 15,
+      "all_passed": true
+    },
+    "restart-containers": {
+      "passed_checks": 5,
+      "all_passed": true
+    },
+    "outage": {
+      "passed_checks": 4,
+      "all_passed": true
+    },
+    "restart-database-recovery": {
+      "passed_checks": 5,
+      "all_passed": true
+    },
+    "prepare-crash-claimed": {
+      "passed_checks": 4,
+      "all_passed": true
+    },
+    "verify-before-claimed": {
+      "passed_checks": 4,
+      "all_passed": true
+    },
+    "prepare-crash-dispatch_marked": {
+      "passed_checks": 4,
+      "all_passed": true
+    },
+    "verify-after-dispatch_marked": {
+      "passed_checks": 4,
+      "all_passed": true
+    },
+    "prepare-crash-provider_returned": {
+      "passed_checks": 4,
+      "all_passed": true
+    },
+    "verify-after-provider_returned": {
+      "passed_checks": 4,
+      "all_passed": true
+    }
+  },
+  "process_crashes": {
+    "claimed": {
+      "fake_calls_at_exit": 0,
+      "verified": true
+    },
+    "dispatch_marked": {
+      "fake_calls_at_exit": 0,
+      "verified": true
+    },
+    "provider_returned": {
+      "fake_calls_at_exit": 1,
+      "verified": true
+    }
+  },
+  "legacy_row_preserved": true,
+  "ledger_balances_match_events": true,
+  "log_scan": true,
+  "image_secret_scan": true,
+  "base_compose_validated": true,
+  "unknown_reservations": 2,
+  "dispatch_enabled": false,
+  "request_states": {
+    "delivery_uncertain": 2,
+    "succeeded": 3
+  },
+  "public_ports": [],
+  "real_ai_calls": 0,
+  "real_mail_calls": 0,
+  "export_contains_only_allowlisted_counts_booleans_and_fixed_enums": true
+}

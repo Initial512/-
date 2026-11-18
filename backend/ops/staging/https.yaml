@@ -1,0 +1,20 @@
+# Do not include this file until the domain, DNS and ingress changes are approved.
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.10.2}
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      STAGING_DOMAIN: ${STAGING_DOMAIN:?approved DNS hostname required}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME contact required}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      proxy:
+        ipv4_address: 172.29.218.2
+    depends_on: [api]
+volumes:
+  caddy_data:
+  caddy_config:

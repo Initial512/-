@@ -1,0 +1,261 @@
+Isolated project: qingshi-m3a-ee20a035c9
+Evidence directory: evidence-51480e95af
+#0 building with "default" instance using docker driver
+
+#1 [validation internal] load build definition from Dockerfile
+#1 transferring dockerfile: 767B done
+#1 DONE 0.0s
+
+#2 [api internal] load build definition from Dockerfile
+#2 transferring dockerfile: 767B done
+#2 DONE 0.0s
+
+#3 [validation internal] load metadata for docker.io/library/python:3.12.10-slim
+#3 DONE 0.0s
+
+#4 [api internal] load .dockerignore
+#4 transferring context: 180B done
+#4 DONE 0.0s
+
+#5 [validation internal] load .dockerignore
+#5 transferring context: 180B done
+#5 DONE 0.0s
+
+#6 [validation internal] load build context
+#6 transferring context: 14.45kB 0.0s done
+#6 DONE 0.0s
+
+#7 [validation runtime  1/10] FROM docker.io/library/python:3.12.10-slim@sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db
+#7 resolve docker.io/library/python:3.12.10-slim@sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db 0.1s done
+#7 DONE 0.1s
+
+#8 [validation runtime  2/10] WORKDIR /app
+#8 CACHED
+
+#9 [validation runtime  3/10] COPY requirements.lock ./
+#9 CACHED
+
+#10 [validation runtime  4/10] RUN pip install --require-hashes --no-cache-dir -r requirements.lock
+#10 CACHED
+
+#11 [validation runtime  5/10] COPY app app
+time="2026-11-18T12:45:05+08:00" level=warning msg="Docker Compose is configured to build using Bake, but buildx isn't installed"
+#11 DONE 0.1s
+
+#10 [api runtime  4/10] RUN pip install --require-hashes --no-cache-dir -r requirements.lock
+#10 CACHED
+
+#12 [api internal] load build context
+#12 transferring context: 5.92kB done
+#12 DONE 0.0s
+
+#13 [api runtime  6/10] COPY prompts prompts
+#13 DONE 0.0s
+
+#14 [validation runtime  7/10] COPY migrations migrations
+#14 DONE 0.1s
+
+#15 [api runtime  8/10] COPY alembic.ini .
+#15 DONE 0.1s
+
+#16 [validation runtime  9/10] COPY ops/ai_maintenance.py /app/ops/ai_maintenance.py
+#16 DONE 0.0s
+
+#17 [validation runtime 10/10] RUN useradd --uid 10001 --create-home app
+#17 DONE 0.4s
+
+#18 [api] exporting to image
+#18 exporting layers
+#18 ...
+
+#19 [validation validation 1/5] COPY requirements-test.lock ./
+#19 DONE 0.3s
+
+#20 [validation validation 2/5] RUN pip install --require-hashes --no-cache-dir -r requirements-test.lock
+#20 ...
+
+#18 [api] exporting to image
+#18 exporting layers 0.6s done
+#18 exporting manifest sha256:f57d63edab65ad3286eea1471ff81cbee2ec409db8bc725512dfca7a44e041a5 0.0s done
+#18 exporting config sha256:fe781f8842277de05c109ba25bfb8d0463facf33c5bb1049586de5052500148a 0.0s done
+#18 exporting attestation manifest sha256:1fd782b8d840c89ed2ffabdd58f41e283728e8457f43cd6f43f9c6e1acf75f67 0.1s done
+#18 exporting manifest list sha256:15ee3e8590c998dc127e171bf65a61cb2965beaa835b65e6dcc53e772223ee4d 0.0s done
+#18 naming to docker.io/library/qingshi-m3a-ee20a035c9-api:latest done
+#18 unpacking to docker.io/library/qingshi-m3a-ee20a035c9-api:latest 0.5s done
+#18 DONE 1.3s
+
+#20 [validation validation 2/5] RUN pip install --require-hashes --no-cache-dir -r requirements-test.lock
+#20 ...
+
+#21 [api] resolving provenance for metadata file
+#21 DONE 0.0s
+
+#22 [worker internal] load build definition from Dockerfile
+#22 transferring dockerfile: 767B done
+#22 DONE 0.0s
+
+#7 [worker runtime  1/10] FROM docker.io/library/python:3.12.10-slim@sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db
+#7 resolve docker.io/library/python:3.12.10-slim@sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db 0.1s done
+#7 DONE 0.1s
+
+#3 [worker internal] load metadata for docker.io/library/python:3.12.10-slim
+#3 DONE 0.1s
+
+#23 [worker internal] load .dockerignore
+#23 transferring context: 180B done
+#23 DONE 0.0s
+
+#20 [validation validation 2/5] RUN pip install --require-hashes --no-cache-dir -r requirements-test.lock
+#20 ...
+
+#10 [worker runtime  4/10] RUN pip install --require-hashes --no-cache-dir -r requirements.lock
+#10 CACHED
+
+#11 [worker runtime  5/10] COPY app app
+#11 DONE 0.1s
+
+#13 [worker runtime  6/10] COPY prompts prompts
+#13 DONE 0.0s
+
+#14 [worker runtime  7/10] COPY migrations migrations
+#14 DONE 0.1s
+
+#15 [worker runtime  8/10] COPY alembic.ini .
+#15 DONE 0.1s
+
+#16 [worker runtime  9/10] COPY ops/ai_maintenance.py /app/ops/ai_maintenance.py
+#16 DONE 0.0s
+
+#17 [worker runtime 10/10] RUN useradd --uid 10001 --create-home app
+#17 DONE 0.4s
+
+#24 [worker internal] load build context
+#24 transferring context: 1.09kB done
+#24 DONE 0.0s
+
+#25 [worker] exporting to image
+#25 exporting layers 0.0s done
+#25 exporting manifest sha256:b22f22dfd2afe75ea4c2926afb449af298551d93e46761ebf9b41f356025f12f 0.0s done
+#25 exporting config sha256:1867f5d678eb257dab49271a7f183bc0b95c55b4137fc2dfcf919240d05a8169 0.0s done
+#25 exporting attestation manifest sha256:5025736f2f3fbc81970e8e367b1627a027e628ab5942c5e117384277b4b4d2cd 0.0s done
+#25 exporting manifest list sha256:6ab361b5f2fd2e3eb24429c5a514df0aeddb23427644e70e20307b85f8e08492
+#25 exporting manifest list sha256:6ab361b5f2fd2e3eb24429c5a514df0aeddb23427644e70e20307b85f8e08492 0.0s done
+#25 naming to docker.io/library/qingshi-m3a-ee20a035c9-worker:latest done
+#25 unpacking to docker.io/library/qingshi-m3a-ee20a035c9-worker:latest 0.1s done
+#25 DONE 0.3s
+
+#20 [validation validation 2/5] RUN pip install --require-hashes --no-cache-dir -r requirements-test.lock
+#20 2.387 Looking in indexes: https://mirrors.aliyun.com/pypi/simple
+#20 2.389 Ignoring colorama: markers 'sys_platform == "win32"' don't match your environment
+#20 2.390 Ignoring tzdata: markers 'sys_platform == "win32"' don't match your environment
+#20 2.394 Requirement already satisfied: alembic==1.15.2 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 3)) (1.15.2)
+#20 2.396 Requirement already satisfied: annotated-types==0.8.0 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 7)) (0.8.0)
+#20 2.398 Requirement already satisfied: anyio==4.16.0 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 11)) (4.16.0)
+#20 2.403 Requirement already satisfied: argon2-cffi==23.1.0 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 17)) (23.1.0)
+#20 2.405 Requirement already satisfied: argon2-cffi-bindings==26.2.0 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 21)) (26.2.0)
+#20 ...
+
+#26 [worker] resolving provenance for metadata file
+#26 DONE 0.0s
+
+#20 [validation validation 2/5] RUN pip install --require-hashes --no-cache-dir -r requirements-test.lock
+#20 2.824 Collecting certifi==2026.10.23 (from -r requirements-test.lock (line 49))
+#20 2.837   Downloading https://mirrors.aliyun.com/pypi/packages/32/d1/a3652fe2c19134d0d15922177821d863cbd7e842d53a21bbe7e8e3a1b5ac/certifi-2026.10.23-py3-none-any.whl (135 kB)
+#20 2.853 Requirement already satisfied: cffi==2.1.1 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 55)) (2.1.1)
+#20 2.855 Requirement already satisfied: click==8.5.1 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 97)) (8.5.1)
+#20 2.856 Requirement already satisfied: fastapi==0.115.12 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 105)) (0.115.12)
+#20 2.860 Requirement already satisfied: greenlet==3.5.6 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 109)) (3.5.6)
+#20 2.860 Requirement already satisfied: h11==0.16.0 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 136)) (0.16.0)
+#20 3.088 Collecting httpcore==1.0.9 (from -r requirements-test.lock (line 142))
+#20 3.099   Downloading https://mirrors.aliyun.com/pypi/packages/7e/f5/f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d/httpcore-1.0.9-py3-none-any.whl (78 kB)
+#20 3.334 Collecting httpx==0.28.1 (from -r requirements-test.lock (line 146))
+#20 3.349   Downloading https://mirrors.aliyun.com/pypi/packages/2a/39/e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2/httpx-0.28.1-py3-none-any.whl (73 kB)
+#20 3.355 Requirement already satisfied: idna==3.20 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 149)) (3.20)
+#20 3.569 Collecting iniconfig==2.3.1 (from -r requirements-test.lock (line 155))
+#20 3.781   Downloading https://mirrors.aliyun.com/pypi/packages/56/43/4ca9e49d27a1fcf6bece6f6aec0ea46bb9112489b93d4b688fb415457bdb/iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+#20 3.784 Requirement already satisfied: mako==1.4.3 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 159)) (1.4.3)
+#20 3.786 Requirement already satisfied: markupsafe==3.0.4 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 163)) (3.0.4)
+#20 4.014 Collecting packaging==26.3 (from -r requirements-test.lock (line 216))
+#20 4.027   Downloading https://mirrors.aliyun.com/pypi/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl (129 kB)
+#20 4.031 Requirement already satisfied: pillow==11.2.1 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 220)) (11.2.1)
+#20 4.250 Collecting pluggy==1.7.0 (from -r requirements-test.lock (line 274))
+#20 4.262   Downloading https://mirrors.aliyun.com/pypi/packages/40/9e/2b38731e0fc536806f16490e1a12d7f0dc2a1235aa8cc07bcc75416a7daa/pluggy-1.7.0-py3-none-any.whl (27 kB)
+#20 4.266 Requirement already satisfied: psycopg==3.2.6 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 278)) (3.2.6)
+#20 4.267 Requirement already satisfied: psycopg-binary==3.2.6 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 282)) (3.2.6)
+#20 4.268 Requirement already satisfied: pycparser==3.12 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 317)) (3.12)
+#20 4.269 Requirement already satisfied: pydantic==2.14.3 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 321)) (2.14.3)
+#20 4.271 Requirement already satisfied: pydantic-core==2.50.4 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 327)) (2.50.4)
+#20 4.272 Requirement already satisfied: pydantic-settings==2.9.1 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 394)) (2.9.1)
+#20 4.328 Collecting pytest==8.3.5 (from -r requirements-test.lock (line 398))
+#20 4.340   Downloading https://mirrors.aliyun.com/pypi/packages/30/3d/64ad57c803f1fa1e963a7946b6e0fea4a70df53c1a7fed304586539c2bac/pytest-8.3.5-py3-none-any.whl (343 kB)
+#20 4.749 Requirement already satisfied: python-dotenv==1.2.4 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 401)) (1.2.4)
+#20 6.300 Collecting ruff==0.11.8 (from -r requirements-test.lock (line 405))
+#20 6.311   Downloading https://mirrors.aliyun.com/pypi/packages/1e/7c/6f63b46b2be870cbf3f54c9c4154d13fac4b8827f22fa05ac835c10835b2/ruff-0.11.8-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (11.5 MB)
+#20 23.19      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 11.5/11.5 MB 682.4 kB/s eta 0:00:00
+#20 23.23 Requirement already satisfied: sqlalchemy==2.0.40 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 424)) (2.0.40)
+#20 23.24 Requirement already satisfied: starlette==0.46.2 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 454)) (0.46.2)
+#20 23.24 Requirement already satisfied: typing-extensions==4.16.0 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 458)) (4.16.0)
+#20 23.24 Requirement already satisfied: typing-inspection==0.4.5 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 470)) (0.4.5)
+#20 23.24 Requirement already satisfied: uvicorn==0.34.2 in /usr/local/lib/python3.12/site-packages (from -r requirements-test.lock (line 480)) (0.34.2)
+#20 23.39 Installing collected packages: ruff, pluggy, packaging, iniconfig, certifi, pytest, httpcore, httpx
+#20 24.52 Successfully installed certifi-2026.10.23 httpcore-1.0.9 httpx-0.28.1 iniconfig-2.3.1 packaging-26.3 pluggy-1.7.0 pytest-8.3.5 ruff-0.11.8
+#20 24.53 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+#20 24.73 
+#20 24.73 [notice] A new release of pip is available: 25.0.1 -> 26.3
+#20 24.73 [notice] To update, run: pip install --upgrade pip
+#20 DONE 25.1s
+
+#27 [validation validation 3/5] COPY tests tests
+#27 DONE 0.1s
+
+#28 [validation validation 4/5] COPY ops ops
+#28 DONE 0.1s
+
+#29 [validation validation 5/5] COPY pyproject.toml ./
+#29 DONE 0.0s
+
+#30 [validation] exporting to image
+#30 exporting layers
+#30 exporting layers 2.3s done
+#30 exporting manifest sha256:82bfc0c997399c327ac972ad15d0c06b58d7bd40f006664faf51afcb128e7d0f
+#30 exporting manifest sha256:82bfc0c997399c327ac972ad15d0c06b58d7bd40f006664faf51afcb128e7d0f 0.0s done
+#30 exporting config sha256:abbaa1f99197de95b1a0550fc56ca77e018a8c9c05e150e6bc08607eb3868e3a 0.0s done
+#30 exporting attestation manifest sha256:b3f080ec5218d7c9c0390c3b44a58d7f1c5c1b1b3f268f300633e41383da2c2a 0.0s done
+#30 exporting manifest list sha256:b5ae649b39739e9abc3d6f5078c7c99e793987abd3bc98b86a311bd1f8c071ae 0.0s done
+#30 naming to docker.io/library/qingshi-m3a-ee20a035c9-validation:latest
+#30 naming to docker.io/library/qingshi-m3a-ee20a035c9-validation:latest done
+#30 unpacking to docker.io/library/qingshi-m3a-ee20a035c9-validation:latest
+#30 unpacking to docker.io/library/qingshi-m3a-ee20a035c9-validation:latest 0.6s done
+#30 DONE 3.0s
+
+#31 [validation] resolving provenance for metadata file
+#31 DONE 0.0s
+ api  Built
+ validation  Built
+ worker  Built
+ Container qingshi-m3a-ee20a035c9-db-1  Starting
+ Container qingshi-m3a-ee20a035c9-db-1  Started
+ Container qingshi-m3a-ee20a035c9-db-1  Waiting
+ Container qingshi-m3a-ee20a035c9-db-1  Healthy
+ Container qingshi-m3a-ee20a035c9-db-1  Running
+ Container qingshi-m3a-ee20a035c9-api-1  Recreate
+ Container qingshi-m3a-ee20a035c9-api-1  Recreated
+ Container qingshi-m3a-ee20a035c9-db-1  Waiting
+ Container qingshi-m3a-ee20a035c9-db-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Starting
+ Container qingshi-m3a-ee20a035c9-api-1  Started
+ Container qingshi-m3a-ee20a035c9-db-1  Waiting
+ Container qingshi-m3a-ee20a035c9-api-1  Waiting
+ Container qingshi-m3a-ee20a035c9-db-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Stopping
+ Container qingshi-m3a-ee20a035c9-api-1  Stopped
+ Container qingshi-m3a-ee20a035c9-db-1  Stopping
+ Container qingshi-m3a-ee20a035c9-db-1  Stopped
+{"project": "qingshi-m3a-ee20a035c9", "passed": false, "stopped": true, "volumes_preserved": true, "public_ports": [], "provider": "offline FakeProvider", "real_ai_calls": 0, "real_mail_calls": 0, "https": "BLOCKED_NO_DOMAIN"}
+Traceback (most recent call last):
+  File "/opt/qingshiji-m1-test/m3a-20261118-c79e/backend/ops/m3a/validate.py", line 99, in <module>
+    out = dc(
+  File "/opt/qingshiji-m1-test/m3a-20261118-c79e/backend/ops/m3a/validate.py", line 55, in dc
+    raise RuntimeError("Isolated command failed; inspect private evidence")
+RuntimeError: Isolated command failed; inspect private evidence

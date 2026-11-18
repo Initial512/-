@@ -1,0 +1,10 @@
+2026-11-17 Asia/Taipei, authorized SSH final inspection
+Project: qingshi-m2a-8c15660e53
+API and PostgreSQL containers: Exited (0)
+API OOMKilled: false
+No authentication/AI/PostgreSQL host test port remains listening.
+Existing ssh, hbrclient, aegis, aliyun: active.
+Disk after validation: 40GB total, 33GB available.
+API during test: 127.0.0.1:36347 -> 8000/tcp
+PostgreSQL during test: no host mapping.
+Existing M1 projects/volumes were not reset or deleted.

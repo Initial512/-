@@ -1,5 +1,6 @@
 const {
   SINGLE_REQUEST_APPLICATION_ID,
+  GATEWAY_TEST_APPLICATION_ID,
   isEasBuild,
   readAndroidBuildProfile,
   resolveBuildGitSha,
@@ -9,7 +10,7 @@ const appRoot = require('node:path').dirname(require.resolve('./package.json'));
 const startup = require('./assets/brand/startup.json');
 if (!Number.isSafeInteger(packageMetadata.androidVersionCode) || packageMetadata.androidVersionCode < 1) throw new Error('package.json must define a positive androidVersionCode');
 module.exports = ({ config }) => {
-  const { profile, singleRequest, nativeTest } = readAndroidBuildProfile(process.env);
+  const { profile, singleRequest, nativeTest, gatewayTest } = readAndroidBuildProfile(process.env);
   const development = profile === 'development' || process.env.APP_VARIANT === 'development';
   const versioned = {
     ...config,
@@ -46,6 +47,12 @@ module.exports = ({ config }) => {
     ...versioned,
     name: '轻食记·单次请求内测',
     android: { ...versioned.android, package: SINGLE_REQUEST_APPLICATION_ID, allowBackup: false },
+  };
+  if (gatewayTest) return {
+    ...versioned,
+    name: '轻食记·网关联调',
+    updates: { ...versioned.updates, enabled: false },
+    android: { ...versioned.android, package: GATEWAY_TEST_APPLICATION_ID, allowBackup: false },
   };
   if (!nativeTest) return versioned;
   return {

@@ -1,0 +1,446 @@
+import hashlib
+import hmac
+import secrets
+import time
+from uuid import uuid4
+from argon2 import PasswordHasher, Type
+from argon2.exceptions import VerificationError, InvalidHashError
+from fastapi import APIRouter, Depends, Request
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy import select, update, delete
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+from app.db import User, AuthSession, Challenge, SecurityAudit, AuthRate
+from app.auth_schemas import (
+    Message,
+    Deletion,
+    ChangePassword,
+    Login,
+    Registration,
+    Email,
+    Reset,
+    Refresh,
+    Me,
+    Tokens,
+    Password,
+)
+
+
+class Fault(Exception):
+    def __init__(self, status, code):
+        self.status, self.code = status, code
+
+
+class Auth:
+    def __init__(self, engine, cfg, mailer, clock=None):
+        self.engine, self.cfg, self.mailer = engine, cfg, mailer
+        self.clock = clock or time.time
+        self.hasher = PasswordHasher(
+            time_cost=2, memory_cost=19456, parallelism=1, type=Type.ID
+        )
+        self.dummy = self.hasher.hash(secrets.token_urlsafe(32))
+        self.bearer = HTTPBearer(auto_error=False)
+
+    def now(self):
+        return int(self.clock())
+
+    def digest(self, value):
+        return hashlib.sha256(value.encode()).hexdigest()
+
+    def audit(self, db, uid, event):
+        db.add(
+            SecurityAudit(
+                id=str(uuid4()), user_id=uid, event=event, created_at=self.now()
+            )
+        )
+
+    def rate(self, request, action, subject=""):
+        # Direct peer only: never trust client-supplied X-Forwarded-For.
+        peer = request.client.host if request.client else "unknown"
+        limits = [(action + ":ip:" + peer, 40), (action + ":subject:" + subject, 8)]
+        with Session(self.engine) as db:
+            from sqlalchemy.dialects.postgresql import insert as pg_insert
+            from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+            insert = (
+                pg_insert if self.engine.dialect.name == "postgresql" else sqlite_insert
+            )
+            for raw, limit in limits:
+                key = hmac.new(
+                    self.cfg.auth_pepper.get_secret_value().encode(),
+                    raw.encode(),
+                    hashlib.sha256,
+                ).hexdigest()
+                window = self.now() // 900
+                stmt = insert(AuthRate).values(key=key, window=window, count=1)
+                from sqlalchemy import case
+
+                stmt = stmt.on_conflict_do_update(
+                    index_elements=["key"],
+                    set_={
+                        "window": window,
+                        "count": case(
+                            (AuthRate.window == window, AuthRate.count + 1), else_=1
+                        ),
+                    },
+                ).returning(AuthRate.count)
+                count = db.scalar(stmt)
+                if count > limit:
+                    db.commit()
+                    raise Fault(429, "rate_limited")
+            db.commit()
+
+    def verify(self, hashed, password):
+        try:
+            return self.hasher.verify(hashed, password)
+        except (VerificationError, InvalidHashError):
+            return False
+
+    def revoke(self, db, uid, family=None):
+        stmt = update(AuthSession).where(AuthSession.user_id == uid)
+        if family:
+            stmt = stmt.where(AuthSession.family_id == family)
+        db.execute(stmt.values(revoked=True))
+
+    def challenge(self, db, user, purpose):
+        db.execute(
+            update(Challenge)
+            .where(Challenge.user_id == user.id, Challenge.purpose == purpose)
+            .values(consumed=True)
+        )
+        cid, secret = str(uuid4()), secrets.token_urlsafe(32)
+        token = cid + "." + secret
+        db.add(
+            Challenge(
+                id=cid,
+                user_id=user.id,
+                purpose=purpose,
+                token_hash=self.digest(token),
+                expires=self.now() + (86400 if purpose == "verify" else 1800),
+                attempts=0,
+                consumed=False,
+            )
+        )
+        return token
+
+    def issue(self, db, user, device, family=None, expiry=None):
+        sid = str(uuid4())
+        access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
+        access_seconds = min(
+            self.cfg.access_ttl_seconds, (expiry or self.now() + 2592000) - self.now()
+        )
+        db.add(
+            AuthSession(
+                id=sid,
+                user_id=user.id,
+                family_id=family or sid,
+                device_id=device,
+                access_hash=self.digest(access),
+                refresh_hash=self.digest(refresh),
+                access_expires=self.now() + access_seconds,
+                refresh_expires=expiry or self.now() + 2592000,
+                rotated=False,
+                revoked=False,
+            )
+        )
+        return {
+            "access_token": access,
+            "refresh_token": refresh,
+            "token_type": "bearer",
+            "expires_in": access_seconds,
+        }
+
+    def current(self, credentials):
+        if not credentials or credentials.scheme.lower() != "bearer":
+            raise Fault(401, "auth")
+        with Session(self.engine) as db:
+            session = db.scalar(
+                select(AuthSession).where(
+                    AuthSession.access_hash == self.digest(credentials.credentials)
+                )
+            )
+            if (
+                not session
+                or session.revoked
+                or session.rotated
+                or session.access_expires <= self.now()
+            ):
+                raise Fault(401, "auth")
+            user = db.get(User, session.user_id)
+            if user.status != "active":
+                raise Fault(401, "auth")
+            return user, session
+
+    def install(self, app):
+        from app.schemas import Error
+
+        router = APIRouter(
+            prefix="/v1",
+            responses={
+                code: {"model": Error} for code in (400, 401, 403, 409, 422, 429, 503)
+            },
+        )
+
+        def principal(
+            credentials: HTTPAuthorizationCredentials | None = Depends(self.bearer),
+        ):
+            return self.current(credentials)
+
+        self.principal = principal
+
+        @router.post("/auth/register", status_code=201, response_model=Tokens)
+        def register(body: Registration, request: Request):
+            self.rate(request, "register", body.email)
+            with Session(self.engine) as db:
+                # Serialize registration even for an email with no row yet.
+                if self.engine.dialect.name == "postgresql":
+                    from sqlalchemy import text
+
+                    lock = int(self.digest(body.email)[:15], 16)
+                    db.execute(
+                        text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock}
+                    )
+                if db.scalar(select(User.id).where(User.email == body.email)):
+                    raise Fault(409, "email_in_use")
+                user = User(
+                    id=str(uuid4()),
+                    email=body.email,
+                    password_hash=self.hasher.hash(body.password),
+                    status="active",
+                    created_at=self.now(),
+                )
+                db.add(user)
+                try:
+                    db.flush()
+                except IntegrityError:
+                    db.rollback()
+                    if db.scalar(select(User.id).where(User.email == body.email)):
+                        raise Fault(409, "email_in_use") from None
+                    raise
+                tokens = self.issue(db, user, body.device_id)
+                self.audit(db, user.id, "registered")
+                db.commit()
+                return tokens
+
+        @router.post("/auth/login", response_model=Tokens)
+        def login(body: Login, request: Request):
+            self.rate(request, "login", body.email)
+            with Session(self.engine) as db:
+                user = db.scalar(
+                    select(User).where(User.email == body.email).with_for_update()
+                )
+                valid = self.verify(
+                    user.password_hash if user else self.dummy, body.password
+                )
+                if not valid or not user or user.status != "active":
+                    self.audit(db, user.id if user else None, "login_failed")
+                    db.commit()
+                    raise Fault(401, "auth")
+                tokens = self.issue(db, user, body.device_id)
+                self.audit(db, user.id, "login")
+                db.commit()
+                return tokens
+
+        @router.post("/auth/refresh", response_model=Tokens)
+        def refresh(body: Refresh, request: Request):
+            self.rate(request, "refresh", self.digest(body.refresh_token))
+            with Session(self.engine) as db:
+                prior = db.scalar(
+                    select(AuthSession).where(
+                        AuthSession.refresh_hash == self.digest(body.refresh_token)
+                    )
+                )
+                if not prior:
+                    raise Fault(401, "auth")
+                # Always user -> session lock ordering, also used by password changes.
+                user = db.scalar(
+                    select(User).where(User.id == prior.user_id).with_for_update()
+                )
+                prior = db.scalar(
+                    select(AuthSession)
+                    .where(AuthSession.id == prior.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+                if prior.rotated:
+                    self.revoke(db, user.id, prior.family_id)
+                    self.audit(db, user.id, "refresh_replay")
+                    db.commit()
+                    raise Fault(401, "auth")
+                if (
+                    prior.revoked
+                    or prior.refresh_expires <= self.now()
+                    or user.status != "active"
+                ):
+                    raise Fault(401, "auth")
+                prior.rotated = True
+                tokens = self.issue(
+                    db, user, prior.device_id, prior.family_id, prior.refresh_expires
+                )
+                self.audit(db, user.id, "refresh")
+                db.commit()
+                return tokens
+
+        @router.post("/auth/logout", status_code=204)
+        def logout(who=Depends(principal)):
+            user, session = who
+            with Session(self.engine) as db:
+                db.scalar(select(User).where(User.id == user.id).with_for_update())
+                self.revoke(db, user.id, session.family_id)
+                self.audit(db, user.id, "logout")
+                db.commit()
+
+        @router.post("/auth/logout-all", status_code=204)
+        def logout_all(who=Depends(principal)):
+            user, _ = who
+            with Session(self.engine) as db:
+                db.scalar(select(User).where(User.id == user.id).with_for_update())
+                self.revoke(db, user.id)
+                self.audit(db, user.id, "logout_all")
+                db.commit()
+
+        @router.post("/auth/password/forgot", status_code=202, response_model=Message)
+        def forgot(body: Email, request: Request):
+            self.rate(request, "forgot", body.email)
+            token = None
+            with Session(self.engine) as db:
+                user = db.scalar(
+                    select(User).where(User.email == body.email).with_for_update()
+                )
+                if (
+                    user
+                    and user.status == "active"
+                    and user.email_verified_at is not None
+                ):
+                    token = self.challenge(db, user, "reset")
+                    self.audit(db, user.id, "reset_requested")
+                db.commit()
+            if token:
+                self.mailer.send(body.email, "reset", token)
+            return {"status": "accepted"}
+
+        @router.post("/auth/password/reset", response_model=Message)
+        def reset(body: Reset, request: Request):
+            cid = body.token.split(".")[0]
+            self.rate(request, "reset", cid)
+            with Session(self.engine) as db:
+                challenge = db.get(Challenge, cid)
+                if not challenge:
+                    raise Fault(400, "invalid_challenge")
+                user = db.scalar(
+                    select(User).where(User.id == challenge.user_id).with_for_update()
+                )
+                challenge = db.scalar(
+                    select(Challenge)
+                    .where(Challenge.id == cid)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+                challenge.attempts += 1
+                valid = (
+                    not challenge.consumed
+                    and challenge.attempts <= 5
+                    and challenge.expires > self.now()
+                    and challenge.purpose == "reset"
+                    and hmac.compare_digest(
+                        challenge.token_hash, self.digest(body.token)
+                    )
+                    and user.status == "active"
+                    and user.email_verified_at is not None
+                )
+                if not valid:
+                    db.commit()
+                    raise Fault(400, "invalid_challenge")
+                user.password_hash = self.hasher.hash(body.password)
+                self.revoke(db, user.id)
+                db.execute(
+                    update(Challenge)
+                    .where(Challenge.user_id == user.id, Challenge.purpose == "reset")
+                    .values(consumed=True)
+                )
+                self.audit(db, user.id, "reset_completed")
+                db.commit()
+                return {"status": "completed"}
+
+        @router.get("/me", response_model=Me)
+        def me(who=Depends(principal)):
+            user, _ = who
+            return {
+                "id": user.id,
+                "email": user.email,
+                "status": user.status,
+                "email_verified": user.email_verified_at is not None,
+            }
+
+        @router.delete("/me", status_code=202, response_model=Deletion)
+        def remove(body: Password, request: Request, who=Depends(principal)):
+            self.rate(request, "delete", who[0].id)
+            user, _ = who
+            with Session(self.engine) as db:
+                user = db.scalar(
+                    select(User).where(User.id == user.id).with_for_update()
+                )
+                if not self.verify(user.password_hash, body.password):
+                    raise Fault(401, "auth")
+                user.status, user.delete_after = "deleting", self.now() + 30 * 86400
+                self.revoke(db, user.id)
+                db.execute(
+                    update(Challenge)
+                    .where(Challenge.user_id == user.id)
+                    .values(consumed=True)
+                )
+                # Remove sensitive cached model content now; retain operation tombstones.
+                self.ai_queue.delete_user_content(db, user.id)
+                self.audit(db, user.id, "deletion_requested")
+                db.commit()
+            return {"status": "deleting", "retention_days": 30}
+
+        @router.post("/auth/password/change", status_code=204)
+        def change(body: ChangePassword, request: Request, who=Depends(principal)):
+            self.rate(request, "password_change", who[0].id)
+            with Session(self.engine) as db:
+                user = db.scalar(
+                    select(User).where(User.id == who[0].id).with_for_update()
+                )
+                if not self.verify(user.password_hash, body.current_password):
+                    raise Fault(401, "auth")
+                user.password_hash = self.hasher.hash(body.password)
+                self.revoke(db, user.id)
+                db.execute(
+                    update(Challenge)
+                    .where(Challenge.user_id == user.id, Challenge.purpose == "reset")
+                    .values(consumed=True)
+                )
+                self.audit(db, user.id, "password_changed")
+                db.commit()
+
+        app.include_router(router)
+
+    def purge(self):
+        with Session(self.engine) as db:
+            users = db.scalars(
+                select(User)
+                .where(User.status == "deleting", User.delete_after <= self.now())
+                .with_for_update()
+            ).all()
+            for user in users:
+                user.email = None
+                user.password_hash = "!deleted"
+                user.status = "deleted"
+                user.email_verified_at = None
+                db.execute(delete(Challenge).where(Challenge.user_id == user.id))
+                db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+                self.audit(db, user.id, "deletion_finalized")
+            db.execute(delete(Challenge).where(Challenge.expires < self.now() - 86400))
+            db.execute(
+                delete(AuthSession).where(
+                    AuthSession.refresh_expires < self.now() - 86400
+                )
+            )
+            db.execute(
+                delete(SecurityAudit).where(
+                    SecurityAudit.created_at < self.now() - 90 * 86400
+                )
+            )
+            db.execute(delete(AuthRate).where(AuthRate.window < self.now() // 900 - 1))
+            db.commit()

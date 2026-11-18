@@ -1,0 +1,76 @@
+{
+  "sources": [
+    {
+      "url": "https://api-docs.deepseek.com/quick_start/pricing/",
+      "accessed_on": "2026-11-18",
+      "version": "live unversioned documentation",
+      "status": "READ_DOCUMENTATION_ONLY"
+    },
+    {
+      "url": "https://api-docs.deepseek.com/guides/vision/",
+      "accessed_on": "2026-11-18",
+      "version": "live unversioned documentation",
+      "status": "READ_DOCUMENTATION_ONLY"
+    },
+    {
+      "url": "https://api-docs.deepseek.com/quick_start/token_usage/",
+      "accessed_on": "2026-11-18",
+      "version": "live unversioned documentation",
+      "status": "READ_DOCUMENTATION_ONLY"
+    },
+    {
+      "url": "https://api-docs.deepseek.com/api/create-chat-completion/",
+      "accessed_on": "2026-11-18",
+      "version": "live unversioned documentation",
+      "status": "READ_DOCUMENTATION_ONLY"
+    },
+    {
+      "url": "https://api-docs.deepseek.com/guides/thinking_mode/",
+      "accessed_on": "2026-11-18",
+      "version": "live unversioned documentation",
+      "status": "READ_DOCUMENTATION_ONLY"
+    },
+    {
+      "url": "https://api-docs.deepseek.com/guides/json_mode/",
+      "accessed_on": "2026-11-18",
+      "version": "live unversioned documentation",
+      "status": "READ_DOCUMENTATION_ONLY"
+    },
+    {
+      "url": "https://api-docs.deepseek.com/quick_start/error_codes/",
+      "accessed_on": "2026-11-18",
+      "version": "live unversioned documentation",
+      "status": "READ_DOCUMENTATION_ONLY"
+    },
+    {
+      "url": "https://api-docs.deepseek.com/guides/responses_api/",
+      "accessed_on": "2026-11-18",
+      "status": "READ_DOCUMENTATION_ONLY",
+      "findings": [
+        "store and previous_response_id unsupported; stateless API",
+        "no retrieve entry found in this guide"
+      ]
+    },
+    {
+      "url": "https://api-docs.deepseek.com/guides/kv_cache/",
+      "accessed_on": "2026-11-18",
+      "status": "READ_DOCUMENTATION_ONLY",
+      "findings": [
+        "provider prefix caching is enabled by default; exact retention/deletion SLA unverified"
+      ]
+    },
+    {
+      "url": "https://pypi.org/project/cryptography/50.0.2/",
+      "accessed_on": "2026-11-18",
+      "status": "PINNED_DEPENDENCY"
+    },
+    {
+      "url": "https://cryptography.io/en/latest/hazmat/primitives/aead/",
+      "accessed_on": "2026-11-18",
+      "status": "READ_AESGCM_DOCUMENTATION"
+    }
+  ],
+  "policy_file_sha256": "93170e8369b2b64c05324ae8e72bdc029beead3368003ed92b8c60737774334b",
+  "authenticated_models_or_balance_api_calls": 0,
+  "live_inference_calls": 0
+}

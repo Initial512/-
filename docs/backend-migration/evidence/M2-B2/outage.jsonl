@@ -1,0 +1,4 @@
+{"check": "live during outage", "passed": true}
+{"check": "ready during outage", "passed": true}
+{"check": "session persisted or DB safely rejected during outage", "passed": true}
+{"check": "task persisted or DB safely rejected during outage", "passed": true}

@@ -1,0 +1,16 @@
+{
+  "package": "com.aihealth.mvp.accounttest2",
+  "log_scope": "current test process only; no global log clear",
+  "log_known_sensitive_matches": {
+    "fixture_password_A": 0,
+    "fixture_password_UI": 0,
+    "fixture_email_A": 0,
+    "fixture_email_UI": 0,
+    "access_token_field": 0,
+    "refresh_token_field": 0,
+    "image_data_uri": 0,
+    "jpeg_base64_prefix": 0
+  },
+  "securestore_plaintext_known_password_or_email": false,
+  "backup_manifests": 2
+}

@@ -69,7 +69,7 @@ export function useAppLifecycle({ deps, navRef, refresh, refreshRecordsAll, runQ
       // 解密 + 一次原生网络查询才能得出「离线」。恢复联网时 network 监听会自己触发一次。
       if (wasOnline === false) return;
       const startedWith = eligibilityVersion;
-      void queries.hasRunnableJobs().then((has) => {
+      void (deps.visionGateway ? Promise.resolve(true) : queries.hasRunnableJobs()).then((has) => {
         // 查询期间发生的恢复事件已经由监听器处理，旧查询不再另起一轮。
         if (has && active && startedWith === eligibilityVersion && AppState.currentState === 'active' && wasOnline !== false) {
           return runQueue(deps, 'due_check');

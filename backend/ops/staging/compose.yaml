@@ -1,0 +1,61 @@
+services:
+  db:
+    image: postgres:17.4
+    environment:
+      POSTGRES_USER: qingshi
+      POSTGRES_DB: qingshi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qingshi"]
+      interval: 3s
+      retries: 30
+  api:
+    build:
+      context: ../..
+      target: runtime
+      args:
+        PIP_INDEX_URL: ${QINGSHI_PIP_INDEX_URL:-https://pypi.org/simple}
+    environment:
+      ENVIRONMENT: test
+      AUTH_MODE: account
+      PROVIDER: mock
+      # Settings uses Literal[False]: omit the env string and retain the typed
+      # false default. Any explicit env value is rejected by the current model.
+      MOCK_MAIL_CAPTURE: "true"
+      MOCK_ACCESS_TOKEN: ${MOCK_ACCESS_TOKEN:?required}
+      AUTH_PEPPER: ${AUTH_PEPPER:?required}
+      ACCESS_TTL_SECONDS: "60"
+      DATABASE_URL: postgresql+psycopg://qingshi:${POSTGRES_PASSWORD}@db/qingshi
+    networks:
+      private: {}
+      proxy:
+        ipv4_address: 172.29.218.3
+    depends_on:
+      db:
+        condition: service_healthy
+    # Only the dedicated proxy IP may supply forwarded client identity.
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --no-access-log --proxy-headers --forwarded-allow-ips=172.29.218.2"]
+  validation:
+    profiles: [validation]
+    build:
+      context: ../..
+      target: validation
+      args:
+        PIP_INDEX_URL: ${QINGSHI_PIP_INDEX_URL:-https://pypi.org/simple}
+    environment:
+      QINGSHI_AUTH_TEST_DATABASE: postgresql+psycopg://qingshi:${POSTGRES_PASSWORD}@db/qingshi
+      MOCK_ACCESS_TOKEN: ${MOCK_ACCESS_TOKEN:?required}
+      AUTH_PEPPER: ${AUTH_PEPPER:?required}
+      ENVIRONMENT: test
+    networks: [private]
+volumes:
+  pgdata:
+networks:
+  private:
+    internal: true
+  proxy:
+    ipam:
+      config:
+        - subnet: 172.29.218.0/28

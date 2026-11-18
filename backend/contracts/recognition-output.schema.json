@@ -1,0 +1,270 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "New recognition prompt output structural contract",
+  "description": "Structural documentation only. Cross-field bounds, combined item count, historical defaults and nutrition correction remain in client-reference and original client parser. Not a replacement validator.",
+  "type": "object",
+  "required": [
+    "food_items",
+    "shared_plate_or_portion_ambiguous",
+    "unreliable_image",
+    "uncertainty_notes"
+  ],
+  "properties": {
+    "food_items": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "visual_evidence": {
+            "type": "string"
+          },
+          "preparation": {
+            "type": "string"
+          },
+          "estimated_portion_g": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5000
+          },
+          "portion_lower_g": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5000
+          },
+          "portion_upper_g": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5000
+          },
+          "kcal": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "protein_g": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "fat_g": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "carbs_g": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "portion": {
+            "type": "object",
+            "required": [
+              "group",
+              "region",
+              "scope",
+              "kind",
+              "size",
+              "basis"
+            ],
+            "properties": {
+              "group": {
+                "type": "string"
+              },
+              "region": {
+                "type": "string"
+              },
+              "basis": {
+                "type": "string"
+              },
+              "scope": {
+                "enum": [
+                  "meal",
+                  "whole_dish",
+                  "background",
+                  "shared",
+                  "uncertain",
+                  "duplicate"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "dumpling",
+                  "bun",
+                  "egg",
+                  "sushi",
+                  "staple",
+                  "mixed",
+                  "sauce",
+                  "other"
+                ]
+              },
+              "size": {
+                "enum": [
+                  "small",
+                  "medium",
+                  "large",
+                  "unknown"
+                ]
+              },
+              "count": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "unit_g": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "possible_hidden_ingredients": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "needs_user_confirmation": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "display_name",
+          "visual_evidence",
+          "preparation",
+          "estimated_portion_g",
+          "portion_lower_g",
+          "portion_upper_g",
+          "kcal",
+          "protein_g",
+          "fat_g",
+          "carbs_g",
+          "portion",
+          "possible_hidden_ingredients",
+          "needs_user_confirmation"
+        ]
+      }
+    },
+    "excluded_items": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": [
+          "display_name",
+          "portion"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "portion": {
+            "type": "object",
+            "required": [
+              "group",
+              "region",
+              "scope",
+              "kind",
+              "size",
+              "basis"
+            ],
+            "properties": {
+              "group": {
+                "type": "string"
+              },
+              "region": {
+                "type": "string"
+              },
+              "basis": {
+                "type": "string"
+              },
+              "scope": {
+                "enum": [
+                  "meal",
+                  "whole_dish",
+                  "background",
+                  "shared",
+                  "uncertain",
+                  "duplicate"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "dumpling",
+                  "bun",
+                  "egg",
+                  "sushi",
+                  "staple",
+                  "mixed",
+                  "sauce",
+                  "other"
+                ]
+              },
+              "size": {
+                "enum": [
+                  "small",
+                  "medium",
+                  "large",
+                  "unknown"
+                ]
+              },
+              "count": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "unit_g": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "shared_plate_or_portion_ambiguous": {
+      "type": "boolean"
+    },
+    "unreliable_image": {
+      "type": "boolean"
+    },
+    "uncertainty_notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "portion_warning": {
+      "type": "boolean"
+    }
+  }
+}

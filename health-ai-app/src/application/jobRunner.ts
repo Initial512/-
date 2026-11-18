@@ -6,7 +6,7 @@ import { isMaintenanceActive, withLocalActivity } from '../infrastructure/mainte
  */
 import { decideAfterFailure, MAX_ATTEMPTS, PROCESSING_LEASE_MS, type ErrorClass } from '../domain/jobs/jobPolicy.ts';
 import { isSingleRequestTestMode } from '../config/featureFlags.ts';
-import { callDeepSeekChat } from '../infrastructure/deepseek/client.ts';
+import { callDeepSeekChat, type DeepSeekSuccess } from '../infrastructure/deepseek/client.ts';
 import { PROMPT_VERSION, UPLOAD_MAX_BASE64_CHARS } from '../infrastructure/deepseek/config.ts';
 import { parseFoodRecognition } from '../infrastructure/deepseek/foodRecognition.ts';
 import { buildVisionRequestBody, type ChatCompletionBody } from '../infrastructure/deepseek/visionRequest.ts';
@@ -18,6 +18,9 @@ import {
   completeJob,
   failJob,
   getJobState,
+  gatewayPendingJobs,
+  hasGatewayOperation,
+  noteGatewayPending,
   getKeyPauseReason,
   markPhotoMissing,
   markDeliveryUncertain,
@@ -30,6 +33,8 @@ import {
   setKeyPauseReason,
   type ClaimedJob,
 } from '../infrastructure/persistence/mealRepository.ts';
+import { AccountError } from './accounts/api.ts';
+import type { VisionStatus } from './accounts/visionGateway.ts';
 import type { AppDeps } from './deps.ts';
 import { withKeyGate } from './keyGate.ts';
 import { acceptPendingAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
@@ -94,7 +99,7 @@ export function isQueueRunActive(): boolean {
 
 export function runPendingJobs(deps: AppDeps, opts: RunOptions = {}): Promise<RunSummary> {
   if (isMaintenanceActive()) return Promise.resolve({ ...emptySummary(), stopReason: 'busy' });
-  if (opts.localOnly) return withLocalActivity(async () => {
+  if (opts.localOnly && !deps.visionGateway) return withLocalActivity(async () => {
     if (!isQueueRunActive() && await recoverInterruptedJobs(deps.db, deps.now(), PROCESSING_LEASE_MS)) notifyRecordsChanged(opts);
     return emptySummary();
   });
@@ -164,6 +169,7 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
     notifyRecordsChanged(opts);
   }
 
+  if (deps.visionGateway) return runGateway(deps, opts, checkConfiguration);
   const { key: apiKey, instance } = await deps.keys.loadVerified();
   if (opts.targetJobId && !instance) return { ...s, stopReason: 'no_key' };
   if (!apiKey) return { ...s, stopReason: 'no_key' };
@@ -242,7 +248,7 @@ function notifyRecordsChanged(opts: RunOptions, mealId?: string): void {
 
 async function fail(
   deps: AppDeps,
-  job: ClaimedJob,
+  job: Pick<ClaimedJob, 'jobId' | 'attempts'>,
   errorClass: ErrorClass,
   message: string,
   extra: {
@@ -373,11 +379,19 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
     latencyMs: res.latencyMs,
   });
 
+  return acceptRecognition(deps, job, opts, res, apiKey);
+  });
+}
+
+type ResultJob = Pick<ClaimedJob, 'jobId' | 'mealId' | 'attempts' | 'isAppend' | 'userDescription'>;
+
+async function acceptRecognition(deps: AppDeps, job: ResultJob, opts: RunOptions, res: DeepSeekSuccess, apiKey?: string): Promise<JobOutcome> {
+  const secrets = apiKey ? [apiKey] : [];
   if (res.finishReason === 'length') {
     return fail(deps, job, 'response_parse', 'AI 响应达到长度上限，结果不完整；未采用被截断的部分结果', {
       httpStatus: res.httpStatus,
       latencyMs: res.latencyMs,
-      rawContentExcerpt: truncate(redactSecrets(res.content, [apiKey]), 2000),
+      rawContentExcerpt: truncate(redactSecrets(res.content, secrets), 2000),
       promptTokens: res.usage?.promptTokens ?? null,
       completionTokens: res.usage?.completionTokens ?? null,
       totalTokens: res.usage?.totalTokens ?? null,
@@ -389,7 +403,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
     return fail(deps, job, 'response_parse', parsed.reason, {
       httpStatus: res.httpStatus,
       latencyMs: res.latencyMs,
-      rawContentExcerpt: truncate(redactSecrets(res.content, [apiKey]), 2000),
+      rawContentExcerpt: truncate(redactSecrets(res.content, secrets), 2000),
       promptTokens: res.usage?.promptTokens ?? null,
       completionTokens: res.usage?.completionTokens ?? null,
       totalTokens: res.usage?.totalTokens ?? null,
@@ -400,7 +414,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
   if (recognition.food_items.some((food) => food.kcal === null || food.protein_g === null || food.fat_g === null || food.carbs_g === null)) {
     return fail(deps, job, 'response_parse', '识别结果缺少每项食物的营养估算', {
       httpStatus: res.httpStatus, latencyMs: res.latencyMs,
-      rawContentExcerpt: truncate(redactSecrets(res.content, [apiKey]), 2000),
+      rawContentExcerpt: truncate(redactSecrets(res.content, secrets), 2000),
       promptTokens: res.usage?.promptTokens ?? null,
       completionTokens: res.usage?.completionTokens ?? null,
       totalTokens: res.usage?.totalTokens ?? null,
@@ -409,7 +423,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
   if ((job.userDescription || job.isAppend) && (recognition.unreliable_image || recognition.food_items.length === 0)) {
     return fail(deps, job, 'response_parse', job.isAppend ? '照片已加入，更新失败，沿用上次结果' : '补充线索下没有得到可靠的食物营养结果，已保留原识别', {
       httpStatus: res.httpStatus, latencyMs: res.latencyMs,
-      rawContentExcerpt: truncate(redactSecrets(res.content, [apiKey]), 2000),
+      rawContentExcerpt: truncate(redactSecrets(res.content, secrets), 2000),
       promptTokens: res.usage?.promptTokens ?? null,
       completionTokens: res.usage?.completionTokens ?? null,
       totalTokens: res.usage?.totalTokens ?? null,
@@ -429,7 +443,7 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
       totalTokens: res.usage?.totalTokens ?? null,
       latencyMs: res.latencyMs,
       resultJson: JSON.stringify(recognition),
-      autoApply: !!opts.targetJobId,
+      autoApply: !!opts.targetJobId || !!deps.visionGateway,
     });
   } catch {
     // The provider already responded. A local write error must not trigger another paid request.
@@ -450,5 +464,105 @@ async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instan
       .catch(() => logger.warn('append.auto_accept_failed', { jobId: job.jobId }));
   }
   return { kind: 'completed' };
-  });
+}
+
+async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: () => Promise<boolean>): Promise<RunSummary> {
+  const gateway = deps.visionGateway!;
+  const summary = emptySummary();
+  const identity = gateway.identity();
+  if (!identity) return { ...summary, stopReason: 'no_key' };
+  if (!(await deps.isOnline())) return { ...summary, stopReason: 'offline' };
+
+  const target = opts.targetJobId;
+  const pending = await gatewayPendingJobs(deps.db, target);
+  const existing = pending[0];
+  let job: ResultJob;
+  let current: VisionStatus | undefined;
+  let startedAt: number;
+
+  if (existing) {
+    job = { ...existing, isAppend: !!existing.isAppend, userDescription: null };
+    startedAt = existing.startedAt;
+  } else {
+    // Foreground and network recovery only resume reads. A new submission needs a user-directed job.
+    if (!target || opts.signal?.aborted) return summary;
+    const state = await getJobState(deps.db, target);
+    if (!state || state === 'completed' || state === 'processing' || await hasGatewayOperation(deps.db, target)) return summary;
+    await authorizeJobs(deps.db, [target], identity, deps.now(), 'manual', 1);
+    const claimed = await claimNextJob(deps.db, deps.now(), identity, true,
+      async () => gateway.identity() === identity && !opts.signal?.aborted && await checkConfiguration(), PROMPT_VERSION, target);
+    if (!claimed) return summary;
+    job = claimed;
+    notifyRecordsChanged(opts, job.mealId);
+    try {
+      if (!(await deps.files.exists(claimed.relativePath))) throw new Error('missing image');
+      const image = await deps.prepareImage(deps.files.toUri(claimed.relativePath));
+      if (image.base64.length > UPLOAD_MAX_BASE64_CHARS) {
+        await fail(deps, job, 'payload_too_large', '图片超过上传限制', {}, true);
+        notifyRecordsChanged(opts, job.mealId);
+        return { ...summary, processed: 1, failed: 1 };
+      }
+      const sha256 = await gateway.hashJpeg(image.base64);
+      startedAt = deps.now();
+      if (!(await reserveRequest(deps.db, job.jobId, identity, startedAt, true,
+        async () => gateway.identity() === identity && !opts.signal?.aborted && await checkConfiguration(), true, true))) {
+        await fail(deps, job, 'cancelled', '任务已停止或已有提交记录', {}, true);
+        notifyRecordsChanged(opts, job.mealId);
+        return summary;
+      }
+      if (!opts.signal?.aborted && gateway.identity() === identity && !isMaintenanceActive()) {
+        try {
+          current = await gateway.submit(job.jobId, image.base64, sha256, claimed.userDescription,
+            claimed.isAppend ? 'append' : claimed.userDescription ? 'correction' : 'initial');
+        } catch (error) {
+          if (error instanceof AccountError && [400, 401, 403, 409, 413, 422, 429].includes(error.status)) {
+            await fail(deps, job, 'bad_request', '服务器未接受任务，请检查账号或识别额度', { httpStatus: error.status }, true);
+            notifyRecordsChanged(opts, job.mealId);
+            return { ...summary, processed: 1, failed: 1 };
+          }
+          // Lost response or ambiguous server failure: resume via authenticated GET only.
+        }
+      }
+    } catch {
+      const recorded = (await gatewayPendingJobs(deps.db, job.jobId)).length > 0;
+      if (!recorded) await fail(deps, job, 'photo_unreadable', '无法准备识别照片', {}, true);
+      notifyRecordsChanged(opts, job.mealId);
+      return { ...summary, stopReason: 'local_error' };
+    }
+  }
+
+  const deadline = Date.now() + Math.min(opts.timeoutMs ?? 60_000, 60_000);
+  while (!opts.signal?.aborted && gateway.identity() === identity && Date.now() < deadline) {
+    try {
+      current ??= await gateway.lookup(job.jobId);
+    } catch (error) {
+      if (error instanceof AccountError && (error.status === 410 ||
+        (error.status === 404 && deps.now() - startedAt > 60_000))) {
+        await markDeliveryUncertain(deps.db, job.jobId, deps.now(), 'timeout');
+        notifyRecordsChanged(opts, job.mealId);
+        return { ...summary, processed: 1, failed: 1 };
+      }
+      // A fresh 404 can race a POST whose response was lost. All retries here are reads.
+      if (!(error instanceof AccountError) || error.status !== 404) break;
+    }
+    if (opts.signal?.aborted || gateway.identity() !== identity) break;
+    if (current?.state === 'succeeded' && current.result) {
+      const outcome = await acceptRecognition(deps, job, opts, current.result);
+      notifyRecordsChanged(opts, job.mealId);
+      return { ...summary, processed: 1, completed: Number(outcome.kind === 'completed'), failed: Number(outcome.kind === 'failed'), discarded: Number(outcome.kind === 'discarded') };
+    }
+    if (current?.state === 'failed' || current?.state === 'cancelled' || current?.state === 'delivery_uncertain') {
+      if (current.state === 'delivery_uncertain') await markDeliveryUncertain(deps.db, job.jobId, deps.now());
+      else await fail(deps, job, 'bad_request', current.state === 'cancelled' ? '服务器已取消识别' : '服务器识别失败', {}, true);
+      notifyRecordsChanged(opts, job.mealId);
+      return { ...summary, processed: 1, failed: 1 };
+    }
+    await new Promise<void>(resolve => setTimeout(resolve, 750));
+    current = undefined;
+  }
+  if (gateway.identity() === identity) {
+    await noteGatewayPending(deps.db, job.jobId, '等待服务器结果，恢复联网后继续查询');
+    notifyRecordsChanged(opts, job.mealId);
+  }
+  return { ...summary, stopReason: opts.signal?.aborted ? 'cancelled' : 'network_error' };
 }

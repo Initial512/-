@@ -1,0 +1,16 @@
+{
+  "scope": "current accounttest2 process only; known synthetic sentinels; no global log clearing",
+  "matches": {
+    "fixture_password_A": 0,
+    "fixture_password_B1": 0,
+    "fixture_password_reset": 0,
+    "fixture_password_changed": 0,
+    "fixture_email_A": 0,
+    "fixture_email_B1": 0,
+    "access_token_field": 0,
+    "refresh_token_field": 0,
+    "photo_data_uri": 0,
+    "jpeg_base64_prefix": 0
+  },
+  "securestore_known_password_or_email_plaintext": false
+}

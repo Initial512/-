@@ -1,0 +1,4 @@
+$ .venv/bin/pytest -q -p no:cacheprovider
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+202 passed, 7 skipped, 6 warnings in 11.39s

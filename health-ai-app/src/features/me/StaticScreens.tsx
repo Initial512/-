@@ -1,3 +1,4 @@
+import { useAccountEntry } from '../../application/accounts/context.tsx';
 import { OnboardingButton } from '../health/OnboardingUI.tsx';
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../application/healthPlanning.ts';
@@ -13,6 +14,7 @@ import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page
 
 /** W1 欢迎·隐私（W1-13）：只在第一次打开时出现，不放 Key 输入；返回键退出 App（它是根页）。 */
 export function WelcomeScreen({ onStart, onPrivacy }: { onStart: () => void; onPrivacy: () => void }) {
+  const account = useAccountEntry();
   const inset = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
   const artworkSize = Math.min(320, width - inset.left - inset.right - 48, Math.max(144, (height - inset.top - inset.bottom) * (fontScale > 1.3 ? 0.34 : 0.46)));
@@ -32,7 +34,8 @@ export function WelcomeScreen({ onStart, onPrivacy }: { onStart: () => void; onP
       </View>
       <View style={welcome.actions}>
         <PillButton variant="text" label="查看隐私说明" onPress={onPrivacy} />
-        <OnboardingButton primary label="开始建档" onPress={onStart} />
+        <>{account?.user ? <PillButton label={`账号：${account.user.email ?? "本机账号"}`} onPress={account.open} /> : null}</>
+        <OnboardingButton primary label={account && !account.user ? "注册 / 登录后建档" : "开始建档"} onPress={account && !account.user ? account.open : onStart} />
       </View>
     </ScrollView>
   </View>;
@@ -53,13 +56,14 @@ const welcome = StyleSheet.create({
 
 /** M5 隐私说明（W1-13）：只写现在真有的数据；日报的发送说明等日报上线再加。 */
 export function PrivacyScreen({ onBack }: { onBack: () => void }) {
+  const account = useAccountEntry();
   const t = useTextStyles();
   const block = (title: string, lines: string[]) => <View style={{ gap: 6 }}>
     <Text accessibilityRole="header" style={[t.body, { fontWeight: '600' }]}>{title}</Text>
     {lines.map((l) => <Text key={l} style={t.body}>{l}</Text>)}
   </View>;
   return <PageScaffold title="隐私说明" onBack={onBack}>
-    {block('本机数据', ['健康档案、餐食记录和照片保存在这台手机。没有备份时，卸载或清除应用数据会丢失记录。', 'App 没有账号，也没有自有服务器。'])}
+    {block('本机数据', ['健康档案、餐食记录和照片保存在这台手机。没有备份时，卸载或清除应用数据会丢失记录。', account ? '账号开发测试只发送必要认证信息，本机健康记录不上传。' : 'App 没有账号，也没有自有服务器。'])}
     {block('发送与费用', ['主动选图、拍照或启动识别会将当前照片和必要提示直接发送给 DeepSeek，不经过 App 服务器。', '测试 Key 会发送一张内置测试图，不会发送你的餐食照片；测试可能产生费用，由你的 DeepSeek 账户承担。', privacySendLine(), '测试 Key 不会启动旧任务。', '在食谱页使用 AI 推荐时，每次点「发送」会把你输入的文字、本次对话和食谱库的名称、类别、原料文字发送给 DeepSeek，可能产生费用；不发送图片、健康档案和饮食记录，失败不会自动重试。'])}
     {block('Key', ['Key 保存在系统安全存储中，不进入数据库、日志或备份。', '删除 Key 后不会开始新的识别；已有餐食记录和排队照片仍保存在本机。'])}
     {block('记录与估算', ['删除餐食会一并删除照片、识别结果和食物明细，且无法撤销。已经发出的请求无法收回，仍可能继续处理或产生费用。', '识别结果是照片估算，不是实测或医学诊断。'])}
@@ -74,6 +78,7 @@ export function PrivacyScreen({ onBack }: { onBack: () => void }) {
 
 /** M1 我的：档案卡、设置入口与版本信息。 */
 export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettings }: { planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onOpen: (row: MeRow) => void; onSettings: () => void }) {
+  const account = useAccountEntry();
   const inset = useSafeAreaInsets();
   return <View style={{flex: 1, backgroundColor: colors.background, paddingTop: inset.top}}>
     <BackgroundWash />
@@ -84,6 +89,7 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
       <FadeIn>
         <ProfileSummary variant="qingshi" state={planning} now={now} onView={() => onOpen('health')} onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
       </FadeIn>
+      {account ? <Card><PillButton label={account.user ? `账号：${account.user.email ?? "本机账号"}` : "登录 / 创建账号（开发测试）"} onPress={account.open} /></Card> : null}
       <Card style={s.settingCard}>
         <Pressable accessibilityRole="button" accessibilityLabel="设置" onPress={onSettings}
           style={({pressed}) => [s.settingRow, {opacity: pressed ? 0.55 : 1}]}>

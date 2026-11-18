@@ -1,0 +1,35 @@
+{
+  "postgresql_tests": {
+    "passed": 157,
+    "warnings": 8,
+    "seconds": 131.1,
+    "skipped": 0
+  },
+  "integration_checks_passed": 31,
+  "container_states": {
+    "api": "stopped",
+    "worker": "stopped",
+    "db": "stopped"
+  },
+  "network_internal": true,
+  "public_ports": [],
+  "backup_permission": "0o600",
+  "postgres_data_permission": "0o700",
+  "content_key_permission": "0o400",
+  "content_key_bytes": 32,
+  "env_permission": "0o600",
+  "original_m3a_volume_attached": false,
+  "legacy_0004_preserved_through_0005": true,
+  "proof_file_cli_verified": true,
+  "original_ledger_unchanged": true,
+  "ciphertext_reopened": true,
+  "passed": true,
+  "known_secret_log_scan": true,
+  "runtime_image_secret_scan": true,
+  "dispatch_enabled": false,
+  "adjustment_rows": 4,
+  "original_attempt_count": 1,
+  "remaining_synthetic_unknowns": 1,
+  "real_deepseek_calls": 0,
+  "real_mail_calls": 0
+}

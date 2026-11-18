@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "stopped": true,
+  "transport": "container-internal HTTP",
+  "https_validated": false,
+  "android_api_validated": false,
+  "real_ai_calls": 0,
+  "mail_provider": "mock",
+  "volume_preserved": true
+}

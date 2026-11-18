@@ -1,0 +1,12 @@
+project: qingshi-m3b01-333e40414f
+PG tests: 209 passed, 8 warnings
+{"check": "source states at backup time", "passed": true, "states": {"done": "succeeded", "queued": "queued", "inflight": "dispatching"}}
+{"check": "source sent the queued request after backup", "passed": true, "calls": 1}
+{"check": "dump holds ciphertext only", "passed": true}
+{"check": "restored copy re-exposes a request the source already sent", "passed": true, "states": {"done": "succeeded", "queued": "queued", "inflight": "dispatching"}}
+{"check": "restored ciphertext opens with the matching key", "passed": true}
+{"check": "wrong key fails closed with 503", "passed": true}
+{"check": "no key fails closed with 503", "passed": true}
+{"check": "quarantine: no duplicate send, holds kept unknown", "passed": true, "quarantined": 2, "provider_calls": 0}
+{"check": "restored budget reservations match holds", "passed": true}
+{"project": "qingshi-m3b01-333e40414f", "passed": true, "real_deepseek_calls": 0, "pg_passed": 209, "pg_skipped": 0, "pg_warnings": 8, "drill_checks": ["source states at backup time", "source sent the queued request after backup", "dump holds ciphertext only", "restored copy re-exposes a request the source already sent", "restored ciphertext opens with the matching key", "wrong key fails closed with 503", "no key fails closed with 503", "quarantine: no duplicate send, holds kept unknown", "restored budget reservations match holds", "api logs free of known secrets/sentinels"], "volumes_preserved": true, "stopped": true}

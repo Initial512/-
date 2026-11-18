@@ -1,0 +1,18 @@
+{
+  "compose_and_caddy_validate": true,
+  "certificate_storage_configured": true,
+  "caddy_restart_policy_configured": true,
+  "certificate_issuance": "BLOCKED_NO_DOMAIN",
+  "actual_renewal": "UNVERIFIED",
+  "android_https": "BLOCKED_NO_DOMAIN",
+  "api": {
+    "health_live_ready": true,
+    "unauthenticated_me_rejected": true,
+    "register_verify_login_me": true,
+    "transport": "container-internal HTTP",
+    "mailer": "mock"
+  },
+  "stopped": true,
+  "ports_published": [],
+  "checked_at_utc": "2026-11-18T03:29:05Z"
+}

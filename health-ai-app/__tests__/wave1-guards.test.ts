@@ -74,8 +74,8 @@ test('Key：界面不直接保存 Key、不直接启动 key_saved 队列，必�
 });
 
 test('内部版隔离：调试功能不再用 __DEV__ 判断，危险操作在执行层再判断', () => {
-  // photoTempGate.ts 是 C2-3-2b.2 原型明确要求“仅 __DEV__”的唯一例外，其余源码仍禁用 __DEV__。
-  for (const f of sources) if (!['src/infrastructure/logging/logger.ts', 'src/features/photoTemp/photoTempGate.ts'].includes(f.path)) assert.doesNotMatch(f.text, /__DEV__/, f.path);
+  // photoTempGate 和 M2-B accountFlags 是明确要求开发构建的例外；账号还必须显式编译期开关，正式构建测试单独验证。
+  for (const f of sources) if (!['src/infrastructure/logging/logger.ts', 'src/features/photoTemp/photoTempGate.ts', 'src/config/accountFlags.ts'].includes(f.path)) assert.doesNotMatch(f.text, /__DEV__/, f.path);
   const internal = src('src/features/internal/InternalDiagnosticsScreen.tsx');
   assert.equal((internal.match(/runInternalOnly\(isInternalBuild\(\)/g) ?? []).length, 2, '删除照片文件、并发提交两处');
   assert.match(src('src/app/screens/AppRouter.tsx'), /case 'internal':\n\s+screen = isInternalBuild\(\)/);

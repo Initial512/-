@@ -1,0 +1,21 @@
+{
+ "checked_at": "2026-11-18 17:31-17:35 Asia/Taipei (UTC+8)",
+ "host": "qingshiji-ecs (ssh BatchMode, PasswordAuthentication=no, codex + sudo -n)",
+ "fresh_directory": "/opt/qingshiji-m1-test/m3b01-20261118-ff23",
+ "upload_sha256": "84b3833bcab12f9897bf722c68927926112c7690d7fdab62018cfaf28be991d9",
+ "command": "sudo -n python3 -u ops/m3b01/validate.py",
+ "compose_project": "qingshi-m3b01-333e40414f",
+ "postgres": "postgres:17.4, new volume qingshi-m3b01-333e40414f_pgdata, internal network (Internal=true), no host ports",
+ "pg_pytest": "209 passed, 0 skipped, 8 warnings in 165.92s",
+ "restore_drill_checks_passed": 9,
+ "log_scan": "api logs free of generated env secrets and sentinel",
+ "real_deepseek_calls": 0,
+ "volumes_preserved": true,
+ "stopped": true,
+ "old_projects": "m3a-ee20a035c9 / m3b0-2b0c0a4807 containers not started in this phase (Exited 2-3 h ago), volumes still listed; content not re-read",
+ "listeners": "no 8000/5432/80/443 listeners on host",
+ "earlier_failed_attempts": [
+  {"dir": "m3b01-20261118-9a69", "project": "qingshi-m3b01-52c45fc861", "failure": "validation image lacked contracts/wire-golden.json -> test collection error; fixed in Dockerfile", "state": "stopped, volume kept"},
+  {"dir": "m3b01-20261118-0a05", "project": "qingshi-m3b01-bc0f506f47", "pg_pytest": "209 passed, 8 warnings", "failure": "restore step: schema public already exists (pg_dump --schema=public); fixed by TEMPLATE template0 + DROP SCHEMA public in the fresh restored DB", "state": "stopped, volume kept"}
+ ]
+}

@@ -1,0 +1,14 @@
+.venv
+.env
+__pycache__
+.pytest_cache
+.ruff_cache
+._*
+**/._*
+.DS_Store
+ops/staging/private-state
+ops/m3a/private-state
+ops/m3b0/private-state
+**/private-state
+private-state
+validation-evidence

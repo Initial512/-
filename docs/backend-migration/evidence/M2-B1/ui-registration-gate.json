@@ -1,0 +1,13 @@
+{
+  "environment": "Android15/API35/accounttest2/local Mock",
+  "guest_primary": "注册 / 登录后建档",
+  "registration_submit_visible": true,
+  "start_profile_absent": true,
+  "visible_registration_texts": [
+    "创建账号",
+    "账号开发测试 · 请仅使用合成邮箱和密码。本机记录不会上传。",
+    "邮箱",
+    "密码（至少12个字符）",
+    "注册并发送验证"
+  ]
+}

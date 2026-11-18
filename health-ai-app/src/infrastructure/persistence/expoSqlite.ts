@@ -1,3 +1,4 @@
+import { assertLegacyDatabaseUnclaimed } from '../accounts/archiveGuard.ts';
 import * as SQLite from 'expo-sqlite';
 
 import { shareInitialization } from './initialization.ts';
@@ -20,6 +21,7 @@ function wrap(db: SQLite.SQLiteDatabase): SqlExecutor {
 }
 
 const openSharedHealthDatabase = shareInitialization(async (): Promise<SqlDatabase> => {
+  if (!isSingleRequestTestMode()) await assertLegacyDatabaseUnclaimed();
   const raw = await SQLite.openDatabaseAsync(isSingleRequestTestMode() ? 'health_data_single.sqlite' : HEALTH_DB_NAME);
   const db = createSerializedDatabase(wrap(raw));
   try { await migrate(db); } catch (error) {

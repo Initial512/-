@@ -1,0 +1,26 @@
+{
+  "date": "2026-11-17",
+  "command": "cd health-ai-app && npm run verify",
+  "exit_code": 0,
+  "node": {
+    "tests": 787,
+    "passed": 785,
+    "skipped": 2,
+    "failed": 0
+  },
+  "jest": {
+    "suites": 36,
+    "passed": 360,
+    "failed": 0
+  },
+  "account_core_tests": 16,
+  "account_ui_tests": 3,
+  "typecheck": "passed",
+  "lint": "passed",
+  "architecture": "passed",
+  "secrets": "passed",
+  "production_bundle_bytes": 2957823,
+  "production_bundle_diagnostics": "absent",
+  "device": "23013RK75C / Android 15 / API 35",
+  "provider": "offline synthetic; no paid provider configured"
+}

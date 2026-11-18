@@ -1,0 +1,4 @@
+{"check": "live during outage", "passed": true}
+{"check": "ready rejects DB outage", "passed": true}
+{"check": "API rejects DB outage", "passed": true}
+{"check": "creation rejects DB outage", "passed": true}

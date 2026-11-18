@@ -1,0 +1,2 @@
+{"check": "database ready", "passed": true}
+{"check": "API and DB restart persistence", "passed": true}

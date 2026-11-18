@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 
 export const productionReplacements = {
+  'src/app/accounts/AccountDeviceChecks.tsx': 'src/app/accounts/AccountDeviceChecksDisabled.tsx',
   'src/features/internal/InternalDiagnosticsScreen.tsx': 'src/features/internalDisabled.tsx',
   'src/features/nativeTest/NativeTestScreen.tsx': 'src/features/nativeTestDisabled.tsx',
   'src/features/photoTemp/PhotoTempPrototypeScreen.tsx': 'src/features/photoTemp/photoTempDisabled.tsx',

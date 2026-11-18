@@ -1,0 +1,24 @@
+{
+	auto_https disable_redirects
+	default_sni 47.76.54.27
+	admin off
+	servers {
+		protocols h1 h2
+	}
+}
+https://47.76.54.27 {
+	tls {
+		issuer acme {
+			dir https://acme-v02.api.letsencrypt.org/directory
+			profile shortlived
+			disable_http_challenge
+		}
+	}
+	@backend path /health/live /health/ready /v1/auth/* /v1/me /v1/ai/*
+	handle @backend {
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle {
+		respond 404
+	}
+}

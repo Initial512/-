@@ -1,0 +1,24 @@
+{
+  "stage": "M3-A non-paid foundation",
+  "status": "PASS",
+  "postgresql": {
+    "passed": 99,
+    "warnings": 8,
+    "seconds": 75.42,
+    "skipped": 0
+  },
+  "local": {
+    "passed": 93,
+    "skipped": 6,
+    "warnings": 6,
+    "seconds": 5.45
+  },
+  "internal_checks": 53,
+  "dispatch_enabled": false,
+  "containers_stopped": true,
+  "volumes_preserved": true,
+  "real_ai_calls": 0,
+  "real_mail_calls": 0,
+  "android_https": "BLOCKED_NO_DOMAIN",
+  "m3b": "BLOCKED_NOT_AUTHORIZED"
+}

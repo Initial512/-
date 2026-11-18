@@ -208,6 +208,10 @@ export type KeyStatusKind = 'none' | 'verified' | 'unverified' | 'legacy' | 'pau
 
 /** M2 状态小标签（S3 已验证 / S5 未验证）；只有真实测试成功才叫「已验证」。 */
 export async function readKeyStatus(deps: AppDeps): Promise<{ kind: KeyStatusKind; masked: string | null; verifiedAt: number | null; pauseReason: string | null }> {
+  if (deps.visionGateway) {
+    const ready = !!deps.visionGateway.identity();
+    return { kind: ready ? 'verified' : 'none', masked: null, verifiedAt: null, pauseReason: null };
+  }
   const [status, verifiedAt, pauseReason] = await Promise.all([deps.keys.status(), deps.keys.verifiedAt(), getKeyPauseReason(deps.db)]);
   if (!status.hasKey) return { kind: 'none', masked: null, verifiedAt: null, pauseReason };
   const kind: KeyStatusKind = pauseReason === 'awaiting_resume_confirmation' ? 'awaiting_resume'

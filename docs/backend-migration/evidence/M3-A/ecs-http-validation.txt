@@ -1,0 +1,145 @@
+Isolated project: qingshi-m3a-ee20a035c9
+Evidence directory: evidence-f65ac77221
+ Container qingshi-m3a-ee20a035c9-db-1  Starting
+ Container qingshi-m3a-ee20a035c9-db-1  Started
+ Container qingshi-m3a-ee20a035c9-db-1  Waiting
+ Container qingshi-m3a-ee20a035c9-db-1  Healthy
+ Container qingshi-m3a-ee20a035c9-db-1  Running
+ Container qingshi-m3a-ee20a035c9-db-1  Waiting
+ Container qingshi-m3a-ee20a035c9-db-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Starting
+ Container qingshi-m3a-ee20a035c9-api-1  Started
+ Container qingshi-m3a-ee20a035c9-db-1  Waiting
+ Container qingshi-m3a-ee20a035c9-api-1  Waiting
+ Container qingshi-m3a-ee20a035c9-db-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Healthy
+ qingshi-m3a-ee20a035c9-api-1 copy /opt/qingshiji-m1-test/m3a-20261118-c79e/backend/ops/m3a/inside.py to qingshi-m3a-ee20a035c9-api-1:/tmp/m3a-inside.py Copying
+ qingshi-m3a-ee20a035c9-api-1 copy /opt/qingshiji-m1-test/m3a-20261118-c79e/backend/ops/m3a/inside.py to qingshi-m3a-ee20a035c9-api-1:/tmp/m3a-inside.py Copied
+ Container qingshi-m3a-ee20a035c9-db-1  Running
+ Container qingshi-m3a-ee20a035c9-api-1  Running
+ Container qingshi-m3a-ee20a035c9-db-1  Waiting
+ Container qingshi-m3a-ee20a035c9-db-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Waiting
+ Container qingshi-m3a-ee20a035c9-api-1  Healthy
+ Container qingshi-m3a-ee20a035c9-worker-1  Starting
+ Container qingshi-m3a-ee20a035c9-worker-1  Started
+{"check": "generic register response", "passed": true}
+{"check": "private mock verification", "passed": true}
+{"check": "account login", "passed": true}
+{"check": "generic register response", "passed": true}
+{"check": "private mock verification", "passed": true}
+{"check": "account login", "passed": true}
+{"check": "HTTP accepts persistent queued task", "passed": true}
+{"check": "persistent worker saved result", "passed": true}
+{"check": "cross-account task denied", "passed": true}
+{"check": "HTTP idempotent operation replay", "passed": true}
+{"check": "HTTP changed payload conflicts", "passed": true}
+{"check": "ACK is repeatable", "passed": true}
+{"check": "ACK is repeatable", "passed": true}
+{"check": "synthetic usage settled once", "passed": true}
+{"check": "ledger has unique reserve settle release events", "passed": true}
+ Container qingshi-m3a-ee20a035c9-db-1  Restarting
+ Container qingshi-m3a-ee20a035c9-worker-1  Restarting
+ Container qingshi-m3a-ee20a035c9-api-1  Restarting
+ Container qingshi-m3a-ee20a035c9-db-1  Started
+ Container qingshi-m3a-ee20a035c9-worker-1  Started
+ Container qingshi-m3a-ee20a035c9-api-1  Started
+ Container qingshi-m3a-ee20a035c9-db-1  Running
+ Container qingshi-m3a-ee20a035c9-api-1  Running
+ Container qingshi-m3a-ee20a035c9-worker-1  Running
+ Container qingshi-m3a-ee20a035c9-db-1  Waiting
+ Container qingshi-m3a-ee20a035c9-db-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Waiting
+ Container qingshi-m3a-ee20a035c9-api-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Waiting
+ Container qingshi-m3a-ee20a035c9-worker-1  Waiting
+ Container qingshi-m3a-ee20a035c9-db-1  Waiting
+ Container qingshi-m3a-ee20a035c9-worker-1  Healthy
+ Container qingshi-m3a-ee20a035c9-db-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Healthy
+{"check": "live during restart", "passed": true}
+{"check": "ready during restart", "passed": true}
+{"check": "session during restart", "passed": true}
+{"check": "task during restart", "passed": true}
+{"check": "settlement survived restart without duplicate charge", "passed": true}
+ Container qingshi-m3a-ee20a035c9-db-1  Stopping
+ Container qingshi-m3a-ee20a035c9-db-1  Stopped
+{"check": "live during outage", "passed": true}
+{"check": "ready during outage", "passed": true}
+{"check": "session during outage", "passed": true}
+{"check": "task during outage", "passed": true}
+ Container qingshi-m3a-ee20a035c9-db-1  Starting
+ Container qingshi-m3a-ee20a035c9-db-1  Started
+ Container qingshi-m3a-ee20a035c9-db-1  Running
+ Container qingshi-m3a-ee20a035c9-api-1  Running
+ Container qingshi-m3a-ee20a035c9-worker-1  Running
+ Container qingshi-m3a-ee20a035c9-db-1  Waiting
+ Container qingshi-m3a-ee20a035c9-db-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Waiting
+ Container qingshi-m3a-ee20a035c9-api-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Waiting
+ Container qingshi-m3a-ee20a035c9-worker-1  Waiting
+ Container qingshi-m3a-ee20a035c9-db-1  Waiting
+ Container qingshi-m3a-ee20a035c9-worker-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Healthy
+ Container qingshi-m3a-ee20a035c9-db-1  Healthy
+{"check": "live during restart", "passed": true}
+{"check": "ready during restart", "passed": true}
+{"check": "session during restart", "passed": true}
+{"check": "task during restart", "passed": true}
+{"check": "settlement survived restart without duplicate charge", "passed": true}
+ Container qingshi-m3a-ee20a035c9-worker-1  Stopping
+ Container qingshi-m3a-ee20a035c9-worker-1  Stopped
+{"check": "generic register response", "passed": true}
+{"check": "private mock verification", "passed": true}
+{"check": "account login", "passed": true}
+{"check": "HTTP accepts persistent queued task", "passed": true}
+ Container qingshi-m3a-ee20a035c9-db-1  Waiting
+ Container qingshi-m3a-ee20a035c9-db-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Waiting
+ Container qingshi-m3a-ee20a035c9-api-1  Healthy
+ Container qingshi-m3a-ee20a035c9-worker-1  Starting
+ Container qingshi-m3a-ee20a035c9-worker-1  Started
+{"check": "actual process crash recovery verify-before", "passed": true}
+{"check": "crash recovery never duplicates dispatch attempt", "passed": true}
+{"check": "crash reservation settlement versus unknown", "passed": true}
+{"check": "expired worker fenced off", "passed": true}
+ Container qingshi-m3a-ee20a035c9-worker-1  Stopping
+ Container qingshi-m3a-ee20a035c9-worker-1  Stopped
+{"check": "generic register response", "passed": true}
+{"check": "private mock verification", "passed": true}
+{"check": "account login", "passed": true}
+{"check": "HTTP accepts persistent queued task", "passed": true}
+ Container qingshi-m3a-ee20a035c9-db-1  Waiting
+ Container qingshi-m3a-ee20a035c9-db-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Waiting
+ Container qingshi-m3a-ee20a035c9-api-1  Healthy
+ Container qingshi-m3a-ee20a035c9-worker-1  Starting
+ Container qingshi-m3a-ee20a035c9-worker-1  Started
+{"check": "actual process crash recovery verify-after", "passed": true}
+{"check": "crash recovery never duplicates dispatch attempt", "passed": true}
+{"check": "crash reservation settlement versus unknown", "passed": true}
+{"check": "expired worker fenced off", "passed": true}
+ Container qingshi-m3a-ee20a035c9-worker-1  Stopping
+ Container qingshi-m3a-ee20a035c9-worker-1  Stopped
+{"check": "generic register response", "passed": true}
+{"check": "private mock verification", "passed": true}
+{"check": "account login", "passed": true}
+{"check": "HTTP accepts persistent queued task", "passed": true}
+ Container qingshi-m3a-ee20a035c9-db-1  Waiting
+ Container qingshi-m3a-ee20a035c9-db-1  Healthy
+ Container qingshi-m3a-ee20a035c9-api-1  Waiting
+{"check": "actual process crash recovery verify-after", "passed": true}
+{"check": "crash recovery never duplicates dispatch attempt", "passed": true}
+{"check": "crash reservation settlement versus unknown", "passed": true}
+{"check": "expired worker fenced off", "passed": true}
+{"project": "qingshi-m3a-ee20a035c9", "passed": true, "stopped": true, "volumes_preserved": true, "public_ports": [], "provider": "offline FakeProvider", "real_ai_calls": 0, "real_mail_calls": 0, "https": "BLOCKED_NO_DOMAIN"}
+ Container qingshi-m3a-ee20a035c9-api-1  Healthy
+ Container qingshi-m3a-ee20a035c9-worker-1  Starting
+ Container qingshi-m3a-ee20a035c9-worker-1  Started
+ Container qingshi-m3a-ee20a035c9-worker-1  Stopping
+ Container qingshi-m3a-ee20a035c9-worker-1  Stopped
+ Container qingshi-m3a-ee20a035c9-api-1  Stopping
+ Container qingshi-m3a-ee20a035c9-api-1  Stopped
+ Container qingshi-m3a-ee20a035c9-db-1  Stopping
+ Container qingshi-m3a-ee20a035c9-db-1  Stopped

@@ -17,6 +17,7 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
   const [jsonMode, setJsonMode] = useState(false);
   const [timeoutSec, setTimeoutSec] = useState<number>(60);
   const abortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => { abortRef.current?.abort(); }, []);
   const optsRef = useRef({ jsonMode, timeoutSec });
   useEffect(() => { optsRef.current = { jsonMode, timeoutSec }; }, [jsonMode, timeoutSec]);
 

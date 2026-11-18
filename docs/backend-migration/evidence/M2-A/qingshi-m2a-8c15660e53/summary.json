@@ -1,0 +1,8 @@
+{
+  "project": "qingshi-m2a-8c15660e53",
+  "port": 36347,
+  "passed": true,
+  "real_ai_calls": 0,
+  "mail_provider": "mock",
+  "stopped": true
+}

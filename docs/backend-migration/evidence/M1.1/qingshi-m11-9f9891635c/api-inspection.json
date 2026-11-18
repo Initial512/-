@@ -1,0 +1,12 @@
+{
+  "image": "sha256:ffe13a908f0a1ae4ea30e75ba329fefd36a678add68ca21437ca17cf737a12ac",
+  "ports": {
+    "8000/tcp": [
+      {
+        "HostIp": "127.0.0.1",
+        "HostPort": "35093"
+      }
+    ]
+  },
+  "mounts": []
+}

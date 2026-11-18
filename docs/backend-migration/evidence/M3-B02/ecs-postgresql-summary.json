@@ -1,0 +1,32 @@
+{
+  "project": "qingshi-m3b02-1df75d939f",
+  "checks": [
+    "0005 database upgraded to 0006",
+    "old enabled switch alone refused after migration",
+    "normal restarts preserved result and stop",
+    "restart-queued stayed queued with zero Fake Provider calls",
+    "reviewed authorization survived API, Worker and PostgreSQL restarts",
+    "Docker automatically relaunched the crashed Worker",
+    "before-send did not duplicate sending",
+    "Docker automatically relaunched the crashed Worker",
+    "historical-unknown did not duplicate sending",
+    "source dispatched previously queued work after dump",
+    "snapshot-queued stayed queued with zero Fake Provider calls",
+    "restored database rejected original enabled flag and matching old marker",
+    "snapshot-queued stayed queued with zero Fake Provider calls",
+    "snapshot-queued stayed queued with zero Fake Provider calls",
+    "zero restored sends before explicit review",
+    "quarantine preserved history, unknown holds, ledger and idempotency",
+    "reviewed release allowed only new work",
+    "original database and post-snapshot settlement preserved",
+    "ECS private Docker network with no host ports",
+    "all prior ECS volumes preserved",
+    "isolated ECS volume retained"
+  ],
+  "real_model_requests": 0,
+  "postgresql": "17.4 (Debian 17.4-1.pgdg120+2)",
+  "postgresql_pytest": "215 passed, 6 warnings in 157.94s",
+  "fake_provider_calls": 6,
+  "restored_unreviewed_fake_provider_calls": 0,
+  "passed": true
+}

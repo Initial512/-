@@ -1,0 +1,78 @@
+{
+ "generated_at": "2026-11-18 17:23 Asia/Taipei (UTC+8)",
+ "tokenizer": {
+  "source": "https://cdn.deepseek.com/api-docs/deepseek_v4_tokenizer.zip (linked from https://api-docs.deepseek.com/quick_start/token_usage/)",
+  "zip_sha256": "e7310d1dafe0a86d8a5629fe78a7c763760f651db9b8682718a1781dcd6fe495",
+  "tokenizer_json_sha256": "89085f12ef79460ac5f66d1119325ddfc694b4ab209d80bbd81d35f081dc9614",
+  "model_type": "BPE",
+  "pre_tokenizer": "ByteLevel(add_prefix_space=true)",
+  "vocab": 128000,
+  "library": "tokenizers 0.23.3 (offline, no network to DeepSeek API)",
+  "caveat": "Official offline tokenizer named v4; not proven identical to serving DeepSeek-V4.1-Flash-1017. Bundled chat_template has no image/thinking-disabled markers, so template overhead for the served request is UNVERIFIED."
+ },
+ "fixed_prompt_tokens_offline": {
+  "food_system": {
+   "tokens": 2387,
+   "utf8_bytes": 9359,
+   "chars": 6165
+  },
+  "food_user": {
+   "tokens": 19,
+   "utf8_bytes": 89,
+   "chars": 33
+  },
+  "recipe_system": {
+   "tokens": 11236,
+   "utf8_bytes": 32730,
+   "chars": 14519
+  }
+ },
+ "user_description_prefix": {
+  "text_bytes": 22,
+  "tokens": 5
+ },
+ "schema_limits": {
+  "user_description_max_codepoints": 1000,
+  "recipe_question_max": 300,
+  "history_max": 6,
+  "reply_max": 301,
+  "picks_max": 3,
+  "pick_id_max": 200,
+  "pick_reason_max": 121
+ },
+ "candidate_text_bounds_bytes": {
+  "vision": 13470,
+  "recipe": 87222,
+  "method": "UTF-8 bytes of fixed prompts + schema max code points x 4 bytes (user text) or x 6 bytes (JSON-escaped assistant history); byte-level BPE => tokens <= bytes + 1 (hypothesis H1, not vendor-confirmed)"
+ },
+ "adversarial_offline_check": "max observed tokens/byte = 1.0 over emoji, control chars, CJK, supplementary-plane, role-marker strings",
+ "documented": {
+  "image_tokens_max_per_image": 1024,
+  "max_tokens_vision": 2048,
+  "max_tokens_recipe": 700,
+  "context_length": "1M (interpreted conservatively as 1,048,576)"
+ },
+ "candidate_cost_peak_cache_miss": {
+  "vision_nanoUSD_excluding_template": 6806100,
+  "recipe_nanoUSD_excluding_template": 27006900,
+  "vision_CNY_excluding_template": 0.045374,
+  "recipe_CNY_excluding_template": 0.180046
+ },
+ "context_limit_documented_ceiling": {
+  "vision_USD": 0.3170304,
+  "recipe_USD": 0.3154128,
+  "vision_CNY": 2.113536,
+  "recipe_CNY": 2.102752,
+  "caveat": "Relies on provider enforcing the documented context length and current price; not runtime verified."
+ },
+ "output_only_bound": {
+  "vision_nanoUSD": 2457600,
+  "recipe_nanoUSD": 840000,
+  "vision_CNY": 0.016384,
+  "recipe_CNY": 0.0056
+ },
+ "image_only_bound": {
+  "nanoUSD": 307200,
+  "CNY": 0.002048
+ }
+}

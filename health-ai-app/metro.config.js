@@ -24,6 +24,7 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   const photoTempEnabled = process.env.EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE === 'true' &&
     process.env.EAS_BUILD_PROFILE !== 'preview' && process.env.EAS_BUILD_PROFILE !== 'native-test';
   if (!photoTempEnabled && moduleName.endsWith('/photoTemp/PhotoTempPrototypeScreen.tsx')) return { type: 'sourceFile', filePath: path.join(__dirname, 'src/features/photoTemp/photoTempDisabled.tsx') };
+  if (!(process.env.EXPO_PUBLIC_ACCOUNT_DEV === 'true' && process.env.EXPO_PUBLIC_ACCOUNT_DIAGNOSTICS === 'true' && process.env.APP_VARIANT === 'development') && moduleName.endsWith('/accounts/AccountDeviceChecks.tsx')) return { type: 'sourceFile', filePath: path.join(__dirname, 'src/app/accounts/AccountDeviceChecksDisabled.tsx') };
   return context.resolveRequest(context, moduleName, platform);
 };
 module.exports = config;

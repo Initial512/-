@@ -1,0 +1,32 @@
+[
+  {
+    "question": "不要酒",
+    "content": "{\"reply\":\"合成推荐\",\"recommendations\":[{\"id\":\"r0b90403d\",\"reason\":\"日常做饭\"},{\"id\":\"r44a4297a\",\"reason\":\"酒类\"}]}",
+    "expected": {
+      "reply": "合成推荐",
+      "picks": [
+        {
+          "id": "r0b90403d",
+          "reason": "日常做饭"
+        }
+      ]
+    }
+  },
+  {
+    "question": "想喝酒",
+    "content": "{\"reply\":\"合成推荐\",\"recommendations\":[{\"id\":\"r0b90403d\",\"reason\":\"日常做饭\"},{\"id\":\"r44a4297a\",\"reason\":\"酒类\"}]}",
+    "expected": {
+      "reply": "合成推荐",
+      "picks": [
+        {
+          "id": "r0b90403d",
+          "reason": "日常做饭"
+        },
+        {
+          "id": "r44a4297a",
+          "reason": "酒类"
+        }
+      ]
+    }
+  }
+]

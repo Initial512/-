@@ -1,0 +1,5 @@
+{"check": "live during restart", "passed": true}
+{"check": "ready during restart", "passed": true}
+{"check": "session persisted or DB safely rejected during restart", "passed": true}
+{"check": "task persisted or DB safely rejected during restart", "passed": true}
+{"check": "refresh survives container/PG restart", "passed": true}

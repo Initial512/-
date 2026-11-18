@@ -1,0 +1,11 @@
+{
+  "mock_only": true,
+  "registration_email_verification_login": true,
+  "new_account_only_empty_dataset_offered": true,
+  "guest_after_logout_no_profile": true,
+  "return_to_A": {
+    "weight": "64.0 kg",
+    "target": "2230 kcal / 天"
+  },
+  "account_overlay_underlying_nodes_hidden_after_fix": true
+}

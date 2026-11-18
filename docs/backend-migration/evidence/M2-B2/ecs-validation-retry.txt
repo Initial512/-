@@ -1,0 +1,192 @@
+Evidence directory: evidence-1662a1d753
+time="2026-11-18T11:09:19+08:00" level=warning msg="Docker Compose is configured to build using Bake, but buildx isn't installed"
+#0 building with "default" instance using docker driver
+
+#1 [validation internal] load build definition from Dockerfile
+#1 transferring dockerfile: 713B done
+#1 DONE 0.0s
+
+#2 [api internal] load build definition from Dockerfile
+#2 transferring dockerfile: 713B 0.0s done
+#2 DONE 0.0s
+
+#3 [validation internal] load metadata for docker.io/library/python:3.12.10-slim
+#3 DONE 0.0s
+
+#4 [validation internal] load .dockerignore
+#4 transferring context: 156B done
+#4 DONE 0.0s
+
+#5 [api internal] load .dockerignore
+#5 transferring context: 156B done
+#5 DONE 0.0s
+
+#6 [validation internal] load build context
+#6 DONE 0.0s
+
+#7 [validation runtime 1/9] FROM docker.io/library/python:3.12.10-slim@sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db
+#7 resolve docker.io/library/python:3.12.10-slim@sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db 0.1s done
+#7 DONE 0.1s
+
+#6 [validation internal] load build context
+#6 transferring context: 14.72kB 0.0s done
+#6 DONE 0.0s
+
+#8 [api internal] load build context
+#8 transferring context: 824B done
+#8 DONE 0.0s
+
+#9 [validation runtime 8/9] COPY alembic.ini .
+#9 CACHED
+
+#10 [validation validation 1/5] COPY requirements-test.lock ./
+#10 CACHED
+
+#11 [validation validation 2/5] RUN pip install --require-hashes --no-cache-dir -r requirements-test.lock
+#11 CACHED
+
+#12 [validation runtime 9/9] RUN useradd --uid 10001 --create-home app
+#12 CACHED
+
+#13 [validation runtime 4/9] RUN pip install --require-hashes --no-cache-dir -r requirements.lock
+#13 CACHED
+
+#14 [validation runtime 3/9] COPY requirements.lock ./
+#14 CACHED
+
+#15 [validation runtime 2/9] WORKDIR /app
+#15 CACHED
+
+#16 [validation runtime 5/9] COPY app app
+#16 CACHED
+
+#17 [validation runtime 6/9] COPY prompts prompts
+#17 CACHED
+
+#18 [validation runtime 7/9] COPY migrations migrations
+#18 CACHED
+
+#19 [validation validation 3/5] COPY tests tests
+#19 CACHED
+
+#12 [validation runtime 9/9] RUN useradd --uid 10001 --create-home app
+#12 CACHED
+
+#20 [validation validation 4/5] COPY ops ops
+#20 DONE 0.1s
+
+#21 [api] exporting to image
+#21 exporting layers 0.0s done
+#21 exporting manifest sha256:fdfca2fdd5c35086973d9eadaf6f75abe58565b3c1b6cd94cdaeee794ba5cc2e done
+#21 exporting config sha256:359feabd99d0b83f3aa4ff6ef496da442f5d8e5fe8ff3a6d63325315deb52958 done
+#21 exporting attestation manifest sha256:5a211647b1c33f90d46e4d17f008778c1cdaac66b193fd68d70f132d9ccc05f6
+#21 ...
+
+#22 [validation validation 5/5] COPY pyproject.toml ./
+#22 DONE 0.1s
+
+#21 [api] exporting to image
+#21 exporting attestation manifest sha256:5a211647b1c33f90d46e4d17f008778c1cdaac66b193fd68d70f132d9ccc05f6 0.0s done
+#21 exporting manifest list sha256:1efd25463a0246f10b18ae7fd6d53c1f87d72731d330d89f0f49c07e53361e7f 0.0s done
+#21 naming to docker.io/library/qingshi-m2b2-33ef0c0d62-api:latest done
+#21 unpacking to docker.io/library/qingshi-m2b2-33ef0c0d62-api:latest 0.0s done
+#21 DONE 0.2s
+
+#23 [validation] exporting to image
+#23 exporting layers 0.2s done
+#23 exporting manifest sha256:67f13bd326a131a9bc5210afc2a921db577e02777be90015ff3274e211fbfec5 0.0s done
+#23 exporting config sha256:1ce22b4755dcfe4d58b341051e233fd1d52009e3f9f0a1ebdf2d01ed356540c6 0.0s done
+#23 exporting attestation manifest sha256:80cbfb32507ca6f7f9eb1d570b0a0d7fc53aaf7d2ff5ac38a6273b3ed2927b46 0.0s done
+#23 exporting manifest list sha256:5706b910a316ef4be10a3302724206d2a9ef539f8b1e196e856b487bcae85893
+#23 exporting manifest list sha256:5706b910a316ef4be10a3302724206d2a9ef539f8b1e196e856b487bcae85893 0.0s done
+#23 naming to docker.io/library/qingshi-m2b2-33ef0c0d62-validation:latest 0.0s done
+#23 unpacking to docker.io/library/qingshi-m2b2-33ef0c0d62-validation:latest 0.1s done
+#23 DONE 0.6s
+
+#24 [api] resolving provenance for metadata file
+#24 DONE 0.0s
+
+#25 [validation] resolving provenance for metadata file
+#25 DONE 0.0s
+ api  Built
+ validation  Built
+ Container qingshi-m2b2-33ef0c0d62-db-1  Starting
+ Container qingshi-m2b2-33ef0c0d62-db-1  Started
+ Container qingshi-m2b2-33ef0c0d62-db-1  Waiting
+ Container qingshi-m2b2-33ef0c0d62-db-1  Healthy
+ Container qingshi-m2b2-33ef0c0d62-db-1  Running
+ Container qingshi-m2b2-33ef0c0d62-api-1  Recreate
+ Container qingshi-m2b2-33ef0c0d62-api-1  Recreated
+ Container qingshi-m2b2-33ef0c0d62-db-1  Waiting
+ Container qingshi-m2b2-33ef0c0d62-db-1  Healthy
+ Container qingshi-m2b2-33ef0c0d62-api-1  Starting
+ Container qingshi-m2b2-33ef0c0d62-api-1  Started
+.......................................................                  [100%]
+=============================== warnings summary ===============================
+../usr/local/lib/python3.12/site-packages/starlette/testclient.py:37
+  /usr/local/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_auth.py::test_registration_pending_and_verification
+tests/test_auth.py::test_rotation_replay_and_all_session_revocation
+tests/test_auth.py::test_reset_revokes_sessions_and_does_not_verify_email
+tests/test_auth.py::test_delete_and_retention
+tests/test_auth.py::test_change_password_revokes_all
+  /usr/local/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+../usr/local/lib/python3.12/site-packages/_pytest/cacheprovider.py:475
+  /usr/local/lib/python3.12/site-packages/_pytest/cacheprovider.py:475: PytestCacheWarning: could not create cache path /app/.pytest_cache/v/cache/nodeids: [Errno 13] Permission denied: '/app/pytest-cache-files-__yzsspx'
+    config.cache.set("cache/nodeids", sorted(self.cached_nodeids))
+
+../usr/local/lib/python3.12/site-packages/_pytest/stepwise.py:51
+  /usr/local/lib/python3.12/site-packages/_pytest/stepwise.py:51: PytestCacheWarning: could not create cache path /app/.pytest_cache/v/cache/stepwise: [Errno 13] Permission denied: '/app/pytest-cache-files-rbjmxhj2'
+    session.config.cache.set(STEPWISE_CACHE_DIR, [])
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+55 passed, 8 warnings in 16.93s
+
+ qingshi-m2b2-33ef0c0d62-api-1 copy /opt/qingshiji-m1-test/m2b2-20261118-0308/backend/ops/validate_auth_inside.py to qingshi-m2b2-33ef0c0d62-api-1:/tmp/validate_auth_inside.py Copying
+ qingshi-m2b2-33ef0c0d62-api-1 copy /opt/qingshiji-m1-test/m2b2-20261118-0308/backend/ops/validate_auth_inside.py to qingshi-m2b2-33ef0c0d62-api-1:/tmp/validate_auth_inside.py Copied
+{"check": "register has no secret response", "passed": true}
+{"check": "pending account login", "passed": true}
+{"check": "unverified email cannot call AI", "passed": true}
+{"check": "private mock email verification", "passed": true}
+{"check": "register has no secret response", "passed": true}
+{"check": "pending account login", "passed": true}
+{"check": "unverified email cannot call AI", "passed": true}
+{"check": "private mock email verification", "passed": true}
+{"check": "same operation key isolated by account", "passed": true}
+{"check": "cross-account HTTP access rejected", "passed": true}
+{"check": "account operation replay stable", "passed": true}
+{"check": "refresh committed before simulated response loss", "passed": true}
+{"check": "lost response retry revokes family; requires new login", "passed": true}
+{"check": "no public mail retrieval endpoint", "passed": true}
+{"check": "invalid access rejected", "passed": true}
+ Container qingshi-m2b2-33ef0c0d62-api-1  Restarting
+ Container qingshi-m2b2-33ef0c0d62-db-1  Restarting
+ Container qingshi-m2b2-33ef0c0d62-db-1  Started
+ Container qingshi-m2b2-33ef0c0d62-api-1  Started
+{"check": "live during restart", "passed": true}
+{"check": "ready during restart", "passed": true}
+{"check": "session persisted or DB safely rejected during restart", "passed": true}
+{"check": "task persisted or DB safely rejected during restart", "passed": true}
+{"check": "refresh survives container/PG restart", "passed": true}
+ Container qingshi-m2b2-33ef0c0d62-db-1  Stopping
+ Container qingshi-m2b2-33ef0c0d62-db-1  Stopped
+{"check": "live during outage", "passed": true}
+{"check": "ready during outage", "passed": true}
+{"check": "session persisted or DB safely rejected during outage", "passed": true}
+{"check": "task persisted or DB safely rejected during outage", "passed": true}
+ Container qingshi-m2b2-33ef0c0d62-db-1  Starting
+ Container qingshi-m2b2-33ef0c0d62-db-1  Started
+{"check": "live during restart", "passed": true}
+{"check": "ready during restart", "passed": true}
+{"check": "session persisted or DB safely rejected during restart", "passed": true}
+{"check": "task persisted or DB safely rejected during restart", "passed": true}
+{"check": "refresh survives container/PG restart", "passed": true}
+ Container qingshi-m2b2-33ef0c0d62-api-1  Stopping
+ Container qingshi-m2b2-33ef0c0d62-api-1  Stopped
+ Container qingshi-m2b2-33ef0c0d62-db-1  Stopping
+ Container qingshi-m2b2-33ef0c0d62-db-1  Stopped
+{"passed": true, "stopped": true, "transport": "container-internal HTTP", "https_validated": false, "android_api_validated": false, "real_ai_calls": 0, "mail_provider": "mock", "volume_preserved": true}

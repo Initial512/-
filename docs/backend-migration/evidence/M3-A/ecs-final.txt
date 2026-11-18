@@ -1,0 +1,31 @@
+Wed Nov 18 06:34:54 UTC 2026
+qingshi-m3a-ee20a035c9-worker-1|Exited (0) 3 minutes ago|
+qingshi-m3a-ee20a035c9-api-1|Exited (0) 3 minutes ago|
+qingshi-m3a-ee20a035c9-db-1|Exited (0) 3 minutes ago|
+qingshi-m2b2-33ef0c0d62-api-1|Exited (0) 3 hours ago|
+qingshi-m2b2-33ef0c0d62-db-1|Exited (0) 3 hours ago|
+qingshi-m2a-8c15660e53-api-1|Exited (0) 21 hours ago|
+qingshi-m2a-8c15660e53-db-1|Exited (0) 21 hours ago|
+qingshi-m2a-58339e7b54-api-1|Exited (0) 21 hours ago|
+qingshi-m2a-58339e7b54-db-1|Exited (0) 21 hours ago|
+qingshi-m11-db3e8b6e9e-api-1|Exited (0) 21 hours ago|
+qingshi-m11-db3e8b6e9e-db-1|Exited (0) 21 hours ago|
+qingshi-m11-9f9891635c-api-1|Exited (137) 21 hours ago|
+qingshi-m11-9f9891635c-db-1|Exited (0) 21 hours ago|
+qingshi-m11-2bc44427cd-api-1|Exited (1) 21 hours ago|
+qingshi-m11-2bc44427cd-db-1|Exited (0) 21 hours ago|
+qingshi-m2a-8c15660e53_pgdata
+qingshi-m2a-58339e7b54_pgdata
+qingshi-m2b2-33ef0c0d62_pgdata
+qingshi-m3a-ee20a035c9_pgdata
+qingshi-m11-2bc44427cd_pgdata
+qingshi-m11-9f9891635c_pgdata
+qingshi-m11-db3e8b6e9e_pgdata
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                                   
+LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=672,fd=14))
+LISTEN 0      4096       127.0.0.1:33375      0.0.0.0:*    users:(("hbrclient",pid=1507,fd=9))      
+LISTEN 0      128          0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=1866,fd=3))           
+LISTEN 0      4096       127.0.0.1:37677      0.0.0.0:*    users:(("containerd",pid=4150,fd=15))    
+LISTEN 0      128             [::]:22            [::]:*    users:(("sshd",pid=1866,fd=4))           
+700 root /opt/qingshiji-m1-test/m3a-20261118-c79e/backend/ops/m3a/private-state
+600 root /opt/qingshiji-m1-test/m3a-20261118-c79e/backend/ops/m3a/private-state/test.env

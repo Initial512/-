@@ -1,0 +1,57 @@
+{
+  "food_items": [
+    {
+      "display_name": "水饺",
+      "visual_evidence": "主盘白绿两色水饺混装，大小相近",
+      "estimated_portion_g": 240,
+      "portion_lower_g": 200,
+      "portion_upper_g": 280,
+      "kcal": 480,
+      "protein_g": 18,
+      "fat_g": 12,
+      "carbs_g": 60,
+      "portion": {
+        "group": "a",
+        "region": "主盘",
+        "scope": "meal",
+        "kind": "dumpling",
+        "size": "medium",
+        "count": [
+          10,
+          13
+        ],
+        "unit_g": [
+          18,
+          22
+        ],
+        "basis": "两色同盘同做法，按可见轮廓和筷子比较"
+      },
+      "preparation": "水煮",
+      "possible_hidden_ingredients": [],
+      "needs_user_confirmation": false
+    }
+  ],
+  "excluded_items": [
+    {
+      "display_name": "蘸料",
+      "visual_evidence": "旁碟浅层酱汁，无食用痕迹",
+      "preparation": "",
+      "portion": {
+        "group": "b",
+        "region": "旁碟",
+        "scope": "uncertain",
+        "kind": "sauce",
+        "size": "small",
+        "basis": "只看见供应量"
+      },
+      "portion_estimable": false,
+      "intake_estimable": false,
+      "exclusion_reason": "蘸料用量无依据"
+    }
+  ],
+  "shared_plate_or_portion_ambiguous": true,
+  "unreliable_image": false,
+  "uncertainty_notes": [
+    "蘸料用量不明"
+  ]
+}

@@ -1,0 +1,6 @@
+$ .venv/bin/ruff check app tests ops migrations
+All checks passed!
+exit=0
+$ .venv/bin/ruff format --check app tests ops migrations
+52 files already formatted
+exit=0

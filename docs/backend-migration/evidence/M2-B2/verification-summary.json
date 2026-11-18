@@ -1,0 +1,32 @@
+{
+  "ssh": "PASS",
+  "staging_postgresql": "PASS",
+  "ecs_pytest": {
+    "passed": 55,
+    "skipped": 0,
+    "warnings": 8
+  },
+  "local_pytest": {
+    "passed": 54,
+    "skipped": 1,
+    "warnings": 6
+  },
+  "internal_http_assertions": 29,
+  "caddy_config": "PASS",
+  "internal_proxy_identity": "PASS",
+  "trusted_https": "BLOCKED",
+  "android_https": "BLOCKED",
+  "old_apk_upgrade": "BLOCKED",
+  "api36_running": "UNVERIFIED",
+  "real_ai_calls": 0,
+  "real_mail_calls": 0,
+  "public_ports_published": [],
+  "m3": "BLOCKED",
+  "no_domain_followup": {
+    "internal_api": "PASS",
+    "caddy_renewal_configuration": "PASS",
+    "actual_certificate_renewal": "UNVERIFIED",
+    "containers_stopped": true,
+    "evidence": "no-domain-followup.json"
+  }
+}

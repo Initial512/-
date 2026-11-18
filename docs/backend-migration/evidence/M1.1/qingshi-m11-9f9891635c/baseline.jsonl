@@ -1,0 +1,28 @@
+{"check": "database ready", "passed": true}
+{"check": "24 concurrent POST responses", "passed": true}
+{"check": "one request ID across concurrent requests", "passed": true}
+{"check": "sequential replay", "passed": true}
+{"check": "payload conflict", "passed": true}
+{"check": "PostgreSQL exactly one logical row", "passed": true}
+{"check": "transaction rollback", "passed": true}
+{"check": "PostgreSQL unique constraint", "passed": true}
+{"check": "foreign owner inaccessible", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "queued ACK rejected", "passed": true}
+{"check": "queued cancel idempotent", "passed": true}
+{"check": "queued cancel idempotent", "passed": true}
+{"check": "completed cancel preserves result", "passed": true}
+{"check": "ACK idempotent", "passed": true}
+{"check": "ACK idempotent", "passed": true}
+{"check": "authentication required", "passed": true}
+{"check": "body size limit", "passed": true}
+{"operation_id": "0f86ae73-706e-41a8-b643-18e2f54540ff", "request_id": "b876491a-7061-45ff-9645-d841ec7e8484", "concurrency": 24, "rows": 1}

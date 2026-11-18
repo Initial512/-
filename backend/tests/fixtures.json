@@ -1,0 +1,361 @@
+[
+  {
+    "name": "synthetic-0",
+    "content": "{\"food_items\":[{\"display_name\":\"水饺\",\"visual_evidence\":\"主盘白绿两色水饺混装，大小相近\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"主盘\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"两色同盘同做法，按可见轮廓和筷子比较\"},\"preparation\":\"水煮\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"蘸料\",\"visual_evidence\":\"旁碟浅层酱汁，无食用痕迹\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"旁碟\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"只看见供应量\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"蘸料用量无依据\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"蘸料用量不明\"]}",
+    "finish_reason": "stop",
+    "requirePortion": true,
+    "expected": {
+      "food_items": [
+        {
+          "display_name": "水饺",
+          "visual_evidence": "主盘白绿两色水饺混装，大小相近",
+          "estimated_portion_g": 240,
+          "portion_lower_g": 200,
+          "portion_upper_g": 280,
+          "preparation": "水煮",
+          "possible_hidden_ingredients": [],
+          "needs_user_confirmation": false,
+          "portion": {
+            "group": "a",
+            "region": "主盘",
+            "scope": "meal",
+            "kind": "dumpling",
+            "size": "medium",
+            "count": [
+              10,
+              13
+            ],
+            "unit_g": [
+              18,
+              22
+            ],
+            "basis": "两色同盘同做法，按可见轮廓和筷子比较"
+          },
+          "kcal": 480,
+          "protein_g": 18,
+          "fat_g": 12,
+          "carbs_g": 60
+        }
+      ],
+      "excluded_items": [
+        {
+          "display_name": "蘸料",
+          "portion": {
+            "group": "b",
+            "region": "旁碟",
+            "scope": "uncertain",
+            "kind": "sauce",
+            "size": "small",
+            "basis": "只看见供应量"
+          },
+          "visual_evidence": "旁碟浅层酱汁，无食用痕迹",
+          "preparation": "",
+          "exclusion_reason": "蘸料用量无依据",
+          "portion_estimable": false,
+          "intake_estimable": false
+        }
+      ],
+      "shared_plate_or_portion_ambiguous": true,
+      "unreliable_image": false,
+      "uncertainty_notes": [
+        "蘸料：摄入归属或份量不明，未计入",
+        "蘸料用量不明"
+      ],
+      "portion_warning": true
+    }
+  },
+  {
+    "name": "synthetic-1",
+    "content": "{\"food_items\":[{\"display_name\":\"香辣烤鱼\",\"visual_evidence\":\"近处主盘有完整鱼身与辣椒\",\"estimated_portion_g\":500,\"portion_lower_g\":400,\"portion_upper_g\":600,\"kcal\":800,\"protein_g\":90,\"fat_g\":30,\"carbs_g\":10,\"portion\":{\"group\":\"fish\",\"region\":\"近处主盘\",\"scope\":\"whole_dish\",\"kind\":\"mixed\",\"size\":\"large\",\"basis\":\"以盘和餐具为尺度，扣除骨刺和剩余油汁\"},\"preparation\":\"烤\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"整道菜为粗略估算\"]}",
+    "finish_reason": "stop",
+    "requirePortion": true,
+    "expected": {
+      "food_items": [
+        {
+          "display_name": "香辣烤鱼",
+          "visual_evidence": "近处主盘有完整鱼身与辣椒",
+          "estimated_portion_g": 500,
+          "portion_lower_g": 400,
+          "portion_upper_g": 600,
+          "preparation": "烤",
+          "possible_hidden_ingredients": [],
+          "needs_user_confirmation": false,
+          "portion": {
+            "group": "fish",
+            "region": "近处主盘",
+            "scope": "whole_dish",
+            "kind": "mixed",
+            "size": "large",
+            "basis": "以盘和餐具为尺度，扣除骨刺和剩余油汁"
+          },
+          "kcal": 800,
+          "protein_g": 90,
+          "fat_g": 30,
+          "carbs_g": 10
+        }
+      ],
+      "shared_plate_or_portion_ambiguous": true,
+      "unreliable_image": false,
+      "uncertainty_notes": [
+        "香辣烤鱼：整道菜为粗略估算，可按实际摄入比例调整",
+        "整道菜为粗略估算"
+      ],
+      "portion_warning": true
+    }
+  },
+  {
+    "name": "synthetic-2",
+    "content": "{\"food_items\":[],\"excluded_items\":[{\"display_name\":\"火锅\",\"visual_evidence\":\"桌中热锅内有汤底和可见配料\",\"preparation\":\"煮\",\"portion\":{\"group\":\"hotpot\",\"region\":\"桌中锅\",\"scope\":\"shared\",\"kind\":\"mixed\",\"size\":\"large\",\"basis\":\"\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"共享锅内食物，个人摄入不明\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"共享锅\"]}",
+    "finish_reason": "stop",
+    "requirePortion": true,
+    "expected": {
+      "food_items": [],
+      "excluded_items": [
+        {
+          "display_name": "火锅",
+          "portion": {
+            "group": "hotpot",
+            "region": "桌中锅",
+            "scope": "shared",
+            "kind": "mixed",
+            "size": "large",
+            "basis": ""
+          },
+          "visual_evidence": "桌中热锅内有汤底和可见配料",
+          "preparation": "煮",
+          "exclusion_reason": "共享锅内食物，个人摄入不明",
+          "portion_estimable": false,
+          "intake_estimable": false
+        }
+      ],
+      "shared_plate_or_portion_ambiguous": true,
+      "unreliable_image": false,
+      "uncertainty_notes": [
+        "火锅：摄入归属或份量不明，未计入",
+        "共享锅"
+      ],
+      "portion_warning": true
+    }
+  },
+  {
+    "name": "synthetic-3",
+    "content": "{\"food_items\":[{\"display_name\":\"白米饭\",\"visual_evidence\":\"个人小碗白饭\",\"estimated_portion_g\":150,\"portion_lower_g\":120,\"portion_upper_g\":180,\"kcal\":195,\"protein_g\":4,\"fat_g\":0.4,\"carbs_g\":42,\"portion\":{\"group\":\"rice\",\"region\":\"个人小碗\",\"scope\":\"meal\",\"kind\":\"staple\",\"size\":\"small\",\"basis\":\"按个人碗口径和盛装深度估算\"},\"preparation\":\"蒸\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"麻辣香锅\",\"visual_evidence\":\"大盘可见辣椒与多种炒制配料\",\"preparation\":\"炒\",\"portion\":{\"group\":\"wok\",\"region\":\"桌中大盘\",\"scope\":\"shared\",\"kind\":\"mixed\",\"size\":\"large\",\"basis\":\"\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"共享大盘，个人摄入不明\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[]}",
+    "finish_reason": "stop",
+    "requirePortion": true,
+    "expected": {
+      "food_items": [
+        {
+          "display_name": "白米饭",
+          "visual_evidence": "个人小碗白饭",
+          "estimated_portion_g": 150,
+          "portion_lower_g": 120,
+          "portion_upper_g": 180,
+          "preparation": "蒸",
+          "possible_hidden_ingredients": [],
+          "needs_user_confirmation": false,
+          "portion": {
+            "group": "rice",
+            "region": "个人小碗",
+            "scope": "meal",
+            "kind": "staple",
+            "size": "small",
+            "basis": "按个人碗口径和盛装深度估算"
+          },
+          "kcal": 195,
+          "protein_g": 4.035,
+          "fat_g": 0.42000000000000004,
+          "carbs_g": 42.255,
+          "nutrition_reference": "plain_rice"
+        }
+      ],
+      "excluded_items": [
+        {
+          "display_name": "麻辣香锅",
+          "portion": {
+            "group": "wok",
+            "region": "桌中大盘",
+            "scope": "shared",
+            "kind": "mixed",
+            "size": "large",
+            "basis": ""
+          },
+          "visual_evidence": "大盘可见辣椒与多种炒制配料",
+          "preparation": "炒",
+          "exclusion_reason": "共享大盘，个人摄入不明",
+          "portion_estimable": false,
+          "intake_estimable": false
+        }
+      ],
+      "shared_plate_or_portion_ambiguous": true,
+      "unreliable_image": false,
+      "uncertainty_notes": [
+        "麻辣香锅：摄入归属或份量不明，未计入"
+      ],
+      "portion_warning": true
+    }
+  },
+  {
+    "name": "synthetic-4",
+    "content": "{\"food_items\":[],\"shared_plate_or_portion_ambiguous\":false,\"unreliable_image\":false,\"uncertainty_notes\":[]}",
+    "finish_reason": "stop",
+    "requirePortion": true,
+    "expected": {
+      "food_items": [],
+      "shared_plate_or_portion_ambiguous": false,
+      "unreliable_image": false,
+      "uncertainty_notes": []
+    }
+  },
+  {
+    "name": "synthetic-5",
+    "content": "{\"food_items\":[{\"display_name\":\"雪碧（含糖）\",\"visual_evidence\":\"瓶装含糖汽水，清晰标注888 ml\",\"estimated_portion_g\":888,\"portion_lower_g\":850,\"portion_upper_g\":930,\"kcal\":355.2,\"protein_g\":0,\"fat_g\":0,\"carbs_g\":88.8,\"portion\":{\"group\":\"drink\",\"region\":\"前景瓶内\",\"scope\":\"meal\",\"kind\":\"other\",\"size\":\"medium\",\"basis\":\"饮料类别：含糖汽水；包装容量：888 ml；约1 g/ml；营养来源：类别粗估\"},\"preparation\":\"\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"以包装容量为参考，可按实际饮用量调整\"]}",
+    "finish_reason": "stop",
+    "requirePortion": true,
+    "expected": {
+      "food_items": [
+        {
+          "display_name": "雪碧（含糖）",
+          "visual_evidence": "瓶装含糖汽水，清晰标注888 ml",
+          "estimated_portion_g": 888,
+          "portion_lower_g": 850,
+          "portion_upper_g": 930,
+          "preparation": "",
+          "possible_hidden_ingredients": [],
+          "needs_user_confirmation": false,
+          "portion": {
+            "group": "drink",
+            "region": "前景瓶内",
+            "scope": "meal",
+            "kind": "other",
+            "size": "medium",
+            "basis": "饮料类别：含糖汽水；包装容量：888 ml；约1 g/ml；营养来源：类别粗估"
+          },
+          "kcal": 355.2,
+          "protein_g": 0,
+          "fat_g": 0,
+          "carbs_g": 88.8
+        }
+      ],
+      "shared_plate_or_portion_ambiguous": true,
+      "unreliable_image": false,
+      "uncertainty_notes": [
+        "雪碧（含糖）：按包装标注容量记录参考份量，可按实际饮用量调整",
+        "以包装容量为参考，可按实际饮用量调整"
+      ],
+      "portion_warning": true
+    }
+  },
+  {
+    "name": "synthetic-6",
+    "content": "{\"food_items\":[{\"display_name\":\"矿泉水\",\"visual_evidence\":\"前景水瓶清晰标注500 ml\",\"estimated_portion_g\":500,\"portion_lower_g\":500,\"portion_upper_g\":500,\"kcal\":0,\"protein_g\":0,\"fat_g\":0,\"carbs_g\":0,\"portion\":{\"group\":\"water\",\"region\":\"前景水瓶\",\"scope\":\"meal\",\"kind\":\"other\",\"size\":\"small\",\"basis\":\"饮料类别：饮用水；包装容量：500 ml；营养来源：类别粗估\"},\"preparation\":\"\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"shared_plate_or_portion_ambiguous\":false,\"unreliable_image\":false,\"uncertainty_notes\":[]}",
+    "finish_reason": "stop",
+    "requirePortion": true,
+    "expected": {
+      "food_items": [
+        {
+          "display_name": "矿泉水",
+          "visual_evidence": "前景水瓶清晰标注500 ml",
+          "estimated_portion_g": 500,
+          "portion_lower_g": 500,
+          "portion_upper_g": 500,
+          "preparation": "",
+          "possible_hidden_ingredients": [],
+          "needs_user_confirmation": false,
+          "portion": {
+            "group": "water",
+            "region": "前景水瓶",
+            "scope": "meal",
+            "kind": "other",
+            "size": "small",
+            "basis": "饮料类别：饮用水；包装容量：500 ml；营养来源：类别粗估"
+          },
+          "kcal": 0,
+          "protein_g": 0,
+          "fat_g": 0,
+          "carbs_g": 0
+        }
+      ],
+      "shared_plate_or_portion_ambiguous": false,
+      "unreliable_image": false,
+      "uncertainty_notes": [
+        "矿泉水：按包装标注容量记录参考份量，可按实际饮用量调整"
+      ]
+    }
+  },
+  {
+    "name": "unreliable",
+    "content": "{\"food_items\":[],\"shared_plate_or_portion_ambiguous\":false,\"unreliable_image\":true,\"uncertainty_notes\":[]}",
+    "finish_reason": "stop",
+    "requirePortion": true,
+    "expected": {
+      "food_items": [],
+      "shared_plate_or_portion_ambiguous": false,
+      "unreliable_image": true,
+      "uncertainty_notes": []
+    }
+  },
+  {
+    "name": "legacy",
+    "content": "{\"food_items\":[{\"display_name\":\"水饺\",\"visual_evidence\":\"主盘白绿两色水饺混装，大小相近\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"preparation\":\"水煮\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"蘸料\",\"visual_evidence\":\"旁碟浅层酱汁，无食用痕迹\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"旁碟\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"只看见供应量\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"蘸料用量无依据\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"蘸料用量不明\"]}",
+    "finish_reason": "stop",
+    "requirePortion": false,
+    "expected": {
+      "food_items": [
+        {
+          "display_name": "水饺",
+          "visual_evidence": "主盘白绿两色水饺混装，大小相近",
+          "estimated_portion_g": 240,
+          "portion_lower_g": 200,
+          "portion_upper_g": 280,
+          "preparation": "水煮",
+          "possible_hidden_ingredients": [],
+          "needs_user_confirmation": false,
+          "kcal": 480,
+          "protein_g": 18,
+          "fat_g": 12,
+          "carbs_g": 60
+        }
+      ],
+      "excluded_items": [
+        {
+          "display_name": "蘸料",
+          "portion": {
+            "group": "b",
+            "region": "旁碟",
+            "scope": "uncertain",
+            "kind": "sauce",
+            "size": "small",
+            "basis": "只看见供应量"
+          },
+          "visual_evidence": "旁碟浅层酱汁，无食用痕迹",
+          "preparation": "",
+          "exclusion_reason": "蘸料用量无依据",
+          "portion_estimable": false,
+          "intake_estimable": false
+        }
+      ],
+      "shared_plate_or_portion_ambiguous": true,
+      "unreliable_image": false,
+      "uncertainty_notes": [
+        "蘸料：摄入归属或份量不明，未计入",
+        "旧格式候选缺少区域和份量依据",
+        "蘸料用量不明"
+      ],
+      "portion_warning": true
+    }
+  },
+  {
+    "name": "invalid",
+    "content": "{broken",
+    "finish_reason": "stop",
+    "requirePortion": true,
+    "expected": null
+  },
+  {
+    "name": "truncated",
+    "content": "{\"food_items\":[{\"display_name\":\"水饺\",\"visual_evidence\":\"主盘白绿两色水饺混装，大小相近\",\"estimated_portion_g\":240,\"portion_lower_g\":200,\"portion_upper_g\":280,\"kcal\":480,\"protein_g\":18,\"fat_g\":12,\"carbs_g\":60,\"portion\":{\"group\":\"a\",\"region\":\"主盘\",\"scope\":\"meal\",\"kind\":\"dumpling\",\"size\":\"medium\",\"count\":[10,13],\"unit_g\":[18,22],\"basis\":\"两色同盘同做法，按可见轮廓和筷子比较\"},\"preparation\":\"水煮\",\"possible_hidden_ingredients\":[],\"needs_user_confirmation\":false}],\"excluded_items\":[{\"display_name\":\"蘸料\",\"visual_evidence\":\"旁碟浅层酱汁，无食用痕迹\",\"preparation\":\"\",\"portion\":{\"group\":\"b\",\"region\":\"旁碟\",\"scope\":\"uncertain\",\"kind\":\"sauce\",\"size\":\"small\",\"basis\":\"只看见供应量\"},\"portion_estimable\":false,\"intake_estimable\":false,\"exclusion_reason\":\"蘸料用量无依据\"}],\"shared_plate_or_portion_ambiguous\":true,\"unreliable_image\":false,\"uncertainty_notes\":[\"蘸料用量不明\"]}",
+    "finish_reason": "length",
+    "requirePortion": true,
+    "expected": null
+  }
+]

@@ -1,0 +1,18 @@
+Warning: This version only understands SDK XML versions up to 3 but an SDK XML file of version 4 was encountered. This can happen if you use versions of Android Studio and the command-line tools that were released at different times.
+                                                                                Warning: Still waiting for package manifests to be fetched remotely.
+                                                                                Warning: Still waiting for package manifests to be fetched remotely.
+  emulator                                                                        | 37.2.13           | Android Emulator                                                         
+  system-images;android-36;ai-glasses;arm64-v8a                                   | 6                 | Intelligent Eyewear ARM 64 v8a System Image (Developer Preview)          
+  system-images;android-36;android-tv;arm64-v8a                                   | 4                 | Android TV ARM 64 v8a System Image                                       
+  system-images;android-36;android-wear-signed;arm64-v8a                          | 1                 | Wear OS 6.0 ARM 64 v8a System Image (signed)                             
+  system-images;android-36;aosp_atd;arm64-v8a                                     | 1                 | AOSP ATD ARM 64 System Image                                             
+  system-images;android-36;default;arm64-v8a                                      | 2                 | ARM 64 v8a System Image                                                  
+  system-images;android-36;google-tv-ps16k;arm64-v8a                              | 4                 | 16 KB Page Size Google TV ARM 64 v8a System Image                        
+  system-images;android-36;google-tv;arm64-v8a                                    | 4                 | Google TV ARM 64 v8a System Image                                        
+  system-images;android-36;google_apis;arm64-v8a                                  | 7                 | Google APIs ARM 64 v8a System Image                                      
+  system-images;android-36;google_apis_playstore;arm64-v8a                        | 7                 | Google Play ARM 64 v8a System Image                                      
+  system-images;android-36;google_apis_playstore_ps16k;arm64-v8a                  | 7                 | 16 KB Page Size Google Play ARM 64 v8a System Image                      
+  system-images;android-36;google_apis_playstore_tablet;arm64-v8a                 | 2                 | Google Play Tablet ARM 64 v8a System Image                               
+  system-images;android-36;google_apis_ps16k;arm64-v8a                            | 7                 | 16 KB Page Size Google APIs ARM 64 v8a System Image                      
+  system-images;android-36;google_apis_tablet;arm64-v8a                           | 2                 | Google APIs Tablet ARM 64 v8a System Image                               
+  system-images;android-36;google_atd;arm64-v8a                                   | 1                 | Google APIs ATD ARM 64 System Image                                      

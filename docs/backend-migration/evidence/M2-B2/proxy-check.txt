@@ -1,0 +1,3 @@
+{"check": "Caddy HTTPS configuration validation only", "passed": true}
+separate clients preserved; forged forwarded identities ignored
+{"passed": true, "transport": "internal HTTP Caddy -> Uvicorn -> PostgreSQL", "public_ports": [], "https_certificate_validated": false, "stopped": true}

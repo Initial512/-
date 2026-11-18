@@ -278,10 +278,17 @@ export async function queueMealCorrection(db: SqlDatabase, i: {
  * 调用方在 withKeyGate 内调用本函数，Key 的所有变更也走同一个 gate，所以 validate 与事务之间 Key 不会变；
  * 事务内 WHERE 仍核对 key_instance_id、暂停标记、剩余额度与任务状态。
  */
-export async function reserveRequest(db: SqlDatabase, jobId: string, instance: string, now: number, online: boolean, validate?: () => Promise<boolean>, singleRequest = false): Promise<boolean> {
+const gatewayOperation = (jobId: string) => 'ai_gateway_operation:' + jobId;
+
+export async function hasGatewayOperation(db: SqlDatabase, jobId: string): Promise<boolean> {
+  return !!await db.getFirstAsync('SELECT 1 FROM app_settings WHERE key=?', [gatewayOperation(jobId)]);
+}
+
+export async function reserveRequest(db: SqlDatabase, jobId: string, instance: string, now: number, online: boolean, validate?: () => Promise<boolean>, singleRequest = false, throughGateway = false): Promise<boolean> {
   if (validate && !(await validate())) return false;
   let reserved = false;
   await db.transaction(async (txn) => {
+    if (await txn.getFirstAsync('SELECT 1 FROM app_settings WHERE key=?', [gatewayOperation(jobId)])) return;
     const update = await txn.runAsync(`UPDATE job_cost_consents SET remaining_requests=CASE WHEN ?=1 THEN 0 ELSE remaining_requests-1 END
       WHERE job_id=? AND state='granted' AND key_instance_id=? AND remaining_requests>0 AND ?=1
       AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key='deepseek_key_paused_reason')
@@ -289,9 +296,24 @@ export async function reserveRequest(db: SqlDatabase, jobId: string, instance: s
     [isSingleRequestTestMode() || singleRequest ? 1 : 0, jobId, instance, online ? 1 : 0]);
     if (!update.changes) return;
     await txn.runAsync(`INSERT INTO job_request_attempts (job_id,started_at,outcome) VALUES (?,?,'reserved')`, [jobId, now]);
+    if (throughGateway) await txn.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?)', [gatewayOperation(jobId), String(now)]);
     reserved = true;
   });
   return reserved;
+}
+
+export async function gatewayPendingJobs(db: SqlDatabase, target?: string) {
+  return db.getAllAsync<{ jobId: string; mealId: string; attempts: number; isAppend: number; startedAt: number }>(
+    `SELECT j.id AS jobId, j.meal_id AS mealId, j.attempts,
+      j.idempotency_key LIKE '${APPEND_PREFIX}%' AS isAppend, CAST(s.value AS INTEGER) AS startedAt
+      FROM ai_jobs j JOIN meals m ON m.id=j.meal_id
+      JOIN app_settings s ON s.key='ai_gateway_operation:'||j.id
+      WHERE j.state='processing' AND m.deleted_at IS NULL AND (? IS NULL OR j.id=?)
+      ORDER BY j.created_at LIMIT 10`, [target ?? null, target ?? null]);
+}
+
+export async function noteGatewayPending(db: SqlDatabase, jobId: string, message: string) {
+  await db.runAsync("UPDATE ai_jobs SET last_error_message=? WHERE id=? AND state='processing'", [message, jobId]);
 }
 
 export async function markDeliveryUncertain(db: SqlDatabase, jobId: string, now: number, errorClass: ErrorClass = 'unknown'): Promise<void> {
@@ -373,27 +395,28 @@ export async function markRequestNotSent(db: SqlDatabase, jobId: string, now: nu
  */
 export async function recoverInterruptedJobs(db: SqlDatabase, now: number, olderThanMs: number, sweepAllMeals = false): Promise<number> {
   const cutoff = now - olderThanMs;
+  const localOnly = "NOT EXISTS (SELECT 1 FROM app_settings s WHERE s.key='ai_gateway_operation:'||ai_jobs.id)";
   // 只读预检：没有超过租约仍停在 processing 的任务时直接返回，不开写事务、不写任何行。
   // 受影响餐食必须在 UPDATE 之前取：更新后这些行就不再满足 state='processing'。
   const stale = await db.getAllAsync<{ meal_id: string }>(
-    `SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked_at<=?`, [cutoff]);
+    `SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked_at<=? AND ${localOnly}`, [cutoff]);
   if (!stale.length && !sweepAllMeals) return 0;
   const mealIds = stale.map((row) => row.meal_id);
   let recovered = 0;
   await db.transaction(async (txn) => {
     await txn.runAsync(`UPDATE job_cost_consents SET state='delivery_uncertain' WHERE job_id IN
-      (SELECT j.id FROM ai_jobs j JOIN job_request_attempts a ON a.job_id=j.id WHERE j.state='processing' AND j.locked_at<=? AND a.outcome='reserved')`, [cutoff]);
+      (SELECT ai_jobs.id FROM ai_jobs JOIN job_request_attempts a ON a.job_id=ai_jobs.id WHERE ai_jobs.state='processing' AND ai_jobs.locked_at<=? AND a.outcome='reserved' AND ${localOnly})`, [cutoff]);
     await txn.runAsync(`UPDATE job_request_attempts SET outcome='delivery_uncertain', finished_at=? WHERE outcome='reserved' AND job_id IN
-      (SELECT id FROM ai_jobs WHERE state='processing' AND locked_at<=?)`, [now, cutoff]);
+      (SELECT id FROM ai_jobs WHERE state='processing' AND locked_at<=? AND ${localOnly})`, [now, cutoff]);
     const exhausted = await txn.runAsync(
       `UPDATE ai_jobs SET state = 'failed_final', locked_at = NULL, last_error_class = 'unknown',
               last_error_message = '处理被中断且已达重试上限', updated_at = ?
-        WHERE state = 'processing' AND locked_at <= ? AND attempts >= ?`,
+        WHERE state = 'processing' AND locked_at <= ? AND attempts >= ? AND ${localOnly}`,
       [now, cutoff, MAX_ATTEMPTS],
     );
     const requeued = await txn.runAsync(
       `UPDATE ai_jobs SET state = 'queued', locked_at = NULL, next_attempt_at = ?, updated_at = ?
-        WHERE state = 'processing' AND locked_at <= ?`,
+        WHERE state = 'processing' AND locked_at <= ? AND ${localOnly}`,
       [now, now, cutoff],
     );
     recovered = exhausted.changes + requeued.changes;

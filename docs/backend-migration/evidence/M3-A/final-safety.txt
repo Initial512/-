@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "<stdin>", line 16, in <module>
+  File "<stdin>", line 10, in run
+RuntimeError: Final safety check failed; private server evidence retained

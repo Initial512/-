@@ -1,0 +1,39 @@
+{
+  "time_utc": "2026-11-17T14:48:40.498662+00:00",
+  "docker": "29.1.3",
+  "compose": "Docker Compose version 2.40.3+ds1-0ubuntu1~22.04.1",
+  "containers": [
+    "qingshi-m2a-8c15660e53-api-1\tExited (0) 5 hours ago\t",
+    "qingshi-m2a-8c15660e53-db-1\tExited (0) 5 hours ago\t",
+    "qingshi-m2a-58339e7b54-api-1\tExited (0) 5 hours ago\t",
+    "qingshi-m2a-58339e7b54-db-1\tExited (0) 5 hours ago\t",
+    "qingshi-m11-db3e8b6e9e-api-1\tExited (0) 5 hours ago\t",
+    "qingshi-m11-db3e8b6e9e-db-1\tExited (0) 5 hours ago\t",
+    "qingshi-m11-9f9891635c-api-1\tExited (137) 5 hours ago\t",
+    "qingshi-m11-9f9891635c-db-1\tExited (0) 5 hours ago\t",
+    "qingshi-m11-2bc44427cd-api-1\tExited (1) 5 hours ago\t",
+    "qingshi-m11-2bc44427cd-db-1\tExited (0) 5 hours ago"
+  ],
+  "volumes": [
+    "qingshi-m2a-8c15660e53_pgdata",
+    "qingshi-m2a-58339e7b54_pgdata",
+    "qingshi-m11-2bc44427cd_pgdata",
+    "qingshi-m11-9f9891635c_pgdata",
+    "qingshi-m11-db3e8b6e9e_pgdata"
+  ],
+  "listeners": [
+    "State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess",
+    "LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*          ",
+    "LISTEN 0      4096       127.0.0.1:33375      0.0.0.0:*          ",
+    "LISTEN 0      128          0.0.0.0:22         0.0.0.0:*          ",
+    "LISTEN 0      4096       127.0.0.1:37677      0.0.0.0:*          ",
+    "LISTEN 0      128             [::]:22            [::]:*"
+  ],
+  "https_config_dirs": {
+    "/etc/letsencrypt/live": false,
+    "/etc/nginx": false,
+    "/etc/caddy": false
+  },
+  "m2a_files_present": true,
+  "scope": "read-only; no container start, environment dump, migration or security-group changes"
+}

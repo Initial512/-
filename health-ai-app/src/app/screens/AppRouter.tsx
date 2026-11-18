@@ -1,3 +1,4 @@
+import { useAccountEntry } from '../../application/accounts/context.tsx';
 import { isMaintenanceActive } from '../../infrastructure/maintenanceLock.ts';
 import { clearAllData } from '../../application/clearData.ts';
 import { createHealthPlanning } from '../../application/healthPlanning.ts';
@@ -46,6 +47,7 @@ interface AppRouterProps {
 
 export function AppRouter({ deps, today, recordsDate, nav, session, records: recordsData,
   detail, queue, photo, recipes, online, minSelectableDate, selectHomeDate, openMeal, onDataCleared }: AppRouterProps) {
+  const account = useAccountEntry();
   const { route, dispatch, push, pop } = nav;
   const { data, home, refresh } = session;
   const { planning, homeRecordDates, dashboard, keyState, failedCount, meals, mealCount } = data;
@@ -71,6 +73,9 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
     case 'welcome':
       screen = <WelcomeScreen onStart={() => push({ name: 'health', onboarding: true })} onPrivacy={() => push({ name: 'privacy' })} />; break;
     case 'health':
+      if (account && !account.user && !planning?.profile) {
+        screen = <WelcomeScreen onStart={account.open} onPrivacy={() => push({ name: 'privacy' })} />; break;
+      }
       screen = <HealthProfileScreen key={`health-${route.onboarding}`} planning={healthPlanning} onboarding={route.onboarding} initialStep={route.step}
         onReturnHome={() => dispatch({ type: 'reset', stack: [{ name: 'home' }] })}
         onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
@@ -78,6 +83,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
     case 'settings': screen = <SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
     case 'me': screen = <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'aiKey':
+      if (deps.visionGateway) { screen = <WelcomeScreen onStart={() => account?.open()} onPrivacy={() => push({ name: 'privacy' })} />; break; }
       screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
         onChanged={() => { void refresh(deps); }} />; break;
     case 'records':
@@ -107,7 +113,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         : <MeScreen onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     // 列表和详情是同一个组件：进出详情时列表不卸载，菜品图才能在两者之间飞。
     case 'recipes':
-    case 'recipe': screen = <RecipeStack session={recipes} hasKey={keyState.hasKey !== false} recipeId={route.name === 'recipe' ? route.recipeId : null}
+    case 'recipe': screen = <RecipeStack session={recipes} hasKey={!deps.visionGateway && keyState.hasKey !== false} recipeId={route.name === 'recipe' ? route.recipeId : null}
       onOpenRecipe={(id) => push({ name: 'recipe', recipeId: id })} onBack={pop} onOpenKey={() => push({ name: 'aiKey' })} />; break;
     case 'home':
     default:

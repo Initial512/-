@@ -1,0 +1,23 @@
+# Add to the M3-B.0 internal-only stack. Paths resolve relative to its base file.
+services:
+  worker:
+    command: ["python", "/opt/worker_probe.py"]
+    environment:
+      PYTHONPATH: /app
+      DATABASE_URL: postgresql+psycopg://qingshi:${POSTGRES_PASSWORD:?required}@db/${DRILL_DATABASE:-qingshi}
+      GLOBAL_CONCURRENCY: "4"
+      LEASE_SECONDS: "6"
+    volumes:
+      - ../m3b02/worker_probe.py:/opt/worker_probe.py:ro
+      - ./private-state/probe:/run/ai-test
+  api:
+    environment:
+      DATABASE_URL: postgresql+psycopg://qingshi:${POSTGRES_PASSWORD:?required}@db/${DRILL_DATABASE:-qingshi}
+      GLOBAL_CONCURRENCY: "4"
+      LEASE_SECONDS: "6"
+    volumes:
+      - ../m3b02/drill_data.py:/opt/drill_data.py:ro
+      - ./private-state/probe:/run/ai-test
+  validation:
+    environment:
+      QINGSHI_AUTH_TEST_DATABASE: postgresql+psycopg://qingshi:${POSTGRES_PASSWORD:?required}@db/validation

@@ -7,13 +7,16 @@ import { MAX_SOURCE_PHOTO_BYTES, PHOTO_DIR, PHOTO_TMP_DIR, STORED_JPEG_QUALITY, 
 import { renderJpeg } from './imagePrep.ts';
 import { toHex } from './hex.ts';
 
+export function createExpoFileOps(root = ""): FileOps {
+if (root && !/^datasets\/[A-Za-z0-9-]{8,64}$/.test(root)) throw new Error("数据集路径无效");
+const base = () => root ? new Directory(Paths.document, root) : Paths.document;
 function resolve(relativePath: string): File {
-  if (relativePath.includes('..')) throw new Error('非法路径');
-  return new File(Paths.document, ...relativePath.split('/'));
+  if (relativePath.includes('..') || relativePath.startsWith('/') || relativePath.includes('\\')) throw new Error('非法路径');
+  return new File(base(), ...relativePath.split('/'));
 }
 
 function ensureDir(relativeDir: string): void {
-  const dir = new Directory(Paths.document, ...relativeDir.split('/'));
+  const dir = new Directory(base(), ...relativeDir.split('/'));
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
 }
 
@@ -34,11 +37,12 @@ async function compressPhoto(sourceUri: string, mainRelative: string, thumbRelat
     outputs.push(await renderJpeg(big.uri, THUMB_MAX_EDGE_PX, THUMB_JPEG_QUALITY));
     for (const [index, dest] of [main, thumb].entries()) {
       const output = outputs[index]!;
-      if (output.fileId) {
+      if (output.fileId && !root) {
         const native = await getAndroidPhotoTemp();
         await native.promoteJpeg(output.fileId, dest.name);
       } else {
-        await new File(output.uri).move(dest);
+        if (root) await new File(output.uri).copy(dest);
+        else await new File(output.uri).move(dest);
       }
       published.push(dest);
     }
@@ -58,7 +62,7 @@ async function compressPhoto(sourceUri: string, mainRelative: string, thumbRelat
 }
 
 /** 基于 expo-file-system（SDK 58 面向对象 API）的私有目录文件操作 */
-export const expoFileOps: FileOps = {
+return {
   async copyIn(sourceUri, relativePath) {
     ensureDir(PHOTO_TMP_DIR);
     const dest = resolve(relativePath);
@@ -86,7 +90,7 @@ export const expoFileOps: FileOps = {
     if (f.exists) f.delete();
   },
   async listPhotos() {
-    const dir = new Directory(Paths.document, PHOTO_DIR);
+    const dir = new Directory(base(), PHOTO_DIR);
     if (!dir.exists) return [];
     return dir
       .list()
@@ -96,9 +100,12 @@ export const expoFileOps: FileOps = {
   async listAllPhotos() {
     const walk = (dir: Directory, prefix: string): string[] => !dir.exists ? [] : dir.list().flatMap(entry =>
       entry instanceof Directory ? walk(entry, `${prefix}/${entry.name}`) : [`${prefix}/${entry.name}`]);
-    return walk(new Directory(Paths.document, PHOTO_DIR), PHOTO_DIR);
+    return walk(new Directory(base(), PHOTO_DIR), PHOTO_DIR);
   },
   toUri(relativePath) {
     return resolve(relativePath).uri;
   },
 };
+
+}
+export const expoFileOps = createExpoFileOps();

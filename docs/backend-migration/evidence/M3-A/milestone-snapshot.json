@@ -1,0 +1,10 @@
+{
+  "head": "a8794cea6c2dff1a411e77c111db788de0b392a2",
+  "archive": "/Users/initial512/Desktop/AI健康APP/.local-snapshots/M2-B2-20261118-122822.tar.gz",
+  "sha256": "2611db34b8e61abec35c63ce51a800c7ac6f24192e8630083c0a4e0f2865cb94",
+  "files": 1043,
+  "archive_verified": true,
+  "excluded": "ignored runtime databases, private-state, .env, signing keys and dependencies",
+  "restore_verified": true,
+  "isolated_restore_directory": "/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/qingshi-m2b2-source-restore-xgvo5yso"
+}

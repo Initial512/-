@@ -1,0 +1,19 @@
+[project]
+name = "qingshi-backend"
+version = "0.1.0"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "fastapi==0.115.12",
+    "uvicorn==0.34.2",
+    "sqlalchemy==2.0.40",
+    "alembic==1.15.2",
+    "psycopg[binary]==3.2.6",
+    "pydantic-settings==2.9.1",
+    "pillow==11.2.1",
+    "argon2-cffi==23.1.0",
+    "cryptography==50.0.2",
+]
+[dependency-groups]
+dev = ["pytest==8.3.5", "httpx==0.28.1", "ruff==0.11.8"]
+[tool.pytest.ini_options]
+pythonpath = ["."]

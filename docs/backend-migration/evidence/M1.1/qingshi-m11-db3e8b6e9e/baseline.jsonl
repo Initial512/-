@@ -1,0 +1,31 @@
+{"check": "database ready", "passed": true}
+{"check": "24 concurrent POST responses", "passed": true}
+{"check": "one request ID across concurrent requests", "passed": true}
+{"check": "sequential replay", "passed": true}
+{"check": "payload conflict", "passed": true}
+{"check": "PostgreSQL exactly one logical row", "passed": true}
+{"check": "transaction rollback", "passed": true}
+{"check": "PostgreSQL unique constraint", "passed": true}
+{"check": "foreign owner inaccessible", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "GET unchanged", "passed": true}
+{"check": "queued ACK rejected", "passed": true}
+{"check": "queued cancel idempotent", "passed": true}
+{"check": "queued cancel idempotent", "passed": true}
+{"check": "completed cancel preserves result", "passed": true}
+{"check": "ACK idempotent", "passed": true}
+{"check": "ACK idempotent", "passed": true}
+{"check": "authentication required", "passed": true}
+{"check": "body size limit", "passed": true}
+{"operation_id": "daf1537a-30ff-4b90-b404-5a72b72f95ae", "request_id": "f541ef19-2195-4eb9-8595-169a0880d151", "concurrency": 24, "rows": 1}
+{"check": "photo recognition via PostgreSQL", "passed": true}
+{"check": "photo mock result schema", "passed": true}
+{"check": "photo replay unchanged", "passed": true}

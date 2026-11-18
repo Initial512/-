@@ -1,0 +1,7 @@
+2026-11-18 final read-only SSH attempt
+Command: ssh -o BatchMode=yes -o PasswordAuthentication=no -o ConnectTimeout=15 qingshiji-ecs ...
+Result: exit 255, Permission denied (publickey,password).
+No password authentication attempted. No remote changes executed.
+Follow-up elevated ssh-add -l: The agent has no identities.
+Configured identity: ~/.ssh/qingshiji_codex (contents not read).
+Current ECS state: UNVERIFIED; use ecs-preflight.json only as the 2026-11-17 snapshot.

@@ -1,0 +1,25 @@
+{
+  "version": "m3b1-probe-v1",
+  "endpoint": "https://api.deepseek.com/chat/completions",
+  "model": "deepseek-flash",
+  "documented_serving_version": "DeepSeek-V4.1-Flash-1017",
+  "price_version": "dsflash-doc-20261118-usd-nano-peak-v1",
+  "price_policy_sha256": "93170e8369b2b64c05324ae8e72bdc029beead3368003ed92b8c60737774334b",
+  "prompt_bundle_sha256": "47b8a1366880c9b4307ee56200ff8ae990d29a192b254a2cdd6e7c38115fe141",
+  "catalog_version": "sha256:e8b07212b673311bb0bd759f847169bc3262440568253b4bdfe13a9383178ccf",
+  "image_sha256": "77cba7b71ddc190be16a27ddca5476b33a3e7bc29ac70901914c9a2f0dccf19d",
+  "requests": {
+    "recognition": {
+      "prompt_version": "food-portion-v8",
+      "max_tokens": 2048,
+      "bytes": 51315,
+      "wire_sha256": "f1f824f57b1ab69b8c8070976ab0927447b5ae632bdd6af38e6264c94703ac0a"
+    },
+    "recipe": {
+      "prompt_version": "recipe-recommend-v3",
+      "max_tokens": 700,
+      "bytes": 33347,
+      "wire_sha256": "2bf1a39fb76f0d507293a15e7af6427bc21e91356df6f35e6223b516d4da8f38"
+    }
+  }
+}

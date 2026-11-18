@@ -1,0 +1,45 @@
+# Apply after backend/compose.yaml. Paths resolve from backend/.
+services:
+  db:
+    restart: unless-stopped
+    mem_limit: 768m
+  api:
+    environment: &mock_environment
+      ENVIRONMENT: test
+      AUTH_MODE: account
+      PROVIDER: mock
+      ALLOW_REAL_AI: "false"
+      MOCK_MAIL_CAPTURE: "false"
+      MOCK_AUTO_ALLOWANCE: "true"
+      CONTENT_KEY_FILE: /run/secrets/ai-content.key
+    volumes:
+      - &content_key_mount
+        type: bind
+        source: ./private-state/content.key
+        target: /run/secrets/ai-content.key
+        read_only: true
+        bind:
+          create_host_path: false
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --no-access-log --no-proxy-headers"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"]
+      interval: 3s
+      retries: 30
+    restart: unless-stopped
+    mem_limit: 512m
+  worker:
+    environment:
+      <<: *mock_environment
+      MOCK_RECOGNITION_FIXTURE_FILE: /run/fixtures/mock-meal.json
+    volumes:
+      - *content_key_mount
+      - type: bind
+        source: ./ops/hk/mock-meal.json
+        target: /run/fixtures/mock-meal.json
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      api:
+        condition: service_healthy
+    mem_limit: 256m

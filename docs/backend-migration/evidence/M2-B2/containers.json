@@ -1,0 +1,20 @@
+{
+  "api": {
+    "image": "sha256:1efd25463a0246f10b18ae7fd6d53c1f87d72731d330d89f0f49c07e53361e7f",
+    "ports": {},
+    "mounts": []
+  },
+  "db": {
+    "image": "sha256:304ab813518754228f9f792f79d6da36359b82d8ecf418096c636725f8c930ad",
+    "ports": {
+      "5432/tcp": null
+    },
+    "mounts": [
+      {
+        "type": "volume",
+        "name": "qingshi-m2b2-33ef0c0d62_pgdata",
+        "destination": "/var/lib/postgresql/data"
+      }
+    ]
+  }
+}

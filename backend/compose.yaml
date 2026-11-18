@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:17.4
+    environment:
+      POSTGRES_USER: qingshi
+      POSTGRES_DB: qingshi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set local password}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qingshi"]
+      interval: 3s
+      retries: 20
+  api:
+    build: &runtime
+      context: .
+      target: runtime
+      args:
+        PIP_INDEX_URL: ${QINGSHI_PIP_INDEX_URL:-https://pypi.org/simple}
+    ports: ["127.0.0.1:${M1_API_PORT:-8000}:8000"]
+    environment: &account_settings
+      MOCK_ACCESS_TOKEN: ${MOCK_ACCESS_TOKEN:?set local token}
+      MOCK_MAIL_CAPTURE: ${MOCK_MAIL_CAPTURE:-false}
+      AUTH_MODE: ${AUTH_MODE:-account}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      AUTH_PEPPER: ${AUTH_PEPPER:-}
+      DATABASE_URL: postgresql+psycopg://qingshi:${POSTGRES_PASSWORD}@db/qingshi
+      DISPATCH_MARKER_FILE: /run/ai-dispatch/epoch
+    volumes: &dispatch_state
+      - type: bind
+        source: ./private-state/dispatch
+        target: /run/ai-dispatch
+        read_only: true
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --no-access-log"]
+  worker:
+    build: *runtime
+    environment: *account_settings
+    volumes: *dispatch_state
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_started
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+volumes:
+  pgdata:

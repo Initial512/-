@@ -36,7 +36,13 @@ export function createHealthPlanning(deps: AppDeps): HealthPlanning {
   return {
     now: () => deps.now(),
     read: (options) => loadPlanningState(deps.db, deps.now(), options),
-    save: (input, expectedRevision, details) => saveHealthProfile(deps.db, input, expectedRevision, deps.now(), details),
+    save: async (input, expectedRevision, details) => {
+      if (deps.canCreateHealthProfile && !deps.canCreateHealthProfile()) {
+        const existing = await deps.db.getFirstAsync("SELECT id FROM health_profiles WHERE id='local'");
+        if (!existing) throw new Error('请先注册并登录后再新建健康档案');
+      }
+      return saveHealthProfile(deps.db, input, expectedRevision, deps.now(), details);
+    },
     preview: (profileRevision) => prepareNutritionPlan(deps.db, deps.newId(), profileRevision, deps.now()),
     confirm: (planId) => confirmNutritionPlan(deps.db, planId, deps.now()),
     skipOnboarding: () => skipHealthOnboarding(deps.db),

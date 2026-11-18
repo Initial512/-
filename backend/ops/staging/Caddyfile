@@ -1,0 +1,19 @@
+{
+    email {$ACME_EMAIL}
+    admin off
+}
+
+{$STAGING_DOMAIN} {
+    # No request/access logging: challenge bodies and Authorization stay private.
+    request_body {
+        max_size 7MB
+    }
+    header Cache-Control "no-store"
+    reverse_proxy api:8000 {
+        # Replace, never append, identity supplied by the untrusted HTTP client.
+        header_up X-Forwarded-For {http.request.remote.host}
+        header_up X-Forwarded-Proto https
+        header_up -Forwarded
+        header_up -X-Real-IP
+    }
+}

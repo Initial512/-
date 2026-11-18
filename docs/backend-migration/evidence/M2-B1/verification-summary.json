@@ -1,0 +1,71 @@
+{
+  "date": "2026-11-18",
+  "frontend": {
+    "command": "cd health-ai-app && npm run verify",
+    "node_total": 798,
+    "node_passed": 796,
+    "node_skipped": 2,
+    "jest_suites": 36,
+    "jest_passed": 365,
+    "typecheck": "PASS",
+    "lint": "PASS",
+    "architecture": "PASS",
+    "secret_scan": "PASS",
+    "production_bundle_bytes": 2969833,
+    "production_bundle_diagnostics": "absent"
+  },
+  "backend_local": {
+    "passed": 50,
+    "skipped": 1,
+    "warnings": 6,
+    "database": "SQLite test fixtures; not ECS PostgreSQL"
+  },
+  "native": {
+    "device": "23013RK75C",
+    "android": 15,
+    "api": 35,
+    "package": "com.aihealth.mvp.accounttest2",
+    "backup_checks_passed": 11,
+    "postchecks": {
+      "claimed_legacy_guard_rejects": true,
+      "same_name_backup_rejected_unchanged": true,
+      "incomplete_restore_rejected": true,
+      "final_stream_hash_matches": true,
+      "database_hash_ms": 27625,
+      "chunk_bytes": 65536
+    },
+    "registration_profile_gate": "PASS: guest only registration entry; registration screen no start-profile button"
+  },
+  "blocked": [
+    "trusted HTTPS App-to-ECS integration",
+    "same-signature official APK upgrade",
+    "Android16/API36 environment"
+  ],
+  "unverified": [
+    "all in-flight AI scenarios through actual Android UI",
+    "multi-GB/ENOSPC/power-loss recovery",
+    "user export UI"
+  ],
+  "paid_ai_calls": 0,
+  "real_email_calls": 0,
+  "official_app_overwritten": false,
+  "git_push": false,
+  "ecs_last_successful_readonly": "2026-11-17",
+  "ecs_final_status": "UNVERIFIED: final SSH public-key authentication denied; agent has no identities",
+  "privacy": {
+    "scope": "current accounttest2 process only; known synthetic sentinels; no global log clearing",
+    "matches": {
+      "fixture_password_A": 0,
+      "fixture_password_B1": 0,
+      "fixture_password_reset": 0,
+      "fixture_password_changed": 0,
+      "fixture_email_A": 0,
+      "fixture_email_B1": 0,
+      "access_token_field": 0,
+      "refresh_token_field": 0,
+      "photo_data_uri": 0,
+      "jpeg_base64_prefix": 0
+    },
+    "securestore_known_password_or_email_plaintext": false
+  }
+}

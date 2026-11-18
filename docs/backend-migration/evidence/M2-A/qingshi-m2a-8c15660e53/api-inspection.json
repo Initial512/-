@@ -1,0 +1,11 @@
+{
+  "image": "sha256:4f427a4c6ade6a60958eca796d6b42ad1c7b8817a90c000c24b2aaca1ed3c8c7",
+  "ports": {
+    "8000/tcp": [
+      {
+        "HostIp": "127.0.0.1",
+        "HostPort": "36347"
+      }
+    ]
+  }
+}

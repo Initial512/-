@@ -1,3 +1,6 @@
+import { accountApiUrl, GATEWAY_TEST_APPLICATION_ID, isAccountDevelopmentEnabled, isGatewayTestBuild } from '../config/accountFlags.ts';
+import { createVisionGateway } from '../application/accounts/visionGateway.ts';
+import { AccountError } from '../application/accounts/api.ts';
 import { initializeDeepSeekTransport } from '../infrastructure/deepseek/transportGate.ts';
 import { readNativeConfiguration, nativeApplicationId } from '../../modules/native-config/index.ts';
 import { createRecoveryCoordinator } from '../application/recoveryCoordinator.ts';
@@ -32,12 +35,36 @@ export async function createAppDeps(): Promise<AppDeps> {
   if (isSingleRequestTestMode() !== (nativeApplicationId === SINGLE_REQUEST_APPLICATION_ID)) {
     throw new Error('单次请求构建与 Android 包名不匹配');
   }
-  const db = await openHealthDatabase();
+  const gatewayTest = isGatewayTestBuild(nativeApplicationId);
+  if (gatewayTest !== (nativeApplicationId === GATEWAY_TEST_APPLICATION_ID) || (gatewayTest && !accountApiUrl())) {
+    throw new Error('识别网关构建缺少独立包名或 HTTPS 地址');
+  }
+  const accounts = gatewayTest || isAccountDevelopmentEnabled() ? await import('../infrastructure/accounts/nativeRuntime.ts') : null;
+  const scoped = accounts?.currentAccountDatasetDeps() ?? null;
+  const visionGateway = gatewayTest && accounts && scoped ? (() => {
+    const session = accounts.accountSession;
+    const identity = () => session.state.user?.status === 'active' && session.state.user.id === scoped.ownerUserId
+      && session.state.phase === 'ready' ? scoped.ownerUserId : null;
+    return createVisionGateway(identity, async base64 => {
+      const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+      const hash = new Uint8Array(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes));
+      return Array.from(hash, n => n.toString(16).padStart(2, '0')).join('');
+    }, async (path, body, method) => {
+      if (!identity()) throw new AccountError(401, 'account_mismatch');
+      return session.authorized(path, body, method);
+    });
+  })() : undefined;
+  const db = scoped?.db ?? await openHealthDatabase();
   return {
     db,
     recovery: createRecoveryCoordinator(db, readNativeConfiguration),
-    files: expoFileOps,
-    keys: createApiKeyStore(expoSecureStorage, () => Crypto.randomUUID()),
+    files: scoped?.files ?? expoFileOps,
+    keys: scoped && visionGateway ? { ...scoped.keys, verifiedInstance: async () => visionGateway.identity() }
+      : scoped?.keys ?? createApiKeyStore(expoSecureStorage, () => Crypto.randomUUID()),
+    visionGateway,
+    // Account development is offline-only for AI; production transport remains unchanged.
+    ...(scoped ? { canCreateHealthProfile: scoped.canCreateHealthProfile } : {}),
+    ...(scoped && !gatewayTest ? { fetchImpl: async () => ({ status: 200, text: async () => JSON.stringify({ model: "account-development-mock", choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ food_items: [], shared_plate_or_portion_ambiguous: false, unreliable_image: false, uncertainty_notes: [] }) } }] }) }) } : {}),
     newId: () => Crypto.randomUUID(),
     now: () => Date.now(),
     tzOffsetMin: () => currentTzOffsetMinutes(),

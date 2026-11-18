@@ -1,0 +1,281 @@
+from sqlalchemy import (
+    JSON,
+    String,
+    UniqueConstraint,
+    CheckConstraint,
+    Integer,
+    ForeignKey,
+    Numeric,
+    Boolean,
+    Index,
+)
+from decimal import Decimal
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class AIRequest(Base):
+    __tablename__ = "ai_requests"
+    __table_args__ = (
+        Index("ix_ai_requests_queue", "state", "created_at", "lease_until"),
+        UniqueConstraint("owner", "operation_id"),
+        UniqueConstraint(
+            "user_id", "operation_id", name="uq_ai_requests_user_operation"
+        ),
+        CheckConstraint(
+            "state IN ('accepted','queued','dispatching','succeeded','failed','cancelled','delivery_uncertain')",
+            name="ck_ai_request_state",
+        ),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    owner: Mapped[str] = mapped_column(String(64))
+    user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True, index=True
+    )
+    operation_id: Mapped[str] = mapped_column(String(36))
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(30))
+    state: Mapped[str] = mapped_column(String(24))
+    prompt_version: Mapped[str] = mapped_column(String(40))
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    acked: Mapped[bool] = mapped_column(default=False)
+    fence: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    lease_owner: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    lease_until: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", index=True
+    )
+    expires_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    delivery: Mapped[str] = mapped_column(
+        String(12), default="not_sent", server_default="not_sent"
+    )
+    reconciled_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+# Authentication uses UTC epoch seconds, avoiding cross-dialect timezone coercion.
+
+
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending_verification','active','disabled','deleting','deleted')"
+        ),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    email: Mapped[str | None] = mapped_column(String(254), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(512))
+    status: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[int] = mapped_column(Integer)
+    email_verified_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    delete_after: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    family_id: Mapped[str] = mapped_column(String(36), index=True)
+    device_id: Mapped[str] = mapped_column(String(100))
+    access_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    refresh_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    access_expires: Mapped[int] = mapped_column(Integer)
+    refresh_expires: Mapped[int] = mapped_column(Integer)
+    rotated: Mapped[bool] = mapped_column(default=False)
+    revoked: Mapped[bool] = mapped_column(default=False)
+
+
+class Challenge(Base):
+    __tablename__ = "auth_challenges"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    purpose: Mapped[str] = mapped_column(String(20))
+    token_hash: Mapped[str] = mapped_column(String(64))
+    expires: Mapped[int] = mapped_column(Integer)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    consumed: Mapped[bool] = mapped_column(default=False)
+
+
+class SecurityAudit(Base):
+    __tablename__ = "security_audit"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    event: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[int] = mapped_column(Integer, index=True)
+
+
+class AuthRate(Base):
+    __tablename__ = "auth_rate_limits"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    window: Mapped[int] = mapped_column(Integer)
+    count: Mapped[int] = mapped_column(Integer)
+
+
+class AIControl(Base):
+    __tablename__ = "ai_control"
+    id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    dispatch_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    reason: Mapped[str] = mapped_column(String(40), default="unconfigured")
+    price_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    dispatch_epoch: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    dispatch_db_identity: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    dispatch_reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ProviderPrice(Base):
+    __tablename__ = "provider_prices"
+    __table_args__ = (
+        CheckConstraint(
+            "input_hit >= 0 AND input_miss > 0 AND output > 0 AND (input_cap IS NULL OR input_cap > 0)"
+        ),
+    )
+    version: Mapped[str] = mapped_column(String(40), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(50))
+    currency: Mapped[str] = mapped_column(String(8))
+    synthetic: Mapped[bool] = mapped_column(Boolean)
+    input_hit: Mapped[Decimal] = mapped_column(Numeric(24, 0))
+    input_miss: Mapped[Decimal] = mapped_column(Numeric(24, 0))
+    output: Mapped[Decimal] = mapped_column(Numeric(24, 0))
+    input_cap: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    unit: Mapped[str] = mapped_column(
+        String(32),
+        default="synthetic_microcredit",
+        server_default="synthetic_microcredit",
+    )
+    source: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class BudgetAccount(Base):
+    __tablename__ = "budget_accounts"
+    __table_args__ = (
+        UniqueConstraint("scope", "scope_id"),
+        CheckConstraint("scope IN ('user','global')"),
+        CheckConstraint(
+            "limit_amount >= 0 AND reserved_amount >= 0 AND spent_amount >= 0"
+        ),
+    )
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    scope: Mapped[str] = mapped_column(String(10))
+    scope_id: Mapped[str] = mapped_column(String(36))
+    currency: Mapped[str] = mapped_column(String(8))
+    limit_amount: Mapped[Decimal] = mapped_column(Numeric(24, 0))
+    reserved_amount: Mapped[Decimal] = mapped_column(Numeric(24, 0), default=0)
+    spent_amount: Mapped[Decimal] = mapped_column(Numeric(24, 0), default=0)
+
+
+class AIReservation(Base):
+    __tablename__ = "ai_reservations"
+    __table_args__ = (
+        CheckConstraint("state IN ('held','unknown','settled','released')"),
+        CheckConstraint("amount > 0"),
+    )
+    request_id: Mapped[str] = mapped_column(
+        ForeignKey("ai_requests.id"), primary_key=True
+    )
+    price_version: Mapped[str] = mapped_column(ForeignKey("provider_prices.version"))
+    user_budget_id: Mapped[str] = mapped_column(ForeignKey("budget_accounts.id"))
+    global_budget_id: Mapped[str] = mapped_column(ForeignKey("budget_accounts.id"))
+    amount: Mapped[Decimal] = mapped_column(Numeric(24, 0))
+    state: Mapped[str] = mapped_column(String(12))
+    actual: Mapped[Decimal | None] = mapped_column(Numeric(24, 0), nullable=True)
+
+
+class AIAttempt(Base):
+    __tablename__ = "ai_attempts"
+    __table_args__ = (
+        UniqueConstraint("request_id", "attempt_no"),
+        CheckConstraint("attempt_no = 1"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    request_id: Mapped[str] = mapped_column(ForeignKey("ai_requests.id"), unique=True)
+    attempt_no: Mapped[int] = mapped_column(Integer)
+    fence: Mapped[int] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(24))
+    started_at: Mapped[int] = mapped_column(Integer)
+    finished_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
+
+class AIPayload(Base):
+    __tablename__ = "ai_payloads"
+    request_id: Mapped[str] = mapped_column(
+        ForeignKey("ai_requests.id"), primary_key=True
+    )
+    body: Mapped[dict] = mapped_column(JSON)
+    expires_at: Mapped[int] = mapped_column(Integer, index=True)
+
+
+class AIResult(Base):
+    __tablename__ = "ai_results"
+    request_id: Mapped[str] = mapped_column(
+        ForeignKey("ai_requests.id"), primary_key=True
+    )
+    raw_response: Mapped[dict] = mapped_column(JSON)
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    validation_status: Mapped[str] = mapped_column(String(48))
+    expires_at: Mapped[int] = mapped_column(Integer, index=True)
+
+
+class CostLedger(Base):
+    __tablename__ = "cost_ledger"
+    __table_args__ = (
+        UniqueConstraint("request_id", "budget_id", "event"),
+        CheckConstraint("amount >= 0"),
+        CheckConstraint("event IN ('reserve','settle','release','unknown')"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    request_id: Mapped[str] = mapped_column(ForeignKey("ai_requests.id"))
+    attempt_id: Mapped[str | None] = mapped_column(
+        ForeignKey("ai_attempts.id"), nullable=True
+    )
+    budget_id: Mapped[str] = mapped_column(ForeignKey("budget_accounts.id"))
+    event: Mapped[str] = mapped_column(String(12))
+    amount: Mapped[Decimal] = mapped_column(Numeric(24, 0))
+    price_version: Mapped[str] = mapped_column(ForeignKey("provider_prices.version"))
+    usage: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[int] = mapped_column(Integer)
+
+
+class AIReconciliation(Base):
+    __tablename__ = "ai_reconciliations"
+    __table_args__ = (CheckConstraint("actual >= 0"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    request_id: Mapped[str] = mapped_column(ForeignKey("ai_requests.id"), index=True)
+    actual: Mapped[Decimal] = mapped_column(Numeric(24, 0))
+    operator: Mapped[str] = mapped_column(String(64))
+    reason: Mapped[str] = mapped_column(String(50))
+    evidence_kind: Mapped[str] = mapped_column(String(32))
+    evidence_ref: Mapped[str] = mapped_column(String(80))
+    evidence_digest: Mapped[str] = mapped_column(String(64))
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[int] = mapped_column(Integer)
+
+
+class CostAdjustment(Base):
+    __tablename__ = "cost_adjustments"
+    __table_args__ = (UniqueConstraint("reconciliation_id", "budget_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    reconciliation_id: Mapped[str] = mapped_column(ForeignKey("ai_reconciliations.id"))
+    request_id: Mapped[str] = mapped_column(ForeignKey("ai_requests.id"))
+    budget_id: Mapped[str] = mapped_column(ForeignKey("budget_accounts.id"))
+    reserved_delta: Mapped[Decimal] = mapped_column(Numeric(24, 0))
+    spent_delta: Mapped[Decimal] = mapped_column(Numeric(24, 0))
+    price_version: Mapped[str] = mapped_column(ForeignKey("provider_prices.version"))
+    created_at: Mapped[int] = mapped_column(Integer)
+
+
+# Base.create_all is used by isolated tests; protect their audit rows too.
+from app.immutability import protect_table  # noqa: E402
+
+for _name in (
+    "provider_prices",
+    "cost_ledger",
+    "ai_reconciliations",
+    "cost_adjustments",
+):
+    protect_table(Base.metadata.tables[_name])

@@ -1,0 +1,66 @@
+from typing import Literal
+from pydantic import SecretStr, model_validator, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(hide_input_in_errors=True)
+    environment: Literal["development", "test", "production"] = "development"
+    provider: Literal["mock", "deepseek"] = "mock"
+    allow_real_ai: bool = False
+    deepseek_key_file: str | None = None
+    real_ai_approval_file: str | None = None
+    real_ai_state_dir: str | None = None
+    database_url: str = "postgresql+psycopg://qingshi:local@localhost/qingshi"
+    mock_access_token: SecretStr
+    auth_mode: Literal["account", "legacy_mock"] = "account"
+    mock_mail_capture: bool = False
+    mock_recognition_fixture_file: str | None = None
+    mock_auto_allowance: bool = False
+    auth_pepper: SecretStr | None = None
+    access_ttl_seconds: int = Field(default=600, ge=60, le=900)
+    max_body_bytes: int = Field(default=7 * 1024 * 1024, ge=1024, le=7 * 1024 * 1024)
+    lease_seconds: int = Field(default=180, ge=3, le=900)
+    payload_ttl_seconds: int = Field(default=86400, ge=60, le=86400)
+    result_ttl_seconds: int = Field(default=604800, ge=60, le=604800)
+    global_concurrency: int = Field(default=2, ge=1, le=4)
+    user_concurrency: int = Field(default=1, ge=1, le=1)
+    ai_creates_per_minute: int = Field(default=6, ge=1, le=100)
+    content_key_file: str | None = None
+    dispatch_marker_file: str | None = None
+
+    @model_validator(mode="after")
+    def safe(self):
+        if self.provider == "deepseek":
+            if not (
+                self.allow_real_ai
+                and self.auth_mode == "account"
+                and self.database_url.startswith("postgresql")
+                and self.content_key_file
+                and self.dispatch_marker_file
+                and self.deepseek_key_file
+                and self.real_ai_approval_file
+                and self.real_ai_state_dir
+            ):
+                raise ValueError(
+                    "real vision requires explicit isolated deployment configuration"
+                )
+        elif self.allow_real_ai:
+            raise ValueError("real AI cannot be enabled in mock mode")
+        if self.environment == "production":
+            raise ValueError("M1 is local-only; production is disabled")
+        if len(self.mock_access_token.get_secret_value()) < 24:
+            raise ValueError("local mock token must have at least 24 characters")
+        if self.auth_mode == "legacy_mock" and self.environment != "test":
+            raise ValueError("legacy mock auth is test-only")
+        if self.auth_mode == "account" and (
+            not self.auth_pepper or len(self.auth_pepper.get_secret_value()) < 32
+        ):
+            raise ValueError("account auth requires a separate random pepper")
+        if self.mock_mail_capture and self.environment != "test":
+            raise ValueError("mail capture is isolated-test-only")
+        if (self.mock_recognition_fixture_file or self.mock_auto_allowance) and (
+            self.environment != "test" or self.provider != "mock"
+        ):
+            raise ValueError("synthetic fixtures and allowances are mock-test-only")
+        return self

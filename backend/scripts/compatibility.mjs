@@ -1,0 +1,24 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {parseFoodRecognition} from '../../health-ai-app/src/infrastructure/deepseek/foodRecognition.ts';
+import {estimateRecognizedMeal} from '../../health-ai-app/src/domain/recognition/portionValidation.ts';
+import {parseRecommendation} from '../../health-ai-app/src/domain/recipes/recommendation.ts';
+import {RECIPES} from '../../health-ai-app/src/domain/recipes/catalog.ts';
+import {SYSTEM_PROMPT} from '../../health-ai-app/src/infrastructure/deepseek/visionRequest.ts';
+import {RECIPE_SYSTEM_PROMPT} from '../../health-ai-app/src/infrastructure/deepseek/recipeRequest.ts';
+const cases=JSON.parse(fs.readFileSync(new URL('../tests/fixtures.json',import.meta.url)));
+const bundle=JSON.parse(fs.readFileSync(new URL('../prompts/bundle.json',import.meta.url)));
+assert.equal(bundle.food_system,SYSTEM_PROMPT);assert.equal(bundle.recipe_system,RECIPE_SYSTEM_PROMPT);
+for(const c of cases){const p=parseFoodRecognition(c.content,{requirePortion:c.requirePortion});assert.deepEqual(JSON.parse(JSON.stringify(c.finish_reason==='length'?null:p.ok?estimateRecognizedMeal(p.value):null)),c.expected,c.name);}
+const alcoholic=RECIPES.find(r=>r.alcoholic), normal=RECIPES.find(r=>!r.alcoholic);
+const content=JSON.stringify({reply:'测试',recommendations:[{id:normal.id,reason:'合适'},{id:alcoholic.id,reason:'酒类'}]});
+assert.equal(parseRecommendation(content,['不要酒']).picks.length,1);
+assert.equal(parseRecommendation(content,['想喝酒']).picks.length,2);
+console.log(`${cases.length+4} compatibility assertions passed; client parser and nutrition calculator unchanged`);
+const {attributionPolicy,validateAttributionSelection}=await import('../../health-ai-app/src/domain/meals/foodAttribution.ts');
+const origins={a:{sourcePhotoId:'photo-a',sourceJobId:'job-a',candidateIndex:0},b:{sourcePhotoId:'photo-b',sourceJobId:'job-b',candidateIndex:0}};
+assert.deepEqual(attributionPolicy(origins,'photo-a').defaultRemovedIds,['a']);
+assert.deepEqual(validateAttributionSelection({selectedIndices:[0],removedFoodIds:['a']}),['a']);
+console.log('2 multi-photo attribution assertions passed');
+for(const c of JSON.parse(fs.readFileSync(new URL('../tests/recipe-fixtures.json',import.meta.url)))) assert.deepEqual(parseRecommendation(c.content,[c.question]),c.expected);
+console.log('2 saved recipe fixture assertions passed');

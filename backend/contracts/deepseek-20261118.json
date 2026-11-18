@@ -1,0 +1,25 @@
+{
+  "accessed_on": "2026-11-18",
+  "model_id": "deepseek-flash",
+  "documented_serving_version": "DeepSeek-V4.1-Flash-1017",
+  "immutable_wire_version_id": null,
+  "endpoint": "https://api.deepseek.com/chat/completions",
+  "currency": "USD",
+  "unit": "nanodollar_per_token",
+  "candidate_peak_rates": {"input_hit": 6, "input_miss": 300, "output": 1200},
+  "candidate_off_peak_rates": {"input_hit": 3, "input_miss": 150, "output": 600},
+  "vision_documented_max_tokens_per_image": 1024,
+  "trusted_complete_input_upper_bound": null,
+  "dispatch_approved": false,
+  "price_version_candidate": "dsflash-doc-20261118-usd-nano-peak-v1",
+  "sources": {
+    "pricing": "https://api-docs.deepseek.com/quick_start/pricing/",
+    "vision": "https://api-docs.deepseek.com/guides/vision/",
+    "tokens": "https://api-docs.deepseek.com/quick_start/token_usage/",
+    "completion": "https://api-docs.deepseek.com/api/create-chat-completion/",
+    "thinking": "https://api-docs.deepseek.com/guides/thinking_mode/",
+    "json": "https://api-docs.deepseek.com/guides/json_mode/",
+    "errors": "https://api-docs.deepseek.com/quick_start/error_codes/"
+  },
+  "unverified": ["per-request error billing guarantees", "chat request idempotency", "chat execution history retrieval", "complete text/chat-template input upper bound", "model-specific immutable request ID", "live model behavior"]
+}

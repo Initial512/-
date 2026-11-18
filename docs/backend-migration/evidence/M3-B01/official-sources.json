@@ -1,0 +1,15 @@
+{
+ "accessed": "2026-11-18 17:19-17:23 Asia/Taipei (UTC+8); public documentation pages only; no authenticated, balance or inference API was called",
+ "sources": {
+  "pricing_en": {"url": "https://api-docs.deepseek.com/quick_start/pricing/", "facts": ["deepseek-flash -> DeepSeek-V4.1-Flash-1017", "context 1M", "max output 384K", "USD per 1M tokens: hit 0.003/0.006, miss 0.15/0.30, output 0.60/1.20 (off-peak/peak)", "peak 01-04 and 06-10 UTC Mon-Fri excl. Chinese public holidays", "expense = tokens x price; deducted from granted balance first, then topped-up", "DeepSeek reserves the right to adjust prices"]},
+  "pricing_zh": {"url": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/", "facts": ["CNY per 1M tokens: hit 0.02/0.04, miss 1/2, output 4/8 (off-peak/peak)", "peak Beijing time 9-12, 14-18 Mon-Fri"]},
+  "vision": {"url": "https://api-docs.deepseek.com/guides/vision/", "facts": ["each image resized to ~1300x1300 total pixels; upper bound 1024 tokens per image", "detail default auto == original", "request body 48 MiB; image 32 MiB inline", "content safety may refuse images"]},
+  "token_usage": {"url": "https://api-docs.deepseek.com/quick_start/token_usage/", "facts": ["char ratios are approximations only", "actual tokens = returned usage", "offline tokenizer deepseek_v4_tokenizer.zip", "image calculator is an estimate; usage is source of truth"]},
+  "chat_completion": {"url": "https://api-docs.deepseek.com/api/create-chat-completion/", "facts": ["max_tokens 1..393216 limits generated tokens; default 8K non-thinking", "response_format json_object; blank (U+0020) content possible even with stop; truncation with length", "thinking disabled via thinking.type=disabled", "finish_reason: stop, length, content_filter, tool_calls, insufficient_system_resource, aborted", "safety_tokens included in completion_tokens only when safety_check=high (not sent by us)", "prompt_tokens = cache_hit + cache_miss"]},
+  "json_mode": {"url": "https://api-docs.deepseek.com/guides/json_mode/", "facts": ["must include 'json' in prompt", "may return blank content"]},
+  "error_codes": {"url": "https://api-docs.deepseek.com/quick_start/error_codes/", "facts": ["400,401,402,408,413,422,429,500,503,504 listed; no statement that errors are unbilled"]},
+  "rate_limit": {"url": "https://api-docs.deepseek.com/quick_start/rate_limit/", "facts": ["flash concurrency 2500 per account across keys", "non-streaming keep-alive empty lines", "server closes if inference not started after 10 minutes", "optional user_id (<=512 bytes, no privacy data)"]},
+  "balance": {"url": "https://api-docs.deepseek.com/api/get-user-balance", "facts": ["GET /user/balance returns is_available and CNY/USD balances; NOT called"]}
+ },
+ "not_found_in_public_docs": ["per-key or per-account spending cap / budget alert", "idempotency key or request lookup for chat completions", "billing guarantee for error/timeout responses", "served chat template / image placeholder token overhead"]
+}

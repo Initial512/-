@@ -1,0 +1,22 @@
+$ .venv/bin/pytest -q -p no:cacheprovider tests/test_m3b01.py -k golden or json_mode or without_response_format or vision_response_variants or over_max_tokens
+19 passed, 33 deselected, 2 warnings in 0.94s
+$ .venv/bin/pytest -q -p no:cacheprovider tests/test_m3b01.py tests/test_provider_safety.py -k live_transport_failures or slow_drip or transport_failure_is_uncertain or http_errors_never or auth_or_balance or rejects_any_other_url or bounds_request_size or tls_context or fixed_host
+29 passed, 81 deselected, 2 warnings in 1.64s
+$ .venv/bin/pytest -q -p no:cacheprovider tests/test_m3b01.py tests/test_provider_safety.py -k default_is_disabled or real_network_and_real_credentials or key_file_must or arbitrary_controls
+13 passed, 97 deselected, 2 warnings in 0.50s
+$ .venv/bin/pytest -q -p no:cacheprovider tests/test_m3b01.py tests/test_provider_safety.py -k sensitive_values or encrypted_payload_result_restart
+2 passed, 108 deselected, 2 warnings in 0.30s
+$ .venv/bin/pytest -q -p no:cacheprovider tests/test_m3b01.py tests/test_provider_safety.py -k wrong_key or rotated_key or legacy_plaintext or quarantine or tamper or encrypted_result_expiry
+8 passed, 102 deselected, 3 warnings in 0.62s
+$ node scripts/compatibility.mjs
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+15 compatibility assertions passed; client parser and nutrition calculator unchanged
+2 multi-photo attribution assertions passed
+2 saved recipe fixture assertions passed
+$ node scripts/gateway-compatibility.mjs
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+5 request builder parity assertions passed (model fixed to mock)
+$ node scripts/wire-golden.mjs
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+30 wire-level golden assertions passed (6 cases, model deepseek-flash, vision jsonMode=false)
+exit=0

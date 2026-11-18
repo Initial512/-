@@ -1,0 +1,15 @@
+{"check": "register has no secret response", "passed": true}
+{"check": "pending account login", "passed": true}
+{"check": "unverified email cannot call AI", "passed": true}
+{"check": "private mock email verification", "passed": true}
+{"check": "register has no secret response", "passed": true}
+{"check": "pending account login", "passed": true}
+{"check": "unverified email cannot call AI", "passed": true}
+{"check": "private mock email verification", "passed": true}
+{"check": "same operation key isolated by account", "passed": true}
+{"check": "cross-account HTTP access rejected", "passed": true}
+{"check": "account operation replay stable", "passed": true}
+{"check": "refresh committed before simulated response loss", "passed": true}
+{"check": "lost response retry revokes family; requires new login", "passed": true}
+{"check": "no public mail retrieval endpoint", "passed": true}
+{"check": "invalid access rejected", "passed": true}

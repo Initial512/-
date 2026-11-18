@@ -1,0 +1,24 @@
+ M health-ai-app/App.tsx
+ M health-ai-app/__tests__/wave1-guards.test.ts
+ M health-ai-app/metro.config.js
+ M health-ai-app/scripts/architecture-audit.ts
+ M health-ai-app/src/app/screens/AppRouter.tsx
+ M health-ai-app/src/app/useJobQueue.ts
+ M health-ai-app/src/application/deps.ts
+ M health-ai-app/src/application/healthPlanning.ts
+ M health-ai-app/src/bootstrap/composition.ts
+ M health-ai-app/src/features/me/StaticScreens.tsx
+ M health-ai-app/src/infrastructure/persistence/expoSqlite.ts
+ M health-ai-app/src/infrastructure/photos/expoFileOps.ts
+?? backend/
+?? docs/backend-migration/
+?? health-ai-app/__tests__/account-backup-safety.test.ts
+?? health-ai-app/__tests__/account-task-isolation.test.ts
+?? health-ai-app/__tests__/accounts.test.ts
+?? health-ai-app/__tests__/ui/accounts.test.tsx
+?? health-ai-app/scripts/accounts/
+?? health-ai-app/src/app/accounts/
+?? health-ai-app/src/application/accounts/
+?? health-ai-app/src/config/accountFlags.ts
+?? health-ai-app/src/features/accounts/
+?? health-ai-app/src/infrastructure/accounts/
