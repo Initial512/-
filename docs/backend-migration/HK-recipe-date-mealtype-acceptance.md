@@ -8,7 +8,7 @@
 | 首页 11-19 凌晨显示 11-18 | **不是计算错误**，是 PRD v3.4 §349「初始统计日边界：本地 04:00」的既定规则（`computeStatisticsDate`，SCREEN_SPEC 同）。问题在于页面没说明，看起来像错。已在首页加一句提示，规则不变 |
 | 餐次误触「晚餐」 | 已修复：餐次只在页面静止时的原地点按才改变；滚动中、惯性刚停 300 ms 内、按住期间页面滚过、手指滑开超过 10 dp 都不改 |
 | 食谱 Mock 链路 | ECS 隔离库端到端通过；真机在派发暂停态得到「服务暂时不可用」且服务端零新增 |
-| 真实食谱推荐 | 切换步骤已备好，**未执行**，等待所有者授权（见末节） |
+| 真实食谱推荐 | 11-19 20:54 经所有者批准执行 1 次：**成功**，¥0.00217，派发已停（见末节「第 2 次真实调用结果」） |
 
 ## 任务 2：首页日期
 - **原因**：首页「今天」= 统计日 `computeStatisticsDate(now, 设备偏移, 04:00)`。02:19（台北，设备时区 Asia/Shanghai，UTC+8）减 4 小时仍是 11-18，因此首页、周条和保存的 `statistics_date` 都是 11-18。时区处理正确（显式偏移 +480，非 UTC 日期）；跨过 04:00 的刷新已存在（30 秒心跳 + 回前台刷新）。
@@ -60,3 +60,48 @@
   5. 只有台北日期已经不是 2026-11-19 时才做：`grant-budget --scope user --period $DAY --amount-nanos 2200000000 --user-id 48d7e8eb-… --reason user_topup`。
   6. 再查 `real-ai-status`：send_limits 中 recipe 1/0。
   7. `resume-reviewed --confirm-reviewed` → 手机发送 1 次 → 核对 succeeded、attempt=1、预留按 usage 结算、计数 1/1、余额 → **立即 `stop-dispatch`**。不重试，不切回 Mock，账本保留。
+
+## 第 2 次真实调用结果：AI 食谱推荐（2026-11-19 20:54，台北时间，所有者批准后执行）
+
+证据等级：【Android 真机 HTTPS】【真实 DeepSeek】。**真实模型请求 1 次，¥0.00217032**；没有重发，没有切回 Mock。
+
+- **Key**：所有者已在服务器上自行更换 DeepSeek Key（`private-state/deepseek-key/api.key`，属主 10001、0600，Worker 已重启）。新 Key 的指纹与旧的 `721cac4d`、`cf099823` 都不同，报告里不写新指纹。全程没有读取或输出 Key、Token、AUTH_PEPPER 或密码。
+- **调用前复核（20:47–20:53）**：
+  - 派发 `administrator_stop`。
+  - 全站 2026-11 余量 ¥4.3955，测试账号 2026-11-19 日余量 ¥4.3955，两项都 ≥ ¥2.20，没有追加任何人民币额度。
+  - 发送名额：recipe 原来没有，recognition 1/1 已用。
+  - 账本 88 行，unknown 1 笔，legacy 两个账户（各预留 ¥2.20）。
+  - 供应商余额 ¥4.68（免费 `GET /user/balance`，HTTP 200）。
+- **开启**：
+  - `policy.json` 只开 `kinds:["recipe"]`，`review_ref=owner:20261119-call2-recipe`，有效期到 11-20 20:53:55，属主 10001、0600。
+  - `grant-sends --kind recipe --sends 1`，只给测试账号 `48d7e8eb-…e782`，grant `35602d82…`，有审计。
+  - 20:54:08 执行 `resume-reviewed`，`/health/ready` 显示 provider=deepseek。
+- **发送**：在测试包 `com.aihealth.mvp.gatewaytest` 的食谱页 AI 输入框里输入「推荐一份低脂晚餐」，只点了一次发送（20:54:14）。
+  - 请求 `1c44e7a1…`：`recipe-recommend-v3`，`succeeded`，`delivery=sent`，attempt 1，耗时约 2 秒（20:54:15→20:54:17）。
+- **停止**：20:54:54 执行 `stop-dispatch`，`dispatch_enabled=false`（`administrator_stop`）。
+- **推荐内容**：
+  - 开头说明：「食谱里没标热量和脂肪，只能从原料上看哪些清爽些」。模型没有编造热量，这一点符合预期。
+  - 推荐 3 道，都来自本地食谱库：**凉拌鸡丝**、**蚝油生菜**、**清蒸鲈鱼**，每道都附一句理由。
+- **客户端显示**：对话卡片显示正常，有用户问题气泡、说明文字和 3 张带图的食谱卡片，可以点开。
+  - 截图：`evidence/hk-recipe-date-mealtype/03-real-recipe-result.jpg`。截图里只有食谱页，没有个人照片。
+  - 服务端保存的结果是加密存储，校验状态 `json_valid_client_validation_required`。
+- **发送次数**：recipe 1/1，`ai_send_consumptions` 只有 1 行；recognition 仍是 1/1，没有增加；没有第 2 次发送。
+- **Token 与费用**（价目 `dsflash-doc-20261118-cny-nano-peak-v1`）：
+
+  | 项目 | Token | 费用 |
+  |---|---|---|
+  | 输入，缓存命中 | 11,008 | ¥0.00044 |
+  | 输入，未命中 | 261 | ¥0.00052 |
+  | 输出 | 151 | ¥0.00121 |
+  | **合计** | 11,420 | **¥0.00217032** |
+
+  费用接近此前预估的缓存命中情况（约 ¥0.006 以内）。
+- **账本**：`cost_ledger` 88 → 94，新增 6 行（global 和 user 各一组 reserve ¥2.20 / release ¥2.19782968 / settle ¥0.00217032）。
+  - 预留状态 `settled`，actual 为 2170320 nanos，¥2.20 中未用的部分已全部退回。
+  - 全站已用 ¥0.00445528 → ¥0.0066256，预留 0。测试账号当日数字相同。
+  - unknown 仍为 1 笔，legacy 两个账户没变，没有改动或清零任何历史行。
+- **供应商余额**：调用前后都是 ¥4.68（20:48 / 20:56）。本次费用低于余额显示精度。
+- **最终状态**：派发停止。`ai_requests` 16 条（recipe 5 / recognition 11），attempts 16 条。
+  - API 和 db healthy，Worker 运行中，日志里没有错误。
+  - 策略文件在 11-20 20:53 自动失效。recipe 和 recognition 名额都已用完，即使误开派发也不会再发送。
+  - 正式包 `com.aihealth.mvp` 没有动，测试包没有重装。
