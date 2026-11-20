@@ -105,8 +105,7 @@ test('UI接线：五步骤、仅年龄刻度尺、精简身体步骤与原确认
   assert.match(screen,/const extra: ProfileDetails = \{ \.\.\.details \}/);
   assert.doesNotMatch(screen,/birthDate|年龄已随生日变化/);
   assert.match(screen,/setStep\(step-1\)/);assert.match(screen,/footer=\{footer\}/);assert.match(screen,/planning\.confirm\(preview\.id\)/);
-  assert.match(screen,/draftAssessment.kind === 'eligible' \? '保存并预览参考目标' : '保存档案（暂不生成目标）'/);
-  assert.match(screen,/save\(draftAssessment\.kind==='eligible'\)/);
+  assert.doesNotMatch(wizard,/营养目标适用性|适用普通成人参考目标/);
   assert.doesNotMatch(screen,/仅保存档案/);
   assert.doesNotMatch(wizard,/男性参数|女性参数|选择公式使用的研究参数|仅供适用的能量公式/);
   assert.match(read('src/features/me/StaticScreens.tsx'),/<ProfileSummary/);assert.match(read('src/app/screens/AppRouter.tsx'),/initialStep=\{route.step\}/);

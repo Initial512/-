@@ -14,3 +14,12 @@ export interface StartupFacts {
 export function shouldShowWelcome(f: StartupFacts): boolean {
   return f.planningReadable && !f.hasProfile && !f.onboardingSeen && f.mealCount === 0 && !f.hasKey;
 }
+
+export function initialAppRoute(facts: StartupFacts, managed: boolean, newlyRegistered: boolean, cleared: boolean) {
+  if (managed) {
+    return newlyRegistered && facts.planningReadable && !facts.hasProfile
+      ? { name: 'health', onboarding: true } as const
+      : { name: 'home' } as const;
+  }
+  return { name: cleared || shouldShowWelcome(facts) ? 'welcome' : 'home' } as const;
+}

@@ -95,11 +95,13 @@ test('AI 入口：点光球只展开一个输入框，点发送才请求，连�
   expect(screen.queryByRole('button', { name: /^填入：/ })).toBeNull();
   expect(screen.queryByRole('button', { name: /^关闭AI/ })).toBeNull();
   expect(screen.queryByTestId('recipe-assistant-chat')).toBeNull();
-  expect(screen.getByTestId('recipe-assistant-input').props.placeholder).toBe('想吃什么？来问问我吧！');
+  expect(screen.getByText('想吃什么？来问问我吧！',{includeHiddenElements:true})).toBeTruthy();
+  expect(screen.getByTestId('recipe-assistant-input').props.placeholder).toBeUndefined();
   expect(screen.getByRole('button', { name: '发送' }).props.accessibilityState.disabled).toBe(true);
   expect(ask).not.toHaveBeenCalled();
 
   await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '有鸡蛋，做个快手菜');
+  expect(screen.queryByText('想吃什么？来问问我吧！',{includeHiddenElements:true})).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '发送' }));
   await waitFor(() => expect(screen.getByText('挑了一道快手菜。')).toBeTruthy());
   expect(ask).toHaveBeenCalledTimes(1);

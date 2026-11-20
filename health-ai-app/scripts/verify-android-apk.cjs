@@ -5,8 +5,8 @@ const { XML } = require('expo/config-plugins');
 const { SINGLE_REQUEST_APPLICATION_ID, BUILD_METADATA_PREFIX } = require('../plugins/androidBuildProfile.cjs');
 
 async function verifyApkMetadata(manifestXml, zipEntries, expectedProfile, expectedGitSha) {
-  if (!['preview', 'single-request'].includes(expectedProfile) || !/^[0-9a-f]{40}$/u.test(expectedGitSha ?? '')) {
-    throw new Error('Expected preview or single-request and a full Git commit SHA');
+  if (!['preview', 'single-request', 'hosted-internal'].includes(expectedProfile) || !/^[0-9a-f]{40}$/u.test(expectedGitSha ?? '')) {
+    throw new Error('Expected preview, single-request or hosted-internal and a full Git commit SHA');
   }
   const singleRequest = expectedProfile === 'single-request';
   const expectedId = singleRequest ? SINGLE_REQUEST_APPLICATION_ID : 'com.aihealth.mvp';
@@ -40,7 +40,7 @@ async function verifyApkMetadata(manifestXml, zipEntries, expectedProfile, expec
 
 async function main() {
   const [profile, gitSha, file] = process.argv.slice(2);
-  if (!file || process.argv.length !== 5) throw new Error('Usage: npm run verify:apk -- <preview|single-request> <git-sha> <apk>');
+  if (!file || process.argv.length !== 5) throw new Error('Usage: npm run verify:apk -- <preview|single-request|hosted-internal> <git-sha> <apk>');
   const apk = resolve(file);
   const manifest = execFileSync('apkanalyzer', ['manifest', 'print', apk], { encoding: 'utf8' });
   const entries = execFileSync('unzip', ['-Z1', apk], { encoding: 'utf8' });

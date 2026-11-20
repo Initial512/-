@@ -1,4 +1,9 @@
 import { createContext, useContext } from 'react';
 import type { AccountUser } from './api.ts';
-export const AccountContext = createContext<{ open: () => void; logout?: () => Promise<void>; handleBack?: () => boolean; user: AccountUser | null } | null>(null);
+export type AccountEntryMode = 'login' | 'register' | 'account';
+export const AccountContext = createContext<{
+  open: (mode?: AccountEntryMode) => void;
+  user: AccountUser | null;
+  newlyRegistered?: boolean;
+} | null>(null);
 export const useAccountEntry = () => useContext(AccountContext);

@@ -99,9 +99,13 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
     try { await fn(); } catch (e) { setMessage(errorMessage(e)); }
     finally { saving.current=false; setBusy(false); }
   };
+  const draft = effectiveProfile(input, numbers);
+  // Only a new profile can opt in through the preview button. Keep saved applicability as entered.
+  const previewInput: HealthInput = draftRevision === null ? { ...draft, healthScope: 'general' } : draft;
+  const canPreview = assessHealth(previewInput).kind === 'eligible';
   const save = async (calculate: boolean) => {
     Keyboard.dismiss();
-    const data = effectiveProfile(input,numbers);
+    const data = calculate ? previewInput : draft;
     const extra: ProfileDetails = { ...details };
     const assessment = assessHealth(data); setErrors(assessment.errors);
     if (assessment.kind === 'invalid') { setStep(assessment.errors.age ? 1 : 2); setMessage('请修正标出的输入错误。'); return; }
@@ -117,14 +121,13 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
       }
     });
   };
-  const draftAssessment=assessHealth(effectiveProfile(input,numbers));
   const nextStep=()=>{Keyboard.dismiss();setMessage(null);setErrors({});setStep(Math.min(4,step+1));};
   let estimate: StoredPlanEstimate | null = null;
   if (preview) { try { estimate = estimateFromPlan(preview); } catch { /* Repository rejects corrupt drafts. */ } }
   const footer=state && mode==='edit'?<View style={s.stack}>
     {step<4?<HealthAction primary label="继续" disabled={busy} onPress={nextStep}/>:
-      <HealthAction primary busy={busy} label={draftAssessment.kind === 'eligible' ? '保存并预览参考目标' : '保存档案（暂不生成目标）'} disabled={busy}
-        onPress={()=>{void save(draftAssessment.kind==='eligible');}}/>}
+      <HealthAction primary busy={busy} label={canPreview ? draftRevision === null ? '保存并预览普通成人参考目标' : '保存并预览参考目标' : '保存档案（暂不生成目标）'} disabled={busy}
+        onPress={()=>{void save(canPreview);}}/>}
   </View>:mode==='confirm'&&preview?(estimate?<TargetConfirmationActions busy={busy}
     onBack={() => { setPreview(null); setStep(4); setMode('edit'); }}
     onConfirm={()=>{void perform(async()=>{await planning.confirm(preview.id);await reload();if(confirmedProfileDestination(onboarding) === 'home') await onExit();else {setPreview(null);setMode('overview');}});}}/>:
@@ -141,7 +144,6 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
     {state && mode === 'edit' ? <>
       <Animated.View style={{opacity:phase}}><ProfileWizardStep step={step} input={input} setInput={setInput} numbers={numbers} setNumbers={setNumbers}
         details={details} setDetails={setDetails} disabled={busy}/></Animated.View>
-      {step===4 && draftAssessment.kind!=='eligible'?<Text style={muted}>{draftAssessment.reasons[0]}</Text>:null}
       {Object.values(errors).map((error,index)=><Text key={index} accessibilityRole="alert" style={muted}>{error}</Text>)}
     </> : null}
     {state && mode === 'overview' ? <>

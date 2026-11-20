@@ -752,7 +752,10 @@ class Queue:
         with Session(self.engine) as db, db.begin():
             control = self.control(db)
             require_binding(db, control, self.cfg.dispatch_marker_file, reviewed=False)
-            if not control.dispatch_reviewed and db.scalar(
+            review_pending = not control.dispatch_reviewed or (
+                self.cfg.provider == "deepseek" and not control.dispatch_enabled
+            )
+            if review_pending and db.scalar(
                 select(AIRequest.id).where(AIRequest.state.in_(PENDING_STATES)).limit(1)
             ):
                 raise Fault(409, "dispatch_review_required")

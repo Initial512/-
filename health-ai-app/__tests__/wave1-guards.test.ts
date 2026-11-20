@@ -6,7 +6,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { shouldShowWelcome } from '../src/app/startup.ts';
+import { initialAppRoute, shouldShowWelcome } from '../src/app/startup.ts';
+
+test('托管版只在刚注册且没有本机档案时自动建档', () => {
+  const fresh = { planningReadable: true, hasProfile: false, onboardingSeen: false, mealCount: 0, hasKey: false };
+  assert.deepEqual(initialAppRoute(fresh, true, true, false), { name: 'health', onboarding: true });
+  assert.deepEqual(initialAppRoute(fresh, true, false, false), { name: 'home' });
+  assert.deepEqual(initialAppRoute({ ...fresh, hasProfile: true }, true, true, false), { name: 'home' });
+  assert.deepEqual(initialAppRoute(fresh, false, false, false), { name: 'welcome' });
+});
 
 const root = join(import.meta.dirname, '..');
 function files(dir: string): string[] {

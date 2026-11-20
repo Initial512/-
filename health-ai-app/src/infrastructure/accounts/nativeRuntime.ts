@@ -74,6 +74,25 @@ export function currentAccountDatasetDeps() {
   if (!state.active) throw new Error('账号数据集尚未选择');
   return state.active.deps;
 }
+
+/** Empty installs can start an account dataset directly. Any unreadable legacy data needs review. */
+export async function hasLegacyRecords(): Promise<boolean> {
+  try {
+    const file = new File(sqliteDirectoryUri(SQLite.defaultDatabaseDirectory), 'health_data.sqlite');
+    if (file.exists) {
+      const raw = await SQLite.openDatabaseAsync('health_data.sqlite', { useNewConnection: true });
+      try {
+        const tables = await raw.getAllAsync<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table'");
+        const userTables = ['meals', 'meal_photos', 'health_profiles', 'nutrition_plans', 'food_items', 'ai_jobs', 'meal_food_corrections', 'recipe_ai_requests'];
+        const present = new Set(tables.map(table => table.name));
+        for (const table of userTables) {
+          if (present.has(table) && await raw.getFirstAsync(`SELECT 1 FROM ${table} LIMIT 1`)) return true;
+        }
+      } finally { await raw.closeAsync(); }
+    }
+    return (await createExpoFileOps().listAllPhotos()).length > 0;
+  } catch { return true; }
+}
 export async function hashBackupFile(file: File) {
   const bytes = file.size;
   if (!file.exists || !Number.isSafeInteger(bytes) || bytes < 0) throw new Error('文件不可读');

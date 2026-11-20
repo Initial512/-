@@ -3,6 +3,11 @@ export function accountGate(dev: boolean, flag: unknown) { return dev && flag ==
 export function isAccountDevelopmentEnabled() { return accountGate(typeof __DEV__ !== 'undefined' && __DEV__, process.env.EXPO_PUBLIC_ACCOUNT_DEV); }
 export function accountApiUrl() { return process.env.EXPO_PUBLIC_ACCOUNT_API_URL ?? ''; }
 export const GATEWAY_TEST_APPLICATION_ID = 'com.aihealth.mvp.gatewaytest';
-export function isGatewayTestBuild(applicationId: string | null) {
-  return applicationId === GATEWAY_TEST_APPLICATION_ID && process.env.EXPO_PUBLIC_GATEWAY_TEST === 'true';
+const RELEASE_APPLICATION_ID = 'com.aihealth.mvp';
+export function isManagedGatewayEnabled() {
+  return process.env.EXPO_PUBLIC_GATEWAY_TEST === 'true' || process.env.EXPO_PUBLIC_HOSTED_INTERNAL === 'true';
+}
+export function isManagedGatewayBuild(applicationId: string | null) {
+  return (applicationId === GATEWAY_TEST_APPLICATION_ID && process.env.EXPO_PUBLIC_GATEWAY_TEST === 'true')
+    || (applicationId === RELEASE_APPLICATION_ID && process.env.EXPO_PUBLIC_HOSTED_INTERNAL === 'true');
 }

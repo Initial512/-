@@ -41,10 +41,10 @@ describe('Health profile five-step flow', () => {
     await fireEvent.press(screen.getByRole('radio', { name: '经常走动' }));
     await fireEvent.press(screen.getByRole('button', { name: '继续' }));
     await fireEvent.press(screen.getByRole('radio', { name: '健康维持' }));
-    expect(screen.queryByRole('button', { name: '保存并预览参考目标' })).toBeNull();
-    expect(screen.getByRole('radio', { name: '适用普通成人参考目标' }).props.accessibilityState.selected).toBe(false);
-    await fireEvent.press(screen.getByRole('radio', { name: '适用普通成人参考目标' }));
-    await fireEvent.press(screen.getByRole('button', { name: '保存并预览参考目标' }));
+    expect(screen.queryByText('营养目标适用性')).toBeNull();
+    expect(screen.queryByRole('radio', { name: '适用普通成人参考目标' })).toBeNull();
+    expect((await loadPlanningState(env.deps.db, env.clock.t)).profile).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: '保存并预览普通成人参考目标' }));
 
     await waitFor(() => expect(screen.getByText('确认营养目标')).toBeTruthy());
     expect(screen.getByText(/每日目标/)).toBeTruthy();
@@ -125,10 +125,7 @@ describe.each(['heightCm', 'weightKg'] as const)('editing %s', (field) => {
     const value = field === 'heightCm' ? 171 : 71;
     await fireEvent.changeText(await screen.findByLabelText(field === 'heightCm' ? '身高（cm）' : '体重（kg）'), String(value));
     await fireEvent.press(screen.getByRole('tab', { name: '第5步，你的健康目标' }));
-    const selected = { general: '适用普通成人参考目标', special: '有特殊情况，暂不生成目标', unsure: '不确定，暂不生成目标' };
-    for (const [scope, label] of Object.entries(selected)) {
-      expect(screen.getByRole('radio', { name: label }).props.accessibilityState.selected).toBe(scope === healthScope);
-    }
+    expect(screen.queryByText('营养目标适用性')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: healthScope === 'general' ? '保存并预览参考目标' : '保存档案（暂不生成目标）' }));
     await waitFor(async () => {
       expect((await planning.read()).profile?.input).toEqual({ ...profile.input, [field]: value });
@@ -146,9 +143,7 @@ describe.each(['heightCm', 'weightKg'] as const)('editing %s', (field) => {
     await render(<Providers><HealthProfileScreen planning={planning} onExit={jest.fn(async () => {})} initialStep={2} /></Providers>);
     expect(Number((await screen.findByLabelText(field === 'heightCm' ? '身高（cm）' : '体重（kg）')).props.value)).toBe(value);
     await fireEvent.press(screen.getByRole('tab', { name: '第5步，你的健康目标' }));
-    for (const [scope, label] of Object.entries(selected)) {
-      expect(screen.getByRole('radio', { name: label }).props.accessibilityState.selected).toBe(scope === healthScope);
-    }
+    expect(screen.queryByText('营养目标适用性')).toBeNull();
     expect(env.calls).toHaveLength(0);
   });
 });

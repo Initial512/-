@@ -39,6 +39,21 @@
         "EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE": "false"
       }
     },
+    "hosted-internal": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "APP_VARIANT": "hosted-internal",
+        "EXPO_PUBLIC_HOSTED_INTERNAL": "true",
+        "EXPO_PUBLIC_ACCOUNT_API_URL": "https://47.76.54.27",
+        "EXPO_PUBLIC_ACCOUNT_DEV": "false",
+        "EXPO_PUBLIC_INTERNAL_BUILD": "false",
+        "EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE": "false",
+        "EXPO_PUBLIC_SINGLE_REQUEST_TEST": "false"
+      }
+    },
     "gateway-test": {
       "distribution": "internal",
       "android": {

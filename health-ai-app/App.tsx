@@ -1,5 +1,5 @@
 import { useAccountEntry } from './src/application/accounts/context.tsx';
-import { isAccountDevelopmentEnabled, isGatewayTestBuild } from './src/config/accountFlags.ts';
+import { isAccountDevelopmentEnabled, isManagedGatewayBuild } from './src/config/accountFlags.ts';
 import { nativeApplicationId } from './modules/native-config/index.ts';
 /**
  * App 组合根（Round 4 Wave 1）。
@@ -12,7 +12,7 @@ import { PhotoTempPrototypeScreen } from './src/features/photoTemp/PhotoTempProt
 import { isPhotoTempPrototypeEnabled } from './src/features/photoTemp/photoTempGate.ts';
 import { isNativeTestBuild } from './src/infrastructure/deepseek/transportGate.ts';
 import { StatusBar } from 'expo-status-bar';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, View, useWindowDimensions } from 'react-native';
 import { StartupFallback } from './src/app/StartupFallback.tsx';
 import { useAppLifecycle } from './src/app/useAppLifecycle.ts';
@@ -44,15 +44,24 @@ const AccountBoundary = lazy(() => import('./src/app/accounts/AccountBoundary.ts
 export default function App() {
   const [dataEpoch, setDataEpoch] = useState(0);
   const [deviceChecks, setDeviceChecks] = useState(true);
+  const accountBack = useRef<(() => boolean) | null>(null);
+  const appBack = useRef<(() => boolean) | null>(null);
+  const registerAccountBack = useCallback((handler: (() => boolean) | null) => { accountBack.current = handler; }, []);
+  const registerAppBack = useCallback((handler: (() => boolean) | null) => { appBack.current = handler; }, []);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => accountBack.current?.() || appBack.current?.() || false);
+    return () => sub.remove();
+  }, []);
   if (isNativeTestBuild()) return <SafeAreaProvider><NativeTestScreen /></SafeAreaProvider>;
   // 仅开发构建显式开启的原型页；非该构建由 metro.config.js 别名替换为空桩。
   if (isPhotoTempPrototypeEnabled()) return <SafeAreaProvider><PhotoTempPrototypeScreen /></SafeAreaProvider>;
   if (isAccountDevelopmentEnabled() && process.env.EXPO_PUBLIC_ACCOUNT_DIAGNOSTICS === 'true' && deviceChecks) return <SafeAreaProvider><MoonlightProvider><Suspense fallback={<View />}><AccountDeviceChecks onDone={() => setDeviceChecks(false)} /></Suspense></MoonlightProvider></SafeAreaProvider>;
-  const content = <AppContent key={dataEpoch} onDataCleared={() => setDataEpoch(value => value + 1)} />;
-  return <SafeAreaProvider><MoonlightProvider>{isAccountDevelopmentEnabled() || isGatewayTestBuild(nativeApplicationId) ? <Suspense fallback={<View />}><AccountBoundary>{content}</AccountBoundary></Suspense> : content}</MoonlightProvider></SafeAreaProvider>;
+  const managed = isManagedGatewayBuild(nativeApplicationId);
+  const content = <AppContent key={dataEpoch} onDataCleared={() => setDataEpoch(value => value + 1)} registerBack={registerAppBack} />;
+  return <SafeAreaProvider><MoonlightProvider>{isAccountDevelopmentEnabled() || managed ? <Suspense fallback={<StartupFallback initError={null} onRetry={() => undefined} />}><AccountBoundary managed={managed} registerBack={registerAccountBack}>{content}</AccountBoundary></Suspense> : content}</MoonlightProvider></SafeAreaProvider>;
 }
 
-function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
+function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void; registerBack: (handler: (() => boolean) | null) => void }) {
   const { fontScale } = useWindowDimensions();
   const accountNavigation = useAccountEntry();
   const navigation = useNavigation();
@@ -62,7 +71,7 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const { data, home, refresh, lifetime } = session;
   const { homeRecordDates, dateFloorSources, keyState } = data;
   const { select: selectSnapshotDate } = home;
-  const { deps, ready, initError, retryInit } = useAppBoot({ dispatch, refresh });
+  const { deps, ready, initError, retryInit } = useAppBoot({ dispatch, refresh, newlyRegistered: accountNavigation?.newlyRegistered });
 
   const selectHomeDate = (date: string) => {
     if (deps) selectSnapshotDate(deps, date);
@@ -91,16 +100,15 @@ function AppContent({ onDataCleared }: { onDataCleared: () => void }) {
   const queue = useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDetailEpoch });
   const { runQueue, running } = queue;
 
-  // 唯一的系统返回键处理：拦截器 → 上一页 → 根页时交给系统退出
+  // 拦截器 → 上一页 → 根页时交给系统退出
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (accountNavigation?.handleBack?.()) return true;
+    registerBack(() => {
       const r = resolveBack(navRef.current, registry.dispatch());
       if (r === 'pop') dispatch({ type: 'pop' });
       return r !== 'exit';
     });
-    return () => sub.remove();
-  }, [registry, dispatch, navRef, accountNavigation]);
+    return () => registerBack(null);
+  }, [registry, dispatch, navRef, registerBack]);
 
   const { online } = useAppLifecycle({ deps, navRef, refresh, refreshRecordsAll, runQueue, running, bumpDetailEpoch });
 

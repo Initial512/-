@@ -254,6 +254,8 @@ def test_kind_disabled_and_kill_switches(real):
     assert reservation(env, rid)[0] == "held"
     r = ai(env.client, env.tokens)
     assert (r.status_code, r.json()["error"]["code"]) == (503, "dispatch_disabled")
+    with pytest.raises(Fault, match="dispatch_review_required"):
+        env.queue.resume_reviewed()
 
 
 @pytest.mark.parametrize("lost", ["response_error", "timeout"])

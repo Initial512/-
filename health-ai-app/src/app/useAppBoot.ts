@@ -8,11 +8,12 @@ import { createAppDeps } from '../bootstrap/composition.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
 import { retryLocal } from './localRecovery.ts';
 import type { NavAction } from './navigation/stack.ts';
-import { shouldShowWelcome } from './startup.ts';
+import { initialAppRoute } from './startup.ts';
 
-export function useAppBoot({ dispatch, refresh }: {
+export function useAppBoot({ dispatch, refresh, newlyRegistered = false }: {
   dispatch: Dispatch<NavAction>;
   refresh: (deps: AppDeps) => Promise<void>;
+  newlyRegistered?: boolean;
 }) {
   const [deps, setDeps] = useState<AppDeps | null>(null);
   const [ready, setReady] = useState(false);
@@ -32,12 +33,12 @@ export function useAppBoot({ dispatch, refresh }: {
         const startup = await retryLocal(() => prepareStartupState(d), () => !cancelled);
         if (cancelled) return;
         // W1-13：只有真正的新装才进 W1；覆盖安装的旧用户（有餐食、Key、档案或看过引导）一律回首页
-        const firstLaunch = cleared || shouldShowWelcome(startup);
-        dispatch({ type: 'reset', stack: [firstLaunch ? { name: 'welcome' } : { name: 'home' }] });
+        const route = initialAppRoute(startup, !!d.visionGateway, newlyRegistered, !!cleared);
+        dispatch({ type: 'reset', stack: [route] });
         setDeps(d);
         // 先出页面骨架（首页卡片显示读取中），再填数据；快照不再挡在首屏前。
         setReady(true);
-        if (firstLaunch) void refresh(d);
+        if (route.name !== 'home') void refresh(d);
         void recoverAndroidPhotoTemp().catch(() => logger.warn('startup.photo_temp_recovery_failed'));
         void deferredStartupMaintenance(d).then((m) => logger.info('startup.recovery', { recovered, ...m }));
       } catch (e) {
@@ -45,7 +46,7 @@ export function useAppBoot({ dispatch, refresh }: {
       }
     })();
     return () => { cancelled = true; };
-  }, [refresh, initAttempt, dispatch]);
+  }, [refresh, initAttempt, dispatch, newlyRegistered]);
 
   const retryInit = () => {
     setInitError(null);

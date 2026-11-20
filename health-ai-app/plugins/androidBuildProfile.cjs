@@ -1,5 +1,6 @@
 const SINGLE_REQUEST_APPLICATION_ID = 'com.aihealth.mvp.single';
 const GATEWAY_TEST_APPLICATION_ID = 'com.aihealth.mvp.gatewaytest';
+const RELEASE_APPLICATION_ID = 'com.aihealth.mvp';
 const BUILD_METADATA_PREFIX = 'com.aihealth.build.';
 const BUILD_GIT_SHA_PATTERN = /^[0-9a-f]{40}$/u;
 const { existsSync } = require('node:fs');
@@ -49,8 +50,9 @@ function readAndroidBuildProfile(env) {
   const easBuild = isEasBuild(env);
   const singleRequest = variant === 'single-request';
   const enabled = env.EXPO_PUBLIC_SINGLE_REQUEST_TEST === 'true';
-  const variants = ['development', 'preview', 'single-request', 'native-test', 'gateway-test'];
+  const variants = ['development', 'preview', 'single-request', 'native-test', 'gateway-test', 'hosted-internal'];
   const gatewayTest = variant === 'gateway-test';
+  const hostedInternal = variant === 'hosted-internal';
   if (variant && !variants.includes(variant)) throw new Error('Unknown APP_VARIANT');
   if (profile && variant && profile !== variant) {
     if (profile === 'preview') throw new Error('Preview cannot use an isolated APP_VARIANT');
@@ -68,20 +70,28 @@ function readAndroidBuildProfile(env) {
     || (profile && (profile === 'gateway-test') !== gatewayTest)) {
     throw new Error('Gateway test requires its matching EAS profile, variant and build flag');
   }
-  if (gatewayTest) {
+  if (hostedInternal !== (env.EXPO_PUBLIC_HOSTED_INTERNAL === 'true')
+    || (profile && (profile === 'hosted-internal') !== hostedInternal)
+    || (hostedInternal && [env.EXPO_PUBLIC_INTERNAL_BUILD, env.EXPO_PUBLIC_ACCOUNT_DEV,
+      env.EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE].includes('true'))) {
+    throw new Error('Hosted internal requires its matching profile and build flag, with development features off');
+  }
+  const managedGateway = gatewayTest || hostedInternal;
+  if (managedGateway) {
     const origin = URL.canParse(env.EXPO_PUBLIC_ACCOUNT_API_URL ?? '')
       ? new URL(env.EXPO_PUBLIC_ACCOUNT_API_URL) : null;
     if (!origin || origin.protocol !== 'https:' || origin.username || origin.password
       || origin.pathname !== '/' || origin.search || origin.hash) {
-      throw new Error('Gateway test requires an HTTPS account API origin');
+      throw new Error('Managed gateway requires an HTTPS account API origin');
     }
   }
-  return { profile, singleRequest, gatewayTest, nativeTest: profile === 'native-test' || variant === 'native-test' };
+  return { profile, singleRequest, gatewayTest, hostedInternal, managedGateway, nativeTest: profile === 'native-test' || variant === 'native-test' };
 }
 
 module.exports = {
   SINGLE_REQUEST_APPLICATION_ID,
   GATEWAY_TEST_APPLICATION_ID,
+  RELEASE_APPLICATION_ID,
   BUILD_METADATA_PREFIX,
   isEasBuild,
   resolveBuildGitSha,

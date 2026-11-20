@@ -76,7 +76,7 @@ test('F-08/F-13 Expo resolves isolated package and manifest metadata and rejects
   const projectRoot = fileURLToPath(new URL('..', import.meta.url));
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: projectRoot, encoding: 'utf8' }).trim();
   const cli = require.resolve('expo/bin/cli');
-  const readConfig = (profile: 'preview' | 'single-request') => JSON.parse(execFileSync(process.execPath,
+  const readConfig = (profile: 'preview' | 'single-request' | 'hosted-internal') => JSON.parse(execFileSync(process.execPath,
     [cli, 'config', '--type', 'introspect', '--json'], {
       cwd: projectRoot, encoding: 'utf8',
       env: { ...process.env, ...eas.build[profile].env, EAS_BUILD_PROFILE: profile, EAS_BUILD: '1',
@@ -84,6 +84,7 @@ test('F-08/F-13 Expo resolves isolated package and manifest metadata and rejects
     }));
   const preview = readConfig('preview');
   const single = readConfig('single-request');
+  const hosted = readConfig('hosted-internal');
   assert.equal(isEasBuild({ EAS_BUILD: '1' }), true, 'EAS Local Build uses EAS_BUILD=1');
   assert.equal(isEasBuild({ EAS_BUILD: 'true' }), true, 'EAS Cloud build uses EAS_BUILD=true');
   assert.equal(isEasBuild({ EAS_BUILD: undefined }), false);
@@ -94,9 +95,11 @@ test('F-08/F-13 Expo resolves isolated package and manifest metadata and rejects
   assert.equal(preview.android.package, 'com.aihealth.mvp');
   assert.equal(single.android.package, 'com.aihealth.mvp.single');
   assert.equal(single.android.allowBackup, false);
+  assert.equal(hosted.android.package, preview.android.package);
+  assert.equal(hosted.updates.enabled, false);
   const { verifyApkMetadata } = require('../scripts/verify-android-apk.cjs');
   const { XML } = require('expo/config-plugins');
-  for (const [profile, config] of [['preview', preview], ['single-request', single]]) {
+  for (const [profile, config] of [['preview', preview], ['single-request', single], ['hosted-internal', hosted]]) {
     const android = config._internal.modResults.android;
     assert.equal(android.gradleProperties.find((item: { key: string }) => item.key === 'reactNativeArchitectures')?.value, 'arm64-v8a');
     const manifest = android.manifest.manifest;
@@ -146,7 +149,10 @@ test('F-08/F-13 Expo resolves isolated package and manifest metadata and rejects
   assert.throws(() => readAndroidBuildProfile({ ...eas.build['single-request'].env, EAS_BUILD_PROFILE: 'preview' }), /Preview/);
   assert.throws(() => readAndroidBuildProfile({ ...eas.build.preview.env, EAS_BUILD_PROFILE: 'single-request' }), /match its EAS build profile/);
   assert.throws(() => readAndroidBuildProfile({ ...eas.build['single-request'].env, EXPO_PUBLIC_SINGLE_REQUEST_TEST: 'false' }), /build flag/);
-  const profiles = ['development', 'preview', 'single-request', 'native-test'];
+  const hostedEnv = eas.build['hosted-internal'].env;
+  assert.throws(() => readAndroidBuildProfile({ ...hostedEnv, EXPO_PUBLIC_ACCOUNT_API_URL: 'http://localhost' }), /HTTPS/);
+  assert.throws(() => readAndroidBuildProfile({ ...hostedEnv, EXPO_PUBLIC_ACCOUNT_DEV: 'true' }), /development features off/);
+  const profiles = ['development', 'preview', 'single-request', 'native-test', 'hosted-internal'];
   for (const profile of profiles) {
     for (const variant of profiles) {
       const env = { ...eas.build[profile].env, EAS_BUILD: '1', EAS_BUILD_PROFILE: profile, APP_VARIANT: variant };
@@ -171,6 +177,17 @@ test('Fast Refresh 后新门控在首次选择时惰性读取原生 applicationI
   const nativePreview = createDeepSeekProductionGate(() => 'com.aihealth.mvp');
   nativePreview.initialize('com.aihealth.mvp.nativeconfigtest');
   assert.equal(nativePreview.select(fixture), null, '明确的隔离包身份不能被原生重读覆盖');
+});
+
+test('托管包沿用正式包名时仍禁止直接调用 DeepSeek', (context) => {
+  const previous = process.env.EXPO_PUBLIC_HOSTED_INTERNAL;
+  context.after(() => {
+    if (previous === undefined) delete process.env.EXPO_PUBLIC_HOSTED_INTERNAL;
+    else process.env.EXPO_PUBLIC_HOSTED_INTERNAL = previous;
+  });
+  process.env.EXPO_PUBLIC_HOSTED_INTERNAL = 'true';
+  const gate = createDeepSeekProductionGate(() => 'com.aihealth.mvp');
+  assert.equal(gate.select(async () => { throw new Error('direct request'); }), null);
 });
 
 test('隔离包请求出口：有效 Key、注入 fetch、缺少环境变量均不能访问真实网络', () => {

@@ -1,4 +1,4 @@
-import { accountApiUrl, GATEWAY_TEST_APPLICATION_ID, isAccountDevelopmentEnabled, isGatewayTestBuild } from '../config/accountFlags.ts';
+import { accountApiUrl, GATEWAY_TEST_APPLICATION_ID, isAccountDevelopmentEnabled, isManagedGatewayBuild, isManagedGatewayEnabled } from '../config/accountFlags.ts';
 import { createVisionGateway } from '../application/accounts/visionGateway.ts';
 import { AccountError } from '../application/accounts/api.ts';
 import { createRemoteRecipeCatalog } from '../infrastructure/recipes/remoteCatalog.ts';
@@ -36,13 +36,14 @@ export async function createAppDeps(): Promise<AppDeps> {
   if (isSingleRequestTestMode() !== (nativeApplicationId === SINGLE_REQUEST_APPLICATION_ID)) {
     throw new Error('单次请求构建与 Android 包名不匹配');
   }
-  const gatewayTest = isGatewayTestBuild(nativeApplicationId);
-  if (gatewayTest !== (nativeApplicationId === GATEWAY_TEST_APPLICATION_ID) || (gatewayTest && !accountApiUrl())) {
-    throw new Error('识别网关构建缺少独立包名或 HTTPS 地址');
+  const managedGateway = isManagedGatewayBuild(nativeApplicationId);
+  if ((isManagedGatewayEnabled() || nativeApplicationId === GATEWAY_TEST_APPLICATION_ID)
+      && (!managedGateway || !accountApiUrl())) {
+    throw new Error('托管构建的包名或 HTTPS 地址配置无效');
   }
-  const accounts = gatewayTest || isAccountDevelopmentEnabled() ? await import('../infrastructure/accounts/nativeRuntime.ts') : null;
+  const accounts = managedGateway || isAccountDevelopmentEnabled() ? await import('../infrastructure/accounts/nativeRuntime.ts') : null;
   const scoped = accounts?.currentAccountDatasetDeps() ?? null;
-  const visionGateway = gatewayTest && accounts && scoped ? (() => {
+  const visionGateway = managedGateway && accounts && scoped ? (() => {
     const session = accounts.accountSession;
     const identity = () => session.state.user?.status === 'active' && session.state.user.id === scoped.ownerUserId
       && session.state.phase === 'ready' ? scoped.ownerUserId : null;
@@ -63,10 +64,10 @@ export async function createAppDeps(): Promise<AppDeps> {
     keys: scoped && visionGateway ? { ...scoped.keys, verifiedInstance: async () => visionGateway.identity() }
       : scoped?.keys ?? createApiKeyStore(expoSecureStorage, () => Crypto.randomUUID()),
     visionGateway,
-    recipeCatalog: gatewayTest ? createRemoteRecipeCatalog(db, accountApiUrl(), isOnlineNow) : undefined,
+    recipeCatalog: managedGateway ? createRemoteRecipeCatalog(db, accountApiUrl(), isOnlineNow) : undefined,
     // Account development is offline-only for AI; production transport remains unchanged.
     ...(scoped ? { canCreateHealthProfile: scoped.canCreateHealthProfile } : {}),
-    ...(scoped && !gatewayTest ? { fetchImpl: async () => ({ status: 200, text: async () => JSON.stringify({ model: "account-development-mock", choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ food_items: [], shared_plate_or_portion_ambiguous: false, unreliable_image: false, uncertainty_notes: [] }) } }] }) }) } : {}),
+    ...(scoped && !managedGateway ? { fetchImpl: async () => ({ status: 200, text: async () => JSON.stringify({ model: "account-development-mock", choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ food_items: [], shared_plate_or_portion_ambiguous: false, unreliable_image: false, uncertainty_notes: [] }) } }] }) }) } : {}),
     newId: () => Crypto.randomUUID(),
     now: () => Date.now(),
     tzOffsetMin: () => currentTzOffsetMinutes(),

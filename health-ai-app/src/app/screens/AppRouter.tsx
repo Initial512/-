@@ -51,6 +51,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
   const account = useAccountEntry();
   const managed = !!deps.recipeCatalog;
   const { route, dispatch, push, pop } = nav;
+  const openSettings = () => { if (managed) account?.open('account'); else push({ name: 'settings' }); };
   const { data, home, refresh } = session;
   const { planning, homeRecordDates, dashboard, keyState, failedCount, meals, mealCount } = data;
   const { date: homeDate, setCalendar: setHomeCalendar } = home;
@@ -85,7 +86,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
     case 'privacy': screen = <PrivacyScreen managed={managed} onBack={pop} />; break;
     case 'settings': screen = managed ? null : <SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
-    case 'me': screen = <MeScreen managed={managed} onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
+    case 'me': screen = <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'aiKey':
       if (managed) { screen = <WelcomeScreen onStart={() => account?.open()} onPrivacy={() => push({ name: 'privacy' })} />; break; }
       screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
@@ -114,7 +115,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         pendingUri={pending?.from === 'internal' ? pending.input.sourceUri : null} submitting={submitting} submitMsg={submitMsg}
         onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={cancelRun} onRefresh={() => { void refresh(deps); }}
         onBack={pop} onPick={() => { void pick('library', 'internal'); }} onSubmitTimes={(n) => { void save(n); }} />
-        : <MeScreen managed={managed} onSettings={() => push({ name: 'settings' })} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
+        : <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     // 列表和详情是同一个组件：进出详情时列表不卸载，菜品图才能在两者之间飞。
     case 'recipes':
     case 'recipe': screen = <RecipeStack session={recipes} catalog={deps.recipeCatalog} online={online}

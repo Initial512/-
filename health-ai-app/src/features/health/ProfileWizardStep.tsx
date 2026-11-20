@@ -101,13 +101,8 @@ export function ProfileWizardStep({step,input,setInput,numbers,setNumbers,detail
       <Text style={[list.label,{marginTop:8}]}>一天里的整体活动</Text>
       <ChoiceList disabled={disabled} options={Object.entries(DAILY_ACTIVITY_LABELS) as [keyof typeof DAILY_ACTIVITY_LABELS,string][]} value={input.activity} onSelect={value=>setInput({...input,activity:value})}/>
     </>:null}
-    {step===4?<>
+    {step===4?
       <ChoiceList disabled={disabled} options={Object.entries(GOAL_LABELS) as [keyof typeof GOAL_LABELS,string][]} value={input.goal} onSelect={value=>setInput({...input,goal:value})}/>
-      <Text style={list.label}>营养目标适用性</Text>
-      <Text style={list.text}>普通成人参考目标仅适用于 19–64 岁。孕哺期、疾病营养治疗、进食障碍或特殊生理情况，请选择“有特殊情况”；不确定时请选择“不确定”。</Text>
-      <ChoiceList disabled={disabled} options={[
-        ['general','适用普通成人参考目标'], ['special','有特殊情况，暂不生成目标'], ['unsure','不确定，暂不生成目标'],
-      ] as const} value={input.healthScope} onSelect={value=>setInput({...input,healthScope:value})}/>
-    </>:null}
+    :null}
   </View>;
 }

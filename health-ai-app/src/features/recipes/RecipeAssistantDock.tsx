@@ -48,7 +48,8 @@ export function RecipeAssistantDock({ session, hasKey, catalog, onOpenRecipe, on
   const { panelOpen, messages, sending, send, openPanel, closePanel } = session;
   const inset = useSafeAreaInsets();
   const { reduceMotion } = useMoonlight();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
+  const inputMinHeight = Math.max(36, Math.ceil(32 * fontScale));
   const input = useRef<ComponentRef<typeof TextInput> | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const [draft, setDraft] = useState('');
@@ -159,10 +160,17 @@ export function RecipeAssistantDock({ session, hasKey, catalog, onOpenRecipe, on
           </Pressable>
           {/* 输入区从一开始就是展开后的宽度，被卡片裁掉露不出来的部分：宽度变化时文字不重排，卡片只横向变宽、高度不动。 */}
           {panelOpen ? <Animated.View style={[s.field, { width: full - ASSISTANT_BAR, opacity: expand }]}>
-            <TextInput ref={input} testID="recipe-assistant-input" value={draft} onChangeText={setDraft} editable={hasKey} multiline maxLength={MAX_QUESTION_CHARS}
-              onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-              placeholder={hasKey ? '想吃什么？来问问我吧！' : catalog ? '登录后可用' : '配置 AI 密钥后可用'} placeholderTextColor={colors.muted} accessibilityLabel="向 AI 描述你的需求"
-              underlineColorAndroid="transparent" selectionColor={colors.blue} textAlignVertical="center" style={s.input} />
+            <View style={[s.inputSlot, { minHeight: inputMinHeight }]}>
+              {/* Keep the hint out of Android's editable text viewport. */}
+              {!draft ? <Text pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.hint}>
+                {hasKey ? '想吃什么？来问问我吧！' : catalog ? '登录后可用' : '配置 AI 密钥后可用'}
+              </Text> : null}
+              <TextInput ref={input} testID="recipe-assistant-input" value={draft} onChangeText={setDraft} editable={hasKey} multiline
+                maxLength={MAX_QUESTION_CHARS} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+                accessibilityLabel="向 AI 描述你的需求" underlineColorAndroid="transparent" selectionColor={colors.blue}
+                textAlignVertical={draft ? 'top' : 'center'}
+                style={[s.input, { minHeight: inputMinHeight, maxHeight: Math.max(112, inputMinHeight) }, !draft && StyleSheet.absoluteFill]} />
+            </View>
             <Pressable accessibilityRole="button" accessibilityLabel="发送" accessibilityState={{ disabled: !canSend, busy: sending }} hitSlop={6}
               disabled={!canSend} onPress={submit} style={({ pressed }) => [s.send, pressed && s.pressed]}>
               {canSend || sending ? <AiOrb size={36} shadow={false} solid>{sending ? <ActivityIndicator size="small" color={colors.surface} />
@@ -191,8 +199,9 @@ const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'flex-end', minHeight: ASSISTANT_BAR },
   orb: { width: ASSISTANT_BAR, height: ASSISTANT_BAR },
   field: { flexDirection: 'row', alignItems: 'flex-end', paddingVertical: 10, paddingRight: 10 },
-  input: { flex: 1, minHeight: 36, maxHeight: 112, paddingTop: 7, paddingBottom: 7, paddingHorizontal: 0, color: colors.text,
-    fontSize: 16, lineHeight: 22, includeFontPadding: false, outlineWidth: 0 },
+  inputSlot: { flex: 1, minWidth: 0, justifyContent: 'center' },
+  hint: { color: colors.muted, fontSize: 16, paddingVertical: 4 },
+  input: { padding: 0, includeFontPadding: true, color: colors.text, fontSize: 16, outlineWidth: 0 },
   send: { width: 36, height: 36, marginLeft: 8 },
   sendOff: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
