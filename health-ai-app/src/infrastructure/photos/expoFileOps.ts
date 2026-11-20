@@ -4,7 +4,7 @@ import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 
 import { MAX_SOURCE_PHOTO_BYTES, PHOTO_DIR, PHOTO_TMP_DIR, STORED_JPEG_QUALITY, STORED_MAX_EDGE_PX, THUMB_JPEG_QUALITY, THUMB_MAX_EDGE_PX, type FileOps } from './photoStore.ts';
-import { renderJpeg } from './imagePrep.ts';
+import { renderJpeg, saveJpeg, withRenderedImage } from './imagePrep.ts';
 import { toHex } from './hex.ts';
 
 export function createExpoFileOps(root = ""): FileOps {
@@ -32,9 +32,17 @@ async function compressPhoto(sourceUri: string, mainRelative: string, thumbRelat
   const outputs: Awaited<ReturnType<typeof renderJpeg>>[] = [];
   const published: File[] = [];
   try {
-    const big = await renderJpeg(source.uri, STORED_MAX_EDGE_PX, STORED_JPEG_QUALITY);
-    outputs.push(big);
-    outputs.push(await renderJpeg(big.uri, THUMB_MAX_EDGE_PX, THUMB_JPEG_QUALITY));
+    if (Platform.OS === 'android') {
+      await withRenderedImage(source.uri, STORED_MAX_EDGE_PX, async ref => {
+        outputs.push(await saveJpeg(ref, STORED_JPEG_QUALITY));
+        // 从同一张有界位图生成缩略图，省去重新读取并解码主图 JPEG。
+        outputs.push(await renderJpeg(ref, THUMB_MAX_EDGE_PX, THUMB_JPEG_QUALITY));
+      });
+    } else {
+      const big = await renderJpeg(source.uri, STORED_MAX_EDGE_PX, STORED_JPEG_QUALITY);
+      outputs.push(big);
+      outputs.push(await renderJpeg(big.uri, THUMB_MAX_EDGE_PX, THUMB_JPEG_QUALITY));
+    }
     for (const [index, dest] of [main, thumb].entries()) {
       const output = outputs[index]!;
       if (output.fileId && !root) {

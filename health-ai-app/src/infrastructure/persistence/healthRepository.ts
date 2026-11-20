@@ -179,9 +179,10 @@ export async function confirmNutritionPlan(db: SqlDatabase, id: string, now: num
  * 若以后要按「同一份计划」的时间做判断，需要改成逐行查询。没有数据时返回空数组。不写库、不依赖 schema 变更。
  */
 export async function loadDateFloorSources(db: SqlDatabase): Promise<number[]> {
-  const plan = await db.getFirstAsync<{ created_at: number | null; confirmed_at: number | null; effective_at: number | null }>(
-    'SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at, MIN(effective_at) AS effective_at FROM nutrition_plans');
-  const profile = await db.getFirstAsync<{ updated_at: number | null }>('SELECT MIN(updated_at) AS updated_at FROM health_profiles');
-  return [plan?.created_at, plan?.confirmed_at, plan?.effective_at, profile?.updated_at]
+  const row = await db.getFirstAsync<{
+    created_at: number | null; confirmed_at: number | null; effective_at: number | null; updated_at: number | null;
+  }>(`SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at, MIN(effective_at) AS effective_at,
+            (SELECT MIN(updated_at) FROM health_profiles) AS updated_at FROM nutrition_plans`);
+  return [row?.created_at, row?.confirmed_at, row?.effective_at, row?.updated_at]
     .filter((ts): ts is number => typeof ts === 'number' && Number.isFinite(ts));
 }

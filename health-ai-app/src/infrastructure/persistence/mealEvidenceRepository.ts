@@ -7,10 +7,11 @@ import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
 
 /** Selected result per photo, so a newer accepted result supersedes older evidence from that photo. */
 export async function loadHistoricalExcludedEvidence(db: SqlDatabase, mealId: string): Promise<ExcludedFood[]> {
+  // Apply the state filter after the meal lookup so unrelated completed jobs do not enter this scan.
   const rows = await db.getAllAsync<{ idempotency_key: string; result_json: string; photo_id: string }>(
     `SELECT j.idempotency_key,j.result_json,j.photo_id
      FROM ai_jobs j JOIN meal_photos p ON p.id=j.photo_id
-     WHERE j.meal_id=? AND j.state='completed' AND j.result_json IS NOT NULL
+     WHERE j.meal_id=? AND CASE WHEN j.state='completed' THEN 1 ELSE 0 END AND j.result_json IS NOT NULL
        AND p.meal_id=? AND p.status='local_saved' AND ${officialPhoto('p')}
      ORDER BY j.updated_at DESC,j.id DESC`, [mealId, mealId]);
   const items: ExcludedFood[] = [];

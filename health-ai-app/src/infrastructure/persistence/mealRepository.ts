@@ -894,12 +894,15 @@ export async function countMealPhotos(db: SqlDatabase, mealId: string): Promise<
 
 /** W1-06：R2 选日期里标「有记录」的统计日（未删除、未取消）。只读。 */
 export async function listRecordDates(db: SqlDatabase, from: string, to: string): Promise<string[]> {
-  const rows = await db.getAllAsync<{ statistics_date: string }>(
-    `SELECT DISTINCT statistics_date FROM meals
-      WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date BETWEEN ? AND ?
-      ORDER BY statistics_date`, [from, to],
+  // Return one native row even for years of history; SQLite still deduplicates and sorts the dates.
+  const row = await db.getFirstAsync<{ dates: string }>(
+    `SELECT json_group_array(statistics_date) AS dates FROM (
+      SELECT DISTINCT statistics_date FROM meals
+        WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date BETWEEN ? AND ?
+        ORDER BY statistics_date
+    )`, [from, to],
   );
-  return rows.map((r) => r.statistics_date);
+  return JSON.parse(row?.dates ?? '[]') as string[];
 }
 
 export async function countMeals(db: SqlDatabase): Promise<number> {

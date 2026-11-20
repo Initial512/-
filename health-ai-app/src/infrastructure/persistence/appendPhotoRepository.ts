@@ -32,9 +32,19 @@ export async function listMealPhotos(db: SqlDatabase, mealId: string): Promise<M
   return db.getAllAsync<MealPhoto>(`SELECT p.id,p.relative_path,p.status FROM meal_photos p WHERE p.meal_id=? AND p.status!='deleted' AND ${officialPhoto('p')} ORDER BY p.created_at,p.id`, [mealId]);
 }
 export async function pendingAppend(db: SqlDatabase, mealId: string) {
-  const row = await db.getFirstAsync<{ id: string; result_json: string }>(`SELECT id,result_json FROM ai_jobs WHERE meal_id=?
-    AND idempotency_key LIKE '${APPEND_PREFIX}%' AND state='completed'
-    AND json_extract(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.append_review.status')='pending' LIMIT 1`, [mealId]);
+  const pendingForMeal = `meal_id=? AND idempotency_key LIKE '${APPEND_PREFIX}%'
+    AND json_extract(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.append_review.status')='pending'`;
+  // Filter by meal first. For ambiguous legacy records, CASE evaluates the original lookup in the same snapshot.
+  const row = await db.getFirstAsync<{ id: string; result_json: string }>(
+    `WITH candidates AS (
+      SELECT id FROM ai_jobs WHERE ${pendingForMeal} AND CASE WHEN state='completed' THEN 1 ELSE 0 END LIMIT 2
+    )
+    SELECT id,result_json FROM ai_jobs WHERE id=(
+      SELECT CASE WHEN COUNT(*)=2
+        THEN (SELECT id FROM ai_jobs WHERE ${pendingForMeal} AND state='completed' LIMIT 1)
+        ELSE MIN(id) END
+      FROM candidates
+    )`, [mealId, mealId]);
   if (!row) return null;
   const parsed = parseFoodRecognition(row.result_json);
   return parsed.ok ? { jobId: row.id, foods: parsed.value.food_items } : null;

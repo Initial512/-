@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import { getAndroidPhotoTemp, releaseAndroidPhoto } from './androidPhotoTemp.ts';
 import { File } from 'expo-file-system';
-import { ImageManipulator, SaveFormat, type ImageResult } from 'expo-image-manipulator';
+import { ImageManipulator, SaveFormat, type ImageRef, type ImageResult } from 'expo-image-manipulator';
 
 import { UPLOAD_JPEG_QUALITY, UPLOAD_MAX_EDGE_PX } from '../deepseek/config.ts';
 
@@ -11,30 +11,37 @@ export interface PreparedImage {
   height: number;
 }
 
-/**
- * 解码时限制最长边，重新编码为 JPEG。结果写在缓存目录，由调用方移动或删除。
- * 原生上下文与图片引用用完立即释放：原生图片内存不等 JS GC，连续处理时峰值不叠加。
- */
-export async function renderJpeg(fileUri: string, maxEdge: number, compress: number, base64 = false): Promise<ImageResult & {fileId?: string}> {
-  const ctx = ImageManipulator.manipulate(fileUri, { maxWidth: maxEdge, maxHeight: maxEdge });
-  let ref: Awaited<ReturnType<typeof ctx.renderAsync>> | null = null;
+/** 在消费端完成前保留位图，随后释放原生上下文与引用。 */
+export async function withRenderedImage<T>(source: string | ImageRef, maxEdge: number, consume: (ref: ImageRef) => Promise<T>): Promise<T> {
+  const ctx = ImageManipulator.manipulate(source, { maxWidth: maxEdge, maxHeight: maxEdge });
+  let ref: ImageRef | undefined;
   try {
     ref = await ctx.renderAsync();
-    if (Platform.OS === 'android') {
-      const native = await getAndroidPhotoTemp();
-      const saved = await native.saveImageRef(ref, {quality: compress});
-      try {
-        return { ...saved, base64: base64 ? await new File(saved.uri).base64() : undefined };
-      } catch (error) {
-        await releaseAndroidPhoto(saved.fileId);
-        throw error;
-      }
-    }
-    return await ref.saveAsync({ format: SaveFormat.JPEG, compress, base64 });
+    return await consume(ref);
   } finally {
     ref?.release();
     ctx.release();
   }
+}
+
+/** 将已渲染的位图保存到缓存目录，由调用方移动或删除。 */
+export async function saveJpeg(ref: ImageRef, compress: number, base64 = false): Promise<ImageResult & {fileId?: string}> {
+  if (Platform.OS === 'android') {
+    const native = await getAndroidPhotoTemp();
+    const saved = await native.saveImageRef(ref, {quality: compress});
+    try {
+      return { ...saved, base64: base64 ? await new File(saved.uri).base64() : undefined };
+    } catch (error) {
+      await releaseAndroidPhoto(saved.fileId);
+      throw error;
+    }
+  }
+  return ref.saveAsync({ format: SaveFormat.JPEG, compress, base64 });
+}
+
+/** 生成限宽 JPEG，完成保存后释放原生位图。 */
+export function renderJpeg(source: string | ImageRef, maxEdge: number, compress: number, base64 = false): Promise<ImageResult & {fileId?: string}> {
+  return withRenderedImage(source, maxEdge, ref => saveJpeg(ref, compress, base64));
 }
 
 /**
