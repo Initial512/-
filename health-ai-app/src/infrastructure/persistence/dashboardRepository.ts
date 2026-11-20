@@ -22,6 +22,15 @@ interface FoodRow {
   source_kind: string; source_ref: string; source_version: string;
 }
 
+const latestJobState = `(SELECT j.state FROM ai_jobs j WHERE j.meal_id=m.id AND j.state!='cancelled'
+  AND NOT ${retiredReplaceJob('j')} ORDER BY j.created_at DESC,j.id LIMIT 1)`;
+
+export function readDashboardJobStates(db: SqlDatabase, date: string) {
+  return db.getAllAsync<{ id: string; status: string; jobState: string | null }>(
+    `SELECT m.id, m.status, ${latestJobState} AS jobState FROM meals m
+     WHERE m.deleted_at IS NULL AND m.status != 'cancelled' AND m.statistics_date=?`, [date]);
+}
+
 /** 读一个统计日的餐食（可只取其中一餐）；营养合计、目标由调用方决定是否计算。须在只读事务内调用。 */
 async function readDashboardMeals(tx: SqlExecutor, date: string, mealId: string | null): Promise<DashboardMeal[]> {
   const rows = await tx.getAllAsync<MealRow>(
@@ -30,7 +39,7 @@ async function readDashboardMeals(tx: SqlExecutor, date: string, mealId: string 
       ${activeResultJson('m')} AS result_json,
       ${foodCorrectionsJson('m')} AS food_corrections_json,
       (SELECT capture_source FROM meal_photos p WHERE meal_id=m.id AND status!='deleted' AND ${officialPhoto('p')} ORDER BY created_at,id LIMIT 1) AS capture_source,
-      (SELECT j.state FROM ai_jobs j WHERE j.meal_id=m.id AND j.state!='cancelled' AND NOT ${retiredReplaceJob('j')} ORDER BY j.created_at DESC,j.id LIMIT 1) AS job_state
+      ${latestJobState} AS job_state
      FROM meals m WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date=? AND (? IS NULL OR m.id=?)
      ORDER BY captured_at_utc DESC,id`, [date, mealId, mealId]);
   const foods = await tx.getAllAsync<FoodRow>(

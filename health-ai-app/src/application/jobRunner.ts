@@ -39,6 +39,7 @@ import { classifyGatewayRejection, type GatewayRejection, type VisionStatus } fr
 import type { AppDeps } from './deps.ts';
 import { withKeyGate } from './keyGate.ts';
 import { acceptPendingAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
+import { createPollBackoff, readFinalPoll, waitForPoll } from './gatewayPolling.ts';
 
 export interface RunOptions {
   trigger?: string;
@@ -49,7 +50,7 @@ export interface RunOptions {
   timeoutMs?: number;
   maxJobs?: number;
   /** Called only after SQLite job state has actually changed. 带上餐食 id，界面只刷新受影响的那一页。 */
-  onRecordsChanged?: (mealId?: string) => void;
+  onRecordsChanged?: (mealId?: string, stage?: 'started' | 'settled') => void;
   /** 加照片识别完成后，把识别出的食物直接并入这一餐（App 打开）。关掉时结果留作「待确认新增食物」。 */
   acceptAppendFoods?: boolean;
   /**
@@ -214,7 +215,7 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
     const delivery = { sent: false };
     let out: JobOutcome;
     try {
-      notifyRecordsChanged(opts, job.mealId);
+      notifyRecordsChanged(opts, job.mealId, 'started');
       out = await processJob(deps, job, apiKey, instance, { ...opts, signal: controller.signal }, checkConfiguration, singleRequest, keyMatches, delivery);
     } catch {
       // Immediately settle unexpected local failures; never replay a possibly paid request.
@@ -243,8 +244,8 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
   return s;
 }
 
-function notifyRecordsChanged(opts: RunOptions, mealId?: string): void {
-  try { opts.onRecordsChanged?.(mealId); } catch { /* UI refresh failures must not alter queue outcomes. */ }
+function notifyRecordsChanged(opts: RunOptions, mealId?: string, stage: 'started' | 'settled' = 'settled'): void {
+  try { opts.onRecordsChanged?.(mealId, stage); } catch { /* UI refresh failures must not alter queue outcomes. */ }
 }
 
 async function fail(
@@ -510,7 +511,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
       async () => gateway.identity() === identity && !opts.signal?.aborted && await checkConfiguration(), PROMPT_VERSION, target);
     if (!claimed) return summary;
     job = claimed;
-    notifyRecordsChanged(opts, job.mealId);
+    notifyRecordsChanged(opts, job.mealId, 'started');
     try {
       if (!(await deps.files.exists(claimed.relativePath))) throw new Error('missing image');
       const image = await deps.prepareImage(deps.files.toUri(claimed.relativePath));
@@ -550,11 +551,20 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
   }
 
   const deadline = Date.now() + Math.min(opts.timeoutMs ?? 60_000, 60_000);
+  const initialDelay = 750;
+  const nextDelay = createPollBackoff([initialDelay, 1_000, 1_500, 2_000]);
+  const lookup = () => gateway.lookup(job.jobId);
+  let lookedUp = false;
+  let finalLookup = false;
   let lookupSignIn = false;
   while (!opts.signal?.aborted && gateway.identity() === identity && Date.now() < deadline) {
     try {
-      current ??= await gateway.lookup(job.jobId);
+      if (!current) {
+        current = finalLookup ? await readFinalPoll<VisionStatus>(lookup, deadline, opts.signal) : await lookup();
+        lookedUp = true;
+      }
     } catch (error) {
+      if (opts.signal?.aborted || gateway.identity() !== identity) break;
       if (error instanceof AccountError && (error.status === 410 ||
         (error.status === 404 && deps.now() - startedAt > 60_000))) {
         await markDeliveryUncertain(deps.db, job.jobId, deps.now(), 'timeout');
@@ -576,7 +586,15 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
       notifyRecordsChanged(opts, job.mealId);
       return { ...summary, processed: 1, failed: 1 };
     }
-    await new Promise<void>(resolve => setTimeout(resolve, 750));
+    // A fresh 404 keeps its existing retry cadence and does not advance the status backoff.
+    const remaining = deadline - Date.now();
+    if (finalLookup) { await waitForPoll(remaining, opts.signal); break; }
+    const delay: number = current ? nextDelay(current.state) : initialDelay;
+    // Keep a normal poll already due in the closing window. If backoff would miss
+    // the window entirely, move one final lookup forward and bound its response wait.
+    finalLookup = !!current && remaining - delay <= initialDelay && (delay < remaining || lookedUp);
+    const wait = finalLookup && delay >= remaining ? Math.max(0, remaining - initialDelay) : Math.min(delay, remaining);
+    await waitForPoll(wait, opts.signal);
     current = undefined;
   }
   if (gateway.identity() === identity) {

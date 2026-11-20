@@ -11,6 +11,7 @@
 | 产品需求基准 | [MVP PRD](AI健康管理App_MVP1.0_完整PRD_v3.4.md) |
 | 技术设计基准 | [MVP 技术设计](AI健康管理App_MVP1.0_技术设计_v1.1.md) |
 | 当前界面规则 | [设计约束](docs/DESIGN.md) |
+| 代码审查标准与流程 | [代码审查](docs/CODE_REVIEW.md) |
 | 营养目标计算 | [营养方法与边界](health-ai-app/docs/nutrition-method.md) |
 | 架构与数据历史、验收证据索引 | [项目历史总结](docs/reports/PROJECT_HISTORY_SUMMARY.md) |
 | 报告目录 | [报告索引](docs/reports/REPORT_INDEX.md) |

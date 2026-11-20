@@ -1,8 +1,35 @@
 """Persistent single-dispatch queue and integer synthetic microcredit ledger.
 
-Every mutation locks the singleton control row, then request, then budgets. API
-creation/deletion may first lock their user; workers never lock users after control.
+Every mutation locks the singleton control row, then request, then budgets
+(by id), then send-limit counters. API creation/deletion may first lock their
+user row. Workers and every control holder never take a user row lock
+explicitly, but a transaction that UPDATEs an ``ai_requests`` row it already
+wrote (cancel_row, finish/account, cancel) makes PostgreSQL's FK re-check take
+``FOR KEY SHARE`` on that request's user while control is held. So both user
+paths that later take control (creation, account deletion) lock the user row
+``FOR NO KEY UPDATE``: it does not conflict with KEY SHARE, but still conflicts
+with itself (same-user creations serialize; deletion excludes creation) and
+with login/refresh ``FOR UPDATE``.
 Provider execution happens outside these transactions. No unknown request retries.
+
+Lock modes (S1): only the worker's short read-only gates (claim,
+check_dispatch, heartbeat) take ``FOR SHARE``. They never write the control row
+or reach ``cancel_row``/``account``, and SHARE still conflicts with every writer
+of the row (admin stop/resume, provider auth/balance stop, usage-overrun and
+unknown-threshold breakers), so a stop either commits first and is seen, or
+waits until those readers commit, exactly as with ``FOR UPDATE``. PostgreSQL
+lets new SHARE lockers bypass a waiting writer, so SHARE is limited to holders
+bounded by the worker count (a few ms each); user-driven paths (enqueue,
+cancel, ack) and everything that may write the row or change occupying state
+keep ``FOR UPDATE`` (FIFO with writers). A SHARE holder must never upgrade in
+the same transaction; ``control`` refuses that.
+
+Large content (S6): enqueue runs a lock-free early-reject precheck of every
+admission rule (original error order), then seals and writes the payload, all
+after the idempotency check and before the global control/budget locks, which
+re-check everything. Refusals caught by the precheck write nothing. Dispatch
+reads and decrypts the payload before the global lock (skipped when the switch
+is off or the lease is gone) and re-verifies presence/expiry under it.
 """
 
 import hashlib
@@ -11,7 +38,8 @@ from app.ai_admin import synthetic_user_budget
 import time
 from decimal import Decimal
 from uuid import uuid4
-from sqlalchemy import and_, delete, func, or_, select
+from typing import NamedTuple
+from sqlalchemy import and_, case, delete, func, or_, select
 from sqlalchemy.orm import Session
 from app.auth import Fault
 from app.db import (
@@ -36,6 +64,15 @@ from app import budget_policy, send_limits
 
 
 PENDING_STATES = ("accepted", "queued", "dispatching")
+_CONTROL_LOCK = "qingshi_ai_control_lock"
+
+
+class PreparedPayload(NamedTuple):
+    """Lock-free, read-only pre-work for one dispatch (never trusted for gates)."""
+
+    kind: str
+    clear: dict
+    request_bytes: int | None
 
 
 class Queue:
@@ -46,10 +83,26 @@ class Queue:
     def now(self):
         return int(self.clock())
 
-    def control(self, db, enabled=False, *, authorized=False):
-        row = db.scalar(
-            select(AIControl).where(AIControl.id == "global").with_for_update()
+    def control(self, db, enabled=False, *, authorized=False, share=False):
+        db.connection()  # autobegin first, so the guard keys on the real txn
+        txn = db.get_transaction()
+        held = db.info.get(_CONTROL_LOCK)
+        held = held[1] if held and held[0] is txn else None
+        if held == "share" and not share:
+            # SHARE -> UPDATE upgrades between two readers deadlock; never mix.
+            raise RuntimeError("ai_control SHARE lock cannot be upgraded")
+        # populate_existing: a lock-free precheck may already have loaded this
+        # row; the locked read must refresh it, never trust the earlier copy.
+        query = (
+            select(AIControl)
+            .where(AIControl.id == "global")
+            .execution_options(populate_existing=True)
         )
+        row = db.scalar(
+            query.with_for_update(read=True) if share else query.with_for_update()
+        )
+        if held != "update":
+            db.info[_CONTROL_LOCK] = (txn, "share" if share else "update")
         if not row:
             raise Fault(503, "dispatch_disabled")
         if enabled or authorized:
@@ -60,7 +113,7 @@ class Queue:
 
     def check_dispatch(self, request_id=None, fence=None, worker_id=None):
         with Session(self.engine) as db, db.begin():
-            self.control(db, enabled=True)
+            self.control(db, enabled=True, share=True)
             row = (
                 None
                 if request_id is None
@@ -110,7 +163,13 @@ class Queue:
             (kind + version + json.dumps(payload, sort_keys=True)).encode()
         ).hexdigest()
         with Session(self.engine) as db, db.begin():
-            user = db.scalar(select(User).where(User.id == user_id).with_for_update())
+            # FOR NO KEY UPDATE: still serializes this user's creations and still
+            # conflicts with account deletion (also NO KEY UPDATE), but not with
+            # the FK re-check (FOR KEY SHARE on users) that a control holder's
+            # second UPDATE of an ai_requests row takes (T0 P1-2 deadlock).
+            user = db.scalar(
+                select(User).where(User.id == user_id).with_for_update(key_share=True)
+            )
             if not user or user.status != "active":
                 raise Fault(403, "account_inactive")
             row = db.scalar(
@@ -123,28 +182,10 @@ class Queue:
                 if row.payload_hash != digest:
                     raise Fault(409, "idempotency_conflict")
                 return self.view(db, row)
-            control = self.control(db, enabled=True)
-            price = db.get(ProviderPrice, control.price_version)
-            real = self.cfg.provider == "deepseek"
-            if real and kind not in real_ai_policy(self.cfg, self.now()).kinds:
-                raise Fault(503, "real_ai_kind_disabled")
-            if real:
-                # Independent send-count cap (advisory here; hard at dispatch).
-                send_limits.require_available(db, kind, user_id)
-            if (
-                not price
-                or price.version != self.price_version()
-                or (
-                    (price.provider, price.model, price.currency, price.synthetic)
-                    != (
-                        ("deepseek", "deepseek-flash", "CNY", False)
-                        if real
-                        else ("mock", "mock-offline-v1", "XTS", True)
-                    )
-                )
-            ):
-                raise Fault(503, "price_unconfigured")
-            # Creation rate is persisted; idempotent replays never consume a new slot.
+            # Creation rate is persisted; idempotent replays never consume a new
+            # slot. Counted under the user lock (which serializes this user's
+            # creations) before our own row exists; enforced below in the
+            # original error order.
             recent = db.scalar(
                 select(func.count())
                 .select_from(AIRequest)
@@ -153,46 +194,18 @@ class Queue:
                     AIRequest.created_at >= self.now() - 60,
                 )
             )
-            if recent >= self.cfg.ai_creates_per_minute:
-                raise Fault(429, "rate_limited")
-            amount = (
-                Decimal(RESERVE_NANOYUAN)
-                if real
-                else (
-                    Decimal(price.input_cap) * max(price.input_hit, price.input_miss)
-                    + Decimal(2048 if kind == "recognition" else 700) * price.output
-                )
-            )
-            if real:
-                # Continuous mode: reviewed monthly site budget + daily user budget.
-                month, day = budget_policy.periods(self.now())
-                global_id = budget_policy.global_id(month)
-                user_budget_id = budget_policy.ensure_user_account(db, user_id, day)
-            else:
-                global_id, user_budget_id = "global", "user:" + user_id
-            if (
-                self.cfg.mock_auto_allowance
-                and not real
-                and not db.get(BudgetAccount, user_budget_id)
-            ):
-                # The user row is locked above. Existing limits and the global
-                # budget remain authoritative.
-                db.add(synthetic_user_budget(user_id))
-            budgets = list(
-                db.scalars(
-                    select(BudgetAccount)
-                    .where(BudgetAccount.id.in_([global_id, user_budget_id]))
-                    .order_by(BudgetAccount.id)
-                    .with_for_update()
-                )
-            )
-            if len(budgets) != 2 or any(b.currency != price.currency for b in budgets):
-                raise Fault(503, "budget_unconfigured")
-            if any(
-                b.limit_amount - b.reserved_amount - b.spent_amount < amount
-                for b in budgets
-            ):
-                raise Fault(429, "budget_exhausted")
+            # T0 P1-1: lock-free early reject, in the original error order, so
+            # stopped dispatch / policy / send slots / price / rate / budget
+            # refusals never write (and roll back) the large payload. It may
+            # only refuse; everything is re-checked under the locks below.
+            self._admit(db, kind, user_id, recent, locked=False)
+            # S1/S6: seal (AES-GCM, pure CPU) and write the large payload with its
+            # uncommitted "accepted" parent BEFORE taking the global control and
+            # budget locks; idempotent replays above never pay for it. The rows
+            # are invisible to workers until commit and roll back with every
+            # refusal below (only a state change racing the precheck gets here
+            # and is refused); with no reservation yet, the advisory send check
+            # does not count this row.
             row = AIRequest(
                 id=str(uuid4()),
                 owner="user:" + user_id,
@@ -210,6 +223,17 @@ class Queue:
             )
             db.add(row)
             db.flush()
+            db.add(
+                AIPayload(
+                    request_id=row.id,
+                    body=self.vault.seal(payload, row.id + ":payload"),
+                    expires_at=self.now() + self.cfg.payload_ttl_seconds,
+                )
+            )
+            db.flush()
+            price, amount, global_id, user_budget_id, budgets = self._admit(
+                db, kind, user_id, recent, locked=True
+            )
             reservation = AIReservation(
                 request_id=row.id,
                 price_version=price.version,
@@ -219,19 +243,91 @@ class Queue:
                 state="held",
             )
             db.add(reservation)
-            db.add(
-                AIPayload(
-                    request_id=row.id,
-                    body=self.vault.seal(payload, row.id + ":payload"),
-                    expires_at=self.now() + self.cfg.payload_ttl_seconds,
-                )
-            )
             for budget in budgets:
                 budget.reserved_amount += amount
                 self.event(db, reservation, budget.id, "reserve", amount)
             row.state = "queued"
             db.flush()
             return self.view(db, row)
+
+    def _admit(self, db, kind, user_id, recent, *, locked):
+        """Admission checks in the original error order.
+
+        ``locked=True`` is the authoritative gate (control FOR UPDATE, budgets
+        FOR UPDATE in id order). ``locked=False`` is an early-reject precheck
+        with plain reads only: it takes no control/budget locks (so the lock
+        order is unchanged), may refuse, and never admits on its own.
+        """
+        if locked:
+            control = self.control(db, enabled=True)
+        else:
+            control = db.scalar(select(AIControl).where(AIControl.id == "global"))
+            if not control:
+                raise Fault(503, "dispatch_disabled")
+            require_binding(db, control, self.cfg.dispatch_marker_file)
+            if not control.dispatch_enabled:
+                raise Fault(503, "dispatch_disabled")
+        price = db.get(ProviderPrice, control.price_version)
+        real = self.cfg.provider == "deepseek"
+        if real and kind not in real_ai_policy(self.cfg, self.now()).kinds:
+            raise Fault(503, "real_ai_kind_disabled")
+        if real:
+            # Independent send-count cap (advisory here; hard at dispatch).
+            send_limits.require_available(db, kind, user_id)
+        if (
+            not price
+            or price.version != self.price_version()
+            or (
+                (price.provider, price.model, price.currency, price.synthetic)
+                != (
+                    ("deepseek", "deepseek-flash", "CNY", False)
+                    if real
+                    else ("mock", "mock-offline-v1", "XTS", True)
+                )
+            )
+        ):
+            raise Fault(503, "price_unconfigured")
+        if recent >= self.cfg.ai_creates_per_minute:
+            raise Fault(429, "rate_limited")
+        amount = (
+            Decimal(RESERVE_NANOYUAN)
+            if real
+            else (
+                Decimal(price.input_cap) * max(price.input_hit, price.input_miss)
+                + Decimal(2048 if kind == "recognition" else 700) * price.output
+            )
+        )
+        if real:
+            # Continuous mode: reviewed monthly site budget + daily user budget.
+            month, day = budget_policy.periods(self.now())
+            global_id = budget_policy.global_id(month)
+            user_budget_id = budget_policy.ensure_user_account(db, user_id, day)
+        else:
+            global_id, user_budget_id = "global", "user:" + user_id
+        if (
+            self.cfg.mock_auto_allowance
+            and not real
+            and not db.get(BudgetAccount, user_budget_id)
+        ):
+            # The user row is locked above. Existing limits and the global
+            # budget remain authoritative.
+            db.add(synthetic_user_budget(user_id))
+        query = (
+            select(BudgetAccount)
+            .where(BudgetAccount.id.in_([global_id, user_budget_id]))
+            .order_by(BudgetAccount.id)
+        )
+        if locked:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        budgets = list(db.scalars(query))
+        if len(budgets) != 2 or any(b.currency != price.currency for b in budgets):
+            raise Fault(503, "budget_unconfigured")
+        if any(
+            b.limit_amount - b.reserved_amount - b.spent_amount < amount
+            for b in budgets
+        ):
+            raise Fault(429, "budget_exhausted")
+        return price, amount, global_id, user_budget_id, budgets
 
     def event(
         self, db, reservation, budget_id, event, amount, usage=None, attempt=None
@@ -366,9 +462,20 @@ class Queue:
             + Decimal(output) * price.output
         )
 
+    @staticmethod
+    def _has_unexpired_payload(now):
+        return (
+            select(AIPayload.request_id)
+            .where(AIPayload.request_id == AIRequest.id, AIPayload.expires_at > now)
+            .exists()
+        )
+
     def claim(self, worker_id):
+        # SHARE: claim only takes a lease (fence + owner) on a queued row with
+        # SKIP LOCKED; it never enters occupying state. dispatch re-checks the
+        # switch, policy, payload and concurrency caps under FOR UPDATE.
         with Session(self.engine) as db, db.begin():
-            self.control(db, enabled=True)
+            self.control(db, enabled=True, share=True)
             real = self.cfg.provider == "deepseek"
             kinds = real_ai_policy(self.cfg, self.now()).kinds if real else None
             matching_reservations = select(AIReservation.request_id).where(
@@ -395,6 +502,7 @@ class Queue:
                     AIRequest.state == "queued",
                     AIRequest.lease_owner.is_(None),
                     AIRequest.user_id.is_not(None),
+                    self._has_unexpired_payload(self.now()),
                     AIRequest.user_id.not_in(blocked_users),
                     AIRequest.id.in_(matching_reservations),
                     AIRequest.kind.in_(kinds) if real else True,
@@ -450,39 +558,90 @@ class Queue:
             return None
         return row
 
+    def _bound_bytes(self, kind, clear_payload):
+        # A loose synthetic byte bound, NOT a real vision tokenizer.
+        return len(
+            json.dumps(build_request(kind, clear_payload), ensure_ascii=False).encode()
+        )
+
+    def prepare_dispatch(self, request_id, fence=None, worker_id=None):
+        """S6: read + decrypt the sealed payload before the global lock.
+
+        ``ai_payloads`` rows are insert-once per random request id and only ever
+        deleted, and the AES-GCM AAD binds the plaintext to ``request_id``. The
+        locked dispatch still re-checks lease/fence, user, payload presence and
+        expiry, switch, policy and caps; this pre-work grants nothing. Any
+        decrypt failure returns None so dispatch falls back to the original
+        in-lock decrypt (same error at the same point).
+
+        T0 P2-1: the same single lock-free read also skips the decrypt when the
+        switch is off or the lease is no longer ours (stopped production, lost
+        lease), so those cheap refusals do not pay for a large decrypt.
+        """
+        query = (
+            select(AIRequest.kind, AIPayload.body)
+            .join(AIPayload, AIPayload.request_id == AIRequest.id)
+            .where(
+                AIRequest.id == request_id,
+                AIRequest.state == "queued",
+                select(AIControl.dispatch_enabled)
+                .where(AIControl.id == "global")
+                .scalar_subquery()
+                .is_(True),
+            )
+        )
+        if fence is not None:
+            query = query.where(
+                AIRequest.fence == fence, AIRequest.lease_owner == worker_id
+            )
+        with Session(self.engine) as db:
+            found = db.execute(query).first()
+        if not found:
+            return None
+        kind, sealed = found
+        try:
+            clear = self.vault.open(sealed, request_id + ":payload")
+        except Fault:
+            return None
+        size = self._bound_bytes(kind, clear) if self.cfg.provider == "mock" else None
+        return PreparedPayload(kind, clear, size)
+
     def dispatch(self, request_id, fence, worker_id):
+        prepared = self.prepare_dispatch(request_id, fence, worker_id)
         with Session(self.engine) as db, db.begin():
             self.control(db, enabled=True)
             row = self.owned(db, request_id, fence, worker_id, "queued")
             if not row:
                 return None
-            user, payload = db.get(User, row.user_id), db.get(AIPayload, row.id)
+            user = db.get(User, row.user_id)
+            payload_expires = db.scalar(
+                select(AIPayload.expires_at).where(AIPayload.request_id == row.id)
+            )
             if (
                 not user
                 or user.status != "active"
-                or not payload
-                or payload.expires_at <= self.now()
+                or payload_expires is None
+                or payload_expires <= self.now()
             ):
                 self.cancel_row(db, row)
                 return None
-            active = db.scalar(
-                select(func.count())
+            active, own_active = db.execute(
+                select(
+                    func.count(),
+                    func.count().filter(AIRequest.user_id == row.user_id),
+                )
                 .select_from(AIRequest)
                 .where(
                     self.occupying(),
                     AIRequest.reconciled_at.is_(None),
                 )
-            )
-            own_active = db.scalar(
-                select(func.count())
-                .select_from(AIRequest)
-                .where(
-                    self.occupying(),
-                    AIRequest.user_id == row.user_id,
-                    AIRequest.reconciled_at.is_(None),
-                )
-            )
-            clear_payload = self.vault.open(payload.body, row.id + ":payload")
+            ).one()
+            if prepared is not None and prepared.kind == row.kind:
+                clear_payload, request_bytes = prepared.clear, prepared.request_bytes
+            else:
+                payload = db.get(AIPayload, row.id)
+                clear_payload = self.vault.open(payload.body, row.id + ":payload")
+                request_bytes = None
             if (
                 active >= self.cfg.global_concurrency
                 or own_active >= self.cfg.user_concurrency
@@ -503,12 +662,11 @@ class Queue:
                     self.cancel_row(db, row)
                     row.error_code = send_limits.DISPATCH_EXHAUSTED
                     return None
-            # A loose synthetic byte bound, NOT a real vision tokenizer.
             if price.synthetic and (
-                len(
-                    json.dumps(
-                        build_request(row.kind, clear_payload), ensure_ascii=False
-                    ).encode()
+                (
+                    request_bytes
+                    if request_bytes is not None
+                    else self._bound_bytes(row.kind, clear_payload)
                 )
                 > price.input_cap
             ):
@@ -530,7 +688,7 @@ class Queue:
 
     def heartbeat(self, request_id, fence, worker_id):
         with Session(self.engine) as db, db.begin():
-            self.control(db, authorized=True)
+            self.control(db, authorized=True, share=True)
             row = self.owned(db, request_id, fence, worker_id, "dispatching")
             if not row:
                 return False
@@ -683,32 +841,96 @@ class Queue:
             db.flush()
             return self.view(db, row)
 
-    def recover_and_clean(self):
+    def work_flags(self):
+        """Read-only hints. Claim and recovery still enforce their own dispatch gates."""
+        now = self.now()
+        queued = select(AIRequest.id).where(
+            AIRequest.state == "queued",
+            AIRequest.lease_owner.is_(None),
+            AIRequest.user_id.is_not(None),
+            self._has_unexpired_payload(now),
+        )
+        expired_lease = select(AIRequest.id).where(
+            AIRequest.state.in_(("queued", "dispatching")),
+            self._expired_lease(now),
+        )
+        with self.engine.connect() as db:
+            ready, recover = db.execute(
+                select(queued.exists(), expired_lease.exists())
+            ).one()
+            return ready, recover
+
+    @staticmethod
+    def _expired_lease(now):
+        return and_(AIRequest.lease_until != 0, AIRequest.lease_until <= now)
+
+    def _recover_tasks(self, db, now, limit, *, leases_only):
+        queued = AIRequest.state == "queued"
+        eligible = self._expired_lease(now)
+        if not leases_only:
+            eligible = or_(
+                eligible,
+                and_(
+                    queued,
+                    or_(AIPayload.expires_at.is_(None), AIPayload.expires_at <= now),
+                ),
+            )
+        rows = db.execute(
+            select(AIRequest, AIPayload.expires_at)
+            .outerjoin(AIPayload, AIPayload.request_id == AIRequest.id)
+            .where(AIRequest.state.in_(("queued", "dispatching")), eligible)
+            .order_by(case((queued, 1), else_=0), AIRequest.created_at, AIRequest.id)
+            .with_for_update(of=AIRequest, skip_locked=True)
+            .limit(limit)
+        ).all()
+        requeued = False
+        for row, payload_expiry in rows:
+            if row.state == "dispatching":
+                self.cancel_row(db, row, reason="lease_expired_uncertain")
+            elif payload_expiry is None or payload_expiry <= now:
+                self.cancel_row(db, row)
+            else:
+                row.fence += 1
+                row.lease_owner, row.lease_until = None, None
+                requeued = True
+        return len(rows), requeued
+
+    def recover_leases(self, *, limit):
         with Session(self.engine) as db, db.begin():
             self.control(db, authorized=True)
-            rows = list(
-                db.scalars(
-                    select(AIRequest)
-                    .where(AIRequest.state.in_(["queued", "dispatching"]))
-                    .with_for_update(skip_locked=True)
-                )
+            now = self.now()
+            _, requeued = self._recover_tasks(db, now, limit, leases_only=True)
+            # A skipped or over-limit dispatch may still need to record unknown cost.
+            pending_dispatch = select(AIRequest.id).where(
+                AIRequest.state == "dispatching", self._expired_lease(now)
             )
-            for row in rows:
-                payload = db.get(AIPayload, row.id)
-                if (
-                    row.state == "dispatching"
-                    and row.lease_until
-                    and row.lease_until <= self.now()
-                ):
-                    self.cancel_row(db, row, reason="lease_expired_uncertain")
-                elif row.state == "queued":
-                    if not payload or payload.expires_at <= self.now():
-                        self.cancel_row(db, row)
-                    elif row.lease_until and row.lease_until <= self.now():
-                        row.fence += 1
-                        row.lease_owner, row.lease_until = None, None
-            db.execute(delete(AIResult).where(AIResult.expires_at <= self.now()))
-            db.execute(delete(AIPayload).where(AIPayload.expires_at <= self.now()))
+            return requeued, db.scalar(select(pending_dispatch.exists()))
+
+    def recover_and_clean(self, *, limit=None):
+        """Sweep expired work and content. The maintenance CLI may request a full pass."""
+        with Session(self.engine) as db, db.begin():
+            self.control(db, authorized=True)
+            now = self.now()
+            recovered, _ = self._recover_tasks(db, now, limit, leases_only=False)
+            more = limit is not None and recovered == limit
+            for model in (AIResult, AIPayload):
+                expired = model.expires_at <= now
+                if limit is not None:
+                    ids = (
+                        select(model.request_id)
+                        .where(expired)
+                        .order_by(model.expires_at, model.request_id)
+                        .with_for_update(skip_locked=True)
+                        .limit(limit)
+                    )
+                    expired = model.request_id.in_(ids)
+                result = db.execute(
+                    delete(model)
+                    .where(expired)
+                    .execution_options(synchronize_session=False)
+                )
+                more = more or (limit is not None and result.rowcount == limit)
+            return more
 
     def authorize_empty(self):
         """Bootstrap an unbound database with no potentially dispatchable work."""

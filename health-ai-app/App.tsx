@@ -13,7 +13,7 @@ import { isPhotoTempPrototypeEnabled } from './src/features/photoTemp/photoTempG
 import { isNativeTestBuild } from './src/infrastructure/deepseek/transportGate.ts';
 import { StatusBar } from 'expo-status-bar';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, View, useWindowDimensions } from 'react-native';
+import { BackHandler, View } from 'react-native';
 import { StartupFallback } from './src/app/StartupFallback.tsx';
 import { useAppLifecycle } from './src/app/useAppLifecycle.ts';
 import { useJobQueue } from './src/app/useJobQueue.ts';
@@ -62,13 +62,12 @@ export default function App() {
 }
 
 function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void; registerBack: (handler: (() => boolean) | null) => void }) {
-  const { fontScale } = useWindowDimensions();
   const accountNavigation = useAccountEntry();
   const navigation = useNavigation();
   const { nav, route, navRef, registry, dispatch, push } = navigation;
 
   const session = useLocalSnapshot();
-  const { data, home, refresh, lifetime } = session;
+  const { data, home, refresh, refreshJobStatus, recoverHomeSnapshot, lifetime } = session;
   const { homeRecordDates, dateFloorSources, keyState } = data;
   const { select: selectSnapshotDate } = home;
   const { deps, ready, initError, retryInit } = useAppBoot({ dispatch, refresh, newlyRegistered: accountNavigation?.newlyRegistered });
@@ -98,7 +97,7 @@ function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void
   const detail = useMealDetail(deps, route.name === 'meal' ? route.mealId : null, route.name === 'meal' ? route.appendJobId : undefined);
   const { bumpDetailEpoch } = detail;
   const queue = useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDetailEpoch });
-  const { runQueue, running } = queue;
+  const { runQueue, running, setRecordNotificationsActive } = queue;
 
   // 拦截器 → 上一页 → 根页时交给系统退出
   useEffect(() => {
@@ -110,9 +109,10 @@ function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void
     return () => registerBack(null);
   }, [registry, dispatch, navRef, registerBack]);
 
-  const { online } = useAppLifecycle({ deps, navRef, refresh, refreshRecordsAll, runQueue, running, bumpDetailEpoch });
+  const { online } = useAppLifecycle({ deps, navRef, refresh, refreshJobStatus, recoverHomeSnapshot, refreshRecordsAll, runQueue, running,
+    bumpDetailEpoch, setRecordNotificationsActive });
 
-  useEffect(() => { if (deps && route.name === 'home') void refresh(deps); }, [deps, fontScale, refresh, route.name]);
+  useEffect(() => { if (deps && route.name === 'home') void refresh(deps); }, [deps, refresh, route.name]);
 
   const photo = usePhotoCapture({
     deps, nav, navRef, dispatch, push, refresh, refreshRecordsAfterMealChange, bumpDetailEpoch,

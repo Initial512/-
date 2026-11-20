@@ -4,6 +4,7 @@ import json
 import logging
 import signal
 import threading
+import time
 from pathlib import Path
 from uuid import uuid4
 from sqlalchemy import create_engine
@@ -15,6 +16,10 @@ from app.gateway_provider import FakeProvider, ProviderFailure, build_request
 from app.real_vision_provider import RealVisionProvider
 
 logger = logging.getLogger("qingshi.worker")
+
+POLL_INTERVAL_SECONDS = 0.5
+CLEANUP_INTERVAL_SECONDS = 30
+MAINTENANCE_BATCH_SIZE = 100
 
 
 class Worker:
@@ -71,6 +76,39 @@ class Worker:
             thread.join(timeout=2)
 
 
+def run_worker(worker, stopped, *, monotonic=time.monotonic):
+    next_cleanup = monotonic()
+    while not stopped.is_set():
+        try:
+            ready, expired_leases = worker.queue.work_flags()
+            if expired_leases:
+                requeued, blocked = worker.queue.recover_leases(
+                    limit=MAINTENANCE_BATCH_SIZE
+                )
+                ready = (ready or requeued) and not blocked
+            if ready and not stopped.is_set():
+                worker.run_one()
+        except Fault:
+            pass  # Missing config/emergency switch fails closed, polling resumes.
+        except SQLAlchemyError:
+            logger.warning("worker_database_unavailable")
+        except Exception:
+            logger.warning("worker_iteration_failed")
+        now = monotonic()
+        if now >= next_cleanup and not stopped.is_set():
+            next_cleanup = now + CLEANUP_INTERVAL_SECONDS
+            try:
+                if worker.queue.recover_and_clean(limit=MAINTENANCE_BATCH_SIZE):
+                    next_cleanup = now  # Drain a full batch on the next tick.
+            except Fault:
+                pass
+            except SQLAlchemyError:
+                logger.warning("worker_cleanup_database_unavailable")
+            except Exception:
+                logger.warning("worker_cleanup_failed")
+        stopped.wait(POLL_INTERVAL_SECONDS)
+
+
 def main():
     cfg = Settings()
     if cfg.auth_mode != "account" or not cfg.database_url.startswith("postgresql"):
@@ -98,17 +136,7 @@ def main():
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stopped.set())
     try:
-        while not stopped.is_set():
-            try:
-                worker.queue.recover_and_clean()
-                worker.run_one()
-            except Fault:
-                pass  # Missing config/emergency switch fails closed, polling resumes.
-            except SQLAlchemyError:
-                logger.warning("worker_database_unavailable")
-            except Exception:
-                logger.warning("worker_iteration_failed")
-            stopped.wait(0.5)
+        run_worker(worker, stopped)
     finally:
         engine.dispose()
 

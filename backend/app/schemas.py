@@ -11,23 +11,40 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
 
+MAX_PHOTO_BASE64 = 6 * 1024 * 1024
+
+
+def decode_jpeg(data):
+    """Strict base64 -> bytes of one JPEG, longest side <= 1280, PIL-verified.
+
+    Shared by the API boundary (Photo) and the provider re-check, so both apply
+    the identical format/size/integrity rules while each decodes only once.
+    Raises ValueError on any defect.
+    """
+    try:
+        if not isinstance(data, str) or len(data) > MAX_PHOTO_BASE64:
+            raise ValueError()
+        raw = base64.b64decode(data, validate=True)
+        with Image.open(io.BytesIO(raw)) as image:
+            if image.format != "JPEG" or max(image.size) > 1280:
+                raise ValueError()
+            image.verify()
+    except Exception:
+        raise ValueError("invalid JPEG or hash") from None
+    return raw
+
+
 class Photo(Strict):
     mime: Literal["image/jpeg"]
-    base64: str = Field(max_length=6 * 1024 * 1024)
+    base64: str = Field(max_length=MAX_PHOTO_BASE64)
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
 
     @model_validator(mode="after")
     def validate_image(self):
-        try:
-            raw = base64.b64decode(self.base64, validate=True)
-            if hashlib.sha256(raw).hexdigest() != self.sha256:
-                raise ValueError()
-            with Image.open(io.BytesIO(raw)) as image:
-                if image.format != "JPEG" or max(image.size) > 1280:
-                    raise ValueError()
-                image.verify()
-        except Exception:
-            raise ValueError("invalid JPEG or hash") from None
+        raw = decode_jpeg(self.base64)
+        # The client-supplied digest is verified here, never trusted.
+        if hashlib.sha256(raw).hexdigest() != self.sha256:
+            raise ValueError("invalid JPEG or hash")
         return self
 
 

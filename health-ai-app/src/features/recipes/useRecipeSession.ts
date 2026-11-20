@@ -3,7 +3,7 @@
  * 放在 App 根部，进入食谱详情再返回时页面会重建，但这里的状态还在。
  * 对话只在内存里：主动关闭面板即清除，不写入数据库。
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RecipeAskResult } from '../../application/recipeAssistant.ts';
 import type { RecipeCategory } from '../../domain/recipes/catalog.ts';
 import type { RecipeExchange, RecipePick } from '../../domain/recipes/recommendation.ts';
@@ -28,6 +28,14 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
   const exchanges = useRef<RecipeExchange[]>([]);
   // run 每次发送或关闭都递增：关闭面板后才回来的结果对不上号，直接丢弃。
   const state = useRef<{ run: number; abort: AbortController | null; key: number }>({ run: 0, abort: null, key: 0 });
+  useEffect(() => {
+    const session = state.current;
+    return () => {
+      session.run += 1;
+      session.abort?.abort();
+      session.abort = null;
+    };
+  }, []);
 
   const append = useCallback((message: NewMessage) => {
     const key = ++state.current.key;

@@ -8,19 +8,23 @@ import { currentRoute, type NavState } from './navigation/stack.ts';
 import { createQueueTriggers } from './queueTriggers.ts';
 import type { useLocalSnapshot } from './useLocalSnapshot.ts';
 
-export function useAppLifecycle({ deps, navRef, refresh, refreshRecordsAll, runQueue, running, bumpDetailEpoch }: {
+export function useAppLifecycle({ deps, navRef, refresh, refreshJobStatus, recoverHomeSnapshot, refreshRecordsAll, runQueue, running, bumpDetailEpoch, setRecordNotificationsActive }: {
   deps: AppDeps | null;
   navRef: RefObject<NavState>;
   refresh: ReturnType<typeof useLocalSnapshot>['refresh'];
+  refreshJobStatus: ReturnType<typeof useLocalSnapshot>['refreshJobStatus'];
+  recoverHomeSnapshot: ReturnType<typeof useLocalSnapshot>['recoverHomeSnapshot'];
   refreshRecordsAll: () => Promise<void>;
   runQueue: (deps: AppDeps, trigger: string) => Promise<void>;
   running: boolean;
   bumpDetailEpoch: () => void;
+  setRecordNotificationsActive: (active: boolean) => void;
 }) {
   const [online, setOnline] = useState<boolean | null>(null);
   // 跨过 04:00 统计日边界时自增，用来让 today 重新推导（记录页据此刷新）。
   const [, pulseDay] = useState(0);
-  const statsDayRef = useRef<string | null>(null);
+  const dayRef = useRef<{ statistics: string; calendar: string } | null>(null);
+  const foregroundVersion = useRef(0);
   // 每次挂载只跑一次「启动触发」。放在 ref 而不是模块级变量：数据清除后 AppContent
   // 会以新的 key 重新挂载，那时应该像一次新的启动，而不是沿用上一个实例的标记。
   const coldStartScheduled = useRef(false);
@@ -33,13 +37,16 @@ export function useAppLifecycle({ deps, navRef, refresh, refreshRecordsAll, runQ
     let lastAppState = AppState.currentState ?? 'unknown';
     let eligibilityVersion = 0;
     const triggers = createQueueTriggers((trigger) => runQueue(deps, trigger), lastAppState);
+    setRecordNotificationsActive(lastAppState === 'active' || lastAppState === 'unknown');
     if (!coldStartScheduled.current) { coldStartScheduled.current = true; void triggers.start(); }
     const appSub = AppState.addEventListener('change', (state) => {
       if (!active) return;
       if (state !== lastAppState) {
         lastAppState = state;
         eligibilityVersion += 1;
+        foregroundVersion.current += 1;
       }
+      setRecordNotificationsActive(state === 'active');
       if (state === 'active') {
         // 只刷新当前可见页要用的数据。记录页由 RecordsDataController 自己读，若这里再 refresh()
         // 会把同一天的 dashboard 算两遍（首页快照 + 记录页数据），listRecordDates 也会重复。
@@ -77,37 +84,46 @@ export function useAppLifecycle({ deps, navRef, refresh, refreshRecordsAll, runQ
       }).catch(() => undefined);
     }, 30_000);
     return () => { active = false; clearInterval(dueTimer); appSub.remove(); netSub.remove(); };
-  }, [deps, queries, runQueue, refresh, refreshRecordsAll, navRef, bumpDetailEpoch]);
+  }, [deps, queries, runQueue, refresh, refreshRecordsAll, navRef, bumpDetailEpoch, setRecordNotificationsActive]);
 
-  // 心跳只服务当前可见页：首页需要整份快照；记录页与详情页分别由 RecordsDataController 和
-  // detailEpoch 驱动。空闲停在其它页面时，心跳不读快照、不读 SecureStore。
+  // 只有首页需要心跳。识别期间由任务指纹驱动状态切片，记录页和详情页由队列通知刷新。
   useEffect(() => {
     if (!deps || !queries) return;
     // 统计日（04:00 日界）与自然日（0 点）任一变化都要重渲染：前者换「今天」，后者切换首页凌晨提示。
-    const dayKey = () => `${computeStatisticsDate(deps.now(), deps.tzOffsetMin())}|${computeStatisticsDate(deps.now(), deps.tzOffsetMin(), 0)}`;
-    statsDayRef.current ??= dayKey();
+    const readDays = () => {
+      const now = deps.now();
+      const offset = deps.tzOffsetMin();
+      return { statistics: computeStatisticsDate(now, offset), calendar: computeStatisticsDate(now, offset, 0) };
+    };
+    dayRef.current ??= readDays();
     let active = true;
     let lastSignature: string | null = null;
+    let checking = false;
     const timer = setInterval(() => {
       if (!active || AppState.currentState !== 'active') return;
-      const currentDay = dayKey();
-      if (statsDayRef.current !== currentDay) {
+      const days = readDays();
+      const statisticsDayChanged = dayRef.current?.statistics !== days.statistics;
+      if (statisticsDayChanged || dayRef.current?.calendar !== days.calendar) {
         // 跨过 04:00 统计日边界：重算 today，记录页据此自动刷新。
-        statsDayRef.current = currentDay;
+        dayRef.current = days;
         pulseDay((n) => n + 1);
       }
       if (currentRoute(navRef.current).name !== 'home') return;
-      if (!running) { void refresh(deps, false, false); return; }
-      // 识别中每 2 秒只查一条在途任务指纹；没变就不读快照，也不触发首页重渲染。
-      void queries.inFlightJobSignature().then((sig) => {
-        if (!active || AppState.currentState !== 'active' || currentRoute(navRef.current).name !== 'home') return;
+      if (!running || statisticsDayChanged) { void refresh(deps, false, false); return; }
+      if (checking) return;
+      if (recoverHomeSnapshot(deps)) return;
+      checking = true;
+      const startedIn = foregroundVersion.current;
+      const isCurrent = () => active && startedIn === foregroundVersion.current
+        && AppState.currentState === 'active' && currentRoute(navRef.current).name === 'home';
+      void queries.inFlightJobSignature().then(async (sig) => {
+        if (!isCurrent()) return;
         if (sig === lastSignature) return;
-        lastSignature = sig;
-        return refresh(deps, false, false);
-      }).catch(() => undefined);
+        if (await refreshJobStatus(deps, isCurrent)) lastSignature = sig;
+      }).catch(() => undefined).finally(() => { checking = false; });
     }, running ? 2_000 : 30_000);
     return () => { active = false; clearInterval(timer); };
-  }, [deps, queries, refresh, running, navRef]);
+  }, [deps, queries, refresh, refreshJobStatus, recoverHomeSnapshot, running, navRef]);
 
   return { online };
 }

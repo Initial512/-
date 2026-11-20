@@ -21,6 +21,7 @@ import { withKeyGate } from './keyGate.ts';
 import { isDefinitiveRejection } from './keySetup.ts';
 import { AccountError } from './accounts/api.ts';
 import { classifyGatewayRejection } from './accounts/visionGateway.ts';
+import { createPollBackoff, waitForPoll } from './gatewayPolling.ts';
 
 /** v2：面板内不再常驻发送说明，发送内容与费用只在隐私页说明。 */
 export const RECIPE_NOTICE_VERSION = 'recipe-send-v2';
@@ -61,14 +62,16 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
         // A lost POST reply may already have queued work. Recover solely by polling its id.
         if (error instanceof AccountError && error.status === 0) {
           mayBeQueued = true;
+          if (signal?.aborted) throw error;
           return gateway.lookup(id);
         }
         throw error;
       });
       const deadline = Date.now() + RECIPE_TIMEOUT_MS;
+      const nextDelay = createPollBackoff([500, 750, 1_000, 1_500, 2_000]);
       while (['accepted', 'queued', 'dispatching'].includes(state.state) && Date.now() < deadline
         && !signal?.aborted && gateway.identity() === identity) {
-        await new Promise(resolve => setTimeout(resolve, 500));
+        await waitForPoll(Math.min(nextDelay(state.state), deadline - Date.now()), signal);
         if (signal?.aborted || gateway.identity() !== identity) break;
         state = await gateway.lookup(id);
       }

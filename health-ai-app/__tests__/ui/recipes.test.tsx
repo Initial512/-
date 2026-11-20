@@ -1,5 +1,5 @@
 import { expect, jest, test } from '@jest/globals';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import { useState } from 'react';
 import { Pressable } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -32,6 +32,24 @@ function Harness({ ask, hasKey = true }: { ask: RecipeAsk; hasKey?: boolean }) {
   </SafeAreaProvider>;
 }
 const answer = (reply: string): RecipeAskResult => ({ kind: 'ok', answer: { reply, picks: [{ id: egg.id, reason: '只需要鸡蛋和牛奶' }] } });
+
+test('卸载食谱会话时取消在途请求并忽略迟到的结果', async () => {
+  let finish!: (value: RecipeAskResult) => void;
+  const ask = jest.fn<RecipeAsk>().mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const onKeyStateChanged = jest.fn();
+  const view = await renderHook(() => useRecipeSession(ask, onKeyStateChanged));
+  let request!: Promise<void>;
+  await act(() => { request = view.result.current.send('晚餐'); });
+  const signal = ask.mock.calls[0]![2];
+  expect(signal.aborted).toBe(false);
+  await view.unmount();
+  expect(signal.aborted).toBe(true);
+  await act(async () => {
+    finish({ kind: 'failed', errorClass: 'auth', delivery: 'sent', keyPaused: true });
+    await request;
+  });
+  expect(onKeyStateChanged).not.toHaveBeenCalled();
+});
 
 test('离线浏览：搜索、类别筛选、空结果，点卡片进入完整教程再返回时条件还在', async () => {
   await render(<Harness ask={jest.fn<RecipeAsk>()} />);

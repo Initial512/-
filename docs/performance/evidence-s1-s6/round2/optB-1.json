@@ -1,0 +1,859 @@
+{
+ "label": "optB-1",
+ "images": {
+  "350KB": 293725,
+  "1MB": 781009,
+  "near_max": 3645284
+ },
+ "cpu_probe_ms": {
+  "350KB": {
+   "ingress_pydantic_validate": 1.1187519994564354,
+   "model_dump": 0.0010969997674692422,
+   "digest_json_sha256": 0.8161900004779454,
+   "vault_seal": 2.9700369996135123,
+   "vault_open": 1.1802869994426146,
+   "build_request": 0.008704999345354736,
+   "synthetic_bound_json": 2.515602000130457,
+   "prepare_body": 0.6083139996917453,
+   "encode_body": 2.5318389998574276,
+   "raw_bytes": 293725,
+   "base64_chars": 391636,
+   "sealed_chars": 522592
+  },
+  "1MB": {
+   "ingress_pydantic_validate": 3.08527699962724,
+   "model_dump": 0.0011039992386940867,
+   "digest_json_sha256": 2.2584730013477383,
+   "vault_seal": 8.055513999352115,
+   "vault_open": 3.118123999229283,
+   "build_request": 0.04455799899005797,
+   "synthetic_bound_json": 6.768261000615894,
+   "prepare_body": 1.5062509992276318,
+   "encode_body": 6.821099999797298,
+   "raw_bytes": 781009,
+   "base64_chars": 1041348,
+   "sealed_chars": 1388876
+  },
+  "near_max": {
+   "ingress_pydantic_validate": 16.563997998673585,
+   "model_dump": 0.0010709991329349577,
+   "digest_json_sha256": 12.590623999130912,
+   "vault_seal": 42.80117700000119,
+   "vault_open": 14.86441700035357,
+   "build_request": 0.3017779999936465,
+   "synthetic_bound_json": 33.694321999064414,
+   "prepare_body": 6.768223000108264,
+   "encode_body": 33.69722699972044,
+   "raw_bytes": 3645284,
+   "base64_chars": 4860380,
+   "sealed_chars": 6480916
+  }
+ },
+ "throughput": {
+  "mixed_20u_1w": {
+   "tasks": 80,
+   "submit_wall_s": 1.4219923550008389,
+   "submit_per_s": 56.25909289783264,
+   "end_to_end_wall_s": 3.9979684580011963,
+   "completed_per_s": 20.010162871569126
+  },
+  "mixed_20u_2w": {
+   "tasks": 80,
+   "submit_wall_s": 1.537950930000079,
+   "submit_per_s": 52.017264295939455,
+   "end_to_end_wall_s": 4.16088788199886,
+   "completed_per_s": 19.226665622522994
+  }
+ },
+ "memory_near_max": {
+  "enqueue_peak_mib": 23.192145347595215,
+  "worker_run_one_peak_mib": 34.059298515319824
+ },
+ "refused": {
+  "accepted_1MB": {
+   "wal_bytes_per_req": 1514649.6
+  },
+  "refused_rate_1MB": {
+   "wal_bytes_per_req": 3874.4
+  },
+  "accepted_near_max": {
+   "wal_bytes_per_req": 7031990.4
+  },
+  "refused_rate_near_max": {
+   "wal_bytes_per_req": 6280.8
+  },
+  "refused_stopped_1MB": {
+   "wal_bytes_per_req": 936.0
+  },
+  "refused_stopped_near_max": {
+   "wal_bytes_per_req": 5573.6
+  }
+ },
+ "ops": {
+  "accepted_1MB": {
+   "enqueue": {
+    "n": 10,
+    "p50_ms": 53.86851799994474,
+    "p95_ms": 57.35959119992913,
+    "sql_p50": 18.0,
+    "sql_max": 18,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.5452914992929436,
+    "lock_wait_p95_ms": 0.9723231001771635,
+    "lock_wait_sum_ms": 5.916284997510957,
+    "lock_hold_p50_ms": 7.24287649973121,
+    "lock_hold_p95_ms": 9.110280749246156
+   }
+  },
+  "accepted_near_max": {
+   "enqueue": {
+    "n": 10,
+    "p50_ms": 216.2960400000884,
+    "p95_ms": 228.84838794952884,
+    "sql_p50": 18.0,
+    "sql_max": 18,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.875477000590763,
+    "lock_wait_p95_ms": 1.7979551496864588,
+    "lock_wait_sum_ms": 10.476679000930744,
+    "lock_hold_p50_ms": 10.949606000394851,
+    "lock_hold_p95_ms": 16.16351635029787
+   }
+  },
+  "dup_op_1MB": {
+   "check_dispatch": {
+    "n": 2,
+    "p50_ms": 2.6713130000644014,
+    "p95_ms": 3.2566982000389544,
+    "sql_p50": 2.5,
+    "sql_max": 3,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 0.6512524996651337,
+    "lock_wait_p95_ms": 0.7136778498534113,
+    "lock_wait_sum_ms": 1.3025049993302673,
+    "lock_hold_p50_ms": 1.702323001154582,
+    "lock_hold_p95_ms": 2.171061901572102
+   },
+   "claim": {
+    "n": 1,
+    "p50_ms": 18.0723739995301,
+    "p95_ms": 18.0723739995301,
+    "sql_p50": 5.0,
+    "sql_max": 5,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 0.838588999613421,
+    "lock_wait_p95_ms": 0.838588999613421,
+    "lock_wait_sum_ms": 0.838588999613421,
+    "lock_hold_p50_ms": 16.99393200033228,
+    "lock_hold_p95_ms": 16.99393200033228
+   },
+   "dispatch": {
+    "n": 1,
+    "p50_ms": 29.699185000936268,
+    "p95_ms": 29.699185000936268,
+    "sql_p50": 11.0,
+    "sql_max": 11,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.8508360006089788,
+    "lock_wait_p95_ms": 0.8508360006089788,
+    "lock_wait_sum_ms": 0.8508360006089788,
+    "lock_hold_p50_ms": 7.452470999851357,
+    "lock_hold_p95_ms": 7.452470999851357
+   },
+   "enqueue": {
+    "n": 21,
+    "p50_ms": 91.98040899900661,
+    "p95_ms": 124.48633500025608,
+    "sql_p50": 3.0,
+    "sql_max": 18,
+    "control_locks_per_call": 0.0,
+    "lock_mode": [
+     "-",
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.0,
+    "lock_wait_p95_ms": 0.0,
+    "lock_wait_sum_ms": 1.1171129990543704,
+    "lock_hold_p50_ms": 0.0,
+    "lock_hold_p95_ms": 0.0
+   },
+   "finish": {
+    "n": 1,
+    "p50_ms": 15.779663001012523,
+    "p95_ms": 15.779663001012523,
+    "sql_p50": 19.0,
+    "sql_max": 19,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.5261930000415305,
+    "lock_wait_p95_ms": 0.5261930000415305,
+    "lock_wait_sum_ms": 0.5261930000415305,
+    "lock_hold_p50_ms": 14.982389000579133,
+    "lock_hold_p95_ms": 14.982389000579133
+   }
+  },
+  "heartbeat": {
+   "claim": {
+    "n": 1,
+    "p50_ms": 6.725801998982206,
+    "p95_ms": 6.725801998982206,
+    "sql_p50": 5.0,
+    "sql_max": 5,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 0.6027130002621561,
+    "lock_wait_p95_ms": 0.6027130002621561,
+    "lock_wait_sum_ms": 0.6027130002621561,
+    "lock_hold_p50_ms": 5.782784999610158,
+    "lock_hold_p95_ms": 5.782784999610158
+   },
+   "dispatch": {
+    "n": 1,
+    "p50_ms": 18.843910000214237,
+    "p95_ms": 18.843910000214237,
+    "sql_p50": 11.0,
+    "sql_max": 11,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.9166669988189824,
+    "lock_wait_p95_ms": 0.9166669988189824,
+    "lock_wait_sum_ms": 0.9166669988189824,
+    "lock_hold_p50_ms": 8.262425000793883,
+    "lock_hold_p95_ms": 8.262425000793883
+   },
+   "enqueue": {
+    "n": 1,
+    "p50_ms": 32.234474001597846,
+    "p95_ms": 32.234474001597846,
+    "sql_p50": 18.0,
+    "sql_max": 18,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.47488099880865775,
+    "lock_wait_p95_ms": 0.47488099880865775,
+    "lock_wait_sum_ms": 0.47488099880865775,
+    "lock_hold_p50_ms": 6.707063001158531,
+    "lock_hold_p95_ms": 6.707063001158531
+   },
+   "finish": {
+    "n": 1,
+    "p50_ms": 11.854558000777615,
+    "p95_ms": 11.854558000777615,
+    "sql_p50": 19.0,
+    "sql_max": 19,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.4710709999926621,
+    "lock_wait_p95_ms": 0.4710709999926621,
+    "lock_wait_sum_ms": 0.4710709999926621,
+    "lock_hold_p50_ms": 11.122280000563478,
+    "lock_hold_p95_ms": 11.122280000563478
+   },
+   "heartbeat": {
+    "n": 30,
+    "p50_ms": 2.9112279999026214,
+    "p95_ms": 3.545785850383253,
+    "sql_p50": 3.0,
+    "sql_max": 3,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 0.5290779999995721,
+    "lock_wait_p95_ms": 0.8300150998366007,
+    "lock_wait_sum_ms": 16.440458997749374,
+    "lock_hold_p50_ms": 2.08331000067119,
+    "lock_hold_p95_ms": 2.6132597005016573
+   }
+  },
+  "memory": {
+   "check_dispatch": {
+    "n": 2,
+    "p50_ms": 3.396238499590254,
+    "p95_ms": 4.407631949015922,
+    "sql_p50": 2.5,
+    "sql_max": 3,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 0.6478235000031418,
+    "lock_wait_p95_ms": 0.7651866503692872,
+    "lock_wait_sum_ms": 1.2956470000062836,
+    "lock_hold_p50_ms": 2.1510374999706983,
+    "lock_hold_p95_ms": 3.0354472494764195
+   },
+   "claim": {
+    "n": 1,
+    "p50_ms": 34.090802999344305,
+    "p95_ms": 34.090802999344305,
+    "sql_p50": 5.0,
+    "sql_max": 5,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 24.88843700120924,
+    "lock_wait_p95_ms": 24.88843700120924,
+    "lock_wait_sum_ms": 24.88843700120924,
+    "lock_hold_p50_ms": 8.709481999176205,
+    "lock_hold_p95_ms": 8.709481999176205
+   },
+   "dispatch": {
+    "n": 1,
+    "p50_ms": 97.50773199994,
+    "p95_ms": 97.50773199994,
+    "sql_p50": 11.0,
+    "sql_max": 11,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 1.1367200004315237,
+    "lock_wait_p95_ms": 1.1367200004315237,
+    "lock_wait_sum_ms": 1.1367200004315237,
+    "lock_hold_p50_ms": 11.156021000715555,
+    "lock_hold_p95_ms": 11.156021000715555
+   },
+   "enqueue": {
+    "n": 1,
+    "p50_ms": 227.48433299966564,
+    "p95_ms": 227.48433299966564,
+    "sql_p50": 18.0,
+    "sql_max": 18,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 1.3555189998442074,
+    "lock_wait_p95_ms": 1.3555189998442074,
+    "lock_wait_sum_ms": 1.3555189998442074,
+    "lock_hold_p50_ms": 20.91954400020768,
+    "lock_hold_p95_ms": 20.91954400020768
+   },
+   "finish": {
+    "n": 1,
+    "p50_ms": 21.041223999418435,
+    "p95_ms": 21.041223999418435,
+    "sql_p50": 19.0,
+    "sql_max": 19,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.7260149996000109,
+    "lock_wait_p95_ms": 0.7260149996000109,
+    "lock_wait_sum_ms": 0.7260149996000109,
+    "lock_hold_p50_ms": 19.789996000326937,
+    "lock_hold_p95_ms": 19.789996000326937
+   }
+  },
+  "mixed_20u_1w": {
+   "check_dispatch": {
+    "n": 162,
+    "p50_ms": 1.8334204996790504,
+    "p95_ms": 2.863307898678613,
+    "sql_p50": 2.0,
+    "sql_max": 3,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 0.4652540001188754,
+    "lock_wait_p95_ms": 0.9713792991533409,
+    "lock_wait_sum_ms": 683.4786319777777,
+    "lock_hold_p50_ms": 1.10228850007843,
+    "lock_hold_p95_ms": 1.8321360488698701
+   },
+   "claim": {
+    "n": 82,
+    "p50_ms": 4.517916499935382,
+    "p95_ms": 7.204673299020215,
+    "sql_p50": 5.0,
+    "sql_max": 5,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 0.37823749971721554,
+    "lock_wait_p95_ms": 0.9278162505324876,
+    "lock_wait_sum_ms": 305.73439200088615,
+    "lock_hold_p50_ms": 3.862608000417822,
+    "lock_hold_p95_ms": 5.978584699187195
+   },
+   "dispatch": {
+    "n": 80,
+    "p50_ms": 14.994226499766228,
+    "p95_ms": 24.739488500836156,
+    "sql_p50": 11.0,
+    "sql_max": 11,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.4621855005098041,
+    "lock_wait_p95_ms": 1.0262969498398888,
+    "lock_wait_sum_ms": 242.13757300094585,
+    "lock_hold_p50_ms": 4.808092499843042,
+    "lock_hold_p95_ms": 7.080357799532067
+   },
+   "enqueue": {
+    "n": 80,
+    "p50_ms": 335.4760729998816,
+    "p95_ms": 529.2569836509756,
+    "sql_p50": 18.0,
+    "sql_max": 18,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 199.59688300059497,
+    "lock_wait_p95_ms": 405.4061478495896,
+    "lock_wait_sum_ms": 18198.04352700521,
+    "lock_hold_p50_ms": 8.774557499236835,
+    "lock_hold_p95_ms": 23.76268069920115
+   },
+   "finish": {
+    "n": 80,
+    "p50_ms": 8.547235500373063,
+    "p95_ms": 11.98579989886639,
+    "sql_p50": 19.0,
+    "sql_max": 19,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.47625699971831637,
+    "lock_wait_p95_ms": 0.8665575997838457,
+    "lock_wait_sum_ms": 197.84515100582212,
+    "lock_hold_p50_ms": 7.815543001015612,
+    "lock_hold_p95_ms": 10.757888199441366
+   }
+  },
+  "mixed_20u_2w": {
+   "check_dispatch": {
+    "n": 167,
+    "p50_ms": 7.407191998936469,
+    "p95_ms": 15.106851600467053,
+    "sql_p50": 2.0,
+    "sql_max": 3,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 4.9362539994035615,
+    "lock_wait_p95_ms": 12.692947201139756,
+    "lock_wait_sum_ms": 1971.3207079985295,
+    "lock_hold_p50_ms": 1.9265099999756785,
+    "lock_hold_p95_ms": 3.496069100765453
+   },
+   "claim": {
+    "n": 87,
+    "p50_ms": 7.730979999905685,
+    "p95_ms": 59.281138599726596,
+    "sql_p50": 5.0,
+    "sql_max": 5,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 0.8686969995324034,
+    "lock_wait_p95_ms": 5.330123600106172,
+    "lock_wait_sum_ms": 876.5736820150778,
+    "lock_hold_p50_ms": 6.423195998650044,
+    "lock_hold_p95_ms": 11.05264679918037
+   },
+   "dispatch": {
+    "n": 81,
+    "p50_ms": 24.962808000054793,
+    "p95_ms": 56.5228939994995,
+    "sql_p50": 11.0,
+    "sql_max": 11,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 3.128226000626455,
+    "lock_wait_p95_ms": 11.36861799932376,
+    "lock_wait_sum_ms": 682.1829019972938,
+    "lock_hold_p50_ms": 6.394092999471468,
+    "lock_hold_p95_ms": 19.25946799929079
+   },
+   "enqueue": {
+    "n": 80,
+    "p50_ms": 359.47720800049865,
+    "p95_ms": 585.9416872004658,
+    "sql_p50": 18.0,
+    "sql_max": 18,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 217.71917149908404,
+    "lock_wait_p95_ms": 427.83497014943345,
+    "lock_wait_sum_ms": 19643.320970993955,
+    "lock_hold_p50_ms": 8.489107000059448,
+    "lock_hold_p95_ms": 28.04625015014607
+   },
+   "finish": {
+    "n": 80,
+    "p50_ms": 16.474649500196392,
+    "p95_ms": 29.830385399964133,
+    "sql_p50": 19.0,
+    "sql_max": 19,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 5.1106099990647635,
+    "lock_wait_p95_ms": 13.052708749091819,
+    "lock_wait_sum_ms": 674.3994279986509,
+    "lock_hold_p50_ms": 9.287346500968852,
+    "lock_hold_p95_ms": 13.68031659949338
+   }
+  },
+  "refused_rate_1MB": {
+   "enqueue": {
+    "n": 10,
+    "p50_ms": 5.896756999391073,
+    "p95_ms": 6.4674283497879514,
+    "sql_p50": 6.0,
+    "sql_max": 6,
+    "control_locks_per_call": 0.0,
+    "lock_mode": [
+     "-"
+    ],
+    "lock_wait_p50_ms": 0.0,
+    "lock_wait_p95_ms": 0.0,
+    "lock_wait_sum_ms": 0.0,
+    "lock_hold_p50_ms": 0.0,
+    "lock_hold_p95_ms": 0.0
+   }
+  },
+  "refused_rate_near_max": {
+   "enqueue": {
+    "n": 10,
+    "p50_ms": 14.506237000205147,
+    "p95_ms": 14.836400399417471,
+    "sql_p50": 6.0,
+    "sql_max": 6,
+    "control_locks_per_call": 0.0,
+    "lock_mode": [
+     "-"
+    ],
+    "lock_wait_p50_ms": 0.0,
+    "lock_wait_p95_ms": 0.0,
+    "lock_wait_sum_ms": 0.0,
+    "lock_hold_p50_ms": 0.0,
+    "lock_hold_p95_ms": 0.0
+   }
+  },
+  "refused_stopped_1MB": {
+   "enqueue": {
+    "n": 10,
+    "p50_ms": 5.2581205009119,
+    "p95_ms": 6.151944499742966,
+    "sql_p50": 5.0,
+    "sql_max": 5,
+    "control_locks_per_call": 0.0,
+    "lock_mode": [
+     "-"
+    ],
+    "lock_wait_p50_ms": 0.0,
+    "lock_wait_p95_ms": 0.0,
+    "lock_wait_sum_ms": 0.0,
+    "lock_hold_p50_ms": 0.0,
+    "lock_hold_p95_ms": 0.0
+   }
+  },
+  "refused_stopped_near_max": {
+   "enqueue": {
+    "n": 10,
+    "p50_ms": 14.221999999790569,
+    "p95_ms": 15.374711250115068,
+    "sql_p50": 5.0,
+    "sql_max": 5,
+    "control_locks_per_call": 0.0,
+    "lock_mode": [
+     "-"
+    ],
+    "lock_wait_p50_ms": 0.0,
+    "lock_wait_p95_ms": 0.0,
+    "lock_wait_sum_ms": 0.0,
+    "lock_hold_p50_ms": 0.0,
+    "lock_hold_p95_ms": 0.0
+   }
+  },
+  "seq_1MB": {
+   "check_dispatch": {
+    "n": 41,
+    "p50_ms": 1.5634499995940132,
+    "p95_ms": 2.142090001143515,
+    "sql_p50": 2.0,
+    "sql_max": 3,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 0.21777599977212958,
+    "lock_wait_p95_ms": 0.4624720004358096,
+    "lock_wait_sum_ms": 9.708791003504302,
+    "lock_hold_p50_ms": 1.054237998687313,
+    "lock_hold_p95_ms": 1.6492989998369012
+   },
+   "claim": {
+    "n": 21,
+    "p50_ms": 3.57552300010866,
+    "p95_ms": 4.109495999728097,
+    "sql_p50": 5.0,
+    "sql_max": 5,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 0.18080500012729317,
+    "lock_wait_p95_ms": 0.2817069998855004,
+    "lock_wait_sum_ms": 4.271047002475825,
+    "lock_hold_p50_ms": 3.220757000235608,
+    "lock_hold_p95_ms": 3.6481539991655154
+   },
+   "dispatch": {
+    "n": 20,
+    "p50_ms": 20.374426999296702,
+    "p95_ms": 21.26461074967665,
+    "sql_p50": 11.0,
+    "sql_max": 11,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.4708739998022793,
+    "lock_wait_p95_ms": 0.7277630991666229,
+    "lock_wait_sum_ms": 9.996542996304925,
+    "lock_hold_p50_ms": 4.524807000052533,
+    "lock_hold_p95_ms": 5.0570613985655655
+   },
+   "enqueue": {
+    "n": 20,
+    "p50_ms": 51.22735550048674,
+    "p95_ms": 55.54834675076563,
+    "sql_p50": 18.0,
+    "sql_max": 18,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.5462454992084531,
+    "lock_wait_p95_ms": 0.9300334500039754,
+    "lock_wait_sum_ms": 11.60114199956297,
+    "lock_hold_p50_ms": 7.803319000231568,
+    "lock_hold_p95_ms": 9.177030900991667
+   },
+   "finish": {
+    "n": 20,
+    "p50_ms": 7.48590500006685,
+    "p95_ms": 9.247942049933046,
+    "sql_p50": 19.0,
+    "sql_max": 19,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.17319150083494605,
+    "lock_wait_p95_ms": 0.5448289015475896,
+    "lock_wait_sum_ms": 4.621045000021695,
+    "lock_hold_p50_ms": 7.143810999878042,
+    "lock_hold_p95_ms": 8.911833899492196
+   }
+  },
+  "seq_350KB": {
+   "check_dispatch": {
+    "n": 41,
+    "p50_ms": 1.5025600005174056,
+    "p95_ms": 2.2738080006092787,
+    "sql_p50": 2.0,
+    "sql_max": 3,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 0.20465199850150384,
+    "lock_wait_p95_ms": 0.48960899948724546,
+    "lock_wait_sum_ms": 10.988097994413693,
+    "lock_hold_p50_ms": 1.019253999402281,
+    "lock_hold_p95_ms": 1.436157999705756
+   },
+   "claim": {
+    "n": 21,
+    "p50_ms": 3.5867379992851056,
+    "p95_ms": 7.562473001598846,
+    "sql_p50": 5.0,
+    "sql_max": 5,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 0.170994999280083,
+    "lock_wait_p95_ms": 0.2850949986168416,
+    "lock_wait_sum_ms": 4.300664992115344,
+    "lock_hold_p50_ms": 3.228605000913376,
+    "lock_hold_p95_ms": 6.410969001080957
+   },
+   "dispatch": {
+    "n": 20,
+    "p50_ms": 11.880011499670218,
+    "p95_ms": 18.316905300343933,
+    "sql_p50": 11.0,
+    "sql_max": 11,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.3785859998970409,
+    "lock_wait_p95_ms": 0.8365700998183458,
+    "lock_wait_sum_ms": 8.919963995140279,
+    "lock_hold_p50_ms": 4.136196999752428,
+    "lock_hold_p95_ms": 10.003310299453005
+   },
+   "enqueue": {
+    "n": 20,
+    "p50_ms": 23.871626501204446,
+    "p95_ms": 30.371979199298952,
+    "sql_p50": 18.0,
+    "sql_max": 18,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.2918130003308761,
+    "lock_wait_p95_ms": 0.6342814011986786,
+    "lock_wait_sum_ms": 8.61162600449461,
+    "lock_hold_p50_ms": 5.539920499359141,
+    "lock_hold_p95_ms": 9.764240199092457
+   },
+   "finish": {
+    "n": 20,
+    "p50_ms": 7.13000700034172,
+    "p95_ms": 10.542925000754622,
+    "sql_p50": 19.0,
+    "sql_max": 19,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.17375949937559199,
+    "lock_wait_p95_ms": 0.24931739935709638,
+    "lock_wait_sum_ms": 3.7315139979909873,
+    "lock_hold_p50_ms": 6.669800000054238,
+    "lock_hold_p95_ms": 10.039737601618981
+   }
+  },
+  "seq_near_max": {
+   "check_dispatch": {
+    "n": 41,
+    "p50_ms": 1.8588499988254625,
+    "p95_ms": 2.603536999231437,
+    "sql_p50": 2.0,
+    "sql_max": 3,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 0.31755599957250524,
+    "lock_wait_p95_ms": 0.6798760005040094,
+    "lock_wait_sum_ms": 15.781633999722544,
+    "lock_hold_p50_ms": 1.2256009995326167,
+    "lock_hold_p95_ms": 1.8498520003049634
+   },
+   "claim": {
+    "n": 21,
+    "p50_ms": 3.953993000322953,
+    "p95_ms": 5.077476000224124,
+    "sql_p50": 5.0,
+    "sql_max": 5,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "SHARE"
+    ],
+    "lock_wait_p50_ms": 0.19384099869057536,
+    "lock_wait_p95_ms": 0.46196800030884333,
+    "lock_wait_sum_ms": 5.123938000906492,
+    "lock_hold_p50_ms": 3.412451000258443,
+    "lock_hold_p95_ms": 4.376167000373243
+   },
+   "dispatch": {
+    "n": 20,
+    "p50_ms": 82.18797450081183,
+    "p95_ms": 88.58917585039308,
+    "sql_p50": 11.0,
+    "sql_max": 11,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.854727500154695,
+    "lock_wait_p95_ms": 1.217383099537983,
+    "lock_wait_sum_ms": 17.104554992329213,
+    "lock_hold_p50_ms": 5.727838000893826,
+    "lock_hold_p95_ms": 7.106170449696947
+   },
+   "enqueue": {
+    "n": 20,
+    "p50_ms": 203.5890040006052,
+    "p95_ms": 215.8216424994862,
+    "sql_p50": 18.0,
+    "sql_max": 18,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 1.0611130001052516,
+    "lock_wait_p95_ms": 1.5150104993153946,
+    "lock_wait_sum_ms": 21.81320699492062,
+    "lock_hold_p50_ms": 14.100233999670309,
+    "lock_hold_p95_ms": 18.82503755005019
+   },
+   "finish": {
+    "n": 20,
+    "p50_ms": 19.47691849909461,
+    "p95_ms": 23.74247815077979,
+    "sql_p50": 19.0,
+    "sql_max": 19,
+    "control_locks_per_call": 1.0,
+    "lock_mode": [
+     "UPDATE"
+    ],
+    "lock_wait_p50_ms": 0.20289900021452922,
+    "lock_wait_p95_ms": 0.2855703988643655,
+    "lock_wait_sum_ms": 4.404145001899451,
+    "lock_hold_p50_ms": 19.056256999647303,
+    "lock_hold_p95_ms": 23.302763050833164
+   }
+  }
+ }
+}

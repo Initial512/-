@@ -1,0 +1,58 @@
+--- final/backend/app/queue.py	2026-11-20 08:04:05.074548011 +0000
++++ option1/backend/app/queue.py	2026-11-20 08:03:59.282567309 +0000
+@@ -162,9 +162,12 @@
+         digest = hashlib.sha256(
+             (kind + version + json.dumps(payload, sort_keys=True)).encode()
+         ).hexdigest()
++        # Option 1: id + seal before any transaction/lock.
++        request_id = str(uuid4())
++        sealed = self.vault.seal(payload, request_id + ":payload")
+         with Session(self.engine) as db, db.begin():
+             # FOR NO KEY UPDATE: still serializes this user's creations and still
+-            # conflicts with account deletion (also NO KEY UPDATE), but not with
++            # conflicts with account deletion/disable (FOR UPDATE), but not with
+             # the FK re-check (FOR KEY SHARE on users) that a control holder's
+             # second UPDATE of an ai_requests row takes (T0 P1-2 deadlock).
+             user = db.scalar(
+@@ -194,20 +197,12 @@
+                     AIRequest.created_at >= self.now() - 60,
+                 )
+             )
+-            # T0 P1-1: lock-free early reject, in the original error order, so
+-            # stopped dispatch / policy / send slots / price / rate / budget
+-            # refusals never write (and roll back) the large payload. It may
+-            # only refuse; everything is re-checked under the locks below.
+-            self._admit(db, kind, user_id, recent, locked=False)
+-            # S1/S6: seal (AES-GCM, pure CPU) and write the large payload with its
+-            # uncommitted "accepted" parent BEFORE taking the global control and
+-            # budget locks; idempotent replays above never pay for it. The rows
+-            # are invisible to workers until commit and roll back with every
+-            # refusal below (only a state change racing the precheck gets here
+-            # and is refused); with no reservation yet, the advisory send check
+-            # does not count this row.
++            price, amount, global_id, user_budget_id, budgets = self._admit(
++                db, kind, user_id, recent, locked=True
++            )
++            # Option 1: rows written after the locked checks pass.
+             row = AIRequest(
+-                id=str(uuid4()),
++                id=request_id,
+                 owner="user:" + user_id,
+                 user_id=user_id,
+                 operation_id=str(body.operation_id),
+@@ -226,14 +221,11 @@
+             db.add(
+                 AIPayload(
+                     request_id=row.id,
+-                    body=self.vault.seal(payload, row.id + ":payload"),
++                    body=sealed,
+                     expires_at=self.now() + self.cfg.payload_ttl_seconds,
+                 )
+             )
+             db.flush()
+-            price, amount, global_id, user_budget_id, budgets = self._admit(
+-                db, kind, user_id, recent, locked=True
+-            )
+             reservation = AIReservation(
+                 request_id=row.id,
+                 price_version=price.version,

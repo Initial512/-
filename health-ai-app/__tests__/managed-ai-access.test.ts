@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { AccountError, createAccountHttp } from '../src/application/accounts/api.ts';
 import { classifyGatewayRejection, createVisionGateway } from '../src/application/accounts/visionGateway.ts';
+import { waitForPoll } from '../src/application/gatewayPolling.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { readKeyStatus } from '../src/application/keySetup.ts';
 import { askRecipeAssistant } from '../src/application/recipeAssistant.ts';
@@ -50,10 +51,13 @@ test('account HTTP keeps only the stable server error code for AI routes', async
 
 async function managedMeal(responses: ((method: string) => unknown)[]) {
   const env = await makeEnv();
-  const identity = randomUUID();
+  let identity = randomUUID();
   const log: string[] = [];
+  let firstRequest!: () => void;
+  const started = new Promise<void>(resolve => { firstRequest = resolve; });
   let step = 0;
   const visionGateway = createVisionGateway(() => identity, hash, async (path, _body, method) => {
+    firstRequest();
     log.push(`${method} ${path.startsWith('/v1/ai/operations/') ? 'lookup' : path}`);
     const next = responses[Math.min(step++, responses.length - 1)]!(method ?? 'GET');
     if (next instanceof Error) throw next;
@@ -65,8 +69,148 @@ async function managedMeal(responses: ((method: string) => unknown)[]) {
   const job = (await deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [meal.mealId]))!;
   const row = () => deps.db.getFirstAsync<{ state: string; last_error_class: string | null; last_error_message: string | null }>(
     'SELECT state, last_error_class, last_error_message FROM ai_jobs WHERE id=?', [job.id]);
-  return { env, deps, job, log, row };
+  return { env, deps, job, log, row, started, switchAccount: () => { identity = randomUUID(); } };
 }
+
+const turn = () => new Promise<void>(resolve => setImmediate(resolve));
+
+function pollClock(t: TestContext, step = 250) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  return async (ms: number) => {
+    for (let elapsed = 0; elapsed < ms; elapsed += step) {
+      t.mock.timers.tick(Math.min(step, ms - elapsed));
+      await turn();
+    }
+  };
+}
+
+test('managed recognition discovers success at 59s even with 100ms lookup latency', async t => {
+  const advance = pollClock(t, 50);
+  const m = await managedMeal([() => ({ state: 'queued' }), () => {
+    const startedAt = Date.now();
+    return new Promise(resolve => setTimeout(() => resolve(startedAt < 59_000 ? { state: 'queued' }
+      : { state: 'succeeded', result: { content: VALID_RECOGNITION } }), 100));
+  }]);
+  try {
+    const run = runPendingJobs(m.deps, { targetJobId: m.job.id });
+    await m.started;
+    await turn();
+    await advance(60_000);
+    assert.equal((await run).completed, 1);
+    assert.equal((await m.row())?.state, 'completed');
+    assert.equal(m.log.filter(method => method.startsWith('POST')).length, 1);
+    assert.equal(m.env.calls.length, 0);
+  } finally { m.env.cleanup(); }
+});
+
+test('final recognition lookup cannot apply a result after cancellation, account switch or deadline', async t => {
+  const advance = pollClock(t);
+  for (const reason of ['cancelled', 'account', 'deadline'] as const) {
+    let finish!: (value: unknown) => void;
+    const finalResponse = new Promise(resolve => { finish = resolve; });
+    const queued = () => ({ state: 'queued' });
+    const m = await managedMeal([queued, queued, () => finalResponse]);
+    const controller = new AbortController();
+    try {
+      const run = runPendingJobs(m.deps, { targetJobId: m.job.id, timeoutMs: 2_000, signal: controller.signal });
+      await m.started;
+      await turn();
+      await advance(1_750);
+      assert.deepEqual(m.log, ['POST /v1/ai/recognitions', 'GET lookup', 'GET lookup']);
+      if (reason === 'cancelled') {
+        await m.deps.db.runAsync("UPDATE ai_jobs SET state='cancelled' WHERE id=?", [m.job.id]);
+        controller.abort();
+      } else if (reason === 'account') {
+        m.switchAccount();
+        finish({ state: 'succeeded', result: { content: VALID_RECOGNITION } });
+      } else {
+        await advance(250);
+      }
+      const result = await Promise.race([run, turn().then(() => undefined)]);
+      assert.equal(result?.stopReason, reason === 'cancelled' ? 'cancelled' : 'network_error');
+      finish({ state: 'succeeded', result: { content: VALID_RECOGNITION } });
+      await turn();
+      assert.equal((await m.row())?.state, reason === 'cancelled' ? 'cancelled' : 'processing');
+      if (reason === 'account') assert.equal((await m.row())?.last_error_message, null);
+      assert.equal(m.log.length, 3);
+      assert.equal(m.env.calls.length, 0);
+    } finally { m.env.cleanup(); }
+  }
+});
+
+test('aborting a polling wait clears its timer and detaches the abort listener', async t => {
+  pollClock(t);
+  const set = t.mock.method(globalThis, 'setTimeout');
+  const clear = t.mock.method(globalThis, 'clearTimeout');
+  const controller = new AbortController();
+  const remove = t.mock.method(controller.signal, 'removeEventListener');
+  const waiting = waitForPoll(750, controller.signal);
+  assert.equal(set.mock.calls.length, 1);
+  controller.abort();
+  await waiting;
+  assert.equal(clear.mock.calls[0]?.arguments[0], set.mock.calls[0]?.result);
+  assert.equal(remove.mock.calls[0]?.arguments[0], 'abort');
+});
+
+test('managed recognition backs off repeated status, resets on change and stops on success', async t => {
+  const advance = pollClock(t);
+  const times: number[] = [];
+  const record = (response: unknown) => () => { times.push(Date.now()); return response; };
+  const queued = record({ state: 'queued' });
+  const dispatching = record({ state: 'dispatching' });
+  const m = await managedMeal([queued, queued, queued, queued, queued, dispatching,
+    record({ state: 'succeeded', result: { content: VALID_RECOGNITION } })]);
+  try {
+    const run = runPendingJobs(m.deps, { targetJobId: m.job.id });
+    await m.started;
+    await turn();
+    await advance(15_000);
+    assert.equal((await run).completed, 1);
+    assert.deepEqual(times, [0, 750, 1_750, 3_250, 5_250, 7_250, 8_000]);
+    assert.equal(m.env.calls.length, 0);
+  } finally { m.env.cleanup(); }
+});
+
+test('managed recognition keeps the same timeout and stops polling when cancelled or on a network error', async t => {
+  const advance = pollClock(t);
+  for (const scenario of ['deadline', 'abort', 'cancelled', 'network', 'fresh_404'] as const) {
+    const times: number[] = [];
+    const start = Date.now();
+    const m = await managedMeal([() => ({ state: 'queued' }), () => {
+      times.push(Date.now() - start);
+      if (scenario === 'network') return new AccountError(0, 'network');
+      if (scenario === 'fresh_404') return new AccountError(404, 'not_found');
+      return { state: scenario === 'cancelled' ? 'cancelled' : 'queued' };
+    }]);
+    try {
+      const controller = new AbortController();
+      const timeoutMs = scenario === 'deadline' ? 60_000 : 5_000;
+      const run = runPendingJobs(m.deps, { targetJobId: m.job.id, timeoutMs, signal: controller.signal });
+      let stopped = false;
+      void run.then(() => { stopped = true; });
+      await m.started;
+      await turn();
+      if (scenario === 'abort') {
+        controller.abort();
+        const result = await Promise.race([run, turn().then(() => undefined)]);
+        assert.equal(result?.stopReason, 'cancelled');
+      }
+      await advance(timeoutMs - 1);
+      if (scenario === 'deadline') assert.equal(stopped, false);
+      await advance(1);
+      assert.equal(stopped, true);
+      const result = await run;
+      assert.equal(result.stopReason, scenario === 'abort' ? 'cancelled' : scenario === 'cancelled' ? 'done' : 'network_error');
+      assert.equal(result.failed, scenario === 'cancelled' ? 1 : 0);
+      assert.deepEqual(times, {
+        deadline: [750, 1_750, ...Array.from({ length: 29 }, (_, i) => 3_250 + i * 2_000)],
+        abort: [], cancelled: [750], network: [750],
+        fresh_404: [750, 1_500, 2_250, 3_000, 3_750, 4_500],
+      }[scenario]);
+      assert.equal(m.env.calls.length, 0);
+    } finally { m.env.cleanup(); }
+  }
+});
 
 test('managed recognition needs no personal DeepSeek Key: status, startup and a mock HTTPS-style submission', async () => {
   const m = await managedMeal([() => ({ state: 'queued' }), () => ({ state: 'succeeded', result: { content: VALID_RECOGNITION } })]);
@@ -158,6 +302,76 @@ test('managed recipe assistant reports quota, disabled service and pending resul
       assert.equal(lookups.length, lookup ? 1 : 0);
       assert.equal(env.calls.length, 0);
     } finally { env.cleanup(); }
+  }
+});
+
+test('managed recipe polling has its own backoff and preserves success, failure, cancellation and timeout', async t => {
+  const advance = pollClock(t);
+  for (const scenario of ['success', 'failed', 'cancelled', 'network', 'abort', 'abort_post', 'deadline'] as const) {
+    const env = await makeEnv();
+    const vision = scenario === 'success' ? await managedMeal([
+      () => ({ state: 'queued' }), () => ({ state: 'queued' }),
+      () => ({ state: 'succeeded', result: { content: VALID_RECOGNITION } }),
+    ]) : null;
+    try {
+      const start = Date.now();
+      const times: number[] = [];
+      let submitted!: () => void;
+      const started = new Promise<void>(resolve => { submitted = resolve; });
+      let losePostReply!: () => void;
+      const postInFlight = new Promise<void>(resolve => { losePostReply = resolve; });
+      const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
+        async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
+      const visionGateway = createVisionGateway(() => 'account', hash, async (_path, _body, method) => {
+        if (method === 'POST') {
+          submitted();
+          if (scenario === 'abort_post') {
+            await postInFlight;
+            throw new AccountError(0, 'network');
+          }
+          return { state: 'queued' };
+        }
+        times.push(Date.now() - start);
+        if (scenario === 'network') throw new AccountError(0, 'network');
+        if (scenario === 'cancelled' || scenario === 'failed') return { state: scenario };
+        if (scenario === 'success' && times.length === 6) return { state: 'dispatching' };
+        if (scenario === 'success' && times.length === 7) {
+          return { state: 'succeeded', result: { content: '{"reply":"暂无合适食谱","recommendations":[]}' } };
+        }
+        return { state: 'queued' };
+      });
+      const controller = new AbortController();
+      const run = askRecipeAssistant({ ...env.deps, recipeCatalog, visionGateway }, [], '晚餐', controller.signal);
+      let stopped = false;
+      void run.then(() => { stopped = true; });
+      await started;
+      const recognition = vision ? runPendingJobs(vision.deps, { targetJobId: vision.job.id }) : null;
+      await vision?.started;
+      await turn();
+      if (scenario === 'abort' || scenario === 'abort_post') {
+        controller.abort();
+        if (scenario === 'abort_post') losePostReply();
+        const result = await Promise.race([run, turn().then(() => undefined)]);
+        assert.equal(result?.kind, 'server_pending');
+      }
+      await advance(29_999);
+      if (scenario === 'deadline') assert.equal(stopped, false);
+      await advance(1);
+      const result = await run;
+      assert.equal(result.kind, scenario === 'success' ? 'ok'
+        : scenario === 'failed' || scenario === 'cancelled' ? 'service_unavailable' : 'server_pending');
+      assert.deepEqual(times, {
+        success: [500, 1_250, 2_250, 3_750, 5_750, 7_750, 8_250],
+        failed: [500], cancelled: [500], network: [500], abort: [], abort_post: [],
+        deadline: [500, 1_250, 2_250, 3_750, ...Array.from({ length: 13 }, (_, i) => 5_750 + i * 2_000), 30_000],
+      }[scenario]);
+      if (vision && recognition) {
+        assert.equal((await recognition).completed, 1);
+        assert.deepEqual(vision.log, ['POST /v1/ai/recognitions', 'GET lookup', 'GET lookup']);
+        assert.equal(vision.env.calls.length, 0);
+      }
+      assert.equal(env.calls.length, 0);
+    } finally { env.cleanup(); vision?.env.cleanup(); }
   }
 });
 

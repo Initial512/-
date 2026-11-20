@@ -4,11 +4,43 @@
  * 保持 includePicker / includeKey 的跳过语义，避免心跳多读。
  */
 import type { AppDeps } from './deps.ts';
+import { aggregateDashboard, type DashboardData } from '../domain/dashboard/dashboard.ts';
 import { computeStatisticsDate } from '../domain/time/statisticsDate.ts';
 import { readKeyStatus } from './keySetup.ts';
-import { loadDashboard } from '../infrastructure/persistence/dashboardRepository.ts';
+import { loadDashboard, loadDashboardMeal, readDashboardJobStates } from '../infrastructure/persistence/dashboardRepository.ts';
 import { loadDateFloorSources, loadPlanningState } from '../infrastructure/persistence/healthRepository.ts';
 import { countFailedRecognition, countMeals, listActiveMeals, listRecordDates } from '../infrastructure/persistence/mealRepository.ts';
+
+async function loadHomeMealStates(d: AppDeps, dashboard: DashboardData) {
+  const { statisticsDate, meals, target } = dashboard;
+  const rows = await readDashboardJobStates(d.db, statisticsDate);
+  const states = new Map(rows.map(row => [row.id, row]));
+  const nextMeals = await Promise.all(meals.map(meal => {
+    const row = states.get(meal.id);
+    if (!row) return null;
+    if (row.status === meal.status && row.jobState === meal.jobState) return meal;
+    if (row.status === 'completed' && (meal.status !== 'completed' || row.jobState === 'completed')) {
+      // Recognition may have changed the foods. Read only that meal before publishing its completion.
+      return loadDashboardMeal(d.db, statisticsDate, meal.id);
+    }
+    return { ...meal, status: row.status, jobState: row.jobState };
+  }));
+  if (nextMeals.every((meal, index) => meal === meals[index])) return dashboard;
+  const remainingMeals = nextMeals.filter(meal => meal !== null);
+  const totalsChanged = nextMeals.some((meal, index) => {
+    const previous = meals[index]!;
+    return !meal || meal.nutrition !== previous.nutrition || meal.incomplete !== previous.incomplete
+      || (meal.status !== previous.status && !!meal.nutrition);
+  });
+  return totalsChanged
+    ? aggregateDashboard(statisticsDate, remainingMeals, target)
+    : { ...dashboard, meals: remainingMeals };
+}
+
+export async function loadHomeJobStatus(d: AppDeps, previous: DashboardData) {
+  const [dashboard, failures] = await Promise.allSettled([loadHomeMealStates(d, previous), countFailedRecognition(d.db)]);
+  return { dashboard, failures };
+}
 
 /**
  * 日期选择器 / 补记下限需要的数据。首页渲染完全不用它们，结果又几乎不变，
@@ -27,9 +59,8 @@ async function loadPickerSources(d: AppDeps) {
  *
  * @param includePicker 为 false 时跳过 {@link loadPickerSources}（心跳用），
  *   此时 `recordDates` / `dateFloorSources` 为 null，调用方应保留上一次的值。
- * @param includeKey 为 false 时跳过 {@link readKeyStatus}（识别中的 2 秒心跳）。Key 状态在一次
- *   队列运行期间不会变化，而每次读取是 5 次 Keystore 解密；此时 `key` 为 fulfilled(null)，
- *   调用方同样保留上一次的值。
+ * @param includeKey 为 false 时跳过 {@link readKeyStatus}（普通首页心跳）；此时
+ *   `key` 为 fulfilled(null)，调用方保留上一次的值。
  */
 export async function loadLocalSnapshot(d: AppDeps, internal: boolean, forDate?: string, includePicker = true, includeKey = true) {
   const core = Promise.allSettled([

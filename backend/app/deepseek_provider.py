@@ -1,14 +1,12 @@
 """DeepSeek wire adapter preparation. B0 ships NO live HTTP transport."""
 
 from dataclasses import dataclass, field
-import base64
-import hashlib
 import json
 from typing import Protocol
 from pydantic import SecretStr
 from app.gateway_provider import ProviderFailure
 from app.provider import BUNDLE
-from app.schemas import Photo
+from app.schemas import decode_jpeg
 
 ENDPOINT = "https://api.deepseek.com/chat/completions"
 MODEL = "deepseek-flash"
@@ -139,9 +137,9 @@ def prepare_body(kind, body):
         url = parts[1]["image_url"]["url"]
         if not isinstance(url, str) or not url.startswith("data:image/jpeg;base64,"):
             raise ValueError("external images and files are disabled")
-        data = url.split(",", 1)[1]
-        raw = base64.b64decode(data, validate=True)
-        Photo(mime="image/jpeg", base64=data, sha256=hashlib.sha256(raw).hexdigest())
+        # Same strict base64/JPEG/size/verify rules as the API boundary, decoded
+        # once; the former self-computed digest round-trip proved nothing.
+        decode_jpeg(url.split(",", 1)[1])
     else:
         if (
             body["response_format"] != {"type": "json_object"}

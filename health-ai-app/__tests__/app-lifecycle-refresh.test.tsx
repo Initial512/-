@@ -17,6 +17,7 @@ import * as mealRepository from '../src/infrastructure/persistence/mealRepositor
 import { makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 
 let mockFontScale = 1;
+let mockCurrentAppState = 'active';
 const mockAppStateListeners: ((state: string) => void)[] = [];
 const mockRemoveAppState = jest.fn();
 const mockRemoveNetwork = jest.fn();
@@ -32,7 +33,7 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
 jest.mock('react-native/Libraries/AppState/AppState', () => ({
   __esModule: true,
   default: {
-    get currentState() { return 'active'; },
+    get currentState() { return mockCurrentAppState; },
     addEventListener: jest.fn((event: string, listener: (state: string) => void) => {
       if (event === 'change') mockAppStateListeners.push(listener);
       return { remove: mockRemoveAppState };
@@ -69,6 +70,7 @@ const summary = { stopReason: 'done' as const, processed: 0, completed: 0, faile
 
 beforeEach(async () => {
   mockFontScale = 1;
+  mockCurrentAppState = 'active';
   mockAppStateListeners.length = 0;
   mockNetworkListener = null;
   mockRefreshRecordsAll.mockClear();
@@ -101,12 +103,12 @@ async function restoreNetwork() {
   await waitFor(() => expect(jest.mocked(runPendingJobs)).toHaveBeenCalledWith(env.deps, expect.objectContaining({ trigger: 'network_restored' })));
 }
 
-test('fontScale changes refresh the local snapshot once', async () => {
+test('fontScale changes leave the business snapshot alone', async () => {
   const view = await mountApp();
   jest.mocked(loadLocalSnapshot).mockClear();
   mockFontScale = 1.3;
   await view.rerender(<App />);
-  await waitFor(() => expect(jest.mocked(loadLocalSnapshot)).toHaveBeenCalledTimes(1));
+  expect(loadLocalSnapshot).not.toHaveBeenCalled();
   expect(jest.mocked(runPendingJobs).mock.calls.map(([, opts]) => opts?.trigger)).toEqual(['app_start']);
   expect(mockAppStateListeners).toHaveLength(1);
   expect(Network.addNetworkStateListener).toHaveBeenCalledTimes(1);
@@ -225,6 +227,166 @@ test('an unchanged heartbeat refresh keeps the same dashboard and planning objec
   await unmount();
 });
 
+test('job badges update independently from a failed counter and retain its last value', async () => {
+  await env.deps.db.runAsync("UPDATE ai_jobs SET state='failed_final'");
+  await env.deps.db.runAsync("UPDATE meals SET status='failed_final'");
+  const view = await renderHook(() => useLocalSnapshot());
+  await act(() => view.result.current.refresh(env.deps));
+  expect(view.result.current.data.failedCount).toBe(1);
+  await env.deps.db.runAsync("UPDATE ai_jobs SET state='queued'");
+  await env.deps.db.runAsync("UPDATE meals SET status='queued'");
+  const isCurrent = () => true;
+  const counter = jest.spyOn(mealRepository, 'countFailedRecognition')
+    .mockRejectedValueOnce(new Error('fixture count read')).mockRejectedValueOnce(new Error('fixture count read'));
+  await act(async () => { await view.result.current.refreshJobStatus(env.deps, isCurrent); });
+  const dashboard = () => view.result.current.data.dashboard;
+  expect(dashboard()).toMatchObject({ data: { meals: [{ jobState: 'queued' }] } });
+  await env.deps.db.runAsync("UPDATE ai_jobs SET state='processing'");
+  await env.deps.db.runAsync("UPDATE meals SET status='processing'");
+  jest.mocked(loadLocalSnapshot).mockClear();
+  await act(async () => { await view.result.current.refreshJobStatus(env.deps, isCurrent); });
+  expect(dashboard()).toMatchObject({ data: { meals: [{ jobState: 'processing' }] } });
+  expect(view.result.current.data.failedCount).toBe(1);
+  expect(counter).toHaveBeenCalledTimes(2);
+  expect(loadLocalSnapshot).not.toHaveBeenCalled();
+  await env.deps.db.runAsync("UPDATE ai_jobs SET state='queued'");
+  await env.deps.db.runAsync("UPDATE meals SET status='queued'");
+  jest.spyOn(env.deps.db, 'getAllAsync').mockRejectedValueOnce(new Error('fixture meal read'));
+  await act(async () => { await view.result.current.refreshJobStatus(env.deps, isCurrent); });
+  expect(dashboard()).toMatchObject({ data: { meals: [{ jobState: 'processing' }] } });
+  expect(view.result.current.data.failedCount).toBe(0);
+  await view.unmount();
+});
+
+test.each([false, true])('a running heartbeat recovers an unavailable home without overlapping or looping (foreground recovery %s)', async useForeground => {
+  const timers = jest.spyOn(globalThis, 'setInterval');
+  const full = jest.mocked(loadLocalSnapshot);
+  const ready = await full(env.deps, false, undefined, false, false);
+  const failed = { ...ready, retry: false, value: { ...ready.value,
+    dashboard: { status: 'rejected' as const, reason: new Error('fixture exhausted reader') } } };
+  full.mockResolvedValueOnce(failed);
+  const navRef = { current: initialNav() };
+  const inputs = { deps: env.deps, navRef, refreshRecordsAll: jest.fn(async () => undefined),
+    runQueue: jest.fn(async () => undefined), running: true, bumpDetailEpoch: jest.fn(),
+    setRecordNotificationsActive: jest.fn() };
+  const view = await renderHook(() => {
+    const snapshot = useLocalSnapshot();
+    useAppLifecycle({ ...inputs, refresh: snapshot.refresh, refreshJobStatus: snapshot.refreshJobStatus,
+      recoverHomeSnapshot: snapshot.recoverHomeSnapshot });
+    return snapshot;
+  });
+  await act(() => view.result.current.refresh(env.deps));
+  expect(view.result.current.data.dashboard.kind).toBe('error');
+  full.mockClear();
+  let finish!: (value: typeof ready) => void;
+  full.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const callback = timers.mock.calls.findLast(([, delay]) => delay === 2_000)?.[0];
+  if (typeof callback !== 'function') throw new Error('missing heartbeat');
+  await act(() => { callback(); callback(); });
+  expect(full).toHaveBeenCalledTimes(1);
+  expect(full).toHaveBeenLastCalledWith(env.deps, expect.any(Boolean), expect.any(String), false, false);
+  await act(() => finish(useForeground ? failed : ready));
+  await act(() => { callback(); callback(); });
+  expect(full).toHaveBeenCalledTimes(1);
+  if (useForeground) {
+    const appState = mockAppStateListeners[0]!;
+    await act(() => { appState('background'); appState('active'); });
+  }
+  expect(view.result.current.data.dashboard.kind).toBe('ready');
+  expect(env.calls).toHaveLength(0);
+  await view.unmount();
+});
+
+test('the recognition heartbeat updates job badges and failure count without reloading nutrition or Key', async () => {
+  const timers = jest.spyOn(globalThis, 'setInterval');
+  const keyStatus = jest.spyOn(env.deps.keys, 'status');
+  const verifiedAt = jest.spyOn(env.deps.keys, 'verifiedAt');
+  const signature = jest.spyOn(mealRepository, 'inFlightJobSignature');
+  const navRef = { current: initialNav() };
+  const runQueue = jest.fn<Parameters<typeof useAppLifecycle>[0]['runQueue']>().mockResolvedValue(undefined);
+  const refreshRecordsAll = jest.fn(async () => undefined);
+  const bumpDetailEpoch = jest.fn();
+  const setRecordNotificationsActive = jest.fn();
+  const view = await renderHook((running: boolean) => {
+    const snapshot = useLocalSnapshot();
+    useAppLifecycle({ deps: env.deps, navRef, refresh: snapshot.refresh, refreshJobStatus: snapshot.refreshJobStatus,
+      recoverHomeSnapshot: snapshot.recoverHomeSnapshot,
+      refreshRecordsAll, runQueue, bumpDetailEpoch, running, setRecordNotificationsActive });
+    return snapshot;
+  }, { initialProps: false });
+  const tick = (delay: number) => act(async () => {
+    const callback = timers.mock.calls.findLast(([, ms]) => ms === delay)?.[0];
+    if (typeof callback !== 'function') throw new Error('Expected a heartbeat');
+    callback();
+  });
+  const dashboard = () => {
+    const value = view.result.current.data.dashboard;
+    if (value.kind !== 'ready') throw new Error('Expected dashboard data');
+    return value.data;
+  };
+  const changeJob = (state: string, updatedAt: number, mealStatus = state) => env.deps.db.transaction(async tx => {
+    await tx.runAsync('UPDATE ai_jobs SET state=?,updated_at=?', [state, updatedAt]);
+    await tx.runAsync('UPDATE meals SET status=?', [mealStatus]);
+  });
+  const enter = (state: string) => act(async () => {
+    mockCurrentAppState = state;
+    for (const listener of mockAppStateListeners) listener(state);
+  });
+  await act(() => view.result.current.refresh(env.deps));
+  keyStatus.mockClear();
+  verifiedAt.mockClear();
+  await tick(30_000);
+  expect(loadLocalSnapshot).toHaveBeenLastCalledWith(env.deps, expect.any(Boolean), dashboard().statisticsDate, false, false);
+  jest.mocked(loadLocalSnapshot).mockClear();
+  await view.rerender(true);
+  const original = dashboard();
+  await changeJob('processing', 1);
+  await tick(2_000);
+  expect(dashboard().meals[0]).toMatchObject({ status: 'processing', jobState: 'processing' });
+  expect(dashboard().meals[0]?.nutrition).toBe(original.meals[0]?.nutrition);
+  expect(dashboard().total).toBe(original.total);
+  const processing = dashboard();
+  await tick(2_000);
+  expect(dashboard()).toBe(processing);
+  await changeJob('failed_final', 2);
+  await tick(2_000);
+  expect(dashboard().meals[0]).toMatchObject({ status: 'failed_final', jobState: 'failed_final' });
+  expect(view.result.current.data.failedCount).toBe(1);
+  await changeJob('retry_wait', 3);
+  await tick(2_000);
+  expect(dashboard().meals[0]?.jobState).toBe('retry_wait');
+  expect(view.result.current.data.failedCount).toBe(0);
+  await changeJob('cancelled', 4, 'local_saved');
+  await tick(2_000);
+  expect(dashboard().meals[0]).toMatchObject({ status: 'local_saved', jobState: null });
+  await changeJob('processing', 5);
+  await tick(2_000);
+  await changeJob('completed', 6);
+  await env.deps.db.runAsync(`INSERT INTO food_items (id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,
+    protein_g,fat_g,carbs_g,source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index)
+    SELECT 'fixture-food',m.id,m.revision,'米饭','active',100,80,120,2,1,20,'database','fixture','v1','[]',6,j.photo_id,j.id,0
+    FROM meals m JOIN ai_jobs j ON j.meal_id=m.id`);
+  await tick(2_000);
+  expect(dashboard().meals[0]).toMatchObject({ status: 'completed', jobState: 'completed', names: ['米饭'] });
+  expect(dashboard().total?.kcal).toBe(100);
+  expect(loadLocalSnapshot).not.toHaveBeenCalled();
+  expect(keyStatus).not.toHaveBeenCalled();
+  expect(verifiedAt).not.toHaveBeenCalled();
+  expect(refreshRecordsAll).not.toHaveBeenCalled();
+  expect(bumpDetailEpoch).not.toHaveBeenCalled();
+  const checks = signature.mock.calls.length;
+  await enter('background');
+  await changeJob('failed_final', 7, 'completed');
+  await tick(2_000);
+  expect(signature).toHaveBeenCalledTimes(checks);
+  await enter('active');
+  expect(dashboard().meals[0]).toMatchObject({ status: 'completed', jobState: 'failed_final' });
+  expect(dashboard().total?.kcal).toBe(100);
+  expect(runQueue).toHaveBeenLastCalledWith(env.deps, 'app_resume');
+  expect(env.calls).toHaveLength(0);
+  await view.unmount();
+});
+
 test('repeated foreground and connectivity notifications schedule once per transition and old listeners are inert', async () => {
   let resolveInitialNetwork!: (state: Network.NetworkState) => void;
   jest.mocked(Network.getNetworkStateAsync).mockImplementationOnce(() => new Promise((resolve) => { resolveInitialNetwork = resolve; }));
@@ -258,9 +420,11 @@ test('only the heartbeat switches between 30s and 2s and stale timer results are
   const signature = jest.spyOn(mealRepository, 'inFlightJobSignature').mockResolvedValue('same-job');
   const runnable = jest.spyOn(mealRepository, 'hasRunnableJobs').mockResolvedValue(true);
   const refresh = jest.fn<Parameters<typeof useAppLifecycle>[0]['refresh']>().mockResolvedValue(undefined);
+  const refreshJobStatus = jest.fn<Parameters<typeof useAppLifecycle>[0]['refreshJobStatus']>().mockResolvedValue(true);
   const runQueue = jest.fn<Parameters<typeof useAppLifecycle>[0]['runQueue']>().mockResolvedValue(undefined);
   const inputs = {
-    deps: env.deps, navRef: { current: initialNav() }, refresh,
+    deps: env.deps, navRef: { current: initialNav() }, refresh, refreshJobStatus,
+    recoverHomeSnapshot: jest.fn(() => undefined), setRecordNotificationsActive: jest.fn(),
     refreshRecordsAll: jest.fn(async () => undefined), runQueue, bumpDetailEpoch: jest.fn(),
   };
   const fireTimer = (index: number) => act(async () => {
@@ -279,7 +443,14 @@ test('only the heartbeat switches between 30s and 2s and stale timer results are
   await fireTimer(2);
   await fireTimer(2);
   expect(signature).toHaveBeenCalledTimes(2);
-  expect(refresh).toHaveBeenCalledTimes(2);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(refreshJobStatus).toHaveBeenCalledTimes(1);
+  expect(inputs.refreshRecordsAll).not.toHaveBeenCalled();
+  expect(inputs.bumpDetailEpoch).not.toHaveBeenCalled();
+  signature.mockResolvedValueOnce('changed-job');
+  await fireTimer(2);
+  expect(refreshJobStatus).toHaveBeenCalledTimes(2);
+  expect(refresh).toHaveBeenCalledTimes(1);
 
   let finishSignature!: (value: string) => void;
   signature.mockImplementationOnce(() => new Promise((resolve) => { finishSignature = resolve; }));
@@ -288,7 +459,8 @@ test('only the heartbeat switches between 30s and 2s and stale timer results are
   expect(timers.mock.calls.map(([, delay]) => delay)).toEqual([30_000, 30_000, 2_000, 30_000]);
   expect(clear.mock.calls.map(([id]) => id)).toContain(timers.mock.results[2]!.value);
   await act(() => finishSignature('new-job'));
-  expect(refresh).toHaveBeenCalledTimes(2);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(refreshJobStatus).toHaveBeenCalledTimes(2);
   expect(mockAppStateListeners).toHaveLength(1);
   expect(Network.addNetworkStateListener).toHaveBeenCalledTimes(1);
 
@@ -408,6 +580,81 @@ test('a local trigger arriving during a targeted run is replayed once after it f
   expect(runner.mock.calls[1]![1]!.targetJobId).toBeUndefined();
   await view.unmount();
   expect(env.calls).toHaveLength(0);
+});
+
+test('queue notifications batch both meals, flush on settlement and respect a 500ms maximum', async () => {
+  jest.useFakeTimers();
+  try {
+    const timeouts = jest.spyOn(globalThis, 'setTimeout');
+    const clearTimeouts = jest.spyOn(globalThis, 'clearTimeout');
+    let finishRun!: (value: typeof summary) => void;
+    jest.mocked(runPendingJobs).mockReturnValueOnce(new Promise(resolve => { finishRun = resolve; }));
+    const navRef = { current: initialNav({ name: 'meal', mealId: 'first' }) };
+    const refreshRecords = jest.fn(async () => undefined);
+    const bumpDetailEpoch = jest.fn();
+    const refresh = jest.fn(async () => undefined);
+    const view = await renderHook(() => {
+      const { lifetime } = useLocalSnapshot();
+      return useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDetailEpoch });
+    });
+    let run!: Promise<void>;
+    await act(() => { run = view.result.current.runQueue(env.deps, 'manual', 'job'); });
+    const notify = jest.mocked(runPendingJobs).mock.calls[0]![1]!.onRecordsChanged!;
+    const advance = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
+
+    await act(() => { notify('first', 'started'); notify('second', 'settled'); });
+    expect(refreshRecords).toHaveBeenCalledTimes(1);
+    expect(bumpDetailEpoch).toHaveBeenCalledTimes(1);
+    await advance(500);
+    expect(refreshRecords).toHaveBeenCalledTimes(1);
+
+    navRef.current = initialNav({ name: 'meal', mealId: 'second' });
+    await act(() => notify('second', 'started'));
+    for (let i = 0; i < 3; i += 1) {
+      await advance(150);
+      await act(() => notify('first', 'started'));
+    }
+    await advance(49);
+    expect(refreshRecords).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(refreshRecords).toHaveBeenCalledTimes(2);
+    expect(bumpDetailEpoch).toHaveBeenCalledTimes(2);
+
+    await act(() => notify('second', 'started'));
+    await act(() => view.result.current.setRecordNotificationsActive(false));
+    await advance(500);
+    expect(refreshRecords).toHaveBeenCalledTimes(2);
+    await act(() => notify('first', 'settled'));
+    expect(refreshRecords).toHaveBeenCalledTimes(3);
+    expect(bumpDetailEpoch).toHaveBeenCalledTimes(2);
+    await act(() => view.result.current.setRecordNotificationsActive(true));
+
+    await act(() => notify('second', 'started'));
+    await act(() => view.result.current.cancelRun());
+    expect(refreshRecords).toHaveBeenCalledTimes(3);
+    await advance(500);
+    expect(refreshRecords).toHaveBeenCalledTimes(3);
+    await act(() => notify('second', 'settled'));
+    expect(refreshRecords).toHaveBeenCalledTimes(4);
+
+    await act(async () => { finishRun(summary); await run; });
+    expect(refreshRecords).toHaveBeenCalledTimes(4);
+    jest.mocked(runPendingJobs).mockReturnValueOnce(new Promise(resolve => { finishRun = resolve; }));
+    await act(() => { run = view.result.current.runQueue(env.deps, 'manual', 'next-job'); });
+    const next = jest.mocked(runPendingJobs).mock.calls.at(-1)![1]!.onRecordsChanged!;
+    await act(() => next('second', 'started'));
+    const expiry = timeouts.mock.results[timeouts.mock.calls.findLastIndex(([, ms]) => ms === 200)]?.value;
+    expect(expiry).toBeDefined();
+    await view.unmount();
+    expect(clearTimeouts.mock.calls.some(([handle]) => handle === expiry)).toBe(true);
+    await act(async () => { next('second', 'settled'); finishRun(summary); await run; });
+    await advance(500);
+    expect(refreshRecords).toHaveBeenCalledTimes(4);
+    expect(env.calls).toHaveLength(0);
+  } finally {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  }
 });
 
 test('switching meal details discards a late read error', async () => {

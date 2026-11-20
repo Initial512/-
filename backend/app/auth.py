@@ -377,8 +377,14 @@ class Auth:
             self.rate(request, "delete", who[0].id)
             user, _ = who
             with Session(self.engine) as db:
+                # FOR NO KEY UPDATE (only non-key columns change here): still
+                # excludes this user's enqueue/login/refresh, but not the FK
+                # re-check (FOR KEY SHARE on users) a control-holding finish or
+                # cancel takes; FOR UPDATE here then control below deadlocked.
                 user = db.scalar(
-                    select(User).where(User.id == user.id).with_for_update()
+                    select(User)
+                    .where(User.id == user.id)
+                    .with_for_update(key_share=True)
                 )
                 if not self.verify(user.password_hash, body.password):
                     raise Fault(401, "auth")

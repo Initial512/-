@@ -176,12 +176,12 @@ test('配置变化的本机恢复只读：暂停状态与已排队任务保留�
   } finally { env.cleanup(); }
 });
 
-test('字体变化只读本机，后台返回时另行调度授权队列', () => {
+test('首页快照依赖页面切换，后台返回时另行调度授权队列', () => {
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
   const lifecycle = readFileSync(new URL('../src/app/useAppLifecycle.ts', import.meta.url), 'utf8');
   const queue = readFileSync(new URL('../src/app/useJobQueue.ts', import.meta.url), 'utf8');
   assert.match(lifecycle, /state === 'active'[\s\S]*?void refresh\(deps\)/);
-  assert.match(app, /\[deps, fontScale, refresh, route.name\]/);
+  assert.match(app, /\[deps, refresh, route.name\]/);
   assert.match(lifecycle, /triggers\.appState\(state\)/);
   assert.match(queue, /keyPaused \|\| routeName === 'home' \|\| routeName === 'aiKey'/, '队列结束刷新必须覆盖 AI Key 页');
 });
