@@ -1,0 +1,103 @@
+{
+  "acceptance_date": "2026-11-21",
+  "source": {
+    "archive_path": "/private/tmp/qsj7-v5-exact-5pso5xq1/qsj7-final-snapshot-v5.tgz",
+    "archive_sha256": "c872442e2bffab7840ac9fa7250e40b5aca8601134c5be72fe8d24dc6124d6d6",
+    "manifest_path": "/private/tmp/qsj7-v5-exact-5pso5xq1/SOURCE_SHA256.json",
+    "manifest_sha256": "b720785b1b1ca11e9693f85fc96f32271865a0649f37366df9f536cf29bbb2ca",
+    "manifest_entries": 837,
+    "archive_regular_files": 838,
+    "extracted_checked": 837,
+    "extracted_mismatches": [],
+    "workspace_checked": 837,
+    "workspace_mismatches": [],
+    "extracted_extra_files": [
+      "SOURCE_SHA256.json"
+    ],
+    "extracted_missing_files": [],
+    "prebuild_unmanifested_app_source_paths": [],
+    "verification_stage": "/private/tmp/qsj7-v5-exact-5pso5xq1/extracted/qsj7-final-snapshot-v5"
+  },
+  "apk": {
+    "path": "/Users/initial512/Desktop/AI健康APP/docs/performance/evidence/v5-exact-run-20261121/v5-exact-perftest-release.apk",
+    "sha256": "8d7edb47b0805ea439c3bbd2f0d4d5e7bf1faebcf5b5eaa6ea84d42a9b4b558e",
+    "bytes": 40012633,
+    "built_utc": "2026-11-21T03:31:43.780492+00:00",
+    "application_id": "com.aihealth.mvp.perftest",
+    "label": "轻食记·性能测试",
+    "build_type": "release",
+    "hermes_magic_hex": "c61fbc03c103191f",
+    "source_archive_sha256": "c872442e2bffab7840ac9fa7250e40b5aca8601134c5be72fe8d24dc6124d6d6",
+    "debuggable_for_run_as": true
+  },
+  "build_environment": {
+    "expo_sdk": "58.0.19",
+    "node": "v24.22.1",
+    "jdk": "21.0.13",
+    "gradle": "9.4.1",
+    "eas_cloud_build": false
+  },
+  "device": {
+    "serial": "9bf4704",
+    "model": "23013RK75C",
+    "android": "15",
+    "api": 35,
+    "timezone": "Asia/Shanghai"
+  },
+  "network_safety": {
+    "real_deepseek_requests": 0,
+    "perftest_transport": "offline synthetic backend; app fetch rejected in stage",
+    "internet_permission_in_apk_manifest": true
+  },
+  "automation": {
+    "npm_command": "cd health-ai-app && npm run verify",
+    "node_tests": {
+      "total": 879,
+      "suites": 16,
+      "passed": 877,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 2
+    },
+    "jest": {
+      "suites_passed": 41,
+      "suites_total": 41,
+      "tests_passed": 397,
+      "tests_total": 397
+    },
+    "native_photo_module_tests": 21,
+    "native_failures": 0,
+    "native_skips": 0
+  },
+  "git": {
+    "HEAD": "f31e459a73723b912c53fef50d26d34e6f4f661f",
+    "branch": "master",
+    "original_preflight_paths": 35,
+    "original_nonreport_paths_unchanged": 34,
+    "changed_nonreport_paths": [],
+    "missing_original_paths": [],
+    "stash_oids": [
+      "6981ecde95ae78b5e4df07d39cf797c27fa0de58",
+      "f3c8f91eccdb9fdc0e8aa548a4587d925f36fe36",
+      "6f821da1c13d63c7fd60e45e5ea9d804df9746a0"
+    ]
+  },
+  "evidence_dir": "/Users/initial512/Desktop/AI健康APP/docs/performance/evidence/v5-exact-run-20261121",
+  "report_sha256": "117b3b21cda39ab841090e4a2987798b1a5fd3135ecd077a5a6d6d77b3cb121d",
+  "historical_baseline": {
+    "apk_available_for_this_run": false,
+    "target_sha256": "06b0d7755c43193f26df4317f64e112b8f4c3a215c134b6dbfbf37f6f384584e",
+    "usage": "跨批次历史日志参考，仅比较双帧代理；非同轮严格对照"
+  },
+  "final_home_acceptance": {
+    "total_kcal": 930,
+    "breakfast_kcal": 320,
+    "lunch_kcal": null,
+    "snack_kcal": 310,
+    "dinner_kcal": 300,
+    "calendar": true,
+    "meal_detail": true,
+    "blocking_mismatch": "310 kcal appears under snack, and device-clock rollback warning is visible"
+  },
+  "final_device_summary": "final-device-acceptance-summary.json"
+}

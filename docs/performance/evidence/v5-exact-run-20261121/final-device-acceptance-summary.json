@@ -1,0 +1,86 @@
+{
+  "database": {
+    "integrity_check": "ok",
+    "foreign_key_check": [],
+    "schema_version": 13,
+    "repair_marker": "13",
+    "meal_counts": {
+      "total": 21000,
+      "live": 20000,
+      "deleted": 1000
+    },
+    "job_states": {
+      "completed": 21996,
+      "failed_final": 200,
+      "queued": 4,
+      "processing": 0
+    },
+    "pending_append_review": 0,
+    "accepted_append_review": 2000,
+    "deleted_descriptions": 0,
+    "deleted_job_raw_excerpt": 0,
+    "user_version_pragma": 0
+  },
+  "task_recovery": {
+    "seeded_queued_and_processing": [
+      {
+        "seed_state": "seed_queued",
+        "meal_status": "queued",
+        "job_state": "queued",
+        "lock_cleared": true
+      },
+      {
+        "seed_state": "seed_queued",
+        "meal_status": "queued",
+        "job_state": "queued",
+        "lock_cleared": true
+      },
+      {
+        "seed_state": "seed_processing",
+        "meal_status": "completed",
+        "job_state": "queued",
+        "lock_cleared": true
+      },
+      {
+        "seed_state": "seed_processing",
+        "meal_status": "queued",
+        "job_state": "queued",
+        "lock_cleared": true
+      }
+    ],
+    "old_pending_append_merges": [
+      {
+        "final_revision": 2,
+        "append_review": "accepted",
+        "active_revision_2_foods": 2
+      },
+      {
+        "final_revision": 2,
+        "append_review": "accepted",
+        "active_revision_2_foods": 2
+      }
+    ]
+  },
+  "photos": {
+    "referenced_photo_rows": 22000,
+    "referenced_files_expected": 44000,
+    "physical_files": 44000,
+    "missing": 0,
+    "unreferenced": 0,
+    "exact_set_match": true,
+    "seeded_orphans_removed": 6,
+    "seeded_tmp_removed": 2
+  },
+  "home": {
+    "total_kcal": 930,
+    "breakfast_kcal": 320,
+    "lunch_kcal": null,
+    "snack_kcal": 310,
+    "dinner_kcal": 300,
+    "calendar_opened": true,
+    "meal_detail_opened": true,
+    "device_time_rollback_warning": true,
+    "warning_reason": "fixture has 14:40 and 20:40 records later than measured device local clock; no database timestamp edited"
+  },
+  "report_sha256": "117b3b21cda39ab841090e4a2987798b1a5fd3135ecd077a5a6d6d77b3cb121d"
+}

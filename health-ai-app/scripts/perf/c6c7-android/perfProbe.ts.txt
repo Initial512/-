@@ -1,0 +1,100 @@
+/**
+ * 第七批 C6/C7 冷启动探针。只在独立 perf 测试包的临时构建目录中注入，不进入正式源码。
+ * 只记录 SQL 语句前缀（不含参数）、耗时、返回行数/变更数和文件操作计数，不记录任何用户数据。
+ */
+import type { SqlExecutor } from '../infrastructure/persistence/sqlDatabase.ts';
+import type { FileOps } from '../infrastructure/photos/photoStore.ts';
+
+type Ev = { s: string; t: number; d: number; r: number; c?: number };
+const T0 = Date.now();
+const P0 = performance.now();
+const at = () => T0 + (performance.now() - P0);
+const marks: Record<string, number> = { js_start: T0 };
+const sql: Ev[] = [];
+const files: Ev[] = [];
+let lagMax = 0;
+let lagTotal = 0;
+let lagTimer: ReturnType<typeof setInterval> | null = null;
+let homeMarked = false;
+let maintenanceDone = false;
+let dumped = false;
+
+const sig = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 72);
+export function perfMark(name: string): void { if (!(name in marks)) marks[name] = at(); }
+
+export function probeSql(raw: SqlExecutor): SqlExecutor {
+  const wrap = <A extends unknown[], R>(fn: (...a: A) => Promise<R>, count: (r: R) => [number, number?]) => async (...a: A): Promise<R> => {
+    const t = at();
+    const result = await fn(...a);
+    if (!dumped) { const [r, c] = count(result); sql.push({ s: sig(String(a[0])), t, d: at() - t, r, ...(c === undefined ? {} : { c }) }); }
+    return result;
+  };
+  return {
+    execAsync: wrap(raw.execAsync.bind(raw), () => [0]),
+    runAsync: wrap(raw.runAsync.bind(raw), (r) => [0, r.changes]),
+    getFirstAsync: wrap(raw.getFirstAsync.bind(raw), (r) => [r ? 1 : 0]) as SqlExecutor['getFirstAsync'],
+    getAllAsync: wrap(raw.getAllAsync.bind(raw), (r) => [(r as unknown[]).length]) as SqlExecutor['getAllAsync'],
+  };
+}
+
+export function probeFiles(ops: FileOps): FileOps {
+  const timed = <K extends keyof FileOps>(key: K) => {
+    const fn = ops[key] as unknown as (...a: unknown[]) => Promise<unknown>;
+    if (typeof fn !== 'function') return fn;
+    return async (...a: unknown[]) => {
+      const t = at();
+      const result = await fn.apply(ops, a);
+      if (!dumped) files.push({ s: String(key), t, d: at() - t, r: Array.isArray(result) ? result.length : 1 });
+      return result;
+    };
+  };
+  return { ...ops, ...Object.fromEntries((['exists', 'size', 'sha256', 'remove', 'listPhotos', 'listAllPhotos'] as const).map(k => [k, timed(k)])) } as FileOps;
+}
+
+function dump(): void {
+  if (dumped) return;
+  dumped = true;
+  if (lagTimer) clearInterval(lagTimer);
+  const payload = JSON.stringify({ marks, lagMax: Math.round(lagMax * 10) / 10, lagTotal: Math.round(lagTotal), sql, files });
+  const id = Math.random().toString(36).slice(2, 8);
+  const size = 3000;
+  const parts = Math.ceil(payload.length / size);
+  for (let i = 0; i < parts; i++) console.log(`QSJ_PERF ${id} ${i + 1}/${parts} ${payload.slice(i * size, (i + 1) * size)}`);
+}
+
+function maybeDump(): void { if (homeMarked && maintenanceDone) setTimeout(dump, 1500); }
+
+/** 首屏骨架出现（ready）：开始每 50ms 采样 JS 线程阻塞，直到维护结束后 1.5 秒。 */
+export function perfReady(): void {
+  perfMark('ready');
+  if (lagTimer) return;
+  let last = performance.now();
+  lagTimer = setInterval(() => {
+    const now = performance.now();
+    const lag = now - last - 50;
+    if (lag > 0) { lagTotal += lag; if (lag > lagMax) lagMax = lag; }
+    last = now;
+  }, 50);
+}
+
+/** 首屏数据已发布：两帧之后视为可交互。 */
+export function perfHomePublished(): void {
+  if (homeMarked || 'home_published' in marks) return;
+  perfMark('home_published');
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    perfMark('home_interactive');
+    homeMarked = true;
+    maybeDump();
+  }));
+}
+
+export function perfMaintenanceDone(): void {
+  perfMark('maintenance_done');
+  maintenanceDone = true;
+  maybeDump();
+}
+
+/** 非首页路由（新装欢迎页）：首屏骨架出来即视为可交互。 */
+export function perfNonHomeReady(): void {
+  requestAnimationFrame(() => requestAnimationFrame(() => { perfMark('home_interactive'); homeMarked = true; maybeDump(); }));
+}

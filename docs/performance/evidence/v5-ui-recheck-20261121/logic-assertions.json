@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "cases": {
+    "auto_breakfast": "早餐",
+    "auto_lunch": "午餐",
+    "auto_dinner": "晚餐",
+    "auto_1440": "加餐",
+    "explicit_lunch_at_1440": "午餐",
+    "cutoff_before": "2026-11-20",
+    "cutoff_at": "2026-11-21",
+    "clockReversed_future": true,
+    "clockReversed_past": false
+  }
+}

@@ -1,7 +1,10 @@
 import { Platform } from 'react-native';
+import { photoTempModule } from '../../../modules/photo-temp/index.ts';
 import { getAndroidPhotoTemp, releaseAndroidPhoto } from './androidPhotoTemp.ts';
 import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
+import { readDirectoryAsync, getInfoAsync } from 'expo-file-system/legacy';
+import { listPhotoTree } from './photoTree.ts';
 
 import { MAX_SOURCE_PHOTO_BYTES, PHOTO_DIR, PHOTO_TMP_DIR, STORED_JPEG_QUALITY, STORED_MAX_EDGE_PX, THUMB_JPEG_QUALITY, THUMB_MAX_EDGE_PX, type FileOps } from './photoStore.ts';
 import { renderJpeg, saveJpeg, withRenderedImage } from './imagePrep.ts';
@@ -106,9 +109,20 @@ return {
       .map((f) => `${PHOTO_DIR}/${f.name}`);
   },
   async listAllPhotos() {
-    const walk = (dir: Directory, prefix: string): string[] => !dir.exists ? [] : dir.list().flatMap(entry =>
-      entry instanceof Directory ? walk(entry, `${prefix}/${entry.name}`) : [`${prefix}/${entry.name}`]);
-    return walk(new Directory(base(), PHOTO_DIR), PHOTO_DIR);
+    // Current Android batches a complete read-only traversal on the native worker queue.
+    // Older APKs/iOS keep the same recursive scope via bounded async fallback, never a sync walk.
+    if (Platform.OS === 'android' && photoTempModule?.listPhotoFiles) return photoTempModule.listPhotoFiles(root);
+    // legacy 命名空间在 SDK 58 中仍为公开异步 API。使用名称数组，避免 Directory.list()
+    // 为每张历史照片同步创建/验证原生 File 共享对象；正式路径、递归范围和引用检查不变。
+    const baseUri = base().uri.replace(/\/$/, '');
+    const uri = (relative: string) => `${baseUri}/${relative.split('/').map(encodeURIComponent).join('/')}`;
+    return listPhotoTree({
+      list: relative => readDirectoryAsync(uri(relative)),
+      info: async relative => {
+        const info = await getInfoAsync(uri(relative));
+        return { exists: info.exists, isDirectory: info.exists && info.isDirectory };
+      },
+    });
   },
   toUri(relativePath) {
     return resolve(relativePath).uri;

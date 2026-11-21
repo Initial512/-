@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import java.io.IOException
+import android.system.Os
+import android.system.OsConstants
+import android.system.ErrnoException
 import expo.modules.kotlin.activityresult.AppContextActivityResultLauncher
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.functions.Coroutine
@@ -99,6 +102,28 @@ class PhotoTempModule : Module() {
 
     AsyncFunction("release") { fileId: String ->
       store.release(fileId).toMap()
+    }.runOnQueue(Queues.DEFAULT)
+
+    // Batch names/types off the JS thread. Read-only and confined to this app's photos root.
+    AsyncFunction("listPhotoFiles") { datasetRoot: String ->
+      try {
+        PhotoDirectory.list(appContext.persistentFilesDirectory, datasetRoot) { file ->
+          try {
+            val mode = Os.lstat(file.absolutePath).st_mode // API 21+, including minSdk 24.
+            when {
+              OsConstants.S_ISLNK(mode) -> PhotoDirectory.EntryType.LINK
+              OsConstants.S_ISDIR(mode) -> PhotoDirectory.EntryType.DIRECTORY
+              OsConstants.S_ISREG(mode) -> PhotoDirectory.EntryType.FILE
+              else -> PhotoDirectory.EntryType.OTHER
+            }
+          } catch (error: ErrnoException) {
+            if (error.errno == OsConstants.ENOENT) null
+            else throw IOException("unable to inspect private photo entry")
+          }
+        }
+      } catch (_: Exception) {
+        throw CodedException("E_PHOTO_LIST", "unable to enumerate private photos", null)
+      }
     }.runOnQueue(Queues.DEFAULT)
 
     AsyncFunction("recoverStaleSessions") {

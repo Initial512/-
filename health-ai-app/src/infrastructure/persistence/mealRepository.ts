@@ -396,8 +396,9 @@ export async function markRequestNotSent(db: SqlDatabase, jobId: string, now: nu
  * 恢复被中断的 processing 任务（进程被杀/卡死）。请求可能已发出并计费，
  * 因此已计入的 attempts 不回退；已达上限的直接 failed_final。
  *
- * sweepAllMeals：仅冷启动传 true。旧版本会在每次同步时顺带修复「升级前遗留的餐食状态」，
- * 这个全表修复只在启动做一次；队列心跳（每 30s）只同步真正受影响的餐食，没有则完全不写库。
+ * sweepAllMeals：仅冷启动传 true。旧版本遗留的状态镜像按当前 schema 版本修复一次，
+ * 标记与修复同事务提交；失败不留标记。后续启动/心跳只同步真正受影响的餐食。
+ * 这不是任务恢复的水位：每次仍检查 processing 租约，不会漏掉崩溃中断的任务。
  */
 export async function recoverInterruptedJobs(db: SqlDatabase, now: number, olderThanMs: number, sweepAllMeals = false): Promise<number> {
   const cutoff = now - olderThanMs;
@@ -406,28 +407,49 @@ export async function recoverInterruptedJobs(db: SqlDatabase, now: number, older
   // 受影响餐食必须在 UPDATE 之前取：更新后这些行就不再满足 state='processing'。
   const stale = await db.getAllAsync<{ meal_id: string }>(
     `SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked_at<=? AND ${localOnly}`, [cutoff]);
-  if (!stale.length && !sweepAllMeals) return 0;
-  const mealIds = stale.map((row) => row.meal_id);
+  const repairKey = 'startup_meal_status_repair_v1';
+  const repair = sweepAllMeals ? await db.getFirstAsync<{ version: number; done: string | null }>(
+    `SELECT (SELECT COALESCE(MAX(version),0) FROM schema_migrations) AS version,
+      (SELECT value FROM app_settings WHERE key=?) AS done`, [repairKey]) : null;
+  const needsSweep = !!repair && repair.done !== String(repair.version);
+  // 新提交的纠正/追加可能尚未领取，meals 仍保留先前快照状态。它们不是旧 schema 遗留：
+  // 每次启动仍按 state 索引取得全部在途餐食，并在首屏前定向同步，不能只靠一次性标记。
+  const active = sweepAllMeals && !needsSweep ? await db.getAllAsync<{ meal_id: string }>(
+    "SELECT DISTINCT meal_id FROM ai_jobs WHERE state IN ('queued','processing','retry_wait')") : [];
+  if (!stale.length && !needsSweep && !active.length) return 0;
+  const mealIds = [...new Set([...stale, ...active].map((row) => row.meal_id))];
   let recovered = 0;
   await db.transaction(async (txn) => {
-    await txn.runAsync(`UPDATE job_cost_consents SET state='delivery_uncertain' WHERE job_id IN
-      (SELECT ai_jobs.id FROM ai_jobs JOIN job_request_attempts a ON a.job_id=ai_jobs.id WHERE ai_jobs.state='processing' AND ai_jobs.locked_at<=? AND a.outcome='reserved' AND ${localOnly})`, [cutoff]);
-    await txn.runAsync(`UPDATE job_request_attempts SET outcome='delivery_uncertain', finished_at=? WHERE outcome='reserved' AND job_id IN
-      (SELECT id FROM ai_jobs WHERE state='processing' AND locked_at<=? AND ${localOnly})`, [now, cutoff]);
-    const exhausted = await txn.runAsync(
-      `UPDATE ai_jobs SET state = 'failed_final', locked_at = NULL, last_error_class = 'unknown',
-              last_error_message = '处理被中断且已达重试上限', updated_at = ?
-        WHERE state = 'processing' AND locked_at <= ? AND attempts >= ? AND ${localOnly}`,
-      [now, cutoff, MAX_ATTEMPTS],
-    );
-    const requeued = await txn.runAsync(
-      `UPDATE ai_jobs SET state = 'queued', locked_at = NULL, next_attempt_at = ?, updated_at = ?
-        WHERE state = 'processing' AND locked_at <= ? AND ${localOnly}`,
-      [now, now, cutoff],
-    );
-    recovered = exhausted.changes + requeued.changes;
-    if (sweepAllMeals) await syncMealStatusFromJobs(txn, now);
-    else if (recovered > 0) await syncMealStatusFromJobs(txn, now, mealIds);
+    if (stale.length) {
+      await txn.runAsync(`UPDATE job_cost_consents SET state='delivery_uncertain' WHERE job_id IN
+        (SELECT ai_jobs.id FROM ai_jobs JOIN job_request_attempts a ON a.job_id=ai_jobs.id WHERE ai_jobs.state='processing' AND ai_jobs.locked_at<=? AND a.outcome='reserved' AND ${localOnly})`, [cutoff]);
+      await txn.runAsync(`UPDATE job_request_attempts SET outcome='delivery_uncertain', finished_at=? WHERE outcome='reserved' AND job_id IN
+        (SELECT id FROM ai_jobs WHERE state='processing' AND locked_at<=? AND ${localOnly})`, [now, cutoff]);
+      const exhausted = await txn.runAsync(
+        `UPDATE ai_jobs SET state = 'failed_final', locked_at = NULL, last_error_class = 'unknown',
+                last_error_message = '处理被中断且已达重试上限', updated_at = ?
+          WHERE state = 'processing' AND locked_at <= ? AND attempts >= ? AND ${localOnly}`,
+        [now, cutoff, MAX_ATTEMPTS],
+      );
+      const requeued = await txn.runAsync(
+        `UPDATE ai_jobs SET state = 'queued', locked_at = NULL, next_attempt_at = ?, updated_at = ?
+          WHERE state = 'processing' AND locked_at <= ? AND ${localOnly}`,
+        [now, now, cutoff],
+      );
+      recovered = exhausted.changes + requeued.changes;
+    }
+    // 并发启动可能已完成同版本修复；事务内重读，避免重复全表工作。
+    const current = needsSweep ? await txn.getFirstAsync<{ value: string }>(
+      'SELECT value FROM app_settings WHERE key=?', [repairKey]) : null;
+    if (needsSweep && current?.value !== String(repair!.version)) {
+      await syncMealStatusFromJobs(txn, now);
+      await txn.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+        [repairKey, String(repair!.version)]);
+    } else if (recovered > 0 || active.length) {
+      for (let offset = 0; offset < mealIds.length; offset += 200) {
+        await syncMealStatusFromJobs(txn, now, mealIds.slice(offset, offset + 200));
+      }
+    }
   });
   return recovered;
 }

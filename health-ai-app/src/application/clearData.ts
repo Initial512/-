@@ -40,36 +40,91 @@ async function finishFiles(deps: AppDeps, progress: Progress): Promise<void> {
         await deps.db.runAsync('UPDATE data_clear_progress SET paths_json=? WHERE id=1', [JSON.stringify(remaining)]);
       }
     }
+    // Boolean per-file existence checks may also mask an access failure. Completion
+    // requires a fresh, complete directory scan, not merely an exhausted old manifest.
+    const residual = await deps.files.listAllPhotos();
+    if (residual.length) {
+      await deps.db.runAsync('UPDATE data_clear_progress SET paths_json=? WHERE id=1', [JSON.stringify(residual)]);
+      throw new Error('photo cleanup remains pending');
+    }
     await deps.db.runAsync('UPDATE data_clear_progress SET completed=1 WHERE id=1');
     setCleanupPending(false);
   } catch {
     throw new Error('数据已清除，照片清理待重试；请重启应用重试');
   }
 }
-export async function clearAllData(deps: AppDeps): Promise<void> {
-  const clearing = withMaintenance(async () => {
-    const prior = await deps.db.getFirstAsync<Progress>('SELECT * FROM data_clear_progress WHERE id=1');
-    if (prior && !prior.completed) { await finishFiles(deps, prior); return; }
-    const paths = await deps.files.listAllPhotos();
+// Versioned, non-sensitive intent in the existing progress table. An array still means
+// the database deletion and complete file manifest committed atomically.
+const SCAN_PENDING = '{"phase":"scan_pending_v1"}';
+async function scanAndClear(deps: AppDeps, rollback?: { prior: Progress | null }): Promise<void> {
+  let paths: string[];
+  try { paths = await deps.files.listAllPhotos(); }
+  catch (error) { setCleanupPending(true); throw error; }
+  try {
     await deps.db.transaction(async tx => {
       await tx.runAsync('INSERT OR REPLACE INTO data_clear_progress(id,paths_json,completed) VALUES(1,?,0)', [JSON.stringify(paths)]);
       for (const table of ['recipe_ai_requests', 'retake_operations', 'food_items', 'ai_jobs', 'meal_photos', 'meals', 'nutrition_plans', 'health_profiles']) await tx.runAsync(`DELETE FROM ${table}`);
       await tx.runAsync('DELETE FROM app_settings WHERE key NOT IN (?)', [...KEY_SETTING_KEYS]);
     });
-    for (const sql of ['PRAGMA wal_checkpoint(TRUNCATE);', 'VACUUM;']) {
-      try { await deps.db.execAsync(sql); } catch { logger.warn('data_clear.compaction_failed', { operation: sql }); }
+  } catch (error) {
+    // Preserve the established initial-transaction rollback contract. A resumed scan
+    // keeps its already-pending intent; no database deletion was committed in either case.
+    if (rollback) {
+      try {
+        // Do not overwrite a committed array manifest if only the commit acknowledgement failed.
+        const restored = rollback.prior
+          ? await deps.db.runAsync('UPDATE data_clear_progress SET paths_json=?,completed=? WHERE id=1 AND paths_json=? AND completed=0', [rollback.prior.paths_json, rollback.prior.completed, SCAN_PENDING])
+          : await deps.db.runAsync('DELETE FROM data_clear_progress WHERE id=1 AND paths_json=? AND completed=0', [SCAN_PENDING]);
+        setCleanupPending(restored.changes === 0);
+      } catch { setCleanupPending(true); }
+    } else setCleanupPending(true);
+    throw error;
+  }
+  for (const sql of ['PRAGMA wal_checkpoint(TRUNCATE);', 'VACUUM;']) {
+    try { await deps.db.execAsync(sql); } catch { logger.warn('data_clear.compaction_failed', { operation: sql }); }
+  }
+  await finishFiles(deps, { paths_json: JSON.stringify(paths), completed: 0 });
+}
+export async function clearAllData(deps: AppDeps): Promise<void> {
+  const clearing = withMaintenance(async () => {
+    setCleanupPending(true);
+    const prior = await deps.db.getFirstAsync<Progress>('SELECT * FROM data_clear_progress WHERE id=1');
+    if (prior && !prior.completed) {
+      if (prior.paths_json === SCAN_PENDING) await scanAndClear(deps);
+      else await finishFiles(deps, prior);
+      return;
     }
-    await finishFiles(deps, { paths_json: JSON.stringify(paths), completed: 0 });
+    // Persist before enumeration: process death or access/IO failure cannot lose the
+    // original clear request. Never delete database rows before a complete scan exists.
+    // The pending fence spans the read/write acknowledgement window.
+    try {
+      await deps.db.runAsync('INSERT OR REPLACE INTO data_clear_progress(id,paths_json,completed) VALUES(1,?,0)', [SCAN_PENDING]);
+    } catch (error) {
+      try {
+        const durable = await deps.db.getFirstAsync<Progress>('SELECT * FROM data_clear_progress WHERE id=1');
+        setCleanupPending(!!durable && !durable.completed);
+      } catch { /* Unknown commit outcome: keep the fence until a successful recovery read. */ }
+      throw error;
+    }
+    await scanAndClear(deps, { prior });
   });
   abortAllJobs();
   return clearing;
 }
-/** On restart only file cleanup is retried. Never replay the database deletion. */
+/** Scan-pending means DB deletion has NOT committed; array manifests retry files only. */
 export async function resumeDataClear(deps: AppDeps): Promise<boolean> {
-  const progress = await deps.db.getFirstAsync<Progress>('SELECT * FROM data_clear_progress WHERE id=1');
-  if (!progress) return false;
-  await withMaintenance(() => finishFiles(deps, progress));
-  const seen = await deps.db.getFirstAsync("SELECT key FROM app_settings WHERE key='health_onboarding_seen'");
-  if (seen) { await deps.db.runAsync('DELETE FROM data_clear_progress WHERE id=1'); return false; }
-  return true;
+  return withMaintenance(async () => {
+    let progress: Progress | null;
+    try { progress = await deps.db.getFirstAsync<Progress>('SELECT * FROM data_clear_progress WHERE id=1'); }
+    catch (error) { setCleanupPending(true); throw error; }
+    // A confirmed absent intent resolves an earlier uncertain, uncommitted write.
+    if (!progress) { setCleanupPending(false); return false; }
+    if (!progress.completed && progress.paths_json === SCAN_PENDING) {
+      abortAllJobs();
+      await scanAndClear(deps);
+    } else await finishFiles(deps, progress);
+    const seen = await deps.db.getFirstAsync("SELECT key FROM app_settings WHERE key='health_onboarding_seen'");
+    if (seen) { await deps.db.runAsync('DELETE FROM data_clear_progress WHERE id=1'); return false; }
+    return true;
+  });
 }

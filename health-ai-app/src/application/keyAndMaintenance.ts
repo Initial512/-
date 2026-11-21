@@ -103,7 +103,7 @@ const COLD_START_LEASE_MS = 0;
 
 /** 仅在本进程没有活动队列时恢复中断任务；界面重建可能与既有请求重叠。首屏之前必须做完，队列启动依赖它。 */
 export async function recoverOnStartup(deps: AppDeps): Promise<number> {
-  // 冷启动额外做一次全表餐食状态修复：旧版本升级可能留下与任务不一致的 meals.status。
+  // 旧版本升级留下的镜像按 schema 版本只修一次；中断任务每次启动照常恢复。
   return isQueueRunActive() ? 0 : recoverInterruptedJobs(deps.db, deps.now(), COLD_START_LEASE_MS, true);
 }
 
