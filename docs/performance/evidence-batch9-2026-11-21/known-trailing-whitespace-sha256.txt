@@ -1,0 +1,32 @@
+原始证据及历史审核报告行尾空白例外 SHA-256
+文件内容保持原样；空白仅供追溯，不改写历史文件。
+d779b38e5148d8c3e42f681c08c28356c2faf0bdfa48c2f6b9a4dc80b5238914  docs/performance/evidence-batch9-2026-11-21/backend-focused.log  trailing_lines=3
+835872e115fc36892324eb570679be7890ab8f9dfb7a068d46d5c11821b6b720  docs/performance/evidence-batch9-2026-11-21/p1-04/p1-04.patch  trailing_lines=14
+f833cd08a79d3f7ab085ebe3396803d5140f44519435013e6640fbea225a931e  docs/performance/evidence-batch9-2026-11-21/p1-04/prior-p1-recheck.log  trailing_lines=12
+e766aa73d4fad97f6940628bec10f3b6b16399bed8451bcd3b84bb2de21ebccd  docs/performance/evidence-batch9-2026-11-21/p1-04/prior-p1-regressions.log  trailing_lines=12
+ae6c46058f8a7bdb9178e3ee985d2865f4fb5a69b91cee24d352d4a6377d2711  docs/performance/evidence-batch9-2026-11-21/p1-remediation/p1-02-after.log  trailing_lines=12
+a1f183f3b6074bccedc80acb77a65e956b572ac2a39ecbd453dd02f05a0c787b  docs/performance/evidence-batch9-2026-11-21/p1-remediation/p1-03-before.log  trailing_lines=12
+75a64e3591b4613b0beffdd752a89d119f5a6304e310466b1c8197169b6122f1  docs/performance/evidence-batch9-2026-11-21/p1-remediation/reproduce.log  trailing_lines=12
+62290bb5aa5a26c7356513d8fc3135a76f9d02c1027064d45e20e89150796100  docs/performance/evidence-batch9-2026-11-21/p1-remediation/source.patch  trailing_lines=11
+b9a030ba520d0b01140d5b776f875574cf227c74545c10e0402130dd22cf0f42  docs/performance/evidence-batch9-2026-11-21/p1-remediation/tests.patch  trailing_lines=6
+0d5718124b266acd21b5b0093d238a8431995af2e0e5a34db2a1462e1ddb91f8  docs/performance/evidence-batch9-2026-11-21/review-acceptance.patch  trailing_lines=43
+1320425d128e9ca30e62f00fb2ece917aac3ff408f6915be6f9317fa84c123da  docs/performance/evidence-batch9-2026-11-21/review-final.patch  trailing_lines=43
+c92533c5ce7243547970263433d57e8d60449b1fe44feb037cc34a30fb39d29e  docs/performance/evidence-batch9-2026-11-21/review-retest.patch  trailing_lines=40
+309d2b7fbd0d3308aca1461dea0f1848cf0fba0efcc92fbcf012db63c50e8cf4  docs/performance/evidence-batch9-2026-11-21/review-s10-final.patch  trailing_lines=5
+744e5cbd91d0893d2def5d9bbff166dae5b4fec54a7d1d06adb666cec1412a9a  docs/performance/evidence-batch9-2026-11-21/review-s12-final.patch  trailing_lines=11
+220c589fd606e77874d194280cf55e253dab6da73bc5536b658a88732ddc81ee  docs/performance/evidence-batch9-2026-11-21/review-s13-acceptance.patch  trailing_lines=10
+5f50737389b2f3bf79218f12c53026eb4a98a21654e55c7a9345187a4d5e14ac  docs/performance/evidence-batch9-2026-11-21/review-s13-final.patch  trailing_lines=10
+3bf2098a62bd44a49dde3e708a6ec701b12006ea4a6ec5aceeaa6d7dc1fe1d8a  docs/performance/evidence-batch9-2026-11-21/review-s4-final.patch  trailing_lines=13
+831442e6024832b745163f718fd8473e4f0411ab289e91907fa61a6495316f86  docs/performance/evidence-batch9-2026-11-21/review-snapshot.patch  trailing_lines=35
+1a728dc5c5c1f067037e3160160a668fd8c50a2a3c32aef07640eb6b04bcd90d  docs/performance/evidence-batch9-2026-11-21/s13-foreground-followup/cumulative-followup.patch  trailing_lines=3
+1a728dc5c5c1f067037e3160160a668fd8c50a2a3c32aef07640eb6b04bcd90d  docs/performance/evidence-batch9-2026-11-21/s13-foreground-followup/foreground-followup.patch  trailing_lines=3
+952e3db00b1ddcc39a5b9ce8f7b1b8242f49b7e3900671e2e7bb9f4f7d21b5a9  docs/performance/evidence-batch9-2026-11-21/s13-foreground-followup/network-followup.patch  trailing_lines=3
+7df4da5f28b16c3421152953e59a4dc3e9860d2c5b211583f9a9bb5008b9fd5c  docs/performance/evidence-batch9-2026-11-21/s13-foreground-followup/network-regression-before.log  trailing_lines=2
+b8f1ee91d207940ea325cfdd81a8cdf071566e6c26a419ceb75ce772b5549fe3  docs/performance/evidence-batch9-2026-11-21/s13-foreground-followup/recipe-ui.log  trailing_lines=12
+857c4201774bf5323d247d129808ee1e7c202a37f5635b88e9d60de4320c6e96  docs/performance/evidence-batch9-2026-11-21/s13-foreground-followup/regression-before.log  trailing_lines=2
+0f79406def575533987bef33109d02a7038feee0e22324e30b982519562ae35f  docs/performance/evidence-batch9-2026-11-21/s13-foreground-followup/v1/foreground-followup.patch  trailing_lines=1
+313ed5d1f1191045b5a89271c17cba75f44294cf7bba09d342b18092f99bd7e3  docs/performance/evidence-batch9-2026-11-21/s13-foreground-followup/v1/recipe-ui.log  trailing_lines=18
+952e3db00b1ddcc39a5b9ce8f7b1b8242f49b7e3900671e2e7bb9f4f7d21b5a9  docs/performance/evidence-batch9-2026-11-21/s13-network-followup/network-followup.patch  trailing_lines=3
+b8f1ee91d207940ea325cfdd81a8cdf071566e6c26a419ceb75ce772b5549fe3  docs/performance/evidence-batch9-2026-11-21/s13-network-followup/recipe-ui.log  trailing_lines=12
+7df4da5f28b16c3421152953e59a4dc3e9860d2c5b211583f9a9bb5008b9fd5c  docs/performance/evidence-batch9-2026-11-21/s13-network-followup/regression-before.log  trailing_lines=2
+57dbfa994a31807f9bc0cadd36f1bdbeb577489b464becedbcc027595f52d536  docs/performance/第九批-最终人工代码审核报告.md  trailing_lines=2

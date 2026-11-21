@@ -84,6 +84,47 @@ function pollClock(t: TestContext, step = 250) {
   };
 }
 
+function pollingActivity() {
+  let active = true;
+  const listeners = new Set<() => void>();
+  return {
+    isActive: () => active,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    setActive: (value: boolean) => {
+      active = value;
+      listeners.forEach(listener => listener());
+    },
+    listenerCount: () => listeners.size,
+  };
+}
+
+test('managed recognition pauses in background, then resumes the same operation after a network error', async t => {
+  const advance = pollClock(t);
+  const activity = pollingActivity();
+  const m = await managedMeal([
+    () => ({ state: 'queued' }), () => new AccountError(0, 'network'),
+    () => ({ state: 'succeeded', result: { content: VALID_RECOGNITION } }),
+  ]);
+  try {
+    m.deps.pollingActivity = activity;
+    const run = runPendingJobs(m.deps, { targetJobId: m.job.id });
+    await m.started;
+    activity.setActive(false);
+    await advance(4_000);
+    assert.deepEqual(m.log, ['POST /v1/ai/recognitions']);
+    activity.setActive(true);
+    assert.equal((await run).stopReason, 'network_error');
+    assert.equal(activity.listenerCount(), 0);
+    assert.equal((await runPendingJobs(m.deps, { trigger: 'network_restored' })).completed, 1);
+    await runPendingJobs(m.deps, { trigger: 'foreground' });
+    assert.deepEqual(m.log, ['POST /v1/ai/recognitions', 'GET lookup', 'GET lookup']);
+    assert.equal((await m.row())?.state, 'completed');
+  } finally { m.env.cleanup(); }
+});
+
 test('managed recognition discovers success at 59s even with 100ms lookup latency', async t => {
   const advance = pollClock(t, 50);
   const m = await managedMeal([() => ({ state: 'queued' }), () => {
@@ -100,6 +141,30 @@ test('managed recognition discovers success at 59s even with 100ms lookup latenc
     assert.equal((await m.row())?.state, 'completed');
     assert.equal(m.log.filter(method => method.startsWith('POST')).length, 1);
     assert.equal(m.env.calls.length, 0);
+  } finally { m.env.cleanup(); }
+});
+
+test('first recognition lookup resumed near the deadline cannot apply a late result', async t => {
+  const advance = pollClock(t);
+  const activity = pollingActivity();
+  let finish!: (value: unknown) => void;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const m = await managedMeal([() => ({ state: 'queued' }), () => pending]);
+  try {
+    m.deps.pollingActivity = activity;
+    const run = runPendingJobs(m.deps, { targetJobId: m.job.id });
+    await m.started;
+    activity.setActive(false);
+    await turn();
+    await advance(59_750);
+    activity.setActive(true);
+    await turn();
+    assert.deepEqual(m.log, ['POST /v1/ai/recognitions', 'GET lookup']);
+    await advance(250);
+    assert.equal((await run).stopReason, 'network_error');
+    finish({ state: 'succeeded', result: { content: VALID_RECOGNITION } });
+    await turn();
+    assert.equal((await m.row())?.state, 'processing');
   } finally { m.env.cleanup(); }
 });
 
@@ -166,7 +231,7 @@ test('managed recognition backs off repeated status, resets on change and stops 
     await turn();
     await advance(15_000);
     assert.equal((await run).completed, 1);
-    assert.deepEqual(times, [0, 750, 1_750, 3_250, 5_250, 7_250, 8_000]);
+    assert.deepEqual(times, [0, 750, 1_750, 3_250, 5_250, 8_250, 9_000]);
     assert.equal(m.env.calls.length, 0);
   } finally { m.env.cleanup(); }
 });
@@ -203,7 +268,7 @@ test('managed recognition keeps the same timeout and stops polling when cancelle
       assert.equal(result.stopReason, scenario === 'abort' ? 'cancelled' : scenario === 'cancelled' ? 'done' : 'network_error');
       assert.equal(result.failed, scenario === 'cancelled' ? 1 : 0);
       assert.deepEqual(times, {
-        deadline: [750, 1_750, ...Array.from({ length: 29 }, (_, i) => 3_250 + i * 2_000)],
+        deadline: [750, 1_750, 3_250, 5_250, ...Array.from({ length: 18 }, (_, i) => 8_250 + i * 3_000)],
         abort: [], cancelled: [750], network: [750],
         fresh_404: [750, 1_500, 2_250, 3_000, 3_750, 4_500],
       }[scenario]);
@@ -307,7 +372,7 @@ test('managed recipe assistant reports quota, disabled service and pending resul
 
 test('managed recipe polling has its own backoff and preserves success, failure, cancellation and timeout', async t => {
   const advance = pollClock(t);
-  for (const scenario of ['success', 'failed', 'cancelled', 'network', 'abort', 'abort_post', 'deadline'] as const) {
+  for (const scenario of ['success', 'failed', 'cancelled', 'network', 'abort', 'abort_post', 'deadline', 'background', 'background_abort', 'background_timeout', 'background_late', 'late'] as const) {
     const env = await makeEnv();
     const vision = scenario === 'success' ? await managedMeal([
       () => ({ state: 'queued' }), () => ({ state: 'queued' }),
@@ -316,14 +381,17 @@ test('managed recipe polling has its own backoff and preserves success, failure,
     try {
       const start = Date.now();
       const times: number[] = [];
+      const activity = pollingActivity();
+      const operations: string[] = [];
       let submitted!: () => void;
       const started = new Promise<void>(resolve => { submitted = resolve; });
       let losePostReply!: () => void;
       const postInFlight = new Promise<void>(resolve => { losePostReply = resolve; });
       const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
         async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
-      const visionGateway = createVisionGateway(() => 'account', hash, async (_path, _body, method) => {
+      const visionGateway = createVisionGateway(() => 'account', hash, async (path, body, method) => {
         if (method === 'POST') {
+          operations.push((body as { operation_id: string }).operation_id);
           submitted();
           if (scenario === 'abort_post') {
             await postInFlight;
@@ -331,17 +399,26 @@ test('managed recipe polling has its own backoff and preserves success, failure,
           }
           return { state: 'queued' };
         }
+        operations.push(path.split('/').at(-1)!);
         times.push(Date.now() - start);
         if (scenario === 'network') throw new AccountError(0, 'network');
+        if (scenario === 'background_timeout' && times.length === 1) throw new AccountError(0, 'network');
+        if (scenario === 'background_timeout' && times.length === 2) return { state: 'dispatching' };
+        if (scenario === 'background_late') {
+          return new Promise(resolve => setTimeout(() => resolve({
+            state: 'succeeded', result: { content: '{"reply":"暂无合适食谱","recommendations":[]}' },
+          }), 500));
+        }
         if (scenario === 'cancelled' || scenario === 'failed') return { state: scenario };
         if (scenario === 'success' && times.length === 6) return { state: 'dispatching' };
-        if (scenario === 'success' && times.length === 7) {
+        if ((scenario === 'success' && times.length === 7) || scenario === 'background' || scenario === 'background_timeout'
+          || (scenario === 'late' && Date.now() - start === 30_000)) {
           return { state: 'succeeded', result: { content: '{"reply":"暂无合适食谱","recommendations":[]}' } };
         }
         return { state: 'queued' };
       });
       const controller = new AbortController();
-      const run = askRecipeAssistant({ ...env.deps, recipeCatalog, visionGateway }, [], '晚餐', controller.signal);
+      const run = askRecipeAssistant({ ...env.deps, recipeCatalog, visionGateway, pollingActivity: activity }, [], '晚餐', controller.signal);
       let stopped = false;
       void run.then(() => { stopped = true; });
       await started;
@@ -354,16 +431,65 @@ test('managed recipe polling has its own backoff and preserves success, failure,
         const result = await Promise.race([run, turn().then(() => undefined)]);
         assert.equal(result?.kind, 'server_pending');
       }
-      await advance(29_999);
-      if (scenario === 'deadline') assert.equal(stopped, false);
-      await advance(1);
+      if (scenario === 'background' || scenario === 'background_abort' || scenario === 'background_timeout') {
+        activity.setActive(false);
+        await advance(4_000);
+        assert.deepEqual(times, []);
+        if (scenario === 'background') activity.setActive(true);
+        if (scenario === 'background_abort') controller.abort();
+        await turn();
+        assert.equal(activity.listenerCount(), scenario === 'background_timeout' ? 1 : 0);
+      }
+      if (scenario === 'background_late') {
+        activity.setActive(false);
+        await advance(29_750);
+        activity.setActive(true);
+        await turn();
+        await advance(250);
+      } else {
+        await advance(29_999);
+        if (scenario === 'deadline') assert.equal(stopped, false);
+        await advance(1);
+      }
       const result = await run;
-      assert.equal(result.kind, scenario === 'success' ? 'ok'
+      assert.equal(result.kind, ['success', 'background'].includes(scenario) ? 'ok'
         : scenario === 'failed' || scenario === 'cancelled' ? 'service_unavailable' : 'server_pending');
+      const fullWait = [500, 1_500, 3_000, 5_000, ...Array.from({ length: 8 }, (_, i) => 8_000 + i * 3_000), 30_000];
+      if (scenario === 'background_timeout') {
+        assert.equal(result.kind, 'server_pending');
+        assert.deepEqual(times, []);
+        const recovered = result.resume!(controller.signal);
+        activity.setActive(true);
+        await turn();
+        await advance(1_000);
+        assert.equal((await recovered).kind, 'ok');
+        assert.equal(activity.listenerCount(), 0);
+        assert.deepEqual(operations, Array(4).fill(operations[0]));
+        assert.equal((await env.deps.db.getFirstAsync<{ outcome: string }>(
+          'SELECT outcome FROM recipe_ai_requests WHERE id=?', [operations[0]!]))?.outcome, 'succeeded');
+      }
+      if (scenario === 'background_late') {
+        assert.equal(result.kind, 'server_pending');
+        const recovered = result.resume!(controller.signal);
+        await advance(250);
+        assert.equal((await recovered).kind, 'ok');
+        assert.deepEqual(operations, [operations[0], operations[0]]);
+      }
+      if (scenario === 'late' || scenario === 'deadline') {
+        assert.equal(result.kind, 'server_pending');
+        assert.equal(times.at(-1), 29_000);
+        const recovered = result.resume!(controller.signal);
+        await turn();
+        if (scenario === 'deadline') controller.abort();
+        assert.equal((await recovered).kind, scenario === 'late' ? 'ok' : 'server_pending');
+      }
       assert.deepEqual(times, {
-        success: [500, 1_250, 2_250, 3_750, 5_750, 7_750, 8_250],
+        background_timeout: [34_000, 34_500, 35_000],
+        background_late: [29_750],
+        background: [4_000], background_abort: [], late: fullWait,
+        success: [500, 1_500, 3_000, 5_000, 8_000, 11_000, 11_500],
         failed: [500], cancelled: [500], network: [500], abort: [], abort_post: [],
-        deadline: [500, 1_250, 2_250, 3_750, ...Array.from({ length: 13 }, (_, i) => 5_750 + i * 2_000), 30_000],
+        deadline: fullWait,
       }[scenario]);
       if (vision && recognition) {
         assert.equal((await recognition).completed, 1);
@@ -374,6 +500,333 @@ test('managed recipe polling has its own backoff and preserves success, failure,
     } finally { env.cleanup(); vision?.env.cleanup(); }
   }
 });
+
+test('managed recipe hands off an in-flight foreground GET at the deadline and persists only its own terminal result', async t => {
+  const advance = pollClock(t);
+  for (const terminal of ['succeeded', 'failed', 'cancelled', 'account_switch'] as const) {
+    const env = await makeEnv();
+    const controller = new AbortController();
+    const requests: { method: string; id: string; elapsed: number }[] = [];
+    const start = Date.now();
+    let identity = 'account-a';
+    let submitted!: () => void;
+    let finishBoundary!: (value: unknown) => void;
+    let finishTerminal!: (value: unknown) => void;
+    const started = new Promise<void>(resolve => { submitted = resolve; });
+    const boundaryReply = new Promise(resolve => { finishBoundary = resolve; });
+    const terminalReply = new Promise(resolve => { finishTerminal = resolve; });
+    const success = { state: 'succeeded', result: { content: '{"reply":"暂无合适食谱","recommendations":[]}' } };
+    const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
+      async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
+    const visionGateway = createVisionGateway(() => identity, hash, async (path, body, method) => {
+      const elapsed = Date.now() - start;
+      if (method === 'POST') {
+        requests.push({ method, id: (body as { operation_id: string }).operation_id, elapsed });
+        submitted();
+        return { state: 'queued' };
+      }
+      requests.push({ method: 'GET', id: path.split('/').at(-1)!, elapsed });
+      if (elapsed === 29_000) return boundaryReply;
+      if (elapsed >= 30_000) return terminalReply;
+      return { state: 'queued' };
+    });
+    const run = askRecipeAssistant({ ...env.deps, recipeCatalog, visionGateway }, [], '晚餐', controller.signal);
+    try {
+      await started;
+      await turn();
+      await advance(30_000);
+      const pending = await Promise.race([run, turn().then(() => undefined)]);
+      assert.equal(pending?.kind, 'server_pending');
+      assert.ok(pending?.kind === 'server_pending' && pending.resume);
+      const id = requests[0]!.id;
+      const row = () => env.deps.db.getFirstAsync<{ outcome: string; key_instance_id: string }>(
+        'SELECT outcome, key_instance_id FROM recipe_ai_requests WHERE id=?', [id]);
+      assert.equal((await row())?.outcome, 'delivery_uncertain');
+      const recovery = pending.resume(controller.signal);
+      await advance(250);
+      assert.equal(requests.filter(request => request.elapsed >= 29_000).length, 1);
+      finishBoundary({ state: 'dispatching' });
+      await turn();
+      await advance(500);
+      assert.deepEqual(requests.filter(request => request.elapsed >= 29_000), [
+        { method: 'GET', id, elapsed: 29_000 },
+        { method: 'GET', id, elapsed: 30_750 },
+      ]);
+      if (terminal === 'account_switch') identity = 'account-b';
+      finishTerminal(terminal === 'succeeded' || terminal === 'account_switch' ? success : { state: terminal });
+      assert.equal((await recovery).kind, terminal === 'succeeded' ? 'ok'
+        : terminal === 'account_switch' ? 'server_pending' : 'service_unavailable');
+      assert.equal((await row())?.key_instance_id, 'account-a');
+      assert.equal((await row())?.outcome, terminal === 'succeeded' ? 'succeeded'
+        : terminal === 'account_switch' ? 'delivery_uncertain' : 'failed');
+      await advance(1_000);
+      assert.equal(requests.length, 14);
+      assert.equal(requests.filter(request => request.method === 'POST').length, 1);
+      assert.ok(requests.every(request => request.id === id));
+      assert.equal(env.calls.length, 0);
+    } finally {
+      controller.abort();
+      finishBoundary({ state: 'dispatching' });
+      finishTerminal(success);
+      await run;
+      env.cleanup();
+    }
+  }
+});
+
+test('managed recipe backs off after a foreground GET network error and recovers the same operation', async t => {
+  const advance = pollClock(t);
+  for (const interruptedAt of [1, 3]) {
+    for (const outcome of ['succeeded', 'failed', 'cancelled', 'abort', 'account_switch'] as const) {
+      const env = await makeEnv();
+      const controller = new AbortController();
+      const start = Date.now();
+      const lookups: { id: string; elapsed: number }[] = [];
+      const submissions: string[] = [];
+      let identity = 'account-a';
+      let submitted!: () => void;
+      let finish!: (value: unknown) => void;
+      const started = new Promise<void>(resolve => { submitted = resolve; });
+      const terminal = new Promise(resolve => { finish = resolve; });
+      const success = { state: 'succeeded', result: { content: '{"reply":"暂无合适食谱","recommendations":[]}' } };
+      const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
+        async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
+      const visionGateway = createVisionGateway(() => identity, hash, async (path, body, method) => {
+        if (method === 'POST') {
+          submissions.push((body as { operation_id: string }).operation_id);
+          submitted();
+          return { state: 'queued' };
+        }
+        lookups.push({ id: path.split('/').at(-1)!, elapsed: Date.now() - start });
+        if (lookups.length < interruptedAt) return { state: 'queued' };
+        if (lookups.length <= interruptedAt + 1) throw new AccountError(0, 'network');
+        return terminal;
+      });
+      const run = askRecipeAssistant({ ...env.deps, recipeCatalog, visionGateway, pollingActivity: pollingActivity() },
+        [], '晚餐', controller.signal);
+      try {
+        await started;
+        await turn();
+        const interruptedAtMs = interruptedAt === 1 ? 500 : 3_000;
+        await advance(interruptedAtMs);
+        const pending = await Promise.race([run, turn().then(() => undefined)]);
+        assert.ok(pending?.kind === 'server_pending' && pending.resume);
+        const id = submissions[0]!;
+        const row = () => env.deps.db.getFirstAsync<{ outcome: string; key_instance_id: string }>(
+          'SELECT outcome, key_instance_id FROM recipe_ai_requests WHERE id=?', [id]);
+        assert.equal((await row())?.outcome, 'delivery_uncertain');
+        const recovery = pending.resume(controller.signal);
+        await turn();
+        await advance(499);
+        assert.equal(lookups.length, interruptedAt);
+        if (outcome === 'abort') {
+          controller.abort();
+        } else {
+          await advance(1);
+          assert.deepEqual(lookups.at(-1), { id, elapsed: interruptedAtMs + 500 });
+          await advance(999);
+          assert.equal(lookups.length, interruptedAt + 1);
+          await advance(1);
+          assert.deepEqual(lookups.at(-1), { id, elapsed: interruptedAtMs + 1_500 });
+          if (outcome === 'account_switch') identity = 'account-b';
+          finish(outcome === 'succeeded' || outcome === 'account_switch' ? success : { state: outcome });
+        }
+        assert.equal((await recovery).kind, outcome === 'succeeded' ? 'ok'
+          : outcome === 'failed' || outcome === 'cancelled' ? 'service_unavailable' : 'server_pending');
+        assert.equal((await row())?.key_instance_id, 'account-a');
+        assert.equal((await row())?.outcome, outcome === 'succeeded' ? 'succeeded'
+          : outcome === 'failed' || outcome === 'cancelled' ? 'failed' : 'delivery_uncertain');
+        await advance(3_000);
+        assert.equal(lookups.length, interruptedAt + (outcome === 'abort' ? 0 : 2));
+        assert.ok(lookups.every(lookup => lookup.id === id));
+        assert.deepEqual(submissions, [id]);
+        assert.equal(env.calls.length, 0);
+      } finally {
+        controller.abort();
+        finish(success);
+        await run;
+        env.cleanup();
+      }
+    }
+  }
+});
+
+const recipeTerminal = (state: 'succeeded' | 'failed' | 'cancelled') => state === 'succeeded'
+  ? { state, result: { content: '{"reply":"暂无合适食谱","recommendations":[]}' } }
+  : { state };
+
+async function managedRecipePollFixture(
+  lookup: (id: string) => unknown,
+  submit: (id: string) => unknown = () => ({ state: 'queued' }),
+) {
+  const env = await makeEnv();
+  const posts: string[] = [];
+  const reads: string[] = [];
+  let identity = 'account-a';
+  const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
+    async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
+  const visionGateway = createVisionGateway(() => identity, hash, async (path, body, method) => {
+    if (method === 'POST') {
+      const { operation_id: id } = body as { operation_id: string };
+      posts.push(id);
+      return submit(id);
+    }
+    const id = path.split('/').at(-1)!;
+    reads.push(id);
+    return lookup(id);
+  });
+  const deps = { ...env.deps, newId: randomUUID, recipeCatalog, visionGateway };
+  return {
+    posts, reads, cleanup: env.cleanup,
+    switchAccount: () => { identity = 'account-b'; },
+    ask: (question: string, signal: AbortSignal) => askRecipeAssistant(deps, [], question, signal),
+    row: (id: string) => env.deps.db.getFirstAsync<{ outcome: string; key_instance_id: string }>(
+      'SELECT outcome, key_instance_id FROM recipe_ai_requests WHERE id=?', [id]),
+  };
+}
+
+for (const failureAt of ['initial', 'recovery'] as const) {
+  for (const terminal of ['succeeded', 'failed', 'cancelled'] as const) {
+    test(`batch9 P1 recipe resumes after ${failureAt} 503 and records ${terminal}`, async t => {
+      const advance = pollClock(t);
+      const controller = new AbortController();
+      let attempt = 0;
+      const scenario = await managedRecipePollFixture(() => {
+        attempt++;
+        if (attempt === 1) throw new AccountError(failureAt === 'initial' ? 503 : 0, 'temporary');
+        if (attempt === 2) throw new AccountError(503, 'server');
+        return recipeTerminal(terminal);
+      });
+      try {
+        const run = scenario.ask('原问题', controller.signal);
+        await turn();
+        await advance(500);
+        const pending = await Promise.race([run, turn().then(() => undefined)]);
+        assert.ok(pending?.kind === 'server_pending' && pending.resume);
+        const id = scenario.posts[0]!;
+        const recovered = pending.resume(controller.signal);
+        await turn();
+        await advance(500);
+        assert.deepEqual(scenario.reads, [id, id]);
+        await advance(1_000);
+        assert.equal((await recovered).kind, terminal === 'succeeded' ? 'ok' : 'service_unavailable');
+        assert.deepEqual({ ...await scenario.row(id) }, { key_instance_id: 'account-a', outcome: terminal === 'succeeded' ? 'succeeded' : 'failed' });
+        assert.deepEqual(scenario.reads, [id, id, id]);
+        assert.deepEqual(scenario.posts, [id]);
+      } finally { controller.abort(); scenario.cleanup(); }
+    });
+  }
+}
+
+test('batch9 P1 recipe recovery keeps a distinct ID when another submission is rejected', async t => {
+  const advance = pollClock(t);
+  for (const terminal of ['succeeded', 'failed', 'cancelled', 'account_switch'] as const) {
+    const controller = new AbortController();
+    const nextController = new AbortController();
+    let submissions = 0;
+    let reads = 0;
+    let finish!: (value: unknown) => void;
+    const result = new Promise(resolve => { finish = resolve; });
+    const scenario = await managedRecipePollFixture(() => {
+      if (++reads === 1) throw new AccountError(0, 'network');
+      return result;
+    }, () => {
+      if (++submissions > 1) throw new AccountError(429, 'budget_exhausted');
+      return { state: 'queued' };
+    });
+    try {
+      const first = scenario.ask('原问题', controller.signal);
+      await turn();
+      await advance(500);
+      const pending = await first;
+      assert.ok(pending.kind === 'server_pending' && pending.resume);
+      const original = scenario.posts[0]!;
+      assert.equal(pending.operationId, original);
+      const recovered = pending.resume(controller.signal);
+      assert.equal((await scenario.ask('新问题', nextController.signal)).kind, 'quota');
+      const next = scenario.posts[1]!;
+      assert.notEqual(next, original);
+      await advance(500);
+      if (terminal === 'account_switch') scenario.switchAccount();
+      finish(recipeTerminal(terminal === 'account_switch' ? 'succeeded' : terminal));
+      assert.equal((await recovered).kind, terminal === 'succeeded' ? 'ok'
+        : terminal === 'account_switch' ? 'server_pending' : 'service_unavailable');
+      assert.equal((await scenario.row(original))?.outcome, terminal === 'succeeded' ? 'succeeded'
+        : terminal === 'account_switch' ? 'delivery_uncertain' : 'failed');
+      assert.equal((await scenario.row(original))?.key_instance_id, 'account-a');
+      assert.equal((await scenario.row(next))?.outcome, 'not_sent');
+      assert.deepEqual(scenario.posts, [original, next]);
+      assert.deepEqual(scenario.reads, [original, original]);
+    } finally {
+      controller.abort();
+      nextController.abort();
+      scenario.cleanup();
+    }
+  }
+});
+
+for (const status of [401, 403, 410]) {
+  test(`batch9 P1 recipe recovery stops on ${status} without another POST`, async t => {
+    const advance = pollClock(t);
+    const controller = new AbortController();
+    let reads = 0;
+    const scenario = await managedRecipePollFixture(() => {
+      throw new AccountError(++reads === 1 ? 503 : status, 'lookup');
+    });
+    try {
+      const first = scenario.ask('原问题', controller.signal);
+      await turn();
+      await advance(500);
+      const pending = await first;
+      assert.ok(pending.kind === 'server_pending' && pending.resume);
+      const recovered = pending.resume(controller.signal);
+      await turn();
+      await advance(500);
+      assert.deepEqual(await recovered, { kind: 'server_pending' });
+      await advance(31_000);
+      assert.deepEqual(scenario.posts, [pending.operationId]);
+      assert.deepEqual(scenario.reads, [pending.operationId, pending.operationId]);
+      assert.equal((await scenario.row(pending.operationId))?.outcome, 'delivery_uncertain');
+    } finally { controller.abort(); scenario.cleanup(); }
+  });
+}
+
+for (const boundary of ['cancelled', 'expired'] as const) {
+  test(`batch9 P1 recipe recovery stops polling after it is ${boundary}`, async t => {
+    const advance = pollClock(t);
+    const controller = new AbortController();
+    const times: number[] = [];
+    const scenario = await managedRecipePollFixture(() => {
+      times.push(Date.now());
+      throw new AccountError(503, 'server');
+    });
+    try {
+      const first = scenario.ask('原问题', controller.signal);
+      await turn();
+      await advance(500);
+      const pending = await first;
+      assert.ok(pending.kind === 'server_pending' && pending.resume);
+      const expiresAt = Date.now() + 30_000;
+      const recovered = pending.resume(controller.signal);
+      await turn();
+      await advance(500);
+      if (boundary === 'cancelled') controller.abort();
+      else await advance(30_000);
+      assert.deepEqual(await recovered, { kind: 'server_pending' });
+      const count = times.length;
+      await advance(5_000);
+      assert.equal(times.length, count);
+      assert.deepEqual(scenario.posts, [pending.operationId]);
+      assert.ok(scenario.reads.every(id => id === pending.operationId));
+      assert.equal((await scenario.row(pending.operationId))?.outcome, 'delivery_uncertain');
+      if (boundary === 'cancelled') assert.deepEqual(times, [500, 1_000]);
+      else {
+        assert.ok(count > 2);
+        assert.ok(times.every(time => time < expiresAt));
+      }
+    } finally { controller.abort(); scenario.cleanup(); }
+  });
+}
 
 test('managed failure presentation sends only sign-in problems to the account screen', () => {
   const row = (last_error_class: string) => ({ job_state: 'failed_final', photo_status: 'local_saved', last_error_class }) as Parameters<typeof retryAction>[0];

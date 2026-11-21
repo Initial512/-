@@ -1,0 +1,31 @@
+✖ managed recipe hands off an in-flight foreground GET at the deadline and persists only its own terminal result (15.985292ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 122.503917
+
+✖ failing tests:
+
+test at __tests__/managed-ai-access.test.ts:496:1
+✖ managed recipe hands off an in-flight foreground GET at the deadline and persists only its own terminal result (15.985292ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'server_pending'
+  
+      at TestContext.<anonymous> (file:///Users/initial512/Desktop/AI%E5%81%A5%E5%BA%B7APP/health-ai-app/__tests__/managed-ai-access.test.ts:531:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'server_pending',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit=1

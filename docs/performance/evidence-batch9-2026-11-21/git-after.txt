@@ -1,0 +1,125 @@
+/Users/initial512/Desktop/AI健康APP
+master
+f31e459a73723b912c53fef50d26d34e6f4f661f
+stash@{0}: On codex/dependency-audit-2026-11-13: !!GitHub_Desktop<codex/dependency-audit-2026-11-13>
+stash@{1}: On round4/wave1: !!GitHub_Desktop<round4/wave1>
+stash@{2}: On ui/orea-redesign: mac-2248-v6-wip
+ M backend/app/db.py
+ M backend/app/deepseek_transport.py
+ M backend/app/dispatch_gate.py
+ M backend/app/main.py
+ M backend/app/real_vision_gate.py
+ M backend/app/real_vision_provider.py
+ M backend/app/worker.py
+ M backend/tests/test_api.py
+ M backend/tests/test_dispatch_gate.py
+ M backend/tests/test_migration.py
+ M backend/tests/test_real_ai_continuous.py
+ M health-ai-app/App.tsx
+ M health-ai-app/__tests__/ai-insights.test.ts
+ M health-ai-app/__tests__/date-floor.test.ts
+ M health-ai-app/__tests__/home-navigation.test.ts
+ M health-ai-app/__tests__/managed-ai-access.test.ts
+ M health-ai-app/__tests__/ui/premium-ui.test.tsx
+ M health-ai-app/__tests__/ui/recipes.test.tsx
+ M health-ai-app/__tests__/ui/records-injection.test.tsx
+ M health-ai-app/modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoTempModule.kt
+ M health-ai-app/modules/photo-temp/index.ts
+ M health-ai-app/src/app/screens/AppRouter.tsx
+ M health-ai-app/src/app/useLocalSnapshot.ts
+ M health-ai-app/src/application/clearData.ts
+ M health-ai-app/src/application/deps.ts
+ M health-ai-app/src/application/gatewayPolling.ts
+ M health-ai-app/src/application/jobRunner.ts
+ M health-ai-app/src/application/keyAndMaintenance.ts
+ M health-ai-app/src/application/recipeAssistant.ts
+ M health-ai-app/src/bootstrap/composition.ts
+ M health-ai-app/src/features/dashboard/MoonlightHome.tsx
+ M health-ai-app/src/features/meals/MealResultScreen.tsx
+ M health-ai-app/src/features/recipes/useRecipeSession.ts
+ M health-ai-app/src/features/records/RecordsScreen.tsx
+ M health-ai-app/src/infrastructure/persistence/mealRepository.ts
+ M health-ai-app/src/infrastructure/persistence/recipeAiRepository.ts
+ M health-ai-app/src/infrastructure/photos/expoFileOps.ts
+ M health-ai-app/src/ui/qingshi/Texture.tsx
+?? backend/migrations/versions/0010_ai_attempt_time_indexes.py
+?? backend/tests/test_deepseek_pool.py
+?? docs/performance/evidence-batch8/
+?? docs/performance/evidence-batch9-2026-11-21/
+?? docs/performance/evidence/
+?? docs/performance/第七批-C6-C7-执行报告.md
+?? docs/performance/第九批执行报告.md
+?? docs/performance/第八批-C3-C4-S8-执行报告.md
+?? docs/performance/第六批-C1-C12-React渲染与UI响应结果.md
+?? health-ai-app/__tests__/clear-scan-recovery.test.ts
+?? health-ai-app/__tests__/startup-maintenance-c6c7.test.ts
+?? health-ai-app/__tests__/ui/local-snapshot-stability.test.tsx
+?? health-ai-app/__tests__/ui/number-text.test.tsx
+?? health-ai-app/__tests__/ui/photo-tree-adapter.test.tsx
+?? health-ai-app/modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoDirectory.kt
+?? health-ai-app/modules/photo-temp/android/src/test/java/expo/modules/phototemp/PhotoDirectoryJvmTest.kt
+?? health-ai-app/scripts/perf/c6c7-android/
+?? health-ai-app/scripts/perf/c6c7-seed.ts
+?? health-ai-app/src/infrastructure/photos/photoTree.ts
+ backend/app/db.py                                  |   4 +-
+ backend/app/deepseek_transport.py                  | 191 ++++++++++++++++++---
+ backend/app/dispatch_gate.py                       |  98 +++++++++--
+ backend/app/main.py                                | 167 +++++++++++++-----
+ backend/app/real_vision_gate.py                    | 118 ++++++-------
+ backend/app/real_vision_provider.py                |   3 +
+ backend/app/worker.py                              |   6 +-
+ backend/tests/test_api.py                          | 125 ++++++++++++++
+ backend/tests/test_dispatch_gate.py                |  76 ++++++++
+ backend/tests/test_migration.py                    |  61 +++++++
+ backend/tests/test_real_ai_continuous.py           |  71 ++++++++
+ health-ai-app/App.tsx                              |   8 +-
+ health-ai-app/__tests__/ai-insights.test.ts        |   3 +-
+ health-ai-app/__tests__/date-floor.test.ts         |   1 -
+ health-ai-app/__tests__/home-navigation.test.ts    |   9 +-
+ health-ai-app/__tests__/managed-ai-access.test.ts  | 142 +++++++++++++--
+ health-ai-app/__tests__/ui/premium-ui.test.tsx     |  15 ++
+ health-ai-app/__tests__/ui/recipes.test.tsx        |  20 +++
+ .../__tests__/ui/records-injection.test.tsx        |  51 +++++-
+ .../java/expo/modules/phototemp/PhotoTempModule.kt |  25 +++
+ health-ai-app/modules/photo-temp/index.ts          |   2 +
+ health-ai-app/src/app/screens/AppRouter.tsx        |  63 ++++---
+ health-ai-app/src/app/useLocalSnapshot.ts          |  36 ++--
+ health-ai-app/src/application/clearData.ts         |  85 +++++++--
+ health-ai-app/src/application/deps.ts              |   2 +
+ health-ai-app/src/application/gatewayPolling.ts    |  35 +++-
+ health-ai-app/src/application/jobRunner.ts         |   8 +-
+ health-ai-app/src/application/keyAndMaintenance.ts |   2 +-
+ health-ai-app/src/application/recipeAssistant.ts   | 117 ++++++++++---
+ health-ai-app/src/bootstrap/composition.ts         |   8 +
+ .../src/features/dashboard/MoonlightHome.tsx       |   4 +-
+ .../src/features/meals/MealResultScreen.tsx        |   2 +-
+ .../src/features/recipes/useRecipeSession.ts       |  27 ++-
+ .../src/features/records/RecordsScreen.tsx         |   8 +-
+ .../infrastructure/persistence/mealRepository.ts   |  66 ++++---
+ .../persistence/recipeAiRepository.ts              |   7 +-
+ .../src/infrastructure/photos/expoFileOps.ts       |  20 ++-
+ health-ai-app/src/ui/qingshi/Texture.tsx           |  17 +-
+ 38 files changed, 1409 insertions(+), 294 deletions(-)
+.kiro/
+.local-snapshots/
+.ruff_cache/
+backend/migrations/versions/0010_ai_attempt_time_indexes.py
+backend/tests/test_deepseek_pool.py
+docs/performance/evidence-batch8/
+docs/performance/evidence-batch9-2026-11-21/
+docs/performance/evidence/
+docs/performance/第七批-C6-C7-执行报告.md
+docs/performance/第九批执行报告.md
+docs/performance/第八批-C3-C4-S8-执行报告.md
+docs/performance/第六批-C1-C12-React渲染与UI响应结果.md
+docs/reports/assets/
+health-ai-app/__tests__/clear-scan-recovery.test.ts
+health-ai-app/__tests__/startup-maintenance-c6c7.test.ts
+health-ai-app/__tests__/ui/local-snapshot-stability.test.tsx
+health-ai-app/__tests__/ui/number-text.test.tsx
+health-ai-app/__tests__/ui/photo-tree-adapter.test.tsx
+health-ai-app/modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoDirectory.kt
+health-ai-app/modules/photo-temp/android/src/test/java/expo/modules/phototemp/PhotoDirectoryJvmTest.kt
+health-ai-app/scripts/perf/c6c7-android/
+health-ai-app/scripts/perf/c6c7-seed.ts
+health-ai-app/src/infrastructure/photos/photoTree.ts

@@ -1,0 +1,1 @@
+0f79406def575533987bef33109d02a7038feee0e22324e30b982519562ae35f  docs/performance/evidence-batch9-2026-11-21/s13-foreground-followup/foreground-followup.patch

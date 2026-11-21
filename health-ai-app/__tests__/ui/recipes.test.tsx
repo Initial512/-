@@ -51,6 +51,84 @@ test('卸载食谱会话时取消在途请求并忽略迟到的结果', async ()
   expect(onKeyStateChanged).not.toHaveBeenCalled();
 });
 
+test('食谱显示已恢复的结果，关闭面板或卸载会话时取消结果找回', async () => {
+  for (const action of ['complete', 'close', 'unmount'] as const) {
+    let finish!: (value: RecipeAskResult) => void;
+    const resume = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>()
+      .mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const ask = jest.fn<RecipeAsk>().mockResolvedValue({ kind: 'server_pending', operationId: 'original', resume });
+    const view = await renderHook(() => useRecipeSession(ask, onKeyChanged));
+    let request!: Promise<void>;
+    await act(() => { request = view.result.current.send('晚餐'); });
+    expect(view.result.current.sending).toBe(false);
+    expect(resume).toHaveBeenCalledTimes(1);
+    if (action === 'close') await act(() => view.result.current.closePanel());
+    if (action === 'unmount') await view.unmount();
+    expect(resume.mock.calls[0]![0].aborted).toBe(action !== 'complete');
+    await act(async () => { finish(answer('已找到推荐')); await request; });
+    if (action !== 'unmount') {
+      expect(view.result.current.messages.map(message => message.role)).toEqual(action === 'close' ? [] : ['user', 'assistant']);
+      await view.unmount();
+    }
+    expect(ask).toHaveBeenCalledTimes(1);
+  }
+});
+
+test.each([
+  ['成功', answer('原问题的推荐')],
+  ['失败或服务器取消', { kind: 'service_unavailable' }],
+] as const)('第九批 P1 食谱旧操作%s，新问题被拒绝后仍保留对应结果', async (_label, terminal) => {
+  let finish!: (value: RecipeAskResult) => void;
+  const resume = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>()
+    .mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const ask = jest.fn<RecipeAsk>()
+    .mockResolvedValueOnce({ kind: 'server_pending', operationId: 'original', resume })
+    .mockResolvedValueOnce({ kind: 'quota' });
+  const view = await renderHook(() => useRecipeSession(ask, onKeyChanged));
+  let original!: Promise<void>;
+  await act(() => { original = view.result.current.send('原问题'); });
+  await act(async () => { await view.result.current.send('新问题'); });
+  expect(ask.mock.calls.map(([, question]) => question)).toEqual(['原问题', '新问题']);
+  expect(resume.mock.calls[0]![0].aborted).toBe(false);
+  await act(async () => { finish(terminal); await original; });
+  const messages = view.result.current.messages;
+  expect(messages.map(message => message.role === 'assistant' ? message.reply : message.text)).toEqual([
+    '原问题', terminal.kind === 'ok' ? '原问题的推荐' : '食谱推荐服务暂时不可用，请稍后重试。',
+    '新问题', 'AI 推荐额度不足，请求没有提交。搜索和浏览食谱不受影响，请稍后再试。',
+  ]);
+});
+
+test('第九批 P1 食谱停止查询只取消被选中的操作', async () => {
+  let finishFirst!: (value: RecipeAskResult) => void;
+  let finishSecond!: (value: RecipeAskResult) => void;
+  const resumeFirst = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>()
+    .mockReturnValue(new Promise(resolve => { finishFirst = resolve; }));
+  const resumeSecond = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>()
+    .mockReturnValue(new Promise(resolve => { finishSecond = resolve; }));
+  const ask = jest.fn<RecipeAsk>()
+    .mockResolvedValueOnce({ kind: 'server_pending', operationId: 'first', resume: resumeFirst })
+    .mockResolvedValueOnce({ kind: 'server_pending', operationId: 'second', resume: resumeSecond });
+  await render(<Harness ask={ask} />);
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+  for (const question of ['第一道', '第二道']) {
+    await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), question);
+    await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+  }
+  const buttons = screen.getAllByRole('button', { name: '停止查询这条推荐' });
+  expect(buttons).toHaveLength(2);
+  await fireEvent.press(buttons[0]!);
+  expect(resumeFirst.mock.calls[0]![0].aborted).toBe(true);
+  expect(resumeSecond.mock.calls[0]![0].aborted).toBe(false);
+  await act(() => {
+    finishFirst(answer('已取消的迟到结果'));
+    finishSecond(answer('第二道的推荐'));
+  });
+  expect(screen.getByLabelText('第二道的推荐')).toBeTruthy();
+  expect(screen.queryByLabelText('已取消的迟到结果')).toBeNull();
+  expect(screen.getByText('已停止查询。服务器可能仍会完成这次推荐。')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '停止查询这条推荐' })).toBeNull();
+});
+
 test('离线浏览：搜索、类别筛选、空结果，点卡片进入完整教程再返回时条件还在', async () => {
   await render(<Harness ask={jest.fn<RecipeAsk>()} />);
   expect(screen.getByRole('header', { name: '食谱' })).toBeTruthy();

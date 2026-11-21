@@ -18,6 +18,9 @@ class RealVisionProvider:
             cfg.deepseek_key_file, connection_factory=connection_factory
         )
 
+    def close(self):
+        self.transport.close()
+
     def execute(self, kind, request):
         body = prepare_body(kind, request)
         try:

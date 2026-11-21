@@ -138,7 +138,11 @@ def main():
     try:
         run_worker(worker, stopped)
     finally:
-        engine.dispose()
+        try:
+            if isinstance(worker.provider, RealVisionProvider):
+                worker.provider.close()
+        finally:
+            engine.dispose()
 
 
 if __name__ == "__main__":

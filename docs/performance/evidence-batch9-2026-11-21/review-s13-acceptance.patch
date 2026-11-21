@@ -1,0 +1,376 @@
+diff --git a/health-ai-app/src/application/deps.ts b/health-ai-app/src/application/deps.ts
+index a31c92a..938f062 100644
+--- a/health-ai-app/src/application/deps.ts
++++ b/health-ai-app/src/application/deps.ts
+@@ -2,6 +2,7 @@ import type { FetchLike } from '../infrastructure/deepseek/client.ts';
+ import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+ import type { FileOps } from '../infrastructure/photos/photoStore.ts';
+ import type { ApiKeyStore } from '../infrastructure/secrets/apiKeyStore.ts';
++import type { PollingActivity } from './gatewayPolling.ts';
+ import type { VisionGateway } from './accounts/visionGateway.ts';
+ import type { RemoteRecipeCatalog } from '../infrastructure/recipes/remoteCatalog.ts';
+ /** 界面层只经应用层取用远程食谱库的类型，不直接依赖 infrastructure。 */
+@@ -22,6 +23,7 @@ export interface AppDeps {
+   files: FileOps;
+   keys: ApiKeyStore;
+   visionGateway?: VisionGateway;
++  pollingActivity?: PollingActivity;
+   recipeCatalog?: RemoteRecipeCatalog;
+   newId: () => string;
+   now: () => number;
+diff --git a/health-ai-app/src/application/gatewayPolling.ts b/health-ai-app/src/application/gatewayPolling.ts
+index 5db5272..8d975c8 100644
+--- a/health-ai-app/src/application/gatewayPolling.ts
++++ b/health-ai-app/src/application/gatewayPolling.ts
+@@ -22,8 +22,8 @@ export function waitForPoll(delay: number, signal?: AbortSignal): Promise<void>
+   });
+ }
+ 
+-/** Stop awaiting the final response at the polling deadline, even if transport is still finishing. */
+-export async function readFinalPoll<T>(lookup: () => Promise<T>, deadline: number, signal?: AbortSignal): Promise<T | undefined> {
++/** Stop awaiting a response at the polling deadline, even if transport is still finishing. */
++export async function readPollBeforeDeadline<T>(lookup: () => Promise<T>, deadline: number, signal?: AbortSignal): Promise<T | undefined> {
+   const remaining = deadline - Date.now();
+   if (remaining <= 0 || signal?.aborted) return;
+   const controller = new AbortController();
+@@ -31,9 +31,38 @@ export async function readFinalPoll<T>(lookup: () => Promise<T>, deadline: numbe
+   signal?.addEventListener('abort', stopWaiting, { once: true });
+   try {
+     const expired = waitForPoll(remaining, controller.signal).then(() => undefined);
+-    return await Promise.race([expired, lookup()]);
++    const result = await Promise.race([expired, lookup()]);
++    if (!signal?.aborted && Date.now() < deadline) return result;
+   } finally {
+     stopWaiting();
+     signal?.removeEventListener('abort', stopWaiting);
+   }
+ }
++
++export interface PollingActivity {
++  isActive(): boolean;
++  /** Subscribe to future activity changes. */
++  subscribe(listener: () => void): () => void;
++}
++
++/** Pause reads while the app is inactive, subject to the existing wall-clock deadline. */
++export function waitForPollingForeground(deadline: number | null, activity?: PollingActivity, signal?: AbortSignal): Promise<boolean> {
++  const canWait = () => !signal?.aborted && (deadline === null || Date.now() < deadline);
++  if (!canWait() || !activity || activity.isActive()) return Promise.resolve(canWait());
++
++  return new Promise(resolve => {
++    const finish = (ready: boolean) => {
++      if (timer !== undefined) clearTimeout(timer);
++      unsubscribe();
++      signal?.removeEventListener('abort', onAbort);
++      resolve(ready);
++    };
++    const onAbort = () => finish(false);
++    const onChange = () => { if (activity.isActive()) finish(canWait()); };
++    const timer = deadline === null ? undefined : setTimeout(onAbort, Math.max(0, deadline - Date.now()));
++    signal?.addEventListener('abort', onAbort, { once: true });
++    const unsubscribe = activity.subscribe(onChange);
++    if (!canWait()) finish(false);
++    else onChange();
++  });
++}
+diff --git a/health-ai-app/src/application/jobRunner.ts b/health-ai-app/src/application/jobRunner.ts
+index 7175523..06047a0 100644
+--- a/health-ai-app/src/application/jobRunner.ts
++++ b/health-ai-app/src/application/jobRunner.ts
+@@ -39,7 +39,7 @@ import { classifyGatewayRejection, type GatewayRejection, type VisionStatus } fr
+ import type { AppDeps } from './deps.ts';
+ import { withKeyGate } from './keyGate.ts';
+ import { acceptPendingAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
+-import { createPollBackoff, readFinalPoll, waitForPoll } from './gatewayPolling.ts';
++import { createPollBackoff, readPollBeforeDeadline, waitForPoll, waitForPollingForeground } from './gatewayPolling.ts';
+ 
+ export interface RunOptions {
+   trigger?: string;
+@@ -552,7 +552,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
+ 
+   const deadline = Date.now() + Math.min(opts.timeoutMs ?? 60_000, 60_000);
+   const initialDelay = 750;
+-  const nextDelay = createPollBackoff([initialDelay, 1_000, 1_500, 2_000]);
++  const nextDelay = createPollBackoff([initialDelay, 1_000, 1_500, 2_000, 3_000]);
+   const lookup = () => gateway.lookup(job.jobId);
+   let lookedUp = false;
+   let finalLookup = false;
+@@ -560,7 +560,9 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
+   while (!opts.signal?.aborted && gateway.identity() === identity && Date.now() < deadline) {
+     try {
+       if (!current) {
+-        current = finalLookup ? await readFinalPoll<VisionStatus>(lookup, deadline, opts.signal) : await lookup();
++        if (!await waitForPollingForeground(deadline, deps.pollingActivity, opts.signal)
++          || opts.signal?.aborted || gateway.identity() !== identity) break;
++        current = await readPollBeforeDeadline<VisionStatus>(lookup, deadline, opts.signal);
+         lookedUp = true;
+       }
+     } catch (error) {
+diff --git a/health-ai-app/src/application/recipeAssistant.ts b/health-ai-app/src/application/recipeAssistant.ts
+index db6c0da..da58f57 100644
+--- a/health-ai-app/src/application/recipeAssistant.ts
++++ b/health-ai-app/src/application/recipeAssistant.ts
+@@ -20,19 +20,21 @@ import { isQueueRunActive } from './jobRunner.ts';
+ import { withKeyGate } from './keyGate.ts';
+ import { isDefinitiveRejection } from './keySetup.ts';
+ import { AccountError } from './accounts/api.ts';
+-import { classifyGatewayRejection } from './accounts/visionGateway.ts';
+-import { createPollBackoff, waitForPoll } from './gatewayPolling.ts';
++import { classifyGatewayRejection, type VisionStatus } from './accounts/visionGateway.ts';
++import { createPollBackoff, readPollBeforeDeadline, waitForPoll, waitForPollingForeground } from './gatewayPolling.ts';
+ 
+ /** v2：面板内不再常驻发送说明，发送内容与费用只在隐私页说明。 */
+ export const RECIPE_NOTICE_VERSION = 'recipe-send-v2';
+ /** 请求期间一直占着 Key 闸门（识别队列也在排这道闸），不用和识别一样等那么久。 */
+ export const RECIPE_TIMEOUT_MS = 30_000;
++const RECIPE_POLL_DELAYS = [500, 1_000, 1_500, 2_000, 3_000] as const;
+ 
+ export type RecipeAskResult =
+   | { kind: 'ok'; answer: RecipeAnswer }
+   | { kind: 'no_key' | 'key_paused' | 'offline' | 'busy' | 'recognition_busy' | 'unavailable' | 'sign_in' | 'service_unavailable' }
+   /** 香港服务端：quota 额度不足、rate_limited 提交过频（均未建任务）；server_pending 可能已排队，只能稍后重新发送。 */
+-  | { kind: 'quota' | 'rate_limited' | 'server_pending' }
++  | { kind: 'quota' | 'rate_limited' }
++  | { kind: 'server_pending'; resume?: (signal: AbortSignal) => Promise<RecipeAskResult> }
+   /** delivery：not_sent 确定没发出；uncertain 可能已送达；sent 服务端已响应。 */
+   | { kind: 'failed'; errorClass: ErrorClass; delivery: 'not_sent' | 'uncertain' | 'sent'; keyPaused: boolean };
+ 
+@@ -53,6 +55,60 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
+       id, now: deps.now(), noticeVersion: RECIPE_NOTICE_VERSION, promptVersion: RECIPE_PROMPT_VERSION,
+       keyInstanceId: identity, turn: history.length + 1, inputChars: question.length,
+     });
++    const accept = async (result: NonNullable<VisionStatus['result']>, signal?: AbortSignal,
++      previous: 'authorized' | 'delivery_uncertain' = 'authorized'): Promise<RecipeAskResult> => {
++      const content = result.content;
++      let raw: { recommendations?: unknown[] } | null = null;
++      try { raw = JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { /* parsed again by the shared validator */ }
++      const ids = Array.isArray(raw?.recommendations) ? raw.recommendations.slice(0, 12).flatMap(item => {
++        const id = (item as { id?: unknown } | null)?.id;
++        return typeof id === 'string' ? [id] : [];
++      }) : [];
++      await Promise.allSettled([...new Set(ids)].map(id => library.detail(id)));
++      if (signal?.aborted || gateway.identity() !== identity) {
++        await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', {}, previous);
++        return { kind: 'service_unavailable' };
++      }
++      const answer = parseRecommendation(content, [question], library.peek);
++      await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', {
++        errorClass: answer ? null : 'response_parse', totalTokens: result.usage?.totalTokens ?? null,
++      }, previous);
++      return answer ? { kind: 'ok', answer } : { kind: 'failed', errorClass: 'response_parse', delivery: 'sent', keyPaused: false };
++    };
++    let pausedLookup: Promise<VisionStatus> | undefined;
++    const resume = async (signal: AbortSignal): Promise<RecipeAskResult> => {
++      if (!await waitForPollingForeground(null, deps.pollingActivity, signal)) return { kind: 'server_pending' };
++      const current = () => !signal.aborted && gateway.identity() === identity;
++      const deadline = Date.now() + RECIPE_TIMEOUT_MS;
++      const nextDelay = createPollBackoff(RECIPE_POLL_DELAYS);
++      while (current() && Date.now() < deadline) {
++        if (!await waitForPollingForeground(deadline, deps.pollingActivity, signal) || !current()) break;
++        let status = 'network';
++        try {
++          const observed = await withLocalActivity(async (): Promise<RecipeAskResult | VisionStatus> => {
++            if (!current()) return { kind: 'server_pending' };
++            const pending = pausedLookup;
++            pausedLookup = undefined;
++            const state = await readPollBeforeDeadline(() => pending ?? gateway.lookup(id), deadline, signal);
++            if (!state || !current()) return { kind: 'server_pending' };
++            if (state.state === 'succeeded' && state.result) return accept(state.result, signal, 'delivery_uncertain');
++            if (state.state === 'failed' || state.state === 'cancelled') {
++              await finishRecipeRequest(deps.db, id, deps.now(), 'failed', { errorClass: 'unknown' }, 'delivery_uncertain');
++              return { kind: 'service_unavailable' };
++            }
++            return state;
++          });
++          if ('kind' in observed) return observed;
++          if (!['accepted', 'queued', 'dispatching'].includes(observed.state)) break;
++          status = observed.state;
++        } catch (error) {
++          if (!(error instanceof AccountError) || error.status !== 0) break;
++        }
++        await waitForPoll(Math.min(nextDelay(status), deadline - Date.now()), signal);
++      }
++      return { kind: 'server_pending' };
++    };
++    let pausedAtDeadline = false;
+     let mayBeQueued = false;
+     try {
+       let state = await gateway.recommend!(id, question, history.slice(-MAX_HISTORY_EXCHANGES), version).then(value => {
+@@ -63,40 +119,45 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
+         if (error instanceof AccountError && error.status === 0) {
+           mayBeQueued = true;
+           if (signal?.aborted) throw error;
+-          return gateway.lookup(id);
++          return undefined;
+         }
+         throw error;
+       });
+       const deadline = Date.now() + RECIPE_TIMEOUT_MS;
+-      const nextDelay = createPollBackoff([500, 750, 1_000, 1_500, 2_000]);
+-      while (['accepted', 'queued', 'dispatching'].includes(state.state) && Date.now() < deadline
++      const nextDelay = createPollBackoff(RECIPE_POLL_DELAYS);
++      const lookup = async () => {
++        const activity = deps.pollingActivity;
++        const paused = activity && !activity.isActive();
++        if (paused && !await waitForPollingForeground(deadline, activity, signal)) {
++          pausedAtDeadline = !signal?.aborted && gateway.identity() === identity;
++          return;
++        }
++        if (signal?.aborted || gateway.identity() !== identity) return;
++        if (!paused) return gateway.lookup(id);
++        let pending: Promise<VisionStatus> | undefined;
++        const state = await readPollBeforeDeadline(() => {
++          pending = gateway.lookup(id);
++          return pending;
++        }, deadline, signal);
++        if (!state && !signal?.aborted && gateway.identity() === identity) {
++          pausedAtDeadline = true;
++          pausedLookup = pending;
++        }
++        return state;
++      };
++      if (!state) state = await lookup();
++      while (state && ['accepted', 'queued', 'dispatching'].includes(state.state) && Date.now() < deadline
+         && !signal?.aborted && gateway.identity() === identity) {
+         await waitForPoll(Math.min(nextDelay(state.state), deadline - Date.now()), signal);
+-        if (signal?.aborted || gateway.identity() !== identity) break;
+-        state = await gateway.lookup(id);
++        state = await lookup();
+       }
+-      if (state.state !== 'succeeded' || !state.result || signal?.aborted || gateway.identity() !== identity) {
+-        const failed = state.state === 'failed' || state.state === 'cancelled';
++      if (state?.state !== 'succeeded' || !state.result || signal?.aborted || gateway.identity() !== identity) {
++        const failed = state?.state === 'failed' || state?.state === 'cancelled';
+         await finishRecipeRequest(deps.db, id, deps.now(), failed ? 'failed' : 'delivery_uncertain', { errorClass: 'unknown' });
+-        return failed ? { kind: 'service_unavailable' } : { kind: 'server_pending' };
+-      }
+-      const content = state.result.content;
+-      let raw: { recommendations?: unknown[] } | null = null;
+-      try { raw = JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { /* parsed again by the shared validator */ }
+-      const ids = Array.isArray(raw?.recommendations) ? raw.recommendations.slice(0, 12).flatMap(item => {
+-        const id = (item as { id?: unknown } | null)?.id;
+-        return typeof id === 'string' ? [id] : [];
+-      }) : [];
+-      await Promise.allSettled([...new Set(ids)].map(id => library.detail(id)));
+-      if (signal?.aborted || gateway.identity() !== identity) {
+-        await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded');
+-        return { kind: 'service_unavailable' };
++        return failed ? { kind: 'service_unavailable' }
++          : pausedAtDeadline ? { kind: 'server_pending', resume } : { kind: 'server_pending' };
+       }
+-      const answer = parseRecommendation(content, [question], library.peek);
+-      await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', {
+-        errorClass: answer ? null : 'response_parse', totalTokens: state.result.usage?.totalTokens ?? null,
+-      });
+-      return answer ? { kind: 'ok', answer } : { kind: 'failed', errorClass: 'response_parse', delivery: 'sent', keyPaused: false };
++      return await accept(state.result, signal);
+     } catch (error) {
+       const rejection = mayBeQueued ? null : classifyGatewayRejection(error);
+       await finishRecipeRequest(deps.db, id, deps.now(), rejection ? 'not_sent' : 'delivery_uncertain', { errorClass: 'unknown' }).catch(() => undefined);
+diff --git a/health-ai-app/src/bootstrap/composition.ts b/health-ai-app/src/bootstrap/composition.ts
+index 64af9a3..568c5ba 100644
+--- a/health-ai-app/src/bootstrap/composition.ts
++++ b/health-ai-app/src/bootstrap/composition.ts
+@@ -8,6 +8,7 @@ import { createRecoveryCoordinator } from '../application/recoveryCoordinator.ts
+ /**
+  * 组合根：把 Expo 原生实现注入应用层。仅在 App 运行时使用，单测不加载本文件。
+  */
++import { AppState } from 'react-native';
+ import * as Crypto from 'expo-crypto';
+ import * as Network from 'expo-network';
+ 
+@@ -65,6 +66,13 @@ export async function createAppDeps(): Promise<AppDeps> {
+     keys: scoped && visionGateway ? { ...scoped.keys, verifiedInstance: async () => visionGateway.identity() }
+       : scoped?.keys ?? createApiKeyStore(expoSecureStorage, () => Crypto.randomUUID()),
+     visionGateway,
++    pollingActivity: {
++      isActive: () => AppState.currentState !== 'background' && AppState.currentState !== 'inactive',
++      subscribe: listener => {
++        const subscription = AppState.addEventListener('change', listener);
++        return () => subscription.remove();
++      },
++    },
+     recipeCatalog: managedGateway ? createRemoteRecipeCatalog(db, accountApiUrl(), isOnlineNow) : undefined,
+     // Account development is offline-only for AI; production transport remains unchanged.
+     ...(scoped ? { canCreateHealthProfile: scoped.canCreateHealthProfile } : {}),
+diff --git a/health-ai-app/src/infrastructure/persistence/recipeAiRepository.ts b/health-ai-app/src/infrastructure/persistence/recipeAiRepository.ts
+index b2e22ff..55ffab2 100644
+--- a/health-ai-app/src/infrastructure/persistence/recipeAiRepository.ts
++++ b/health-ai-app/src/infrastructure/persistence/recipeAiRepository.ts
+@@ -27,9 +27,10 @@ export async function recordRecipeAuthorization(db: SqlDatabase, a: RecipeAuthor
+ }
+ 
+ export async function finishRecipeRequest(db: SqlDatabase, id: string, now: number, outcome: RecipeRequestOutcome,
+-  detail: { errorClass?: ErrorClass | null; httpStatus?: number | null; totalTokens?: number | null } = {}): Promise<void> {
++  detail: { errorClass?: ErrorClass | null; httpStatus?: number | null; totalTokens?: number | null } = {},
++  previous: 'authorized' | 'delivery_uncertain' = 'authorized'): Promise<void> {
+   await db.runAsync(
+-    `UPDATE recipe_ai_requests SET outcome=?, finished_at=?, error_class=?, http_status=?, total_tokens=? WHERE id=? AND outcome='authorized'`,
+-    [outcome, now, detail.errorClass ?? null, detail.httpStatus ?? null, detail.totalTokens ?? null, id],
++    `UPDATE recipe_ai_requests SET outcome=?, finished_at=?, error_class=?, http_status=?, total_tokens=? WHERE id=? AND outcome=?`,
++    [outcome, now, detail.errorClass ?? null, detail.httpStatus ?? null, detail.totalTokens ?? null, id, previous],
+   );
+ }
+--- a/health-ai-app/src/features/recipes/useRecipeSession.ts
++++ b/health-ai-app/src/features/recipes/useRecipeSession.ts
+@@ -27,25 +27,35 @@
+   const [sending, setSending] = useState(false);
+   const exchanges = useRef<RecipeExchange[]>([]);
+   // run 每次发送或关闭都递增：关闭面板后才回来的结果对不上号，直接丢弃。
+-  const state = useRef<{ run: number; abort: AbortController | null; key: number }>({ run: 0, abort: null, key: 0 });
++  const state = useRef<{ run: number; abort: AbortController | null; resume: { controller: AbortController; notice: number } | null; key: number }>({ run: 0, abort: null, resume: null, key: 0 });
+   useEffect(() => {
+     const session = state.current;
+     return () => {
+       session.run += 1;
+       session.abort?.abort();
+       session.abort = null;
++      session.resume?.controller.abort();
++      session.resume = null;
+     };
+   }, []);
+ 
+   const append = useCallback((message: NewMessage) => {
+     const key = ++state.current.key;
+     setMessages(list => [...list, { ...message, key } as AssistantMessage]);
++    return key;
+   }, []);
+ 
+   /** 每调用一次就是用户对一次请求的授权；这里只发一次，不重试。 */
+   const send = useCallback(async (input: string) => {
+     const question = input.trim();
+     if (!ask || !question || state.current.abort) return;
++    const pendingResume = state.current.resume;
++    if (pendingResume) {
++      pendingResume.controller.abort();
++      state.current.resume = null;
++      setMessages(list => list.map(message => message.key === pendingResume.notice
++        ? { key: message.key, role: 'notice', ...describeAskFailure({ kind: 'server_pending' }) } : message));
++    }
+     const controller = new AbortController();
+     const run = ++state.current.run;
+     state.current.abort = controller;
+@@ -56,6 +66,14 @@
+     if (state.current.run !== run) return;
+     state.current.abort = null;
+     setSending(false);
++    if (result.kind === 'server_pending' && result.resume) {
++      const pending = append({ role: 'notice', text: '回到前台时会查询这次推荐的结果。' });
++      state.current.resume = { controller, notice: pending };
++      try { result = await result.resume(controller.signal); } catch { result = { kind: 'server_pending' }; }
++      if (state.current.run !== run) return;
++      state.current.resume = null;
++      setMessages(list => list.filter(message => message.key !== pending));
++    }
+     if (result.kind === 'ok') {
+       exchanges.current = [...exchanges.current, { question, answer: result.answer }];
+       append({ role: 'assistant', reply: result.answer.reply, picks: result.answer.picks });
+@@ -70,6 +88,8 @@
+   const closePanel = useCallback(() => {
+     state.current.abort?.abort();
+     state.current.abort = null;
++    state.current.resume?.controller.abort();
++    state.current.resume = null;
+     state.current.run += 1;
+     exchanges.current = [];
+     setMessages([]);

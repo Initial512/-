@@ -1,0 +1,46 @@
+........................................s.............F..                [100%]
+=================================== FAILURES ===================================
+_______ test_warm_policy_revocation_blocks_final_provider_send[expired] ________
+
+real = namespace(client=<starlette.testclient.TestClient object at 0x10a59b9e0>, app=<fastapi.applications.FastAPI object at ...ivate/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/pytest-of-initial512/pytest-11/test_warm_policy_revocation_bl1'))
+change = 'expired'
+
+    @pytest.mark.parametrize("change", ["deleted", "expired", "invalid", "permission"])
+    def test_warm_policy_revocation_blocks_final_provider_send(real, change):
+        from pathlib import Path
+    
+        active = real
+        recipe(active)
+        conn = FakeConnection()
+        provider = RealVisionProvider(active.queue.cfg, connection_factory=conn)
+    
+        def revoke(stage):
+            if stage == "dispatch_marked":
+                path = Path(active.queue.cfg.real_ai_policy_file)
+                if change == "deleted":
+                    path.unlink()
+                elif change == "invalid":
+                    path.write_text("{")
+                elif change == "permission":
+                    path.chmod(0o640)
+                else:
+                    active.now[0] += 30 * 86400
+    
+>       with pytest.raises(Fault, match="real_ai_disabled"):
+E       Failed: DID NOT RAISE <class 'app.auth.Fault'>
+
+tests/test_real_ai_continuous.py:459: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /Users/initial512/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_dispatch_gate.py::test_marker_blocks_worker_api_and_cleanup[None]
+  /Users/initial512/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_real_ai_continuous.py::test_warm_policy_revocation_blocks_final_provider_send[expired]
+1 failed, 55 passed, 1 skipped, 2 warnings in 4.13s
+exit=1

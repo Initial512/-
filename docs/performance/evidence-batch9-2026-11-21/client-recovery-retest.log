@@ -1,0 +1,25 @@
+✔ server rejection codes are classified without guessing on ambiguous failures (0.604292ms)
+✔ account HTTP keeps only the stable server error code for AI routes (9.276833ms)
+✔ managed recognition pauses in background, then resumes the same operation after a network error (15.808709ms)
+✔ managed recognition discovers success at 59s even with 100ms lookup latency (32.625542ms)
+✔ final recognition lookup cannot apply a result after cancellation, account switch or deadline (22.276167ms)
+✔ aborting a polling wait clears its timer and detaches the abort listener (0.336209ms)
+✔ managed recognition backs off repeated status, resets on change and stops on success (10.086542ms)
+✔ managed recognition keeps the same timeout and stops polling when cancelled or on a network error (45.640958ms)
+✔ managed recognition needs no personal DeepSeek Key: status, startup and a mock HTTPS-style submission (760.638916ms)
+✔ quota exhaustion fails once with a clear message, never polls, and a later manual retry reuses the same operation (764.52ms)
+✔ sign-in, disabled service and rejected submissions are distinct definitive failures (59.862334ms)
+✔ an ambiguous 5xx on submit is resolved by lookup, never by a second POST (7.87025ms)
+✔ managed recipe assistant reports quota, disabled service and pending results without Key guidance (17.799041ms)
+✔ managed recipe polling has its own backoff and preserves success, failure, cancellation and timeout (75.89325ms)
+✔ managed failure presentation sends only sign-in problems to the account screen (0.145167ms)
+✔ managed-only copy never asks for a DeepSeek Key (0.249417ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1944.253375
+exit=0

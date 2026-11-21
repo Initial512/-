@@ -12,10 +12,20 @@ import { describeAskFailure } from './assistantCopy.ts';
 export type AssistantMessage =
   | { key: number; role: 'user'; text: string }
   | { key: number; role: 'assistant'; reply: string; picks: RecipePick[] }
-  | { key: number; role: 'notice'; text: string; action?: 'aiKey' };
+  | { key: number; role: 'notice'; text: string; action?: 'aiKey'; operationId?: string };
 type NewMessage = AssistantMessage extends infer M ? (M extends AssistantMessage ? Omit<M, 'key'> : never) : never;
 
 export type RecipeAsk = (history: readonly RecipeExchange[], question: string, signal: AbortSignal) => Promise<RecipeAskResult>;
+
+interface PendingRecovery {
+  controller: AbortController;
+  notice: number;
+}
+
+function abortRecoveries(recoveries: Map<string, PendingRecovery>) {
+  for (const { controller } of recoveries.values()) controller.abort();
+  recoveries.clear();
+}
 
 export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () => void) {
   const filters = useRef<{ query: string; category: RecipeCategory | null }>({ query: '', category: null });
@@ -25,53 +35,81 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
   const [panelOpen, setPanelOpen] = useState(false);
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
   const [sending, setSending] = useState(false);
-  const exchanges = useRef<RecipeExchange[]>([]);
-  // run 每次发送或关闭都递增：关闭面板后才回来的结果对不上号，直接丢弃。
-  const state = useRef<{ run: number; abort: AbortController | null; key: number }>({ run: 0, abort: null, key: 0 });
+  const exchanges = useRef(new Map<number, RecipeExchange>());
+  const state = useRef({
+    abort: null as AbortController | null,
+    recoveries: new Map<string, PendingRecovery>(),
+    key: 0,
+  });
   useEffect(() => {
     const session = state.current;
     return () => {
-      session.run += 1;
       session.abort?.abort();
       session.abort = null;
+      abortRecoveries(session.recoveries);
     };
   }, []);
 
   const append = useCallback((message: NewMessage) => {
     const key = ++state.current.key;
     setMessages(list => [...list, { ...message, key } as AssistantMessage]);
+    return key;
   }, []);
+
+  const replace = useCallback((key: number, message: NewMessage) => {
+    setMessages(list => list.map(item => item.key === key ? { ...message, key } as AssistantMessage : item));
+  }, []);
+
+  const cancelRecovery = useCallback((operationId: string) => {
+    const recovery = state.current.recoveries.get(operationId);
+    if (!recovery) return;
+    state.current.recoveries.delete(operationId);
+    recovery.controller.abort();
+    replace(recovery.notice, { role: 'notice', text: '已停止查询。服务器可能仍会完成这次推荐。' });
+  }, [replace]);
 
   /** 每调用一次就是用户对一次请求的授权；这里只发一次，不重试。 */
   const send = useCallback(async (input: string) => {
     const question = input.trim();
-    if (!ask || !question || state.current.abort) return;
+    const session = state.current;
+    if (!ask || !question || session.abort) return;
     const controller = new AbortController();
-    const run = ++state.current.run;
-    state.current.abort = controller;
-    append({ role: 'user', text: question });
+    session.abort = controller;
+    const turn = append({ role: 'user', text: question });
     setSending(true);
+    const history = [...exchanges.current.entries()].sort(([a], [b]) => a - b).map(([, exchange]) => exchange);
     let result: RecipeAskResult;
-    try { result = await ask(exchanges.current, question, controller.signal); } catch { result = { kind: 'unavailable' }; }
-    if (state.current.run !== run) return;
-    state.current.abort = null;
+    try { result = await ask(history, question, controller.signal); } catch { result = { kind: 'unavailable' }; }
+    if (session.abort !== controller) return;
+    session.abort = null;
     setSending(false);
+    let notice: number | undefined;
+    if (result.kind === 'server_pending' && result.resume) {
+      const { operationId } = result;
+      notice = append({ role: 'notice', text: '会继续查询这次推荐的结果。', operationId });
+      const recovery = { controller, notice };
+      session.recoveries.set(operationId, recovery);
+      try { result = await result.resume(controller.signal); } catch { result = { kind: 'server_pending' }; }
+      if (session.recoveries.get(operationId) !== recovery) return;
+      session.recoveries.delete(operationId);
+    }
+    const publish = (message: NewMessage) => notice === undefined ? append(message) : replace(notice, message);
     if (result.kind === 'ok') {
-      exchanges.current = [...exchanges.current, { question, answer: result.answer }];
-      append({ role: 'assistant', reply: result.answer.reply, picks: result.answer.picks });
+      exchanges.current.set(turn, { question, answer: result.answer });
+      publish({ role: 'assistant', reply: result.answer.reply, picks: result.answer.picks });
       return;
     }
-    append({ role: 'notice', ...describeAskFailure(result) });
+    publish({ role: 'notice', ...describeAskFailure(result) });
     if (result.kind === 'failed' && result.keyPaused) onKeyStateChanged();
-  }, [ask, append, onKeyStateChanged]);
+  }, [ask, append, replace, onKeyStateChanged]);
 
   const openPanel = useCallback(() => setPanelOpen(true), []);
   /** 用户主动关闭：取消在途请求并清除本次对话。 */
   const closePanel = useCallback(() => {
     state.current.abort?.abort();
     state.current.abort = null;
-    state.current.run += 1;
-    exchanges.current = [];
+    abortRecoveries(state.current.recoveries);
+    exchanges.current.clear();
     setMessages([]);
     setSending(false);
     setPanelOpen(false);
@@ -81,7 +119,7 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
   const saveScroll = useCallback((offset: number) => { scrollOffset.current = offset; }, []);
   const savedScroll = useCallback(() => scrollOffset.current, []);
 
-  return useMemo(() => ({ saveFilters, savedFilters, saveScroll, savedScroll, panelOpen, messages, sending, send, openPanel, closePanel }),
-    [saveFilters, savedFilters, saveScroll, savedScroll, panelOpen, messages, sending, send, openPanel, closePanel]);
+  return useMemo(() => ({ saveFilters, savedFilters, saveScroll, savedScroll, panelOpen, messages, sending, send, openPanel, closePanel, cancelRecovery }),
+    [saveFilters, savedFilters, saveScroll, savedScroll, panelOpen, messages, sending, send, openPanel, closePanel, cancelRecovery]);
 }
 export type RecipeSession = ReturnType<typeof useRecipeSession>;

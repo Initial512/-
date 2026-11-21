@@ -39,7 +39,7 @@ import { classifyGatewayRejection, type GatewayRejection, type VisionStatus } fr
 import type { AppDeps } from './deps.ts';
 import { withKeyGate } from './keyGate.ts';
 import { acceptPendingAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
-import { createPollBackoff, readFinalPoll, waitForPoll } from './gatewayPolling.ts';
+import { createPollBackoff, readPollBeforeDeadline, waitForPoll, waitForPollingForeground } from './gatewayPolling.ts';
 
 export interface RunOptions {
   trigger?: string;
@@ -552,7 +552,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
 
   const deadline = Date.now() + Math.min(opts.timeoutMs ?? 60_000, 60_000);
   const initialDelay = 750;
-  const nextDelay = createPollBackoff([initialDelay, 1_000, 1_500, 2_000]);
+  const nextDelay = createPollBackoff([initialDelay, 1_000, 1_500, 2_000, 3_000]);
   const lookup = () => gateway.lookup(job.jobId);
   let lookedUp = false;
   let finalLookup = false;
@@ -560,7 +560,9 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
   while (!opts.signal?.aborted && gateway.identity() === identity && Date.now() < deadline) {
     try {
       if (!current) {
-        current = finalLookup ? await readFinalPoll<VisionStatus>(lookup, deadline, opts.signal) : await lookup();
+        if (!await waitForPollingForeground(deadline, deps.pollingActivity, opts.signal)
+          || opts.signal?.aborted || gateway.identity() !== identity) break;
+        current = await readPollBeforeDeadline<VisionStatus>(lookup, deadline, opts.signal);
         lookedUp = true;
       }
     } catch (error) {

@@ -83,3 +83,79 @@ def test_marker_removed_after_commit_blocks_provider(env):  # noqa: F811
     assert not Worker(env.queue, fake).run_one()
     assert reservation(env, request_id)[0] == "unknown"
     assert fake.calls == 0
+
+
+def test_cached_marker_is_reparsed_on_content_change_and_atomic_replace(
+    tmp_path, monkeypatch
+):
+    from app import dispatch_gate
+    from unittest.mock import Mock
+
+    marker = tmp_path / "epoch"
+    first, second, third = (str(uuid4()) for _ in range(3))
+    marker.write_text(first)
+    parse = Mock(wraps=dispatch_gate._epoch_cache._parse)
+    monkeypatch.setattr(dispatch_gate._epoch_cache, "_parse", parse)
+    assert dispatch_gate.deployment_epoch(marker) == first
+    assert dispatch_gate.deployment_epoch(marker) == first
+    assert parse.call_count == 1
+
+    with monkeypatch.context() as coarse_metadata:
+        coarse_metadata.setattr(
+            dispatch_gate._epoch_cache,
+            "_fingerprint",
+            lambda info: (info.st_ino, info.st_size),
+        )
+        assert dispatch_gate.deployment_epoch(marker) == first
+        marker.write_text(second)
+        assert dispatch_gate.deployment_epoch(marker) == second
+    staging = marker.with_suffix(".new")
+    staging.write_text(third)
+    staging.replace(marker)
+    assert dispatch_gate.deployment_epoch(marker) == third
+    assert parse.call_count == 4
+
+    real_open = dispatch_gate.os.open
+
+    def denied(path, *args, **kwargs):
+        if path == marker:
+            raise PermissionError
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(dispatch_gate.os, "open", denied)
+    with pytest.raises(Fault, match="dispatch_isolated"):
+        dispatch_gate.deployment_epoch(marker)
+
+
+def test_postgres_binding_cache_is_transaction_epoch_and_time_bound(env, monkeypatch):  # noqa: F811
+    from app import dispatch_gate
+    from unittest.mock import Mock
+
+    if env.engine.dialect.name != "postgresql":
+        pytest.skip("real PostgreSQL identity")
+    now = [0.0]
+    monkeypatch.setattr(dispatch_gate, "monotonic", lambda: now[0])
+    real_identity = dispatch_gate.database_identity
+    lookup = Mock(wraps=real_identity)
+    monkeypatch.setattr(dispatch_gate, "database_identity", lookup)
+    path = Path(env.queue.cfg.dispatch_marker_file)
+    with Session(env.engine) as db:
+        with db.begin():
+            row = db.get(AIControl, "global")
+            dispatch_gate.require_binding(db, row, path)
+            dispatch_gate.require_binding(db, row, path)
+            assert lookup.call_count == 1
+            now[0] += 1
+            dispatch_gate.require_binding(db, row, path)
+            assert lookup.call_count == 2
+            new_epoch = str(uuid4())
+            path.write_text(new_epoch)
+            row.dispatch_epoch = new_epoch
+            dispatch_gate.require_binding(db, row, path)
+            assert lookup.call_count == 3
+
+        # The next transaction must validate even if the same connection is reused.
+        lookup.side_effect = lambda _: "different-database"
+        with db.begin(), pytest.raises(Fault, match="dispatch_isolated"):
+            dispatch_gate.require_binding(db, db.get(AIControl, "global"), path)
+        assert lookup.call_count == 4

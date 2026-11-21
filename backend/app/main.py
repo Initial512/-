@@ -10,7 +10,9 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
+from starlette.requests import ClientDisconnect
 from app.config import Settings
 from app.db import AIRequest, User
 from app.auth import Auth, Fault
@@ -23,6 +25,122 @@ from app.recipes import recipe_routes
 logger = logging.getLogger("qingshi.audit")
 
 
+class BodyLimitExceeded(HTTPException):
+    def __init__(self):
+        super().__init__(413, "payload_too_large")
+
+
+def error(request, status, code):
+    return JSONResponse(
+        status_code=status,
+        content={
+            "request_id": request.state.trace,
+            "error": {
+                "code": code,
+                "message": code,
+                "retryable": False,
+                "delivery": "not_sent",
+            },
+        },
+    )
+
+
+class RequestLimits:
+    def __init__(self, app, max_body_bytes):
+        self.app = app
+        self.max_body_bytes = max_body_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        state = scope.setdefault("state", {})
+        trace = state["trace"] = str(uuid4())
+        state["body_complete"] = False
+        size, disconnected, oversized = 0, False, False
+
+        async def counted_receive():
+            nonlocal size, disconnected, oversized
+            message = await receive()
+            if message["type"] == "http.request":
+                size += len(message.get("body", b""))
+                state["body_complete"] = not message.get("more_body", False)
+                if size > self.max_body_bytes:
+                    oversized = True
+                    raise BodyLimitExceeded()
+            elif message["type"] == "http.disconnect" and not state["body_complete"]:
+                disconnected = True
+            return message
+
+        async def send_response(message):
+            if disconnected:
+                return
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["X-Request-ID"] = trace
+                logger.info(
+                    json.dumps(
+                        {
+                            "event": "http",
+                            "request_id": trace,
+                            "status": message["status"],
+                        }
+                    )
+                )
+            await send(message)
+
+        replaced = False
+
+        async def traced_send(message):
+            nonlocal replaced
+            if replaced:
+                return
+            if message["type"] == "http.response.start":
+                # Framework responses outside API routes (e.g. docs and redirects)
+                # can leave the body unread. The inner app has started its
+                # response, so replace it here if the remaining input is too big.
+                try:
+                    while (
+                        not state["body_complete"]
+                        and not disconnected
+                        and not oversized
+                    ):
+                        await counted_receive()
+                except BodyLimitExceeded:
+                    replaced = True
+                    await error(Request(scope), 413, "payload_too_large")(
+                        scope, receive, send_response
+                    )
+                    return
+            await send_response(message)
+
+        lengths = [
+            value for name, value in scope["headers"] if name == b"content-length"
+        ]
+        if len(lengths) == 1 and lengths[0].isdigit():
+            value = lengths[0].lstrip(b"0")
+            limit = str(self.max_body_bytes).encode("ascii")
+            oversized = (len(value), value) > (len(limit), limit)
+        try:
+            if oversized:
+                raise BodyLimitExceeded()
+            await self.app(scope, counted_receive, traced_send)
+        except BodyLimitExceeded:
+            await error(Request(scope), 413, "payload_too_large")(
+                scope, receive, send_response
+            )
+        except ClientDisconnect:
+            if not disconnected:
+                raise
+
+
+async def ensure_body_limit(request: Request):
+    # FastAPI already consumes typed request bodies before resolving dependencies.
+    # Drain bodyless routes before their handlers can mutate state.
+    if not request.state.body_complete:
+        await request.body()
+
+
 def create_app(settings=None, provider=None, mailer=None, clock=None):
     cfg = settings or Settings()
     engine = create_engine(
@@ -33,7 +151,12 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         if cfg.database_url.startswith("postgresql")
         else {},
     )
-    app = FastAPI(title="轻食记 M1 offline contract", version="0.1.0")
+    app = FastAPI(
+        title="轻食记 M1 offline contract",
+        version="0.1.0",
+        dependencies=[Depends(ensure_body_limit)],
+    )
+    app.add_middleware(RequestLimits, max_body_bytes=cfg.max_body_bytes)
     app.include_router(recipe_routes(cfg.recipe_catalog_dir))
     app.state.engine = engine
     provider = provider or MockProvider()
@@ -60,45 +183,6 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
             raise Fault(401, "auth")
         return "m1-local-principal"
 
-    def error(request, status, code):
-        return JSONResponse(
-            status_code=status,
-            content={
-                "request_id": request.state.trace,
-                "error": {
-                    "code": code,
-                    "message": code,
-                    "retryable": False,
-                    "delivery": "not_sent",
-                },
-            },
-        )
-
-    @app.middleware("http")
-    async def limits(request, call_next):
-        request.state.trace = str(uuid4())
-        size = 0
-        chunks = []
-        async for chunk in request.stream():
-            size += len(chunk)
-            if size > cfg.max_body_bytes:
-                return error(request, 413, "payload_too_large")
-            chunks.append(chunk)
-        request._body = b"".join(chunks)
-        response = await call_next(request)
-        response.headers["X-Request-ID"] = request.state.trace
-        # Allowlist only: never log URL, headers, body, validation input or exceptions.
-        logger.info(
-            json.dumps(
-                {
-                    "event": "http",
-                    "request_id": request.state.trace,
-                    "status": response.status_code,
-                }
-            )
-        )
-        return response
-
     @app.exception_handler(Fault)
     async def fault(request, exc):
         response = error(request, exc.status, exc.code)
@@ -112,7 +196,8 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
 
     @app.exception_handler(HTTPException)
     async def http_error(request, exc):
-        return error(request, exc.status_code, "bad_request")
+        code = exc.detail if isinstance(exc, BodyLimitExceeded) else "bad_request"
+        return error(request, exc.status_code, code)
 
     @app.exception_handler(SQLAlchemyError)
     async def db_error(request, exc):

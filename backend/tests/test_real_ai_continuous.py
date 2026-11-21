@@ -392,3 +392,74 @@ def test_grant_validation(real):
     ):
         with pytest.raises(ValueError):
             grant(env, **kwargs)
+
+
+def test_policy_concurrent_cache_still_validates_epoch_time_and_file(
+    tmp_path, monkeypatch
+):
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from app import real_vision_gate
+
+    marker = tmp_path / "marker"
+    marker.write_text(str(uuid4()))
+    cfg = SimpleNamespace(dispatch_marker_file=str(marker))
+    now = 1800000000
+    policy = write_policy(cfg, tmp_path, now, expires_at=now + 10)
+    parse = Mock(wraps=real_vision_gate._policy_cache._parse)
+    monkeypatch.setattr(real_vision_gate._policy_cache, "_parse", parse)
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        results = list(
+            executor.map(lambda _: real_ai_policy(cfg, now).kinds, range(100))
+        )
+    assert results == [("recognition", "recipe")] * 100
+    assert parse.call_count == 1
+    with pytest.raises(Fault, match="real_ai_disabled"):
+        real_ai_policy(cfg, now + 10)
+    assert parse.call_count == 1
+
+    write_policy(cfg, tmp_path, now, kinds=["recipe"])
+    assert real_ai_policy(cfg, now).kinds == ("recipe",)
+    policy.write_text("{broken!")
+    with pytest.raises(Fault, match="real_ai_disabled"):
+        real_ai_policy(cfg, now)
+    write_policy(cfg, tmp_path, now)
+    real_ai_policy(cfg, now)
+    marker.write_text(str(uuid4()))
+    with pytest.raises(Fault, match="real_ai_disabled"):
+        real_ai_policy(cfg, now)
+    policy.unlink()
+    with pytest.raises(Fault, match="real_ai_disabled"):
+        real_ai_policy(cfg, now)
+
+
+@pytest.mark.parametrize("change", ["deleted", "expired", "invalid", "permission"])
+def test_warm_policy_revocation_blocks_final_provider_send(real, change):
+    from pathlib import Path
+
+    active = real
+    if change == "expired":
+        write_policy(
+            active.queue.cfg, active.tmp, active.now[0], expires_at=active.now[0] + 1
+        )
+    recipe(active)
+    conn = FakeConnection()
+    provider = RealVisionProvider(active.queue.cfg, connection_factory=conn)
+
+    def revoke(stage):
+        if stage == "dispatch_marked":
+            path = Path(active.queue.cfg.real_ai_policy_file)
+            if change == "deleted":
+                path.unlink()
+            elif change == "invalid":
+                path.write_text("{")
+            elif change == "permission":
+                path.chmod(0o640)
+            else:
+                active.now[0] += 1
+
+    with pytest.raises(Fault, match="real_ai_disabled"):
+        Worker(active.queue, provider).run_one(hook=revoke)
+    assert not conn.sent

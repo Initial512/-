@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "/Users/initial512/Desktop/AI健康APP/backend/../docs/performance/evidence-batch9-2026-11-21/benchmark.py", line 31, in <module>
+    from app.config import Settings
+ModuleNotFoundError: No module named 'app'

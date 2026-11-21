@@ -1,0 +1,50 @@
+[
+  {
+    "Plan": {
+      "Node Type": "Index Scan",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Scan Direction": "Forward",
+      "Index Name": "ix_ai_requests_user_id",
+      "Relation Name": "ai_requests",
+      "Alias": "ai_requests",
+      "Startup Cost": 0.14,
+      "Total Cost": 8.16,
+      "Plan Rows": 1,
+      "Plan Width": 1143,
+      "Actual Startup Time": 0.002,
+      "Actual Total Time": 0.002,
+      "Actual Rows": 1,
+      "Actual Loops": 1,
+      "Index Cond": "((user_id)::text = '00aa2815-2c0f-4b91-a360-93aca9db9c0a'::text)",
+      "Rows Removed by Index Recheck": 0,
+      "Filter": "((operation_id)::text = '82c061b3-8b96-449e-8979-d835d1a0bf49'::text)",
+      "Rows Removed by Filter": 0,
+      "Shared Hit Blocks": 3,
+      "Shared Read Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+    },
+    "Planning": {
+      "Shared Hit Blocks": 0,
+      "Shared Read Blocks": 0,
+      "Shared Dirtied Blocks": 0,
+      "Shared Written Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 0,
+      "Temp Written Blocks": 0
+    },
+    "Planning Time": 0.012,
+    "Triggers": [],
+    "Execution Time": 0.004
+  }
+]

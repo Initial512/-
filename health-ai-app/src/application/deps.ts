@@ -2,6 +2,7 @@ import type { FetchLike } from '../infrastructure/deepseek/client.ts';
 import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 import type { FileOps } from '../infrastructure/photos/photoStore.ts';
 import type { ApiKeyStore } from '../infrastructure/secrets/apiKeyStore.ts';
+import type { PollingActivity } from './gatewayPolling.ts';
 import type { VisionGateway } from './accounts/visionGateway.ts';
 import type { RemoteRecipeCatalog } from '../infrastructure/recipes/remoteCatalog.ts';
 /** 界面层只经应用层取用远程食谱库的类型，不直接依赖 infrastructure。 */
@@ -22,6 +23,7 @@ export interface AppDeps {
   files: FileOps;
   keys: ApiKeyStore;
   visionGateway?: VisionGateway;
+  pollingActivity?: PollingActivity;
   recipeCatalog?: RemoteRecipeCatalog;
   newId: () => string;
   now: () => number;

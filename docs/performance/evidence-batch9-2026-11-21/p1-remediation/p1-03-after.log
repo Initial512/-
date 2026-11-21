@@ -1,0 +1,21 @@
+✔ batch9 P1 recipe resumes after initial 503 and records succeeded (19.001625ms)
+✔ batch9 P1 recipe resumes after initial 503 and records failed (6.827833ms)
+✔ batch9 P1 recipe resumes after initial 503 and records cancelled (5.8645ms)
+✔ batch9 P1 recipe resumes after recovery 503 and records succeeded (6.103292ms)
+✔ batch9 P1 recipe resumes after recovery 503 and records failed (5.592375ms)
+✔ batch9 P1 recipe resumes after recovery 503 and records cancelled (5.02ms)
+✔ batch9 P1 recipe recovery keeps a distinct ID when another submission is rejected (21.226ms)
+✔ batch9 P1 recipe recovery stops on 401 without another POST (7.697708ms)
+✔ batch9 P1 recipe recovery stops on 403 without another POST (6.961166ms)
+✔ batch9 P1 recipe recovery stops on 410 without another POST (7.158709ms)
+✔ batch9 P1 recipe recovery stops polling after it is cancelled (5.528375ms)
+✔ batch9 P1 recipe recovery stops polling after it is expired (7.53ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 225.121958
+exit=0

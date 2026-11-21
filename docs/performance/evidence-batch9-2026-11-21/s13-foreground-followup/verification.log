@@ -1,0 +1,4 @@
+cumulative_reverse_exit=0
+network_reverse_exit=0
+git_state_cmp_exit=0
+git_diff_check_exit=0

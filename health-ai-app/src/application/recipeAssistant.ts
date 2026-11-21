@@ -20,29 +20,37 @@ import { isQueueRunActive } from './jobRunner.ts';
 import { withKeyGate } from './keyGate.ts';
 import { isDefinitiveRejection } from './keySetup.ts';
 import { AccountError } from './accounts/api.ts';
-import { classifyGatewayRejection } from './accounts/visionGateway.ts';
-import { createPollBackoff, waitForPoll } from './gatewayPolling.ts';
+import { classifyGatewayRejection, type VisionStatus } from './accounts/visionGateway.ts';
+import { createPollBackoff, readPollBeforeDeadline, waitForPoll, waitForPollingForeground } from './gatewayPolling.ts';
 
 /** v2：面板内不再常驻发送说明，发送内容与费用只在隐私页说明。 */
 export const RECIPE_NOTICE_VERSION = 'recipe-send-v2';
 /** 请求期间一直占着 Key 闸门（识别队列也在排这道闸），不用和识别一样等那么久。 */
 export const RECIPE_TIMEOUT_MS = 30_000;
+const RECIPE_POLL_DELAYS = [500, 1_000, 1_500, 2_000, 3_000] as const;
 
 export type RecipeAskResult =
   | { kind: 'ok'; answer: RecipeAnswer }
   | { kind: 'no_key' | 'key_paused' | 'offline' | 'busy' | 'recognition_busy' | 'unavailable' | 'sign_in' | 'service_unavailable' }
-  /** 香港服务端：quota 额度不足、rate_limited 提交过频（均未建任务）；server_pending 可能已排队，只能稍后重新发送。 */
-  | { kind: 'quota' | 'rate_limited' | 'server_pending' }
+  /** quota 和 rate_limited 均未建任务；server_pending 可能已排队，可按原操作继续查询。 */
+  | { kind: 'quota' | 'rate_limited' }
+  | { kind: 'server_pending'; resume?: undefined }
+  | { kind: 'server_pending'; operationId: string; resume: (signal: AbortSignal) => Promise<RecipeAskResult> }
   /** delivery：not_sent 确定没发出；uncertain 可能已送达；sent 服务端已响应。 */
   | { kind: 'failed'; errorClass: ErrorClass; delivery: 'not_sent' | 'uncertain' | 'sent'; keyPaused: boolean };
 
 let inFlight = false;
+
+function isTransientLookupError(error: unknown): boolean {
+  return error instanceof AccountError && [0, 500, 502, 503, 504].includes(error.status);
+}
 
 async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], question: string, signal?: AbortSignal): Promise<RecipeAskResult> {
   const gateway = deps.visionGateway;
   const library = deps.recipeCatalog;
   const identity = gateway?.identity();
   if (!gateway?.recommend || !identity || !library) return { kind: 'sign_in' };
+  const sameAccount = () => gateway.identity() === identity;
   if (!(await deps.isOnline())) return { kind: 'offline' };
   const { value: { catalog_version: version } } = await library.list().catch(() => ({ value: { catalog_version: '' } }));
   if (!version || signal?.aborted || gateway.identity() !== identity) return { kind: 'service_unavailable' };
@@ -53,7 +61,72 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
       id, now: deps.now(), noticeVersion: RECIPE_NOTICE_VERSION, promptVersion: RECIPE_PROMPT_VERSION,
       keyInstanceId: identity, turn: history.length + 1, inputChars: question.length,
     });
+    const accept = async (result: NonNullable<VisionStatus['result']>, signal?: AbortSignal,
+      previous: 'authorized' | 'delivery_uncertain' = 'authorized'): Promise<RecipeAskResult> => {
+      const content = result.content;
+      let raw: { recommendations?: unknown[] } | null = null;
+      try { raw = JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { /* parsed again by the shared validator */ }
+      const ids = Array.isArray(raw?.recommendations) ? raw.recommendations.slice(0, 12).flatMap(item => {
+        const id = (item as { id?: unknown } | null)?.id;
+        return typeof id === 'string' ? [id] : [];
+      }) : [];
+      await Promise.allSettled([...new Set(ids)].map(id => library.detail(id)));
+      if (!sameAccount()) return { kind: 'server_pending' };
+      if (signal?.aborted) {
+        await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', {}, previous);
+        return { kind: 'service_unavailable' };
+      }
+      const answer = parseRecommendation(content, [question], library.peek);
+      await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', {
+        errorClass: answer ? null : 'response_parse', totalTokens: result.usage?.totalTokens ?? null,
+      }, previous);
+      if (!sameAccount()) return { kind: 'server_pending' };
+      return answer ? { kind: 'ok', answer } : { kind: 'failed', errorClass: 'response_parse', delivery: 'sent', keyPaused: false };
+    };
+    let pendingLookup: Promise<VisionStatus> | undefined;
+    let lookupInterrupted = false;
+    let recoveryStarted = false;
+    const resume = async (signal: AbortSignal): Promise<RecipeAskResult> => {
+      if (recoveryStarted || signal.aborted || !sameAccount()) return { kind: 'server_pending' };
+      recoveryStarted = true;
+      if (!await waitForPollingForeground(null, deps.pollingActivity, signal)) return { kind: 'server_pending' };
+      const current = () => !signal.aborted && sameAccount();
+      const deadline = Date.now() + RECIPE_TIMEOUT_MS;
+      const nextDelay = createPollBackoff(RECIPE_POLL_DELAYS);
+      if (lookupInterrupted && current()) await waitForPoll(nextDelay('network'), signal);
+      while (current() && Date.now() < deadline) {
+        if (!await waitForPollingForeground(deadline, deps.pollingActivity, signal) || !current()) break;
+        let status = 'network';
+        try {
+          const observed = await withLocalActivity(async (): Promise<RecipeAskResult | VisionStatus> => {
+            if (!current()) return { kind: 'server_pending' };
+            const pending = pendingLookup;
+            pendingLookup = undefined;
+            const state = await readPollBeforeDeadline(() => pending ?? gateway.lookup(id), deadline, signal);
+            if (!state || !current()) return { kind: 'server_pending' };
+            if (state.state === 'succeeded' && state.result) return accept(state.result, signal, 'delivery_uncertain');
+            if (state.state === 'failed' || state.state === 'cancelled') {
+              await finishRecipeRequest(deps.db, id, deps.now(), 'failed', { errorClass: 'unknown' }, 'delivery_uncertain');
+              return current() ? { kind: 'service_unavailable' } : { kind: 'server_pending' };
+            }
+            return state;
+          });
+          if ('kind' in observed) return observed;
+          if (!['accepted', 'queued', 'dispatching'].includes(observed.state)) break;
+          status = observed.state;
+        } catch (error) {
+          if (!isTransientLookupError(error)) break;
+        }
+        await waitForPoll(Math.min(nextDelay(status), deadline - Date.now()), signal);
+      }
+      return { kind: 'server_pending' };
+    };
     let mayBeQueued = false;
+    let deadline = Infinity;
+    const pendingResult = (): RecipeAskResult =>
+      mayBeQueued && (lookupInterrupted || Date.now() >= deadline) && !signal?.aborted && sameAccount()
+        ? { kind: 'server_pending', operationId: id, resume }
+        : { kind: 'server_pending' };
     try {
       let state = await gateway.recommend!(id, question, history.slice(-MAX_HISTORY_EXCHANGES), version).then(value => {
         mayBeQueued = true;
@@ -63,44 +136,50 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
         if (error instanceof AccountError && error.status === 0) {
           mayBeQueued = true;
           if (signal?.aborted) throw error;
-          return gateway.lookup(id);
+          return undefined;
         }
         throw error;
       });
-      const deadline = Date.now() + RECIPE_TIMEOUT_MS;
-      const nextDelay = createPollBackoff([500, 750, 1_000, 1_500, 2_000]);
-      while (['accepted', 'queued', 'dispatching'].includes(state.state) && Date.now() < deadline
-        && !signal?.aborted && gateway.identity() === identity) {
+      deadline = Date.now() + RECIPE_TIMEOUT_MS;
+      const nextDelay = createPollBackoff(RECIPE_POLL_DELAYS);
+      const lookup = async () => {
+        if (!await waitForPollingForeground(deadline, deps.pollingActivity, signal) || !sameAccount()) return;
+        // Recovery takes over a read already in flight when the first window closes.
+        try {
+          const state = await readPollBeforeDeadline(() => {
+            pendingLookup = gateway.lookup(id);
+            return pendingLookup;
+          }, deadline, signal);
+          if (state) pendingLookup = undefined;
+          return state;
+        } catch (error) {
+          pendingLookup = undefined;
+          if (isTransientLookupError(error)) {
+            lookupInterrupted = true;
+            return;
+          }
+          throw error;
+        }
+      };
+      if (!state) state = await lookup();
+      while (state && ['accepted', 'queued', 'dispatching'].includes(state.state) && Date.now() < deadline
+        && !signal?.aborted && sameAccount()) {
         await waitForPoll(Math.min(nextDelay(state.state), deadline - Date.now()), signal);
-        if (signal?.aborted || gateway.identity() !== identity) break;
-        state = await gateway.lookup(id);
+        state = await lookup();
       }
-      if (state.state !== 'succeeded' || !state.result || signal?.aborted || gateway.identity() !== identity) {
-        const failed = state.state === 'failed' || state.state === 'cancelled';
+      if (!sameAccount()) return { kind: 'server_pending' };
+      if (state?.state !== 'succeeded' || !state.result || signal?.aborted) {
+        const failed = state?.state === 'failed' || state?.state === 'cancelled';
         await finishRecipeRequest(deps.db, id, deps.now(), failed ? 'failed' : 'delivery_uncertain', { errorClass: 'unknown' });
-        return failed ? { kind: 'service_unavailable' } : { kind: 'server_pending' };
+        return failed ? { kind: 'service_unavailable' }
+          : state?.state === 'delivery_uncertain' ? { kind: 'server_pending' } : pendingResult();
       }
-      const content = state.result.content;
-      let raw: { recommendations?: unknown[] } | null = null;
-      try { raw = JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { /* parsed again by the shared validator */ }
-      const ids = Array.isArray(raw?.recommendations) ? raw.recommendations.slice(0, 12).flatMap(item => {
-        const id = (item as { id?: unknown } | null)?.id;
-        return typeof id === 'string' ? [id] : [];
-      }) : [];
-      await Promise.allSettled([...new Set(ids)].map(id => library.detail(id)));
-      if (signal?.aborted || gateway.identity() !== identity) {
-        await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded');
-        return { kind: 'service_unavailable' };
-      }
-      const answer = parseRecommendation(content, [question], library.peek);
-      await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', {
-        errorClass: answer ? null : 'response_parse', totalTokens: state.result.usage?.totalTokens ?? null,
-      });
-      return answer ? { kind: 'ok', answer } : { kind: 'failed', errorClass: 'response_parse', delivery: 'sent', keyPaused: false };
+      return await accept(state.result, signal);
     } catch (error) {
+      if (!sameAccount()) return { kind: 'server_pending' };
       const rejection = mayBeQueued ? null : classifyGatewayRejection(error);
       await finishRecipeRequest(deps.db, id, deps.now(), rejection ? 'not_sent' : 'delivery_uncertain', { errorClass: 'unknown' }).catch(() => undefined);
-      if (!rejection) return { kind: 'server_pending' };
+      if (!rejection) return pendingResult();
       return { kind: rejection === 'sign_in' || rejection === 'quota' || rejection === 'rate_limited' ? rejection : 'service_unavailable' };
     }
   });

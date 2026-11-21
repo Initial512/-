@@ -1,0 +1,18 @@
+Traceback (most recent call last):
+  File "/Users/initial512/Desktop/AI健康APP/backend/../docs/performance/evidence-batch9-2026-11-21/benchmark.py", line 36, in <module>
+    from app.main import create_app
+  File "/tmp/qingshi-b9-source.5rIEtg/app/main.py", line 20, in <module>
+    from app.queue import Queue
+  File "/tmp/qingshi-b9-source.5rIEtg/app/queue.py", line 37, in <module>
+    from app.ai_admin import synthetic_user_budget
+  File "/tmp/qingshi-b9-source.5rIEtg/app/ai_admin.py", line 16, in <module>
+    from app.price_policy import CNY_POLICY, add_candidate
+  File "/tmp/qingshi-b9-source.5rIEtg/app/price_policy.py", line 11, in <module>
+    (Path(__file__).parents[1] / "contracts/deepseek-20261118.json").read_text()
+  File "/Users/initial512/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/pathlib.py", line 1027, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/initial512/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/pathlib.py", line 1013, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/qingshi-b9-source.5rIEtg/contracts/deepseek-20261118.json'

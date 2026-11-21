@@ -1,0 +1,127 @@
+✖ batch9 P1 recipe resumes after initial 503 and records succeeded (36.248208ms)
+✖ batch9 P1 recipe resumes after initial 503 and records failed (6.857583ms)
+✖ batch9 P1 recipe resumes after initial 503 and records cancelled (6.204167ms)
+✖ batch9 P1 recipe resumes after recovery 503 and records succeeded (7.261125ms)
+✖ batch9 P1 recipe resumes after recovery 503 and records failed (6.645875ms)
+✖ batch9 P1 recipe resumes after recovery 503 and records cancelled (7.08625ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 0
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 221.384458
+
+✖ failing tests:
+
+test at __tests__/managed-ai-access.test.ts:688:5
+✖ batch9 P1 recipe resumes after initial 503 and records succeeded (36.248208ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(pending?.kind === 'server_pending' && pending.resume)
+  
+      at TestContext.<anonymous> (file:///Users/initial512/Desktop/AI%E5%81%A5%E5%BA%B7APP/health-ai-app/__tests__/managed-ai-access.test.ts:703:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at __tests__/managed-ai-access.test.ts:688:5
+✖ batch9 P1 recipe resumes after initial 503 and records failed (6.857583ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(pending?.kind === 'server_pending' && pending.resume)
+  
+      at TestContext.<anonymous> (file:///Users/initial512/Desktop/AI%E5%81%A5%E5%BA%B7APP/health-ai-app/__tests__/managed-ai-access.test.ts:703:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at __tests__/managed-ai-access.test.ts:688:5
+✖ batch9 P1 recipe resumes after initial 503 and records cancelled (6.204167ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(pending?.kind === 'server_pending' && pending.resume)
+  
+      at TestContext.<anonymous> (file:///Users/initial512/Desktop/AI%E5%81%A5%E5%BA%B7APP/health-ai-app/__tests__/managed-ai-access.test.ts:703:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at __tests__/managed-ai-access.test.ts:688:5
+✖ batch9 P1 recipe resumes after recovery 503 and records succeeded (7.261125ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'server_pending'
+  - 'ok'
+  
+      at TestContext.<anonymous> (file:///Users/initial512/Desktop/AI%E5%81%A5%E5%BA%B7APP/health-ai-app/__tests__/managed-ai-access.test.ts:710:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'server_pending',
+    expected: 'ok',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at __tests__/managed-ai-access.test.ts:688:5
+✖ batch9 P1 recipe resumes after recovery 503 and records failed (6.645875ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'server_pending'
+  - 'service_unavailable'
+         ^
+  
+      at TestContext.<anonymous> (file:///Users/initial512/Desktop/AI%E5%81%A5%E5%BA%B7APP/health-ai-app/__tests__/managed-ai-access.test.ts:710:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'server_pending',
+    expected: 'service_unavailable',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at __tests__/managed-ai-access.test.ts:688:5
+✖ batch9 P1 recipe resumes after recovery 503 and records cancelled (7.08625ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'server_pending'
+  - 'service_unavailable'
+         ^
+  
+      at TestContext.<anonymous> (file:///Users/initial512/Desktop/AI%E5%81%A5%E5%BA%B7APP/health-ai-app/__tests__/managed-ai-access.test.ts:710:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'server_pending',
+    expected: 'service_unavailable',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit=1

@@ -1,0 +1,158 @@
+.....                                                                    [100%]
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /Users/initial512/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+5 passed, 27 deselected, 1 warning in 0.27s
+
+> health-ai-app@0.3.30 test:ui
+> jest --config jest.config.cjs --runInBand --runTestsByPath __tests__/ui/recipes.test.tsx --testNamePattern 第九批 P1
+
+  console.error
+    An update to Animated(View) inside a test was not wrapped in act(...).
+    
+    When testing, code that causes React state updates should be wrapped into act(...):
+    
+    act(() => {
+      /* fire events that update state */
+    });
+    /* assert on the output */
+    
+    This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      at node_modules/react-reconciler/cjs/react-reconciler.development.js:17864:19
+      at runWithFiberInDEV (node_modules/react-reconciler/cjs/react-reconciler.development.js:2663:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-reconciler/cjs/react-reconciler.development.js:17863:9)
+      at scheduleUpdateOnFiber (node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchReducerAction (node_modules/react-reconciler/cjs/react-reconciler.development.js:6963:13)
+      at Object.scheduleUpdate [as current] (node_modules/react-native/src/private/animated/createAnimatedPropsHook.js:128:20)
+      at AnimatedProps._callback (node_modules/react-native/src/private/animated/createAnimatedPropsHook.js:68:36)
+      at AnimatedProps._callback [as update] (node_modules/react-native/Libraries/Animated/nodes/AnimatedProps.js:238:10)
+      at update (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:66:31)
+          at Set.forEach (<anonymous>)
+      at forEach (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:66:10)
+      at AnimatedValue.flushValue [as _updateValue] (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:310:7)
+      at TimingAnimation._updateValue [as _onUpdate] (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:270:14)
+      at TimingAnimation._onUpdate [as onUpdate] (node_modules/react-native/Libraries/Animated/animations/TimingAnimation.js:167:10)
+      at Timeout.callback [as _onTimeout] (node_modules/@react-native/jest-preset/jest/setup.js:61:31)
+
+  console.error
+    An update to Animated(View) inside a test was not wrapped in act(...).
+    
+    When testing, code that causes React state updates should be wrapped into act(...):
+    
+    act(() => {
+      /* fire events that update state */
+    });
+    /* assert on the output */
+    
+    This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      at node_modules/react-reconciler/cjs/react-reconciler.development.js:17864:19
+      at runWithFiberInDEV (node_modules/react-reconciler/cjs/react-reconciler.development.js:2663:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-reconciler/cjs/react-reconciler.development.js:17863:9)
+      at scheduleUpdateOnFiber (node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchReducerAction (node_modules/react-reconciler/cjs/react-reconciler.development.js:6963:13)
+      at Object.scheduleUpdate [as current] (node_modules/react-native/src/private/animated/createAnimatedPropsHook.js:128:20)
+      at AnimatedProps._callback (node_modules/react-native/src/private/animated/createAnimatedPropsHook.js:68:36)
+      at AnimatedProps._callback [as update] (node_modules/react-native/Libraries/Animated/nodes/AnimatedProps.js:238:10)
+      at update (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:66:31)
+          at Set.forEach (<anonymous>)
+      at forEach (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:66:10)
+      at AnimatedValue.flushValue [as _updateValue] (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:310:7)
+      at TimingAnimation._updateValue [as _onUpdate] (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:270:14)
+      at TimingAnimation._onUpdate [as onUpdate] (node_modules/react-native/Libraries/Animated/animations/TimingAnimation.js:167:10)
+      at Timeout.callback [as _onTimeout] (node_modules/@react-native/jest-preset/jest/setup.js:61:31)
+
+  console.error
+    An update to Animated(View) inside a test was not wrapped in act(...).
+    
+    When testing, code that causes React state updates should be wrapped into act(...):
+    
+    act(() => {
+      /* fire events that update state */
+    });
+    /* assert on the output */
+    
+    This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      at node_modules/react-reconciler/cjs/react-reconciler.development.js:17864:19
+      at runWithFiberInDEV (node_modules/react-reconciler/cjs/react-reconciler.development.js:2663:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-reconciler/cjs/react-reconciler.development.js:17863:9)
+      at scheduleUpdateOnFiber (node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchReducerAction (node_modules/react-reconciler/cjs/react-reconciler.development.js:6963:13)
+      at Object.scheduleUpdate [as current] (node_modules/react-native/src/private/animated/createAnimatedPropsHook.js:128:20)
+      at AnimatedProps._callback (node_modules/react-native/src/private/animated/createAnimatedPropsHook.js:68:36)
+      at AnimatedProps._callback [as update] (node_modules/react-native/Libraries/Animated/nodes/AnimatedProps.js:238:10)
+      at update (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:66:31)
+          at Set.forEach (<anonymous>)
+      at forEach (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:66:10)
+      at AnimatedValue.flushValue [as _updateValue] (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:310:7)
+      at TimingAnimation._updateValue [as _onUpdate] (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:270:14)
+      at TimingAnimation._onUpdate [as onUpdate] (node_modules/react-native/Libraries/Animated/animations/TimingAnimation.js:167:10)
+      at Timeout.callback [as _onTimeout] (node_modules/@react-native/jest-preset/jest/setup.js:61:31)
+
+  console.error
+    An update to Animated(View) inside a test was not wrapped in act(...).
+    
+    When testing, code that causes React state updates should be wrapped into act(...):
+    
+    act(() => {
+      /* fire events that update state */
+    });
+    /* assert on the output */
+    
+    This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      at node_modules/react-reconciler/cjs/react-reconciler.development.js:17864:19
+      at runWithFiberInDEV (node_modules/react-reconciler/cjs/react-reconciler.development.js:2663:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-reconciler/cjs/react-reconciler.development.js:17863:9)
+      at scheduleUpdateOnFiber (node_modules/react-reconciler/cjs/react-reconciler.development.js:15445:11)
+      at dispatchReducerAction (node_modules/react-reconciler/cjs/react-reconciler.development.js:6963:13)
+      at Object.scheduleUpdate [as current] (node_modules/react-native/src/private/animated/createAnimatedPropsHook.js:128:20)
+      at AnimatedProps._callback (node_modules/react-native/src/private/animated/createAnimatedPropsHook.js:68:36)
+      at AnimatedProps._callback [as update] (node_modules/react-native/Libraries/Animated/nodes/AnimatedProps.js:238:10)
+      at update (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:66:31)
+          at Set.forEach (<anonymous>)
+      at forEach (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:66:10)
+      at AnimatedValue.flushValue [as _updateValue] (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:310:7)
+      at TimingAnimation._updateValue [as _onUpdate] (node_modules/react-native/Libraries/Animated/nodes/AnimatedValue.js:270:14)
+      at TimingAnimation._onUpdate [as onUpdate] (node_modules/react-native/Libraries/Animated/animations/TimingAnimation.js:167:10)
+      at Timeout.callback [as _onTimeout] (node_modules/@react-native/jest-preset/jest/setup.js:61:31)
+
+Test Suites: 1 passed, 1 total
+Tests:       11 skipped, 3 passed, 14 total
+Snapshots:   0 total
+Time:        0.956 s, estimated 2 s
+Ran all test suites within paths "__tests__/ui/recipes.test.tsx".
+✔ batch9 P1 recipe recovery keeps a distinct ID when another submission is rejected (36.07ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 160.001292
+✔ batch9 P1 recipe resumes after initial 503 and records succeeded (17.57875ms)
+✔ batch9 P1 recipe resumes after initial 503 and records failed (5.116792ms)
+✔ batch9 P1 recipe resumes after initial 503 and records cancelled (4.644834ms)
+✔ batch9 P1 recipe resumes after recovery 503 and records succeeded (4.670917ms)
+✔ batch9 P1 recipe resumes after recovery 503 and records failed (5.01825ms)
+✔ batch9 P1 recipe resumes after recovery 503 and records cancelled (4.827666ms)
+✔ batch9 P1 recipe recovery stops on 401 without another POST (6.260333ms)
+✔ batch9 P1 recipe recovery stops on 403 without another POST (7.008959ms)
+✔ batch9 P1 recipe recovery stops on 410 without another POST (7.339625ms)
+✔ batch9 P1 recipe recovery stops polling after it is cancelled (4.968459ms)
+✔ batch9 P1 recipe recovery stops polling after it is expired (6.816083ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 190.382792
+exit=0

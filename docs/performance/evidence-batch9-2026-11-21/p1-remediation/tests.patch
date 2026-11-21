@@ -1,0 +1,317 @@
+--- a/backend/tests/test_deepseek_pool.py
++++ b/backend/tests/test_deepseek_pool.py
+@@ -19,6 +19,13 @@
+     b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Test: close-after-response\r\n\r\n{}"
+ )
+ INFORMATIONAL = b"HTTP/1.1 103 Early Hints\r\n\r\n"
++CHUNKED_BODY = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n"
++CHUNKED = CHUNKED_BODY + b"0\r\nX-Test: complete\r\n\r\n"
++TRUNCATED_CHUNKED = (
++    CHUNKED_BODY,
++    CHUNKED_BODY + b"0\r\nX-Test: incomplete",
++    CHUNKED_BODY + b"0\r\nX-Test: complete line\r\n",
++)
+ 
+ 
+ @pytest.fixture
+@@ -45,7 +52,7 @@
+                     sock.sendall(reply)
+                 except OSError:
+                     return
+-                if reply in (CLOSE, TRUNCATED):
++                if reply in (CLOSE, TRUNCATED, *TRUNCATED_CHUNKED):
+                     return
+                 if reply == IDLE_CLOSE:
+                     sock.shutdown(socket.SHUT_RDWR)
+@@ -100,6 +107,32 @@
+     assert len(received) == len(opened) == 3
+ 
+ 
++def test_complete_fixed_and_chunked_responses_reuse_one_connection(pool):
++    transport, replies, received, opened, _ = pool
++    replies.extend([OK, CHUNKED, OK])
++    assert [post(transport).body for _ in range(3)] == [b"{}"] * 3
++    assert len(received) == 3
++    assert len(opened) == 1
++
++
++@pytest.mark.parametrize(
++    "reply",
++    [TRUNCATED, *TRUNCATED_CHUNKED],
++    ids=["fixed-short-read", "missing-last-chunk", "partial-trailer", "missing-trailer-terminator"],
++)
++def test_incomplete_response_discards_body_and_releases_connection_slot(pool, reply):
++    transport, replies, received, opened, _ = pool
++    # More failures than pool slots ensure a leaked slot cannot hide.
++    for _ in range(5):
++        replies.append(reply)
++        with pytest.raises(ConnectionError):
++            post(transport)
++        assert opened[-1].sock is None
++    assert len(received) == len(opened) == 5
++    assert post(transport).body == b"{}"
++    assert len(received) == len(opened) == 6
++
++
+ def test_deadline_discards_connection_and_allows_next_request(pool):
+     transport, replies, received, opened, _ = pool
+     replies.append(None)
+--- a/health-ai-app/__tests__/managed-ai-access.test.ts
++++ b/health-ai-app/__tests__/managed-ai-access.test.ts
+@@ -651,6 +651,183 @@
+   }
+ });
+ 
++const recipeTerminal = (state: 'succeeded' | 'failed' | 'cancelled') => state === 'succeeded'
++  ? { state, result: { content: '{"reply":"暂无合适食谱","recommendations":[]}' } }
++  : { state };
++
++async function managedRecipePollFixture(
++  lookup: (id: string) => unknown,
++  submit: (id: string) => unknown = () => ({ state: 'queued' }),
++) {
++  const env = await makeEnv();
++  const posts: string[] = [];
++  const reads: string[] = [];
++  let identity = 'account-a';
++  const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
++    async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
++  const visionGateway = createVisionGateway(() => identity, hash, async (path, body, method) => {
++    if (method === 'POST') {
++      const { operation_id: id } = body as { operation_id: string };
++      posts.push(id);
++      return submit(id);
++    }
++    const id = path.split('/').at(-1)!;
++    reads.push(id);
++    return lookup(id);
++  });
++  const deps = { ...env.deps, newId: randomUUID, recipeCatalog, visionGateway };
++  return {
++    posts, reads, cleanup: env.cleanup,
++    switchAccount: () => { identity = 'account-b'; },
++    ask: (question: string, signal: AbortSignal) => askRecipeAssistant(deps, [], question, signal),
++    row: (id: string) => env.deps.db.getFirstAsync<{ outcome: string; key_instance_id: string }>(
++      'SELECT outcome, key_instance_id FROM recipe_ai_requests WHERE id=?', [id]),
++  };
++}
++
++for (const failureAt of ['initial', 'recovery'] as const) {
++  for (const terminal of ['succeeded', 'failed', 'cancelled'] as const) {
++    test(`batch9 P1 recipe resumes after ${failureAt} 503 and records ${terminal}`, async t => {
++      const advance = pollClock(t);
++      const controller = new AbortController();
++      let attempt = 0;
++      const scenario = await managedRecipePollFixture(() => {
++        attempt++;
++        if (attempt === 1) throw new AccountError(failureAt === 'initial' ? 503 : 0, 'temporary');
++        if (attempt === 2) throw new AccountError(503, 'server');
++        return recipeTerminal(terminal);
++      });
++      try {
++        const run = scenario.ask('原问题', controller.signal);
++        await turn();
++        await advance(500);
++        const pending = await Promise.race([run, turn().then(() => undefined)]);
++        assert.ok(pending?.kind === 'server_pending' && pending.resume);
++        const id = scenario.posts[0]!;
++        const recovered = pending.resume(controller.signal);
++        await turn();
++        await advance(500);
++        assert.deepEqual(scenario.reads, [id, id]);
++        await advance(1_000);
++        assert.equal((await recovered).kind, terminal === 'succeeded' ? 'ok' : 'service_unavailable');
++        assert.deepEqual({ ...await scenario.row(id) }, { key_instance_id: 'account-a', outcome: terminal === 'succeeded' ? 'succeeded' : 'failed' });
++        assert.deepEqual(scenario.reads, [id, id, id]);
++        assert.deepEqual(scenario.posts, [id]);
++      } finally { controller.abort(); scenario.cleanup(); }
++    });
++  }
++}
++
++test('batch9 P1 recipe recovery keeps a distinct ID when another submission is rejected', async t => {
++  const advance = pollClock(t);
++  for (const terminal of ['succeeded', 'failed', 'cancelled', 'account_switch'] as const) {
++    const controller = new AbortController();
++    const nextController = new AbortController();
++    let submissions = 0;
++    let reads = 0;
++    let finish!: (value: unknown) => void;
++    const result = new Promise(resolve => { finish = resolve; });
++    const scenario = await managedRecipePollFixture(() => {
++      if (++reads === 1) throw new AccountError(0, 'network');
++      return result;
++    }, () => {
++      if (++submissions > 1) throw new AccountError(429, 'budget_exhausted');
++      return { state: 'queued' };
++    });
++    try {
++      const first = scenario.ask('原问题', controller.signal);
++      await turn();
++      await advance(500);
++      const pending = await first;
++      assert.ok(pending.kind === 'server_pending' && pending.resume);
++      const original = scenario.posts[0]!;
++      assert.equal(pending.operationId, original);
++      const recovered = pending.resume(controller.signal);
++      assert.equal((await scenario.ask('新问题', nextController.signal)).kind, 'quota');
++      const next = scenario.posts[1]!;
++      assert.notEqual(next, original);
++      await advance(500);
++      if (terminal === 'account_switch') scenario.switchAccount();
++      finish(recipeTerminal(terminal === 'account_switch' ? 'succeeded' : terminal));
++      assert.equal((await recovered).kind, terminal === 'succeeded' ? 'ok'
++        : terminal === 'account_switch' ? 'server_pending' : 'service_unavailable');
++      assert.equal((await scenario.row(original))?.outcome, terminal === 'succeeded' ? 'succeeded'
++        : terminal === 'account_switch' ? 'delivery_uncertain' : 'failed');
++      assert.equal((await scenario.row(original))?.key_instance_id, 'account-a');
++      assert.equal((await scenario.row(next))?.outcome, 'not_sent');
++      assert.deepEqual(scenario.posts, [original, next]);
++      assert.deepEqual(scenario.reads, [original, original]);
++    } finally {
++      controller.abort();
++      nextController.abort();
++      scenario.cleanup();
++    }
++  }
++});
++
++for (const status of [401, 403, 410]) {
++  test(`batch9 P1 recipe recovery stops on ${status} without another POST`, async t => {
++    const advance = pollClock(t);
++    const controller = new AbortController();
++    let reads = 0;
++    const scenario = await managedRecipePollFixture(() => {
++      throw new AccountError(++reads === 1 ? 503 : status, 'lookup');
++    });
++    try {
++      const first = scenario.ask('原问题', controller.signal);
++      await turn();
++      await advance(500);
++      const pending = await first;
++      assert.ok(pending.kind === 'server_pending' && pending.resume);
++      const recovered = pending.resume(controller.signal);
++      await turn();
++      await advance(500);
++      assert.deepEqual(await recovered, { kind: 'server_pending' });
++      await advance(31_000);
++      assert.deepEqual(scenario.posts, [pending.operationId]);
++      assert.deepEqual(scenario.reads, [pending.operationId, pending.operationId]);
++      assert.equal((await scenario.row(pending.operationId))?.outcome, 'delivery_uncertain');
++    } finally { controller.abort(); scenario.cleanup(); }
++  });
++}
++
++for (const boundary of ['cancelled', 'expired'] as const) {
++  test(`batch9 P1 recipe recovery stops polling after it is ${boundary}`, async t => {
++    const advance = pollClock(t);
++    const controller = new AbortController();
++    const times: number[] = [];
++    const scenario = await managedRecipePollFixture(() => {
++      times.push(Date.now());
++      throw new AccountError(503, 'server');
++    });
++    try {
++      const first = scenario.ask('原问题', controller.signal);
++      await turn();
++      await advance(500);
++      const pending = await first;
++      assert.ok(pending.kind === 'server_pending' && pending.resume);
++      const expiresAt = Date.now() + 30_000;
++      const recovered = pending.resume(controller.signal);
++      await turn();
++      await advance(500);
++      if (boundary === 'cancelled') controller.abort();
++      else await advance(30_000);
++      assert.deepEqual(await recovered, { kind: 'server_pending' });
++      const count = times.length;
++      await advance(5_000);
++      assert.equal(times.length, count);
++      assert.deepEqual(scenario.posts, [pending.operationId]);
++      assert.ok(scenario.reads.every(id => id === pending.operationId));
++      assert.equal((await scenario.row(pending.operationId))?.outcome, 'delivery_uncertain');
++      if (boundary === 'cancelled') assert.deepEqual(times, [500, 1_000]);
++      else {
++        assert.ok(count > 2);
++        assert.ok(times.every(time => time < expiresAt));
++      }
++    } finally { controller.abort(); scenario.cleanup(); }
++  });
++}
++
+ test('managed failure presentation sends only sign-in problems to the account screen', () => {
+   const row = (last_error_class: string) => ({ job_state: 'failed_final', photo_status: 'local_saved', last_error_class }) as Parameters<typeof retryAction>[0];
+   assert.equal(retryAction(row('auth'), true, null, true), 'diagnostics');
+--- a/health-ai-app/__tests__/ui/recipes.test.tsx
++++ b/health-ai-app/__tests__/ui/recipes.test.tsx
+@@ -56,7 +56,7 @@
+     let finish!: (value: RecipeAskResult) => void;
+     const resume = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>()
+       .mockReturnValue(new Promise(resolve => { finish = resolve; }));
+-    const ask = jest.fn<RecipeAsk>().mockResolvedValue({ kind: 'server_pending', resume });
++    const ask = jest.fn<RecipeAsk>().mockResolvedValue({ kind: 'server_pending', operationId: 'original', resume });
+     const view = await renderHook(() => useRecipeSession(ask, onKeyChanged));
+     let request!: Promise<void>;
+     await act(() => { request = view.result.current.send('晚餐'); });
+@@ -72,6 +72,61 @@
+     }
+     expect(ask).toHaveBeenCalledTimes(1);
+   }
++});
++
++test.each([
++  ['成功', answer('原问题的推荐')],
++  ['失败或服务器取消', { kind: 'service_unavailable' }],
++] as const)('第九批 P1 食谱旧操作%s，新问题被拒绝后仍保留对应结果', async (_label, terminal) => {
++  let finish!: (value: RecipeAskResult) => void;
++  const resume = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>()
++    .mockReturnValue(new Promise(resolve => { finish = resolve; }));
++  const ask = jest.fn<RecipeAsk>()
++    .mockResolvedValueOnce({ kind: 'server_pending', operationId: 'original', resume })
++    .mockResolvedValueOnce({ kind: 'quota' });
++  const view = await renderHook(() => useRecipeSession(ask, onKeyChanged));
++  let original!: Promise<void>;
++  await act(() => { original = view.result.current.send('原问题'); });
++  await act(async () => { await view.result.current.send('新问题'); });
++  expect(ask.mock.calls.map(([, question]) => question)).toEqual(['原问题', '新问题']);
++  expect(resume.mock.calls[0]![0].aborted).toBe(false);
++  await act(async () => { finish(terminal); await original; });
++  const messages = view.result.current.messages;
++  expect(messages.map(message => message.role === 'assistant' ? message.reply : message.text)).toEqual([
++    '原问题', terminal.kind === 'ok' ? '原问题的推荐' : '食谱推荐服务暂时不可用，请稍后重试。',
++    '新问题', 'AI 推荐额度不足，请求没有提交。搜索和浏览食谱不受影响，请稍后再试。',
++  ]);
++});
++
++test('第九批 P1 食谱停止查询只取消被选中的操作', async () => {
++  let finishFirst!: (value: RecipeAskResult) => void;
++  let finishSecond!: (value: RecipeAskResult) => void;
++  const resumeFirst = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>()
++    .mockReturnValue(new Promise(resolve => { finishFirst = resolve; }));
++  const resumeSecond = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>()
++    .mockReturnValue(new Promise(resolve => { finishSecond = resolve; }));
++  const ask = jest.fn<RecipeAsk>()
++    .mockResolvedValueOnce({ kind: 'server_pending', operationId: 'first', resume: resumeFirst })
++    .mockResolvedValueOnce({ kind: 'server_pending', operationId: 'second', resume: resumeSecond });
++  await render(<Harness ask={ask} />);
++  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
++  for (const question of ['第一道', '第二道']) {
++    await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), question);
++    await fireEvent.press(screen.getByRole('button', { name: '发送' }));
++  }
++  const buttons = screen.getAllByRole('button', { name: '停止查询这条推荐' });
++  expect(buttons).toHaveLength(2);
++  await fireEvent.press(buttons[0]!);
++  expect(resumeFirst.mock.calls[0]![0].aborted).toBe(true);
++  expect(resumeSecond.mock.calls[0]![0].aborted).toBe(false);
++  await act(() => {
++    finishFirst(answer('已取消的迟到结果'));
++    finishSecond(answer('第二道的推荐'));
++  });
++  expect(screen.getByLabelText('第二道的推荐')).toBeTruthy();
++  expect(screen.queryByLabelText('已取消的迟到结果')).toBeNull();
++  expect(screen.getByText('已停止查询。服务器可能仍会完成这次推荐。')).toBeTruthy();
++  expect(screen.queryByRole('button', { name: '停止查询这条推荐' })).toBeNull();
+ });
+ 
+ test('离线浏览：搜索、类别筛选、空结果，点卡片进入完整教程再返回时条件还在', async () => {

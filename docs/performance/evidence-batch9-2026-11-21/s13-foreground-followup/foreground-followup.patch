@@ -1,0 +1,382 @@
+--- a/health-ai-app/src/application/recipeAssistant.ts
++++ b/health-ai-app/src/application/recipeAssistant.ts
+@@ -32,7 +32,7 @@
+ export type RecipeAskResult =
+   | { kind: 'ok'; answer: RecipeAnswer }
+   | { kind: 'no_key' | 'key_paused' | 'offline' | 'busy' | 'recognition_busy' | 'unavailable' | 'sign_in' | 'service_unavailable' }
+-  /** 香港服务端：quota 额度不足、rate_limited 提交过频（均未建任务）；server_pending 可能已排队，只能稍后重新发送。 */
++  /** quota 和 rate_limited 均未建任务；server_pending 可能已排队，可按原操作继续查询。 */
+   | { kind: 'quota' | 'rate_limited' }
+   | { kind: 'server_pending'; resume?: (signal: AbortSignal) => Promise<RecipeAskResult> }
+   /** delivery：not_sent 确定没发出；uncertain 可能已送达；sent 服务端已响应。 */
+@@ -45,6 +45,7 @@
+   const library = deps.recipeCatalog;
+   const identity = gateway?.identity();
+   if (!gateway?.recommend || !identity || !library) return { kind: 'sign_in' };
++  const sameAccount = () => gateway.identity() === identity;
+   if (!(await deps.isOnline())) return { kind: 'offline' };
+   const { value: { catalog_version: version } } = await library.list().catch(() => ({ value: { catalog_version: '' } }));
+   if (!version || signal?.aborted || gateway.identity() !== identity) return { kind: 'service_unavailable' };
+@@ -65,7 +66,8 @@
+         return typeof id === 'string' ? [id] : [];
+       }) : [];
+       await Promise.allSettled([...new Set(ids)].map(id => library.detail(id)));
+-      if (signal?.aborted || gateway.identity() !== identity) {
++      if (!sameAccount()) return { kind: 'server_pending' };
++      if (signal?.aborted) {
+         await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', {}, previous);
+         return { kind: 'service_unavailable' };
+       }
+@@ -73,28 +75,34 @@
+       await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', {
+         errorClass: answer ? null : 'response_parse', totalTokens: result.usage?.totalTokens ?? null,
+       }, previous);
++      if (!sameAccount()) return { kind: 'server_pending' };
+       return answer ? { kind: 'ok', answer } : { kind: 'failed', errorClass: 'response_parse', delivery: 'sent', keyPaused: false };
+     };
+-    let pausedLookup: Promise<VisionStatus> | undefined;
++    let pendingLookup: Promise<VisionStatus> | undefined;
++    let lookupInterrupted = false;
++    let recoveryStarted = false;
+     const resume = async (signal: AbortSignal): Promise<RecipeAskResult> => {
++      if (recoveryStarted || signal.aborted || !sameAccount()) return { kind: 'server_pending' };
++      recoveryStarted = true;
+       if (!await waitForPollingForeground(null, deps.pollingActivity, signal)) return { kind: 'server_pending' };
+-      const current = () => !signal.aborted && gateway.identity() === identity;
++      const current = () => !signal.aborted && sameAccount();
+       const deadline = Date.now() + RECIPE_TIMEOUT_MS;
+       const nextDelay = createPollBackoff(RECIPE_POLL_DELAYS);
++      if (lookupInterrupted && current()) await waitForPoll(nextDelay('network'), signal);
+       while (current() && Date.now() < deadline) {
+         if (!await waitForPollingForeground(deadline, deps.pollingActivity, signal) || !current()) break;
+         let status = 'network';
+         try {
+           const observed = await withLocalActivity(async (): Promise<RecipeAskResult | VisionStatus> => {
+             if (!current()) return { kind: 'server_pending' };
+-            const pending = pausedLookup;
+-            pausedLookup = undefined;
++            const pending = pendingLookup;
++            pendingLookup = undefined;
+             const state = await readPollBeforeDeadline(() => pending ?? gateway.lookup(id), deadline, signal);
+             if (!state || !current()) return { kind: 'server_pending' };
+             if (state.state === 'succeeded' && state.result) return accept(state.result, signal, 'delivery_uncertain');
+             if (state.state === 'failed' || state.state === 'cancelled') {
+               await finishRecipeRequest(deps.db, id, deps.now(), 'failed', { errorClass: 'unknown' }, 'delivery_uncertain');
+-              return { kind: 'service_unavailable' };
++              return { kind: current() ? 'service_unavailable' : 'server_pending' };
+             }
+             return state;
+           });
+@@ -108,8 +116,12 @@
+       }
+       return { kind: 'server_pending' };
+     };
+-    let pausedAtDeadline = false;
+     let mayBeQueued = false;
++    let deadline = Infinity;
++    const pendingResult = (): RecipeAskResult =>
++      mayBeQueued && (lookupInterrupted || Date.now() >= deadline) && !signal?.aborted && sameAccount()
++        ? { kind: 'server_pending', resume }
++        : { kind: 'server_pending' };
+     try {
+       let state = await gateway.recommend!(id, question, history.slice(-MAX_HISTORY_EXCHANGES), version).then(value => {
+         mayBeQueued = true;
+@@ -123,45 +135,46 @@
+         }
+         throw error;
+       });
+-      const deadline = Date.now() + RECIPE_TIMEOUT_MS;
++      deadline = Date.now() + RECIPE_TIMEOUT_MS;
+       const nextDelay = createPollBackoff(RECIPE_POLL_DELAYS);
+       const lookup = async () => {
+-        const activity = deps.pollingActivity;
+-        const paused = activity && !activity.isActive();
+-        if (paused && !await waitForPollingForeground(deadline, activity, signal)) {
+-          pausedAtDeadline = !signal?.aborted && gateway.identity() === identity;
+-          return;
++        if (!await waitForPollingForeground(deadline, deps.pollingActivity, signal) || !sameAccount()) return;
++        // Recovery takes over a read already in flight when the first window closes.
++        try {
++          const state = await readPollBeforeDeadline(() => {
++            pendingLookup = gateway.lookup(id);
++            return pendingLookup;
++          }, deadline, signal);
++          if (state) pendingLookup = undefined;
++          return state;
++        } catch (error) {
++          pendingLookup = undefined;
++          if (error instanceof AccountError && error.status === 0) {
++            lookupInterrupted = true;
++            return;
++          }
++          throw error;
+         }
+-        if (signal?.aborted || gateway.identity() !== identity) return;
+-        if (!paused) return gateway.lookup(id);
+-        let pending: Promise<VisionStatus> | undefined;
+-        const state = await readPollBeforeDeadline(() => {
+-          pending = gateway.lookup(id);
+-          return pending;
+-        }, deadline, signal);
+-        if (!state && !signal?.aborted && gateway.identity() === identity) {
+-          pausedAtDeadline = true;
+-          pausedLookup = pending;
+-        }
+-        return state;
+       };
+       if (!state) state = await lookup();
+       while (state && ['accepted', 'queued', 'dispatching'].includes(state.state) && Date.now() < deadline
+-        && !signal?.aborted && gateway.identity() === identity) {
++        && !signal?.aborted && sameAccount()) {
+         await waitForPoll(Math.min(nextDelay(state.state), deadline - Date.now()), signal);
+         state = await lookup();
+       }
+-      if (state?.state !== 'succeeded' || !state.result || signal?.aborted || gateway.identity() !== identity) {
++      if (!sameAccount()) return { kind: 'server_pending' };
++      if (state?.state !== 'succeeded' || !state.result || signal?.aborted) {
+         const failed = state?.state === 'failed' || state?.state === 'cancelled';
+         await finishRecipeRequest(deps.db, id, deps.now(), failed ? 'failed' : 'delivery_uncertain', { errorClass: 'unknown' });
+         return failed ? { kind: 'service_unavailable' }
+-          : pausedAtDeadline ? { kind: 'server_pending', resume } : { kind: 'server_pending' };
++          : state?.state === 'delivery_uncertain' ? { kind: 'server_pending' } : pendingResult();
+       }
+       return await accept(state.result, signal);
+     } catch (error) {
++      if (!sameAccount()) return { kind: 'server_pending' };
+       const rejection = mayBeQueued ? null : classifyGatewayRejection(error);
+       await finishRecipeRequest(deps.db, id, deps.now(), rejection ? 'not_sent' : 'delivery_uncertain', { errorClass: 'unknown' }).catch(() => undefined);
+-      if (!rejection) return { kind: 'server_pending' };
++      if (!rejection) return pendingResult();
+       return { kind: rejection === 'sign_in' || rejection === 'quota' || rejection === 'rate_limited' ? rejection : 'service_unavailable' };
+     }
+   });
+--- a/health-ai-app/src/features/recipes/useRecipeSession.ts
++++ b/health-ai-app/src/features/recipes/useRecipeSession.ts
+@@ -67,7 +67,7 @@
+     state.current.abort = null;
+     setSending(false);
+     if (result.kind === 'server_pending' && result.resume) {
+-      const pending = append({ role: 'notice', text: '回到前台时会查询这次推荐的结果。' });
++      const pending = append({ role: 'notice', text: '会继续查询这次推荐的结果。' });
+       state.current.resume = { controller, notice: pending };
+       try { result = await result.resume(controller.signal); } catch { result = { kind: 'server_pending' }; }
+       if (state.current.run !== run) return;
+--- a/health-ai-app/__tests__/managed-ai-access.test.ts
++++ b/health-ai-app/__tests__/managed-ai-access.test.ts
+@@ -452,7 +452,7 @@
+         await advance(1);
+       }
+       const result = await run;
+-      assert.equal(result.kind, ['success', 'background', 'late'].includes(scenario) ? 'ok'
++      assert.equal(result.kind, ['success', 'background'].includes(scenario) ? 'ok'
+         : scenario === 'failed' || scenario === 'cancelled' ? 'service_unavailable' : 'server_pending');
+       const fullWait = [500, 1_500, 3_000, 5_000, ...Array.from({ length: 8 }, (_, i) => 8_000 + i * 3_000), 30_000];
+       if (scenario === 'background_timeout') {
+@@ -474,6 +474,14 @@
+         await advance(250);
+         assert.equal((await recovered).kind, 'ok');
+         assert.deepEqual(operations, [operations[0], operations[0]]);
++      }
++      if (scenario === 'late' || scenario === 'deadline') {
++        assert.equal(result.kind, 'server_pending');
++        assert.equal(times.at(-1), 29_000);
++        const recovered = result.resume!(controller.signal);
++        await turn();
++        if (scenario === 'deadline') controller.abort();
++        assert.equal((await recovered).kind, scenario === 'late' ? 'ok' : 'server_pending');
+       }
+       assert.deepEqual(times, {
+         background_timeout: [34_000, 34_500, 35_000],
+@@ -490,9 +498,159 @@
+       }
+       assert.equal(env.calls.length, 0);
+     } finally { env.cleanup(); vision?.env.cleanup(); }
++  }
++});
++
++test('managed recipe hands off an in-flight foreground GET at the deadline and persists only its own terminal result', async t => {
++  const advance = pollClock(t);
++  for (const terminal of ['succeeded', 'failed', 'cancelled', 'account_switch'] as const) {
++    const env = await makeEnv();
++    const controller = new AbortController();
++    const requests: { method: string; id: string; elapsed: number }[] = [];
++    const start = Date.now();
++    let identity = 'account-a';
++    let submitted!: () => void;
++    let finishBoundary!: (value: unknown) => void;
++    let finishTerminal!: (value: unknown) => void;
++    const started = new Promise<void>(resolve => { submitted = resolve; });
++    const boundaryReply = new Promise(resolve => { finishBoundary = resolve; });
++    const terminalReply = new Promise(resolve => { finishTerminal = resolve; });
++    const success = { state: 'succeeded', result: { content: '{"reply":"暂无合适食谱","recommendations":[]}' } };
++    const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
++      async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
++    const visionGateway = createVisionGateway(() => identity, hash, async (path, body, method) => {
++      const elapsed = Date.now() - start;
++      if (method === 'POST') {
++        requests.push({ method, id: (body as { operation_id: string }).operation_id, elapsed });
++        submitted();
++        return { state: 'queued' };
++      }
++      requests.push({ method: 'GET', id: path.split('/').at(-1)!, elapsed });
++      if (elapsed === 29_000) return boundaryReply;
++      if (elapsed >= 30_000) return terminalReply;
++      return { state: 'queued' };
++    });
++    const run = askRecipeAssistant({ ...env.deps, recipeCatalog, visionGateway }, [], '晚餐', controller.signal);
++    try {
++      await started;
++      await turn();
++      await advance(30_000);
++      const pending = await Promise.race([run, turn().then(() => undefined)]);
++      assert.equal(pending?.kind, 'server_pending');
++      assert.ok(pending?.kind === 'server_pending' && pending.resume);
++      const id = requests[0]!.id;
++      const row = () => env.deps.db.getFirstAsync<{ outcome: string; key_instance_id: string }>(
++        'SELECT outcome, key_instance_id FROM recipe_ai_requests WHERE id=?', [id]);
++      assert.equal((await row())?.outcome, 'delivery_uncertain');
++      const recovery = pending.resume(controller.signal);
++      await advance(250);
++      assert.equal(requests.filter(request => request.elapsed >= 29_000).length, 1);
++      finishBoundary({ state: 'dispatching' });
++      await turn();
++      await advance(500);
++      assert.deepEqual(requests.filter(request => request.elapsed >= 29_000), [
++        { method: 'GET', id, elapsed: 29_000 },
++        { method: 'GET', id, elapsed: 30_750 },
++      ]);
++      if (terminal === 'account_switch') identity = 'account-b';
++      finishTerminal(terminal === 'succeeded' || terminal === 'account_switch' ? success : { state: terminal });
++      assert.equal((await recovery).kind, terminal === 'succeeded' ? 'ok'
++        : terminal === 'account_switch' ? 'server_pending' : 'service_unavailable');
++      assert.equal((await row())?.key_instance_id, 'account-a');
++      assert.equal((await row())?.outcome, terminal === 'succeeded' ? 'succeeded'
++        : terminal === 'account_switch' ? 'delivery_uncertain' : 'failed');
++      await advance(1_000);
++      assert.equal(requests.length, 14);
++      assert.equal(requests.filter(request => request.method === 'POST').length, 1);
++      assert.ok(requests.every(request => request.id === id));
++      assert.equal(env.calls.length, 0);
++    } finally {
++      controller.abort();
++      finishBoundary({ state: 'dispatching' });
++      finishTerminal(success);
++      await run;
++      env.cleanup();
++    }
+   }
+ });
+ 
++test('managed recipe backs off after a foreground GET network error and recovers the same operation', async t => {
++  const advance = pollClock(t);
++  for (const interruptedAt of [1, 3]) {
++    for (const outcome of ['succeeded', 'failed', 'cancelled', 'abort', 'account_switch'] as const) {
++      const env = await makeEnv();
++      const controller = new AbortController();
++      const start = Date.now();
++      const lookups: { id: string; elapsed: number }[] = [];
++      const submissions: string[] = [];
++      let identity = 'account-a';
++      let submitted!: () => void;
++      let finish!: (value: unknown) => void;
++      const started = new Promise<void>(resolve => { submitted = resolve; });
++      const terminal = new Promise(resolve => { finish = resolve; });
++      const success = { state: 'succeeded', result: { content: '{"reply":"暂无合适食谱","recommendations":[]}' } };
++      const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
++        async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
++      const visionGateway = createVisionGateway(() => identity, hash, async (path, body, method) => {
++        if (method === 'POST') {
++          submissions.push((body as { operation_id: string }).operation_id);
++          submitted();
++          return { state: 'queued' };
++        }
++        lookups.push({ id: path.split('/').at(-1)!, elapsed: Date.now() - start });
++        if (lookups.length < interruptedAt) return { state: 'queued' };
++        if (lookups.length <= interruptedAt + 1) throw new AccountError(0, 'network');
++        return terminal;
++      });
++      const run = askRecipeAssistant({ ...env.deps, recipeCatalog, visionGateway, pollingActivity: pollingActivity() },
++        [], '晚餐', controller.signal);
++      try {
++        await started;
++        await turn();
++        const interruptedAtMs = interruptedAt === 1 ? 500 : 3_000;
++        await advance(interruptedAtMs);
++        const pending = await Promise.race([run, turn().then(() => undefined)]);
++        assert.ok(pending?.kind === 'server_pending' && pending.resume);
++        const id = submissions[0]!;
++        const row = () => env.deps.db.getFirstAsync<{ outcome: string; key_instance_id: string }>(
++          'SELECT outcome, key_instance_id FROM recipe_ai_requests WHERE id=?', [id]);
++        assert.equal((await row())?.outcome, 'delivery_uncertain');
++        const recovery = pending.resume(controller.signal);
++        await turn();
++        await advance(499);
++        assert.equal(lookups.length, interruptedAt);
++        if (outcome === 'abort') {
++          controller.abort();
++        } else {
++          await advance(1);
++          assert.deepEqual(lookups.at(-1), { id, elapsed: interruptedAtMs + 500 });
++          await advance(999);
++          assert.equal(lookups.length, interruptedAt + 1);
++          await advance(1);
++          assert.deepEqual(lookups.at(-1), { id, elapsed: interruptedAtMs + 1_500 });
++          if (outcome === 'account_switch') identity = 'account-b';
++          finish(outcome === 'succeeded' || outcome === 'account_switch' ? success : { state: outcome });
++        }
++        assert.equal((await recovery).kind, outcome === 'succeeded' ? 'ok'
++          : outcome === 'failed' || outcome === 'cancelled' ? 'service_unavailable' : 'server_pending');
++        assert.equal((await row())?.key_instance_id, 'account-a');
++        assert.equal((await row())?.outcome, outcome === 'succeeded' ? 'succeeded'
++          : outcome === 'failed' || outcome === 'cancelled' ? 'failed' : 'delivery_uncertain');
++        await advance(3_000);
++        assert.equal(lookups.length, interruptedAt + (outcome === 'abort' ? 0 : 2));
++        assert.ok(lookups.every(lookup => lookup.id === id));
++        assert.deepEqual(submissions, [id]);
++        assert.equal(env.calls.length, 0);
++      } finally {
++        controller.abort();
++        finish(success);
++        await run;
++        env.cleanup();
++      }
++    }
++  }
++});
++
+ test('managed failure presentation sends only sign-in problems to the account screen', () => {
+   const row = (last_error_class: string) => ({ job_state: 'failed_final', photo_status: 'local_saved', last_error_class }) as Parameters<typeof retryAction>[0];
+   assert.equal(retryAction(row('auth'), true, null, true), 'diagnostics');
+--- a/health-ai-app/__tests__/ui/recipes.test.tsx
++++ b/health-ai-app/__tests__/ui/recipes.test.tsx
+@@ -51,8 +51,8 @@
+   expect(onKeyStateChanged).not.toHaveBeenCalled();
+ });
+ 
+-test('食谱等待期限结束后显示已恢复的结果，关闭面板时取消结果找回', async () => {
+-  for (const closed of [false, true]) {
++test('食谱显示已恢复的结果，关闭面板或卸载会话时取消结果找回', async () => {
++  for (const action of ['complete', 'close', 'unmount'] as const) {
+     let finish!: (value: RecipeAskResult) => void;
+     const resume = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>()
+       .mockReturnValue(new Promise(resolve => { finish = resolve; }));
+@@ -62,12 +62,15 @@
+     await act(() => { request = view.result.current.send('晚餐'); });
+     expect(view.result.current.sending).toBe(false);
+     expect(resume).toHaveBeenCalledTimes(1);
+-    if (closed) await act(() => view.result.current.closePanel());
+-    expect(resume.mock.calls[0]![0].aborted).toBe(closed);
++    if (action === 'close') await act(() => view.result.current.closePanel());
++    if (action === 'unmount') await view.unmount();
++    expect(resume.mock.calls[0]![0].aborted).toBe(action !== 'complete');
+     await act(async () => { finish(answer('已找到推荐')); await request; });
+-    expect(view.result.current.messages.map(message => message.role)).toEqual(closed ? [] : ['user', 'assistant']);
++    if (action !== 'unmount') {
++      expect(view.result.current.messages.map(message => message.role)).toEqual(action === 'close' ? [] : ['user', 'assistant']);
++      await view.unmount();
++    }
+     expect(ask).toHaveBeenCalledTimes(1);
+-    await view.unmount();
+   }
+ });
+ 

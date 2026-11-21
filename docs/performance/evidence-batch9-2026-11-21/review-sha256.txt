@@ -1,0 +1,7 @@
+1320425d128e9ca30e62f00fb2ece917aac3ff408f6915be6f9317fa84c123da  docs/performance/evidence-batch9-2026-11-21/review-final.patch
+c92533c5ce7243547970263433d57e8d60449b1fe44feb037cc34a30fb39d29e  docs/performance/evidence-batch9-2026-11-21/review-retest.patch
+309d2b7fbd0d3308aca1461dea0f1848cf0fba0efcc92fbcf012db63c50e8cf4  docs/performance/evidence-batch9-2026-11-21/review-s10-final.patch
+744e5cbd91d0893d2def5d9bbff166dae5b4fec54a7d1d06adb666cec1412a9a  docs/performance/evidence-batch9-2026-11-21/review-s12-final.patch
+5f50737389b2f3bf79218f12c53026eb4a98a21654e55c7a9345187a4d5e14ac  docs/performance/evidence-batch9-2026-11-21/review-s13-final.patch
+3bf2098a62bd44a49dde3e708a6ec701b12006ea4a6ec5aceeaa6d7dc1fe1d8a  docs/performance/evidence-batch9-2026-11-21/review-s4-final.patch
+831442e6024832b745163f718fd8473e4f0411ab289e91907fa61a6495316f86  docs/performance/evidence-batch9-2026-11-21/review-snapshot.patch

@@ -1,0 +1,49 @@
+
+> health-ai-app@0.3.30 test:ui
+> jest --config jest.config.cjs --runInBand --runTestsByPath __tests__/ui/recipes.test.tsx --testNamePattern 第九批 P1
+
+FAIL __tests__/ui/recipes.test.tsx
+  ● 第九批 P1 食谱旧操作成功，新问题被拒绝后仍保留对应结果
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: false
+    Received: true
+
+      90 |   await act(async () => { await view.result.current.send('新问题'); });
+      91 |   expect(ask.mock.calls.map(([, question]) => question)).toEqual(['原问题', '新问题']);
+    > 92 |   expect(resume.mock.calls[0]![0].aborted).toBe(false);
+         |                                            ^
+      93 |   await act(async () => { finish(terminal); await original; });
+      94 |   const messages = view.result.current.messages;
+      95 |   expect(messages.map(message => message.role === 'assistant' ? message.reply : message.text)).toEqual([
+
+      at toBe (__tests__/ui/recipes.test.tsx:92:44)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+  ● 第九批 P1 食谱旧操作失败或服务器取消，新问题被拒绝后仍保留对应结果
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: false
+    Received: true
+
+      90 |   await act(async () => { await view.result.current.send('新问题'); });
+      91 |   expect(ask.mock.calls.map(([, question]) => question)).toEqual(['原问题', '新问题']);
+    > 92 |   expect(resume.mock.calls[0]![0].aborted).toBe(false);
+         |                                            ^
+      93 |   await act(async () => { finish(terminal); await original; });
+      94 |   const messages = view.result.current.messages;
+      95 |   expect(messages.map(message => message.role === 'assistant' ? message.reply : message.text)).toEqual([
+
+      at toBe (__tests__/ui/recipes.test.tsx:92:44)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+Test Suites: 1 failed, 1 total
+Tests:       2 failed, 11 skipped, 13 total
+Snapshots:   0 total
+Time:        0.975 s, estimated 2 s
+Ran all test suites within paths "__tests__/ui/recipes.test.tsx".
+exit=1

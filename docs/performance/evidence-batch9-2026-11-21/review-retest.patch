@@ -1,0 +1,1678 @@
+diff --git a/backend/app/deepseek_transport.py b/backend/app/deepseek_transport.py
+index a6e5034..69f042d 100644
+--- a/backend/app/deepseek_transport.py
++++ b/backend/app/deepseek_transport.py
+@@ -1,17 +1,13 @@
+-"""Live HTTPS transport for DeepSeek: reviewed in M3-B.0.1, NOT enabled.
+-
+-Three independent locks keep it off: Settings only allows provider=mock and
+-allow_real_ai=False; DeepSeekProvider.preflight accepts only FakeHTTPTransport;
+-and this module refuses the real socket factory while LIVE_NETWORK_APPROVED is
+-False. Tests inject a fake connection factory and never open a socket.
+-"""
++"""Fixed-host HTTPS transport used by the reviewed DeepSeek worker."""
+ 
+ import http.client
+ import os
+ from pathlib import Path
++import socket
+ import ssl
+ import stat
+ import time
++from threading import BoundedSemaphore, Lock, Timer
+ from pydantic import SecretStr
+ from app.deepseek_provider import ENDPOINT, HTTPResponse, ProviderDisabled, encode_body
+ 
+@@ -24,6 +20,8 @@ MAX_REQUEST_BYTES = 7 * 1024 * 1024
+ MAX_RESPONSE_BYTES = 1024 * 1024
+ CONNECT_TIMEOUT = 10
+ TOTAL_TIMEOUT = 60
++POOL_SIZE = 4
++IDLE_TIMEOUT = 20
+ 
+ 
+ def tls_context():
+@@ -77,6 +75,51 @@ class LiveHTTPSTransport:
+         self._balance_only = balance_only
+         self._connect, self._clock = connection_factory, clock
+         self._context = tls_context()
++        self._slots = BoundedSemaphore(POOL_SIZE)
++        self._pool_lock = Lock()
++        self._idle = []
++        self._closed = False
++
++    def close(self):
++        with self._pool_lock:
++            self._closed = True
++            for _, connection in self._idle:
++                connection.close()
++            self._idle.clear()
++
++    def _take_idle(self):
++        with self._pool_lock:
++            if self._closed:
++                raise ProviderDisabled("provider transport is closed")
++            while self._idle:
++                returned, connection = self._idle.pop()
++                if self._clock() - returned < IDLE_TIMEOUT and self._idle_socket_open(
++                    connection.sock
++                ):
++                    return connection
++                connection.close()
++
++    @staticmethod
++    def _idle_socket_open(sock):
++        if not isinstance(sock, socket.socket):
++            return False
++        try:
++            sock.setblocking(False)
++            # A quiet connection would block. EOF or unsolicited application
++            # bytes mean it must not carry the next request.
++            sock.recv(1)
++        except (BlockingIOError, ssl.SSLWantReadError):
++            return True
++        except OSError:
++            return False
++        return False
++
++    def _release(self, connection, reusable):
++        with self._pool_lock:
++            if reusable and not self._closed:
++                self._idle.append((self._clock(), connection))
++            elif connection is not None:
++                connection.close()
+ 
+     def __repr__(self):
+         return f"LiveHTTPSTransport(host={HOST!r}, key='**********')"
+@@ -97,18 +140,43 @@ class LiveHTTPSTransport:
+ 
+     def _request(self, method, path, data, timeout):
+         deadline = self._clock() + min(timeout, TOTAL_TIMEOUT)
+-        # http.client ignores *_PROXY variables and never follows redirects.
+-        conn = self._connect(HOST, PORT, timeout=CONNECT_TIMEOUT, context=self._context)
+-        try:
+-            conn.connect()
+ 
+-            def remaining():
+-                left = deadline - self._clock()
+-                if left <= 0:
+-                    raise TimeoutError("provider deadline")
+-                conn.sock.settimeout(left)
++        def remaining():
++            left = deadline - self._clock()
++            if left <= 0:
++                raise TimeoutError("provider deadline")
++            return left
+ 
+-            remaining()
++        if not self._slots.acquire(timeout=remaining()):
++            raise TimeoutError("provider deadline")
++        conn, watchdog, response = None, None, None
++        reusable = False
++        try:
++            conn = self._take_idle()
++            if conn is None:
++                # http.client ignores *_PROXY variables and never follows redirects.
++                conn = self._connect(
++                    HOST,
++                    PORT,
++                    timeout=min(CONNECT_TIMEOUT, remaining()),
++                    context=self._context,
++                )
++                conn.connect()
++            connected = conn.sock
++
++            def interrupt():
++                try:
++                    connected.shutdown(socket.SHUT_RDWR)
++                except OSError:
++                    pass
++
++            if isinstance(connected, socket.socket):
++                # A socket timeout alone permits slow headers or trickling chunks
++                # to consume a fresh timeout per read. Stop IO at the absolute deadline.
++                watchdog = Timer(remaining(), interrupt)
++                watchdog.daemon = True
++                watchdog.start()
++            connected.settimeout(remaining())
+             conn.request(
+                 method,
+                 path,
+@@ -120,20 +188,48 @@ class LiveHTTPSTransport:
+                     "User-Agent": "qingshi-backend",
+                 },
+             )
+-            remaining()
++            connected.settimeout(remaining())
+             response = conn.getresponse()
++            framed = isinstance(response, http.client.HTTPResponse)
+             chunks, size = [], 0
+             while size <= MAX_RESPONSE_BYTES:
+-                remaining()
+-                chunk = response.read1(65536)
+-                if not chunk:
++                connected.settimeout(remaining())
++                chunk = response.read1(min(65536, MAX_RESPONSE_BYTES + 1 - size))
++                if chunk:
++                    chunks.append(chunk)
++                    size += len(chunk)
++                if not chunk or (framed and response.isclosed()):
++                    if framed and response.length:
++                        raise http.client.IncompleteRead(b"", response.length)
+                     break
+-                chunks.append(chunk)
+-                size += len(chunk)
++            remaining()
++            reusable = (
++                size <= MAX_RESPONSE_BYTES
++                and framed
++                and response.status == 200
++                and response.isclosed()
++                and not response.will_close
++                and conn.sock is connected
++                and not self._balance_only
++            )
+             return HTTPResponse(
+                 response.status, b"".join(chunks)[: MAX_RESPONSE_BYTES + 1]
+             )
+-        except http.client.HTTPException:
+-            raise ConnectionError("malformed provider HTTP response") from None
++        except (OSError, http.client.HTTPException) as exc:
++            remaining()  # Treat IO interrupted by the watchdog as a timeout.
++            if isinstance(exc, http.client.HTTPException):
++                raise ConnectionError("malformed provider HTTP response") from None
++            raise
+         finally:
+-            conn.close()
++            try:
++                if watchdog is not None:
++                    watchdog.cancel()
++                    watchdog.join()  # The watchdog must never affect the next lease.
++                    reusable = reusable and self._clock() < deadline
++                if response is not None and isinstance(
++                    response, http.client.HTTPResponse
++                ):
++                    response.close()
++                self._release(conn, reusable)
++            finally:
++                self._slots.release()
+diff --git a/backend/app/dispatch_gate.py b/backend/app/dispatch_gate.py
+index 4a552ba..5aa7f20 100644
+--- a/backend/app/dispatch_gate.py
++++ b/backend/app/dispatch_gate.py
+@@ -2,6 +2,9 @@
+ 
+ import os
+ import stat
++from collections import OrderedDict
++from threading import Lock
++from time import monotonic
+ from uuid import UUID
+ 
+ from sqlalchemy import text
+@@ -9,21 +12,64 @@ from sqlalchemy import text
+ from app.auth import Fault
+ 
+ 
+-def deployment_epoch(path):
+-    if not path:
+-        raise Fault(503, "dispatch_isolated")
+-    try:
+-        # Refuse symlinks, directories and FIFOs. Read anew through the mounted
+-        # directory so host-side atomic replacement invalidates running workers.
++class CheckedFileCache:
++    """Cache parsed values while checking the opened file on every lookup."""
++
++    def __init__(self, parse, validate=lambda _: None):
++        self._parse, self._validate = parse, validate
++        self._entries = OrderedDict()
++        self._lock = Lock()
++
++    @staticmethod
++    def _fingerprint(info):
++        return (
++            info.st_dev,
++            info.st_ino,
++            info.st_size,
++            info.st_mode,
++            info.st_uid,
++            info.st_mtime_ns,
++            info.st_ctime_ns,
++        )
++
++    def read(self, path):
+         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+-        with os.fdopen(fd, "rb") as marker:
+-            if not stat.S_ISREG(os.fstat(marker.fileno()).st_mode):
++        with os.fdopen(fd, "rb") as file, self._lock:
++            info = os.fstat(file.fileno())
++            if not stat.S_ISREG(info.st_mode):
+                 raise ValueError
+-            value = marker.read(64).decode("ascii").removesuffix("\n")
+-            epoch = UUID(value)
+-            if str(epoch) != value or epoch.version != 4:
++            self._validate(info)
++            key = self._fingerprint(info)
++            cached = self._entries.get(path)
++            if cached is not None and cached[0] == key:
++                self._entries.move_to_end(path)
++                return cached[1]
++            value = self._parse(file)
++            if self._fingerprint(os.fstat(file.fileno())) != key:
+                 raise ValueError
++            self._entries[path] = (key, value)
++            self._entries.move_to_end(path)
++            if len(self._entries) > 16:
++                self._entries.popitem(last=False)
+             return value
++
++
++def _parse_epoch(marker):
++    value = marker.read(64).decode("ascii").removesuffix("\n")
++    epoch = UUID(value)
++    if str(epoch) != value or epoch.version != 4:
++        raise ValueError
++    return value
++
++
++_epoch_cache = CheckedFileCache(_parse_epoch)
++
++
++def deployment_epoch(path):
++    if not path:
++        raise Fault(503, "dispatch_isolated")
++    try:
++        return _epoch_cache.read(path)
+     except (OSError, ValueError):
+         raise Fault(503, "dispatch_isolated") from None
+ 
+@@ -40,10 +86,28 @@ def database_identity(db):
+     ).scalar_one()
+ 
+ 
++def _binding_identity(db, epoch):
++    if db.get_bind().dialect.name == "sqlite":
++        return "sqlite-test"
++    # A new transaction may be routed to another backend by a DB proxy.
++    # Never carry a verified identity across that boundary.
++    conn = db.connection()
++    transaction = conn.get_transaction()
++    key = (transaction, epoch)
++    cached = db.info.get("dispatch_binding_identity")
++    now = monotonic()
++    if not conn.invalidated and cached and cached[0] == key and now < cached[1]:
++        return cached[2]
++    identity = database_identity(db)
++    db.info["dispatch_binding_identity"] = (key, now + 1, identity)
++    return identity
++
++
+ def require_binding(db, control, path, *, reviewed=True):
+-    if (
+-        (reviewed and not control.dispatch_reviewed)
+-        or deployment_epoch(path) != control.dispatch_epoch
+-        or database_identity(db) != control.dispatch_db_identity
++    if reviewed and not control.dispatch_reviewed:
++        raise Fault(503, "dispatch_isolated")
++    epoch = deployment_epoch(path)
++    if epoch != control.dispatch_epoch or (
++        _binding_identity(db, epoch) != control.dispatch_db_identity
+     ):
+         raise Fault(503, "dispatch_isolated")
+diff --git a/backend/app/main.py b/backend/app/main.py
+index d2c192f..27d5d00 100644
+--- a/backend/app/main.py
++++ b/backend/app/main.py
+@@ -10,7 +10,9 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+ from sqlalchemy import create_engine, select, text
+ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+ from sqlalchemy.orm import Session
++from starlette.datastructures import MutableHeaders
+ from starlette.exceptions import HTTPException
++from starlette.requests import ClientDisconnect
+ from app.config import Settings
+ from app.db import AIRequest, User
+ from app.auth import Auth, Fault
+@@ -23,6 +25,122 @@ from app.recipes import recipe_routes
+ logger = logging.getLogger("qingshi.audit")
+ 
+ 
++class BodyLimitExceeded(HTTPException):
++    def __init__(self):
++        super().__init__(413, "payload_too_large")
++
++
++def error(request, status, code):
++    return JSONResponse(
++        status_code=status,
++        content={
++            "request_id": request.state.trace,
++            "error": {
++                "code": code,
++                "message": code,
++                "retryable": False,
++                "delivery": "not_sent",
++            },
++        },
++    )
++
++
++class RequestLimits:
++    def __init__(self, app, max_body_bytes):
++        self.app = app
++        self.max_body_bytes = max_body_bytes
++
++    async def __call__(self, scope, receive, send):
++        if scope["type"] != "http":
++            await self.app(scope, receive, send)
++            return
++
++        state = scope.setdefault("state", {})
++        trace = state["trace"] = str(uuid4())
++        state["body_complete"] = False
++        size, disconnected, oversized = 0, False, False
++
++        async def counted_receive():
++            nonlocal size, disconnected, oversized
++            message = await receive()
++            if message["type"] == "http.request":
++                size += len(message.get("body", b""))
++                state["body_complete"] = not message.get("more_body", False)
++                if size > self.max_body_bytes:
++                    oversized = True
++                    raise BodyLimitExceeded()
++            elif message["type"] == "http.disconnect" and not state["body_complete"]:
++                disconnected = True
++            return message
++
++        async def send_response(message):
++            if disconnected:
++                return
++            if message["type"] == "http.response.start":
++                MutableHeaders(scope=message)["X-Request-ID"] = trace
++                logger.info(
++                    json.dumps(
++                        {
++                            "event": "http",
++                            "request_id": trace,
++                            "status": message["status"],
++                        }
++                    )
++                )
++            await send(message)
++
++        replaced = False
++
++        async def traced_send(message):
++            nonlocal replaced
++            if replaced:
++                return
++            if message["type"] == "http.response.start":
++                # Framework responses outside API routes (e.g. docs and redirects)
++                # can leave the body unread. The inner app has started its
++                # response, so replace it here if the remaining input is too big.
++                try:
++                    while (
++                        not state["body_complete"]
++                        and not disconnected
++                        and not oversized
++                    ):
++                        await counted_receive()
++                except BodyLimitExceeded:
++                    replaced = True
++                    await error(Request(scope), 413, "payload_too_large")(
++                        scope, receive, send_response
++                    )
++                    return
++            await send_response(message)
++
++        lengths = [
++            value for name, value in scope["headers"] if name == b"content-length"
++        ]
++        if len(lengths) == 1 and lengths[0].isdigit():
++            value = lengths[0].lstrip(b"0")
++            limit = str(self.max_body_bytes).encode("ascii")
++            oversized = (len(value), value) > (len(limit), limit)
++        try:
++            if oversized:
++                raise BodyLimitExceeded()
++            await self.app(scope, counted_receive, traced_send)
++        except BodyLimitExceeded:
++            await error(Request(scope), 413, "payload_too_large")(
++                scope, receive, send_response
++            )
++        except ClientDisconnect:
++            if not disconnected:
++                raise
++
++
++async def ensure_body_limit(request: Request):
++    # FastAPI already consumes typed request bodies before resolving dependencies.
++    # Drain bodyless routes before their handlers can mutate state.
++    if not request.state.body_complete:
++        await request.body()
++
++
+ def create_app(settings=None, provider=None, mailer=None, clock=None):
+     cfg = settings or Settings()
+     engine = create_engine(
+@@ -33,7 +151,12 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
+         if cfg.database_url.startswith("postgresql")
+         else {},
+     )
+-    app = FastAPI(title="轻食记 M1 offline contract", version="0.1.0")
++    app = FastAPI(
++        title="轻食记 M1 offline contract",
++        version="0.1.0",
++        dependencies=[Depends(ensure_body_limit)],
++    )
++    app.add_middleware(RequestLimits, max_body_bytes=cfg.max_body_bytes)
+     app.include_router(recipe_routes(cfg.recipe_catalog_dir))
+     app.state.engine = engine
+     provider = provider or MockProvider()
+@@ -60,45 +183,6 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
+             raise Fault(401, "auth")
+         return "m1-local-principal"
+ 
+-    def error(request, status, code):
+-        return JSONResponse(
+-            status_code=status,
+-            content={
+-                "request_id": request.state.trace,
+-                "error": {
+-                    "code": code,
+-                    "message": code,
+-                    "retryable": False,
+-                    "delivery": "not_sent",
+-                },
+-            },
+-        )
+-
+-    @app.middleware("http")
+-    async def limits(request, call_next):
+-        request.state.trace = str(uuid4())
+-        size = 0
+-        chunks = []
+-        async for chunk in request.stream():
+-            size += len(chunk)
+-            if size > cfg.max_body_bytes:
+-                return error(request, 413, "payload_too_large")
+-            chunks.append(chunk)
+-        request._body = b"".join(chunks)
+-        response = await call_next(request)
+-        response.headers["X-Request-ID"] = request.state.trace
+-        # Allowlist only: never log URL, headers, body, validation input or exceptions.
+-        logger.info(
+-            json.dumps(
+-                {
+-                    "event": "http",
+-                    "request_id": request.state.trace,
+-                    "status": response.status_code,
+-                }
+-            )
+-        )
+-        return response
+-
+     @app.exception_handler(Fault)
+     async def fault(request, exc):
+         response = error(request, exc.status, exc.code)
+@@ -112,7 +196,8 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
+ 
+     @app.exception_handler(HTTPException)
+     async def http_error(request, exc):
+-        return error(request, exc.status_code, "bad_request")
++        code = exc.detail if isinstance(exc, BodyLimitExceeded) else "bad_request"
++        return error(request, exc.status_code, code)
+ 
+     @app.exception_handler(SQLAlchemyError)
+     async def db_error(request, exc):
+diff --git a/backend/app/real_vision_gate.py b/backend/app/real_vision_gate.py
+index 372e108..e8a1dfe 100644
+--- a/backend/app/real_vision_gate.py
++++ b/backend/app/real_vision_gate.py
+@@ -9,11 +9,10 @@ per-request approval. Spending is governed by the CNY budget ledger.
+ import json
+ import os
+ import re
+-import stat
+ from typing import NamedTuple
+ 
+ from app.auth import Fault
+-from app.dispatch_gate import deployment_epoch
++from app.dispatch_gate import CheckedFileCache, deployment_epoch
+ 
+ # Unproven per-request bound (see M3-B01): held until usage settles the request.
+ RESERVE_NANOYUAN = 2_200_000_000
+@@ -30,18 +29,58 @@ class RealAIPolicy(NamedTuple):
+     expires_at: int
+ 
+ 
+-def _read_private(path):
+-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+-    with os.fdopen(fd, "rb") as file:
+-        info = os.fstat(file.fileno())
+-        if (
+-            not stat.S_ISREG(info.st_mode)
+-            or info.st_mode & 0o077
+-            or info.st_uid != os.geteuid()
+-            or info.st_size > 4096
+-        ):
+-            raise ValueError
+-        return json.loads(file.read(4097))
++def _validate_private(info):
++    if info.st_mode & 0o077 or info.st_uid != os.geteuid() or info.st_size > 4096:
++        raise ValueError
++
++
++def _parse_policy(file):
++    value = json.loads(file.read(4097))
++    expected = {
++        "schema",
++        "epoch",
++        "currency",
++        "model",
++        "kinds",
++        "reserve_nanos",
++        "accept_unproven_cost_bound",
++        "reviewed_by",
++        "review_ref",
++        "reviewed_at",
++        "expires_at",
++    }
++    if not isinstance(value, dict) or set(value) != expected:
++        raise ValueError
++    kinds = value["kinds"]
++    if (
++        value["schema"] != POLICY_SCHEMA
++        or value["currency"] != "CNY"
++        or value["model"] != "deepseek-flash"
++        or not isinstance(kinds, list)
++        or not kinds
++        or len(set(kinds)) != len(kinds)
++        or any(k not in KINDS for k in kinds)
++        or value["reserve_nanos"] != RESERVE_NANOYUAN
++        or value["accept_unproven_cost_bound"] is not True
++        or not isinstance(value["reviewed_by"], str)
++        or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value["reviewed_by"])
++        or not isinstance(value["review_ref"], str)
++        or not re.fullmatch(r"[A-Za-z0-9:_-]{1,80}", value["review_ref"])
++        or type(value["reviewed_at"]) is not int
++        or type(value["expires_at"]) is not int
++        or value["expires_at"] - value["reviewed_at"] > MAX_POLICY_SECONDS
++    ):
++        raise ValueError
++    return value["reviewed_at"], RealAIPolicy(
++        value["epoch"],
++        tuple(kinds),
++        value["reviewed_by"],
++        value["review_ref"],
++        value["expires_at"],
++    )
++
++
++_policy_cache = CheckedFileCache(_parse_policy, _validate_private)
+ 
+ 
+ def real_ai_policy(cfg, now):
+@@ -49,50 +88,11 @@ def real_ai_policy(cfg, now):
+     try:
+         if not cfg.real_ai_policy_file:
+             raise ValueError
+-        value = _read_private(cfg.real_ai_policy_file)
+-        expected = {
+-            "schema",
+-            "epoch",
+-            "currency",
+-            "model",
+-            "kinds",
+-            "reserve_nanos",
+-            "accept_unproven_cost_bound",
+-            "reviewed_by",
+-            "review_ref",
+-            "reviewed_at",
+-            "expires_at",
+-        }
+-        if not isinstance(value, dict) or set(value) != expected:
+-            raise ValueError
+-        kinds = value["kinds"]
+-        if (
+-            value["schema"] != POLICY_SCHEMA
+-            or value["epoch"] != deployment_epoch(cfg.dispatch_marker_file)
+-            or value["currency"] != "CNY"
+-            or value["model"] != "deepseek-flash"
+-            or not isinstance(kinds, list)
+-            or not kinds
+-            or len(set(kinds)) != len(kinds)
+-            or any(k not in KINDS for k in kinds)
+-            or value["reserve_nanos"] != RESERVE_NANOYUAN
+-            or value["accept_unproven_cost_bound"] is not True
+-            or not isinstance(value["reviewed_by"], str)
+-            or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value["reviewed_by"])
+-            or not isinstance(value["review_ref"], str)
+-            or not re.fullmatch(r"[A-Za-z0-9:_-]{1,80}", value["review_ref"])
+-            or type(value["reviewed_at"]) is not int
+-            or type(value["expires_at"]) is not int
+-            or not value["reviewed_at"] <= now < value["expires_at"]
+-            or value["expires_at"] - value["reviewed_at"] > MAX_POLICY_SECONDS
++        reviewed_at, policy = _policy_cache.read(cfg.real_ai_policy_file)
++        if policy.epoch != deployment_epoch(cfg.dispatch_marker_file) or not (
++            reviewed_at <= now < policy.expires_at
+         ):
+             raise ValueError
+-        return RealAIPolicy(
+-            value["epoch"],
+-            tuple(kinds),
+-            value["reviewed_by"],
+-            value["review_ref"],
+-            value["expires_at"],
+-        )
+-    except (OSError, ValueError, TypeError, KeyError, Fault):
++        return policy
++    except (OSError, ValueError, TypeError, KeyError, RecursionError, Fault):
+         raise Fault(503, "real_ai_disabled") from None
+diff --git a/backend/app/real_vision_provider.py b/backend/app/real_vision_provider.py
+index bd5e105..54f1609 100644
+--- a/backend/app/real_vision_provider.py
++++ b/backend/app/real_vision_provider.py
+@@ -18,6 +18,9 @@ class RealVisionProvider:
+             cfg.deepseek_key_file, connection_factory=connection_factory
+         )
+ 
++    def close(self):
++        self.transport.close()
++
+     def execute(self, kind, request):
+         body = prepare_body(kind, request)
+         try:
+diff --git a/backend/app/worker.py b/backend/app/worker.py
+index 55be50b..4e8c28e 100644
+--- a/backend/app/worker.py
++++ b/backend/app/worker.py
+@@ -138,7 +138,11 @@ def main():
+     try:
+         run_worker(worker, stopped)
+     finally:
+-        engine.dispose()
++        try:
++            if isinstance(worker.provider, RealVisionProvider):
++                worker.provider.close()
++        finally:
++            engine.dispose()
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/backend/tests/test_api.py b/backend/tests/test_api.py
+index 4d2bb7e..c6c64f0 100644
+--- a/backend/tests/test_api.py
++++ b/backend/tests/test_api.py
+@@ -271,3 +271,128 @@ def test_concurrent_provider_executes_once(tmp_path):
+             assert c.get("/v1/ai/requests/" + id).status_code == 200
+     assert provider.calls == 1
+     app.state.engine.dispose()
++
++
++@pytest.mark.parametrize("declared", [None, b"1", b"bad", b"00007340033"])
++@pytest.mark.parametrize("path", ["/v1/ai/recognitions", "/unmatched", "/health/live/"])
++def test_asgi_request_limit_counts_actual_chunks(client, declared, path):
++    limit = 7 * 1024 * 1024
++    messages = [
++        {"type": "http.request", "body": b" " * limit, "more_body": True},
++        {"type": "http.request", "body": b"x", "more_body": False},
++    ]
++    received, emitted = call_asgi(client.app, path, declared, messages)
++    assert len(received) == (0 if declared == b"00007340033" else 2)
++    assert emitted[0]["status"] == 413
++    assert json.loads(emitted[1]["body"])["error"]["code"] == "payload_too_large"
++
++
++def call_asgi(app, path, length, messages, method="POST"):
++    import asyncio
++
++    received, emitted = [], []
++    headers = [(b"content-type", b"application/json")]
++    if length is not None:
++        headers.append((b"content-length", length))
++    scope = {
++        "type": "http",
++        "method": method,
++        "path": path,
++        "headers": headers,
++        "query_string": b"",
++        "root_path": "",
++        "scheme": "http",
++    }
++    available = iter(messages)
++
++    async def receive():
++        message = next(available)
++        received.append(message)
++        return message
++
++    async def send(message):
++        emitted.append(message)
++
++    asyncio.run(app(scope, receive, send))
++    return received, emitted
++
++
++def test_docs_returns_413_for_an_unread_oversized_body(client):
++    _, emitted = call_asgi(
++        client.app,
++        "/docs",
++        None,
++        [{"type": "http.request", "body": b" " * (7 * 1024 * 1024 + 1)}],
++        method="GET",
++    )
++    assert emitted[0]["status"] == 413
++    assert len(emitted) == 2
++
++
++@pytest.mark.parametrize("path", ["/v1/ai/recognitions", "/unmatched"])
++def test_disconnect_during_body_never_sends_response(client, path):
++    received, emitted = call_asgi(
++        client.app,
++        path,
++        None,
++        [
++            {"type": "http.request", "body": b"{", "more_body": True},
++            {"type": "http.disconnect"},
++        ],
++    )
++    assert len(received) == 2
++    assert emitted == []
++
++
++def test_bodyless_handler_can_read_cached_body_and_only_receives_each_chunk_once(
++    client,
++):
++    from fastapi import Request
++
++    async def repeat(request):
++        first = await request.body()
++        assert first is await request.body()
++        return json.loads(first)
++
++    # The handler accepts a Request but has no typed FastAPI body parameter.
++    repeat.__annotations__["request"] = Request
++    client.app.post("/repeat")(repeat)
++    received, emitted = call_asgi(
++        client.app,
++        "/repeat",
++        b"1",
++        [
++            {"type": "http.request", "body": b'{"ok":', "more_body": True},
++            {"type": "http.request", "body": b"true}", "more_body": False},
++        ],
++    )
++    assert len(received) == 2
++    assert emitted[0]["status"] == 200
++    assert json.loads(emitted[1]["body"]) == {"ok": True}
++
++
++def test_reading_an_oversized_body_precedes_bodyless_mutation(client):
++    from fastapi import Request
++
++    mutations = []
++
++    async def mutate(request: Request):
++        mutations.append(True)
++        return {}
++
++    client.app.post("/mutate")(mutate)
++    _, emitted = call_asgi(
++        client.app,
++        "/mutate",
++        b"1",
++        [
++            {
++                "type": "http.request",
++                "body": b" " * (7 * 1024 * 1024),
++                "more_body": True,
++            },
++            {"type": "http.request", "body": b"x", "more_body": False},
++        ],
++    )
++    assert emitted[0]["status"] == 413
++    assert not mutations
+diff --git a/backend/tests/test_dispatch_gate.py b/backend/tests/test_dispatch_gate.py
+index af2a31a..bda67a3 100644
+--- a/backend/tests/test_dispatch_gate.py
++++ b/backend/tests/test_dispatch_gate.py
+@@ -83,3 +83,72 @@ def test_marker_removed_after_commit_blocks_provider(env):  # noqa: F811
+     assert not Worker(env.queue, fake).run_one()
+     assert reservation(env, request_id)[0] == "unknown"
+     assert fake.calls == 0
++
++
++def test_cached_marker_is_reparsed_on_content_change_and_atomic_replace(
++    tmp_path, monkeypatch
++):
++    from app import dispatch_gate
++    from unittest.mock import Mock
++
++    marker = tmp_path / "epoch"
++    first, second, third = (str(uuid4()) for _ in range(3))
++    marker.write_text(first)
++    parse = Mock(wraps=dispatch_gate._epoch_cache._parse)
++    monkeypatch.setattr(dispatch_gate._epoch_cache, "_parse", parse)
++    assert dispatch_gate.deployment_epoch(marker) == first
++    assert dispatch_gate.deployment_epoch(marker) == first
++    assert parse.call_count == 1
++
++    marker.write_text(second)
++    assert dispatch_gate.deployment_epoch(marker) == second
++    staging = marker.with_suffix(".new")
++    staging.write_text(third)
++    staging.replace(marker)
++    assert dispatch_gate.deployment_epoch(marker) == third
++    assert parse.call_count == 3
++
++    real_open = dispatch_gate.os.open
++
++    def denied(path, *args, **kwargs):
++        if path == marker:
++            raise PermissionError
++        return real_open(path, *args, **kwargs)
++
++    monkeypatch.setattr(dispatch_gate.os, "open", denied)
++    with pytest.raises(Fault, match="dispatch_isolated"):
++        dispatch_gate.deployment_epoch(marker)
++
++
++def test_postgres_binding_cache_is_transaction_epoch_and_time_bound(env, monkeypatch):  # noqa: F811
++    from app import dispatch_gate
++    from unittest.mock import Mock
++
++    if env.engine.dialect.name != "postgresql":
++        pytest.skip("real PostgreSQL identity")
++    now = [0.0]
++    monkeypatch.setattr(dispatch_gate, "monotonic", lambda: now[0])
++    real_identity = dispatch_gate.database_identity
++    lookup = Mock(wraps=real_identity)
++    monkeypatch.setattr(dispatch_gate, "database_identity", lookup)
++    path = Path(env.queue.cfg.dispatch_marker_file)
++    with Session(env.engine) as db:
++        with db.begin():
++            row = db.get(AIControl, "global")
++            dispatch_gate.require_binding(db, row, path)
++            dispatch_gate.require_binding(db, row, path)
++            assert lookup.call_count == 1
++            now[0] += 1
++            dispatch_gate.require_binding(db, row, path)
++            assert lookup.call_count == 2
++            new_epoch = str(uuid4())
++            path.write_text(new_epoch)
++            row.dispatch_epoch = new_epoch
++            dispatch_gate.require_binding(db, row, path)
++            assert lookup.call_count == 3
++
++        # The next transaction must validate even if the same connection is reused.
++        lookup.side_effect = lambda _: "different-database"
++        with db.begin(), pytest.raises(Fault, match="dispatch_isolated"):
++            dispatch_gate.require_binding(db, db.get(AIControl, "global"), path)
++        assert lookup.call_count == 4
+diff --git a/backend/tests/test_real_ai_continuous.py b/backend/tests/test_real_ai_continuous.py
+index c25b0c0..e38b3d2 100644
+--- a/backend/tests/test_real_ai_continuous.py
++++ b/backend/tests/test_real_ai_continuous.py
+@@ -392,3 +392,74 @@ def test_grant_validation(real):
+     ):
+         with pytest.raises(ValueError):
+             grant(env, **kwargs)
++
++
++def test_policy_concurrent_cache_still_validates_epoch_time_and_file(
++    tmp_path, monkeypatch
++):
++    from concurrent.futures import ThreadPoolExecutor
++    from types import SimpleNamespace
++    from unittest.mock import Mock
++    from app import real_vision_gate
++
++    marker = tmp_path / "marker"
++    marker.write_text(str(uuid4()))
++    cfg = SimpleNamespace(dispatch_marker_file=str(marker))
++    now = 1800000000
++    policy = write_policy(cfg, tmp_path, now, expires_at=now + 10)
++    parse = Mock(wraps=real_vision_gate._policy_cache._parse)
++    monkeypatch.setattr(real_vision_gate._policy_cache, "_parse", parse)
++
++    with ThreadPoolExecutor(max_workers=8) as executor:
++        results = list(
++            executor.map(lambda _: real_ai_policy(cfg, now).kinds, range(100))
++        )
++    assert results == [("recognition", "recipe")] * 100
++    assert parse.call_count == 1
++    with pytest.raises(Fault, match="real_ai_disabled"):
++        real_ai_policy(cfg, now + 10)
++    assert parse.call_count == 1
++
++    write_policy(cfg, tmp_path, now, kinds=["recipe"])
++    assert real_ai_policy(cfg, now).kinds == ("recipe",)
++    policy.write_text("{broken!")
++    with pytest.raises(Fault, match="real_ai_disabled"):
++        real_ai_policy(cfg, now)
++    write_policy(cfg, tmp_path, now)
++    real_ai_policy(cfg, now)
++    marker.write_text(str(uuid4()))
++    with pytest.raises(Fault, match="real_ai_disabled"):
++        real_ai_policy(cfg, now)
++    policy.unlink()
++    with pytest.raises(Fault, match="real_ai_disabled"):
++        real_ai_policy(cfg, now)
++
++
++@pytest.mark.parametrize("change", ["deleted", "expired", "invalid", "permission"])
++def test_warm_policy_revocation_blocks_final_provider_send(real, change):
++    from pathlib import Path
++
++    active = real
++    if change == "expired":
++        write_policy(
++            active.queue.cfg, active.tmp, active.now[0], expires_at=active.now[0] + 1
++        )
++    recipe(active)
++    conn = FakeConnection()
++    provider = RealVisionProvider(active.queue.cfg, connection_factory=conn)
++
++    def revoke(stage):
++        if stage == "dispatch_marked":
++            path = Path(active.queue.cfg.real_ai_policy_file)
++            if change == "deleted":
++                path.unlink()
++            elif change == "invalid":
++                path.write_text("{")
++            elif change == "permission":
++                path.chmod(0o640)
++            else:
++                active.now[0] += 1
++
++    with pytest.raises(Fault, match="real_ai_disabled"):
++        Worker(active.queue, provider).run_one(hook=revoke)
++    assert not conn.sent
+diff --git a/health-ai-app/__tests__/managed-ai-access.test.ts b/health-ai-app/__tests__/managed-ai-access.test.ts
+index 96c1750..b8b8ee2 100644
+--- a/health-ai-app/__tests__/managed-ai-access.test.ts
++++ b/health-ai-app/__tests__/managed-ai-access.test.ts
+@@ -84,6 +84,47 @@ function pollClock(t: TestContext, step = 250) {
+   };
+ }
+ 
++function pollingActivity() {
++  let active = true;
++  const listeners = new Set<() => void>();
++  return {
++    isActive: () => active,
++    subscribe: (listener: () => void) => {
++      listeners.add(listener);
++      return () => { listeners.delete(listener); };
++    },
++    setActive: (value: boolean) => {
++      active = value;
++      listeners.forEach(listener => listener());
++    },
++    listenerCount: () => listeners.size,
++  };
++}
++
++test('managed recognition pauses in background, then resumes the same operation after a network error', async t => {
++  const advance = pollClock(t);
++  const activity = pollingActivity();
++  const m = await managedMeal([
++    () => ({ state: 'queued' }), () => new AccountError(0, 'network'),
++    () => ({ state: 'succeeded', result: { content: VALID_RECOGNITION } }),
++  ]);
++  try {
++    m.deps.pollingActivity = activity;
++    const run = runPendingJobs(m.deps, { targetJobId: m.job.id });
++    await m.started;
++    activity.setActive(false);
++    await advance(4_000);
++    assert.deepEqual(m.log, ['POST /v1/ai/recognitions']);
++    activity.setActive(true);
++    assert.equal((await run).stopReason, 'network_error');
++    assert.equal(activity.listenerCount(), 0);
++    assert.equal((await runPendingJobs(m.deps, { trigger: 'network_restored' })).completed, 1);
++    await runPendingJobs(m.deps, { trigger: 'foreground' });
++    assert.deepEqual(m.log, ['POST /v1/ai/recognitions', 'GET lookup', 'GET lookup']);
++    assert.equal((await m.row())?.state, 'completed');
++  } finally { m.env.cleanup(); }
++});
++
+ test('managed recognition discovers success at 59s even with 100ms lookup latency', async t => {
+   const advance = pollClock(t, 50);
+   const m = await managedMeal([() => ({ state: 'queued' }), () => {
+@@ -166,7 +207,7 @@ test('managed recognition backs off repeated status, resets on change and stops
+     await turn();
+     await advance(15_000);
+     assert.equal((await run).completed, 1);
+-    assert.deepEqual(times, [0, 750, 1_750, 3_250, 5_250, 7_250, 8_000]);
++    assert.deepEqual(times, [0, 750, 1_750, 3_250, 5_250, 8_250, 9_000]);
+     assert.equal(m.env.calls.length, 0);
+   } finally { m.env.cleanup(); }
+ });
+@@ -203,7 +244,7 @@ test('managed recognition keeps the same timeout and stops polling when cancelle
+       assert.equal(result.stopReason, scenario === 'abort' ? 'cancelled' : scenario === 'cancelled' ? 'done' : 'network_error');
+       assert.equal(result.failed, scenario === 'cancelled' ? 1 : 0);
+       assert.deepEqual(times, {
+-        deadline: [750, 1_750, ...Array.from({ length: 29 }, (_, i) => 3_250 + i * 2_000)],
++        deadline: [750, 1_750, 3_250, 5_250, ...Array.from({ length: 18 }, (_, i) => 8_250 + i * 3_000)],
+         abort: [], cancelled: [750], network: [750],
+         fresh_404: [750, 1_500, 2_250, 3_000, 3_750, 4_500],
+       }[scenario]);
+@@ -307,7 +348,7 @@ test('managed recipe assistant reports quota, disabled service and pending resul
+ 
+ test('managed recipe polling has its own backoff and preserves success, failure, cancellation and timeout', async t => {
+   const advance = pollClock(t);
+-  for (const scenario of ['success', 'failed', 'cancelled', 'network', 'abort', 'abort_post', 'deadline'] as const) {
++  for (const scenario of ['success', 'failed', 'cancelled', 'network', 'abort', 'abort_post', 'deadline', 'background', 'background_abort', 'background_timeout', 'late'] as const) {
+     const env = await makeEnv();
+     const vision = scenario === 'success' ? await managedMeal([
+       () => ({ state: 'queued' }), () => ({ state: 'queued' }),
+@@ -316,14 +357,17 @@ test('managed recipe polling has its own backoff and preserves success, failure,
+     try {
+       const start = Date.now();
+       const times: number[] = [];
++      const activity = pollingActivity();
++      const operations: string[] = [];
+       let submitted!: () => void;
+       const started = new Promise<void>(resolve => { submitted = resolve; });
+       let losePostReply!: () => void;
+       const postInFlight = new Promise<void>(resolve => { losePostReply = resolve; });
+       const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
+         async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
+-      const visionGateway = createVisionGateway(() => 'account', hash, async (_path, _body, method) => {
++      const visionGateway = createVisionGateway(() => 'account', hash, async (path, body, method) => {
+         if (method === 'POST') {
++          operations.push((body as { operation_id: string }).operation_id);
+           submitted();
+           if (scenario === 'abort_post') {
+             await postInFlight;
+@@ -331,17 +375,19 @@ test('managed recipe polling has its own backoff and preserves success, failure,
+           }
+           return { state: 'queued' };
+         }
++        operations.push(path.split('/').at(-1)!);
+         times.push(Date.now() - start);
+         if (scenario === 'network') throw new AccountError(0, 'network');
+         if (scenario === 'cancelled' || scenario === 'failed') return { state: scenario };
+         if (scenario === 'success' && times.length === 6) return { state: 'dispatching' };
+-        if (scenario === 'success' && times.length === 7) {
++        if ((scenario === 'success' && times.length === 7) || scenario === 'background' || scenario === 'background_timeout'
++          || (scenario === 'late' && Date.now() - start === 30_000)) {
+           return { state: 'succeeded', result: { content: '{"reply":"暂无合适食谱","recommendations":[]}' } };
+         }
+         return { state: 'queued' };
+       });
+       const controller = new AbortController();
+-      const run = askRecipeAssistant({ ...env.deps, recipeCatalog, visionGateway }, [], '晚餐', controller.signal);
++      const run = askRecipeAssistant({ ...env.deps, recipeCatalog, visionGateway, pollingActivity: activity }, [], '晚餐', controller.signal);
+       let stopped = false;
+       void run.then(() => { stopped = true; });
+       await started;
+@@ -354,16 +400,39 @@ test('managed recipe polling has its own backoff and preserves success, failure,
+         const result = await Promise.race([run, turn().then(() => undefined)]);
+         assert.equal(result?.kind, 'server_pending');
+       }
++      if (scenario === 'background' || scenario === 'background_abort' || scenario === 'background_timeout') {
++        activity.setActive(false);
++        await advance(4_000);
++        assert.deepEqual(times, []);
++        if (scenario === 'background') activity.setActive(true);
++        if (scenario === 'background_abort') controller.abort();
++        await turn();
++        assert.equal(activity.listenerCount(), scenario === 'background_timeout' ? 1 : 0);
++      }
+       await advance(29_999);
+       if (scenario === 'deadline') assert.equal(stopped, false);
+       await advance(1);
+       const result = await run;
+-      assert.equal(result.kind, scenario === 'success' ? 'ok'
++      assert.equal(result.kind, ['success', 'background', 'late'].includes(scenario) ? 'ok'
+         : scenario === 'failed' || scenario === 'cancelled' ? 'service_unavailable' : 'server_pending');
++      const fullWait = [500, 1_500, 3_000, 5_000, ...Array.from({ length: 8 }, (_, i) => 8_000 + i * 3_000), 30_000];
++      if (scenario === 'background_timeout') {
++        assert.equal(result.kind, 'server_pending');
++        assert.deepEqual(times, []);
++        const recovered = result.resume!(controller.signal);
++        activity.setActive(true);
++        assert.equal((await recovered).kind, 'ok');
++        assert.equal(activity.listenerCount(), 0);
++        assert.deepEqual(operations, [operations[0], operations[0]]);
++        assert.equal((await env.deps.db.getFirstAsync<{ outcome: string }>(
++          'SELECT outcome FROM recipe_ai_requests WHERE id=?', [operations[0]!]))?.outcome, 'succeeded');
++      }
+       assert.deepEqual(times, {
+-        success: [500, 1_250, 2_250, 3_750, 5_750, 7_750, 8_250],
++        background_timeout: [34_000],
++        background: [4_000], background_abort: [], late: fullWait,
++        success: [500, 1_500, 3_000, 5_000, 8_000, 11_000, 11_500],
+         failed: [500], cancelled: [500], network: [500], abort: [], abort_post: [],
+-        deadline: [500, 1_250, 2_250, 3_750, ...Array.from({ length: 13 }, (_, i) => 5_750 + i * 2_000), 30_000],
++        deadline: fullWait,
+       }[scenario]);
+       if (vision && recognition) {
+         assert.equal((await recognition).completed, 1);
+diff --git a/health-ai-app/__tests__/ui/recipes.test.tsx b/health-ai-app/__tests__/ui/recipes.test.tsx
+index 1af3ecd..55a4a38 100644
+--- a/health-ai-app/__tests__/ui/recipes.test.tsx
++++ b/health-ai-app/__tests__/ui/recipes.test.tsx
+@@ -51,6 +51,26 @@ test('卸载食谱会话时取消在途请求并忽略迟到的结果', async ()
+   expect(onKeyStateChanged).not.toHaveBeenCalled();
+ });
+ 
++test('食谱等待期限结束后显示已恢复的结果，关闭面板时取消结果找回', async () => {
++  for (const closed of [false, true]) {
++    let finish!: (value: RecipeAskResult) => void;
++    const resume = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>()
++      .mockReturnValue(new Promise(resolve => { finish = resolve; }));
++    const ask = jest.fn<RecipeAsk>().mockResolvedValue({ kind: 'server_pending', resume });
++    const view = await renderHook(() => useRecipeSession(ask, onKeyChanged));
++    let request!: Promise<void>;
++    await act(() => { request = view.result.current.send('晚餐'); });
++    expect(view.result.current.sending).toBe(false);
++    expect(resume).toHaveBeenCalledTimes(1);
++    if (closed) await act(() => view.result.current.closePanel());
++    expect(resume.mock.calls[0]![0].aborted).toBe(closed);
++    await act(async () => { finish(answer('已找到推荐')); await request; });
++    expect(view.result.current.messages.map(message => message.role)).toEqual(closed ? [] : ['user', 'assistant']);
++    expect(ask).toHaveBeenCalledTimes(1);
++    await view.unmount();
++  }
++});
++
+ test('离线浏览：搜索、类别筛选、空结果，点卡片进入完整教程再返回时条件还在', async () => {
+   await render(<Harness ask={jest.fn<RecipeAsk>()} />);
+   expect(screen.getByRole('header', { name: '食谱' })).toBeTruthy();
+diff --git a/health-ai-app/src/application/deps.ts b/health-ai-app/src/application/deps.ts
+index a31c92a..938f062 100644
+--- a/health-ai-app/src/application/deps.ts
++++ b/health-ai-app/src/application/deps.ts
+@@ -2,6 +2,7 @@ import type { FetchLike } from '../infrastructure/deepseek/client.ts';
+ import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+ import type { FileOps } from '../infrastructure/photos/photoStore.ts';
+ import type { ApiKeyStore } from '../infrastructure/secrets/apiKeyStore.ts';
++import type { PollingActivity } from './gatewayPolling.ts';
+ import type { VisionGateway } from './accounts/visionGateway.ts';
+ import type { RemoteRecipeCatalog } from '../infrastructure/recipes/remoteCatalog.ts';
+ /** 界面层只经应用层取用远程食谱库的类型，不直接依赖 infrastructure。 */
+@@ -22,6 +23,7 @@ export interface AppDeps {
+   files: FileOps;
+   keys: ApiKeyStore;
+   visionGateway?: VisionGateway;
++  pollingActivity?: PollingActivity;
+   recipeCatalog?: RemoteRecipeCatalog;
+   newId: () => string;
+   now: () => number;
+diff --git a/health-ai-app/src/application/gatewayPolling.ts b/health-ai-app/src/application/gatewayPolling.ts
+index 5db5272..7571a2a 100644
+--- a/health-ai-app/src/application/gatewayPolling.ts
++++ b/health-ai-app/src/application/gatewayPolling.ts
+@@ -37,3 +37,31 @@ export async function readFinalPoll<T>(lookup: () => Promise<T>, deadline: numbe
+     signal?.removeEventListener('abort', stopWaiting);
+   }
+ }
++
++export interface PollingActivity {
++  isActive(): boolean;
++  /** Subscribe to future activity changes. */
++  subscribe(listener: () => void): () => void;
++}
++
++/** Pause reads while the app is inactive, subject to the existing wall-clock deadline. */
++export function waitForPollingForeground(deadline: number | null, activity?: PollingActivity, signal?: AbortSignal): Promise<boolean> {
++  const canWait = () => !signal?.aborted && (deadline === null || Date.now() < deadline);
++  if (!canWait() || !activity || activity.isActive()) return Promise.resolve(canWait());
++
++  return new Promise(resolve => {
++    const finish = (ready: boolean) => {
++      if (timer !== undefined) clearTimeout(timer);
++      unsubscribe();
++      signal?.removeEventListener('abort', onAbort);
++      resolve(ready);
++    };
++    const onAbort = () => finish(false);
++    const onChange = () => { if (activity.isActive()) finish(canWait()); };
++    const timer = deadline === null ? undefined : setTimeout(onAbort, Math.max(0, deadline - Date.now()));
++    signal?.addEventListener('abort', onAbort, { once: true });
++    const unsubscribe = activity.subscribe(onChange);
++    if (!canWait()) finish(false);
++    else onChange();
++  });
++}
+diff --git a/health-ai-app/src/application/jobRunner.ts b/health-ai-app/src/application/jobRunner.ts
+index 7175523..a6ce3bc 100644
+--- a/health-ai-app/src/application/jobRunner.ts
++++ b/health-ai-app/src/application/jobRunner.ts
+@@ -39,7 +39,7 @@ import { classifyGatewayRejection, type GatewayRejection, type VisionStatus } fr
+ import type { AppDeps } from './deps.ts';
+ import { withKeyGate } from './keyGate.ts';
+ import { acceptPendingAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
+-import { createPollBackoff, readFinalPoll, waitForPoll } from './gatewayPolling.ts';
++import { createPollBackoff, readFinalPoll, waitForPoll, waitForPollingForeground } from './gatewayPolling.ts';
+ 
+ export interface RunOptions {
+   trigger?: string;
+@@ -552,7 +552,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
+ 
+   const deadline = Date.now() + Math.min(opts.timeoutMs ?? 60_000, 60_000);
+   const initialDelay = 750;
+-  const nextDelay = createPollBackoff([initialDelay, 1_000, 1_500, 2_000]);
++  const nextDelay = createPollBackoff([initialDelay, 1_000, 1_500, 2_000, 3_000]);
+   const lookup = () => gateway.lookup(job.jobId);
+   let lookedUp = false;
+   let finalLookup = false;
+@@ -560,6 +560,8 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
+   while (!opts.signal?.aborted && gateway.identity() === identity && Date.now() < deadline) {
+     try {
+       if (!current) {
++        if (!await waitForPollingForeground(deadline, deps.pollingActivity, opts.signal)
++          || opts.signal?.aborted || gateway.identity() !== identity) break;
+         current = finalLookup ? await readFinalPoll<VisionStatus>(lookup, deadline, opts.signal) : await lookup();
+         lookedUp = true;
+       }
+diff --git a/health-ai-app/src/application/recipeAssistant.ts b/health-ai-app/src/application/recipeAssistant.ts
+index db6c0da..55fad23 100644
+--- a/health-ai-app/src/application/recipeAssistant.ts
++++ b/health-ai-app/src/application/recipeAssistant.ts
+@@ -20,8 +20,8 @@ import { isQueueRunActive } from './jobRunner.ts';
+ import { withKeyGate } from './keyGate.ts';
+ import { isDefinitiveRejection } from './keySetup.ts';
+ import { AccountError } from './accounts/api.ts';
+-import { classifyGatewayRejection } from './accounts/visionGateway.ts';
+-import { createPollBackoff, waitForPoll } from './gatewayPolling.ts';
++import { classifyGatewayRejection, type VisionStatus } from './accounts/visionGateway.ts';
++import { createPollBackoff, waitForPoll, waitForPollingForeground } from './gatewayPolling.ts';
+ 
+ /** v2：面板内不再常驻发送说明，发送内容与费用只在隐私页说明。 */
+ export const RECIPE_NOTICE_VERSION = 'recipe-send-v2';
+@@ -32,7 +32,8 @@ export type RecipeAskResult =
+   | { kind: 'ok'; answer: RecipeAnswer }
+   | { kind: 'no_key' | 'key_paused' | 'offline' | 'busy' | 'recognition_busy' | 'unavailable' | 'sign_in' | 'service_unavailable' }
+   /** 香港服务端：quota 额度不足、rate_limited 提交过频（均未建任务）；server_pending 可能已排队，只能稍后重新发送。 */
+-  | { kind: 'quota' | 'rate_limited' | 'server_pending' }
++  | { kind: 'quota' | 'rate_limited' }
++  | { kind: 'server_pending'; resume?: (signal: AbortSignal) => Promise<RecipeAskResult> }
+   /** delivery：not_sent 确定没发出；uncertain 可能已送达；sent 服务端已响应。 */
+   | { kind: 'failed'; errorClass: ErrorClass; delivery: 'not_sent' | 'uncertain' | 'sent'; keyPaused: boolean };
+ 
+@@ -53,6 +54,50 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
+       id, now: deps.now(), noticeVersion: RECIPE_NOTICE_VERSION, promptVersion: RECIPE_PROMPT_VERSION,
+       keyInstanceId: identity, turn: history.length + 1, inputChars: question.length,
+     });
++    const accept = async (result: NonNullable<VisionStatus['result']>, signal?: AbortSignal,
++      previous: 'authorized' | 'delivery_uncertain' = 'authorized'): Promise<RecipeAskResult> => {
++      const content = result.content;
++      let raw: { recommendations?: unknown[] } | null = null;
++      try { raw = JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { /* parsed again by the shared validator */ }
++      const ids = Array.isArray(raw?.recommendations) ? raw.recommendations.slice(0, 12).flatMap(item => {
++        const id = (item as { id?: unknown } | null)?.id;
++        return typeof id === 'string' ? [id] : [];
++      }) : [];
++      await Promise.allSettled([...new Set(ids)].map(id => library.detail(id)));
++      if (signal?.aborted || gateway?.identity() !== identity) {
++        await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', {}, previous);
++        return { kind: 'service_unavailable' };
++      }
++      const answer = parseRecommendation(content, [question], library.peek);
++      await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', {
++        errorClass: answer ? null : 'response_parse', totalTokens: result.usage?.totalTokens ?? null,
++      }, previous);
++      return answer ? { kind: 'ok', answer } : { kind: 'failed', errorClass: 'response_parse', delivery: 'sent', keyPaused: false };
++    };
++    const resume = async (signal: AbortSignal): Promise<RecipeAskResult> => {
++      if (!await waitForPollingForeground(null, deps.pollingActivity, signal)) return { kind: 'server_pending' };
++      const current = () => !signal.aborted && gateway.identity() === identity;
++      if (!current()) return { kind: 'server_pending' };
++      try {
++        return await withLocalActivity(async () => {
++          if (!current()) return { kind: 'server_pending' };
++          const state = await gateway.lookup(id);
++          if (!current()) return { kind: 'server_pending' };
++          if (state.state === 'succeeded' && state.result) {
++            return accept(state.result, signal, 'delivery_uncertain');
++          }
++          if (state.state === 'failed' || state.state === 'cancelled') {
++            await finishRecipeRequest(deps.db, id, deps.now(), 'failed', { errorClass: 'unknown' }, 'delivery_uncertain');
++            return { kind: 'service_unavailable' };
++          }
++          return { kind: 'server_pending' };
++        });
++      } catch {
++        // A failed read leaves the delivery record uncertain and never resubmits.
++        return { kind: 'server_pending' };
++      }
++    };
++    let pausedAtDeadline = false;
+     let mayBeQueued = false;
+     try {
+       let state = await gateway.recommend!(id, question, history.slice(-MAX_HISTORY_EXCHANGES), version).then(value => {
+@@ -63,40 +108,34 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
+         if (error instanceof AccountError && error.status === 0) {
+           mayBeQueued = true;
+           if (signal?.aborted) throw error;
+-          return gateway.lookup(id);
++          return undefined;
+         }
+         throw error;
+       });
+       const deadline = Date.now() + RECIPE_TIMEOUT_MS;
+-      const nextDelay = createPollBackoff([500, 750, 1_000, 1_500, 2_000]);
+-      while (['accepted', 'queued', 'dispatching'].includes(state.state) && Date.now() < deadline
++      const nextDelay = createPollBackoff([500, 1_000, 1_500, 2_000, 3_000]);
++      const canLookup = async () => {
++        const activity = deps.pollingActivity;
++        if (activity && !activity.isActive() && !await waitForPollingForeground(deadline, activity, signal)) {
++          pausedAtDeadline = !signal?.aborted && gateway.identity() === identity;
++          return false;
++        }
++        return !signal?.aborted && gateway.identity() === identity;
++      };
++      if (!state && await canLookup()) state = await gateway.lookup(id);
++      while (state && ['accepted', 'queued', 'dispatching'].includes(state.state) && Date.now() < deadline
+         && !signal?.aborted && gateway.identity() === identity) {
+         await waitForPoll(Math.min(nextDelay(state.state), deadline - Date.now()), signal);
+-        if (signal?.aborted || gateway.identity() !== identity) break;
++        if (!await canLookup()) break;
+         state = await gateway.lookup(id);
+       }
+-      if (state.state !== 'succeeded' || !state.result || signal?.aborted || gateway.identity() !== identity) {
+-        const failed = state.state === 'failed' || state.state === 'cancelled';
++      if (state?.state !== 'succeeded' || !state.result || signal?.aborted || gateway.identity() !== identity) {
++        const failed = state?.state === 'failed' || state?.state === 'cancelled';
+         await finishRecipeRequest(deps.db, id, deps.now(), failed ? 'failed' : 'delivery_uncertain', { errorClass: 'unknown' });
+-        return failed ? { kind: 'service_unavailable' } : { kind: 'server_pending' };
++        return failed ? { kind: 'service_unavailable' }
++          : pausedAtDeadline ? { kind: 'server_pending', resume } : { kind: 'server_pending' };
+       }
+-      const content = state.result.content;
+-      let raw: { recommendations?: unknown[] } | null = null;
+-      try { raw = JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { /* parsed again by the shared validator */ }
+-      const ids = Array.isArray(raw?.recommendations) ? raw.recommendations.slice(0, 12).flatMap(item => {
+-        const id = (item as { id?: unknown } | null)?.id;
+-        return typeof id === 'string' ? [id] : [];
+-      }) : [];
+-      await Promise.allSettled([...new Set(ids)].map(id => library.detail(id)));
+-      if (signal?.aborted || gateway.identity() !== identity) {
+-        await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded');
+-        return { kind: 'service_unavailable' };
+-      }
+-      const answer = parseRecommendation(content, [question], library.peek);
+-      await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', {
+-        errorClass: answer ? null : 'response_parse', totalTokens: state.result.usage?.totalTokens ?? null,
+-      });
+-      return answer ? { kind: 'ok', answer } : { kind: 'failed', errorClass: 'response_parse', delivery: 'sent', keyPaused: false };
++      return await accept(state.result, signal);
+     } catch (error) {
+       const rejection = mayBeQueued ? null : classifyGatewayRejection(error);
+       await finishRecipeRequest(deps.db, id, deps.now(), rejection ? 'not_sent' : 'delivery_uncertain', { errorClass: 'unknown' }).catch(() => undefined);
+diff --git a/health-ai-app/src/bootstrap/composition.ts b/health-ai-app/src/bootstrap/composition.ts
+index 64af9a3..568c5ba 100644
+--- a/health-ai-app/src/bootstrap/composition.ts
++++ b/health-ai-app/src/bootstrap/composition.ts
+@@ -8,6 +8,7 @@ import { createRecoveryCoordinator } from '../application/recoveryCoordinator.ts
+ /**
+  * 组合根：把 Expo 原生实现注入应用层。仅在 App 运行时使用，单测不加载本文件。
+  */
++import { AppState } from 'react-native';
+ import * as Crypto from 'expo-crypto';
+ import * as Network from 'expo-network';
+ 
+@@ -65,6 +66,13 @@ export async function createAppDeps(): Promise<AppDeps> {
+     keys: scoped && visionGateway ? { ...scoped.keys, verifiedInstance: async () => visionGateway.identity() }
+       : scoped?.keys ?? createApiKeyStore(expoSecureStorage, () => Crypto.randomUUID()),
+     visionGateway,
++    pollingActivity: {
++      isActive: () => AppState.currentState !== 'background' && AppState.currentState !== 'inactive',
++      subscribe: listener => {
++        const subscription = AppState.addEventListener('change', listener);
++        return () => subscription.remove();
++      },
++    },
+     recipeCatalog: managedGateway ? createRemoteRecipeCatalog(db, accountApiUrl(), isOnlineNow) : undefined,
+     // Account development is offline-only for AI; production transport remains unchanged.
+     ...(scoped ? { canCreateHealthProfile: scoped.canCreateHealthProfile } : {}),
+diff --git a/health-ai-app/src/infrastructure/persistence/recipeAiRepository.ts b/health-ai-app/src/infrastructure/persistence/recipeAiRepository.ts
+index b2e22ff..55ffab2 100644
+--- a/health-ai-app/src/infrastructure/persistence/recipeAiRepository.ts
++++ b/health-ai-app/src/infrastructure/persistence/recipeAiRepository.ts
+@@ -27,9 +27,10 @@ export async function recordRecipeAuthorization(db: SqlDatabase, a: RecipeAuthor
+ }
+ 
+ export async function finishRecipeRequest(db: SqlDatabase, id: string, now: number, outcome: RecipeRequestOutcome,
+-  detail: { errorClass?: ErrorClass | null; httpStatus?: number | null; totalTokens?: number | null } = {}): Promise<void> {
++  detail: { errorClass?: ErrorClass | null; httpStatus?: number | null; totalTokens?: number | null } = {},
++  previous: 'authorized' | 'delivery_uncertain' = 'authorized'): Promise<void> {
+   await db.runAsync(
+-    `UPDATE recipe_ai_requests SET outcome=?, finished_at=?, error_class=?, http_status=?, total_tokens=? WHERE id=? AND outcome='authorized'`,
+-    [outcome, now, detail.errorClass ?? null, detail.httpStatus ?? null, detail.totalTokens ?? null, id],
++    `UPDATE recipe_ai_requests SET outcome=?, finished_at=?, error_class=?, http_status=?, total_tokens=? WHERE id=? AND outcome=?`,
++    [outcome, now, detail.errorClass ?? null, detail.httpStatus ?? null, detail.totalTokens ?? null, id, previous],
+   );
+ }
+--- a/health-ai-app/src/features/recipes/useRecipeSession.ts
++++ b/health-ai-app/src/features/recipes/useRecipeSession.ts
+@@ -27,25 +27,35 @@
+   const [sending, setSending] = useState(false);
+   const exchanges = useRef<RecipeExchange[]>([]);
+   // run 每次发送或关闭都递增：关闭面板后才回来的结果对不上号，直接丢弃。
+-  const state = useRef<{ run: number; abort: AbortController | null; key: number }>({ run: 0, abort: null, key: 0 });
++  const state = useRef<{ run: number; abort: AbortController | null; resume: { controller: AbortController; notice: number } | null; key: number }>({ run: 0, abort: null, resume: null, key: 0 });
+   useEffect(() => {
+     const session = state.current;
+     return () => {
+       session.run += 1;
+       session.abort?.abort();
+       session.abort = null;
++      session.resume?.controller.abort();
++      session.resume = null;
+     };
+   }, []);
+ 
+   const append = useCallback((message: NewMessage) => {
+     const key = ++state.current.key;
+     setMessages(list => [...list, { ...message, key } as AssistantMessage]);
++    return key;
+   }, []);
+ 
+   /** 每调用一次就是用户对一次请求的授权；这里只发一次，不重试。 */
+   const send = useCallback(async (input: string) => {
+     const question = input.trim();
+     if (!ask || !question || state.current.abort) return;
++    const pendingResume = state.current.resume;
++    if (pendingResume) {
++      pendingResume.controller.abort();
++      state.current.resume = null;
++      setMessages(list => list.map(message => message.key === pendingResume.notice
++        ? { key: message.key, role: 'notice', ...describeAskFailure({ kind: 'server_pending' }) } : message));
++    }
+     const controller = new AbortController();
+     const run = ++state.current.run;
+     state.current.abort = controller;
+@@ -56,6 +66,14 @@
+     if (state.current.run !== run) return;
+     state.current.abort = null;
+     setSending(false);
++    if (result.kind === 'server_pending' && result.resume) {
++      const pending = append({ role: 'notice', text: '回到前台时会查询这次推荐的结果。' });
++      state.current.resume = { controller, notice: pending };
++      try { result = await result.resume(controller.signal); } catch { result = { kind: 'server_pending' }; }
++      if (state.current.run !== run) return;
++      state.current.resume = null;
++      setMessages(list => list.filter(message => message.key !== pending));
++    }
+     if (result.kind === 'ok') {
+       exchanges.current = [...exchanges.current, { question, answer: result.answer }];
+       append({ role: 'assistant', reply: result.answer.reply, picks: result.answer.picks });
+@@ -70,6 +88,8 @@
+   const closePanel = useCallback(() => {
+     state.current.abort?.abort();
+     state.current.abort = null;
++    state.current.resume?.controller.abort();
++    state.current.resume = null;
+     state.current.run += 1;
+     exchanges.current = [];
+     setMessages([]);
+diff --git a/backend/tests/test_deepseek_pool.py b/backend/tests/test_deepseek_pool.py
+new file mode 100644
+index 0000000..ea3a738
+--- /dev/null
++++ b/backend/tests/test_deepseek_pool.py
+@@ -0,0 +1,157 @@
++"""Provider pool regressions over local socketpairs, with zero outbound network."""
++
++from concurrent.futures import ThreadPoolExecutor
++from http.client import HTTPSConnection
++import socket
++import ssl
++from threading import Event, Lock, Thread
++
++import pytest
++
++from app.deepseek_provider import ENDPOINT, ProviderDisabled
++from app.deepseek_transport import LiveHTTPSTransport
++from test_m3b01 import key_file
++
++OK = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"
++CLOSE = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{}"
++TRUNCATED = b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n{}"
++IDLE_CLOSE = (
++    b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Test: close-after-response\r\n\r\n{}"
++)
++INFORMATIONAL = b"HTTP/1.1 103 Early Hints\r\n\r\n"
++
++
++@pytest.fixture
++def pool(tmp_path):
++    threads, replies, received, opened = [], [], [], []
++    lock = Lock()
++    release, server_closed = Event(), Event()
++
++    def serve(sock):
++        with sock, sock.makefile("rb") as request:
++            while line := request.readline():
++                headers = {}
++                while (header := request.readline()) not in (b"\r\n", b""):
++                    name, value = header.split(b":", 1)
++                    headers[name.lower()] = value.strip()
++                request.read(int(headers[b"content-length"]))
++                with lock:
++                    received.append(line)
++                    reply = replies.pop(0) if replies else OK
++                if reply is None:
++                    release.wait(3)
++                    return
++                try:
++                    sock.sendall(reply)
++                except OSError:
++                    return
++                if reply in (CLOSE, TRUNCATED):
++                    return
++                if reply == IDLE_CLOSE:
++                    sock.shutdown(socket.SHUT_RDWR)
++                    server_closed.set()
++                    return
++
++    class LocalConnection(HTTPSConnection):
++        def connect(self):
++            server, self.sock = socket.socketpair()
++            thread = Thread(target=serve, args=(server,), daemon=True)
++            with lock:
++                opened.append(self)
++                threads.append(thread)
++            thread.start()
++
++    transport = LiveHTTPSTransport(key_file(tmp_path), LocalConnection)
++    yield transport, replies, received, opened, server_closed
++    release.set()
++    transport.close()
++    for thread in threads:
++        thread.join(timeout=3)
++        assert not thread.is_alive()
++
++
++def post(transport, timeout=2):
++    return transport.post(ENDPOINT, {}, {}, timeout)
++
++
++def test_concurrent_requests_reuse_bounded_connections_and_close_on_shutdown(pool):
++    transport, _, received, opened, _ = pool
++    with ThreadPoolExecutor(max_workers=8) as executor:
++        assert [
++            response.body
++            for response in executor.map(lambda _: post(transport), range(32))
++        ] == [b"{}"] * 32
++    assert 1 <= len(opened) <= 4
++    assert len(received) == 32
++    transport.close()
++    assert all(connection.sock is None for connection in opened)
++    with pytest.raises(ProviderDisabled):
++        post(transport)
++
++
++def test_server_close_and_broken_response_are_never_replayed(pool):
++    transport, replies, received, opened, _ = pool
++    replies.extend([CLOSE, TRUNCATED, OK])
++    assert post(transport).body == b"{}"
++    with pytest.raises(ConnectionError):
++        post(transport)
++    assert len(received) == 2
++    assert post(transport).body == b"{}"
++    assert len(received) == len(opened) == 3
++
++
++def test_deadline_discards_connection_and_allows_next_request(pool):
++    transport, replies, received, opened, _ = pool
++    replies.append(None)
++    with pytest.raises(TimeoutError):
++        post(transport, timeout=0.15)
++    assert len(received) == 1
++    assert post(transport).body == b"{}"
++    assert len(received) == len(opened) == 2
++
++
++def test_oversized_response_is_bounded_and_discards_connection(pool, monkeypatch):
++    from app import deepseek_transport
++
++    transport, replies, received, opened, _ = pool
++    replies.append(b"HTTP/1.1 200 OK\r\nContent-Length: 32\r\n\r\n" + b"x" * 32)
++    monkeypatch.setattr(deepseek_transport, "MAX_RESPONSE_BYTES", 8)
++    assert post(transport).body == b"x" * 9
++    assert post(transport).body == b"{}"
++    assert len(received) == len(opened) == 2
++
++
++def test_confirmed_idle_eof_is_discarded_before_sending(pool):
++    transport, replies, received, opened, closed = pool
++    replies.append(IDLE_CLOSE)
++    assert post(transport).body == b"{}"
++    assert closed.wait(2)
++    assert post(transport).body == b"{}"
++    assert len(received) == len(opened) == 2
++
++
++def test_nonfinal_response_connection_is_discarded(pool):
++    transport, replies, received, opened, _ = pool
++    replies.append(INFORMATIONAL)
++    assert post(transport).status == 103
++    assert opened[0].sock is None
++    assert post(transport).status == 200
++    assert len(received) == len(opened) == 2
++
++
++@pytest.mark.parametrize("error", [TimeoutError, ssl.SSLCertVerificationError])
++def test_connect_or_certificate_failure_releases_pool_slot_without_resending(
++    tmp_path, error
++):
++    class Failure(HTTPSConnection):
++        def connect(self):
++            raise error
++
++    transport = LiveHTTPSTransport(key_file(tmp_path), Failure)
++    try:
++        for _ in range(6):
++            with pytest.raises(error):
++                post(transport)
++        assert not transport._idle
++    finally:
++        transport.close()

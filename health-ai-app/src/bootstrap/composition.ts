@@ -8,6 +8,7 @@ import { createRecoveryCoordinator } from '../application/recoveryCoordinator.ts
 /**
  * 组合根：把 Expo 原生实现注入应用层。仅在 App 运行时使用，单测不加载本文件。
  */
+import { AppState } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as Network from 'expo-network';
 
@@ -65,6 +66,13 @@ export async function createAppDeps(): Promise<AppDeps> {
     keys: scoped && visionGateway ? { ...scoped.keys, verifiedInstance: async () => visionGateway.identity() }
       : scoped?.keys ?? createApiKeyStore(expoSecureStorage, () => Crypto.randomUUID()),
     visionGateway,
+    pollingActivity: {
+      isActive: () => AppState.currentState !== 'background' && AppState.currentState !== 'inactive',
+      subscribe: listener => {
+        const subscription = AppState.addEventListener('change', listener);
+        return () => subscription.remove();
+      },
+    },
     recipeCatalog: managedGateway ? createRemoteRecipeCatalog(db, accountApiUrl(), isOnlineNow) : undefined,
     // Account development is offline-only for AI; production transport remains unchanged.
     ...(scoped ? { canCreateHealthProfile: scoped.canCreateHealthProfile } : {}),

@@ -1,0 +1,273 @@
+diff --git a/backend/app/deepseek_transport.py b/backend/app/deepseek_transport.py
+index a6e5034..f3b217c 100644
+--- a/backend/app/deepseek_transport.py
++++ b/backend/app/deepseek_transport.py
+@@ -1,17 +1,13 @@
+-"""Live HTTPS transport for DeepSeek: reviewed in M3-B.0.1, NOT enabled.
+-
+-Three independent locks keep it off: Settings only allows provider=mock and
+-allow_real_ai=False; DeepSeekProvider.preflight accepts only FakeHTTPTransport;
+-and this module refuses the real socket factory while LIVE_NETWORK_APPROVED is
+-False. Tests inject a fake connection factory and never open a socket.
+-"""
++"""Fixed-host HTTPS transport used by the reviewed DeepSeek worker."""
+ 
+ import http.client
+ import os
+ from pathlib import Path
++import socket
+ import ssl
+ import stat
+ import time
++from threading import BoundedSemaphore, Event, Lock, Thread, Timer
+ from pydantic import SecretStr
+ from app.deepseek_provider import ENDPOINT, HTTPResponse, ProviderDisabled, encode_body
+ 
+@@ -24,6 +20,12 @@ MAX_REQUEST_BYTES = 7 * 1024 * 1024
+ MAX_RESPONSE_BYTES = 1024 * 1024
+ CONNECT_TIMEOUT = 10
+ TOTAL_TIMEOUT = 60
++POOL_SIZE = 4
++IDLE_TIMEOUT = 20
++
++
++class ConnectionStillOpening(TimeoutError):
++    """The connector retains the lease until it can close its socket."""
+ 
+ 
+ def tls_context():
+@@ -77,6 +79,86 @@ class LiveHTTPSTransport:
+         self._balance_only = balance_only
+         self._connect, self._clock = connection_factory, clock
+         self._context = tls_context()
++        self._slots = BoundedSemaphore(POOL_SIZE)
++        self._pool_lock = Lock()
++        self._idle = []
++        self._closed = False
++
++    def close(self):
++        with self._pool_lock:
++            self._closed = True
++            for _, connection in self._idle:
++                connection.close()
++            self._idle.clear()
++
++    def _take_idle(self):
++        with self._pool_lock:
++            if self._closed:
++                raise ProviderDisabled("provider transport is closed")
++            while self._idle:
++                returned, connection = self._idle.pop()
++                if self._clock() - returned < IDLE_TIMEOUT and self._idle_socket_open(
++                    connection.sock
++                ):
++                    return connection
++                connection.close()
++
++    @staticmethod
++    def _idle_socket_open(sock):
++        if not isinstance(sock, socket.socket):
++            return False
++        try:
++            sock.setblocking(False)
++            # A quiet connection would block. EOF or unsolicited application
++            # bytes mean it must not carry the next request.
++            sock.recv(1)
++        except (BlockingIOError, ssl.SSLWantReadError):
++            return True
++        except OSError:
++            return False
++        return False
++
++    def _release(self, connection, reusable):
++        with self._pool_lock:
++            if reusable and not self._closed:
++                self._idle.append((self._clock(), connection))
++            elif connection is not None:
++                connection.close()
++
++    def _connect_with_timeout(self, connection, timeout):
++        if not isinstance(connection, http.client.HTTPSConnection):
++            connection.connect()
++            return
++
++        # The socket timeout does not cover system DNS or the cumulative cost
++        # of address attempts plus TLS. No HTTP request runs in this thread.
++        lock, finished = Lock(), Event()
++        abandoned, failure = False, None
++
++        def connect():
++            nonlocal failure
++            try:
++                connection.connect()
++            except BaseException as exc:
++                failure = exc
++            finally:
++                with lock:
++                    if abandoned:
++                        try:
++                            connection.close()
++                        finally:
++                            self._slots.release()
++                    finished.set()
++
++        Thread(target=connect, daemon=True).start()
++        if not finished.wait(timeout):
++            with lock:
++                if not finished.is_set():
++                    abandoned = True
++                    raise ConnectionStillOpening("provider connection deadline")
++            raise TimeoutError("provider connection deadline")
++        if failure is not None:
++            raise failure
+ 
+     def __repr__(self):
+         return f"LiveHTTPSTransport(host={HOST!r}, key='**********')"
+@@ -97,18 +179,48 @@ class LiveHTTPSTransport:
+ 
+     def _request(self, method, path, data, timeout):
+         deadline = self._clock() + min(timeout, TOTAL_TIMEOUT)
+-        # http.client ignores *_PROXY variables and never follows redirects.
+-        conn = self._connect(HOST, PORT, timeout=CONNECT_TIMEOUT, context=self._context)
++
++        def remaining():
++            left = deadline - self._clock()
++            if left <= 0:
++                raise TimeoutError("provider deadline")
++            return left
++
++        if not self._slots.acquire(timeout=remaining()):
++            raise TimeoutError("provider deadline")
++        conn, watchdog, response = None, None, None
++        reusable, owns_slot = False, True
+         try:
+-            conn.connect()
++            conn = self._take_idle()
++            if conn is None:
++                # http.client ignores *_PROXY variables and never follows redirects.
++                connect_timeout = min(CONNECT_TIMEOUT, remaining())
++                conn = self._connect(
++                    HOST,
++                    PORT,
++                    timeout=connect_timeout,
++                    context=self._context,
++                )
++                try:
++                    self._connect_with_timeout(conn, min(connect_timeout, remaining()))
++                except ConnectionStillOpening:
++                    conn, owns_slot = None, False
++                    raise
++            connected = conn.sock
+ 
+-            def remaining():
+-                left = deadline - self._clock()
+-                if left <= 0:
+-                    raise TimeoutError("provider deadline")
+-                conn.sock.settimeout(left)
++            def interrupt():
++                try:
++                    connected.shutdown(socket.SHUT_RDWR)
++                except OSError:
++                    pass
+ 
+-            remaining()
++            if isinstance(connected, socket.socket):
++                # A socket timeout alone permits slow headers or trickling chunks
++                # to consume a fresh timeout per read. Stop IO at the absolute deadline.
++                watchdog = Timer(remaining(), interrupt)
++                watchdog.daemon = True
++                watchdog.start()
++            connected.settimeout(remaining())
+             conn.request(
+                 method,
+                 path,
+@@ -120,20 +232,49 @@ class LiveHTTPSTransport:
+                     "User-Agent": "qingshi-backend",
+                 },
+             )
+-            remaining()
++            connected.settimeout(remaining())
+             response = conn.getresponse()
++            framed = isinstance(response, http.client.HTTPResponse)
+             chunks, size = [], 0
+             while size <= MAX_RESPONSE_BYTES:
+-                remaining()
+-                chunk = response.read1(65536)
+-                if not chunk:
++                connected.settimeout(remaining())
++                chunk = response.read1(min(65536, MAX_RESPONSE_BYTES + 1 - size))
++                if chunk:
++                    chunks.append(chunk)
++                    size += len(chunk)
++                if not chunk or (framed and response.isclosed()):
++                    if framed and response.length:
++                        raise http.client.IncompleteRead(b"", response.length)
+                     break
+-                chunks.append(chunk)
+-                size += len(chunk)
++            remaining()
++            reusable = (
++                size <= MAX_RESPONSE_BYTES
++                and framed
++                and response.status == 200
++                and response.isclosed()
++                and not response.will_close
++                and conn.sock is connected
++                and not self._balance_only
++            )
+             return HTTPResponse(
+                 response.status, b"".join(chunks)[: MAX_RESPONSE_BYTES + 1]
+             )
+-        except http.client.HTTPException:
+-            raise ConnectionError("malformed provider HTTP response") from None
++        except (OSError, http.client.HTTPException) as exc:
++            remaining()  # Treat IO interrupted by the watchdog as a timeout.
++            if isinstance(exc, http.client.HTTPException):
++                raise ConnectionError("malformed provider HTTP response") from None
++            raise
+         finally:
+-            conn.close()
++            try:
++                if watchdog is not None:
++                    watchdog.cancel()
++                    watchdog.join()  # The watchdog must never affect the next lease.
++                    reusable = reusable and self._clock() < deadline
++                if response is not None and isinstance(
++                    response, http.client.HTTPResponse
++                ):
++                    response.close()
++                self._release(conn, reusable)
++            finally:
++                if owns_slot:
++                    self._slots.release()
+diff --git a/backend/app/real_vision_provider.py b/backend/app/real_vision_provider.py
+index bd5e105..54f1609 100644
+--- a/backend/app/real_vision_provider.py
++++ b/backend/app/real_vision_provider.py
+@@ -18,6 +18,9 @@ class RealVisionProvider:
+             cfg.deepseek_key_file, connection_factory=connection_factory
+         )
+ 
++    def close(self):
++        self.transport.close()
++
+     def execute(self, kind, request):
+         body = prepare_body(kind, request)
+         try:
+diff --git a/backend/app/worker.py b/backend/app/worker.py
+index 55be50b..4e8c28e 100644
+--- a/backend/app/worker.py
++++ b/backend/app/worker.py
+@@ -138,7 +138,11 @@ def main():
+     try:
+         run_worker(worker, stopped)
+     finally:
+-        engine.dispose()
++        try:
++            if isinstance(worker.provider, RealVisionProvider):
++                worker.provider.close()
++        finally:
++            engine.dispose()
+ 
+ 
+ if __name__ == "__main__":

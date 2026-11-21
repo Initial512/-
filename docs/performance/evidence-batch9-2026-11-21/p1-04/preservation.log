@@ -1,0 +1,16 @@
+Git before/after/final status, HEAD, branch and stash IDs/order: identical
+Index: empty
+git diff --check: passed
+git apply --reverse --check p1-04.patch: passed
+SHA-256 entries (excluding p1-04 evidence directory): 161553
+Identical: 161550
+Changed: backend/app/deepseek_transport.py
+  before a89f3480ff3c788880115ba7a0722455acf8eca4f1c6093b47b879fc034863ba
+  after  73af17aa3ca0bf7ed68bb59c29cd745b2801535dca0c1bac3943efda13030f25
+Changed: backend/tests/test_deepseek_pool.py
+  before 4cef4ec8b596eb75075965e0dc99698b505df221667eea81a52edc56462df8ab
+  after  503d804213f3e8c76f0153106717afc70aad0427ee5574b6c43c99a9bb85c160
+Changed: docs/performance/第九批-S12-S13-P1整改执行报告.md
+  before 6c1c1bbc1e26e89d5c4c62ec599422bd259deefd7b3bc8fd7a4e5a1c2e149c3d
+  after  5c3813b7247be0dfe4bbbac087a53efe6bfbd0cc8732ed41c06b996b06c18e79
+Original report bytes preserved as an exact prefix

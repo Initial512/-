@@ -1,0 +1,2 @@
+Only three scoped tracked diffs changed.
+Other 35 tracked diffs are byte-identical.

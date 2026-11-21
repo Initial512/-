@@ -45,7 +45,7 @@ export function RecipeAssistantDock({ session, hasKey, catalog, onOpenRecipe, on
   session: RecipeSession; hasKey: boolean; onOpenRecipe: (id: string) => void; onOpenKey: () => void;
   catalog?: RemoteRecipeCatalog;
 }) {
-  const { panelOpen, messages, sending, send, openPanel, closePanel } = session;
+  const { panelOpen, messages, sending, send, openPanel, closePanel, cancelRecovery } = session;
   const inset = useSafeAreaInsets();
   const { reduceMotion } = useMoonlight();
   const { width, height, fontScale } = useWindowDimensions();
@@ -128,7 +128,14 @@ export function RecipeAssistantDock({ session, hasKey, catalog, onOpenRecipe, on
             {messages.map(message => {
               const fresh = message.key > seen;
               if (message.role === 'user') return <View key={message.key} style={s.userBubble}><Text style={s.userText}>{message.text}</Text></View>;
-              if (message.role === 'notice') return <View key={message.key} style={s.block}><Callout tone="warn" body={message.text} />{message.action === 'aiKey' ? keyButton : null}</View>;
+              if (message.role === 'notice') {
+                const operationId = message.operationId;
+                return <View key={message.key} style={s.block}>
+                  <Callout tone="warn" body={message.text} />
+                  {message.action === 'aiKey' ? keyButton : null}
+                  {operationId ? <PillButton label="停止查询这条推荐" onPress={() => cancelRecovery(operationId)} /> : null}
+                </View>;
+              }
               return <View key={message.key} style={s.block}>
                 <StreamedReply text={message.reply} animate={fresh}>
                   {message.picks.length ? <View style={s.picks}>{message.picks.map((pick, i) => {

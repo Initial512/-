@@ -1,0 +1,279 @@
+--- a/backend/app/deepseek_transport.py
++++ b/backend/app/deepseek_transport.py
+@@ -3,6 +3,7 @@
+ import http.client
+ import os
+ from pathlib import Path
++import re
+ import socket
+ import ssl
+ import stat
+@@ -10,6 +11,7 @@
+ from threading import BoundedSemaphore, Event, Lock, Thread, Timer
+ from pydantic import SecretStr
+ from app.deepseek_provider import ENDPOINT, HTTPResponse, ProviderDisabled, encode_body
++from app.gateway_provider import ProviderFailure
+ 
+ HOST, PORT, PATH = "api.deepseek.com", 443, "/chat/completions"
+ BALANCE_PATH = "/user/balance"
+@@ -22,24 +24,63 @@
+ TOTAL_TIMEOUT = 60
+ POOL_SIZE = 4
+ IDLE_TIMEOUT = 20
++MAX_CHUNK_LINE = 65536
+ 
++# RFC 9112 section 7.1.1 and RFC 9110 section 5.6. The repeated tokens,
++# whitespace and quoted characters are possessive to bound backtracking.
++_TOKEN = rb"[!#$%&'*+.^_`|~0-9A-Za-z-]++"
++_QUOTED_STRING = rb'"(?:[\t !#-\[\]-~\x80-\xff]|\\[\t\x20-\x7e\x80-\xff])*+"'
++_CHUNK_SIZE_LINE = re.compile(
++    rb"""
++    ([0-9A-Fa-f]++)
++    (?: [ \t]*+ ; [ \t]*+ %s
++        (?: [ \t]*+ = [ \t]*+ (?:%s|%s) )?+
++    )*+
++    \r\n
++    """
++    % (_TOKEN, _TOKEN, _QUOTED_STRING),
++    re.VERBOSE,
++)
+ 
++
+ class ConnectionStillOpening(TimeoutError):
+     """The connector retains the lease until it can close its socket."""
+ 
+ 
+ class StrictChunkedResponse(http.client.HTTPResponse):
+-    """Require the trailer terminator that http.client otherwise permits EOF to replace."""
++    """Verify chunk boundaries while retaining http.client's bounded body reads."""
+ 
+     chunked_end_verified = False
+ 
+-    def _read_and_discard_trailer(self):
+-        max_line, max_trailers = 65536, 100
+-        for _ in range(max_trailers + 1):
+-            line = self.fp.readline(max_line + 1)
+-            if len(line) > max_line:
++    def _read_next_chunk_size(self):
++        line = self.fp.readline(MAX_CHUNK_LINE + 1)
++        if len(line) > MAX_CHUNK_LINE:
++            raise http.client.LineTooLong("chunk size")
++        match = _CHUNK_SIZE_LINE.fullmatch(line)
++        if match is None:
++            raise http.client.IncompleteRead(b"")
++        return int(match[1], 16)
++
++    def _get_chunk_left(self):
++        # http.client uses None before the first size line and 0 after the
++        # data bytes of a non-final chunk have been consumed.
++        if self.chunk_left == 0 and self._safe_read(2) != b"\r\n":
++            raise http.client.IncompleteRead(b"")
++        if not self.chunk_left:
++            self.chunk_left = self._read_next_chunk_size()
++            if self.chunk_left == 0:
++                self._read_and_discard_trailer()
++                self._close_conn()
++                self.chunk_left = None
++        return self.chunk_left
++
++    def _read_and_discard_trailer(self):
++        max_trailers = 100
++        for _ in range(max_trailers + 1):
++            line = self.fp.readline(MAX_CHUNK_LINE + 1)
++            if len(line) > MAX_CHUNK_LINE:
+                 raise http.client.LineTooLong("trailer line")
+-            if not line.endswith(b"\r\n"):
++            if not line.endswith(b"\r\n") or line.find(b"\r", 0, -2) != -1:
+                 raise http.client.IncompleteRead(b"")
+             if line == b"\r\n":
+                 self.chunked_end_verified = True
+@@ -267,14 +308,14 @@
+                     if framed and response.length:
+                         raise http.client.IncompleteRead(b"", response.length)
+                     break
+-            if (
+-                framed
+-                and response.chunked
+-                and size <= MAX_RESPONSE_BYTES
+-                and not getattr(response, "chunked_end_verified", False)
+-            ):
+-                raise http.client.IncompleteRead(b"")
+-            remaining()
++            remaining()
++            if framed and response.chunked:
++                # Stop at the existing size limit without exposing a partial
++                # chunked body or draining an unbounded response.
++                if size > MAX_RESPONSE_BYTES:
++                    raise ProviderFailure("response_limit")
++                if not getattr(response, "chunked_end_verified", False):
++                    raise http.client.IncompleteRead(b"")
+             reusable = (
+                 size <= MAX_RESPONSE_BYTES
+                 and framed
+@@ -298,11 +339,11 @@
+                     watchdog.cancel()
+                     watchdog.join()  # The watchdog must never affect the next lease.
+                     reusable = reusable and self._clock() < deadline
+-                if response is not None and isinstance(
+-                    response, http.client.HTTPResponse
+-                ):
+-                    response.close()
+-                self._release(conn, reusable)
++                try:
++                    if isinstance(response, http.client.HTTPResponse):
++                        response.close()
++                finally:
++                    self._release(conn, reusable)
+             finally:
+                 if owns_slot:
+                     self._slots.release()
+--- a/backend/tests/test_deepseek_pool.py
++++ b/backend/tests/test_deepseek_pool.py
+@@ -10,6 +10,7 @@
+ 
+ from app.deepseek_provider import ENDPOINT, ProviderDisabled
+ from app.deepseek_transport import LiveHTTPSTransport
++from app.gateway_provider import ProviderFailure
+ from test_m3b01 import key_file
+ 
+ OK = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"
+@@ -19,13 +20,20 @@
+     b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Test: close-after-response\r\n\r\n{}"
+ )
+ INFORMATIONAL = b"HTTP/1.1 103 Early Hints\r\n\r\n"
+-CHUNKED_BODY = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n"
++CHUNKED_HEAD = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
++CHUNKED_BODY = CHUNKED_HEAD + b"2\r\n{}\r\n"
+ CHUNKED = CHUNKED_BODY + b"0\r\nX-Test: complete\r\n\r\n"
+ TRUNCATED_CHUNKED = (
+     CHUNKED_BODY,
+     CHUNKED_BODY + b"0\r\nX-Test: incomplete",
+     CHUNKED_BODY + b"0\r\nX-Test: complete line\r\n",
+ )
++TRUNCATED_FRAMING = (
++    b"2\r\n{}\r",
++    b"2\r\n{}\n",
++    b"2\r\n{}\r\n0\r",
++    b"3\r\n{}",
++)
+ 
+ 
+ @pytest.fixture
+@@ -54,12 +62,18 @@
+                     return
+                 if reply in (CLOSE, TRUNCATED, *TRUNCATED_CHUNKED):
+                     return
++                if reply.removeprefix(CHUNKED_HEAD) in TRUNCATED_FRAMING:
++                    return
+                 if reply == IDLE_CLOSE:
+                     sock.shutdown(socket.SHUT_RDWR)
+                     server_closed.set()
+                     return
+ 
+     class LocalConnection(HTTPSConnection):
++        def getresponse(self):
++            self.last_response = super().getresponse()
++            return self.last_response
++
+         def connect(self):
+             server, self.sock = socket.socketpair()
+             thread = Thread(target=serve, args=(server,), daemon=True)
+@@ -113,8 +127,98 @@
+     assert [post(transport).body for _ in range(3)] == [b"{}"] * 3
+     assert len(received) == 3
+     assert len(opened) == 1
++
++
++def test_chunked_framing_accepts_extensions_and_trailers_on_keep_alive(pool):
++    transport, replies, received, opened, _ = pool
++    replies.extend(
++        [
++            CHUNKED_HEAD + b"1\r\n{\r\n1\r\n}\r\n0\r\n\r\n",
++            CHUNKED_HEAD
++            + (
++                b'01 \t; flag; value = "semi;quote\\"slash\\\\\t\xff"\r\n{\r\n'
++                b"1;token=a-b\r\n}\r\n00; end=yes\r\nX-Test: complete\r\nX-Empty:\r\n\r\n"
++            ),
++        ]
++    )
++    for _ in range(2):
++        result = post(transport)
++        assert (result.status, result.body) == (200, b"{}")
++    assert len(received) == 2
++    assert len(opened) == 1
++
++
++@pytest.mark.parametrize(
++    "body",
++    [
++        b"2\r\n{}xx0\r\n\r\n",
++        b"1\r\n{\r\n1\r\n}xx0\r\n\r\n",
++        *TRUNCATED_FRAMING,
++        b"2\r\n{}\r\n0\n\r\n",
++        b"2\r\n{}\r\n0\r\r\n\r\n",
++        b"2\n{}\r\n0\r\n\r\n",
++        b"g\r\n{}\r\n0\r\n\r\n",
++        b"+2\r\n{}\r\n0\r\n\r\n",
++        b"0x2\r\n{}\r\n0\r\n\r\n",
++        b"2;=invalid\r\n{}\r\n0\r\n\r\n",
++        b"2\r\n{}\r\n0\r\nX-Test: line\n\r\n",
++        b"2\r\n{}\r\n0\r\nX-Test: stray\rCR\r\n\r\n",
++        b"2\r\n{}\r\n0\r\n\n",
++    ],
++    ids=[
++        "wrong-data-crlf",
++        "wrong-second-data-crlf",
++        "data-cr-only-eof",
++        "data-lf-only-eof",
++        "last-size-cr-only-eof",
++        "short-chunk-data",
++        "last-size-lf-only",
++        "last-size-extra-cr",
++        "data-size-lf-only",
++        "non-hex-size",
++        "signed-size",
++        "prefixed-size",
++        "bad-extension",
++        "trailer-lf-only",
++        "trailer-embedded-cr",
++        "trailer-empty-lf-only",
++    ],
++)
++def test_invalid_chunked_framing_discards_body_and_connection_without_replay(
++    pool, body
++):
++    transport, replies, received, opened, _ = pool
++    assert post(transport).body == b"{}"  # Start with an existing idle connection.
++    for count in range(1, 6):
++        replies.append(CHUNKED_HEAD + body)
++        with pytest.raises(ConnectionError, match="malformed provider HTTP response"):
++            post(transport)
++        assert opened[-1].sock is None
++        assert opened[-1].last_response.isclosed()
++        assert not opened[-1].last_response.chunked_end_verified
++        assert not transport._idle
++        assert len(received) == count + 1
++        assert len(opened) == count
++    assert post(transport).body == b"{}"
++    assert post(transport).body == b"{}"
++    assert len(received) == 8
++    assert len(opened) == 6
+ 
+ 
++def test_chunked_framing_over_limit_discards_partial_body(pool, monkeypatch):
++    from app import deepseek_transport
++
++    transport, replies, received, opened, _ = pool
++    replies.append(CHUNKED_HEAD + b"4\r\n1234\r\n0\r\n\r\n")
++    monkeypatch.setattr(deepseek_transport, "MAX_RESPONSE_BYTES", 2)
++    with pytest.raises(ProviderFailure, match="response_limit"):
++        post(transport)
++    assert opened[0].sock is None
++    assert not transport._idle
++    assert post(transport).body == b"{}"
++    assert len(received) == len(opened) == 2
++
++
+ @pytest.mark.parametrize(
+     "reply",
+     [TRUNCATED, *TRUNCATED_CHUNKED],

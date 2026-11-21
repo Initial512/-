@@ -1,0 +1,8 @@
+cumulative-followup.patch: OK
+foreground-followup.patch: OK
+network-followup.patch: OK
+v1/foreground-followup.patch: OK
+git apply --reverse --check docs/performance/evidence-batch9-2026-11-21/s13-foreground-followup/cumulative-followup.patch
+exit=0
+tracked_diff_cmp_exit=0
+git_status_cmp_exit=0

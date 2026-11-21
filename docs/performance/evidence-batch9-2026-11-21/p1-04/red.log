@@ -1,0 +1,61 @@
+....FF....FFF.FFF.F.F...........                                         [100%]
+=================================== FAILURES ===================================
+_ test_invalid_chunked_framing_discards_body_and_connection_without_replay[wrong-data-crlf] _
+tests/test_deepseek_pool.py:178: in test_invalid_chunked_framing_discards_body_and_connection_without_replay
+    with pytest.raises(ConnectionError, match="malformed provider HTTP response"):
+E   Failed: DID NOT RAISE <class 'ConnectionError'>
+_ test_invalid_chunked_framing_discards_body_and_connection_without_replay[wrong-second-data-crlf] _
+tests/test_deepseek_pool.py:178: in test_invalid_chunked_framing_discards_body_and_connection_without_replay
+    with pytest.raises(ConnectionError, match="malformed provider HTTP response"):
+E   Failed: DID NOT RAISE <class 'ConnectionError'>
+_ test_invalid_chunked_framing_discards_body_and_connection_without_replay[last-size-lf-only] _
+tests/test_deepseek_pool.py:178: in test_invalid_chunked_framing_discards_body_and_connection_without_replay
+    with pytest.raises(ConnectionError, match="malformed provider HTTP response"):
+E   Failed: DID NOT RAISE <class 'ConnectionError'>
+_ test_invalid_chunked_framing_discards_body_and_connection_without_replay[last-size-extra-cr] _
+tests/test_deepseek_pool.py:178: in test_invalid_chunked_framing_discards_body_and_connection_without_replay
+    with pytest.raises(ConnectionError, match="malformed provider HTTP response"):
+E   Failed: DID NOT RAISE <class 'ConnectionError'>
+_ test_invalid_chunked_framing_discards_body_and_connection_without_replay[data-size-lf-only] _
+tests/test_deepseek_pool.py:178: in test_invalid_chunked_framing_discards_body_and_connection_without_replay
+    with pytest.raises(ConnectionError, match="malformed provider HTTP response"):
+E   Failed: DID NOT RAISE <class 'ConnectionError'>
+_ test_invalid_chunked_framing_discards_body_and_connection_without_replay[signed-size] _
+tests/test_deepseek_pool.py:178: in test_invalid_chunked_framing_discards_body_and_connection_without_replay
+    with pytest.raises(ConnectionError, match="malformed provider HTTP response"):
+E   Failed: DID NOT RAISE <class 'ConnectionError'>
+_ test_invalid_chunked_framing_discards_body_and_connection_without_replay[prefixed-size] _
+tests/test_deepseek_pool.py:178: in test_invalid_chunked_framing_discards_body_and_connection_without_replay
+    with pytest.raises(ConnectionError, match="malformed provider HTTP response"):
+E   Failed: DID NOT RAISE <class 'ConnectionError'>
+_ test_invalid_chunked_framing_discards_body_and_connection_without_replay[bad-extension] _
+tests/test_deepseek_pool.py:178: in test_invalid_chunked_framing_discards_body_and_connection_without_replay
+    with pytest.raises(ConnectionError, match="malformed provider HTTP response"):
+E   Failed: DID NOT RAISE <class 'ConnectionError'>
+_ test_invalid_chunked_framing_discards_body_and_connection_without_replay[trailer-embedded-cr] _
+tests/test_deepseek_pool.py:178: in test_invalid_chunked_framing_discards_body_and_connection_without_replay
+    with pytest.raises(ConnectionError, match="malformed provider HTTP response"):
+E   Failed: DID NOT RAISE <class 'ConnectionError'>
+____________ test_chunked_framing_over_limit_discards_partial_body _____________
+tests/test_deepseek_pool.py:198: in test_chunked_framing_over_limit_discards_partial_body
+    with pytest.raises(ProviderFailure, match="response_limit"):
+E   Failed: DID NOT RAISE <class 'app.gateway_provider.ProviderFailure'>
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /Users/initial512/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_deepseek_pool.py::test_invalid_chunked_framing_discards_body_and_connection_without_replay[wrong-data-crlf]
+FAILED tests/test_deepseek_pool.py::test_invalid_chunked_framing_discards_body_and_connection_without_replay[wrong-second-data-crlf]
+FAILED tests/test_deepseek_pool.py::test_invalid_chunked_framing_discards_body_and_connection_without_replay[last-size-lf-only]
+FAILED tests/test_deepseek_pool.py::test_invalid_chunked_framing_discards_body_and_connection_without_replay[last-size-extra-cr]
+FAILED tests/test_deepseek_pool.py::test_invalid_chunked_framing_discards_body_and_connection_without_replay[data-size-lf-only]
+FAILED tests/test_deepseek_pool.py::test_invalid_chunked_framing_discards_body_and_connection_without_replay[signed-size]
+FAILED tests/test_deepseek_pool.py::test_invalid_chunked_framing_discards_body_and_connection_without_replay[prefixed-size]
+FAILED tests/test_deepseek_pool.py::test_invalid_chunked_framing_discards_body_and_connection_without_replay[bad-extension]
+FAILED tests/test_deepseek_pool.py::test_invalid_chunked_framing_discards_body_and_connection_without_replay[trailer-embedded-cr]
+FAILED tests/test_deepseek_pool.py::test_chunked_framing_over_limit_discards_partial_body
+10 failed, 22 passed, 1 warning in 0.65s
+exit=1

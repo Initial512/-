@@ -27,9 +27,10 @@ export async function recordRecipeAuthorization(db: SqlDatabase, a: RecipeAuthor
 }
 
 export async function finishRecipeRequest(db: SqlDatabase, id: string, now: number, outcome: RecipeRequestOutcome,
-  detail: { errorClass?: ErrorClass | null; httpStatus?: number | null; totalTokens?: number | null } = {}): Promise<void> {
+  detail: { errorClass?: ErrorClass | null; httpStatus?: number | null; totalTokens?: number | null } = {},
+  previous: 'authorized' | 'delivery_uncertain' = 'authorized'): Promise<void> {
   await db.runAsync(
-    `UPDATE recipe_ai_requests SET outcome=?, finished_at=?, error_class=?, http_status=?, total_tokens=? WHERE id=? AND outcome='authorized'`,
-    [outcome, now, detail.errorClass ?? null, detail.httpStatus ?? null, detail.totalTokens ?? null, id],
+    `UPDATE recipe_ai_requests SET outcome=?, finished_at=?, error_class=?, http_status=?, total_tokens=? WHERE id=? AND outcome=?`,
+    [outcome, now, detail.errorClass ?? null, detail.httpStatus ?? null, detail.totalTokens ?? null, id, previous],
   );
 }

@@ -1,0 +1,51 @@
+...FF                                                                    [100%]
+=================================== FAILURES ===================================
+_ test_incomplete_response_discards_body_and_releases_connection_slot[partial-trailer] _
+
+pool = (LiveHTTPSTransport(host='api.deepseek.com', key='**********'), [], [b'POST /chat/completions HTTP/1.1\r\n'], [<test_deepseek_pool.pool.<locals>.LocalConnection object at 0x10d12bc20>], <threading.Event at 0x10d12bef0: unset>)
+reply = b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\nX-Test: incomplete'
+
+    @pytest.mark.parametrize(
+        "reply",
+        [TRUNCATED, *TRUNCATED_CHUNKED],
+        ids=["fixed-short-read", "missing-last-chunk", "partial-trailer", "missing-trailer-terminator"],
+    )
+    def test_incomplete_response_discards_body_and_releases_connection_slot(pool, reply):
+        transport, replies, received, opened, _ = pool
+        # More failures than pool slots ensure a leaked slot cannot hide.
+        for _ in range(5):
+            replies.append(reply)
+>           with pytest.raises(ConnectionError):
+E           Failed: DID NOT RAISE <class 'ConnectionError'>
+
+tests/test_deepseek_pool.py:128: Failed
+_ test_incomplete_response_discards_body_and_releases_connection_slot[missing-trailer-terminator] _
+
+pool = (LiveHTTPSTransport(host='api.deepseek.com', key='**********'), [], [b'POST /chat/completions HTTP/1.1\r\n'], [<test_deepseek_pool.pool.<locals>.LocalConnection object at 0x10d12b9e0>], <threading.Event at 0x10d12b650: unset>)
+reply = b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\nX-Test: complete line\r\n'
+
+    @pytest.mark.parametrize(
+        "reply",
+        [TRUNCATED, *TRUNCATED_CHUNKED],
+        ids=["fixed-short-read", "missing-last-chunk", "partial-trailer", "missing-trailer-terminator"],
+    )
+    def test_incomplete_response_discards_body_and_releases_connection_slot(pool, reply):
+        transport, replies, received, opened, _ = pool
+        # More failures than pool slots ensure a leaked slot cannot hide.
+        for _ in range(5):
+            replies.append(reply)
+>           with pytest.raises(ConnectionError):
+E           Failed: DID NOT RAISE <class 'ConnectionError'>
+
+tests/test_deepseek_pool.py:128: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /Users/initial512/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_deepseek_pool.py::test_incomplete_response_discards_body_and_releases_connection_slot[partial-trailer]
+FAILED tests/test_deepseek_pool.py::test_incomplete_response_discards_body_and_releases_connection_slot[missing-trailer-terminator]
+2 failed, 3 passed, 9 deselected, 1 warning in 0.36s
+exit=1

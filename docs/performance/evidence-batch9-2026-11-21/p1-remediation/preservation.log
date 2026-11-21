@@ -1,0 +1,9 @@
+HEAD, branch, no staged changes, all 3 stash object IDs and order match
+All 21 original untracked status entries are present; the execution report is the only new top-level entry
+Original similarly named review report unchanged byte for byte
+33 other tracked diffs match byte for byte; only remediation paths changed
+Untracked 0010 migration matches baseline bytes
+All links in both reports resolve
+git_diff_check_exit=0
+source_reverse_check_exit=0
+tests_reverse_check_exit=0

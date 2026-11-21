@@ -1,0 +1,35 @@
+✔ server rejection codes are classified without guessing on ambiguous failures (0.40025ms)
+✔ account HTTP keeps only the stable server error code for AI routes (8.79925ms)
+✔ managed recognition pauses in background, then resumes the same operation after a network error (16.519833ms)
+✔ managed recognition discovers success at 59s even with 100ms lookup latency (27.519ms)
+✔ final recognition lookup cannot apply a result after cancellation, account switch or deadline (23.08525ms)
+✔ aborting a polling wait clears its timer and detaches the abort listener (0.325167ms)
+✔ managed recognition backs off repeated status, resets on change and stops on success (7.337917ms)
+✔ managed recognition keeps the same timeout and stops polling when cancelled or on a network error (51.114459ms)
+✔ managed recognition needs no personal DeepSeek Key: status, startup and a mock HTTPS-style submission (768.079ms)
+✔ quota exhaustion fails once with a clear message, never polls, and a later manual retry reuses the same operation (770.025708ms)
+✔ sign-in, disabled service and rejected submissions are distinct definitive failures (66.900875ms)
+✔ an ambiguous 5xx on submit is resolved by lookup, never by a second POST (7.337ms)
+✔ managed recipe assistant reports quota, disabled service and pending results without Key guidance (19.705083ms)
+✔ managed recipe polling has its own backoff and preserves success, failure, cancellation and timeout (63.823167ms)
+✔ managed failure presentation sends only sign-in problems to the account screen (0.124208ms)
+✔ managed-only copy never asks for a DeepSeek Key (0.523333ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1936.841417
+node_exit=0
+
+> health-ai-app@0.3.30 test:ui
+> jest --config jest.config.cjs --runInBand __tests__/ui/recipes.test.tsx
+
+Test Suites: 1 passed, 1 total
+Tests:       11 passed, 11 total
+Snapshots:   0 total
+Time:        2.176 s
+Ran all test suites matching __tests__/ui/recipes.test.tsx.
+ui_exit=0

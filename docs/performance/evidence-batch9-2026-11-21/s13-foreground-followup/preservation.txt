@@ -1,0 +1,9 @@
+Other 34 tracked diffs match the pre-follow-up snapshot byte for byte.
+The full current tracked diff matches the final network-recovery validation snapshot byte for byte.
+HEAD, all three stash object IDs and git status match the pre-follow-up snapshot.
+Both patches pass reverse application checks.
+The cumulative patch applied to the saved baseline reproduces all four current files byte for byte.
+health-ai-app/__tests__/managed-ai-access.test.ts
+health-ai-app/__tests__/ui/recipes.test.tsx
+health-ai-app/src/application/recipeAssistant.ts
+health-ai-app/src/features/recipes/useRecipeSession.ts

@@ -271,3 +271,128 @@ def test_concurrent_provider_executes_once(tmp_path):
             assert c.get("/v1/ai/requests/" + id).status_code == 200
     assert provider.calls == 1
     app.state.engine.dispose()
+
+
+@pytest.mark.parametrize("declared", [None, b"1", b"bad", b"00007340033"])
+@pytest.mark.parametrize("path", ["/v1/ai/recognitions", "/unmatched", "/health/live/"])
+def test_asgi_request_limit_counts_actual_chunks(client, declared, path):
+    limit = 7 * 1024 * 1024
+    messages = [
+        {"type": "http.request", "body": b" " * limit, "more_body": True},
+        {"type": "http.request", "body": b"x", "more_body": False},
+    ]
+    received, emitted = call_asgi(client.app, path, declared, messages)
+    assert len(received) == (0 if declared == b"00007340033" else 2)
+    assert emitted[0]["status"] == 413
+    assert json.loads(emitted[1]["body"])["error"]["code"] == "payload_too_large"
+
+
+def call_asgi(app, path, length, messages, method="POST"):
+    import asyncio
+
+    received, emitted = [], []
+    headers = [(b"content-type", b"application/json")]
+    if length is not None:
+        headers.append((b"content-length", length))
+    scope = {
+        "type": "http",
+        "method": method,
+        "path": path,
+        "headers": headers,
+        "query_string": b"",
+        "root_path": "",
+        "scheme": "http",
+    }
+    available = iter(messages)
+
+    async def receive():
+        message = next(available)
+        received.append(message)
+        return message
+
+    async def send(message):
+        emitted.append(message)
+
+    asyncio.run(app(scope, receive, send))
+    return received, emitted
+
+
+def test_docs_returns_413_for_an_unread_oversized_body(client):
+    _, emitted = call_asgi(
+        client.app,
+        "/docs",
+        None,
+        [{"type": "http.request", "body": b" " * (7 * 1024 * 1024 + 1)}],
+        method="GET",
+    )
+    assert emitted[0]["status"] == 413
+    assert len(emitted) == 2
+
+
+@pytest.mark.parametrize("path", ["/v1/ai/recognitions", "/unmatched"])
+def test_disconnect_during_body_never_sends_response(client, path):
+    received, emitted = call_asgi(
+        client.app,
+        path,
+        None,
+        [
+            {"type": "http.request", "body": b"{", "more_body": True},
+            {"type": "http.disconnect"},
+        ],
+    )
+    assert len(received) == 2
+    assert emitted == []
+
+
+def test_bodyless_handler_can_read_cached_body_and_only_receives_each_chunk_once(
+    client,
+):
+    from fastapi import Request
+
+    async def repeat(request):
+        first = await request.body()
+        assert first is await request.body()
+        return json.loads(first)
+
+    # The handler accepts a Request but has no typed FastAPI body parameter.
+    repeat.__annotations__["request"] = Request
+    client.app.post("/repeat")(repeat)
+    received, emitted = call_asgi(
+        client.app,
+        "/repeat",
+        b"1",
+        [
+            {"type": "http.request", "body": b'{"ok":', "more_body": True},
+            {"type": "http.request", "body": b"true}", "more_body": False},
+        ],
+    )
+    assert len(received) == 2
+    assert emitted[0]["status"] == 200
+    assert json.loads(emitted[1]["body"]) == {"ok": True}
+
+
+def test_reading_an_oversized_body_precedes_bodyless_mutation(client):
+    from fastapi import Request
+
+    mutations = []
+
+    async def mutate(request: Request):
+        mutations.append(True)
+        return {}
+
+    client.app.post("/mutate")(mutate)
+    _, emitted = call_asgi(
+        client.app,
+        "/mutate",
+        b"1",
+        [
+            {
+                "type": "http.request",
+                "body": b" " * (7 * 1024 * 1024),
+                "more_body": True,
+            },
+            {"type": "http.request", "body": b"x", "more_body": False},
+        ],
+    )
+    assert emitted[0]["status"] == 413
+    assert not mutations

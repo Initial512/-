@@ -1,0 +1,12 @@
+
+> health-ai-app@0.3.30 verify
+> npm run typecheck && npm run lint && npm run audit && npm test && npm run test:ui && npm run scan:secrets && npm run audit:bundle
+
+
+> health-ai-app@0.3.30 typecheck
+> tsc --noEmit
+
+src/application/recipeAssistant.ts(110,15): error TS2322: Type '{ kind: "service_unavailable" | "server_pending"; }' is not assignable to type 'VisionStatus | RecipeAskResult'.
+  Type '{ kind: "service_unavailable" | "server_pending"; }' is not assignable to type 'VisionStatus | { kind: "sign_in" | "service_unavailable" | "offline" | "no_key" | "key_paused" | "busy" | "unavailable" | "recognition_busy"; } | { kind: "server_pending"; resume?: undefined; } | { ...; }'.
+    Type '{ kind: "service_unavailable" | "server_pending"; }' is missing the following properties from type '{ kind: "server_pending"; operationId: string; resume: (signal: AbortSignal) => Promise<RecipeAskResult>; }': operationId, resume
+exit=2

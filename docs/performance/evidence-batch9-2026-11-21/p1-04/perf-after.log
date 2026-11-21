@@ -1,0 +1,8 @@
+/private/tmp/qingshi-b8-python/bin/python 3.12.14 (main, Aug 25 2026, 13:50:33) [Clang 22.1.3 ]
+parser valid_with_trailer: accepted=10000/10000 median=9.42 us
+pool valid_with_trailer: accepted=200/200 median=109.04 us opened=1 reused=199 available_slots=4/4
+parser wrong_data_delimiter: accepted=0/10000 median=9.42 us
+pool wrong_data_delimiter: accepted=0/200 median=237.27 us opened=200 reused=0 available_slots=4/4
+parser invalid_trailer: accepted=0/10000 median=7.75 us
+pool invalid_trailer: accepted=0/200 median=219.40 us opened=200 reused=0 available_slots=4/4
+exit=0
