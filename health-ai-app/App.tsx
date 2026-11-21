@@ -72,9 +72,9 @@ function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void
   const { select: selectSnapshotDate } = home;
   const { deps, ready, initError, retryInit } = useAppBoot({ dispatch, refresh, newlyRegistered: accountNavigation?.newlyRegistered });
 
-  const selectHomeDate = (date: string) => {
+  const selectHomeDate = useCallback((date: string) => {
     if (deps) selectSnapshotDate(deps, date);
-  };
+  }, [deps, selectSnapshotDate]);
   const today = deps ? computeStatisticsDate(deps.now(), deps.tzOffsetMin()) : null;
   const recordsDate = route.name === 'records' ? route.date ?? today : null;
   const recordsSource = useMemo(() => (deps ? createRecordsDataSource(deps) : null), [deps]);
@@ -118,9 +118,9 @@ function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void
     deps, nav, navRef, dispatch, push, refresh, refreshRecordsAfterMealChange, bumpDetailEpoch,
     runQueue, keyState, recordsDate, minSelectableDate, lifetime,
   });
+  const { clearResult } = photo.actions;
+  const openMeal = useCallback((id: string) => { clearResult(); push({ name: 'meal', mealId: id }); }, [clearResult, push]);
   if (initError || !deps || !ready) return <StartupFallback initError={initError} onRetry={retryInit} />;
-
-  const openMeal = (id: string) => { photo.actions.clearResult(); push({ name: 'meal', mealId: id }); };
   const screen = <AppRouter deps={deps} today={today} recordsDate={recordsDate}
     nav={navigation} session={session} records={recordsData} detail={detail} queue={queue} photo={photo} recipes={recipes}
     online={online} minSelectableDate={minSelectableDate} selectHomeDate={selectHomeDate}

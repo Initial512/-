@@ -18,7 +18,7 @@ import { SettingsScreen } from '../../features/me/SettingsScreen.tsx';
 import { MeScreen, PrivacyScreen, WelcomeScreen } from '../../features/me/StaticScreens.tsx';
 import { RecordsScreen } from '../../features/records/RecordsScreen.tsx';
 import type { ReactNode } from 'react';
-import { useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import type { AppDeps } from '../../application/deps.ts';
 import type { useRecordsData } from '../../features/records/useRecordsData.ts';
 import type { useJobQueue } from '../useJobQueue.ts';
@@ -27,6 +27,10 @@ import type { useMealDetail } from '../useMealDetail.ts';
 import type { useNavigation } from '../useNavigation.ts';
 import type { usePhotoCapture } from '../usePhotoCapture.ts';
 import { MealRoute } from './MealRoute.tsx';
+
+const HomeScreen = memo(MoonlightHome);
+const RecordsPage = memo(RecordsScreen);
+const RecipePage = memo(RecipeStack);
 
 interface AppRouterProps {
   deps: AppDeps;
@@ -66,12 +70,27 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
     if (!target) { logger.warn('me.row_without_screen', { row }); return; }
     push(target);
   };
-  // 同一时刻按 0 点算出的自然日与按 04:00 日界算出的统计日不同，说明正处于凌晨 0–4 点。
-  const beforeDayCutoff = !!today && computeStatisticsDate(deps.now(), deps.tzOffsetMin(), 0) !== today;
-  const homeScreen = <MoonlightHome homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''} beforeDayCutoff={beforeDayCutoff} recordDates={homeRecordDates}
-    onSelectDate={selectHomeDate} onOpenCalendar={() => setHomeCalendar(true)} state={dashboard} managed={managed} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
-    toUri={deps.files.toUri} planning={planning} onReload={() => { void refresh(deps); }} onOpenHealth={() => push({ name: 'health', onboarding: false })} onRecords={() => push({ name: 'records', date: homeDate })}
-    onOpenMeal={openMeal} />;
+  const openCalendar = useCallback(() => setHomeCalendar(true), [setHomeCalendar]);
+  const openHealth = useCallback(() => push({ name: 'health', onboarding: false }), [push]);
+  const openRecords = useCallback(() => push({ name: 'records', date: homeDate }), [push, homeDate]);
+  const reloadHome = useCallback(() => { void refresh(deps); }, [refresh, deps]);
+  const reloadRecords = useCallback(() => { void refreshRecordsAll(); }, [refreshRecordsAll]);
+  const selectRecordsDate = useCallback((date: string) => dispatch({ type: 'replaceTop', route: { name: 'records', date } }), [dispatch]);
+  const openBackfill = useCallback(() => { void pick('library', 'records', true); }, [pick]);
+  const openRecipe = useCallback((id: string) => push({ name: 'recipe', recipeId: id }), [push]);
+  const openAccount = account?.open;
+  const openRecipeAccess = useCallback(() => {
+    if (managed) openAccount?.();
+    else push({ name: 'aiKey' });
+  }, [managed, openAccount, push]);
+  const deleteRecords = useCallback(async (ids: string[]) => {
+    // 逐条软删除，失败项仍保持选中可重试。引用照片只扫一次，文件并发删除。
+    const { deleted, failed } = await deleteMeals(deps, ids).catch(() => ({ deleted: [] as string[], failed: ids }));
+    for (const id of deleted) dispatch({ type: 'closeMeal', mealId: id });
+    if (failed.length) logger.warn('meal.batch_delete_partial', { failed: failed.length, total: ids.length });
+    await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]).catch(() => undefined);
+    return failed;
+  }, [deps, dispatch, refresh, refreshRecordsAfterMealChange]);
   const healthPlanning = useMemo(() => createHealthPlanning(deps), [deps]);
   let screen: ReactNode;
   switch (route.name) {
@@ -92,19 +111,11 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
       screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
         onChanged={() => { void refresh(deps); }} />; break;
     case 'records':
-      screen = <RecordsScreen date={recordsDate ?? today ?? ''} today={today ?? ''} data={recordsData.date === recordsDate ? recordsData.data : null}
+      screen = <RecordsPage date={recordsDate ?? today ?? ''} today={today ?? ''} summaryHour={recordsDate && recordsDate === today ? new Date().getHours() : null}
+        data={recordsData.date === recordsDate ? recordsData.data : null}
         loading={!recordsData.date || recordsData.date !== recordsDate || recordsData.loading} error={recordsData.date === recordsDate && recordsData.error} recordDates={recordsData.dates} managed={managed} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
-        toUri={deps.files.toUri} onBack={pop} onReload={() => { void refreshRecordsAll(); }} onOpenMeal={openMeal}
-        onSelectDate={(d) => dispatch({ type: 'replaceTop', route: { name: 'records', date: d } })} onLibrary={() => { void pick('library', 'records', true); }}
-        onDeleteMeals={async (ids) => {
-          // 逐条软删除（各自一个事务），某条失败不影响其余，失败项返回给界面保持选中可重试；
-          // 引用照片只扫一次，文件并发删除。不用「一个大事务」：那会把「部分成功」变成「全有或全无」。
-          const { deleted, failed } = await deleteMeals(deps, ids).catch(() => ({ deleted: [] as string[], failed: ids }));
-          for (const id of deleted) dispatch({ type: 'closeMeal', mealId: id });
-          if (failed.length) logger.warn('meal.batch_delete_partial', { failed: failed.length, total: ids.length });
-          await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]).catch(() => undefined);
-          return failed;
-        }} />; break;
+        toUri={deps.files.toUri} onBack={pop} onReload={reloadRecords} onOpenMeal={openMeal}
+        onSelectDate={selectRecordsDate} onLibrary={openBackfill} onDeleteMeals={deleteRecords} />; break;
     case 'meal':
       screen = <MealRoute deps={deps} route={route} today={today} online={online} nav={nav} session={session} detail={detail}
         queue={queue} photo={photo} refreshRecordsAfterMealChange={refreshRecordsAfterMealChange}
@@ -118,12 +129,18 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         : <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     // 列表和详情是同一个组件：进出详情时列表不卸载，菜品图才能在两者之间飞。
     case 'recipes':
-    case 'recipe': screen = <RecipeStack session={recipes} catalog={deps.recipeCatalog} online={online}
+    case 'recipe': screen = <RecipePage session={recipes} catalog={deps.recipeCatalog} online={online}
       hasKey={managed ? !!account?.user && keyState.hasKey === true : keyState.hasKey !== false} recipeId={route.name === 'recipe' ? route.recipeId : null}
-      onOpenRecipe={(id) => push({ name: 'recipe', recipeId: id })} onBack={pop} onOpenKey={() => managed ? account?.open() : push({ name: 'aiKey' })} />; break;
+      onOpenRecipe={openRecipe} onBack={pop} onOpenKey={openRecipeAccess} />; break;
     case 'home':
-    default:
-      screen = homeScreen;
+    default: {
+      // 自然日已换、统计日未换时提示凌晨 04:00 规则。
+      const beforeDayCutoff = !!today && computeStatisticsDate(deps.now(), deps.tzOffsetMin(), 0) !== today;
+      screen = <HomeScreen homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''} beforeDayCutoff={beforeDayCutoff} recordDates={homeRecordDates}
+        onSelectDate={selectHomeDate} onOpenCalendar={openCalendar} state={dashboard} managed={managed} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
+        toUri={deps.files.toUri} planning={planning} onReload={reloadHome} onOpenHealth={openHealth} onRecords={openRecords}
+        onOpenMeal={openMeal} />;
+    }
   }
   return screen;
 }

@@ -11,6 +11,10 @@ import { isInternalBuild } from '../config/featureFlags.ts';
 import { createLocalReader } from './localRecovery.ts';
 import { loadHomeJobStatus, loadLocalSnapshot, type LocalSnapshot } from '../application/homeSnapshot.ts';
 
+function keepEqualValues<T extends string | number>(previous: T[], next: T[]): T[] {
+  return previous.length === next.length && previous.every((value, index) => value === next[index]) ? previous : next;
+}
+
 export function useLocalSnapshot() {
   const [planning, setPlanning] = useState<PlanningState | null>(null);
   // null follows the current 04:00 statistics day; explicit past dates survive refresh/tab changes.
@@ -21,7 +25,6 @@ export function useLocalSnapshot() {
   const [dateFloorSources, setDateFloorSources] = useState<number[]>([]);
   const [dashboard, setDashboard] = useState<DashboardState>({ kind: 'loading' });
   const [keyState, setKeyState] = useState<KeyState>({ kind: 'loading', hasKey: null, pauseReason: null });
-  const keyStateRef = useRef<KeyState>({ kind: 'loading', hasKey: null, pauseReason: null });
   const [failedCount, setFailedCount] = useState(0);
   const [meals, setMeals] = useState<MealListRow[]>([]);
   const [mealCount, setMealCount] = useState(0);
@@ -47,6 +50,10 @@ export function useLocalSnapshot() {
     if (sig === planningSig.current) return;
     planningSig.current = sig;
     setPlanning(next);
+  }, []);
+  const showKeyState = useCallback((next: KeyState) => {
+    setKeyState(previous => previous.kind === next.kind && previous.hasKey === next.hasKey &&
+      previous.pauseReason === next.pauseReason ? previous : next);
   }, []);
 
   /**
@@ -91,7 +98,7 @@ export function useLocalSnapshot() {
     return complete;
   }, [showDashboard]);
 
-  const selectHomeDate = (deps: AppDeps, date: string) => {
+  const selectHomeDate = useCallback((deps: AppDeps, date: string) => {
     const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
     if (date > currentDay) return;
     const selected = date === currentDay ? null : date;
@@ -100,7 +107,7 @@ export function useLocalSnapshot() {
     setHomeCalendar(false);
     showDashboard({ kind: 'loading' });
     return refresh(deps);
-  };
+  }, [refresh, showDashboard]);
 
   // 本机数据与 Key 独立读取；短暂失败时只重试本机读取，不调用 AI 队列。
   useEffect(() => {
@@ -112,28 +119,31 @@ export function useLocalSnapshot() {
       publish: (snapshot) => {
         // null = 本次没读（心跳的轻量模式），保留上一次的值，不要当成"没有记录"。
         metadataRefreshFailed.current = snapshot.dashboard.status === 'rejected' || snapshot.recordDates?.status === 'rejected';
-        if (snapshot.recordDates?.status === 'fulfilled') setHomeRecordDates(snapshot.recordDates.value);
-        if (snapshot.dateFloorSources?.status === 'fulfilled') setDateFloorSources(snapshot.dateFloorSources.value);
+        const recordDates = snapshot.recordDates;
+        const floorSources = snapshot.dateFloorSources;
+        if (recordDates?.status === 'fulfilled') setHomeRecordDates(previous => keepEqualValues(previous, recordDates.value));
+        if (floorSources?.status === 'fulfilled') setDateFloorSources(previous => keepEqualValues(previous, floorSources.value));
         showPlanning(snapshot.plan.status === 'fulfilled' ? snapshot.plan.value : null);
         showDashboard(snapshot.dashboard.status === 'fulfilled' ? { kind: 'ready', data: snapshot.dashboard.value } : { kind: 'error' });
         if (snapshot.key.status === 'fulfilled' && snapshot.key.value) {
-          const nextKey: KeyState = { kind: snapshot.key.value.kind, hasKey: snapshot.key.value.kind !== 'none', pauseReason: snapshot.key.value.pauseReason };
-          keyStateRef.current = nextKey;
-          setKeyState(nextKey);
+          showKeyState({ kind: snapshot.key.value.kind, hasKey: snapshot.key.value.kind !== 'none', pauseReason: snapshot.key.value.pauseReason });
         } else if (snapshot.key.status === 'rejected') {
-          const unavailable: KeyState = { kind: 'error', hasKey: null, pauseReason: null };
-          keyStateRef.current = unavailable;
-          setKeyState(unavailable);
+          showKeyState({ kind: 'error', hasKey: null, pauseReason: null });
         }
         if (snapshot.failed.status === 'fulfilled') setFailedCount(snapshot.failed.value);
         if (snapshot.internal.status === 'fulfilled' && snapshot.internal.value) { setMeals(snapshot.internal.value[0]); setMealCount(snapshot.internal.value[1]); }
         if (snapshot.dashboard.status === 'rejected' || snapshot.key.status === 'rejected') logger.error('dashboard.load_failed', {});
       },
-      onError: () => { metadataRefreshFailed.current = true; const unavailable: KeyState = { kind: 'error', hasKey: null, pauseReason: null }; keyStateRef.current = unavailable; showDashboard({ kind: 'error' }); setKeyState(unavailable); logger.error('dashboard.load_failed', {}); },
+      onError: () => {
+        metadataRefreshFailed.current = true;
+        showDashboard({ kind: 'error' });
+        showKeyState({ kind: 'error', hasKey: null, pauseReason: null });
+        logger.error('dashboard.load_failed', {});
+      },
     });
     readerRef.current = reader;
     return () => { lifetime.alive = false; lifetime.lifecycle += 1; reader.dispose(); if (readerRef.current === reader) readerRef.current = null; };
-  }, [showDashboard, showPlanning]);
+  }, [showDashboard, showKeyState, showPlanning]);
 
   return {
     data: { planning, homeRecordDates, dateFloorSources, dashboard, keyState, failedCount, meals, mealCount },

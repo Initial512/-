@@ -31,8 +31,10 @@ test('五个底部入口连接首页、饮食、照片来源、食谱与我的�
   const router = read('src/app/screens/AppRouter.tsx');
   assert.match(rootTabs, /<QingshiTabs active=/);
   // 食谱列表和详情共用一个容器：进出详情时列表不卸载。
-  assert.match(router, /case 'recipes':\n\s*case 'recipe': screen = <RecipeStack/);
-  assert.match(router, /onRecords=\{\(\) => push\(\{ name: 'records'/);
+  assert.match(router, /const RecipePage = memo\(RecipeStack\)/);
+  assert.match(router, /case 'recipes':\n\s*case 'recipe': screen = <RecipePage/);
+  assert.match(router, /const openRecords = useCallback\(\(\) => push\(\{ name: 'records'/);
+  assert.match(router, /onRecords=\{openRecords\}/);
   assert.match(rootTabs, /onSelect=\{\(tab\) => \{ const next: Route = tab === 'records'/);
 });
 
@@ -120,7 +122,8 @@ test('来源选择不创建餐食、不调用AI；预览保存、费用授权与
   assert.doesNotMatch(pick,/submitPhoto\(|runQueue\(|authorizeJobs\(/);
   assert.doesNotMatch(pick,/exif: true/);assert.match(capture,/capturedAtUtc: deps\.now\(\), captureTzOffsetMin: deps\.tzOffsetMin\(\)/);assert.match(capture,/setPending\(next\)/);
   assert.match(rootTabs,/onPickSource=\{\(source\) => pick\(source, route.name === 'records' \? 'records' : 'home'\)\}/);
-  assert.match(router,/onLibrary=\{\(\) => \{ void pick\('library', 'records', true\)/);
+  assert.match(router,/const openBackfill = useCallback\(\(\) => \{ void pick\('library', 'records', true\)/);
+  assert.match(router,/onLibrary=\{openBackfill\}/);
   assert.match(capture,/recognizeWithConsent: recognize \? true : undefined/);
   const draft=read('src/features/meals/MealCameraScreen.tsx');
   assert.doesNotMatch(draft,/同意并识别/);assert.doesNotMatch(draft,/仅保存到本机|同意费用并保存识别/);assert.match(draft,/按选图时间记录/);

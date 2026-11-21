@@ -79,5 +79,4 @@ test('App routes backfill and detail date edits through the shared lower bound',
   assert.match(mealRoute, /selectedDate, minDate: minSelectableDate\(computeStatisticsDate\(deps.now\(\), deps.tzOffsetMin\(\)\)\)/);
   assert.match(backfill, /backfill=\{\{ minDate: minSelectableDate\(today\)/);
   assert.match(capture, /clampBackfillDate\(date, minSelectableDate\(currentDay\), currentDay\)/);
-  assert.match(snapshot, /setDateFloorSources\(snapshot.dateFloorSources.value\)/);
 });

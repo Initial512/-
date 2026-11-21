@@ -25,8 +25,8 @@ import { ContentFade, ImageShimmer, MealListSkeleton, SegmentedControl } from '.
  */
 const IN_FLIGHT = new Set(['queued', 'processing', 'retry_wait']);
 
-export function RecordsScreen({ date, today, data, loading, error, recordDates, hasKey, keyPaused, managed, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload, onDeleteMeals }: {
-  date: string; today: string; data: DashboardData | null; loading: boolean; error: boolean; recordDates: string[]; hasKey: boolean | null; keyPaused: boolean; managed?: boolean;
+export function RecordsScreen({ date, today, summaryHour, data, loading, error, recordDates, hasKey, keyPaused, managed, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload, onDeleteMeals }: {
+  date: string; today: string; summaryHour?: number | null; data: DashboardData | null; loading: boolean; error: boolean; recordDates: string[]; hasKey: boolean | null; keyPaused: boolean; managed?: boolean;
   toUri: (path: string) => string; onSelectDate: (date: string) => void; onOpenMeal: (id: string) => void; onLibrary: () => void; onBack: () => void; onReload: () => void;
   /** 逐条删除选中的记录，返回没删掉的记录 id。 */
   onDeleteMeals?: (ids: string[]) => Promise<string[]>;
@@ -79,6 +79,8 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
   const body = { color: colors.ink, fontSize: 16, lineHeight: 24, flexShrink: 1 };
   const note = { color: colors.muted, fontSize: 14, lineHeight: 22, flexShrink: 1 };
   const hasRecord = new Set(recordDates);
+  // 路由传入的小时让跨小时的根更新通过 memo。筛选等局部更新也读取当下小时。
+  const currentSummaryHour = date === today && summaryHour !== null ? new Date().getHours() : null;
   const footer = selection ? <View style={{ gap: 8 }}>
     {deleteError ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[note, { color: colors.error }]}>{deleteError}</Text> : null}
     <View style={s.selectBar}>
@@ -90,7 +92,7 @@ export function RecordsScreen({ date, today, data, loading, error, recordDates, 
   </View> : undefined;
   return <PageScaffold title="饮食" rootTitle hideBack onBack={onBack} footer={footer} compactFooter
     right={<DateSwitcher date={date} today={today} onSelectDate={onSelectDate} disabled={!!selection} onOpenPicker={() => setPicker(true)} />}>
-    {!initialLoading && !error && data ? <ContentFade><DietSummary data={data} hour={date === today ? new Date().getHours() : null} /></ContentFade> : null}
+    {!initialLoading && !error && data ? <ContentFade><DietSummary data={data} hour={currentSummaryHour} /></ContentFade> : null}
     <View style={s.chips}>
       <SegmentedControl style={s.segments} value={filter} onChange={setFilter}
         options={[{ key: 'all', label: '全部' }, { key: 'pending', label: `待处理 ${pending.length}` }]} />

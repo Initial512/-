@@ -346,7 +346,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         {meal?.nutrition ? <View style={[s.nutrients, fontScale > 1.3 && { flexDirection: 'column' }]}>
           {(['protein', 'fat', 'carbs'] as const).map((key, i) => <View key={key} style={[s.nutrient, i > 0 && fontScale <= 1.3 && s.nutrientDivider]}>
             <View style={s.nutrientLabel}><View style={[s.nutrientDot, { backgroundColor: [qingshi.protein, qingshi.fat, qingshi.carbs][i] }]} /><Text style={[note, { fontSize: 12 }]}>{['蛋白质', '脂肪', '碳水'][i]}</Text></View>
-            <NumberText value={meal.nutrition![key]} decimals={1} style={[s.nutrientValue, { color: colors.ink }]}><Text style={[s.nutrientUnit, { color: colors.muted }]}> g</Text></NumberText>
+            <NumberText value={meal.nutrition![key]} decimals={1} animate={false} style={[s.nutrientValue, { color: colors.ink }]}><Text style={[s.nutrientUnit, { color: colors.muted }]}> g</Text></NumberText>
           </View>)}
         </View> : null}
         {meal?.nutrition ? <Text style={note}>AI 估算，实际摄入可能随份量和做法变化。</Text> : null}

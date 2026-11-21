@@ -3,7 +3,7 @@
  * 放在 App 根部，进入食谱详情再返回时页面会重建，但这里的状态还在。
  * 对话只在内存里：主动关闭面板即清除，不写入数据库。
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RecipeAskResult } from '../../application/recipeAssistant.ts';
 import type { RecipeCategory } from '../../domain/recipes/catalog.ts';
 import type { RecipeExchange, RecipePick } from '../../domain/recipes/recommendation.ts';
@@ -81,6 +81,7 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
   const saveScroll = useCallback((offset: number) => { scrollOffset.current = offset; }, []);
   const savedScroll = useCallback(() => scrollOffset.current, []);
 
-  return { saveFilters, savedFilters, saveScroll, savedScroll, panelOpen, messages, sending, send, openPanel, closePanel };
+  return useMemo(() => ({ saveFilters, savedFilters, saveScroll, savedScroll, panelOpen, messages, sending, send, openPanel, closePanel }),
+    [saveFilters, savedFilters, saveScroll, savedScroll, panelOpen, messages, sending, send, openPanel, closePanel]);
 }
 export type RecipeSession = ReturnType<typeof useRecipeSession>;

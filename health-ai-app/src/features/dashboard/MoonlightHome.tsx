@@ -80,7 +80,7 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
             <Card style={s.metric}>
               <View>
                 <View style={s.metricTop}><Icon name="flame" color={colors.calorie} size={18} /><Text style={s.metricLabel}>{homeDate === today ? '今日各餐' : '当日各餐'}</Text></View>
-                <NumberText value={data?.total?.kcal} style={s.metricValue}><Text style={s.metricUnit}> kcal</Text></NumberText>
+                <NumberText value={data?.total?.kcal} animate={false} style={s.metricValue}><Text style={s.metricUnit}> kcal</Text></NumberText>
               </View>
               <View style={s.mealChart}>{periods.map(period => <View key={period.label} style={s.mealColumn} accessible accessibilityLabel={`${period.label} ${period.empty ? '未记录' : period.kcal === null ? '暂无热量数据' : `${Math.round(period.kcal)} kcal`}`}>
                 <Text style={s.barValue}>{!data || period.kcal === null ? '—' : Math.round(period.kcal)}</Text>
@@ -94,7 +94,7 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
               return <Card key={key} style={s.metric}>
                 <View>
                   <View style={s.metricTop}><Icon name={(['carbs', 'fat', 'protein'] as const)[i]!} color={tint} size={18} /><Text style={s.metricLabel}>{['碳水', '脂肪', '蛋白质'][i]}</Text></View>
-                  <NumberText value={data?.total?.[key]} decimals={1} style={s.metricValue}><Text style={s.metricUnit}> g</Text></NumberText>
+                  <NumberText value={data?.total?.[key]} decimals={1} animate={false} style={s.metricValue}><Text style={s.metricUnit}> g</Text></NumberText>
                 </View>
                 <View>
                   <View style={s.metricTrack}><View style={{ height: 6, borderRadius: 3, backgroundColor: tint, width: `${100 * (balance.progress ?? 0)}%` }} /></View>

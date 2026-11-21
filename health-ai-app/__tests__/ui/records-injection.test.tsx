@@ -9,12 +9,19 @@ import { computeStatisticsDate } from '../../src/domain/time/statisticsDate.ts';
 import { makeEnv, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
 
 let mockInternalBuild = false;
+let mockNetworkListener: ((state: { isConnected: boolean }) => void) | null = null;
 jest.mock('../../src/config/featureFlags.ts', () => {
   const actual = jest.requireActual<object>('../../src/config/featureFlags.ts');
   return { ...actual, isInternalBuild: () => mockInternalBuild };
 });
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
-jest.mock('expo-network', () => ({ addNetworkStateListener: () => ({ remove() {} }), getNetworkStateAsync: async () => ({ isConnected: false }) }));
+jest.mock('expo-network', () => ({
+  addNetworkStateListener: (listener: typeof mockNetworkListener) => {
+    mockNetworkListener = listener;
+    return { remove() { mockNetworkListener = null; } };
+  },
+  getNetworkStateAsync: async () => ({ isConnected: false }),
+}));
 jest.mock('../../src/bootstrap/composition.ts', () => ({ createAppDeps: jest.fn() }));
 jest.mock('../../src/application/jobRunner.ts', () => ({
   isQueueRunActive: () => false,
@@ -79,4 +86,46 @@ test('切换日期读取对应日期的餐食，旧日期结果不会留在新�
   await waitFor(() => expect(records().data?.statisticsDate).toBe(past));
   expect(records().date).toBe(past);
   expect(records().data?.meals.map((meal) => meal.id)).toEqual([pastMealId]);
+});
+
+test('首页日历弹出时保持首页 props，选择日期后更新首页', async () => {
+  await render(<App />);
+  await waitFor(() => expect(home().state.kind).toBe('ready'));
+
+  const delivered = jest.mocked(MoonlightHome).mock.calls.length;
+  await act(async () => { home().onOpenCalendar(); });
+  expect(jest.mocked(MoonlightHome)).toHaveBeenCalledTimes(delivered);
+
+  await act(async () => { home().onSelectDate(past); });
+  await waitFor(() => expect(home().homeDate).toBe(past));
+  const state = home().state;
+  expect(state.kind === 'ready' && state.data.meals[0]?.id).toBe(pastMealId);
+});
+
+test('记录页跳过无关网络状态重渲染，后续日期切换生效', async () => {
+  await openRecords();
+  await waitFor(() => expect(records().data?.statisticsDate).toBe(today));
+  const delivered = jest.mocked(RecordsScreen).mock.calls.length;
+  expect(mockNetworkListener).not.toBeNull();
+  await act(async () => { mockNetworkListener?.({ isConnected: true }); });
+  expect(jest.mocked(RecordsScreen)).toHaveBeenCalledTimes(delivered);
+  await act(async () => records().onSelectDate(past));
+  await waitFor(() => expect(records().data?.meals[0]?.id).toBe(pastMealId));
+});
+
+test('当前日小结随本地小时变化刷新，历史日保留空小时', async () => {
+  const clock = jest.spyOn(Date.prototype, 'getHours').mockReturnValue(17);
+  try {
+    await openRecords();
+    await waitFor(() => expect(records().data?.statisticsDate).toBe(today));
+    expect(records().summaryHour).toBe(17);
+    clock.mockReturnValue(18);
+    await act(async () => { mockNetworkListener?.({ isConnected: true }); });
+    expect(records().summaryHour).toBe(18);
+    await act(async () => records().onSelectDate(past));
+    await waitFor(() => expect(records().data?.statisticsDate).toBe(past));
+    expect(records().summaryHour).toBeNull();
+  } finally {
+    clock.mockRestore();
+  }
 });

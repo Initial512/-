@@ -72,6 +72,21 @@ test('饮食页读取中显示占位，读屏仍能读到「正在读取记录�
   expect(screen.getByLabelText('正在读取记录')).toBeTruthy();
 });
 
+test('饮食页只切换本地筛选时也更新跨 18:00 的小结', async () => {
+  const clock = jest.spyOn(Date.prototype, 'getHours').mockReturnValue(17);
+  try {
+    await render(<Providers><RecordsScreen date={today} today={today} summaryHour={17} data={dayData(500)} loading={false}
+      error={false} recordDates={[today]} hasKey keyPaused={false} toUri={path => path}
+      onSelectDate={jest.fn()} onOpenMeal={jest.fn()} onLibrary={jest.fn()} onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
+    expect(screen.getByText(/晚餐可搭配/)).toBeTruthy();
+    clock.mockReturnValue(18);
+    await fireEvent.press(screen.getByRole('button', { name: /^待处理/ }));
+    expect(screen.getByText(/下一餐可搭配/)).toBeTruthy();
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 test('热量超出时显示趋势胶囊，没超出不显示', async () => {
   const over = await render(<Providers><DietSummary data={dayData(1250)} hour={12} /></Providers>);
   expect(screen.getByLabelText('热量超出 250 kcal')).toBeTruthy();
