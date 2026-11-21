@@ -1,0 +1,22 @@
+Client · npm run verify · exit 0
+Architecture audit passed (Features and Persistence boundaries, production replacements)
+ℹ tests 879
+ℹ pass 877
+ℹ fail 0
+ℹ skipped 2
+Test Suites: 41 passed, 41 total
+Tests:       397 passed, 397 total
+Production bundle audit passed (3026351 bytes, index.ts, App.tsx, all four replacement modules, no diagnostic markers)
+
+Backend · CPython 3.12.14 external venv, application dependencies from backend/.venv/lib/python3.12/site-packages
+python -m pytest -q · SQLite · exit 0
+314 passed, 26 skipped, 7 warnings in 36.55s
+python -m pytest -q · PostgreSQL 17.4 via local Unix socket · exit 0
+340 passed, 7 warnings in 50.69s
+ruff 0.11.8 check app tests migrations ops · exit 0
+All checks passed!
+
+SQLite interrupted upgrade regression against original 0010 · expected red
+E       sqlite3.OperationalError: index ix_ai_attempts_finished_at already exists
+E       sqlalchemy.exc.OperationalError: (sqlite3.OperationalError) index ix_ai_attempts_finished_at already exists
+1 failed in 0.21s

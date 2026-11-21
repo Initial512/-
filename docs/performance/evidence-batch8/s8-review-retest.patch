@@ -1,0 +1,113 @@
+diff --git a/backend/app/db.py b/backend/app/db.py
+index 1085fc2..6ced421 100644
+--- a/backend/app/db.py
++++ b/backend/app/db.py
+@@ -196,8 +196,8 @@ class AIAttempt(Base):
+     attempt_no: Mapped[int] = mapped_column(Integer)
+     fence: Mapped[int] = mapped_column(Integer)
+     state: Mapped[str] = mapped_column(String(24))
+-    started_at: Mapped[int] = mapped_column(Integer)
+-    finished_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
++    started_at: Mapped[int] = mapped_column(Integer, index=True)
++    finished_at: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+     error_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+ 
+ 
+diff --git a/backend/tests/test_migration.py b/backend/tests/test_migration.py
+index ca862a8..9e1f572 100644
+--- a/backend/tests/test_migration.py
++++ b/backend/tests/test_migration.py
+@@ -20,3 +20,64 @@ def test_migration(tmp_path, monkeypatch):
+         for c in inspector.get_unique_constraints("ai_requests")
+     )
+     engine.dispose()
++
++
++def test_attempt_history_indexes_preserve_rows_during_upgrade_and_downgrade(
++    tmp_path, monkeypatch
++):
++    monkeypatch.setenv("AUTH_MODE", "legacy_mock")
++    monkeypatch.setenv("ENVIRONMENT", "test")
++    url = f"sqlite:///{tmp_path}/attempt-history.sqlite"
++    monkeypatch.setenv("DATABASE_URL", url)
++    monkeypatch.setenv("MOCK_ACCESS_TOKEN", "synthetic-migration-token-only")
++    cfg = Config("alembic.ini")
++    command.upgrade(cfg, "0009")
++    engine = create_engine(url)
++    with engine.begin() as db:
++        db.exec_driver_sql(
++            "INSERT INTO ai_requests (id, owner, operation_id, payload_hash, kind,"
++            " state, prompt_version, acked) VALUES"
++            " ('request', 'fixture', 'operation', 'fixture', 'recognize_photo',"
++            " 'dispatching', 'fixture', false)"
++        )
++        db.exec_driver_sql(
++            "INSERT INTO ai_attempts (id, request_id, attempt_no, fence, state,"
++            " started_at, finished_at) VALUES"
++            " ('attempt', 'request', 1, 7, 'dispatching', 100, NULL)"
++        )
++
++    before_indexes = {
++        index["name"]: index["column_names"]
++        for index in inspect(engine).get_indexes("ai_attempts")
++    }
++    # SQLite DDL can persist before Alembic records the revision.
++    with engine.begin() as db:
++        db.exec_driver_sql(
++            "CREATE INDEX ix_ai_attempts_finished_at ON ai_attempts (finished_at)"
++        )
++    command.upgrade(cfg, "head")
++    command.upgrade(cfg, "head")
++    assert {
++        index["name"]: index["column_names"]
++        for index in inspect(engine).get_indexes("ai_attempts")
++    } == before_indexes | {
++        "ix_ai_attempts_finished_at": ["finished_at"],
++        "ix_ai_attempts_started_at": ["started_at"],
++    }
++    with engine.connect() as db:
++        assert db.exec_driver_sql("SELECT * FROM ai_attempts").one() == (
++            "attempt", "request", 1, 7, "dispatching", 100, None, None
++        )
++
++    with engine.begin() as db:
++        db.exec_driver_sql("DROP INDEX ix_ai_attempts_started_at")
++    command.downgrade(cfg, "0009")
++    assert {
++        index["name"]: index["column_names"]
++        for index in inspect(engine).get_indexes("ai_attempts")
++    } == before_indexes
++    with engine.connect() as db:
++        assert db.exec_driver_sql("SELECT * FROM ai_attempts").one() == (
++            "attempt", "request", 1, 7, "dispatching", 100, None, None
++        )
++    engine.dispose()
+diff --git a/backend/migrations/versions/0010_ai_attempt_time_indexes.py b/backend/migrations/versions/0010_ai_attempt_time_indexes.py
+new file mode 100644
+index 0000000..9437e3c
+--- /dev/null
++++ b/backend/migrations/versions/0010_ai_attempt_time_indexes.py
+@@ -0,0 +1,23 @@
++"""Index attempt windows used by the queue and the anomaly stop."""
++
++from alembic import op
++
++revision = "0010"
++down_revision = "0009"
++branch_labels = None
++depends_on = None
++
++
++def upgrade():
++    # SQLite may persist one DDL statement before Alembic records the revision.
++    op.create_index(
++        "ix_ai_attempts_finished_at", "ai_attempts", ["finished_at"], if_not_exists=True
++    )
++    op.create_index(
++        "ix_ai_attempts_started_at", "ai_attempts", ["started_at"], if_not_exists=True
++    )
++
++
++def downgrade():
++    op.drop_index("ix_ai_attempts_started_at", table_name="ai_attempts", if_exists=True)
++    op.drop_index("ix_ai_attempts_finished_at", table_name="ai_attempts", if_exists=True)

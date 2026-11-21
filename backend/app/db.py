@@ -196,8 +196,8 @@ class AIAttempt(Base):
     attempt_no: Mapped[int] = mapped_column(Integer)
     fence: Mapped[int] = mapped_column(Integer)
     state: Mapped[str] = mapped_column(String(24))
-    started_at: Mapped[int] = mapped_column(Integer)
-    finished_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    started_at: Mapped[int] = mapped_column(Integer, index=True)
+    finished_at: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     error_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
 
