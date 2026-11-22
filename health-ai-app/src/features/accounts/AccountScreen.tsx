@@ -15,8 +15,8 @@ export interface AccountActions {
 }
 type Mode = 'account' | 'login' | 'register' | 'change' | 'delete';
 const titles: Record<Mode, string> = { account: '账号', login: '登录轻食记', register: '创建账号', change: '修改密码', delete: '注销账号' };
-export function AccountScreen({ state, actions, onBack, synthetic, initialMode, managed = false, inline = false, externalMessage = '', registerBack }: {
-  initialMode?: AccountEntryMode; managed?: boolean; inline?: boolean; registerBack?: (handler: (() => void) | null) => void;
+export function AccountScreen({ state, actions, onBack, synthetic, initialMode, managed = false, onPrivacy, externalMessage = '', registerBack }: {
+  initialMode?: AccountEntryMode; managed?: boolean; onPrivacy?: () => void; registerBack?: (handler: (() => boolean) | null) => void;
   externalMessage?: string; state: AccountState; actions: AccountActions; onBack: () => void; synthetic: boolean;
 }) {
   const t = useTextStyles();
@@ -29,7 +29,7 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [confirm, setConfirm] = useState<'logout' | 'all' | 'delete' | null>(null);
-  const go = useCallback((next: Mode) => { setMode(next); setMessage(''); setPassword(''); setCurrent(''); }, []);
+  const go = useCallback((next: Mode) => { Keyboard.dismiss(); setMode(next); setMessage(''); setPassword(''); setCurrent(''); }, []);
   const run = async (work: () => Promise<void>, success = '') => {
     if (busy) return;
     setBusy(true); setMessage('');
@@ -46,11 +46,12 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
     </View>
   </View>;
   const back = useCallback(() => {
-    if (busy) return;
-    if (inline) { Keyboard.dismiss(); onBack(); return; }
-    if (mode === 'account' || mode === 'login' || (managed && mode === 'register')) onBack();
-    else go(state.user ? 'account' : 'login');
-  }, [busy, go, inline, managed, mode, onBack, state.user]);
+    if (busy) return true;
+    if (onPrivacy && mode === 'login') return false;
+    if (mode === 'account' || mode === 'login') onBack();
+    else go(onPrivacy || !state.user ? 'login' : 'account');
+    return true;
+  }, [busy, go, mode, onBack, onPrivacy, state.user]);
   useEffect(() => {
     registerBack?.(back);
     return () => registerBack?.(null);
@@ -93,21 +94,19 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
       {field(mode === 'delete' ? '输入当前密码确认' : mode === 'change' ? '新密码（至少12个字符）' : '密码（至少12个字符）', password, setPassword, true)}
       {mode === 'delete' ? <Text style={t.body}>注销后服务器会撤销所有会话并清除账号 AI 缓存，账号资料按30天保留规则处理。本机记录不会删除；之后不能用此账号登录。</Text> : null}
       <PillButton variant="primary" label={mode === 'delete' ? '继续注销' : mode === 'login' ? '登录' : mode === 'register' ? '注册并登录' : '确认'} busy={busy} onPress={() => { void submit(); }} />
-      {mode === 'login' && !inline ? <PillButton label="创建账号" variant="text" onPress={() => go('register')} /> : null}
+      {mode === 'login' ? <PillButton label="创建账号" variant="text" onPress={() => go('register')} /> : null}
     </>}
     {notice}
   </>;
-  if (inline) return <View style={s.inline}>{content}<PillButton variant="text" label="返回" disabled={busy} onPress={back} /></View>;
   return <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <PageScaffold title={managed && mode === 'register' ? '注册轻食记' : titles[mode]} onBack={back}>{content}{confirmDialog}</PageScaffold>
+    <PageScaffold title={managed && mode === 'register' ? '注册轻食记' : titles[mode]} onBack={back} hideBack={!!onPrivacy && mode === 'login'}>
+      {content}
+      {onPrivacy ? <PillButton variant="text" label="查看隐私说明" disabled={busy} onPress={onPrivacy} /> : null}
+      {confirmDialog}
+    </PageScaffold>
   </KeyboardAvoidingView>;
 }
-export function HistoryAssociation({ canClaim, onChoose, error, busy = false }: { canClaim: boolean; onChoose: (choice: 'legacy' | 'empty') => void; error: string; busy?: boolean }) {
-  const t = useTextStyles();
-  return <PageScaffold title="选择本机记录" hideBack><Text style={t.body}>这是此账号第一次在这台手机登录。请选择要使用的本机数据。</Text><Text style={t.note}>关联前将创建并校验完整备份，不上传记录和照片。已关联的记录不能被其他账号认领。</Text>{canClaim ? <PillButton variant="primary" label="关联本机现有饮食和健康记录" busy={busy} onPress={() => onChoose('legacy')} /> : null}<PillButton label="建立全新空数据集" disabled={busy} onPress={() => onChoose('empty')} />{!canClaim ? <Text style={t.note}>现有历史已关联或正由其他账号恢复，请使用独立空数据集。</Text> : null}{error ? <Text accessibilityRole="alert" style={t.body}>{error}</Text> : null}</PageScaffold>;
-}
 const s = StyleSheet.create({
-  inline: { gap: 10 },
   field: { gap: 6 },
   inputFrame: { borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 3,
     minHeight: 52, justifyContent: 'center', backgroundColor: colors.surface },

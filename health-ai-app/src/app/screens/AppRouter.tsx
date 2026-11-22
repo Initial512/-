@@ -97,9 +97,6 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
     case 'welcome':
       screen = <WelcomeScreen onStart={() => push({ name: 'health', onboarding: true })} onPrivacy={() => push({ name: 'privacy' })} />; break;
     case 'health':
-      if (account && !account.user && !planning?.profile) {
-        screen = <WelcomeScreen onStart={account.open} onPrivacy={() => push({ name: 'privacy' })} />; break;
-      }
       screen = <HealthProfileScreen key={`health-${route.onboarding}`} planning={healthPlanning} onboarding={route.onboarding} initialStep={route.step}
         onReturnHome={() => dispatch({ type: 'reset', stack: [{ name: 'home' }] })}
         onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
@@ -107,7 +104,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
     case 'settings': screen = managed ? null : <SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
     case 'me': screen = <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'aiKey':
-      if (managed) { screen = <WelcomeScreen onStart={() => account?.open()} onPrivacy={() => push({ name: 'privacy' })} />; break; }
+      if (managed) { screen = null; break; }
       screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
         onChanged={() => { void refresh(deps); }} />; break;
     case 'records':

@@ -10,10 +10,10 @@ import { retryLocal } from './localRecovery.ts';
 import type { NavAction } from './navigation/stack.ts';
 import { initialAppRoute } from './startup.ts';
 
-export function useAppBoot({ dispatch, refresh, newlyRegistered = false }: {
+export function useAppBoot({ dispatch, refresh, accountScoped = false }: {
   dispatch: Dispatch<NavAction>;
   refresh: (deps: AppDeps) => Promise<void>;
-  newlyRegistered?: boolean;
+  accountScoped?: boolean;
 }) {
   const [deps, setDeps] = useState<AppDeps | null>(null);
   const [ready, setReady] = useState(false);
@@ -32,8 +32,8 @@ export function useAppBoot({ dispatch, refresh, newlyRegistered = false }: {
         const recovered = await recoverOnStartup(d);
         const startup = await retryLocal(() => prepareStartupState(d), () => !cancelled);
         if (cancelled) return;
-        // W1-13：只有真正的新装才进 W1；覆盖安装的旧用户（有餐食、Key、档案或看过引导）一律回首页
-        const route = initialAppRoute(startup, !!d.visionGateway, newlyRegistered, !!cleared);
+        // 账号模式直接进入首页，独立运行的版本保留自己的首次引导。
+        const route = initialAppRoute(startup, accountScoped, !!cleared);
         dispatch({ type: 'reset', stack: [route] });
         setDeps(d);
         // 先出页面骨架（首页卡片显示读取中），再填数据；快照不再挡在首屏前。
@@ -46,7 +46,7 @@ export function useAppBoot({ dispatch, refresh, newlyRegistered = false }: {
       }
     })();
     return () => { cancelled = true; };
-  }, [refresh, initAttempt, dispatch, newlyRegistered]);
+  }, [refresh, initAttempt, dispatch, accountScoped]);
 
   const retryInit = () => {
     setInitError(null);

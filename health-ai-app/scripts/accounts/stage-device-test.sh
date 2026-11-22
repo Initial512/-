@@ -22,4 +22,4 @@ p.expo = { ...p.expo, autolinking: { ...p.expo?.autolinking, nativeModulesDir: '
 fs.writeFileSync(path, JSON.stringify(p, null, 2) + '\n');
 JS
 printf 'Staged isolated project: %s\n' "$test_dir"
-printf '%s\n' 'Build/install/Metro and force-stop commands: see docs/backend-migration/M2-B-report.md.'
+printf '%s\n' 'Use APP_VARIANT=development EXPO_PUBLIC_ACCOUNT_DEV=true to test the account flow.'

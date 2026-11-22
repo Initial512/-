@@ -97,38 +97,68 @@ test('password change and deletion clear session while local data keys remain', 
   await f.session.deleteAccount('New-Synthetic-Password');
   assert.equal(f.session.state.user, null);
 });
-test('registry claims preserve old file paths; A/B independent databases; cannot reclaim A', async () => {
+test('account registry keeps independent datasets and excludes the old shared and restored test data', async () => {
   const temp = makeTempDir('account-datasets-');
-  const regdb = await openNodeDb(join(temp.dir, 'registry.sqlite'));
-  const registry = new DatasetRegistry(regdb.db, randomUUID); await registry.init();
-  const manifest = { backup_id: 'synthetic-verified-backup', database_sha256: 'f'.repeat(64), counts: { meals: 1 }, photos: [] };
-  const a = await registry.select('user-a', 'legacy', async () => manifest);
-  const b = await registry.select('user-b', 'empty', async () => manifest);
-  assert.equal(a.db_name, 'health_data.sqlite'); assert.equal(a.root, '');
-  assert.notEqual(b.db_name, a.db_name); assert.notEqual(b.root, a.root);
-  assert.equal(await registry.canClaim('user-b'), false);
-  const da = await openNodeDb(join(temp.dir, a.db_name)); const db = await openNodeDb(join(temp.dir, b.db_name));
-  await da.db.runAsync("INSERT INTO app_settings VALUES('synthetic-owner','A')");
-  assert.equal(await db.db.getFirstAsync("SELECT value FROM app_settings WHERE key='synthetic-owner'"), null);
-  await db.db.runAsync("INSERT INTO app_settings VALUES('synthetic-owner','B')");
-  assert.equal((await da.db.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key='synthetic-owner'"))?.value, 'A');
-  assert.equal((await registry.owned('user-a'))?.dataset_id, 'legacy');
-  assert.notEqual((await registry.guest()).dataset_id, 'legacy');
-  const fa = nodeFileOps(join(temp.dir, a.root)); const fb = nodeFileOps(join(temp.dir, b.root));
-  assert.notEqual(fa.toUri('photos/same.jpg'), fb.toUri('photos/same.jpg'));
-  da.close(); db.close(); regdb.close(); temp.cleanup();
-});
-test('interrupted backup reservation survives reopen and cannot be stolen', async () => {
-  const temp = makeTempDir('account-claim-');
-  let opened = await openNodeDb(join(temp.dir, 'registry.sqlite'));
-  let registry = new DatasetRegistry(opened.db, randomUUID); await registry.init();
-  await assert.rejects(registry.select('user-a', 'legacy', async () => { throw new Error('simulated kill'); }));
-  assert.equal(await registry.owned('user-a'), null); opened.close();
-  opened = await openNodeDb(join(temp.dir, 'registry.sqlite')); registry = new DatasetRegistry(opened.db, randomUUID);
-  assert.equal(await registry.canClaim('user-b'), false);
-  await registry.select('user-a', 'legacy', async () => ({ backup_id: 'resumed', database_sha256: 'a'.repeat(64), counts: {}, photos: [] }));
-  assert.equal((await registry.owned('user-a'))?.db_name, 'health_data.sqlite');
-  opened.close(); temp.cleanup();
+  const registryPath = join(temp.dir, 'registry.sqlite');
+  const opened = await openNodeDb(registryPath);
+  try {
+    await opened.db.execAsync(`
+      CREATE TABLE datasets(dataset_id TEXT PRIMARY KEY, owner_user_id TEXT UNIQUE, db_name TEXT, root TEXT, legacy INTEGER NOT NULL);
+      CREATE TABLE dataset_active_restores(owner_user_id TEXT PRIMARY KEY, dataset_id TEXT);
+      CREATE TABLE dataset_claims(dataset_id TEXT PRIMARY KEY, owner_user_id TEXT, stage TEXT, manifest_json TEXT);
+      INSERT INTO datasets VALUES
+        ('legacy','legacy-owner','health_data.sqlite','',1),
+        ('restore-copy',NULL,'restore.sqlite','datasets/restore-copy',0),
+        ('guest-data',NULL,'guest.sqlite','datasets/guest-data',0),
+        ('existing','returning','existing.sqlite','datasets/existing',0);
+      INSERT INTO dataset_active_restores VALUES ('legacy-owner','restore-copy');
+      INSERT INTO dataset_claims VALUES ('legacy','pending-owner','backing_up',NULL);
+    `);
+    const legacy = await openNodeDb(join(temp.dir, 'health_data.sqlite'));
+    const existing = await openNodeDb(join(temp.dir, 'existing.sqlite'));
+    try {
+      await legacy.db.runAsync(`INSERT INTO meals
+        (id,client_op_id,captured_at_utc,local_tz_offset_min,statistics_date,status,created_at,updated_at)
+        VALUES ('test-meal','test-op',1,0,'2026-01-01','local_saved',1,1)`);
+      await legacy.db.runAsync(`INSERT INTO health_profiles VALUES ('local',1,'{"weightKg":64}','eligible',1)`);
+      await existing.db.runAsync("INSERT INTO app_settings VALUES ('owner-fixture','returning')");
+
+      const registry = new DatasetRegistry(opened.db, randomUUID);
+      await registry.init();
+      const [fresh, concurrent] = await Promise.all([registry.getOrCreate('new-user'), registry.getOrCreate('new-user')]);
+      assert.deepEqual({ ...fresh }, { ...concurrent });
+      assert.equal(fresh.db_name, `dataset_${fresh.dataset_id}.sqlite`);
+      assert.equal(fresh.root, `datasets/${fresh.dataset_id}`);
+      const knownPaths = ['health_data.sqlite', 'restore.sqlite', 'guest.sqlite', 'existing.sqlite'];
+      const formerOwner = await registry.getOrCreate('legacy-owner');
+      const pendingOwner = await registry.getOrCreate('pending-owner');
+      for (const dataset of [fresh, formerOwner, pendingOwner]) assert.ok(!knownPaths.includes(dataset.db_name));
+      assert.equal(new Set([fresh.root, formerOwner.root, pendingOwner.root]).size, 3);
+      const returning = await registry.getOrCreate('returning');
+      assert.equal(returning.db_name, 'existing.sqlite');
+      assert.equal(returning.root, 'datasets/existing');
+      assert.equal((await existing.db.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', ['owner-fixture']))?.value, 'returning');
+
+      const freshDb = await openNodeDb(join(temp.dir, fresh.db_name));
+      try {
+        for (const table of ['meals', 'health_profiles', 'nutrition_plans', 'meal_photos', 'ai_jobs']) {
+          assert.equal(await freshDb.db.getFirstAsync(`SELECT 1 FROM ${table}`), null);
+        }
+      } finally { freshDb.close(); }
+      assert.ok(await legacy.db.getFirstAsync('SELECT id FROM meals'));
+      assert.ok(await legacy.db.getFirstAsync('SELECT input_json FROM health_profiles'));
+      assert.notEqual(nodeFileOps(temp.dir).toUri('photos/same.jpg'), nodeFileOps(join(temp.dir, fresh.root)).toUri('photos/same.jpg'));
+
+      const reopened = await openNodeDb(registryPath);
+      try {
+        const afterRestart = new DatasetRegistry(reopened.db, randomUUID);
+        await afterRestart.init();
+        assert.deepEqual({ ...await afterRestart.getOrCreate('new-user') }, { ...fresh });
+        assert.deepEqual({ ...await afterRestart.getOrCreate('legacy-owner') }, { ...formerOwner });
+        assert.deepEqual({ ...await afterRestart.getOrCreate('returning') }, { ...returning });
+      } finally { reopened.close(); }
+    } finally { existing.close(); legacy.close(); }
+  } finally { opened.close(); temp.cleanup(); }
 });
 test('dataset close drains in-flight callback and blocks late writes after switch', async () => {
   const lease = new DatasetLease(); let release!: () => void; let written = false;
@@ -138,16 +168,6 @@ test('dataset close drains in-flight callback and blocks late writes after switc
   await assert.rejects(lease.run(async () => 'late callback'));
   assert.equal(written, false); release(); await old; await closing;
   assert.equal(written, true); assert.throws(() => lease.assert());
-});
-
-test('pending legacy claim cannot be bypassed by an empty dataset selection', async () => {
-  const temp = makeTempDir('account-claim-choice-');
-  const opened = await openNodeDb(join(temp.dir, 'registry.sqlite'));
-  const registry = new DatasetRegistry(opened.db, randomUUID); await registry.init();
-  await assert.rejects(registry.select('user-a', 'legacy', async () => { throw new Error('interrupted'); }));
-  await assert.rejects(registry.select('user-a', 'empty', async () => { throw new Error('not called'); }));
-  assert.equal(await registry.owned('user-a'), null);
-  opened.close(); temp.cleanup();
 });
 
 test('revocation on another device clears credentials but preserves cached local owner', async () => {

@@ -1,14 +1,14 @@
-import { MeScreen, WelcomeScreen } from '../../src/features/me/StaticScreens.tsx';
+import { MeScreen } from '../../src/features/me/StaticScreens.tsx';
 import { AccountContext, useAccountEntry } from '../../src/application/accounts/context.tsx';
 import { expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
-import { AccountScreen, HistoryAssociation, type AccountActions } from '../../src/features/accounts/AccountScreen.tsx';
+import { AccountScreen, type AccountActions } from '../../src/features/accounts/AccountScreen.tsx';
 import { AccountBoundary } from '../../src/app/accounts/AccountBoundary.tsx';
-import { accountSession, hasLegacyRecords, initializeAccountRegistry } from '../../src/application/accounts/runtime.ts';
-import type { DatasetRegistry } from '../../src/application/accounts/datasets.ts';
+import { accountSession, activateAccountDataset, initializeAccountRegistry } from '../../src/application/accounts/runtime.ts';
+import type { Dataset, DatasetRegistry } from '../../src/application/accounts/datasets.ts';
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-haptics', () => ({ impactAsync: async () => undefined, ImpactFeedbackStyle: { Light: 'light' } }));
 jest.mock('../../src/app/StartupFallback.tsx', () => ({ StartupFallback: () => null }));
@@ -17,8 +17,6 @@ jest.mock('../../src/application/accounts/runtime.ts', () => ({
   initializeAccountRegistry: jest.fn(),
   closeAccountDataset: jest.fn(),
   activateAccountDataset: jest.fn(),
-  backupLegacyDataset: jest.fn(),
-  hasLegacyRecords: jest.fn(),
   withMaintenance: (work: () => Promise<void>) => work(),
 }));
 function Providers({ children }: React.PropsWithChildren) {
@@ -43,14 +41,6 @@ test('registration submits secure credentials with no email challenge', async ()
   await fireEvent.press(screen.getByRole('button', { name: '注册并登录' }));
   expect(a.register).toHaveBeenCalledWith('synthetic-ui@example.com', 'Synthetic-UI-Password');
   expect(screen.queryByLabelText('邮件验证信息')).toBeNull();
-});
-test('history must be explicitly selected; already-owned legacy cannot be offered', async () => {
-  const choose = jest.fn();
-  await render(<Providers><HistoryAssociation canClaim={false} error="" onChoose={choose} /></Providers>);
-  expect(screen.queryByRole('button', { name: '关联本机现有饮食和健康记录' })).toBeNull();
-  expect(choose).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button', { name: '建立全新空数据集' }));
-  expect(choose).toHaveBeenCalledWith('empty');
 });
 test('logout and deletion require confirmation and never clear local data', async () => {
   const a = actions();
@@ -83,15 +73,6 @@ test('account deletion cancellation never submits; confirmation requires passwor
   await fireEvent.press(screen.getByRole('button',{name:'继续注销'}));await fireEvent.press(screen.getByRole('button',{name:'确认'}));expect(a.remove).toHaveBeenCalledWith('Synthetic-Delete-Password');
 });
 
-test('unregistered welcome offers login followed by registration without a profile bypass',async()=>{
-  const open=jest.fn();const start=jest.fn();
-  await render(<Providers><AccountContext.Provider value={{user:null,open}}><WelcomeScreen onStart={start} onPrivacy={()=>undefined}/></AccountContext.Provider></Providers>);
-  expect(screen.queryByRole('button',{name:'开始建档'})).toBeNull();
-  for (const label of ['登录','注册']) await fireEvent.press(screen.getByRole('button', { name: label }));
-  expect(open.mock.calls).toEqual([['login'], ['register']]);
-  expect(start).not.toHaveBeenCalled();
-});
-
 test('managed profile opens settings and keeps email and logout off the profile', async () => {
   const settings = jest.fn();
   await render(<Providers><AccountContext.Provider value={{ open: jest.fn(), user: {id:'a',email:'person@example.com',status:'active'} }}>
@@ -118,17 +99,27 @@ test('managed settings shows only email, logout and account deletion', async () 
 
 function MountedAccount() {
   const account = useAccountEntry();
-  return <Text>{account?.newlyRegistered ? 'newly registered data' : 'returning account data'}</Text>;
+  return <Text>{account?.user?.email}</Text>;
 }
 
-test('managed registration keeps the form during transition and opens a fresh account dataset directly', async () => {
+function datasetFor(user: string): Dataset {
+  return { dataset_id: `dataset-${user}`, owner_user_id: user, db_name: `dataset-${user}.sqlite`, root: `datasets/${user}` };
+}
+
+function mockRegistry(dataset: Dataset) {
+  const getOrCreate = jest.fn<DatasetRegistry['getOrCreate']>(async () => dataset);
+  const initialize = jest.mocked(initializeAccountRegistry).mockClear();
+  initialize.mockResolvedValue({ getOrCreate } as unknown as DatasetRegistry);
+  jest.mocked(activateAccountDataset).mockClear();
+  return { getOrCreate, initialize };
+}
+
+test('signed-out startup displays the form and registration opens the account without a data choice', async () => {
   const user = { id: 'fresh', email: 'fresh@example.com', status: 'active' as const };
   accountSession.state = { user: null, phase: 'signed_out' };
-  const dataset = { dataset_id: 'freshdata', owner_user_id: user.id, db_name: 'fresh.sqlite', root: 'fresh', legacy: 0 };
-  const guest = jest.fn();
-  const select = jest.fn<DatasetRegistry['select']>(async () => dataset);
-  jest.mocked(initializeAccountRegistry).mockResolvedValue({ owned: async () => null, canClaim: async () => true, select, guest } as unknown as DatasetRegistry);
-  jest.mocked(hasLegacyRecords).mockResolvedValue(false);
+  jest.mocked(accountSession.restore).mockResolvedValue(undefined);
+  const dataset = datasetFor(user.id);
+  const { getOrCreate, initialize } = mockRegistry(dataset);
   let finish!: () => void;
   jest.mocked(accountSession.register).mockImplementation(async () => {
     await new Promise<void>(resolve => { finish = resolve; });
@@ -136,40 +127,72 @@ test('managed registration keeps the form during transition and opens a fresh ac
     return user;
   });
   await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
-  expect(screen.queryByText('returning account data')).toBeNull();
-  expect(guest).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button', { name: '注册' }));
-  expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
-  expect(screen.queryByRole('header', { name: '注册轻食记' })).toBeNull();
+  expect(screen.getByRole('header', { name: '登录轻食记' })).toBeTruthy();
   expect(screen.getByLabelText('邮箱')).toBeTruthy();
+  expect(screen.queryByText(user.email)).toBeNull();
+  expect(initialize).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: '创建账号' }));
   await fireEvent.press(screen.getByRole('button', { name: '注册并登录' }));
-  expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
-  expect(screen.queryByText(/切换本机数据/)).toBeNull();
+  expect(screen.getByRole('header', { name: '注册轻食记' })).toBeTruthy();
+  expect(getOrCreate).not.toHaveBeenCalled();
   await act(async () => finish());
-  expect(await screen.findByText('newly registered data')).toBeTruthy();
-  expect(select).toHaveBeenCalledWith(user.id, 'empty', expect.any(Function));
+  expect(await screen.findByText(user.email)).toBeTruthy();
+  expect(getOrCreate).toHaveBeenCalledWith(user.id);
+  expect(activateAccountDataset).toHaveBeenCalledWith(dataset);
+  expect(screen.queryByText('选择本机记录')).toBeNull();
 });
 
-test('returning login requires explicit association for legacy records and does not mark registration', async () => {
+test('existing server account logs in without registration and failed login stays at the form', async () => {
   const user = { id: 'returning', email: 'returning@example.com', status: 'active' as const };
   accountSession.state = { user: null, phase: 'signed_out' };
-  const select = jest.fn(async () => ({ dataset_id: 'legacy', owner_user_id: user.id, db_name: 'health_data.sqlite', root: '', legacy: 1 }));
-  jest.mocked(initializeAccountRegistry).mockResolvedValue({ owned: async () => null, canClaim: async () => true, select } as unknown as DatasetRegistry);
-  jest.mocked(hasLegacyRecords).mockResolvedValue(true);
-  jest.mocked(accountSession.login).mockImplementation(async () => {
+  const dataset = datasetFor(user.id);
+  const { getOrCreate } = mockRegistry(dataset);
+  jest.mocked(accountSession.register).mockClear();
+  jest.mocked(accountSession.login).mockRejectedValueOnce(new Error('邮箱或密码错误')).mockImplementation(async () => {
     accountSession.state = { user, phase: 'ready' };
     return user;
   });
   await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
-  await fireEvent.press(screen.getByRole('button', { name: '登录' }));
-  expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
-  expect(screen.getByLabelText('密码（至少12个字符）').props.secureTextEntry).toBe(true);
-  await fireEvent.press(screen.getByRole('button', { name: '返回' }));
+  await fireEvent.press(screen.getByRole('button', { name: '查看隐私说明' }));
+  expect(screen.getByRole('header', { name: '隐私说明' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
+  const password = screen.getByLabelText('密码（至少12个字符）');
+  expect(password.props.secureTextEntry).toBe(true);
+  await fireEvent.changeText(password, 'Synthetic-UI-Password');
+  const login = () => fireEvent.press(screen.getByRole('button', { name: '登录' }));
+  await login();
+  expect(screen.getByRole('alert').props.children).toBe('邮箱或密码错误');
+  expect(getOrCreate).not.toHaveBeenCalled();
+  await login();
+  expect(await screen.findByText(user.email)).toBeTruthy();
+  expect(accountSession.login).toHaveBeenLastCalledWith(user.email, 'Synthetic-UI-Password');
+  expect(accountSession.register).not.toHaveBeenCalled();
+  expect(activateAccountDataset).toHaveBeenCalledWith(dataset);
+  expect(screen.queryByText('选择本机记录')).toBeNull();
+});
+
+test('a restored session opens its dataset without displaying the login form', async () => {
+  const user = { id: 'returning', email: 'returning@example.com', status: 'active' as const };
+  accountSession.state = { user: null, phase: 'signed_out' };
+  const dataset = datasetFor(user.id);
+  const { getOrCreate } = mockRegistry(dataset);
+  jest.mocked(accountSession.restore).mockImplementationOnce(async () => {
+    accountSession.state = { user, phase: 'ready' };
+  });
+  await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
+  expect(await screen.findByText(user.email)).toBeTruthy();
   expect(screen.queryByLabelText('邮箱')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: '登录' }));
-  await fireEvent.press(screen.getByRole('button', { name: '登录' }));
-  expect(await screen.findByRole('header', { name: '选择本机记录' })).toBeTruthy();
-  expect(select).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button', { name: '关联本机现有饮食和健康记录' }));
-  expect(await screen.findByText('returning account data')).toBeTruthy();
+  expect(getOrCreate).toHaveBeenCalledWith(user.id);
+  expect(activateAccountDataset).toHaveBeenCalledWith(dataset);
+});
+
+test('a cached identity that requires reauthentication opens the login form without mounting data', async () => {
+  const user = { id: 'reauth', email: 'reauth@example.com', status: 'active' as const };
+  accountSession.state = { user, phase: 'reauth' };
+  const { initialize } = mockRegistry(datasetFor(user.id));
+  await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
+  expect(screen.getByLabelText('邮箱').props.value).toBe(user.email);
+  expect(initialize).not.toHaveBeenCalled();
+  expect(screen.queryByText(user.email)).toBeNull();
 });

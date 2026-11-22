@@ -38,12 +38,10 @@ import { HomeCalendar } from './src/app/overlays/HomeCalendar.tsx';
 import { AlbumBackfill } from './src/app/overlays/AlbumBackfill.tsx';
 import { CameraOverlay } from './src/app/overlays/CameraOverlay.tsx';
 
-const AccountDeviceChecks = lazy(() => import('./src/app/accounts/AccountDeviceChecks.tsx').then(module => ({ default: module.AccountDeviceChecks })));
 const AccountBoundary = lazy(() => import('./src/app/accounts/AccountBoundary.tsx').then(module => ({ default: module.AccountBoundary })));
 
 export default function App() {
   const [dataEpoch, setDataEpoch] = useState(0);
-  const [deviceChecks, setDeviceChecks] = useState(true);
   const accountBack = useRef<(() => boolean) | null>(null);
   const appBack = useRef<(() => boolean) | null>(null);
   const registerAccountBack = useCallback((handler: (() => boolean) | null) => { accountBack.current = handler; }, []);
@@ -55,7 +53,6 @@ export default function App() {
   if (isNativeTestBuild()) return <SafeAreaProvider><NativeTestScreen /></SafeAreaProvider>;
   // 仅开发构建显式开启的原型页；非该构建由 metro.config.js 别名替换为空桩。
   if (isPhotoTempPrototypeEnabled()) return <SafeAreaProvider><PhotoTempPrototypeScreen /></SafeAreaProvider>;
-  if (isAccountDevelopmentEnabled() && process.env.EXPO_PUBLIC_ACCOUNT_DIAGNOSTICS === 'true' && deviceChecks) return <SafeAreaProvider><MoonlightProvider><Suspense fallback={<View />}><AccountDeviceChecks onDone={() => setDeviceChecks(false)} /></Suspense></MoonlightProvider></SafeAreaProvider>;
   const managed = isManagedGatewayBuild(nativeApplicationId);
   const content = <AppContent key={dataEpoch} onDataCleared={() => setDataEpoch(value => value + 1)} registerBack={registerAppBack} />;
   return <SafeAreaProvider><MoonlightProvider>{isAccountDevelopmentEnabled() || managed ? <Suspense fallback={<StartupFallback initError={null} onRetry={() => undefined} />}><AccountBoundary managed={managed} registerBack={registerAccountBack}>{content}</AccountBoundary></Suspense> : content}</MoonlightProvider></SafeAreaProvider>;
@@ -70,7 +67,7 @@ function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void
   const { data, home, refresh, refreshJobStatus, recoverHomeSnapshot, lifetime } = session;
   const { homeRecordDates, dateFloorSources, keyState } = data;
   const { select: selectSnapshotDate } = home;
-  const { deps, ready, initError, retryInit } = useAppBoot({ dispatch, refresh, newlyRegistered: accountNavigation?.newlyRegistered });
+  const { deps, ready, initError, retryInit } = useAppBoot({ dispatch, refresh, accountScoped: !!accountNavigation });
 
   const selectHomeDate = useCallback((date: string) => {
     if (deps) selectSnapshotDate(deps, date);
