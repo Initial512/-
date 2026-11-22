@@ -6,7 +6,7 @@ import type { AccountState } from '../../application/accounts/session.ts';
 import { accountSession as auth, initializeAccountRegistry, closeAccountDataset, activateAccountDataset, withMaintenance } from '../../application/accounts/runtime.ts';
 import { accountApiUrl } from '../../config/accountFlags.ts';
 import { AccountScreen, type AccountActions } from '../../features/accounts/AccountScreen.tsx';
-import { PrivacyScreen } from '../../features/me/StaticScreens.tsx';
+import { PrivacyScreen, WelcomeScreen } from '../../features/me/StaticScreens.tsx';
 import { StartupFallback } from '../StartupFallback.tsx';
 import { colors } from '../../ui/qingshi/index.tsx';
 import { PageScaffold, PillButton } from '../../ui/moonlight/Page.tsx';
@@ -22,6 +22,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
   const [state, setState] = useState<AccountState>(auth.state);
   const [screen, setScreen] = useState<'app' | 'auth' | 'privacy' | 'account'>('app');
   const [accountMode, setAccountMode] = useState<AccountEntryMode>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -41,6 +42,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
     const { user, phase } = auth.state;
     if (!user || phase === 'reauth') {
       setDataset(null);
+      setAuthMode(null);
       setScreen('auth');
       return false;
     }
@@ -110,18 +112,22 @@ export function AccountBoundary({ children, managed, registerBack }: {
     refresh: async () => { try { await auth.me(); } finally { setState({ ...auth.state }); } },
   };
   const closeAccount = useCallback(() => { setError(''); setScreen('app'); }, []);
+  const closeAuthForm = useCallback(() => setAuthMode(null), []);
   const openPrivacy = useCallback(() => setScreen('privacy'), []);
   const closePrivacy = useCallback(() => setScreen('auth'), []);
   const handleBack = useCallback(() => {
     if (busy) return true;
     if (screen === 'privacy') { closePrivacy(); return true; }
-    if (screen === 'auth') return hardwareBack.current?.() ?? false;
+    if (screen === 'auth' && authMode) {
+      if (!hardwareBack.current?.()) closeAuthForm();
+      return true;
+    }
     if (screen === 'account') {
       if (!hardwareBack.current?.()) closeAccount();
       return true;
     }
     return false;
-  }, [busy, closeAccount, closePrivacy, screen]);
+  }, [authMode, busy, closeAccount, closeAuthForm, closePrivacy, screen]);
   useEffect(() => {
     registerBack?.(handleBack);
     return () => registerBack?.(null);
@@ -132,13 +138,16 @@ export function AccountBoundary({ children, managed, registerBack }: {
       setAccountMode(mode ?? (auth.state.user && auth.state.phase === 'ready' ? 'account' : 'login'));
       setScreen('account');
     } };
-  const accountScreen = (mode: AccountEntryMode, onPrivacy?: () => void) => <AccountScreen key={mode} initialMode={mode} managed={managed}
-    state={state} externalMessage={error} registerBack={registerFormBack} onPrivacy={onPrivacy}
-    actions={actions} synthetic={!accountApiUrl()} onBack={closeAccount} />;
+  const accountScreen = (mode: AccountEntryMode, inline = false) => <AccountScreen key={mode} initialMode={mode} managed={managed}
+    state={state} externalMessage={inline ? undefined : error} registerBack={registerFormBack} inline={inline}
+    actions={actions} synthetic={!accountApiUrl()} onBack={inline ? closeAuthForm : closeAccount} />;
   return <AccountContext.Provider value={entry}><View style={{ flex: 1, backgroundColor: colors.background }}>
     {!busy && dataset ? <View collapsable={false} style={{ flex: 1, display: screen === 'app' ? 'flex' : 'none' }} pointerEvents={screen === 'app' ? 'auto' : 'none'} accessibilityElementsHidden={screen !== 'app'} importantForAccessibility={screen === 'app' ? 'auto' : 'no-hide-descendants'}><MountedApp key={dataset.dataset_id} mount={mount} unmount={unmount}>{children}</MountedApp></View> : null}
     {busy && screen === 'app' ? <StartupFallback initError={null} onRetry={() => undefined} /> : null}
-    {screen === 'auth' ? accountScreen('login', openPrivacy) : null}
+    {screen === 'auth' ? <WelcomeScreen onPrivacy={openPrivacy} auth={{
+      onLogin: () => setAuthMode('login'), onRegister: () => setAuthMode('register'),
+      form: authMode ? accountScreen(authMode, true) : undefined, notice: error,
+    }} /> : null}
     {screen === 'privacy' ? <PrivacyScreen onBack={closePrivacy} managed={managed} /> : null}
     {screen === 'account' ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.background }}>{accountScreen(accountMode)}</View> : null}
     {!busy && !dataset && screen === 'app' ? <PageScaffold title="本机数据" hideBack><Text>{error}</Text><PillButton label="重试读取" onPress={() => { setBusy(true); setAttempt(v => v + 1); }} /></PageScaffold> : null}

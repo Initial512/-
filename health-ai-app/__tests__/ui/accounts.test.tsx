@@ -13,7 +13,7 @@ jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-haptics', () => ({ impactAsync: async () => undefined, ImpactFeedbackStyle: { Light: 'light' } }));
 jest.mock('../../src/app/StartupFallback.tsx', () => ({ StartupFallback: () => null }));
 jest.mock('../../src/application/accounts/runtime.ts', () => ({
-  accountSession: { state: { user: null, phase: 'signed_out' }, restore: jest.fn(), login: jest.fn(), register: jest.fn() },
+  accountSession: { state: { user: null, phase: 'signed_out' }, restore: jest.fn(), login: jest.fn(), register: jest.fn(), logout: jest.fn() },
   initializeAccountRegistry: jest.fn(),
   closeAccountDataset: jest.fn(),
   activateAccountDataset: jest.fn(),
@@ -99,7 +99,10 @@ test('managed settings shows only email, logout and account deletion', async () 
 
 function MountedAccount() {
   const account = useAccountEntry();
-  return <Text>{account?.user?.email}</Text>;
+  return <>
+    <Text>{account?.user?.email}</Text>
+    <Text accessibilityRole="button" onPress={() => account?.open('account')}>打开账号设置</Text>
+  </>;
 }
 
 function datasetFor(user: string): Dataset {
@@ -114,7 +117,7 @@ function mockRegistry(dataset: Dataset) {
   return { getOrCreate, initialize };
 }
 
-test('signed-out startup displays the form and registration opens the account without a data choice', async () => {
+test('signed-out startup opens the branded welcome and keeps registration on that page', async () => {
   const user = { id: 'fresh', email: 'fresh@example.com', status: 'active' as const };
   accountSession.state = { user: null, phase: 'signed_out' };
   jest.mocked(accountSession.restore).mockResolvedValue(undefined);
@@ -127,13 +130,16 @@ test('signed-out startup displays the form and registration opens the account wi
     return user;
   });
   await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
-  expect(screen.getByRole('header', { name: '登录轻食记' })).toBeTruthy();
-  expect(screen.getByLabelText('邮箱')).toBeTruthy();
+  expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
+  expect(screen.getByText('拍一张照片，记下这一餐。')).toBeTruthy();
+  expect(screen.queryByLabelText('邮箱')).toBeNull();
   expect(screen.queryByText(user.email)).toBeNull();
   expect(initialize).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button', { name: '创建账号' }));
+  await fireEvent.press(screen.getByRole('button', { name: '注册' }));
+  expect(screen.getByLabelText('邮箱')).toBeTruthy();
+  expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '注册并登录' }));
-  expect(screen.getByRole('header', { name: '注册轻食记' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
   expect(getOrCreate).not.toHaveBeenCalled();
   await act(async () => finish());
   expect(await screen.findByText(user.email)).toBeTruthy();
@@ -156,6 +162,11 @@ test('existing server account logs in without registration and failed login stay
   await fireEvent.press(screen.getByRole('button', { name: '查看隐私说明' }));
   expect(screen.getByRole('header', { name: '隐私说明' })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  await fireEvent.press(screen.getByRole('button', { name: '登录' }));
+  expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '返回' }));
+  expect(screen.queryByLabelText('邮箱')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '登录' }));
   await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
   const password = screen.getByLabelText('密码（至少12个字符）');
   expect(password.props.secureTextEntry).toBe(true);
@@ -172,7 +183,7 @@ test('existing server account logs in without registration and failed login stay
   expect(screen.queryByText('选择本机记录')).toBeNull();
 });
 
-test('a restored session opens its dataset without displaying the login form', async () => {
+test('a restored session bypasses the welcome page and logout returns to it', async () => {
   const user = { id: 'returning', email: 'returning@example.com', status: 'active' as const };
   accountSession.state = { user: null, phase: 'signed_out' };
   const dataset = datasetFor(user.id);
@@ -180,18 +191,29 @@ test('a restored session opens its dataset without displaying the login form', a
   jest.mocked(accountSession.restore).mockImplementationOnce(async () => {
     accountSession.state = { user, phase: 'ready' };
   });
+  jest.mocked(accountSession.logout).mockImplementationOnce(async () => {
+    accountSession.state = { user: null, phase: 'signed_out' };
+    return true;
+  });
   await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
   expect(await screen.findByText(user.email)).toBeTruthy();
-  expect(screen.queryByLabelText('邮箱')).toBeNull();
+  expect(screen.queryByRole('header', { name: '轻食记' })).toBeNull();
   expect(getOrCreate).toHaveBeenCalledWith(user.id);
   expect(activateAccountDataset).toHaveBeenCalledWith(dataset);
+  await fireEvent.press(screen.getByRole('button', { name: '打开账号设置' }));
+  await fireEvent.press(screen.getByRole('button', { name: '退出登录' }));
+  await fireEvent.press(screen.getByRole('button', { name: '确认' }));
+  expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '注册' })).toBeTruthy();
+  expect(screen.queryByText(user.email)).toBeNull();
 });
 
-test('a cached identity that requires reauthentication opens the login form without mounting data', async () => {
+test('a cached identity that requires reauthentication can log in from the welcome page', async () => {
   const user = { id: 'reauth', email: 'reauth@example.com', status: 'active' as const };
   accountSession.state = { user, phase: 'reauth' };
   const { initialize } = mockRegistry(datasetFor(user.id));
   await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '登录' }));
   expect(screen.getByLabelText('邮箱').props.value).toBe(user.email);
   expect(initialize).not.toHaveBeenCalled();
   expect(screen.queryByText(user.email)).toBeNull();

@@ -15,8 +15,8 @@ export interface AccountActions {
 }
 type Mode = 'account' | 'login' | 'register' | 'change' | 'delete';
 const titles: Record<Mode, string> = { account: '账号', login: '登录轻食记', register: '创建账号', change: '修改密码', delete: '注销账号' };
-export function AccountScreen({ state, actions, onBack, synthetic, initialMode, managed = false, onPrivacy, externalMessage = '', registerBack }: {
-  initialMode?: AccountEntryMode; managed?: boolean; onPrivacy?: () => void; registerBack?: (handler: (() => boolean) | null) => void;
+export function AccountScreen({ state, actions, onBack, synthetic, initialMode, managed = false, inline = false, externalMessage = '', registerBack }: {
+  initialMode?: AccountEntryMode; managed?: boolean; inline?: boolean; registerBack?: (handler: (() => boolean) | null) => void;
   externalMessage?: string; state: AccountState; actions: AccountActions; onBack: () => void; synthetic: boolean;
 }) {
   const t = useTextStyles();
@@ -47,11 +47,11 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   </View>;
   const back = useCallback(() => {
     if (busy) return true;
-    if (onPrivacy && mode === 'login') return false;
-    if (mode === 'account' || mode === 'login') onBack();
-    else go(onPrivacy || !state.user ? 'login' : 'account');
+    if (inline) Keyboard.dismiss();
+    if (inline || mode === 'account' || mode === 'login') onBack();
+    else go(state.user ? 'account' : 'login');
     return true;
-  }, [busy, go, mode, onBack, onPrivacy, state.user]);
+  }, [busy, go, inline, mode, onBack, state.user]);
   useEffect(() => {
     registerBack?.(back);
     return () => registerBack?.(null);
@@ -94,19 +94,20 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
       {field(mode === 'delete' ? '输入当前密码确认' : mode === 'change' ? '新密码（至少12个字符）' : '密码（至少12个字符）', password, setPassword, true)}
       {mode === 'delete' ? <Text style={t.body}>注销后服务器会撤销所有会话并清除账号 AI 缓存，账号资料按30天保留规则处理。本机记录不会删除；之后不能用此账号登录。</Text> : null}
       <PillButton variant="primary" label={mode === 'delete' ? '继续注销' : mode === 'login' ? '登录' : mode === 'register' ? '注册并登录' : '确认'} busy={busy} onPress={() => { void submit(); }} />
-      {mode === 'login' ? <PillButton label="创建账号" variant="text" onPress={() => go('register')} /> : null}
+      {mode === 'login' && !inline ? <PillButton label="创建账号" variant="text" onPress={() => go('register')} /> : null}
     </>}
     {notice}
   </>;
+  if (inline) return <View style={s.inline}>
+    {content}
+    <PillButton variant="text" label="返回" disabled={busy} onPress={back} />
+  </View>;
   return <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <PageScaffold title={managed && mode === 'register' ? '注册轻食记' : titles[mode]} onBack={back} hideBack={!!onPrivacy && mode === 'login'}>
-      {content}
-      {onPrivacy ? <PillButton variant="text" label="查看隐私说明" disabled={busy} onPress={onPrivacy} /> : null}
-      {confirmDialog}
-    </PageScaffold>
+    <PageScaffold title={managed && mode === 'register' ? '注册轻食记' : titles[mode]} onBack={back}>{content}{confirmDialog}</PageScaffold>
   </KeyboardAvoidingView>;
 }
 const s = StyleSheet.create({
+  inline: { gap: 10 },
   field: { gap: 6 },
   inputFrame: { borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 3,
     minHeight: 52, justifyContent: 'center', backgroundColor: colors.surface },
