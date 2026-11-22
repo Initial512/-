@@ -28,8 +28,10 @@ function portionValue(value: number): IntakePortion | null {
 }
 
 /**
- * Re-recognition replaces food rows. Preserve a ratio only when the old and new names are unique
- * within the same source photo. Anything ambiguous stays at 1 and is reported, never guessed.
+ * Partial correction replaces only the selected photo's food rows. Preserve a ratio only when the
+ * old and new names are unique within that photo. Anything ambiguous stays at 1 and is reported,
+ * never guessed. Full re-recognition does not use this planner: every new food starts at 1 and
+ * never inherits a user-edited ratio.
  */
 export function planIntakeCarryover(
   oldFoods: readonly CarryoverOldFood[],

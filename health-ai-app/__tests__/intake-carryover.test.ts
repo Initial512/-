@@ -32,7 +32,7 @@ const recognition = (...foods: Food[]) => ({
   food_items: foods, shared_plate_or_portion_ambiguous: false, unreliable_image: false, uncertainty_notes: [],
 });
 
-test('planner only inherits exact unique names from the same photo; ambiguity warns and defaults to 1', () => {
+test('局部纠正 planner 只沿用同照片唯一同名旧食物的比例；歧义时回退 1 并提示', () => {
   const old = [
     { display_name: '米饭', intake_ratio: 0.5, source_photo_id: 'p1' },
     { display_name: '鸡蛋', intake_ratio: 0.25, source_photo_id: 'p1' },
@@ -84,7 +84,7 @@ async function correct(env: TestEnv, mealId: string, description: string, foods:
 }
 
 for (const ratio of [0.5, 0.25] as const) {
-  test(`${ratio} intake ratio survives single-photo re-recognition; new food defaults to 1`, async () => {
+  test(`全量重新识别不继承旧比例 ${ratio}：同照片同名新食物使用 1`, async () => {
     const { env, mealId } = await setup([food('米饭', 195, 'a')]);
     try {
       const [old] = await activeFoods(env, mealId);
@@ -93,14 +93,34 @@ for (const ratio of [0.5, 0.25] as const) {
       const result = await correct(env, mealId, '重新识别', [food('米饭', 195, 'a'), food('炒青菜', 80, 'b')]);
       assert.equal(result.completed, 1);
       const foods = await activeFoods(env, mealId);
-      assert.deepEqual(foods.map(f => [f.display_name, f.intake_ratio]), [['米饭', ratio], ['炒青菜', 1]]);
+      assert.deepEqual(foods.map(f => [f.display_name, f.intake_ratio]), [['米饭', 1], ['炒青菜', 1]]);
       const dash = await loadDashboard(env.deps.db, env.clock.t, 480);
       assert.equal(dash.meals.length, 1);
-      assert.equal(dash.total?.kcal, 195 * ratio + 80);
+      assert.equal(dash.total?.kcal, 275);
       assert.equal((await findMealRecord(env.deps.db, mealId))!.revision, beforeRevision + 1);
     } finally { env.cleanup(); }
   });
 }
+
+test('多食物全量重新识别：名称和数量变化后全部比例重置，热量与三大营养素按新结果重算', async () => {
+  const { env, mealId } = await setup([food('米饭', 195, 'a'), food('鸡蛋', 100, 'b')]);
+  try {
+    const before = await activeFoods(env, mealId);
+    assert.equal(before.length, 2);
+    await setFoodIntake(env.deps.db, mealId, before[0]!.id, 0.5, ++env.clock.t);
+    await setFoodIntake(env.deps.db, mealId, before[1]!.id, 0.25, ++env.clock.t);
+    const result = await correct(env, mealId, '重新识别', [food('米饭', 195, 'a'), food('炒青菜', 80, 'c')]);
+    assert.equal(result.completed, 1);
+    const after = await activeFoods(env, mealId);
+    assert.deepEqual(after.map(f => [f.display_name, f.intake_ratio]), [['米饭', 1], ['炒青菜', 1]]);
+    const total = (await loadDashboard(env.deps.db, env.clock.t, 480)).total;
+    assert.equal(total?.kcal, 275);
+    assert.ok(Math.abs((total?.protein ?? NaN) - 13.75) < 1e-9);
+    assert.ok(Math.abs((total?.fat ?? NaN) - (6.5 + 80 / 30)) < 1e-9);
+    assert.ok(Math.abs((total?.carbs ?? NaN) - 34.375) < 1e-9);
+    assert.equal(JSON.parse((await findMealRecord(env.deps.db, mealId))!.result_json!).ratio_carryover, undefined);
+  } finally { env.cleanup(); }
+});
 
 test('re-recognition failure keeps old foods, ratios and dashboard unchanged', async () => {
   const { env, mealId } = await setup([food('米饭', 195, 'a')]);
@@ -154,7 +174,7 @@ test('multi-photo correction keeps kept-food ratios and carries the removed targ
   } finally { env.cleanup(); }
 });
 
-test('ambiguous same-name re-recognition resets to 1 with a visible warning instead of silently inheriting', async () => {
+test('歧义同名全量重新识别同样重置为 1，且不再写入继承警告', async () => {
   const { env, mealId } = await setup([food('米饭', 195, 'a'), food('米饭', 100, 'b')]);
   try {
     const foods = await activeFoods(env, mealId);
@@ -166,6 +186,24 @@ test('ambiguous same-name re-recognition resets to 1 with a visible warning inst
     assert.deepEqual(after.map(f => [f.display_name, f.intake_ratio]), [['米饭', 1]]);
     const record = await findMealRecord(env.deps.db, mealId);
     const stored = JSON.parse(record!.result_json!);
-    assert.deepEqual(stored.ratio_carryover.reset, [{ display_name: '米饭', previous_ratios: [0.5] }]);
+    assert.equal(stored.ratio_carryover, undefined);
+  } finally { env.cleanup(); }
+});
+
+test('追加照片不回归：旧食物保留原比例，新食物默认 1 且正常累计', async () => {
+  const { env, mealId } = await setup([food('米饭', 195, 'a')]);
+  try {
+    const [old] = await activeFoods(env, mealId);
+    await setFoodIntake(env.deps.db, mealId, old!.id, 0.5, ++env.clock.t);
+    const appended = await appendMealPhoto(env.deps, {
+      sourceUri: await writeFakePhoto(env.srcDir, 'append-only.jpg'), captureSource: 'camera', width: 10, height: 10,
+      clientOpId: 'append-only', mealId,
+    });
+    env.setResponder(async () => okCompletion(JSON.stringify(recognition(food('鸡蛋', 80, 'b')))));
+    await authorizeJobs(env.deps.db, [appended.jobId], (await env.deps.keys.verifiedInstance())!, ++env.clock.t, 'manual');
+    assert.equal((await runPendingJobs(env.deps, { acceptAppendFoods: true })).completed, 1);
+    const after = await activeFoods(env, mealId);
+    assert.deepEqual(after.map(f => [f.display_name, f.intake_ratio]), [['米饭', 0.5], ['鸡蛋', 1]]);
+    assert.equal((await loadDashboard(env.deps.db, env.clock.t, 480)).total?.kcal, 195 * 0.5 + 80);
   } finally { env.cleanup(); }
 });

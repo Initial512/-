@@ -1,6 +1,5 @@
 import { estimateManualFood, readManualFood, type FoodCorrection, type PortionEstimate } from '../../domain/meals/manualNutrition.ts';
 import { INTAKE_PORTIONS, type IntakePortion } from '../../domain/meals/intakePortion.ts';
-import { planIntakeCarryover, type IntakeCarryoverPlan } from '../../domain/meals/intakeCarryover.ts';
 import { unestimatedFoods } from '../../domain/recognition/foodRecognition.ts';
 import { insertActiveFoodRows, recognitionFoodValues } from './recognitionFoodValues.ts';
 import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
@@ -494,22 +493,13 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
     }
     const hasNutrition = !recognition.value.unreliable_image && recognition.value.food_items.length > 0;
     let originPhotoId: string | null = null;
-    let carryover: IntakeCarryoverPlan | null = null;
     if (hasNutrition && !isAppend && !isReplace) {
       const originJob = await txn.getFirstAsync<{ photo_id: string }>('SELECT photo_id FROM ai_jobs WHERE id=?', [i.jobId]);
       originPhotoId = originJob?.photo_id ?? null;
-      // Keep all active rows: duplicate names with different ratios must stay ambiguous.
-      const oldFoods = await txn.getAllAsync<{ display_name: string; intake_ratio: number; source_photo_id: string | null }>(
-        `SELECT display_name,intake_ratio,source_photo_id FROM food_items
-         WHERE meal_id=? AND meal_revision=? AND status='active'`,
-        [row.meal_id, row.meal_revision],
-      );
-      carryover = planIntakeCarryover(oldFoods, recognition.value.food_items.map(food => food.display_name), originPhotoId);
     }
     const result = { ...jsonObject(row.result_json), ...jsonObject(i.resultJson) };
     if (isAppend && hasNutrition) result.append_review = { ...objectField(result.append_review), status: 'pending', baseRevision: row.meal_revision };
     if (isReplace) result.replace_review = review;
-    if (carryover?.warnings.length) result.ratio_carryover = { reset: carryover.warnings };
     const resultJson = JSON.stringify(result);
     await txn.runAsync(`UPDATE job_request_attempts SET outcome='succeeded', finished_at=? WHERE job_id=? AND outcome='reserved'`, [i.now, i.jobId]);
     await txn.runAsync(
@@ -560,7 +550,7 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
       await txn.runAsync(`UPDATE food_items SET status='deleted',updated_at=? WHERE meal_id=? AND status!='deleted'`, [i.now, row.meal_id]);
       await insertActiveFoodRows(txn, recognition.value.food_items.map((food, index) => [`${i.jobId}:${index}`, row.meal_id, nextRevision, food.display_name,
         ...recognitionFoodValues(food, `deepseek:${i.model ?? 'vision'}`, row.prompt_version, recognition.value.uncertainty_notes),
-        i.now, originPhotoId, i.jobId, index, carryover?.ratios[index] ?? 1]));
+        i.now, originPhotoId, i.jobId, index, 1]));
     }
     await txn.runAsync(`UPDATE meals SET status = 'completed', revision = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`,
       [nextRevision, i.now, row.meal_id]);
