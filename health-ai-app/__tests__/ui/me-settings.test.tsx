@@ -62,6 +62,7 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
   expect(screen.getByRole('header', { name: '我的' })).toBeTruthy();
   expect(screen.getByRole('header', { name: '健康档案与目标' })).toBeTruthy();
   expect(screen.getAllByRole('button', { name: '设置' })).toHaveLength(1);
+  expect(screen.queryByText('隐私、权限、数据与版本')).toBeNull();
   expect(screen.getAllByText(version)).toHaveLength(1);
   expect(screen.queryByText('AI 与 Key')).toBeNull();
   expect(screen.queryByRole('button', { name: '清除数据' })).toBeNull();
@@ -86,7 +87,7 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
   expect(screen.getByRole('header', { name: '我的' })).toBeTruthy();
 });
 
-test('设置页保留档案、协议、权限与内部诊断的真实入口', async () => {
+test('设置页保留协议、权限与内部诊断入口，不重复健康档案', async () => {
   const onOpen = jest.fn();
   await render(<Providers><SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={meRows(true)} keyStatus="paused" onBack={() => {}} onOpen={onOpen} /></Providers>);
   for (const [label, row] of [
@@ -95,7 +96,7 @@ test('设置页保留档案、协议、权限与内部诊断的真实入口', as
     await fireEvent.press(screen.getByRole('button', { name: label }));
     expect(onOpen).toHaveBeenLastCalledWith(row);
   }
-  expect(screen.getByRole('button', { name: '健康档案与目标' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '健康档案与目标' })).toBeNull();
   expect(screen.getByRole('button', { name: '用户协议' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '权限说明' })).toBeTruthy();
   expect(screen.getByRole('button', { name: `关于轻食记，${APP_VERSION}` })).toBeTruthy();

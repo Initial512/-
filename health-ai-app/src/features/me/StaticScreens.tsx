@@ -88,7 +88,7 @@ function InformationScreen({ title, onBack, sections, footer }: { title: string;
 export function TermsScreen({ onBack }: { onBack: () => void }) {
   return <InformationScreen title="用户协议" onBack={onBack} footer="更新日期：2026 年 11 月 23 日" sections={[
     { title: '服务内容', lines: ['轻食记提供本机饮食记录、照片营养估算、健康档案与参考目标、食谱信息及账号认证功能。不同构建可用的功能以实际页面为准。'] },
-    { title: '账号与安全', lines: ['注册时应提供可用邮箱并妥善保管密码。修改密码、退出所有设备和注销账号会撤销相应服务器会话；本机饮食记录不会因这些操作自动删除。'] },
+    { title: '账号与安全', lines: ['注册时应提供可用邮箱并妥善保管密码。修改密码和注销账号会撤销相应服务器会话；本机饮食记录不会因这些操作自动删除。'] },
     { title: '健康信息边界', lines: ['照片识别和营养目标均为算法估算，仅供日常生活方式参考，不构成医学诊断、医疗处方或专业营养治疗建议。'] },
     { title: '数据与费用', lines: ['独立模式的 AI 调用费用由你的 DeepSeek 账户承担；托管模式使用服务端额度。已发出的请求无法收回，仍可能继续处理或产生费用。'] },
     { title: '账号注销', lines: ['注销需要当前密码确认。服务器会撤销会话并清除账号 AI 正文缓存，账号资料按 30 天保留规则处理。注销后不能再使用该账号登录。'] },
@@ -153,7 +153,7 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
         <Pressable accessibilityRole="button" accessibilityLabel="设置" onPress={onSettings}
           style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.55 : 1 }]}>
           <View style={s.settingIcon}><Icon name="settings" color={colors.text} size={20} /></View>
-          <View style={s.settingText}><Text style={s.settingLabel}>设置</Text><Text style={s.settingDetail}>隐私、权限、数据与版本</Text></View>
+          <View style={s.settingText}><Text style={s.settingLabel}>设置</Text></View>
           <Icon name="chevron" color={colors.disabled} size={16} />
         </Pressable>
       </Card>
@@ -179,6 +179,5 @@ const s = StyleSheet.create({
   settingRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   settingText: { flex: 1, gap: 2 },
   settingLabel: { color: colors.text, fontSize: 16, lineHeight: 24 },
-  settingDetail: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   version: { color: colors.subtle, fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 12 },
 });

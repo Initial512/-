@@ -32,13 +32,6 @@ function ChoiceMark({selected,color=qingshi.text}:{selected:boolean;color?:strin
     {selected?<Svg width={14} height={14} viewBox="0 0 14 14" accessible={process.env.EXPO_OS === 'web' ? undefined : false}><Path d="M3 7l2.5 2.5L11 4" fill="none" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"/></Svg>:null}
   </View>;
 }
-export function ProfileChoice({label,selected,onPress,disabled=false}: {label:string;selected:boolean;onPress:()=>void;disabled?:boolean}) {
-  const t=useTextStyles();
-  return <OnboardingPressable accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress}
-    style={[ui.card,{minHeight:62,padding:18,borderWidth:selected?2:1,borderColor:selected?qingshi.text:'rgba(23,36,59,0.05)',backgroundColor:'#FFFFFF',flexDirection:'row',gap:14,alignItems:'center'}]}>
-    <Text style={[t.body,{flex:1,fontWeight:selected?'700':'500'}]}>{label}</Text><ChoiceMark selected={selected}/>
-  </OnboardingPressable>;
-}
 /**
  * 一组单选：同一张白卡里分行，不再一个选项一张带阴影的卡。选中行浅底 + 粗体 + 实心勾。
  * 每行仍是独立的 radio，读屏与测试按选项名找得到。
@@ -87,7 +80,6 @@ export function ProfileWizardStep({step,input,setInput,numbers,setNumbers,detail
         <PersonCard disabled={disabled} female={false} selected={input.sex==='male'} onPress={()=>setInput({...input,sex:'male'})}/>
         <PersonCard disabled={disabled} female selected={input.sex==='female'} onPress={()=>setInput({...input,sex:'female'})}/>
       </View>
-      <ProfileChoice disabled={disabled} label="不适用 / 暂不提供" selected={input.sex==='not_applicable'} onPress={()=>setInput({...input,sex:'not_applicable'})}/>
     </>:null}
     {step===1?<BodyRuler label="年龄" unit="岁" step={1} min={1} max={120} defaultValue={30} integerOnly value={numbers.age} onChange={value=>setNumbers({...numbers,age:value})} disabled={disabled}/>:null}
     {step===2?<>

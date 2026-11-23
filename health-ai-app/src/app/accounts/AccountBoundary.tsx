@@ -110,7 +110,6 @@ export function AccountBoundary({ children, managed, registerBack }: {
     change: (current, password) => transition(() => auth.changePassword(current, password)),
     logout: async all => { let confirmed = true; await transition(async () => { confirmed = await auth.logout(all); }); if (!confirmed) setError('已退出本机，服务器会话撤销未确认。'); },
     remove: password => transition(() => auth.deleteAccount(password)),
-    refresh: async () => { try { await auth.me(); } finally { setState({ ...auth.state }); } },
   };
   const closeAccount = useCallback(() => { setError(''); setScreen('app'); }, []);
   const closeAuthForm = useCallback(() => setAuthMode(null), []);

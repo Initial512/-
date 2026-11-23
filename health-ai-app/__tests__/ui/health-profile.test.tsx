@@ -30,6 +30,7 @@ describe('Health profile five-step flow', () => {
     await render(<Providers><HealthProfileScreen planning={createHealthPlanning(env.deps)} onExit={onExit} onboarding /></Providers>);
     await fireEvent.press(await screen.findByRole('button', { name: '继续' }));
     expect(screen.getByText('请先完成当前步骤，或选择稍后完善。')).toBeTruthy();
+    expect(screen.getByText('请选择男或女。')).toBeTruthy();
     expect(screen.getByRole('header', { name: '先来认识你' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '稍后完善，先去记录' }));
     await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
@@ -40,6 +41,7 @@ describe('Health profile five-step flow', () => {
     const onExit = jest.fn(async () => undefined);
     await render(<Providers><HealthProfileScreen planning={createHealthPlanning(env.deps)} onExit={onExit} onboarding /></Providers>);
 
+    expect(screen.queryByRole('radio', { name: '不适用 / 暂不提供' })).toBeNull();
     await fireEvent.press(await screen.findByRole('radio', { name: '男' }));
     await fireEvent.press(screen.getByRole('button', { name: '继续' }));
     await fireEvent.changeText(screen.getByLabelText('年龄（岁）'), '30');

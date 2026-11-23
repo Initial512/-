@@ -35,6 +35,8 @@ interface RuntimeState { active: ActiveDataset | null; synthetic?: SyntheticAcco
 const holder = globalThis as typeof globalThis & { __qingshiAccountRuntime?: RuntimeState };
 const state = holder.__qingshiAccountRuntime ??= { active: null };
 const hash = async (value: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value);
+// Web 预览使用内存数据库，刷新即重置模拟数据和健康记录；原生仍使用持久数据库。
+// 注意：expo-sqlite 在 Web 初始化时仍会占用 OPFS，同一浏览器同一端口只应保留一个预览标签页。
 const webPreview = isWebAccountPreview();
 const previewValues = new Map<string, string>();
 const accountStorage: SecretStorage = webPreview ? {
@@ -46,7 +48,7 @@ const syntheticAccounts = state.synthetic ??= new SyntheticAccountBackend(accoun
 export const accountSession = state.session ??= new AccountSession(accountApiUrl() ? createAccountHttp(accountApiUrl()) : syntheticAccounts, accountStorage);
 export function initializeAccountRegistry(): Promise<DatasetRegistry> {
   return state.registry ??= (async () => {
-    const raw = await SQLite.openDatabaseAsync(webPreview ? 'web_preview_accounts.sqlite' : 'account_registry.sqlite', { useNewConnection: true });
+    const raw = await SQLite.openDatabaseAsync(webPreview ? ':memory:' : 'account_registry.sqlite', { useNewConnection: true });
     const registry = new DatasetRegistry(createSerializedDatabase(wrap(raw)), () => Crypto.randomUUID());
     try { await registry.init(); }
     catch (error) { await raw.closeAsync(); throw error; }
@@ -68,7 +70,7 @@ export async function closeAccountDataset() {
 }
 export async function activateAccountDataset(dataset: Dataset) {
   if (state.active) throw new Error('请先关闭当前数据集');
-  const raw = await SQLite.openDatabaseAsync(dataset.db_name, { useNewConnection: true });
+  const raw = await SQLite.openDatabaseAsync(webPreview ? ':memory:' : dataset.db_name, { useNewConnection: true });
   try { await migrate(createSerializedDatabase(wrap(raw))); }
   catch (error) { await raw.closeAsync(); throw error; }
   const lease = new DatasetLease();

@@ -13,7 +13,6 @@ export interface AccountActions {
   change(current: string, password: string): Promise<void>;
   logout(all: boolean): Promise<void>;
   remove(password: string): Promise<void>;
-  refresh(): Promise<void>;
 }
 type Mode = 'account' | AuthFormMode;
 const titles: Record<Mode, string> = { account: '账号与安全', login: '登录轻食记', register: '创建账号', change: '修改密码', delete: '注销账号' };
@@ -34,7 +33,7 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   const [errors, setErrors] = useState<AuthFormErrors>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [confirm, setConfirm] = useState<'logout' | 'all' | 'delete' | null>(null);
+  const [confirm, setConfirm] = useState<'logout' | 'delete' | null>(null);
   const [openDocument, setOpenDocument] = useState<'privacy' | 'terms' | null>(null);
   const running = useRef(false);
   const go = useCallback((next: Mode) => {
@@ -89,19 +88,16 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   };
   const notice = message || externalMessage ? <Text accessibilityRole="alert" style={s.notice}>{message || externalMessage}</Text> : null;
   const confirmDialog = <ConfirmDialog destructive={confirm === 'delete'} visible={!!confirm} busy={busy}
-    title={confirm === 'delete' ? '确认注销账号？' : confirm === 'all' ? '退出所有设备？' : '退出登录？'}
+    title={confirm === 'delete' ? '确认注销账号？' : '退出登录？'}
     paragraphs={[confirm === 'delete' ? '服务器将撤销所有会话并清除账号 AI 缓存，账号资料按 30 天保留规则处理。注销后不能再使用此账号登录。' : '本机记录会保留。切换账号后仅显示该账号的数据。']}
-    confirmLabel={confirm === 'delete' ? '注销账号' : '退出登录'} cancelLabel="取消" onCancel={() => { if (!busy) setConfirm(null); }}
-    onConfirm={() => { const choice = confirm; setConfirm(null); void run(async () => { if (choice === 'delete') await actions.remove(password); else await actions.logout(choice === 'all'); }); }} />;
+    confirmLabel={confirm === 'delete' ? '注销账号' : '确认退出'} cancelLabel="取消" onCancel={() => { if (!busy) setConfirm(null); }}
+    onConfirm={() => { const choice = confirm; setConfirm(null); void run(async () => { if (choice === 'delete') await actions.remove(password); else await actions.logout(false); }); }} />;
   const content = <>
     {synthetic ? <Text style={t.note}>账号开发测试 · 请仅使用合成邮箱和密码。</Text> : null}
     {mode === 'account' ? <>
-      <Panel><SettingsRow label="邮箱" value={state.user?.email} /><SettingsRow label="邮箱验证" value={state.user?.email_verified ? '已验证' : '未验证'} /><SettingsRow label="会话状态" value={state.phase === 'ready' ? '已登录' : '需要重新登录 · 本机记录保留'} last /></Panel>
-      <PillButton label="刷新账号状态" disabled={busy} onPress={() => { void run(actions.refresh); }} />
-      {state.phase !== 'ready' ? <PillButton label="重新登录" onPress={() => go('login')} /> : null}
-      <Panel><SettingsRow label="修改密码" onPress={() => go('change')} /><SettingsRow label="退出登录 / 切换账号" onPress={() => setConfirm('logout')} /><SettingsRow label="退出所有设备" onPress={() => setConfirm('all')} last /></Panel>
-      <Panel><SettingsRow label="注销账号" detail="撤销会话并清除账号 AI 缓存，本机记录保留" danger onPress={() => go('delete')} last /></Panel>
-      <Text style={t.note}>退出和注销不会清除本机饮食记录。其他账号使用独立数据集，健康记录不会云同步。</Text>
+      <Panel><SettingsRow label="邮箱" value={state.user?.email} last /></Panel>
+      <Panel><SettingsRow label="修改密码" onPress={() => go('change')} /><SettingsRow label="退出登录" onPress={() => setConfirm('logout')} last /></Panel>
+      <Panel><SettingsRow label="注销账号" danger onPress={() => go('delete')} last /></Panel>
     </> : <>
       {(mode === 'login' || mode === 'register') ? field({ label: '邮箱', value: email, onChange: setEmail, error: errors.email, fieldKey: 'email' }) : null}
       {mode === 'change' ? field({ label: '当前密码', value: current, onChange: setCurrent, error: errors.current, fieldKey: 'current', secure: true, show: showCurrent, onToggleShow: () => setShowCurrent(value => !value) }) : null}

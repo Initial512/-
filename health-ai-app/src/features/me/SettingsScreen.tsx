@@ -87,7 +87,6 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onClearData, i
         <SettingsItem label="账号邮箱" icon="mail" value={accountEmail ?? '—'} divider />
         <SettingsItem label="账号与安全" detail="修改密码、退出登录与账号注销" icon="shield" onPress={onOpenAccount} />
       </SettingsGroup> : null}
-      {rows.includes('health') ? <SettingsGroup title="健康">{item('health')}</SettingsGroup> : null}
       {!managed && rows.includes('aiKey') ? <SettingsGroup title="AI 与识别">{item('aiKey', false, KEY_STATUS_TEXT[keyStatus])}</SettingsGroup> : null}
       <SettingsGroup title="隐私与权限">
         {item('privacy', true)}{item('terms', true)}{item('permissions')}

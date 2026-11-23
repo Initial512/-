@@ -18,7 +18,7 @@ export function HealthAction({ label, onPress, disabled = false, primary = false
   return <OnboardingButton label={label} onPress={onPress} disabled={disabled} primary={primary} busy={busy} />;
 }
 const STEP_INTROS = [
-  '用于选择适合的能量估算公式，也可以暂不提供。',
+  '用于选择适合的能量估算公式。',
   '用于计算日常能量参考，只会保存在本机健康档案中。',
   '填写近期身高和体重，BMI 会即时在本机计算。',
   '按通常一周的情况选择，之后可以随时修改。',
@@ -131,7 +131,7 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
   const nextStep=()=>{
     Keyboard.dismiss();
     const nextErrors: HealthErrors = {};
-    if (step === 0 && !draft.sex) nextErrors.sex = '请选择一项，也可以选择“不适用 / 暂不提供”。';
+    if (step === 0 && !draft.sex) nextErrors.sex = '请选择男或女。';
     if (step === 1 && draft.age === null) nextErrors.age = '请输入年龄。';
     if (step === 2 && draft.heightCm === null) nextErrors.heightCm = '请输入身高。';
     if (step === 2 && draft.weightKg === null) nextErrors.weightKg = '请输入体重。';
