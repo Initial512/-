@@ -39,6 +39,8 @@ const hash = async (value: string) => Crypto.digestStringAsync(Crypto.CryptoDige
 // 注意：expo-sqlite 在 Web 初始化时仍会占用 OPFS，同一浏览器同一端口只应保留一个预览标签页。
 const webPreview = isWebAccountPreview();
 const previewValues = new Map<string, string>();
+// 同一预览页面内按数据集复用内存连接，退出再登录时保留本机记录；刷新页面后整体重置。
+const previewDatabases = new Map<string, SQLite.SQLiteDatabase>();
 const accountStorage: SecretStorage = webPreview ? {
   async getItemAsync(key) { return previewValues.get(key) ?? null; },
   async setItemAsync(key, value) { previewValues.set(key, value); },
@@ -66,13 +68,23 @@ function scopedDeps(dataset: Dataset, raw: SQLite.SQLiteDatabase, lease: Dataset
 export async function closeAccountDataset() {
   const old = state.active;
   state.active = null;
-  if (old) { await old.lease.close(); await old.raw.closeAsync(); }
+  if (old) {
+    await old.lease.close();
+    // Web 预览保留内存连接，退出或切换账号后再次登录仍能看到该账号的本机记录。
+    if (!webPreview) await old.raw.closeAsync();
+  }
 }
 export async function activateAccountDataset(dataset: Dataset) {
   if (state.active) throw new Error('请先关闭当前数据集');
-  const raw = await SQLite.openDatabaseAsync(webPreview ? ':memory:' : dataset.db_name, { useNewConnection: true });
+  const cached = webPreview ? previewDatabases.get(dataset.dataset_id) : undefined;
+  const raw = cached ?? await SQLite.openDatabaseAsync(webPreview ? ':memory:' : dataset.db_name, { useNewConnection: true });
+  if (webPreview && !cached) previewDatabases.set(dataset.dataset_id, raw);
   try { await migrate(createSerializedDatabase(wrap(raw))); }
-  catch (error) { await raw.closeAsync(); throw error; }
+  catch (error) {
+    if (webPreview) previewDatabases.delete(dataset.dataset_id);
+    await raw.closeAsync();
+    throw error;
+  }
   const lease = new DatasetLease();
   state.active = { dataset, raw, lease, deps: scopedDeps(dataset, raw, lease) };
 }
