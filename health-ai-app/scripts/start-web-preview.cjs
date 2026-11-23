@@ -5,7 +5,10 @@ const projectRoot = process.cwd();
 const expoPort = Number(process.env.EXPO_WEB_PORT || 8081);
 const previewPort = Number(process.env.WEB_PREVIEW_PORT || 8082);
 const expoCli = require.resolve('expo/bin/cli', { paths: [projectRoot] });
-const previewHtml = `<!doctype html>
+// 每次预览使用独立的 *.localhost 源：expo-sqlite 的 Web VFS 会独占同源 OPFS，
+// 独立源能让旧标签页或并行预览不再互相锁死。
+const sessionHost = () => `p${Math.random().toString(36).slice(2, 10)}.localhost`;
+const previewHtml = () => `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
@@ -45,7 +48,7 @@ const previewHtml = `<!doctype html>
 </head>
 <body>
   <main class="phone" aria-label="轻食记手机预览">
-    <iframe src="/?app=1" title="轻食记" allow="camera"></iframe>
+    <iframe src="http://${sessionHost()}:${previewPort}/?app=1" title="轻食记" allow="camera"></iframe>
   </main>
 </body>
 </html>`;
@@ -69,9 +72,16 @@ expo.on('exit', (code) => stop(code ?? 1));
 
 const preview = http.createServer((req, res) => {
   const url = new URL(req.url || '/', 'http://localhost');
+  const host = req.headers.host || '';
+  // 直接打开 /?app=1 时切到本次预览专属源，避免与旧标签页共用 OPFS。
+  if (url.pathname === '/' && url.searchParams.get('app') === '1' && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) {
+    res.writeHead(302, { Location: `http://${sessionHost()}:${previewPort}/?app=1` });
+    res.end();
+    return;
+  }
   if (url.pathname === '/' && url.searchParams.get('app') !== '1') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(previewHtml);
+    res.end(previewHtml());
     return;
   }
   const upstream = http.request({
@@ -79,7 +89,12 @@ const preview = http.createServer((req, res) => {
     port: expoPort,
     method: req.method,
     path: url.searchParams.get('app') === '1' ? '/' : req.url,
-    headers: { ...req.headers, host: `localhost:${expoPort}` },
+    headers: {
+      ...req.headers,
+      host: `localhost:${expoPort}`,
+      // 独立预览源的 Origin 会被 Expo 的 CORS 检查拒绝；代理统一改写为开发服务器自身源。
+      ...(req.headers.origin ? { origin: `http://localhost:${expoPort}` } : null),
+    },
   }, (upstreamRes) => {
     res.writeHead(upstreamRes.statusCode || 502, upstreamRes.statusMessage, {
       ...upstreamRes.headers,
@@ -92,6 +107,8 @@ const preview = http.createServer((req, res) => {
     if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'text/plain' });
     res.end(`Expo preview upstream unavailable: ${error.message}`);
   });
+  req.on('error', () => undefined);
+  res.on('error', () => undefined);
   req.pipe(upstream);
 });
 
@@ -101,9 +118,15 @@ preview.on('upgrade', (req, clientSocket, head) => {
     port: expoPort,
     method: req.method,
     path: req.url,
-    headers: { ...req.headers, host: `localhost:${expoPort}` },
+    headers: {
+      ...req.headers,
+      host: `localhost:${expoPort}`,
+      ...(req.headers.origin ? { origin: `http://localhost:${expoPort}` } : null),
+    },
   });
+  clientSocket.on('error', () => upstream.destroy());
   upstream.on('upgrade', (res, upstreamSocket, upstreamHead) => {
+    upstreamSocket.on('error', () => clientSocket.destroy());
     const rawHeaders = res.rawHeaders;
     let response = `HTTP/${res.httpVersion} ${res.statusCode} ${res.statusMessage}\r\n`;
     for (let i = 0; i < rawHeaders.length; i += 2) response += `${rawHeaders[i]}: ${rawHeaders[i + 1]}\r\n`;
@@ -115,6 +138,9 @@ preview.on('upgrade', (req, clientSocket, head) => {
   });
   upstream.on('error', () => clientSocket.destroy());
   upstream.end();
+});
+preview.on('clientError', (_error, socket) => {
+  if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
 });
 
 preview.listen(previewPort, '127.0.0.1', () => {
