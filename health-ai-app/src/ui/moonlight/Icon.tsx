@@ -50,9 +50,9 @@ const filled: Partial<Record<IconName, string>> = {
 const ICON_STROKE = 1.75;
 export function Icon({ name, color, size = 24, weight, strokeWidth = ICON_STROKE }: { name: IconName; color: string; size?: number; weight?: 'fill' | 'regular'; strokeWidth?: number }) {
   const solid = weight !== 'regular' && filled[name];
-  if (solid) return <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}><Path d={solid} fill={color} fillRule="evenodd" /></Svg>;
+  if (solid) return <Svg width={size} height={size} viewBox="0 0 24 24" accessible={process.env.EXPO_OS === 'web' ? undefined : false}><Path d={solid} fill={color} fillRule="evenodd" /></Svg>;
   const stroke = Math.min(2.6, Math.max(1.4, (strokeWidth * 24) / size));
-  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" accessible={process.env.EXPO_OS === 'web' ? undefined : false}>
     {name === 'camera' ? <><Path d="M8 5 10 2h4l2 3h5v16H3V5Z" /><Circle cx={12} cy={13} r={4} /></> : null}
     {name === 'person' ? <Circle cx={12} cy={6} r={4} /> : null}
     {name === 'more' ? <><Circle cx={5} cy={12} r={1.3} fill={color} /><Circle cx={12} cy={12} r={1.3} fill={color} /><Circle cx={19} cy={12} r={1.3} fill={color} /></> : null}

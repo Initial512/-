@@ -1,3 +1,4 @@
+import { isWebAccountPreview } from '../../config/accountFlags.ts';
 import { useAccountEntry } from '../../application/accounts/context.tsx';
 import { isMaintenanceActive } from '../../infrastructure/maintenanceLock.ts';
 import { clearAllData } from '../../application/clearData.ts';
@@ -15,7 +16,7 @@ import { RecipeStack } from '../../features/recipes/RecipeStack.tsx';
 import type { RecipeSession } from '../../features/recipes/useRecipeSession.ts';
 import { AiKeyScreen } from '../../features/me/AiKeyScreen.tsx';
 import { SettingsScreen } from '../../features/me/SettingsScreen.tsx';
-import { MeScreen, PrivacyScreen, WelcomeScreen } from '../../features/me/StaticScreens.tsx';
+import { AboutScreen, MeScreen, PermissionsScreen, PrivacyScreen, TermsScreen, WelcomeScreen } from '../../features/me/StaticScreens.tsx';
 import { RecordsScreen } from '../../features/records/RecordsScreen.tsx';
 import type { ReactNode } from 'react';
 import { memo, useCallback, useMemo } from 'react';
@@ -53,9 +54,9 @@ interface AppRouterProps {
 export function AppRouter({ deps, today, recordsDate, nav, session, records: recordsData,
   detail, queue, photo, recipes, online, minSelectableDate, selectHomeDate, openMeal, onDataCleared }: AppRouterProps) {
   const account = useAccountEntry();
-  const managed = !!deps.recipeCatalog;
+  const managed = isWebAccountPreview() || !!deps.recipeCatalog;
   const { route, dispatch, push, pop } = nav;
-  const openSettings = () => { if (managed) account?.open('account'); else push({ name: 'settings' }); };
+  const openSettings = () => push({ name: 'settings' });
   const { data, home, refresh } = session;
   const { planning, homeRecordDates, dashboard, keyState, failedCount, meals, mealCount } = data;
   const { date: homeDate, setCalendar: setHomeCalendar } = home;
@@ -101,7 +102,12 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         onReturnHome={() => dispatch({ type: 'reset', stack: [{ name: 'home' }] })}
         onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
     case 'privacy': screen = <PrivacyScreen managed={managed} onBack={pop} />; break;
-    case 'settings': screen = managed ? null : <SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe} onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
+    case 'terms': screen = <TermsScreen onBack={pop} />; break;
+    case 'permissions': screen = <PermissionsScreen onBack={pop} />; break;
+    case 'about': screen = <AboutScreen onBack={pop} />; break;
+    case 'settings': screen = <SettingsScreen managed={managed} accountEmail={account?.user?.email} onOpenAccount={() => account?.open('account')}
+      isMaintenanceActive={isMaintenanceActive} rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe}
+      onClearData={managed ? undefined : async () => { await clearAllData(deps); onDataCleared(); }} />; break;
     case 'me': screen = <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'aiKey':
       if (managed) { screen = null; break; }

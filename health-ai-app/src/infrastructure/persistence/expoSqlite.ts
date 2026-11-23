@@ -21,10 +21,14 @@ function wrap(db: SQLite.SQLiteDatabase): SqlExecutor {
 }
 
 const openSharedHealthDatabase = shareInitialization(async (): Promise<SqlDatabase> => {
-  if (!isSingleRequestTestMode()) await assertLegacyDatabaseUnclaimed();
-  const raw = await SQLite.openDatabaseAsync(isSingleRequestTestMode() ? 'health_data_single.sqlite' : HEALTH_DB_NAME);
+  const webPreview = __DEV__ && process.env.EXPO_OS === "web";
+
+  if (!webPreview && !isSingleRequestTestMode()) await assertLegacyDatabaseUnclaimed();
+  const raw = await SQLite.openDatabaseAsync(isSingleRequestTestMode() ? 'health_data_single.sqlite' : webPreview ? "health_web_preview.sqlite" : HEALTH_DB_NAME);
   const db = createSerializedDatabase(wrap(raw));
-  try { await migrate(db); } catch (error) {
+  try {
+    await migrate(db);
+  } catch (error) {
     await raw.closeAsync().catch(() => undefined);
     throw error;
   }

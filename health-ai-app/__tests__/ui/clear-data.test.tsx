@@ -39,7 +39,7 @@ test('外部维护持有同一锁时取消无效，释放后可取消', async ()
   let entered!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
   const gate = new Promise<void>(resolve => { release = resolve; });
-  await render(<Providers><SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={[]} keyStatus="paused" onBack={() => {}} onOpen={() => {}} /></Providers>);
+  await render(<Providers><SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={[]} keyStatus="paused" onBack={() => {}} onOpen={() => {}} onClearData={jest.fn(async () => undefined)} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '清除数据' }));
   const maintenance = withMaintenance(async () => { entered(); await gate; });
   await started;

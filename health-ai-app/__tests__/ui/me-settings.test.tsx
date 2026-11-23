@@ -53,14 +53,14 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
     const pop = () => dispatch({ type: 'pop' });
     return <>
       {currentRoute(state).name === 'settings'
-        ? <SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={meRows(false)} keyStatus="verified" onBack={pop} onOpen={onOpen} />
+        ? <SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={meRows(false)} keyStatus="verified" onBack={pop} onOpen={onOpen} onClearData={jest.fn(async () => undefined)} />
         : <MeScreen now={0} onOpen={onOpen} onSettings={() => dispatch({ type: 'push', route: { name: 'settings' } })} />}
       <Pressable accessibilityRole="button" accessibilityLabel="模拟系统返回" onPress={() => { if (resolveBack(state, false) === 'pop') pop(); }} />
     </>;
   }
   await render(<Providers><NavigationHarness /></Providers>);
   expect(screen.getByRole('header', { name: '我的' })).toBeTruthy();
-  expect(screen.getByRole('header', { name: '健康档案' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: '健康档案与目标' })).toBeTruthy();
   expect(screen.getAllByRole('button', { name: '设置' })).toHaveLength(1);
   expect(screen.getAllByText(version)).toHaveLength(1);
   expect(screen.queryByText('AI 与 Key')).toBeNull();
@@ -70,12 +70,12 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
 
   await fireEvent.press(screen.getByRole('button', { name: '设置' }));
   expect(screen.getByRole('header', { name: '设置' })).toBeTruthy();
-  expect(screen.queryByRole('header', { name: '健康档案' })).toBeNull();
+  expect(screen.queryByRole('header', { name: '健康档案与目标' })).toBeNull();
   expect(screen.queryByText(version)).toBeNull();
   expect(screen.queryByText('内部诊断')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'AI 与 Key，已验证' }));
   expect(onOpen).toHaveBeenCalledWith('aiKey');
-  await fireEvent.press(screen.getByRole('button', { name: '隐私说明' }));
+  await fireEvent.press(screen.getByRole('button', { name: '隐私政策' }));
   expect(onOpen).toHaveBeenCalledWith('privacy');
   expect(screen.getByRole('button', { name: '清除数据' })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '返回我的' }));
@@ -86,16 +86,19 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
   expect(screen.getByRole('header', { name: '我的' })).toBeTruthy();
 });
 
-test('设置页沿用传入的全部现有设置项，排除档案；内部诊断保留状态与回调', async () => {
+test('设置页保留档案、协议、权限与内部诊断的真实入口', async () => {
   const onOpen = jest.fn();
   await render(<Providers><SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={meRows(true)} keyStatus="paused" onBack={() => {}} onOpen={onOpen} /></Providers>);
   for (const [label, row] of [
-    ['AI 与 Key，已暂停', 'aiKey'], ['隐私说明', 'privacy'], ['内部诊断，内部测试版', 'internal'],
+    ['AI 与 Key，已暂停', 'aiKey'], ['隐私政策', 'privacy'], ['内部诊断，内部测试版', 'internal'],
   ]) {
     await fireEvent.press(screen.getByRole('button', { name: label }));
     expect(onOpen).toHaveBeenLastCalledWith(row);
   }
-  expect(screen.queryByText('健康档案与目标')).toBeNull();
+  expect(screen.getByRole('button', { name: '健康档案与目标' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '用户协议' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '权限说明' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: `关于轻食记，${APP_VERSION}` })).toBeTruthy();
   expect(screen.queryByText(version)).toBeNull();
 });
 

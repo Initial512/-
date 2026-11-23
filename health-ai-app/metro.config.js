@@ -2,6 +2,14 @@ const { readAndroidBuildProfile } = require('./plugins/androidBuildProfile.cjs')
 const { getDefaultConfig } = require('expo/metro-config');
 const path = require('node:path');
 const config = getDefaultConfig(__dirname);
+// expo-sqlite's web implementation loads a wa-sqlite WebAssembly module in a worker.
+if (!config.resolver.assetExts.includes('wasm')) config.resolver.assetExts.push('wasm');
+// SQLite's worker uses SharedArrayBuffer, which requires a cross-origin isolated page.
+config.server.enhanceMiddleware = (middleware) => (req, res, next) => {
+  res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  middleware(req, res, next);
+};
 // 模块在第一次用到时才求值：食谱库（约 600 KB 数据）推迟到进入食谱页或首次 AI 提问，不在冷启动时解析。
 const defaultTransformOptions = config.transformer.getTransformOptions;
 config.transformer.getTransformOptions = async (...args) => {

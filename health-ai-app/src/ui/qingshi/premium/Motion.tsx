@@ -91,7 +91,7 @@ export function AnimatedCheck({ size = 22, color = colors.sage, play = true }: {
     animation.start();
     return () => animation.stop();
   }, [draw, play, reduceMotion]);
-  return <Svg width={size} height={size} viewBox="0 0 22 22" accessible={false}>
+  return <Svg width={size} height={size} viewBox="0 0 22 22" accessible={process.env.EXPO_OS === 'web' ? undefined : false}>
     <Circle cx={11} cy={11} r={11} fill={color} />
     <AnimatedPath d="M6.2 11.4 9.6 14.6 15.8 8" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none"
       strokeDasharray={`${LENGTH} ${LENGTH}`} strokeDashoffset={draw.interpolate({ inputRange: [0, 1], outputRange: [LENGTH, 0] })} />

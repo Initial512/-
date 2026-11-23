@@ -29,7 +29,7 @@ export function TrendChip({ delta, unit = 'kg', decimals = 1, note, tone = 'flat
   const text = value === null ? '暂无对比' : `${Math.abs(value).toFixed(decimals)} ${unit}`;
   return <View accessible accessibilityLabel={accessibilityLabel ?? `${flat ? '持平' : up ? '上升' : '下降'} ${text}${note ? `，${note}` : ''}`}
     style={[s.chip, { backgroundColor: value === null ? tones.flat.bg : palette.bg }]}>
-    <Svg width={11} height={11} viewBox="0 0 12 12" fill="none" accessible={false}>
+    <Svg width={11} height={11} viewBox="0 0 12 12" fill="none" accessible={process.env.EXPO_OS === 'web' ? undefined : false}>
       {flat
         ? <Path d="M2 6h8" stroke={value === null ? tones.flat.fg : palette.fg} strokeWidth={1.8} strokeLinecap="round" />
         : up

@@ -9,10 +9,17 @@ const OPTIONS: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
 };
 
+const webPreview = __DEV__ && process.env.EXPO_OS === "web";
+
 const scopedKey = (key: string) => isSingleRequestTestMode() ? `single.${key}` : key;
 
 export const expoSecureStorage: SecretStorage = {
-  getItemAsync: (key) => SecureStore.getItemAsync(scopedKey(key), OPTIONS),
-  setItemAsync: (key, value) => SecureStore.setItemAsync(scopedKey(key), value, OPTIONS),
-  deleteItemAsync: (key) => SecureStore.deleteItemAsync(scopedKey(key), OPTIONS),
+  getItemAsync: async (key) => webPreview ? null : SecureStore.getItemAsync(scopedKey(key), OPTIONS),
+  setItemAsync: async (key, value) => {
+    if (webPreview) throw new Error("网页预览不保存真实 API Key");
+    await SecureStore.setItemAsync(scopedKey(key), value, OPTIONS);
+  },
+  deleteItemAsync: async (key) => {
+    if (!webPreview) await SecureStore.deleteItemAsync(scopedKey(key), OPTIONS);
+  },
 };

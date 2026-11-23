@@ -9,7 +9,7 @@ import { createApiKeyStore, type SecretStorage } from '../secrets/apiKeyStore.ts
 import { createExpoFileOps } from '../photos/expoFileOps.ts';
 import { createSerializedDatabase, type SqlExecutor } from '../persistence/sqlDatabase.ts';
 import { migrate } from '../persistence/migrations.ts';
-import { accountApiUrl } from '../../config/accountFlags.ts';
+import { accountApiUrl, isWebAccountPreview } from '../../config/accountFlags.ts';
 
 function wrap(raw: SQLite.SQLiteDatabase): SqlExecutor {
   return {
@@ -35,11 +35,18 @@ interface RuntimeState { active: ActiveDataset | null; synthetic?: SyntheticAcco
 const holder = globalThis as typeof globalThis & { __qingshiAccountRuntime?: RuntimeState };
 const state = holder.__qingshiAccountRuntime ??= { active: null };
 const hash = async (value: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value);
-const syntheticAccounts = state.synthetic ??= new SyntheticAccountBackend(expoSecureStorage, () => Crypto.randomUUID(), hash);
-export const accountSession = state.session ??= new AccountSession(accountApiUrl() ? createAccountHttp(accountApiUrl()) : syntheticAccounts, expoSecureStorage);
+const webPreview = isWebAccountPreview();
+const previewValues = new Map<string, string>();
+const accountStorage: SecretStorage = webPreview ? {
+  async getItemAsync(key) { return previewValues.get(key) ?? null; },
+  async setItemAsync(key, value) { previewValues.set(key, value); },
+  async deleteItemAsync(key) { previewValues.delete(key); },
+} : expoSecureStorage;
+const syntheticAccounts = state.synthetic ??= new SyntheticAccountBackend(accountStorage, () => Crypto.randomUUID(), hash);
+export const accountSession = state.session ??= new AccountSession(accountApiUrl() ? createAccountHttp(accountApiUrl()) : syntheticAccounts, accountStorage);
 export function initializeAccountRegistry(): Promise<DatasetRegistry> {
   return state.registry ??= (async () => {
-    const raw = await SQLite.openDatabaseAsync('account_registry.sqlite', { useNewConnection: true });
+    const raw = await SQLite.openDatabaseAsync(webPreview ? 'web_preview_accounts.sqlite' : 'account_registry.sqlite', { useNewConnection: true });
     const registry = new DatasetRegistry(createSerializedDatabase(wrap(raw)), () => Crypto.randomUUID());
     try { await registry.init(); }
     catch (error) { await raw.closeAsync(); throw error; }

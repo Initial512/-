@@ -14,7 +14,7 @@ const RulerSvg = memo(function RulerSvg({ labels, visibleCount, groupWidth, wind
   labels: RulerLabel[]; visibleCount: number; groupWidth: number; windowStart: number; min: number; step: number; group: number;
   tickCount: number; width: number; scrollOffset: number; labelWidths: Record<string, number>;
 }) {
-  return <Svg width={(visibleCount + 1) * groupWidth + 64} height={62} style={{position:'absolute',left:windowStart*groupWidth - 32}} accessible={false}>
+  return <Svg width={(visibleCount + 1) * groupWidth + 64} height={62} style={{position:'absolute',left:windowStart*groupWidth - 32}} accessible={process.env.EXPO_OS === 'web' ? undefined : false}>
     {Array.from({ length: tickCount + 1 }, (_, i) => <Line key={i} x1={32 + i * RULER_SPACING} x2={32 + i * RULER_SPACING} y1={(min + windowStart * group + i * step) % group === 0 ? 6 : i % 5 === 0 ? 14 : 21} y2={30} stroke={(min + windowStart * group + i * step) % group === 0 ? '#9DADBF' : '#CEDAE7'} strokeWidth={(min + windowStart * group + i * step) % group === 0 ? 1.5 : 1} />)}
     {labels.map(({ text, x }) => isRulerLabelVisible(width / 2 + windowStart * groupWidth + x - scrollOffset, labelWidths[text] ?? 0, width)
       ? <SvgText key={text} x={32 + x} y={54} textAnchor="middle" fill="#697588" fontFamily="Nunito_600SemiBold" fontWeight="600" fontSize={13}>{text}</SvgText> : null)}

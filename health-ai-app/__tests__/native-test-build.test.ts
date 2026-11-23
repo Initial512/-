@@ -219,3 +219,22 @@ test('原生身份未知时拒绝请求，不通过缺失环境变量恢复真�
   assert.match(output,/PASS/);
   assert.match(readFileSync(new URL('../src/infrastructure/deepseek/client.ts', import.meta.url),'utf8'), /selectDeepSeekTransport/);
 });
+
+test('Web account preview disables the hosted endpoint only in Web development', () => {
+  const hosted = require('../eas.json').build['hosted-internal'].env;
+  const flags = new URL('../src/config/accountFlags.ts', import.meta.url).href;
+  for (const [platform, dev, expectedPreview] of [
+    ['web', true, true],
+    ['web', false, false],
+    ['android', true, false],
+    ['android', false, false],
+  ] as const) {
+    const output = execFileSync(process.execPath, ['--input-type=module', '-e', `
+      import { accountApiUrl, isManagedGatewayBuild, isWebAccountPreview } from ${JSON.stringify(flags)};
+      globalThis.__DEV__ = ${dev};
+      console.log(JSON.stringify([isWebAccountPreview(), accountApiUrl(),
+        isManagedGatewayBuild('com.aihealth.mvp'), isManagedGatewayBuild(null)]));
+    `], { env: { ...process.env, ...hosted, EXPO_OS: platform }, encoding: 'utf8' });
+    assert.deepEqual(JSON.parse(output), [expectedPreview, expectedPreview ? '' : hosted.EXPO_PUBLIC_ACCOUNT_API_URL, true, false]);
+  }
+});

@@ -1,3 +1,5 @@
+import { useAccountEntry } from '../application/accounts/context.tsx';
+import { isWebAccountPreview } from '../config/accountFlags.ts';
 import { getAndroidPhotoTemp, releaseAndroidPhoto } from '../infrastructure/photos/androidPhotoTemp.ts';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -35,6 +37,8 @@ export function usePhotoCapture({
   minSelectableDate: (day: string) => string;
   lifetime: ReturnType<typeof useLocalSnapshot>['lifetime'];
 }) {
+  const account = useAccountEntry();
+  const managed = isWebAccountPreview() || !!deps?.visionGateway;
   const editing = useMemo(() => deps ? createMealEditing({
     db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin,
   }) : null, [deps]);
@@ -280,8 +284,9 @@ export function usePhotoCapture({
   const openAiKey = useCallback(() => {
     if (!lifetime.current.alive || !cameraSession || cameraSessionRef.current !== cameraSession || submissionLock.current) return;
     setCameraSession(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; cameraRetakeOf.current = undefined;
-    push({name:'aiKey'});
-  }, [lifetime, cameraSession, setCameraSession, setPending, push]);
+    if (managed) account?.open();
+    else push({ name: 'aiKey' });
+  }, [lifetime, cameraSession, setCameraSession, setPending, push, managed, account]);
 
   const closeBackfill = useCallback(() => {
     if (lifetime.current.alive && backfillRef.current === albumBackfill) {

@@ -9,6 +9,9 @@ export const ME_ROUTES: Record<MeRow, Route | null> = {
   aiKey: { name: 'aiKey' },
   health: { name: 'health', onboarding: false },
   privacy: { name: 'privacy' },
+  terms: { name: 'terms' },
+  permissions: { name: 'permissions' },
+  about: { name: 'about' },
   internal: null,
 };
 

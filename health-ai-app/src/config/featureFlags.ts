@@ -42,8 +42,8 @@ export function runInternalOnly<T>(internal: boolean, action: () => T, onBlocked
  * 设置页入口。只列出已有页面的功能：提醒（M4）、数据与隐私（M6/M7）、使用帮助上线时，
  * 先实现页面，再在这里和 App.tsx 的 ME_ROUTES 各加一项（漏加 ME_ROUTES 会编译报错）。
  */
-export type MeRow = 'aiKey' | 'health' | 'privacy' | 'internal';
+export type MeRow = 'aiKey' | 'health' | 'privacy' | 'terms' | 'permissions' | 'about' | 'internal';
 
 export function meRows(internal: boolean): MeRow[] {
-  return ['aiKey', 'health', 'privacy', ...(internal ? ['internal' as const] : [])];
+  return ['aiKey', 'health', 'privacy', 'terms', 'permissions', 'about', ...(internal ? ['internal' as const] : [])];
 }

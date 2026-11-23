@@ -1,4 +1,4 @@
-import { accountApiUrl, GATEWAY_TEST_APPLICATION_ID, isAccountDevelopmentEnabled, isManagedGatewayBuild, isManagedGatewayEnabled } from '../config/accountFlags.ts';
+import { accountApiUrl, GATEWAY_TEST_APPLICATION_ID, isAccountDevelopmentEnabled, isManagedGatewayBuild, isManagedGatewayEnabled, isWebAccountPreview } from '../config/accountFlags.ts';
 import { createVisionGateway } from '../application/accounts/visionGateway.ts';
 import { AccountError } from '../application/accounts/api.ts';
 import { createRemoteRecipeCatalog } from '../infrastructure/recipes/remoteCatalog.ts';
@@ -38,12 +38,13 @@ export async function createAppDeps(): Promise<AppDeps> {
   if (isSingleRequestTestMode() !== (nativeApplicationId === SINGLE_REQUEST_APPLICATION_ID)) {
     throw new Error('单次请求构建与 Android 包名不匹配');
   }
-  const managedGateway = isManagedGatewayBuild(nativeApplicationId);
-  if ((isManagedGatewayEnabled() || nativeApplicationId === GATEWAY_TEST_APPLICATION_ID)
+  const webPreview = isWebAccountPreview();
+  const managedGateway = !webPreview && isManagedGatewayBuild(nativeApplicationId);
+  if (!webPreview && (isManagedGatewayEnabled() || nativeApplicationId === GATEWAY_TEST_APPLICATION_ID)
       && (!managedGateway || !accountApiUrl())) {
     throw new Error('托管构建的包名或 HTTPS 地址配置无效');
   }
-  const accounts = managedGateway || isAccountDevelopmentEnabled() ? await import('../infrastructure/accounts/nativeRuntime.ts') : null;
+  const accounts = webPreview || managedGateway || isAccountDevelopmentEnabled() ? await import('../infrastructure/accounts/nativeRuntime.ts') : null;
   const scoped = accounts?.currentAccountDatasetDeps() ?? null;
   const visionGateway = managedGateway && accounts && scoped ? (() => {
     const session = accounts.accountSession;
@@ -80,7 +81,8 @@ export async function createAppDeps(): Promise<AppDeps> {
     newId: () => Crypto.randomUUID(),
     now: () => Date.now(),
     tzOffsetMin: () => currentTzOffsetMinutes(),
-    isOnline: isOnlineNow,
+    ...(webPreview ? { fetchImpl: async () => { throw new Error('AI is disabled in the Web preview'); } } : {}),
+    isOnline: webPreview ? async () => false : isOnlineNow,
     prepareImage: prepareImageForUpload,
   };
 }

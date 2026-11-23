@@ -109,6 +109,8 @@ return {
       .map((f) => `${PHOTO_DIR}/${f.name}`);
   },
   async listAllPhotos() {
+    if (__DEV__ && process.env.EXPO_OS === "web") return [];
+
     // Current Android batches a complete read-only traversal on the native worker queue.
     // Older APKs/iOS keep the same recursive scope via bounded async fallback, never a sync walk.
     if (Platform.OS === 'android' && photoTempModule?.listPhotoFiles) return photoTempModule.listPhotoFiles(root);

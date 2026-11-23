@@ -28,8 +28,7 @@ function actions(): AccountActions {
 }
 test('registration submits secure credentials with no email challenge', async () => {
   const a = actions();
-  await render(<Providers><AccountScreen state={{ user: null, phase: 'signed_out' }} actions={a} synthetic onBack={() => undefined} /></Providers>);
-  await fireEvent.press(screen.getByRole('button', { name: '创建账号' }));
+  await render(<Providers><AccountScreen initialMode="register" state={{ user: null, phase: 'signed_out' }} actions={a} synthetic onBack={() => undefined} /></Providers>);
   await fireEvent.changeText(screen.getByLabelText('邮箱'), 'synthetic-ui@example.com');
   const input = screen.getByLabelText('密码（至少12个字符）');
   expect(input.props.secureTextEntry).toBe(true);
@@ -38,6 +37,21 @@ test('registration submits secure credentials with no email challenge', async ()
     expect(StyleSheet.flatten(field.props.style).paddingVertical).toBeUndefined();
   }
   await fireEvent.changeText(input, 'Synthetic-UI-Password');
+  expect(screen.getByRole('checkbox', { name: '我已阅读并同意《用户协议》和《隐私政策》' }).props.accessibilityState.checked).toBe(false);
+  await fireEvent.press(screen.getByRole('button', { name: '用户协议' }));
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  expect(screen.getByRole('checkbox', { name: '我已阅读并同意《用户协议》和《隐私政策》' }).props.accessibilityState.checked).toBe(false);
+  await fireEvent.press(screen.getByRole('button', { name: '隐私政策' }));
+  expect(screen.getByRole('header', { name: '隐私政策' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  expect(screen.getByRole('checkbox', { name: '我已阅读并同意《用户协议》和《隐私政策》' }).props.accessibilityState.checked).toBe(false);
+  expect(screen.getByLabelText('邮箱').props.value).toBe('synthetic-ui@example.com');
+  expect(input.props.value).toBe('Synthetic-UI-Password');
+  await fireEvent.press(screen.getByRole('button', { name: '显示密码（至少12个字符）' }));
+  expect(screen.getByLabelText('密码（至少12个字符）').props.secureTextEntry).toBe(false);
+  await fireEvent.press(screen.getByRole('button', { name: '注册并登录' }));
+  expect(a.register).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('checkbox', { name: '我已阅读并同意《用户协议》和《隐私政策》' }));
   await fireEvent.press(screen.getByRole('button', { name: '注册并登录' }));
   expect(a.register).toHaveBeenCalledWith('synthetic-ui@example.com', 'Synthetic-UI-Password');
   expect(screen.queryByLabelText('邮件验证信息')).toBeNull();
@@ -47,7 +61,7 @@ test('logout and deletion require confirmation and never clear local data', asyn
   await render(<Providers><AccountScreen state={{ user: { id: 'a', email: 'synthetic@example.com', status: 'active' }, phase: 'ready' }} actions={a} synthetic onBack={() => undefined} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '退出登录 / 切换账号' }));
   expect(a.logout).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button', { name: '确认' }));
+  await fireEvent.press(screen.getByRole('button', { name: '退出登录' }));
   expect(a.logout).toHaveBeenCalledWith(false);
 });
 
@@ -60,47 +74,66 @@ test('password change submits current/new values without retaining them in accou
   await render(<Providers><AccountScreen state={{user:{id:'a',email:'b1@example.com',status:'active'},phase:'ready'}} actions={a} synthetic={false} onBack={()=>undefined}/></Providers>);
   await fireEvent.press(screen.getByRole('button',{name:'修改密码'}));await fireEvent.changeText(screen.getByLabelText('当前密码'),'Synthetic-Old-Password');
   await fireEvent.changeText(screen.getByLabelText('新密码（至少12个字符）'),'Synthetic-New-Password');await fireEvent.press(screen.getByRole('button',{name:'确认'}));
-  expect(a.change).toHaveBeenCalledWith('Synthetic-Old-Password','Synthetic-New-Password');expect(screen.getByLabelText('密码（至少12个字符）').props.value).toBe('');
+  expect(a.change).toHaveBeenCalledWith('Synthetic-Old-Password','Synthetic-New-Password');expect(screen.getByLabelText('密码').props.value).toBe('');
 });
 test('all-device logout requires confirmation',async()=>{
   const a=actions();await render(<Providers><AccountScreen state={{user:{id:'a',email:'b1@example.com',status:'active'},phase:'ready'}} actions={a} synthetic onBack={()=>undefined}/></Providers>);
-  await fireEvent.press(screen.getByRole('button',{name:'退出所有设备'}));expect(a.logout).not.toHaveBeenCalled();await fireEvent.press(screen.getByRole('button',{name:'确认'}));expect(a.logout).toHaveBeenCalledWith(true);
+  await fireEvent.press(screen.getByRole('button',{name:'退出所有设备'}));expect(a.logout).not.toHaveBeenCalled();await fireEvent.press(screen.getByRole('button',{name:'退出登录'}));expect(a.logout).toHaveBeenCalledWith(true);
 });
 test('account deletion cancellation never submits; confirmation requires password',async()=>{
   const a=actions();await render(<Providers><AccountScreen state={{user:{id:'a',email:'b1@example.com',status:'active'},phase:'ready'}} actions={a} synthetic onBack={()=>undefined}/></Providers>);
   await fireEvent.press(screen.getByRole('button',{name:'注销账号'}));await fireEvent.changeText(screen.getByLabelText('输入当前密码确认'),'Synthetic-Delete-Password');
   await fireEvent.press(screen.getByRole('button',{name:'继续注销'}));await fireEvent.press(screen.getByRole('button',{name:'取消'}));expect(a.remove).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button',{name:'继续注销'}));await fireEvent.press(screen.getByRole('button',{name:'确认'}));expect(a.remove).toHaveBeenCalledWith('Synthetic-Delete-Password');
+  await fireEvent.press(screen.getByRole('button',{name:'继续注销'}));await fireEvent.press(screen.getByRole('button',{name:'注销账号'}));expect(a.remove).toHaveBeenCalledWith('Synthetic-Delete-Password');
 });
 
-test('managed profile opens settings and keeps email and logout off the profile', async () => {
+test('managed profile keeps account security in settings only', async () => {
   const settings = jest.fn();
   await render(<Providers><AccountContext.Provider value={{ open: jest.fn(), user: {id:'a',email:'person@example.com',status:'active'} }}>
     <MeScreen managed now={0} onOpen={jest.fn()} onSettings={settings} />
   </AccountContext.Provider></Providers>);
-  expect(screen.queryByText('person@example.com')).toBeNull();
+  expect(screen.getByText('person@example.com')).toBeTruthy();
+  expect(screen.queryByRole('button', {name:'账号与安全'})).toBeNull();
   expect(screen.queryByRole('button', {name:'退出登录'})).toBeNull();
   await fireEvent.press(screen.getByRole('button', {name:'设置'}));
   expect(settings).toHaveBeenCalledTimes(1);
 });
 
-test('managed settings shows only email, logout and account deletion', async () => {
+test('account security keeps password, device logout and deletion available', async () => {
   const a = actions();
   await render(<Providers><AccountScreen managed state={{ user: {id:'a',email:'person@example.com',status:'active'}, phase:'ready' }}
     actions={a} synthetic={false} onBack={jest.fn()} /></Providers>);
   expect(screen.getByText('person@example.com')).toBeTruthy();
-  for (const text of ['邮箱验证', '会话状态', '刷新账号状态', '修改密码', '退出所有设备']) expect(screen.queryByText(text)).toBeNull();
+  for (const text of ['邮箱验证', '会话状态', '刷新账号状态', '修改密码', '退出所有设备']) expect(screen.getByText(text)).toBeTruthy();
   expect(screen.getByRole('button', {name:'注销账号'})).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', {name:'退出登录'}));
+  await fireEvent.press(screen.getByRole('button', {name:'退出登录 / 切换账号'}));
   expect(a.logout).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button', {name:'确认'}));
+  await fireEvent.press(screen.getByRole('button', {name:'退出登录'}));
   expect(a.logout).toHaveBeenCalledWith(false);
+});
+
+test('login loading prevents duplicate submissions', async () => {
+  const a = actions();
+  let finish!: () => void;
+  a.login = jest.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+  await render(<Providers><AccountScreen state={{ user: null, phase: 'signed_out' }} actions={a} synthetic={false} onBack={jest.fn()} /></Providers>);
+  await fireEvent.changeText(screen.getByLabelText('邮箱'), 'person@example.com');
+  await fireEvent.changeText(screen.getByLabelText('密码'), 'secret');
+  const login = screen.getByRole('button', { name: '登录' });
+  await fireEvent.press(login);
+  expect(a.login).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('checkbox', { name: '我已阅读并同意《用户协议》和《隐私政策》' }));
+  await fireEvent.press(login);
+  await fireEvent.press(login);
+  expect(a.login).toHaveBeenCalledTimes(1);
+  await act(async () => finish());
 });
 
 function MountedAccount() {
   const account = useAccountEntry();
   return <>
     <Text>{account?.user?.email}</Text>
+    <Text>{account?.profileSetupRequired ? '需要健康建档' : ''}</Text>
     <Text accessibilityRole="button" onPress={() => account?.open('account')}>打开账号设置</Text>
   </>;
 }
@@ -138,11 +171,15 @@ test('signed-out startup opens the branded welcome and keeps registration on tha
   await fireEvent.press(screen.getByRole('button', { name: '注册' }));
   expect(screen.getByLabelText('邮箱')).toBeTruthy();
   expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
+  await fireEvent.changeText(screen.getByLabelText('密码（至少12个字符）'), 'Synthetic-UI-Password');
+  await fireEvent.press(screen.getByRole('checkbox', { name: '我已阅读并同意《用户协议》和《隐私政策》' }));
   await fireEvent.press(screen.getByRole('button', { name: '注册并登录' }));
   expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
   expect(getOrCreate).not.toHaveBeenCalled();
   await act(async () => finish());
   expect(await screen.findByText(user.email)).toBeTruthy();
+  expect(screen.getByText('需要健康建档')).toBeTruthy();
   expect(getOrCreate).toHaveBeenCalledWith(user.id);
   expect(activateAccountDataset).toHaveBeenCalledWith(dataset);
   expect(screen.queryByText('选择本机记录')).toBeNull();
@@ -160,7 +197,7 @@ test('existing server account logs in without registration and failed login stay
   });
   await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '查看隐私说明' }));
-  expect(screen.getByRole('header', { name: '隐私说明' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: '隐私政策' })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
   await fireEvent.press(screen.getByRole('button', { name: '登录' }));
   expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
@@ -168,9 +205,10 @@ test('existing server account logs in without registration and failed login stay
   expect(screen.queryByLabelText('邮箱')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '登录' }));
   await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
-  const password = screen.getByLabelText('密码（至少12个字符）');
+  const password = screen.getByLabelText('密码');
   expect(password.props.secureTextEntry).toBe(true);
   await fireEvent.changeText(password, 'Synthetic-UI-Password');
+  await fireEvent.press(screen.getByRole('checkbox', { name: '我已阅读并同意《用户协议》和《隐私政策》' }));
   const login = () => fireEvent.press(screen.getByRole('button', { name: '登录' }));
   await login();
   expect(screen.getByRole('alert').props.children).toBe('邮箱或密码错误');
@@ -201,8 +239,8 @@ test('a restored session bypasses the welcome page and logout returns to it', as
   expect(getOrCreate).toHaveBeenCalledWith(user.id);
   expect(activateAccountDataset).toHaveBeenCalledWith(dataset);
   await fireEvent.press(screen.getByRole('button', { name: '打开账号设置' }));
+  await fireEvent.press(screen.getByRole('button', { name: '退出登录 / 切换账号' }));
   await fireEvent.press(screen.getByRole('button', { name: '退出登录' }));
-  await fireEvent.press(screen.getByRole('button', { name: '确认' }));
   expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '注册' })).toBeTruthy();
   expect(screen.queryByText(user.email)).toBeNull();

@@ -78,8 +78,8 @@ function CategoryChips({ category, onSelect }: { category: RecipeCategory | null
     if (!ready) return;
     if (reduceMotion || !placed.current) { placed.current = true; left.setValue(toLeft); right.setValue(toRight); return; }
     const spring = Animated.parallel([
-      Animated.spring(left, { toValue: toLeft, speed: 20, bounciness: 5, useNativeDriver: true }),
-      Animated.spring(right, { toValue: toRight, speed: 20, bounciness: 5, useNativeDriver: true }),
+      Animated.spring(left, { toValue: toLeft, speed: 20, bounciness: 5, useNativeDriver: process.env.EXPO_OS !== 'web' }),
+      Animated.spring(right, { toValue: toRight, speed: 20, bounciness: 5, useNativeDriver: process.env.EXPO_OS !== 'web' }),
     ]);
     spring.start();
     return () => spring.stop();
@@ -125,7 +125,7 @@ function FoldingChips({ ref, wash, onHeight, children }: {
   useEffect(() => {
     const toValue = hidden ? 0 : 1;
     if (reduceMotion) { show.setValue(toValue); return; }
-    const animation = Animated.timing(show, { toValue, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    const animation = Animated.timing(show, { toValue, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: process.env.EXPO_OS !== 'web' });
     animation.start();
     return () => animation.stop();
   }, [hidden, reduceMotion, show]);

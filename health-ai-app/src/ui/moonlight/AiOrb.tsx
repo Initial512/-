@@ -84,8 +84,8 @@ export function AiOrb({ size, shadow = true, solid = false, blink = false, press
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let running: Animated.CompositeAnimation | undefined;
-    const to = (value: Animated.Value, toValue: number, duration: number) => Animated.timing(value, { toValue, duration, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
-    const spring = (value: Animated.Value, toValue: number) => Animated.spring(value, { toValue, speed: 18, bounciness: 10, useNativeDriver: true });
+    const to = (value: Animated.Value, toValue: number, duration: number) => Animated.timing(value, { toValue, duration, easing: Easing.inOut(Easing.quad), useNativeDriver: process.env.EXPO_OS !== 'web' });
+    const spring = (value: Animated.Value, toValue: number) => Animated.spring(value, { toValue, speed: 18, bounciness: 10, useNativeDriver: process.env.EXPO_OS !== 'web' });
     const all = Animated.parallel, wait = Animated.delay;
     // 闭眼的瞬间换表情，睁开时已经是新的，不需要路径之间的变形；along 是跟着睁眼一起发生的身体动作。
     const swap = (next: AiFace, ...along: Animated.CompositeAnimation[]): Step[] => [to(lid, 0.1, 80), () => setFace(next), all([to(lid, 1, 120), ...along])];
@@ -148,13 +148,13 @@ export function AiOrb({ size, shadow = true, solid = false, blink = false, press
   useEffect(() => {
     const toValue = pressed ? 0.72 : 1;
     if (reduceMotion) { press.setValue(toValue); return; }
-    const animation = Animated.spring(press, { toValue, speed: 40, bounciness: 6, useNativeDriver: true });
+    const animation = Animated.spring(press, { toValue, speed: 40, bounciness: 6, useNativeDriver: process.env.EXPO_OS !== 'web' });
     animation.start();
     return () => animation.stop();
   }, [pressed, reduceMotion, press]);
 
   return <View style={{ width: size, height: size, borderRadius: r, alignItems: 'center', justifyContent: 'center', boxShadow: shadow ? aiOrbShadow : undefined }}>
-    <Svg width={size} height={size} viewBox="0 0 100 100" style={{ position: 'absolute' }} accessible={false}>
+    <Svg width={size} height={size} viewBox="0 0 100 100" style={{ position: 'absolute' }} accessible={process.env.EXPO_OS === 'web' ? undefined : false}>
       {solid ? <Circle cx={50} cy={50} r={50} fill={colors.text} /> : <>
         <Defs>
           <LinearGradient id={`helmet${id}`} x1="0" y1="0" x2="0" y2="1">
@@ -172,7 +172,7 @@ export function AiOrb({ size, shadow = true, solid = false, blink = false, press
         { translateX: Animated.multiply(head, unit) }, { translateY: Animated.multiply(bob, unit) },
         { rotate: tilt.interpolate({ inputRange: [-1, 1], outputRange: ['-1deg', '1deg'] }) }, { scale: Animated.multiply(pop, breath) },
       ] }}>
-        <Svg width={size} height={size} viewBox="0 0 100 100" style={{ position: 'absolute' }} accessible={false}>
+        <Svg width={size} height={size} viewBox="0 0 100 100" style={{ position: 'absolute' }} accessible={process.env.EXPO_OS === 'web' ? undefined : false}>
           <Defs>
             <LinearGradient id={`visor${id}`} x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor="#2A3A5C" />
@@ -182,7 +182,7 @@ export function AiOrb({ size, shadow = true, solid = false, blink = false, press
           <Rect x={19} y={33} width={62} height={40} rx={20} fill={`url(#visor${id})`} />
         </Svg>
         <Animated.View style={{ position: 'absolute', left: 0, top: size * EYE_TOP / 100, width: size, height: size * EYE_BAND / 100, transform: [{ translateX: Animated.multiply(gaze, unit) }, { scaleY: Animated.multiply(lid, press) }] }}>
-          <Svg width={size} height={size * EYE_BAND / 100} viewBox={`0 ${EYE_TOP} 100 ${EYE_BAND}`} accessible={false}>
+          <Svg width={size} height={size * EYE_BAND / 100} viewBox={`0 ${EYE_TOP} 100 ${EYE_BAND}`} accessible={process.env.EXPO_OS === 'web' ? undefined : false}>
             <Path d={AI_FACES[blink && !reduceMotion ? face : 'smile']} fill="none" stroke="#FFFFFF" strokeWidth={Math.max(5.5, 240 / size)} strokeLinecap="round" />
           </Svg>
         </Animated.View>

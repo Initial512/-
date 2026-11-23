@@ -19,7 +19,7 @@ function PersonCard({ female, selected, onPress, disabled }: { female: boolean; 
     <View style={[ui.card,{minHeight:184,alignItems:'center',justifyContent:'center',gap:12,borderWidth:selected?2:1,borderColor:selected?accent:'rgba(23,36,59,0.05)',backgroundColor:'#FFFFFF'}]}>
       <View style={{alignSelf:'flex-end'}}><ChoiceMark selected={selected} color={accent}/></View>
       <View style={{width:88,height:88,borderRadius:44,alignItems:'center',justifyContent:'center',backgroundColor:tint}}>
-        <Svg width={50} height={50} viewBox="0 0 56 56" fill="none" stroke={accent} strokeWidth={4.2} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+        <Svg width={50} height={50} viewBox="0 0 56 56" fill="none" stroke={accent} strokeWidth={4.2} strokeLinecap="round" strokeLinejoin="round" accessible={process.env.EXPO_OS === 'web' ? undefined : false}>
           {female?<><Circle cx={25} cy={22} r={15}/><Path d="M25 37v16M17 45h16"/></>:<><Circle cx={22} cy={34} r={15}/><Path d="M33 23 51 5M39 5h12v12"/></>}
         </Svg>
       </View>
@@ -29,7 +29,7 @@ function PersonCard({ female, selected, onPress, disabled }: { female: boolean; 
 }
 function ChoiceMark({selected,color=qingshi.text}:{selected:boolean;color?:string}) {
   return <View style={{width:22,height:22,borderRadius:11,borderWidth:selected?0:1.5,borderColor:'#A6B5C7',backgroundColor:selected?color:'transparent',alignItems:'center',justifyContent:'center'}}>
-    {selected?<Svg width={14} height={14} viewBox="0 0 14 14" accessible={false}><Path d="M3 7l2.5 2.5L11 4" fill="none" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"/></Svg>:null}
+    {selected?<Svg width={14} height={14} viewBox="0 0 14 14" accessible={process.env.EXPO_OS === 'web' ? undefined : false}><Path d="M3 7l2.5 2.5L11 4" fill="none" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"/></Svg>:null}
   </View>;
 }
 export function ProfileChoice({label,selected,onPress,disabled=false}: {label:string;selected:boolean;onPress:()=>void;disabled?:boolean}) {

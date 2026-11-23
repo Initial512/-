@@ -22,6 +22,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
   const [state, setState] = useState<AccountState>(auth.state);
   const [screen, setScreen] = useState<'app' | 'auth' | 'privacy' | 'account'>('app');
   const [accountMode, setAccountMode] = useState<AccountEntryMode>('login');
+  const [profileSetupRequired, setProfileSetupRequired] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -104,8 +105,8 @@ export function AccountBoundary({ children, managed, registerBack }: {
     } finally { setState({ ...auth.state }); setBusy(false); serial.current = false; }
   };
   const actions: AccountActions = {
-    login: (email, password) => transition(() => auth.login(email, password)),
-    register: (email, password) => transition(() => auth.register(email, password)),
+    login: async (email, password) => { setProfileSetupRequired(false); await transition(() => auth.login(email, password)); },
+    register: async (email, password) => { await transition(() => auth.register(email, password)); setProfileSetupRequired(true); },
     change: (current, password) => transition(() => auth.changePassword(current, password)),
     logout: async all => { let confirmed = true; await transition(async () => { confirmed = await auth.logout(all); }); if (!confirmed) setError('已退出本机，服务器会话撤销未确认。'); },
     remove: password => transition(() => auth.deleteAccount(password)),
@@ -132,7 +133,8 @@ export function AccountBoundary({ children, managed, registerBack }: {
     registerBack?.(handleBack);
     return () => registerBack?.(null);
   }, [handleBack, registerBack]);
-  const entry = { user: state.user,
+  const markProfileSetupHandled = useCallback(() => setProfileSetupRequired(false), []);
+  const entry = { user: state.user, profileSetupRequired, markProfileSetupHandled,
     open: (mode?: AccountEntryMode) => {
       setError(''); setState({ ...auth.state });
       setAccountMode(mode ?? (auth.state.user && auth.state.phase === 'ready' ? 'account' : 'login'));

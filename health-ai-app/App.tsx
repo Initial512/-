@@ -1,5 +1,5 @@
 import { useAccountEntry } from './src/application/accounts/context.tsx';
-import { isAccountDevelopmentEnabled, isManagedGatewayBuild } from './src/config/accountFlags.ts';
+import { isAccountDevelopmentEnabled, isManagedGatewayBuild, isWebAccountPreview } from './src/config/accountFlags.ts';
 import { nativeApplicationId } from './modules/native-config/index.ts';
 /**
  * App 组合根（Round 4 Wave 1）。
@@ -53,7 +53,7 @@ export default function App() {
   if (isNativeTestBuild()) return <SafeAreaProvider><NativeTestScreen /></SafeAreaProvider>;
   // 仅开发构建显式开启的原型页；非该构建由 metro.config.js 别名替换为空桩。
   if (isPhotoTempPrototypeEnabled()) return <SafeAreaProvider><PhotoTempPrototypeScreen /></SafeAreaProvider>;
-  const managed = isManagedGatewayBuild(nativeApplicationId);
+  const managed = isWebAccountPreview() || isManagedGatewayBuild(nativeApplicationId);
   const content = <AppContent key={dataEpoch} onDataCleared={() => setDataEpoch(value => value + 1)} registerBack={registerAppBack} />;
   return <SafeAreaProvider><MoonlightProvider>{isAccountDevelopmentEnabled() || managed ? <Suspense fallback={<StartupFallback initError={null} onRetry={() => undefined} />}><AccountBoundary managed={managed} registerBack={registerAccountBack}>{content}</AccountBoundary></Suspense> : content}</MoonlightProvider></SafeAreaProvider>;
 }
@@ -110,6 +110,11 @@ function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void
     bumpDetailEpoch, setRecordNotificationsActive });
 
   useEffect(() => { if (deps && route.name === 'home') void refresh(deps); }, [deps, refresh, route.name]);
+  useEffect(() => {
+    if (!deps || !ready || route.name !== 'home' || !accountNavigation?.profileSetupRequired) return;
+    accountNavigation.markProfileSetupHandled?.();
+    push({ name: 'health', onboarding: true });
+  }, [accountNavigation, deps, push, ready, route.name]);
 
   const photo = usePhotoCapture({
     deps, nav, navRef, dispatch, push, refresh, refreshRecordsAfterMealChange, bumpDetailEpoch,
@@ -129,6 +134,6 @@ function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void
     <RootTabs homeDate={home.date} route={route} dispatch={dispatch} pick={photo.actions.pick} />
     <HomeCalendar home={home} today={today} homeRecordDates={homeRecordDates} selectHomeDate={selectHomeDate} />
     <AlbumBackfill photo={photo} today={today} recordDates={recordsData.dates} minSelectableDate={minSelectableDate} />
-    <CameraOverlay photo={photo} keyState={keyState} managed={!!deps.visionGateway} />
+    <CameraOverlay photo={photo} keyState={keyState} managed={isWebAccountPreview() || !!deps.visionGateway} />
   </BackProvider>;
 }

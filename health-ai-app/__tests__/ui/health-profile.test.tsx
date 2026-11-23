@@ -24,6 +24,17 @@ function Providers({ children }: React.PropsWithChildren) {
 }
 
 describe('Health profile five-step flow', () => {
+  test('current-step validation blocks incomplete input and skip remains available', async () => {
+    env = await makeEnv();
+    const onExit = jest.fn(async () => undefined);
+    await render(<Providers><HealthProfileScreen planning={createHealthPlanning(env.deps)} onExit={onExit} onboarding /></Providers>);
+    await fireEvent.press(await screen.findByRole('button', { name: '继续' }));
+    expect(screen.getByText('请先完成当前步骤，或选择稍后完善。')).toBeTruthy();
+    expect(screen.getByRole('header', { name: '先来认识你' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '稍后完善，先去记录' }));
+    await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+  });
+
   test('selections and measurements advance through preview, confirmation, and persistence', async () => {
     env = await makeEnv();
     const onExit = jest.fn(async () => undefined);

@@ -14,6 +14,9 @@ export type Route =
   | { name: 'aiKey' }
   | { name: 'health'; onboarding: boolean; step?: number }
   | { name: 'privacy' }
+  | { name: 'terms' }
+  | { name: 'permissions' }
+  | { name: 'about' }
   | { name: 'internal' };
 
 export interface NavState { stack: readonly Route[] }

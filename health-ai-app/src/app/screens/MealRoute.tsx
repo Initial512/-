@@ -1,3 +1,4 @@
+import { isWebAccountPreview } from '../../config/accountFlags.ts';
 import { RecognitionProgressScreen } from '../../features/meals/RecognitionProgressScreen.tsx';
 import { useAccountEntry } from '../../application/accounts/context.tsx';
 import { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
@@ -38,7 +39,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
   refreshRecordsAfterMealChange, minSelectableDate }: MealRouteProps) {
   const { navRef, dispatch, push, pop } = nav;
   const account = useAccountEntry();
-  const managed = !!deps.recipeCatalog;
+  const managed = isWebAccountPreview() || !!deps.recipeCatalog;
   const openAiAccess = () => { if (managed) account?.open(); else push({ name: 'aiKey' }); };
   const { data: { dashboard, keyState, homeRecordDates }, home, refresh, metadataRefreshFailed } = session;
   const { detail, setDetail, detailError, detailWarning, setDetailAttempt, bumpDetailEpoch } = mealDetail;

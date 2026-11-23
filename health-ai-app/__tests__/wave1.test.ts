@@ -167,8 +167,8 @@ test('eas.json：development 打开内部版，preview 关闭，其他配置不�
 });
 
 test('Me 页面入口只显示已接入功能；内部诊断单独门控', () => {
-  assert.deepEqual(meRows(false), ['aiKey', 'health', 'privacy']);
-  assert.deepEqual(meRows(true), ['aiKey', 'health', 'privacy', 'internal']);
+  assert.deepEqual(meRows(false), ['aiKey', 'health', 'privacy', 'terms', 'permissions', 'about']);
+  assert.deepEqual(meRows(true), ['aiKey', 'health', 'privacy', 'terms', 'permissions', 'about', 'internal']);
 });
 
 test('时间显示：按记录自己的时区，统计日日期运算', () => {

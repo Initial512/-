@@ -23,10 +23,12 @@
     "build:apk:single-request": "eas build --profile single-request --platform android",
     "verify:apk": "node scripts/verify-android-apk.cjs",
     "audit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/architecture-audit.ts",
-    "audit:bundle": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/audit-production-bundle.ts"
+    "audit:bundle": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/audit-production-bundle.ts",
+    "web": "node scripts/start-web-preview.cjs"
   },
   "dependencies": {
     "@expo-google-fonts/nunito": "^0.4.2",
+    "@expo/metro-runtime": "~58.0.17",
     "@react-native-community/datetimepicker": "9.2.1",
     "expo": "~58.0.22",
     "expo-camera": "~58.0.14",
@@ -44,9 +46,11 @@
     "expo-sqlite": "~58.0.17",
     "expo-status-bar": "~58.0.5",
     "react": "19.3.0",
+    "react-dom": "19.3.0",
     "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.11.1",
-    "react-native-svg": "15.16.0"
+    "react-native-svg": "15.16.0",
+    "react-native-web": "~0.21.4"
   },
   "devDependencies": {
     "@testing-library/react-native": "^14.1.0",

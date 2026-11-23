@@ -33,7 +33,7 @@ export function QingshiTabs({ active, onSelect, onPickSource }: { active: Qingsh
     if (segment === 0) return;
     const target = index * segment;
     if (reduceMotion || !placed.current) { placed.current = true; x.setValue(target); return; }
-    const spring = Animated.spring(x, { toValue: target, speed: 20, bounciness: 5, useNativeDriver: true });
+    const spring = Animated.spring(x, { toValue: target, speed: 20, bounciness: 5, useNativeDriver: process.env.EXPO_OS !== 'web' });
     spring.start();
     return () => spring.stop();
   }, [index, segment, reduceMotion, x]);
@@ -55,7 +55,7 @@ function TabItem({ tab, selected, onPress }: { tab: TabDef; selected: boolean; o
   useEffect(() => {
     const toValue = selected ? 1 : 0;
     if (reduceMotion) { on.setValue(toValue); return; }
-    const animation = Animated.timing(on, { toValue, duration: motion.quick + 40, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    const animation = Animated.timing(on, { toValue, duration: motion.quick + 40, easing: Easing.out(Easing.cubic), useNativeDriver: process.env.EXPO_OS !== 'web' });
     animation.start();
     return () => animation.stop();
   }, [selected, reduceMotion, on]);

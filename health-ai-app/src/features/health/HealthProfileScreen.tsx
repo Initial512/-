@@ -17,6 +17,13 @@ import { estimateFromPlan, PlanningError, type HealthPlanning, type PlanningStat
 export function HealthAction({ label, onPress, disabled = false, primary = false, busy = false }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean; busy?: boolean }) {
   return <OnboardingButton label={label} onPress={onPress} disabled={disabled} primary={primary} busy={busy} />;
 }
+const STEP_INTROS = [
+  '用于选择适合的能量估算公式，也可以暂不提供。',
+  '用于计算日常能量参考，只会保存在本机健康档案中。',
+  '填写近期身高和体重，BMI 会即时在本机计算。',
+  '按通常一周的情况选择，之后可以随时修改。',
+  '先选一个方向，确认目标前仍会展示完整估算结果。',
+] as const;
 const errorMessage = (error: unknown): string => {
   if (!(error instanceof PlanningError)) return '本地保存或读取失败，请重试。原有计划不会被本次失败覆盖。';
   return ({ invalid: '资料存在错误，请检查输入。', incomplete: '资料尚未完整，暂不能生成目标。', unsupported: '当前资料不适用通用估算，暂不生成目标。',
@@ -117,11 +124,27 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
         const draft = await planning.preview(profile.revision);
         setPreview(draft); setMode('confirm');
       } else {
-        setMode('overview'); setMessage(next.profile?.eligibility === 'eligible' ? '档案已保存。当前目标不会自动变化。' : assessment.reasons.join('\n'));
+        setMode('overview'); setMessage(next.profile?.eligibility === 'eligible' ? '档案已保存。当前目标不会自动变化。' : '档案已保存在本机，当前不生成营养目标。你仍可以开始记录饮食。');
       }
     });
   };
-  const nextStep=()=>{Keyboard.dismiss();setMessage(null);setErrors({});setStep(Math.min(4,step+1));};
+  const nextStep=()=>{
+    Keyboard.dismiss();
+    const nextErrors: HealthErrors = {};
+    if (step === 0 && !draft.sex) nextErrors.sex = '请选择一项，也可以选择“不适用 / 暂不提供”。';
+    if (step === 1 && draft.age === null) nextErrors.age = '请输入年龄。';
+    if (step === 2 && draft.heightCm === null) nextErrors.heightCm = '请输入身高。';
+    if (step === 2 && draft.weightKg === null) nextErrors.weightKg = '请输入体重。';
+    if (step === 3 && !draft.activity) nextErrors.activity = '请选择一天里的整体活动水平。';
+    const assessment = assessHealth(draft);
+    if (step === 1 && assessment.errors.age) nextErrors.age = assessment.errors.age;
+    if (step === 2) {
+      if (assessment.errors.heightCm) nextErrors.heightCm = assessment.errors.heightCm;
+      if (assessment.errors.weightKg) nextErrors.weightKg = assessment.errors.weightKg;
+    }
+    if (Object.keys(nextErrors).length) { setErrors(nextErrors); setMessage('请先完成当前步骤，或选择稍后完善。'); return; }
+    setMessage(null);setErrors({});setStep(Math.min(4,step+1));
+  };
   let estimate: StoredPlanEstimate | null = null;
   if (preview) { try { estimate = estimateFromPlan(preview); } catch { /* Repository rejects corrupt drafts. */ } }
   const footer=state && mode==='edit'?<View style={s.stack}>
@@ -142,6 +165,7 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
     {message ? <View accessibilityLiveRegion="polite"><Callout tone="warn" body={message} /></View> : null}
     {!state ? <View style={s.stack}>{!message ? <ActivityIndicator /> : null}<HealthAction label="重试读取" onPress={() => { void perform(async () => { await reload(); setMode(initialProfileMode(onboarding, initialStep)); }); }} disabled={busy} /></View> : null}
     {state && mode === 'edit' ? <>
+      <Text style={muted}>{STEP_INTROS[step]}</Text>
       <Animated.View style={{opacity:phase}}><ProfileWizardStep step={step} input={input} setInput={setInput} numbers={numbers} setNumbers={setNumbers}
         details={details} setDetails={setDetails} disabled={busy}/></Animated.View>
       {Object.values(errors).map((error,index)=><Text key={index} accessibilityRole="alert" style={muted}>{error}</Text>)}
@@ -162,7 +186,7 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
         </> : <Text style={text}>草稿校验失败，请返回重新计算。</Text>}
       </Panel>
     </> : null}
-    {!state?.profile && mode==='edit' && step<4 ? <PillButton variant="text" label="稍后建档，先去拍照记录" disabled={busy} onPress={() => { void exit(); }} /> : null}
+    {onboarding && !state?.profile && mode==='edit' ? <PillButton variant="text" label="稍后完善，先去记录" disabled={busy} onPress={() => { void exit(); }} /> : null}
   </OnboardingScaffold></KeyboardAvoidingView>;
 }
 const s = StyleSheet.create({

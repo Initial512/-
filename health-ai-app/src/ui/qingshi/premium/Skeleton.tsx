@@ -27,8 +27,8 @@ export function Skeleton({ width = '100%', height, radius = 8, style }: { width?
   useEffect(() => {
     if (reduceMotion) { pulse.setValue(0); return; }
     const loop = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 1, duration: 720, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-      Animated.timing(pulse, { toValue: 0, duration: 720, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 1, duration: 720, easing: Easing.inOut(Easing.ease), useNativeDriver: process.env.EXPO_OS !== 'web' }),
+      Animated.timing(pulse, { toValue: 0, duration: 720, easing: Easing.inOut(Easing.ease), useNativeDriver: process.env.EXPO_OS !== 'web' }),
     ]));
     loop.start();
     return () => loop.stop();
@@ -42,7 +42,7 @@ export function ContentFade({ children, style }: { children: ReactNode; style?: 
   const { reduceMotion } = useMoonlight();
   const [opacity] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
   useEffect(() => {
-    const animation = Animated.timing(opacity, { toValue: 1, duration: reduceMotion ? 0 : CONTENT_FADE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    const animation = Animated.timing(opacity, { toValue: 1, duration: reduceMotion ? 0 : CONTENT_FADE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: process.env.EXPO_OS !== 'web' });
     animation.start();
     return () => animation.stop();
   }, [opacity, reduceMotion]);

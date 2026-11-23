@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
 import { Card, colors, FadeIn, rootTitleStyle } from '../../ui/qingshi/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { APP_VERSION } from '../../config/appMetadata.ts';
+import { ANDROID_VERSION_CODE, APP_VERSION } from '../../config/appMetadata.ts';
 import type { MeRow } from '../../config/featureFlags.ts';
 import { privacySendLine } from '../meals/consentCopy.ts';
 import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
@@ -73,48 +73,87 @@ const welcome = StyleSheet.create({
   actions: { gap: 8 },
 });
 
-/** M5 隐私说明（W1-13）：只写现在真有的数据；日报的发送说明等日报上线再加。 */
-export function PrivacyScreen({ onBack, managed = false }: { onBack: () => void; managed?: boolean }) {
-  const account = useAccountEntry();
+type InfoSection = { title: string; lines: readonly string[] };
+function InformationScreen({ title, onBack, sections, footer }: { title: string; onBack: () => void; sections: readonly InfoSection[]; footer?: string }) {
   const t = useTextStyles();
-  const block = (title: string, lines: string[]) => <View style={{ gap: 6 }}>
-    <Text accessibilityRole="header" style={[t.body, { fontWeight: '600' }]}>{title}</Text>
-    {lines.map((l) => <Text key={l} style={t.body}>{l}</Text>)}
-  </View>;
-  return <PageScaffold title="隐私说明" onBack={onBack}>
-    {block('本机数据', ['健康档案、餐食记录和照片保存在这台手机。没有备份时，卸载或清除应用数据会丢失记录。', account ? '轻食记账号验证使用必要的认证信息。' : 'App 没有账号，也没有自有服务器。'])}
-    {block('发送与费用', managed ? ['开启识别时，当前照片和必要说明发往香港轻食记服务。使用 AI 食谱推荐时，只发送你提交的问题和本次对话。', '识别和推荐使用服务端额度，失败后不会自动重新提交。'] : ['主动选图、拍照或启动识别会将当前照片和必要提示直接发送给 DeepSeek，不经过 App 服务器。', '测试 Key 使用内置测试图，费用由你的 DeepSeek 账户承担。', privacySendLine(), '测试 Key 不会启动旧任务。', '食谱 AI 推荐会发送输入文字、本次对话和食谱参考信息，失败不会自动重试。'])}
-    {!managed ? block('Key', ['Key 保存在系统安全存储中，不进入数据库、日志或备份。', '删除 Key 后不会开始新的识别；已有餐食记录和排队照片仍保存在本机。']) : null}
-    {block('记录与估算', ['删除餐食会一并删除照片、识别结果和食物明细，且无法撤销。已经发出的请求无法收回，仍可能继续处理或产生费用。', '识别结果是照片估算，不是实测或医学诊断。'])}
-    {block('健康目标计算依据与免责声明', [
-      '新建或重新计算目标时，App 根据档案中的年龄、身高、体重、公式生理参数、活动水平和目标，在本机使用 Mifflin–St Jeor 公式估算静息能量，再乘以活动系数估算维持热量。减脂或增重目标按现有 BMI 与热量规则调整。',
-      '蛋白质、脂肪和碳水化合物目标分别按目标热量的 20%、30% 和 50% 换算。这些营养目标是算法估算，照片记录中的食物热量与营养摄入也可能存在识别或估算误差。',
-      '结果仅供日常饮食记录和生活方式参考，不构成医学诊断、医疗处方或专业营养治疗建议。App 不提供特殊人群专属营养管理。',
-    ])}
-    <Text style={t.note}>DeepSeek 如何处理收到的数据，以 DeepSeek 官方隐私政策为准。</Text>
+  return <PageScaffold title={title} onBack={onBack}>
+    {sections.map(section => <View key={section.title} style={info.section}>
+      <Text accessibilityRole="header" style={[t.body, info.heading]}>{section.title}</Text>
+      {section.lines.map(line => <Text key={line} style={t.body}>{line}</Text>)}
+    </View>)}
+    {footer ? <Text style={t.note}>{footer}</Text> : null}
   </PageScaffold>;
 }
 
-/** M1 我的：档案卡、设置入口与版本信息。 */
+export function TermsScreen({ onBack }: { onBack: () => void }) {
+  return <InformationScreen title="用户协议" onBack={onBack} footer="更新日期：2026 年 11 月 23 日" sections={[
+    { title: '服务内容', lines: ['轻食记提供本机饮食记录、照片营养估算、健康档案与参考目标、食谱信息及账号认证功能。不同构建可用的功能以实际页面为准。'] },
+    { title: '账号与安全', lines: ['注册时应提供可用邮箱并妥善保管密码。修改密码、退出所有设备和注销账号会撤销相应服务器会话；本机饮食记录不会因这些操作自动删除。'] },
+    { title: '健康信息边界', lines: ['照片识别和营养目标均为算法估算，仅供日常生活方式参考，不构成医学诊断、医疗处方或专业营养治疗建议。'] },
+    { title: '数据与费用', lines: ['独立模式的 AI 调用费用由你的 DeepSeek 账户承担；托管模式使用服务端额度。已发出的请求无法收回，仍可能继续处理或产生费用。'] },
+    { title: '账号注销', lines: ['注销需要当前密码确认。服务器会撤销会话并清除账号 AI 正文缓存，账号资料按 30 天保留规则处理。注销后不能再使用该账号登录。'] },
+  ]} />;
+}
+
+export function PermissionsScreen({ onBack }: { onBack: () => void }) {
+  return <InformationScreen title="权限说明" onBack={onBack} sections={[
+    { title: '相机', lines: ['仅在你主动拍摄餐食照片时请求使用，用于当次拍摄与识别。拒绝后仍可使用已有照片或手动记录。'] },
+    { title: '照片与媒体', lines: ['仅在你主动选择餐食照片时访问所选内容，用于预览、保存和识别。不会读取通讯录、短信或位置信息。'] },
+    { title: '不请求的权限', lines: ['轻食记不请求麦克风、后台定位和通讯录权限，也不会在后台持续读取相册。'] },
+    { title: '如何更改', lines: ['可随时在系统设置的应用权限页面更改授权。权限只控制系统能力，照片是否发送给 AI 仍由实际使用流程中的说明与授权决定。'] },
+  ]} />;
+}
+
+export function AboutScreen({ onBack }: { onBack: () => void }) {
+  return <InformationScreen title="关于轻食记" onBack={onBack} sections={[
+    { title: '版本信息', lines: [`轻食记 ${APP_VERSION}`, `Android 版本号 ${ANDROID_VERSION_CODE}`] },
+    { title: '数据存储', lines: ['健康档案、目标、餐食与照片保存在本机，并按账号隔离。当前版本不提供健康记录云同步或云备份。'] },
+    { title: '服务边界', lines: ['账号认证由香港轻食记服务提供；AI 数据按实际模式由香港服务转发或直接发送至 DeepSeek。'] },
+  ]} />;
+}
+
+export function PrivacyScreen({ onBack, managed = false }: { onBack: () => void; managed?: boolean }) {
+  const account = useAccountEntry();
+  return <InformationScreen title="隐私政策" onBack={onBack} footer="更新日期：2026 年 11 月 23 日。DeepSeek 的数据处理以其官方隐私政策为准。" sections={[
+    { title: '本机数据', lines: ['健康档案、餐食记录和照片保存在这台设备的本地数据库与私有目录。没有备份时，卸载或清除应用数据会丢失记录。登录账号不会自动同步这些数据。', account ? '账号认证使用邮箱、密码和会话令牌等必要信息；会话令牌保存在系统安全存储中。' : '独立模式无需轻食记账号。'] },
+    { title: '香港服务与第三方 AI', lines: managed
+      ? ['账号认证信息会发送至香港轻食记服务。主动开启识别时，当前照片和必要说明会发送至香港轻食记服务，再转发给 DeepSeek 处理。使用 AI 食谱推荐时，会发送你提交的问题和本次对话，并由香港服务转发给 DeepSeek。', '识别和推荐使用服务端额度，失败后不会自动重新提交。服务器保留期限或删除规则以其现行数据处理配置为准；账号注销的保留规则见用户协议。']
+      : ['主动选图、拍照或启动识别会将当前照片和必要提示直接发送给 DeepSeek，不经过轻食记自有服务器。', '测试 Key 使用内置测试图，费用由你的 DeepSeek 账户承担。', privacySendLine(), '食谱 AI 推荐会发送输入文字、本次对话和食谱参考信息，失败不会自动重试。'] },
+    ...(!managed ? [{ title: 'Key', lines: ['Key 保存在系统安全存储中，不进入数据库、日志或备份。', '删除 Key 后不会开始新的识别；已有餐食记录和排队照片仍保存在本机。'] }] : []),
+    { title: '记录与估算', lines: ['删除餐食会一并删除照片、识别结果和食物明细，且无法撤销。已经发出的请求无法收回，仍可能继续处理或产生费用。', '识别结果是照片估算，不是实测或医学诊断。'] },
+    { title: '健康目标计算依据与免责声明', lines: [
+      '新建或重新计算目标时，App 根据档案中的年龄、身高、体重、公式生理参数、活动水平和目标，在本机使用 Mifflin–St Jeor 公式估算静息能量，再乘以活动系数估算维持热量。减脂或增重目标按现有 BMI 与热量规则调整。',
+      '蛋白质、脂肪和碳水化合物目标分别按目标热量的 20%、30% 和 50% 换算。这些营养目标是算法估算，照片记录中的食物热量与营养摄入也可能存在识别或估算误差。',
+      '结果仅供日常饮食记录和生活方式参考，不构成医学诊断、医疗处方或专业营养治疗建议。App 不提供特殊人群专属营养管理。',
+    ] },
+  ]} />;
+}
+
 export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettings, managed = false }: { planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onOpen: (row: MeRow) => void; onSettings: () => void; managed?: boolean }) {
   const account = useAccountEntry();
   const inset = useSafeAreaInsets();
-  return <View style={{flex: 1, backgroundColor: colors.background, paddingTop: inset.top}}>
+  const email = account?.user?.email;
+  return <View style={[s.meScreen, { paddingTop: inset.top }]}>
     <BackgroundWash />
-    <View style={s.meHeader}>
-      <Text accessibilityRole="header" style={s.meTitle}>我的</Text>
-    </View>
-    <ScrollView contentContainerStyle={[s.meContent, {paddingBottom: inset.bottom + 32}]}>
+    <View style={s.meHeader}><Text accessibilityRole="header" style={s.meTitle}>我的</Text></View>
+    <ScrollView contentContainerStyle={[s.meContent, { paddingTop: 8, paddingBottom: inset.bottom + 32 }]}>
       <FadeIn>
-        <ProfileSummary variant="qingshi" state={planning} now={now} title={managed ? '我的信息' : undefined} onView={() => onOpen('health')}
+        <Card style={s.identityCard}>
+          <View style={s.avatar}><Icon name="person" color={colors.text} size={28} /></View>
+          <View style={s.identityText}>
+            <Text style={s.identityName}>{email ?? '本机用户'}</Text>
+            <Text style={s.identityMeta}>{account ? '账号已登录 · 健康记录仍保存在本机' : '无需账号 · 数据仅保存在本机'}</Text>
+          </View>
+        </Card>
+        <ProfileSummary variant="qingshi" state={planning} now={now} title="健康档案与目标" onView={() => onOpen('health')}
           onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
       </FadeIn>
-      {!managed && account ? <Card><PillButton label={account.user ? `账号：${account.user.email ?? "本机账号"}` : "登录 / 创建账号（开发测试）"} onPress={() => account.open()} /></Card> : null}
+      <Text style={s.groupLabel}>账号与偏好</Text>
       <Card style={s.settingCard}>
         <Pressable accessibilityRole="button" accessibilityLabel="设置" onPress={onSettings}
-          style={({pressed}) => [s.settingRow, {opacity: pressed ? 0.55 : 1}]}>
+          style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.55 : 1 }]}>
           <View style={s.settingIcon}><Icon name="settings" color={colors.text} size={20} /></View>
-          <Text style={s.settingLabel}>设置</Text>
+          <View style={s.settingText}><Text style={s.settingLabel}>设置</Text><Text style={s.settingDetail}>隐私、权限、数据与版本</Text></View>
           <Icon name="chevron" color={colors.disabled} size={16} />
         </Pressable>
       </Card>
@@ -123,14 +162,23 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
   </View>;
 }
 
+const info = StyleSheet.create({ section: { gap: 8, marginBottom: 8 }, heading: { fontWeight: '700' } });
 const s = StyleSheet.create({
-  meHeader: { paddingTop: 8, paddingBottom: 4, minHeight: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  meScreen: { flex: 1, backgroundColor: colors.background },
+  meHeader: { paddingTop: 8, paddingBottom: 4, minHeight: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center' },
   meTitle: rootTitleStyle,
-  meContent: { paddingHorizontal: 20, paddingTop: 8, gap: 12, width: '100%', maxWidth: 600, alignSelf: 'center' },
-  // 入口行：卡片上下只留 4，行自己 56 高；图标放进 36 的淡色圆里，和档案卡的浅底一个调子。
+  meContent: { paddingHorizontal: 20, gap: 12, width: '100%', maxWidth: 600, alignSelf: 'center' },
+  identityCard: { padding: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  identityText: { flex: 1, gap: 4 },
+  identityName: { color: colors.text, fontSize: 18, lineHeight: 26, fontWeight: '700' },
+  identityMeta: { color: colors.muted, fontSize: 13, lineHeight: 20 },
+  groupLabel: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 8, marginLeft: 4 },
   settingCard: { paddingVertical: 4, paddingHorizontal: 16 },
   settingIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceRaised, justifyContent: 'center', alignItems: 'center' },
-  settingRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  settingLabel: { color: colors.text, fontSize: 16, lineHeight: 24, flex: 1 },
+  settingRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  settingText: { flex: 1, gap: 2 },
+  settingLabel: { color: colors.text, fontSize: 16, lineHeight: 24 },
+  settingDetail: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   version: { color: colors.subtle, fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 12 },
 });
