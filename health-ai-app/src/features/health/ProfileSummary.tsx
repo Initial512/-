@@ -1,7 +1,7 @@
 import { formatWeightKg } from '../../domain/health/bodyMeasurement.ts';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { PlanningState } from '../../application/healthPlanning.ts';
-import { bodyMetrics, DAILY_ACTIVITY_LABELS, EXERCISE_LABELS } from '../../domain/health/profileDetails.ts';
+import { bodyMetrics, DAILY_ACTIVITY_LABELS, EXERCISE_LABELS, HEALTH_SCOPE_LABELS } from '../../domain/health/profileDetails.ts';
 import { PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { Card, colors } from '../../ui/qingshi/index.tsx';
@@ -12,10 +12,12 @@ export function ProfileSummary({state,now,onEdit,onView,title='健康档案',foo
   const age=saved?.age??null;
   const metrics=saved?bodyMetrics({...saved,age}):null;
   const exercise=state?.profile?.details?.exerciseFrequency??null;
+  const goalPaused = !!state?.profile && state.profile.eligibility !== 'eligible';
+  const targetText = state?.current ? (goalPaused ? '当前暂停' : `${state.current.kcal_target} kcal / 天`) : '尚未确认';
   const rows=[['年龄',age===null?'待补充':`${age} 岁`,1],['身高',saved?.heightCm===null||saved?.heightCm===undefined?'待补充':`${Math.round(saved.heightCm)} cm`,2],
     ['体重',saved?.weightKg===null||saved?.weightKg===undefined?'待补充':`${formatWeightKg(saved.weightKg)} kg`,2],['BMI（中国标准）',metrics?variant === 'qingshi' ? metrics.bmi.toFixed(1) : `${metrics.bmi.toFixed(1)} · ${metrics.category}`:'暂不评估',2],
     ['活动水平',saved?.activity?DAILY_ACTIVITY_LABELS[saved.activity]:'待补充',3],['运动频率',exercise?EXERCISE_LABELS[exercise]:'待补充',3],
-    ['已确认目标',state?.current?`${state.current.kcal_target} kcal / 天`:'尚未确认',4]] as const;
+    ['已确认目标',targetText,4]] as const;
   if (variant === 'qingshi') {
     // 「我的」里的摘要：已确认目标单独成一条浅底，其余六项两列排开。整格可点，不再每格挂一个 ›。
     const target=rows[6]; const facts=rows.slice(0,6);
@@ -43,8 +45,8 @@ export function ProfileSummary({state,now,onEdit,onView,title='健康档案',foo
   return <Card style={{padding:20,paddingBottom:16,gap:0}}>
     <Text accessibilityRole="header" style={[t.title,{fontSize:19,lineHeight:26,marginBottom:6}]}>健康档案</Text>
     {!state?<Text style={t.note}>资料暂时无法读取，请进入后重试。</Text>:null}
-    {rows.map(([label,value,step],i)=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`${label}，${value}，编辑相关资料`} onPress={()=>onEdit(step)}
-      style={({pressed})=>({minHeight:52,borderBottomWidth:i===rows.length-1?0:StyleSheet.hairlineWidth,borderColor:colors.border,flexDirection:'row',gap:8,alignItems:'center',opacity:pressed?0.6:1})}>
+    {[...rows.slice(0,6), ['营养目标适用性', saved?.healthScope ? HEALTH_SCOPE_LABELS[saved.healthScope] : '待确认', 1] as const, rows[6]].map(([label,value,step],i)=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`${label}，${value}，编辑相关资料`} onPress={()=>onEdit(step)}
+      style={({pressed})=>({minHeight:52,borderBottomWidth:i===rows.length?0:StyleSheet.hairlineWidth,borderColor:colors.border,flexDirection:'row',gap:8,alignItems:'center',opacity:pressed?0.6:1})}>
       <Text style={[t.note,{flex:1}]}>{label}</Text>
       <Text style={[t.body,{fontSize:15,lineHeight:22,fontWeight:'600',flexShrink:1,textAlign:'right',fontVariant:['tabular-nums']}]}>{value}</Text>
       <Icon name="chevron" color={colors.muted} size={16}/>

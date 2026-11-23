@@ -30,7 +30,23 @@ class Login(Credentials):
     device_id: str = Field(default="unspecified", min_length=1, max_length=100)
 
 
+class AgreementVersions(Strict):
+    terms_version: str = Field(min_length=1, max_length=40)
+    privacy_version: str = Field(min_length=1, max_length=40)
+
+
+class AgreementReceipt(AgreementVersions):
+    accepted_at: int
+
+
+CURRENT_AGREEMENTS = AgreementVersions(
+    terms_version="2026-11-23.1", privacy_version="2026-11-23.1"
+)
+
+
 class Registration(Login):
+    agreements: AgreementVersions | None = None
+
     @field_validator("email")
     @classmethod
     def validate_new_email(cls, value):
@@ -66,6 +82,7 @@ class Me(Strict):
     email: str | None
     status: str
     email_verified: bool
+    agreements: AgreementReceipt | None = None
 
 
 class Tokens(Strict):

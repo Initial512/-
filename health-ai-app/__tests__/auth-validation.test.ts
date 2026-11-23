@@ -8,9 +8,9 @@ test('email validation trims input and rejects malformed addresses', () => {
   assert.ok(validateEmail('invalid@'));
 });
 
-test('login requires credentials and explicit agreement without imposing new-password rules', () => {
-  assert.deepEqual(validateAuthForm('login', '', '', '', false), { email: '请输入邮箱', password: '请输入密码', agreement: '请先阅读并同意用户协议和隐私政策' });
-  assert.deepEqual(validateAuthForm('login', 'person@example.com', 'short', '', false), { agreement: '请先阅读并同意用户协议和隐私政策' });
+test('login validates credentials; agreement status is checked after authentication', () => {
+  assert.deepEqual(validateAuthForm('login', '', '', '', false), { email: '请输入邮箱', password: '请输入密码' });
+  assert.deepEqual(validateAuthForm('login', 'person@example.com', 'short', '', false), {});
   assert.deepEqual(validateAuthForm('login', 'person@example.com', 'short', '', true), {});
 });
 

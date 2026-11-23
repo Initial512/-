@@ -1,5 +1,5 @@
 import { initialProfileMode, confirmedProfileDestination } from './profileNavigation.ts';
-import { emptyProfileDetails, effectiveProfile, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
+import { emptyProfileDetails, effectiveProfile, DAILY_ACTIVITY_LABELS, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { ProfileWizardStep, PROFILE_STEPS } from './ProfileWizardStep.tsx';
 import { OnboardingButton, OnboardingPressable, OnboardingScaffold, ui } from './OnboardingUI.tsx';
 import { NumberText } from '../../ui/qingshi/Texture.tsx';
@@ -11,7 +11,7 @@ import { useBackInterceptor } from '../../ui/navigation/BackContext.tsx';
 import { Callout, Panel, PillButton } from '../../ui/moonlight/Page.tsx';
 import { TargetConfirmationActions } from './TargetConfirmationActions.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
-import { assessHealth, emptyHealthInput, type HealthErrors, type HealthInput, type StoredPlanEstimate } from '../../domain/health/nutritionPlan.ts';
+import { assessHealth, emptyHealthInput, GOAL_LABELS, type HealthErrors, type HealthInput, type StoredPlanEstimate } from '../../domain/health/nutritionPlan.ts';
 import { estimateFromPlan, PlanningError, type HealthPlanning, type PlanningState, type StoredPlan } from '../../application/healthPlanning.ts';
 
 export function HealthAction({ label, onPress, disabled = false, primary = false, busy = false }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean; busy?: boolean }) {
@@ -20,7 +20,7 @@ export function HealthAction({ label, onPress, disabled = false, primary = false
 const STEP_INTROS = [
   '用于选择适合的能量估算公式。',
   '用于计算日常能量参考，只会保存在本机健康档案中。',
-  '填写近期身高和体重，BMI 会即时在本机计算。',
+  '填写近期身高和体重。符合适用条件时，BMI 会在本机计算。',
   '按通常一周的情况选择，之后可以随时修改。',
   '先选一个方向，确认目标前仍会展示完整估算结果。',
 ] as const;
@@ -107,24 +107,31 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
     finally { saving.current=false; setBusy(false); }
   };
   const draft = effectiveProfile(input, numbers);
-  // Only a new profile can opt in through the preview button. Keep saved applicability as entered.
-  const previewInput: HealthInput = draftRevision === null ? { ...draft, healthScope: 'general' } : draft;
-  const canPreview = assessHealth(previewInput).kind === 'eligible';
+  const assessment = assessHealth(draft);
+  const canPreview = assessment.kind === 'eligible';
+  const canSkip = onboarding && !state?.profile;
+  const stepMessage = canSkip ? '请先完成当前步骤，或选择稍后完善。' : '请完善当前步骤后继续。';
   const save = async (calculate: boolean) => {
     Keyboard.dismiss();
-    const data = calculate ? previewInput : draft;
     const extra: ProfileDetails = { ...details };
-    const assessment = assessHealth(data); setErrors(assessment.errors);
-    if (assessment.kind === 'invalid') { setStep(assessment.errors.age ? 1 : 2); setMessage('请修正标出的输入错误。'); return; }
+    if (assessment.kind === 'invalid') {
+      setErrors(assessment.errors);
+      setStep(assessment.errors.age || assessment.errors.healthScope ? 1 : 2);
+      setMessage('请修正标出的输入错误。');
+      return;
+    }
     if (calculate && assessment.kind !== 'eligible') { setMessage(assessment.reasons.join('\n')); return; }
     await perform(async () => {
-      const profile = await planning.save(data, draftRevision, extra);
+      const profile = await planning.save(draft, draftRevision, extra);
       const next = await reload();
       if (calculate) {
-        const draft = await planning.preview(profile.revision);
-        setPreview(draft); setMode('confirm');
+        const target = await planning.preview(profile.revision);
+        setPreview(target); setMode('confirm');
       } else {
-        setMode('overview'); setMessage(next.profile?.eligibility === 'eligible' ? '档案已保存。当前目标不会自动变化。' : '档案已保存在本机，当前不生成营养目标。你仍可以开始记录饮食。');
+        setMode('overview');
+        setMessage(next.current
+          ? '档案已保存。当前不生成营养目标，原目标已暂停，历史记录仍保留。'
+          : '档案已保存在本机，当前不生成营养目标。你仍可以开始记录饮食。');
       }
     });
   };
@@ -133,23 +140,23 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
     const nextErrors: HealthErrors = {};
     if (step === 0 && !draft.sex) nextErrors.sex = '请选择男或女。';
     if (step === 1 && draft.age === null) nextErrors.age = '请输入年龄。';
+    if (step === 1 && draft.healthScope === null) nextErrors.healthScope = '请选择营养目标是否适用。';
     if (step === 2 && draft.heightCm === null) nextErrors.heightCm = '请输入身高。';
     if (step === 2 && draft.weightKg === null) nextErrors.weightKg = '请输入体重。';
     if (step === 3 && !draft.activity) nextErrors.activity = '请选择一天里的整体活动水平。';
-    const assessment = assessHealth(draft);
     if (step === 1 && assessment.errors.age) nextErrors.age = assessment.errors.age;
     if (step === 2) {
       if (assessment.errors.heightCm) nextErrors.heightCm = assessment.errors.heightCm;
       if (assessment.errors.weightKg) nextErrors.weightKg = assessment.errors.weightKg;
     }
-    if (Object.keys(nextErrors).length) { setErrors(nextErrors); setMessage('请先完成当前步骤，或选择稍后完善。'); return; }
+    if (Object.keys(nextErrors).length) { setErrors(nextErrors); setMessage(stepMessage); return; }
     setMessage(null);setErrors({});setStep(Math.min(4,step+1));
   };
   let estimate: StoredPlanEstimate | null = null;
   if (preview) { try { estimate = estimateFromPlan(preview); } catch { /* Repository rejects corrupt drafts. */ } }
   const footer=state && mode==='edit'?<View style={s.stack}>
     {step<4?<HealthAction primary label="继续" disabled={busy} onPress={nextStep}/>:
-      <HealthAction primary busy={busy} label={canPreview ? draftRevision === null ? '保存并预览普通成人参考目标' : '保存并预览参考目标' : '保存档案（暂不生成目标）'} disabled={busy}
+      <HealthAction primary busy={busy} label={canPreview ? '保存并预览参考目标' : '保存档案（暂不生成目标）'} disabled={busy}
         onPress={()=>{void save(canPreview);}}/>}
   </View>:mode==='confirm'&&preview?(estimate?<TargetConfirmationActions busy={busy}
     onBack={() => { setPreview(null); setStep(4); setMode('edit'); }}
@@ -168,6 +175,9 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
       <Text style={muted}>{STEP_INTROS[step]}</Text>
       <Animated.View style={{opacity:phase}}><ProfileWizardStep step={step} input={input} setInput={setInput} numbers={numbers} setNumbers={setNumbers}
         details={details} setDetails={setDetails} disabled={busy}/></Animated.View>
+      {step === 4 && !canPreview && !message ? <Text style={muted}>{draft.healthScope === null
+        ? '请在年龄步骤确认营养目标适用性。也可以先保存档案。'
+        : assessment.reasons.join('\n')}</Text> : null}
       {Object.values(errors).map((error,index)=><Text key={index} accessibilityRole="alert" style={muted}>{error}</Text>)}
     </> : null}
     {state && mode === 'overview' ? <>
@@ -178,15 +188,21 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
     {mode === 'confirm' && preview ? <>
       <Panel style={[ui.card,s.targetCard]}>
         {estimate ? <>
+          <Text style={text}>{estimate.input.goal ? GOAL_LABELS[estimate.input.goal] : '营养参考'}</Text>
           <Text style={{color:qingshi.muted,fontSize:13,lineHeight:18,fontWeight:'600',letterSpacing:0.4}}>每日目标</Text>
           <NumberText value={estimate.kcal} style={{fontSize:48,lineHeight:58,color:qingshi.text,letterSpacing:-1.2}}><Text style={{fontSize:14,fontWeight:'600',color:qingshi.muted,letterSpacing:0}}> kcal/天</Text></NumberText>
           <View style={{flexDirection:stackedMacros?'column':'row',gap:stackedMacros?16:0,borderTopWidth:StyleSheet.hairlineWidth,borderColor:qingshi.border,paddingTop:20}}>{([['蛋白质',estimate.protein],['脂肪',estimate.fat],['碳水',estimate.carbs]] as const).map(([label,value],i)=><View key={label} style={{flex:stackedMacros?undefined:1,alignItems:'center',gap:6,borderLeftWidth:i&&!stackedMacros?1:0,borderColor:qingshi.border}}>
             <Text style={{color:qingshi.muted,fontSize:12,lineHeight:18}}>{label}</Text><NumberText value={value} decimals={1} style={{fontSize:20,color:qingshi.text}}><Text style={{fontSize:12,color:qingshi.muted}}> g</Text></NumberText>
           </View>)}</View>
+          <Text style={muted}>维持热量估算 {Math.round(estimate.maintenanceKcal)} kcal/天{estimate.input.activity ? ` · ${DAILY_ACTIVITY_LABELS[estimate.input.activity]}` : ''}</Text>
+          {'goalDeltaKcal' in estimate && estimate.input.goal !== 'maintain' ? <Text style={muted}>
+            每日目标比维持热量估算{estimate.goalDeltaKcal < 0 ? '少' : '多'}约 {Math.round(Math.abs(estimate.goalDeltaKcal))} kcal
+          </Text> : null}
+          <Text style={muted}>仅供符合适用条件的成人日常饮食记录参考。确认后才会启用该目标。</Text>
         </> : <Text style={text}>草稿校验失败，请返回重新计算。</Text>}
       </Panel>
     </> : null}
-    {onboarding && !state?.profile && mode==='edit' ? <PillButton variant="text" label="稍后完善，先去记录" disabled={busy} onPress={() => { void exit(); }} /> : null}
+    {canSkip && mode==='edit' ? <PillButton variant="text" label="稍后完善，先去记录" disabled={busy} onPress={() => { void exit(); }} /> : null}
   </OnboardingScaffold></KeyboardAvoidingView>;
 }
 const s = StyleSheet.create({

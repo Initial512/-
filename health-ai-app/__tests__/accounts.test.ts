@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { CURRENT_AGREEMENTS } from '../src/application/accounts/agreements.ts';
 import { AccountSession, AUTH_STORAGE_KEY } from '../src/application/accounts/session.ts';
 import { SyntheticAccountBackend } from '../src/application/accounts/mock.ts';
 import { AccountError, createAccountHttp, type AccountTransport } from '../src/application/accounts/api.ts';
@@ -55,17 +56,18 @@ test('response loss drops refresh; next restore does not replay old token', asyn
     return result;
   } };
   const restored = new AccountSession(transport, f.storage);
-  await restored.restore(); assert.equal(restored.state.phase, 'reauth');
+  await restored.restore(); assert.equal(restored.state.phase, 'offline');
   assert.ok(restored.state.user);
   const again = new AccountSession(transport, f.storage); await again.restore();
-  assert.equal(refreshes, 1); assert.equal(again.state.phase, 'reauth');
+  assert.equal(refreshes, 1); assert.equal(again.state.phase, 'offline');
 });
-test('crash marker before dispatch requires reauth, does not erase cached owner', async () => {
+test('crash marker allows only local access with no refresh replay', async () => {
   const f = fixture(); const user = await f.register('a@example.com');
   await f.storage.setItemAsync(AUTH_STORAGE_KEY, JSON.stringify({ user, phase: 'rotating' }));
   let requests = 0;
   const restored = new AccountSession({ request: async () => { requests++; return undefined; } }, f.storage);
   await restored.restore(); assert.equal(requests, 0); assert.equal(restored.state.user?.id, user.id);
+  assert.equal(restored.state.phase, 'offline');
 });
 test('logout fences delayed refresh response; no token resurrection', async () => {
   const f = fixture(); await f.register('a@example.com');
@@ -233,4 +235,132 @@ test('HTTP client follows M2-A routes, bearer header and DELETE body; errors red
   assert.deepEqual(sent[1]!.body, { password: 'synthetic-new' });
   const bad = createAccountHttp('https://account.example.com', async () => new Response('synthetic-sensitive-secret', { status: 429 }));
   await assert.rejects(bad.request('/v1/auth/login', {}), e => e instanceof AccountError && e.kind === 'limited' && !e.message.includes('secret'));
+});
+
+test('incorrect current passwords keep the authenticated session without refresh', async () => {
+  const f = fixture();
+  const owner = await f.register('a@example.com');
+  let refreshes = 0;
+  const transport: AccountTransport = { request: async (...args) => {
+    if (args[0] === '/v1/auth/refresh') refreshes++;
+    return f.api.request(...args);
+  } };
+  const session = new AccountSession(transport, f.storage);
+  await session.restore();
+  const saved = await f.storage.getItemAsync(AUTH_STORAGE_KEY);
+  for (const attempt of [
+    () => session.changePassword('Wrong-Password-1234', 'New-Synthetic-Password'),
+    () => session.deleteAccount('Wrong-Password-1234'),
+  ]) {
+    await assert.rejects(attempt, (e: unknown) => e instanceof AccountError && e.code === 'incorrect_password');
+    assert.equal(session.state.phase, 'ready');
+    assert.equal(await f.storage.getItemAsync(AUTH_STORAGE_KEY), saved);
+  }
+  assert.equal(refreshes, 1);
+  assert.equal((await session.me()).id, owner.id);
+});
+
+test('logout revokes only this refresh family when the access token has expired', async () => {
+  const f = fixture();
+  let now = 1000;
+  let rotatedRefresh: string | undefined;
+  const transport: AccountTransport = { request: async (...args) => {
+    const result = await f.api.request(...args);
+    if (args[0] === '/v1/auth/refresh') rotatedRefresh = (result as { refresh_token: string }).refresh_token;
+    return result;
+  } };
+  const session = new AccountSession(transport, f.storage, () => now);
+  await session.register('a@example.com', password);
+  const other = await f.api.request('/v1/auth/login', { email: 'a@example.com', password }) as { access_token: string };
+  now += 601000;
+  assert.equal(await session.logout(), true);
+  assert.equal(session.state.user, null);
+  assert.equal(await f.storage.getItemAsync(AUTH_STORAGE_KEY), null);
+  assert.ok(rotatedRefresh);
+  await assert.rejects(f.api.request('/v1/auth/refresh', { refresh_token: rotatedRefresh }));
+  assert.ok(await f.api.request('/v1/me', undefined, other.access_token));
+});
+
+
+test('5xx during restore preserves only the previously verified owner; a rejected session does not', async () => {
+  const f = fixture();
+  const user = await f.register('owner@example.com');
+  const saved = (await f.storage.getItemAsync(AUTH_STORAGE_KEY))!;
+  for (const [status, phase] of [[503, 'offline'], [401, 'reauth']] as const) {
+    await f.storage.setItemAsync(AUTH_STORAGE_KEY, saved);
+    let dispatched = 0;
+    const s = new AccountSession({ request: async () => { dispatched++; throw new AccountError(status, 'fixture'); } }, f.storage);
+    await s.restore();
+    assert.equal(s.state.phase, phase);
+    assert.equal(s.state.user?.id, user.id);
+    await assert.rejects(s.authorized('/v1/ai/recipe-recommendations', {}));
+    assert.equal(dispatched, 1);
+    if (phase === 'offline') {
+      await assert.rejects(s.login('other@example.com', password));
+      assert.equal(s.state.user?.id, user.id);
+      assert.equal(s.state.phase, 'offline');
+      assert.equal(await s.logout(), false);
+      assert.equal(await f.storage.getItemAsync(AUTH_STORAGE_KEY), null);
+    }
+  }
+});
+
+test('logout on a network failure signs out locally and returns unconfirmed revocation', async () => {
+  const f = fixture();
+  const s = new AccountSession({ request: async (...args) => {
+    if (args[0] === '/v1/auth/logout') throw new AccountError(0, 'network');
+    return f.api.request(...args);
+  } }, f.storage);
+  await s.register('a@example.com', password);
+  assert.equal(await s.logout(), false);
+  assert.equal(s.state.phase, 'signed_out');
+  assert.equal(await f.storage.getItemAsync(AUTH_STORAGE_KEY), null);
+});
+
+test('agreement receipts survive logout and are scoped to the authenticated account', async () => {
+  const f = fixture();
+  await f.api.request('/v1/auth/register', { email: 'existing@example.com', password });
+  const legacy = await f.session.login('existing@example.com', password);
+  assert.equal(legacy.agreements, null);
+  await assert.rejects(f.session.authorized('/v1/ai/recipe-recommendations', {}),
+    (e: unknown) => e instanceof AccountError && e.code === 'agreements_required');
+  await f.session.acceptAgreements();
+  const receipt = f.session.state.user?.agreements;
+  assert.ok(receipt);
+  assert.equal(receipt.terms_version, CURRENT_AGREEMENTS.terms_version);
+  assert.equal(receipt.privacy_version, CURRENT_AGREEMENTS.privacy_version);
+  await f.session.logout();
+  assert.deepEqual((await f.session.login('existing@example.com', password)).agreements, receipt);
+});
+
+test('a server-rejected logout access token is refreshed after the local session is cleared', async () => {
+  const f = fixture();
+  const requests: string[] = [];
+  const s = new AccountSession({ request: async (...args) => {
+    const [path] = args;
+    if (path === '/v1/auth/logout' || path === '/v1/auth/refresh') {
+      assert.equal(await f.storage.getItemAsync(AUTH_STORAGE_KEY), null);
+      requests.push(path);
+      if (requests.length === 1) throw new AccountError(401, 'auth');
+    }
+    return f.api.request(...args);
+  } }, f.storage);
+  await s.register('a@example.com', password);
+  assert.equal(await s.logout(), true);
+  assert.deepEqual(requests, ['/v1/auth/logout', '/v1/auth/refresh', '/v1/auth/logout']);
+});
+
+test('older password endpoints returning 401 are distinguished from expired access', async () => {
+  const f = fixture();
+  let refreshes = 0;
+  const s = new AccountSession({ request: async (...args) => {
+    if (args[0] === '/v1/auth/refresh') refreshes++;
+    if (args[0] === '/v1/auth/password/change') throw new AccountError(401, 'auth');
+    return f.api.request(...args);
+  } }, f.storage);
+  await s.register('a@example.com', password);
+  await assert.rejects(s.changePassword('Wrong-Password-1234', 'Synthetic-New-Password'),
+    (e: unknown) => e instanceof AccountError && e.code === 'incorrect_password');
+  assert.equal(refreshes, 0);
+  assert.equal(s.state.phase, 'ready');
 });

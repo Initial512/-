@@ -107,7 +107,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
     case 'about': screen = <AboutScreen onBack={pop} />; break;
     case 'settings': screen = <SettingsScreen managed={managed} accountEmail={account?.user?.email} onOpenAccount={() => account?.open('account')}
       isMaintenanceActive={isMaintenanceActive} rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe}
-      onClearData={managed ? undefined : async () => { await clearAllData(deps); onDataCleared(); }} />; break;
+      onClearData={async () => { await clearAllData(deps); onDataCleared(); }} />; break;
     case 'me': screen = <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'aiKey':
       if (managed) { screen = null; break; }

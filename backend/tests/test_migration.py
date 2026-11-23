@@ -66,7 +66,14 @@ def test_attempt_history_indexes_preserve_rows_during_upgrade_and_downgrade(
     }
     with engine.connect() as db:
         assert db.exec_driver_sql("SELECT * FROM ai_attempts").one() == (
-            "attempt", "request", 1, 7, "dispatching", 100, None, None
+            "attempt",
+            "request",
+            1,
+            7,
+            "dispatching",
+            100,
+            None,
+            None,
         )
 
     with engine.begin() as db:
@@ -78,6 +85,45 @@ def test_attempt_history_indexes_preserve_rows_during_upgrade_and_downgrade(
     } == before_indexes
     with engine.connect() as db:
         assert db.exec_driver_sql("SELECT * FROM ai_attempts").one() == (
-            "attempt", "request", 1, 7, "dispatching", 100, None, None
+            "attempt",
+            "request",
+            1,
+            7,
+            "dispatching",
+            100,
+            None,
+            None,
         )
+    engine.dispose()
+
+
+def test_agreement_upgrade_preserves_existing_account_and_ai_rows(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("AUTH_MODE", "legacy_mock")
+    monkeypatch.setenv("ENVIRONMENT", "test")
+    url = f"sqlite:///{tmp_path}/agreements.sqlite"
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("MOCK_ACCESS_TOKEN", "synthetic-migration-token-only")
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "0010")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.exec_driver_sql(
+            "INSERT INTO users (id,email,password_hash,status,created_at)"
+            " VALUES ('owner','migration@example.com','fixture','active',100)"
+        )
+        db.exec_driver_sql(
+            "INSERT INTO ai_requests (id,owner,user_id,operation_id,payload_hash,kind,state,prompt_version,acked)"
+            " VALUES ('request','owner','owner','operation','fixture','recipe','succeeded','fixture',false)"
+        )
+        saved_user = db.exec_driver_sql("SELECT * FROM users").one()
+        saved_request = db.exec_driver_sql("SELECT * FROM ai_requests").one()
+
+    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "head")
+    with engine.connect() as db:
+        assert db.exec_driver_sql("SELECT * FROM users").one() == saved_user
+        assert db.exec_driver_sql("SELECT * FROM ai_requests").one() == saved_request
+        assert db.exec_driver_sql("SELECT * FROM account_agreements").all() == []
     engine.dispose()

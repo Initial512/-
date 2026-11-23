@@ -1,9 +1,10 @@
 import { useAccountEntry } from '../../application/accounts/context.tsx';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { CURRENT_AGREEMENTS } from '../../application/accounts/agreements.ts';
 import { OnboardingButton } from '../health/OnboardingUI.tsx';
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../application/healthPlanning.ts';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
 import { Card, colors, FadeIn, rootTitleStyle } from '../../ui/qingshi/index.tsx';
@@ -74,33 +75,39 @@ const welcome = StyleSheet.create({
 });
 
 type InfoSection = { title: string; lines: readonly string[] };
-function InformationScreen({ title, onBack, sections, footer }: { title: string; onBack: () => void; sections: readonly InfoSection[]; footer?: string }) {
+function InformationScreen({ title, onBack, sections, footer, providerPolicy = false }: {
+  title: string; onBack: () => void; sections: readonly InfoSection[]; footer?: string; providerPolicy?: boolean;
+}) {
+  const [linkFailed, setLinkFailed] = useState(false);
   const t = useTextStyles();
   return <PageScaffold title={title} onBack={onBack}>
     {sections.map(section => <View key={section.title} style={info.section}>
       <Text accessibilityRole="header" style={[t.body, info.heading]}>{section.title}</Text>
       {section.lines.map(line => <Text key={line} style={t.body}>{line}</Text>)}
     </View>)}
+    {providerPolicy ? <Text accessibilityRole="link" style={[t.body, { color: colors.action }]}
+      onPress={() => { void Linking.openURL('https://cdn.deepseek.com/policies/zh-CN/deepseek-privacy-policy.html').catch(() => setLinkFailed(true)); }}>查看 DeepSeek 官方隐私政策</Text> : null}
+    {linkFailed ? <Text accessibilityRole="alert" style={t.note}>暂时无法打开链接，请稍后重试。</Text> : null}
     {footer ? <Text style={t.note}>{footer}</Text> : null}
   </PageScaffold>;
 }
 
 export function TermsScreen({ onBack }: { onBack: () => void }) {
-  return <InformationScreen title="用户协议" onBack={onBack} footer="更新日期：2026 年 11 月 23 日" sections={[
+  return <InformationScreen title="用户协议" onBack={onBack} footer={`版本 ${CURRENT_AGREEMENTS.terms_version} · 2026 年 11 月 23 日`} sections={[
     { title: '服务内容', lines: ['轻食记提供本机饮食记录、照片营养估算、健康档案与参考目标、食谱信息及账号认证功能。不同构建可用的功能以实际页面为准。'] },
     { title: '账号与安全', lines: ['注册时应提供可用邮箱并妥善保管密码。修改密码和注销账号会撤销相应服务器会话；本机饮食记录不会因这些操作自动删除。'] },
     { title: '健康信息边界', lines: ['照片识别和营养目标均为算法估算，仅供日常生活方式参考，不构成医学诊断、医疗处方或专业营养治疗建议。'] },
     { title: '数据与费用', lines: ['独立模式的 AI 调用费用由你的 DeepSeek 账户承担；托管模式使用服务端额度。已发出的请求无法收回，仍可能继续处理或产生费用。'] },
-    { title: '账号注销', lines: ['注销需要当前密码确认。服务器会撤销会话并清除账号 AI 正文缓存，账号资料按 30 天保留规则处理。注销后不能再使用该账号登录。'] },
+    { title: '账号注销', lines: ['注销需要当前密码确认。服务器会停用账号、撤销全部会话并清除 AI 内容缓存。30 天待清理期结束后，服务器通过维护任务清理登录资料和协议记录，保留必要的安全、运营及用量记录。如需同时清除本机记录，请在注销前使用设置里的「清除数据」。'] },
   ]} />;
 }
 
 export function PermissionsScreen({ onBack }: { onBack: () => void }) {
   return <InformationScreen title="权限说明" onBack={onBack} sections={[
-    { title: '相机', lines: ['仅在你主动拍摄餐食照片时请求使用，用于当次拍摄与识别。拒绝后仍可使用已有照片或手动记录。'] },
-    { title: '照片与媒体', lines: ['仅在你主动选择餐食照片时访问所选内容，用于预览、保存和识别。不会读取通讯录、短信或位置信息。'] },
+    { title: '相机', lines: ['打开餐食拍摄页时，应用会请求相机权限，用于预览和拍照。拒绝后仍可从系统照片选择器选图，或手动记录。'] },
+    { title: '照片与媒体', lines: ['系统照片选择器只向应用提供你选中的图片。若已授予照片访问权限，拍摄页会读取权限范围内最近的一张图片，用于相册入口缩略图。'] },
     { title: '不请求的权限', lines: ['轻食记不请求麦克风、后台定位和通讯录权限，也不会在后台持续读取相册。'] },
-    { title: '如何更改', lines: ['可随时在系统设置的应用权限页面更改授权。权限只控制系统能力，照片是否发送给 AI 仍由实际使用流程中的说明与授权决定。'] },
+    { title: '如何更改', lines: ['可在系统设置更改授权。打开相机、拍照或选图本身只会操作本机数据，主动启动识别才会提交用于识别的照片和说明。'] },
   ]} />;
 }
 
@@ -114,11 +121,14 @@ export function AboutScreen({ onBack }: { onBack: () => void }) {
 
 export function PrivacyScreen({ onBack, managed = false }: { onBack: () => void; managed?: boolean }) {
   const account = useAccountEntry();
-  return <InformationScreen title="隐私政策" onBack={onBack} footer="更新日期：2026 年 11 月 23 日。DeepSeek 的数据处理以其官方隐私政策为准。" sections={[
-    { title: '本机数据', lines: ['健康档案、餐食记录和照片保存在这台设备的本地数据库与私有目录。没有备份时，卸载或清除应用数据会丢失记录。登录账号不会自动同步这些数据。', account ? '账号认证使用邮箱、密码和会话令牌等必要信息；会话令牌保存在系统安全存储中。' : '独立模式无需轻食记账号。'] },
+  return <InformationScreen title="隐私政策" onBack={onBack} footer={`版本 ${CURRENT_AGREEMENTS.privacy_version} · 2026 年 11 月 23 日`} providerPolicy sections={[
+    { title: '本机数据', lines: ['健康档案、目标、餐食记录和照片保存在设备本地，有账号时按账号隔离。应用没有云同步或云备份，卸载或清除应用数据会丢失记录。此前确认过身份的账号在网络或账号服务暂时不可用时可以查看该账号的本机记录。', account ? '账号登录使用邮箱和密码。服务端保存密码哈希，以及账号同意的协议版本和时间。本机通过系统安全存储保存账号会话信息。' : '独立模式无需轻食记账号。'] },
     { title: '香港服务与第三方 AI', lines: managed
-      ? ['账号认证信息会发送至香港轻食记服务。主动开启识别时，当前照片和必要说明会发送至香港轻食记服务，再转发给 DeepSeek 处理。使用 AI 食谱推荐时，会发送你提交的问题和本次对话，并由香港服务转发给 DeepSeek。', '识别和推荐使用服务端额度，失败后不会自动重新提交。服务器保留期限或删除规则以其现行数据处理配置为准；账号注销的保留规则见用户协议。']
-      : ['主动选图、拍照或启动识别会将当前照片和必要提示直接发送给 DeepSeek，不经过轻食记自有服务器。', '测试 Key 使用内置测试图，费用由你的 DeepSeek 账户承担。', privacySendLine(), '食谱 AI 推荐会发送输入文字、本次对话和食谱参考信息，失败不会自动重试。'] },
+      ? ['登录信息和协议确认提交至香港轻食记服务。主动启动识别时，香港服务将本次压缩餐食照片、你填写的说明和识别提示发送给 DeepSeek，用于生成餐食识别结果。',
+        '主动提交 AI 食谱问题时，香港服务将本次问题和发送的对话上下文交给 DeepSeek，用于生成食谱建议。发给 DeepSeek 的请求仅含任务内容和必要提示。',
+        '香港服务端对 AI 输入和结果作加密缓存。输入最长 24 小时到期，结果最长 7 天到期，由服务端清理；注销账号会清除该账号的 AI 内容缓存。DeepSeek 的处理和保留规则见下方链接。',
+        '识别和推荐需联网验证账号并使用服务端额度。请避免在照片或文字中包含与任务无关的个人信息。']
+      : ['主动启动识别时，应用将本次压缩餐食照片、你填写的说明和识别提示直接发送给 DeepSeek。', '测试 Key 使用内置测试图，费用由你的 DeepSeek 账户承担。', privacySendLine(), '主动提交 AI 食谱问题时，应用会发送输入文字、本次对话和食谱参考信息。'] },
     ...(!managed ? [{ title: 'Key', lines: ['Key 保存在系统安全存储中，不进入数据库、日志或备份。', '删除 Key 后不会开始新的识别；已有餐食记录和排队照片仍保存在本机。'] }] : []),
     { title: '记录与估算', lines: ['删除餐食会一并删除照片、识别结果和食物明细，且无法撤销。已经发出的请求无法收回，仍可能继续处理或产生费用。', '识别结果是照片估算，不是实测或医学诊断。'] },
     { title: '健康目标计算依据与免责声明', lines: [
@@ -142,7 +152,7 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
           <View style={s.avatar}><Icon name="person" color={colors.text} size={26} /></View>
           <View style={s.identityText}>
             <Text numberOfLines={1} style={s.identityName}>{email ?? '本机用户'}</Text>
-            <Text style={s.identityMeta}>{account ? '账号已登录 · 健康记录仍保存在本机' : '无需账号 · 数据仅保存在本机'}</Text>
+            <Text style={s.identityMeta}>{account ? account.phase === 'offline' ? '当前查看本机记录' : '账号已登录 · 健康记录仍保存在本机' : '无需账号 · 数据仅保存在本机'}</Text>
           </View>
         </View>
         <ProfileSummary variant="qingshi" state={planning} now={now} title="健康档案与目标" onView={() => onOpen('health')}

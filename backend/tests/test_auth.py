@@ -446,3 +446,70 @@ def test_reset_expiry_and_rate_limit(authenv):
     for _ in range(8):
         c.post("/v1/auth/password/forgot", json={"email": email})
     assert c.post("/v1/auth/password/forgot", json={"email": email}).status_code == 429
+
+
+def test_wrong_current_password_leaves_access_and_refresh_usable(authenv):
+    client, _, _, _ = authenv
+    email = register(authenv)
+    tokens = login(authenv, email)
+    for request in (
+        lambda: client.post(
+            "/v1/auth/password/change",
+            json={"current_password": NEW_PASSWORD, "password": NEW_PASSWORD},
+            headers=headers(tokens),
+        ),
+        lambda: client.request(
+            "DELETE", "/v1/me", json={"password": NEW_PASSWORD}, headers=headers(tokens)
+        ),
+    ):
+        rejected = request()
+        assert rejected.status_code == 400
+        assert rejected.json()["error"]["code"] == "incorrect_password"
+        assert client.get("/v1/me", headers=headers(tokens)).status_code == 200
+    assert (
+        client.post(
+            "/v1/auth/refresh", json={"refresh_token": tokens["refresh_token"]}
+        ).status_code
+        == 200
+    )
+
+
+def test_agreements_are_explicit_versioned_and_scoped_to_account(authenv):
+    from app.auth_schemas import CURRENT_AGREEMENTS
+
+    client, _, now, _ = authenv
+    versions = CURRENT_AGREEMENTS.model_dump()
+    old_header = headers(login(authenv, register(authenv)))
+    assert client.get("/v1/me", headers=old_header).json()["agreements"] is None
+    assert client.put("/v1/me/agreements", json=versions).status_code == 401
+    outdated = {**versions, "privacy_version": "old"}
+    assert (
+        client.put("/v1/me/agreements", json=outdated, headers=old_header).json()[
+            "error"
+        ]["code"]
+        == "agreement_version_changed"
+    )
+    response = client.put("/v1/me/agreements", json=versions, headers=old_header)
+    assert response.status_code == 200
+    assert response.json() == {**versions, "accepted_at": now[0]}
+    now[0] += 10
+    assert (
+        client.put("/v1/me/agreements", json=versions, headers=old_header).json()
+        == response.json()
+    )
+    assert (
+        client.get("/v1/me", headers=old_header).json()["agreements"] == response.json()
+    )
+
+    email = "agreement-registration@example.com"
+    registration = {"email": email, "password": PASSWORD, "agreements": outdated}
+    assert client.post("/v1/auth/register", json=registration).status_code == 409
+    created = client.post(
+        "/v1/auth/register", json={**registration, "agreements": versions}
+    )
+    assert created.status_code == 201
+    for tokens in (created.json(), login(authenv, email)):
+        assert client.get("/v1/me", headers=headers(tokens)).json()["agreements"] == {
+            **versions,
+            "accepted_at": now[0],
+        }

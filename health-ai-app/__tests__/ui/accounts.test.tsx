@@ -1,3 +1,4 @@
+import { CURRENT_AGREEMENTS } from '../../src/application/accounts/agreements.ts';
 import { MeScreen } from '../../src/features/me/StaticScreens.tsx';
 import { AccountContext, useAccountEntry } from '../../src/application/accounts/context.tsx';
 import { expect, jest, test } from '@jest/globals';
@@ -13,7 +14,7 @@ jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-haptics', () => ({ impactAsync: async () => undefined, ImpactFeedbackStyle: { Light: 'light' } }));
 jest.mock('../../src/app/StartupFallback.tsx', () => ({ StartupFallback: () => null }));
 jest.mock('../../src/application/accounts/runtime.ts', () => ({
-  accountSession: { state: { user: null, phase: 'signed_out' }, restore: jest.fn(), login: jest.fn(), register: jest.fn(), logout: jest.fn() },
+  accountSession: { state: { user: null, phase: 'signed_out' }, restore: jest.fn(), login: jest.fn(), register: jest.fn(), acceptAgreements: jest.fn(), logout: jest.fn(), changePassword: jest.fn() },
   initializeAccountRegistry: jest.fn(),
   closeAccountDataset: jest.fn(),
   activateAccountDataset: jest.fn(),
@@ -24,7 +25,7 @@ function Providers({ children }: React.PropsWithChildren) {
 }
 function actions(): AccountActions {
   const done = async () => undefined;
-  return { login: jest.fn(done), register: jest.fn(done), change: done, logout: jest.fn(done), remove: jest.fn(done) };
+  return { login: jest.fn(done), register: jest.fn(done), agree: jest.fn(done), change: done, logout: jest.fn(done), remove: jest.fn(done) };
 }
 test('registration submits secure credentials with no email challenge', async () => {
   const a = actions();
@@ -122,9 +123,7 @@ test('login loading prevents duplicate submissions', async () => {
   await fireEvent.changeText(screen.getByLabelText('邮箱'), 'person@example.com');
   await fireEvent.changeText(screen.getByLabelText('密码'), 'secret');
   const login = screen.getByRole('button', { name: '登录' });
-  await fireEvent.press(login);
-  expect(a.login).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('checkbox', { name: '我已阅读并同意《用户协议》和《隐私政策》' }));
+  expect(screen.queryByRole('checkbox')).toBeNull();
   await fireEvent.press(login);
   await fireEvent.press(login);
   expect(a.login).toHaveBeenCalledTimes(1);
@@ -153,7 +152,7 @@ function mockRegistry(dataset: Dataset) {
 }
 
 test('signed-out startup opens the branded welcome and keeps registration on that page', async () => {
-  const user = { id: 'fresh', email: 'fresh@example.com', status: 'active' as const };
+  const user = { id: 'fresh', email: 'fresh@example.com', status: 'active' as const, agreements: { ...CURRENT_AGREEMENTS, accepted_at: 1800000000 } };
   accountSession.state = { user: null, phase: 'signed_out' };
   jest.mocked(accountSession.restore).mockResolvedValue(undefined);
   const dataset = datasetFor(user.id);
@@ -188,7 +187,7 @@ test('signed-out startup opens the branded welcome and keeps registration on tha
 });
 
 test('existing server account logs in without registration and failed login stays at the form', async () => {
-  const user = { id: 'returning', email: 'returning@example.com', status: 'active' as const };
+  const user = { id: 'returning', email: 'returning@example.com', status: 'active' as const, agreements: { ...CURRENT_AGREEMENTS, accepted_at: 1800000000 } };
   accountSession.state = { user: null, phase: 'signed_out' };
   const dataset = datasetFor(user.id);
   const { getOrCreate } = mockRegistry(dataset);
@@ -210,7 +209,7 @@ test('existing server account logs in without registration and failed login stay
   const password = screen.getByLabelText('密码');
   expect(password.props.secureTextEntry).toBe(true);
   await fireEvent.changeText(password, 'Synthetic-UI-Password');
-  await fireEvent.press(screen.getByRole('checkbox', { name: '我已阅读并同意《用户协议》和《隐私政策》' }));
+  expect(screen.queryByRole('checkbox')).toBeNull();
   const login = () => fireEvent.press(screen.getByRole('button', { name: '登录' }));
   await login();
   expect(screen.getByRole('alert').props.children).toBe('邮箱或密码错误');
@@ -224,7 +223,7 @@ test('existing server account logs in without registration and failed login stay
 });
 
 test('a restored session bypasses the welcome page and logout returns to it', async () => {
-  const user = { id: 'returning', email: 'returning@example.com', status: 'active' as const };
+  const user = { id: 'returning', email: 'returning@example.com', status: 'active' as const, agreements: { ...CURRENT_AGREEMENTS, accepted_at: 1800000000 } };
   accountSession.state = { user: null, phase: 'signed_out' };
   const dataset = datasetFor(user.id);
   const { getOrCreate } = mockRegistry(dataset);
@@ -249,12 +248,50 @@ test('a restored session bypasses the welcome page and logout returns to it', as
 });
 
 test('a cached identity that requires reauthentication can log in from the welcome page', async () => {
-  const user = { id: 'reauth', email: 'reauth@example.com', status: 'active' as const };
+  const user = { id: 'reauth', email: 'reauth@example.com', status: 'active' as const, agreements: { ...CURRENT_AGREEMENTS, accepted_at: 1800000000 } };
   accountSession.state = { user, phase: 'reauth' };
   const { initialize } = mockRegistry(datasetFor(user.id));
   await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '登录' }));
   expect(screen.getByLabelText('邮箱').props.value).toBe(user.email);
   expect(initialize).not.toHaveBeenCalled();
+  expect(screen.queryByText(user.email)).toBeNull();
+});
+
+test('ready account without a current receipt must explicitly agree before opening its dataset', async () => {
+  const user = { id: 'existing', email: 'existing@example.com', status: 'active' as const, agreements: null };
+  accountSession.state = { user, phase: 'ready' };
+  const { getOrCreate } = mockRegistry(datasetFor(user.id));
+  const accept = jest.mocked(accountSession.acceptAgreements);
+  accept.mockImplementationOnce(async () => {
+    accountSession.state = { phase: 'ready', user: { ...user, agreements: { ...CURRENT_AGREEMENTS, accepted_at: 1800000000 } } };
+  });
+  await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
+  await fireEvent.press(await screen.findByRole('button', { name: '同意并继续' }));
+  expect(accept).not.toHaveBeenCalled();
+  expect(getOrCreate).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('checkbox'));
+  await fireEvent.press(screen.getByRole('button', { name: '同意并继续' }));
+  expect(getOrCreate).toHaveBeenCalledWith(user.id);
+  expect(await screen.findByText(user.email)).toBeTruthy();
+});
+
+test('offline startup opens only the verified local dataset and logout shows an unconfirmed revocation', async () => {
+  const user = { id: 'offline-owner', email: 'offline@example.com', status: 'active' as const };
+  accountSession.state = { user, phase: 'offline' };
+  const { getOrCreate } = mockRegistry(datasetFor(user.id));
+  jest.mocked(accountSession.logout).mockImplementationOnce(async () => {
+    accountSession.state = { user: null, phase: 'signed_out' };
+    return false;
+  });
+  await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
+  expect(await screen.findByText(user.email)).toBeTruthy();
+  expect(getOrCreate).toHaveBeenCalledTimes(1);
+  expect(getOrCreate).toHaveBeenCalledWith(user.id);
+  await fireEvent.press(screen.getByRole('button', { name: '打开账号设置' }));
+  expect(screen.getByRole('button', { name: '联网重新登录' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '退出登录' }));
+  await fireEvent.press(screen.getByRole('button', { name: '确认退出' }));
+  expect(await screen.findByText('已退出本机，服务器会话撤销未确认。')).toBeTruthy();
   expect(screen.queryByText(user.email)).toBeNull();
 });

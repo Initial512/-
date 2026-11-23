@@ -1,6 +1,12 @@
 import { calculateBmi, classifyBmi } from './bmi.ts';
 import { roundWeightKg } from './bodyMeasurement.ts';
 import { parseHealthNumber, type HealthInput } from './nutritionPlan.ts';
+export const HEALTH_SCOPE_LABELS = {
+  general: '适用普通成人参考目标',
+  special: '有特殊情况，不适用',
+  unsure: '不确定是否适用',
+} as const;
+
 export const BODY_METRIC_VERSION = 'bmi-cn-wst428-v1';
 export const DAILY_ACTIVITY_LABELS = { sedentary:'久坐为主', moderate:'经常走动', active:'活动较多', very_active:'高强度体力活动' } as const;
 export const EXERCISE_LABELS = { none: '基本不运动', one_two: '每周 1–2 次', three_four: '每周 3–4 次', five_plus: '每周 5 次及以上' } as const;

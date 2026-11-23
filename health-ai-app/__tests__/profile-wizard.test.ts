@@ -97,7 +97,7 @@ test('UI接线：五步骤、仅年龄刻度尺、精简身体步骤与原确认
   for(const title of ['先来认识你','你的年龄是？','了解你的身体','你平时运动多吗？','你的健康目标'])assert.ok(wizard.includes(title));
   assert.match(wizard,/<BodyRuler label="年龄" unit="岁" step=\{1\} min=\{1\} max=\{120\} defaultValue=\{30\} integerOnly/);
   for(const removed of ['DateTimePicker','出生日期','YYYY-MM-DD','改为填写','先确认身体指标','查看适用范围','实际测量体脂率','<Sheet'])assert.ok(!wizard.includes(removed),removed);
-  assert.match(wizard,/calculateBmi\(weight,height\)/);
+  assert.match(wizard,/bodyMetrics\(input\)/);
   assert.match(wizard,/classifyBmi\(bmi\)/);
   assert.match(wizard,/bmiPosition\(bmi\)/);
   assert.match(wizard,/<EnergyBar value=\{position\} variant="scale"/);
@@ -105,7 +105,8 @@ test('UI接线：五步骤、仅年龄刻度尺、精简身体步骤与原确认
   assert.match(screen,/const extra: ProfileDetails = \{ \.\.\.details \}/);
   assert.doesNotMatch(screen,/birthDate|年龄已随生日变化/);
   assert.match(screen,/setStep\(step-1\)/);assert.match(screen,/footer=\{footer\}/);assert.match(screen,/planning\.confirm\(preview\.id\)/);
-  assert.doesNotMatch(wizard,/营养目标适用性|适用普通成人参考目标/);
+  assert.match(wizard,/营养目标适用性/);
+  assert.doesNotMatch(screen,/healthScope: 'general'/);
   assert.doesNotMatch(screen,/仅保存档案/);
   assert.doesNotMatch(wizard,/男性参数|女性参数|选择公式使用的研究参数|仅供适用的能量公式/);
   assert.match(read('src/features/me/StaticScreens.tsx'),/<ProfileSummary/);assert.match(read('src/app/screens/AppRouter.tsx'),/initialStep=\{route.step\}/);

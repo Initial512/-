@@ -1,8 +1,10 @@
 import { AccountError, accountUser, tokenPair, type AccountTransport, type AccountUser, type TokenPair } from './api.ts';
+import { CURRENT_AGREEMENTS, hasCurrentAgreements, isAgreementReceipt } from './agreements.ts';
 import type { SecretStorage } from '../../infrastructure/secrets/apiKeyStore.ts';
 export const AUTH_STORAGE_KEY = 'qingshi_account_session_v1';
-type Saved = { user: AccountUser; phase: 'ready' | 'rotating' | 'reauth'; refresh?: string };
+type Saved = { user: AccountUser; phase: 'ready' | 'rotating' | 'offline' | 'reauth'; refresh?: string };
 export interface AccountState { user: AccountUser | null; phase: 'signed_out' | 'ready' | 'offline' | 'reauth' }
+const isUnavailable = (error: unknown) => error instanceof AccountError && (error.kind === 'network' || error.kind === 'server');
 /** Opaque tokens. One secure-store envelope; serialized writes plus generation fencing. */
 export class AccountSession {
   state: AccountState = { user: null, phase: 'signed_out' };
@@ -29,13 +31,16 @@ export class AccountSession {
     const g = this.generation;
     const raw = await this.storage.getItemAsync(AUTH_STORAGE_KEY);
     this.check(g);
+    this.saved = null;
+    this.access = null;
+    this.state = { user: null, phase: 'signed_out' };
     if (!raw) return;
     try {
       const s = JSON.parse(raw) as Saved;
       s.user = accountUser(s.user);
-      if (!['ready', 'rotating', 'reauth'].includes(s.phase)) throw new Error('invalid');
+      if (s.user.status !== 'active' || !['ready', 'rotating', 'offline', 'reauth'].includes(s.phase)) throw new Error('invalid');
       this.saved = s;
-      this.state = { user: s.user, phase: s.phase === 'ready' ? 'offline' : 'reauth' };
+      this.state = { user: s.user, phase: s.phase === 'reauth' ? 'reauth' : 'offline' };
     } catch { await this.persist(null, g); return; }
     if (this.saved?.phase === 'ready' && this.saved.refresh) {
       try { await this.refresh(); await this.me(); }
@@ -49,16 +54,14 @@ export class AccountSession {
     return this.authenticate('/v1/auth/register', email, password);
   }
   private async authenticate(path: '/v1/auth/login' | '/v1/auth/register', email: string, password: string) {
+    if (this.flight) await this.flight.catch(() => undefined);
     const g = ++this.generation;
-    this.access = null; this.flight = null;
-    const previousUser = this.state.user;
-    await this.persist(previousUser ? { user: previousUser, phase: 'reauth' } : null, g);
-    this.check(g);
-    this.state = { user: previousUser, phase: previousUser ? 'reauth' : 'signed_out' };
-    const pair = tokenPair(await this.api.request(path, { email, password, device_id: 'qingshi-android' }));
+    const pair = tokenPair(await this.api.request(path, { email, password, device_id: 'qingshi-android',
+      ...(path === '/v1/auth/register' ? { agreements: CURRENT_AGREEMENTS } : {}) }));
     this.check(g);
     const user = accountUser(await this.api.request('/v1/me', undefined, pair.access_token));
     this.check(g);
+    if (user.status !== 'active') throw new AccountError(401, 'auth');
     await this.accept(pair, user, g);
     return user;
   }
@@ -85,8 +88,9 @@ export class AccountSession {
       } catch (error) {
         if (g === this.generation) {
           this.access = null;
-          this.state = { user: previous.user, phase: 'reauth' };
-          await this.persist({ user: previous.user, phase: 'reauth' }, g);
+          const phase = isUnavailable(error) ? 'offline' : 'reauth';
+          this.state = { user: previous.user, phase };
+          await this.persist({ user: previous.user, phase }, g);
         }
         throw error;
       }
@@ -97,9 +101,35 @@ export class AccountSession {
   }
   async authorized(path: string, body?: unknown, method?: string) {
     const g = this.generation;
+    if (path.startsWith('/v1/ai/') && !hasCurrentAgreements(this.state.user?.agreements)) {
+      throw new AccountError(403, 'agreements_required');
+    }
+    const send = async (token: string) => {
+      this.check(g);
+      try {
+        const result = await this.api.request(path, body, token, method);
+        this.check(g);
+        return result;
+      } catch (error) {
+        if (!(error instanceof AccountError) || error.status !== 401) throw error;
+        this.check(g);
+        // Older servers used 401 for both a wrong current password and a stale token.
+        if (path === '/v1/auth/password/change' || (path === '/v1/me' && method === 'DELETE')) {
+          try {
+            const user = accountUser(await this.api.request('/v1/me', undefined, token));
+            this.check(g);
+            if (user.id === this.state.user?.id && user.status === 'active') {
+              throw new AccountError(400, 'incorrect_password');
+            }
+          } catch (failure) {
+            if (!(failure instanceof AccountError) || failure.status !== 401) throw failure;
+          }
+        }
+        throw error;
+      }
+    };
     const token = this.access && this.expires > this.now() + 5000 ? this.access : await this.refresh();
-    this.check(g);
-    try { const result = await this.api.request(path, body, token, method); this.check(g); return result; }
+    try { return await send(token); }
     catch (error) {
       if (!(error instanceof AccountError) || error.status !== 401) throw error;
       this.check(g);
@@ -109,9 +139,9 @@ export class AccountSession {
       }
       // Another request may already have rotated the token while this response was delayed.
       const next = this.access && this.access !== token ? this.access : await this.refresh();
-      this.check(g);
-      try { const result = await this.api.request(path, body, next, method); this.check(g); return result; }
+      try { return await send(next); }
       catch (again) {
+        this.check(g);
         if (again instanceof AccountError && again.status === 401) await this.requireLogin(g);
         throw again;
       }
@@ -119,12 +149,34 @@ export class AccountSession {
   }
   async me() {
     const g = this.generation;
-    const user = accountUser(await this.authorized('/v1/me'));
+    try {
+      const user = accountUser(await this.authorized('/v1/me'));
+      this.check(g);
+      if (user.id !== this.state.user?.id || user.status !== 'active') {
+        await this.requireLogin(g);
+        throw new AccountError(401, 'identity_changed');
+      }
+      this.state = { user, phase: 'ready' };
+      if (this.saved) await this.persist({ ...this.saved, user }, g);
+      return user;
+    } catch (error) {
+      if (g === this.generation && this.state.user && isUnavailable(error)) {
+        this.state = { user: this.state.user, phase: 'offline' };
+      }
+      throw error;
+    }
+  }
+  async acceptAgreements() {
+    const g = this.generation;
+    const result = await this.authorized('/v1/me/agreements', CURRENT_AGREEMENTS, 'PUT');
     this.check(g);
-    if (user.id !== this.state.user?.id) throw new AccountError(401, 'identity_changed');
-    this.state = { ...this.state, user };
-    if (this.saved) await this.persist({ ...this.saved, user }, g);
-    return user;
+    if (!isAgreementReceipt(result) || !hasCurrentAgreements(result)) throw new AccountError(502, 'invalid_response');
+    const user = this.state.user;
+    if (!user || !this.saved) throw new AccountError(401, 'reauth');
+    const confirmed = { ...user, agreements: result };
+    await this.persist({ ...this.saved, user: confirmed }, g);
+    this.check(g);
+    this.state = { user: confirmed, phase: 'ready' };
   }
   private async requireLogin(g: number) {
     this.access = null;
@@ -132,32 +184,40 @@ export class AccountSession {
     this.state = { user, phase: user ? 'reauth' : 'signed_out' };
     await this.persist(user ? { user, phase: 'reauth' } : null, g);
   }
-  async logout(all = false) {
-    const starting = this.generation;
-    let token = this.access;
-    if (all && this.saved?.phase === 'ready' && (!token || this.expires <= this.now())) {
-      try { token = await this.refresh(); } catch { token = null; }
-    }
-    if (starting !== this.generation) return false;
-    const g = ++this.generation;
+  private async clearSession(g: number) {
+    this.check(g);
+    const next = ++this.generation;
     this.access = null; this.flight = null;
     this.state = { user: null, phase: 'signed_out' };
-    await this.persist(null, g);
-    if (token) {
-      // Local isolation is unconditional, including offline/revoked server sessions.
-      try { await this.api.request(all ? '/v1/auth/logout-all' : '/v1/auth/logout', {}, token); }
-      catch { return false; }
+    await this.persist(null, next);
+  }
+  async logout(all = false) {
+    const path = all ? '/v1/auth/logout-all' : '/v1/auth/logout';
+    const access = this.expires > this.now() + 5000 ? this.access : null;
+    const refresh = !this.flight && this.saved?.phase === 'ready' ? this.saved.refresh : undefined;
+    await this.clearSession(this.generation);
+    // Keep any replacement token in this call only. A crash cannot restore the signed-out session.
+    if (access) {
+      try { await this.api.request(path, {}, access); return true; }
+      catch (error) {
+        if (!(error instanceof AccountError) || error.status !== 401) return false;
+      }
     }
-    return !!token;
+    if (!refresh) return false;
+    try {
+      const pair = tokenPair(await this.api.request('/v1/auth/refresh', { refresh_token: refresh }));
+      await this.api.request(path, {}, pair.access_token);
+      return true;
+    } catch { return false; }
   }
   async changePassword(current_password: string, password: string) {
     const g = this.generation;
     await this.authorized('/v1/auth/password/change', { current_password, password });
-    if (g === this.generation) await this.logout();
+    await this.clearSession(g);
   }
   async deleteAccount(password: string) {
     const g = this.generation;
     await this.authorized('/v1/me', { password }, 'DELETE');
-    if (g === this.generation) await this.logout();
+    await this.clearSession(g);
   }
 }

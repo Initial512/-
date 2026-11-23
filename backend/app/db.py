@@ -75,6 +75,14 @@ class User(Base):
     delete_after: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class AccountAgreement(Base):
+    __tablename__ = "account_agreements"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    terms_version: Mapped[str] = mapped_column(String(40), primary_key=True)
+    privacy_version: Mapped[str] = mapped_column(String(40), primary_key=True)
+    accepted_at: Mapped[int] = mapped_column(Integer)
+
+
 class AuthSession(Base):
     __tablename__ = "auth_sessions"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)

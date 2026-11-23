@@ -10,14 +10,15 @@ import { PrivacyScreen, TermsScreen } from '../me/StaticScreens.tsx';
 export interface AccountActions {
   login(email: string, password: string): Promise<void>;
   register(email: string, password: string): Promise<void>;
+  agree(): Promise<void>;
   change(current: string, password: string): Promise<void>;
   logout(all: boolean): Promise<void>;
   remove(password: string): Promise<void>;
 }
-type Mode = 'account' | AuthFormMode;
-const titles: Record<Mode, string> = { account: '账号与安全', login: '登录轻食记', register: '创建账号', change: '修改密码', delete: '注销账号' };
+type Mode = 'account' | 'agreements' | AuthFormMode;
+const titles: Record<Mode, string> = { account: '账号与安全', agreements: '确认用户协议与隐私政策', login: '登录轻食记', register: '创建账号', change: '修改密码', delete: '注销账号' };
 export function AccountScreen({ state, actions, onBack, synthetic, initialMode, managed = false, inline = false, externalMessage = '', registerBack }: {
-  initialMode?: AccountEntryMode; managed?: boolean; inline?: boolean; registerBack?: (handler: (() => boolean) | null) => void;
+  initialMode?: AccountEntryMode | 'agreements'; managed?: boolean; inline?: boolean; registerBack?: (handler: (() => boolean) | null) => void;
   externalMessage?: string; state: AccountState; actions: AccountActions; onBack: () => void; synthetic: boolean;
 }) {
   const t = useTextStyles();
@@ -67,6 +68,7 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   const back = useCallback(() => {
     if (busy) return true;
     if (openDocument) { setOpenDocument(null); return true; }
+    if (mode === 'agreements') return true;
     if (inline) Keyboard.dismiss();
     if (inline || mode === 'account' || mode === 'login') onBack();
     else go(state.user ? 'account' : 'login');
@@ -78,6 +80,10 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   }, [back, registerBack]);
   const submit = () => {
     Keyboard.dismiss();
+    if (mode === 'agreements') {
+      if (!agreed) { setErrors({ agreement: '请先阅读并同意用户协议和隐私政策' }); return Promise.resolve(); }
+      return run(actions.agree);
+    }
     const nextErrors = validateAuthForm(mode as AuthFormMode, email.trim(), password, current, agreed);
     setErrors(nextErrors); setMessage('');
     if (Object.keys(nextErrors).length) return Promise.resolve();
@@ -85,41 +91,53 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
     return run(async () => {
       if (mode === 'login') await actions.login(email.trim(), password);
       else if (mode === 'register') await actions.register(email.trim(), password);
-      else if (mode === 'change') { await actions.change(current, password); go('login'); }
+      else if (mode === 'change') {
+        await actions.change(current, password);
+        go('login');
+        setMessage('密码已修改，请使用新密码重新登录。');
+      }
     });
   };
   const notice = message || externalMessage ? <Text accessibilityRole="alert" style={s.notice}>{message || externalMessage}</Text> : null;
   const confirmDialog = <ConfirmDialog destructive={confirm === 'delete'} visible={!!confirm} busy={busy}
     title={confirm === 'delete' ? '确认注销账号？' : '退出登录？'}
-    paragraphs={[confirm === 'delete' ? '服务器将撤销所有会话并清除账号 AI 缓存，账号资料按 30 天保留规则处理。注销后不能再使用此账号登录。' : '本机记录会保留。切换账号后仅显示该账号的数据。']}
+    paragraphs={[confirm === 'delete' ? '服务器会撤销全部会话并清除 AI 内容缓存，账号资料进入 30 天待清理期。注销后此账号无法登录，本机记录会保留。如需清除本机记录，请先取消并前往设置。' : '本机记录会保留。切换账号后仅显示该账号的数据。']}
     confirmLabel={confirm === 'delete' ? '注销账号' : '确认退出'} cancelLabel="取消" onCancel={() => { if (!busy) setConfirm(null); }}
     onConfirm={() => { const choice = confirm; setConfirm(null); void run(async () => { if (choice === 'delete') await actions.remove(password); else await actions.logout(false); }); }} />;
   const content = <>
     {synthetic ? <Text style={t.note}>账号开发测试 · 请仅使用合成邮箱和密码。</Text> : null}
     {mode === 'account' ? <>
       <Panel><SettingsRow label="邮箱" value={state.user?.email} last /></Panel>
-      <Panel><SettingsRow label="修改密码" onPress={() => go('change')} /><SettingsRow label="退出登录" onPress={() => setConfirm('logout')} last /></Panel>
-      <Panel><SettingsRow label="注销账号" danger onPress={() => go('delete')} last /></Panel>
+      {!synthetic && state.phase === 'ready' && state.user?.agreements === undefined
+        ? <Text style={t.note}>账号服务暂时无法提供协议记录，AI 服务暂不可用。</Text> : null}
+      {state.phase !== 'ready' ? <Text style={t.note}>当前可以查看此账号的本机记录。账号操作与 AI 服务需要联网重新登录。</Text> : null}
+      <Panel>
+        {state.phase === 'ready' ? <SettingsRow label="修改密码" onPress={() => go('change')} /> : <SettingsRow label="联网重新登录" onPress={() => go('login')} />}
+        <SettingsRow label="退出登录" onPress={() => setConfirm('logout')} last />
+      </Panel>
+      {state.phase === 'ready' ? <Panel><SettingsRow label="注销账号" danger onPress={() => go('delete')} last /></Panel> : null}
     </> : <>
       {(mode === 'login' || mode === 'register') ? field({ label: '邮箱', value: email, onChange: setEmail, error: errors.email, fieldKey: 'email' }) : null}
       {mode === 'change' ? field({ label: '当前密码', value: current, onChange: setCurrent, error: errors.current, fieldKey: 'current', secure: true, show: showCurrent, onToggleShow: () => setShowCurrent(value => !value) }) : null}
-      {field({ label: mode === 'delete' ? '输入当前密码确认' : mode === 'change' ? '新密码（至少12个字符）' : mode === 'register' ? '密码（至少12个字符）' : '密码', value: password,
-        onChange: setPassword, error: errors.password, fieldKey: 'password', secure: true, show: showPassword, onToggleShow: () => setShowPassword(value => !value) })}
-      {(mode === 'login' || mode === 'register') ? <View style={s.agreement}>
+      {mode !== 'agreements' ? field({ label: mode === 'delete' ? '输入当前密码确认' : mode === 'change' ? '新密码（至少12个字符）' : mode === 'register' ? '密码（至少12个字符）' : '密码', value: password,
+        onChange: setPassword, error: errors.password, fieldKey: 'password', secure: true, show: showPassword, onToggleShow: () => setShowPassword(value => !value) }) : null}
+      {mode === 'agreements' ? <Text style={t.body}>请阅读并确认当前版本。确认后会把版本和同意时间保存到你的账号。</Text> : null}
+      {(mode === 'register' || mode === 'agreements') ? <View style={s.agreement}>
         <AgreementCheckbox checked={agreed} onChange={value => { setAgreed(value); setErrors(previous => ({ ...previous, agreement: undefined })); }} disabled={busy}
           label="我已阅读并同意《用户协议》和《隐私政策》" onTerms={() => setOpenDocument('terms')} onPrivacy={() => setOpenDocument('privacy')} />
         {errors.agreement ? <Text accessibilityRole="alert" style={s.fieldError}>{errors.agreement}</Text> : null}
       </View> : null}
-      {mode === 'delete' ? <Text style={t.body}>注销后服务器会撤销所有会话并清除账号 AI 缓存，账号资料按 30 天保留规则处理。本机记录不会删除；之后不能用此账号登录。</Text> : null}
-      <PillButton variant="primary" label={mode === 'delete' ? '继续注销' : mode === 'login' ? '登录' : mode === 'register' ? '注册并登录' : '确认'} busy={busy} onPress={() => { void submit(); }} />
+      {mode === 'delete' ? <Text style={t.body}>注销会立即停用此账号并保留本机记录。如需清除本机记录，请先前往设置。</Text> : null}
+      <PillButton variant="primary" label={mode === 'delete' ? '继续注销' : mode === 'login' ? '登录' : mode === 'register' ? '注册并登录' : mode === 'agreements' ? '同意并继续' : '确认'} busy={busy} onPress={() => { void submit(); }} />
       {(mode === 'login' || mode === 'register') ? <PillButton variant="text" label={mode === 'login' ? '没有账号？创建账号' : '已有账号？去登录'} disabled={busy} onPress={() => go(mode === 'login' ? 'register' : 'login')} /> : null}
     </>}
+    {mode === 'agreements' ? <PillButton variant="text" label="退出登录" disabled={busy} onPress={() => setConfirm('logout')} /> : null}
     {notice}
   </>;
   if (openDocument) return openDocument === 'terms' ? <TermsScreen onBack={back} /> : <PrivacyScreen managed={managed} onBack={back} />;
   if (inline) return <View style={s.inline}>{content}<PillButton variant="text" label="返回" disabled={busy} onPress={back} /></View>;
   return <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <PageScaffold title={managed && mode === 'register' ? '注册轻食记' : titles[mode]} onBack={back}>{content}{confirmDialog}</PageScaffold>
+    <PageScaffold title={managed && mode === 'register' ? '注册轻食记' : titles[mode]} hideBack={mode === 'agreements'} onBack={back}>{content}{confirmDialog}</PageScaffold>
   </KeyboardAvoidingView>;
 }
 const s = StyleSheet.create({

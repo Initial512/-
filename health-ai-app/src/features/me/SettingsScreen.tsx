@@ -94,12 +94,12 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onClearData, i
       {rows.includes('about') ? <SettingsGroup title="关于">{item('about', false, APP_VERSION)}</SettingsGroup> : null}
       {rows.includes('internal') ? <SettingsGroup title="开发">{item('internal', false, '内部测试版')}</SettingsGroup> : null}
       {onClearData ? <SettingsGroup title="本机数据">
-        <SettingsItem label="清除数据" detail="删除本机餐食、照片、档案、目标与设置" icon="trash" danger busy={clearing} onPress={() => { setClearError(null); setConfirmClear(true); }} />
+        <SettingsItem label="清除数据" detail={managed ? '仅清除此账号在本机的餐食、照片、档案、目标与设置' : '删除本机餐食、照片、档案、目标与设置'} icon="trash" danger busy={clearing} onPress={() => { setClearError(null); setConfirmClear(true); }} />
       </SettingsGroup> : null}
     </SettingsLayout>
-    <ConfirmDialog visible={confirmClear} title="清除所有数据？" destructive busy={clearing}
+    <ConfirmDialog visible={confirmClear} title={managed ? '清除此账号的本机数据？' : '清除所有数据？'} destructive busy={clearing}
       cancelLabel="取消" confirmLabel="清除数据" onCancel={() => { if (!clearing && !isMaintenanceActive()) setConfirmClear(false); }} onConfirm={() => { void clear(); }}
-      paragraphs={['将清除所有餐食记录与照片、目标、健康档案和设置，只保留 DeepSeek Key（及其暂停设置）。此操作不可撤销。', clearError]} />
+      paragraphs={[managed ? `将永久清除 ${accountEmail ?? '当前账号'} 在本机的餐食记录、照片、目标、健康档案和设置。服务器账号仍可使用。` : '将清除所有餐食记录与照片、目标、健康档案和设置，只保留 DeepSeek Key（及其暂停设置）。此操作不可撤销。', clearError]} />
   </>;
 }
 

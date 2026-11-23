@@ -1,4 +1,5 @@
 import { accountApiUrl, GATEWAY_TEST_APPLICATION_ID, isAccountDevelopmentEnabled, isManagedGatewayBuild, isManagedGatewayEnabled, isWebAccountPreview } from '../config/accountFlags.ts';
+import { hasCurrentAgreements } from '../application/accounts/agreements.ts';
 import { createVisionGateway } from '../application/accounts/visionGateway.ts';
 import { AccountError } from '../application/accounts/api.ts';
 import { createRemoteRecipeCatalog } from '../infrastructure/recipes/remoteCatalog.ts';
@@ -49,7 +50,7 @@ export async function createAppDeps(): Promise<AppDeps> {
   const visionGateway = managedGateway && accounts && scoped ? (() => {
     const session = accounts.accountSession;
     const identity = () => session.state.user?.status === 'active' && session.state.user.id === scoped.ownerUserId
-      && session.state.phase === 'ready' ? scoped.ownerUserId : null;
+      && session.state.phase === 'ready' && hasCurrentAgreements(session.state.user.agreements) ? scoped.ownerUserId : null;
     return createVisionGateway(identity, async base64 => {
       const bytes = decodePhotoBase64(base64);
       const hash = new Uint8Array(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes));

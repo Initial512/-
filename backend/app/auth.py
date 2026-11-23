@@ -10,8 +10,18 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import select, update, delete
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
-from app.db import User, AuthSession, Challenge, SecurityAudit, AuthRate
+from app.db import (
+    AccountAgreement,
+    User,
+    AuthSession,
+    Challenge,
+    SecurityAudit,
+    AuthRate,
+)
 from app.auth_schemas import (
+    AgreementReceipt,
+    AgreementVersions,
+    CURRENT_AGREEMENTS,
     Message,
     Deletion,
     ChangePassword,
@@ -171,6 +181,44 @@ class Auth:
                 raise Fault(401, "auth")
             return user, session
 
+    def locked_active_user(self, db, who, *, no_key_update=False):
+        user = db.scalar(
+            select(User)
+            .where(User.id == who[0].id)
+            .with_for_update(key_share=no_key_update)
+        )
+        session = db.get(AuthSession, who[1].id)
+        if (
+            not user
+            or user.status != "active"
+            or not session
+            or session.revoked
+            or session.rotated
+            or session.access_expires <= self.now()
+        ):
+            raise Fault(401, "auth")
+        return user
+
+    def agreement_receipt(self, db, user_id, versions=CURRENT_AGREEMENTS):
+        row = db.get(
+            AccountAgreement,
+            (user_id, versions.terms_version, versions.privacy_version),
+        )
+        return (
+            AgreementReceipt(**versions.model_dump(), accepted_at=row.accepted_at)
+            if row
+            else None
+        )
+
+    def record_agreements(self, db, user_id, versions):
+        if versions != CURRENT_AGREEMENTS:
+            raise Fault(409, "agreement_version_changed")
+        receipt = self.agreement_receipt(db, user_id, versions)
+        if receipt is None:
+            receipt = AgreementReceipt(**versions.model_dump(), accepted_at=self.now())
+            db.add(AccountAgreement(user_id=user_id, **receipt.model_dump()))
+        return receipt
+
     def install(self, app):
         from app.schemas import Error
 
@@ -217,6 +265,8 @@ class Auth:
                     if db.scalar(select(User.id).where(User.email == body.email)):
                         raise Fault(409, "email_in_use") from None
                     raise
+                if body.agreements is not None:
+                    self.record_agreements(db, user.id, body.agreements)
                 tokens = self.issue(db, user, body.device_id)
                 self.audit(db, user.id, "registered")
                 db.commit()
@@ -365,29 +415,34 @@ class Auth:
         @router.get("/me", response_model=Me)
         def me(who=Depends(principal)):
             user, _ = who
-            return {
-                "id": user.id,
-                "email": user.email,
-                "status": user.status,
-                "email_verified": user.email_verified_at is not None,
-            }
+            with Session(self.engine) as db:
+                return {
+                    "id": user.id,
+                    "email": user.email,
+                    "status": user.status,
+                    "email_verified": user.email_verified_at is not None,
+                    "agreements": self.agreement_receipt(db, user.id),
+                }
+
+        @router.put("/me/agreements", response_model=AgreementReceipt)
+        def accept_agreements(body: AgreementVersions, who=Depends(principal)):
+            with Session(self.engine) as db:
+                user = self.locked_active_user(db, who)
+                receipt = self.record_agreements(db, user.id, body)
+                db.commit()
+                return receipt
 
         @router.delete("/me", status_code=202, response_model=Deletion)
         def remove(body: Password, request: Request, who=Depends(principal)):
             self.rate(request, "delete", who[0].id)
-            user, _ = who
             with Session(self.engine) as db:
                 # FOR NO KEY UPDATE (only non-key columns change here): still
                 # excludes this user's enqueue/login/refresh, but not the FK
                 # re-check (FOR KEY SHARE on users) a control-holding finish or
                 # cancel takes; FOR UPDATE here then control below deadlocked.
-                user = db.scalar(
-                    select(User)
-                    .where(User.id == user.id)
-                    .with_for_update(key_share=True)
-                )
+                user = self.locked_active_user(db, who, no_key_update=True)
                 if not self.verify(user.password_hash, body.password):
-                    raise Fault(401, "auth")
+                    raise Fault(400, "incorrect_password")
                 user.status, user.delete_after = "deleting", self.now() + 30 * 86400
                 self.revoke(db, user.id)
                 db.execute(
@@ -405,11 +460,9 @@ class Auth:
         def change(body: ChangePassword, request: Request, who=Depends(principal)):
             self.rate(request, "password_change", who[0].id)
             with Session(self.engine) as db:
-                user = db.scalar(
-                    select(User).where(User.id == who[0].id).with_for_update()
-                )
+                user = self.locked_active_user(db, who)
                 if not self.verify(user.password_hash, body.current_password):
-                    raise Fault(401, "auth")
+                    raise Fault(400, "incorrect_password")
                 user.password_hash = self.hasher.hash(body.password)
                 self.revoke(db, user.id)
                 db.execute(
@@ -436,6 +489,9 @@ class Auth:
                 user.email_verified_at = None
                 db.execute(delete(Challenge).where(Challenge.user_id == user.id))
                 db.execute(delete(AuthSession).where(AuthSession.user_id == user.id))
+                db.execute(
+                    delete(AccountAgreement).where(AccountAgreement.user_id == user.id)
+                )
                 self.audit(db, user.id, "deletion_finalized")
             db.execute(delete(Challenge).where(Challenge.expires < self.now() - 86400))
             db.execute(

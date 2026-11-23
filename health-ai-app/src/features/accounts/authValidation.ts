@@ -19,6 +19,6 @@ export function validateAuthForm(mode: AuthFormMode, email: string, password: st
   else if (password.length > 128) errors.password = '密码不能超过 128 个字符';
   else if ((mode === 'register' || mode === 'change') && password.length < 12) errors.password = '新密码至少需要 12 个字符';
   if (mode === 'change' && current && password && current === password) errors.password = '新密码不能与当前密码相同';
-  if ((mode === 'login' || mode === 'register') && !agreed) errors.agreement = '请先阅读并同意用户协议和隐私政策';
+  if (mode === 'register' && !agreed) errors.agreement = '请先阅读并同意用户协议和隐私政策';
   return errors;
 }
