@@ -64,11 +64,11 @@ const welcome = StyleSheet.create({
   authActions: { alignSelf: 'center', gap: 10 },
   notice: { color: colors.text, fontSize: 14, textAlign: 'center' },
   copy: { alignSelf: 'stretch', alignItems: 'center', gap: 8 },
-  title: { fontSize: 40, fontWeight: '800', letterSpacing: -0.8, color: colors.text, textAlign: 'center' },
-  authTitle: { fontSize: 32 },
-  tagline: { fontSize: 17, lineHeight: 26, color: colors.muted, textAlign: 'center' },
+  title: { fontSize: 40, lineHeight: 50, fontWeight: '800', letterSpacing: 1, color: colors.text, textAlign: 'center' },
+  authTitle: { fontSize: 32, lineHeight: 40, letterSpacing: 0.6 },
+  tagline: { fontSize: 16, lineHeight: 24, letterSpacing: 0.2, color: colors.muted, textAlign: 'center' },
   artwork: { alignItems: 'center', justifyContent: 'center' },
-  plate: { position: 'absolute', width: '76%', aspectRatio: 1, borderRadius: 999, backgroundColor: '#F9FCFF', borderWidth: 1, borderColor: colors.border },
+  plate: { position: 'absolute', width: '76%', aspectRatio: 1, borderRadius: 999, backgroundColor: '#F3F7FB', borderWidth: 1, borderColor: colors.border },
   mascot: { width: '120%', height: '120%' },
   actions: { gap: 8 },
 });
@@ -138,13 +138,13 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
     <View style={s.meHeader}><Text accessibilityRole="header" style={s.meTitle}>我的</Text></View>
     <ScrollView contentContainerStyle={[s.meContent, { paddingTop: 8, paddingBottom: inset.bottom + 32 }]}>
       <FadeIn>
-        <Card style={s.identityCard}>
-          <View style={s.avatar}><Icon name="person" color={colors.text} size={28} /></View>
+        <View style={s.identityCard}>
+          <View style={s.avatar}><Icon name="person" color={colors.text} size={26} /></View>
           <View style={s.identityText}>
-            <Text style={s.identityName}>{email ?? '本机用户'}</Text>
+            <Text numberOfLines={1} style={s.identityName}>{email ?? '本机用户'}</Text>
             <Text style={s.identityMeta}>{account ? '账号已登录 · 健康记录仍保存在本机' : '无需账号 · 数据仅保存在本机'}</Text>
           </View>
-        </Card>
+        </View>
         <ProfileSummary variant="qingshi" state={planning} now={now} title="健康档案与目标" onView={() => onOpen('health')}
           onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
       </FadeIn>
@@ -167,16 +167,16 @@ const s = StyleSheet.create({
   meScreen: { flex: 1, backgroundColor: colors.background },
   meHeader: { paddingTop: 8, paddingBottom: 4, minHeight: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center' },
   meTitle: rootTitleStyle,
-  meContent: { paddingHorizontal: 20, gap: 12, width: '100%', maxWidth: 600, alignSelf: 'center' },
-  identityCard: { padding: 20, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
-  identityText: { flex: 1, gap: 4 },
-  identityName: { color: colors.text, fontSize: 18, lineHeight: 26, fontWeight: '700' },
+  meContent: { paddingHorizontal: 20, gap: 14, width: '100%', maxWidth: 600, alignSelf: 'center' },
+  identityCard: { paddingHorizontal: 4, paddingVertical: 12, marginBottom: 2, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  identityText: { flex: 1, gap: 3 },
+  identityName: { color: colors.text, fontSize: 17, lineHeight: 25, fontWeight: '700' },
   identityMeta: { color: colors.muted, fontSize: 13, lineHeight: 20 },
-  groupLabel: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 8, marginLeft: 4 },
-  settingCard: { paddingVertical: 4, paddingHorizontal: 16 },
-  settingIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceRaised, justifyContent: 'center', alignItems: 'center' },
-  settingRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  groupLabel: { color: colors.muted, fontSize: 13, lineHeight: 20, fontWeight: '600', letterSpacing: 0.3, marginTop: 8, marginLeft: 4 },
+  settingCard: { paddingVertical: 4, paddingHorizontal: 18 },
+  settingIcon: { width: 28, height: 36, justifyContent: 'center', alignItems: 'center' },
+  settingRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   settingText: { flex: 1, gap: 2 },
   settingLabel: { color: colors.text, fontSize: 16, lineHeight: 24 },
   version: { color: colors.subtle, fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 12 },

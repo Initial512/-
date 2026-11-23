@@ -176,12 +176,12 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
       </View>
     </> : null}
     {mode === 'confirm' && preview ? <>
-      <Panel style={ui.card}>
+      <Panel style={[ui.card,s.targetCard]}>
         {estimate ? <>
-          <Text style={{color:qingshi.muted,fontSize:13}}>每日目标</Text>
-          <NumberText value={estimate.kcal} style={{fontSize:40,lineHeight:54,color:qingshi.text}}><Text style={{fontSize:14,fontWeight:'700',color:qingshi.muted}}> kcal/天</Text></NumberText>
-          <View style={{flexDirection:stackedMacros?'column':'row',gap:stackedMacros?16:0}}>{([['蛋白质',estimate.protein],['脂肪',estimate.fat],['碳水',estimate.carbs]] as const).map(([label,value],i)=><View key={label} style={{flex:stackedMacros?undefined:1,alignItems:'center',gap:6,borderLeftWidth:i&&!stackedMacros?1:0,borderColor:'#EEF1F5'}}>
-            <Text style={{color:qingshi.muted,fontSize:12}}>{label}</Text><NumberText value={value} decimals={1} style={{fontSize:18,color:qingshi.text}}><Text style={{fontSize:12,color:qingshi.muted}}> g</Text></NumberText>
+          <Text style={{color:qingshi.muted,fontSize:13,lineHeight:18,fontWeight:'600',letterSpacing:0.4}}>每日目标</Text>
+          <NumberText value={estimate.kcal} style={{fontSize:48,lineHeight:58,color:qingshi.text,letterSpacing:-1.2}}><Text style={{fontSize:14,fontWeight:'600',color:qingshi.muted,letterSpacing:0}}> kcal/天</Text></NumberText>
+          <View style={{flexDirection:stackedMacros?'column':'row',gap:stackedMacros?16:0,borderTopWidth:StyleSheet.hairlineWidth,borderColor:qingshi.border,paddingTop:20}}>{([['蛋白质',estimate.protein],['脂肪',estimate.fat],['碳水',estimate.carbs]] as const).map(([label,value],i)=><View key={label} style={{flex:stackedMacros?undefined:1,alignItems:'center',gap:6,borderLeftWidth:i&&!stackedMacros?1:0,borderColor:qingshi.border}}>
+            <Text style={{color:qingshi.muted,fontSize:12,lineHeight:18}}>{label}</Text><NumberText value={value} decimals={1} style={{fontSize:20,color:qingshi.text}}><Text style={{fontSize:12,color:qingshi.muted}}> g</Text></NumberText>
           </View>)}</View>
         </> : <Text style={text}>草稿校验失败，请返回重新计算。</Text>}
       </Panel>
@@ -191,5 +191,6 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
 }
 const s = StyleSheet.create({
   stack: { gap: 14 }, card: { gap: 14, padding: 20, borderRadius: 24 },
+  targetCard: { padding: 24, gap: 20 },
   heading: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
 });

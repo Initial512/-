@@ -36,8 +36,8 @@ export function SettingsItem({ label, detail, icon, value, onPress, divider, dan
 }) {
   const color = danger ? colors.error : colors.text;
   const content = <>
-    <View style={[s.settingIcon, danger && { backgroundColor: colors.dangerTint }]}>
-      {busy ? <ActivityIndicator color={color} /> : <Icon name={icon} color={color} size={20} />}
+    <View style={s.settingIcon}>
+      {busy ? <ActivityIndicator color={color} /> : <Icon name={icon} color={danger ? colors.error : colors.muted} size={20} />}
     </View>
     {onPress ? <>
       <View style={s.itemText}><Text style={[s.settingLabel, { color }]}>{label}</Text>{detail ? <Text style={s.settingDetail}>{detail}</Text> : null}</View>
@@ -51,7 +51,7 @@ export function SettingsItem({ label, detail, icon, value, onPress, divider, dan
   </>;
   return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={value ? `${label}，${value}` : label}
     accessibilityState={{ disabled: !!busy, busy: !!busy }} disabled={busy} onPress={onPress}
-    style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.55 : 1 }]}>{content}</Pressable>
+    style={({ pressed }) => [s.settingRow, pressed && s.settingRowPressed]}>{content}</Pressable>
     : <View style={s.settingRow}>{content}</View>;
 }
 
@@ -108,11 +108,12 @@ const s = StyleSheet.create({
   title: { flex: 1, color: colors.text, fontSize: 24, lineHeight: 32, fontWeight: '700' },
   content: { paddingHorizontal: 20, paddingTop: 8, gap: 20, width: '100%', maxWidth: 600, alignSelf: 'center' },
   group: { gap: 8 },
-  groupLabel: { color: colors.muted, fontSize: 14, lineHeight: 20, marginLeft: 4, fontWeight: '500' },
+  groupLabel: { color: colors.muted, fontSize: 13, lineHeight: 20, marginLeft: 4, fontWeight: '600', letterSpacing: 0.3 },
   card: { paddingVertical: 4, paddingHorizontal: 16 },
-  settingIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceRaised, justifyContent: 'center', alignItems: 'center' },
+  settingIcon: { width: 28, height: 36, justifyContent: 'center', alignItems: 'center' },
   settingRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  divider: { position: 'absolute', bottom: 0, left: 48, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  settingRowPressed: { backgroundColor: colors.surfaceRaised },
+  divider: { position: 'absolute', bottom: 0, left: 40, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   settingLabel: { color: colors.text, fontSize: 16, lineHeight: 24 },
   settingDetail: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   settingValue: { color: colors.muted, fontSize: 14, lineHeight: 20, maxWidth: '42%', textAlign: 'right', flexShrink: 1 },

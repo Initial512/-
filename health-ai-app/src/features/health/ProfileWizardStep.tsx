@@ -16,10 +16,10 @@ function PersonCard({ female, selected, onPress, disabled }: { female: boolean; 
   const tint=female?'#FDEBF2':'#EAF3FF';
   return <OnboardingPressable style={{flex:1}} accessibilityRole="radio" accessibilityState={{selected,disabled}} disabled={disabled}
     accessibilityLabel={female?'女':'男'} onPress={onPress}>
-    <View style={[ui.card,{minHeight:184,alignItems:'center',justifyContent:'center',gap:12,borderWidth:selected?2:1,borderColor:selected?accent:'rgba(23,36,59,0.05)',backgroundColor:'#FFFFFF'}]}>
+    <View style={[ui.card,{minHeight:176,alignItems:'center',justifyContent:'center',gap:12,borderWidth:selected?2:1,borderColor:selected?accent:'rgba(23,36,59,0.06)',backgroundColor:selected?tint:'#FFFFFF'}]}>
       <View style={{alignSelf:'flex-end'}}><ChoiceMark selected={selected} color={accent}/></View>
-      <View style={{width:88,height:88,borderRadius:44,alignItems:'center',justifyContent:'center',backgroundColor:tint}}>
-        <Svg width={50} height={50} viewBox="0 0 56 56" fill="none" stroke={accent} strokeWidth={4.2} strokeLinecap="round" strokeLinejoin="round" accessible={process.env.EXPO_OS === 'web' ? undefined : false}>
+      <View style={{width:72,height:72,borderRadius:36,alignItems:'center',justifyContent:'center',backgroundColor:selected?'#FFFFFF':tint}}>
+        <Svg width={44} height={44} viewBox="0 0 56 56" fill="none" stroke={accent} strokeWidth={4.2} strokeLinecap="round" strokeLinejoin="round" accessible={process.env.EXPO_OS === 'web' ? undefined : false}>
           {female?<><Circle cx={25} cy={22} r={15}/><Path d="M25 37v16M17 45h16"/></>:<><Circle cx={22} cy={34} r={15}/><Path d="M33 23 51 5M39 5h12v12"/></>}
         </Svg>
       </View>
@@ -45,7 +45,7 @@ function ChoiceList<K extends string>({options,value,onSelect,disabled}: {option
   </View>;
 }
 const list=StyleSheet.create({
-  card:{backgroundColor:'#FFFFFF',borderRadius:18,borderWidth:1,borderColor:'rgba(23,36,59,0.05)',boxShadow:shadow,overflow:'hidden'},
+  card:{backgroundColor:'#FFFFFF',borderRadius:20,borderWidth:1,borderColor:'rgba(23,36,59,0.06)',boxShadow:shadow,overflow:'hidden'},
   row:{minHeight:56,paddingHorizontal:18,paddingVertical:14,flexDirection:'row',alignItems:'center',gap:14},
   divider:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:qingshi.border},
   rowOn:{backgroundColor:qingshi.surfaceRaised},

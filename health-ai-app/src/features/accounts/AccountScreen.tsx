@@ -31,6 +31,7 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   const [showCurrent, setShowCurrent] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [errors, setErrors] = useState<AuthFormErrors>({});
+  const [focusedField, setFocusedField] = useState<keyof AuthFormErrors | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [confirm, setConfirm] = useState<'logout' | 'delete' | null>(null);
@@ -50,13 +51,14 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
     label: string; value: string; onChange: (value: string) => void; error?: string; secure?: boolean; show?: boolean; onToggleShow?: () => void; fieldKey: keyof AuthFormErrors;
   }) => <View style={s.field}>
     <Text style={s.label}>{label}</Text>
-    <View style={[s.inputFrame, error && s.inputError]}>
+    <View style={[s.inputFrame, focusedField === fieldKey && s.inputFocus, error && s.inputError]}>
       <TextInput accessibilityLabel={label} value={value} onChangeText={value => { onChange(value); setErrors(previous => ({ ...previous, [fieldKey]: undefined })); }}
-        onBlur={() => { if (fieldKey === 'email' && value) setErrors(previous => ({ ...previous, email: validateAuthForm('login', value, 'x').email })); }}
+        onFocus={() => setFocusedField(fieldKey)} onBlur={() => { setFocusedField(null); if (fieldKey === 'email' && value) setErrors(previous => ({ ...previous, email: validateAuthForm('login', value, 'x').email })); }}
         editable={!busy} secureTextEntry={secure && !show} autoCapitalize="none" autoCorrect={false} autoComplete="off"
         keyboardType={fieldKey === 'email' ? 'email-address' : 'default'} underlineColorAndroid="transparent" textAlignVertical="center"
         style={[s.input, { height: inputHeight }]} />
-      {secure ? <Pressable accessibilityRole="button" accessibilityLabel={`${show ? '隐藏' : '显示'}${label}`} disabled={busy} onPress={onToggleShow} hitSlop={8} style={s.visibility}>
+      {secure ? <Pressable accessibilityRole="button" accessibilityLabel={`${show ? '隐藏' : '显示'}${label}`} disabled={busy} onPress={onToggleShow} hitSlop={8}
+        style={({ pressed }) => [s.visibility, { opacity: pressed ? 0.55 : 1 }]}>
         <Text style={s.visibilityText}>{show ? '隐藏' : '显示'}</Text>
       </Pressable> : null}
     </View>
@@ -121,11 +123,12 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   </KeyboardAvoidingView>;
 }
 const s = StyleSheet.create({
-  inline: { gap: 12 },
-  field: { gap: 7 },
+  inline: { gap: 16 },
+  field: { gap: 8 },
   label: { color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  inputFrame: { borderWidth: 1, borderColor: colors.control, borderRadius: 14, paddingLeft: 16, paddingRight: 8, paddingVertical: 3,
-    minHeight: 54, justifyContent: 'center', backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center' },
+  inputFrame: { borderWidth: 1, borderColor: colors.control, borderRadius: 16, paddingLeft: 16, paddingRight: 8, paddingVertical: 3,
+    minHeight: 56, justifyContent: 'center', backgroundColor: '#FCFDFE', flexDirection: 'row', alignItems: 'center' },
+  inputFocus: { borderColor: colors.action, backgroundColor: colors.surface },
   inputError: { borderColor: colors.error },
   input: { flex: 1, padding: 0, includeFontPadding: true, color: colors.text, fontSize: 16 },
   visibility: { minWidth: 48, minHeight: 44, alignItems: 'center', justifyContent: 'center' },

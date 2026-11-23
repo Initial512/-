@@ -25,7 +25,7 @@ export function OnboardingPressable({ children, style, onPress, disabled, busy =
 }
 export function OnboardingButton({ label, onPress, disabled = false, primary = false, busy = false }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean; busy?: boolean }) {
   return <OnboardingPressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled || busy} busy={busy} onPress={onPress}
-    style={[ui.button, { backgroundColor: primary ? colors.text : '#FFFFFF', borderColor: primary ? 'transparent' : colors.border }]}>
+    style={[ui.button, { backgroundColor: primary ? colors.text : '#FFFFFF', borderColor: primary ? 'transparent' : colors.control }]}>
     <View style={{flexDirection:'row',alignItems:'center',gap:8,maxWidth:'100%'}}>{busy?<ActivityIndicator size={16} color={primary?'#FFFFFF':colors.text}/>:null}<Text style={{ color: primary ? '#FFFFFF' : colors.text, fontSize: 16, lineHeight: 24, fontWeight: '700', textAlign: 'center', flexShrink: 1 }}>{busy ? '保存中…' : label}</Text></View>
   </OnboardingPressable>;
 }
@@ -54,13 +54,13 @@ export function OnboardingScaffold({ title, onBack, backLabel, footer, children,
   </View>;
 }
 export const ui = StyleSheet.create({
-  card: { backgroundColor: '#FFFFFF', padding: 20, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(23,36,59,0.05)', boxShadow: shadow, gap: 14 },
+  card: { backgroundColor: '#FFFFFF', padding: 22, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(23,36,59,0.06)', boxShadow: shadow, gap: 16 },
   button: { minHeight: 56, borderWidth: 1, borderRadius: 28, paddingVertical: 16, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
   top: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 64 },
   // 返回钮与全站圆形图标钮同一种：白底 + 控件描边。
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderRadius: 22, borderWidth: 1, borderColor: colors.control },
-  content: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 24, gap: 20, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  title: { fontSize: 30, lineHeight: 42, fontWeight: '700', color: colors.text, letterSpacing: -0.6 },
-  footer: { paddingTop: 12, paddingHorizontal: 24, backgroundColor: '#F6F9FC' },
+  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderRadius: 22, borderWidth: 1, borderColor: colors.border },
+  content: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, gap: 22, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  title: { fontSize: 30, lineHeight: 42, fontWeight: '700', color: colors.text, letterSpacing: -0.4 },
+  footer: { paddingTop: 12, paddingHorizontal: 20, backgroundColor: '#F6F9FC' },
   footerInner: { width: '100%', maxWidth: 512, alignSelf: 'center' },
 });
