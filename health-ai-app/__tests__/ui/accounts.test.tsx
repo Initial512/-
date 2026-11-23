@@ -1,3 +1,4 @@
+import { AccountError } from '../../src/application/accounts/api.ts';
 import { CURRENT_AGREEMENTS } from '../../src/application/accounts/agreements.ts';
 import { MeScreen } from '../../src/features/me/StaticScreens.tsx';
 import { AccountContext, useAccountEntry } from '../../src/application/accounts/context.tsx';
@@ -216,7 +217,7 @@ test('existing server account logs in without registration and failed login stay
   expect(getOrCreate).not.toHaveBeenCalled();
   await login();
   expect(await screen.findByText(user.email)).toBeTruthy();
-  expect(accountSession.login).toHaveBeenLastCalledWith(user.email, 'Synthetic-UI-Password');
+  expect(accountSession.login).toHaveBeenLastCalledWith(user.email, 'Synthetic-UI-Password', false);
   expect(accountSession.register).not.toHaveBeenCalled();
   expect(activateAccountDataset).toHaveBeenCalledWith(dataset);
   expect(screen.queryByText('选择本机记录')).toBeNull();
@@ -258,22 +259,54 @@ test('a cached identity that requires reauthentication can log in from the welco
   expect(screen.queryByText(user.email)).toBeNull();
 });
 
-test('ready account without a current receipt must explicitly agree before opening its dataset', async () => {
+test('a restored session opens local data and allows explicit consent in account settings', async () => {
   const user = { id: 'existing', email: 'existing@example.com', status: 'active' as const, agreements: null };
   accountSession.state = { user, phase: 'ready' };
   const { getOrCreate } = mockRegistry(datasetFor(user.id));
   const accept = jest.mocked(accountSession.acceptAgreements);
-  accept.mockImplementationOnce(async () => {
+  accept.mockClear().mockImplementationOnce(async () => {
     accountSession.state = { phase: 'ready', user: { ...user, agreements: { ...CURRENT_AGREEMENTS, accepted_at: 1800000000 } } };
   });
   await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
-  await fireEvent.press(await screen.findByRole('button', { name: '同意并继续' }));
-  expect(accept).not.toHaveBeenCalled();
-  expect(getOrCreate).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('checkbox'));
-  await fireEvent.press(screen.getByRole('button', { name: '同意并继续' }));
-  expect(getOrCreate).toHaveBeenCalledWith(user.id);
   expect(await screen.findByText(user.email)).toBeTruthy();
+  expect(getOrCreate).toHaveBeenCalledWith(user.id);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '打开账号设置' }));
+  const save = () => fireEvent.press(screen.getByRole('button', { name: '保存协议同意记录' }));
+  await save();
+  expect(accept).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('checkbox'));
+  await save();
+  expect(accept).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(getOrCreate).toHaveBeenCalledTimes(1);
+});
+
+test('missing agreement receipt is handled in the login form after credential verification', async () => {
+  const user = { id: 'existing', email: 'existing@example.com', status: 'active' as const, agreements: { ...CURRENT_AGREEMENTS, accepted_at: 1800000000 } };
+  accountSession.state = { user: null, phase: 'signed_out' };
+  const { getOrCreate } = mockRegistry(datasetFor(user.id));
+  const login = jest.mocked(accountSession.login);
+  login.mockClear().mockRejectedValueOnce(new AccountError(403, 'agreements_required')).mockImplementationOnce(async () => {
+    accountSession.state = { user, phase: 'ready' };
+    return user;
+  });
+  await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
+  await fireEvent.press(screen.getByRole('button', { name: '登录' }));
+  await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
+  await fireEvent.changeText(screen.getByLabelText('密码'), 'Synthetic-UI-Password');
+  const submit = () => fireEvent.press(screen.getByRole('button', { name: '登录' }));
+  await submit();
+  expect(await screen.findByRole('checkbox')).toBeTruthy();
+  expect(getOrCreate).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('密码').props.value).toBe('Synthetic-UI-Password');
+  await submit();
+  expect(login).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByRole('checkbox'));
+  await submit();
+  expect(login).toHaveBeenLastCalledWith(user.email, 'Synthetic-UI-Password', true);
+  expect(await screen.findByText(user.email)).toBeTruthy();
+  expect(screen.queryByRole('checkbox')).toBeNull();
 });
 
 test('offline startup opens only the verified local dataset and logout shows an unconfirmed revocation', async () => {

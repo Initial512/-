@@ -36,7 +36,7 @@ describe('Health profile five-step flow', () => {
     await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
   });
 
-  test('selections and measurements advance through preview, confirmation, and persistence', async () => {
+  test('five steps save a new adult profile and show BMI only while measurements are valid', async () => {
     env = await makeEnv();
     const onExit = jest.fn(async () => undefined);
     await render(<Providers><HealthProfileScreen planning={createHealthPlanning(env.deps)} onExit={onExit} onboarding /></Providers>);
@@ -45,44 +45,36 @@ describe('Health profile five-step flow', () => {
     await fireEvent.press(await screen.findByRole('radio', { name: '男' }));
     await fireEvent.press(screen.getByRole('button', { name: '继续' }));
     await fireEvent.changeText(screen.getByLabelText('年龄（岁）'), '30');
-    const scope = screen.getByRole('radio', { name: '适用普通成人参考目标' });
-    expect(scope.props.accessibilityState.selected).toBe(false);
+    expect(screen.queryByText('营养目标适用性')).toBeNull();
+    expect(screen.queryByText(/用于计算日常能量参考/)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: '继续' }));
-    expect(screen.getByText('请选择营养目标是否适用。')).toBeTruthy();
-    await fireEvent.press(scope);
-    await fireEvent.press(screen.getByRole('button', { name: '继续' }));
-    await fireEvent.changeText(screen.getByLabelText('身高（cm）'), '170');
-    await fireEvent.changeText(screen.getByLabelText('体重（kg）'), '70');
-    expect(screen.getByLabelText(/BMI 24\.2/)).toBeTruthy();
+    expect(screen.queryByTestId('onboarding-bmi')).toBeNull();
+    expect(screen.queryByText(/填写近期身高和体重/)).toBeNull();
+    const height = screen.getByLabelText('身高（cm）');
+    const weight = screen.getByLabelText('体重（kg）');
+    await fireEvent.changeText(height, '170');
+    expect(screen.queryByTestId('onboarding-bmi')).toBeNull();
+    await fireEvent.changeText(weight, '70');
+    expect(screen.getByLabelText(/BMI 24\.2，超重/)).toBeTruthy();
+    await fireEvent.changeText(weight, '60');
+    expect(screen.getByLabelText(/BMI 20\.8，正常/)).toBeTruthy();
+    await fireEvent.changeText(height, '');
+    expect(screen.queryByTestId('onboarding-bmi')).toBeNull();
+    await fireEvent.changeText(height, '99');
+    expect(screen.queryByTestId('onboarding-bmi')).toBeNull();
+    await fireEvent.changeText(height, '170');
+    expect(screen.getByLabelText(/BMI 20\.8，正常/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '继续' }));
     await fireEvent.press(screen.getByRole('radio', { name: '每周 3–4 次' }));
     await fireEvent.press(screen.getByRole('radio', { name: '经常走动' }));
     await fireEvent.press(screen.getByRole('button', { name: '继续' }));
     await fireEvent.press(screen.getByRole('radio', { name: '健康维持' }));
-    expect(screen.queryByText('营养目标适用性')).toBeNull();
-    expect(screen.queryByRole('radio', { name: '适用普通成人参考目标' })).toBeNull();
-    expect((await loadPlanningState(env.deps.db, env.clock.t)).profile).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: '保存并预览参考目标' }));
-
-    await waitFor(() => expect(screen.getByText('确认营养目标')).toBeTruthy());
-    expect(screen.getByText(/每日目标/)).toBeTruthy();
-    expect(screen.getByText(/维持热量估算/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '计算方式' })).toBeNull();
-    expect(screen.queryByText('计算方式')).toBeNull();
-    expect((await loadPlanningState(env.deps.db, env.clock.t)).current).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: '返回修改资料' }));
-    expect(await screen.findByRole('radio', { name: '健康维持' })).toBeTruthy();
     expect(screen.queryByText('确认营养目标')).toBeNull();
-    expect((await loadPlanningState(env.deps.db, env.clock.t)).current).toBeNull();
-    expect(onExit).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole('button', { name: '保存并预览参考目标' }));
-    await screen.findByText('确认营养目标');
-    await fireEvent.press(screen.getByRole('button', { name: '确认并启用这份目标' }));
-    await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
-
+    await fireEvent.press(screen.getByRole('button', { name: '保存档案（暂不生成目标）' }));
+    await screen.findByRole('header', { name: '健康档案与目标' });
     const saved = await loadPlanningState(env.deps.db, env.clock.t);
-    expect(saved.profile?.input).toMatchObject({ age: 30, heightCm: 170, weightKg: 70, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general' });
-    expect(saved.current).not.toBeNull();
+    expect(saved.profile?.input).toMatchObject({ age: 30, heightCm: 170, weightKg: 60, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: null });
+    expect(saved.current).toBeNull();
   });
 
   test('returning to edit preserves an existing active goal until the separate confirmation', async () => {
@@ -116,7 +108,7 @@ test('unsupported draft clearly saves a profile without promising goal preview',
   expect((await loadPlanningState(env.deps.db, env.clock.t, { includePlanDetails: true })).draft).toBeNull();
 });
 
-test('weight loss confirmation shows the estimated daily difference and retains the target action', async () => {
+test('target confirmation keeps calories, macros, and both actions while removing copy', async () => {
   env = await makeEnv();
   await saveHealthProfile(env.deps.db, { sex: 'male', age: 30, heightCm: 170, weightKg: 70, activity: 'moderate', goal: 'maintain', healthScope: 'general' }, null, env.clock.t);
   await render(<Providers><HealthProfileScreen planning={createHealthPlanning(env.deps)} onExit={jest.fn(async () => {})} initialStep={4} /></Providers>);
@@ -124,8 +116,10 @@ test('weight loss confirmation shows the estimated daily difference and retains 
   expect(screen.queryByText(/BMI 小于 25/)).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '保存并预览参考目标' }));
   await screen.findByText('确认营养目标');
-  expect(screen.getByText(/每日目标比维持热量估算少约/)).toBeTruthy();
-  expect(screen.getByText(/仅供符合适用条件的成人/)).toBeTruthy();
+  for (const label of ['每日目标', '蛋白质', '脂肪', '碳水']) expect(screen.getByText(label)).toBeTruthy();
+  expect(screen.queryByText(/维持热量估算/)).toBeNull();
+  expect(screen.queryByText(/仅供符合适用条件的成人/)).toBeNull();
+  expect(screen.getByRole('button', { name: '返回修改资料' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '确认并启用这份目标' })).toBeTruthy();
 });
 
@@ -204,10 +198,12 @@ test.each([
   const profile = await saveHealthProfile(env.deps.db, { ...existingInput, healthScope: 'general' }, null, env.clock.t);
   const prior = await prepareNutritionPlan(env.deps.db, 'prior-plan', profile.revision, env.clock.t);
   await confirmNutritionPlan(env.deps.db, prior.id, env.clock.t);
+  await planning.save({ ...existingInput, healthScope: scope }, profile.revision);
   await render(<Providers><HealthProfileScreen planning={planning} onExit={jest.fn(async () => {})} initialStep={1} /></Providers>);
-  await fireEvent.press(await screen.findByRole('radio', { name: label }));
+  await screen.findByLabelText('年龄（岁）');
+  expect(screen.queryByRole('radio', { name: label })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '继续' }));
-  expect(screen.getByLabelText(/BMI 未知/)).toBeTruthy();
+  expect(screen.queryByTestId('onboarding-bmi')).toBeNull();
   await fireEvent.press(screen.getByRole('tab', { name: '第5步，你的健康目标' }));
   await fireEvent.press(screen.getByRole('button', { name: '保存档案（暂不生成目标）' }));
   expect(await screen.findByText('当前暂停')).toBeTruthy();

@@ -3,22 +3,24 @@ import { Text, TextInput, StyleSheet, View, Keyboard, KeyboardAvoidingView, Plat
 import { PageScaffold, PillButton, Panel, SettingsRow, useTextStyles, ConfirmDialog } from '../../ui/moonlight/Page.tsx';
 import { colors } from '../../ui/qingshi/index.tsx';
 import { AgreementCheckbox } from '../../ui/qingshi/AgreementCheckbox.tsx';
+import { AccountError } from '../../application/accounts/api.ts';
+import { hasCurrentAgreements } from '../../application/accounts/agreements.ts';
 import type { AccountState } from '../../application/accounts/session.ts';
 import type { AccountEntryMode } from '../../application/accounts/context.tsx';
 import { validateAuthForm, type AuthFormErrors, type AuthFormMode } from './authValidation.ts';
 import { PrivacyScreen, TermsScreen } from '../me/StaticScreens.tsx';
 export interface AccountActions {
-  login(email: string, password: string): Promise<void>;
+  login(email: string, password: string, agreed: boolean): Promise<void>;
   register(email: string, password: string): Promise<void>;
   agree(): Promise<void>;
   change(current: string, password: string): Promise<void>;
   logout(all: boolean): Promise<void>;
   remove(password: string): Promise<void>;
 }
-type Mode = 'account' | 'agreements' | AuthFormMode;
-const titles: Record<Mode, string> = { account: '账号与安全', agreements: '确认用户协议与隐私政策', login: '登录轻食记', register: '创建账号', change: '修改密码', delete: '注销账号' };
+type Mode = 'account' | AuthFormMode;
+const titles: Record<Mode, string> = { account: '账号与安全', login: '登录轻食记', register: '创建账号', change: '修改密码', delete: '注销账号' };
 export function AccountScreen({ state, actions, onBack, synthetic, initialMode, managed = false, inline = false, externalMessage = '', registerBack }: {
-  initialMode?: AccountEntryMode | 'agreements'; managed?: boolean; inline?: boolean; registerBack?: (handler: (() => boolean) | null) => void;
+  initialMode?: AccountEntryMode; managed?: boolean; inline?: boolean; registerBack?: (handler: (() => boolean) | null) => void;
   externalMessage?: string; state: AccountState; actions: AccountActions; onBack: () => void; synthetic: boolean;
 }) {
   const t = useTextStyles();
@@ -31,6 +33,10 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   const [showPassword, setShowPassword] = useState(false);
   const [showCurrent, setShowCurrent] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  const [agreementEmail, setAgreementEmail] = useState<string | null>(null);
+  const loginNeedsAgreement = mode === 'login' && agreementEmail === email.trim();
+  const accountNeedsAgreement = mode === 'account' && state.phase === 'ready'
+    && state.user?.agreements !== undefined && !hasCurrentAgreements(state.user.agreements);
   const [errors, setErrors] = useState<AuthFormErrors>({});
   const [focusedField, setFocusedField] = useState<keyof AuthFormErrors | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,12 +45,12 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   const [openDocument, setOpenDocument] = useState<'privacy' | 'terms' | null>(null);
   const running = useRef(false);
   const go = useCallback((next: Mode) => {
-    Keyboard.dismiss(); setMode(next); setMessage(''); setPassword(''); setCurrent(''); setErrors({}); setAgreed(false); setShowPassword(false); setShowCurrent(false);
+    Keyboard.dismiss(); setMode(next); setMessage(''); setPassword(''); setCurrent(''); setErrors({}); setAgreed(false); setAgreementEmail(null); setShowPassword(false); setShowCurrent(false);
   }, []);
-  const run = async (work: () => Promise<void>) => {
+  const run = async (work: () => Promise<void | false>) => {
     if (running.current) return;
     running.current = true; setBusy(true); setMessage('');
-    try { await work(); setPassword(''); setCurrent(''); }
+    try { if (await work() !== false) { setPassword(''); setCurrent(''); } }
     catch (e) { setMessage(e instanceof Error ? e.message : '操作未完成，请重试'); }
     finally { running.current = false; setBusy(false); }
   };
@@ -68,7 +74,6 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   const back = useCallback(() => {
     if (busy) return true;
     if (openDocument) { setOpenDocument(null); return true; }
-    if (mode === 'agreements') return true;
     if (inline) Keyboard.dismiss();
     if (inline || mode === 'account' || mode === 'login') onBack();
     else go(state.user ? 'account' : 'login');
@@ -80,17 +85,32 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   }, [back, registerBack]);
   const submit = () => {
     Keyboard.dismiss();
-    if (mode === 'agreements') {
-      if (!agreed) { setErrors({ agreement: '请先阅读并同意用户协议和隐私政策' }); return Promise.resolve(); }
+    const consentError = '请先阅读并同意用户协议和隐私政策';
+    if (mode === 'account') {
+      if (!accountNeedsAgreement || !agreed) {
+        setErrors({ agreement: consentError });
+        return Promise.resolve();
+      }
       return run(actions.agree);
     }
-    const nextErrors = validateAuthForm(mode as AuthFormMode, email.trim(), password, current, agreed);
+    const nextErrors = validateAuthForm(mode, email.trim(), password, current, agreed);
+    if (loginNeedsAgreement && !agreed) nextErrors.agreement = consentError;
     setErrors(nextErrors); setMessage('');
     if (Object.keys(nextErrors).length) return Promise.resolve();
     if (mode === 'delete') { setConfirm('delete'); return Promise.resolve(); }
     return run(async () => {
-      if (mode === 'login') await actions.login(email.trim(), password);
-      else if (mode === 'register') await actions.register(email.trim(), password);
+      if (mode === 'login') {
+        try { await actions.login(email.trim(), password, loginNeedsAgreement && agreed); }
+        catch (error) {
+          if (error instanceof AccountError && error.code === 'agreements_required') {
+            setAgreementEmail(email.trim());
+            setAgreed(false);
+            setErrors({ agreement: consentError });
+            return false;
+          }
+          throw error;
+        }
+      } else if (mode === 'register') await actions.register(email.trim(), password);
       else if (mode === 'change') {
         await actions.change(current, password);
         go('login');
@@ -98,6 +118,11 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
       }
     });
   };
+  const agreementField = <View style={s.agreement}>
+    <AgreementCheckbox checked={agreed} onChange={value => { setAgreed(value); setErrors(previous => ({ ...previous, agreement: undefined })); }} disabled={busy}
+      label="我已阅读并同意《用户协议》和《隐私政策》" onTerms={() => setOpenDocument('terms')} onPrivacy={() => setOpenDocument('privacy')} />
+    {errors.agreement ? <Text accessibilityRole="alert" style={s.fieldError}>{errors.agreement}</Text> : null}
+  </View>;
   const notice = message || externalMessage ? <Text accessibilityRole="alert" style={s.notice}>{message || externalMessage}</Text> : null;
   const confirmDialog = <ConfirmDialog destructive={confirm === 'delete'} visible={!!confirm} busy={busy}
     title={confirm === 'delete' ? '确认注销账号？' : '退出登录？'}
@@ -108,6 +133,10 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
     {synthetic ? <Text style={t.note}>账号开发测试 · 请仅使用合成邮箱和密码。</Text> : null}
     {mode === 'account' ? <>
       <Panel><SettingsRow label="邮箱" value={state.user?.email} last /></Panel>
+      {accountNeedsAgreement ? <>
+        {agreementField}
+        <PillButton label="保存协议同意记录" busy={busy} onPress={() => { void submit(); }} />
+      </> : null}
       {!synthetic && state.phase === 'ready' && state.user?.agreements === undefined
         ? <Text style={t.note}>账号服务暂时无法提供协议记录，AI 服务暂不可用。</Text> : null}
       {state.phase !== 'ready' ? <Text style={t.note}>当前可以查看此账号的本机记录。账号操作与 AI 服务需要联网重新登录。</Text> : null}
@@ -117,27 +146,21 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
       </Panel>
       {state.phase === 'ready' ? <Panel><SettingsRow label="注销账号" danger onPress={() => go('delete')} last /></Panel> : null}
     </> : <>
-      {(mode === 'login' || mode === 'register') ? field({ label: '邮箱', value: email, onChange: setEmail, error: errors.email, fieldKey: 'email' }) : null}
+      {(mode === 'login' || mode === 'register') ? field({ label: '邮箱', value: email, onChange: value => { setEmail(value); setAgreementEmail(null); setAgreed(false); }, error: errors.email, fieldKey: 'email' }) : null}
       {mode === 'change' ? field({ label: '当前密码', value: current, onChange: setCurrent, error: errors.current, fieldKey: 'current', secure: true, show: showCurrent, onToggleShow: () => setShowCurrent(value => !value) }) : null}
-      {mode !== 'agreements' ? field({ label: mode === 'delete' ? '输入当前密码确认' : mode === 'change' ? '新密码（至少12个字符）' : mode === 'register' ? '密码（至少12个字符）' : '密码', value: password,
-        onChange: setPassword, error: errors.password, fieldKey: 'password', secure: true, show: showPassword, onToggleShow: () => setShowPassword(value => !value) }) : null}
-      {mode === 'agreements' ? <Text style={t.body}>请阅读并确认当前版本。确认后会把版本和同意时间保存到你的账号。</Text> : null}
-      {(mode === 'register' || mode === 'agreements') ? <View style={s.agreement}>
-        <AgreementCheckbox checked={agreed} onChange={value => { setAgreed(value); setErrors(previous => ({ ...previous, agreement: undefined })); }} disabled={busy}
-          label="我已阅读并同意《用户协议》和《隐私政策》" onTerms={() => setOpenDocument('terms')} onPrivacy={() => setOpenDocument('privacy')} />
-        {errors.agreement ? <Text accessibilityRole="alert" style={s.fieldError}>{errors.agreement}</Text> : null}
-      </View> : null}
+      {field({ label: mode === 'delete' ? '输入当前密码确认' : mode === 'change' ? '新密码（至少12个字符）' : mode === 'register' ? '密码（至少12个字符）' : '密码', value: password,
+        onChange: setPassword, error: errors.password, fieldKey: 'password', secure: true, show: showPassword, onToggleShow: () => setShowPassword(value => !value) })}
+      {mode === 'register' || loginNeedsAgreement ? agreementField : null}
       {mode === 'delete' ? <Text style={t.body}>注销会立即停用此账号并保留本机记录。如需清除本机记录，请先前往设置。</Text> : null}
-      <PillButton variant="primary" label={mode === 'delete' ? '继续注销' : mode === 'login' ? '登录' : mode === 'register' ? '注册并登录' : mode === 'agreements' ? '同意并继续' : '确认'} busy={busy} onPress={() => { void submit(); }} />
+      <PillButton variant="primary" label={mode === 'delete' ? '继续注销' : mode === 'login' ? '登录' : mode === 'register' ? '注册并登录' : '确认'} busy={busy} onPress={() => { void submit(); }} />
       {(mode === 'login' || mode === 'register') ? <PillButton variant="text" label={mode === 'login' ? '没有账号？创建账号' : '已有账号？去登录'} disabled={busy} onPress={() => go(mode === 'login' ? 'register' : 'login')} /> : null}
     </>}
-    {mode === 'agreements' ? <PillButton variant="text" label="退出登录" disabled={busy} onPress={() => setConfirm('logout')} /> : null}
     {notice}
   </>;
   if (openDocument) return openDocument === 'terms' ? <TermsScreen onBack={back} /> : <PrivacyScreen managed={managed} onBack={back} />;
   if (inline) return <View style={s.inline}>{content}<PillButton variant="text" label="返回" disabled={busy} onPress={back} /></View>;
   return <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <PageScaffold title={managed && mode === 'register' ? '注册轻食记' : titles[mode]} hideBack={mode === 'agreements'} onBack={back}>{content}{confirmDialog}</PageScaffold>
+    <PageScaffold title={managed && mode === 'register' ? '注册轻食记' : titles[mode]} onBack={back}>{content}{confirmDialog}</PageScaffold>
   </KeyboardAvoidingView>;
 }
 const s = StyleSheet.create({

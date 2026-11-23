@@ -4,7 +4,7 @@ import { OnboardingPressable, ui } from './OnboardingUI.tsx';
 import { BodyRuler } from './BodyRuler.tsx';
 import { colors as qingshi, shadow } from '../../ui/qingshi/index.tsx';
 import { useTextStyles } from '../../ui/moonlight/Page.tsx';
-import { EXERCISE_LABELS, DAILY_ACTIVITY_LABELS, HEALTH_SCOPE_LABELS, bodyMetrics, effectiveProfile, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
+import { EXERCISE_LABELS, DAILY_ACTIVITY_LABELS, bodyMetrics, effectiveProfile, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { GOAL_LABELS, type HealthInput } from '../../domain/health/nutritionPlan.ts';
 import { EnergyBar } from '../../ui/qingshi/Texture.tsx';
 import { bmiPosition, classifyBmi } from '../../domain/health/bmi.ts';
@@ -53,19 +53,20 @@ const list=StyleSheet.create({
   label:{color:qingshi.muted,fontSize:13,lineHeight:18,fontWeight:'600',marginBottom:-8},
 });
 function BmiPreview({input}: {input: HealthInput}) {
-  const bmi = bodyMetrics(input)?.bmi ?? null;
-  const band=classifyBmi(bmi);
-  const position=bmi===null?null:bmiPosition(bmi);
-  return <View testID="onboarding-bmi" accessible accessibilityLabel={`BMI ${bmi===null?'未知':bmi.toFixed(1)}，${band?.label??'—'}，中国标准`} style={[ui.card,{padding:16,gap:10}]}>
+  const metrics = bodyMetrics(input, { allowUnrecordedScope: true });
+  if (!metrics) return null;
+  const { bmi } = metrics;
+  const band = classifyBmi(bmi)!;
+  const position = bmiPosition(bmi);
+  return <View testID="onboarding-bmi" accessible accessibilityLabel={`BMI ${bmi.toFixed(1)}，${band.label}，中国标准`} style={[ui.card,{padding:16,gap:10}]}>
     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',columnGap:12}}>
       <Text style={{color:qingshi.text,fontSize:16,fontWeight:'700'}}>BMI · 中国标准</Text>
       <View style={{flexDirection:'row',alignItems:'baseline',gap:10}}>
-        <Text style={{color:qingshi.text,fontSize:28,lineHeight:34,fontWeight:'800',fontVariant:['tabular-nums']}}>{bmi===null?'—':bmi.toFixed(1)}</Text>
-        <Text style={{color:band?.textColor??qingshi.muted,fontSize:14,fontWeight:'700'}}>{band?.label??'—'}</Text>
+        <Text style={{color:qingshi.text,fontSize:28,lineHeight:34,fontWeight:'800',fontVariant:['tabular-nums']}}>{bmi.toFixed(1)}</Text>
+        <Text style={{color:band.textColor,fontSize:14,fontWeight:'700'}}>{band.label}</Text>
       </View>
     </View>
-    {position === null ? <Text style={list.text}>仅在确认适用普通成人参考、年龄为 19–64 岁且身高体重有效时显示。</Text>
-      : <EnergyBar value={position} variant="scale" />}
+    <EnergyBar value={position} variant="scale" />
   </View>;
 }
 export function ProfileWizardStep({step,input,setInput,numbers,setNumbers,details,setDetails,disabled=false}: {
@@ -80,13 +81,9 @@ export function ProfileWizardStep({step,input,setInput,numbers,setNumbers,detail
         <PersonCard disabled={disabled} female selected={input.sex==='female'} onPress={()=>setInput({...input,sex:'female'})}/>
       </View>
     </>:null}
-    {step===1?<>
+    {step===1?
       <BodyRuler label="年龄" unit="岁" step={1} min={1} max={120} defaultValue={30} integerOnly value={numbers.age} onChange={value=>setNumbers({...numbers,age:value})} disabled={disabled}/>
-      <Text style={list.label}>营养目标适用性</Text>
-      <Text style={{color:qingshi.muted,fontSize:14,lineHeight:22}}>通用参考仅适用于 19–64 岁成人。孕期或哺乳期、需要疾病营养治疗、有进食障碍或其他特殊情况时，请选择「不适用」。</Text>
-      <ChoiceList disabled={disabled} options={Object.entries(HEALTH_SCOPE_LABELS) as [keyof typeof HEALTH_SCOPE_LABELS,string][]}
-        value={input.healthScope} onSelect={value=>setInput({...input,healthScope:value})}/>
-    </>:null}
+    :null}
     {step===2?<>
       <BodyRuler label="身高" unit="cm" step={1} min={100} max={250} value={numbers.heightCm} onChange={value=>setNumbers({...numbers,heightCm:value})} disabled={disabled}/>
       <BodyRuler label="体重" unit="kg" min={25} max={350} value={numbers.weightKg} onChange={value=>setNumbers({...numbers,weightKg:value})} disabled={disabled}/>

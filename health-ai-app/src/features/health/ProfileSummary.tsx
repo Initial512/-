@@ -45,12 +45,18 @@ export function ProfileSummary({state,now,onEdit,onView,title='健康档案',foo
   return <Card style={{padding:20,paddingBottom:16,gap:0}}>
     <Text accessibilityRole="header" style={[t.title,{fontSize:19,lineHeight:26,marginBottom:6}]}>健康档案</Text>
     {!state?<Text style={t.note}>资料暂时无法读取，请进入后重试。</Text>:null}
-    {[...rows.slice(0,6), ['营养目标适用性', saved?.healthScope ? HEALTH_SCOPE_LABELS[saved.healthScope] : '待确认', 1] as const, rows[6]].map(([label,value,step],i)=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`${label}，${value}，编辑相关资料`} onPress={()=>onEdit(step)}
-      style={({pressed})=>({minHeight:52,borderBottomWidth:i===rows.length?0:StyleSheet.hairlineWidth,borderColor:colors.border,flexDirection:'row',gap:8,alignItems:'center',opacity:pressed?0.6:1})}>
-      <Text style={[t.note,{flex:1}]}>{label}</Text>
-      <Text style={[t.body,{fontSize:15,lineHeight:22,fontWeight:'600',flexShrink:1,textAlign:'right',fontVariant:['tabular-nums']}]}>{value}</Text>
-      <Icon name="chevron" color={colors.muted} size={16}/>
-    </Pressable>)}
+    {[...rows.slice(0,6), ['营养目标适用性', saved?.healthScope ? HEALTH_SCOPE_LABELS[saved.healthScope] : '未记录', null] as const, rows[6]].map(([label,value,step],i)=>{
+      const rowStyle = { minHeight:52, borderBottomWidth:i===rows.length?0:StyleSheet.hairlineWidth, borderColor:colors.border, flexDirection:'row' as const, gap:8, alignItems:'center' as const };
+      const content = <>
+        <Text style={[t.note,{flex:1}]}>{label}</Text>
+        <Text style={[t.body,{fontSize:15,lineHeight:22,fontWeight:'600',flexShrink:1,textAlign:'right',fontVariant:['tabular-nums']}]}>{value}</Text>
+      </>;
+      if (step === null) return <View key={label} style={rowStyle}>{content}</View>;
+      return <Pressable key={label} accessibilityRole="button" accessibilityLabel={`${label}，${value}，编辑相关资料`} onPress={()=>onEdit(step)}
+        style={({pressed})=>({...rowStyle,opacity:pressed?0.6:1})}>
+        {content}<Icon name="chevron" color={colors.muted} size={16}/>
+      </Pressable>;
+    })}
     <View style={{marginTop:16}}><PillButton icon={state?.profile?'pencil':undefined} label={state?.profile?'编辑档案':'开始健康建档'} onPress={()=>onEdit(0)}/></View>
   </Card>;
 }

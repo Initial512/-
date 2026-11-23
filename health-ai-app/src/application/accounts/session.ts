@@ -4,6 +4,10 @@ import type { SecretStorage } from '../../infrastructure/secrets/apiKeyStore.ts'
 export const AUTH_STORAGE_KEY = 'qingshi_account_session_v1';
 type Saved = { user: AccountUser; phase: 'ready' | 'rotating' | 'offline' | 'reauth'; refresh?: string };
 export interface AccountState { user: AccountUser | null; phase: 'signed_out' | 'ready' | 'offline' | 'reauth' }
+function currentReceipt(value: unknown) {
+  if (!isAgreementReceipt(value) || !hasCurrentAgreements(value)) throw new AccountError(502, 'invalid_response');
+  return value;
+}
 const isUnavailable = (error: unknown) => error instanceof AccountError && (error.kind === 'network' || error.kind === 'server');
 /** Opaque tokens. One secure-store envelope; serialized writes plus generation fencing. */
 export class AccountSession {
@@ -47,21 +51,27 @@ export class AccountSession {
       catch { /* Preserve this account's local dataset, never replay an uncertain refresh. */ }
     }
   }
-  async login(email: string, password: string) {
-    return this.authenticate('/v1/auth/login', email, password);
+  async login(email: string, password: string, agreed = false) {
+    return this.authenticate('/v1/auth/login', email, password, agreed);
   }
   async register(email: string, password: string) {
     return this.authenticate('/v1/auth/register', email, password);
   }
-  private async authenticate(path: '/v1/auth/login' | '/v1/auth/register', email: string, password: string) {
+  private async authenticate(path: '/v1/auth/login' | '/v1/auth/register', email: string, password: string, agreed = false) {
     if (this.flight) await this.flight.catch(() => undefined);
     const g = ++this.generation;
     const pair = tokenPair(await this.api.request(path, { email, password, device_id: 'qingshi-android',
       ...(path === '/v1/auth/register' ? { agreements: CURRENT_AGREEMENTS } : {}) }));
     this.check(g);
-    const user = accountUser(await this.api.request('/v1/me', undefined, pair.access_token));
+    let user = accountUser(await this.api.request('/v1/me', undefined, pair.access_token));
     this.check(g);
     if (user.status !== 'active') throw new AccountError(401, 'auth');
+    if (path === '/v1/auth/login' && user.agreements !== undefined && !hasCurrentAgreements(user.agreements)) {
+      if (!agreed) throw new AccountError(403, 'agreements_required');
+      const receipt = currentReceipt(await this.api.request('/v1/me/agreements', CURRENT_AGREEMENTS, pair.access_token, 'PUT'));
+      this.check(g);
+      user = { ...user, agreements: receipt };
+    }
     await this.accept(pair, user, g);
     return user;
   }
@@ -168,9 +178,8 @@ export class AccountSession {
   }
   async acceptAgreements() {
     const g = this.generation;
-    const result = await this.authorized('/v1/me/agreements', CURRENT_AGREEMENTS, 'PUT');
+    const result = currentReceipt(await this.authorized('/v1/me/agreements', CURRENT_AGREEMENTS, 'PUT'));
     this.check(g);
-    if (!isAgreementReceipt(result) || !hasCurrentAgreements(result)) throw new AccountError(502, 'invalid_response');
     const user = this.state.user;
     if (!user || !this.saved) throw new AccountError(401, 'reauth');
     const confirmed = { ...user, agreements: result };

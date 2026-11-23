@@ -1,5 +1,5 @@
 import { initialProfileMode, confirmedProfileDestination } from './profileNavigation.ts';
-import { emptyProfileDetails, effectiveProfile, DAILY_ACTIVITY_LABELS, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
+import { emptyProfileDetails, effectiveProfile, type ProfileNumbers, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { ProfileWizardStep, PROFILE_STEPS } from './ProfileWizardStep.tsx';
 import { OnboardingButton, OnboardingPressable, OnboardingScaffold, ui } from './OnboardingUI.tsx';
 import { NumberText } from '../../ui/qingshi/Texture.tsx';
@@ -19,8 +19,8 @@ export function HealthAction({ label, onPress, disabled = false, primary = false
 }
 const STEP_INTROS = [
   '用于选择适合的能量估算公式。',
-  '用于计算日常能量参考，只会保存在本机健康档案中。',
-  '填写近期身高和体重。符合适用条件时，BMI 会在本机计算。',
+  null,
+  null,
   '按通常一周的情况选择，之后可以随时修改。',
   '先选一个方向，确认目标前仍会展示完整估算结果。',
 ] as const;
@@ -140,7 +140,6 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
     const nextErrors: HealthErrors = {};
     if (step === 0 && !draft.sex) nextErrors.sex = '请选择男或女。';
     if (step === 1 && draft.age === null) nextErrors.age = '请输入年龄。';
-    if (step === 1 && draft.healthScope === null) nextErrors.healthScope = '请选择营养目标是否适用。';
     if (step === 2 && draft.heightCm === null) nextErrors.heightCm = '请输入身高。';
     if (step === 2 && draft.weightKg === null) nextErrors.weightKg = '请输入体重。';
     if (step === 3 && !draft.activity) nextErrors.activity = '请选择一天里的整体活动水平。';
@@ -172,11 +171,11 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
     {message ? <View accessibilityLiveRegion="polite"><Callout tone="warn" body={message} /></View> : null}
     {!state ? <View style={s.stack}>{!message ? <ActivityIndicator /> : null}<HealthAction label="重试读取" onPress={() => { void perform(async () => { await reload(); setMode(initialProfileMode(onboarding, initialStep)); }); }} disabled={busy} /></View> : null}
     {state && mode === 'edit' ? <>
-      <Text style={muted}>{STEP_INTROS[step]}</Text>
+      {STEP_INTROS[step] ? <Text style={muted}>{STEP_INTROS[step]}</Text> : null}
       <Animated.View style={{opacity:phase}}><ProfileWizardStep step={step} input={input} setInput={setInput} numbers={numbers} setNumbers={setNumbers}
         details={details} setDetails={setDetails} disabled={busy}/></Animated.View>
       {step === 4 && !canPreview && !message ? <Text style={muted}>{draft.healthScope === null
-        ? '请在年龄步骤确认营养目标适用性。也可以先保存档案。'
+        ? '尚无普通成人适用性记录。可先保存档案并记录饮食。'
         : assessment.reasons.join('\n')}</Text> : null}
       {Object.values(errors).map((error,index)=><Text key={index} accessibilityRole="alert" style={muted}>{error}</Text>)}
     </> : null}
@@ -194,11 +193,6 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
           <View style={{flexDirection:stackedMacros?'column':'row',gap:stackedMacros?16:0,borderTopWidth:StyleSheet.hairlineWidth,borderColor:qingshi.border,paddingTop:20}}>{([['蛋白质',estimate.protein],['脂肪',estimate.fat],['碳水',estimate.carbs]] as const).map(([label,value],i)=><View key={label} style={{flex:stackedMacros?undefined:1,alignItems:'center',gap:6,borderLeftWidth:i&&!stackedMacros?1:0,borderColor:qingshi.border}}>
             <Text style={{color:qingshi.muted,fontSize:12,lineHeight:18}}>{label}</Text><NumberText value={value} decimals={1} style={{fontSize:20,color:qingshi.text}}><Text style={{fontSize:12,color:qingshi.muted}}> g</Text></NumberText>
           </View>)}</View>
-          <Text style={muted}>维持热量估算 {Math.round(estimate.maintenanceKcal)} kcal/天{estimate.input.activity ? ` · ${DAILY_ACTIVITY_LABELS[estimate.input.activity]}` : ''}</Text>
-          {'goalDeltaKcal' in estimate && estimate.input.goal !== 'maintain' ? <Text style={muted}>
-            每日目标比维持热量估算{estimate.goalDeltaKcal < 0 ? '少' : '多'}约 {Math.round(Math.abs(estimate.goalDeltaKcal))} kcal
-          </Text> : null}
-          <Text style={muted}>仅供符合适用条件的成人日常饮食记录参考。确认后才会启用该目标。</Text>
         </> : <Text style={text}>草稿校验失败，请返回重新计算。</Text>}
       </Panel>
     </> : null}

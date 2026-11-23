@@ -320,11 +320,12 @@ test('logout on a network failure signs out locally and returns unconfirmed revo
 test('agreement receipts survive logout and are scoped to the authenticated account', async () => {
   const f = fixture();
   await f.api.request('/v1/auth/register', { email: 'existing@example.com', password });
-  const legacy = await f.session.login('existing@example.com', password);
-  assert.equal(legacy.agreements, null);
-  await assert.rejects(f.session.authorized('/v1/ai/recipe-recommendations', {}),
-    (e: unknown) => e instanceof AccountError && e.code === 'agreements_required');
-  await f.session.acceptAgreements();
+  const login = () => f.session.login('existing@example.com', password);
+  const needsAgreement = (e: unknown) => e instanceof AccountError && e.code === 'agreements_required';
+  await assert.rejects(login, needsAgreement);
+  assert.equal(await f.storage.getItemAsync(AUTH_STORAGE_KEY), null);
+  await assert.rejects(f.session.authorized('/v1/ai/recipe-recommendations', {}), needsAgreement);
+  await f.session.login('existing@example.com', password, true);
   const receipt = f.session.state.user?.agreements;
   assert.ok(receipt);
   assert.equal(receipt.terms_version, CURRENT_AGREEMENTS.terms_version);

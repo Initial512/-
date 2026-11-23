@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native';
 import { AccountContext, type AccountEntryMode } from '../../application/accounts/context.tsx';
 import type { Dataset } from '../../application/accounts/datasets.ts';
-import { hasCurrentAgreements } from '../../application/accounts/agreements.ts';
 import type { AccountState } from '../../application/accounts/session.ts';
 import { accountSession as auth, initializeAccountRegistry, closeAccountDataset, activateAccountDataset, withMaintenance } from '../../application/accounts/runtime.ts';
 import { accountApiUrl } from '../../config/accountFlags.ts';
@@ -21,7 +20,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
 }) {
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [state, setState] = useState<AccountState>(auth.state);
-  const [screen, setScreen] = useState<'app' | 'auth' | 'privacy' | 'account' | 'agreements'>('app');
+  const [screen, setScreen] = useState<'app' | 'auth' | 'privacy' | 'account'>('app');
   const [accountMode, setAccountMode] = useState<AccountEntryMode>('login');
   const [profileSetupRequired, setProfileSetupRequired] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
@@ -46,12 +45,6 @@ export function AccountBoundary({ children, managed, registerBack }: {
       setDataset(null);
       setAuthMode(null);
       setScreen('auth');
-      return false;
-    }
-    // Older servers omit the receipt field. The verified owner can still use local records.
-    if (phase === 'ready' && user.agreements !== undefined && !hasCurrentAgreements(user.agreements)) {
-      setDataset(null);
-      setScreen('agreements');
       return false;
     }
     const registry = await initializeAccountRegistry();
@@ -116,9 +109,9 @@ export function AccountBoundary({ children, managed, registerBack }: {
     } finally { setState({ ...auth.state }); setBusy(false); serial.current = false; }
   };
   const actions: AccountActions = {
-    login: async (email, password) => { setProfileSetupRequired(false); await transition(() => auth.login(email, password)); },
+    login: async (email, password, agreed) => { setProfileSetupRequired(false); await transition(() => auth.login(email, password, agreed), true); },
     register: async (email, password) => { await transition(() => auth.register(email, password)); setProfileSetupRequired(true); },
-    agree: () => transition(() => auth.acceptAgreements(), true),
+    agree: async () => { await auth.acceptAgreements(); setState({ ...auth.state }); },
     change: async (current, password) => {
       await transition(() => auth.changePassword(current, password), true);
       setError('密码已修改，请使用新密码重新登录。');
@@ -144,7 +137,6 @@ export function AccountBoundary({ children, managed, registerBack }: {
       if (!hardwareBack.current?.()) closeAuthForm();
       return true;
     }
-    if (screen === 'agreements') return hardwareBack.current?.() ?? true;
     if (screen === 'account') {
       if (!hardwareBack.current?.()) closeAccount();
       return true;
@@ -162,9 +154,9 @@ export function AccountBoundary({ children, managed, registerBack }: {
       setAccountMode(mode ?? (auth.state.user ? 'account' : 'login'));
       setScreen('account');
     } };
-  const accountScreen = (mode: AccountEntryMode | 'agreements', inline = false) => <AccountScreen key={mode} initialMode={mode} managed={managed}
+  const accountScreen = (mode: AccountEntryMode, inline = false) => <AccountScreen key={mode} initialMode={mode} managed={managed}
     state={state} externalMessage={inline ? undefined : error} registerBack={registerFormBack} inline={inline}
-    actions={actions} synthetic={!accountApiUrl()} onBack={inline ? closeAuthForm : mode === 'agreements' ? () => undefined : closeAccount} />;
+    actions={actions} synthetic={!accountApiUrl()} onBack={inline ? closeAuthForm : closeAccount} />;
   return <AccountContext.Provider value={entry}><View style={{ flex: 1, backgroundColor: colors.background }}>
     {!busy && dataset ? <View collapsable={false} style={{ flex: 1, display: screen === 'app' ? 'flex' : 'none' }} pointerEvents={screen === 'app' ? 'auto' : 'none'} accessibilityElementsHidden={screen !== 'app'} importantForAccessibility={screen === 'app' ? 'auto' : 'no-hide-descendants'}><MountedApp key={dataset.dataset_id} mount={mount} unmount={unmount}>{children}</MountedApp></View> : null}
     {busy && screen === 'app' ? <StartupFallback initError={null} onRetry={() => undefined} /> : null}
@@ -172,7 +164,6 @@ export function AccountBoundary({ children, managed, registerBack }: {
       onLogin: () => setAuthMode('login'), onRegister: () => setAuthMode('register'),
       form: authMode ? accountScreen(authMode, true) : undefined, notice: error,
     }} /> : null}
-    {screen === 'agreements' ? accountScreen('agreements') : null}
     {screen === 'privacy' ? <PrivacyScreen onBack={closePrivacy} managed={managed} /> : null}
     {screen === 'account' ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.background }}>{accountScreen(accountMode)}</View> : null}
     {!busy && !dataset && screen === 'app' ? <PageScaffold title="本机数据" hideBack><Text>{error}</Text><PillButton label="重试读取" onPress={() => { setBusy(true); setAttempt(v => v + 1); }} /></PageScaffold> : null}
