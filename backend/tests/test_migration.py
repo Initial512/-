@@ -34,6 +34,14 @@ def test_migration(tmp_path, monkeypatch):
         c["column_names"] == ["owner", "operation_id"]
         for c in inspector.get_unique_constraints("ai_requests")
     )
+    assert {
+        "ix_ai_reservations_state_price": ["state", "price_version"],
+        "ix_users_deleting_overdue": ["delete_after"],
+    }.items() <= {
+        index["name"]: index["column_names"]
+        for table in ("ai_reservations", "users")
+        for index in inspect(engine).get_indexes(table)
+    }.items()
     engine.dispose()
 
 

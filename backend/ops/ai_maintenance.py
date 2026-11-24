@@ -4,7 +4,7 @@ import argparse
 import json
 import time
 from sqlalchemy import create_engine
-from app.auth import Fault
+from app.auth import Auth, Fault
 from app.config import Settings
 from app import budget_policy, send_limits
 from app.ai_admin import (
@@ -15,6 +15,7 @@ from app.ai_admin import (
     stop_dispatch,
 )
 from app.queue import Queue
+from app.mail import MockMailer
 
 parser = argparse.ArgumentParser()
 parser.add_argument(
@@ -123,6 +124,7 @@ try:
     elif args.action == "real-ai-status":
         summary = budget_policy.status(engine, int(time.time()))
         summary["send_limits"] = send_limits.status(engine)
+        summary.update(Auth(engine, cfg, MockMailer()).metrics())
         print(json.dumps(summary, indent=1))
     elif args.action == "select-mock":
         if cfg.provider != "mock":

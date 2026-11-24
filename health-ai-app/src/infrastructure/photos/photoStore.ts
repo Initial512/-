@@ -1,4 +1,5 @@
 import { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
+import { invalidatePreparedImage } from './preparedImageCache.ts';
 /**
  * 照片落盘：先写临时文件 → 校验 → 原子改名到正式路径，之后才允许写数据库引用（TDD §4.2）。
  * 文件系统操作抽象为 FileOps，App 内由 expo-file-system 实现，单测用 Node fs 实现。
@@ -50,6 +51,7 @@ const pendingRemovals = new WeakMap<FileOps, Map<string, Promise<PhotoFileRemova
 
 /** 不暴露底层异常，避免文件路径进入日志。 */
 export async function removePhotoFile(fs: FileOps, relativePath: string): Promise<PhotoFileRemoval> {
+  invalidatePreparedImage(fs.toUri(relativePath));
   let paths = pendingRemovals.get(fs);
   if (!paths) { paths = new Map(); pendingRemovals.set(fs, paths); }
   const previous = paths.get(relativePath);
@@ -69,6 +71,7 @@ export async function removePhotoFile(fs: FileOps, relativePath: string): Promis
 }
 
 export async function removePhotoFilesWithResult(fs: FileOps, relativePath: string, referenced: ReadonlySet<string> = new Set()): Promise<PhotoRemovalResult> {
+  invalidatePreparedImage(fs.toUri(relativePath));
   const thumb = thumbRelativePath(relativePath);
   const [main, thumbnail] = await Promise.all([
     referenced.has(relativePath) ? Promise.resolve('referenced' as const) : removePhotoFile(fs, relativePath),

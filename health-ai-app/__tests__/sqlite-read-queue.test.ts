@@ -6,7 +6,7 @@ import { createRecordsDataSource } from '../src/application/recordsData.ts';
 import { prepareStartupState } from '../src/application/startupQueries.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { APPEND_PREFIX } from '../src/domain/meals/appendOperation.ts';
-import { completeJob, findMealRecord, listRecordDates } from '../src/infrastructure/persistence/mealRepository.ts';
+import { completeJob, findMealRecord, listRecordDates, updateMealDate } from '../src/infrastructure/persistence/mealRepository.ts';
 import type { SqlDatabase, SqlValue } from '../src/infrastructure/persistence/sqlDatabase.ts';
 import { makeEnv, openNodeDb, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
@@ -62,7 +62,6 @@ test('reads queued during recognition see the committed revision in home, record
     env.cleanup();
   }
 });
-
 test('failed write and failed read transactions leave later detail reads usable, including after reopen', async () => {
   const env = await makeEnv();
   try {
@@ -93,7 +92,6 @@ test('failed write and failed read transactions leave later detail reads usable,
     finally { reopened.close(); }
   } finally { env.cleanup(); }
 });
-
 test('both meal-specific completed-job reads use the meal lookup with the shipped schema', async () => {
   const env = await makeEnv();
   try {
@@ -128,7 +126,6 @@ test('both meal-specific completed-job reads use the meal lookup with the shippe
     }
   } finally { env.cleanup(); }
 });
-
 test('startup preserves the legacy choice when a meal has two pending appends', async () => {
   const env = await makeEnv();
   try {
@@ -162,7 +159,6 @@ test('startup preserves the legacy choice when a meal has two pending appends', 
     assert.equal(env.calls.length, 0);
   } finally { env.cleanup(); }
 });
-
 test('calendar dates are sorted and unique across the 04:00 boundary, excluding deleted and cancelled meals', async () => {
   const env = await makeEnv();
   try {
@@ -185,5 +181,24 @@ test('calendar dates are sorted and unique across the 04:00 boundary, excluding 
     assert.deepEqual(await listRecordDates(deps.db, '2026-11-20', '2026-11-20'), ['2026-11-20']);
     assert.deepEqual(await listRecordDates(deps.db, '2026-11-21', '2026-11-22'), []);
     assert.equal(env.calls.length, 0);
+  } finally { env.cleanup(); }
+});
+test('meal day summary follows date edits, deletion and cloud restore without duplicate counts', async () => {
+  const env = await makeEnv();
+  try {
+    const { deps } = env;
+    const photo = await writeFakePhoto(env.srcDir, 'meal-days.jpg');
+    const meal = await submitPhoto(deps, { clientOpId: 'meal-days', sourceUri: photo, captureSource: 'camera', width: 1, height: 1 });
+    await updateMealDate(deps.db, meal.mealId, { selectedDate: '2020-01-02', minDate: '2019-01-01', today: '2026-11-20', now: deps.now() });
+    assert.deepEqual(await listRecordDates(deps.db, '0001-01-01', '2020-01-03'), ['2020-01-02']);
+    await deps.db.runAsync('UPDATE meals SET deleted_at=1 WHERE id=?', [meal.mealId]);
+    assert.deepEqual(await listRecordDates(deps.db, '0001-01-01', '2030-01-01'), []);
+    await deps.db.runAsync('UPDATE meals SET deleted_at=NULL WHERE id=?', [meal.mealId]);
+    assert.deepEqual(await listRecordDates(deps.db, '0001-01-01', '2030-01-01'), ['2020-01-02']);
+    assert.equal((await deps.db.getFirstAsync<{ live_meals: number }>('SELECT live_meals FROM meal_days'))?.live_meals, 1);
+    await deps.db.runAsync('DELETE FROM ai_jobs WHERE meal_id=?', [meal.mealId]);
+    await deps.db.runAsync('DELETE FROM meal_photos WHERE meal_id=?', [meal.mealId]);
+    await deps.db.runAsync('DELETE FROM meals WHERE id=?', [meal.mealId]);
+    assert.equal(await deps.db.getFirstAsync('SELECT 1 FROM meal_days'), null);
   } finally { env.cleanup(); }
 });

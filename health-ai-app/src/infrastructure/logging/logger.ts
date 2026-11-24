@@ -14,20 +14,20 @@ export interface LogEntry {
 
 const MAX_ENTRIES = 300;
 const buffer: LogEntry[] = [];
-let knownSecrets: string[] = [];
+const knownSecrets = new Set<string>();
 /** W1-11：测试新 Key 期间，候选 Key 也要脱敏（它还没保存，不能顶替当前 Key 的登记） */
 let candidateSecret: string | null = null;
 
 /** 由 Key 存储层在读取/保存后登记，使 logger 能精确替换（只保存在内存中） */
 export function registerSecretForRedaction(secret: string | null): void {
-  knownSecrets = secret ? [secret] : [];
+  if (secret) knownSecrets.add(secret);
 }
 
 export function registerCandidateSecretForRedaction(secret: string | null): void {
   candidateSecret = secret;
 }
 
-const allSecrets = (): string[] => (candidateSecret ? [...knownSecrets, candidateSecret] : knownSecrets);
+const allSecrets = (): string[] => [...knownSecrets, ...(candidateSecret ? [candidateSecret] : [])];
 
 type Fields = Record<string, string | number | boolean | null | undefined>;
 

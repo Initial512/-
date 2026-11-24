@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { callDeepSeekChat } from '../src/infrastructure/deepseek/client.ts';
+import { callDeepSeekChat, MAX_RESPONSE_BYTES } from '../src/infrastructure/deepseek/client.ts';
 import { DEEPSEEK_CHAT_COMPLETIONS_URL } from '../src/infrastructure/deepseek/config.ts';
 import { parseFoodRecognition, stripCodeFence } from '../src/infrastructure/deepseek/foodRecognition.ts';
 import { buildVisionRequestBody } from '../src/infrastructure/deepseek/visionRequest.ts';
@@ -142,6 +142,26 @@ describe('DeepSeek 客户端', () => {
     const r = await callDeepSeekChat({ apiKey: TEST_KEY, body: body(), fetchImpl: ff.fetchImpl });
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.errorClass, 'response_parse');
+  });
+
+  test('Content-Length 超限时在读取响应体前拒绝', async () => {
+    let read = false;
+    const result = await callDeepSeekChat({ apiKey: TEST_KEY, body: body(), fetchImpl: async () => ({
+      status: 200,
+      headers: { get: () => String(MAX_RESPONSE_BYTES + 1) },
+      text: async () => { read = true; return '{}'; },
+    }) });
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.errorClass, 'response_parse');
+    assert.equal(read, false);
+  });
+
+  test('无 Content-Length 时也限制已读取响应体', async () => {
+    const result = await callDeepSeekChat({ apiKey: TEST_KEY, body: body(), fetchImpl: async () => ({
+      status: 200, text: async () => 'x'.repeat(MAX_RESPONSE_BYTES + 1),
+    }) });
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.errorClass, 'response_parse');
   });
 });
 

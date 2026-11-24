@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { getLogEntries, logger } from '../src/infrastructure/logging/logger.ts';
+import { getLogEntries, logger, registerSecretForRedaction } from '../src/infrastructure/logging/logger.ts';
 import { redactSecrets } from '../src/infrastructure/logging/redact.ts';
 import {
   API_KEY_STORAGE_KEY,
@@ -75,5 +75,18 @@ describe('日志脱敏', () => {
     const dump = JSON.stringify(getLogEntries());
     assert.ok(!dump.includes(odd), dump);
     await store.remove();
+  });
+
+  test('替换 Key 后旧密钥和账号令牌仍持续脱敏', () => {
+    const previous = 'previous-private-secret';
+    const current = 'current-private-secret';
+    registerSecretForRedaction(previous);
+    registerSecretForRedaction(current);
+    registerSecretForRedaction('account-access-token');
+    logger.error('multiple credentials', { previous, current, token: 'account-access-token' });
+    const after = JSON.stringify(getLogEntries());
+    assert.ok(!after.includes(previous));
+    assert.ok(!after.includes(current));
+    assert.ok(!after.includes('account-access-token'));
   });
 });

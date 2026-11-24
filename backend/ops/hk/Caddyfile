@@ -14,7 +14,7 @@ https://47.76.54.27 {
 			disable_http_challenge
 		}
 	}
-	@backend path /health/live /health/ready /v1/auth/* /v1/me /v1/me/agreements /v1/ai/* /v1/recipes /v1/recipes/*
+	@backend path /health/live /health/ready /v1/auth/* /v1/me /v1/me/agreements /v1/ai/* /v1/recipes /v1/recipes/* /v1/sync/*
 	handle @backend {
 		reverse_proxy 127.0.0.1:8000
 	}

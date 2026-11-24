@@ -12,6 +12,7 @@ import { migrate } from '../persistence/migrations.ts';
 import { initializeSyncState } from '../persistence/cloudSyncRepository.ts';
 import { CloudSyncController, instrumentCloudSyncWrites } from '../../application/cloudSync.ts';
 import { clearAllData, type ClearSyncMode } from '../../application/clearData.ts';
+import { clearPreparedImageCache } from '../photos/preparedImageCache.ts';
 import { accountApiUrl, isWebAccountPreview } from '../../config/accountFlags.ts';
 
 function wrap(raw: SQLite.SQLiteDatabase): SqlExecutor {
@@ -79,6 +80,7 @@ function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDataba
     keys: guarded(createApiKeyStore(storage, () => Crypto.randomUUID()), lease), sync };
 }
 export async function closeAccountDataset() {
+  clearPreparedImageCache();
   const old = state.active;
   state.active = null;
   if (old) {

@@ -132,7 +132,7 @@ test('F-14 模拟请求包含饮料 Few-shot，瓶装雪碧和零热量水分别
     assert.equal(edited.total?.carbs, 44.4);
     assert.equal(env.calls.length, 2, '调整摄入比例在本机完成');
     assert.equal((await env.deps.db.getFirstAsync<{ version: number }>(
-      'SELECT MAX(version) AS version FROM schema_migrations'))?.version, 14);
+      'SELECT MAX(version) AS version FROM schema_migrations'))?.version, 15);
   } finally {
     env.cleanup();
   }

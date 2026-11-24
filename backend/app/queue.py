@@ -483,7 +483,8 @@ class Queue:
             real = self.cfg.provider == "deepseek"
             kinds = real_ai_policy(self.cfg, self.now()).kinds if real else None
             matching_reservations = select(AIReservation.request_id).where(
-                AIReservation.price_version == self.price_version()
+                AIReservation.price_version == self.price_version(),
+                AIReservation.state == "held",
             )
             active = db.scalar(
                 select(func.count())

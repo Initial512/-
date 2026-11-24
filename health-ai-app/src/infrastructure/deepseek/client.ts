@@ -10,7 +10,9 @@ import type { ChatCompletionBody } from './visionRequest.ts';
 export type FetchLike = (
   url: string,
   init: { method: string; headers: Record<string, string>; body: string; signal: AbortSignal },
-) => Promise<{ status: number; text(): Promise<string> }>;
+) => Promise<{ status: number; headers?: { get(name: string): string | null }; text(): Promise<string> }>;
+
+export const MAX_RESPONSE_BYTES = 1024 * 1024;
 
 export interface TokenUsage {
   promptTokens: number | null;
@@ -126,8 +128,15 @@ export async function callDeepSeekChat(opts: CallOptions): Promise<DeepSeekResul
       throw new Error('aborted before start');
     }
     const res = await response!;
+    const declaredLength = Number(res.headers?.get('content-length'));
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_RESPONSE_BYTES) {
+      return { ok: false, latencyMs: now() - started, errorClass: 'response_parse', httpStatus: res.status, message: '响应体超过大小上限' };
+    }
     const text = await res.text();
     const latencyMs = now() - started;
+    if (new TextEncoder().encode(text).byteLength > MAX_RESPONSE_BYTES) {
+      return { ok: false, latencyMs, errorClass: 'response_parse', httpStatus: res.status, message: '响应体超过大小上限' };
+    }
 
     if (res.status < 200 || res.status >= 300) {
       return { ok: false, latencyMs, ...classifyHttpError(res.status, text, secrets) };

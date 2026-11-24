@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 
 import { getAndroidPhotoTemp, releaseAndroidPhoto } from '../../src/infrastructure/photos/androidPhotoTemp.ts';
 import { createExpoFileOps } from '../../src/infrastructure/photos/expoFileOps.ts';
-import { prepareImageForUpload } from '../../src/infrastructure/photos/imagePrep.ts';
+import { clearPreparedImageCache, invalidatePreparedImage, prepareImageForUpload } from '../../src/infrastructure/photos/imagePrep.ts';
 
 jest.mock('expo-file-system', () => ({
   Directory: jest.fn(() => ({ exists: true })),
@@ -40,11 +40,13 @@ function saved(width: number, height: number, fileId: string) {
 
 const originalPlatform = Platform.OS;
 beforeEach(() => {
+  clearPreparedImageCache();
   Platform.OS = 'android';
   manipulate.mockReset();
   saveImageRef.mockReset();
   promoteJpeg.mockReset();
   base64.mockReset();
+  jest.mocked(File).mockReset();
   jest.mocked(File).mockImplementation((...paths) => {
     const name = String(paths.at(-1));
     return { exists: paths.length === 1, size: 100, uri: name, name, base64 } as unknown as jest.Mocked<File>;
@@ -98,18 +100,44 @@ test('缩略图编码失败时释放主图临时文件和两个原生引用', as
   }
 });
 
-test('重复准备识别图时维持上传尺寸和质量，每次释放临时 JPEG', async () => {
+test('重复准备识别图复用有界缓存，重试不再解码或编码', async () => {
   image(1280, 960);
-  image(1280, 960);
-  saveImageRef.mockResolvedValueOnce(saved(1280, 960, 'first')).mockResolvedValueOnce(saved(1280, 960, 'second'));
+  saveImageRef.mockResolvedValueOnce(saved(1280, 960, 'first'));
   base64.mockResolvedValue('/9j/2Q==');
   for (let i = 0; i < 2; i++) {
     await expect(prepareImageForUpload('file:///private/saved.jpg')).resolves.toEqual({ width: 1280, height: 960, base64: '/9j/2Q==' });
   }
-  expect(manipulate.mock.calls).toEqual(Array(2).fill(['file:///private/saved.jpg', { maxWidth: 1280, maxHeight: 1280 }]));
-  expect(saveImageRef.mock.calls.map(([, options]) => options)).toEqual([{ quality: 0.7 }, { quality: 0.7 }]);
-  expect(release.mock.calls).toEqual([['first'], ['second']]);
+  expect(manipulate.mock.calls).toEqual([['file:///private/saved.jpg', { maxWidth: 1280, maxHeight: 1280 }]]);
+  expect(saveImageRef.mock.calls.map(([, options]) => options)).toEqual([{ quality: 0.7 }]);
+  expect(release.mock.calls).toEqual([['first']]);
 });
+
+for (const scope of ['all', 'one'] as const) {
+  test(`${scope} 清理后，旧渲染完成也不会把图片写回缓存`, async () => {
+    const first = image(1280, 960);
+    let finishFirst!: (value: typeof first.ref) => void;
+    let started!: () => void;
+    const rendering = new Promise<void>(resolve => { started = resolve; });
+    first.ctx.renderAsync.mockImplementationOnce(() => new Promise(resolve => {
+      finishFirst = resolve;
+      started();
+    }));
+    saveImageRef.mockResolvedValueOnce(saved(1280, 960, 'stale'));
+    base64.mockResolvedValueOnce('U1RBTEU=');
+    const stale = prepareImageForUpload('file:///private/saved.jpg');
+    await rendering;
+    if (scope === 'all') clearPreparedImageCache();
+    else invalidatePreparedImage('file:///private/saved.jpg');
+    finishFirst(first.ref);
+    await expect(stale).resolves.toMatchObject({ base64: 'U1RBTEU=' });
+
+    image(1280, 960);
+    saveImageRef.mockResolvedValueOnce(saved(1280, 960, 'fresh'));
+    base64.mockResolvedValueOnce('RlJFU0g=');
+    await expect(prepareImageForUpload('file:///private/saved.jpg')).resolves.toMatchObject({ base64: 'RlJFU0g=' });
+    expect(manipulate).toHaveBeenCalledTimes(2);
+  });
+}
 
 test('上传图读取失败时释放临时 JPEG 和原生引用', async () => {
   const frame = image(960, 1280);
@@ -119,5 +147,23 @@ test('上传图读取失败时释放临时 JPEG 和原生引用', async () => {
   expect(release.mock.calls).toEqual([['upload']]);
   expect(frame.ref.release).toHaveBeenCalledTimes(1);
   expect(frame.ctx.release).toHaveBeenCalledTimes(1);
+});
+
+test('缓存最多保留两张，并发准备同图只编码一次', async () => {
+  base64.mockResolvedValue('QUJDRA==');
+  for (const name of ['a', 'b', 'c']) {
+    image(1280, 960);
+    saveImageRef.mockResolvedValueOnce(saved(1280, 960, name));
+    await prepareImageForUpload(`file:///private/${name}.jpg`);
+  }
+  image(1280, 960);
+  saveImageRef.mockResolvedValueOnce(saved(1280, 960, 'a-new'));
+  await expect(prepareImageForUpload('file:///private/a.jpg')).resolves.toBeDefined();
+  expect(manipulate).toHaveBeenCalledTimes(4);
+
+  const same = [prepareImageForUpload('file:///private/c.jpg'), prepareImageForUpload('file:///private/c.jpg')];
+  const [left, right] = await Promise.all(same);
+  expect(left).toBe(right);
+  expect(manipulate).toHaveBeenCalledTimes(4);
 });
 

@@ -47,6 +47,9 @@ describe('SQLite 迁移与约束（node:sqlite 实际执行同一套 SQL）', ()
       assert.equal(fk?.foreign_keys, 1);
       const jm = await db.getFirstAsync<{ journal_mode: string }>('PRAGMA journal_mode');
       assert.equal(jm?.journal_mode, 'wal');
+      assert.equal((await db.getFirstAsync<{ synchronous: number }>('PRAGMA synchronous'))?.synchronous, 2);
+      assert.equal((await db.getFirstAsync<{ timeout: number }>('PRAGMA busy_timeout'))?.timeout, 4000);
+      assert.equal((await db.getFirstAsync<{ cache_size: number }>('PRAGMA cache_size'))?.cache_size, -8000);
       await assert.rejects(
         db.runAsync(
           `INSERT INTO meal_photos (id, meal_id, relative_path, sha256, byte_size, capture_source, status, created_at)

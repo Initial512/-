@@ -84,6 +84,43 @@ test('v13 档案只迁移一条 legacy 体重快照，重复迁移不复制', as
   } finally { tmp.cleanup(); }
 });
 
+test('v14 历史餐食升级 v15 后，汇总与改期、云端覆盖及硬删除对账一致', async () => {
+  const tmp = makeTempDir('sync-v15-days-');
+  try {
+    const path = join(tmp.dir, 'legacy.sqlite');
+    const raw = new DatabaseSync(path);
+    raw.exec('PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at INTEGER NOT NULL)');
+    for (const migration of MIGRATIONS.filter(item => item.version <= 14)) {
+      raw.exec('BEGIN IMMEDIATE'); raw.exec(migration.sql);
+      raw.prepare('INSERT INTO schema_migrations VALUES(?,?)').run(migration.version, 1); raw.exec('COMMIT');
+    }
+    const insert = raw.prepare(`INSERT INTO meals(id,client_op_id,captured_at_utc,local_tz_offset_min,statistics_date,status,created_at,updated_at,deleted_at)
+      VALUES(?,?,?,480,?,?,0,0,?)`);
+    const captured = Date.UTC(2025, 11, 31, 16);
+    insert.run('live-a', 'op-a', captured, '2026-01-01', 'completed', null);
+    insert.run('live-b', 'op-b', captured, '2026-01-01', 'completed', null);
+    insert.run('cancelled', 'op-cancelled', captured, '2026-01-01', 'cancelled', null);
+    insert.run('deleted', 'op-deleted', captured, '2026-01-02', 'completed', 1);
+    raw.close();
+
+    const opened = await openNodeDb(path);
+    const { db } = opened;
+    assert.deepEqual((await db.getAllAsync<{ statistics_date: string; live_meals: number }>('SELECT statistics_date,live_meals FROM meal_days ORDER BY statistics_date')).map(row => ({ ...row })), [
+      { statistics_date: '2026-01-01', live_meals: 2 },
+    ]);
+    await updateMealDate(db, 'live-a', { selectedDate: '2026-01-02', today: '2026-01-03', minDate: '2025-01-01', now: Date.UTC(2026, 0, 3) });
+    assert.deepEqual((await db.getAllAsync<{ statistics_date: string; live_meals: number }>('SELECT statistics_date,live_meals FROM meal_days ORDER BY statistics_date')).map(row => ({ ...row })), [
+      { statistics_date: '2026-01-01', live_meals: 1 }, { statistics_date: '2026-01-02', live_meals: 1 },
+    ]);
+    await db.runAsync('PRAGMA recursive_triggers=ON');
+    await db.runAsync("UPDATE meals SET statistics_date='2026-01-03' WHERE id='live-b'");
+    await db.runAsync("UPDATE meals SET status='cancelled' WHERE id='live-a'");
+    await db.runAsync('DELETE FROM meals');
+    assert.equal(await db.getFirstAsync('SELECT 1 FROM meal_days'), null);
+    opened.close();
+  } finally { tmp.cleanup(); }
+});
+
 test('档案其他字段变化但体重不变时不新增体重记录', async () => {
   const tmp = makeTempDir('sync-stable-weight-');
   try {

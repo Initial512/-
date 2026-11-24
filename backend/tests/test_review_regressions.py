@@ -1,7 +1,7 @@
-from sqlalchemy import event
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 from app import send_limits
-from app.db import BudgetAccount
+from app.db import BudgetAccount, AuthSession
 from app.gateway_provider import FakeProvider
 from app.worker import Worker
 from test_auth import PASSWORD, ai, authenv, headers, login, register  # noqa: F401
@@ -78,3 +78,46 @@ def test_pg_get_and_ack_do_not_take_control_or_read_locks(env):  # noqa: F811
         )
     finally:
         event.remove(env.engine, "before_cursor_execute", capture)
+
+
+def test_auth_uses_one_join_query_and_revocation_is_immediate(env):  # noqa: F811
+    statements = []
+
+    def capture(conn, cursor, statement, params, context, executemany):
+        normalized = " ".join(statement.split()).upper()
+        if normalized.startswith("SELECT"):
+            statements.append(normalized)
+
+    event.listen(env.engine, "before_cursor_execute", capture)
+    try:
+        assert env.client.get("/v1/me", headers=headers(env.tokens)).status_code == 200
+        auth_queries = [
+            sql for sql in statements if "AUTH_SESSIONS" in sql and "USERS" in sql
+        ]
+        assert len(auth_queries) == 1
+        assert "JOIN USERS" in auth_queries[0]
+    finally:
+        event.remove(env.engine, "before_cursor_execute", capture)
+    with Session(env.engine) as db, db.begin():
+        session = db.scalar(
+            select(AuthSession).where(
+                AuthSession.access_hash == env.app.state.accounts.digest(
+                    env.tokens["access_token"]
+                )
+            )
+        )
+        session.revoked = True
+    assert env.client.get("/v1/me", headers=headers(env.tokens)).status_code == 401
+
+
+def test_hk_runs_account_maintenance_and_trusts_only_host_proxy():
+    from pathlib import Path
+
+    root = Path(__file__).parents[1] / "ops/hk"
+    compose = (root / "compose.yaml").read_text()
+    caddy = (root / "Caddyfile").read_text()
+    assert "account-maintenance:" in compose
+    assert 'command: ["python", "-m", "app.account_maintenance"]' in compose
+    assert "--forwarded-allow-ips=127.0.0.1" in compose
+    assert "--no-proxy-headers" not in compose
+    assert "/v1/sync/*" in caddy

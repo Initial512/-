@@ -48,7 +48,9 @@ def test_periodic_purge_is_batched_and_cleans_auth_retention(authenv):  # noqa: 
         db.add(
             SecurityAudit(id=str(uuid4()), user_id=None, event="fixture", created_at=0)
         )
+    assert app.state.accounts.metrics() == {"deleting_overdue": 2}
     assert run_pending(app.state.accounts, limit=1) == 2
+    assert app.state.accounts.metrics() == {"deleting_overdue": 0}
     with Session(app.state.engine) as db:
         assert all(db.get(User, user_id).status == "deleted" for user_id in users)
         assert all(db.get(User, user_id).email is None for user_id in users)

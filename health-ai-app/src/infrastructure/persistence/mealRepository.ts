@@ -770,13 +770,8 @@ export async function countFailedRecognition(db: SqlDatabase): Promise<number> {
   // 只统计「当前仍没有可用营养、且最新有效任务失败」的餐食：
   // 旧任务作为审计保留，不能因为曾经失败一次就永久计入；纠正任务成功后应回到 0。
   const r = await db.getFirstAsync<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM ai_jobs j JOIN meals m ON m.id = j.meal_id
-      WHERE j.state = 'failed_final' AND m.deleted_at IS NULL AND NOT ${retiredReplaceJob('j')}
-        AND j.id = (
-          SELECT latest.id FROM ai_jobs latest
-          WHERE latest.meal_id = m.id AND latest.state != 'cancelled' AND NOT ${retiredReplaceJob('latest')}
-          ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1
-        )
+    `SELECT COUNT(*) AS n FROM meals m
+      WHERE m.deleted_at IS NULL AND m.status = 'failed_final'
         AND NOT EXISTS (
           SELECT 1 FROM food_items f
           WHERE f.meal_id = m.id AND f.meal_revision = m.revision AND f.status = 'active'
@@ -909,9 +904,8 @@ export async function listRecordDates(db: SqlDatabase, from: string, to: string)
   // Return one native row even for years of history; SQLite still deduplicates and sorts the dates.
   const row = await db.getFirstAsync<{ dates: string }>(
     `SELECT json_group_array(statistics_date) AS dates FROM (
-      SELECT DISTINCT statistics_date FROM meals
-        WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date BETWEEN ? AND ?
-        ORDER BY statistics_date
+      SELECT statistics_date FROM meal_days
+        WHERE statistics_date BETWEEN ? AND ? ORDER BY statistics_date
     )`, [from, to],
   );
   return JSON.parse(row?.dates ?? '[]') as string[];

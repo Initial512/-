@@ -9,6 +9,7 @@ from sqlalchemy import (
     Numeric,
     Boolean,
     Index,
+    text,
 )
 from decimal import Decimal
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -63,6 +64,12 @@ class AIRequest(Base):
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
+        Index(
+            "ix_users_deleting_overdue",
+            "delete_after",
+            sqlite_where=text("status = 'deleting'"),
+            postgresql_where=text("status = 'deleting'"),
+        ),
         CheckConstraint(
             "status IN ('pending_verification','active','disabled','deleting','deleted')"
         ),
@@ -180,6 +187,7 @@ class BudgetAccount(Base):
 class AIReservation(Base):
     __tablename__ = "ai_reservations"
     __table_args__ = (
+        Index("ix_ai_reservations_state_price", "state", "price_version"),
         CheckConstraint("state IN ('held','unknown','settled','released')"),
         CheckConstraint("amount > 0"),
     )

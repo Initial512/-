@@ -7,7 +7,7 @@ from argon2 import PasswordHasher, Type
 from argon2.exceptions import VerificationError, InvalidHashError
 from fastapi import APIRouter, Depends, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy import select, update, delete
+from sqlalchemy import func, select, update, delete
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from app.db import (
@@ -164,11 +164,14 @@ class Auth:
         if not credentials or credentials.scheme.lower() != "bearer":
             raise Fault(401, "auth")
         with Session(self.engine) as db:
-            session = db.scalar(
-                select(AuthSession).where(
+            row = db.execute(
+                select(AuthSession, User)
+                .join(User, User.id == AuthSession.user_id)
+                .where(
                     AuthSession.access_hash == self.digest(credentials.credentials)
                 )
-            )
+            ).first()
+            session, user = row if row else (None, None)
             if (
                 not session
                 or session.revoked
@@ -176,7 +179,6 @@ class Auth:
                 or session.access_expires <= self.now()
             ):
                 raise Fault(401, "auth")
-            user = db.get(User, session.user_id)
             if user.status != "active":
                 raise Fault(401, "auth")
             return user, session
@@ -474,6 +476,20 @@ class Auth:
                 db.commit()
 
         app.include_router(router)
+
+    def metrics(self):
+        with Session(self.engine) as db:
+            return {
+                "deleting_overdue": db.scalar(
+                    select(func.count())
+                    .select_from(User)
+                    .where(
+                        User.status == "deleting",
+                        User.delete_after.is_not(None),
+                        User.delete_after <= self.now(),
+                    )
+                )
+            }
 
     def purge(self, *, limit=100):
         """Finalize one bounded account batch plus bounded expired auth rows."""

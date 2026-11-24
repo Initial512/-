@@ -2,6 +2,7 @@ import { abortAllJobs } from './jobRunner.ts';
 import type { AppDeps } from './deps.ts';
 import { withMaintenance, setCleanupPending } from '../infrastructure/maintenanceLock.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
+import { clearPreparedImageCache } from '../infrastructure/photos/preparedImageCache.ts';
 
 export const KEY_SETTING_KEYS = ['deepseek_key_paused_reason'] as const;
 type Progress = { paths_json: string; completed: number };
@@ -98,6 +99,7 @@ async function scanAndClear(deps: ClearDeps, rollback?: { prior: Progress | null
   await finishFiles(deps, { paths_json: JSON.stringify(paths), completed: 0 });
 }
 export async function clearAllData(deps: ClearDeps, options: { syncMode?: ClearSyncMode } = {}): Promise<void> {
+  clearPreparedImageCache();
   const syncMode = options.syncMode ?? 'local';
   const pendingMarker = syncMode === 'cloud_reset' ? CLOUD_SCAN_PENDING : syncMode === 'generation_changed' ? GENERATION_SCAN_PENDING : SCAN_PENDING;
   const clearing = withMaintenance(async () => {

@@ -1,6 +1,7 @@
 import { AccountError, accountUser, tokenPair, type AccountTransport, type AccountUser, type TokenPair } from './api.ts';
 import { CURRENT_AGREEMENTS, hasCurrentAgreements, isAgreementReceipt } from './agreements.ts';
 import type { SecretStorage } from '../../infrastructure/secrets/apiKeyStore.ts';
+import { registerSecretForRedaction } from '../../infrastructure/logging/logger.ts';
 export const AUTH_STORAGE_KEY = 'qingshi_account_session_v1';
 type Saved = { user: AccountUser; phase: 'ready' | 'rotating' | 'offline' | 'reauth'; refresh?: string };
 export interface AccountState { user: AccountUser | null; phase: 'signed_out' | 'ready' | 'offline' | 'reauth' }
@@ -76,6 +77,8 @@ export class AccountSession {
     return user;
   }
   private async accept(pair: TokenPair, user: AccountUser, g: number) {
+    registerSecretForRedaction(pair.access_token);
+    registerSecretForRedaction(pair.refresh_token);
     await this.persist({ user, phase: 'ready', refresh: pair.refresh_token }, g);
     this.check(g);
     this.access = pair.access_token; this.expires = this.now() + pair.expires_in * 1000;

@@ -473,12 +473,48 @@ VALUES('weight_entry:'||OLD.id,'weight_entry',OLD.id,1,CAST(strftime('%s','now')
 ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=1,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
 `,
   },
+  {
+    version: 15,
+    sql: `
+CREATE TABLE meal_days (
+  statistics_date TEXT PRIMARY KEY NOT NULL,
+  live_meals INTEGER NOT NULL CHECK (live_meals >= 0)
+);
+INSERT INTO meal_days(statistics_date,live_meals)
+  SELECT statistics_date,COUNT(*) FROM meals
+  WHERE deleted_at IS NULL AND status!='cancelled' GROUP BY statistics_date;
+CREATE TRIGGER meal_days_insert AFTER INSERT ON meals
+WHEN NEW.deleted_at IS NULL AND NEW.status!='cancelled'
+BEGIN INSERT INTO meal_days(statistics_date,live_meals) VALUES(NEW.statistics_date,1)
+ON CONFLICT(statistics_date) DO UPDATE SET live_meals=live_meals+1; END;
+CREATE TRIGGER meal_days_delete AFTER DELETE ON meals
+WHEN OLD.deleted_at IS NULL AND OLD.status!='cancelled'
+BEGIN UPDATE meal_days SET live_meals=live_meals-1 WHERE statistics_date=OLD.statistics_date;
+DELETE FROM meal_days WHERE live_meals=0; END;
+CREATE TRIGGER meal_days_update AFTER UPDATE OF statistics_date,status,deleted_at ON meals
+BEGIN
+  UPDATE meal_days SET live_meals=live_meals-1
+  WHERE OLD.deleted_at IS NULL AND OLD.status!='cancelled' AND statistics_date=OLD.statistics_date;
+  DELETE FROM meal_days WHERE live_meals=0;
+  INSERT INTO meal_days(statistics_date,live_meals)
+  SELECT NEW.statistics_date,1 WHERE NEW.deleted_at IS NULL AND NEW.status!='cancelled'
+  ON CONFLICT(statistics_date) DO UPDATE SET live_meals=live_meals+1;
+END;
+CREATE TRIGGER meal_days_purge_deleted AFTER DELETE ON meals
+BEGIN DELETE FROM meal_days WHERE live_meals=0; END;
+CREATE INDEX idx_meals_failed_current ON meals(statistics_date)
+  WHERE deleted_at IS NULL AND status='failed_final';
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {
   await db.execAsync('PRAGMA journal_mode = WAL;');
   await db.execAsync('PRAGMA foreign_keys = ON;');
   await db.execAsync('PRAGMA secure_delete = ON;');
+  await db.execAsync('PRAGMA wal_autocheckpoint = 400;');
+  await db.execAsync('PRAGMA cache_size = -8000;');
+  await db.execAsync('PRAGMA busy_timeout = 4000;');
 }
 
 export async function migrate(db: SqlDatabase, now: number = Date.now()): Promise<number> {
