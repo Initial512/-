@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, TextInput, StyleSheet, View, Keyboard, KeyboardAvoidingView, Platform, Pressable, useWindowDimensions } from 'react-native';
 import { PageScaffold, PillButton, Panel, SettingsRow, useTextStyles, ConfirmDialog } from '../../ui/moonlight/Page.tsx';
+import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { colors } from '../../ui/qingshi/index.tsx';
 import { AgreementCheckbox } from '../../ui/qingshi/AgreementCheckbox.tsx';
 import { AccountError } from '../../application/accounts/api.ts';
@@ -66,7 +67,7 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
         style={[s.input, { height: inputHeight }]} />
       {secure ? <Pressable accessibilityRole="button" accessibilityLabel={`${show ? '隐藏' : '显示'}${label}`} disabled={busy} onPress={onToggleShow} hitSlop={8}
         style={({ pressed }) => [s.visibility, { opacity: pressed ? 0.55 : 1 }]}>
-        <Text style={s.visibilityText}>{show ? '隐藏' : '显示'}</Text>
+        <Icon name={show ? 'eye' : 'eyeOff'} color={colors.action} size={22} />
       </Pressable> : null}
     </View>
     {error ? <Text accessibilityRole="alert" style={s.fieldError}>{error}</Text> : null}
@@ -100,7 +101,7 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
     if (mode === 'delete') { setConfirm('delete'); return Promise.resolve(); }
     return run(async () => {
       if (mode === 'login') {
-        try { await actions.login(email.trim(), password, loginNeedsAgreement && agreed); }
+        try { await actions.login(email.trim(), password, agreed); }
         catch (error) {
           if (error instanceof AccountError && error.code === 'agreements_required') {
             setAgreementEmail(email.trim());
@@ -150,15 +151,18 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
       {mode === 'change' ? field({ label: '当前密码', value: current, onChange: setCurrent, error: errors.current, fieldKey: 'current', secure: true, show: showCurrent, onToggleShow: () => setShowCurrent(value => !value) }) : null}
       {field({ label: mode === 'delete' ? '输入当前密码确认' : mode === 'change' ? '新密码（至少12个字符）' : mode === 'register' ? '密码（至少12个字符）' : '密码', value: password,
         onChange: setPassword, error: errors.password, fieldKey: 'password', secure: true, show: showPassword, onToggleShow: () => setShowPassword(value => !value) })}
-      {mode === 'register' || loginNeedsAgreement ? agreementField : null}
+      {mode === 'register' || mode === 'login' ? agreementField : null}
       {mode === 'delete' ? <Text style={t.body}>注销会立即停用此账号并保留本机记录。如需清除本机记录，请先前往设置。</Text> : null}
       <PillButton variant="primary" label={mode === 'delete' ? '继续注销' : mode === 'login' ? '登录' : mode === 'register' ? '注册并登录' : '确认'} busy={busy} onPress={() => { void submit(); }} />
       {(mode === 'login' || mode === 'register') ? <PillButton variant="text" label={mode === 'login' ? '没有账号？创建账号' : '已有账号？去登录'} disabled={busy} onPress={() => go(mode === 'login' ? 'register' : 'login')} /> : null}
     </>}
     {notice}
   </>;
-  if (openDocument) return openDocument === 'terms' ? <TermsScreen onBack={back} /> : <PrivacyScreen managed={managed} onBack={back} />;
-  if (inline) return <View style={s.inline}>{content}<PillButton variant="text" label="返回" disabled={busy} onPress={back} /></View>;
+  if (openDocument) {
+    const onDocumentBack = inline ? undefined : back;
+    return openDocument === 'terms' ? <TermsScreen onBack={onDocumentBack} /> : <PrivacyScreen managed={managed} onBack={onDocumentBack} />;
+  }
+  if (inline) return <View style={s.inline}>{content}</View>;
   return <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <PageScaffold title={managed && mode === 'register' ? '注册轻食记' : titles[mode]} onBack={back}>{content}{confirmDialog}</PageScaffold>
   </KeyboardAvoidingView>;
@@ -173,7 +177,6 @@ const s = StyleSheet.create({
   inputError: { borderColor: colors.error },
   input: { flex: 1, padding: 0, includeFontPadding: true, color: colors.text, fontSize: 16 },
   visibility: { minWidth: 48, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  visibilityText: { color: colors.action, fontSize: 14, fontWeight: '600' },
   fieldError: { color: colors.error, fontSize: 13, lineHeight: 20 },
   agreement: { alignItems: 'flex-start' },
   notice: { color: colors.error, fontSize: 14, lineHeight: 22, textAlign: 'center' },

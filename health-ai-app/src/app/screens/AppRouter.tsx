@@ -96,7 +96,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
   let screen: ReactNode;
   switch (route.name) {
     case 'welcome':
-      screen = <WelcomeScreen onStart={() => push({ name: 'health', onboarding: true })} onPrivacy={() => push({ name: 'privacy' })} />; break;
+      screen = <WelcomeScreen onStart={() => push({ name: 'health', onboarding: true })} />; break;
     case 'health':
       screen = <HealthProfileScreen key={`health-${route.onboarding}`} planning={healthPlanning} onboarding={route.onboarding} initialStep={route.step}
         onReturnHome={() => dispatch({ type: 'reset', stack: [{ name: 'home' }] })}

@@ -94,7 +94,7 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onClearData, i
       {rows.includes('about') ? <SettingsGroup title="关于">{item('about', false, APP_VERSION)}</SettingsGroup> : null}
       {rows.includes('internal') ? <SettingsGroup title="开发">{item('internal', false, '内部测试版')}</SettingsGroup> : null}
       {onClearData ? <SettingsGroup title="本机数据">
-        <SettingsItem label="清除数据" detail={managed ? '仅清除此账号在本机的餐食、照片、档案、目标与设置' : '删除本机餐食、照片、档案、目标与设置'} icon="trash" danger busy={clearing} onPress={() => { setClearError(null); setConfirmClear(true); }} />
+        <SettingsItem label="清除本机数据" icon="trash" danger busy={clearing} onPress={() => { setClearError(null); setConfirmClear(true); }} />
       </SettingsGroup> : null}
     </SettingsLayout>
     <ConfirmDialog visible={confirmClear} title={managed ? '清除此账号的本机数据？' : '清除所有数据？'} destructive busy={clearing}

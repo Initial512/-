@@ -124,10 +124,12 @@ test('login loading prevents duplicate submissions', async () => {
   await fireEvent.changeText(screen.getByLabelText('邮箱'), 'person@example.com');
   await fireEvent.changeText(screen.getByLabelText('密码'), 'secret');
   const login = screen.getByRole('button', { name: '登录' });
-  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
+  await fireEvent.press(screen.getByRole('checkbox'));
   await fireEvent.press(login);
   await fireEvent.press(login);
   expect(a.login).toHaveBeenCalledTimes(1);
+  expect(a.login).toHaveBeenCalledWith('person@example.com', 'secret', true);
   await act(async () => finish());
 });
 
@@ -170,7 +172,9 @@ test('signed-out startup opens the branded welcome and keeps registration on tha
   expect(screen.queryByLabelText('邮箱')).toBeNull();
   expect(screen.queryByText(user.email)).toBeNull();
   expect(initialize).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button', { name: '注册' }));
+  expect(screen.queryByRole('button', { name: '注册' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '登录' }));
+  await fireEvent.press(screen.getByRole('button', { name: '没有账号？创建账号' }));
   expect(screen.getByLabelText('邮箱')).toBeTruthy();
   expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
   await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
@@ -198,19 +202,21 @@ test('existing server account logs in without registration and failed login stay
     return user;
   });
   await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
-  await fireEvent.press(screen.getByRole('button', { name: '查看隐私说明' }));
+  expect(screen.queryByRole('button', { name: '查看隐私说明' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '登录' }));
+  await fireEvent.press(screen.getByRole('button', { name: '隐私政策' }));
   expect(screen.getByRole('header', { name: '隐私政策' })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
-  await fireEvent.press(screen.getByRole('button', { name: '登录' }));
   expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: '返回' }));
+  expect(screen.queryByRole('button', { name: '返回' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
   expect(screen.queryByLabelText('邮箱')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '登录' }));
   await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
   const password = screen.getByLabelText('密码');
   expect(password.props.secureTextEntry).toBe(true);
   await fireEvent.changeText(password, 'Synthetic-UI-Password');
-  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
   const login = () => fireEvent.press(screen.getByRole('button', { name: '登录' }));
   await login();
   expect(screen.getByRole('alert').props.children).toBe('邮箱或密码错误');
@@ -244,7 +250,8 @@ test('a restored session bypasses the welcome page and logout returns to it', as
   await fireEvent.press(screen.getByRole('button', { name: '退出登录' }));
   await fireEvent.press(screen.getByRole('button', { name: '确认退出' }));
   expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: '注册' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '登录' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '注册' })).toBeNull();
   expect(screen.queryByText(user.email)).toBeNull();
 });
 
@@ -296,8 +303,9 @@ test('missing agreement receipt is handled in the login form after credential ve
   await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
   await fireEvent.changeText(screen.getByLabelText('密码'), 'Synthetic-UI-Password');
   const submit = () => fireEvent.press(screen.getByRole('button', { name: '登录' }));
+  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
   await submit();
-  expect(await screen.findByRole('checkbox')).toBeTruthy();
+  expect(await screen.findByText('请先阅读并同意用户协议和隐私政策')).toBeTruthy();
   expect(getOrCreate).not.toHaveBeenCalled();
   expect(screen.getByLabelText('密码').props.value).toBe('Synthetic-UI-Password');
   await submit();

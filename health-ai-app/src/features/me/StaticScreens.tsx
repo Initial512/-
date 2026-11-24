@@ -13,14 +13,14 @@ import { ANDROID_VERSION_CODE, APP_VERSION } from '../../config/appMetadata.ts';
 import type { MeRow } from '../../config/featureFlags.ts';
 import { privacySendLine } from '../meals/consentCopy.ts';
 import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
+import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
 
-type WelcomeProps = { onPrivacy: () => void } & (
+type WelcomeProps =
   | { onStart: () => void; auth?: never }
-  | { auth: { onLogin: () => void; onRegister: () => void; form?: ReactNode; notice?: string }; onStart?: never }
-);
+  | { auth: { onLogin: () => void; onBack: () => void; form?: ReactNode; notice?: string }; onStart?: never };
 
 /** 品牌启动页。账号模式在本页展开认证表单，独立模式从这里开始建档。 */
-export function WelcomeScreen({ onStart, onPrivacy, auth }: WelcomeProps) {
+export function WelcomeScreen({ onStart, auth }: WelcomeProps) {
   const inset = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
   const availableWidth = width - inset.left - inset.right - 48;
@@ -29,7 +29,10 @@ export function WelcomeScreen({ onStart, onPrivacy, auth }: WelcomeProps) {
     Math.max(auth?.form ? 96 : 128, (height - inset.top - inset.bottom) * artworkScale));
   return <KeyboardAvoidingView style={welcome.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <BackgroundWash />
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[welcome.content, auth && welcome.authContent, { paddingTop: inset.top + 24, paddingBottom: Math.max(inset.bottom, 16), paddingLeft: inset.left + 24, paddingRight: inset.right + 24 }]}>
+    {auth?.form ? <View style={[welcome.backBar, { paddingTop: inset.top + 12, paddingLeft: inset.left + 20 }]}>
+      <SurfaceIconButton icon="back" label="返回上一页" onPress={auth.onBack} />
+    </View> : null}
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[welcome.content, auth && welcome.authContent, { paddingTop: auth?.form ? 12 : inset.top + 24, paddingBottom: Math.max(inset.bottom, 16), paddingLeft: inset.left + 24, paddingRight: inset.right + 24 }]}>
       <View style={[welcome.hero, auth && welcome.authHero]}>
         <View style={welcome.copy}>
           <Text accessibilityRole="header" style={[welcome.title, auth && welcome.authTitle]}>轻食记</Text>
@@ -42,14 +45,9 @@ export function WelcomeScreen({ onStart, onPrivacy, auth }: WelcomeProps) {
         </View>
       </View>
       {auth ? <View style={[welcome.authActions, { width: Math.min(320, availableWidth) }]}>
-        {auth.form ?? <>
-          <PillButton variant="primary" label="登录" onPress={auth.onLogin} />
-          <PillButton label="注册" onPress={auth.onRegister} />
-          <PillButton variant="text" label="查看隐私说明" onPress={onPrivacy} />
-        </>}
+        {auth.form ?? <PillButton variant="primary" label="登录" onPress={auth.onLogin} />}
         {auth.notice ? <Text accessibilityRole="alert" style={welcome.notice}>{auth.notice}</Text> : null}
       </View> : <View style={welcome.actions}>
-        <PillButton variant="text" label="查看隐私说明" onPress={onPrivacy} />
         <OnboardingButton primary label="开始建档" onPress={onStart} />
       </View>}
     </ScrollView>
@@ -58,6 +56,7 @@ export function WelcomeScreen({ onStart, onPrivacy, auth }: WelcomeProps) {
 
 const welcome = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  backBar: { width: '100%', maxWidth: 460, alignSelf: 'center', alignItems: 'flex-start', paddingBottom: 8 },
   content: { flexGrow: 1, width: '100%', maxWidth: 460, alignSelf: 'center', gap: 20 },
   hero: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 24 },
   authContent: { justifyContent: 'center', gap: 12 },
@@ -76,7 +75,7 @@ const welcome = StyleSheet.create({
 
 type InfoSection = { title: string; lines: readonly string[] };
 function InformationScreen({ title, onBack, sections, footer, providerPolicy = false }: {
-  title: string; onBack: () => void; sections: readonly InfoSection[]; footer?: string; providerPolicy?: boolean;
+  title: string; onBack?: () => void; sections: readonly InfoSection[]; footer?: string; providerPolicy?: boolean;
 }) {
   const [linkFailed, setLinkFailed] = useState(false);
   const t = useTextStyles();
@@ -92,7 +91,7 @@ function InformationScreen({ title, onBack, sections, footer, providerPolicy = f
   </PageScaffold>;
 }
 
-export function TermsScreen({ onBack }: { onBack: () => void }) {
+export function TermsScreen({ onBack }: { onBack?: () => void }) {
   return <InformationScreen title="用户协议" onBack={onBack} footer={`版本 ${CURRENT_AGREEMENTS.terms_version} · 2026 年 11 月 23 日`} sections={[
     { title: '服务内容', lines: ['轻食记提供本机饮食记录、照片营养估算、健康档案与参考目标、食谱信息及账号认证功能。不同构建可用的功能以实际页面为准。'] },
     { title: '账号与安全', lines: ['注册时应提供可用邮箱并妥善保管密码。修改密码和注销账号会撤销相应服务器会话；本机饮食记录不会因这些操作自动删除。'] },
@@ -119,7 +118,7 @@ export function AboutScreen({ onBack }: { onBack: () => void }) {
   ]} />;
 }
 
-export function PrivacyScreen({ onBack, managed = false }: { onBack: () => void; managed?: boolean }) {
+export function PrivacyScreen({ onBack, managed = false }: { onBack?: () => void; managed?: boolean }) {
   const account = useAccountEntry();
   return <InformationScreen title="隐私政策" onBack={onBack} footer={`版本 ${CURRENT_AGREEMENTS.privacy_version} · 2026 年 11 月 23 日`} providerPolicy sections={[
     { title: '本机数据', lines: ['健康档案、目标、餐食记录和照片保存在设备本地，有账号时按账号隔离。应用没有云同步或云备份，卸载或清除应用数据会丢失记录。此前确认过身份的账号在网络或账号服务暂时不可用时可以查看该账号的本机记录。', account ? '账号登录使用邮箱和密码。服务端保存密码哈希，以及账号同意的协议版本和时间。本机通过系统安全存储保存账号会话信息。' : '独立模式无需轻食记账号。'] },
