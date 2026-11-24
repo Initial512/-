@@ -1,0 +1,49 @@
+# Append after backend/compose.yaml and backend/ops/hk/compose.yaml.
+# Requires Docker Compose with !reset support. Do not include the DeepSeek
+# override: this release preparation deliberately keeps real AI disabled.
+services:
+  api:
+    image: ${QINGSHI_IMAGE_REF:?set approved repository@sha256:manifest-digest}
+    build: !reset null
+    pull_policy: never
+    entrypoint: ["uvicorn"]
+    command:
+      - app.main:create_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --no-access-log
+      - --proxy-headers
+      - --forwarded-allow-ips=127.0.0.1
+    depends_on:
+      db:
+        condition: service_healthy
+  worker:
+    image: ${QINGSHI_IMAGE_REF:?set approved repository@sha256:manifest-digest}
+    build: !reset null
+    pull_policy: never
+    environment:
+      # Account deletion immediately removes AI payload/result content and
+      # final health sync cleanup is owned by the maintenance service. The
+      # AI Worker neither mounts nor needs the health encryption key.
+      HEALTH_CONTENT_KEY_FILE: ""
+    entrypoint: ["python"]
+    command: ["-m", "app.worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+  account-maintenance:
+    image: ${QINGSHI_IMAGE_REF:?set approved repository@sha256:manifest-digest}
+    build: !reset null
+    pull_policy: never
+    environment:
+      # Auth retention and health sync deletion do not decrypt AI payloads.
+      CONTENT_KEY_FILE: ""
+      HEALTH_CONTENT_KEY_FILE: ""
+    entrypoint: ["python"]
+    command: ["-m", "app.account_maintenance"]
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy

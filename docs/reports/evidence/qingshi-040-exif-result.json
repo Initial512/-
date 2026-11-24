@@ -1,0 +1,64 @@
+{
+  "bytes": 25393,
+  "size": [
+    1280,
+    960
+  ],
+  "format": "JPEG",
+  "exif_count": 0,
+  "exif": {},
+  "gps_ifd": {},
+  "app_markers": [
+    {
+      "marker": "0xe0",
+      "length": 16,
+      "payload_prefix": "4a4649460001010000010001"
+    },
+    {
+      "marker": "0xe2",
+      "length": 472,
+      "payload_prefix": "4943435f50524f46494c4500"
+    },
+    {
+      "marker": "0xdb",
+      "length": 67,
+      "payload_prefix": "000a07070807060a0808080b"
+    },
+    {
+      "marker": "0xdb",
+      "length": 67,
+      "payload_prefix": "010a0b0b0e0d0e1c10101c3b"
+    },
+    {
+      "marker": "0xc0",
+      "length": 17,
+      "payload_prefix": "0803c0050003012200021101"
+    },
+    {
+      "marker": "0xc4",
+      "length": 27,
+      "payload_prefix": "000101000301010100000000"
+    },
+    {
+      "marker": "0xc4",
+      "length": 78,
+      "payload_prefix": "100100010203010b08080404"
+    },
+    {
+      "marker": "0xc4",
+      "length": 26,
+      "payload_prefix": "010100030101010000000000"
+    },
+    {
+      "marker": "0xc4",
+      "length": 40,
+      "payload_prefix": "110100020102060301000301"
+    },
+    {
+      "marker": "0xda",
+      "length": 12,
+      "payload_prefix": "03010002110311003f00ad00"
+    }
+  ],
+  "sha256": "ba7a05d933f0e543e1a02eec744dddafdd31b9595a7dfeed5fd630616a75ee1a"
+}

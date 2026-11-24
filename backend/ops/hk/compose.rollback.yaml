@@ -1,0 +1,12 @@
+# Append after backend/ops/hk/compose.release.yaml. QINGSHI_ROLLBACK_IMAGE_REF
+# must identify the saved, already validated pre-release API image.
+# The 0011 application cannot safely be pointed at a 0012/0013 database.
+services:
+  api:
+    image: ${QINGSHI_ROLLBACK_IMAGE_REF:?set saved pre-release image reference}
+  worker:
+    image: ${QINGSHI_ROLLBACK_WORKER_IMAGE_REF:-${QINGSHI_ROLLBACK_IMAGE_REF:?set saved pre-release image reference}}
+    entrypoint: ["python"]
+    command: ["-m", "app.worker"]
+  account-maintenance:
+    profiles: ["disabled-account-maintenance-before-0012"]
