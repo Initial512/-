@@ -50,7 +50,7 @@ function seedV5(path: string) {
 async function openMigrated(root: string) {
   const path = join(root, 'health_data.sqlite');
   const db = await openNodeDb(path);
-  assert.equal(await migrate(db.db), 13);
+  assert.equal(await migrate(db.db), MIGRATIONS.length);
   return db;
 }
 

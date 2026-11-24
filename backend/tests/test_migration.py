@@ -14,7 +14,22 @@ def test_migration(tmp_path, monkeypatch):
     command.upgrade(cfg, "head")
     engine = create_engine(url)
     inspector = inspect(engine)
-    assert "ai_requests" in inspector.get_table_names()
+    tables = set(inspector.get_table_names())
+    assert "ai_requests" in tables
+    assert {
+        "health_records",
+        "health_record_versions",
+        "health_sync_heads",
+        "health_sync_changes",
+        "health_sync_batches",
+        "health_sync_batch_results",
+        "health_sync_operations",
+        "health_sync_conflicts",
+        "health_sync_consents",
+        "health_sync_snapshots",
+        "health_sync_snapshot_items",
+        "health_sync_resets",
+    } <= tables
     assert any(
         c["column_names"] == ["owner", "operation_id"]
         for c in inspector.get_unique_constraints("ai_requests")

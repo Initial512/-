@@ -1,0 +1,223 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+
+import { MIGRATIONS } from '../src/infrastructure/persistence/migrations.ts';
+import {
+  applyRemoteRecord, getSyncState, initializeSyncState, listWeightHistory, prepareInitialManifest,
+  saveWeightEntry, serializeDirtyOutbox, serializeEntity, verifyInitialManifest, withRemoteApplyGuard,
+  type SyncRecord,
+} from '../src/infrastructure/persistence/cloudSyncRepository.ts';
+import { createMealWithPhotoAndJob, cancelMeal, setMealType, updateMealDate, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
+import { saveHealthProfile } from '../src/infrastructure/persistence/healthRepository.ts';
+import { purgeDeletedMealRemnants } from '../src/infrastructure/persistence/retention.ts';
+import { makeTempDir, openNodeDb } from './helpers/nodeAdapters.ts';
+
+const identity = { ownerUserId: 'owner-a', datasetId: 'dataset-a', deviceId: 'device-a' };
+const mealInput = (over: Partial<NewMealInput> = {}): NewMealInput => ({
+  clientOpId: 'client-1', mealId: 'meal-1', photoId: 'photo-1', jobId: 'job-1',
+  relativePath: 'photos/private/meal.jpg', sha256: 'a'.repeat(64), byteSize: 1234, width: 100, height: 80,
+  captureSource: 'camera', capturedAtUtc: Date.UTC(2025, 11, 31, 20), tzOffsetMin: 480, statisticsDate: '2026-01-01',
+  promptVersion: 'test-prompt', now: 1000, ...over,
+});
+async function seedMeal(db: Awaited<ReturnType<typeof openNodeDb>>['db']) {
+  await createMealWithPhotoAndJob(db, mealInput());
+  await db.runAsync("UPDATE ai_jobs SET state='completed',result_json=? WHERE id='job-1'", [JSON.stringify({ food_items: [], unreliable_image: false })]);
+  await db.runAsync(`INSERT INTO food_items(id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,
+    source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index)
+    VALUES('food-1','meal-1',1,'测试米饭','active',100,90,110,2,1,20,'database','fixture','v1','',1000,'photo-1','job-1',0)`);
+  await db.runAsync(`INSERT INTO meal_food_corrections(id,meal_id,food_id,display_name,portion_note,created_at,estimate_json,linked_revision)
+    VALUES('correction-1','meal-1',NULL,'手动蔬菜','100克',1001,NULL,1)`);
+}
+
+test('v1..v13 均追加升级且重复迁移不复制触发器或数据', async () => {
+  const tmp = makeTempDir('sync-migrations-');
+  try {
+    for (let oldVersion = 1; oldVersion <= 13; oldVersion++) {
+      const path = join(tmp.dir, `v${oldVersion}.sqlite`);
+      const raw = new DatabaseSync(path);
+      raw.exec('PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at INTEGER NOT NULL)');
+      for (const migration of MIGRATIONS.filter(item => item.version <= oldVersion)) {
+        raw.exec('BEGIN IMMEDIATE'); raw.exec(migration.sql);
+        raw.prepare('INSERT INTO schema_migrations VALUES(?,?)').run(migration.version, 1); raw.exec('COMMIT');
+      }
+      raw.close();
+      const opened = await openNodeDb(path);
+      assert.equal((await opened.db.getFirstAsync<{ v: number }>('SELECT MAX(version) v FROM schema_migrations'))?.v, MIGRATIONS.length);
+      assert.equal(await opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
+      assert.equal(await migrateAgain(opened.db), MIGRATIONS.length);
+      opened.close();
+    }
+  } finally { tmp.cleanup(); }
+});
+async function migrateAgain(db: Parameters<typeof serializeDirtyOutbox>[0]) {
+  const { migrate } = await import('../src/infrastructure/persistence/migrations.ts');
+  return migrate(db);
+}
+
+test('v13 档案只迁移一条 legacy 体重快照，重复迁移不复制', async () => {
+  const tmp = makeTempDir('sync-legacy-weight-');
+  try {
+    const path = join(tmp.dir, 'legacy.sqlite');
+    const raw = new DatabaseSync(path);
+    raw.exec('PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at INTEGER NOT NULL)');
+    for (const migration of MIGRATIONS.filter(item => item.version <= 13)) {
+      raw.exec('BEGIN IMMEDIATE'); raw.exec(migration.sql);
+      raw.prepare('INSERT INTO schema_migrations VALUES(?,?)').run(migration.version, 1); raw.exec('COMMIT');
+    }
+    raw.prepare("INSERT INTO health_profiles(id,revision,input_json,eligibility_status,updated_at) VALUES('local',3,?,'eligible',1234)")
+      .run(JSON.stringify({ weightKg: 64.5 }));
+    raw.close();
+    const opened = await openNodeDb(path);
+    assert.deepEqual({ ...await opened.db.getFirstAsync<Record<string, unknown>>('SELECT * FROM weight_entries') }, {
+      id: 'legacy_profile_snapshot', measured_at: 1234, weight_kg: 64.5, source: 'profile', created_at: 1234, updated_at: 1234, deleted_at: null,
+    });
+    await migrateAgain(opened.db);
+    assert.equal((await opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM weight_entries'))?.n, 1);
+    await initializeSyncState(opened.db, identity, 2000);
+    await prepareInitialManifest(opened.db, 2001);
+    const operations = await opened.db.getAllAsync<{ operation_id: string }>('SELECT operation_id FROM sync_outbox');
+    assert.equal(operations.length, 2);
+    for (const row of operations) assert.match(row.operation_id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    opened.close();
+  } finally { tmp.cleanup(); }
+});
+
+test('档案其他字段变化但体重不变时不新增体重记录', async () => {
+  const tmp = makeTempDir('sync-stable-weight-');
+  try {
+    const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
+    await initializeSyncState(opened.db, identity, 1);
+    const input = { age: 30, heightCm: 170, weightKg: 70, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general' } as const;
+    await saveHealthProfile(opened.db, input, null, 100);
+    await saveHealthProfile(opened.db, { ...input, age: 31 }, 1, 101);
+    const history = await listWeightHistory(opened.db);
+    assert.equal(history.length, 1);
+    assert.equal(history[0]?.id, 'profile-1');
+    opened.close();
+  } finally { tmp.cleanup(); }
+});
+
+test('v13 旧 CRUD 与所有聚合子写自动登记同一事务 dirty；离线重启后清单与序列化一致', async () => {
+  const tmp = makeTempDir('sync-outbox-');
+  const path = join(tmp.dir, 'data.sqlite');
+  try {
+    const first = await openNodeDb(path);
+    await initializeSyncState(first.db, identity, 1);
+    await seedMeal(first.db);
+    await setMealType(first.db, 'meal-1', '晚餐', 1002);
+    await updateMealDate(first.db, 'meal-1', { selectedDate: '2026-01-02', today: '2026-01-03', minDate: '2025-01-01', now: Date.UTC(2026, 0, 3) });
+    await saveHealthProfile(first.db, { age: 30, heightCm: 170, weightKg: 70, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general' }, null, 1004);
+    await saveWeightEntry(first.db, { id: 'weight-manual', measuredAt: 1005, weightKg: 69.5, now: 1005 });
+    assert.equal((await first.db.getFirstAsync<{ n: number }>("SELECT COUNT(*) n FROM sync_outbox WHERE entity_type='meal'"))?.n, 1);
+    assert.ok(await first.db.getFirstAsync("SELECT 1 FROM sync_outbox WHERE entity_type='profile' AND payload_json IS NULL"));
+    await prepareInitialManifest(first.db, 1006);
+    assert.equal(await verifyInitialManifest(first.db), true);
+    const before = await first.db.getAllAsync<{ payload_json: string }>('SELECT payload_json FROM sync_outbox ORDER BY entity_type,entity_id');
+    const wire = before.map(row => row.payload_json).join('\n');
+    assert.ok(!wire.includes('relative_path'));
+    assert.ok(!wire.includes('photos/private'));
+    assert.ok(!wire.includes('base64'));
+    assert.ok(!wire.includes('unreliable_image'), '原始 AI 响应不得进入健康同步');
+    for (const row of await first.db.getAllAsync<{ operation_id: string }>('SELECT operation_id FROM sync_outbox')) {
+      assert.match(row.operation_id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    }
+    const profilePayload = before.map(row => JSON.parse(row.payload_json) as { profile?: unknown; details?: { profileRevision?: number } }).find(payload => payload.profile);
+    assert.equal(profilePayload?.details?.profileRevision, 1);
+    assert.equal((await listWeightHistory(first.db)).length, 2);
+    first.close();
+
+    const reopened = await openNodeDb(path);
+    assert.equal(await verifyInitialManifest(reopened.db), true);
+    const after = await reopened.db.getAllAsync('SELECT payload_json FROM sync_outbox ORDER BY entity_type,entity_id');
+    assert.deepEqual(after, before);
+    reopened.close();
+  } finally { tmp.cleanup(); }
+});
+
+test('保留清理不会删除尚未序列化的 dirty 子行；删除墓碑序列化不携带子项', async () => {
+  const tmp = makeTempDir('sync-retention-');
+  try {
+    const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
+    await initializeSyncState(opened.db, identity, 1);
+    await seedMeal(opened.db);
+    await cancelMeal(opened.db, 'meal-1', 2000);
+    await opened.db.runAsync("UPDATE meals SET deleted_at=1 WHERE id='meal-1'");
+    const purged = await purgeDeletedMealRemnants(opened.db, 100000, { intervalMs: 0, retentionMs: 0 });
+    assert.equal(purged.purged, 0);
+    assert.equal((await opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM food_items'))?.n, 1);
+    await serializeDirtyOutbox(opened.db, 100001);
+    const outbox = await opened.db.getFirstAsync<{ payload_json: string; deleted: number }>("SELECT payload_json,deleted FROM sync_outbox WHERE entity_type='meal'");
+    assert.equal(outbox?.deleted, 1);
+    assert.deepEqual(JSON.parse(outbox!.payload_json), { schema_version: 1 });
+    await purgeDeletedMealRemnants(opened.db, 100002, { intervalMs: 0, retentionMs: 0 });
+    assert.equal((await opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM food_items'))?.n, 0);
+    opened.close();
+  } finally { tmp.cleanup(); }
+});
+
+test('远端精确版本恢复保留营养/纠正/来源，placeholder 不产生 AI 队列或费用且不回声', async () => {
+  const tmp = makeTempDir('sync-restore-');
+  try {
+    const source = await openNodeDb(join(tmp.dir, 'source.sqlite'));
+    await initializeSyncState(source.db, identity, 1);
+    await seedMeal(source.db);
+    const serialized = await source.db.transaction(async () => undefined).then(() => source.db.getFirstAsync('SELECT 1 FROM meals'));
+    assert.ok(serialized);
+    let record!: SyncRecord;
+    await source.db.transaction(async tx => {
+      const value = await serializeEntity(tx, 'meal', 'meal-1');
+      record = { entity_type: 'meal', entity_id: 'meal-1', revision: 1, deleted: value.deleted, payload: value.payload };
+    });
+    const target = await openNodeDb(join(tmp.dir, 'target.sqlite'));
+    await initializeSyncState(target.db, { ...identity, datasetId: 'dataset-b', deviceId: 'device-b' }, 1);
+    await target.db.transaction(async tx => {
+      await withRemoteApplyGuard(tx, async () => { assert.equal(await applyRemoteRecord(tx, record, 2000), true); });
+    });
+    assert.equal((await target.db.getFirstAsync<{ status: string }>('SELECT status FROM meal_photos'))?.status, 'missing');
+    assert.equal((await target.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM food_items'))?.n, 1);
+    assert.equal((await target.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM meal_food_corrections'))?.n, 1);
+    assert.deepEqual({ ...await target.db.getFirstAsync<Record<string, unknown>>('SELECT model,prompt_version,state,attempts FROM ai_jobs') },
+      { model: 'cloud_sync', prompt_version: 'cloud_sync', state: 'completed', attempts: 0 });
+    assert.equal(await target.db.getFirstAsync('SELECT 1 FROM job_cost_consents'), null);
+    assert.equal(await target.db.getFirstAsync('SELECT 1 FROM job_request_attempts'), null);
+    assert.equal(await target.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
+    const count = (await target.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM food_items'))?.n;
+    await target.db.transaction(async tx => {
+      await withRemoteApplyGuard(tx, async () => { assert.equal(await applyRemoteRecord(tx, record, 2001), false); });
+    });
+    assert.equal((await target.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM food_items'))?.n, count);
+    await target.db.runAsync("UPDATE meal_photos SET status='local_saved',relative_path='photos/local/original.jpg' WHERE id='photo-1'");
+    await target.db.runAsync("DELETE FROM sync_outbox");
+    const remote = JSON.parse(JSON.stringify(record.payload)) as { photos: { status: string }[] };
+    remote.photos[0]!.status = 'missing';
+    await target.db.transaction(async tx => {
+      await withRemoteApplyGuard(tx, async () => {
+        await applyRemoteRecord(tx, { ...record, revision: 2, payload: remote as unknown as Record<string, unknown> }, 2002, true);
+      });
+    });
+    assert.deepEqual({ ...await target.db.getFirstAsync<Record<string, unknown>>('SELECT status,relative_path FROM meal_photos') },
+      { status: 'local_saved', relative_path: 'photos/local/original.jpg' });
+    source.close(); target.close();
+  } finally { tmp.cleanup(); }
+});
+
+test('空设备删除墓碑不伪造餐食或子行，状态绑定拒绝跨 owner/dataset', async () => {
+  const tmp = makeTempDir('sync-tombstone-');
+  try {
+    const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
+    await initializeSyncState(opened.db, identity, 1);
+    await assert.rejects(initializeSyncState(opened.db, { ...identity, ownerUserId: 'owner-b' }, 2), /身份与数据集不一致/);
+    await opened.db.transaction(async tx => {
+      await withRemoteApplyGuard(tx, async () => {
+        await applyRemoteRecord(tx, { entity_type: 'meal', entity_id: 'old-deleted', revision: 1, deleted: true, payload: null }, 1);
+      });
+    });
+    assert.equal(await opened.db.getFirstAsync('SELECT 1 FROM meals'), null);
+    assert.equal(await opened.db.getFirstAsync('SELECT 1 FROM meal_photos'), null);
+    assert.equal(await opened.db.getFirstAsync('SELECT 1 FROM ai_jobs'), null);
+    assert.equal((await getSyncState(opened.db))?.owner_user_id, 'owner-a');
+    opened.close();
+  } finally { tmp.cleanup(); }
+});

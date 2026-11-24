@@ -1,5 +1,6 @@
 from sqlalchemy import (
     JSON,
+    BigInteger,
     String,
     UniqueConstraint,
     CheckConstraint,
@@ -353,6 +354,155 @@ class AISendConsumption(Base):
     )
     limit_id: Mapped[str] = mapped_column(ForeignKey("ai_send_limits.id"), index=True)
     kind: Mapped[str] = mapped_column(String(30))
+    created_at: Mapped[int] = mapped_column(Integer)
+
+
+SYNC_ENTITY_TYPES = ("profile", "nutrition_plan", "meal", "weight_entry")
+
+
+class HealthSyncConsent(Base):
+    __tablename__ = "health_sync_consents"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    privacy_version: Mapped[str] = mapped_column(String(40), primary_key=True)
+    accepted_at: Mapped[int] = mapped_column(Integer)
+
+
+class HealthSyncHead(Base):
+    __tablename__ = "health_sync_heads"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    generation: Mapped[int] = mapped_column(Integer, default=1)
+    cursor: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class HealthRecord(Base):
+    __tablename__ = "health_records"
+    __table_args__ = (
+        CheckConstraint("entity_type IN ('profile','nutrition_plan','meal','weight_entry')"),
+        CheckConstraint("revision >= 1"),
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    entity_type: Mapped[str] = mapped_column(String(20), primary_key=True)
+    entity_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    deleted: Mapped[bool] = mapped_column(Boolean)
+    schema_version: Mapped[int] = mapped_column(Integer)
+    generation: Mapped[int] = mapped_column(Integer)
+    payload: Mapped[dict] = mapped_column(JSON)
+    confirmed_order: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    updated_at: Mapped[int] = mapped_column(Integer)
+
+
+class HealthRecordVersion(Base):
+    __tablename__ = "health_record_versions"
+    __table_args__ = (
+        CheckConstraint("entity_type IN ('profile','nutrition_plan','meal','weight_entry')"),
+        CheckConstraint("revision >= 1"),
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    entity_type: Mapped[str] = mapped_column(String(20), primary_key=True)
+    entity_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    deleted: Mapped[bool] = mapped_column(Boolean)
+    schema_version: Mapped[int] = mapped_column(Integer)
+    generation: Mapped[int] = mapped_column(Integer)
+    payload: Mapped[dict] = mapped_column(JSON)
+    operation_id: Mapped[str] = mapped_column(String(36))
+    confirmed_order: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    created_at: Mapped[int] = mapped_column(Integer)
+
+
+class HealthSyncChange(Base):
+    __tablename__ = "health_sync_changes"
+    __table_args__ = (CheckConstraint("cursor > 0"),)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    cursor: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    generation: Mapped[int] = mapped_column(Integer)
+    entity_type: Mapped[str] = mapped_column(String(20))
+    entity_id: Mapped[str] = mapped_column(String(128))
+    revision: Mapped[int] = mapped_column(Integer)
+
+
+class HealthSyncBatch(Base):
+    __tablename__ = "health_sync_batches"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    batch_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    generation: Mapped[int] = mapped_column(Integer)
+    request_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[int] = mapped_column(Integer)
+
+
+class HealthSyncOperation(Base):
+    __tablename__ = "health_sync_operations"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    operation_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    request_hash: Mapped[str] = mapped_column(String(64))
+    entity_type: Mapped[str] = mapped_column(String(20))
+    entity_id: Mapped[str] = mapped_column(String(128))
+    result_status: Mapped[str] = mapped_column(String(12))
+    result_revision: Mapped[int] = mapped_column(Integer)
+    generation: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[int] = mapped_column(Integer)
+
+
+class HealthSyncBatchResult(Base):
+    __tablename__ = "health_sync_batch_results"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    batch_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    operation_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(12))
+    entity_type: Mapped[str] = mapped_column(String(20))
+    entity_id: Mapped[str] = mapped_column(String(128))
+    revision: Mapped[int] = mapped_column(Integer)
+
+
+class HealthSyncConflict(Base):
+    __tablename__ = "health_sync_conflicts"
+    __table_args__ = (UniqueConstraint("user_id", "operation_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    operation_id: Mapped[str] = mapped_column(String(36))
+    entity_type: Mapped[str] = mapped_column(String(20))
+    entity_id: Mapped[str] = mapped_column(String(128))
+    base_revision: Mapped[int] = mapped_column(Integer)
+    current_revision: Mapped[int] = mapped_column(Integer)
+    incoming_revision: Mapped[int] = mapped_column(Integer)
+    incoming_deleted: Mapped[bool] = mapped_column(Boolean)
+    incoming_payload: Mapped[dict] = mapped_column(JSON)
+    schema_version: Mapped[int] = mapped_column(Integer)
+    generation: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[int] = mapped_column(Integer)
+
+
+class HealthSyncSnapshot(Base):
+    __tablename__ = "health_sync_snapshots"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    generation: Mapped[int] = mapped_column(Integer)
+    cursor: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[int] = mapped_column(Integer)
+
+
+class HealthSyncSnapshotItem(Base):
+    __tablename__ = "health_sync_snapshot_items"
+    snapshot_id: Mapped[str] = mapped_column(
+        ForeignKey("health_sync_snapshots.id"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    entity_type: Mapped[str] = mapped_column(String(20))
+    entity_id: Mapped[str] = mapped_column(String(128))
+    revision: Mapped[int] = mapped_column(Integer)
+
+
+class HealthSyncReset(Base):
+    __tablename__ = "health_sync_resets"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    operation_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    generation: Mapped[int] = mapped_column(Integer)
+    request_hash: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[int] = mapped_column(Integer)
 
 

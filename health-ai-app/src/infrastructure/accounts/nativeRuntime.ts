@@ -7,8 +7,11 @@ import { DatasetLease, DatasetRegistry, type Dataset } from '../../application/a
 import { expoSecureStorage } from '../secrets/expoSecureStorage.ts';
 import { createApiKeyStore, type SecretStorage } from '../secrets/apiKeyStore.ts';
 import { createExpoFileOps } from '../photos/expoFileOps.ts';
-import { createSerializedDatabase, type SqlExecutor } from '../persistence/sqlDatabase.ts';
+import { createSerializedDatabase, type SqlDatabase, type SqlExecutor } from '../persistence/sqlDatabase.ts';
 import { migrate } from '../persistence/migrations.ts';
+import { initializeSyncState } from '../persistence/cloudSyncRepository.ts';
+import { CloudSyncController, instrumentCloudSyncWrites } from '../../application/cloudSync.ts';
+import { clearAllData, type ClearSyncMode } from '../../application/clearData.ts';
 import { accountApiUrl, isWebAccountPreview } from '../../config/accountFlags.ts';
 
 function wrap(raw: SQLite.SQLiteDatabase): SqlExecutor {
@@ -57,18 +60,29 @@ export function initializeAccountRegistry(): Promise<DatasetRegistry> {
     return registry;
   })().catch(error => { state.registry = undefined; throw error; });
 }
-function scopedDeps(dataset: Dataset, raw: SQLite.SQLiteDatabase, lease: DatasetLease) {
+function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDatabase) {
   const storage: SecretStorage = {
     getItemAsync: key => expoSecureStorage.getItemAsync(`dataset.${dataset.dataset_id}.${key}`),
     setItemAsync: (key, value) => expoSecureStorage.setItemAsync(`dataset.${dataset.dataset_id}.${key}`, value),
     deleteItemAsync: key => expoSecureStorage.deleteItemAsync(`dataset.${dataset.dataset_id}.${key}`),
   };
-  return { ownerUserId: dataset.owner_user_id, canCreateHealthProfile: () => accountSession.state.user?.id === dataset.owner_user_id, db: guarded(createSerializedDatabase(wrap(raw)), lease), files: guarded(createExpoFileOps(dataset.root), lease, ['toUri']), keys: guarded(createApiKeyStore(storage, () => Crypto.randomUUID()), lease) };
+  const db = guarded(serialized, lease);
+  const files = guarded(createExpoFileOps(dataset.root), lease, ['toUri']);
+  const sync = accountApiUrl() ? new CloudSyncController({
+    db, ownerUserId: dataset.owner_user_id, datasetId: dataset.dataset_id, newId: () => Crypto.randomUUID(),
+    ownerCurrent: () => accountSession.state.user?.id === dataset.owner_user_id && state.active?.dataset.dataset_id === dataset.dataset_id,
+    authorized: (path, body, method) => accountSession.authorized(path, body, method),
+    cleanup: (mode: ClearSyncMode) => clearAllData({ db, files, now: Date.now }, { syncMode: mode }),
+  }) : undefined;
+  return { ownerUserId: dataset.owner_user_id, canCreateHealthProfile: () => accountSession.state.user?.id === dataset.owner_user_id,
+    db: sync ? instrumentCloudSyncWrites(db, () => sync.notifyLocalChange()) : db, files,
+    keys: guarded(createApiKeyStore(storage, () => Crypto.randomUUID()), lease), sync };
 }
 export async function closeAccountDataset() {
   const old = state.active;
   state.active = null;
   if (old) {
+    await old.deps.sync?.close();
     await old.lease.close();
     // Web 预览保留内存连接，退出或切换账号后再次登录仍能看到该账号的本机记录。
     if (!webPreview) await old.raw.closeAsync();
@@ -79,14 +93,20 @@ export async function activateAccountDataset(dataset: Dataset) {
   const cached = webPreview ? previewDatabases.get(dataset.dataset_id) : undefined;
   const raw = cached ?? await SQLite.openDatabaseAsync(webPreview ? ':memory:' : dataset.db_name, { useNewConnection: true });
   if (webPreview && !cached) previewDatabases.set(dataset.dataset_id, raw);
-  try { await migrate(createSerializedDatabase(wrap(raw))); }
+  const serialized = createSerializedDatabase(wrap(raw));
+  try {
+    await migrate(serialized);
+    if (accountApiUrl()) await initializeSyncState(serialized, {
+      ownerUserId: dataset.owner_user_id, datasetId: dataset.dataset_id, deviceId: Crypto.randomUUID(),
+    }, Date.now());
+  }
   catch (error) {
     if (webPreview) previewDatabases.delete(dataset.dataset_id);
     await raw.closeAsync();
     throw error;
   }
   const lease = new DatasetLease();
-  state.active = { dataset, raw, lease, deps: scopedDeps(dataset, raw, lease) };
+  state.active = { dataset, raw, lease, deps: scopedDeps(dataset, lease, serialized) };
 }
 export function currentAccountDatasetDeps() {
   if (!state.active) throw new Error('账号数据集尚未打开');

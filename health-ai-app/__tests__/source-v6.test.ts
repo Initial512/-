@@ -18,7 +18,7 @@ test('v5→v6 ALTER preserves legacy rows as NULL, foreign keys stay enabled; re
     raw.exec(mealSql); raw.exec(legacyFood); raw.close();
     const db = await openNodeDb(path);
     try {
-      assert.equal(await migrate(db.db), 13);
+      assert.equal(await migrate(db.db), MIGRATIONS.length);
       assert.deepEqual({ ...await db.db.getFirstAsync<Record<string, unknown>>('SELECT source_photo_id,source_job_id,candidate_index FROM food_items') }, { source_photo_id: null, source_job_id: null, candidate_index: null });
       assert.deepEqual({ ...await db.db.getFirstAsync<{ kcal_est: number; intake_ratio: number }>('SELECT kcal_est,intake_ratio FROM food_items') }, { kcal_est: 100, intake_ratio: 1 });
       await assert.rejects(loadFoodAttribution(db.db, 'old', 1), /来源数据缺失/);
@@ -26,9 +26,9 @@ test('v5→v6 ALTER preserves legacy rows as NULL, foreign keys stay enabled; re
       assert.equal((await db.db.getFirstAsync<{ foreign_keys: number }>('PRAGMA foreign_keys'))!.foreign_keys, 1);
     } finally { db.close(); }
     const reopened = await openNodeDb(path);
-    assert.equal(await migrate(reopened.db), 13); reopened.close();
+    assert.equal(await migrate(reopened.db), MIGRATIONS.length); reopened.close();
     const fresh = await openNodeDb(join(tmp.dir, 'fresh.sqlite'));
-    assert.equal(await migrate(fresh.db), 13); fresh.close();
+    assert.equal(await migrate(fresh.db), MIGRATIONS.length); fresh.close();
   } finally { tmp.cleanup(); }
 });
 test('source INSERT/UPDATE triggers reject incomplete, cross-meal and wrong-photo bindings; source FKs RESTRICT hard deletion', async () => {

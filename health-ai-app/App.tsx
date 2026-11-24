@@ -37,6 +37,8 @@ import { RootTabs } from './src/app/overlays/RootTabs.tsx';
 import { HomeCalendar } from './src/app/overlays/HomeCalendar.tsx';
 import { AlbumBackfill } from './src/app/overlays/AlbumBackfill.tsx';
 import { CameraOverlay } from './src/app/overlays/CameraOverlay.tsx';
+import { ConfirmDialog } from './src/ui/moonlight/Page.tsx';
+import type { CloudSyncStatus } from './src/application/cloudSync.ts';
 
 const AccountBoundary = lazy(() => import('./src/app/accounts/AccountBoundary.tsx').then(module => ({ default: module.AccountBoundary })));
 
@@ -68,6 +70,14 @@ function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void
   const { homeRecordDates, dateFloorSources, keyState } = data;
   const { select: selectSnapshotDate } = home;
   const { deps, ready, initError, retryInit } = useAppBoot({ dispatch, refresh, accountScoped: !!accountNavigation });
+  const [syncPhase, setSyncPhase] = useState<CloudSyncStatus['phase'] | null>(null);
+  const [syncConsentDismissed, setSyncConsentDismissed] = useState(false);
+  const [syncConsentBusy, setSyncConsentBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    if (deps?.sync) void deps.sync.getStatus().then(status => { if (active) setSyncPhase(status.phase); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [deps]);
 
   const selectHomeDate = useCallback((date: string) => {
     if (deps) selectSnapshotDate(deps, date);
@@ -122,6 +132,16 @@ function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void
   });
   const { clearResult } = photo.actions;
   const openMeal = useCallback((id: string) => { clearResult(); push({ name: 'meal', mealId: id }); }, [clearResult, push]);
+  const acceptSyncConsent = async () => {
+    if (!deps?.sync || syncConsentBusy) return;
+    setSyncConsentBusy(true);
+    try {
+      await deps.sync.grantConsent();
+      await deps.sync.runNow();
+      setSyncPhase((await deps.sync.getStatus()).phase);
+    } catch { /* 本机记录不受影响；下次可从设置重新发起。 */ }
+    finally { setSyncConsentBusy(false); }
+  };
   if (initError || !deps || !ready) return <StartupFallback initError={initError} onRetry={retryInit} />;
   const screen = <AppRouter deps={deps} today={today} recordsDate={recordsDate}
     nav={navigation} session={session} records={recordsData} detail={detail} queue={queue} photo={photo} recipes={recipes}
@@ -135,5 +155,8 @@ function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void
     <HomeCalendar home={home} today={today} homeRecordDates={homeRecordDates} selectHomeDate={selectHomeDate} />
     <AlbumBackfill photo={photo} today={today} recordDates={recordsData.dates} minSelectableDate={minSelectableDate} />
     <CameraOverlay photo={photo} keyState={keyState} managed={isWebAccountPreview() || !!deps.visionGateway} />
+    <ConfirmDialog visible={syncPhase === 'consent_required' && !syncConsentDismissed} title="允许健康记录云同步？" busy={syncConsentBusy}
+      cancelLabel="暂不同步" confirmLabel="同意并同步" onCancel={() => { if (!syncConsentBusy) setSyncConsentDismissed(true); }} onConfirm={() => { void acceptSyncConsent(); }}
+      paragraphs={['授权后，健康档案、餐食与营养历史、营养目标/计划和体重历史会在你的账号设备间同步。照片文件绝不上传，仅同步恢复记录所需的照片元数据。', '同步失败不会删除或阻塞本机记录；你可在设置中分别选择清除本机数据、删除全部云端及设备数据。']} />
   </BackProvider>;
 }

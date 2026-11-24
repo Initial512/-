@@ -21,6 +21,7 @@ from app.provider import BUNDLE, MockProvider
 from app.schemas import Recognition, Recipe, Status, Error
 from app.queue import Queue
 from app.recipes import recipe_routes
+from app.health_sync import HealthSync
 
 logger = logging.getLogger("qingshi.audit")
 
@@ -77,7 +78,12 @@ class RequestLimits:
             if disconnected:
                 return
             if message["type"] == "http.response.start":
-                MutableHeaders(scope=message)["X-Request-ID"] = trace
+                headers = MutableHeaders(scope=message)
+                headers["X-Request-ID"] = trace
+                if scope["path"].startswith(
+                    ("/health/", "/v1/auth/", "/v1/me", "/v1/ai/", "/v1/sync/")
+                ):
+                    headers["Cache-Control"] = "no-store"
                 logger.info(
                     json.dumps(
                         {
@@ -172,6 +178,8 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     app.state.queue = gateway
     accounts.install(app)
     app.state.accounts = accounts
+    app.state.health_sync = HealthSync(engine, cfg, clock)
+    app.state.health_sync.install(app, accounts.principal)
 
     def auth(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
         if cfg.auth_mode == "account":
@@ -187,7 +195,14 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     async def fault(request, exc):
         response = error(request, exc.status, exc.code)
         if exc.status == 429:
-            response.headers["Retry-After"] = "900"
+            retry_after = (
+                3600
+                if exc.code == "budget_exhausted"
+                else 900
+                if request.url.path.startswith(("/v1/auth/", "/v1/me"))
+                else 60
+            )
+            response.headers["Retry-After"] = str(retry_after)
         return response
 
     @app.exception_handler(RequestValidationError)
@@ -205,7 +220,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
 
     @app.get("/health/live")
     def live():
-        return {"status": "ok", "provider": cfg.provider}
+        return {"status": "ok"}
 
     @app.get("/health/ready")
     def ready():
@@ -213,7 +228,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
             conn.execute(text("SELECT id FROM ai_requests LIMIT 0"))
             conn.execute(text("SELECT id FROM users LIMIT 0"))
             conn.execute(text("SELECT request_id FROM ai_attempts LIMIT 0"))
-        return {"status": "ready", "provider": cfg.provider}
+        return {"status": "ok"}
 
     def view(row):
         return {

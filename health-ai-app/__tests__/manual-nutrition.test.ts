@@ -54,7 +54,7 @@ test('v12 的旧更正按自身依据补算，份量和合计持久化，SQLite 
     const date = '2026-11-18';
     const load = (db: typeof open.db) => loadDashboard(db, 0, 480, date);
     try {
-      assert.equal(await migrate(open.db), 13);
+      assert.equal(await migrate(open.db), MIGRATIONS.length);
       assert.equal((await load(open.db)).total?.kcal, 245);
       await setFoodIntake(open.db, 'm', 'rice', 0.5, 1);
       await saveFoodCorrection(open.db, 'm', 'apple', { foodId: null, name: '苹果 1 个', portion: '' }, 2);
@@ -62,7 +62,7 @@ test('v12 的旧更正按自身依据补算，份量和合计持久化，SQLite 
 
     const reopened = await openNodeDb(path);
     try {
-      assert.equal(await migrate(reopened.db), 13);
+      assert.equal(await migrate(reopened.db), MIGRATIONS.length);
       const data = await load(reopened.db);
       assert.equal(data.total?.kcal.toFixed(2), '242.14');
       assert.deepEqual(data.total, data.meals[0]?.nutrition);

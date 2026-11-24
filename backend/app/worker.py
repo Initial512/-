@@ -58,8 +58,13 @@ class Worker:
         thread = threading.Thread(target=heartbeat, daemon=True)
         thread.start()
         try:
-            if not self.queue.check_dispatch(request_id, fence, self.id):
-                return False
+            try:
+                dispatched = self.queue.check_dispatch(request_id, fence, self.id)
+            except Fault:
+                self.queue.abort_unsent(request_id, fence, self.id)
+                raise
+            if not dispatched:
+                return self.queue.abort_unsent(request_id, fence, self.id)
             try:
                 raw = self.provider.execute(kind, body)
             except ProviderFailure as failure:

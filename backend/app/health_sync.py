@@ -1,0 +1,766 @@
+"""Account-scoped, encrypted health synchronization without AI side effects."""
+
+import hashlib
+import json
+import time
+from uuid import UUID, uuid4
+from fastapi import APIRouter, Depends
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+from app.auth import Fault
+from app.content_vault import ContentVault
+from app.db import (
+    HealthRecord,
+    HealthRecordVersion,
+    HealthSyncBatch,
+    HealthSyncBatchResult,
+    HealthSyncChange,
+    HealthSyncConflict,
+    HealthSyncConsent,
+    HealthSyncHead,
+    HealthSyncOperation,
+    HealthSyncReset,
+    HealthSyncSnapshot,
+    HealthSyncSnapshotItem,
+    User,
+)
+from app.sync_schemas import (
+    SyncBootstrap,
+    SyncConsent,
+    SyncPull,
+    SyncPush,
+    SyncReset,
+)
+
+MISSING = object()
+MEAL_ITEM_FIELDS = {"food_items", "items", "foods", "photos"}
+
+
+def canonical(value):
+    return json.dumps(
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+
+
+def digest(value):
+    return hashlib.sha256(canonical(value).encode()).hexdigest()
+
+
+def same(left, right):
+    if left is MISSING or right is MISSING:
+        return left is right
+    return canonical(left) == canonical(right)
+
+
+class HealthSync:
+    def __init__(self, engine, cfg, clock=None):
+        self.engine, self.cfg, self.clock = engine, cfg, clock or time.time
+        self.vault = None
+        if cfg.health_content_key_file:
+            try:
+                self.vault = ContentVault(cfg.health_content_key_file)
+            except ValueError:
+                pass
+
+    def now(self):
+        return int(self.clock())
+
+    def require_vault(self):
+        if self.vault is None:
+            raise Fault(503, "sync_unavailable")
+
+    def aad(self, user_id, entity_type, entity_id, revision, kind):
+        return canonical(
+            ["qingshi-health-v1", user_id, entity_type, entity_id, revision, kind]
+        )
+
+    def seal(self, value, user_id, entity_type, entity_id, revision, kind="record"):
+        return self.vault.seal(
+            value, self.aad(user_id, entity_type, entity_id, revision, kind)
+        )
+
+    def open(self, value, user_id, entity_type, entity_id, revision, kind="record"):
+        return self.vault.open(
+            value, self.aad(user_id, entity_type, entity_id, revision, kind)
+        )
+
+    def active_head(self, db, user_id):
+        user = db.scalar(select(User).where(User.id == user_id).with_for_update())
+        if not user or user.status != "active":
+            raise Fault(401, "auth")
+        head = db.get(HealthSyncHead, user_id)
+        if head is None:
+            head = HealthSyncHead(user_id=user_id, generation=1, cursor=0)
+            db.add(head)
+            db.flush()
+        return head
+
+    def authorized_head(self, db, user_id, device_id):
+        self.require_vault()
+        consent = db.scalar(
+            select(HealthSyncConsent)
+            .where(
+                HealthSyncConsent.user_id == user_id,
+                HealthSyncConsent.device_id == device_id,
+            )
+            .limit(1)
+        )
+        if consent is None:
+            raise Fault(403, "sync_consent_required")
+        return self.active_head(db, user_id)
+
+    def consent(self, user_id, body: SyncConsent):
+        self.require_vault()
+        with Session(self.engine) as db, db.begin():
+            self.active_head(db, user_id)
+            key = (user_id, body.device_id, body.privacy_version)
+            if db.get(HealthSyncConsent, key) is None:
+                db.add(
+                    HealthSyncConsent(
+                        user_id=user_id,
+                        device_id=body.device_id,
+                        privacy_version=body.privacy_version,
+                        accepted_at=self.now(),
+                    )
+                )
+            return {"status": "accepted"}
+
+    def version(self, db, user_id, entity_type, entity_id, revision):
+        return db.get(HealthRecordVersion, (user_id, entity_type, entity_id, revision))
+
+    def record_view(self, version):
+        return {
+            "entity_type": version.entity_type,
+            "entity_id": version.entity_id,
+            "revision": version.revision,
+            "deleted": version.deleted,
+            "payload": self.open(
+                version.payload,
+                version.user_id,
+                version.entity_type,
+                version.entity_id,
+                version.revision,
+                "version",
+            ),
+        }
+
+    def result_view(
+        self, db, user_id, operation_id, status, entity_type, entity_id, revision
+    ):
+        result = {
+            "operation_id": operation_id,
+            "status": status,
+            "entity_type": entity_type,
+            "entity_id": entity_id,
+            "revision": revision,
+        }
+        if revision:
+            version = self.version(db, user_id, entity_type, entity_id, revision)
+            if version is not None:
+                result["record"] = self.record_view(version)
+        return result
+
+    def batch_results(self, db, user_id, batch_id):
+        rows = db.scalars(
+            select(HealthSyncBatchResult)
+            .where(
+                HealthSyncBatchResult.user_id == user_id,
+                HealthSyncBatchResult.batch_id == batch_id,
+            )
+            .order_by(HealthSyncBatchResult.position)
+        ).all()
+        return [
+            self.result_view(
+                db,
+                user_id,
+                row.operation_id,
+                row.status,
+                row.entity_type,
+                row.entity_id,
+                row.revision,
+            )
+            for row in rows
+        ]
+
+    def bootstrap(self, user_id, body: SyncBootstrap):
+        with Session(self.engine) as db, db.begin():
+            head = self.authorized_head(db, user_id, body.device_id)
+            if body.snapshot_id is None:
+                snapshot = HealthSyncSnapshot(
+                    id=str(uuid4()),
+                    user_id=user_id,
+                    generation=head.generation,
+                    cursor=head.cursor,
+                    created_at=self.now(),
+                )
+                db.add(snapshot)
+                records = db.scalars(
+                    select(HealthRecord)
+                    .where(HealthRecord.user_id == user_id)
+                    .order_by(HealthRecord.entity_type, HealthRecord.entity_id)
+                ).all()
+                for position, record in enumerate(records):
+                    db.add(
+                        HealthSyncSnapshotItem(
+                            snapshot_id=snapshot.id,
+                            position=position,
+                            user_id=user_id,
+                            entity_type=record.entity_type,
+                            entity_id=record.entity_id,
+                            revision=record.revision,
+                        )
+                    )
+                db.flush()
+            else:
+                snapshot = db.scalar(
+                    select(HealthSyncSnapshot).where(
+                        HealthSyncSnapshot.id == str(body.snapshot_id),
+                        HealthSyncSnapshot.user_id == user_id,
+                    )
+                )
+                if snapshot is None:
+                    raise Fault(404, "not_found")
+                if snapshot.generation != head.generation:
+                    raise Fault(409, "generation_changed")
+            items = db.scalars(
+                select(HealthSyncSnapshotItem)
+                .where(
+                    HealthSyncSnapshotItem.snapshot_id == snapshot.id,
+                    HealthSyncSnapshotItem.user_id == user_id,
+                    HealthSyncSnapshotItem.position >= body.offset,
+                )
+                .order_by(HealthSyncSnapshotItem.position)
+                .limit(body.limit + 1)
+            ).all()
+            records = []
+            for item in items[: body.limit]:
+                version = self.version(
+                    db,
+                    user_id,
+                    item.entity_type,
+                    item.entity_id,
+                    item.revision,
+                )
+                records.append(self.record_view(version))
+            return {
+                "snapshot_id": snapshot.id,
+                "generation": snapshot.generation,
+                "cursor": snapshot.cursor,
+                "records": records,
+                "next_offset": body.offset + len(records)
+                if len(items) > body.limit
+                else None,
+            }
+
+    def archive(self, db, user_id, operation, current_revision, generation, reason):
+        incoming_revision = current_revision + 1
+        db.add(
+            HealthSyncConflict(
+                id=str(uuid4()),
+                user_id=user_id,
+                operation_id=str(operation.operation_id),
+                entity_type=operation.entity_type,
+                entity_id=operation.entity_id,
+                base_revision=operation.base_revision,
+                current_revision=current_revision,
+                incoming_revision=incoming_revision,
+                incoming_deleted=operation.deleted,
+                incoming_payload=self.seal(
+                    operation.payload,
+                    user_id,
+                    operation.entity_type,
+                    operation.entity_id,
+                    incoming_revision,
+                    "conflict:" + str(operation.operation_id),
+                ),
+                schema_version=operation.schema_version,
+                generation=generation,
+                reason=reason,
+                created_at=self.now(),
+            )
+        )
+
+    def append(
+        self,
+        db,
+        head,
+        user_id,
+        entity_type,
+        entity_id,
+        record,
+        deleted,
+        payload,
+        schema_version,
+        operation_id,
+    ):
+        revision = (record.revision if record else 0) + 1
+        head.cursor += 1
+        confirmed_order = head.cursor if entity_type == "nutrition_plan" else None
+        clear = {} if deleted else payload
+        version = HealthRecordVersion(
+            user_id=user_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            revision=revision,
+            deleted=deleted,
+            schema_version=schema_version,
+            generation=head.generation,
+            payload=self.seal(
+                clear, user_id, entity_type, entity_id, revision, "version"
+            ),
+            operation_id=operation_id,
+            confirmed_order=confirmed_order,
+            created_at=self.now(),
+        )
+        db.add(version)
+        values = dict(
+            revision=revision,
+            deleted=deleted,
+            schema_version=schema_version,
+            generation=head.generation,
+            payload=self.seal(clear, user_id, entity_type, entity_id, revision),
+            confirmed_order=confirmed_order,
+            updated_at=self.now(),
+        )
+        if record is None:
+            record = HealthRecord(
+                user_id=user_id,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                **values,
+            )
+            db.add(record)
+        else:
+            for key, value in values.items():
+                setattr(record, key, value)
+        db.add(
+            HealthSyncChange(
+                user_id=user_id,
+                cursor=head.cursor,
+                generation=head.generation,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                revision=revision,
+            )
+        )
+        return version
+
+    def merge_items(self, base, current, incoming):
+        if not all(isinstance(value, list) for value in (base, current, incoming)):
+            return False, None
+
+        def indexed(value):
+            result = {}
+            order = []
+            for item in value:
+                if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                    return None
+                try:
+                    key = str(UUID(item["id"]))
+                except ValueError:
+                    return None
+                if key != item["id"] or key in result:
+                    return None
+                result[key] = item
+                order.append(key)
+            return result, order
+
+        parsed = [indexed(value) for value in (base, current, incoming)]
+        if any(value is None for value in parsed):
+            return False, None
+        (
+            (base_items, _),
+            (current_items, current_order),
+            (incoming_items, incoming_order),
+        ) = parsed
+        merged = {}
+        for key in set(base_items) | set(current_items) | set(incoming_items):
+            b = base_items.get(key, MISSING)
+            c = current_items.get(key, MISSING)
+            i = incoming_items.get(key, MISSING)
+            if same(i, b):
+                merged[key] = c
+            elif same(c, b) or same(i, c):
+                merged[key] = i
+            else:
+                return False, None
+        order = current_order + [
+            key for key in incoming_order if key not in current_items
+        ]
+        return True, [merged[key] for key in order if merged[key] is not MISSING]
+
+    def merge(self, entity_type, base, current, incoming):
+        if not all(isinstance(value, dict) for value in (base, current, incoming)):
+            return False, None
+        merged = dict(current)
+        for key in set(base) | set(current) | set(incoming):
+            b, c, i = (
+                base.get(key, MISSING),
+                current.get(key, MISSING),
+                incoming.get(key, MISSING),
+            )
+            if same(i, b):
+                value = c
+            elif same(c, b) or same(i, c):
+                value = i
+            elif entity_type == "meal" and key in MEAL_ITEM_FIELDS:
+                ok, value = self.merge_items(b, c, i)
+                if not ok:
+                    return False, None
+            else:
+                return False, None
+            if value is MISSING:
+                merged.pop(key, None)
+            else:
+                merged[key] = value
+        return True, merged
+
+    def apply(self, db, head, user_id, operation):
+        record = db.get(
+            HealthRecord,
+            (user_id, operation.entity_type, operation.entity_id),
+            with_for_update=True,
+        )
+        current_revision = record.revision if record else 0
+        if operation.base_revision == 0:
+            if record is not None:
+                self.archive(
+                    db,
+                    user_id,
+                    operation,
+                    current_revision,
+                    head.generation,
+                    "already_exists",
+                )
+                return "conflict", current_revision, None
+            version = self.append(
+                db,
+                head,
+                user_id,
+                operation.entity_type,
+                operation.entity_id,
+                None,
+                operation.deleted,
+                operation.payload,
+                operation.schema_version,
+                str(operation.operation_id),
+            )
+            return "accepted", version.revision, version
+        if record is None or operation.base_revision > current_revision:
+            self.archive(
+                db,
+                user_id,
+                operation,
+                current_revision,
+                head.generation,
+                "base_unavailable",
+            )
+            return "conflict", current_revision, None
+        base = self.version(
+            db,
+            user_id,
+            operation.entity_type,
+            operation.entity_id,
+            operation.base_revision,
+        )
+        if base is None:
+            self.archive(
+                db,
+                user_id,
+                operation,
+                current_revision,
+                head.generation,
+                "base_unavailable",
+            )
+            return "conflict", current_revision, None
+        if record.deleted and not operation.deleted:
+            self.archive(
+                db, user_id, operation, current_revision, head.generation, "delete_wins"
+            )
+            return "conflict", current_revision, None
+
+        payload = operation.payload
+        deleted = operation.deleted
+        if operation.base_revision != current_revision:
+            if operation.deleted:
+                payload = {}
+            elif operation.entity_type == "nutrition_plan":
+                pass
+            else:
+                base_payload = self.open(
+                    base.payload,
+                    user_id,
+                    operation.entity_type,
+                    operation.entity_id,
+                    base.revision,
+                    "version",
+                )
+                current_version = self.version(
+                    db,
+                    user_id,
+                    operation.entity_type,
+                    operation.entity_id,
+                    current_revision,
+                )
+                current_payload = self.open(
+                    current_version.payload,
+                    user_id,
+                    operation.entity_type,
+                    operation.entity_id,
+                    current_revision,
+                    "version",
+                )
+                if operation.entity_type not in {"profile", "meal"}:
+                    self.archive(
+                        db,
+                        user_id,
+                        operation,
+                        current_revision,
+                        head.generation,
+                        "stale_base",
+                    )
+                    return "conflict", current_revision, None
+                ok, payload = self.merge(
+                    operation.entity_type,
+                    base_payload,
+                    current_payload,
+                    operation.payload,
+                )
+                if not ok:
+                    self.archive(
+                        db,
+                        user_id,
+                        operation,
+                        current_revision,
+                        head.generation,
+                        "incompatible_changes",
+                    )
+                    return "conflict", current_revision, None
+        version = self.append(
+            db,
+            head,
+            user_id,
+            operation.entity_type,
+            operation.entity_id,
+            record,
+            deleted,
+            payload,
+            operation.schema_version,
+            str(operation.operation_id),
+        )
+        return "accepted", version.revision, version
+
+    def push(self, user_id, body: SyncPush):
+        batch_hash = digest(
+            {
+                "generation": body.generation,
+                "operations": [op.model_dump(mode="json") for op in body.operations],
+            }
+        )
+        with Session(self.engine) as db, db.begin():
+            head = self.authorized_head(db, user_id, body.device_id)
+            batch = db.get(HealthSyncBatch, (user_id, str(body.batch_id)))
+            if body.generation != head.generation:
+                raise Fault(409, "generation_changed")
+            if batch is not None:
+                if batch.request_hash != batch_hash:
+                    raise Fault(409, "idempotency_conflict")
+                return {
+                    "generation": batch.generation,
+                    "results": self.batch_results(db, user_id, str(body.batch_id)),
+                }
+            operations = {}
+            for operation in body.operations:
+                operation_id = str(operation.operation_id)
+                operation_hash = digest(operation.model_dump(mode="json"))
+                existing = db.get(HealthSyncOperation, (user_id, operation_id))
+                if db.get(HealthSyncReset, (user_id, operation_id)) is not None or (
+                    existing is not None and existing.request_hash != operation_hash
+                ):
+                    raise Fault(409, "idempotency_conflict")
+                operations[operation_id] = (operation, operation_hash, existing)
+            db.add(
+                HealthSyncBatch(
+                    user_id=user_id,
+                    batch_id=str(body.batch_id),
+                    generation=body.generation,
+                    request_hash=batch_hash,
+                    created_at=self.now(),
+                )
+            )
+            results = []
+            for position, operation in enumerate(body.operations):
+                operation_id = str(operation.operation_id)
+                _, operation_hash, existing = operations[operation_id]
+                version = None
+                if existing is not None:
+                    status, revision = "duplicate", existing.result_revision
+                else:
+                    status, revision, version = self.apply(db, head, user_id, operation)
+                    db.add(
+                        HealthSyncOperation(
+                            user_id=user_id,
+                            operation_id=operation_id,
+                            request_hash=operation_hash,
+                            entity_type=operation.entity_type,
+                            entity_id=operation.entity_id,
+                            result_status=status,
+                            result_revision=revision,
+                            generation=head.generation,
+                            created_at=self.now(),
+                        )
+                    )
+                db.add(
+                    HealthSyncBatchResult(
+                        user_id=user_id,
+                        batch_id=str(body.batch_id),
+                        operation_id=operation_id,
+                        position=position,
+                        status=status,
+                        entity_type=operation.entity_type,
+                        entity_id=operation.entity_id,
+                        revision=revision,
+                    )
+                )
+                results.append(
+                    self.result_view(
+                        db,
+                        user_id,
+                        operation_id,
+                        status,
+                        operation.entity_type,
+                        operation.entity_id,
+                        revision,
+                    )
+                    if version is None
+                    else {
+                        "operation_id": operation_id,
+                        "status": status,
+                        "entity_type": operation.entity_type,
+                        "entity_id": operation.entity_id,
+                        "revision": revision,
+                        "record": self.record_view(version),
+                    }
+                )
+            return {"generation": head.generation, "results": results}
+
+    def pull(self, user_id, body: SyncPull):
+        with Session(self.engine) as db, db.begin():
+            head = self.authorized_head(db, user_id, body.device_id)
+            if body.generation != head.generation:
+                raise Fault(409, "generation_changed")
+            if body.cursor > head.cursor:
+                raise Fault(409, "cursor_invalid")
+            rows = db.execute(
+                select(HealthSyncChange, HealthRecordVersion)
+                .join(
+                    HealthRecordVersion,
+                    (HealthRecordVersion.user_id == HealthSyncChange.user_id)
+                    & (HealthRecordVersion.entity_type == HealthSyncChange.entity_type)
+                    & (HealthRecordVersion.entity_id == HealthSyncChange.entity_id)
+                    & (HealthRecordVersion.revision == HealthSyncChange.revision),
+                )
+                .where(
+                    HealthSyncChange.user_id == user_id,
+                    HealthSyncChange.cursor > body.cursor,
+                    HealthSyncChange.cursor <= head.cursor,
+                )
+                .order_by(HealthSyncChange.cursor)
+                .limit(body.limit + 1)
+            ).all()
+            changes = []
+            for change, version in rows[: body.limit]:
+                record = self.record_view(version)
+                changes.append({"cursor": change.cursor, **record})
+            return {
+                "generation": head.generation,
+                "changes": changes,
+                "next_cursor": changes[-1]["cursor"] if changes else body.cursor,
+                "has_more": len(rows) > body.limit,
+            }
+
+    def reset(self, user_id, body: SyncReset):
+        request_hash = digest(
+            {"device_id": body.device_id, "generation": body.generation}
+        )
+        with Session(self.engine) as db, db.begin():
+            head = self.authorized_head(db, user_id, body.device_id)
+            operation_id = str(body.operation_id)
+            prior = db.get(HealthSyncReset, (user_id, operation_id))
+            if prior is not None:
+                if prior.request_hash != request_hash:
+                    raise Fault(409, "idempotency_conflict")
+                return {"generation": prior.generation}
+            if db.get(HealthSyncOperation, (user_id, operation_id)) is not None:
+                raise Fault(409, "idempotency_conflict")
+            if body.generation != head.generation:
+                raise Fault(409, "generation_changed")
+            # A reset is not an ordinary tombstone: old devices are fenced by generation,
+            # so health payloads need not and must not remain readable in prior versions.
+            # Keep only non-content snapshot metadata and idempotency receipts.
+            for model in (
+                HealthSyncSnapshotItem,
+                HealthSyncConflict,
+                HealthSyncChange,
+                HealthRecordVersion,
+                HealthRecord,
+            ):
+                db.execute(delete(model).where(model.user_id == user_id))
+            head.generation += 1
+            db.add(
+                HealthSyncReset(
+                    user_id=user_id,
+                    operation_id=operation_id,
+                    generation=head.generation,
+                    request_hash=request_hash,
+                    created_at=self.now(),
+                )
+            )
+            return {"generation": head.generation}
+
+    def install(self, app, principal):
+        router = APIRouter(prefix="/v1/sync")
+
+        @router.post("/consent")
+        def consent(body: SyncConsent, who=Depends(principal)):
+            return self.consent(who[0].id, body)
+
+        @router.post("/bootstrap")
+        def bootstrap(body: SyncBootstrap, who=Depends(principal)):
+            return self.bootstrap(who[0].id, body)
+
+        @router.post("/push")
+        def push(body: SyncPush, who=Depends(principal)):
+            return self.push(who[0].id, body)
+
+        @router.post("/pull")
+        def pull(body: SyncPull, who=Depends(principal)):
+            return self.pull(who[0].id, body)
+
+        @router.post("/reset")
+        def reset(body: SyncReset, who=Depends(principal)):
+            return self.reset(who[0].id, body)
+
+        app.include_router(router)
+
+
+def delete_user_sync(db, user_id):
+    for model in (
+        HealthSyncSnapshotItem,
+        HealthSyncSnapshot,
+        HealthSyncBatchResult,
+        HealthSyncBatch,
+        HealthSyncConflict,
+        HealthSyncOperation,
+        HealthSyncReset,
+        HealthSyncChange,
+        HealthRecordVersion,
+        HealthRecord,
+        HealthSyncConsent,
+        HealthSyncHead,
+    ):
+        db.execute(delete(model).where(model.user_id == user_id))

@@ -96,6 +96,9 @@ export async function saveHealthProfile(db: SqlDatabase, input: HealthInput, exp
     if (!validateProfileDetails(nextDetails)) throw new PlanningError('invalid');
     await tx.runAsync("INSERT INTO app_settings(key,value) VALUES('health_profile_details_v1',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
       [JSON.stringify({ profileRevision: revision, details: nextDetails, bodyMetricVersion: BODY_METRIC_VERSION })]);
+    if (clean.weightKg !== null && clean.weightKg !== old?.input.weightKg) await tx.runAsync(`INSERT INTO weight_entries(id,measured_at,weight_kg,source,created_at,updated_at)
+      VALUES(?,?,?,'profile',?,?) ON CONFLICT(id) DO UPDATE SET measured_at=excluded.measured_at,weight_kg=excluded.weight_kg,updated_at=excluded.updated_at,deleted_at=NULL`,
+    [`profile-${revision}`, now, clean.weightKg, now, now]);
     saved = { revision, input: clean, eligibility: assessment.kind, updatedAt: now, details: nextDetails };
   });
   return saved;

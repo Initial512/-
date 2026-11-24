@@ -251,7 +251,7 @@ test('迁移：真实 SQLite v2→v6 保留原计划/餐食，幂等，无虚构
         VALUES('m','o',0,480,'2026-10-26',NULL,'queued',1,0,0,NULL);`); raw.close();
     const upgraded = await openNodeDb(path);
     try {
-      assert.equal(await migrate(upgraded.db), 13); assert.equal(await migrate(upgraded.db), 13);
+      assert.equal(await migrate(upgraded.db), MIGRATIONS.length); assert.equal(await migrate(upgraded.db), MIGRATIONS.length);
       assert.equal((await upgraded.db.getFirstAsync<{ n: number }>('SELECT count(*) n FROM health_profiles'))?.n, 0);
       assert.equal((await upgraded.db.getFirstAsync<{ n: number }>('SELECT count(*) n FROM nutrition_plans'))?.n, 1);
       assert.equal((await upgraded.db.getFirstAsync<{ id: string }>('SELECT id FROM meals'))?.id, 'm');

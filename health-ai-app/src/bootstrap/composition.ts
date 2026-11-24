@@ -68,6 +68,7 @@ export async function createAppDeps(): Promise<AppDeps> {
     keys: scoped && visionGateway ? { ...scoped.keys, verifiedInstance: async () => visionGateway.identity() }
       : scoped?.keys ?? createApiKeyStore(expoSecureStorage, () => Crypto.randomUUID()),
     visionGateway,
+    sync: scoped?.sync,
     pollingActivity: {
       isActive: () => AppState.currentState !== 'background' && AppState.currentState !== 'inactive',
       subscribe: listener => {

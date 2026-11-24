@@ -475,12 +475,17 @@ class Auth:
 
         app.include_router(router)
 
-    def purge(self):
-        with Session(self.engine) as db:
+    def purge(self, *, limit=100):
+        """Finalize one bounded account batch plus bounded expired auth rows."""
+        from app.health_sync import delete_user_sync
+
+        with Session(self.engine) as db, db.begin():
             users = db.scalars(
                 select(User)
                 .where(User.status == "deleting", User.delete_after <= self.now())
-                .with_for_update()
+                .order_by(User.delete_after, User.id)
+                .with_for_update(skip_locked=True)
+                .limit(limit)
             ).all()
             for user in users:
                 user.email = None
@@ -492,17 +497,29 @@ class Auth:
                 db.execute(
                     delete(AccountAgreement).where(AccountAgreement.user_id == user.id)
                 )
+                delete_user_sync(db, user.id)
                 self.audit(db, user.id, "deletion_finalized")
-            db.execute(delete(Challenge).where(Challenge.expires < self.now() - 86400))
-            db.execute(
-                delete(AuthSession).where(
-                    AuthSession.refresh_expires < self.now() - 86400
-                )
+            more = len(users) == limit
+            cleanups = (
+                (Challenge, Challenge.id, Challenge.expires < self.now() - 86400),
+                (
+                    AuthSession,
+                    AuthSession.id,
+                    AuthSession.refresh_expires < self.now() - 86400,
+                ),
+                (
+                    SecurityAudit,
+                    SecurityAudit.id,
+                    SecurityAudit.created_at < self.now() - 90 * 86400,
+                ),
+                (AuthRate, AuthRate.key, AuthRate.window < self.now() // 900 - 1),
             )
-            db.execute(
-                delete(SecurityAudit).where(
-                    SecurityAudit.created_at < self.now() - 90 * 86400
+            for model, key, expired in cleanups:
+                keys = select(key).where(expired).order_by(key).limit(limit)
+                result = db.execute(
+                    delete(model)
+                    .where(key.in_(keys))
+                    .execution_options(synchronize_session=False)
                 )
-            )
-            db.execute(delete(AuthRate).where(AuthRate.window < self.now() // 900 - 1))
-            db.commit()
+                more = more or result.rowcount == limit
+            return more

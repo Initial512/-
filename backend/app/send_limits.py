@@ -143,6 +143,7 @@ def available(db, kind, user_id):
         .select_from(AIRequest)
         .where(
             AIRequest.kind == kind,
+            AIRequest.user_id == user_id,
             AIRequest.state.in_(("accepted", "queued")),
             AIRequest.id.not_in(select(AISendConsumption.request_id)),
             AIRequest.id.in_(_real_requests()),

@@ -4,10 +4,10 @@ export interface AccountUser { id: string; email: string | null; status: 'pendin
 export interface TokenPair { access_token: string; refresh_token: string; expires_in: number; token_type: string }
 export class AccountError extends Error {
   readonly kind: 'auth' | 'forbidden' | 'limited' | 'network' | 'server' | 'invalid';
-  readonly status: number; readonly code: string;
-  constructor(status: number, code: string) {
+  readonly status: number; readonly code: string; readonly retryAfterMs?: number;
+  constructor(status: number, code: string, retryAfterMs?: number) {
     super(code === 'incorrect_password' ? '当前密码不正确，请重试' : code === 'agreement_version_changed' ? '协议版本已更新，请更新应用后查看并确认' : code === 'agreements_required' ? '请联网确认当前版本的用户协议和隐私政策' : code === 'agreement_api_unsupported' ? '账号服务版本暂不支持保存协议记录，请更新服务后重试' : code === 'email_in_use' ? '该邮箱已注册，请直接登录' : status === 401 ? '登录已失效或邮箱密码不正确，请重新登录' : status === 403 ? '此账号无权执行该操作' : status === 429 ? '操作频繁，请稍后再试' : status === 0 ? '网络不可用，本机记录仍然保留' : status >= 500 ? '账号服务暂时不可用，请稍后重试' : '请求未被账号服务接受，请检查资料后重试');
-    this.status = status; this.code = code;
+    this.status = status; this.code = code; this.retryAfterMs = retryAfterMs;
     this.kind = status === 401 ? 'auth' : status === 403 ? 'forbidden' : status === 429 ? 'limited' : status === 0 ? 'network' : status >= 500 ? 'server' : 'invalid';
   }
 }
@@ -33,7 +33,8 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
   return { async request(path, body, access, method = body === undefined ? 'GET' : 'POST') {
     const aiSubmit = (path === '/v1/ai/recognitions' || path === '/v1/ai/recipe-recommendations') && method === 'POST';
     const lookup = /^\/v1\/ai\/operations\/[0-9a-f-]{36}$/i.test(path) && method === 'GET';
-    if (!aiSubmit && !lookup && !/^\/v1\/(auth\/[a-z/-]+|me(?:\/agreements)?)$/.test(path)) throw new Error('账号接口路径无效');
+    const sync = /^\/v1\/sync\/(consent|bootstrap|push|pull|reset)$/.test(path) && method === 'POST';
+    if (!aiSubmit && !lookup && !sync && !/^\/v1\/(auth\/[a-z/-]+|me(?:\/agreements)?)$/.test(path)) throw new Error('账号接口路径无效');
     const operation = aiSubmit ? (body as { operation_id?: string })?.operation_id : undefined;
     if (aiSubmit && !/^[0-9a-f-]{36}$/i.test(operation ?? '')) throw new Error('AI 操作标识无效');
     const controller = new AbortController();
@@ -47,12 +48,15 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
         const knownAccountCode = (response.status === 400 && reported === 'incorrect_password')
           || (response.status === 409 && reported === 'agreement_version_changed');
         if (path === '/v1/auth/register' && response.status === 409 && !knownAccountCode) throw new AccountError(409, 'email_in_use');
-        if (!aiSubmit && !lookup && !knownAccountCode) {
+        if (!aiSubmit && !lookup && !sync && !knownAccountCode) {
           const agreementApiUnsupported = path === '/v1/me/agreements'
             && [400, 404, 422].includes(response.status);
           throw new AccountError(response.status, agreementApiUnsupported ? 'agreement_api_unsupported' : 'request_failed');
         }
-        throw new AccountError(response.status, typeof reported === 'string' && /^[a-z_]{1,64}$/.test(reported) ? reported : 'request_failed');
+        const retryAfterHeader = response.headers.get('Retry-After');
+        const retryAfter = Number(retryAfterHeader);
+        const retryAfterMs = response.status === 429 && retryAfterHeader !== null && Number.isFinite(retryAfter) && retryAfter >= 0 ? retryAfter * 1000 : undefined;
+        throw new AccountError(response.status, typeof reported === 'string' && /^[a-z_]{1,64}$/.test(reported) ? reported : 'request_failed', retryAfterMs);
       }
       return response.status === 204 ? undefined : await response.json();
     } catch (error) { if (error instanceof AccountError) throw error; throw new AccountError(0, 'network'); }

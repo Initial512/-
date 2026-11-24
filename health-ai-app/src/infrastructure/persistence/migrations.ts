@@ -265,6 +265,214 @@ ALTER TABLE meal_food_corrections ADD COLUMN linked_revision INTEGER;
 UPDATE meal_food_corrections SET linked_revision=(SELECT meal_revision FROM food_items WHERE id=food_id) WHERE food_id IS NOT NULL;
 `,
   },
+  {
+    version: 14,
+    sql: `
+CREATE TABLE sync_state (
+  id INTEGER PRIMARY KEY NOT NULL CHECK (id=1),
+  owner_user_id TEXT NOT NULL,
+  dataset_id TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  cursor INTEGER NOT NULL DEFAULT 0,
+  generation INTEGER NOT NULL DEFAULT 0,
+  privacy_version TEXT,
+  consented_at INTEGER,
+  bootstrap_snapshot_id TEXT,
+  bootstrap_offset INTEGER NOT NULL DEFAULT 0,
+  bootstrap_complete INTEGER NOT NULL DEFAULT 0,
+  bootstrap_manifest_json TEXT,
+  disabled INTEGER NOT NULL DEFAULT 0,
+  applying_remote INTEGER NOT NULL DEFAULT 0,
+  reset_operation_id TEXT,
+  reset_pending INTEGER NOT NULL DEFAULT 0,
+  retry_after INTEGER NOT NULL DEFAULT 0,
+  failures INTEGER NOT NULL DEFAULT 0,
+  last_status TEXT NOT NULL DEFAULT 'idle',
+  last_error TEXT,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE sync_outbox (
+  operation_id TEXT PRIMARY KEY NOT NULL,
+  entity_type TEXT NOT NULL CHECK (entity_type IN ('meal','profile','nutrition_plan','weight_entry')),
+  entity_id TEXT NOT NULL,
+  schema_version INTEGER NOT NULL DEFAULT 1,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  payload_json TEXT,
+  state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','isolated')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE(entity_type,entity_id)
+);
+CREATE INDEX idx_sync_outbox_pending ON sync_outbox(state,updated_at);
+CREATE TABLE sync_entity_versions (
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  revision INTEGER NOT NULL CHECK (revision >= 0),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY(entity_type,entity_id)
+);
+CREATE TABLE sync_conflicts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  operation_id TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  local_payload_json TEXT,
+  remote_record_json TEXT,
+  reason TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  resolved_at INTEGER
+);
+CREATE INDEX idx_sync_conflicts_entity ON sync_conflicts(entity_type,entity_id,created_at);
+CREATE TABLE weight_entries (
+  id TEXT PRIMARY KEY NOT NULL,
+  measured_at INTEGER NOT NULL,
+  weight_kg REAL NOT NULL CHECK (weight_kg >= 25 AND weight_kg <= 350),
+  source TEXT NOT NULL CHECK (source IN ('profile','manual','cloud_sync')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+CREATE INDEX idx_weight_entries_measured ON weight_entries(measured_at,id);
+
+CREATE TRIGGER sync_meal_insert AFTER INSERT ON meals
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||NEW.id,'meal',NEW.id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_meal_update AFTER UPDATE ON meals
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||NEW.id,'meal',NEW.id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_meal_delete AFTER DELETE ON meals
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||OLD.id,'meal',OLD.id,1,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=1,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_photo_insert AFTER INSERT ON meal_photos
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||NEW.meal_id,'meal',NEW.meal_id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_photo_update AFTER UPDATE ON meal_photos
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||NEW.meal_id,'meal',NEW.meal_id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_photo_delete AFTER DELETE ON meal_photos
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||OLD.meal_id,'meal',OLD.meal_id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_food_insert AFTER INSERT ON food_items
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||NEW.meal_id,'meal',NEW.meal_id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_food_update AFTER UPDATE ON food_items
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||NEW.meal_id,'meal',NEW.meal_id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_food_delete AFTER DELETE ON food_items
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||OLD.meal_id,'meal',OLD.meal_id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_job_insert AFTER INSERT ON ai_jobs
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||NEW.meal_id,'meal',NEW.meal_id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_job_update AFTER UPDATE ON ai_jobs
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||NEW.meal_id,'meal',NEW.meal_id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_job_delete AFTER DELETE ON ai_jobs
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||OLD.meal_id,'meal',OLD.meal_id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_correction_insert AFTER INSERT ON meal_food_corrections
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||NEW.meal_id,'meal',NEW.meal_id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_correction_update AFTER UPDATE ON meal_food_corrections
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||NEW.meal_id,'meal',NEW.meal_id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_correction_delete AFTER DELETE ON meal_food_corrections
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('meal:'||OLD.meal_id,'meal',OLD.meal_id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_profile_write AFTER INSERT ON health_profiles
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('profile:'||NEW.id,'profile',NEW.id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_profile_update AFTER UPDATE ON health_profiles
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('profile:'||NEW.id,'profile',NEW.id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_profile_delete AFTER DELETE ON health_profiles
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('profile:'||OLD.id,'profile',OLD.id,1,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=1,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_profile_details_insert AFTER INSERT ON app_settings WHEN NEW.key='health_profile_details_v1'
+AND EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('profile:local','profile','local',0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_profile_details_update AFTER UPDATE ON app_settings WHEN NEW.key='health_profile_details_v1'
+AND EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('profile:local','profile','local',0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_profile_details_delete AFTER DELETE ON app_settings WHEN OLD.key='health_profile_details_v1'
+AND EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('profile:local','profile','local',0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_plan_insert AFTER INSERT ON nutrition_plans
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('nutrition_plan:'||NEW.id,'nutrition_plan',NEW.id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_plan_update AFTER UPDATE ON nutrition_plans
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('nutrition_plan:'||NEW.id,'nutrition_plan',NEW.id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_plan_delete AFTER DELETE ON nutrition_plans
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('nutrition_plan:'||OLD.id,'nutrition_plan',OLD.id,1,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=1,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_weight_insert AFTER INSERT ON weight_entries
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('weight_entry:'||NEW.id,'weight_entry',NEW.id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_weight_update AFTER UPDATE ON weight_entries
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('weight_entry:'||NEW.id,'weight_entry',NEW.id,0,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=0,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+CREATE TRIGGER sync_weight_delete AFTER DELETE ON weight_entries
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+BEGIN INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+VALUES('weight_entry:'||OLD.id,'weight_entry',OLD.id,1,CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000)
+ON CONFLICT(entity_type,entity_id) DO UPDATE SET operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),deleted=1,payload_json=NULL,state='pending',last_error=NULL,updated_at=CAST(strftime('%s','now') AS INTEGER)*1000; END;
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {
@@ -292,6 +500,12 @@ export async function migrate(db: SqlDatabase, now: number = Date.now()): Promis
           if (estimate) await txn.runAsync('UPDATE meal_food_corrections SET estimate_json=? WHERE id=?',
             [JSON.stringify(estimate), row.id]);
         }
+      }
+      if (m.version === 14) {
+        await txn.runAsync(`INSERT INTO weight_entries(id,measured_at,weight_kg,source,created_at,updated_at)
+          SELECT 'legacy_profile_snapshot',updated_at,json_extract(input_json,'$.weightKg'),'profile',updated_at,updated_at
+          FROM health_profiles WHERE id='local' AND json_type(input_json,'$.weightKg') IN ('integer','real')
+          AND json_extract(input_json,'$.weightKg') BETWEEN 25 AND 350`);
       }
       await txn.runAsync('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', [m.version, now]);
     });

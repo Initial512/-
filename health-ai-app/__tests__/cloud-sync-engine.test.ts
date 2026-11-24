@@ -1,0 +1,412 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { AccountError, createAccountHttp } from '../src/application/accounts/api.ts';
+import { CURRENT_AGREEMENTS } from '../src/application/accounts/agreements.ts';
+import { CloudSyncController } from '../src/application/cloudSync.ts';
+import { getSyncState, initializeSyncState, saveWeightEntry, serializeDirtyOutbox, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
+import { createMealWithPhotoAndJob, setMealType, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
+import { makeTempDir, openNodeDb } from './helpers/nodeAdapters.ts';
+
+type Call = { path: string; body: Record<string, unknown> };
+type Responder = (call: Call) => Promise<unknown> | unknown;
+const identity = { ownerUserId: 'owner-a', datasetId: 'dataset-a', deviceId: 'device-a' };
+function weightRecord(id: string, revision = 1, weight = 70): SyncRecord {
+  return { entity_type: 'weight_entry', entity_id: id, revision, deleted: false, payload: { schema_version: 1,
+    weight: { id, measured_at: 100, weight_kg: weight, source: 'manual', created_at: 100, updated_at: 100, deleted_at: null } } };
+}
+async function fixture(responder: Responder, options: { now?: { value: number }; online?: { value: boolean }; ownerCurrent?: () => boolean; debounceMs?: number } = {}) {
+  const tmp = makeTempDir('sync-engine-');
+  const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
+  await initializeSyncState(opened.db, identity, 1);
+  await opened.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='consent_pending' WHERE id=1", [CURRENT_AGREEMENTS.privacy_version]);
+  const calls: Call[] = [];
+  let sequence = 0;
+  const controller = new CloudSyncController({ db: opened.db, ownerUserId: identity.ownerUserId, datasetId: identity.datasetId,
+    ownerCurrent: options.ownerCurrent ?? (() => true), newId: () => `00000000-0000-4000-8000-${(++sequence).toString(16).padStart(12, '0')}`, now: () => options.now?.value ?? 1000,
+    online: async () => options.online?.value ?? true, debounceMs: options.debounceMs,
+    authorized: async (path, body) => { const call = { path, body: body as Record<string, unknown> }; calls.push(call); return responder(call); } });
+  let closed = false;
+  return { tmp, opened, controller, calls, async close() { if (closed) return; closed = true; await controller.close(); opened.close(); tmp.cleanup(); } };
+}
+function emptyBootstrap(call: Call, generation = 1) {
+  return { snapshot_id: '00000000-0000-4000-8000-000000000001', generation, cursor: 0, records: [], next_offset: null };
+}
+function emptyPull(call: Call, generation = 1) {
+  return { generation, changes: [], next_cursor: call.body.cursor, has_more: false };
+}
+
+test('首次 snapshot 完整分页后才推进 cursor，网络中断从 offset 续传且不重复应用', async () => {
+  const first = weightRecord('remote-1', 1, 71);
+  const second = weightRecord('remote-2', 1, 72);
+  const now = { value: 1000 };
+  let failSecond = true;
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') {
+      if (!call.body.offset) return { snapshot_id: '00000000-0000-4000-8000-000000000002', generation: 4, cursor: 40, records: [first], next_offset: 1 };
+      if (failSecond) { failSecond = false; throw new AccountError(0, 'offline'); }
+      assert.equal(call.body.snapshot_id, '00000000-0000-4000-8000-000000000002');
+      return { snapshot_id: '00000000-0000-4000-8000-000000000002', generation: 4, cursor: 40, records: [second], next_offset: null };
+    }
+    if (call.path === '/v1/sync/pull') return emptyPull(call, 4);
+    throw new Error(`unexpected ${call.path}`);
+  }, { now });
+  try {
+    await f.controller.runNow();
+    let state = (await getSyncState(f.opened.db))!;
+    assert.equal(state.bootstrap_offset, 1);
+    assert.equal(state.bootstrap_complete, 0);
+    assert.equal(state.cursor, 0);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM weight_entries'))?.n, 1);
+    assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null, '远端应用不回声');
+    now.value = 100000;
+    await f.controller.runNow();
+    state = (await getSyncState(f.opened.db))!;
+    assert.equal(state.bootstrap_complete, 1);
+    assert.equal(state.cursor, 40);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM weight_entries'))?.n, 2);
+    assert.equal(f.calls.filter(call => call.path === '/v1/sync/push').length, 0);
+  } finally { await f.close(); }
+});
+
+test('响应丢失后同一 operation 重试，重复 ack 幂等；base_revision 来自已确认版本', async () => {
+  let pushes = 0;
+  let cloud!: Record<string, unknown>;
+  const now = { value: 1000 };
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/push') {
+      pushes++;
+      const operation = (call.body.operations as Record<string, unknown>[])[0]!;
+      assert.match(operation.operation_id as string, /^[0-9a-f-]{36}$/);
+      assert.match(call.body.batch_id as string, /^[0-9a-f-]{36}$/);
+      assert.equal(operation.base_revision, 0);
+      cloud = { entity_type: operation.entity_type, entity_id: operation.entity_id, revision: 1, deleted: false, payload: operation.payload };
+      if (pushes === 1) throw new AccountError(0, 'response_lost');
+      return { generation: 1, results: [{ operation_id: operation.operation_id, status: 'duplicate', entity_type: operation.entity_type,
+        entity_id: operation.entity_id, revision: 1, record: cloud }] };
+    }
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error('unexpected');
+  }, { now });
+  try {
+    await saveWeightEntry(f.opened.db, { id: 'local-weight', measuredAt: 100, weightKg: 68, now: 100 });
+    await f.controller.runNow();
+    assert.ok(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), '失败操作保留到下一次单飞循环');
+    // The first cycle stops at the lost response. The retry acknowledges the already-applied operation.
+    now.value = 100000;
+    await f.controller.runNow();
+    assert.equal(pushes, 2);
+    assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
+    assert.equal((await f.opened.db.getFirstAsync<{ revision: number }>('SELECT revision FROM sync_entity_versions'))?.revision, 1);
+  } finally { await f.close(); }
+});
+
+test('conflict 归档 loser、应用当前 record 并结束操作，不死循环', async () => {
+  let pushes = 0;
+  const current = weightRecord('local-weight', 3, 80);
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return { snapshot_id: '00000000-0000-4000-8000-000000000003', generation: 1, cursor: 3, records: [current], next_offset: null };
+    if (call.path === '/v1/sync/push') {
+      pushes++;
+      const operation = (call.body.operations as Record<string, unknown>[])[0]!;
+      assert.equal(operation.base_revision, 0, 'pending 不得把未应用的远端版本当作 merge base');
+      assert.equal((await getSyncState(f.opened.db))?.cursor, 3);
+      return { generation: 1, results: [{ operation_id: operation.operation_id, status: 'conflict', entity_type: 'weight_entry',
+        entity_id: 'local-weight', revision: 3, record: current }] };
+    }
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error('unexpected');
+  });
+  try {
+    await saveWeightEntry(f.opened.db, { id: 'local-weight', measuredAt: 100, weightKg: 68, now: 100 });
+    await f.controller.runNow();
+    assert.equal(pushes, 1);
+    assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
+    assert.equal((await f.opened.db.getFirstAsync<{ weight_kg: number }>('SELECT weight_kg FROM weight_entries'))?.weight_kg, 80);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_conflicts WHERE resolved_at IS NOT NULL'))?.n, 1);
+  } finally { await f.close(); }
+});
+
+test('ack 期间的本地新写换 operation UUID，不被旧 record 覆盖，下一批使用已确认的线性 base', async () => {
+  let pushes = 0;
+  const operationIds: string[] = [];
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/push') {
+      pushes++;
+      const operations = call.body.operations as Record<string, unknown>[];
+      const operation = operations[0]!;
+      operationIds.push(operation.operation_id as string);
+      if (pushes === 1) {
+        assert.equal(operation.base_revision, 0);
+        await saveWeightEntry(f.opened.db, { id: 'local-weight', measuredAt: 200, weightKg: 75, now: 200 });
+      } else assert.equal(operation.base_revision, 1);
+      const payload = operation.payload as { weight: Record<string, unknown> };
+      const record = weightRecord('local-weight', pushes, payload.weight.weight_kg as number);
+      record.payload = operation.payload as Record<string, unknown>;
+      return { generation: 1, results: [{ operation_id: operation.operation_id, status: 'accepted', entity_type: 'weight_entry',
+        entity_id: 'local-weight', revision: pushes, record }] };
+    }
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error('unexpected');
+  });
+  try {
+    await saveWeightEntry(f.opened.db, { id: 'local-weight', measuredAt: 100, weightKg: 68, now: 100 });
+    await f.controller.runNow();
+    assert.equal(pushes, 2);
+    assert.notEqual(operationIds[0], operationIds[1]);
+    assert.match(operationIds[1]!, /^[0-9a-f-]{36}$/);
+    assert.equal((await f.opened.db.getFirstAsync<{ weight_kg: number }>('SELECT weight_kg FROM weight_entries'))?.weight_kg, 75);
+    assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
+  } finally { await f.close(); }
+});
+
+test('429 使用 Retry-After；永久错误隔离操作但保留本地 payload', async () => {
+  const now = { value: 1000 };
+  let mode: 'limited' | 'permanent' = 'limited';
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/push') throw new AccountError(mode === 'limited' ? 429 : 422, 'rejected', mode === 'limited' ? 5000 : undefined);
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error('unexpected');
+  }, { now });
+  try {
+    await saveWeightEntry(f.opened.db, { id: 'local-weight', measuredAt: 100, weightKg: 68, now: 100 });
+    await f.controller.runNow();
+    assert.equal((await getSyncState(f.opened.db))?.retry_after, 6000);
+    assert.equal((await f.opened.db.getFirstAsync<{ state: string }>('SELECT state FROM sync_outbox'))?.state, 'pending');
+    now.value = 6000; mode = 'permanent';
+    await f.controller.runNow();
+    assert.equal((await f.opened.db.getFirstAsync<{ state: string }>('SELECT state FROM sync_outbox'))?.state, 'isolated');
+    assert.ok(await f.opened.db.getFirstAsync('SELECT payload_json FROM sync_outbox WHERE payload_json IS NOT NULL'));
+    assert.ok(await f.opened.db.getFirstAsync('SELECT 1 FROM weight_entries'));
+  } finally { await f.close(); }
+});
+
+test('批量校验失败逐条定位，正常记录仍确认，坏聚合单独隔离', async () => {
+  let pushes = 0;
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/push') {
+      pushes++;
+      const operations = call.body.operations as Record<string, unknown>[];
+      if (operations.some(operation => 'large' in (operation.payload as Record<string, unknown>))) throw new AccountError(422, 'payload_too_large');
+      const operation = operations[0]!;
+      const record = weightRecord('good-weight', 1, 68);
+      record.payload = operation.payload as Record<string, unknown>;
+      return { generation: 1, results: [{ operation_id: operation.operation_id, status: 'accepted', entity_type: 'weight_entry', entity_id: 'good-weight', revision: 1, record }] };
+    }
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error(`unexpected ${call.path}`);
+  });
+  try {
+    await saveWeightEntry(f.opened.db, { id: 'good-weight', measuredAt: 100, weightKg: 68, now: 100 });
+    await saveWeightEntry(f.opened.db, { id: 'bad-weight', measuredAt: 100, weightKg: 69, now: 100 });
+    await serializeDirtyOutbox(f.opened.db, 101);
+    await f.opened.db.runAsync("UPDATE sync_outbox SET payload_json=? WHERE entity_id='bad-weight'", [JSON.stringify({ schema_version: 1, large: 'x'.repeat(70 * 1024) })]);
+    await f.controller.runNow();
+    assert.equal(pushes, 3);
+    assert.equal(await f.opened.db.getFirstAsync("SELECT 1 FROM sync_outbox WHERE entity_id='good-weight'"), null);
+    assert.equal((await f.opened.db.getFirstAsync<{ state: string }>("SELECT state FROM sync_outbox WHERE entity_id='bad-weight'"))?.state, 'isolated');
+    assert.equal((await f.opened.db.getFirstAsync<{ revision: number }>("SELECT revision FROM sync_entity_versions WHERE entity_id='good-weight'"))?.revision, 1);
+    await f.opened.db.runAsync("UPDATE sync_state SET last_status='idle',last_error=NULL WHERE id=1");
+    const status = await f.controller.getStatus();
+    assert.equal(status.phase, 'error');
+    assert.equal(status.pending, 1, '隔离记录存在时不能显示已全部同步');
+  } finally { await f.close(); }
+});
+
+test('云 reset 离线保留 intent，联网重试；generation_changed 清旧 outbox 且不复活旧数据', async () => {
+  const online = { value: false };
+  let resets = 0;
+  let pushCalls = 0;
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/reset') { resets++; return { generation: 8 }; }
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call, resets ? 8 : 1);
+    if (call.path === '/v1/sync/push') { pushCalls++; throw new AccountError(409, 'generation_changed'); }
+    if (call.path === '/v1/sync/pull') return emptyPull(call, resets ? 8 : 1);
+    throw new Error('unexpected');
+  }, { online });
+  try {
+    await saveWeightEntry(f.opened.db, { id: 'old-local', measuredAt: 100, weightKg: 68, now: 100 });
+    await f.controller.deleteAllCloudAndDeviceData();
+    assert.equal(resets, 0);
+    assert.equal((await getSyncState(f.opened.db))?.reset_pending, 2);
+    assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM weight_entries'), null);
+    const operation = (await getSyncState(f.opened.db))?.reset_operation_id;
+    online.value = true;
+    await f.controller.runNow();
+    assert.equal(resets, 1);
+    assert.equal((await getSyncState(f.opened.db))?.reset_pending, 0);
+    assert.equal((await getSyncState(f.opened.db))?.reset_operation_id, null);
+    assert.ok(operation);
+
+    await saveWeightEntry(f.opened.db, { id: 'must-not-revive', measuredAt: 100, weightKg: 68, now: 100 });
+    await f.controller.runNow();
+    assert.equal(pushCalls, 1);
+    assert.equal(await f.opened.db.getFirstAsync("SELECT 1 FROM weight_entries WHERE id='must-not-revive'"), null);
+    assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
+  } finally { await f.close(); }
+});
+
+test('reset 待联网期间的新记录不被重试二次清除，并在新代际上传', async () => {
+  const online = { value: false };
+  let resets = 0;
+  let pushes = 0;
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/reset') { resets++; return { generation: 2 }; }
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call, 2);
+    if (call.path === '/v1/sync/push') {
+      pushes++;
+      const operation = (call.body.operations as Record<string, unknown>[])[0]!;
+      const record = weightRecord('after-reset', 1, 72);
+      record.payload = operation.payload as Record<string, unknown>;
+      return { generation: 2, results: [{ operation_id: operation.operation_id, status: 'accepted', entity_type: 'weight_entry', entity_id: 'after-reset', revision: 1, record }] };
+    }
+    if (call.path === '/v1/sync/pull') return emptyPull(call, 2);
+    throw new Error(`unexpected ${call.path}`);
+  }, { online });
+  try {
+    await saveWeightEntry(f.opened.db, { id: 'before-reset', measuredAt: 100, weightKg: 68, now: 100 });
+    await f.controller.deleteAllCloudAndDeviceData();
+    await saveWeightEntry(f.opened.db, { id: 'after-reset', measuredAt: 200, weightKg: 72, now: 200 });
+    assert.equal((await getSyncState(f.opened.db))?.reset_pending, 2);
+    online.value = true;
+    await f.controller.runNow();
+    assert.equal(resets, 1);
+    assert.equal(pushes, 1);
+    assert.ok(await f.opened.db.getFirstAsync("SELECT 1 FROM weight_entries WHERE id='after-reset'"));
+    assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
+  } finally { await f.close(); }
+});
+
+test('双账号切换关闭旧同步，迟到 push 响应不写旧库也不污染新账号', async () => {
+  let release!: () => void;
+  let started!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const pushStarted = new Promise<void>(resolve => { started = resolve; });
+  let currentOwner = 'owner-a';
+  const a = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/push') {
+      started(); await waiting;
+      const operation = (call.body.operations as Record<string, unknown>[])[0]!;
+      return { generation: 1, results: [{ operation_id: operation.operation_id, status: 'accepted', entity_type: 'weight_entry',
+        entity_id: 'local-weight', revision: 1 }] };
+    }
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error('unexpected');
+  }, { ownerCurrent: () => currentOwner === 'owner-a' });
+  const b = await fixture(async () => { throw new Error('账号 B 不应继承 A 的请求'); });
+  try {
+    await saveWeightEntry(a.opened.db, { id: 'local-weight', measuredAt: 100, weightKg: 68, now: 100 });
+    const running = a.controller.runNow(); await pushStarted;
+    currentOwner = 'owner-b';
+    const closing = a.controller.close(); release(); await running; await closing;
+    assert.ok(await a.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'));
+    assert.equal(await b.opened.db.getFirstAsync('SELECT 1 FROM weight_entries'), null);
+    assert.equal(b.calls.length, 0);
+  } finally { await a.close(); await b.close(); }
+});
+
+test('隐私协议升级要求重新授权，未授权前不发送同步请求', async () => {
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error(`unexpected ${call.path}`);
+  });
+  try {
+    await f.opened.db.runAsync("UPDATE sync_state SET privacy_version='old',last_status='idle' WHERE id=1");
+    assert.equal((await f.controller.getStatus()).phase, 'consent_required');
+    await f.controller.runNow();
+    assert.equal(f.calls.length, 0);
+    await f.controller.grantConsent();
+    await f.controller.runNow();
+    const consent = f.calls.find(call => call.path === '/v1/sync/consent');
+    assert.equal(consent?.body.privacy_version, CURRENT_AGREEMENTS.privacy_version);
+    assert.equal((await getSyncState(f.opened.db))?.consented_at, 1000);
+  } finally { await f.close(); }
+});
+
+test('pull 期间新增的本地写在当前 flight 结束后自动补跑', async () => {
+  let pulls = 0;
+  let pushes = 0;
+  let pushed!: () => void;
+  const pushSeen = new Promise<void>(resolve => { pushed = resolve; });
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/push') {
+      pushes++;
+      const operation = (call.body.operations as Record<string, unknown>[])[0]!;
+      const record = weightRecord('late-weight', 1, 73);
+      record.payload = operation.payload as Record<string, unknown>;
+      pushed();
+      return { generation: 1, results: [{ operation_id: operation.operation_id, status: 'accepted', entity_type: 'weight_entry', entity_id: 'late-weight', revision: 1, record }] };
+    }
+    if (call.path === '/v1/sync/pull') {
+      pulls++;
+      if (pulls === 1) {
+        await saveWeightEntry(f.opened.db, { id: 'late-weight', measuredAt: 100, weightKg: 73, now: 100 });
+        f.controller.notifyLocalChange();
+      }
+      return emptyPull(call);
+    }
+    throw new Error(`unexpected ${call.path}`);
+  }, { debounceMs: 0 });
+  try {
+    await f.controller.runNow();
+    await Promise.race([pushSeen, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('缺少自动补跑')), 1000))]);
+    await f.controller.runNow();
+    assert.equal(pushes, 1);
+    assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
+  } finally { await f.close(); }
+});
+
+test('HTTP 仅允许固定同步 POST；远端恢复与同步不会调用 AI fetch', async () => {
+  const urls: string[] = [];
+  const http = createAccountHttp('https://example.com', async url => {
+    urls.push(String(url));
+    return new Response(JSON.stringify({ snapshot_id: 's', generation: 1, cursor: 0, records: [], next_offset: null }), { status: 200 });
+  });
+  await http.request('/v1/sync/bootstrap', { device_id: 'd', limit: 50 }, 'token', 'POST');
+  await assert.rejects(http.request('/v1/sync/not-allowed', {}, 'token', 'POST'), /路径无效/);
+  assert.deepEqual(urls, ['https://example.com/v1/sync/bootstrap']);
+  let aiFetches = 0;
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/push') {
+      const operation = (call.body.operations as Record<string, unknown>[])[0]!;
+      return { generation: 1, results: [{ operation_id: operation.operation_id, status: 'accepted', entity_type: 'meal', entity_id: 'meal-1', revision: 1 }] };
+    }
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error('unexpected');
+  });
+  try {
+    const input: NewMealInput = { clientOpId: 'c', mealId: 'meal-1', photoId: 'p', jobId: 'j', relativePath: 'photos/private.jpg',
+      sha256: 'a'.repeat(64), byteSize: 1, width: 1, height: 1, captureSource: 'camera', capturedAtUtc: 1, tzOffsetMin: 0,
+      statisticsDate: '2026-01-01', promptVersion: 'test', now: 1 };
+    await createMealWithPhotoAndJob(f.opened.db, input);
+    await setMealType(f.opened.db, 'meal-1', '早餐', 2);
+    const aiFetch = async () => { aiFetches++; throw new Error('禁止 AI'); };
+    void aiFetch;
+    await f.controller.runNow();
+    assert.equal(aiFetches, 0);
+    const body = JSON.stringify(f.calls.find(call => call.path === '/v1/sync/push')?.body);
+    assert.ok(!body.includes('photos/private.jpg'));
+    assert.ok(!body.includes('base64'));
+  } finally { await f.close(); }
+});

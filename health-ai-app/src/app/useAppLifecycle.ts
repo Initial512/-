@@ -38,7 +38,7 @@ export function useAppLifecycle({ deps, navRef, refresh, refreshJobStatus, recov
     let eligibilityVersion = 0;
     const triggers = createQueueTriggers((trigger) => runQueue(deps, trigger), lastAppState);
     setRecordNotificationsActive(lastAppState === 'active' || lastAppState === 'unknown');
-    if (!coldStartScheduled.current) { coldStartScheduled.current = true; void triggers.start(); }
+    if (!coldStartScheduled.current) { coldStartScheduled.current = true; void triggers.start(); deps.sync?.start(); }
     const appSub = AppState.addEventListener('change', (state) => {
       if (!active) return;
       if (state !== lastAppState) {
@@ -48,6 +48,7 @@ export function useAppLifecycle({ deps, navRef, refresh, refreshJobStatus, recov
       }
       setRecordNotificationsActive(state === 'active');
       if (state === 'active') {
+        deps.sync?.start();
         // 只刷新当前可见页要用的数据。记录页由 RecordsDataController 自己读，若这里再 refresh()
         // 会把同一天的 dashboard 算两遍（首页快照 + 记录页数据），listRecordDates 也会重复。
         const name = currentRoute(navRef.current).name;
@@ -65,10 +66,11 @@ export function useAppLifecycle({ deps, navRef, refresh, refreshJobStatus, recov
       const nowOnline = s.isConnected === true && s.isInternetReachable !== false;
       if (nowOnline !== wasOnline) eligibilityVersion += 1;
       setOnline(nowOnline);
+      if (nowOnline) deps.sync?.start();
       void triggers.network(nowOnline);
       wasOnline = nowOnline;
     });
-    Network.getNetworkStateAsync().then((s) => { if (active && !receivedNetworkEvent) { wasOnline = s.isConnected === true && s.isInternetReachable !== false; setOnline(wasOnline); void triggers.network(wasOnline); } }).catch(() => undefined);
+    Network.getNetworkStateAsync().then((s) => { if (active && !receivedNetworkEvent) { wasOnline = s.isConnected === true && s.isInternetReachable !== false; setOnline(wasOnline); if (wasOnline) deps.sync?.start(); void triggers.network(wasOnline); } }).catch(() => undefined);
     // 前台尽力唤醒到期任务；没有排队任务时连队列都不启动（避免每 30s 读一遍 Key 与配置）。
     const dueTimer = setInterval(() => {
       if (!active || AppState.currentState !== 'active') return;

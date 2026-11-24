@@ -1,0 +1,610 @@
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from types import SimpleNamespace
+from uuid import uuid4
+import os
+import pytest
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+from app.content_vault import ContentVault
+from app.db import (
+    AIRequest,
+    AIReservation,
+    CostLedger,
+    HealthRecord,
+    HealthRecordVersion,
+    HealthSyncChange,
+    HealthSyncConflict,
+    HealthSyncConsent,
+    HealthSyncHead,
+    HealthSyncSnapshotItem,
+    User,
+)
+from app.sync_schemas import SyncOperation, SyncPush
+from test_auth import ai, authenv, headers, login, register  # noqa: F401
+
+
+@pytest.fixture
+def sync(authenv, tmp_path):  # noqa: F811
+    client, _, now, app = authenv
+    key = tmp_path / "health-content-key"
+    key.write_bytes(bytes(range(32)))
+    key.chmod(0o600)
+    app.state.health_sync.vault = ContentVault(str(key))
+    email = register(authenv)
+    tokens = login(authenv, email)
+    user_id = client.get("/v1/me", headers=headers(tokens)).json()["id"]
+    return SimpleNamespace(
+        client=client,
+        app=app,
+        engine=app.state.engine,
+        tokens=tokens,
+        user=user_id,
+        auth=authenv,
+        now=now,
+    )
+
+
+def operation(
+    entity_type="profile",
+    entity_id="local",
+    base=0,
+    payload=None,
+    deleted=False,
+    operation_id=None,
+):
+    return {
+        "operation_id": operation_id or str(uuid4()),
+        "entity_type": entity_type,
+        "entity_id": entity_id,
+        "base_revision": base,
+        "schema_version": 1,
+        "deleted": deleted,
+        "payload": {"value": "sensitive-health-value"} if payload is None else payload,
+    }
+
+
+def consent(env, tokens=None, device="device-a"):
+    return env.client.post(
+        "/v1/sync/consent",
+        json={"device_id": device, "privacy_version": "privacy-2026-11-24"},
+        headers=headers(tokens or env.tokens),
+    )
+
+
+def push(env, operations, generation=1, batch_id=None, tokens=None, device="device-a"):
+    if isinstance(operations, dict):
+        operations = [operations]
+    return env.client.post(
+        "/v1/sync/push",
+        json={
+            "device_id": device,
+            "batch_id": batch_id or str(uuid4()),
+            "generation": generation,
+            "operations": operations,
+        },
+        headers=headers(tokens or env.tokens),
+    )
+
+
+def pull(env, cursor=0, generation=1, limit=500, tokens=None, device="device-a"):
+    return env.client.post(
+        "/v1/sync/pull",
+        json={
+            "device_id": device,
+            "cursor": cursor,
+            "limit": limit,
+            "generation": generation,
+        },
+        headers=headers(tokens or env.tokens),
+    )
+
+
+def bootstrap(
+    env, snapshot_id=None, offset=0, limit=100, tokens=None, device="device-a"
+):
+    body = {"device_id": device, "offset": offset, "limit": limit}
+    if snapshot_id is not None:
+        body["snapshot_id"] = snapshot_id
+    return env.client.post(
+        "/v1/sync/bootstrap", json=body, headers=headers(tokens or env.tokens)
+    )
+
+
+def test_missing_health_key_disables_only_sync(authenv):  # noqa: F811
+    client, _, _, app = authenv
+    email = register(authenv)
+    tokens = login(authenv, email)
+    response = client.post(
+        "/v1/sync/consent",
+        json={"device_id": "device-a", "privacy_version": "p1"},
+        headers=headers(tokens),
+    )
+    assert (response.status_code, response.json()["error"]["code"]) == (
+        503,
+        "sync_unavailable",
+    )
+    assert client.get("/v1/me", headers=headers(tokens)).status_code == 200
+    assert ai(client, tokens).status_code == 202
+    with Session(app.state.engine) as db:
+        assert db.scalar(select(func.count()).select_from(HealthSyncConsent)) == 0
+
+
+def test_consent_create_encryption_and_no_ai_side_effects(sync, caplog):
+    assert consent(sync).status_code == 200
+    assert consent(sync).status_code == 200
+    before_ai = sync.app.state.queue
+    op = operation(payload={"nickname": "private-health-marker"})
+    response = push(sync, op)
+    assert response.status_code == 200, response.text
+    assert response.headers["Cache-Control"] == "no-store"
+    result = response.json()["results"][0]
+    assert result["status"] == "accepted" and result["revision"] == 1
+    assert result["record"]["payload"] == op["payload"]
+    with Session(sync.engine) as db:
+        assert db.scalar(select(func.count()).select_from(HealthSyncConsent)) == 1
+        record = db.get(HealthRecord, (sync.user, "profile", "local"))
+        version = db.get(HealthRecordVersion, (sync.user, "profile", "local", 1))
+        for stored in (record.payload, version.payload):
+            assert stored["_sealed"] == "aes256gcm-v1"
+            assert "private-health-marker" not in str(stored)
+        assert db.scalar(select(func.count()).select_from(AIRequest)) == 0
+        assert db.scalar(select(func.count()).select_from(AIReservation)) == 0
+        assert db.scalar(select(func.count()).select_from(CostLedger)) == 0
+    assert before_ai is sync.app.state.queue
+    assert "private-health-marker" not in caplog.text
+    rejected = push(
+        sync,
+        operation(
+            entity_type="meal",
+            entity_id="meal-1",
+            payload={"photo": {"base64": "aGVhbHRo"}},
+        ),
+    )
+    assert rejected.status_code == 422
+    assert (
+        push(
+            sync,
+            operation(
+                entity_type="meal",
+                entity_id="meal-1",
+                payload={
+                    "photos": [
+                        {"id": str(uuid4()), "sha256": "0" * 64, "byte_size": 20}
+                    ]
+                },
+            ),
+        ).status_code
+        == 200
+    )
+
+
+def test_two_account_isolation_with_same_ids(sync):
+    other = login(sync.auth, register(sync.auth))
+    other_id = sync.client.get("/v1/me", headers=headers(other)).json()["id"]
+    op_id, batch_id = str(uuid4()), str(uuid4())
+    assert consent(sync).status_code == 200
+    assert consent(sync, other).status_code == 200
+    a = push(
+        sync, operation(payload={"owner": "a"}, operation_id=op_id), batch_id=batch_id
+    )
+    b = push(
+        sync,
+        operation(payload={"owner": "b"}, operation_id=op_id),
+        tokens=other,
+        batch_id=batch_id,
+    )
+    assert a.status_code == b.status_code == 200
+    assert a.json()["results"][0]["record"]["payload"] == {"owner": "a"}
+    assert b.json()["results"][0]["record"]["payload"] == {"owner": "b"}
+    assert other_id != sync.user
+    snapshot = bootstrap(sync).json()
+    assert bootstrap(sync, snapshot["snapshot_id"], tokens=other).status_code == 404
+    assert [c["payload"] for c in pull(sync).json()["changes"]] == [{"owner": "a"}]
+    assert [c["payload"] for c in pull(sync, tokens=other).json()["changes"]] == [
+        {"owner": "b"}
+    ]
+
+
+def test_batch_and_operation_replay_conflict_rolls_back_whole_batch(sync):
+    assert consent(sync).status_code == 200
+    batch_id = str(uuid4())
+    op = operation()
+    first = push(sync, op, batch_id=batch_id)
+    replay = push(sync, op, batch_id=batch_id)
+    assert replay.json() == first.json()
+    duplicate = push(sync, op)
+    assert duplicate.json()["results"][0]["status"] == "duplicate"
+    with Session(sync.engine) as db:
+        assert db.get(HealthSyncHead, sync.user).cursor == 1
+        assert db.scalar(select(func.count()).select_from(HealthRecordVersion)) == 1
+    changed = operation(operation_id=op["operation_id"], payload={"changed": True})
+    fresh = operation(entity_id="other", payload={"must_not_commit": True})
+    assert push(sync, [changed, fresh]).status_code == 409
+    assert push(sync, [op, fresh], batch_id=batch_id).status_code == 409
+    with Session(sync.engine) as db:
+        assert db.get(HealthRecord, (sync.user, "profile", "other")) is None
+        assert db.get(HealthSyncHead, sync.user).cursor == 1
+
+
+def test_snapshot_is_immutable_and_pull_uses_exact_version(sync):
+    assert consent(sync).status_code == 200
+    first = operation(payload={"revision": 1})
+    second = operation(
+        entity_type="meal", entity_id="meal-1", payload={"name": "lunch"}
+    )
+    assert push(sync, [first, second]).status_code == 200
+    snapshot = bootstrap(sync, limit=1).json()
+    assert snapshot["cursor"] == 2 and len(snapshot["records"]) == 1
+    assert snapshot["next_offset"] == 1
+    updated = operation(base=1, payload={"revision": 2})
+    weight = operation(
+        entity_type="weight_entry", entity_id="weight-1", payload={"kg": 60}
+    )
+    assert push(sync, [updated, weight]).status_code == 200
+    old_page = bootstrap(sync, snapshot["snapshot_id"], offset=0, limit=10).json()
+    assert old_page["cursor"] == snapshot["cursor"] == 2
+    assert [(r["entity_id"], r["revision"]) for r in old_page["records"]] == [
+        ("meal-1", 1),
+        ("local", 1),
+    ]
+    profile = next(r for r in old_page["records"] if r["entity_id"] == "local")
+    assert profile["payload"] == {"revision": 1}
+    new_snapshot = bootstrap(sync).json()
+    assert new_snapshot["cursor"] == 4 and len(new_snapshot["records"]) == 3
+    page = pull(sync, limit=1).json()
+    assert page["changes"][0]["revision"] == 1
+    assert page["changes"][0]["payload"] == {"revision": 1}
+    assert page["next_cursor"] == 1 and page["has_more"] is True
+    everything = pull(sync).json()["changes"]
+    assert [(c["revision"], c["payload"]) for c in everything][:3] == [
+        (1, {"revision": 1}),
+        (1, {"name": "lunch"}),
+        (2, {"revision": 2}),
+    ]
+
+
+def test_reliable_profile_three_way_merge_and_missing_base_archive(sync):
+    assert consent(sync).status_code == 200
+    base = {"name": "a", "height": 170, "age": 30}
+    assert push(sync, operation(payload=base)).status_code == 200
+    current = push(sync, operation(base=1, payload={**base, "name": "b"}))
+    assert current.json()["results"][0]["revision"] == 2
+    merged = push(sync, operation(base=1, payload={**base, "height": 175}))
+    assert merged.json()["results"][0]["record"]["payload"] == {
+        "name": "b",
+        "height": 175,
+        "age": 30,
+    }
+    incompatible = operation(base=1, payload={**base, "name": "c"})
+    conflict = push(sync, incompatible)
+    assert conflict.json()["results"][0]["status"] == "conflict"
+    assert conflict.json()["results"][0]["record"]["payload"]["name"] == "b"
+    with Session(sync.engine) as db:
+        assert db.get(HealthSyncHead, sync.user).cursor == 3
+        db.execute(
+            delete(HealthRecordVersion).where(
+                HealthRecordVersion.user_id == sync.user,
+                HealthRecordVersion.entity_id == "local",
+                HealthRecordVersion.revision == 1,
+            )
+        )
+        db.commit()
+    missing = operation(base=1, payload={**base, "age": 31}, operation_id=str(uuid4()))
+    response = push(sync, missing)
+    assert response.json()["results"][0]["status"] == "conflict"
+    with Session(sync.engine) as db:
+        archive = db.scalar(
+            select(HealthSyncConflict).where(
+                HealthSyncConflict.operation_id == missing["operation_id"]
+            )
+        )
+        assert archive.reason == "base_unavailable"
+        clear = sync.app.state.health_sync.open(
+            archive.incoming_payload,
+            sync.user,
+            "profile",
+            "local",
+            archive.incoming_revision,
+            "conflict:" + missing["operation_id"],
+        )
+        assert clear == missing["payload"]
+
+
+def test_meal_merges_only_compatible_item_changes_without_recalculation(sync):
+    assert consent(sync).status_code == 200
+    a, b, c = str(uuid4()), str(uuid4()), str(uuid4())
+    base = {
+        "note": "base",
+        "food_items": [
+            {"id": a, "kcal_est": 100, "protein_g": 5},
+            {"id": b, "kcal_est": 50, "protein_g": 2},
+        ],
+    }
+    assert (
+        push(
+            sync, operation(entity_type="meal", entity_id="meal-1", payload=base)
+        ).status_code
+        == 200
+    )
+    assert (
+        push(
+            sync,
+            operation(
+                entity_type="meal",
+                entity_id="meal-1",
+                base=1,
+                payload={**base, "note": "current"},
+            ),
+        ).status_code
+        == 200
+    )
+    incoming = {
+        **base,
+        "food_items": base["food_items"] + [{"id": c, "kcal_est": 75, "protein_g": 3}],
+    }
+    merged = push(
+        sync,
+        operation(entity_type="meal", entity_id="meal-1", base=1, payload=incoming),
+    ).json()
+    after = merged["results"][0]["record"]["payload"]
+    assert after["note"] == "current"
+    assert after["food_items"] == incoming["food_items"]
+    current_incompatible = {
+        **after,
+        "food_items": [
+            {**after["food_items"][0], "kcal_est": 200},
+            *after["food_items"][1:],
+        ],
+    }
+    assert (
+        push(
+            sync,
+            operation(
+                entity_type="meal",
+                entity_id="meal-1",
+                base=3,
+                payload=current_incompatible,
+            ),
+        ).status_code
+        == 200
+    )
+    loser = {
+        **after,
+        "food_items": [
+            {**after["food_items"][0], "kcal_est": 150},
+            *after["food_items"][1:],
+        ],
+    }
+    conflict = push(
+        sync, operation(entity_type="meal", entity_id="meal-1", base=3, payload=loser)
+    ).json()
+    assert conflict["results"][0]["status"] == "conflict"
+    assert (
+        conflict["results"][0]["record"]["payload"]["food_items"][0]["kcal_est"] == 200
+    )
+
+
+def test_delete_reset_and_old_generation_cannot_resurrect(sync):
+    assert consent(sync).status_code == 200
+    assert consent(sync, device="device-b").status_code == 200
+    original = operation(entity_type="meal", entity_id="meal-1", payload={"name": "v1"})
+    original_profile = operation(payload={"secret": "must-be-removed"})
+    assert push(sync, [original, original_profile]).status_code == 200
+    assert (
+        push(
+            sync,
+            operation(
+                entity_type="meal", entity_id="meal-1", base=1, payload={"name": "v2"}
+            ),
+        ).status_code
+        == 200
+    )
+    deleted_operation = operation(
+        entity_type="meal", entity_id="meal-1", base=1, payload={}, deleted=True
+    )
+    deleted = push(sync, deleted_operation)
+    assert deleted.json()["results"][0]["status"] == "accepted"
+    assert deleted.json()["results"][0]["record"]["deleted"] is True
+    stale_edit = push(
+        sync,
+        operation(
+            entity_type="meal",
+            entity_id="meal-1",
+            base=2,
+            payload={"name": "resurrect"},
+        ),
+    )
+    assert stale_edit.json()["results"][0]["status"] == "conflict"
+    old_snapshot = bootstrap(sync).json()
+    with Session(sync.engine) as db:
+        before_reset = db.get(HealthSyncHead, sync.user).cursor
+    reset_id = str(uuid4())
+    reset = sync.client.post(
+        "/v1/sync/reset",
+        json={"device_id": "device-a", "operation_id": reset_id, "generation": 1},
+        headers=headers(sync.tokens),
+    )
+    assert reset.status_code == 200 and reset.json() == {"generation": 2}
+    replay = sync.client.post(
+        "/v1/sync/reset",
+        json={"device_id": "device-a", "operation_id": reset_id, "generation": 1},
+        headers=headers(sync.tokens),
+    )
+    assert replay.json() == reset.json()
+    for old_response in (
+        pull(sync, cursor=before_reset, device="device-b"),
+        bootstrap(sync, old_snapshot["snapshot_id"], device="device-b"),
+        push(sync, deleted_operation, generation=1),
+        push(sync, operation(entity_id="new", payload={"alive": True}), generation=1),
+    ):
+        assert (old_response.status_code, old_response.json()["error"]["code"]) == (
+            409,
+            "generation_changed",
+        )
+    recreated = push(
+        sync,
+        operation(payload={"secret": "new-profile"}),
+        generation=2,
+    )
+    assert recreated.json()["results"][0]["status"] == "accepted"
+    assert recreated.json()["results"][0]["revision"] == 1
+    current = bootstrap(sync).json()
+    assert current["generation"] == 2
+    assert current["records"] == [recreated.json()["results"][0]["record"]]
+    assert "must-be-removed" not in str(current)
+    with Session(sync.engine) as db:
+        assert db.get(HealthRecord, (sync.user, "profile", "new")) is None
+        assert db.get(HealthSyncHead, sync.user).generation == 2
+        assert db.scalar(
+            select(func.count())
+            .select_from(HealthRecordVersion)
+            .where(HealthRecordVersion.entity_type == "meal")
+        ) == 0
+        assert db.scalar(select(func.count()).select_from(HealthSyncConflict)) == 0
+        assert db.scalar(
+            select(func.count())
+            .select_from(HealthSyncSnapshotItem)
+            .where(HealthSyncSnapshotItem.snapshot_id == old_snapshot["snapshot_id"])
+        ) == 0
+
+
+def test_nutrition_plan_order_does_not_use_client_version(sync):
+    assert consent(sync).status_code == 200
+    first = operation(
+        entity_type="nutrition_plan",
+        entity_id="plan-1",
+        payload={"version": 7, "kcal": 1800},
+    )
+    second = operation(
+        entity_type="nutrition_plan",
+        entity_id="plan-2",
+        payload={"version": 7, "kcal": 1900},
+    )
+    assert push(sync, [first, second]).status_code == 200
+    with Session(sync.engine) as db:
+        first_order = db.get(
+            HealthRecord, (sync.user, "nutrition_plan", "plan-1")
+        ).confirmed_order
+        second_order = db.get(
+            HealthRecord, (sync.user, "nutrition_plan", "plan-2")
+        ).confirmed_order
+        assert second_order > first_order
+    assert (
+        push(
+            sync,
+            operation(
+                entity_type="nutrition_plan",
+                entity_id="plan-1",
+                base=1,
+                payload={"version": 7, "kcal": 1700},
+            ),
+        ).status_code
+        == 200
+    )
+    stale = push(
+        sync,
+        operation(
+            entity_type="nutrition_plan",
+            entity_id="plan-1",
+            base=1,
+            payload={"version": 7, "kcal": 1600},
+        ),
+    )
+    assert stale.json()["results"][0]["status"] == "accepted"
+    with Session(sync.engine) as db:
+        plans = db.scalars(
+            select(HealthRecord)
+            .where(
+                HealthRecord.user_id == sync.user,
+                HealthRecord.entity_type == "nutrition_plan",
+            )
+            .order_by(HealthRecord.entity_id)
+        ).all()
+        assert plans[0].confirmed_order != plans[1].confirmed_order
+        current = db.get(HealthRecord, (sync.user, "nutrition_plan", "plan-1"))
+        assert current.confirmed_order > plans[1].confirmed_order
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(HealthRecordVersion)
+                .where(HealthRecordVersion.entity_id == "plan-1")
+            )
+            == 3
+        )
+
+
+def test_sync_rows_are_removed_by_final_account_purge(sync):
+    assert consent(sync).status_code == 200
+    assert push(sync, operation()).status_code == 200
+    assert bootstrap(sync).status_code == 200
+    with Session(sync.engine) as db, db.begin():
+        user = db.get(User, sync.user)
+        user.status, user.delete_after = "deleting", sync.now[0] - 1
+    assert sync.app.state.accounts.purge(limit=1) is True
+    assert sync.app.state.accounts.purge(limit=1) is False
+    with Session(sync.engine) as db:
+        assert db.scalar(select(func.count()).select_from(HealthRecord)) == 0
+        assert db.scalar(select(func.count()).select_from(HealthRecordVersion)) == 0
+        assert db.scalar(select(func.count()).select_from(HealthSyncChange)) == 0
+        assert db.scalar(select(func.count()).select_from(HealthSyncConsent)) == 0
+        assert db.get(HealthSyncHead, sync.user) is None
+
+
+def test_hk_compose_uses_a_separate_health_content_key():
+    compose = (Path(__file__).parents[1] / "ops/hk/compose.yaml").read_text()
+    assert "HEALTH_CONTENT_KEY_FILE: /run/secrets/health-content.key" in compose
+    assert "source: ./private-state/health-content.key" in compose
+    assert "target: /run/secrets/health-content.key" in compose
+
+
+def test_sync_strict_input_and_authentication(sync):
+    valid = operation()
+    for change in (
+        {"base_revision": "0"},
+        {"deleted": 0},
+        {"entity_type": "unknown"},
+        {"entity_id": "bad id"},
+    ):
+        assert push(sync, valid | change).status_code == 422
+    assert (
+        push(sync, operation(payload={"large": "x" * (64 * 1024 + 1)})).status_code
+        == 422
+    )
+    assert (
+        sync.client.post(
+            "/v1/sync/pull",
+            json={"device_id": "d", "cursor": 0, "limit": 10, "generation": 1},
+        ).status_code
+        == 401
+    )
+
+
+@pytest.mark.skipif(
+    not os.getenv("QINGSHI_AUTH_TEST_DATABASE"),
+    reason="isolated PostgreSQL not configured",
+)
+def test_pg_snapshot_and_cursor_commit_order(sync):
+    if sync.engine.dialect.name != "postgresql":
+        pytest.skip("isolated PostgreSQL required")
+    assert consent(sync).status_code == 200
+    body = SyncPush(
+        device_id="device-a",
+        batch_id=uuid4(),
+        generation=1,
+        operations=[SyncOperation(**operation())],
+    )
+
+    def create_snapshot():
+        return bootstrap(sync).json()
+
+    def create_record():
+        return sync.app.state.health_sync.push(sync.user, body)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        snapshot_future = pool.submit(create_snapshot)
+        push_future = pool.submit(create_record)
+        snapshot = snapshot_future.result(timeout=10)
+        push_future.result(timeout=10)
+    assert snapshot["cursor"] == len(snapshot["records"])
+    assert snapshot["cursor"] in {0, 1}

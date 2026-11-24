@@ -1,0 +1,458 @@
+import { AccountError } from './accounts/api.ts';
+import { CURRENT_AGREEMENTS } from './accounts/agreements.ts';
+import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+import {
+  applyRemoteRecord, getSyncState, prepareInitialManifest, serializeDirtyOutbox, withRemoteApplyGuard,
+  type OutboxRow, type SyncChange, type SyncEntityType, type SyncRecord, type SyncState,
+} from '../infrastructure/persistence/cloudSyncRepository.ts';
+
+export type CloudSyncPhase = 'consent_required' | 'disabled' | 'syncing' | 'idle' | 'offline' | 'backoff' | 'reset_pending' | 'error';
+export type CloudSyncStatus = { phase: CloudSyncPhase; pending: number; lastError: string | null; retryAfter: number };
+export type CloudSyncCleanup = (mode: 'cloud_reset' | 'generation_changed', operationId: string | null) => Promise<void>;
+type Authorized = (path: string, body?: unknown, method?: string) => Promise<unknown>;
+type PushOperation = {
+  operation_id: string; entity_type: SyncEntityType; entity_id: string; base_revision: number;
+  schema_version: number; deleted: boolean; payload: Record<string, unknown>;
+};
+type PushResult = {
+  operation_id: string; status: string; entity_type: SyncEntityType; entity_id: string;
+  revision: number; record?: SyncRecord;
+};
+const ENTITY_TYPES = new Set<SyncEntityType>(['meal', 'profile', 'nutrition_plan', 'weight_entry']);
+const PAGE_LIMIT = 50;
+const MAX_BATCHES_PER_RUN = 20;
+
+function invalid(): AccountError { return new AccountError(502, 'invalid_response'); }
+function map(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid();
+  return value as Record<string, unknown>;
+}
+function string(value: unknown): string { if (typeof value !== 'string' || !value) throw invalid(); return value; }
+function number(value: unknown, integer = true): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || (integer && !Number.isSafeInteger(value)) || value < 0) throw invalid();
+  return value;
+}
+function syncRecord(value: unknown, cursor?: number): SyncRecord | SyncChange {
+  const row = map(value);
+  const entityType = string(row.entity_type) as SyncEntityType;
+  if (!ENTITY_TYPES.has(entityType) || typeof row.deleted !== 'boolean') throw invalid();
+  if (row.payload !== null && (typeof row.payload !== 'object' || Array.isArray(row.payload))) throw invalid();
+  return { ...(cursor === undefined ? {} : { cursor: number(cursor) }), entity_type: entityType, entity_id: string(row.entity_id),
+    revision: number(row.revision), deleted: row.deleted, payload: row.payload as Record<string, unknown> | null };
+}
+function bootstrapResponse(value: unknown) {
+  const row = map(value);
+  if (!Array.isArray(row.records) || (row.next_offset !== null && typeof row.next_offset !== 'number')) throw invalid();
+  return { snapshot_id: string(row.snapshot_id), generation: number(row.generation), cursor: number(row.cursor),
+    records: row.records.map(item => syncRecord(item) as SyncRecord),
+    next_offset: row.next_offset === null ? null : number(row.next_offset) };
+}
+function pullResponse(value: unknown) {
+  const row = map(value);
+  if (!Array.isArray(row.changes) || typeof row.has_more !== 'boolean') throw invalid();
+  return { generation: number(row.generation), changes: row.changes.map(item => {
+    const change = map(item); return syncRecord(change, number(change.cursor)) as SyncChange;
+  }), next_cursor: number(row.next_cursor), has_more: row.has_more };
+}
+function pushResponse(value: unknown) {
+  const row = map(value);
+  if (!Array.isArray(row.results)) throw invalid();
+  return { generation: number(row.generation), results: row.results.map(item => {
+    const result = map(item); const entityType = string(result.entity_type) as SyncEntityType;
+    if (!ENTITY_TYPES.has(entityType)) throw invalid();
+    const parsed: PushResult = { operation_id: string(result.operation_id), status: string(result.status), entity_type: entityType,
+      entity_id: string(result.entity_id), revision: number(result.revision),
+      ...(result.record === undefined ? {} : { record: syncRecord(result.record) as SyncRecord }) };
+    return parsed;
+  }) };
+}
+
+export class CloudSyncController {
+  private readonly db: SqlDatabase;
+  private readonly authorized: Authorized;
+  private readonly ownerCurrent: () => boolean;
+  private readonly ownerUserId: string;
+  private readonly datasetId: string;
+  private readonly newId: () => string;
+  private readonly now: () => number;
+  private readonly online?: () => Promise<boolean>;
+  private readonly cleanup?: CloudSyncCleanup;
+  private readonly debounceMs: number;
+  private active = true;
+  private flight: Promise<void> | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private queuedDelay: number | null = null;
+  private readonly sentUpdatedAt = new Map<string, number>();
+
+  constructor(options: {
+    db: SqlDatabase; authorized: Authorized; ownerCurrent: () => boolean; ownerUserId: string; datasetId: string;
+    newId: () => string; now?: () => number; online?: () => Promise<boolean>; cleanup?: CloudSyncCleanup; debounceMs?: number;
+  }) {
+    this.db = options.db; this.authorized = options.authorized; this.ownerCurrent = options.ownerCurrent;
+    this.ownerUserId = options.ownerUserId; this.datasetId = options.datasetId; this.newId = options.newId;
+    this.now = options.now ?? Date.now; this.online = options.online; this.cleanup = options.cleanup;
+    this.debounceMs = options.debounceMs ?? 750;
+  }
+
+  start(): void { if (this.active) this.schedule(0); }
+  notifyLocalChange(): void { if (this.active) this.schedule(this.debounceMs); }
+
+  private schedule(delay: number): void {
+    if (!this.active) return;
+    const wait = Math.max(0, delay);
+    if (this.flight) {
+      this.queuedDelay = this.queuedDelay === null ? wait : Math.min(this.queuedDelay, wait);
+      return;
+    }
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => { this.timer = null; void this.runNow(); }, wait);
+  }
+
+  async close(): Promise<void> {
+    this.active = false;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.queuedDelay = null;
+    await this.flight?.catch(() => undefined);
+  }
+
+  async getStatus(): Promise<CloudSyncStatus> {
+    const state = await getSyncState(this.db);
+    const counts = await this.db.getFirstAsync<{ pending: number; isolated: number }>(`SELECT
+      SUM(CASE WHEN state='pending' THEN 1 ELSE 0 END) pending,
+      SUM(CASE WHEN state='isolated' THEN 1 ELSE 0 END) isolated FROM sync_outbox`);
+    const pending = (counts?.pending ?? 0) + (counts?.isolated ?? 0);
+    if (!state) return { phase: 'disabled', pending, lastError: null, retryAfter: 0 };
+    const current: CloudSyncPhase = state.disabled ? 'disabled'
+      : state.privacy_version !== CURRENT_AGREEMENTS.privacy_version ? 'consent_required'
+        : state.reset_pending ? 'reset_pending' : state.last_status === 'offline' ? 'offline'
+        : state.last_status === 'backoff' ? 'backoff' : state.last_status === 'error' ? 'error'
+          : state.last_status === 'syncing' || state.last_status === 'consent_pending' ? 'syncing' : 'idle';
+    const phase = current === 'idle' && (counts?.isolated ?? 0) > 0 ? 'error' : current;
+    return { phase, pending, lastError: state.last_error ?? (phase === 'error' ? 'isolated_operations' : null), retryAfter: state.retry_after };
+  }
+
+  async grantConsent(): Promise<void> {
+    this.assertIdentity();
+    const now = this.now();
+    await this.db.runAsync(`UPDATE sync_state SET privacy_version=?,consented_at=?,disabled=0,
+      last_status='consent_pending',last_error=NULL,retry_after=0,failures=0,updated_at=? WHERE id=1 AND owner_user_id=? AND dataset_id=?`,
+    [CURRENT_AGREEMENTS.privacy_version, now, now, this.ownerUserId, this.datasetId]);
+    this.schedule(0);
+  }
+
+  /** Persists the destructive intent and clears this device before any network outcome is known. */
+  async deleteAllCloudAndDeviceData(): Promise<void> {
+    await this.flight;
+    this.assertIdentity();
+    const state = await this.requireState();
+    if (state.privacy_version !== CURRENT_AGREEMENTS.privacy_version) throw new AccountError(403, 'sync_consent_required');
+    const operationId = state.reset_operation_id ?? this.newId();
+    await this.db.runAsync(`UPDATE sync_state SET reset_operation_id=?,reset_pending=1,disabled=0,last_status='reset_pending',
+      last_error=NULL,retry_after=0,failures=0,updated_at=? WHERE id=1 AND owner_user_id=? AND dataset_id=?`,
+    [operationId, this.now(), this.ownerUserId, this.datasetId]);
+    await this.clearLocal('cloud_reset', operationId);
+    await this.runNow();
+  }
+
+  runNow(): Promise<void> {
+    if (!this.active) return Promise.resolve();
+    if (this.flight) return this.flight;
+    const work = this.cycle().catch(error => this.handleFailure(error)).finally(() => {
+      if (this.flight === work) {
+        this.flight = null;
+        const queued = this.queuedDelay;
+        this.queuedDelay = null;
+        if (queued !== null && this.active) this.schedule(queued);
+      }
+    });
+    this.flight = work;
+    return work;
+  }
+
+  private assertIdentity(): void {
+    if (!this.active || !this.ownerCurrent()) throw new AccountError(401, 'account_mismatch');
+  }
+  private async requireState(): Promise<SyncState> {
+    this.assertIdentity();
+    const state = await getSyncState(this.db);
+    if (!state || state.owner_user_id !== this.ownerUserId || state.dataset_id !== this.datasetId) throw new AccountError(401, 'dataset_mismatch');
+    return state;
+  }
+  private async request(path: string, body: unknown): Promise<unknown> {
+    const before = await this.requireState();
+    if (before.disabled) throw new AccountError(409, 'sync_disabled');
+    const result = await this.authorized(path, body, 'POST');
+    const after = await this.requireState();
+    if (before.device_id !== after.device_id) throw new AccountError(401, 'device_mismatch');
+    if (after.disabled) throw new AccountError(409, 'sync_disabled');
+    if (before.reset_operation_id !== after.reset_operation_id || before.reset_pending !== after.reset_pending) throw new AccountError(409, 'reset_superseded');
+    return result;
+  }
+
+  private async cycle(): Promise<void> {
+    let state = await this.requireState();
+    if (state.disabled || state.privacy_version !== CURRENT_AGREEMENTS.privacy_version) return;
+    if (this.online && !await this.online()) {
+      await this.db.runAsync("UPDATE sync_state SET last_status='offline',updated_at=? WHERE id=1", [this.now()]);
+      return;
+    }
+    if (state.retry_after > this.now()) { this.schedule(state.retry_after - this.now()); return; }
+    const consentPending = state.last_status === 'consent_pending';
+    await this.db.runAsync("UPDATE sync_state SET last_status='syncing',last_error=NULL,updated_at=? WHERE id=1", [this.now()]);
+    state = await this.requireState();
+    if (consentPending) {
+      await this.request('/v1/sync/consent', { device_id: state.device_id, privacy_version: state.privacy_version });
+    }
+    if (state.reset_pending) {
+      if (state.reset_pending === 1 && state.reset_operation_id) await this.clearLocal('cloud_reset', state.reset_operation_id);
+      state = await this.requireState();
+      await this.sendReset(state);
+      state = await this.requireState();
+    }
+    state = await this.requireState();
+    if (!state.bootstrap_complete) {
+      if (!state.bootstrap_manifest_json && !state.bootstrap_snapshot_id) await prepareInitialManifest(this.db, this.now());
+      await this.bootstrap();
+    }
+    await serializeDirtyOutbox(this.db, this.now());
+    await this.pushPending();
+    await this.pull();
+    await this.db.runAsync(`UPDATE sync_state SET last_status='idle',last_error=NULL,failures=0,retry_after=0,updated_at=?
+      WHERE id=1 AND owner_user_id=? AND dataset_id=?`, [this.now(), this.ownerUserId, this.datasetId]);
+    const left = await this.db.getFirstAsync('SELECT 1 FROM sync_outbox WHERE payload_json IS NULL');
+    if (!left) await this.db.runAsync('UPDATE sync_state SET bootstrap_manifest_json=NULL WHERE id=1 AND bootstrap_complete=1 AND NOT EXISTS (SELECT 1 FROM sync_outbox)');
+  }
+
+  private async bootstrap(): Promise<void> {
+    for (let pages = 0; pages < 1000; pages++) {
+      const state = await this.requireState();
+      if (state.bootstrap_complete) return;
+      const response = bootstrapResponse(await this.request('/v1/sync/bootstrap', {
+        device_id: state.device_id, ...(state.bootstrap_snapshot_id ? { snapshot_id: state.bootstrap_snapshot_id } : {}),
+        ...(state.bootstrap_offset ? { offset: state.bootstrap_offset } : {}), limit: PAGE_LIMIT,
+      }));
+      if (state.bootstrap_snapshot_id && response.snapshot_id !== state.bootstrap_snapshot_id) throw invalid();
+      const complete = response.next_offset === null;
+      await this.db.transaction(async tx => {
+        const current = await tx.getFirstAsync<SyncState>('SELECT * FROM sync_state WHERE id=1');
+        if (!current || current.owner_user_id !== this.ownerUserId || current.dataset_id !== this.datasetId || current.device_id !== state.device_id) throw new AccountError(401, 'superseded');
+        if (current.disabled || current.reset_pending) throw new AccountError(409, 'sync_disabled');
+        if (current.bootstrap_snapshot_id && current.bootstrap_snapshot_id !== response.snapshot_id) throw new AccountError(409, 'snapshot_changed');
+        await withRemoteApplyGuard(tx, async () => {
+          for (const record of response.records) await applyRemoteRecord(tx, record, this.now());
+          await tx.runAsync(`UPDATE sync_state SET bootstrap_snapshot_id=?,bootstrap_offset=?,generation=?,
+            bootstrap_complete=?,cursor=CASE WHEN ?=1 THEN ? ELSE cursor END,updated_at=? WHERE id=1`,
+          [response.snapshot_id, response.next_offset ?? state.bootstrap_offset, response.generation, complete ? 1 : 0,
+            complete ? 1 : 0, response.cursor, this.now()]);
+        });
+      });
+      if (complete) return;
+    }
+    throw new AccountError(502, 'too_many_pages');
+  }
+
+  private async loadBatch(): Promise<{ row: OutboxRow; baseRevision: number }[]> {
+    const result: { row: OutboxRow; baseRevision: number }[] = [];
+    await this.db.transaction(async tx => {
+      const rows = await tx.getAllAsync<OutboxRow>("SELECT * FROM sync_outbox WHERE state='pending' AND payload_json IS NOT NULL ORDER BY updated_at,operation_id LIMIT ?", [PAGE_LIMIT]);
+      for (const row of rows) {
+        const version = await tx.getFirstAsync<{ revision: number }>('SELECT revision FROM sync_entity_versions WHERE entity_type=? AND entity_id=?', [row.entity_type, row.entity_id]);
+        result.push({ row, baseRevision: version?.revision ?? 0 });
+        await tx.runAsync('UPDATE sync_outbox SET attempts=attempts+1 WHERE operation_id=?', [row.operation_id]);
+      }
+    });
+    return result;
+  }
+
+  private async pushPending(): Promise<void> {
+    for (let batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
+      await serializeDirtyOutbox(this.db, this.now());
+      const loaded = await this.loadBatch();
+      if (!loaded.length) return;
+      const state = await this.requireState();
+      const operations: PushOperation[] = loaded.map(({ row, baseRevision }) => ({
+        operation_id: row.operation_id, entity_type: row.entity_type, entity_id: row.entity_id, base_revision: baseRevision,
+        schema_version: row.schema_version, deleted: !!row.deleted, payload: JSON.parse(row.payload_json!) as Record<string, unknown>,
+      }));
+      this.sentUpdatedAt.clear();
+      for (const { row } of loaded) this.sentUpdatedAt.set(row.operation_id, row.updated_at);
+      let response: ReturnType<typeof pushResponse>;
+      try {
+        response = pushResponse(await this.request('/v1/sync/push', { device_id: state.device_id, batch_id: this.newId(),
+          generation: state.generation, operations }));
+      } catch (error) {
+        if (error instanceof AccountError && error.kind === 'invalid' && error.code !== 'generation_changed') {
+          if (operations.length === 1) {
+            await this.isolateOperations(operations, error.code);
+            throw error;
+          }
+          // Validation is request-wide on the server. Retry a rejected batch separately so
+          // one malformed aggregate cannot isolate otherwise valid health records.
+          let rejected = false;
+          for (const operation of operations) {
+            let single: ReturnType<typeof pushResponse>;
+            try {
+              single = pushResponse(await this.request('/v1/sync/push', {
+                device_id: state.device_id, batch_id: this.newId(), generation: state.generation, operations: [operation],
+              }));
+            } catch (singleError) {
+              if (singleError instanceof AccountError && singleError.kind === 'invalid' && singleError.code !== 'generation_changed') {
+                await this.isolateOperations([operation], singleError.code);
+                rejected = true;
+                continue;
+              }
+              throw singleError;
+            }
+            if (single.generation !== state.generation) throw new AccountError(409, 'generation_changed');
+            await this.applyPushResults([operation], single.results);
+          }
+          if (rejected) throw new AccountError(422, 'sync_operations_rejected');
+          return;
+        }
+        throw error;
+      }
+      if (response.generation !== state.generation) throw new AccountError(409, 'generation_changed');
+      await this.applyPushResults(operations, response.results);
+    }
+    throw new AccountError(502, 'too_many_batches');
+  }
+
+  private async isolateOperations(operations: PushOperation[], reason: string): Promise<void> {
+    await this.db.transaction(async tx => {
+      for (const operation of operations) await tx.runAsync(`UPDATE sync_outbox SET state='isolated',last_error=?,updated_at=?
+        WHERE operation_id=? AND payload_json=?`, [reason, this.now(), operation.operation_id, JSON.stringify(operation.payload)]);
+      await tx.runAsync("UPDATE sync_state SET last_status='error',last_error=?,updated_at=? WHERE id=1", [reason, this.now()]);
+    });
+  }
+
+  private async applyPushResults(operations: PushOperation[], results: PushResult[]): Promise<void> {
+    if (results.length !== operations.length) throw invalid();
+    const byId = new Map(operations.map(operation => [operation.operation_id, operation]));
+    await this.db.transaction(async tx => {
+      const syncState = await tx.getFirstAsync<SyncState>('SELECT * FROM sync_state WHERE id=1');
+      if (!syncState || syncState.disabled || syncState.reset_pending) throw new AccountError(409, 'sync_disabled');
+      await withRemoteApplyGuard(tx, async () => {
+        for (const result of results) {
+          const sent = byId.get(result.operation_id);
+          if (!sent || sent.entity_type !== result.entity_type || sent.entity_id !== result.entity_id) throw invalid();
+          if (result.status === 'generation_changed') throw new AccountError(409, 'generation_changed');
+          const sentJson = JSON.stringify(sent.payload);
+          const current = await tx.getFirstAsync<OutboxRow>('SELECT * FROM sync_outbox WHERE operation_id=?', [sent.operation_id]);
+          const superseded = await tx.getFirstAsync<OutboxRow>(`SELECT * FROM sync_outbox
+            WHERE entity_type=? AND entity_id=? AND operation_id<>? AND state='pending'`, [sent.entity_type, sent.entity_id, sent.operation_id]);
+          const unchanged = current?.payload_json === sentJson && current.updated_at === this.sentUpdatedAt.get(sent.operation_id);
+          if (['error', 'invalid', 'permanent', 'rejected'].includes(result.status)) {
+            if (unchanged) await tx.runAsync("UPDATE sync_outbox SET state='isolated',last_error=?,updated_at=? WHERE operation_id=?", [result.status, this.now(), sent.operation_id]);
+            continue;
+          }
+          const conflict = result.status === 'conflict';
+          if (!conflict && !['accepted', 'duplicate'].includes(result.status)) throw invalid();
+          if (conflict && !result.record) throw invalid();
+          if (conflict) await tx.runAsync(`INSERT INTO sync_conflicts(operation_id,entity_type,entity_id,local_payload_json,remote_record_json,reason,created_at,resolved_at)
+            VALUES(?,?,?,?,?,?,?,?)`, [sent.operation_id, sent.entity_type, sent.entity_id, sentJson, JSON.stringify(result.record), result.status, this.now(), this.now()]);
+          if (unchanged) await tx.runAsync('DELETE FROM sync_outbox WHERE operation_id=?', [sent.operation_id]);
+          if (result.record) {
+            if (result.record.entity_type !== sent.entity_type || result.record.entity_id !== sent.entity_id) throw invalid();
+            // A newer local afterimage descends from this accepted payload. Only then is advancing
+            // its merge base safe; a server-merged or pulled record must not be treated as its base.
+            const linearSuperseded = !!superseded && !conflict && result.record.deleted === sent.deleted && JSON.stringify(result.record.payload) === sentJson;
+            if (linearSuperseded) {
+              await tx.runAsync(`INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES(?,?,?,?)
+                ON CONFLICT(entity_type,entity_id) DO UPDATE SET revision=MAX(revision,excluded.revision),updated_at=excluded.updated_at`,
+              [sent.entity_type, sent.entity_id, result.revision, this.now()]);
+            } else await applyRemoteRecord(tx, result.record, this.now(), conflict && unchanged);
+          } else if (unchanged) {
+            await tx.runAsync(`INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES(?,?,?,?)
+              ON CONFLICT(entity_type,entity_id) DO UPDATE SET revision=MAX(revision,excluded.revision),updated_at=excluded.updated_at`,
+            [sent.entity_type, sent.entity_id, result.revision, this.now()]);
+          }
+        }
+      });
+    });
+  }
+
+  private async pull(): Promise<void> {
+    for (let pages = 0; pages < 1000; pages++) {
+      const state = await this.requireState();
+      const response = pullResponse(await this.request('/v1/sync/pull', { device_id: state.device_id, cursor: state.cursor,
+        limit: PAGE_LIMIT, generation: state.generation }));
+      if (response.generation !== state.generation) throw new AccountError(409, 'generation_changed');
+      await this.db.transaction(async tx => {
+        const current = await tx.getFirstAsync<SyncState>('SELECT * FROM sync_state WHERE id=1');
+        if (!current || current.owner_user_id !== this.ownerUserId || current.dataset_id !== this.datasetId
+          || current.cursor !== state.cursor || current.generation !== state.generation) throw new AccountError(409, 'superseded');
+        if (current.disabled || current.reset_pending) throw new AccountError(409, 'sync_disabled');
+        await withRemoteApplyGuard(tx, async () => {
+          for (const change of response.changes) await applyRemoteRecord(tx, change, this.now());
+          await tx.runAsync('UPDATE sync_state SET cursor=?,updated_at=? WHERE id=1', [response.next_cursor, this.now()]);
+        });
+      });
+      if (!response.has_more) return;
+    }
+    throw new AccountError(502, 'too_many_pages');
+  }
+
+  private async sendReset(state: SyncState): Promise<void> {
+    const operationId = state.reset_operation_id;
+    if (!operationId) throw new AccountError(400, 'reset_operation_missing');
+    const response = await this.request('/v1/sync/reset', { device_id: state.device_id, operation_id: operationId, generation: state.generation });
+    const generation = response === undefined ? state.generation + 1 : number(map(response).generation);
+    await this.db.runAsync(`UPDATE sync_state SET reset_pending=0,reset_operation_id=NULL,generation=?,cursor=0,bootstrap_snapshot_id=NULL,
+      bootstrap_offset=0,bootstrap_complete=0,bootstrap_manifest_json=NULL,last_status='syncing',updated_at=?
+      WHERE id=1 AND reset_operation_id=? AND owner_user_id=? AND dataset_id=?`,
+    [generation, this.now(), operationId, this.ownerUserId, this.datasetId]);
+  }
+
+  private async clearLocal(mode: 'cloud_reset' | 'generation_changed', operationId: string | null): Promise<void> {
+    if (this.cleanup) return this.cleanup(mode, operationId);
+    await clearSyncBusinessData(this.db, this.now(), mode === 'generation_changed');
+  }
+
+  private async handleFailure(error: unknown): Promise<void> {
+    if (!this.active) return;
+    if (error instanceof AccountError && (error.code === 'generation_changed' || error.code === 'snapshot_changed')) {
+      await this.clearLocal('generation_changed', null).catch(() => undefined);
+      await this.db.runAsync(`UPDATE sync_state SET generation=0,cursor=0,bootstrap_snapshot_id=NULL,bootstrap_offset=0,bootstrap_complete=0,
+        bootstrap_manifest_json=NULL,reset_pending=0,reset_operation_id=NULL,last_status='idle',last_error=NULL,retry_after=0,failures=0,updated_at=? WHERE id=1`, [this.now()]).catch(() => undefined);
+      this.schedule(0);
+      return;
+    }
+    const now = this.now();
+    const current = await getSyncState(this.db).catch(() => null);
+    if (!current) return;
+    const failure = current.failures + 1;
+    const transient = error instanceof AccountError && (error.kind === 'network' || error.kind === 'server' || error.kind === 'limited');
+    const backoff = Math.min(60_000, 1000 * 2 ** Math.min(6, failure - 1));
+    const jitter = Math.floor(Math.random() * Math.min(1000, backoff));
+    const retryAfter = error instanceof AccountError && error.retryAfterMs !== undefined ? now + error.retryAfterMs : now + backoff + jitter;
+    const phase = error instanceof AccountError && error.kind === 'network' ? 'offline' : transient ? 'backoff' : 'error';
+    await this.db.runAsync('UPDATE sync_state SET last_status=?,last_error=?,failures=?,retry_after=?,updated_at=? WHERE id=1',
+      [phase, error instanceof AccountError ? error.code : 'local_error', transient ? failure : current.failures, transient ? retryAfter : 0, now]);
+    if (transient) this.schedule(Math.max(0, retryAfter - now));
+  }
+}
+
+/** Unit-test/embedded fallback. Native runtime injects the file-aware clear operation instead. */
+export async function clearSyncBusinessData(db: SqlDatabase, now: number, remoteGeneration: boolean): Promise<void> {
+  await db.transaction(async tx => {
+    await tx.runAsync('UPDATE sync_state SET applying_remote=1 WHERE id=1');
+    try {
+      for (const table of ['recipe_ai_requests', 'retake_operations', 'meal_food_corrections', 'food_items', 'ai_jobs', 'meal_photos', 'meals', 'nutrition_plans', 'health_profiles', 'weight_entries']) await tx.runAsync(`DELETE FROM ${table}`);
+      await tx.runAsync("DELETE FROM app_settings WHERE key NOT IN ('deepseek_key_paused_reason')");
+      for (const table of ['sync_outbox', 'sync_entity_versions', 'sync_conflicts']) await tx.runAsync(`DELETE FROM ${table}`);
+      await tx.runAsync(`UPDATE sync_state SET cursor=0,bootstrap_snapshot_id=NULL,bootstrap_offset=0,bootstrap_complete=0,
+        bootstrap_manifest_json=NULL,disabled=0,reset_pending=?,reset_operation_id=CASE WHEN ?=1 THEN reset_operation_id ELSE NULL END,updated_at=? WHERE id=1`,
+      [remoteGeneration ? 0 : 2, remoteGeneration ? 0 : 1, now]);
+    } finally { await tx.runAsync('UPDATE sync_state SET applying_remote=0 WHERE id=1'); }
+  });
+}
+
+/** Notifies only after a committed business transaction; sync's own raw db is never wrapped. */
+export function instrumentCloudSyncWrites(db: SqlDatabase, notify: () => void): SqlDatabase {
+  return {
+    ...db,
+    runAsync: async (sql, params) => { const result = await db.runAsync(sql, params); notify(); return result; },
+    transaction: async task => { await db.transaction(task); notify(); },
+  };
+}

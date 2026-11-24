@@ -12,6 +12,7 @@ services:
       MOCK_MAIL_CAPTURE: "false"
       MOCK_AUTO_ALLOWANCE: "true"
       CONTENT_KEY_FILE: /run/secrets/ai-content.key
+      HEALTH_CONTENT_KEY_FILE: /run/secrets/health-content.key
     volumes:
       - type: bind
         source: ./recipe-library
@@ -23,6 +24,12 @@ services:
         type: bind
         source: ./private-state/content.key
         target: /run/secrets/ai-content.key
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./private-state/health-content.key
+        target: /run/secrets/health-content.key
         read_only: true
         bind:
           create_host_path: false

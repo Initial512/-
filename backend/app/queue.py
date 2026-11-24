@@ -121,6 +121,10 @@ class Queue:
             )
             if request_id is not None and row is None:
                 return False
+            if row is not None:
+                reservation = db.get(AIReservation, row.id)
+                if not reservation or reservation.price_version != self.price_version():
+                    return False
             if self.cfg.provider == "deepseek":
                 policy = real_ai_policy(self.cfg, self.now())
                 if row is not None and row.kind not in policy.kinds:
@@ -651,6 +655,7 @@ class Queue:
             reservation = db.get(AIReservation, row.id)
             price = db.get(ProviderPrice, reservation.price_version)
             if price.version != self.price_version():
+                self._abort_unsent_row(db, row)
                 return None
             if self.cfg.provider == "deepseek":
                 if row.kind not in real_ai_policy(self.cfg, self.now()).kinds:
@@ -791,6 +796,42 @@ class Queue:
                 raise Fault(404, "not_found")
             return self.view(db, row)
 
+    def _abort_unsent_row(self, db, row, attempt=None):
+        row.state, row.delivery, row.error_code = (
+            "cancelled",
+            "not_sent",
+            "aborted_before_send",
+        )
+        if attempt:
+            attempt.state, attempt.finished_at, attempt.error_code = (
+                "cancelled",
+                self.now(),
+                "aborted_before_send",
+            )
+        self.account(db, row, "release", attempt=attempt)
+        row.fence += 1
+        row.lease_owner, row.lease_until = None, None
+        row.expires_at = self.now() + self.cfg.result_ttl_seconds
+        db.execute(delete(AIPayload).where(AIPayload.request_id == row.id))
+
+    def abort_unsent(self, request_id, fence, worker_id):
+        """Close a committed send boundary only before this worker calls providers."""
+        with Session(self.engine) as db, db.begin():
+            self.control(db, authorized=True)
+            row = self.owned(db, request_id, fence, worker_id, "dispatching")
+            if not row:
+                return False
+            attempt = db.scalar(select(AIAttempt).where(AIAttempt.request_id == row.id))
+            if (
+                not attempt
+                or attempt.fence != fence
+                or attempt.state != "dispatching"
+                or attempt.finished_at is not None
+            ):
+                return False
+            self._abort_unsent_row(db, row, attempt)
+            return True
+
     def cancel_row(self, db, row, reason="cancel_after_dispatch"):
         if row.state not in {"accepted", "queued", "dispatching"}:
             return
@@ -817,15 +858,16 @@ class Queue:
         db.execute(delete(AIPayload).where(AIPayload.request_id == row.id))
 
     def access(self, request_id, user_id, action=None):
-        with Session(self.engine) as db, db.begin():
-            # GET uses no scheduling/claim/dispatch side effect and no provider.
-            if action and db.get(AIControl, "global"):
-                self.control(db)
-            row = db.scalar(
-                select(AIRequest)
-                .where(AIRequest.id == request_id, AIRequest.user_id == user_id)
-                .with_for_update()
+        with Session(self.engine) as db:
+            # GET is a plain read; ACK locks only its own request, never ai_control.
+            query = select(AIRequest).where(
+                AIRequest.id == request_id, AIRequest.user_id == user_id
             )
+            if action is not None:
+                query = query.with_for_update()
+            if action == "cancel" and db.get(AIControl, "global"):
+                self.control(db)
+            row = db.scalar(query)
             if not row:
                 raise Fault(404, "not_found")
             if row.expires_at and row.expires_at <= self.now():
@@ -838,8 +880,12 @@ class Queue:
                 if row.state != "succeeded":
                     raise Fault(409, "invalid_state")
                 row.acked = True
-            db.flush()
-            return self.view(db, row)
+            if action is not None:
+                db.flush()
+            result = self.view(db, row)
+            if action is not None:
+                db.commit()
+            return result
 
     def work_flags(self):
         """Read-only hints. Claim and recovery still enforce their own dispatch gates."""

@@ -1,0 +1,99 @@
+import json
+from typing import Literal
+from uuid import UUID
+from pydantic import Field, model_validator
+from app.schemas import Strict
+
+ENTITY_TYPES = Literal["profile", "nutrition_plan", "meal", "weight_entry"]
+ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+MAX_PAYLOAD_BYTES = 64 * 1024
+
+
+def validate_payload(value):
+    def visit(node):
+        if isinstance(node, dict):
+            for key, child in node.items():
+                normalized = key.lower().replace("-", "_")
+                if (
+                    normalized
+                    in {"base64", "bytes", "file_bytes", "photo_bytes", "image_bytes"}
+                    or normalized.endswith("_base64")
+                    or normalized.endswith("_bytes")
+                ):
+                    raise ValueError("photo files cannot be synchronized")
+                visit(child)
+        elif isinstance(node, list):
+            for child in node:
+                visit(child)
+        elif isinstance(node, str) and node.startswith("data:image/"):
+            raise ValueError("photo files cannot be synchronized")
+
+    visit(value)
+    try:
+        size = len(
+            json.dumps(
+                value,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+                allow_nan=False,
+            ).encode()
+        )
+    except (TypeError, ValueError):
+        raise ValueError("invalid sync payload") from None
+    if size > MAX_PAYLOAD_BYTES:
+        raise ValueError("sync payload too large")
+    return value
+
+
+class SyncConsent(Strict):
+    device_id: str = Field(min_length=1, max_length=100, pattern=ID_PATTERN)
+    privacy_version: str = Field(min_length=1, max_length=40)
+
+
+class SyncBootstrap(Strict):
+    device_id: str = Field(min_length=1, max_length=100, pattern=ID_PATTERN)
+    snapshot_id: UUID | None = None
+    offset: int = Field(default=0, strict=True, ge=0, le=2_147_483_647)
+    limit: int = Field(default=100, strict=True, ge=1, le=200)
+
+
+class SyncOperation(Strict):
+    operation_id: UUID
+    entity_type: ENTITY_TYPES
+    entity_id: str = Field(min_length=1, max_length=128, pattern=ID_PATTERN)
+    base_revision: int = Field(strict=True, ge=0, le=2_147_483_647)
+    schema_version: int = Field(strict=True, ge=1, le=1000)
+    deleted: bool = Field(strict=True)
+    payload: dict
+
+    @model_validator(mode="after")
+    def valid_payload(self):
+        self.payload = validate_payload(self.payload)
+        return self
+
+
+class SyncPush(Strict):
+    device_id: str = Field(min_length=1, max_length=100, pattern=ID_PATTERN)
+    batch_id: UUID
+    generation: int = Field(strict=True, ge=1, le=2_147_483_647)
+    operations: list[SyncOperation] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def unique_operations(self):
+        if len({op.operation_id for op in self.operations}) != len(self.operations):
+            raise ValueError("duplicate operation id")
+        return self
+
+
+class SyncPull(Strict):
+    device_id: str = Field(min_length=1, max_length=100, pattern=ID_PATTERN)
+    cursor: int = Field(strict=True, ge=0, le=9_223_372_036_854_775_807)
+    limit: int = Field(strict=True, ge=1, le=500)
+    generation: int = Field(strict=True, ge=1, le=2_147_483_647)
+
+
+class SyncReset(Strict):
+    device_id: str = Field(min_length=1, max_length=100, pattern=ID_PATTERN)
+    operation_id: UUID
+    generation: int = Field(strict=True, ge=1, le=2_147_483_647)

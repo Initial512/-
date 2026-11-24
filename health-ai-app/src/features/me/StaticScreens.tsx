@@ -97,7 +97,7 @@ export function TermsScreen({ onBack }: { onBack?: () => void }) {
     { title: '账号与安全', lines: ['注册时应提供可用邮箱并妥善保管密码。修改密码和注销账号会撤销相应服务器会话；本机饮食记录不会因这些操作自动删除。'] },
     { title: '健康信息边界', lines: ['照片识别和营养目标均为算法估算，仅供日常生活方式参考，不构成医学诊断、医疗处方或专业营养治疗建议。'] },
     { title: '数据与费用', lines: ['独立模式的 AI 调用费用由你的 DeepSeek 账户承担；托管模式使用服务端额度。已发出的请求无法收回，仍可能继续处理或产生费用。'] },
-    { title: '账号注销', lines: ['注销需要当前密码确认。服务器会停用账号、撤销全部会话并清除 AI 内容缓存。30 天待清理期结束后，服务器通过维护任务清理登录资料和协议记录，保留必要的安全、运营及用量记录。如需同时清除本机记录，请在注销前使用设置里的「清除数据」。'] },
+    { title: '账号注销', lines: ['注销需要当前密码确认。服务器会停用账号、撤销全部会话并清除 AI 内容缓存。30 天待清理期结束后，服务器通过维护任务清理登录资料、协议记录及云同步健康记录，保留必要的安全、运营及用量记录。如需同时清除本机记录，请在注销前使用设置里的「清除本机数据」。'] },
   ]} />;
 }
 
@@ -113,7 +113,7 @@ export function PermissionsScreen({ onBack }: { onBack: () => void }) {
 export function AboutScreen({ onBack }: { onBack: () => void }) {
   return <InformationScreen title="关于轻食记" onBack={onBack} sections={[
     { title: '版本信息', lines: [`轻食记 ${APP_VERSION}`, `Android 版本号 ${ANDROID_VERSION_CODE}`] },
-    { title: '数据存储', lines: ['健康档案、目标、餐食与照片保存在本机，并按账号隔离。当前版本不提供健康记录云同步或云备份。'] },
+    { title: '数据存储', lines: ['健康档案、目标、餐食与照片保存在本机，并按账号隔离。支持云同步的账号构建会在一次性授权后同步健康记录；照片文件不上传，仅同步必要元数据。'] },
     { title: '服务边界', lines: ['账号认证由香港轻食记服务提供；AI 数据按实际模式由香港服务转发或直接发送至 DeepSeek。'] },
   ]} />;
 }
@@ -121,7 +121,8 @@ export function AboutScreen({ onBack }: { onBack: () => void }) {
 export function PrivacyScreen({ onBack, managed = false }: { onBack?: () => void; managed?: boolean }) {
   const account = useAccountEntry();
   return <InformationScreen title="隐私政策" onBack={onBack} footer={`版本 ${CURRENT_AGREEMENTS.privacy_version} · 2026 年 11 月 23 日`} providerPolicy sections={[
-    { title: '本机数据', lines: ['健康档案、目标、餐食记录和照片保存在设备本地，有账号时按账号隔离。应用没有云同步或云备份，卸载或清除应用数据会丢失记录。此前确认过身份的账号在网络或账号服务暂时不可用时可以查看该账号的本机记录。', account ? '账号登录使用邮箱和密码。服务端保存密码哈希，以及账号同意的协议版本和时间。本机通过系统安全存储保存账号会话信息。' : '独立模式无需轻食记账号。'] },
+    { title: '本机数据', lines: ['健康档案、目标、餐食记录和照片保存在设备本地，有账号时按账号隔离。卸载或清除应用数据会丢失未同步记录。此前确认过身份的账号在网络或账号服务暂时不可用时可以查看该账号的本机记录。', account ? '账号登录使用邮箱和密码。服务端保存密码哈希，以及账号同意的协议版本和时间。本机通过系统安全存储保存账号会话信息。' : '独立模式无需轻食记账号。'] },
+    ...(managed ? [{ title: '云同步与照片边界', lines: ['首次上传前会单独显示一次性授权。授权后，健康档案、餐食聚合与营养历史、人工纠正、营养目标/计划和体重历史通过 HTTPS 在你的账号设备间同步；旧共享库、游客和恢复数据不会自动上传。', '照片文件和 base64 内容绝不上传，仅同步照片标识、尺寸、摘要等恢复来源所需元数据。其他设备恢复时显示照片缺失，不会伪造识别任务或产生 AI 费用。', '「清除本机数据」只清当前设备并停用自动回填；「删除全部云端及设备数据」是独立危险操作，会传播删除并在离线时保留待同步请求。'] }] : []),
     { title: '香港服务与第三方 AI', lines: managed
       ? ['登录信息和协议确认提交至香港轻食记服务。主动启动识别时，香港服务将本次压缩餐食照片、你填写的说明和识别提示发送给 DeepSeek，用于生成餐食识别结果。',
         '主动提交 AI 食谱问题时，香港服务将本次问题和发送的对话上下文交给 DeepSeek，用于生成食谱建议。发给 DeepSeek 的请求仅含任务内容和必要提示。',
@@ -151,7 +152,7 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
           <View style={s.avatar}><Icon name="person" color={colors.text} size={26} /></View>
           <View style={s.identityText}>
             <Text numberOfLines={1} style={s.identityName}>{email ?? '本机用户'}</Text>
-            <Text style={s.identityMeta}>{account ? account.phase === 'offline' ? '当前查看本机记录' : '账号已登录 · 健康记录仍保存在本机' : '无需账号 · 数据仅保存在本机'}</Text>
+            <Text style={s.identityMeta}>{account ? account.phase === 'offline' ? '当前查看本机记录' : '账号已登录 · 本机记录可离线查看' : '无需账号 · 数据仅保存在本机'}</Text>
           </View>
         </View>
         <ProfileSummary variant="qingshi" state={planning} now={now} title="健康档案与目标" onView={() => onOpen('health')}

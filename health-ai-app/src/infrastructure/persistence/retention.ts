@@ -60,6 +60,7 @@ export async function purgeDeletedMealRemnants(
   const meals = await db.getAllAsync<{ id: string }>(
     `SELECT m.id FROM meals m
       WHERE m.deleted_at IS NOT NULL AND m.deleted_at <= ?
+        AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.entity_type='meal' AND o.entity_id=m.id AND o.payload_json IS NULL AND o.state='pending')
         AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id = m.id AND j.state IN ('queued','processing','retry_wait'))
         AND (
           EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id = m.id)

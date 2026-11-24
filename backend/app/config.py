@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     user_concurrency: int = Field(default=1, ge=1, le=1)
     ai_creates_per_minute: int = Field(default=6, ge=1, le=100)
     content_key_file: str | None = None
+    health_content_key_file: str | None = None
     dispatch_marker_file: str | None = None
     recipe_catalog_dir: str = "/run/recipes"
 

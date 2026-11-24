@@ -43,7 +43,8 @@ test('健康档案摘要展示已填写的运动频率', async () => {
   await render(<Providers><ProfileSummary state={planning} now={0} onEdit={jest.fn()} /></Providers>);
   expect(screen.getByText('运动频率')).toBeTruthy();
   expect(screen.getByText('每周 3–4 次')).toBeTruthy();
-  expect(screen.getByText('22.9 · 正常')).toBeTruthy();
+  expect(screen.getByText('22.9')).toBeTruthy();
+  expect(screen.queryByText(/正常/)).toBeNull();
 });
 
 test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 回我的，版本仅在我的', async () => {
@@ -65,7 +66,7 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
   expect(screen.queryByText('隐私、权限、数据与版本')).toBeNull();
   expect(screen.getAllByText(version)).toHaveLength(1);
   expect(screen.queryByText('AI 与 Key')).toBeNull();
-  expect(screen.queryByRole('button', { name: '清除数据' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '清除本机数据' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '查看健康档案与目标' }));
   expect(onOpen).toHaveBeenCalledWith('health');
 
@@ -78,7 +79,7 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
   expect(onOpen).toHaveBeenCalledWith('aiKey');
   await fireEvent.press(screen.getByRole('button', { name: '隐私政策' }));
   expect(onOpen).toHaveBeenCalledWith('privacy');
-  expect(screen.getByRole('button', { name: '清除数据' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '清除本机数据' })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '返回我的' }));
   expect(screen.getByRole('header', { name: '我的' })).toBeTruthy();
   expect(screen.getAllByText(version)).toHaveLength(1);
