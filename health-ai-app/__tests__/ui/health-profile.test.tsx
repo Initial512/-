@@ -64,17 +64,30 @@ describe('Health profile five-step flow', () => {
     expect(screen.queryByTestId('onboarding-bmi')).toBeNull();
     await fireEvent.changeText(height, '170');
     expect(screen.getByLabelText(/BMI 20\.8，正常/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: '第2步，你的年龄是？' }));
+    const age = screen.getByLabelText('年龄（岁）');
+    await fireEvent.changeText(age, '');
+    await fireEvent.press(screen.getByRole('tab', { name: '第3步，了解你的身体' }));
+    expect(screen.queryByTestId('onboarding-bmi')).toBeNull();
+    await fireEvent.press(screen.getByRole('tab', { name: '第2步，你的年龄是？' }));
+    await fireEvent.changeText(screen.getByLabelText('年龄（岁）'), '30');
+    await fireEvent.press(screen.getByRole('tab', { name: '第3步，了解你的身体' }));
+    expect(screen.getByLabelText(/BMI 20\.8，正常/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '继续' }));
     await fireEvent.press(screen.getByRole('radio', { name: '每周 3–4 次' }));
     await fireEvent.press(screen.getByRole('radio', { name: '经常走动' }));
     await fireEvent.press(screen.getByRole('button', { name: '继续' }));
     await fireEvent.press(screen.getByRole('radio', { name: '健康维持' }));
     expect(screen.queryByText('确认营养目标')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: '保存档案（暂不生成目标）' }));
-    await screen.findByRole('header', { name: '健康档案与目标' });
+    await fireEvent.press(screen.getByRole('button', { name: '保存并预览参考目标' }));
+    await screen.findByRole('header', { name: '确认营养目标' });
+    expect(screen.getByText('每日目标')).toBeTruthy();
+    expect(screen.getByText('蛋白质')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '确认并启用这份目标' }));
+    await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
     const saved = await loadPlanningState(env.deps.db, env.clock.t);
-    expect(saved.profile?.input).toMatchObject({ age: 30, heightCm: 170, weightKg: 60, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: null });
-    expect(saved.current).toBeNull();
+    expect(saved.profile?.input).toMatchObject({ age: 30, heightCm: 170, weightKg: 60, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general' });
+    expect(saved.current).not.toBeNull();
   });
 
   test('returning to edit preserves an existing active goal until the separate confirmation', async () => {
@@ -139,18 +152,20 @@ describe.each(['heightCm', 'weightKg'] as const)('editing %s', (field) => {
     await fireEvent.changeText(await screen.findByLabelText(field === 'heightCm' ? '身高（cm）' : '体重（kg）'), String(value));
     await fireEvent.press(screen.getByRole('tab', { name: '第5步，你的健康目标' }));
     expect(screen.queryByText('营养目标适用性')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: healthScope === 'general' ? '保存并预览参考目标' : '保存档案（暂不生成目标）' }));
+    await fireEvent.press(screen.getByRole('button', { name: healthScope === 'special' || healthScope === 'unsure' ? '保存档案（暂不生成目标）' : '保存并预览参考目标' }));
     await waitFor(async () => {
-      expect((await planning.read()).profile?.input).toEqual({ ...profile.input, [field]: value });
+      expect((await planning.read()).profile?.input).toEqual({ ...profile.input, healthScope: healthScope ?? 'general', [field]: value });
     });
-    if (healthScope === 'general') await screen.findByText('确认营养目标');
+    if (healthScope === 'general' || healthScope === null) await screen.findByText('确认营养目标');
     else await screen.findByRole('header', { name: '健康档案与目标' });
     const saved = await planning.read({ includePlanDetails: true });
+    const expectedScope = healthScope ?? 'general';
+    expect(saved.profile?.input.healthScope).toBe(expectedScope);
     expect(saved.current).toEqual(history[0]);
     expect(saved.history).toEqual(history);
-    if (healthScope !== 'general') {
+    if (healthScope === 'special' || healthScope === 'unsure') {
       expect(saved.draft).toBeNull();
-      await expect(planning.preview(saved.profile!.revision)).rejects.toMatchObject({ code: healthScope === null ? 'incomplete' : 'unsupported' });
+      await expect(planning.preview(saved.profile!.revision)).rejects.toMatchObject({ code: 'unsupported' });
     }
     await view.unmount();
     await render(<Providers><HealthProfileScreen planning={planning} onExit={jest.fn(async () => {})} initialStep={2} /></Providers>);
@@ -161,14 +176,14 @@ describe.each(['heightCm', 'weightKg'] as const)('editing %s', (field) => {
   });
 });
 
-test('first profile saves without inferring applicability or generating a target', async () => {
+test('an incomplete first profile keeps the adult default while saving without a target', async () => {
   env = await makeEnv();
   const planning = createHealthPlanning(env.deps);
   await render(<Providers><HealthProfileScreen planning={planning} onExit={jest.fn(async () => {})} onboarding initialStep={4} /></Providers>);
   await fireEvent.press(await screen.findByRole('button', { name: '保存档案（暂不生成目标）' }));
   await screen.findByRole('header', { name: '健康档案与目标' });
   const saved = await planning.read({ includePlanDetails: true });
-  expect(saved.profile?.input.healthScope).toBeNull();
+  expect(saved.profile?.input.healthScope).toBe('general');
   expect(saved.profile?.eligibility).toBe('incomplete');
   expect(saved.current).toBeNull();
   expect(saved.draft).toBeNull();

@@ -58,7 +58,7 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<StoredPlan | null>(null);
   const fill = useCallback((data: HealthInput, extra: ProfileDetails = emptyProfileDetails(), revision: number|null = null) => {
-    setDraftRevision(revision); setInput({...data}); setDetails(extra);
+    setDraftRevision(revision); setInput({...data, healthScope: data.healthScope ?? 'general'}); setDetails(extra);
     setNumbers({ age: data.age?.toString() ?? '', heightCm: data.heightCm?.toString() ?? '', weightKg: data.weightKg?.toString() ?? '' });
   }, []);
   const reload = useCallback(async () => {
@@ -174,9 +174,7 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
       {STEP_INTROS[step] ? <Text style={muted}>{STEP_INTROS[step]}</Text> : null}
       <Animated.View style={{opacity:phase}}><ProfileWizardStep step={step} input={input} setInput={setInput} numbers={numbers} setNumbers={setNumbers}
         details={details} setDetails={setDetails} disabled={busy}/></Animated.View>
-      {step === 4 && !canPreview && !message ? <Text style={muted}>{draft.healthScope === null
-        ? '尚无普通成人适用性记录。可先保存档案并记录饮食。'
-        : assessment.reasons.join('\n')}</Text> : null}
+      {step === 4 && !canPreview && !message ? <Text style={muted}>{assessment.reasons.join('\n')}</Text> : null}
       {Object.values(errors).map((error,index)=><Text key={index} accessibilityRole="alert" style={muted}>{error}</Text>)}
     </> : null}
     {state && mode === 'overview' ? <>

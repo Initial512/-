@@ -14,7 +14,7 @@ export interface HealthInput {
   goal: keyof typeof GOAL_LABELS | null;
   healthScope: 'general' | 'special' | 'unsure' | null;
 }
-export const emptyHealthInput = (): HealthInput => ({ age: null, heightCm: null, weightKg: null, sex: null, activity: null, goal: 'maintain', healthScope: null });
+export const emptyHealthInput = (): HealthInput => ({ age: null, heightCm: null, weightKg: null, sex: null, activity: null, goal: 'maintain', healthScope: 'general' });
 export type HealthErrors = Partial<Record<keyof HealthInput, string>>;
 export type BmiBand = 'underweight' | 'normal' | 'overweight' | 'obese';
 export type SafetyAdjustment = 'kcal_floor' | 'bmi_floor';

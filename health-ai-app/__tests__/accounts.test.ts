@@ -334,6 +334,20 @@ test('agreement receipts survive logout and are scoped to the authenticated acco
   assert.deepEqual((await f.session.login('existing@example.com', password)).agreements, receipt);
 });
 
+test('agreement endpoint version errors identify server incompatibility without mislabeling other requests', async () => {
+  for (const status of [400, 404, 422]) {
+    const api = createAccountHttp('https://account.example.com', async () => new Response(null, { status }));
+    await assert.rejects(api.request('/v1/me/agreements', CURRENT_AGREEMENTS, 'opaque-test-value', 'PUT'), e =>
+      e instanceof AccountError && e.code === 'agreement_api_unsupported'
+      && /账号服务版本暂不支持保存协议记录/.test(e.message)
+      && !e.message.includes('请检查输入内容'));
+  }
+  const login = createAccountHttp('https://account.example.com', async () => new Response(null, { status: 422 }));
+  await assert.rejects(login.request('/v1/auth/login', {}), e =>
+    e instanceof AccountError && e.code === 'request_failed'
+    && !e.message.includes('账号服务版本暂不支持保存协议记录'));
+});
+
 test('a server-rejected logout access token is refreshed after the local session is cleared', async () => {
   const f = fixture();
   const requests: string[] = [];

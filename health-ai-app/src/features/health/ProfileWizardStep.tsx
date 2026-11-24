@@ -53,7 +53,7 @@ const list=StyleSheet.create({
   label:{color:qingshi.muted,fontSize:13,lineHeight:18,fontWeight:'600',marginBottom:-8},
 });
 function BmiPreview({input}: {input: HealthInput}) {
-  const metrics = bodyMetrics(input, { allowUnrecordedScope: true });
+  const metrics = bodyMetrics(input);
   if (!metrics) return null;
   const { bmi } = metrics;
   const band = classifyBmi(bmi)!;
