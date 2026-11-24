@@ -12,9 +12,10 @@ export interface HealthInput {
   sex: 'male' | 'female' | 'not_applicable' | null;
   activity: keyof typeof ACTIVITIES | null;
   goal: keyof typeof GOAL_LABELS | null;
-  healthScope: 'general' | 'special' | 'unsure' | null;
+  /** default_adult is an app assumption for generic estimates, never a user declaration. */
+  healthScope: 'default_adult' | 'general' | 'special' | 'unsure' | null;
 }
-export const emptyHealthInput = (): HealthInput => ({ age: null, heightCm: null, weightKg: null, sex: null, activity: null, goal: 'maintain', healthScope: 'general' });
+export const emptyHealthInput = (): HealthInput => ({ age: null, heightCm: null, weightKg: null, sex: null, activity: null, goal: 'maintain', healthScope: 'default_adult' });
 export type HealthErrors = Partial<Record<keyof HealthInput, string>>;
 export type BmiBand = 'underweight' | 'normal' | 'overweight' | 'obese';
 export type SafetyAdjustment = 'kcal_floor' | 'bmi_floor';
@@ -59,7 +60,7 @@ export function assessHealth(input: HealthInput): Assessment {
   if (input.sex !== null && !['male', 'female', 'not_applicable'].includes(input.sex)) errors.sex = '请选择公式生理参数';
   if (input.activity !== null && !Object.hasOwn(ACTIVITIES, input.activity)) errors.activity = '请选择活动水平';
   if (input.goal !== null && !Object.hasOwn(GOAL_LABELS, input.goal)) errors.goal = '请选择目标';
-  if (input.healthScope !== null && !['general', 'special', 'unsure'].includes(input.healthScope)) errors.healthScope = '请选择适用情况';
+  if (input.healthScope !== null && !['default_adult', 'general', 'special', 'unsure'].includes(input.healthScope)) errors.healthScope = '请选择适用情况';
   if (Object.keys(errors).length) return { kind: 'invalid', errors, reasons: ['请修正输入后保存。'] };
   const missing = (Object.keys(input) as (keyof HealthInput)[]).filter((k) => input[k] === null);
   if (missing.length) {
@@ -69,7 +70,7 @@ export function assessHealth(input: HealthInput): Assessment {
   const reasons: string[] = [];
   if (input.age! < 19 || input.age! > 64) reasons.push('当前普通成人参考功能仅适用于 19–64 岁。');
   if (input.sex === 'not_applicable') reasons.push('所选研究公式的生理参数不适用，暂不估算。');
-  if (input.healthScope !== 'general') reasons.push('孕哺期、疾病营养治疗、进食障碍、特殊生理情况或适用性不确定时，请先咨询专业人员。');
+  if (input.healthScope === 'special' || input.healthScope === 'unsure' || input.healthScope === null) reasons.push('孕哺期、疾病营养治疗、进食障碍、特殊生理情况或适用性不确定时，请先咨询专业人员。');
   const bmi = input.weightKg! / (input.heightCm! / 100) ** 2;
   if (bmi < 18.5 || bmi >= 40) reasons.push('当前体重与身高超出本功能保守适用范围（BMI 18.5 至小于 40），请寻求个别评估；不据此推断体脂率。');
   if (input.goal === 'gain' && bmi >= 24) reasons.push(GAIN_REFUSAL);

@@ -27,12 +27,22 @@ test('年龄不足、特殊情况、适用性未知、缺失及非有限身体�
     assert.equal(bodyMetrics({...INPUT,...change}),null);
   assert.equal(bodyMetrics({...INPUT,healthScope:null}),null);
 });
+test('系统默认成人范围可生成通用参考，但与显式用户适用性声明保持区分',()=>{
+  const input={...INPUT,healthScope:emptyHealthInput().healthScope};
+  assert.equal(input.healthScope,'default_adult');
+  assert.equal(assessHealth(input).kind,'eligible');
+  assert.ok(bodyMetrics(input));
+  for(const age of [18,65]) {
+    assert.equal(assessHealth({...input,age}).kind,'unsupported');
+    assert.equal(bodyMetrics({...input,age}),null);
+  }
+});
 test('不提供生理参数可保存不适用档案，但不产生能量建议',()=>{
   const result=assessHealth({...INPUT,sex:'not_applicable'});assert.equal(result.kind,'unsupported');assert.equal(Object.hasOwn(result,'estimate'),false);
 });
 test('步间草稿派生不修改原对象，年龄只取用户填写的数字',()=>{
   const input=emptyHealthInput();const original=JSON.stringify(input);const n={age:'30',heightCm:'180.5',weightKg:'80.2'};
-  assert.equal(input.healthScope,'general');
+  assert.equal(input.healthScope,'default_adult');
   assert.equal(effectiveProfile(input,n).age,30);assert.equal(effectiveProfile(input,{...n,age:''}).age,null);
   assert.equal(effectiveProfile(input,n).heightCm,181);
   assert.equal(JSON.stringify(input),original);
@@ -108,7 +118,7 @@ test('UI接线：五步骤、仅年龄刻度尺、精简身体步骤与原确认
   assert.doesNotMatch(screen,/birthDate|年龄已随生日变化/);
   assert.match(screen,/setStep\(step-1\)/);assert.match(screen,/footer=\{footer\}/);assert.match(screen,/planning\.confirm\(preview\.id\)/);
   assert.doesNotMatch(wizard,/营养目标适用性/);
-  assert.match(screen,/healthScope: data\.healthScope \?\? 'general'/);
+  assert.match(screen,/data\.healthScope === 'general' \|\| data\.healthScope === null \? 'default_adult' : data\.healthScope/);
   assert.doesNotMatch(screen,/仅保存档案/);
   assert.doesNotMatch(wizard,/男性参数|女性参数|选择公式使用的研究参数|仅供适用的能量公式/);
   assert.match(read('src/features/me/StaticScreens.tsx'),/<ProfileSummary/);assert.match(read('src/app/screens/AppRouter.tsx'),/initialStep=\{route.step\}/);

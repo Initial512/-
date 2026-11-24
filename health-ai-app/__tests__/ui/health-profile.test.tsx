@@ -86,8 +86,9 @@ describe('Health profile five-step flow', () => {
     await fireEvent.press(screen.getByRole('button', { name: '确认并启用这份目标' }));
     await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
     const saved = await loadPlanningState(env.deps.db, env.clock.t);
-    expect(saved.profile?.input).toMatchObject({ age: 30, heightCm: 170, weightKg: 60, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general' });
+    expect(saved.profile?.input).toMatchObject({ age: 30, heightCm: 170, weightKg: 60, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'default_adult' });
     expect(saved.current).not.toBeNull();
+    expect(JSON.parse(saved.current!.input_json!).healthScope).toBe('default_adult');
   });
 
   test('returning to edit preserves an existing active goal until the separate confirmation', async () => {
@@ -139,7 +140,7 @@ test('target confirmation keeps calories, macros, and both actions while removin
 const existingInput = { sex: 'male' as const, age: 30, heightCm: 170, weightKg: 70, activity: 'moderate' as const, goal: 'maintain' as const };
 
 describe.each(['heightCm', 'weightKg'] as const)('editing %s', (field) => {
-  test.each(['general', 'special', 'unsure', null] as const)('preserves stored healthScope=%s and confirmed history', async (healthScope) => {
+  test.each(['general', 'special', 'unsure', null] as const)('normalizes legacy general and preserves safety state for healthScope=%s', async (healthScope) => {
     env = await makeEnv();
     const planning = createHealthPlanning(env.deps);
     const original = await planning.save({ ...existingInput, healthScope: 'general' }, null);
@@ -153,13 +154,13 @@ describe.each(['heightCm', 'weightKg'] as const)('editing %s', (field) => {
     await fireEvent.press(screen.getByRole('tab', { name: '第5步，你的健康目标' }));
     expect(screen.queryByText('营养目标适用性')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: healthScope === 'special' || healthScope === 'unsure' ? '保存档案（暂不生成目标）' : '保存并预览参考目标' }));
+    const expectedScope = healthScope === 'general' || healthScope === null ? 'default_adult' : healthScope;
     await waitFor(async () => {
-      expect((await planning.read()).profile?.input).toEqual({ ...profile.input, healthScope: healthScope ?? 'general', [field]: value });
+      expect((await planning.read()).profile?.input).toEqual({ ...profile.input, healthScope: expectedScope, [field]: value });
     });
     if (healthScope === 'general' || healthScope === null) await screen.findByText('确认营养目标');
     else await screen.findByRole('header', { name: '健康档案与目标' });
     const saved = await planning.read({ includePlanDetails: true });
-    const expectedScope = healthScope ?? 'general';
     expect(saved.profile?.input.healthScope).toBe(expectedScope);
     expect(saved.current).toEqual(history[0]);
     expect(saved.history).toEqual(history);
@@ -183,7 +184,7 @@ test('an incomplete first profile keeps the adult default while saving without a
   await fireEvent.press(await screen.findByRole('button', { name: '保存档案（暂不生成目标）' }));
   await screen.findByRole('header', { name: '健康档案与目标' });
   const saved = await planning.read({ includePlanDetails: true });
-  expect(saved.profile?.input.healthScope).toBe('general');
+  expect(saved.profile?.input.healthScope).toBe('default_adult');
   expect(saved.profile?.eligibility).toBe('incomplete');
   expect(saved.current).toBeNull();
   expect(saved.draft).toBeNull();

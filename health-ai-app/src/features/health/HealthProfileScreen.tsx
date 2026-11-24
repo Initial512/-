@@ -58,7 +58,8 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<StoredPlan | null>(null);
   const fill = useCallback((data: HealthInput, extra: ProfileDetails = emptyProfileDetails(), revision: number|null = null) => {
-    setDraftRevision(revision); setInput({...data, healthScope: data.healthScope ?? 'general'}); setDetails(extra);
+    const healthScope = data.healthScope === 'general' || data.healthScope === null ? 'default_adult' : data.healthScope;
+    setDraftRevision(revision); setInput({...data, healthScope}); setDetails(extra);
     setNumbers({ age: data.age?.toString() ?? '', heightCm: data.heightCm?.toString() ?? '', weightKg: data.weightKg?.toString() ?? '' });
   }, []);
   const reload = useCallback(async () => {

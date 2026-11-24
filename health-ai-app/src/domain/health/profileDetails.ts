@@ -2,7 +2,8 @@ import { calculateBmi, classifyBmi } from './bmi.ts';
 import { roundWeightKg } from './bodyMeasurement.ts';
 import { parseHealthNumber, type HealthInput } from './nutritionPlan.ts';
 export const HEALTH_SCOPE_LABELS = {
-  general: '适用普通成人参考目标',
+  default_adult: '系统默认成人范围（未声明）',
+  general: '普通成人参考范围（历史值）',
   special: '有特殊情况，不适用',
   unsure: '不确定是否适用',
 } as const;
@@ -27,7 +28,7 @@ export function validateProfileDetails(details: ProfileDetails): boolean {
 export function bodyMetrics(input: Pick<HealthInput,'heightCm'|'weightKg'|'age'|'healthScope'>) {
   const {heightCm:h,weightKg:w,age,healthScope}=input;
   if (h===null || w===null || !Number.isFinite(h) || !Number.isFinite(w) || h<100 || h>250 || w<25 || w>350 ||
-      age===null || !Number.isInteger(age) || age<19 || age>64 || healthScope!=='general') return null;
+      age===null || !Number.isInteger(age) || age<19 || age>64 || (healthScope!=='general' && healthScope!=='default_adult')) return null;
   const bmi=calculateBmi(w,h)!;
   const category=classifyBmi(bmi)!.label;
   return {bmi,category,version:BODY_METRIC_VERSION};
