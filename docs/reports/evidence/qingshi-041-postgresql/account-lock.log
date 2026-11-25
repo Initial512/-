@@ -1,0 +1,35 @@
+{
+  "backend": "ab35cc7+test-fix",
+  "schema": "release_ddec888f7435",
+  "terminal_history": 2000,
+  "other_tasks": 40,
+  "delete": {
+    "label": "delete_terminal_history",
+    "ended_at": 43251.304773791,
+    "ms": 42.15587500220863,
+    "sql": 5,
+    "locks": 0,
+    "lock_wait_ms": 0.0,
+    "lock_hold_ms": 0.0
+  },
+  "worker": {
+    "calls": 40,
+    "lock_wait_p50_ms": 0.284,
+    "lock_wait_p95_ms": 0.411,
+    "lock_wait_sum_ms": 13.105,
+    "run_p50_ms": 5.244,
+    "run_p95_ms": 7.37
+  },
+  "delete_wall_s": 0.0423,
+  "total_wall_s": 0.2276,
+  "other_completed_per_s": 175.781,
+  "completed_during_delete_window": 5,
+  "integrity": {
+    "tombstones": 2000,
+    "other_succeeded": 40,
+    "payloads": 0,
+    "results": 0,
+    "legacy_results": 0,
+    "financial_unchanged": true
+  }
+}

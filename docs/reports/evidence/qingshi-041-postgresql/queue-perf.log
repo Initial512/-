@@ -1,0 +1,19 @@
+{
+ "label": "041-release",
+ "throughput": {
+  "mixed_20u_1w": {
+   "tasks": 80,
+   "submit_wall_s": 0.7005936249988736,
+   "submit_per_s": 114.18887803914663,
+   "end_to_end_wall_s": 2.3725261250001495,
+   "completed_per_s": 33.71933364906359
+  },
+  "mixed_20u_2w": {
+   "tasks": 80,
+   "submit_wall_s": 0.6611526669948944,
+   "submit_per_s": 121.0007975368536,
+   "end_to_end_wall_s": 1.9345334589961567,
+   "completed_per_s": 41.353639880445684
+  }
+ }
+}

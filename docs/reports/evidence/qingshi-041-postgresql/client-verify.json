@@ -1,0 +1,26 @@
+{
+  "source_commit": "98dbf8c2365bb8eb60dd1933d648f1f5b36cb8d5",
+  "command": "npm run verify",
+  "status": "PASS",
+  "typecheck_lint_architecture_secret_scan_and_bundle_audit": "PASS",
+  "node": {
+    "tests": 941,
+    "passed": 939,
+    "failed": 0,
+    "skipped": 2,
+    "duration_ms": 5380.703916
+  },
+  "jest": {
+    "suites_passed": 42,
+    "suites_total": 42,
+    "tests_passed": 417,
+    "tests_total": 417,
+    "time_seconds": 26.395
+  },
+  "production_bundle_bytes": 3108648,
+  "full_log_path_outside_git": "/private/tmp/qingshi-release-041/evidence/client-verify.log",
+  "full_log_bytes": 309161,
+  "full_log_sha256": "be1006fdc460fb5b7d3eb3457c6b88a6843034ae50ef276fff4ee07308855a00",
+  "android_device_connected": false,
+  "note": "Desktop and node:sqlite verification does not establish Android device acceptance."
+}

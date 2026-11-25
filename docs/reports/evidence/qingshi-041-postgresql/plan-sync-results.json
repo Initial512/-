@@ -1,0 +1,1514 @@
+{
+  "release": "0.4.1",
+  "generated_at_utc": "2026-11-25T13:28:42.151789+00:00",
+  "status": "passed",
+  "isolation": {
+    "host": "127.0.0.1",
+    "database": "qingshi_041_perf",
+    "postgresql_version": "17.4",
+    "schema": "release_041_a3a0be14621956bc",
+    "schema_created_randomly": true,
+    "schema_dropped": false,
+    "table_creation": "app.db.Base.metadata.create_all (ORM; includes 0013/0014 indexes)",
+    "workspace_or_git_modified_by_script": false,
+    "external_network_or_production_used": false,
+    "real_ai_or_real_send_called": false,
+    "health_payloads_or_keys_in_results": false
+  },
+  "planner_settings": {
+    "enable_seqscan": "on",
+    "enable_indexscan": "on",
+    "enable_bitmapscan": "on"
+  },
+  "indexes_present": [
+    "ix_ai_requests_user_created",
+    "ix_ai_reservations_state_price",
+    "ix_auth_challenges_expires_id",
+    "ix_auth_rate_limits_window_key",
+    "ix_auth_sessions_refresh_expires_id",
+    "ix_users_deleting_overdue"
+  ],
+  "synthetic_data": {
+    "target_ai_history": 20000,
+    "other_users_recent_ai_history": 20000,
+    "total_ai_history": 40000,
+    "target_non_synthetic_reservations": 19800,
+    "target_synthetic_reservations": 200,
+    "target_real_queued_unconsumed": 1000,
+    "target_real_queued_consumed": 200,
+    "target_real_succeeded_consumed": 18600,
+    "target_consumption_rows": 18800,
+    "target_recent_one_minute": 120,
+    "deleting_overdue_users": 1000,
+    "auth_challenges": 20000,
+    "auth_sessions": 20000,
+    "auth_rate_limits": 20000,
+    "sync_accounts": 10
+  },
+  "plans": {
+    "ai_recent_one_minute_count": {
+      "statement": "SELECT count(*) AS count_1 FROM release_041_a3a0be14621956bc.ai_requests WHERE release_041_a3a0be14621956bc.ai_requests.user_id = %(user_id_1)s::VARCHAR AND release_041_a3a0be14621956bc.ai_requests.created_at >= %(created_at_1)s::INTEGER",
+      "target_index": "ix_ai_requests_user_created",
+      "target_index_used": true,
+      "indexes_used": [
+        "ix_ai_requests_user_created"
+      ],
+      "planning_time_ms": 0.017,
+      "execution_time_ms": 0.01,
+      "root_node": "Aggregate",
+      "root_actual_rows": 1,
+      "root_buffers": {
+        "Shared Hit Blocks": 5,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "nodes": [
+        {
+          "path": "0",
+          "node_type": "Aggregate",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 1,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.008,
+          "buffers": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0",
+          "node_type": "Index Only Scan",
+          "relation": "ai_requests",
+          "index_name": "ix_ai_requests_user_created",
+          "actual_rows": 120,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.005,
+          "buffers": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        }
+      ],
+      "normal_execution": {
+        "fetched_rows": 1,
+        "scalar_result": 120
+      },
+      "explain_transaction_rolled_back": true
+    },
+    "ai_held_real_reservation_candidates": {
+      "statement": "SELECT release_041_a3a0be14621956bc.ai_reservations.request_id FROM release_041_a3a0be14621956bc.ai_reservations WHERE release_041_a3a0be14621956bc.ai_reservations.price_version = %(price_version_1)s::VARCHAR AND release_041_a3a0be14621956bc.ai_reservations.state = %(state_1)s::VARCHAR",
+      "target_index": "ix_ai_reservations_state_price",
+      "target_index_used": true,
+      "indexes_used": [
+        "ix_ai_reservations_state_price"
+      ],
+      "planning_time_ms": 0.007,
+      "execution_time_ms": 0.054,
+      "root_node": "Bitmap Heap Scan",
+      "root_actual_rows": 1000,
+      "root_buffers": {
+        "Shared Hit Blocks": 18,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "nodes": [
+        {
+          "path": "0",
+          "node_type": "Bitmap Heap Scan",
+          "relation": "ai_reservations",
+          "index_name": null,
+          "actual_rows": 1000,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.037,
+          "buffers": {
+            "Shared Hit Blocks": 18,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0",
+          "node_type": "Bitmap Index Scan",
+          "relation": null,
+          "index_name": "ix_ai_reservations_state_price",
+          "actual_rows": 1000,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.006,
+          "buffers": {
+            "Shared Hit Blocks": 2,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        }
+      ],
+      "normal_execution": {
+        "fetched_rows": 1000
+      },
+      "explain_transaction_rolled_back": true
+    },
+    "users_deleting_overdue_purge_select": {
+      "statement": "SELECT release_041_a3a0be14621956bc.users.id, release_041_a3a0be14621956bc.users.email, release_041_a3a0be14621956bc.users.password_hash, release_041_a3a0be14621956bc.users.status, release_041_a3a0be14621956bc.users.created_at, release_041_a3a0be14621956bc.users.email_verified_at, release_041_a3a0be14621956bc.users.delete_after FROM release_041_a3a0be14621956bc.users WHERE release_041_a3a0be14621956bc.users.status = %(status_1)s::VARCHAR AND release_041_a3a0be14621956bc.users.delete_after <= %(delete_after_1)s::INTEGER ORDER BY release_041_a3a0be14621956bc.users.delete_after, release_041_a3a0be14621956bc.users.id LIMIT %(param_1)s::INTEGER FOR UPDATE SKIP LOCKED",
+      "target_index": "ix_users_deleting_overdue",
+      "target_index_used": true,
+      "indexes_used": [
+        "ix_users_deleting_overdue"
+      ],
+      "planning_time_ms": 0.012,
+      "execution_time_ms": 0.04,
+      "root_node": "Limit",
+      "root_actual_rows": 100,
+      "root_buffers": {
+        "Shared Hit Blocks": 105,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "nodes": [
+        {
+          "path": "0",
+          "node_type": "Limit",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.036,
+          "buffers": {
+            "Shared Hit Blocks": 105,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0",
+          "node_type": "LockRows",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.033,
+          "buffers": {
+            "Shared Hit Blocks": 105,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.0",
+          "node_type": "Incremental Sort",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.021,
+          "buffers": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.0.0",
+          "node_type": "Index Scan",
+          "relation": "users",
+          "index_name": "ix_users_deleting_overdue",
+          "actual_rows": 129,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.011,
+          "buffers": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        }
+      ],
+      "normal_execution": {
+        "fetched_rows": 100
+      },
+      "explain_transaction_rolled_back": true
+    },
+    "auth_challenges_purge_delete": {
+      "statement": "DELETE FROM release_041_a3a0be14621956bc.auth_challenges WHERE release_041_a3a0be14621956bc.auth_challenges.id IN (SELECT release_041_a3a0be14621956bc.auth_challenges.id FROM release_041_a3a0be14621956bc.auth_challenges WHERE release_041_a3a0be14621956bc.auth_challenges.expires < %(expires_1)s::INTEGER ORDER BY release_041_a3a0be14621956bc.auth_challenges.expires, release_041_a3a0be14621956bc.auth_challenges.id LIMIT %(param_1)s::INTEGER)",
+      "target_index": "ix_auth_challenges_expires_id",
+      "target_index_used": true,
+      "indexes_used": [
+        "auth_challenges_pkey",
+        "ix_auth_challenges_expires_id"
+      ],
+      "planning_time_ms": 0.032,
+      "execution_time_ms": 0.289,
+      "root_node": "ModifyTable",
+      "root_actual_rows": 0,
+      "root_buffers": {
+        "Shared Hit Blocks": 505,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "nodes": [
+        {
+          "path": "0",
+          "node_type": "ModifyTable",
+          "relation": "auth_challenges",
+          "index_name": null,
+          "actual_rows": 0,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.284,
+          "buffers": {
+            "Shared Hit Blocks": 505,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0",
+          "node_type": "Nested Loop",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.275,
+          "buffers": {
+            "Shared Hit Blocks": 405,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.0",
+          "node_type": "Aggregate",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.026,
+          "buffers": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.0.0",
+          "node_type": "Subquery Scan",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.016,
+          "buffers": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.0.0.0",
+          "node_type": "Limit",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.011,
+          "buffers": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.0.0.0.0",
+          "node_type": "Index Only Scan",
+          "relation": "auth_challenges",
+          "index_name": "ix_auth_challenges_expires_id",
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.008,
+          "buffers": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.1",
+          "node_type": "Index Scan",
+          "relation": "auth_challenges",
+          "index_name": "auth_challenges_pkey",
+          "actual_rows": 1,
+          "actual_loops": 100,
+          "actual_total_time_ms": 0.002,
+          "buffers": {
+            "Shared Hit Blocks": 400,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        }
+      ],
+      "normal_execution": {
+        "affected_rows": 100
+      },
+      "explain_transaction_rolled_back": true
+    },
+    "auth_sessions_purge_delete": {
+      "statement": "DELETE FROM release_041_a3a0be14621956bc.auth_sessions WHERE release_041_a3a0be14621956bc.auth_sessions.id IN (SELECT release_041_a3a0be14621956bc.auth_sessions.id FROM release_041_a3a0be14621956bc.auth_sessions WHERE release_041_a3a0be14621956bc.auth_sessions.refresh_expires < %(refresh_expires_1)s::INTEGER ORDER BY release_041_a3a0be14621956bc.auth_sessions.refresh_expires, release_041_a3a0be14621956bc.auth_sessions.id LIMIT %(param_1)s::INTEGER)",
+      "target_index": "ix_auth_sessions_refresh_expires_id",
+      "target_index_used": true,
+      "indexes_used": [
+        "auth_sessions_pkey",
+        "ix_auth_sessions_refresh_expires_id"
+      ],
+      "planning_time_ms": 0.028,
+      "execution_time_ms": 0.279,
+      "root_node": "ModifyTable",
+      "root_actual_rows": 0,
+      "root_buffers": {
+        "Shared Hit Blocks": 507,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "nodes": [
+        {
+          "path": "0",
+          "node_type": "ModifyTable",
+          "relation": "auth_sessions",
+          "index_name": null,
+          "actual_rows": 0,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.275,
+          "buffers": {
+            "Shared Hit Blocks": 507,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0",
+          "node_type": "Nested Loop",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.265,
+          "buffers": {
+            "Shared Hit Blocks": 407,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.0",
+          "node_type": "Aggregate",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.024,
+          "buffers": {
+            "Shared Hit Blocks": 7,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.0.0",
+          "node_type": "Subquery Scan",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.015,
+          "buffers": {
+            "Shared Hit Blocks": 7,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.0.0.0",
+          "node_type": "Limit",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.009,
+          "buffers": {
+            "Shared Hit Blocks": 7,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.0.0.0.0",
+          "node_type": "Index Only Scan",
+          "relation": "auth_sessions",
+          "index_name": "ix_auth_sessions_refresh_expires_id",
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.007,
+          "buffers": {
+            "Shared Hit Blocks": 7,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.1",
+          "node_type": "Index Scan",
+          "relation": "auth_sessions",
+          "index_name": "auth_sessions_pkey",
+          "actual_rows": 1,
+          "actual_loops": 100,
+          "actual_total_time_ms": 0.002,
+          "buffers": {
+            "Shared Hit Blocks": 400,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        }
+      ],
+      "normal_execution": {
+        "affected_rows": 100
+      },
+      "explain_transaction_rolled_back": true
+    },
+    "auth_rate_limits_purge_delete": {
+      "statement": "DELETE FROM release_041_a3a0be14621956bc.auth_rate_limits WHERE release_041_a3a0be14621956bc.auth_rate_limits.key IN (SELECT release_041_a3a0be14621956bc.auth_rate_limits.key FROM release_041_a3a0be14621956bc.auth_rate_limits WHERE release_041_a3a0be14621956bc.auth_rate_limits.\"window\" < %(window_1)s::INTEGER ORDER BY release_041_a3a0be14621956bc.auth_rate_limits.\"window\", release_041_a3a0be14621956bc.auth_rate_limits.key LIMIT %(param_1)s::INTEGER)",
+      "target_index": "ix_auth_rate_limits_window_key",
+      "target_index_used": true,
+      "indexes_used": [
+        "ix_auth_rate_limits_window_key"
+      ],
+      "planning_time_ms": 0.042,
+      "execution_time_ms": 1.236,
+      "root_node": "ModifyTable",
+      "root_actual_rows": 0,
+      "root_buffers": {
+        "Shared Hit Blocks": 457,
+        "Shared Read Blocks": 0,
+        "Shared Dirtied Blocks": 0,
+        "Shared Written Blocks": 0,
+        "Local Hit Blocks": 0,
+        "Local Read Blocks": 0,
+        "Local Dirtied Blocks": 0,
+        "Local Written Blocks": 0,
+        "Temp Read Blocks": 0,
+        "Temp Written Blocks": 0
+      },
+      "nodes": [
+        {
+          "path": "0",
+          "node_type": "ModifyTable",
+          "relation": "auth_rate_limits",
+          "index_name": null,
+          "actual_rows": 0,
+          "actual_loops": 1,
+          "actual_total_time_ms": 1.233,
+          "buffers": {
+            "Shared Hit Blocks": 457,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0",
+          "node_type": "Hash Join",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 1.223,
+          "buffers": {
+            "Shared Hit Blocks": 357,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.0",
+          "node_type": "Seq Scan",
+          "relation": "auth_rate_limits",
+          "index_name": null,
+          "actual_rows": 20000,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.522,
+          "buffers": {
+            "Shared Hit Blocks": 285,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.1",
+          "node_type": "Hash",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.047,
+          "buffers": {
+            "Shared Hit Blocks": 72,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.1.0",
+          "node_type": "Subquery Scan",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.043,
+          "buffers": {
+            "Shared Hit Blocks": 72,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.1.0.0",
+          "node_type": "Limit",
+          "relation": null,
+          "index_name": null,
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.039,
+          "buffers": {
+            "Shared Hit Blocks": 72,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        },
+        {
+          "path": "0.0.1.0.0.0",
+          "node_type": "Index Only Scan",
+          "relation": "auth_rate_limits",
+          "index_name": "ix_auth_rate_limits_window_key",
+          "actual_rows": 100,
+          "actual_loops": 1,
+          "actual_total_time_ms": 0.036,
+          "buffers": {
+            "Shared Hit Blocks": 72,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          }
+        }
+      ],
+      "normal_execution": {
+        "affected_rows": 100
+      },
+      "explain_transaction_rolled_back": true
+    }
+  },
+  "send_available": {
+    "kind": "recognition",
+    "result": 1700,
+    "expected_result": 1700,
+    "result_matches": true,
+    "call_ms": 7.296374998986721,
+    "actual_sqlalchemy_query_count": 2,
+    "components": {
+      "remaining_user_plus_any": 2700,
+      "pending_real_unconsumed": 1000,
+      "expected_remaining": 2700,
+      "expected_pending": 1000
+    },
+    "queries": [
+      {
+        "statement": "SELECT coalesce(sum(release_041_a3a0be14621956bc.ai_send_limits.granted - release_041_a3a0be14621956bc.ai_send_limits.used), %(coalesce_2)s::INTEGER) AS coalesce_1 FROM release_041_a3a0be14621956bc.ai_send_limits WHERE release_041_a3a0be14621956bc.ai_send_limits.id IN (%(id_1_1)s::VARCHAR, %(id_1_2)s::VARCHAR)",
+        "target_index": null,
+        "target_index_used": null,
+        "indexes_used": [],
+        "planning_time_ms": 0.007,
+        "execution_time_ms": 0.003,
+        "root_node": "Aggregate",
+        "root_actual_rows": 1,
+        "root_buffers": {
+          "Shared Hit Blocks": 1,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "nodes": [
+          {
+            "path": "0",
+            "node_type": "Aggregate",
+            "relation": null,
+            "index_name": null,
+            "actual_rows": 1,
+            "actual_loops": 1,
+            "actual_total_time_ms": 0.002,
+            "buffers": {
+              "Shared Hit Blocks": 1,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          },
+          {
+            "path": "0.0",
+            "node_type": "Seq Scan",
+            "relation": "ai_send_limits",
+            "index_name": null,
+            "actual_rows": 2,
+            "actual_loops": 1,
+            "actual_total_time_ms": 0.001,
+            "buffers": {
+              "Shared Hit Blocks": 1,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          }
+        ],
+        "normal_execution": {},
+        "explain_transaction_rolled_back": true
+      },
+      {
+        "statement": "SELECT count(*) AS count_1 FROM release_041_a3a0be14621956bc.ai_requests WHERE release_041_a3a0be14621956bc.ai_requests.kind = %(kind_1)s::VARCHAR AND release_041_a3a0be14621956bc.ai_requests.user_id = %(user_id_1)s::VARCHAR AND release_041_a3a0be14621956bc.ai_requests.state IN (%(state_1_1)s::VARCHAR, %(state_1_2)s::VARCHAR) AND NOT (EXISTS (SELECT release_041_a3a0be14621956bc.ai_send_consumptions.request_id FROM release_041_a3a0be14621956bc.ai_send_consumptions WHERE release_041_a3a0be14621956bc.ai_send_consumptions.request_id = release_041_a3a0be14621956bc.ai_requests.id)) AND (EXISTS (SELECT release_041_a3a0be14621956bc.ai_reservations.request_id FROM release_041_a3a0be14621956bc.ai_reservations JOIN release_041_a3a0be14621956bc.provider_prices ON release_041_a3a0be14621956bc.provider_prices.version = release_041_a3a0be14621956bc.ai_reservations.price_version WHERE release_041_a3a0be14621956bc.provider_prices.synthetic IS false AND release_041_a3a0be14621956bc.ai_reservations.request_id = release_041_a3a0be14621956bc.ai_requests.id))",
+        "target_index": null,
+        "target_index_used": null,
+        "indexes_used": [
+          "ai_send_consumptions_pkey",
+          "ix_ai_requests_queue",
+          "ix_ai_requests_user_id"
+        ],
+        "planning_time_ms": 0.109,
+        "execution_time_ms": 5.675,
+        "root_node": "Aggregate",
+        "root_actual_rows": 1,
+        "root_buffers": {
+          "Shared Hit Blocks": 4224,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "nodes": [
+          {
+            "path": "0",
+            "node_type": "Aggregate",
+            "relation": null,
+            "index_name": null,
+            "actual_rows": 1,
+            "actual_loops": 1,
+            "actual_total_time_ms": 5.668,
+            "buffers": {
+              "Shared Hit Blocks": 4224,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          },
+          {
+            "path": "0.0",
+            "node_type": "Nested Loop",
+            "relation": null,
+            "index_name": null,
+            "actual_rows": 1000,
+            "actual_loops": 1,
+            "actual_total_time_ms": 5.649,
+            "buffers": {
+              "Shared Hit Blocks": 4224,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          },
+          {
+            "path": "0.0.0",
+            "node_type": "Hash Join",
+            "relation": null,
+            "index_name": null,
+            "actual_rows": 1200,
+            "actual_loops": 1,
+            "actual_total_time_ms": 2.441,
+            "buffers": {
+              "Shared Hit Blocks": 424,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          },
+          {
+            "path": "0.0.0.0",
+            "node_type": "Bitmap Heap Scan",
+            "relation": "ai_requests",
+            "index_name": null,
+            "actual_rows": 1400,
+            "actual_loops": 1,
+            "actual_total_time_ms": 0.193,
+            "buffers": {
+              "Shared Hit Blocks": 83,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          },
+          {
+            "path": "0.0.0.0.0",
+            "node_type": "BitmapAnd",
+            "relation": null,
+            "index_name": null,
+            "actual_rows": 0,
+            "actual_loops": 1,
+            "actual_total_time_ms": 0.131,
+            "buffers": {
+              "Shared Hit Blocks": 31,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          },
+          {
+            "path": "0.0.0.0.0.0",
+            "node_type": "Bitmap Index Scan",
+            "relation": null,
+            "index_name": "ix_ai_requests_queue",
+            "actual_rows": 1400,
+            "actual_loops": 1,
+            "actual_total_time_ms": 0.018,
+            "buffers": {
+              "Shared Hit Blocks": 13,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          },
+          {
+            "path": "0.0.0.0.0.1",
+            "node_type": "Bitmap Index Scan",
+            "relation": null,
+            "index_name": "ix_ai_requests_user_id",
+            "actual_rows": 20000,
+            "actual_loops": 1,
+            "actual_total_time_ms": 0.112,
+            "buffers": {
+              "Shared Hit Blocks": 18,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          },
+          {
+            "path": "0.0.0.1",
+            "node_type": "Hash",
+            "relation": null,
+            "index_name": null,
+            "actual_rows": 19800,
+            "actual_loops": 1,
+            "actual_total_time_ms": 2.168,
+            "buffers": {
+              "Shared Hit Blocks": 341,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          },
+          {
+            "path": "0.0.0.1.0",
+            "node_type": "Hash Join",
+            "relation": null,
+            "index_name": null,
+            "actual_rows": 19800,
+            "actual_loops": 1,
+            "actual_total_time_ms": 1.481,
+            "buffers": {
+              "Shared Hit Blocks": 341,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          },
+          {
+            "path": "0.0.0.1.0.0",
+            "node_type": "Seq Scan",
+            "relation": "ai_reservations",
+            "index_name": null,
+            "actual_rows": 20000,
+            "actual_loops": 1,
+            "actual_total_time_ms": 0.436,
+            "buffers": {
+              "Shared Hit Blocks": 340,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          },
+          {
+            "path": "0.0.0.1.0.1",
+            "node_type": "Hash",
+            "relation": null,
+            "index_name": null,
+            "actual_rows": 1,
+            "actual_loops": 1,
+            "actual_total_time_ms": 0.001,
+            "buffers": {
+              "Shared Hit Blocks": 1,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          },
+          {
+            "path": "0.0.0.1.0.1.0",
+            "node_type": "Seq Scan",
+            "relation": "provider_prices",
+            "index_name": null,
+            "actual_rows": 1,
+            "actual_loops": 1,
+            "actual_total_time_ms": 0.001,
+            "buffers": {
+              "Shared Hit Blocks": 1,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          },
+          {
+            "path": "0.0.1",
+            "node_type": "Index Only Scan",
+            "relation": "ai_send_consumptions",
+            "index_name": "ai_send_consumptions_pkey",
+            "actual_rows": 0,
+            "actual_loops": 1200,
+            "actual_total_time_ms": 0.003,
+            "buffers": {
+              "Shared Hit Blocks": 3800,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          }
+        ],
+        "normal_execution": {},
+        "explain_transaction_rolled_back": true
+      }
+    ],
+    "real_send_called": false
+  },
+  "health_sync": {
+    "construction": "direct HealthSync + sync_schemas calls with synthetic users and consent",
+    "single_push_and_replay": {
+      "20": {
+        "new_push": {
+          "actual_sql_statement_count": 147,
+          "sql_statements_by_verb": {
+            "SELECT": 26,
+            "INSERT": 101,
+            "UPDATE": 20
+          },
+          "transaction_control_events": {
+            "begin": 1,
+            "commit": 1
+          },
+          "transaction_control_count": 2,
+          "sql_plus_transaction_control_count": 149,
+          "transaction_ms_including_commit_completion": 22.73470799991628,
+          "call_ms": 22.925167002540547,
+          "counting_basis": "before_cursor_execute SQL plus engine begin/commit/rollback events; transaction time ends at Session after_commit/after_rollback",
+          "result_count": 20,
+          "accepted_count": 20,
+          "all_revisions_one": true,
+          "counts_after": {
+            "head_cursor": 20,
+            "record_rows": 20,
+            "version_rows": 20,
+            "change_rows": 20
+          }
+        },
+        "idempotent_replay": {
+          "actual_sql_statement_count": 6,
+          "sql_statements_by_verb": {
+            "SELECT": 6
+          },
+          "transaction_control_events": {
+            "begin": 1,
+            "commit": 1
+          },
+          "transaction_control_count": 2,
+          "sql_plus_transaction_control_count": 8,
+          "transaction_ms_including_commit_completion": 4.026208000141196,
+          "call_ms": 4.247834003763273,
+          "counting_basis": "before_cursor_execute SQL plus engine begin/commit/rollback events; transaction time ends at Session after_commit/after_rollback",
+          "result_count": 20,
+          "response_exactly_equal": true,
+          "counts_unchanged": true,
+          "counts_after": {
+            "head_cursor": 20,
+            "record_rows": 20,
+            "version_rows": 20,
+            "change_rows": 20
+          }
+        }
+      },
+      "50": {
+        "new_push": {
+          "actual_sql_statement_count": 357,
+          "sql_statements_by_verb": {
+            "SELECT": 56,
+            "INSERT": 251,
+            "UPDATE": 50
+          },
+          "transaction_control_events": {
+            "begin": 1,
+            "commit": 1
+          },
+          "transaction_control_count": 2,
+          "sql_plus_transaction_control_count": 359,
+          "transaction_ms_including_commit_completion": 82.3333750013262,
+          "call_ms": 82.70316600101069,
+          "counting_basis": "before_cursor_execute SQL plus engine begin/commit/rollback events; transaction time ends at Session after_commit/after_rollback",
+          "result_count": 50,
+          "accepted_count": 50,
+          "all_revisions_one": true,
+          "counts_after": {
+            "head_cursor": 50,
+            "record_rows": 50,
+            "version_rows": 50,
+            "change_rows": 50
+          }
+        },
+        "idempotent_replay": {
+          "actual_sql_statement_count": 6,
+          "sql_statements_by_verb": {
+            "SELECT": 6
+          },
+          "transaction_control_events": {
+            "begin": 1,
+            "commit": 1
+          },
+          "transaction_control_count": 2,
+          "sql_plus_transaction_control_count": 8,
+          "transaction_ms_including_commit_completion": 1.9490419945213944,
+          "call_ms": 2.1355410062824376,
+          "counting_basis": "before_cursor_execute SQL plus engine begin/commit/rollback events; transaction time ends at Session after_commit/after_rollback",
+          "result_count": 50,
+          "response_exactly_equal": true,
+          "counts_unchanged": true,
+          "counts_after": {
+            "head_cursor": 50,
+            "record_rows": 50,
+            "version_rows": 50,
+            "change_rows": 50
+          }
+        }
+      }
+    },
+    "pagination_and_order": {
+      "nutrition_plan_parent_child_confirmed_order": {
+        "parent_entity_type": "nutrition_plan",
+        "child_entity_type": "meal",
+        "child_count": 4,
+        "parent_revision": 2,
+        "parent_confirmed_order": 21,
+        "second_plan_confirmed_order": 6,
+        "parent_version_confirmed_order_matches_current": true,
+        "parent_order_after_second_plan": true,
+        "all_children_confirmed_order_null": true,
+        "head_cursor": 21
+      },
+      "bootstrap": {
+        "limit": 6,
+        "page_sizes": [
+          6,
+          6,
+          6,
+          2
+        ],
+        "record_count": 20,
+        "unique_entity_count": 20,
+        "snapshot_cursor": 21,
+        "generation": 1,
+        "parent_revision_in_snapshot": 2,
+        "cross_account_snapshot_rejected_404": true
+      },
+      "pull": {
+        "limit": 5,
+        "page_sizes": [
+          5,
+          5,
+          5,
+          5,
+          1
+        ],
+        "change_count": 21,
+        "first_cursor": 1,
+        "final_cursor": 21,
+        "cursor_sequence_exact": true,
+        "parent_revision_at_final_cursor": 2
+      }
+    },
+    "concurrency": {
+      "accounts": 8,
+      "workers": 8,
+      "rounds_per_account": 5,
+      "operations_per_push": 10,
+      "shared_logical_entity_ids_and_operation_and_batch_ids_across_accounts": true,
+      "wall_seconds": 0.3654652920013177,
+      "accepted_operations": 400,
+      "pulled_changes": 400,
+      "push_calls": 40,
+      "pull_calls": 40,
+      "push_entities_per_second": 1094.4951784875861,
+      "sync_calls_per_second": 218.8990356975172,
+      "latency": {
+        "push": {
+          "count": 40,
+          "mean_ms": 65.52271255059168,
+          "p50_ms": 65.58616700203856,
+          "p95_ms_nearest_rank": 75.68929200351704,
+          "p99_ms_nearest_rank": 84.16612500150222,
+          "max_ms": 84.16612500150222
+        },
+        "pull": {
+          "count": 40,
+          "mean_ms": 5.849283225325053,
+          "p50_ms": 5.496500001754612,
+          "p95_ms_nearest_rank": 10.499415999220219,
+          "p99_ms_nearest_rank": 11.077332994318567,
+          "max_ms": 11.077332994318567
+        },
+        "combined": {
+          "count": 80,
+          "mean_ms": 35.685997887958365,
+          "p50_ms": 11.077332994318567,
+          "p95_ms_nearest_rank": 72.06541699997615,
+          "p99_ms_nearest_rank": 84.16612500150222,
+          "max_ms": 84.16612500150222
+        }
+      },
+      "per_account": [
+        {
+          "account_index": 0,
+          "accepted_operations": 50,
+          "pulled_changes": 50,
+          "final_cursor": 50,
+          "all_revisions_one": true,
+          "account_payload_isolation_verified": true
+        },
+        {
+          "account_index": 1,
+          "accepted_operations": 50,
+          "pulled_changes": 50,
+          "final_cursor": 50,
+          "all_revisions_one": true,
+          "account_payload_isolation_verified": true
+        },
+        {
+          "account_index": 2,
+          "accepted_operations": 50,
+          "pulled_changes": 50,
+          "final_cursor": 50,
+          "all_revisions_one": true,
+          "account_payload_isolation_verified": true
+        },
+        {
+          "account_index": 3,
+          "accepted_operations": 50,
+          "pulled_changes": 50,
+          "final_cursor": 50,
+          "all_revisions_one": true,
+          "account_payload_isolation_verified": true
+        },
+        {
+          "account_index": 4,
+          "accepted_operations": 50,
+          "pulled_changes": 50,
+          "final_cursor": 50,
+          "all_revisions_one": true,
+          "account_payload_isolation_verified": true
+        },
+        {
+          "account_index": 5,
+          "accepted_operations": 50,
+          "pulled_changes": 50,
+          "final_cursor": 50,
+          "all_revisions_one": true,
+          "account_payload_isolation_verified": true
+        },
+        {
+          "account_index": 6,
+          "accepted_operations": 50,
+          "pulled_changes": 50,
+          "final_cursor": 50,
+          "all_revisions_one": true,
+          "account_payload_isolation_verified": true
+        },
+        {
+          "account_index": 7,
+          "accepted_operations": 50,
+          "pulled_changes": 50,
+          "final_cursor": 50,
+          "all_revisions_one": true,
+          "account_payload_isolation_verified": true
+        }
+      ],
+      "database_verification": {
+        "expected_records_per_account": 50,
+        "expected_versions_per_account": 50,
+        "expected_changes_per_account": 50,
+        "expected_final_cursor_per_account": 50,
+        "all_accounts_match": true
+      }
+    },
+    "ai_rows_before_after": {
+      "before": [
+        40000,
+        20000
+      ],
+      "after": [
+        40000,
+        20000
+      ],
+      "unchanged": true
+    }
+  },
+  "assertions": {
+    "all_six_target_indexes_used": true,
+    "send_available_matches_fixture": true,
+    "new_push_20_and_50_and_exact_replays_passed": true,
+    "bootstrap_pull_pagination_and_confirmed_order_passed": true,
+    "multi_account_isolation_revision_cursor_and_counts_passed": true
+  }
+}

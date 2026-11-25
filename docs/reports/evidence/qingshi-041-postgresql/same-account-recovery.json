@@ -1,0 +1,123 @@
+{
+  "source_commit": "98dbf8c2365bb8eb60dd1933d648f1f5b36cb8d5",
+  "test_environment": "Node SQLite and an isolated PostgreSQL instance over loopback HTTPS",
+  "data": "synthetic only",
+  "bootstrap_request_fields": [
+    "request_offset",
+    "records",
+    "snapshot_cursor",
+    "next_offset"
+  ],
+  "incremental_pull_request_fields": [
+    "request_cursor",
+    "changes",
+    "next_cursor",
+    "has_more"
+  ],
+  "postgresql_history_fields": [
+    "revision",
+    "confirmed_order"
+  ],
+  "status": "PASS",
+  "same_account_distinct_device_sessions": true,
+  "node": "v24.22.1",
+  "bootstrap_requests": [
+    [
+      0,
+      50,
+      53,
+      50
+    ],
+    [
+      50,
+      3,
+      53,
+      null
+    ],
+    [
+      0,
+      50,
+      53,
+      50
+    ],
+    [
+      50,
+      3,
+      53,
+      null
+    ]
+  ],
+  "incremental_pull_requests": [
+    [
+      53,
+      0,
+      53,
+      false
+    ],
+    [
+      53,
+      50,
+      103,
+      true
+    ],
+    [
+      103,
+      2,
+      105,
+      false
+    ],
+    [
+      53,
+      50,
+      103,
+      true
+    ],
+    [
+      103,
+      2,
+      105,
+      false
+    ],
+    [
+      105,
+      0,
+      105,
+      false
+    ]
+  ],
+  "receipt_losses_after_real_https_response": 2,
+  "preserved_cursors_after_loss": [
+    0,
+    53
+  ],
+  "final_cursor": 105,
+  "final_entities": 103,
+  "final_plans": 53,
+  "historical_meals": 1,
+  "final_weight_entries": 49,
+  "previous_plan_links_checked": true,
+  "historical_revisions_checked": true,
+  "restore_device_pushes": 0,
+  "sqlite": {
+    "foreign_keys": true,
+    "secure_delete": true,
+    "synchronous": "FULL",
+    "foreign_key_check_violations": 0
+  },
+  "postgresql": "17.4",
+  "migration": "0014",
+  "tls": true,
+  "provider": "mock",
+  "postgresql_history": [
+    [
+      1,
+      52
+    ],
+    [
+      2,
+      105
+    ]
+  ],
+  "ai_requests": 0,
+  "cost_ledger_rows": 0
+}

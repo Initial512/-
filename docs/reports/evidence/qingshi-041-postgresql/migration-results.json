@@ -1,0 +1,243 @@
+{
+  "schema": "migration_dc62534c3cc24f38aea432e13dded75e",
+  "server": "PostgreSQL 17.4 isolated loopback",
+  "sequence": [
+    {
+      "revision": "0013",
+      "ms": 115.167
+    },
+    {
+      "revision": "0014",
+      "ms": 9.25
+    },
+    {
+      "revision": "0014-repeat",
+      "ms": 5.263
+    },
+    {
+      "revision": "0013-downgrade",
+      "ms": 5.877
+    },
+    {
+      "revision": "0014-reupgrade",
+      "ms": 6.332
+    },
+    {
+      "revision": "restored-0013-to-0014",
+      "ms": 7.12
+    }
+  ],
+  "baseline": {
+    "tables": 33,
+    "sha256": "59d7b3b485b06ce074d7a89f5b8f60a85c19afad61992d4e1ad727fdac31c66e"
+  },
+  "constraints": {
+    "count": 103,
+    "sha256": "90ba9d9eb19bbf0e206c8162e31986f64b9ac2b42007041145da297c8c374a24"
+  },
+  "backup_0013": {
+    "file": "qingshi-041-pre-0013.dump",
+    "bytes": 96782,
+    "sha256": "34121cf07166a26f4593664de71085c5442a5977a13d6cf1a077a1fe2e6bab98",
+    "list_sha256": "44b52c73771a65eed66e03b3b10a34d652d62b5e3b9c9cb528dc4e8410e32eb2",
+    "list_entries": 180
+  },
+  "indexes": [
+    {
+      "name": "ix_ai_requests_user_created",
+      "table_name": "ai_requests",
+      "definition": "CREATE INDEX ix_ai_requests_user_created ON migration_dc62534c3cc24f38aea432e13dded75e.ai_requests USING btree (user_id, created_at)",
+      "indisvalid": true,
+      "indisready": true,
+      "indislive": true,
+      "predicate": null
+    },
+    {
+      "name": "ix_ai_reservations_state_price",
+      "table_name": "ai_reservations",
+      "definition": "CREATE INDEX ix_ai_reservations_state_price ON migration_dc62534c3cc24f38aea432e13dded75e.ai_reservations USING btree (state, price_version)",
+      "indisvalid": true,
+      "indisready": true,
+      "indislive": true,
+      "predicate": null
+    },
+    {
+      "name": "ix_auth_challenges_expires_id",
+      "table_name": "auth_challenges",
+      "definition": "CREATE INDEX ix_auth_challenges_expires_id ON migration_dc62534c3cc24f38aea432e13dded75e.auth_challenges USING btree (expires, id)",
+      "indisvalid": true,
+      "indisready": true,
+      "indislive": true,
+      "predicate": null
+    },
+    {
+      "name": "ix_auth_rate_limits_window_key",
+      "table_name": "auth_rate_limits",
+      "definition": "CREATE INDEX ix_auth_rate_limits_window_key ON migration_dc62534c3cc24f38aea432e13dded75e.auth_rate_limits USING btree (\"window\", key)",
+      "indisvalid": true,
+      "indisready": true,
+      "indislive": true,
+      "predicate": null
+    },
+    {
+      "name": "ix_auth_sessions_refresh_expires_id",
+      "table_name": "auth_sessions",
+      "definition": "CREATE INDEX ix_auth_sessions_refresh_expires_id ON migration_dc62534c3cc24f38aea432e13dded75e.auth_sessions USING btree (refresh_expires, id)",
+      "indisvalid": true,
+      "indisready": true,
+      "indislive": true,
+      "predicate": null
+    },
+    {
+      "name": "ix_users_deleting_overdue",
+      "table_name": "users",
+      "definition": "CREATE INDEX ix_users_deleting_overdue ON migration_dc62534c3cc24f38aea432e13dded75e.users USING btree (delete_after) WHERE ((status)::text = 'deleting'::text)",
+      "indisvalid": true,
+      "indisready": true,
+      "indislive": true,
+      "predicate": "((status)::text = 'deleting'::text)"
+    }
+  ],
+  "backup_0014": {
+    "file": "qingshi-041-final-0014.dump",
+    "bytes": 98522,
+    "sha256": "243e1e7fb860d598ba947a9ff0a2dc095939b4f3d7d1ebf7e98a026c9019ec0e",
+    "list_sha256": "1e30957793aae646eb12e8873f9f743235ae137e9aacd5e31ffd17fcdc9f008b",
+    "list_entries": 184
+  },
+  "restored_0014": {
+    "version": "0014",
+    "data": {
+      "tables": 33,
+      "sha256": "59d7b3b485b06ce074d7a89f5b8f60a85c19afad61992d4e1ad727fdac31c66e"
+    },
+    "constraints": {
+      "count": 103,
+      "sha256": "90ba9d9eb19bbf0e206c8162e31986f64b9ac2b42007041145da297c8c374a24"
+    },
+    "indexes": [
+      {
+        "name": "ix_ai_requests_user_created",
+        "table_name": "ai_requests",
+        "definition": "CREATE INDEX ix_ai_requests_user_created ON migration_dc62534c3cc24f38aea432e13dded75e.ai_requests USING btree (user_id, created_at)",
+        "indisvalid": true,
+        "indisready": true,
+        "indislive": true,
+        "predicate": null
+      },
+      {
+        "name": "ix_ai_reservations_state_price",
+        "table_name": "ai_reservations",
+        "definition": "CREATE INDEX ix_ai_reservations_state_price ON migration_dc62534c3cc24f38aea432e13dded75e.ai_reservations USING btree (state, price_version)",
+        "indisvalid": true,
+        "indisready": true,
+        "indislive": true,
+        "predicate": null
+      },
+      {
+        "name": "ix_auth_challenges_expires_id",
+        "table_name": "auth_challenges",
+        "definition": "CREATE INDEX ix_auth_challenges_expires_id ON migration_dc62534c3cc24f38aea432e13dded75e.auth_challenges USING btree (expires, id)",
+        "indisvalid": true,
+        "indisready": true,
+        "indislive": true,
+        "predicate": null
+      },
+      {
+        "name": "ix_auth_rate_limits_window_key",
+        "table_name": "auth_rate_limits",
+        "definition": "CREATE INDEX ix_auth_rate_limits_window_key ON migration_dc62534c3cc24f38aea432e13dded75e.auth_rate_limits USING btree (\"window\", key)",
+        "indisvalid": true,
+        "indisready": true,
+        "indislive": true,
+        "predicate": null
+      },
+      {
+        "name": "ix_auth_sessions_refresh_expires_id",
+        "table_name": "auth_sessions",
+        "definition": "CREATE INDEX ix_auth_sessions_refresh_expires_id ON migration_dc62534c3cc24f38aea432e13dded75e.auth_sessions USING btree (refresh_expires, id)",
+        "indisvalid": true,
+        "indisready": true,
+        "indislive": true,
+        "predicate": null
+      },
+      {
+        "name": "ix_users_deleting_overdue",
+        "table_name": "users",
+        "definition": "CREATE INDEX ix_users_deleting_overdue ON migration_dc62534c3cc24f38aea432e13dded75e.users USING btree (delete_after) WHERE ((status)::text = 'deleting'::text)",
+        "indisvalid": true,
+        "indisready": true,
+        "indislive": true,
+        "predicate": "((status)::text = 'deleting'::text)"
+      }
+    ]
+  },
+  "restored_0013_upgraded": {
+    "version": "0014",
+    "data": {
+      "tables": 33,
+      "sha256": "59d7b3b485b06ce074d7a89f5b8f60a85c19afad61992d4e1ad727fdac31c66e"
+    },
+    "constraints": {
+      "count": 103,
+      "sha256": "90ba9d9eb19bbf0e206c8162e31986f64b9ac2b42007041145da297c8c374a24"
+    },
+    "indexes": [
+      {
+        "name": "ix_ai_requests_user_created",
+        "table_name": "ai_requests",
+        "definition": "CREATE INDEX ix_ai_requests_user_created ON migration_dc62534c3cc24f38aea432e13dded75e.ai_requests USING btree (user_id, created_at)",
+        "indisvalid": true,
+        "indisready": true,
+        "indislive": true,
+        "predicate": null
+      },
+      {
+        "name": "ix_ai_reservations_state_price",
+        "table_name": "ai_reservations",
+        "definition": "CREATE INDEX ix_ai_reservations_state_price ON migration_dc62534c3cc24f38aea432e13dded75e.ai_reservations USING btree (state, price_version)",
+        "indisvalid": true,
+        "indisready": true,
+        "indislive": true,
+        "predicate": null
+      },
+      {
+        "name": "ix_auth_challenges_expires_id",
+        "table_name": "auth_challenges",
+        "definition": "CREATE INDEX ix_auth_challenges_expires_id ON migration_dc62534c3cc24f38aea432e13dded75e.auth_challenges USING btree (expires, id)",
+        "indisvalid": true,
+        "indisready": true,
+        "indislive": true,
+        "predicate": null
+      },
+      {
+        "name": "ix_auth_rate_limits_window_key",
+        "table_name": "auth_rate_limits",
+        "definition": "CREATE INDEX ix_auth_rate_limits_window_key ON migration_dc62534c3cc24f38aea432e13dded75e.auth_rate_limits USING btree (\"window\", key)",
+        "indisvalid": true,
+        "indisready": true,
+        "indislive": true,
+        "predicate": null
+      },
+      {
+        "name": "ix_auth_sessions_refresh_expires_id",
+        "table_name": "auth_sessions",
+        "definition": "CREATE INDEX ix_auth_sessions_refresh_expires_id ON migration_dc62534c3cc24f38aea432e13dded75e.auth_sessions USING btree (refresh_expires, id)",
+        "indisvalid": true,
+        "indisready": true,
+        "indislive": true,
+        "predicate": null
+      },
+      {
+        "name": "ix_users_deleting_overdue",
+        "table_name": "users",
+        "definition": "CREATE INDEX ix_users_deleting_overdue ON migration_dc62534c3cc24f38aea432e13dded75e.users USING btree (delete_after) WHERE ((status)::text = 'deleting'::text)",
+        "indisvalid": true,
+        "indisready": true,
+        "indislive": true,
+        "predicate": "((status)::text = 'deleting'::text)"
+      }
+    ]
+  },
+  "status": "PASS"
+}

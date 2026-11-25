@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+  <testsuite name="pytest" errors="0" failures="0" skipped="0" tests="430" time="55.062" timestamp="2026-11-25T21:14:21.128727+08:00" source="original JUnit XML reduced to suite counters" />
+</testsuites>

@@ -1,0 +1,210 @@
+........................................................................ [ 16%]
+........................................................................ [ 33%]
+........................................................................ [ 50%]
+........................................................................ [ 66%]
+...............................................................FF....... [ 83%]
+......................................................................   [100%]
+=================================== FAILURES ===================================
+____________ test_pg_20_concurrent_enqueues_keep_ledger_consistent _____________
+
+env = namespace(client=<starlette.testclient.TestClient object at 0x115051190>, app=<fastapi.applications.FastAPI object at ...90>, <app.mail.TestMailbox object at 0x114d26b10>, [1800000000], <fastapi.applications.FastAPI object at 0x113fee4b0>))
+tmp_path = PosixPath('/private/var/folders/pj/ky1thns1375crftbh5bvjthc0000gn/T/pytest-of-initial512/pytest-8/test_pg_20_concurrent_enqueues0')
+
+    def test_pg_20_concurrent_enqueues_keep_ledger_consistent(env, tmp_path):  # noqa: F811
+        pg_only(env)
+        enable_vault(env, tmp_path)
+        tokens = [login(env.auth, register(env.auth)) for _ in range(20)]
+
+        def submit(tok):
+            with TestClient(env.app) as c:
+                return post_recognition(c, tok)[0]
+
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            responses = list(pool.map(submit, tokens))
+>       assert [r.status_code for r in responses] == [202] * 20
+E       assert [202, 202, 42...202, 429, ...] == [202, 202, 20...202, 202, ...]
+E
+E         At index 2 diff: 429 != 202
+E
+E         Full diff:
+E           [
+E               202,
+E               202,
+E         +     429,
+E         +     429,
+E               202,
+E         +     429,
+E         +     429,
+E         +     429,
+E               202,
+E         -     202,
+E         ?      ^^
+E         +     429,
+E         ?     + ^
+E         -     202,
+E         ?      ^^
+E         +     429,
+E         ?     + ^
+E         -     202,
+E         ?      ^^
+E         +     429,
+E         ?     + ^
+E         -     202,
+E         ?      ^^
+E         +     429,
+E         ?     + ^
+E         -     202,
+E         ?      ^^
+E         +     429,
+E         ?     + ^
+E         -     202,
+E         ?      ^^
+E         +     429,
+E         ?     + ^
+E         -     202,
+E         ?      ^^
+E         +     429,
+E         ?     + ^
+E         -     202,
+E         ?      ^^
+E         +     429,
+E         ?     + ^
+E         -     202,
+E         ?      ^^
+E         +     429,
+E         ?     + ^
+E         -     202,
+E         ?      ^^
+E         +     429,
+E         ?     + ^
+E         -     202,
+E         ?      ^^
+E         +     429,
+E         ?     + ^
+E         -     202,
+E         -     202,
+E         -     202,
+E         -     202,
+E         -     202,
+E           ]
+
+tests/test_s1_s6_queue.py:99: AssertionError
+__________ test_pg_same_operation_20_threads_then_conflicting_payload __________
+
+env = namespace(client=<starlette.testclient.TestClient object at 0x114afb7a0>, app=<fastapi.applications.FastAPI object at ...a0>, <app.mail.TestMailbox object at 0x113865700>, [1800000000], <fastapi.applications.FastAPI object at 0x113566210>))
+
+    def test_pg_same_operation_20_threads_then_conflicting_payload(env):  # noqa: F811
+        pg_only(env)
+        body = payload()
+
+        def replay(_):
+            with TestClient(env.app) as c:
+                return post_recognition(c, env.tokens, body)[0]
+
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            responses = list(pool.map(replay, range(20)))
+>       assert {r.status_code for r in responses} == {202}
+E       assert {202, 429} == {202}
+E
+E         Extra items in the left set:
+E         429
+E
+E         Full diff:
+E           {
+E               202,
+E         +     429,
+E           }
+
+tests/test_s1_s6_queue.py:133: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /Users/initial512/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_account_maintenance.py::test_periodic_purge_is_batched_and_cleans_auth_retention
+tests/test_auth.py::test_rotation_replay_and_all_session_revocation
+tests/test_auth.py::test_historical_verified_reset_revokes_sessions
+tests/test_auth.py::test_delete_and_retention
+tests/test_auth.py::test_change_password_revokes_all
+  /Users/initial512/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /private/tmp/qingshi-release-041/evidence/postgres-full.xml -
+=========================== short test summary info ============================
+FAILED tests/test_s1_s6_queue.py::test_pg_20_concurrent_enqueues_keep_ledger_consistent - assert [202, 202, 42...202, 429, ...] == [202, 202, 20...202, 202, ...]
+
+  At index 2 diff: 429 != 202
+
+  Full diff:
+    [
+        202,
+        202,
+  +     429,
+  +     429,
+        202,
+  +     429,
+  +     429,
+  +     429,
+        202,
+  -     202,
+  ?      ^^
+  +     429,
+  ?     + ^
+  -     202,
+  ?      ^^
+  +     429,
+  ?     + ^
+  -     202,
+  ?      ^^
+  +     429,
+  ?     + ^
+  -     202,
+  ?      ^^
+  +     429,
+  ?     + ^
+  -     202,
+  ?      ^^
+  +     429,
+  ?     + ^
+  -     202,
+  ?      ^^
+  +     429,
+  ?     + ^
+  -     202,
+  ?      ^^
+  +     429,
+  ?     + ^
+  -     202,
+  ?      ^^
+  +     429,
+  ?     + ^
+  -     202,
+  ?      ^^
+  +     429,
+  ?     + ^
+  -     202,
+  ?      ^^
+  +     429,
+  ?     + ^
+  -     202,
+  ?      ^^
+  +     429,
+  ?     + ^
+  -     202,
+  -     202,
+  -     202,
+  -     202,
+  -     202,
+    ]
+FAILED tests/test_s1_s6_queue.py::test_pg_same_operation_20_threads_then_conflicting_payload - assert {202, 429} == {202}
+
+  Extra items in the left set:
+  429
+
+  Full diff:
+    {
+        202,
+  +     429,
+    }
+2 failed, 428 passed, 6 warnings in 59.54s

@@ -1,0 +1,33 @@
+{
+  "status": "PASS",
+  "source_commit": "98dbf8c2365bb8eb60dd1933d648f1f5b36cb8d5",
+  "platform": "linux/amd64",
+  "manifest_digest": "sha256:c19d2361016728c69097610e176065a7f8fd6145899ee541a65f613bf811e2cc",
+  "config_digest": "sha256:046f3c9c29de66f72efe68c12eae9db50a695f040abb1ab87624f50ebc57bba3",
+  "loaded_image_id": "sha256:c19d2361016728c69097610e176065a7f8fd6145899ee541a65f613bf811e2cc",
+  "base_image_digest": "sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db",
+  "oci_archive": {
+    "path_on_hk": "/var/backups/qingshiji-hk-0.4.1-candidate-98dbf8c/qingshi-backend-0.4.1-linux-amd64.oci.tar",
+    "sha256": "d3458d2447a9d8bcdb4e759041a523343485a55b5dd027936c7d19abce6280b0"
+  },
+  "loaded_image_tag_on_hk": "qingshiji-candidate-oci:0.4.1-98dbf8c",
+  "exact_oci_archive_imported": true,
+  "runtime_smoke": {
+    "network": "none",
+    "read_only_rootfs": true,
+    "uid": 10001,
+    "alembic_heads": ["0014"],
+    "forbidden_files": 0
+  },
+  "compose_synthetic_config": {
+    "candidate_release": "PASS",
+    "rollback_to_0.4.0_retaining_maintenance": "PASS",
+    "rollback_image": "qingshiji-backend@sha256:a8339fa0d19713b1aa7d00a6d9c8617bc205cfcf1ba05d6414bbce03fd45a546",
+    "commands_executed": ["config --quiet", "config --format json | check_release_config.py release"],
+    "up_or_deploy_executed": false
+  },
+  "production_deployed": false,
+  "registry_uploaded": false,
+  "production_database_migrated": false,
+  "note": "An approved retrievable repository@sha256 reference and a fresh production-window backup/restore drill remain release gates."
+}
