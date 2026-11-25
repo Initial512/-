@@ -213,7 +213,7 @@ export class CloudSyncController {
     }
     state = await this.requireState();
     if (!state.bootstrap_complete) {
-      if (!state.bootstrap_manifest_json && !state.bootstrap_snapshot_id) await prepareInitialManifest(this.db, this.now());
+      if (!state.has_bootstrap_manifest && !state.bootstrap_snapshot_id) await prepareInitialManifest(this.db, this.now());
       await this.bootstrap();
     }
     await serializeDirtyOutbox(this.db, this.now());
@@ -242,7 +242,7 @@ export class CloudSyncController {
       const records = [...buffered, ...response.records];
       try {
         await this.db.transaction(async tx => {
-          const current = await tx.getFirstAsync<SyncState>('SELECT * FROM sync_state WHERE id=1');
+          const current = await getSyncState(tx);
           if (!current || current.owner_user_id !== this.ownerUserId || current.dataset_id !== this.datasetId || current.device_id !== state.device_id) throw new AccountError(401, 'superseded');
           if (current.disabled || current.reset_pending) throw new AccountError(409, 'sync_disabled');
           if (current.bootstrap_snapshot_id && current.bootstrap_snapshot_id !== response.snapshot_id) throw new AccountError(409, 'snapshot_changed');
@@ -271,14 +271,14 @@ export class CloudSyncController {
   }
 
   private async loadBatch(): Promise<{ row: OutboxRow; baseRevision: number }[]> {
-    const result: { row: OutboxRow; baseRevision: number }[] = [];
+    let result: { row: OutboxRow; baseRevision: number }[] = [];
     await this.db.transaction(async tx => {
-      const rows = await tx.getAllAsync<OutboxRow>("SELECT * FROM sync_outbox WHERE state='pending' AND payload_json IS NOT NULL ORDER BY updated_at,operation_id LIMIT ?", [PAGE_LIMIT]);
-      for (const row of rows) {
-        const version = await tx.getFirstAsync<{ revision: number }>('SELECT revision FROM sync_entity_versions WHERE entity_type=? AND entity_id=?', [row.entity_type, row.entity_id]);
-        result.push({ row, baseRevision: version?.revision ?? 0 });
-        await tx.runAsync('UPDATE sync_outbox SET attempts=attempts+1 WHERE operation_id=?', [row.operation_id]);
-      }
+      const rows = await tx.getAllAsync<OutboxRow & { base_revision: number | null }>(`SELECT o.*,v.revision AS base_revision
+        FROM sync_outbox o LEFT JOIN sync_entity_versions v ON v.entity_type=o.entity_type AND v.entity_id=o.entity_id
+        WHERE o.state='pending' AND o.payload_json IS NOT NULL ORDER BY o.updated_at,o.operation_id LIMIT ?`, [PAGE_LIMIT]);
+      result = rows.map(row => ({ row, baseRevision: row.base_revision ?? 0 }));
+      if (rows.length) await tx.runAsync(`UPDATE sync_outbox SET attempts=attempts+1
+        WHERE operation_id IN (${rows.map(() => '?').join(',')})`, rows.map(row => row.operation_id));
     });
     return result;
   }
@@ -348,20 +348,33 @@ export class CloudSyncController {
     if (results.length !== operations.length) throw invalid();
     const byId = new Map(operations.map(operation => [operation.operation_id, operation]));
     await this.db.transaction(async tx => {
-      const syncState = await tx.getFirstAsync<SyncState>('SELECT * FROM sync_state WHERE id=1');
+      const syncState = await getSyncState(tx);
       if (!syncState || syncState.disabled || syncState.reset_pending) throw new AccountError(409, 'sync_disabled');
       await withRemoteApplyGuard(tx, async () => {
+        const params: string[] = [];
+        const where = operations.map(operation => {
+          params.push(operation.entity_type, operation.entity_id);
+          return '(entity_type=? AND entity_id=?)';
+        }).join(' OR ');
+        const outboxRows = operations.length
+          ? await tx.getAllAsync<OutboxRow>(`SELECT * FROM sync_outbox WHERE ${where}`, params) : [];
+        const outboxByEntity = new Map(outboxRows.map(row => [`${row.entity_type}\0${row.entity_id}`, row]));
         for (const result of results) {
           const sent = byId.get(result.operation_id);
           if (!sent || sent.entity_type !== result.entity_type || sent.entity_id !== result.entity_id) throw invalid();
           if (result.status === 'generation_changed') throw new AccountError(409, 'generation_changed');
           const sentJson = JSON.stringify(sent.payload);
-          const current = await tx.getFirstAsync<OutboxRow>('SELECT * FROM sync_outbox WHERE operation_id=?', [sent.operation_id]);
-          const superseded = await tx.getFirstAsync<OutboxRow>(`SELECT * FROM sync_outbox
-            WHERE entity_type=? AND entity_id=? AND operation_id<>? AND state='pending'`, [sent.entity_type, sent.entity_id, sent.operation_id]);
+          const key = `${sent.entity_type}\0${sent.entity_id}`;
+          const latest = outboxByEntity.get(key);
+          const current = latest?.operation_id === sent.operation_id ? latest : undefined;
+          const superseded = latest && latest.operation_id !== sent.operation_id && latest.state === 'pending' ? latest : undefined;
           const unchanged = current?.payload_json === sentJson && current.updated_at === this.sentUpdatedAt.get(sent.operation_id);
           if (['error', 'invalid', 'permanent', 'rejected'].includes(result.status)) {
-            if (unchanged) await tx.runAsync("UPDATE sync_outbox SET state='isolated',last_error=?,updated_at=? WHERE operation_id=?", [result.status, this.now(), sent.operation_id]);
+            if (unchanged) {
+              const updatedAt = this.now();
+              await tx.runAsync("UPDATE sync_outbox SET state='isolated',last_error=?,updated_at=? WHERE operation_id=?", [result.status, updatedAt, sent.operation_id]);
+              outboxByEntity.set(key, { ...current!, state: 'isolated', last_error: result.status, updated_at: updatedAt });
+            }
             continue;
           }
           const conflict = result.status === 'conflict';
@@ -369,7 +382,10 @@ export class CloudSyncController {
           if (conflict && !result.record) throw invalid();
           if (conflict) await tx.runAsync(`INSERT INTO sync_conflicts(operation_id,entity_type,entity_id,local_payload_json,remote_record_json,reason,created_at,resolved_at)
             VALUES(?,?,?,?,?,?,?,?)`, [sent.operation_id, sent.entity_type, sent.entity_id, sentJson, JSON.stringify(result.record), result.status, this.now(), this.now()]);
-          if (unchanged) await tx.runAsync('DELETE FROM sync_outbox WHERE operation_id=?', [sent.operation_id]);
+          if (unchanged) {
+            await tx.runAsync('DELETE FROM sync_outbox WHERE operation_id=?', [sent.operation_id]);
+            outboxByEntity.delete(key);
+          }
           if (result.record) {
             if (result.record.entity_type !== sent.entity_type || result.record.entity_id !== sent.entity_id) throw invalid();
             // A newer local afterimage descends from this accepted payload. Only then is advancing
@@ -402,7 +418,7 @@ export class CloudSyncController {
       const changes = [...buffered, ...response.changes];
       try {
         await this.db.transaction(async tx => {
-          const current = await tx.getFirstAsync<SyncState>('SELECT * FROM sync_state WHERE id=1');
+          const current = await getSyncState(tx);
           if (!current || current.owner_user_id !== this.ownerUserId || current.dataset_id !== this.datasetId
             || current.cursor !== state.cursor || current.generation !== state.generation) throw new AccountError(409, 'superseded');
           if (current.disabled || current.reset_pending) throw new AccountError(409, 'sync_disabled');

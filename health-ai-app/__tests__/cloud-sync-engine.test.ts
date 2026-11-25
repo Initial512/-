@@ -7,7 +7,7 @@ import { CURRENT_AGREEMENTS } from '../src/application/accounts/agreements.ts';
 import { CloudSyncController } from '../src/application/cloudSync.ts';
 import { getSyncState, initializeSyncState, saveWeightEntry, serializeDirtyOutbox, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { createMealWithPhotoAndJob, setMealType, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
-import { makeTempDir, openNodeDb } from './helpers/nodeAdapters.ts';
+import { makeTempDir, openNodeDb, traceSql } from './helpers/nodeAdapters.ts';
 
 type Call = { path: string; body: Record<string, unknown> };
 type Responder = (call: Call) => Promise<unknown> | unknown;
@@ -23,9 +23,10 @@ function planRecord(id: string, previousPlanId: string | null, version = 1): Syn
     previous_plan_id: previousPlanId, created_at: 100, confirmation_kind: 'new',
   } } };
 }
-async function fixture(responder: Responder, options: { now?: { value: number }; online?: { value: boolean }; ownerCurrent?: () => boolean; debounceMs?: number } = {}) {
+async function fixture(responder: Responder, options: { now?: { value: number }; online?: { value: boolean }; ownerCurrent?: () => boolean; debounceMs?: number; sql?: string[] } = {}) {
   const tmp = makeTempDir('sync-engine-');
   const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
+  if (options.sql) opened.db = traceSql(opened.db, options.sql);
   await initializeSyncState(opened.db, identity, 1);
   await opened.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='consent_pending' WHERE id=1", [CURRENT_AGREEMENTS.privacy_version]);
   const calls: Call[] = [];
@@ -508,5 +509,36 @@ test('增量 pull 最终仍缺父记录时，不推进 cursor 或实体版本', 
     assert.equal((await getSyncState(f.opened.db))?.cursor, 0);
     assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM nutrition_plans'))?.n, 0);
     assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_entity_versions'))?.n, 0);
+  } finally { await f.close(); }
+});
+
+test('loadBatch 集合取版本和 attempts，ack 每批仅预取一次 outbox', async () => {
+  const statements: string[] = [];
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/push') {
+      const operations = call.body.operations as Record<string, unknown>[];
+      return { generation: 1, results: operations.map(operation => ({
+        operation_id: operation.operation_id, status: 'accepted', entity_type: operation.entity_type,
+        entity_id: operation.entity_id, revision: 1,
+      })) };
+    }
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error(`unexpected ${call.path}`);
+  }, { sql: statements });
+  try {
+    await saveWeightEntry(f.opened.db, { id: 'weight-a', measuredAt: 100, weightKg: 68, now: 100 });
+    await saveWeightEntry(f.opened.db, { id: 'weight-b', measuredAt: 101, weightKg: 69, now: 101 });
+    await f.controller.runNow();
+    assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_entity_versions'))?.n, 2);
+    assert.equal(statements.filter(sql => sql.includes('LEFT JOIN sync_entity_versions')).length, 2, '非空批及结束空批各 JOIN 一次');
+    const attempts = statements.filter(sql => sql.includes('UPDATE sync_outbox SET attempts=attempts+1'));
+    assert.equal(attempts.length, 1);
+    assert.ok(attempts[0]!.includes('IN (?,?)'));
+    assert.equal(statements.filter(sql => sql.includes('SELECT * FROM sync_outbox WHERE (entity_type=? AND entity_id=?) OR (entity_type=? AND entity_id=?)')).length, 1);
+    assert.equal(statements.some(sql => sql.includes('SELECT * FROM sync_outbox WHERE operation_id=?')), false);
+    assert.equal(statements.some(sql => sql.includes('SELECT revision FROM sync_entity_versions WHERE entity_type=? AND entity_id=?')), false);
   } finally { await f.close(); }
 });

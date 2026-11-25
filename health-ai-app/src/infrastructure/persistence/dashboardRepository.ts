@@ -109,7 +109,8 @@ export async function loadDashboard(db: SqlDatabase, now: number, tzOffset: numb
     meals = await readDashboardMeals(tx, date, null);
     const plan = await tx.getFirstAsync<{
       kcal_target: number; protein_g: number; fat_g: number; carbs_g: number; method_version: string;
-    }>(`SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL AND confirmed_at<=? AND effective_at<=?
+    }>(`SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition_plans
+        WHERE confirmed_at IS NOT NULL AND confirmed_at<=? AND effective_at<=?
         AND EXISTS (SELECT 1 FROM health_profiles WHERE eligibility_status = 'eligible')
         AND (version IS NULL OR version=(SELECT MAX(version) FROM nutrition_plans WHERE confirmed_at IS NOT NULL))
         ORDER BY effective_at DESC, confirmed_at DESC, id DESC LIMIT 1`, [now, now]);

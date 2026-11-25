@@ -12,7 +12,7 @@ export type SyncChange = SyncRecord & { cursor: number };
 export type SyncState = {
   owner_user_id: string; dataset_id: string; device_id: string; cursor: number; generation: number;
   privacy_version: string | null; consented_at: number | null; bootstrap_snapshot_id: string | null;
-  bootstrap_offset: number; bootstrap_complete: number; bootstrap_manifest_json: string | null;
+  bootstrap_offset: number; bootstrap_complete: number; has_bootstrap_manifest: number;
   disabled: number; applying_remote: number; reset_operation_id: string | null; reset_pending: number;
   retry_after: number; failures: number; last_status: string; last_error: string | null; updated_at: number;
 };
@@ -32,7 +32,11 @@ export async function initializeSyncState(db: SqlDatabase, identity: { ownerUser
 }
 
 export async function getSyncState(db: Pick<SqlDatabase, 'getFirstAsync'>): Promise<SyncState | null> {
-  return db.getFirstAsync<SyncState>('SELECT * FROM sync_state WHERE id=1');
+  return db.getFirstAsync<SyncState>(`SELECT owner_user_id,dataset_id,device_id,cursor,generation,privacy_version,consented_at,
+    bootstrap_snapshot_id,bootstrap_offset,bootstrap_complete,
+    (bootstrap_manifest_json IS NOT NULL AND bootstrap_manifest_json<>'') AS has_bootstrap_manifest,
+    disabled,applying_remote,reset_operation_id,reset_pending,retry_after,failures,last_status,last_error,updated_at
+    FROM sync_state WHERE id=1`);
 }
 
 function object(value: unknown): Record<string, unknown> {
@@ -118,56 +122,156 @@ async function ensureOperationIds(tx: SqlExecutor): Promise<void> {
       OR substr(operation_id,19,1)<>'-' OR substr(operation_id,24,1)<>'-' OR operation_id GLOB '*[^0-9a-f-]*'`);
 }
 
+type DirtyOutboxRow = Pick<OutboxRow, 'operation_id' | 'entity_type' | 'entity_id' | 'created_at'>;
+type SerializedEntity = { deleted: boolean; payload: Record<string, unknown> };
+const SERIALIZE_CHUNK_SIZE = 100;
+
+function groupByMeal(rows: Row[]): Map<string, Row[]> {
+  const grouped = new Map<string, Row[]>();
+  for (const row of rows) {
+    const id = String(row.meal_id);
+    const bucket = grouped.get(id);
+    if (bucket) bucket.push(row);
+    else grouped.set(id, [row]);
+  }
+  return grouped;
+}
+
+async function serializeMealChunk(tx: SqlExecutor, chunk: DirtyOutboxRow[]): Promise<SerializedEntity[]> {
+  const ids = chunk.map(row => row.entity_id);
+  const marks = ids.map(() => '?').join(',');
+  const [meals, photoRows, foodRows, correctionRows, sourceRows] = await Promise.all([
+    tx.getAllAsync<Row>(`SELECT * FROM meals WHERE id IN (${marks})`, ids),
+    tx.getAllAsync<Row>(`SELECT * FROM meal_photos WHERE meal_id IN (${marks}) ORDER BY meal_id,created_at,id`, ids),
+    tx.getAllAsync<Row>(`SELECT * FROM food_items WHERE meal_id IN (${marks}) ORDER BY meal_id,meal_revision,id`, ids),
+    tx.getAllAsync<Row>(`SELECT * FROM meal_food_corrections WHERE meal_id IN (${marks}) ORDER BY meal_id,created_at,id`, ids),
+    tx.getAllAsync<Row>(`SELECT id,meal_id,photo_id,result_json,created_at,updated_at FROM ai_jobs
+      WHERE meal_id IN (${marks}) AND state='completed' AND result_json IS NOT NULL ORDER BY meal_id,created_at,id`, ids),
+  ]);
+  const mealById = new Map(meals.map(meal => [String(meal.id), meal]));
+  const photos = groupByMeal(photoRows);
+  const foods = groupByMeal(foodRows);
+  const corrections = groupByMeal(correctionRows);
+  const sources = groupByMeal(sourceRows);
+  return chunk.map(row => {
+    const meal = mealById.get(row.entity_id) ?? null;
+    if (!meal || meal.deleted_at !== null) return { deleted: true, payload: { schema_version: 1 } };
+    return { deleted: false, payload: mealPayload(meal, photos.get(row.entity_id) ?? [], foods.get(row.entity_id) ?? [],
+      corrections.get(row.entity_id) ?? [], sources.get(row.entity_id) ?? []) };
+  });
+}
+
+async function serializeProfileChunk(tx: SqlExecutor, chunk: DirtyOutboxRow[]): Promise<SerializedEntity[]> {
+  const ids = chunk.map(row => row.entity_id);
+  const marks = ids.map(() => '?').join(',');
+  const [profiles, settings] = await Promise.all([
+    tx.getAllAsync<Row>(`SELECT * FROM health_profiles WHERE id IN (${marks})`, ids),
+    tx.getAllAsync<{ key: string; value: string }>(`SELECT key,value FROM app_settings
+      WHERE key IN ('health_profile_details_v1','health_onboarding_seen')`),
+  ]);
+  const profileById = new Map(profiles.map(profile => [String(profile.id), profile]));
+  const settingByKey = new Map(settings.map(setting => [setting.key, setting.value]));
+  return chunk.map(row => {
+    const profile = profileById.get(row.entity_id);
+    if (!profile) return { deleted: true, payload: { schema_version: 1 } };
+    return { deleted: false, payload: { schema_version: 1, profile,
+      details: parsed(settingByKey.get('health_profile_details_v1')),
+      onboarding_seen: settingByKey.get('health_onboarding_seen') === '1' } };
+  });
+}
+
+async function writeSerializedRows(tx: SqlExecutor, chunk: DirtyOutboxRow[], serialized: SerializedEntity[], now: number): Promise<void> {
+  const params: SqlValue[] = [];
+  for (let index = 0; index < chunk.length; index++) {
+    const row = chunk[index]!;
+    const value = serialized[index]!;
+    params.push(row.operation_id, row.entity_type, row.entity_id, value.deleted ? 1 : 0, json(value.payload), row.created_at, now);
+  }
+  await tx.runAsync(`INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,payload_json,created_at,updated_at)
+    VALUES ${chunk.map(() => '(?,?,?,?,?,?,?)').join(',')}
+    ON CONFLICT(entity_type,entity_id) DO UPDATE SET deleted=excluded.deleted,payload_json=excluded.payload_json,updated_at=excluded.updated_at
+    WHERE sync_outbox.payload_json IS NULL AND sync_outbox.state='pending'`, params);
+}
+
+async function serializeDirtyRows(tx: SqlExecutor, dirty: DirtyOutboxRow[], now: number): Promise<void> {
+  for (const entityType of ['meal', 'profile', 'nutrition_plan', 'weight_entry'] as const) {
+    const typed = dirty.filter(row => row.entity_type === entityType);
+    for (let start = 0; start < typed.length; start += SERIALIZE_CHUNK_SIZE) {
+      const chunk = typed.slice(start, start + SERIALIZE_CHUNK_SIZE);
+      let serialized: SerializedEntity[];
+      if (entityType === 'meal') serialized = await serializeMealChunk(tx, chunk);
+      else if (entityType === 'profile') serialized = await serializeProfileChunk(tx, chunk);
+      else {
+        const ids = chunk.map(row => row.entity_id);
+        const marks = ids.map(() => '?').join(',');
+        if (entityType === 'nutrition_plan') {
+          const plans = await tx.getAllAsync<Row>(`SELECT * FROM nutrition_plans WHERE id IN (${marks})`, ids);
+          const byId = new Map(plans.map(plan => [String(plan.id), plan]));
+          serialized = chunk.map(row => {
+            const plan = byId.get(row.entity_id);
+            return plan ? { deleted: false, payload: { schema_version: 1, plan } } : { deleted: true, payload: { schema_version: 1 } };
+          });
+        } else {
+          const weights = await tx.getAllAsync<Row>(`SELECT * FROM weight_entries WHERE id IN (${marks})`, ids);
+          const byId = new Map(weights.map(weight => [String(weight.id), weight]));
+          serialized = chunk.map(row => {
+            const weight = byId.get(row.entity_id);
+            return weight && weight.deleted_at === null
+              ? { deleted: false, payload: { schema_version: 1, weight } }
+              : { deleted: true, payload: { schema_version: 1 } };
+          });
+        }
+      }
+      await writeSerializedRows(tx, chunk, serialized, now);
+    }
+  }
+}
+
 /** Serializes inside the caller's write transaction, so retention can never erase an unserialized child. */
 export async function serializeDirtyOutbox(db: SqlDatabase, now: number): Promise<void> {
   await db.transaction(async tx => {
     await ensureOperationIds(tx);
-    const dirty = await tx.getAllAsync<Pick<OutboxRow, 'entity_type' | 'entity_id'>>("SELECT entity_type,entity_id FROM sync_outbox WHERE payload_json IS NULL AND state='pending' ORDER BY updated_at");
-    for (const row of dirty) {
-      const serialized = await serializeEntity(tx, row.entity_type, row.entity_id);
-      await tx.runAsync(`UPDATE sync_outbox SET deleted=?,payload_json=?,updated_at=?
-        WHERE entity_type=? AND entity_id=? AND payload_json IS NULL AND state='pending'`,
-      [serialized.deleted ? 1 : 0, json(serialized.payload), now, row.entity_type, row.entity_id]);
-    }
+    const dirty = await tx.getAllAsync<DirtyOutboxRow>(`SELECT operation_id,entity_type,entity_id,created_at FROM sync_outbox
+      WHERE payload_json IS NULL AND state='pending' ORDER BY updated_at`);
+    await serializeDirtyRows(tx, dirty, now);
   });
 }
 
 /** First upload freezes a complete local manifest before any bootstrap page is applied. */
 export async function prepareInitialManifest(db: SqlDatabase, now: number): Promise<void> {
   await db.transaction(async tx => {
-    const state = await tx.getFirstAsync<SyncState>('SELECT * FROM sync_state WHERE id=1');
+    const state = await getSyncState(tx);
     if (!state || state.bootstrap_complete) return;
     await ensureOperationIds(tx);
-    const ids: { entity_type: SyncEntityType; entity_id: string }[] = [];
-    for (const row of await tx.getAllAsync<{ id: string }>('SELECT id FROM meals')) ids.push({ entity_type: 'meal', entity_id: row.id });
-    for (const row of await tx.getAllAsync<{ id: string }>('SELECT id FROM health_profiles')) ids.push({ entity_type: 'profile', entity_id: row.id });
-    for (const row of await tx.getAllAsync<{ id: string }>('SELECT id FROM nutrition_plans')) ids.push({ entity_type: 'nutrition_plan', entity_id: row.id });
-    for (const row of await tx.getAllAsync<{ id: string }>('SELECT id FROM weight_entries')) ids.push({ entity_type: 'weight_entry', entity_id: row.id });
-    for (const row of ids) {
+    for (const [entityType, table] of [['meal', 'meals'], ['profile', 'health_profiles'],
+      ['nutrition_plan', 'nutrition_plans'], ['weight_entry', 'weight_entries']] as const) {
       await tx.runAsync(`INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
-        VALUES(?,?,?,0,?,?) ON CONFLICT(entity_type,entity_id) DO NOTHING`,
-      [`${row.entity_type}:${row.entity_id}`, row.entity_type, row.entity_id, now, now]);
+        SELECT '${entityType}:'||id,'${entityType}',id,0,?,? FROM ${table} WHERE 1
+        ON CONFLICT(entity_type,entity_id) DO NOTHING`, [now, now]);
     }
     await ensureOperationIds(tx);
-    const dirty = await tx.getAllAsync<Pick<OutboxRow, 'entity_type' | 'entity_id'>>("SELECT entity_type,entity_id FROM sync_outbox WHERE payload_json IS NULL AND state='pending'");
-    for (const row of dirty) {
-      const serialized = await serializeEntity(tx, row.entity_type, row.entity_id);
-      await tx.runAsync('UPDATE sync_outbox SET deleted=?,payload_json=?,updated_at=? WHERE entity_type=? AND entity_id=? AND payload_json IS NULL',
-        [serialized.deleted ? 1 : 0, json(serialized.payload), now, row.entity_type, row.entity_id]);
-    }
-    const pending = await tx.getAllAsync<OutboxRow>("SELECT * FROM sync_outbox WHERE state='pending' ORDER BY entity_type,entity_id");
-    if (pending.some(row => row.payload_json === null)) throw new Error('首次同步清单不完整');
-    const manifest = pending.map(row => ({ operation_id: row.operation_id, entity_type: row.entity_type, entity_id: row.entity_id,
-      deleted: row.deleted, payload_json: row.payload_json }));
-    await tx.runAsync('UPDATE sync_state SET bootstrap_manifest_json=?,updated_at=? WHERE id=1', [json(manifest), now]);
+    const dirty = await tx.getAllAsync<DirtyOutboxRow>(`SELECT operation_id,entity_type,entity_id,created_at FROM sync_outbox
+      WHERE payload_json IS NULL AND state='pending'`);
+    await serializeDirtyRows(tx, dirty, now);
+    const written = await tx.runAsync(`UPDATE sync_state SET bootstrap_manifest_json=(
+      SELECT json_group_array(json_object('operation_id',operation_id,'entity_type',entity_type,'entity_id',entity_id,
+        'deleted',deleted,'payload_json',payload_json))
+      FROM (SELECT operation_id,entity_type,entity_id,deleted,payload_json FROM sync_outbox
+        WHERE state='pending' ORDER BY entity_type,entity_id)
+    ),updated_at=? WHERE id=1 AND NOT EXISTS (
+      SELECT 1 FROM sync_outbox WHERE state='pending' AND payload_json IS NULL
+    )`, [now]);
+    if (written.changes !== 1) throw new Error('首次同步清单不完整');
   });
 }
 
 export async function verifyInitialManifest(db: SqlDatabase): Promise<boolean> {
-  const state = await getSyncState(db);
+  const state = await db.getFirstAsync<{ bootstrap_manifest_json: string | null }>(
+    'SELECT bootstrap_manifest_json FROM sync_state WHERE id=1');
   if (!state?.bootstrap_manifest_json) return true;
   const expected = parsed(state.bootstrap_manifest_json);
-  const pending = await db.getAllAsync<OutboxRow>("SELECT * FROM sync_outbox WHERE state='pending' ORDER BY entity_type,entity_id");
+  const pending = await db.getAllAsync<Pick<OutboxRow, 'operation_id' | 'entity_type' | 'entity_id' | 'deleted' | 'payload_json'>>(
+    "SELECT operation_id,entity_type,entity_id,deleted,payload_json FROM sync_outbox WHERE state='pending' ORDER BY entity_type,entity_id");
   const actual = pending.map(row => ({ operation_id: row.operation_id, entity_type: row.entity_type, entity_id: row.entity_id,
     deleted: row.deleted, payload_json: row.payload_json }));
   return JSON.stringify(actual) === JSON.stringify(expected);

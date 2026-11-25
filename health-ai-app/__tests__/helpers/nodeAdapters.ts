@@ -55,6 +55,20 @@ export async function openNodeDb(path: string): Promise<NodeDb> {
   return { db, close: () => raw.close() };
 }
 
+export function traceSql(db: SqlDatabase, statements: string[]): SqlDatabase {
+  const trace = (executor: SqlExecutor): SqlExecutor => ({
+    execAsync: async sql => { statements.push(sql); return executor.execAsync(sql); },
+    runAsync: async (sql, params) => { statements.push(sql); return executor.runAsync(sql, params); },
+    getFirstAsync: async <T>(sql: string, params?: SqlValue[]) => { statements.push(sql); return executor.getFirstAsync<T>(sql, params); },
+    getAllAsync: async <T>(sql: string, params?: SqlValue[]) => { statements.push(sql); return executor.getAllAsync<T>(sql, params); },
+  });
+  return {
+    ...trace(db),
+    transaction: task => db.transaction(tx => task(trace(tx))),
+    readTransaction: task => db.readTransaction(tx => task(trace(tx))),
+  };
+}
+
 export function nodeFileOps(root: string): FileOps {
   const abs = (rel: string) => {
     if (rel.includes('..')) throw new Error('非法路径');

@@ -12,7 +12,7 @@ import {
 import { createMealWithPhotoAndJob, cancelMeal, setMealType, updateMealDate, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
 import { saveHealthProfile } from '../src/infrastructure/persistence/healthRepository.ts';
 import { purgeDeletedMealRemnants } from '../src/infrastructure/persistence/retention.ts';
-import { makeTempDir, openNodeDb } from './helpers/nodeAdapters.ts';
+import { makeTempDir, openNodeDb, traceSql } from './helpers/nodeAdapters.ts';
 
 const identity = { ownerUserId: 'owner-a', datasetId: 'dataset-a', deviceId: 'device-a' };
 const mealInput = (over: Partial<NewMealInput> = {}): NewMealInput => ({
@@ -330,6 +330,76 @@ test('父计划删除等待子计划解除引用；未解除时保留整链和�
     })), error => error instanceof RemoteRecordDependencyError);
     assert.equal((await opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM nutrition_plans WHERE id IN (?,?)', [blockedRoot.entity_id, blockedChild.entity_id]))?.n, 2);
     assert.equal((await opened.db.getFirstAsync<{ revision: number }>('SELECT revision FROM sync_entity_versions WHERE entity_id=?', [blockedRoot.entity_id]))?.revision, 1);
+    opened.close();
+  } finally { tmp.cleanup(); }
+});
+
+test('dirty 按类型批量预取并逐实体绑定 payload，与单实体序列化完全一致', async () => {
+  const tmp = makeTempDir('sync-batch-serialize-');
+  try {
+    const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
+    await initializeSyncState(opened.db, identity, 1);
+    await seedMeal(opened.db);
+    await createMealWithPhotoAndJob(opened.db, mealInput({ clientOpId: 'client-2', mealId: 'meal-2', photoId: 'photo-2', jobId: 'job-2',
+      relativePath: 'photos/private/meal-2.jpg' }));
+    await saveHealthProfile(opened.db, { age: 30, heightCm: 170, weightKg: 70, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general' }, null, 1004);
+    await opened.db.runAsync(`INSERT INTO nutrition_plans(id,effective_at,confirmed_at,kcal_target,protein_g,fat_g,carbs_g,method_version)
+      VALUES('plan-1',100,100,2000,100,60,250,'test')`);
+    await saveWeightEntry(opened.db, { id: 'weight-manual', measuredAt: 1005, weightKg: 69.5, now: 1005 });
+    const expected = new Map<string, Awaited<ReturnType<typeof serializeEntity>>>();
+    await opened.db.transaction(async tx => {
+      const dirty = await tx.getAllAsync<{ entity_type: string; entity_id: string }>(
+        "SELECT entity_type,entity_id FROM sync_outbox WHERE payload_json IS NULL AND state='pending'");
+      for (const row of dirty) expected.set(`${row.entity_type}:${row.entity_id}`,
+        await serializeEntity(tx, row.entity_type as Parameters<typeof serializeEntity>[1], row.entity_id));
+    });
+    const statements: string[] = [];
+    const db = traceSql(opened.db, statements);
+    await serializeDirtyOutbox(db, 2000);
+    assert.ok(expected.size >= 6);
+    assert.ok(statements.length <= 16, `批量序列化 SQL 过多: ${statements.length}\n${statements.join('\n')}`);
+    assert.equal(statements.filter(sql => sql.includes('FROM meals WHERE id IN')).length, 1);
+    assert.equal(statements.filter(sql => sql.includes('ON CONFLICT(entity_type,entity_id) DO UPDATE SET deleted=excluded.deleted')).length, 4);
+    const actual = await db.getAllAsync<{ entity_type: string; entity_id: string; deleted: number; payload_json: string }>(
+      'SELECT entity_type,entity_id,deleted,payload_json FROM sync_outbox');
+    assert.equal(actual.length, expected.size);
+    for (const row of actual) {
+      const value = expected.get(`${row.entity_type}:${row.entity_id}`);
+      assert.ok(value, `缺少 ${row.entity_type}:${row.entity_id} 的期望 payload`);
+      assert.equal(row.deleted, value.deleted ? 1 : 0);
+      assert.deepEqual(JSON.parse(row.payload_json), JSON.parse(JSON.stringify(value.payload)));
+    }
+    opened.close();
+  } finally { tmp.cleanup(); }
+});
+
+test('同步状态不携带大清单，首次登记用 INSERT SELECT 且清单校验仍按需精确读取', async () => {
+  const tmp = makeTempDir('sync-small-state-');
+  try {
+    const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
+    await initializeSyncState(opened.db, identity, 1);
+    await saveWeightEntry(opened.db, { id: 'weight-1', measuredAt: 100, weightKg: 70, now: 100 });
+    const statements: string[] = [];
+    const db = traceSql(opened.db, statements);
+    await prepareInitialManifest(db, 101);
+    assert.equal(statements.filter(sql => sql.includes('INSERT INTO sync_outbox') && sql.includes(' SELECT ')).length, 4);
+    const manifestBefore = await db.getFirstAsync<{ value: string }>('SELECT bootstrap_manifest_json value FROM sync_state WHERE id=1');
+    assert.ok(manifestBefore?.value);
+
+    statements.length = 0;
+    const state = await getSyncState(db);
+    assert.equal(state?.has_bootstrap_manifest, 1);
+    assert.equal(Object.hasOwn(state!, 'bootstrap_manifest_json'), false);
+    assert.equal(statements.length, 1);
+    assert.ok(!statements[0]!.includes('SELECT *'));
+
+    statements.length = 0;
+    assert.equal(await verifyInitialManifest(db), true);
+    assert.equal(statements[0], 'SELECT bootstrap_manifest_json FROM sync_state WHERE id=1');
+    await db.runAsync("UPDATE sync_outbox SET payload_json='{\"schema_version\":1}' WHERE entity_id='weight-1'");
+    assert.equal(await verifyInitialManifest(db), false);
+    const manifestAfter = await db.getFirstAsync<{ value: string }>('SELECT bootstrap_manifest_json value FROM sync_state WHERE id=1');
+    assert.equal(manifestAfter?.value, manifestBefore.value);
     opened.close();
   } finally { tmp.cleanup(); }
 });
