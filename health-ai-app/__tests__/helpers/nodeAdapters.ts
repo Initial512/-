@@ -258,7 +258,7 @@ export async function makeEnv(): Promise<TestEnv> {
     now: () => clock.t,
     tzOffsetMin: () => 480,
     isOnline: async () => online.v,
-    prepareImage: async (): Promise<PreparedImageLike> => ({ base64: 'QUJDRA==', width: 1280, height: 960 }),
+    prepareImage: async (): Promise<PreparedImageLike> => ({ base64: 'QUJDRA==', sha256: createHash('sha256').update('ABCD').digest('hex'), width: 1280, height: 960 }),
     fetchImpl: ff.fetchImpl,
   };
   return {

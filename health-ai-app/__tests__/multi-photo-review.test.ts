@@ -39,7 +39,7 @@ test('multi-photo correction sends only the selected photo and its hint; duplica
     const kept = before.foods.find(f => before.origins[f.id]!.sourcePhotoId === photos[1]!.id)!;
     await db.runAsync('UPDATE food_items SET kcal_low=111,kcal_high=999,intake_ratio=0.5,source_ref=?,uncertainty_notes=? WHERE id=?', ['custom-source', '["keep"]', kept.id]);
     const oldRow = (await db.getFirstAsync<Record<string, unknown>>('SELECT * FROM food_items WHERE id=?', [kept.id]))!;
-    const prepared: string[] = []; env.deps.prepareImage = async uri => { prepared.push(uri); return { base64: 'TkVX', width: 1, height: 1 }; };
+    const prepared: string[] = []; env.deps.prepareImage = async uri => { prepared.push(uri); return { base64: 'TkVX', sha256: '0'.repeat(64), width: 1, height: 1 }; };
     const jobId = await correct(photos[0]!.id, '本次纠正说明');
     assert.deepEqual(prepared, [env.deps.files.toUri(photos[0]!.relative_path)]); const request = JSON.stringify(env.calls.at(-1)!.body);
     assert.match(request, /本次纠正说明/); assert.doesNotMatch(request, /旧整餐说明不应发送/);
@@ -94,7 +94,7 @@ test('multi-photo correction explicitly selects one existing photo; preview and 
     await assert.rejects(queueMealCorrection(db, args), /请选择/);
     await db.runAsync('UPDATE meals SET user_description=? WHERE id=?', ['整体说明保留', mealId]);
     await queueMealCorrection(db, { ...args, targetPhotoId: photos[1]!.id });
-    const prepared: string[] = []; env.deps.prepareImage = async uri => { prepared.push(uri); return { base64: 'Qw==', width: 1, height: 1 }; };
+    const prepared: string[] = []; env.deps.prepareImage = async uri => { prepared.push(uri); return { base64: 'Qw==', sha256: '0'.repeat(64), width: 1, height: 1 }; };
     await runPendingJobs(env.deps); assert.deepEqual(prepared, [env.deps.files.toUri(photos[1]!.relative_path)]); assert.equal(await revision(), base);
     assert.doesNotMatch(JSON.stringify(env.calls.at(-1)!.body), /整体说明保留/);
     const preview = (await pendingReplace(db, mealId))!; assert.equal(preview.review.mode, 'correction'); assert.equal(preview.policy.defaultRemovedIds.length, 1);

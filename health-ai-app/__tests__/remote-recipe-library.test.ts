@@ -148,7 +148,6 @@ test('Managed AI recipe uses the HK-style queue and validates picks against the 
     const polled: string[] = [];
     const result = await askRecipeAssistant({ ...env.deps, isOnline: async () => true, recipeCatalog: catalog, visionGateway: {
       identity: () => 'account',
-      hashJpeg: async () => '',
       submit: async () => { throw new Error('Vision not expected'); },
       recommend: async (id, q, history, version) => {
         assert.equal(q, '晚餐'); assert.deepEqual(history, []); assert.equal(version, 'release-1');

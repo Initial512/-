@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import { AccountError, createAccountHttp } from '../src/application/accounts/api.ts';
@@ -14,8 +14,6 @@ import { describeAskFailure } from '../src/features/recipes/assistantCopy.ts';
 import { errorCopy, retryAction } from '../src/features/meals/presentation.ts';
 import { createRemoteRecipeCatalog } from '../src/infrastructure/recipes/remoteCatalog.ts';
 import { makeEnv, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
-
-const hash = async (base64: string) => createHash('sha256').update(Buffer.from(base64, 'base64')).digest('hex');
 
 test('server rejection codes are classified without guessing on ambiguous failures', () => {
   assert.equal(classifyGatewayRejection(new AccountError(401, 'request_failed')), 'sign_in');
@@ -56,7 +54,7 @@ async function managedMeal(responses: ((method: string) => unknown)[]) {
   let firstRequest!: () => void;
   const started = new Promise<void>(resolve => { firstRequest = resolve; });
   let step = 0;
-  const visionGateway = createVisionGateway(() => identity, hash, async (path, _body, method) => {
+  const visionGateway = createVisionGateway(() => identity, async (path, _body, method) => {
     firstRequest();
     log.push(`${method} ${path.startsWith('/v1/ai/operations/') ? 'lookup' : path}`);
     const next = responses[Math.min(step++, responses.length - 1)]!(method ?? 'GET');
@@ -356,7 +354,7 @@ test('managed recipe assistant reports quota, disabled service and pending resul
         async () => Response.json({ catalog_version: 'release-1', recipes: [recipe] }));
       const lookups: string[] = [];
       const result = await askRecipeAssistant({ ...env.deps, recipeCatalog: catalog, visionGateway: {
-        identity: () => 'account', hashJpeg: async () => '', submit: async () => { throw new Error('unexpected'); },
+        identity: () => 'account', submit: async () => { throw new Error('unexpected'); },
         recommend: async () => recommend(),
         lookup: async id => { lookups.push(id); if (!lookup) throw new Error('lookup not expected'); return lookup(); },
       } }, [], '晚餐');
@@ -389,7 +387,7 @@ test('managed recipe polling has its own backoff and preserves success, failure,
       const postInFlight = new Promise<void>(resolve => { losePostReply = resolve; });
       const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
         async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
-      const visionGateway = createVisionGateway(() => 'account', hash, async (path, body, method) => {
+      const visionGateway = createVisionGateway(() => 'account', async (path, body, method) => {
         if (method === 'POST') {
           operations.push((body as { operation_id: string }).operation_id);
           submitted();
@@ -518,7 +516,7 @@ test('managed recipe hands off an in-flight foreground GET at the deadline and p
     const success = { state: 'succeeded', result: { content: '{"reply":"暂无合适食谱","recommendations":[]}' } };
     const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
       async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
-    const visionGateway = createVisionGateway(() => identity, hash, async (path, body, method) => {
+    const visionGateway = createVisionGateway(() => identity, async (path, body, method) => {
       const elapsed = Date.now() - start;
       if (method === 'POST') {
         requests.push({ method, id: (body as { operation_id: string }).operation_id, elapsed });
@@ -591,7 +589,7 @@ test('managed recipe backs off after a foreground GET network error and recovers
       const success = { state: 'succeeded', result: { content: '{"reply":"暂无合适食谱","recommendations":[]}' } };
       const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
         async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
-      const visionGateway = createVisionGateway(() => identity, hash, async (path, body, method) => {
+      const visionGateway = createVisionGateway(() => identity, async (path, body, method) => {
         if (method === 'POST') {
           submissions.push((body as { operation_id: string }).operation_id);
           submitted();
@@ -665,7 +663,7 @@ async function managedRecipePollFixture(
   let identity = 'account-a';
   const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
     async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
-  const visionGateway = createVisionGateway(() => identity, hash, async (path, body, method) => {
+  const visionGateway = createVisionGateway(() => identity, async (path, body, method) => {
     if (method === 'POST') {
       const { operation_id: id } = body as { operation_id: string };
       posts.push(id);

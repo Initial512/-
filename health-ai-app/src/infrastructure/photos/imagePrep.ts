@@ -13,6 +13,7 @@ import {
 
 export interface PreparedImage {
   base64: string;
+  sha256: string;
   width: number;
   height: number;
 }
@@ -86,15 +87,19 @@ async function consumeImage(fileUri: string, work: Promise<PreparedImage>): Prom
 
 async function renderAndCacheImage(fileUri: string, fence: ReturnType<typeof preparedImageFence>): Promise<PreparedImage> {
   const saved = await renderJpeg(fileUri, UPLOAD_MAX_EDGE_PX, UPLOAD_JPEG_QUALITY, true);
-  if (saved.fileId) await releaseAndroidPhoto(saved.fileId);
-  else try {
-    const tmp = new File(saved.uri);
-    if (tmp.exists) tmp.delete();
-  } catch {
-    // 缓存清理失败不影响主流程，系统会回收缓存目录
+  try {
+    if (!saved.base64) throw new Error('图片压缩未返回 base64');
+    const sha256 = await new File(saved.uri).digest('SHA-256');
+    const prepared = { base64: saved.base64, sha256, width: saved.width, height: saved.height };
+    cachePreparedImage(fileUri, prepared, fence);
+    return prepared;
+  } finally {
+    if (saved.fileId) await releaseAndroidPhoto(saved.fileId);
+    else try {
+      const tmp = new File(saved.uri);
+      if (tmp.exists) tmp.delete();
+    } catch {
+      // 缓存清理失败不影响主流程，系统会回收缓存目录
+    }
   }
-  if (!saved.base64) throw new Error('图片压缩未返回 base64');
-  const prepared = { base64: saved.base64, width: saved.width, height: saved.height };
-  cachePreparedImage(fileUri, prepared, fence);
-  return prepared;
 }

@@ -6,7 +6,6 @@ type State = 'accepted' | 'queued' | 'dispatching' | 'succeeded' | 'failed' | 'c
 export type VisionStatus = { state: State; result?: DeepSeekSuccess };
 export interface VisionGateway {
   identity(): string | null;
-  hashJpeg(base64: string): Promise<string>;
   submit(operation: string, base64: string, sha256: string, description: string | null, intent: 'initial' | 'append' | 'correction'): Promise<VisionStatus>;
   lookup(operation: string): Promise<VisionStatus>;
   recommend?(operation: string, question: string, history: readonly RecipeExchange[], catalogVersion: string): Promise<VisionStatus>;
@@ -30,10 +29,10 @@ function status(value: unknown): VisionStatus {
       promptCacheHitTokens: count('prompt_cache_hit_tokens'), promptCacheMissTokens: count('prompt_cache_miss_tokens') } } };
 }
 
-export function createVisionGateway(identity: VisionGateway['identity'], hashJpeg: VisionGateway['hashJpeg'],
+export function createVisionGateway(identity: VisionGateway['identity'],
   request: (path: string, body?: unknown, method?: string) => Promise<unknown>): VisionGateway {
   return {
-    identity, hashJpeg,
+    identity,
     async submit(operation, base64, sha256, description, intent) {
       return status(await request('/v1/ai/recognitions', {
         operation_id: operation, contract_version: 'v1', consent_version: 'cost-notice-v1',

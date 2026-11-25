@@ -23,6 +23,7 @@ const release = jest.mocked(releaseAndroidPhoto);
 const saveImageRef = jest.fn<(ref: unknown, options?: { quality: number }) => Promise<ReturnType<typeof saved>>>();
 const promoteJpeg = jest.fn();
 const base64 = jest.fn<() => Promise<string>>();
+const digest = jest.fn<(algorithm: string) => Promise<string>>();
 const sourceUri = 'file:///private/selected.png';
 const mainPath = 'photos/synthetic-photo.jpg';
 const thumbnailPath = 'photos/synthetic-photo.thumb.jpg';
@@ -46,10 +47,12 @@ beforeEach(() => {
   saveImageRef.mockReset();
   promoteJpeg.mockReset();
   base64.mockReset();
+  digest.mockReset();
+  digest.mockResolvedValue('a'.repeat(64));
   jest.mocked(File).mockReset();
   jest.mocked(File).mockImplementation((...paths) => {
     const name = String(paths.at(-1));
-    return { exists: paths.length === 1, size: 100, uri: name, name, base64 } as unknown as jest.Mocked<File>;
+    return { exists: paths.length === 1, size: 100, uri: name, name, base64, digest } as unknown as jest.Mocked<File>;
   });
   jest.mocked(getAndroidPhotoTemp).mockResolvedValue({ saveImageRef, promoteJpeg } as unknown as Awaited<ReturnType<typeof getAndroidPhotoTemp>>);
 });
@@ -105,10 +108,12 @@ test('重复准备识别图复用有界缓存，重试不再解码或编码', as
   saveImageRef.mockResolvedValueOnce(saved(1280, 960, 'first'));
   base64.mockResolvedValue('/9j/2Q==');
   for (let i = 0; i < 2; i++) {
-    await expect(prepareImageForUpload('file:///private/saved.jpg')).resolves.toEqual({ width: 1280, height: 960, base64: '/9j/2Q==' });
+    await expect(prepareImageForUpload('file:///private/saved.jpg')).resolves.toEqual({ width: 1280, height: 960, base64: '/9j/2Q==', sha256: 'a'.repeat(64) });
   }
   expect(manipulate.mock.calls).toEqual([['file:///private/saved.jpg', { maxWidth: 1280, maxHeight: 1280 }]]);
   expect(saveImageRef.mock.calls.map(([, options]) => options)).toEqual([{ quality: 0.7 }]);
+  expect(digest).toHaveBeenCalledTimes(1);
+  expect(digest).toHaveBeenCalledWith('SHA-256');
   expect(release.mock.calls).toEqual([['first']]);
 });
 
@@ -144,6 +149,17 @@ test('上传图读取失败时释放临时 JPEG 和原生引用', async () => {
   saveImageRef.mockResolvedValueOnce(saved(960, 1280, 'upload'));
   base64.mockRejectedValueOnce(new Error('read failed'));
   await expect(prepareImageForUpload('file:///private/saved.jpg')).rejects.toThrow('read failed');
+  expect(release.mock.calls).toEqual([['upload']]);
+  expect(frame.ref.release).toHaveBeenCalledTimes(1);
+  expect(frame.ctx.release).toHaveBeenCalledTimes(1);
+});
+
+test('原生摘要失败时仍释放临时 JPEG 和原生引用', async () => {
+  const frame = image(960, 1280);
+  saveImageRef.mockResolvedValueOnce(saved(960, 1280, 'upload'));
+  base64.mockResolvedValueOnce('/9j/2Q==');
+  digest.mockRejectedValueOnce(new Error('digest failed'));
+  await expect(prepareImageForUpload('file:///private/saved.jpg')).rejects.toThrow('digest failed');
   expect(release.mock.calls).toEqual([['upload']]);
   expect(frame.ref.release).toHaveBeenCalledTimes(1);
   expect(frame.ctx.release).toHaveBeenCalledTimes(1);

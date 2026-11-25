@@ -46,7 +46,7 @@ test('append preserves identity/date/slot; independently authorized single new p
     assert.equal(env.calls.length, 1);
     const photo = await db.getFirstAsync<{ relative_path: string }>('SELECT relative_path FROM meal_photos WHERE id=(SELECT photo_id FROM ai_jobs WHERE id=?)', [added.jobId]);
     const prepared: string[] = [];
-    env.deps.prepareImage = async uri => { prepared.push(uri); return { base64: 'TkVX', width: 10, height: 10 }; };
+    env.deps.prepareImage = async uri => { prepared.push(uri); return { base64: 'TkVX', sha256: '0'.repeat(64), width: 10, height: 10 }; };
     const result = JSON.parse(VALID_RECOGNITION);
     result.food_items = [ { ...result.food_items[0], display_name: '鸡蛋', kcal: 80, protein_g: 6, fat_g: 5, carbs_g: 1,
       portion: { ...(result.food_items[0].portion as Record<string, unknown>), group: 'egg' } },

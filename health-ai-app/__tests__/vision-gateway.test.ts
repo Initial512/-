@@ -17,7 +17,7 @@ test('lost vision submission response resumes by operation ID after SQLite reope
   const identity = randomUUID();
   const abort = new AbortController();
   const hash = async (base64: string) => createHash('sha256').update(Buffer.from(base64, 'base64')).digest('hex');
-  const visionGateway = createVisionGateway(() => identity, hash, async (path, raw, method) => {
+  const visionGateway = createVisionGateway(() => identity, async (path, raw, method) => {
     if (method === 'POST') {
       assert.equal(path, '/v1/ai/recognitions');
       submissions++;
@@ -63,11 +63,7 @@ test('托管识别准备期间取消，或图片超过上传上限时，不提�
     const env = await makeEnv();
     const controller = new AbortController();
     let submissions = 0;
-    let hashes = 0;
-    const gateway = createVisionGateway(() => 'synthetic-account', async base64 => {
-      hashes++;
-      return createHash('sha256').update(Buffer.from(base64, 'base64')).digest('hex');
-    }, async () => {
+    const gateway = createVisionGateway(() => 'synthetic-account', async () => {
       submissions++;
       throw new Error('unexpected gateway call');
     });
@@ -78,7 +74,7 @@ test('托管识别准备期间取消，或图片超过上传上限时，不提�
       prepareImage: async () => {
         if (scenario === 'cancelled') controller.abort();
         const base64 = scenario === 'oversize' ? 'A'.repeat(UPLOAD_MAX_BASE64_CHARS + 4) : '/9j/2Q==';
-        return { base64, width: 1280, height: 960 };
+        return { base64, sha256: '0'.repeat(64), width: 1280, height: 960 };
       },
     };
     try {
@@ -89,7 +85,6 @@ test('托管识别准备期间取消，或图片超过上传上限时，不提�
       assert.ok(meal.jobId);
       await runPendingJobs(deps, { targetJobId: meal.jobId, trigger: 'manual', signal: controller.signal });
       assert.equal(submissions, 0, scenario);
-      assert.equal(hashes, scenario === 'oversize' ? 0 : 1);
       const job = await deps.db.getFirstAsync<{ last_error_class: string }>('SELECT last_error_class FROM ai_jobs WHERE id=?', [meal.jobId]);
       assert.equal(job?.last_error_class, scenario === 'oversize' ? 'payload_too_large' : 'cancelled');
     } finally {

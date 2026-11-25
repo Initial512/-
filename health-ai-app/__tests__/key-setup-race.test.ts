@@ -347,7 +347,7 @@ test('SEC-01: deletion while recognition prepares an image prevents sending and 
   await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
   await queue(env, 'preparing.jpg');
   const entered = deferred<void>(); const release = deferred<void>();
-  env.deps.prepareImage = async () => { entered.resolve(); await release.promise; return { base64: 'QUJDRA==', width: 10, height: 10 }; };
+  env.deps.prepareImage = async () => { entered.resolve(); await release.promise; return { base64: 'QUJDRA==', sha256: '0'.repeat(64), width: 10, height: 10 }; };
   const running = runPendingJobs(env.deps);
   await entered.promise;
   await deleteApiKey(env.deps);

@@ -520,7 +520,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
         notifyRecordsChanged(opts, job.mealId);
         return { ...summary, processed: 1, failed: 1 };
       }
-      const sha256 = await gateway.hashJpeg(image.base64);
+      const sha256 = image.sha256;
       startedAt = deps.now();
       if (!(await reserveRequest(deps.db, job.jobId, identity, startedAt, true,
         async () => gateway.identity() === identity && !opts.signal?.aborted && await checkConfiguration(), true, true))) {

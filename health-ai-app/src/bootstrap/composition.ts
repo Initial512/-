@@ -17,7 +17,6 @@ import type { AppDeps } from '../application/deps.ts';
 import { currentTzOffsetMinutes } from '../domain/time/statisticsDate.ts';
 import { openHealthDatabase } from '../infrastructure/persistence/expoSqlite.ts';
 import { expoFileOps } from '../infrastructure/photos/expoFileOps.ts';
-import { decodePhotoBase64 } from '../infrastructure/photos/base64.ts';
 import { prepareImageForUpload } from '../infrastructure/photos/imagePrep.ts';
 import { createApiKeyStore } from '../infrastructure/secrets/apiKeyStore.ts';
 import { expoSecureStorage } from '../infrastructure/secrets/expoSecureStorage.ts';
@@ -51,11 +50,7 @@ export async function createAppDeps(): Promise<AppDeps> {
     const session = accounts.accountSession;
     const identity = () => session.state.user?.status === 'active' && session.state.user.id === scoped.ownerUserId
       && session.state.phase === 'ready' && hasCurrentAgreements(session.state.user.agreements) ? scoped.ownerUserId : null;
-    return createVisionGateway(identity, async base64 => {
-      const bytes = decodePhotoBase64(base64);
-      const hash = new Uint8Array(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes));
-      return Array.from(hash, n => n.toString(16).padStart(2, '0')).join('');
-    }, async (path, body, method) => {
+    return createVisionGateway(identity, async (path, body, method) => {
       if (!identity()) throw new AccountError(401, 'account_mismatch');
       return session.authorized(path, body, method);
     });

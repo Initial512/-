@@ -11,6 +11,7 @@ export type { CatalogResult, CatalogRow, RemoteRecipeCatalog } from '../infrastr
 
 export interface PreparedImageLike {
   base64: string;
+  sha256: string;
   width: number;
   height: number;
 }

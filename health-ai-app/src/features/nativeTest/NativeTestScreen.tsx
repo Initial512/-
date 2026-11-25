@@ -32,7 +32,7 @@ export function NativeTestScreen() {
           save: async () => ({ ok: false, reason: '测试凭据不可修改' }), remove: async () => undefined,
           status: async () => ({ hasKey: true, masked: '合成凭据' }), markVerified: async () => undefined, verifiedAt: async () => 1 },
         files: { ...d.files, exists: async () => true },
-        prepareImage: async () => ({ base64: 'QUJDRA==', width: 1, height: 1 }) };
+        prepareImage: async () => ({ base64: 'QUJDRA==', sha256: '0'.repeat(64), width: 1, height: 1 }) };
       void run('app_start');
     }).catch(() => setStatus('初始化失败'));
     let previous = AppState.currentState;
