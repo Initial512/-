@@ -5,7 +5,7 @@ import json
 import time
 from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, insert, literal, select, tuple_
 from sqlalchemy.orm import Session
 from app.auth import Fault
 from app.content_vault import ContentVault
@@ -149,7 +149,15 @@ class HealthSync:
         }
 
     def result_view(
-        self, db, user_id, operation_id, status, entity_type, entity_id, revision
+        self,
+        db,
+        user_id,
+        operation_id,
+        status,
+        entity_type,
+        entity_id,
+        revision,
+        version=MISSING,
     ):
         result = {
             "operation_id": operation_id,
@@ -159,7 +167,8 @@ class HealthSync:
             "revision": revision,
         }
         if revision:
-            version = self.version(db, user_id, entity_type, entity_id, revision)
+            if version is MISSING:
+                version = self.version(db, user_id, entity_type, entity_id, revision)
             if version is not None:
                 result["record"] = self.record_view(version)
         return result
@@ -173,6 +182,28 @@ class HealthSync:
             )
             .order_by(HealthSyncBatchResult.position)
         ).all()
+        keys = sorted(
+            {
+                (row.entity_type, row.entity_id, row.revision)
+                for row in rows
+                if row.revision
+            }
+        )
+        versions = {}
+        if keys:
+            versions = {
+                (row.entity_type, row.entity_id, row.revision): row
+                for row in db.scalars(
+                    select(HealthRecordVersion).where(
+                        HealthRecordVersion.user_id == user_id,
+                        tuple_(
+                            HealthRecordVersion.entity_type,
+                            HealthRecordVersion.entity_id,
+                            HealthRecordVersion.revision,
+                        ).in_(keys),
+                    )
+                )
+            }
         return [
             self.result_view(
                 db,
@@ -182,6 +213,7 @@ class HealthSync:
                 row.entity_type,
                 row.entity_id,
                 row.revision,
+                versions.get((row.entity_type, row.entity_id, row.revision)),
             )
             for row in rows
         ]
@@ -198,23 +230,33 @@ class HealthSync:
                     created_at=self.now(),
                 )
                 db.add(snapshot)
-                records = db.scalars(
-                    select(HealthRecord)
-                    .where(HealthRecord.user_id == user_id)
-                    .order_by(HealthRecord.entity_type, HealthRecord.entity_id)
-                ).all()
-                for position, record in enumerate(records):
-                    db.add(
-                        HealthSyncSnapshotItem(
-                            snapshot_id=snapshot.id,
-                            position=position,
-                            user_id=user_id,
-                            entity_type=record.entity_type,
-                            entity_id=record.entity_id,
-                            revision=record.revision,
-                        )
-                    )
                 db.flush()
+                snapshot_rows = select(
+                    literal(snapshot.id).label("snapshot_id"),
+                    (
+                        func.row_number().over(
+                            order_by=(HealthRecord.entity_type, HealthRecord.entity_id)
+                        )
+                        - 1
+                    ).label("position"),
+                    HealthRecord.user_id,
+                    HealthRecord.entity_type,
+                    HealthRecord.entity_id,
+                    HealthRecord.revision,
+                ).where(HealthRecord.user_id == user_id)
+                db.execute(
+                    insert(HealthSyncSnapshotItem).from_select(
+                        [
+                            "snapshot_id",
+                            "position",
+                            "user_id",
+                            "entity_type",
+                            "entity_id",
+                            "revision",
+                        ],
+                        snapshot_rows,
+                    )
+                )
             else:
                 snapshot = db.scalar(
                     select(HealthSyncSnapshot).where(
@@ -226,8 +268,21 @@ class HealthSync:
                     raise Fault(404, "not_found")
                 if snapshot.generation != head.generation:
                     raise Fault(409, "generation_changed")
-            items = db.scalars(
-                select(HealthSyncSnapshotItem)
+            items = db.execute(
+                select(HealthSyncSnapshotItem, HealthRecordVersion)
+                .outerjoin(
+                    HealthRecordVersion,
+                    (HealthRecordVersion.user_id == HealthSyncSnapshotItem.user_id)
+                    & (
+                        HealthRecordVersion.entity_type
+                        == HealthSyncSnapshotItem.entity_type
+                    )
+                    & (
+                        HealthRecordVersion.entity_id
+                        == HealthSyncSnapshotItem.entity_id
+                    )
+                    & (HealthRecordVersion.revision == HealthSyncSnapshotItem.revision),
+                )
                 .where(
                     HealthSyncSnapshotItem.snapshot_id == snapshot.id,
                     HealthSyncSnapshotItem.user_id == user_id,
@@ -236,16 +291,7 @@ class HealthSync:
                 .order_by(HealthSyncSnapshotItem.position)
                 .limit(body.limit + 1)
             ).all()
-            records = []
-            for item in items[: body.limit]:
-                version = self.version(
-                    db,
-                    user_id,
-                    item.entity_type,
-                    item.entity_id,
-                    item.revision,
-                )
-                records.append(self.record_view(version))
+            records = [self.record_view(version) for _, version in items[: body.limit]]
             return {
                 "snapshot_id": snapshot.id,
                 "generation": snapshot.generation,
@@ -419,7 +465,7 @@ class HealthSync:
                 merged[key] = value
         return True, merged
 
-    def apply(self, db, head, user_id, operation):
+    def apply(self, db, head, user_id, operation, base_versions=None):
         record = db.get(
             HealthRecord,
             (user_id, operation.entity_type, operation.entity_id),
@@ -460,12 +506,15 @@ class HealthSync:
                 "base_unavailable",
             )
             return "conflict", current_revision, None
-        base = self.version(
-            db,
-            user_id,
+        base_key = (
             operation.entity_type,
             operation.entity_id,
             operation.base_revision,
+        )
+        base = (
+            base_versions.get(base_key)
+            if base_versions is not None
+            else self.version(db, user_id, *base_key)
         )
         if base is None:
             self.archive(
@@ -573,16 +622,65 @@ class HealthSync:
                     "generation": batch.generation,
                     "results": self.batch_results(db, user_id, str(body.batch_id)),
                 }
+            operation_ids = [
+                str(operation.operation_id) for operation in body.operations
+            ]
+            existing_by_id = {}
+            reset_ids = set()
+            if operation_ids:
+                existing_by_id = {
+                    row.operation_id: row
+                    for row in db.scalars(
+                        select(HealthSyncOperation).where(
+                            HealthSyncOperation.user_id == user_id,
+                            HealthSyncOperation.operation_id.in_(operation_ids),
+                        )
+                    )
+                }
+                reset_ids = set(
+                    db.scalars(
+                        select(HealthSyncReset.operation_id).where(
+                            HealthSyncReset.user_id == user_id,
+                            HealthSyncReset.operation_id.in_(operation_ids),
+                        )
+                    )
+                )
             operations = {}
             for operation in body.operations:
                 operation_id = str(operation.operation_id)
                 operation_hash = digest(operation.model_dump(mode="json"))
-                existing = db.get(HealthSyncOperation, (user_id, operation_id))
-                if db.get(HealthSyncReset, (user_id, operation_id)) is not None or (
+                existing = existing_by_id.get(operation_id)
+                if operation_id in reset_ids or (
                     existing is not None and existing.request_hash != operation_hash
                 ):
                     raise Fault(409, "idempotency_conflict")
                 operations[operation_id] = (operation, operation_hash, existing)
+            base_keys = sorted(
+                {
+                    (
+                        operation.entity_type,
+                        operation.entity_id,
+                        operation.base_revision,
+                    )
+                    for operation in body.operations
+                    if operation.base_revision
+                }
+            )
+            base_versions = {}
+            if base_keys:
+                base_versions = {
+                    (row.entity_type, row.entity_id, row.revision): row
+                    for row in db.scalars(
+                        select(HealthRecordVersion).where(
+                            HealthRecordVersion.user_id == user_id,
+                            tuple_(
+                                HealthRecordVersion.entity_type,
+                                HealthRecordVersion.entity_id,
+                                HealthRecordVersion.revision,
+                            ).in_(base_keys),
+                        )
+                    )
+                }
             db.add(
                 HealthSyncBatch(
                     user_id=user_id,
@@ -600,7 +698,13 @@ class HealthSync:
                 if existing is not None:
                     status, revision = "duplicate", existing.result_revision
                 else:
-                    status, revision, version = self.apply(db, head, user_id, operation)
+                    status, revision, version = self.apply(
+                        db, head, user_id, operation, base_versions
+                    )
+                    if version is not None:
+                        base_versions[
+                            (operation.entity_type, operation.entity_id, revision)
+                        ] = version
                     db.add(
                         HealthSyncOperation(
                             user_id=user_id,

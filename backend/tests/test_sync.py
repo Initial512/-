@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 import os
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, event, func, select
 from sqlalchemy.orm import Session
 from app.content_vault import ContentVault
 from app.db import (
@@ -225,6 +225,71 @@ def test_batch_and_operation_replay_conflict_rolls_back_whole_batch(sync):
     with Session(sync.engine) as db:
         assert db.get(HealthRecord, (sync.user, "profile", "other")) is None
         assert db.get(HealthSyncHead, sync.user).cursor == 1
+
+
+def test_batch_prefetch_tracks_versions_created_within_batch(sync):
+    assert consent(sync).status_code == 200
+    first = operation(payload={"revision": 1})
+    second = operation(base=1, payload={"revision": 2})
+    response = push(sync, [first, second])
+    assert response.status_code == 200
+    assert [result["status"] for result in response.json()["results"]] == [
+        "accepted",
+        "accepted",
+    ]
+    assert [result["revision"] for result in response.json()["results"]] == [1, 2]
+
+
+def test_batch_replay_reads_all_versions_once(sync):
+    assert consent(sync).status_code == 200
+    batch_id = str(uuid4())
+    operations = [
+        operation(payload={"owner": "a"}),
+        operation(entity_type="meal", entity_id="meal-1", payload={"name": "lunch"}),
+    ]
+    first = push(sync, operations, batch_id=batch_id)
+    statements = []
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(" ".join(statement.split()))
+
+    event.listen(sync.engine, "before_cursor_execute", capture)
+    try:
+        replay = push(sync, operations, batch_id=batch_id)
+    finally:
+        event.remove(sync.engine, "before_cursor_execute", capture)
+    assert replay.json() == first.json()
+    version_reads = [sql for sql in statements if "FROM health_record_versions" in sql]
+    assert len(version_reads) == 1
+
+
+def test_snapshot_bulk_insert_excludes_payload_and_bootstrap_joins_versions(sync):
+    assert consent(sync).status_code == 200
+    assert (
+        push(
+            sync, [operation(), operation(entity_type="meal", entity_id="meal-1")]
+        ).status_code
+        == 200
+    )
+    statements = []
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(" ".join(statement.split()))
+
+    event.listen(sync.engine, "before_cursor_execute", capture)
+    try:
+        response = bootstrap(sync, limit=2)
+    finally:
+        event.remove(sync.engine, "before_cursor_execute", capture)
+    assert response.status_code == 200
+    assert len(response.json()["records"]) == 2
+    snapshot_inserts = [
+        sql for sql in statements if "INSERT INTO health_sync_snapshot_items" in sql
+    ]
+    assert len(snapshot_inserts) == 1
+    assert "row_number" in snapshot_inserts[0].lower()
+    assert "health_records.payload" not in snapshot_inserts[0]
+    assert len([sql for sql in statements if "JOIN health_record_versions" in sql]) == 1
 
 
 def test_snapshot_is_immutable_and_pull_uses_exact_version(sync):
