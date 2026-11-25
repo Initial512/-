@@ -39,7 +39,7 @@ import time
 from decimal import Decimal
 from uuid import uuid4
 from typing import NamedTuple
-from sqlalchemy import and_, case, delete, func, or_, select
+from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 from app.auth import Fault
 from app.db import (
@@ -1033,17 +1033,29 @@ class Queue:
 
     def delete_user_content(self, db, user_id):
         # Called while Auth already holds the user lock, before committing deletion.
-        if db.get(AIControl, "global"):
-            self.control(db)
-        rows = list(
-            db.scalars(
-                select(AIRequest).where(AIRequest.user_id == user_id).with_for_update()
-            )
+        pending = select(AIRequest.id).where(
+            AIRequest.user_id == user_id, AIRequest.state.in_(PENDING_STATES)
         )
-        for row in rows:
-            if row.state in PENDING_STATES:
-                self.control(db, authorized=True)
-            self.cancel_row(db, row)
-            row.result = None
-            db.execute(delete(AIResult).where(AIResult.request_id == row.id))
-            db.execute(delete(AIPayload).where(AIPayload.request_id == row.id))
+        if db.scalar(pending.limit(1)):
+            self.control(db, authorized=True)
+            rows = list(
+                db.scalars(
+                    select(AIRequest)
+                    .where(
+                        AIRequest.user_id == user_id,
+                        AIRequest.state.in_(PENDING_STATES),
+                    )
+                    .with_for_update()
+                )
+            )
+            for row in rows:
+                self.cancel_row(db, row)
+        request_ids = select(AIRequest.id).where(AIRequest.user_id == user_id)
+        for model in (AIResult, AIPayload):
+            db.execute(delete(model).where(model.request_id.in_(request_ids)))
+        db.execute(
+            update(AIRequest)
+            .where(AIRequest.user_id == user_id, AIRequest.result.is_not(None))
+            .values(result=None)
+            .execution_options(synchronize_session=False)
+        )

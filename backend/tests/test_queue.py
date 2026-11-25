@@ -332,6 +332,30 @@ def test_account_deletion_cleans_sensitive_content_and_keeps_money(env, dispatch
         assert db.get(AIRequest, rid) is not None
 
 
+def test_account_deletion_terminal_history_skips_global_control(env, monkeypatch):
+    from test_auth import PASSWORD
+
+    rid = submit(env)
+    claim = env.queue.claim("test")
+    env.queue.dispatch(*claim, "test")
+    assert env.queue.finish(
+        *claim, "test", raw=FakeProvider().execute("recipe", {})
+    )
+
+    def unexpected_control(*args, **kwargs):
+        raise AssertionError("terminal history must not lock global AI control")
+
+    monkeypatch.setattr(env.queue, "control", unexpected_control)
+    response = env.client.request(
+        "DELETE", "/v1/me", json={"password": PASSWORD}, headers=headers(env.tokens)
+    )
+    assert response.status_code == 202
+    with Session(env.engine) as db:
+        assert db.get(AIResult, rid) is None
+        assert db.get(AIPayload, rid) is None
+        assert db.get(AIRequest, rid).result is None
+
+
 def test_provider_executes_without_open_database_transaction(env):
     rid = submit(env)
 
