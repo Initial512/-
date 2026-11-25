@@ -1,8 +1,8 @@
 # 香港 0.4.0 后端部署准备（未部署）
 
-2026-11-24（Asia/Shanghai）
+2026-11-24；2026-11-25 更新现场准备结果（Asia/Shanghai）
 
-**这是离线准备，不是生产变更批准。** 本机没有连接香港服务器、没有执行生产 Alembic、没有调用真实 AI，也没有生成或上传后端镜像。生产放行前仍须由负责人核对完整提交、隔离构建的镜像 digest、现场只读基线、备份恢复和回滚演练。
+**这是部署准备，不是生产变更批准。** 本轮只读核对香港现场，生成服务器内受限备份与独立健康同步密钥，完成隔离恢复/迁移和候选镜像构建。没有执行生产 Alembic、生产应用部署或真实 AI 调用，生产数据库仍为 `0011`。正式放行前仍须使用下述同一干净提交、最终 digest 和现场最终停写备份，另行批准维护窗口。
 
 ## 1. 已核对事实
 
@@ -31,7 +31,7 @@
 
 1. 同一干净提交的 API/Worker/维护服务镜像 manifest digest。三角色共用同一运行镜像；核对 `org.opencontainers.image.revision`、平台、UID 10001 和实际镜像 ID。原运行镜像必须另存可验证的 digest 或 image ID 归档。
 2. 现场 Compose 文件序列、项目名、环境文件路径、网络、`pgdata` 卷、食谱目录、Caddy 文件、派发 epoch 和原命令。基线只读输出不能包含完整 `Config.Env`。
-3. `private-state/health-content.key` 的存在性、属主、0600 权限、32 字节长度和 `kid`；与原 AI `content.key` 的路径、文件 ID 和 `kid` 不同。**尚未读取或生成生产密钥。**
+3. `private-state/health-content.key` 的存在性、属主、0600 权限、32 字节长度和 `kid`；与原 AI `content.key` 的路径、文件 ID 和 `kid` 不同。本轮在确认健康表和健康密文均不存在、目标文件原本缺席后生成新密钥，未修改原 AI 密钥。
 4. 独立离线备份中同一健康密钥的副本及恢复演练记录。没有原密钥，已有健康密文不可读取；密钥轮换不是本版本功能，禁止用新随机值覆盖旧文件。
 5. 停写后的 `alembic_version`、健康同步表和索引是否存在、索引定义、各同步表行数、账号删除状态、队列/租约/预留、账本与发送消费的去标识摘要。历史 ¥2.20 `unknown` 关联和金额必须原样保留；没有供应商账单对账不得结算、释放或清零。
 
@@ -57,7 +57,7 @@ PY
 
 ## 3. 固定发布配置
 
-从已核对的香港 `backend/` 目录运行，下面的命令只作获批后的模板，本次均未执行。`HK_ENV_FILE` 继续使用原受限环境文件；`QINGSHI_IMAGE_REF` 必须是由镜像 `RepoDigests` 和实际 ID 双重确认的批准值。不要把真实合并 JSON 或 `--env-file` 内容写入日志。
+从已核对的香港 `backend/` 目录运行，下面的命令只作获批后的模板；本轮只执行了 `config` 和校验，没有执行 `up` 或生产迁移。`HK_ENV_FILE` 继续使用原受限环境文件；`QINGSHI_IMAGE_REF` 必须是由镜像 `RepoDigests` 和实际 ID 双重确认的批准值。不要把真实合并 JSON 或 `--env-file` 内容写入日志。
 
 ```bash
 set -euo pipefail
@@ -74,7 +74,7 @@ dc=(
 
 若旧 Worker 的镜像与旧 API 不同，另设已验证的 `QINGSHI_ROLLBACK_WORKER_IMAGE_REF`。旧镜像没有可取回 digest 时，须先按历史第十二批 A 的方案归档、恢复并分配本地回滚标签；本模板的 digest 校验在取得该证据前会故意阻断，不允许用浮动 `latest` 绕过。
 
-`docker compose config` 必须在现场通过才能继续；本机只有源码级静态检查，未声称完成官方 Compose 合并验证。使用支持 `!reset` 的 Compose 版本，并确认实际命令与模板一致。
+`docker compose config` 必须在现场通过才能继续；本轮已用干净 HEAD 文件和现场受限环境完成官方 Compose 合并校验。使用支持 `!reset` 的 Compose 版本，并确认实际命令与模板一致。
 
 ## 4. 备份、停写与一次性迁移
 
@@ -137,7 +137,8 @@ CREATE INDEX ix_users_deleting_overdue ON public.users USING btree (delete_after
 ```bash
 # 仅在兼容性获得批准、且旧镜像已验证后。
 export QINGSHI_ROLLBACK_IMAGE_REF='saved.repository/qingshi-backend@sha256:REPLACE_WITH_OLD_VERIFIED_DIGEST'
-rollback_dc=("${dc[@]}" -f ops/hk/compose.rollback.yaml)
+# 0011 旧应用没有定期清理功能，明确停用该 profile 中的服务。
+rollback_dc=("${dc[@]}" --profile disabled-account-maintenance-before-0012 -f ops/hk/compose.rollback.yaml)
 "${rollback_dc[@]}" config --format json |
   python3 ops/hk/check_release_config.py rollback
 ```
@@ -154,14 +155,21 @@ rollback_dc=("${dc[@]}" -f ops/hk/compose.rollback.yaml)
 
 回退后再次比对账号、预算、预留、账本和发送消费，确认历史 `unknown` 保持原状。备份恢复属于独立事故处置，不允许用覆盖整库的方式丢弃停写后业务数据。
 
-## 7. 本地验证与剩余阻断
+## 7. 现场验证与剩余阻断
 
-本次仅对发布材料做静态/合成环境验证，未替代香港实测。实际阻断为：
+### 2026-11-25 现场结果
 
-- 尚无 0.4.0 干净提交的已签名后端 OCI 镜像及可取回 manifest digest；本机无可用 Docker daemon。
-- 尚无当前香港只读基线、`0011 → 0013` 的生产备份恢复演练和旧应用兼容性结论。
-- 生产健康同步密钥的存在性、`kid`、离线备份与解密恢复未获现场证据。
-- 定期清理的真实容器计时与告警阈值尚需部署后观察；离线代码测试不能替代。
+- 生产仍为 PostgreSQL 17.4 / Alembic `0011`，健康同步表为 0；API healthy，Worker 停止，无 account-maintenance 容器，`dispatch_enabled=false`。历史 `unknown` 预留仍为 1 条，未修改。
+- 最终候选来自干净提交 `9c3cd5281a0bc86aaea3ad5861869b5735598e66` 的 Git archive，`linux/amd64`、UID 10001，OCI index digest 为 `sha256:a8339fa0d19713b1aa7d00a6d9c8617bc205cfcf1ba05d6414bbce03fd45a546`。首次构建未显式携带完整 revision，补全标签后从同一 archive 重建；最终清单只使用上述 digest。
+- 旧 API revision `f34b7f1e24fc157993127e41ebd36c83471f880d`、Worker 原镜像均已归档并执行 save/load 回原 image ID；这只证明镜像可恢复，不等于旧应用兼容性或回滚演练通过。
+- 生产 `0011` custom dump 为 118179 字节，SHA-256 `5e891e88aa4b14a041a1de9877edb22385ccfd930ddd1f31bc8099865e576dc1`，`pg_restore --list` 通过。在仅内部网络、无宿主端口的 PostgreSQL 17.4 副本恢复后业务聚合一致；直接升到 `0013` 与显式 `0012 → 0013` 均成功。迁移副本共 34 张表（新增 12 张健康表）、103 个约束、36 个外键、65 个索引；两个 `0013` 索引存在且 valid/ready/live 均为真，业务计数不变。
+- 新健康密钥为普通非符号链接文件，UID/GID 10001、0600、32 字节，`kid=bb06d7964522bc47`；原 AI 密钥 `kid=a8138e05c82ec7b1` 未变。合成 seal/open 通过，没有解密真实健康正文。备份、最终候选、旧镜像和同一份健康密钥副本保存在服务器受限目录 `/var/backups/qingshiji-hk-0.4.0-preparation-20261125T1210CST`（0700），归档 SHA-256 复核通过；密钥未下载、未写入 Git 或 APK。
+- 使用干净 HEAD 的 Compose 基础文件、发布覆盖和受限环境文件，Docker Compose 5.8.0 的 `config --quiet`、release/rollback 检查及最终 digest 引用均通过；回滚检查显式使用 `--profile disabled-account-maintenance-before-0012`。生产当前基础 Compose 与候选 HEAD 不同，正式获批部署时必须同步采用同一干净提交的发布材料，不能用旧基础文件套用新覆盖。
+- Caddy 证书实际续期记录为 2026-11-25 09:28:52 CST；`notBefore=2026-11-25 08:30:18 CST`、`notAfter=2026-12-02 00:30:17 CST`，IP SAN 有效，`/health/ready` 返回 200。实际单元为 `qingshi-caddy.service`（loaded/active/running），`/usr/local/bin/caddy run` 进程监听 `*:443`；泛名 `caddy` 单元返回 `inactive` 只是查询了错误单元名，不是代理故障。
+
+### 剩余限制
+
+- 旧应用在 `0013` 副本上的实际 smoke 尚未完成。首次测试仅因运行镜像缺少 `httpx` 而失败：`RuntimeError: The starlette.testclient module requires the httpx package to be installed.`；这不是数据库兼容性结论。镜像 save/load 成功也不得替代旧应用回归。应用回滚仍须负责人接受旧版没有云同步和定期清理的降级窗口，并补做同版本实际回归。
+- 定期清理的真实容器计时、实际到期账号流程与告警阈值尚需部署后观察；本轮未执行生产部署、生产迁移、真实 AI 派发或真实账号注销。
+- 正式维护窗口仍须在停写后取得最终备份并重新核对业务摘要；本轮演练备份不替代停写后的最终备份。
 - `ENVIRONMENT=test` 是当前代码支持的托管内测配置，不是面向公众的生产模式批准；真实 AI 继续保持关闭。
-
-本地结果：Alembic 命令确认唯一头为 `0013`，链路含 `0011 → 0012 → 0013`；合成合并模型上的 release/rollback 校验通过，伪造自动迁移命令被拒绝。32 字节、0600 合成健康密钥预检通过，0644 文件被拒绝。`ruff check` 和 `ruff format --check` 通过。官方 Docker Compose 合并、容器启动、生产备份恢复和回滚均未执行。
