@@ -5,8 +5,8 @@ import { test } from 'node:test';
 
 import { MIGRATIONS } from '../src/infrastructure/persistence/migrations.ts';
 import {
-  applyRemoteRecord, getSyncState, initializeSyncState, listWeightHistory, prepareInitialManifest,
-  saveWeightEntry, serializeDirtyOutbox, serializeEntity, verifyInitialManifest, withRemoteApplyGuard,
+  applyRemoteRecord, applyRemoteRecords, getSyncState, initializeSyncState, listWeightHistory, prepareInitialManifest,
+  RemoteRecordDependencyError, saveWeightEntry, serializeDirtyOutbox, serializeEntity, verifyInitialManifest, withRemoteApplyGuard,
   type SyncRecord,
 } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { createMealWithPhotoAndJob, cancelMeal, setMealType, updateMealDate, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
@@ -29,6 +29,16 @@ async function seedMeal(db: Awaited<ReturnType<typeof openNodeDb>>['db']) {
     VALUES('food-1','meal-1',1,'测试米饭','active',100,90,110,2,1,20,'database','fixture','v1','',1000,'photo-1','job-1',0)`);
   await db.runAsync(`INSERT INTO meal_food_corrections(id,meal_id,food_id,display_name,portion_note,created_at,estimate_json,linked_revision)
     VALUES('correction-1','meal-1',NULL,'手动蔬菜','100克',1001,NULL,1)`);
+}
+function planRecord(id: string, previousPlanId: string | null, revision = 1, version = 1): SyncRecord {
+  return { entity_type: 'nutrition_plan', entity_id: id, revision, deleted: false, payload: { schema_version: 1, plan: {
+    id, effective_at: 100, confirmed_at: 100, kcal_target: 2000, protein_g: 120, fat_g: 60, carbs_g: 240,
+    method_version: 'test', profile_revision: 1, input_json: '{}', calculation_json: '{}', version,
+    previous_plan_id: previousPlanId, created_at: 100, confirmation_kind: 'new',
+  } } };
+}
+function planDelete(id: string, revision: number): SyncRecord {
+  return { entity_type: 'nutrition_plan', entity_id: id, revision, deleted: true, payload: null };
 }
 
 test('v1..v13 均追加升级且重复迁移不复制触发器或数据', async () => {
@@ -255,6 +265,71 @@ test('空设备删除墓碑不伪造餐食或子行，状态绑定拒绝跨 owne
     assert.equal(await opened.db.getFirstAsync('SELECT 1 FROM meal_photos'), null);
     assert.equal(await opened.db.getFirstAsync('SELECT 1 FROM ai_jobs'), null);
     assert.equal((await getSyncState(opened.db))?.owner_user_id, 'owner-a');
+    opened.close();
+  } finally { tmp.cleanup(); }
+});
+
+test('三代营养计划逆序及重复拉取按依赖应用，父记录最终缺失时整批回滚', async () => {
+  const tmp = makeTempDir('sync-plan-dependencies-');
+  try {
+    const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
+    await initializeSyncState(opened.db, identity, 1);
+    const root = planRecord('plan-root', null, 1, 1);
+    const child = planRecord('plan-child', root.entity_id, 1, 2);
+    const grandchild = planRecord('plan-grandchild', child.entity_id, 1, 3);
+    await opened.db.transaction(async tx => withRemoteApplyGuard(tx, async () => {
+      await applyRemoteRecords(tx, [grandchild, child, root, grandchild], 1000);
+    }));
+    assert.deepEqual((await opened.db.getAllAsync<{ id: string; previous_plan_id: string | null }>('SELECT id,previous_plan_id FROM nutrition_plans ORDER BY version')).map(row => ({ ...row })), [
+      { id: root.entity_id, previous_plan_id: null },
+      { id: child.entity_id, previous_plan_id: root.entity_id },
+      { id: grandchild.entity_id, previous_plan_id: child.entity_id },
+    ]);
+    assert.equal((await opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_entity_versions'))?.n, 3);
+    assert.deepEqual(await opened.db.getAllAsync('PRAGMA foreign_key_check'), []);
+    await opened.db.transaction(async tx => withRemoteApplyGuard(tx, async () => {
+      await applyRemoteRecords(tx, [grandchild, child, root], 1001);
+    }));
+    assert.equal((await opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM nutrition_plans'))?.n, 3);
+
+    const missing = await openNodeDb(join(tmp.dir, 'missing.sqlite'));
+    await initializeSyncState(missing.db, identity, 1);
+    await assert.rejects(missing.db.transaction(async tx => withRemoteApplyGuard(tx, async () => {
+      await applyRemoteRecords(tx, [planRecord('orphan', 'never-arrives')], 1002);
+    })), error => error instanceof RemoteRecordDependencyError);
+    assert.equal((await missing.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM nutrition_plans'))?.n, 0);
+    assert.equal((await missing.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_entity_versions'))?.n, 0);
+    opened.close(); missing.close();
+  } finally { tmp.cleanup(); }
+});
+
+test('父计划删除等待子计划解除引用；未解除时保留整链和原版本', async () => {
+  const tmp = makeTempDir('sync-plan-delete-dependencies-');
+  try {
+    const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
+    await initializeSyncState(opened.db, identity, 1);
+    const root = planRecord('plan-root', null, 1, 1);
+    const child = planRecord('plan-child', root.entity_id, 1, 2);
+    await opened.db.transaction(async tx => withRemoteApplyGuard(tx, async () => {
+      await applyRemoteRecords(tx, [root, child], 1000);
+    }));
+    const detached = planRecord(child.entity_id, null, 2, 2);
+    await opened.db.transaction(async tx => withRemoteApplyGuard(tx, async () => {
+      await applyRemoteRecords(tx, [planDelete(root.entity_id, 2), detached], 1001);
+    }));
+    assert.equal(await opened.db.getFirstAsync('SELECT 1 FROM nutrition_plans WHERE id=?', [root.entity_id]), null);
+    assert.equal((await opened.db.getFirstAsync<{ previous_plan_id: string | null }>('SELECT previous_plan_id FROM nutrition_plans WHERE id=?', [child.entity_id]))?.previous_plan_id, null);
+
+    const blockedRoot = planRecord('blocked-root', null, 1, 3);
+    const blockedChild = planRecord('blocked-child', blockedRoot.entity_id, 1, 4);
+    await opened.db.transaction(async tx => withRemoteApplyGuard(tx, async () => {
+      await applyRemoteRecords(tx, [blockedRoot, blockedChild], 1002);
+    }));
+    await assert.rejects(opened.db.transaction(async tx => withRemoteApplyGuard(tx, async () => {
+      await applyRemoteRecords(tx, [planDelete(blockedRoot.entity_id, 2)], 1003);
+    })), error => error instanceof RemoteRecordDependencyError);
+    assert.equal((await opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM nutrition_plans WHERE id IN (?,?)', [blockedRoot.entity_id, blockedChild.entity_id]))?.n, 2);
+    assert.equal((await opened.db.getFirstAsync<{ revision: number }>('SELECT revision FROM sync_entity_versions WHERE entity_id=?', [blockedRoot.entity_id]))?.revision, 1);
     opened.close();
   } finally { tmp.cleanup(); }
 });

@@ -16,6 +16,13 @@ function weightRecord(id: string, revision = 1, weight = 70): SyncRecord {
   return { entity_type: 'weight_entry', entity_id: id, revision, deleted: false, payload: { schema_version: 1,
     weight: { id, measured_at: 100, weight_kg: weight, source: 'manual', created_at: 100, updated_at: 100, deleted_at: null } } };
 }
+function planRecord(id: string, previousPlanId: string | null, version = 1): SyncRecord {
+  return { entity_type: 'nutrition_plan', entity_id: id, revision: 1, deleted: false, payload: { schema_version: 1, plan: {
+    id, effective_at: 100, confirmed_at: 100, kcal_target: 2000, protein_g: 120, fat_g: 60, carbs_g: 240,
+    method_version: 'test', profile_revision: 1, input_json: '{}', calculation_json: '{}', version,
+    previous_plan_id: previousPlanId, created_at: 100, confirmation_kind: 'new',
+  } } };
+}
 async function fixture(responder: Responder, options: { now?: { value: number }; online?: { value: boolean }; ownerCurrent?: () => boolean; debounceMs?: number } = {}) {
   const tmp = makeTempDir('sync-engine-');
   const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
@@ -408,5 +415,98 @@ test('HTTP 仅允许固定同步 POST；远端恢复与同步不会调用 AI fet
     const body = JSON.stringify(f.calls.find(call => call.path === '/v1/sync/push')?.body);
     assert.ok(!body.includes('photos/private.jpg'));
     assert.ok(!body.includes('base64'));
+  } finally { await f.close(); }
+});
+
+test('bootstrap 子计划跨页先到且第二次请求中断时，不提交 offset，重取后完整恢复且重复记录幂等', async () => {
+  const root = planRecord('plan-root', null);
+  const child = planRecord('plan-child', root.entity_id, 2);
+  const now = { value: 1000 };
+  let failSecond = true;
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') {
+      if (!call.body.offset) return { snapshot_id: '00000000-0000-4000-8000-000000000002', generation: 4, cursor: 40, records: [child], next_offset: 1 };
+      assert.equal((await getSyncState(f.opened.db))?.bootstrap_offset, 0);
+      assert.equal((await getSyncState(f.opened.db))?.cursor, 0);
+      if (failSecond) { failSecond = false; throw new AccountError(0, 'offline'); }
+      return { snapshot_id: '00000000-0000-4000-8000-000000000002', generation: 4, cursor: 40, records: [root, child], next_offset: null };
+    }
+    if (call.path === '/v1/sync/pull') return emptyPull(call, 4);
+    throw new Error(`unexpected ${call.path}`);
+  }, { now });
+  try {
+    await f.controller.runNow();
+    let state = (await getSyncState(f.opened.db))!;
+    assert.equal(state.bootstrap_offset, 0);
+    assert.equal(state.bootstrap_complete, 0);
+    assert.equal(state.cursor, 0);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM nutrition_plans'))?.n, 0);
+    now.value = 100000;
+    await f.controller.runNow();
+    state = (await getSyncState(f.opened.db))!;
+    assert.equal(state.bootstrap_complete, 1);
+    assert.equal(state.cursor, 40);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM nutrition_plans'))?.n, 2);
+    assert.equal((await f.opened.db.getFirstAsync<{ previous_plan_id: string }>('SELECT previous_plan_id FROM nutrition_plans WHERE id=?', [child.entity_id]))?.previous_plan_id, root.entity_id);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_entity_versions'))?.n, 2);
+  } finally { await f.close(); }
+});
+
+test('增量 pull 父计划在后续页时才提交缓冲记录和 cursor', async () => {
+  const root = planRecord('plan-root', null);
+  const child = planRecord('plan-child', root.entity_id, 2);
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/pull') {
+      if (call.body.cursor === 0) return { generation: 1, changes: [{ ...child, cursor: 1 }], next_cursor: 1, has_more: true };
+      assert.equal(call.body.cursor, 1);
+      assert.equal((await getSyncState(f.opened.db))?.cursor, 0);
+      return { generation: 1, changes: [{ ...root, cursor: 2 }, { ...child, cursor: 3 }], next_cursor: 3, has_more: false };
+    }
+    throw new Error(`unexpected ${call.path}`);
+  });
+  try {
+    await f.controller.runNow();
+    assert.equal((await getSyncState(f.opened.db))?.cursor, 3);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM nutrition_plans'))?.n, 2);
+    assert.equal((await f.opened.db.getFirstAsync<{ previous_plan_id: string }>('SELECT previous_plan_id FROM nutrition_plans WHERE id=?', [child.entity_id]))?.previous_plan_id, root.entity_id);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_entity_versions'))?.n, 2);
+  } finally { await f.close(); }
+});
+
+test('bootstrap 最终仍缺父记录时，不推进 offset、cursor 或实体版本', async () => {
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return { snapshot_id: '00000000-0000-4000-8000-000000000002', generation: 4, cursor: 40,
+      records: [planRecord('orphan', 'missing-parent')], next_offset: null };
+    if (call.path === '/v1/sync/pull') return emptyPull(call, 4);
+    throw new Error(`unexpected ${call.path}`);
+  });
+  try {
+    await f.controller.runNow();
+    const state = (await getSyncState(f.opened.db))!;
+    assert.equal(state.bootstrap_offset, 0);
+    assert.equal(state.bootstrap_complete, 0);
+    assert.equal(state.cursor, 0);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM nutrition_plans'))?.n, 0);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_entity_versions'))?.n, 0);
+  } finally { await f.close(); }
+});
+
+test('增量 pull 最终仍缺父记录时，不推进 cursor 或实体版本', async () => {
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/pull') return { generation: 1,
+      changes: [{ ...planRecord('orphan', 'missing-parent'), cursor: 1 }], next_cursor: 1, has_more: false };
+    throw new Error(`unexpected ${call.path}`);
+  });
+  try {
+    await f.controller.runNow();
+    assert.equal((await getSyncState(f.opened.db))?.cursor, 0);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM nutrition_plans'))?.n, 0);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_entity_versions'))?.n, 0);
   } finally { await f.close(); }
 });

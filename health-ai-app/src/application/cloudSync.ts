@@ -2,7 +2,8 @@ import { AccountError } from './accounts/api.ts';
 import { CURRENT_AGREEMENTS } from './accounts/agreements.ts';
 import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 import {
-  applyRemoteRecord, getSyncState, prepareInitialManifest, serializeDirtyOutbox, withRemoteApplyGuard,
+  applyRemoteRecord, applyRemoteRecords, getSyncState, prepareInitialManifest, RemoteRecordDependencyError,
+  serializeDirtyOutbox, withRemoteApplyGuard,
   type OutboxRow, type SyncChange, type SyncEntityType, type SyncRecord, type SyncState,
 } from '../infrastructure/persistence/cloudSyncRepository.ts';
 
@@ -225,28 +226,45 @@ export class CloudSyncController {
   }
 
   private async bootstrap(): Promise<void> {
+    let buffered: SyncRecord[] = [];
+    let prefetch: { snapshotId: string; offset: number } | null = null;
     for (let pages = 0; pages < 1000; pages++) {
       const state = await this.requireState();
       if (state.bootstrap_complete) return;
+      const snapshotId = prefetch?.snapshotId ?? state.bootstrap_snapshot_id;
+      const offset = prefetch?.offset ?? state.bootstrap_offset;
       const response = bootstrapResponse(await this.request('/v1/sync/bootstrap', {
-        device_id: state.device_id, ...(state.bootstrap_snapshot_id ? { snapshot_id: state.bootstrap_snapshot_id } : {}),
-        ...(state.bootstrap_offset ? { offset: state.bootstrap_offset } : {}), limit: PAGE_LIMIT,
+        device_id: state.device_id, ...(snapshotId ? { snapshot_id: snapshotId } : {}),
+        ...(offset ? { offset } : {}), limit: PAGE_LIMIT,
       }));
-      if (state.bootstrap_snapshot_id && response.snapshot_id !== state.bootstrap_snapshot_id) throw invalid();
+      if (snapshotId && response.snapshot_id !== snapshotId) throw invalid();
       const complete = response.next_offset === null;
-      await this.db.transaction(async tx => {
-        const current = await tx.getFirstAsync<SyncState>('SELECT * FROM sync_state WHERE id=1');
-        if (!current || current.owner_user_id !== this.ownerUserId || current.dataset_id !== this.datasetId || current.device_id !== state.device_id) throw new AccountError(401, 'superseded');
-        if (current.disabled || current.reset_pending) throw new AccountError(409, 'sync_disabled');
-        if (current.bootstrap_snapshot_id && current.bootstrap_snapshot_id !== response.snapshot_id) throw new AccountError(409, 'snapshot_changed');
-        await withRemoteApplyGuard(tx, async () => {
-          for (const record of response.records) await applyRemoteRecord(tx, record, this.now());
-          await tx.runAsync(`UPDATE sync_state SET bootstrap_snapshot_id=?,bootstrap_offset=?,generation=?,
-            bootstrap_complete=?,cursor=CASE WHEN ?=1 THEN ? ELSE cursor END,updated_at=? WHERE id=1`,
-          [response.snapshot_id, response.next_offset ?? state.bootstrap_offset, response.generation, complete ? 1 : 0,
-            complete ? 1 : 0, response.cursor, this.now()]);
+      const records = [...buffered, ...response.records];
+      try {
+        await this.db.transaction(async tx => {
+          const current = await tx.getFirstAsync<SyncState>('SELECT * FROM sync_state WHERE id=1');
+          if (!current || current.owner_user_id !== this.ownerUserId || current.dataset_id !== this.datasetId || current.device_id !== state.device_id) throw new AccountError(401, 'superseded');
+          if (current.disabled || current.reset_pending) throw new AccountError(409, 'sync_disabled');
+          if (current.bootstrap_snapshot_id && current.bootstrap_snapshot_id !== response.snapshot_id) throw new AccountError(409, 'snapshot_changed');
+          await withRemoteApplyGuard(tx, async () => {
+            await applyRemoteRecords(tx, records, this.now());
+            await tx.runAsync(`UPDATE sync_state SET bootstrap_snapshot_id=?,bootstrap_offset=?,generation=?,
+              bootstrap_complete=?,cursor=CASE WHEN ?=1 THEN ? ELSE cursor END,updated_at=? WHERE id=1`,
+            [response.snapshot_id, response.next_offset ?? offset, response.generation, complete ? 1 : 0,
+              complete ? 1 : 0, response.cursor, this.now()]);
+          });
         });
-      });
+        buffered = [];
+        prefetch = null;
+      } catch (error) {
+        // 父记录可能在后续页；整批缓冲记录未全部应用前，不提交任何记录或游标。
+        if (error instanceof RemoteRecordDependencyError && response.next_offset !== null) {
+          buffered = records;
+          prefetch = { snapshotId: response.snapshot_id, offset: response.next_offset };
+          continue;
+        }
+        throw error;
+      }
       if (complete) return;
     }
     throw new AccountError(502, 'too_many_pages');
@@ -373,21 +391,37 @@ export class CloudSyncController {
   }
 
   private async pull(): Promise<void> {
+    let buffered: SyncChange[] = [];
+    let prefetchCursor: number | null = null;
     for (let pages = 0; pages < 1000; pages++) {
       const state = await this.requireState();
-      const response = pullResponse(await this.request('/v1/sync/pull', { device_id: state.device_id, cursor: state.cursor,
+      const requestCursor = prefetchCursor ?? state.cursor;
+      const response = pullResponse(await this.request('/v1/sync/pull', { device_id: state.device_id, cursor: requestCursor,
         limit: PAGE_LIMIT, generation: state.generation }));
       if (response.generation !== state.generation) throw new AccountError(409, 'generation_changed');
-      await this.db.transaction(async tx => {
-        const current = await tx.getFirstAsync<SyncState>('SELECT * FROM sync_state WHERE id=1');
-        if (!current || current.owner_user_id !== this.ownerUserId || current.dataset_id !== this.datasetId
-          || current.cursor !== state.cursor || current.generation !== state.generation) throw new AccountError(409, 'superseded');
-        if (current.disabled || current.reset_pending) throw new AccountError(409, 'sync_disabled');
-        await withRemoteApplyGuard(tx, async () => {
-          for (const change of response.changes) await applyRemoteRecord(tx, change, this.now());
-          await tx.runAsync('UPDATE sync_state SET cursor=?,updated_at=? WHERE id=1', [response.next_cursor, this.now()]);
+      const changes = [...buffered, ...response.changes];
+      try {
+        await this.db.transaction(async tx => {
+          const current = await tx.getFirstAsync<SyncState>('SELECT * FROM sync_state WHERE id=1');
+          if (!current || current.owner_user_id !== this.ownerUserId || current.dataset_id !== this.datasetId
+            || current.cursor !== state.cursor || current.generation !== state.generation) throw new AccountError(409, 'superseded');
+          if (current.disabled || current.reset_pending) throw new AccountError(409, 'sync_disabled');
+          await withRemoteApplyGuard(tx, async () => {
+            await applyRemoteRecords(tx, changes, this.now());
+            await tx.runAsync('UPDATE sync_state SET cursor=?,updated_at=? WHERE id=1', [response.next_cursor, this.now()]);
+          });
         });
-      });
+        buffered = [];
+        prefetchCursor = null;
+      } catch (error) {
+        // 持久化游标仍位于全部缓冲变更之前，中断后可直接重取，不会跳过记录。
+        if (error instanceof RemoteRecordDependencyError && response.has_more) {
+          buffered = changes;
+          prefetchCursor = response.next_cursor;
+          continue;
+        }
+        throw error;
+      }
       if (!response.has_more) return;
     }
     throw new AccountError(502, 'too_many_pages');

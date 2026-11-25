@@ -335,6 +335,56 @@ export async function applyRemoteRecord(tx: SqlExecutor, record: SyncRecord, now
   return true;
 }
 
+export class RemoteRecordDependencyError extends Error {
+  readonly recordIds: string[];
+  constructor(recordIds: string[]) {
+    super(`远端营养计划依赖未满足: ${recordIds.join(',')}`);
+    this.name = 'RemoteRecordDependencyError';
+    this.recordIds = recordIds;
+  }
+}
+
+/** 返回当前阻止写入的依赖记录；可以安全写入时返回 null。 */
+async function remoteDependency(tx: SqlExecutor, record: SyncRecord): Promise<string | null> {
+  if (record.entity_type !== 'nutrition_plan') return null;
+  const version = await tx.getFirstAsync<{ revision: number }>('SELECT revision FROM sync_entity_versions WHERE entity_type=? AND entity_id=?', [record.entity_type, record.entity_id]);
+  if ((version?.revision ?? 0) >= record.revision) return null;
+  if (record.deleted) {
+    const child = await tx.getFirstAsync<{ id: string }>('SELECT id FROM nutrition_plans WHERE previous_plan_id=? LIMIT 1', [record.entity_id]);
+    return child ? record.entity_id : null;
+  }
+  const parentId = optionalString(object(object(record.payload).plan).previous_plan_id);
+  if (!parentId) return null;
+  if (parentId === record.entity_id) throw new Error('远端营养计划不能以自身为父记录');
+  const parent = await tx.getFirstAsync('SELECT 1 FROM nutrition_plans WHERE id=?', [parentId]);
+  return parent ? null : parentId;
+}
+
+/** 按依赖顺序应用一批远端记录；依赖最终未满足时由调用方回滚整个事务。 */
+export async function applyRemoteRecords(tx: SqlExecutor, records: readonly SyncRecord[], now: number): Promise<void> {
+  const deferred: SyncRecord[] = [];
+  const flush = async () => {
+    let progressed = true;
+    while (progressed) {
+      progressed = false;
+      for (let index = 0; index < deferred.length;) {
+        const record = deferred[index]!;
+        if (await remoteDependency(tx, record) !== null) { index++; continue; }
+        await applyRemoteRecord(tx, record, now);
+        deferred.splice(index, 1);
+        progressed = true;
+      }
+    }
+  };
+  for (const record of records) {
+    if (await remoteDependency(tx, record) !== null) { deferred.push(record); continue; }
+    await applyRemoteRecord(tx, record, now);
+    await flush();
+  }
+  await flush();
+  if (deferred.length) throw new RemoteRecordDependencyError(deferred.map(record => record.entity_id));
+}
+
 export async function withRemoteApplyGuard(tx: SqlExecutor, work: () => Promise<void>): Promise<void> {
   await tx.runAsync('UPDATE sync_state SET applying_remote=1 WHERE id=1');
   try { await work(); }
