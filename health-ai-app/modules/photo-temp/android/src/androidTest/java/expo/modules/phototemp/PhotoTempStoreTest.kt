@@ -252,7 +252,8 @@ class PhotoTempStoreTest {
 
   @Test
   fun writeFailureCleansPartAndNeverPublishesFormalFile() {
-    val fixture = createStore()
+    val fixedId = UUID.randomUUID().toString()
+    val fixture = createStore(fileIdFactory = { fixedId })
     val init = fixture.store.initialize()
     val bitmap = createBitmap()
     fixture.store.writeFaultHook = { throw IllegalStateException("injected mid-write failure") }
@@ -261,6 +262,11 @@ class PhotoTempStoreTest {
       assertTrue(outcome is PhotoTempSaveOutcome.Failure)
       assertEquals("E_WRITE_UNEXPECTED", (outcome as PhotoTempSaveOutcome.Failure).code)
       assertEquals(listOf(SESSION_LOCK_FILE_NAME), visibleFiles(sessionDir(fixture, init)))
+
+      fixture.store.writeFaultHook = null
+      val retry = fixture.store.save(bitmap, 100)
+      assertTrue("失败后必须释放 fileId 预留，实际 $retry", retry is PhotoTempSaveOutcome.Success)
+      assertEquals(listOf("$fixedId.jpg", SESSION_LOCK_FILE_NAME), visibleFiles(sessionDir(fixture, init)))
     } finally {
       bitmap.recycle()
     }
@@ -297,6 +303,142 @@ class PhotoTempStoreTest {
       assertEquals("E_FILE_ID_COLLISION", (outcome as PhotoTempSaveOutcome.Failure).code)
       assertArrayEquals(original, target.readBytes())
     } finally {
+      bitmap.recycle()
+    }
+  }
+
+  @Test
+  fun slowSaveDoesNotBlockReleaseOrPromoteOfOtherFiles() {
+    val fixture = createStore()
+    fixture.store.initialize()
+    val releaseBitmap = createBitmap()
+    val promoteBitmap = createBitmap()
+    val slowBitmap = createBitmap()
+    val enteredSlowWrite = CountDownLatch(1)
+    val finishSlowWrite = CountDownLatch(1)
+    val executor = Executors.newFixedThreadPool(3)
+    try {
+      val released = fixture.store.save(releaseBitmap, 100) as PhotoTempSaveOutcome.Success
+      val promoted = fixture.store.save(promoteBitmap, 100) as PhotoTempSaveOutcome.Success
+      val releasedFile = File(Uri.parse(released.value.uri).path!!)
+      fixture.store.beforeCreateHook = {
+        enteredSlowWrite.countDown()
+        if (!finishSlowWrite.await(10, TimeUnit.SECONDS)) {
+          throw IllegalStateException("timed out waiting to finish slow save")
+        }
+      }
+
+      val slowSave = executor.submit(Callable { fixture.store.save(slowBitmap, 100) })
+      assertTrue("必须进入慢保存窗口", enteredSlowWrite.await(5, TimeUnit.SECONDS))
+      val release = executor.submit(Callable { fixture.store.release(released.value.fileId) })
+      val promote = executor.submit(Callable {
+        fixture.store.promoteJpeg(promoted.value.fileId, fixture.parent, "promoted-during-save.jpg")
+        true
+      })
+
+      val releaseOutcome = release.get(5, TimeUnit.SECONDS)
+      assertTrue("release 不得等待另一个慢保存", releaseOutcome.deleted)
+      assertEquals("released", releaseOutcome.status)
+      assertTrue("promote 不得等待另一个慢保存", promote.get(5, TimeUnit.SECONDS))
+      assertFalse(releasedFile.exists())
+      assertTrue(File(fixture.parent, "photos/promoted-during-save.jpg").isFile)
+      assertFalse(slowSave.isDone)
+
+      finishSlowWrite.countDown()
+      val slowOutcome = slowSave.get(5, TimeUnit.SECONDS)
+      assertTrue("慢保存本身仍应成功，实际 $slowOutcome", slowOutcome is PhotoTempSaveOutcome.Success)
+    } finally {
+      fixture.store.beforeCreateHook = null
+      finishSlowWrite.countDown()
+      executor.shutdownNow()
+      releaseBitmap.recycle()
+      promoteBitmap.recycle()
+      slowBitmap.recycle()
+    }
+  }
+
+  @Test
+  fun concurrentSameFileIdRejectsSecondWriterWithoutOverwriting() {
+    val fixedId = UUID.randomUUID().toString()
+    val fixture = createStore(fileIdFactory = { fixedId })
+    val init = fixture.store.initialize()
+    val firstBitmap = createBitmap(80, 60)
+    val secondBitmap = createBitmap(31, 17)
+    val enteredFirstWrite = CountDownLatch(1)
+    val finishFirstWrite = CountDownLatch(1)
+    val executor = Executors.newFixedThreadPool(2)
+    try {
+      fixture.store.beforeCreateHook = {
+        enteredFirstWrite.countDown()
+        if (!finishFirstWrite.await(10, TimeUnit.SECONDS)) {
+          throw IllegalStateException("timed out waiting to finish first save")
+        }
+      }
+      val firstSave = executor.submit(Callable { fixture.store.save(firstBitmap, 100) })
+      assertTrue("第一个写入必须持有 fileId 预留", enteredFirstWrite.await(5, TimeUnit.SECONDS))
+      val secondSave = executor.submit(Callable { fixture.store.save(secondBitmap, 100) })
+
+      val secondOutcome = secondSave.get(5, TimeUnit.SECONDS)
+      assertTrue("同 ID 并发写入必须立即拒绝，实际 $secondOutcome", secondOutcome is PhotoTempSaveOutcome.Failure)
+      assertEquals("E_FILE_ID_COLLISION", (secondOutcome as PhotoTempSaveOutcome.Failure).code)
+      assertFalse(firstSave.isDone)
+
+      finishFirstWrite.countDown()
+      val firstOutcome = firstSave.get(5, TimeUnit.SECONDS)
+      assertTrue("第一个写入必须成功，实际 $firstOutcome", firstOutcome is PhotoTempSaveOutcome.Success)
+      val saved = (firstOutcome as PhotoTempSaveOutcome.Success).value
+      assertEquals(fixedId, saved.fileId)
+      val file = File(Uri.parse(saved.uri).path!!)
+      assertEquals(80, decodeBounds(file).outWidth)
+      assertEquals(60, decodeBounds(file).outHeight)
+      assertEquals(listOf("$fixedId.jpg", SESSION_LOCK_FILE_NAME), visibleFiles(sessionDir(fixture, init)))
+    } finally {
+      fixture.store.beforeCreateHook = null
+      finishFirstWrite.countDown()
+      executor.shutdownNow()
+      firstBitmap.recycle()
+      secondBitmap.recycle()
+    }
+  }
+
+  @Test
+  fun sessionShutdownDuringSlowSavePreventsPublicationAndCleansPart() {
+    val fixture = createStore()
+    val init = fixture.store.initialize()
+    val bitmap = createBitmap()
+    val enteredSlowWrite = CountDownLatch(1)
+    val finishSlowWrite = CountDownLatch(1)
+    val executor = Executors.newFixedThreadPool(2)
+    try {
+      fixture.store.writeFaultHook = {
+        enteredSlowWrite.countDown()
+        if (!finishSlowWrite.await(10, TimeUnit.SECONDS)) {
+          throw IllegalStateException("timed out waiting to invalidate session")
+        }
+      }
+      val saving = executor.submit(Callable { fixture.store.save(bitmap, 100) })
+      assertTrue("必须进入 .part 写入窗口", enteredSlowWrite.await(5, TimeUnit.SECONDS))
+      val shutdown = executor.submit(Callable {
+        fixture.store.shutdownForTests()
+        true
+      })
+      assertTrue("session 切换不得等待慢保存", shutdown.get(5, TimeUnit.SECONDS))
+
+      finishSlowWrite.countDown()
+      val outcome = saving.get(5, TimeUnit.SECONDS)
+      assertTrue("失效 session 不得发布文件，实际 $outcome", outcome is PhotoTempSaveOutcome.Failure)
+      assertEquals("E_SESSION_CHANGED", (outcome as PhotoTempSaveOutcome.Failure).code)
+      assertEquals(listOf(SESSION_LOCK_FILE_NAME), visibleFiles(sessionDir(fixture, init)))
+
+      val next = fixture.store.initialize()
+      assertTrue(next.created)
+      assertFalse(next.reused)
+      assertFalse(sessionDir(fixture, init).exists())
+      assertTrue(sessionDir(fixture, next).isDirectory)
+    } finally {
+      fixture.store.writeFaultHook = null
+      finishSlowWrite.countDown()
+      executor.shutdownNow()
       bitmap.recycle()
     }
   }

@@ -40,6 +40,7 @@ internal class PhotoTempStore(
 
   private val stateLock = Any()
   private val managedFiles = ConcurrentHashMap<String, PhotoTempManagedFile>()
+  private val pendingWrites = mutableMapOf<String, PendingWrite>()
   // 仅记录本进程内成功释放（或确认已不存在）的 fileId。用于区分幂等重放与真正未知的 ID。
   private val releasedFileIds = mutableSetOf<String>()
   private var activeSession: Session? = null
@@ -134,23 +135,30 @@ internal class PhotoTempStore(
     quality: Int,
     dimensions: (File) -> Pair<Int, Int>,
     write: (FileOutputStream) -> Unit
-  ): PhotoTempSaveOutcome = synchronized(stateLock) {
-    val session = activeSession
-      ?: return PhotoTempSaveOutcome.Failure("E_NOT_INITIALIZED", "initialize() must run before saving")
-    val fileId = fileIdFactory()
-    if (!UUID_PATTERN.matches(fileId)) {
-      return PhotoTempSaveOutcome.Failure("E_INVALID_FILE_ID", "file id must be a lowercase UUID")
-    }
+  ): PhotoTempSaveOutcome {
+    val reservation = synchronized(stateLock) {
+      val session = activeSession
+        ?: return PhotoTempSaveOutcome.Failure("E_NOT_INITIALIZED", "initialize() must run before saving")
+      val fileId = fileIdFactory()
+      if (!UUID_PATTERN.matches(fileId)) {
+        return PhotoTempSaveOutcome.Failure("E_INVALID_FILE_ID", "file id must be a lowercase UUID")
+      }
 
-    val part = ensureInsideSession(session, File(session.dir, "$fileId$suffix$PART_SUFFIX"))
-    val target = ensureInsideSession(session, File(session.dir, "$fileId$suffix"))
-    if (part.exists() || target.exists()) {
-      return PhotoTempSaveOutcome.Failure("E_FILE_ID_COLLISION", "generated file id already exists")
+      val part = ensureInsideSession(session, File(session.dir, "$fileId$suffix$PART_SUFFIX"))
+      val target = ensureInsideSession(session, File(session.dir, "$fileId$suffix"))
+      if (pendingWrites.containsKey(fileId) || managedFiles.containsKey(fileId) || part.exists() || target.exists()) {
+        return PhotoTempSaveOutcome.Failure("E_FILE_ID_COLLISION", "generated file id already exists")
+      }
+      PendingWrite(session, fileId, part, target).also { pendingWrites[fileId] = it }
     }
+    val session = reservation.session
+    val fileId = reservation.fileId
+    val part = reservation.part
+    val target = reservation.target
 
     var partCreated = false
     var published = false
-    try {
+    return try {
       beforeCreateHook?.invoke()
       FileOutputStream(part).use { output ->
         partCreated = true
@@ -163,27 +171,33 @@ internal class PhotoTempStore(
         throw PhotoTempException("E_PART_FILE_EMPTY", "partial file is missing or empty")
       }
       val (width, height) = dimensions(part)
-      if (target.exists()) {
-        throw PhotoTempException("E_FILE_ID_COLLISION", "target file appeared before rename")
-      }
-      val renamed = renameOverride?.invoke(part, target) ?: part.renameTo(target)
-      if (!renamed) {
-        throw PhotoTempException("E_RENAME_FAILED", "atomic rename failed")
-      }
-      published = true
-      if (!target.isFile || target.length() <= 0L) {
-        throw PhotoTempException("E_PUBLISHED_FILE_MISSING", "published file is missing or empty")
-      }
+      val byteSize = synchronized(stateLock) {
+        if (activeSession !== session || pendingWrites[fileId] !== reservation) {
+          throw PhotoTempException("E_SESSION_CHANGED", "session changed before photo publication")
+        }
+        if (target.exists()) {
+          throw PhotoTempException("E_FILE_ID_COLLISION", "target file appeared before rename")
+        }
+        val renamed = renameOverride?.invoke(part, target) ?: part.renameTo(target)
+        if (!renamed) {
+          throw PhotoTempException("E_RENAME_FAILED", "atomic rename failed")
+        }
+        published = true
+        if (!target.isFile || target.length() <= 0L) {
+          throw PhotoTempException("E_PUBLISHED_FILE_MISSING", "published file is missing or empty")
+        }
 
-      val byteSize = target.length()
-      managedFiles[fileId] = PhotoTempManagedFile(
-        fileId = fileId,
-        file = target,
-        sessionId = session.id,
-        width = width,
-        height = height,
-        byteSize = byteSize
-      )
+        val byteSize = target.length()
+        managedFiles[fileId] = PhotoTempManagedFile(
+          fileId = fileId,
+          file = target,
+          sessionId = session.id,
+          width = width,
+          height = height,
+          byteSize = byteSize
+        )
+        byteSize
+      }
       logger.log(
         "i",
         "save.published",
@@ -195,7 +209,7 @@ internal class PhotoTempStore(
         )
       )
       afterPublishHook?.invoke(target)
-      return PhotoTempSaveOutcome.Success(
+      PhotoTempSaveOutcome.Success(
         PhotoTempSaveSuccess(
           fileId = fileId,
           uri = Uri.fromFile(target).toString(),
@@ -207,8 +221,8 @@ internal class PhotoTempStore(
         )
       )
     } catch (error: Throwable) {
-      managedFiles.remove(fileId)
-      runCatching { if (partCreated && part.exists()) deleteFile(part) }
+      synchronized(stateLock) { managedFiles.remove(fileId) }
+      runCatching { if (part.exists()) deleteFile(part) }
       if (published) {
         runCatching { if (target.exists()) deleteFile(target) }
       }
@@ -223,6 +237,10 @@ internal class PhotoTempStore(
         mapOf("code" to code, "partCreated" to partCreated, "published" to published)
       )
       PhotoTempSaveOutcome.Failure(code, "photo temp save failed")
+    } finally {
+      synchronized(stateLock) {
+        if (pendingWrites[fileId] === reservation) pendingWrites.remove(fileId)
+      }
     }
   }
 
@@ -549,6 +567,13 @@ internal class PhotoTempStore(
     val id: String,
     val dir: File,
     val handle: LockHandle
+  )
+
+  private data class PendingWrite(
+    val session: Session,
+    val fileId: String,
+    val part: File,
+    val target: File
   )
 
   private class LockHandle(
