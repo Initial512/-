@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import * as Crypto from 'expo-crypto';
+import * as Network from 'expo-network';
 import { AccountSession } from '../../application/accounts/session.ts';
 import { SyntheticAccountBackend } from '../../application/accounts/mock.ts';
 import { createAccountHttp } from '../../application/accounts/api.ts';
@@ -51,7 +52,13 @@ const accountStorage: SecretStorage = webPreview ? {
   async deleteItemAsync(key) { previewValues.delete(key); },
 } : expoSecureStorage;
 const syntheticAccounts = state.synthetic ??= new SyntheticAccountBackend(accountStorage, () => Crypto.randomUUID(), hash);
-export const accountSession = state.session ??= new AccountSession(accountApiUrl() ? createAccountHttp(accountApiUrl()) : syntheticAccounts, accountStorage);
+const hostedUrl = accountApiUrl();
+export const accountSession = state.session ??= new AccountSession(
+  hostedUrl ? createAccountHttp(hostedUrl) : syntheticAccounts,
+  accountStorage,
+  Date.now,
+  hostedUrl ? async () => (await Network.getNetworkStateAsync()).isConnected === false : undefined,
+);
 export function initializeAccountRegistry(): Promise<DatasetRegistry> {
   return state.registry ??= (async () => {
     const raw = await SQLite.openDatabaseAsync(webPreview ? ':memory:' : 'account_registry.sqlite', { useNewConnection: true });

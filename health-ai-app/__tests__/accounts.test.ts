@@ -61,6 +61,34 @@ test('response loss drops refresh; next restore does not replay old token', asyn
   const again = new AccountSession(transport, f.storage); await again.restore();
   assert.equal(refreshes, 1); assert.equal(again.state.phase, 'offline');
 });
+test('cold start with a known disconnected network retains refresh until a connected restart', async () => {
+  const f = fixture();
+  const user = await f.register('a@example.com');
+  const saved = await f.storage.getItemAsync(AUTH_STORAGE_KEY);
+  let disconnected = true;
+  let refreshes = 0;
+  const transport: AccountTransport = { async request(...args) {
+    if (args[0] === '/v1/auth/refresh') {
+      refreshes++;
+      if (disconnected) throw new AccountError(0, 'network');
+    }
+    return f.api.request(...args);
+  } };
+  const start = () => new AccountSession(transport, f.storage, Date.now, async () => disconnected);
+  const offline = start();
+  await offline.restore();
+  assert.equal(offline.state.phase, 'offline');
+  assert.equal(offline.state.user?.id, user.id);
+  assert.equal(refreshes, 0);
+  assert.equal(await f.storage.getItemAsync(AUTH_STORAGE_KEY), saved);
+
+  disconnected = false;
+  const online = start();
+  await online.restore();
+  assert.equal(online.state.phase, 'ready');
+  assert.equal(online.state.user?.id, user.id);
+  assert.equal(refreshes, 1);
+});
 test('crash marker allows only local access with no refresh replay', async () => {
   const f = fixture(); const user = await f.register('a@example.com');
   await f.storage.setItemAsync(AUTH_STORAGE_KEY, JSON.stringify({ user, phase: 'rotating' }));

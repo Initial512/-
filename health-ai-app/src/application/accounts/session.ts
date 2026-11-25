@@ -20,7 +20,13 @@ export class AccountSession {
   private flight: Promise<string> | null = null;
   private writes: Promise<unknown> = Promise.resolve();
   readonly api: AccountTransport; private storage: SecretStorage; private now: () => number;
-  constructor(api: AccountTransport, storage: SecretStorage, now = Date.now) { this.api = api; this.storage = storage; this.now = now; }
+  private readonly networkDisconnected?: () => Promise<boolean>;
+  constructor(api: AccountTransport, storage: SecretStorage, now = Date.now, networkDisconnected?: () => Promise<boolean>) {
+    this.api = api;
+    this.storage = storage;
+    this.now = now;
+    this.networkDisconnected = networkDisconnected;
+  }
   private persist(value: Saved | null, generation: number) {
     const work = this.writes.then(async () => {
       if (generation !== this.generation) return;
@@ -90,6 +96,14 @@ export class AccountSession {
     const previous = this.saved;
     const work = (async () => {
       if (!previous?.refresh || previous.phase !== 'ready') throw new AccountError(401, 'reauth');
+      if (this.networkDisconnected) {
+        const disconnected = await this.networkDisconnected().catch(() => false);
+        this.check(g);
+        if (disconnected) {
+          this.state = { user: previous.user, phase: 'offline' };
+          throw new AccountError(0, 'network');
+        }
+      }
       // Persist BEFORE dispatch: process death/response loss cannot replay old refresh.
       await this.persist({ user: previous.user, phase: 'rotating' }, g);
       this.check(g);

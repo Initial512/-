@@ -15,11 +15,12 @@
 | OCI 归档 SHA-256 | `d3458d2447a9d8bcdb4e759041a523343485a55b5dd027936c7d19abce6280b0` |
 | 香港受限归档 | `/var/backups/qingshiji-hk-0.4.1-candidate-98dbf8c/qingshi-backend-0.4.1-linux-amd64.oci.tar` |
 | 实际 OCI 导入验证 | 镜像 ID 与上述 manifest digest 一致；`qingshiji-candidate-oci:0.4.1-98dbf8c`；`--network none`、只读根文件系统下 UID/迁移头通过 |
+| 香港目标 daemon 只读复核 | `qingshiji-candidate-oci@sha256:c19d2361016728c69097610e176065a7f8fd6145899ee541a65f613bf811e2cc` 与 0.4.0 回滚 digest 均可直接解析，归档 SHA-256、候选 revision 与架构一致 |
 | 内容边界 | 未上传镜像仓库；OCI 层扫描未发现 `.env`、`private-state`、内容密钥、凭据 JSON 或 Git 数据 |
 | 当前 0.4.0 回滚镜像 | `qingshiji-backend@sha256:a8339fa0d19713b1aa7d00a6d9c8617bc205cfcf1ba05d6414bbce03fd45a546`，标签 `qingshiji-backend:0.4.0-9c3cd52`；执行时仍须现场复核 |
 | Compose 合成配置 | 候选及“回滚到 0.4.0、保留维护服务”两种组合均通过 `check_release_config.py release`；只执行 `config`，未执行 `up` |
 
-候选完整证据见 [hk-image-results.json](../../../docs/reports/evidence/qingshi-041-postgresql/hk-image-results.json)。候选可取回的批准 `repository@sha256` 引用尚未分配；仅存在 OCI 归档和本地导入标签不等于已经满足生产预置条件。正式操作前必须核对目标 daemon 的实际镜像 ID、digest、revision、平台及归档 SHA-256。
+候选完整证据见 [hk-image-results.json](../../../docs/reports/evidence/qingshi-041-postgresql/hk-image-results.json)。香港已有可解析的本地 digest 引用和对应 OCI 归档，供获批维护窗口使用。生产执行前须确认批准的镜像来源并再次核定实际镜像 ID、digest、revision、平台及归档 SHA-256。
 
 ## 2. `0014` 变更及已完成的隔离演练
 
@@ -117,6 +118,6 @@ custom dump 恢复只用于另行批准的事故处置。先保全当前状态�
 
 ## 7. 当前未放行的生产事项
 
-- 候选批准仓库引用/目标 daemon 最终双重核验尚未完成；未上传仓库、未部署。
+- 目标 daemon 和归档已核对。观察时生产仍为 `0013`，`PROVIDER=mock`、`ALLOW_REAL_AI=false`，派发关闭，在途任务为零。镜像来源审批与现场复核留待维护窗口。
 - 生产窗口的新 `0013` 备份、隔离恢复、停写最终备份和实际 `0014` 迁移尚未执行。
-- Android 真机 SHA-256、EXIF/GPS、照片并发/异常恢复、同步性能、Profiler 和同账号恢复尚需设备可用后完成，不能用桌面或历史结果代替。
+- Android 状态见[真机验收记录](../../../docs/reports/QINGSHI_0.4.1_DEVICE_ACCEPTANCE.md)。
