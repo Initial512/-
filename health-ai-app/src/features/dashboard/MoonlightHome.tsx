@@ -40,6 +40,10 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
   const calorieCopy = calories.over ? calorieOverCopy(calories.amount ?? 0, homeDate === today) : null;
   const periods = mealCalories(data?.meals ?? []);
   const maxMealKcal = Math.max(1, ...periods.map(p => p.kcal ?? 0));
+  const profileRevision = planning?.profile?.revision;
+  const planProfileRevision = planning?.current?.profile_revision;
+  const profileEditedSincePlan = typeof profileRevision === 'number' && typeof planProfileRevision === 'number'
+    && profileRevision > planProfileRevision;
   // 首读超过 300ms 才出占位，避免一闪。
   const showSkeleton = useDelayedFlag(state.kind === 'loading');
   return <MoonlightScene><View style={s.root}><BackgroundWash />
@@ -71,9 +75,8 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
             <EnergyBar value={data?.remaining == null ? null : progress(data.total?.kcal ?? null, data.target?.kcal)} />
             <Text style={s.ringHint}>{state.kind === 'loading' || (state.kind === 'ready' && !data) ? '正在读取这一天的记录…' : state.kind === 'error' ? '本机数据读取失败' : !data?.target ? '设置并确认营养目标后查看剩余' : data.incompleteCount ? '有记录缺少营养估算，暂不计算剩余' : `${calorieCopy ? `${calorieCopy.hint}\n` : ''}参考目标 ${Math.round(data.target.kcal)} kcal · 已摄入 ${Math.round(data.total?.kcal ?? 0)}`}</Text>
           </Card>
-          {planning?.review?.due ? <HealthNotice text="已到28天复核时间 · 请在健康档案中复核" onPress={onOpenHealth} /> : null}
           {planning?.review?.clockReversed ? <HealthNotice text="设备时间已回拨 · 请校准时间" onPress={onOpenHealth} /> : null}
-          {planning?.current && planning.profile?.revision !== planning.current.profile_revision ? <HealthNotice text="档案已修改 · 新目标需确认后生效" onPress={onOpenHealth} /> : null}
+          {profileEditedSincePlan ? <HealthNotice text="档案已修改 · 新目标需确认后生效" onPress={onOpenHealth} /> : null}
         </FadeIn>
         <FadeIn delay={100} style={s.section}>
           <View style={s.grid}>
@@ -136,7 +139,7 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
   </View></MoonlightScene>;
 }
 
-/** 健康档案的待办提醒（复核到期、时间回拨、档案改了还没确认目标）：点了去健康档案。 */
+/** 首页健康待办，点按打开健康档案。 */
 function HealthNotice({ text, onPress }: { text: string; onPress?: () => void }) {
   return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.notice, pressed && { opacity: 0.7 }]}>
     <Icon name="warning" color={colors.warn} size={18} />

@@ -2,7 +2,9 @@ import { expect, jest, test } from '@jest/globals';
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import type { PlanningState } from '../../src/application/healthPlanning.ts';
 import { aggregateDashboard, zeroNutrients } from '../../src/domain/dashboard/dashboard.ts';
+import { emptyHealthInput } from '../../src/domain/health/nutritionPlan.ts';
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
 import { DatePickerSheet } from '../../src/features/records/DatePickerSheet.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
@@ -95,13 +97,41 @@ test('unbounded browsing calendar can go to last month without records', async (
   expect(screen.getByRole('button', { name: /10月1日/ })).not.toBeDisabled();
 });
 
-test('health review reminder opens the health profile', async () => {
+test('home hides the due review reminder and keeps the warning for a reversed clock', async () => {
   const onOpenHealth = jest.fn();
-  await render(<Providers><MoonlightHome homeDate={today} today={today} state={{ kind: 'ready', data: aggregateDashboard(today, [], null) }}
-    hasKey={false} pauseReason={null} planning={{ profile: null, current: null, draft: null, history: [], onboardingSeen: true, review: { due: true, clockReversed: false, dueAt: 0 } }}
-    toUri={p => p} onRecords={jest.fn()} onOpenMeal={jest.fn()} onOpenCalendar={jest.fn()} onSelectDate={jest.fn()} onOpenHealth={onOpenHealth} /></Providers>);
-  await fireEvent.press(screen.getByRole('button', { name: '已到28天复核时间 · 请在健康档案中复核' }));
+  const home = (review: PlanningState['review']) => <Providers><MoonlightHome homeDate={today} today={today} state={{ kind: 'ready', data: aggregateDashboard(today, [], null) }}
+    hasKey={false} pauseReason={null} planning={{ profile: null, current: null, draft: null, history: [], onboardingSeen: true, review }}
+    toUri={p => p} onRecords={jest.fn()} onOpenMeal={jest.fn()} onOpenCalendar={jest.fn()} onSelectDate={jest.fn()} onOpenHealth={onOpenHealth} /></Providers>;
+  const result = await render(home({ due: true, clockReversed: false, dueAt: 0 }));
+  expect(screen.queryByText('已到28天复核时间 · 请在健康档案中复核')).toBeNull();
+  await result.rerender(home({ due: false, clockReversed: true, dueAt: 1 }));
+  await fireEvent.press(screen.getByRole('button', { name: '设备时间已回拨 · 请校准时间' }));
   expect(onOpenHealth).toHaveBeenCalledTimes(1);
+});
+
+test('home warns about a profile edit only when a newer profile revision is present', async () => {
+  const profile = { revision: 2, input: emptyHealthInput(), eligibility: 'eligible', updatedAt: 2 };
+  const confirmed = {
+    id: 'plan-1', confirmed_at: 1, effective_at: 1, created_at: 1, kcal_target: 2000, protein_g: 100,
+    fat_g: 60, carbs_g: 260, method_version: 'test', profile_revision: 1, input_json: null,
+    calculation_json: null, version: 1, previous_plan_id: null, confirmation_kind: 'new' as const,
+  };
+  const onOpenHealth = jest.fn();
+  const home = (p: PlanningState['profile'], current: PlanningState['current']) => <Providers><MoonlightHome homeDate={today} today={today}
+    state={{ kind: 'ready', data: aggregateDashboard(today, [], null) }} hasKey={false} pauseReason={null}
+    planning={{ profile: p, current, draft: null, history: [], onboardingSeen: true, review: null }}
+    toUri={path => path} onRecords={jest.fn()} onOpenMeal={jest.fn()} onOpenCalendar={jest.fn()} onSelectDate={jest.fn()} onOpenHealth={onOpenHealth} /></Providers>;
+  const name = '档案已修改 · 新目标需确认后生效';
+  const result = await render(home(profile, confirmed));
+  await fireEvent.press(screen.getByRole('button', { name }));
+  expect(onOpenHealth).toHaveBeenCalledTimes(1);
+  for (const [p, plan] of [
+    [null, confirmed], [profile, { ...confirmed, profile_revision: null }],
+    [profile, { ...confirmed, profile_revision: 3 }], [profile, { ...confirmed, profile_revision: 2 }],
+  ] as const) {
+    await result.rerender(home(p, plan));
+    expect(screen.queryByRole('button', { name })).toBeNull();
+  }
 });
 
 
