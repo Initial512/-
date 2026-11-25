@@ -9,7 +9,7 @@ from PIL import Image
 from fastapi.testclient import TestClient
 from app.config import Settings
 from app.db import Base
-from app.main import create_app
+from app.main import RequestLimits, create_app
 from app.provider import BUNDLE
 
 TOKEN = "synthetic-local-test-token-only"
@@ -249,6 +249,7 @@ def test_concurrent_provider_executes_once(tmp_path):
             auth_mode="legacy_mock",
             environment="test",
             database_url=f"sqlite:///{tmp_path}/race.sqlite",
+            photo_upload_concurrency=16,
         ),
         provider,
     )
@@ -286,6 +287,44 @@ def test_asgi_request_limit_counts_actual_chunks(client, declared, path):
     assert len(received) == (0 if declared == b"00007340033" else 2)
     assert emitted[0]["status"] == 413
     assert json.loads(emitted[1]["body"])["error"]["code"] == "payload_too_large"
+
+
+def test_photo_upload_concurrency_rejects_before_reading_another_body():
+    import asyncio
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    async def inner(_scope, _receive, send):
+        entered.set()
+        await asyncio.to_thread(release.wait, 2)
+        await send({"type": "http.response.start", "status": 202, "headers": []})
+        await send({"type": "http.response.body", "body": b"{}"})
+
+    app = RequestLimits(inner, max_body_bytes=1024, photo_upload_concurrency=1)
+    messages = [{"type": "http.request", "body": b" ", "more_body": False}]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(call_asgi, app, "/v1/ai/recognitions", None, messages)
+        assert entered.wait(1)
+        rejected_read, rejected = pool.submit(
+            call_asgi, app, "/v1/ai/recognitions", None, messages
+        ).result(timeout=2)
+        assert rejected_read == []
+        assert rejected[0]["status"] == 429
+        assert json.loads(rejected[1]["body"])["error"] == {
+            "code": "rate_limited",
+            "message": "rate_limited",
+            "retryable": False,
+            "delivery": "not_sent",
+        }
+        release.set()
+        _, accepted = first.result(timeout=2)
+        assert accepted[0]["status"] == 202
+
+    _, after_release = call_asgi(app, "/v1/ai/recognitions", None, messages)
+    assert after_release[0]["status"] == 202
 
 
 def call_asgi(app, path, length, messages, method="POST"):

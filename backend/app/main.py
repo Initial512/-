@@ -2,6 +2,7 @@ import hashlib
 import json
 import logging
 import secrets
+from threading import BoundedSemaphore
 from uuid import UUID, uuid4
 from fastapi import FastAPI, Request, Depends, Header
 from fastapi.exceptions import RequestValidationError
@@ -47,9 +48,10 @@ def error(request, status, code):
 
 
 class RequestLimits:
-    def __init__(self, app, max_body_bytes):
+    def __init__(self, app, max_body_bytes, photo_upload_concurrency):
         self.app = app
         self.max_body_bytes = max_body_bytes
+        self.photo_upload_slots = BoundedSemaphore(photo_upload_concurrency)
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -127,17 +129,27 @@ class RequestLimits:
             value = lengths[0].lstrip(b"0")
             limit = str(self.max_body_bytes).encode("ascii")
             oversized = (len(value), value) > (len(limit), limit)
-        try:
-            if oversized:
-                raise BodyLimitExceeded()
-            await self.app(scope, counted_receive, traced_send)
-        except BodyLimitExceeded:
-            await error(Request(scope), 413, "payload_too_large")(
+        acquired = scope["path"] == "/v1/ai/recognitions" and scope["method"] == "POST"
+        if acquired and not self.photo_upload_slots.acquire(blocking=False):
+            await error(Request(scope), 429, "rate_limited")(
                 scope, receive, send_response
             )
-        except ClientDisconnect:
-            if not disconnected:
-                raise
+            return
+        try:
+            try:
+                if oversized:
+                    raise BodyLimitExceeded()
+                await self.app(scope, counted_receive, traced_send)
+            except BodyLimitExceeded:
+                await error(Request(scope), 413, "payload_too_large")(
+                    scope, receive, send_response
+                )
+            except ClientDisconnect:
+                if not disconnected:
+                    raise
+        finally:
+            if acquired:
+                self.photo_upload_slots.release()
 
 
 async def ensure_body_limit(request: Request):
@@ -162,7 +174,11 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         version="0.1.0",
         dependencies=[Depends(ensure_body_limit)],
     )
-    app.add_middleware(RequestLimits, max_body_bytes=cfg.max_body_bytes)
+    app.add_middleware(
+        RequestLimits,
+        max_body_bytes=cfg.max_body_bytes,
+        photo_upload_concurrency=cfg.photo_upload_concurrency,
+    )
     app.include_router(recipe_routes(cfg.recipe_catalog_dir))
     app.state.engine = engine
     provider = provider or MockProvider()

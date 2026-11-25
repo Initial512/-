@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     auth_pepper: SecretStr | None = None
     access_ttl_seconds: int = Field(default=600, ge=60, le=900)
     max_body_bytes: int = Field(default=7 * 1024 * 1024, ge=1024, le=7 * 1024 * 1024)
+    photo_upload_concurrency: int = Field(default=4, ge=1, le=16)
     lease_seconds: int = Field(default=180, ge=3, le=900)
     payload_ttl_seconds: int = Field(default=86400, ge=60, le=86400)
     result_ttl_seconds: int = Field(default=604800, ge=60, le=604800)
