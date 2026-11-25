@@ -23,6 +23,8 @@ const emptyState: RecordsDataState = {
   dates: [],
 };
 
+type DashboardFlight = { date: string; dirty: boolean; work: Promise<void> };
+
 /**
  * Owns records-page reads independently from the general App snapshot. Dashboard and
  * date-marker queries have separate generations because changing the selected day
@@ -36,6 +38,7 @@ export class RecordsDataController {
   private datesGeneration = 0;
   private dashboardError = false;
   private datesError = false;
+  private dashboardFlight: DashboardFlight | null = null;
   private disposed = false;
   private readonly listeners = new Set<() => void>();
 
@@ -59,6 +62,7 @@ export class RecordsDataController {
       if (previous.enabled) {
         this.dashboardGeneration += 1;
         this.datesGeneration += 1;
+        this.dashboardFlight = null;
         this.publish({ loading: false });
       }
       return;
@@ -75,24 +79,43 @@ export class RecordsDataController {
   };
 
   /** Refresh only the selected day's meals, used for queue state transitions. */
-  readonly refreshData = async (): Promise<void> => {
+  readonly refreshData = (): Promise<void> => {
     const { enabled, date } = this.context;
-    if (this.disposed || !enabled || !date) return;
-    const generation = ++this.dashboardGeneration;
-    this.dashboardError = false;
-    this.publish({ date, data: this.state.date === date ? this.state.data : null, loading: true });
-
-    try {
-      const data = await this.source.loadDashboard(date);
-      if (!this.isCurrentDashboard(generation, date)) return;
-      this.dashboardError = false;
-      this.publish({ date, data, loading: false });
-    } catch {
-      if (!this.isCurrentDashboard(generation, date)) return;
-      this.dashboardError = true;
-      this.publish({ date, data: null, loading: false });
+    if (this.disposed || !enabled || !date) return Promise.resolve();
+    const existing = this.dashboardFlight;
+    if (existing?.date === date) {
+      existing.dirty = true;
+      return existing.work;
     }
+    const flight: DashboardFlight = { date, dirty: false, work: Promise.resolve() };
+    this.dashboardFlight = flight;
+    flight.work = Promise.resolve().then(() => this.runDashboardFlight(flight));
+    return flight.work;
   };
+
+  private async runDashboardFlight(flight: DashboardFlight): Promise<void> {
+    try {
+      do {
+        flight.dirty = false;
+        const { date } = flight;
+        const generation = ++this.dashboardGeneration;
+        this.dashboardError = false;
+        this.publish({ date, data: this.state.date === date ? this.state.data : null, loading: true });
+        try {
+          const data = await this.source.loadDashboard(date);
+          if (!this.isCurrentDashboard(generation, date)) return;
+          this.dashboardError = false;
+          this.publish({ date, data, loading: false });
+        } catch {
+          if (!this.isCurrentDashboard(generation, date)) return;
+          this.dashboardError = true;
+          this.publish({ date, data: null, loading: false });
+        }
+      } while (flight.dirty && !this.disposed && this.context.enabled && this.context.date === flight.date);
+    } finally {
+      if (this.dashboardFlight === flight) this.dashboardFlight = null;
+    }
+  }
 
   /** Refresh meals and date markers after entry, resume, rollover, or meal mutation. */
   readonly refreshAll = async (): Promise<void> => {
@@ -127,6 +150,7 @@ export class RecordsDataController {
     this.disposed = true;
     this.dashboardGeneration += 1;
     this.datesGeneration += 1;
+    this.dashboardFlight = null;
     this.listeners.clear();
   };
 

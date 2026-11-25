@@ -83,6 +83,34 @@ describe('记录页数据生命周期', () => {
     } finally { env.cleanup(); }
   });
 
+  test('同日在途通知复用同一读取并合批补跑', async () => {
+    const env = await makeEnv();
+    try {
+      const pending: ((data: DashboardData) => void)[] = [];
+      let reads = 0;
+      const { controller } = makeController(env, {
+        loadDashboard: () => {
+          reads += 1;
+          return new Promise((resolve) => pending.push(resolve));
+        },
+      });
+      const entered = controller.setContext(enabledContext('2026-10-26'));
+      await Promise.resolve();
+      const joined = controller.queueChanged();
+      const duplicate = controller.queueChanged();
+      assert.equal(joined, duplicate);
+      assert.equal(reads, 1);
+
+      pending[0]!(aggregateDashboard('2026-10-26', [], null));
+      await Promise.resolve();
+      await Promise.resolve();
+      assert.equal(reads, 2);
+      pending[1]!(aggregateDashboard('2026-10-26', [], null));
+      await Promise.all([entered, joined, duplicate]);
+      assert.equal(reads, 2);
+    } finally { env.cleanup(); }
+  });
+
   test('新增餐食后同时刷新餐食与日期标记；删除后两者都移除该记录', async () => {
     const env = await makeEnv();
     try {
