@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Animated, Easing, FlatList, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RECIPE_CATEGORIES, categoryLabel, filterRecipes, type Recipe, type RecipeCategory } from '../../domain/recipes/catalog.ts';
@@ -152,9 +152,10 @@ export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey, catalo
   const [query, setQuery] = useState(() => savedFilters().query);
   const [category, setCategory] = useState<RecipeCategory | null>(() => savedFilters().category);
   const list = useRef<ComponentRef<typeof FlatList<Recipe | CatalogRow>> | null>(null);
-  const load = useCallback((force: boolean) => catalog!.list(query, category, force), [catalog, query, category]);
+  const load = useCallback((force: boolean, signal: AbortSignal) => catalog!.list(query, category, force, signal), [catalog, query, category]);
   const resource = useRecipeResource(catalog ? load : null, online, query ? 250 : 0);
-  const recipes = catalog ? resource.value?.recipes ?? [] : filterRecipes(query, category);
+  const localRecipes = useMemo(() => (catalog ? [] : filterRecipes(query, category)), [catalog, query, category]);
+  const recipes = catalog ? resource.value?.recipes ?? [] : localRecipes;
 
   const columns = width >= 840 ? 4 : width >= 560 ? 3 : 2;
   const cardWidth = Math.floor((width - SIDE * 2 - GAP * (columns - 1)) / columns);

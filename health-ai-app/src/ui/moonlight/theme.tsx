@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { useFonts } from 'expo-font';
 import { Nunito_600SemiBold } from '@expo-google-fonts/nunito/600SemiBold';
 import { Nunito_800ExtraBold } from '@expo-google-fonts/nunito/800ExtraBold';
@@ -24,7 +24,9 @@ export function MoonlightProvider({ children }: { children: ReactNode }) {
     const motion = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
     return () => { active = false; motion.remove(); };
   }, []);
-  return <Context.Provider value={{ colors: qingshiPalette, numberFontLoaded, reduceMotion, rememberFocus, restoreFocus }}>
+  const value = useMemo(() => ({ colors: qingshiPalette, numberFontLoaded, reduceMotion, rememberFocus, restoreFocus }),
+    [numberFontLoaded, reduceMotion, rememberFocus, restoreFocus]);
+  return <Context.Provider value={value}>
     {children}
   </Context.Provider>;
 }

@@ -9,6 +9,7 @@ import { RecipeDetailScreen } from '../../src/features/recipes/RecipeDetailScree
 import { RecipesScreen } from '../../src/features/recipes/RecipesScreen.tsx';
 import { RecipeStack } from '../../src/features/recipes/RecipeStack.tsx';
 import { useRecipeSession, type RecipeAsk } from '../../src/features/recipes/useRecipeSession.ts';
+import { useRecipeResource } from '../../src/features/recipes/useRecipeResource.ts';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
@@ -49,6 +50,20 @@ test('卸载食谱会话时取消在途请求并忽略迟到的结果', async ()
     await request;
   });
   expect(onKeyStateChanged).not.toHaveBeenCalled();
+});
+
+test('食谱资源 effect 清理会中止实际请求', async () => {
+  let signal: AbortSignal | undefined;
+  const load = jest.fn((_force: boolean, requestSignal: AbortSignal) => {
+    signal = requestSignal;
+    return new Promise<never>((_, reject) => {
+      requestSignal.addEventListener('abort', () => reject(requestSignal.reason), { once: true });
+    });
+  });
+  const view = await renderHook(() => useRecipeResource(load, true));
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+  await view.unmount();
+  expect(signal?.aborted).toBe(true);
 });
 
 test('食谱显示已恢复的结果，关闭面板或卸载会话时取消结果找回', async () => {

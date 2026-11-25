@@ -45,31 +45,46 @@ export function createRemoteRecipeCatalog(db: SqlDatabase, base: string, online:
     await db.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
       [prefix + key, JSON.stringify({ savedAt: now(), value })]).catch(() => undefined);
   }
-  async function get(path: string): Promise<unknown> {
+  async function get(path: string, signal?: AbortSignal): Promise<unknown> {
+    if (signal?.aborted) throw signal.reason;
     const controller = new AbortController();
+    const abort = () => controller.abort(signal?.reason);
+    if (signal?.aborted) abort();
+    else signal?.addEventListener('abort', abort, { once: true });
     const timer = setTimeout(() => controller.abort(), 8000);
     try {
       const response = await fetcher(url.origin + '/v1/recipes' + path, { signal: controller.signal, redirect: 'error' });
+      if (controller.signal.aborted) throw controller.signal.reason;
       if (!response.ok) throw new Error(response.status === 404 ? 'recipe_not_found' : 'recipes_unavailable');
-      return await response.json();
-    } finally { clearTimeout(timer); }
+      const value = await response.json();
+      if (controller.signal.aborted) throw controller.signal.reason;
+      return value;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+    }
   }
   return {
-    async list(query = '', category: RecipeCategory | null = null, force = false): Promise<CatalogResult<CatalogList>> {
+    async list(query = '', category: RecipeCategory | null = null, force = false, signal?: AbortSignal): Promise<CatalogResult<CatalogList>> {
+      if (signal?.aborted) throw signal.reason;
       query = query.trim().slice(0, 120);
       const cache = await read('list', catalogList);
+      if (signal?.aborted) throw signal.reason;
       const connected = await online();
-      if (connected && (force || query || category || !cache || now() - cache.savedAt >= FRESH_MS)) {
+      if (signal?.aborted) throw signal.reason;
+      if (connected && (force || !cache || now() - cache.savedAt >= FRESH_MS)) {
         try {
           const params = new URLSearchParams();
           if (query) params.set('q', query);
           if (category) params.set('category', category);
           const search = params.toString();
-          const value = await get(search ? '?' + search : '');
+          const value = await get(search ? '?' + search : '', signal);
           if (!catalogList(value)) throw new Error('invalid_recipe_catalog');
           if (!query && !category) await save('list', value);
+          if (signal?.aborted) throw signal.reason;
           return { value, cached: false };
         } catch (error) {
+          if (signal?.aborted) throw signal.reason;
           if (!cache) throw error;
           return { cached: true, value: { ...cache.value, recipes: filterRecipes(query, category, cache.value.recipes) } };
         }
@@ -77,20 +92,25 @@ export function createRemoteRecipeCatalog(db: SqlDatabase, base: string, online:
       if (!cache) throw new Error('recipes_unavailable');
       return { cached: !connected, value: { ...cache.value, recipes: filterRecipes(query, category, cache.value.recipes) } };
     },
-    async detail(id: string, force = false): Promise<CatalogResult<CatalogDetail>> {
+    async detail(id: string, force = false, signal?: AbortSignal): Promise<CatalogResult<CatalogDetail>> {
+      if (signal?.aborted) throw signal.reason;
       if (!recipeId.test(id)) throw new Error('recipe_not_found');
       const validate = (v: unknown): v is CatalogDetail => recipeRow(v) && v.id === id
         && typeof (v as Partial<CatalogDetail>).tutorial === 'string';
       const cache = await read(id, validate);
+      if (signal?.aborted) throw signal.reason;
       const connected = await online();
+      if (signal?.aborted) throw signal.reason;
       if (connected && (force || !cache || now() - cache.savedAt >= FRESH_MS)) {
         try {
-          const value = await get('/' + id);
+          const value = await get('/' + id, signal);
           if (!validate(value)) throw new Error('invalid_recipe_detail');
           details.set(id, value);
           await save(id, value);
+          if (signal?.aborted) throw signal.reason;
           return { value, cached: false };
         } catch (error) {
+          if (signal?.aborted) throw signal.reason;
           if (!cache) throw error;
           details.set(id, cache.value);
           return { value: cache.value, cached: true };

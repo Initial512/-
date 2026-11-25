@@ -94,8 +94,8 @@ function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void
   const refreshRecords = recordsData.refreshData;
   const refreshRecordsAfterMealChange = recordsData.mealChanged;
   // 补记与修改日期共用的下限：计划/档案/最早记录与「今天减 7 天」取更早者。
-  const minSelectableDate = (day: string) => selectableMinDate({ sourceTimestamps: dateFloorSources,
-    recordDates: [...homeRecordDates, ...recordsData.dates], today: day, tzOffsetMin: deps?.tzOffsetMin() ?? 0 });
+  const minSelectableDate = useCallback((day: string) => selectableMinDate({ sourceTimestamps: dateFloorSources,
+    recordDates: [...homeRecordDates, ...recordsData.dates], today: day, tzOffsetMin: deps?.tzOffsetMin() ?? 0 }), [dateFloorSources, homeRecordDates, recordsData.dates, deps]);
 
   // 食谱页的浏览条件和 AI 对话放在根部：进入详情再返回时仍在。
   const recipeAsk = useMemo<RecipeAsk | null>(() => (deps ? (history, question, signal) => askRecipeAssistant(deps, history, question, signal) : null), [deps]);

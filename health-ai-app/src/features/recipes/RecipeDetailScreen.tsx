@@ -114,7 +114,7 @@ export function RecipeDetailScreen({ recipeId, catalog, online = null, onBack, o
   const inset = useSafeAreaInsets();
   const { reduceMotion } = useMoonlight();
   const { width } = useWindowDimensions();
-  const load = useCallback((force: boolean) => catalog!.detail(recipeId, force), [catalog, recipeId]);
+  const load = useCallback((force: boolean, signal: AbortSignal) => catalog!.detail(recipeId, force, signal), [catalog, recipeId]);
   const resource = useRecipeResource(catalog ? load : null, online);
   const remote = resource.value ?? catalog?.peek(recipeId);
   const recipe = catalog ? remote : recipeById(recipeId);
