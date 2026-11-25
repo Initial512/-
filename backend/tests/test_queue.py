@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from uuid import uuid4
 import pytest
-from sqlalchemy import select, func
+from sqlalchemy import event, select, func
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from fastapi.testclient import TestClient
@@ -64,6 +64,32 @@ def reservation(env, request_id):
     with Session(env.engine) as db:
         row = db.get(AIReservation, request_id)
         return row.state, row.amount, row.actual
+
+
+def test_status_joins_optional_result(env):
+    rid = submit(env)
+    statements = []
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(" ".join(statement.split()))
+
+    event.listen(env.engine, "before_cursor_execute", capture)
+    try:
+        queued = env.queue.access(rid, env.user)
+    finally:
+        event.remove(env.engine, "before_cursor_execute", capture)
+    assert queued["result"] is None
+    assert len(statements) == 1 and "JOIN ai_results" in statements[0]
+
+    assert Worker(env.queue, FakeProvider()).run_one()
+    statements.clear()
+    event.listen(env.engine, "before_cursor_execute", capture)
+    try:
+        completed = env.queue.access(rid, env.user)
+    finally:
+        event.remove(env.engine, "before_cursor_execute", capture)
+    assert completed["result"] is not None
+    assert len(statements) == 1 and "JOIN ai_results" in statements[0]
 
 
 def test_persistent_success_budget_and_ack(env):

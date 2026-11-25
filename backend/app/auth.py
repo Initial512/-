@@ -517,21 +517,33 @@ class Auth:
                 self.audit(db, user.id, "deletion_finalized")
             more = len(users) == limit
             cleanups = (
-                (Challenge, Challenge.id, Challenge.expires < self.now() - 86400),
+                (
+                    Challenge,
+                    Challenge.id,
+                    Challenge.expires,
+                    Challenge.expires < self.now() - 86400,
+                ),
                 (
                     AuthSession,
                     AuthSession.id,
+                    AuthSession.refresh_expires,
                     AuthSession.refresh_expires < self.now() - 86400,
                 ),
                 (
                     SecurityAudit,
                     SecurityAudit.id,
+                    SecurityAudit.created_at,
                     SecurityAudit.created_at < self.now() - 90 * 86400,
                 ),
-                (AuthRate, AuthRate.key, AuthRate.window < self.now() // 900 - 1),
+                (
+                    AuthRate,
+                    AuthRate.key,
+                    AuthRate.window,
+                    AuthRate.window < self.now() // 900 - 1,
+                ),
             )
-            for model, key, expired in cleanups:
-                keys = select(key).where(expired).order_by(key).limit(limit)
+            for model, key, expired_at, expired in cleanups:
+                keys = select(key).where(expired).order_by(expired_at, key).limit(limit)
                 result = db.execute(
                     delete(model)
                     .where(key.in_(keys))

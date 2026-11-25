@@ -145,8 +145,10 @@ def available(db, kind, user_id):
             AIRequest.kind == kind,
             AIRequest.user_id == user_id,
             AIRequest.state.in_(("accepted", "queued")),
-            AIRequest.id.not_in(select(AISendConsumption.request_id)),
-            AIRequest.id.in_(_real_requests()),
+            ~select(AISendConsumption.request_id)
+            .where(AISendConsumption.request_id == AIRequest.id)
+            .exists(),
+            _real_requests().where(AIReservation.request_id == AIRequest.id).exists(),
         )
     )
     return int(remaining) - int(pending)

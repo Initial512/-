@@ -23,6 +23,7 @@ class AIRequest(Base):
     __tablename__ = "ai_requests"
     __table_args__ = (
         Index("ix_ai_requests_queue", "state", "created_at", "lease_until"),
+        Index("ix_ai_requests_user_created", "user_id", "created_at"),
         UniqueConstraint("owner", "operation_id"),
         UniqueConstraint(
             "user_id", "operation_id", name="uq_ai_requests_user_operation"
@@ -93,6 +94,9 @@ class AccountAgreement(Base):
 
 class AuthSession(Base):
     __tablename__ = "auth_sessions"
+    __table_args__ = (
+        Index("ix_auth_sessions_refresh_expires_id", "refresh_expires", "id"),
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     family_id: Mapped[str] = mapped_column(String(36), index=True)
@@ -107,6 +111,7 @@ class AuthSession(Base):
 
 class Challenge(Base):
     __tablename__ = "auth_challenges"
+    __table_args__ = (Index("ix_auth_challenges_expires_id", "expires", "id"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     purpose: Mapped[str] = mapped_column(String(20))
@@ -126,6 +131,7 @@ class SecurityAudit(Base):
 
 class AuthRate(Base):
     __tablename__ = "auth_rate_limits"
+    __table_args__ = (Index("ix_auth_rate_limits_window_key", "window", "key"),)
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     window: Mapped[int] = mapped_column(Integer)
     count: Mapped[int] = mapped_column(Integer)

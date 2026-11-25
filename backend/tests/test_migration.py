@@ -37,11 +37,73 @@ def test_migration(tmp_path, monkeypatch):
     assert {
         "ix_ai_reservations_state_price": ["state", "price_version"],
         "ix_users_deleting_overdue": ["delete_after"],
+        "ix_ai_requests_user_created": ["user_id", "created_at"],
+        "ix_auth_challenges_expires_id": ["expires", "id"],
+        "ix_auth_sessions_refresh_expires_id": ["refresh_expires", "id"],
+        "ix_auth_rate_limits_window_key": ["window", "key"],
     }.items() <= {
         index["name"]: index["column_names"]
-        for table in ("ai_reservations", "users")
+        for table in (
+            "ai_reservations",
+            "users",
+            "ai_requests",
+            "auth_challenges",
+            "auth_sessions",
+            "auth_rate_limits",
+        )
         for index in inspect(engine).get_indexes(table)
     }.items()
+    engine.dispose()
+
+
+def test_queue_and_auth_cleanup_indexes_downgrade(tmp_path, monkeypatch):
+    monkeypatch.setenv("AUTH_MODE", "legacy_mock")
+    monkeypatch.setenv("ENVIRONMENT", "test")
+    url = f"sqlite:///{tmp_path}/queue-auth-indexes.sqlite"
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("MOCK_ACCESS_TOKEN", "synthetic-migration-token-only")
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "head")
+    engine = create_engine(url)
+    with engine.connect() as db:
+        queries = {
+            "ix_ai_requests_user_created": (
+                "SELECT id FROM ai_requests WHERE user_id='owner' AND created_at>=100"
+            ),
+            "ix_auth_challenges_expires_id": (
+                "SELECT id FROM auth_challenges WHERE expires<100 "
+                "ORDER BY expires,id LIMIT 100"
+            ),
+            "ix_auth_sessions_refresh_expires_id": (
+                "SELECT id FROM auth_sessions WHERE refresh_expires<100 "
+                "ORDER BY refresh_expires,id LIMIT 100"
+            ),
+            "ix_auth_rate_limits_window_key": (
+                "SELECT key FROM auth_rate_limits WHERE window<100 "
+                "ORDER BY window,key LIMIT 100"
+            ),
+        }
+        for index, statement in queries.items():
+            plan = db.exec_driver_sql("EXPLAIN QUERY PLAN " + statement).all()
+            assert any(index in row[-1] for row in plan), (index, plan)
+    command.downgrade(cfg, "0013")
+    removed = {
+        "ix_ai_requests_user_created",
+        "ix_auth_challenges_expires_id",
+        "ix_auth_sessions_refresh_expires_id",
+        "ix_auth_rate_limits_window_key",
+    }
+    remaining = {
+        index["name"]
+        for table in (
+            "ai_requests",
+            "auth_challenges",
+            "auth_sessions",
+            "auth_rate_limits",
+        )
+        for index in inspect(engine).get_indexes(table)
+    }
+    assert removed.isdisjoint(remaining)
     engine.dispose()
 
 

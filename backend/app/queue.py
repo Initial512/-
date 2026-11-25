@@ -65,6 +65,7 @@ from app import budget_policy, send_limits
 
 PENDING_STATES = ("accepted", "queued", "dispatching")
 _CONTROL_LOCK = "qingshi_ai_control_lock"
+_UNSET = object()
 
 
 class PreparedPayload(NamedTuple):
@@ -138,10 +139,11 @@ class Queue:
             else "synthetic-v1"
         )
 
-    def view(self, db, row):
+    def view(self, db, row, result=_UNSET):
         if row.expires_at and row.expires_at <= self.now():
             raise Fault(410, "result_expired")
-        result = db.get(AIResult, row.id)
+        if result is _UNSET:
+            result = db.get(AIResult, row.id)
         return {
             "request_id": row.id,
             "state": row.state,
@@ -860,15 +862,22 @@ class Queue:
 
     def access(self, request_id, user_id, action=None):
         with Session(self.engine) as db:
-            # GET is a plain read; ACK locks only its own request, never ai_control.
-            query = select(AIRequest).where(
-                AIRequest.id == request_id, AIRequest.user_id == user_id
-            )
-            if action is not None:
-                query = query.with_for_update()
-            if action == "cancel" and db.get(AIControl, "global"):
-                self.control(db)
-            row = db.scalar(query)
+            # GET joins the optional result; ACK locks only its own request.
+            result = _UNSET
+            if action is None:
+                found = db.execute(
+                    select(AIRequest, AIResult)
+                    .outerjoin(AIResult, AIResult.request_id == AIRequest.id)
+                    .where(AIRequest.id == request_id, AIRequest.user_id == user_id)
+                ).one_or_none()
+                row, result = found if found is not None else (None, None)
+            else:
+                query = select(AIRequest).where(
+                    AIRequest.id == request_id, AIRequest.user_id == user_id
+                ).with_for_update()
+                if action == "cancel" and db.get(AIControl, "global"):
+                    self.control(db)
+                row = db.scalar(query)
             if not row:
                 raise Fault(404, "not_found")
             if row.expires_at and row.expires_at <= self.now():
@@ -883,7 +892,7 @@ class Queue:
                 row.acked = True
             if action is not None:
                 db.flush()
-            result = self.view(db, row)
+            result = self.view(db, row, result)
             if action is not None:
                 db.commit()
             return result
