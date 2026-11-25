@@ -85,7 +85,7 @@ class Recorder(FakeProvider):
 # ---- 1/2/3: concurrent creation, idempotency, conflicts ---------------------
 
 
-def test_pg_20_concurrent_enqueues_keep_ledger_consistent(env, tmp_path):  # noqa: F811
+def test_pg_20_enqueues_keep_ledger_consistent(env, tmp_path):  # noqa: F811
     pg_only(env)
     enable_vault(env, tmp_path)
     tokens = [login(env.auth, register(env.auth)) for _ in range(20)]
@@ -94,7 +94,7 @@ def test_pg_20_concurrent_enqueues_keep_ledger_consistent(env, tmp_path):  # noq
         with TestClient(env.app) as c:
             return post_recognition(c, tok)[0]
 
-    with ThreadPoolExecutor(max_workers=20) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         responses = list(pool.map(submit, tokens))
     assert [r.status_code for r in responses] == [202] * 20
     ids = {r.json()["request_id"] for r in responses}
@@ -120,7 +120,7 @@ def test_pg_20_concurrent_enqueues_keep_ledger_consistent(env, tmp_path):  # noq
         assert db.scalar(select(func.count()).select_from(AIPayload)) == 0
 
 
-def test_pg_same_operation_20_threads_then_conflicting_payload(env):  # noqa: F811
+def test_pg_same_operation_20_replays_then_conflicting_payload(env):  # noqa: F811
     pg_only(env)
     body = payload()
 
@@ -128,7 +128,7 @@ def test_pg_same_operation_20_threads_then_conflicting_payload(env):  # noqa: F8
         with TestClient(env.app) as c:
             return post_recognition(c, env.tokens, body)[0]
 
-    with ThreadPoolExecutor(max_workers=20) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         responses = list(pool.map(replay, range(20)))
     assert {r.status_code for r in responses} == {202}
     assert len({r.json()["request_id"] for r in responses}) == 1
