@@ -40,8 +40,8 @@ for (const size of [
   const confirmStyle = StyleSheet.flatten(confirm.props.style);
   expect(backStyle.width).toBe('100%');
   expect(confirmStyle.width).toBe(backStyle.width);
-  expect(backStyle.height).toBe(24 * size.fontScale * size.lines + 34);
-  expect(confirmStyle.height).toBe(backStyle.height);
+  expect(backStyle.minHeight).toBe(Math.max(54, 24 * size.fontScale * size.lines + 26));
+  expect(confirmStyle.minHeight).toBe(backStyle.minHeight);
   expect(confirmStyle.borderRadius).toBe(backStyle.borderRadius);
   expect(backStyle.backgroundColor).toBe('#FFFFFF');
   expect(confirmStyle.backgroundColor).toBe(colors.text);

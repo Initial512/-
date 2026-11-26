@@ -22,8 +22,9 @@ const RulerSvg = memo(function RulerSvg({ labels, visibleCount, groupWidth, wind
 });
 
 /** Height and age use whole steps; weight uses 0.5 kg steps. */
-export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, disabled = false, defaultValue = min === 100 ? 170 : 70, integerOnly = false }: {
-  label: string; unit: string; min: number; max: number; value: string; onChange: (text: string) => void; step?: 1 | 0.5; disabled?: boolean; defaultValue?: number; integerOnly?: boolean;
+export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, disabled = false, defaultValue = min === 100 ? 170 : 70, integerOnly = false, compact = false }: {
+  label: string; unit: string; min: number; max: number; value: string; onChange: (text: string) => void; step?: 1 | 0.5;
+  disabled?: boolean; defaultValue?: number; integerOnly?: boolean; compact?: boolean;
 }) {
   const { colors: theme, numberFontLoaded } = useMoonlight();
   const fadeId = useId().replace(/:/g, '');
@@ -78,7 +79,7 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
   );
   const gesture = () => { if (disabled) return; interacting.current = true; if (!value.trim()) change(current); };
   const webWheel = Platform.OS === 'web' ? { onWheel: gesture } : {};
-  return <View style={ui.card}>
+  return <View style={[ui.card, compact && styles.compactCard]}>
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
       <Text style={{ color: colors.text, fontSize: 17, fontWeight: '700' }}>{label}</Text>
     </View>
@@ -92,7 +93,7 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
             if (rounded !== null && Number.isFinite(rounded)) onChange(String(rounded));
           }
         }} onChangeText={text => { edited.current = true; setMeasurementDraft(text); emitted.current = null; onChange(text); }} placeholder="—" placeholderTextColor={theme.muted}
-        style={{ width: Math.max(44, numberWidth + 8), maxWidth: '80%', padding: 4, textAlign: 'center', color: colors.text, fontSize: 40, lineHeight: 54, fontWeight: '800', fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined, fontVariant: ['tabular-nums'] }} />
+        style={[{ width: Math.max(44, numberWidth + 8), maxWidth: '80%', paddingHorizontal: 4, paddingVertical: 4, textAlign: 'center', color: colors.text, fontSize: 40, lineHeight: 54, fontWeight: '800', fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined, fontVariant: ['tabular-nums'] }, compact && styles.compactInput]} />
       <Text style={{ color: colors.muted, fontSize: 18, fontWeight: '700' }}>{unit}</Text>
     </View>
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={{ position: 'absolute', left: 0, right: 0, height: 62, opacity: 0 }}>
@@ -142,3 +143,8 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
     </View>
   </View>;
 }
+
+const styles = StyleSheet.create({
+  compactCard: { paddingHorizontal: 16, paddingVertical: 10, gap: 4 },
+  compactInput: { paddingVertical: 0 },
+});

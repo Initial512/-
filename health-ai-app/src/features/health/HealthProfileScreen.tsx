@@ -21,7 +21,7 @@ const STEP_INTROS = [
   '用于选择适合的能量估算公式。',
   null,
   null,
-  '按通常一周的情况选择，之后可以随时修改。',
+  null,
   '先选一个方向，确认目标前仍会展示完整估算结果。',
 ] as const;
 const errorMessage = (error: unknown): string => {
@@ -34,7 +34,7 @@ const errorMessage = (error: unknown): string => {
 export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding = false, initialStep }: { planning: HealthPlanning; onExit: () => Promise<void>; onReturnHome?: () => void; onboarding?: boolean; initialStep?: number }) {
   const { colors, reduceMotion } = useMoonlight();
   const { width, fontScale } = useWindowDimensions();
-  const stackedMacros = (width - 88) / fontScale < 220;
+  const stackedMacros = (Math.min(width, 560) - 88) / fontScale < 240;
   const text = { color: colors.ink, fontSize: 16, lineHeight: 24 };
   const muted = { color: colors.muted, fontSize: 14, lineHeight: 22 };
   const [state, setState] = useState<PlanningState | null>(null);
@@ -162,8 +162,9 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
     onBack={() => { setPreview(null); setStep(4); setMode('edit'); }}
     onConfirm={()=>{void perform(async()=>{await planning.confirm(preview.id);await reload();if(confirmedProfileDestination(onboarding) === 'home') await onExit();else {setPreview(null);setMode('overview');}});}}/>:
     <HealthAction label="返回修改资料" disabled={busy} onPress={() => { setPreview(null); setStep(4); setMode('edit'); }} />):mode === 'overview' && onReturnHome ? <HealthAction primary label="返回首页" onPress={onReturnHome} /> : undefined;
-  return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':'height'}><OnboardingScaffold step={mode === 'edit' ? step : undefined} title={mode === 'confirm' ? '确认营养目标' : mode === 'edit' ? PROFILE_STEPS[step]! : '健康档案与目标'}
-    footer={footer} scrollFooter={mode === 'confirm'} progress={state && mode === 'edit' ? <View accessibilityRole="tablist" style={{flexDirection:'row',gap:8,marginTop:-8}}>
+  // Android resizes the app window for the keyboard. iOS needs keyboard padding.
+  return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><OnboardingScaffold step={mode === 'edit' ? step : undefined} title={mode === 'confirm' ? '确认营养目标' : mode === 'edit' ? PROFILE_STEPS[step]! : '健康档案与目标'}
+    footer={footer} scrollFooter={mode === 'confirm'} progress={state && mode === 'edit' ? <View accessibilityRole="tablist" style={{flexDirection:'row',gap:8}}>
         {PROFILE_STEPS.map((title,index)=><OnboardingPressable key={title} accessibilityRole="tab" accessibilityState={{selected:step===index}} accessibilityLabel={`第${index+1}步，${title}`} disabled={busy}
           onPress={()=>{Keyboard.dismiss();setStep(index);setMessage(null);}} style={{flex:1,minHeight:44,justifyContent:'center'}}>
           <View style={{height:5,borderRadius:3,backgroundColor:step===index?qingshi.blue:index<step?'#A8C9F5':'#DFE7F0'}}/>
@@ -188,10 +189,18 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
         {estimate ? <>
           <Text style={text}>{estimate.input.goal ? GOAL_LABELS[estimate.input.goal] : '营养参考'}</Text>
           <Text style={{color:qingshi.muted,fontSize:13,lineHeight:18,fontWeight:'600',letterSpacing:0.4}}>每日目标</Text>
-          <NumberText value={estimate.kcal} style={{fontSize:48,lineHeight:58,color:qingshi.text,letterSpacing:-1.2}}><Text style={{fontSize:14,fontWeight:'600',color:qingshi.muted,letterSpacing:0}}> kcal/天</Text></NumberText>
-          <View style={{flexDirection:stackedMacros?'column':'row',gap:stackedMacros?16:0,borderTopWidth:StyleSheet.hairlineWidth,borderColor:qingshi.border,paddingTop:20}}>{([['蛋白质',estimate.protein],['脂肪',estimate.fat],['碳水',estimate.carbs]] as const).map(([label,value],i)=><View key={label} style={{flex:stackedMacros?undefined:1,alignItems:'center',gap:6,borderLeftWidth:i&&!stackedMacros?1:0,borderColor:qingshi.border}}>
-            <Text style={{color:qingshi.muted,fontSize:12,lineHeight:18}}>{label}</Text><NumberText value={value} decimals={1} style={{fontSize:20,color:qingshi.text}}><Text style={{fontSize:12,color:qingshi.muted}}> g</Text></NumberText>
-          </View>)}</View>
+          <View style={s.kcalRow}>
+            <NumberText value={estimate.kcal} style={s.kcalValue} />
+            <Text style={s.kcalUnit}>kcal/天</Text>
+          </View>
+          <View style={[s.macros, stackedMacros && s.macrosStacked]}>
+            {([['蛋白质', estimate.protein], ['脂肪', estimate.fat], ['碳水', estimate.carbs]] as const).map(([label, value], index) => (
+              <View key={label} style={stackedMacros ? s.macroRow : [s.macroColumn, index > 0 && s.macroDivider]}>
+                <Text style={s.macroLabel}>{label}</Text>
+                <NumberText value={value} decimals={1} style={s.macroValue}><Text style={s.macroUnit}> g</Text></NumberText>
+              </View>
+            ))}
+          </View>
         </> : <Text style={text}>草稿校验失败，请返回重新计算。</Text>}
       </Panel>
     </> : null}
@@ -202,4 +211,15 @@ const s = StyleSheet.create({
   stack: { gap: 14 }, card: { gap: 14, padding: 20, borderRadius: 24 },
   targetCard: { padding: 24, gap: 20 },
   heading: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  kcalRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 4 },
+  kcalValue: { fontSize: 48, lineHeight: 58, color: qingshi.text, letterSpacing: -1.2, maxWidth: '100%' },
+  kcalUnit: { fontSize: 14, fontWeight: '600', color: qingshi.muted },
+  macros: { flexDirection: 'row', paddingTop: 20, borderTopWidth: StyleSheet.hairlineWidth, borderColor: qingshi.border },
+  macrosStacked: { flexDirection: 'column', gap: 8, paddingTop: 12 },
+  macroColumn: { flex: 1, alignItems: 'center', gap: 6 },
+  macroDivider: { borderLeftWidth: 1, borderColor: qingshi.border },
+  macroRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 6 },
+  macroLabel: { color: qingshi.muted, fontSize: 12, lineHeight: 18 },
+  macroValue: { color: qingshi.text, fontSize: 20, maxWidth: '100%' },
+  macroUnit: { color: qingshi.muted, fontSize: 12 },
 });

@@ -46,11 +46,12 @@ function ChoiceList<K extends string>({options,value,onSelect,disabled}: {option
 }
 const list=StyleSheet.create({
   card:{backgroundColor:'#FFFFFF',borderRadius:20,borderWidth:1,borderColor:'rgba(23,36,59,0.06)',boxShadow:shadow,overflow:'hidden'},
-  row:{minHeight:56,paddingHorizontal:18,paddingVertical:14,flexDirection:'row',alignItems:'center',gap:14},
+  row:{minHeight:50,paddingHorizontal:18,paddingVertical:8,flexDirection:'row',alignItems:'center',gap:14},
   divider:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:qingshi.border},
   rowOn:{backgroundColor:qingshi.surfaceRaised},
   text:{flex:1,color:qingshi.text,fontSize:16,lineHeight:24},textOn:{fontWeight:'700'},
-  label:{color:qingshi.muted,fontSize:13,lineHeight:18,fontWeight:'600',marginBottom:-8},
+  group:{gap:6},
+  label:{color:qingshi.muted,fontSize:13,lineHeight:18,fontWeight:'600'},
 });
 function BmiPreview({input}: {input: HealthInput}) {
   const metrics = bodyMetrics(input);
@@ -58,7 +59,7 @@ function BmiPreview({input}: {input: HealthInput}) {
   const { bmi } = metrics;
   const band = classifyBmi(bmi)!;
   const position = bmiPosition(bmi);
-  return <View testID="onboarding-bmi" accessible accessibilityLabel={`BMI ${bmi.toFixed(1)}，${band.label}，中国标准`} style={[ui.card,{padding:16,gap:10}]}>
+  return <View testID="onboarding-bmi" accessible accessibilityLabel={`BMI ${bmi.toFixed(1)}，${band.label}，中国标准`} style={[ui.card,{paddingHorizontal:16,paddingVertical:10,gap:4}]}>
     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',columnGap:12}}>
       <Text style={{color:qingshi.text,fontSize:16,fontWeight:'700'}}>BMI · 中国标准</Text>
       <View style={{flexDirection:'row',alignItems:'baseline',gap:10}}>
@@ -74,7 +75,7 @@ export function ProfileWizardStep({step,input,setInput,numbers,setNumbers,detail
   details:ProfileDetails;setDetails:(v:ProfileDetails)=>void;disabled?:boolean;
 }) {
   const {width,fontScale}=useWindowDimensions();
-  return <View style={{gap:20}}>
+  return <View style={{gap:step===2||step===3?12:20}}>
     {step===0?<>
       <View style={{flexDirection:fontScale>1.3||width<360?'column':'row',gap:16}}>
         <PersonCard disabled={disabled} female={false} selected={input.sex==='male'} onPress={()=>setInput({...input,sex:'male'})}/>
@@ -85,15 +86,19 @@ export function ProfileWizardStep({step,input,setInput,numbers,setNumbers,detail
       <BodyRuler label="年龄" unit="岁" step={1} min={1} max={120} defaultValue={30} integerOnly value={numbers.age} onChange={value=>setNumbers({...numbers,age:value})} disabled={disabled}/>
     :null}
     {step===2?<>
-      <BodyRuler label="身高" unit="cm" step={1} min={100} max={250} value={numbers.heightCm} onChange={value=>setNumbers({...numbers,heightCm:value})} disabled={disabled}/>
-      <BodyRuler label="体重" unit="kg" min={25} max={350} value={numbers.weightKg} onChange={value=>setNumbers({...numbers,weightKg:value})} disabled={disabled}/>
+      <BodyRuler label="身高" unit="cm" step={1} min={100} max={250} value={numbers.heightCm} onChange={value=>setNumbers({...numbers,heightCm:value})} disabled={disabled} compact/>
+      <BodyRuler label="体重" unit="kg" min={25} max={350} value={numbers.weightKg} onChange={value=>setNumbers({...numbers,weightKg:value})} disabled={disabled} compact/>
       <BmiPreview input={effectiveProfile(input, numbers)}/>
     </>:null}
     {step===3?<>
-      <Text style={list.label}>每周运动次数</Text>
-      <ChoiceList disabled={disabled} options={Object.entries(EXERCISE_LABELS) as [keyof typeof EXERCISE_LABELS,string][]} value={details.exerciseFrequency} onSelect={value=>setDetails({...details,exerciseFrequency:value})}/>
-      <Text style={[list.label,{marginTop:8}]}>一天里的整体活动</Text>
-      <ChoiceList disabled={disabled} options={Object.entries(DAILY_ACTIVITY_LABELS) as [keyof typeof DAILY_ACTIVITY_LABELS,string][]} value={input.activity} onSelect={value=>setInput({...input,activity:value})}/>
+      <View style={list.group}>
+        <Text style={list.label}>每周运动次数</Text>
+        <ChoiceList disabled={disabled} options={Object.entries(EXERCISE_LABELS) as [keyof typeof EXERCISE_LABELS,string][]} value={details.exerciseFrequency} onSelect={value=>setDetails({...details,exerciseFrequency:value})}/>
+      </View>
+      <View style={list.group}>
+        <Text style={list.label}>一天里的整体活动</Text>
+        <ChoiceList disabled={disabled} options={Object.entries(DAILY_ACTIVITY_LABELS) as [keyof typeof DAILY_ACTIVITY_LABELS,string][]} value={input.activity} onSelect={value=>setInput({...input,activity:value})}/>
+      </View>
     </>:null}
     {step===4?
       <ChoiceList disabled={disabled} options={Object.entries(GOAL_LABELS) as [keyof typeof GOAL_LABELS,string][]} value={input.goal} onSelect={value=>setInput({...input,goal:value})}/>

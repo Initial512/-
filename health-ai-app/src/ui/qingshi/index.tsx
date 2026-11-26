@@ -23,11 +23,10 @@ export const mistBlueTheme = {
   disabled: '#A9BCD0',
   text: '#24364B',
   secondary: '#697C90',
-  placeholder: '#8795A5',
+  placeholder: '#65758A',
   input: colors.surface,
   border: '#D5E0EA',
   focus: '#7298BF',
-  error: '#C25454',
 } as const;
 // Includes the 52 dp targets, vertical padding and border; safe-area inset is added by callers.
 export const tabBarHeight = 60;

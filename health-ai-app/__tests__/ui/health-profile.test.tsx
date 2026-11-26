@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { HealthProfileScreen } from '../../src/features/health/HealthProfileScreen.tsx';
 import { createHealthPlanning } from '../../src/application/healthPlanning.ts';
@@ -17,8 +18,8 @@ afterEach(() => {
   env = null;
 });
 
-function Providers({ children }: React.PropsWithChildren) {
-  return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+function Providers({ children, bottomInset = 0 }: React.PropsWithChildren<{ bottomInset?: number }>) {
+  return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: bottomInset } }}>
     <MoonlightProvider><BackProvider registry={createBackRegistry()}>{children}</BackProvider></MoonlightProvider>
   </SafeAreaProvider>;
 }
@@ -34,6 +35,31 @@ describe('Health profile five-step flow', () => {
     expect(screen.getByRole('header', { name: '先来认识你' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '稍后完善，先去记录' }));
     await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+  });
+
+  test('footer reserves the navigation inset and changing steps replaces the scrolled viewport', async () => {
+    env = await makeEnv();
+    await render(<Providers bottomInset={32}><HealthProfileScreen planning={createHealthPlanning(env.deps)} onExit={jest.fn(async () => {})} onboarding /></Providers>);
+    await fireEvent.press(await screen.findByRole('tab', { name: '第4步，你平时运动多吗？' }));
+
+    const activityScroll = screen.getByTestId('onboarding-scroll-content');
+    const footer = screen.getByTestId('onboarding-fixed-footer');
+    expect(within(activityScroll).queryByRole('button', { name: '继续' })).toBeNull();
+    expect(within(activityScroll).getByRole('radio', { name: '高强度体力活动' })).toBeTruthy();
+    expect(StyleSheet.flatten(footer.props.style).paddingBottom).toBe(32);
+    expect(StyleSheet.flatten(within(footer).getByRole('button', { name: '继续' }).props.style).minHeight).toBe(54);
+    expect(screen.queryByText('按通常一周的情况选择，之后可以随时修改。')).toBeNull();
+
+    await fireEvent.scroll(activityScroll, { nativeEvent: { contentOffset: { x: 0, y: 150 } } });
+    await fireEvent.press(screen.getByRole('tab', { name: '第5步，你的健康目标' }));
+    const targetScroll = screen.getByTestId('onboarding-scroll-content');
+    expect(targetScroll).not.toBe(activityScroll);
+    expect(within(targetScroll).getByRole('header', { name: '你的健康目标' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+    const backScroll = screen.getByTestId('onboarding-scroll-content');
+    expect(backScroll).not.toBe(activityScroll);
+    expect(backScroll).not.toBe(targetScroll);
+    expect(within(backScroll).getByRole('header', { name: '你平时运动多吗？' })).toBeTruthy();
   });
 
   test('five steps save a new adult profile and show BMI only while measurements are valid', async () => {

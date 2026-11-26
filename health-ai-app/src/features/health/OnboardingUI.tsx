@@ -35,6 +35,8 @@ export function OnboardingScaffold({ title, onBack, backLabel, footer, children,
 }) {
   const inset = useSafeAreaInsets();
   const { numberFontLoaded } = useMoonlight();
+  const bottomPadding = Math.max(inset.bottom, 12);
+  const footerInScroll = scrollFooter && !!footer;
   return <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: inset.top }}>
     <BackgroundWash />
     <View style={ui.top}>
@@ -43,24 +45,30 @@ export function OnboardingScaffold({ title, onBack, backLabel, footer, children,
       </OnboardingPressable> : <View style={{ width: 44 }} />}
       {step !== undefined ? <Text accessibilityLabel={`第 ${step + 1} 步，共 5 步`} style={{ color: colors.muted, fontSize: 14, fontVariant: ['tabular-nums'], fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined }}><Text style={{ color: colors.text }}>{step + 1}</Text> / 5</Text> : null}
     </View>
-    <ScrollView key={step} testID={scrollFooter ? 'onboarding-scroll-content' : undefined} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-      contentContainerStyle={[ui.content, scrollFooter && { flexGrow: 1 }]}>
-      {progress}
-      <Text accessibilityRole="header" style={ui.title}>{title}</Text>
+    <ScrollView key={step ?? title} testID="onboarding-scroll-content" style={ui.scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+      contentContainerStyle={[ui.content, footerInScroll ? ui.contentWithFooter : !footer && { paddingBottom: bottomPadding }]}>
+      <View>
+        {progress}
+        <Text accessibilityRole="header" style={ui.title}>{title}</Text>
+      </View>
       {children}
-      {scrollFooter && footer ? <View testID="onboarding-scroll-footer" style={{ paddingBottom: Math.max(inset.bottom, 16) }}>{footer}</View> : null}
+      {footerInScroll ? <View testID="onboarding-scroll-footer" style={{ paddingBottom: bottomPadding }}>{footer}</View> : null}
     </ScrollView>
-    {!scrollFooter && footer ? <View style={[ui.footer, { paddingBottom: Math.max(inset.bottom, 16) }]}><View style={ui.footerInner}>{footer}</View></View> : null}
+    {!footerInScroll && footer ? <View testID="onboarding-fixed-footer" style={[ui.footer, { paddingBottom: bottomPadding }]}><View style={ui.footerInner}>{footer}</View></View> : null}
   </View>;
 }
+export const ACTION_MIN_HEIGHT = 54;
+export const ACTION_INSET = 13; // 12dp padding and 1dp border on each side.
 export const ui = StyleSheet.create({
   card: { backgroundColor: '#FFFFFF', padding: 22, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(23,36,59,0.06)', boxShadow: shadow, gap: 16 },
-  button: { minHeight: 56, borderWidth: 1, borderRadius: 28, paddingVertical: 16, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
-  top: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 64 },
+  button: { minHeight: ACTION_MIN_HEIGHT, borderWidth: 1, borderRadius: 28, paddingVertical: ACTION_INSET - 1, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
+  top: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, minHeight: 48 },
   // 返回钮与全站圆形图标钮同一种：白底 + 控件描边。
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderRadius: 22, borderWidth: 1, borderColor: colors.border },
-  content: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, gap: 22, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  title: { fontSize: 30, lineHeight: 42, fontWeight: '700', color: colors.text, letterSpacing: -0.4 },
-  footer: { paddingTop: 12, paddingHorizontal: 20, backgroundColor: '#F6F9FC' },
+  scroll: { flex: 1, minHeight: 0 },
+  content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 10, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  contentWithFooter: { flexGrow: 1, paddingBottom: 0 },
+  title: { fontSize: 30, lineHeight: 38, fontWeight: '700', color: colors.text, letterSpacing: -0.4 },
+  footer: { flexShrink: 0, paddingTop: 6, paddingHorizontal: 20, backgroundColor: colors.background },
   footerInner: { width: '100%', maxWidth: 512, alignSelf: 'center' },
 });
