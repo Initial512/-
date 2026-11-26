@@ -88,6 +88,7 @@ export class CloudSyncController {
   private readonly cleanup?: CloudSyncCleanup;
   private readonly debounceMs: number;
   private active = true;
+  private automaticStarted: boolean;
   private flight: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private queuedDelay: number | null = null;
@@ -99,16 +100,18 @@ export class CloudSyncController {
   constructor(options: {
     db: SqlDatabase; authorized: Authorized; ownerCurrent: () => boolean; ownerUserId: string; datasetId: string;
     newId: () => string; now?: () => number; online?: () => Promise<boolean>; cleanup?: CloudSyncCleanup; afterSync?: () => void; debounceMs?: number;
+    deferAutomaticStart?: boolean;
   }) {
     this.db = options.db; this.authorized = options.authorized; this.ownerCurrent = options.ownerCurrent;
     this.ownerUserId = options.ownerUserId; this.datasetId = options.datasetId; this.newId = options.newId;
     this.now = options.now ?? Date.now; this.online = options.online; this.cleanup = options.cleanup;
     this.debounceMs = options.debounceMs ?? 750;
     this.afterSync = options.afterSync;
+    this.automaticStarted = !options.deferAutomaticStart;
   }
 
-  start(): void { if (this.active) this.schedule(0); }
-  notifyLocalChange(): void { if (this.active) this.schedule(this.debounceMs); }
+  start(): void { if (this.active) { this.automaticStarted = true; this.schedule(0); } }
+  notifyLocalChange(): void { if (this.active && this.automaticStarted) this.schedule(this.debounceMs); }
 
   subscribeToRemoteChanges(listener: () => void): () => void {
     this.remoteListeners.add(listener);

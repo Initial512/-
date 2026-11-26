@@ -89,10 +89,13 @@ beforeEach(async () => {
 });
 afterEach(() => { jest.restoreAllMocks(); env.cleanup(); });
 
-async function mountApp() {
+async function mountApp(waitForBackground = true) {
   const view = await render(<App />);
   await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
   await waitFor(() => expect(jest.mocked(loadLocalSnapshot)).toHaveBeenCalled());
+  if (waitForBackground) {
+    await waitFor(() => expect(jest.mocked(runPendingJobs)).toHaveBeenCalledWith(env.deps, expect.objectContaining({ trigger: 'app_start' })));
+  }
   return view;
 }
 
@@ -676,9 +679,11 @@ test('switching meal details discards a late read error', async () => {
 });
 
 
-test('cold boot to home reads the snapshot exactly once', async () => {
+test('cold boot displays a complete snapshot before starting the background queue', async () => {
   jest.mocked(runPendingJobs).mockImplementationOnce(() => new Promise(() => undefined));
-  await mountApp();
+  await mountApp(false);
   await waitFor(() => expect(home().state.kind).toBe('ready'));
   expect(loadLocalSnapshot).toHaveBeenCalledTimes(1);
+  expect(runPendingJobs).not.toHaveBeenCalled();
+  await waitFor(() => expect(runPendingJobs).toHaveBeenCalledWith(env.deps, expect.objectContaining({ trigger: 'app_start' })));
 });

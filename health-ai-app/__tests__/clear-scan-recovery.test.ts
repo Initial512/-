@@ -5,6 +5,8 @@ import { clearAllData, resumeDataClear } from '../src/application/clearData.ts';
 import { isMaintenanceActive, setCleanupPending } from '../src/infrastructure/maintenanceLock.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { initializeSyncState } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
+import { GENERATION_CLEANUP_PENDING } from '../src/infrastructure/persistence/businessDataCleanup.ts';
 
 const phase = '{"phase":"scan_pending_v1"}';
 async function setup() {
@@ -14,6 +16,21 @@ async function setup() {
 }
 async function progress(e: Awaited<ReturnType<typeof makeEnv>>) {
   return e.deps.db.getFirstAsync<{ paths_json: string; completed: number }>('SELECT paths_json,completed FROM data_clear_progress WHERE id=1');
+}
+for (const [reset, expected] of [[1, 2], [GENERATION_CLEANUP_PENDING, 0]] as const) {
+  test(`cold start finishes local reset ${reset} before background sync`, async () => {
+    const e = await setup();
+    try {
+      await initializeSyncState(e.deps.db, { ownerUserId: 'owner', datasetId: 'dataset', deviceId: 'device' }, e.clock.t);
+      await e.deps.db.runAsync('UPDATE sync_state SET generation=7,reset_pending=?,reset_operation_id=?', [reset, 'pending-operation']);
+      assert.equal(await progress(e), null);
+      assert.equal(await resumeDataClear(e.deps), true);
+      assert.deepEqual(await e.deps.db.getAllAsync('SELECT id FROM meals'), []);
+      assert.deepEqual(await e.deps.files.listAllPhotos(), []);
+      assert.deepEqual({ ...await e.deps.db.getFirstAsync<Record<string, unknown>>('SELECT generation,reset_pending,reset_operation_id FROM sync_state') },
+        { generation: reset === 1 ? 7 : 0, reset_pending: expected, reset_operation_id: reset === 1 ? 'pending-operation' : null });
+    } finally { setCleanupPending(false); e.cleanup(); }
+  });
 }
 for (const fault of ['EACCES', 'EIO']) test(`clear scan ${fault} cannot commit empty success; restart rescans then clears`, async () => {
   const e = await setup();

@@ -88,6 +88,7 @@ function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDataba
   const sync = hostedUrl ? new CloudSyncController({
     db, ownerUserId: dataset.owner_user_id, datasetId: dataset.dataset_id, newId: () => Crypto.randomUUID(),
     ownerCurrent,
+    deferAutomaticStart: true,
     afterSync: () => photoCloud?.start(),
     authorized: (path, body, method) => accountSession.authorized(path, body, method),
     cleanup: (mode: ClearSyncMode) => clearAllData({ db, files, now: Date.now }, { syncMode: mode }),

@@ -17,9 +17,13 @@ export interface StartupState {
   hasKey: boolean;
 }
 
-export async function prepareStartupState(deps: AppDeps): Promise<StartupState> {
+export async function reconcileStartupAppends(deps: AppDeps): Promise<void> {
   // 旧版本留下的「待确认新增食物」也直接并入这一餐，不再让用户勾选。
   await acceptAllPendingAppends(deps.db, deps.now()).catch(() => logger.warn('append.auto_accept_startup_failed', {}));
+}
+
+export async function prepareStartupState(deps: AppDeps): Promise<StartupState> {
+  await reconcileStartupAppends(deps);
   const [planState, count, key] = await Promise.all([
     loadPlanningState(deps.db, deps.now()).catch(() => null),
     countMeals(deps.db),

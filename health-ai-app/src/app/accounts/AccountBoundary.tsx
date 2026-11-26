@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
+import * as Network from 'expo-network';
 import { AccountContext, type AccountEntryMode } from '../../application/accounts/context.tsx';
 import type { Dataset } from '../../application/accounts/datasets.ts';
 import type { AccountState } from '../../application/accounts/session.ts';
@@ -62,7 +63,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
       try {
         await quiesce();
         if (!alive) return;
-        await auth.restore();
+        await auth.restore({ localFirst: true });
         if (!alive) return;
         await withMaintenance(async () => {
           if (!alive) return;
@@ -76,6 +77,28 @@ export function AccountBoundary({ children, managed, registerBack }: {
     return () => { alive = false; };
     // Resource selection runs only at boot/retry; React state is remounted on switch.
   }, [attempt, openForCurrentIdentity, quiesce]);
+  useEffect(() => {
+    if (!accountApiUrl()) return;
+    const subscription = Network.addNetworkStateListener(info => {
+      if (info.isConnected && info.isInternetReachable !== false) void auth.resumeRestoredSession();
+    });
+    return () => subscription.remove();
+  }, []);
+  const datasetOwnerCurrent = !!dataset && state.user?.id === dataset.owner_user_id && state.phase !== 'reauth';
+  useEffect(() => {
+    if (!dataset || busy || datasetOwnerCurrent) return;
+    // The render guard hides the local dataset immediately; drain its lease before the login screen.
+    let active = true;
+    const closing = withMaintenance(closeAccountDataset);
+    abortAllJobs();
+    void closing.catch(() => undefined).then(() => {
+      if (!active) return;
+      setDataset(null);
+      setAuthMode(null);
+      setScreen('auth');
+    });
+    return () => { active = false; };
+  }, [busy, dataset, datasetOwnerCurrent]);
   const transition = async (work: () => Promise<unknown>, verifyBeforeClosing = false, finish?: () => Promise<void>) => {
     if (serial.current) throw new Error('账号操作正在进行，请稍后再试');
     serial.current = true; setError('');
@@ -169,7 +192,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
     state={state} externalMessage={error} registerBack={registerFormBack}
     actions={actions} synthetic={!accountApiUrl()} onBack={onBack} />;
   return <AccountContext.Provider value={entry}><View style={{ flex: 1, backgroundColor: colors.background }}>
-    {!busy && dataset ? <View collapsable={false} style={{ flex: 1, display: screen === 'app' ? 'flex' : 'none' }} pointerEvents={screen === 'app' ? 'auto' : 'none'} accessibilityElementsHidden={screen !== 'app'} importantForAccessibility={screen === 'app' ? 'auto' : 'no-hide-descendants'}><MountedApp key={dataset.dataset_id} mount={mount} unmount={unmount}>{children}</MountedApp></View> : null}
+    {!busy && dataset && datasetOwnerCurrent ? <View collapsable={false} style={{ flex: 1, display: screen === 'app' ? 'flex' : 'none' }} pointerEvents={screen === 'app' ? 'auto' : 'none'} accessibilityElementsHidden={screen !== 'app'} importantForAccessibility={screen === 'app' ? 'auto' : 'no-hide-descendants'}><MountedApp key={dataset.dataset_id} mount={mount} unmount={unmount}>{children}</MountedApp></View> : null}
     {busy && screen === 'app' ? <StartupFallback initError={null} onRetry={() => undefined} /> : null}
     {screen === 'auth' ? authMode ? accountScreen(authMode, closeAuthForm) : <WelcomeScreen auth={{
       onStart: () => setAuthMode(state.phase === 'reauth' ? 'login' : 'register'),

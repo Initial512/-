@@ -68,7 +68,8 @@ function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) 
   const { data, home, refresh, refreshJobStatus, recoverHomeSnapshot, lifetime } = session;
   const { homeRecordDates, dateFloorSources, keyState } = data;
   const { select: selectSnapshotDate } = home;
-  const { deps, ready, initError, retryInit } = useAppBoot({ dispatch, refresh, accountScoped: !!accountNavigation });
+  const { deps, ready, initError, retryInit, startupReady } = useAppBoot({ dispatch, refresh, accountScoped: !!accountNavigation,
+    screenSettled: route.name !== 'home' || data.dashboard.kind !== 'loading' });
   const [syncPhase, setSyncPhase] = useState<CloudSyncStatus['phase'] | null>(null);
   const [syncConsentDismissed, setSyncConsentDismissed] = useState(false);
   const [syncConsentBusy, setSyncConsentBusy] = useState(false);
@@ -115,10 +116,22 @@ function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) 
     return () => registerBack(null);
   }, [registry, dispatch, navRef, registerBack]);
 
-  const { online } = useAppLifecycle({ deps, navRef, refresh, refreshJobStatus, recoverHomeSnapshot, refreshRecordsAll, runQueue, running,
+  const { online } = useAppLifecycle({ deps, startupReady, navRef, refresh, refreshJobStatus, recoverHomeSnapshot, refreshRecordsAll, runQueue, running,
     bumpDetailEpoch, setRecordNotificationsActive });
 
-  useEffect(() => { if (deps && route.name === 'home') void refresh(deps); }, [deps, refresh, route.name]);
+  const previousRoute = useRef(route.name);
+  useEffect(() => {
+    if (deps && route.name === 'home' && previousRoute.current !== 'home') void refresh(deps);
+    previousRoute.current = route.name;
+  }, [deps, refresh, route.name]);
+  const accountPhase = accountNavigation?.phase;
+  const previousAccountPhase = useRef(accountPhase);
+  useEffect(() => {
+    if (deps?.visionGateway && previousAccountPhase.current === 'offline' && accountPhase === 'ready') {
+      void refresh(deps, false, true);
+    }
+    previousAccountPhase.current = accountPhase;
+  }, [accountPhase, deps, refresh]);
   useEffect(() => {
     if (!deps || !ready || route.name !== 'home' || !accountNavigation?.profileSetupRequired) return;
     accountNavigation.markProfileSetupHandled?.();

@@ -32,7 +32,6 @@ import { MealRoute } from './MealRoute.tsx';
 
 const HomeScreen = memo(MoonlightHome);
 const RecordsPage = memo(RecordsScreen);
-const RecipePage = memo(RecipeStack);
 
 interface AppRouterProps {
   deps: AppDeps;
@@ -138,7 +137,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         : <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     // 列表和详情是同一个组件：进出详情时列表不卸载，菜品图才能在两者之间飞。
     case 'recipes':
-    case 'recipe': screen = <RecipePage session={recipes} catalog={deps.recipeCatalog} online={online}
+    case 'recipe': screen = <RecipeStack session={recipes} catalog={deps.recipeCatalog} online={online}
       hasKey={managed ? !!account?.user && keyState.hasKey === true : keyState.hasKey !== false} recipeId={route.name === 'recipe' ? route.recipeId : null}
       onOpenRecipe={openRecipe} onBack={pop} onOpenKey={openRecipeAccess} />; break;
     case 'home':

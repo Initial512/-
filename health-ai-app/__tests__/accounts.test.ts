@@ -89,6 +89,62 @@ test('cold start with a known disconnected network retains refresh until a conne
   assert.equal(online.state.user?.id, user.id);
   assert.equal(refreshes, 1);
 });
+test('cold start restores the local owner while a slow profile check still fences remote work', async () => {
+  const f = fixture();
+  const user = await f.register('local-first@example.com');
+  const verification = Promise.withResolvers<void>();
+  const checking = Promise.withResolvers<void>();
+  const sent: string[] = [];
+  const session = new AccountSession({ async request(...args) {
+    sent.push(args[0]);
+    if (args[0] === '/v1/me') {
+      checking.resolve();
+      await verification.promise;
+    }
+    if (args[0] === '/v1/sync/pull') return { verified: true };
+    return f.api.request(...args);
+  } }, f.storage);
+  let localRestored = false;
+  const local = session.restore({ localFirst: true }).then(() => { localRestored = true; });
+  let remote: Promise<unknown> | undefined;
+  try {
+    await checking.promise;
+    assert.equal(localRestored, true);
+    assert.deepEqual(session.state, { user, phase: 'offline' });
+    remote = session.authorized('/v1/sync/pull');
+    await Promise.resolve();
+    assert.deepEqual(sent, ['/v1/auth/refresh', '/v1/me']);
+  } finally {
+    verification.resolve();
+    await local;
+    await remote;
+  }
+  assert.deepEqual(await remote, { verified: true });
+  assert.deepEqual(session.state, { user, phase: 'ready' });
+});
+test('offline cold start revalidates on reconnect and rejects a mismatched identity before remote work', async () => {
+  const f = fixture();
+  const user = await f.register('reconnect@example.com');
+  let disconnected = true;
+  const sent: string[] = [];
+  const session = new AccountSession({ async request(...args) {
+    sent.push(args[0]);
+    if (args[0] === '/v1/me') return { ...user, id: 'other-owner' };
+    return f.api.request(...args);
+  } }, f.storage, Date.now, async () => disconnected);
+  await session.restore();
+  assert.deepEqual(session.state, { user, phase: 'offline' });
+  assert.deepEqual(sent, []);
+
+  disconnected = false;
+  const verification = session.resumeRestoredSession();
+  assert.equal(session.resumeRestoredSession(), verification);
+  await assert.rejects(session.authorized('/v1/sync/pull'), (error: unknown) => error instanceof AccountError && error.status === 401);
+  assert.deepEqual(sent, ['/v1/auth/refresh', '/v1/me']);
+  assert.deepEqual(session.state, { user, phase: 'reauth' });
+  const saved = JSON.parse((await f.storage.getItemAsync(AUTH_STORAGE_KEY))!);
+  assert.equal(saved.refresh, undefined);
+});
 test('crash marker allows only local access with no refresh replay', async () => {
   const f = fixture(); const user = await f.register('a@example.com');
   await f.storage.setItemAsync(AUTH_STORAGE_KEY, JSON.stringify({ user, phase: 'rotating' }));

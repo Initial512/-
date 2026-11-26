@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ComponentRef } from 'react';
+import { memo, useCallback, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { RecipeDetailScreen, type DishOrigin } from './RecipeDetailScreen.tsx';
 import { RecipesScreen } from './RecipesScreen.tsx';
@@ -10,7 +10,7 @@ import type { RemoteRecipeCatalog } from '../../application/deps.ts';
  * 飞行期间下面始终是真实的列表。详情打开后这一层占满整屏（底栏留在原位、被详情盖住），列表按打开前的高度冻住，
  * 不跟着变高；冻住的列表下方是透明的，露出底栏。
  */
-export function RecipeStack({ session, hasKey, recipeId, catalog, online, onOpenRecipe, onBack, onOpenKey }: {
+export const RecipeStack = memo(function RecipeStack({ session, hasKey, recipeId, catalog, online, onOpenRecipe, onBack, onOpenKey }: {
   session: RecipeSession; hasKey: boolean; recipeId: string | null; onOpenRecipe: (id: string) => void; onBack: () => void; onOpenKey: () => void;
   catalog?: RemoteRecipeCatalog; online?: boolean | null;
 }) {
@@ -35,7 +35,7 @@ export function RecipeStack({ session, hasKey, recipeId, catalog, online, onOpen
         onDishTaken={taken => setTakenId(taken ? recipeId : null)} onBack={onBack} />
     </View> : null}
   </View>;
-}
+});
 
 const s = StyleSheet.create({
   root: { flex: 1 },

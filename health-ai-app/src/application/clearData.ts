@@ -156,8 +156,26 @@ export async function clearAllData(deps: ClearDeps, options: { syncMode?: ClearS
 export async function resumeDataClear(deps: ClearDeps): Promise<boolean> {
   return withMaintenance(async () => {
     let progress: Progress | null;
-    try { progress = await deps.db.getFirstAsync<Progress>('SELECT * FROM data_clear_progress WHERE id=1'); }
+    let reset: { reset_pending: number } | null = null;
+    try {
+      progress = await deps.db.getFirstAsync<Progress>('SELECT * FROM data_clear_progress WHERE id=1');
+      if (!progress || progress.completed) {
+        reset = await deps.db.getFirstAsync(`SELECT reset_pending FROM sync_state WHERE id=1
+          AND (reset_pending=? OR (reset_pending=1 AND reset_operation_id<>''))`, [GENERATION_CLEANUP_PENDING]);
+      }
+    }
     catch (error) { setCleanupPending(true); throw error; }
+    if (reset) {
+      // Sync persists its reset fence before entering the file/DB clear protocol.
+      // Resume that local work before exposing the dataset, even with sync deferred or offline.
+      const mode = reset.reset_pending === GENERATION_CLEANUP_PENDING ? 'generation_changed' : 'cloud_reset';
+      clearPreparedImageCache();
+      setCleanupPending(true);
+      abortAllJobs();
+      await deps.db.runAsync('INSERT OR REPLACE INTO data_clear_progress(id,paths_json,completed) VALUES(1,?,0)', [scanMarkers[mode]]);
+      await scanAndClear(deps, undefined, mode);
+      return true;
+    }
     // A confirmed absent intent resolves an earlier uncertain, uncommitted write.
     if (!progress) { setCleanupPending(false); return false; }
     if (!progress.completed && !parsePaths(progress.paths_json)) {

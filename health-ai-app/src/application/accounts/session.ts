@@ -18,6 +18,7 @@ export class AccountSession {
   private expires = 0;
   private generation = 0;
   private flight: Promise<string> | null = null;
+  private restoreCheck: { generation: number; work: Promise<void> } | null = null;
   private authenticationAttempt = 0;
   private readonly listeners = new Set<(state: AccountState) => void>();
   private readonly lateRevocations = new Map<number, string>();
@@ -54,8 +55,12 @@ export class AccountSession {
     return work;
   }
   private check(g: number) { if (g !== this.generation) throw new AccountError(401, 'superseded'); }
-  async restore() {
+  async restore({ localFirst = false } = {}) {
     const g = this.generation;
+    if (this.restoreCheck?.generation === g) {
+      if (!localFirst) await this.restoreCheck.work;
+      return;
+    }
     const raw = await this.storage.getItemAsync(AUTH_STORAGE_KEY);
     this.check(g);
     this.saved = null;
@@ -69,10 +74,25 @@ export class AccountSession {
       this.saved = s;
       this.publish({ user: s.user, phase: s.phase === 'reauth' ? 'reauth' : 'offline' });
     } catch { await this.persist(() => null, g); return; }
-    if (this.saved?.phase === 'ready' && this.saved.refresh) {
-      try { await this.refresh(); await this.me(); }
-      catch { /* Preserve this account's local dataset, never replay an uncertain refresh. */ }
-    }
+    const work = this.resumeRestoredSession();
+    if (!localFirst) await work;
+  }
+  resumeRestoredSession(): Promise<void> {
+    const g = this.generation;
+    if (this.restoreCheck?.generation === g) return this.restoreCheck.work;
+    if (this.state.phase !== 'offline' || this.saved?.phase !== 'ready' || !this.saved.refresh) return Promise.resolve();
+    const work = Promise.resolve().then(async () => {
+      this.check(g);
+      await this.refresh();
+      this.check(g);
+      await this.readProfile();
+    }).catch(() => {
+      // Keep this account's local dataset on connection failure. refresh() owns the replay fence.
+    }).finally(() => {
+      if (this.restoreCheck?.work === work) this.restoreCheck = null;
+    });
+    this.restoreCheck = { generation: g, work };
+    return work;
   }
   async login(email: string, password: string, agreed = false) {
     return this.authenticate('/v1/auth/login', email, password, agreed);
@@ -120,13 +140,13 @@ export class AccountSession {
     catch { return false; }
   }
 
-  private async accept(pair: TokenPair, user: (current: Saved | null) => AccountUser, g: number) {
+  private async accept(pair: TokenPair, user: (current: Saved | null) => AccountUser, g: number, phase: 'ready' | 'offline' = 'ready') {
     registerSecretForRedaction(pair.access_token);
     registerSecretForRedaction(pair.refresh_token);
     const saved = await this.persist(current => ({ user: user(current), phase: 'ready', refresh: pair.refresh_token }), g);
     this.check(g);
     this.access = pair.access_token; this.expires = this.now() + pair.expires_in * 1000;
-    this.publish({ user: saved!.user, phase: 'ready' });
+    this.publish({ user: saved!.user, phase });
   }
   refresh(): Promise<string> {
     if (this.flight) return this.flight;
@@ -152,7 +172,7 @@ export class AccountSession {
       try {
         pair = tokenPair(await this.api.request('/v1/auth/refresh', { refresh_token: previous.refresh }));
         this.check(g);
-        await this.accept(pair, current => current?.user ?? previous.user, g);
+        await this.accept(pair, current => current?.user ?? previous.user, g, this.restoreCheck?.generation === g ? 'offline' : 'ready');
         return pair.access_token;
       } catch (error) {
         if (g === this.generation) {
@@ -171,7 +191,15 @@ export class AccountSession {
     void work.finally(() => { if (this.flight === work) this.flight = null; this.lateRevocations.delete(g); }).catch(() => undefined);
     return work;
   }
-  async authorized(path: string, body?: unknown, method?: string) {
+  authorized(path: string, body?: unknown, method?: string) {
+    const pending = this.restoreCheck;
+    if (!pending || pending.generation !== this.generation) return this.requestAuthorized(path, body, method);
+    return pending.work.then(() => {
+      this.check(pending.generation);
+      return this.requestAuthorized(path, body, method);
+    });
+  }
+  private async requestAuthorized(path: string, body?: unknown, method?: string) {
     const g = this.generation;
     if (path.startsWith('/v1/ai/') && !hasCurrentAgreements(this.state.user?.agreements)) {
       throw new AccountError(403, 'agreements_required');
@@ -220,9 +248,17 @@ export class AccountSession {
     }
   }
   async me() {
+    const pending = this.restoreCheck;
+    if (pending?.generation === this.generation) {
+      await pending.work;
+      this.check(pending.generation);
+    }
+    return this.readProfile();
+  }
+  private async readProfile() {
     const g = this.generation;
     try {
-      const user = accountUser(await this.authorized('/v1/me'));
+      const user = accountUser(await this.requestAuthorized('/v1/me'));
       this.check(g);
       if (user.id !== this.state.user?.id || user.status !== 'active') {
         await this.requireLogin(g);
