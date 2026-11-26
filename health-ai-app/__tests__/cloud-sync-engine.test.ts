@@ -113,11 +113,13 @@ test('响应丢失后同一 operation 重试，重复 ack 幂等；base_revision
   } finally { await f.close(); }
 });
 
-for (const loseAck of [false, true]) test(`逐条离线删除传播到第二台设备${loseAck ? '（创建确认丢失）' : ''}，旧编辑不能恢复餐食`, async () => {
+for (const mode of ['confirmed', 'lost', 'legacy'] as const) test(`逐条离线删除传播到第二台设备（${mode}），旧编辑不能恢复餐食`, async () => {
   const mealId = 'meal-to-delete';
   const now = { value: 1_000 };
   const online = { value: true };
   const updates: (SyncRecord & { cursor: number })[] = [];
+  let conflictedDeleteId: string | undefined;
+  let replayedConflict = false;
   const responder: Responder = call => {
     if (call.path === '/v1/sync/consent') return {};
     if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
@@ -128,12 +130,25 @@ for (const loseAck of [false, true]) test(`逐条离线删除传播到第二台�
     assert.equal(operations.length, 1);
     const operation = operations[0]!;
     const prior = updates.at(-1);
-    if (operation.deleted) assert.equal(operation.base_revision, loseAck ? 0 : 1);
+    if (operation.deleted && mode === 'legacy' && operation.base_revision === 0) {
+      if (!conflictedDeleteId) {
+        conflictedDeleteId = operation.operation_id;
+        throw new AccountError(0, 'lost_conflict_response');
+      }
+      assert.equal(operation.operation_id, conflictedDeleteId);
+      replayedConflict = true;
+      return { generation: 1, results: [{ operation_id: operation.operation_id, status: 'duplicate',
+        entity_type: 'meal', entity_id: mealId, revision: 1, record: prior }] };
+    }
+    if (operation.deleted) {
+      assert.equal(operation.base_revision, mode === 'lost' ? 0 : 1);
+      if (mode === 'legacy') assert.notEqual(operation.operation_id, conflictedDeleteId);
+    }
     const conflict = !!prior?.deleted && !operation.deleted;
     const record: SyncRecord = conflict ? prior! : { entity_type: 'meal', entity_id: mealId, revision: updates.length + 1,
       deleted: operation.deleted, payload: operation.deleted ? {} : operation.payload };
     if (!conflict) updates.push({ ...record, cursor: updates.length + 1 });
-    if (loseAck && updates.length === 1) throw new AccountError(0, 'response_lost');
+    if (mode !== 'confirmed' && updates.length === 1) throw new AccountError(0, 'response_lost');
     return { generation: 1, results: [{ operation_id: operation.operation_id, status: conflict ? 'conflict' : 'accepted',
       entity_type: record.entity_type, entity_id: record.entity_id, revision: record.revision, record }] };
   };
@@ -159,10 +174,18 @@ for (const loseAck of [false, true]) test(`逐条离线删除传播到第二台�
     assert.ok(await a.opened.db.getFirstAsync("SELECT 1 FROM sync_outbox WHERE entity_id=? AND state='pending' AND payload_json IS NULL", [mealId]));
     assert.equal((await a.controller.getStatus()).phase, 'offline');
 
-    if (loseAck) await setMealType(b.opened.db, mealId, '午餐', 3);
+    if (mode !== 'confirmed') await setMealType(b.opened.db, mealId, '午餐', 3);
     online.value = true;
     now.value += 100_000;
     await a.controller.runNow();
+    if (mode === 'legacy') {
+      assert.ok(conflictedDeleteId);
+      assert.equal(await activeMeal(a.opened.db), null);
+      assert.ok(await a.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'));
+      now.value += 100_000;
+      await a.controller.runNow();
+      assert.equal(replayedConflict, true);
+    }
     await b.controller.runNow();
     assert.equal(updates.length, 2);
     assert.equal(updates.at(-1)?.deleted, true);

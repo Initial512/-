@@ -395,22 +395,38 @@ export class CloudSyncController {
           const conflict = result.status === 'conflict';
           if (!conflict && !['accepted', 'duplicate'].includes(result.status)) throw invalid();
           if (conflict && !result.record) throw invalid();
+          const record = result.record;
+          if (record && (record.entity_type !== sent.entity_type || record.entity_id !== sent.entity_id)) throw invalid();
+          // Older servers reject a delete with no acknowledged create revision. A replay
+          // of that rejection can be labelled duplicate. Keep the local tombstone and
+          // retry against the returned revision with a new idempotency key.
+          if (unchanged && sent.entity_type === 'meal' && sent.deleted && sent.base_revision === 0
+              && (conflict || result.status === 'duplicate') && record && !record.deleted && record.revision > 0) {
+            const now = this.now();
+            const operationId = this.newId();
+            await tx.runAsync(`INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES(?,?,?,?)
+              ON CONFLICT(entity_type,entity_id) DO UPDATE SET revision=MAX(revision,excluded.revision),updated_at=excluded.updated_at`,
+            [sent.entity_type, sent.entity_id, record.revision, now]);
+            await tx.runAsync(`UPDATE sync_outbox SET operation_id=?,attempts=0,last_error=NULL,updated_at=? WHERE operation_id=?`,
+              [operationId, now, sent.operation_id]);
+            outboxByEntity.set(key, { ...current!, operation_id: operationId, attempts: 0, last_error: null, updated_at: now });
+            continue;
+          }
           if (conflict) await tx.runAsync(`INSERT INTO sync_conflicts(operation_id,entity_type,entity_id,local_payload_json,remote_record_json,reason,created_at,resolved_at)
             VALUES(?,?,?,?,?,?,?,?)`, [sent.operation_id, sent.entity_type, sent.entity_id, sentJson, JSON.stringify(result.record), result.status, this.now(), this.now()]);
           if (unchanged) {
             await tx.runAsync('DELETE FROM sync_outbox WHERE operation_id=?', [sent.operation_id]);
             outboxByEntity.delete(key);
           }
-          if (result.record) {
-            if (result.record.entity_type !== sent.entity_type || result.record.entity_id !== sent.entity_id) throw invalid();
+          if (record) {
             // A newer local afterimage descends from this accepted payload. Only then is advancing
             // its merge base safe; a server-merged or pulled record must not be treated as its base.
-            const linearSuperseded = !!superseded && !conflict && result.record.deleted === sent.deleted && JSON.stringify(result.record.payload) === sentJson;
+            const linearSuperseded = !!superseded && !conflict && record.deleted === sent.deleted && JSON.stringify(record.payload) === sentJson;
             if (linearSuperseded) {
               await tx.runAsync(`INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES(?,?,?,?)
                 ON CONFLICT(entity_type,entity_id) DO UPDATE SET revision=MAX(revision,excluded.revision),updated_at=excluded.updated_at`,
               [sent.entity_type, sent.entity_id, result.revision, this.now()]);
-            } else if (await applyRemoteRecord(tx, result.record, this.now(), conflict && unchanged) && conflict) {
+            } else if (await applyRemoteRecord(tx, record, this.now(), conflict && unchanged) && conflict) {
               appliedConflict = true;
             }
           } else if (unchanged) {
