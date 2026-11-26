@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { photoTempModule } from '../../../modules/photo-temp/index.ts';
-import { clearAndroidPhotoCache, getAndroidPhotoTemp, releaseAndroidPhoto } from './androidPhotoTemp.ts';
+import { androidPhotoCacheBytes, clearAndroidPhotoCache, getAndroidPhotoTemp, releaseAndroidPhoto } from './androidPhotoTemp.ts';
 import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { readDirectoryAsync, getInfoAsync } from 'expo-file-system/legacy';
@@ -75,6 +75,28 @@ async function compressPhoto(sourceUri: string, mainRelative: string, thumbRelat
 /** 基于 expo-file-system（SDK 58 面向对象 API）的私有目录文件操作 */
 return {
   clearTemporaryCache: clearAndroidPhotoCache,
+  temporaryCacheBytes: androidPhotoCacheBytes,
+  async listCacheFiles(directory) {
+    const dir = new Directory(base(), directory);
+    return dir.exists ? dir.list().filter((entry): entry is File => entry instanceof File)
+      .map(entry => `${directory}/${entry.name}`) : [];
+  },
+  async readBase64(path) { return resolve(path).base64(); },
+  async writeVerified(path, data, size, sha256) {
+    ensureDir(path.slice(0, path.lastIndexOf('/')));
+    const target = resolve(path);
+    const temp = resolve(`${path}.${Crypto.randomUUID()}.part`);
+    try {
+      temp.create();
+      temp.write(data, typeof data === 'string' ? { encoding: 'base64' } : undefined);
+      const hash = toHex(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, await temp.bytes()));
+      if (temp.size !== size || !hash.startsWith(sha256)) throw new Error('文件完整性校验失败');
+      await temp.move(target);
+    } finally {
+      // Expo updates the File URI after moving it.
+      if (temp.uri !== target.uri && temp.exists) temp.delete();
+    }
+  },
   async copyIn(sourceUri, relativePath) {
     ensureDir(PHOTO_TMP_DIR);
     const dest = resolve(relativePath);

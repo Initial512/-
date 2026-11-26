@@ -64,6 +64,7 @@ export async function createAppDeps(): Promise<AppDeps> {
       : scoped?.keys ?? createApiKeyStore(expoSecureStorage, () => Crypto.randomUUID()),
     visionGateway,
     sync: scoped?.sync,
+    photoCloud: scoped?.photoCloud,
     pollingActivity: {
       isActive: () => AppState.currentState !== 'background' && AppState.currentState !== 'inactive',
       subscribe: listener => {
@@ -71,7 +72,7 @@ export async function createAppDeps(): Promise<AppDeps> {
         return () => subscription.remove();
       },
     },
-    recipeCatalog: managedGateway ? createRemoteRecipeCatalog(db, accountApiUrl(), isOnlineNow) : undefined,
+    recipeCatalog: managedGateway ? createRemoteRecipeCatalog(scoped?.db ?? db, accountApiUrl(), isOnlineNow, fetch, Date.now, scoped?.files ?? expoFileOps) : undefined,
     // Account development is offline-only for AI; production transport remains unchanged.
     ...(scoped ? { canCreateHealthProfile: scoped.canCreateHealthProfile } : {}),
     ...(scoped && !managedGateway ? { fetchImpl: async () => ({ status: 200, text: async () => JSON.stringify({ model: "account-development-mock", choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ food_items: [], shared_plate_or_portion_ambiguous: false, unreliable_image: false, uncertainty_notes: [] }) } }] }) }) } : {}),

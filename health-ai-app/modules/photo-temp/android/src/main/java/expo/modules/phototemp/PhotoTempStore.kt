@@ -79,6 +79,10 @@ internal class PhotoTempStore(
     recoverInternal(root, activeSession)
   }
 
+  fun staleCacheBytes(): Long = synchronized(stateLock) {
+    recoverInternal(ensuredRoot(), activeSession, measure = true).bytesRemoved
+  }
+
   fun save(bitmap: Bitmap, qualityPercent: Int): PhotoTempSaveOutcome {
     if (!bitmap.isUsableForPhotoTemp()) {
       return PhotoTempSaveOutcome.Failure("E_INVALID_BITMAP", "bitmap is empty or already recycled")
@@ -361,7 +365,7 @@ internal class PhotoTempStore(
     }
   }
 
-  private fun recoverInternal(root: File, current: Session?): PhotoTempRecoveryStats {
+  private fun recoverInternal(root: File, current: Session?, measure: Boolean = false): PhotoTempRecoveryStats {
     var stats = PhotoTempRecoveryStats()
     val entries = root.listFiles() ?: return stats
     for (entry in entries) {
@@ -379,11 +383,11 @@ internal class PhotoTempStore(
         stats = stats.copy(unknownEntriesSkipped = stats.unknownEntriesSkipped + 1)
         continue
       }
-      when (probeSessionLock(canonicalDir)) {
+      when (probeSessionLock(canonicalDir, measure)) {
         LockProbe.ACTIVE -> stats = stats.copy(activeSessionsSkipped = stats.activeSessionsSkipped + 1)
         LockProbe.UNKNOWN -> stats = stats.copy(failures = stats.failures + 1)
         LockProbe.STALE -> {
-          val cleanup = cleanupSession(root, canonicalDir)
+          val cleanup = cleanupSession(root, canonicalDir, measure)
           stats = stats.copy(
             staleSessionsRemoved = stats.staleSessionsRemoved + if (cleanup.sessionRemoved) 1 else 0,
             partFilesRemoved = stats.partFilesRemoved + cleanup.partFiles,
@@ -394,7 +398,7 @@ internal class PhotoTempStore(
         }
       }
     }
-    if (stats.staleSessionsRemoved > 0 || stats.failures > 0) {
+    if (!measure && (stats.staleSessionsRemoved > 0 || stats.failures > 0)) {
       logger.log(
         "i",
         "recovery.finished",
@@ -410,7 +414,7 @@ internal class PhotoTempStore(
     return stats
   }
 
-  private fun cleanupSession(root: File, dir: File): CleanupOutcome {
+  private fun cleanupSession(root: File, dir: File, measure: Boolean): CleanupOutcome {
     if (dir.canonicalFile.parentFile != root) {
       return CleanupOutcome(failures = 1)
     }
@@ -427,7 +431,7 @@ internal class PhotoTempStore(
         continue
       }
       val size = canonical.length()
-      if (!deleteFile(canonical)) {
+      if (!measure && !deleteFile(canonical)) {
         failures += 1
         continue
       }
@@ -438,14 +442,15 @@ internal class PhotoTempStore(
         else -> completeFiles += 1
       }
     }
-    if (!dir.delete()) failures += 1
-    return CleanupOutcome(partFiles, completeFiles, bytes, failures, sessionRemoved = failures == 0)
+    if (!measure && !dir.delete()) failures += 1
+    return CleanupOutcome(partFiles, completeFiles, bytes, failures, sessionRemoved = !measure && failures == 0)
   }
 
-  private fun probeSessionLock(dir: File): LockProbe {
+  private fun probeSessionLock(dir: File, measure: Boolean): LockProbe {
     val lockFile = File(dir, SESSION_LOCK_FILE_NAME)
     val canonical = runCatching { lockFile.canonicalFile }.getOrNull()
     if (canonical == null || canonical.parentFile != dir) return LockProbe.UNKNOWN
+    if (measure && !canonical.exists()) return LockProbe.STALE
     return try {
       RandomAccessFile(canonical, "rw").use { access ->
         access.channel.use { channel ->

@@ -6,6 +6,8 @@ from sqlalchemy import (
     CheckConstraint,
     Integer,
     ForeignKey,
+    ForeignKeyConstraint,
+    LargeBinary,
     Numeric,
     Boolean,
     Index,
@@ -392,7 +394,9 @@ class HealthSyncHead(Base):
 class HealthRecord(Base):
     __tablename__ = "health_records"
     __table_args__ = (
-        CheckConstraint("entity_type IN ('profile','nutrition_plan','meal','weight_entry')"),
+        CheckConstraint(
+            "entity_type IN ('profile','nutrition_plan','meal','weight_entry')"
+        ),
         CheckConstraint("revision >= 1"),
     )
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
@@ -410,7 +414,9 @@ class HealthRecord(Base):
 class HealthRecordVersion(Base):
     __tablename__ = "health_record_versions"
     __table_args__ = (
-        CheckConstraint("entity_type IN ('profile','nutrition_plan','meal','weight_entry')"),
+        CheckConstraint(
+            "entity_type IN ('profile','nutrition_plan','meal','weight_entry')"
+        ),
         CheckConstraint("revision >= 1"),
     )
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
@@ -537,3 +543,34 @@ for _name in (
 from app.immutability import protect_counter  # noqa: E402
 
 protect_counter(Base.metadata.tables["ai_send_limits"])
+
+
+class MealPhotoBackup(Base):
+    __tablename__ = "meal_photo_backups"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    meal_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    photo_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    sha256: Mapped[str] = mapped_column(String(64))
+    byte_size: Mapped[int] = mapped_column(Integer)
+    received: Mapped[int] = mapped_column(Integer)
+    deleted: Mapped[bool] = mapped_column(Boolean)
+
+
+class MealPhotoChunk(Base):
+    __tablename__ = "meal_photo_chunks"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "meal_id", "photo_id"],
+            [
+                "meal_photo_backups.user_id",
+                "meal_photo_backups.meal_id",
+                "meal_photo_backups.photo_id",
+            ],
+            ondelete="CASCADE",
+        ),
+    )
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    meal_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    photo_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    offset: Mapped[int] = mapped_column(Integer, primary_key=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary)

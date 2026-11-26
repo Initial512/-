@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AccountState } from '../../application/accounts/session.ts';
 import type { CloudSyncController, CloudSyncStatus } from '../../application/cloudSync.ts';
+import type { MealPhotoCloud } from '../../application/mealPhotoCloud.ts';
+import { ConfirmDialog } from '../../ui/moonlight/Page.tsx';
 import { SettingsGroup, SettingsItem, SettingsLayout, SettingsNote } from './SettingsList.tsx';
 
 const PHASE_LABELS: Record<CloudSyncStatus['phase'], string> = {
@@ -32,13 +34,40 @@ export function useSyncStatus(sync?: CloudSyncController, accountPhase?: Account
   return { status, label, needsLogin, update: setStatus };
 }
 
-export function SyncSettingsScreen({ sync, accountPhase, onBack, onLogin }: {
-  sync?: CloudSyncController; accountPhase?: AccountState['phase']; onBack: () => void; onLogin?: () => void;
+export function SyncSettingsScreen({ sync, photoCloud, accountPhase, onBack, onLogin }: {
+  sync?: CloudSyncController; photoCloud?: MealPhotoCloud; accountPhase?: AccountState['phase']; onBack: () => void; onLogin?: () => void;
 }) {
   const { status, label, needsLogin, update } = useSyncStatus(sync, accountPhase);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const lock = useRef(false);
+  const photoLock = useRef(false);
+  const [photoEnabled, setPhotoEnabled] = useState<boolean | null>(null);
+  const [photoConfirm, setPhotoConfirm] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!photoCloud) return;
+    let active = true;
+    void photoCloud.hasConsent().then(enabled => { if (active) setPhotoEnabled(enabled); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [photoCloud, status?.phase]);
+  const grantPhoto = async () => {
+    if (!photoCloud || photoLock.current) return;
+    photoLock.current = true;
+    setPhotoBusy(true);
+    setPhotoError(null);
+    try {
+      await photoCloud.grantConsent();
+      setPhotoEnabled(true);
+      setPhotoConfirm(false);
+    } catch {
+      setPhotoError('暂时无法开启。请联网并在「账号与安全」确认最新隐私政策。');
+    } finally {
+      photoLock.current = false;
+      setPhotoBusy(false);
+    }
+  };
   const needsConsent = status?.phase === 'disabled' || status?.phase === 'consent_required';
   const run = async () => {
     if (!sync || !status || lock.current) return;
@@ -66,7 +95,19 @@ export function SyncSettingsScreen({ sync, accountPhase, onBack, onLogin }: {
       <SettingsItem label="同步状态" icon="retry" value={busy ? '同步中' : label} divider={!!action} />
       {action}
     </SettingsGroup>
-    {needsConsent && !needsLogin ? <SettingsNote>开启后，餐食记录、健康档案、营养目标和体重历史将在同账号设备间同步。原始照片留在本机。</SettingsNote> : null}
+    {needsConsent && !needsLogin ? <SettingsNote>开启后，餐食记录、健康档案、营养目标和体重历史将在同账号设备间同步。照片原图的云备份另行授权。</SettingsNote> : null}
+    {photoCloud ? <>
+      <SettingsGroup>
+        <SettingsItem label="餐食照片云备份" icon="photo"
+          value={photoEnabled === null ? '读取中' : photoEnabled ? '已开启' : '未开启'}
+          onPress={photoEnabled === false && !needsLogin && status?.phase === 'idle' ? () => setPhotoConfirm(true) : undefined} />
+      </SettingsGroup>
+      {photoEnabled === false && needsConsent ? <SettingsNote>开启健康记录云同步后，可单独授权照片云备份。</SettingsNote> : null}
+      <ConfirmDialog visible={photoConfirm} title="允许餐食照片云备份？" busy={photoBusy} error={photoError}
+        paragraphs={['允许本设备自动将授权后新保存的餐食照片上传到轻食记的加密私有存储。同一账号的设备可以下载查看，离线保存的照片会在联网后继续备份。', '此前保存的照片留在原设备。照片备份和恢复不调用 AI。删除餐食或照片后，删除会同步到服务器和同账号设备。']}
+        cancelLabel="暂不开启" confirmLabel="允许备份"
+        onCancel={() => { setPhotoConfirm(false); setPhotoError(null); }} onConfirm={() => { void grantPhoto(); }} />
+    </> : null}
     {failed ? <SettingsNote error>同步未完成，请重试。</SettingsNote> : null}
   </SettingsLayout>;
 }

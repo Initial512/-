@@ -39,8 +39,11 @@ class AgreementReceipt(AgreementVersions):
     accepted_at: int
 
 
-CURRENT_AGREEMENTS = AgreementVersions(
+LEGACY_AGREEMENTS = AgreementVersions(
     terms_version="2026-11-23.1", privacy_version="2026-11-23.1"
+)
+CURRENT_AGREEMENTS = AgreementVersions(
+    terms_version="2026-11-26.1", privacy_version="2026-11-26.1"
 )
 
 

@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CloudSyncController } from '../src/application/cloudSync.ts';
+import { HEALTH_SYNC_CONSENT_VERSION, CloudSyncController } from '../src/application/cloudSync.ts';
 import { clearAllData } from '../src/application/clearData.ts';
-import { CURRENT_AGREEMENTS } from '../src/application/accounts/agreements.ts';
 import { getSyncState, initializeSyncState, saveWeightEntry } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
@@ -18,7 +17,7 @@ test('清除本机数据不上传删除、不删云并停用同步，避免启�
     cleanup: mode => clearAllData(env.deps, { syncMode: mode }) });
   try {
     await initializeSyncState(env.deps.db, identity, 1);
-    await env.deps.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,bootstrap_complete=1,generation=3,cursor=30 WHERE id=1", [CURRENT_AGREEMENTS.privacy_version]);
+    await env.deps.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,bootstrap_complete=1,generation=3,cursor=30 WHERE id=1", [HEALTH_SYNC_CONSENT_VERSION]);
     await saveWeightEntry(env.deps.db, { id: 'local-only', measuredAt: 100, weightKg: 70, now: 100 });
     await clearAllData(env.deps);
     const state = (await getSyncState(env.deps.db))!;
@@ -51,7 +50,7 @@ test('本机清除使迟到 push/pull 响应失效，不回填已清数据', asy
     } });
   try {
     await initializeSyncState(env.deps.db, identity, 1);
-    await env.deps.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='consent_pending' WHERE id=1", [CURRENT_AGREEMENTS.privacy_version]);
+    await env.deps.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='consent_pending' WHERE id=1", [HEALTH_SYNC_CONSENT_VERSION]);
     await saveWeightEntry(env.deps.db, { id: 'local-weight', measuredAt: 100, weightKg: 70, now: 100 });
     const running = controller.runNow(); await pushStarted;
     await clearAllData(env.deps);
@@ -94,7 +93,7 @@ test('云端及设备删除清本机照片并持久 reset intent，联网后使�
     }, cleanup: mode => clearAllData(env.deps, { syncMode: mode }) });
   try {
     await initializeSyncState(env.deps.db, identity, 1);
-    await env.deps.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='idle',bootstrap_complete=1,generation=3,cursor=30 WHERE id=1", [CURRENT_AGREEMENTS.privacy_version]);
+    await env.deps.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='idle',bootstrap_complete=1,generation=3,cursor=30 WHERE id=1", [HEALTH_SYNC_CONSENT_VERSION]);
     await saveWeightEntry(env.deps.db, { id: 'delete-everywhere', measuredAt: 100, weightKg: 70, now: 100 });
     const source = await writeFakePhoto(env.srcDir, 'cloud-delete.jpg');
     await env.deps.files.copyIn(source, 'photos/cloud-delete.jpg');

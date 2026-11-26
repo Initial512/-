@@ -35,7 +35,7 @@ import { displayFoodName } from '../../utils/foodDisplay.ts';
 import { MealThumbnail } from '../../ui/qingshi/MealThumbnail.tsx';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
-export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, historicalExcluded, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onCorrect, onOpenAppendJob, onChangeIntake, onCorrectFood, managed = false, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail, retakePending, onResolveRetake }: {
+export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, historicalExcluded, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onConfirmDeletePhoto, onCorrect, onOpenAppendJob, onChangeIntake, onCorrectFood, managed = false, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail, retakePending, onResolveRetake }: {
   managed?: boolean;
   detailLoading?: boolean; detailError?: string | null; detailWarning?: string | null; onReloadDetail?: () => void;
   retakePending?: MealDetailView['retake'];
@@ -59,6 +59,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   historicalExcluded?: ExcludedFood[];
   photoUri: string | null; photoCount: number; consentMatches: boolean; onBack: () => void; onRetry: (intent: RecognitionConsentIntent, targetPhotoId?: string) => Promise<void>; onRetake: () => void;
   onComplete: (slot: ReturnType<typeof mealPeriod>) => Promise<void>;
+  onConfirmDeletePhoto?: (photoId: string) => Promise<void>;
   onAiKey: () => void; onConfirmDelete: (unapprovedOnly?: boolean) => Promise<boolean>; onCorrect: (description: string, photoId: string | undefined, intent: RecognitionConsentIntent) => Promise<void>;
 }) {
   const { colors, reduceMotion } = useMoonlight();
@@ -75,7 +76,8 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   useEffect(() => { editSaved.current = false; }, [editor]);
   const [original, setOriginal] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [confirm, setConfirm] = useState<'delete' | 'deleteUnapproved' | 'photoOnly' | null>(null);
+  const [confirm, setConfirm] = useState<'delete' | 'deleteUnapproved' | 'deletePhoto' | 'photoOnly' | null>(null);
+  const [photoToDelete, setPhotoToDelete] = useState<string | null>(null);
   const [correctionVisible, setCorrectionVisible] = useState(false);
   const [manualFood, setManualFood] = useState<{ foodId: string | null; existingId?: string; name: string; portion: string } | null>(null);
   const [photoIndex, setPhotoIndex] = useState(0);
@@ -101,6 +103,17 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const currentIndex = Math.min(photoIndex, photoList.length - 1);
   const selectedPhoto = photoList[currentIndex]!;
   const photoUri = selectedPhoto.uri;
+  const previousPhotos = useRef(photos);
+  useEffect(() => {
+    const previous = previousPhotos.current;
+    previousPhotos.current = photos;
+    const restored = photos?.filter(photo => photo.available && previous?.some(old => old.id === photo.id && !old.available));
+    if (restored?.length) setBrokenPhotos(broken => {
+      const next = { ...broken };
+      for (const photo of restored) delete next[photo.id];
+      return next;
+    });
+  }, [photos]);
   const photoUnavailable = !!brokenPhotos[selectedPhoto.id];
   const markBroken = () => setBrokenPhotos(prev => ({ ...prev, [selectedPhoto.id]: true }));
   const [busy, setBusy] = useState(false);
@@ -530,6 +543,11 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           <View style={[s.menuDivider, { backgroundColor: colors.rule }]} />
         </> : null}
         {!jobInFlight && photoUsable ? menuRow('重新识别', 'retry', () => { setMenu(false); doRetry(); }) : null}
+        {!jobInFlight && onConfirmDeletePhoto && selectedPhoto.id !== 'original' ? menuRow('删除当前照片', 'trash', () => {
+          setPhotoToDelete(selectedPhoto.id);
+          setActionError(null);
+          setConfirm('deletePhoto');
+        }, { danger: true }) : null}
         {menuRow('删除这条记录', 'trash', () => { setActionError(null); setConfirm('delete'); }, { danger: true })}
       </View>
     </Sheet>
@@ -540,6 +558,20 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         jobInFlight && '这一餐正在识别。删除后，App 不再接收、也不使用结果。已发给 DeepSeek 的请求仍可能执行并收费。',
         '删除后不能撤销。已经发给 DeepSeek 的照片，App 收不回来。',
       ]} />
+    <ConfirmDialog error={actionError} visible={confirm === 'deletePhoto'} title="删除这张餐食照片？"
+      busy={busy} destructive cancelLabel="保留" confirmLabel="删除"
+      paragraphs={['将删除这张照片及其云端备份，联网后同步到同账号设备。餐食记录、识别结果和营养明细会保留。']}
+      onCancel={() => setConfirm(null)} onConfirm={() => {
+        if (actionLock.current || !photoToDelete || !onConfirmDeletePhoto) return;
+        actionLock.current = true;
+        setBusy(true);
+        setActionError(null);
+        void onConfirmDeletePhoto(photoToDelete).then(() => setConfirm(null),
+          () => setActionError('照片删除未完成，请重试。')).finally(() => {
+          actionLock.current = false;
+          setBusy(false);
+        });
+      }} />
     <Sheet visible={appendSource} title="添加照片" onClose={() => setAppendSource(false)}>
       <PillButton label="拍照添加" onPress={() => { setAppendSource(false); onAppend?.('camera'); }} />
       <PillButton label="从相册选择" onPress={() => { setAppendSource(false); onAppend?.('library'); }} />

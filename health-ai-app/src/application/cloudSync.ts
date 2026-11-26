@@ -1,5 +1,4 @@
 import { AccountError } from './accounts/api.ts';
-import { CURRENT_AGREEMENTS } from './accounts/agreements.ts';
 import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 import {
   applyRemoteRecord, applyRemoteRecords, getSyncState, prepareInitialManifest, RemoteRecordDependencyError,
@@ -21,6 +20,7 @@ type PushResult = {
 };
 const ENTITY_TYPES = new Set<SyncEntityType>(['meal', 'profile', 'nutrition_plan', 'weight_entry']);
 const PAGE_LIMIT = 50;
+export const HEALTH_SYNC_CONSENT_VERSION = '2026-11-23.1';
 const MAX_BATCHES_PER_RUN = 20;
 
 function invalid(): AccountError { return new AccountError(502, 'invalid_response'); }
@@ -85,16 +85,18 @@ export class CloudSyncController {
   private queuedDelay: number | null = null;
   private readonly remoteListeners = new Set<() => void>();
   private remoteRecordsChanged = false;
+  private readonly afterSync?: () => void;
   private readonly sentUpdatedAt = new Map<string, number>();
 
   constructor(options: {
     db: SqlDatabase; authorized: Authorized; ownerCurrent: () => boolean; ownerUserId: string; datasetId: string;
-    newId: () => string; now?: () => number; online?: () => Promise<boolean>; cleanup?: CloudSyncCleanup; debounceMs?: number;
+    newId: () => string; now?: () => number; online?: () => Promise<boolean>; cleanup?: CloudSyncCleanup; afterSync?: () => void; debounceMs?: number;
   }) {
     this.db = options.db; this.authorized = options.authorized; this.ownerCurrent = options.ownerCurrent;
     this.ownerUserId = options.ownerUserId; this.datasetId = options.datasetId; this.newId = options.newId;
     this.now = options.now ?? Date.now; this.online = options.online; this.cleanup = options.cleanup;
     this.debounceMs = options.debounceMs ?? 750;
+    this.afterSync = options.afterSync;
   }
 
   start(): void { if (this.active) this.schedule(0); }
@@ -133,7 +135,7 @@ export class CloudSyncController {
     const pending = (counts?.pending ?? 0) + (counts?.isolated ?? 0);
     if (!state) return { phase: 'disabled', pending, lastError: null, retryAfter: 0 };
     const current: CloudSyncPhase = state.disabled ? 'disabled'
-      : state.privacy_version !== CURRENT_AGREEMENTS.privacy_version ? 'consent_required'
+      : state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION ? 'consent_required'
         : state.reset_pending ? 'reset_pending' : state.last_status === 'offline' ? 'offline'
         : state.last_status === 'backoff' ? 'backoff' : state.last_status === 'error' ? 'error'
           : state.last_status === 'syncing' || state.last_status === 'consent_pending' ? 'syncing' : 'idle';
@@ -146,7 +148,7 @@ export class CloudSyncController {
     const now = this.now();
     await this.db.runAsync(`UPDATE sync_state SET privacy_version=?,consented_at=?,disabled=0,
       last_status='consent_pending',last_error=NULL,retry_after=0,failures=0,updated_at=? WHERE id=1 AND owner_user_id=? AND dataset_id=?`,
-    [CURRENT_AGREEMENTS.privacy_version, now, now, this.ownerUserId, this.datasetId]);
+    [HEALTH_SYNC_CONSENT_VERSION, now, now, this.ownerUserId, this.datasetId]);
     this.schedule(0);
   }
 
@@ -155,7 +157,7 @@ export class CloudSyncController {
     await this.flight;
     this.assertIdentity();
     const state = await this.requireState();
-    if (state.privacy_version !== CURRENT_AGREEMENTS.privacy_version) throw new AccountError(403, 'sync_consent_required');
+    if (state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION) throw new AccountError(403, 'sync_consent_required');
     const operationId = state.reset_operation_id ?? this.newId();
     await this.db.runAsync(`UPDATE sync_state SET reset_operation_id=?,reset_pending=1,disabled=0,last_status='reset_pending',
       last_error=NULL,retry_after=0,failures=0,updated_at=? WHERE id=1 AND owner_user_id=? AND dataset_id=?`,
@@ -205,7 +207,7 @@ export class CloudSyncController {
 
   private async cycle(): Promise<void> {
     let state = await this.requireState();
-    if (state.disabled || state.privacy_version !== CURRENT_AGREEMENTS.privacy_version) return;
+    if (state.disabled || state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION) return;
     if (this.online && !await this.online()) {
       await this.db.runAsync("UPDATE sync_state SET last_status='offline',updated_at=? WHERE id=1", [this.now()]);
       return;
@@ -235,6 +237,7 @@ export class CloudSyncController {
       WHERE id=1 AND owner_user_id=? AND dataset_id=?`, [this.now(), this.ownerUserId, this.datasetId]);
     const left = await this.db.getFirstAsync('SELECT 1 FROM sync_outbox WHERE payload_json IS NULL');
     if (!left) await this.db.runAsync('UPDATE sync_state SET bootstrap_manifest_json=NULL WHERE id=1 AND bootstrap_complete=1 AND NOT EXISTS (SELECT 1 FROM sync_outbox)');
+    this.afterSync?.();
   }
 
   private async bootstrap(): Promise<void> {

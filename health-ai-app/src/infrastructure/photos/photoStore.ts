@@ -19,6 +19,10 @@ export interface FileOps {
   /** Controlled Android sources are already staged by PhotoTempStore. */
   compressControlledPhoto?(sourceUri: string, mainRelative: string, thumbRelative: string): Promise<void>;
   clearTemporaryCache?(): Promise<void>;
+  temporaryCacheBytes?(): Promise<number>;
+  listCacheFiles?(directory: string): Promise<string[]>;
+  readBase64?(path: string): Promise<string>;
+  writeVerified?(path: string, data: Uint8Array | string, size: number, sha256: string): Promise<void>;
   remove(relativePath: string): Promise<void>;
   /** 列出 photos/ 目录下的正式文件相对路径（不含 tmp） */
   listPhotos(): Promise<string[]>;

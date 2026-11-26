@@ -24,6 +24,12 @@ from app.db import (
     HealthSyncSnapshotItem,
     User,
 )
+from app.meal_photos import (
+    PHOTO_CONSENT_VERSION,
+    apply_photo_deletions,
+    install_photo_routes,
+    purge_photos,
+)
 from app.sync_schemas import (
     SyncBootstrap,
     SyncConsent,
@@ -101,20 +107,24 @@ class HealthSync:
 
     def authorized_head(self, db, user_id, device_id):
         self.require_vault()
+        head = self.active_head(db, user_id)
         consent = db.scalar(
             select(HealthSyncConsent)
             .where(
                 HealthSyncConsent.user_id == user_id,
                 HealthSyncConsent.device_id == device_id,
+                HealthSyncConsent.privacy_version != PHOTO_CONSENT_VERSION,
             )
             .limit(1)
         )
         if consent is None:
             raise Fault(403, "sync_consent_required")
-        return self.active_head(db, user_id)
+        return head
 
     def consent(self, user_id, body: SyncConsent):
         self.require_vault()
+        if body.privacy_version == PHOTO_CONSENT_VERSION:
+            raise Fault(403, "photo_consent_required")
         with Session(self.engine) as db, db.begin():
             self.active_head(db, user_id)
             key = (user_id, body.device_id, body.privacy_version)
@@ -347,6 +357,18 @@ class HealthSync:
         head.cursor += 1
         confirmed_order = head.cursor if entity_type == "nutrition_plan" else None
         clear = {} if deleted else payload
+        if entity_type == "meal":
+            if deleted:
+                purge_photos(db, user_id, entity_id)
+            else:
+                before = (
+                    self.open(
+                        record.payload, user_id, entity_type, entity_id, record.revision
+                    )
+                    if record
+                    else {}
+                )
+                clear = apply_photo_deletions(db, user_id, entity_id, before, clear)
         version = HealthRecordVersion(
             user_id=user_id,
             entity_type=entity_type,
@@ -395,7 +417,7 @@ class HealthSync:
         )
         return version
 
-    def merge_items(self, base, current, incoming):
+    def merge_items(self, base, current, incoming, photos=False):
         if not all(isinstance(value, list) for value in (base, current, incoming)):
             return False, None
 
@@ -428,7 +450,23 @@ class HealthSync:
             b = base_items.get(key, MISSING)
             c = current_items.get(key, MISSING)
             i = incoming_items.get(key, MISSING)
-            if same(i, b):
+            deleted = (
+                next(
+                    (
+                        item
+                        for item in (c, i)
+                        if isinstance(item, dict) and item.get("status") == "deleted"
+                    ),
+                    None,
+                )
+                if photos
+                else None
+            )
+            if deleted is not None:
+                merged[key] = deleted
+            elif photos and b is not MISSING and (c is MISSING or i is MISSING):
+                merged[key] = {**b, "status": "deleted"}
+            elif same(i, b):
                 merged[key] = c
             elif same(c, b) or same(i, c):
                 merged[key] = i
@@ -454,7 +492,7 @@ class HealthSync:
             elif same(c, b) or same(i, c):
                 value = i
             elif entity_type == "meal" and key in MEAL_ITEM_FIELDS:
-                ok, value = self.merge_items(b, c, i)
+                ok, value = self.merge_items(b, c, i, photos=key == "photos")
                 if not ok:
                     return False, None
             else:
@@ -816,6 +854,7 @@ class HealthSync:
                 HealthRecord,
             ):
                 db.execute(delete(model).where(model.user_id == user_id))
+            purge_photos(db, user_id)
             head.generation += 1
             db.add(
                 HealthSyncReset(
@@ -828,7 +867,7 @@ class HealthSync:
             )
             return {"generation": head.generation}
 
-    def install(self, app, principal):
+    def install(self, app, principal, locked_active_user):
         router = APIRouter(prefix="/v1/sync")
 
         @router.post("/consent")
@@ -851,10 +890,12 @@ class HealthSync:
         def reset(body: SyncReset, who=Depends(principal)):
             return self.reset(who[0].id, body)
 
+        install_photo_routes(router, self, principal, locked_active_user)
         app.include_router(router)
 
 
 def delete_user_sync(db, user_id):
+    purge_photos(db, user_id)
     for model in (
         HealthSyncSnapshotItem,
         HealthSyncSnapshot,

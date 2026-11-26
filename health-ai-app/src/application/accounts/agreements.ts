@@ -1,6 +1,6 @@
 export const CURRENT_AGREEMENTS = {
-  terms_version: '2026-11-23.1',
-  privacy_version: '2026-11-23.1',
+  terms_version: '2026-11-26.1',
+  privacy_version: '2026-11-26.1',
 } as const;
 
 export interface AgreementReceipt {

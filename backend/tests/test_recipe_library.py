@@ -46,12 +46,18 @@ def test_library_list_filter_detail_and_immutable_cover(tmp_path):
     )
     result = client.get("/v1/recipes", params={"q": "啤 酒", "category": "meat_dish"})
     assert result.status_code == 200
-    assert result.json()["recipes"] == [{k: v for k, v in a.items() if k != "tutorial"}]
+    summary = result.json()["recipes"][0]
+    revision = summary.pop("detail_revision")
+    assert len(revision) == 24
+    assert summary == {k: v for k, v in a.items() if k != "tutorial"}
     assert (
         client.get("/v1/recipes", params={"category": "not-a-category"}).status_code
         == 422
     )
-    assert client.get("/v1/recipes/" + a["id"]).json() == a
+    assert client.get("/v1/recipes/" + a["id"]).json() == {
+        **a,
+        "detail_revision": revision,
+    }
     assert client.get("/v1/recipes/unknown").status_code == 404
     match = client.get(f"/v1/recipes/{a['id']}/cover/{cover}")
     assert (

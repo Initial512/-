@@ -1,4 +1,4 @@
-import { isAgreementReceipt, type AgreementReceipt } from './agreements.ts';
+import { CURRENT_AGREEMENTS, isAgreementReceipt, type AgreementReceipt } from './agreements.ts';
 
 export interface AccountUser { id: string; email: string | null; status: 'pending_verification' | 'active' | 'disabled' | 'deleting' | 'deleted'; email_verified?: boolean; agreements?: AgreementReceipt | null }
 export interface TokenPair { access_token: string; refresh_token: string; expires_in: number; token_type: string }
@@ -33,14 +33,16 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
   return { async request(path, body, access, method = body === undefined ? 'GET' : 'POST') {
     const aiSubmit = (path === '/v1/ai/recognitions' || path === '/v1/ai/recipe-recommendations') && method === 'POST';
     const lookup = /^\/v1\/ai\/operations\/[0-9a-f-]{36}$/i.test(path) && method === 'GET';
-    const sync = /^\/v1\/sync\/(consent|bootstrap|push|pull|reset)$/.test(path) && method === 'POST';
+    const sync = /^\/v1\/sync\/(consent|bootstrap|push|pull|reset|photos\/(consent|upload|download|verify))$/.test(path) && method === 'POST';
     if (!aiSubmit && !lookup && !sync && !/^\/v1\/(auth\/[a-z/-]+|me(?:\/agreements)?)$/.test(path)) throw new Error('账号接口路径无效');
     const operation = aiSubmit ? (body as { operation_id?: string })?.operation_id : undefined;
     if (aiSubmit && !/^[0-9a-f-]{36}$/i.test(operation ?? '')) throw new Error('AI 操作标识无效');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const response = await fetcher(origin + path, { method, headers: { 'Content-Type': 'application/json', ...(access ? { Authorization: `Bearer ${access}` } : {}), ...(operation ? { 'Idempotency-Key': operation } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal, redirect: 'error' });
+      const response = await fetcher(origin + path, { method, headers: { 'Content-Type': 'application/json', ...(access ? { Authorization: `Bearer ${access}` } : {}),
+        ...(path === '/v1/me' && method === 'GET' ? { 'X-Qingshi-Privacy-Version': CURRENT_AGREEMENTS.privacy_version } : {}),
+        ...(operation ? { 'Idempotency-Key': operation } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal, redirect: 'error' });
       if (!response.ok) {
         // Read only known account codes and the stable AI error code, never server messages.
         const reported: unknown = await Promise.resolve().then(() => response.json())

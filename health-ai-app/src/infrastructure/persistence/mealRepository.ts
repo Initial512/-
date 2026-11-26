@@ -737,7 +737,11 @@ const MEAL_LIST_SELECT = `SELECT m.id AS meal_id, m.captured_at_utc, m.local_tz_
             j.raw_content_excerpt,
             c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
        FROM meals m
-       JOIN meal_photos p ON p.id=(SELECT official.id FROM meal_photos official WHERE official.meal_id=m.id AND official.status!='deleted' AND ${officialPhoto('official')} ORDER BY official.created_at,official.id LIMIT 1)`;
+       JOIN meal_photos p ON p.id=COALESCE(
+         (SELECT official.id FROM meal_photos official WHERE official.meal_id=m.id AND official.status!='deleted'
+          AND ${officialPhoto('official')} ORDER BY official.created_at,official.id LIMIT 1),
+         (SELECT removed.id FROM meal_photos removed WHERE removed.meal_id=m.id AND removed.status='deleted'
+          AND ${officialPhoto('removed')} ORDER BY removed.created_at,removed.id LIMIT 1))`;
 
 export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<MealListRow[]> {
   return db.getAllAsync<MealListRow>(

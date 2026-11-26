@@ -158,7 +158,7 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
     {field({ label: mode === 'delete' ? '输入当前密码确认' : mode === 'change' ? '新密码（至少12个字符）' : mode === 'register' ? '密码（至少12个字符）' : '密码', value: password,
       onChange: setPassword, error: errors.password, fieldKey: 'password', secure: true, show: showPassword, onToggleShow: () => setShowPassword(value => !value) })}
     {mode === 'register' || mode === 'login' ? agreementField : null}
-    {mode === 'delete' ? <Text style={t.body}>注销会立即停用此账号。本机记录会保留。</Text> : null}
+    {mode === 'delete' ? <Text style={t.body}>注销会立即停用此账号，并清理当前设备上的账号数据。</Text> : null}
     <PillButton variant="primary" label={mode === 'delete' ? '继续注销' : mode === 'login' ? '登录' : mode === 'register' ? '注册并登录' : '确认'} busy={busy} onPress={() => { void submit(); }} />
     {(mode === 'login' || mode === 'register') ? <PillButton variant="text" label={mode === 'login' ? '没有账号？创建账号' : '已有账号？去登录'} disabled={busy} onPress={() => go(mode === 'login' ? 'register' : 'login')} /> : null}
     {notice}
@@ -168,7 +168,7 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   return <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <PageScaffold title={title} onBack={back}>{content}
       <ConfirmDialog destructive visible={confirmDelete} busy={busy} title="确认注销账号？"
-        paragraphs={['注销后账号将停用，服务器会撤销全部会话并清除 AI 内容缓存。账号资料和云同步健康记录将在 30 天待清理期结束后清理。本机记录会保留。']}
+        paragraphs={['注销后会撤销全部会话，清除云端健康记录、餐食照片和 AI 内容缓存，并清理当前设备上的账号数据。账号资料将在 30 天待清理期结束后清理。']}
         confirmLabel="注销账号" cancelLabel="取消" onCancel={() => { if (!busy) setConfirmDelete(false); }}
         onConfirm={() => { setConfirmDelete(false); void run(() => actions.remove(password)); }} />
     </PageScaffold>

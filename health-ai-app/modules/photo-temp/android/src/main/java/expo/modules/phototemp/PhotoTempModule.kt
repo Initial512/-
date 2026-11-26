@@ -126,6 +126,10 @@ class PhotoTempModule : Module() {
       }
     }.runOnQueue(Queues.DEFAULT)
 
+    AsyncFunction("staleCacheBytes") {
+      store.staleCacheBytes()
+    }
+
     AsyncFunction("recoverStaleSessions") {
       store.recoverStaleSessions().toMap()
     }.runOnQueue(Queues.DEFAULT)

@@ -1,5 +1,6 @@
 """Read-only catalog. Releases are exported from the existing recipe source."""
 
+import hashlib
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -17,7 +18,15 @@ def catalog(directory):
         data = json.loads((directory / "catalog.json").read_text(encoding="utf-8"))
         if data["catalog_version"] != BUNDLE["catalog_version"]:
             raise ValueError
-        rows = {row["id"]: row for row in data["recipes"]}
+        rows = {
+            row["id"]: {
+                **row,
+                "detail_revision": hashlib.sha256(
+                    json.dumps(row, ensure_ascii=False, sort_keys=True).encode()
+                ).hexdigest()[:24],
+            }
+            for row in data["recipes"]
+        }
         if not rows or len(rows) != len(data["recipes"]):
             raise ValueError
         return rows

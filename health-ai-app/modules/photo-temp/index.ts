@@ -50,6 +50,7 @@ export type PhotoTempNativeModule = {
   })[]>;
   promoteJpeg(fileId: string, name: string): Promise<void>;
   release(fileId: string): Promise<PhotoTempReleaseResult>;
+  staleCacheBytes?(): Promise<number>;
   recoverStaleSessions(): Promise<PhotoTempRecoveryStats>;
   /** Optional for older APKs. Read-only full enumeration under photos/ of the selected dataset. */
   listPhotoFiles?(datasetRoot: string): Promise<string[]>;

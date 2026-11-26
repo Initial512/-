@@ -1,0 +1,220 @@
+import base64
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.auth_schemas import CURRENT_AGREEMENTS
+from app.db import AIRequest, HealthRecord, MealPhotoBackup, MealPhotoChunk
+from app.meal_photos import CHUNK_BYTES, PHOTO_CONSENT_VERSION
+from test_auth import PASSWORD, authenv, headers, login, register  # noqa: F401
+from test_sync import consent, operation, pull, push, sync  # noqa: F401
+
+
+def call(env, action, body, tokens=None):
+    return env.client.post(
+        "/v1/sync/photos/" + action, json=body, headers=headers(tokens or env.tokens)
+    )
+
+
+def authorize(env, body):
+    assert (
+        env.client.put(
+            "/v1/me/agreements",
+            json=CURRENT_AGREEMENTS.model_dump(),
+            headers=headers(env.tokens),
+        ).status_code
+        == 200
+    )
+    assert (
+        call(
+            env,
+            "consent",
+            {"device_id": body["device_id"], "generation": body["generation"]},
+        ).status_code
+        == 200
+    )
+
+
+def fixture_photo(env, data):
+    assert consent(env).status_code == 200
+    body = {
+        "device_id": "device-a",
+        "generation": 1,
+        "meal_id": str(uuid4()),
+        "photo_id": str(uuid4()),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "byte_size": len(data),
+    }
+    descriptor = {
+        "id": body["photo_id"],
+        "meal_id": body["meal_id"],
+        "sha256": body["sha256"],
+        "byte_size": body["byte_size"],
+        "status": "local_saved",
+    }
+    payload = {"photos": [descriptor], "foods": [{"name": "preserved"}]}
+    assert (
+        push(env, operation("meal", body["meal_id"], payload=payload)).json()[
+            "results"
+        ][0]["status"]
+        == "accepted"
+    )
+    return body, descriptor, payload
+
+
+def upload(env, body, data, offset=0):
+    return call(
+        env,
+        "upload",
+        {**body, "offset": offset, "data": base64.b64encode(data).decode()},
+    )
+
+
+def counts(env):
+    with Session(env.engine) as db:
+        return tuple(
+            db.scalar(select(func.count()).select_from(model))
+            for model in (MealPhotoBackup, MealPhotoChunk)
+        )
+
+
+def test_photo_backup_requires_distinct_consent_and_resumes_after_lost_receipt(sync):  # noqa: F811
+    data = b"X" * CHUNK_BYTES + b"synthetic-photo-end"
+    body, _, _ = fixture_photo(sync, data)
+    assert (
+        call(sync, "consent", {"device_id": "device-a", "generation": 1}).status_code
+        == 403
+    )
+    assert (
+        sync.client.post(
+            "/v1/sync/consent",
+            json={"device_id": "device-a", "privacy_version": PHOTO_CONSENT_VERSION},
+            headers=headers(sync.tokens),
+        ).status_code
+        == 403
+    )
+    assert upload(sync, body, data[:CHUNK_BYTES]).status_code == 403
+    authorize(sync, body)
+    first = upload(sync, body, data[:CHUNK_BYTES])
+    assert first.json()["offset"] == CHUNK_BYTES
+    assert first.headers["Cache-Control"] == "no-store"
+    assert upload(sync, body, b"").json() == first.json()
+    assert upload(sync, body, data[:CHUNK_BYTES]).json() == first.json()
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 404
+    assert call(sync, "verify", [body]).json() == {"confirmed": []}
+    assert upload(sync, body, data[CHUNK_BYTES:], CHUNK_BYTES).json()["complete"]
+    assert call(sync, "verify", [body]).json() == {"confirmed": [body["photo_id"]]}
+    assert consent(sync, device="device-b").status_code == 200
+    first_chunk, last_chunk = [
+        call(sync, "download", {**body, "device_id": "device-b", "offset": offset})
+        for offset in (0, CHUNK_BYTES)
+    ]
+    assert (
+        base64.b64decode(first_chunk.json()["data"])
+        + base64.b64decode(last_chunk.json()["data"])
+        == data
+    )
+    account_b = login(sync.auth, register(sync.auth))
+    assert consent(sync, tokens=account_b).status_code == 200
+    assert call(sync, "download", {**body, "offset": 0}, account_b).status_code == 404
+    assert call(sync, "verify", [body], account_b).json() == {"confirmed": []}
+    with Session(sync.engine) as db:
+        assert all(
+            chunk.content != data[chunk.offset :]
+            and b"synthetic-photo-end" not in chunk.content
+            for chunk in db.scalars(select(MealPhotoChunk))
+        )
+        assert db.scalar(select(func.count()).select_from(AIRequest)) == 0
+
+
+def test_integrity_failure_restarts_partial_object_and_corruption_blocks_cache_confirmation(
+    sync,  # noqa: F811
+):
+    data = b"synthetic-photo"
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    failed = upload(sync, body, b"X" * len(data)).json()
+    assert failed["offset"] == 0 and not failed["complete"] and counts(sync) == (1, 0)
+    assert upload(sync, body, data).json()["complete"]
+    with Session(sync.engine) as db, db.begin():
+        chunk = db.get(
+            MealPhotoChunk, (sync.user, body["meal_id"], body["photo_id"], 0)
+        )
+        chunk.content = b"bad encrypted data"
+    assert call(sync, "verify", [body]).status_code == 503
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 503
+
+
+@pytest.mark.parametrize("whole_meal", [False, True])
+def test_cross_device_deletion_purges_bytes_and_fences_stale_upload(sync, whole_meal):  # noqa: F811
+    data = b"synthetic-photo"
+    body, descriptor, payload = fixture_photo(sync, data)
+    authorize(sync, body)
+    assert consent(sync, device="device-b").status_code == 200
+
+    def remove():
+        changed = {**payload, "photos": [{**descriptor, "status": "deleted"}]}
+        return push(
+            sync,
+            operation("meal", body["meal_id"], 1, changed, deleted=whole_meal),
+            device="device-b",
+        )
+
+    if sync.engine.dialect.name == "postgresql":
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            late = pool.submit(upload, sync, body, data)
+            removed = pool.submit(remove).result()
+            assert late.result().status_code in (200, 404)
+    else:
+        assert upload(sync, body, data).json()["complete"]
+        removed = remove()
+    assert removed.json()["results"][0]["status"] == "accepted"
+    version = pull(sync).json()["changes"][-1]
+    if whole_meal:
+        assert version["deleted"] and counts(sync) == (0, 0)
+    else:
+        assert version["payload"]["photos"][0]["status"] == "deleted"
+        assert version["payload"]["foods"] == payload["foods"]
+        stale = push(sync, operation("meal", body["meal_id"], 2, payload)).json()[
+            "results"
+        ][0]
+        assert stale["record"]["payload"]["photos"][0]["status"] == "deleted"
+        assert counts(sync) == (1, 0)
+    assert upload(sync, body, data).status_code == 404
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 404
+
+
+@pytest.mark.parametrize("reset", [False, True])
+def test_account_deletion_and_old_generation_remove_partial_photo_bytes(sync, reset):  # noqa: F811
+    data = b"X" * (CHUNK_BYTES + 1)
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    assert upload(sync, body, data[:CHUNK_BYTES]).json()["offset"] == CHUNK_BYTES
+    if reset:
+        response = sync.client.post(
+            "/v1/sync/reset",
+            json={
+                "device_id": "device-a",
+                "generation": 1,
+                "operation_id": str(uuid4()),
+            },
+            headers=headers(sync.tokens),
+        )
+        assert response.json()["generation"] == 2
+        assert upload(sync, body, data[CHUNK_BYTES:], CHUNK_BYTES).status_code == 409
+    else:
+        response = sync.client.request(
+            "DELETE",
+            "/v1/me",
+            json={"password": PASSWORD},
+            headers=headers(sync.tokens),
+        )
+        assert response.status_code == 202
+        assert upload(sync, body, data[CHUNK_BYTES:], CHUNK_BYTES).status_code == 401
+    assert counts(sync) == (0, 0)
+    with Session(sync.engine) as db:
+        assert db.scalar(select(func.count()).select_from(HealthRecord)) == 0

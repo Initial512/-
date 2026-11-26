@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -75,6 +75,29 @@ export function nodeFileOps(root: string): FileOps {
     return join(root, ...rel.split('/'));
   };
   return {
+    async listCacheFiles(directory) {
+      try {
+        return (await readdir(abs(directory), { withFileTypes: true })).filter(entry => entry.isFile())
+          .map(entry => directory + '/' + entry.name);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+        throw error;
+      }
+    },
+    async readBase64(rel) { return (await readFile(abs(rel))).toString('base64'); },
+    async writeVerified(rel, data, size, sha256) {
+      const bytes = typeof data === 'string' ? Buffer.from(data, 'base64') : data;
+      if (bytes.length !== size || !createHash('sha256').update(bytes).digest('hex').startsWith(sha256)) {
+        throw new Error('文件完整性校验失败');
+      }
+      const target = abs(rel);
+      const temp = target + '.part';
+      await mkdir(dirname(target), { recursive: true });
+      try {
+        await writeFile(temp, bytes);
+        await rename(temp, target);
+      } finally { await rm(temp, { force: true }); }
+    },
     async copyIn(sourceUri, rel) {
       await mkdir(dirname(abs(rel)), { recursive: true });
       await copyFile(sourceUri, abs(rel));

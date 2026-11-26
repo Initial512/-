@@ -28,6 +28,16 @@ class ContentVault:
             self.key = key
         self.kid = hashlib.sha256(self.key).hexdigest()[:16] if self.key else None
 
+    def seal_bytes(self, value, context):
+        nonce = os.urandom(12)
+        return nonce + AESGCM(self.key).encrypt(nonce, value, context.encode())
+
+    def open_bytes(self, value, context):
+        try:
+            return AESGCM(self.key).decrypt(value[:12], value[12:], context.encode())
+        except Exception:
+            raise Fault(503, "content_unavailable") from None
+
     def seal(self, value, context):
         if value is None or self.key is None:
             return value

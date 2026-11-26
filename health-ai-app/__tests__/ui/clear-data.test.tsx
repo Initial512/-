@@ -18,7 +18,7 @@ test('清除缓存需要确认，取消无副作用，提交期间禁止重复�
   const open = () => fireEvent.press(screen.getByRole('button', { name: '清除缓存' }));
   await open();
   expect(screen.getByRole('header', { name: '清除缓存？' })).toBeTruthy();
-  expect(screen.getByText(/原始照片和云同步数据都会保留/)).toBeTruthy();
+  expect(screen.getByText(/待同步操作与未备份照片都会保留/)).toBeTruthy();
   expect(onClearCache).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByRole('button', { name: '取消' }));
   expect(screen.queryByRole('header', { name: '清除缓存？' })).toBeNull();
@@ -46,4 +46,14 @@ test('清除缓存失败保留对话框，可直接重试', async () => {
   await waitFor(() => expect(screen.getByText('缓存已清除')).toBeTruthy());
   expect(screen.queryByRole('alert')).toBeNull();
   expect(onClearCache).toHaveBeenCalledTimes(2);
+});
+
+test('通用设置显示可清除字节，清除后刷新大小', async () => {
+  let bytes = 1536;
+  await render(<Providers><GeneralSettingsScreen onBack={() => {}} onCacheSize={async () => bytes}
+    onClearCache={async () => { bytes = 0; }} /></Providers>);
+  const row = await screen.findByRole('button', { name: '清除缓存，1.5 KB' });
+  await fireEvent.press(row);
+  await fireEvent.press(screen.getByRole('button', { name: '清除' }));
+  expect(await screen.findByRole('button', { name: '清除缓存，0 B' })).toBeTruthy();
 });

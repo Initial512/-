@@ -46,7 +46,10 @@ test('清除缓存移除食谱与图片缓存，保留照片、账号状态、�
     cachePreparedImage(photo, image, inflight);
     assert.ok(cachedPreparedImage(photo));
     assert.ok(await deps.db.getFirstAsync('SELECT 1 FROM sync_outbox'));
-    const paths = (await deps.files.listAllPhotos()).sort();
+    const protectedTemp = 'photos/tmp/referenced.jpg';
+    await deps.files.copyIn(photo, protectedTemp);
+    await deps.db.runAsync('UPDATE meal_photos SET relative_path=?', [protectedTemp]);
+    const paths = (await deps.files.listAllPhotos()).filter(path => path !== 'photos/tmp/leftover.jpg').sort();
     const hashes = await Promise.all(paths.map(path => deps.files.sha256(path)));
     const preserved = [...tables, 'weight_entries', 'sync_outbox', 'sync_state'];
     const readData = () => Promise.all(preserved.map(table => deps.db.getAllAsync(`SELECT * FROM ${table}`)));
@@ -55,7 +58,7 @@ test('清除缓存移除食谱与图片缓存，保留照片、账号状态、�
     let temporaryCleanups = 0;
     const files = { ...deps.files, clearTemporaryCache: async () => { temporaryCleanups++; } };
 
-    await clearCache({ recipeCatalog: catalog, files });
+    await clearCache({ ...deps, recipeCatalog: catalog, files });
     assert.equal(temporaryCleanups, 1);
     assert.equal(catalog.peek(recipe.id), undefined);
     online = false;

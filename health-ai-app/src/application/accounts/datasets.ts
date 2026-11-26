@@ -18,6 +18,9 @@ export class DatasetRegistry {
 
   async init() {
     const current = await this.db.getFirstAsync("SELECT 1 FROM sqlite_master WHERE type='table' AND name='account_datasets'");
+    await this.db.execAsync(`CREATE TABLE IF NOT EXISTS account_dataset_deletions (
+      owner_user_id TEXT PRIMARY KEY NOT NULL
+    )`);
     if (current) return;
     await this.db.transaction(async tx => {
       await tx.execAsync(`
@@ -40,7 +43,24 @@ export class DatasetRegistry {
     });
   }
 
+  async markDeletion(user: string): Promise<void> {
+    await this.db.runAsync('INSERT OR IGNORE INTO account_dataset_deletions(owner_user_id) VALUES(?)', [user]);
+  }
+
+  pendingDeletions(): Promise<Dataset[]> {
+    return this.db.getAllAsync(`SELECT d.* FROM account_datasets d JOIN account_dataset_deletions p
+      ON d.owner_user_id=p.owner_user_id`);
+  }
+
+  async finishDeletion(user: string): Promise<void> {
+    // Keep the marker so a stale credential cannot re-open a deleted account's data.
+    await this.db.runAsync('DELETE FROM account_datasets WHERE owner_user_id=?', [user]);
+  }
+
   async getOrCreate(user: string): Promise<Dataset> {
+    if (await this.db.getFirstAsync('SELECT 1 FROM account_dataset_deletions WHERE owner_user_id=?', [user])) {
+      throw new Error('此账号已注销');
+    }
     const find = () => this.db.getFirstAsync<Dataset>('SELECT * FROM account_datasets WHERE owner_user_id=?', [user]);
     const existing = await find();
     if (existing) return existing;

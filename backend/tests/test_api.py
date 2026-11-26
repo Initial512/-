@@ -147,7 +147,11 @@ def test_fail_closed(config):
 
 def test_openapi(client):
     schema = client.get("/openapi.json").json()
-    assert len(schema["paths"]) == 26
+    assert len(schema["paths"]) == 30
+    assert all(
+        "post" in schema["paths"][f"/v1/sync/photos/{action}"]
+        for action in ("consent", "upload", "download", "verify")
+    )
     assert schema["paths"]["/v1/me/agreements"]["put"]["security"]
     assert {
         "/v1/recipes",

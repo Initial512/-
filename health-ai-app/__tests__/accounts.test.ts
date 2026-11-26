@@ -407,3 +407,32 @@ test('older password endpoints returning 401 are distinguished from expired acce
   assert.equal(refreshes, 0);
   assert.equal(s.state.phase, 'ready');
 });
+
+test('确认注销后持久化待清理标记，重开注册表仍可重试且不影响另一账号', async () => {
+  const temp = makeTempDir('qingshi-account-deletion-');
+  const dbPath = join(temp.dir, 'registry.sqlite');
+  const first = await openNodeDb(dbPath);
+  const registry = new DatasetRegistry(first.db, randomUUID);
+  const { session, register } = fixture();
+  try {
+    await registry.init();
+    const user = await register('delete-dataset@example.test');
+    const target = await registry.getOrCreate(user.id);
+    const other = await registry.getOrCreate('other');
+    await assert.rejects(session.deleteAccount('incorrect-Synthetic-Password', () => registry.markDeletion(user.id)));
+    assert.deepEqual(await registry.pendingDeletions(), []);
+    await session.deleteAccount(password, () => registry.markDeletion(user.id));
+    assert.equal(session.state.phase, 'signed_out');
+    first.close();
+    const next = await openNodeDb(dbPath);
+    try {
+      const resumed = new DatasetRegistry(next.db, randomUUID);
+      await resumed.init();
+      assert.deepEqual((await resumed.pendingDeletions()).map(row => row.dataset_id), [target.dataset_id]);
+      await resumed.finishDeletion(user.id);
+      assert.deepEqual(await resumed.pendingDeletions(), []);
+      await assert.rejects(resumed.getOrCreate(user.id), /已注销/);
+      assert.equal((await resumed.getOrCreate('other')).dataset_id, other.dataset_id);
+    } finally { next.close(); }
+  } finally { temp.cleanup(); }
+});

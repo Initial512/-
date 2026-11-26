@@ -5,7 +5,7 @@ import time
 from uuid import uuid4
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import VerificationError, InvalidHashError
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Header, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import func, select, update, delete
 from sqlalchemy.orm import Session
@@ -22,6 +22,7 @@ from app.auth_schemas import (
     AgreementReceipt,
     AgreementVersions,
     CURRENT_AGREEMENTS,
+    LEGACY_AGREEMENTS,
     Message,
     Deletion,
     ChangePassword,
@@ -167,9 +168,7 @@ class Auth:
             row = db.execute(
                 select(AuthSession, User)
                 .join(User, User.id == AuthSession.user_id)
-                .where(
-                    AuthSession.access_hash == self.digest(credentials.credentials)
-                )
+                .where(AuthSession.access_hash == self.digest(credentials.credentials))
             ).first()
             session, user = row if row else (None, None)
             if (
@@ -213,7 +212,7 @@ class Auth:
         )
 
     def record_agreements(self, db, user_id, versions):
-        if versions != CURRENT_AGREEMENTS:
+        if versions not in (CURRENT_AGREEMENTS, LEGACY_AGREEMENTS):
             raise Fault(409, "agreement_version_changed")
         receipt = self.agreement_receipt(db, user_id, versions)
         if receipt is None:
@@ -415,15 +414,22 @@ class Auth:
                 return {"status": "completed"}
 
         @router.get("/me", response_model=Me)
-        def me(who=Depends(principal)):
+        def me(
+            who=Depends(principal),
+            x_qingshi_privacy_version: str | None = Header(default=None),
+        ):
             user, _ = who
+            versions = (CURRENT_AGREEMENTS, LEGACY_AGREEMENTS)
+            if x_qingshi_privacy_version != CURRENT_AGREEMENTS.privacy_version:
+                versions = (LEGACY_AGREEMENTS, CURRENT_AGREEMENTS)
             with Session(self.engine) as db:
                 return {
                     "id": user.id,
                     "email": user.email,
                     "status": user.status,
                     "email_verified": user.email_verified_at is not None,
-                    "agreements": self.agreement_receipt(db, user.id),
+                    "agreements": self.agreement_receipt(db, user.id, versions[0])
+                    or self.agreement_receipt(db, user.id, versions[1]),
                 }
 
         @router.put("/me/agreements", response_model=AgreementReceipt)
@@ -454,6 +460,9 @@ class Auth:
                 )
                 # Remove sensitive cached model content now; retain operation tombstones.
                 self.ai_queue.delete_user_content(db, user.id)
+                from app.health_sync import delete_user_sync
+
+                delete_user_sync(db, user.id)
                 self.audit(db, user.id, "deletion_requested")
                 db.commit()
             return {"status": "deleting", "retention_days": 30}

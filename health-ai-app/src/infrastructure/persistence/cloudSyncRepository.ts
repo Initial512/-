@@ -93,7 +93,7 @@ export async function serializeEntity(tx: SqlExecutor, entityType: SyncEntityTyp
       tx.getAllAsync<Row>('SELECT * FROM meal_photos WHERE meal_id=? ORDER BY created_at,id', [entityId]),
       tx.getAllAsync<Row>('SELECT * FROM food_items WHERE meal_id=? ORDER BY meal_revision,id', [entityId]),
       tx.getAllAsync<Row>('SELECT * FROM meal_food_corrections WHERE meal_id=? ORDER BY created_at,id', [entityId]),
-      tx.getAllAsync<Row>(`SELECT id,meal_id,photo_id,result_json,created_at,updated_at FROM ai_jobs
+      tx.getAllAsync<Row>(`SELECT id,meal_id,photo_id,created_at,updated_at FROM ai_jobs
         WHERE meal_id=? AND state='completed' AND result_json IS NOT NULL ORDER BY created_at,id`, [entityId]),
     ]);
     return { deleted: false, payload: mealPayload(meal, photos, foods, corrections, sources) };
@@ -145,7 +145,7 @@ async function serializeMealChunk(tx: SqlExecutor, chunk: DirtyOutboxRow[]): Pro
     tx.getAllAsync<Row>(`SELECT * FROM meal_photos WHERE meal_id IN (${marks}) ORDER BY meal_id,created_at,id`, ids),
     tx.getAllAsync<Row>(`SELECT * FROM food_items WHERE meal_id IN (${marks}) ORDER BY meal_id,meal_revision,id`, ids),
     tx.getAllAsync<Row>(`SELECT * FROM meal_food_corrections WHERE meal_id IN (${marks}) ORDER BY meal_id,created_at,id`, ids),
-    tx.getAllAsync<Row>(`SELECT id,meal_id,photo_id,result_json,created_at,updated_at FROM ai_jobs
+    tx.getAllAsync<Row>(`SELECT id,meal_id,photo_id,created_at,updated_at FROM ai_jobs
       WHERE meal_id IN (${marks}) AND state='completed' AND result_json IS NOT NULL ORDER BY meal_id,created_at,id`, ids),
   ]);
   const mealById = new Map(meals.map(meal => [String(meal.id), meal]));
@@ -312,10 +312,10 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
     const photoId = requiredString(value.id, 'photo.id');
     if (requiredString(value.meal_id, 'photo.meal_id') !== id) throw new Error('远端照片来源不一致');
     const local = localById.get(photoId);
-    if (local?.status === 'local_saved') continue;
     const remoteStatus = requiredString(value.status, 'photo.status');
-    const nextStatus = local?.status === 'local_saved' ? 'local_saved' : remoteStatus === 'deleted' ? 'deleted' : 'missing';
-    const path = typeof local?.relative_path === 'string' ? local.relative_path : `photos/cloud-sync/${photoId}.photo`;
+    if (local?.status === 'deleted' || (local?.status === 'local_saved' && remoteStatus !== 'deleted')) continue;
+    const nextStatus = remoteStatus === 'deleted' ? 'deleted' : 'missing';
+    const path = typeof local?.relative_path === 'string' ? local.relative_path : `photos/cloud-sync/${photoId}.jpg`;
     await tx.runAsync(`INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at)
       VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET sha256=excluded.sha256,byte_size=excluded.byte_size,width=excluded.width,
       height=excluded.height,capture_source=excluded.capture_source,status=excluded.status,created_at=excluded.created_at`,
@@ -335,7 +335,7 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
     if (sourcePhoto && !photos.some(photo => photo.id === sourcePhoto) && !localById.has(sourcePhoto)) {
       await tx.runAsync(`INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at)
         VALUES(?,?,?, ?,1,NULL,NULL,'library','missing',?) ON CONFLICT(id) DO NOTHING`,
-      [sourcePhoto, id, `photos/cloud-sync/${sourcePhoto}.photo`, '0'.repeat(64), now]);
+      [sourcePhoto, id, `photos/cloud-sync/${sourcePhoto}.jpg`, '0'.repeat(64), now]);
     }
   }
   if (!sourceValues.length && photos.length) {
@@ -346,10 +346,9 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
   for (const source of sourceValues) {
     const jobId = requiredString(source.id, 'source.id');
     const photoId = requiredString(source.photo_id, 'source.photo_id');
-    const result = source.result == null ? null : json(source.result);
     await tx.runAsync(`INSERT INTO ai_jobs(id,idempotency_key,kind,meal_id,photo_id,state,attempts,model,prompt_version,result_json,created_at,updated_at)
       VALUES(?,?,'recognize_photo',?,?,'completed',0,'cloud_sync','cloud_sync',?,?,?) ON CONFLICT(id) DO NOTHING`,
-    [jobId, `cloud_sync:${jobId}`, id, photoId, result, requiredNumber(source.created_at, 'source.created_at'), requiredNumber(source.updated_at, 'source.updated_at')]);
+    [jobId, `cloud_sync:${jobId}`, id, photoId, null, requiredNumber(source.created_at, 'source.created_at'), requiredNumber(source.updated_at, 'source.updated_at')]);
     const valid = await tx.getFirstAsync('SELECT 1 FROM ai_jobs WHERE id=? AND meal_id=? AND photo_id=?', [jobId, id, photoId]);
     if (!valid) throw new Error('远端食物来源与本机任务不一致');
   }

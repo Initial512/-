@@ -16,7 +16,20 @@ def validate_payload(value):
                 normalized = key.lower().replace("-", "_")
                 if (
                     normalized
-                    in {"base64", "bytes", "file_bytes", "photo_bytes", "image_bytes"}
+                    in {
+                        "base64",
+                        "bytes",
+                        "file_bytes",
+                        "photo_bytes",
+                        "image_bytes",
+                        "relative_path",
+                        "file_uri",
+                        "photo_uri",
+                        "local_path",
+                        "raw_response",
+                        "raw_ai_response",
+                        "result_json",
+                    }
                     or normalized.endswith("_base64")
                     or normalized.endswith("_bytes")
                 ):

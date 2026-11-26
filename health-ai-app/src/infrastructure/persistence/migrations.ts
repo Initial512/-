@@ -506,6 +506,30 @@ CREATE INDEX idx_meals_failed_current ON meals(statistics_date)
   WHERE deleted_at IS NULL AND status='failed_final';
 `,
   },
+  {
+    version: 16,
+    sql: `
+CREATE TABLE meal_photo_backup (
+  photo_id TEXT PRIMARY KEY NOT NULL REFERENCES meal_photos(id) ON DELETE CASCADE,
+  generation INTEGER,
+  confirmed_sha256 TEXT,
+  retry_after INTEGER NOT NULL DEFAULT 0,
+  failures INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE meal_photo_file_deletions (relative_path TEXT PRIMARY KEY NOT NULL);
+CREATE TRIGGER queue_new_photo_backup AFTER INSERT ON meal_photos
+WHEN NEW.status='local_saved'
+  AND EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+  AND EXISTS (SELECT 1 FROM app_settings WHERE key='meal_photo_backup_consent' AND value='meal-photos-2026-11-26.1')
+BEGIN INSERT INTO meal_photo_backup(photo_id) VALUES(NEW.id); END;
+CREATE TRIGGER queue_deleted_photo_file AFTER UPDATE OF status ON meal_photos
+WHEN NEW.status='deleted' AND OLD.status!='deleted'
+BEGIN
+  INSERT OR IGNORE INTO meal_photo_file_deletions(relative_path) VALUES(OLD.relative_path);
+  DELETE FROM meal_photo_backup WHERE photo_id=OLD.id;
+END;
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

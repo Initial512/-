@@ -6,6 +6,7 @@ import { PillButton } from '../../ui/moonlight/Page.tsx';
 import { queueMealCorrection } from '../../infrastructure/persistence/mealRepository.ts';
 import { PROMPT_VERSION } from '../../infrastructure/deepseek/config.ts';
 import { resolveMealReplacement } from '../../application/replaceMealPhoto.ts';
+import { removeMealPhoto } from '../../application/mealPhotoCloud.ts';
 import { deleteMeal } from '../../application/keyAndMaintenance.ts';
 import { createMealAppend } from '../../application/mealAppend.ts';
 import { createMealEditing } from '../../application/mealEditing.ts';
@@ -54,6 +55,21 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
   const d = detail?.mealId === route.mealId ? detail : null;
   const path = d?.meal?.photoPath ?? (d?.record?.photo_status === 'local_saved' ? d.record.relative_path : null);
   const record = d?.record;
+  const photoCloud = deps.photoCloud;
+  const historyPhotos = d?.photos;
+  useEffect(() => {
+    if (!photoCloud || !historyPhotos?.length) return;
+    let active = true;
+    void (async () => {
+      let changed = false;
+      for (const photo of historyPhotos) {
+        if (!active) break;
+        if (await photoCloud.restore(photo.id)) changed = true;
+      }
+      if (changed && active) bumpDetailEpoch();
+    })();
+    return () => { active = false; };
+  }, [photoCloud, online, historyPhotos, bumpDetailEpoch]);
   const jobId = route.appendJobId ?? record?.job_id;
   const operation = jobId ? operations?.[jobId] : undefined;
   const state = record?.job_state;
@@ -182,6 +198,11 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       return completing.current;
     }}
     managed={managed} onAiKey={openAiAccess} onRetake={() => photoActions.retake(route.mealId)}
+    onConfirmDeletePhoto={d?.photos.length ? async photoId => {
+      await removeMealPhoto(deps, route.mealId, photoId);
+      bumpDetailEpoch();
+      await Promise.allSettled([refresh(deps), refreshRecordsAfterMealChange()]);
+    } : undefined}
     onConfirmDelete={async unapprovedOnly => {
       try {
         await deleteMeal(deps, route.mealId, unapprovedOnly);

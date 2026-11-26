@@ -241,9 +241,10 @@ export class AccountSession {
     await this.authorized('/v1/auth/password/change', { current_password, password });
     await this.clearSession(g);
   }
-  async deleteAccount(password: string) {
+  async deleteAccount(password: string, confirmed?: () => Promise<void>) {
     const g = this.generation;
     await this.authorized('/v1/me', { password }, 'DELETE');
-    await this.clearSession(g);
+    try { await confirmed?.(); }
+    finally { await this.clearSession(g); }
   }
 }

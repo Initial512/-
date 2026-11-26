@@ -1,16 +1,18 @@
 import * as SQLite from 'expo-sqlite';
 import * as Crypto from 'expo-crypto';
 import * as Network from 'expo-network';
+import { Directory, Paths } from 'expo-file-system';
 import { AccountSession } from '../../application/accounts/session.ts';
 import { SyntheticAccountBackend } from '../../application/accounts/mock.ts';
 import { createAccountHttp } from '../../application/accounts/api.ts';
 import { DatasetLease, DatasetRegistry, type Dataset } from '../../application/accounts/datasets.ts';
 import { expoSecureStorage } from '../secrets/expoSecureStorage.ts';
-import { createApiKeyStore, type SecretStorage } from '../secrets/apiKeyStore.ts';
+import { API_KEY_INSTANCE_STORAGE_KEY, API_KEY_STORAGE_KEY, API_KEY_VERIFIED_STORAGE_KEY, createApiKeyStore, type SecretStorage } from '../secrets/apiKeyStore.ts';
 import { createExpoFileOps } from '../photos/expoFileOps.ts';
 import { createSerializedDatabase, type SqlDatabase, type SqlExecutor } from '../persistence/sqlDatabase.ts';
 import { migrate } from '../persistence/migrations.ts';
 import { initializeSyncState } from '../persistence/cloudSyncRepository.ts';
+import { MealPhotoCloud } from '../../application/mealPhotoCloud.ts';
 import { CloudSyncController, instrumentCloudSyncWrites } from '../../application/cloudSync.ts';
 import { clearAllData, type ClearSyncMode } from '../../application/clearData.ts';
 import { clearPreparedImageCache } from '../photos/preparedImageCache.ts';
@@ -76,14 +78,22 @@ function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDataba
   };
   const db = guarded(serialized, lease);
   const files = guarded(createExpoFileOps(dataset.root), lease, ['toUri']);
-  const sync = accountApiUrl() ? new CloudSyncController({
+  const ownerCurrent = () => accountSession.state.user?.id === dataset.owner_user_id
+    && state.active?.dataset.dataset_id === dataset.dataset_id;
+  const photoCloud = hostedUrl ? new MealPhotoCloud({
+    db, files, now: Date.now, ownerCurrent,
+    online: async () => { const info = await Network.getNetworkStateAsync(); return info.isConnected !== false && info.isInternetReachable !== false; },
+    authorized: (path, body) => accountSession.authorized(path, body, 'POST'),
+  }) : undefined;
+  const sync = hostedUrl ? new CloudSyncController({
     db, ownerUserId: dataset.owner_user_id, datasetId: dataset.dataset_id, newId: () => Crypto.randomUUID(),
-    ownerCurrent: () => accountSession.state.user?.id === dataset.owner_user_id && state.active?.dataset.dataset_id === dataset.dataset_id,
+    ownerCurrent,
+    afterSync: () => photoCloud?.start(),
     authorized: (path, body, method) => accountSession.authorized(path, body, method),
     cleanup: (mode: ClearSyncMode) => clearAllData({ db, files, now: Date.now }, { syncMode: mode }),
   }) : undefined;
   return { ownerUserId: dataset.owner_user_id, canCreateHealthProfile: () => accountSession.state.user?.id === dataset.owner_user_id,
-    db: sync ? instrumentCloudSyncWrites(db, () => sync.notifyLocalChange()) : db, files,
+    db: sync ? instrumentCloudSyncWrites(db, () => sync.notifyLocalChange()) : db, files, photoCloud,
     keys: guarded(createApiKeyStore(storage, () => Crypto.randomUUID()), lease), sync };
 }
 export async function closeAccountDataset() {
@@ -91,12 +101,40 @@ export async function closeAccountDataset() {
   const old = state.active;
   state.active = null;
   if (old) {
-    await old.deps.sync?.close();
+    await Promise.all([old.deps.sync?.close(), old.deps.photoCloud?.close()]);
     await old.lease.close();
     // Web 预览保留内存连接，退出或切换账号后再次登录仍能看到该账号的本机记录。
     if (!webPreview) await old.raw.closeAsync();
   }
 }
+export async function purgeDeletedAccountDatasets(): Promise<boolean> {
+  const registry = await initializeAccountRegistry();
+  let complete = true;
+  for (const dataset of await registry.pendingDeletions()) {
+    try {
+      if (state.active?.dataset.dataset_id === dataset.dataset_id) throw new Error('请先关闭当前数据集');
+      if (webPreview) {
+        const raw = previewDatabases.get(dataset.dataset_id);
+        await raw?.closeAsync();
+        previewDatabases.delete(dataset.dataset_id);
+      } else {
+        if (!/^[A-Za-z0-9-]{8,64}$/.test(dataset.dataset_id)
+          || dataset.root !== `datasets/${dataset.dataset_id}` || !/^[A-Za-z0-9_-]+\.sqlite$/.test(dataset.db_name)) {
+          throw new Error('数据集路径无效');
+        }
+        const root = new Directory(Paths.document, dataset.root);
+        if (root.exists) root.delete();
+        await SQLite.deleteDatabaseAsync(dataset.db_name);
+        for (const key of [API_KEY_STORAGE_KEY, API_KEY_VERIFIED_STORAGE_KEY, API_KEY_INSTANCE_STORAGE_KEY]) {
+          await expoSecureStorage.deleteItemAsync(`dataset.${dataset.dataset_id}.${key}`);
+        }
+      }
+      await registry.finishDeletion(dataset.owner_user_id);
+    } catch { complete = false; }
+  }
+  return complete;
+}
+
 export async function activateAccountDataset(dataset: Dataset) {
   if (state.active) throw new Error('请先关闭当前数据集');
   const cached = webPreview ? previewDatabases.get(dataset.dataset_id) : undefined;

@@ -66,3 +66,20 @@ test('隔离记录明确显示未同步，鉴权失效仅提供重新登录', as
   await fireEvent.press(screen.getByRole('button', { name: '联网重新登录' }));
   expect(login).toHaveBeenCalledTimes(1);
 });
+
+test('健康记录已同步仍需独立确认新照片备份授权', async () => {
+  const sync = syncStub({ ...status, phase: 'idle' });
+  const grantConsent = jest.fn(async () => undefined);
+  const photoCloud = { hasConsent: async () => false, grantConsent } as unknown as import('../../src/application/mealPhotoCloud.ts').MealPhotoCloud;
+  await render(<Providers><SyncSettingsScreen sync={sync} photoCloud={photoCloud} onBack={() => {}} /></Providers>);
+  const row = await screen.findByRole('button', { name: '餐食照片云备份，未开启' });
+  await fireEvent.press(row);
+  expect(screen.getByText(/此前保存的照片留在原设备/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '暂不开启' }));
+  expect(grantConsent).not.toHaveBeenCalled();
+  await fireEvent.press(row);
+  await fireEvent.press(screen.getByRole('button', { name: '允许备份' }));
+  await waitFor(() => expect(grantConsent).toHaveBeenCalledTimes(1));
+  expect(screen.getByText('已开启')).toBeTruthy();
+  expect(sync.grantConsent).not.toHaveBeenCalled();
+});

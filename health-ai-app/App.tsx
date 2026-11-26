@@ -156,6 +156,6 @@ function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) 
     <CameraOverlay photo={photo} keyState={keyState} managed={isWebAccountPreview() || !!deps.visionGateway} />
     <ConfirmDialog visible={syncPhase === 'consent_required' && !syncConsentDismissed} title="允许健康记录云同步？" busy={syncConsentBusy}
       cancelLabel="暂不同步" confirmLabel="同意并同步" onCancel={() => { if (!syncConsentBusy) setSyncConsentDismissed(true); }} onConfirm={() => { void acceptSyncConsent(); }}
-      paragraphs={['授权后，健康档案、餐食与营养历史、营养目标/计划和体重历史会在你的账号设备间同步。云同步只传输恢复记录所需的照片元数据。', '删除餐食记录后，删除会同步到同一账号的其他设备。离线删除会在恢复联网后同步。']} />
+      paragraphs={['授权后，健康档案、餐食与营养历史、营养目标/计划和体重历史会在你的账号设备间同步。健康记录同步只传输恢复记录所需的照片元数据。照片原图备份在设置中单独授权。', '删除餐食记录后，删除会同步到同一账号的其他设备。离线删除会在恢复联网后同步。']} />
   </BackProvider>;
 }

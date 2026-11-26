@@ -23,6 +23,7 @@ from app.schemas import Recognition, Recipe, Status, Error
 from app.queue import Queue
 from app.recipes import recipe_routes
 from app.health_sync import HealthSync
+from app.meal_photos import PHOTO_REQUEST_BYTES
 
 logger = logging.getLogger("qingshi.audit")
 
@@ -52,6 +53,7 @@ class RequestLimits:
         self.app = app
         self.max_body_bytes = max_body_bytes
         self.photo_upload_slots = BoundedSemaphore(photo_upload_concurrency)
+        self.photo_storage_slots = BoundedSemaphore(photo_upload_concurrency)
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -62,6 +64,12 @@ class RequestLimits:
         trace = state["trace"] = str(uuid4())
         state["body_complete"] = False
         size, disconnected, oversized = 0, False, False
+        photo_storage = scope["path"].startswith("/v1/sync/photos/")
+        max_body_bytes = (
+            min(self.max_body_bytes, PHOTO_REQUEST_BYTES)
+            if photo_storage
+            else self.max_body_bytes
+        )
 
         async def counted_receive():
             nonlocal size, disconnected, oversized
@@ -69,7 +77,7 @@ class RequestLimits:
             if message["type"] == "http.request":
                 size += len(message.get("body", b""))
                 state["body_complete"] = not message.get("more_body", False)
-                if size > self.max_body_bytes:
+                if size > max_body_bytes:
                     oversized = True
                     raise BodyLimitExceeded()
             elif message["type"] == "http.disconnect" and not state["body_complete"]:
@@ -127,10 +135,15 @@ class RequestLimits:
         ]
         if len(lengths) == 1 and lengths[0].isdigit():
             value = lengths[0].lstrip(b"0")
-            limit = str(self.max_body_bytes).encode("ascii")
+            limit = str(max_body_bytes).encode("ascii")
             oversized = (len(value), value) > (len(limit), limit)
-        acquired = scope["path"] == "/v1/ai/recognitions" and scope["method"] == "POST"
-        if acquired and not self.photo_upload_slots.acquire(blocking=False):
+        slots = None
+        if scope["method"] == "POST":
+            if photo_storage:
+                slots = self.photo_storage_slots
+            elif scope["path"] == "/v1/ai/recognitions":
+                slots = self.photo_upload_slots
+        if slots is not None and not slots.acquire(blocking=False):
             await error(Request(scope), 429, "rate_limited")(
                 scope, receive, send_response
             )
@@ -148,8 +161,8 @@ class RequestLimits:
                 if not disconnected:
                     raise
         finally:
-            if acquired:
-                self.photo_upload_slots.release()
+            if slots is not None:
+                slots.release()
 
 
 async def ensure_body_limit(request: Request):
@@ -195,7 +208,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     accounts.install(app)
     app.state.accounts = accounts
     app.state.health_sync = HealthSync(engine, cfg, clock)
-    app.state.health_sync.install(app, accounts.principal)
+    app.state.health_sync.install(app, accounts.principal, accounts.locked_active_user)
 
     def auth(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
         if cfg.auth_mode == "account":

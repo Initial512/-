@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { AccountContext, type AccountEntryMode } from '../../application/accounts/context.tsx';
 import type { Dataset } from '../../application/accounts/datasets.ts';
 import type { AccountState } from '../../application/accounts/session.ts';
-import { accountSession as auth, initializeAccountRegistry, closeAccountDataset, activateAccountDataset, withMaintenance } from '../../application/accounts/runtime.ts';
+import { accountSession as auth, initializeAccountRegistry, closeAccountDataset, activateAccountDataset, purgeDeletedAccountDatasets, withMaintenance } from '../../application/accounts/runtime.ts';
 import { accountApiUrl } from '../../config/accountFlags.ts';
 import { AccountScreen, type AccountActions } from '../../features/accounts/AccountScreen.tsx';
 import { WelcomeScreen } from '../../features/me/StaticScreens.tsx';
@@ -65,6 +65,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
         await withMaintenance(async () => {
           if (!alive) return;
           await closeAccountDataset();
+          await purgeDeletedAccountDatasets();
           await openForCurrentIdentity();
         });
         if (alive) { setState({ ...auth.state }); setBusy(false); }
@@ -118,8 +119,12 @@ export function AccountBoundary({ children, managed, registerBack }: {
       setError('密码已修改，请使用新密码重新登录。');
     },
     remove: async password => {
-      await transition(() => auth.deleteAccount(password), true);
-      setError('账号已注销。本机记录仍保留，此账号已无法重新登录。');
+      const user = auth.state.user;
+      if (!user) throw new Error('请先登录');
+      const registry = await initializeAccountRegistry();
+      await transition(() => auth.deleteAccount(password, () => registry.markDeletion(user.id)), true);
+      const cleaned = await purgeDeletedAccountDatasets();
+      setError(cleaned ? '账号已注销，当前设备上的账号数据已清除。' : '账号已注销，本机数据清理将在下次启动时重试。');
     },
   };
   const signOut = async () => {

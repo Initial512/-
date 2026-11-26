@@ -29,6 +29,8 @@ def test_migration(tmp_path, monkeypatch):
         "health_sync_snapshots",
         "health_sync_snapshot_items",
         "health_sync_resets",
+        "meal_photo_backups",
+        "meal_photo_chunks",
     } <= tables
     assert any(
         c["column_names"] == ["owner", "operation_id"]

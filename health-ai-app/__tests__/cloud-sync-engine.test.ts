@@ -3,8 +3,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { AccountError, createAccountHttp } from '../src/application/accounts/api.ts';
-import { CURRENT_AGREEMENTS } from '../src/application/accounts/agreements.ts';
-import { CloudSyncController } from '../src/application/cloudSync.ts';
+import { HEALTH_SYNC_CONSENT_VERSION, CloudSyncController } from '../src/application/cloudSync.ts';
 import { getSyncState, initializeSyncState, saveWeightEntry, serializeDirtyOutbox, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { cancelMeal, createMealWithPhotoAndJob, setMealType, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeTempDir, openNodeDb, traceSql } from './helpers/nodeAdapters.ts';
@@ -28,7 +27,7 @@ async function fixture(responder: Responder, options: { now?: { value: number };
   const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
   if (options.sql) opened.db = traceSql(opened.db, options.sql);
   await initializeSyncState(opened.db, { ...identity, deviceId: options.deviceId ?? identity.deviceId }, 1);
-  await opened.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='consent_pending' WHERE id=1", [CURRENT_AGREEMENTS.privacy_version]);
+  await opened.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='consent_pending' WHERE id=1", [HEALTH_SYNC_CONSENT_VERSION]);
   const calls: Call[] = [];
   let sequence = 0;
   const controller = new CloudSyncController({ db: opened.db, ownerUserId: identity.ownerUserId, datasetId: identity.datasetId,
@@ -429,7 +428,7 @@ test('隐私协议升级要求重新授权，未授权前不发送同步请求',
     await f.controller.grantConsent();
     await f.controller.runNow();
     const consent = f.calls.find(call => call.path === '/v1/sync/consent');
-    assert.equal(consent?.body.privacy_version, CURRENT_AGREEMENTS.privacy_version);
+    assert.equal(consent?.body.privacy_version, HEALTH_SYNC_CONSENT_VERSION);
     assert.equal((await getSyncState(f.opened.db))?.consented_at, 1000);
   } finally { await f.close(); }
 });
