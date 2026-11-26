@@ -55,11 +55,15 @@ async function finishFiles(deps: ClearDeps, progress: Progress, syncMode?: Clear
       await deps.db.runAsync('UPDATE data_clear_progress SET paths_json=? WHERE id=1', [JSON.stringify(residual)]);
       throw new Error('photo cleanup remains pending');
     }
-    await deps.db.transaction(async tx => {
-      if (syncMode) await applyClearedState(tx, syncMode, deps.now());
-      await tx.runAsync("UPDATE sync_state SET reset_pending=0,last_status='idle',last_error=NULL,retry_after=0,failures=0 WHERE reset_pending=? AND generation=0", [GENERATION_CLEANUP_PENDING]);
-      await tx.runAsync('UPDATE data_clear_progress SET completed=1 WHERE id=1');
-    });
+    const generationCompleted = await deps.db.getFirstAsync(
+      'SELECT 1 FROM sync_state WHERE reset_pending=? AND generation=0', [GENERATION_CLEANUP_PENDING]);
+    if (syncMode || generationCompleted) {
+      await deps.db.transaction(async tx => {
+        if (syncMode) await applyClearedState(tx, syncMode, deps.now());
+        await tx.runAsync("UPDATE sync_state SET reset_pending=0,last_status='idle',last_error=NULL,retry_after=0,failures=0 WHERE reset_pending=? AND generation=0", [GENERATION_CLEANUP_PENDING]);
+        await tx.runAsync('UPDATE data_clear_progress SET completed=1 WHERE id=1');
+      });
+    } else await deps.db.runAsync('UPDATE data_clear_progress SET completed=1 WHERE id=1');
     setCleanupPending(false);
   } catch {
     throw new Error('数据已清除，照片清理待重试；请重启应用重试');

@@ -26,7 +26,7 @@ test('confirm returns to existing overview; onboarding exits home; repeated view
 test('home nutrition cards have no overview, button wrappers or click feedback', () => {
   const source=read('src/features/dashboard/MoonlightHome.tsx');
   assert.doesNotMatch(source,/今日概况|setOverview|rememberFocus|ref=\{lens\}|<Sheet/);
-  assert.match(source,/<View style=\{s.energyRow\}>/);
+  assert.match(source,/accessibilityLabel=\{.已摄入目标热量的 \$\{consumedPercent\}%/);
   assert.match(source,/<Card style=\{s.metric\}>/);
   assert.match(source,/<Card key=\{key\} style=\{s.metric\}>/);
 });

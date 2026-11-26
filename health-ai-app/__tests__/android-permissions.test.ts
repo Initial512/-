@@ -55,6 +55,6 @@ test('B-05 production and isolated profiles emit an overlay removal marker; deve
     assert.ok(config.plugins.some((p: unknown) => p === 'expo-secure-store'));
     assert.ok(config.plugins.some((p: unknown) => p === 'expo-sqlite'));
     assert.ok(config.plugins.some((p: unknown) => Array.isArray(p) && p[0] === 'expo-camera'));
-    assert.ok(config.plugins.some((p: unknown) => Array.isArray(p) && p[0] === 'expo-dev-client'));
+    assert.equal(config.plugins.some((p: unknown) => Array.isArray(p) && p[0] === 'expo-dev-client'), profile === 'development');
   }
 });

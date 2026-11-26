@@ -48,10 +48,10 @@ test('原型页：未显式开启时替换为空桩，真实页面不进入生�
   }
 });
 
-test('原型页：preview 与 native-test 即使误设开启变量也强制空桩', () => {
+test('原型页：preview 与 native-test 对开发开关失败关闭', () => {
   for (const profile of ['preview', 'native-test']) {
-    const resolved = resolvePrototype('true', profile);
-    assert.match(resolved.filePath, /photoTempDisabled\.tsx$/, `${profile} 必须使用空桩`);
+    assert.throws(() => resolvePrototype('true', profile), /development features off/);
+    assert.match(resolvePrototype('false', profile).filePath, /photoTempDisabled\.tsx$/);
   }
 });
 
