@@ -46,7 +46,7 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onOpenGeneral,
       {onOpenSync ? <SettingsItem label="云同步" icon="retry" value={syncStatus.label} onPress={onOpenSync} /> : null}
     </SettingsGroup> : null}
     {onOpenGeneral || (!managed && rows.includes('aiKey')) ? <SettingsGroup>
-      {onOpenGeneral ? <SettingsItem label="通用设置" icon="settings" divider={!managed && rows.includes('aiKey')} onPress={onOpenGeneral} /> : null}
+      {onOpenGeneral ? <SettingsItem label="通用设置" icon="sliders" divider={!managed && rows.includes('aiKey')} onPress={onOpenGeneral} /> : null}
       {!managed && rows.includes('aiKey') ? <SettingsItem label="AI 与 Key" icon="key"
         value={KEY_STATUS_TEXT[keyStatus]} onPress={() => onOpen('aiKey')} /> : null}
     </SettingsGroup> : null}

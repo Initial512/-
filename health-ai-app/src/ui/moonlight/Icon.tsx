@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-export type IconName = 'flash' | 'camera' | 'overview' | 'records' | 'person' | 'back' | 'more' | 'details' | 'check' | 'retry' | 'close' | 'chevron' | 'chevronBack' | 'library' | 'settings' | 'trash' | 'storage' | 'home'
+export type IconName = 'flash' | 'camera' | 'overview' | 'records' | 'person' | 'back' | 'more' | 'details' | 'check' | 'retry' | 'close' | 'chevron' | 'chevronBack' | 'library' | 'settings' | 'sliders' | 'trash' | 'storage' | 'home'
   | 'plus' | 'meal' | 'recipe' | 'flame' | 'carbs' | 'fat' | 'protein' | 'sparkles' | 'calendar' | 'key' | 'warning' | 'document' | 'shield' | 'trends' | 'photo' | 'pencil' | 'search' | 'arrowUp' | 'clock' | 'mail' | 'logout' | 'eye' | 'eyeOff';
 const paths: Partial<Record<IconName, string>> = {
   flash: 'm13 2-8 12h6l-1 8 9-13h-7l1-7Z',
@@ -26,6 +26,7 @@ const paths: Partial<Record<IconName, string>> = {
   records: 'M7 3H4v18h16V3h-3M8 9h8M8 13h8M8 17h5',
   library: 'm3 17 6-6 4 4 3-3 5 5',
   settings: 'M10 1h4l.6 2.6 1.4.6 2.3-1.4 2.9 2.9-1.4 2.3.6 1.4L23 10v4l-2.6.6-.6 1.4 1.4 2.3-2.9 2.9-2.3-1.4-1.4.6L14 23h-4l-.6-2.6-1.4-.6-2.3 1.4-2.9-2.9L4.2 16l-.6-1.4L1 14v-4l2.6-.6.6-1.4-1.4-2.3 2.9-2.9L8 4.2l1.4-.6Z',
+  sliders: 'M3 6h18M3 12h18M3 18h18M8 4v4m8 2v4m-6 2v4',
   trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
   storage: 'M3 12l3-7h12l3 7v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 12h18M7 15.5h.01M11 15.5h.01',
   home: 'm3 11 9-8 9 8M5 10v11h14V10M10 21v-7h4v7',
