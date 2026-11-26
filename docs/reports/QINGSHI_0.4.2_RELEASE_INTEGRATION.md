@@ -34,7 +34,7 @@
 
 实测候选 API 运行 UID 为 10001。两份 API 密钥的权限均为 `0600`、属主 10001、长度 32 字节；维护进程未挂载密钥。三个应用容器均采用只读根文件系统、`cap_drop: ALL` 和 `no-new-privileges`。候选连 0013 结构时 readiness 返回 503。隔离 3 秒慢请求设定实测 3.01 秒返回 408，经过 Caddy 的 7 MiB 加 1 字节请求获 413。
 
-## 真机验收结果与切换条件
+## vc57 真机验收阶段
 
 Redmi K60 专用用户的 vc57 已连隔离 0016 完成相册导入、授权、离线保存、上传 503 后跨进程续传、清理缓存后照片与缩略图恢复、食谱离线读取、单张照片与整餐删除。仅生成 1 次 Mock 识别请求。真机结果和未覆盖的分支见 [0.4.2 真机验收记录](QINGSHI_0.4.2_DEVICE_ACCEPTANCE.md)。
 
@@ -57,4 +57,13 @@ Redmi K60 专用用户的 vc57 已连隔离 0016 完成相册导入、授权、�
 
 部署位置为 `/opt/qingshi-stage`，独立 Compose 项目 `qingshi-stage` 使用专用网络、数据库卷、健康内容密钥和会话密钥。数据库仅容器内可达，API 仅监听回环 `18042`。新数据库已显式迁移到 `0016`，readiness 返回 200。公网路由禁止账号注册，合成账号通过回环 API 预置。环境采用账号认证、`PROVIDER=mock`、`ALLOW_REAL_AI=false`。一项合成 Mock 任务实际返回 202 并由 Worker 完成。
 
-独立 `qingshi-stage-caddy.service` 负责 `https://48.216.241.101`，证书状态存放在持久目录并由 systemd 管理。待公网 TCP 443 规则复核后完成 CA 签发，以及主机和 Android 的证书验证。首次 TLS-ALPN-01 校验从 CA 侧连接超时，暂未构建顺延验收 APK。
+独立 `qingshi-stage-caddy.service` 负责 `https://48.216.241.101`。首次 TLS-ALPN-01 校验从 CA 侧连接超时。Azure 允许公网 TCP 443 后，Let’s Encrypt 签发包含该 IP 的证书，有效期至 2026-12-03 06:57（Asia/Shanghai）。本机系统信任链和 Android 35 WebView 默认信任均读到 readiness 200。Caddy 重启后证书序列号保持一致，原地址继续返回 200。证书状态存放在持久目录，启用 ACME 自动续期。Caddy 与容器均有重启策略，可跨操作会话保持服务。公网注册返回 404，未认证访问 `/v1/me` 返回 401。
+
+固定入口通过后以原发行签名本地构建一份 [0.4.2 / vc58 验收 APK](../../health-ai-app/artifacts/qingshiji-0.4.2-vc58-hosted-internal-acceptance.apk)，`hosted-internal`、`com.aihealth.mvp`、`arm64-v8a`、34,542,350 字节，SHA-256 `c6ad11bfacc4d57ec4c3dcaee0c2eaa7059e48cdc9f8824fc51bd7cb875a1060`。构建提交 `d2f300c` 仅改版号，构建副本仅覆盖验收后端地址。正式包仍需使用生产 HTTPS 并顺延编号。
+
+## vc59 正式候选冻结
+
+- 业务源码仍冻结于 `1ada118ea7c39bc11f517d8d690ece09ff983053`。服务端沿用本节记录的 OCI 和 PostgreSQL `0016`。正式 APK 的干净源码提交 `eda159b9adaa2d062378a38882886cb0a7c0269f` 在 vc58 基础上只更新 versionCode。工作区原有修改未进入构建。
+- [0.4.2 / vc59 正式候选 APK](../../health-ai-app/artifacts/qingshiji-0.4.2-vc59-hosted-internal.apk) 采用原发行签名、`hosted-internal`、`com.aihealth.mvp`、`arm64-v8a`。产物 34,542,354 字节，SHA-256 `c71a44997449043e82e158c8184ee1666c17ff513447c4f1a2f28b4f2044dcf0`。签名证书 SHA-256 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`。核对实际 APK 内嵌生产地址 `https://47.76.54.27`、源码提交、Manifest、非明文传输、防备份规则和编译产物隔离。K60 保留 vc58 验收包。
+- [vc58 真机验收](QINGSHI_0.4.2_DEVICE_ACCEPTANCE.md) 补齐 K60 与 AOSP 的实际会话恢复、并发冲突、照片恢复和删除、已有目标文件替代、相机快门、EXIF/GPS 回收及账号注销和任务取消。结束专用 SSH 会话后，再以公信证书访问 Azure readiness，仍返回 200。
+- 正式分发前，香港需在获批窗口执行停写、备份、到 `0016` 的迁移和服务验收。回退以保留 `0016` 及升级后增量的前向恢复为准。香港 `CRIT-01` 最小热修复保持独立授权。当前生产仍为 0.4.0 / 0013。
