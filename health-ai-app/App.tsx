@@ -88,7 +88,8 @@ function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) 
     recordDates: [...homeRecordDates, ...recordsData.dates], today: day, tzOffsetMin: deps?.tzOffsetMin() ?? 0 }), [dateFloorSources, homeRecordDates, recordsData.dates, deps]);
 
   // 食谱页的浏览条件和 AI 对话放在根部：进入详情再返回时仍在。
-  const recipeAsk = useMemo<RecipeAsk | null>(() => (deps ? (history, question, signal) => askRecipeAssistant(deps, history, question, signal) : null), [deps]);
+  const recipeAsk = useMemo<RecipeAsk | null>(() => (deps ? (history, question, signal) =>
+    isWebAccountPreview() ? Promise.resolve({ kind: 'offline' as const }) : askRecipeAssistant(deps, history, question, signal) : null), [deps]);
   const recipes = useRecipeSession(recipeAsk, useCallback(() => { if (deps) void refresh(deps); }, [deps, refresh]));
 
   const detail = useMealDetail(deps, route.name === 'meal' ? route.mealId : null, route.name === 'meal' ? route.appendJobId : undefined);

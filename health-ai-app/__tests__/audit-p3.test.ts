@@ -74,7 +74,7 @@ test('recipe assistant immediately reports active recognition without creating a
     try {
       const result = await askRecipeAssistant(env.deps, [], '推荐一道菜');
       assert.deepEqual(result, { kind: 'recognition_busy' });
-      assert.equal(describeAskFailure({ kind: 'recognition_busy' }).text, '正在识别，请稍后');
+      assert.equal(describeAskFailure({ kind: 'recognition_busy' }).text, '正在识别餐食，完成后再试吧。');
       assert.deepEqual(await env.deps.db.getAllAsync('SELECT * FROM recipe_ai_requests'), []);
     } finally { finish(); await run; }
   } finally { env.cleanup(); }

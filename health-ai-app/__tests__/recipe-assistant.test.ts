@@ -112,7 +112,7 @@ test('没有 Key、Key 暂停或未验证、离线时不发送，也不记授权
     assert.equal(env.calls.length, 0);
     assert.deepEqual(await rows(env), []);
     assert.equal(describeAskFailure({ kind: 'no_key' }).action, 'aiKey');
-    assert.match(describeAskFailure({ kind: 'offline' }).text, /没有发出/);
+    assert.equal(describeAskFailure({ kind: 'offline' }).text, '暂时无法连接 AI，请稍后再试');
   }, false);
 });
 
@@ -121,7 +121,7 @@ test('失败不自动重试：网络失败记为送达不确定，服务端错�
     env.setResponder(async () => { throw new TypeError('Network request failed'); });
     const network = await askRecipeAssistant(env.deps, [], '吃什么');
     assert.deepEqual(network, { kind: 'failed', errorClass: 'network', delivery: 'uncertain', keyPaused: false });
-    assert.match(describeAskFailure(network as Exclude<RecipeAskResult, { kind: 'ok' }>).text, /可能已经送达并计费；不会自动重试/);
+    assert.match(describeAskFailure(network as Exclude<RecipeAskResult, { kind: 'ok' }>).text, /可能已送达并计费/);
 
     env.setResponder(async () => ({ status: 500, body: '{"error":{"message":"oops"}}' }));
     assert.deepEqual(await askRecipeAssistant(env.deps, [], '吃什么'), { kind: 'failed', errorClass: 'server', delivery: 'sent', keyPaused: false });
@@ -158,7 +158,7 @@ test('授权落库后写结果失败：补记为送达不确定，不让记录�
   });
 });
 
-test('关闭面板取消在途请求；同一时刻只有一个请求；清除数据会删掉授权记录', async () => {
+test('在途请求可通过信号取消；同一时刻只有一个请求；清除数据会删掉授权记录', async () => {
   await withEnv(async env => {
     env.setResponder((_, signal) => hangUntilAborted(signal));
     const controller = new AbortController();

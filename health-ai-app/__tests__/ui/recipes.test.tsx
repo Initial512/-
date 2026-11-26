@@ -1,7 +1,7 @@
 import { expect, jest, test } from '@jest/globals';
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react-native';
 import { useState } from 'react';
-import { Pressable } from 'react-native';
+import { Keyboard, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { RecipeAskResult } from '../../src/application/recipeAssistant.ts';
 import { RECIPES } from '../../src/domain/recipes/catalog.ts';
@@ -20,15 +20,14 @@ const onOpenKey = jest.fn();
 const parentRender = jest.fn();
 
 /** 和 App 一样：会话状态在页面之上，进入详情时食谱首页被卸载。 */
-function Harness({ ask, hasKey = true }: { ask: RecipeAsk; hasKey?: boolean }) {
+function Harness({ ask, hasKey = true, online }: { ask: RecipeAsk; hasKey?: boolean; online?: boolean }) {
   parentRender();
   const session = useRecipeSession(ask, onKeyChanged);
   const [detail, setDetail] = useState<string | null>(null);
   return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
     <MoonlightProvider>
       {detail ? <RecipeDetailScreen recipeId={detail} onBack={() => setDetail(null)} />
-        : <RecipesScreen session={session} hasKey={hasKey} onOpenRecipe={setDetail} onOpenKey={onOpenKey} />}
-      <Pressable accessibilityRole="button" accessibilityLabel="测试：关闭面板" onPress={session.closePanel} />
+        : <RecipesScreen session={session} hasKey={hasKey} online={online} onOpenRecipe={setDetail} onOpenKey={onOpenKey} />}
     </MoonlightProvider>
   </SafeAreaProvider>;
 }
@@ -85,23 +84,26 @@ test('食谱资源 effect 清理会中止实际请求', async () => {
   expect(signal?.aborted).toBe(true);
 });
 
-test('食谱显示已恢复的结果，关闭面板或卸载会话时取消结果找回', async () => {
-  for (const action of ['complete', 'close', 'unmount'] as const) {
+test('食谱收起面板后继续找回结果，卸载会话时才取消', async () => {
+  for (const action of ['complete', 'collapse', 'unmount'] as const) {
     let finish!: (value: RecipeAskResult) => void;
     const resume = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>()
       .mockReturnValue(new Promise(resolve => { finish = resolve; }));
     const ask = jest.fn<RecipeAsk>().mockResolvedValue({ kind: 'server_pending', operationId: 'original', resume });
     const view = await renderHook(() => useRecipeSession(ask, onKeyChanged));
     let request!: Promise<void>;
-    await act(() => { request = view.result.current.send('晚餐'); });
+    await act(() => { view.result.current.openPanel(); request = view.result.current.send('晚餐'); });
     expect(view.result.current.sending).toBe(false);
     expect(resume).toHaveBeenCalledTimes(1);
-    if (action === 'close') await act(() => view.result.current.closePanel());
+    if (action === 'collapse') {
+      await act(() => view.result.current.collapsePanel());
+      expect(view.result.current.panelOpen).toBe(false);
+    }
     if (action === 'unmount') await view.unmount();
-    expect(resume.mock.calls[0]![0].aborted).toBe(action !== 'complete');
+    expect(resume.mock.calls[0]![0].aborted).toBe(action === 'unmount');
     await act(async () => { finish(answer('已找到推荐')); await request; });
     if (action !== 'unmount') {
-      expect(view.result.current.messages.map(message => message.role)).toEqual(action === 'close' ? [] : ['user', 'assistant']);
+      expect(view.result.current.messages.map(message => message.role)).toEqual(['user', 'assistant']);
       await view.unmount();
     }
     expect(ask).toHaveBeenCalledTimes(1);
@@ -127,8 +129,8 @@ test.each([
   await act(async () => { finish(terminal); await original; });
   const messages = view.result.current.messages;
   expect(messages.map(message => message.role === 'assistant' ? message.reply : message.text)).toEqual([
-    '原问题', terminal.kind === 'ok' ? '原问题的推荐' : '食谱推荐服务暂时不可用，请稍后重试。',
-    '新问题', 'AI 推荐额度不足，请求没有提交。搜索和浏览食谱不受影响，请稍后再试。',
+    '原问题', terminal.kind === 'ok' ? '原问题的推荐' : '暂时无法为你推荐食谱，稍后再试吧。',
+    '新问题', 'AI 推荐额度不足，请稍后再试。',
   ]);
 });
 
@@ -213,7 +215,7 @@ test('详情的用料卡：份量在右上角，可选有小标签，括号备�
   expect(screen.queryByText(/喜欢吃的可以多放|也可以是味精/)).toBeNull();
 });
 
-test('AI 入口：点光球只展开一个输入框，点发送才请求，连续追问带历史，进详情返回后对话还在，关闭即清除', async () => {
+test('AI 入口：发送才请求，连续追问带历史，详情返回和收起后都能恢复对话', async () => {
   const ask = jest.fn<RecipeAsk>().mockResolvedValueOnce(answer('挑了一道快手菜。')).mockResolvedValueOnce(answer('这道同样不辣。'));
   await render(<Harness ask={ask} />);
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
@@ -237,8 +239,9 @@ test('AI 入口：点光球只展开一个输入框，点发送才请求，连�
   expect(ask).toHaveBeenCalledTimes(1);
   expect(ask.mock.calls[0]![0]).toEqual([]);
   expect(ask.mock.calls[0]![1]).toBe('有鸡蛋，做个快手菜');
-  // 对话区顶上只有拖动把手，没有标题栏。
+  // 对话区顶上只有拖动把手，空白区域没有收起操作。
   expect(screen.getByTestId('recipe-assistant-handle')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '关闭 AI 输入框' })).toBeNull();
   expect(screen.queryByText('AI 推荐食谱')).toBeNull();
 
   await fireEvent.press(screen.getByRole('button', { name: '炒滑蛋，只需要鸡蛋和牛奶' }));
@@ -252,40 +255,59 @@ test('AI 入口：点光球只展开一个输入框，点发送才请求，连�
   await waitFor(() => expect(screen.getByText('这道同样不辣。')).toBeTruthy());
   expect(ask.mock.calls[1]![0]).toEqual([{ question: '有鸡蛋，做个快手菜', answer: { reply: '挑了一道快手菜。', picks: [{ id: egg.id, reason: '只需要鸡蛋和牛奶' }] } }]);
 
-  await fireEvent.press(screen.getByRole('button', { name: '测试：关闭面板' }));
+  await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '再推荐一道');
+  await fireEvent.press(screen.getByRole('button', { name: '收起 AI 对话' }));
+  await waitFor(() => expect(screen.queryByTestId('recipe-assistant-input')).toBeNull());
   expect(screen.queryByText('挑了一道快手菜。')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
-  expect(screen.queryByText('有鸡蛋，做个快手菜')).toBeNull();
-  // 只有输入框时点卡片以外：收回成光球。
-  await fireEvent.press(screen.getByRole('button', { name: '关闭 AI 输入框' }));
-  expect(screen.queryByTestId('recipe-assistant-input')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
-  await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '重新开始');
+  expect(screen.getByText('有鸡蛋，做个快手菜')).toBeTruthy();
+  expect(screen.getByText('这道同样不辣。')).toBeTruthy();
+  expect(screen.getByTestId('recipe-assistant-input').props.value).toBe('再推荐一道');
   ask.mockResolvedValueOnce({ kind: 'ok', answer: { reply: '食谱库里没有合适的。', picks: [] } });
   await fireEvent.press(screen.getByRole('button', { name: '发送' }));
   await waitFor(() => expect(screen.getByText('食谱库里没有合适的。')).toBeTruthy());
-  expect(ask.mock.calls[2]![0]).toEqual([]);
+  expect(ask.mock.calls[2]![0].map(exchange => exchange.question)).toEqual(['有鸡蛋，做个快手菜', '要不辣的']);
 });
 
-test('失败只提示、不重试；失败的一轮不进入追问历史；关闭面板后才回来的结果被丢弃', async () => {
+test('发送前输入框聚焦时单击外部同时收键盘和输入框，重新打开保留草稿', async () => {
+  const ask = jest.fn<RecipeAsk>();
+  const dismiss = jest.spyOn(Keyboard, 'dismiss');
+  try {
+    await render(<Harness ask={ask} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+    const input = screen.getByTestId('recipe-assistant-input');
+    await fireEvent(input, 'focus');
+    await fireEvent.changeText(input, '晚餐草稿');
+    expect(screen.queryByTestId('recipe-assistant-handle')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: '关闭 AI 输入框' }));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('recipe-assistant-input')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+    expect(screen.getByTestId('recipe-assistant-input').props.value).toBe('晚餐草稿');
+    expect(ask).not.toHaveBeenCalled();
+  } finally { dismiss.mockRestore(); }
+});
+
+test('送达不确定时只提示；失败的轮次不进入追问历史，收起后请求仍可完成', async () => {
   let release: (result: RecipeAskResult) => void = () => undefined;
   const ask = jest.fn<RecipeAsk>()
     .mockResolvedValueOnce({ kind: 'failed', errorClass: 'network', delivery: 'uncertain', keyPaused: false })
     .mockResolvedValueOnce({ kind: 'failed', errorClass: 'auth', delivery: 'sent', keyPaused: true })
     .mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
-  await render(<Harness ask={ask} />);
+  await render(<Harness ask={ask} online />);
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
   const send = async (text: string) => {
     await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), text);
     await fireEvent.press(screen.getByRole('button', { name: '发送' }));
   };
   await send('吃什么');
-  await waitFor(() => expect(screen.getByText(/网络不可用，没有得到推荐。请求可能已经送达并计费；不会自动重试/)).toBeTruthy());
+  expect(await screen.findByText('网络不可用，请求可能已送达并计费。')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
   expect(ask).toHaveBeenCalledTimes(1);
   expect(onKeyChanged).not.toHaveBeenCalled();
 
   await send('再问一次');
-  await waitFor(() => expect(screen.getByText(/Key 无效，没有得到推荐，AI 功能已暂停/)).toBeTruthy());
+  expect(await screen.findByText('Key 无效，请到设置检查 AI 密钥。')).toBeTruthy();
   expect(ask.mock.calls[1]![0]).toEqual([]);
   expect(onKeyChanged).toHaveBeenCalledTimes(1);
   await fireEvent.press(screen.getByRole('button', { name: '去设置 AI 密钥' }));
@@ -296,12 +318,58 @@ test('失败只提示、不重试；失败的一轮不进入追问历史；关�
   // 等待时用和识别进度页同一个点阵波纹。
   expect(screen.getByTestId('thinking-wave', { includeHiddenElements: true })).toBeTruthy();
   expect(ask.mock.calls[2]![2].aborted).toBe(false);
-  await fireEvent.press(screen.getByRole('button', { name: '测试：关闭面板' }));
-  expect(ask.mock.calls[2]![2].aborted).toBe(true);
-  await act(async () => { release(answer('迟到的结果')); });
+  await fireEvent.press(screen.getByRole('button', { name: '收起 AI 对话' }));
+  await waitFor(() => expect(screen.queryByTestId('recipe-assistant-input')).toBeNull());
+  expect(ask.mock.calls[2]![2].aborted).toBe(false);
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
-  expect(screen.queryByText('迟到的结果')).toBeNull();
+  expect(screen.getByLabelText('正在等待 AI 回复')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '收起 AI 对话' }));
+  await waitFor(() => expect(screen.queryByTestId('recipe-assistant-input')).toBeNull());
+  await act(async () => { release(answer('收起期间收到结果')); });
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+  expect(screen.getByText('收起期间收到结果')).toBeTruthy();
   expect(ask).toHaveBeenCalledTimes(3);
+});
+
+test('服务不可用时在机器人消息气泡中显示提示，仍只提交一次', async () => {
+  const ask = jest.fn<RecipeAsk>().mockResolvedValue({ kind: 'service_unavailable' });
+  await render(<Harness ask={ask} online />);
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+  await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '鸡蛋能做什么？');
+  await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+  const aiBubble = await screen.findByTestId('recipe-assistant-bubble');
+  const userBubble = screen.getByTestId('recipe-user-bubble');
+  expect(within(aiBubble).getByText('暂时无法为你推荐食谱，稍后再试吧。')).toBeTruthy();
+  expect(screen.getByTestId('recipe-assistant-avatar', { includeHiddenElements: true })).toBeTruthy();
+  expect(StyleSheet.flatten(aiBubble.props.style).backgroundColor).toBe('#EDF3F8');
+  expect(StyleSheet.flatten(userBubble.props.style).backgroundColor).toBe('#4A729B');
+  expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
+  expect(ask).toHaveBeenCalledTimes(1);
+});
+
+test('重新联网后可主动重试明确未发出的离线问题，并保留当前草稿', async () => {
+  let finish!: (value: RecipeAskResult) => void;
+  const ask = jest.fn<RecipeAsk>()
+    .mockResolvedValueOnce({ kind: 'offline' })
+    .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const view = await render(<Harness ask={ask} online={false} />);
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+  const input = () => screen.getByTestId('recipe-assistant-input');
+  await fireEvent.changeText(input(), '晚餐想吃鸡蛋');
+  await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+  expect(await screen.findByText('暂时无法连接 AI，请稍后再试')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
+
+  await view.rerender(<Harness ask={ask} online />);
+  await fireEvent.changeText(input(), '另一道菜的草稿');
+  expect(ask).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByRole('button', { name: '重试' }));
+  expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
+  expect(ask.mock.calls.map(([, question]) => question)).toEqual(['晚餐想吃鸡蛋', '晚餐想吃鸡蛋']);
+  expect(input().props.value).toBe('另一道菜的草稿');
+  await act(async () => { finish(answer('为你推荐炒滑蛋。')); });
+  expect(await screen.findByText('为你推荐炒滑蛋。')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
 });
 
 test('未配置密钥：说明原因并给出设置入口，输入不可用，浏览照常', async () => {
@@ -372,4 +440,73 @@ test('B-03 搜索农家一碗香进入详情后显示鸡蛋及未知用量，不
   expect(screen.getByRole('header', { name: '农家一碗香' })).toBeTruthy();
   expect(screen.getByLabelText('鸡蛋，原文未注明用量')).toBeTruthy();
   expect(screen.getByLabelText('第 2 步')).toBeTruthy();
+});
+
+test('食谱页显示缓存食谱时不出现顶部已保存提示和刷新按钮', async () => {
+  const rows = RECIPES.slice(0, 2).map(recipe => ({ ...recipe, cover_revision: 'a'.repeat(24) }));
+  const catalog = {
+    cover: (row: { id: string }) => 'https://example.invalid/' + row.id,
+    cacheBytes: async () => 0,
+    clearCache: async () => undefined,
+    list: async () => ({ value: { recipes: rows, catalog_version: '1' }, cached: true }),
+    detail: async () => ({ value: rows[0]!, cached: true }),
+    peek: () => undefined,
+  };
+  function CachedRecipes() {
+    const session = useRecipeSession(null, onKeyChanged);
+    return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <MoonlightProvider><RecipesScreen catalog={catalog} managed session={session} hasKey online={false}
+        onOpenRecipe={jest.fn()} onOpenKey={jest.fn()} /></MoonlightProvider>
+    </SafeAreaProvider>;
+  }
+  await render(<CachedRecipes />);
+  expect(await screen.findByRole('button', { name: `${rows[0]!.name}，荤菜` })).toBeTruthy();
+  expect(screen.queryByText('正在显示已保存的食谱')).toBeNull();
+  expect(screen.queryByRole('button', { name: '刷新' })).toBeNull();
+});
+
+test('AI 输入框保持垂直居中与去字体内边距，连续快速展开收起及断网/重新认证提示正确', async () => {
+  const openLogin = jest.fn();
+  const ask = jest.fn<RecipeAsk>()
+    .mockResolvedValueOnce({ kind: 'offline' })
+    .mockResolvedValueOnce({ kind: 'sign_in' });
+  function ManagedRecipes({ online }: { online: boolean }) {
+    const session = useRecipeSession(ask, onKeyChanged);
+    return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <MoonlightProvider><RecipesScreen managed session={session} hasKey online={online}
+        onOpenRecipe={jest.fn()} onOpenKey={openLogin} /></MoonlightProvider>
+    </SafeAreaProvider>;
+  }
+  await render(<ManagedRecipes online={false} />);
+
+  // 连续快速展开与收起：断网已登录状态不显示未登录提示，单击空白区域立即收起。
+  for (let i = 0; i < 3; i++) {
+    await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+    expect(screen.queryByText(/登录轻食记后可使用/)).toBeNull();
+    expect(screen.queryByRole('button', { name: '登录轻食记' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: '关闭 AI 输入框' }));
+    expect(screen.queryByTestId('recipe-assistant-input')).toBeNull();
+  }
+
+  // 输入框前后均保持 textAlignVertical=center 与 includeFontPadding=false，无偏移切换。
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+  const input = screen.getByTestId('recipe-assistant-input');
+  expect(input.props.textAlignVertical).toBe('center');
+  expect(StyleSheet.flatten(input.props.style)).toMatchObject({ includeFontPadding: false, padding: 0, lineHeight: 22 });
+  await fireEvent.changeText(input, '断网测试');
+  expect(screen.getByTestId('recipe-assistant-input').props.textAlignVertical).toBe('center');
+
+  // 主动发送时在浅蓝色气泡中提示断网，不出现登录入口。
+  await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+  const offlineBubble = await screen.findByTestId('recipe-assistant-bubble');
+  expect(within(offlineBubble).getByText('暂时无法连接 AI，请稍后再试')).toBeTruthy();
+  expect(StyleSheet.flatten(offlineBubble.props.style).backgroundColor).toBe('#EDF3F8');
+  expect(screen.queryByRole('button', { name: '登录轻食记' })).toBeNull();
+
+  // 真正需要重新认证时，在浅蓝色气泡下提供轻量登录入口。
+  await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '需要登录');
+  await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+  expect(await screen.findByText('登录轻食记后可使用 AI 食谱推荐。')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '登录轻食记' }));
+  expect(openLogin).toHaveBeenCalledTimes(1);
 });

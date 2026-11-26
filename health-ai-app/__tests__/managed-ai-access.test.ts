@@ -368,6 +368,24 @@ test('managed recipe assistant reports quota, disabled service and pending resul
   }
 });
 
+test('offline managed recipe ask reports offline instead of sign_in even before session refresh', async () => {
+  const env = await makeEnv();
+  try {
+    env.online.v = false;
+    const catalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => false,
+      async () => { throw new Error('unexpected network'); });
+    const result = await askRecipeAssistant({ ...env.deps, recipeCatalog: catalog, visionGateway: {
+      identity: () => null, submit: async () => { throw new Error('unexpected'); },
+      recommend: async () => { throw new Error('unexpected'); },
+      lookup: async () => { throw new Error('unexpected'); },
+    } }, [], '晚餐');
+    assert.deepEqual(result, { kind: 'offline' });
+    if (result.kind === 'ok') throw new Error('expected offline');
+    assert.equal(describeAskFailure(result).text, '暂时无法连接 AI，请稍后再试');
+    assert.equal((await env.deps.db.getAllAsync('SELECT * FROM recipe_ai_requests')).length, 0);
+  } finally { env.cleanup(); }
+});
+
 test('managed recipe polling has its own backoff and preserves success, failure, cancellation and timeout', async t => {
   const advance = pollClock(t);
   for (const scenario of ['success', 'failed', 'cancelled', 'network', 'abort', 'abort_post', 'deadline', 'background', 'background_abort', 'background_timeout', 'background_late', 'late'] as const) {

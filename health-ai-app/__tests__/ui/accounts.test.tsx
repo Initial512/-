@@ -122,10 +122,11 @@ test('managed profile keeps the email and shows account status only when action 
   await fireEvent.press(screen.getByRole('button', {name:'设置'}));
   expect(settings).toHaveBeenCalledTimes(1);
   await view.rerender(page('offline'));
-  expect(screen.getByText('暂时离线，正在查看本机记录')).toBeTruthy();
+  expect(screen.queryByText('暂时离线，正在查看本机记录')).toBeNull();
   expect(screen.getByText(user.email)).toBeTruthy();
   await view.rerender(page('reauth'));
-  expect(screen.getByText('登录已失效，请在设置中重新登录')).toBeTruthy();
+  expect(screen.queryByText('登录已失效，请在设置中重新登录')).toBeNull();
+  expect(screen.getByText(user.email)).toBeTruthy();
 });
 
 test('account security shows read-only identity, password change and deletion for a ready account', async () => {

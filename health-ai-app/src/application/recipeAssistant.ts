@@ -48,10 +48,11 @@ function isTransientLookupError(error: unknown): boolean {
 async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], question: string, signal?: AbortSignal): Promise<RecipeAskResult> {
   const gateway = deps.visionGateway;
   const library = deps.recipeCatalog;
-  const identity = gateway?.identity();
-  if (!gateway?.recommend || !identity || !library) return { kind: 'sign_in' };
-  const sameAccount = () => gateway.identity() === identity;
+  if (!gateway?.recommend || !library) return { kind: 'sign_in' };
   if (!(await deps.isOnline())) return { kind: 'offline' };
+  const identity = gateway.identity();
+  if (!identity) return { kind: 'sign_in' };
+  const sameAccount = () => gateway.identity() === identity;
   const { value: { catalog_version: version } } = await library.list().catch(() => ({ value: { catalog_version: '' } }));
   if (!version || signal?.aborted || gateway.identity() !== identity) return { kind: 'service_unavailable' };
   return withLocalActivity(async () => {
@@ -196,7 +197,7 @@ export async function askRecipeAssistant(deps: AppDeps, history: readonly Recipe
   let requestId: string | null = null;
   try {
     if (isMaintenanceActive()) return { kind: 'unavailable' };
-    if (deps.recipeCatalog) return await askGateway(deps, history, question, signal);
+    if (deps.recipeCatalog || deps.visionGateway) return await askGateway(deps, history, question, signal);
     const apiKey = await deps.keys.load();
     if (!apiKey) return { kind: 'no_key' };
     if (await getKeyPauseReason(deps.db)) return { kind: 'key_paused' };

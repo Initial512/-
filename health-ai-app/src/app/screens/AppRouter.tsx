@@ -80,9 +80,9 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
   const openRecipe = useCallback((id: string) => push({ name: 'recipe', recipeId: id }), [push]);
   const openAccount = account?.open;
   const openRecipeAccess = useCallback(() => {
-    if (managed) openAccount?.();
+    if (managed) openAccount?.(account?.phase === 'reauth' || !account?.user ? 'login' : undefined);
     else push({ name: 'aiKey' });
-  }, [managed, openAccount, push]);
+  }, [account?.phase, account?.user, managed, openAccount, push]);
   const deleteRecords = useCallback(async (ids: string[]) => {
     // 逐条软删除，失败项仍保持选中可重试。引用照片只扫一次，文件并发删除。
     const { deleted, failed } = await deleteMeals(deps, ids).catch(() => ({ deleted: [] as string[], failed: ids }));
@@ -137,8 +137,8 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         : <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     // 列表和详情是同一个组件：进出详情时列表不卸载，菜品图才能在两者之间飞。
     case 'recipes':
-    case 'recipe': screen = <RecipeStack session={recipes} catalog={deps.recipeCatalog} online={online}
-      hasKey={managed ? !!account?.user && keyState.hasKey === true : keyState.hasKey !== false} recipeId={route.name === 'recipe' ? route.recipeId : null}
+    case 'recipe': screen = <RecipeStack session={recipes} managed={managed} catalog={deps.recipeCatalog} online={online}
+      hasKey={managed ? !!account?.user && account.phase !== 'reauth' : keyState.hasKey !== false} recipeId={route.name === 'recipe' ? route.recipeId : null}
       onOpenRecipe={openRecipe} onBack={pop} onOpenKey={openRecipeAccess} />; break;
     case 'home':
     default: {

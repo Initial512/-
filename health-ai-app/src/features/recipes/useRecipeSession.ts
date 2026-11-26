@@ -1,7 +1,6 @@
 /**
  * 食谱页在本次运行期间的状态：浏览条件（搜索、类别、滚动位置）和 AI 面板的对话。
- * 放在 App 根部，进入食谱详情再返回时页面会重建，但这里的状态还在。
- * 对话只在内存里：主动关闭面板即清除，不写入数据库。
+ * 放在 App 根部，切换页面或收起面板后仍保留对话和草稿，整个会话只存在于内存。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RecipeAskResult } from '../../application/recipeAssistant.ts';
@@ -12,7 +11,7 @@ import { describeAskFailure } from './assistantCopy.ts';
 export type AssistantMessage =
   | { key: number; role: 'user'; text: string }
   | { key: number; role: 'assistant'; reply: string; picks: RecipePick[] }
-  | { key: number; role: 'notice'; text: string; action?: 'aiKey'; operationId?: string };
+  | { key: number; role: 'notice'; text: string; action?: 'aiKey'; needsLogin?: boolean; operationId?: string; retryQuestion?: string };
 type NewMessage = AssistantMessage extends infer M ? (M extends AssistantMessage ? Omit<M, 'key'> : never) : never;
 
 export type RecipeAsk = (history: readonly RecipeExchange[], question: string, signal: AbortSignal) => Promise<RecipeAskResult>;
@@ -33,6 +32,7 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
   const savedFilters = useCallback(() => filters.current, []);
   const scrollOffset = useRef(0);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [draft, setDraft] = useState('');
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
   const [sending, setSending] = useState(false);
   const exchanges = useRef(new Map<number, RecipeExchange>());
@@ -99,27 +99,20 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
       publish({ role: 'assistant', reply: result.answer.reply, picks: result.answer.picks });
       return;
     }
-    publish({ role: 'notice', ...describeAskFailure(result) });
+    // 只有明确在发送前发现离线的请求才提供重新发送入口。
+    const retryQuestion = notice === undefined && result.kind === 'offline' ? question : undefined;
+    publish({ role: 'notice', ...describeAskFailure(result), ...(result.kind === 'sign_in' ? { needsLogin: true } : {}), retryQuestion });
     if (result.kind === 'failed' && result.keyPaused) onKeyStateChanged();
   }, [ask, append, replace, onKeyStateChanged]);
 
   const openPanel = useCallback(() => setPanelOpen(true), []);
-  /** 用户主动关闭：取消在途请求并清除本次对话。 */
-  const closePanel = useCallback(() => {
-    state.current.abort?.abort();
-    state.current.abort = null;
-    abortRecoveries(state.current.recoveries);
-    exchanges.current.clear();
-    setMessages([]);
-    setSending(false);
-    setPanelOpen(false);
-  }, []);
+  const collapsePanel = useCallback(() => setPanelOpen(false), []);
 
   // 列表滚动位置不触发渲染，用存取函数交给页面。
   const saveScroll = useCallback((offset: number) => { scrollOffset.current = offset; }, []);
   const savedScroll = useCallback(() => scrollOffset.current, []);
 
-  return useMemo(() => ({ saveFilters, savedFilters, saveScroll, savedScroll, panelOpen, messages, sending, send, openPanel, closePanel, cancelRecovery }),
-    [saveFilters, savedFilters, saveScroll, savedScroll, panelOpen, messages, sending, send, openPanel, closePanel, cancelRecovery]);
+  return useMemo(() => ({ saveFilters, savedFilters, saveScroll, savedScroll, panelOpen, draft, setDraft, messages, sending, send, openPanel, collapsePanel, cancelRecovery }),
+    [saveFilters, savedFilters, saveScroll, savedScroll, panelOpen, draft, messages, sending, send, openPanel, collapsePanel, cancelRecovery]);
 }
 export type RecipeSession = ReturnType<typeof useRecipeSession>;

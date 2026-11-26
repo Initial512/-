@@ -109,7 +109,7 @@ export function PrivacyScreen({ onBack, managed = false }: { onBack?: () => void
   return <InformationScreen title="隐私政策" onBack={onBack} footer={`版本 ${CURRENT_AGREEMENTS.privacy_version} · 2026 年 11 月 26 日`} providerPolicy sections={[
     { title: '本机数据', lines: ['健康档案、目标、餐食记录和照片保存在设备本地，有账号时按账号隔离。卸载或清除应用数据会丢失未同步记录。此前确认过身份的账号在网络或账号服务暂时不可用时可以查看该账号的本机记录。', account ? '账号登录使用邮箱和密码。服务端保存密码哈希，以及账号同意的协议版本和时间。本机通过系统安全存储保存账号会话信息。' : '独立模式无需轻食记账号。'] },
     { title: '清除缓存', lines: ['「设置 → 通用设置 → 清除缓存」会移除可重新下载的食谱资源、已失效的临时文件，以及已验证可从云端恢复的本机照片副本。餐食记录、识别结果、健康档案、营养目标、体重历史、登录状态、待同步操作及未备份照片都会保留。'] },
-    ...(managed ? [{ title: '健康记录云同步', lines: ['首次上传前会单独显示一次性授权。授权后，健康档案、餐食聚合与营养历史、人工纠正、营养目标/计划和体重历史通过 HTTPS 在你的账号设备间同步；旧共享库、游客和恢复数据不会自动上传。', '健康记录同步只传输照片标识、尺寸、摘要等元数据。识别结果通过餐食明细保留，照片原图由单独授权的私有存储提供。', '删除已同步的餐食记录后，服务器和同账号的其他设备会同步这次删除。离线删除会在恢复联网后同步。'] }] : []),
+    ...(managed ? [{ title: '健康记录云同步', lines: ['在「设置 → 云同步」同意并开启后，健康档案、餐食聚合与营养历史、人工纠正、营养目标/计划和体重历史通过 HTTPS 在你的账号设备间同步。旧共享库、游客和恢复数据不会自动上传。', '健康记录同步只传输照片标识、尺寸、摘要等元数据。识别结果通过餐食明细保留，照片原图由单独授权的私有存储提供。', '删除已同步的餐食记录后，服务器和同账号的其他设备会同步这次删除。离线删除会在恢复联网后同步。'] }] : []),
     ...(managed ? [{ title: '餐食照片云备份', lines: [
       '在「设置 → 云同步」单独授权后，本设备此后新保存的餐食照片通过 HTTPS 上传到位于香港的轻食记私有存储，服务端加密保存并校验照片大小和摘要。授权前保存在本机的照片继续保存在原设备。',
       '同一账号登录的设备可下载已备份照片。打开历史餐食时，应用会恢复缺失的本机副本。备份、下载和校验只由轻食记处理，不会向 DeepSeek 发送照片或产生识别费用。',
@@ -136,9 +136,6 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
   const inset = useSafeAreaInsets();
   const email = account?.user?.email;
   const identity = email ?? (managed || account ? '轻食记账号' : '本机用户');
-  const sessionNote = account?.phase === 'offline' ? '暂时离线，正在查看本机记录'
-    : account?.phase === 'reauth' ? '登录已失效，请在设置中重新登录'
-    : (managed || account) && !account?.user ? '尚未登录' : null;
   return <View style={[s.meScreen, { paddingTop: inset.top }]}>
     <BackgroundWash />
     <View style={s.meHeader}><Text accessibilityRole="header" style={s.meTitle}>我的</Text></View>
@@ -147,7 +144,6 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
         <View style={s.avatar}><Icon name="person" color={colors.text} size={24} /></View>
         <View style={s.identityText}>
           <Text selectable style={s.identityName}>{identity}</Text>
-          {sessionNote ? <Text style={s.identityMeta}>{sessionNote}</Text> : null}
         </View>
       </View>
       <ProfileSummary variant="qingshi" state={planning} now={now} onView={() => onOpen('health')}
@@ -171,5 +167,4 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   identityText: { flex: 1, minWidth: 0, gap: 2 },
   identityName: { color: colors.text, fontSize: 17, lineHeight: 25, fontWeight: '700' },
-  identityMeta: { color: colors.muted, fontSize: 13, lineHeight: 20 },
 });

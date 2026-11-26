@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, Easing, Image, Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, Easing, Image, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { recipeById } from '../../domain/recipes/catalog.ts';
 import { MAX_QUESTION_CHARS } from '../../domain/recipes/recommendation.ts';
 import { AiOrb, aiOrbShadow } from '../../ui/moonlight/AiOrb.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { Callout, PillButton } from '../../ui/moonlight/Page.tsx';
+import { PillButton } from '../../ui/moonlight/Page.tsx';
 import { shouldDismissSheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { useOptionalBackInterceptor } from '../../ui/navigation/BackContext.tsx';
@@ -22,6 +22,22 @@ export const ASSISTANT_MARGIN = 16;
 const ORB_INSIDE = 40;
 /** 对话面板最高占屏幕高度的六成，聊得再多也只在面板里滚动，不会铺满整页。 */
 const PANEL_MAX_HEIGHT = 0.6;
+const INPUT_FONT_SIZE = 16;
+const INPUT_LINE_HEIGHT = 22;
+
+function AssistantBubble({ text, label, children }: { text: string; label?: string; children?: ReactNode }) {
+  return <View style={s.assistantRow}>
+    <View testID="recipe-assistant-avatar" pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <AiOrb size={30} shadow={false} />
+    </View>
+    <View style={s.assistantBody}>
+      <View testID="recipe-assistant-bubble" style={s.assistantBubble}>
+        <Text accessibilityLabel={label} style={s.reply}>{text}</Text>
+      </View>
+      {children}
+    </View>
+  </View>;
+}
 
 /** 回答逐字出现；animate=false（如从详情返回后重建）时直接显示全文。全文显示完才出现 children（推荐卡）。 */
 function StreamedReply({ text, animate, children }: { text: string; animate: boolean; children: ReactNode }) {
@@ -33,75 +49,155 @@ function StreamedReply({ text, animate, children }: { text: string; animate: boo
     return () => clearTimeout(timer);
   }, [count, text.length]);
   const done = count >= text.length;
-  return <><Text accessibilityLabel={text} style={s.reply}>{text.slice(0, count)}</Text>{done ? animate ? <FadeIn>{children}</FadeIn> : children : null}</>;
+  return <AssistantBubble text={text.slice(0, count)} label={text}>
+    {done ? animate ? <FadeIn>{children}</FadeIn> : children : null}
+  </AssistantBubble>;
 }
 
 /**
  * 食谱页底部的 AI 入口：一颗居中的光球，点一下横向展开成输入框（光球留在左端），不带标题和示例问法。
- * 发出第一条后对话区从输入框上方长出来，和输入框是同一张卡；顶上的把手和输入栏都能往下拖，拖过阈值就滑下去关闭。
- * 点卡片以外：键盘开着先收键盘，否则关闭。对话状态在 useRecipeSession 里：进详情再返回会恢复，关闭即清除。
+ * 发出第一条后出现对话区，从顶部把手下拉即可收起。发送前点击卡片外收起，草稿和对话由会话保留。
  */
-export function RecipeAssistantDock({ session, hasKey, catalog, onOpenRecipe, onOpenKey }: {
-  session: RecipeSession; hasKey: boolean; onOpenRecipe: (id: string) => void; onOpenKey: () => void;
-  catalog?: RemoteRecipeCatalog;
+export function RecipeAssistantDock({ session, hasKey, managed, catalog, online, onOpenRecipe, onOpenKey }: {
+  session: RecipeSession; hasKey: boolean; managed?: boolean; onOpenRecipe: (id: string) => void; onOpenKey: () => void;
+  catalog?: RemoteRecipeCatalog; online: boolean | null;
 }) {
-  const { panelOpen, messages, sending, send, openPanel, closePanel, cancelRecovery } = session;
+  const { panelOpen, draft, setDraft, messages, sending, send, openPanel, collapsePanel, cancelRecovery } = session;
+  const isManaged = managed ?? !!catalog;
   const inset = useSafeAreaInsets();
   const { reduceMotion } = useMoonlight();
   const { width, height, fontScale } = useWindowDimensions();
-  const inputMinHeight = Math.max(36, Math.ceil(32 * fontScale));
-  const input = useRef<ComponentRef<typeof TextInput> | null>(null);
+  const inputMinHeight = Math.max(36, Math.ceil(INPUT_LINE_HEIGHT * fontScale));
+  const inputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView> | null>(null);
-  const [draft, setDraft] = useState('');
-  const [focused, setFocused] = useState(false);
   // 宽度是布局属性，只能走 JS 驱动；拖动和淡出放在外面一层，走原生驱动。
   const [expand] = useState(() => new Animated.Value(panelOpen ? 1 : 0));
   const [drag] = useState(() => new Animated.Value(0));
   const [fade] = useState(() => new Animated.Value(1));
-  // 页面重建前就有的消息不再逐字播放。
-  const [seen] = useState(() => messages[messages.length - 1]?.key ?? 0);
-  const hasChat = panelOpen && (!hasKey || messages.length > 0 || sending);
+  const [closing, setClosing] = useState(false);
+  // 重新打开时直接显示已有回复，只播放新收到的回复。
+  const latestMessage = messages[messages.length - 1]?.key ?? 0;
+  const [seen, setSeen] = useState(latestMessage);
+  const hasConversation = messages.length > 0 || sending;
+  const showsPanel = panelOpen && (hasConversation || !hasKey);
   const canSend = hasKey && !sending && draft.trim().length > 0;
   const submit = () => { if (!canSend) return; void send(draft); setDraft(''); };
 
-  const mounted = useRef(false);
-  useEffect(() => {
-    if (!mounted.current) { mounted.current = true; return; }
-    const toValue = panelOpen ? 1 : 0;
-    if (reduceMotion) { expand.setValue(toValue); return; }
-    const animation = Animated.timing(expand, { toValue, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: false });
-    animation.start();
-    return () => animation.stop();
-  }, [panelOpen, reduceMotion, expand]);
+  const open = () => {
+    expand.stopAnimation();
+    drag.stopAnimation();
+    fade.stopAnimation();
+    setClosing(false);
+    setSeen(latestMessage);
+    openPanel();
+  };
 
-  /** 整张卡滑下去并淡出，结束后清掉对话，光球在原位淡入。 */
-  const slideAway = () => {
-    Keyboard.dismiss();
-    const finish = () => {
-      setDraft('');
-      closePanel();
+  const mounted = useRef(false);
+  const prevOpen = useRef(panelOpen);
+  const wasShowingPanel = useRef(showsPanel);
+
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      prevOpen.current = panelOpen;
+      wasShowingPanel.current = showsPanel;
+      return;
+    }
+    if (prevOpen.current === panelOpen) {
+      wasShowingPanel.current = showsPanel;
+      return;
+    }
+    prevOpen.current = panelOpen;
+    expand.stopAnimation();
+    drag.stopAnimation();
+    fade.stopAnimation();
+
+    if (panelOpen) {
+      wasShowingPanel.current = showsPanel;
+      if (reduceMotion) {
+        expand.setValue(1);
+        drag.setValue(0);
+        fade.setValue(1);
+        return;
+      }
+      if (showsPanel) {
+        // 带消息区的面板直接按全宽底部浮起，避免从 56dp 拉宽时文字反复折行导致向上弹跳与变形。
+        expand.setValue(1);
+        drag.setValue(24);
+        fade.setValue(0);
+        const anim = Animated.parallel([
+          Animated.timing(drag, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(fade, { toValue: 1, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        ]);
+        anim.start();
+        return () => anim.stop();
+      }
+      drag.setValue(0);
+      fade.setValue(1);
+      const anim = Animated.timing(expand, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+      anim.start();
+      return () => anim.stop();
+    }
+
+    const closedFromPanel = wasShowingPanel.current;
+    wasShowingPanel.current = false;
+    if (reduceMotion) {
       expand.setValue(0);
       drag.setValue(0);
-      if (reduceMotion) { fade.setValue(1); return; }
-      Animated.timing(fade, { toValue: 1, duration: 160, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-    };
-    if (reduceMotion) { finish(); return; }
+      fade.setValue(1);
+      return;
+    }
+    if (closedFromPanel) {
+      expand.setValue(0);
+      drag.setValue(0);
+      fade.setValue(0);
+      const anim = Animated.timing(fade, { toValue: 1, duration: 160, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+      anim.start();
+      return () => anim.stop();
+    }
+    drag.setValue(0);
+    fade.setValue(1);
+    const anim = Animated.timing(expand, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    anim.start();
+    return () => anim.stop();
+  }, [panelOpen, showsPanel, reduceMotion, expand, drag, fade]);
+
+  useEffect(() => () => { expand.stopAnimation(); drag.stopAnimation(); fade.stopAnimation(); }, [drag, expand, fade]);
+
+  const collapseComposer = useCallback(() => {
+    Keyboard.dismiss();
+    collapsePanel();
+  }, [collapsePanel]);
+
+  /** 整张卡滑下去并淡出，光球在原位淡入。 */
+  const slideAway = useCallback(() => {
+    if (closing) return;
+    Keyboard.dismiss();
+    if (reduceMotion) {
+      collapsePanel();
+      return;
+    }
+    expand.stopAnimation();
+    drag.stopAnimation();
+    fade.stopAnimation();
+    setClosing(true);
     Animated.parallel([
-      Animated.timing(drag, { toValue: 240, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
-      Animated.timing(fade, { toValue: 0, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
-    ]).start(finish);
-  };
-  const dismiss = () => {
-    if (focused) { input.current?.blur(); Keyboard.dismiss(); return; }
-    if (hasChat) { slideAway(); return; }
-    // 只有输入框时原路收回成光球。
-    setDraft('');
-    closePanel();
-  };
-  useOptionalBackInterceptor(panelOpen, dismiss);
+      Animated.timing(drag, { toValue: 200, duration: 190, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(fade, { toValue: 0, duration: 190, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+    ]).start(({ finished }) => {
+      setClosing(false);
+      if (!finished) {
+        drag.setValue(0);
+        fade.setValue(1);
+        return;
+      }
+      collapsePanel();
+    });
+  }, [closing, collapsePanel, drag, expand, fade, reduceMotion]);
+  useOptionalBackInterceptor(panelOpen, hasConversation ? slideAway : collapseComposer);
 
   const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+    onMoveShouldSetPanResponder: (_, g) => !closing && g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
     onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
     onPanResponderRelease: (_, g) => {
       if (shouldDismissSheet(g.dy, g.vy)) { slideAway(); return; }
@@ -109,35 +205,38 @@ export function RecipeAssistantDock({ session, hasKey, catalog, onOpenRecipe, on
       Animated.spring(drag, { toValue: 0, speed: 20, bounciness: 4, useNativeDriver: true }).start();
     },
     onPanResponderTerminate: () => drag.setValue(0),
-    // slideAway 只用到稳定的引用和 reduceMotion。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [drag, reduceMotion]);
+  }), [closing, drag, reduceMotion, slideAway]);
 
-  const full = width - inset.left - inset.right - ASSISTANT_MARGIN * 2;
-  const keyButton = <PillButton label={catalog ? '登录轻食记' : '去设置 AI 密钥'} icon={catalog ? 'person' : 'key'} onPress={onOpenKey} />;
+  const full = Math.max(ASSISTANT_BAR, width - inset.left - inset.right - ASSISTANT_MARGIN * 2);
+  const keyButton = <PillButton variant="text" style={s.chatAction} label={isManaged ? '登录轻食记' : '去设置 AI 密钥'} onPress={onOpenKey} />;
 
   return <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, s.dock, { paddingTop: inset.top + 12, paddingLeft: inset.left + ASSISTANT_MARGIN, paddingRight: inset.right + ASSISTANT_MARGIN }]}>
-    {panelOpen ? <Pressable accessibilityRole="button" accessibilityLabel="关闭 AI 输入框" onPress={dismiss} style={StyleSheet.absoluteFill} /> : null}
+    {panelOpen ? hasConversation ? <View style={StyleSheet.absoluteFill} />
+      : <Pressable accessibilityRole="button" accessibilityLabel="关闭 AI 输入框" onPress={collapseComposer} style={StyleSheet.absoluteFill} /> : null}
     <Animated.View style={[s.lift, { opacity: fade, transform: [{ translateY: drag }] }]}>
       <Animated.View style={[s.card, { maxHeight: Math.round(height * PANEL_MAX_HEIGHT), width: expand.interpolate({ inputRange: [0, 1], outputRange: [ASSISTANT_BAR, full] }) }]}>
-        {hasChat ? <>
-          <View testID="recipe-assistant-handle" {...pan.panHandlers} style={s.handleStrip}><View style={s.handle} /></View>
+        {showsPanel ? <View style={[s.panelWrap, { width: full }]}>
+          {hasConversation ? <View testID="recipe-assistant-handle" {...pan.panHandlers} style={s.handleStrip}>
+            <Pressable accessibilityRole="button" accessibilityLabel="收起 AI 对话" onPress={slideAway} style={s.handleButton}>
+              <View style={s.handle} />
+            </Pressable>
+          </View> : null}
           <ScrollView ref={scroll} testID="recipe-assistant-chat" showsVerticalScrollIndicator={false} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled"
             style={s.chat} contentContainerStyle={s.chatContent} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
-            {!hasKey ? <View style={s.block}><Callout tone="warn" body={catalog ? '登录后可使用 AI 食谱推荐。' : RECIPE_NO_KEY_TEXT} />{keyButton}</View> : null}
+            {!hasKey ? <AssistantBubble text={isManaged ? '登录轻食记后可使用 AI 食谱推荐。' : RECIPE_NO_KEY_TEXT}>{keyButton}</AssistantBubble> : null}
             {messages.map(message => {
-              const fresh = message.key > seen;
-              if (message.role === 'user') return <View key={message.key} style={s.userBubble}><Text style={s.userText}>{message.text}</Text></View>;
+              if (message.role === 'user') return <View key={message.key} testID="recipe-user-bubble" style={s.userBubble}><Text style={s.userText}>{message.text}</Text></View>;
               if (message.role === 'notice') {
-                const operationId = message.operationId;
-                return <View key={message.key} style={s.block}>
-                  <Callout tone="warn" body={message.text} />
-                  {message.action === 'aiKey' ? keyButton : null}
-                  {operationId ? <PillButton label="停止查询这条推荐" onPress={() => cancelRecovery(operationId)} /> : null}
-                </View>;
+                const { operationId, retryQuestion } = message;
+                const showRetry = retryQuestion && message.key === latestMessage && hasKey && online === true && !sending;
+                const showAccessAction = (isManaged ? !!message.needsLogin : message.action === 'aiKey') && hasKey;
+                return <AssistantBubble key={message.key} text={message.text}>
+                  {showAccessAction ? keyButton : null}
+                  {operationId ? <PillButton variant="text" style={s.chatAction} label="停止查询这条推荐" onPress={() => cancelRecovery(operationId)} /> : null}
+                  {showRetry ? <PillButton variant="text" style={s.chatAction} label="重试" hint="再次发送这条问题" onPress={() => { void send(retryQuestion); }} /> : null}
+                </AssistantBubble>;
               }
-              return <View key={message.key} style={s.block}>
-                <StreamedReply text={message.reply} animate={fresh}>
+              return <StreamedReply key={message.key} text={message.reply} animate={message.key > seen}>
                   {message.picks.length ? <View style={s.picks}>{message.picks.map((pick, i) => {
                     const remote = catalog?.peek(pick.id);
                     const recipe = catalog ? remote : recipeById(pick.id);
@@ -149,17 +248,16 @@ export function RecipeAssistantDock({ session, hasKey, catalog, onOpenRecipe, on
                       <Icon name="chevron" size={16} color={colors.disabled} />
                     </Pressable>;
                   })}</View> : null}
-                </StreamedReply>
-              </View>;
+              </StreamedReply>;
             })}
             {sending ? <View accessible accessibilityRole="progressbar" accessibilityLabel="正在等待 AI 回复" style={s.waiting}>
               <ThinkingWave /><Text style={s.waitingText}>正在思考…</Text>
             </View> : null}
           </ScrollView>
           <View style={s.rule} />
-        </> : null}
-        <View {...(panelOpen ? pan.panHandlers : null)} style={s.bar}>
-          <Pressable accessibilityRole="button" accessibilityLabel="AI 推荐食谱" accessibilityHint="展开输入框，用一句话描述需求" disabled={panelOpen} onPress={openPanel}
+        </View> : null}
+        <View style={s.bar}>
+          <Pressable accessibilityRole="button" accessibilityLabel="AI 推荐食谱" accessibilityHint={hasConversation ? '恢复 AI 对话' : '展开输入框，用一句话描述需求'} disabled={panelOpen} onPress={open}
             accessibilityElementsHidden={panelOpen} importantForAccessibility={panelOpen ? 'no-hide-descendants' : 'auto'} style={s.orb}>
             {({ pressed }) => <Animated.View style={{ transform: [{ scale: expand.interpolate({ inputRange: [0, 1], outputRange: [1, ORB_INSIDE / ASSISTANT_BAR] }) }] }}>
               <AiOrb size={ASSISTANT_BAR} shadow={false} blink={!panelOpen} pressed={pressed} />
@@ -167,17 +265,19 @@ export function RecipeAssistantDock({ session, hasKey, catalog, onOpenRecipe, on
           </Pressable>
           {/* 输入区从一开始就是展开后的宽度，被卡片裁掉露不出来的部分：宽度变化时文字不重排，卡片只横向变宽、高度不动。 */}
           {panelOpen ? <Animated.View style={[s.field, { width: full - ASSISTANT_BAR, opacity: expand }]}>
-            <View style={[s.inputSlot, { minHeight: inputMinHeight }]}>
-              {/* Keep the hint out of Android's editable text viewport. */}
-              {!draft ? <Text pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.hint}>
-                {hasKey ? '想吃什么？来问问我吧！' : catalog ? '登录后可用' : '配置 AI 密钥后可用'}
+            <Pressable accessible={false} disabled={!hasKey} onPress={() => inputRef.current?.focus()} style={[s.inputSlot, { minHeight: inputMinHeight }]}>
+              {/* 占位与输入共用完全一致的字号、行高与去内边距配置，由外层容器统一垂直居中。 */}
+              {!draft ? <Text numberOfLines={1} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+                style={s.hint}>
+                {hasKey ? '想吃什么？来问问我吧！' : isManaged ? '登录后可用' : '配置 AI 密钥后可用'}
               </Text> : null}
-              <TextInput ref={input} testID="recipe-assistant-input" value={draft} onChangeText={setDraft} editable={hasKey} multiline
-                maxLength={MAX_QUESTION_CHARS} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+              <TextInput ref={inputRef} testID="recipe-assistant-input" value={draft} onChangeText={setDraft} editable={hasKey} multiline
+                numberOfLines={Platform.OS === 'web' ? 1 : undefined}
+                maxLength={MAX_QUESTION_CHARS}
                 accessibilityLabel="向 AI 描述你的需求" underlineColorAndroid="transparent" selectionColor={colors.blue}
-                textAlignVertical={draft ? 'top' : 'center'}
-                style={[s.input, { minHeight: inputMinHeight, maxHeight: Math.max(112, inputMinHeight) }, !draft && StyleSheet.absoluteFill]} />
-            </View>
+                textAlignVertical="center"
+                style={[s.input, { maxHeight: Math.max(112, inputMinHeight) }]} />
+            </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="发送" accessibilityState={{ disabled: !canSend, busy: sending }} hitSlop={6}
               disabled={!canSend} onPress={submit} style={({ pressed }) => [s.send, pressed && s.pressed]}>
               {canSend || sending ? <AiOrb size={36} shadow={false} solid>{sending ? <ActivityIndicator size="small" color={colors.surface} />
@@ -193,11 +293,13 @@ export function RecipeAssistantDock({ session, hasKey, catalog, onOpenRecipe, on
 
 const s = StyleSheet.create({
   dock: { justifyContent: 'flex-end', paddingBottom: ASSISTANT_MARGIN },
-  lift: { maxHeight: '100%', alignItems: 'center' },
+  lift: { width: '100%', maxHeight: '100%', alignItems: 'center' },
   // 光球、输入框、对话面板是同一张白卡：圆角固定 28，收起时正好是一个圆。
   // 不描边：收起时卡片和光球是同一个 56 的圆，圆外不能多出一圈。
   card: { flexShrink: 1, borderRadius: ASSISTANT_BAR / 2, backgroundColor: colors.surface, overflow: 'hidden', boxShadow: aiOrbShadow },
+  panelWrap: { flexShrink: 1 },
   handleStrip: { height: 24, alignItems: 'center', justifyContent: 'center' },
+  handleButton: { width: 64, height: '100%', alignItems: 'center', justifyContent: 'center' },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#D5DDE7' },
   chat: { flexShrink: 1 },
   chatContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16, gap: 20 },
@@ -207,13 +309,16 @@ const s = StyleSheet.create({
   orb: { width: ASSISTANT_BAR, height: ASSISTANT_BAR },
   field: { flexDirection: 'row', alignItems: 'flex-end', paddingVertical: 10, paddingRight: 10 },
   inputSlot: { flex: 1, minWidth: 0, justifyContent: 'center' },
-  hint: { color: colors.muted, fontSize: 16, paddingVertical: 4 },
-  input: { padding: 0, includeFontPadding: true, color: colors.text, fontSize: 16, outlineWidth: 0 },
+  hint: { position: 'absolute', left: 0, right: 0, color: colors.muted, fontSize: INPUT_FONT_SIZE, lineHeight: INPUT_LINE_HEIGHT, includeFontPadding: false, textAlignVertical: 'center' },
+  input: { width: '100%', margin: 0, padding: 0, paddingTop: 0, paddingBottom: 0, includeFontPadding: false, color: colors.text, fontSize: INPUT_FONT_SIZE, lineHeight: INPUT_LINE_HEIGHT, textAlignVertical: 'center', outlineStyle: 'solid', outlineWidth: 0 },
   send: { width: 36, height: 36, marginLeft: 8 },
   sendOff: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
-  block: { gap: 12 },
-  userBubble: { alignSelf: 'flex-end', maxWidth: '84%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, borderBottomRightRadius: 6, backgroundColor: colors.text },
+  assistantRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  assistantBody: { flex: 1, minWidth: 0, gap: 8 },
+  assistantBubble: { alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: '#EDF3F8', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 16, borderTopLeftRadius: 6 },
+  chatAction: { alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 10, marginTop: -4 },
+  userBubble: { alignSelf: 'flex-end', maxWidth: '84%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, borderBottomRightRadius: 6, backgroundColor: colors.mistBlue },
   userText: { color: colors.surface, fontSize: 15, lineHeight: 22 },
   reply: { color: colors.text, fontSize: 15, lineHeight: 24 },
   // 推荐卡合成一张卡分行，和 App 里列表的写法一致。

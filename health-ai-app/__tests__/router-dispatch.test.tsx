@@ -105,7 +105,7 @@ test('AppRouter dispatches records, recipes, health step, and internal fallback 
   await act(async () => jest.mocked(RecipeDetailScreen).mock.calls.at(-1)![0].onBack());
   expect(screen.getByRole('button', { name: '食谱' })).toBeTruthy();
   expect(recipes().session.panelOpen).toBe(true);
-  await act(async () => recipes().session.closePanel());
+  await act(async () => recipes().session.collapsePanel());
   expect(recipes().session.panelOpen).toBe(false);
 
   await fireEvent.press(screen.getByRole('button', { name: '我的' }));
