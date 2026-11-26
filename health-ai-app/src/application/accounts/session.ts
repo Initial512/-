@@ -18,6 +18,9 @@ export class AccountSession {
   private expires = 0;
   private generation = 0;
   private flight: Promise<string> | null = null;
+  private authenticationAttempt = 0;
+  private readonly listeners = new Set<(state: AccountState) => void>();
+  private readonly lateRevocations = new Map<number, string>();
   private writes: Promise<unknown> = Promise.resolve();
   readonly api: AccountTransport; private storage: SecretStorage; private now: () => number;
   private readonly networkDisconnected?: () => Promise<boolean>;
@@ -27,12 +30,25 @@ export class AccountSession {
     this.now = now;
     this.networkDisconnected = networkDisconnected;
   }
-  private persist(value: Saved | null, generation: number) {
+  subscribe(listener: (state: AccountState) => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  private publish(state: AccountState) {
+    this.state = state;
+    for (const listener of this.listeners) listener(state);
+  }
+
+  private persist(update: (current: Saved | null) => Saved | null, generation: number) {
     const work = this.writes.then(async () => {
-      if (generation !== this.generation) return;
+      this.check(generation);
+      const value = update(this.saved);
       if (value) await this.storage.setItemAsync(AUTH_STORAGE_KEY, JSON.stringify(value));
       else await this.storage.deleteItemAsync(AUTH_STORAGE_KEY);
-      if (generation === this.generation) this.saved = value;
+      this.check(generation);
+      this.saved = value;
+      return value;
     });
     this.writes = work.catch(() => undefined);
     return work;
@@ -44,15 +60,15 @@ export class AccountSession {
     this.check(g);
     this.saved = null;
     this.access = null;
-    this.state = { user: null, phase: 'signed_out' };
+    this.publish({ user: null, phase: 'signed_out' });
     if (!raw) return;
     try {
       const s = JSON.parse(raw) as Saved;
       s.user = accountUser(s.user);
       if (s.user.status !== 'active' || !['ready', 'rotating', 'offline', 'reauth'].includes(s.phase)) throw new Error('invalid');
       this.saved = s;
-      this.state = { user: s.user, phase: s.phase === 'reauth' ? 'reauth' : 'offline' };
-    } catch { await this.persist(null, g); return; }
+      this.publish({ user: s.user, phase: s.phase === 'reauth' ? 'reauth' : 'offline' });
+    } catch { await this.persist(() => null, g); return; }
     if (this.saved?.phase === 'ready' && this.saved.refresh) {
       try { await this.refresh(); await this.me(); }
       catch { /* Preserve this account's local dataset, never replay an uncertain refresh. */ }
@@ -65,30 +81,52 @@ export class AccountSession {
     return this.authenticate('/v1/auth/register', email, password);
   }
   private async authenticate(path: '/v1/auth/login' | '/v1/auth/register', email: string, password: string, agreed = false) {
-    if (this.flight) await this.flight.catch(() => undefined);
-    const g = ++this.generation;
+    const attempt = ++this.authenticationAttempt;
+    const before = this.generation;
     const pair = tokenPair(await this.api.request(path, { email, password, device_id: 'qingshi-android',
       ...(path === '/v1/auth/register' ? { agreements: CURRENT_AGREEMENTS } : {}) }));
-    this.check(g);
-    let user = accountUser(await this.api.request('/v1/me', undefined, pair.access_token));
-    this.check(g);
-    if (user.status !== 'active') throw new AccountError(401, 'auth');
-    if (path === '/v1/auth/login' && user.agreements !== undefined && !hasCurrentAgreements(user.agreements)) {
-      if (!agreed) throw new AccountError(403, 'agreements_required');
-      const receipt = currentReceipt(await this.api.request('/v1/me/agreements', CURRENT_AGREEMENTS, pair.access_token, 'PUT'));
-      this.check(g);
-      user = { ...user, agreements: receipt };
+    const stillCurrent = () => {
+      this.check(before);
+      if (attempt !== this.authenticationAttempt) throw new AccountError(401, 'superseded');
+    };
+    try {
+      stillCurrent();
+      let user = accountUser(await this.api.request('/v1/me', undefined, pair.access_token));
+      stillCurrent();
+      if (user.status !== 'active') throw new AccountError(401, 'auth');
+      if (path === '/v1/auth/login' && user.agreements !== undefined && !hasCurrentAgreements(user.agreements)) {
+        if (!agreed) throw new AccountError(403, 'agreements_required');
+        const receipt = currentReceipt(await this.api.request('/v1/me/agreements', CURRENT_AGREEMENTS, pair.access_token, 'PUT'));
+        stillCurrent();
+        user = { ...user, agreements: receipt };
+      }
+      const oldAccess = this.access;
+      const switching = this.state.user !== null && this.state.user.id !== user.id;
+      if (this.flight && switching) this.lateRevocations.set(before, '/v1/auth/logout');
+      const g = ++this.generation;
+      this.flight = null;
+      this.access = null;
+      await this.accept(pair, () => user, g);
+      if (switching && oldAccess) void this.revoke('/v1/auth/logout', oldAccess);
+      return user;
+    } catch (error) {
+      await this.revoke('/v1/auth/logout', pair.access_token);
+      throw error;
     }
-    await this.accept(pair, user, g);
-    return user;
   }
-  private async accept(pair: TokenPair, user: AccountUser, g: number) {
+
+  private async revoke(path: string, token: string): Promise<boolean> {
+    try { await this.api.request(path, {}, token); return true; }
+    catch { return false; }
+  }
+
+  private async accept(pair: TokenPair, user: (current: Saved | null) => AccountUser, g: number) {
     registerSecretForRedaction(pair.access_token);
     registerSecretForRedaction(pair.refresh_token);
-    await this.persist({ user, phase: 'ready', refresh: pair.refresh_token }, g);
+    const saved = await this.persist(current => ({ user: user(current), phase: 'ready', refresh: pair.refresh_token }), g);
     this.check(g);
     this.access = pair.access_token; this.expires = this.now() + pair.expires_in * 1000;
-    this.state = { user, phase: 'ready' };
+    this.publish({ user: saved!.user, phase: 'ready' });
   }
   refresh(): Promise<string> {
     if (this.flight) return this.flight;
@@ -100,30 +138,37 @@ export class AccountSession {
         const disconnected = await this.networkDisconnected().catch(() => false);
         this.check(g);
         if (disconnected) {
-          this.state = { user: previous.user, phase: 'offline' };
+          this.publish({ user: this.saved?.user ?? previous.user, phase: 'offline' });
           throw new AccountError(0, 'network');
         }
       }
       // Persist BEFORE dispatch: process death/response loss cannot replay old refresh.
-      await this.persist({ user: previous.user, phase: 'rotating' }, g);
+      await this.persist(current => {
+        if (current?.phase !== 'ready' || current.refresh !== previous.refresh) throw new AccountError(401, 'reauth');
+        return { user: current.user, phase: 'rotating' };
+      }, g);
       this.check(g);
+      let pair: TokenPair | undefined;
       try {
-        const pair = tokenPair(await this.api.request('/v1/auth/refresh', { refresh_token: previous.refresh }));
+        pair = tokenPair(await this.api.request('/v1/auth/refresh', { refresh_token: previous.refresh }));
         this.check(g);
-        await this.accept(pair, previous.user, g);
+        await this.accept(pair, current => current?.user ?? previous.user, g);
         return pair.access_token;
       } catch (error) {
         if (g === this.generation) {
           this.access = null;
           const phase = isUnavailable(error) ? 'offline' : 'reauth';
-          this.state = { user: previous.user, phase };
-          await this.persist({ user: previous.user, phase }, g);
+          const saved = await this.persist(current => ({ user: current?.user ?? previous.user, phase }), g);
+          this.publish({ user: saved!.user, phase });
+        } else if (pair) {
+          const path = this.lateRevocations.get(g);
+          if (path) await this.revoke(path, pair.access_token);
         }
         throw error;
       }
     })();
     this.flight = work;
-    void work.finally(() => { if (this.flight === work) this.flight = null; }).catch(() => undefined);
+    void work.finally(() => { if (this.flight === work) this.flight = null; this.lateRevocations.delete(g); }).catch(() => undefined);
     return work;
   }
   async authorized(path: string, body?: unknown, method?: string) {
@@ -161,7 +206,7 @@ export class AccountSession {
       if (!(error instanceof AccountError) || error.status !== 401) throw error;
       this.check(g);
       if (path === '/v1/ai/recognitions') {
-        await this.requireLogin(g);
+        if ((!this.access || this.access === token) && !this.flight) await this.requireLogin(g);
         throw error;
       }
       // Another request may already have rotated the token while this response was delayed.
@@ -183,12 +228,19 @@ export class AccountSession {
         await this.requireLogin(g);
         throw new AccountError(401, 'identity_changed');
       }
-      this.state = { user, phase: 'ready' };
-      if (this.saved) await this.persist({ ...this.saved, user }, g);
+      const latest = await this.persist(current => {
+        if (!current || current.user.id !== user.id) return current;
+        const receipt = current.user.agreements;
+        const agreements = receipt && (!user.agreements || receipt.accepted_at > user.agreements.accepted_at) ? receipt : user.agreements;
+        return { ...current, user: { ...user, agreements } };
+      }, g);
+      this.check(g);
+      if (latest?.phase === 'ready' && this.access) this.publish({ user: latest.user, phase: 'ready' });
+      else if (latest) this.publish({ ...this.state, user: latest.user });
       return user;
     } catch (error) {
       if (g === this.generation && this.state.user && isUnavailable(error)) {
-        this.state = { user: this.state.user, phase: 'offline' };
+        this.publish({ user: this.state.user, phase: 'offline' });
       }
       throw error;
     }
@@ -197,28 +249,30 @@ export class AccountSession {
     const g = this.generation;
     const result = currentReceipt(await this.authorized('/v1/me/agreements', CURRENT_AGREEMENTS, 'PUT'));
     this.check(g);
-    const user = this.state.user;
-    if (!user || !this.saved) throw new AccountError(401, 'reauth');
-    const confirmed = { ...user, agreements: result };
-    await this.persist({ ...this.saved, user: confirmed }, g);
+    const saved = await this.persist(current => {
+      if (!current) throw new AccountError(401, 'reauth');
+      return { ...current, user: { ...current.user, agreements: result } };
+    }, g);
     this.check(g);
-    this.state = { user: confirmed, phase: 'ready' };
+    this.publish({ ...this.state, user: saved!.user });
   }
   private async requireLogin(g: number) {
+    this.check(g);
     this.access = null;
-    const user = this.state.user;
-    this.state = { user, phase: user ? 'reauth' : 'signed_out' };
-    await this.persist(user ? { user, phase: 'reauth' } : null, g);
+    const saved = await this.persist(current => current ? { user: current.user, phase: 'reauth' } : null, g);
+    this.publish({ user: saved?.user ?? null, phase: saved ? 'reauth' : 'signed_out' });
   }
   private async clearSession(g: number) {
     this.check(g);
     const next = ++this.generation;
+    this.authenticationAttempt++;
     this.access = null; this.flight = null;
-    this.state = { user: null, phase: 'signed_out' };
-    await this.persist(null, next);
+    this.publish({ user: null, phase: 'signed_out' });
+    await this.persist(() => null, next);
   }
   async logout(all = false) {
     const path = all ? '/v1/auth/logout-all' : '/v1/auth/logout';
+    if (this.flight) this.lateRevocations.set(this.generation, path);
     const access = this.expires > this.now() + 5000 ? this.access : null;
     const refresh = !this.flight && this.saved?.phase === 'ready' ? this.saved.refresh : undefined;
     await this.clearSession(this.generation);

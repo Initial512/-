@@ -181,9 +181,7 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
       photoId: row.photo_id,
       relativePath: row.relative_path,
       attempts: row.attempts + 1,
-      // 追加 / 多照片纠正只用任务级说明；单照片纠正优先用任务级说明，没有时才沿用这餐保存的说明。
-      userDescription: row.idempotency_key.startsWith(APPEND_PREFIX) || row.idempotency_key.startsWith(REPLACE_PREFIX)
-        ? taskDescriptionOf(row.result_json) : taskDescriptionOf(row.result_json) || row.user_description,
+      userDescription: jobDescription(row.idempotency_key, row.result_json, row.user_description),
       isAppend: row.idempotency_key.startsWith(APPEND_PREFIX),
     };
   });
@@ -302,14 +300,23 @@ export async function reserveRequest(db: SqlDatabase, jobId: string, instance: s
   return reserved;
 }
 
+function jobDescription(key: string, task: string | null, meal: string | null): string | null {
+  const description = taskDescriptionOf(task);
+  return key.startsWith(APPEND_PREFIX) || key.startsWith(REPLACE_PREFIX) ? description : description || meal;
+}
+
 export async function gatewayPendingJobs(db: SqlDatabase, target?: string) {
-  return db.getAllAsync<{ jobId: string; mealId: string; attempts: number; isAppend: number; startedAt: number }>(
-    `SELECT j.id AS jobId, j.meal_id AS mealId, j.attempts,
+  const rows = await db.getAllAsync<{ jobId: string; mealId: string; attempts: number; isAppend: number; startedAt: number;
+    idempotency_key: string; result_json: string | null; user_description: string | null }>(
+    `SELECT j.id AS jobId, j.meal_id AS mealId, j.attempts, j.idempotency_key, j.result_json, m.user_description,
       j.idempotency_key LIKE '${APPEND_PREFIX}%' AS isAppend, CAST(s.value AS INTEGER) AS startedAt
       FROM ai_jobs j JOIN meals m ON m.id=j.meal_id
       JOIN app_settings s ON s.key='ai_gateway_operation:'||j.id
       WHERE j.state='processing' AND m.deleted_at IS NULL AND (? IS NULL OR j.id=?)
-      ORDER BY j.created_at LIMIT 10`, [target ?? null, target ?? null]);
+      ORDER BY j.created_at,j.id LIMIT 10`, [target ?? null, target ?? null]);
+  return rows.map(({ idempotency_key, result_json, user_description, ...job }) => ({
+    ...job, userDescription: jobDescription(idempotency_key, result_json, user_description),
+  }));
 }
 
 /** Only after the server definitively rejected the submission: no server task exists for this operation. */
@@ -335,6 +342,7 @@ export async function markDeliveryUncertain(db: SqlDatabase, jobId: string, now:
 export async function requeueUnsentJob(db: SqlDatabase, jobId: string, now: number): Promise<void> {
   await db.transaction(async tx => {
     const job = await tx.getFirstAsync<{ meal_id: string }>("SELECT meal_id FROM ai_jobs WHERE id=? AND state='processing'", [jobId]);
+    await tx.runAsync('DELETE FROM app_settings WHERE key=?', [gatewayOperation(jobId)]);
     if (!job) return;
     await releaseReservedRequest(tx, jobId, now);
     await tx.runAsync(`UPDATE ai_jobs SET state='queued', attempts=MAX(0,attempts-1), locked_at=NULL,

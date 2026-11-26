@@ -15,12 +15,19 @@ export interface LogEntry {
 const MAX_ENTRIES = 300;
 const buffer: LogEntry[] = [];
 const knownSecrets = new Set<string>();
+const MAX_REDACTED_SECRETS = 32;
 /** W1-11：测试新 Key 期间，候选 Key 也要脱敏（它还没保存，不能顶替当前 Key 的登记） */
 let candidateSecret: string | null = null;
 
 /** 由 Key 存储层在读取/保存后登记，使 logger 能精确替换（只保存在内存中） */
 export function registerSecretForRedaction(secret: string | null): void {
-  if (secret) knownSecrets.add(secret);
+  if (!secret) return;
+  knownSecrets.delete(secret);
+  knownSecrets.add(secret);
+  if (knownSecrets.size > MAX_REDACTED_SECRETS) {
+    const oldest = knownSecrets.values().next().value;
+    if (oldest) knownSecrets.delete(oldest);
+  }
 }
 
 export function registerCandidateSecretForRedaction(secret: string | null): void {

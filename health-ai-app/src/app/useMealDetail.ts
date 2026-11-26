@@ -16,7 +16,7 @@ export function useMealDetail(deps: AppDeps | null, detailId: string | null, app
   const [detailEpoch, setDetailEpoch] = useState(0);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [detailError, setDetailError] = useState<{ mealId: string; message: string } | null>(null);
-  const [detailWarning, setDetailWarning] = useState<string | null>(null);
+  const [detailWarning, setDetailWarning] = useState<{ mealId: string; message: string } | null>(null);
   const [detailAttempt, setDetailAttempt] = useState(0);
   const reader = useMemo(() => deps ? createMealDetailReader({
     db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin, verifiedKeyInstance: () => deps.keys.verifiedInstance(),
@@ -29,13 +29,13 @@ export function useMealDetail(deps: AppDeps | null, detailId: string | null, app
     void reader.read(detailId, appendJobId).then((view) => {
       if (!active) return;
       setDetailError(null);
-      setDetailWarning(view.degraded ? '部分详情暂时无法读取，可重新读取；已保存的记录仍保留。' : null);
+      setDetailWarning(view.degraded ? { mealId: detailId, message: '部分详情暂时无法读取，可重新读取；已保存的记录仍保留。' } : null);
       setDetail(toDetail(view));
     }).catch(() => { if (active) setDetailError({ mealId: detailId, message: '餐食详情读取失败，请重试。' }); });
     return () => { active = false; };
   }, [reader, detailId, detailEpoch, detailAttempt, appendJobId]);
 
   return {
-    detail, setDetail, detailError, detailWarning, detailAttempt, setDetailAttempt, detailEpoch, bumpDetailEpoch, detailId,
+    detail, setDetail, detailError, detailWarning: detailWarning?.mealId === detailId ? detailWarning?.message ?? null : null, detailAttempt, setDetailAttempt, detailEpoch, bumpDetailEpoch, detailId,
   };
 }

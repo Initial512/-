@@ -15,7 +15,7 @@ jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-haptics', () => ({ impactAsync: async () => undefined, ImpactFeedbackStyle: { Light: 'light' } }));
 jest.mock('../../src/app/StartupFallback.tsx', () => ({ StartupFallback: () => null }));
 jest.mock('../../src/application/accounts/runtime.ts', () => ({
-  accountSession: { state: { user: null, phase: 'signed_out' }, restore: jest.fn(), login: jest.fn(), register: jest.fn(), acceptAgreements: jest.fn(), logout: jest.fn(), changePassword: jest.fn() },
+  accountSession: { state: { user: null, phase: 'signed_out' }, restore: jest.fn(), subscribe: jest.fn(() => () => undefined), login: jest.fn(), register: jest.fn(), acceptAgreements: jest.fn(), logout: jest.fn(), changePassword: jest.fn() },
   initializeAccountRegistry: jest.fn(),
   closeAccountDataset: jest.fn(),
   purgeDeletedAccountDatasets: jest.fn(async () => true),

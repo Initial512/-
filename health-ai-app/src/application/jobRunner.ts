@@ -493,64 +493,103 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
 
   const target = opts.targetJobId;
   const pending = await gatewayPendingJobs(deps.db, target);
+  if (!target) {
+    for (const existing of pending) {
+      if (opts.signal?.aborted || gateway.identity() !== identity) break;
+      const job = { ...existing, isAppend: !!existing.isAppend };
+      const outcome = await runControlledGatewayJob(job, opts, scoped =>
+        pollGateway(deps, job, scoped, identity, existing.startedAt, undefined, true));
+      summary.processed += outcome.processed;
+      summary.completed += outcome.completed;
+      summary.failed += outcome.failed;
+      summary.discarded += outcome.discarded;
+    }
+    return summary;
+  }
   const existing = pending[0];
-  let job: ResultJob;
-  let current: VisionStatus | undefined;
-  let startedAt: number;
-
   if (existing) {
-    job = { ...existing, isAppend: !!existing.isAppend, userDescription: null };
-    startedAt = existing.startedAt;
-  } else {
-    // Foreground and network recovery only resume reads. A new submission needs a user-directed job.
-    if (!target || opts.signal?.aborted) return summary;
-    const state = await getJobState(deps.db, target);
-    if (!state || state === 'completed' || state === 'processing' || await hasGatewayOperation(deps.db, target)) return summary;
-    await authorizeJobs(deps.db, [target], identity, deps.now(), 'manual', 1);
-    const claimed = await claimNextJob(deps.db, deps.now(), identity, true,
-      async () => gateway.identity() === identity && !opts.signal?.aborted && await checkConfiguration(), PROMPT_VERSION, target);
-    if (!claimed) return summary;
-    job = claimed;
-    notifyRecordsChanged(opts, job.mealId, 'started');
+    const job = { ...existing, isAppend: !!existing.isAppend };
+    return runControlledGatewayJob(job, opts, scoped => pollGateway(deps, job, scoped, identity, existing.startedAt));
+  }
+  if (opts.signal?.aborted) return summary;
+  const state = await getJobState(deps.db, target);
+  if (!state || state === 'completed' || state === 'processing' || await hasGatewayOperation(deps.db, target)) return summary;
+  await authorizeJobs(deps.db, [target], identity, deps.now(), 'manual', 1);
+  const job = await claimNextJob(deps.db, deps.now(), identity, true,
+    async () => gateway.identity() === identity && !opts.signal?.aborted && await checkConfiguration(), PROMPT_VERSION, target);
+  if (!job) return summary;
+  return runControlledGatewayJob(job, opts, async scoped => {
+    let current: VisionStatus | undefined;
+    let startedAt = deps.now();
+    notifyRecordsChanged(scoped, job.mealId, 'started');
     try {
-      if (!(await deps.files.exists(claimed.relativePath))) throw new Error('missing image');
-      const image = await deps.prepareImage(deps.files.toUri(claimed.relativePath));
+      if (!(await deps.files.exists(job.relativePath))) throw new Error('missing image');
+      const image = await deps.prepareImage(deps.files.toUri(job.relativePath));
       if (image.base64.length > UPLOAD_MAX_BASE64_CHARS) {
         await fail(deps, job, 'payload_too_large', '图片超过上传限制', {}, true);
-        notifyRecordsChanged(opts, job.mealId);
+        notifyRecordsChanged(scoped, job.mealId);
         return { ...summary, processed: 1, failed: 1 };
       }
-      const sha256 = image.sha256;
       startedAt = deps.now();
       if (!(await reserveRequest(deps.db, job.jobId, identity, startedAt, true,
-        async () => gateway.identity() === identity && !opts.signal?.aborted && await checkConfiguration(), true, true))) {
+        async () => gateway.identity() === identity && !scoped.signal?.aborted && await checkConfiguration(), true, true))) {
         await fail(deps, job, 'cancelled', '任务已停止或已有提交记录', {}, true);
-        notifyRecordsChanged(opts, job.mealId);
+        notifyRecordsChanged(scoped, job.mealId);
         return summary;
       }
-      if (!opts.signal?.aborted && gateway.identity() === identity && !isMaintenanceActive()) {
-        try {
-          current = await gateway.submit(job.jobId, image.base64, sha256, claimed.userDescription,
-            claimed.isAppend ? 'append' : claimed.userDescription ? 'correction' : 'initial');
-        } catch (error) {
-          const rejection = classifyGatewayRejection(error);
-          if (rejection && error instanceof AccountError) {
-            await failGatewayRejection(deps, job, rejection, error.status);
-            notifyRecordsChanged(opts, job.mealId);
-            return { ...summary, processed: 1, failed: 1 };
-          }
-          // Lost response or ambiguous server failure: resume via authenticated GET only.
+      try {
+        let sending: Promise<VisionStatus> | undefined;
+        const started = await startReservedMealRequest(deps.db, job.jobId, deps.now, () => {
+          if (scoped.signal?.aborted || gateway.identity() !== identity || isMaintenanceActive()) return false;
+          sending = gateway.submit(job.jobId, image.base64, image.sha256, job.userDescription,
+            job.isAppend ? 'append' : job.userDescription ? 'correction' : 'initial');
+          void sending.catch(() => undefined);
+          return true;
+        });
+        if (started !== 'started' || !sending) {
+          await requeueUnsentJob(deps.db, job.jobId, deps.now());
+          notifyRecordsChanged(scoped, job.mealId);
+          return { ...summary, stopReason: 'cancelled' };
         }
+        const submitted = sending;
+        current = await readPollBeforeDeadline(() => submitted, Date.now() + 60_000, scoped.signal);
+      } catch (error) {
+        const rejection = classifyGatewayRejection(error);
+        if (rejection && error instanceof AccountError) {
+          await failGatewayRejection(deps, job, rejection, error.status);
+          notifyRecordsChanged(scoped, job.mealId);
+          return { ...summary, processed: 1, failed: 1 };
+        }
+        // Lost/aborted transport is ambiguous: keep the reservation and look up by ID.
       }
     } catch {
       const recorded = (await gatewayPendingJobs(deps.db, job.jobId)).length > 0;
       if (!recorded) await fail(deps, job, 'photo_unreadable', '无法准备识别照片', {}, true);
-      notifyRecordsChanged(opts, job.mealId);
+      notifyRecordsChanged(scoped, job.mealId);
       return { ...summary, stopReason: 'local_error' };
     }
-  }
+    return pollGateway(deps, job, scoped, identity, startedAt, current);
+  });
+}
 
-  const deadline = Date.now() + Math.min(opts.timeoutMs ?? 60_000, 60_000);
+async function runControlledGatewayJob(job: ResultJob, opts: RunOptions, work: (scoped: RunOptions) => Promise<RunSummary>) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (opts.signal?.aborted) abort();
+  else opts.signal?.addEventListener('abort', abort, { once: true });
+  jobControllers.set(job.jobId, { mealId: job.mealId, controller });
+  try { return await work({ ...opts, signal: controller.signal }); }
+  finally {
+    opts.signal?.removeEventListener('abort', abort);
+    jobControllers.delete(job.jobId);
+  }
+}
+
+async function pollGateway(deps: AppDeps, job: ResultJob, opts: RunOptions, identity: string,
+  startedAt: number, current?: VisionStatus, recovery = false): Promise<RunSummary> {
+  const gateway = deps.visionGateway!;
+  const summary = emptySummary();
+  const deadline = Date.now() + Math.min(opts.timeoutMs ?? 60_000, recovery ? 1500 : 60_000);
   const initialDelay = 750;
   const nextDelay = createPollBackoff([initialDelay, 1_000, 1_500, 2_000, 3_000]);
   const lookup = () => gateway.lookup(job.jobId);
@@ -588,6 +627,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
       notifyRecordsChanged(opts, job.mealId);
       return { ...summary, processed: 1, failed: 1 };
     }
+    if (recovery) return summary;
     // A fresh 404 keeps its existing retry cadence and does not advance the status backoff.
     const remaining = deadline - Date.now();
     if (finalLookup) { await waitForPoll(remaining, opts.signal); break; }

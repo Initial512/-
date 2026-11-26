@@ -28,6 +28,7 @@ export function useAppBoot({ dispatch, refresh, accountScoped = false }: {
         const d = await retryLocal(createAppDeps, () => !cancelled);
         if (cancelled) return;
         const cleared = await resumeDataClear(d);
+        if (cancelled) return;
         // 首屏前只做队列依赖的任务恢复；目录遍历、残留回收放到首屏之后。
         const recovered = await recoverOnStartup(d);
         const startup = await retryLocal(() => prepareStartupState(d), () => !cancelled);
@@ -40,7 +41,9 @@ export function useAppBoot({ dispatch, refresh, accountScoped = false }: {
         setReady(true);
         if (route.name !== 'home') void refresh(d);
         void recoverAndroidPhotoTemp().catch(() => logger.warn('startup.photo_temp_recovery_failed'));
-        void deferredStartupMaintenance(d).then((m) => logger.info('startup.recovery', { recovered, ...m }));
+        void deferredStartupMaintenance(d)
+          .then((m) => { if (!cancelled) logger.info('startup.recovery', { recovered, ...m }); })
+          .catch(() => logger.warn('startup.deferred_maintenance_failed'));
       } catch (e) {
         if (!cancelled) setInitError(e instanceof Error ? e.message : String(e));
       }

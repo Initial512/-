@@ -145,7 +145,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
     onResolveReplace={async (accept, selection) => {
       if (!d?.replacement) return;
       try { await resolveMealReplacement(deps, route.mealId, d.replacement.jobId, accept, selection); }
-      finally { await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]); bumpDetailEpoch(); }
+      finally { bumpDetailEpoch(); await Promise.allSettled([refresh(deps), refreshRecordsAfterMealChange()]); }
     }}
     pendingAppend={d?.pendingAppend} onResolveAppend={async (jobId, indices) => {
       await append.resolvePendingAppend({ mealId: route.mealId, jobId, indices });
@@ -174,8 +174,8 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
         await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
         if (metadataRefreshFailed.current) throw new Error('local refresh failed');
         const { record, meal } = await editing.readRecordView(route.mealId);
-        setDetail({ replacement: d?.replacement ?? null, retake: d?.retake ?? null, photos: d?.photos ?? [], pendingAppend: d?.pendingAppend ?? null, mealId: route.mealId, record, meal,
-          photoCount: d?.photoCount ?? 1, consentMatches: d?.consentMatches ?? false, historicalExcluded: d?.historicalExcluded ?? [] });
+        setDetail(current => current?.mealId === route.mealId ? { ...current, record, meal } : current);
+        bumpDetailEpoch();
       },
     } : undefined}
     onComplete={async (slot) => {

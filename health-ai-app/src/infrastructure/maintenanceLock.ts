@@ -24,7 +24,7 @@ export async function withMaintenance<T>(work: () => Promise<T>): Promise<T> {
   if (locked) throw new Error('正在清除数据，请稍后再试');
   locked = true;
   try {
-    await Promise.allSettled([...active]);
+    await Promise.allSettled(scanning ? [...active, scanning] : [...active]);
     return await work();
   } finally { locked = false; }
 }
@@ -37,7 +37,11 @@ export function assertEditingAvailable(): void {
  * 否则「照片已落盘、数据库还没写」的那一刻会被误判为孤儿删掉。
  */
 export async function withPhotoScan<T>(work: () => Promise<T>): Promise<T> {
-  while (scanning) await scanning.catch(() => undefined);
+  while (scanning) {
+    assertEditingAvailable();
+    await scanning.catch(() => undefined);
+  }
+  assertEditingAvailable();
   const run = Promise.allSettled([...photoWrites]).then(work);
   scanning = run;
   try { return await run; } finally { if (scanning === run) scanning = null; }

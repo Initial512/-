@@ -126,7 +126,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         toUri={deps.files.toUri} onBack={pop} onReload={reloadRecords} onOpenMeal={openMeal}
         onSelectDate={selectRecordsDate} onLibrary={openBackfill} onCamera={photo.actions.openRecordsCamera} onDeleteMeals={deleteRecords} />; break;
     case 'meal':
-      screen = <MealRoute deps={deps} route={route} today={today} online={online} nav={nav} session={session} detail={detail}
+      screen = <MealRoute key={route.mealId} deps={deps} route={route} today={today} online={online} nav={nav} session={session} detail={detail}
         queue={queue} photo={photo} refreshRecordsAfterMealChange={refreshRecordsAfterMealChange}
         minSelectableDate={minSelectableDate} />; break;
     case 'internal':

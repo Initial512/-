@@ -4,6 +4,7 @@ import { AccountContext, type AccountEntryMode } from '../../application/account
 import type { Dataset } from '../../application/accounts/datasets.ts';
 import type { AccountState } from '../../application/accounts/session.ts';
 import { accountSession as auth, initializeAccountRegistry, closeAccountDataset, activateAccountDataset, purgeDeletedAccountDatasets, withMaintenance } from '../../application/accounts/runtime.ts';
+import { abortAllJobs } from '../../application/jobRunner.ts';
 import { accountApiUrl } from '../../config/accountFlags.ts';
 import { AccountScreen, type AccountActions } from '../../features/accounts/AccountScreen.tsx';
 import { WelcomeScreen } from '../../features/me/StaticScreens.tsx';
@@ -20,6 +21,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
 }) {
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [state, setState] = useState<AccountState>(auth.state);
+  useEffect(() => auth.subscribe(setState), []);
   const [screen, setScreen] = useState<'app' | 'auth' | 'account'>('app');
   const [accountMode, setAccountMode] = useState<AccountEntryMode>('login');
   const [profileSetupRequired, setProfileSetupRequired] = useState(false);
@@ -74,8 +76,8 @@ export function AccountBoundary({ children, managed, registerBack }: {
     return () => { alive = false; };
     // Resource selection runs only at boot/retry; React state is remounted on switch.
   }, [attempt, openForCurrentIdentity, quiesce]);
-  const transition = async (work: () => Promise<unknown>, verifyBeforeClosing = false) => {
-    if (serial.current) return;
+  const transition = async (work: () => Promise<unknown>, verifyBeforeClosing = false, finish?: () => Promise<void>) => {
+    if (serial.current) throw new Error('账号操作正在进行，请稍后再试');
     serial.current = true; setError('');
     let workCompleted = false;
     try {
@@ -84,12 +86,15 @@ export function AccountBoundary({ children, managed, registerBack }: {
         workCompleted = true;
       }
       await quiesce();
-      await withMaintenance(async () => {
+      const closing = withMaintenance(async () => {
         await closeAccountDataset();
         if (!verifyBeforeClosing) await work();
         workCompleted = true;
+        await finish?.();
         await openForCurrentIdentity();
       });
+      abortAllJobs();
+      await closing;
     } catch (e) {
       // A failed network call never clears or changes dataset ownership.
       const message = e instanceof Error ? e.message : '操作未完成，请重试';
@@ -122,8 +127,10 @@ export function AccountBoundary({ children, managed, registerBack }: {
       const user = auth.state.user;
       if (!user) throw new Error('请先登录');
       const registry = await initializeAccountRegistry();
-      await transition(() => auth.deleteAccount(password, () => registry.markDeletion(user.id)), true);
-      const cleaned = await purgeDeletedAccountDatasets();
+      let cleaned = false;
+      await transition(() => auth.deleteAccount(password, () => registry.markDeletion(user.id)), true, async () => {
+        cleaned = await purgeDeletedAccountDatasets();
+      });
       setError(cleaned ? '账号已注销，当前设备上的账号数据已清除。' : '账号已注销，本机数据清理将在下次启动时重试。');
     },
   };

@@ -1,3 +1,4 @@
+import { withLocalActivity } from '../infrastructure/maintenanceLock.ts';
 import { AccountError } from './accounts/api.ts';
 import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 import { deleteBusinessData, GENERATION_CLEANUP_PENDING } from '../infrastructure/persistence/businessDataCleanup.ts';
@@ -239,10 +240,10 @@ export class CloudSyncController {
     }
     state = await this.requireState();
     if (!state.bootstrap_complete) {
-      if (!state.has_bootstrap_manifest && !state.bootstrap_snapshot_id) await prepareInitialManifest(this.db, this.now());
+      if (!state.has_bootstrap_manifest && !state.bootstrap_snapshot_id) await withLocalActivity(() => prepareInitialManifest(this.db, this.now()));
       await this.bootstrap();
     }
-    await serializeDirtyOutbox(this.db, this.now());
+    await withLocalActivity(() => serializeDirtyOutbox(this.db, this.now()));
     await this.pushPending();
     await this.pull();
     await this.db.runAsync(`UPDATE sync_state SET last_status='idle',last_error=NULL,failures=0,retry_after=0,updated_at=?
@@ -271,7 +272,7 @@ export class CloudSyncController {
       const records = [...buffered, ...response.records];
       try {
         let applied = false;
-        await this.db.transaction(async tx => {
+        await withLocalActivity(() => this.db.transaction(async tx => {
           const current = await getSyncState(tx);
           if (!current || current.owner_user_id !== this.ownerUserId || current.dataset_id !== this.datasetId || current.device_id !== state.device_id) throw new AccountError(401, 'superseded');
           if (current.disabled || current.reset_pending) throw new AccountError(409, 'sync_disabled');
@@ -283,7 +284,7 @@ export class CloudSyncController {
             [response.snapshot_id, response.next_offset ?? offset, response.generation, complete ? 1 : 0,
               complete ? 1 : 0, response.cursor, this.now()]);
           });
-        });
+        }));
         if (applied) this.remoteRecordsChanged = true;
         buffered = [];
         prefetch = null;
@@ -316,7 +317,7 @@ export class CloudSyncController {
 
   private async pushPending(): Promise<void> {
     for (let batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
-      await serializeDirtyOutbox(this.db, this.now());
+      await withLocalActivity(() => serializeDirtyOutbox(this.db, this.now()));
       const loaded = await this.loadBatch();
       if (!loaded.length) return;
       const state = await this.requireState();
@@ -379,7 +380,7 @@ export class CloudSyncController {
     if (results.length !== operations.length) throw invalid();
     const byId = new Map(operations.map(operation => [operation.operation_id, operation]));
     let appliedConflict = false;
-    await this.db.transaction(async tx => {
+    await withLocalActivity(() => this.db.transaction(async tx => {
       const syncState = await getSyncState(tx);
       if (!syncState || syncState.disabled || syncState.reset_pending) throw new AccountError(409, 'sync_disabled');
       await withRemoteApplyGuard(tx, async () => {
@@ -454,7 +455,7 @@ export class CloudSyncController {
           }
         }
       });
-    });
+    }));
     if (appliedConflict) this.remoteRecordsChanged = true;
   }
 
@@ -470,7 +471,7 @@ export class CloudSyncController {
       const changes = [...buffered, ...response.changes];
       try {
         let applied = false;
-        await this.db.transaction(async tx => {
+        await withLocalActivity(() => this.db.transaction(async tx => {
           const current = await getSyncState(tx);
           if (!current || current.owner_user_id !== this.ownerUserId || current.dataset_id !== this.datasetId
             || current.cursor !== state.cursor || current.generation !== state.generation) throw new AccountError(409, 'superseded');
@@ -479,7 +480,7 @@ export class CloudSyncController {
             applied = await applyRemoteRecords(tx, changes, this.now());
             await tx.runAsync('UPDATE sync_state SET cursor=?,updated_at=? WHERE id=1', [response.next_cursor, this.now()]);
           });
-        });
+        }));
         if (applied) this.remoteRecordsChanged = true;
         buffered = [];
         prefetchCursor = null;

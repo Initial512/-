@@ -118,19 +118,19 @@ export async function deferredStartupMaintenance(deps: AppDeps): Promise<{ orpha
     logger.warn('startup.retake_recovery_failed');
   }
   try {
-    await clearDeletedMealDescriptions(deps.db);
+    await withLocalActivity(() => clearDeletedMealDescriptions(deps.db));
   } catch (error) {
     logger.warn('startup.deleted_descriptions_failed', { message: error instanceof Error ? error.message : 'unknown' });
   }
   try {
-    await clearDeletedMealTaskText(deps.db);
+    await withLocalActivity(() => clearDeletedMealTaskText(deps.db));
   } catch {
     logger.warn('startup.deleted_task_text_failed', {});
   }
   // 软删除残留的回收（7 天一次，内部自带节流）。
   let purged = 0;
   try {
-    purged = (await purgeDeletedMealRemnants(deps.db, deps.now())).purged;
+    purged = (await withLocalActivity(() => purgeDeletedMealRemnants(deps.db, deps.now()))).purged;
   } catch (error) {
     logger.warn('startup.retention_failed', { message: error instanceof Error ? error.message : 'unknown' });
   }

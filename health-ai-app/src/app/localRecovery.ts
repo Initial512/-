@@ -21,13 +21,18 @@ export function createLocalReader<P, T>(options: {
   publish: (value: T) => void;
   onError: () => void;
   wait?: Wait;
+  merge?: (previous: P, next: P) => P;
 }) {
   let requested = 0;
   let completed = 0;
   let disposed = false;
   let latest: P;
   let running: Promise<void> | null = null;
-  const wait = options.wait ?? localWait;
+  let cancelDelay: (() => void) | undefined;
+  const wait = (ms: number) => options.wait ? options.wait(ms) : new Promise<void>(resolve => {
+    const timer = setTimeout(resolve, ms);
+    cancelDelay = () => { clearTimeout(timer); resolve(); };
+  });
   const delays = [300, 1000, 3000];
 
   const launch = () => {
@@ -49,6 +54,7 @@ export function createLocalReader<P, T>(options: {
           }
           if (!shouldRetry || attempt === delays.length) break;
           await wait(delays[attempt]!);
+          cancelDelay = undefined;
         }
         completed = ticket;
       }
@@ -61,11 +67,12 @@ export function createLocalReader<P, T>(options: {
   return {
     request(param: P): Promise<void> {
       if (disposed) return Promise.resolve();
-      latest = param;
+      latest = running && options.merge ? options.merge(latest, param) : param;
+      cancelDelay?.();
       requested += 1;
       if (!running) launch();
       return running!;
     },
-    dispose() { disposed = true; requested += 1; },
+    dispose() { disposed = true; requested += 1; cancelDelay?.(); },
   };
 }

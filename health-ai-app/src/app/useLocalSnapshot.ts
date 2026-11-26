@@ -115,6 +115,9 @@ export function useLocalSnapshot() {
     lifetime.alive = true;
     lifetime.lifecycle += 1;
     const reader = createLocalReader<SnapshotRequest, LocalSnapshot>({
+      merge: (previous, next) => previous.deps === next.deps ? {
+        ...next, includeKey: previous.includeKey || next.includeKey, includePicker: previous.includePicker || next.includePicker,
+      } : next,
       load: ({ deps: d, forDate, includePicker, includeKey }) => loadLocalSnapshot(d, isInternalBuild(), forDate, includePicker, includeKey),
       publish: (snapshot) => {
         // null = 本次没读（心跳的轻量模式），保留上一次的值，不要当成"没有记录"。

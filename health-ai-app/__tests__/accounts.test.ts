@@ -103,10 +103,13 @@ test('logout fences delayed refresh response; no token resurrection', async () =
   const blocked = new Promise<void>(resolve => { release = resolve; });
   let sent!: () => void;
   const started = new Promise<void>(resolve => { sent = resolve; });
-  const transport: AccountTransport = { request: async (...args) => { const result = await f.api.request(...args); if (args[0] === '/v1/auth/refresh') { sent(); await blocked; } return result; } };
+  let issued: string | undefined;
+  const transport: AccountTransport = { request: async (...args) => { const result = await f.api.request(...args); if (args[0] === '/v1/auth/refresh') { issued = (result as { access_token: string }).access_token; sent(); await blocked; } return result; } };
   const s = new AccountSession(transport, f.storage);
   const restore = s.restore(); await started;
   await s.logout(); release(); await restore;
+  assert.ok(issued);
+  await assert.rejects(f.api.request('/v1/me', undefined, issued), e => e instanceof AccountError && e.status === 401);
   assert.equal(s.state.user, null); assert.equal(await f.storage.getItemAsync(AUTH_STORAGE_KEY), null);
 });
 test('403, 429, network failures stay distinct and do not trigger refresh retry', async () => {
@@ -435,4 +438,36 @@ test('确认注销后持久化待清理标记，重开注册表仍可重试且�
       assert.equal((await resumed.getOrCreate('other')).dataset_id, other.dataset_id);
     } finally { next.close(); }
   } finally { temp.cleanup(); }
+});
+
+test('a profile response that arrives during the ready write preserves the rotated refresh token', async () => {
+  const f = fixture();
+  await f.register('fixture@example.com');
+  const old = JSON.parse((await f.storage.getItemAsync(AUTH_STORAGE_KEY))!).refresh;
+  let hit!: () => void, unlock!: () => void;
+  const writing = new Promise<void>(resolve => { hit = resolve; });
+  const gate = new Promise<void>(resolve => { unlock = resolve; });
+  const write = f.storage.setItemAsync;
+  let intercepted = false;
+  f.storage.setItemAsync = async (key, value) => {
+    if (key === AUTH_STORAGE_KEY && JSON.parse(value).phase === 'ready' && !intercepted) {
+      intercepted = true;
+      hit();
+      await gate;
+    }
+    await write(key, value);
+  };
+  const refreshing = f.session.refresh();
+  await writing;
+  const states: string[] = [];
+  const unsubscribe = f.session.subscribe(state => states.push(state.phase));
+  const profile = f.session.me();
+  unlock();
+  await Promise.all([refreshing, profile]);
+  unsubscribe();
+  const saved = JSON.parse((await f.storage.getItemAsync(AUTH_STORAGE_KEY))!);
+  assert.equal(saved.phase, 'ready');
+  assert.ok(saved.refresh && saved.refresh !== old);
+  assert.ok(states.includes('ready'));
+  await f.session.refresh();
 });

@@ -148,6 +148,7 @@ export class RecordsDataController {
 
   readonly dispose = (): void => {
     this.disposed = true;
+    this.context = { enabled: false, date: null, today: null };
     this.dashboardGeneration += 1;
     this.datesGeneration += 1;
     this.dashboardFlight = null;

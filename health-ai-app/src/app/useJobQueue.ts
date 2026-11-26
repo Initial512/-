@@ -64,24 +64,18 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
   const chain = useRef(Promise.resolve());
   const active = useRef(new Set<string>());
   const [operations, setOperations] = useState<Record<string, string>>({});
-  // 定向任务进行中时到达的非定向（只做本地恢复）触发：记下来，等定向任务全部结束后补跑一次，不再静默丢弃。
-  const deferredLocal = useRef<{ d: AppDeps; trigger: string } | null>(null);
-  const runQueueRef = useRef<((d: AppDeps, trigger: string, jobId?: string) => Promise<void>) | null>(null);
+  // 每次只排一个后台恢复，明确启动的任务按顺序执行。
+  const backgroundQueued = useRef(false);
   const runQueue = useCallback(async (d: AppDeps, trigger: string, jobId?: string) => {
     if ((jobId && active.current.has(jobId)) || !lifetime.current.alive) return;
     const lifecycle = lifetime.current.lifecycle;
     const execute = async () => {
       if (!lifetime.current.alive || lifetime.current.lifecycle !== lifecycle) return;
       const startedIn = lifecycle;
-      // 本地恢复触发可共享 controller；明确启动的识别任务按顺序执行。
-      // 所以并发调用必须共用同一个 controller，否则 abortRef 会被换成空 controller，「取消」按钮失效。
-      const joined = abortRef.current !== null;
-      const controller = abortRef.current ?? new AbortController();
-      if (!joined) {
-        abortRef.current = controller;
-        setRunning(true);
-        logger.info('queue.run', { trigger });
-      }
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setRunning(true);
+      logger.info('queue.run', { trigger });
       let keyPaused = false;
       try {
         const result = await runPendingJobs(d, { trigger, targetJobId: jobId, localOnly: !jobId, signal: controller.signal, jsonMode: optsRef.current.jsonMode, timeoutMs: optsRef.current.timeoutSec * 1000, acceptAppendFoods: true,
@@ -99,12 +93,12 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
             batch.timer = setTimeout(flushRecordNotifications, Math.min(RECORD_NOTIFICATION_DELAY, remaining));
           } });
         keyPaused = result.stopReason === 'key_paused';
-        if (!joined && abortRef.current === controller && lifetime.current.alive && lifetime.current.lifecycle === startedIn) setLastRun(result);
+        if (abortRef.current === controller && lifetime.current.alive && lifetime.current.lifecycle === startedIn) setLastRun(result);
       } catch (e) {
         logger.error('queue.run_crashed', { message: e instanceof Error ? e.message : 'unknown' });
       } finally {
         // 收尾只做一次：由发起这一轮的一方负责。
-        if (!joined && abortRef.current === controller) {
+        if (abortRef.current === controller) {
           flushRecordNotifications();
           abortRef.current = null;
           if (lifetime.current.alive && lifetime.current.lifecycle === startedIn) {
@@ -117,23 +111,24 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
       }
     };
     if (!jobId) {
-      if (!active.current.size) await execute();
-      else deferredLocal.current = { d, trigger };
-      return;
+      if (backgroundQueued.current) return;
+      backgroundQueued.current = true;
+    } else {
+      active.current.add(jobId);
+      setOperations(previous => ({ ...previous, [jobId]: 'running' }));
     }
-    active.current.add(jobId);
-    setOperations(previous => ({ ...previous, [jobId]: 'running' }));
     const task = chain.current.then(execute);
     chain.current = task.catch(() => undefined);
     try { await task; } finally {
-      active.current.delete(jobId);
-      // 界面只关心「是否仍在运行」：结束即删除这条记录，长会话里不再按 jobId 无限累积。
-      setOperations(({ [jobId]: _finished, ...rest }) => rest);
-      const deferred = deferredLocal.current;
-      if (deferred && !active.current.size) { deferredLocal.current = null; void runQueueRef.current?.(deferred.d, deferred.trigger); }
+      if (!jobId) backgroundQueued.current = false;
+      else {
+        active.current.delete(jobId);
+        if (lifetime.current.alive && lifetime.current.lifecycle === lifecycle) {
+          setOperations(({ [jobId]: _finished, ...rest }) => rest);
+        }
+      }
     }
   }, [refresh, navRef, lifetime, flushRecordNotifications, stopRecordNotificationTimer]);
-  useEffect(() => { runQueueRef.current = runQueue; }, [runQueue]);
 
   const cancelRun = useCallback(() => {
     abortRef.current?.abort();
