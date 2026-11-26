@@ -20,7 +20,10 @@ const ROW = 48, TILE_HEIGHT = 40, TILE_INSET = 3, LABEL_GAP = 5;
  * 选中的入口展开出名字（图标 + 标签并排），下面垫一块浅色圆角块；切换时浅色块用弹簧滑过去。
  * 未选中只有描边图标，名字留给读屏。按压只降透明度，不画涟漪。「+」是 48×32 墨色胶囊。
  */
-export function QingshiTabs({ active, onSelect, onPickSource }: { active: QingshiTab; onSelect: (tab: QingshiTab) => void; onPickSource: (source: PhotoSource) => void | Promise<void> }) {
+export function QingshiTabs({ active, onSelect, onPickSource, showEdgeFade = true }: {
+  active: QingshiTab; onSelect: (tab: QingshiTab) => void;
+  onPickSource: (source: PhotoSource) => void | Promise<void>; showEdgeFade?: boolean;
+}) {
   const inset = useSafeAreaInsets();
   const { reduceMotion } = useMoonlight();
   const [width, setWidth] = useState(0);
@@ -39,7 +42,7 @@ export function QingshiTabs({ active, onSelect, onPickSource }: { active: Qingsh
   }, [index, segment, reduceMotion, x]);
   return <Surface radius={0} style={[s.dock, { paddingBottom: Math.max(inset.bottom, 6), paddingLeft: inset.left + 8, paddingRight: inset.right + 8 }]}>
     {/* 内容收进底栏前先渐隐，不用模糊。 */}
-    <EdgeFade style={{ top: -18 }} />
+    {showEdgeFade ? <EdgeFade style={{ top: -18 }} /> : null}
     <View testID="tab-row" style={s.row} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
       {segment > 0 ? <Animated.View testID="tab-tile" pointerEvents="none" style={[s.tile, { width: segment - TILE_INSET * 2, transform: [{ translateX: x }] }]} /> : null}
       {tabs.map(tab => <TabItem key={tab.key} tab={tab} selected={tab.key === active}
