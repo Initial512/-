@@ -79,3 +79,28 @@
 | 后端门禁 | `.venv/bin/ruff check .`、`PROVIDER=mock ALLOW_REAL_AI=false .venv/bin/python -m pytest -q` | Ruff 通过；401 通过／29 跳过。服务端业务源码相对 98dbf8c 无改动，隔离 PG 17.4 的 430 通过、备份恢复及迁移记录继续适用。 |
 | 补充实测 | `backend/.venv/bin/python docs/performance/2026-11-25-bench/api_count.py`，同脚本同 SQLite HTTP 口径；合成上传沿用相邻 payload.py 的 TestClient 设置。临时 pytest 对照 901b1a9 父提交的 available 与当前函数，并测 reset ID 复用。 | Push、GET、容量与查询计划见对应行；补充 pytest 2 通过。 |
 | 历史轮次 | 98dbf8c 的 Node 939／2 跳过、Jest 417、PG 430；独立照片专项、4f2bd70 会话定向 23，以及交接提及的 124 项定向 | 各自属于原有范围。此次工作树未找到能将 124 项精确绑定到命令的运行日志，未计入本轮任何通过数。 |
+
+## 2026-11-26 正式发布前复核
+
+现有 Android 验收仍以 `ac48720` 的原签名 vc53 为准。本轮复核读取了 `98dbf8c..ac48720` 的实际后端差异，只有发布手册及测试断言变化，运行代码、镜像输入及迁移文件一致，沿用既有 430 项 PostgreSQL 和备份恢复证据。随后并行开发的 `c5415f1` 改动了客户端和后端。复验时 master 已继续到 `96b183a`，此后的两个设置变更仅涉及客户端，须在冻结新的构建提交后验收。
+
+### 正确性与 PostgreSQL
+
+在干净的 `ac48720` 后端，用合成账号复现创建确认丢失时的删除失败。服务端已有餐食，设备发出 `base_revision=0` 的显式删除，响应为 conflict，其他设备仍能恢复这条餐食。相同用例的已知 base 通过。修复已在 `c5415f1`，允许当前账号与 generation 内的显式删除写入空正文墓碑，保留 operation ID 重放和之后的旧编辑拒绝。该提交的后端运行差异集中于 `backend/app/health_sync.py`，数据库迁移链未变。
+
+- `c5415f1` 隔离 PostgreSQL 17.4（UTF-8，macOS arm64，Mock），`QINGSHI_AUTH_TEST_DATABASE=postgresql+psycopg://… python -m pytest -q tests/test_sync.py tests/test_queue.py`，**64 通过**。初次临时库默认 SQL_ASCII 导致 SQLAlchemy 握手失败，改 UTF-8 后运行通过。定向覆盖删除、旧编辑拒绝、重放、reset、用户隔离及队列。客户端同一功能基线的 `node --test __tests__/{cloud-sync-engine,cloud-sync-repository,clear-data}.test.ts` 38 通过。Jest `{cloud-sync-settings,clear-data,me-settings,home-date}` 四套、19 通过。以上与既有全量分别计数。
+- 独立 PostgreSQL 17.4 迁到 `0014` 后，以 `9c3cd52` 的 0.4.0 源码做 Mock/TestClient 冒烟，`/health/live`、`/health/ready` 为 200，未鉴权 `/v1/me` 为 401，四个新增索引保留且迁移号仍为 `0014`。复核范围为应用兼容性和此前 Compose 配置，生产回滚未执行。
+
+### 剩余性能
+
+- 首次同步可控对照。干净源码 vc51 `7e3c1ab` 与 vc53 `ac48720`，Node 24.22.1、真实 Node SQLite、同一本机 Caddy HTTPS 与 `ac48720` Mock API。每版 5 个全新合成账号，各有 59 条体重记录。由本地授权开始计时至首轮 `runNow` 结束，首次上传中位数 **36.83 / 35.08 ms**，全新恢复环境中位数 **10.01 / 9.78 ms**。恢复为 50/9 页、零回写，直接读各自 SQLite 游标为 59，等于 HTTP 服务端 59。首轮每次 13 个写事务，在事务进入 JS 串行队列至执行 BEGIN 之前计时，单轮 P95 的范围分别为 **0.0005–0.0030 / 0.0006–0.0034 ms**。该轻负载没有额外并发写入，数字仅适用于桌面仪器环境。临时探针为 `/private/tmp/qsfinal-sync/bench.ts`，配合 `QSFINAL_SYNC=1 … python /private/tmp/qsfinal-caddy/S02.py`。
+- S02 使用 `c5415f1`、Caddy 2.11.9、Uvicorn 默认单进程、独立 PostgreSQL 17.4 合成库（由 ORM 创建测试表）和 Mock Worker。Caddy 保留香港的 h1/h2 和 `reverse_proxy` 默认缓冲策略，改回环地址及内部 TLS，测试用 HTTP/1.1。四个只发 64 KiB 正文的请求占满槽后，其余 8 个只发 512 B 即全部收到 429（51.4–53.1 ms），补全前四个请求后全部 202。基线 JPEG、渐进 JPEG 和 1.30 MB 高噪声 JPEG 均获 202，错误摘要获 422，独立 Worker 成功处理 7 个。API RSS 126,960→146,336 KiB，Caddy 46,640→48,688 KiB，Worker 峰值 146,784,256 B。脚本为 `/private/tmp/qsfinal-caddy/S02.py`。环境为 macOS，无香港 Linux cgroup 和公网慢网，RSS 只用于本机验收。没有向香港发并发或容量请求。
+- K60 记录了授权到首次观察到恢复目标的 7,843 ms（第 3 次 ADB UI 读取，含 UI 轮询开销）。vc53 发行包不可 `run-as`，未读取手机内部游标或 JS 帧时长。本轮使用桌面 SQLite 事务等待样本，Android 绘制帧继续按原口径记录。未降级机主设备。
+
+### 香港只读结论与放行状态
+
+候选归档 `d3458d2447a9d8bcdb4e759041a523343485a55b5dd027936c7d19abce6280b0` 校验通过，候选 manifest `sha256:c19d2361016728c69097610e176065a7f8fd6145899ee541a65f613bf811e2cc` 的 revision 为 `98dbf8c`，旧版回滚 `sha256:a8339fa0d19713b1aa7d00a6d9c8617bc205cfcf1ba05d6414bbce03fd45a546` 为 `9c3cd52`，两者均可在香港 daemon 解析。由于后端已增加删除修复，旧候选 OCI 缺少该修复，不能作为最终升级镜像。
+
+生产 PostgreSQL 17.4 只读事务确认 `0013`、两条原索引存在、四条新增索引缺席，派发关闭且 dispatching 为 0。API 健康、Worker 和单实例 account-maintenance 运行，均为现有 0.4.0 镜像和 Mock，`ALLOW_REAL_AI=false`。健康密钥为可读的独立 32 字节普通文件，0600，只读且仅 API 挂载。维护服务无内容密钥挂载。公网 readiness 200。实际 `qingshi-caddy.service` 已启用且运行，生效 Caddyfile 哈希与仓库一致。日志有成功续期，可信 Let's Encrypt IP 证书有效至 **2026-12-02 00:30:17（Asia/Shanghai）**。
+
+发布准备未放行。须核定包含删除修复的新版候选 OCI、签名客户端及跨设备删除端到端结果，并完成机主会话的授权复核。工作窗口仍须核对密钥离线副本，停写后取得当次 `0013` 最终备份并完成隔离恢复，再进行唯一一次生产升级。此次未 Push，未停写、部署、迁移、开启真实派发或修改历史 unknown。[升级及回滚手册](../../backend/ops/hk/RELEASE_0.4.1.md)
