@@ -719,7 +719,13 @@ def test_pg_snapshot_and_cursor_commit_order(sync):
         return bootstrap(sync).json()
 
     def create_record():
-        return sync.app.state.health_sync.push(sync.user, body)
+        response = sync.client.post(
+            "/v1/sync/push",
+            json=body.model_dump(mode="json"),
+            headers=headers(sync.tokens),
+        )
+        assert response.status_code == 200
+        return response.json()
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         snapshot_future = pool.submit(create_snapshot)
@@ -744,3 +750,40 @@ def test_bootstrap_reuses_cursor_and_expires_without_reset(sync):
     assert fresh["generation"] == first["generation"]
     assert fresh["snapshot_id"] != first["snapshot_id"]
     assert fresh["records"] == first["records"]
+
+
+def test_old_operation_id_cannot_resolve_a_new_generation_revision(sync):
+    assert consent(sync).status_code == 200
+    old = operation(payload={"value": "old"})
+    assert push(sync, old).status_code == 200
+    reset = sync.client.post(
+        "/v1/sync/reset",
+        json={"device_id": "device-a", "generation": 1, "operation_id": str(uuid4())},
+        headers=headers(sync.tokens),
+    )
+    assert reset.json() == {"generation": 2}
+    assert (
+        push(sync, operation(payload={"value": "new"}), generation=2).status_code == 200
+    )
+    replay = push(sync, old, generation=2)
+    assert replay.status_code == 409
+    assert replay.json()["error"]["code"] == "idempotency_conflict"
+
+
+def test_revoked_session_is_rejected_under_sync_transaction_lock(sync):
+    from fastapi.security import HTTPAuthorizationCredentials
+
+    assert consent(sync).status_code == 200
+    auth = sync.app.state.accounts
+    credentials = HTTPAuthorizationCredentials(
+        scheme="Bearer",
+        credentials=sync.tokens["access_token"],
+    )
+    authenticated_before_logout = auth.current(credentials)
+    logout = sync.client.post("/v1/auth/logout", headers=headers(sync.tokens))
+    assert logout.status_code in (200, 204)
+    sync.app.dependency_overrides[auth.principal] = lambda: authenticated_before_logout
+    assert push(sync, operation()).status_code == 401
+    assert consent(sync).status_code == 401
+    with Session(sync.engine) as db:
+        assert db.scalar(select(func.count()).select_from(HealthRecord)) == 0

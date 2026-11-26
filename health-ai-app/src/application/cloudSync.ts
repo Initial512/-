@@ -1,5 +1,6 @@
 import { AccountError } from './accounts/api.ts';
 import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+import { deleteBusinessData, GENERATION_CLEANUP_PENDING } from '../infrastructure/persistence/businessDataCleanup.ts';
 import {
   applyRemoteRecord, applyRemoteRecords, getSyncState, prepareInitialManifest, RemoteRecordDependencyError,
   serializeDirtyOutbox, withRemoteApplyGuard,
@@ -24,6 +25,12 @@ export const HEALTH_SYNC_CONSENT_VERSION = '2026-11-23.1';
 const MAX_BATCHES_PER_RUN = 20;
 
 function invalid(): AccountError { return new AccountError(502, 'invalid_response'); }
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+    return Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+  });
+}
 function map(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid();
   return value as Record<string, unknown>;
@@ -207,6 +214,11 @@ export class CloudSyncController {
 
   private async cycle(): Promise<void> {
     let state = await this.requireState();
+    if (state.reset_pending === GENERATION_CLEANUP_PENDING) {
+      if (state.retry_after > this.now()) this.schedule(state.retry_after - this.now());
+      else await this.finishGenerationCleanup();
+      return;
+    }
     if (state.disabled || state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION) return;
     if (this.online && !await this.online()) {
       await this.db.runAsync("UPDATE sync_state SET last_status='offline',updated_at=? WHERE id=1", [this.now()]);
@@ -426,7 +438,8 @@ export class CloudSyncController {
           if (record) {
             // A newer local afterimage descends from this accepted payload. Only then is advancing
             // its merge base safe; a server-merged or pulled record must not be treated as its base.
-            const linearSuperseded = !!superseded && !conflict && record.deleted === sent.deleted && JSON.stringify(record.payload) === sentJson;
+            const linearSuperseded = !!superseded && !conflict && record.deleted === sent.deleted
+              && (sent.deleted || canonical(record.payload) === canonical(sent.payload));
             if (linearSuperseded) {
               await tx.runAsync(`INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES(?,?,?,?)
                 ON CONFLICT(entity_type,entity_id) DO UPDATE SET revision=MAX(revision,excluded.revision),updated_at=excluded.updated_at`,
@@ -500,6 +513,25 @@ export class CloudSyncController {
     await clearSyncBusinessData(this.db, this.now(), mode === 'generation_changed');
   }
 
+  private async finishGenerationCleanup(): Promise<void> {
+    try {
+      await this.clearLocal('generation_changed', null);
+      await this.requireState();
+      await this.db.runAsync(`UPDATE sync_state SET generation=0,cursor=0,bootstrap_snapshot_id=NULL,bootstrap_offset=0,bootstrap_complete=0,
+        bootstrap_manifest_json=NULL,reset_pending=0,reset_operation_id=NULL,last_status='idle',last_error=NULL,retry_after=0,failures=0,updated_at=?
+        WHERE id=1 AND owner_user_id=? AND dataset_id=?`, [this.now(), this.ownerUserId, this.datasetId]);
+      this.schedule(0);
+    } catch {
+      if (!this.active || !this.ownerCurrent()) return;
+      const state = await this.requireState();
+      const delay = Math.min(60_000, 1000 * 2 ** Math.min(6, state.failures));
+      await this.db.runAsync(`UPDATE sync_state SET last_status='backoff',last_error='generation_cleanup_pending',
+        failures=failures+1,retry_after=?,reset_pending=?,updated_at=? WHERE id=1 AND owner_user_id=? AND dataset_id=?`,
+      [this.now() + delay, GENERATION_CLEANUP_PENDING, this.now(), this.ownerUserId, this.datasetId]);
+      this.schedule(delay);
+    }
+  }
+
   private async handleFailure(error: unknown): Promise<void> {
     if (!this.active) return;
     if (error instanceof AccountError && (error.code === 'snapshot_expired' || error.code === 'snapshot_changed')) {
@@ -509,10 +541,11 @@ export class CloudSyncController {
       return;
     }
     if (error instanceof AccountError && error.code === 'generation_changed') {
-      await this.clearLocal('generation_changed', null).catch(() => undefined);
-      await this.db.runAsync(`UPDATE sync_state SET generation=0,cursor=0,bootstrap_snapshot_id=NULL,bootstrap_offset=0,bootstrap_complete=0,
-        bootstrap_manifest_json=NULL,reset_pending=0,reset_operation_id=NULL,last_status='idle',last_error=NULL,retry_after=0,failures=0,updated_at=? WHERE id=1`, [this.now()]).catch(() => undefined);
-      this.schedule(0);
+      await this.requireState();
+      await this.db.runAsync(`UPDATE sync_state SET reset_pending=?,reset_operation_id=NULL,retry_after=0,failures=0,
+        updated_at=? WHERE id=1 AND owner_user_id=? AND dataset_id=?`,
+      [GENERATION_CLEANUP_PENDING, this.now(), this.ownerUserId, this.datasetId]);
+      await this.finishGenerationCleanup();
       return;
     }
     const now = this.now();
@@ -535,12 +568,10 @@ export async function clearSyncBusinessData(db: SqlDatabase, now: number, remote
   await db.transaction(async tx => {
     await tx.runAsync('UPDATE sync_state SET applying_remote=1 WHERE id=1');
     try {
-      for (const table of ['recipe_ai_requests', 'retake_operations', 'meal_food_corrections', 'food_items', 'ai_jobs', 'meal_photos', 'meals', 'nutrition_plans', 'health_profiles', 'weight_entries']) await tx.runAsync(`DELETE FROM ${table}`);
-      await tx.runAsync("DELETE FROM app_settings WHERE key NOT IN ('deepseek_key_paused_reason')");
-      for (const table of ['sync_outbox', 'sync_entity_versions', 'sync_conflicts']) await tx.runAsync(`DELETE FROM ${table}`);
+      await deleteBusinessData(tx);
       await tx.runAsync(`UPDATE sync_state SET cursor=0,bootstrap_snapshot_id=NULL,bootstrap_offset=0,bootstrap_complete=0,
         bootstrap_manifest_json=NULL,disabled=0,reset_pending=?,reset_operation_id=CASE WHEN ?=1 THEN reset_operation_id ELSE NULL END,updated_at=? WHERE id=1`,
-      [remoteGeneration ? 0 : 2, remoteGeneration ? 0 : 1, now]);
+      [remoteGeneration ? GENERATION_CLEANUP_PENDING : 2, remoteGeneration ? 0 : 1, now]);
     } finally { await tx.runAsync('UPDATE sync_state SET applying_remote=0 WHERE id=1'); }
   });
 }

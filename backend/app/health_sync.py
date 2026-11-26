@@ -22,15 +22,16 @@ from app.db import (
     HealthSyncReset,
     HealthSyncSnapshot,
     HealthSyncSnapshotItem,
-    User,
 )
 from app.meal_photos import (
     PHOTO_CONSENT_VERSION,
     apply_photo_deletions,
     install_photo_routes,
+    photo_manifest,
     purge_photos,
 )
 from app.sync_schemas import (
+    MAX_PAYLOAD_BYTES,
     SyncBootstrap,
     SyncConsent,
     SyncPull,
@@ -87,8 +88,9 @@ def same(left, right):
 
 
 class HealthSync:
-    def __init__(self, engine, cfg, clock=None):
+    def __init__(self, engine, cfg, clock=None, *, locked_active_user):
         self.engine, self.cfg, self.clock = engine, cfg, clock or time.time
+        self.locked_active_user = locked_active_user
         self.vault = None
         if cfg.health_content_key_file:
             try:
@@ -118,10 +120,8 @@ class HealthSync:
             value, self.aad(user_id, entity_type, entity_id, revision, kind)
         )
 
-    def active_head(self, db, user_id):
-        user = db.scalar(select(User).where(User.id == user_id).with_for_update())
-        if not user or user.status != "active":
-            raise Fault(401, "auth")
+    def active_head(self, db, who):
+        user_id = self.locked_active_user(db, who).id
         head = db.get(HealthSyncHead, user_id)
         if head is None:
             head = HealthSyncHead(user_id=user_id, generation=1, cursor=0)
@@ -129,11 +129,10 @@ class HealthSync:
             db.flush()
         return head
 
-    def authorized_head(self, db, user_id, device_id, *, locked=False):
+    def authorized_head(self, db, who, device_id, *, read_only=False):
         self.require_vault()
-        head = (
-            db.get(HealthSyncHead, user_id) if locked else self.active_head(db, user_id)
-        )
+        user_id = self.locked_active_user(db, who, read_only=read_only).id
+        head = db.get(HealthSyncHead, user_id)
         if head is None:
             raise Fault(403, "sync_consent_required")
         consent = db.scalar(
@@ -149,12 +148,13 @@ class HealthSync:
             raise Fault(403, "sync_consent_required")
         return head
 
-    def consent(self, user_id, body: SyncConsent):
+    def consent(self, who, body: SyncConsent):
+        user_id = who[0].id
         self.require_vault()
         if body.privacy_version == PHOTO_CONSENT_VERSION:
             raise Fault(403, "photo_consent_required")
         with Session(self.engine) as db, db.begin():
-            self.active_head(db, user_id)
+            self.active_head(db, who)
             key = (user_id, body.device_id, body.privacy_version)
             if db.get(HealthSyncConsent, key) is None:
                 db.add(
@@ -256,9 +256,10 @@ class HealthSync:
             for row in rows
         ]
 
-    def bootstrap(self, user_id, body: SyncBootstrap):
+    def bootstrap(self, who, body: SyncBootstrap):
+        user_id = who[0].id
         with Session(self.engine) as db, db.begin():
-            head = self.authorized_head(db, user_id, body.device_id)
+            head = self.authorized_head(db, who, body.device_id)
             if body.generation is not None and body.generation != head.generation:
                 raise Fault(409, "generation_changed")
             now = self.now()
@@ -576,19 +577,71 @@ class HealthSync:
             with_for_update=True,
         )
         current_revision = record.revision if record else 0
+
+        def conflict(reason, base_payload=None):
+            self.archive(
+                db, user_id, operation, current_revision, head.generation, reason
+            )
+            if (
+                operation.entity_type == "meal"
+                and record
+                and not record.deleted
+                and not operation.deleted
+            ):
+                current = self.open(
+                    record.payload,
+                    user_id,
+                    "meal",
+                    operation.entity_id,
+                    current_revision,
+                )
+                incoming = photo_manifest(operation.payload)
+                deleted_ids = {
+                    photo_id
+                    for photo_id, photo in incoming.items()
+                    if photo.get("status") == "deleted"
+                }
+                if base_payload is not None and isinstance(
+                    operation.payload.get("photos"), list
+                ):
+                    deleted_ids.update(
+                        photo_manifest(base_payload).keys() - incoming.keys()
+                    )
+                if any(
+                    photo_id in deleted_ids and item.get("status") != "deleted"
+                    for photo_id, item in photo_manifest(current).items()
+                ):
+                    reduced = {
+                        **current,
+                        "photos": [
+                            {**item, "status": "deleted"}
+                            if isinstance(item, dict)
+                            and isinstance(item.get("id"), str)
+                            and item["id"] in deleted_ids
+                            else item
+                            for item in current["photos"]
+                        ],
+                    }
+                    version = self.append(
+                        db,
+                        head,
+                        user_id,
+                        "meal",
+                        operation.entity_id,
+                        record,
+                        False,
+                        reduced,
+                        record.schema_version,
+                        str(operation.operation_id),
+                    )
+                    return "conflict", version.revision, version
+            return "conflict", current_revision, None
+
         if operation.base_revision == 0:
             # A device can delete a record after the server received its create
             # but the device missed the acknowledgement and has no revision.
             if record is not None and not operation.deleted:
-                self.archive(
-                    db,
-                    user_id,
-                    operation,
-                    current_revision,
-                    head.generation,
-                    "already_exists",
-                )
-                return "conflict", current_revision, None
+                return conflict("already_exists")
             version = self.append(
                 db,
                 head,
@@ -603,15 +656,7 @@ class HealthSync:
             )
             return "accepted", version.revision, version
         if record is None or operation.base_revision > current_revision:
-            self.archive(
-                db,
-                user_id,
-                operation,
-                current_revision,
-                head.generation,
-                "base_unavailable",
-            )
-            return "conflict", current_revision, None
+            return conflict("base_unavailable")
         base_key = (
             operation.entity_type,
             operation.entity_id,
@@ -623,20 +668,9 @@ class HealthSync:
             else self.version(db, user_id, *base_key)
         )
         if base is None:
-            self.archive(
-                db,
-                user_id,
-                operation,
-                current_revision,
-                head.generation,
-                "base_unavailable",
-            )
-            return "conflict", current_revision, None
+            return conflict("base_unavailable")
         if record.deleted and not operation.deleted:
-            self.archive(
-                db, user_id, operation, current_revision, head.generation, "delete_wins"
-            )
-            return "conflict", current_revision, None
+            return conflict("delete_wins")
 
         payload = operation.payload
         deleted = operation.deleted
@@ -646,6 +680,8 @@ class HealthSync:
             elif operation.entity_type == "nutrition_plan":
                 pass
             else:
+                if operation.entity_type not in {"profile", "meal"}:
+                    return conflict("stale_base")
                 base_payload = self.open(
                     base.payload,
                     user_id,
@@ -669,32 +705,14 @@ class HealthSync:
                     current_revision,
                     "version",
                 )
-                if operation.entity_type not in {"profile", "meal"}:
-                    self.archive(
-                        db,
-                        user_id,
-                        operation,
-                        current_revision,
-                        head.generation,
-                        "stale_base",
-                    )
-                    return "conflict", current_revision, None
                 ok, payload = self.merge(
                     operation.entity_type,
                     base_payload,
                     current_payload,
                     operation.payload,
                 )
-                if not ok:
-                    self.archive(
-                        db,
-                        user_id,
-                        operation,
-                        current_revision,
-                        head.generation,
-                        "incompatible_changes",
-                    )
-                    return "conflict", current_revision, None
+                if not ok or len(canonical(payload).encode()) > MAX_PAYLOAD_BYTES:
+                    return conflict("incompatible_changes", base_payload)
         version = self.append(
             db,
             head,
@@ -709,7 +727,8 @@ class HealthSync:
         )
         return "accepted", version.revision, version
 
-    def push(self, user_id, body: SyncPush):
+    def push(self, who, body: SyncPush):
+        user_id = who[0].id
         batch_hash = digest(
             {
                 "generation": body.generation,
@@ -717,12 +736,15 @@ class HealthSync:
             }
         )
         with Session(self.engine) as db, db.begin():
-            head = self.authorized_head(db, user_id, body.device_id)
+            head = self.authorized_head(db, who, body.device_id)
             batch = db.get(HealthSyncBatch, (user_id, str(body.batch_id)))
             if body.generation != head.generation:
                 raise Fault(409, "generation_changed")
             if batch is not None:
-                if batch.request_hash != batch_hash:
+                if (
+                    batch.generation != body.generation
+                    or batch.request_hash != batch_hash
+                ):
                     raise Fault(409, "idempotency_conflict")
                 return {
                     "generation": batch.generation,
@@ -757,7 +779,11 @@ class HealthSync:
                 operation_hash = digest(operation.model_dump(mode="json"))
                 existing = existing_by_id.get(operation_id)
                 if operation_id in reset_ids or (
-                    existing is not None and existing.request_hash != operation_hash
+                    existing is not None
+                    and (
+                        existing.generation != head.generation
+                        or existing.request_hash != operation_hash
+                    )
                 ):
                     raise Fault(409, "idempotency_conflict")
                 operations[operation_id] = (operation, operation_hash, existing)
@@ -858,9 +884,10 @@ class HealthSync:
                 )
             return {"generation": head.generation, "results": results}
 
-    def pull(self, user_id, body: SyncPull):
+    def pull(self, who, body: SyncPull):
+        user_id = who[0].id
         with Session(self.engine) as db, db.begin():
-            head = self.authorized_head(db, user_id, body.device_id)
+            head = self.authorized_head(db, who, body.device_id, read_only=True)
             if body.generation != head.generation:
                 raise Fault(409, "generation_changed")
             if body.cursor > head.cursor:
@@ -893,17 +920,20 @@ class HealthSync:
                 "has_more": len(rows) > body.limit,
             }
 
-    def reset(self, user_id, body: SyncReset):
+    def reset(self, who, body: SyncReset):
+        user_id = who[0].id
         request_hash = digest(
             {"device_id": body.device_id, "generation": body.generation}
         )
         with Session(self.engine) as db, db.begin():
-            head = self.authorized_head(db, user_id, body.device_id)
+            head = self.authorized_head(db, who, body.device_id)
             operation_id = str(body.operation_id)
             prior = db.get(HealthSyncReset, (user_id, operation_id))
             if prior is not None:
                 if prior.request_hash != request_hash:
                     raise Fault(409, "idempotency_conflict")
+                if prior.generation != head.generation:
+                    raise Fault(409, "generation_changed")
                 return {"generation": prior.generation}
             if db.get(HealthSyncOperation, (user_id, operation_id)) is not None:
                 raise Fault(409, "idempotency_conflict")
@@ -933,30 +963,30 @@ class HealthSync:
             )
             return {"generation": head.generation}
 
-    def install(self, app, principal, locked_active_user):
+    def install(self, app, principal):
         router = APIRouter(prefix="/v1/sync")
 
         @router.post("/consent")
         def consent(body: SyncConsent, who=Depends(principal)):
-            return self.consent(who[0].id, body)
+            return self.consent(who, body)
 
         @router.post("/bootstrap")
         def bootstrap(body: SyncBootstrap, who=Depends(principal)):
-            return self.bootstrap(who[0].id, body)
+            return self.bootstrap(who, body)
 
         @router.post("/push")
         def push(body: SyncPush, who=Depends(principal)):
-            return self.push(who[0].id, body)
+            return self.push(who, body)
 
         @router.post("/pull")
         def pull(body: SyncPull, who=Depends(principal)):
-            return self.pull(who[0].id, body)
+            return self.pull(who, body)
 
         @router.post("/reset")
         def reset(body: SyncReset, who=Depends(principal)):
-            return self.reset(who[0].id, body)
+            return self.reset(who, body)
 
-        install_photo_routes(router, self, principal, locked_active_user)
+        install_photo_routes(router, self, principal)
         app.include_router(router)
 
 

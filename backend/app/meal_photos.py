@@ -250,10 +250,9 @@ def apply_photo_deletions(db, user_id, meal_id, before, after):
     return after
 
 
-def install_photo_routes(router, sync, principal, locked_active_user):
+def install_photo_routes(router, sync, principal):
     def authorize(db, who, context, *, read_only=False):
-        user = locked_active_user(db, who, read_only=read_only)
-        head = sync.authorized_head(db, user.id, context.device_id, locked=True)
+        head = sync.authorized_head(db, who, context.device_id, read_only=read_only)
         if head.generation != context.generation:
             raise Fault(409, "generation_changed")
         return head

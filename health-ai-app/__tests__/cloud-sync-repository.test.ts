@@ -183,7 +183,7 @@ test('v13 旧 CRUD 与所有聚合子写自动登记同一事务 dirty；离线�
   } finally { tmp.cleanup(); }
 });
 
-test('保留清理不会删除尚未序列化的 dirty 子行；删除墓碑序列化不携带子项', async () => {
+test('保留清理等待墓碑确认，物理清理不重复推送墓碑', async () => {
   const tmp = makeTempDir('sync-retention-');
   try {
     const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
@@ -198,8 +198,11 @@ test('保留清理不会删除尚未序列化的 dirty 子行；删除墓碑序�
     const outbox = await opened.db.getFirstAsync<{ payload_json: string; deleted: number }>("SELECT payload_json,deleted FROM sync_outbox WHERE entity_type='meal'");
     assert.equal(outbox?.deleted, 1);
     assert.deepEqual(JSON.parse(outbox!.payload_json), { schema_version: 1 });
-    await purgeDeletedMealRemnants(opened.db, 100002, { intervalMs: 0, retentionMs: 0 });
+    assert.equal((await purgeDeletedMealRemnants(opened.db, 100002, { intervalMs: 0, retentionMs: 0 })).purged, 0);
+    await opened.db.runAsync("DELETE FROM sync_outbox WHERE entity_type='meal'");
+    assert.equal((await purgeDeletedMealRemnants(opened.db, 100003, { intervalMs: 0, retentionMs: 0 })).purged, 1);
     assert.equal((await opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM food_items'))?.n, 0);
+    assert.equal(await opened.db.getFirstAsync("SELECT 1 FROM sync_outbox WHERE entity_type='meal'"), null);
     opened.close();
   } finally { tmp.cleanup(); }
 });

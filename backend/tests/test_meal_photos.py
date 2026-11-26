@@ -304,3 +304,27 @@ def test_pg_concurrent_reservations_do_not_overbook_site(sync):  # noqa: F811
         event.remove(sync.engine, "before_cursor_execute", synchronize)
     assert sorted(response.status_code for response in responses) == [200, 507]
     assert counts(sync) == (1, 1)
+
+
+def test_photo_deletion_survives_unrelated_meal_conflict(sync):  # noqa: F811
+    data = jpeg()
+    body, descriptor, payload = fixture_photo(sync, data)
+    authorize(sync, body)
+    assert upload(sync, body, data).json()["complete"]
+    competing = {**payload, "meal": {"meal_type": "lunch"}}
+    assert (
+        push(sync, operation("meal", body["meal_id"], 1, competing)).status_code == 200
+    )
+    deletion = {
+        **payload,
+        "meal": {"meal_type": "dinner"},
+        "photos": [{**descriptor, "status": "deleted"}],
+    }
+    result = push(sync, operation("meal", body["meal_id"], 1, deletion)).json()[
+        "results"
+    ][0]
+    assert result["status"] == "conflict"
+    assert result["record"]["payload"]["meal"]["meal_type"] == "lunch"
+    assert result["record"]["payload"]["photos"][0]["status"] == "deleted"
+    assert counts(sync) == (1, 0)
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 404

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { AccountError, createAccountHttp } from '../src/application/accounts/api.ts';
-import { HEALTH_SYNC_CONSENT_VERSION, CloudSyncController } from '../src/application/cloudSync.ts';
+import { HEALTH_SYNC_CONSENT_VERSION, CloudSyncController, clearSyncBusinessData, type CloudSyncCleanup } from '../src/application/cloudSync.ts';
 import { getSyncState, initializeSyncState, saveWeightEntry, serializeDirtyOutbox, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { cancelMeal, createMealWithPhotoAndJob, setMealType, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeTempDir, openNodeDb, traceSql } from './helpers/nodeAdapters.ts';
@@ -22,7 +22,7 @@ function planRecord(id: string, previousPlanId: string | null, version = 1): Syn
     previous_plan_id: previousPlanId, created_at: 100, confirmation_kind: 'new',
   } } };
 }
-async function fixture(responder: Responder, options: { now?: { value: number }; online?: { value: boolean }; ownerCurrent?: () => boolean; debounceMs?: number; sql?: string[]; deviceId?: string } = {}) {
+async function fixture(responder: Responder, options: { now?: { value: number }; online?: { value: boolean }; ownerCurrent?: () => boolean; debounceMs?: number; sql?: string[]; deviceId?: string; cleanup?: CloudSyncCleanup } = {}) {
   const tmp = makeTempDir('sync-engine-');
   const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
   if (options.sql) opened.db = traceSql(opened.db, options.sql);
@@ -32,7 +32,7 @@ async function fixture(responder: Responder, options: { now?: { value: number };
   let sequence = 0;
   const controller = new CloudSyncController({ db: opened.db, ownerUserId: identity.ownerUserId, datasetId: identity.datasetId,
     ownerCurrent: options.ownerCurrent ?? (() => true), newId: () => `00000000-0000-4000-8000-${(++sequence).toString(16).padStart(12, '0')}`, now: () => options.now?.value ?? 1000,
-    online: async () => options.online?.value ?? true, debounceMs: options.debounceMs,
+    online: async () => options.online?.value ?? true, debounceMs: options.debounceMs, cleanup: options.cleanup,
     authorized: async (path, body) => { const call = { path, body: body as Record<string, unknown> }; calls.push(call); return responder(call); } });
   let closed = false;
   return { tmp, opened, controller, calls, async close() { if (closed) return; closed = true; await controller.close(); opened.close(); tmp.cleanup(); } };
@@ -242,7 +242,7 @@ test('ack 期间的本地新写换 operation UUID，不被旧 record 覆盖，�
       } else assert.equal(operation.base_revision, 1);
       const payload = operation.payload as { weight: Record<string, unknown> };
       const record = weightRecord('local-weight', pushes, payload.weight.weight_kg as number);
-      record.payload = operation.payload as Record<string, unknown>;
+      record.payload = { weight: Object.fromEntries(Object.entries(payload.weight).sort(([a], [b]) => a.localeCompare(b))), schema_version: 1 };
       return { generation: 1, results: [{ operation_id: operation.operation_id, status: 'accepted', entity_type: 'weight_entry',
         entity_id: 'local-weight', revision: pushes, record }] };
     }
@@ -625,5 +625,70 @@ test('loadBatch 集合取版本和 attempts，ack 每批仅预取一次 outbox',
     assert.equal(statements.filter(sql => sql.includes('SELECT * FROM sync_outbox WHERE (entity_type=? AND entity_id=?) OR (entity_type=? AND entity_id=?)')).length, 1);
     assert.equal(statements.some(sql => sql.includes('SELECT * FROM sync_outbox WHERE operation_id=?')), false);
     assert.equal(statements.some(sql => sql.includes('SELECT revision FROM sync_entity_versions WHERE entity_type=? AND entity_id=?')), false);
+  } finally { await f.close(); }
+});
+
+test('代次清理首轮失败时保留本地清理围栏，重试前不会推送旧记录', async () => {
+  const now = { value: 1000 };
+  let cleanupAttempts = 0;
+  let pushes = 0;
+  const cleanup: CloudSyncCleanup = async () => {
+    if (++cleanupAttempts === 1) throw new Error('synthetic scan failure');
+    await clearSyncBusinessData(f.opened.db, now.value, true);
+  };
+  const f = await fixture(call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call, cleanupAttempts ? 2 : 1);
+    if (call.path === '/v1/sync/push') {
+      pushes++;
+      throw new AccountError(409, 'generation_changed');
+    }
+    if (call.path === '/v1/sync/pull') return emptyPull(call, 2);
+    throw new Error('unexpected');
+  }, { now, cleanup });
+  try {
+    await saveWeightEntry(f.opened.db, { id: 'prior-generation', measuredAt: 100, weightKg: 68, now: 100 });
+    await f.controller.runNow();
+    const blocked = await getSyncState(f.opened.db);
+    assert.equal(blocked?.generation, 1);
+    assert.equal(blocked?.last_error, 'generation_cleanup_pending');
+    await f.controller.runNow();
+    assert.equal(cleanupAttempts, 1);
+    assert.equal(pushes, 1);
+    now.value = blocked!.retry_after;
+    await f.controller.runNow();
+    await f.controller.runNow();
+    assert.equal(cleanupAttempts, 2);
+    assert.equal(pushes, 1);
+    assert.equal((await getSyncState(f.opened.db))?.generation, 2);
+    assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM weight_entries'), null);
+  } finally { await f.close(); }
+});
+
+test('同代快照过期后从第一页重开并保留本地变更', async () => {
+  const now = { value: 1000 };
+  let read = 0;
+  const f = await fixture(call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') {
+      read++;
+      if (read === 1) return { ...emptyBootstrap(call), records: [weightRecord('cloud')], next_offset: 1 };
+      if (read === 2) throw new AccountError(404, 'snapshot_expired');
+      assert.equal(call.body.generation, 1);
+      assert.equal(call.body.snapshot_id, undefined);
+      return { ...emptyBootstrap(call), snapshot_id: 'fresh', records: [weightRecord('cloud', 2, 71)] };
+    }
+    if (call.path === '/v1/sync/push') throw new AccountError(429, 'limited');
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error('unexpected');
+  }, { now });
+  try {
+    await saveWeightEntry(f.opened.db, { id: 'offline', measuredAt: 100, weightKg: 68, now: 100 });
+    await f.controller.runNow();
+    await f.controller.runNow();
+    assert.equal(read, 3);
+    assert.deepEqual((await f.opened.db.getAllAsync('SELECT id,weight_kg FROM weight_entries ORDER BY id')).map(row => ({ ...row })),
+      [{ id: 'cloud', weight_kg: 71 }, { id: 'offline', weight_kg: 68 }]);
+    assert.ok(await f.opened.db.getFirstAsync("SELECT 1 FROM sync_outbox WHERE entity_id='offline'"));
   } finally { await f.close(); }
 });

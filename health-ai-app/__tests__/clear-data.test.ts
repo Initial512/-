@@ -110,7 +110,10 @@ test('file failure persists remaining paths; restart retries files without clear
     // An independent sentinel demonstrates restart never replays DELETEs.
     await env.deps.db.runAsync("INSERT INTO app_settings VALUES('sentinel','keep')");
     const tx = env.deps.db.transaction;
-    env.deps.db.transaction = async () => { throw new Error('must not reenter database clear transaction'); };
+    env.deps.db.transaction = work => tx(executor => work({ ...executor, runAsync: (sql, params) => {
+      assert.ok(!sql.startsWith('DELETE FROM'), 'must not replay business/database clear');
+      return executor.runAsync(sql, params);
+    } }));
     env.deps.files.remove = remove;
     assert.equal(await resumeDataClear(env.deps), true);
     env.deps.db.transaction = tx;
@@ -180,5 +183,24 @@ for (const operation of ['queue', 'photo'] as const) test(`clear drains an actua
     release(); await inFlight; await clearing;
     for (const table of tables) assert.deepEqual(await env.deps.db.getAllAsync(`SELECT * FROM ${table}`), []);
     assert.deepEqual(await env.deps.files.listAllPhotos(), []);
+  } finally { env.cleanup(); }
+});
+
+test('切换清理模式时恢复待扫描意图并完成文件与数据库清理', async () => {
+  const { env } = await setup();
+  const original = env.deps.files.listAllPhotos;
+  try {
+    await initializeSyncState(env.deps.db, { ownerUserId: 'owner-a', datasetId: 'dataset-a', deviceId: 'device-a' }, 1);
+    await env.deps.db.runAsync("UPDATE sync_state SET generation=7 WHERE id=1");
+    env.deps.files.listAllPhotos = async () => { throw new Error('synthetic enumeration failure'); };
+    await assert.rejects(clearAllData(env.deps), /synthetic enumeration failure/);
+    assert.ok(await env.deps.db.getFirstAsync('SELECT 1 FROM meals'));
+    env.deps.files.listAllPhotos = original;
+    await clearAllData(env.deps, { syncMode: 'generation_changed' });
+    assert.equal(await env.deps.db.getFirstAsync('SELECT 1 FROM meals'), null);
+    assert.equal(await env.deps.db.getFirstAsync('SELECT 1 FROM meal_photo_file_deletions'), null);
+    assert.deepEqual(await original(), []);
+    const state = await env.deps.db.getFirstAsync('SELECT generation,disabled,reset_pending FROM sync_state');
+    assert.deepEqual({ ...state }, { generation: 0, disabled: 0, reset_pending: 0 });
   } finally { env.cleanup(); }
 });

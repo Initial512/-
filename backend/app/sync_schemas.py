@@ -10,7 +10,11 @@ MAX_PAYLOAD_BYTES = 64 * 1024
 
 
 def validate_payload(value):
-    def visit(node):
+    pending = [(value, 0)]
+    while pending:
+        node, depth = pending.pop()
+        if depth > 32:
+            raise ValueError("sync payload too deeply nested")
         if isinstance(node, dict):
             for key, child in node.items():
                 normalized = key.lower().replace("-", "_")
@@ -34,14 +38,13 @@ def validate_payload(value):
                     or normalized.endswith("_bytes")
                 ):
                     raise ValueError("photo files cannot be synchronized")
-                visit(child)
+                pending.append((child, depth + 1))
         elif isinstance(node, list):
             for child in node:
-                visit(child)
+                pending.append((child, depth + 1))
         elif isinstance(node, str) and node.startswith("data:image/"):
             raise ValueError("photo files cannot be synchronized")
 
-    visit(value)
     try:
         size = len(
             json.dumps(

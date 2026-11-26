@@ -294,6 +294,7 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
   if (requiredString(meal.id, 'meal.id') !== id) throw new Error('远端餐食标识不一致');
   const status = requiredString(meal.status, 'meal.status');
   const safeStatus = ['queued', 'processing', 'retry_wait'].includes(status) ? 'local_saved' : status;
+  const restoring = !!await tx.getFirstAsync('SELECT 1 FROM meals WHERE id=? AND deleted_at IS NOT NULL', [id]);
   await tx.runAsync(`INSERT INTO meals(id,client_op_id,captured_at_utc,local_tz_offset_min,statistics_date,meal_type,status,revision,created_at,updated_at,deleted_at,user_description)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET client_op_id=excluded.client_op_id,captured_at_utc=excluded.captured_at_utc,
     local_tz_offset_min=excluded.local_tz_offset_min,statistics_date=excluded.statistics_date,meal_type=excluded.meal_type,status=excluded.status,
@@ -313,7 +314,7 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
     if (requiredString(value.meal_id, 'photo.meal_id') !== id) throw new Error('远端照片来源不一致');
     const local = localById.get(photoId);
     const remoteStatus = requiredString(value.status, 'photo.status');
-    if (local?.status === 'deleted' || (local?.status === 'local_saved' && remoteStatus !== 'deleted')) continue;
+    if ((local?.status === 'deleted' && !restoring) || (local?.status === 'local_saved' && remoteStatus !== 'deleted')) continue;
     const nextStatus = remoteStatus === 'deleted' ? 'deleted' : 'missing';
     const path = typeof local?.relative_path === 'string' ? local.relative_path : `photos/cloud-sync/${photoId}.jpg`;
     await tx.runAsync(`INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at)
@@ -322,6 +323,9 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
     [photoId, id, path, requiredString(value.sha256, 'photo.sha256'), requiredNumber(value.byte_size, 'photo.byte_size'),
       optionalNumber(value.width), optionalNumber(value.height), requiredString(value.capture_source, 'photo.capture_source'),
       nextStatus, requiredNumber(value.created_at, 'photo.created_at')]);
+    if (restoring && nextStatus === 'missing') {
+      await tx.runAsync('DELETE FROM meal_photo_file_deletions WHERE relative_path=?', [path]);
+    }
   }
 
   const foods = rows(payload.foods);
@@ -330,15 +334,20 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
   for (const food of foods) {
     const sourceJob = optionalString(food.source_job_id);
     const sourcePhoto = optionalString(food.source_photo_id);
-    if (sourceJob && !sourceIds.has(sourceJob)) sourceValues.push({ id: sourceJob, meal_id: id, photo_id: sourcePhoto,
-      result: null, created_at: now, updated_at: now });
+    if (sourceJob && !sourceIds.has(sourceJob) && !sourceValues.some(source => source.id === sourceJob)) {
+      if (!sourcePhoto) throw new Error('远端任务缺少照片来源');
+      sourceValues.push({ id: sourceJob, meal_id: id, photo_id: sourcePhoto,
+        created_at: now, updated_at: now });
+    }
     if (sourcePhoto && !photos.some(photo => photo.id === sourcePhoto) && !localById.has(sourcePhoto)) {
       await tx.runAsync(`INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at)
         VALUES(?,?,?, ?,1,NULL,NULL,'library','missing',?) ON CONFLICT(id) DO NOTHING`,
       [sourcePhoto, id, `photos/cloud-sync/${sourcePhoto}.jpg`, '0'.repeat(64), now]);
     }
   }
-  if (!sourceValues.length && photos.length) {
+  if (sourceValues.length) {
+    await tx.runAsync("DELETE FROM ai_jobs WHERE id=? AND model='cloud_sync'", [`cloud-sync-${id}`]);
+  } else if (photos.length) {
     const first = photos[0]!;
     sourceValues.push({ id: `cloud-sync-${id}`, meal_id: id, photo_id: requiredString(first.id, 'photo.id'), result: null,
       created_at: requiredNumber(meal.updated_at, 'updated_at'), updated_at: requiredNumber(meal.updated_at, 'updated_at') });
@@ -346,9 +355,14 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
   for (const source of sourceValues) {
     const jobId = requiredString(source.id, 'source.id');
     const photoId = requiredString(source.photo_id, 'source.photo_id');
+    if (requiredString(source.meal_id, 'source.meal_id') !== id) throw new Error('远端任务来源不一致');
+    const state = sourceIds.has(jobId) || (foods.length > 0 && safeStatus === 'completed') ? 'completed'
+      : safeStatus === 'failed_final' ? 'failed_final' : 'cancelled';
     await tx.runAsync(`INSERT INTO ai_jobs(id,idempotency_key,kind,meal_id,photo_id,state,attempts,model,prompt_version,result_json,created_at,updated_at)
-      VALUES(?,?,'recognize_photo',?,?,'completed',0,'cloud_sync','cloud_sync',?,?,?) ON CONFLICT(id) DO NOTHING`,
-    [jobId, `cloud_sync:${jobId}`, id, photoId, null, requiredNumber(source.created_at, 'source.created_at'), requiredNumber(source.updated_at, 'source.updated_at')]);
+      VALUES(?,?,'recognize_photo',?,?,?,0,'cloud_sync','cloud_sync',NULL,?,?)
+      ON CONFLICT(id) DO UPDATE SET state=excluded.state,updated_at=excluded.updated_at
+      WHERE ai_jobs.model='cloud_sync' AND ai_jobs.meal_id=excluded.meal_id AND ai_jobs.photo_id=excluded.photo_id`,
+    [jobId, `cloud_sync:${jobId}`, id, photoId, state, requiredNumber(source.created_at, 'source.created_at'), requiredNumber(source.updated_at, 'source.updated_at')]);
     const valid = await tx.getFirstAsync('SELECT 1 FROM ai_jobs WHERE id=? AND meal_id=? AND photo_id=?', [jobId, id, photoId]);
     if (!valid) throw new Error('远端食物来源与本机任务不一致');
   }

@@ -4,9 +4,12 @@ import { withMaintenance, setCleanupPending } from '../infrastructure/maintenanc
 import { logger } from '../infrastructure/logging/logger.ts';
 import { clearPreparedImageCache } from '../infrastructure/photos/preparedImageCache.ts';
 
-export const KEY_SETTING_KEYS = ['deepseek_key_paused_reason'] as const;
+import { deleteBusinessData, GENERATION_CLEANUP_PENDING } from '../infrastructure/persistence/businessDataCleanup.ts';
+import type { SqlExecutor } from '../infrastructure/persistence/sqlDatabase.ts';
+
+export { KEY_SETTING_KEYS } from '../infrastructure/persistence/businessDataCleanup.ts';
 type Progress = { paths_json: string; completed: number };
-/** 清单不是字符串数组时返回 null，调用方按「无可删文件」处理。 */
+/** 清单不是字符串数组时返回 null。 */
 function parsePaths(json: string): string[] | null {
   try {
     const value: unknown = JSON.parse(json);
@@ -21,16 +24,13 @@ function parsePaths(json: string): string[] | null {
 const FILE_BATCH = 25;
 /** This dedicated table survives app_settings cleanup. The delete and manifest commit together. */
 type ClearDeps = Pick<AppDeps, 'db' | 'files' | 'now'>;
-async function finishFiles(deps: ClearDeps, progress: Progress): Promise<void> {
+async function finishFiles(deps: ClearDeps, progress: Progress, syncMode?: ClearSyncMode): Promise<void> {
   if (progress.completed) { setCleanupPending(false); return; }
   setCleanupPending(true);
   const remaining = parsePaths(progress.paths_json);
   if (!remaining) {
-    // 清单损坏不能挡住启动：库已在事务里清空，剩下的文件由启动时的孤儿扫描回收。
     logger.error('data_clear.manifest_corrupt');
-    await deps.db.runAsync('UPDATE data_clear_progress SET completed=1 WHERE id=1');
-    setCleanupPending(false);
-    return;
+    throw new Error('照片清理清单无效，待重建');
   }
   try {
     while (remaining.length) {
@@ -49,7 +49,11 @@ async function finishFiles(deps: ClearDeps, progress: Progress): Promise<void> {
       await deps.db.runAsync('UPDATE data_clear_progress SET paths_json=? WHERE id=1', [JSON.stringify(residual)]);
       throw new Error('photo cleanup remains pending');
     }
-    await deps.db.runAsync('UPDATE data_clear_progress SET completed=1 WHERE id=1');
+    await deps.db.transaction(async tx => {
+      if (syncMode) await applyClearedState(tx, syncMode, deps.now());
+      await tx.runAsync("UPDATE sync_state SET reset_pending=0,last_status='idle',last_error=NULL,retry_after=0,failures=0 WHERE reset_pending=? AND generation=0", [GENERATION_CLEANUP_PENDING]);
+      await tx.runAsync('UPDATE data_clear_progress SET completed=1 WHERE id=1');
+    });
     setCleanupPending(false);
   } catch {
     throw new Error('数据已清除，照片清理待重试；请重启应用重试');
@@ -61,23 +65,30 @@ const SCAN_PENDING = '{"phase":"scan_pending_v1"}';
 const CLOUD_SCAN_PENDING = '{"phase":"scan_pending_v1","sync":"cloud_reset"}';
 const GENERATION_SCAN_PENDING = '{"phase":"scan_pending_v1","sync":"generation_changed"}';
 export type ClearSyncMode = 'local' | 'cloud_reset' | 'generation_changed';
+const scanMarkers: Record<ClearSyncMode, string> = {
+  local: SCAN_PENDING, cloud_reset: CLOUD_SCAN_PENDING, generation_changed: GENERATION_SCAN_PENDING,
+};
+
+async function applyClearedState(tx: SqlExecutor, syncMode: ClearSyncMode, now: number): Promise<void> {
+  await tx.runAsync(`UPDATE sync_state SET cursor=0,generation=CASE WHEN ?='cloud_reset' THEN generation ELSE 0 END,
+    bootstrap_snapshot_id=NULL,bootstrap_offset=0,bootstrap_complete=0,bootstrap_manifest_json=NULL,
+    disabled=?,reset_pending=?,reset_operation_id=CASE WHEN ?='cloud_reset' THEN reset_operation_id ELSE NULL END,
+    last_status=?,last_error=NULL,retry_after=0,failures=0,updated_at=? WHERE id=1`,
+  [syncMode, syncMode === 'local' ? 1 : 0,
+    syncMode === 'cloud_reset' ? 2 : syncMode === 'generation_changed' ? GENERATION_CLEANUP_PENDING : 0,
+    syncMode, syncMode === 'cloud_reset' ? 'reset_pending' : 'idle', now]);
+}
+
 async function scanAndClear(deps: ClearDeps, rollback?: { prior: Progress | null }, syncMode: ClearSyncMode = 'local'): Promise<void> {
-  const pendingMarker = syncMode === 'cloud_reset' ? CLOUD_SCAN_PENDING : syncMode === 'generation_changed' ? GENERATION_SCAN_PENDING : SCAN_PENDING;
+  const pendingMarker = scanMarkers[syncMode];
   let paths: string[];
   try { paths = await deps.files.listAllPhotos(); }
   catch (error) { setCleanupPending(true); throw error; }
   try {
     await deps.db.transaction(async tx => {
       await tx.runAsync('INSERT OR REPLACE INTO data_clear_progress(id,paths_json,completed) VALUES(1,?,0)', [JSON.stringify(paths)]);
-      for (const table of ['recipe_ai_requests', 'retake_operations', 'food_items', 'ai_jobs', 'meal_photos', 'meals', 'nutrition_plans', 'health_profiles', 'weight_entries']) await tx.runAsync(`DELETE FROM ${table}`);
-      await tx.runAsync('DELETE FROM app_settings WHERE key NOT IN (?)', [...KEY_SETTING_KEYS]);
-      for (const table of ['sync_outbox', 'sync_entity_versions', 'sync_conflicts']) await tx.runAsync(`DELETE FROM ${table}`);
-      await tx.runAsync(`UPDATE sync_state SET cursor=0,generation=CASE WHEN ?='cloud_reset' THEN generation ELSE 0 END,
-        bootstrap_snapshot_id=NULL,bootstrap_offset=0,bootstrap_complete=0,bootstrap_manifest_json=NULL,
-        disabled=?,reset_pending=?,reset_operation_id=CASE WHEN ?='cloud_reset' THEN reset_operation_id ELSE NULL END,
-        last_status=?,last_error=NULL,retry_after=0,failures=0,updated_at=? WHERE id=1`,
-      [syncMode, syncMode === 'local' ? 1 : 0, syncMode === 'cloud_reset' ? 2 : 0, syncMode,
-        syncMode === 'cloud_reset' ? 'reset_pending' : 'idle', deps.now()]);
+      await deleteBusinessData(tx);
+      await applyClearedState(tx, syncMode, deps.now());
     });
   } catch (error) {
     // Preserve the established initial-transaction rollback contract. A resumed scan
@@ -101,13 +112,17 @@ async function scanAndClear(deps: ClearDeps, rollback?: { prior: Progress | null
 export async function clearAllData(deps: ClearDeps, options: { syncMode?: ClearSyncMode } = {}): Promise<void> {
   clearPreparedImageCache();
   const syncMode = options.syncMode ?? 'local';
-  const pendingMarker = syncMode === 'cloud_reset' ? CLOUD_SCAN_PENDING : syncMode === 'generation_changed' ? GENERATION_SCAN_PENDING : SCAN_PENDING;
+  const pendingMarker = scanMarkers[syncMode];
   const clearing = withMaintenance(async () => {
     setCleanupPending(true);
     const prior = await deps.db.getFirstAsync<Progress>('SELECT * FROM data_clear_progress WHERE id=1');
     if (prior && !prior.completed) {
-      if (prior.paths_json === pendingMarker) await scanAndClear(deps, undefined, syncMode);
-      else await finishFiles(deps, prior);
+      if (parsePaths(prior.paths_json)) {
+        await finishFiles(deps, prior, syncMode);
+      } else {
+        await deps.db.runAsync('UPDATE data_clear_progress SET paths_json=? WHERE id=1', [pendingMarker]);
+        await scanAndClear(deps, undefined, syncMode);
+      }
       return;
     }
     // Persist before enumeration: process death or access/IO failure cannot lose the
@@ -135,11 +150,12 @@ export async function resumeDataClear(deps: ClearDeps): Promise<boolean> {
     catch (error) { setCleanupPending(true); throw error; }
     // A confirmed absent intent resolves an earlier uncertain, uncommitted write.
     if (!progress) { setCleanupPending(false); return false; }
-    if (!progress.completed && [SCAN_PENDING, CLOUD_SCAN_PENDING, GENERATION_SCAN_PENDING].includes(progress.paths_json)) {
+    if (!progress.completed && !parsePaths(progress.paths_json)) {
       abortAllJobs();
-      const syncMode: ClearSyncMode = progress.paths_json === CLOUD_SCAN_PENDING ? 'cloud_reset'
-        : progress.paths_json === GENERATION_SCAN_PENDING ? 'generation_changed' : 'local';
-      await scanAndClear(deps, undefined, syncMode);
+      const syncMode = (Object.keys(scanMarkers) as ClearSyncMode[]).find(mode => scanMarkers[mode] === progress.paths_json);
+      const state = syncMode ? null : await deps.db.getFirstAsync<{ reset_pending: number }>('SELECT reset_pending FROM sync_state WHERE id=1');
+      const recoveryMode = syncMode ?? (state?.reset_pending === GENERATION_CLEANUP_PENDING ? 'generation_changed' : state?.reset_pending ? 'cloud_reset' : 'local');
+      await scanAndClear(deps, undefined, recoveryMode);
     } else await finishFiles(deps, progress);
     const seen = await deps.db.getFirstAsync("SELECT key FROM app_settings WHERE key='health_onboarding_seen'");
     if (seen) { await deps.db.runAsync('DELETE FROM data_clear_progress WHERE id=1'); return false; }

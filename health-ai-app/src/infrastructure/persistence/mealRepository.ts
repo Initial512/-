@@ -746,7 +746,7 @@ const MEAL_LIST_SELECT = `SELECT m.id AS meal_id, m.captured_at_utc, m.local_tz_
 export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<MealListRow[]> {
   return db.getAllAsync<MealListRow>(
     `${MEAL_LIST_SELECT}
-       JOIN ai_jobs j ON j.meal_id = m.id AND j.id = (SELECT latest.id FROM ai_jobs latest WHERE latest.meal_id=m.id AND latest.state!='cancelled' AND NOT ${retiredReplaceJob('latest')} ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+       JOIN ai_jobs j ON j.meal_id = m.id AND j.id = (SELECT latest.id FROM ai_jobs latest WHERE latest.meal_id=m.id AND (latest.state!='cancelled' OR latest.id='cloud-sync-'||m.id) AND NOT ${retiredReplaceJob('latest')} ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL
       ORDER BY m.captured_at_utc DESC
@@ -761,7 +761,7 @@ export async function findMealRecord(db: SqlDatabase, mealId: string, jobId?: st
     `${MEAL_LIST_SELECT}
        JOIN ai_jobs j ON j.meal_id = m.id
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
-      WHERE m.deleted_at IS NULL AND m.id = ? AND j.state!='cancelled' AND NOT ${retiredReplaceJob('j')}
+      WHERE m.deleted_at IS NULL AND m.id = ? AND (j.state!='cancelled' OR j.id='cloud-sync-'||m.id) AND NOT ${retiredReplaceJob('j')}
         ${jobId ? 'AND j.id=?' : ''}
       ORDER BY j.created_at DESC, j.id DESC
       LIMIT 1`,

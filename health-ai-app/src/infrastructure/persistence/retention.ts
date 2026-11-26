@@ -14,6 +14,7 @@
  */
 import type { SqlDatabase } from './sqlDatabase.ts';
 import { clearMealTaskText } from './mealTaskPrivacy.ts';
+import { withRemoteApplyGuard } from './cloudSyncRepository.ts';
 
 /** 每 7 天最多扫一次：这是维护动作，不值得每次冷启动都跑。 */
 export const RETENTION_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -27,13 +28,15 @@ const SETTING = 'meal_retention_last_run_v1';
 /** 不受子行清理节流和批次限制，清除旧墓碑中的用户说明。 */
 export async function clearDeletedMealDescriptions(db: SqlDatabase): Promise<void> {
   await db.transaction(async tx => {
-    await tx.runAsync('UPDATE meals SET user_description = NULL WHERE deleted_at IS NOT NULL AND user_description IS NOT NULL');
+    await withRemoteApplyGuard(tx, async () => {
+      await tx.runAsync('UPDATE meals SET user_description = NULL WHERE deleted_at IS NOT NULL AND user_description IS NOT NULL');
+    });
   });
 }
 
 /** 独立于保留清理节流，收敛历史任务中的直接说明和失败摘录。 */
 export async function clearDeletedMealTaskText(db: SqlDatabase): Promise<void> {
-  await db.transaction(async tx => { await clearMealTaskText(tx); });
+  await db.transaction(tx => withRemoteApplyGuard(tx, () => clearMealTaskText(tx)));
 }
 
 export interface PurgeResult {
@@ -56,23 +59,24 @@ export async function purgeDeletedMealRemnants(
   const lastRun = Number(last?.value);
   if (Number.isFinite(lastRun) && lastRun > 0 && now - lastRun < intervalMs) return { purged: 0, skipped: true };
 
-  // 只选过保留期、无在途任务且仍有子行的已删除餐食，避免已清空的墓碑占用批次名额。
-  const meals = await db.getAllAsync<{ id: string }>(
-    `SELECT m.id FROM meals m
-      WHERE m.deleted_at IS NOT NULL AND m.deleted_at <= ?
-        AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.entity_type='meal' AND o.entity_id=m.id AND o.payload_json IS NULL AND o.state='pending')
-        AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id = m.id AND j.state IN ('queued','processing','retry_wait'))
-        AND (
-          EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id = m.id)
-          OR EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id = m.id)
-          OR EXISTS (SELECT 1 FROM meal_photos p WHERE p.meal_id = m.id)
-        )
-      ORDER BY m.deleted_at
-      LIMIT ?`,
-    [now - retentionMs, batch],
-  );
+  let purged = 0;
+  await db.transaction(tx => withRemoteApplyGuard(tx, async () => {
+    // 只选过保留期、无在途任务且仍有子行的已删除餐食，避免已清空的墓碑占用批次名额。
+    const meals = await tx.getAllAsync<{ id: string }>(
+      `SELECT m.id FROM meals m
+        WHERE m.deleted_at IS NOT NULL AND m.deleted_at <= ?
+          AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.entity_type='meal' AND o.entity_id=m.id)
+          AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id = m.id AND j.state IN ('queued','processing','retry_wait'))
+          AND (
+            EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id = m.id)
+            OR EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id = m.id)
+            OR EXISTS (SELECT 1 FROM meal_photos p WHERE p.meal_id = m.id)
+          )
+        ORDER BY m.deleted_at
+        LIMIT ?`,
+      [now - retentionMs, batch],
+    );
 
-  await db.transaction(async (tx) => {
     for (const meal of meals) {
       const id = meal.id;
       // 在途任务受到候选查询保护。reserved 是本地额度预留，不能证明请求送达或产生费用。
@@ -88,7 +92,8 @@ export async function purgeDeletedMealRemnants(
     await tx.runAsync(
       'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
       [SETTING, String(now)]);
-  });
 
-  return { purged: meals.length, skipped: false };
+    purged = meals.length;
+  }));
+  return { purged, skipped: false };
 }

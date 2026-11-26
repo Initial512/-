@@ -281,8 +281,10 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     app.state.queue = gateway
     accounts.install(app)
     app.state.accounts = accounts
-    app.state.health_sync = HealthSync(engine, cfg, clock)
-    app.state.health_sync.install(app, accounts.principal, accounts.locked_active_user)
+    app.state.health_sync = HealthSync(
+        engine, cfg, clock, locked_active_user=accounts.locked_active_user
+    )
+    app.state.health_sync.install(app, accounts.principal)
 
     def authenticate(group, credentials):
         if cfg.auth_mode == "account" or group != "vision":
