@@ -121,7 +121,6 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onClearCache, 
       <SettingsGroup title="隐私与权限">
         {item('privacy', true)}{item('terms', true)}{item('permissions')}
       </SettingsGroup>
-      {rows.includes('about') ? <SettingsGroup title="关于">{item('about', false, APP_VERSION)}</SettingsGroup> : null}
       {rows.includes('internal') ? <SettingsGroup title="开发">{item('internal', false, '内部测试版')}</SettingsGroup> : null}
       {onClearCache ? <View style={s.group}>
         <SettingsGroup title="存储管理">
@@ -131,6 +130,7 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onClearCache, 
           缓存清理未完成，请重试
         </Text> : null}
       </View> : null}
+      {rows.includes('about') ? <SettingsGroup title="关于">{item('about', false, APP_VERSION)}</SettingsGroup> : null}
     </SettingsLayout>;
 }
 
