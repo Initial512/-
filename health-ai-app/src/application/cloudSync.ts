@@ -120,8 +120,8 @@ export class CloudSyncController {
   async getStatus(): Promise<CloudSyncStatus> {
     const state = await getSyncState(this.db);
     const counts = await this.db.getFirstAsync<{ pending: number; isolated: number }>(`SELECT
-      SUM(CASE WHEN state='pending' THEN 1 ELSE 0 END) pending,
-      SUM(CASE WHEN state='isolated' THEN 1 ELSE 0 END) isolated FROM sync_outbox`);
+      (SELECT COUNT(*) FROM sync_outbox WHERE state='pending') AS pending,
+      (SELECT COUNT(*) FROM sync_outbox WHERE state='isolated') AS isolated`);
     const pending = (counts?.pending ?? 0) + (counts?.isolated ?? 0);
     if (!state) return { phase: 'disabled', pending, lastError: null, retryAfter: 0 };
     const current: CloudSyncPhase = state.disabled ? 'disabled'

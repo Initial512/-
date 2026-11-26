@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Animated, Easing, FlatList, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RECIPE_CATEGORIES, categoryLabel, filterRecipes, type Recipe, type RecipeCategory } from '../../domain/recipes/catalog.ts';
@@ -137,6 +137,30 @@ function FoldingChips({ ref, wash, onHeight, children }: {
   </Animated.View>;
 }
 
+const RecipeCard = memo(function RecipeCard({ item, cardWidth, dish, rowHeight, catalog, hidden, onOpenRecipe }: {
+  item: Recipe | CatalogRow; cardWidth: number; dish: number; rowHeight: number; catalog?: RemoteRecipeCatalog;
+  hidden: boolean; onOpenRecipe: (id: string, rect?: DishOrigin) => void;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${item.name}，${categoryLabel(item.category)}`} accessibilityHint="打开完整做法"
+    onPress={event => {
+      // 同步量出卡片的位置，再按卡片内的排版算出菜品图的位置（卡片有 1 的描边，图片区上方留了 4%）。
+      const box = (event?.currentTarget as { getBoundingClientRect?: () => { x: number; y: number; width: number } } | undefined)?.getBoundingClientRect?.();
+      const pad = cardWidth * 0.04;
+      onOpenRecipe(item.id, box?.width ? { x: box.x + (box.width - dish) / 2, y: box.y + 1 + pad + (cardWidth - pad - dish) / 2, size: dish } : undefined);
+    }} style={({ pressed }) => [s.card, { width: cardWidth, height: rowHeight - GAP }, pressed && s.pressed]}>
+    <View style={{ width: cardWidth, height: cardWidth, alignItems: 'center', justifyContent: 'center', paddingTop: cardWidth * 0.04 }}>
+      <Image source={catalog && 'cover_revision' in item ? { uri: catalog.cover(item) } : RECIPE_COVERS[item.id]} resizeMethod="resize" style={{ width: dish, height: dish, opacity: hidden ? 0 : 1 }} accessible={false} />
+    </View>
+    <View style={s.cardText}>
+      <Text numberOfLines={1} style={s.cardName}>{item.name}</Text>
+      <View style={s.cardMeta}>
+        <Text numberOfLines={1} style={s.cardCategory}>{categoryLabel(item.category)}</Text>
+        {item.difficulty ? <View style={s.dots}>{[1, 2, 3, 4, 5].map(i => <View key={i} style={[s.dot, i <= item.difficulty! && s.dotOn]} />)}</View> : null}
+      </View>
+    </View>
+  </Pressable>;
+});
+
 /** 食谱首页：名称搜索、类别筛选、封面卡片。浏览完全离线；底部居中的 AI 光球展开成输入框。 */
 export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey, catalog, online = null, hiddenRecipeId = null }: {
   session: RecipeSession; hasKey: boolean; onOpenKey: () => void;
@@ -210,24 +234,8 @@ export function RecipesScreen({ session, hasKey, onOpenRecipe, onOpenKey, catalo
         : resource.loading ? null : <Text style={s.emptyBody}>换个菜名，或切换到其他类别看看。</Text>}</View>}
       // 只保留视口上下各两屏的卡片：321 道菜，默认 21 屏会把大部分封面都留在内存里。
       windowSize={5} extraData={hiddenRecipeId}
-      renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`${item.name}，${categoryLabel(item.category)}`} accessibilityHint="打开完整做法"
-        onPress={event => {
-          // 同步量出卡片的位置，再按卡片内的排版算出菜品图的位置（卡片有 1 的描边，图片区上方留了 4%）。
-          const box = (event?.currentTarget as { getBoundingClientRect?: () => { x: number; y: number; width: number } } | undefined)?.getBoundingClientRect?.();
-          const pad = cardWidth * 0.04;
-          onOpenRecipe(item.id, box?.width ? { x: box.x + (box.width - dish) / 2, y: box.y + 1 + pad + (cardWidth - pad - dish) / 2, size: dish } : undefined);
-        }} style={({ pressed }) => [s.card, { width: cardWidth, height: rowHeight - GAP }, pressed && s.pressed]}>
-        <View style={{ width: cardWidth, height: cardWidth, alignItems: 'center', justifyContent: 'center', paddingTop: cardWidth * 0.04 }}>
-          <Image source={catalog && 'cover_revision' in item ? { uri: catalog.cover(item) } : RECIPE_COVERS[item.id]} resizeMethod="resize" style={{ width: dish, height: dish, opacity: item.id === hiddenRecipeId ? 0 : 1 }} accessible={false} />
-        </View>
-        <View style={s.cardText}>
-          <Text numberOfLines={1} style={s.cardName}>{item.name}</Text>
-          <View style={s.cardMeta}>
-            <Text numberOfLines={1} style={s.cardCategory}>{categoryLabel(item.category)}</Text>
-            {item.difficulty ? <View style={s.dots}>{[1, 2, 3, 4, 5].map(i => <View key={i} style={[s.dot, i <= item.difficulty! && s.dotOn]} />)}</View> : null}
-          </View>
-        </View>
-      </Pressable>} /></FadeIn>
+      renderItem={({ item }) => <RecipeCard item={item} cardWidth={cardWidth} dish={dish} rowHeight={rowHeight}
+        catalog={catalog} hidden={item.id === hiddenRecipeId} onOpenRecipe={onOpenRecipe} />} /></FadeIn>
     <FoldingChips ref={chips} wash={wash} onHeight={setChipsHeight}><CategoryChips category={category} onSelect={select} /></FoldingChips>
     </View>
     <RecipeAssistantDock session={session} hasKey={hasKey} catalog={catalog} onOpenRecipe={onOpenRecipe} onOpenKey={onOpenKey} />

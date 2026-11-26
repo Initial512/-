@@ -34,6 +34,25 @@ function Harness({ ask, hasKey = true }: { ask: RecipeAsk; hasKey?: boolean }) {
 }
 const answer = (reply: string): RecipeAskResult => ({ kind: 'ok', answer: { reply, picks: [{ id: egg.id, reason: '只需要鸡蛋和牛奶' }] } });
 
+test('父层重绘复用食谱卡片，隐藏封面时只更新对应卡片', async () => {
+  const rows = RECIPES.slice(0, 2).map(recipe => ({ ...recipe, cover_revision: 'a'.repeat(24) }));
+  const cover = jest.fn((row: { id: string }) => 'https://example.invalid/' + row.id);
+  const catalog = { cover, list: async () => ({ value: { recipes: rows, catalog_version: '1' }, cached: false }),
+    detail: async () => ({ value: rows[0]!, cached: false }), peek: () => undefined };
+  function Cards({ hidden }: { hidden?: string }) {
+    const session = useRecipeSession(null, onKeyChanged);
+    return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><MoonlightProvider><RecipesScreen catalog={catalog} session={session} hasKey
+      hiddenRecipeId={hidden} onOpenRecipe={onOpenKey} onOpenKey={onOpenKey} /></MoonlightProvider></SafeAreaProvider>;
+  }
+  const view = await render(<Cards />);
+  await waitFor(() => expect(cover.mock.calls.length).toBeGreaterThanOrEqual(2));
+  cover.mockClear();
+  await view.rerender(<Cards />);
+  expect(cover).not.toHaveBeenCalled();
+  await view.rerender(<Cards hidden={rows[0]!.id} />);
+  expect(cover.mock.calls.map(([row]) => row.id)).toEqual([rows[0]!.id]);
+});
+
 test('卸载食谱会话时取消在途请求并忽略迟到的结果', async () => {
   let finish!: (value: RecipeAskResult) => void;
   const ask = jest.fn<RecipeAsk>().mockReturnValue(new Promise(resolve => { finish = resolve; }));

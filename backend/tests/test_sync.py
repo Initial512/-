@@ -210,6 +210,7 @@ def test_batch_and_operation_replay_conflict_rolls_back_whole_batch(sync):
     assert consent(sync).status_code == 200
     batch_id = str(uuid4())
     op = operation()
+    assert push(sync, [op, op], batch_id=batch_id).status_code == 422
     first = push(sync, op, batch_id=batch_id)
     replay = push(sync, op, batch_id=batch_id)
     assert replay.json() == first.json()

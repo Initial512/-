@@ -68,6 +68,10 @@ def reservation(env, request_id):
 
 def test_status_joins_optional_result(env):
     rid = submit(env)
+    other = login(env.auth, register(env.auth))
+    path = "/v1/ai/requests/" + rid
+    assert env.client.get(path).status_code == 401
+    assert env.client.get(path, headers=headers(other)).status_code == 404
     statements = []
 
     def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
@@ -75,21 +79,23 @@ def test_status_joins_optional_result(env):
 
     event.listen(env.engine, "before_cursor_execute", capture)
     try:
-        queued = env.queue.access(rid, env.user)
+        queued = status(env, rid).json()
     finally:
         event.remove(env.engine, "before_cursor_execute", capture)
     assert queued["result"] is None
-    assert len(statements) == 1 and "JOIN ai_results" in statements[0]
+    assert len(statements) == 2
+    assert "auth_sessions" in statements[0] and "JOIN ai_results" in statements[1]
 
     assert Worker(env.queue, FakeProvider()).run_one()
     statements.clear()
     event.listen(env.engine, "before_cursor_execute", capture)
     try:
-        completed = env.queue.access(rid, env.user)
+        completed = status(env, rid).json()
     finally:
         event.remove(env.engine, "before_cursor_execute", capture)
     assert completed["result"] is not None
-    assert len(statements) == 1 and "JOIN ai_results" in statements[0]
+    assert len(statements) == 2
+    assert "auth_sessions" in statements[0] and "JOIN ai_results" in statements[1]
 
 
 def test_persistent_success_budget_and_ack(env):

@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { RecipeDetailScreen, type DishOrigin } from './RecipeDetailScreen.tsx';
 import { RecipesScreen } from './RecipesScreen.tsx';
@@ -19,12 +19,12 @@ export function RecipeStack({ session, hasKey, recipeId, catalog, online, onOpen
   // 详情里的菜品图加载好之后，才把卡片上的那一张藏起来：两张不同时出现，也不会都不在。
   const [takenId, setTakenId] = useState<string | null>(null);
   const [frozen, setFrozen] = useState(0);
-  const open = (id: string, rect?: DishOrigin) => {
+  const open = useCallback((id: string, rect?: DishOrigin) => {
     // 卡片给的是窗口坐标，换成相对这一层的坐标。
     const base = (root.current as { getBoundingClientRect?: () => { x: number; y: number } } | null)?.getBoundingClientRect?.();
     setOrigin(rect ? { id, rect: { ...rect, x: rect.x - (base?.x ?? 0), y: rect.y - (base?.y ?? 0) } } : null);
     onOpenRecipe(id);
-  };
+  }, [onOpenRecipe]);
   return <View ref={root} style={s.root}>
     <View style={recipeId && frozen ? { height: frozen } : s.flex} onLayout={event => { if (!recipeId) setFrozen(event.nativeEvent.layout.height); }}
       accessibilityElementsHidden={!!recipeId} importantForAccessibility={recipeId ? 'no-hide-descendants' : 'auto'}>
