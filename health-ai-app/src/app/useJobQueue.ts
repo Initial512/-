@@ -65,11 +65,11 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
   const active = useRef(new Set<string>());
   const [operations, setOperations] = useState<Record<string, string>>({});
   // 每次只排一个后台恢复，明确启动的任务按顺序执行。
-  const backgroundQueued = useRef(false);
+  const queuedBackground = useRef<{ deps: AppDeps; trigger: string } | null>(null);
   const runQueue = useCallback(async (d: AppDeps, trigger: string, jobId?: string) => {
     if ((jobId && active.current.has(jobId)) || !lifetime.current.alive) return;
     const lifecycle = lifetime.current.lifecycle;
-    const execute = async () => {
+    const execute = async (d: AppDeps, trigger: string) => {
       if (!lifetime.current.alive || lifetime.current.lifecycle !== lifecycle) return;
       const startedIn = lifecycle;
       const controller = new AbortController();
@@ -111,21 +111,32 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
       }
     };
     if (!jobId) {
-      if (backgroundQueued.current) return;
-      backgroundQueued.current = true;
-    } else {
-      active.current.add(jobId);
-      setOperations(previous => ({ ...previous, [jobId]: 'running' }));
+      const pending = queuedBackground.current;
+      if (pending) {
+        pending.deps = d;
+        pending.trigger = trigger;
+        return;
+      }
+      const deferred = active.current.size > 0 || abortRef.current !== null;
+      const planned = { deps: d, trigger };
+      queuedBackground.current = planned;
+      const task = chain.current.then(() => {
+        queuedBackground.current = null;
+        return execute(planned.deps, planned.trigger);
+      });
+      chain.current = task.catch(() => undefined);
+      if (!deferred) await task;
+      return;
     }
-    const task = chain.current.then(execute);
+    active.current.add(jobId);
+    setOperations(previous => ({ ...previous, [jobId]: 'running' }));
+    const task = chain.current.then(() => execute(d, trigger));
     chain.current = task.catch(() => undefined);
-    try { await task; } finally {
-      if (!jobId) backgroundQueued.current = false;
-      else {
-        active.current.delete(jobId);
-        if (lifetime.current.alive && lifetime.current.lifecycle === lifecycle) {
-          setOperations(({ [jobId]: _finished, ...rest }) => rest);
-        }
+    try { await task; }
+    finally {
+      active.current.delete(jobId);
+      if (lifetime.current.alive && lifetime.current.lifecycle === lifecycle) {
+        setOperations(({ [jobId]: _finished, ...rest }) => rest);
       }
     }
   }, [refresh, navRef, lifetime, flushRecordNotifications, stopRecordNotificationTimer]);

@@ -489,11 +489,12 @@ test('only the heartbeat switches between 30s and 2s and stale timer results are
   expect(runQueue).not.toHaveBeenCalled();
 });
 
-test('joined queue triggers share cancellation and callbacks from an unmounted run are ignored', async () => {
+test('background settlement does not invalidate a later targeted run or its notifications', async () => {
   const runner = jest.mocked(runPendingJobs);
-  let finishRun!: (value: typeof summary) => void;
-  const sharedRun = new Promise<typeof summary>((resolve) => { finishRun = resolve; });
-  runner.mockReturnValueOnce(sharedRun).mockReturnValueOnce(sharedRun);
+  let finishBackground!: (value: typeof summary) => void;
+  let finishTarget!: (value: typeof summary) => void;
+  runner.mockReturnValueOnce(new Promise<typeof summary>(resolve => { finishBackground = resolve; }))
+    .mockReturnValueOnce(new Promise<typeof summary>(resolve => { finishTarget = resolve; }));
   const navRef = { current: initialNav({ name: 'meal', mealId: 'current' }) };
   const refresh = jest.fn(async () => undefined);
   const refreshRecords = jest.fn(async () => undefined);
@@ -503,32 +504,38 @@ test('joined queue triggers share cancellation and callbacks from an unmounted r
     return useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDetailEpoch });
   });
   const { runQueue, cancelRun } = view.result.current;
-  let runs: Promise<void>[] = [];
-  await act(() => { runs = [runQueue(env.deps, 'app_start'), runQueue(env.deps, 'network_restored')]; });
+  let background!: Promise<void>;
+  let target!: Promise<void>;
+  await act(() => {
+    background = runQueue(env.deps, 'app_start');
+    target = runQueue(env.deps, 'manual', 'job-current');
+  });
+  expect(runner).toHaveBeenCalledTimes(1);
+  const first = runner.mock.calls[0]![1]!;
+  expect(first.localOnly).toBe(true);
+  await act(async () => { finishBackground(summary); await background; });
+  expect(runner).toHaveBeenCalledTimes(2);
+  const second = runner.mock.calls[1]![1]!;
+  expect(second.targetJobId).toBe('job-current');
+  expect(first.signal).not.toBe(second.signal);
   expect(view.result.current.running).toBe(true);
   expect(view.result.current.runQueue).toBe(runQueue);
   expect(view.result.current.cancelRun).toBe(cancelRun);
-  expect(runner).toHaveBeenCalledTimes(2);
-  const first = runner.mock.calls[0]![1]!;
-  const second = runner.mock.calls[1]![1]!;
-  expect(first.signal).toBeDefined();
-  expect(first.signal).toBe(second.signal);
-  await act(() => first.onRecordsChanged?.('other'));
+
+  await act(() => first.onRecordsChanged?.('current'));
+  expect(refreshRecords).not.toHaveBeenCalled();
+  await act(() => second.onRecordsChanged?.('other'));
   expect(bumpDetailEpoch).not.toHaveBeenCalled();
   navRef.current = initialNav({ name: 'meal', mealId: 'new-current' });
-  await act(() => first.onRecordsChanged?.('new-current'));
+  await act(() => second.onRecordsChanged?.('new-current'));
   expect(bumpDetailEpoch).toHaveBeenCalledTimes(1);
   expect(refreshRecords).toHaveBeenCalledTimes(2);
   cancelRun();
-  expect(first.signal?.aborted).toBe(true);
+  expect(first.signal?.aborted).toBe(false);
+  expect(second.signal?.aborted).toBe(true);
 
   await view.unmount();
-  navRef.current = initialNav();
-  await act(async () => {
-    first.onRecordsChanged?.();
-    finishRun(summary);
-    await Promise.all(runs);
-  });
+  await act(async () => { second.onRecordsChanged?.(); finishTarget(summary); await target; });
   expect(refreshRecords).toHaveBeenCalledTimes(2);
   expect(bumpDetailEpoch).toHaveBeenCalledTimes(1);
   expect(refresh).not.toHaveBeenCalled();

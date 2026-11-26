@@ -42,7 +42,7 @@ from app.worker import Worker
 GOLDEN = json.loads(
     (Path(__file__).parents[1] / "contracts/wire-golden.json").read_text()
 )
-KEY = "sk-SYNTHETIC-NOT-A-REAL-KEY-0123456789"
+KEY = "sk-synthetic-transport-fixture-m3b01"
 
 
 def recognition(env, description=None):
