@@ -222,6 +222,31 @@ const placement = (id: string) => env.deps.db.getFirstAsync<{ id: string; captur
   'SELECT id, captured_at_utc, local_tz_offset_min, statistics_date, meal_type, deleted_at FROM meals WHERE id=?', [id]);
 const slotOf = (row: { captured_at_utc: number; local_tz_offset_min: number; meal_type: string | null }) => periodOf(row.meal_type, formatClock(row.captured_at_utc, row.local_tz_offset_min));
 
+test.each(['camera', 'library'] as const)('the empty-day camera saves %s to the selected statistics day across the 04:00 cutoff', async source => {
+  env.clock.t = Date.UTC(2026, 9, 26, 18, 30); // 02:30 on Oct 27 local time, still statistics day Oct 26.
+  await render(<App />);
+  await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());
+  await act(async () => home().onRecords());
+  const records = () => jest.mocked(RecordsScreen).mock.calls.at(-1)![0];
+  const day = '2026-10-25';
+  await act(async () => records().onSelectDate(day));
+  await act(async () => records().onCamera!(records().date));
+  expect(camera().stage).toBe('capture');
+  if (source === 'camera') {
+    await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));
+  } else {
+    jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [{ uri: photo, width: 10, height: 10 }] });
+    await act(async () => camera().onLibrary());
+  }
+  const row = (await placement(await newestMeal()))!;
+  expect(row.statistics_date).toBe(day);
+  expect(formatClock(row.captured_at_utc, row.local_tz_offset_min)).toBe('02:30');
+  expect((await loadDashboard(env.deps.db, env.clock.t, 480, day)).meals.map(meal => meal.id)).toEqual([row.id]);
+  await fireEvent.press(await screen.findByRole('button', { name: '返回上一页' }));
+  expect(records().date).toBe(day);
+  expect(env.calls).toHaveLength(0);
+});
+
 test('重新拍摄 a backfilled historical record keeps its date and slot, soft-deletes it, and records stays on that day', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   // Same fields the album backfill writes: representative captured time on the chosen day.

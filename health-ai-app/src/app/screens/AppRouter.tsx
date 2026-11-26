@@ -124,7 +124,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         data={recordsData.date === recordsDate ? recordsData.data : null}
         loading={!recordsData.date || recordsData.date !== recordsDate || recordsData.loading} error={recordsData.date === recordsDate && recordsData.error} recordDates={recordsData.dates} managed={managed} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
         toUri={deps.files.toUri} onBack={pop} onReload={reloadRecords} onOpenMeal={openMeal}
-        onSelectDate={selectRecordsDate} onLibrary={openBackfill} onDeleteMeals={deleteRecords} />; break;
+        onSelectDate={selectRecordsDate} onLibrary={openBackfill} onCamera={photo.actions.openRecordsCamera} onDeleteMeals={deleteRecords} />; break;
     case 'meal':
       screen = <MealRoute deps={deps} route={route} today={today} online={online} nav={nav} session={session} detail={detail}
         queue={queue} photo={photo} refreshRecordsAfterMealChange={refreshRecordsAfterMealChange}

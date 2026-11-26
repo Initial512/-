@@ -1,76 +1,70 @@
 import { useAccountEntry } from '../../application/accounts/context.tsx';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { CURRENT_AGREEMENTS } from '../../application/accounts/agreements.ts';
-import { OnboardingButton } from '../health/OnboardingUI.tsx';
+import { AuthSwitchLink } from '../accounts/AuthSwitchLink.tsx';
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../application/healthPlanning.ts';
-import { Image, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Linking, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
-import { colors, rootTitleStyle } from '../../ui/qingshi/index.tsx';
+import { colors, mistBlueTheme, rootTitleStyle } from '../../ui/qingshi/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import type { MeRow } from '../../config/featureFlags.ts';
 import { privacySendLine } from '../meals/consentCopy.ts';
 import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
-import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
 import { SettingsGroup, SettingsItem } from './SettingsList.tsx';
 
 type WelcomeProps =
   | { onStart: () => void; auth?: never }
-  | { auth: { onLogin: () => void; onBack: () => void; form?: ReactNode; notice?: string }; onStart?: never };
+  | { auth: { onStart: () => void; onLogin: () => void; notice?: string }; onStart?: never };
 
-/** 品牌启动页。账号模式在本页展开认证表单，独立模式从这里开始建档。 */
+/** 账号模式从这里进入注册或登录，独立模式直接开始建档。 */
 export function WelcomeScreen({ onStart, auth }: WelcomeProps) {
   const inset = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
-  const availableWidth = width - inset.left - inset.right - 48;
-  const artworkScale = auth?.form ? 0.25 : auth || fontScale > 1.3 ? 0.34 : 0.46;
-  const artworkSize = Math.min(auth?.form ? 156 : auth ? 260 : 320, availableWidth,
-    Math.max(auth?.form ? 96 : 128, (height - inset.top - inset.bottom) * artworkScale));
-  return <KeyboardAvoidingView style={welcome.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+  const availableWidth = width - inset.left - inset.right - 56;
+  const availableHeight = height - inset.top - inset.bottom;
+  const artworkWidth = 0.85 * Math.min(264, availableWidth, Math.max(112, availableHeight * (fontScale > 1.3 ? 0.27 : 0.33)));
+  // The original 1024px artwork includes transparent margins around the 635×586px mascot.
+  const mascotSize = artworkWidth * 1024 / 635;
+  return <View style={welcome.screen}>
     <BackgroundWash />
-    {auth?.form ? <View style={[welcome.backBar, { paddingTop: inset.top + 12, paddingLeft: inset.left + 20 }]}>
-      <SurfaceIconButton icon="back" label="返回上一页" onPress={auth.onBack} />
-    </View> : null}
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[welcome.content, auth && welcome.authContent, { paddingTop: auth?.form ? 12 : inset.top + 24, paddingBottom: Math.max(inset.bottom, 16), paddingLeft: inset.left + 24, paddingRight: inset.right + 24 }]}>
-      <View style={[welcome.hero, auth && welcome.authHero]}>
+    <ScrollView contentContainerStyle={[welcome.content, {
+      paddingTop: inset.top + Math.min(92, availableHeight * 0.11),
+      paddingBottom: inset.bottom + Math.min(100, availableHeight * 0.12),
+      paddingLeft: inset.left + 28, paddingRight: inset.right + 28,
+    }]}>
+      <View style={welcome.hero}>
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+          style={[welcome.artwork, { width: artworkWidth, aspectRatio: 635 / 586 }]}>
+          <Image source={require('../../../assets/brand/foreground.png')} resizeMode="contain" style={{ width: mascotSize, height: mascotSize }} />
+        </View>
         <View style={welcome.copy}>
-          <Text accessibilityRole="header" style={[welcome.title, auth && welcome.authTitle]}>轻食记</Text>
+          <Text accessibilityRole="header" style={welcome.title}>轻食记</Text>
           <Text style={welcome.tagline}>拍一张照片，记下这一餐。</Text>
         </View>
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-          style={[welcome.artwork, { width: artworkSize, height: artworkSize }]}>
-          <View style={welcome.plate} />
-          <Image source={require('../../../assets/brand/foreground.png')} resizeMode="contain" style={welcome.mascot} />
-        </View>
       </View>
-      {auth ? <View style={[welcome.authActions, { width: Math.min(320, availableWidth) }]}>
-        {auth.form ?? <PillButton variant="primary" label="登录" onPress={auth.onLogin} />}
-        {auth.notice ? <Text accessibilityRole="alert" style={welcome.notice}>{auth.notice}</Text> : null}
-      </View> : <View style={welcome.actions}>
-        <OnboardingButton primary label="开始建档" onPress={onStart} />
-      </View>}
+      <View style={welcome.actions}>
+        {auth ? <>
+          <PillButton variant="brand" label="开始使用" onPress={auth.onStart} />
+          <AuthSwitchLink text="已有账号？" action="立即登录" onPress={auth.onLogin} />
+          {auth.notice ? <Text accessibilityRole="alert" style={welcome.notice}>{auth.notice}</Text> : null}
+        </> : <PillButton variant="brand" label="开始建档" onPress={onStart} />}
+      </View>
     </ScrollView>
-  </KeyboardAvoidingView>;
+  </View>;
 }
 
 const welcome = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  backBar: { width: '100%', maxWidth: 460, alignSelf: 'center', alignItems: 'flex-start', paddingBottom: 8 },
-  content: { flexGrow: 1, width: '100%', maxWidth: 460, alignSelf: 'center', gap: 20 },
-  hero: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 24 },
-  authContent: { justifyContent: 'center', gap: 12 },
-  authHero: { flexGrow: 0, gap: 12 },
-  authActions: { alignSelf: 'center', gap: 10 },
-  notice: { color: colors.text, fontSize: 14, textAlign: 'center' },
+  content: { flexGrow: 1, width: '100%', maxWidth: 460, alignSelf: 'center', gap: 28 },
+  hero: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 26 },
+  notice: { color: mistBlueTheme.text, fontSize: 14, lineHeight: 20, textAlign: 'center' },
   copy: { alignSelf: 'stretch', alignItems: 'center', gap: 8 },
-  title: { fontSize: 40, lineHeight: 50, fontWeight: '800', letterSpacing: 1, color: colors.text, textAlign: 'center' },
-  authTitle: { fontSize: 32, lineHeight: 40, letterSpacing: 0.6 },
-  tagline: { fontSize: 16, lineHeight: 24, letterSpacing: 0.2, color: colors.muted, textAlign: 'center' },
-  artwork: { alignItems: 'center', justifyContent: 'center' },
-  plate: { position: 'absolute', width: '76%', aspectRatio: 1, borderRadius: 999, backgroundColor: '#F3F7FB', borderWidth: 1, borderColor: colors.border },
-  mascot: { width: '120%', height: '120%' },
-  actions: { gap: 8 },
+  title: { fontSize: 50, lineHeight: 60, fontWeight: '700', letterSpacing: 0.5, color: mistBlueTheme.text, textAlign: 'center' },
+  tagline: { fontSize: 18, lineHeight: 26, color: mistBlueTheme.secondary, textAlign: 'center' },
+  artwork: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  actions: { gap: 12 },
 });
 
 type InfoSection = { title: string; lines: readonly string[] };

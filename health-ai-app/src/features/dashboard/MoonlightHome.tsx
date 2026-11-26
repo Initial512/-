@@ -2,11 +2,10 @@ import { useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatMealTitle } from '../../utils/foodDisplay.ts';
-import { progress } from '../../domain/dashboard/dashboard.ts';
 import { addDays, formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
 import type { PlanningState } from '../../application/healthPlanning.ts';
-import { Card, FadeIn, SectionHeader, colors, radius, tabBarHeight, rootTitleStyle } from '../../ui/qingshi/index.tsx';
-import { BackgroundWash, EnergyBar, MealBar, NumberText } from '../../ui/qingshi/Texture.tsx';
+import { Card, FadeIn, ScoreRing, SectionHeader, colors, mistBlueTheme, quietCardShadow, radius, tabBarHeight, rootTitleStyle } from '../../ui/qingshi/index.tsx';
+import { MealBar, NumberText } from '../../ui/qingshi/Texture.tsx';
 import { MoonlightScene } from '../../ui/moonlight/Surface.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
@@ -23,7 +22,7 @@ import { ContentFade, ImageShimmer, MealListSkeleton, Skeleton, useDelayedFlag }
 const ink = colors.text;
 const muted = colors.muted;
 
-/** 首页只呈现现有饮食数据；没有目标或估算时环形轨道保持为空。 */
+/** 首页呈现当前统计日的饮食数据，缺少目标或估算时只画进度轨道。 */
 export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, onOpenMeal, toUri, planning, homeDate, today, beforeDayCutoff = false, recordDates = [], onSelectDate, onOpenCalendar, onReload, onOpenHealth }: {
   state: DashboardState; hasKey: boolean | null; managed?: boolean; pauseReason: string | null;
   homeDate: string; today: string; onSelectDate: (date: string) => void; onOpenCalendar: () => void;
@@ -38,6 +37,13 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
   const data = state.kind === 'ready' && state.data.statisticsDate === homeDate ? state.data : null;
   const calories = nutrientBalance(data?.total?.kcal, data?.target?.kcal, 'kcal', !!data?.incompleteCount);
   const calorieCopy = calories.over ? calorieOverCopy(calories.amount ?? 0, homeDate === today) : null;
+  const energyProgress = data?.remaining != null ? calories.progress : null;
+  const consumedPercent = energyProgress !== null && data?.total && data.target ? Math.round(data.total.kcal / data.target.kcal * 100) : null;
+  const progressColor = calorieCopy?.exceeded ? colors.warn : mistBlueTheme.primary;
+  const summaryHint = state.kind === 'loading' || (state.kind === 'ready' && !data) ? '正在读取这一天的记录…'
+    : state.kind === 'error' ? '本机数据读取失败'
+    : !data?.target ? '设置并确认营养目标后查看剩余'
+    : data.incompleteCount ? '有记录缺少营养估算，暂不计算剩余' : calorieCopy?.hint;
   const periods = mealCalories(data?.meals ?? []);
   const maxMealKcal = Math.max(1, ...periods.map(p => p.kcal ?? 0));
   const profileRevision = planning?.profile?.revision;
@@ -46,9 +52,9 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
     && profileRevision > planProfileRevision;
   // 首读超过 300ms 才出占位，避免一闪。
   const showSkeleton = useDelayedFlag(state.kind === 'loading');
-  return <MoonlightScene><View style={s.root}><BackgroundWash />
+  return <MoonlightScene><View style={s.root}>
     <View style={{ flex: 1 }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.page, { paddingTop: inset.top + 8, paddingBottom: inset.bottom + tabBarHeight + 24 }]} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={[s.page, { paddingTop: inset.top + 8, paddingBottom: inset.bottom + tabBarHeight + 24 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <FadeIn>
           <View style={s.header}>
             <View style={s.titleGroup}>
@@ -66,14 +72,21 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
           {beforeDayCutoff && homeDate === today && today ? <Text testID="home-day-cutoff-note" style={s.cutoffNote}>凌晨 4 点前的记录仍算在这一天</Text> : null}
           <WeekStrip homeDate={homeDate} today={today} recordDates={recordDates} onSelectDate={onSelectDate} />
           <Card style={s.summary}>
-            <View style={s.energyRow}>
-              <View style={s.flex}>
-                <Text style={s.ringLabel}>{calorieCopy?.label ?? '还可以吃'}</Text>
-                {state.kind === 'loading' ? <View accessible accessibilityRole="progressbar" accessibilityLabel="正在读取热量" style={s.valueSlot}>{showSkeleton ? <Skeleton width={148} height={36} radius={10} /> : null}</View> : <NumberText style={[s.ringValue, calorieCopy?.exceeded && { color: colors.warn }]} value={calorieCopy?.amount ?? (data?.remaining == null ? null : Math.abs(data.remaining))}><Text style={s.ringUnit}> kcal</Text></NumberText>}
+            <View>
+              <View style={s.energyHeading}>
+                <Text style={s.energyLabel}>{calorieCopy?.label ?? '还可以吃'}</Text>
+                {consumedPercent !== null ? <Text style={s.energyPercent} accessibilityLabel={`已摄入目标热量的 ${consumedPercent}%`}>已摄入 {consumedPercent}%</Text> : null}
               </View>
+              {state.kind === 'loading' ? <View accessible accessibilityRole="progressbar" accessibilityLabel="正在读取热量" style={s.valueSlot}>{showSkeleton ? <Skeleton width={126} height={32} radius={8} /> : null}</View> : <NumberText grouped style={[s.ringValue, calorieCopy?.exceeded && { color: colors.warn }]} value={calorieCopy?.amount ?? (data?.remaining == null ? null : Math.abs(data.remaining))}><Text style={s.ringUnit}> kcal</Text></NumberText>}
             </View>
-            <EnergyBar value={data?.remaining == null ? null : progress(data.total?.kcal ?? null, data.target?.kcal)} />
-            <Text style={s.ringHint}>{state.kind === 'loading' || (state.kind === 'ready' && !data) ? '正在读取这一天的记录…' : state.kind === 'error' ? '本机数据读取失败' : !data?.target ? '设置并确认营养目标后查看剩余' : data.incompleteCount ? '有记录缺少营养估算，暂不计算剩余' : `${calorieCopy ? `${calorieCopy.hint}\n` : ''}参考目标 ${Math.round(data.target.kcal)} kcal · 已摄入 ${Math.round(data.total?.kcal ?? 0)}`}</Text>
+            <View style={s.energyTrack}>
+              {energyProgress !== null ? <View style={[s.energyFill, { width: `${100 * energyProgress}%`, backgroundColor: progressColor }]} /> : null}
+            </View>
+            {data?.remaining != null && data.total && data.target ? <View style={s.energyCaption}>
+              <Text style={s.ringHint}>已摄入 {Math.round(data.total.kcal).toLocaleString()} kcal</Text>
+              <Text style={s.ringHint}>参考目标 {Math.round(data.target.kcal).toLocaleString()} kcal</Text>
+            </View> : null}
+            {summaryHint ? <Text style={s.ringHint}>{summaryHint}</Text> : null}
           </Card>
           {planning?.review?.clockReversed ? <HealthNotice text="设备时间已回拨 · 请校准时间" onPress={onOpenHealth} /> : null}
           {profileEditedSincePlan ? <HealthNotice text="档案已修改 · 新目标需确认后生效" onPress={onOpenHealth} /> : null}
@@ -83,7 +96,7 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
             <Card style={s.metric}>
               <View>
                 <View style={s.metricTop}><Icon name="flame" color={colors.calorie} size={18} /><Text style={s.metricLabel}>{homeDate === today ? '今日各餐' : '当日各餐'}</Text></View>
-                <NumberText value={data?.total?.kcal} animate={false} style={s.metricValue}><Text style={s.metricUnit}> kcal</Text></NumberText>
+                <NumberText value={data?.total?.kcal} grouped animate={false} style={s.metricValue}><Text style={s.metricUnit}> kcal</Text></NumberText>
               </View>
               <View style={s.mealChart}>{periods.map(period => <View key={period.label} style={s.mealColumn} accessible accessibilityLabel={`${period.label} ${period.empty ? '未记录' : period.kcal === null ? '暂无热量数据' : `${Math.round(period.kcal)} kcal`}`}>
                 <Text style={s.barValue}>{!data || period.kcal === null ? '—' : Math.round(period.kcal)}</Text>
@@ -92,16 +105,19 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
               </View>)}</View>
             </Card>
             {(['carbs', 'fat', 'protein'] as const).map((key, i) => {
-              const tint = [colors.carbs, colors.fat, colors.protein][i]!;
+              const tint = colors[key];
+              const label = ['碳水', '脂肪', '蛋白质'][i]!;
               const balance = nutrientBalance(data?.total?.[key], data?.target?.[key], 'g', !!data?.incompleteCount);
+              const ringLabel = balance.progress === null ? `${label}进度暂无`
+                : balance.over ? `${label}已超过目标` : `${label}已摄入目标的 ${Math.round(balance.progress * 100)}%`;
               return <Card key={key} style={s.metric}>
                 <View>
-                  <View style={s.metricTop}><Icon name={(['carbs', 'fat', 'protein'] as const)[i]!} color={tint} size={18} /><Text style={s.metricLabel}>{['碳水', '脂肪', '蛋白质'][i]}</Text></View>
+                  <View style={s.metricTop}><Icon name={key} color={tint} size={18} /><Text style={s.metricLabel}>{label}</Text></View>
                   <NumberText value={data?.total?.[key]} decimals={1} animate={false} style={s.metricValue}><Text style={s.metricUnit}> g</Text></NumberText>
                 </View>
-                <View>
-                  <View style={s.metricTrack}><View style={{ height: 6, borderRadius: 3, backgroundColor: tint, width: `${100 * (balance.progress ?? 0)}%` }} /></View>
-                  <Text style={[s.nutrientTarget, balance.over && { color: colors.warn }]}>{balance.text.replace(/g$/, ' g')}</Text>
+                <View style={s.nutrientFooter}>
+                  <Text style={[s.nutrientTarget, balance.over && { color: colors.warn }]}>{balance.text.replace(/g$/, '\u00a0g')}</Text>
+                  <ScoreRing value={balance.progress} size={32} strokeWidth={5} color={tint} accessibilityLabel={ringLabel} />
                 </View>
               </Card>;
             })}
@@ -201,7 +217,7 @@ function WeekStrip({ homeDate, today, recordDates, onSelectDate }: {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background }, page: { paddingHorizontal: 20, alignSelf: 'center', width: '100%', maxWidth: 600 }, flex: { flex: 1 },
+  root: { flex: 1 }, page: { paddingHorizontal: 20, alignSelf: 'center', width: '100%', maxWidth: 600 }, flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, title: rootTitleStyle,
   titleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
   titleDate: { color: muted, fontSize: 14, lineHeight: 20, fontWeight: '500' },
@@ -212,38 +228,43 @@ const s = StyleSheet.create({
   chipPressed: { backgroundColor: colors.surfaceRaised }, chipText: { color: ink, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   // 周条：七格同宽，选中只换底不换尺寸；选中格是营养卡的白底 + 卡片边 + 卡片圆角，小格子不套卡片阴影。
   week: { flexDirection: 'row', justifyContent: 'space-between' }, weekScroller: { marginTop: 8, marginBottom: 16, flexGrow: 0 },
-  day: { width: 44, minHeight: 64, justifyContent: 'center', alignItems: 'center', gap: 4, borderRadius: radius.card, borderWidth: 1, borderColor: 'transparent' },
+  day: { flex: 1, maxWidth: 44, minHeight: 64, justifyContent: 'center', alignItems: 'center', gap: 4, borderRadius: radius.card, borderWidth: 1, borderColor: 'transparent' },
   selectedDay: { backgroundColor: '#FFFFFF', borderColor: colors.control },
   dayNumber: { color: muted, fontSize: 18, lineHeight: 24, fontWeight: '800', fontVariant: ['tabular-nums'] }, dayNumberFont: { fontFamily: 'Nunito_800ExtraBold' }, dayLabel: { color: muted, fontSize: 12, lineHeight: 16, fontWeight: '500' },
-  // 剩余热量是这一屏唯一的大数字：44，比下面四张小卡的 26 高出一整级。
-  summary: { padding: 20 }, energyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, valueSlot: { height: 54, justifyContent: 'center' },
-  ringLabel: { color: muted, fontSize: 13, lineHeight: 18, marginBottom: 2 },
-  ringValue: { color: ink, fontSize: 44, lineHeight: 54, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  summary: { padding: 16, gap: 8, boxShadow: quietCardShadow },
+  energyHeading: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 8 },
+  valueSlot: { minHeight: 48, justifyContent: 'center' },
+  energyLabel: { color: muted, fontSize: 14, lineHeight: 20 },
+  energyPercent: { color: muted, fontSize: 12, lineHeight: 18, fontVariant: ['tabular-nums'] },
+  ringValue: { color: ink, fontSize: 42, lineHeight: 48, fontVariant: ['tabular-nums'] },
   ringUnit: { color: muted, fontSize: 15, fontFamily: 'System', fontWeight: '600', letterSpacing: 0 },
-  ringHint: { color: muted, fontSize: 12, lineHeight: 18, marginTop: 8 },
+  energyTrack: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.track },
+  energyFill: { height: '100%', borderRadius: 4 },
+  energyCaption: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8 },
+  ringHint: { color: muted, fontSize: 12, lineHeight: 18, fontVariant: ['tabular-nums'] },
   // 健康档案提醒：白底小条 + 提醒色图标 + ›，看得出能点。
   notice: { minHeight: 48, marginTop: 12, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.sm, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.warnTint },
   noticeText: { flex: 1, color: ink, fontSize: 13, lineHeight: 20, fontWeight: '500' },
   // 四张小卡同高：标签和数字贴顶，进度贴底，中间的空隙由卡片自己分。
-  section: { marginTop: 12 }, grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  metric: { width: '48%', flexGrow: 1, padding: 18, minHeight: 164, justifyContent: 'space-between', gap: 12 },
+  section: { marginTop: 12 }, grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  metric: { width: '48%', flexGrow: 1, paddingVertical: 14, paddingHorizontal: 12, minHeight: 154, justifyContent: 'space-between', gap: 8, boxShadow: quietCardShadow },
   metricTop: { flexDirection: 'row', alignItems: 'center', gap: 6 }, metricLabel: { color: muted, fontSize: 13, lineHeight: 18 },
-  metricValue: { color: ink, fontSize: 26, lineHeight: 34, fontWeight: '800', marginTop: 6, fontVariant: ['tabular-nums'] },
+  metricValue: { color: ink, fontSize: 26, lineHeight: 32, marginTop: 3, fontVariant: ['tabular-nums'] },
   metricUnit: { color: muted, fontSize: 13, fontFamily: 'System', fontWeight: '600', letterSpacing: 0 },
-  metricTrack: { height: 6, borderRadius: 3, backgroundColor: colors.track, overflow: 'hidden' },
-  nutrientTarget: { color: muted, fontSize: 12, lineHeight: 18, fontWeight: '600', marginTop: 8, fontVariant: ['tabular-nums'] },
-  mealChart: { flexDirection: 'row', gap: 4 }, mealColumn: { flex: 1, alignItems: 'center' },
-  barSlot: { height: 32, width: '100%', alignItems: 'center', justifyContent: 'flex-end' },
-  barValue: { color: ink, fontSize: 11, lineHeight: 14, fontWeight: '600', marginBottom: 4, fontVariant: ['tabular-nums'] }, barLabel: { color: muted, fontSize: 11, lineHeight: 14, marginTop: 5 },
+  nutrientFooter: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  nutrientTarget: { flex: 1, color: muted, fontSize: 12, lineHeight: 18, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  mealChart: { flexDirection: 'row', gap: 2 }, mealColumn: { flex: 1, minWidth: 0, alignItems: 'center' },
+  barSlot: { width: '100%', alignItems: 'center', justifyContent: 'flex-end' },
+  barValue: { color: ink, fontSize: 11, lineHeight: 14, fontWeight: '600', marginBottom: 2, fontVariant: ['tabular-nums'] }, barLabel: { color: muted, fontSize: 11, lineHeight: 14, marginTop: 4 },
   // 饮食记录：一张卡里分行，不再一餐一张卡；「全部记录」收到标题右侧。
   listSection: { marginTop: 28 }, listHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
   listAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 2 }, listActionText: { color: colors.action, fontSize: 14, lineHeight: 20, fontWeight: '500' },
-  list: { paddingVertical: 4, paddingHorizontal: 16 },
+  list: { paddingVertical: 4, paddingHorizontal: 16, boxShadow: quietCardShadow },
   recent: { minHeight: 76, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 }, recentDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   thumb: { width: 52, height: 52, borderRadius: 12 },
   cardTitle: { color: ink, fontSize: 15, lineHeight: 22, fontWeight: '600' }, cardNote: { color: muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
   rowKcal: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: '700', fontVariant: ['tabular-nums'] }, rowKcalUnit: { color: muted, fontSize: 12, fontWeight: '500' },
-  empty: { padding: 20 }, emptyRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  empty: { padding: 20, boxShadow: quietCardShadow }, emptyRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   emptyIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
   retry: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
 });

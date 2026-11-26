@@ -27,8 +27,8 @@ function Providers({ children }: React.PropsWithChildren) {
     <MoonlightProvider>{children}</MoonlightProvider>
   </SafeAreaProvider>;
 }
-async function renderHome(over: number, date = today, incomplete = false) {
-  await render(<Providers><MoonlightHome homeDate={date} today={today} state={{ kind: 'ready', data: dataFor(over, date, incomplete) }}
+async function renderHome(over: number, date = today, incomplete = false, data = dataFor(over, date, incomplete)) {
+  await render(<Providers><MoonlightHome homeDate={date} today={today} state={{ kind: 'ready', data }}
     hasKey={false} pauseReason={null} planning={null} toUri={p => p} onRecords={jest.fn()} onOpenMeal={jest.fn()}
     onOpenCalendar={jest.fn()} onSelectDate={jest.fn()} /></Providers>);
 }
@@ -43,7 +43,10 @@ test.each([
   await renderHome(over);
   expect(screen.getByText(label)).toBeTruthy();
   expect(screen.getByText(`${amount} kcal`)).toHaveStyle({ color });
-  expect(screen.getByText(`${hint}\n参考目标 1000 kcal · 已摄入 ${Math.round(1000 + over)}`)).toBeTruthy();
+  expect(screen.getByText(hint)).toBeTruthy();
+  expect(screen.getByText(`参考目标 ${(1000).toLocaleString()} kcal`)).toBeTruthy();
+  expect(screen.getByText(`已摄入 ${Math.round(1000 + over).toLocaleString()} kcal`)).toBeTruthy();
+  expect(screen.getByLabelText(`已摄入目标热量的 ${Math.round((1000 + over) / 10)}%`)).toBeTruthy();
   expect(screen.queryByText('已超出')).toBeNull();
 });
 
@@ -58,13 +61,17 @@ test.each([0, -20])('home non-excess difference %s keeps original display', asyn
   await renderHome(over);
   expect(screen.getByText('还可以吃')).toBeTruthy();
   expect(screen.getByText(`${Math.abs(over)} kcal`)).toHaveStyle({ color: colors.text });
-  expect(screen.getByText(`参考目标 1000 kcal · 已摄入 ${1000 + over}`)).toBeTruthy();
+  expect(screen.getByText(`参考目标 ${(1000).toLocaleString()} kcal`)).toBeTruthy();
+  expect(screen.getByText(`已摄入 ${(1000 + over).toLocaleString()} kcal`)).toBeTruthy();
   expect(screen.queryByText('基本达标')).toBeNull();
 });
 
 test('home incomplete records do not claim excess or basic target achievement', async () => {
   await renderHome(100, today, true);
   expect(screen.getByText('有记录缺少营养估算，暂不计算剩余')).toBeTruthy();
+  expect(screen.queryByLabelText(/已摄入目标热量的/)).toBeNull();
+  expect(screen.getAllByLabelText(/进度暂无/)).toHaveLength(3);
+  expect(screen.root!.queryAll(node => node.props.strokeWidth === 5 && node.props.stroke?.type === 1)).toHaveLength(0);
   expect(screen.queryByText('基本达标')).toBeNull();
   expect(screen.queryByText('多吃了')).toBeNull();
 });
@@ -99,6 +106,17 @@ function expectMacroRingColors(expected: string[]) {
     expect(gradient[0]!.props.gradient[3] & 0x00ffffff).toBe(rgb);
   });
 }
+
+test('home macro rings show individual target progress in the three nutrient colors', async () => {
+  const data = dataFor(-100);
+  data.total = { ...data.total!, carbs: 80, fat: 45, protein: 110 };
+  await renderHome(-100, today, false, data);
+  expectMacroRingColors([colors.carbs, colors.fat, colors.protein]);
+  expect(screen.getByLabelText('碳水已摄入目标的 80%')).toBeTruthy();
+  expect(screen.getByLabelText('脂肪已摄入目标的 45%')).toBeTruthy();
+  expect(screen.getByLabelText('蛋白质已超过目标')).toBeTruthy();
+  expect(screen.getByText('超出 10.0 g')).toHaveStyle({ color: colors.warn });
+});
 
 test.each(['carbs', 'fat', 'protein'] as const)('only the exceeded %s macro ring turns error; others keep their color and equality is not excess', async key => {
   const data = dataFor(-100);

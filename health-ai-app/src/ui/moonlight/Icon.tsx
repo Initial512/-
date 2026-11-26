@@ -1,11 +1,12 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 export type IconName = 'flash' | 'camera' | 'overview' | 'records' | 'person' | 'back' | 'more' | 'details' | 'check' | 'retry' | 'close' | 'chevron' | 'chevronBack' | 'library' | 'settings' | 'sliders' | 'trash' | 'storage' | 'home'
-  | 'plus' | 'meal' | 'recipe' | 'flame' | 'carbs' | 'fat' | 'protein' | 'sparkles' | 'calendar' | 'key' | 'warning' | 'document' | 'shield' | 'trends' | 'photo' | 'pencil' | 'search' | 'arrowUp' | 'clock' | 'mail' | 'logout' | 'eye' | 'eyeOff';
+  | 'plus' | 'meal' | 'recipe' | 'flame' | 'carbs' | 'fat' | 'protein' | 'sparkles' | 'calendar' | 'key' | 'lock' | 'warning' | 'document' | 'shield' | 'trends' | 'photo' | 'pencil' | 'search' | 'arrowUp' | 'clock' | 'mail' | 'logout' | 'eye' | 'eyeOff';
 const paths: Partial<Record<IconName, string>> = {
   flash: 'm13 2-8 12h6l-1 8 9-13h-7l1-7Z',
   clock: 'M12 7v5l3 2',
   mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
+  lock: 'M8 10V7a4 4 0 0 1 8 0v3M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2ZM12 14v3',
   logout: 'M11 4H4v16h7M9 12h12m-4-4 4 4-4 4',
   eye: 'M2 12c2.6-4 6-6 10-6s7.4 2 10 6c-2.6 4-6 6-10 6s-7.4-2-10-6Z',
   eyeOff: 'M3 3l18 18M6 8C4.5 9 3.2 10.3 2 12c2.6 4 6 6 10 6 1.5 0 2.9-.3 4.2-.9M10 6.2c.7-.1 1.3-.2 2-.2 4 0 7.4 2 10 6-.8 1.2-1.7 2.2-2.6 3.1',

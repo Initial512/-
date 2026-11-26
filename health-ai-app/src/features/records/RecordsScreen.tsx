@@ -25,9 +25,10 @@ import { ContentFade, ImageShimmer, MealListSkeleton, SegmentedControl } from '.
  */
 const IN_FLIGHT = new Set(['queued', 'processing', 'retry_wait']);
 
-export function RecordsScreen({ date, today, summaryHour, data, loading, error, recordDates, hasKey, keyPaused, managed, toUri, onSelectDate, onOpenMeal, onLibrary, onBack, onReload, onDeleteMeals }: {
+export function RecordsScreen({ date, today, summaryHour, data, loading, error, recordDates, hasKey, keyPaused, managed, toUri, onSelectDate, onOpenMeal, onLibrary, onCamera, onBack, onReload, onDeleteMeals }: {
   date: string; today: string; summaryHour?: number | null; data: DashboardData | null; loading: boolean; error: boolean; recordDates: string[]; hasKey: boolean | null; keyPaused: boolean; managed?: boolean;
   toUri: (path: string) => string; onSelectDate: (date: string) => void; onOpenMeal: (id: string) => void; onLibrary: () => void; onBack: () => void; onReload: () => void;
+  onCamera?: (date: string) => void;
   /** 逐条删除选中的记录，返回没删掉的记录 id。 */
   onDeleteMeals?: (ids: string[]) => Promise<string[]>;
 }) {
@@ -103,7 +104,9 @@ export function RecordsScreen({ date, today, summaryHour, data, loading, error, 
     </View>
     {initialLoading ? <MealListSkeleton rows={3} label="正在读取记录" /> : null}
     {error ? <View style={{ gap: 12 }}><Text accessibilityRole="alert" style={body}>本机记录读取失败。</Text><PillButton label="重新读取" onPress={onReload} /></View> : null}
-    {!initialLoading && !error && !rows.length ? <EmptyState icon="records" title="这一天还没有记录" body="可以回首页拍照，或从相册补记。" /> : null}
+    {!initialLoading && !error && !rows.length ? <EmptyState icon="records" title="这一天还没有记录"
+      body={onCamera ? '可以拍照记录，或从相册补记。' : '可以回首页拍照，或从相册补记。'}
+      action={date && onCamera ? <PillButton variant="text" label="拍照记录" hint={`记录到${formatDayLabel(date)}`} icon="camera" onPress={() => onCamera(date)} /> : null} /> : null}
     {!initialLoading && !error && rows.length ? <ContentFade style={{ gap: 12 }}>
       {PERIODS.map(period => {
         const group = groups[period];

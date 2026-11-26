@@ -8,6 +8,7 @@ import type { AppDeps } from '../application/deps.ts';
 import { appendMealPhoto } from '../application/appendMealPhoto.ts';
 import { createMealEditing } from '../application/mealEditing.ts';
 import { submitPhoto } from '../application/submitPhoto.ts';
+import { computeMealDateEdit } from '../domain/time/mealDateEdit.ts';
 import { computeStatisticsDate, currentTzOffsetMinutes } from '../domain/time/statisticsDate.ts';
 import type { CameraAsset, CameraStage } from '../features/meals/MealCameraScreen.tsx';
 import { selectPhotoSource, type PhotoSource } from '../features/meals/photoSourceFlow.ts';
@@ -20,7 +21,7 @@ import type { useJobQueue } from './useJobQueue.ts';
 import type { useLocalSnapshot } from './useLocalSnapshot.ts';
 import type { useNavigation } from './useNavigation.ts';
 
-type CameraSession = { from: Pending['from']; origin: NavState };
+type CameraSession = { from: Pending['from']; origin: NavState; recordsTargetDate?: string };
 type PhotoSelection = { photo: Pending; nav: NavState };
 
 export function usePhotoCapture({
@@ -143,6 +144,8 @@ export function usePhotoCapture({
           if (selected.from === 'records' && placement) {
             // 重拍的记录留在原日期，饮食页停在那一天。
             dispatch({ type: 'replaceTop', route: { name: 'records', date: computeStatisticsDate(placement.capturedAtUtc, deps.tzOffsetMin()) } });
+          } else if (selected.recordsTargetDate) {
+            dispatch({ type: 'replaceTop', route: { name: 'records', date: selected.recordsTargetDate } });
           } else if (selected.from === 'records' && selected.source === 'camera') {
             const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
             dispatch({ type: 'replaceTop', route: { name: 'records', date: currentDay } });
@@ -181,7 +184,7 @@ export function usePhotoCapture({
   const reviewPhoto = useCallback((next: Pending) => {
     setPending(next);
     if (next.from === 'internal') return;
-    setCameraSession({ from: next.from, origin: nav });
+    setCameraSession({ from: next.from, origin: nav, recordsTargetDate: next.recordsTargetDate });
     setCameraPhoto(next.input.sourceUri); setCameraSource(next.source); setCameraStage('review');
     void save(1, false, next);
   }, [setPending, setCameraSession, nav, save]);
@@ -191,12 +194,27 @@ export function usePhotoCapture({
       void releaseAndroidPhoto(asset.fileId);
       return;
     }
-    // 普通新增按快门或选图时刻记餐，补记日期由 confirmBackfill 单独写入。
+    // 普通新增按快门或选图时刻记餐。饮食空页打开的相机将餐食归到当时选中的统计日。
     const shotAt = source === 'camera' ? asset.capturedAtUtc : undefined;
-    const time = shotAt === undefined
+    let time = shotAt === undefined
       ? { capturedAtUtc: deps.now(), captureTzOffsetMin: deps.tzOffsetMin() }
       : { capturedAtUtc: shotAt, captureTzOffsetMin: currentTzOffsetMinutes(new Date(shotAt)) };
-    const next: Pending = { source, from, mealId: cameraMealId.current, retakeOf: cameraRetakeOf.current,
+    const session = cameraSessionRef.current;
+    const recordsTargetDate = from === 'records' && !backfill && session?.origin === nav ? session.recordsTargetDate : undefined;
+    if (recordsTargetDate) {
+      const captureDate = computeStatisticsDate(time.capturedAtUtc, time.captureTzOffsetMin);
+      if (recordsTargetDate > captureDate) {
+        void releaseAndroidPhoto(asset.fileId);
+        setSubmitMsg('无法记录到选中的日期，请检查设备时间后重新选择。');
+        return;
+      }
+      if (recordsTargetDate < captureDate) {
+        const shifted = computeMealDateEdit({ capturedAtUtc: time.capturedAtUtc, tzOffsetMin: time.captureTzOffsetMin,
+          selectedDate: recordsTargetDate, minDate: recordsTargetDate, today: captureDate, now: time.capturedAtUtc });
+        time = { ...time, capturedAtUtc: shifted.capturedAtUtc };
+      }
+    }
+    const next: Pending = { source, from, mealId: cameraMealId.current, retakeOf: cameraRetakeOf.current, recordsTargetDate,
       input: { clientOpId: deps.newId(), sourceUri: asset.uri, tempFileId: asset.fileId, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, ...time } };
     if (!next.mealId && backfill && from === 'records' && source === 'library') {
       void releaseAndroidPhoto(backfillRef.current?.photo.input.tempFileId);
@@ -206,14 +224,14 @@ export function usePhotoCapture({
     reviewPhoto(next);
   }, [deps, isCurrentRoute, nav, reviewPhoto, setAlbumBackfill]);
 
-  const pick = useCallback(async (source: PhotoSource, from: Pending['from'], backfill = false, mealId?: string, retakeOf?: string) => {
+  const pick = useCallback(async (source: PhotoSource, from: Pending['from'], backfill = false, mealId?: string, retakeOf?: string, recordsTargetDate?: string) => {
     if (!deps || !isCurrentRoute() || submissionLock.current || pickerLock.current) return;
     cameraMealId.current = mealId;
     cameraRetakeOf.current = retakeOf;
     setSubmitMsg(null);
     if (source === 'camera') {
       setPending(null); setCameraPhoto(null); setCameraSource('camera'); setCameraStage('capture');
-      setCameraSession({ from, origin: nav });
+      setCameraSession({ from, origin: nav, recordsTargetDate });
       return;
     }
     const session = cameraSessionRef.current;
@@ -250,6 +268,8 @@ export function usePhotoCapture({
       logger.warn('photo.pick_failed', {source});
     } finally { pickerLock.current = false; }
   }, [deps, isCurrentRoute, nav, lifetime, setPending, setCameraSession, acceptPhoto]);
+
+  const openRecordsCamera = useCallback((date: string) => { void pick('camera', 'records', false, undefined, undefined, date); }, [pick]);
 
   const capture = useCallback((asset: CameraAsset) => {
     if (!cameraSession || cameraSessionRef.current !== cameraSession || cameraSession.origin !== nav
@@ -323,6 +343,6 @@ export function usePhotoCapture({
       retakeTo: retakeTarget && retakeTo?.mealId === retakeTarget ? retakeTo.label : undefined,
       cameraFrom: cameraSession?.from ?? null, cameraPhoto, cameraSource, cameraStage, submitting, submitMsg,
     },
-    actions: { pick, save, capture, pickFromCamera, closeCamera, returnHomeFromRecognition, cancelReview, openAiKey, closeBackfill, confirmBackfill, retake, clearResult, recognize },
+    actions: { pick, openRecordsCamera, save, capture, pickFromCamera, closeCamera, returnHomeFromRecognition, cancelReview, openAiKey, closeBackfill, confirmBackfill, retake, clearResult, recognize },
   };
 }

@@ -23,7 +23,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
   const [screen, setScreen] = useState<'app' | 'auth' | 'account'>('app');
   const [accountMode, setAccountMode] = useState<AccountEntryMode>('login');
   const [profileSetupRequired, setProfileSetupRequired] = useState(false);
-  const [authFormOpen, setAuthFormOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -43,7 +43,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
     const { user, phase } = auth.state;
     if (!user || phase === 'reauth') {
       setDataset(null);
-      setAuthFormOpen(false);
+      setAuthMode(null);
       setScreen('auth');
       return false;
     }
@@ -134,10 +134,10 @@ export function AccountBoundary({ children, managed, registerBack }: {
     if (!confirmed) setError('已退出本机，服务器会话撤销未确认。');
   };
   const closeAccount = useCallback(() => { setError(''); setScreen('app'); }, []);
-  const closeAuthForm = useCallback(() => setAuthFormOpen(false), []);
+  const closeAuthForm = useCallback(() => setAuthMode(null), []);
   const handleBack = useCallback(() => {
     if (busy) return true;
-    if (screen === 'auth' && authFormOpen) {
+    if (screen === 'auth' && authMode) {
       if (!hardwareBack.current?.()) closeAuthForm();
       return true;
     }
@@ -146,7 +146,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
       return true;
     }
     return false;
-  }, [authFormOpen, busy, closeAccount, closeAuthForm, screen]);
+  }, [authMode, busy, closeAccount, closeAuthForm, screen]);
   useEffect(() => {
     registerBack?.(handleBack);
     return () => registerBack?.(null);
@@ -158,18 +158,18 @@ export function AccountBoundary({ children, managed, registerBack }: {
       setAccountMode(mode ?? (auth.state.user ? 'account' : 'login'));
       setScreen('account');
     } };
-  const accountScreen = (mode: AccountEntryMode, inline = false) => <AccountScreen key={mode} initialMode={mode} managed={managed}
-    state={state} externalMessage={inline ? undefined : error} registerBack={registerFormBack} inline={inline}
-    actions={actions} synthetic={!accountApiUrl()} onBack={inline ? closeAuthForm : closeAccount} />;
+  const accountScreen = (mode: AccountEntryMode, onBack: () => void) => <AccountScreen key={mode} initialMode={mode} managed={managed}
+    state={state} externalMessage={error} registerBack={registerFormBack}
+    actions={actions} synthetic={!accountApiUrl()} onBack={onBack} />;
   return <AccountContext.Provider value={entry}><View style={{ flex: 1, backgroundColor: colors.background }}>
     {!busy && dataset ? <View collapsable={false} style={{ flex: 1, display: screen === 'app' ? 'flex' : 'none' }} pointerEvents={screen === 'app' ? 'auto' : 'none'} accessibilityElementsHidden={screen !== 'app'} importantForAccessibility={screen === 'app' ? 'auto' : 'no-hide-descendants'}><MountedApp key={dataset.dataset_id} mount={mount} unmount={unmount}>{children}</MountedApp></View> : null}
     {busy && screen === 'app' ? <StartupFallback initError={null} onRetry={() => undefined} /> : null}
-    {screen === 'auth' ? <WelcomeScreen auth={{
-      onLogin: () => setAuthFormOpen(true),
-      onBack: handleBack,
-      form: authFormOpen ? accountScreen('login', true) : undefined, notice: error,
+    {screen === 'auth' ? authMode ? accountScreen(authMode, closeAuthForm) : <WelcomeScreen auth={{
+      onStart: () => setAuthMode(state.phase === 'reauth' ? 'login' : 'register'),
+      onLogin: () => setAuthMode('login'),
+      notice: error,
     }} /> : null}
-    {screen === 'account' ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.background }}>{accountScreen(accountMode)}</View> : null}
+    {screen === 'account' ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.background }}>{accountScreen(accountMode, closeAccount)}</View> : null}
     {!busy && !dataset && screen === 'app' ? <PageScaffold title="本机数据" hideBack><Text>{error}</Text><PillButton label="重试读取" onPress={() => { setBusy(true); setAttempt(v => v + 1); }} /></PageScaffold> : null}
     {!busy && error && dataset && screen === 'app' ? <Text accessibilityRole="alert" style={{ color: colors.text, padding: 16 }}>{error}</Text> : null}
   </View></AccountContext.Provider>;

@@ -1,5 +1,5 @@
 export type AuthFormMode = 'login' | 'register' | 'change' | 'delete';
-export type AuthFormErrors = Partial<Record<'email' | 'password' | 'current' | 'agreement', string>>;
+export type AuthFormErrors = Partial<Record<'email' | 'password' | 'current' | 'confirmation' | 'agreement', string>>;
 
 export function validateEmail(value: string): string | null {
   const email = value.trim();
@@ -8,7 +8,7 @@ export function validateEmail(value: string): string | null {
   return null;
 }
 
-export function validateAuthForm(mode: AuthFormMode, email: string, password: string, current = '', agreed = true): AuthFormErrors {
+export function validateAuthForm(mode: AuthFormMode, email: string, password: string, current = '', agreed = true, confirmation = ''): AuthFormErrors {
   const errors: AuthFormErrors = {};
   if (mode === 'login' || mode === 'register') {
     const emailError = validateEmail(email);
@@ -19,6 +19,10 @@ export function validateAuthForm(mode: AuthFormMode, email: string, password: st
   else if (password.length > 128) errors.password = '密码不能超过 128 个字符';
   else if ((mode === 'register' || mode === 'change') && password.length < 12) errors.password = '新密码至少需要 12 个字符';
   if (mode === 'change' && current && password && current === password) errors.password = '新密码不能与当前密码相同';
-  if (mode === 'register' && !agreed) errors.agreement = '请先阅读并同意用户协议和隐私政策';
+  if (mode === 'register') {
+    if (!confirmation) errors.confirmation = '请再次输入密码';
+    else if (password !== confirmation) errors.confirmation = '两次输入的密码不一致';
+    if (!agreed) errors.agreement = '请先阅读并同意用户协议和隐私政策';
+  }
   return errors;
 }

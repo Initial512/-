@@ -73,7 +73,8 @@ function TabItem({ tab, selected, onPress }: { tab: TabDef; selected: boolean; o
 }
 const s = StyleSheet.create({
   dock: { minHeight: tabBarHeight, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: ROW },
+  // 隐藏标签在窄屏平移时可能越过整行，限制绘制范围而不影响栏上方的渐隐。
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: ROW, overflow: 'hidden' },
   // 浅色块：选中指示器底色，放在白色底栏上；不加阴影和描边。
   tile: { position: 'absolute', left: TILE_INSET, top: (ROW - TILE_HEIGHT) / 2, height: TILE_HEIGHT, borderRadius: radius.sm, backgroundColor: colors.selected },
   // 整列都是触控区（约 69×48dp），图标本身不必撑到 44。底栏贴着系统手势条，不再额外垫 8。

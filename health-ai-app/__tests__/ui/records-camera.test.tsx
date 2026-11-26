@@ -269,14 +269,19 @@ test('append save-error review preserves original meal date and offers local sav
 
 test('historical summary names that day and mixed group retains known subtotal', async () => {
   const date = '2026-10-25';
+  const onCamera = jest.fn();
   const known = { ...meal, id: 'known', nutrition: { kcal: 123, low: 100, high: 150, protein: 5, fat: 2, carbs: 20 }, incomplete: false };
   const result = await render(<Providers><RecordsScreen date={date} today={today} data={aggregateDashboard(date, [], null)} loading={false} error={false} recordDates={[]}
-    hasKey={false} keyPaused={false} toUri={p => p} onSelectDate={jest.fn()} onOpenMeal={jest.fn()} onLibrary={jest.fn()} onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
+    hasKey={false} keyPaused={false} toUri={p => p} onSelectDate={jest.fn()} onOpenMeal={jest.fn()} onLibrary={jest.fn()} onCamera={onCamera} onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
   expect(screen.getByText('当日小结')).toBeTruthy();
   expect(screen.getByText('这一天还没有餐食记录，记录后可回顾各餐摄入。')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '拍照记录' }));
+  expect(onCamera).toHaveBeenCalledWith(date);
   await result.rerender(<Providers><RecordsScreen date={date} today={today} data={aggregateDashboard(date, [meal, known], null)} loading={false} error={false} recordDates={[]}
-    hasKey={false} keyPaused={false} toUri={p => p} onSelectDate={jest.fn()} onOpenMeal={jest.fn()} onLibrary={jest.fn()} onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
+    hasKey={false} keyPaused={false} toUri={p => p} onSelectDate={jest.fn()} onOpenMeal={jest.fn()} onLibrary={jest.fn()} onCamera={onCamera} onBack={jest.fn()} onReload={jest.fn()} /></Providers>);
   expect(screen.getByText('已知 123 kcal · 1 条未计入')).toBeTruthy();
+  expect(screen.getByText('当日小结')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '拍照记录' })).toBeNull();
 });
 
 test('camera startup error retries without offering system settings', async () => {

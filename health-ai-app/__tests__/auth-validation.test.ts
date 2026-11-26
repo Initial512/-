@@ -14,11 +14,18 @@ test('login validates credentials; agreement status is checked after authenticat
   assert.deepEqual(validateAuthForm('login', 'person@example.com', 'short', '', true), {});
 });
 
-test('registration enforces password length and explicit agreement', () => {
+test('registration enforces password length, confirmation and explicit agreement', () => {
   assert.deepEqual(validateAuthForm('register', 'person@example.com', 'short', '', false), {
-    password: '新密码至少需要 12 个字符', agreement: '请先阅读并同意用户协议和隐私政策',
+    password: '新密码至少需要 12 个字符', confirmation: '请再次输入密码', agreement: '请先阅读并同意用户协议和隐私政策',
   });
-  assert.deepEqual(validateAuthForm('register', 'person@example.com', 'a-secure-password', '', true), {});
+  assert.deepEqual(validateAuthForm('register', 'person@example.com', 'a-secure-password', '', true, 'a-secure-password '), {
+    confirmation: '两次输入的密码不一致',
+  });
+  const longPassword = 'x'.repeat(129);
+  assert.deepEqual(validateAuthForm('register', 'person@example.com', longPassword, '', true, longPassword), {
+    password: '密码不能超过 128 个字符',
+  });
+  assert.deepEqual(validateAuthForm('register', 'person@example.com', 'a-secure-password', '', true, 'a-secure-password'), {});
 });
 
 test('password change requires a distinct new password', () => {

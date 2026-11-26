@@ -8,7 +8,7 @@ export const colors = {
   background: '#F6F9FC', surface: '#FFFFFF', surfaceRaised: '#EFF5FB',
   // muted 由 #697588 微调到 #5F6B7E：放在页面渐变顶部（#DDEEFF）也有 4.5:1。
   text: '#17243B', muted: '#5F6B7E', subtle: '#5F6B7E', border: '#EAF0F5',
-  blue: '#417FE8', lavender: '#9B77E7', gold: '#EEA24B', sage: '#32B982',
+  blue: '#417FE8', mistBlue: '#4A729B', lavender: '#9B77E7', gold: '#EEA24B', sage: '#32B982',
   carbs: '#32B982', fat: '#417FE8', protein: '#F5A524', calorie: '#FF7058', action: '#245FAF', error: '#B83D45',
   // 控件描边比卡片边线深一级；不可用 / 未来日期的灰；选中指示器底色；危险操作的淡底。
   control: '#DCE3EC', disabled: '#9AA6B6', selected: '#E7EEF7', dangerTint: '#FBEDEE',
@@ -16,6 +16,18 @@ export const colors = {
   cardEdge: 'rgba(23,36,59,0.05)',
   // 超出目标的提醒色：焦橙，白底上 5:1（原来的亮琥珀只有 2:1，大字也不够）；淡底给提示条。进度条空轨道。
   warn: '#B4530A', warnTint: '#FDF2E4', track: '#EEF2F7',
+} as const;
+export const mistBlueTheme = {
+  primary: colors.mistBlue,
+  pressed: '#3F6488',
+  disabled: '#A9BCD0',
+  text: '#24364B',
+  secondary: '#697C90',
+  placeholder: '#8795A5',
+  input: colors.surface,
+  border: '#D5E0EA',
+  focus: '#7298BF',
+  error: '#C25454',
 } as const;
 // Includes the 52 dp targets, vertical padding and border; safe-area inset is added by callers.
 export const tabBarHeight = 60;
@@ -25,6 +37,7 @@ export const motion = { quick: 140, entrance: 360, ring: 600 } as const;
 /** 四个主页面左上角的页名：底栏已经写着当前页，这里只做一行 22 的小标题，和右侧的控件同处一行（行高 44，离状态栏 8）。 */
 export const rootTitleStyle = { color: colors.text, fontSize: 22, lineHeight: 30, fontWeight: '700' as const, letterSpacing: -0.3 };
 export const shadow = '0px 1px 2px rgba(16,24,40,0.04), 0px 8px 24px rgba(16,24,40,0.06)';
+export const quietCardShadow = '0px 2px 8px rgba(16,24,40,0.05)';
 /** 真正浮起来的东西（确认框、多选底栏）。 */
 export const shadowFloat = '0px 2px 6px rgba(16,24,40,0.06), 0px 16px 40px rgba(16,24,40,0.14)';
 

@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SurfaceIconButton, Surface, MoonlightScene } from './Surface.tsx';
-import { colors as qingshi, radius as radii, rootTitleStyle, shadow, shadowFloat } from '../qingshi/index.tsx';
+import { colors as qingshi, mistBlueTheme, radius as radii, rootTitleStyle, shadow, shadowFloat } from '../qingshi/index.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { useMoonlight } from './theme.tsx';
 import { EdgeFade } from '../qingshi/premium/Motion.tsx';
@@ -113,14 +113,17 @@ export function EmptyState({ icon, title, body, action }: { icon: IconName; titl
  * 主、次、危险同为 52 高的完整胶囊，并排时高度和圆角对齐。不可用默认降低不透明度，读屏报「不可用」。
  */
 export function PillButton({ label, onPress, variant = 'secondary', disabled = false, busy = false, hint, icon, disabledOpacity = 0.45, style, numberOfLines }: {
-  label: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'danger' | 'destructive' | 'text'; disabled?: boolean; busy?: boolean; hint?: string; icon?: IconName; disabledOpacity?: number;
+  label: string; onPress: () => void; variant?: 'brand' | 'primary' | 'secondary' | 'danger' | 'destructive' | 'text'; disabled?: boolean; busy?: boolean; hint?: string; icon?: IconName; disabledOpacity?: number;
   style?: StyleProp<ViewStyle>; numberOfLines?: number;
 }) {
   const { colors } = useMoonlight();
   const off = disabled || busy;
+  const brand = variant === 'brand';
   const solid = variant === 'primary' || variant === 'destructive';
-  const color = solid ? '#FFFFFF' : variant === 'danger' ? colors.error : variant === 'text' ? qingshi.action : colors.ink;
-  const base: ViewStyle = variant === 'primary' ? { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.ink, backgroundColor: colors.ink }
+  const color = brand ? (off ? mistBlueTheme.text : qingshi.surface)
+    : solid ? '#FFFFFF' : variant === 'danger' ? colors.error : variant === 'text' ? qingshi.action : colors.ink;
+  const base: ViewStyle = brand ? { minHeight: 52, borderRadius: radii.pill }
+    : variant === 'primary' ? { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.ink, backgroundColor: colors.ink }
     : variant === 'destructive' ? { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.error, backgroundColor: colors.error }
       : variant === 'text' ? { minHeight: 48 }
         : variant === 'danger' ? { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: qingshi.dangerTint, backgroundColor: qingshi.dangerTint }
@@ -128,7 +131,9 @@ export function PillButton({ label, onPress, variant = 'secondary', disabled = f
   const pressedFill = variant === 'primary' ? '#283B58' : variant === 'destructive' ? '#9C333A' : variant === 'danger' ? '#F6DEE0' : colors.pressed;
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: off, busy }}
     disabled={off} onPress={onPress}
-    style={({ pressed }) => [s.pill, base, style, { opacity: off ? disabledOpacity : 1 }, pressed && { backgroundColor: pressedFill }]}>
+    style={({ pressed }) => [s.pill, base, style, brand
+      ? { backgroundColor: off ? mistBlueTheme.disabled : pressed ? mistBlueTheme.pressed : mistBlueTheme.primary }
+      : [{ opacity: off ? disabledOpacity : 1 }, pressed && { backgroundColor: pressedFill }]]}>
     {busy ? <ActivityIndicator color={color} /> : icon ? <Icon name={icon} color={color} size={20} /> : null}
     <Text numberOfLines={numberOfLines} ellipsizeMode="tail" style={{ color, fontSize: variant === 'text' ? 15 : 16, lineHeight: 22, fontWeight: variant === 'secondary' ? '500' : '600', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
   </Pressable>;

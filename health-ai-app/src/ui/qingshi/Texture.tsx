@@ -55,7 +55,7 @@ export function EnergyBar({ value, variant = 'progress' }: { value: number | nul
     {width > 0 && value !== null ? <View style={{ position: 'absolute', left: x - 10, top: (height - 20) / 2, width: 20, height: 20, borderRadius: 10, backgroundColor: scale ? '#263F62' : '#78A9FF', borderWidth: 3, borderColor: 'white', boxShadow: '0px 2px 6px rgba(65,127,232,0.24)' }} /> : null}
   </View>;
 }
-const BAR_HEIGHT = 32;
+const BAR_HEIGHT = 25;
 /** 各餐小柱：浅色整高轨道 + 实心填充。没吃的餐次留空轨道，不画虚线。数值和标签由调用方给。 */
 export function MealBar({ ratio, color }: { ratio: number; color: string }) {
   const { reduceMotion } = useMoonlight();
