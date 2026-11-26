@@ -47,10 +47,12 @@ def mounted(service, target):
     )
 
 
-def check_mock(service, name, mode):
+def check_service(service, name, mode):
     settings = service.get("environment", {})
+    deepseek_role = mode == "release-deepseek" and name in ("api", "worker")
     require(
-        settings.get("ENVIRONMENT") == ("production" if mode == "release" else "test"),
+        settings.get("ENVIRONMENT")
+        == ("production" if mode in ("release", "release-deepseek") else "test"),
         f"{name} environment changed",
     )
     expected_role = "maintenance" if name == "account-maintenance" else name
@@ -62,10 +64,31 @@ def check_mock(service, name, mode):
         f"{name} loads a test fixture",
     )
     require(settings.get("AUTH_MODE") == "account", f"{name} auth mode changed")
-    require(settings.get("PROVIDER") == "mock", f"{name} is not using Mock")
-    require(settings.get("ALLOW_REAL_AI") == "false", f"{name} can enable real AI")
+    if deepseek_role:
+        require(settings.get("PROVIDER") == "deepseek", f"{name} is not using DeepSeek")
+        require(
+            settings.get("ALLOW_REAL_AI") == "true", f"{name} real AI flag not enabled"
+        )
+        require(
+            settings.get("MOCK_AUTO_ALLOWANCE") == "false",
+            f"{name} must disable mock auto allowance in DeepSeek mode",
+        )
+        require(
+            settings.get("REAL_AI_POLICY_FILE") == "/run/deepseek-state/policy.json",
+            f"{name} real AI policy path changed",
+        )
+        expected_deepseek_key = "/run/deepseek-key/api.key" if name == "worker" else ""
+        require(
+            (settings.get("DEEPSEEK_KEY_FILE") or "") == expected_deepseek_key,
+            f"{name} DeepSeek key path is not least-privilege",
+        )
+    else:
+        require(settings.get("PROVIDER") == "mock", f"{name} is not using Mock")
+        require(settings.get("ALLOW_REAL_AI") == "false", f"{name} can enable real AI")
+        require(
+            not settings.get("DEEPSEEK_KEY_FILE"), f"{name} has a provider key path"
+        )
     require(settings.get("MOCK_MAIL_CAPTURE") == "false", f"{name} exposes test mail")
-    require(not settings.get("DEEPSEEK_KEY_FILE"), f"{name} has a provider key path")
     expected_health_path = "/run/secrets/health-content.key" if name == "api" else ""
     require(
         settings.get("HEALTH_CONTENT_KEY_FILE") == expected_health_path,
@@ -93,8 +116,14 @@ def check_mock(service, name, mode):
             "/run/ai-dispatch",
             "/run/secrets/ai-content.key",
             "/run/secrets/health-content.key",
-        },
-        "worker": {"/run/ai-dispatch", "/run/secrets/ai-content.key"},
+        }
+        | ({"/run/deepseek-state"} if deepseek_role else set()),
+        "worker": {"/run/ai-dispatch", "/run/secrets/ai-content.key"}
+        | (
+            {"/run/deepseek-state", "/run/deepseek-key"}
+            if deepseek_role
+            else set()
+        ),
         "account-maintenance": set(),
     }[name]
     volumes = service.get("volumes", [])
@@ -205,8 +234,14 @@ def check_pg_report(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("release", "rollback"))
+    parser.add_argument("mode", choices=("release", "release-deepseek", "rollback"))
     parser.add_argument("--key-file", help="optional local preflight key to inspect")
+    parser.add_argument(
+        "--deepseek-key-file", help="optional DeepSeek key file to inspect (fingerprint only)"
+    )
+    parser.add_argument(
+        "--policy-file", help="optional real AI policy file to inspect"
+    )
     parser.add_argument(
         "--caddy-json", required=True, help="validated Caddyfile adapted to JSON"
     )
@@ -220,7 +255,7 @@ def main():
         raise SystemExit("FAIL: Compose JSON is required on stdin") from None
 
     require("db" in model.get("services", {}), "existing PostgreSQL service is absent")
-    active_services = SERVICES if args.mode == "release" else SERVICES[:2]
+    active_services = SERVICES if args.mode in ("release", "release-deepseek") else SERVICES[:2]
     for name in active_services:
         service = model.get("services", {}).get(name, {})
         variable = (
@@ -241,7 +276,7 @@ def main():
         require(service.get("entrypoint") == entrypoint, f"{name} entrypoint mismatch")
         require(service.get("command") == command, f"{name} command mismatch")
         require(not service.get("post_start"), f"{name} has a post-start hook")
-        check_mock(service, name, args.mode)
+        check_service(service, name, args.mode)
 
     services = model["services"]
     require(
@@ -301,7 +336,7 @@ def main():
         "unexpected service network",
     )
     check_caddy(args.caddy_json)
-    if args.mode == "release":
+    if args.mode in ("release", "release-deepseek"):
         require(bool(args.pg_report), "isolated PostgreSQL report required")
         check_pg_report(args.pg_report)
     if args.mode == "rollback":
@@ -323,7 +358,38 @@ def main():
         require(len(key.read_bytes()) == 32, "health key must contain 32 bytes")
         # Only the identifier, not key material, may be retained as release evidence.
         print("HEALTH_KEY_ID=" + hashlib.sha256(key.read_bytes()).hexdigest()[:16])
-    print(f"PASS: {args.mode} Mock configuration, keys, direct startup and maintenance")
+    if args.deepseek_key_file:
+        dkey = Path(args.deepseek_key_file)
+        require(
+            dkey.is_file() and not dkey.is_symlink(),
+            "DeepSeek key must be a regular file",
+        )
+        require(
+            stat.S_IMODE(dkey.stat().st_mode) & 0o077 == 0,
+            "DeepSeek key must not be group/other accessible",
+        )
+        raw = dkey.read_bytes().strip()
+        require(20 <= len(raw) <= 200, "DeepSeek key length out of bounds")
+        print("DEEPSEEK_KEY_FP=" + hashlib.sha256(raw).hexdigest()[:8])
+    if args.policy_file:
+        pol = Path(args.policy_file)
+        require(
+            pol.is_file() and not pol.is_symlink(), "policy must be a regular file"
+        )
+        require(
+            stat.S_IMODE(pol.stat().st_mode) & 0o077 == 0,
+            "policy must not be group/other accessible",
+        )
+        parsed = json.loads(pol.read_text())
+        require(
+            parsed.get("schema") == "qingshi-real-ai-policy-v1"
+            and parsed.get("currency") == "CNY"
+            and parsed.get("model") == "deepseek-flash"
+            and parsed.get("accept_unproven_cost_bound") is True,
+            "real AI policy schema mismatch",
+        )
+    label = "DeepSeek" if args.mode == "release-deepseek" else "Mock"
+    print(f"PASS: {args.mode} {label} configuration, keys, direct startup and maintenance")
 
 
 if __name__ == "__main__":

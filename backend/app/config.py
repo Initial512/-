@@ -51,10 +51,14 @@ class Settings(BaseSettings):
                 and self.database_url.startswith("postgresql")
                 and self.content_key_file
                 and self.dispatch_marker_file
-                and self.deepseek_key_file
                 and self.real_ai_policy_file
                 and not self.mock_auto_allowance
                 and not self.mock_recognition_fixture_file
+                and (
+                    not self.deepseek_key_file
+                    if (self.environment == "production" and self.service_role == "api")
+                    else bool(self.deepseek_key_file)
+                )
             ):
                 raise ValueError(
                     "real vision requires explicit isolated deployment configuration"
@@ -64,7 +68,8 @@ class Settings(BaseSettings):
         if self.environment == "production":
             if (
                 self.auth_mode != "account"
-                or self.provider != "mock"
+                or self.provider not in {"mock", "deepseek"}
+                or (self.service_role == "maintenance" and self.provider != "mock")
                 or not self.database_url.startswith("postgresql")
                 or self.mock_mail_capture
                 or self.mock_recognition_fixture_file

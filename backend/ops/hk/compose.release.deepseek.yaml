@@ -1,0 +1,48 @@
+# Reviewed production DeepSeek override. Append after backend/compose.yaml,
+# backend/ops/hk/compose.yaml, and backend/ops/hk/compose.release.yaml ONLY
+# after owner approval, key rotation, reviewed policy.json, and budget grants.
+# Rollback to Mock = re-run without this file and run select-mock.
+# Least privilege:
+# - api reads policy.json only and never mounts or declares the DeepSeek key.
+# - worker reads policy.json and the DeepSeek key; never mounts health-content.key.
+# - account-maintenance stays in Mock mode with zero secret/state/key mounts.
+services:
+  api:
+    environment:
+      ENVIRONMENT: production
+      PROVIDER: deepseek
+      ALLOW_REAL_AI: "true"
+      MOCK_AUTO_ALLOWANCE: "false"
+      MOCK_RECOGNITION_FIXTURE_FILE: ""
+      DEEPSEEK_KEY_FILE: ""
+      REAL_AI_POLICY_FILE: /run/deepseek-state/policy.json
+    volumes:
+      - type: bind
+        source: ./private-state/deepseek-state
+        target: /run/deepseek-state
+        read_only: true
+        bind:
+          create_host_path: false
+  worker:
+    environment:
+      ENVIRONMENT: production
+      PROVIDER: deepseek
+      ALLOW_REAL_AI: "true"
+      MOCK_AUTO_ALLOWANCE: "false"
+      MOCK_RECOGNITION_FIXTURE_FILE: ""
+      DEEPSEEK_KEY_FILE: /run/deepseek-key/api.key
+      REAL_AI_POLICY_FILE: /run/deepseek-state/policy.json
+      HEALTH_CONTENT_KEY_FILE: ""
+    volumes:
+      - type: bind
+        source: ./private-state/deepseek-state
+        target: /run/deepseek-state
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./private-state/deepseek-key
+        target: /run/deepseek-key
+        read_only: true
+        bind:
+          create_host_path: false

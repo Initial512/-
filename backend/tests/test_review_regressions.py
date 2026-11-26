@@ -127,6 +127,117 @@ def test_hk_runs_account_maintenance_and_trusts_only_host_proxy():
     assert "/v1/sync/*" in caddy
 
 
+def test_hk_deepseek_release_compose_and_validator_enforce_least_privilege():
+    import importlib.util
+    from pathlib import Path
+    import pytest
+
+    root = Path(__file__).parents[1] / "ops/hk"
+    override = (root / "compose.release.deepseek.yaml").read_text()
+    assert "PROVIDER: deepseek" in override
+    assert 'ALLOW_REAL_AI: "true"' in override
+    assert 'DEEPSEEK_KEY_FILE: ""' in override
+    assert "DEEPSEEK_KEY_FILE: /run/deepseek-key/api.key" in override
+    assert "target: /run/deepseek-key" in override
+    assert "target: /run/deepseek-state" in override
+
+    spec = importlib.util.spec_from_file_location(
+        "check_release_config", root / "check_release_config.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    common = {
+        "read_only": True,
+        "cap_drop": ["ALL"],
+        "security_opt": ["no-new-privileges:true"],
+    }
+    api = {
+        **common,
+        "environment": {
+            "ENVIRONMENT": "production",
+            "SERVICE_ROLE": "api",
+            "AUTH_MODE": "account",
+            "PROVIDER": "deepseek",
+            "ALLOW_REAL_AI": "true",
+            "MOCK_AUTO_ALLOWANCE": "false",
+            "MOCK_MAIL_CAPTURE": "false",
+            "MOCK_RECOGNITION_FIXTURE_FILE": "",
+            "DEEPSEEK_KEY_FILE": "",
+            "REAL_AI_POLICY_FILE": "/run/deepseek-state/policy.json",
+            "CONTENT_KEY_FILE": "/run/secrets/ai-content.key",
+            "HEALTH_CONTENT_KEY_FILE": "/run/secrets/health-content.key",
+        },
+        "volumes": [
+            {"type": "bind", "target": t, "read_only": True}
+            for t in (
+                "/run/recipes",
+                "/run/ai-dispatch",
+                "/run/secrets/ai-content.key",
+                "/run/secrets/health-content.key",
+                "/run/deepseek-state",
+            )
+        ],
+    }
+    worker = {
+        **common,
+        "environment": {
+            "ENVIRONMENT": "production",
+            "SERVICE_ROLE": "worker",
+            "AUTH_MODE": "account",
+            "PROVIDER": "deepseek",
+            "ALLOW_REAL_AI": "true",
+            "MOCK_AUTO_ALLOWANCE": "false",
+            "MOCK_MAIL_CAPTURE": "false",
+            "MOCK_RECOGNITION_FIXTURE_FILE": "",
+            "DEEPSEEK_KEY_FILE": "/run/deepseek-key/api.key",
+            "REAL_AI_POLICY_FILE": "/run/deepseek-state/policy.json",
+            "CONTENT_KEY_FILE": "/run/secrets/ai-content.key",
+            "HEALTH_CONTENT_KEY_FILE": "",
+        },
+        "volumes": [
+            {"type": "bind", "target": t, "read_only": True}
+            for t in (
+                "/run/ai-dispatch",
+                "/run/secrets/ai-content.key",
+                "/run/deepseek-state",
+                "/run/deepseek-key",
+            )
+        ],
+    }
+    maint = {
+        **common,
+        "environment": {
+            "ENVIRONMENT": "production",
+            "SERVICE_ROLE": "maintenance",
+            "AUTH_MODE": "account",
+            "PROVIDER": "mock",
+            "ALLOW_REAL_AI": "false",
+            "MOCK_MAIL_CAPTURE": "false",
+            "CONTENT_KEY_FILE": "",
+            "HEALTH_CONTENT_KEY_FILE": "",
+        },
+        "volumes": [],
+    }
+    mod.check_service(api, "api", "release-deepseek")
+    mod.check_service(worker, "worker", "release-deepseek")
+    mod.check_service(maint, "account-maintenance", "release-deepseek")
+
+    bad_api = {
+        **api,
+        "volumes": api["volumes"]
+        + [{"type": "bind", "target": "/run/deepseek-key", "read_only": True}],
+    }
+    with pytest.raises(SystemExit):
+        mod.check_service(bad_api, "api", "release-deepseek")
+    bad_worker = {
+        **worker,
+        "environment": {**worker["environment"], "MOCK_AUTO_ALLOWANCE": "true"},
+    }
+    with pytest.raises(SystemExit):
+        mod.check_service(bad_worker, "worker", "release-deepseek")
+
+
 def test_production_readiness_requires_current_schema_and_health_key(authenv):  # noqa: F811
     from sqlalchemy import text
 

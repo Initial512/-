@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.auth import Fault
 from app.config import Settings
 from app.queue import Queue
+from app.deepseek_provider import ProviderDisabled
 from app.gateway_provider import FakeProvider, ProviderFailure, build_request
 from app.real_vision_provider import RealVisionProvider
 
@@ -75,6 +76,8 @@ class Worker:
             raw, failure = None, None
             try:
                 raw = self.provider.execute(kind, body)
+            except ProviderDisabled:
+                return self.queue.abort_unsent(request_id, fence, self.id)
             except ProviderFailure as error:
                 failure = error
             except Exception:

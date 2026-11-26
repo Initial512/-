@@ -498,6 +498,102 @@ def test_default_provider_and_explicit_real_connection_obey_live_network_approva
             RealVisionProvider(real.queue.cfg, **kwargs)
 
 
+def test_production_deepseek_settings_and_live_approval_fail_closed(tmp_path):
+    from pydantic import ValidationError
+    from app.config import Settings
+    from app.deepseek_transport import LIVE_NETWORK_APPROVED, ProviderDisabled
+
+    assert LIVE_NETWORK_APPROVED is False
+    marker = tmp_path / "epoch"
+    marker.write_text(str(uuid4()))
+    dkey = key_file(tmp_path)
+    ckey = tmp_path / "content.key"
+    ckey.write_bytes(b"k" * 32)
+    ckey.chmod(0o600)
+    hkey = tmp_path / "health.key"
+    hkey.write_bytes(b"h" * 32)
+    hkey.chmod(0o600)
+    base = dict(
+        environment="production",
+        auth_mode="account",
+        provider="deepseek",
+        allow_real_ai=True,
+        mock_auto_allowance=False,
+        database_url="postgresql+psycopg://qingshi:local@db/qingshi",
+        auth_pepper="synthetic-test-rate-pepper-at-least-32",
+        content_key_file=str(ckey),
+        dispatch_marker_file=str(marker),
+        real_ai_policy_file=str(tmp_path / "policy.json"),
+    )
+
+    # API in production DeepSeek mode: least privilege forbids declaring DEEPSEEK_KEY_FILE.
+    api_cfg = Settings(**base, service_role="api", health_content_key_file=str(hkey))
+    assert api_cfg.provider == "deepseek" and api_cfg.deepseek_key_file is None
+    with pytest.raises(ValidationError):
+        Settings(
+            **base,
+            service_role="api",
+            health_content_key_file=str(hkey),
+            deepseek_key_file=str(dkey),
+        )
+
+    # Maintenance must stay Mock even when production DeepSeek is enabled.
+    with pytest.raises(ValidationError):
+        Settings(**base, service_role="maintenance", deepseek_key_file=str(dkey))
+
+    # Worker requires DEEPSEEK_KEY_FILE and does not require health_content_key_file.
+    with pytest.raises(ValidationError):
+        Settings(**base, service_role="worker")
+    worker_cfg = Settings(**base, service_role="worker", deepseek_key_file=str(dkey))
+    assert worker_cfg.provider == "deepseek"
+
+    # Production worker constructs cleanly in paused state, but fails closed before any
+    # socket if policy.json is missing, expired, wrong epoch, or has loose permissions.
+    from app.deepseek_provider import BUNDLE, MODEL
+
+    valid_recipe_body = {
+        "model": MODEL,
+        "messages": [
+            {"role": "system", "content": BUNDLE["recipe_system"]},
+            {"role": "user", "content": "hi"},
+        ],
+        "max_tokens": 700,
+        "stream": False,
+        "thinking": {"type": "disabled"},
+        "response_format": {"type": "json_object"},
+    }
+    now = [1800000000]
+    provider = RealVisionProvider(worker_cfg, clock=lambda: now[0])
+    with pytest.raises(ProviderDisabled):
+        provider.preflight()
+    with pytest.raises(ProviderDisabled):
+        provider.execute("recipe", valid_recipe_body)
+
+    pol = write_policy(worker_cfg, tmp_path, now[0])
+    provider.preflight()  # valid policy passes preflight (no network call)
+    pol.chmod(0o644)
+    with pytest.raises(ProviderDisabled):
+        provider.preflight()
+    pol.chmod(0o600)
+    now[0] += 31 * 86400
+    with pytest.raises(ProviderDisabled):
+        provider.execute("recipe", valid_recipe_body)
+
+
+def test_worker_aborts_unsent_when_provider_disabled_mid_dispatch(real):
+    from app.deepseek_provider import ProviderDisabled
+
+    class DisabledOnExecute:
+        def execute(self, kind, body):
+            raise ProviderDisabled("live DeepSeek network policy is not active")
+
+    rid = recipe(real)
+    assert Worker(real.queue, DisabledOnExecute()).run_one() is True
+    assert status(real, rid).json()["state"] == "cancelled"
+    assert reservation(real, rid)[0] == "released"
+    assert control(real)[0] is True
+
+
 @pytest.mark.parametrize("counter", ["budget", "send"])
 def test_pg_user_grant_owner_lock_is_compatible_with_settlement(real, counter):
     from concurrent.futures import ThreadPoolExecutor

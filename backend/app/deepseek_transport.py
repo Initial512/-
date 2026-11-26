@@ -120,13 +120,17 @@ class LiveHTTPSTransport:
         clock=time.monotonic,
         *,
         balance_only=False,
+        live_approval=None,
     ):
+        self._live_approval = None
         if (
             connection_factory is None
             or connection_factory is http.client.HTTPSConnection
         ):
             if not LIVE_NETWORK_APPROVED and not balance_only:
-                raise ProviderDisabled("live DeepSeek network is not approved")
+                if live_approval is None:
+                    raise ProviderDisabled("live DeepSeek network is not approved")
+                self._live_approval = live_approval
             connection_factory = http.client.HTTPSConnection  # pragma: no cover
         self._key = load_api_key(key_file)
         self._balance_only = balance_only
@@ -219,6 +223,8 @@ class LiveHTTPSTransport:
     def post(self, url, body, headers, timeout):
         if self._balance_only:
             raise ProviderDisabled("balance-only transport cannot send inference")
+        if self._live_approval is not None:
+            self._live_approval()
         # Caller headers are ignored: only this transport attaches credentials.
         if url != ENDPOINT:
             raise ValueError("provider host is fixed")
