@@ -22,6 +22,7 @@ function Providers({ children }: React.PropsWithChildren) {
 }
 
 const version = `轻食记 ${APP_VERSION}`;
+const emptyPlanning: PlanningState = { profile: null, current: null, draft: null, history: [], onboardingSeen: true, review: null };
 
 test('F-03 健康目标算法与适用边界仅在隐私说明中显示', async () => {
   const title = '健康目标计算依据与免责声明';
@@ -34,20 +35,25 @@ test('F-03 健康目标算法与适用边界仅在隐私说明中显示', async 
   expect(screen.getByText(/日常饮食记录.*医学诊断、医疗处方或专业营养治疗建议.*特殊人群专属营养管理/)).toBeTruthy();
 });
 
-test('健康档案摘要展示已填写的运动频率', async () => {
+test('健康档案详情保留年龄、活动水平、运动频率和编辑入口', async () => {
+  const onEdit = jest.fn();
   const planning: PlanningState = {
     profile: { revision: 1, eligibility: 'eligible', updatedAt: 1, details: { exerciseFrequency: 'three_four' },
       input: { age: 30, heightCm: 175, weightKg: 70, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general' } },
     current: null, draft: null, history: [], onboardingSeen: true, review: null,
   };
-  await render(<Providers><ProfileSummary state={planning} now={0} onEdit={jest.fn()} /></Providers>);
+  await render(<Providers><ProfileSummary state={planning} now={0} onEdit={onEdit} /></Providers>);
+  expect(screen.getByText('30 岁')).toBeTruthy();
+  expect(screen.getByText('经常走动')).toBeTruthy();
   expect(screen.getByText('运动频率')).toBeTruthy();
   expect(screen.getByText('每周 3–4 次')).toBeTruthy();
   expect(screen.getByText('22.9')).toBeTruthy();
   expect(screen.queryByText(/正常/)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: /运动频率，.*编辑相关资料/ }));
+  expect(onEdit).toHaveBeenCalledWith(3);
 });
 
-test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 回我的，版本仅在我的', async () => {
+test('我的保留档案与唯一设置入口，设置页及系统返回均回到我的', async () => {
   const onOpen = jest.fn();
   function NavigationHarness() {
     const [state, dispatch] = useReducer(navReducer, initialNav({ name: 'me' }));
@@ -61,18 +67,18 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
   }
   await render(<Providers><NavigationHarness /></Providers>);
   expect(screen.getByRole('header', { name: '我的' })).toBeTruthy();
-  expect(screen.getByRole('header', { name: '健康档案与目标' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: '健康档案' })).toBeTruthy();
   expect(screen.getAllByRole('button', { name: '设置' })).toHaveLength(1);
-  expect(screen.queryByText('隐私、权限、数据与版本')).toBeNull();
-  expect(screen.getAllByText(version)).toHaveLength(1);
+  expect(screen.queryByText('账号与偏好')).toBeNull();
+  expect(screen.queryByText(version)).toBeNull();
   expect(screen.queryByText('AI 与 Key')).toBeNull();
   expect(screen.queryByRole('button', { name: '清除缓存' })).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: '查看健康档案与目标' }));
+  await fireEvent.press(screen.getByRole('button', { name: '查看健康档案' }));
   expect(onOpen).toHaveBeenCalledWith('health');
 
   await fireEvent.press(screen.getByRole('button', { name: '设置' }));
   expect(screen.getByRole('header', { name: '设置' })).toBeTruthy();
-  expect(screen.queryByRole('header', { name: '健康档案与目标' })).toBeNull();
+  expect(screen.queryByRole('header', { name: '健康档案' })).toBeNull();
   expect(screen.queryByText(version)).toBeNull();
   expect(screen.queryByText('内部诊断')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'AI 与 Key，已验证' }));
@@ -83,7 +89,7 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
   expect(screen.queryByRole('button', { name: '清除缓存' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '返回我的' }));
   expect(screen.getByRole('header', { name: '我的' })).toBeTruthy();
-  expect(screen.getAllByText(version)).toHaveLength(1);
+  expect(screen.queryByText(version)).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '设置' }));
   await fireEvent.press(screen.getByRole('button', { name: '模拟系统返回' }));
   expect(screen.getByRole('header', { name: '我的' })).toBeTruthy();
@@ -105,19 +111,55 @@ test('设置首页保留权限说明与内部诊断，协议和隐私政策放�
   expect(screen.queryByText(version)).toBeNull();
 });
 
-test('UX-2 我的档案卡只展示一位小数的 BMI，并保留档案入口', async () => {
+test('我的只显示身高、体重、BMI 和每日目标，档案及快捷编辑仍可进入', async () => {
   const onOpen = jest.fn();
+  const onEdit = jest.fn();
   const planning: PlanningState = {
-    profile: { revision: 1, eligibility: 'eligible', updatedAt: 1, details: { exerciseFrequency: null },
+    ...emptyPlanning,
+    profile: { revision: 1, eligibility: 'eligible', updatedAt: 1, details: { exerciseFrequency: 'three_four' },
       input: { age: 30, heightCm: 170, weightKg: 78, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general' } },
-    current: null, draft: null, history: [], onboardingSeen: true, review: null,
   };
-  await render(<Providers><MeScreen planning={planning} now={0} onOpen={onOpen} onSettings={jest.fn()} /></Providers>);
-  expect(screen.getByText('BMI（中国标准）')).toBeTruthy();
+  const page = (next: PlanningState) => <Providers><MeScreen planning={next} now={0} onOpen={onOpen} onEditProfile={onEdit} onSettings={jest.fn()} /></Providers>;
+  const view = await render(page(planning));
+  expect(screen.getByText('170 cm')).toBeTruthy();
+  expect(screen.getByText('78.0 kg')).toBeTruthy();
+  expect(screen.getByText('BMI')).toBeTruthy();
   expect(screen.getByText('27.0')).toBeTruthy();
-  expect(screen.queryByText(/超重/)).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: '查看健康档案与目标' }));
+  expect(screen.getByText('每日营养目标')).toBeTruthy();
+  expect(screen.getByText('未设置')).toBeTruthy();
+  for (const label of ['超重', '年龄', '活动水平', '运动频率']) expect(screen.queryByText(label)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '查看健康档案' }));
   expect(onOpen).toHaveBeenCalledWith('health');
+  await fireEvent.press(screen.getByRole('button', { name: /^体重，/ }));
+  expect(onEdit).toHaveBeenLastCalledWith(2);
+  await fireEvent.press(screen.getByRole('button', { name: /^每日营养目标，/ }));
+  expect(onEdit).toHaveBeenLastCalledWith(4);
+
+  const current: PlanningState['current'] = {
+    id: 'test-plan', confirmed_at: 1, effective_at: 1, created_at: 1,
+    kcal_target: 2300, protein_g: 115, fat_g: 77, carbs_g: 287, method_version: 'test-method',
+    profile_revision: 1, input_json: null, calculation_json: null, version: 1, previous_plan_id: null, confirmation_kind: 'new',
+  };
+  await view.rerender(page({ ...planning, current }));
+  expect(screen.getByText('2300 kcal / 天')).toBeTruthy();
+  await view.rerender(page({ ...planning, current, profile: { ...planning.profile!, eligibility: 'unsupported' } }));
+  expect(screen.queryByText('2300 kcal / 天')).toBeNull();
+  expect(screen.getByText('当前暂停')).toBeTruthy();
+});
+
+test('未建档可直接开始建档，读取失败时不显示空数据占位', async () => {
+  const onEdit = jest.fn();
+  const page = (planning: PlanningState | null) => <Providers><MeScreen planning={planning} now={0}
+    onOpen={jest.fn()} onEditProfile={onEdit} onSettings={jest.fn()} /></Providers>;
+  const view = await render(page(emptyPlanning));
+  expect(screen.getByText('还未建立健康档案')).toBeTruthy();
+  expect(screen.queryByText('BMI')).toBeNull();
+  expect(screen.queryByText('每日营养目标')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '开始建档' }));
+  expect(onEdit).toHaveBeenCalledWith(0);
+  await view.rerender(page(null));
+  expect(screen.getByText('健康档案暂不可用')).toBeTruthy();
+  expect(screen.queryByText('还未建立健康档案')).toBeNull();
 });
 
 test('设置进入通用和关于，两份协议文档关闭后回到关于', async () => {

@@ -4,16 +4,16 @@ import { CURRENT_AGREEMENTS } from '../../application/accounts/agreements.ts';
 import { OnboardingButton } from '../health/OnboardingUI.tsx';
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../application/healthPlanning.ts';
-import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
-import { Card, colors, FadeIn, rootTitleStyle } from '../../ui/qingshi/index.tsx';
+import { colors, rootTitleStyle } from '../../ui/qingshi/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { APP_VERSION } from '../../config/appMetadata.ts';
 import type { MeRow } from '../../config/featureFlags.ts';
 import { privacySendLine } from '../meals/consentCopy.ts';
 import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
+import { SettingsGroup, SettingsItem } from './SettingsList.tsx';
 
 type WelcomeProps =
   | { onStart: () => void; auth?: never }
@@ -136,31 +136,26 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
   const account = useAccountEntry();
   const inset = useSafeAreaInsets();
   const email = account?.user?.email;
+  const identity = email ?? (managed || account ? '轻食记账号' : '本机用户');
+  const sessionNote = account?.phase === 'offline' ? '暂时离线，正在查看本机记录'
+    : account?.phase === 'reauth' ? '登录已失效，请在设置中重新登录'
+    : (managed || account) && !account?.user ? '尚未登录' : null;
   return <View style={[s.meScreen, { paddingTop: inset.top }]}>
     <BackgroundWash />
     <View style={s.meHeader}><Text accessibilityRole="header" style={s.meTitle}>我的</Text></View>
     <ScrollView contentContainerStyle={[s.meContent, { paddingTop: 8, paddingBottom: inset.bottom + 32 }]}>
-      <FadeIn>
-        <View style={s.identityCard}>
-          <View style={s.avatar}><Icon name="person" color={colors.text} size={26} /></View>
-          <View style={s.identityText}>
-            <Text numberOfLines={1} style={s.identityName}>{email ?? '本机用户'}</Text>
-            <Text style={s.identityMeta}>{account ? account.phase === 'offline' ? '当前查看本机记录' : '账号已登录 · 本机记录可离线查看' : '无需账号 · 数据仅保存在本机'}</Text>
-          </View>
+      <View style={s.identity}>
+        <View style={s.avatar}><Icon name="person" color={colors.text} size={24} /></View>
+        <View style={s.identityText}>
+          <Text selectable style={s.identityName}>{identity}</Text>
+          {sessionNote ? <Text style={s.identityMeta}>{sessionNote}</Text> : null}
         </View>
-        <ProfileSummary variant="qingshi" state={planning} now={now} title="健康档案与目标" onView={() => onOpen('health')}
-          onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
-      </FadeIn>
-      <Text style={s.groupLabel}>账号与偏好</Text>
-      <Card style={s.settingCard}>
-        <Pressable accessibilityRole="button" accessibilityLabel="设置" onPress={onSettings}
-          style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.55 : 1 }]}>
-          <View style={s.settingIcon}><Icon name="settings" color={colors.text} size={20} /></View>
-          <View style={s.settingText}><Text style={s.settingLabel}>设置</Text></View>
-          <Icon name="chevron" color={colors.disabled} size={16} />
-        </Pressable>
-      </Card>
-      <Text style={s.version}>轻食记 {APP_VERSION}</Text>
+      </View>
+      <ProfileSummary variant="qingshi" state={planning} now={now} onView={() => onOpen('health')}
+        onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
+      <SettingsGroup>
+        <SettingsItem label="设置" icon="settings" onPress={onSettings} />
+      </SettingsGroup>
     </ScrollView>
   </View>;
 }
@@ -168,19 +163,14 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
 const info = StyleSheet.create({ section: { gap: 8, marginBottom: 8 }, heading: { fontWeight: '700' } });
 const s = StyleSheet.create({
   meScreen: { flex: 1, backgroundColor: colors.background },
-  meHeader: { paddingTop: 8, paddingBottom: 4, minHeight: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center' },
+  meHeader: { paddingTop: 8, paddingBottom: 4, minHeight: 52, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center',
+    width: '100%', maxWidth: 600, alignSelf: 'center' },
   meTitle: rootTitleStyle,
-  meContent: { paddingHorizontal: 20, gap: 14, width: '100%', maxWidth: 600, alignSelf: 'center' },
-  identityCard: { paddingHorizontal: 4, paddingVertical: 12, marginBottom: 2, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  identityText: { flex: 1, gap: 3 },
+  meContent: { paddingHorizontal: 20, gap: 16, width: '100%', maxWidth: 600, alignSelf: 'center' },
+  identity: { paddingHorizontal: 4, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
+    alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  identityText: { flex: 1, minWidth: 0, gap: 2 },
   identityName: { color: colors.text, fontSize: 17, lineHeight: 25, fontWeight: '700' },
   identityMeta: { color: colors.muted, fontSize: 13, lineHeight: 20 },
-  groupLabel: { color: colors.muted, fontSize: 13, lineHeight: 20, fontWeight: '600', letterSpacing: 0.3, marginTop: 8, marginLeft: 4 },
-  settingCard: { paddingVertical: 4, paddingHorizontal: 18 },
-  settingIcon: { width: 28, height: 36, justifyContent: 'center', alignItems: 'center' },
-  settingRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  settingText: { flex: 1, gap: 2 },
-  settingLabel: { color: colors.text, fontSize: 16, lineHeight: 24 },
-  version: { color: colors.subtle, fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 12 },
 });

@@ -9,7 +9,7 @@ test('view opens overview, field arrows open the same route at their original wi
   for (let step=0;step<5;step++) assert.equal(initialProfileMode(false,step),'edit');
   assert.equal(initialProfileMode(true),'edit');
   assert.match(read('src/features/me/StaticScreens.tsx'),/onView=\{\(\) => onOpen\('health'\)\}/);
-  assert.match(read('src/features/health/ProfileSummary.tsx'),/onPress=\{onView \?\? \(\(\) => onEdit\(0\)\)\}/);
+  assert.match(read('src/features/health/ProfileSummary.tsx'),/onPress=\{unbuilt \? \(\) => onEdit\(0\) : onView \?\? \(\(\) => onEdit\(0\)\)\}/);
 });
 test('confirm returns to existing overview; onboarding exits home; repeated view entry does not duplicate pages', () => {
   assert.equal(confirmedProfileDestination(false),'overview');

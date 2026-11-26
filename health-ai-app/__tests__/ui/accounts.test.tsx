@@ -76,16 +76,24 @@ test('account deletion cancellation never submits; confirmation requires passwor
   await fireEvent.press(screen.getByRole('button',{name:'继续注销'}));await fireEvent.press(screen.getByRole('button',{name:'注销账号'}));expect(a.remove).toHaveBeenCalledWith('Synthetic-Delete-Password');
 });
 
-test('managed profile keeps account security in settings only', async () => {
+test('managed profile keeps the email and shows account status only when action or context is needed', async () => {
   const settings = jest.fn();
-  await render(<Providers><AccountContext.Provider value={{ open: jest.fn(), user: {id:'a',email:'person@example.com',status:'active'} }}>
+  const user = { id: 'a', email: 'person@example.com', status: 'active' as const };
+  const page = (phase: 'ready' | 'offline' | 'reauth') => <Providers><AccountContext.Provider value={{ open: jest.fn(), user, phase }}>
     <MeScreen managed now={0} onOpen={jest.fn()} onSettings={settings} />
-  </AccountContext.Provider></Providers>);
-  expect(screen.getByText('person@example.com')).toBeTruthy();
+  </AccountContext.Provider></Providers>;
+  const view = await render(page('ready'));
+  expect(screen.getByText(user.email)).toBeTruthy();
+  expect(screen.queryByText(/账号已登录|本机记录可离线查看/)).toBeNull();
   expect(screen.queryByRole('button', {name:'账号与安全'})).toBeNull();
   expect(screen.queryByRole('button', {name:'退出登录'})).toBeNull();
   await fireEvent.press(screen.getByRole('button', {name:'设置'}));
   expect(settings).toHaveBeenCalledTimes(1);
+  await view.rerender(page('offline'));
+  expect(screen.getByText('暂时离线，正在查看本机记录')).toBeTruthy();
+  expect(screen.getByText(user.email)).toBeTruthy();
+  await view.rerender(page('reauth'));
+  expect(screen.getByText('登录已失效，请在设置中重新登录')).toBeTruthy();
 });
 
 test('account security shows read-only identity, password change and deletion for a ready account', async () => {
