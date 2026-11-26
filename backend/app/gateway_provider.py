@@ -119,6 +119,10 @@ class FakeProvider:
         }
 
 
+def reject_nonfinite(_value):
+    raise ValueError("nonfinite JSON number")
+
+
 def response_result(raw):
     """Transport/JSON check only; client remains authoritative for nutrition/recipes."""
     result = None
@@ -154,9 +158,14 @@ def response_result(raw):
         }
         text = content.strip()
         if text.startswith("```"):
-            text = text.split("\n", 1)[1].rsplit("```", 1)[0]
+            wrapped = re.fullmatch(
+                r"```(?:json)?[ \t]*\r?\n(.*)\r?\n```", text, flags=re.S | re.I
+            )
+            if not wrapped:
+                raise ValueError()
+            text = wrapped.group(1)
         if choice.get("finish_reason") == "length" or not isinstance(
-            json.loads(text), dict
+            json.loads(text, parse_constant=reject_nonfinite), dict
         ):
             raise ValueError()
         return result, "json_valid_client_validation_required"

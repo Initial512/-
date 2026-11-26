@@ -72,7 +72,7 @@ engine = create_engine(cfg.database_url, hide_parameters=True)
 queue = Queue(engine, cfg)
 try:
     if args.action == "seed-synthetic":
-        if cfg.environment != "test":
+        if cfg.environment != "test" or cfg.provider != "mock":
             raise RuntimeError("Synthetic allowances require isolated test environment")
         configure_synthetic(engine, args.user_id)
     elif args.action == "seed-cny-vision":

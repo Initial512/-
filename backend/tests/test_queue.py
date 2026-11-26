@@ -230,16 +230,17 @@ def test_cancel_before_send_refunds_only_reservation(env):
         )
 
 
-def test_cancel_after_dispatch_retains_unknown_and_rejects_late_result(env):
+def test_cancel_during_dispatch_settles_without_publishing_the_result(env):
     rid = submit(env)
     worker = "old"
     claim = env.queue.claim(worker)
     assert env.queue.dispatch(*claim, worker)
-    assert status(env, rid, "/cancel").json()["state"] == "delivery_uncertain"
-    assert reservation(env, rid)[0] == "unknown"
-    assert not env.queue.finish(
-        *claim, worker, raw=FakeProvider().execute("recipe", {})
-    )
+    assert status(env, rid, "/cancel").json()["state"] == "cancelled"
+    assert reservation(env, rid)[0] == "held"
+    assert env.queue.heartbeat(*claim, worker)
+    assert env.queue.finish(*claim, worker, raw=FakeProvider().execute("recipe", {}))
+    assert reservation(env, rid)[0] == "settled"
+    assert status(env, rid).json()["state"] == "cancelled"
     assert not env.queue.heartbeat(*claim, worker)
     with Session(env.engine) as db:
         assert db.get(AIResult, rid) is None
@@ -359,7 +360,7 @@ def test_account_deletion_cleans_sensitive_content_and_keeps_money(env, dispatch
     with Session(env.engine) as db:
         assert db.get(AIPayload, rid) is None and db.get(AIResult, rid) is None
         assert db.get(AIReservation, rid).state == (
-            "unknown" if dispatched else "released"
+            "held" if dispatched else "released"
         )
         assert db.get(AIRequest, rid) is not None
 
@@ -370,9 +371,7 @@ def test_account_deletion_terminal_history_skips_global_control(env, monkeypatch
     rid = submit(env)
     claim = env.queue.claim("test")
     env.queue.dispatch(*claim, "test")
-    assert env.queue.finish(
-        *claim, "test", raw=FakeProvider().execute("recipe", {})
-    )
+    assert env.queue.finish(*claim, "test", raw=FakeProvider().execute("recipe", {}))
 
     def unexpected_control(*args, **kwargs):
         raise AssertionError("terminal history must not lock global AI control")

@@ -21,6 +21,14 @@ https://47.76.54.27 {
 	}
 	@backend path /health/live /health/ready /v1/auth/* /v1/me /v1/me/agreements /v1/ai/* /v1/recipes /v1/recipes/* /v1/sync/*
 	handle @backend {
+		request_body {
+			max_size 7340032
+		}
+		header {
+			Strict-Transport-Security "max-age=31536000"
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "no-referrer"
+		}
 		reverse_proxy 127.0.0.1:8000 {
 			header_up X-Forwarded-For {http.request.remote.host}
 			header_up X-Forwarded-Proto {http.request.scheme}

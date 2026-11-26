@@ -25,7 +25,7 @@ import json
 import re
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
 from app.auth import Fault
@@ -89,15 +89,19 @@ def grant_sends(
     )
     digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
     with Session(engine) as db, db.begin():
+        if user_id is not None:
+            user = db.scalar(
+                select(User).where(User.id == user_id).with_for_update(key_share=True)
+            )
+            if not user or user.status != "active":
+                raise ValueError("active user required")
+        if db.bind.dialect.name == "postgresql":
+            db.execute(text("SELECT pg_advisory_xact_lock(229010602)"))
         existing = db.get(AISendGrant, operation_id)
         if existing:
             if existing.payload_hash != digest:
                 raise Fault(409, "grant_conflict")
             return operation_id
-        if user_id is not None:
-            user = db.scalar(select(User).where(User.id == user_id).with_for_update())
-            if not user or user.status != "active":
-                raise ValueError("active user required")
         db.add(
             AISendGrant(
                 id=operation_id,
@@ -133,25 +137,35 @@ def available(db, kind, user_id):
     Pending real requests of the same kind are subtracted conservatively, so a
     request is not accepted only to be cancelled at dispatch for lack of a send.
     """
-    remaining = db.scalar(
-        select(
-            func.coalesce(func.sum(AISendLimit.granted - AISendLimit.used), 0)
-        ).where(AISendLimit.id.in_(_applicable(user_id, kind)))
+    counters = dict(
+        db.execute(
+            select(AISendLimit.user_id, AISendLimit.granted - AISendLimit.used).where(
+                AISendLimit.kind == kind
+            )
+        ).all()
     )
-    pending = db.scalar(
-        select(func.count())
-        .select_from(AIRequest)
-        .where(
-            AIRequest.kind == kind,
-            AIRequest.user_id == user_id,
-            AIRequest.state.in_(("accepted", "queued")),
-            ~select(AISendConsumption.request_id)
-            .where(AISendConsumption.request_id == AIRequest.id)
-            .exists(),
-            _real_requests().where(AIReservation.request_id == AIRequest.id).exists(),
-        )
+    pending = dict(
+        db.execute(
+            select(AIRequest.user_id, func.count())
+            .where(
+                AIRequest.kind == kind,
+                AIRequest.user_id.is_not(None),
+                AIRequest.state.in_(("accepted", "queued")),
+                ~select(AISendConsumption.request_id)
+                .where(AISendConsumption.request_id == AIRequest.id)
+                .exists(),
+                _real_requests()
+                .where(AIReservation.request_id == AIRequest.id)
+                .exists(),
+            )
+            .group_by(AIRequest.user_id)
+        ).all()
     )
-    return int(remaining) - int(pending)
+    own = max(0, counters.get(user_id, 0) - pending.get(user_id, 0))
+    shared_pending = sum(
+        max(0, count - counters.get(owner, 0)) for owner, count in pending.items()
+    )
+    return own + max(0, counters.get(None, 0) - shared_pending)
 
 
 def _real_requests():

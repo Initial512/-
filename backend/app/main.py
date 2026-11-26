@@ -3,6 +3,7 @@ from collections import Counter
 import hashlib
 import json
 import logging
+import re
 import secrets
 from threading import Lock
 from uuid import UUID, uuid4
@@ -200,6 +201,10 @@ class RequestLimits:
         heavy_buckets = ()
         try:
             group = HEAVY_ROUTES.get(path) if scope["method"] == "POST" else None
+            if scope["method"] == "POST" and re.fullmatch(
+                r"/v1/ai/requests/[0-9a-fA-F-]{36}/cancel", path
+            ):
+                group = "cancel"
             if group:
                 header = Headers(scope=scope).get("authorization", "")
                 scheme, _, value = header.partition(" ")
@@ -287,7 +292,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     app.state.health_sync.install(app, accounts.principal)
 
     def authenticate(group, credentials):
-        if cfg.auth_mode == "account" or group != "vision":
+        if cfg.auth_mode == "account" or group not in {"vision", "cancel"}:
             principal = accounts.current(credentials)
             return "user:" + principal[0].id, principal
         if (

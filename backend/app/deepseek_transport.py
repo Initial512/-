@@ -131,7 +131,10 @@ class LiveHTTPSTransport:
         *,
         balance_only=False,
     ):
-        if connection_factory is None:
+        if (
+            connection_factory is None
+            or connection_factory is http.client.HTTPSConnection
+        ):
             if not LIVE_NETWORK_APPROVED and not balance_only:
                 raise ProviderDisabled("live DeepSeek network is not approved")
             connection_factory = http.client.HTTPSConnection  # pragma: no cover

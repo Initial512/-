@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.auth import Fault
@@ -56,7 +56,12 @@ def _default_allowance(db, day):
             AIBudgetGrant.scope == "user_daily_default",
             AIBudgetGrant.period <= day,
         )
-        .order_by(AIBudgetGrant.period.desc(), AIBudgetGrant.created_at.desc())
+        .order_by(
+            AIBudgetGrant.period.desc(),
+            AIBudgetGrant.created_at.desc(),
+            AIBudgetGrant.amount.desc(),
+            AIBudgetGrant.id.desc(),
+        )
         .limit(1)
     )
     return row.amount if row else None
@@ -158,15 +163,21 @@ def grant_budget(
     )
     digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
     with Session(engine) as db, db.begin():
+        if user_id is not None:
+            user = db.scalar(
+                select(User).where(User.id == user_id).with_for_update(key_share=True)
+            )
+            if not user or user.status != "active":
+                raise ValueError("active user required")
+        if db.bind.dialect.name == "postgresql":
+            db.execute(text("SELECT pg_advisory_xact_lock(229010601)"))
+        # Enqueue uses this same lock before lazily creating a daily account.
+        db.scalar(select(AIControl).where(AIControl.id == "global").with_for_update())
         existing = db.get(AIBudgetGrant, operation_id)
         if existing:
             if existing.payload_hash != digest:
                 raise Fault(409, "grant_conflict")
             return operation_id
-        if user_id is not None:
-            user = db.scalar(select(User).where(User.id == user_id).with_for_update())
-            if not user or user.status != "active":
-                raise ValueError("active user required")
         db.add(
             AIBudgetGrant(
                 id=operation_id,
@@ -214,14 +225,14 @@ def grant_budget(
                     BudgetAccount.currency == "CNY",
                     BudgetAccount.scope == "user",
                     BudgetAccount.id.like("cny:user:%:____-__-__"),
+                    func.substr(BudgetAccount.id, func.length(BudgetAccount.id) - 9)
+                    >= period,
                 )
                 .order_by(BudgetAccount.id)
                 .with_for_update()
             ).all()
             for budget in accounts:
                 day = budget.id.rsplit(":", 1)[1]
-                if day < period:
-                    continue
                 owner = budget.id[len("cny:user:") : -len(":" + day)]
                 target = _user_target(db, owner, day)
                 if target is not None and target > budget.limit_amount:

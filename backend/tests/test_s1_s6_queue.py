@@ -124,14 +124,17 @@ def test_pg_same_operation_20_replays_then_conflicting_payload(env):  # noqa: F8
     pg_only(env)
     body = payload()
 
-    def replay(_):
-        with TestClient(env.app) as c:
-            return post_recognition(c, env.tokens, body)[0]
+    sample = Recognition.model_validate(body)
+    start = threading.Barrier(4, timeout=5)
+
+    def replay(position):
+        if position < 4:
+            start.wait()
+        return env.queue.enqueue(sample, "recognition", env.user, body["operation_id"])
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         responses = list(pool.map(replay, range(20)))
-    assert {r.status_code for r in responses} == {202}
-    assert len({r.json()["request_id"] for r in responses}) == 1
+    assert len({r["request_id"] for r in responses}) == 1
     other = body | {"user_description": "different content"}
     r, _ = post_recognition(env.client, env.tokens, other)
     assert r.status_code == 409 and r.json()["error"]["code"] == "idempotency_conflict"
@@ -357,12 +360,12 @@ def test_pg_cancel_dispatch_race_outcomes_are_consistent(env):  # noqa: F811
         if work is None:
             assert (state["state"], res_state, attempts) == ("cancelled", "released", 0)
         else:
-            assert state["state"] == "delivery_uncertain"
-            assert state["error_code"] == "cancel_after_dispatch"
-            assert (res_state, attempts) == ("unknown", 1)
-            assert not env.queue.finish(
-                *claim, "w", raw=FakeProvider().execute("recognition", {})
-            )
+            assert state["state"] == "cancelled"
+            assert state["error_code"] == "user_cancel_pending"
+            assert (res_state, attempts) == ("held", 1)
+            assert not env.queue.check_dispatch(*claim, "w")
+            assert env.queue.abort_unsent(*claim, "w")
+            assert reservation(env, rid)[0] == "released"
 
 
 def test_expired_lease_after_dispatch_is_never_resent(env):  # noqa: F811
@@ -929,31 +932,35 @@ def test_pg_same_user_enqueues_still_serialized(env):  # noqa: F811
                 events.append("seal-end")
         return original_seal(value, aad)
 
+    def post_for(user_id):
+        document = payload()
+        body = Recognition.model_validate(document)
+        try:
+            q.enqueue(body, "recognition", user_id, document["operation_id"])
+            return 202
+        except Fault as error:
+            return error.status
+
     q.vault.seal = slow_seal
+    barrier = threading.Barrier(2, timeout=5)
+
+    def submit_together(_):
+        barrier.wait()
+        return post_for(env.user)
+
     try:
         with ThreadPoolExecutor(2) as pool:
-            codes = list(
-                pool.map(
-                    lambda _: post_recognition(TestClient(env.app), env.tokens)[
-                        0
-                    ].status_code,
-                    range(2),
-                )
-            )
+            codes = list(pool.map(submit_together, range(2)))
     finally:
         q.vault.seal = original_seal
     assert codes == [202, 202]
     assert events == ["seal-start", "seal-end", "seal-start", "seal-end"], events
-    q.cfg.ai_creates_per_minute = 3  # two already created in this minute
+    q.cfg.ai_creates_per_minute = 3
     for _ in range(3):
         tok = login(env.auth, register(env.auth))
+        user = env.client.get("/v1/me", headers=headers(tok)).json()["id"]
         with ThreadPoolExecutor(4) as pool:
-            codes = sorted(
-                pool.map(
-                    lambda _: post_recognition(TestClient(env.app), tok)[0].status_code,
-                    range(6),
-                )
-            )
+            codes = sorted(pool.map(lambda _: post_for(user), range(6)))
         assert codes == [202, 202, 202, 429, 429, 429], codes
 
 

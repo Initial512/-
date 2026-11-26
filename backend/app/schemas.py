@@ -14,23 +14,29 @@ class Strict(BaseModel):
 MAX_PHOTO_BASE64 = 6 * 1024 * 1024
 
 
-def decode_jpeg(data):
-    """Strict base64 -> bytes of one JPEG, longest side <= 1280, PIL-verified.
-
-    Shared by the API boundary (Photo) and the provider re-check, so both apply
-    the identical format/size/integrity rules while each decodes only once.
-    Raises ValueError on any defect.
-    """
+def validate_jpeg(raw, max_edge, max_pixels):
+    if not raw.startswith(b"\xff\xd8") or not raw.endswith(b"\xff\xd9"):
+        raise ValueError("invalid JPEG")
     try:
-        if not isinstance(data, str) or len(data) > MAX_PHOTO_BASE64:
-            raise ValueError()
-        raw = base64.b64decode(data, validate=True)
-        with Image.open(io.BytesIO(raw)) as image:
-            if image.format != "JPEG" or max(image.size) > 1280:
-                raise ValueError()
-            image.verify()
-    except Exception:
-        raise ValueError("invalid JPEG or hash") from None
+        with Image.open(io.BytesIO(raw), formats=("JPEG",)) as image:
+            width, height = image.size
+            if (
+                min(width, height) <= 0
+                or max(width, height) > max_edge
+                or width * height > max_pixels
+            ):
+                raise ValueError("invalid JPEG dimensions")
+            image.load()
+    except (OSError, Image.DecompressionBombError):
+        raise ValueError("invalid JPEG") from None
+
+
+def decode_jpeg(data):
+    """Decode and validate JPEG data at both the API and provider boundaries."""
+    if not isinstance(data, str) or len(data) > MAX_PHOTO_BASE64:
+        raise ValueError("invalid JPEG")
+    raw = base64.b64decode(data, validate=True)
+    validate_jpeg(raw, 1280, 1280**2)
     return raw
 
 

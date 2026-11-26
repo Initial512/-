@@ -45,6 +45,7 @@ services:
     restart: unless-stopped
     mem_limit: 512m
   worker:
+    stop_grace_period: 75s
     environment:
       <<: *mock_environment
       MOCK_RECOGNITION_FIXTURE_FILE: /run/fixtures/mock-meal.json

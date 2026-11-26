@@ -1,7 +1,5 @@
 """Reviewed HTTPS transport for request kinds authorized by the queue."""
 
-from http.client import HTTPSConnection
-
 from app.deepseek_provider import (
     ENDPOINT,
     MODEL,
@@ -13,7 +11,7 @@ from app.gateway_provider import ProviderFailure
 
 
 class RealVisionProvider:
-    def __init__(self, cfg, *, connection_factory=HTTPSConnection):
+    def __init__(self, cfg, *, connection_factory=None):
         self.transport = LiveHTTPSTransport(
             cfg.deepseek_key_file, connection_factory=connection_factory
         )

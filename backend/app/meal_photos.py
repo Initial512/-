@@ -2,7 +2,6 @@
 
 import base64
 import hashlib
-from io import BytesIO
 from shutil import disk_usage
 import re
 from typing import Annotated
@@ -11,7 +10,6 @@ from uuid import UUID
 from fastapi import Depends
 from pydantic import Field
 from sqlalchemy import Integer, case, cast, delete, func, select, text
-from PIL import Image
 from sqlalchemy.orm import Session
 
 from app.auth import Fault
@@ -24,6 +22,7 @@ from app.db import (
     MealPhotoChunk,
     User,
 )
+from app.schemas import validate_jpeg
 from app.sync_schemas import ID_PATTERN, Strict
 
 PHOTO_CONSENT_VERSION = "meal-photos-2026-11-26.1"
@@ -35,23 +34,6 @@ PHOTO_ALLOCATION_LOCK = 0x514850484F544F
 SEALED_OVERHEAD = 28
 MAX_PHOTO_EDGE = 4096
 MAX_PHOTO_PIXELS = 12_000_000
-
-
-def validate_photo(raw):
-    # Expo stores JPEGs; restart the decoder after verify() and read every pixel.
-    if not raw.startswith(b"\xff\xd8") or not raw.endswith(b"\xff\xd9"):
-        return False
-    try:
-        with Image.open(BytesIO(raw), formats=("JPEG",)) as image:
-            width, height = image.size
-            if max(width, height) > MAX_PHOTO_EDGE or width * height > MAX_PHOTO_PIXELS:
-                return False
-            image.verify()
-        with Image.open(BytesIO(raw), formats=("JPEG",)) as image:
-            image.load()
-    except (OSError, ValueError, Image.DecompressionBombError):
-        return False
-    return True
 
 
 def reserve_photo(db, cfg, user_id, byte_size):
@@ -306,7 +288,11 @@ def install_photo_routes(router, sync, principal):
             raw.extend(data)
         if len(raw) != row.byte_size or checksum.hexdigest() != row.sha256:
             return "digest"
-        return None if validate_photo(raw) else "format"
+        try:
+            validate_jpeg(raw, MAX_PHOTO_EDGE, MAX_PHOTO_PIXELS)
+        except ValueError:
+            return "format"
+        return None
 
     def confirmed(db, key, row):
         if row is None or row.verified_at is None or row.received != row.byte_size:

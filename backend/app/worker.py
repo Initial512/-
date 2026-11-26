@@ -43,7 +43,11 @@ class Worker:
         if hook:
             hook("dispatch_marked")
         kind, payload = work
-        body = build_request(kind, payload)
+        try:
+            body = build_request(kind, payload)
+        except (KeyError, TypeError, ValueError):
+            logger.warning("worker_invalid_payload")
+            return self.queue.abort_unsent(request_id, fence, self.id)
         stop = threading.Event()
 
         def heartbeat():
@@ -51,9 +55,12 @@ class Worker:
                 try:
                     if not self.queue.heartbeat(request_id, fence, self.id):
                         return
-                except (Fault, SQLAlchemyError):
-                    logger.warning("heartbeat_unavailable")
+                except Fault:
                     return
+                except SQLAlchemyError:
+                    logger.warning("heartbeat_unavailable")
+                    # The next heartbeat still owns the same fence if the lease is live.
+                    continue
 
         thread = threading.Thread(target=heartbeat, daemon=True)
         thread.start()
@@ -65,17 +72,25 @@ class Worker:
                 raise
             if not dispatched:
                 return self.queue.abort_unsent(request_id, fence, self.id)
+            raw, failure = None, None
             try:
                 raw = self.provider.execute(kind, body)
-            except ProviderFailure as failure:
-                return self.queue.finish(request_id, fence, self.id, failure=failure)
+            except ProviderFailure as error:
+                failure = error
             except Exception:
-                return self.queue.finish(
-                    request_id, fence, self.id, failure=ProviderFailure("unknown")
-                )
-            if hook:
+                failure = ProviderFailure("unknown")
+            if hook and failure is None:
                 hook("provider_returned")
-            return self.queue.finish(request_id, fence, self.id, raw=raw)
+            for attempt in range(3):
+                try:
+                    return self.queue.finish(
+                        request_id, fence, self.id, raw=raw, failure=failure
+                    )
+                except SQLAlchemyError:
+                    if attempt == 2:
+                        raise
+                    logger.warning("worker_settlement_retry")
+                    time.sleep(0.1 * (attempt + 1))
         finally:
             stop.set()
             thread.join(timeout=2)

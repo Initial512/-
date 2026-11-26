@@ -64,6 +64,7 @@ from app import budget_policy, send_limits
 
 
 PENDING_STATES = ("accepted", "queued", "dispatching")
+USER_CANCEL_PENDING = "user_cancel_pending"
 _CONTROL_LOCK = "qingshi_ai_control_lock"
 _UNSET = object()
 
@@ -123,6 +124,8 @@ class Queue:
             if request_id is not None and row is None:
                 return False
             if row is not None:
+                if row.error_code == USER_CANCEL_PENDING:
+                    return False
                 reservation = db.get(AIReservation, row.id)
                 if not reservation or reservation.price_version != self.price_version():
                     return False
@@ -146,7 +149,9 @@ class Queue:
             result = db.get(AIResult, row.id)
         return {
             "request_id": row.id,
-            "state": row.state,
+            "state": "cancelled"
+            if row.error_code == USER_CANCEL_PENDING
+            else row.state,
             "prompt_version": row.prompt_version,
             "delivery": row.delivery,
             "result": self.vault.open(result.result, row.id + ":result")
@@ -710,10 +715,13 @@ class Queue:
             if not row:
                 return False
             attempt = db.scalar(select(AIAttempt).where(AIAttempt.request_id == row.id))
-            real = (
-                db.get(AIReservation, row.id).price_version
-                == CNY_POLICY["price_version_candidate"]
-            )
+            cancelled = row.error_code == USER_CANCEL_PENDING
+            reservation = db.get(AIReservation, row.id)
+            real = not db.get(ProviderPrice, reservation.price_version).synthetic
+            row.lease_owner, row.lease_until = None, None
+            now = self.now()
+            row.expires_at = now + self.cfg.result_ttl_seconds
+            usage = None
             if failure:
                 row.error_code = (
                     "provider_" + failure.code
@@ -732,16 +740,16 @@ class Queue:
                 )
                 if failure.definitely_unbilled and not real:
                     row.state, row.delivery = "failed", "sent"
-                    self.account(db, row, "release", attempt=attempt)
+                    settlement = "release"
                 else:
                     row.state, row.delivery = "delivery_uncertain", "uncertain"
-                    self.account(db, row, "unknown", attempt=attempt)
+                    settlement = "unknown"
                 if failure.code in {"auth", "balance"}:
                     control.dispatch_enabled, control.reason = (
                         False,
                         "provider_disabled",
                     )
-                if failure.raw_response is not None:
+                if failure.raw_response is not None and not cancelled:
                     db.add(
                         AIResult(
                             request_id=row.id,
@@ -760,31 +768,29 @@ class Queue:
                     "sent",
                 )
                 row.error_code = "response_parse" if row.state == "failed" else None
-                db.add(
-                    AIResult(
-                        request_id=row.id,
-                        raw_response=self.vault.seal(raw, row.id + ":raw"),
-                        result=self.vault.seal(result, row.id + ":result"),
-                        validation_status=validation,
-                        expires_at=self.now() + self.cfg.result_ttl_seconds,
+                if not cancelled:
+                    db.add(
+                        AIResult(
+                            request_id=row.id,
+                            raw_response=self.vault.seal(raw, row.id + ":raw"),
+                            result=self.vault.seal(result, row.id + ":result"),
+                            validation_status=validation,
+                            expires_at=self.now() + self.cfg.result_ttl_seconds,
+                        )
                     )
-                )
-                self.account(
-                    db,
-                    row,
-                    # Real requests settle from verified usage at the documented peak
-                    # rate (>= off-peak); unverifiable usage stays unknown and held.
-                    "settle",
-                    raw.get("usage") if getattr(raw, "usage_verified", True) else None,
-                    attempt,
+                # Only verified provider usage can settle a real request.
+                settlement = "settle"
+                usage = (
+                    raw.get("usage") if getattr(raw, "usage_verified", True) else None
                 )
             attempt.state, attempt.error_code, attempt.finished_at = (
                 row.state,
                 row.error_code,
-                self.now(),
+                now,
             )
-            row.lease_owner, row.lease_until = None, None
-            row.expires_at = self.now() + self.cfg.result_ttl_seconds
+            if cancelled:
+                row.state, row.error_code = "cancelled", "user_cancelled"
+            self.account(db, row, settlement, usage, attempt)
             db.execute(delete(AIPayload).where(AIPayload.request_id == row.id))
             return True
 
@@ -811,10 +817,10 @@ class Queue:
                 self.now(),
                 "aborted_before_send",
             )
-        self.account(db, row, "release", attempt=attempt)
         row.fence += 1
         row.lease_owner, row.lease_until = None, None
         row.expires_at = self.now() + self.cfg.result_ttl_seconds
+        self.account(db, row, "release", attempt=attempt)
         db.execute(delete(AIPayload).where(AIPayload.request_id == row.id))
 
     def abort_unsent(self, request_id, fence, worker_id):
@@ -835,9 +841,16 @@ class Queue:
             self._abort_unsent_row(db, row, attempt)
             return True
 
-    def cancel_row(self, db, row, reason="cancel_after_dispatch"):
-        if row.state not in {"accepted", "queued", "dispatching"}:
+    def cancel_row(self, db, row, reason=None):
+        if row.state not in PENDING_STATES:
             return
+        if row.state == "dispatching" and reason is None:
+            row.error_code = USER_CANCEL_PENDING
+            db.execute(delete(AIPayload).where(AIPayload.request_id == row.id))
+            return
+        row.fence += 1
+        row.lease_owner, row.lease_until = None, None
+        row.expires_at = self.now() + self.cfg.result_ttl_seconds
         if row.state == "dispatching":
             row.state, row.delivery, row.error_code = (
                 "delivery_uncertain",
@@ -855,9 +868,6 @@ class Queue:
         else:
             row.state = "cancelled"
             self.account(db, row, "release")
-        row.fence += 1
-        row.lease_owner, row.lease_until = None, None
-        row.expires_at = self.now() + self.cfg.result_ttl_seconds
         db.execute(delete(AIPayload).where(AIPayload.request_id == row.id))
 
     def access(self, request_id, user_id, action=None):
@@ -872,20 +882,36 @@ class Queue:
                 ).one_or_none()
                 row, result = found if found is not None else (None, None)
             else:
-                query = select(AIRequest).where(
-                    AIRequest.id == request_id, AIRequest.user_id == user_id
-                ).with_for_update()
-                if action == "cancel" and db.get(AIControl, "global"):
-                    self.control(db)
-                row = db.scalar(query)
+                query = (
+                    select(AIRequest)
+                    .where(AIRequest.id == request_id, AIRequest.user_id == user_id)
+                    .with_for_update()
+                )
+                if action == "cancel":
+                    row = db.scalar(
+                        select(AIRequest).where(
+                            AIRequest.id == request_id, AIRequest.user_id == user_id
+                        )
+                    )
+                    if (
+                        row is not None
+                        and row.state in PENDING_STATES
+                        and row.error_code != USER_CANCEL_PENDING
+                    ):
+                        if row.expires_at and row.expires_at <= self.now():
+                            raise Fault(410, "result_expired")
+                        self.control(db, authorized=True)
+                        row = db.scalar(query.execution_options(populate_existing=True))
+                        if row is not None and (
+                            not row.expires_at or row.expires_at > self.now()
+                        ):
+                            self.cancel_row(db, row)
+                else:
+                    row = db.scalar(query)
             if not row:
                 raise Fault(404, "not_found")
             if row.expires_at and row.expires_at <= self.now():
                 raise Fault(410, "result_expired")
-            if action == "cancel":
-                if row.state in PENDING_STATES:
-                    self.control(db, authorized=True)
-                self.cancel_row(db, row)
             if action == "ack":
                 if row.state != "succeeded":
                     raise Fault(409, "invalid_state")

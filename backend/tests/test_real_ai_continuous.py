@@ -463,3 +463,77 @@ def test_warm_policy_revocation_blocks_final_provider_send(real, change):
     with pytest.raises(Fault, match="real_ai_disabled"):
         Worker(active.queue, provider).run_one(hook=revoke)
     assert not conn.sent
+
+
+def test_user_cancel_settles_known_real_metering_and_keeps_provider_enabled(real):
+    from app.db import AIResult
+    from app.gateway_provider import ProviderFailure
+
+    for label in ("paid", "uncertain"):
+        rid = recipe(real)
+        claim = real.queue.claim("isolated-worker")
+        assert real.queue.dispatch(*claim, "isolated-worker")
+        assert status(real, rid, "/cancel").json()["state"] == "cancelled"
+        assert reservation(real, rid)[0] == "held"
+        assert control(real)[0]
+        if label == "paid":
+            assert real.queue.finish(*claim, "isolated-worker", raw=completion())
+            assert reservation(real, rid)[0] == "settled"
+        else:
+            assert real.queue.finish(
+                *claim, "isolated-worker", failure=ProviderFailure("timeout")
+            )
+            assert reservation(real, rid)[0] == "unknown"
+        with Session(real.engine) as db:
+            assert db.get(AIResult, rid) is None
+    assert control(real)[0]
+
+
+def test_default_provider_and_explicit_real_connection_obey_live_network_approval(real):
+    from http.client import HTTPSConnection
+    from app.deepseek_transport import ProviderDisabled
+
+    for kwargs in ({}, {"connection_factory": HTTPSConnection}):
+        with pytest.raises(ProviderDisabled):
+            RealVisionProvider(real.queue.cfg, **kwargs)
+
+
+@pytest.mark.parametrize("counter", ["budget", "send"])
+def test_pg_user_grant_owner_lock_is_compatible_with_settlement(real, counter):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from sqlalchemy import event
+
+    if real.engine.dialect.name != "postgresql":
+        pytest.skip("requires actual PostgreSQL owner and accounting locks")
+    rid = recipe(real)
+    claim = real.queue.claim("isolated-worker")
+    assert real.queue.dispatch(*claim, "isolated-worker")
+    user_locked, grant_can_continue = Event(), Event()
+
+    def pause_after_user_lock(_conn, _cursor, statement, _parameters, _context, _many):
+        if "pg_advisory_xact_lock" in statement:
+            user_locked.set()
+            assert grant_can_continue.wait(8)
+
+    def perform_grant():
+        if counter == "budget":
+            return grant(real, "user", 1 * YUAN, user_id=real.user)
+        return sends(real, "recipe", 1, user_id=real.user)
+
+    event.listen(real.engine, "before_cursor_execute", pause_after_user_lock)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            granting = pool.submit(perform_grant)
+            try:
+                assert user_locked.wait(4)
+                settled = pool.submit(
+                    real.queue.finish, *claim, "isolated-worker", raw=completion()
+                )
+                assert settled.result(timeout=4)
+            finally:
+                grant_can_continue.set()
+            assert granting.result(timeout=5)
+    finally:
+        event.remove(real.engine, "before_cursor_execute", pause_after_user_lock)
+    assert reservation(real, rid)[0] == "settled"
