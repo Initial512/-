@@ -67,3 +67,25 @@ Redmi K60 专用用户的 vc57 已连隔离 0016 完成相册导入、授权、�
 - [0.4.2 / vc59 正式候选 APK](../../health-ai-app/artifacts/qingshiji-0.4.2-vc59-hosted-internal.apk) 采用原发行签名、`hosted-internal`、`com.aihealth.mvp`、`arm64-v8a`。产物 34,542,354 字节，SHA-256 `c71a44997449043e82e158c8184ee1666c17ff513447c4f1a2f28b4f2044dcf0`。签名证书 SHA-256 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`。核对实际 APK 内嵌生产地址 `https://47.76.54.27`、源码提交、Manifest、非明文传输、防备份规则和编译产物隔离。K60 保留 vc58 验收包。
 - [vc58 真机验收](QINGSHI_0.4.2_DEVICE_ACCEPTANCE.md) 补齐 K60 与 AOSP 的实际会话恢复、并发冲突、照片恢复和删除、已有目标文件替代、相机快门、EXIF/GPS 回收及账号注销和任务取消。结束专用 SSH 会话后，再以公信证书访问 Azure readiness，仍返回 200。
 - 正式分发前，香港需在获批窗口执行停写、备份、到 `0016` 的迁移和服务验收。回退以保留 `0016` 及升级后增量的前向恢复为准。香港 `CRIT-01` 最小热修复保持独立授权。当前生产仍为 0.4.0 / 0013。
+
+## 香港正式生产升级与验收（2026-11-26）
+
+在获批维护窗口于香港 ECS（`47.76.54.27`）同窗完成 0.4.2 正式升级与 `CRIT-01` 代理信任修复，保持 Mock 模式、`ALLOW_REAL_AI=false` 与派发关闭，未触发真实付费 AI，未修改历史 ¥2.20 `unknown`，未触碰真实用户数据。
+
+### 升级、备份与迁移实测
+
+| 项目 | 实际结果 |
+| --- | --- |
+| 镜像与配置 | 冻结归档 `qingshiji-0.4.2-1ada118-linux-amd64.oci.tar`（SHA-256 `a481c2d145f5…1ec9277e`）上传至 `/var/backups/qingshiji-hk-0.4.2-20261126/` 并 `docker load` 导入。`RepoDigests` 为 `qingshiji-backend@sha256:6c60224c57ec674baada0af6d1898d504b6ef3994be719deca624ac62fc7ba47`，revision `1ada118ea7c39bc11f517d8d690ece09ff983053`。无网络只读冒烟确认 UID `10001(app)`、`alembic heads` 为 `0016 (head)`。 |
+| 维护停写 | `/etc/qingshi-caddy/Caddyfile` 切换为 `503` + `Retry-After: 60`（旧配置快照 `ed76e6c5…65b19` 已留存），优雅停止 Worker、维护进程和 API。确认 `pg_stat_activity` 0 应用连接、`active_leases=0`、`ai_requests` 18 条全部 `succeeded`。 |
+| `0013` 最终备份与隔离恢复 | `qingshi-0013-final.dump` 237,214 字节，SHA-256 `20f85b8418d747afaedde7a474ebb3dd7e914b47fc92ba46a75d8df9db5ce29b`，`pg_restore --list` 194 行。在 `--network none` 临时 PostgreSQL 17.4 容器执行 `pg_restore --single-transaction --exit-on-error`，34 张表行数、`ai_reservations` 与 `budget_accounts` 逐项比对 0 差异。两份加密密钥原样保留并备份副本（`content.key` `kid=a8138e05c82ec7b1`，`health-content.key` `kid=bb06d7964522bc47`）。 |
+| 网桥切换与逐步迁移 | 停 DB 并重建 `qingshi-hk_default` 为 `172.30.47.0/24`（网关 `172.30.47.1`，无路由冲突），保留 `qingshi-hk_pgdata` 卷。在 `lock_timeout=5s` 约束下显式执行 `alembic upgrade 0014 → 0015 → 0016`。表数由 34 增至 36（新增 `meal_photo_backups`、`meal_photo_chunks`，含 `ON DELETE CASCADE` 外键），8 项 `0013/0014/0016` 索引全部 `indisvalid=indisready=indislive=true`。34 张既有表计数与账务 0 变化。迁移后备份 `qingshi-0016-post-migrate.dump` 242,605 字节，SHA-256 `b628bf8a793f05893fe86c558c3cb4ca1f181d181443fe90d07d1bdd8fbf4147`。 |
+| 服务启动与代理信任 | 依次启动 0.4.2 `api`（healthy、`--forwarded-allow-ips=172.30.47.1`）、`worker` 与 `account-maintenance`，三者均以 UID `10001`、只读根文件系统、`cap_drop: ALL`、`no-new-privileges`、最小密钥挂载运行，重启计数均为 0。部署最终 Caddyfile（`/etc/qingshi-caddy/Caddyfile` SHA-256 `7e21e7b331ae7db24df29bdc4beb74d9ffa449ebe726b7a64764576fae0aa5d3`），Let’s Encrypt IP 证书有效至 `2026-12-01 16:30:17 GMT`（`2026-12-02 00:30:17 CST`），公网 `/health/ready` 返回 `200` 且携带 `Strict-Transport-Security`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`。 |
+
+### 低负载生产验收（合成账号，0 压测、0 真实 AI）
+
+- **CRIT-01 来源隔离实测**：分别从开发机公网 IP 与香港主机（`47.76.54.27`）附带伪造 `X-Forwarded-For` / `X-Real-IP` / `Forwarded` 头发送少量登录探针，在 API 容器内以现网 `AUTH_PEPPER` 核对 `auth_rate_limits` HMAC 键：`172.30.47.1`、`172.18.0.1`、`unknown` 及全部 9 个伪造 IP 命中数为 `0`；香港源 IP `47.76.54.27` 独立落桶（count `1`），开发机附带新伪造头时原真实 IP 桶由 `6` 增至 `7`。
+- **旧客户端基础兼容**：合成账号 B（`2026-11-23.1` 旧协议）完成注册、`/v1/me`、读取 321 道 `/v1/recipes`、无照片健康同步（consent/bootstrap/push/pull）全部通过；尝试照片授权按预期返回 `403 photo_policy_required`。
+- **0.4.2 全闭环与注销清理**：合成账号 A（`2026-11-26.1`）完成多设备登录、refresh 轮换及旧令牌重放拦截（重放触发会话撤销返回 `401`）；未授权上传照片返回 `403`；照片授权后完成 270,817 字节合成 JPEG 两分块断点续传（含空块偏移探测）、`/v1/sync/photos/verify` 回执、第二设备跨端下载恢复（SHA-256 逐字节一致）；账号 B 跨账号读取返回 `404`；单张照片删除同步到第二设备且下载返回 `404`；最终两合成账号执行 `DELETE /v1/me` 返回 `202`，所有会话立即 `401`，数据库复核两账号健康记录、版本、照片备份、加密分块与有效会话全部归零（全库 `meal_photo_backups=0`、`meal_photo_chunks=0`）。首次脚本试跑因测试脚本遗漏照片描述符 `meal_id`/`byte_size` 字段在上传前返回 `404`，修正测试载荷后全量通过（试跑未触碰真实用户或写入照片分块）。
+- **配额、账务与保留环境**：生产磁盘可用 `31,491,817,472` 字节（约 29.33 GiB，远高于 `10 GiB` 水位），配额配置为全站 8 GiB / 100,000 对象、单账号 1 GiB / 10,000 对象；`real-ai-status` 确认 `dispatch_enabled=false`、`unknown_reservations=1`、历史 ¥2.20 `unknown` 与 `global.spent=12743200` 未变化，`ai_requests=18`、`ai_attempts=18`；Azure 独立测试环境（`https://48.216.241.101/health/ready`）仍返回 `200`，0.4.1 / vc55 冻结归档原样保留。
+- **正式包分发结论**：冻结 `0.4.2 / vc59` 正式 APK（SHA-256 `c71a44997449043e82e158c8184ee1666c17ff513447c4f1a2f28b4f2044dcf0`）无需重建或升号，确认可以分发；机主 App 的启用、安全重登与真实健康数据同步仍遵循原授权边界。回退严格遵循 [发布门禁手册](../../backend/ops/hk/RELEASE_0.4.2_PREFLIGHT.md) 的停写、保留 `0016` 及前向修复恢复路径。
