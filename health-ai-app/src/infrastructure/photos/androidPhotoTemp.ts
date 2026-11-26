@@ -29,3 +29,11 @@ export async function releaseAndroidPhoto(fileId?: string): Promise<void> {
 export async function recoverAndroidPhotoTemp(): Promise<void> {
   if (Platform.OS === 'android') await getAndroidPhotoTemp();
 }
+
+export async function clearAndroidPhotoCache(): Promise<void> {
+  if (Platform.OS !== 'android' || !photoTempModule?.recoverStaleSessions) return;
+  const releases = [...pendingRelease];
+  await Promise.all(releases.map(releaseAndroidPhoto));
+  const { failures } = await photoTempModule.recoverStaleSessions();
+  if (failures || releases.some(id => pendingRelease.has(id))) throw new Error('temporary_cache_cleanup_failed');
+}

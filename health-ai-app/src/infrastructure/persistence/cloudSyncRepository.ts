@@ -396,7 +396,7 @@ export async function applyRemoteRecord(tx: SqlExecutor, record: SyncRecord, now
   const version = await tx.getFirstAsync<{ revision: number }>('SELECT revision FROM sync_entity_versions WHERE entity_type=? AND entity_id=?', [record.entity_type, record.entity_id]);
   if ((version?.revision ?? 0) >= record.revision) return false;
   const pending = await tx.getFirstAsync('SELECT 1 FROM sync_outbox WHERE entity_type=? AND entity_id=?', [record.entity_type, record.entity_id]);
-  if (pending && !force) return true;
+  if (pending && !force) return false;
   if (record.deleted) await applyDeleted(tx, record.entity_type, record.entity_id, now);
   else {
     const payload = object(record.payload);
@@ -465,8 +465,9 @@ async function remoteDependency(tx: SqlExecutor, record: SyncRecord): Promise<st
 }
 
 /** 按依赖顺序应用一批远端记录；依赖最终未满足时由调用方回滚整个事务。 */
-export async function applyRemoteRecords(tx: SqlExecutor, records: readonly SyncRecord[], now: number): Promise<void> {
+export async function applyRemoteRecords(tx: SqlExecutor, records: readonly SyncRecord[], now: number): Promise<boolean> {
   const deferred: SyncRecord[] = [];
+  let applied = false;
   const flush = async () => {
     let progressed = true;
     while (progressed) {
@@ -474,7 +475,7 @@ export async function applyRemoteRecords(tx: SqlExecutor, records: readonly Sync
       for (let index = 0; index < deferred.length;) {
         const record = deferred[index]!;
         if (await remoteDependency(tx, record) !== null) { index++; continue; }
-        await applyRemoteRecord(tx, record, now);
+        if (await applyRemoteRecord(tx, record, now)) applied = true;
         deferred.splice(index, 1);
         progressed = true;
       }
@@ -482,11 +483,12 @@ export async function applyRemoteRecords(tx: SqlExecutor, records: readonly Sync
   };
   for (const record of records) {
     if (await remoteDependency(tx, record) !== null) { deferred.push(record); continue; }
-    await applyRemoteRecord(tx, record, now);
+    if (await applyRemoteRecord(tx, record, now)) applied = true;
     await flush();
   }
   await flush();
   if (deferred.length) throw new RemoteRecordDependencyError(deferred.map(record => record.entity_id));
+  return applied;
 }
 
 export async function withRemoteApplyGuard(tx: SqlExecutor, work: () => Promise<void>): Promise<void> {

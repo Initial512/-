@@ -473,7 +473,9 @@ class HealthSync:
         )
         current_revision = record.revision if record else 0
         if operation.base_revision == 0:
-            if record is not None:
+            # A device can delete a record after the server received its create
+            # but the device missed the acknowledgement and has no revision.
+            if record is not None and not operation.deleted:
                 self.archive(
                     db,
                     user_id,
@@ -489,7 +491,7 @@ class HealthSync:
                 user_id,
                 operation.entity_type,
                 operation.entity_id,
-                None,
+                record,
                 operation.deleted,
                 operation.payload,
                 operation.schema_version,

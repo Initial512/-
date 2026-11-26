@@ -83,6 +83,8 @@ export class CloudSyncController {
   private flight: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private queuedDelay: number | null = null;
+  private readonly remoteListeners = new Set<() => void>();
+  private remoteRecordsChanged = false;
   private readonly sentUpdatedAt = new Map<string, number>();
 
   constructor(options: {
@@ -97,6 +99,11 @@ export class CloudSyncController {
 
   start(): void { if (this.active) this.schedule(0); }
   notifyLocalChange(): void { if (this.active) this.schedule(this.debounceMs); }
+
+  subscribeToRemoteChanges(listener: () => void): () => void {
+    this.remoteListeners.add(listener);
+    return () => { this.remoteListeners.delete(listener); };
+  }
 
   private schedule(delay: number): void {
     if (!this.active) return;
@@ -114,6 +121,7 @@ export class CloudSyncController {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.queuedDelay = null;
+    this.remoteListeners.clear();
     await this.flight?.catch(() => undefined);
   }
 
@@ -165,6 +173,10 @@ export class CloudSyncController {
         const queued = this.queuedDelay;
         this.queuedDelay = null;
         if (queued !== null && this.active) this.schedule(queued);
+        if (this.remoteRecordsChanged) {
+          this.remoteRecordsChanged = false;
+          for (const listener of this.remoteListeners) listener();
+        }
       }
     });
     this.flight = work;
@@ -241,19 +253,21 @@ export class CloudSyncController {
       const complete = response.next_offset === null;
       const records = [...buffered, ...response.records];
       try {
+        let applied = false;
         await this.db.transaction(async tx => {
           const current = await getSyncState(tx);
           if (!current || current.owner_user_id !== this.ownerUserId || current.dataset_id !== this.datasetId || current.device_id !== state.device_id) throw new AccountError(401, 'superseded');
           if (current.disabled || current.reset_pending) throw new AccountError(409, 'sync_disabled');
           if (current.bootstrap_snapshot_id && current.bootstrap_snapshot_id !== response.snapshot_id) throw new AccountError(409, 'snapshot_changed');
           await withRemoteApplyGuard(tx, async () => {
-            await applyRemoteRecords(tx, records, this.now());
+            applied = await applyRemoteRecords(tx, records, this.now());
             await tx.runAsync(`UPDATE sync_state SET bootstrap_snapshot_id=?,bootstrap_offset=?,generation=?,
               bootstrap_complete=?,cursor=CASE WHEN ?=1 THEN ? ELSE cursor END,updated_at=? WHERE id=1`,
             [response.snapshot_id, response.next_offset ?? offset, response.generation, complete ? 1 : 0,
               complete ? 1 : 0, response.cursor, this.now()]);
           });
         });
+        if (applied) this.remoteRecordsChanged = true;
         buffered = [];
         prefetch = null;
       } catch (error) {
@@ -347,6 +361,7 @@ export class CloudSyncController {
   private async applyPushResults(operations: PushOperation[], results: PushResult[]): Promise<void> {
     if (results.length !== operations.length) throw invalid();
     const byId = new Map(operations.map(operation => [operation.operation_id, operation]));
+    let appliedConflict = false;
     await this.db.transaction(async tx => {
       const syncState = await getSyncState(tx);
       if (!syncState || syncState.disabled || syncState.reset_pending) throw new AccountError(409, 'sync_disabled');
@@ -395,7 +410,9 @@ export class CloudSyncController {
               await tx.runAsync(`INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES(?,?,?,?)
                 ON CONFLICT(entity_type,entity_id) DO UPDATE SET revision=MAX(revision,excluded.revision),updated_at=excluded.updated_at`,
               [sent.entity_type, sent.entity_id, result.revision, this.now()]);
-            } else await applyRemoteRecord(tx, result.record, this.now(), conflict && unchanged);
+            } else if (await applyRemoteRecord(tx, result.record, this.now(), conflict && unchanged) && conflict) {
+              appliedConflict = true;
+            }
           } else if (unchanged) {
             await tx.runAsync(`INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES(?,?,?,?)
               ON CONFLICT(entity_type,entity_id) DO UPDATE SET revision=MAX(revision,excluded.revision),updated_at=excluded.updated_at`,
@@ -404,6 +421,7 @@ export class CloudSyncController {
         }
       });
     });
+    if (appliedConflict) this.remoteRecordsChanged = true;
   }
 
   private async pull(): Promise<void> {
@@ -417,16 +435,18 @@ export class CloudSyncController {
       if (response.generation !== state.generation) throw new AccountError(409, 'generation_changed');
       const changes = [...buffered, ...response.changes];
       try {
+        let applied = false;
         await this.db.transaction(async tx => {
           const current = await getSyncState(tx);
           if (!current || current.owner_user_id !== this.ownerUserId || current.dataset_id !== this.datasetId
             || current.cursor !== state.cursor || current.generation !== state.generation) throw new AccountError(409, 'superseded');
           if (current.disabled || current.reset_pending) throw new AccountError(409, 'sync_disabled');
           await withRemoteApplyGuard(tx, async () => {
-            await applyRemoteRecords(tx, changes, this.now());
+            applied = await applyRemoteRecords(tx, changes, this.now());
             await tx.runAsync('UPDATE sync_state SET cursor=?,updated_at=? WHERE id=1', [response.next_cursor, this.now()]);
           });
         });
+        if (applied) this.remoteRecordsChanged = true;
         buffered = [];
         prefetchCursor = null;
       } catch (error) {

@@ -6,7 +6,7 @@ import { AccountError, createAccountHttp } from '../src/application/accounts/api
 import { CURRENT_AGREEMENTS } from '../src/application/accounts/agreements.ts';
 import { CloudSyncController } from '../src/application/cloudSync.ts';
 import { getSyncState, initializeSyncState, saveWeightEntry, serializeDirtyOutbox, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
-import { createMealWithPhotoAndJob, setMealType, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
+import { cancelMeal, createMealWithPhotoAndJob, setMealType, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeTempDir, openNodeDb, traceSql } from './helpers/nodeAdapters.ts';
 
 type Call = { path: string; body: Record<string, unknown> };
@@ -23,11 +23,11 @@ function planRecord(id: string, previousPlanId: string | null, version = 1): Syn
     previous_plan_id: previousPlanId, created_at: 100, confirmation_kind: 'new',
   } } };
 }
-async function fixture(responder: Responder, options: { now?: { value: number }; online?: { value: boolean }; ownerCurrent?: () => boolean; debounceMs?: number; sql?: string[] } = {}) {
+async function fixture(responder: Responder, options: { now?: { value: number }; online?: { value: boolean }; ownerCurrent?: () => boolean; debounceMs?: number; sql?: string[]; deviceId?: string } = {}) {
   const tmp = makeTempDir('sync-engine-');
   const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
   if (options.sql) opened.db = traceSql(opened.db, options.sql);
-  await initializeSyncState(opened.db, identity, 1);
+  await initializeSyncState(opened.db, { ...identity, deviceId: options.deviceId ?? identity.deviceId }, 1);
   await opened.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='consent_pending' WHERE id=1", [CURRENT_AGREEMENTS.privacy_version]);
   const calls: Call[] = [];
   let sequence = 0;
@@ -111,6 +111,69 @@ test('响应丢失后同一 operation 重试，重复 ack 幂等；base_revision
     assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
     assert.equal((await f.opened.db.getFirstAsync<{ revision: number }>('SELECT revision FROM sync_entity_versions'))?.revision, 1);
   } finally { await f.close(); }
+});
+
+for (const loseAck of [false, true]) test(`逐条离线删除传播到第二台设备${loseAck ? '（创建确认丢失）' : ''}，旧编辑不能恢复餐食`, async () => {
+  const mealId = 'meal-to-delete';
+  const now = { value: 1_000 };
+  const online = { value: true };
+  const updates: (SyncRecord & { cursor: number })[] = [];
+  const responder: Responder = call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/pull') return { generation: 1,
+      changes: updates.filter(record => record.cursor > Number(call.body.cursor)), next_cursor: updates.length, has_more: false };
+    assert.equal(call.path, '/v1/sync/push');
+    const operations = call.body.operations as (Pick<SyncRecord, 'entity_type' | 'entity_id' | 'deleted' | 'payload'> & { operation_id: string; base_revision: number })[];
+    assert.equal(operations.length, 1);
+    const operation = operations[0]!;
+    const prior = updates.at(-1);
+    if (operation.deleted) assert.equal(operation.base_revision, loseAck ? 0 : 1);
+    const conflict = !!prior?.deleted && !operation.deleted;
+    const record: SyncRecord = conflict ? prior! : { entity_type: 'meal', entity_id: mealId, revision: updates.length + 1,
+      deleted: operation.deleted, payload: operation.deleted ? {} : operation.payload };
+    if (!conflict) updates.push({ ...record, cursor: updates.length + 1 });
+    if (loseAck && updates.length === 1) throw new AccountError(0, 'response_lost');
+    return { generation: 1, results: [{ operation_id: operation.operation_id, status: conflict ? 'conflict' : 'accepted',
+      entity_type: record.entity_type, entity_id: record.entity_id, revision: record.revision, record }] };
+  };
+  const a = await fixture(responder, { now, online });
+  const b = await fixture(responder, { now, deviceId: 'device-b' });
+  const activeMeal = (db: typeof a.opened.db) => db.getFirstAsync('SELECT 1 FROM meals WHERE id=? AND deleted_at IS NULL', [mealId]);
+  let bRefreshes = 0;
+  const unsubscribe = b.controller.subscribeToRemoteChanges(() => { bRefreshes++; });
+  try {
+    await createMealWithPhotoAndJob(a.opened.db, { clientOpId: 'client-meal', mealId, photoId: 'photo-1', jobId: 'job-1', relativePath: 'photos/synthetic.jpg',
+      sha256: 'a'.repeat(64), byteSize: 1, width: 1, height: 1, captureSource: 'camera', capturedAtUtc: 1, tzOffsetMin: 0,
+      statisticsDate: '2026-01-01', promptVersion: 'test', now: 1 });
+    await a.controller.runNow();
+    await b.controller.runNow();
+    assert.ok(await activeMeal(b.opened.db));
+    assert.equal(bRefreshes, 1);
+
+    online.value = false;
+    await cancelMeal(a.opened.db, mealId, 2);
+    await a.controller.runNow();
+    assert.equal(await activeMeal(a.opened.db), null);
+    assert.ok(await activeMeal(b.opened.db));
+    assert.ok(await a.opened.db.getFirstAsync("SELECT 1 FROM sync_outbox WHERE entity_id=? AND state='pending' AND payload_json IS NULL", [mealId]));
+    assert.equal((await a.controller.getStatus()).phase, 'offline');
+
+    if (loseAck) await setMealType(b.opened.db, mealId, '午餐', 3);
+    online.value = true;
+    now.value += 100_000;
+    await a.controller.runNow();
+    await b.controller.runNow();
+    assert.equal(updates.length, 2);
+    assert.equal(updates.at(-1)?.deleted, true);
+    for (const { opened } of [a, b]) {
+      assert.equal(await activeMeal(opened.db), null);
+      assert.equal(await opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
+    }
+    assert.equal(bRefreshes, 2);
+    await b.controller.runNow();
+    assert.equal(bRefreshes, 2);
+  } finally { unsubscribe(); await Promise.all([a.close(), b.close()]); }
 });
 
 test('conflict 归档 loser、应用当前 record 并结束操作，不死循环', async () => {

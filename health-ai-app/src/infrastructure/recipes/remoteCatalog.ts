@@ -33,6 +33,7 @@ export function createRemoteRecipeCatalog(db: SqlDatabase, base: string, online:
   if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('食谱服务必须使用 HTTPS');
   const prefix = `recipe-cache:v1:${url.origin}:`;
   const details = new Map<string, CatalogDetail>();
+  let generation = 0;
   async function read<T>(key: string, validate: (v: unknown) => v is T): Promise<Cached<T> | null> {
     try {
       const cached = await db.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', [prefix + key]);
@@ -65,8 +66,14 @@ export function createRemoteRecipeCatalog(db: SqlDatabase, base: string, online:
     }
   }
   return {
+    async clearCache(): Promise<void> {
+      generation++;
+      details.clear();
+      await db.runAsync('DELETE FROM app_settings WHERE substr(key,1,?)=?', [prefix.length, prefix]);
+    },
     async list(query = '', category: RecipeCategory | null = null, force = false, signal?: AbortSignal): Promise<CatalogResult<CatalogList>> {
       if (signal?.aborted) throw signal.reason;
+      const started = generation;
       query = query.trim().slice(0, 120);
       const cache = await read('list', catalogList);
       if (signal?.aborted) throw signal.reason;
@@ -80,7 +87,7 @@ export function createRemoteRecipeCatalog(db: SqlDatabase, base: string, online:
           const search = params.toString();
           const value = await get(search ? '?' + search : '', signal);
           if (!catalogList(value)) throw new Error('invalid_recipe_catalog');
-          if (!query && !category) await save('list', value);
+          if (generation === started && !query && !category) await save('list', value);
           if (signal?.aborted) throw signal.reason;
           return { value, cached: false };
         } catch (error) {
@@ -94,6 +101,7 @@ export function createRemoteRecipeCatalog(db: SqlDatabase, base: string, online:
     },
     async detail(id: string, force = false, signal?: AbortSignal): Promise<CatalogResult<CatalogDetail>> {
       if (signal?.aborted) throw signal.reason;
+      const started = generation;
       if (!recipeId.test(id)) throw new Error('recipe_not_found');
       const validate = (v: unknown): v is CatalogDetail => recipeRow(v) && v.id === id
         && typeof (v as Partial<CatalogDetail>).tutorial === 'string';
@@ -105,19 +113,21 @@ export function createRemoteRecipeCatalog(db: SqlDatabase, base: string, online:
         try {
           const value = await get('/' + id, signal);
           if (!validate(value)) throw new Error('invalid_recipe_detail');
-          details.set(id, value);
-          await save(id, value);
+          if (generation === started) {
+            details.set(id, value);
+            await save(id, value);
+          }
           if (signal?.aborted) throw signal.reason;
           return { value, cached: false };
         } catch (error) {
           if (signal?.aborted) throw signal.reason;
           if (!cache) throw error;
-          details.set(id, cache.value);
+          if (generation === started) details.set(id, cache.value);
           return { value: cache.value, cached: true };
         }
       }
       if (!cache) throw new Error('recipes_unavailable');
-      details.set(id, cache.value);
+      if (generation === started) details.set(id, cache.value);
       return { value: cache.value, cached: !connected };
     },
     peek: (id: string) => details.get(id),

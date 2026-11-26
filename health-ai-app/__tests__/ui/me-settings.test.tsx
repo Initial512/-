@@ -1,4 +1,3 @@
-import { isMaintenanceActive } from '../../src/infrastructure/maintenanceLock.ts';
 import { expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { useReducer } from 'react';
@@ -54,7 +53,7 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
     const pop = () => dispatch({ type: 'pop' });
     return <>
       {currentRoute(state).name === 'settings'
-        ? <SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={meRows(false)} keyStatus="verified" onBack={pop} onOpen={onOpen} onClearData={jest.fn(async () => undefined)} />
+        ? <SettingsScreen rows={meRows(false)} keyStatus="verified" onBack={pop} onOpen={onOpen} onClearCache={jest.fn(async () => undefined)} />
         : <MeScreen now={0} onOpen={onOpen} onSettings={() => dispatch({ type: 'push', route: { name: 'settings' } })} />}
       <Pressable accessibilityRole="button" accessibilityLabel="模拟系统返回" onPress={() => { if (resolveBack(state, false) === 'pop') pop(); }} />
     </>;
@@ -66,7 +65,7 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
   expect(screen.queryByText('隐私、权限、数据与版本')).toBeNull();
   expect(screen.getAllByText(version)).toHaveLength(1);
   expect(screen.queryByText('AI 与 Key')).toBeNull();
-  expect(screen.queryByRole('button', { name: '清除本机数据' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '清除缓存' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '查看健康档案与目标' }));
   expect(onOpen).toHaveBeenCalledWith('health');
 
@@ -79,7 +78,7 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
   expect(onOpen).toHaveBeenCalledWith('aiKey');
   await fireEvent.press(screen.getByRole('button', { name: '隐私政策' }));
   expect(onOpen).toHaveBeenCalledWith('privacy');
-  expect(screen.getByRole('button', { name: '清除本机数据' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '清除缓存' })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '返回我的' }));
   expect(screen.getByRole('header', { name: '我的' })).toBeTruthy();
   expect(screen.getAllByText(version)).toHaveLength(1);
@@ -90,7 +89,7 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
 
 test('设置页保留协议、权限与内部诊断入口，不重复健康档案', async () => {
   const onOpen = jest.fn();
-  await render(<Providers><SettingsScreen isMaintenanceActive={isMaintenanceActive} rows={meRows(true)} keyStatus="paused" onBack={() => {}} onOpen={onOpen} /></Providers>);
+  await render(<Providers><SettingsScreen rows={meRows(true)} keyStatus="paused" onBack={() => {}} onOpen={onOpen} /></Providers>);
   for (const [label, row] of [
     ['AI 与 Key，已暂停', 'aiKey'], ['隐私政策', 'privacy'], ['内部诊断，内部测试版', 'internal'],
   ]) {

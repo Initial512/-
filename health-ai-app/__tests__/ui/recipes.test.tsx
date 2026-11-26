@@ -37,7 +37,7 @@ const answer = (reply: string): RecipeAskResult => ({ kind: 'ok', answer: { repl
 test('父层重绘复用食谱卡片，隐藏封面时只更新对应卡片', async () => {
   const rows = RECIPES.slice(0, 2).map(recipe => ({ ...recipe, cover_revision: 'a'.repeat(24) }));
   const cover = jest.fn((row: { id: string }) => 'https://example.invalid/' + row.id);
-  const catalog = { cover, list: async () => ({ value: { recipes: rows, catalog_version: '1' }, cached: false }),
+  const catalog = { cover, clearCache: async () => undefined, list: async () => ({ value: { recipes: rows, catalog_version: '1' }, cached: false }),
     detail: async () => ({ value: rows[0]!, cached: false }), peek: () => undefined };
   function Cards({ hidden }: { hidden?: string }) {
     const session = useRecipeSession(null, onKeyChanged);

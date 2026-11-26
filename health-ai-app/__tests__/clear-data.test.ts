@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { clearAllData, resumeDataClear, KEY_SETTING_KEYS } from '../src/application/clearData.ts';
+import { clearCache } from '../src/application/clearCache.ts';
+import { initializeSyncState, saveWeightEntry } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
+import { cachedPreparedImage, cachePreparedImage, preparedImageFence } from '../src/infrastructure/photos/preparedImageCache.ts';
+import { createRemoteRecipeCatalog } from '../src/infrastructure/recipes/remoteCatalog.ts';
 import { isMaintenanceActive, withLocalActivity } from '../src/infrastructure/maintenanceLock.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { setMealType } from '../src/infrastructure/persistence/mealRepository.ts';
-import { saveHealthProfile, skipHealthOnboarding } from '../src/infrastructure/persistence/healthRepository.ts';
+import { confirmNutritionPlan, prepareNutritionPlan, saveHealthProfile, skipHealthOnboarding } from '../src/infrastructure/persistence/healthRepository.ts';
 import { makeEnv, writeFakePhoto, TEST_KEY } from './helpers/nodeAdapters.ts';
 
 async function setup() {
@@ -21,6 +25,53 @@ async function setup() {
   return { env, meal, photo };
 }
 const tables = ['meals', 'meal_photos', 'food_items', 'ai_jobs', 'job_cost_consents', 'job_request_attempts', 'nutrition_plans', 'health_profiles'];
+test('清除缓存移除食谱与图片缓存，保留照片、账号状态、历史数据和待同步操作', async () => {
+  const { env, photo } = await setup();
+  const { deps } = env;
+  try {
+    await initializeSyncState(deps.db, { ownerUserId: 'synthetic-owner', datasetId: 'synthetic-dataset', deviceId: 'synthetic-device' }, deps.now());
+    await saveWeightEntry(deps.db, { id: 'weight-1', measuredAt: deps.now(), weightKg: 70, now: deps.now() });
+    await prepareNutritionPlan(deps.db, 'plan-1', 1, deps.now());
+    await confirmNutritionPlan(deps.db, 'plan-1', deps.now());
+    await env.secrets.setItemAsync('test.account.session', 'synthetic-session');
+    const recipe = { id: 'r01010101', name: '清蒸豆腐', category: 'vegetable_dish', difficulty: 1,
+      ingredients: ['豆腐'], alcoholic: false, cover_revision: 'a'.repeat(24), tutorial: '豆腐 200g' };
+    let online = true;
+    const catalog = createRemoteRecipeCatalog(deps.db, 'https://recipes.example.test', async () => online, async input =>
+      Response.json(String(input).endsWith(recipe.id) ? recipe : { catalog_version: 'test', recipes: [recipe] }));
+    await catalog.list();
+    await catalog.detail(recipe.id);
+    const image = { base64: 'c3ludGhldGlj', sha256: 'a'.repeat(64), width: 1, height: 1 };
+    const inflight = preparedImageFence();
+    cachePreparedImage(photo, image, inflight);
+    assert.ok(cachedPreparedImage(photo));
+    assert.ok(await deps.db.getFirstAsync('SELECT 1 FROM sync_outbox'));
+    const paths = (await deps.files.listAllPhotos()).sort();
+    const hashes = await Promise.all(paths.map(path => deps.files.sha256(path)));
+    const preserved = [...tables, 'weight_entries', 'sync_outbox', 'sync_state'];
+    const readData = () => Promise.all(preserved.map(table => deps.db.getAllAsync(`SELECT * FROM ${table}`)));
+    const before = await readData();
+    const secrets = new Map(env.secrets.dump());
+    let temporaryCleanups = 0;
+    const files = { ...deps.files, clearTemporaryCache: async () => { temporaryCleanups++; } };
+
+    await clearCache({ recipeCatalog: catalog, files });
+    assert.equal(temporaryCleanups, 1);
+    assert.equal(catalog.peek(recipe.id), undefined);
+    online = false;
+    await assert.rejects(catalog.list(), /recipes_unavailable/);
+    await assert.rejects(catalog.detail(recipe.id), /recipes_unavailable/);
+    cachePreparedImage(photo, image, inflight);
+    assert.equal(cachedPreparedImage(photo), undefined, '清理前启动的处理任务不能回填旧缓存');
+    assert.deepEqual(await readData(), before);
+    assert.deepEqual((await deps.files.listAllPhotos()).sort(), paths);
+    assert.deepEqual(await Promise.all(paths.map(path => deps.files.sha256(path))), hashes);
+    assert.deepEqual(env.secrets.dump(), secrets);
+    assert.equal(await deps.db.getFirstAsync('SELECT * FROM data_clear_progress'), null);
+    online = true;
+    assert.equal((await catalog.list()).value.recipes[0]?.id, recipe.id);
+  } finally { env.cleanup(); }
+});
 test('clear all data preserves migrations, three SecureStore entries and Key pause only; deletes tmp; reenters onboarding and is repeatable', async () => {
   const { env, photo } = await setup();
   try {

@@ -127,7 +127,7 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   const notice = message || externalMessage ? <Text accessibilityRole="alert" style={s.notice}>{message || externalMessage}</Text> : null;
   const confirmDialog = <ConfirmDialog destructive={confirm === 'delete'} visible={!!confirm} busy={busy}
     title={confirm === 'delete' ? '确认注销账号？' : '退出登录？'}
-    paragraphs={[confirm === 'delete' ? '服务器会撤销全部会话并清除 AI 内容缓存，账号资料进入 30 天待清理期。注销后此账号无法登录，本机记录会保留。如需清除本机记录，请先取消并前往设置。' : '本机记录会保留。切换账号后仅显示该账号的数据。']}
+    paragraphs={[confirm === 'delete' ? '注销后账号将停用，服务器会撤销全部会话并清除 AI 内容缓存。账号资料和云同步健康记录将在 30 天待清理期结束后清理。本机记录会保留。' : '本机记录会保留。切换账号后仅显示该账号的数据。']}
     confirmLabel={confirm === 'delete' ? '注销账号' : '确认退出'} cancelLabel="取消" onCancel={() => { if (!busy) setConfirm(null); }}
     onConfirm={() => { const choice = confirm; setConfirm(null); void run(async () => { if (choice === 'delete') await actions.remove(password); else await actions.logout(false); }); }} />;
   const content = <>
@@ -152,7 +152,7 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
       {field({ label: mode === 'delete' ? '输入当前密码确认' : mode === 'change' ? '新密码（至少12个字符）' : mode === 'register' ? '密码（至少12个字符）' : '密码', value: password,
         onChange: setPassword, error: errors.password, fieldKey: 'password', secure: true, show: showPassword, onToggleShow: () => setShowPassword(value => !value) })}
       {mode === 'register' || mode === 'login' ? agreementField : null}
-      {mode === 'delete' ? <Text style={t.body}>注销会立即停用此账号并保留本机记录。如需清除本机记录，请先前往设置。</Text> : null}
+      {mode === 'delete' ? <Text style={t.body}>注销会立即停用此账号。本机记录会保留。</Text> : null}
       <PillButton variant="primary" label={mode === 'delete' ? '继续注销' : mode === 'login' ? '登录' : mode === 'register' ? '注册并登录' : '确认'} busy={busy} onPress={() => { void submit(); }} />
       {(mode === 'login' || mode === 'register') ? <PillButton variant="text" label={mode === 'login' ? '没有账号？创建账号' : '已有账号？去登录'} disabled={busy} onPress={() => go(mode === 'login' ? 'register' : 'login')} /> : null}
     </>}

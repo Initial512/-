@@ -25,8 +25,7 @@ export function useAppLifecycle({ deps, navRef, refresh, refreshJobStatus, recov
   const [, pulseDay] = useState(0);
   const dayRef = useRef<{ statistics: string; calendar: string } | null>(null);
   const foregroundVersion = useRef(0);
-  // 每次挂载只跑一次「启动触发」。放在 ref 而不是模块级变量：数据清除后 AppContent
-  // 会以新的 key 重新挂载，那时应该像一次新的启动，而不是沿用上一个实例的标记。
+  // 每次挂载只跑一次「启动触发」，切换账号后重新启动。
   const coldStartScheduled = useRef(false);
   const queries = useMemo(() => deps ? createAppLifecycleQueries({ db: deps.db, now: deps.now }) : null, [deps]);
 
@@ -37,6 +36,12 @@ export function useAppLifecycle({ deps, navRef, refresh, refreshJobStatus, recov
     let lastAppState = AppState.currentState ?? 'unknown';
     let eligibilityVersion = 0;
     const triggers = createQueueTriggers((trigger) => runQueue(deps, trigger), lastAppState);
+    const unsubscribeSync = deps.sync?.subscribeToRemoteChanges(() => {
+      if (!active) return;
+      if (currentRoute(navRef.current).name === 'records') void refreshRecordsAll();
+      else void refresh(deps);
+      bumpDetailEpoch();
+    });
     setRecordNotificationsActive(lastAppState === 'active' || lastAppState === 'unknown');
     if (!coldStartScheduled.current) { coldStartScheduled.current = true; void triggers.start(); deps.sync?.start(); }
     const appSub = AppState.addEventListener('change', (state) => {
@@ -77,6 +82,7 @@ export function useAppLifecycle({ deps, navRef, refresh, refreshJobStatus, recov
       // 离线时直接跳过：hasRunnableJobs 不含网络条件，唤醒后 doRun 仍要付 3~5 次 Keystore
       // 解密 + 一次原生网络查询才能得出「离线」。恢复联网时 network 监听会自己触发一次。
       if (wasOnline === false) return;
+      deps.sync?.start();
       const startedWith = eligibilityVersion;
       void (deps.visionGateway ? Promise.resolve(true) : queries.hasRunnableJobs()).then((has) => {
         // 查询期间发生的恢复事件已经由监听器处理，旧查询不再另起一轮。
@@ -85,7 +91,7 @@ export function useAppLifecycle({ deps, navRef, refresh, refreshJobStatus, recov
         }
       }).catch(() => undefined);
     }, 30_000);
-    return () => { active = false; clearInterval(dueTimer); appSub.remove(); netSub.remove(); };
+    return () => { active = false; clearInterval(dueTimer); appSub.remove(); netSub.remove(); unsubscribeSync?.(); };
   }, [deps, queries, runQueue, refresh, refreshRecordsAll, navRef, bumpDetailEpoch, setRecordNotificationsActive]);
 
   // 只有首页需要心跳。识别期间由任务指纹驱动状态切片，记录页和详情页由队列通知刷新。

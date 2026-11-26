@@ -1,7 +1,6 @@
 import { isWebAccountPreview } from '../../config/accountFlags.ts';
 import { useAccountEntry } from '../../application/accounts/context.tsx';
-import { isMaintenanceActive } from '../../infrastructure/maintenanceLock.ts';
-import { clearAllData } from '../../application/clearData.ts';
+import { clearCache } from '../../application/clearCache.ts';
 import { createHealthPlanning } from '../../application/healthPlanning.ts';
 import { deleteMeals } from '../../application/keyAndMaintenance.ts';
 import { ME_ROUTES } from '../routes.ts';
@@ -48,11 +47,10 @@ interface AppRouterProps {
   minSelectableDate: (day: string) => string;
   selectHomeDate: (date: string) => void;
   openMeal: (id: string) => void;
-  onDataCleared: () => void;
 }
 
 export function AppRouter({ deps, today, recordsDate, nav, session, records: recordsData,
-  detail, queue, photo, recipes, online, minSelectableDate, selectHomeDate, openMeal, onDataCleared }: AppRouterProps) {
+  detail, queue, photo, recipes, online, minSelectableDate, selectHomeDate, openMeal }: AppRouterProps) {
   const account = useAccountEntry();
   const managed = isWebAccountPreview() || !!deps.recipeCatalog;
   const { route, dispatch, push, pop } = nav;
@@ -106,9 +104,8 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
     case 'permissions': screen = <PermissionsScreen onBack={pop} />; break;
     case 'about': screen = <AboutScreen onBack={pop} />; break;
     case 'settings': screen = <SettingsScreen managed={managed} accountEmail={account?.user?.email} onOpenAccount={() => account?.open('account')} sync={deps.sync}
-      isMaintenanceActive={isMaintenanceActive} rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe}
-      onClearData={async () => { await clearAllData(deps); onDataCleared(); }}
-      onDeleteCloudData={deps.sync ? async () => { await deps.sync!.deleteAllCloudAndDeviceData(); onDataCleared(); } : undefined} />; break;
+      rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe}
+      onClearCache={() => clearCache(deps)} />; break;
     case 'me': screen = <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'aiKey':
       if (managed) { screen = null; break; }

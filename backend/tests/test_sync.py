@@ -451,6 +451,51 @@ def test_meal_merges_only_compatible_item_changes_without_recalculation(sync):
     )
 
 
+@pytest.mark.parametrize("delete_base", [0, 1])
+def test_individual_delete_propagates_and_stale_device_cannot_restore(
+    sync, delete_base
+):
+    assert consent(sync).status_code == 200
+    assert consent(sync, device="device-b").status_code == 200
+    meal = {"name": "synthetic meal"}
+    assert (
+        push(
+            sync, operation(entity_type="meal", entity_id="meal-1", payload=meal)
+        ).status_code
+        == 200
+    )
+    initial = pull(sync, device="device-b").json()
+    assert initial["changes"][0]["payload"] == meal
+
+    tombstone = operation(
+        entity_type="meal",
+        entity_id="meal-1",
+        base=delete_base,
+        payload={},
+        deleted=True,
+    )
+    result = push(sync, tombstone).json()["results"][0]
+    assert result["status"] == "accepted"
+    assert result["record"]["deleted"] is True
+    assert push(sync, tombstone).json()["results"][0]["status"] == "duplicate"
+
+    stale = operation(
+        entity_type="meal", entity_id="meal-1", base=1, payload={"name": "stale edit"}
+    )
+    conflict = push(sync, stale, device="device-b").json()["results"][0]
+    assert conflict["status"] == "conflict"
+    assert conflict["record"]["deleted"] is True
+    changes = pull(sync, cursor=initial["next_cursor"], device="device-b").json()[
+        "changes"
+    ]
+    assert [(row["entity_id"], row["deleted"], row["payload"]) for row in changes] == [
+        ("meal-1", True, {})
+    ]
+    assert all(
+        row["deleted"] for row in bootstrap(sync, device="device-b").json()["records"]
+    )
+
+
 def test_delete_reset_and_old_generation_cannot_resurrect(sync):
     assert consent(sync).status_code == 200
     assert consent(sync, device="device-b").status_code == 200

@@ -43,7 +43,6 @@ import type { CloudSyncStatus } from './src/application/cloudSync.ts';
 const AccountBoundary = lazy(() => import('./src/app/accounts/AccountBoundary.tsx').then(module => ({ default: module.AccountBoundary })));
 
 export default function App() {
-  const [dataEpoch, setDataEpoch] = useState(0);
   const accountBack = useRef<(() => boolean) | null>(null);
   const appBack = useRef<(() => boolean) | null>(null);
   const registerAccountBack = useCallback((handler: (() => boolean) | null) => { accountBack.current = handler; }, []);
@@ -56,11 +55,11 @@ export default function App() {
   // 仅开发构建显式开启的原型页；非该构建由 metro.config.js 别名替换为空桩。
   if (isPhotoTempPrototypeEnabled()) return <SafeAreaProvider><PhotoTempPrototypeScreen /></SafeAreaProvider>;
   const managed = isWebAccountPreview() || isManagedGatewayBuild(nativeApplicationId);
-  const content = <AppContent key={dataEpoch} onDataCleared={() => setDataEpoch(value => value + 1)} registerBack={registerAppBack} />;
+  const content = <AppContent registerBack={registerAppBack} />;
   return <SafeAreaProvider><MoonlightProvider>{isAccountDevelopmentEnabled() || managed ? <Suspense fallback={<StartupFallback initError={null} onRetry={() => undefined} />}><AccountBoundary managed={managed} registerBack={registerAccountBack}>{content}</AccountBoundary></Suspense> : content}</MoonlightProvider></SafeAreaProvider>;
 }
 
-function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void; registerBack: (handler: (() => boolean) | null) => void }) {
+function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) | null) => void }) {
   const accountNavigation = useAccountEntry();
   const navigation = useNavigation();
   const { nav, route, navRef, registry, dispatch, push } = navigation;
@@ -146,7 +145,7 @@ function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void
   const screen = <AppRouter deps={deps} today={today} recordsDate={recordsDate}
     nav={navigation} session={session} records={recordsData} detail={detail} queue={queue} photo={photo} recipes={recipes}
     online={online} minSelectableDate={minSelectableDate} selectHomeDate={selectHomeDate}
-    openMeal={openMeal} onDataCleared={onDataCleared} />;
+    openMeal={openMeal} />;
   return <BackProvider registry={registry}>
     <StatusBar style="dark" />
     {/* 食谱详情打开时这一层占满整屏并画在底栏上面（底栏此时不占布局，见 RootTabs）。 */}
@@ -157,6 +156,6 @@ function AppContent({ onDataCleared, registerBack }: { onDataCleared: () => void
     <CameraOverlay photo={photo} keyState={keyState} managed={isWebAccountPreview() || !!deps.visionGateway} />
     <ConfirmDialog visible={syncPhase === 'consent_required' && !syncConsentDismissed} title="允许健康记录云同步？" busy={syncConsentBusy}
       cancelLabel="暂不同步" confirmLabel="同意并同步" onCancel={() => { if (!syncConsentBusy) setSyncConsentDismissed(true); }} onConfirm={() => { void acceptSyncConsent(); }}
-      paragraphs={['授权后，健康档案、餐食与营养历史、营养目标/计划和体重历史会在你的账号设备间同步。照片文件绝不上传，仅同步恢复记录所需的照片元数据。', '同步失败不会删除或阻塞本机记录；你可在设置中分别选择清除本机数据、删除全部云端及设备数据。']} />
+      paragraphs={['授权后，健康档案、餐食与营养历史、营养目标/计划和体重历史会在你的账号设备间同步。云同步只传输恢复记录所需的照片元数据。', '删除餐食记录后，删除会同步到同一账号的其他设备。离线删除会在恢复联网后同步。']} />
   </BackProvider>;
 }
