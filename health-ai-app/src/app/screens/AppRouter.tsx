@@ -15,7 +15,9 @@ import { RecipeStack } from '../../features/recipes/RecipeStack.tsx';
 import type { RecipeSession } from '../../features/recipes/useRecipeSession.ts';
 import { AiKeyScreen } from '../../features/me/AiKeyScreen.tsx';
 import { SettingsScreen } from '../../features/me/SettingsScreen.tsx';
-import { AboutScreen, MeScreen, PermissionsScreen, PrivacyScreen, TermsScreen, WelcomeScreen } from '../../features/me/StaticScreens.tsx';
+import { AboutScreen, GeneralSettingsScreen } from '../../features/me/SettingsDetails.tsx';
+import { SyncSettingsScreen } from '../../features/me/SyncSettingsScreen.tsx';
+import { MeScreen, PermissionsScreen, PrivacyScreen, TermsScreen, WelcomeScreen } from '../../features/me/StaticScreens.tsx';
 import { RecordsScreen } from '../../features/records/RecordsScreen.tsx';
 import type { ReactNode } from 'react';
 import { memo, useCallback, useMemo } from 'react';
@@ -102,10 +104,15 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
     case 'privacy': screen = <PrivacyScreen managed={managed} onBack={pop} />; break;
     case 'terms': screen = <TermsScreen onBack={pop} />; break;
     case 'permissions': screen = <PermissionsScreen onBack={pop} />; break;
-    case 'about': screen = <AboutScreen onBack={pop} />; break;
-    case 'settings': screen = <SettingsScreen managed={managed} accountEmail={account?.user?.email} onOpenAccount={() => account?.open('account')} sync={deps.sync}
+    case 'about': screen = <AboutScreen onBack={pop} onTerms={() => openMe('terms')} onPrivacy={() => openMe('privacy')} />; break;
+    case 'generalSettings': screen = <GeneralSettingsScreen onBack={pop} onClearCache={() => clearCache(deps)} />; break;
+    case 'syncSettings': screen = <SyncSettingsScreen sync={deps.sync} accountPhase={account?.phase}
+      onBack={pop} onLogin={account ? () => account.open('login') : undefined} />; break;
+    case 'settings': screen = <SettingsScreen managed={managed} accountEmail={account?.user?.email} accountPhase={account?.phase}
+      onOpenAccount={account ? () => account.open('account') : undefined} sync={deps.sync}
+      onOpenSync={managed ? () => push({ name: 'syncSettings' }) : undefined}
       rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe}
-      onClearCache={() => clearCache(deps)} />; break;
+      onOpenGeneral={() => push({ name: 'generalSettings' })} onSignOut={account?.user ? account.signOut : undefined} />; break;
     case 'me': screen = <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
     case 'aiKey':
       if (managed) { screen = null; break; }

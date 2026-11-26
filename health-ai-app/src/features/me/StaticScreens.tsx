@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
 import { Card, colors, FadeIn, rootTitleStyle } from '../../ui/qingshi/index.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { ANDROID_VERSION_CODE, APP_VERSION } from '../../config/appMetadata.ts';
+import { APP_VERSION } from '../../config/appMetadata.ts';
 import type { MeRow } from '../../config/featureFlags.ts';
 import { privacySendLine } from '../meals/consentCopy.ts';
 import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
@@ -110,19 +110,11 @@ export function PermissionsScreen({ onBack }: { onBack: () => void }) {
   ]} />;
 }
 
-export function AboutScreen({ onBack }: { onBack: () => void }) {
-  return <InformationScreen title="关于轻食记" onBack={onBack} sections={[
-    { title: '版本信息', lines: [`轻食记 ${APP_VERSION}`, `Android 版本号 ${ANDROID_VERSION_CODE}`] },
-    { title: '数据存储', lines: ['健康档案、目标、餐食与照片保存在本机，并按账号隔离。支持云同步的账号构建会在一次性授权后同步健康记录；照片文件不上传，仅同步必要元数据。'] },
-    { title: '服务边界', lines: ['账号认证由香港轻食记服务提供；AI 数据按实际模式由香港服务转发或直接发送至 DeepSeek。'] },
-  ]} />;
-}
-
 export function PrivacyScreen({ onBack, managed = false }: { onBack?: () => void; managed?: boolean }) {
   const account = useAccountEntry();
   return <InformationScreen title="隐私政策" onBack={onBack} footer={`版本 ${CURRENT_AGREEMENTS.privacy_version} · 2026 年 11 月 23 日`} providerPolicy sections={[
     { title: '本机数据', lines: ['健康档案、目标、餐食记录和照片保存在设备本地，有账号时按账号隔离。卸载或清除应用数据会丢失未同步记录。此前确认过身份的账号在网络或账号服务暂时不可用时可以查看该账号的本机记录。', account ? '账号登录使用邮箱和密码。服务端保存密码哈希，以及账号同意的协议版本和时间。本机通过系统安全存储保存账号会话信息。' : '独立模式无需轻食记账号。'] },
-    { title: '清除缓存', lines: ['设置中的「清除缓存」会移除可重新下载的食谱缓存、可重新生成的图片处理缓存和已失效的临时文件。餐食记录、原始照片、健康档案、营养目标、体重历史、登录状态和待同步操作会保留。'] },
+    { title: '清除缓存', lines: ['「设置 → 通用 → 清除缓存」会移除可重新下载的食谱缓存、可重新生成的图片处理缓存和已失效的临时文件。餐食记录、原始照片、健康档案、营养目标、体重历史、登录状态和待同步操作会保留。'] },
     ...(managed ? [{ title: '云同步与照片边界', lines: ['首次上传前会单独显示一次性授权。授权后，健康档案、餐食聚合与营养历史、人工纠正、营养目标/计划和体重历史通过 HTTPS 在你的账号设备间同步；旧共享库、游客和恢复数据不会自动上传。', '云同步仅传输照片标识、尺寸、摘要等恢复来源所需元数据。其他设备恢复时显示照片缺失，不会伪造识别任务或产生 AI 费用。', '删除已同步的餐食记录后，服务器和同账号的其他设备会同步这次删除。离线删除会在恢复联网后同步。'] }] : []),
     { title: '香港服务与第三方 AI', lines: managed
       ? ['登录信息和协议确认提交至香港轻食记服务。主动启动识别时，香港服务将本次压缩餐食照片、你填写的说明和识别提示发送给 DeepSeek，用于生成餐食识别结果。',

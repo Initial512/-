@@ -26,7 +26,7 @@ function Providers({ children }: React.PropsWithChildren) {
 }
 function actions(): AccountActions {
   const done = async () => undefined;
-  return { login: jest.fn(done), register: jest.fn(done), agree: jest.fn(done), change: done, logout: jest.fn(done), remove: jest.fn(done) };
+  return { login: jest.fn(done), register: jest.fn(done), agree: jest.fn(done), change: done, remove: jest.fn(done) };
 }
 test('registration submits secure credentials with no email challenge', async () => {
   const a = actions();
@@ -58,15 +58,6 @@ test('registration submits secure credentials with no email challenge', async ()
   expect(a.register).toHaveBeenCalledWith('synthetic-ui@example.com', 'Synthetic-UI-Password');
   expect(screen.queryByLabelText('邮件验证信息')).toBeNull();
 });
-test('logout and deletion require confirmation and never clear local data', async () => {
-  const a = actions();
-  await render(<Providers><AccountScreen state={{ user: { id: 'a', email: 'synthetic@example.com', status: 'active' }, phase: 'ready' }} actions={a} synthetic onBack={() => undefined} /></Providers>);
-  await fireEvent.press(screen.getByRole('button', { name: '退出登录' }));
-  expect(a.logout).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button', { name: '确认退出' }));
-  expect(a.logout).toHaveBeenCalledWith(false);
-});
-
 test('signed-out screen hides email password recovery', async () => {
   await render(<Providers><AccountScreen state={{user:null,phase:'signed_out'}} actions={actions()} synthetic={false} onBack={()=>undefined}/></Providers>);
   expect(screen.queryByRole('button', { name: '忘记密码' })).toBeNull();
@@ -78,14 +69,9 @@ test('password change submits current/new values without retaining them in accou
   await fireEvent.changeText(screen.getByLabelText('新密码（至少12个字符）'),'Synthetic-New-Password');await fireEvent.press(screen.getByRole('button',{name:'确认'}));
   expect(a.change).toHaveBeenCalledWith('Synthetic-Old-Password','Synthetic-New-Password');expect(screen.getByLabelText('密码').props.value).toBe('');
 });
-test('account page does not expose all-device logout or account status actions',async()=>{
-  const a=actions();await render(<Providers><AccountScreen state={{user:{id:'a',email:'b1@example.com',status:'active'},phase:'ready'}} actions={a} synthetic onBack={()=>undefined}/></Providers>);
-  for (const text of ['邮箱验证', '会话状态', '刷新账号状态', '退出所有设备']) expect(screen.queryByText(text)).toBeNull();
-  expect(a.logout).not.toHaveBeenCalled();
-});
 test('account deletion cancellation never submits; confirmation requires password',async()=>{
   const a=actions();await render(<Providers><AccountScreen state={{user:{id:'a',email:'b1@example.com',status:'active'},phase:'ready'}} actions={a} synthetic onBack={()=>undefined}/></Providers>);
-  await fireEvent.press(screen.getByRole('button',{name:'注销账号'}));await fireEvent.changeText(screen.getByLabelText('输入当前密码确认'),'Synthetic-Delete-Password');
+  await fireEvent.press(screen.getByRole('button',{name:/^注销账号/}));await fireEvent.changeText(screen.getByLabelText('输入当前密码确认'),'Synthetic-Delete-Password');
   await fireEvent.press(screen.getByRole('button',{name:'继续注销'}));await fireEvent.press(screen.getByRole('button',{name:'取消'}));expect(a.remove).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByRole('button',{name:'继续注销'}));await fireEvent.press(screen.getByRole('button',{name:'注销账号'}));expect(a.remove).toHaveBeenCalledWith('Synthetic-Delete-Password');
 });
@@ -102,18 +88,31 @@ test('managed profile keeps account security in settings only', async () => {
   expect(settings).toHaveBeenCalledTimes(1);
 });
 
-test('account security keeps only password, logout and deletion actions', async () => {
-  const a = actions();
-  await render(<Providers><AccountScreen managed state={{ user: {id:'a',email:'person@example.com',status:'active'}, phase:'ready' }}
-    actions={a} synthetic={false} onBack={jest.fn()} /></Providers>);
-  expect(screen.getByText('person@example.com')).toBeTruthy();
-  for (const text of ['邮箱验证', '会话状态', '刷新账号状态', '退出所有设备']) expect(screen.queryByText(text)).toBeNull();
-  expect(screen.getByRole('button', {name:'修改密码'})).toBeTruthy();
-  expect(screen.getByRole('button', {name:'注销账号'})).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', {name:'退出登录'}));
-  expect(a.logout).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByRole('button', {name:'确认退出'}));
-  expect(a.logout).toHaveBeenCalledWith(false);
+test('account security shows read-only identity, password change and deletion for a ready account', async () => {
+  const user = { id: 'a', email: 'person@example.com', status: 'active' as const, agreements: { ...CURRENT_AGREEMENTS, accepted_at: 1800000000 } };
+  await render(<Providers><AccountScreen managed state={{ user, phase: 'ready' }}
+    actions={actions()} synthetic={false} onBack={jest.fn()} /></Providers>);
+  expect(screen.getByRole('header', { name: '账号与安全' })).toBeTruthy();
+  expect(screen.getByText('登录账号')).toBeTruthy();
+  expect(screen.getByText(user.email)).toBeTruthy();
+  expect(screen.queryByLabelText('邮箱')).toBeNull();
+  for (const text of ['邮箱验证', '会话状态', '刷新账号状态', '退出所有设备', '退出登录', '联网重新登录']) expect(screen.queryByText(text)).toBeNull();
+  expect(screen.getByRole('button', { name: '修改密码' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^注销账号/ })).toBeTruthy();
+});
+
+test('offline account offers reauthentication and its form returns to account security first', async () => {
+  const back = jest.fn();
+  await render(<Providers><AccountScreen managed state={{ user: {id:'a',email:'person@example.com',status:'active'}, phase:'offline' }}
+    actions={actions()} synthetic={false} onBack={back} /></Providers>);
+  expect(screen.queryByRole('button', { name: '修改密码' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^注销账号/ })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '联网重新登录' }));
+  expect(screen.getByRole('header', { name: '联网重新登录' })).toBeTruthy();
+  expect(screen.getByLabelText('邮箱').props.value).toBe('person@example.com');
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  expect(screen.getByRole('header', { name: '账号与安全' })).toBeTruthy();
+  expect(back).not.toHaveBeenCalled();
 });
 
 test('login loading prevents duplicate submissions', async () => {
@@ -139,6 +138,7 @@ function MountedAccount() {
     <Text>{account?.user?.email}</Text>
     <Text>{account?.profileSetupRequired ? '需要健康建档' : ''}</Text>
     <Text accessibilityRole="button" onPress={() => account?.open('account')}>打开账号设置</Text>
+    <Text accessibilityRole="button" onPress={() => { void account?.signOut?.(); }}>退出当前账号</Text>
   </>;
 }
 
@@ -246,9 +246,8 @@ test('a restored session bypasses the welcome page and logout returns to it', as
   expect(screen.queryByRole('header', { name: '轻食记' })).toBeNull();
   expect(getOrCreate).toHaveBeenCalledWith(user.id);
   expect(activateAccountDataset).toHaveBeenCalledWith(dataset);
-  await fireEvent.press(screen.getByRole('button', { name: '打开账号设置' }));
-  await fireEvent.press(screen.getByRole('button', { name: '退出登录' }));
-  await fireEvent.press(screen.getByRole('button', { name: '确认退出' }));
+  await fireEvent.press(screen.getByRole('button', { name: '退出当前账号' }));
+  expect(accountSession.logout).toHaveBeenLastCalledWith(false);
   expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '登录' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '注册' })).toBeNull();
@@ -331,8 +330,8 @@ test('offline startup opens only the verified local dataset and logout shows an 
   expect(getOrCreate).toHaveBeenCalledWith(user.id);
   await fireEvent.press(screen.getByRole('button', { name: '打开账号设置' }));
   expect(screen.getByRole('button', { name: '联网重新登录' })).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: '退出登录' }));
-  await fireEvent.press(screen.getByRole('button', { name: '确认退出' }));
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  await fireEvent.press(screen.getByRole('button', { name: '退出当前账号' }));
   expect(await screen.findByText('已退出本机，服务器会话撤销未确认。')).toBeTruthy();
   expect(screen.queryByText(user.email)).toBeNull();
 });

@@ -11,6 +11,8 @@ export type Route =
   | { name: 'meal'; mealId: string; appendJobId?: string }
   | { name: 'me' }
   | { name: 'settings' }
+  | { name: 'generalSettings' }
+  | { name: 'syncSettings' }
   | { name: 'aiKey' }
   | { name: 'health'; onboarding: boolean; step?: number }
   | { name: 'privacy' }

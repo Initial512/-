@@ -96,9 +96,10 @@ export function AccountBoundary({ children, managed, registerBack }: {
         setError(message);
         setDataset(null);
         setScreen('app');
-      } else if (screen === 'account' && !verifyBeforeClosing) {
+      } else if (screen !== 'auth' && !verifyBeforeClosing) {
         try {
-          if (await withMaintenance(openForCurrentIdentity)) setScreen('account');
+          if (await withMaintenance(openForCurrentIdentity)) setScreen(screen);
+          if (screen === 'app') setError(message);
         } catch {
           setError(message);
           setDataset(null);
@@ -116,15 +117,16 @@ export function AccountBoundary({ children, managed, registerBack }: {
       await transition(() => auth.changePassword(current, password), true);
       setError('密码已修改，请使用新密码重新登录。');
     },
-    logout: async all => {
-      let confirmed = false;
-      await transition(async () => { confirmed = await auth.logout(all); });
-      if (!confirmed) setError('已退出本机，服务器会话撤销未确认。');
-    },
     remove: async password => {
       await transition(() => auth.deleteAccount(password), true);
       setError('账号已注销。本机记录仍保留，此账号已无法重新登录。');
     },
+  };
+  const signOut = async () => {
+    if (serial.current) return;
+    let confirmed = false;
+    await transition(async () => { confirmed = await auth.logout(false); });
+    if (!confirmed) setError('已退出本机，服务器会话撤销未确认。');
   };
   const closeAccount = useCallback(() => { setError(''); setScreen('app'); }, []);
   const closeAuthForm = useCallback(() => setAuthFormOpen(false), []);
@@ -145,7 +147,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
     return () => registerBack?.(null);
   }, [handleBack, registerBack]);
   const markProfileSetupHandled = useCallback(() => setProfileSetupRequired(false), []);
-  const entry = { user: state.user, phase: state.phase, profileSetupRequired, markProfileSetupHandled,
+  const entry = { user: state.user, phase: state.phase, profileSetupRequired, markProfileSetupHandled, signOut,
     open: (mode?: AccountEntryMode) => {
       setError(''); setState({ ...auth.state });
       setAccountMode(mode ?? (auth.state.user ? 'account' : 'login'));

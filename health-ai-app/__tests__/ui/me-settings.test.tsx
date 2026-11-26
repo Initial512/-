@@ -7,6 +7,7 @@ import { currentRoute, initialNav, navReducer, resolveBack } from '../../src/app
 import { meRows } from '../../src/config/featureFlags.ts';
 import { APP_VERSION } from '../../src/config/appMetadata.ts';
 import { MeScreen, PrivacyScreen } from '../../src/features/me/StaticScreens.tsx';
+import { AboutScreen, GeneralSettingsScreen } from '../../src/features/me/SettingsDetails.tsx';
 import { SettingsScreen } from '../../src/features/me/SettingsScreen.tsx';
 import { ProfileSummary } from '../../src/features/health/ProfileSummary.tsx';
 import type { PlanningState } from '../../src/infrastructure/persistence/healthRepository.ts';
@@ -53,7 +54,7 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
     const pop = () => dispatch({ type: 'pop' });
     return <>
       {currentRoute(state).name === 'settings'
-        ? <SettingsScreen rows={meRows(false)} keyStatus="verified" onBack={pop} onOpen={onOpen} onClearCache={jest.fn(async () => undefined)} />
+        ? <SettingsScreen rows={meRows(false)} keyStatus="verified" onBack={pop} onOpen={onOpen} onOpenGeneral={jest.fn()} />
         : <MeScreen now={0} onOpen={onOpen} onSettings={() => dispatch({ type: 'push', route: { name: 'settings' } })} />}
       <Pressable accessibilityRole="button" accessibilityLabel="模拟系统返回" onPress={() => { if (resolveBack(state, false) === 'pop') pop(); }} />
     </>;
@@ -116,4 +117,47 @@ test('UX-2 我的档案卡只展示一位小数的 BMI，并保留档案入口',
   expect(screen.queryByText(/超重/)).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '查看健康档案与目标' }));
   expect(onOpen).toHaveBeenCalledWith('health');
+});
+
+test('设置进入通用和关于，关于的隐私政策返回关于后再返回设置', async () => {
+  function NavigationHarness() {
+    const [state, dispatch] = useReducer(navReducer, initialNav({ name: 'settings' }));
+    const pop = () => dispatch({ type: 'pop' });
+    switch (currentRoute(state).name) {
+      case 'generalSettings': return <GeneralSettingsScreen onBack={pop} onClearCache={async () => {}} />;
+      case 'about': return <AboutScreen onBack={pop} onTerms={jest.fn()} onPrivacy={() => dispatch({ type: 'push', route: { name: 'privacy' } })} />;
+      case 'privacy': return <PrivacyScreen onBack={pop} />;
+      default: return <SettingsScreen rows={meRows(false)} keyStatus="verified" onBack={pop}
+        onOpen={() => dispatch({ type: 'push', route: { name: 'about' } })}
+        onOpenGeneral={() => dispatch({ type: 'push', route: { name: 'generalSettings' } })} />;
+    }
+  }
+  await render(<Providers><NavigationHarness /></Providers>);
+  const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+  await press('清除缓存');
+  expect(screen.getByRole('header', { name: '通用' })).toBeTruthy();
+  await press('返回设置');
+  await press(`关于轻食记，${APP_VERSION}`);
+  expect(screen.getByText('当前版本')).toBeTruthy();
+  expect(screen.getByText(APP_VERSION)).toBeTruthy();
+  expect(screen.queryByText('检查更新')).toBeNull();
+  await press('隐私政策');
+  expect(screen.getByRole('header', { name: '隐私政策' })).toBeTruthy();
+  await press('返回上一页');
+  expect(screen.getByRole('header', { name: '关于轻食记' })).toBeTruthy();
+  await press('返回设置');
+  expect(screen.getByRole('header', { name: '设置' })).toBeTruthy();
+});
+
+test('退出登录需要确认，取消保留账号，确认调用真实动作', async () => {
+  const signOut = jest.fn(async () => {});
+  await render(<Providers><SettingsScreen managed accountEmail="a@example.test" rows={meRows(false)} keyStatus="verified"
+    onBack={() => {}} onOpen={() => {}} onSignOut={signOut} /></Providers>);
+  const open = () => fireEvent.press(screen.getByRole('button', { name: '退出登录' }));
+  await open();
+  await fireEvent.press(screen.getByRole('button', { name: '取消' }));
+  expect(signOut).not.toHaveBeenCalled();
+  await open();
+  await fireEvent.press(screen.getByRole('button', { name: '确认退出' }));
+  expect(signOut).toHaveBeenCalledTimes(1);
 });

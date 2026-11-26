@@ -4,6 +4,7 @@ import type { AccountState } from './session.ts';
 export type AccountEntryMode = 'login' | 'register' | 'account';
 export const AccountContext = createContext<{
   open: (mode?: AccountEntryMode) => void;
+  signOut?: () => Promise<void>;
   user: AccountUser | null;
   phase?: AccountState['phase'];
   profileSetupRequired?: boolean;
