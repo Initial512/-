@@ -57,8 +57,8 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onOpenGeneral,
       <SettingsItem label="账号与安全" icon="shield" onPress={onOpenAccount} divider={!!onOpenSync} />
       {onOpenSync ? <SettingsItem label="云同步" icon="retry" value={syncStatus.label} onPress={onOpenSync} /> : null}
     </SettingsGroup> : null}
-    {onOpenGeneral || (!managed && rows.includes('aiKey')) ? <SettingsGroup title="通用">
-      {onOpenGeneral ? <SettingsItem label="清除缓存" icon="storage" divider={!managed && rows.includes('aiKey')} onPress={onOpenGeneral} /> : null}
+    {onOpenGeneral || (!managed && rows.includes('aiKey')) ? <SettingsGroup>
+      {onOpenGeneral ? <SettingsItem label="通用设置" icon="settings" divider={!managed && rows.includes('aiKey')} onPress={onOpenGeneral} /> : null}
       {!managed && rows.includes('aiKey') ? item('aiKey', false, KEY_STATUS_TEXT[keyStatus]) : null}
     </SettingsGroup> : null}
     <SettingsGroup title="隐私与权限">

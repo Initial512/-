@@ -32,7 +32,7 @@ export function GeneralSettingsScreen({ onBack, onClearCache }: { onBack: () => 
       setClearing(false);
     }
   };
-  return <SettingsLayout title="通用" onBack={onBack}>
+  return <SettingsLayout title="通用设置" onBack={onBack}>
     <SettingsGroup>
       <SettingsItem label="清除缓存" icon="storage" busy={clearing} onPress={() => {
         setSucceeded(false);

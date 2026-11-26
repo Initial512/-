@@ -79,7 +79,8 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
   expect(onOpen).toHaveBeenCalledWith('aiKey');
   await fireEvent.press(screen.getByRole('button', { name: '隐私政策' }));
   expect(onOpen).toHaveBeenCalledWith('privacy');
-  expect(screen.getByRole('button', { name: '清除缓存' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '通用设置' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '清除缓存' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '返回我的' }));
   expect(screen.getByRole('header', { name: '我的' })).toBeTruthy();
   expect(screen.getAllByText(version)).toHaveLength(1);
@@ -134,8 +135,9 @@ test('设置进入通用和关于，关于的隐私政策返回关于后再返�
   }
   await render(<Providers><NavigationHarness /></Providers>);
   const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
-  await press('清除缓存');
-  expect(screen.getByRole('header', { name: '通用' })).toBeTruthy();
+  await press('通用设置');
+  expect(screen.getByRole('header', { name: '通用设置' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '清除缓存' })).toBeTruthy();
   await press('返回设置');
   await press(`关于轻食记，${APP_VERSION}`);
   expect(screen.getByText('当前版本')).toBeTruthy();

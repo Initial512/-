@@ -30,7 +30,7 @@ test('清除缓存需要确认，取消无副作用，提交期间禁止重复�
   await fireEvent.press(action());
   expect(onClearCache).toHaveBeenCalledTimes(1);
   await act(async () => { resolve(); });
-  expect(screen.getByRole('header', { name: '通用' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: '通用设置' })).toBeTruthy();
   expect(screen.getByText('缓存已清除')).toBeTruthy();
   expect(screen.queryByRole('header', { name: '清除缓存？' })).toBeNull();
 });
