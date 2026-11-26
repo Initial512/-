@@ -19,7 +19,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect
 from app.config import Settings
-from app.db import AIRequest, User
+from app.db import AIRequest
 from app.auth import Auth, Fault
 from app.mail import MockMailer, FileTestMailbox
 from app.provider import BUNDLE, MockProvider
@@ -419,11 +419,6 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
             ).encode()
         ).hexdigest()
         with Session(engine) as db:
-            uid = owner[5:] if owner.startswith("user:") else None
-            if uid:
-                user = db.scalar(select(User).where(User.id == uid).with_for_update())
-                if not user or user.status != "active":
-                    raise Fault(403, "auth")
             row = db.scalar(
                 select(AIRequest).where(
                     AIRequest.owner == owner,
@@ -434,7 +429,6 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
                 row = AIRequest(
                     id=str(uuid4()),
                     owner=owner,
-                    user_id=uid,
                     operation_id=str(body.operation_id),
                     payload_hash=digest,
                     kind=kind,

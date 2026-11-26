@@ -2,7 +2,6 @@
 
 import json
 import re
-from typing import Protocol
 from app.provider import BUNDLE, MockProvider
 
 
@@ -65,10 +64,6 @@ def build_request(kind, payload):
     if kind == "recipe":
         body["response_format"] = {"type": "json_object"}
     return body
-
-
-class GatewayProvider(Protocol):
-    def execute(self, kind: str, request: dict) -> dict: ...
 
 
 class ProviderFailure(Exception):

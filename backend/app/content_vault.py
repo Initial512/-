@@ -4,21 +4,17 @@ import base64
 import hashlib
 import json
 import os
-from pathlib import Path
-import stat
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from app.auth import Fault
+from app.private_files import read_regular_file
 
 
 class ContentVault:
     def __init__(self, key_file=None):
         self.key = None
         if key_file:
-            path = Path(key_file)
             try:
-                if path.is_symlink() or stat.S_IMODE(path.stat().st_mode) & 0o077:
-                    raise ValueError()
-                key = path.read_bytes()
+                _, key = read_regular_file(key_file, 32)
                 if len(key) != 32:
                     raise ValueError()
             except (OSError, ValueError):

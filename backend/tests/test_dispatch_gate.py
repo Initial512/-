@@ -88,7 +88,7 @@ def test_marker_removed_after_commit_blocks_provider(env):  # noqa: F811
 def test_cached_marker_is_reparsed_on_content_change_and_atomic_replace(
     tmp_path, monkeypatch
 ):
-    from app import dispatch_gate
+    from app import dispatch_gate, private_files
     from unittest.mock import Mock
 
     marker = tmp_path / "epoch"
@@ -102,7 +102,7 @@ def test_cached_marker_is_reparsed_on_content_change_and_atomic_replace(
 
     with monkeypatch.context() as coarse_metadata:
         coarse_metadata.setattr(
-            dispatch_gate._epoch_cache,
+            private_files,
             "_fingerprint",
             lambda info: (info.st_ino, info.st_size),
         )
@@ -115,14 +115,14 @@ def test_cached_marker_is_reparsed_on_content_change_and_atomic_replace(
     assert dispatch_gate.deployment_epoch(marker) == third
     assert parse.call_count == 4
 
-    real_open = dispatch_gate.os.open
+    real_open = private_files.os.open
 
     def denied(path, *args, **kwargs):
         if path == marker:
             raise PermissionError
         return real_open(path, *args, **kwargs)
 
-    monkeypatch.setattr(dispatch_gate.os, "open", denied)
+    monkeypatch.setattr(private_files.os, "open", denied)
     with pytest.raises(Fault, match="dispatch_isolated"):
         dispatch_gate.deployment_epoch(marker)
 

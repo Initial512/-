@@ -1,12 +1,7 @@
 import json
 from pathlib import Path
-from typing import Protocol
 
 BUNDLE = json.loads((Path(__file__).parents[1] / "prompts/bundle.json").read_text())
-
-
-class Provider(Protocol):
-    def complete(self, kind: str) -> dict: ...
 
 
 class MockProvider:

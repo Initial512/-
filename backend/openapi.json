@@ -2401,12 +2401,14 @@
             "type": "string",
             "maxLength": 40,
             "minLength": 1,
+            "pattern": "^[^\\x00]+$",
             "title": "Terms Version"
           },
           "privacy_version": {
             "type": "string",
             "maxLength": 40,
             "minLength": 1,
+            "pattern": "^[^\\x00]+$",
             "title": "Privacy Version"
           },
           "accepted_at": {
@@ -2429,12 +2431,14 @@
             "type": "string",
             "maxLength": 40,
             "minLength": 1,
+            "pattern": "^[^\\x00]+$",
             "title": "Terms Version"
           },
           "privacy_version": {
             "type": "string",
             "maxLength": 40,
             "minLength": 1,
+            "pattern": "^[^\\x00]+$",
             "title": "Privacy Version"
           }
         },
@@ -2632,6 +2636,7 @@
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
+            "pattern": "^[^\\x00]+$",
             "title": "Device Id",
             "default": "unspecified"
           }
@@ -3103,6 +3108,7 @@
             "type": "string",
             "maxLength": 100,
             "minLength": 1,
+            "pattern": "^[^\\x00]+$",
             "title": "Device Id",
             "default": "unspecified"
           },
@@ -3348,6 +3354,7 @@
             "type": "string",
             "maxLength": 40,
             "minLength": 1,
+            "pattern": "^[^\\x00]+$",
             "title": "Privacy Version"
           }
         },

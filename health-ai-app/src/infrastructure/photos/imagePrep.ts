@@ -4,12 +4,7 @@ import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat, type ImageRef, type ImageResult } from 'expo-image-manipulator';
 
 import { UPLOAD_JPEG_QUALITY, UPLOAD_MAX_EDGE_PX } from '../deepseek/config.ts';
-import {
-  cachedPreparedImage, cachePreparedImage, preparedImageFence,
-  clearPreparedImageCache as clearCachedPreparedImages,
-  invalidatePreparedImage as invalidateCachedPreparedImage,
-} from './preparedImageCache.ts';
-
+import { prepareCachedImage } from './preparedImageCache.ts';
 
 export interface PreparedImage {
   base64: string;
@@ -17,8 +12,6 @@ export interface PreparedImage {
   width: number;
   height: number;
 }
-
-const inflight = new Map<string, { work: Promise<PreparedImage>; fence: ReturnType<typeof preparedImageFence> }>();
 
 /** 在消费端完成前保留位图，随后释放原生上下文与引用。 */
 export async function withRenderedImage<T>(source: string | ImageRef, maxEdge: number, consume: (ref: ImageRef) => Promise<T>): Promise<T> {
@@ -58,41 +51,16 @@ export function renderJpeg(source: string | ImageRef, maxEdge: number, compress:
  * 重新编码会生成不含原始 EXIF（含 GPS）的新文件；是否完全剥离需在真机上用导出文件核对。
  * 压缩结果只存在于缓存目录与内存。
  */
-export async function prepareImageForUpload(fileUri: string): Promise<PreparedImage> {
-  const cached = cachedPreparedImage(fileUri);
-  if (cached) return cached;
-  const pending = inflight.get(fileUri);
-  if (pending) return pending.work;
-  const fence = preparedImageFence();
-  const work = renderAndCacheImage(fileUri, fence);
-  inflight.set(fileUri, { work, fence });
-  return consumeImage(fileUri, work);
+export function prepareImageForUpload(fileUri: string): Promise<PreparedImage> {
+  return prepareCachedImage(fileUri, () => renderForUpload(fileUri));
 }
 
-export function invalidatePreparedImage(fileUri: string): void {
-  const pending = inflight.get(fileUri);
-  if (pending) pending.fence.invalidated = true;
-  invalidateCachedPreparedImage(fileUri);
-}
-
-export function clearPreparedImageCache(): void {
-  for (const pending of inflight.values()) pending.fence.invalidated = true;
-  clearCachedPreparedImages();
-}
-
-async function consumeImage(fileUri: string, work: Promise<PreparedImage>): Promise<PreparedImage> {
-  try { return await work; }
-  finally { if (inflight.get(fileUri)?.work === work) inflight.delete(fileUri); }
-}
-
-async function renderAndCacheImage(fileUri: string, fence: ReturnType<typeof preparedImageFence>): Promise<PreparedImage> {
+async function renderForUpload(fileUri: string): Promise<PreparedImage> {
   const saved = await renderJpeg(fileUri, UPLOAD_MAX_EDGE_PX, UPLOAD_JPEG_QUALITY, true);
   try {
     if (!saved.base64) throw new Error('图片压缩未返回 base64');
     const sha256 = await new File(saved.uri).digest('SHA-256');
-    const prepared = { base64: saved.base64, sha256, width: saved.width, height: saved.height };
-    cachePreparedImage(fileUri, prepared, fence);
-    return prepared;
+    return { base64: saved.base64, sha256, width: saved.width, height: saved.height };
   } finally {
     if (saved.fileId) await releaseAndroidPhoto(saved.fileId);
     else try {

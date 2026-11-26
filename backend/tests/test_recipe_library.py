@@ -46,6 +46,12 @@ def test_library_list_filter_detail_and_immutable_cover(tmp_path):
     )
     result = client.get("/v1/recipes", params={"q": "啤 酒", "category": "meat_dish"})
     assert result.status_code == 200
+    same = client.get(
+        "/v1/recipes",
+        params={"q": "啤 酒", "category": "meat_dish"},
+        headers={"If-None-Match": result.headers["ETag"]},
+    )
+    assert same.status_code == 304 and same.content == b""
     summary = result.json()["recipes"][0]
     revision = summary.pop("detail_revision")
     assert len(revision) == 24

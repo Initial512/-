@@ -516,10 +516,6 @@ export async function saveWeightEntry(db: SqlDatabase, input: { id: string; meas
   [input.id, input.measuredAt, input.weightKg, input.source ?? 'manual', input.now, input.now]);
 }
 
-export async function deleteWeightEntry(db: SqlDatabase, id: string, now: number): Promise<void> {
-  await db.runAsync('UPDATE weight_entries SET deleted_at=?,updated_at=? WHERE id=? AND deleted_at IS NULL', [now, now, id]);
-}
-
 export function listWeightHistory(db: SqlDatabase): Promise<Row[]> {
   return db.getAllAsync<Row>('SELECT * FROM weight_entries WHERE deleted_at IS NULL ORDER BY measured_at DESC,id DESC');
 }

@@ -127,7 +127,7 @@ def test_hk_runs_account_maintenance_and_trusts_only_host_proxy():
     assert "/v1/sync/*" in caddy
 
 
-def test_production_readiness_requires_current_schema_and_health_key(authenv):
+def test_production_readiness_requires_current_schema_and_health_key(authenv):  # noqa: F811
     from sqlalchemy import text
 
     client, _, _, app = authenv
@@ -145,3 +145,22 @@ def test_production_readiness_requires_current_schema_and_health_key(authenv):
     with app.state.engine.begin() as db:
         db.execute(text("UPDATE alembic_version SET version_num='0016'"))
     assert client.get("/health/ready").status_code == 200
+
+
+def test_shared_private_file_reader_rejects_links_and_open_permissions(tmp_path):
+    import pytest
+    from app.private_files import read_regular_file
+
+    path = tmp_path / "private"
+    path.write_bytes(b"synthetic")
+    path.chmod(0o600)
+    assert read_regular_file(path, 16)[1] == b"synthetic"
+    link = tmp_path / "link"
+    link.symlink_to(path)
+    with pytest.raises(OSError):
+        read_regular_file(link, 16)
+    with pytest.raises(ValueError):
+        read_regular_file(path, 2)
+    path.chmod(0o644)
+    with pytest.raises(ValueError):
+        read_regular_file(path, 16)

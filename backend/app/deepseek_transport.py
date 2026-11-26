@@ -1,17 +1,16 @@
 """Fixed-host HTTPS transport used by the reviewed DeepSeek worker."""
 
 import http.client
-import os
 from pathlib import Path
 import re
 import socket
 import ssl
-import stat
 import time
 from threading import BoundedSemaphore, Event, Lock, Thread, Timer
 from pydantic import SecretStr
 from app.deepseek_provider import ENDPOINT, HTTPResponse, ProviderDisabled, encode_body
 from app.gateway_provider import ProviderFailure
+from app.private_files import read_regular_file
 
 HOST, PORT, PATH = "api.deepseek.com", 443, "/chat/completions"
 BALANCE_PATH = "/user/balance"
@@ -102,17 +101,8 @@ def load_api_key(path):
     try:
         if not p.is_absolute():
             raise ValueError()
-        fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as file:
-            info = os.fstat(file.fileno())
-            if (
-                not stat.S_ISREG(info.st_mode)
-                or info.st_mode & 0o077
-                or info.st_uid != os.geteuid()
-                or info.st_size > 256
-            ):
-                raise ValueError()
-            key = file.read(257).decode("ascii").strip()
+        _, raw = read_regular_file(p, 256)
+        key = raw.decode("ascii").strip()
         if not 20 <= len(key) <= 200 or not all(33 <= ord(c) <= 126 for c in key):
             raise ValueError()
     except (OSError, ValueError):

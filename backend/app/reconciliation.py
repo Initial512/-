@@ -3,13 +3,12 @@
 import hashlib
 import json
 import re
-import stat
-from pathlib import Path
 from decimal import Decimal
 from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.auth import Fault
+from app.private_files import read_regular_file
 from app.db import (
     AIRequest,
     AIReservation,
@@ -22,15 +21,8 @@ from app.db import (
 
 def verify_evidence_artifact(path, expected_digest):
     """Check custody/integrity, not authenticity of a supplier's statement."""
-    p = Path(path)
     try:
-        if (
-            p.is_symlink()
-            or stat.S_IMODE(p.stat().st_mode) & 0o077
-            or not 0 < p.stat().st_size <= 10 * 1024 * 1024
-        ):
-            raise ValueError()
-        content = p.read_bytes()
+        _, content = read_regular_file(path, 10 * 1024 * 1024)
         if hashlib.sha256(content).hexdigest() != expected_digest:
             raise ValueError()
         return content

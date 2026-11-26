@@ -1,6 +1,6 @@
 import { AccountError } from './accounts/api.ts';
 import { getSyncState, withRemoteApplyGuard } from '../infrastructure/persistence/cloudSyncRepository.ts';
-import { officialPhoto } from '../infrastructure/persistence/jobFilters.ts';
+import { officialPhoto, retiredReplaceJob } from '../infrastructure/persistence/jobFilters.ts';
 import { type SqlDatabase, type SqlExecutor } from '../infrastructure/persistence/sqlDatabase.ts';
 import { assertEditingAvailable, withLocalActivity, withPhotoScan } from '../infrastructure/maintenanceLock.ts';
 import { type FileOps, removePhotoFilesWithResult } from '../infrastructure/photos/photoStore.ts';
@@ -20,7 +20,7 @@ type Options = {
 
 const live = `SELECT p.* FROM meal_photos p JOIN meals m ON m.id=p.meal_id
   WHERE m.deleted_at IS NULL AND p.status!='deleted' AND ${officialPhoto('p')}`;
-const available = `AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id=p.meal_id AND (
+const available = `AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id=p.meal_id AND NOT ${retiredReplaceJob('j')} AND (
   j.state IN ('queued','retry_wait','processing') OR (
     j.state='completed' AND (json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json END,'$.append_review.status')='pending'
       OR json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json END,'$.replace_review.status')='pending')

@@ -523,7 +523,10 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
     let startedAt = deps.now();
     notifyRecordsChanged(scoped, job.mealId, 'started');
     try {
-      if (!(await deps.files.exists(job.relativePath))) throw new Error('missing image');
+      if (!await deps.files.exists(job.relativePath)) {
+        await markPhotoMissing(deps.db, job.photoId);
+        throw new Error('missing image');
+      }
       const image = await deps.prepareImage(deps.files.toUri(job.relativePath));
       if (image.base64.length > UPLOAD_MAX_BASE64_CHARS) {
         await fail(deps, job, 'payload_too_large', '图片超过上传限制', {}, true);

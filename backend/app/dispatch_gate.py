@@ -1,7 +1,5 @@
 """Bind a DB approval to an independently stored deployment epoch."""
 
-import os
-import stat
 from collections import OrderedDict
 from threading import Lock
 from time import monotonic
@@ -10,39 +8,21 @@ from uuid import UUID
 from sqlalchemy import text
 
 from app.auth import Fault
+from app.private_files import read_regular_file
 
 
 class CheckedFileCache:
     """Reuse the parsed value only after verifying the bytes of the opened file."""
 
-    def __init__(self, parse, read_limit, validate=lambda _: None):
-        self._parse, self._read_limit, self._validate = parse, read_limit, validate
+    def __init__(self, parse, read_limit, *, private=True):
+        self._parse, self._read_limit, self._private = parse, read_limit, private
         self._entries = OrderedDict()
         self._lock = Lock()
 
-    @staticmethod
-    def _fingerprint(info):
-        return (
-            info.st_dev,
-            info.st_ino,
-            info.st_size,
-            info.st_mode,
-            info.st_uid,
-            info.st_mtime_ns,
-            info.st_ctime_ns,
-        )
-
     def read(self, path):
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as file:
-            info = os.fstat(file.fileno())
-            if not stat.S_ISREG(info.st_mode):
-                raise ValueError
-            self._validate(info)
-            fingerprint = self._fingerprint(info)
-            raw = file.read(self._read_limit)
-            if self._fingerprint(os.fstat(file.fileno())) != fingerprint:
-                raise ValueError
+        fingerprint, raw = read_regular_file(
+            path, self._read_limit, private=self._private
+        )
         # Some filesystems give successive writes the same inode timestamps.
         key = (fingerprint, raw)
         with self._lock:
@@ -66,7 +46,7 @@ def _parse_epoch(raw):
     return value
 
 
-_epoch_cache = CheckedFileCache(_parse_epoch, 64)
+_epoch_cache = CheckedFileCache(_parse_epoch, 64, private=False)
 
 
 def deployment_epoch(path):

@@ -5,7 +5,8 @@ import { Platform } from 'react-native';
 
 import { getAndroidPhotoTemp, releaseAndroidPhoto } from '../../src/infrastructure/photos/androidPhotoTemp.ts';
 import { createExpoFileOps } from '../../src/infrastructure/photos/expoFileOps.ts';
-import { clearPreparedImageCache, invalidatePreparedImage, prepareImageForUpload } from '../../src/infrastructure/photos/imagePrep.ts';
+import { prepareImageForUpload } from '../../src/infrastructure/photos/imagePrep.ts';
+import { clearPreparedImageCache, invalidatePreparedImage } from '../../src/infrastructure/photos/preparedImageCache.ts';
 
 jest.mock('expo-file-system', () => ({
   Directory: jest.fn(() => ({ exists: true })),

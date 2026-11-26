@@ -7,7 +7,6 @@ per-request approval. Spending is governed by the CNY budget ledger.
 """
 
 import json
-import os
 import re
 from typing import NamedTuple
 
@@ -27,11 +26,6 @@ class RealAIPolicy(NamedTuple):
     reviewed_by: str
     review_ref: str
     expires_at: int
-
-
-def _validate_private(info):
-    if info.st_mode & 0o077 or info.st_uid != os.geteuid() or info.st_size > 4096:
-        raise ValueError
 
 
 def _parse_policy(raw):
@@ -82,7 +76,7 @@ def _parse_policy(raw):
     )
 
 
-_policy_cache = CheckedFileCache(_parse_policy, 4097, _validate_private)
+_policy_cache = CheckedFileCache(_parse_policy, 4096)
 
 
 def real_ai_policy(cfg, now):

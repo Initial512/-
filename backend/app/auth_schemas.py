@@ -27,12 +27,14 @@ class Credentials(Email, Password):
 
 
 class Login(Credentials):
-    device_id: str = Field(default="unspecified", min_length=1, max_length=100)
+    device_id: str = Field(
+        default="unspecified", min_length=1, max_length=100, pattern=r"^[^\x00]+$"
+    )
 
 
 class AgreementVersions(Strict):
-    terms_version: str = Field(min_length=1, max_length=40)
-    privacy_version: str = Field(min_length=1, max_length=40)
+    terms_version: str = Field(min_length=1, max_length=40, pattern=r"^[^\x00]+$")
+    privacy_version: str = Field(min_length=1, max_length=40, pattern=r"^[^\x00]+$")
 
 
 class AgreementReceipt(AgreementVersions):
@@ -89,8 +91,8 @@ class Me(Strict):
 
 
 class Tokens(Strict):
-    access_token: str
-    refresh_token: str
+    access_token: str = Field(repr=False)
+    refresh_token: str = Field(repr=False)
     token_type: str = "bearer"
     expires_in: int
 

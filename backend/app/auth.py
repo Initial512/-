@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import secrets
 import time
+from threading import BoundedSemaphore
 from uuid import uuid4
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import VerificationError, InvalidHashError
@@ -50,6 +51,7 @@ class Auth:
             time_cost=2, memory_cost=19456, parallelism=1, type=Type.ID
         )
         self.dummy = self.hasher.hash(secrets.token_urlsafe(32))
+        self.password_slots = BoundedSemaphore(4)
         self.bearer = HTTPBearer(auto_error=False)
 
     def now(self):
@@ -101,9 +103,17 @@ class Auth:
                     raise Fault(429, "rate_limited")
             db.commit()
 
+    def password_work(self, operation, *args):
+        if not self.password_slots.acquire(blocking=False):
+            raise Fault(429, "rate_limited")
+        try:
+            return operation(*args)
+        finally:
+            self.password_slots.release()
+
     def verify(self, hashed, password):
         try:
-            return self.hasher.verify(hashed, password)
+            return self.password_work(self.hasher.verify, hashed, password)
         except (VerificationError, InvalidHashError):
             return False
 
@@ -127,7 +137,7 @@ class Auth:
                 user_id=user.id,
                 purpose=purpose,
                 token_hash=self.digest(token),
-                expires=self.now() + (86400 if purpose == "verify" else 1800),
+                expires=self.now() + 1800,
                 attempts=0,
                 consumed=False,
             )
@@ -137,9 +147,11 @@ class Auth:
     def issue(self, db, user, device, family=None, expiry=None):
         sid = str(uuid4())
         access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
-        access_seconds = min(
-            self.cfg.access_ttl_seconds, (expiry or self.now() + 2592000) - self.now()
-        )
+        now = self.now()
+        refresh_expires = expiry if expiry is not None else now + 2592000
+        access_seconds = min(self.cfg.access_ttl_seconds, refresh_expires - now)
+        if access_seconds <= 0:
+            raise Fault(401, "auth")
         db.add(
             AuthSession(
                 id=sid,
@@ -148,8 +160,8 @@ class Auth:
                 device_id=device,
                 access_hash=self.digest(access),
                 refresh_hash=self.digest(refresh),
-                access_expires=self.now() + access_seconds,
-                refresh_expires=expiry or self.now() + 2592000,
+                access_expires=now + access_seconds,
+                refresh_expires=refresh_expires,
                 rotated=False,
                 revoked=False,
             )
@@ -242,6 +254,12 @@ class Auth:
         @router.post("/auth/register", status_code=201, response_model=Tokens)
         def register(body: Registration, request: Request):
             self.rate(request, "register", body.email)
+            if body.agreements is not None and body.agreements not in (
+                CURRENT_AGREEMENTS,
+                LEGACY_AGREEMENTS,
+            ):
+                raise Fault(409, "agreement_version_changed")
+            password_hash = self.password_work(self.hasher.hash, body.password)
             with Session(self.engine) as db:
                 # Serialize registration even for an email with no row yet.
                 if self.engine.dialect.name == "postgresql":
@@ -256,7 +274,7 @@ class Auth:
                 user = User(
                     id=str(uuid4()),
                     email=body.email,
-                    password_hash=self.hasher.hash(body.password),
+                    password_hash=password_hash,
                     status="active",
                     created_at=self.now(),
                 )
@@ -279,13 +297,20 @@ class Auth:
         def login(body: Login, request: Request):
             self.rate(request, "login", body.email)
             with Session(self.engine) as db:
+                found_hash = db.scalar(
+                    select(User.password_hash).where(User.email == body.email)
+                )
+            valid = self.verify(found_hash or self.dummy, body.password)
+            with Session(self.engine) as db:
                 user = db.scalar(
                     select(User).where(User.email == body.email).with_for_update()
                 )
-                valid = self.verify(
-                    user.password_hash if user else self.dummy, body.password
-                )
-                if not valid or not user or user.status != "active":
+                if (
+                    not valid
+                    or not user
+                    or user.status != "active"
+                    or user.password_hash != found_hash
+                ):
                     self.audit(db, user.id if user else None, "login_failed")
                     db.commit()
                     raise Fault(401, "auth")
@@ -315,6 +340,8 @@ class Auth:
                     .with_for_update()
                     .execution_options(populate_existing=True)
                 )
+                if prior is None or user is None:
+                    raise Fault(401, "auth")
                 if prior.rotated:
                     self.revoke(db, user.id, prior.family_id)
                     self.audit(db, user.id, "refresh_replay")
@@ -376,6 +403,22 @@ class Auth:
         def reset(body: Reset, request: Request):
             cid = body.token.split(".")[0]
             self.rate(request, "reset", cid)
+            token_hash = self.digest(body.token)
+            with Session(self.engine) as db:
+                candidate = db.get(Challenge, cid)
+                candidate_valid = (
+                    candidate is not None
+                    and not candidate.consumed
+                    and candidate.attempts < 5
+                    and candidate.expires > self.now()
+                    and candidate.purpose == "reset"
+                    and hmac.compare_digest(candidate.token_hash, token_hash)
+                )
+            new_hash = (
+                self.password_work(self.hasher.hash, body.password)
+                if candidate_valid
+                else None
+            )
             with Session(self.engine) as db:
                 challenge = db.get(Challenge, cid)
                 if not challenge:
@@ -389,22 +432,23 @@ class Auth:
                     .with_for_update()
                     .execution_options(populate_existing=True)
                 )
+                if challenge is None or user is None:
+                    raise Fault(400, "invalid_challenge")
                 challenge.attempts += 1
                 valid = (
-                    not challenge.consumed
+                    new_hash is not None
+                    and not challenge.consumed
                     and challenge.attempts <= 5
                     and challenge.expires > self.now()
                     and challenge.purpose == "reset"
-                    and hmac.compare_digest(
-                        challenge.token_hash, self.digest(body.token)
-                    )
+                    and hmac.compare_digest(challenge.token_hash, token_hash)
                     and user.status == "active"
                     and user.email_verified_at is not None
                 )
                 if not valid:
                     db.commit()
                     raise Fault(400, "invalid_challenge")
-                user.password_hash = self.hasher.hash(body.password)
+                user.password_hash = new_hash
                 self.revoke(db, user.id)
                 db.execute(
                     update(Challenge)
@@ -445,13 +489,16 @@ class Auth:
         @router.delete("/me", status_code=202, response_model=Deletion)
         def remove(body: Password, request: Request, who=Depends(principal)):
             self.rate(request, "delete", who[0].id)
+            password_hash = who[0].password_hash
+            if not self.verify(password_hash, body.password):
+                raise Fault(400, "incorrect_password")
             with Session(self.engine) as db:
                 # FOR NO KEY UPDATE (only non-key columns change here): still
                 # excludes this user's enqueue/login/refresh, but not the FK
                 # re-check (FOR KEY SHARE on users) a control-holding finish or
                 # cancel takes; FOR UPDATE here then control below deadlocked.
                 user = self.locked_active_user(db, who, no_key_update=True)
-                if not self.verify(user.password_hash, body.password):
+                if password_hash != user.password_hash:
                     raise Fault(400, "incorrect_password")
                 user.status, user.delete_after = "deleting", self.now() + 30 * 86400
                 self.revoke(db, user.id)
@@ -472,11 +519,15 @@ class Auth:
         @router.post("/auth/password/change", status_code=204)
         def change(body: ChangePassword, request: Request, who=Depends(principal)):
             self.rate(request, "password_change", who[0].id)
+            previous_hash = who[0].password_hash
+            if not self.verify(previous_hash, body.current_password):
+                raise Fault(400, "incorrect_password")
+            new_hash = self.password_work(self.hasher.hash, body.password)
             with Session(self.engine) as db:
                 user = self.locked_active_user(db, who)
-                if not self.verify(user.password_hash, body.current_password):
+                if previous_hash != user.password_hash:
                     raise Fault(400, "incorrect_password")
-                user.password_hash = self.hasher.hash(body.password)
+                user.password_hash = new_hash
                 self.revoke(db, user.id)
                 db.execute(
                     update(Challenge)

@@ -373,9 +373,6 @@ class AISendConsumption(Base):
     created_at: Mapped[int] = mapped_column(Integer)
 
 
-SYNC_ENTITY_TYPES = ("profile", "nutrition_plan", "meal", "weight_entry")
-
-
 class HealthSyncConsent(Base):
     __tablename__ = "health_sync_consents"
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)

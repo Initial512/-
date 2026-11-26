@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass, field
 import json
-from typing import Protocol
 from pydantic import SecretStr
 from app.gateway_provider import ProviderFailure
 from app.provider import BUNDLE
@@ -10,7 +9,6 @@ from app.schemas import decode_jpeg
 
 ENDPOINT = "https://api.deepseek.com/chat/completions"
 MODEL = "deepseek-flash"
-DOC_VERSION = "DeepSeek-V4.1-Flash-1017/2026-11-18"
 
 
 class CompletionResponse(dict):
@@ -61,14 +59,6 @@ class ProviderDisabled(Exception):
 class HTTPResponse:
     status: int
     body: bytes = field(repr=False)
-
-
-class HTTPTransport(Protocol):
-    offline: bool
-
-    def post(
-        self, url: str, body: dict, headers: dict, timeout: int
-    ) -> HTTPResponse: ...
 
 
 class DisabledHTTPTransport:

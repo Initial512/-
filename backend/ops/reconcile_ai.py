@@ -2,10 +2,9 @@
 
 import argparse
 import json
-from pathlib import Path
-import stat
 from sqlalchemy import create_engine
 from app.config import Settings
+from app.private_files import read_regular_file
 from app.queue import Queue
 from app.reconciliation import reconcile, verify_evidence_artifact
 
@@ -13,13 +12,14 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--evidence-file", required=True)
 parser.add_argument("--proof-file", required=True)
 args = parser.parse_args()
-path = Path(args.evidence_file)
-if path.is_symlink() or stat.S_IMODE(path.stat().st_mode) & 0o077:
-    raise SystemExit("private evidence metadata file required")
+try:
+    _, metadata = read_regular_file(args.evidence_file, 16 * 1024)
+except (OSError, ValueError):
+    raise SystemExit("private evidence metadata file required") from None
 cfg = Settings()
 engine = create_engine(cfg.database_url, hide_parameters=True)
 try:
-    data = json.loads(path.read_text())
+    data = json.loads(metadata)
     expected = {
         "request_id",
         "operation_id",

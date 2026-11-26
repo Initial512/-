@@ -42,8 +42,10 @@ def validate_payload(value):
         elif isinstance(node, list):
             for child in node:
                 pending.append((child, depth + 1))
-        elif isinstance(node, str) and node.startswith("data:image/"):
-            raise ValueError("photo files cannot be synchronized")
+        elif isinstance(node, str) and (
+            "\x00" in node or node.startswith("data:image/")
+        ):
+            raise ValueError("invalid sync payload string")
 
     try:
         size = len(
@@ -64,7 +66,7 @@ def validate_payload(value):
 
 class SyncConsent(Strict):
     device_id: str = Field(min_length=1, max_length=100, pattern=ID_PATTERN)
-    privacy_version: str = Field(min_length=1, max_length=40)
+    privacy_version: str = Field(min_length=1, max_length=40, pattern=r"^[^\x00]+$")
 
 
 class SyncBootstrap(Strict):

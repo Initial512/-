@@ -12,7 +12,9 @@ test('正式 Preview resolver 排除隔离测试实现，保留其他原生依�
     const resolve=config.resolver.resolveRequest;
     assert.match(resolve(context,'./transportGate.ts','android').filePath,/productionTransportGate\.ts$/);
     assert.match(resolve(context,'./src/features/nativeTest/NativeTestScreen.tsx','android').filePath,/nativeTestDisabled\.tsx$/);
-    assert.equal(resolve(context,'@react-native-community/datetimepicker','android').type,'normal');
+    assert.match(resolve(context,'../../application/accounts/mock.ts','android').filePath,/productionMock\.ts$/);
+    assert.equal(Object.hasOwn(require('../package.json').dependencies, '@react-native-community/datetimepicker'), false);
+    assert.equal(require('../app.json').expo.plugins.includes('@react-native-community/datetimepicker'), false);
     assert.equal(resolve(context,'./modules/native-config','android').type,'normal');
   } finally {
     if(before===undefined)delete process.env.EAS_BUILD_PROFILE;else process.env.EAS_BUILD_PROFILE=before;
