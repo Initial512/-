@@ -70,7 +70,9 @@ test('home incomplete records do not claim excess or basic target achievement', 
   await renderHome(100, today, true);
   expect(screen.getByText('有记录缺少营养估算，暂不计算剩余')).toBeTruthy();
   expect(screen.queryByLabelText(/已摄入目标热量的/)).toBeNull();
-  expect(screen.getAllByLabelText(/进度暂无/)).toHaveLength(3);
+  const tracks = screen.getAllByLabelText(/进度暂无/);
+  expect(tracks).toHaveLength(3);
+  for (const track of tracks) expect(track.children).toHaveLength(0);
   expect(screen.root!.queryAll(node => node.props.strokeWidth === 5 && node.props.stroke?.type === 1)).toHaveLength(0);
   expect(screen.queryByText('基本达标')).toBeNull();
   expect(screen.queryByText('多吃了')).toBeNull();
@@ -107,14 +109,23 @@ function expectMacroRingColors(expected: string[]) {
   });
 }
 
-test('home macro rings show individual target progress in the three nutrient colors', async () => {
+test('home macro bars show individual target progress in the three nutrient colors', async () => {
   const data = dataFor(-100);
   data.total = { ...data.total!, carbs: 80, fat: 45, protein: 110 };
   await renderHome(-100, today, false, data);
-  expectMacroRingColors([colors.carbs, colors.fat, colors.protein]);
-  expect(screen.getByLabelText('碳水已摄入目标的 80%')).toBeTruthy();
-  expect(screen.getByLabelText('脂肪已摄入目标的 45%')).toBeTruthy();
-  expect(screen.getByLabelText('蛋白质已超过目标')).toBeTruthy();
+  expect(screen.root!.queryAll(node => node.props.strokeWidth === 5)).toHaveLength(0);
+  const expected = [
+    ['碳水已摄入目标的 80%', colors.carbs, '80%'],
+    ['脂肪已摄入目标的 45%', colors.fat, '45%'],
+    ['蛋白质已超过目标', colors.protein, '100%'],
+  ] as const;
+  for (const [label, color, width] of expected) {
+    const track = screen.getByLabelText(label);
+    expect(track.children).toHaveLength(1);
+    expect(track.children[0]).toHaveStyle({ backgroundColor: color, width });
+  }
+  expect(screen.getByText('剩余 20.0 g')).toBeTruthy();
+  expect(screen.getByText('剩余 55.0 g')).toBeTruthy();
   expect(screen.getByText('超出 10.0 g')).toHaveStyle({ color: colors.warn });
 });
 

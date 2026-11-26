@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatMealTitle } from '../../utils/foodDisplay.ts';
 import { addDays, formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
 import type { PlanningState } from '../../application/healthPlanning.ts';
-import { Card, FadeIn, ScoreRing, SectionHeader, colors, mistBlueTheme, quietCardShadow, radius, tabBarHeight, rootTitleStyle } from '../../ui/qingshi/index.tsx';
+import { Card, FadeIn, SectionHeader, colors, mistBlueTheme, quietCardShadow, radius, tabBarHeight, rootTitleStyle } from '../../ui/qingshi/index.tsx';
 import { MealBar, NumberText } from '../../ui/qingshi/Texture.tsx';
 import { MoonlightScene } from '../../ui/moonlight/Surface.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
@@ -108,16 +108,18 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
               const tint = colors[key];
               const label = ['碳水', '脂肪', '蛋白质'][i]!;
               const balance = nutrientBalance(data?.total?.[key], data?.target?.[key], 'g', !!data?.incompleteCount);
-              const ringLabel = balance.progress === null ? `${label}进度暂无`
+              const progressLabel = balance.progress === null ? `${label}进度暂无`
                 : balance.over ? `${label}已超过目标` : `${label}已摄入目标的 ${Math.round(balance.progress * 100)}%`;
               return <Card key={key} style={s.metric}>
                 <View>
                   <View style={s.metricTop}><Icon name={key} color={tint} size={18} /><Text style={s.metricLabel}>{label}</Text></View>
                   <NumberText value={data?.total?.[key]} decimals={1} animate={false} style={s.metricValue}><Text style={s.metricUnit}> g</Text></NumberText>
                 </View>
-                <View style={s.nutrientFooter}>
-                  <Text style={[s.nutrientTarget, balance.over && { color: colors.warn }]}>{balance.text.replace(/g$/, '\u00a0g')}</Text>
-                  <ScoreRing value={balance.progress} size={32} strokeWidth={5} color={tint} accessibilityLabel={ringLabel} />
+                <View>
+                  <View accessible accessibilityRole="progressbar" accessibilityLabel={progressLabel} style={s.metricTrack}>
+                    {balance.progress !== null && balance.progress > 0 ? <View style={[s.metricFill, { backgroundColor: tint, width: `${100 * balance.progress}%` }]} /> : null}
+                  </View>
+                  <Text style={[s.nutrientTarget, balance.over && { color: colors.warn }]}>{balance.text.replace(/g$/, ' g')}</Text>
                 </View>
               </Card>;
             })}
@@ -251,8 +253,9 @@ const s = StyleSheet.create({
   metricTop: { flexDirection: 'row', alignItems: 'center', gap: 6 }, metricLabel: { color: muted, fontSize: 13, lineHeight: 18 },
   metricValue: { color: ink, fontSize: 26, lineHeight: 32, marginTop: 3, fontVariant: ['tabular-nums'] },
   metricUnit: { color: muted, fontSize: 13, fontFamily: 'System', fontWeight: '600', letterSpacing: 0 },
-  nutrientFooter: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  nutrientTarget: { flex: 1, color: muted, fontSize: 12, lineHeight: 18, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  metricTrack: { height: 6, borderRadius: 3, backgroundColor: colors.track, overflow: 'hidden' },
+  metricFill: { height: '100%', borderRadius: 3 },
+  nutrientTarget: { color: muted, fontSize: 12, lineHeight: 18, fontWeight: '600', marginTop: 8, fontVariant: ['tabular-nums'] },
   mealChart: { flexDirection: 'row', gap: 2 }, mealColumn: { flex: 1, minWidth: 0, alignItems: 'center' },
   barSlot: { width: '100%', alignItems: 'center', justifyContent: 'flex-end' },
   barValue: { color: ink, fontSize: 11, lineHeight: 14, fontWeight: '600', marginBottom: 2, fontVariant: ['tabular-nums'] }, barLabel: { color: muted, fontSize: 11, lineHeight: 14, marginTop: 4 },
