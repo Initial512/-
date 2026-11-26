@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SurfaceIconButton, Surface, MoonlightScene } from './Surface.tsx';
-import { colors as qingshi, mistBlueTheme, radius as radii, rootTitleStyle, shadow, shadowFloat } from '../qingshi/index.tsx';
+import { colors as qingshi, radius as radii, rootTitleStyle, shadow, shadowFloat } from '../qingshi/index.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { useMoonlight } from './theme.tsx';
 import { EdgeFade } from '../qingshi/premium/Motion.tsx';
@@ -120,9 +120,10 @@ export function PillButton({ label, onPress, variant = 'secondary', disabled = f
   const off = disabled || busy;
   const brand = variant === 'brand';
   const solid = variant === 'primary' || variant === 'destructive';
-  const color = brand ? (off ? mistBlueTheme.text : qingshi.surface)
+  // brand 只给欢迎 / 登录 / 注册：墨蓝实底、56 高、带一层柔影，和建档页主按钮同色同高；不可用时退成浅灰底灰字，不再是发闷的灰蓝。
+  const color = brand ? (disabled ? '#8796A8' : qingshi.surface)
     : solid ? '#FFFFFF' : variant === 'danger' ? colors.error : variant === 'text' ? qingshi.action : colors.ink;
-  const base: ViewStyle = brand ? { minHeight: 52, borderRadius: radii.pill }
+  const base: ViewStyle = brand ? { minHeight: 56, borderRadius: radii.pill }
     : variant === 'primary' ? { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.ink, backgroundColor: colors.ink }
     : variant === 'destructive' ? { minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.error, backgroundColor: colors.error }
       : variant === 'text' ? { minHeight: 48 }
@@ -132,10 +133,10 @@ export function PillButton({ label, onPress, variant = 'secondary', disabled = f
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: off, busy }}
     disabled={off} onPress={onPress}
     style={({ pressed }) => [s.pill, base, style, brand
-      ? { backgroundColor: off ? mistBlueTheme.disabled : pressed ? mistBlueTheme.pressed : mistBlueTheme.primary }
+      ? disabled ? { backgroundColor: '#E3E9F0' } : { backgroundColor: pressed || busy ? '#2A3B57' : qingshi.text, boxShadow: brandShadow, transform: [{ scale: pressed ? 0.985 : 1 }] }
       : [{ opacity: off ? disabledOpacity : 1 }, pressed && { backgroundColor: pressedFill }]]}>
     {busy ? <ActivityIndicator color={color} /> : icon ? <Icon name={icon} color={color} size={20} /> : null}
-    <Text numberOfLines={numberOfLines} ellipsizeMode="tail" style={{ color, fontSize: variant === 'text' ? 15 : 16, lineHeight: 22, fontWeight: variant === 'secondary' ? '500' : '600', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
+    <Text numberOfLines={numberOfLines} ellipsizeMode="tail" style={{ color, fontSize: variant === 'text' ? 15 : 16, lineHeight: 22, fontWeight: variant === 'secondary' ? '500' : '600', letterSpacing: brand ? 1 : undefined, textAlign: 'center', flexShrink: 1 }}>{label}</Text>
   </Pressable>;
 }
 
@@ -173,6 +174,7 @@ export function ConfirmDialog({ visible, title, paragraphs, cancelLabel, confirm
   </Modal>;
 }
 
+const brandShadow = '0px 1px 2px rgba(23,36,59,0.10), 0px 10px 24px rgba(23,36,59,0.18)';
 const s = StyleSheet.create({
   flex: { flex: 1 },
   header: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },

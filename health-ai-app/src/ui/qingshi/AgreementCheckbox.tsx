@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../moonlight/Icon.tsx';
-import { colors, mistBlueTheme } from './index.tsx';
+import { colors } from './index.tsx';
 
 export function AgreementCheckbox({ checked, onChange, label, disabled = false, onTerms, onPrivacy }: {
   checked: boolean; onChange: (checked: boolean) => void; label: string; disabled?: boolean;
@@ -22,8 +22,8 @@ export function AgreementCheckbox({ checked, onChange, label, disabled = false, 
 const styles = StyleSheet.create({
   row: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 },
   checkboxHit: { width: 40, minHeight: 44, alignItems: 'flex-start', justifyContent: 'center' },
-  box: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: mistBlueTheme.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  boxChecked: { backgroundColor: mistBlueTheme.primary, borderColor: mistBlueTheme.primary },
-  label: { flex: 1, color: mistBlueTheme.secondary, fontSize: 13, lineHeight: 21 },
-  link: { color: mistBlueTheme.primary },
+  box: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: '#C3CEDA', backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  boxChecked: { backgroundColor: colors.text, borderColor: colors.text },
+  label: { flex: 1, color: colors.muted, fontSize: 13, lineHeight: 21 },
+  link: { color: colors.text, fontWeight: '600' },
 });

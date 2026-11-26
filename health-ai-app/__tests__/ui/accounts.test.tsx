@@ -44,7 +44,7 @@ test('registration gates submission on matching valid passwords and consent, wit
   }
   await fireEvent.changeText(input(), 'Synthetic-UI-Password');
   expect(register()).toBeDisabled();
-  expect(StyleSheet.flatten(register().props.style)).toMatchObject({ backgroundColor: '#A9BCD0', minHeight: 52 });
+  expect(StyleSheet.flatten(register().props.style)).toMatchObject({ backgroundColor: '#E3E9F0', minHeight: 56 });
   expect(screen.getByLabelText('邮箱').props.placeholderTextColor).toBe('#8795A5');
   expect(screen.getByRole('checkbox', { name: '我已阅读并同意《用户协议》和《隐私政策》' }).props.accessibilityState.checked).toBe(false);
   await fireEvent.press(screen.getByRole('button', { name: '用户协议' }));
@@ -74,7 +74,7 @@ test('registration gates submission on matching valid passwords and consent, wit
   expect(register()).toBeDisabled();
   await fireEvent.press(screen.getByRole('checkbox', { name: '我已阅读并同意《用户协议》和《隐私政策》' }));
   expect(register()).toBeEnabled();
-  expect(StyleSheet.flatten(register().props.style)).toMatchObject({ backgroundColor: '#4A729B', minHeight: 52 });
+  expect(StyleSheet.flatten(register().props.style)).toMatchObject({ backgroundColor: '#17243B', minHeight: 56 });
   await fireEvent.changeText(input(), 'short');
   expect(mismatch()).toBeTruthy();
   await fireEvent.changeText(confirmation(), 'short');
@@ -163,7 +163,7 @@ test('login loading prevents duplicate submissions', async () => {
   await fireEvent.changeText(screen.getByLabelText('邮箱'), 'person@example.com');
   await fireEvent.changeText(screen.getByLabelText('密码'), 'secret');
   const login = screen.getByRole('button', { name: '登录' });
-  expect(StyleSheet.flatten(login.props.style).backgroundColor).toBe('#4A729B');
+  expect(StyleSheet.flatten(login.props.style).backgroundColor).toBe('#17243B');
   expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
   await fireEvent.press(screen.getByRole('checkbox'));
   await fireEvent.press(login);
@@ -215,7 +215,7 @@ test('signed-out startup opens the branded welcome and starts registration on it
   expect(initialize).not.toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: '注册' })).toBeNull();
   const startButton = screen.getByRole('button', { name: '开始使用' });
-  expect(StyleSheet.flatten(startButton.props.style).backgroundColor).toBe('#4A729B');
+  expect(StyleSheet.flatten(startButton.props.style).backgroundColor).toBe('#17243B');
   await fireEvent.press(startButton);
   expect(screen.getByLabelText('邮箱')).toBeTruthy();
   expect(screen.getByRole('header', { name: '创建账号' })).toBeTruthy();

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PageScaffold, PillButton, useTextStyles, ConfirmDialog } from '../../ui/moonlight/Page.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
+import { AiOrb } from '../../ui/moonlight/AiOrb.tsx';
 import { colors, mistBlueTheme } from '../../ui/qingshi/index.tsx';
 import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
 import { AgreementCheckbox } from '../../ui/qingshi/AgreementCheckbox.tsx';
@@ -80,9 +81,9 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
     </View>
     <View style={[s.inputFrame, isAuthEntry && s.authInputFrame, focusedField === fieldKey && (isAuthEntry ? s.authInputFocus : s.inputFocus),
       error && (isAuthEntry ? s.authInputError : s.inputError)]}>
-      {isAuthEntry ? <Icon name={fieldKey === 'email' ? 'mail' : 'lock'} color={mistBlueTheme.primary} size={21} /> : null}
+      {isAuthEntry ? <Icon name={fieldKey === 'email' ? 'mail' : 'lock'} color={error ? '#C25454' : focusedField === fieldKey ? colors.text : '#8795A5'} size={20} /> : null}
       <TextInput accessibilityLabel={label} accessibilityHint={hint} aria-describedby={error ? `${formId}-${fieldKey}` : undefined}
-        placeholder={placeholder} placeholderTextColor={isAuthEntry ? mistBlueTheme.placeholder : colors.muted} value={value}
+        placeholder={placeholder} placeholderTextColor={isAuthEntry ? '#8795A5' : colors.muted} value={value}
         onChangeText={value => { onChange(value); setErrors(previous => ({ ...previous, [fieldKey]: undefined })); }}
         onFocus={() => setFocusedField(fieldKey)} onBlur={() => { setFocusedField(null); if (fieldKey === 'email' && value) setErrors(previous => ({ ...previous, email: validateEmail(value) ?? undefined })); }}
         editable={!busy} secureTextEntry={!!onToggleShow && !show} autoCapitalize="none" autoCorrect={false} autoComplete="off"
@@ -90,7 +91,7 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
         style={[s.input, isAuthEntry && s.authInput, { height: inputHeight }]} />
       {onToggleShow ? <Pressable accessibilityRole="button" accessibilityLabel={`${show ? '隐藏' : '显示'}${label}`} disabled={busy} onPress={onToggleShow} hitSlop={8}
         style={({ pressed }) => [s.visibility, { opacity: pressed ? 0.55 : 1 }]}>
-        <Icon name={show ? 'eye' : 'eyeOff'} color={isAuthEntry ? mistBlueTheme.primary : colors.action} size={22} />
+        <Icon name={show ? 'eye' : 'eyeOff'} color={isAuthEntry ? colors.muted : colors.action} size={22} />
       </Pressable> : null}
     </View>
     {error ? <Text nativeID={`${formId}-${fieldKey}`} accessibilityRole="alert" accessibilityLiveRegion="polite" style={[s.fieldError, isAuthEntry && s.authError]}>{error}</Text> : null}
@@ -173,35 +174,46 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   const reconnecting = mode === 'login' && entryMode === 'account' && state.phase !== 'ready';
   if (isAuthEntry) {
     const registering = mode === 'register';
-    const side = width < 360 ? 20 : 26;
+    const side = width < 360 ? 20 : 24;
+    const column = { paddingLeft: inset.left + side, paddingRight: inset.right + side };
     return <KeyboardAvoidingView style={s.authScreen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <BackgroundWash />
       <ScrollView key={mode} testID="auth-scroll" style={s.authScroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
-        contentContainerStyle={[s.authContent, { paddingTop: inset.top + 20, paddingBottom: inset.bottom + 28,
-          paddingLeft: inset.left + side, paddingRight: inset.right + side }]}>
-        <View style={s.authBack}><SurfaceIconButton icon="back" label="返回上一页" onPress={back} disabled={busy} /></View>
-        <View style={s.authHeader}>
-          <Text accessibilityRole="header" style={s.authTitle}>{reconnecting ? '联网重新登录' : titles[mode]}</Text>
-          <Text style={s.authSubtitle}>{registering ? '开始你的健康饮食记录之旅。' : '继续记录你的每一餐。'}</Text>
+        contentContainerStyle={[s.authContent, { paddingTop: inset.top + 12 }]}>
+        <View style={[s.authColumn, column]}>
+          <View style={s.authBack}><SurfaceIconButton icon="back" label="返回上一页" onPress={back} disabled={busy} /></View>
+          <View style={s.authHeader}>
+            <View style={s.authHeading}>
+              <Text accessibilityRole="header" style={s.authTitle}>{reconnecting ? '联网重新登录' : titles[mode]}</Text>
+              <Text style={s.authSubtitle}>{registering ? '开始你的健康饮食记录之旅。' : '继续记录你的每一餐。'}</Text>
+            </View>
+            <View accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden><AiOrb size={60} blink /></View>
+          </View>
         </View>
-        <View style={s.authForm}>
-          {field({ label: '邮箱', placeholder: '请输入邮箱', value: email, fieldKey: 'email', error: errors.email,
-            onChange: value => { setEmail(value); setAgreementEmail(null); setAgreed(false); } })}
-          {field({ label: '密码', placeholder: '请输入密码', hint: registering ? '至少 12 个字符' : undefined,
-            value: password, fieldKey: 'password', error: errors.password ?? (password ? registrationErrors?.password : undefined),
-            onChange: setPassword, show: showPassword, onToggleShow: () => setShowPassword(value => !value) })}
-          {registering ? field({ label: '确认密码', placeholder: '请再次输入密码', value: confirmation, fieldKey: 'confirmation',
-            error: confirmation ? registrationErrors?.confirmation : errors.confirmation,
-            onChange: setConfirmation, show: showConfirmation, onToggleShow: () => setShowConfirmation(value => !value) }) : null}
-          {agreementField}
-          {notice}
-          <PillButton variant="brand" label={registering ? '注册' : '登录'} busy={busy}
-            disabled={!!registrationErrors && Object.keys(registrationErrors).length > 0}
-            onPress={() => { void submit(); }} />
+        {/* 表单托在一张从底部升起的白色面板里：上半屏留给标题和吉祥物，面板一直铺到屏幕底边，不留空白。 */}
+        <View style={[s.authSheet, { paddingBottom: inset.bottom + 20 }]}>
+          <View style={[s.authColumn, s.authSheetColumn, column]}>
+            <View style={s.authForm}>
+              {field({ label: '邮箱', placeholder: '请输入邮箱', value: email, fieldKey: 'email', error: errors.email,
+                onChange: value => { setEmail(value); setAgreementEmail(null); setAgreed(false); } })}
+              {field({ label: '密码', placeholder: '请输入密码', hint: registering ? '至少 12 个字符' : undefined,
+                value: password, fieldKey: 'password', error: errors.password ?? (password ? registrationErrors?.password : undefined),
+                onChange: setPassword, show: showPassword, onToggleShow: () => setShowPassword(value => !value) })}
+              {registering ? field({ label: '确认密码', placeholder: '请再次输入密码', value: confirmation, fieldKey: 'confirmation',
+                error: confirmation ? registrationErrors?.confirmation : errors.confirmation,
+                onChange: setConfirmation, show: showConfirmation, onToggleShow: () => setShowConfirmation(value => !value) }) : null}
+              {agreementField}
+              {notice}
+              <PillButton variant="brand" label={registering ? '注册' : '登录'} busy={busy}
+                disabled={!!registrationErrors && Object.keys(registrationErrors).length > 0}
+                onPress={() => { void submit(); }} />
+            </View>
+            <View style={s.authSpacer} />
+            <AuthSwitchLink text={registering ? '已有账号？' : '还没有账号？'} action={registering ? '直接登录' : '立即注册'}
+              disabled={busy} onPress={() => go(registering ? 'login' : 'register')} />
+            {synthetic ? <Text style={s.syntheticNote}>账号开发测试 · 请仅使用合成邮箱和密码。</Text> : null}
+          </View>
         </View>
-        <AuthSwitchLink text={registering ? '已有账号？' : '还没有账号？'} action={registering ? '直接登录' : '立即注册'}
-          disabled={busy} onPress={() => go(registering ? 'login' : 'register')} />
-        {synthetic ? <Text style={s.syntheticNote}>账号开发测试 · 请仅使用合成邮箱和密码。</Text> : null}
       </ScrollView>
     </KeyboardAvoidingView>;
   }
@@ -226,32 +238,39 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
 const s = StyleSheet.create({
   authScreen: { flex: 1, backgroundColor: colors.background },
   authScroll: { flex: 1, minHeight: 0 },
-  authContent: { width: '100%', maxWidth: 440, alignSelf: 'center' },
+  authContent: { flexGrow: 1 },
+  authColumn: { width: '100%', maxWidth: 440, alignSelf: 'center' },
   authBack: { alignSelf: 'flex-start', marginLeft: -6 },
-  authHeader: { gap: 4, marginTop: 16, marginBottom: 24 },
-  authTitle: { color: mistBlueTheme.text, fontSize: 34, lineHeight: 43, fontWeight: '800' },
-  authSubtitle: { color: mistBlueTheme.secondary, fontSize: 17, lineHeight: 25 },
-  authForm: { gap: 14, marginBottom: 8 },
-  authField: { gap: 6 },
+  authHeader: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 20, marginBottom: 28 },
+  authHeading: { flex: 1, gap: 6 },
+  authTitle: { color: colors.text, fontSize: 30, lineHeight: 38, fontWeight: '700', letterSpacing: 0.5 },
+  authSubtitle: { color: colors.muted, fontSize: 15, lineHeight: 22, letterSpacing: 0.2 },
+  authSheet: { flexGrow: 1, backgroundColor: colors.surface, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingTop: 30,
+    boxShadow: '0px -1px 0px rgba(23,36,59,0.04), 0px -16px 40px rgba(16,24,40,0.06)' },
+  authSheetColumn: { flexGrow: 1 },
+  authSpacer: { flexGrow: 1, minHeight: 20 },
+  authForm: { gap: 16 },
+  authField: { gap: 8 },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 4 },
   field: { gap: 8 },
   label: { color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  authLabel: { color: mistBlueTheme.text, fontSize: 15, lineHeight: 22, fontWeight: '700' },
-  fieldHint: { color: mistBlueTheme.secondary, fontSize: 12, lineHeight: 18 },
+  authLabel: { color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: '600', letterSpacing: 0.2 },
+  fieldHint: { color: colors.muted, fontSize: 12, lineHeight: 18 },
   inputFrame: { borderWidth: 1, borderColor: colors.control, borderRadius: 16, paddingLeft: 16, paddingRight: 8, paddingVertical: 3,
     minHeight: 56, justifyContent: 'center', backgroundColor: '#FCFDFE', flexDirection: 'row', alignItems: 'center' },
-  authInputFrame: { minHeight: 52, paddingLeft: 15, paddingRight: 4, gap: 11, backgroundColor: mistBlueTheme.input, borderColor: mistBlueTheme.border },
+  // 登录 / 注册的输入框：无重描边的浅色填充，聚焦时变白、加品牌色细边和淡光晕（与食谱搜索框同一种语言）。
+  authInputFrame: { minHeight: 54, paddingLeft: 16, paddingRight: 4, gap: 12, backgroundColor: '#F3F6FA', borderColor: '#E6ECF2' },
   inputFocus: { borderColor: colors.action, backgroundColor: colors.surface },
-  authInputFocus: { borderColor: mistBlueTheme.focus },
+  authInputFocus: { borderColor: mistBlueTheme.focus, backgroundColor: colors.surface, boxShadow: '0px 0px 0px 4px rgba(74,114,155,0.12)' },
   inputError: { borderColor: colors.error },
-  authInputError: { borderColor: mistBlueTheme.error },
+  authInputError: { borderColor: '#C25454', backgroundColor: '#FDF6F6' },
   input: { flex: 1, padding: 0, includeFontPadding: true, color: colors.text, fontSize: 16 },
   authInput: { minWidth: 0, outlineStyle: 'solid', outlineWidth: 0, color: mistBlueTheme.text },
   visibility: { minWidth: 48, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   fieldError: { color: colors.error, fontSize: 13, lineHeight: 20 },
-  authError: { color: mistBlueTheme.error },
+  authError: { color: '#C25454' },
   agreement: { alignItems: 'flex-start' },
   agreementActions: { gap: 12 },
   notice: { color: colors.error, fontSize: 14, lineHeight: 22, textAlign: 'center' },
-  syntheticNote: { color: mistBlueTheme.secondary, fontSize: 12, lineHeight: 18, textAlign: 'center' },
+  syntheticNote: { color: colors.muted, fontSize: 12, lineHeight: 18, textAlign: 'center' },
 });

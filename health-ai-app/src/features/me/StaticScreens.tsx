@@ -4,10 +4,11 @@ import { CURRENT_AGREEMENTS } from '../../application/accounts/agreements.ts';
 import { AuthSwitchLink } from '../accounts/AuthSwitchLink.tsx';
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../application/healthPlanning.ts';
-import { Image, Linking, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
-import { colors, mistBlueTheme, rootTitleStyle } from '../../ui/qingshi/index.tsx';
+import { FadeIn, colors, rootTitleStyle } from '../../ui/qingshi/index.tsx';
+import { BrandHalo } from '../accounts/BrandHalo.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import type { MeRow } from '../../config/featureFlags.ts';
 import { privacySendLine } from '../meals/consentCopy.ts';
@@ -22,49 +23,48 @@ type WelcomeProps =
 export function WelcomeScreen({ onStart, auth }: WelcomeProps) {
   const inset = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
-  const availableWidth = width - inset.left - inset.right - 56;
+  const availableWidth = width - inset.left - inset.right - 48;
   const availableHeight = height - inset.top - inset.bottom;
-  const artworkWidth = 0.85 * Math.min(264, availableWidth, Math.max(112, availableHeight * (fontScale > 1.3 ? 0.27 : 0.33)));
-  // The original 1024px artwork includes transparent margins around the 635×586px mascot.
-  const mascotSize = artworkWidth * 1024 / 635;
+  const haloSize = Math.round(Math.min(288, availableWidth, Math.max(160, availableHeight * (fontScale > 1.3 ? 0.28 : 0.36))));
   return <View style={welcome.screen}>
     <BackgroundWash />
     <ScrollView contentContainerStyle={[welcome.content, {
-      paddingTop: inset.top + Math.min(92, availableHeight * 0.11),
-      paddingBottom: inset.bottom + Math.min(100, availableHeight * 0.12),
-      paddingLeft: inset.left + 28, paddingRight: inset.right + 28,
+      paddingTop: inset.top + Math.min(64, availableHeight * 0.08),
+      paddingBottom: inset.bottom + Math.min(40, availableHeight * 0.05),
+      paddingLeft: inset.left + 24, paddingRight: inset.right + 24,
     }]}>
       <View style={welcome.hero}>
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-          style={[welcome.artwork, { width: artworkWidth, aspectRatio: 635 / 586 }]}>
-          <Image source={require('../../../assets/brand/foreground.png')} resizeMode="contain" style={{ width: mascotSize, height: mascotSize }} />
-        </View>
-        <View style={welcome.copy}>
+        <FadeIn><BrandHalo size={haloSize} /></FadeIn>
+        <FadeIn delay={120} style={welcome.copy}>
+          <Text accessible={false} importantForAccessibility="no" style={welcome.eyebrow}>QINGSHI</Text>
           <Text accessibilityRole="header" style={welcome.title}>轻食记</Text>
+          <View style={welcome.rule} />
           <Text style={welcome.tagline}>拍一张照片，记下这一餐。</Text>
-        </View>
+        </FadeIn>
       </View>
-      <View style={welcome.actions}>
+      <FadeIn delay={240} style={welcome.actions}>
         {auth ? <>
           <PillButton variant="brand" label="开始使用" onPress={auth.onStart} />
           <AuthSwitchLink text="已有账号？" action="立即登录" onPress={auth.onLogin} />
           {auth.notice ? <Text accessibilityRole="alert" style={welcome.notice}>{auth.notice}</Text> : null}
         </> : <PillButton variant="brand" label="开始建档" onPress={onStart} />}
-      </View>
+      </FadeIn>
     </ScrollView>
   </View>;
 }
 
 const welcome = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { flexGrow: 1, width: '100%', maxWidth: 460, alignSelf: 'center', gap: 28 },
-  hero: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 26 },
-  notice: { color: mistBlueTheme.text, fontSize: 14, lineHeight: 20, textAlign: 'center' },
-  copy: { alignSelf: 'stretch', alignItems: 'center', gap: 8 },
-  title: { fontSize: 50, lineHeight: 60, fontWeight: '700', letterSpacing: 0.5, color: mistBlueTheme.text, textAlign: 'center' },
-  tagline: { fontSize: 18, lineHeight: 26, color: mistBlueTheme.secondary, textAlign: 'center' },
-  artwork: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  actions: { gap: 12 },
+  content: { flexGrow: 1, width: '100%', maxWidth: 440, alignSelf: 'center', gap: 28 },
+  hero: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 28 },
+  notice: { color: colors.text, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  copy: { alignSelf: 'stretch', alignItems: 'center' },
+  // 拉丁字母的小号宽字距做品牌副标，中文主标题加一点字距、不用最粗的字重。
+  eyebrow: { color: colors.muted, fontSize: 12, lineHeight: 16, fontWeight: '600', letterSpacing: 4, marginBottom: 10, textAlign: 'center' },
+  title: { fontSize: 40, lineHeight: 50, fontWeight: '700', letterSpacing: 6, marginRight: -6, color: colors.text, textAlign: 'center' },
+  rule: { width: 24, height: 2, borderRadius: 1, backgroundColor: colors.text, opacity: 0.16, marginTop: 16, marginBottom: 14 },
+  tagline: { fontSize: 16, lineHeight: 24, letterSpacing: 0.5, color: colors.muted, textAlign: 'center' },
+  actions: { gap: 6 },
 });
 
 type InfoSection = { title: string; lines: readonly string[] };
