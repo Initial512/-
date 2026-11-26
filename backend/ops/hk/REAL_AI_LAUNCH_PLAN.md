@@ -15,16 +15,17 @@
 - 历史账务保持原状：`unknown_reservations=1`（¥2.20，`dsflash-doc-20261118-cny-nano-peak-v1`），`legacy_cny_accounts`（global/user 各预留 ¥2.20），`global.spent=¥0.01274320`。
 - 服务器现存 `/opt/qingshiji-hk/backend/private-state/deepseek-key/api.key`（35 字节，`0400 10001:10001`，SHA-256 前 8 位 `6fbab377`）；`deepseek-state/policy.json` 已于 2026-11-25 过期（fail-closed）。
 
-### 正式开放前必须先解决的 3 项技术前置条件
+### 正式开放前技术前置条件与准备进展
 
-1. **`ENVIRONMENT=production` 与 `PROVIDER=deepseek` 的配置校验冲突**：
-   - 当前冻结源码 `backend/app/config.py:64-79` 在 `ENVIRONMENT=production` 下硬性要求 `provider == "mock"`，会阻止 `ENVIRONMENT=production + PROVIDER=deepseek` 启动。
-   - 正式开放前须在一次小范围评审变更中放行 `ENVIRONMENT=production` 搭配 `PROVIDER=deepseek`（同时强约束 `ALLOW_REAL_AI=true`、`MOCK_AUTO_ALLOWANCE=false`、`REAL_AI_POLICY_FILE`、`DEEPSEEK_KEY_FILE`、`DISPATCH_MARKER_FILE` 及最小密钥挂载），并补充 `compose.release.deepseek.yaml`（基于 `compose.release.yaml` 保留 `pull_policy: never`、固定 digest、只读根文件系统及 `--forwarded-allow-ips=172.30.47.1`）与 `check_release_config.py` 的真实 AI 校验模式，经隔离 PostgreSQL 17.4 回归后重新构建冻结 OCI。
+1. **`ENVIRONMENT=production` 与 `PROVIDER=deepseek` 配置、外联门禁与发布校验（已在 `3b569ec` 完成）**：
+   - `backend/app/config.py` 已放行 `ENVIRONMENT=production` 搭配 `PROVIDER=deepseek`，并实施最小权限约束：`api` 禁止声明 `DEEPSEEK_KEY_FILE`、`worker` 必须声明 `DEEPSEEK_KEY_FILE`、`account-maintenance` 强制保持 `PROVIDER=mock`。
+   - `LIVE_NETWORK_APPROVED` 在 `backend/app/deepseek_transport.py` 中继续保持 `False`（直接实例化 `LiveHTTPSTransport` 或非生产/非 worker/未开 `ALLOW_REAL_AI` 的 `RealVisionProvider` 均立即 fail-closed 抛 `ProviderDisabled`）。仅当生产 `worker` 满足 `ENVIRONMENT=production`、`SERVICE_ROLE=worker`、`PROVIDER=deepseek`、`ALLOW_REAL_AI=true`、`MOCK_AUTO_ALLOWANCE=false` 且存在有效 `dispatch/epoch` 与 `real_ai_policy_file` 时，由 `RealVisionProvider` 注入回调在每次 `preflight()` 与 `LiveHTTPSTransport.post()` 建连前实时复验 `policy.json`；若策略缺失、过期、代次不符或权限放宽，在任何网络字节发出前即抛 `ProviderDisabled`，并由 `worker.py` 调用 `abort_unsent` 释放预留（不产生 `unknown`）。
+   - 已新增正式覆盖文件 [compose.release.deepseek.yaml](compose.release.deepseek.yaml)，并在 [check_release_config.py](check_release_config.py) 新增 `release-deepseek` 校验模式（支持 `--key-file`、`--deepseek-key-file`、`--policy-file` 只输出指纹/结构校验）。
+   - 新后端候选镜像已冻结于 `backend/validation-evidence/qingshiji-0.4.2-3b569ec-linux-amd64.oci.tar`（`linux/amd64`，UID `10001`，`0016` 头，manifest digest `sha256:93dbbbb5aa6c5d71e52b320e51d212a0230265ee916d7280379f5bae02892120`，归档 SHA-256 `2ad8a95aac1e8768f41f8b29ebe648a5cde0c46b89f73925c9fcde16f1e56d73`）。已完成本地隔离 PostgreSQL 17.4 全量 458 项（0 跳过）及生产 DeepSeek 测试替身端到端回归（0 真实外联）；**本机当前无 Azure VM（`48.216.241.101`）SSH 登录配置，待补齐 Azure SSH 入口后在 Azure 容器侧补做镜像导入与替身冒烟**。本轮未部署香港生产。
 2. **发送次数授予上限（`ai_send_limits`）**：
-   - `backend/app/send_limits.py:43` 当前硬编码单次 `grant-sends` 上限 `MAX_GRANT_SENDS = 100`。
-   - 面向小范围灰度（如 5 人 7 天）可通过按批 `grant-sends --kind recognition/recipe --sends 100` 共享池运行；面向持续普通用户开放前，须决定是否扩展单次授予上限或改为按日/月周期发送限额，避免次数用尽即返回 `503 real_vision_slot_unavailable`。
-3. **历史暴露密钥撤销确认**：
-   - 历史已暴露的 Key 指纹 `721cac4d` 与 `cf099823` 须由所有者在供应商控制台确认已彻底撤销。
+   - `backend/app/send_limits.py:43` 维持单次 `grant-sends` 上限 `MAX_GRANT_SENDS = 100`（小范围试运行沿用现有机制，分批授予即可）。
+3. **历史暴露密钥撤销确认与新 Key 写入（待所有者本人执行）**：
+   - 历史已暴露的 Key 指纹 `721cac4d` 与 `cf099823` 须由所有者在供应商控制台确认已彻底撤销，并由本人生成新 Key 直接写入香港主机。
 
 ---
 
