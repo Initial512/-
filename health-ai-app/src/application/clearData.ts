@@ -24,6 +24,12 @@ function parsePaths(json: string): string[] | null {
 const FILE_BATCH = 25;
 /** This dedicated table survives app_settings cleanup. The delete and manifest commit together. */
 type ClearDeps = Pick<AppDeps, 'db' | 'files' | 'now'>;
+async function listClearFiles(files: ClearDeps['files']): Promise<string[]> {
+  const photos = await files.listAllPhotos();
+  const covers = await files.listCacheFiles?.('recipe-covers') ?? [];
+  return [...photos, ...covers.filter(path => /^recipe-covers\/r[a-f0-9]{8}-[a-f0-9]{24}\.webp(?:\.[a-f0-9-]{36}\.part)?$/.test(path))];
+}
+
 async function finishFiles(deps: ClearDeps, progress: Progress, syncMode?: ClearSyncMode): Promise<void> {
   if (progress.completed) { setCleanupPending(false); return; }
   setCleanupPending(true);
@@ -44,7 +50,7 @@ async function finishFiles(deps: ClearDeps, progress: Progress, syncMode?: Clear
     }
     // Boolean per-file existence checks may also mask an access failure. Completion
     // requires a fresh, complete directory scan, not merely an exhausted old manifest.
-    const residual = await deps.files.listAllPhotos();
+    const residual = await listClearFiles(deps.files);
     if (residual.length) {
       await deps.db.runAsync('UPDATE data_clear_progress SET paths_json=? WHERE id=1', [JSON.stringify(residual)]);
       throw new Error('photo cleanup remains pending');
@@ -82,7 +88,7 @@ async function applyClearedState(tx: SqlExecutor, syncMode: ClearSyncMode, now: 
 async function scanAndClear(deps: ClearDeps, rollback?: { prior: Progress | null }, syncMode: ClearSyncMode = 'local'): Promise<void> {
   const pendingMarker = scanMarkers[syncMode];
   let paths: string[];
-  try { paths = await deps.files.listAllPhotos(); }
+  try { paths = await listClearFiles(deps.files); }
   catch (error) { setCleanupPending(true); throw error; }
   try {
     await deps.db.transaction(async tx => {

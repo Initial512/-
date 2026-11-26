@@ -1,3 +1,4 @@
+import { fetch as expoFetch } from 'expo/fetch';
 import { accountApiUrl, GATEWAY_TEST_APPLICATION_ID, isAccountDevelopmentEnabled, isManagedGatewayBuild, isManagedGatewayEnabled, isWebAccountPreview } from '../config/accountFlags.ts';
 import { hasCurrentAgreements } from '../application/accounts/agreements.ts';
 import { createVisionGateway } from '../application/accounts/visionGateway.ts';
@@ -58,7 +59,7 @@ export async function createAppDeps(): Promise<AppDeps> {
   const db = scoped?.db ?? await openHealthDatabase();
   return {
     db,
-    recovery: createRecoveryCoordinator(db, readNativeConfiguration),
+    recovery: createRecoveryCoordinator(scoped?.uninstrumentedDb ?? db, readNativeConfiguration),
     files: scoped?.files ?? expoFileOps,
     keys: scoped && visionGateway ? { ...scoped.keys, verifiedInstance: async () => visionGateway.identity() }
       : scoped?.keys ?? createApiKeyStore(expoSecureStorage, () => Crypto.randomUUID()),
@@ -72,7 +73,7 @@ export async function createAppDeps(): Promise<AppDeps> {
         return () => subscription.remove();
       },
     },
-    recipeCatalog: managedGateway ? createRemoteRecipeCatalog(scoped?.db ?? db, accountApiUrl(), isOnlineNow, fetch, Date.now, scoped?.files ?? expoFileOps) : undefined,
+    recipeCatalog: managedGateway ? createRemoteRecipeCatalog(scoped?.uninstrumentedDb ?? db, accountApiUrl(), isOnlineNow, expoFetch as typeof fetch, Date.now, scoped?.files ?? expoFileOps) : undefined,
     // Account development is offline-only for AI; production transport remains unchanged.
     ...(scoped ? { canCreateHealthProfile: scoped.canCreateHealthProfile } : {}),
     ...(scoped && !managedGateway ? { fetchImpl: async () => ({ status: 200, text: async () => JSON.stringify({ model: "account-development-mock", choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ food_items: [], shared_plate_or_portion_ambiguous: false, unreliable_image: false, uncertainty_notes: [] }) } }] }) }) } : {}),

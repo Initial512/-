@@ -23,6 +23,8 @@ export interface FileOps {
   listCacheFiles?(directory: string): Promise<string[]>;
   readBase64?(path: string): Promise<string>;
   writeVerified?(path: string, data: Uint8Array | string, size: number, sha256: string): Promise<void>;
+  writeVerifiedAsset?(path: string, data: Uint8Array, size: number, revision: string): Promise<void>;
+  rebuildThumbnail?(relativePath: string): Promise<void>;
   remove(relativePath: string): Promise<void>;
   /** 列出 photos/ 目录下的正式文件相对路径（不含 tmp） */
   listPhotos(): Promise<string[]>;

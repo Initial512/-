@@ -35,10 +35,16 @@ export class MealPhotoCloud {
   private closed = false;
   private readonly active = new Set<string>();
   private readonly downloads = new Map<string, Promise<boolean>>();
+  private readonly listeners = new Set<() => void>();
 
   private readonly options: Options;
 
   constructor(options: Options) { this.options = options; }
+
+  subscribeToChanges(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
 
   private assertOwner() {
     if (this.closed || !this.options.ownerCurrent()) throw new AccountError(401, 'account_mismatch');
@@ -103,6 +109,7 @@ export class MealPhotoCloud {
 
   async close() {
     this.closed = true;
+    this.listeners.clear();
     if (this.timer) clearTimeout(this.timer);
     await Promise.allSettled([this.flight, ...this.downloads.values()]);
   }
@@ -206,8 +213,13 @@ export class MealPhotoCloud {
     if (!photo || !this.transferable(photo)) return false;
     const exists = await files.exists(photo.relative_path);
     if (exists && photo.status === 'local_saved') return false;
+    const matches = async (path: string) => await files.exists(path) &&
+      await files.size(path) === photo.byte_size && await files.sha256(path) === photo.sha256;
+    // Preserve any unexpected pre-existing file. Publish to a separate scoped name.
+    const target = exists && !await matches(photo.relative_path)
+      ? `photos/cloud-sync/${photo.id}-${photo.sha256.slice(0, 16)}.jpg` : photo.relative_path;
     const chunks: string[] = [];
-    if (!exists) {
+    if (!await matches(target)) {
       if (this.options.online && !await this.options.online()) return false;
       const ref = this.ref(photo, context);
       let offset = 0;
@@ -227,29 +239,32 @@ export class MealPhotoCloud {
     let restored = false;
     await withLocalActivity(async () => {
       await this.assertContext(context);
+      const livePhoto = () => db.getFirstAsync<Photo>(live + ' AND p.id=? AND p.sha256=? AND p.relative_path=?',
+        [photoId, photo.sha256, photo.relative_path]);
+      if (!await livePhoto()) return;
+      if (chunks.length) await files.writeVerified!(target, chunks.join(''), photo.byte_size, photo.sha256);
+      if (!await matches(target)) return;
+      await files.rebuildThumbnail?.(target);
+      await this.assertContext(context);
       await db.transaction(async tx => {
         this.assertOwner();
-        const current = await tx.getFirstAsync<Photo>(live + ` AND p.id=? AND p.sha256=?
-          AND EXISTS (SELECT 1 FROM sync_state WHERE device_id=? AND generation=? AND reset_pending=0 AND disabled=0)`,
-        [photoId, photo.sha256, context.device_id, context.generation]);
-        if (!current || current.relative_path !== photo.relative_path) return;
-        const downloaded = !await files.exists(current.relative_path);
-        if (downloaded) {
-          if (!chunks.length) return;
-          await files.writeVerified!(current.relative_path, chunks.join(''), photo.byte_size, photo.sha256);
-        } else if (current.status === 'local_saved' || await files.size(current.relative_path) !== photo.byte_size
-          || await files.sha256(current.relative_path) !== photo.sha256) return;
-        this.assertOwner();
         await withRemoteApplyGuard(tx, async () => {
-          await tx.runAsync("UPDATE meal_photos SET status='local_saved' WHERE id=?", [photoId]);
+          const updated = await tx.runAsync(`UPDATE meal_photos SET status='local_saved',relative_path=?
+            WHERE id=? AND sha256=? AND relative_path=? AND status!='deleted'
+              AND EXISTS (SELECT 1 FROM meals WHERE id=meal_photos.meal_id AND deleted_at IS NULL)
+              AND EXISTS (SELECT 1 FROM sync_state WHERE device_id=? AND generation=? AND reset_pending=0 AND disabled=0)`,
+          [target, photoId, photo.sha256, photo.relative_path, context.device_id, context.generation]);
+          if (!updated.changes) return;
+          if (chunks.length) await tx.runAsync(`INSERT INTO meal_photo_backup(photo_id,generation,confirmed_sha256) VALUES(?,?,?)
+            ON CONFLICT(photo_id) DO UPDATE SET generation=excluded.generation,confirmed_sha256=excluded.confirmed_sha256`,
+          [photoId, context.generation, photo.sha256]);
+          restored = true;
         });
-        // A downloaded copy has the same verified receipt as an uploaded copy.
-        if (downloaded) await tx.runAsync(`INSERT INTO meal_photo_backup(photo_id,generation,confirmed_sha256) VALUES(?,?,?)
-          ON CONFLICT(photo_id) DO UPDATE SET generation=excluded.generation,confirmed_sha256=excluded.confirmed_sha256`,
-        [photoId, context.generation, photo.sha256]);
-        restored = true;
       });
+      // A delete completed after file publication may have recorded the former path.
+      if (!restored && target !== photo.relative_path) await removePhotoFilesWithResult(files, target);
     }, true);
+    if (restored) for (const listener of this.listeners) listener();
     return restored;
   }
 
@@ -261,12 +276,13 @@ export class MealPhotoCloud {
     return photos.filter(photo => this.transferable(photo) && !this.active.has(photo.id) && !this.downloads.has(photo.id));
   }
 
-  async confirmedCache(): Promise<{ context: Context; digests: Map<string, string> } | null> {
+  async confirmedCache(remote = true): Promise<{ context: Context; digests: Map<string, string> } | null> {
     try {
       const { db, files } = this.options;
       const context = await this.context();
-      if (this.options.online && !await this.options.online()) return null;
+      if (remote && this.options.online && !await this.options.online()) return null;
       const candidates = await this.eligible(context, db);
+      if (!remote) return { context, digests: new Map(candidates.map(photo => [photo.id, photo.sha256])) };
       const present = [];
       for (const photo of candidates) {
         if (await files.exists(photo.relative_path) || await files.exists(thumbRelativePath(photo.relative_path))) present.push(photo);
@@ -287,29 +303,37 @@ export class MealPhotoCloud {
     const { db, files } = this.options;
     let bytes = 0;
     let failed = false;
-    const process = async (tx: SqlExecutor) => {
-      this.assertOwner();
-      for (const photo of await this.eligible(confirmation.context, tx)) {
-        if (confirmation.digests.get(photo.id) !== photo.sha256) continue;
-        if (await files.exists(photo.relative_path)
-          && (await files.size(photo.relative_path) !== photo.byte_size || await files.sha256(photo.relative_path) !== photo.sha256)) continue;
-        for (const path of new Set([photo.relative_path, thumbRelativePath(photo.relative_path)])) {
-          if (await files.exists(path)) bytes += await files.size(path);
-        }
-        if (!remove) continue;
+    this.assertOwner();
+    for (const photo of await this.eligible(confirmation.context, db)) {
+      if (confirmation.digests.get(photo.id) !== photo.sha256) continue;
+      if (await files.exists(photo.relative_path)
+        && (await files.size(photo.relative_path) !== photo.byte_size || await files.sha256(photo.relative_path) !== photo.sha256)) continue;
+      const paths = new Set([photo.relative_path, thumbRelativePath(photo.relative_path)]);
+      for (const path of paths) if (await files.exists(path)) bytes += await files.size(path);
+      if (!remove) continue;
+      await this.assertContext(confirmation.context);
+      // Commit a recoverable cache miss before physical deletion. An interruption
+      // leaves either a valid local file to adopt or a confirmed cloud copy to restore.
+      let canRemove = false;
+      await db.transaction(tx => withRemoteApplyGuard(tx, async () => {
+        const matches = await tx.getFirstAsync<Photo>(live + available + ` AND p.id=? AND p.relative_path=? AND p.sha256=?
+          AND EXISTS (SELECT 1 FROM meal_photo_backup WHERE photo_id=p.id AND generation=? AND confirmed_sha256=p.sha256)
+          AND EXISTS (SELECT 1 FROM sync_state WHERE generation=? AND reset_pending=0 AND disabled=0)`,
+        [photo.id, photo.relative_path, photo.sha256, confirmation.context.generation, confirmation.context.generation]);
+        if (!matches || this.active.has(photo.id) || this.downloads.has(photo.id)) return;
+        await tx.runAsync("UPDATE meal_photos SET status='missing' WHERE id=? AND status='local_saved'", [photo.id]);
+        canRemove = true;
+      }));
+      if (canRemove) {
         const result = await removePhotoFilesWithResult(files, photo.relative_path);
         failed ||= result.main === 'failed' || result.thumbnail === 'failed';
-        if (result.main === 'failed') continue;
-        await withRemoteApplyGuard(tx, async () => {
-          await tx.runAsync("UPDATE meal_photos SET status='missing' WHERE id=? AND status='local_saved'", [photo.id]);
-        });
       }
-    };
-    if (remove) await db.transaction(process);
-    else await process(db);
+    }
+    if (remove) for (const listener of this.listeners) listener();
     if (failed) throw new Error('照片缓存清理未完成');
     return bytes;
   }
+
 }
 
 export async function removeMealPhoto({ db, files }: Pick<Options, 'db' | 'files'>, mealId: string, photoId: string) {

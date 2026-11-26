@@ -200,7 +200,7 @@ test('切换清理模式时恢复待扫描意图并完成文件与数据库清�
     assert.equal(await env.deps.db.getFirstAsync('SELECT 1 FROM meals'), null);
     assert.equal(await env.deps.db.getFirstAsync('SELECT 1 FROM meal_photo_file_deletions'), null);
     assert.deepEqual(await original(), []);
-    const state = await env.deps.db.getFirstAsync('SELECT generation,disabled,reset_pending FROM sync_state');
+    const state = await env.deps.db.getFirstAsync<{ generation: number; disabled: number; reset_pending: number }>('SELECT generation,disabled,reset_pending FROM sync_state');
     assert.deepEqual({ ...state }, { generation: 0, disabled: 0, reset_pending: 0 });
   } finally { env.cleanup(); }
 });

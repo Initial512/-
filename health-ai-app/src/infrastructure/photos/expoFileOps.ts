@@ -9,13 +9,15 @@ import { listPhotoTree } from './photoTree.ts';
 import { MAX_SOURCE_PHOTO_BYTES, PHOTO_DIR, PHOTO_TMP_DIR, STORED_JPEG_QUALITY, STORED_MAX_EDGE_PX, THUMB_JPEG_QUALITY, THUMB_MAX_EDGE_PX, type FileOps } from './photoStore.ts';
 import { renderJpeg, saveJpeg, withRenderedImage } from './imagePrep.ts';
 import { toHex } from './hex.ts';
+import { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
 
 export function createExpoFileOps(root = ""): FileOps {
 if (root && !/^datasets\/[A-Za-z0-9-]{8,64}$/.test(root)) throw new Error("数据集路径无效");
 const base = () => root ? new Directory(Paths.document, root) : Paths.document;
 function resolve(relativePath: string): File {
-  if (relativePath.includes('..') || relativePath.startsWith('/') || relativePath.includes('\\')) throw new Error('非法路径');
-  return new File(base(), ...relativePath.split('/'));
+  const parts = relativePath.split('/');
+  if (parts.some(part => !part || /[\\\u0000]/.test(part) || /%(?:2e|2f|5c|00)/i.test(part) || part === '.' || part === '..')) throw new Error('非法路径');
+  return new File(base(), ...parts);
 }
 
 function ensureDir(relativeDir: string): void {
@@ -72,6 +74,55 @@ async function compressPhoto(sourceUri: string, mainRelative: string, thumbRelat
   }
 }
 
+async function writeVerified(path: string, data: Uint8Array | string, size: number, expected: string, revision = false): Promise<void> {
+  if (!(revision ? /^[a-f0-9]{24}$/ : /^[a-f0-9]{64}$/).test(expected) || !Number.isSafeInteger(size) || size <= 0) {
+    throw new Error('文件完整性校验参数无效');
+  }
+  const target = resolve(path);
+  const slash = path.lastIndexOf('/');
+  if (slash > 0) ensureDir(path.slice(0, slash));
+  async function matches(file: File) {
+    if (!file.exists || file.size !== size) return false;
+    const hash = toHex(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, await file.bytes()));
+    return revision ? hash.slice(0, 24) === expected : hash === expected;
+  }
+  if (target.exists) {
+    if (await matches(target)) return;
+    throw new Error('目标文件已存在');
+  }
+  const temp = resolve(`${path}.${Crypto.randomUUID()}.part`);
+  const temporaryUri = temp.uri;
+  try {
+    temp.create();
+    await temp.write(data, typeof data === 'string' ? { encoding: 'base64' } : undefined);
+    if (!await matches(temp)) throw new Error('文件完整性校验失败');
+    try { await temp.move(target, { overwrite: false }); }
+    catch (error) {
+      if (!await matches(target)) throw error;
+    }
+  } finally {
+    const remaining = new File(temporaryUri);
+    if (remaining.exists) remaining.delete();
+  }
+}
+
+async function rebuildThumbnail(path: string) {
+  const thumb = resolve(thumbRelativePath(path));
+  if (thumb.uri === resolve(path).uri || thumb.exists) return;
+  const saved = await renderJpeg(resolve(path).uri, THUMB_MAX_EDGE_PX, THUMB_JPEG_QUALITY);
+  try {
+    await new File(saved.uri).copy(thumb, { overwrite: false });
+  } catch (error) {
+    if (!thumb.exists) throw error;
+  } finally {
+    if (saved.fileId) await releaseAndroidPhoto(saved.fileId);
+    else {
+      const staging = new File(saved.uri);
+      if (staging.exists) staging.delete();
+    }
+  }
+}
+
 /** 基于 expo-file-system（SDK 58 面向对象 API）的私有目录文件操作 */
 return {
   clearTemporaryCache: clearAndroidPhotoCache,
@@ -82,21 +133,9 @@ return {
       .map(entry => `${directory}/${entry.name}`) : [];
   },
   async readBase64(path) { return resolve(path).base64(); },
-  async writeVerified(path, data, size, sha256) {
-    ensureDir(path.slice(0, path.lastIndexOf('/')));
-    const target = resolve(path);
-    const temp = resolve(`${path}.${Crypto.randomUUID()}.part`);
-    try {
-      temp.create();
-      temp.write(data, typeof data === 'string' ? { encoding: 'base64' } : undefined);
-      const hash = toHex(await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, await temp.bytes()));
-      if (temp.size !== size || !hash.startsWith(sha256)) throw new Error('文件完整性校验失败');
-      await temp.move(target);
-    } finally {
-      // Expo updates the File URI after moving it.
-      if (temp.uri !== target.uri && temp.exists) temp.delete();
-    }
-  },
+  writeVerified,
+  writeVerifiedAsset: (path, data, size, revision) => writeVerified(path, data, size, revision, true),
+  rebuildThumbnail,
   async copyIn(sourceUri, relativePath) {
     ensureDir(PHOTO_TMP_DIR);
     const dest = resolve(relativePath);

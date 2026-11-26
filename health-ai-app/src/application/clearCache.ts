@@ -21,7 +21,7 @@ async function temporaryFiles({ db, files }: CacheDeps, remove: boolean) {
 
 export async function cacheSize(deps: CacheDeps): Promise<number> {
   const { recipeCatalog, files, photoCloud } = deps;
-  const confirmation = await photoCloud?.confirmedCache();
+  const confirmation = await photoCloud?.confirmedCache(false);
   const sizes = await Promise.all([
     recipeCatalog?.cacheBytes(), files.temporaryCacheBytes?.(),
     withPhotoScan(() => temporaryFiles(deps, false)), photoCloud?.processCache(confirmation ?? null, false),
@@ -31,8 +31,8 @@ export async function cacheSize(deps: CacheDeps): Promise<number> {
 
 export async function clearCache(deps: CacheDeps): Promise<void> {
   const { recipeCatalog, files, photoCloud } = deps;
-  const confirmation = await photoCloud?.confirmedCache();
   await withMaintenance(async () => {
+    const confirmation = await photoCloud?.confirmedCache();
     clearPreparedImageCache();
     const results = await Promise.allSettled([
       recipeCatalog?.clearCache(), files.clearTemporaryCache?.(), temporaryFiles(deps, true),

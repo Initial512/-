@@ -9,6 +9,39 @@ type Cached<T> = { savedAt: number; value: T };
 export type CatalogResult<T> = { value: T; cached: boolean };
 const COVER_DIR = 'recipe-covers';
 const MAX_COVER_BYTES = 2 * 1024 * 1024;
+const MAX_JSON_BYTES = 4 * 1024 * 1024;
+const MAX_CACHE_BYTES = 64 * 1024 * 1024;
+const MAX_CACHED_DETAILS = 128;
+
+async function boundedBody(response: Response, limit: number): Promise<Uint8Array> {
+  const announced = Number(response.headers.get('content-length'));
+  if (announced > limit) throw new Error('recipe_resource_too_large');
+  const reader = response.body?.getReader();
+  if (!reader) {
+    if (announced <= 0) throw new Error('recipe_resource_length_missing');
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length > limit) throw new Error('recipe_resource_too_large');
+    return bytes;
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      size += chunk.value.byteLength;
+      if (size > limit) throw new Error('recipe_resource_too_large');
+      chunks.push(chunk.value);
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    throw error;
+  } finally { reader.releaseLock(); }
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
+  return body;
+}
 const CACHE_PREFIX = 'recipe-cache:v1:';
 const FRESH_MS = 5 * 60 * 1000;
 const categories = new Set(RECIPE_CATEGORIES.map(entry => entry.key));
@@ -81,8 +114,43 @@ export function createRemoteRecipeCatalog(db: SqlDatabase, base: string, online:
       signal?.removeEventListener('abort', abort);
     }
   }
-  const readJson = (response: Response): Promise<unknown> => response.json();
+  const readJson = async (response: Response): Promise<unknown> => JSON.parse(new TextDecoder().decode(await boundedBody(response, MAX_JSON_BYTES)));
   const assetPaths = async () => (await files?.listCacheFiles?.(COVER_DIR) ?? []).filter(path => validCoverPath.test(path));
+  async function prune(allowed?: ReadonlySet<string>) {
+    const entries = await db.getAllAsync<{ key: string; bytes: number; revision: string | null }>(
+      `SELECT key,length(CAST(value AS BLOB)) AS bytes,
+        CASE WHEN json_valid(value) THEN json_extract(value,'$.value.cover_revision') END AS revision
+        FROM app_settings WHERE substr(key,1,?)=?
+        ORDER BY CASE WHEN json_valid(value) THEN json_extract(value,'$.savedAt') END DESC,key`,
+      [prefix.length, prefix]);
+    let size = entries.find(row => row.key === prefix + 'list')?.bytes ?? 0;
+    const retained = new Set<string>();
+    const paths = await assetPaths();
+    const physical = new Set(paths);
+    let kept = 0;
+    for (const entry of entries) {
+      const id = entry.key.slice(prefix.length);
+      if (id === 'list') continue;
+      const path = recipeId.test(id) && entry.revision && revision.test(entry.revision)
+        ? `${COVER_DIR}/${id}-${entry.revision}.webp` : null;
+      const coverSize = path && physical.has(path) ? await files!.size(path) : 0;
+      if ((allowed && !allowed.has(id)) || kept >= MAX_CACHED_DETAILS
+          || size + entry.bytes + coverSize > MAX_CACHE_BYTES || !path) {
+        await db.runAsync('DELETE FROM app_settings WHERE key=?', [entry.key]);
+        details.delete(id);
+        continue;
+      }
+      kept++;
+      size += entry.bytes + coverSize;
+      retained.add(path);
+    }
+    for (const path of paths) {
+      if (retained.has(path)) continue;
+      await files!.remove(path);
+      covers.delete(path);
+    }
+  }
+
   const cachedCover = async (row: CatalogRow, started: number) => {
     const path = coverPath(row);
     if (files && await files.exists(path)
@@ -142,8 +210,11 @@ export function createRemoteRecipeCatalog(db: SqlDatabase, base: string, online:
           const value = await get(search ? '?' + search : '', readJson, signal);
           if (!catalogList(value)) throw new Error('invalid_recipe_catalog');
           if (generation === started) {
+            if (!query && !category) latest.clear();
             for (const row of value.recipes) latest.set(row.id, row);
-            if (!query && !category) await persist(async () => { await save('list', value); }, started);
+            if (!query && !category) await persist(async () => {
+              if (await save('list', value)) await prune(new Set(value.recipes.map(row => row.id)));
+            }, started);
           }
           if (signal?.aborted) throw signal.reason;
           return { value, cached: false };
@@ -174,24 +245,24 @@ export function createRemoteRecipeCatalog(db: SqlDatabase, base: string, online:
       if (signal?.aborted) throw signal.reason;
       const expected = latest.get(id);
       const refresh = force || !cache || now() - cache.savedAt >= FRESH_MS || (expected && versionChanged(cache.value, expected));
-      if (connected && (refresh || (files?.writeVerified && !hasCover))) {
+      if (connected && (refresh || (files?.writeVerifiedAsset && !hasCover))) {
         try {
           const value = refresh ? await get('/' + id, readJson, signal) : cache!.value;
           if (!validate(value)) throw new Error('invalid_recipe_detail');
           const path = coverPath(value);
-          if (files?.writeVerified && !(hasCover && cache && coverPath(cache.value) === path) && !await cachedCover(value, started)) {
+          if (files?.writeVerifiedAsset && !(hasCover && cache && coverPath(cache.value) === path) && !await cachedCover(value, started)) {
             try {
               const image = await get(coverEndpoint(value), async response => {
                 const size = Number(response.headers.get('content-length'));
                 if (size > MAX_COVER_BYTES || !response.headers.get('content-type')?.startsWith('image/webp')) throw new Error('invalid_recipe_cover');
-                const bytes = new Uint8Array(await response.arrayBuffer());
-                if (!bytes.length || bytes.length > MAX_COVER_BYTES) throw new Error('invalid_recipe_cover');
+                const bytes = await boundedBody(response, MAX_COVER_BYTES);
+                if (!bytes.length) throw new Error('invalid_recipe_cover');
                 return bytes;
               }, signal);
               await persist(async () => {
                 if (await cachedCover(value, started)) return;
                 if (await files.exists(path)) await files.remove(path);
-                await files.writeVerified!(path, image, image.length, value.cover_revision);
+                await files.writeVerifiedAsset!(path, image, image.length, value.cover_revision);
               }, started);
               if (generation === started) covers.add(path);
             } catch (error) {
@@ -203,15 +274,21 @@ export function createRemoteRecipeCatalog(db: SqlDatabase, base: string, online:
             details.set(id, value);
             if (refresh) await persist(async () => {
               if (!await save(id, value)) return;
-              if (cache && coverPath(cache.value) !== path && covers.has(coverPath(cache.value))) {
-                await files?.remove(coverPath(cache.value));
-                covers.delete(coverPath(cache.value));
-              }
+              await prune();
             }, started);
           }
           return { value, cached: false };
         } catch (error) {
           if (signal?.aborted) throw signal.reason;
+          if (error instanceof Error && error.message === 'recipe_not_found') {
+            await persist(async () => {
+              await db.runAsync('DELETE FROM app_settings WHERE key=?', [prefix + id]);
+              details.delete(id);
+              latest.delete(id);
+              await prune();
+            }, started);
+            throw error;
+          }
           if (!cache) throw error;
           return { value: cache.value, cached: true };
         }

@@ -74,6 +74,20 @@ export function nodeFileOps(root: string): FileOps {
     if (rel.includes('..')) throw new Error('非法路径');
     return join(root, ...rel.split('/'));
   };
+  async function writeVerified(rel: string, data: Uint8Array | string, size: number, sha256: string, revision = false) {
+      const bytes = typeof data === 'string' ? Buffer.from(data, 'base64') : data;
+      if (!(revision ? /^[a-f0-9]{24}$/ : /^[a-f0-9]{64}$/).test(sha256) || bytes.length !== size
+          || createHash('sha256').update(bytes).digest('hex').slice(0, revision ? 24 : 64) !== sha256) {
+        throw new Error('文件完整性校验失败');
+      }
+      const target = abs(rel);
+      const temp = target + '.part';
+      await mkdir(dirname(target), { recursive: true });
+      try {
+        await writeFile(temp, bytes);
+        await rename(temp, target);
+      } finally { await rm(temp, { force: true }); }
+  }
   return {
     async listCacheFiles(directory) {
       try {
@@ -85,18 +99,11 @@ export function nodeFileOps(root: string): FileOps {
       }
     },
     async readBase64(rel) { return (await readFile(abs(rel))).toString('base64'); },
-    async writeVerified(rel, data, size, sha256) {
-      const bytes = typeof data === 'string' ? Buffer.from(data, 'base64') : data;
-      if (bytes.length !== size || !createHash('sha256').update(bytes).digest('hex').startsWith(sha256)) {
-        throw new Error('文件完整性校验失败');
-      }
-      const target = abs(rel);
-      const temp = target + '.part';
-      await mkdir(dirname(target), { recursive: true });
-      try {
-        await writeFile(temp, bytes);
-        await rename(temp, target);
-      } finally { await rm(temp, { force: true }); }
+    writeVerified,
+    writeVerifiedAsset: (path, data, size, revision) => writeVerified(path, data, size, revision, true),
+    async rebuildThumbnail(path) {
+      const thumb = path.replace(/\.jpg$/, '.thumb.jpg');
+      if (thumb !== path && !await this.exists(thumb)) await copyFile(abs(path), abs(thumb));
     },
     async copyIn(sourceUri, rel) {
       await mkdir(dirname(abs(rel)), { recursive: true });

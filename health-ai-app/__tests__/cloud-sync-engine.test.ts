@@ -687,7 +687,7 @@ test('同代快照过期后从第一页重开并保留本地变更', async () =>
     await f.controller.runNow();
     await f.controller.runNow();
     assert.equal(read, 3);
-    assert.deepEqual((await f.opened.db.getAllAsync('SELECT id,weight_kg FROM weight_entries ORDER BY id')).map(row => ({ ...row })),
+    assert.deepEqual((await f.opened.db.getAllAsync<{ id: string; weight_kg: number }>('SELECT id,weight_kg FROM weight_entries ORDER BY id')).map(row => ({ ...row })),
       [{ id: 'cloud', weight_kg: 71 }, { id: 'offline', weight_kg: 68 }]);
     assert.ok(await f.opened.db.getFirstAsync("SELECT 1 FROM sync_outbox WHERE entity_id='offline'"));
   } finally { await f.close(); }

@@ -79,7 +79,9 @@ test('仅授权后新照片入队，离线保存和断点重试后可清理，�
     assert.equal(await cacheSize(cacheDeps), 2 * (CHUNK + 8));
 
     available = false;
-    assert.equal(await cacheSize(cacheDeps), 0);
+    const beforeCounting = requests.length;
+    assert.equal(await cacheSize(cacheDeps), 2 * (CHUNK + 8));
+    assert.equal(requests.length, beforeCounting, '统计只读已有持久化收据');
     await clearCache(cacheDeps);
     assert.ok(await deps.files.exists(saved.photo.relative_path), '服务端无法确认时保留照片');
     available = true;
@@ -96,7 +98,8 @@ test('仅授权后新照片入队，离线保存和断点重试后可清理，�
     assert.deepEqual(await Promise.all(['meals', 'ai_jobs', 'sync_outbox', 'sync_state'].map(table => deps.db.getAllAsync('SELECT * FROM ' + table))), before);
     assert.equal(await cloud.restore(saved.photo.id), true);
     assert.equal(await deps.files.sha256(saved.photo.relative_path), saved.photo.sha256);
-    assert.equal(await cacheSize(cacheDeps), CHUNK + 8);
+    assert.ok(await deps.files.exists(thumbRelativePath(saved.photo.relative_path)));
+    assert.equal(await cacheSize(cacheDeps), 2 * (CHUNK + 8));
     assert.ok(requests.every(path => path.startsWith('/v1/sync/photos/')));
   } finally { await cloud.close(); env.cleanup(); }
 });

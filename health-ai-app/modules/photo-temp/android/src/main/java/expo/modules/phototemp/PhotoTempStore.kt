@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Process as AndroidProcess
 import java.io.File
 import android.system.Os
+import android.system.OsConstants
+import android.system.ErrnoException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -44,8 +46,10 @@ internal class PhotoTempStore(
   // 仅记录本进程内成功释放（或确认已不存在）的 fileId。用于区分幂等重放与真正未知的 ID。
   private val releasedFileIds = mutableSetOf<String>()
   private var activeSession: Session? = null
+  private var closed = false
 
   fun initialize(): PhotoTempInitializeResult = synchronized(stateLock) {
+    if (closed) throw PhotoTempException("E_SESSION_CLOSED", "photo session closed")
     val root = ensuredRoot()
     val existing = activeSession
     if (existing != null) {
@@ -141,6 +145,7 @@ internal class PhotoTempStore(
     write: (FileOutputStream) -> Unit
   ): PhotoTempSaveOutcome {
     val reservation = synchronized(stateLock) {
+      if (closed) return PhotoTempSaveOutcome.Failure("E_SESSION_CLOSED", "photo session closed")
       val session = activeSession
         ?: return PhotoTempSaveOutcome.Failure("E_NOT_INITIALIZED", "initialize() must run before saving")
       val fileId = fileIdFactory()
@@ -176,7 +181,7 @@ internal class PhotoTempStore(
       }
       val (width, height) = dimensions(part)
       val byteSize = synchronized(stateLock) {
-        if (activeSession !== session || pendingWrites[fileId] !== reservation) {
+        if (closed || activeSession !== session || pendingWrites[fileId] !== reservation) {
           throw PhotoTempException("E_SESSION_CHANGED", "session changed before photo publication")
         }
         if (target.exists()) {
@@ -244,6 +249,7 @@ internal class PhotoTempStore(
     } finally {
       synchronized(stateLock) {
         if (pendingWrites[fileId] === reservation) pendingWrites.remove(fileId)
+        if (closed) finishClose()
       }
     }
   }
@@ -266,7 +272,22 @@ internal class PhotoTempStore(
     if (target.canonicalFile != target || target.exists()) {
       throw PhotoTempException("E_PHOTO_DESTINATION", "formal photo already exists")
     }
-    Os.rename(ensureInsideSession(session, entry.file).path, target.path)
+    try {
+      Os.lstat(target.path)
+      throw PhotoTempException("E_PHOTO_DESTINATION", "formal photo already exists")
+    } catch (error: ErrnoException) {
+      if (error.errno != OsConstants.ENOENT) {
+        throw PhotoTempException("E_PHOTO_DESTINATION", "formal destination is unavailable")
+      }
+    }
+    try {
+      Os.rename(ensureInsideSession(session, entry.file).path, target.path)
+    } catch (_: ErrnoException) {
+      throw PhotoTempException("E_PHOTO_MOVE", "unable to publish formal photo")
+    }
+    managedFiles.remove(fileId)
+    releasedFileIds.add(fileId)
+    Unit
   }
 
   fun release(fileId: String): PhotoTempReleaseOutcome = synchronized(stateLock) {
@@ -353,6 +374,25 @@ internal class PhotoTempStore(
     } finally {
       afterPublishHook = previous
       if (!bitmap.isRecycled) bitmap.recycle()
+    }
+  }
+
+  fun close() = synchronized(stateLock) {
+    closed = true
+    finishClose()
+  }
+
+  private fun finishClose() {
+    if (pendingWrites.isNotEmpty()) return
+    val session = activeSession ?: return
+    activeSession = null
+    try {
+      // Keep the session lock until the private temporary files have been removed.
+      runCatching { cleanupSession(session.dir.parentFile!!, session.dir, measure = false) }
+    } finally {
+      session.handle.release()
+      managedFiles.clear()
+      releasedFileIds.clear()
     }
   }
 
@@ -542,7 +582,7 @@ internal class PhotoTempStore(
     return canonical
   }
 
-  private fun requireActiveSession(): Session = activeSession
+  private fun requireActiveSession(): Session = (if (closed) null else activeSession)
     ?: throw PhotoTempException("E_NOT_INITIALIZED", "initialize() must run before this operation")
 
   private fun newFileId(): String {

@@ -92,7 +92,7 @@ function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDataba
     authorized: (path, body, method) => accountSession.authorized(path, body, method),
     cleanup: (mode: ClearSyncMode) => clearAllData({ db, files, now: Date.now }, { syncMode: mode }),
   }) : undefined;
-  return { ownerUserId: dataset.owner_user_id, canCreateHealthProfile: () => accountSession.state.user?.id === dataset.owner_user_id,
+  return { uninstrumentedDb: db, ownerUserId: dataset.owner_user_id, canCreateHealthProfile: () => accountSession.state.user?.id === dataset.owner_user_id,
     db: sync ? instrumentCloudSyncWrites(db, () => sync.notifyLocalChange()) : db, files, photoCloud,
     keys: guarded(createApiKeyStore(storage, () => Crypto.randomUUID()), lease), sync };
 }

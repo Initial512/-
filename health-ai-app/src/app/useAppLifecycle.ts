@@ -36,12 +36,14 @@ export function useAppLifecycle({ deps, navRef, refresh, refreshJobStatus, recov
     let lastAppState = AppState.currentState ?? 'unknown';
     let eligibilityVersion = 0;
     const triggers = createQueueTriggers((trigger) => runQueue(deps, trigger), lastAppState);
-    const unsubscribeSync = deps.sync?.subscribeToRemoteChanges(() => {
+    const refreshRemoteData = () => {
       if (!active) return;
       if (currentRoute(navRef.current).name === 'records') void refreshRecordsAll();
       else void refresh(deps);
       bumpDetailEpoch();
-    });
+    };
+    const unsubscribeSync = deps.sync?.subscribeToRemoteChanges(refreshRemoteData);
+    const unsubscribePhotos = deps.photoCloud?.subscribeToChanges(refreshRemoteData);
     setRecordNotificationsActive(lastAppState === 'active' || lastAppState === 'unknown');
     if (!coldStartScheduled.current) { coldStartScheduled.current = true; void triggers.start(); deps.sync?.start(); }
     const appSub = AppState.addEventListener('change', (state) => {
@@ -91,7 +93,8 @@ export function useAppLifecycle({ deps, navRef, refresh, refreshJobStatus, recov
         }
       }).catch(() => undefined);
     }, 30_000);
-    return () => { active = false; clearInterval(dueTimer); appSub.remove(); netSub.remove(); unsubscribeSync?.(); };
+    return () => { active = false; clearInterval(dueTimer); appSub.remove(); netSub.remove(); unsubscribeSync?.();
+      unsubscribePhotos?.(); };
   }, [deps, queries, runQueue, refresh, refreshRecordsAll, navRef, bumpDetailEpoch, setRecordNotificationsActive]);
 
   // 只有首页需要心跳。识别期间由任务指纹驱动状态切片，记录页和详情页由队列通知刷新。

@@ -41,6 +41,22 @@ class PhotoTempStoreJvmTest {
   private fun sessionDir(fixture: Fixture, sessionId: String): File = File(fixture.root, sessionId)
 
   @Test
+  fun closeRemovesOriginalFilesAndDoesNotReuseTheSession() {
+    val fixture = createStore()
+    val directory = sessionDir(fixture, fixture.store.initialize().sessionId)
+    File(directory, "${UUID.randomUUID()}.jpg").writeText("synthetic original")
+    fixture.store.close()
+    assertFalse(directory.exists())
+    fixture.store.close()
+    try {
+      fixture.store.initialize()
+      throw AssertionError("closed store accepted a session")
+    } catch (error: PhotoTempException) {
+      assertEquals("E_SESSION_CLOSED", error.errorCode)
+    }
+  }
+
+  @Test
   fun importedImagePixelLimitUsesLongAndAllowsBoundary() {
     validateImportedImageDimensions(25000, 10000)
     for ((width, height) in listOf(25001 to 10000, Int.MAX_VALUE to Int.MAX_VALUE)) {

@@ -5,6 +5,15 @@ import { photoTempModule } from '../../modules/photo-temp/index.ts';
 import { getInfoAsync, readDirectoryAsync } from 'expo-file-system/legacy';
 import { createExpoFileOps } from '../../src/infrastructure/photos/expoFileOps.ts';
 
+jest.mock('expo-crypto', () => {
+  const crypto = jest.requireActual<typeof import('node:crypto')>('node:crypto');
+  return {
+    CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+    digest: async (_algorithm: string, input: Uint8Array) => Uint8Array.from(crypto.createHash('sha256').update(input).digest()).buffer,
+    randomUUID: crypto.randomUUID,
+  };
+});
+
 jest.mock('expo-file-system', () => ({
   Directory: jest.fn((...paths: unknown[]) => ({ uri: paths.map(p => typeof p === 'object' && p && 'uri' in p ? p.uri : p).join('/') })),
   File: jest.fn(), Paths: { document: { uri: 'file:///private/' } },
@@ -81,4 +90,53 @@ test('C7 旧Android APK缺少可选批量接口时仍用完整异步回退，不
   filesAt('file:///private');
   expect((await createExpoFileOps().listAllPhotos()).length).toBe(2);
   expect(list).toHaveBeenCalledTimes(2); expect(info).toHaveBeenCalledTimes(4);
+});
+
+test('SDK 58 验证写入等待异步原生写入，保护现有目标与独立摘要契约', async () => {
+  const bytes = new Map<string, Uint8Array>();
+  const dirs = new Set<string>();
+  let failRename = false;
+  const uriFor = (...parts: unknown[]) => parts.map(part => typeof part === 'object' && part && 'uri' in part
+    ? String(part.uri).replace(/\/$/, '') : String(part)).join('/');
+  jest.mocked(Directory).mockImplementation((...parts) => {
+    const uri = uriFor(...parts);
+    return { uri, get exists() { return dirs.has(uri); }, create: () => dirs.add(uri) } as unknown as jest.Mocked<Directory>;
+  });
+  jest.mocked(File).mockImplementation((...parts) => {
+    let uri = uriFor(...parts);
+    return {
+      get uri() { return uri; },
+      get exists() { return bytes.has(uri); },
+      get size() { return bytes.get(uri)?.length ?? 0; },
+      create() { bytes.set(uri, new Uint8Array()); },
+      async write(value: Uint8Array | string, options?: { encoding?: string }) {
+        await Promise.resolve();
+        bytes.set(uri, typeof value === 'string' ? new Uint8Array(Buffer.from(value, options?.encoding === 'base64' ? 'base64' : 'utf8')) : value);
+      },
+      async bytes() { return bytes.get(uri); },
+      async move(destination: File, opts?: { overwrite?: boolean }) {
+        if (failRename || (bytes.has(destination.uri) && !opts?.overwrite)) throw new Error('synthetic native rename failed');
+        bytes.set(destination.uri, bytes.get(uri)!);
+        bytes.delete(uri);
+        uri = destination.uri;
+      },
+      delete() { bytes.delete(uri); },
+    } as unknown as jest.Mocked<File>;
+  });
+  const fs = createExpoFileOps();
+  const data = new Uint8Array([1, 2, 3, 4]);
+  const digest = '9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a';
+  await fs.writeVerified!('bare.jpg', 'AQIDBA==', 4, digest);
+  expect(dirs.size).toBe(0);
+  expect(await fs.sha256('bare.jpg')).toBe(digest);
+  await fs.writeVerified!('bare.jpg', data, 4, digest);
+  await expect(fs.writeVerified!('bare.jpg', data, 4, digest.slice(0, 24))).rejects.toThrow('完整性');
+  await expect(fs.writeVerified!('bare.jpg', data, 4, '0'.repeat(64))).rejects.toThrow('已存在');
+  failRename = true;
+  await expect(fs.writeVerifiedAsset!('recipe-covers/sample.webp', data, 4, digest.slice(0, 24))).rejects.toThrow('rename failed');
+  expect([...bytes.keys()]).toEqual(['file:///private/bare.jpg']);
+  expect(await fs.sha256('bare.jpg')).toBe(digest);
+  failRename = false;
+  await fs.writeVerifiedAsset!('recipe-covers/sample.webp', data, 4, digest.slice(0, 24));
+  expect(bytes.size).toBe(2);
 });

@@ -36,18 +36,24 @@ class PhotoTempModule : Module() {
   private val pendingPick = AtomicReference<PendingPick?>()
   private val pickerCleanup = mutableSetOf<String>()
 
-  private val store: PhotoTempStore by lazy {
+  private val storeDelegate = lazy {
     val cacheDir = requireNotNull(appContext.reactContext?.let { appContext.cacheDirectory }) {
       "react context is unavailable"
     }
     PhotoTempStore(cacheDir, logger = AndroidPhotoTempLogger())
   }
+  private val store by storeDelegate
 
   override fun definition() = ModuleDefinition {
     Name("ExpoPhotoTemp")
 
+    OnDestroy {
+      pendingPick.getAndSet(null)?.result?.cancel()
+      if (storeDelegate.isInitialized()) store.close()
+    }
+
     AsyncFunction("initialize") {
-      store.initialize().toMap()
+      photoOperation { store.initialize().toMap() }
     }.runOnQueue(Queues.DEFAULT)
 
     // Expo resolves the native SharedRef and validates the Bitmap payload. Camera and Manipulator are prebuilt modules. before invoking Kotlin.
@@ -97,7 +103,7 @@ class PhotoTempModule : Module() {
     }
 
     AsyncFunction("promoteJpeg") { fileId: String, name: String ->
-      store.promoteJpeg(fileId, appContext.persistentFilesDirectory, name)
+      photoOperation { store.promoteJpeg(fileId, appContext.persistentFilesDirectory, name) }
     }.runOnQueue(Queues.DEFAULT)
 
     AsyncFunction("release") { fileId: String ->
@@ -127,11 +133,11 @@ class PhotoTempModule : Module() {
     }.runOnQueue(Queues.DEFAULT)
 
     AsyncFunction("staleCacheBytes") {
-      store.staleCacheBytes()
+      photoOperation { store.staleCacheBytes() }
     }
 
     AsyncFunction("recoverStaleSessions") {
-      store.recoverStaleSessions().toMap()
+      photoOperation { store.recoverStaleSessions().toMap() }
     }.runOnQueue(Queues.DEFAULT)
 
     // 只在可调试宿主注册；正式包即使被调用也不存在这些入口。
@@ -150,6 +156,14 @@ class PhotoTempModule : Module() {
         }
       }.runOnQueue(Queues.DEFAULT)
     }
+  }
+
+  private fun <T> photoOperation(work: () -> T): T = try {
+    work()
+  } catch (error: PhotoTempException) {
+    throw CodedException(error.errorCode, "private photo operation failed", null)
+  } catch (_: Exception) {
+    throw CodedException("E_PHOTO_IO", "private photo operation failed", null)
   }
 
   private fun readCaptureExif(uri: String): Map<String, String> {
