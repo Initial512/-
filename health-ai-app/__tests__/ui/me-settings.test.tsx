@@ -6,7 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { currentRoute, initialNav, navReducer, resolveBack } from '../../src/app/navigation/stack.ts';
 import { meRows } from '../../src/config/featureFlags.ts';
 import { APP_VERSION } from '../../src/config/appMetadata.ts';
-import { MeScreen, PrivacyScreen } from '../../src/features/me/StaticScreens.tsx';
+import { MeScreen, PrivacyScreen, TermsScreen } from '../../src/features/me/StaticScreens.tsx';
 import { AboutScreen, GeneralSettingsScreen } from '../../src/features/me/SettingsDetails.tsx';
 import { SettingsScreen } from '../../src/features/me/SettingsScreen.tsx';
 import { ProfileSummary } from '../../src/features/health/ProfileSummary.tsx';
@@ -77,8 +77,8 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
   expect(screen.queryByText('内部诊断')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'AI 与 Key，已验证' }));
   expect(onOpen).toHaveBeenCalledWith('aiKey');
-  await fireEvent.press(screen.getByRole('button', { name: '隐私政策' }));
-  expect(onOpen).toHaveBeenCalledWith('privacy');
+  await fireEvent.press(screen.getByRole('button', { name: '权限说明' }));
+  expect(onOpen).toHaveBeenCalledWith('permissions');
   expect(screen.getByRole('button', { name: '通用设置' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '清除缓存' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '返回我的' }));
@@ -89,18 +89,18 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均 pop 
   expect(screen.getByRole('header', { name: '我的' })).toBeTruthy();
 });
 
-test('设置页保留协议、权限与内部诊断入口，不重复健康档案', async () => {
+test('设置首页保留权限说明与内部诊断，协议和隐私政策放在关于页', async () => {
   const onOpen = jest.fn();
   await render(<Providers><SettingsScreen rows={meRows(true)} keyStatus="paused" onBack={() => {}} onOpen={onOpen} /></Providers>);
   for (const [label, row] of [
-    ['AI 与 Key，已暂停', 'aiKey'], ['隐私政策', 'privacy'], ['内部诊断，内部测试版', 'internal'],
+    ['AI 与 Key，已暂停', 'aiKey'], ['权限说明', 'permissions'], ['内部诊断，内部测试版', 'internal'],
   ]) {
     await fireEvent.press(screen.getByRole('button', { name: label }));
     expect(onOpen).toHaveBeenLastCalledWith(row);
   }
   expect(screen.queryByRole('button', { name: '健康档案与目标' })).toBeNull();
-  expect(screen.getByRole('button', { name: '用户协议' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: '权限说明' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '用户协议' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '隐私政策' })).toBeNull();
   expect(screen.getByRole('button', { name: `关于轻食记，${APP_VERSION}` })).toBeTruthy();
   expect(screen.queryByText(version)).toBeNull();
 });
@@ -120,13 +120,16 @@ test('UX-2 我的档案卡只展示一位小数的 BMI，并保留档案入口',
   expect(onOpen).toHaveBeenCalledWith('health');
 });
 
-test('设置进入通用和关于，关于的隐私政策返回关于后再返回设置', async () => {
+test('设置进入通用和关于，两份协议文档关闭后回到关于', async () => {
   function NavigationHarness() {
     const [state, dispatch] = useReducer(navReducer, initialNav({ name: 'settings' }));
     const pop = () => dispatch({ type: 'pop' });
     switch (currentRoute(state).name) {
       case 'generalSettings': return <GeneralSettingsScreen onBack={pop} onClearCache={async () => {}} />;
-      case 'about': return <AboutScreen onBack={pop} onTerms={jest.fn()} onPrivacy={() => dispatch({ type: 'push', route: { name: 'privacy' } })} />;
+      case 'about': return <AboutScreen onBack={pop}
+        onTerms={() => dispatch({ type: 'push', route: { name: 'terms' } })}
+        onPrivacy={() => dispatch({ type: 'push', route: { name: 'privacy' } })} />;
+      case 'terms': return <TermsScreen onBack={pop} />;
       case 'privacy': return <PrivacyScreen onBack={pop} />;
       default: return <SettingsScreen rows={meRows(false)} keyStatus="verified" onBack={pop}
         onOpen={() => dispatch({ type: 'push', route: { name: 'about' } })}
@@ -143,10 +146,12 @@ test('设置进入通用和关于，关于的隐私政策返回关于后再返�
   expect(screen.getByText('当前版本')).toBeTruthy();
   expect(screen.getByText(APP_VERSION)).toBeTruthy();
   expect(screen.queryByText('检查更新')).toBeNull();
-  await press('隐私政策');
-  expect(screen.getByRole('header', { name: '隐私政策' })).toBeTruthy();
-  await press('返回上一页');
-  expect(screen.getByRole('header', { name: '关于轻食记' })).toBeTruthy();
+  for (const name of ['用户协议', '隐私政策']) {
+    await press(name);
+    expect(screen.getByRole('header', { name })).toBeTruthy();
+    await press('返回上一页');
+    expect(screen.getByRole('header', { name: '关于轻食记' })).toBeTruthy();
+  }
   await press('返回设置');
   expect(screen.getByRole('header', { name: '设置' })).toBeTruthy();
 });

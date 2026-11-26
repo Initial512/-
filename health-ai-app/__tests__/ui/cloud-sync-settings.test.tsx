@@ -26,9 +26,12 @@ test('托管设置分组清晰，云同步行只打开详情，注销和旧数�
   await render(<Providers><SettingsScreen managed accountEmail="a@example.test" rows={meRows(false)} keyStatus="verified"
     onBack={() => {}} onOpen={() => {}} sync={sync} onOpenAccount={() => {}} onOpenGeneral={() => {}}
     onOpenSync={openSync} onSignOut={async () => {}} /></Providers>);
-  expect(screen.getAllByRole('header').map(heading => heading.props.children)).toEqual(['设置', '账号', '隐私与权限', '关于']);
+  expect(screen.getAllByRole('header').map(heading => heading.props.children)).toEqual(['设置', '账号', '关于']);
   expect(screen.getByRole('button', { name: '通用设置' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '权限说明' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '清除缓存' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '用户协议' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '隐私政策' })).toBeNull();
   expect(screen.getByRole('button', { name: '账号与安全' })).toBeTruthy();
   expect(screen.getAllByRole('button').at(-1)).toHaveAccessibleName('退出登录');
   for (const text of ['修改密码、退出登录与账号注销', '注销账号', '云端危险操作', '删除全部云端及设备数据', '清除本机数据']) {

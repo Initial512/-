@@ -3,7 +3,6 @@ import type { MeRow } from '../../config/featureFlags.ts';
 import type { KeyStatusKind } from '../../application/keySetup.ts';
 import type { CloudSyncController } from '../../application/cloudSync.ts';
 import type { AccountState } from '../../application/accounts/session.ts';
-import type { IconName } from '../../ui/moonlight/Icon.tsx';
 import { ConfirmDialog } from '../../ui/moonlight/Page.tsx';
 import { APP_VERSION } from '../../config/appMetadata.ts';
 import { SettingsGroup, SettingsItem, SettingsLayout } from './SettingsList.tsx';
@@ -13,15 +12,6 @@ const KEY_STATUS_TEXT: Record<KeyStatusKind | 'loading' | 'error', string> = {
   none: '未设置', verified: '已验证', unverified: '未验证', legacy: '未测试', paused: '已暂停',
   awaiting_resume: '等待确认', loading: '读取中', error: '读取失败',
 };
-const LABELS: Record<MeRow, string> = {
-  aiKey: 'AI 与 Key', health: '健康档案与目标', privacy: '隐私政策', terms: '用户协议',
-  permissions: '权限说明', about: '关于轻食记', internal: '内部诊断',
-};
-const ICONS: Record<MeRow, IconName> = {
-  aiKey: 'key', health: 'person', privacy: 'shield', terms: 'document', permissions: 'details',
-  about: 'details', internal: 'settings',
-};
-
 export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onOpenGeneral, sync, managed = false,
   accountEmail, accountPhase, onOpenAccount, onOpenSync, onSignOut }: {
   rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error';
@@ -49,8 +39,6 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onOpenGeneral,
       setSigningOut(false);
     }
   };
-  const item = (row: MeRow, divider = false, value?: string) => <SettingsItem
-    label={LABELS[row]} icon={ICONS[row]} divider={divider} value={value} onPress={() => onOpen(row)} />;
   return <SettingsLayout title="设置" onBack={onBack} backLabel="返回我的">
     {managed ? <SettingsGroup title="账号">
       <SettingsItem label="账号邮箱" icon="mail" value={accountEmail ?? '—'} summary divider />
@@ -59,13 +47,18 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onOpenGeneral,
     </SettingsGroup> : null}
     {onOpenGeneral || (!managed && rows.includes('aiKey')) ? <SettingsGroup>
       {onOpenGeneral ? <SettingsItem label="通用设置" icon="settings" divider={!managed && rows.includes('aiKey')} onPress={onOpenGeneral} /> : null}
-      {!managed && rows.includes('aiKey') ? item('aiKey', false, KEY_STATUS_TEXT[keyStatus]) : null}
+      {!managed && rows.includes('aiKey') ? <SettingsItem label="AI 与 Key" icon="key"
+        value={KEY_STATUS_TEXT[keyStatus]} onPress={() => onOpen('aiKey')} /> : null}
     </SettingsGroup> : null}
-    <SettingsGroup title="隐私与权限">
-      {item('privacy', true)}{item('terms', true)}{item('permissions')}
+    <SettingsGroup>
+      <SettingsItem label="权限说明" icon="details" onPress={() => onOpen('permissions')} />
     </SettingsGroup>
-    {rows.includes('internal') ? <SettingsGroup title="开发">{item('internal', false, '内部测试版')}</SettingsGroup> : null}
-    {rows.includes('about') ? <SettingsGroup title="关于">{item('about', false, APP_VERSION)}</SettingsGroup> : null}
+    {rows.includes('internal') ? <SettingsGroup title="开发">
+      <SettingsItem label="内部诊断" icon="settings" value="内部测试版" onPress={() => onOpen('internal')} />
+    </SettingsGroup> : null}
+    {rows.includes('about') ? <SettingsGroup title="关于">
+      <SettingsItem label="关于轻食记" icon="details" value={APP_VERSION} onPress={() => onOpen('about')} />
+    </SettingsGroup> : null}
     {onSignOut ? <SettingsGroup>
       <SettingsItem label="退出登录" icon="logout" emphasis chevron={false} busy={signingOut}
         onPress={() => { setError(null); setConfirming(true); }} />
