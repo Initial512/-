@@ -67,6 +67,7 @@ class SyncConsent(Strict):
 class SyncBootstrap(Strict):
     device_id: str = Field(min_length=1, max_length=100, pattern=ID_PATTERN)
     snapshot_id: UUID | None = None
+    generation: int | None = Field(default=None, strict=True, ge=1, le=2_147_483_647)
     offset: int = Field(default=0, strict=True, ge=0, le=2_147_483_647)
     limit: int = Field(default=100, strict=True, ge=1, le=200)
 

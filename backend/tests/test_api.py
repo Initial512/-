@@ -307,16 +307,34 @@ def test_photo_upload_concurrency_rejects_before_reading_another_body():
         await send({"type": "http.response.start", "status": 202, "headers": []})
         await send({"type": "http.response.body", "body": b"{}"})
 
-    app = RequestLimits(inner, max_body_bytes=1024, photo_upload_concurrency=1)
+    def authenticate(_group, credentials):
+        if credentials.credentials != TOKEN:
+            from app.auth import Fault
+
+            raise Fault(401, "auth")
+        return "test-owner", object()
+
+    app = RequestLimits(
+        inner,
+        max_body_bytes=1024,
+        photo_upload_concurrency=1,
+        authenticate=authenticate,
+    )
     messages = [{"type": "http.request", "body": b" ", "more_body": False}]
     with ThreadPoolExecutor(max_workers=2) as pool:
         first = pool.submit(call_asgi, app, "/v1/ai/recognitions", None, messages)
         assert entered.wait(1)
+        unauthenticated_read, unauthenticated = call_asgi(
+            app, "/v1/ai/recognitions", None, messages, token="invalid-credential"
+        )
+        assert unauthenticated_read == []
+        assert unauthenticated[0]["status"] == 401
         rejected_read, rejected = pool.submit(
             call_asgi, app, "/v1/ai/recognitions", None, messages
         ).result(timeout=2)
         assert rejected_read == []
         assert rejected[0]["status"] == 429
+        assert (b"retry-after", b"5") in rejected[0]["headers"]
         assert json.loads(rejected[1]["body"])["error"] == {
             "code": "rate_limited",
             "message": "rate_limited",
@@ -331,11 +349,14 @@ def test_photo_upload_concurrency_rejects_before_reading_another_body():
     assert after_release[0]["status"] == 202
 
 
-def call_asgi(app, path, length, messages, method="POST"):
+def call_asgi(app, path, length, messages, method="POST", token=TOKEN):
     import asyncio
 
     received, emitted = [], []
-    headers = [(b"content-type", b"application/json")]
+    headers = [
+        (b"content-type", b"application/json"),
+        (b"authorization", f"Bearer {token}".encode()),
+    ]
     if length is not None:
         headers.append((b"content-length", length))
     scope = {
@@ -440,3 +461,46 @@ def test_reading_an_oversized_body_precedes_bodyless_mutation(client):
     )
     assert emitted[0]["status"] == 413
     assert not mutations
+
+
+def test_slow_authenticated_body_times_out_and_releases_slot():
+    import asyncio
+
+    async def inner(_scope, receive, _send):
+        await receive()
+        pytest.fail("timed out request must not reach the handler")
+
+    def authenticate(_group, _credentials):
+        return "account", object()
+
+    app = RequestLimits(
+        inner,
+        max_body_bytes=1024,
+        photo_upload_concurrency=1,
+        authenticate=authenticate,
+        body_timeout=0.01,
+    )
+
+    async def run():
+        emitted = []
+
+        async def slow_receive():
+            await asyncio.sleep(1)
+
+        async def send(message):
+            emitted.append(message)
+
+        await app(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": "/v1/ai/recognitions",
+                "headers": [(b"authorization", b"Bearer synthetic")],
+            },
+            slow_receive,
+            send,
+        )
+        assert emitted[0]["status"] == 408
+
+    asyncio.run(run())
+    asyncio.run(run())

@@ -5,26 +5,41 @@ import signal
 import threading
 from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 from app.auth import Auth
 from app.config import Settings
 from app.mail import MockMailer
+from app.health_sync import purge_expired_snapshots
+from app.meal_photos import purge_stale_uploads
 
 logger = logging.getLogger("qingshi.account_maintenance")
 POLL_INTERVAL_SECONDS = 3600
 BATCH_SIZE = 100
 
 
-def run_pending(auth, *, limit=BATCH_SIZE):
+def run_pending(auth, *, limit=BATCH_SIZE, stopped=None):
     batches = 0
-    while auth.purge(limit=limit):
+    while stopped is None or not stopped.is_set():
+        if not auth.purge(limit=limit):
+            break
         batches += 1
     return batches
+
+
+def run_storage_cleanup(auth, stopped):
+    for purge in (purge_expired_snapshots, purge_stale_uploads):
+        while not stopped.is_set():
+            with Session(auth.engine) as db, db.begin():
+                more = purge(db, auth.now(), BATCH_SIZE)
+            if not more:
+                break
 
 
 def run_maintenance(auth, stopped):
     while not stopped.is_set():
         try:
-            run_pending(auth)
+            run_pending(auth, stopped=stopped)
+            run_storage_cleanup(auth, stopped)
         except SQLAlchemyError:
             logger.warning("account_maintenance_database_unavailable")
         stopped.wait(POLL_INTERVAL_SECONDS)

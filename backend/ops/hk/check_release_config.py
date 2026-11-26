@@ -20,7 +20,7 @@ COMMANDS = {
             "0.0.0.0",
             "--no-access-log",
             "--proxy-headers",
-            "--forwarded-allow-ips=127.0.0.1",
+            "--forwarded-allow-ips=172.30.47.1",
         ],
     ),
     "worker": (["python"], ["-m", "app.worker"]),

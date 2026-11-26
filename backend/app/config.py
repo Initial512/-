@@ -23,6 +23,13 @@ class Settings(BaseSettings):
     access_ttl_seconds: int = Field(default=600, ge=60, le=900)
     max_body_bytes: int = Field(default=7 * 1024 * 1024, ge=1024, le=7 * 1024 * 1024)
     photo_upload_concurrency: int = Field(default=4, ge=1, le=16)
+    request_body_timeout_seconds: float = Field(default=20, gt=0, le=60)
+    photo_user_bytes: int = Field(default=1024**3, gt=0)
+    photo_site_bytes: int = Field(default=8 * 1024**3, gt=0)
+    photo_user_objects: int = Field(default=10000, gt=0)
+    photo_site_objects: int = Field(default=100000, gt=0)
+    photo_disk_path: str = "/"
+    photo_disk_min_free_bytes: int = Field(default=2 * 1024**3, gt=0)
     lease_seconds: int = Field(default=180, ge=3, le=900)
     payload_ttl_seconds: int = Field(default=86400, ge=60, le=86400)
     result_ttl_seconds: int = Field(default=604800, ge=60, le=604800)

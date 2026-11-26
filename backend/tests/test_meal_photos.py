@@ -1,9 +1,12 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+from io import BytesIO
+from random import Random
 from uuid import uuid4
 
 import pytest
+from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -82,8 +85,44 @@ def counts(env):
         )
 
 
+def jpeg(large=False):
+    size = 512 if large else 16
+    output = BytesIO()
+    Image.frombytes("RGB", (size, size), Random(42).randbytes(size * size * 3)).save(
+        output, format="JPEG", quality=100
+    )
+    return output.getvalue()
+
+
+def test_upload_rejects_non_image_and_truncated_jpeg(sync):  # noqa: F811
+    for data in (b"not an image", jpeg()[:-12]):
+        body, _, _ = fixture_photo(sync, data)
+        authorize(sync, body)
+        assert upload(sync, body, data).status_code == 422
+    assert counts(sync) == (0, 0)
+
+
+def test_photo_quota_includes_unfinished_reservations(sync):  # noqa: F811
+    data = jpeg(large=True)
+    assert len(data) > CHUNK_BYTES
+    sync.app.state.health_sync.cfg.photo_user_bytes = len(data) + len(jpeg()) - 1
+    pending, _, _ = fixture_photo(sync, data)
+    other, _, _ = fixture_photo(sync, jpeg())
+    authorize(sync, pending)
+    assert upload(sync, pending, data[:CHUNK_BYTES]).json()["offset"] == CHUNK_BYTES
+    assert upload(sync, other, jpeg()).status_code == 429
+
+
+def test_duplicate_photo_confirmation_is_deduplicated(sync):  # noqa: F811
+    data = jpeg()
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    assert upload(sync, body, data).json()["complete"]
+    assert call(sync, "verify", [body] * 25).json() == {"confirmed": [body["photo_id"]]}
+
+
 def test_photo_backup_requires_distinct_consent_and_resumes_after_lost_receipt(sync):  # noqa: F811
-    data = b"X" * CHUNK_BYTES + b"synthetic-photo-end"
+    data = jpeg(large=True)
     body, _, _ = fixture_photo(sync, data)
     assert (
         call(sync, "consent", {"device_id": "device-a", "generation": 1}).status_code
@@ -106,18 +145,16 @@ def test_photo_backup_requires_distinct_consent_and_resumes_after_lost_receipt(s
     assert upload(sync, body, data[:CHUNK_BYTES]).json() == first.json()
     assert call(sync, "download", {**body, "offset": 0}).status_code == 404
     assert call(sync, "verify", [body]).json() == {"confirmed": []}
-    assert upload(sync, body, data[CHUNK_BYTES:], CHUNK_BYTES).json()["complete"]
+    for offset in range(CHUNK_BYTES, len(data), CHUNK_BYTES):
+        last = upload(sync, body, data[offset : offset + CHUNK_BYTES], offset)
+    assert last.json()["complete"]
     assert call(sync, "verify", [body]).json() == {"confirmed": [body["photo_id"]]}
     assert consent(sync, device="device-b").status_code == 200
-    first_chunk, last_chunk = [
+    chunks = [
         call(sync, "download", {**body, "device_id": "device-b", "offset": offset})
-        for offset in (0, CHUNK_BYTES)
+        for offset in range(0, len(data), CHUNK_BYTES)
     ]
-    assert (
-        base64.b64decode(first_chunk.json()["data"])
-        + base64.b64decode(last_chunk.json()["data"])
-        == data
-    )
+    assert b"".join(base64.b64decode(chunk.json()["data"]) for chunk in chunks) == data
     account_b = login(sync.auth, register(sync.auth))
     assert consent(sync, tokens=account_b).status_code == 200
     assert call(sync, "download", {**body, "offset": 0}, account_b).status_code == 404
@@ -125,7 +162,6 @@ def test_photo_backup_requires_distinct_consent_and_resumes_after_lost_receipt(s
     with Session(sync.engine) as db:
         assert all(
             chunk.content != data[chunk.offset :]
-            and b"synthetic-photo-end" not in chunk.content
             for chunk in db.scalars(select(MealPhotoChunk))
         )
         assert db.scalar(select(func.count()).select_from(AIRequest)) == 0
@@ -134,24 +170,24 @@ def test_photo_backup_requires_distinct_consent_and_resumes_after_lost_receipt(s
 def test_integrity_failure_restarts_partial_object_and_corruption_blocks_cache_confirmation(
     sync,  # noqa: F811
 ):
-    data = b"synthetic-photo"
+    data = jpeg()
     body, _, _ = fixture_photo(sync, data)
     authorize(sync, body)
     failed = upload(sync, body, b"X" * len(data)).json()
-    assert failed["offset"] == 0 and not failed["complete"] and counts(sync) == (1, 0)
+    assert failed["offset"] == 0 and not failed["complete"] and counts(sync) == (0, 0)
     assert upload(sync, body, data).json()["complete"]
     with Session(sync.engine) as db, db.begin():
         chunk = db.get(
             MealPhotoChunk, (sync.user, body["meal_id"], body["photo_id"], 0)
         )
         chunk.content = b"bad encrypted data"
-    assert call(sync, "verify", [body]).status_code == 503
+    assert call(sync, "verify", [body]).json() == {"confirmed": []}
     assert call(sync, "download", {**body, "offset": 0}).status_code == 503
 
 
 @pytest.mark.parametrize("whole_meal", [False, True])
 def test_cross_device_deletion_purges_bytes_and_fences_stale_upload(sync, whole_meal):  # noqa: F811
-    data = b"synthetic-photo"
+    data = jpeg()
     body, descriptor, payload = fixture_photo(sync, data)
     authorize(sync, body)
     assert consent(sync, device="device-b").status_code == 200
@@ -218,3 +254,53 @@ def test_account_deletion_and_old_generation_remove_partial_photo_bytes(sync, re
     assert counts(sync) == (0, 0)
     with Session(sync.engine) as db:
         assert db.scalar(select(func.count()).select_from(HealthRecord)) == 0
+
+
+def test_disk_floor_preserves_existing_reservation(sync, monkeypatch):  # noqa: F811
+    from collections import namedtuple
+
+    data = jpeg(large=True)
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    assert upload(sync, body, data[:CHUNK_BYTES]).json()["offset"] == CHUNK_BYTES
+    usage = namedtuple("DiskUsage", "total used free")
+    monkeypatch.setattr("app.meal_photos.disk_usage", lambda _: usage(100, 99, 1))
+    assert (
+        upload(sync, body, data[CHUNK_BYTES : 2 * CHUNK_BYTES], CHUNK_BYTES).status_code
+        == 507
+    )
+    assert upload(sync, body, b"").json()["offset"] == CHUNK_BYTES
+
+
+def test_pg_concurrent_reservations_do_not_overbook_site(sync):  # noqa: F811
+    from threading import Barrier
+    from sqlalchemy import event
+
+    if sync.engine.dialect.name != "postgresql":
+        pytest.skip("requires PostgreSQL transaction advisory locks")
+    data = jpeg(large=True)
+    first, _, _ = fixture_photo(sync, data)
+    authorize(sync, first)
+    second_account = login(sync.auth, register(sync.auth))
+    from types import SimpleNamespace
+
+    other = SimpleNamespace(client=sync.client, tokens=second_account)
+    second, _, _ = fixture_photo(other, data)
+    authorize(other, second)
+    sync.app.state.health_sync.cfg.photo_site_bytes = len(data)
+    both_allocating = Barrier(2, timeout=5)
+
+    def synchronize(_conn, _cursor, statement, _parameters, _context, _many):
+        if "pg_advisory_xact_lock" in statement:
+            both_allocating.wait()
+
+    event.listen(sync.engine, "before_cursor_execute", synchronize)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            a = pool.submit(upload, sync, first, data[:CHUNK_BYTES])
+            b = pool.submit(upload, other, second, data[:CHUNK_BYTES])
+            responses = [future.result(timeout=10) for future in (a, b)]
+    finally:
+        event.remove(sync.engine, "before_cursor_execute", synchronize)
+    assert sorted(response.status_code for response in responses) == [200, 507]
+    assert counts(sync) == (1, 1)

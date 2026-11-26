@@ -40,6 +40,30 @@ from app.sync_schemas import (
 
 MISSING = object()
 MEAL_ITEM_FIELDS = {"food_items", "items", "foods", "photos"}
+SNAPSHOT_TTL_SECONDS = 86400
+SNAPSHOTS_PER_USER = 4
+
+
+def delete_snapshots(db, ids):
+    if ids:
+        db.execute(
+            delete(HealthSyncSnapshotItem).where(
+                HealthSyncSnapshotItem.snapshot_id.in_(ids)
+            )
+        )
+        db.execute(delete(HealthSyncSnapshot).where(HealthSyncSnapshot.id.in_(ids)))
+
+
+def purge_expired_snapshots(db, now, limit):
+    ids = db.scalars(
+        select(HealthSyncSnapshot.id)
+        .where(HealthSyncSnapshot.created_at <= now - SNAPSHOT_TTL_SECONDS)
+        .order_by(HealthSyncSnapshot.created_at, HealthSyncSnapshot.id)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    ).all()
+    delete_snapshots(db, ids)
+    return len(ids) == limit
 
 
 def canonical(value):
@@ -105,9 +129,13 @@ class HealthSync:
             db.flush()
         return head
 
-    def authorized_head(self, db, user_id, device_id):
+    def authorized_head(self, db, user_id, device_id, *, locked=False):
         self.require_vault()
-        head = self.active_head(db, user_id)
+        head = (
+            db.get(HealthSyncHead, user_id) if locked else self.active_head(db, user_id)
+        )
+        if head is None:
+            raise Fault(403, "sync_consent_required")
         consent = db.scalar(
             select(HealthSyncConsent)
             .where(
@@ -231,13 +259,62 @@ class HealthSync:
     def bootstrap(self, user_id, body: SyncBootstrap):
         with Session(self.engine) as db, db.begin():
             head = self.authorized_head(db, user_id, body.device_id)
+            if body.generation is not None and body.generation != head.generation:
+                raise Fault(409, "generation_changed")
+            now = self.now()
+            snapshot = None
             if body.snapshot_id is None:
+                snapshots = db.scalars(
+                    select(HealthSyncSnapshot)
+                    .where(HealthSyncSnapshot.user_id == user_id)
+                    .order_by(
+                        HealthSyncSnapshot.created_at.desc(),
+                        HealthSyncSnapshot.cursor.desc(),
+                        HealthSyncSnapshot.id,
+                    )
+                    .with_for_update()
+                ).all()
+                retained = [
+                    row
+                    for row in snapshots
+                    if row.created_at > now - SNAPSHOT_TTL_SECONDS
+                ]
+                snapshot = next(
+                    (
+                        row
+                        for row in retained
+                        if (row.generation, row.cursor)
+                        == (head.generation, head.cursor)
+                    ),
+                    None,
+                )
+                keep = retained[: SNAPSHOTS_PER_USER - (snapshot is None)]
+                if snapshot and snapshot not in keep:
+                    keep[-1] = snapshot
+                delete_snapshots(db, [row.id for row in snapshots if row not in keep])
+            else:
+                snapshot = db.scalar(
+                    select(HealthSyncSnapshot)
+                    .where(
+                        HealthSyncSnapshot.id == str(body.snapshot_id),
+                        HealthSyncSnapshot.user_id == user_id,
+                    )
+                    .with_for_update(read=True, key_share=True)
+                )
+                if (
+                    snapshot is None
+                    or snapshot.created_at <= now - SNAPSHOT_TTL_SECONDS
+                ):
+                    raise Fault(404, "snapshot_expired")
+                if snapshot.generation != head.generation:
+                    raise Fault(409, "generation_changed")
+            if snapshot is None:
                 snapshot = HealthSyncSnapshot(
                     id=str(uuid4()),
                     user_id=user_id,
                     generation=head.generation,
                     cursor=head.cursor,
-                    created_at=self.now(),
+                    created_at=now,
                 )
                 db.add(snapshot)
                 db.flush()
@@ -267,17 +344,6 @@ class HealthSync:
                         snapshot_rows,
                     )
                 )
-            else:
-                snapshot = db.scalar(
-                    select(HealthSyncSnapshot).where(
-                        HealthSyncSnapshot.id == str(body.snapshot_id),
-                        HealthSyncSnapshot.user_id == user_id,
-                    )
-                )
-                if snapshot is None:
-                    raise Fault(404, "not_found")
-                if snapshot.generation != head.generation:
-                    raise Fault(409, "generation_changed")
             items = db.execute(
                 select(HealthSyncSnapshotItem, HealthRecordVersion)
                 .outerjoin(

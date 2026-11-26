@@ -250,8 +250,10 @@ export class CloudSyncController {
       const offset = prefetch?.offset ?? state.bootstrap_offset;
       const response = bootstrapResponse(await this.request('/v1/sync/bootstrap', {
         device_id: state.device_id, ...(snapshotId ? { snapshot_id: snapshotId } : {}),
+        ...(state.generation > 0 ? { generation: state.generation } : {}),
         ...(offset ? { offset } : {}), limit: PAGE_LIMIT,
       }));
+      if (state.generation > 0 && state.generation !== response.generation) throw new AccountError(409, 'generation_changed');
       if (snapshotId && response.snapshot_id !== snapshotId) throw invalid();
       const complete = response.next_offset === null;
       const records = [...buffered, ...response.records];
@@ -500,7 +502,13 @@ export class CloudSyncController {
 
   private async handleFailure(error: unknown): Promise<void> {
     if (!this.active) return;
-    if (error instanceof AccountError && (error.code === 'generation_changed' || error.code === 'snapshot_changed')) {
+    if (error instanceof AccountError && (error.code === 'snapshot_expired' || error.code === 'snapshot_changed')) {
+      await this.db.runAsync(`UPDATE sync_state SET bootstrap_snapshot_id=NULL,bootstrap_offset=0,bootstrap_complete=0
+        WHERE id=1 AND owner_user_id=? AND dataset_id=?`, [this.ownerUserId, this.datasetId]);
+      this.schedule(0);
+      return;
+    }
+    if (error instanceof AccountError && error.code === 'generation_changed') {
       await this.clearLocal('generation_changed', null).catch(() => undefined);
       await this.db.runAsync(`UPDATE sync_state SET generation=0,cursor=0,bootstrap_snapshot_id=NULL,bootstrap_offset=0,bootstrap_complete=0,
         bootstrap_manifest_json=NULL,reset_pending=0,reset_operation_id=NULL,last_status='idle',last_error=NULL,retry_after=0,failures=0,updated_at=? WHERE id=1`, [this.now()]).catch(() => undefined);

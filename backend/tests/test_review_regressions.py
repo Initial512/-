@@ -101,9 +101,8 @@ def test_auth_uses_one_join_query_and_revocation_is_immediate(env):  # noqa: F81
     with Session(env.engine) as db, db.begin():
         session = db.scalar(
             select(AuthSession).where(
-                AuthSession.access_hash == env.app.state.accounts.digest(
-                    env.tokens["access_token"]
-                )
+                AuthSession.access_hash
+                == env.app.state.accounts.digest(env.tokens["access_token"])
             )
         )
         session.revoked = True
@@ -118,6 +117,9 @@ def test_hk_runs_account_maintenance_and_trusts_only_host_proxy():
     caddy = (root / "Caddyfile").read_text()
     assert "account-maintenance:" in compose
     assert 'command: ["python", "-m", "app.account_maintenance"]' in compose
-    assert "--forwarded-allow-ips=127.0.0.1" in compose
+    assert "gateway: 172.30.47.1" in compose
+    assert "--forwarded-allow-ips=172.30.47.1" in compose
+    assert "header_up X-Forwarded-For {http.request.remote.host}" in caddy
+    assert "read_body 20s" in caddy
     assert "--no-proxy-headers" not in compose
     assert "/v1/sync/*" in caddy

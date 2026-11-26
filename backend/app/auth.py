@@ -182,11 +182,11 @@ class Auth:
                 raise Fault(401, "auth")
             return user, session
 
-    def locked_active_user(self, db, who, *, no_key_update=False):
+    def locked_active_user(self, db, who, *, no_key_update=False, read_only=False):
         user = db.scalar(
             select(User)
             .where(User.id == who[0].id)
-            .with_for_update(key_share=no_key_update)
+            .with_for_update(key_share=no_key_update, read=read_only)
         )
         session = db.get(AuthSession, who[1].id)
         if (
@@ -231,9 +231,11 @@ class Auth:
         )
 
         def principal(
+            request: Request,
             credentials: HTTPAuthorizationCredentials | None = Depends(self.bearer),
         ):
-            return self.current(credentials)
+            who = getattr(request.state, "resource_principal", None)
+            return who if who is not None else self.current(credentials)
 
         self.principal = principal
 

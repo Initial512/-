@@ -1,8 +1,10 @@
+import asyncio
+from collections import Counter
 import hashlib
 import json
 import logging
 import secrets
-from threading import BoundedSemaphore
+from threading import Lock
 from uuid import UUID, uuid4
 from fastapi import FastAPI, Request, Depends, Header
 from fastapi.exceptions import RequestValidationError
@@ -11,7 +13,8 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
-from starlette.datastructures import MutableHeaders
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect
 from app.config import Settings
@@ -28,9 +31,9 @@ from app.meal_photos import PHOTO_REQUEST_BYTES
 logger = logging.getLogger("qingshi.audit")
 
 
-class BodyLimitExceeded(HTTPException):
-    def __init__(self):
-        super().__init__(413, "payload_too_large")
+class BodyRejected(HTTPException):
+    def __init__(self, status=413, code="payload_too_large"):
+        super().__init__(status, code)
 
 
 def error(request, status, code):
@@ -48,12 +51,46 @@ def error(request, status, code):
     )
 
 
+HEAVY_ROUTES = {
+    "/v1/ai/recognitions": "vision",
+    "/v1/sync/bootstrap": "snapshot",
+    "/v1/sync/photos/upload": "photo",
+    "/v1/sync/photos/download": "photo",
+    "/v1/sync/photos/verify": "photo",
+}
+
+
 class RequestLimits:
-    def __init__(self, app, max_body_bytes, photo_upload_concurrency):
+    def __init__(
+        self,
+        app,
+        max_body_bytes,
+        photo_upload_concurrency,
+        authenticate,
+        body_timeout=20,
+    ):
         self.app = app
         self.max_body_bytes = max_body_bytes
-        self.photo_upload_slots = BoundedSemaphore(photo_upload_concurrency)
-        self.photo_storage_slots = BoundedSemaphore(photo_upload_concurrency)
+        self.heavy_limit = photo_upload_concurrency
+        self.authenticate = authenticate
+        self.body_timeout = body_timeout
+        self.active = Counter()
+        self.lock = Lock()
+
+    def admit(self, *buckets):
+        with self.lock:
+            if any(self.active[key] >= limit for key, limit in buckets):
+                return False
+            for key, _ in buckets:
+                self.active[key] += 1
+            return True
+
+    def leave(self, *buckets):
+        with self.lock:
+            for key, _ in buckets:
+                self.active[key] -= 1
+                if not self.active[key]:
+                    del self.active[key]
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -64,7 +101,10 @@ class RequestLimits:
         trace = state["trace"] = str(uuid4())
         state["body_complete"] = False
         size, disconnected, oversized = 0, False, False
-        photo_storage = scope["path"].startswith("/v1/sync/photos/")
+        rejected_body = None
+        deadline = asyncio.get_running_loop().time() + self.body_timeout
+        path = scope["path"]
+        photo_storage = path.startswith("/v1/sync/photos/")
         max_body_bytes = (
             min(self.max_body_bytes, PHOTO_REQUEST_BYTES)
             if photo_storage
@@ -72,14 +112,19 @@ class RequestLimits:
         )
 
         async def counted_receive():
-            nonlocal size, disconnected, oversized
-            message = await receive()
+            nonlocal size, disconnected, rejected_body
+            try:
+                async with asyncio.timeout_at(deadline):
+                    message = await receive()
+            except TimeoutError:
+                rejected_body = BodyRejected(408, "request_timeout")
+                raise rejected_body from None
             if message["type"] == "http.request":
                 size += len(message.get("body", b""))
                 state["body_complete"] = not message.get("more_body", False)
                 if size > max_body_bytes:
-                    oversized = True
-                    raise BodyLimitExceeded()
+                    rejected_body = BodyRejected()
+                    raise rejected_body
             elif message["type"] == "http.disconnect" and not state["body_complete"]:
                 disconnected = True
             return message
@@ -119,16 +164,22 @@ class RequestLimits:
                     while (
                         not state["body_complete"]
                         and not disconnected
-                        and not oversized
+                        and not rejected_body
                     ):
                         await counted_receive()
-                except BodyLimitExceeded:
+                except BodyRejected:
+                    pass
+                if rejected_body:
                     replaced = True
-                    await error(Request(scope), 413, "payload_too_large")(
-                        scope, receive, send_response
-                    )
+                    await reject(rejected_body.status_code, rejected_body.detail)
                     return
             await send_response(message)
+
+        async def reject(status, code):
+            response = error(Request(scope), status, code)
+            if status == 429:
+                response.headers["Retry-After"] = "5"
+            await response(scope, receive, send_response)
 
         lengths = [
             value for name, value in scope["headers"] if name == b"content-length"
@@ -137,32 +188,60 @@ class RequestLimits:
             value = lengths[0].lstrip(b"0")
             limit = str(max_body_bytes).encode("ascii")
             oversized = (len(value), value) > (len(limit), limit)
-        slots = None
-        if scope["method"] == "POST":
-            if photo_storage:
-                slots = self.photo_storage_slots
-            elif scope["path"] == "/v1/ai/recognitions":
-                slots = self.photo_upload_slots
-        if slots is not None and not slots.acquire(blocking=False):
-            await error(Request(scope), 429, "rate_limited")(
-                scope, receive, send_response
-            )
+        if oversized:
+            await reject(413, "payload_too_large")
             return
+        has_body = scope["method"] in {"POST", "PUT", "PATCH", "DELETE"}
+        peer = (scope.get("client") or ("unknown", 0))[0]
+        peer_buckets = ((("peer", peer), 8),) if has_body else ()
+        if not self.admit(*peer_buckets):
+            await reject(429, "rate_limited")
+            return
+        heavy_buckets = ()
         try:
-            try:
-                if oversized:
-                    raise BodyLimitExceeded()
-                await self.app(scope, counted_receive, traced_send)
-            except BodyLimitExceeded:
-                await error(Request(scope), 413, "payload_too_large")(
-                    scope, receive, send_response
-                )
-            except ClientDisconnect:
-                if not disconnected:
-                    raise
+            group = HEAVY_ROUTES.get(path) if scope["method"] == "POST" else None
+            if group:
+                header = Headers(scope=scope).get("authorization", "")
+                scheme, _, value = header.partition(" ")
+                if scheme.lower() != "bearer" or not value or len(value) > 256:
+                    await reject(401, "auth")
+                    return
+                preauth = (("preauth", 0), 8)
+                if not self.admit(preauth):
+                    await reject(429, "rate_limited")
+                    return
+                try:
+                    owner, principal = await run_in_threadpool(
+                        self.authenticate,
+                        group,
+                        HTTPAuthorizationCredentials(scheme=scheme, credentials=value),
+                    )
+                except Fault as exc:
+                    await reject(exc.status, exc.code)
+                    return
+                except SQLAlchemyError:
+                    await reject(503, "server")
+                    return
+                finally:
+                    self.leave(preauth)
+                state["resource_principal"] = principal
+                state["resource_owner"] = owner
+                buckets = [((group, None), self.heavy_limit)]
+                if principal is not None:
+                    buckets.append(((group, owner), 1))
+                if not self.admit(*buckets):
+                    await reject(429, "rate_limited")
+                    return
+                heavy_buckets = buckets
+            await self.app(scope, counted_receive, traced_send)
+        except BodyRejected as exc:
+            if not replaced:
+                await reject(exc.status_code, exc.detail)
+        except ClientDisconnect:
+            if not disconnected:
+                raise
         finally:
-            if slots is not None:
-                slots.release()
+            self.leave(*heavy_buckets, *peer_buckets)
 
 
 async def ensure_body_limit(request: Request):
@@ -187,11 +266,6 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         version="0.1.0",
         dependencies=[Depends(ensure_body_limit)],
     )
-    app.add_middleware(
-        RequestLimits,
-        max_body_bytes=cfg.max_body_bytes,
-        photo_upload_concurrency=cfg.photo_upload_concurrency,
-    )
     app.include_router(recipe_routes(cfg.recipe_catalog_dir))
     app.state.engine = engine
     provider = provider or MockProvider()
@@ -210,15 +284,34 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     app.state.health_sync = HealthSync(engine, cfg, clock)
     app.state.health_sync.install(app, accounts.principal, accounts.locked_active_user)
 
-    def auth(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
-        if cfg.auth_mode == "account":
-            user, _ = accounts.current(credentials)
-            return "user:" + user.id
-        if not credentials or not secrets.compare_digest(
-            credentials.credentials, cfg.mock_access_token.get_secret_value()
+    def authenticate(group, credentials):
+        if cfg.auth_mode == "account" or group != "vision":
+            principal = accounts.current(credentials)
+            return "user:" + principal[0].id, principal
+        if (
+            not credentials
+            or credentials.scheme.lower() != "bearer"
+            or not secrets.compare_digest(
+                credentials.credentials, cfg.mock_access_token.get_secret_value()
+            )
         ):
             raise Fault(401, "auth")
-        return "m1-local-principal"
+        return "m1-local-principal", None
+
+    app.add_middleware(
+        RequestLimits,
+        max_body_bytes=cfg.max_body_bytes,
+        photo_upload_concurrency=cfg.photo_upload_concurrency,
+        authenticate=authenticate,
+        body_timeout=cfg.request_body_timeout_seconds,
+    )
+
+    def auth(
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    ):
+        owner = getattr(request.state, "resource_owner", None)
+        return owner if owner is not None else authenticate("vision", credentials)[0]
 
     @app.exception_handler(Fault)
     async def fault(request, exc):
@@ -240,7 +333,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
 
     @app.exception_handler(HTTPException)
     async def http_error(request, exc):
-        code = exc.detail if isinstance(exc, BodyLimitExceeded) else "bad_request"
+        code = exc.detail if isinstance(exc, BodyRejected) else "bad_request"
         return error(request, exc.status_code, code)
 
     @app.exception_handler(SQLAlchemyError)

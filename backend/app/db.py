@@ -502,7 +502,7 @@ class HealthSyncSnapshot(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     generation: Mapped[int] = mapped_column(Integer)
     cursor: Mapped[int] = mapped_column(BigInteger)
-    created_at: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[int] = mapped_column(Integer, index=True)
 
 
 class HealthSyncSnapshotItem(Base):
@@ -554,6 +554,8 @@ class MealPhotoBackup(Base):
     byte_size: Mapped[int] = mapped_column(Integer)
     received: Mapped[int] = mapped_column(Integer)
     deleted: Mapped[bool] = mapped_column(Boolean)
+    verified_at: Mapped[int | None] = mapped_column(Integer)
+    updated_at: Mapped[int] = mapped_column(Integer, default=0, index=True)
 
 
 class MealPhotoChunk(Base):

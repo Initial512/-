@@ -42,6 +42,7 @@ def sync(authenv, tmp_path):  # noqa: F811
         user=user_id,
         auth=authenv,
         now=now,
+        email=email,
     )
 
 
@@ -567,17 +568,25 @@ def test_delete_reset_and_old_generation_cannot_resurrect(sync):
     with Session(sync.engine) as db:
         assert db.get(HealthRecord, (sync.user, "profile", "new")) is None
         assert db.get(HealthSyncHead, sync.user).generation == 2
-        assert db.scalar(
-            select(func.count())
-            .select_from(HealthRecordVersion)
-            .where(HealthRecordVersion.entity_type == "meal")
-        ) == 0
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(HealthRecordVersion)
+                .where(HealthRecordVersion.entity_type == "meal")
+            )
+            == 0
+        )
         assert db.scalar(select(func.count()).select_from(HealthSyncConflict)) == 0
-        assert db.scalar(
-            select(func.count())
-            .select_from(HealthSyncSnapshotItem)
-            .where(HealthSyncSnapshotItem.snapshot_id == old_snapshot["snapshot_id"])
-        ) == 0
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(HealthSyncSnapshotItem)
+                .where(
+                    HealthSyncSnapshotItem.snapshot_id == old_snapshot["snapshot_id"]
+                )
+            )
+            == 0
+        )
 
 
 def test_nutrition_plan_order_does_not_use_client_version(sync):
@@ -719,3 +728,19 @@ def test_pg_snapshot_and_cursor_commit_order(sync):
         push_future.result(timeout=10)
     assert snapshot["cursor"] == len(snapshot["records"])
     assert snapshot["cursor"] in {0, 1}
+
+
+def test_bootstrap_reuses_cursor_and_expires_without_reset(sync):
+    assert consent(sync).status_code == 200
+    assert push(sync, operation()).status_code == 200
+    first = bootstrap(sync).json()
+    assert bootstrap(sync).json()["snapshot_id"] == first["snapshot_id"]
+    sync.now[0] += 86401
+    sync.tokens = login(sync.auth, sync.email)
+    expired = bootstrap(sync, first["snapshot_id"])
+    assert expired.status_code == 404
+    assert expired.json()["error"]["code"] == "snapshot_expired"
+    fresh = bootstrap(sync).json()
+    assert fresh["generation"] == first["generation"]
+    assert fresh["snapshot_id"] != first["snapshot_id"]
+    assert fresh["records"] == first["records"]
