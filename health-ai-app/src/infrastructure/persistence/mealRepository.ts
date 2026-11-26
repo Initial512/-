@@ -723,6 +723,7 @@ export interface MealListRow {
   raw_content_excerpt: string | null;
   snapshot_foods_json?: string;
   food_corrections_json?: string;
+  food_source_photos_json?: string;
   idempotency_key?: string;
   consent_state?: 'granted' | 'revoked' | 'delivery_uncertain' | null;
   remaining_requests?: number | null;
@@ -733,7 +734,7 @@ export interface MealListRow {
  * 餐食列表行（MealListRow）的列清单与「首张正式照片」JOIN，listActiveMeals 与 findMealRecord 共用。
  * 两者只在「取哪一条任务」和 WHERE 上不同，列清单改一处即可。
  */
-const MEAL_LIST_SELECT = `SELECT m.id AS meal_id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
+const MEAL_LIST_SELECT = (includeFoodSources = false) => `SELECT m.id AS meal_id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.statistics_date, m.status AS meal_status, m.user_description, m.revision,
             p.id AS photo_id, p.relative_path, p.status AS photo_status, p.byte_size,
             j.id AS job_id, j.photo_id AS job_photo_id, j.idempotency_key,
             json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json ELSE '{}' END,'$.append_review.status') AS append_review_status, j.state AS job_state, j.attempts, j.next_attempt_at, j.last_error_class,
@@ -742,6 +743,13 @@ const MEAL_LIST_SELECT = `SELECT m.id AS meal_id, m.captured_at_utc, m.local_tz_
             ${activeResultJson('m')} AS result_json,
             ${snapshotFoodsJson('m')} AS snapshot_foods_json,
             ${foodCorrectionsJson('m')} AS food_corrections_json,
+            ${includeFoodSources ? `json_object(
+              'foods', (SELECT json_group_object(f.id, f.source_photo_id) FROM food_items f
+                WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active'),
+              'corrections', (SELECT json_group_object(c.id, f.source_photo_id) FROM meal_food_corrections c
+                LEFT JOIN food_items f ON f.id=c.food_id AND f.meal_id=c.meal_id
+                WHERE c.meal_id=m.id AND (c.food_id IS NULL OR c.linked_revision=m.revision))
+            ) AS food_source_photos_json,` : ''}
             j.raw_content_excerpt,
             c.state AS consent_state, c.remaining_requests, c.key_instance_id AS consent_key_instance_id
        FROM meals m
@@ -753,7 +761,7 @@ const MEAL_LIST_SELECT = `SELECT m.id AS meal_id, m.captured_at_utc, m.local_tz_
 
 export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<MealListRow[]> {
   return db.getAllAsync<MealListRow>(
-    `${MEAL_LIST_SELECT}
+    `${MEAL_LIST_SELECT()}
        JOIN ai_jobs j ON j.meal_id = m.id AND j.id = (SELECT latest.id FROM ai_jobs latest WHERE latest.meal_id=m.id AND (latest.state!='cancelled' OR latest.id='cloud-sync-'||m.id) AND NOT ${retiredReplaceJob('latest')} ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL
@@ -766,7 +774,7 @@ export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<Meal
 /** W1-09：打开任意一天的餐食详情时按 id 读这一餐（不受「最近 50 条」限制）。只读。 */
 export async function findMealRecord(db: SqlDatabase, mealId: string, jobId?: string): Promise<MealListRow | null> {
   return db.getFirstAsync<MealListRow>(
-    `${MEAL_LIST_SELECT}
+    `${MEAL_LIST_SELECT(true)}
        JOIN ai_jobs j ON j.meal_id = m.id
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL AND m.id = ? AND (j.state!='cancelled' OR j.id='cloud-sync-'||m.id) AND NOT ${retiredReplaceJob('j')}
@@ -1004,6 +1012,34 @@ export async function setFoodIntake(db: SqlDatabase, mealId: string, foodId: str
           AND (meal_food_corrections.food_id IS NULL OR revision=meal_food_corrections.linked_revision))`,
     [ratio, foodId, mealId, mealId]);
     if (!manual.changes) throw new Error('食物记录已更新，请刷新后再试');
+  });
+}
+
+/** Update the current food snapshot and its linked corrections together. A null source groups foods without a photo. */
+export async function setPhotoIntake(db: SqlDatabase, mealId: string, photoId: string | null, ratio: IntakePortion, now: number): Promise<void> {
+  assertEditingAvailable();
+  if (!INTAKE_PORTIONS.some(option => option.value === ratio)) throw new Error('无效的摄入比例');
+  await db.transaction(async tx => {
+    const meal = await tx.getFirstAsync<{ revision: number }>(
+      `SELECT revision FROM meals WHERE id=? AND deleted_at IS NULL AND status!='cancelled'`, [mealId]);
+    if (!meal) throw new MealEditDeletedError();
+    await assertMealCanChangePhotos(tx, mealId);
+    const scope = [mealId, meal.revision, photoId];
+    const foods = "meal_id=? AND meal_revision=? AND source_photo_id IS ? AND status='active'";
+    const corrections = `meal_id=? AND (food_id IS NULL OR linked_revision=?)
+      AND (SELECT f.source_photo_id FROM food_items f
+        WHERE f.id=meal_food_corrections.food_id AND f.meal_id=meal_food_corrections.meal_id) IS ?
+      AND estimate_json IS NOT NULL AND display_name IS NOT NULL`;
+    const updatedFoods = await tx.runAsync(`UPDATE food_items SET intake_ratio=?,updated_at=?
+      WHERE ${foods} AND intake_ratio!=?`, [ratio, now, ...scope, ratio]);
+    const updatedCorrections = await tx.runAsync(`UPDATE meal_food_corrections SET intake_ratio=?
+      WHERE ${corrections} AND intake_ratio!=?`, [ratio, ...scope, ratio]);
+    if (updatedFoods.changes || updatedCorrections.changes) return;
+    // Repeating the selected ratio is a no-op; an empty scope means the displayed snapshot is stale.
+    if (!await tx.getFirstAsync(`SELECT id FROM food_items WHERE ${foods} LIMIT 1`, scope)
+      && !await tx.getFirstAsync(`SELECT id FROM meal_food_corrections WHERE ${corrections} LIMIT 1`, scope)) {
+      throw new Error('食物记录已更新，请刷新后再试');
+    }
   });
 }
 

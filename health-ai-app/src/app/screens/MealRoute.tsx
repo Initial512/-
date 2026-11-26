@@ -74,10 +74,13 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
   const operation = jobId ? operations?.[jobId] : undefined;
   const state = record?.job_state;
   const refreshFood = async () => {
-    const { record, meal } = await editing.readRecordView(route.mealId);
-    setDetail(current => current?.mealId === route.mealId ? { ...current, record, meal } : current);
-    await Promise.allSettled([refresh(deps), refreshRecordsAfterMealChange()]);
-    bumpDetailEpoch();
+    try {
+      const { record, meal } = await editing.readRecordView(route.mealId);
+      setDetail(current => current?.mealId === route.mealId ? { ...current, record, meal } : current);
+      await Promise.allSettled([refresh(deps), refreshRecordsAfterMealChange()]);
+    } finally {
+      bumpDetailEpoch();
+    }
   };
   const progress = !!route.appendJobId || operation === 'running' || state === 'processing' || (resultMealId === route.mealId && state !== 'completed');
   const finished = state === 'completed' && record?.job_id === jobId && operation !== 'running';
@@ -156,14 +159,13 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
     hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
     photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
     onOpenAppendJob={appendJobId => push({ name: 'meal', mealId: route.mealId, appendJobId })}
-    onChangeIntake={async (foodId, ratio) => {
-      await editing.updateIntake({ mealId: route.mealId, foodId, ratio });
+    onChangePhotoIntake={async (photoId, ratio) => {
+      await editing.updatePhotoIntake({ mealId: route.mealId, photoId, ratio });
       await refreshFood();
     }}
     onCorrectFood={async correction => {
       await editing.correctFood(route.mealId, deps.newId(), correction);
-      try { await refreshFood(); }
-      catch { bumpDetailEpoch(); }
+      await refreshFood().catch(() => undefined);
     }}
     edit={today ? {
       today, minDate: minSelectableDate(today), recordDates: homeRecordDates,

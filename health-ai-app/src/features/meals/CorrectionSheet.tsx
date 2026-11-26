@@ -10,12 +10,13 @@ import { displayFoodName } from '../../utils/foodDisplay.ts';
  * 「告诉 AI 这是什么」补充说明。输入状态留在本组件里：每敲一个字只重渲染这张 Sheet，
  * 不再带着整个餐食详情页（照片、食物列表和其余 Sheet）一起重建。
  */
-export function CorrectionSheet({ visible, busy, running, initialDescription, foods, photoCount, selectedIndex, onSelectPhoto, onClose, onSubmit }: {
+export function CorrectionSheet({ visible, busy, running, initialDescription, foods, photoCount, selectedIndex, onSelectPhoto, availableIndices, onClose, onSubmit }: {
   visible: boolean; busy: boolean; running: boolean;
   /** 单张照片的记录沿用上次的补充说明；用户动过输入框后不再覆盖。 */
   initialDescription: string | null;
   foods: readonly { display_name: string }[] | undefined;
   photoCount: number; selectedIndex: number; onSelectPhoto: (index: number) => void;
+  availableIndices: readonly number[];
   onClose: () => void;
   /** 失败时 reject，错误文案显示在输入框下方。 */
   onSubmit: (hint: string) => Promise<void>;
@@ -33,14 +34,16 @@ export function CorrectionSheet({ visible, busy, running, initialDescription, fo
   const note = { color: colors.muted, fontSize: 14, lineHeight: 22, flexShrink: 1 };
   const submit = () => {
     const hint = description.trim();
-    if (busy || !hint) return;
+    if (busy || !hint || !availableIndices.includes(selectedIndex)) return;
     setError(null);
     void onSubmit(hint).catch((e: unknown) => setError(e instanceof Error ? e.message : '重新识别没有完成，请重试。'));
   };
-  return <Sheet visible={visible} title="告诉 AI 这是什么" onClose={() => { if (!busy) { setError(null); onClose(); } }} opaque keyboardAware footer={<PillButton variant="primary" label="重新识别" disabled={!description.trim() || running} disabledOpacity={0.82} busy={busy || running}
+  return <Sheet visible={visible} title="告诉 AI 这是什么" onClose={() => { if (!busy) { setError(null); onClose(); } }} opaque keyboardAware footer={<PillButton variant="primary" label="重新识别" disabled={!description.trim() || running || !availableIndices.includes(selectedIndex)} disabledOpacity={0.82} busy={busy || running}
       onPress={submit} />}>
     <View style={s.body}>
-      {photoCount > 1 ? <View style={s.chips}>{Array.from({ length: photoCount }, (_, i) => <PillButton key={i} label={`照片 ${i + 1}${i === selectedIndex ? '（已选）' : ''}`} onPress={() => onSelectPhoto(i)} />)}<Text style={note}>只发送选中的这一张照片，预览后确认局部更新。</Text></View> : null}
+      {photoCount > 1 ? <View style={s.chips}>{Array.from({ length: photoCount }, (_, i) => <PillButton key={i}
+        label={`照片 ${i + 1}${i === selectedIndex ? '（已选）' : ''}`} disabled={!availableIndices.includes(i) || busy || running}
+        onPress={() => onSelectPhoto(i)} />)}<Text style={note}>只发送选中的这一张照片，预览后确认局部更新。</Text></View> : null}
       <View style={s.chips}>
         {foods?.map((food, index) => <Pressable key={`${food.display_name}-${index}`} accessibilityRole="button"
           accessibilityLabel={`把${displayFoodName(food.display_name)}带入补充说明`} onPress={() => {
