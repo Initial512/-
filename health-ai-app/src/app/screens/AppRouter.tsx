@@ -106,9 +106,9 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
     case 'permissions': screen = <PermissionsScreen onBack={pop} />; break;
     case 'about': screen = <AboutScreen onBack={pop} onTerms={() => openMe('terms')} onPrivacy={() => openMe('privacy')} />; break;
     case 'generalSettings': screen = <GeneralSettingsScreen onBack={pop} onClearCache={() => clearCache(deps)} onCacheSize={measureCache} />; break;
-    case 'syncSettings': screen = <SyncSettingsScreen sync={deps.sync} photoCloud={deps.photoCloud} accountPhase={account?.phase}
+    case 'syncSettings': screen = <SyncSettingsScreen sync={deps.sync} photoCloud={deps.photoCloud} accountPhase={account?.phase} online={online}
       onBack={pop} onLogin={account ? () => account.open('login') : undefined} />; break;
-    case 'settings': screen = <SettingsScreen managed={managed} accountEmail={account?.user?.email} accountPhase={account?.phase}
+    case 'settings': screen = <SettingsScreen managed={managed} accountEmail={account?.user?.email} accountPhase={account?.phase} online={online}
       onOpenAccount={account ? () => account.open('account') : undefined} sync={deps.sync}
       onOpenSync={managed ? () => push({ name: 'syncSettings' }) : undefined}
       rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe}

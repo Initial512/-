@@ -13,13 +13,13 @@ const KEY_STATUS_TEXT: Record<KeyStatusKind | 'loading' | 'error', string> = {
   awaiting_resume: '等待确认', loading: '读取中', error: '读取失败',
 };
 export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onOpenGeneral, sync, managed = false,
-  accountEmail, accountPhase, onOpenAccount, onOpenSync, onSignOut }: {
+  accountEmail, accountPhase, online, onOpenAccount, onOpenSync, onSignOut }: {
   rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error';
   onBack: () => void; onOpen: (row: MeRow) => void; onOpenGeneral?: () => void;
-  sync?: CloudSyncController; managed?: boolean; accountEmail?: string | null; accountPhase?: AccountState['phase'];
+  sync?: CloudSyncController; managed?: boolean; accountEmail?: string | null; accountPhase?: AccountState['phase']; online?: boolean | null;
   onOpenAccount?: () => void; onOpenSync?: () => void; onSignOut?: () => Promise<void>;
 }) {
-  const syncStatus = useSyncStatus(sync, accountPhase);
+  const syncStatus = useSyncStatus(sync, accountPhase, online);
   const [confirming, setConfirming] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);

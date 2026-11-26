@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { BackHandler } from 'react-native';
+import { AppState, BackHandler } from 'react-native';
 import { useBackInterceptor } from '../src/ui/navigation/BackContext.tsx';
 import App from '../App.tsx';
 import { MoonlightHome } from '../src/features/dashboard/MoonlightHome.tsx';
@@ -13,6 +13,7 @@ import { InternalDiagnosticsScreen } from '../src/features/internal/InternalDiag
 import { MealResultScreen } from '../src/features/meals/MealResultScreen.tsx';
 import { MealCameraScreen } from '../src/features/meals/MealCameraScreen.tsx';
 import { createAppDeps } from '../src/bootstrap/composition.ts';
+import type { CloudSyncController, CloudSyncStatus } from '../src/application/cloudSync.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
@@ -58,6 +59,31 @@ beforeEach(async () => {
   jest.mocked(runPendingJobs).mockClear();
 });
 afterEach(() => { env.cleanup(); mockInternalBuild = false; });
+
+test.each(['consent_required', 'idle'] as const)('home opens without a cloud consent prompt at %s', async phase => {
+  const status: CloudSyncStatus = { phase, pending: 0, lastError: null, retryAfter: 0 };
+  const sync = {
+    getStatus: jest.fn(async () => status),
+    grantConsent: jest.fn(),
+    start: jest.fn(),
+    subscribeToRemoteChanges: jest.fn(() => () => {}),
+  };
+  env.deps.sync = sync as unknown as CloudSyncController;
+
+  const previousAppState = AppState.currentState;
+  AppState.currentState = 'active';
+  try {
+    const view = await render(<App />);
+    await waitFor(() => expect(MoonlightHome).toHaveBeenCalled());
+    await waitFor(() => expect(sync.start).toHaveBeenCalled(), { timeout: 2000 });
+
+    expect(screen.queryByRole('header', { name: '允许健康记录云同步？' })).toBeNull();
+    expect(sync.grantConsent).not.toHaveBeenCalled();
+    await view.unmount();
+  } finally {
+    AppState.currentState = previousAppState;
+  }
+});
 
 test('AppRouter dispatches records, recipes, health step, and internal fallback routes', async () => {
   await render(<App />);

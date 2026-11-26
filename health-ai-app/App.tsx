@@ -12,7 +12,7 @@ import { PhotoTempPrototypeScreen } from './src/features/photoTemp/PhotoTempProt
 import { isPhotoTempPrototypeEnabled } from './src/features/photoTemp/photoTempGate.ts';
 import { isNativeTestBuild } from './src/infrastructure/deepseek/transportGate.ts';
 import { StatusBar } from 'expo-status-bar';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from 'react';
 import { BackHandler, View } from 'react-native';
 import { StartupFallback } from './src/app/StartupFallback.tsx';
 import { useAppLifecycle } from './src/app/useAppLifecycle.ts';
@@ -37,8 +37,6 @@ import { RootTabs } from './src/app/overlays/RootTabs.tsx';
 import { HomeCalendar } from './src/app/overlays/HomeCalendar.tsx';
 import { AlbumBackfill } from './src/app/overlays/AlbumBackfill.tsx';
 import { CameraOverlay } from './src/app/overlays/CameraOverlay.tsx';
-import { ConfirmDialog } from './src/ui/moonlight/Page.tsx';
-import type { CloudSyncStatus } from './src/application/cloudSync.ts';
 
 const AccountBoundary = lazy(() => import('./src/app/accounts/AccountBoundary.tsx').then(module => ({ default: module.AccountBoundary })));
 
@@ -70,14 +68,6 @@ function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) 
   const { select: selectSnapshotDate } = home;
   const { deps, ready, initError, retryInit, startupReady } = useAppBoot({ dispatch, refresh, accountScoped: !!accountNavigation,
     screenSettled: route.name !== 'home' || data.dashboard.kind !== 'loading' });
-  const [syncPhase, setSyncPhase] = useState<CloudSyncStatus['phase'] | null>(null);
-  const [syncConsentDismissed, setSyncConsentDismissed] = useState(false);
-  const [syncConsentBusy, setSyncConsentBusy] = useState(false);
-  useEffect(() => {
-    let active = true;
-    if (deps?.sync) void deps.sync.getStatus().then(status => { if (active) setSyncPhase(status.phase); }).catch(() => undefined);
-    return () => { active = false; };
-  }, [deps]);
 
   const selectHomeDate = useCallback((date: string) => {
     if (deps) selectSnapshotDate(deps, date);
@@ -144,16 +134,6 @@ function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) 
   });
   const { clearResult } = photo.actions;
   const openMeal = useCallback((id: string) => { clearResult(); push({ name: 'meal', mealId: id }); }, [clearResult, push]);
-  const acceptSyncConsent = async () => {
-    if (!deps?.sync || syncConsentBusy) return;
-    setSyncConsentBusy(true);
-    try {
-      await deps.sync.grantConsent();
-      await deps.sync.runNow();
-      setSyncPhase((await deps.sync.getStatus()).phase);
-    } catch { /* 本机记录不受影响；下次可从设置重新发起。 */ }
-    finally { setSyncConsentBusy(false); }
-  };
   if (initError || !deps || !ready) return <StartupFallback initError={initError} onRetry={retryInit} />;
   const screen = <AppRouter deps={deps} today={today} recordsDate={recordsDate}
     nav={navigation} session={session} records={recordsData} detail={detail} queue={queue} photo={photo} recipes={recipes}
@@ -167,8 +147,5 @@ function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) 
     <HomeCalendar home={home} today={today} homeRecordDates={homeRecordDates} selectHomeDate={selectHomeDate} />
     <AlbumBackfill photo={photo} today={today} recordDates={recordsData.dates} minSelectableDate={minSelectableDate} />
     <CameraOverlay photo={photo} keyState={keyState} managed={isWebAccountPreview() || !!deps.visionGateway} />
-    <ConfirmDialog visible={syncPhase === 'consent_required' && !syncConsentDismissed} title="允许健康记录云同步？" busy={syncConsentBusy}
-      cancelLabel="暂不同步" confirmLabel="同意并同步" onCancel={() => { if (!syncConsentBusy) setSyncConsentDismissed(true); }} onConfirm={() => { void acceptSyncConsent(); }}
-      paragraphs={['授权后，健康档案、餐食与营养历史、营养目标/计划和体重历史会在你的账号设备间同步。健康记录同步只传输恢复记录所需的照片元数据。照片原图备份在设置中单独授权。', '删除餐食记录后，删除会同步到同一账号的其他设备。离线删除会在恢复联网后同步。']} />
   </BackProvider>;
 }

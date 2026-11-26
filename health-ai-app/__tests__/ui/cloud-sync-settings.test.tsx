@@ -67,6 +67,33 @@ test('隔离记录明确显示未同步，鉴权失效仅提供重新登录', as
   expect(login).toHaveBeenCalledTimes(1);
 });
 
+test('单纯断网时不显示需重新登录和联网重新登录，保留真实同步状态', async () => {
+  const login = jest.fn();
+  const idleSync = syncStub({ phase: 'idle', pending: 0, lastError: null, retryAfter: 0 });
+  const pendingSync = syncStub({ phase: 'idle', pending: 2, lastError: null, retryAfter: 0 });
+  const consentSync = syncStub({ phase: 'consent_required', pending: 0, lastError: null, retryAfter: 0 });
+
+  const view = await render(<Providers><SyncSettingsScreen sync={idleSync} accountPhase="offline" online={false} onBack={() => {}} onLogin={login} /></Providers>);
+  expect(await screen.findByText('离线')).toBeTruthy();
+  expect(screen.queryByText('已同步')).toBeNull();
+  expect(screen.queryByText('需重新登录')).toBeNull();
+  expect(screen.queryByRole('button', { name: '联网重新登录' })).toBeNull();
+
+  await view.rerender(<Providers><SyncSettingsScreen sync={pendingSync} accountPhase="offline" online={false} onBack={() => {}} onLogin={login} /></Providers>);
+  expect(await screen.findByText('2 项待同步')).toBeTruthy();
+  expect(screen.queryByText('需重新登录')).toBeNull();
+  expect(screen.queryByRole('button', { name: '联网重新登录' })).toBeNull();
+
+  await view.rerender(<Providers><SyncSettingsScreen sync={consentSync} accountPhase="offline" online={false} onBack={() => {}} onLogin={login} /></Providers>);
+  expect(await screen.findByText('待授权')).toBeTruthy();
+  expect(screen.queryByText('需重新登录')).toBeNull();
+
+  await view.rerender(<Providers><SettingsScreen managed accountEmail="a@example.test" accountPhase="offline" online={false}
+    rows={meRows(false)} keyStatus="none" onBack={() => {}} onOpen={() => {}} sync={idleSync} onOpenSync={() => {}} /></Providers>);
+  expect(await screen.findByRole('button', { name: '云同步，离线' })).toBeTruthy();
+  expect(screen.queryByText('需重新登录')).toBeNull();
+});
+
 test('健康记录已同步仍需独立确认新照片备份授权', async () => {
   const sync = syncStub({ ...status, phase: 'idle' });
   const grantConsent = jest.fn(async () => undefined);

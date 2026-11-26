@@ -10,7 +10,7 @@ const PHASE_LABELS: Record<CloudSyncStatus['phase'], string> = {
   backoff: '稍后自动重试', reset_pending: '正在处理云端变更', error: '有记录未同步',
 };
 
-export function useSyncStatus(sync?: CloudSyncController, accountPhase?: AccountState['phase']) {
+export function useSyncStatus(sync?: CloudSyncController, accountPhase?: AccountState['phase'], online?: boolean | null) {
   const [status, setStatus] = useState<CloudSyncStatus | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
@@ -28,16 +28,20 @@ export function useSyncStatus(sync?: CloudSyncController, accountPhase?: Account
     const timer = setInterval(read, 3_000);
     return () => { active = false; clearInterval(timer); };
   }, [sync]);
-  const needsLogin = accountPhase === 'reauth' || accountPhase === 'offline' || status?.lastError === 'reauth';
+  const needsLogin = accountPhase === 'reauth' || status?.lastError === 'reauth';
+  const isOffline = !needsLogin && (online === false || accountPhase === 'offline');
   const label = needsLogin ? '需重新登录' : !sync ? '未开启' : unavailable ? '读取失败' : !status ? '读取中'
-    : status.phase === 'idle' && status.pending > 0 ? `${status.pending} 项待同步` : PHASE_LABELS[status.phase];
+    : status.phase === 'disabled' || status.phase === 'consent_required' || status.phase === 'error' || status.phase === 'reset_pending'
+      ? PHASE_LABELS[status.phase]
+    : status.phase === 'idle' && status.pending > 0 ? `${status.pending} 项待同步`
+    : isOffline ? PHASE_LABELS.offline : PHASE_LABELS[status.phase];
   return { status, label, needsLogin, update: setStatus };
 }
 
-export function SyncSettingsScreen({ sync, photoCloud, accountPhase, onBack, onLogin }: {
-  sync?: CloudSyncController; photoCloud?: MealPhotoCloud; accountPhase?: AccountState['phase']; onBack: () => void; onLogin?: () => void;
+export function SyncSettingsScreen({ sync, photoCloud, accountPhase, online, onBack, onLogin }: {
+  sync?: CloudSyncController; photoCloud?: MealPhotoCloud; accountPhase?: AccountState['phase']; online?: boolean | null; onBack: () => void; onLogin?: () => void;
 }) {
-  const { status, label, needsLogin, update } = useSyncStatus(sync, accountPhase);
+  const { status, label, needsLogin, update } = useSyncStatus(sync, accountPhase, online);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const lock = useRef(false);
