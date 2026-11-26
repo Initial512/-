@@ -57,7 +57,8 @@ test('App keeps date selection through the shared refresh path and reuses the no
   assert.match(snapshot, /homeDateRef.current = selected/);
   assert.match(snapshot, /setHomeDate\(selected\)/);
   assert.match(snapshot, /if \(date > currentDay\) return/);
-  assert.match(app, /route.name === 'home'\) void refresh\(deps\)/);
+  assert.match(app, /if \(deps && route\.name === 'home' && previousRoute\.current !== 'home'\) void refresh\(deps\)/);
+  assert.match(app, /previousRoute\.current = route\.name/);
   const calendar = readFileSync(new URL('../src/app/overlays/HomeCalendar.tsx', import.meta.url), 'utf8');
   const router = readFileSync(new URL('../src/app/screens/AppRouter.tsx', import.meta.url), 'utf8');
   assert.match(calendar, /homeCalendar && today \? <DatePickerSheet[\s\S]*?recordDates=\{new Set\(homeRecordDates\)\}[\s\S]*?onPick=\{selectHomeDate\}/);

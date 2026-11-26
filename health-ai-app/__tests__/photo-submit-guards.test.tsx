@@ -366,7 +366,7 @@ test('records album backfill keeps the selected historical date and meal slot wi
 });
 
 
-test('persisted capture resumes only authorized matching work after a permitted foreground transition', async () => {
+test('persisted capture stays local across startup and foreground recovery, even after a separate authorization', async () => {
   await env.deps.keys.save(TEST_KEY);
   await env.deps.keys.markVerified(env.clock.t);
   let resumeSequence = 1;
@@ -380,6 +380,8 @@ test('persisted capture resumes only authorized matching work after a permitted 
   env.deps.recovery = createRecoveryCoordinator(env.deps.db, read);
   const actual = jest.requireActual<typeof import('../src/application/jobRunner.ts')>('../src/application/jobRunner.ts');
   jest.mocked(runPendingJobs).mockImplementation(actual.runPendingJobs);
+  const previousAppState = AppState.currentState;
+  AppState.currentState = 'active';
   let listener: ((state: 'active' | 'background') => void) | undefined;
   const appState = jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, callback) => {
     listener = callback as typeof listener;
@@ -388,7 +390,7 @@ test('persisted capture resumes only authorized matching work after a permitted 
   try {
     const held = holdNextCompression();
     const view = await openAppCamera();
-    await waitFor(() => expect(runPendingJobs).toHaveBeenCalled());
+    await waitFor(() => expect(runPendingJobs).toHaveBeenCalledWith(env.deps, expect.objectContaining({ trigger: 'app_start', localOnly: true })));
     await act(() => camera().onCapture({ uri: sourcePhoto }));
     await held.started;
     await view.unmount();
@@ -427,7 +429,15 @@ test('persisted capture resumes only authorized matching work after a permitted 
 
     lifecycleSequence = 3;
     resumeSequence = 2;
-    await act(() => { listener?.('background'); listener?.('active'); });
+    await act(() => {
+      expect(listener).toBeDefined();
+      AppState.currentState = 'background';
+      listener?.('background');
+      AppState.currentState = 'active';
+      listener?.('active');
+    });
+    await waitFor(() => expect(runPendingJobs).toHaveBeenCalledWith(env.deps, expect.objectContaining({ trigger: 'app_resume', localOnly: true })));
+    await act(async () => { await jest.mocked(runPendingJobs).mock.results.at(-1)?.value; });
     await act(async () => { await actual.runPendingJobs(env.deps, { localOnly: true, trigger: 'network_restored' }); });
     expect(env.calls).toHaveLength(0);
     expect(await tableCount('job_request_attempts')).toBe(0);
@@ -436,6 +446,7 @@ test('persisted capture resumes only authorized matching work after a permitted 
     await reopened.unmount();
   } finally {
     appState.mockRestore();
+    AppState.currentState = previousAppState;
     jest.mocked(runPendingJobs).mockImplementation(async () => ({ stopReason: 'done', processed: 0, completed: 0, failed: 0, discarded: 0 }));
   }
 });
