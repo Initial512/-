@@ -258,6 +258,8 @@ async def ensure_body_limit(request: Request):
 
 def create_app(settings=None, provider=None, mailer=None, clock=None):
     cfg = settings or Settings()
+    if cfg.environment == "production" and cfg.service_role != "api":
+        raise ValueError("API requires the api service role")
     engine = create_engine(
         cfg.database_url,
         pool_pre_ping=True,
@@ -268,7 +270,10 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     )
     app = FastAPI(
         title="轻食记 M1 offline contract",
-        version="0.1.0",
+        version="0.4.2",
+        docs_url=None if cfg.environment == "production" else "/docs",
+        redoc_url=None if cfg.environment == "production" else "/redoc",
+        openapi_url=None if cfg.environment == "production" else "/openapi.json",
         dependencies=[Depends(ensure_body_limit)],
     )
     app.include_router(recipe_routes(cfg.recipe_catalog_dir))
@@ -299,7 +304,10 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
             not credentials
             or credentials.scheme.lower() != "bearer"
             or not secrets.compare_digest(
-                credentials.credentials, cfg.mock_access_token.get_secret_value()
+                credentials.credentials,
+                cfg.mock_access_token.get_secret_value()
+                if cfg.mock_access_token
+                else "",
             )
         ):
             raise Fault(401, "auth")
@@ -354,6 +362,28 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     @app.get("/health/ready")
     def ready():
         with engine.connect() as conn:
+            if cfg.environment == "production":
+                app.state.health_sync.require_vault()
+                revisions = (
+                    conn.execute(text("SELECT version_num FROM alembic_version"))
+                    .scalars()
+                    .all()
+                )
+                if revisions != ["0016"]:
+                    raise Fault(503, "schema_not_ready")
+                for table in (
+                    "auth_sessions",
+                    "health_sync_heads",
+                    "health_records",
+                    "health_record_versions",
+                    "health_sync_snapshot_items",
+                    "meal_photo_backups",
+                    "meal_photo_chunks",
+                    "ai_control",
+                    "ai_reservations",
+                    "budget_accounts",
+                ):
+                    conn.execute(text(f"SELECT 1 FROM {table} LIMIT 0"))
             conn.execute(text("SELECT id FROM ai_requests LIMIT 0"))
             conn.execute(text("SELECT id FROM users LIMIT 0"))
             conn.execute(text("SELECT request_id FROM ai_attempts LIMIT 0"))

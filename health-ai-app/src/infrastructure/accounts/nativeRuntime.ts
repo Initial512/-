@@ -16,7 +16,7 @@ import { MealPhotoCloud } from '../../application/mealPhotoCloud.ts';
 import { CloudSyncController, instrumentCloudSyncWrites } from '../../application/cloudSync.ts';
 import { clearAllData, type ClearSyncMode } from '../../application/clearData.ts';
 import { clearPreparedImageCache } from '../photos/preparedImageCache.ts';
-import { accountApiUrl, isWebAccountPreview } from '../../config/accountFlags.ts';
+import { accountApiUrl, isAccountDevelopmentEnabled, isWebAccountPreview } from '../../config/accountFlags.ts';
 
 function wrap(raw: SQLite.SQLiteDatabase): SqlExecutor {
   return {
@@ -53,10 +53,10 @@ const accountStorage: SecretStorage = webPreview ? {
   async setItemAsync(key, value) { previewValues.set(key, value); },
   async deleteItemAsync(key) { previewValues.delete(key); },
 } : expoSecureStorage;
-const syntheticAccounts = state.synthetic ??= new SyntheticAccountBackend(accountStorage, () => Crypto.randomUUID(), hash);
 const hostedUrl = accountApiUrl();
+if (!hostedUrl && !webPreview && !isAccountDevelopmentEnabled()) throw new Error('账号服务 HTTPS 配置无效');
 export const accountSession = state.session ??= new AccountSession(
-  hostedUrl ? createAccountHttp(hostedUrl) : syntheticAccounts,
+  hostedUrl ? createAccountHttp(hostedUrl) : (state.synthetic ??= new SyntheticAccountBackend(accountStorage, () => Crypto.randomUUID(), hash)),
   accountStorage,
   Date.now,
   hostedUrl ? async () => (await Network.getNetworkStateAsync()).isConnected === false : undefined,

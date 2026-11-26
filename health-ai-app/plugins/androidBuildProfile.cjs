@@ -76,6 +76,10 @@ function readAndroidBuildProfile(env) {
       env.EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE].includes('true'))) {
     throw new Error('Hosted internal requires its matching profile and build flag, with development features off');
   }
+  if (['preview', 'gateway-test', 'native-test'].includes(profile || variant)
+      && [env.EXPO_PUBLIC_INTERNAL_BUILD, env.EXPO_PUBLIC_ACCOUNT_DEV, env.EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE].includes('true')) {
+    throw new Error('This profile requires development features off');
+  }
   const managedGateway = gatewayTest || hostedInternal;
   if (managedGateway) {
     const origin = URL.canParse(env.EXPO_PUBLIC_ACCOUNT_API_URL ?? '')

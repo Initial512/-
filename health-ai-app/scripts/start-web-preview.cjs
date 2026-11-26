@@ -70,7 +70,16 @@ process.on('SIGINT', () => stop());
 process.on('SIGTERM', () => stop());
 expo.on('exit', (code) => stop(code ?? 1));
 
+function fromLocalPreview(req) {
+  const host = req.headers.host?.toLowerCase();
+  if (!host || !host.endsWith(`:${previewPort}`)) return false;
+  const hostname = host.slice(0, host.lastIndexOf(':'));
+  if (!/^(?:localhost|127\.0\.0\.1|p[a-z0-9]{1,8}\.localhost)$/.test(hostname)) return false;
+  return !req.headers.origin || req.headers.origin === `http://${host}`;
+}
+
 const preview = http.createServer((req, res) => {
+  if (!fromLocalPreview(req)) { res.writeHead(403); res.end(); return; }
   const url = new URL(req.url || '/', 'http://localhost');
   const host = req.headers.host || '';
   // 直接打开 /?app=1 时切到本次预览专属源，避免与旧标签页共用 OPFS。
@@ -113,6 +122,7 @@ const preview = http.createServer((req, res) => {
 });
 
 preview.on('upgrade', (req, clientSocket, head) => {
+  if (!fromLocalPreview(req)) { clientSocket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
   const upstream = http.request({
     hostname: '127.0.0.1',
     port: expoPort,

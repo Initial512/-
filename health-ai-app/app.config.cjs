@@ -26,7 +26,7 @@ module.exports = ({ config }) => {
     plugins: [
       // Android mods execute in reverse registration order: run this after Expo's splash mod.
       './plugins/withAndroidStartupTheme.cjs',
-      ...(config.plugins ?? []).map((entry) => {
+      ...(config.plugins ?? []).filter(entry => development || (Array.isArray(entry) ? entry[0] : entry) !== 'expo-dev-client').map((entry) => {
         if (!Array.isArray(entry) || entry[0] !== 'expo-splash-screen') return entry;
         return [entry[0], { ...entry[1], android: {
           ...entry[1]?.android, ...startup, resizeMode: 'contain',
@@ -35,6 +35,7 @@ module.exports = ({ config }) => {
       }),
       './plugins/withAndroidBuildSize.cjs',
       './plugins/withAndroidDataExtractionRules.cjs',
+      ...(development ? [] : ['./plugins/withAndroidReleaseSecurity.cjs']),
     ],
   };
   if (isEasBuild(process.env) && process.env.EAS_BUILD_PLATFORM === 'android') {

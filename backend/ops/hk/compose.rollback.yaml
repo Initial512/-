@@ -3,8 +3,12 @@
 # The 0011 application cannot safely be pointed at a 0012/0013 database.
 services:
   api:
+    environment:
+      ENVIRONMENT: test
     image: ${QINGSHI_ROLLBACK_IMAGE_REF:?set saved pre-release image reference}
   worker:
+    environment:
+      ENVIRONMENT: test
     image: ${QINGSHI_ROLLBACK_WORKER_IMAGE_REF:-${QINGSHI_ROLLBACK_IMAGE_REF:?set saved pre-release image reference}}
     entrypoint: ["python"]
     command: ["-m", "app.worker"]

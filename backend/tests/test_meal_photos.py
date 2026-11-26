@@ -200,14 +200,8 @@ def test_cross_device_deletion_purges_bytes_and_fences_stale_upload(sync, whole_
             device="device-b",
         )
 
-    if sync.engine.dialect.name == "postgresql":
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            late = pool.submit(upload, sync, body, data)
-            removed = pool.submit(remove).result()
-            assert late.result().status_code in (200, 404)
-    else:
-        assert upload(sync, body, data).json()["complete"]
-        removed = remove()
+    assert upload(sync, body, data).json()["complete"]
+    removed = remove()
     assert removed.json()["results"][0]["status"] == "accepted"
     version = pull(sync).json()["changes"][-1]
     if whole_meal:
@@ -326,5 +320,46 @@ def test_photo_deletion_survives_unrelated_meal_conflict(sync):  # noqa: F811
     assert result["status"] == "conflict"
     assert result["record"]["payload"]["meal"]["meal_type"] == "lunch"
     assert result["record"]["payload"]["photos"][0]["status"] == "deleted"
+    assert counts(sync) == (1, 0)
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 404
+
+
+def test_pg_photo_upload_and_delete_wait_on_the_same_owner_lock(sync):  # noqa: F811
+    from queue import Queue
+    from sqlalchemy import event
+    from app.db import User
+
+    if sync.engine.dialect.name != "postgresql":
+        pytest.skip("requires PostgreSQL row locks")
+    data = jpeg()
+    body, descriptor, payload = fixture_photo(sync, data)
+    authorize(sync, body)
+    assert consent(sync, device="device-b").status_code == 200
+    lock_requests = Queue()
+
+    def record_lock_request(_conn, _cursor, statement, _parameters, _context, _many):
+        if "FROM users" in statement and "FOR UPDATE" in statement:
+            lock_requests.put(statement)
+
+    def remove():
+        change = {**payload, "photos": [{**descriptor, "status": "deleted"}]}
+        return push(
+            sync, operation("meal", body["meal_id"], 1, change), device="device-b"
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        with Session(sync.engine) as db, db.begin():
+            db.scalar(select(User.id).where(User.id == sync.user).with_for_update())
+            event.listen(sync.engine, "before_cursor_execute", record_lock_request)
+            uploading = pool.submit(upload, sync, body, data)
+            deleting = pool.submit(remove)
+            try:
+                lock_requests.get(timeout=5)
+                lock_requests.get(timeout=5)
+                assert not uploading.done() and not deleting.done()
+            finally:
+                event.remove(sync.engine, "before_cursor_execute", record_lock_request)
+        assert uploading.result(timeout=10).status_code in (200, 404)
+        assert deleting.result(timeout=10).json()["results"][0]["status"] == "accepted"
     assert counts(sync) == (1, 0)
     assert call(sync, "download", {**body, "offset": 0}).status_code == 404

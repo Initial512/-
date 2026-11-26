@@ -9,9 +9,8 @@ from test_queue import env, pg_only, status, submit  # noqa: F401
 from test_real_send_limits import paid, post, sends  # noqa: F401
 
 
-def test_pending_send_slots_are_scoped_to_user(paid, monkeypatch):  # noqa: F811
+def test_pending_send_slots_protect_shared_and_personal_quotas(paid):  # noqa: F811
     real = paid
-    monkeypatch.setattr(send_limits, "require_available", lambda *args: None)
     sends(real, "recognition", 2)
     response, _ = post(real, "recognition")
     assert response.status_code == 202
@@ -19,6 +18,9 @@ def test_pending_send_slots_are_scoped_to_user(paid, monkeypatch):  # noqa: F811
     other_id = real.client.get("/v1/me", headers=headers(other_tokens)).json()["id"]
     with Session(real.engine) as db:
         assert send_limits.available(db, "recognition", real.user) == 1
+        assert send_limits.available(db, "recognition", other_id) == 1
+    sends(real, "recognition", 1, user_id=other_id)
+    with Session(real.engine) as db:
         assert send_limits.available(db, "recognition", other_id) == 2
 
 
@@ -123,3 +125,23 @@ def test_hk_runs_account_maintenance_and_trusts_only_host_proxy():
     assert "read_body 20s" in caddy
     assert "--no-proxy-headers" not in compose
     assert "/v1/sync/*" in caddy
+
+
+def test_production_readiness_requires_current_schema_and_health_key(authenv):
+    from sqlalchemy import text
+
+    client, _, _, app = authenv
+    sync = app.state.health_sync
+    sync.cfg.environment = "production"
+    assert client.get("/health/live").status_code == 200
+    assert client.get("/health/ready").status_code == 503
+    sync.vault = object()
+    with app.state.engine.begin() as db:
+        db.execute(
+            text("CREATE TABLE alembic_version (version_num VARCHAR(32) PRIMARY KEY)")
+        )
+        db.execute(text("INSERT INTO alembic_version VALUES ('0015')"))
+    assert client.get("/health/ready").json()["error"]["code"] == "schema_not_ready"
+    with app.state.engine.begin() as db:
+        db.execute(text("UPDATE alembic_version SET version_num='0016'"))
+    assert client.get("/health/ready").status_code == 200

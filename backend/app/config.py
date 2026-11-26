@@ -6,6 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(hide_input_in_errors=True)
     environment: Literal["development", "test", "production"] = "development"
+    service_role: Literal["api", "worker", "maintenance"] = "api"
     provider: Literal["mock", "deepseek"] = "mock"
     allow_real_ai: bool = False
     deepseek_key_file: str | None = None
@@ -14,7 +15,7 @@ class Settings(BaseSettings):
     real_ai_unknown_stop_threshold: int = Field(default=3, ge=1, le=20)
     real_ai_unknown_window_seconds: int = Field(default=3600, ge=60, le=86400)
     database_url: str = "postgresql+psycopg://qingshi:local@localhost/qingshi"
-    mock_access_token: SecretStr
+    mock_access_token: SecretStr | None = None
     auth_mode: Literal["account", "legacy_mock"] = "account"
     mock_mail_capture: bool = False
     mock_recognition_fixture_file: str | None = None
@@ -61,8 +62,25 @@ class Settings(BaseSettings):
         elif self.allow_real_ai:
             raise ValueError("real AI cannot be enabled in mock mode")
         if self.environment == "production":
-            raise ValueError("M1 is local-only; production is disabled")
-        if len(self.mock_access_token.get_secret_value()) < 24:
+            if (
+                self.auth_mode != "account"
+                or self.provider != "mock"
+                or not self.database_url.startswith("postgresql")
+                or self.mock_mail_capture
+                or self.mock_recognition_fixture_file
+                or (
+                    self.service_role != "maintenance"
+                    and (not self.content_key_file or not self.dispatch_marker_file)
+                )
+                or (self.service_role == "api" and not self.health_content_key_file)
+            ):
+                raise ValueError(
+                    "production requires account authentication, PostgreSQL and service keys"
+                )
+        if self.auth_mode == "legacy_mock" and (
+            not self.mock_access_token
+            or len(self.mock_access_token.get_secret_value()) < 24
+        ):
             raise ValueError("local mock token must have at least 24 characters")
         if self.auth_mode == "legacy_mock" and self.environment != "test":
             raise ValueError("legacy mock auth is test-only")
@@ -72,8 +90,12 @@ class Settings(BaseSettings):
             raise ValueError("account auth requires a separate random pepper")
         if self.mock_mail_capture and self.environment != "test":
             raise ValueError("mail capture is isolated-test-only")
-        if (self.mock_recognition_fixture_file or self.mock_auto_allowance) and (
+        if self.mock_recognition_fixture_file and (
             self.environment != "test" or self.provider != "mock"
         ):
-            raise ValueError("synthetic fixtures and allowances are mock-test-only")
+            raise ValueError("recognition fixtures are mock-test-only")
+        if self.mock_auto_allowance and (
+            self.environment not in {"test", "production"} or self.provider != "mock"
+        ):
+            raise ValueError("synthetic allowances require mock mode")
         return self

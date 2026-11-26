@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import stat
 import sys
+from xml.etree import ElementTree
 
 SERVICES = ("api", "worker", "account-maintenance")
 COMMANDS = {
@@ -46,9 +47,20 @@ def mounted(service, target):
     )
 
 
-def check_mock(service, name):
+def check_mock(service, name, mode):
     settings = service.get("environment", {})
-    require(settings.get("ENVIRONMENT") == "test", f"{name} environment changed")
+    require(
+        settings.get("ENVIRONMENT") == ("production" if mode == "release" else "test"),
+        f"{name} environment changed",
+    )
+    expected_role = "maintenance" if name == "account-maintenance" else name
+    require(
+        settings.get("SERVICE_ROLE") == expected_role, f"{name} service role changed"
+    )
+    require(
+        not settings.get("MOCK_RECOGNITION_FIXTURE_FILE"),
+        f"{name} loads a test fixture",
+    )
     require(settings.get("AUTH_MODE") == "account", f"{name} auth mode changed")
     require(settings.get("PROVIDER") == "mock", f"{name} is not using Mock")
     require(settings.get("ALLOW_REAL_AI") == "false", f"{name} can enable real AI")
@@ -75,13 +87,119 @@ def check_mock(service, name):
         == (name != "account-maintenance"),
         f"{name} AI content key mount mismatch",
     )
+    allowed = {
+        "api": {
+            "/run/recipes",
+            "/run/ai-dispatch",
+            "/run/secrets/ai-content.key",
+            "/run/secrets/health-content.key",
+        },
+        "worker": {"/run/ai-dispatch", "/run/secrets/ai-content.key"},
+        "account-maintenance": set(),
+    }[name]
+    volumes = service.get("volumes", [])
     require(
-        not any(
-            volume.get("target", "").rstrip("/")
-            in {"/run/deepseek-key", "/run/deepseek-key/api.key", "/run"}
-            for volume in service.get("volumes", [])
+        {volume.get("target") for volume in volumes} == allowed
+        and len(volumes) == len(allowed)
+        and all(
+            volume.get("type") == "bind" and volume.get("read_only") is True
+            for volume in volumes
         ),
-        f"{name} can read provider credentials",
+        f"{name} private mounts do not match its role",
+    )
+    require(
+        service.get("read_only") is True
+        and service.get("cap_drop") == ["ALL"]
+        and service.get("security_opt") == ["no-new-privileges:true"]
+        and not service.get("privileged"),
+        f"{name} container permissions are too broad",
+    )
+
+
+def walk(value):
+    if isinstance(value, dict):
+        yield value
+        for child in value.values():
+            yield from walk(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from walk(child)
+
+
+def check_caddy(path):
+    config = json.loads(Path(path).read_text())
+    servers = list(config["apps"]["http"]["servers"].values())
+    require(len(servers) == 1, "expected exactly one Caddy HTTP server")
+    server = servers[0]
+    require(
+        server.get("listen") == [":443"] and not server.get("trusted_proxies"),
+        "Caddy peer boundary changed",
+    )
+    require(
+        0 < server.get("read_header_timeout", 0) <= 5_000_000_000
+        and 0 < server.get("read_timeout", 0) <= 20_000_000_000,
+        "Caddy read timeouts absent",
+    )
+    entries = list(walk(server))
+    proxies = [entry for entry in entries if entry.get("handler") == "reverse_proxy"]
+    require(
+        len(proxies) == 1
+        and proxies[0].get("upstreams") == [{"dial": "127.0.0.1:8000"}],
+        "Caddy upstream is not restricted to the local API",
+    )
+    headers = proxies[0].get("headers", {}).get("request", {})
+    require(
+        headers.get("set")
+        == {
+            "X-Forwarded-For": ["{http.request.remote.host}"],
+            "X-Forwarded-Proto": ["{http.request.scheme}"],
+            "X-Forwarded-Host": ["{http.request.host}"],
+        }
+        and set(headers.get("delete", [])) == {"Forwarded", "X-Real-IP"},
+        "Caddy does not replace forwarded headers",
+    )
+    expected = {
+        "/health/live",
+        "/health/ready",
+        "/v1/auth/*",
+        "/v1/me",
+        "/v1/me/agreements",
+        "/v1/ai/*",
+        "/v1/recipes",
+        "/v1/recipes/*",
+        "/v1/sync/*",
+    }
+    routings = [
+        set(entry["path"]) for entry in entries if isinstance(entry.get("path"), list)
+    ]
+    require(routings == [expected], "Caddy public route allowlist changed")
+    require(
+        any(
+            e.get("handler") == "request_body" and e.get("max_size") == 7340032
+            for e in entries
+        ),
+        "Caddy request body limit absent",
+    )
+
+
+def check_pg_report(path):
+    suites = ElementTree.parse(path).getroot()
+    cases = list(suites.iter("testcase"))
+    require(
+        len(cases) >= 400
+        and not any(
+            any(
+                case.find(outcome) is not None
+                for outcome in ("failure", "error", "skipped")
+            )
+            for case in cases
+        ),
+        "isolated PostgreSQL suite missing, failed or skipped",
+    )
+    pg_cases = [case for case in cases if case.get("name", "").startswith("test_pg_")]
+    require(
+        len(pg_cases) >= 27 and all(case.find("skipped") is None for case in pg_cases),
+        "isolated PostgreSQL concurrency tests were skipped",
     )
 
 
@@ -89,6 +207,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("release", "rollback"))
     parser.add_argument("--key-file", help="optional local preflight key to inspect")
+    parser.add_argument(
+        "--caddy-json", required=True, help="validated Caddyfile adapted to JSON"
+    )
+    parser.add_argument(
+        "--pg-report", help="JUnit XML produced by verify_release_tests.py"
+    )
     args = parser.parse_args()
     try:
         model = json.load(sys.stdin)
@@ -117,7 +241,7 @@ def main():
         require(service.get("entrypoint") == entrypoint, f"{name} entrypoint mismatch")
         require(service.get("command") == command, f"{name} command mismatch")
         require(not service.get("post_start"), f"{name} has a post-start hook")
-        check_mock(service, name)
+        check_mock(service, name, args.mode)
 
     services = model["services"]
     require(
@@ -143,21 +267,49 @@ def main():
         ),
         "API readiness check is absent",
     )
+    api_ports = services["api"].get("ports", [])
+    require(len(api_ports) == 1, "API must have exactly one published port")
+    port = api_ports[0]
     require(
-        "127.0.0.1" in json.dumps(services["api"].get("ports", [])),
+        isinstance(port, dict)
+        and port.get("host_ip") == "127.0.0.1"
+        and port.get("target") == 8000
+        and str(port.get("published")) == "8000"
+        and port.get("protocol", "tcp") == "tcp",
         "API is not restricted to loopback",
     )
+    require(
+        all(
+            not service.get("ports")
+            for name, service in services.items()
+            if name != "api"
+        ),
+        "unexpected published service port",
+    )
+    network = model.get("networks", {}).get("default", {})
+    require(
+        network.get("ipam", {}).get("config")
+        == [{"subnet": "172.30.47.0/24", "gateway": "172.30.47.1"}],
+        "trusted proxy address must match the sole bridge gateway",
+    )
+    require(
+        all(
+            set(service.get("networks", {})) == {"default"}
+            and not service.get("network_mode")
+            for service in services.values()
+        ),
+        "unexpected service network",
+    )
+    check_caddy(args.caddy_json)
+    if args.mode == "release":
+        require(bool(args.pg_report), "isolated PostgreSQL report required")
+        check_pg_report(args.pg_report)
     if args.mode == "rollback":
         maintenance = services.get("account-maintenance", {})
         require(
             maintenance.get("profiles") == ["disabled-account-maintenance-before-0012"],
             "pre-0012 rollback must disable account maintenance",
         )
-
-    root = Path(__file__).resolve().parents[2]
-    caddy = (root / "ops/hk/Caddyfile").read_text()
-    for path in ("/v1/auth/*", "/v1/ai/*", "/v1/sync/*"):
-        require(path in caddy, f"Caddy route is absent: {path}")
 
     if args.key_file:
         key = Path(args.key_file)

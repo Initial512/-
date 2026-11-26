@@ -71,3 +71,6 @@ node_modules/
 # Design references and documentation are not native build inputs.
 /docs/
 /DESIGN.md
+
+# Local build evidence must not be uploaded.
+**/artifacts/

@@ -4,8 +4,14 @@ services:
     restart: unless-stopped
     mem_limit: 768m
   api:
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    pids_limit: 128
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
     environment: &mock_environment
-      ENVIRONMENT: test
+      ENVIRONMENT: production
+      SERVICE_ROLE: api
       AUTH_MODE: account
       PROVIDER: mock
       ALLOW_REAL_AI: "false"
@@ -46,24 +52,33 @@ services:
     mem_limit: 512m
   worker:
     stop_grace_period: 75s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    pids_limit: 128
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=32m"]
     environment:
       <<: *mock_environment
-      MOCK_RECOGNITION_FIXTURE_FILE: /run/fixtures/mock-meal.json
+      SERVICE_ROLE: worker
+      HEALTH_CONTENT_KEY_FILE: ""
     volumes:
       - *content_key_mount
-      - type: bind
-        source: ./ops/hk/mock-meal.json
-        target: /run/fixtures/mock-meal.json
-        read_only: true
-        bind:
-          create_host_path: false
     depends_on:
       api:
         condition: service_healthy
     mem_limit: 256m
   account-maintenance:
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    pids_limit: 64
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
     environment:
       <<: *mock_environment
+      SERVICE_ROLE: maintenance
+      CONTENT_KEY_FILE: ""
+      HEALTH_CONTENT_KEY_FILE: ""
+      DISPATCH_MARKER_FILE: ""
     depends_on:
       db:
         condition: service_healthy

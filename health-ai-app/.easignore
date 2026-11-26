@@ -62,3 +62,6 @@ modules/photo-temp/android/.gradle/
 
 # Never upload VCS metadata; builds also use EAS_NO_VCS=1 from a clean allowlisted export.
 .git
+
+# Local build evidence must not be uploaded.
+**/artifacts/

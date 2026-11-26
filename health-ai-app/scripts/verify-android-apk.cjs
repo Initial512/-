@@ -24,6 +24,11 @@ async function verifyApkMetadata(manifestXml, zipEntries, expectedProfile, expec
   if (manifest.$['android:sharedUserId'] || application.$['android:allowBackup'] !== 'false') {
     throw new Error('APK does not have the expected private storage configuration');
   }
+  if (application.$['android:usesCleartextTraffic'] !== 'false' ||
+      (application.activity ?? []).some(activity => (activity['intent-filter'] ?? []).some(filter =>
+        filter.category?.some(category => category.$['android:name'] === 'android.intent.category.BROWSABLE')))) {
+    throw new Error('APK has a cleartext or externally browsable activity configuration');
+  }
   for (const [key, expected] of Object.entries({ profile: expectedProfile, gitSha: expectedGitSha, singleRequest: String(singleRequest) })) {
     const entries = (application['meta-data'] ?? []).filter(item => item.$['android:name'] === BUILD_METADATA_PREFIX + key);
     if (entries.length !== 1 || entries[0].$['android:value'] !== expected) {
@@ -42,10 +47,11 @@ async function main() {
   const [profile, gitSha, file] = process.argv.slice(2);
   if (!file || process.argv.length !== 5) throw new Error('Usage: npm run verify:apk -- <preview|single-request|hosted-internal> <git-sha> <apk>');
   const apk = resolve(file);
+  execFileSync('apksigner', ['verify', '--verbose', apk], { stdio: 'inherit' });
   const manifest = execFileSync('apkanalyzer', ['manifest', 'print', apk], { encoding: 'utf8' });
   const entries = execFileSync('unzip', ['-Z1', apk], { encoding: 'utf8' });
   const metadata = await verifyApkMetadata(manifest, entries, profile, gitSha);
-  process.stderr.write('Checks the embedded Git SHA claim against the expected SHA. Does not establish source-tree provenance or verify the APK signature.\n');
+  process.stderr.write('Checks the embedded Git SHA claim against the expected SHA. The signature was checked, while source-tree provenance needs separate build evidence.\n');
   process.stdout.write(JSON.stringify(metadata, null, 2) + '\n');
 }
 

@@ -24,13 +24,13 @@ test('native-test 配置真实独立包名且移除网络权限，preview 保留
     assert.ok(testConfig.android.blockedPermissions.includes('android.permission.INTERNET'));
     process.env.EAS_BUILD_PROFILE = 'preview';
     const previewConfig = configure({ config });
-    const expectedPlugins = structuredClone(config.plugins);
+    const expectedPlugins = structuredClone(config.plugins.filter((entry: unknown) => !Array.isArray(entry) || entry[0] !== 'expo-dev-client'));
     expectedPlugins.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen')[1].android = {
       backgroundColor: '#FEF7EE', image: './assets/brand/foreground.png', imageWidth: 240, resizeMode: 'contain',
       dark: { backgroundColor: '#FEF7EE', image: './assets/brand/foreground.png' },
     };
     expectedPlugins.unshift('./plugins/withAndroidStartupTheme.cjs');
-    expectedPlugins.push('./plugins/withAndroidBuildSize.cjs', './plugins/withAndroidDataExtractionRules.cjs');
+    expectedPlugins.push('./plugins/withAndroidBuildSize.cjs', './plugins/withAndroidDataExtractionRules.cjs', './plugins/withAndroidReleaseSecurity.cjs');
     assert.deepEqual(previewConfig, {
       ...config,
       version: packageMetadata.version,
@@ -103,6 +103,8 @@ test('F-08/F-13 Expo resolves isolated package and manifest metadata and rejects
     const android = config._internal.modResults.android;
     assert.equal(android.gradleProperties.find((item: { key: string }) => item.key === 'reactNativeArchitectures')?.value, 'arm64-v8a');
     const manifest = android.manifest.manifest;
+    assert.equal(manifest.application[0].$['android:usesCleartextTraffic'], 'false');
+    assert.ok(!JSON.stringify(manifest.application[0].activity).includes('android.intent.category.BROWSABLE'));
     const metadata = Object.fromEntries((manifest.application[0]['meta-data'] ?? [])
       .filter((item: { $: { 'android:name': string } }) => item.$['android:name'].startsWith('com.aihealth.build.'))
       .map((item: { $: { 'android:name': string; 'android:value': string } }) => [
