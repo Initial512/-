@@ -4,6 +4,15 @@
 
 本册保留原报告正文、结论和证据范围；只调整标题层级，并把报告间的 Markdown 链接改为本册锚点。历史测试结果只代表各自报告日期和基线，当前产品版本及发布状态以 [产品基线](PRODUCT_BASELINE.md) 与 [APK 索引](ANDROID_APK_INDEX.md) 为准。
 
+## 0.4.1 / vc53 内部候选
+
+2026-11-26 从干净的 `ac48720` 本地执行 EAS `hosted-internal` 构建一次。沿用发行签名，`com.aihealth.mvp` / `arm64-v8a`，35,910,124 字节，SHA-256 `76348c5ab65744471f97b10ace228560bbba2e00a9ea0a7139e4a0eb1deeff77`。通过 `verify:apk`、`apksigner`、`aapt2` 和 ZIP 完整性检查。K60 从 vc52 保留数据覆盖安装。设备部分通过。商店发布、Git Push、香港部署及生产迁移均未执行。
+
+- [APK 索引](ANDROID_APK_INDEX.md)
+- [0.4.1 发布集成与逐项核对](QINGSHI_0.4.1_RELEASE_INTEGRATION.md)
+- [K60 验收](QINGSHI_0.4.1_DEVICE_ACCEPTANCE.md)
+- [隔离 PostgreSQL 验收](QINGSHI_0.4.1_POSTGRESQL.md)
+
 ## 收录报告
 
 - [构建与发布合并册](#report-build-and-release) — `build-and-release.md`

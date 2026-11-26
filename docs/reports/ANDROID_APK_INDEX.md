@@ -1,13 +1,14 @@
 # Android APK 产物索引
 
-更新日期为 2026-11-25（Asia/Shanghai）。最新内部候选为 0.4.1 / vc52，本地构建与签名校验通过，真机待连接。[0.4.1 发布集成记录](QINGSHI_0.4.1_RELEASE_INTEGRATION.md)
+更新日期为 2026-11-26（Asia/Shanghai）。最新内部候选为 0.4.1 / vc53，已在 K60 原签名覆盖安装并完成部分验收。[0.4.1 设备记录](QINGSHI_0.4.1_DEVICE_ACCEPTANCE.md)
 
 
 ## 当前包名的最新内部 APK
 
 | 版本 | APK | 包名 / ABI | 大小 | SHA-256 | 静态状态 | 设备状态 |
 |---|---|---|---:|---|---|---|
-| 0.4.1 / 52 | [qingshiji-0.4.1-vc52-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.1-vc52-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 35,908,960 | `f2142e7def1fa4de3ecb5beaeb2d9e851e4783e4c39a9202fb0d527fc18c4dac` | PASS，`hosted-internal`，`98dbf8c`，发行签名匹配 0.4.0 | 真机待连接 |
+| 0.4.1 / 53 | [qingshiji-0.4.1-vc53-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.1-vc53-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 35,910,124 | `76348c5ab65744471f97b10ace228560bbba2e00a9ea0a7139e4a0eb1deeff77` | PASS，`hosted-internal`，`ac48720`，原发行签名 | K60 覆盖安装，部分通过，详见设备记录 |
+| 0.4.1 / 52 | [qingshiji-0.4.1-vc52-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.1-vc52-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 35,908,960 | `f2142e7def1fa4de3ecb5beaeb2d9e851e4783e4c39a9202fb0d527fc18c4dac` | PASS，`hosted-internal`，`98dbf8c`，发行签名匹配 0.4.0 | K60 覆盖安装，部分通过，详见设备记录 |
 | 0.3.27 / 43 | [轻食记-0.3.27-vc43-release-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.27-vc43-release-arm64.apk) | `com.aihealth.mvp` / `arm64-v8a` | 60,649,638 | `de851ee447c87c7f59dfd236e15e40c5fd05f3c357acc44dda542210ee92b261` | PASS；`singleRequest=false`；签名与历史正式包一致 | 未安装，未验收 AI 按钮的小动作、AI 的角色语气和对话面板的高度上限 |
 | 0.3.26 / 42 | [轻食记-0.3.26-vc42-release-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.26-vc42-release-arm64.apk) | `com.aihealth.mvp` / `arm64-v8a` | 60,640,282 | `972b65d07adb5edf8859f69850ee8fef03e393eb10bc016b54f43124b0edf2c0` | PASS；`singleRequest=false`；签名与历史正式包一致 | 未安装，未验收详情下的底栏与搜索框光晕两处修复 |
 | 0.3.25 / 41 | [轻食记-0.3.25-vc41-release-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.25-vc41-release-arm64.apk) | `com.aihealth.mvp` / `arm64-v8a` | 60,640,030 | `9a64535912168915872401b2897aab01467f7bfadc9e130ac80de63787fc29d5` | PASS；`singleRequest=false`；签名与历史正式包一致 | 未安装，未验收食谱卡片与详情之间的转场 |
