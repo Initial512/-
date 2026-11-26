@@ -10,7 +10,11 @@
 | OCI 归档 | 78,059,520 字节，SHA-256 `a481c2d145f5f0b99199f316ac0c719360330df1340245fd5063d09f1ec9277e`，核对 manifest、config 与全部层。位于 [本机验证归档](../../backend/validation-evidence/qingshiji-0.4.2-1ada118-linux-amd64.oci.tar)。 |
 | 验收 APK | 0.4.2 / vc56，`hosted-internal`，`com.aihealth.mvp`，仅 `arm64-v8a`，34,542,390 字节，SHA-256 `dd3032d2be3fe85615dbff30d5a8ec06431e9d034f2a269cc21d974a0473e6e9`。[本机验收 APK](../../health-ai-app/artifacts/qingshiji-0.4.2-vc56-hosted-internal-acceptance.apk) |
 | 源码与签名 | EAS 本地成功打包一次，冻结副本唯一构建配置差异为 `hosted-internal` 的 HTTPS 地址。APK 内嵌完整冻结提交，v2 发行签名证书 SHA-256 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`，与 vc55 相同。 |
-| APK 防护 | 实际 APK 的 ZIP、Manifest、签名、明文限制、外部深链及开发组件检查通过。实际打包的设备迁移和云备份规则各包含 9 项排除项。Hermes 产物包含隔离地址，明确排除了生产地址和模拟账号标记。 |
+| APK 防护 | 实际 APK 的 ZIP、Manifest、签名、明文限制、外部深链及开发组件检查通过。实际打包的设备迁移和云备份规则各包含 9 项排除项。Hermes 产物包含隔离地址和失败保护桩，排除了生产地址和模拟账号存储实现标记。 |
+
+首次 vc56 已覆盖到真机，操作会话结束后原临时入口返回 530。随后获准一次顺延构建，产品代码保持冻结，`b3477b328b675fbe9ecc423e7500e730887a06b1` 仅更新 Android versionCode。构建前验证公信证书、隔离 0016 和 Mock、合成账号白名单，以及同一域名跨入口进程重启。版号和构建契约定向 30 项全通过。
+
+[vc57 验收 APK](../../health-ai-app/artifacts/qingshiji-0.4.2-vc57-hosted-internal-acceptance.apk) 为 `hosted-internal`、`com.aihealth.mvp`、arm64，34,542,382 字节，SHA-256 `e58b8bcfcb672c7733d6c6d41539b41d2bbb55a70dde910b1cac174eb15b78be`。原证书 v2 签名、Manifest、备份规则、实际 Hermes 地址与模拟账号隔离复验通过。正式包待使用生产 HTTPS 并顺延版号。
 
 ## 隔离 Linux 与 PostgreSQL
 
@@ -24,6 +28,17 @@
 - 同代次过期快照可重新取得。照片需单独授权，上传支持断点，另一账号读取返回 404。删除照片后第二会话读取返回 404，代次重置阻止旧请求。重新上传后主动注销，隔离库中该账号照片分块、备份记录和健康记录均归零。
 - 缺健康内容密钥时 readiness 返回 503。Worker 空闲 SIGTERM 退出码 0。另在隔离 Worker 的离线 Mock 处理中发送 SIGTERM，8 秒内完成在途任务并结算为 succeeded，退出码 0，配置宽限期为 75 秒。
 
+冻结 vc55 的实际 HTTP 客户端连接隔离 0016 后，成功注册合成账号、轮换 Token、确认旧协议、完成 Bootstrap、Push 和 Pull。冻结 0.4.2 的照片与缓存业务代码实际连到同一隔离 HTTPS 和 PostgreSQL，验证了授权前照片保留、离线排队、首块回执丢失后续传、保护在途任务、清理一致性、原字节和缩略图恢复。客户端侧使用 Node 文件适配器和 SQLite。所有照片请求均进入照片专用路由。
+
 现场香港代理另见[最小热修复的只读核实和回滚方案](../../backend/ops/hk/PROXY_TRUST_HOTFIX.md)。未对香港应用执行修改、重载、重建、压力测试或迁移。未触发真实供应商及历史账务调整。
 
 实测候选 API 运行 UID 为 10001。两份 API 密钥的权限均为 `0600`、属主 10001、长度 32 字节；维护进程未挂载密钥。三个应用容器均采用只读根文件系统、`cap_drop: ALL` 和 `no-new-privileges`。候选连 0013 结构时 readiness 返回 503。隔离 3 秒慢请求设定实测 3.01 秒返回 408，经过 Caddy 的 7 MiB 加 1 字节请求获 413。
+
+## 真机验收结果与切换条件
+
+Redmi K60 专用用户的 vc57 已连隔离 0016 完成相册导入、授权、离线保存、上传 503 后跨进程续传、清理缓存后照片与缩略图恢复、食谱离线读取、单张照片与整餐删除。仅生成 1 次 Mock 识别请求。真机结果和未覆盖的分支见 [0.4.2 真机验收记录](QINGSHI_0.4.2_DEVICE_ACCEPTANCE.md)。
+
+- 一次冷启动后自动会话刷新和续传成功，另一次恢复联网后需手动重登。该次失败的原因未确认。原公网隧道登记失效，本机代理可独立恢复 readiness。临时入口已关闭，保留 vc57 产物与已完成的证据。
+- 正式发布前需补完真机相机快门、EXIF/GPS 临时文件、账号操作及第二设备回归，复核离线后的会话恢复。正式 APK 须绑定生产 HTTPS、使用发行签名和顺延 versionCode，重新核对实际清单与产物信息。
+- 0013 备份恢复可用。0016 写入新照片后，旧后端可写回滚仍会留下照片分块。需确定保护增量数据的停写、恢复和重开流程。
+- 香港 CRIT-01 独立热修复保留在现场预案。生产切换与热修复均需各自授权。当前香港后端仍为 0.4.0 / 0013。
