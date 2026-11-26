@@ -124,7 +124,7 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onClearCache, 
       {rows.includes('internal') ? <SettingsGroup title="开发">{item('internal', false, '内部测试版')}</SettingsGroup> : null}
       {onClearCache ? <View style={s.group}>
         <SettingsGroup title="存储管理">
-          <SettingsItem label="清除缓存" icon={clearResult === 'success' ? 'check' : 'sparkles'} busy={clearing} onPress={() => { void clear(); }} />
+          <SettingsItem label="清除缓存" icon={clearResult === 'success' ? 'check' : 'storage'} busy={clearing} onPress={() => { void clear(); }} />
         </SettingsGroup>
         {clearResult === 'error' ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.feedbackError}>
           缓存清理未完成，请重试
