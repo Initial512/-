@@ -6,8 +6,8 @@ import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
 import { Card, colors } from '../../ui/qingshi/index.tsx';
 import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
 
-export function SettingsLayout({ title, onBack, backLabel = '返回设置', children, overlay }: {
-  title: string; onBack: () => void; backLabel?: string; children: ReactNode; overlay?: ReactNode;
+export function SettingsLayout({ title, onBack, backLabel = '返回设置', children }: {
+  title: string; onBack: () => void; backLabel?: string; children: ReactNode;
 }) {
   const inset = useSafeAreaInsets();
   return <View style={[s.page, { paddingTop: inset.top }]}>
@@ -19,7 +19,6 @@ export function SettingsLayout({ title, onBack, backLabel = '返回设置', chil
     <ScrollView contentContainerStyle={[s.content, { paddingBottom: inset.bottom + 24 }]}>
       {children}
     </ScrollView>
-    {overlay}
   </View>;
 }
 
@@ -58,8 +57,8 @@ export function SettingsItem({ label, icon, value, onPress, divider, busy, dange
     style={({ pressed }) => [s.row, (pressed || hovered) && s.pressed, focused && s.focused]}>{content}</Pressable>;
 }
 
-export function SettingsNote({ children, error }: { children: ReactNode; error?: boolean }) {
-  return <Text accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion={error ? 'polite' : 'none'}
+export function SettingsNote({ children, error, live }: { children: ReactNode; error?: boolean; live?: boolean }) {
+  return <Text accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion={error || live ? 'polite' : 'none'}
     style={[s.note, s.outsideNote, error && { color: colors.error }]}>{children}</Text>;
 }
 
