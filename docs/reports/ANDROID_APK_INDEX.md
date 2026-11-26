@@ -1,12 +1,13 @@
 # Android APK 产物索引
 
-更新日期为 2026-11-26（Asia/Shanghai）。最新内部候选为 0.4.1 / vc55，已在 K60 原签名覆盖安装，机主线上会话仍待复验。[0.4.1 设备记录](QINGSHI_0.4.1_DEVICE_ACCEPTANCE.md)
+更新日期为 2026-11-26（Asia/Shanghai）。最新原签名归档为 0.4.3 / vc61，已在 K60 覆盖安装。 [0.4.3 发布验收](QINGSHI_0.4.3_RELEASE.md)
 
 
 ## 当前包名的最新内部 APK
 
 | 版本 | APK | 包名 / ABI | 大小 | SHA-256 | 静态状态 | 设备状态 |
 |---|---|---|---:|---|---|---|
+| 0.4.3 / 61 | [qingshiji-0.4.3-vc61-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.3-vc61-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 34,611,001 | `d62ec50ea997da28e89780f1011def0249840e4f2ef7cbb9ff79f4887529f3c0` | PASS，`hosted-internal`，`7abd0dd`，原发行签名 | K60 已覆盖，合成账号与照片备份核验通过，机主旧餐食差异见验收记录 |
 | 0.4.1 / 55 | [qingshiji-0.4.1-vc55-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.1-vc55-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 35,917,316 | `5dd1745aed52e79f8da289354cdab7c602a4e2d941044b3d7699d5945c5ff2df` | PASS，`hosted-internal`，`47b9f5a`，原发行签名 | K60 覆盖安装，专用账号通过，机主线上待验 |
 | 0.4.1 / 54 | [qingshiji-0.4.1-vc54-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.1-vc54-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 35,917,564 | `aef2d89f5df862a7f9706226b4d962457a766763439dac69255911ec162d4007` | PASS，`hosted-internal`，`503e45f`，原发行签名 | K60 覆盖安装，专用账号通过，已由 vc55 接替 |
 | 0.4.1 / 53 | [qingshiji-0.4.1-vc53-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.1-vc53-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 35,910,124 | `76348c5ab65744471f97b10ace228560bbba2e00a9ea0a7139e4a0eb1deeff77` | PASS，`hosted-internal`，`ac48720`，原发行签名 | K60 覆盖安装，部分通过，详见设备记录 |

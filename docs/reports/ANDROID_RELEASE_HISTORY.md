@@ -4,6 +4,10 @@
 
 本册保留原报告正文、结论和证据范围；只调整标题层级，并把报告间的 Markdown 链接改为本册锚点。历史测试结果只代表各自报告日期和基线，当前产品版本及发布状态以 [产品基线](PRODUCT_BASELINE.md) 与 [APK 索引](ANDROID_APK_INDEX.md) 为准。
 
+## 0.4.3 / vc61 原签名归档
+
+2026-11-26 从冻结提交 `7abd0dd` 使用本地 Gradle 构建 0.4.3 / vc61，并用原发行 keystore 本地签名。已在 K60 从 vc59 覆盖安装、验证完整回归和合成账号同步备份。机主 11 月 23 日旧餐食按历史基线不足记录，无需重建。vc59、vc60 原归档保留。 [0.4.3 发布验收](QINGSHI_0.4.3_RELEASE.md)
+
 ## 0.4.1 / vc55 最终内部候选
 
 2026-11-26 使用干净检出 `47b9f5a54e3d23b84b0bec332e55e905c4a746d6`，通过 EAS CLI 27.11.0 本地 `build --platform android --profile hosted-internal --local --non-interactive --freeze-credentials` 构建。成品 35,917,316 字节，SHA-256 `5dd1745aed52e79f8da289354cdab7c602a4e2d941044b3d7699d5945c5ff2df`。静态校验通过，`com.aihealth.mvp` / `arm64-v8a`，签名证书 SHA-256 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`。K60 原签名覆盖安装，首装时间保留。机主线上会话待验。 [APK 索引](ANDROID_APK_INDEX.md) [设备记录](QINGSHI_0.4.1_DEVICE_ACCEPTANCE.md)
