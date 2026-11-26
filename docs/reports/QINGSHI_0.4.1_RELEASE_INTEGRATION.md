@@ -1,10 +1,10 @@
 # 轻食记 0.4.1 发布集成验收
 
-2026-11-26（Asia/Shanghai）。当前内部 APK 为 `ac48720` 的 vc53，K60 覆盖安装及部分验收通过。2026-11-25 初版 Android vc52 和香港 OCI 候选的功能基线为 `98dbf8c2365bb8eb60dd1933d648f1f5b36cb8d5`。服务端业务源码沿用该基线。
+2026-11-26（Asia/Shanghai）。当前 [最终候选](#2026-11-26-最终发布候选)为 `47b9f5a` 的 vc55 和对应 OCI。以下先保留早期 vc52、vc53 及逐项审核记录。
 
 ## Android 候选 APK
 
-- 当前 [qingshiji-0.4.1-vc53-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.1-vc53-hosted-internal.apk)，35,910,124 字节，SHA-256 `76348c5ab65744471f97b10ace228560bbba2e00a9ea0a7139e4a0eb1deeff77`。从干净的 `ac48720` 执行一次 `eas build --local --platform android --profile hosted-internal`，包名 `com.aihealth.mvp`，仅 `arm64-v8a`，`verify:apk`、`apksigner` v2、`aapt2` 及 ZIP 检查通过。原证书 SHA-256 与 vc52 相同。覆盖安装与真机证据见 [设备记录](QINGSHI_0.4.1_DEVICE_ACCEPTANCE.md)。
+- 历史 [qingshiji-0.4.1-vc53-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.1-vc53-hosted-internal.apk)，35,910,124 字节，SHA-256 `76348c5ab65744471f97b10ace228560bbba2e00a9ea0a7139e4a0eb1deeff77`。从干净的 `ac48720` 执行一次 `eas build --local --platform android --profile hosted-internal`，包名 `com.aihealth.mvp`，仅 `arm64-v8a`，`verify:apk`、`apksigner` v2、`aapt2` 及 ZIP 检查通过。原证书 SHA-256 与 vc52 相同。覆盖安装与真机证据见 [设备记录](QINGSHI_0.4.1_DEVICE_ACCEPTANCE.md)。
 - 历史构建 vc52 如下。
 
 - [qingshiji-0.4.1-vc52-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.1-vc52-hosted-internal.apk)，35,908,960 bytes。SHA-256 为 `f2142e7def1fa4de3ecb5beaeb2d9e851e4783e4c39a9202fb0d527fc18c4dac`。
@@ -104,3 +104,28 @@
 生产 PostgreSQL 17.4 只读事务确认 `0013`、两条原索引存在、四条新增索引缺席，派发关闭且 dispatching 为 0。API 健康、Worker 和单实例 account-maintenance 运行，均为现有 0.4.0 镜像和 Mock，`ALLOW_REAL_AI=false`。健康密钥为可读的独立 32 字节普通文件，0600，只读且仅 API 挂载。维护服务无内容密钥挂载。公网 readiness 200。实际 `qingshi-caddy.service` 已启用且运行，生效 Caddyfile 哈希与仓库一致。日志有成功续期，可信 Let's Encrypt IP 证书有效至 **2026-12-02 00:30:17（Asia/Shanghai）**。
 
 发布准备未放行。须核定包含删除修复的新版候选 OCI、签名客户端及跨设备删除端到端结果，并完成机主会话的授权复核。工作窗口仍须核对密钥离线副本，停写后取得当次 `0013` 最终备份并完成隔离恢复，再进行唯一一次生产升级。此次未 Push，未停写、部署、迁移、开启真实派发或修改历史 unknown。[升级及回滚手册](../../backend/ops/hk/RELEASE_0.4.1.md)
+
+## 2026-11-26 最终发布候选
+
+冻结源码为 `47b9f5a54e3d23b84b0bec332e55e905c4a746d6`。包含 `4f2bd70` 会话修复、`c5415f1` 删除修复、`05ec175` 旧服务兼容修复，以及 `57524c0` 至 `0c00d2c` 的设置页更新。vc54 源码冻结后，设置页又进入三笔提交，最终候选顺延到 vc55。`503e45f` 将清缓存反馈改为页内提示，完整门禁恢复通过。两包的同步与认证核心源码一致。
+
+`2e482db` 的「我的」页与档案摘要改版晚于 vc55 源码冻结，保留在开发分支的后续改动中。
+
+### 删除一致性与协议切换
+
+使用本机 PostgreSQL 17.4 UTF-8 的空合成库迁至 `0014`。两个回环 HTTPS Mock API 共用该隔离库与合成密钥，后端分别运行最终候选代码和生产 0.4.0 源码 `9c3cd52`。客户端使用真实同步控制器、账号传输与本地 SQLite，注入仅发生在测试包装层，由服务器返回后延迟或丢弃响应。使用 `NODE_EXTRA_CA_CERTS=<回环证书> node --no-warnings /private/tmp/qs041-link/link.ts` 及 `link-cutover.ts`。
+
+| 客户端 / 后端组合 | 创建已提交后撤销的证据 |
+|---|---|
+| vc55 同源码 / 新后端 | 创建响应阻塞期间本地删除，创建和删除确认都可丢失。重启同步控制器并重新登录后用同一 operation ID 重试，删除从 `accepted` 收敛到 `duplicate`，只追加一次墓碑。补测迟到创建确认实际返回后的删除，以 revision 1 提交成功。 |
+| vc51（`7e3c1ab`）、vc53（`ac48720`）/ 新后端 | 两版旧客户端均可提交无已知版本的墓碑。两次确认丢失及重复提交均通过。 |
+| vc55 同源码 / 0.4.0（`9c3cd52`） | 旧服务直接返回 `conflict`，或丢失冲突响应后返回 `duplicate`。客户端保留墓碑，在同一 SQLite 事务记录确认版本、更新待同步操作 ID，下一次用 revision 1 成功删除。 |
+| 同库切换 API | 创建后由旧服务切向新服务通过。反向切回 0.4.0 并保留 `0014`，在冲突响应丢失后继续完成删除。 |
+
+八个删除场景均验证历史变更为创建 revision 1 和删除 revision 2，各端最终游标与隔离服务端均为 2，outbox 为空。旧快照在游标 1 固定，续传后增量收敛到墓碑。已见过墓碑的设备回放旧页、同账号重新登录和全新恢复均保持删除。旧编辑与新 ID 重放不能复活，原 batch/operation 回放幂等，改同一 ID 的请求被拒。跨账号不可读，reset 后旧 generation 请求被拒，SQLite 外键检查通过，FULL 和 secure_delete 有效。新设备未拉到增量前仅有历史快照的视图，发行包的内部游标仍无直读样本。旧客户端与旧服务原有缺陷继续受其版本约束。
+
+### 发布门禁
+
+- 客户端 `npm run verify` 在最终源码通过，TypeScript、ESLint、架构、密钥扫描、生产 Bundle 全通过。Node 944 通过／2 跳过，Jest 42 套件、419 用例通过。同一提交另有定向 Node 51 和 Jest 27 通过，两轮计数独立。
+- 后端使用 `QINGSHI_AUTH_TEST_DATABASE=<回环 PostgreSQL UTF-8 测试库> PROVIDER=mock ALLOW_REAL_AI=false python -m pytest -q`，432 通过。运行时后端与最终提交逐文件一致，无需因设置页及版本号重复执行。此前迁移、备份恢复、照片、首次同步桌面对照和 S02 数据保留各自环境口径。
+- 本地最终 OCI、正式引用和窗口内备份条件见[香港升级手册](../../backend/ops/hk/RELEASE_0.4.1.md)。发布仍待机主账号安全重新登录验收及目标环境精确镜像导入冒烟。香港生产仍为 0.4.0 / `0013`，未停写、部署、迁移或 Push。真实付费 AI 请求为 0，历史 ¥2.20 unknown 保持原样。

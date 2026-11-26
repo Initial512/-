@@ -1,6 +1,6 @@
 # 香港 0.4.1 后端候选与发布方案（未部署）
 
-日期：2026-11-25（Asia/Shanghai）。功能候选提交：`98dbf8c2365bb8eb60dd1933d648f1f5b36cb8d5`，基于性能开发结束提交 `ab35cc7`。
+更新日期 2026-11-26（Asia/Shanghai）。最终候选源码 `47b9f5a54e3d23b84b0bec332e55e905c4a746d6`，与 Android vc55 同一提交。
 
 **本文是候选归档和获批维护窗口的操作模板，不是生产变更批准。** 本轮只构建并验证候选、执行本机隔离 PostgreSQL 演练及用合成环境校验 Compose。没有部署香港生产、没有迁移生产数据库、没有启动生产 API/Worker/维护服务、没有真实 AI 调用、没有 Push。
 
@@ -8,19 +8,18 @@
 
 | 项目 | 已核验值 |
 | --- | --- |
-| 候选源码 | `98dbf8c2365bb8eb60dd1933d648f1f5b36cb8d5` |
+| 候选源码 | `47b9f5a54e3d23b84b0bec332e55e905c4a746d6` |
 | 平台 / UID / 迁移头 | `linux/amd64` / `10001` / 单头 `0014` |
-| 候选 manifest digest | `sha256:c19d2361016728c69097610e176065a7f8fd6145899ee541a65f613bf811e2cc` |
-| 候选 OCI config digest | `sha256:046f3c9c29de66f72efe68c12eae9db50a695f040abb1ab87624f50ebc57bba3` |
-| OCI 归档 SHA-256 | `d3458d2447a9d8bcdb4e759041a523343485a55b5dd027936c7d19abce6280b0` |
-| 香港受限归档 | `/var/backups/qingshiji-hk-0.4.1-candidate-98dbf8c/qingshi-backend-0.4.1-linux-amd64.oci.tar` |
-| 实际 OCI 导入验证 | 镜像 ID 与上述 manifest digest 一致；`qingshiji-candidate-oci:0.4.1-98dbf8c`；`--network none`、只读根文件系统下 UID/迁移头通过 |
-| 香港目标 daemon 只读复核 | `qingshiji-candidate-oci@sha256:c19d2361016728c69097610e176065a7f8fd6145899ee541a65f613bf811e2cc` 与 0.4.0 回滚 digest 均可直接解析，归档 SHA-256、候选 revision 与架构一致 |
-| 内容边界 | 未上传镜像仓库；OCI 层扫描未发现 `.env`、`private-state`、内容密钥、凭据 JSON 或 Git 数据 |
+| 候选 manifest digest | `sha256:105461d460b12c3d230667f68a5689aa419229f07981045f1664ccaf8b8a54dd` |
+| 候选 OCI config digest | `sha256:95ca71a426d2abc809017059e4179d724f0a5d83aca4f8e63f6f018f15524615` |
+| OCI 归档 SHA-256 | `59234fb266ea5df15f580ad476f6f9e21479921c0a01e52aa6fcebb453a26140`，78,049,280 字节 |
+| 本机候选归档 | [`qingshiji-0.4.1-47b9f5a-linux-amd64.oci.tar`](../../validation-evidence/qingshiji-0.4.1-47b9f5a-linux-amd64.oci.tar)，归档标签 `qingshiji-backend:0.4.1-47b9f5a` |
+| 静态校验 | 复用已验证的 15 层，重制 `COPY app app` 一层。重新校验 manifest、config、全部层、未压缩 diff ID、UID 及运行时 49 个文件与源码逐字节相等。`/app` 层无密钥、凭据、SQLite 或 Git 文件 |
+| 目标环境验证 | 待在获批路径导入本次精确归档，并用 `--network none --read-only` 核对 UID 和迁移头。此前 `98dbf8c` 的 OCI 导入证据只适用于旧归档 |
 | 当前 0.4.0 回滚镜像 | `qingshiji-backend@sha256:a8339fa0d19713b1aa7d00a6d9c8617bc205cfcf1ba05d6414bbce03fd45a546`，标签 `qingshiji-backend:0.4.0-9c3cd52`；执行时仍须现场复核 |
-| Compose 合成配置 | 候选及“回滚到 0.4.0、保留维护服务”两种组合均通过 `check_release_config.py release`；只执行 `config`，未执行 `up` |
+| Compose 合成配置 | 候选及“回滚到 0.4.0、保留维护服务”两种组合均通过 `check_release_config.py release`；最终候选的 Compose 文件相同。窗口内用本次 digest 重新核对 |
 
-候选完整证据见 [hk-image-results.json](../../../docs/reports/evidence/qingshi-041-postgresql/hk-image-results.json)。香港已有可解析的本地 digest 引用和对应 OCI 归档，供获批维护窗口使用。生产执行前须确认批准的镜像来源并再次核定实际镜像 ID、digest、revision、平台及归档 SHA-256。
+香港现存 0.4.1 早期镜像 `98dbf8c` 缺少删除修复。其导入和配置验证见 [历史镜像证据](../../../docs/reports/evidence/qingshi-041-postgresql/hk-image-results.json)。本次归档留在本机，发布前须确认获批的取回路径并核定实际镜像 ID、manifest、revision、平台与归档 SHA-256。
 
 ## 2. `0014` 变更及已完成的隔离演练
 
@@ -37,7 +36,7 @@
 
 ## 3. 获批维护窗口的执行前置条件
 
-1. 核对候选批准引用和旧镜像均可取回，平台/revision/ID 与第 1 节一致；同步同一提交的 Compose 文件但不启动服务。
+1. 核对候选批准引用和旧镜像均可取回，平台/revision/ID 与第 1 节一致。用最终归档完成精确镜像导入及无网络、只读冒烟后，同步同一提交的 Compose 文件。
 2. 现场只读确认数据库起点恰为 `0013`，四个 `0014` 索引缺席且不存在同名错误定义；记录长事务、锁、磁盘及所有写入入口。
 3. 保持 Mock、`ALLOW_REAL_AI=false`，停止派发；不执行 `resume-reviewed`、预算授权或任何供应商探针。
 4. 记录去标识业务摘要：账号、会话、同步表、请求/attempt/reservation、预算、费用账本、发送授权/消费及历史 ¥2.20 `unknown`。不得修改或清零历史 `unknown`。
@@ -49,7 +48,7 @@
 ```bash
 set -euo pipefail
 cd /opt/qingshiji-hk/backend
-export QINGSHI_IMAGE_REF='approved.repository/qingshi-backend@sha256:c19d2361016728c69097610e176065a7f8fd6145899ee541a65f613bf811e2cc'
+export QINGSHI_IMAGE_REF='approved.repository/qingshi-backend@sha256:105461d460b12c3d230667f68a5689aa419229f07981045f1664ccaf8b8a54dd'
 dc=(
   docker compose --project-name qingshi-hk --env-file "$HK_ENV_FILE"
   -f compose.yaml -f ops/hk/compose.yaml -f ops/hk/compose.release.yaml
@@ -108,6 +107,8 @@ ORDER BY c.relname;
 
 **不要把 `compose.rollback.yaml` 用于此路径。** 该文件是旧 `0011` 应用的降级模板，会停用 account-maintenance；0.4.0 已支持健康同步和定期清理，应保留维护服务。回滚组合已用合成环境按 `check_release_config.py release` 验证通过，但实际生产执行仍须重新审批并核对现场镜像。
 
+在同一隔离 `0014` 库切换两版 API 后，vc55 的删除意图可在 0.4.0 上按服务器返回的修订号继续提交。vc51/vc53 连接新服务也通过。旧客户端与旧服务器的组合仍有原来的创建确认丢失缺陷。若需回滚，记录该组合的风险，出现同步删除异常时优先恢复修复后的镜像。证据见[发布集成记录](../../../docs/reports/QINGSHI_0.4.1_RELEASE_INTEGRATION.md)。
+
 ### 确需数据库降级到 `0013`
 
 这不是默认回滚。必须另开停写窗口、重新备份并确认没有依赖新增索引的运维决策，再用包含 `0014` 的候选迁移工具显式执行 `alembic downgrade 0013`，复核四个索引已删除、两个 `0013` 索引保留及业务摘要不变。随后仍按直接启动方式恢复 0.4.0。
@@ -118,6 +119,6 @@ custom dump 恢复只用于另行批准的事故处置。先保全当前状态�
 
 ## 7. 当前未放行的生产事项
 
-- 目标 daemon 和归档已核对。观察时生产仍为 `0013`，`PROVIDER=mock`、`ALLOW_REAL_AI=false`，派发关闭，在途任务为零。镜像来源审批与现场复核留待维护窗口。
+- 本机已生成并核对最终 OCI。获批后验证目标 daemon 的精确归档导入与无网络冒烟。观察时生产仍为 `0013`，`PROVIDER=mock`、`ALLOW_REAL_AI=false`，派发关闭，在途任务为零。
 - 生产窗口的新 `0013` 备份、隔离恢复、停写最终备份和实际 `0014` 迁移尚未执行。
 - Android 状态见[真机验收记录](../../../docs/reports/QINGSHI_0.4.1_DEVICE_ACCEPTANCE.md)。

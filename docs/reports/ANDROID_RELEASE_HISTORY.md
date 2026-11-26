@@ -4,6 +4,12 @@
 
 本册保留原报告正文、结论和证据范围；只调整标题层级，并把报告间的 Markdown 链接改为本册锚点。历史测试结果只代表各自报告日期和基线，当前产品版本及发布状态以 [产品基线](PRODUCT_BASELINE.md) 与 [APK 索引](ANDROID_APK_INDEX.md) 为准。
 
+## 0.4.1 / vc55 最终内部候选
+
+2026-11-26 使用干净检出 `47b9f5a54e3d23b84b0bec332e55e905c4a746d6`，通过 EAS CLI 27.11.0 本地 `build --platform android --profile hosted-internal --local --non-interactive --freeze-credentials` 构建。成品 35,917,316 字节，SHA-256 `5dd1745aed52e79f8da289354cdab7c602a4e2d941044b3d7699d5945c5ff2df`。静态校验通过，`com.aihealth.mvp` / `arm64-v8a`，签名证书 SHA-256 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`。K60 原签名覆盖安装，首装时间保留。机主线上会话待验。 [APK 索引](ANDROID_APK_INDEX.md) [设备记录](QINGSHI_0.4.1_DEVICE_ACCEPTANCE.md)
+
+同日 vc54 来自 `503e45f`，原签名覆盖安装及专用账号冷启动通过，35,917,564 字节，SHA-256 `aef2d89f5df862a7f9706226b4d962457a766763439dac69255911ec162d4007`。设置页随后追加三笔提交，vc55 接替 vc54，认证和同步实现相同。
+
 ## 0.4.1 / vc53 内部候选
 
 2026-11-26 从干净的 `ac48720` 本地执行 EAS `hosted-internal` 构建一次。沿用发行签名，`com.aihealth.mvp` / `arm64-v8a`，35,910,124 字节，SHA-256 `76348c5ab65744471f97b10ace228560bbba2e00a9ea0a7139e4a0eb1deeff77`。通过 `verify:apk`、`apksigner`、`aapt2` 和 ZIP 完整性检查。K60 从 vc52 保留数据覆盖安装。设备部分通过。商店发布、Git Push、香港部署及生产迁移均未执行。
