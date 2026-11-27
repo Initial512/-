@@ -1,12 +1,13 @@
 # Android APK 产物索引
 
-更新日期为 2026-11-27（Asia/Shanghai）。`0.4.4 / vc65` 原签名首次快照合并验收包已结案归档，K60 当前安装的 APK 与归档一致。 [vc65 结案复核](QINGSHI_VC63_BACKEND_READINESS.md#vc65-结案复核) · [SHA-256 清单](../../health-ai-app/artifacts/vc65-bootstrap-merge-evidence/closeout-sha256.txt)
+更新日期为 2026-11-27（Asia/Shanghai）。最新构建为 `0.4.5 / vc66`，原发行签名已核对，待 K60 覆盖和真机验收。K60 最近确认的版本为 `0.4.4 / vc65`。 [vc65 结案复核](QINGSHI_VC63_BACKEND_READINESS.md#vc65-结案复核)
 
 
 ## 当前包名的最新内部 APK
 
 | 版本 | APK | 包名 / ABI | 大小 | SHA-256 | 静态状态 | 设备状态 |
 |---|---|---|---:|---|---|---|
+| 0.4.5 / 66 | [qingshiji-0.4.5-vc66-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.5-vc66-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 33,513,074 | `f189de5c52d5b2e1dbb3e0ddd815558d783b3c49f6427b713c5bccc559527b4f` | PASS，`hosted-internal`，`c880e99`，原发行签名 | 待覆盖和真机 UI 验收，真实 AI 派发关闭 |
 | 0.4.4 / 65 | [qingshiji-0.4.4-vc65-bootstrap-merge.apk](../../health-ai-app/artifacts/qingshiji-0.4.4-vc65-bootstrap-merge.apk) | `com.aihealth.mvp` / `arm64-v8a` | 33,570,617 | `029ace25dad6a471bd900f1c2d028117c739b43904dfa0f59f36a3807fdc9a4e` | PASS，`hosted-internal`，`870e758`，原发行签名 | K60 覆盖成功，快照及推拉完成，待处理 7 → 0，1 条档案冲突归档 |
 | 0.4.4 / 64 | [qingshiji-0.4.4-vc64-bootstrap-constraint.apk](../../health-ai-app/artifacts/qingshiji-0.4.4-vc64-bootstrap-constraint.apk) | `com.aihealth.mvp` / `arm64-v8a` | 33,566,521 | `af7fe6fac880b3070224377f858827675a64ba4f189e546a5393083d0154a33c` | PASS，`hosted-internal`，`5c9cdc7`，原发行签名 | K60 同版诊断确认 `nutrition_plans.version`，已由 vc65 接替 |
 | 0.4.4 / 64 | [qingshiji-0.4.4-vc64-sync-diagnostic.apk](../../health-ai-app/artifacts/qingshiji-0.4.4-vc64-sync-diagnostic.apk) | `com.aihealth.mvp` / `arm64-v8a` | 33,566,521 | `15b0f4cfd8145442b3c4ec8f242eccdf4f0a44d1f7e5d25e31d0b69103c33d31` | PASS，`hosted-internal`，`784ce4c`，原发行签名，一次性本地诊断 | K60 覆盖成功，原会话和数据目录保留，已采集一次同步失败摘要 |
