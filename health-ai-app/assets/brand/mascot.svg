@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">
+  
+  <defs><linearGradient id="helmet" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#EEF3FA"/>
+</linearGradient><linearGradient id="visor" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#2A3A5C"/><stop offset="1" stop-color="#17243B"/>
+</linearGradient></defs>
+  <circle cx="50" cy="50" r="50" fill="url(#helmet)"/>
+  <circle cx="50" cy="50" r="49.5" fill="none" stroke="#17243B" stroke-opacity="0.08" stroke-width="1"/>
+  <rect x="19" y="33" width="62" height="40" rx="20" fill="url(#visor)"/>
+  <path d="M30 57a8 8 0 0 1 15 0 M55 57a8 8 0 0 1 15 0" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round"/>
+</svg>

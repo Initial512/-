@@ -33,7 +33,8 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
   return { async request(path, body, access, method = body === undefined ? 'GET' : 'POST') {
     const aiSubmit = (path === '/v1/ai/recognitions' || path === '/v1/ai/recipe-recommendations') && method === 'POST';
     const lookup = /^\/v1\/ai\/operations\/[0-9a-f-]{36}$/i.test(path) && method === 'GET';
-    const sync = /^\/v1\/sync\/(consent|bootstrap|push|pull|reset|photos\/(consent|upload|download|verify))$/.test(path) && method === 'POST';
+    const sync = (/^\/v1\/sync\/(consent|bootstrap|push|pull|reset|photos\/(consent|upload|download|verify))$/.test(path) && method === 'POST')
+      || (path === '/v1/sync/consent' && (method === 'GET' || method === 'DELETE'));
     if (!aiSubmit && !lookup && !sync && !/^\/v1\/(auth\/[a-z/-]+|me(?:\/agreements)?)$/.test(path)) throw new Error('账号接口路径无效');
     const operation = aiSubmit ? (body as { operation_id?: string })?.operation_id : undefined;
     if (aiSubmit && !/^[0-9a-f-]{36}$/i.test(operation ?? '')) throw new Error('AI 操作标识无效');

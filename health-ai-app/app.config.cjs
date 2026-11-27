@@ -27,11 +27,11 @@ module.exports = ({ config }) => {
       // Android mods execute in reverse registration order: run this after Expo's splash mod.
       './plugins/withAndroidStartupTheme.cjs',
       ...(config.plugins ?? []).filter(entry => development || (Array.isArray(entry) ? entry[0] : entry) !== 'expo-dev-client').map((entry) => {
-        if (!Array.isArray(entry) || entry[0] !== 'expo-splash-screen') return entry;
-        return [entry[0], { ...entry[1], android: {
-          ...entry[1]?.android, ...startup, resizeMode: 'contain',
-          dark: { backgroundColor: startup.backgroundColor, image: startup.image },
-        } }];
+        if (entry !== 'expo-splash-screen') return entry;
+        return [entry, {
+          ...startup, resizeMode: 'contain',
+          android: { dark: { backgroundColor: startup.backgroundColor, image: startup.image } },
+        }];
       }),
       './plugins/withAndroidBuildSize.cjs',
       './plugins/withAndroidDataExtractionRules.cjs',

@@ -51,7 +51,8 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onOpenGeneral,
         value={KEY_STATUS_TEXT[keyStatus]} onPress={() => onOpen('aiKey')} /> : null}
     </SettingsGroup> : null}
     <SettingsGroup>
-      <SettingsItem label="权限说明" icon="details" onPress={() => onOpen('permissions')} />
+      <SettingsItem label="权限说明" icon="details" onPress={() => onOpen('permissions')} divider={managed && rows.includes('privacy')} />
+      {managed && rows.includes('privacy') ? <SettingsItem label="隐私政策" icon="shield" onPress={() => onOpen('privacy')} /> : null}
     </SettingsGroup>
     {rows.includes('internal') ? <SettingsGroup title="开发">
       <SettingsItem label="内部诊断" icon="settings" value="内部测试版" onPress={() => onOpen('internal')} />

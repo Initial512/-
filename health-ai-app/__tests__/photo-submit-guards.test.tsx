@@ -137,9 +137,9 @@ test('canceling the photo review invokes no save or recognition callback and cre
   const onCancelReview = jest.fn();
   const onRecognize = jest.fn();
   await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic/review.jpg" stage="review"
-    hasKey={false} verified={false} message={null} source="camera" onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()}
+    message="保存失败" onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()}
     onCancelReview={onCancelReview} onRecognize={onRecognize} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
-  await fireEvent.press(screen.getAllByRole('button', { name: '关闭先把照片存下来' }).at(-1)!);
+  await fireEvent.press(screen.getAllByRole('button', { name: '关闭照片保存失败' }).at(-1)!);
   expect(onCancelReview).toHaveBeenCalledTimes(1);
   expect(onRecognize).not.toHaveBeenCalled();
   expect(await tableCount('meals')).toBe(beforeMeals);
@@ -153,7 +153,7 @@ test('camera permission denial leaves capture unavailable and does not create a 
   const beforeJobs = await tableCount('ai_jobs');
   const onCapture = jest.fn();
   await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen cameraPhotos={cameraPhotos} uri={null} stage="capture"
-    hasKey={false} verified={false} message={null} source="camera" onCapture={onCapture} onLibrary={jest.fn()} onClose={jest.fn()}
+    message={null} onCapture={onCapture} onLibrary={jest.fn()} onClose={jest.fn()}
     onCancelReview={jest.fn()} onRecognize={jest.fn()} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
   expect(screen.getByText(/需要相机权限/)).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '关闭相机' }));
@@ -189,7 +189,7 @@ test('a requestable camera permission denied by the system never makes a photo s
   const onCapture = jest.fn();
   const onRecognize = jest.fn();
   await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen cameraPhotos={cameraPhotos} uri={null} stage="capture"
-    hasKey={false} verified={false} message={null} source="camera" onCapture={onCapture} onLibrary={jest.fn()} onClose={jest.fn()}
+    message={null} onCapture={onCapture} onLibrary={jest.fn()} onClose={jest.fn()}
     onCancelReview={jest.fn()} onRecognize={onRecognize} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
   await waitFor(() => expect(mockRequestCameraPermission).toHaveBeenCalledTimes(1));
   expect(screen.getByText(/需要相机权限/)).toBeTruthy();
@@ -286,6 +286,7 @@ test('a save already in progress finishes its local transaction after unmount wi
   jest.mocked(runPendingJobs).mockClear();
   await act(() => camera().onCapture({ uri: sourcePhoto }));
   await held.started;
+  expect(camera().stage).toBe('saving');
   await view.unmount();
   held.release();
   await waitFor(async () => expect(await tableCount('meals')).toBe(2));
@@ -321,12 +322,12 @@ test('a Key snapshot refreshed while the picker is open cannot upgrade a local-o
   const pending = new Promise<ImagePicker.ImagePickerResult>((resolve) => { finishPicker = resolve; });
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockReturnValueOnce(pending);
   await openAppCamera();
-  expect(camera().hasKey).toBe(false);
+  expect(home().hasKey).toBe(false);
   await act(() => camera().onLibrary());
   await env.deps.keys.save(TEST_KEY);
   await env.deps.keys.markVerified(env.clock.t);
   await act(() => home().onReload?.());
-  await waitFor(() => expect(camera().verified).toBe(true));
+  await waitFor(() => expect(home().hasKey).toBe(true));
   await act(async () => {
     finishPicker({ canceled: false, assets: [{ uri: sourcePhoto, width: 10, height: 10 }] });
     await pending;

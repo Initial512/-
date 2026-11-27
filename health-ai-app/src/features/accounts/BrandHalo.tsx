@@ -3,6 +3,7 @@ import { Animated, Easing, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { AiOrb } from '../../ui/moonlight/AiOrb.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
+import { useMascotForeground } from '../../ui/moonlight/useMascotForeground.ts';
 import { colors } from '../../ui/qingshi/index.tsx';
 
 type Dot = { angle: number; color: string; r: number };
@@ -15,15 +16,17 @@ const nativeDriver = process.env.EXPO_OS !== 'web';
  * 欢迎页主视觉：吉祥物的脸居中，外面一圈淡白托盘、两道细轨道，三颗营养素色小点沿轨道缓慢公转（一分钟一圈）。
  * 只用页面已有的白、墨蓝和营养素色；不画光晕、不用渐变色。减少动态效果时静止。
  */
-export function BrandHalo({ size }: { size: number }) {
+export function BrandHalo({ size, visible = true }: { size: number; visible?: boolean }) {
   const { reduceMotion } = useMoonlight();
+  const foreground = useMascotForeground(visible && !reduceMotion);
   const [spin] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (reduceMotion) { spin.setValue(0); return; }
-    const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 60000, easing: Easing.linear, useNativeDriver: nativeDriver }));
+    if (!visible || !foreground) return;
+    const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 60000, easing: Easing.linear, isInteraction: false, useNativeDriver: nativeDriver }));
     loop.start();
     return () => loop.stop();
-  }, [reduceMotion, spin]);
+  }, [foreground, reduceMotion, spin, visible]);
   const c = size / 2;
   const outer = c - 6;
   const inner = size * 0.37;
@@ -47,6 +50,6 @@ export function BrandHalo({ size }: { size: number }) {
     {orbit(outer, OUTER_DOTS, false)}
     {orbit(inner, INNER_DOTS, true)}
     {/* 网页端绝对定位的底图会盖住普通子元素，吉祥物显式抬高一层。 */}
-    <View style={{ zIndex: 1 }}><AiOrb size={Math.round(size * 0.4)} blink /></View>
+    <View style={{ zIndex: 1 }}><AiOrb size={Math.round(size * 0.4)} blink={visible} /></View>
   </View>;
 }

@@ -143,8 +143,14 @@ export function AccountBoundary({ children, managed, registerBack }: {
     } finally { setState({ ...auth.state }); setBusy(false); serial.current = false; }
   };
   const actions: AccountActions = {
-    login: async (email, password, agreed) => { setProfileSetupRequired(false); await transition(() => auth.login(email, password, agreed), true); },
-    register: async (email, password) => { await transition(() => auth.register(email, password)); setProfileSetupRequired(true); },
+    login: async (email, password, agreed) => {
+      setProfileSetupRequired(false);
+      await transition(() => auth.login(email, password, agreed), true);
+    },
+    register: async (email, password) => {
+      await transition(() => auth.register(email, password));
+      setProfileSetupRequired(true);
+    },
     agree: async () => { await auth.acceptAgreements(); setState({ ...auth.state }); },
     change: async (current, password) => {
       await transition(() => auth.changePassword(current, password), true);
@@ -186,7 +192,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
     return () => registerBack?.(null);
   }, [handleBack, registerBack]);
   const markProfileSetupHandled = useCallback(() => setProfileSetupRequired(false), []);
-  const entry = { user: state.user, phase: state.phase, profileSetupRequired, markProfileSetupHandled, signOut,
+  const entry = { user: state.user, phase: state.phase, appVisible: screen === 'app', profileSetupRequired, markProfileSetupHandled, signOut,
     open: (mode?: AccountEntryMode) => {
       setError(''); setState({ ...auth.state });
       setAccountEntry({ mode: mode ?? (auth.state.user ? 'account' : 'login'), slide: mode === 'account' });

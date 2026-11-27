@@ -1,10 +1,10 @@
 import { expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react-native';
 import { useState } from 'react';
-import { Keyboard, StyleSheet } from 'react-native';
+import { Animated, Keyboard, Pressable, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { RecipeAskResult } from '../../src/application/recipeAssistant.ts';
-import { RECIPES } from '../../src/domain/recipes/catalog.ts';
+import { RECIPE_CATEGORIES, RECIPES } from '../../src/domain/recipes/catalog.ts';
 import { RecipeDetailScreen } from '../../src/features/recipes/RecipeDetailScreen.tsx';
 import { RecipesScreen } from '../../src/features/recipes/RecipesScreen.tsx';
 import { RecipeStack } from '../../src/features/recipes/RecipeStack.tsx';
@@ -227,13 +227,12 @@ test('AI 入口：发送才请求，连续追问带历史，详情返回和收�
   expect(screen.queryByRole('button', { name: /^填入：/ })).toBeNull();
   expect(screen.queryByRole('button', { name: /^关闭AI/ })).toBeNull();
   expect(screen.queryByTestId('recipe-assistant-chat')).toBeNull();
-  expect(screen.getByText('想吃什么？来问问我吧！',{includeHiddenElements:true})).toBeTruthy();
-  expect(screen.getByTestId('recipe-assistant-input').props.placeholder).toBeUndefined();
+  expect(screen.getByTestId('recipe-assistant-input').props.placeholder).toBe('想吃什么？来问问我吧！');
+  expect(screen.queryByText('想吃什么？来问问我吧！', { includeHiddenElements: true })).toBeNull();
   expect(screen.getByRole('button', { name: '发送' }).props.accessibilityState.disabled).toBe(true);
   expect(ask).not.toHaveBeenCalled();
 
   await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '有鸡蛋，做个快手菜');
-  expect(screen.queryByText('想吃什么？来问问我吧！',{includeHiddenElements:true})).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '发送' }));
   await waitFor(() => expect(screen.getByText('挑了一道快手菜。')).toBeTruthy());
   expect(ask).toHaveBeenCalledTimes(1);
@@ -388,6 +387,9 @@ test('未配置密钥：说明原因并给出设置入口，输入不可用，�
 test('search and category changes stay local to the recipe screen', async () => {
   await render(<Harness ask={jest.fn<RecipeAsk>()} />);
   const initial = parentRender.mock.calls.length;
+  const allChip = screen.getByRole('button', { name: '类别：全部' });
+  expect(StyleSheet.flatten(allChip.props.style).backgroundColor).toBe('#17243B');
+  expect(StyleSheet.flatten(within(allChip).getByText('全部').props.style).color).toBe('#FFFFFF');
   await fireEvent.changeText(screen.getByLabelText('搜索菜名'), '蛋');
   await fireEvent.press(screen.getByRole('button', { name: '类别：素菜' }));
   expect(parentRender).toHaveBeenCalledTimes(initial);
@@ -465,7 +467,7 @@ test('食谱页显示缓存食谱时不出现顶部已保存提示和刷新按�
   expect(screen.queryByRole('button', { name: '刷新' })).toBeNull();
 });
 
-test('AI 输入框保持垂直居中与去字体内边距，连续快速展开收起及断网/重新认证提示正确', async () => {
+test('AI 输入框保持原生字体度量与光标对齐，连续快速展开收起及断网/重新认证提示正确', async () => {
   const openLogin = jest.fn();
   const ask = jest.fn<RecipeAsk>()
     .mockResolvedValueOnce({ kind: 'offline' })
@@ -488,12 +490,22 @@ test('AI 输入框保持垂直居中与去字体内边距，连续快速展开�
     expect(screen.queryByTestId('recipe-assistant-input')).toBeNull();
   }
 
-  // 输入框前后均保持 textAlignVertical=center 与 includeFontPadding=false，无偏移切换。
+  // 输入框使用原生 placeholder 与原生字体度量（includeFontPadding=true、无显式 lineHeight、无偏移 transform），
+  // 中文、英文、数字、换行与删除回到空态期间均保持 textAlignVertical=center。
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
   const input = screen.getByTestId('recipe-assistant-input');
+  expect(input.props.placeholder).toBe('想吃什么？来问问我吧！');
+  expect(input.props.multiline).toBe(true);
   expect(input.props.textAlignVertical).toBe('center');
-  expect(StyleSheet.flatten(input.props.style)).toMatchObject({ includeFontPadding: false, padding: 0, lineHeight: 22 });
-  await fireEvent.changeText(input, '断网测试');
+  const inputStyle = StyleSheet.flatten(input.props.style);
+  expect(inputStyle).toMatchObject({ fontSize: 16, includeFontPadding: true, padding: 0, paddingVertical: 0, paddingTop: 0, paddingBottom: 0, textAlignVertical: 'center' });
+  expect(inputStyle.lineHeight).toBeUndefined();
+  expect(inputStyle.transform).toBeUndefined();
+  await fireEvent.changeText(input, '低脂晚餐 123\nabc');
+  expect(screen.getByTestId('recipe-assistant-input').props.textAlignVertical).toBe('center');
+  await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '');
+  expect(screen.getByTestId('recipe-assistant-input').props.textAlignVertical).toBe('center');
+  await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '断网测试');
   expect(screen.getByTestId('recipe-assistant-input').props.textAlignVertical).toBe('center');
 
   // 主动发送时在浅蓝色气泡中提示断网，不出现登录入口。
@@ -509,4 +521,90 @@ test('AI 输入框保持垂直居中与去字体内边距，连续快速展开�
   expect(await screen.findByText('登录轻食记后可使用 AI 食谱推荐。')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '登录轻食记' }));
   expect(openLogin).toHaveBeenCalledTimes(1);
+});
+
+test('分类栏切页重建直接完整显示、保留选中与横向滚动、恢复列表滚动不误收起，仅主动切换分类时播动画', async () => {
+  const springSpy = jest.spyOn(Animated, 'spring');
+  const timingSpy = jest.spyOn(Animated, 'timing');
+  const chipLabels = ['全部', ...RECIPE_CATEGORIES.map(c => c.label)];
+  const measureChips = async () => {
+    let x = 20;
+    for (const label of chipLabels) {
+      const width = label.length * 16 + 28;
+      await fireEvent(screen.getByRole('button', { name: `类别：${label}` }), 'layout', {
+        nativeEvent: { layout: { x, y: 6, width, height: 36 } },
+      });
+      x += width + 8;
+    }
+  };
+
+  function TabSwitcher() {
+    const session = useRecipeSession(null, onKeyChanged);
+    const [tab, setTab] = useState<'recipes' | 'other'>('recipes');
+    return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <MoonlightProvider>
+        {tab === 'recipes' ? <RecipesScreen session={session} hasKey onOpenRecipe={jest.fn()} onOpenKey={onOpenKey} /> : null}
+        <Pressable accessibilityRole="button" accessibilityLabel="切换测试页" onPress={() => setTab(prev => prev === 'recipes' ? 'other' : 'recipes')}>
+          <Text>切换</Text>
+        </Pressable>
+      </MoonlightProvider>
+    </SafeAreaProvider>;
+  }
+
+  try {
+    await render(<TabSwitcher />);
+    // 初次测量完成前显示静态选中态，测量完成后直接落位胶囊，不触发弹簧初始化动画。
+    expect(screen.queryByTestId('category-pill', { includeHiddenElements: true })).toBeNull();
+    springSpy.mockClear();
+    await measureChips();
+    expect(screen.getByTestId('category-pill', { includeHiddenElements: true })).toBeTruthy();
+    expect(springSpy).not.toHaveBeenCalled();
+
+    // 布局复测不触发分类切换动画。
+    await measureChips();
+    expect(springSpy).not.toHaveBeenCalled();
+
+    // 用户主动切换分类时播放胶囊滑动弹簧动画。
+    await fireEvent.press(screen.getByRole('button', { name: '类别：甜品' }));
+    expect(springSpy).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: '类别：甜品' }).props.accessibilityState.selected).toBe(true);
+
+    // 横向滚动分类栏并向下滚动食谱列表。
+    await fireEvent.scroll(screen.getByTestId('recipe-category-scroll'), {
+      nativeEvent: { contentOffset: { x: 220, y: 0 }, contentSize: { width: 900, height: 54 }, layoutMeasurement: { width: 390, height: 54 } },
+    });
+    await fireEvent.scroll(screen.getByTestId('recipe-list'), {
+      nativeEvent: { contentOffset: { x: 0, y: 320 }, contentSize: { width: 390, height: 9000 }, layoutMeasurement: { width: 390, height: 600 } },
+    });
+
+    // 离开食谱页再切回：首帧即有胶囊且分类栏保持可见，不重播初始化弹簧动画。
+    await fireEvent.press(screen.getByRole('button', { name: '切换测试页' }));
+    expect(screen.queryByTestId('recipe-categories', { includeHiddenElements: true })).toBeNull();
+    springSpy.mockClear();
+    timingSpy.mockClear();
+    await fireEvent.press(screen.getByRole('button', { name: '切换测试页' }));
+
+    expect(screen.getByTestId('recipe-categories', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(false);
+    expect(screen.getByTestId('category-pill', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '类别：甜品' }).props.accessibilityState.selected).toBe(true);
+    expect(screen.getByTestId('recipe-category-scroll').props.contentOffset).toEqual({ x: 220, y: 0 });
+    expect(springSpy).not.toHaveBeenCalled();
+
+    // 恢复列表滚动位置时（含可能先发出的 y=0 及目标 y=320 事件）不应误收起分类栏。
+    const scrollList = (y: number) => fireEvent.scroll(screen.getByTestId('recipe-list'), {
+      nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 9000 }, layoutMeasurement: { width: 390, height: 600 } },
+    });
+    await scrollList(0);
+    await scrollList(320);
+    expect(screen.getByTestId('recipe-categories', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(false);
+
+    // 之后用户真正继续向下浏览时，分类栏仍正常收起与展开。
+    await scrollList(500);
+    expect(screen.getByTestId('recipe-categories', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
+    await scrollList(420);
+    expect(screen.getByTestId('recipe-categories', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(false);
+  } finally {
+    springSpy.mockRestore();
+    timingSpy.mockRestore();
+  }
 });

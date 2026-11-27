@@ -7,6 +7,7 @@ export const AccountContext = createContext<{
   signOut?: () => Promise<void>;
   user: AccountUser | null;
   phase?: AccountState['phase'];
+  appVisible?: boolean;
   profileSetupRequired?: boolean;
   markProfileSetupHandled?: () => void;
 } | null>(null);

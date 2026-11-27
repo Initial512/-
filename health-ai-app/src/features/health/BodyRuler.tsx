@@ -1,5 +1,6 @@
+import * as Haptics from 'expo-haptics';
 import { memo, useEffect, useId, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Svg, { Defs, LinearGradient, Line, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { parseHeightInput, parseWeightInput } from '../../domain/health/profileDetails.ts';
 import { parseHealthNumber } from '../../domain/health/nutritionPlan.ts';
@@ -9,6 +10,7 @@ import { ui } from './OnboardingUI.tsx';
 import { clampRulerValue, formatBodyMeasurement, formatRulerLabel, isRulerLabelVisible, RULER_SPACING, rulerOffsetToValue, rulerValueToOffset } from './rulerMath.ts';
 
 type RulerLabel = { value: number; text: string; x: number };
+const RULER_HAPTIC_INTERVAL_MS = 60;
 /** 刻度线/标签层只依赖窗口与布局；memo 后数值变化不会重建数十条 SVG 元素。 */
 const RulerSvg = memo(function RulerSvg({ labels, visibleCount, groupWidth, windowStart, min, step, group, tickCount, width, scrollOffset, labelWidths }: {
   labels: RulerLabel[]; visibleCount: number; groupWidth: number; windowStart: number; min: number; step: number; group: number;
@@ -43,6 +45,8 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
   const current = parsed !== null && Number.isFinite(parsed) ? clampRulerValue(Math.round(parsed / step) * step, min, max) : defaultValue;
   const displayValue = editing ? measurementDraft : value && parsed !== null && Number.isFinite(parsed) && parsed >= min && parsed <= max && (!integerOnly || Number.isInteger(parsed)) ? current.toFixed(step === 1 ? 0 : 1) : value;
   const interacting = useRef(false);
+  const hapticScroll = useRef<{ tick: number; active: boolean } | null>(null);
+  const lastHapticAt = useRef(-Infinity);
   const [windowStart, setWindowStart] = useState(0);
   const windowStartRef = useRef(0);
   const emitted = useRef<string | null>(null);
@@ -52,6 +56,7 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
     if (emitted.current === value && previousWidth.current === width) { emitted.current = null; return; }
     previousWidth.current = width;
     ready.current = false;
+    hapticScroll.current = null;
     const offset = rulerValueToOffset(current, min, max, step);
     interacting.current = false;
     const nextWindowStart = Math.max(0, Math.floor(offset / groupWidth) - 2);
@@ -78,6 +83,28 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
     [visibleCount, subdivisions, max, min, windowStart, step, group],
   );
   const gesture = () => { if (disabled) return; interacting.current = true; if (!value.trim()) change(current); };
+  const beginDrag = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    gesture();
+    if (!ready.current || disabled || (Platform.OS !== 'ios' && Platform.OS !== 'android')) return;
+    hapticScroll.current = { tick: rulerOffsetToValue(event.nativeEvent.contentOffset.x, min, max, step), active: true };
+  };
+  const setHapticScrollActive = (active: boolean) => {
+    if (hapticScroll.current) hapticScroll.current.active = active;
+  };
+  const tickFeedback = (next: number) => {
+    const drag = hapticScroll.current;
+    if (!drag || drag.tick === next) return;
+    drag.tick = next;
+    if (!drag.active || disabled) return;
+    const now = performance.now();
+    if (now - lastHapticAt.current < RULER_HAPTIC_INTERVAL_MS) return;
+    lastHapticAt.current = now;
+    // Android 的 selectionAsync 直接调用 Vibrator，原生刻度反馈会遵循系统触觉开关。
+    const feedback = Platform.OS === 'android'
+      ? Haptics.performAndroidHapticsAsync(Platform.Version >= 34 ? Haptics.AndroidHaptics.Segment_Frequent_Tick : Haptics.AndroidHaptics.Clock_Tick)
+      : Haptics.selectionAsync();
+    void feedback.catch(() => undefined);
+  };
   const webWheel = Platform.OS === 'web' ? { onWheel: gesture } : {};
   return <View style={[ui.card, compact && styles.compactCard]}>
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
@@ -101,9 +128,18 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
         onLayout={event => { const measured = event.nativeEvent.layout.width; setLabelWidths(previous => previous[text] === measured ? previous : { ...previous, [text]: measured }); }}
         style={{ position: 'absolute', fontFamily: 'Nunito_600SemiBold', fontWeight: '600', fontSize: 13 }}>{text}</Text>)}
     </View>
-    <View {...webWheel} onLayout={event => { setWidth(event.nativeEvent.layout.width); requestAnimationFrame(() => { scroll.current?.scrollTo({ x: rulerValueToOffset(current, min, max, step), animated: false }); ready.current = true; }); }}>
+    <View {...webWheel} onLayout={event => {
+      setWidth(event.nativeEvent.layout.width);
+      requestAnimationFrame(() => {
+        hapticScroll.current = null;
+        scroll.current?.scrollTo({ x: rulerValueToOffset(current, min, max, step), animated: false });
+        ready.current = true;
+      });
+    }}>
       <ScrollView ref={scroll} horizontal scrollEnabled={!disabled} showsHorizontalScrollIndicator={false} snapToInterval={RULER_SPACING}
-        decelerationRate="fast" scrollEventThrottle={32} onTouchStart={gesture} onScrollBeginDrag={gesture} onPointerDown={gesture} contentContainerStyle={{ paddingHorizontal: width / 2 }}
+        decelerationRate="fast" scrollEventThrottle={32} onTouchStart={gesture} onScrollBeginDrag={beginDrag} onPointerDown={gesture}
+        onScrollEndDrag={() => setHapticScrollActive(false)} onMomentumScrollBegin={() => setHapticScrollActive(true)}
+        onMomentumScrollEnd={() => { hapticScroll.current = null; }} contentContainerStyle={{ paddingHorizontal: width / 2 }}
         accessibilityRole="adjustable" accessibilityLabel={`${label}刻度尺`} accessibilityHint="滑动调整数值，或编辑当前数字。"
         accessibilityState={{ disabled }} accessibilityValue={{ min, max, now: parsed !== null && Number.isFinite(parsed) ? current : undefined, text: value ? `${formatBodyMeasurement(value, step === 1 ? 0 : 1)} ${unit}` : '尚未填写' }}
         accessibilityActions={[{ name: 'increment', label: `增加${step}` }, { name: 'decrement', label: `减少${step}` }]}
@@ -118,7 +154,9 @@ export function BodyRuler({ label, unit, min, max, value, onChange, step = 0.5, 
             setScrollOffset(offset);
           }
           if (!ready.current || !interacting.current) return;
-          change(rulerOffsetToValue(offset, min, max, step));
+          const next = rulerOffsetToValue(offset, min, max, step);
+          tickFeedback(next);
+          change(next);
         }}>
         <View style={{width:(max - min) / step * RULER_SPACING + 1,height:62}}>
         <RulerSvg labels={labels} visibleCount={visibleCount} groupWidth={groupWidth} windowStart={windowStart}

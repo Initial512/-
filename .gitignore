@@ -31,3 +31,27 @@ node_modules
 # Local build outputs and tool caches
 health-ai-app/artifacts/
 .workbuddy/
+
+# Local audit, performance, and release review artifacts
+/docs/PERFORMANCE_AUDIT_2026-11-25.md
+/docs/audits/artifacts/batch12a/assert_compose.py
+/docs/audits/artifacts/batch12a/compose.no-auto-migrate.yaml
+/docs/audits/第十一批A-香港服务端只读核验报告.md
+/docs/audits/第十一批B-发布准备与部署预检报告.md
+/docs/audits/第十一批C-PostgreSQL隔离验证报告.md
+/docs/audits/第十三批-发布集成与香港升级预案.md
+/docs/audits/第十二批A-候选构建与香港部署审批准备报告.md
+/docs/audits/第十二批B-Android托管候选构建与签名验收报告.md
+/docs/audits/第十批-P0-01重新识别规则修复报告.md
+/docs/audits/轻食记-MVP发布就绪审查-2026-11-22.md
+/docs/performance/2026-11-25-bench/api_count.py
+/docs/performance/2026-11-25-bench/bench.mjs
+/docs/performance/2026-11-25-bench/count.mjs
+/docs/performance/2026-11-25-bench/payload.py
+/docs/performance/2026-11-25-全量性能复检.md
+/docs/performance/第七至九批-最终合入准备报告.md
+/docs/performance/第六批-基线与合入依赖核对报告.md
+/docs/performance/第六至九批-最终统一签核报告.md
+/docs/reports/CODE_REVIEW_2026-11-25_PERF.md
+/docs/reports/QINGSHI_0.4.0_FINAL_ACCEPTANCE.md
+/docs/security/轻食记-GitHub-Push前最终安全审查报告.md

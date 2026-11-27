@@ -20,6 +20,7 @@ from app.db import (
     HealthSyncSnapshotItem,
     User,
 )
+from app.health_sync import HEALTH_SYNC_CONSENT_VERSION
 from app.sync_schemas import SyncOperation, SyncPush
 from test_auth import ai, authenv, headers, login, register  # noqa: F401
 
@@ -129,6 +130,35 @@ def test_missing_health_key_disables_only_sync(authenv):  # noqa: F811
     assert ai(client, tokens).status_code == 202
     with Session(app.state.engine) as db:
         assert db.scalar(select(func.count()).select_from(HealthSyncConsent)) == 0
+
+
+def test_account_consent_reuses_receipt_across_devices_and_revocation_preserves_records(sync):
+    path = "/v1/sync/consent"
+    auth_headers = headers(sync.tokens)
+    legacy = {"device_id": "device-a", "privacy_version": "2026-11-23.1"}
+    assert sync.client.post(path, json=legacy, headers=auth_headers).status_code == 200
+    assert push(sync, operation()).status_code == 200
+    assert bootstrap(sync, device="device-b").status_code == 403
+    assert sync.client.get(path, headers=auth_headers).json() == {
+        "enabled": False,
+        "can_revoke": True,
+    }
+
+    grant = dict(legacy, privacy_version=HEALTH_SYNC_CONSENT_VERSION)
+    assert sync.client.post(path, json=grant, headers=auth_headers).json() == {"status": "accepted"}
+    assert sync.client.get(path, headers=auth_headers).json()["enabled"] is True
+    assert len(bootstrap(sync, device="device-b").json()["records"]) == 1
+
+    assert sync.client.delete(path, headers=auth_headers).json() == {"enabled": False}
+    assert sync.client.get(path, headers=auth_headers).json() == {
+        "enabled": False,
+        "can_revoke": False,
+    }
+    assert bootstrap(sync).status_code == 403
+    assert bootstrap(sync, device="device-b").status_code == 403
+    with Session(sync.engine) as db:
+        assert db.scalar(select(func.count()).select_from(HealthRecord)) == 1
+        assert db.get(HealthSyncHead, sync.user).generation == 1
 
 
 def test_consent_create_encryption_and_no_ai_side_effects(sync, caplog):

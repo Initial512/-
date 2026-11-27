@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions, type TextStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { categoryLabel, recipeById } from '../../domain/recipes/catalog.ts';
@@ -98,9 +98,45 @@ function Steps({ entries }: { entries: StepEntry[] }) {
   })}</View>;
 }
 
+const RecipeBody = memo(function RecipeBody({ name, category, difficulty, cached, view }: {
+  name: string; category: Parameters<typeof categoryLabel>[0]; difficulty?: number | null; cached?: boolean;
+  view: ReturnType<typeof structureRecipe>;
+}) {
+  return <>
+    <View style={s.titleBlock}>
+      <Text accessibilityRole="header" style={s.title}>{name}</Text>
+      {cached ? <Text style={s.body}>正在显示已保存的做法</Text> : null}
+      <View style={s.metaRow}>
+        <View style={s.chip}><Text style={s.chipText}>{categoryLabel(category)}</Text></View>
+        {difficulty ? <DifficultyDots stars={difficulty} /> : null}
+        {view.duration ? <View accessible accessibilityLabel={`用时${view.duration}`} style={s.duration}>
+          <Icon name="clock" size={14} color={colors.muted} /><Text style={s.metaText}>{view.duration}</Text>
+        </View> : null}
+      </View>
+      {view.intro.map((block, i) => <View key={i}>{block.type === 'paragraph' ? <Text style={s.intro}><Spans spans={block.spans} /></Text> : <Block block={block} />}</View>)}
+    </View>
+
+    <Card title="用料" accessory={view.servings}>
+      <Ingredients entries={view.ingredients} />
+      {view.tools.length ? <View style={s.tools}>
+        <Text style={s.toolsLabel}>还需准备</Text>
+        <View style={s.toolChips}>{view.tools.map(tool => <View key={tool} style={s.toolChip}><Text style={s.toolText}>{tool}</Text></View>)}</View>
+      </View> : null}
+    </Card>
+
+    <Card title="步骤"><Steps entries={view.steps} /></Card>
+
+    {view.tips.length ? <Card title="小贴士" tone="tint" icon="sparkles"><View style={s.gap}>{view.tips.map((block, i) => <Block key={i} block={block} />)}</View></Card> : null}
+    {view.extras.map(extra => <Card key={extra.title} title={extra.title}><View style={s.gap}>{extra.blocks.map((block, i) => <Block key={i} block={block} />)}</View></Card>)}
+  </>;
+});
+
 /** 完整做法：去底菜品悬浮在浅色渐变上，下面按简介、用料、步骤、小贴士分卡。内容随 App 发布，不联网。 */
 /** 卡片上菜品图在详情这一层里的位置（正方形）。 */
 export interface DishOrigin { x: number; y: number; size: number }
+
+const NATIVE_DRIVER = process.env.EXPO_OS !== 'web';
+const TRANSITION_EASING = Easing.bezier(0.2, 0.8, 0.2, 1);
 
 /**
  * 转场：给了 origin 时，菜品图从卡片的位置飞到顶部并放大，页面底色先铺开，标题和各张卡随后上浮淡入；
@@ -119,41 +155,91 @@ export function RecipeDetailScreen({ recipeId, catalog, online = null, onBack, o
   const remote = resource.value ?? catalog?.peek(recipeId);
   const recipe = catalog ? remote : recipeById(recipeId);
   const view = useMemo(() => (recipe ? structureRecipe(recipe.tutorial, recipe.name) : null), [recipe]);
+  const scrollRef = useRef<ComponentRef<typeof Animated.ScrollView> | null>(null);
   const [scrollY] = useState(() => new Animated.Value(0));
   const [t] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
   // 退出时正文可能滚动过：菜品图要多走这一段才能回到卡片上。
   const [scrolled] = useState(() => new Animated.Value(0));
   const [flight, setFlight] = useState(!!origin);
+  const [closing, setClosing] = useState(false);
+  const [heroWidth, setHeroWidth] = useState(0);
   const offset = useRef(0);
   const phase = useRef<'waiting' | 'open' | 'closing'>('waiting');
+  const openedAt = useRef(0);
+  const animRef = useRef<Animated.CompositeAnimation | null>(null);
+  const startTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handoffFrame = useRef<number | null>(null);
+  const mounted = useRef(true);
   const taken = useRef(onDishTaken);
   useEffect(() => { taken.current = onDishTaken; }, [onDishTaken]);
+  useEffect(() => () => {
+    mounted.current = false;
+    animRef.current?.stop();
+    if (startTimer.current != null) clearTimeout(startTimer.current);
+    if (handoffFrame.current != null) cancelAnimationFrame(handoffFrame.current);
+  }, []);
   const cover = Math.round(Math.min(width * 0.7, 320));
   useEffect(() => { const id = scrollY.addListener(({ value }) => { offset.current = value; }); return () => scrollY.removeListener(id); }, [scrollY]);
 
+  const enterDuration = origin ? 440 : 280;
   const start = useCallback(() => {
     if (phase.current !== 'waiting') return;
     phase.current = 'open';
+    openedAt.current = Date.now();
+    if (startTimer.current != null) { clearTimeout(startTimer.current); startTimer.current = null; }
     if (origin) taken.current?.(true);
     if (reduceMotion) return;
-    Animated.timing(t, { toValue: 1, duration: origin ? 440 : 280, easing: Easing.bezier(0.2, 0.8, 0.2, 1), useNativeDriver: true }).start();
-  }, [origin, reduceMotion, t]);
+    const anim = Animated.timing(t, { toValue: 1, duration: enterDuration, easing: TRANSITION_EASING, useNativeDriver: NATIVE_DRIVER });
+    animRef.current = anim;
+    anim.start();
+  }, [enterDuration, origin, reduceMotion, t]);
   useEffect(() => {
     if (!recipe) return;
-    const timer = setTimeout(start, 120);
-    return () => clearTimeout(timer);
+    startTimer.current = setTimeout(start, 120);
+    return () => {
+      if (startTimer.current != null) { clearTimeout(startTimer.current); startTimer.current = null; }
+    };
   }, [start, recipe]);
 
   const close = useCallback(() => {
-    if (!recipe) { onBack(); return; }
     if (phase.current === 'closing') return;
+    const wasWaiting = phase.current === 'waiting';
     phase.current = 'closing';
-    if (reduceMotion) { onBack(); return; }
+    if (startTimer.current != null) { clearTimeout(startTimer.current); startTimer.current = null; }
+    animRef.current?.stop();
+    animRef.current = null;
+    if (!recipe || reduceMotion) {
+      taken.current?.(false);
+      onBack();
+      return;
+    }
+    setClosing(true);
     // 菜品图大半已经滚出屏幕：不飞了，卡片上的图先还回去，整页淡出。
-    const fly = !!origin && offset.current < cover * 0.6;
-    if (fly) scrolled.setValue(offset.current); else { setFlight(false); taken.current?.(false); }
-    Animated.timing(t, { toValue: 0, duration: fly ? 320 : 220, easing: Easing.bezier(0.4, 0, 0.2, 1), useNativeDriver: true }).start(() => onBack());
-  }, [cover, onBack, origin, recipe, reduceMotion, scrolled, t]);
+    const fly = !!origin && !wasWaiting && offset.current < cover * 0.6;
+    if (fly) {
+      scrolled.setValue(offset.current);
+      // 冻结当前滚动位置，防止惯性滚动在退出期间让菜品图偏离卡片。
+      scrollRef.current?.scrollTo({ y: offset.current, animated: false });
+    } else {
+      setFlight(false);
+      taken.current?.(false);
+    }
+    const elapsed = wasWaiting ? 0 : openedAt.current ? Date.now() - openedAt.current : enterDuration;
+    const progress = wasWaiting ? 0.25 : Math.min(1, Math.max(0.25, elapsed / enterDuration));
+    const duration = Math.round((fly ? 320 : 220) * progress);
+    const anim = Animated.timing(t, { toValue: 0, duration, easing: TRANSITION_EASING, useNativeDriver: NATIVE_DRIVER });
+    animRef.current = anim;
+    anim.start(({ finished }) => {
+      if (!finished || !mounted.current) return;
+      if (!fly) { onBack(); return; }
+      // 菜品图已精确落回卡片位置：先还原卡片封面并等一帧绘制完成，再卸载详情层，避免交接闪烁。
+      taken.current?.(false);
+      handoffFrame.current = requestAnimationFrame(() => {
+        handoffFrame.current = null;
+        if (mounted.current) onBack();
+      });
+    });
+  }, [cover, enterDuration, onBack, origin, recipe, reduceMotion, scrolled, t]);
   useOptionalBackInterceptor(true, close);
 
   if (!recipe || !view) return <PageScaffold title="食谱" onBack={onBack}>
@@ -163,6 +249,7 @@ export function RecipeDetailScreen({ recipeId, catalog, online = null, onBack, o
   </PageScaffold>;
   const heroTop = inset.top + 52;
   const heroBottom = heroTop + cover;
+  const centerX = (heroWidth || width) / 2;
   // 滚过首屏后淡入顶栏（底色 + 菜名），返回钮不再直接压在正文上。
   const barOpacity = scrollY.interpolate({ inputRange: [heroBottom - 120, heroBottom - 40], outputRange: [0, 1], extrapolate: 'clamp' });
   const flying = origin && flight ? origin : null;
@@ -170,52 +257,29 @@ export function RecipeDetailScreen({ recipeId, catalog, online = null, onBack, o
   const content = { opacity: t.interpolate({ inputRange: [0.3, 1], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }] };
   // 菜品图：从卡片上那张图的中心和大小，过渡到详情顶部的位置和大小。
   const dish = flying ? { transform: [
-    { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [flying.x + flying.size / 2 - width / 2, 0] }) },
+    { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [flying.x + flying.size / 2 - centerX, 0] }) },
     { translateY: Animated.add(t.interpolate({ inputRange: [0, 1], outputRange: [flying.y + flying.size / 2 - (heroTop + cover / 2), 0] }), Animated.multiply(t.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), scrolled)) },
     { scale: t.interpolate({ inputRange: [0, 1], outputRange: [flying.size / cover, 1] }) },
   ] } : content;
 
   return <View style={s.page}>
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.backdrop, { opacity: backdrop }]} />
-    <Animated.ScrollView contentContainerStyle={{ paddingBottom: inset.bottom + 40 }} scrollEventThrottle={16}
-      onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}>
-      <View style={[s.hero, { paddingTop: heroTop }]}>
+    <Animated.ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} scrollEnabled={!closing} pointerEvents={closing ? 'none' : 'auto'}
+      contentContainerStyle={{ paddingBottom: inset.bottom + 40 }} scrollEventThrottle={16}
+      onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: NATIVE_DRIVER })}>
+      <View style={[s.hero, { paddingTop: heroTop }]} onLayout={e => { const next = e.nativeEvent.layout.width; setHeroWidth(prev => prev === next ? prev : next); }}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: backdrop }]}><BackgroundWash /></Animated.View>
         <Animated.Image source={catalog && remote ? { uri: catalog.cover(remote) } : RECIPE_COVERS[recipe.id]} onLoad={start}
           style={[{ width: cover, height: cover }, dish]} accessibilityLabel={`${recipe.name}的成品图`} />
       </View>
       <Animated.View style={[s.content, content]}>
-        <View style={s.titleBlock}>
-          <Text accessibilityRole="header" style={s.title}>{recipe.name}</Text>
-          {resource.cached ? <Text style={s.body}>正在显示已保存的做法</Text> : null}
-          <View style={s.metaRow}>
-            <View style={s.chip}><Text style={s.chipText}>{categoryLabel(recipe.category)}</Text></View>
-            {recipe.difficulty ? <DifficultyDots stars={recipe.difficulty} /> : null}
-            {view.duration ? <View accessible accessibilityLabel={`用时${view.duration}`} style={s.duration}>
-              <Icon name="clock" size={14} color={colors.muted} /><Text style={s.metaText}>{view.duration}</Text>
-            </View> : null}
-          </View>
-          {view.intro.map((block, i) => <View key={i}>{block.type === 'paragraph' ? <Text style={s.intro}><Spans spans={block.spans} /></Text> : <Block block={block} />}</View>)}
-        </View>
-
-        <Card title="用料" accessory={view.servings}>
-          <Ingredients entries={view.ingredients} />
-          {view.tools.length ? <View style={s.tools}>
-            <Text style={s.toolsLabel}>还需准备</Text>
-            <View style={s.toolChips}>{view.tools.map(tool => <View key={tool} style={s.toolChip}><Text style={s.toolText}>{tool}</Text></View>)}</View>
-          </View> : null}
-        </Card>
-
-        <Card title="步骤"><Steps entries={view.steps} /></Card>
-
-        {view.tips.length ? <Card title="小贴士" tone="tint" icon="sparkles"><View style={s.gap}>{view.tips.map((block, i) => <Block key={i} block={block} />)}</View></Card> : null}
-        {view.extras.map(extra => <Card key={extra.title} title={extra.title}><View style={s.gap}>{extra.blocks.map((block, i) => <Block key={i} block={block} />)}</View></Card>)}
+        <RecipeBody name={recipe.name} category={recipe.category} difficulty={recipe.difficulty} cached={resource.cached} view={view} />
       </Animated.View>
     </Animated.ScrollView>
     <Animated.View pointerEvents="none" style={[s.bar, { height: inset.top + 64, paddingTop: inset.top, opacity: Animated.multiply(barOpacity, t) }]}>
       <Text numberOfLines={1} style={s.barTitle}>{recipe.name}</Text>
     </Animated.View>
-    <Animated.View style={[s.back, { top: inset.top + 8, opacity: t }]}><SurfaceIconButton icon="back" label="返回上一页" onPress={close} /></Animated.View>
+    <Animated.View pointerEvents={closing ? 'none' : 'auto'} style={[s.back, { top: inset.top + 8, opacity: t }]}><SurfaceIconButton icon="back" label="返回上一页" onPress={close} /></Animated.View>
   </View>;
 }
 

@@ -16,6 +16,14 @@ type NewMessage = AssistantMessage extends infer M ? (M extends AssistantMessage
 
 export type RecipeAsk = (history: readonly RecipeExchange[], question: string, signal: AbortSignal) => Promise<RecipeAskResult>;
 
+export interface RecipeChipBox { x: number; y: number; width: number; height: number }
+export interface RecipeChipLayout {
+  fontScale: number;
+  boxes: Record<string, RecipeChipBox>;
+  height: number;
+  wash: { top: number; height: number };
+}
+
 interface PendingRecovery {
   controller: AbortController;
   notice: number;
@@ -31,6 +39,8 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
   const saveFilters = useCallback((query: string, category: RecipeCategory | null) => { filters.current = { query, category }; }, []);
   const savedFilters = useCallback(() => filters.current, []);
   const scrollOffset = useRef(0);
+  const chipScrollOffset = useRef(0);
+  const chipLayout = useRef<RecipeChipLayout | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
@@ -108,11 +118,18 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
   const openPanel = useCallback(() => setPanelOpen(true), []);
   const collapsePanel = useCallback(() => setPanelOpen(false), []);
 
-  // 列表滚动位置不触发渲染，用存取函数交给页面。
+  // 列表与分类栏滚动及测量位置不触发渲染，用存取函数交给页面。
   const saveScroll = useCallback((offset: number) => { scrollOffset.current = offset; }, []);
   const savedScroll = useCallback(() => scrollOffset.current, []);
+  const saveChipScroll = useCallback((offset: number) => { chipScrollOffset.current = Math.max(0, offset); }, []);
+  const savedChipScroll = useCallback(() => chipScrollOffset.current, []);
+  const saveChipLayout = useCallback((layout: RecipeChipLayout) => { chipLayout.current = layout; }, []);
+  const savedChipLayout = useCallback(() => chipLayout.current, []);
 
-  return useMemo(() => ({ saveFilters, savedFilters, saveScroll, savedScroll, panelOpen, draft, setDraft, messages, sending, send, openPanel, collapsePanel, cancelRecovery }),
-    [saveFilters, savedFilters, saveScroll, savedScroll, panelOpen, draft, messages, sending, send, openPanel, collapsePanel, cancelRecovery]);
+  return useMemo(() => ({
+    saveFilters, savedFilters, saveScroll, savedScroll, saveChipScroll, savedChipScroll, saveChipLayout, savedChipLayout,
+    panelOpen, draft, setDraft, messages, sending, send, openPanel, collapsePanel, cancelRecovery,
+  }), [saveFilters, savedFilters, saveScroll, savedScroll, saveChipScroll, savedChipScroll, saveChipLayout, savedChipLayout,
+    panelOpen, draft, messages, sending, send, openPanel, collapsePanel, cancelRecovery]);
 }
 export type RecipeSession = ReturnType<typeof useRecipeSession>;

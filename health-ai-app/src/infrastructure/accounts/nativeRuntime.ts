@@ -13,7 +13,7 @@ import { createSerializedDatabase, type SqlDatabase, type SqlExecutor } from '..
 import { migrate } from '../persistence/migrations.ts';
 import { initializeSyncState } from '../persistence/cloudSyncRepository.ts';
 import { MealPhotoCloud } from '../../application/mealPhotoCloud.ts';
-import { CloudSyncController, instrumentCloudSyncWrites } from '../../application/cloudSync.ts';
+import { CloudSyncController, HEALTH_SYNC_CONSENT_VERSION, instrumentCloudSyncWrites } from '../../application/cloudSync.ts';
 import { clearAllData, type ClearSyncMode } from '../../application/clearData.ts';
 import { clearPreparedImageCache } from '../photos/preparedImageCache.ts';
 import { accountApiUrl, isAccountDevelopmentEnabled, isWebAccountPreview } from '../../config/accountFlags.ts';
@@ -82,6 +82,7 @@ function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDataba
     && state.active?.dataset.dataset_id === dataset.dataset_id;
   const photoCloud = hostedUrl ? new MealPhotoCloud({
     db, files, now: Date.now, ownerCurrent,
+    requiredHealthPrivacyVersion: HEALTH_SYNC_CONSENT_VERSION,
     online: async () => { const info = await Network.getNetworkStateAsync(); return info.isConnected !== false && info.isInternetReachable !== false; },
     authorized: (path, body) => accountSession.authorized(path, body, 'POST'),
   }) : undefined;
@@ -89,6 +90,7 @@ function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDataba
     db, ownerUserId: dataset.owner_user_id, datasetId: dataset.dataset_id, newId: () => Crypto.randomUUID(),
     ownerCurrent,
     deferAutomaticStart: true,
+    accountScopedConsent: true,
     afterSync: () => photoCloud?.start(),
     authorized: (path, body, method) => accountSession.authorized(path, body, method),
     cleanup: (mode: ClearSyncMode) => clearAllData({ db, files, now: Date.now }, { syncMode: mode }),

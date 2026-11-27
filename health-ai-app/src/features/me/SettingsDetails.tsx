@@ -65,15 +65,15 @@ export function GeneralSettingsScreen({ onBack, onClearCache, onCacheSize }: {
       onConfirm={() => { void clear(); }} />
   </SettingsLayout>;
 }
-export function AboutScreen({ onBack, onTerms, onPrivacy }: { onBack: () => void; onTerms: () => void; onPrivacy: () => void }) {
+export function AboutScreen({ onBack, onTerms, onPrivacy }: { onBack: () => void; onTerms: () => void; onPrivacy?: () => void }) {
   return <SettingsLayout title="关于轻食记" onBack={onBack}>
     <SettingsGroup>
       <SettingsItem label="当前版本" icon="details" value={APP_VERSION} divider={Platform.OS === 'android'} />
       {Platform.OS === 'android' ? <SettingsItem label="Android 构建号" icon="document" value={String(ANDROID_VERSION_CODE)} /> : null}
     </SettingsGroup>
     <SettingsGroup title="协议与政策">
-      <SettingsItem label="用户协议" icon="document" onPress={onTerms} divider />
-      <SettingsItem label="隐私政策" icon="shield" onPress={onPrivacy} />
+      <SettingsItem label="用户协议" icon="document" onPress={onTerms} divider={!!onPrivacy} />
+      {onPrivacy ? <SettingsItem label="隐私政策" icon="shield" onPress={onPrivacy} /> : null}
     </SettingsGroup>
   </SettingsLayout>;
 }

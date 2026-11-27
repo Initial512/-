@@ -17,7 +17,7 @@ export function MoonlightProvider({ children }: { children: ReactNode }) {
   const [reduceMotion, setReduceMotion] = useState(true);
   const opener = useRef<RefObject<ComponentRef<typeof View> | null> | null>(null);
   const rememberFocus = useCallback((ref: RefObject<ComponentRef<typeof View> | null>) => { opener.current = ref; }, []);
-  const restoreFocus = useCallback(() => { const node = opener.current?.current; if (node) AccessibilityInfo.sendAccessibilityEvent(node, 'focus'); }, []);
+  const restoreFocus = useCallback(() => { const node = opener.current?.current; if (node) AccessibilityInfo.sendAccessibilityEvent?.(node, 'focus'); }, []);
   useEffect(() => {
     let active = true;
     void AccessibilityInfo.isReduceMotionEnabled().then(v => { if (active) setReduceMotion(v); }).catch(() => undefined);

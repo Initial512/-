@@ -9,7 +9,7 @@ export function HomeCalendar({ home, today, homeRecordDates, selectHomeDate }: {
   selectHomeDate: (date: string) => void;
 }) {
   const { date: homeDate, calendar: homeCalendar, setCalendar: setHomeCalendar } = home;
-  return homeCalendar && today ? <DatePickerSheet visible selected={resolveHomeDate(homeDate, today)} today={today}
+  return today ? <DatePickerSheet visible={homeCalendar} resetOnOpen selected={resolveHomeDate(homeDate, today)} today={today}
     recordDates={new Set(homeRecordDates)}
     onClose={() => setHomeCalendar(false)} onPick={selectHomeDate} /> : null;
 }

@@ -7,6 +7,10 @@ import { type FileOps, removePhotoFilesWithResult } from '../infrastructure/phot
 import { thumbRelativePath } from '../domain/photos/photoPaths.ts';
 
 export const PHOTO_BACKUP_CONSENT = 'meal-photos-2026-11-26.1';
+const PHOTO_BACKUP_SETTING = 'meal_photo_backup_consent';
+// The existing insert trigger queues photos only for the enabled value.
+const PHOTO_BACKUP_PAUSED = `paused:${PHOTO_BACKUP_CONSENT}`;
+export type PhotoBackupPreference = 'unasked' | 'enabled' | 'paused';
 const CHUNK_BYTES = 192 * 1024;
 const MAX_BYTES = 8 * 1024 * 1024;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -15,6 +19,7 @@ type PendingPhoto = Photo & { failures: number; retry_after: number };
 type Context = { device_id: string; generation: number };
 type Options = {
   db: SqlDatabase; files: FileOps; now: () => number; ownerCurrent: () => boolean; online?: () => Promise<boolean>;
+  requiredHealthPrivacyVersion?: string;
   authorized: (path: string, body: unknown) => Promise<unknown>;
 };
 
@@ -53,7 +58,8 @@ export class MealPhotoCloud {
   private async context(): Promise<Context> {
     this.assertOwner();
     const state = await getSyncState(this.options.db);
-    if (!state || state.disabled || !state.bootstrap_complete || state.generation < 1 || state.reset_pending) {
+    if (!state || state.disabled || !state.bootstrap_complete || state.generation < 1 || state.reset_pending
+      || (this.options.requiredHealthPrivacyVersion && state.privacy_version !== this.options.requiredHealthPrivacyVersion)) {
       throw new AccountError(409, 'sync_unavailable');
     }
     return { device_id: state.device_id, generation: state.generation };
@@ -76,7 +82,24 @@ export class MealPhotoCloud {
 
   async hasConsent(): Promise<boolean> {
     return !!await this.options.db.getFirstAsync('SELECT 1 FROM app_settings WHERE key=? AND value=?',
-      ['meal_photo_backup_consent', PHOTO_BACKUP_CONSENT]);
+      [PHOTO_BACKUP_SETTING, PHOTO_BACKUP_CONSENT]);
+  }
+
+  async getBackupPreference(): Promise<PhotoBackupPreference> {
+    this.assertOwner();
+    const setting = await this.options.db.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', [PHOTO_BACKUP_SETTING]);
+    if (setting?.value === PHOTO_BACKUP_CONSENT) return 'enabled';
+    return setting?.value === PHOTO_BACKUP_PAUSED ? 'paused' : 'unasked';
+  }
+
+  async setBackupEnabled(enabled: boolean): Promise<void> {
+    this.assertOwner();
+    const [before, after] = enabled ? [PHOTO_BACKUP_PAUSED, PHOTO_BACKUP_CONSENT] : [PHOTO_BACKUP_CONSENT, PHOTO_BACKUP_PAUSED];
+    const result = await this.options.db.runAsync('UPDATE app_settings SET value=? WHERE key=? AND value=?',
+      [after, PHOTO_BACKUP_SETTING, before]);
+    if (!result.changes) throw new AccountError(409, 'photo_backup_preference_changed');
+    await this.flight;
+    if (enabled) this.start();
   }
 
   async grantConsent(): Promise<void> {
@@ -175,7 +198,8 @@ export class MealPhotoCloud {
     // Probe the server's committed offset first. Lost receipts and process death share this path.
     let data = '';
     for (;;) {
-      if (!await db.getFirstAsync("SELECT 1 FROM meal_photo_backup WHERE photo_id=? AND confirmed_sha256 IS NULL", [photo.id])) return;
+      if (!await db.getFirstAsync(`SELECT 1 FROM meal_photo_backup WHERE photo_id=? AND confirmed_sha256 IS NULL
+        AND EXISTS (SELECT 1 FROM app_settings WHERE key=? AND value=?)`, [photo.id, PHOTO_BACKUP_SETTING, PHOTO_BACKUP_CONSENT])) return;
       const reply = await this.request('upload', { ...ref, offset, data }, context) as {
         offset: number; complete: boolean; sha256: string; byte_size: number;
       };

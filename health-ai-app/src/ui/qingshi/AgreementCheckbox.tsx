@@ -11,11 +11,11 @@ export function AgreementCheckbox({ checked, onChange, label, disabled = false, 
       onPress={() => onChange(!checked)} hitSlop={6} style={({ pressed }) => [styles.checkboxHit, { opacity: disabled ? 0.5 : pressed ? 0.65 : 1 }]}>
       <View style={[styles.box, checked && styles.boxChecked]}>{checked ? <Icon name="check" color="#FFFFFF" size={14} /> : null}</View>
     </Pressable>
-    <Text style={styles.label}>我已阅读并同意
+    {onTerms || onPrivacy ? <Text style={styles.label}>我已阅读并同意
       <Text accessibilityRole="button" accessibilityLabel="用户协议" accessibilityState={{ disabled }} onPress={disabled ? undefined : onTerms} style={styles.link}>《用户协议》</Text>
       和
       <Text accessibilityRole="button" accessibilityLabel="隐私政策" accessibilityState={{ disabled }} onPress={disabled ? undefined : onPrivacy} style={styles.link}>《隐私政策》</Text>
-    </Text>
+    </Text> : <Text accessible={false} style={styles.label} onPress={disabled ? undefined : () => onChange(!checked)}>{label}</Text>}
   </View>;
 }
 

@@ -57,11 +57,11 @@ async function restart(env: Env) {
 
 test('源码门控：补记与新餐食共用本地保存入口', () => {
   const confirm = capture.slice(capture.indexOf('const confirmBackfill = useCallback'), capture.indexOf('const retake = useCallback'));
-  assert.match(confirm, /reviewPhoto\(next\)/);
+  assert.match(confirm, /handleSelectedPhoto\(next\)/);
   assert.doesNotMatch(confirm, /save\(1, true|recognize=true|recognizeWithConsent/);
-  const review = capture.slice(capture.indexOf('const reviewPhoto = useCallback'), capture.indexOf('const acceptPhoto = useCallback'));
-  assert.match(review, /void save\(1, false, next\)/);
-  assert.doesNotMatch(review, /save\(1, true/);
+  const selected = capture.slice(capture.indexOf('const handleSelectedPhoto = useCallback'), capture.indexOf('const acceptPhoto = useCallback'));
+  assert.match(selected, /void save\(1, false, next\)/);
+  assert.doesNotMatch(selected, /save\(1, true|setCameraStage\('review'\)/);
 });
 
 test('1/3 补记只确认日期：保存本地、0 次请求、无授权；取消授权同样 0 次', async () => {

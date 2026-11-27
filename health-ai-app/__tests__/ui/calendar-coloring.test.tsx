@@ -1,6 +1,6 @@
 import { expect, jest, test } from '@jest/globals';
 import { useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { aggregateDashboard } from '../../src/domain/dashboard/dashboard.ts';
@@ -221,4 +221,28 @@ test('week strip follows the selected date when it moves to another week', async
   expect(screen.getByTestId('home-week-strip').props.accessibilityLabel).toBe('选择查看日期，10月12日 周一至10月18日 周日');
   await fireEvent.press(screen.getByRole('button', { name: '回到今天' }));
   expect(screen.getByTestId('home-week-strip').props.accessibilityLabel).toBe('选择查看日期，11月2日 周一至11月8日 周日');
+});
+
+test('week strip uses a sliding white selection pill after layout and updates selected dates immediately on rapid taps', async () => {
+  const onSelect = jest.fn();
+  await render(<Providers><Home recordDates={['2026-11-02']} initial="2026-11-04" onSelect={onSelect} /></Providers>);
+  const buttons = within(screen.getByTestId('home-week-2026-11-02')).getAllByRole('button');
+  expect(buttons).toHaveLength(7);
+  // 原生布局也会测量禁用的未来日期，fireEvent 会跳过禁用按钮的处理器。
+  await act(() => {
+    buttons.forEach((button, index) => button.props.onLayout({ nativeEvent: { layout: { x: index * 50, y: 0, width: 44, height: 64 } } }));
+  });
+  const pill = screen.getByTestId('home-week-pill', { includeHiddenElements: true });
+  expect(StyleSheet.flatten(pill.props.style)).toMatchObject({ backgroundColor: '#FFFFFF', width: 44, height: 64 });
+  expect(StyleSheet.flatten(screen.getByRole('button', { name: '11月4日 周三' }).props.style).backgroundColor).toBeUndefined();
+  expect(color('home-week-day-2026-11-04')).toBe(colors.muted);
+  expect(color('home-week-day-2026-11-02')).toBe(colors.text);
+
+  await fireEvent.press(screen.getByRole('button', { name: '11月2日 周一，有记录' }));
+  await fireEvent.press(screen.getByRole('button', { name: '11月4日 周三' }));
+  await fireEvent.press(screen.getByRole('button', { name: '11月3日 周二' }));
+  expect(onSelect.mock.calls.map(([d]) => d)).toEqual(['2026-11-02', '2026-11-04', '2026-11-03']);
+  expect(screen.getByRole('button', { name: '11月3日 周二' }).props.accessibilityState.selected).toBe(true);
+  expect(screen.getByRole('header', { name: '11月3日 周二' })).toBeTruthy();
+  expect(screen.getByTestId('home-week-pill', { includeHiddenElements: true })).toBeTruthy();
 });

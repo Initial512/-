@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { useState } from 'react';
 import { Dimensions, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DatePickerSheet } from '../../src/features/records/DatePickerSheet.tsx';
 import { earliestUseDate } from '../../src/features/records/albumBackfill.ts';
 import { computeStatisticsDate } from '../../src/domain/time/statisticsDate.ts';
+import { SHEET_TRANSITION_MS } from '../../src/ui/moonlight/Sheet.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
@@ -148,4 +150,55 @@ test('home date picker keeps past dates selectable, future disabled, and aligned
   const buttons = within(actions).getAllByRole('button');
   expect(buttons.map(b => b.props.accessibilityLabel)).toEqual(['回到今天', '查看 10月3日']);
   expectCalendarFooter(buttons);
+});
+
+test('date picker bottom sheet uses vertical slide without scale, animates exit before unmounting, supports backdrop/back close, and resets on reopen', async () => {
+  const today = computeStatisticsDate(Date.now(), 480);
+  const onConfirm = jest.fn();
+  let setOpen!: (next: boolean) => void;
+  function ControlledPicker() {
+    const [visible, update] = useState(false);
+    setOpen = update;
+    return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 24, bottom: 24, left: 0, right: 0 } }}>
+      <MoonlightProvider>
+        <DatePickerSheet visible={visible} resetOnOpen selected={today} today={today} recordDates={new Set(['2026-10-15'])}
+          onClose={() => update(false)} onPick={jest.fn()} backfill={{ minDate: '2026-10-15', onConfirm }} />
+      </MoonlightProvider>
+    </SafeAreaProvider>;
+  }
+  await render(<ControlledPicker />);
+  expect(screen.queryByTestId('sheet-panel', { includeHiddenElements: true })).toBeNull();
+
+  await act(async () => { setOpen(true); });
+  await act(async () => { jest.advanceTimersByTime(SHEET_TRANSITION_MS + 50); });
+  const modal = screen.getByTestId('sheet-modal');
+  expect(modal.props.animationType).toBe('none');
+  expect(screen.getByTestId('sheet-backdrop')).toBeTruthy();
+  expect(screen.getByTestId('sheet-drag-handle')).toBeTruthy();
+
+  const panelStyle = StyleSheet.flatten(screen.getByTestId('sheet-panel').props.style);
+  expect(panelStyle).toMatchObject({ borderTopLeftRadius: 28, borderTopRightRadius: 28, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 });
+  expect(panelStyle.transform).toHaveLength(1);
+  expect(Object.keys((panelStyle.transform as Record<string, unknown>[])[0]!)).toEqual(['translateY']);
+
+  // Change selection & slot, then close via external backdrop press.
+  await fireEvent.press(screen.getByRole('button', { name: /^11月2日/ }));
+  await fireEvent.press(screen.getByRole('button', { name: '晚餐' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: '关闭补记日期与餐次' })[0]!);
+  // Immediately hidden from accessibility, while panel remains mounted for exit slide animation.
+  expect(screen.queryByText('补记日期与餐次')).toBeNull();
+  expect(screen.getByTestId('sheet-panel', { includeHiddenElements: true })).toBeTruthy();
+  await act(async () => { jest.advanceTimersByTime(SHEET_TRANSITION_MS + 50); });
+  expect(screen.queryByTestId('sheet-panel', { includeHiddenElements: true })).toBeNull();
+
+  // Reopen resets date & meal slot cleanly, and system back (onRequestClose) closes it.
+  await act(async () => { setOpen(true); });
+  await act(async () => { jest.advanceTimersByTime(SHEET_TRANSITION_MS + 50); });
+  expect(screen.getByRole('button', { name: /^11月4日/ }).props.accessibilityState.selected).toBe(true);
+  expect(screen.getByRole('button', { name: '午餐' }).props.accessibilityState.selected).toBe(true);
+  await fireEvent(screen.getByTestId('sheet-modal'), 'requestClose');
+  expect(screen.queryByText('补记日期与餐次')).toBeNull();
+  await act(async () => { jest.advanceTimersByTime(SHEET_TRANSITION_MS + 50); });
+  expect(screen.queryByTestId('sheet-panel', { includeHiddenElements: true })).toBeNull();
+  expect(onConfirm).not.toHaveBeenCalled();
 });

@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState, type ComponentRef } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { EdgeFade } from '../../ui/qingshi/premium/Motion.tsx';
 import { RecipeDetailScreen, type DishOrigin } from './RecipeDetailScreen.tsx';
@@ -11,31 +11,39 @@ import type { RemoteRecipeCatalog } from '../../application/deps.ts';
  * 飞行期间下面始终是真实的列表。详情打开后这一层占满整屏（底栏留在原位、被详情盖住），列表按打开前的高度冻住，
  * 不跟着变高；冻住的列表下方是透明的，露出底栏。
  */
-export const RecipeStack = memo(function RecipeStack({ session, hasKey, managed, recipeId, catalog, online, onOpenRecipe, onBack, onOpenKey }: {
+export const RecipeStack = memo(function RecipeStack({ session, hasKey, managed, recipeId, catalog, online, onOpenRecipe, onBack, onOpenKey, showAssistant = true }: {
   session: RecipeSession; hasKey: boolean; managed?: boolean; recipeId: string | null; onOpenRecipe: (id: string) => void; onBack: () => void; onOpenKey: () => void;
-  catalog?: RemoteRecipeCatalog; online?: boolean | null;
+  catalog?: RemoteRecipeCatalog; online?: boolean | null; showAssistant?: boolean;
 }) {
   const root = useRef<ComponentRef<typeof View> | null>(null);
   const [origin, setOrigin] = useState<{ id: string; rect: DishOrigin } | null>(null);
   // 详情里的菜品图加载好之后，才把卡片上的那一张藏起来：两张不同时出现，也不会都不在。
   const [takenId, setTakenId] = useState<string | null>(null);
   const [frozen, setFrozen] = useState(0);
+  useEffect(() => {
+    if (!recipeId) setTakenId(null);
+  }, [recipeId]);
   const open = useCallback((id: string, rect?: DishOrigin) => {
     // 卡片给的是窗口坐标，换成相对这一层的坐标。
     const base = (root.current as { getBoundingClientRect?: () => { x: number; y: number } } | null)?.getBoundingClientRect?.();
+    setTakenId(null);
     setOrigin(rect ? { id, rect: { ...rect, x: rect.x - (base?.x ?? 0), y: rect.y - (base?.y ?? 0) } } : null);
     onOpenRecipe(id);
   }, [onOpenRecipe]);
+  const handleDishTaken = useCallback((taken: boolean) => {
+    setTakenId(taken ? recipeId : null);
+  }, [recipeId]);
   return <View ref={root} style={s.root}>
     <View style={recipeId && frozen ? { height: frozen } : s.flex} onLayout={event => { if (!recipeId) setFrozen(event.nativeEvent.layout.height); }}
       accessibilityElementsHidden={!!recipeId} importantForAccessibility={recipeId ? 'no-hide-descendants' : 'auto'}>
-      <RecipesScreen session={session} hasKey={hasKey} managed={managed} catalog={catalog} online={online} onOpenRecipe={open} onOpenKey={onOpenKey} hiddenRecipeId={recipeId && takenId === recipeId ? recipeId : null} />
+      <RecipesScreen session={session} hasKey={hasKey} managed={managed} catalog={catalog} online={online} onOpenRecipe={open} onOpenKey={onOpenKey}
+        showAssistant={showAssistant && !recipeId} hiddenRecipeId={recipeId && takenId === recipeId ? recipeId : null} />
       {/* 渐隐跟随列表层，详情把整个页面抬到底栏上方时，渐隐依然盖在列表内容上。 */}
       <EdgeFade style={s.edgeFade} />
     </View>
     {recipeId ? <View style={StyleSheet.absoluteFill}>
       <RecipeDetailScreen key={recipeId} recipeId={recipeId} catalog={catalog} online={online} origin={origin?.id === recipeId ? origin.rect : undefined}
-        onDishTaken={taken => setTakenId(taken ? recipeId : null)} onBack={onBack} />
+        onDishTaken={handleDishTaken} onBack={onBack} />
     </View> : null}
   </View>;
 });

@@ -23,7 +23,7 @@ const ORB_INSIDE = 40;
 /** 对话面板最高占屏幕高度的六成，聊得再多也只在面板里滚动，不会铺满整页。 */
 const PANEL_MAX_HEIGHT = 0.6;
 const INPUT_FONT_SIZE = 16;
-const INPUT_LINE_HEIGHT = 22;
+const INPUT_MIN_LINE_HEIGHT = 24;
 
 function AssistantBubble({ text, label, children }: { text: string; label?: string; children?: ReactNode }) {
   return <View style={s.assistantRow}>
@@ -67,7 +67,7 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, online,
   const inset = useSafeAreaInsets();
   const { reduceMotion } = useMoonlight();
   const { width, height, fontScale } = useWindowDimensions();
-  const inputMinHeight = Math.max(36, Math.ceil(INPUT_LINE_HEIGHT * fontScale));
+  const inputMinHeight = Math.max(36, Math.ceil(INPUT_MIN_LINE_HEIGHT * fontScale));
   const inputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView> | null>(null);
   // 宽度是布局属性，只能走 JS 驱动；拖动和淡出放在外面一层，走原生驱动。
@@ -266,14 +266,12 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, online,
           {/* 输入区从一开始就是展开后的宽度，被卡片裁掉露不出来的部分：宽度变化时文字不重排，卡片只横向变宽、高度不动。 */}
           {panelOpen ? <Animated.View style={[s.field, { width: full - ASSISTANT_BAR, opacity: expand }]}>
             <Pressable accessible={false} disabled={!hasKey} onPress={() => inputRef.current?.focus()} style={[s.inputSlot, { minHeight: inputMinHeight }]}>
-              {/* 占位与输入共用完全一致的字号、行高与去内边距配置，由外层容器统一垂直居中。 */}
-              {!draft ? <Text numberOfLines={1} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-                style={s.hint}>
-                {hasKey ? '想吃什么？来问问我吧！' : isManaged ? '登录后可用' : '配置 AI 密钥后可用'}
-              </Text> : null}
+              {/* 使用原生 placeholder 与默认字体度量（不叠加 CustomLineHeightSpan / includeFontPadding=false），避免 Android 输入文字相对光标偏上或输入前后基线跳动。 */}
               <TextInput ref={inputRef} testID="recipe-assistant-input" value={draft} onChangeText={setDraft} editable={hasKey} multiline
                 numberOfLines={Platform.OS === 'web' ? 1 : undefined}
                 maxLength={MAX_QUESTION_CHARS}
+                placeholder={hasKey ? '想吃什么？来问问我吧！' : isManaged ? '登录后可用' : '配置 AI 密钥后可用'}
+                placeholderTextColor={colors.muted}
                 accessibilityLabel="向 AI 描述你的需求" underlineColorAndroid="transparent" selectionColor={colors.blue}
                 textAlignVertical="center"
                 style={[s.input, { maxHeight: Math.max(112, inputMinHeight) }]} />
@@ -309,8 +307,7 @@ const s = StyleSheet.create({
   orb: { width: ASSISTANT_BAR, height: ASSISTANT_BAR },
   field: { flexDirection: 'row', alignItems: 'flex-end', paddingVertical: 10, paddingRight: 10 },
   inputSlot: { flex: 1, minWidth: 0, justifyContent: 'center' },
-  hint: { position: 'absolute', left: 0, right: 0, color: colors.muted, fontSize: INPUT_FONT_SIZE, lineHeight: INPUT_LINE_HEIGHT, includeFontPadding: false, textAlignVertical: 'center' },
-  input: { width: '100%', margin: 0, padding: 0, paddingTop: 0, paddingBottom: 0, includeFontPadding: false, color: colors.text, fontSize: INPUT_FONT_SIZE, lineHeight: INPUT_LINE_HEIGHT, textAlignVertical: 'center', outlineStyle: 'solid', outlineWidth: 0 },
+  input: { width: '100%', margin: 0, padding: 0, paddingVertical: 0, paddingTop: 0, paddingBottom: 0, includeFontPadding: true, color: colors.text, fontSize: INPUT_FONT_SIZE, textAlignVertical: 'center', outlineStyle: 'solid', outlineWidth: 0 },
   send: { width: 36, height: 36, marginLeft: 8 },
   sendOff: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.control, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },

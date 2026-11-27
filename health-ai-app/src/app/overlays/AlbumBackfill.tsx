@@ -8,7 +8,7 @@ export function AlbumBackfill({ photo, today, recordDates, minSelectableDate }: 
   minSelectableDate: (day: string) => string;
 }) {
   const { state: { albumBackfill }, actions: photoActions } = photo;
-  return albumBackfill && today ? <DatePickerSheet visible selected={today} today={today} recordDates={new Set(recordDates)}
+  return today ? <DatePickerSheet visible={!!albumBackfill} resetOnOpen selected={today} today={today} recordDates={new Set(recordDates)}
     onClose={photoActions.closeBackfill} onPick={() => undefined}
     backfill={{ minDate: minSelectableDate(today), onConfirm: photoActions.confirmBackfill }} /> : null;
 }

@@ -9,7 +9,10 @@ import {
 } from '../infrastructure/persistence/cloudSyncRepository.ts';
 
 export type CloudSyncPhase = 'consent_required' | 'disabled' | 'syncing' | 'idle' | 'offline' | 'backoff' | 'reset_pending' | 'error';
-export type CloudSyncStatus = { phase: CloudSyncPhase; pending: number; lastError: string | null; retryAfter: number };
+export type CloudSyncStatus = {
+  phase: CloudSyncPhase; pending: number; lastError: string | null; retryAfter: number;
+  consentChecked?: boolean; consentActive?: boolean; canRevokeConsent?: boolean; bootstrapComplete?: boolean;
+};
 export type CloudSyncCleanup = (mode: 'cloud_reset' | 'generation_changed', operationId: string | null) => Promise<void>;
 type Authorized = (path: string, body?: unknown, method?: string) => Promise<unknown>;
 type PushOperation = {
@@ -22,7 +25,7 @@ type PushResult = {
 };
 const ENTITY_TYPES = new Set<SyncEntityType>(['meal', 'profile', 'nutrition_plan', 'weight_entry']);
 const PAGE_LIMIT = 50;
-export const HEALTH_SYNC_CONSENT_VERSION = '2026-11-23.1';
+export const HEALTH_SYNC_CONSENT_VERSION = 'health-privacy-2026-11-27.1';
 const MAX_BATCHES_PER_RUN = 20;
 
 function invalid(): AccountError { return new AccountError(502, 'invalid_response'); }
@@ -95,18 +98,24 @@ export class CloudSyncController {
   private readonly remoteListeners = new Set<() => void>();
   private remoteRecordsChanged = false;
   private readonly afterSync?: () => void;
+  private readonly accountScopedConsent: boolean;
+  private accountConsentChecked = false;
+  private hasRevocableConsent = false;
+  private changingConsent = false;
   private readonly sentUpdatedAt = new Map<string, number>();
 
   constructor(options: {
     db: SqlDatabase; authorized: Authorized; ownerCurrent: () => boolean; ownerUserId: string; datasetId: string;
     newId: () => string; now?: () => number; online?: () => Promise<boolean>; cleanup?: CloudSyncCleanup; afterSync?: () => void; debounceMs?: number;
     deferAutomaticStart?: boolean;
+    accountScopedConsent?: boolean;
   }) {
     this.db = options.db; this.authorized = options.authorized; this.ownerCurrent = options.ownerCurrent;
     this.ownerUserId = options.ownerUserId; this.datasetId = options.datasetId; this.newId = options.newId;
     this.now = options.now ?? Date.now; this.online = options.online; this.cleanup = options.cleanup;
     this.debounceMs = options.debounceMs ?? 750;
     this.afterSync = options.afterSync;
+    this.accountScopedConsent = options.accountScopedConsent ?? false;
     this.automaticStarted = !options.deferAutomaticStart;
   }
 
@@ -139,28 +148,91 @@ export class CloudSyncController {
   }
 
   async getStatus(): Promise<CloudSyncStatus> {
+    const consentChecked = this.accountConsentChecked;
     const state = await getSyncState(this.db);
     const counts = await this.db.getFirstAsync<{ pending: number; isolated: number }>(`SELECT
       (SELECT COUNT(*) FROM sync_outbox WHERE state='pending') AS pending,
       (SELECT COUNT(*) FROM sync_outbox WHERE state='isolated') AS isolated`);
     const pending = (counts?.pending ?? 0) + (counts?.isolated ?? 0);
-    if (!state) return { phase: 'disabled', pending, lastError: null, retryAfter: 0 };
+    if (!state) return { phase: 'disabled', pending, lastError: null, retryAfter: 0,
+      ...(this.accountScopedConsent ? { consentChecked: false } : {}) };
+    const consentEnabled = state.privacy_version === HEALTH_SYNC_CONSENT_VERSION;
     const current: CloudSyncPhase = state.disabled ? 'disabled'
-      : state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION ? 'consent_required'
+      : !consentEnabled ? 'consent_required'
         : state.reset_pending ? 'reset_pending' : state.last_status === 'offline' ? 'offline'
         : state.last_status === 'backoff' ? 'backoff' : state.last_status === 'error' ? 'error'
           : state.last_status === 'syncing' || state.last_status === 'consent_pending' ? 'syncing' : 'idle';
     const phase = current === 'idle' && (counts?.isolated ?? 0) > 0 ? 'error' : current;
-    return { phase, pending, lastError: state.last_error ?? (phase === 'error' ? 'isolated_operations' : null), retryAfter: state.retry_after };
+    return { phase, pending, lastError: state.last_error ?? (phase === 'error' ? 'isolated_operations' : null), retryAfter: state.retry_after,
+      bootstrapComplete: !!state.bootstrap_complete,
+      ...(this.accountScopedConsent ? { consentChecked, consentActive: consentEnabled,
+        canRevokeConsent: consentEnabled || this.hasRevocableConsent } : {}) };
   }
 
   async grantConsent(): Promise<void> {
     this.assertIdentity();
+    if (this.accountScopedConsent) {
+      await this.changeAccountConsent(true);
+      return;
+    }
     const now = this.now();
     await this.db.runAsync(`UPDATE sync_state SET privacy_version=?,consented_at=?,disabled=0,
       last_status='consent_pending',last_error=NULL,retry_after=0,failures=0,updated_at=? WHERE id=1 AND owner_user_id=? AND dataset_id=?`,
     [HEALTH_SYNC_CONSENT_VERSION, now, now, this.ownerUserId, this.datasetId]);
     this.schedule(0);
+  }
+
+  async revokeConsent(): Promise<void> {
+    await this.changeAccountConsent(false);
+  }
+
+  private async changeAccountConsent(enabled: boolean): Promise<void> {
+    this.assertIdentity();
+    if (this.changingConsent) throw new AccountError(409, 'sync_consent_busy');
+    this.changingConsent = true;
+    try {
+      await this.flight;
+      const state = await this.requireState();
+      if (enabled) {
+        const receipt = await this.readAccountConsent();
+        if (!receipt.enabled) {
+          const accepted = map(await this.authorized('/v1/sync/consent',
+            { device_id: state.device_id, privacy_version: HEALTH_SYNC_CONSENT_VERSION }, 'POST'));
+          if (accepted.status !== 'accepted') throw invalid();
+        }
+      } else {
+        const result = map(await this.authorized('/v1/sync/consent', undefined, 'DELETE'));
+        if (result.enabled !== false) throw invalid();
+      }
+      await this.cacheAccountConsent(enabled, enabled);
+      this.accountConsentChecked = true;
+      this.hasRevocableConsent = enabled;
+    } finally {
+      this.changingConsent = false;
+    }
+    if (enabled && this.automaticStarted) this.schedule(0);
+  }
+
+  private async readAccountConsent() {
+    const result = map(await this.authorized('/v1/sync/consent', undefined, 'GET').catch(error => {
+      if (error instanceof AccountError && (error.status === 404 || error.status === 405)) this.accountConsentChecked = false;
+      throw error;
+    }));
+    if (typeof result.enabled !== 'boolean') throw invalid();
+    this.assertIdentity();
+    return { enabled: result.enabled, canRevoke: result.enabled || result.can_revoke === true };
+  }
+
+  private async cacheAccountConsent(enabled: boolean, explicitlyEnabled = false): Promise<void> {
+    this.assertIdentity();
+    const now = this.now();
+    await this.db.runAsync(`UPDATE sync_state SET privacy_version=?,
+      consented_at=CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(consented_at,?) END,
+      disabled=CASE WHEN ?=1 THEN 0 ELSE disabled END,
+      last_status='idle',last_error=NULL,retry_after=0,failures=0,updated_at=?
+      WHERE id=1 AND owner_user_id=? AND dataset_id=?`,
+    [enabled ? HEALTH_SYNC_CONSENT_VERSION : null, enabled ? HEALTH_SYNC_CONSENT_VERSION : null, now,
+      explicitlyEnabled ? 1 : 0, now, this.ownerUserId, this.datasetId]);
   }
 
   /** Persists the destructive intent and clears this device before any network outcome is known. */
@@ -178,7 +250,7 @@ export class CloudSyncController {
   }
 
   runNow(): Promise<void> {
-    if (!this.active) return Promise.resolve();
+    if (!this.active || this.changingConsent) return Promise.resolve();
     if (this.flight) return this.flight;
     const work = this.cycle().catch(error => this.handleFailure(error)).finally(() => {
       if (this.flight === work) {
@@ -223,13 +295,24 @@ export class CloudSyncController {
       else await this.finishGenerationCleanup();
       return;
     }
-    if (state.disabled || state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION) return;
+    if (!this.accountScopedConsent && (state.disabled || state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION)) return;
     if (this.online && !await this.online()) {
       await this.db.runAsync("UPDATE sync_state SET last_status='offline',updated_at=? WHERE id=1", [this.now()]);
       return;
     }
     if (state.retry_after > this.now()) { this.schedule(state.retry_after - this.now()); return; }
-    const consentPending = state.last_status === 'consent_pending';
+    if (this.accountScopedConsent) {
+      const receipt = await this.readAccountConsent();
+      if (this.changingConsent) return;
+      if ((state.privacy_version === HEALTH_SYNC_CONSENT_VERSION) !== receipt.enabled) {
+        await this.cacheAccountConsent(receipt.enabled);
+      }
+      this.accountConsentChecked = true;
+      this.hasRevocableConsent = receipt.canRevoke;
+      state = await this.requireState();
+    }
+    if (state.disabled || state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION || this.changingConsent) return;
+    const consentPending = !this.accountScopedConsent && state.last_status === 'consent_pending';
     await this.db.runAsync("UPDATE sync_state SET last_status='syncing',last_error=NULL,updated_at=? WHERE id=1", [this.now()]);
     state = await this.requireState();
     if (consentPending) {
@@ -557,6 +640,11 @@ export class CloudSyncController {
     if (!current) return;
     const failure = current.failures + 1;
     const transient = error instanceof AccountError && (error.kind === 'network' || error.kind === 'server' || error.kind === 'limited');
+    if (this.accountScopedConsent && error instanceof AccountError && error.code === 'sync_consent_required') {
+      await this.cacheAccountConsent(false);
+      this.accountConsentChecked = false;
+      return;
+    }
     const backoff = Math.min(60_000, 1000 * 2 ** Math.min(6, failure - 1));
     const jitter = Math.floor(Math.random() * Math.min(1000, backoff));
     const retryAfter = error instanceof AccountError && error.retryAfterMs !== undefined ? now + error.retryAfterMs : now + backoff + jitter;

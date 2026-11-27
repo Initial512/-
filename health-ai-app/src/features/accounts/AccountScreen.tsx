@@ -202,7 +202,8 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
               {registering ? field({ label: '确认密码', placeholder: '请再次输入密码', value: confirmation, fieldKey: 'confirmation',
                 error: confirmation ? registrationErrors?.confirmation : errors.confirmation,
                 onChange: setConfirmation, show: showConfirmation, onToggleShow: () => setShowConfirmation(value => !value) }) : null}
-              {agreementField}
+              {registering || loginNeedsAgreement ? agreementField :
+                <PillButton variant="text" label="隐私政策" disabled={busy} onPress={() => setOpenDocument('privacy')} />}
               {notice}
               <PillButton variant="brand" label={registering ? '注册' : '登录'} busy={busy}
                 disabled={!!registrationErrors && Object.keys(registrationErrors).length > 0}

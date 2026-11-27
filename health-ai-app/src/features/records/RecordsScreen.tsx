@@ -140,8 +140,8 @@ export function RecordsScreen({ date, today, summaryHour, data, loading, error, 
       })}
       {!shown.length ? <Text style={note}>这一天没有待处理的记录。</Text> : null}
     </ContentFade> : null}
-    {/* 每次打开都从当前选中的日期开始（key 变化即重新开始）；关掉不换日期 */}
-    {date && today ? <DatePickerSheet key={picker ? `open-${date}` : 'closed'} visible={picker} selected={date} today={today} recordDates={hasRecord} onClose={() => setPicker(false)}
+    {/* 每次打开由 DatePickerSheet 按当前选中日期重置；关闭时保持挂载以便完整播放下滑退出动效。 */}
+    {date && today ? <DatePickerSheet visible={picker} resetOnOpen selected={date} today={today} recordDates={hasRecord} onClose={() => setPicker(false)}
       onPick={(d) => { setPicker(false); onSelectDate(d); }} /> : null}
     <ConfirmDialog visible={confirmDelete && !!selection} title={`删除选中的 ${selectedIds.length} 条饮食记录？`} busy={deleting} destructive cancelLabel="保留" confirmLabel={`删除 ${selectedIds.length} 条`}
       onCancel={() => setConfirmDelete(false)} onConfirm={runDelete}

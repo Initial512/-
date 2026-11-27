@@ -144,6 +144,6 @@ function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) 
     {screen}
     <HomeCalendar home={home} today={today} homeRecordDates={homeRecordDates} selectHomeDate={selectHomeDate} />
     <AlbumBackfill photo={photo} today={today} recordDates={recordsData.dates} minSelectableDate={minSelectableDate} />
-    <CameraOverlay photo={photo} keyState={keyState} managed={isWebAccountPreview() || !!deps.visionGateway} />
+    <CameraOverlay photo={photo} />
   </BackProvider>;
 }

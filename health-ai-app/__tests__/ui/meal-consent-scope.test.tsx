@@ -157,7 +157,6 @@ test('重新拍摄 opens the same capture camera; the new photo becomes a new re
   await act(async () => detail().onRetake());
   expect(camera().stage).toBe('capture');
   expect(camera().uri).toBeNull();
-  expect(camera().appendMode).toBe(false);
   expect((await mealRow(mealA))!.deleted_at).toBeNull();
   // 拍下即保存并识别，不再停在预览确认。
   await act(async () => camera().onCapture({ uri: photo, width: 10, height: 10 }));

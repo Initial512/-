@@ -24,11 +24,12 @@ test('native-test 配置真实独立包名且移除网络权限，preview 保留
     assert.ok(testConfig.android.blockedPermissions.includes('android.permission.INTERNET'));
     process.env.EAS_BUILD_PROFILE = 'preview';
     const previewConfig = configure({ config });
-    const expectedPlugins = structuredClone(config.plugins.filter((entry: unknown) => !Array.isArray(entry) || entry[0] !== 'expo-dev-client'));
-    expectedPlugins.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen')[1].android = {
-      backgroundColor: '#FEF7EE', image: './assets/brand/foreground.png', imageWidth: 240, resizeMode: 'contain',
-      dark: { backgroundColor: '#FEF7EE', image: './assets/brand/foreground.png' },
-    };
+    const expectedPlugins = config.plugins
+      .filter((entry: unknown) => !Array.isArray(entry) || entry[0] !== 'expo-dev-client')
+      .map((entry: unknown) => entry === 'expo-splash-screen' ? [entry, {
+        backgroundColor: '#EAF3FF', image: './assets/brand/splash-icon.png', imageWidth: 144, resizeMode: 'contain',
+        android: { dark: { backgroundColor: '#EAF3FF', image: './assets/brand/splash-icon.png' } },
+      }] : entry);
     expectedPlugins.unshift('./plugins/withAndroidStartupTheme.cjs');
     expectedPlugins.push('./plugins/withAndroidBuildSize.cjs', './plugins/withAndroidDataExtractionRules.cjs', './plugins/withAndroidReleaseSecurity.cjs');
     assert.deepEqual(previewConfig, {

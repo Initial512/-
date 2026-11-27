@@ -20,11 +20,13 @@ const DAY_FUTURE = qingshi.disabled;
  * 查看模式（不传 backfill / minDate）：有记录黑色，无记录的过去日期灰色可点，未来日期更淡且不可点。
  * 选择模式（补记 / 修改日期）：只区分能选（黑）和不能选（灰），不按有无记录上色。
  */
-export function DatePickerSheet({ visible, selected, today, recordDates, onClose, onPick, backfill, minDate, confirmPrefix = '查看' }: {
+export function DatePickerSheet({ visible, selected, today, recordDates, onClose, onPick, backfill, minDate, confirmPrefix = '查看', resetOnOpen = false }: {
   visible: boolean; selected: string; today: string; recordDates: Set<string>; onClose: () => void; onPick: (date: string) => void;
   minDate?: string;
   /** 非补记模式下主按钮的前缀，如修改日期用「确认修改」；默认「查看」。 */
   confirmPrefix?: string;
+  /** 常驻挂载的入口在每次重新打开时按最新 selected 重置；关闭动画期间保持原画面。 */
+  resetOnOpen?: boolean;
   backfill?: { minDate: string; onConfirm: (date: string, slot: BackfillSlot) => void };
 }) {
   const { colors } = useMoonlight();
@@ -33,6 +35,16 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
   const [month, setMonth] = useState(() => { const p = parseIsoDate(initialDate); return { y: p.y, m: p.m }; });
   const [choice, setChoice] = useState(initialDate);
   const [slot, setSlot] = useState<BackfillSlot>('午餐');
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible && resetOnOpen) {
+      const p = parseIsoDate(initialDate);
+      setMonth({ y: p.y, m: p.m });
+      setChoice(initialDate);
+      setSlot('午餐');
+    }
+  }
   const min = firstDate ? parseIsoDate(firstDate) : null;
   const canPrevious = !min || month.y > min.y || (month.y === min.y && month.m > min.m);
   const disabledDate = (date: string) => date > today || !!(firstDate && date < firstDate);

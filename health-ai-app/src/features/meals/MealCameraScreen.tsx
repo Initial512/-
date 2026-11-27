@@ -35,9 +35,8 @@ export type CameraPhotoPort = {
 export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing' | 'saved_no_key';
 
 /** Production camera shell. Camera/network/storage are provided by the existing application flow. */
-export function MealCameraScreen({ managed = false, appendMode = false, backfilledAt, retakeTo, uri, stage, message, source, cameraPhotos, onCapture, onLibrary, onClose, onReturnHome, onCancelReview, onRecognize, onAiKey }: {
-  appendMode?: boolean; backfilledAt?: string; /** 重新拍摄时新记录将沿用的「原日期 原餐次」。 */ retakeTo?: string;
-  managed?: boolean; uri: string | null; stage: CameraStage; hasKey: boolean | null; verified: boolean; message: string | null; source: 'camera' | 'library';
+export function MealCameraScreen({ uri, stage, message, cameraPhotos, onCapture, onLibrary, onClose, onReturnHome, onCancelReview, onRecognize, onAiKey }: {
+  uri: string | null; stage: CameraStage; message: string | null;
   cameraPhotos: CameraPhotoPort;
   onCapture: (asset: CameraAsset) => void; onLibrary: () => void; onClose: () => void; onReturnHome?: () => void; onCancelReview: () => void; onRecognize: () => void;
   /** 保存即识别：照片先落本机；Key 可用时由队列自动发送，否则只保留在本机。 */ onAiKey: () => void;
@@ -121,11 +120,8 @@ export function MealCameraScreen({ managed = false, appendMode = false, backfill
       torch={torch} onTorch={() => setTorch(v => !v)} onSettings={() => { void Linking.openSettings(); }}
       camera={!uri && !unavailable && foreground ? <CameraView key={cameraAttempt} ref={camera} style={StyleSheet.absoluteFill} facing="back" mode="picture" enableTorch={torch} onCameraReady={() => setCameraReady(true)} onMountError={() => setCameraError(true)} /> : null}
     />
-    {stage === 'review' ? <Sheet visible title={appendMode ? '保存添加的照片' : '先把照片存下来'} onClose={onCancelReview}>
-      {backfilledAt ? <Text style={s.note}>时间已按你选择的 {backfilledAt} 记录。</Text> : retakeTo && source === 'library' ? <Text style={s.note}>将记录到 {retakeTo}。</Text> : source === 'library' && !appendMode ? <Text style={s.note}>按选图时间记录。</Text> : null}
-      <Text style={s.note}>{managed ? '照片会先保存到本机，登录后提交到轻食记服务识别；未登录或没有网络时只保存，不会发送。' : '照片会先保存到本机。Key 可用时会自动发送这张照片识别；没有可用 Key 时只保存，不会发送。'}</Text>
-      {message ? <Text accessibilityRole="alert" style={s.note}>{message}</Text> : null}
-      <PillButton variant="primary" label={appendMode ? '保存照片' : '保存并识别'} onPress={onRecognize} />
+    {stage === 'review' ? <Sheet visible title="照片保存失败" onClose={onCancelReview}>
+      <PillButton variant="primary" label="重试" onPress={onRecognize} />
     </Sheet> : null}
     <NoKeySheet visible={stage === 'saved_no_key'} onAiKey={onAiKey} onKeep={onClose} />
   </Modal>;

@@ -97,16 +97,23 @@ test('AppRouter dispatches records, recipes, health step, and internal fallback 
   await fireEvent.press(screen.getByRole('button', { name: '食谱' }));
   await waitFor(() => expect(jest.mocked(RecipesScreen)).toHaveBeenCalled());
   const recipes = () => jest.mocked(RecipesScreen).mock.calls.at(-1)![0];
-  // 打开面板、进入详情再返回：详情全屏无底栏，返回后面板状态仍在。
+  // 详情全屏覆盖食谱列表，返回后只显示收起的 AI 入口。
   await act(async () => recipes().session.openPanel());
+  expect(recipes().session.panelOpen).toBe(true);
   await act(async () => recipes().onOpenRecipe('r0b90403d'));
   await waitFor(() => expect(jest.mocked(RecipeDetailScreen).mock.calls.at(-1)?.[0].recipeId).toBe('r0b90403d'));
   expect(screen.queryByRole('button', { name: '食谱' })).toBeNull();
+  expect(recipes().showAssistant).toBe(false);
   await act(async () => jest.mocked(RecipeDetailScreen).mock.calls.at(-1)![0].onBack());
   expect(screen.getByRole('button', { name: '食谱' })).toBeTruthy();
-  expect(recipes().session.panelOpen).toBe(true);
-  await act(async () => recipes().session.collapsePanel());
+  expect(recipes().showAssistant).toBe(true);
   expect(recipes().session.panelOpen).toBe(false);
+
+  await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
+  await waitFor(() => expect(MealCameraScreen).toHaveBeenCalled());
+  expect(recipes().showAssistant).toBe(false);
+  await act(() => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onClose());
+  expect(recipes().showAssistant).toBe(true);
 
   await fireEvent.press(screen.getByRole('button', { name: '我的' }));
   await waitFor(() => expect(jest.mocked(MeScreen)).toHaveBeenCalled());

@@ -19,7 +19,7 @@
       ],
       "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/brand/foreground.png",
+        "foregroundImage": "./assets/brand/foreground-refined.png",
         "backgroundImage": "./assets/brand/background.png",
         "monochromeImage": "./assets/brand/monochrome.png"
       }
@@ -27,6 +27,9 @@
     "ios": {
       "bundleIdentifier": "com.aihealth.mvp",
       "supportsTablet": false
+    },
+    "web": {
+      "favicon": "./assets/brand/icon-refined.png"
     },
     "plugins": [
       [
@@ -66,15 +69,7 @@
           "preventAutomaticLimitedAccessAlert": true
         }
       ],
-      [
-        "expo-splash-screen",
-        {
-          "backgroundColor": "#EAF3FF",
-          "image": "./assets/brand/splash-icon.png",
-          "imageWidth": 180,
-          "resizeMode": "contain"
-        }
-      ]
+      "expo-splash-screen"
     ],
     "extra": {
       "eas": {
@@ -82,6 +77,6 @@
       }
     },
     "owner": "initial512s-team",
-    "icon": "./assets/brand/icon.png"
+    "icon": "./assets/brand/icon-refined.png"
   }
 }

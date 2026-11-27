@@ -4,8 +4,8 @@ import hashlib
 import json
 import time
 from uuid import UUID, uuid4
-from fastapi import APIRouter, Depends
-from sqlalchemy import delete, func, insert, literal, select, tuple_
+from fastapi import APIRouter, Depends, Response
+from sqlalchemy import delete, func, insert, literal, or_, select, tuple_
 from sqlalchemy.orm import Session
 from app.auth import Fault
 from app.content_vault import ContentVault
@@ -40,6 +40,7 @@ from app.sync_schemas import (
 )
 
 MISSING = object()
+HEALTH_SYNC_CONSENT_VERSION = "health-privacy-2026-11-27.1"
 MEAL_ITEM_FIELDS = {"food_items", "items", "foods", "photos"}
 SNAPSHOT_TTL_SECONDS = 86400
 SNAPSHOTS_PER_USER = 4
@@ -139,8 +140,11 @@ class HealthSync:
             select(HealthSyncConsent)
             .where(
                 HealthSyncConsent.user_id == user_id,
-                HealthSyncConsent.device_id == device_id,
                 HealthSyncConsent.privacy_version != PHOTO_CONSENT_VERSION,
+                or_(
+                    HealthSyncConsent.device_id == device_id,
+                    HealthSyncConsent.privacy_version == HEALTH_SYNC_CONSENT_VERSION,
+                ),
             )
             .limit(1)
         )
@@ -166,6 +170,29 @@ class HealthSync:
                     )
                 )
             return {"status": "accepted"}
+
+    def consent_status(self, who):
+        with Session(self.engine) as db, db.begin():
+            user_id = self.locked_active_user(db, who, read_only=True).id
+            version = db.scalar(
+                select(HealthSyncConsent.privacy_version)
+                .where(
+                    HealthSyncConsent.user_id == user_id,
+                    HealthSyncConsent.privacy_version != PHOTO_CONSENT_VERSION,
+                )
+                .order_by((HealthSyncConsent.privacy_version == HEALTH_SYNC_CONSENT_VERSION).desc())
+                .limit(1)
+            )
+            return {"enabled": version == HEALTH_SYNC_CONSENT_VERSION, "can_revoke": version is not None}
+
+    def revoke_consent(self, who):
+        with Session(self.engine) as db, db.begin():
+            user_id = self.locked_active_user(db, who).id
+            db.execute(delete(HealthSyncConsent).where(
+                HealthSyncConsent.user_id == user_id,
+                HealthSyncConsent.privacy_version != PHOTO_CONSENT_VERSION,
+            ))
+            return {"enabled": False}
 
     def version(self, db, user_id, entity_type, entity_id, revision):
         return db.get(HealthRecordVersion, (user_id, entity_type, entity_id, revision))
@@ -969,6 +996,15 @@ class HealthSync:
         @router.post("/consent")
         def consent(body: SyncConsent, who=Depends(principal)):
             return self.consent(who, body)
+
+        @router.get("/consent")
+        def consent_status(response: Response, who=Depends(principal)):
+            response.headers["Cache-Control"] = "no-store"
+            return self.consent_status(who)
+
+        @router.delete("/consent")
+        def revoke_consent(who=Depends(principal)):
+            return self.revoke_consent(who)
 
         @router.post("/bootstrap")
         def bootstrap(body: SyncBootstrap, who=Depends(principal)):

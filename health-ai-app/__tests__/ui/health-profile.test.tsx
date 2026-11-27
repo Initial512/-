@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { HealthProfileScreen } from '../../src/features/health/HealthProfileScreen.tsx';
+import { BodyRuler } from '../../src/features/health/BodyRuler.tsx';
+import { rulerValueToOffset } from '../../src/features/health/rulerMath.ts';
 import { createHealthPlanning } from '../../src/application/healthPlanning.ts';
 import { confirmNutritionPlan, loadPlanningState, prepareNutritionPlan, saveHealthProfile } from '../../src/infrastructure/persistence/healthRepository.ts';
 import { BackProvider, createBackRegistry } from '../../src/ui/navigation/BackContext.tsx';
@@ -10,7 +13,11 @@ import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 import { makeEnv, type TestEnv } from '../helpers/nodeAdapters.ts';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
-jest.mock('expo-haptics', () => ({ impactAsync: jest.fn(async () => undefined), ImpactFeedbackStyle: { Light: 'light' } }));
+jest.mock('expo-haptics', () => ({
+  impactAsync: jest.fn(async () => undefined), ImpactFeedbackStyle: { Light: 'light' },
+  selectionAsync: jest.fn(async () => undefined), performAndroidHapticsAsync: jest.fn(async () => undefined),
+  AndroidHaptics: { Segment_Frequent_Tick: 'segment-frequent-tick', Clock_Tick: 'clock-tick' },
+}));
 
 let env: TestEnv | null = null;
 afterEach(() => {
@@ -23,6 +30,86 @@ function Providers({ children, bottomInset = 0 }: React.PropsWithChildren<{ bott
     <MoonlightProvider><BackProvider registry={createBackRegistry()}>{children}</BackProvider></MoonlightProvider>
   </SafeAreaProvider>;
 }
+
+describe('Body ruler haptics', () => {
+  const scrollEvent = (x: number) => ({ nativeEvent: { contentOffset: { x, y: 0 } } });
+  const waitForRulerPosition = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+  test.each([
+    ['年龄', '岁', 1, 120, 1, 30],
+    ['身高', 'cm', 100, 250, 1, 170],
+    ['体重', 'kg', 25, 350, 0.5, 70],
+  ] as const)('%s gives one selection tick per changed value during a drag or fling', async (label, unit, min, max, step, value) => {
+    const os = jest.replaceProperty(Platform, 'OS', 'ios');
+    let now = 1000;
+    const clock = jest.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const onChange = jest.fn();
+      const rulerAt = (next: number) => <Providers><BodyRuler label={label} unit={unit} min={min} max={max} step={step} value={String(next)} onChange={onChange} /></Providers>;
+      const view = await render(rulerAt(value));
+      await waitForRulerPosition();
+      const ruler = () => screen.getByLabelText(`${label}刻度尺`);
+      const offset = rulerValueToOffset(value, min, max, step);
+      const scroll = (x: number) => fireEvent.scroll(ruler(), scrollEvent(x));
+
+      await scroll(offset);
+      await fireEvent(ruler(), 'scrollBeginDrag', scrollEvent(offset));
+      await scroll(offset + 1);
+      expect(Haptics.selectionAsync).not.toHaveBeenCalled();
+      await scroll(offset + 12);
+      expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+
+      now += 30;
+      await scroll(offset + 24);
+      expect(onChange).toHaveBeenLastCalledWith(String(value + step * 2));
+      now += 30;
+      await scroll(offset + 25);
+      expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+
+      await fireEvent(ruler(), 'scrollEndDrag', scrollEvent(offset + 25));
+      await fireEvent(ruler(), 'momentumScrollBegin', scrollEvent(offset + 25));
+      await scroll(offset + 36);
+      expect(Haptics.selectionAsync).toHaveBeenCalledTimes(2);
+      await fireEvent(ruler(), 'momentumScrollEnd', scrollEvent(offset + 36));
+      now += 60;
+      await scroll(offset + 48);
+      expect(Haptics.selectionAsync).toHaveBeenCalledTimes(2);
+
+      await fireEvent(ruler(), 'scrollBeginDrag', scrollEvent(offset + 48));
+      const newValue = value + step * 5;
+      await view.rerender(rulerAt(newValue));
+      await waitForRulerPosition();
+      await scroll(rulerValueToOffset(newValue, min, max, step));
+      expect(Haptics.selectionAsync).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+      os.restore();
+    }
+  });
+
+  test.each([[33, Haptics.AndroidHaptics.Clock_Tick], [34, Haptics.AndroidHaptics.Segment_Frequent_Tick]] as const)(
+    'Android API %i uses system tick feedback and still changes the value when haptics fail', async (version, effect) => {
+      const os = jest.replaceProperty(Platform, 'OS', 'android');
+      const api = jest.spyOn(Platform, 'Version', 'get').mockReturnValue(version);
+      try {
+        jest.mocked(Haptics.performAndroidHapticsAsync).mockRejectedValueOnce(new Error('Haptics unavailable'));
+        const onChange = jest.fn();
+        await render(<Providers><BodyRuler label="年龄" unit="岁" min={1} max={120} step={1} value="30" onChange={onChange} /></Providers>);
+        await waitForRulerPosition();
+        const ruler = screen.getByLabelText('年龄刻度尺');
+        const offset = rulerValueToOffset(30, 1, 120, 1);
+        await fireEvent(ruler, 'scrollBeginDrag', scrollEvent(offset));
+        await fireEvent.scroll(ruler, scrollEvent(offset + 12));
+        expect(Haptics.performAndroidHapticsAsync).toHaveBeenCalledTimes(1);
+        expect(Haptics.performAndroidHapticsAsync).toHaveBeenCalledWith(effect);
+        expect(Haptics.selectionAsync).not.toHaveBeenCalled();
+        expect(onChange).toHaveBeenLastCalledWith('31');
+      } finally {
+        api.mockRestore();
+        os.restore();
+      }
+    });
+});
 
 describe('Health profile five-step flow', () => {
   test('current-step validation blocks incomplete input and skip remains available', async () => {

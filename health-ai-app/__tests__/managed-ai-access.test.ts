@@ -854,9 +854,9 @@ test('managed failure presentation sends only sign-in problems to the account sc
   assert.equal(errorCopy('auth'), '请检查识别服务配置');
 });
 
-test('managed-only copy never asks for a DeepSeek Key', () => {
+test('photo save failure offers retry without asking for a DeepSeek Key', () => {
   const camera = readFileSync(new URL('../src/features/meals/MealCameraScreen.tsx', import.meta.url), 'utf8');
-  const managedCopy = camera.match(/managed \? '([^']+)'/)?.[1] ?? '';
-  assert.ok(managedCopy.includes('轻食记服务'));
-  assert.doesNotMatch(managedCopy, /Key|密钥/);
+  const reviewCopy = camera.match(/title="照片保存失败"[\s\S]*?<\/Sheet>/)?.[0] ?? '';
+  assert.match(reviewCopy, /label="重试"/);
+  assert.doesNotMatch(reviewCopy, /Key|密钥|轻食记服务/);
 });

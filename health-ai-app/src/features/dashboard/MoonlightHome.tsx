@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatMealTitle } from '../../utils/foodDisplay.ts';
 import { addDays, formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
@@ -166,6 +166,72 @@ function HealthNotice({ text, onPress }: { text: string; onPress?: () => void })
   </Pressable>;
 }
 
+type DayBox = { x: number; y: number; width: number; height: number };
+
+/**
+ * 单周日期行：复用食谱分类栏的滑动胶囊方案（spring speed 20 / bounciness 5），
+ * 选中白卡平滑滑向目标日期，卡内反衬墨色文字随滑动同步过渡。
+ */
+function WeekPage({ start, pageWidth, shown, homeDate, today, hasRecord, numberFontLoaded, reduceMotion, onSelectDate }: {
+  start: string; pageWidth: number; shown: boolean; homeDate: string; today: string;
+  hasRecord: ReadonlySet<string>; numberFontLoaded: boolean; reduceMotion: boolean; onSelectDate: (date: string) => void;
+}) {
+  const days = weekOf(start);
+  const [boxes, setBoxes] = useState<Record<string, DayBox>>({});
+  const [slideX] = useState(() => new Animated.Value(0));
+  const placedDay = useRef<string | null>(null);
+  const activeDay = days.includes(homeDate) ? homeDate : null;
+  const active = activeDay ? boxes[activeDay] : undefined;
+  const measured = days.flatMap(day => { const box = boxes[day]; return box ? [{ day, box }] : []; });
+  const ready = measured.length === days.length;
+  const activeX = active?.x;
+  useLayoutEffect(() => {
+    if (!activeDay) { placedDay.current = null; return; }
+    if (!ready || activeX === undefined) return;
+    if (reduceMotion || placedDay.current === null || placedDay.current === activeDay) {
+      placedDay.current = activeDay;
+      slideX.setValue(activeX);
+      return;
+    }
+    placedDay.current = activeDay;
+    const spring = Animated.spring(slideX, { toValue: activeX, speed: 20, bounciness: 5, useNativeDriver: process.env.EXPO_OS !== 'web' });
+    spring.start();
+    return () => spring.stop();
+  }, [ready, activeDay, activeX, reduceMotion, slideX]);
+  return <View testID={`home-week-${start}`} style={[s.week, { width: pageWidth }]}
+    importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!shown}>
+    {days.map(day => {
+      const future = day > today;
+      const recorded = !future && hasRecord.has(day);
+      // 三档：有记录 / 静态选中为墨色；无记录的过去日期为次文字色（≥4.5:1）；未来日期为不可用灰。
+      const tone = recorded || (!ready && day === homeDate) ? { color: ink } : future ? { color: colors.disabled } : null;
+      return <Pressable key={day}
+        accessibilityRole="button" accessibilityLabel={`${formatDayLabel(day)}${recorded ? '，有记录' : ''}`} accessibilityState={{ selected: day === homeDate, disabled: future }}
+        disabled={future} onPress={() => onSelectDate(day)}
+        onLayout={e => {
+          const { x, y, width, height } = e.nativeEvent.layout;
+          setBoxes(prev => {
+            const cur = prev[day];
+            if (cur && cur.x === x && cur.y === y && cur.width === width && cur.height === height) return prev;
+            return { ...prev, [day]: { x, y, width, height } };
+          });
+        }}
+        // 量到位置之前先用静态选中样式，避免首帧闪烁。
+        style={[s.day, !ready && day === homeDate && s.selectedDay]}><Text testID={`home-week-day-${day}`} style={[s.dayNumber, numberFontLoaded && s.dayNumberFont, tone]}>{parseIsoDate(day).d}</Text><Text style={[s.dayLabel, tone]}>周{weekdayOf(day)}</Text></Pressable>;
+    })}
+    {ready && active ? <Animated.View testID="home-week-pill" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      style={[s.dayPill, { top: active.y, width: active.width, height: active.height, transform: [{ translateX: slideX }] }]}>
+      <Animated.View style={{ transform: [{ translateX: Animated.multiply(slideX, -1) }] }}>
+        {measured.map(({ day, box }) => <View key={day} style={[s.dayPillCell, { left: box.x, width: box.width, height: active.height }]}>
+          <Text style={[s.dayNumber, numberFontLoaded && s.dayNumberFont, { color: ink }]}>{parseIsoDate(day).d}</Text>
+          <Text style={[s.dayLabel, { color: ink }]}>周{weekdayOf(day)}</Text>
+        </View>)}
+      </Animated.View>
+      <View pointerEvents="none" style={s.dayPillBorder} />
+    </Animated.View> : null}
+  </View>;
+}
+
 /**
  * 首页周条：一次一页（一周）。从本周最多往前滑到上一周，不能往后滑过本周。
  * 只渲染当前页两侧可达的相邻页，每次翻页后把当前页移回可视位置。
@@ -176,7 +242,7 @@ function WeekStrip({ homeDate, today, recordDates, onSelectDate }: {
   homeDate: string; today: string; recordDates: readonly string[]; onSelectDate: (date: string) => void;
 }) {
   const { width: windowWidth } = useWindowDimensions();
-  const { numberFontLoaded } = useMoonlight();
+  const { numberFontLoaded, reduceMotion } = useMoonlight();
   const [pageWidth, setPageWidth] = useState(() => Math.max(1, Math.min(windowWidth, 600) - 40));
   const currentWeek = weekOf(today)[0]!;
   const homeWeek = weekOf(homeDate)[0]!;
@@ -202,19 +268,9 @@ function WeekStrip({ homeDate, today, recordDates, onSelectDate }: {
     contentOffset={{ x: shownOffset, y: 0 }} onMomentumScrollEnd={onPageEnd} style={s.weekScroller}
     accessibilityLabel={`选择查看日期，${formatDayLabel(days[0]!)}至${formatDayLabel(days[6]!)}`}
     onLayout={(e) => { const w = e.nativeEvent.layout.width; if (w > 0 && Math.abs(w - pageWidth) > 0.5) setPageWidth(w); }}>
-    {pages.map(start => <View key={start} testID={`home-week-${start}`} style={[s.week, { width: pageWidth }]}
-      importantForAccessibility={start === shown ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={start !== shown}>
-      {weekOf(start).map(day => {
-        const future = day > today;
-        const recorded = !future && hasRecord.has(day);
-        // 三档：有记录 / 选中为墨色；无记录的过去日期为次文字色（≥4.5:1）；未来日期为不可用灰。
-        const tone = recorded || day === homeDate ? { color: ink } : future ? { color: colors.disabled } : null;
-        return <Pressable key={day}
-          accessibilityRole="button" accessibilityLabel={`${formatDayLabel(day)}${recorded ? '，有记录' : ''}`} accessibilityState={{ selected: day === homeDate, disabled: future }}
-          disabled={future} onPress={() => onSelectDate(day)}
-          style={[s.day, day === homeDate && s.selectedDay]}><Text testID={`home-week-day-${day}`} style={[s.dayNumber, numberFontLoaded && s.dayNumberFont, tone]}>{parseIsoDate(day).d}</Text><Text style={[s.dayLabel, tone]}>周{weekdayOf(day)}</Text></Pressable>;
-      })}
-    </View>)}
+    {pages.map(start => <WeekPage key={start} start={start} pageWidth={pageWidth} shown={start === shown}
+      homeDate={homeDate} today={today} hasRecord={hasRecord} numberFontLoaded={numberFontLoaded}
+      reduceMotion={reduceMotion} onSelectDate={onSelectDate} />)}
   </ScrollView>;
 }
 
@@ -232,6 +288,9 @@ const s = StyleSheet.create({
   week: { flexDirection: 'row', justifyContent: 'space-between' }, weekScroller: { marginTop: 8, marginBottom: 16, flexGrow: 0 },
   day: { flex: 1, maxWidth: 44, minHeight: 64, justifyContent: 'center', alignItems: 'center', gap: 4, borderRadius: radius.card, borderWidth: 1, borderColor: 'transparent' },
   selectedDay: { backgroundColor: '#FFFFFF', borderColor: colors.control },
+  dayPill: { position: 'absolute', left: 0, top: 0, borderRadius: radius.card, backgroundColor: '#FFFFFF', overflow: 'hidden' },
+  dayPillCell: { position: 'absolute', top: 0, justifyContent: 'center', alignItems: 'center', gap: 4 },
+  dayPillBorder: { ...StyleSheet.absoluteFill, borderRadius: radius.card, borderWidth: 1, borderColor: colors.control },
   dayNumber: { color: muted, fontSize: 18, lineHeight: 24, fontWeight: '800', fontVariant: ['tabular-nums'] }, dayNumberFont: { fontFamily: 'Nunito_800ExtraBold' }, dayLabel: { color: muted, fontSize: 12, lineHeight: 16, fontWeight: '500' },
   summary: { padding: 16, gap: 8, boxShadow: quietCardShadow },
   energyHeading: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 8 },

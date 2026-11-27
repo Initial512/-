@@ -12,7 +12,7 @@ import { computeMealDateEdit } from '../domain/time/mealDateEdit.ts';
 import { computeStatisticsDate, currentTzOffsetMinutes } from '../domain/time/statisticsDate.ts';
 import type { CameraAsset, CameraStage } from '../features/meals/MealCameraScreen.tsx';
 import { selectPhotoSource, type PhotoSource } from '../features/meals/photoSourceFlow.ts';
-import { backfillCapturedAt, clampBackfillDate, retakeLabel, retakePlacement } from '../features/records/albumBackfill.ts';
+import { backfillCapturedAt, clampBackfillDate, retakePlacement } from '../features/records/albumBackfill.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
 import { RetakeUnavailableError } from '../infrastructure/persistence/mealRepository.ts';
 import type { KeyState, Pending } from './appTypes.ts';
@@ -48,14 +48,11 @@ export function usePhotoCapture({
   const backfillRef = useRef<PhotoSelection | null>(null);
   const [pending, updatePending] = useState<Pending | null>(null);
   const pendingRef = useRef<PhotoSelection | null>(null);
-  const [retakeTo, setRetakeTo] = useState<{ mealId: string; label: string } | null>(null);
-  const retakeTarget = pending?.retakeOf;
   const cameraRetakeOf = useRef<string | undefined>(undefined);
   const cameraMealId = useRef<string | undefined>(undefined);
   const [cameraSession, updateCameraSession] = useState<CameraSession | null>(null);
   const cameraSessionRef = useRef<CameraSession | null>(null);
   const [cameraPhoto, setCameraPhoto] = useState<string | null>(null);
-  const [cameraSource, setCameraSource] = useState<PhotoSource>('camera');
   const [cameraStage, setCameraStage] = useState<CameraStage>('capture');
   const submissionLock = useRef(false);
   const pickerLock = useRef(false);
@@ -69,15 +66,6 @@ export function usePhotoCapture({
   }, []);
   const [submitting, setSubmitting] = useState(false);
   const [submitMsg, setSubmitMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!retakeTarget || !deps || !editing) return;
-    let live = true;
-    void editing.readRecord(retakeTarget).then((old) => {
-      if (live && old) setRetakeTo({ mealId: retakeTarget, label: retakeLabel(old, deps.tzOffsetMin()) });
-    }).catch(() => {});
-    return () => { live = false; };
-  }, [retakeTarget, deps, editing]);
 
   const isCurrentRoute = useCallback(() => lifetime.current.alive && navRef.current === nav, [lifetime, navRef, nav]);
   const setPending = useCallback((photo: Pending | null) => {
@@ -181,11 +169,11 @@ export function usePhotoCapture({
   }, [deps, editing, isCurrentRoute, pending, nav, lifetime, setCameraSession, setPending, refresh, refreshRecordsAfterMealChange,
     bumpDetailEpoch, runQueue, dispatch, recordsDate]);
 
-  const reviewPhoto = useCallback((next: Pending) => {
+  const handleSelectedPhoto = useCallback((next: Pending) => {
     setPending(next);
     if (next.from === 'internal') return;
     setCameraSession({ from: next.from, origin: nav, recordsTargetDate: next.recordsTargetDate });
-    setCameraPhoto(next.input.sourceUri); setCameraSource(next.source); setCameraStage('review');
+    setCameraPhoto(next.input.sourceUri);
     void save(1, false, next);
   }, [setPending, setCameraSession, nav, save]);
 
@@ -221,8 +209,8 @@ export function usePhotoCapture({
       setAlbumBackfill({ photo: next, nav });
       return;
     }
-    reviewPhoto(next);
-  }, [deps, isCurrentRoute, nav, reviewPhoto, setAlbumBackfill]);
+    handleSelectedPhoto(next);
+  }, [deps, isCurrentRoute, nav, handleSelectedPhoto, setAlbumBackfill]);
 
   const pick = useCallback(async (source: PhotoSource, from: Pending['from'], backfill = false, mealId?: string, retakeOf?: string, recordsTargetDate?: string) => {
     if (!deps || !isCurrentRoute() || submissionLock.current || pickerLock.current) return;
@@ -230,7 +218,7 @@ export function usePhotoCapture({
     cameraRetakeOf.current = retakeOf;
     setSubmitMsg(null);
     if (source === 'camera') {
-      setPending(null); setCameraPhoto(null); setCameraSource('camera'); setCameraStage('capture');
+      setPending(null); setCameraPhoto(null); setCameraStage('capture');
       setCameraSession({ from, origin: nav, recordsTargetDate });
       return;
     }
@@ -299,7 +287,7 @@ export function usePhotoCapture({
   }, [lifetime, cameraSession, cameraStage, setCameraSession, dispatch]);
   const cancelReview = useCallback(() => {
     if (!isCurrentRoute() || !cameraSession || cameraSessionRef.current !== cameraSession || cameraSession.origin !== nav || submissionLock.current) return;
-    setPending(null); setCameraPhoto(null); setSubmitMsg(null); setCameraSource('camera'); setCameraStage('capture');
+    setPending(null); setCameraPhoto(null); setSubmitMsg(null); setCameraStage('capture');
   }, [isCurrentRoute, cameraSession, nav, setPending]);
   const openAiKey = useCallback(() => {
     if (!lifetime.current.alive || !cameraSession || cameraSessionRef.current !== cameraSession || submissionLock.current) return;
@@ -321,11 +309,11 @@ export function usePhotoCapture({
     const selectedDate = clampBackfillDate(date, minSelectableDate(currentDay), currentDay);
     const photo = albumBackfill.photo;
     const tz = deps.tzOffsetMin();
-    const next = { ...photo, backfilledAt: `${selectedDate} ${slot}`, input: { ...photo.input,
+    const next = { ...photo, input: { ...photo.input,
       capturedAtUtc: backfillCapturedAt(selectedDate, slot, tz), captureTzOffsetMin: tz } };
     setAlbumBackfill(null);
-    reviewPhoto(next);
-  }, [deps, isCurrentRoute, nav, albumBackfill, minSelectableDate, setAlbumBackfill, reviewPhoto]);
+    handleSelectedPhoto(next);
+  }, [deps, isCurrentRoute, nav, albumBackfill, minSelectableDate, setAlbumBackfill, handleSelectedPhoto]);
 
   const retake = useCallback((mealId: string) => {
     const below = navRef.current.stack.at(-2)?.name;
@@ -340,8 +328,7 @@ export function usePhotoCapture({
   return {
     state: {
       resultMealId, pending, albumBackfill: albumBackfill?.nav === nav ? albumBackfill.photo : null,
-      retakeTo: retakeTarget && retakeTo?.mealId === retakeTarget ? retakeTo.label : undefined,
-      cameraFrom: cameraSession?.from ?? null, cameraPhoto, cameraSource, cameraStage, submitting, submitMsg,
+      cameraFrom: cameraSession?.from ?? null, cameraPhoto, cameraStage, submitting, submitMsg,
     },
     actions: { pick, openRecordsCamera, save, capture, pickFromCamera, closeCamera, returnHomeFromRecognition, cancelReview, openAiKey, closeBackfill, confirmBackfill, retake, clearResult, recognize },
   };

@@ -30,6 +30,7 @@ const body = (i: number) => JSON.stringify(env.calls[i]?.body ?? null);
 
 beforeEach(async () => {
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockReset();
+  jest.mocked(MealCameraScreen).mockClear();
   env = await makeEnv();
   await env.deps.keys.save(TEST_KEY);
   await env.deps.keys.markVerified(env.clock.t);
@@ -46,6 +47,8 @@ async function recordFirstMeal(name = '米饭') {
   await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
   await act(async () => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onLibrary());
   await screen.findAllByText(name);
+  const cameraStages = jest.mocked(MealCameraScreen).mock.calls.map(([props]) => props.stage);
+  expect(cameraStages).not.toContain('review');
   await fireEvent.press(await screen.findByRole('button', { name: '完成记录' }));
   const mealIds = () => { const state = home().state; return state.kind === 'ready' ? state.data.meals.map(m => m.id) : []; };
   await waitFor(() => expect(mealIds()).toHaveLength(1));

@@ -8,7 +8,7 @@ import { getSyncState, initializeSyncState, saveWeightEntry, serializeDirtyOutbo
 import { cancelMeal, createMealWithPhotoAndJob, setMealType, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeTempDir, openNodeDb, traceSql } from './helpers/nodeAdapters.ts';
 
-type Call = { path: string; body: Record<string, unknown> };
+type Call = { path: string; body: Record<string, unknown>; method: string };
 type Responder = (call: Call) => Promise<unknown> | unknown;
 const identity = { ownerUserId: 'owner-a', datasetId: 'dataset-a', deviceId: 'device-a' };
 function weightRecord(id: string, revision = 1, weight = 70): SyncRecord {
@@ -22,18 +22,21 @@ function planRecord(id: string, previousPlanId: string | null, version = 1): Syn
     previous_plan_id: previousPlanId, created_at: 100, confirmation_kind: 'new',
   } } };
 }
-async function fixture(responder: Responder, options: { now?: { value: number }; online?: { value: boolean }; ownerCurrent?: () => boolean; debounceMs?: number; sql?: string[]; deviceId?: string; cleanup?: CloudSyncCleanup } = {}) {
+async function fixture(responder: Responder, options: { now?: { value: number }; online?: { value: boolean }; ownerCurrent?: () => boolean; debounceMs?: number; sql?: string[]; deviceId?: string; cleanup?: CloudSyncCleanup; accountScopedConsent?: boolean } = {}) {
   const tmp = makeTempDir('sync-engine-');
   const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
   if (options.sql) opened.db = traceSql(opened.db, options.sql);
   await initializeSyncState(opened.db, { ...identity, deviceId: options.deviceId ?? identity.deviceId }, 1);
-  await opened.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='consent_pending' WHERE id=1", [HEALTH_SYNC_CONSENT_VERSION]);
+  if (!options.accountScopedConsent) {
+    await opened.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='consent_pending' WHERE id=1", [HEALTH_SYNC_CONSENT_VERSION]);
+  }
   const calls: Call[] = [];
   let sequence = 0;
   const controller = new CloudSyncController({ db: opened.db, ownerUserId: identity.ownerUserId, datasetId: identity.datasetId,
     ownerCurrent: options.ownerCurrent ?? (() => true), newId: () => `00000000-0000-4000-8000-${(++sequence).toString(16).padStart(12, '0')}`, now: () => options.now?.value ?? 1000,
     online: async () => options.online?.value ?? true, debounceMs: options.debounceMs, cleanup: options.cleanup,
-    authorized: async (path, body) => { const call = { path, body: body as Record<string, unknown> }; calls.push(call); return responder(call); } });
+    accountScopedConsent: options.accountScopedConsent, deferAutomaticStart: options.accountScopedConsent,
+    authorized: async (path, body, method = 'POST') => { const call = { path, body: body as Record<string, unknown>, method }; calls.push(call); return responder(call); } });
   let closed = false;
   return { tmp, opened, controller, calls, async close() { if (closed) return; closed = true; await controller.close(); opened.close(); tmp.cleanup(); } };
 }
@@ -43,6 +46,55 @@ function emptyBootstrap(call: Call, generation = 1) {
 function emptyPull(call: Call, generation = 1) {
   return { generation, changes: [], next_cursor: call.body.cursor, has_more: false };
 }
+
+test('账号授权等待服务端持久化，换机复用回执，撤回及旧服务故障均保留本机记录', async () => {
+  let enabled = false;
+  let failure: AccountError | null = null;
+  const lostReceipt = new AccountError(0, 'response_lost');
+  let loseGrantResponse = true;
+  const respond: Responder = call => {
+    if (call.path === '/v1/sync/consent') {
+      if (failure) throw failure;
+      if (call.method === 'GET') return { enabled, can_revoke: enabled };
+      enabled = call.method === 'POST';
+      if (enabled && loseGrantResponse) { loseGrantResponse = false; throw lostReceipt; }
+      return enabled ? { status: 'accepted' } : { enabled: false };
+    }
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error(`unexpected ${call.path}`);
+  };
+  const a = await fixture(respond, { accountScopedConsent: true });
+  const b = await fixture(respond, { accountScopedConsent: true, deviceId: 'device-b' });
+  try {
+    assert.equal((await a.controller.getStatus()).consentChecked, false);
+    failure = new AccountError(405, 'request_failed');
+    await a.controller.runNow();
+    assert.equal((await a.controller.getStatus()).consentChecked, false);
+    assert.deepEqual(a.calls.map(call => call.method), ['GET']);
+    await assert.rejects(a.controller.grantConsent(), failure);
+    assert.equal((await getSyncState(a.opened.db))?.privacy_version, null);
+
+    failure = null;
+    await assert.rejects(a.controller.grantConsent(), lostReceipt);
+    assert.equal(enabled, true);
+    assert.equal((await getSyncState(a.opened.db))?.privacy_version, null);
+    await a.controller.grantConsent();
+    assert.equal(a.calls.filter(call => call.method === 'POST').length, 1);
+    assert.equal((await getSyncState(a.opened.db))?.privacy_version, HEALTH_SYNC_CONSENT_VERSION);
+    await b.controller.runNow();
+    assert.equal((await b.controller.getStatus()).phase, 'idle');
+    assert.deepEqual(b.calls.filter(call => call.path === '/v1/sync/consent').map(call => call.method), ['GET']);
+
+    await saveWeightEntry(a.opened.db, { id: 'keep-local', measuredAt: 100, weightKg: 68, now: 100 });
+    await a.controller.revokeConsent();
+    await b.controller.runNow();
+    assert.equal((await b.controller.getStatus()).phase, 'consent_required');
+    assert.ok(await a.opened.db.getFirstAsync("SELECT id FROM weight_entries WHERE id='keep-local'"));
+    assert.ok(await a.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'));
+    assert.ok([...a.calls, ...b.calls].every(call => call.path !== '/v1/sync/reset'));
+  } finally { await Promise.all([a.close(), b.close()]); }
+});
 
 test('首次 snapshot 完整分页后才推进 cursor，网络中断从 offset 续传且不重复应用', async () => {
   const first = weightRecord('remote-1', 1, 71);

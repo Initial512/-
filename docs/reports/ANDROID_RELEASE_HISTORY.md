@@ -1,6 +1,6 @@
 # Android 构建与验收历史
 
-合并日期：2026-11-10。收录历史 APK 构建、静态/真机验收、早期发布合并册及真实 AI 测试计划。最新 APK 状态见 ANDROID_APK_INDEX.md。
+合并日期：2026-11-10；2026-11-25 增补内部发布入口。收录历史 APK 构建、静态/真机验收、早期发布合并册及真实 AI 测试计划。最新 APK 状态见 ANDROID_APK_INDEX.md。
 
 本册保留原报告正文、结论和证据范围；只调整标题层级，并把报告间的 Markdown 链接改为本册锚点。历史测试结果只代表各自报告日期和基线，当前产品版本及发布状态以 [产品基线](PRODUCT_BASELINE.md) 与 [APK 索引](ANDROID_APK_INDEX.md) 为准。
 
@@ -22,6 +22,14 @@
 - [0.4.1 发布集成与逐项核对](QINGSHI_0.4.1_RELEASE_INTEGRATION.md)
 - [K60 验收](QINGSHI_0.4.1_DEVICE_ACCEPTANCE.md)
 - [隔离 PostgreSQL 验收](QINGSHI_0.4.1_POSTGRESQL.md)
+
+## 当前增补：0.4.0 / vc51 内部稳定候选
+
+- 产物与静态/覆盖安装证据：[0.4.0 发布集成记录](QINGSHI_0.4.0_RELEASE_INTEGRATION.md)。
+- 数据库专项：[PostgreSQL 423 项及 `0013` 迁移验证](QINGSHI_0.4.0_POSTGRESQL.md)。
+- 当前真实功能验收：[0.4.0 最终验收记录](QINGSHI_0.4.0_FINAL_ACCEPTANCE.md)。
+
+该候选为 `hosted-internal`，不是商店正式发布。本轮沿用已构建 APK，不重复构建、不自动 Push。
 
 ## 收录报告
 

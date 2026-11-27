@@ -52,6 +52,7 @@ test('registration gates submission on matching valid passwords and consent, wit
   expect(screen.getByRole('checkbox', { name: '我已阅读并同意《用户协议》和《隐私政策》' }).props.accessibilityState.checked).toBe(false);
   await fireEvent.press(screen.getByRole('button', { name: '隐私政策' }));
   expect(screen.getByRole('header', { name: '隐私政策' })).toBeTruthy();
+  expect(screen.queryByRole('checkbox')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
   expect(screen.getByRole('checkbox', { name: '我已阅读并同意《用户协议》和《隐私政策》' }).props.accessibilityState.checked).toBe(false);
   expect(screen.getByLabelText('邮箱').props.value).toBe('synthetic-ui@example.com');
@@ -156,7 +157,7 @@ test('offline account offers reauthentication and its form returns to account se
   expect(back).not.toHaveBeenCalled();
 });
 
-test('login loading prevents duplicate submissions', async () => {
+test('ordinary login skips agreement prompts and prevents duplicate submissions', async () => {
   const a = actions();
   let finish!: () => void;
   a.login = jest.fn(() => new Promise<void>(resolve => { finish = resolve; }));
@@ -165,12 +166,11 @@ test('login loading prevents duplicate submissions', async () => {
   await fireEvent.changeText(screen.getByLabelText('密码'), 'secret');
   const login = screen.getByRole('button', { name: '登录' });
   expect(StyleSheet.flatten(login.props.style).backgroundColor).toBe('#17243B');
-  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
-  await fireEvent.press(screen.getByRole('checkbox'));
+  expect(screen.queryByRole('checkbox')).toBeNull();
   await fireEvent.press(login);
   await fireEvent.press(login);
   expect(a.login).toHaveBeenCalledTimes(1);
-  expect(a.login).toHaveBeenCalledWith('person@example.com', 'secret', true);
+  expect(a.login).toHaveBeenCalledWith('person@example.com', 'secret', false);
   await act(async () => finish());
 });
 
@@ -260,6 +260,7 @@ test('existing server account logs in without registration and failed login stay
   expect(screen.getByRole('header', { name: '欢迎回来' })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '隐私政策' }));
   expect(screen.getByRole('header', { name: '隐私政策' })).toBeTruthy();
+  expect(screen.queryByRole('checkbox')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
   expect(screen.getByRole('header', { name: '欢迎回来' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '返回' })).toBeNull();
@@ -271,7 +272,7 @@ test('existing server account logs in without registration and failed login stay
   const password = screen.getByLabelText('密码');
   expect(password.props.secureTextEntry).toBe(true);
   await fireEvent.changeText(password, 'Synthetic-UI-Password');
-  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
+  expect(screen.queryByRole('checkbox')).toBeNull();
   const login = () => fireEvent.press(screen.getByRole('button', { name: '登录' }));
   await login();
   expect(screen.getByRole('alert').props.children).toBe('邮箱或密码错误');
@@ -359,9 +360,10 @@ test('missing agreement receipt is handled in the login form after credential ve
   await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
   await fireEvent.changeText(screen.getByLabelText('密码'), 'Synthetic-UI-Password');
   const submit = () => fireEvent.press(screen.getByRole('button', { name: '登录' }));
-  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
+  expect(screen.queryByRole('checkbox')).toBeNull();
   await submit();
   expect(await screen.findByText('请先阅读并同意用户协议和隐私政策')).toBeTruthy();
+  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
   expect(getOrCreate).not.toHaveBeenCalled();
   expect(screen.getByLabelText('密码').props.value).toBe('Synthetic-UI-Password');
   await submit();

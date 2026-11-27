@@ -20,8 +20,8 @@ import { SyncSettingsScreen } from '../../features/me/SyncSettingsScreen.tsx';
 import { MeScreen, PermissionsScreen, PrivacyScreen, TermsScreen, WelcomeScreen } from '../../features/me/StaticScreens.tsx';
 import { RecordsScreen } from '../../features/records/RecordsScreen.tsx';
 import type { ReactNode } from 'react';
-import { memo, useCallback, useMemo } from 'react';
-import { View } from 'react-native';
+import { memo, useCallback, useLayoutEffect, useMemo } from 'react';
+import { Keyboard, View } from 'react-native';
 import { BackScope } from '../../ui/navigation/BackContext.tsx';
 import { PageSlides } from '../../ui/navigation/PageSlides.tsx';
 import type { AppDeps } from '../../application/deps.ts';
@@ -62,13 +62,21 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
   const account = useAccountEntry();
   const managed = isWebAccountPreview() || !!deps.recipeCatalog;
   const { nav: { stack }, route, dispatch, push, pop } = nav;
+  const showRecipeAssistant = route.name === 'recipes' && account?.appVisible !== false;
+  const { panelOpen, collapsePanel } = recipes;
+  useLayoutEffect(() => {
+    if (showRecipeAssistant || !panelOpen) return;
+    Keyboard.dismiss();
+    collapsePanel();
+  }, [showRecipeAssistant, panelOpen, collapsePanel]);
+
   const openSettings = () => push({ name: 'settings' });
   const { data, home, refresh } = session;
   const { planning, homeRecordDates, dashboard, keyState, failedCount, meals, mealCount } = data;
   const { date: homeDate, setCalendar: setHomeCalendar } = home;
   const { refreshAll: refreshRecordsAll, mealChanged: refreshRecordsAfterMealChange } = recordsData;
   const { runQueue, running, lastRun, jsonMode, setJsonMode, timeoutSec, setTimeoutSec, cancelRun } = queue;
-  const { state: { pending, submitting, submitMsg }, actions: { pick, save } } = photo;
+  const { state: { cameraFrom, pending, submitting, submitMsg }, actions: { pick, save } } = photo;
 
   const openMe = (row: MeRow) => {
     if (row === 'internal') { runInternalOnly(isInternalBuild(), () => push({ name: 'internal' }), () => logger.warn('internal.blocked')); return; }
@@ -112,18 +120,18 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
     let screen: ReactNode;
     switch (route.name) {
       case 'welcome':
-        screen = <WelcomeScreen onStart={() => push({ name: 'health', onboarding: true })} />; break;
+        screen = <WelcomeScreen visible={account?.appVisible !== false} onStart={() => push({ name: 'health', onboarding: true })} />; break;
       case 'health':
         screen = <HealthProfileScreen key={`health-${route.onboarding}`} planning={healthPlanning} onboarding={route.onboarding} initialStep={route.step}
           onReturnHome={() => dispatch({ type: 'reset', stack: [{ name: 'home' }] })}
           onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
-      case 'privacy': screen = <PrivacyScreen managed={managed} onBack={pop} />; break;
+      case 'privacy': screen = <PrivacyScreen managed={managed} onBack={pop} sync={deps.sync} online={online} />; break;
       case 'terms': screen = <TermsScreen onBack={pop} />; break;
       case 'permissions': screen = <PermissionsScreen onBack={pop} />; break;
-      case 'about': screen = <AboutScreen onBack={pop} onTerms={() => openMe('terms')} onPrivacy={() => openMe('privacy')} />; break;
+      case 'about': screen = <AboutScreen onBack={pop} onTerms={() => openMe('terms')} onPrivacy={managed ? undefined : () => openMe('privacy')} />; break;
       case 'generalSettings': screen = <GeneralSettingsScreen onBack={pop} onClearCache={() => clearCache(deps)} onCacheSize={measureCache} />; break;
-      case 'syncSettings': screen = <SyncSettingsScreen sync={deps.sync} photoCloud={deps.photoCloud} accountPhase={account?.phase} online={online}
-        onBack={pop} onLogin={account ? () => account.open('login') : undefined} />; break;
+      case 'syncSettings': screen = <SyncSettingsScreen sync={deps.sync} photoCloud={deps.photoCloud} accountPhase={account?.phase}
+        online={online} onBack={pop} />; break;
       case 'settings': screen = <SettingsScreen managed={managed} accountEmail={account?.user?.email} accountPhase={account?.phase} online={online}
         onOpenAccount={account ? () => account.open('account') : undefined} sync={deps.sync}
         onOpenSync={managed ? () => push({ name: 'syncSettings' }) : undefined}
@@ -153,7 +161,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
           : <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
       // 列表和详情是同一个组件：进出详情时列表不卸载，菜品图才能在两者之间飞。
       case 'recipes':
-      case 'recipe': screen = <RecipeStack session={recipes} managed={managed} catalog={deps.recipeCatalog} online={online}
+      case 'recipe': screen = <RecipeStack session={recipes} managed={managed} catalog={deps.recipeCatalog} online={online} showAssistant={showRecipeAssistant && !cameraFrom}
         hasKey={managed ? !!account?.user && account.phase !== 'reauth' : keyState.hasKey !== false} recipeId={route.name === 'recipe' ? route.recipeId : null}
         onOpenRecipe={openRecipe} onBack={pop} onOpenKey={openRecipeAccess} />; break;
       case 'home':

@@ -57,21 +57,20 @@ test('production camera wiring saves locally before explicit consent and removes
   assert.doesNotMatch(read('src/features/dashboard/MoonlightHome.tsx'), /AI 未设置|减少透明效果/);
 });
 
-test('review fallback only saves locally and closes without submitting', () => {
+test('review fallback uses the same save action and closes without submitting', () => {
   const read = (file: string) => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
   const camera = read('src/features/meals/MealCameraScreen.tsx');
   const review = sourceSection(camera, "{stage === 'review'", '<NoKeySheet', 'MealCameraScreen review sheet');
-  assert.match(review, /label=\{appendMode \? '保存照片' : '保存并识别'\} onPress=\{onRecognize\}/);
+  assert.match(review, /label="重试" onPress=\{onRecognize\}/);
   assert.doesNotMatch(camera, /onSaveLocal|只存本机/);
   assert.doesNotMatch(review, /同意并识别/);
   assert.doesNotMatch(camera, /replaceMode|替换候选|新换的这张/);
   assert.match(review, /onClose=\{onCancelReview\}/);
-  assert.doesNotMatch(review, /仅保存到本机/);
-  assert.match(review, /照片会先保存到本机/);
+  assert.doesNotMatch(review, /本机|提交|登录/);
   assert.doesNotMatch(camera, /\bonRetake\b|\bonSave\b/);
   const overlay = read('src/app/overlays/CameraOverlay.tsx');
   const capture = read('src/app/usePhotoCapture.ts');
   assert.match(overlay, /onCancelReview=\{photoActions\.cancelReview\}/);
   assert.match(sourceSection(capture, '  const cancelReview =', '  const openAiKey =', 'capture review cancel'),
-    /setPending\(null\); setCameraPhoto\(null\); setSubmitMsg\(null\); setCameraSource\('camera'\); setCameraStage\('capture'\);/);
+    /setPending\(null\); setCameraPhoto\(null\); setSubmitMsg\(null\); setCameraStage\('capture'\);/);
 });

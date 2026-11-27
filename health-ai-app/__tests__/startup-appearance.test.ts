@@ -10,35 +10,46 @@ const configure = require('../app.config.cjs');
 const { PNG } = require('pngjs');
 const { applyStartupTheme } = require('../plugins/withAndroidStartupTheme.cjs');
 
-test('Android launcher uses the welcome tint while startup retains its cream backdrop', () => {
+test('launcher and splash assets share the mascot, sized for their respective masks', () => {
   const background = PNG.sync.read(readFileSync('assets/brand/background.png'));
-  const icon = PNG.sync.read(readFileSync('assets/brand/icon.png'));
-  const foreground = PNG.sync.read(readFileSync(startup.image));
-  assert.equal(startup.backgroundColor, '#FEF7EE');
-  for (let i = 0; i < background.data.length; i += 4) {
-    assert.deepEqual([...background.data.subarray(i, i + 4)], [221, 238, 255, 255]);
+  const icon = PNG.sync.read(readFileSync(app.icon));
+  const splash = PNG.sync.read(readFileSync(startup.image));
+  assert.equal(startup.backgroundColor, '#EAF3FF');
+  assert.deepEqual([...background.data.subarray(0, 4)], [221, 238, 255, 255]);
+  assert.deepEqual([...icon.data.subarray(0, 4)], [...background.data.subarray(0, 4)]);
+  assert.ok(icon.data.every((value: number, index: number) => index % 4 !== 3 || value === 255));
+  assert.equal(splash.width, 1024);
+  assert.equal(splash.height, 1024);
+  assert.equal(splash.data[3], 0);
+  assert.equal(splash.data[(512 * splash.width + 512) * 4 + 3], 255);
+  assert.ok(startup.imageWidth <= 192);
+
+  for (const path of [app.android.adaptiveIcon.foregroundImage, app.android.adaptiveIcon.monochromeImage]) {
+    const layer = PNG.sync.read(readFileSync(path));
+    assert.equal(layer.width, 1024);
+    assert.equal(layer.height, 1024);
+    const safeRadius = layer.width * 33 / 108;
+    assert.ok(layer.data.every((value: number, index: number) => {
+      if (index % 4 !== 3 || value === 0) return true;
+      const pixel = (index - 3) / 4;
+      const x = pixel % layer.width + 0.5 - layer.width / 2;
+      const y = Math.floor(pixel / layer.width) + 0.5 - layer.height / 2;
+      return Math.hypot(x, y) <= safeRadius;
+    }));
   }
-  assert.deepEqual([...icon.data.subarray(0, 4)], [221, 238, 255, 255]);
-  assert.equal(foreground.width, 1024);
-  assert.equal(foreground.height, 1024);
-  assert.equal(foreground.data[3], 0);
-  assert.ok(foreground.data.some((value: number, index: number) => index % 4 === 3 && value === 255));
 });
 
-test('resolved Android day/night splash matches startup while iOS and launcher icons stay unchanged', () => {
+test('resolved Android day/night splash and iOS launch screen share the in-app artwork', () => {
   const config = configure({ config: structuredClone(app) });
-  const original = app.plugins.find((entry: unknown[]) => entry[0] === 'expo-splash-screen')[1];
-  const splash = config.plugins.find((entry: unknown[]) => entry[0] === 'expo-splash-screen')[1];
-  assert.equal(splash.backgroundColor, original.backgroundColor);
-  assert.equal(splash.image, original.image);
-  assert.equal(splash.android.backgroundColor, startup.backgroundColor);
-  assert.equal(splash.android.dark.backgroundColor, startup.backgroundColor);
-  assert.equal(splash.android.image, startup.image);
-  assert.equal(splash.android.dark.image, startup.image);
-  assert.equal(splash.android.imageWidth, startup.imageWidth);
-  assert.equal(splash.android.resizeMode, 'contain');
+  const splash = config.plugins.find((entry: string | unknown[]) => Array.isArray(entry) && entry[0] === 'expo-splash-screen')[1];
+  assert.deepEqual(splash, {
+    ...startup,
+    resizeMode: 'contain',
+    android: { dark: { backgroundColor: startup.backgroundColor, image: startup.image } },
+  });
   assert.deepEqual(config.android.adaptiveIcon, app.android.adaptiveIcon);
-  assert.equal(config.icon, app.icon);
+  assert.equal(config.icon, './assets/brand/icon-refined.png');
+  assert.equal(config.web.favicon, config.icon);
   assert.equal(config.plugins[0], './plugins/withAndroidStartupTheme.cjs');
 });
 
@@ -67,12 +78,14 @@ test('real Expo splash mod chain preserves the final launch theme overrides', as
   const launch = result.modResults.resources.style.find((style: { $: { name: string } }) => style.$.name === 'Theme.App.SplashScreen');
   const values = Object.fromEntries(launch.item.map((item: { $: { name: string }; _: string }) => [item.$.name, item._]));
   assert.equal(values.windowSplashScreenBackground, '@color/splashscreen_background');
+  assert.equal(launch.$.parent, 'Theme.SplashScreen');
+  assert.equal(values.windowSplashScreenAnimatedIcon, '@drawable/splashscreen_logo');
   assert.equal(values['android:windowBackground'], startup.backgroundColor);
   assert.equal(values['android:windowLightStatusBar'], 'true');
   assert.equal(values.windowSplashScreenIconBackgroundColor, '@android:color/transparent');
 });
 
-test('generated launch theme uses cream, dark system icons and transparent icon backing without changing app bars', () => {
+test('generated launch theme uses the brand backdrop, dark system icons and a transparent icon backing', () => {
   const xml = { resources: { style: [
     { $: { name: 'AppTheme' }, item: [{ $: { name: 'android:statusBarColor' }, _: '@android:color/transparent' }] },
     { $: { name: 'Theme.App.SplashScreen' }, item: [{ $: { name: 'postSplashScreenTheme' }, _: '@style/AppTheme' }] },
