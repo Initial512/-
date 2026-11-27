@@ -289,11 +289,11 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     gateway = Queue(engine, cfg, clock)
     accounts.ai_queue = gateway
     app.state.queue = gateway
-    accounts.install(app)
     app.state.accounts = accounts
     app.state.health_sync = HealthSync(
         engine, cfg, clock, locked_active_user=accounts.locked_active_user
     )
+    accounts.install(app, app.state.health_sync.ensure_account_consent)
     app.state.health_sync.install(app, accounts.principal)
 
     def authenticate(group, credentials):
@@ -369,8 +369,9 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
                     .scalars()
                     .all()
                 )
-                if revisions != ["0016"]:
+                if revisions != ["0017"]:
                     raise Fault(503, "schema_not_ready")
+                conn.execute(text("SELECT photo_receipt FROM health_sync_consents LIMIT 0"))
                 for table in (
                     "auth_sessions",
                     "health_sync_heads",

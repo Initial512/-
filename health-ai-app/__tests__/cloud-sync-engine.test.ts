@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { AccountError, createAccountHttp } from '../src/application/accounts/api.ts';
 import { HEALTH_SYNC_CONSENT_VERSION, CloudSyncController, clearSyncBusinessData, type CloudSyncCleanup } from '../src/application/cloudSync.ts';
-import { getSyncState, initializeSyncState, saveWeightEntry, serializeDirtyOutbox, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
+import { applyRemoteRecord, getSyncState, initializeSyncState, saveWeightEntry, serializeDirtyOutbox, withRemoteApplyGuard, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { cancelMeal, createMealWithPhotoAndJob, setMealType, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeTempDir, openNodeDb, traceSql } from './helpers/nodeAdapters.ts';
 
@@ -24,7 +24,8 @@ function planRecord(id: string, previousPlanId: string | null, version = 1): Syn
 }
 async function fixture(responder: Responder, options: { now?: { value: number }; online?: { value: boolean }; ownerCurrent?: () => boolean; debounceMs?: number; sql?: string[]; deviceId?: string; cleanup?: CloudSyncCleanup; accountScopedConsent?: boolean } = {}) {
   const tmp = makeTempDir('sync-engine-');
-  const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
+  const path = join(tmp.dir, 'data.sqlite');
+  let opened = await openNodeDb(path);
   if (options.sql) opened.db = traceSql(opened.db, options.sql);
   await initializeSyncState(opened.db, { ...identity, deviceId: options.deviceId ?? identity.deviceId }, 1);
   if (!options.accountScopedConsent) {
@@ -32,13 +33,23 @@ async function fixture(responder: Responder, options: { now?: { value: number };
   }
   const calls: Call[] = [];
   let sequence = 0;
-  const controller = new CloudSyncController({ db: opened.db, ownerUserId: identity.ownerUserId, datasetId: identity.datasetId,
+  const createController = () => new CloudSyncController({ db: opened.db, ownerUserId: identity.ownerUserId, datasetId: identity.datasetId,
     ownerCurrent: options.ownerCurrent ?? (() => true), newId: () => `00000000-0000-4000-8000-${(++sequence).toString(16).padStart(12, '0')}`, now: () => options.now?.value ?? 1000,
     online: async () => options.online?.value ?? true, debounceMs: options.debounceMs, cleanup: options.cleanup,
     accountScopedConsent: options.accountScopedConsent, deferAutomaticStart: options.accountScopedConsent,
     authorized: async (path, body, method = 'POST') => { const call = { path, body: body as Record<string, unknown>, method }; calls.push(call); return responder(call); } });
   let closed = false;
-  return { tmp, opened, controller, calls, async close() { if (closed) return; closed = true; await controller.close(); opened.close(); tmp.cleanup(); } };
+  let controller = createController();
+  return {
+    tmp, calls, get opened() { return opened; }, get controller() { return controller; },
+    async restart() {
+      await controller.close(); opened.close();
+      opened = await openNodeDb(path);
+      if (options.sql) opened.db = traceSql(opened.db, options.sql);
+      controller = createController();
+    },
+    async close() { if (closed) return; closed = true; await controller.close(); opened.close(); tmp.cleanup(); },
+  };
 }
 function emptyBootstrap(call: Call, generation = 1) {
   return { snapshot_id: '00000000-0000-4000-8000-000000000001', generation, cursor: 0, records: [], next_offset: null };
@@ -47,17 +58,82 @@ function emptyPull(call: Call, generation = 1) {
   return { generation, changes: [], next_cursor: call.body.cursor, has_more: false };
 }
 
-test('账号授权等待服务端持久化，换机复用回执，撤回及旧服务故障均保留本机记录', async () => {
+test('首次快照保留版本号相同的不同营养计划，同一 ID 的本机变更及餐食删除进入正常推送', async () => {
+  const stored = planRecord('local-plan', null);
+  const competing = planRecord('cloud-plan', null);
+  const cloudAfterimage = { ...stored, revision: 2 };
+  const staleMeal: SyncRecord = { entity_type: 'meal', entity_id: 'deleted-meal', deleted: false, revision: 1, payload: {} };
+  let malformed = true;
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return { enabled: true, photo_receipt: null };
+    if (call.path === '/v1/sync/bootstrap') {
+      return { ...emptyBootstrap(call), cursor: 4, records: [competing, cloudAfterimage, staleMeal,
+        ...(malformed ? [{ ...weightRecord('bad-weight'), payload: {} }] : [])] };
+    }
+    if (call.path === '/v1/sync/push') {
+      const ops = call.body.operations as { operation_id: string; entity_type: string; entity_id: string;
+        base_revision: number; deleted: boolean; payload: { plan?: { kcal_target: number } } }[];
+      assert.equal(ops.length, 2);
+      const plan = ops.find(op => op.entity_type === 'nutrition_plan');
+      assert.deepEqual([plan?.entity_id, plan?.base_revision, plan?.payload.plan?.kcal_target], ['local-plan', 1, 2150]);
+      const meal = ops.find(op => op.entity_type === 'meal');
+      assert.deepEqual([meal?.entity_id, meal?.deleted], ['deleted-meal', true]);
+      return { generation: 1, results: ops.map(op => ({ ...op, status: 'accepted', revision: 3 })) };
+    }
+    assert.equal(call.path, '/v1/sync/pull');
+    return emptyPull(call);
+  }, { accountScopedConsent: true });
+  try {
+    const db = f.opened.db;
+    await db.transaction(tx => withRemoteApplyGuard(tx, async () => { await applyRemoteRecord(tx, stored, 1); }));
+    await db.runAsync('UPDATE nutrition_plans SET kcal_target=2150 WHERE id=?', ['local-plan']);
+    await createMealWithPhotoAndJob(db, { clientOpId: 'deleted-op', mealId: 'deleted-meal', photoId: 'deleted-photo', jobId: 'deleted-job',
+      relativePath: 'photos/deleted.jpg', sha256: 'a'.repeat(64), byteSize: 1, width: 1, height: 1, captureSource: 'camera',
+      capturedAtUtc: 1, tzOffsetMin: 0, statisticsDate: '2026-01-01', promptVersion: 'test', now: 1 });
+    await cancelMeal(db, 'deleted-meal', 2);
+    await f.controller.runNow();
+    assert.equal((await f.controller.getStatus()).phase, 'error');
+    assert.equal((await getSyncState(db))?.cursor, 0);
+    assert.equal(await db.getFirstAsync('SELECT 1 FROM nutrition_plans WHERE id=?', ['cloud-plan']), null);
+    assert.equal((await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM sync_outbox'))?.n, 2);
+    assert.equal(f.calls.filter(call => call.path === '/v1/sync/push').length, 0);
+    malformed = false;
+    await f.controller.runNow();
+    assert.equal((await f.controller.getStatus()).phase, 'idle');
+    assert.equal((await getSyncState(db))?.bootstrap_complete, 1);
+    assert.deepEqual((await db.getAllAsync('SELECT id,version,kcal_target FROM nutrition_plans ORDER BY id')).map(row => ({ ...row as object })), [
+      { id: 'cloud-plan', version: 1, kcal_target: 2000 }, { id: 'local-plan', version: 1, kcal_target: 2150 },
+    ]);
+    assert.equal(await db.getFirstAsync('SELECT 1 FROM meals WHERE deleted_at IS NULL'), null);
+    assert.equal(await db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
+    await f.controller.runNow();
+    assert.equal(f.calls.filter(call => call.path === '/v1/sync/bootstrap').length, 2);
+    assert.equal(f.calls.filter(call => call.path === '/v1/sync/push').length, 1);
+    assert.deepEqual(await db.getAllAsync('PRAGMA foreign_key_check'), []);
+  } finally { await f.close(); }
+});
+
+test('账号授权、撤回及重新授权以服务端回执为准，重启和换机保留原有记录', async () => {
   let enabled = false;
+  const photoReceipt = '00000000-0000-4000-8000-000000000062';
+  const newPhotoReceipt = '00000000-0000-4000-8000-000000000063';
+  let activePhotoReceipt: string | null = null;
   let failure: AccountError | null = null;
   const lostReceipt = new AccountError(0, 'response_lost');
   let loseGrantResponse = true;
+  let rejectRevoke = false;
+  let loseRevokeResponse = false;
+  let grantCount = 0;
   const respond: Responder = call => {
     if (call.path === '/v1/sync/consent') {
       if (failure) throw failure;
-      if (call.method === 'GET') return { enabled, can_revoke: enabled };
+      if (call.method === 'GET') return { enabled, can_revoke: enabled, photo_receipt: activePhotoReceipt };
+      if (call.method === 'DELETE' && rejectRevoke) throw lostReceipt;
       enabled = call.method === 'POST';
+      if (enabled) assert.equal(call.body.privacy_version, 'health-privacy-2026-11-27.2');
+      activePhotoReceipt = enabled ? (++grantCount === 1 ? photoReceipt : newPhotoReceipt) : null;
       if (enabled && loseGrantResponse) { loseGrantResponse = false; throw lostReceipt; }
+      if (!enabled && loseRevokeResponse) throw lostReceipt;
       return enabled ? { status: 'accepted' } : { enabled: false };
     }
     if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
@@ -72,10 +148,23 @@ test('账号授权等待服务端持久化，换机复用回执，撤回及旧�
     await a.controller.runNow();
     assert.equal((await a.controller.getStatus()).consentChecked, false);
     assert.deepEqual(a.calls.map(call => call.method), ['GET']);
+    await assert.rejects(a.controller.shouldOfferConsent(), failure);
     await assert.rejects(a.controller.grantConsent(), failure);
     assert.equal((await getSyncState(a.opened.db))?.privacy_version, null);
 
     failure = null;
+    assert.equal(await a.controller.shouldOfferConsent(), true);
+    await a.controller.dismissConsentPrompt();
+    assert.equal(await a.controller.shouldOfferConsent(), false);
+    assert.ok(a.calls.every(call => call.method === 'GET'));
+    assert.equal((await getSyncState(a.opened.db))?.privacy_version, null);
+
+    enabled = true; // An older health-only receipt remains valid across devices.
+    await b.controller.runNow();
+    assert.equal(await b.controller.shouldOfferConsent(), false);
+    assert.equal((await b.controller.getStatus()).phase, 'idle');
+    assert.equal((await b.controller.getStatus()).photoConsentActive, false);
+    assert.equal(await b.opened.db.getFirstAsync("SELECT 1 FROM app_settings WHERE key='meal_photo_account_consent'"), null);
     await assert.rejects(a.controller.grantConsent(), lostReceipt);
     assert.equal(enabled, true);
     assert.equal((await getSyncState(a.opened.db))?.privacy_version, null);
@@ -84,14 +173,55 @@ test('账号授权等待服务端持久化，换机复用回执，撤回及旧�
     assert.equal((await getSyncState(a.opened.db))?.privacy_version, HEALTH_SYNC_CONSENT_VERSION);
     await b.controller.runNow();
     assert.equal((await b.controller.getStatus()).phase, 'idle');
-    assert.deepEqual(b.calls.filter(call => call.path === '/v1/sync/consent').map(call => call.method), ['GET']);
+    assert.equal((await b.controller.getStatus()).photoConsentActive, true);
+    assert.deepEqual(b.calls.filter(call => call.path === '/v1/sync/consent').map(call => call.method), ['GET', 'GET', 'GET']);
+    const cachedReceipt = await b.opened.db.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key='meal_photo_account_consent'");
+    assert.equal(cachedReceipt?.value, photoReceipt);
 
     await saveWeightEntry(a.opened.db, { id: 'keep-local', measuredAt: 100, weightKg: 68, now: 100 });
+    rejectRevoke = true;
+    await assert.rejects(a.controller.revokeConsent(), lostReceipt);
+    assert.equal((await a.controller.getStatus()).photoConsentActive, true);
+    rejectRevoke = false;
+    loseRevokeResponse = true;
     await a.controller.revokeConsent();
+    assert.equal((await a.controller.getStatus()).consentActive, false);
+    assert.equal((await a.controller.getStatus()).photoConsentActive, false);
+    await a.restart();
+    assert.equal(await a.controller.shouldOfferConsent(), false);
+    const before = a.calls.length;
+    await a.controller.runNow();
+    assert.deepEqual(a.calls.slice(before).map(call => [call.path, call.method]), [['/v1/sync/consent', 'GET']]);
+    assert.equal((await a.controller.getStatus()).phase, 'consent_required');
+    const savedCursor = (await getSyncState(b.opened.db))?.cursor;
+    await b.restart();
     await b.controller.runNow();
     assert.equal((await b.controller.getStatus()).phase, 'consent_required');
+    assert.equal((await b.controller.getStatus()).photoConsentActive, false);
+    assert.equal(await b.opened.db.getFirstAsync("SELECT 1 FROM app_settings WHERE key='meal_photo_account_consent'"), null);
     assert.ok(await a.opened.db.getFirstAsync("SELECT id FROM weight_entries WHERE id='keep-local'"));
     assert.ok(await a.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'));
+    assert.equal((await getSyncState(b.opened.db))?.bootstrap_complete, 1);
+    assert.equal((await getSyncState(b.opened.db))?.cursor, savedCursor);
+
+    await a.controller.grantConsent();
+    assert.equal(activePhotoReceipt, newPhotoReceipt);
+    assert.equal((await a.controller.getStatus()).photoConsentActive, true);
+    await b.restart();
+    const resumedAt = b.calls.length;
+    await b.controller.runNow();
+    assert.equal((await b.controller.getStatus()).photoConsentActive, true);
+    assert.deepEqual(b.calls.slice(resumedAt).map(call => [call.path, call.method]), [
+      ['/v1/sync/consent', 'GET'], ['/v1/sync/pull', 'POST'],
+    ]);
+    const replacement = await fixture(respond, { accountScopedConsent: true, deviceId: 'device-c' });
+    try {
+      assert.equal(await replacement.controller.shouldOfferConsent(), false);
+      await replacement.controller.runNow();
+      assert.equal((await replacement.controller.getStatus()).photoConsentActive, true);
+      assert.equal((await getSyncState(replacement.opened.db))?.bootstrap_complete, 1);
+      assert.ok(replacement.calls.every(call => call.path !== '/v1/sync/consent' || call.method === 'GET'));
+    } finally { await replacement.close(); }
     assert.ok([...a.calls, ...b.calls].every(call => call.path !== '/v1/sync/reset'));
   } finally { await Promise.all([a.close(), b.close()]); }
 });

@@ -85,6 +85,26 @@ test.each(['consent_required', 'idle'] as const)('home opens without a cloud con
   }
 });
 
+test('托管云同步经过通用设置打开，返回时恢复通用设置', async () => {
+  env.deps.recipeCatalog = {} as NonNullable<typeof env.deps.recipeCatalog>;
+  const status: CloudSyncStatus = { phase: 'consent_required', pending: 0, lastError: null, retryAfter: 0, consentChecked: true };
+  env.deps.sync = {
+    getStatus: jest.fn(async () => status), start: jest.fn(), subscribeToRemoteChanges: jest.fn(() => () => {}),
+  } as unknown as CloudSyncController;
+  await render(<App />);
+  await fireEvent.press(await screen.findByRole('button', { name: '我的' }));
+  await waitFor(() => expect(MeScreen).toHaveBeenCalled());
+
+  await act(() => me().onSettings());
+  expect(screen.queryByRole('button', { name: /^云同步/ })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '通用设置' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '云同步，未授权' }));
+  expect(screen.getByRole('header', { name: '云同步' })).toBeTruthy();
+  expect(screen.getByRole('switch', { name: '开启云同步' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '返回通用设置' }));
+  expect(screen.getByRole('header', { name: '通用设置' })).toBeTruthy();
+});
+
 test('AppRouter dispatches records, recipes, health step, and internal fallback routes', async () => {
   await render(<App />);
   await waitFor(() => expect(jest.mocked(MoonlightHome)).toHaveBeenCalled());

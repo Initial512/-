@@ -69,12 +69,79 @@ def fixture_photo(env, data):
     return body, descriptor, payload
 
 
-def upload(env, body, data, offset=0):
+def upload(env, body, data, offset=0, tokens=None):
     return call(
         env,
         "upload",
         {**body, "offset": offset, "data": base64.b64encode(data).decode()},
+        tokens=tokens,
     )
+
+
+def test_account_photo_receipt_scopes_upload_offline_retry_restore_and_deletion(sync):  # noqa: F811
+    data = jpeg(large=True)
+    photo, _, _ = fixture_photo(sync, data)
+    legacy, _, _ = fixture_photo(sync, jpeg())
+    path = "/v1/sync/consent"
+    auth = headers(sync.tokens)
+    grant = {"device_id": "device-a", "privacy_version": "health-privacy-2026-11-27.2"}
+    assert sync.client.post(path, headers=auth, json=grant).status_code == 403
+    authorize(sync, legacy)
+    assert sync.client.get(path, headers=auth).json()["photo_receipt"] is None
+    assert sync.client.post(path, headers=auth, json=grant).status_code == 200
+    receipt = sync.client.get(path, headers=auth).json()["photo_receipt"]
+    assert receipt
+    other = login(sync.auth, sync.email)
+    other_auth = headers(other)
+    assert sync.client.get(path, headers=other_auth).json()["photo_receipt"] == receipt
+    assert sync.client.post(path, headers=other_auth, json={**grant, "device_id": "device-b"}).status_code == 200
+    assert sync.client.get(path, headers=auth).json()["photo_receipt"] == receipt
+    other_photo = {**photo, "device_id": "device-b"}
+    assert upload(sync, other_photo, data[:CHUNK_BYTES], tokens=other).status_code == 403
+    scoped_photo = {**other_photo, "consent_receipt": receipt}
+    assert upload(sync, scoped_photo, data[:CHUNK_BYTES], tokens=other).json()["offset"] == CHUNK_BYTES
+    assert upload(sync, scoped_photo, b"", tokens=other).json()["offset"] == CHUNK_BYTES
+    for offset in range(CHUNK_BYTES, len(data), CHUNK_BYTES):
+        response = upload(sync, scoped_photo, data[offset : offset + CHUNK_BYTES], offset, other)
+        assert response.status_code == 200
+    assert response.json()["complete"]
+    restored = b"".join(
+        base64.b64decode(call(sync, "download", {**photo, "offset": offset}).json()["data"])
+        for offset in range(0, len(data), CHUNK_BYTES)
+    )
+    assert restored == data
+    preserved = counts(sync)
+    assert sync.client.delete(path, headers=other_auth).status_code == 200
+    assert sync.client.get(path, headers=auth).json() == {
+        "enabled": False,
+        "can_revoke": False,
+        "photo_receipt": None,
+    }
+    signed_in_again = login(sync.auth, sync.email)
+    assert sync.client.get(path, headers=headers(signed_in_again)).json()["enabled"] is False
+    assert pull(sync, tokens=signed_in_again, device="device-b").status_code == 403
+    assert call(sync, "download", {**photo, "offset": 0}).status_code == 403
+    assert counts(sync) == preserved
+    assert sync.client.post(path, headers=auth, json=grant).status_code == 200
+    consent_status = sync.client.get(path, headers=headers(signed_in_again)).json()
+    assert consent_status["enabled"] is True
+    assert consent_status["photo_receipt"] and consent_status["photo_receipt"] != receipt
+    changes = pull(sync, tokens=signed_in_again, device="device-b").json()["changes"]
+    assert any(change["entity_id"] == photo["meal_id"] and not change["deleted"] for change in changes)
+    restored_after_regrant = b"".join(
+        base64.b64decode(
+            call(sync, "download", {**other_photo, "offset": offset}, tokens=signed_in_again).json()["data"]
+        )
+        for offset in range(0, len(data), CHUNK_BYTES)
+    )
+    assert restored_after_regrant == data
+    assert counts(sync) == preserved
+    assert upload(sync, scoped_photo, b"", tokens=other).status_code == 403
+    assert upload(sync, legacy, jpeg()).status_code == 403
+    deletion = operation("meal", photo["meal_id"], base=1, deleted=True)
+    assert push(sync, deletion).json()["results"][0]["status"] == "accepted"
+    assert call(sync, "download", {**other_photo, "offset": 0}, tokens=other).status_code == 404
+    assert counts(sync) == (0, 0)
 
 
 def counts(env):

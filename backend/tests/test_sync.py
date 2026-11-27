@@ -21,8 +21,9 @@ from app.db import (
     User,
 )
 from app.health_sync import HEALTH_SYNC_CONSENT_VERSION
-from app.sync_schemas import SyncOperation, SyncPush
-from test_auth import ai, authenv, headers, login, register  # noqa: F401
+from app.auth_schemas import CURRENT_AGREEMENTS
+from app.sync_schemas import HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION, SyncOperation, SyncPush
+from test_auth import PASSWORD, ai, authenv, headers, login, register  # noqa: F401
 
 
 @pytest.fixture
@@ -142,6 +143,7 @@ def test_account_consent_reuses_receipt_across_devices_and_revocation_preserves_
     assert sync.client.get(path, headers=auth_headers).json() == {
         "enabled": False,
         "can_revoke": True,
+        "photo_receipt": None,
     }
 
     grant = dict(legacy, privacy_version=HEALTH_SYNC_CONSENT_VERSION)
@@ -153,12 +155,49 @@ def test_account_consent_reuses_receipt_across_devices_and_revocation_preserves_
     assert sync.client.get(path, headers=auth_headers).json() == {
         "enabled": False,
         "can_revoke": False,
+        "photo_receipt": None,
     }
     assert bootstrap(sync).status_code == 403
     assert bootstrap(sync, device="device-b").status_code == 403
     with Session(sync.engine) as db:
         assert db.scalar(select(func.count()).select_from(HealthRecord)) == 1
         assert db.get(HealthSyncHead, sync.user).generation == 1
+
+
+def test_managed_auth_requires_and_reuses_sync_consent_without_issuing_an_unauthorized_session(sync):
+    path = "/v1/sync/consent"
+    version = HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION
+    credentials = {"email": sync.email, "password": PASSWORD}
+
+    def authenticate(choice, device="device-a"):
+        return sync.client.post(
+            "/v1/auth/login", json={**credentials, "device_id": device, "sync_consent": choice}
+        )
+
+    assert sync.client.post(path, headers=headers(sync.tokens), json={
+        "device_id": "device-a", "privacy_version": HEALTH_SYNC_CONSENT_VERSION,
+    }).status_code == 200
+    denied = authenticate("check")
+    assert denied.status_code == 403
+    assert denied.json()["error"]["code"] == "sync_consent_required"
+    assert "access_token" not in denied.json()
+    granted = authenticate(version)
+    assert granted.status_code == 200
+    accepted = sync.client.get(path, headers=headers(granted.json())).json()
+    assert accepted["enabled"] and accepted["photo_receipt"]
+    replacement = authenticate("check", "device-b")
+    assert replacement.status_code == 200
+    assert sync.client.get(path, headers=headers(replacement.json())).json() == accepted
+    assert sync.client.delete(path, headers=headers(replacement.json())).status_code == 200
+    assert authenticate("check").status_code == 403
+    assert sync.client.get(path, headers=headers(granted.json())).json()["photo_receipt"] is None
+
+    registration = {"email": f"new-{uuid4().hex}@example.com", "password": PASSWORD,
+                    "agreements": CURRENT_AGREEMENTS.model_dump()}
+    assert sync.client.post("/v1/auth/register", json={**registration, "sync_consent": "check"}).status_code == 403
+    registered = sync.client.post("/v1/auth/register", json={**registration, "sync_consent": version})
+    assert registered.status_code == 201
+    assert sync.client.get(path, headers=headers(registered.json())).json()["photo_receipt"]
 
 
 def test_consent_create_encryption_and_no_ai_side_effects(sync, caplog):

@@ -5,6 +5,7 @@ import { formatMealTitle } from '../../utils/foodDisplay.ts';
 import { addDays, formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
 import type { PlanningState } from '../../application/healthPlanning.ts';
 import { Card, FadeIn, SectionHeader, colors, mistBlueTheme, quietCardShadow, radius, tabBarHeight, rootTitleStyle } from '../../ui/qingshi/index.tsx';
+import { SectionActionPill } from '../../ui/qingshi/SectionActionPill.tsx';
 import { MealBar, NumberText } from '../../ui/qingshi/Texture.tsx';
 import { MoonlightScene } from '../../ui/moonlight/Surface.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
@@ -128,10 +129,8 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
         <FadeIn delay={180} style={s.listSection}>
           <View style={s.listHeader}>
             <View style={s.flex}><SectionHeader title={`饮食记录${data ? data.meals.length > 4 ? ' · 最近 4 条' : ` · ${data.meals.length} 条` : ''}`} /></View>
-            <Pressable accessibilityRole="button" accessibilityLabel={`全部记录${data ? `，${homeDate === today ? '今日' : '当日'}共 ${data.meals.length} 条` : ''}`} onPress={onRecords} hitSlop={8}
-              style={({ pressed }) => [s.listAction, pressed && { opacity: 0.55 }]}>
-              <Text style={s.listActionText}>全部记录</Text><Icon name="chevron" color={colors.action} size={16} />
-            </Pressable>
+            <SectionActionPill label="全部记录" accessibilityLabel={`全部记录${data ? `，${homeDate === today ? '今日' : '当日'}共 ${data.meals.length} 条` : ''}`}
+              onPress={onRecords} hitSlop={8} />
           </View>
           {data?.meals.length ? <ContentFade><Card style={s.list}>{data.meals.slice(0, 4).map((meal, index, shown) => {
             const status = describeMealStatus({ status: meal.status, recognition: meal.recognition ?? NO_RECOGNITION, hasNutrition: !!meal.nutrition, manualNutrition: meal.manualNutrition, photoAvailable: meal.photoAvailable ?? !!meal.photoPath, hasKey, managed, keyPaused: !!pauseReason, jobState: meal.jobState });
@@ -320,7 +319,7 @@ const s = StyleSheet.create({
   barValue: { color: ink, fontSize: 11, lineHeight: 14, fontWeight: '600', marginBottom: 2, fontVariant: ['tabular-nums'] }, barLabel: { color: muted, fontSize: 11, lineHeight: 14, marginTop: 4 },
   // 饮食记录：一张卡里分行，不再一餐一张卡；「全部记录」收到标题右侧。
   listSection: { marginTop: 28 }, listHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
-  listAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 2 }, listActionText: { color: colors.action, fontSize: 14, lineHeight: 20, fontWeight: '500' },
+  listActionText: { color: colors.action, fontSize: 14, lineHeight: 20, fontWeight: '500' },
   list: { paddingVertical: 4, paddingHorizontal: 16, boxShadow: quietCardShadow },
   recent: { minHeight: 76, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 }, recentDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   thumb: { width: 52, height: 52, borderRadius: 12 },

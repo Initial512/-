@@ -121,6 +121,7 @@ export function MealCameraScreen({ uri, stage, message, cameraPhotos, onCapture,
       camera={!uri && !unavailable && foreground ? <CameraView key={cameraAttempt} ref={camera} style={StyleSheet.absoluteFill} facing="back" mode="picture" enableTorch={torch} onCameraReady={() => setCameraReady(true)} onMountError={() => setCameraError(true)} /> : null}
     />
     {stage === 'review' ? <Sheet visible title="照片保存失败" onClose={onCancelReview}>
+      {message ? <Text accessibilityRole="alert" style={s.note}>{message}</Text> : null}
       <PillButton variant="primary" label="重试" onPress={onRecognize} />
     </Sheet> : null}
     <NoKeySheet visible={stage === 'saved_no_key'} onAiKey={onAiKey} onKeep={onClose} />

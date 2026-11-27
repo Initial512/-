@@ -125,16 +125,16 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         screen = <HealthProfileScreen key={`health-${route.onboarding}`} planning={healthPlanning} onboarding={route.onboarding} initialStep={route.step}
           onReturnHome={() => dispatch({ type: 'reset', stack: [{ name: 'home' }] })}
           onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
-      case 'privacy': screen = <PrivacyScreen managed={managed} onBack={pop} sync={deps.sync} online={online} />; break;
+      case 'privacy': screen = <PrivacyScreen managed={managed} onBack={pop} />; break;
       case 'terms': screen = <TermsScreen onBack={pop} />; break;
       case 'permissions': screen = <PermissionsScreen onBack={pop} />; break;
       case 'about': screen = <AboutScreen onBack={pop} onTerms={() => openMe('terms')} onPrivacy={managed ? undefined : () => openMe('privacy')} />; break;
-      case 'generalSettings': screen = <GeneralSettingsScreen onBack={pop} onClearCache={() => clearCache(deps)} onCacheSize={measureCache} />; break;
-      case 'syncSettings': screen = <SyncSettingsScreen sync={deps.sync} photoCloud={deps.photoCloud} accountPhase={account?.phase}
+      case 'generalSettings': screen = <GeneralSettingsScreen onBack={pop} onClearCache={() => clearCache(deps)} onCacheSize={measureCache}
+        onOpenSync={managed ? () => push({ name: 'syncSettings' }) : undefined} sync={deps.sync} accountPhase={account?.phase} online={online} />; break;
+      case 'syncSettings': screen = <SyncSettingsScreen sync={deps.sync} accountPhase={account?.phase}
         online={online} onBack={pop} />; break;
-      case 'settings': screen = <SettingsScreen managed={managed} accountEmail={account?.user?.email} accountPhase={account?.phase} online={online}
-        onOpenAccount={account ? () => account.open('account') : undefined} sync={deps.sync}
-        onOpenSync={managed ? () => push({ name: 'syncSettings' }) : undefined}
+      case 'settings': screen = <SettingsScreen managed={managed} accountEmail={account?.user?.email}
+        onOpenAccount={account ? () => account.open('account') : undefined}
         rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe}
         onOpenGeneral={() => push({ name: 'generalSettings' })} onSignOut={account?.user ? account.signOut : undefined} />; break;
       case 'me': screen = <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;

@@ -1,9 +1,7 @@
 import { useAccountEntry } from '../../application/accounts/context.tsx';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { AgreementCheckbox } from '../../ui/qingshi/AgreementCheckbox.tsx';
-import { CURRENT_AGREEMENTS } from '../../application/accounts/agreements.ts';
-import { HEALTH_SYNC_CONSENT_VERSION, type CloudSyncController } from '../../application/cloudSync.ts';
+import { CURRENT_AGREEMENTS, HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION } from '../../application/accounts/agreements.ts';
 import { AuthSwitchLink } from '../accounts/AuthSwitchLink.tsx';
 import { ProfileSummary } from '../health/ProfileSummary.tsx';
 import type { PlanningState } from '../../application/healthPlanning.ts';
@@ -15,9 +13,8 @@ import { BrandHalo } from '../accounts/BrandHalo.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import type { MeRow } from '../../config/featureFlags.ts';
 import { privacySendLine } from '../meals/consentCopy.ts';
-import { ConfirmDialog, PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
+import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { SettingsGroup, SettingsItem } from './SettingsList.tsx';
-import { useSyncStatus } from './SyncSettingsScreen.tsx';
 
 type WelcomeProps =
   | { onStart: () => void; auth?: never }
@@ -71,7 +68,7 @@ const welcome = StyleSheet.create({
   actions: { gap: 6 },
 });
 
-type InfoSection = { title: string; lines: readonly string[]; action?: ReactNode };
+type InfoSection = { title: string; lines: readonly string[] };
 function InformationScreen({ title, onBack, sections, footer, providerPolicy = false }: {
   title: string; onBack?: () => void; sections: readonly InfoSection[]; footer?: string; providerPolicy?: boolean;
 }) {
@@ -81,7 +78,6 @@ function InformationScreen({ title, onBack, sections, footer, providerPolicy = f
     {sections.map(section => <View key={section.title} style={info.section}>
       <Text accessibilityRole="header" style={[t.body, info.heading]}>{section.title}</Text>
       {section.lines.map(line => <Text key={line} style={t.body}>{line}</Text>)}
-      {section.action}
     </View>)}
     {providerPolicy ? <Text accessibilityRole="link" style={[t.body, { color: colors.action }]}
       onPress={() => { void Linking.openURL('https://cdn.deepseek.com/policies/zh-CN/deepseek-privacy-policy.html').catch(() => setLinkFailed(true)); }}>查看 DeepSeek 官方隐私政策</Text> : null}
@@ -105,83 +101,20 @@ export function PermissionsScreen({ onBack }: { onBack: () => void }) {
     { title: '相机', lines: ['打开餐食拍摄页时，应用会请求相机权限，用于预览和拍照。拒绝后仍可从系统照片选择器选图，或手动记录。'] },
     { title: '照片与媒体', lines: ['系统照片选择器只向应用提供你选中的图片。若已授予照片访问权限，拍摄页会读取权限范围内最近的一张图片，用于相册入口缩略图。'] },
     { title: '不请求的权限', lines: ['轻食记不请求麦克风、后台定位和通讯录权限，也不会在后台持续读取相册。'] },
-    { title: '如何更改', lines: ['可在系统设置更改授权。打开相机或选图时只读取本机内容。开启照片云备份后，新保存的餐食照片会自动备份。主动启动识别时才会将照片和说明提交用于 AI 识别。'] },
+    { title: '如何更改', lines: ['可在系统设置更改相机和照片权限。主动启动识别时才会将照片和说明提交用于 AI 识别。'] },
   ]} />;
 }
 
-export function PrivacyScreen({ onBack, managed = false, sync, online }: {
-  onBack?: () => void; managed?: boolean; sync?: CloudSyncController; online?: boolean | null;
-}) {
+export function PrivacyScreen({ onBack, managed = false }: { onBack?: () => void; managed?: boolean }) {
   const account = useAccountEntry();
-  const t = useTextStyles();
-  const { status, needsLogin, unavailable, isOffline, consentUnchecked, update } = useSyncStatus(managed ? sync : undefined, account?.phase, online);
-  const [healthAgreed, setHealthAgreed] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [revokeConfirm, setRevokeConfirm] = useState(false);
-  const [revokeError, setRevokeError] = useState<string | null>(null);
-  const savingLock = useRef(false);
-  const canManage = !!sync && status?.consentChecked === true && !unavailable && !needsLogin && !isOffline;
-  const canGrant = canManage && !status.consentActive && (status.phase === 'consent_required' || status.phase === 'disabled');
-  const canRevoke = canManage && !!status.canRevokeConsent && status.phase !== 'reset_pending';
-  const consentNote = !sync ? null : needsLogin ? '请在「账号与安全」重新登录。'
-    : isOffline ? '联网后可管理云同步授权。'
-    : unavailable || (consentUnchecked && status?.lastError) ? '暂时无法读取云同步授权。'
-    : !status || consentUnchecked ? '正在检查云同步授权。'
-    : status.consentActive ? '已授权健康记录云同步。' : null;
-  const acceptHealthPrivacy = async () => {
-    if (!sync || !canGrant || !healthAgreed || savingLock.current) return;
-    savingLock.current = true;
-    setSaving(true);
-    setFailed(false);
-    try {
-      await sync.grantConsent();
-      update(await sync.getStatus());
-      setHealthAgreed(false);
-    }
-    catch { setFailed(true); }
-    finally { savingLock.current = false; setSaving(false); }
-  };
-  const revokeHealthPrivacy = async () => {
-    if (!sync || savingLock.current) return;
-    if (!canRevoke) {
-      setRevokeError(isOffline ? '请联网后再撤回授权。' : '暂时无法撤回，请稍后重试。');
-      return;
-    }
-    savingLock.current = true;
-    setSaving(true);
-    setRevokeError(null);
-    try {
-      await sync.revokeConsent();
-      update(await sync.getStatus());
-      setRevokeConfirm(false);
-    } catch { setRevokeError('暂时无法撤回，请联网后重试。'); }
-    finally { savingLock.current = false; setSaving(false); }
-  };
-  return <><InformationScreen title="隐私政策" onBack={onBack} footer={`通用隐私条款 ${CURRENT_AGREEMENTS.privacy_version}${managed ? ` · 健康记录单独授权 ${HEALTH_SYNC_CONSENT_VERSION}` : ''}`} providerPolicy sections={[
+  return <InformationScreen title="隐私政策" onBack={onBack} footer={`通用隐私条款 ${CURRENT_AGREEMENTS.privacy_version}${managed ? ` · 云同步授权 ${HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION}` : ''}`} providerPolicy sections={[
     { title: '本机数据', lines: ['健康档案、目标、餐食记录和照片保存在设备本地，有账号时按账号隔离。卸载或清除应用数据会丢失未同步记录。此前确认过身份的账号在网络或账号服务暂时不可用时可以查看该账号的本机记录。', account ? '账号登录使用邮箱和密码。服务端保存密码哈希，以及账号同意的协议版本和时间。本机通过系统安全存储保存账号会话信息。' : '独立模式无需轻食记账号。'] },
     { title: '清除缓存', lines: ['「设置 → 通用设置 → 清除缓存」会移除可重新下载的食谱资源、已失效的临时文件，以及已验证可从云端恢复的本机照片副本。餐食记录、识别结果、健康档案、营养目标、体重历史、登录状态、待同步操作及未备份照片都会保留。'] },
-    ...(managed ? [{ title: '健康记录云同步与单独授权', lines: [
-      '云同步是轻食记账号的基础服务。完成单独授权后，登录并联网即可自动同步。同一账号换机登录时，会从云端恢复已同步的记录。你也可以先使用本机功能，再到「设置 → 隐私政策」授权。',
-      '同步范围包括健康档案、餐食记录与营养历史、人工纠正、营养目标和计划、体重历史，以及照片标识、尺寸和摘要等元数据。旧共享库、游客和恢复数据不会自动上传。照片原图备份需要另外授权。',
-      '为保存记录、在同一账号设备间同步和换机恢复，轻食记通过 HTTPS 将上述信息传输至中国香港的轻食记服务，并在当地加密存储。来自中国内地的传输涉及个人信息出境。云同步本身不会把健康记录发给 AI 服务。',
-      '删除已同步的餐食后，删除会在联网时同步到云端及同账号设备。注销账号会清除云端健康记录和餐食照片，并清理当前设备上的账号数据。已删除的云端数据会随受限备份到期移除。',
-      '你可以在「设置 → 隐私政策」撤回授权。撤回后，同账号设备停止健康记录同步及照片云备份，已有本机和云端记录保留。撤回前的处理不受影响。',
-    ], action: consentNote || canGrant || canRevoke ? <View style={info.section}>
-      {consentNote ? <Text accessibilityLiveRegion="polite" style={t.note}>{consentNote}</Text> : null}
-      {canGrant ? <>
-        <AgreementCheckbox checked={healthAgreed} onChange={setHealthAgreed} disabled={saving} label="我单独同意轻食记为云同步和换机恢复处理上述敏感健康信息" />
-        <PillButton variant="primary" label="单独同意传输至中国香港并开启同步" disabled={!healthAgreed} busy={saving} onPress={() => { void acceptHealthPrivacy(); }} />
-      </> : null}
-      {failed ? <Text accessibilityRole="alert" style={t.note}>暂时无法确认授权，请联网后重试。</Text> : null}
-      {canRevoke ? <PillButton label="撤回云同步授权" variant="secondary" disabled={saving}
-        onPress={() => { setRevokeError(null); setRevokeConfirm(true); }} /> : null}
-    </View> : undefined }] : []),
-    ...(managed ? [{ title: '餐食照片云备份', lines: [
-      '在「设置 → 云同步」单独授权后，本设备此后新保存的餐食照片通过 HTTPS 上传到位于香港的轻食记私有存储，服务端加密保存并校验照片大小和摘要。授权前保存在本机的照片继续保存在原设备。',
-      '同一账号登录的设备可下载已备份照片。打开历史餐食时，应用会恢复缺失的本机副本。备份、下载和校验只由轻食记处理，不会向 DeepSeek 发送照片或产生识别费用。',
-      '关闭「餐食照片云备份」会暂停本设备上传，保留已备份照片。重新开启后会继续处理原有待备份的照片，关闭期间保存的照片不会自动加入备份。',
-      '删除餐食或单张照片后，联网时会同步删除服务器上的照片和同账号设备上的对应副本。注销账号时会清除云端健康记录和照片，并清理当前设备上的账号数据。已删除的云端数据会随受限备份到期移除。',
+    ...(managed ? [{ title: '账号云同步', lines: [
+      '你可在登录后单独同意，或从「设置 → 通用设置 → 云同步」开启。授权后，联网会自动同步健康档案、餐食及营养记录、目标、计划、体重历史和新保存的餐食照片原图。换机登录同一账号可恢复已同步的记录，打开餐食时会下载缺失的照片。此前未授权上传的照片留在原设备，已有的本机暂停设置继续生效。',
+      '为跨设备同步和换机恢复，信息及照片通过 HTTPS 传输至中国香港的轻食记服务并加密存储。从中国内地传输涉及个人信息出境。云同步不会向 AI 服务发送这些内容。',
+      '删除已同步的餐食或单张照片后，联网时会同步删除云端和同账号设备上的副本。注销会清除云端健康记录和照片并清理本机账号数据，已删除的数据会随受限备份到期移除。',
+      '关闭云同步即撤回授权。同账号设备随后停止同步健康记录和餐食照片，已有的本机和云端数据保留。',
     ] }] : []),
     { title: '香港服务与第三方 AI', lines: managed
       ? ['登录信息和协议确认提交至香港轻食记服务。主动启动识别时，香港服务将本次压缩餐食照片、你填写的说明和识别提示发送给 DeepSeek，用于生成餐食识别结果。',
@@ -196,12 +129,7 @@ export function PrivacyScreen({ onBack, managed = false, sync, online }: {
       '蛋白质、脂肪和碳水化合物目标分别按目标热量的 20%、30% 和 50% 换算。这些营养目标是算法估算，照片记录中的食物热量与营养摄入也可能存在识别或估算误差。',
       '结果仅供日常饮食记录和生活方式参考，不构成医学诊断、医疗处方或专业营养治疗建议。App 不提供特殊人群专属营养管理。',
     ] },
-  ]} />
-    {sync ? <ConfirmDialog visible={revokeConfirm} title="撤回云同步授权？" busy={saving} error={revokeError}
-      paragraphs={['此账号的所有设备将停止健康记录同步和照片云备份。本机记录和已保存的云端数据会保留。']}
-      cancelLabel="取消" confirmLabel="撤回授权" onCancel={() => { setRevokeConfirm(false); setRevokeError(null); }}
-      onConfirm={() => { void revokeHealthPrivacy(); }} /> : null}
-  </>;
+  ]} />;
 }
 
 export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettings, managed = false }: { planning?: PlanningState | null; now: number; onEditProfile?: (step: number) => void; onOpen: (row: MeRow) => void; onSettings: () => void; managed?: boolean }) {

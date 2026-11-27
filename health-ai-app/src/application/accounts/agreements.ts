@@ -2,6 +2,7 @@ export const CURRENT_AGREEMENTS = {
   terms_version: '2026-11-26.1',
   privacy_version: '2026-11-26.1',
 } as const;
+export const HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION = 'health-privacy-2026-11-27.2';
 
 export interface AgreementReceipt {
   terms_version: string;

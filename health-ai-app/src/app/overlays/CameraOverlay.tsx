@@ -9,11 +9,11 @@ const cameraPhotos: CameraPhotoPort = {
     if (!isActive()) return;
     const capturedAtUtc = Date.now();
     if (!native) {
-      const asset = await view.takePictureAsync({quality: 1, exif: false});
+      const asset = await view.takePictureAsync({quality: 1, exif: false, shutterSound: false});
       return asset ? { ...asset, capturedAtUtc } : undefined;
     }
 
-    const ref = await view.takePictureAsync({pictureRef: true, quality: 1, exif: false});
+    const ref = await view.takePictureAsync({pictureRef: true, quality: 1, exif: false, shutterSound: false});
     if (!ref) return;
     try {
       if (isActive()) {

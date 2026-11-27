@@ -66,6 +66,43 @@ async function migrateAgain(db: Parameters<typeof serializeDirtyOutbox>[0]) {
   return migrate(db);
 }
 
+test('v17 升级保留已确认计划、现有游标和待推送快照，之后可纳入同版本号的另一计划', async () => {
+  const tmp = makeTempDir('sync-plan-v18-');
+  const path = join(tmp.dir, 'legacy.sqlite');
+  try {
+    const raw = new DatabaseSync(path);
+    raw.exec('PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at INTEGER NOT NULL)');
+    for (const migration of MIGRATIONS.filter(item => item.version <= 17)) {
+      raw.exec('BEGIN IMMEDIATE'); raw.exec(migration.sql);
+      raw.prepare('INSERT INTO schema_migrations VALUES(?,?)').run(migration.version, 1); raw.exec('COMMIT');
+    }
+    raw.prepare('INSERT INTO sync_state(id,owner_user_id,dataset_id,device_id,cursor,updated_at) VALUES(1,?,?,?,?,1)')
+      .run(identity.ownerUserId, identity.datasetId, identity.deviceId, 42);
+    raw.exec(`INSERT INTO nutrition_plans(id,effective_at,confirmed_at,kcal_target,protein_g,fat_g,carbs_g,method_version,version)
+      VALUES('local-plan',1,1,2000,120,60,240,'test',1)`);
+    raw.prepare('UPDATE sync_outbox SET payload_json=?').run(JSON.stringify(planRecord('local-plan', null).payload));
+    const local = raw.prepare('SELECT * FROM nutrition_plans').all();
+    const outbox = raw.prepare('SELECT * FROM sync_outbox').all();
+    const state = raw.prepare('SELECT * FROM sync_state').all();
+    raw.close();
+    const opened = await openNodeDb(path);
+    try {
+      assert.deepEqual(await opened.db.getAllAsync('SELECT * FROM nutrition_plans'), local);
+      assert.deepEqual(await opened.db.getAllAsync('SELECT * FROM sync_outbox'), outbox);
+      assert.deepEqual(await opened.db.getAllAsync('SELECT * FROM sync_state'), state);
+      const cloud = planRecord('cloud-plan', 'local-plan');
+      await opened.db.transaction(tx => withRemoteApplyGuard(tx, async () => {
+        await applyRemoteRecords(tx, [cloud, cloud], 3);
+      }));
+      assert.equal((await opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM nutrition_plans WHERE version=1'))?.n, 2);
+      assert.deepEqual(await opened.db.getAllAsync('SELECT * FROM sync_outbox'), outbox);
+      assert.deepEqual(await opened.db.getAllAsync('SELECT * FROM sync_state'), state);
+      assert.deepEqual(await opened.db.getAllAsync('PRAGMA foreign_key_check'), []);
+      assert.equal(await migrateAgain(opened.db), 18);
+    } finally { opened.close(); }
+  } finally { tmp.cleanup(); }
+});
+
 test('v13 档案只迁移一条 legacy 体重快照，重复迁移不复制', async () => {
   const tmp = makeTempDir('sync-legacy-weight-');
   try {

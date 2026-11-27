@@ -139,6 +139,7 @@ class PhotoTransfer(PhotoRef):
 
 class PhotoUpload(PhotoTransfer):
     data: str = Field(max_length=CHUNK_BYTES * 4 // 3, repr=False)
+    consent_receipt: UUID | None = None
 
 
 def chunk_query(key):
@@ -355,12 +356,13 @@ def install_photo_routes(router, sync, principal):
             if db.bind.dialect.name == "sqlite":
                 db.execute(text("BEGIN IMMEDIATE"))
             authorize(db, who, body)
-            if (
-                db.get(
+            if body.consent_receipt is None:
+                photo_authorized = db.get(
                     HealthSyncConsent, (user_id, body.device_id, PHOTO_CONSENT_VERSION)
-                )
-                is None
-            ):
+                ) is not None
+            else:
+                photo_authorized = sync.account_photo_receipt(db, user_id) == str(body.consent_receipt)
+            if not photo_authorized:
                 raise Fault(403, "photo_consent_required")
             key, row = find(db, user_id, body)
             if row is None and not body.data:

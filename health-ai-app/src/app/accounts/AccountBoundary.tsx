@@ -4,10 +4,12 @@ import * as Network from 'expo-network';
 import { AccountContext, type AccountEntryMode } from '../../application/accounts/context.tsx';
 import type { Dataset } from '../../application/accounts/datasets.ts';
 import type { AccountState } from '../../application/accounts/session.ts';
-import { accountSession as auth, initializeAccountRegistry, closeAccountDataset, activateAccountDataset, purgeDeletedAccountDatasets, withMaintenance } from '../../application/accounts/runtime.ts';
+import type { CloudSyncController } from '../../application/cloudSync.ts';
+import { accountSession as auth, initializeAccountRegistry, closeAccountDataset, activateAccountDataset, currentAccountDatasetDeps, purgeDeletedAccountDatasets, withMaintenance } from '../../application/accounts/runtime.ts';
 import { abortAllJobs } from '../../application/jobRunner.ts';
 import { accountApiUrl } from '../../config/accountFlags.ts';
 import { AccountScreen, type AccountActions } from '../../features/accounts/AccountScreen.tsx';
+import { CloudSyncConsentDialog } from '../../features/accounts/CloudSyncConsentDialog.tsx';
 import { WelcomeScreen } from '../../features/me/StaticScreens.tsx';
 import { StartupFallback } from '../StartupFallback.tsx';
 import { colors } from '../../ui/qingshi/index.tsx';
@@ -21,6 +23,21 @@ function MountedApp({ children, mount, unmount }: { children: ReactNode; mount: 
   useEffect(() => { mount(); return unmount; }, [mount, unmount]);
   return children;
 }
+
+function FirstSyncConsent({ sync, onDecision }: { sync: CloudSyncController; onDecision: (continueProfileSetup: boolean) => void }) {
+  const [offer, setOffer] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void sync.shouldOfferConsent().then(needed => {
+      if (!active) return;
+      if (needed) setOffer(true);
+      else onDecision(true);
+    }).catch(() => { if (active) onDecision(true); });
+    return () => { active = false; };
+  }, [onDecision, sync]);
+  return offer ? <CloudSyncConsentDialog sync={sync} onDecision={onDecision} rememberDecline /> : null;
+}
+
 export function AccountBoundary({ children, managed, registerBack }: {
   children: ReactNode; managed: boolean; registerBack?: (handler: (() => boolean) | null) => void;
 }) {
@@ -30,6 +47,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
   const [screen, setScreen] = useState<'app' | 'auth' | 'account'>('app');
   const [accountEntry, setAccountEntry] = useState<{ mode: AccountEntryMode; slide: boolean }>({ mode: 'login', slide: false });
   const [profileSetupRequired, setProfileSetupRequired] = useState(false);
+  const [syncEntry, setSyncEntry] = useState<{ ownerId: string; sync: CloudSyncController; profileSetup: boolean } | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -105,7 +123,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
   }, [busy, dataset, datasetOwnerCurrent]);
   const transition = async (work: () => Promise<unknown>, verifyBeforeClosing = false, finish?: () => Promise<void>) => {
     if (serial.current) throw new Error('账号操作正在进行，请稍后再试');
-    serial.current = true; setError('');
+    serial.current = true; setError(''); setSyncEntry(null);
     let workCompleted = false;
     try {
       if (verifyBeforeClosing) {
@@ -142,14 +160,27 @@ export function AccountBoundary({ children, managed, registerBack }: {
       throw e;
     } finally { setState({ ...auth.state }); setBusy(false); serial.current = false; }
   };
+  const afterSignIn = (profileSetup: boolean) => {
+    const { user, phase } = auth.state;
+    const sync = user && phase === 'ready' && managed && accountApiUrl() ? currentAccountDatasetDeps().sync : undefined;
+    if (user && sync) setSyncEntry({ ownerId: user.id, sync, profileSetup });
+    else setProfileSetupRequired(profileSetup);
+  };
+  const finishSyncEntry = useCallback((continueProfileSetup: boolean) => {
+    if (!syncEntry || auth.state.user?.id !== syncEntry.ownerId) return;
+    setSyncEntry(null);
+    setProfileSetupRequired(continueProfileSetup && syncEntry.profileSetup);
+  }, [syncEntry]);
   const actions: AccountActions = {
     login: async (email, password, agreed) => {
       setProfileSetupRequired(false);
       await transition(() => auth.login(email, password, agreed), true);
+      afterSignIn(false);
     },
-    register: async (email, password) => {
-      await transition(() => auth.register(email, password));
-      setProfileSetupRequired(true);
+    register: async (email, password, agreed) => {
+      setProfileSetupRequired(false);
+      await transition(() => auth.register(email, password, agreed));
+      afterSignIn(true);
     },
     agree: async () => { await auth.acceptAgreements(); setState({ ...auth.state }); },
     change: async (current, password) => {
@@ -215,5 +246,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
     {screen === 'account' && !showAccountSlide ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.background }}>{accountScreen(accountEntry.mode, closeAccount)}</View> : null}
     {!busy && !dataset && screen === 'app' ? <PageScaffold title="本机数据" hideBack><Text>{error}</Text><PillButton label="重试读取" onPress={() => { setBusy(true); setAttempt(v => v + 1); }} /></PageScaffold> : null}
     {!busy && error && dataset && screen === 'app' ? <Text accessibilityRole="alert" style={{ color: colors.text, padding: 16 }}>{error}</Text> : null}
+    {!busy && screen === 'app' && datasetOwnerCurrent && syncEntry && syncEntry.ownerId === dataset?.owner_user_id
+      ? <FirstSyncConsent sync={syncEntry.sync} onDecision={finishSyncEntry} /> : null}
   </View></AccountContext.Provider>;
 }

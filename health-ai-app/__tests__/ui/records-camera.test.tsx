@@ -244,12 +244,12 @@ describe('Album backfill date and meal slot sheet', () => {
   });
 });
 
-test('a failed save keeps the retry action available without an inline message', async () => {
+test('a failed append explains when the user can retry saving', async () => {
   const onSave = jest.fn();
   await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic/append.jpg" stage="review"
     message="这一餐正在识别，完成后再添加照片或修改说明" onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()}
     onCancelReview={jest.fn()} onRecognize={onSave} onAiKey={jest.fn()} /></Providers>);
-  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('alert')).toHaveTextContent('这一餐正在识别，完成后再添加照片或修改说明');
   await fireEvent.press(screen.getByRole('button', { name: '重试' }));
   expect(onSave).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('button', { name: '同意并识别' })).toBeNull();

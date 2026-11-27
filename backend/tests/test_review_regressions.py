@@ -254,7 +254,7 @@ def test_production_readiness_requires_current_schema_and_health_key(authenv):  
         db.execute(text("INSERT INTO alembic_version VALUES ('0015')"))
     assert client.get("/health/ready").json()["error"]["code"] == "schema_not_ready"
     with app.state.engine.begin() as db:
-        db.execute(text("UPDATE alembic_version SET version_num='0016'"))
+        db.execute(text("UPDATE alembic_version SET version_num='0017'"))
     assert client.get("/health/ready").status_code == 200
 
 

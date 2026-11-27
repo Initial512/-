@@ -7,6 +7,7 @@ from app.schemas import Strict
 ENTITY_TYPES = Literal["profile", "nutrition_plan", "meal", "weight_entry"]
 ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
 MAX_PAYLOAD_BYTES = 64 * 1024
+HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION = "health-privacy-2026-11-27.2"
 
 
 def validate_payload(value):
@@ -67,6 +68,16 @@ def validate_payload(value):
 class SyncConsent(Strict):
     device_id: str = Field(min_length=1, max_length=100, pattern=ID_PATTERN)
     privacy_version: str = Field(min_length=1, max_length=40, pattern=r"^[^\x00]+$")
+
+
+class SyncConsentStatus(Strict):
+    enabled: bool
+    can_revoke: bool
+    photo_receipt: UUID | None
+
+
+class SyncConsentRevoked(Strict):
+    enabled: Literal[False]
 
 
 class SyncBootstrap(Strict):

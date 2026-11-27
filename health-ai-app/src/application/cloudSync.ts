@@ -1,5 +1,8 @@
 import { withLocalActivity } from '../infrastructure/maintenanceLock.ts';
 import { AccountError } from './accounts/api.ts';
+import { CloudSyncDiagnostic, type SyncDiagnosticSink, type SyncStage } from './cloudSyncDiagnostics.ts';
+import { HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION } from './accounts/agreements.ts';
+import { PHOTO_ACCOUNT_CONSENT_SETTING } from './mealPhotoCloud.ts';
 import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 import { deleteBusinessData, GENERATION_CLEANUP_PENDING } from '../infrastructure/persistence/businessDataCleanup.ts';
 import {
@@ -11,10 +14,10 @@ import {
 export type CloudSyncPhase = 'consent_required' | 'disabled' | 'syncing' | 'idle' | 'offline' | 'backoff' | 'reset_pending' | 'error';
 export type CloudSyncStatus = {
   phase: CloudSyncPhase; pending: number; lastError: string | null; retryAfter: number;
-  consentChecked?: boolean; consentActive?: boolean; canRevokeConsent?: boolean; bootstrapComplete?: boolean;
+  consentChecked?: boolean; consentActive?: boolean; photoConsentActive?: boolean; canRevokeConsent?: boolean; bootstrapComplete?: boolean;
 };
 export type CloudSyncCleanup = (mode: 'cloud_reset' | 'generation_changed', operationId: string | null) => Promise<void>;
-type Authorized = (path: string, body?: unknown, method?: string) => Promise<unknown>;
+type Authorized = (path: string, body?: unknown, method?: string, observeHttp?: (status: number) => void) => Promise<unknown>;
 type PushOperation = {
   operation_id: string; entity_type: SyncEntityType; entity_id: string; base_revision: number;
   schema_version: number; deleted: boolean; payload: Record<string, unknown>;
@@ -27,6 +30,7 @@ const ENTITY_TYPES = new Set<SyncEntityType>(['meal', 'profile', 'nutrition_plan
 const PAGE_LIMIT = 50;
 export const HEALTH_SYNC_CONSENT_VERSION = 'health-privacy-2026-11-27.1';
 const MAX_BATCHES_PER_RUN = 20;
+const CONSENT_PROMPT_HANDLED = 'cloud_sync_consent_prompt_handled';
 
 function invalid(): AccountError { return new AccountError(502, 'invalid_response'); }
 function canonical(value: unknown): string {
@@ -100,15 +104,21 @@ export class CloudSyncController {
   private readonly afterSync?: () => void;
   private readonly accountScopedConsent: boolean;
   private accountConsentChecked = false;
+  private accountPhotoReceipt: string | null | undefined;
   private hasRevocableConsent = false;
   private changingConsent = false;
   private readonly sentUpdatedAt = new Map<string, number>();
+  private diagnostic?: CloudSyncDiagnostic;
+  private diagnosticSink?: SyncDiagnosticSink;
+  private readonly diagnosticOnStart: boolean;
 
   constructor(options: {
     db: SqlDatabase; authorized: Authorized; ownerCurrent: () => boolean; ownerUserId: string; datasetId: string;
     newId: () => string; now?: () => number; online?: () => Promise<boolean>; cleanup?: CloudSyncCleanup; afterSync?: () => void; debounceMs?: number;
     deferAutomaticStart?: boolean;
     accountScopedConsent?: boolean;
+    diagnosticSink?: SyncDiagnosticSink;
+    diagnosticOnStart?: boolean;
   }) {
     this.db = options.db; this.authorized = options.authorized; this.ownerCurrent = options.ownerCurrent;
     this.ownerUserId = options.ownerUserId; this.datasetId = options.datasetId; this.newId = options.newId;
@@ -117,6 +127,8 @@ export class CloudSyncController {
     this.afterSync = options.afterSync;
     this.accountScopedConsent = options.accountScopedConsent ?? false;
     this.automaticStarted = !options.deferAutomaticStart;
+    this.diagnosticSink = options.diagnosticSink;
+    this.diagnosticOnStart = options.diagnosticOnStart === true;
   }
 
   start(): void { if (this.active) { this.automaticStarted = true; this.schedule(0); } }
@@ -166,7 +178,20 @@ export class CloudSyncController {
     return { phase, pending, lastError: state.last_error ?? (phase === 'error' ? 'isolated_operations' : null), retryAfter: state.retry_after,
       bootstrapComplete: !!state.bootstrap_complete,
       ...(this.accountScopedConsent ? { consentChecked, consentActive: consentEnabled,
+        photoConsentActive: consentChecked && !!this.accountPhotoReceipt,
         canRevokeConsent: consentEnabled || this.hasRevocableConsent } : {}) };
+  }
+
+  async shouldOfferConsent(): Promise<boolean> {
+    if (!this.accountScopedConsent) return false;
+    const state = await this.requireState();
+    if (state.disabled || state.reset_pending || await this.db.getFirstAsync('SELECT 1 FROM app_settings WHERE key=?', [CONSENT_PROMPT_HANDLED])) return false;
+    return !(await this.readAccountConsent()).enabled;
+  }
+
+  async dismissConsentPrompt(): Promise<void> {
+    await this.requireState();
+    await this.db.runAsync('INSERT OR IGNORE INTO app_settings(key,value) VALUES(?,?)', [CONSENT_PROMPT_HANDLED, '1']);
   }
 
   async grantConsent(): Promise<void> {
@@ -193,18 +218,28 @@ export class CloudSyncController {
     try {
       await this.flight;
       const state = await this.requireState();
+      let photoReceipt: string | null = null;
       if (enabled) {
-        const receipt = await this.readAccountConsent();
-        if (!receipt.enabled) {
+        let receipt = await this.readAccountConsent();
+        if (!receipt.photoReceipt) {
           const accepted = map(await this.authorized('/v1/sync/consent',
-            { device_id: state.device_id, privacy_version: HEALTH_SYNC_CONSENT_VERSION }, 'POST'));
+            { device_id: state.device_id, privacy_version: HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION }, 'POST'));
           if (accepted.status !== 'accepted') throw invalid();
+          receipt = await this.readAccountConsent();
+          if (!receipt.photoReceipt) throw invalid();
         }
+        photoReceipt = receipt.photoReceipt;
       } else {
-        const result = map(await this.authorized('/v1/sync/consent', undefined, 'DELETE'));
-        if (result.enabled !== false) throw invalid();
+        try {
+          const result = map(await this.authorized('/v1/sync/consent', undefined, 'DELETE'));
+          if (result.enabled !== false) throw invalid();
+        } catch (error) {
+          // If the response was lost, clear the local receipt only when the server confirms no authorization remains.
+          const receipt = await this.readAccountConsent().catch(() => null);
+          if (!receipt || receipt.canRevoke) throw error;
+        }
       }
-      await this.cacheAccountConsent(enabled, enabled);
+      await this.cacheAccountConsent(enabled, photoReceipt, true);
       this.accountConsentChecked = true;
       this.hasRevocableConsent = enabled;
     } finally {
@@ -214,25 +249,37 @@ export class CloudSyncController {
   }
 
   private async readAccountConsent() {
-    const result = map(await this.authorized('/v1/sync/consent', undefined, 'GET').catch(error => {
+    const result = map(await this.send('/v1/sync/consent', undefined, 'GET').catch(error => {
       if (error instanceof AccountError && (error.status === 404 || error.status === 405)) this.accountConsentChecked = false;
       throw error;
     }));
     if (typeof result.enabled !== 'boolean') throw invalid();
     this.assertIdentity();
-    return { enabled: result.enabled, canRevoke: result.enabled || result.can_revoke === true };
+    const photoReceipt = result.photo_receipt;
+    if (photoReceipt != null && (typeof photoReceipt !== 'string' ||
+      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(photoReceipt) || !result.enabled)) throw invalid();
+    return { enabled: result.enabled, canRevoke: result.enabled || result.can_revoke === true,
+      photoReceipt: photoReceipt ?? null };
   }
 
-  private async cacheAccountConsent(enabled: boolean, explicitlyEnabled = false): Promise<void> {
+  private async cacheAccountConsent(enabled: boolean, photoReceipt: string | null, userAction = false): Promise<void> {
     this.assertIdentity();
     const now = this.now();
-    await this.db.runAsync(`UPDATE sync_state SET privacy_version=?,
-      consented_at=CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(consented_at,?) END,
-      disabled=CASE WHEN ?=1 THEN 0 ELSE disabled END,
-      last_status='idle',last_error=NULL,retry_after=0,failures=0,updated_at=?
-      WHERE id=1 AND owner_user_id=? AND dataset_id=?`,
-    [enabled ? HEALTH_SYNC_CONSENT_VERSION : null, enabled ? HEALTH_SYNC_CONSENT_VERSION : null, now,
-      explicitlyEnabled ? 1 : 0, now, this.ownerUserId, this.datasetId]);
+    await this.db.transaction(async tx => {
+      const updated = await tx.runAsync(`UPDATE sync_state SET privacy_version=?,
+        consented_at=CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(consented_at,?) END,
+        disabled=CASE WHEN ?=1 THEN 0 ELSE disabled END,
+        last_status='idle',last_error=NULL,retry_after=0,failures=0,updated_at=?
+        WHERE id=1 AND owner_user_id=? AND dataset_id=?`,
+      [enabled ? HEALTH_SYNC_CONSENT_VERSION : null, enabled ? HEALTH_SYNC_CONSENT_VERSION : null, now,
+        enabled && userAction ? 1 : 0, now, this.ownerUserId, this.datasetId]);
+      if (!updated.changes) throw new AccountError(401, 'dataset_mismatch');
+      if (photoReceipt) await tx.runAsync(`INSERT INTO app_settings(key,value) VALUES(?,?)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value`, [PHOTO_ACCOUNT_CONSENT_SETTING, photoReceipt]);
+      else await tx.runAsync('DELETE FROM app_settings WHERE key=?', [PHOTO_ACCOUNT_CONSENT_SETTING]);
+      if (userAction) await tx.runAsync('INSERT OR IGNORE INTO app_settings(key,value) VALUES(?,?)', [CONSENT_PROMPT_HANDLED, '1']);
+    });
+    this.accountPhotoReceipt = photoReceipt;
   }
 
   /** Persists the destructive intent and clears this device before any network outcome is known. */
@@ -249,10 +296,25 @@ export class CloudSyncController {
     await this.runNow();
   }
 
-  runNow(): Promise<void> {
+  runNow(trigger?: 'manual'): Promise<void> {
     if (!this.active || this.changingConsent) return Promise.resolve();
-    if (this.flight) return this.flight;
-    const work = this.cycle().catch(error => this.handleFailure(error)).finally(() => {
+    if (this.flight) {
+      if (trigger === 'manual' && this.diagnostic) this.diagnostic.requested = true;
+      return this.flight;
+    }
+    const diagnostic = this.diagnostic = this.diagnosticSink
+      ? new CloudSyncDiagnostic(this.db, this.ownerCurrent, this.diagnosticSink) : undefined;
+    if (diagnostic) diagnostic.requested = trigger === 'manual' || this.diagnosticOnStart;
+    const cycle = diagnostic ? diagnostic.start().then(() => this.cycle()) : this.cycle();
+    const work = cycle.catch(error => {
+      diagnostic?.fail('cycle', error);
+      return this.observe('status_failure', () => this.handleFailure(error));
+    }).finally(async () => {
+      if (diagnostic?.requested) {
+        this.diagnosticSink = undefined;
+        await diagnostic.finish();
+      }
+      this.diagnostic = undefined;
       if (this.flight === work) {
         this.flight = null;
         const queued = this.queuedDelay;
@@ -268,6 +330,17 @@ export class CloudSyncController {
     return work;
   }
 
+  private observe<T>(stage: SyncStage, work: () => Promise<T>): Promise<T> {
+    return this.diagnostic ? this.diagnostic.observe(stage, work) : work();
+  }
+
+  private send(path: string, body: unknown, method: string): Promise<unknown> {
+    const diagnostic = this.diagnostic;
+    if (!diagnostic) return this.authorized(path, body, method);
+    const stage = path.slice('/v1/sync/'.length) as SyncStage;
+    return this.authorized(path, body, method, status => diagnostic.http(stage, status));
+  }
+
   private assertIdentity(): void {
     if (!this.active || !this.ownerCurrent()) throw new AccountError(401, 'account_mismatch');
   }
@@ -280,7 +353,7 @@ export class CloudSyncController {
   private async request(path: string, body: unknown): Promise<unknown> {
     const before = await this.requireState();
     if (before.disabled) throw new AccountError(409, 'sync_disabled');
-    const result = await this.authorized(path, body, 'POST');
+    const result = await this.send(path, body, 'POST');
     const after = await this.requireState();
     if (before.device_id !== after.device_id) throw new AccountError(401, 'device_mismatch');
     if (after.disabled) throw new AccountError(409, 'sync_disabled');
@@ -289,7 +362,7 @@ export class CloudSyncController {
   }
 
   private async cycle(): Promise<void> {
-    let state = await this.requireState();
+    let state = await this.observe('preflight', () => this.requireState());
     if (state.reset_pending === GENERATION_CLEANUP_PENDING) {
       if (state.retry_after > this.now()) this.schedule(state.retry_after - this.now());
       else await this.finishGenerationCleanup();
@@ -297,23 +370,27 @@ export class CloudSyncController {
     }
     if (!this.accountScopedConsent && (state.disabled || state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION)) return;
     if (this.online && !await this.online()) {
-      await this.db.runAsync("UPDATE sync_state SET last_status='offline',updated_at=? WHERE id=1", [this.now()]);
+      await this.observe('status_finish', () => this.db.runAsync("UPDATE sync_state SET last_status='offline',updated_at=? WHERE id=1", [this.now()]));
       return;
     }
     if (state.retry_after > this.now()) { this.schedule(state.retry_after - this.now()); return; }
     if (this.accountScopedConsent) {
-      const receipt = await this.readAccountConsent();
+      const receipt = await this.observe('consent', () => this.readAccountConsent());
       if (this.changingConsent) return;
-      if ((state.privacy_version === HEALTH_SYNC_CONSENT_VERSION) !== receipt.enabled) {
-        await this.cacheAccountConsent(receipt.enabled);
+      const cachedPhotoReceipt = await this.db.getFirstAsync<{ value: string }>(
+        'SELECT value FROM app_settings WHERE key=?', [PHOTO_ACCOUNT_CONSENT_SETTING]);
+      if ((state.privacy_version === HEALTH_SYNC_CONSENT_VERSION) !== receipt.enabled ||
+        (cachedPhotoReceipt?.value ?? null) !== receipt.photoReceipt) {
+        await this.observe('consent_apply', () => this.cacheAccountConsent(receipt.enabled, receipt.photoReceipt));
       }
+      this.accountPhotoReceipt = receipt.photoReceipt;
       this.accountConsentChecked = true;
       this.hasRevocableConsent = receipt.canRevoke;
       state = await this.requireState();
     }
     if (state.disabled || state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION || this.changingConsent) return;
     const consentPending = !this.accountScopedConsent && state.last_status === 'consent_pending';
-    await this.db.runAsync("UPDATE sync_state SET last_status='syncing',last_error=NULL,updated_at=? WHERE id=1", [this.now()]);
+    await this.observe('status_start', () => this.db.runAsync("UPDATE sync_state SET last_status='syncing',last_error=NULL,updated_at=? WHERE id=1", [this.now()]));
     state = await this.requireState();
     if (consentPending) {
       await this.request('/v1/sync/consent', { device_id: state.device_id, privacy_version: state.privacy_version });
@@ -326,14 +403,18 @@ export class CloudSyncController {
     }
     state = await this.requireState();
     if (!state.bootstrap_complete) {
-      if (!state.has_bootstrap_manifest && !state.bootstrap_snapshot_id) await withLocalActivity(() => prepareInitialManifest(this.db, this.now()));
-      await this.bootstrap();
+      if (!state.has_bootstrap_manifest && !state.bootstrap_snapshot_id) {
+        await this.observe('manifest', () => withLocalActivity(() => prepareInitialManifest(this.db, this.now())));
+      }
+      await this.observe('bootstrap', () => this.bootstrap());
     }
-    await withLocalActivity(() => serializeDirtyOutbox(this.db, this.now()));
-    await this.pushPending();
-    await this.pull();
-    await this.db.runAsync(`UPDATE sync_state SET last_status='idle',last_error=NULL,failures=0,retry_after=0,updated_at=?
-      WHERE id=1 AND owner_user_id=? AND dataset_id=?`, [this.now(), this.ownerUserId, this.datasetId]);
+    await this.observe('serialize', () => withLocalActivity(() => serializeDirtyOutbox(this.db, this.now())));
+    await this.observe('push', () => this.pushPending());
+    await this.observe('pull', () => this.pull());
+    await this.observe('status_finish', async () => {
+      await this.db.runAsync(`UPDATE sync_state SET last_status='idle',last_error=NULL,failures=0,retry_after=0,updated_at=?
+        WHERE id=1 AND owner_user_id=? AND dataset_id=?`, [this.now(), this.ownerUserId, this.datasetId]);
+    });
     const left = await this.db.getFirstAsync('SELECT 1 FROM sync_outbox WHERE payload_json IS NULL');
     if (!left) await this.db.runAsync('UPDATE sync_state SET bootstrap_manifest_json=NULL WHERE id=1 AND bootstrap_complete=1 AND NOT EXISTS (SELECT 1 FROM sync_outbox)');
     this.afterSync?.();
@@ -358,7 +439,7 @@ export class CloudSyncController {
       const records = [...buffered, ...response.records];
       try {
         let applied = false;
-        await withLocalActivity(() => this.db.transaction(async tx => {
+        await this.observe('bootstrap_apply', () => withLocalActivity(() => this.db.transaction(async tx => {
           const current = await getSyncState(tx);
           if (!current || current.owner_user_id !== this.ownerUserId || current.dataset_id !== this.datasetId || current.device_id !== state.device_id) throw new AccountError(401, 'superseded');
           if (current.disabled || current.reset_pending) throw new AccountError(409, 'sync_disabled');
@@ -370,7 +451,7 @@ export class CloudSyncController {
             [response.snapshot_id, response.next_offset ?? offset, response.generation, complete ? 1 : 0,
               complete ? 1 : 0, response.cursor, this.now()]);
           });
-        }));
+        })));
         if (applied) this.remoteRecordsChanged = true;
         buffered = [];
         prefetch = null;
@@ -403,8 +484,8 @@ export class CloudSyncController {
 
   private async pushPending(): Promise<void> {
     for (let batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
-      await withLocalActivity(() => serializeDirtyOutbox(this.db, this.now()));
-      const loaded = await this.loadBatch();
+      await this.observe('serialize', () => withLocalActivity(() => serializeDirtyOutbox(this.db, this.now())));
+      const loaded = await this.observe('push_prepare', () => this.loadBatch());
       if (!loaded.length) return;
       const state = await this.requireState();
       const operations: PushOperation[] = loaded.map(({ row, baseRevision }) => ({
@@ -441,7 +522,7 @@ export class CloudSyncController {
               throw singleError;
             }
             if (single.generation !== state.generation) throw new AccountError(409, 'generation_changed');
-            await this.applyPushResults([operation], single.results);
+            await this.observe('push_apply', () => this.applyPushResults([operation], single.results));
           }
           if (rejected) throw new AccountError(422, 'sync_operations_rejected');
           return;
@@ -449,7 +530,7 @@ export class CloudSyncController {
         throw error;
       }
       if (response.generation !== state.generation) throw new AccountError(409, 'generation_changed');
-      await this.applyPushResults(operations, response.results);
+      await this.observe('push_apply', () => this.applyPushResults(operations, response.results));
     }
     throw new AccountError(502, 'too_many_batches');
   }
@@ -557,7 +638,7 @@ export class CloudSyncController {
       const changes = [...buffered, ...response.changes];
       try {
         let applied = false;
-        await withLocalActivity(() => this.db.transaction(async tx => {
+        await this.observe('pull_apply', () => withLocalActivity(() => this.db.transaction(async tx => {
           const current = await getSyncState(tx);
           if (!current || current.owner_user_id !== this.ownerUserId || current.dataset_id !== this.datasetId
             || current.cursor !== state.cursor || current.generation !== state.generation) throw new AccountError(409, 'superseded');
@@ -566,7 +647,7 @@ export class CloudSyncController {
             applied = await applyRemoteRecords(tx, changes, this.now());
             await tx.runAsync('UPDATE sync_state SET cursor=?,updated_at=? WHERE id=1', [response.next_cursor, this.now()]);
           });
-        }));
+        })));
         if (applied) this.remoteRecordsChanged = true;
         buffered = [];
         prefetchCursor = null;
@@ -641,7 +722,7 @@ export class CloudSyncController {
     const failure = current.failures + 1;
     const transient = error instanceof AccountError && (error.kind === 'network' || error.kind === 'server' || error.kind === 'limited');
     if (this.accountScopedConsent && error instanceof AccountError && error.code === 'sync_consent_required') {
-      await this.cacheAccountConsent(false);
+      await this.cacheAccountConsent(false, null);
       this.accountConsentChecked = false;
       return;
     }

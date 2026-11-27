@@ -6,6 +6,7 @@ import { PillButton } from '../../ui/moonlight/Page.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { Card, colors, quietCardShadow } from '../../ui/qingshi/index.tsx';
+import { SectionActionPill } from '../../ui/qingshi/SectionActionPill.tsx';
 import type { ReactNode } from 'react';
 
 type Metric = { label: string; a11y: string; text: string; num: string | null; unit?: string };
@@ -54,13 +55,8 @@ export function ProfileSummary({state,now,onEdit,onView,title='健康档案',foo
     return <Card style={o.card}>
       <View style={o.header}>
         <Text accessibilityRole="header" aria-level={2} style={o.title}>{title}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={unbuilt ? actionLabel : `${actionLabel}健康档案`}
-          onPress={unbuilt ? () => onEdit(0) : onView ?? (() => onEdit(0))}
-          style={({pressed}) => [o.action, pressed && o.pressed]}>
-          <View style={o.actionPill}>
-            <Text style={o.actionText}>{actionLabel}</Text><Icon name="chevron" color={colors.muted} size={12} />
-          </View>
-        </Pressable>
+        <SectionActionPill label={actionLabel} accessibilityLabel={unbuilt ? actionLabel : `${actionLabel}健康档案`}
+          onPress={unbuilt ? () => onEdit(0) : onView ?? (() => onEdit(0))} />
       </View>
       {saved ? <>
         <MetricRow metrics={body('BMI')} onEdit={onEdit} numberFont={numberFontLoaded} />
@@ -117,9 +113,6 @@ const o = StyleSheet.create({
   card: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 16, gap: 6, boxShadow: quietCardShadow },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   title: { flex: 1, color: colors.text, fontSize: 17, lineHeight: 24, fontWeight: '700', letterSpacing: -0.2 },
-  action: { minHeight: 44, minWidth: 48, flexShrink: 1, alignItems: 'flex-end', justifyContent: 'center' },
-  actionPill: { flexDirection: 'row', alignItems: 'center', gap: 2, height: 28, paddingLeft: 12, paddingRight: 8, borderRadius: 14, backgroundColor: colors.surfaceRaised },
-  actionText: { color: colors.text, fontSize: 13, lineHeight: 18, fontWeight: '600', flexShrink: 1 },
   metrics: { flexDirection: 'row', alignItems: 'stretch', paddingVertical: 6 },
   cell: { flex: 1, minWidth: 0, minHeight: 56, justifyContent: 'center', gap: 4 },
   cellDivider: { paddingLeft: 16, borderLeftWidth: StyleSheet.hairlineWidth, borderColor: colors.control },

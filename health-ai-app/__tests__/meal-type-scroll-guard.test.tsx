@@ -79,6 +79,17 @@ const homeProps = {
   toUri: (x: string) => x, planning: null, onSelectDate: () => {}, onOpenCalendar: () => {},
 };
 
+test('首页全部记录按钮保留当日记录数和原有跳转', async () => {
+  const onRecords = jest.fn();
+  const date = '2026-11-27';
+  await render(<MoonlightProvider><MoonlightHome {...homeProps} homeDate={date} today={date} onRecords={onRecords}
+    state={{ kind: 'ready', data: { statisticsDate: date, meals: [], total: null, target: null, remaining: null, incompleteCount: 0 } }} />
+  </MoonlightProvider>);
+  expect(screen.getByRole('header', { name: '饮食记录 · 0 条' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '全部记录，今日共 0 条' }));
+  expect(onRecords).toHaveBeenCalledTimes(1);
+});
+
 test('首页凌晨 0–4 点仍显示前一统计日，并说明日界；白天或浏览历史日期时不显示', async () => {
   const view = await render(<MoonlightProvider><MoonlightHome {...homeProps} managed homeDate="2026-11-18" today="2026-11-18" beforeDayCutoff /></MoonlightProvider>);
   expect(screen.getByTestId('home-day-cutoff-note')).toBeTruthy();

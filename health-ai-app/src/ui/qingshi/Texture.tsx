@@ -33,9 +33,11 @@ export function NumberText({ value, decimals = 0, grouped = false, animate = tru
   return <Text {...props} style={[style, { fontFamily: numberFontLoaded ? 'Nunito_800ExtraBold' : undefined, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -0.5 }, value == null && { color: '#9AA6B6' }]}>{value == null ? '—' : format(animateValue ? display : value)}{children}</Text>;
 }
 
+export const backgroundWashTop = '#DDEEFF';
+
 export const BackgroundWash = memo(function BackgroundWash() {
   const id = `wash${useId().replace(/\W/g, '')}`;
-  return <View pointerEvents="none" style={StyleSheet.absoluteFill} accessible={false}><Svg width="100%" height="100%"><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#DDEEFF" /><Stop offset="0.55" stopColor="#F6F9FC" /><Stop offset="1" stopColor="#F6F9FC" /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg></View>;
+  return <View pointerEvents="none" style={StyleSheet.absoluteFill} accessible={false}><Svg width="100%" height="100%"><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={backgroundWashTop} /><Stop offset="0.55" stopColor="#F6F9FC" /><Stop offset="1" stopColor="#F6F9FC" /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg></View>;
 });
 
 export function EnergyBar({ value, variant = 'progress' }: { value: number | null; variant?: 'progress' | 'scale' }) {

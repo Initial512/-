@@ -49,8 +49,8 @@ test('production camera wiring saves locally before explicit consent and removes
   assert.match(camera, /CameraView/); assert.match(camera, /onMountError/); assert.match(camera, /onRequestClose=\{close\}/);
   assert.match(camera, /getPermission\(\)/); assert.match(camera, /cameraPhotos\.capture\(view,/);
   assert.match(overlay, /cameraPhotos=\{cameraPhotos\}/);
-  assert.match(overlay, /takePictureAsync\(\{quality: 1, exif: false\}\)/);
-  assert.match(overlay, /takePictureAsync\(\{pictureRef: true, quality: 1, exif: false\}\)/);
+  assert.match(overlay, /takePictureAsync\(\{quality: 1, exif: false, shutterSound: false\}\)/);
+  assert.match(overlay, /takePictureAsync\(\{pictureRef: true, quality: 1, exif: false, shutterSound: false\}\)/);
   assert.match(overlay, /native\.savePictureRef\(ref, \{quality: 1\}\)/);
   assert.match(overlay, /finally \{\s*ref\.release\(\);/);
   for (const file of ['src/ui/moonlight/Surface.tsx','src/ui/moonlight/theme.tsx','src/features/me/StaticScreens.tsx']) assert.doesNotMatch(read(file), /expo-blur|BlurView|canBlur|reducedGlass|setReducedGlass/);

@@ -149,7 +149,7 @@ test('连续切换首页、饮食、食谱与我的及进出食谱详情时，�
     await fireEvent.press(button(otherTab));
     springSpy.mockClear();
     await fireEvent.press(button('食谱'));
-    expect(screen.getByTestId('recipe-categories', hidden).props.accessibilityElementsHidden).toBe(false);
+    expect(screen.getByTestId('recipe-categories')).toBeVisible();
     expect(screen.getByTestId('category-pill', hidden)).toBeTruthy();
     expect(button('类别：素菜').props.accessibilityState.selected).toBe(true);
     expect(screen.getByTestId('recipe-category-scroll').props.contentOffset).toEqual({ x: 180, y: 0 });
@@ -165,7 +165,7 @@ test('连续切换首页、饮食、食谱与我的及进出食谱详情时，�
   springSpy.mockClear();
   await fireEvent.press(button('返回上一页'));
   await waitFor(() => expect(screen.queryByRole('header', { name: firstVeg.name })).toBeNull());
-  expect(screen.getByTestId('recipe-categories', hidden).props.accessibilityElementsHidden).toBe(false);
+  expect(screen.getByTestId('recipe-categories')).toBeVisible();
   expect(screen.getByTestId('category-pill', hidden)).toBe(pillBeforeDetail);
   expect(button('类别：素菜').props.accessibilityState.selected).toBe(true);
   expect(springSpy).not.toHaveBeenCalled();

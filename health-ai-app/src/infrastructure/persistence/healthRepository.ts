@@ -39,7 +39,8 @@ async function readProfile(tx: SqlExecutor): Promise<HealthProfile | null> {
   return { revision: row.revision, input, eligibility: row.eligibility_status, updatedAt: row.updated_at, details };
 }
 async function latestPlan(tx: SqlExecutor): Promise<StoredPlan | null> {
-  return tx.getFirstAsync<StoredPlan>('SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY version DESC,confirmed_at DESC,id DESC LIMIT 1');
+  return tx.getFirstAsync<StoredPlan>(`SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL
+    ORDER BY version IS NOT NULL DESC,confirmed_at DESC,version DESC,id DESC LIMIT 1`);
 }
 
 export async function loadPlanningState(
@@ -58,7 +59,8 @@ export async function loadPlanningState(
     const draft = options.includePlanDetails && profile ? await tx.getFirstAsync<StoredPlan>(
       'SELECT * FROM nutrition_plans WHERE confirmed_at IS NULL AND profile_revision=? ORDER BY created_at DESC,id DESC LIMIT 1', [profile.revision]) : null;
     const history = options.includePlanDetails
-      ? await tx.getAllAsync<StoredPlan>('SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY version DESC,confirmed_at DESC,id DESC LIMIT 20')
+      ? await tx.getAllAsync<StoredPlan>(`SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL
+        ORDER BY version IS NOT NULL DESC,confirmed_at DESC,version DESC,id DESC LIMIT 20`)
       : [];
     result = { profile, current, draft, history, onboardingSeen: seen?.value === '1',
       review: current?.confirmed_at !== null && current?.confirmed_at !== undefined ? reviewStatus(current.confirmed_at, now) : null };

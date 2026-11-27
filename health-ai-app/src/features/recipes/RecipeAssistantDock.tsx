@@ -20,8 +20,6 @@ import type { RecipeSession } from './useRecipeSession.ts';
 export const ASSISTANT_BAR = 56;
 export const ASSISTANT_MARGIN = 16;
 const ORB_INSIDE = 40;
-/** 对话面板最高占屏幕高度的六成，聊得再多也只在面板里滚动，不会铺满整页。 */
-const PANEL_MAX_HEIGHT = 0.6;
 const INPUT_FONT_SIZE = 16;
 const INPUT_MIN_LINE_HEIGHT = 24;
 
@@ -66,7 +64,7 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, online,
   const isManaged = managed ?? !!catalog;
   const inset = useSafeAreaInsets();
   const { reduceMotion } = useMoonlight();
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const inputMinHeight = Math.max(36, Math.ceil(INPUT_MIN_LINE_HEIGHT * fontScale));
   const inputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView> | null>(null);
@@ -210,11 +208,12 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, online,
   const full = Math.max(ASSISTANT_BAR, width - inset.left - inset.right - ASSISTANT_MARGIN * 2);
   const keyButton = <PillButton variant="text" style={s.chatAction} label={isManaged ? '登录轻食记' : '去设置 AI 密钥'} onPress={onOpenKey} />;
 
-  return <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, s.dock, { paddingTop: inset.top + 12, paddingLeft: inset.left + ASSISTANT_MARGIN, paddingRight: inset.right + ASSISTANT_MARGIN }]}>
+  return <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, s.dock, { paddingLeft: inset.left + ASSISTANT_MARGIN, paddingRight: inset.right + ASSISTANT_MARGIN }]}>
     {panelOpen ? hasConversation ? <View style={StyleSheet.absoluteFill} />
       : <Pressable accessibilityRole="button" accessibilityLabel="关闭 AI 输入框" onPress={collapseComposer} style={StyleSheet.absoluteFill} /> : null}
-    <Animated.View style={[s.lift, { opacity: fade, transform: [{ translateY: drag }] }]}>
-      <Animated.View style={[s.card, { maxHeight: Math.round(height * PANEL_MAX_HEIGHT), width: expand.interpolate({ inputRange: [0, 1], outputRange: [ASSISTANT_BAR, full] }) }]}>
+    <Animated.View style={[s.lift, showsPanel && s.fill, { opacity: fade, transform: [{ translateY: drag }] }]}>
+      <Animated.View testID="recipe-assistant-card" style={[s.card, showsPanel && s.fill,
+        { width: expand.interpolate({ inputRange: [0, 1], outputRange: [ASSISTANT_BAR, full] }) }]}>
         {showsPanel ? <View style={[s.panelWrap, { width: full }]}>
           {hasConversation ? <View testID="recipe-assistant-handle" {...pan.panHandlers} style={s.handleStrip}>
             <Pressable accessibilityRole="button" accessibilityLabel="收起 AI 对话" onPress={slideAway} style={s.handleButton}>
@@ -266,7 +265,7 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, online,
           {/* 输入区从一开始就是展开后的宽度，被卡片裁掉露不出来的部分：宽度变化时文字不重排，卡片只横向变宽、高度不动。 */}
           {panelOpen ? <Animated.View style={[s.field, { width: full - ASSISTANT_BAR, opacity: expand }]}>
             <Pressable accessible={false} disabled={!hasKey} onPress={() => inputRef.current?.focus()} style={[s.inputSlot, { minHeight: inputMinHeight }]}>
-              {/* 使用原生 placeholder 与默认字体度量（不叠加 CustomLineHeightSpan / includeFontPadding=false），避免 Android 输入文字相对光标偏上或输入前后基线跳动。 */}
+              {/* Android 保留原生字体度量，并用顶部内边距补偿字形在行框中偏上的位置。 */}
               <TextInput ref={inputRef} testID="recipe-assistant-input" value={draft} onChangeText={setDraft} editable={hasKey} multiline
                 numberOfLines={Platform.OS === 'web' ? 1 : undefined}
                 maxLength={MAX_QUESTION_CHARS}
@@ -274,7 +273,8 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, online,
                 placeholderTextColor={colors.muted}
                 accessibilityLabel="向 AI 描述你的需求" underlineColorAndroid="transparent" selectionColor={colors.blue}
                 textAlignVertical="center"
-                style={[s.input, { maxHeight: Math.max(112, inputMinHeight) }]} />
+                style={[s.input, { maxHeight: Math.max(112, inputMinHeight) },
+                  Platform.OS === 'android' && { minHeight: inputMinHeight, paddingTop: Math.round(5 * fontScale) }]} />
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="发送" accessibilityState={{ disabled: !canSend, busy: sending }} hitSlop={6}
               disabled={!canSend} onPress={submit} style={({ pressed }) => [s.send, pressed && s.pressed]}>
@@ -290,20 +290,21 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, online,
 }
 
 const s = StyleSheet.create({
-  dock: { justifyContent: 'flex-end', paddingBottom: ASSISTANT_MARGIN },
+  dock: { justifyContent: 'flex-end', paddingTop: 8, paddingBottom: ASSISTANT_MARGIN },
   lift: { width: '100%', maxHeight: '100%', alignItems: 'center' },
+  fill: { flex: 1, minHeight: 0 },
   // 光球、输入框、对话面板是同一张白卡：圆角固定 28，收起时正好是一个圆。
   // 不描边：收起时卡片和光球是同一个 56 的圆，圆外不能多出一圈。
   card: { flexShrink: 1, borderRadius: ASSISTANT_BAR / 2, backgroundColor: colors.surface, overflow: 'hidden', boxShadow: aiOrbShadow },
-  panelWrap: { flexShrink: 1 },
-  handleStrip: { height: 24, alignItems: 'center', justifyContent: 'center' },
+  panelWrap: { flex: 1, minHeight: 0 },
+  handleStrip: { height: 24, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   handleButton: { width: 64, height: '100%', alignItems: 'center', justifyContent: 'center' },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#D5DDE7' },
-  chat: { flexShrink: 1 },
+  chat: { flex: 1, minHeight: 0 },
   chatContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16, gap: 20 },
-  rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.control },
+  rule: { height: StyleSheet.hairlineWidth, flexShrink: 0, backgroundColor: colors.control },
   // 输入栏：单行时总高 56，多行最多长到约 5 行；光球和发送钮贴底对齐。
-  bar: { flexDirection: 'row', alignItems: 'flex-end', minHeight: ASSISTANT_BAR },
+  bar: { flexDirection: 'row', alignItems: 'flex-end', minHeight: ASSISTANT_BAR, flexShrink: 0 },
   orb: { width: ASSISTANT_BAR, height: ASSISTANT_BAR },
   field: { flexDirection: 'row', alignItems: 'flex-end', paddingVertical: 10, paddingRight: 10 },
   inputSlot: { flex: 1, minWidth: 0, justifyContent: 'center' },

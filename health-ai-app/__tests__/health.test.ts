@@ -369,6 +369,16 @@ test('v1 兼容：历史计划按旧快照读取，不重算、不报 corrupt、
   assert.equal((await loadDashboard(deps.db, NOW + 1, 480)).target?.kcal, snap.kcal);
   assert.deepEqual(await rowV1(deps.db), before);
 }));
+test('合并多设备计划后按确认时间选目标，序号不会压过较新的有效计划', () => envTest(async ({ deps }) => {
+  await seedV1(deps.db, INPUT);
+  await deps.db.runAsync(`INSERT INTO nutrition_plans(id,effective_at,confirmed_at,kcal_target,protein_g,fat_g,carbs_g,method_version,version)
+    VALUES('older-high-version',?,?,1700,100,50,230,'test',9),
+          ('newer-same-version',?,?,2100,100,50,250,'test',1)`, [NOW - 1, NOW - 1, NOW + 1, NOW + 1]);
+  const state = await loadPlanningState(deps.db, NOW + 2, { includePlanDetails: true });
+  assert.deepEqual(state.history.map(plan => plan.id), ['newer-same-version', 'v1', 'older-high-version']);
+  assert.equal(state.current?.id, 'newer-same-version');
+  assert.equal((await loadDashboard(deps.db, NOW + 2, 480)).target?.kcal, 2100);
+}));
 test('v1 兼容：到期「保持原目标」可预览并确认，数值不变，仍标 v1，旧行不改写', () => envTest(async ({ deps }) => {
   const { profile, snap } = await seedV1(deps.db, INPUT); const before = await rowV1(deps.db); const due = NOW + REVIEW_PERIOD_MS;
   assert.equal((await loadPlanningState(deps.db, due)).review?.due, true);

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { cacheSize, clearCache } from '../src/application/clearCache.ts';
-import { MealPhotoCloud, removeMealPhoto } from '../src/application/mealPhotoCloud.ts';
+import { HEALTH_SYNC_CONSENT_VERSION } from '../src/application/cloudSync.ts';
+import { MealPhotoCloud, PHOTO_ACCOUNT_CONSENT_SETTING, removeMealPhoto } from '../src/application/mealPhotoCloud.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { initializeSyncState, applyRemoteRecord, serializeEntity, withRemoteApplyGuard } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { findMealRecord } from '../src/infrastructure/persistence/mealRepository.ts';
@@ -10,13 +11,17 @@ import { thumbRelativePath } from '../src/domain/photos/photoPaths.ts';
 import { makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 const CHUNK = 192 * 1024;
-type Ref = { photo_id: string; offset: number; data?: string; sha256: string; byte_size: number; generation: number };
+type Ref = { photo_id: string; offset: number; data?: string; sha256: string; byte_size: number; generation: number; consent_receipt?: string };
 
 async function setup() {
   const env = await makeEnv();
   const deps = { ...env.deps, newId: randomUUID };
   await initializeSyncState(deps.db, { ownerUserId: 'owner', datasetId: 'dataset', deviceId: 'device' }, deps.now());
-  await deps.db.runAsync('UPDATE sync_state SET bootstrap_complete=1,generation=1 WHERE id=1');
+  await deps.db.runAsync('UPDATE sync_state SET bootstrap_complete=1,generation=1,privacy_version=? WHERE id=1', [HEALTH_SYNC_CONSENT_VERSION]);
+  const receipt = randomUUID();
+  const confirmAccountPhotoConsent = (value = receipt) => deps.db.runAsync(
+    'INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+    [PHOTO_ACCOUNT_CONSENT_SETTING, value]);
   const save = async (size = CHUNK + 8) => {
     const sourceUri = await writeFakePhoto(env.srcDir, randomUUID() + '.jpg', size);
     const meal = await submitPhoto(deps, { sourceUri, clientOpId: randomUUID(), captureSource: 'camera', width: 1, height: 1 });
@@ -26,11 +31,11 @@ async function setup() {
     await deps.db.runAsync("DELETE FROM sync_outbox WHERE entity_type='meal' AND entity_id=?", [meal.mealId]);
     return { ...meal, photo: row! };
   };
-  return { env, deps, save };
+  return { env, deps, save, receipt, confirmAccountPhotoConsent };
 }
 
 test('仅授权后新照片入队，离线保存和断点重试后可清理，回看时校验下载且保留业务状态', async () => {
-  const { env, deps, save } = await setup();
+  const { env, deps, save, receipt, confirmAccountPhotoConsent } = await setup();
   let online = true;
   let lost = true;
   let available = true;
@@ -38,7 +43,6 @@ test('仅授权后新照片入队，离线保存和断点重试后可清理，�
   const requests: string[] = [];
   const cloud = new MealPhotoCloud({ ...deps, online: async () => online, ownerCurrent: () => true, authorized: async (path, input) => {
     requests.push(path);
-    if (path.endsWith('consent')) return { status: 'accepted' };
     if (path.endsWith('verify')) return { confirmed: available
       ? (input as Ref[]).filter(ref => stored.get(ref.photo_id)?.length === ref.byte_size).map(ref => ref.photo_id) : [] };
     const ref = input as Ref;
@@ -48,6 +52,7 @@ test('仅授权后新照片入队，离线保存和断点重试后可清理，�
       const part = current.subarray(ref.offset, ref.offset + CHUNK);
       return { ...meta, data: part.toString('base64'), offset: ref.offset + part.length };
     }
+    assert.equal(ref.consent_receipt, receipt);
     const next = ref.data && ref.offset === current.length
       ? Buffer.concat([current, Buffer.from(ref.data, 'base64')]) : current;
     stored.set(ref.photo_id, next);
@@ -57,7 +62,7 @@ test('仅授权后新照片入队，离线保存和断点重试后可清理，�
   const cacheDeps = { ...deps, photoCloud: cloud };
   try {
     const legacy = await save(40);
-    await cloud.grantConsent();
+    await confirmAccountPhotoConsent();
     online = false;
     const saved = await save();
     await cloud.run();
@@ -101,6 +106,37 @@ test('仅授权后新照片入队，离线保存和断点重试后可清理，�
     assert.ok(await deps.files.exists(thumbRelativePath(saved.photo.relative_path)));
     assert.equal(await cacheSize(cacheDeps), 2 * (CHUNK + 8));
     assert.ok(requests.every(path => path.startsWith('/v1/sync/photos/')));
+  } finally { await cloud.close(); env.cleanup(); }
+});
+
+test('已暂停设备不入队，撤回和再次授权不会上传旧回执队列及授权前照片', async () => {
+  const { env, deps, save, receipt, confirmAccountPhotoConsent } = await setup();
+  const uploads: Ref[] = [];
+  const cloud = new MealPhotoCloud({ ...deps, ownerCurrent: () => true, authorized: async (_path, input) => {
+    const ref = input as Ref;
+    uploads.push(ref);
+    return { ...ref, complete: true, offset: ref.byte_size };
+  } });
+  try {
+    await confirmAccountPhotoConsent();
+    const prior = await save(100);
+    await deps.db.runAsync('DELETE FROM app_settings WHERE key=?', [PHOTO_ACCOUNT_CONSENT_SETTING]);
+    const duringRevocation = await save(100);
+    await cloud.run();
+    assert.equal(uploads.length, 0);
+    assert.ok(await deps.db.getFirstAsync('SELECT 1 FROM meal_photo_backup WHERE photo_id=? AND consent_receipt=?', [prior.photo.id, receipt]));
+    const newReceipt = randomUUID();
+    await confirmAccountPhotoConsent(newReceipt);
+    const current = await save(100);
+    await cloud.run();
+    assert.deepEqual(uploads.map(ref => [ref.photo_id, ref.consent_receipt]), [[current.photo.id, newReceipt]]);
+    assert.equal(await deps.db.getFirstAsync('SELECT 1 FROM meal_photo_backup WHERE photo_id=?', [duringRevocation.photo.id]), null);
+    await deps.db.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?)', ['meal_photo_backup_consent', 'paused:meal-photos-2026-11-26.1']);
+    const paused = await save(100);
+    await cloud.run();
+    assert.equal(uploads.length, 1);
+    assert.equal(await deps.db.getFirstAsync('SELECT 1 FROM meal_photo_backup WHERE photo_id=?', [paused.photo.id]), null);
+    for (const { photo } of [prior, duringRevocation, paused]) assert.ok(await deps.files.exists(photo.relative_path));
   } finally { await cloud.close(); env.cleanup(); }
 });
 
@@ -162,12 +198,11 @@ test('主动删除单张照片保留识别记录且生成健康同步删除快�
 });
 
 test('备份确认迟到时，本机的单张照片删除不会被撤销', async () => {
-  const { env, deps, save } = await setup();
+  const { env, deps, save, confirmAccountPhotoConsent } = await setup();
   let reached!: () => void;
   let finish!: () => void;
   const sent = new Promise<void>(resolve => { reached = resolve; });
   const cloud = new MealPhotoCloud({ ...deps, ownerCurrent: () => true, authorized: async (path, input) => {
-    if (path.endsWith('consent')) return { status: 'accepted' };
     const ref = input as Ref;
     const meta = { sha256: ref.sha256, byte_size: ref.byte_size };
     if (!ref.data) return { ...meta, complete: false, offset: 0 };
@@ -176,7 +211,7 @@ test('备份确认迟到时，本机的单张照片删除不会被撤销', async
     return { ...meta, complete: true, offset: ref.byte_size };
   } });
   try {
-    await cloud.grantConsent();
+    await confirmAccountPhotoConsent();
     const saved = await save(100);
     const work = cloud.run();
     await sent;

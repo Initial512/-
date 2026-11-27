@@ -18,7 +18,7 @@ import { PrivacyScreen, TermsScreen } from '../me/StaticScreens.tsx';
 import { SettingsGroup, SettingsItem, SettingsLayout, SettingsNote } from '../me/SettingsList.tsx';
 export interface AccountActions {
   login(email: string, password: string, agreed: boolean): Promise<void>;
-  register(email: string, password: string): Promise<void>;
+  register(email: string, password: string, agreed: boolean): Promise<void>;
   agree(): Promise<void>;
   change(current: string, password: string): Promise<void>;
   remove(password: string): Promise<void>;
@@ -134,7 +134,7 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
           }
           throw error;
         }
-      } else if (mode === 'register') await actions.register(email.trim(), password);
+      } else if (mode === 'register') await actions.register(email.trim(), password, agreed);
       else if (mode === 'change') {
         await actions.change(current, password);
         go('login');
@@ -144,7 +144,8 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   };
   const agreementField = <View style={s.agreement}>
     <AgreementCheckbox checked={agreed} onChange={value => { setAgreed(value); setErrors(previous => ({ ...previous, agreement: undefined })); }} disabled={busy}
-      label="我已阅读并同意《用户协议》和《隐私政策》" onTerms={() => setOpenDocument('terms')} onPrivacy={() => setOpenDocument('privacy')} />
+      label="我已阅读并同意《用户协议》和《隐私政策》"
+      onTerms={() => setOpenDocument('terms')} onPrivacy={() => setOpenDocument('privacy')} />
     {errors.agreement ? <Text accessibilityRole="alert" style={[s.fieldError, isAuthEntry && s.authError]}>{errors.agreement}</Text> : null}
   </View>;
   const notice = message || externalMessage ? <Text accessibilityRole="alert" style={[s.notice, isAuthEntry && s.authError]}>{message || externalMessage}</Text> : null;
@@ -202,7 +203,7 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
               {registering ? field({ label: '确认密码', placeholder: '请再次输入密码', value: confirmation, fieldKey: 'confirmation',
                 error: confirmation ? registrationErrors?.confirmation : errors.confirmation,
                 onChange: setConfirmation, show: showConfirmation, onToggleShow: () => setShowConfirmation(value => !value) }) : null}
-              {registering || loginNeedsAgreement ? agreementField :
+              {registering || managed || loginNeedsAgreement ? agreementField :
                 <PillButton variant="text" label="隐私政策" disabled={busy} onPress={() => setOpenDocument('privacy')} />}
               {notice}
               <PillButton variant="brand" label={registering ? '注册' : '登录'} busy={busy}

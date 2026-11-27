@@ -1,12 +1,16 @@
 # Android APK 产物索引
 
-更新日期为 2026-11-26（Asia/Shanghai）。最新原签名归档为 0.4.3 / vc61，已在 K60 覆盖安装。 [0.4.3 发布验收](QINGSHI_0.4.3_RELEASE.md)
+更新日期为 2026-11-27（Asia/Shanghai）。`0.4.4 / vc65` 原签名首次快照合并验收包已结案归档，K60 当前安装的 APK 与归档一致。 [vc65 结案复核](QINGSHI_VC63_BACKEND_READINESS.md#vc65-结案复核) · [SHA-256 清单](../../health-ai-app/artifacts/vc65-bootstrap-merge-evidence/closeout-sha256.txt)
 
 
 ## 当前包名的最新内部 APK
 
 | 版本 | APK | 包名 / ABI | 大小 | SHA-256 | 静态状态 | 设备状态 |
 |---|---|---|---:|---|---|---|
+| 0.4.4 / 65 | [qingshiji-0.4.4-vc65-bootstrap-merge.apk](../../health-ai-app/artifacts/qingshiji-0.4.4-vc65-bootstrap-merge.apk) | `com.aihealth.mvp` / `arm64-v8a` | 33,570,617 | `029ace25dad6a471bd900f1c2d028117c739b43904dfa0f59f36a3807fdc9a4e` | PASS，`hosted-internal`，`870e758`，原发行签名 | K60 覆盖成功，快照及推拉完成，待处理 7 → 0，1 条档案冲突归档 |
+| 0.4.4 / 64 | [qingshiji-0.4.4-vc64-bootstrap-constraint.apk](../../health-ai-app/artifacts/qingshiji-0.4.4-vc64-bootstrap-constraint.apk) | `com.aihealth.mvp` / `arm64-v8a` | 33,566,521 | `af7fe6fac880b3070224377f858827675a64ba4f189e546a5393083d0154a33c` | PASS，`hosted-internal`，`5c9cdc7`，原发行签名 | K60 同版诊断确认 `nutrition_plans.version`，已由 vc65 接替 |
+| 0.4.4 / 64 | [qingshiji-0.4.4-vc64-sync-diagnostic.apk](../../health-ai-app/artifacts/qingshiji-0.4.4-vc64-sync-diagnostic.apk) | `com.aihealth.mvp` / `arm64-v8a` | 33,566,521 | `15b0f4cfd8145442b3c4ec8f242eccdf4f0a44d1f7e5d25e31d0b69103c33d31` | PASS，`hosted-internal`，`784ce4c`，原发行签名，一次性本地诊断 | K60 覆盖成功，原会话和数据目录保留，已采集一次同步失败摘要 |
+| 0.4.4 / 63 | [qingshiji-0.4.4-vc63-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.4-vc63-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 33,554,233 | `8de76155fc819b9581d03f4b75e03986a5a5e91a273fde55c012504eba6bc37c` | PASS，`hosted-internal`，`a19bde3`，原发行签名 | K60 机主覆盖、冷启动与本机历史抽样通过。香港兼容升级及合成账号验收已完成 |
 | 0.4.3 / 61 | [qingshiji-0.4.3-vc61-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.3-vc61-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 34,611,001 | `d62ec50ea997da28e89780f1011def0249840e4f2ef7cbb9ff79f4887529f3c0` | PASS，`hosted-internal`，`7abd0dd`，原发行签名 | K60 已覆盖，合成账号与照片备份核验通过，机主旧餐食差异见验收记录 |
 | 0.4.1 / 55 | [qingshiji-0.4.1-vc55-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.1-vc55-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 35,917,316 | `5dd1745aed52e79f8da289354cdab7c602a4e2d941044b3d7699d5945c5ff2df` | PASS，`hosted-internal`，`47b9f5a`，原发行签名 | K60 覆盖安装，专用账号通过，机主线上待验 |
 | 0.4.1 / 54 | [qingshiji-0.4.1-vc54-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.1-vc54-hosted-internal.apk) | `com.aihealth.mvp` / `arm64-v8a` | 35,917,564 | `aef2d89f5df862a7f9706226b4d962457a766763439dac69255911ec162d4007` | PASS，`hosted-internal`，`503e45f`，原发行签名 | K60 覆盖安装，专用账号通过，已由 vc55 接替 |

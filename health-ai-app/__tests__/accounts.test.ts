@@ -435,6 +435,31 @@ test('agreement endpoint version errors identify server incompatibility without 
     && !e.message.includes('账号服务版本暂不支持保存协议记录'));
 });
 
+test('hosted login and registration omit sync consent while registration submits the general agreements', async () => {
+  const storage = memorySecretStorage();
+  const user = { id: 'owner', email: 'owner@example.com', status: 'active', agreements: { ...CURRENT_AGREEMENTS, accepted_at: 1 } };
+  const requests: { path: string; body: unknown }[] = [];
+  const api = createAccountHttp('https://account.example.com', async (url, options) => {
+    const path = new URL(String(url)).pathname;
+    if (path === '/v1/me') return Response.json(user);
+    assert.ok(path === '/v1/auth/login' || path === '/v1/auth/register');
+    requests.push({ path, body: JSON.parse(String(options?.body)) });
+    return Response.json({ access_token: 'synthetic-access', refresh_token: 'synthetic-refresh', expires_in: 60, token_type: 'bearer' },
+      { status: path === '/v1/auth/register' ? 201 : 200 });
+  });
+  const session = new AccountSession(api, storage);
+  const credentials = { email: user.email, password, device_id: 'qingshi-android' };
+  await session.login(user.email, password);
+  assert.equal(session.state.phase, 'ready');
+  assert.ok(await storage.getItemAsync(AUTH_STORAGE_KEY));
+  await session.register(user.email, password, true);
+  assert.equal(session.state.phase, 'ready');
+  assert.deepEqual(requests, [
+    { path: '/v1/auth/login', body: credentials },
+    { path: '/v1/auth/register', body: { ...credentials, agreements: CURRENT_AGREEMENTS } },
+  ]);
+});
+
 test('a server-rejected logout access token is refreshed after the local session is cleared', async () => {
   const f = fixture();
   const requests: string[] = [];

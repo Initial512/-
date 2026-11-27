@@ -530,6 +530,32 @@ BEGIN
 END;
 `,
   },
+  {
+    version: 17,
+    sql: `
+ALTER TABLE meal_photo_backup ADD COLUMN consent_receipt TEXT;
+DROP TRIGGER queue_new_photo_backup;
+CREATE TRIGGER queue_new_photo_backup AFTER INSERT ON meal_photos
+WHEN NEW.status='local_saved'
+  AND EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0
+    AND disabled=0 AND reset_pending=0 AND privacy_version IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key='meal_photo_backup_consent' AND value LIKE 'paused:%')
+  AND EXISTS (SELECT 1 FROM app_settings WHERE key='meal_photo_account_consent'
+    OR (key='meal_photo_backup_consent' AND value='meal-photos-2026-11-26.1'))
+BEGIN
+  INSERT INTO meal_photo_backup(photo_id,consent_receipt)
+    VALUES(NEW.id,(SELECT value FROM app_settings WHERE key='meal_photo_account_consent'));
+END;
+`,
+  },
+  {
+    version: 18,
+    // A device allocates versions locally. Plan IDs remain unique when devices sync.
+    sql: `
+DROP INDEX idx_nutrition_plans_version;
+CREATE INDEX idx_nutrition_plans_version ON nutrition_plans(version) WHERE version IS NOT NULL;
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

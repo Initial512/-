@@ -1,7 +1,7 @@
 import { expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react-native';
 import { useState } from 'react';
-import { Animated, Keyboard, Pressable, StyleSheet, Text } from 'react-native';
+import { Animated, Keyboard, Platform, Pressable, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { RecipeAskResult } from '../../src/application/recipeAssistant.ts';
 import { RECIPE_CATEGORIES, RECIPES } from '../../src/domain/recipes/catalog.ts';
@@ -395,22 +395,25 @@ test('search and category changes stay local to the recipe screen', async () => 
   expect(parentRender).toHaveBeenCalledTimes(initial);
 });
 
-test('上滑收起类别栏只留搜索框，下滑或回到顶部再展开', async () => {
-  await render(<Harness ask={jest.fn<RecipeAsk>()} />);
-  expect(screen.getByLabelText('搜索菜名').props.placeholder).toBe('今天想吃什么？');
-  const scrollTo = (y: number) => fireEvent.scroll(screen.getByTestId('recipe-list'), { nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 9000 }, layoutMeasurement: { width: 390, height: 600 } } });
-  const hidden = () => screen.getByTestId('recipe-categories', { includeHiddenElements: true }).props.accessibilityElementsHidden;
-  expect(hidden()).toBe(false);
-  await scrollTo(200);
-  expect(hidden()).toBe(true);
-  await scrollTo(205);
-  expect(hidden()).toBe(true);
-  await scrollTo(150);
-  expect(hidden()).toBe(false);
-  await scrollTo(400);
-  expect(hidden()).toBe(true);
-  await scrollTo(0);
-  expect(hidden()).toBe(false);
+test('AI 对话与消息滚动留在固定搜索和分类下方的内容区', async () => {
+  const ask = jest.fn<RecipeAsk>().mockResolvedValue(answer('用鸡蛋可以做一道快手菜。'));
+  await render(<Harness ask={ask} />);
+  const content = screen.getByTestId('recipe-content');
+  const search = screen.getByLabelText('搜索菜名');
+  const categories = screen.getByTestId('recipe-categories');
+  expect(content).not.toContainElement(search);
+  expect(content).not.toContainElement(categories);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+  const input = screen.getByTestId('recipe-assistant-input');
+  await fireEvent(input, 'focus');
+  await fireEvent.changeText(input, '鸡蛋能做什么？');
+  await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+  expect(await screen.findByText('用鸡蛋可以做一道快手菜。')).toBeTruthy();
+  expect(content).toContainElement(screen.getByTestId('recipe-assistant-card'));
+  expect(content).toContainElement(screen.getByTestId('recipe-assistant-chat'));
+  expect(search).toBeVisible();
+  expect(categories).toBeVisible();
 });
 
 test('详情盖在列表上：打开时列表不卸载（对读屏隐藏），返回播完退出动效后回到同一个列表', async () => {
@@ -465,6 +468,27 @@ test('食谱页显示缓存食谱时不出现顶部已保存提示和刷新按�
   expect(await screen.findByRole('button', { name: `${rows[0]!.name}，荤菜` })).toBeTruthy();
   expect(screen.queryByText('正在显示已保存的食谱')).toBeNull();
   expect(screen.queryByRole('button', { name: '刷新' })).toBeNull();
+});
+
+test('Android 食谱搜索与 AI 输入框使用各自的字形留白', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'android');
+  try {
+    await render(<Harness ask={jest.fn<RecipeAsk>()} />);
+    const searchStyle = StyleSheet.flatten(screen.getByLabelText('搜索菜名').props.style);
+    expect(searchStyle).toMatchObject({ height: 38, paddingVertical: 0, paddingTop: 5 });
+    await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+    const input = screen.getByTestId('recipe-assistant-input');
+    const inputStyle = StyleSheet.flatten(input.props.style);
+    expect(inputStyle.minHeight).toBeGreaterThanOrEqual(36);
+    expect(inputStyle.paddingTop).toBeGreaterThan(inputStyle.paddingBottom);
+    await fireEvent.changeText(input, '多行文字\nHgpq42');
+    expect(input.props.value).toBe('多行文字\nHgpq42');
+    expect(input.props.multiline).toBe(true);
+    expect(StyleSheet.flatten(input.props.style).maxHeight).toBeGreaterThan(36);
+  } finally {
+    await screen.unmount();
+    os.restore();
+  }
 });
 
 test('AI 输入框保持原生字体度量与光标对齐，连续快速展开收起及断网/重新认证提示正确', async () => {
@@ -523,9 +547,8 @@ test('AI 输入框保持原生字体度量与光标对齐，连续快速展开�
   expect(openLogin).toHaveBeenCalledTimes(1);
 });
 
-test('分类栏切页重建直接完整显示、保留选中与横向滚动、恢复列表滚动不误收起，仅主动切换分类时播动画', async () => {
+test('分类栏固定可见，切页重建保留选中和横向滚动，仅主动切换分类时播放动画', async () => {
   const springSpy = jest.spyOn(Animated, 'spring');
-  const timingSpy = jest.spyOn(Animated, 'timing');
   const chipLabels = ['全部', ...RECIPE_CATEGORIES.map(c => c.label)];
   const measureChips = async () => {
     let x = 20;
@@ -581,30 +604,23 @@ test('分类栏切页重建直接完整显示、保留选中与横向滚动、�
     await fireEvent.press(screen.getByRole('button', { name: '切换测试页' }));
     expect(screen.queryByTestId('recipe-categories', { includeHiddenElements: true })).toBeNull();
     springSpy.mockClear();
-    timingSpy.mockClear();
     await fireEvent.press(screen.getByRole('button', { name: '切换测试页' }));
 
-    expect(screen.getByTestId('recipe-categories', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(false);
+    expect(screen.getByTestId('recipe-categories')).toBeVisible();
     expect(screen.getByTestId('category-pill', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByRole('button', { name: '类别：甜品' }).props.accessibilityState.selected).toBe(true);
     expect(screen.getByTestId('recipe-category-scroll').props.contentOffset).toEqual({ x: 220, y: 0 });
     expect(springSpy).not.toHaveBeenCalled();
 
-    // 恢复列表滚动位置时（含可能先发出的 y=0 及目标 y=320 事件）不应误收起分类栏。
+    // 恢复列表位置及继续滚动都不收起分类栏。
     const scrollList = (y: number) => fireEvent.scroll(screen.getByTestId('recipe-list'), {
       nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 9000 }, layoutMeasurement: { width: 390, height: 600 } },
     });
-    await scrollList(0);
-    await scrollList(320);
-    expect(screen.getByTestId('recipe-categories', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(false);
-
-    // 之后用户真正继续向下浏览时，分类栏仍正常收起与展开。
-    await scrollList(500);
-    expect(screen.getByTestId('recipe-categories', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
-    await scrollList(420);
-    expect(screen.getByTestId('recipe-categories', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(false);
+    for (const offset of [0, 320, 500, 420]) {
+      await scrollList(offset);
+      expect(screen.getByTestId('recipe-categories')).toBeVisible();
+    }
   } finally {
     springSpy.mockRestore();
-    timingSpy.mockRestore();
   }
 });

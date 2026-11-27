@@ -2,6 +2,7 @@ import * as SQLite from 'expo-sqlite';
 import * as Crypto from 'expo-crypto';
 import * as Network from 'expo-network';
 import { Directory, Paths } from 'expo-file-system';
+import { nativeSyncDiagnosticSink } from '../../../modules/native-config/index.ts';
 import { AccountSession } from '../../application/accounts/session.ts';
 import { SyntheticAccountBackend } from '../../application/accounts/mock.ts';
 import { createAccountHttp } from '../../application/accounts/api.ts';
@@ -91,8 +92,10 @@ function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDataba
     ownerCurrent,
     deferAutomaticStart: true,
     accountScopedConsent: true,
+    diagnosticSink: nativeSyncDiagnosticSink(),
+    diagnosticOnStart: process.env.EXPO_PUBLIC_SYNC_DIAGNOSTICS_ON_START === 'true',
     afterSync: () => photoCloud?.start(),
-    authorized: (path, body, method) => accountSession.authorized(path, body, method),
+    authorized: (path, body, method, observeHttp) => accountSession.authorized(path, body, method, observeHttp),
     cleanup: (mode: ClearSyncMode) => clearAllData({ db, files, now: Date.now }, { syncMode: mode }),
   }) : undefined;
   return { uninstrumentedDb: db, ownerUserId: dataset.owner_user_id, canCreateHealthProfile: () => accountSession.state.user?.id === dataset.owner_user_id,

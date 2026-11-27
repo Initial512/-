@@ -97,8 +97,8 @@ export class AccountSession {
   async login(email: string, password: string, agreed = false) {
     return this.authenticate('/v1/auth/login', email, password, agreed);
   }
-  async register(email: string, password: string) {
-    return this.authenticate('/v1/auth/register', email, password);
+  async register(email: string, password: string, agreed = false) {
+    return this.authenticate('/v1/auth/register', email, password, agreed);
   }
   private async authenticate(path: '/v1/auth/login' | '/v1/auth/register', email: string, password: string, agreed = false) {
     const attempt = ++this.authenticationAttempt;
@@ -191,15 +191,15 @@ export class AccountSession {
     void work.finally(() => { if (this.flight === work) this.flight = null; this.lateRevocations.delete(g); }).catch(() => undefined);
     return work;
   }
-  authorized(path: string, body?: unknown, method?: string) {
+  authorized(path: string, body?: unknown, method?: string, observeHttp?: (status: number) => void) {
     const pending = this.restoreCheck;
-    if (!pending || pending.generation !== this.generation) return this.requestAuthorized(path, body, method);
+    if (!pending || pending.generation !== this.generation) return this.requestAuthorized(path, body, method, observeHttp);
     return pending.work.then(() => {
       this.check(pending.generation);
-      return this.requestAuthorized(path, body, method);
+      return this.requestAuthorized(path, body, method, observeHttp);
     });
   }
-  private async requestAuthorized(path: string, body?: unknown, method?: string) {
+  private async requestAuthorized(path: string, body?: unknown, method?: string, observeHttp?: (status: number) => void) {
     const g = this.generation;
     if (path.startsWith('/v1/ai/') && !hasCurrentAgreements(this.state.user?.agreements)) {
       throw new AccountError(403, 'agreements_required');
@@ -207,7 +207,8 @@ export class AccountSession {
     const send = async (token: string) => {
       this.check(g);
       try {
-        const result = await this.api.request(path, body, token, method);
+        const result = await (observeHttp && this.api.requestWithHttpStatus ? this.api.requestWithHttpStatus(path, body, token, method, observeHttp)
+          : this.api.request(path, body, token, method));
         this.check(g);
         return result;
       } catch (error) {

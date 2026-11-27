@@ -16,8 +16,9 @@ export type MealFood = {
 
 export type MealCardPhoto = { uri: string; thumbnailUri?: string; openLabel: string; imageLabel: string; onOpen: () => void };
 
-export function MealFoodCard({ label, photo, photoMissing, foods, onEdit, onIntake, locked }: {
+export function MealFoodCard({ label, photo, photoMissing, photoOnly = false, foods, onEdit, onIntake, locked }: {
   label: string; photo?: MealCardPhoto; photoMissing?: boolean; foods: readonly MealFood[];
+  photoOnly?: boolean;
   onEdit?: () => void; onIntake?: (ratio: IntakePortion) => void; locked: boolean;
 }) {
   const counted = foods.filter(food => food.kcal !== null);
@@ -26,23 +27,30 @@ export function MealFoodCard({ label, photo, photoMissing, foods, onEdit, onInta
     && INTAKE_PORTIONS.some(option => option.value === firstRatio) ? firstRatio : null;
   const subtotal = counted.length ? Math.round(counted.reduce((sum, item) => sum + (item.kcal ?? 0), 0)) : null;
   const thumbnailPlaceholder = <Icon name="photo" color={colors.muted} size={22} />;
+  const thumbnail = photo ? <Pressable accessibilityRole="button" accessibilityLabel={photo.openLabel}
+    onPress={photo.onOpen} style={({ pressed }) => [s.thumbnail, photoOnly && s.preview, pressed && s.pressed]}>
+    <MealThumbnail key={`${photo.thumbnailUri ?? ''}:${photo.uri}`} uri={photo.thumbnailUri ?? photo.uri}
+      fallbackUri={photo.uri} imageStyle={StyleSheet.absoluteFill} placeholder={thumbnailPlaceholder}
+      accessibilityLabel={photo.imageLabel} />
+  </Pressable> : null;
+  if (photoOnly) return <View>
+    {thumbnail ?? <View style={s.previewMissing}>
+      {thumbnailPlaceholder}<Text style={[s.note, s.previewMissingLabel]}>照片不可用</Text>
+    </View>}
+  </View>;
 
+  const edit = onEdit ? <Pressable accessibilityRole="button" accessibilityLabel={`编辑${label}`} onPress={onEdit}
+    style={({ pressed }) => [s.edit, pressed && s.pressed]}>
+    <Icon name="more" color={colors.muted} size={20} />
+  </Pressable> : null;
   return <Card style={s.card}>
     <View style={s.header}>
-      {photo ? <Pressable accessibilityRole="button" accessibilityLabel={photo.openLabel}
-        onPress={photo.onOpen} style={({ pressed }) => [s.thumbnail, pressed && s.pressed]}>
-        <MealThumbnail key={`${photo.thumbnailUri ?? ''}:${photo.uri}`} uri={photo.thumbnailUri ?? photo.uri}
-          fallbackUri={photo.uri} imageStyle={StyleSheet.absoluteFill} placeholder={thumbnailPlaceholder}
-          accessibilityLabel={photo.imageLabel} />
-      </Pressable> : photoMissing ? <View style={s.thumbnail} accessible accessibilityLabel="照片不可用">{thumbnailPlaceholder}</View> : null}
+      {thumbnail ?? (photoMissing ? <View style={s.thumbnail} accessible accessibilityLabel="照片不可用">{thumbnailPlaceholder}</View> : null)}
       <View style={s.heading}>
         <Text accessibilityRole="header" aria-level={2} style={s.title}>{label}</Text>
         {subtotal !== null ? <Text style={s.subtotal}>{subtotal} kcal</Text> : photoMissing ? <Text style={s.note}>照片不可用</Text> : null}
       </View>
-      {onEdit ? <Pressable accessibilityRole="button" accessibilityLabel={`编辑${label}`} onPress={onEdit}
-        style={({ pressed }) => [s.edit, pressed && s.pressed]}>
-        <Icon name="more" color={colors.muted} size={20} />
-      </Pressable> : null}
+      {edit}
     </View>
     {counted.some(food => !!food.id) ? <View style={s.portion}>
       <View style={s.portionHeading}>
@@ -76,6 +84,10 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   thumbnail: { width: 60, height: 60, borderRadius: 10, backgroundColor: colors.surfaceRaised, overflow: 'hidden',
     flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  preview: { width: '100%', aspectRatio: 16 / 10, height: 'auto' },
+  previewMissing: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12,
+    borderRadius: 10, backgroundColor: colors.surfaceRaised },
+  previewMissingLabel: { flexShrink: 1 },
   heading: { flex: 1, gap: 2 },
   title: { color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600' },
   subtotal: { color: colors.text, fontSize: 15, lineHeight: 21, fontVariant: ['tabular-nums'] },

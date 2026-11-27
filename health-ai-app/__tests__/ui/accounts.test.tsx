@@ -9,17 +9,21 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 import { AccountScreen, type AccountActions } from '../../src/features/accounts/AccountScreen.tsx';
 import { AccountBoundary } from '../../src/app/accounts/AccountBoundary.tsx';
-import { accountSession, activateAccountDataset, initializeAccountRegistry } from '../../src/application/accounts/runtime.ts';
+import { accountSession, activateAccountDataset, currentAccountDatasetDeps, initializeAccountRegistry } from '../../src/application/accounts/runtime.ts';
 import type { Dataset, DatasetRegistry } from '../../src/application/accounts/datasets.ts';
+import { accountApiUrl } from '../../src/config/accountFlags.ts';
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-haptics', () => ({ impactAsync: async () => undefined, ImpactFeedbackStyle: { Light: 'light' } }));
+jest.mock('expo-network', () => ({ addNetworkStateListener: () => ({ remove: () => undefined }) }));
 jest.mock('../../src/app/StartupFallback.tsx', () => ({ StartupFallback: () => null }));
+jest.mock('../../src/config/accountFlags.ts', () => ({ accountApiUrl: jest.fn(() => '') }));
 jest.mock('../../src/application/accounts/runtime.ts', () => ({
   accountSession: { state: { user: null, phase: 'signed_out' }, restore: jest.fn(), subscribe: jest.fn(() => () => undefined), login: jest.fn(), register: jest.fn(), acceptAgreements: jest.fn(), logout: jest.fn(), changePassword: jest.fn() },
   initializeAccountRegistry: jest.fn(),
   closeAccountDataset: jest.fn(),
   purgeDeletedAccountDatasets: jest.fn(async () => true),
   activateAccountDataset: jest.fn(),
+  currentAccountDatasetDeps: jest.fn(),
   withMaintenance: (work: () => Promise<void>) => work(),
 }));
 function Providers({ children }: React.PropsWithChildren) {
@@ -87,7 +91,7 @@ test('registration gates submission on matching valid passwords and consent, wit
   await fireEvent.changeText(input(), 'Synthetic-UI-Password');
   await fireEvent.changeText(confirmation(), 'Synthetic-UI-Password');
   await fireEvent.press(register());
-  expect(a.register).toHaveBeenCalledWith('synthetic-ui@example.com', 'Synthetic-UI-Password');
+  expect(a.register).toHaveBeenCalledWith('synthetic-ui@example.com', 'Synthetic-UI-Password', true);
   expect(confirmation().props.value).toBe('');
   expect(screen.queryByLabelText('邮件验证信息')).toBeNull();
 });
@@ -228,6 +232,7 @@ test('signed-out startup opens the branded welcome and starts registration on it
   await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
   await fireEvent.changeText(screen.getByLabelText('密码'), 'Synthetic-UI-Password');
   await fireEvent.changeText(screen.getByLabelText('确认密码'), 'Synthetic-UI-Password');
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
   await fireEvent.press(screen.getByRole('checkbox', { name: '我已阅读并同意《用户协议》和《隐私政策》' }));
   await fireEvent.press(screen.getByRole('button', { name: '注册' }));
   expect(screen.getByRole('header', { name: '创建账号' })).toBeTruthy();
@@ -237,6 +242,7 @@ test('signed-out startup opens the branded welcome and starts registration on it
   expect(screen.getByText('需要健康建档')).toBeTruthy();
   expect(getOrCreate).toHaveBeenCalledWith(user.id);
   expect(activateAccountDataset).toHaveBeenCalledWith(dataset);
+  expect(accountSession.register).toHaveBeenLastCalledWith(user.email, 'Synthetic-UI-Password', true);
   expect(screen.queryByText('选择本机记录')).toBeNull();
 });
 
@@ -272,7 +278,7 @@ test('existing server account logs in without registration and failed login stay
   const password = screen.getByLabelText('密码');
   expect(password.props.secureTextEntry).toBe(true);
   await fireEvent.changeText(password, 'Synthetic-UI-Password');
-  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
   const login = () => fireEvent.press(screen.getByRole('button', { name: '登录' }));
   await login();
   expect(screen.getByRole('alert').props.children).toBe('邮箱或密码错误');
@@ -346,7 +352,7 @@ test('a restored session opens local data and allows explicit consent in account
   expect(getOrCreate).toHaveBeenCalledTimes(1);
 });
 
-test('missing agreement receipt is handled in the login form after credential verification', async () => {
+test('existing login checkbox only confirms the general agreements', async () => {
   const user = { id: 'existing', email: 'existing@example.com', status: 'active' as const, agreements: { ...CURRENT_AGREEMENTS, accepted_at: 1800000000 } };
   accountSession.state = { user: null, phase: 'signed_out' };
   const { getOrCreate } = mockRegistry(datasetFor(user.id));
@@ -360,7 +366,9 @@ test('missing agreement receipt is handled in the login form after credential ve
   await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
   await fireEvent.changeText(screen.getByLabelText('密码'), 'Synthetic-UI-Password');
   const submit = () => fireEvent.press(screen.getByRole('button', { name: '登录' }));
-  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+  expect(screen.getByRole('checkbox')).toHaveAccessibleName('我已阅读并同意《用户协议》和《隐私政策》');
+  expect(screen.queryByText(/餐食照片原图|中国香港/)).toBeNull();
   await submit();
   expect(await screen.findByText('请先阅读并同意用户协议和隐私政策')).toBeTruthy();
   expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
@@ -373,6 +381,61 @@ test('missing agreement receipt is handled in the login form after credential ve
   expect(login).toHaveBeenLastCalledWith(user.email, 'Synthetic-UI-Password', true);
   expect(await screen.findByText(user.email)).toBeTruthy();
   expect(screen.queryByRole('checkbox')).toBeNull();
+});
+
+test.each([true, false, 'unavailable'] as const)('hosted sign-in checks consent after activation (offer: %s)', async (shouldOffer) => {
+  const user = { id: 'hosted', email: 'hosted@example.com', status: 'active' as const, agreements: { ...CURRENT_AGREEMENTS, accepted_at: 1 } };
+  accountSession.state = { user: null, phase: 'signed_out' };
+  const dataset = datasetFor(user.id);
+  mockRegistry(dataset);
+  const check = jest.fn(async () => {
+    if (shouldOffer === 'unavailable') throw new AccountError(405, 'request_failed');
+    return shouldOffer;
+  });
+  const dismiss = jest.fn(async () => { check.mockResolvedValue(false); });
+  const grant = jest.fn(async () => undefined);
+  const url = jest.mocked(accountApiUrl).mockReturnValue('https://account.example.com');
+  jest.mocked(currentAccountDatasetDeps).mockReturnValue({ sync: { shouldOfferConsent: check, dismissConsentPrompt: dismiss, grantConsent: grant } } as unknown as ReturnType<typeof currentAccountDatasetDeps>);
+  const login = jest.mocked(accountSession.login).mockImplementation(async () => {
+    accountSession.state = { user, phase: 'ready' };
+    return user;
+  });
+  const logout = jest.mocked(accountSession.logout).mockImplementationOnce(async () => {
+    accountSession.state = { user: null, phase: 'signed_out' };
+    return true;
+  });
+  const signIn = async () => {
+    await fireEvent.press(await screen.findByLabelText('已有账号？立即登录'));
+    await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
+    await fireEvent.changeText(screen.getByLabelText('密码'), 'Synthetic-UI-Password');
+    await fireEvent.press(screen.getByRole('button', { name: '登录' }));
+    expect(await screen.findByText(user.email)).toBeTruthy();
+  };
+  try {
+    const view = await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
+    expect(check).not.toHaveBeenCalled();
+    await signIn();
+    expect(activateAccountDataset).toHaveBeenCalledWith(dataset);
+    expect(check).toHaveBeenCalledTimes(1);
+    if (shouldOffer === true) {
+      expect(await screen.findByText('开启云同步？')).toBeTruthy();
+      expect(screen.getByText(/餐食照片原图.*中国香港.*个人信息出境/)).toBeTruthy();
+      expect(screen.getByRole('button', { name: '同意并开启' })).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: '暂不开启' }));
+      expect(dismiss).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText('开启云同步？')).toBeNull();
+      await fireEvent.press(screen.getByRole('button', { name: '退出当前账号' }));
+      await signIn();
+      expect(check).toHaveBeenCalledTimes(2);
+    }
+    expect(screen.queryByText('开启云同步？')).toBeNull();
+    expect(grant).not.toHaveBeenCalled();
+    await view.unmount();
+  } finally {
+    url.mockReturnValue('');
+    login.mockReset();
+    logout.mockReset();
+  }
 });
 
 test('offline startup opens only the verified local dataset and logout shows an unconfirmed revocation', async () => {

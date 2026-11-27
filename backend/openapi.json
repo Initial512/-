@@ -1218,6 +1218,27 @@
       }
     },
     "/v1/sync/consent": {
+      "get": {
+        "summary": "Consent Status",
+        "operationId": "consent_status_v1_sync_consent_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncConsentStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
       "post": {
         "summary": "Consent",
         "operationId": "consent_v1_sync_consent_post",
@@ -1246,6 +1267,27 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Revoke Consent",
+        "operationId": "revoke_consent_v1_sync_consent_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncConsentRevoked"
                 }
               }
             }
@@ -2639,6 +2681,19 @@
             "pattern": "^[^\\x00]+$",
             "title": "Device Id",
             "default": "unspecified"
+          },
+          "sync_consent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Consent"
           }
         },
         "additionalProperties": false,
@@ -2930,6 +2985,18 @@
             "type": "string",
             "maxLength": 262144,
             "title": "Data"
+          },
+          "consent_receipt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent Receipt"
           }
         },
         "additionalProperties": false,
@@ -3111,6 +3178,19 @@
             "pattern": "^[^\\x00]+$",
             "title": "Device Id",
             "default": "unspecified"
+          },
+          "sync_consent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Consent"
           },
           "agreements": {
             "anyOf": [
@@ -3365,6 +3445,53 @@
           "privacy_version"
         ],
         "title": "SyncConsent"
+      },
+      "SyncConsentRevoked": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "const": false,
+            "title": "Enabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "SyncConsentRevoked"
+      },
+      "SyncConsentStatus": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "can_revoke": {
+            "type": "boolean",
+            "title": "Can Revoke"
+          },
+          "photo_receipt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Receipt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled",
+          "can_revoke",
+          "photo_receipt"
+        ],
+        "title": "SyncConsentStatus"
       },
       "SyncOperation": {
         "properties": {

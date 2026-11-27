@@ -5,11 +5,13 @@ import json
 import time
 from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Response
-from sqlalchemy import delete, func, insert, literal, or_, select, tuple_
+from sqlalchemy import and_, delete, func, insert, literal, or_, select, tuple_
 from sqlalchemy.orm import Session
 from app.auth import Fault
+from app.auth_schemas import CURRENT_AGREEMENTS
 from app.content_vault import ContentVault
 from app.db import (
+    AccountAgreement,
     HealthRecord,
     HealthRecordVersion,
     HealthSyncBatch,
@@ -31,9 +33,12 @@ from app.meal_photos import (
     purge_photos,
 )
 from app.sync_schemas import (
+    HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION,
     MAX_PAYLOAD_BYTES,
     SyncBootstrap,
     SyncConsent,
+    SyncConsentRevoked,
+    SyncConsentStatus,
     SyncPull,
     SyncPush,
     SyncReset,
@@ -41,6 +46,13 @@ from app.sync_schemas import (
 
 MISSING = object()
 HEALTH_SYNC_CONSENT_VERSION = "health-privacy-2026-11-27.1"
+ACCOUNT_SYNC_CONSENT = or_(
+    HealthSyncConsent.privacy_version == HEALTH_SYNC_CONSENT_VERSION,
+    and_(
+        HealthSyncConsent.privacy_version == HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION,
+        HealthSyncConsent.photo_receipt.is_not(None),
+    ),
+)
 MEAL_ITEM_FIELDS = {"food_items", "items", "foods", "photos"}
 SNAPSHOT_TTL_SECONDS = 86400
 SNAPSHOTS_PER_USER = 4
@@ -122,7 +134,9 @@ class HealthSync:
         )
 
     def active_head(self, db, who):
-        user_id = self.locked_active_user(db, who).id
+        return self.ensure_head(db, self.locked_active_user(db, who).id)
+
+    def ensure_head(self, db, user_id):
         head = db.get(HealthSyncHead, user_id)
         if head is None:
             head = HealthSyncHead(user_id=user_id, generation=1, cursor=0)
@@ -143,7 +157,7 @@ class HealthSync:
                 HealthSyncConsent.privacy_version != PHOTO_CONSENT_VERSION,
                 or_(
                     HealthSyncConsent.device_id == device_id,
-                    HealthSyncConsent.privacy_version == HEALTH_SYNC_CONSENT_VERSION,
+                    ACCOUNT_SYNC_CONSENT,
                 ),
             )
             .limit(1)
@@ -152,12 +166,54 @@ class HealthSync:
             raise Fault(403, "sync_consent_required")
         return head
 
+    def account_photo_receipt(self, db, user_id):
+        return db.scalar(
+            select(HealthSyncConsent.photo_receipt).where(
+                HealthSyncConsent.user_id == user_id,
+                HealthSyncConsent.privacy_version == HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION,
+                HealthSyncConsent.photo_receipt.is_not(None),
+            ).limit(1)
+        )
+
+    def ensure_account_consent(self, db, user_id, device_id, requested):
+        self.require_vault()
+        if requested not in ("check", HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION):
+            raise Fault(409, "agreement_version_changed")
+        if self.account_photo_receipt(db, user_id):
+            return
+        if requested == "check":
+            raise Fault(403, "sync_consent_required")
+        agreement = (user_id, CURRENT_AGREEMENTS.terms_version, CURRENT_AGREEMENTS.privacy_version)
+        if db.get(AccountAgreement, agreement) is None:
+            raise Fault(403, "photo_policy_required")
+        self.ensure_head(db, user_id)
+        # Older revocations could leave device photo receipts behind.
+        if not db.scalar(select(HealthSyncConsent.user_id).where(
+            HealthSyncConsent.user_id == user_id,
+            HealthSyncConsent.privacy_version != PHOTO_CONSENT_VERSION,
+        ).limit(1)):
+            db.execute(delete(HealthSyncConsent).where(HealthSyncConsent.user_id == user_id))
+        key = (user_id, device_id, HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION)
+        saved = db.get(HealthSyncConsent, key)
+        if saved is None:
+            db.add(HealthSyncConsent(
+                user_id=user_id, device_id=device_id, privacy_version=key[2],
+                accepted_at=self.now(), photo_receipt=str(uuid4()),
+            ))
+        else:
+            saved.photo_receipt = str(uuid4())
+            saved.accepted_at = self.now()
+
     def consent(self, who, body: SyncConsent):
         user_id = who[0].id
         self.require_vault()
         if body.privacy_version == PHOTO_CONSENT_VERSION:
             raise Fault(403, "photo_consent_required")
         with Session(self.engine) as db, db.begin():
+            if body.privacy_version == HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION:
+                self.locked_active_user(db, who)
+                self.ensure_account_consent(db, user_id, body.device_id, body.privacy_version)
+                return {"status": "accepted"}
             self.active_head(db, who)
             key = (user_id, body.device_id, body.privacy_version)
             if db.get(HealthSyncConsent, key) is None:
@@ -174,24 +230,25 @@ class HealthSync:
     def consent_status(self, who):
         with Session(self.engine) as db, db.begin():
             user_id = self.locked_active_user(db, who, read_only=True).id
-            version = db.scalar(
-                select(HealthSyncConsent.privacy_version)
+            receipt = db.execute(
+                select(ACCOUNT_SYNC_CONSENT, HealthSyncConsent.photo_receipt)
                 .where(
                     HealthSyncConsent.user_id == user_id,
                     HealthSyncConsent.privacy_version != PHOTO_CONSENT_VERSION,
                 )
-                .order_by((HealthSyncConsent.privacy_version == HEALTH_SYNC_CONSENT_VERSION).desc())
+                .order_by(ACCOUNT_SYNC_CONSENT.desc(), HealthSyncConsent.photo_receipt.is_not(None).desc())
                 .limit(1)
-            )
-            return {"enabled": version == HEALTH_SYNC_CONSENT_VERSION, "can_revoke": version is not None}
+            ).first()
+            return {
+                "enabled": bool(receipt and receipt[0]),
+                "can_revoke": receipt is not None,
+                "photo_receipt": receipt[1] if receipt and receipt[0] else None,
+            }
 
     def revoke_consent(self, who):
         with Session(self.engine) as db, db.begin():
             user_id = self.locked_active_user(db, who).id
-            db.execute(delete(HealthSyncConsent).where(
-                HealthSyncConsent.user_id == user_id,
-                HealthSyncConsent.privacy_version != PHOTO_CONSENT_VERSION,
-            ))
+            db.execute(delete(HealthSyncConsent).where(HealthSyncConsent.user_id == user_id))
             return {"enabled": False}
 
     def version(self, db, user_id, entity_type, entity_id, revision):
@@ -997,12 +1054,12 @@ class HealthSync:
         def consent(body: SyncConsent, who=Depends(principal)):
             return self.consent(who, body)
 
-        @router.get("/consent")
+        @router.get("/consent", response_model=SyncConsentStatus)
         def consent_status(response: Response, who=Depends(principal)):
             response.headers["Cache-Control"] = "no-store"
             return self.consent_status(who)
 
-        @router.delete("/consent")
+        @router.delete("/consent", response_model=SyncConsentRevoked)
         def revoke_consent(who=Depends(principal)):
             return self.revoke_consent(who)
 

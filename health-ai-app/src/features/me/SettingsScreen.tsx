@@ -1,25 +1,21 @@
 import { useRef, useState } from 'react';
 import type { MeRow } from '../../config/featureFlags.ts';
 import type { KeyStatusKind } from '../../application/keySetup.ts';
-import type { CloudSyncController } from '../../application/cloudSync.ts';
-import type { AccountState } from '../../application/accounts/session.ts';
 import { ConfirmDialog } from '../../ui/moonlight/Page.tsx';
 import { APP_VERSION } from '../../config/appMetadata.ts';
 import { SettingsGroup, SettingsItem, SettingsLayout } from './SettingsList.tsx';
-import { useSyncStatus } from './SyncSettingsScreen.tsx';
 
 const KEY_STATUS_TEXT: Record<KeyStatusKind | 'loading' | 'error', string> = {
   none: '未设置', verified: '已验证', unverified: '未验证', legacy: '未测试', paused: '已暂停',
   awaiting_resume: '等待确认', loading: '读取中', error: '读取失败',
 };
-export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onOpenGeneral, sync, managed = false,
-  accountEmail, accountPhase, online, onOpenAccount, onOpenSync, onSignOut }: {
+export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onOpenGeneral, managed = false,
+  accountEmail, onOpenAccount, onSignOut }: {
   rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error';
   onBack: () => void; onOpen: (row: MeRow) => void; onOpenGeneral?: () => void;
-  sync?: CloudSyncController; managed?: boolean; accountEmail?: string | null; accountPhase?: AccountState['phase']; online?: boolean | null;
-  onOpenAccount?: () => void; onOpenSync?: () => void; onSignOut?: () => Promise<void>;
+  managed?: boolean; accountEmail?: string | null;
+  onOpenAccount?: () => void; onSignOut?: () => Promise<void>;
 }) {
-  const syncStatus = useSyncStatus(sync, accountPhase, online);
   const [confirming, setConfirming] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,8 +38,7 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onOpenGeneral,
   return <SettingsLayout title="设置" onBack={onBack} backLabel="返回我的">
     {managed ? <SettingsGroup title="账号">
       <SettingsItem label="账号邮箱" icon="mail" value={accountEmail ?? '—'} summary divider />
-      <SettingsItem label="账号与安全" icon="shield" onPress={onOpenAccount} divider={!!onOpenSync} />
-      {onOpenSync ? <SettingsItem label="云同步" icon="retry" value={syncStatus.label} onPress={onOpenSync} /> : null}
+      <SettingsItem label="账号与安全" icon="shield" onPress={onOpenAccount} />
     </SettingsGroup> : null}
     {onOpenGeneral || (!managed && rows.includes('aiKey')) ? <SettingsGroup>
       {onOpenGeneral ? <SettingsItem label="通用设置" icon="sliders" divider={!managed && rows.includes('aiKey')} onPress={onOpenGeneral} /> : null}

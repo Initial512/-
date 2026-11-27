@@ -379,6 +379,7 @@ class HealthSyncConsent(Base):
     device_id: Mapped[str] = mapped_column(String(100), primary_key=True)
     privacy_version: Mapped[str] = mapped_column(String(40), primary_key=True)
     accepted_at: Mapped[int] = mapped_column(Integer)
+    photo_receipt: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
 
 class HealthSyncHead(Base):

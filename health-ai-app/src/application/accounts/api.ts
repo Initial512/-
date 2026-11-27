@@ -13,6 +13,8 @@ export class AccountError extends Error {
 }
 export interface AccountTransport {
   request(path: string, body?: unknown, access?: string, method?: string): Promise<unknown>;
+  requestWithHttpStatus?(path: string, body: unknown, access: string | undefined, method: string | undefined,
+    observeHttp: (status: number) => void): Promise<unknown>;
 }
 export function accountUser(value: unknown): AccountUser {
   const v = value as Partial<AccountUser> | null;
@@ -30,7 +32,8 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
   const url = new URL(base);
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('账号服务必须使用 HTTPS');
   const origin = base.replace(/\/$/, '');
-  return { async request(path, body, access, method = body === undefined ? 'GET' : 'POST') {
+  async function request(path: string, body?: unknown, access?: string, method = body === undefined ? 'GET' : 'POST',
+    observeHttp?: (status: number) => void) {
     const aiSubmit = (path === '/v1/ai/recognitions' || path === '/v1/ai/recipe-recommendations') && method === 'POST';
     const lookup = /^\/v1\/ai\/operations\/[0-9a-f-]{36}$/i.test(path) && method === 'GET';
     const sync = (/^\/v1\/sync\/(consent|bootstrap|push|pull|reset|photos\/(consent|upload|download|verify))$/.test(path) && method === 'POST')
@@ -44,12 +47,15 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
       const response = await fetcher(origin + path, { method, headers: { 'Content-Type': 'application/json', ...(access ? { Authorization: `Bearer ${access}` } : {}),
         ...(path === '/v1/me' && method === 'GET' ? { 'X-Qingshi-Privacy-Version': CURRENT_AGREEMENTS.privacy_version } : {}),
         ...(operation ? { 'Idempotency-Key': operation } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal, redirect: 'error' });
+      try { observeHttp?.(response.status); } catch { /* Observation cannot affect the request. */ }
       if (!response.ok) {
         // Read only known account codes and the stable AI error code, never server messages.
         const reported: unknown = await Promise.resolve().then(() => response.json())
           .then(v => (v as { error?: { code?: unknown } } | null)?.error?.code, () => null);
         const knownAccountCode = (response.status === 400 && reported === 'incorrect_password')
-          || (response.status === 409 && reported === 'agreement_version_changed');
+          || (response.status === 409 && reported === 'agreement_version_changed')
+          || (response.status === 403 && reported === 'sync_consent_required'
+            && (path === '/v1/auth/login' || path === '/v1/auth/register'));
         if (path === '/v1/auth/register' && response.status === 409 && !knownAccountCode) throw new AccountError(409, 'email_in_use');
         if (!aiSubmit && !lookup && !sync && !knownAccountCode) {
           const agreementApiUnsupported = path === '/v1/me/agreements'
@@ -64,5 +70,6 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
       return response.status === 204 ? undefined : await response.json();
     } catch (error) { if (error instanceof AccountError) throw error; throw new AccountError(0, 'network'); }
     finally { clearTimeout(timer); }
-  } };
+  }
+  return { request, requestWithHttpStatus: request };
 }

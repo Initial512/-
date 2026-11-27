@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
+import type { AccountState } from '../../application/accounts/session.ts';
+import type { CloudSyncController } from '../../application/cloudSync.ts';
 import { APP_VERSION, ANDROID_VERSION_CODE } from '../../config/appMetadata.ts';
 import { ConfirmDialog } from '../../ui/moonlight/Page.tsx';
 import { SettingsGroup, SettingsItem, SettingsLayout, SettingsNote } from './SettingsList.tsx';
+import { useSyncStatus } from './SyncSettingsScreen.tsx';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -10,9 +13,11 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 }
 
-export function GeneralSettingsScreen({ onBack, onClearCache, onCacheSize }: {
+export function GeneralSettingsScreen({ onBack, onClearCache, onCacheSize, onOpenSync, sync, accountPhase, online }: {
   onBack: () => void; onClearCache: () => Promise<void>; onCacheSize?: () => Promise<number>;
+  onOpenSync?: () => void; sync?: CloudSyncController; accountPhase?: AccountState['phase']; online?: boolean | null;
 }) {
+  const syncStatus = useSyncStatus(onOpenSync ? sync : undefined, accountPhase, online);
   const [confirming, setConfirming] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [succeeded, setSucceeded] = useState(false);
@@ -52,6 +57,7 @@ export function GeneralSettingsScreen({ onBack, onClearCache, onCacheSize }: {
   };
   return <SettingsLayout title="通用设置" onBack={onBack}>
     <SettingsGroup>
+      {onOpenSync ? <SettingsItem label="云同步" icon="retry" value={syncStatus.label} onPress={onOpenSync} divider /> : null}
       <SettingsItem label="清除缓存" icon="storage" value={onCacheSize ? size ?? '计算中' : undefined} busy={clearing} onPress={() => {
         setSucceeded(false);
         setError(null);

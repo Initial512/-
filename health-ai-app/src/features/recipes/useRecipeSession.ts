@@ -20,8 +20,6 @@ export interface RecipeChipBox { x: number; y: number; width: number; height: nu
 export interface RecipeChipLayout {
   fontScale: number;
   boxes: Record<string, RecipeChipBox>;
-  height: number;
-  wash: { top: number; height: number };
 }
 
 interface PendingRecovery {

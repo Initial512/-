@@ -36,6 +36,7 @@ from app.auth_schemas import (
     Tokens,
     Password,
 )
+from app.sync_schemas import HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION
 
 
 class Fault(Exception):
@@ -232,7 +233,7 @@ class Auth:
             db.add(AccountAgreement(user_id=user_id, **receipt.model_dump()))
         return receipt
 
-    def install(self, app):
+    def install(self, app, ensure_sync_consent):
         from app.schemas import Error
 
         router = APIRouter(
@@ -288,6 +289,9 @@ class Auth:
                     raise
                 if body.agreements is not None:
                     self.record_agreements(db, user.id, body.agreements)
+                if body.sync_consent is not None:
+                    db.flush()
+                    ensure_sync_consent(db, user.id, body.device_id, body.sync_consent)
                 tokens = self.issue(db, user, body.device_id)
                 self.audit(db, user.id, "registered")
                 db.commit()
@@ -314,6 +318,11 @@ class Auth:
                     self.audit(db, user.id if user else None, "login_failed")
                     db.commit()
                     raise Fault(401, "auth")
+                if body.sync_consent is not None:
+                    if body.sync_consent == HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION:
+                        self.record_agreements(db, user.id, CURRENT_AGREEMENTS)
+                        db.flush()
+                    ensure_sync_consent(db, user.id, body.device_id, body.sync_consent)
                 tokens = self.issue(db, user, body.device_id)
                 self.audit(db, user.id, "login")
                 db.commit()

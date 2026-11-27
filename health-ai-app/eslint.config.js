@@ -5,7 +5,7 @@ const expoConfig = require('eslint-config-expo/flat');
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['dist/*', 'android/*', 'ios/*', '.expo/*', 'modules/*/android/build/**', 'modules/*/android/.gradle/**'],
+    ignores: ['dist/*', 'android/*', 'ios/*', '.expo/*', 'artifacts/**', 'modules/*/android/build/**', 'modules/*/android/.gradle/**'],
   },
   {
     // 禁止直接 console 输出：所有日志必须经过脱敏 logger，避免 Key 泄露

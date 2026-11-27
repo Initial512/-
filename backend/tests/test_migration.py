@@ -15,6 +15,10 @@ def test_migration(tmp_path, monkeypatch):
     engine = create_engine(url)
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())
+    assert any(
+        column["name"] == "photo_receipt" and column["nullable"]
+        for column in inspector.get_columns("health_sync_consents")
+    )
     assert "ai_requests" in tables
     assert {
         "health_records",

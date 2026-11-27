@@ -303,18 +303,30 @@ test('pending append starts directly without a fee dialog', async () => {
   expect(onRetry).toHaveBeenCalledTimes(1);
 });
 
-test.each([1, 2])('detail menu has only date, type and delete with %s photos', async photoCount => {
-  const p = props({ presentation: 'detail', record, photoCount, edit: editProps(), onAppend: jest.fn() });
+test.each([1, 2])('detail menu has only date, type and photo deletion with %s photos', async photoCount => {
+  const photos = Array.from({ length: photoCount }, (_, index) => ({ id: `photo-${index + 1}`, uri: `file:///photo-${index + 1}.jpg`, available: true }));
+  const onConfirmDeletePhoto = jest.fn(async (_id: string) => {});
+  const p = props({ presentation: 'detail', record, photos, photoCount, edit: editProps(), onAppend: jest.fn(),
+    onConfirmDeletePhoto, onCorrectFood: jest.fn(async () => {}) });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
-  expect(screen.queryByRole('button', { name: /换这张/ })).toBeNull();
+  if (photoCount > 1) {
+    await fireEvent.press(screen.getByRole('button', { name: '查看第 2 张完整照片' }));
+    await fireEvent.press(screen.getByRole('button', { name: '关闭完整照片' }));
+  }
   await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
-  for (const name of ['修改日期', '修改餐次', '删除这条记录']) expect(screen.getByRole('button', { name })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: /换这张|添加照片/ })).toBeNull();
+  const buttons = within(screen.getByTestId('sheet-scroll-content')).getAllByRole('button');
+  expect(buttons.map(button => button.props.accessibilityLabel)).toEqual(['修改日期', '修改餐次', '删除当前照片']);
+  await fireEvent.press(screen.getByRole('button', { name: '删除当前照片' }));
+  expect(await screen.findByText('删除这张餐食照片？')).toBeTruthy();
+  expect(onConfirmDeletePhoto).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: /^删除$/ }));
+  expect(onConfirmDeletePhoto).toHaveBeenCalledWith(`photo-${photoCount}`);
+  expect(p.onConfirmDelete).not.toHaveBeenCalled();
   expect(p.onRetake).not.toHaveBeenCalled();
 });
 
 test.each(['detail', 'result'] as const)('%s header scroll placement and safe area remain scoped', async presentation => {
-  await render(<Providers><MealResultScreen {...props({ presentation })} /></Providers>);
+  await render(<Providers><MealResultScreen {...props({ presentation, edit: editProps() })} /></Providers>);
   const content = screen.getByTestId('meal-content');
   const header = screen.getByTestId('meal-header');
   if (presentation === 'detail') {
@@ -566,15 +578,14 @@ test.each([
   { photoCount: 2 },
   { record: { ...record, meal_status: 'queued', job_state: 'queued' as const } },
   { record: null },
-])('detail without foods and without canRetake only offers 返回 %o', async overrides => {
+])('detail without foods or retake uses the header for return %o', async overrides => {
   const p = unrecognizedDetail(overrides);
   await render(<Providers><MealResultScreen {...p} /></Providers>);
   expect(screen.queryByRole('button', { name: '添加照片' })).toBeNull();
   expect(screen.queryByRole('button', { name: '重新拍摄' })).toBeNull();
   expect(screen.queryByText(/添加照片/)).toBeNull();
-  const primary = screen.getByTestId('result-action');
-  expect(primary.props.accessibilityLabel).toBe('返回上一页');
-  await fireEvent.press(primary);
+  expect(screen.queryByTestId('result-action')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
   expect(p.onBack).toHaveBeenCalledTimes(1);
   expect(p.onRetake).not.toHaveBeenCalled();
   expect(p.onAppend).not.toHaveBeenCalled();
@@ -761,10 +772,9 @@ test('0.3.16 N2 the AI estimate note shows only when the meal has a nutrition es
 });
 
 test.each([
-  ['not started', { consent_state: null, remaining_requests: null }, '照片已保存，点击「开始识别」后才会发送给 DeepSeek 识别。'],
+  ['not started', { consent_state: null, remaining_requests: null }, '点击「开始识别」后才会发送给 DeepSeek 识别。'],
   ['request sent without a result', { consent_state: 'granted' as const, remaining_requests: 0 }, '本次识别请求已发出但没有得到结果，不会自动重试，可点击「开始识别」重试。'],
   ['delivery uncertain', { consent_state: 'delivery_uncertain' as const, remaining_requests: 0 }, '上次请求可能已送达，再次识别可能重复计费，需要时请点击「开始识别」重试。'],
-  ['queued and authorized', { consent_state: 'granted' as const, remaining_requests: 1 }, '已排队，等待识别。'],
 ])('0.3.16 N1 queued photo status (%s) has no per-request fee-confirmation wording', async (_name, consent, expected) => {
   const queued = { ...record, job_state: 'queued' as const, attempts: 0, result_json: null, ...consent };
   await render(<Providers><MealResultScreen {...props({ presentation: 'detail', meal: { ...meal, status: 'queued', nutrition: null, names: [] }, record: queued })} /></Providers>);
@@ -773,9 +783,49 @@ test.each([
   expect(screen.queryByText('重新识别这份餐食？')).toBeNull();
 });
 
-test('five photo cards use thumbnail resources and open their originals without losing viewer navigation', async () => {
+test.each([
+  ['queued', '等待识别'], ['processing', '正在识别'], ['retry_wait', '等待重试'], ['failed_final', '识别未完成'],
+] as const)('%s detail groups status, time and photo without repeating them', async (state, label) => {
+  const pending = { ...record, meal_status: state, job_state: state, result_json: null,
+    consent_state: 'granted' as const, remaining_requests: 1, last_error_class: state === 'failed_final' ? 'network' : null };
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', meal: null, record: pending,
+    edit: editProps(), onCorrectFood: jest.fn(async () => {}) })} /></Providers>);
+  const card = within(screen.getByTestId('meal-status-content'));
+  expect(card.getByRole('header', { name: label })).toBeTruthy();
+  expect(card.getByText('11月3日 08:00')).toBeTruthy();
+  expect(screen.getAllByText(label)).toHaveLength(1);
+  expect(screen.queryByText(/照片已保存|暂无食物明细|照片 1|已排队，等待识别/)).toBeNull();
+  expect(screen.getAllByRole('button', { name: '返回上一页' })).toHaveLength(1);
+  expect(screen.queryAllByRole('button', { name: '餐食更多操作' })).toHaveLength(state === 'queued' ? 0 : 1);
+  expect(card.queryByRole('button', { name: '编辑餐食照片' })).toBeNull();
+  await fireEvent.press(card.getByRole('button', { name: '查看完整餐食照片' }));
+  expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe('file:///test.jpg');
+});
+
+test('failed detail keeps retry available and limits the top menu to meal metadata', async () => {
+  const onRetry = jest.fn<ComponentProps<typeof MealResultScreen>['onRetry']>(async intent => {
+    expect(intent.consume()).toBe(true);
+  });
+  const failed = { ...record, meal_status: 'failed_final' as const, job_state: 'failed_final' as const,
+    result_json: null, last_error_class: 'network' };
+  await render(<Providers><MealResultScreen {...props({ presentation: 'detail', meal: null, record: failed, onRetry,
+    edit: editProps(), onCorrectFood: jest.fn(async () => {}) })} /></Providers>);
+  expect(within(screen.getByTestId('meal-status-content')).getByText('网络请求未完成')).toBeTruthy();
+  expect(screen.getByText('重试可能产生调用费用')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
+  const buttons = within(screen.getByTestId('sheet-scroll-content')).getAllByRole('button');
+  expect(buttons.map(button => button.props.accessibilityLabel)).toEqual(['修改日期', '修改餐次']);
+  await fireEvent.press(screen.getAllByRole('button', { name: '关闭餐食操作' })[0]!);
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
+  await waitFor(() => expect(onRetry).toHaveBeenCalledWith(expect.any(Object), 'photo'));
+  expect(onRetry).toHaveBeenCalledTimes(1);
+});
+
+test.each(['result', 'detail'] as const)('%s five-photo thumbnails open their originals without losing viewer navigation', async presentation => {
   const photos = Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, uri: `file:///p${i}.jpg`, thumbnailUri: `file:///p${i}.thumb.jpg`, available: true }));
-  await render(<Providers><MealResultScreen {...props({ photos, photoCount: 5 })} /></Providers>);
+  const pending = { ...record, meal_status: 'processing' as const, job_state: 'processing' as const, result_json: null };
+  await render(<Providers><MealResultScreen {...props({ photos, photoCount: 5, presentation,
+    ...(presentation === 'detail' ? { meal: null, record: pending } : {}) })} /></Providers>);
   for (let i = 0; i < 5; i++) {
     const button = screen.getByRole('button', { name: `查看第 ${i + 1} 张完整照片` });
     expect(within(button).getByLabelText(`第 ${i + 1} 张照片缩略图`).props.source.uri).toBe(photos[i]!.thumbnailUri);

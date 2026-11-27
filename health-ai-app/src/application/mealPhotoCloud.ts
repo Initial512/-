@@ -6,16 +6,12 @@ import { assertEditingAvailable, withLocalActivity, withPhotoScan } from '../inf
 import { type FileOps, removePhotoFilesWithResult } from '../infrastructure/photos/photoStore.ts';
 import { thumbRelativePath } from '../domain/photos/photoPaths.ts';
 
-export const PHOTO_BACKUP_CONSENT = 'meal-photos-2026-11-26.1';
-const PHOTO_BACKUP_SETTING = 'meal_photo_backup_consent';
-// The existing insert trigger queues photos only for the enabled value.
-const PHOTO_BACKUP_PAUSED = `paused:${PHOTO_BACKUP_CONSENT}`;
-export type PhotoBackupPreference = 'unasked' | 'enabled' | 'paused';
+export const PHOTO_ACCOUNT_CONSENT_SETTING = 'meal_photo_account_consent';
 const CHUNK_BYTES = 192 * 1024;
 const MAX_BYTES = 8 * 1024 * 1024;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 type Photo = { status: string; id: string; meal_id: string; relative_path: string; sha256: string; byte_size: number };
-type PendingPhoto = Photo & { failures: number; retry_after: number };
+type PendingPhoto = Photo & { failures: number; retry_after: number; consent_receipt: string | null };
 type Context = { device_id: string; generation: number };
 type Options = {
   db: SqlDatabase; files: FileOps; now: () => number; ownerCurrent: () => boolean; online?: () => Promise<boolean>;
@@ -25,6 +21,11 @@ type Options = {
 
 const live = `SELECT p.* FROM meal_photos p JOIN meals m ON m.id=p.meal_id
   WHERE m.deleted_at IS NULL AND p.status!='deleted' AND ${officialPhoto('p')}`;
+const backupAllowed = `
+  AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key='meal_photo_backup_consent' AND value LIKE 'paused:%')
+  AND EXISTS (SELECT 1 FROM app_settings WHERE
+    (key='meal_photo_account_consent' AND value=b.consent_receipt)
+    OR (b.consent_receipt IS NULL AND key='meal_photo_backup_consent' AND value='meal-photos-2026-11-26.1'))`;
 const available = `AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id=p.meal_id AND NOT ${retiredReplaceJob('j')} AND (
   j.state IN ('queued','retry_wait','processing') OR (
     j.state='completed' AND (json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json END,'$.append_review.status')='pending'
@@ -80,39 +81,6 @@ export class MealPhotoCloud {
     return result;
   }
 
-  async hasConsent(): Promise<boolean> {
-    return !!await this.options.db.getFirstAsync('SELECT 1 FROM app_settings WHERE key=? AND value=?',
-      [PHOTO_BACKUP_SETTING, PHOTO_BACKUP_CONSENT]);
-  }
-
-  async getBackupPreference(): Promise<PhotoBackupPreference> {
-    this.assertOwner();
-    const setting = await this.options.db.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', [PHOTO_BACKUP_SETTING]);
-    if (setting?.value === PHOTO_BACKUP_CONSENT) return 'enabled';
-    return setting?.value === PHOTO_BACKUP_PAUSED ? 'paused' : 'unasked';
-  }
-
-  async setBackupEnabled(enabled: boolean): Promise<void> {
-    this.assertOwner();
-    const [before, after] = enabled ? [PHOTO_BACKUP_PAUSED, PHOTO_BACKUP_CONSENT] : [PHOTO_BACKUP_CONSENT, PHOTO_BACKUP_PAUSED];
-    const result = await this.options.db.runAsync('UPDATE app_settings SET value=? WHERE key=? AND value=?',
-      [after, PHOTO_BACKUP_SETTING, before]);
-    if (!result.changes) throw new AccountError(409, 'photo_backup_preference_changed');
-    await this.flight;
-    if (enabled) this.start();
-  }
-
-  async grantConsent(): Promise<void> {
-    const context = await this.context();
-    const response = await this.request('consent', context, context) as { status?: string };
-    if (response.status !== 'accepted') throw new AccountError(502, 'invalid_response');
-    const saved = await this.options.db.runAsync(`INSERT INTO app_settings(key,value) SELECT 'meal_photo_backup_consent',?
-      WHERE EXISTS (SELECT 1 FROM sync_state WHERE generation=? AND reset_pending=0 AND disabled=0)
-      ON CONFLICT(key) DO UPDATE SET value=excluded.value`, [PHOTO_BACKUP_CONSENT, context.generation]);
-    if (!saved.changes) throw new AccountError(409, 'generation_changed');
-    this.start();
-  }
-
   private ref(photo: Photo, context: Context) {
     return { ...context, meal_id: photo.meal_id, photo_id: photo.id, sha256: photo.sha256, byte_size: photo.byte_size };
   }
@@ -164,18 +132,19 @@ export class MealPhotoCloud {
       }
     });
 
-    if (!files.readBase64 || !await this.hasConsent() || this.options.online && !await this.options.online()) {
+    if (!files.readBase64 || this.options.online && !await this.options.online()) {
       return deletions.length ? 30_000 : undefined;
     }
-    const context = await this.context();
-    const photo = await db.getFirstAsync<PendingPhoto>(`SELECT p.*,b.failures,b.retry_after
+    const photo = await db.getFirstAsync<PendingPhoto>(`SELECT p.*,b.failures,b.retry_after,b.consent_receipt
       FROM meal_photo_backup b JOIN meal_photos p ON p.id=b.photo_id JOIN meals m ON m.id=p.meal_id
       WHERE m.deleted_at IS NULL AND p.status='local_saved' AND ${officialPhoto('p')}
         AND b.confirmed_sha256 IS NULL AND p.byte_size<=?
         AND NOT EXISTS (SELECT 1 FROM sync_outbox o WHERE o.entity_type='meal' AND o.entity_id=m.id)
+        ${backupAllowed}
       ORDER BY b.retry_after,p.created_at LIMIT 1`, [MAX_BYTES]);
     if (!photo) return deletions.length ? 30_000 : undefined;
     if (photo.retry_after > now()) return photo.retry_after - now();
+    const context = await this.context();
     this.active.add(photo.id);
     try {
       await this.upload(photo, context, await files.readBase64(photo.relative_path));
@@ -190,16 +159,16 @@ export class MealPhotoCloud {
     return 0;
   }
 
-  private async upload(photo: Photo, context: Context, base64: string) {
+  private async upload(photo: PendingPhoto, context: Context, base64: string) {
     if (!this.transferable(photo)) throw new Error('照片标识无效');
     const { db } = this.options;
-    const ref = this.ref(photo, context);
+    const ref = { ...this.ref(photo, context), ...(photo.consent_receipt ? { consent_receipt: photo.consent_receipt } : {}) };
     let offset = 0;
     // Probe the server's committed offset first. Lost receipts and process death share this path.
     let data = '';
     for (;;) {
-      if (!await db.getFirstAsync(`SELECT 1 FROM meal_photo_backup WHERE photo_id=? AND confirmed_sha256 IS NULL
-        AND EXISTS (SELECT 1 FROM app_settings WHERE key=? AND value=?)`, [photo.id, PHOTO_BACKUP_SETTING, PHOTO_BACKUP_CONSENT])) return;
+      if (!await db.getFirstAsync(`SELECT 1 FROM meal_photo_backup b WHERE photo_id=? AND confirmed_sha256 IS NULL
+        AND b.consent_receipt IS ? ${backupAllowed}`, [photo.id, photo.consent_receipt])) return;
       const reply = await this.request('upload', { ...ref, offset, data }, context) as {
         offset: number; complete: boolean; sha256: string; byte_size: number;
       };

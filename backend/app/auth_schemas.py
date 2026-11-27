@@ -30,6 +30,7 @@ class Login(Credentials):
     device_id: str = Field(
         default="unspecified", min_length=1, max_length=100, pattern=r"^[^\x00]+$"
     )
+    sync_consent: str | None = Field(default=None, min_length=1, max_length=40)
 
 
 class AgreementVersions(Strict):
