@@ -21,6 +21,9 @@ import { MeScreen, PermissionsScreen, PrivacyScreen, TermsScreen, WelcomeScreen 
 import { RecordsScreen } from '../../features/records/RecordsScreen.tsx';
 import type { ReactNode } from 'react';
 import { memo, useCallback, useMemo } from 'react';
+import { View } from 'react-native';
+import { BackScope } from '../../ui/navigation/BackContext.tsx';
+import { PageSlides } from '../../ui/navigation/PageSlides.tsx';
 import type { AppDeps } from '../../application/deps.ts';
 import type { useRecordsData } from '../../features/records/useRecordsData.ts';
 import type { useJobQueue } from '../useJobQueue.ts';
@@ -28,10 +31,14 @@ import type { useLocalSnapshot } from '../useLocalSnapshot.ts';
 import type { useMealDetail } from '../useMealDetail.ts';
 import type { useNavigation } from '../useNavigation.ts';
 import type { usePhotoCapture } from '../usePhotoCapture.ts';
+import type { Route } from '../navigation/stack.ts';
+import { RootTabs } from '../overlays/RootTabs.tsx';
 import { MealRoute } from './MealRoute.tsx';
 
 const HomeScreen = memo(MoonlightHome);
 const RecordsPage = memo(RecordsScreen);
+const settingsPages = new Set<Route['name']>(['settings', 'generalSettings', 'syncSettings', 'aiKey', 'privacy', 'terms', 'permissions', 'about']);
+const noPages = [] as const;
 
 interface AppRouterProps {
   deps: AppDeps;
@@ -54,7 +61,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
   detail, queue, photo, recipes, online, minSelectableDate, selectHomeDate, openMeal }: AppRouterProps) {
   const account = useAccountEntry();
   const managed = isWebAccountPreview() || !!deps.recipeCatalog;
-  const { route, dispatch, push, pop } = nav;
+  const { nav: { stack }, route, dispatch, push, pop } = nav;
   const openSettings = () => push({ name: 'settings' });
   const { data, home, refresh } = session;
   const { planning, homeRecordDates, dashboard, keyState, failedCount, meals, mealCount } = data;
@@ -93,62 +100,86 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
   }, [deps, dispatch, refresh, refreshRecordsAfterMealChange]);
   const measureCache = useCallback(() => cacheSize(deps), [deps]);
   const healthPlanning = useMemo(() => createHealthPlanning(deps), [deps]);
-  let screen: ReactNode;
-  switch (route.name) {
-    case 'welcome':
-      screen = <WelcomeScreen onStart={() => push({ name: 'health', onboarding: true })} />; break;
-    case 'health':
-      screen = <HealthProfileScreen key={`health-${route.onboarding}`} planning={healthPlanning} onboarding={route.onboarding} initialStep={route.step}
-        onReturnHome={() => dispatch({ type: 'reset', stack: [{ name: 'home' }] })}
-        onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
-    case 'privacy': screen = <PrivacyScreen managed={managed} onBack={pop} />; break;
-    case 'terms': screen = <TermsScreen onBack={pop} />; break;
-    case 'permissions': screen = <PermissionsScreen onBack={pop} />; break;
-    case 'about': screen = <AboutScreen onBack={pop} onTerms={() => openMe('terms')} onPrivacy={() => openMe('privacy')} />; break;
-    case 'generalSettings': screen = <GeneralSettingsScreen onBack={pop} onClearCache={() => clearCache(deps)} onCacheSize={measureCache} />; break;
-    case 'syncSettings': screen = <SyncSettingsScreen sync={deps.sync} photoCloud={deps.photoCloud} accountPhase={account?.phase} online={online}
-      onBack={pop} onLogin={account ? () => account.open('login') : undefined} />; break;
-    case 'settings': screen = <SettingsScreen managed={managed} accountEmail={account?.user?.email} accountPhase={account?.phase} online={online}
-      onOpenAccount={account ? () => account.open('account') : undefined} sync={deps.sync}
-      onOpenSync={managed ? () => push({ name: 'syncSettings' }) : undefined}
-      rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe}
-      onOpenGeneral={() => push({ name: 'generalSettings' })} onSignOut={account?.user ? account.signOut : undefined} />; break;
-    case 'me': screen = <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
-    case 'aiKey':
-      if (managed) { screen = null; break; }
-      screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
-        onChanged={() => { void refresh(deps); }} />; break;
-    case 'records':
-      screen = <RecordsPage date={recordsDate ?? today ?? ''} today={today ?? ''} summaryHour={recordsDate && recordsDate === today ? new Date().getHours() : null}
-        data={recordsData.date === recordsDate ? recordsData.data : null}
-        loading={!recordsData.date || recordsData.date !== recordsDate || recordsData.loading} error={recordsData.date === recordsDate && recordsData.error} recordDates={recordsData.dates} managed={managed} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
-        toUri={deps.files.toUri} onBack={pop} onReload={reloadRecords} onOpenMeal={openMeal}
-        onSelectDate={selectRecordsDate} onLibrary={openBackfill} onCamera={photo.actions.openRecordsCamera} onDeleteMeals={deleteRecords} />; break;
-    case 'meal':
-      screen = <MealRoute key={route.mealId} deps={deps} route={route} today={today} online={online} nav={nav} session={session} detail={detail}
-        queue={queue} photo={photo} refreshRecordsAfterMealChange={refreshRecordsAfterMealChange}
-        minSelectableDate={minSelectableDate} />; break;
-    case 'internal':
-      screen = isInternalBuild() ? <InternalDiagnosticsScreen deps={deps} meals={meals} mealCount={mealCount} online={online} running={running} lastRun={lastRun}
-        jsonMode={jsonMode} setJsonMode={setJsonMode} timeoutSec={timeoutSec} setTimeoutSec={setTimeoutSec}
-        pendingUri={pending?.from === 'internal' ? pending.input.sourceUri : null} submitting={submitting} submitMsg={submitMsg}
-        onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={cancelRun} onRefresh={() => { void refresh(deps); }}
-        onBack={pop} onPick={() => { void pick('library', 'internal'); }} onSubmitTimes={(n) => { void save(n); }} />
-        : <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
-    // 列表和详情是同一个组件：进出详情时列表不卸载，菜品图才能在两者之间飞。
-    case 'recipes':
-    case 'recipe': screen = <RecipeStack session={recipes} managed={managed} catalog={deps.recipeCatalog} online={online}
-      hasKey={managed ? !!account?.user && account.phase !== 'reauth' : keyState.hasKey !== false} recipeId={route.name === 'recipe' ? route.recipeId : null}
-      onOpenRecipe={openRecipe} onBack={pop} onOpenKey={openRecipeAccess} />; break;
-    case 'home':
-    default: {
-      // 自然日已换、统计日未换时提示凌晨 04:00 规则。
-      const beforeDayCutoff = !!today && computeStatisticsDate(deps.now(), deps.tzOffsetMin(), 0) !== today;
-      screen = <HomeScreen homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''} beforeDayCutoff={beforeDayCutoff} recordDates={homeRecordDates}
-        onSelectDate={selectHomeDate} onOpenCalendar={openCalendar} state={dashboard} managed={managed} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
-        toUri={deps.files.toUri} planning={planning} onReload={reloadHome} onOpenHealth={openHealth} onRecords={openRecords}
-        onOpenMeal={openMeal} />;
+  const meFlow = useMemo(() => {
+    const rootIndex = stack.findLastIndex(page => page.name === 'me');
+    if (rootIndex < 0) return null;
+    const pages = stack.slice(rootIndex + 1);
+    if (!pages.every(page => page.name === 'health' ? !page.onboarding : settingsPages.has(page.name))) return null;
+    return { root: stack[rootIndex]!, pages: pages.map((page, depth) => ({ key: `${depth}:${JSON.stringify(page)}`, page })) };
+  }, [stack]);
+
+  const renderRoute = (route: Route) => {
+    let screen: ReactNode;
+    switch (route.name) {
+      case 'welcome':
+        screen = <WelcomeScreen onStart={() => push({ name: 'health', onboarding: true })} />; break;
+      case 'health':
+        screen = <HealthProfileScreen key={`health-${route.onboarding}`} planning={healthPlanning} onboarding={route.onboarding} initialStep={route.step}
+          onReturnHome={() => dispatch({ type: 'reset', stack: [{ name: 'home' }] })}
+          onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
+      case 'privacy': screen = <PrivacyScreen managed={managed} onBack={pop} />; break;
+      case 'terms': screen = <TermsScreen onBack={pop} />; break;
+      case 'permissions': screen = <PermissionsScreen onBack={pop} />; break;
+      case 'about': screen = <AboutScreen onBack={pop} onTerms={() => openMe('terms')} onPrivacy={() => openMe('privacy')} />; break;
+      case 'generalSettings': screen = <GeneralSettingsScreen onBack={pop} onClearCache={() => clearCache(deps)} onCacheSize={measureCache} />; break;
+      case 'syncSettings': screen = <SyncSettingsScreen sync={deps.sync} photoCloud={deps.photoCloud} accountPhase={account?.phase} online={online}
+        onBack={pop} onLogin={account ? () => account.open('login') : undefined} />; break;
+      case 'settings': screen = <SettingsScreen managed={managed} accountEmail={account?.user?.email} accountPhase={account?.phase} online={online}
+        onOpenAccount={account ? () => account.open('account') : undefined} sync={deps.sync}
+        onOpenSync={managed ? () => push({ name: 'syncSettings' }) : undefined}
+        rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe}
+        onOpenGeneral={() => push({ name: 'generalSettings' })} onSignOut={account?.user ? account.signOut : undefined} />; break;
+      case 'me': screen = <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
+      case 'aiKey':
+        if (managed) { screen = null; break; }
+        screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
+          onChanged={() => { void refresh(deps); }} />; break;
+      case 'records':
+        screen = <RecordsPage date={recordsDate ?? today ?? ''} today={today ?? ''} summaryHour={recordsDate && recordsDate === today ? new Date().getHours() : null}
+          data={recordsData.date === recordsDate ? recordsData.data : null}
+          loading={!recordsData.date || recordsData.date !== recordsDate || recordsData.loading} error={recordsData.date === recordsDate && recordsData.error} recordDates={recordsData.dates} managed={managed} hasKey={keyState.hasKey} keyPaused={!!keyState.pauseReason}
+          toUri={deps.files.toUri} onBack={pop} onReload={reloadRecords} onOpenMeal={openMeal}
+          onSelectDate={selectRecordsDate} onLibrary={openBackfill} onCamera={photo.actions.openRecordsCamera} onDeleteMeals={deleteRecords} />; break;
+      case 'meal':
+        screen = <MealRoute key={route.mealId} deps={deps} route={route} today={today} online={online} nav={nav} session={session} detail={detail}
+          queue={queue} photo={photo} refreshRecordsAfterMealChange={refreshRecordsAfterMealChange}
+          minSelectableDate={minSelectableDate} />; break;
+      case 'internal':
+        screen = isInternalBuild() ? <InternalDiagnosticsScreen deps={deps} meals={meals} mealCount={mealCount} online={online} running={running} lastRun={lastRun}
+          jsonMode={jsonMode} setJsonMode={setJsonMode} timeoutSec={timeoutSec} setTimeoutSec={setTimeoutSec}
+          pendingUri={pending?.from === 'internal' ? pending.input.sourceUri : null} submitting={submitting} submitMsg={submitMsg}
+          onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={cancelRun} onRefresh={() => { void refresh(deps); }}
+          onBack={pop} onPick={() => { void pick('library', 'internal'); }} onSubmitTimes={(n) => { void save(n); }} />
+          : <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
+      // 列表和详情是同一个组件：进出详情时列表不卸载，菜品图才能在两者之间飞。
+      case 'recipes':
+      case 'recipe': screen = <RecipeStack session={recipes} managed={managed} catalog={deps.recipeCatalog} online={online}
+        hasKey={managed ? !!account?.user && account.phase !== 'reauth' : keyState.hasKey !== false} recipeId={route.name === 'recipe' ? route.recipeId : null}
+        onOpenRecipe={openRecipe} onBack={pop} onOpenKey={openRecipeAccess} />; break;
+      case 'home':
+      default: {
+        // 自然日已换、统计日未换时提示凌晨 04:00 规则。
+        const beforeDayCutoff = !!today && computeStatisticsDate(deps.now(), deps.tzOffsetMin(), 0) !== today;
+        screen = <HomeScreen homeDate={resolveHomeDate(homeDate, today ?? '')} today={today ?? ''} beforeDayCutoff={beforeDayCutoff} recordDates={homeRecordDates}
+          onSelectDate={selectHomeDate} onOpenCalendar={openCalendar} state={dashboard} managed={managed} hasKey={keyState.hasKey} pauseReason={keyState.pauseReason}
+          toUri={deps.files.toUri} planning={planning} onReload={reloadHome} onOpenHealth={openHealth} onRecords={openRecords}
+          onOpenMeal={openMeal} />;
+      }
     }
-  }
-  return screen;
+    return screen;
+  };
+
+  const base = meFlow?.root ?? route;
+  const covered = !!meFlow?.pages.length;
+  return <View style={{ flex: 1 }}>
+    <View style={{ flex: 1 }} pointerEvents={covered ? 'none' : 'auto'} accessibilityElementsHidden={covered}
+      importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
+      <BackScope active={!covered}>
+        {/* 食谱详情仍盖住底栏；「我的」底栏在滑动页面下保持原位。 */}
+        <View style={{ flex: 1, zIndex: route.name === 'recipe' ? 1 : 0 }}>{renderRoute(base)}</View>
+        <RootTabs homeDate={homeDate} route={base} dispatch={dispatch} pick={pick} />
+      </BackScope>
+    </View>
+    <PageSlides pages={meFlow?.pages ?? noPages} renderPage={({ page }) => renderRoute(page)} />
+  </View>;
 }

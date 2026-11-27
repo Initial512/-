@@ -48,9 +48,9 @@ test('实底底栏独立占位，保留手势安全区及足够触控尺寸', ()
   // 选中项下面只有一块滑动的浅色块；按压不画涟漪或底色。
   assert.match(tabs, /tile: \{ position: 'absolute'[^}]*backgroundColor: colors\.selected/);
   assert.doesNotMatch(tabs, /android_ripple|pressed \? \{ backgroundColor/);
-  const app = read('App.tsx');
+  const router = read('src/app/screens/AppRouter.tsx');
   // 页面层始终占满底栏以上的空间；只有食谱详情打开时它画在底栏上面，底栏改为不占布局、垫在下面。
-  assert.match(app, /<View style=\{\{ flex: 1, zIndex: route\.name === 'recipe' \? 1 : 0 \}\}>\{screen\}<\/View>/);
+  assert.match(router, /<View style=\{\{ flex: 1, zIndex: route\.name === 'recipe' \? 1 : 0 \}\}>\{renderRoute\(base\)\}<\/View>/);
   const rootTabs = read('src/app/overlays/RootTabs.tsx');
   assert.match(rootTabs, /const under = route\.name === 'recipe';/);
   assert.match(rootTabs, /style=\{under \? s\.under : undefined\}/);

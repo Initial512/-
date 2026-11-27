@@ -381,13 +381,16 @@ test('offline startup opens only the verified local dataset and logout shows an 
     accountSession.state = { user: null, phase: 'signed_out' };
     return false;
   });
-  await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
+  let back: (() => boolean) | null = null;
+  await render(<Providers><AccountBoundary managed registerBack={handler => { back = handler; }}><MountedAccount /></AccountBoundary></Providers>);
   expect(await screen.findByText(user.email)).toBeTruthy();
   expect(getOrCreate).toHaveBeenCalledTimes(1);
   expect(getOrCreate).toHaveBeenCalledWith(user.id);
   await fireEvent.press(screen.getByRole('button', { name: '打开账号设置' }));
   expect(screen.getByRole('button', { name: '联网重新登录' })).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  expect(screen.queryByRole('button', { name: '打开账号设置' })).toBeNull();
+  await act(() => { expect(back?.()).toBe(true); });
+  expect(screen.queryByRole('header', { name: '账号与安全' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '退出当前账号' }));
   expect(await screen.findByText('已退出本机，服务器会话撤销未确认。')).toBeTruthy();
   expect(screen.queryByText(user.email)).toBeNull();

@@ -13,7 +13,7 @@ import { isPhotoTempPrototypeEnabled } from './src/features/photoTemp/photoTempG
 import { isNativeTestBuild } from './src/infrastructure/deepseek/transportGate.ts';
 import { StatusBar } from 'expo-status-bar';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from 'react';
-import { BackHandler, View } from 'react-native';
+import { BackHandler } from 'react-native';
 import { StartupFallback } from './src/app/StartupFallback.tsx';
 import { useAppLifecycle } from './src/app/useAppLifecycle.ts';
 import { useJobQueue } from './src/app/useJobQueue.ts';
@@ -33,7 +33,6 @@ import { askRecipeAssistant } from './src/application/recipeAssistant.ts';
 import { useRecipeSession, type RecipeAsk } from './src/features/recipes/useRecipeSession.ts';
 import { MoonlightProvider } from './src/ui/moonlight/theme.tsx';
 import { AppRouter } from './src/app/screens/AppRouter.tsx';
-import { RootTabs } from './src/app/overlays/RootTabs.tsx';
 import { HomeCalendar } from './src/app/overlays/HomeCalendar.tsx';
 import { AlbumBackfill } from './src/app/overlays/AlbumBackfill.tsx';
 import { CameraOverlay } from './src/app/overlays/CameraOverlay.tsx';
@@ -142,9 +141,7 @@ function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) 
     openMeal={openMeal} />;
   return <BackProvider registry={registry}>
     <StatusBar style="dark" />
-    {/* 食谱详情打开时这一层占满整屏并画在底栏上面（底栏此时不占布局，见 RootTabs）。 */}
-    <View style={{ flex: 1, zIndex: route.name === 'recipe' ? 1 : 0 }}>{screen}</View>
-    <RootTabs homeDate={home.date} route={route} dispatch={dispatch} pick={photo.actions.pick} />
+    {screen}
     <HomeCalendar home={home} today={today} homeRecordDates={homeRecordDates} selectHomeDate={selectHomeDate} />
     <AlbumBackfill photo={photo} today={today} recordDates={recordsData.dates} minSelectableDate={minSelectableDate} />
     <CameraOverlay photo={photo} keyState={keyState} managed={isWebAccountPreview() || !!deps.visionGateway} />

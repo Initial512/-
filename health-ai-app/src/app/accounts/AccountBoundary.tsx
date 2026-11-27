@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import * as Network from 'expo-network';
 import { AccountContext, type AccountEntryMode } from '../../application/accounts/context.tsx';
@@ -12,6 +12,10 @@ import { WelcomeScreen } from '../../features/me/StaticScreens.tsx';
 import { StartupFallback } from '../StartupFallback.tsx';
 import { colors } from '../../ui/qingshi/index.tsx';
 import { PageScaffold, PillButton } from '../../ui/moonlight/Page.tsx';
+import { PageSlides } from '../../ui/navigation/PageSlides.tsx';
+
+const accountPage = [{ key: 'account' }] as const;
+const noAccountPages = [] as const;
 
 function MountedApp({ children, mount, unmount }: { children: ReactNode; mount: () => void; unmount: () => void }) {
   useEffect(() => { mount(); return unmount; }, [mount, unmount]);
@@ -24,7 +28,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
   const [state, setState] = useState<AccountState>(auth.state);
   useEffect(() => auth.subscribe(setState), []);
   const [screen, setScreen] = useState<'app' | 'auth' | 'account'>('app');
-  const [accountMode, setAccountMode] = useState<AccountEntryMode>('login');
+  const [accountEntry, setAccountEntry] = useState<{ mode: AccountEntryMode; slide: boolean }>({ mode: 'login', slide: false });
   const [profileSetupRequired, setProfileSetupRequired] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
   const [busy, setBusy] = useState(true);
@@ -177,7 +181,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
     }
     return false;
   }, [authMode, busy, closeAccount, closeAuthForm, screen]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     registerBack?.(handleBack);
     return () => registerBack?.(null);
   }, [handleBack, registerBack]);
@@ -185,21 +189,24 @@ export function AccountBoundary({ children, managed, registerBack }: {
   const entry = { user: state.user, phase: state.phase, profileSetupRequired, markProfileSetupHandled, signOut,
     open: (mode?: AccountEntryMode) => {
       setError(''); setState({ ...auth.state });
-      setAccountMode(mode ?? (auth.state.user ? 'account' : 'login'));
+      setAccountEntry({ mode: mode ?? (auth.state.user ? 'account' : 'login'), slide: mode === 'account' });
       setScreen('account');
     } };
   const accountScreen = (mode: AccountEntryMode, onBack: () => void) => <AccountScreen key={mode} initialMode={mode} managed={managed}
     state={state} externalMessage={error} registerBack={registerFormBack}
     actions={actions} synthetic={!accountApiUrl()} onBack={onBack} />;
+  const showAccountSlide = screen === 'account' && accountEntry.slide;
   return <AccountContext.Provider value={entry}><View style={{ flex: 1, backgroundColor: colors.background }}>
-    {!busy && dataset && datasetOwnerCurrent ? <View collapsable={false} style={{ flex: 1, display: screen === 'app' ? 'flex' : 'none' }} pointerEvents={screen === 'app' ? 'auto' : 'none'} accessibilityElementsHidden={screen !== 'app'} importantForAccessibility={screen === 'app' ? 'auto' : 'no-hide-descendants'}><MountedApp key={dataset.dataset_id} mount={mount} unmount={unmount}>{children}</MountedApp></View> : null}
+    {!busy && dataset && datasetOwnerCurrent ? <View collapsable={false} style={{ flex: 1, display: screen === 'app' || showAccountSlide ? 'flex' : 'none' }} pointerEvents={screen === 'app' ? 'auto' : 'none'} accessibilityElementsHidden={screen !== 'app'} importantForAccessibility={screen === 'app' ? 'auto' : 'no-hide-descendants'}><MountedApp key={dataset.dataset_id} mount={mount} unmount={unmount}>{children}</MountedApp></View> : null}
     {busy && screen === 'app' ? <StartupFallback initError={null} onRetry={() => undefined} /> : null}
     {screen === 'auth' ? authMode ? accountScreen(authMode, closeAuthForm) : <WelcomeScreen auth={{
       onStart: () => setAuthMode(state.phase === 'reauth' ? 'login' : 'register'),
       onLogin: () => setAuthMode('login'),
       notice: error,
     }} /> : null}
-    {screen === 'account' ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.background }}>{accountScreen(accountMode, closeAccount)}</View> : null}
+    {screen === 'app' || showAccountSlide ? <PageSlides pages={showAccountSlide ? accountPage : noAccountPages}
+      renderPage={() => accountScreen('account', closeAccount)} /> : null}
+    {screen === 'account' && !showAccountSlide ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.background }}>{accountScreen(accountEntry.mode, closeAccount)}</View> : null}
     {!busy && !dataset && screen === 'app' ? <PageScaffold title="本机数据" hideBack><Text>{error}</Text><PillButton label="重试读取" onPress={() => { setBusy(true); setAttempt(v => v + 1); }} /></PageScaffold> : null}
     {!busy && error && dataset && screen === 'app' ? <Text accessibilityRole="alert" style={{ color: colors.text, padding: 16 }}>{error}</Text> : null}
   </View></AccountContext.Provider>;

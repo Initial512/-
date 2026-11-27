@@ -115,6 +115,16 @@ test('AppRouter dispatches records, recipes, health step, and internal fallback 
   expect(health().initialStep).toBe(3);
   await act(async () => health().onExit());
 
+  await act(() => me().onSettings());
+  expect(screen.getByRole('header', { name: '设置' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '我的' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '通用设置' }));
+  expect(screen.getByRole('header', { name: '通用设置' })).toBeTruthy();
+  expect(screen.queryByRole('header', { name: '设置' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '返回设置' }));
+  await fireEvent.press(screen.getByRole('button', { name: '返回我的' }));
+  expect(screen.getByRole('button', { name: '我的' })).toBeTruthy();
+
   await waitFor(() => expect(jest.mocked(MeScreen)).toHaveBeenCalled());
   // Simulate opening an internal route in an internal build, then loading it under a production flag.
   // The gate itself remains real; the production route branch must fall back to MeScreen.
