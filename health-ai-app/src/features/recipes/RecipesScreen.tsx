@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Animated, Easing, FlatList, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RECIPE_CATEGORIES, categoryLabel, filterRecipes, type Recipe, type RecipeCategory } from '../../domain/recipes/catalog.ts';
@@ -19,6 +19,7 @@ const NAME_LINE = 22, META_LINE = 18, CARD_TEXT_PAD = 18;
 /** 保持菜品展示大小，只收紧图片区留白。 */
 const DISH_SCALE = 0.86;
 const CANCEL_WIDTH = 56;
+const CHIPS_HEIGHT = 54;
 
 /** 搜索胶囊：聚焦时显示细边框，右侧滑出「取消」。 */
 function SearchField({ value, onChange }: { value: string; onChange: (text: string) => void }) {
@@ -190,6 +191,37 @@ const CategoryChips = memo(function CategoryChips({ category, initialBoxes, init
   </ScrollView>;
 });
 
+type FoldingChipsHandle = { setHidden: (hidden: boolean) => void };
+
+/** 浮在列表上方，收展只改变透明度和位移，列表始终占用同一块区域。 */
+function FoldingChips({ ref, wash, onHeight, children }: {
+  ref: Ref<FoldingChipsHandle>; wash: { top: number; height: number }; onHeight: (height: number) => void; children: ReactNode;
+}) {
+  const { reduceMotion } = useMoonlight();
+  const [hidden, setHidden] = useState(false);
+  const [show] = useState(() => new Animated.Value(1));
+  const mounted = useRef(false);
+  useImperativeHandle(ref, () => ({ setHidden }), []);
+  useEffect(() => {
+    if (!mounted.current) { mounted.current = true; return; }
+    const toValue = hidden ? 0 : 1;
+    if (reduceMotion) { show.setValue(toValue); return; }
+    const animation = Animated.timing(show, { toValue, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: process.env.EXPO_OS !== 'web' });
+    animation.start();
+    return () => animation.stop();
+  }, [hidden, reduceMotion, show]);
+  const translateY = useMemo(() => show.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }), [show]);
+  return <Animated.View testID="recipe-categories" pointerEvents={hidden ? 'none' : 'auto'} accessibilityElementsHidden={hidden}
+    importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+    onLayout={e => { const height = e.nativeEvent.layout.height; if (height > 0) onHeight(height); }}
+    style={[s.fold, { opacity: show, transform: [{ translateY }] }]}>
+    {wash.height > 0 ? <View pointerEvents="none" style={[s.washSlot, { top: -wash.top, height: wash.height }]}>
+      <BackgroundWash />
+    </View> : null}
+    {children}
+  </Animated.View>;
+}
+
 const RecipeCard = memo(function RecipeCard({ item, cardWidth, dish, imageHeight, rowHeight, catalog, hidden, onOpenRecipe }: {
   item: Recipe | CatalogRow; cardWidth: number; dish: number; imageHeight: number; rowHeight: number; catalog?: RemoteRecipeCatalog;
   hidden: boolean; onOpenRecipe: (id: string, rect?: DishOrigin) => void;
@@ -214,7 +246,7 @@ const RecipeCard = memo(function RecipeCard({ item, cardWidth, dish, imageHeight
 });
 
 /** 从详情返回时 AI 入口重新挂载：柔和淡入，避免退出动画尾帧突然闪现；首次进入列表直接显示。 */
-function AssistantSlot({ animate, children }: { animate: boolean; children: ReactNode }) {
+function AssistantSlot({ animate, top, children }: { animate: boolean; top: number; children: ReactNode }) {
   const { reduceMotion } = useMoonlight();
   const shouldAnimate = animate && !reduceMotion;
   const [opacity] = useState(() => new Animated.Value(shouldAnimate ? 0 : 1));
@@ -224,7 +256,7 @@ function AssistantSlot({ animate, children }: { animate: boolean; children: Reac
     anim.start();
     return () => anim.stop();
   }, [opacity, shouldAnimate]);
-  return <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, s.assistantSlot, { opacity }]}>{children}</Animated.View>;
+  return <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, s.assistantSlot, { top, opacity }]}>{children}</Animated.View>;
 }
 
 /** 食谱首页：名称搜索、类别筛选、封面卡片。浏览完全离线；底部居中的 AI 光球展开成输入框。 */
@@ -250,6 +282,9 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
     const layout = savedChipLayout();
     return layout && layout.fontScale === fontScale ? layout : null;
   });
+  const chips = useRef<FoldingChipsHandle | null>(null);
+  const [chipsHeight, setChipsHeight] = useState(CHIPS_HEIGHT);
+  const [wash, setWash] = useState({ top: 0, height: 0 });
   const list = useRef<ComponentRef<typeof FlatList<Recipe | CatalogRow>> | null>(null);
   const load = useCallback((force: boolean, signal: AbortSignal) => catalog!.list(query, category, force, signal), [catalog, query, category]);
   const resource = useRecipeResource(catalog ? load : null, online, query ? 250 : 0);
@@ -271,16 +306,29 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
   const handleBoxesReady = useCallback((boxes: Record<string, Box>) => {
     saveChipLayout({ fontScale, boxes });
   }, [fontScale, saveChipLayout]);
+  const lastY = useRef(initialScroll);
   const onListScroll = (y: number) => {
+    const offset = Math.max(0, y);
     if (restoringScroll.current) {
-      if (y <= 0) return;
+      if (offset === 0) return;
       restoringScroll.current = false;
+      if (Math.abs(offset - initialScroll) <= 24) {
+        lastY.current = offset;
+        saveScroll(offset);
+        return;
+      }
     }
-    saveScroll(Math.max(0, y));
+    saveScroll(offset);
+    const delta = offset - lastY.current;
+    if (offset === 0 || delta < -8) chips.current?.setHidden(false);
+    else if (delta > 8) chips.current?.setHidden(true);
+    if (offset === 0 || Math.abs(delta) > 8) lastY.current = offset;
   };
   const toTop = useCallback(() => {
     restoringScroll.current = false;
+    lastY.current = 0;
     saveScroll(0);
+    chips.current?.setHidden(false);
     list.current?.scrollToOffset({ offset: 0, animated: false });
   }, [saveScroll]);
   const select = useCallback((next: RecipeCategory | null) => {
@@ -294,28 +342,30 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
     toTop();
   }, [category, saveFilters, toTop]);
 
-  return <View style={s.page}>
+  return <View style={s.page} onLayout={e => {
+    const { height } = e.nativeEvent.layout;
+    setWash(prev => prev.height === height ? prev : { ...prev, height });
+  }}>
     <BackgroundWash />
-    <View style={[s.fixedHeader, { paddingTop: inset.top + 8 }]}>
+    <View style={[s.fixedHeader, { paddingTop: inset.top + 8 }]} onLayout={e => {
+      const top = e.nativeEvent.layout.height;
+      setWash(prev => prev.top === top ? prev : { ...prev, top });
+    }}>
       {/* 页名和搜索框同一行。 */}
       <View style={s.top}>
         <Text accessibilityRole="header" style={s.title}>食谱</Text>
         <SearchField value={query} onChange={search} />
       </View>
-      <View testID="recipe-categories">
-        <CategoryChips category={category} initialBoxes={cachedLayout?.boxes} initialScrollX={initialChipScroll}
-          onSelect={select} onScrollX={saveChipScroll} onBoxesReady={handleBoxesReady} />
-      </View>
     </View>
-    {/* Android 已由 adjustResize 缩小窗口，iOS 只在固定顶部下方避让。 */}
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.list}>
+    {/* 只避让键盘与内容区重叠的部分，搜索和分类留在顶部。 */}
+    <KeyboardAvoidingView behavior="padding" style={s.list}>
       <View testID="recipe-content" style={s.list}>
         {/* 只有卡片区播放入场动画，搜索和分类保持原位。 */}
         <FadeIn style={s.list}><FlatList ref={list} testID="recipe-list" key={columns} data={recipes} numColumns={columns} keyExtractor={recipe => recipe.id} keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} style={s.list} columnWrapperStyle={s.row}
           // 底部留出 AI 按钮的位置：滚到底时最后一行完全露在按钮上方。
-          contentContainerStyle={s.listContent}
-          getItemLayout={(_, index) => ({ length: rowHeight, offset: rowHeight * index, index })}
+          contentContainerStyle={[s.listContent, { paddingTop: chipsHeight }]}
+          getItemLayout={(_, index) => ({ length: rowHeight, offset: chipsHeight + rowHeight * index, index })}
           onScrollBeginDrag={() => { restoringScroll.current = false; }}
           onScroll={event => onListScroll(event.nativeEvent.contentOffset.y)} scrollEventThrottle={64}
           ListEmptyComponent={<View style={s.empty}><Text style={s.emptyTitle} accessibilityLiveRegion="polite">
@@ -326,10 +376,15 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
           windowSize={5} extraData={hiddenRecipeId}
           renderItem={({ item }) => <RecipeCard item={item} cardWidth={cardWidth} dish={dish} imageHeight={imageHeight} rowHeight={rowHeight}
             catalog={catalog} hidden={item.id === hiddenRecipeId} onOpenRecipe={onOpenRecipe} />} /></FadeIn>
-        {showAssistant ? <AssistantSlot animate={assistantReturned}>
+        {/* 分类栏收起时也保留这条裁剪边界，方向变化时不会盖住对话。 */}
+        {showAssistant ? <AssistantSlot animate={assistantReturned} top={chipsHeight}>
           <RecipeAssistantDock session={session} hasKey={hasKey} managed={managed} catalog={catalog} online={online} onOpenRecipe={onOpenRecipe} onOpenKey={onOpenKey} />
         </AssistantSlot> : null}
       </View>
+      <FoldingChips ref={chips} wash={wash} onHeight={setChipsHeight}>
+        <CategoryChips category={category} initialBoxes={cachedLayout?.boxes} initialScrollX={initialChipScroll}
+          onSelect={select} onScrollX={saveChipScroll} onBoxesReady={handleBoxesReady} />
+      </FoldingChips>
     </KeyboardAvoidingView>
   </View>;
 }
@@ -358,6 +413,8 @@ const s = StyleSheet.create({
   pillLabel: { position: 'absolute', top: 0, alignItems: 'center', justifyContent: 'center' },
   list: { flex: 1, minHeight: 0 },
   listContent: { paddingHorizontal: SIDE, paddingBottom: ASSISTANT_BAR + ASSISTANT_MARGIN * 2 },
+  fold: { position: 'absolute', left: 0, right: 0, top: 0, overflow: 'hidden', zIndex: 1 },
+  washSlot: { position: 'absolute', left: 0, right: 0 },
   assistantSlot: { overflow: 'hidden' },
   row: { gap: GAP, marginBottom: GAP },
   card: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.cardEdge, backgroundColor: colors.surface, overflow: 'hidden', boxShadow: quietCardShadow },

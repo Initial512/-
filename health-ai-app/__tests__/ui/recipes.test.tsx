@@ -1,7 +1,7 @@
 import { expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react-native';
 import { useState } from 'react';
-import { Animated, Keyboard, Platform, Pressable, StyleSheet, Text } from 'react-native';
+import { Animated, DeviceEventEmitter, Keyboard, Platform, Pressable, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { RecipeAskResult } from '../../src/application/recipeAssistant.ts';
 import { RECIPE_CATEGORIES, RECIPES } from '../../src/domain/recipes/catalog.ts';
@@ -410,10 +410,34 @@ test('AI 对话与消息滚动留在固定搜索和分类下方的内容区', as
   await fireEvent.changeText(input, '鸡蛋能做什么？');
   await fireEvent.press(screen.getByRole('button', { name: '发送' }));
   expect(await screen.findByText('用鸡蛋可以做一道快手菜。')).toBeTruthy();
-  expect(content).toContainElement(screen.getByTestId('recipe-assistant-card'));
+  const card = screen.getByTestId('recipe-assistant-card');
+  expect(content).toContainElement(card);
+  expect(StyleSheet.flatten(card.props.style)).toMatchObject({ maxHeight: expect.any(Number), flexShrink: 1 });
   expect(content).toContainElement(screen.getByTestId('recipe-assistant-chat'));
   expect(search).toBeVisible();
   expect(categories).toBeVisible();
+});
+
+test('Android 键盘覆盖窗口时只抬高食谱内容区，收键盘后恢复', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'android');
+  try {
+    await render(<Harness ask={jest.fn<RecipeAsk>()} />);
+    const keyboardArea = screen.getByTestId('recipe-content').parent!;
+    await fireEvent(keyboardArea, 'layout', {
+      persist: jest.fn(), nativeEvent: { layout: { x: 0, y: 60, width: 390, height: 720 } },
+    });
+    await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+    await fireEvent(screen.getByTestId('recipe-assistant-input'), 'focus');
+    await act(() => DeviceEventEmitter.emit('keyboardDidShow', {
+      endCoordinates: { screenX: 0, screenY: 500, width: 390, height: 344 },
+    }));
+    expect(StyleSheet.flatten(keyboardArea.props.style).paddingBottom).toBe(280);
+    expect(screen.getByLabelText('搜索菜名')).toBeVisible();
+    await act(() => DeviceEventEmitter.emit('keyboardDidHide'));
+    expect(StyleSheet.flatten(keyboardArea.props.style).paddingBottom).toBe(0);
+  } finally {
+    os.restore();
+  }
 });
 
 test('详情盖在列表上：打开时列表不卸载（对读屏隐藏），返回播完退出动效后回到同一个列表', async () => {
@@ -547,7 +571,7 @@ test('AI 输入框保持原生字体度量与光标对齐，连续快速展开�
   expect(openLogin).toHaveBeenCalledTimes(1);
 });
 
-test('分类栏固定可见，切页重建保留选中和横向滚动，仅主动切换分类时播放动画', async () => {
+test('分类栏随列表滚动方向收展，切页重建保留选中和横向滚动', async () => {
   const springSpy = jest.spyOn(Animated, 'spring');
   const chipLabels = ['全部', ...RECIPE_CATEGORIES.map(c => c.label)];
   const measureChips = async () => {
@@ -596,9 +620,11 @@ test('分类栏固定可见，切页重建保留选中和横向滚动，仅主�
     await fireEvent.scroll(screen.getByTestId('recipe-category-scroll'), {
       nativeEvent: { contentOffset: { x: 220, y: 0 }, contentSize: { width: 900, height: 54 }, layoutMeasurement: { width: 390, height: 54 } },
     });
-    await fireEvent.scroll(screen.getByTestId('recipe-list'), {
-      nativeEvent: { contentOffset: { x: 0, y: 320 }, contentSize: { width: 390, height: 9000 }, layoutMeasurement: { width: 390, height: 600 } },
+    const scrollList = (y: number) => fireEvent.scroll(screen.getByTestId('recipe-list'), {
+      nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 9000 }, layoutMeasurement: { width: 390, height: 600 } },
     });
+    await scrollList(320);
+    expect(screen.queryByRole('button', { name: '类别：甜品' })).toBeNull();
 
     // 离开食谱页再切回：首帧即有胶囊且分类栏保持可见，不重播初始化弹簧动画。
     await fireEvent.press(screen.getByRole('button', { name: '切换测试页' }));
@@ -612,14 +638,16 @@ test('分类栏固定可见，切页重建保留选中和横向滚动，仅主�
     expect(screen.getByTestId('recipe-category-scroll').props.contentOffset).toEqual({ x: 220, y: 0 });
     expect(springSpy).not.toHaveBeenCalled();
 
-    // 恢复列表位置及继续滚动都不收起分类栏。
-    const scrollList = (y: number) => fireEvent.scroll(screen.getByTestId('recipe-list'), {
-      nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 9000 }, layoutMeasurement: { width: 390, height: 600 } },
-    });
-    for (const offset of [0, 320, 500, 420]) {
+    // 恢复位置和小幅抖动不收起分类栏。实际向下滚动后收起，向上滚动时恢复。
+    for (const offset of [0, 320, 326]) {
       await scrollList(offset);
       expect(screen.getByTestId('recipe-categories')).toBeVisible();
     }
+    await scrollList(500);
+    await scrollList(496);
+    expect(screen.queryByRole('button', { name: '类别：甜品' })).toBeNull();
+    await scrollList(420);
+    expect(screen.getByRole('button', { name: '类别：甜品' })).toBeVisible();
   } finally {
     springSpy.mockRestore();
   }

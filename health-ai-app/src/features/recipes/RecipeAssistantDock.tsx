@@ -20,6 +20,7 @@ import type { RecipeSession } from './useRecipeSession.ts';
 export const ASSISTANT_BAR = 56;
 export const ASSISTANT_MARGIN = 16;
 const ORB_INSIDE = 40;
+const PANEL_MAX_HEIGHT = 0.6;
 const INPUT_FONT_SIZE = 16;
 const INPUT_MIN_LINE_HEIGHT = 24;
 
@@ -64,7 +65,7 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, online,
   const isManaged = managed ?? !!catalog;
   const inset = useSafeAreaInsets();
   const { reduceMotion } = useMoonlight();
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const inputMinHeight = Math.max(36, Math.ceil(INPUT_MIN_LINE_HEIGHT * fontScale));
   const inputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView> | null>(null);
@@ -211,9 +212,9 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, online,
   return <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, s.dock, { paddingLeft: inset.left + ASSISTANT_MARGIN, paddingRight: inset.right + ASSISTANT_MARGIN }]}>
     {panelOpen ? hasConversation ? <View style={StyleSheet.absoluteFill} />
       : <Pressable accessibilityRole="button" accessibilityLabel="关闭 AI 输入框" onPress={collapseComposer} style={StyleSheet.absoluteFill} /> : null}
-    <Animated.View style={[s.lift, showsPanel && s.fill, { opacity: fade, transform: [{ translateY: drag }] }]}>
-      <Animated.View testID="recipe-assistant-card" style={[s.card, showsPanel && s.fill,
-        { width: expand.interpolate({ inputRange: [0, 1], outputRange: [ASSISTANT_BAR, full] }) }]}>
+    <Animated.View style={[s.lift, { opacity: fade, transform: [{ translateY: drag }] }]}>
+      <Animated.View testID="recipe-assistant-card" style={[s.card,
+        { maxHeight: Math.round(height * PANEL_MAX_HEIGHT), width: expand.interpolate({ inputRange: [0, 1], outputRange: [ASSISTANT_BAR, full] }) }]}>
         {showsPanel ? <View style={[s.panelWrap, { width: full }]}>
           {hasConversation ? <View testID="recipe-assistant-handle" {...pan.panHandlers} style={s.handleStrip}>
             <Pressable accessibilityRole="button" accessibilityLabel="收起 AI 对话" onPress={slideAway} style={s.handleButton}>
@@ -292,15 +293,14 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, online,
 const s = StyleSheet.create({
   dock: { justifyContent: 'flex-end', paddingTop: 8, paddingBottom: ASSISTANT_MARGIN },
   lift: { width: '100%', maxHeight: '100%', alignItems: 'center' },
-  fill: { flex: 1, minHeight: 0 },
   // 光球、输入框、对话面板是同一张白卡：圆角固定 28，收起时正好是一个圆。
   // 不描边：收起时卡片和光球是同一个 56 的圆，圆外不能多出一圈。
   card: { flexShrink: 1, borderRadius: ASSISTANT_BAR / 2, backgroundColor: colors.surface, overflow: 'hidden', boxShadow: aiOrbShadow },
-  panelWrap: { flex: 1, minHeight: 0 },
+  panelWrap: { flexShrink: 1, minHeight: 0 },
   handleStrip: { height: 24, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   handleButton: { width: 64, height: '100%', alignItems: 'center', justifyContent: 'center' },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#D5DDE7' },
-  chat: { flex: 1, minHeight: 0 },
+  chat: { flexShrink: 1, minHeight: 0 },
   chatContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16, gap: 20 },
   rule: { height: StyleSheet.hairlineWidth, flexShrink: 0, backgroundColor: colors.control },
   // 输入栏：单行时总高 56，多行最多长到约 5 行；光球和发送钮贴底对齐。
