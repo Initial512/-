@@ -20,10 +20,14 @@ const NAME_LINE = 22, META_LINE = 18, CARD_TEXT_PAD = 18;
 const DISH_SCALE = 0.86;
 const CANCEL_WIDTH = 56;
 const CHIPS_HEIGHT = 54;
+const SEARCH_BORDER_WIDTH = 1.5;
+const SEARCH_GLOW_SPREAD = 4;
+const SEARCH_GLOW_COLOR = 'rgba(65,127,232,0.12)';
 
-/** 搜索胶囊：聚焦时显示细边框，右侧滑出「取消」。 */
+/** 搜索胶囊：聚焦时显示细边框和淡蓝光晕，右侧滑出「取消」。 */
 function SearchField({ value, onChange }: { value: string; onChange: (text: string) => void }) {
   const { reduceMotion } = useMoonlight();
+  const legacyAndroid = Platform.OS === 'android' && Platform.Version < 28;
   const input = useRef<ComponentRef<typeof TextInput> | null>(null);
   const [focused, setFocused] = useState(false);
   const [reveal] = useState(() => new Animated.Value(0));
@@ -37,7 +41,8 @@ function SearchField({ value, onChange }: { value: string; onChange: (text: stri
   }, [focused, reduceMotion, reveal]);
   const cancel = () => { onChange(''); input.current?.blur(); Keyboard.dismiss(); };
   return <View style={s.searchRow}>
-    <View style={[s.search, focused && s.searchOn]}>
+    <View style={[s.search, focused && s.searchOn, focused && !legacyAndroid && s.searchGlow]}>
+      {focused && legacyAndroid ? <View pointerEvents="none" style={s.searchGlowFallback} /> : null}
       <Icon name="search" size={18} color={focused ? colors.text : colors.muted} />
       <TextInput ref={input} value={value} onChangeText={onChange} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         placeholder="今天想吃什么？" placeholderTextColor={colors.muted} accessibilityLabel="搜索菜名"
@@ -390,14 +395,19 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  fixedHeader: { flexShrink: 0 },
+  page: { flex: 1, backgroundColor: colors.background, zIndex: 0 },
+  // 分类栏收展时会向上移动，搜索光晕需绘制在它的背景之上。
+  fixedHeader: { flexShrink: 0, zIndex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 44, paddingHorizontal: SIDE, paddingBottom: 6 },
   title: rootTitleStyle,
   searchRow: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   search: { flex: 1, height: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 12, borderRadius: radius.pill,
-    backgroundColor: 'rgba(255,255,255,0.72)', borderWidth: 1.5, borderColor: 'transparent' },
-  searchOn: { backgroundColor: colors.surface, borderColor: mistBlueTheme.focus },
+    backgroundColor: 'rgba(255,255,255,0.72)', borderWidth: SEARCH_BORDER_WIDTH, borderColor: 'transparent' },
+  searchOn: { backgroundColor: colors.surface, borderColor: 'rgba(65,127,232,0.55)' },
+  searchGlow: { boxShadow: `0px 0px 0px ${SEARCH_GLOW_SPREAD}px ${SEARCH_GLOW_COLOR}` },
+  // Android 9 以下不绘制外阴影。绝对定位从搜索框边框内侧计算，需额外抵消边框宽度。
+  searchGlowFallback: { position: 'absolute', inset: -(SEARCH_GLOW_SPREAD + SEARCH_BORDER_WIDTH), borderRadius: radius.pill,
+    borderWidth: SEARCH_GLOW_SPREAD, borderColor: SEARCH_GLOW_COLOR },
   searchInput: { flex: 1, height: 38, paddingVertical: 0, paddingHorizontal: 0, color: colors.text, fontSize: 16, outlineStyle: 'solid', outlineWidth: 0 },
   searchInputAndroid: { paddingTop: 5 },
   clear: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.disabled, alignItems: 'center', justifyContent: 'center' },

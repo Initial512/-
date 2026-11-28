@@ -237,8 +237,8 @@ export function AccountBoundary({ children, managed, registerBack }: {
     {!busy && dataset && datasetOwnerCurrent ? <View collapsable={false} style={{ flex: 1, display: screen === 'app' || showAccountSlide ? 'flex' : 'none' }} pointerEvents={screen === 'app' ? 'auto' : 'none'} accessibilityElementsHidden={screen !== 'app'} importantForAccessibility={screen === 'app' ? 'auto' : 'no-hide-descendants'}><MountedApp key={dataset.dataset_id} mount={mount} unmount={unmount}>{children}</MountedApp></View> : null}
     {busy && screen === 'app' ? <StartupFallback initError={null} onRetry={() => undefined} /> : null}
     {screen === 'auth' ? authMode ? accountScreen(authMode, closeAuthForm) : <WelcomeScreen auth={{
-      onStart: () => setAuthMode(state.phase === 'reauth' ? 'login' : 'register'),
-      onLogin: () => setAuthMode('login'),
+      onStart: () => setAuthMode('login'),
+      onRegister: () => setAuthMode('register'),
       notice: error,
     }} /> : null}
     {screen === 'app' || showAccountSlide ? <PageSlides pages={showAccountSlide ? accountPage : noAccountPages}

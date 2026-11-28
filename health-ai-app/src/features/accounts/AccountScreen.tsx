@@ -36,6 +36,7 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   const inputHeight = Math.max(44, Math.ceil(32 * fontScale));
   const [entryMode] = useState<AccountEntryMode>(() => initialMode ?? (state.user ? 'account' : 'login'));
   const [mode, setMode] = useState<Mode>(entryMode);
+  const registerSource = useRef<'welcome' | 'login'>('welcome');
   const [email, setEmail] = useState(state.user?.email ?? '');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -99,7 +100,11 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
   const back = useCallback(() => {
     if (busy) return true;
     if (openDocument) { setOpenDocument(null); return true; }
-    if (mode === 'account' || mode === entryMode) { Keyboard.dismiss(); onBack(); }
+    if (entryMode !== 'account' && (mode === 'login' || mode === 'register')) {
+      Keyboard.dismiss();
+      if (mode === 'register' && registerSource.current === 'login') go('login');
+      else onBack();
+    } else if (mode === 'account' || mode === entryMode) { Keyboard.dismiss(); onBack(); }
     else go(entryMode);
     return true;
   }, [busy, entryMode, go, mode, onBack, openDocument]);
@@ -212,7 +217,10 @@ export function AccountScreen({ state, actions, onBack, synthetic, initialMode, 
             </View>
             <View style={s.authSpacer} />
             <AuthSwitchLink text={registering ? '已有账号？' : '还没有账号？'} action={registering ? '直接登录' : '立即注册'}
-              disabled={busy} onPress={() => go(registering ? 'login' : 'register')} />
+              disabled={busy} onPress={() => {
+                if (!registering) registerSource.current = 'login';
+                go(registering ? 'login' : 'register');
+              }} />
             {synthetic ? <Text style={s.syntheticNote}>账号开发测试 · 请仅使用合成邮箱和密码。</Text> : null}
           </View>
         </View>

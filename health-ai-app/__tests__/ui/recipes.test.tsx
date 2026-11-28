@@ -84,7 +84,7 @@ test('食谱资源 effect 清理会中止实际请求', async () => {
   expect(signal?.aborted).toBe(true);
 });
 
-test('食谱收起面板后继续找回结果，卸载会话时才取消', async () => {
+test('食谱主动收起会取消找回并忽略迟到结果，自然完成和卸载行为不变', async () => {
   for (const action of ['complete', 'collapse', 'unmount'] as const) {
     let finish!: (value: RecipeAskResult) => void;
     const resume = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>()
@@ -96,16 +96,18 @@ test('食谱收起面板后继续找回结果，卸载会话时才取消', async
     expect(view.result.current.sending).toBe(false);
     expect(resume).toHaveBeenCalledTimes(1);
     if (action === 'collapse') {
-      await act(() => view.result.current.collapsePanel());
+      await act(() => { view.result.current.setDraft('未发送的新草稿'); view.result.current.collapsePanel(); });
       expect(view.result.current.panelOpen).toBe(false);
+      expect(view.result.current.draft).toBe('');
+      expect(view.result.current.messages).toEqual([]);
+      expect(view.result.current.sending).toBe(false);
     }
     if (action === 'unmount') await view.unmount();
-    expect(resume.mock.calls[0]![0].aborted).toBe(action === 'unmount');
+    expect(resume.mock.calls[0]![0].aborted).toBe(action !== 'complete');
     await act(async () => { finish(answer('已找到推荐')); await request; });
-    if (action !== 'unmount') {
-      expect(view.result.current.messages.map(message => message.role)).toEqual(['user', 'assistant']);
-      await view.unmount();
-    }
+    if (action === 'complete') expect(view.result.current.messages.map(message => message.role)).toEqual(['user', 'assistant']);
+    if (action === 'collapse') expect(view.result.current.messages).toEqual([]);
+    if (action !== 'unmount') await view.unmount();
     expect(ask).toHaveBeenCalledTimes(1);
   }
 });
@@ -165,6 +167,49 @@ test('第九批 P1 食谱停止查询只取消被选中的操作', async () => {
   expect(screen.queryByRole('button', { name: '停止查询这条推荐' })).toBeNull();
 });
 
+test('顶部搜索只在聚焦时显示原有的蓝色描边与光晕', async () => {
+  await render(<Harness ask={jest.fn<RecipeAsk>()} />);
+  const input = screen.getByLabelText('搜索菜名');
+  const capsuleStyle = () => StyleSheet.flatten(input.parent?.props.style);
+  expect(capsuleStyle()).toMatchObject({ borderColor: 'transparent' });
+  expect(capsuleStyle().boxShadow).toBeUndefined();
+
+  await fireEvent(input, 'focus');
+  expect(capsuleStyle()).toMatchObject({
+    borderColor: 'rgba(65,127,232,0.55)',
+    boxShadow: '0px 0px 0px 4px rgba(65,127,232,0.12)',
+  });
+
+  await fireEvent(input, 'blur');
+  expect(capsuleStyle()).toMatchObject({ borderColor: 'transparent' });
+  expect(capsuleStyle().boxShadow).toBeUndefined();
+});
+
+test('Android API 27 的顶部搜索使用相同颜色与扩散范围的光晕', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'android');
+  const version = jest.spyOn(Platform, 'Version', 'get').mockReturnValue(27);
+  try {
+    await render(<Harness ask={jest.fn<RecipeAsk>()} />);
+    const input = screen.getByLabelText('搜索菜名');
+    const ring = () => input.parent?.children.filter(node => typeof node !== 'string')
+      .find(node => node.props.pointerEvents === 'none');
+
+    expect(ring()).toBeUndefined();
+    await fireEvent(input, 'focus');
+    expect(StyleSheet.flatten(input.parent?.props.style).boxShadow).toBeUndefined();
+    expect(StyleSheet.flatten(ring()?.props.style)).toMatchObject({
+      position: 'absolute', inset: -5.5, borderWidth: 4, borderColor: 'rgba(65,127,232,0.12)',
+    });
+
+    await fireEvent(input, 'blur');
+    expect(ring()).toBeUndefined();
+  } finally {
+    await screen.unmount();
+    version.mockRestore();
+    os.restore();
+  }
+});
+
 test('离线浏览：搜索、类别筛选、空结果，点卡片进入完整教程再返回时条件还在', async () => {
   await render(<Harness ask={jest.fn<RecipeAsk>()} />);
   expect(screen.getByRole('header', { name: '食谱' })).toBeTruthy();
@@ -215,7 +260,7 @@ test('详情的用料卡：份量在右上角，可选有小标签，括号备�
   expect(screen.queryByText(/喜欢吃的可以多放|也可以是味精/)).toBeNull();
 });
 
-test('AI 入口：发送才请求，连续追问带历史，详情返回和收起后都能恢复对话', async () => {
+test('AI 入口：发送才请求，连续追问带历史，详情返回保留而主动收起开始新会话', async () => {
   const ask = jest.fn<RecipeAsk>().mockResolvedValueOnce(answer('挑了一道快手菜。')).mockResolvedValueOnce(answer('这道同样不辣。'));
   await render(<Harness ask={ask} />);
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
@@ -259,13 +304,15 @@ test('AI 入口：发送才请求，连续追问带历史，详情返回和收�
   await waitFor(() => expect(screen.queryByTestId('recipe-assistant-input')).toBeNull());
   expect(screen.queryByText('挑了一道快手菜。')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
-  expect(screen.getByText('有鸡蛋，做个快手菜')).toBeTruthy();
-  expect(screen.getByText('这道同样不辣。')).toBeTruthy();
-  expect(screen.getByTestId('recipe-assistant-input').props.value).toBe('再推荐一道');
+  expect(screen.queryByText('有鸡蛋，做个快手菜')).toBeNull();
+  expect(screen.queryByText('这道同样不辣。')).toBeNull();
+  expect(screen.queryByTestId('recipe-assistant-chat')).toBeNull();
+  expect(screen.getByTestId('recipe-assistant-input').props.value).toBe('');
   ask.mockResolvedValueOnce({ kind: 'ok', answer: { reply: '食谱库里没有合适的。', picks: [] } });
+  await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '全新问题');
   await fireEvent.press(screen.getByRole('button', { name: '发送' }));
   await waitFor(() => expect(screen.getByText('食谱库里没有合适的。')).toBeTruthy());
-  expect(ask.mock.calls[2]![0].map(exchange => exchange.question)).toEqual(['有鸡蛋，做个快手菜', '要不辣的']);
+  expect(ask.mock.calls[2]![0]).toEqual([]);
 });
 
 test.each([
@@ -298,18 +345,19 @@ test.each([
     await fireEvent.press(backdrop());
     await waitFor(() => expect(screen.queryByTestId('recipe-assistant-input')).toBeNull());
     await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
-    expect(screen.getByTestId('recipe-assistant-input').props.value).toBe('晚餐草稿');
-    if (hasConversation) expect(screen.getByText('之前的回复')).toBeTruthy();
+    expect(screen.getByTestId('recipe-assistant-input').props.value).toBe('');
+    if (hasConversation) expect(screen.queryByText('之前的回复')).toBeNull();
     expect(ask).toHaveBeenCalledTimes(hasConversation ? 1 : 0);
   } finally { dismiss.mockRestore(); }
 });
 
-test('送达不确定时只提示；失败的轮次不进入追问历史，收起后请求仍可完成', async () => {
+test('失败与在途状态在关闭时清理，旧响应不会恢复或污染新会话', async () => {
   let release: (result: RecipeAskResult) => void = () => undefined;
   const ask = jest.fn<RecipeAsk>()
     .mockResolvedValueOnce({ kind: 'failed', errorClass: 'network', delivery: 'uncertain', keyPaused: false })
     .mockResolvedValueOnce({ kind: 'failed', errorClass: 'auth', delivery: 'sent', keyPaused: true })
-    .mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    .mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
+    .mockResolvedValueOnce(answer('新会话的推荐'));
   await render(<Harness ask={ask} online />);
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
   const send = async (text: string) => {
@@ -336,15 +384,18 @@ test('送达不确定时只提示；失败的轮次不进入追问历史，收�
   expect(ask.mock.calls[2]![2].aborted).toBe(false);
   await fireEvent.press(screen.getByRole('button', { name: '收起 AI 对话' }));
   await waitFor(() => expect(screen.queryByTestId('recipe-assistant-input')).toBeNull());
-  expect(ask.mock.calls[2]![2].aborted).toBe(false);
+  expect(ask.mock.calls[2]![2].aborted).toBe(true);
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
-  expect(screen.getByLabelText('正在等待 AI 回复')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: '收起 AI 对话' }));
-  await waitFor(() => expect(screen.queryByTestId('recipe-assistant-input')).toBeNull());
-  await act(async () => { release(answer('收起期间收到结果')); });
-  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
-  expect(screen.getByText('收起期间收到结果')).toBeTruthy();
-  expect(ask).toHaveBeenCalledTimes(3);
+  expect(screen.queryByLabelText('正在等待 AI 回复')).toBeNull();
+  expect(screen.queryByText('网络不可用，请求可能已送达并计费。')).toBeNull();
+  expect(screen.queryByText('Key 无效，请到设置检查 AI 密钥。')).toBeNull();
+  await send('新会话的问题');
+  expect(await screen.findByText('新会话的推荐')).toBeTruthy();
+  expect(ask.mock.calls[3]![0]).toEqual([]);
+  await act(async () => { release(answer('旧会话迟到的结果')); });
+  expect(screen.queryByText('旧会话迟到的结果')).toBeNull();
+  expect(screen.getByText('新会话的推荐')).toBeTruthy();
+  expect(ask).toHaveBeenCalledTimes(4);
 });
 
 test('服务不可用时在机器人消息气泡中显示提示，仍只提交一次', async () => {

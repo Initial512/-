@@ -1,16 +1,32 @@
 # Android 构建与验收历史
 
-合并日期：2026-11-10；2026-11-25 增补内部发布入口。收录历史 APK 构建、静态/真机验收、早期发布合并册及真实 AI 测试计划。最新 APK 状态见 ANDROID_APK_INDEX.md。
+合并日期：2026-11-10；2026-11-25 增补内部发布入口；2026-11-28 增补 0.3.31–0.4.3 发布验收、APK-1 原稿及 0.3.17 历史产品基线。收录历史 APK 构建、静态/真机验收、早期发布合并册及真实 AI 测试计划。最新 APK 状态见 [APK 索引](ANDROID_APK_INDEX.md)。
 
 本册保留原报告正文、结论和证据范围；只调整标题层级，并把报告间的 Markdown 链接改为本册锚点。历史测试结果只代表各自报告日期和基线，当前产品版本及发布状态以 [产品基线](PRODUCT_BASELINE.md) 与 [APK 索引](ANDROID_APK_INDEX.md) 为准。
 
+## 2026-11-28 增补收录报告
+
+- [轻食记 0.3.31 内部验收与归档](#report-qingshi-0-3-31-acceptance) — `docs/reports/QINGSHI_0.3.31_ACCEPTANCE.md`；锚点：`report-qingshi-0-3-31-acceptance`
+- [轻食记 0.4.0 发布集成记录（构建阶段）](#report-qingshi-0-4-0-release-integration) — `docs/reports/QINGSHI_0.4.0_RELEASE_INTEGRATION.md`；锚点：`report-qingshi-0-4-0-release-integration`
+- [轻食记 0.4.0 PostgreSQL 专项验证](#report-qingshi-0-4-0-postgresql) — `docs/reports/QINGSHI_0.4.0_POSTGRESQL.md`；锚点：`report-qingshi-0-4-0-postgresql`
+- [轻食记 0.4.0 最终功能验收与内部发布记录](#report-qingshi-0-4-0-final-acceptance) — `docs/reports/QINGSHI_0.4.0_FINAL_ACCEPTANCE.md`；锚点：`report-qingshi-0-4-0-final-acceptance`
+- [轻食记 0.4.1 发布集成验收](#report-qingshi-0-4-1-release-integration) — `docs/reports/QINGSHI_0.4.1_RELEASE_INTEGRATION.md`；锚点：`report-qingshi-0-4-1-release-integration`
+- [轻食记 0.4.1 PostgreSQL 与同步验收](#report-qingshi-0-4-1-postgresql) — `docs/reports/QINGSHI_0.4.1_POSTGRESQL.md`；锚点：`report-qingshi-0-4-1-postgresql`
+- [轻食记 0.4.1 真机验收](#report-qingshi-0-4-1-device-acceptance) — `docs/reports/QINGSHI_0.4.1_DEVICE_ACCEPTANCE.md`；锚点：`report-qingshi-0-4-1-device-acceptance`
+- [轻食记 0.4.2 最终集成记录](#report-qingshi-0-4-2-release-integration) — `docs/reports/QINGSHI_0.4.2_RELEASE_INTEGRATION.md`；锚点：`report-qingshi-0-4-2-release-integration`
+- [轻食记 0.4.2 真机验收记录](#report-qingshi-0-4-2-device-acceptance) — `docs/reports/QINGSHI_0.4.2_DEVICE_ACCEPTANCE.md`；锚点：`report-qingshi-0-4-2-device-acceptance`
+- [轻食记 0.4.3 / vc61 发布验收](#report-qingshi-0-4-3-release) — `docs/reports/QINGSHI_0.4.3_RELEASE.md`；锚点：`report-qingshi-0-4-3-release`
+- [轻食记 0.4.3 Android 冷启动专项（2026-11-26）](#report-qingshi-0-4-3-cold-start) — `docs/reports/QINGSHI_0.4.3_COLD_START.md`；锚点：`report-qingshi-0-4-3-cold-start`
+- [APK-1 Master ARM64 内部验收包构建报告](#report-apk-1-arm64-internal-build) — `health-ai-app/docs/reports/apk-1-arm64-internal-build.md`；锚点：`report-apk-1-arm64-internal-build`
+- [轻食记产品基线：0.3.17](#report-product-baseline-0-3-17) — `docs/reports/PRODUCT_BASELINE.md`；锚点：`report-product-baseline-0-3-17`
+
 ## 0.4.3 / vc61 原签名归档
 
-2026-11-26 从冻结提交 `7abd0dd` 使用本地 Gradle 构建 0.4.3 / vc61，并用原发行 keystore 本地签名。已在 K60 从 vc59 覆盖安装、验证完整回归和合成账号同步备份。机主 11 月 23 日旧餐食按历史基线不足记录，无需重建。vc59、vc60 原归档保留。 [0.4.3 发布验收](QINGSHI_0.4.3_RELEASE.md)
+2026-11-26 从冻结提交 `7abd0dd` 使用本地 Gradle 构建 0.4.3 / vc61，并用原发行 keystore 本地签名。已在 K60 从 vc59 覆盖安装、验证完整回归和合成账号同步备份。机主 11 月 23 日旧餐食按历史基线不足记录，无需重建。vc59、vc60 原归档保留。 [0.4.3 发布验收](#report-qingshi-0-4-3-release)
 
 ## 0.4.1 / vc55 最终内部候选
 
-2026-11-26 使用干净检出 `47b9f5a54e3d23b84b0bec332e55e905c4a746d6`，通过 EAS CLI 27.11.0 本地 `build --platform android --profile hosted-internal --local --non-interactive --freeze-credentials` 构建。成品 35,917,316 字节，SHA-256 `5dd1745aed52e79f8da289354cdab7c602a4e2d941044b3d7699d5945c5ff2df`。静态校验通过，`com.aihealth.mvp` / `arm64-v8a`，签名证书 SHA-256 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`。K60 原签名覆盖安装，首装时间保留。机主线上会话待验。 [APK 索引](ANDROID_APK_INDEX.md) [设备记录](QINGSHI_0.4.1_DEVICE_ACCEPTANCE.md)
+2026-11-26 使用干净检出 `47b9f5a54e3d23b84b0bec332e55e905c4a746d6`，通过 EAS CLI 27.11.0 本地 `build --platform android --profile hosted-internal --local --non-interactive --freeze-credentials` 构建。成品 35,917,316 字节，SHA-256 `5dd1745aed52e79f8da289354cdab7c602a4e2d941044b3d7699d5945c5ff2df`。静态校验通过，`com.aihealth.mvp` / `arm64-v8a`，签名证书 SHA-256 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`。K60 原签名覆盖安装，首装时间保留。机主线上会话待验。 [APK 索引](ANDROID_APK_INDEX.md) [设备记录](#report-qingshi-0-4-1-device-acceptance)
 
 同日 vc54 来自 `503e45f`，原签名覆盖安装及专用账号冷启动通过，35,917,564 字节，SHA-256 `aef2d89f5df862a7f9706226b4d962457a766763439dac69255911ec162d4007`。设置页随后追加三笔提交，vc55 接替 vc54，认证和同步实现相同。
 
@@ -19,15 +35,15 @@
 2026-11-26 从干净的 `ac48720` 本地执行 EAS `hosted-internal` 构建一次。沿用发行签名，`com.aihealth.mvp` / `arm64-v8a`，35,910,124 字节，SHA-256 `76348c5ab65744471f97b10ace228560bbba2e00a9ea0a7139e4a0eb1deeff77`。通过 `verify:apk`、`apksigner`、`aapt2` 和 ZIP 完整性检查。K60 从 vc52 保留数据覆盖安装。设备部分通过。商店发布、Git Push、香港部署及生产迁移均未执行。
 
 - [APK 索引](ANDROID_APK_INDEX.md)
-- [0.4.1 发布集成与逐项核对](QINGSHI_0.4.1_RELEASE_INTEGRATION.md)
-- [K60 验收](QINGSHI_0.4.1_DEVICE_ACCEPTANCE.md)
-- [隔离 PostgreSQL 验收](QINGSHI_0.4.1_POSTGRESQL.md)
+- [0.4.1 发布集成与逐项核对](#report-qingshi-0-4-1-release-integration)
+- [K60 验收](#report-qingshi-0-4-1-device-acceptance)
+- [隔离 PostgreSQL 验收](#report-qingshi-0-4-1-postgresql)
 
 ## 当前增补：0.4.0 / vc51 内部稳定候选
 
-- 产物与静态/覆盖安装证据：[0.4.0 发布集成记录](QINGSHI_0.4.0_RELEASE_INTEGRATION.md)。
-- 数据库专项：[PostgreSQL 423 项及 `0013` 迁移验证](QINGSHI_0.4.0_POSTGRESQL.md)。
-- 当前真实功能验收：[0.4.0 最终验收记录](QINGSHI_0.4.0_FINAL_ACCEPTANCE.md)。
+- 产物与静态/覆盖安装证据：[0.4.0 发布集成记录](#report-qingshi-0-4-0-release-integration)。
+- 数据库专项：[PostgreSQL 423 项及 `0013` 迁移验证](#report-qingshi-0-4-0-postgresql)。
+- 当前真实功能验收：[0.4.0 最终验收记录](#report-qingshi-0-4-0-final-acceptance)。
 
 该候选为 `hosted-internal`，不是商店正式发布。本轮沿用已构建 APK，不重复构建、不自动 Push。
 
@@ -561,7 +577,7 @@ EAS CLI 27.3.0 使用 preview 本地 Release 构建，签名来自 Expo 已有�
 
 | 项目 | 校验结果 |
 | --- | --- |
-| APK | [轻食记-0.3.5-vc21-ux2-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.5-vc21-ux2-arm64.apk) |
+| APK | `轻食记-0.3.5-vc21-ux2-arm64.apk`（原链接失效：`../../health-ai-app/artifacts/轻食记-0.3.5-vc21-ux2-arm64.apk`） |
 | 包名与版本 | `com.aihealth.mvp`，0.3.5 / 21 |
 | ABI | 仅 `arm64-v8a`，21 个共享库 |
 | 大小 | 35,419,320 字节 |
@@ -1497,7 +1513,7 @@ package:com.aihealth.mvp.dev
 
 最终重建的 APK 已通过项目校验器和静态验收，状态为 **静态验收 PASS，可进入 Android 双包并装测试**。修复提交及构建 SHA 均为 `c58708a95453b8b5ee07e1f92bd8dcb80041ce5b`。此前两份 APK 的失败记录保留在下方历史部分，不代表本次产物。
 
-APK：[轻食记-0.3.12-vc28-single-request-arm64-metadatafix.apk](../../health-ai-app/artifacts/轻食记-0.3.12-vc28-single-request-arm64-metadatafix.apk)
+APK：`轻食记-0.3.12-vc28-single-request-arm64-metadatafix.apk`（原链接失效：`../../health-ai-app/artifacts/轻食记-0.3.12-vc28-single-request-arm64-metadatafix.apk`）
 
 SHA-256：`ffc03ae05345afa48384923a832d3817b579f34cd9ceb65f2d0c0a8113a2dccf`
 
@@ -1591,8 +1607,8 @@ Hermes 检查针对 APK 归档中的实际 assets/index.android.bundle，以 Her
 
 | 文件 | 大小 | SHA-256 | 状态 |
 |---|---:|---|---|
-| [指定目标 APK](../../health-ai-app/artifacts/轻食记-0.3.12-vc28-single-request-arm64.apk) | 35,463,880 bytes | 2e2d24a3b255924c9c2bdd30353e94fb2c73b2d023241a5aecffa54e6ff0f591 | 已构建；项目校验器失败，不可交付 |
-| [元数据重跑 APK](../../health-ai-app/artifacts/轻食记-0.3.12-vc28-single-request-arm64-verified.apk) | 35,463,880 bytes | 2728b9401745b72c8039722efb101ac7dd01eeabeec031e3c3ad2a470887d9b6 | 已构建；项目校验器失败，不可交付 |
+| `指定目标 APK`（原链接失效：`../../health-ai-app/artifacts/轻食记-0.3.12-vc28-single-request-arm64.apk`） | 35,463,880 bytes | 2e2d24a3b255924c9c2bdd30353e94fb2c73b2d023241a5aecffa54e6ff0f591 | 已构建；项目校验器失败，不可交付 |
+| `元数据重跑 APK`（原链接失效：`../../health-ai-app/artifacts/轻食记-0.3.12-vc28-single-request-arm64-verified.apk`） | 35,463,880 bytes | 2728b9401745b72c8039722efb101ac7dd01eeabeec031e3c3ad2a470887d9b6 | 已构建；项目校验器失败，不可交付 |
 
 | 日志 | 内容 |
 |---|---|
@@ -1657,7 +1673,7 @@ APK 元数据值由 `apkanalyzer manifest print` 从最终签名 APK 读取；�
 
 | 文件 | 字节数 | SHA-256 | 签名证书 SHA-256 | 状态 |
 |---|---:|---|---|---|
-| [最终 metadatafix APK](../../health-ai-app/artifacts/轻食记-0.3.12-vc28-single-request-arm64-metadatafix.apk) | 35,464,120 | `ffc03ae05345afa48384923a832d3817b579f34cd9ceb65f2d0c0a8113a2dccf` | `710af756c3a43bc542836bf50b2b23e8b664c0500701bcf4bd75f507590cf101` | **静态验收 PASS，可进入 Android 双包并装测试** |
+| `最终 metadatafix APK`（原链接失效：`../../health-ai-app/artifacts/轻食记-0.3.12-vc28-single-request-arm64-metadatafix.apk`） | 35,464,120 | `ffc03ae05345afa48384923a832d3817b579f34cd9ceb65f2d0c0a8113a2dccf` | `710af756c3a43bc542836bf50b2b23e8b664c0500701bcf4bd75f507590cf101` | **静态验收 PASS，可进入 Android 双包并装测试** |
 
 | 日志 | 结果 |
 |---|---|
@@ -2474,3 +2490,1022 @@ npx --yes eas-cli@27.3.0 build --profile preview --platform android --local \
 - AI 按钮各个小动作的实际观感：幅度按坐标估算，呼吸起伏（3%）可能偏弱；打瞌睡约 7 秒，出现频率是否合适。
 - 对话面板六成高度在真机和键盘弹出时的表现。
 - App 内的真实 DeepSeek 请求（上面的实测是在开发机上直接调接口，不经过 App）。
+
+---
+
+<a id="report-qingshi-0-3-31-acceptance"></a>
+## 轻食记 0.3.31 内部验收与归档
+
+验收日期：2026-11-24。状态：已归档为内部开发基线，本轮验收结束。旧版真机兼容性留待备用设备补测。
+
+### 发布产物
+
+- APK `health-ai-app/artifacts/qingshiji-0.3.31-vc50-hosted-internal.apk`，配置 `hosted-internal`，包名 `com.aihealth.mvp`，ABI `arm64-v8a`，版本 `0.3.31 (50)`。
+- 文件 SHA-256 `3d184f4d470a99fdee5a72185d11862b407ebeeacfca05835fc4561227fa568f`。
+- `apksigner` 验证通过，原签名证书 SHA-256 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`。
+- APK 内嵌提交 `c0a20ff3ae50bf16e0ab83ba3878d0da5402ce5b`。`bf2a362` 精简启动和五步建档界面，`dc7e7a9` 引入成人默认，`c0a20ff` 区分系统默认与用户声明，保留年龄及特殊情况限制，并将 versionCode 升至 50。
+
+### 香港部署与回滚
+
+- 生产镜像提交 `f34b7f1e24fc157993127e41ebd36c83471f880d`，运行镜像 ID `sha256:a91177b1d1b00365079e2ac3037aedb47ba8e8a34db75259f6c96a577ceb451e`。该提交与 APK 提交的 `backend` Git 树相同，树 ID 为 `9c0ec46ca202244bd939cef9649339b41c9a2a63`。
+- Caddy 路径清单补齐 `/v1/me/agreements`，公网匿名 PUT 从 404 变为 401，认证后补签成功。线上 Caddy 文件与独立提交 `58fc51d` 中的 `backend/ops/hk/Caddyfile` 内容相同，SHA-256 `c5dc623e6ef265598bc03a9ae2a12f55f857c429c6edada0b864a7d6690236ec`。本轮验收未改代码、未重新部署。
+- PostgreSQL 17.4，Alembic `0011`。代理修复未执行数据库迁移。生产备份目录 `/var/backups/qingshi-hk-vc50.YZLQrn2E`，数据库曾在隔离 PostgreSQL 17.4 中恢复成功，本轮重新校验了备份清单内所有文件的 SHA-256。
+- 代理回滚使用备份中的 `Caddyfile.before` 恢复 `/etc/qingshi-caddy/Caddyfile`，校验配置后重启 `qingshi-caddy` 并检查 `/health/ready`。回滚会重新阻断公网补签，已写入的数据库回执应保留。备份另含配置归档和旧运行镜像，可用于事故恢复。
+- 本轮只读复查生产 API 健康、Worker 停止、`dispatch_enabled=false`。成本账本 94 条、发送扣减 2 条，与部署前备份一致。未调用真实 AI。
+
+### 验收结果
+
+| 验收项 | 结果 |
+| --- | --- |
+| 0.3.31 公网账号接口 | 此前实测通过首次签署、旧用户补签、回执读取、重复签署保留原时间、登录、刷新及错误请求处理。 |
+| 0.3.31 隔离真机 | 此前实测通过补签且服务端成功读回回执、冷启动恢复会话、五步建档、标题完整、BMI 数值和渐变条随输入显示及清空后隐藏、保存营养目标并在重启后的首页读取。 |
+| 机主账号只读核验 | 登录状态正常。历史日历、首页及饮食页对所抽查日期均显示 1 条既有餐食记录，首页与饮食页均提示缺少营养估算，历史汇总没有生成虚假热量。首页和档案卡读取到相同目标，档案显示已有体重，食谱目录可浏览。未编辑或删除记录。 |
+| 服务端和客户端个人数据比对 | 当前产品把餐食、体重档案和营养汇总保存在设备本地。已只读枚举生产数据库表，未发现这些数据的同步表。跨端逐条比对不适用。客户端现有体重入口展示当前档案值，没有独立体重日志及趋势页面。已验证历史日历和历史日期的营养展示，未执行独立趋势图测试。 |
+| 旧版兼容性 | 旧式注册、登录和食谱目录请求此前经公网测试通过。旧 APK `qingshiji-hosted-internal-0.3.30-vc47.apk` 已确认版本 `0.3.30 (47)`，内嵌提交 `c8b4a9e9903449d99c652f1e6278cf29bf9f68ae`。它与机主 APK 共享包名，Android 多用户共享已安装二进制，当前需另一台可安装旧版的真机完成登录、饮食、体重档案和食谱回归。 |
+
+归档时保留原 APK、版本号、机主手机安装及真实用户数据。本轮结案没有重新构建或部署，也没有调整 AI 派发和费用控制。工作区中既存的 `.claude/launch.json` 删除及未跟踪的审查和性能证据文件未纳入提交。
+
+---
+
+<a id="report-qingshi-0-4-0-release-integration"></a>
+## 轻食记 0.4.0 发布集成记录（构建阶段）
+
+> 本文主体保留 2026-11-24 构建阶段及随后发布准备的历史结论，其中“尚未部署”“数据库 `0011`”“发布前阻断项”均指当时状态。2026-11-25 后续发布集成基线为 HEAD `3778bff`、香港数据库 `0013`，继续使用既有 vc51 APK；最终验收见 [0.4.0 最终功能验收与内部发布记录](#report-qingshi-0-4-0-final-acceptance)。
+
+日期：2026-11-24（Asia/Shanghai）。功能代码基线：`7e3c1ab41be230b4b749512b1fa1abffe87053bd`。PostgreSQL 专项随后独立提交为 `575a4b9`，不改动运行时代码。
+
+### APK 与版本
+
+- 版本：`0.4.0`，versionCode `51`；未发现更高版本号。
+- 产物：`health-ai-app/artifacts/qingshiji-0.4.0-vc51-hosted-internal.apk`。
+- SHA-256：`37a49d9d6b9716a2592d6c2a6723b7c15e9218e52588d95ff96a1bbdda66763a`。
+- 使用本机已有 EAS CLI 的 `hosted-internal --local` 流程和原有签名，在本机 Gradle 构建；没有使用云构建。
+- `verify:apk`、ZIP 完整性及 `apksigner` 通过；包名 `com.aihealth.mvp`，仅 `arm64-v8a`，内嵌功能基线 `7e3c1ab`。
+- 新 APK 与测试机旧 `0.3.31 (50)` 的证书 SHA-256 均为 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`。
+- 版本一致性定向测试 21 项通过；已通过的前端、后端全量测试没有在本阶段重复运行。
+
+### 测试机结果
+
+设备：Redmi K60（`23013RK75C`）。执行 `adb install -r` 成功，未卸载应用、未清除数据。`firstInstallTime` 保持 `2026-11-12 22:08:03`，数据目录保持 `/data/user/0/com.aihealth.mvp`，版本更新为 `0.4.0 (51)`。
+
+| 项目 | 结果 |
+| --- | --- |
+| 冷启动及登录 UI | 冷启动成功，登录按钮、邮箱、密码及协议勾选 UI 正常显示。 |
+| 会话恢复 | 升级后冷启动显示登录页，未恢复原登录状态；不能宣称启动登录通过。未读取或伪造机主凭据。 |
+| 健康建档、历史记录 | 未完成：需要机主重新登录；当前香港后端尚未部署 0.4.0。没有改写机主档案或餐食。 |
+| SQLite v15 | 定向迁移测试已在此前全量回归通过；本 release 包非 debuggable，且未进入机主数据集，未取得该机真实数据库 v15 运行时证据。 |
+| 离线使用 | 飞行模式下冷启动和登录 UI 正常，无应用崩溃；登录后的离线档案/历史仍受上述凭据阻断。测试后已恢复网络。 |
+
+### 合成照片 EXIF/GPS
+
+在独立包 `com.aihealth.mvp.exifvalidation` 中使用与 0.4.0 相同来源的真实 `prepareImageForUpload` 原生路径。测试包无账号、无 AI、无网络权限；只处理合成照片，不读取机主照片。
+
+- 输入：2400×1800、156835 bytes，5 个 EXIF 字段及 GPS IFD（合成 `N31°13′ E114°10′`）。
+- 输出：1280×960 JPEG、25393 bytes，EXIF 字段 0、GPS IFD 空、无 APP1（EXIF/XMP）段；仅保留 JFIF 与 ICC 色彩配置。
+- 输出 SHA-256：`ba7a05d933f0e543e1a02eec744dddafdd31b9595a7dfeed5fd630616a75ee1a`。
+- 原始输出：`docs/reports/synthetic-gps-output.jpg`；解码结果：`docs/reports/evidence/qingshi-040-exif-result.json`。
+
+### PostgreSQL 与香港准备
+
+隔离 PostgreSQL 17.12 全量专项 **423 passed、0 failed、0 skipped**。云同步、账号定期清理、多用户额度隔离、认证撤销、队列与预算并发、`0012 → 0013 → 0012 → 0013` 迁移及新增索引执行计划通过。详见 `docs/reports/QINGSHI_0.4.0_POSTGRESQL.md`。
+
+香港部署材料见 `backend/ops/hk/RELEASE_0.4.0.md`。已明确 Alembic 单头 `0013`、API 专用健康同步密钥挂载、常驻 `account-maintenance`、固定镜像 digest 与回滚边界。生产镜像 digest、现场只读基线、健康密钥及备份恢复证据、官方 Compose/容器回滚演练仍是发布前阻断项。
+
+未部署香港、未执行生产数据库迁移、未开启真实 AI、未 Push。历史 ¥2.20 `unknown` 保持原状。工作区既有的 `.claude/launch.json` 删除及无关未跟踪审查/性能文件未纳入本轮提交。
+
+---
+
+<a id="report-qingshi-0-4-0-postgresql"></a>
+## 轻食记 0.4.0 PostgreSQL 专项验证
+
+日期：2026-11-24（Asia/Shanghai）。验证代码基线为 `7e3c1ab41be230b4b749512b1fa1abffe87053bd`。
+
+### 结论
+
+隔离 PostgreSQL 17.12 全量回归 **423 passed、0 failed、0 skipped**，耗时 57.61 秒。云同步、账号清理、多用户额度隔离、认证会话、队列状态与预算并发专项均通过。`0013` 迁移往返和索引执行计划验证通过，未发现 PostgreSQL 发布阻断项。
+
+### 隔离边界
+
+- 使用本地临时 PostgreSQL 17.12（`server_version_num=170012`），仅监听 `127.0.0.1:5432`；新建独立数据库 `qingshi_040`，每个用例使用独立 schema。没有连接香港服务器或生产数据库。
+- `QINGSHI_AUTH_TEST_DATABASE=postgresql+psycopg://initial512@127.0.0.1:5432/qingshi_040`，`PROVIDER=mock`、`ALLOW_REAL_AI=false`。测试网络限制仅放行该本机数据库连接，未调用真实 AI。
+- 首轮因测试库尚未创建而出现 271 个夹具错误，未执行业务断言；创建隔离库后完整重跑并仅采用最终通过结果。临时实例已正常停止，PID 文件已消失。
+- 没有改动 SQLite 持久性、认证撤销策略、应用代码或 UI，没有清理历史 ¥2.20 unknown。
+
+### 回归覆盖
+
+| 专项 | 结果 |
+| --- | --- |
+| 云同步 | 加密落库、相同实体 ID 的跨账号隔离、批次/操作幂等、整批冲突回滚、快照不可变、三方合并、删除/reset 代际隔离及 PostgreSQL 快照/游标提交顺序全部通过 |
+| 账号清理 | `deleting_overdue` 指标、分批定期清理、认证保留数据清理及健康同步关联行最终清除全部通过 |
+| 认证及额度 | 多用户任务隔离、会话即时撤销、刷新并发、额度竞争不超预留、发送名额原子消费及历史 unknown 保留全部通过 |
+| 队列及异常 | 幂等预约、单任务单 Worker、`SKIP LOCKED`、租约恢复、发送边界、失败释放/未知保留和轮询恢复全部通过 |
+
+完整结果为 423 项，其中纯逻辑、离线 FakeConnection 以及显式 SQLite 专用用例仍按各自夹具运行；本结果不将其冒充为 PostgreSQL 数据路径覆盖。6 条警告为既有 Starlette/AnyIO 和 Pydantic 弃用提示，无测试失败。
+
+### 0013 迁移及索引
+
+在独立 schema `migration_61a02a0b2fbb4e9f8a9081b7292fda86` 中，以 `0012` 建立合成用户、预算、预约和健康同步记录，然后依次执行 `0012 → 0013 → 0012 → 0013 → 0013`：
+
+- 每一步前后的九张业务表规范化行摘要均为 `8b40db9cea1df640ecb40f546b9907b331d34f78a2e5d75ca1e580ffcc409df5`；迁移仅改变索引及 Alembic 版本，没有修改合成业务数据。
+- `ix_ai_reservations_state_price` 为有效、可用的 B-tree `(state, price_version)` 索引；执行计划为 `Index Scan`。
+- `ix_users_deleting_overdue` 为有效、可用的 B-tree `(delete_after) WHERE status = 'deleting'` 部分索引；执行计划为 `Index Only Scan`。
+- 实际 Alembic 唯一迁移头为 `0013`，回退至 `0012` 后两个新增索引均移除；重复升级 `0013` 成功且数据不变。
+
+本验证只证明迁移语义和小型合成数据的一致性，不提供生产表规模的锁等待或停机时长估计。正式迁移仍须按发布手册完成停写、备份/恢复演练、锁超时及回滚审批。
+
+### 证据
+
+- 原始测试输出：`docs/reports/evidence/qingshi-040-postgresql/postgres-full.log`
+- 规范化测试汇总：`docs/reports/evidence/qingshi-040-postgresql/postgres-summary.xml`
+- 迁移/索引原始结果：`docs/reports/evidence/qingshi-040-postgresql/migration-results.json`
+- 复现脚本：`docs/reports/evidence/qingshi-040-postgresql/migration_check.py`
+- 原始完整 JUnit XML SHA-256：`f759027cf6b19c6c98bbbd3df55c2961c98db8cbca174731610549adce86deb1`；保存在本机 `/private/tmp/qingshi-pg040/postgres-full.xml`，不提交包含本机用户名路径的原始 XML。
+
+---
+
+<a id="report-qingshi-0-4-0-final-acceptance"></a>
+## 轻食记 0.4.0 最终功能验收与内部发布记录
+
+日期：2026-11-25（Asia/Shanghai）。验收基线：HEAD `3778bff`，香港数据库 `0013`，复用 `qingshiji-0.4.0-vc51-hosted-internal.apk`（SHA-256 `37a49d9d6b9716a2592d6c2a6723b7c15e9218e52588d95ff96a1bbdda66763a`）。
+
+### 当前结论
+
+发布集成已完成，但最终功能验收**未全部通过**，0.4.0 保持内部稳定候选，暂不签署内部稳定版通过。自动同步、不重启的离线恢复及真实 AI 闭环通过；同账号新设备恢复仍存在阻断。获批的识别、食谱真实调用各 1 次，合计结算 ¥0.00611760。
+
+| 项目 | 状态 / 证据边界 |
+| --- | --- |
+| APK 与安装 | 通过：复用既有 vc51，未重复构建。 |
+| 自动健康同步 | 通过：专用账号首次同步后云端游标 4，档案、营养目标和体重记录均只生成该账号的数据。 |
+| 离线编辑、联网恢复 | 通过（限定不经过离线冷启动）：第二轮离线修改后，恢复网络自动补传，游标 7→10、冲突 0。 |
+| 离线冷启动 | 本地记录保留；会话进入需重新认证状态，重新登录同一账号后保留的修改才补传，不能写成无感自动恢复。 |
+| 同账号数据恢复 | **失败**：全新 Android 用户 12 登录同一账号后，云快照应用时报本地外键错误，档案未回填。 |
+| AI 配置、额度、派发及入口 | 通过：识别与食谱均完成真实验收；结束后恢复 Mock、`ALLOW_REAL_AI=false`、派发停止并过期本轮策略。 |
+| 真实 AI 小额端到端 | 通过：识别、食谱各 1 次，attempt 各 1、重试 0；合计结算 ¥0.00611760。 |
+| AI 结果本地保存与云同步 | 通过：识别结果强制停止/重启后可读，云端 meal revision 3、游标 13、冲突 0；完整同账号恢复仍受上述缺陷阻断。 |
+
+### 验收边界
+
+- 只使用专用测试账号及合成测试数据；不上传、导出或展示机主健康数据。
+- 不清除真实用户记录，不修改历史 ¥2.20 `unknown`，不做自动 AI 重试。
+- 不重复构建 APK、不自动 Push，不把 0.4.0 内部稳定候选写成公众或商店发布。
+
+### 已继承的发布证据
+
+- [发布集成、APK 校验、覆盖安装及合成照片 EXIF/GPS](#report-qingshi-0-4-0-release-integration)
+- [PostgreSQL 423 项回归及 `0013` 迁移](#report-qingshi-0-4-0-postgresql)
+- [香港发布手册与现场准备/回滚边界](../../backend/ops/hk/RELEASE_0.4.0.md)
+
+### 本轮结果
+
+#### Android 健康同步
+
+- 使用独立 Android 用户 11 和新建专用账号，仅写入合成档案。首次自动同步后，云端有 1 份档案、1 份营养计划、1 条体重记录，游标 4。
+- 第一轮离线修改经强制停止/重启仍可读取；由于离线冷启动使会话进入重新认证边界，重新登录同一账号后才补传，游标 4→7。第二轮不重启的离线修改在联网后自动补传，最终为 1 份档案（revision 3）、3 份营养计划、3 条体重记录，游标 10、冲突 0。
+- 同账号恢复在全新 Android 用户 12 中失败。该账号的 7 条云记录可在隔离复现中读取，但首条子营养计划先于其父计划到达，`applyRemoteRecord` 触发 `FOREIGN KEY constraint failed`，整页事务回滚。
+- 根因边界：云快照按 `entity_type, entity_id` 排序，未使用营养计划的确认顺序；本地 `nutrition_plans.previous_plan_id` 有外键。需要修复排序或延迟外键应用并补多页/乱序恢复回归后，重新验收同账号恢复。
+
+#### AI 真实调用与结果持久化
+
+- 验收前为 Mock、`ALLOW_REAL_AI=false`、派发停止；专用账号 0 条 AI 请求、0 个发送名额，共享 `any` 名额为 0。仅在获批后使用固定镜像 `a8339fa0…45a546`，分阶段开放对应 kind，各发 1 个账号专属名额，不追加全站额度。
+- 18:39:04 +08:00，合成餐图识别请求 `9d6c304f…14197`（`food-portion-v8`）成功。Android 显示「煎蛋、黄瓜片、奶酪块」，约 216 kcal；强制停止/重启后首页仍显示相同热量和食物。云端 meal `74dfcb9a…dbaef` 为 revision 3、游标 13、冲突 0，服务端结果状态为 `json_valid_client_validation_required`。
+- 18:48:07 +08:00，短文本 `low fat dinner` 食谱请求 `ecaae17a…5991e`（`recipe-recommend-v3`）成功。Android 显示不保证具体热量的说明及「凉拌鸡丝、白灼菜心、上汤娃娃菜」三张推荐卡，服务端结果状态同为 `json_valid_client_validation_required`。
+- 两次请求均为 `succeeded`、`delivery=sent`，各只有 1 个 attempt 和 1 条发送消费，无自动重试；每次检测到 attempt 后立即停止派发。操作过程中出现的「本次未提交」均经数据库确认未建单、未产生 attempt 或费用，不计入真实调用。
+- 识别保存链路实测覆盖 SQLite → outbox → 加密云同步；照片字节和原始 AI JSON 仍不同步。完整同账号恢复继续受营养计划外键顺序问题阻断。
+- 结束后已恢复固定镜像下的 `PROVIDER=mock`、`ALLOW_REAL_AI=false`、`dispatch_enabled=false`、`price_version=synthetic-v1`，本轮策略已置为过期；测试记录及账本均保留。
+
+#### 实际费用与账本
+
+| 调用 | 输入 tokens（命中 / 未命中） | 输出 tokens | 结算 |
+| --- | ---: | ---: | ---: |
+| 合成餐图识别 | 2595（2432 / 163） | 467 | ¥0.00415928 |
+| 短文本食谱推荐 | 11267（11008 / 259） | 125 | ¥0.00195832 |
+| **本轮合计** | **13862（13440 / 422）** | **592** | **¥0.00611760** |
+
+两次各预留 ¥2.20，结算后均已释放余量，本轮合计低于批准的 ¥4.40 站内预留上限。当前 2026-11 全站累计结算 ¥0.01274320、预留 0；历史 ¥2.20 `unknown` 仍为 1 条且关联预留未改。
+
+### 发布记录
+
+本轮只更新验收与交接文档；未构建 APK、未 Push、未上传机主健康数据、未清除真实用户记录。内部稳定版仍不签署：同账号恢复缺陷未修复；真实 AI 闭环不再作为待执行阻断。
+
+---
+
+<a id="report-qingshi-0-4-1-release-integration"></a>
+## 轻食记 0.4.1 发布集成验收
+
+2026-11-26（Asia/Shanghai）。当前 [最终候选](#2026-11-26-最终发布候选)为 `47b9f5a` 的 vc55 和对应 OCI。以下先保留早期 vc52、vc53 及逐项审核记录。
+
+### Android 候选 APK
+
+- 历史 [qingshiji-0.4.1-vc53-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.1-vc53-hosted-internal.apk)，35,910,124 字节，SHA-256 `76348c5ab65744471f97b10ace228560bbba2e00a9ea0a7139e4a0eb1deeff77`。从干净的 `ac48720` 执行一次 `eas build --local --platform android --profile hosted-internal`，包名 `com.aihealth.mvp`，仅 `arm64-v8a`，`verify:apk`、`apksigner` v2、`aapt2` 及 ZIP 检查通过。原证书 SHA-256 与 vc52 相同。覆盖安装与真机证据见 [设备记录](#report-qingshi-0-4-1-device-acceptance)。
+- 历史构建 vc52 如下。
+
+- `qingshiji-0.4.1-vc52-hosted-internal.apk`（原链接失效：`../../health-ai-app/artifacts/qingshiji-0.4.1-vc52-hosted-internal.apk`），35,908,960 bytes。SHA-256 为 `f2142e7def1fa4de3ecb5beaeb2d9e851e4783e4c39a9202fb0d527fc18c4dac`。
+- EAS `hosted-internal --local` 在本机完成 `assembleRelease`，沿用 Expo 保存的发行签名。`apksigner` 验证 APK Signature Scheme v2 有效，单签名证书 SHA-256 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`，与 0.4.0 / 51 一致。[本地构建日志](../../health-ai-app/artifacts/qingshiji-0.4.1-vc52-build.log)
+- `verify:apk`、`aapt2` 和 ZIP 完整性通过。确认版本为 `0.4.1 / 52`，包名 `com.aihealth.mvp`，仅 `arm64-v8a`，内嵌 `hosted-internal` 及上述提交号，`allowBackup=false`，无 `sharedUserId`。
+
+### PostgreSQL 与同账号恢复
+
+- 隔离 PostgreSQL 17.4 全量后端 430 通过。`0013 → 0014`、重复升级、降级重升及两个迁移点的备份恢复通过。注销专项中，2,000 条终态历史清理耗时 42.156 ms，未申请全局 `ai_control` 锁，另一账号 40 个 Mock AI 任务全部成功。新增索引均命中，发送额度实际执行 2 条 SQL。20/50 条新 Push 分别执行 147/357 条 SQL，两种重放均为 6 条。8 账号并发同步完成 400 条实体。[PostgreSQL 详细实测](#report-qingshi-0-4-1-postgresql)
+- `f4c5ea1` 的客户端定向回归 29 项通过。补充联通验收用两套设备会话、空白 Node/SQLite 客户端和独立 PostgreSQL `0014`，通过真实本地 HTTPS 恢复同一合成账号。Bootstrap 分页 `50/3`，增量 Pull 分页 `50/2`。两次在后页响应到达后模拟丢失，持久化游标分别停在 `0` 和 `53`。重试后 53 条营养计划、1 条历史餐食及 49 条体重记录全部对齐，游标最终为 `105`。验证了父子引用、历史版本和二次同步幂等性，恢复端零回写。桌面 SQLite 实测 `FULL`、`secure_delete=ON`、`foreign_keys=ON`，外键检查零违规。[联通实测证据](evidence/qingshi-041-postgresql/same-account-recovery.json)
+
+### 真机与香港生产准备
+
+- Redmi K60 已完成 vc52 和 vc53 原签名覆盖安装。每个发行包、独立照片测试及待补测指标均按 [设备记录](#report-qingshi-0-4-1-device-acceptance) 的证据范围记录。
+- 香港 `linux/amd64` OCI 候选已归档，隔离导入验证了运行 UID `10001` 和 Alembic 单头 `0014`。已校验升级及 0.4.0 应用回滚的 Compose 配置。生产批准镜像引用、现场备份及隔离恢复、正式迁移留待获批窗口。此次无香港生产部署、生产数据库迁移、真实 AI 调用、机主健康数据上传或删除、历史 ¥2.20 `unknown` 改动及 Push。[香港候选、备份与回滚手册](../../backend/ops/hk/RELEASE_0.4.1.md)
+
+### 2026-11-26 候选逐项核对
+
+核对依据为仓库根目录《全量代码性能审查_2026-11-25》§E 的批次。开始时本地 master 为 `00f8cd4`，相对本地 origin/master（`9c3cd52`）领先 16 个提交。九个性能提交、`f4c5ea1`、会话 `4f2bd70` 和首页 `00f8cd4` 均在祖先链中。`6edd09e` 仅记录真机验收。检索工作区及 Git 跟踪文件未找到项目 AGENTS.md。保留原审查及工作区既存修改。
+
+下表的客户端旧实现均已进入 vc52；本轮客户端增量为 `ac48720`。服务端结论限候选源码、Mock 与隔离库。香港仍按上次部署记录运行 0.4.0 / 0013。真机仅以既有专用账号访问托管 HTTPS，未登录生产管理面。PG 数据、计划及并发命令见[隔离验收](#report-qingshi-0-4-1-postgresql)，手机样本见[设备记录](#report-qingshi-0-4-1-device-acceptance)。
+
+| 原项 | 原优先级／批次 | 核对结论及实现 | 测试、适用范围及剩余动作 |
+|---|---|---|---|
+| 1 注销锁 | P0／1 | 已核实。70c9dff，queue.py 分离终态历史清理与在途任务取消。 | 隔离 PG 2,000 墓碑清理 5 SQL、0 次全局锁，另一账号 40/40 完成，账务不变；生产随窗口。 |
+| 2 客户端同步 | P1／2 | 已核实。562ca70 的 serializeDirtyRows 按实体分块、条件写回；cloudSync.ts 合并读取。f4c5ea1 处理跨页父子依赖。 | repository/engine 定向回归；桌面 HTTPS 中断重试、最终游标 105、零回声 Push。vc52 跨页恢复有界面证据，手机事务等待待采。 |
+| 3 首次清单 | P1／2 | 部分解决。562ca70 的 getSyncState 显式列仅返回存在标志；prepareInitialManifest 在同一事务用 SQLite JSON 聚合冻结副本。完整清单只在显式 verifyInitialManifest 校验时读取，该函数当前由仓库测试调用。 | repository 测试核对重开可校验、批间编辑导致比对失败、冻结正文不变。消除了常规状态读取携带 JSON 过桥，首次持久化仍有完整副本，冻结事务也仍随数据量增长。本轮保留该语义；进一步缩减需验证旧状态、中断及编辑等价性。 |
+| 4 建快照 | P1／3 | 已核实。2e300fc，health_sync.bootstrap 在同一用户锁事务中写 header（generation/cursor）和 INSERT SELECT 明细，只取用户、实体类型/ID、revision，按类型/ID 的 row_number 减一生成 position。 | test_snapshot_bulk_insert_excludes_payload_and_bootstrap_joins_versions 捕获一次无 payload 的集合插入；不可变版本、跨账号及 reset 用例通过。建快照仍是全量元数据，只有返回页按 limit 解密。 |
+| 5 分页／批次重放 | P1／3 | 已核实。2e300fc 的 bootstrap JOIN 固定版本；batch_results 按用户及三元组一次查版本，依 position 重组。 | test_sync 单独捕获分页 JOIN 一次、重放版本读取一次；PG 6/6/6/2 分页、20／50 重放均 6 SQL，响应相等且游标不变。 |
+| 6 建单频率 | P1／4 | 已核实。901b1a9，0014 的 ix_ai_requests_user_created ON ai_requests(user_id, created_at)。 | PG 40,000 历史，Index Only Scan，0.010 ms；生产尚待迁移。 |
+| 7 食谱请求 | P1／6 | 已核实。f6be957，useRecipeResource 清理时 abort，remoteCatalog 将信号传到底层 fetch 并检查迟到的结果；搜索延迟 250 ms、保留缓存。 | remote-recipe-library 与 recipes UI 覆盖实际信号、快速搜索和缓存路径。vc52 手机仅验证本地搜索及封面，未直接量手机网络取消时延。 |
+| 8 上传摘要 | P1／5 | 已核实。9d082df，imagePrep 对最终 saved.uri 调 File.digest，发送同次保存所得 Base64 与摘要。 | JS 照片用例和独立原生 6 次同字节比对通过；EXIF/GPS 专项通过。vc53 离线相册到本地落盘已验；JS→Expo File.digest 与实际上传校验待隔离 Mock 端到端。 |
+| 9 照片锁 | P1／5 | 已核实。0f8336d，PhotoTempStore 在全局状态锁外写入，保留逐文件互斥、.part、发布/释放时校验和崩溃恢复。 | 独立设备专项 23 项、三个强杀窗口 3/3。vc53 合成相册图重启后仍有缩略图和待处理餐食；发行包相机与上传准备仍待隔离实测。 |
+| 10 AI 完成锁 | P2／7 | 暂缓。queue.py 完成路径仍可在 control 锁内解析和加密。 | 原报告源码观察；没有该临界区的新显著等待样本。仅在实测竞争时重评。 |
+| 11 记录刷新 | P2／6 条件项 | 已核实。ab35cc7，RecordsDataController.refreshData 返回同日在途 work，dirty 通知在读取后合并补跑。日期、generation 和 dispose 守卫控制发布；useJobQueue 已有 started 200 ms 合批、500 ms 上限及终态刷新。 | records-data-lifecycle 覆盖 Promise 复用、补跑、快速切日、离页和卸载。保留现状。 |
+| 12 详情主图 | P2／7 | 暂缓。MealResultScreen 多图挂载。 | 原报告存在分歧；仅在多图真机内存或挂载显著异常时重评。 |
+| 13 记录虚拟化 | P2／7 | 暂缓。RecordsScreen 按日展示。 | 缺大量同日餐食的真机瓶颈证据；保持滚动和日期行为。 |
+| 14 首页心跳 | P2／7 | 暂缓。useAppLifecycle／homeSnapshot 的 30 秒查询仍在。 | 原报告查询路径；00f8cd4 只改首页目标提示。须有空闲查询成本样本才重评。 |
+| 15 认证锁 | P2／7 | 暂缓。auth.py 中 Argon2 的锁范围沿用原实现。 | 原报告锁范围分歧；4f2bd70 只改客户端会话。待同账号认证竞争证据。 |
+| 16 认证清理 | P2／4 | 已核实。901b1a9，0014 的 ix_auth_challenges_expires_id ON auth_challenges(expires,id)、ix_auth_sessions_refresh_expires_id ON auth_sessions(refresh_expires,id)、ix_auth_rate_limits_window_key ON auth_rate_limits(window,key)。 | PG 三表各 20,000 行，实际 ORDER BY/LIMIT 100 的 DELETE 子查询分别命中相应索引，0.289／0.279／1.236 ms 后回滚；生产待窗口。 |
+
+| 补充项 | 原优先级／批次 | 核对结论及实现 | 测试、适用范围及剩余动作 |
+|---|---|---|---|
+| S01 新 Push | P1／3 | 已核实。2e300fc 批量预取本用户 operation、reset ID 和非零 base revision，写入批内新版本后更新映射。实体当前行仍逐条锁定／读取。重复 operation ID 在请求模型拒绝。 | 同口径 SQLite 完整 HTTP 新建 20／50 条，186→148、456→358。重复 ID 422、重复实体连续 revision 1/2、内容不同 409、reset ID 冲突 409、重放、账号隔离回归。PG 服务层独立样本 147／357（含事务控制 149／359），8 账号 400/400；不与 HTTP 数混比。 |
+| S02 上传容量 | P1／5 | 部分验证。2f6e4ac 在 POST /v1/ai/recognitions 进入下游 ASGI、读取正文及解码之前获取进程内槽，默认 4，满时 429，finally 释放；请求体逐块计数、7 MiB 上限，6 MiB Base64 和 JPEG 尺寸检查保留。 | test_api 验证被拒请求不读正文。桌面 TestClient 合成 640/1280 平涂、1280 噪声均 202；6 MiB Base64 边界 202，多 4 字符及畸形图 422。12 并发约 1.30 MB JPEG，4×202、8×429，P95 62.54 ms，同进程峰值 RSS 174,358,528 B（含客户端、生成器和服务，未启动 Worker）。主机无 Docker CLI；香港等配容器、代理缓冲、API/Worker 分开 RSS/CPU、旧版合法照片全集仍待验证。 |
+| S03 发送额度 | P1／4 | 已核实。901b1a9，available 保留个人与共享剩余之和、本人同类 pending 限定，已消费排除和非合成预留改相关 EXISTS；请求关联键为非空主键。硬扣减仍为发送前条件 UPDATE。 | 本轮旧新函数在双账号、共享／专用额度和新增 pending 五个状态逐一相等。隔离 PG 目标 2 万／全库 4 万历史、18,800 消费，2 SQL，2,700−1,000=1,700；计划 0.003／5.675 ms。既有 PG 末名额及多 worker 用例通过。缺生产分布与增长曲线，未改历史 unknown。 |
+| S04 状态 GET | P2／4 | 已核实。901b1a9，account 路径 queue.access 按用户和请求 ID LEFT JOIN AIResult，未命中不再单查；鉴权每次执行。保留 legacy、空结果、过期 410、错误、ACK 和 TTL 清理。 | ac48720 将 test_status_joins_optional_result 提升到完整 HTTP GET。queued 与 succeeded 各 2 条（含鉴权）；未登录 401、其他账号 404。过期、ACK、错误与清理另有 queue 回归。SQLite 同脚本旧 3、新 2。 |
+| S05 Keystore | P2／6 条件项 | 已核实的 hosted-internal 路径不适用。composition.ts 用 gateway.identity 替代 verifiedInstance，jobRunner 在 loadVerified 前转入 gateway。 | 托管账户/managed-ai-access 回归；旧 BYOK 及其他构建不在此结论内。无明文缓存。 |
+| S06 食谱包体 | P2／6 先验包 | 指定 vc51 场景不成立。Metro 托管替换和 vc51 APK ZIP 已核对。 | 本次将 321 张源 WebP 的 SHA-256 与 vc51 中全部 25 个 WebP 比对，0 个相同。保留该包结论；不外推其他包或所有模式，不重编码。 |
+| S07 状态与计划 | P2／2 | 部分既有、本轮补齐。562ca70 已将 dashboardRepository 的完整营养计划改为五列，云同步仍读完整快照。ac48720 的 getStatus 通过已有 (state,updated_at) 索引分别计 pending 和 isolated，对外合计，保留 isolated 错误态。 | SQLite 两个覆盖索引 SEARCH；空表旧 NULL→对外 0、新 COUNT 0；20,000 条（19,800/200）同值，60 轮均值 0.643→0.211 ms。两段各含 8 KiB 合成内容的计划，查询行 JSON 表示 15 列 16,684 B→5 列 85 B；此为桥接结果大小代理。 |
+| S08 局部渲染 | P2／6 | 部分既有、本轮补齐。f6be957 已缓存本地过滤、MoonlightProvider value、minSelectableDate；依赖包含 query/category、字体与 reduceMotion、记录日期及 deps。ac48720 抽取 memo RecipeCard、稳定 RecipeStack.open，hidden 按卡传布尔值，保留尺寸、字体缩放、目录和点击定位。 | Jest 实际渲染两张卡，父层重绘时封面计算 0 次，切换隐藏项只计算 1 张；搜索／分类／日期和转场回归通过。无真机 React Profiler 提交耗时样本。 |
+| S09 首页签名／详情 | 观察／7 | 暂缓。useLocalSnapshot 全量语义签名，MealRoute/MealResultScreen 保持。 | 原报告源码观察；有 JS 帧或 Profiler 证据时重评。 |
+| S10 数字动画 | 观察／7 | 暂缓。Texture 数字逐帧更新。 | 尚无 JS 帧样本；保留终值、无障碍及 reduceMotion。 |
+| S11 历史迁移 | 观察／7 | 暂缓。migrations.ts 历史启动回填。 | 已升级路径无新证据；旧库启动专项有显著成本才重评。 |
+| S12 SQLite 缓存／JSON | 观察／7 | 暂缓。jobFilters、sqlFragments、migrations 保持。 | 原报告合成 0.23→0.10 ms，未在手机证明收益；不新增迁移或扩大缓存。 |
+| S13 食谱提示词 | 观察／7 | 暂缓。recipeRequest 及服务端目录保持。 | 无本轮真实 token/缓存命中证据；需质量及成本对照再评估。 |
+| S14 队列领取 | 观察／7 | 暂缓。queue.claim、worker 保留锁内复核、epoch/fence 和派发前校验。 | 已有 PG 队列吞吐样本；无新空闲／领取瓶颈证据。 |
+| S15 健康检查／墓碑 | 观察／7 | 暂缓。main.py readiness 与 AIRequest 长期幂等保留。 | 现有 HTTP 基准 /health/ready 3 SQL；重评需留存与重放契约。 |
+| S16 SQLite 保障 | 不采纳／暂缓，7 | 降低持久性或隐私清除不采纳；新增连接架构暂缓。 | 桌面 SQLite 联通实测 FULL、secure_delete=ON、foreign_keys=ON。维持现有事务保障。 |
+| S17 锁替换／卫生 | 不采纳／暂缓，7 | 单边 advisory lock 不采纳；大型文件拆分和一般卫生重构暂缓。 | health_sync 保留与写入、注销兼容的用户锁和顺序；PG 并发 8 账号证据见上。仅在具体瓶颈出现后重评。 |
+
+#### 本轮命令与证据口径
+
+2026-11-26，macOS arm64，Node 24.22.1、Python 3.12，本地 SQLite/TestClient、Mock/FakeProvider。以下测试对应 ac48720 的候选业务代码；定向轮次与完整门禁有重叠，各自计数。
+
+| 范围 | 命令／输入 | 结果 |
+|---|---|---|
+| 客户端定向 | health-ai-app 下 `node --test __tests__/{cloud-sync-engine,cloud-sync-repository,records-data-lifecycle,remote-recipe-library,accounts,dashboard-meal}.test.ts` | 69 通过。 |
+| UI 定向 | `npm run test:ui -- --watchman=false --runTestsByPath __tests__/ui/{home-date,recipes}.test.tsx` | 2 套／25 通过。含 28 天提示关闭、档案未知与确实更新、食谱卡片。 |
+| 客户端门禁 | `npm run verify` | typecheck、lint、架构、密钥扫描、生产 Bundle 通过；Node 940 通过／2 跳过；Jest 42 套／419 通过。 |
+| 后端定向 | backend 下 `.venv/bin/python -m pytest -q tests/test_queue.py tests/test_sync.py -k 'status_joins or success_budget or expiry or fake_faults or batch or snapshot or reset or two_account'` | 18 通过／1 跳过／43 未选择。 |
+| 后端门禁 | `.venv/bin/ruff check .`、`PROVIDER=mock ALLOW_REAL_AI=false .venv/bin/python -m pytest -q` | Ruff 通过；401 通过／29 跳过。服务端业务源码相对 98dbf8c 无改动，隔离 PG 17.4 的 430 通过、备份恢复及迁移记录继续适用。 |
+| 补充实测 | `backend/.venv/bin/python docs/performance/2026-11-25-bench/api_count.py`，同脚本同 SQLite HTTP 口径；合成上传沿用相邻 payload.py 的 TestClient 设置。临时 pytest 对照 901b1a9 父提交的 available 与当前函数，并测 reset ID 复用。 | Push、GET、容量与查询计划见对应行；补充 pytest 2 通过。 |
+| 历史轮次 | 98dbf8c 的 Node 939／2 跳过、Jest 417、PG 430；独立照片专项、4f2bd70 会话定向 23，以及交接提及的 124 项定向 | 各自属于原有范围。此次工作树未找到能将 124 项精确绑定到命令的运行日志，未计入本轮任何通过数。 |
+
+### 2026-11-26 正式发布前复核
+
+现有 Android 验收仍以 `ac48720` 的原签名 vc53 为准。本轮复核读取了 `98dbf8c..ac48720` 的实际后端差异，只有发布手册及测试断言变化，运行代码、镜像输入及迁移文件一致，沿用既有 430 项 PostgreSQL 和备份恢复证据。随后并行开发的 `c5415f1` 改动了客户端和后端。复验时 master 已继续到 `96b183a`，此后的两个设置变更仅涉及客户端，须在冻结新的构建提交后验收。
+
+#### 正确性与 PostgreSQL
+
+在干净的 `ac48720` 后端，用合成账号复现创建确认丢失时的删除失败。服务端已有餐食，设备发出 `base_revision=0` 的显式删除，响应为 conflict，其他设备仍能恢复这条餐食。相同用例的已知 base 通过。修复已在 `c5415f1`，允许当前账号与 generation 内的显式删除写入空正文墓碑，保留 operation ID 重放和之后的旧编辑拒绝。该提交的后端运行差异集中于 `backend/app/health_sync.py`，数据库迁移链未变。
+
+- `c5415f1` 隔离 PostgreSQL 17.4（UTF-8，macOS arm64，Mock），`QINGSHI_AUTH_TEST_DATABASE=postgresql+psycopg://… python -m pytest -q tests/test_sync.py tests/test_queue.py`，**64 通过**。初次临时库默认 SQL_ASCII 导致 SQLAlchemy 握手失败，改 UTF-8 后运行通过。定向覆盖删除、旧编辑拒绝、重放、reset、用户隔离及队列。客户端同一功能基线的 `node --test __tests__/{cloud-sync-engine,cloud-sync-repository,clear-data}.test.ts` 38 通过。Jest `{cloud-sync-settings,clear-data,me-settings,home-date}` 四套、19 通过。以上与既有全量分别计数。
+- 独立 PostgreSQL 17.4 迁到 `0014` 后，以 `9c3cd52` 的 0.4.0 源码做 Mock/TestClient 冒烟，`/health/live`、`/health/ready` 为 200，未鉴权 `/v1/me` 为 401，四个新增索引保留且迁移号仍为 `0014`。复核范围为应用兼容性和此前 Compose 配置，生产回滚未执行。
+
+#### 剩余性能
+
+- 首次同步可控对照。干净源码 vc51 `7e3c1ab` 与 vc53 `ac48720`，Node 24.22.1、真实 Node SQLite、同一本机 Caddy HTTPS 与 `ac48720` Mock API。每版 5 个全新合成账号，各有 59 条体重记录。由本地授权开始计时至首轮 `runNow` 结束，首次上传中位数 **36.83 / 35.08 ms**，全新恢复环境中位数 **10.01 / 9.78 ms**。恢复为 50/9 页、零回写，直接读各自 SQLite 游标为 59，等于 HTTP 服务端 59。首轮每次 13 个写事务，在事务进入 JS 串行队列至执行 BEGIN 之前计时，单轮 P95 的范围分别为 **0.0005–0.0030 / 0.0006–0.0034 ms**。该轻负载没有额外并发写入，数字仅适用于桌面仪器环境。临时探针为 `/private/tmp/qsfinal-sync/bench.ts`，配合 `QSFINAL_SYNC=1 … python /private/tmp/qsfinal-caddy/S02.py`。
+- S02 使用 `c5415f1`、Caddy 2.11.9、Uvicorn 默认单进程、独立 PostgreSQL 17.4 合成库（由 ORM 创建测试表）和 Mock Worker。Caddy 保留香港的 h1/h2 和 `reverse_proxy` 默认缓冲策略，改回环地址及内部 TLS，测试用 HTTP/1.1。四个只发 64 KiB 正文的请求占满槽后，其余 8 个只发 512 B 即全部收到 429（51.4–53.1 ms），补全前四个请求后全部 202。基线 JPEG、渐进 JPEG 和 1.30 MB 高噪声 JPEG 均获 202，错误摘要获 422，独立 Worker 成功处理 7 个。API RSS 126,960→146,336 KiB，Caddy 46,640→48,688 KiB，Worker 峰值 146,784,256 B。脚本为 `/private/tmp/qsfinal-caddy/S02.py`。环境为 macOS，无香港 Linux cgroup 和公网慢网，RSS 只用于本机验收。没有向香港发并发或容量请求。
+- K60 记录了授权到首次观察到恢复目标的 7,843 ms（第 3 次 ADB UI 读取，含 UI 轮询开销）。vc53 发行包不可 `run-as`，未读取手机内部游标或 JS 帧时长。本轮使用桌面 SQLite 事务等待样本，Android 绘制帧继续按原口径记录。未降级机主设备。
+
+#### 香港只读结论与放行状态
+
+候选归档 `d3458d2447a9d8bcdb4e759041a523343485a55b5dd027936c7d19abce6280b0` 校验通过，候选 manifest `sha256:c19d2361016728c69097610e176065a7f8fd6145899ee541a65f613bf811e2cc` 的 revision 为 `98dbf8c`，旧版回滚 `sha256:a8339fa0d19713b1aa7d00a6d9c8617bc205cfcf1ba05d6414bbce03fd45a546` 为 `9c3cd52`，两者均可在香港 daemon 解析。由于后端已增加删除修复，旧候选 OCI 缺少该修复，不能作为最终升级镜像。
+
+生产 PostgreSQL 17.4 只读事务确认 `0013`、两条原索引存在、四条新增索引缺席，派发关闭且 dispatching 为 0。API 健康、Worker 和单实例 account-maintenance 运行，均为现有 0.4.0 镜像和 Mock，`ALLOW_REAL_AI=false`。健康密钥为可读的独立 32 字节普通文件，0600，只读且仅 API 挂载。维护服务无内容密钥挂载。公网 readiness 200。实际 `qingshi-caddy.service` 已启用且运行，生效 Caddyfile 哈希与仓库一致。日志有成功续期，可信 Let's Encrypt IP 证书有效至 **2026-12-02 00:30:17（Asia/Shanghai）**。
+
+发布准备未放行。须核定包含删除修复的新版候选 OCI、签名客户端及跨设备删除端到端结果，并完成机主会话的授权复核。工作窗口仍须核对密钥离线副本，停写后取得当次 `0013` 最终备份并完成隔离恢复，再进行唯一一次生产升级。此次未 Push，未停写、部署、迁移、开启真实派发或修改历史 unknown。[升级及回滚手册](../../backend/ops/hk/RELEASE_0.4.1.md)
+
+### 2026-11-26 最终发布候选
+
+冻结源码为 `47b9f5a54e3d23b84b0bec332e55e905c4a746d6`。包含 `4f2bd70` 会话修复、`c5415f1` 删除修复、`05ec175` 旧服务兼容修复，以及 `57524c0` 至 `0c00d2c` 的设置页更新。vc54 源码冻结后，设置页又进入三笔提交，最终候选顺延到 vc55。`503e45f` 将清缓存反馈改为页内提示，完整门禁恢复通过。两包的同步与认证核心源码一致。
+
+`2e482db` 的「我的」页与档案摘要改版晚于 vc55 源码冻结，保留在开发分支的后续改动中。
+
+#### 删除一致性与协议切换
+
+使用本机 PostgreSQL 17.4 UTF-8 的空合成库迁至 `0014`。两个回环 HTTPS Mock API 共用该隔离库与合成密钥，后端分别运行最终候选代码和生产 0.4.0 源码 `9c3cd52`。客户端使用真实同步控制器、账号传输与本地 SQLite，注入仅发生在测试包装层，由服务器返回后延迟或丢弃响应。使用 `NODE_EXTRA_CA_CERTS=<回环证书> node --no-warnings /private/tmp/qs041-link/link.ts` 及 `link-cutover.ts`。
+
+| 客户端 / 后端组合 | 创建已提交后撤销的证据 |
+|---|---|
+| vc55 同源码 / 新后端 | 创建响应阻塞期间本地删除，创建和删除确认都可丢失。重启同步控制器并重新登录后用同一 operation ID 重试，删除从 `accepted` 收敛到 `duplicate`，只追加一次墓碑。补测迟到创建确认实际返回后的删除，以 revision 1 提交成功。 |
+| vc51（`7e3c1ab`）、vc53（`ac48720`）/ 新后端 | 两版旧客户端均可提交无已知版本的墓碑。两次确认丢失及重复提交均通过。 |
+| vc55 同源码 / 0.4.0（`9c3cd52`） | 旧服务直接返回 `conflict`，或丢失冲突响应后返回 `duplicate`。客户端保留墓碑，在同一 SQLite 事务记录确认版本、更新待同步操作 ID，下一次用 revision 1 成功删除。 |
+| 同库切换 API | 创建后由旧服务切向新服务通过。反向切回 0.4.0 并保留 `0014`，在冲突响应丢失后继续完成删除。 |
+
+八个删除场景均验证历史变更为创建 revision 1 和删除 revision 2，各端最终游标与隔离服务端均为 2，outbox 为空。旧快照在游标 1 固定，续传后增量收敛到墓碑。已见过墓碑的设备回放旧页、同账号重新登录和全新恢复均保持删除。旧编辑与新 ID 重放不能复活，原 batch/operation 回放幂等，改同一 ID 的请求被拒。跨账号不可读，reset 后旧 generation 请求被拒，SQLite 外键检查通过，FULL 和 secure_delete 有效。新设备未拉到增量前仅有历史快照的视图，发行包的内部游标仍无直读样本。旧客户端与旧服务原有缺陷继续受其版本约束。
+
+#### 发布门禁
+
+- 客户端 `npm run verify` 在最终源码通过，TypeScript、ESLint、架构、密钥扫描、生产 Bundle 全通过。Node 944 通过／2 跳过，Jest 42 套件、419 用例通过。同一提交另有定向 Node 51 和 Jest 27 通过，两轮计数独立。
+- 后端使用 `QINGSHI_AUTH_TEST_DATABASE=<回环 PostgreSQL UTF-8 测试库> PROVIDER=mock ALLOW_REAL_AI=false python -m pytest -q`，432 通过。运行时后端与最终提交逐文件一致，无需因设置页及版本号重复执行。此前迁移、备份恢复、照片、首次同步桌面对照和 S02 数据保留各自环境口径。
+- 本地最终 OCI、正式引用和窗口内备份条件见[香港升级手册](../../backend/ops/hk/RELEASE_0.4.1.md)。发布仍待机主账号安全重新登录验收及目标环境精确镜像导入冒烟。香港生产仍为 0.4.0 / `0013`，未停写、部署、迁移或 Push。真实付费 AI 请求为 0，历史 ¥2.20 unknown 保持原样。
+
+---
+
+<a id="report-qingshi-0-4-1-postgresql"></a>
+## 轻食记 0.4.1 PostgreSQL 与同步验收
+
+日期：2026-11-25（Asia/Shanghai）。最终代码基线：`98dbf8c2365bb8eb60dd1933d648f1f5b36cb8d5`；性能开发基线为 `ab35cc7`，云恢复修复为 `f4c5ea1`。
+
+### 结论与边界
+
+隔离 PostgreSQL 17.4 全量后端最终 **430 passed、0 failed、0 skipped**，`0013/0014` 实际迁移、重复升级、降级重升、custom-format 备份恢复、索引执行计划、注销并发、发送额度及云同步专项均通过。
+
+本机临时实例仅监听 `127.0.0.1:5432`，使用独立数据库和随机 schema；`PROVIDER=mock`、`ALLOW_REAL_AI=false`，没有真实 AI、生产写入、机主数据或历史 ¥2.20 `unknown` 修改。PostgreSQL 官方 17.4 源码 SHA-256 为 `c4605b73fea11963406699f949b966e5d173a7ee0ccaef8938dec0ca8a995fe7`。所有性能数字只代表本机合成数据，不是生产预估值或真机结果。
+
+### 1. 全量后端与测试修正
+
+最终运行：`430 passed, 6 warnings in 55.07s`。原始 JUnit SHA-256 为 `f6cec22d1e3640497b957f988b2f1be1f1cfe54a58baaf0f46f82eb721bde036`；仓库只保留套件计数摘要，完整 XML 留在 `/private/tmp/qingshi-release-041/evidence/postgres-full-final.xml`。
+
+首轮为 428 passed、2 failed。失败来自 `2f6e4ac` 新增识别入口默认 4 并发上限：两个旧用例仍以 20 个同时进行的 HTTP 请求要求全部 202，实际返回预期的 429 `rate_limited`。仅将两组测试改为默认 4 个工作线程，仍各执行 20 次建单/重放并保留全部账务、幂等及状态断言；应用代码和生产上限未改。两个定向用例随后通过，完整套件重跑全部通过。首轮日志和最终日志均保留。
+
+### 2. `0013/0014` 迁移及备份恢复
+
+独立 schema：`migration_dc62534c3cc24f38aea432e13dded75e`。
+
+| 顺序 | 操作 | 本机合成环境耗时 ms |
+| --- | --- | ---: |
+| 1 | 建到 `0013` 并写入合成账号、AI、认证和健康同步行 | 115.167 |
+| 2 | `0013 → 0014` | 9.250 |
+| 3 | 重复 `upgrade 0014` | 5.263 |
+| 4 | `0014 → 0013` | 5.877 |
+| 5 | 再升 `0014` | 6.332 |
+| 6 | 恢复 `0013` 备份后再升 `0014` | 7.120 |
+
+- 每一步业务行均未改变：33 张业务表规范化摘要均为 `59d7b3b485b06ce074d7a89f5b8f60a85c19afad61992d4e1ad727fdac31c66e`。
+- 103 项约束的名称、类型、表/键、验证及外键动作摘要一致。恢复后 PostgreSQL 可能对 CHECK 数组采用不同但等价的文本反解析，因此没有以文本形式差异误判约束变化。
+- 六个 `0013/0014` 索引定义、列、谓词及 valid/ready/live 均正确；降级仅移除 `0014` 四个索引。
+- `0013` custom dump：96,782 bytes，SHA-256 `34121cf07166a26f4593664de71085c5442a5977a13d6cf1a077a1fe2e6bab98`。
+- `0014` custom dump：98,522 bytes，SHA-256 `243e1e7fb860d598ba947a9ff0a2dc095939b4f3d7d1ebf7e98a026c9019ec0e`。
+- 两份 dump 均通过 `pg_restore --list`、`--single-transaction --exit-on-error` 另库恢复；恢复后数据/约束摘要一致。`0013` 恢复库再升级也通过。dump 仅含合成数据，保留在受限临时目录，不提交仓库。
+
+这些耗时只证明小规模语义与事务行为，不用于估计香港生产停写时间。普通 `CREATE INDEX`/`DROP INDEX` 仍需停写、锁超时和现场备份。
+
+### 3. 注销与其他账号 AI 队列并发
+
+场景：账号 A 有 2,000 条终态历史及已成功结算的账务；账号 B 同时执行 40 个识别任务，全程 FakeProvider。
+
+| 指标 | 实测 |
+| --- | ---: |
+| A 终态内容清理 | 42.156 ms，5 SQL，**0 次全局 `ai_control` 锁** |
+| B 控制锁 SQL 耗时 P50 / P95（含等待和数据库往返） | 0.284 / 0.411 ms |
+| B `run_one` P50 / P95 | 5.244 / 7.370 ms |
+| 清理窗口内完成的 B 任务 | 5 |
+| B 完成吞吐 | 175.781 tasks/s，40/40 succeeded |
+| 数据与账务 | A 的 payload/result/legacy result 均为 0，保留 2,000 墓碑；预算、reservation、账本不变 |
+
+清理后的 `ai_requests.result` 是 ORM 读取为 `None` 的 JSON `null`；验收按 ORM 值核对，不把 PostgreSQL `IS NOT NULL` 的 JSON 空值误作敏感正文。独立队列基准的 20 用户、80 任务吞吐为单 Worker 33.72 tasks/s、双 Worker 41.35 tasks/s；不与上述不同口径场景混比。
+
+### 4. `EXPLAIN ANALYZE` 与发送额度
+
+合成规模：目标账号 20,000 条 AI 历史、全库 40,000 条 AI 历史；三类认证表各 20,000 行。`enable_seqscan/indexscan/bitmapscan` 全部保持 `on`，没有通过关闭顺序扫描伪造索引命中。
+
+| 实际查询 | 命中索引 | 执行 ms | 结果 |
+| --- | --- | ---: | --- |
+| 最近一分钟 AI 建单计数 | `ix_ai_requests_user_created`，Index Only Scan | 0.010 | 120 |
+| held + price reservation | `ix_ai_reservations_state_price`，Bitmap Index Scan | 0.054 | 1,000 |
+| 到期注销选择 | `ix_users_deleting_overdue` | 0.040 | LIMIT 100 |
+| challenges 过期 DELETE 子查询 | `ix_auth_challenges_expires_id` | 0.289 | 删除 100 后回滚 |
+| sessions 过期 DELETE 子查询 | `ix_auth_sessions_refresh_expires_id` | 0.279 | 删除 100 后回滚 |
+| rate limits 过期 DELETE 子查询 | `ix_auth_rate_limits_window_key` | 1.236 | 删除 100 后回滚 |
+
+认证 DELETE 使用代码中的 `key IN (SELECT ... ORDER BY ... LIMIT 100)` 形态，执行后回滚，三表最终仍各 20,000 行。完整节点、Shared Hit/Read 和其他 Buffers 见 JSON。
+
+`send_limits.available` 实际捕获 2 条 SQL：用户及全局剩余 2,700，真实且未消费 pending 为 1,000，返回及独立计算均为 **1,700**。调用 7.296 ms；两条计划执行分别为 0.003 ms、5.675 ms。没有执行真实发送或额度消费。
+
+### 5. 云同步 SQL、事务、分页和并发
+
+SQL 数不含事务控制；括号内为加一次 BEGIN 和一次 COMMIT 的完整口径。
+
+| 操作 | SQL（含事务控制） | 事务 ms | 调用 ms |
+| --- | ---: | ---: | ---: |
+| 新 Push 20 | 147（149） | 22.735 | 22.925 |
+| 重放 20 | 6（8） | 4.026 | 4.248 |
+| 新 Push 50 | 357（359） | 82.333 | 82.703 |
+| 重放 50 | 6（8） | 1.949 | 2.136 |
+
+两次重放响应与首次完全一致，records、versions 和 cursor 均未增加。批量预取消除了按 operation 重复读取；每行版本、变更和结果写入仍按现有账务/历史语义保留，不强行追求此前预估 SQL 数或时延。
+
+- Bootstrap limit 6：`6/6/6/2`，共 20 个唯一实体，snapshot cursor 21；跨账号使用 snapshot 返回 404。
+- Pull limit 5：`5/5/5/5/1`，cursor 精确连续为 1–21；营养计划当前记录和历史版本的 `confirmed_order` 一致。
+- 8 账号并发，每账号 5 轮、每轮 Push 10 条并 Pull：400/400 accepted/pulled，40 Push + 40 Pull，总耗时 0.3655 s。Push P95 75.689 ms，Pull P95 10.499 ms；每账号 records/versions/changes 均 50，revision 全为 1、最终 cursor 均 50。跨账号复用相同逻辑实体、operation 和 batch ID 仍保持隔离。
+
+### 6. `f4c5ea1` 同账号云恢复
+
+客户端定向 Node/SQLite 测试 **29/29 通过**，覆盖：
+
+- 三代营养计划逆序及重复拉取按依赖应用，缺父记录整批回滚；
+- 父计划删除等待子计划解除引用；
+- bootstrap 子计划先出现、父计划跨页后出现，第二次请求中断时不提交 offset/cursor，重取后完整恢复且重复记录幂等；
+- 增量 pull 后续页才出现父计划时才提交缓冲记录和 cursor；
+- bootstrap/pull 最终缺父记录均不推进游标或实体版本；
+- 批量预取 SQL、历史记录、跨账号切换及不调用 AI 的边界。
+
+完整客户端门禁也通过：Node 939 passed / 2 skipped，Jest 42 套件 / 417 用例通过，typecheck、lint、架构、秘密扫描和生产 Bundle 审计通过。上述客户端定向用例使用真实 SQLite 与模拟 HTTP。
+
+另用两个设备会话、真实本地 HTTPS、迁移到 `0014` 的独立 PostgreSQL 和空白 Node/SQLite 数据库联通验证同一合成账号恢复。父计划晚于子计划跨页到达，Bootstrap 和增量 Pull 第二页响应各模拟丢失一次。客户端未提前推进游标，重试后恢复 103 条实体，最终游标与服务端同为 105；旧餐食可见、体重和计划更新对齐、历史计划 revision/confirmed_order 保留且无回声 Push。最终外键检查零违规，恢复端 SQLite 实测 `FULL`、`secure_delete=ON`、`foreign_keys=ON`。Android 真机同账号恢复仍待设备连接。
+
+### 7. 证据索引
+
+- [最终全量日志](evidence/qingshi-041-postgresql/postgres-full.log) · [首轮失败日志](evidence/qingshi-041-postgresql/postgres-full-initial-failed.log) · [JUnit 摘要](evidence/qingshi-041-postgresql/postgres-summary.xml)
+- [迁移结果](evidence/qingshi-041-postgresql/migration-results.json) · [迁移日志](evidence/qingshi-041-postgresql/migration.log) · [复现脚本](evidence/qingshi-041-postgresql/migration_validate.py)
+- [注销并发结果](evidence/qingshi-041-postgresql/account-lock.json) · [复现脚本](evidence/qingshi-041-postgresql/account_lock_ab.py)
+- [执行计划与同步结果](evidence/qingshi-041-postgresql/plan-sync-results.json) · [原始日志](evidence/qingshi-041-postgresql/plan-sync.log) · [复现脚本](evidence/qingshi-041-postgresql/plan_sync_validate.py)
+- [队列基准](evidence/qingshi-041-postgresql/queue-perf.json) · [香港候选镜像结果](evidence/qingshi-041-postgresql/hk-image-results.json)
+- [客户端完整门禁](evidence/qingshi-041-postgresql/client-verify.json) · [同账号 HTTPS 联通恢复](evidence/qingshi-041-postgresql/same-account-recovery.json)
+
+---
+
+<a id="report-qingshi-0-4-1-device-acceptance"></a>
+## 轻食记 0.4.1 真机验收
+
+Redmi K60 当前使用 [最终候选 vc55](#2026-11-26-最终候选-vc55)。先保留各轮构建的历史观察。
+
+2026-11-25（Asia/Shanghai），Redmi K60 `23013RK75C`。功能候选 `98dbf8c`，发布集成基线 `a3ace55`。现有 `hosted-internal` APK 使用原发行签名从 vc51 覆盖安装到 vc52。机主用户的首次安装时间仍为 `2026-11-12 22:08:03`，数据目录一致。测试期间没有卸载或清除机主应用数据。候选 APK SHA-256 为 `f2142e7def1fa4de3ecb5beaeb2d9e851e4783e4c39a9202fb0d527fc18c4dac`。
+
+### 结果
+
+| 验收项 | 结果 |
+| --- | --- |
+| 机主数据与会话 | 覆盖前后均直接进入首页。首页、选定历史日的餐食、餐食详情内容摘要一致，原图均可打开。vc52 的健康档案、健康指标和营养目标可见。账号与安全页面要求“联网重新登录”，线上会话连续性未通过验收。覆盖前未采集线上会话状态，原因尚未确定。 |
+| 同账号恢复 | 使用此前 vc51 恢复失败的专用 Android 用户 12。仅在专用云账号追加 51 条合成计划，保留原 8 条记录。服务端快照实际分页 `50/9`，游标 `64`，子计划在第一页、父计划在第二页。启动 vc52 后，真机显示新子计划对应的 2100 kcal 目标，并显示历史饮食摄入。有证据确认跨页恢复应用；客户端内部游标及每条记录的数据库核对未取得。 |
+| 首页、记录与餐食详情 | 首页、记录页、历史日跳转、餐食详情、原图打开通过。 |
+| 食谱搜索 | 食谱列表及封面正常显示，输入无匹配查询显示“没有找到相关食谱”。全程使用本地搜索。 |
+| 原生照片 | 独立、无网络测试包使用候选 `PhotoTempStore` 源码。23 项存储测试通过，覆盖不同文件上的并发保存、推广和释放，以及同一文件的冲突和幂等。创建前、写入 `.part`、发布后这三个窗口均真实终止进程，重启恢复 3/3 通过。六次合成 JPEG 样本的 64 KiB 流式 SHA-256 与 Base64 解码后一次性计算一致，输出无 APP1 段、GPS 或相机厂商标记。专项直接调用原生存储；发行 APK 的 JS 到 Expo 文件桥接仍缺直接测量。 |
+
+### 性能样本
+
+| 同一设备 | vc51 | vc52 |
+| --- | ---: | ---: |
+| `am start -W` 冷启动 TotalTime，3 次，ms | 510 / 469 / 438 | 831 / 513 / 474 |
+| 首页和历史餐食路线 Android 绘制 P50 / P95，ms | 9 / 19 | 9 / 19 |
+| 同路线结束时 Android TOTAL PSS，KiB | 225,284 | 221,545 |
+
+样本用于识别明显异常。渲染数据来自 `dumpsys gfxinfo`，内存来自单点 `dumpsys meminfo`。独立原生照片测试将 2400 × 1800 合成 JPEG 解码、缩放到 1280 × 960、保存并流式计算摘要，六次耗时 100.3–123.3 ms，测试进程峰值 RSS 205,572 KiB，其中包含输入生成及运行器。此次缺少 vc51 的同口径照片样本、发行包首次同步耗时、SQLite 事务等待和 JS 帧时间。没有重新构建 vc52，也没有重复 PostgreSQL 全量测试。
+
+### 正式部署条件
+
+先复核机主线上会话续用和发行包照片上传准备链路。维护窗口内核定候选镜像引用，制作生产 `0013` 停写备份并验证隔离恢复，获批后按手册执行 `0014` 迁移和分阶段启用。本轮只在专用验收账号写入合成数据，未部署生产、执行生产迁移、调用真实 AI 或修改历史 `unknown`。[香港 0.4.1 升级与回滚手册](../../backend/ops/hk/RELEASE_0.4.1.md)
+
+### vc52 后续复验
+
+- 专用账号通过真实 HTTPS 连续轮换两次 Token，轮换后 `/v1/me` 与原账号一致。随后在测试用户冷启动 vc52，香港出现新的成功刷新审计，手机从已恢复的 2100 kcal 显示更新到 2127 kcal。服务端增量仅一条且游标由 `64` 到 `65`，期间未生成游标为 `65` 的新 Bootstrap 快照。手机保持历史餐食，行为证据确认冷启动后的增量应用。正式包本地游标没有直接读取。
+- 机主账号页出现“联网重新登录”说明客户端当前没有可用线上会话。安装时段聚合审计没有刷新记录。按机主邮箱关联审计的只读命令被自动审批拒绝，因此本次机主触发原因无法判定。已定向复现 vc52 在系统确认断网时仍会发起刷新并丢弃刷新凭据的问题。源码修复会在确认断网时跳过派发并保留凭据，联网冷启动后正常刷新；已派发后响应不明仍保持防重放。账号定向 23 项及 TypeScript 校验通过。现有 vc52 未包含源码修复。
+- 现有发行包的拍照、相册导入与上传准备联动未完成。Android 专用用户前台可读，ADB 触屏命令未进入相机；备用的独立 UI 自动化测试包更新被 MIUI 安装限制拦截。之前的独立原生照片实测仍有效。首次同步耗时、SQLite 事务等待及 JS 帧时间无直接样本，性能采样缺口本身不作为发布阻断。
+
+### 2026-11-26 / vc53 后续候选
+
+本次从 `ac4872025679b92d6709b7c6a716ae99e3a98ce8` 的干净检出构建一次 `hosted-internal`。包含首页 `00f8cd4`、账号 `4f2bd70` 及本轮状态计数、食谱卡片修复。APK 35,910,124 字节，SHA-256 为 `76348c5ab65744471f97b10ace228560bbba2e00a9ea0a7139e4a0eb1deeff77`。`verify:apk`、`aapt2`、`apksigner` v2 与 ZIP 完整性均通过，包名 `com.aihealth.mvp`，ABI `arm64-v8a`，证书 SHA-256 与 vc52 相同（`f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`）。[vc53 APK](../../health-ai-app/artifacts/qingshiji-0.4.1-vc53-hosted-internal.apk)
+
+| 验收项 | vc53 实测和边界 |
+| --- | --- |
+| 原签名覆盖安装 | K60 上 `adb install -r` 从 52 升 53，安装成功。机主与专用 Android 用户 12 的 CE/DE 数据目录 inode 一致。机主首次安装时间保持 `2026-11-12 22:08:03`。机主 App 只在飞行模式、无设备出站路由时打开，通过首页日历切到已有历史日，打开饮食列表与一条详情。恢复联网前强制停止。 |
+| 首页与新目标 | 专用账号在 2127 kcal 旧目标时显示“档案已修改 · 新目标需确认后生效”，页面无 28 天复核提示。随后首页与档案显示已确认的 2220 kcal，旧提示已消失。档案版本未知及逾期复核提示逻辑由 `home-date` 定向回归覆盖，该测试使用指定时钟和版本输入。 |
+| 专用账号会话 | 断网冷启动可读已保存的 2220 kcal 目标与历史餐食。恢复联网后强制停止并冷启动，未输入密码即显示“账号已登录 · 本机记录可离线查看”。联网时“账号与安全”可进入，且设置显示“已同步”。此轮未取服务端审计，机主账号仅做离线抽查。 |
+| 照片 | 专用用户 12 的系统相册导入唯一合成 JPEG（1280×960，23,142 字节），完成日期／餐次选择及离线落盘，详情显示餐食照片。强制停止后重开，饮食页仍有待处理餐食与缩略图。发行包相机拍摄与 JS 调用 Expo `File.digest`、同一 JPEG 服务端校验未实测。托管路径需准备好线上会话且在线才运行摘要，正式服务未用于照片识别提交。独立原生照片专项结果见上。 |
+| 性能 | `am force-stop` 后 `am start -W` 的离线冷启动两次为 434/390 ms（TotalTime，专用用户，已恢复数据）。`atrace -a com.aihealth.mvp --async_start -b 4096 view database` 在补记路径采到 Android 绘制事件，未获得 JS 帧或 SQLite 事务等待标记。保留既有 vc51/vc52 绘制数据的原口径。 |
+| 同账号恢复 | 本轮复用了已有恢复状态，未再发起 Bootstrap。发行包 `adb shell run-as com.aihealth.mvp --user 12 id` 返回 `package not debuggable`。首次同步耗时和客户端内部游标尚无此次直读样本。历史 64→65 为服务端游标，桌面联通验收的 105 属独立环境。 |
+
+测试均限定为本轮指定范围。代码门禁使用 Mock/FakeProvider。无实际 AI 识别提交、真实付费 AI 请求、机主数据上传或删除、Git Push、香港部署或生产迁移。候选仍待发行包照片摘要闭环及机主线上会话续用。香港生产升级条件仍为获批窗口内核定镜像、对本次 `0013` 停写备份并验证隔离恢复后执行 `0014`。[逐项核对与测试命令](#report-qingshi-0-4-1-release-integration)
+
+### 2026-11-26 发布前复验（现有 vc53）
+
+| 验收项 | 结果 |
+|---|---|
+| 机主账号 | 保留数据，在确认断网的机主用户冷启动。账号页提示「联网重新登录」，云同步显示「有记录未同步」。结束后关闭机主 App，再恢复网络。线上续用未通过，既有凭据需要由机主恢复，授权未扩大到补传机主记录。 |
+| 云恢复与旧档案 | 独立合成账号经真实 HTTPS 写入两条记录，服务端游标 2、generation 1。K60 用户 11 登录该账号，独立本地数据集首次授权恢复，首页显示 2041 kcal。服务端确认旧计划超过 28 天且 `profile_revision=NULL`，发行包首页没有「档案已修改」或「28 天」提示。7,843 ms 为点击授权到第三次 UI 采样见目标的观测延迟。发行包内部游标不可直接读取，桌面独立用例读到游标 59 并与其服务端一致。 |
+| 相机、照片与摘要 | 专用用户 12 的真实相机入口获本次使用权限后，系统相机服务显示 vc53 相机设备 ACTIVE 及取景 Surface。合成相册 JPEG 在发行包保存后发送一次到已核实 Mock、停派发的接收端，显示「AI 识别服务暂不可用，本次未提交」。已知 503 分支位于服务端 JPEG 与 SHA-256 一致性校验之后，验证发行包上传准备桥接。未向服务端发送实际取景内容。独立回环 Mock 用例另验有效摘要获 202，改错摘要获 422，Mock Worker 正常完成。 |
+| 确认新目标 | 专用账号将合成目标改为减脂并确认 2250 kcal。档案页显示已确认。强制停止后冷启动，首页仍使用 2250 kcal。合成账号服务端游标从 2 继续到 6，最终计划 `confirmed_at` 非空且 `version=2`。未直接读取手机内部游标。 |
+| 发行包身份 | 继续使用 `ac48720` 的 vc53，不重建、卸载或清除机主数据。最终的同步删除修复和之后设置页变更均未进入此包。 |
+
+上述功能检查仅使用合成账号、既有设备用户和合成图片。没有真实 AI 请求、机主健康数据上传或删除，也没有改动生产配置。性能和新发现的删除阻断见[发布集成记录](#report-qingshi-0-4-1-release-integration)。
+
+### 2026-11-26 最终候选 vc55
+
+Redmi K60 使用原签名通过 `adb install --user 0 -r` 安装 vc54 (构建 `503e45f`)，随后同样覆盖到 vc55 (构建 `47b9f5a`)。覆盖后机主用户的首次安装时间仍为 2026-11-12 22:08:03。最终包 `com.aihealth.mvp` / `arm64-v8a` / `hosted-internal`，35,917,316 字节，SHA-256 `5dd1745aed52e79f8da289354cdab7c602a4e2d941044b3d7699d5945c5ff2df`。APK Manifest、源码提交、ZIP 及 v2 签名均通过，证书 SHA-256 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`。[vc55 APK](../../health-ai-app/artifacts/qingshiji-0.4.1-vc55-hosted-internal.apk)
+
+- **专用账号**。独立 Android 用户 11 已知联网冷启动、确认没有默认网络后离线冷启动、恢复联网且保持同一进程、再次联网冷启动均可进入原数据集。vc54 的脱敏服务端成功刷新计数从 2 增至 5，vc55 包含一次额外启动后从 5 增至 9。登录计数始终为 6，未出现刷新重放。vc55 线上“我的”页显示已登录，本地保留合成营养目标。
+- **设置页**。vc55 实机确认通用设置的清缓存确认框及页内成功反馈。关于页面显示版本 0.4.1、构建号 55、用户协议和隐私政策。账号与安全页显示已登录可用操作。
+- **机制区分**。隔离 PostgreSQL 的专用账号复现两类路径。明确断网时当前代码发出 0 次刷新，已有凭据在同进程联网和下一次冷启动均可轮换。模拟刷新已提交但响应丢失时，当前认证按安全约束保留本机身份且停止重放。由原用户正常重登后可持续轮换。vc52 在明确断网时也进入派发、导致丢失凭据的旧缺陷已在 `4f2bd70` 修复，当前复验未见这一缺陷。
+- **机主账号**。vc55 在飞行模式、无默认网络及 IPv4 出站路由时冷启动，只读打开已有历史日、饮食列表和餐食详情。结束前强制停止机主应用，随后恢复联网。前轮曾显示需登录且有记录未同步。历史凭据缺失或失效与现象相符，机主设备没有判定凭据是否存在的脱敏证据，具体触发原因未证实。重新认证会挂载该账号数据集，已有同步授权时可能自动补传。现有发行包缺少单独暂停同步的登录路径，机主安全重登及线上轮换仍待本人操作。没有读取凭据、开启同步、上传或删除机主健康数据。
+- **删除与性能口径**。跨设备删除和防复活用同源码客户端连接隔离 PostgreSQL 与新旧后端，未在香港生产做删除测试。发行包内部游标、JS 帧时间和香港 Linux 容器 RSS 保留原测量限制。[发布集成记录](#report-qingshi-0-4-1-release-integration)
+
+---
+
+<a id="report-qingshi-0-4-2-release-integration"></a>
+## 轻食记 0.4.2 最终集成记录
+
+2026-11-26（Asia/Shanghai）。源码冻结在 `1ada118ea7c39bc11f517d8d690ece09ff983053`。与门禁基线 `07db895` 的差异仅为原审查报告，沿用 Node 954、Jest UI 426、隔离 PostgreSQL 455（0 跳过）及原生 JVM 22 项通过结果。冻结副本排除了工作区修改。香港仍为 0.4.0 / 0013，0.4.1 / vc55 在 `47b9f5a` 冻结。
+
+### 验收产物
+
+| 项目 | 实际结果 |
+| --- | --- |
+| OCI | `linux/amd64`，镜像 UID 10001，迁移头 0016，manifest digest `sha256:6c60224c57ec674baada0af6d1898d504b6ef3994be719deca624ac62fc7ba47`。 |
+| OCI 归档 | 78,059,520 字节，SHA-256 `a481c2d145f5f0b99199f316ac0c719360330df1340245fd5063d09f1ec9277e`，核对 manifest、config 与全部层。位于 [本机验证归档](../../backend/validation-evidence/qingshiji-0.4.2-1ada118-linux-amd64.oci.tar)。 |
+| 验收 APK | 0.4.2 / vc56，`hosted-internal`，`com.aihealth.mvp`，仅 `arm64-v8a`，34,542,390 字节，SHA-256 `dd3032d2be3fe85615dbff30d5a8ec06431e9d034f2a269cc21d974a0473e6e9`。[本机验收 APK](../../health-ai-app/artifacts/qingshiji-0.4.2-vc56-hosted-internal-acceptance.apk) |
+| 源码与签名 | EAS 本地成功打包一次，冻结副本唯一构建配置差异为 `hosted-internal` 的 HTTPS 地址。APK 内嵌完整冻结提交，v2 发行签名证书 SHA-256 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`，与 vc55 相同。 |
+| APK 防护 | 实际 APK 的 ZIP、Manifest、签名、明文限制、外部深链及开发组件检查通过。实际打包的设备迁移和云备份规则各包含 9 项排除项。Hermes 产物包含隔离地址和失败保护桩，排除了生产地址和模拟账号存储实现标记。 |
+
+首次 vc56 已覆盖到真机，操作会话结束后原临时入口返回 530。随后获准一次顺延构建，产品代码保持冻结，`b3477b328b675fbe9ecc423e7500e730887a06b1` 仅更新 Android versionCode。构建前验证公信证书、隔离 0016 和 Mock、合成账号白名单，以及同一域名跨入口进程重启。版号和构建契约定向 30 项全通过。
+
+[vc57 验收 APK](../../health-ai-app/artifacts/qingshiji-0.4.2-vc57-hosted-internal-acceptance.apk) 为 `hosted-internal`、`com.aihealth.mvp`、arm64，34,542,382 字节，SHA-256 `e58b8bcfcb672c7733d6c6d41539b41d2bbb55a70dde910b1cac174eb15b78be`。原证书 v2 签名、Manifest、备份规则、实际 Hermes 地址与模拟账号隔离复验通过。正式包待使用生产 HTTPS 并顺延版号。
+
+### 隔离 Linux 与 PostgreSQL
+
+本机 VZ Linux 虚拟机，Docker 29.10.1、Compose 5.8.0、Caddy 2.11.9、PostgreSQL 17.4。候选镜像在 ARM Linux 中通过 x86_64 兼容运行器执行。生产的容器配额和网桥设置用于验收，实际资源采样仅代表此隔离环境。
+
+- 确认 `0013 → 0014 → 0015 → 0016` 每级数据库版本。含 0.4.0 实际写入的合成档案和餐食的 0013 数据另行升级，确认记录、版本和游标逐字段相同。升级前的 0013 备份可独立还原为 0013，保留两条记录。
+- 实际上传一份 518,747 字节的合成 JPEG。数据库 `pg_dump -Fc` 为 677,101 字节。还原 0016 后有 3 个加密分块，共 518,831 字节。服务进程解密下载后 SHA-256 与上传前一致，为 `a9ba37a94f83275dec529dce8f524e6731a9409bbbb1e30644b01c531576ec1f`。
+- 以旧协议的协议版本、拉取和档案写入请求实测 0.4.0 与 0.4.2 可共用隔离恢复库。新版照片端点在旧服务返回 404，切回新版能下载同一份照片。独立副本另验旧版注销，旧服务返回 202，但 3 个新版照片分块仍在。0016 存在新照片后，旧镜像的可写回滚不满足删除语义。发布窗口应冻结 0016 写入并保全增量，明确恢复 0013 的回退点与恢复新版的流程，再处理流量切换。
+- 两个真实 Caddy 来源写入各自限流桶，三种伪造地址均未进入数据库限流键。直连网桥的 Worker 容器提交伪造头后，仍按其容器 IP 限流。
+- 两个账号并发预留同一份剩余配额时只成功一个。用户上限 429、全站上限和按实际可用空间计算的高水位 507、同账号上传准入 429 均按预期返回。使用降低的合成配额和提高的水位阈值，无需消耗整块磁盘。实际 6,041,908 字节 JPEG 完整解码、落盘及下载校验通过。API cgroup 峰值 263,688,192 字节，容器限额 536,870,912 字节。
+- 同代次过期快照可重新取得。照片需单独授权，上传支持断点，另一账号读取返回 404。删除照片后第二会话读取返回 404，代次重置阻止旧请求。重新上传后主动注销，隔离库中该账号照片分块、备份记录和健康记录均归零。
+- 缺健康内容密钥时 readiness 返回 503。Worker 空闲 SIGTERM 退出码 0。另在隔离 Worker 的离线 Mock 处理中发送 SIGTERM，8 秒内完成在途任务并结算为 succeeded，退出码 0，配置宽限期为 75 秒。
+
+冻结 vc55 的实际 HTTP 客户端连接隔离 0016 后，成功注册合成账号、轮换 Token、确认旧协议、完成 Bootstrap、Push 和 Pull。冻结 0.4.2 的照片与缓存业务代码实际连到同一隔离 HTTPS 和 PostgreSQL，验证了授权前照片保留、离线排队、首块回执丢失后续传、保护在途任务、清理一致性、原字节和缩略图恢复。客户端侧使用 Node 文件适配器和 SQLite。所有照片请求均进入照片专用路由。
+
+现场香港代理另见[最小热修复的只读核实和回滚方案](../../backend/ops/hk/PROXY_TRUST_HOTFIX.md)。未对香港应用执行修改、重载、重建、压力测试或迁移。未触发真实供应商及历史账务调整。
+
+实测候选 API 运行 UID 为 10001。两份 API 密钥的权限均为 `0600`、属主 10001、长度 32 字节；维护进程未挂载密钥。三个应用容器均采用只读根文件系统、`cap_drop: ALL` 和 `no-new-privileges`。候选连 0013 结构时 readiness 返回 503。隔离 3 秒慢请求设定实测 3.01 秒返回 408，经过 Caddy 的 7 MiB 加 1 字节请求获 413。
+
+### vc57 真机验收阶段
+
+Redmi K60 专用用户的 vc57 已连隔离 0016 完成相册导入、授权、离线保存、上传 503 后跨进程续传、清理缓存后照片与缩略图恢复、食谱离线读取、单张照片与整餐删除。仅生成 1 次 Mock 识别请求。真机结果和未覆盖的分支见 [0.4.2 真机验收记录](#report-qingshi-0-4-2-device-acceptance)。
+
+- 一次冷启动后自动会话刷新和续传成功，另一次恢复联网后需手动重登。该次失败的原因未确认。原公网隧道登记失效，本机代理可独立恢复 readiness。临时入口已关闭，保留 vc57 产物与已完成的证据。
+- 正式发布前需补完真机相机快门、EXIF/GPS 临时文件、账号操作及第二设备回归，复核离线后的会话恢复。正式 APK 须绑定生产 HTTPS、使用发行签名和顺延 versionCode，重新核对实际清单与产物信息。
+- 0013 备份恢复可用。0016 写入新照片后，旧后端可写回滚仍会留下照片分块。需确定保护增量数据的停写、恢复和重开流程。
+- 香港 CRIT-01 独立热修复保留在现场预案。生产切换与热修复均需各自授权。当前香港后端仍为 0.4.0 / 0013。
+
+### 0016 停写与前向恢复演练补记
+
+在从 0013 升到 0016 的隔离合成库中，使用冻结镜像新建三组账号、餐食和照片。确认每组有一条餐食、一份照片及三个加密分块。维护 HTTPS 入口对刷新、同步写入、照片上传和注销均返回 `503`、`Retry-After: 60`，随后停止此库的新版 API。
+
+旧镜像 `9c3cd52` 连接一次性副本。实验性 PostgreSQL 触发器在账号转为注销状态时删除照片备份，由外键级联删除分块。旧 API 注销返回 202，原会话返回 401，照片备份及分块归零，仍留一条健康记录。另一个合成账号执行旧版代次重置后餐食归零、代次增加，仍留一份照片备份及三个分块。完整可写回退未通过。
+
+停止旧镜像后，新版在留存的同一 0016 库恢复。三条餐食版本和内容及三张照片大小、SHA-256 均与停写前一致，其中一张由第二个会话下载。由新版注销目标合成账号后，健康记录、备份和分块均归零，访问令牌立即失效，另两组完好。恢复流程见 [发布门禁手册](../../backend/ops/hk/RELEASE_0.4.2_PREFLIGHT.md)。
+
+### Azure 独立测试环境
+
+采用单独 Azure VM `48.216.241.101`，Ubuntu 24.04 / amd64。部署前有 2 核、3.3 GiB 可用内存和 26 GiB 可用磁盘，未发现既有 Web、数据库或容器服务。Ubuntu Docker 与 Compose 的安装模拟显示 0 升级、0 卸载。实际导入镜像 ID 和 16 个运行时层与冻结 OCI 完全一致。
+
+部署位置为 `/opt/qingshi-stage`，独立 Compose 项目 `qingshi-stage` 使用专用网络、数据库卷、健康内容密钥和会话密钥。数据库仅容器内可达，API 仅监听回环 `18042`。新数据库已显式迁移到 `0016`，readiness 返回 200。公网路由禁止账号注册，合成账号通过回环 API 预置。环境采用账号认证、`PROVIDER=mock`、`ALLOW_REAL_AI=false`。一项合成 Mock 任务实际返回 202 并由 Worker 完成。
+
+独立 `qingshi-stage-caddy.service` 负责 `https://48.216.241.101`。首次 TLS-ALPN-01 校验从 CA 侧连接超时。Azure 允许公网 TCP 443 后，Let’s Encrypt 签发包含该 IP 的证书，有效期至 2026-12-03 06:57（Asia/Shanghai）。本机系统信任链和 Android 35 WebView 默认信任均读到 readiness 200。Caddy 重启后证书序列号保持一致，原地址继续返回 200。证书状态存放在持久目录，启用 ACME 自动续期。Caddy 与容器均有重启策略，可跨操作会话保持服务。公网注册返回 404，未认证访问 `/v1/me` 返回 401。
+
+固定入口通过后以原发行签名本地构建一份 [0.4.2 / vc58 验收 APK](../../health-ai-app/artifacts/qingshiji-0.4.2-vc58-hosted-internal-acceptance.apk)，`hosted-internal`、`com.aihealth.mvp`、`arm64-v8a`、34,542,350 字节，SHA-256 `c6ad11bfacc4d57ec4c3dcaee0c2eaa7059e48cdc9f8824fc51bd7cb875a1060`。构建提交 `d2f300c` 仅改版号，构建副本仅覆盖验收后端地址。正式包仍需使用生产 HTTPS 并顺延编号。
+
+### vc59 正式候选冻结
+
+- 业务源码仍冻结于 `1ada118ea7c39bc11f517d8d690ece09ff983053`。服务端沿用本节记录的 OCI 和 PostgreSQL `0016`。正式 APK 的干净源码提交 `eda159b9adaa2d062378a38882886cb0a7c0269f` 在 vc58 基础上只更新 versionCode。工作区原有修改未进入构建。
+- [0.4.2 / vc59 正式候选 APK](../../health-ai-app/artifacts/qingshiji-0.4.2-vc59-hosted-internal.apk) 采用原发行签名、`hosted-internal`、`com.aihealth.mvp`、`arm64-v8a`。产物 34,542,354 字节，SHA-256 `c71a44997449043e82e158c8184ee1666c17ff513447c4f1a2f28b4f2044dcf0`。签名证书 SHA-256 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`。核对实际 APK 内嵌生产地址 `https://47.76.54.27`、源码提交、Manifest、非明文传输、防备份规则和编译产物隔离。K60 保留 vc58 验收包。
+- [vc58 真机验收](#report-qingshi-0-4-2-device-acceptance) 补齐 K60 与 AOSP 的实际会话恢复、并发冲突、照片恢复和删除、已有目标文件替代、相机快门、EXIF/GPS 回收及账号注销和任务取消。结束专用 SSH 会话后，再以公信证书访问 Azure readiness，仍返回 200。
+- 正式分发前，香港需在获批窗口执行停写、备份、到 `0016` 的迁移和服务验收。回退以保留 `0016` 及升级后增量的前向恢复为准。香港 `CRIT-01` 最小热修复保持独立授权。当前生产仍为 0.4.0 / 0013。
+
+### 香港正式生产升级与验收（2026-11-26）
+
+在获批维护窗口于香港 ECS（`47.76.54.27`）同窗完成 0.4.2 正式升级与 `CRIT-01` 代理信任修复，保持 Mock 模式、`ALLOW_REAL_AI=false` 与派发关闭，未触发真实付费 AI，未修改历史 ¥2.20 `unknown`，未触碰真实用户数据。
+
+#### 升级、备份与迁移实测
+
+| 项目 | 实际结果 |
+| --- | --- |
+| 镜像与配置 | 冻结归档 `qingshiji-0.4.2-1ada118-linux-amd64.oci.tar`（SHA-256 `a481c2d145f5…1ec9277e`）上传至 `/var/backups/qingshiji-hk-0.4.2-20261126/` 并 `docker load` 导入。`RepoDigests` 为 `qingshiji-backend@sha256:6c60224c57ec674baada0af6d1898d504b6ef3994be719deca624ac62fc7ba47`，revision `1ada118ea7c39bc11f517d8d690ece09ff983053`。无网络只读冒烟确认 UID `10001(app)`、`alembic heads` 为 `0016 (head)`。 |
+| 维护停写 | `/etc/qingshi-caddy/Caddyfile` 切换为 `503` + `Retry-After: 60`（旧配置快照 `ed76e6c5…65b19` 已留存），优雅停止 Worker、维护进程和 API。确认 `pg_stat_activity` 0 应用连接、`active_leases=0`、`ai_requests` 18 条全部 `succeeded`。 |
+| `0013` 最终备份与隔离恢复 | `qingshi-0013-final.dump` 237,214 字节，SHA-256 `20f85b8418d747afaedde7a474ebb3dd7e914b47fc92ba46a75d8df9db5ce29b`，`pg_restore --list` 194 行。在 `--network none` 临时 PostgreSQL 17.4 容器执行 `pg_restore --single-transaction --exit-on-error`，34 张表行数、`ai_reservations` 与 `budget_accounts` 逐项比对 0 差异。两份加密密钥原样保留并备份副本（`content.key` `kid=a8138e05c82ec7b1`，`health-content.key` `kid=bb06d7964522bc47`）。 |
+| 网桥切换与逐步迁移 | 停 DB 并重建 `qingshi-hk_default` 为 `172.30.47.0/24`（网关 `172.30.47.1`，无路由冲突），保留 `qingshi-hk_pgdata` 卷。在 `lock_timeout=5s` 约束下显式执行 `alembic upgrade 0014 → 0015 → 0016`。表数由 34 增至 36（新增 `meal_photo_backups`、`meal_photo_chunks`，含 `ON DELETE CASCADE` 外键），8 项 `0013/0014/0016` 索引全部 `indisvalid=indisready=indislive=true`。34 张既有表计数与账务 0 变化。迁移后备份 `qingshi-0016-post-migrate.dump` 242,605 字节，SHA-256 `b628bf8a793f05893fe86c558c3cb4ca1f181d181443fe90d07d1bdd8fbf4147`。 |
+| 服务启动与代理信任 | 依次启动 0.4.2 `api`（healthy、`--forwarded-allow-ips=172.30.47.1`）、`worker` 与 `account-maintenance`，三者均以 UID `10001`、只读根文件系统、`cap_drop: ALL`、`no-new-privileges`、最小密钥挂载运行，重启计数均为 0。部署最终 Caddyfile（`/etc/qingshi-caddy/Caddyfile` SHA-256 `7e21e7b331ae7db24df29bdc4beb74d9ffa449ebe726b7a64764576fae0aa5d3`），Let’s Encrypt IP 证书有效至 `2026-12-01 16:30:17 GMT`（`2026-12-02 00:30:17 CST`），公网 `/health/ready` 返回 `200` 且携带 `Strict-Transport-Security`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`。 |
+
+#### 低负载生产验收（合成账号，0 压测、0 真实 AI）
+
+- **CRIT-01 来源隔离实测**：分别从开发机公网 IP 与香港主机（`47.76.54.27`）附带伪造 `X-Forwarded-For` / `X-Real-IP` / `Forwarded` 头发送少量登录探针，在 API 容器内以现网 `AUTH_PEPPER` 核对 `auth_rate_limits` HMAC 键：`172.30.47.1`、`172.18.0.1`、`unknown` 及全部 9 个伪造 IP 命中数为 `0`；香港源 IP `47.76.54.27` 独立落桶（count `1`），开发机附带新伪造头时原真实 IP 桶由 `6` 增至 `7`。
+- **旧客户端基础兼容**：合成账号 B（`2026-11-23.1` 旧协议）完成注册、`/v1/me`、读取 321 道 `/v1/recipes`、无照片健康同步（consent/bootstrap/push/pull）全部通过；尝试照片授权按预期返回 `403 photo_policy_required`。
+- **0.4.2 全闭环与注销清理**：合成账号 A（`2026-11-26.1`）完成多设备登录、refresh 轮换及旧令牌重放拦截（重放触发会话撤销返回 `401`）；未授权上传照片返回 `403`；照片授权后完成 270,817 字节合成 JPEG 两分块断点续传（含空块偏移探测）、`/v1/sync/photos/verify` 回执、第二设备跨端下载恢复（SHA-256 逐字节一致）；账号 B 跨账号读取返回 `404`；单张照片删除同步到第二设备且下载返回 `404`；最终两合成账号执行 `DELETE /v1/me` 返回 `202`，所有会话立即 `401`，数据库复核两账号健康记录、版本、照片备份、加密分块与有效会话全部归零（全库 `meal_photo_backups=0`、`meal_photo_chunks=0`）。首次脚本试跑因测试脚本遗漏照片描述符 `meal_id`/`byte_size` 字段在上传前返回 `404`，修正测试载荷后全量通过（试跑未触碰真实用户或写入照片分块）。
+- **配额、账务与保留环境**：生产磁盘可用 `31,491,817,472` 字节（约 29.33 GiB，远高于 `10 GiB` 水位），配额配置为全站 8 GiB / 100,000 对象、单账号 1 GiB / 10,000 对象；`real-ai-status` 确认 `dispatch_enabled=false`、`unknown_reservations=1`、历史 ¥2.20 `unknown` 与 `global.spent=12743200` 未变化，`ai_requests=18`、`ai_attempts=18`；Azure 独立测试环境（`https://48.216.241.101/health/ready`）仍返回 `200`，0.4.1 / vc55 冻结归档原样保留。
+- **正式包分发结论**：冻结 `0.4.2 / vc59` 正式 APK（SHA-256 `c71a44997449043e82e158c8184ee1666c17ff513447c4f1a2f28b4f2044dcf0`）无需重建或升号，确认可以分发；机主 App 的启用、安全重登与真实健康数据同步仍遵循原授权边界。回退严格遵循 [发布门禁手册](../../backend/ops/hk/RELEASE_0.4.2_PREFLIGHT.md) 的停写、保留 `0016` 及前向修复恢复路径。
+
+#### 正式发布收尾核验（2026-11-26）
+
+- **遗留试跑账号清理**：核实 2 个验收试跑账号身份（`5686a069-6326-4452-9cfc-a25ac939fe4d` / `qs042-legacy-1795683823@example.invalid`、`d1d736b8-d079-4014-878e-fa43d6bcde8b` / `qs042-accept-1795683823@example.invalid`），经正常账号注销流程置为 `deleting`（30 天保留期）、撤销全部会话、消费挑战并由 `delete_user_content`/`delete_user_sync` 清理内容，写入 `deletion_requested` 审计，未做手工 SQL 删除。全部 4 个 `qs042-%@example.invalid` 账号均为 `deleting` 且记录/照片/会话/挑战为 0，现网活跃用户恢复 `23`、健康记录 `74`。
+- **K60 正式 `vc59` 覆盖安装**：在 `9bf4704`（`mondrian`）以 `adb install -r` 原签名覆盖安装冻结 [qingshiji-0.4.2-vc59-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.2-vc59-hosted-internal.apk)（不卸载、不清除数据）。安装前后 User 0（`491802`/`1956766`）、User 11（`6585361`/`3712154`）、User 12（`6597845`/`6597849`）的 CE/DE 数据目录 inode 均未变化；机主 User 0 App 随即保持 `force-stop` 与 `disabled-user` 状态，等待机主本人确认启用和登录。
+- **香港 HTTPS 证书自动续期与服务核查**：`qingshi-caddy.service` 处于 `active (running)`，已启用 `47.76.54.27` 自动 TLS（TLS-ALPN-01）与后台维护；证书持久目录 `/var/lib/qingshi-caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/47.76.54.27/` 权限 `0700 qingshi-caddy:qingshi-caddy`，当前证书序列号 `053A3EEAEA9F44F193296F7AD79C3D715119` 有效至 `2026-12-01 16:30:17 GMT`（`2026-12-02 00:30:17 CST`），ACME ARI 已排期续期窗 `2026-11-28T07:24:08Z–10:34:57Z`（选定时间 `09:23:30Z` / `17:23:30 CST`）。4 个生产容器运行稳定且 0 重启，磁盘可用 30G（使用率 22%），可用内存 2443 MiB。
+- **真实 AI 正式开放方案**：已整理 [REAL_AI_LAUNCH_PLAN.md](../../backend/ops/hk/REAL_AI_LAUNCH_PLAN.md)，涵盖密钥轮换、四重外联门禁、用户/全站额度与次数上限、3 类自动熔断与人工回退、费用对账及历史 ¥2.20 `unknown` 处置，并标注 0.4.2 代码中 `ENVIRONMENT=production` 与 `PROVIDER=deepseek` 互斥及 `MAX_GRANT_SENDS=100` 的前置评估点；真实 AI 仍保持关闭。
+
+#### 机主离线恢复核验与真实 AI 开放候选（2026-11-26）
+
+- **K60 机主 App 离线恢复与核验**：先将 K60（`9bf4704`）置为完全断网（`airplane_mode_on=1`、`wifi_on=0`、`mobile_data=0`、`Active default network: none`）后，恢复启用 User 0 的 `com.aihealth.mvp`（`0.4.2 / vc59`）并离线启动核验。首页（`今天 11月26日`，目标 `2,500 kcal`，宏量目标完整）、历史餐食及照片（11月23日 22:39 加餐记录及详情页 `本机餐食照片` 渲染正常）、健康档案与营养目标、`关于轻食记 0.4.2` 及 `云同步 需重新登录` 均正常。User 0 数据目录 inode 保持原值（`491802`/`1956766`），设备保持完全断网状态等待机主本人确认联网、重登及同步授权。
+- **真实 AI 开放后端准备（提交 `3b569ec`，仅改后端，未重建 APK）**：
+  - 修复 `config.py` 中 `ENVIRONMENT=production` 与 `PROVIDER=deepseek` 互斥（`api` 禁止声明 DeepSeek 密钥路径，`worker` 必须声明，`account-maintenance` 保持 Mock）；保持 `LIVE_NETWORK_APPROVED = False`，生产 `worker` 实时通过 `RealVisionProvider` 在 `preflight()` 与 `LiveHTTPSTransport.post()` 建连前复验 `policy.json` 并 fail-closed，`worker.py` 在 `ProviderDisabled` 时 `abort_unsent` 释放预留。
+  - 新增 [compose.release.deepseek.yaml](../../backend/ops/hk/compose.release.deepseek.yaml) 及 [check_release_config.py](../../backend/ops/hk/check_release_config.py) 的 `release-deepseek` 校验模式；保持 `MAX_GRANT_SENDS = 100` 不变。
+  - 验证证据：`ruff check .` 通过；本地隔离 PostgreSQL 17.4 全量 **458 项通过、0 失败、0 跳过**（含 30 项 `test_pg_` 并发场景）；另在独立 PG 17.4 上完成 `ENVIRONMENT=production` + `PROVIDER=deepseek` + `FakeConnection` 端到端回归（`recipe` 与 `recognition` 各 1 次结算、`send_limits` 限次 503 拦截、`stop-dispatch` 与过期 `policy.json` fail-closed 均通过，真实外联 0 次）。
+  - 冻结新后端候选镜像：[qingshiji-0.4.2-3b569ec-linux-amd64.oci.tar](../../backend/validation-evidence/qingshiji-0.4.2-3b569ec-linux-amd64.oci.tar)（78,059,520 字节，归档 SHA-256 `2ad8a95aac1e8768f41f8b29ebe648a5cde0c46b89f73925c9fcde16f1e56d73`，manifest digest `sha256:93dbbbb5aa6c5d71e52b320e51d212a0230265ee916d7280379f5bae02892120`，16 层与 `diff_ids` 及 29 个 `/app/app/*.py` 逐字节校验通过）。
+  - **边界与待补项**：本轮未部署香港生产、未开启真实 AI 派发、未产生付费请求、未修改历史 ¥2.20 `unknown`、未 Push；Azure 公网 `https://48.216.241.101/health/ready` 仍返回 `200`，因本机未配置 Azure SSH 密钥/别名（前次专用 SSH 会话已结束），Azure 容器侧导入 `3b569ec` 镜像及替身回归待补齐 Azure SSH 入口后执行。
+
+---
+
+<a id="report-qingshi-0-4-2-device-acceptance"></a>
+## 轻食记 0.4.2 真机验收记录
+
+2026-11-26（Asia/Shanghai）。Redmi K60（`mondrian`），独立 Android 测试用户 11、12，验收源为 `1ada118ea7c39bc11f517d8d690ece09ff983053`。
+
+### 安装包与隔离环境
+
+- [0.4.2 / vc56 验收 APK](../../health-ai-app/artifacts/qingshiji-0.4.2-vc56-hosted-internal-acceptance.apk)，`hosted-internal`，`com.aihealth.mvp`，34,542,390 字节，SHA-256 `dd3032d2be3fe85615dbff30d5a8ec06431e9d034f2a269cc21d974a0473e6e9`。发行 v2 签名与 vc55 相同。
+- 构建地址为 `https://appliances-socks-garbage-rotary.trycloudflare.com`。临时 HTTPS 使用受信证书，连接本机 Linux 的独立 0016 数据库、Mock 及两名预置合成账号。入口拒绝注册、非白名单登录和未知会话。用户同意此 APK 仅用于验收。正式包使用生产 HTTPS 并顺延 versionCode。
+- 本机测试用户 12 的系统相册写入三张合成 JPEG，长度为 955,617、1,704,673 和 356,315 字节。合成文件包含虚构 EXIF/GPS。它们未写入机主相册。
+- 冻结 vc55 已在安装前确认。MIUI 对两个安装目标的初次尝试均返回 `INSTALL_FAILED_USER_RESTRICTED`。切到机主为前台且已解锁后按授权覆盖成功，随即停用机主 App。机主及测试用户 11、12 的两类应用数据目录标识保持原值。vc56 在测试用户 12 进入欢迎和登录页，旧临时地址随后返回 530。
+
+
+### vc57 恢复验收入口
+
+- [0.4.2 / vc57 验收 APK](../../health-ai-app/artifacts/qingshiji-0.4.2-vc57-hosted-internal-acceptance.apk) 使用 `b3477b328b675fbe9ecc423e7500e730887a06b1`，34,542,382 字节，SHA-256 `e58b8bcfcb672c7733d6c6d41539b41d2bbb55a70dde910b1cac174eb15b78be`，保留原发行签名。已安装包的证据另见下方实测。
+- 构建地址为 `https://fig-brave-creative-limiting.trycloudflare.com`。构建前实际更换临时入口进程并验证原域名仍可通过 Web PKI 访问，确认与隔离 `0016` 和 Mock 相连。入口只允许已预置的两个合成账号。
+
+原签名覆盖安装从 vc56 顺延至 vc57 成功。对照 vc55、vc56、vc57，机主及两个测试用户的 CE/DE 数据目录标识一致。应用只在测试用户启动；机主 App 停止，未读取、迁移或上传机主数据。
+
+### K60 专用测试用户 12 实测
+
+| 场景 | 实际结果 |
+| --- | --- |
+| 离线保存与授权 | 14:17 在飞行模式保存测试相册中的合成照片，冷启动后餐食和照片仍在。单独确认云备份授权后，此照片留在本机。数据库最终只收到授权后新增的照片。 |
+| 相册导入、重试与续传 | 14:29 通过 Android 照片选择器导入另一张合成 JPEG。将上传在 1,179,648 字节处返回一次 503，断网期间强制停止并重开应用。14:31 联网后轮换会话成功，重新探测得到原偏移，从该处继续上传至 1,423,730 字节。隔离库确认完整上传、8 个加密分块、0 个未完成上传。 |
+| 清除缓存与照片恢复 | 设置显示 1.5 MB 可清除缓存，确认后显示 0 B。清理前后服务端仍为 2 条有效餐食、1 张已确认照片和 1 次 Mock 识别。授权前的离线照片保留。再次打开 14:29 餐食时，8 个已鉴权下载分块均返回 200。原图显示、首页和饮食页重新显示缩略图。再次断网并强制停止后，首页和详情仍可查看恢复的照片。识别次数始终为 1。 |
+| 删除与防复活 | 删除 14:29 餐食的单张照片后，餐食和识别信息保留。云端已确认照片和 8 个分块归零。再删除整餐后，服务器余 1 条有效餐食及 1 条删除墓碑。联网强制重开后记录数不变，照片下载次数仍为 8。第二合成账号的餐食和照片始终为零。第二会话的删除传播及代次隔离另在隔离 PostgreSQL 测试中通过。 |
+| 食谱离线缓存 | 联网首次打开食谱 `r1d0f6da4`，详情和封面返回 200。开启飞行模式后从列表重开，界面显示「正在显示已保存的做法」，详情和封面可用，食谱请求数保持 28。版本更换、淘汰、下架清理和已有有效副本回退沿用自动化回归。 |
+| 相机和临时文件 | CameraService 确认测试应用可连接与释放相机。上传期间强制停止后可续传。相机快门拍摄和 EXIF/GPS 临时文件的设备侧清理待补验。文件锁、描述符和已有目标文件的异常分支另有自动化覆盖。 |
+| 会话恢复 | 14:31 和稍后的在线启动均成功轮换会话。14:45 至 14:52 另一次恢复联网后，设置持续显示「需重新登录」，隔离入口日志在该时段未收到刷新请求。14:53 手动重登合成账号后，Push、Pull 均成功。已有断网、响应丢失、账号注销标记和在途刷新撤销等客户端定向回归 25 项通过。真实设备这一次的原因待复测。 |
+| 覆盖安装与账号操作 | vc55→vc56→vc57 的应用数据目录标识一致，测试用户应用可正常启动。隔离服务已验证账号隔离、注销及加密照片分块清理。K60 上账号切换、注销、后台任务取消及历史业务记录逐项核对待补验。 |
+
+清除缓存与上传竞争、已有目标文件时的恢复以及原图 SHA-256 校验另有客户端和隔离集成证据。K60 本轮验证了真实 Expo 写入、通常的下载恢复路径和离线读取。
+
+### 临时入口与剩余验收
+
+完成上述在线与离线业务操作后停止临时入口。随后为复核会话现象尝试重启同一域名。本机代理恢复 readiness 200，服务商返回 `Tunnel not found`，拒绝重新登记原临时隧道。入口和虚拟机均已停止。K60 当前为测试用户 12，飞行模式已关闭。机主应用状态为 `disabled-user`，停用前后两个用户的数据目录标识一致。vc57 内嵌的原验收地址已不可达。
+
+在线真机验收仍有缺项。待能使用具备可信 HTTPS 的隔离入口时，复测离线冷启后的会话及账号切换、注销和后台取消，并补齐相机实际拍摄后的临时文件检查、真实文件已存在的替换分支及第二设备验证。正式包需使用生产地址、同一发行签名并顺延 versionCode，另行检查实际包。
+
+### 会话异常定向诊断
+
+复核上次 K60 合成账号的隔离数据库审计。14:31:18 有一次成功轮换，随后直到 14:53:54 手动登录之间，没有刷新提交或重放事件。匹配的入口日志在设置显示「需重新登录」期间也没有收到刷新请求。现有记录可排除同一时段服务端已完成轮换的解释，无法区分入口故障、发出前网络失败和设备未触发刷新。
+
+使用 vc57 对应的会话与 HTTP 客户端、可控网络故障和真实隔离 PostgreSQL 0016，核对六种分支。进程终止使用真实子进程和 `SIGKILL`，用受限文件模拟 SecureStore。后台事件由客户端生命周期触发器驱动。
+
+| 场景 | 客户端与实际隔离服务结果 |
+| --- | --- |
+| 确认断网后冷启，恢复网络并重回前台 | 离线阶段保留凭据，恢复时仅一次刷新 200，监听器收到 `ready`。 |
+| 旧会话已撤销 | 服务端刷新 401，客户端 `reauth`，有效会话 0。 |
+| 上游入口 530，服务端未轮换 | 客户端 `offline`，不重放未知状态的凭据。服务端刷新审计计数为 0，手动登录后 `ready`。 |
+| 服务端轮换 200 后丢失响应 | 服务端有一次刷新提交，客户端 `offline`，重启也不自动重放。 |
+| 服务端轮换后、客户端接收之前强杀 | 磁盘保留 `rotating` 标记。冷启能读本机账号，新进程不重放。 |
+| 刷新在途时退出 | 迟到的新会话被撤销，旧访问返回 401，本地状态为 `signed_out`。 |
+
+六种场景的服务端重放计数均为零。以上结果未确认需要修改业务源码的会话竞态。原偶发现象仍需在固定入口上的 K60 复验。第二设备已启动，为 ARM64 AOSP Android 35 模拟器，使用虚拟场景相机与合成数据。
+
+### 固定 Azure 入口和 vc58
+
+[vc58 验收 APK](../../health-ai-app/artifacts/qingshiji-0.4.2-vc58-hosted-internal-acceptance.apk) 绑定 `https://48.216.241.101`，构建提交 `d2f300c3bc4ee52bbb3058e5afb3a6b3dffcc4a2`。大小 34,542,350 字节，SHA-256 `c6ad11bfacc4d57ec4c3dcaee0c2eaa7059e48cdc9f8824fc51bd7cb875a1060`。本地原发行 v2 签名校验通过，Manifest、两种备份规则、深链和开发组件检查均通过。首次 npm 启动失败发生在 Gradle 前，修复启动方式后成功生成一份 vc58。
+
+K60 用户 12 的包安装请求被 MIUI 拒绝。获用户明确授权后经用户 0 原签名覆盖成功，随后回到用户 12。MIUI 覆盖时将机主 App 的启用标记重置为默认。发现后立即强制停止并重新设为 `disabled-user`。机主 App 未启动，安装前后机主及两个专用用户的 CE/DE 数据目录标识一致。安装后 K60 用户 12 启动仍可见旧测试账号的离线合成餐食。
+
+AOSP Android 35 ARM64 模拟器在原签名 vc58 中登录 Azure 合成账号，通过 Expo CameraView 快门取得虚拟场景照片。本机记录标记 `camera`，16,305 字节，Azure 确认照片已持久化。保存后原生 `photo-temp` 无 `.jpg` 或 `.part`。通过 Android 照片选择器再选入合成 GPS 样本，保存后的 1,423,730 字节 JPEG 可完整解码且不含 GPS，原生暂存目录同样无原图或分片残留。
+
+- K60 专用用户登录同一 Azure 合成账号后，从 AOSP 同步取得两条餐食。首次打开第二条餐食短暂显示照片不可用，下载完成后可打开完整照片。
+- 两台设备分别实测断网、强制停止、冷启、回到前台并恢复联网。离线期间均保留两条餐食，Azure 未新增刷新审计。联网后分别增加 1 次刷新提交，重放计数仍为零。未复现 vc57 原入口下的持续手动重新登录现象。
+- AOSP 使用一个已确认云备份的合成照片，构造本地状态缺失且原目标被不同内容占用的条件。限速打开详情时仍为 `missing`，在恢复未完成时强制停止。取消限速并重开后，Expo 生成不同路径下的有效副本。新文件 SHA-256 与原云图一致，已存在目标的内容未变，无遗留 `.part`。
+- K60 和 AOSP 从同一餐食版本分别离线保存早餐、晚餐。离线期间服务端接受数保持 5、冲突数 0。K60 首先联网后接受数为 6。AOSP 随后联网，服务端保留 1 条冲突，接受数仍为 6。
+- AOSP 从上述餐食删除单张照片，Azure 保留两条餐食，已确认照片从 2 张降到 1 张，分块从 9 个降到 1 个。K60 同步显示照片不可用，餐食和识别状态仍在。同一餐食随后从 AOSP 整条删除，Azure 保留 1 条有效餐食、1 条删除墓碑，K60 冷启只显示余下餐食。
+- 用户准备无个人内容的测试画面后，K60 专用用户用物理快门实拍一张。相机在 16:20:55 连接，16:21:23 释放，测试照片在离线状态保存。恢复网络后健康记录同步元数据，Azure 没有新增照片备份或识别请求。EXIF/GPS 私有文件检查由 AOSP 完成。
+- AOSP 退出主合成账号后登录第二合成账号，显示 0 条餐食，设备注册表保留两份独立数据集。暂停 Azure 的 Mock Worker 后，第二账号产生 1 条餐食、1 份照片备份和 1 个加密分块，识别任务处于 `queued` 且派发次数为 0。用当前密码从 App 注销后，任务为 `cancelled`，仍为 0 次派发。云端健康记录、照片备份、分块、AI 内容载荷和有效会话均归零。AOSP 只保留主账号数据集。恢复 Worker 后再次核对任务未派发。
+
+vc58 的定向设备验收完成。机主 App 仍停用，K60 保留用户 12 的 vc58 及测试数据。Azure 固定 HTTPS 和 Mock Worker 保持运行，作为后续版本的隔离入口。
+
+---
+
+<a id="report-qingshi-0-4-3-release"></a>
+## 轻食记 0.4.3 / vc61 发布验收
+
+2026-11-26，冻结源码、回归、原签名及 K60 覆盖安装通过，0.4.3 / vc61 归档。机主旧餐食的差异已复核并按历史基线不足记录，不作为发布阻断项。
+
+### APK
+
+| 项目 | 值 |
+| --- | --- |
+| 版本 | 0.4.3 / vc61 |
+| 源码 | `7abd0dd21febffd2ac0e64888adc7739315196e2` |
+| 构建 | 本地 Gradle，`hosted-internal`，`com.aihealth.mvp`，`arm64-v8a` |
+| 入口 | `https://47.76.54.27` |
+| APK | [qingshiji-0.4.3-vc61-hosted-internal.apk](../../health-ai-app/artifacts/qingshiji-0.4.3-vc61-hosted-internal.apk) |
+| 大小 | 34,611,001 字节 |
+| APK SHA-256 | `d62ec50ea997da28e89780f1011def0249840e4f2ef7cbb9ff79f4887529f3c0` |
+| 发行证书 SHA-256 | `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`，与 vc59、vc60 一致 |
+
+从 Expo Credentials 只读下载原发行凭据后，对冻结的 unsigned APK 本地签名。Android APK v2/v3 签名、ZIP 完整性、16 KiB 对齐、Manifest 与生产 Bundle 均校验通过。签名前后的 Manifest 和 Hermes 字节码逐字节一致。发行 keystore 存于项目外的本机私有目录，密码已写入 macOS 钥匙串并通过回读，下载产生的临时明文凭据已清理。vc59、vc60 原归档保留。
+
+### 回归结果
+
+冻结源码执行完整 `npm run verify` 通过。类型检查、Lint、架构检查、敏感信息扫描、preview 和 hosted-internal 的生产 Bundle 审查全部通过。逻辑测试 961 通过，UI 测试 437 通过。逻辑套件的两项既有跳过为由主测试启动的子进程夹具，覆盖费用预算和授权重放。两项夹具分别以普通和单次请求模式显式复跑，共 4 项通过，0 跳过。此次验收沿用冻结提交的测试断言。
+
+### K60 覆盖安装与真机回归
+
+- 原签名从 vc59 覆盖至 vc61，Android 用户 0、11、12 的 CE / DE 数据目录 inode 均与安装前一致。设备实际安装 APK 的 SHA-256 与归档一致。未卸载、清除应用数据或重登机主账号。
+- 专用 Android 用户 12 通过欢迎、登录与注册表单，实测软键盘开合、五步建档、年龄和身高体重标尺、BMI、营养目标确认、首页与底栏、饮食页以及「我的」和设置。
+- 食谱列表滚动、搜索键盘、详情及返回列表通过。联网打开的食谱目录、封面和详情可在断网冷启后打开。AI 食谱输入框展开检查期间未发送提示词。
+- 合成账号先开启健康同步，再单独确认照片云备份。取消照片授权后仍显示未开启。授权后断网保存合成餐食，可从饮食页重开，照片卡和原图可读。重连后会话恢复且显示已同步。另一独立会话拉到档案、目标、体重、餐食各一条，验证照片回执并分两块下载 298,932 字节，SHA-256 与云端清单一致。
+- 机主仅在确认无活动网络时读取本机数据。已有健康档案及 2,500 kcal 目标可读。vc59 此前记录的 11 月 23 日旧餐食，本轮在 vc61 首页和饮食页均未显示，尚无法判断差异发生时间。未取得本次安装前的机主记录逐条基线，详见下方复核结论。
+
+#### Android 系统冷启动
+
+在同一 K60 专用用户上，每次先强制停止应用，再用 Launcher Intent 启动。下表是 `am start -W` 的系统 `TotalTime`，样本量较小。首页交互另外用实际触控复核，系统耗时不等同完整首页可交互时间。
+
+| 条件 | vc59 样本（毫秒） | vc61 样本（毫秒） |
+| --- | --- | --- |
+| 联网 | 2740、1418 | 473、465、469 |
+| 断网 | 754、394、465 | 501、575、500 |
+
+断网中位数由 465 毫秒至 501 毫秒。合成账号建档后另一次断网系统冷启动为 507 毫秒，完整首页和本机目标可读。完整首页的阶段基线见 [冷启动专项](#report-qingshi-0-4-3-cold-start)。
+
+### 机主历史餐食复核
+
+- K60 时区为 Asia/Shanghai。完全断网下明确选中 11 月 23 日，首页和饮食页均未显示此前 vc59 核验时可见的 22:39 记录。饮食页进入当日后正常完成加载。9、10、11 月日历共有 91 个日期均没有「有记录」标记。该范围内没有其他可供逐条复核的机主餐食。
+- 正式包禁用调试，Android 沙箱拒绝 ADB 读取账号数据库。界面没有删除历史或墓碑入口，因此原始行、关联照片和同步墓碑的实际存留无法直接确认。机主补充该餐食可能此前已主动删除。缺少本次覆盖前同账号逐条基线，当前证据不足以认定升级导致数据丢失或查询异常。
+- 在专用用户 12 完全断网复验已有的 11 月 26 日 21:12 合成餐食。从饮食页打开详情和本机原图成功。未恢复、覆盖或清理机主数据，也未重新打包。K60 已返回机主用户，飞行模式开启、Wi-Fi 关闭且无活动默认网络。
+
+功能写入只发生在此前的隔离合成账号验收中。香港生产与 `3b569ec` 候选未部署或修改，未发起真实 AI 请求，未 Push。
+
+---
+
+<a id="report-qingshi-0-4-3-cold-start"></a>
+## 轻食记 0.4.3 Android 冷启动专项（2026-11-26）
+
+### K60 对照
+
+Android 15 Redmi K60，专用用户 12。基线取 `5785874`，优化取 `d807e1e`。两份独立诊断包共用同一个 Android 原生工程及 `com.aihealth.mvp.coldtest` 包名，使用内置 Release Hermes Bundle。为导入合成 SQLite 和照片，诊断包启用了 `run-as`。它与正式包签名、包名及可调试状态不同。联网使用现有 Azure HTTPS 和 Mock，断网启用飞行模式并关闭 Wi-Fi。两版使用相同合成账号、快照和设备；日常组 24 条有效餐食，大历史组 1,400 条有效餐食、3,080 个合成照片文件（含缩略图）和 321 条目录、16 份食谱详情及经摘要校验的封面。
+
+每组 12 次，强停后使用 Android Launcher 的同类 MAIN/LAUNCHER Intent 冷启动。从设备接收启动命令计时；首页有真实快照后再等两帧作为可交互标记，并用触控复核。Android `am start -W` 的 `TotalTime` 仅作为系统首帧对照。P95 采用最近秩，该样本规模下等于该组最大值。
+
+| 条件 | 基线中位数 / P95（秒） | 优化中位数 / P95（秒） |
+| --- | ---: | ---: |
+| 24 条餐食，联网 | 4.11 / 4.36 | 2.05 / 2.59 |
+| 24 条餐食，断网 | 2.02 / 2.11 | 1.97 / 2.31 |
+| 1,400 条餐食和食谱缓存，联网 | 4.15 / 4.68 | 2.02 / 2.18 |
+| 1,400 条餐食和食谱缓存，断网 | 2.03 / 2.14 | 1.98 / 2.16 |
+
+普通联网表格采用更换诊断包后的独立稳态复采组，12 次全部纳入。首次尝试的完整 12 次也保存在原始证据中，中位数 2.11 秒、P95 6.67 秒。最慢样本是诊断包覆盖后直接首启，耗时 6.67 秒，其中到 JS 开始已用 4.52 秒。普通断网中位数小幅下降，P95 随原生启动波动上升。
+
+#### 联网普通组阶段耗时
+
+| 阶段 | 基线中位数 / P95（毫秒） | 优化中位数 / P95（毫秒） |
+| --- | ---: | ---: |
+| 启动请求至 `Application.onCreate` | 345.5 / 398 | 341 / 413 |
+| 原生应用初始化至 RN 开始加载 JS | 668.5 / 718 | 663.5 / 934 |
+| Hermes Bundle 加载与求值 | 319 / 347 | 328.5 / 369 |
+| SecureStore 读取 | 60 / 69 | 47 / 69 |
+| SecureStore 返回到账号 SQLite 打开 | 2039.5 / 2245 | 29.5 / 38 |
+| Token 刷新 HTTP | 1363.5 / 1537 | 1459.5 / 1728 |
+| `/v1/me` HTTP | 608.5 / 665 | 609.5 / 874 |
+| SQLite 打开 | 1.5 / 2 | 2 / 7 |
+| SQLite 迁移检查 | 7 / 18 | 14.5 / 17 |
+| 本地初始化及清理围栏检查 | 3 / 3 | 8 / 10 |
+| 必要任务状态恢复 | 11 / 32 | 16 / 31 |
+| 首页快照读取 | 52 / 58 | 38 / 51 |
+| 快照发布到首页可交互 | 361.5 / 395 | 459 / 627 |
+| 同步调度距首页可交互 | -415 / -390 | 946.5 / 1079 |
+
+阶段会重叠。原生启动加 Bundle 仍约 1.3 秒。优化前 Token 刷新和账号资料请求串行挡在本地数据库之前；优化后仍完成两次校验，首个完整首页可先使用本机已验证归属的数据。新账号、未能验证本地归属的账号和明确撤销的账号继续走原认证边界。远端授权请求仍等待服务端恢复校验，重放围栏、撤销和代次处理保留。
+
+大历史照片扫描在基线启动期间实际耗时约 140 毫秒。优化后只在首页提交后调度同步、AI 恢复及非关键文件维护，分别预留启动后的约 900、300 和 2,500 毫秒。延后前补足已持久化 reset 围栏的本地清理恢复，迁移、SQLite FULL、secure_delete、外键和照片校验沿用原实现。去掉托管启动前重复的欢迎页判断查询，把初始首页快照一次读齐。
+
+所有计时启动样本均无食谱目录、详情或缓存统计读取。食谱库与缓存 IO 原已按页面启动，本轮进一步将食谱页面 JS 模块的求值推到首次进入。首页剩余时间主要在原生初始化与首屏 React 渲染。
+
+K60 断网通过 Launcher Intent 进入完整首页（1979 毫秒），实际点按日历，随后由食谱页读出本地目录、详情及封面。首次食谱目录读取发生在启动后 11514 毫秒，照片扫描在首页标记后 2685 毫秒开始，耗时 205 毫秒。在同一进程恢复联网，观测到 Token 刷新及 `/v1/me` 均完成。
+
+启用健康同步的独立 24 条合成数据验证中，首页在 2857 毫秒达到可交互，同步在 3802 毫秒启动，随后确认 `bootstrap_complete=1`、状态 `idle`、待发操作数 0。
+
+### 回归与构建
+
+- 干净源码快照通过 138 项定向逻辑测试、59 项 UI 测试、TypeScript、变更文件 ESLint 和架构检查。覆盖离线恢复、迟到撤销、鉴权阻断、未完成清理先于首屏、同步与食谱离线缓存。
+- 单次本地 EAS 构建 `0.4.3 / vc60`。`d807e1eb8febdbb0aba671b7509f874b41515b1d`，`hosted-internal`，`com.aihealth.mvp`，`arm64-v8a`。发行 v2 签名与 vc59 相同，证书摘要 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`。
+- APK 为 34,549,534 字节，SHA-256 `f28f09beb3a7962820749a2cbfc26e219dc76a891a2e68ec9cc897ad03d94058`。APK 元数据、签名、生产 HTTPS 地址及 Manifest 校验通过；包内没有诊断探针、隔离包名或 Azure 地址。Expo Doctor 19/20，锁定依赖有 5 项上游 patch 版本建议，本轮保持依赖版本。
+- K60 正式安装保留 vc59，真机测量使用独立诊断包。vc59 归档及 `3b569ec` 后端候选 OCI 均通过原 SHA-256 复核。只使用合成账号、合成照片及 Mock，机主业务数据和香港生产配置未参与测试。
+
+[原始阶段计时](../performance/evidence/cold-start-0.4.3-k60.json) · [原签名 vc60 APK](../../health-ai-app/artifacts/qingshiji-0.4.3-vc60-hosted-internal.apk)
+
+---
+
+<a id="report-apk-1-arm64-internal-build"></a>
+## APK-1 Master ARM64 内部验收包构建报告
+
+### 构建结论
+
+基于本地 master `3ab94731c1d92d35360badae5cf4b63619b19566` 使用 Mac Gradle Wrapper 构建成功。输出为 Android release variant APK，原生库仅包含 `arm64-v8a`。
+
+| 项目 | 结果 |
+| --- | --- |
+| APK 文件 | `/private/tmp/apk-1-master-3ab94731-arm64-internal.apk` |
+| Gradle 原始输出 | `android/app/build/outputs/apk/release/app-release.apk` |
+| EAS Build ID | 无，本轮为本地 Gradle 构建 |
+| applicationId | `com.aihealth.mvp` |
+| versionName | `0.3.1` |
+| versionCode | `17` |
+| ABI | 仅 `arm64-v8a`，共 21 个 `.so` |
+| 文件大小 | 35,383,452 bytes，33.74 MiB |
+| SHA-256 | `adf2d599d08e68f1bce3344d7565345cc2b3baa7a661554a7442204c94ba7a6c` |
+| 签名 | APK Signature Scheme v2 验证通过 |
+| 证书 SHA-256 | `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c` |
+
+### Git 与构建输入
+
+- 分支为 `master`，HEAD 为 `3ab94731c1d92d35360badae5cf4b63619b19566`。
+- `npm run verify` 在构建前通过。TypeScript 通过，Node 测试 528 项通过，Jest 31 个 suite 和 289 项测试通过，AST 架构检查通过，密钥扫描通过，生产 Metro Bundle 检查通过。
+- ESLint 有 0 个 error 和 1 个既有 warning，位于 `__tests__/ui/records-injection.test.tsx:2:23`，提示 `screen` 未使用。
+- `git diff --check` 通过。构建前没有源码或暂存区修改。
+- `node_modules` 软链接仍指向 `/Users/initial512/Desktop/AI健康APP/health-ai-app/node_modules`。
+- 原主 Worktree 未修改。原有未跟踪报告和 `moonlight-background.png` 删除状态保持原样。
+
+### 构建配置
+
+`eas.json` 的 `preview` profile 仍设置为 internal distribution 和 APK，`APP_VARIANT=preview` 且 `EXPO_PUBLIC_INTERNAL_BUILD=false`。EAS 项目 ID 为 `b471d863-d2f8-4935-a344-57b99d0b343c`。本轮没有改动 `eas.json`、应用 ID、版本号或 production 签名配置。
+
+`plugins/withAndroidBuildSize.cjs` 已有 preview 专用 ABI 规则。本地 prebuild 使用 preview 环境生成 Android 项目，生成的 `android/gradle.properties` 中 `reactNativeArchitectures=arm64-v8a`。Gradle 日志中的 CMake 任务也只针对 `[arm64-v8a]`。
+
+执行命令如下。
+
+```sh
+EAS_BUILD_PROFILE=preview APP_VARIANT=preview EXPO_PUBLIC_INTERNAL_BUILD=false \
+  node_modules/.bin/expo prebuild --platform android --no-install
+
+EAS_BUILD_PROFILE=preview APP_VARIANT=preview EXPO_PUBLIC_INTERNAL_BUILD=false \
+  ./gradlew :app:assembleRelease --no-daemon
+```
+
+Gradle 9.4.1 在 1 分 14 秒内构建成功，714 个任务中 682 个执行，32 个为 up-to-date。日志包含现有 Android Gradle、Kotlin 和 Expo API 弃用提示，没有阻止构建的错误。
+
+### APK 静态验收
+
+- `apkanalyzer` 成功读取 APK，清单中的 applicationId、versionName 和 versionCode 与预期一致。
+- `unzip -t` 检查通过，`apksigner verify` 通过。
+- APK 内 21 个共享库全部位于 `lib/arm64-v8a/`，未发现 `x86`、`x86_64` 或 `armeabi-v7a`。
+- 实际 APK Bundle source map 含 991 个来源。内部诊断页、原生测试页和照片原型页分别解析为 `internalDisabled.tsx`、`nativeTestDisabled.tsx` 和 `photoTempDisabled.tsx`。没有 `__tests__` 来源或诊断测试文案标记。
+- 密钥扫描覆盖项目文件及从 APK 提取的 Bundle，共扫描 402 个文件，未发现疑似真实 DeepSeek Key。
+
+### 签名与安装边界
+
+本地 `release` variant 依据当前生成的 `android/app/build.gradle` 使用 `signingConfigs.debug`，APK 证书主体为 `CN=Android Debug`。本地 APK 证书指纹与 keystore 指纹一致。
+
+本机连通的 Redmi K60（型号 `23013RK75C`，Android 15 / API 35）原先已安装 `com.aihealth.mvp` 0.3.1/17。读取其安装 APK 后，证书 SHA-256 与本次 APK 均为 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`。
+
+已使用 `adb install -r` 更新安装并返回 `Success`。安装后再次读取设备 APK，`apkanalyzer` 确认包名、版本和证书指纹正确。系统保留了原 `firstInstallTime`（2026-11-07 15:00:52）和数据目录 `/data/user/0/com.aihealth.mvp`。没有卸载应用或清理数据。
+
+历史留存的 0.2.3/8 APK 证书 SHA-256 为 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`，与本次 debug 证书不同，但它不是这台手机当时安装的 APK。本次覆盖更新安全性由实际设备已安装包的证书匹配确认。没有启动应用或执行 UI 测试。
+
+### 工作区变更说明
+
+本轮没有修改任何跟踪的业务代码或构建配置。Expo prebuild 在该项目中清理并重新生成 Git 忽略的 `android/` 目录，旧目录中残留的 `com.aihealth.mvp.dev`、0.2.1/18 APK 输出随旧生成目录移除。新目录按当前 preview 环境生成并成功构建。该旧输出不是本次交付物。
+
+首次检查 EAS CLI 时 npm registry DNS 返回 `ENOTFOUND`。收到本地构建方式更正后立即停止临时 EAS CLI 获取流程，没有安装 EAS CLI，也没有执行远程 `eas build`。本地构建报告不含 EAS Build ID。
+
+本报告保持未跟踪，没有创建提交或推送远程。APK 拷贝位于 `/private/tmp/apk-1-master-3ab94731-arm64-internal.apk`。
+
+
+### 0.3.2 版本与签名后续
+
+- `~/.codex-bot-runs/release/031/轻食记-0.3.1-vc17-release.apk` 与本报告中的 APK 是不同产物。该历史 release APK 使用证书 SHA-256 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`。本报告产物使用 Android Debug 证书 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`。
+- 连接的 Redmi K60 当前安装的是 0.3.1/17、`fac61745...` 签名的包，数据目录仍为 `/data/user/0/com.aihealth.mvp`。它不能直接更新为 `f14d413f...` 签名的包。
+- 源码版本已改为 `0.3.2`，Android `versionCode` 改为 `18`，`package-lock.json` 和版本一致性测试同步更新。Expo 动态配置解析结果为 `com.aihealth.mvp`、0.3.2/18。
+- 修改后 `npm run verify` 通过。Node 测试 528 项通过，Jest 31 个 suite / 289 项通过，TypeScript、架构检查、密钥扫描和生产 Bundle 检查均通过。ESLint 有 0 个错误和 1 个既有 warning。
+- 用户随后明确授权使用历史 EAS 本地构建流程获取凭据。本次执行 `eas build --profile preview --platform android --local`；EAS 从 Expo 凭据服务读取远程 Android keystore，并在本机运行 Gradle。未使用 EAS 云构建器。
+- 0.3.2/18 APK 已生成：`/private/tmp/apk-032-master-f14d.apk`。`apkanalyzer` 读取到 `com.aihealth.mvp`、0.3.2/18；APK v2 签名校验通过，证书 SHA-256 为 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`，与历史 0.3.1/17 release APK 的证书相同。APK 仅含 `arm64-v8a`，ZIP 完整性检查通过，大小 35,382,976 bytes，SHA-256 为 `35848c03fc11f925f5b6fad4c0d9f3926a02531c33f0349ef87315bae083bdcb`。
+- 从 APK 提取的 Hermes Bundle 中未找到内部诊断页、原生测试页、照片原型页的独有 UI 文案；密钥扫描覆盖源码和提取 Bundle 共 403 个文件，未发现疑似真实 DeepSeek Key。`git diff --check` 通过。该本地构建没有 EAS 云端 Build ID。
+- 本次没有安装 APK。此前读取到 Redmi K60 已安装版本仍由 `fac61745...` Android Debug 证书签名，不能直接覆盖为 `f14d413f...`。卸载再安装可能丢失应用本地数据，因此未卸载、未清数据，也未尝试强行覆盖。当前 ADB 服务启动失败，显示 USB 接口不可用；本轮真机安装结果为 UNVERIFIED。
+
+---
+
+<a id="report-product-baseline-0-3-17"></a>
+## 轻食记产品基线：0.3.17
+
+| 项目 | 值 |
+|---|---|
+| 基线日期 | 2026-11-10（Asia/Taipei） |
+| 产品版本 | `0.3.17` / Android `versionCode 33` |
+| 包名 | `com.aihealth.mvp` |
+| 产品 | 轻食记（Android，ARM64-v8a） |
+
+此文档记录 0.3.17 当前源码状态与最新内部 APK 的静态验收结果。版本实现以 `health-ai-app/package.json` 为准；工程进度与验收范围以仓库根目录 [`项目进度与交接.md`](../../项目进度与交接.md) 为准。0.3.17 尚未安装到真机，不代表正式商店发布批准。
+
+### 1. 产品定位与目标用户
+
+轻食记帮助希望简单记录日常饮食、了解参考营养摄入的 Android 用户，通过拍照或相册记录餐食，在用户自行配置 DeepSeek API Key 并主动触发识别后获取食物识别与营养估算。记录、照片、健康档案及已确认目标优先保存在本机。AI 结果用于参考，不是实测摄入、医疗诊断或处方。
+
+目标用户是假设，尚未由正式用户研究验证：希望低负担记录饮食、能接受自行配置 AI API Key、并理解营养估算存在不确定性的普通成年用户。当前健康计划也有适用范围限制；不适用输入应显示为不支持或待补全，不强行生成目标。
+
+### 2. 0.3.17 产品与 APK 基线
+
+| 项目 | 值 |
+|---|---|
+| App | 轻食记 |
+| `versionName` / `versionCode` | `0.3.17` / `33` |
+| Android applicationId | `com.aihealth.mvp` |
+| ABI | 仅 `arm64-v8a` |
+| 构建类型 | EAS `preview` 本地 Release 构建，内部验收 APK |
+| APK 文件 | ``轻食记-0.3.17-vc33-release-arm64.apk``（原链接失效：`../../health-ai-app/artifacts/轻食记-0.3.17-vc33-release-arm64.apk`） |
+| APK 大小 | 35,467,296 bytes |
+| APK SHA-256 | `173b6a79c216d9e55d46f01f358650595cd5c5f3612830a09432d0cf5e2c6580` |
+| 签名证书 SHA-256 | `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e` |
+| 构建提交 | `00271c0`（版本提交；完整构建证据见 APK 索引） |
+| 单次请求测试包开关 | `singleRequest=false`；这是正式包配置，不是隔离内测包 |
+| 静态检查 | `npm run verify` 和 `npm run verify:apk` 通过；APK 为 Release、不可调试、包名/版本/ABI/签名及构建 SHA 声明匹配 |
+
+本次产物尚未安装到设备。覆盖升级、设备上的照片/Key/SQLite 数据保留、真机 UI 和真实 DeepSeek 行为均为 **UNVERIFIED**。0.3.2 的历史真机总体反馈只代表当时版本，不能外推到 0.3.17；历史记录见 [Android 构建与验收历史](ANDROID_RELEASE_HISTORY.md)。完整哈希与构建验收证据见 [Android APK 索引](ANDROID_APK_INDEX.md)。
+
+该 APK 使用内部 `preview` profile；签名与历史同包内测 APK 一致，不等于商店发布审批或生产分发已经完成。
+
+### 3. 当前已实现功能
+
+以下范围以 `health-ai-app/src` 当前生产源码为依据。
+
+| 功能 | 状态 | 实际范围 |
+|---|---|---|
+| 饮食拍照与相册选择 | 已实现 | 相机或相册输入可预览、取消、处理并保存；支持餐食补记与重拍路径。照片落入应用私有文件存储，不把原始临时 URI 当作永久记录路径。 |
+| DeepSeek 食物识别 | 已实现 | 客户端调用 DeepSeek 视觉接口，校验结构化结果并显示识别状态。请求受 BYOK Key、主动任务的一次请求限制及重试安全检查约束。 |
+| 餐食与照片保存 | 已实现 | 餐食、照片元数据、AI 任务和识别结果写入本地 SQLite/私有文件；支持记录详情、日期和餐次、编辑、删除与失败恢复。 |
+| 首页当天摘要 | 已实现 | 按统计日读取餐食与可用营养估算、展示已确认目标；不完整结果不会作为完整摄入总量计算。 |
+| 营养快照 | 部分实现 | 识别食物以餐食修订版本保存，包含估算营养、来源引用/版本及不确定性说明。当前生产写入主要是 `ai_fallback`；没有完整的权威食品数据库，存储字段不能解释为已建立可靠营养范围或临床级准确性。 |
+| 每日目标 | 已实现 | 健康档案输入用于生成生活方式参考目标；需要用户明确确认后生效。修改档案不会静默替换已确认计划。 |
+| 体重管理 | 部分实现 | 档案保存单个当前体重值，可用于 BMI 与目标估算。没有体重历史、趋势图或长期体重跟踪。 |
+| 运动管理 | 未实现 | 原“运动”占位页和底部入口已由“食谱”替换，App 内没有运动记录入口。档案中的运动频率只是营养目标计算输入。 |
+| 食谱 | 已实现（源码，未随 0.3.17 APK 发布，真机未验收） | 底部“食谱”入口：321 份食谱及封面随 App 发布（约 24 MB 图片；封面在导入时去掉原图统一的暖色底，带透明通道和柔和投影，桌面原图不变，去底需要 python3 + Pillow），离线可按名称搜索、按 10 个类别筛选、查看完整教程；详情页把教程整理成简介、用料（名称 / 用量）、还需准备、步骤和小贴士分卡显示，原文文字不丢（难度改为 5 个点）。教程是导入副本：去掉了外部参考链接、缺失的插图和无法显示的流程图，正文里的外链只保留文字；重新导入用 `health-ai-app/scripts/import-recipes.ts`。食谱仅供日常做饭参考，不判断是否适合用户的健康目标或疾病。没有收藏、购物清单，也不能从食谱创建饮食记录；没有在线食谱库或服务端。 |
+| 食谱 AI 推荐 | 已实现（源码，真机与真实请求未验收） | 食谱页侧边圆形按钮打开面板，复用用户的 DeepSeek Key，按自然语言需求从本地食谱库推荐，每次最多 3 道并附理由；支持本次会话内连续追问。进入详情再返回时面板和对话保留，主动关闭面板即清除（对话只在内存）。AI 返回的标识必须能在本地目录找到，否则丢弃；没有可靠结果时不给推荐。数据边界见 §4。 |
+| 每日总结 | 部分实现 | 首页有当日餐食与营养汇总；独立的每日回顾报告、自动总结与系统提醒尚未实现。 |
+| 数据备份 | 未实现 | 没有完整的应用内导出、备份和恢复功能；Android 自动备份关闭。清除数据不构成备份方案。 |
+
+### 4. BYOK 与隐私边界
+
+- 用户自行提供 DeepSeek API Key；Key 存在设备 SecureStore，不写入业务 SQLite 或日志。
+- 用户主动触发识别后，照片及必要请求内容会发送给 DeepSeek。BYOK 不代表没有第三方数据处理或费用。
+- 0.3.17 的 `singleRequest=false` 表示 APK 没有启用隔离内测构建开关。当前 UI 的一次主动识别按一次请求执行，失败不会自动重试；用户可以手动再次触发。
+- 最近的代码审查记录指出，目前没有独立持久化的整体 AI 使用授权、费用预算、暂停及撤销机制；该项被产品决策延期。Key 验证和单次请求限制不能替代整体授权。这是正式发布前仍需明确处理的产品风险，详见 [AI 请求安全历史](AI_REQUEST_SAFETY_HISTORY.md)。
+- **食谱 AI 推荐的数据边界**：每次点“发送”即授权本次请求，不另弹确认框；面板内不显示发送内容和费用说明（2026-11-11 产品决定）；示例问法只会填入输入框，仍需用户自己点“发送”；这些说明只在隐私页“发送与费用”中提供。发送的只有用户输入的文字、本次会话此前的问答，以及食谱库的名称、类别、难度和原料文字；不发送图片、健康档案或饮食记录。每次授权在发送前写入本机 `recipe_ai_requests`（schema v11），只记时间、Key 实例、轮次、输入长度和结果类别，不保存输入与返回内容；清除数据时一并删除。一次授权最多一次请求，任何失败都不自动重试；未配置 Key、Key 未验证或已暂停、离线、清除数据期间不发送也不记授权；Key 无效或余额不足沿用识别队列的暂停规则。请求走同一个按包名选择的传输通道。含酒精的饮品只有用户明确要酒或点名时才会出现在推荐里（提示词约束加本地过滤）。
+- 餐食数据库和照片存于本机，但不应称为数据库加密。完整备份与恢复策略未交付。
+### 5. 当前已知限制
+
+以下状态由截至 2026-11-10 的报告确认；更早的逐轮审查保留在历史合并册中。
+
+1. **整体 AI 使用授权延期**：目前没有独立持久化的总开关、预算上限或撤销入口。
+2. **追加照片不去重**：产品已接受识别到的候选全部并入；同一餐食换角度追加照片可能重复累计食物与营养。
+3. **队列恢复需要用户操作**：进程中断后，排队任务保留在本地，但不会在启动/网络恢复时自动发送；用户需手动开始识别。
+4. **没有完整备份与恢复功能**：Android 自动备份关闭。
+5. **0.3.17 真机与真实 AI 未验收**：当前只完成自动化和 APK 静态验收；安装、覆盖升级、真实请求、设备 UI 排版与照片流程尚未验证。
+6. **食谱与食谱 AI 推荐未在真机验收**：自动化测试覆盖了 321 份食谱与封面的导入、教程清理、搜索与筛选、详情返回、连续追问、推荐与本地目录匹配、酒类限制、无结果、缺少 Key、网络失败、不自动重试和授权记录。Android 真机上的界面与不同屏幕尺寸、离线资源加载、安装包体积变化，以及真实 DeepSeek 请求的推荐质量和费用，均为 **UNVERIFIED**。每次请求会带上整份食谱库文字（约 2 万字），实际 token 用量和费用未实测。
+7. **内部构建不代表正式商店发布**：production 发布流程、升级链与正式发布验收仍需单独确认。
+### 6. 正式发布限制
+
+0.3.17 是内部 preview 产品基线，不是正式商店发布准入。正式发布前至少需要：
+
+- 使用真实旧版本数据库验证当前 schema（最高 v10）的连续升级，覆盖已有餐食、照片、AI 任务、授权状态、迁移中断和重复迁移；合成数据库不替代真实旧库证据。
+- 单独确认 production profile 的包名、ABI、R8 运行时、版本号和正式签名/升级兼容性。
+- 确认生产照片、数据库备份/恢复、数据清理及用户隐私说明满足发布需要。
+- **待办｜云同步撤回后的数据清理。** 当前撤回停止健康记录同步和照片备份，云端副本继续保留。正式上线前应明确撤回后的删除范围、依法保留的例外及备份到期规则，验证同账号设备停止传输和本机记录保全。
+- **待办｜健康信息跨境合规。** 正式上线前独立确认中国香港接收方及其联系方式、必要性和处理依据、出境适用路径、个人信息保护影响评估及行权方式，核对旧版回执的覆盖范围。
+- 评估上列延期技术债对发布风险的影响，并记录处理或延期结论。
+
+### 7. 下一阶段：5 人、7 天真实用户测试
+
+这是待执行验证计划；当前没有用户样本、数据或测试结果。按用户同意招募 5 人，持续 7 天，逐项记录：
+
+| 验证问题 | 计划观察 |
+|---|---|
+| 首次配置是否顺利 | 完成率、退出步骤、需要协助的步骤 |
+| 能否独立完成第一顿饮食记录 | 是否无需研究人员代操作完成拍照/选图、核对并保存 |
+| 第二天是否主动再次打开 | 区分用户自发打开与提醒/研究人员提示后打开 |
+| 是否愿意持续拍照记录 | 记录天数、记录频次与停止原因 |
+| AI 识别是否足够可信 | 用户对名称/份量/营养估算的接受、修改和拒绝原因 |
+| 是否因 BYOK 配置退出 | Key 配置步骤的退出点、理解困难与反馈；绝不记录完整 Key |
+
+本轮只固化计划，不设未经用户确认的成功阈值，也不虚构结果。开始前应明确研究说明、数据最小化、用户撤回方式及 AI 请求可能产生的费用。
+
+### 8. 历史材料与工程状态入口
+
+当前工程分支、Worktree 和最近一次自动验证结果维护在仓库根目录的 [项目进度与交接](../../项目进度与交接.md)。架构、数据库、照片、AI 请求和阶段验收的精简历史见 [项目历史总结](PROJECT_HISTORY_SUMMARY.md)；原始审查与验收正文按主题收录在 [报告目录](REPORT_INDEX.md) 的合并册中。当前 APK 产物状态只在 [Android APK 索引](ANDROID_APK_INDEX.md) 维护。本文件是当前产品版本、功能边界、已知限制和发布条件的唯一版本基线。

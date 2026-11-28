@@ -1,6 +1,6 @@
 /**
- * 食谱页在本次运行期间的状态：浏览条件（搜索、类别、滚动位置）和 AI 面板的对话。
- * 放在 App 根部，切换页面或收起面板后仍保留对话和草稿，整个会话只存在于内存。
+ * 食谱页在本次运行期间的状态：浏览条件（搜索、类别、滚动位置）和 AI 面板的当前对话。
+ * 放在 App 根部，进入详情时保留；主动关闭面板立即结束会话，所有对话只存在于内存。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RecipeAskResult } from '../../application/recipeAssistant.ts';
@@ -47,14 +47,18 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
   const state = useRef({
     abort: null as AbortController | null,
     recoveries: new Map<string, PendingRecovery>(),
+    generation: 0,
     key: 0,
   });
   useEffect(() => {
     const session = state.current;
+    const sessionExchanges = exchanges.current;
     return () => {
+      session.generation += 1;
       session.abort?.abort();
       session.abort = null;
       abortRecoveries(session.recoveries);
+      sessionExchanges.clear();
     };
   }, []);
 
@@ -80,6 +84,7 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
   const send = useCallback(async (input: string) => {
     const question = input.trim();
     const session = state.current;
+    const generation = session.generation;
     if (!ask || !question || session.abort) return;
     const controller = new AbortController();
     session.abort = controller;
@@ -88,7 +93,7 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
     const history = [...exchanges.current.entries()].sort(([a], [b]) => a - b).map(([, exchange]) => exchange);
     let result: RecipeAskResult;
     try { result = await ask(history, question, controller.signal); } catch { result = { kind: 'unavailable' }; }
-    if (session.abort !== controller) return;
+    if (session.generation !== generation || session.abort !== controller) return;
     session.abort = null;
     setSending(false);
     let notice: number | undefined;
@@ -98,7 +103,7 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
       const recovery = { controller, notice };
       session.recoveries.set(operationId, recovery);
       try { result = await result.resume(controller.signal); } catch { result = { kind: 'server_pending' }; }
-      if (session.recoveries.get(operationId) !== recovery) return;
+      if (session.generation !== generation || session.recoveries.get(operationId) !== recovery) return;
       session.recoveries.delete(operationId);
     }
     const publish = (message: NewMessage) => notice === undefined ? append(message) : replace(notice, message);
@@ -112,7 +117,18 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
   }, [ask, append, replace, onKeyStateChanged]);
 
   const openPanel = useCallback(() => setPanelOpen(true), []);
-  const collapsePanel = useCallback(() => setPanelOpen(false), []);
+  const collapsePanel = useCallback(() => {
+    const session = state.current;
+    session.generation += 1;
+    session.abort?.abort();
+    session.abort = null;
+    abortRecoveries(session.recoveries);
+    exchanges.current.clear();
+    setMessages([]);
+    setDraft('');
+    setSending(false);
+    setPanelOpen(false);
+  }, []);
 
   // 列表与分类栏滚动及测量位置不触发渲染，用存取函数交给页面。
   const saveScroll = useCallback((offset: number) => { scrollOffset.current = offset; }, []);

@@ -13,7 +13,7 @@ docker compose --env-file .env up --build
 
 默认AUTH_MODE=account，AI接口需要真实账号Access Token且邮箱已验证。旧Mock Token不再是默认身份。AUTH_MODE=legacy_mock仅允许ENVIRONMENT=test，用于M1回归；不会把旧任务认领给账号，也不能作为生产鉴权。迁移只追加，保留旧owner和历史任务，新任务写user_id外键及user:<UUID> owner。
 
-账号模式由独立 Worker 调度离线 Fake Provider，GET 只读。API 创建和 Worker 派发均要求库内授权匹配独立部署标记与 PostgreSQL 实例。配置合成价格和预算后，需显式审核才能启用。根 Compose 提供 Worker，隔离 ECS 验收使用无宿主端口的 M3-B.0 Compose 和 M3-B.0.2 演练覆盖文件。[启动、停派发和快照恢复规程](../docs/backend-migration/M3-B02-report.md#受控恢复规程)
+账号模式由独立 Worker 调度离线 Fake Provider，GET 只读。API 创建和 Worker 派发均要求库内授权匹配独立部署标记与 PostgreSQL 实例。配置合成价格和预算后，需显式审核才能启用。根 Compose 提供 Worker，隔离 ECS 验收使用无宿主端口的 M3-B.0 Compose 和 M3-B.0.2 演练覆盖文件。[启动、停派发和快照恢复规程](../docs/reports/BACKEND_MIGRATION_HISTORY.md#report-m3-b02-report)
 
 API合约见openapi.json。认证用不透明随机Bearer Access Token，600秒；Refresh绝对30天，轮换、不延长到期，重放撤销整个设备会话族。两者仅SHA256哈希入库。密码为Argon2id。并发刷新视重复使用：一方成功，另一方检测重放并撤销新会话；客户端必须single-flight，丢失刷新响应需重新登录。
 

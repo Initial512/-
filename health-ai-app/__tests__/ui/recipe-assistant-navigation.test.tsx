@@ -38,7 +38,7 @@ afterEach(() => {
   env.cleanup();
 });
 
-test('切换底栏页面时收起；重选当前页与键盘变化时保留面板', async () => {
+test('切换底栏页面时结束会话；重选当前页与键盘变化时保留面板', async () => {
   const dismiss = jest.spyOn(Keyboard, 'dismiss');
   await render(<App />);
   await fireEvent.press(await screen.findByRole('button', { name: '食谱' }));
@@ -64,7 +64,7 @@ test('切换底栏页面时收起；重选当前页与键盘变化时保留面�
   await fireEvent.press(button('食谱'));
   expect(screen.queryByTestId('recipe-assistant-input', hidden)).toBeNull();
   await fireEvent.press(button('AI 推荐食谱'));
-  expect(input().props.value).toBe('晚餐草稿');
+  expect(input().props.value).toBe('');
   expect(ask).not.toHaveBeenCalled();
 });
 
@@ -117,7 +117,7 @@ test('从推荐卡进入详情时暂停显示，返回后恢复原对话、推�
   expect(ask.mock.calls.map(([, , question]) => question)).toEqual(['推荐一道快手菜', '今晚吃什么', '下一个问题的草稿']);
 });
 
-test('账号页覆盖主应用时卸载 AI 入口，返回后仍可恢复草稿', async () => {
+test('账号页覆盖主应用并正式关闭 AI 入口，返回后使用新会话', async () => {
   const dismiss = jest.spyOn(Keyboard, 'dismiss');
   const open = jest.fn();
   const app = (appVisible: boolean) => <AccountContext.Provider value={{ open, user: null, appVisible }}><App /></AccountContext.Provider>;
@@ -134,7 +134,7 @@ test('账号页覆盖主应用时卸载 AI 入口，返回后仍可恢复草稿'
   await view.rerender(app(true));
   expect(screen.queryByTestId('recipe-assistant-input', hidden)).toBeNull();
   await fireEvent.press(button('AI 推荐食谱'));
-  expect(input().props.value).toBe('账号页返回后的草稿');
+  expect(input().props.value).toBe('');
   expect(ask).not.toHaveBeenCalled();
 });
 

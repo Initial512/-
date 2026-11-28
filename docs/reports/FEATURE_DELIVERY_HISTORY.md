@@ -37,7 +37,7 @@
 
 | 项目 | 校验结果 |
 | --- | --- |
-| APK | [轻食记-0.3.3-vc19-food1-arm64.apk](../../health-ai-app/artifacts/轻食记-0.3.3-vc19-food1-arm64.apk) |
+| APK | `轻食记-0.3.3-vc19-food1-arm64.apk`（原链接失效：`../../health-ai-app/artifacts/轻食记-0.3.3-vc19-food1-arm64.apk`） |
 | 包名和版本 | `com.aihealth.mvp`，0.3.3 / 19，Release |
 | ABI | 仅 `arm64-v8a`，21 个共享库 |
 | 大小 | 35,398,932 字节 |

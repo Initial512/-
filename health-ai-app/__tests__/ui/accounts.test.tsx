@@ -201,7 +201,7 @@ function mockRegistry(dataset: Dataset) {
   return { getOrCreate, initialize };
 }
 
-test('signed-out startup opens the branded welcome and starts registration on its own screen', async () => {
+test('signed-out startup opens the branded welcome and keeps login and registration navigation flat', async () => {
   const user = { id: 'fresh', email: 'fresh@example.com', status: 'active' as const, agreements: { ...CURRENT_AGREEMENTS, accepted_at: 1800000000 } };
   accountSession.state = { user: null, phase: 'signed_out' };
   jest.mocked(accountSession.restore).mockResolvedValue(undefined);
@@ -224,11 +224,24 @@ test('signed-out startup opens the branded welcome and starts registration on it
   expect(StyleSheet.flatten(startButton.props.style).backgroundColor).toBe('#17243B');
   await fireEvent.press(startButton);
   expect(screen.getByLabelText('邮箱')).toBeTruthy();
-  expect(screen.getByRole('header', { name: '创建账号' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: '欢迎回来' })).toBeTruthy();
   expect(screen.queryByRole('header', { name: '轻食记' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('还没有账号？立即注册'));
+  expect(screen.getByRole('header', { name: '创建账号' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('还没有账号？立即注册'));
   await fireEvent.press(screen.getByLabelText('已有账号？直接登录'));
   expect(screen.getByRole('header', { name: '欢迎回来' })).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('还没有账号？立即注册'));
+  expect(screen.getByRole('header', { name: '创建账号' })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  expect(screen.getByRole('header', { name: '欢迎回来' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('还没有账号？立即注册'));
   expect(screen.getByRole('header', { name: '创建账号' })).toBeTruthy();
   await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
   await fireEvent.changeText(screen.getByLabelText('密码'), 'Synthetic-UI-Password');
@@ -259,7 +272,7 @@ test('existing server account logs in without registration and failed login stay
   });
   await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
   expect(screen.queryByRole('button', { name: '查看隐私说明' })).toBeNull();
-  await fireEvent.press(screen.getByLabelText('已有账号？立即登录'));
+  await fireEvent.press(screen.getByRole('button', { name: '开始使用' }));
   expect(screen.getByRole('header', { name: '欢迎回来' })).toBeTruthy();
   await fireEvent.press(screen.getByLabelText('还没有账号？立即注册'));
   expect(screen.getByRole('header', { name: '创建账号' })).toBeTruthy();
@@ -274,7 +287,7 @@ test('existing server account logs in without registration and failed login stay
   await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
   expect(screen.queryByLabelText('邮箱')).toBeNull();
   expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
-  await fireEvent.press(screen.getByLabelText('已有账号？立即登录'));
+  await fireEvent.press(screen.getByRole('button', { name: '开始使用' }));
   await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
   const password = screen.getByLabelText('密码');
   expect(password.props.secureTextEntry).toBe(true);
@@ -313,7 +326,7 @@ test('a restored session bypasses the welcome page and logout returns to it', as
   expect(accountSession.logout).toHaveBeenLastCalledWith(false);
   expect(screen.getByRole('header', { name: '轻食记' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '开始使用' })).toBeTruthy();
-  expect(screen.getByLabelText('已有账号？立即登录')).toBeTruthy();
+  expect(screen.getByLabelText('还没有账号？立即注册')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '注册' })).toBeNull();
   expect(screen.queryByText(user.email)).toBeNull();
 });
@@ -363,7 +376,7 @@ test('existing login checkbox only confirms the general agreements', async () =>
     return user;
   });
   await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
-  await fireEvent.press(screen.getByLabelText('已有账号？立即登录'));
+  await fireEvent.press(screen.getByRole('button', { name: '开始使用' }));
   await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
   await fireEvent.changeText(screen.getByLabelText('密码'), 'Synthetic-UI-Password');
   const submit = () => fireEvent.press(screen.getByRole('button', { name: '登录' }));
@@ -406,7 +419,7 @@ test.each([true, false, 'unavailable'] as const)('hosted sign-in checks consent 
     return true;
   });
   const signIn = async () => {
-    await fireEvent.press(await screen.findByLabelText('已有账号？立即登录'));
+    await fireEvent.press(await screen.findByRole('button', { name: '开始使用' }));
     await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
     await fireEvent.changeText(screen.getByLabelText('密码'), 'Synthetic-UI-Password');
     await fireEvent.press(screen.getByRole('button', { name: '登录' }));
@@ -494,7 +507,7 @@ test('hosted registration asks once after explicitly completing profile setup', 
   });
   try {
     const view = await render(<Providers><AccountBoundary managed><ProfileSetupControls /></AccountBoundary></Providers>);
-    await fireEvent.press(await screen.findByRole('button', { name: '开始使用' }));
+    await fireEvent.press(await screen.findByLabelText('还没有账号？立即注册'));
     await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
     await fireEvent.changeText(screen.getByLabelText('密码'), 'Synthetic-UI-Password');
     await fireEvent.changeText(screen.getByLabelText('确认密码'), 'Synthetic-UI-Password');

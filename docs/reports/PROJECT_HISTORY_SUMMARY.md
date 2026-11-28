@@ -146,6 +146,15 @@ D-Final 还在其审核时点列出识别摘要边界和覆盖率基线缺失；
 - [Android 构建与验收历史](ANDROID_RELEASE_HISTORY.md)：构建、APK 静态核验、真机验收和测试计划。
 - [功能交付历史](FEATURE_DELIVERY_HISTORY.md)：FOOD、UX 与识别流程。
 - [架构整改与验收历史](ARCHITECTURE_HISTORY.md)：B4、C、D 阶段证据。
+- [后端迁移与香港验收历史](BACKEND_MIGRATION_HISTORY.md)：M0–M3、香港部署、托管接入与真实 AI 联调。
 - [Android APK 索引](ANDROID_APK_INDEX.md)：当前及历史 APK 产物。
 
 自动化测试、Android Instrumentation、真机 UI、进程终止恢复和真实用户旧库升级是不同证据层；历史合并不扩张原报告的通过范围。
+
+## 11. 2026-11-18 至 2026-11-28 交付入口
+
+- 香港 ECS、账号、托管食谱库、发送额度和真实 AI 联调的完整原报告收入[后端迁移与香港验收历史](BACKEND_MIGRATION_HISTORY.md)。当前部署、Mock／派发状态和费用边界只在项目进度与产品基线维护。
+- 0.3.31–0.4.3 发布、PostgreSQL、K60 与冷启动记录收入[Android 构建与验收历史](ANDROID_RELEASE_HISTORY.md)；vc63–vc65 的当前同步诊断仍保留在[专项记录](QINGSHI_VC63_BACKEND_READINESS.md)。当前 APK 状态只按[APK 索引](ANDROID_APK_INDEX.md)。
+- 2026-11-20 至 2026-11-25 的客户端审查、全量性能复检和第六至九批整改原文收入[代码审查与整改历史](ENGINEERING_REVIEW_HISTORY.md)。历史定级和测试数量只代表各自快照，不直接列为当前技术债。
+- 2026-11-28 AI 食谱会话规则已结案：详情临时隐藏保留当前会话，主动关闭结束并清理运行时状态；会话代次和请求归属隔离迟到响应，不自动重发。当前对话不做持久化、历史会话或云同步。服务端既有输入与结果加密留存及费用账本不因前端关闭而改变。Android 原生回归纳入下一次统一 APK。
+- 0.4.5 / vc66 已覆盖 K60，但餐食识别任务选择和共用结果页问题仍阻断后续真机验收。修复范围与下一次统一 APK 待办只维护在[项目进度与交接](../../项目进度与交接.md)。

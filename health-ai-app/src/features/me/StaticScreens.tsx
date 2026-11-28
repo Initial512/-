@@ -18,7 +18,7 @@ import { SettingsGroup, SettingsItem } from './SettingsList.tsx';
 
 type WelcomeProps =
   | { onStart: () => void; auth?: never }
-  | { auth: { onStart: () => void; onLogin: () => void; notice?: string }; onStart?: never };
+  | { auth: { onStart: () => void; onRegister: () => void; notice?: string }; onStart?: never };
 
 /** 账号模式从这里进入注册或登录，独立模式直接开始建档。 */
 export function WelcomeScreen({ onStart, auth, visible = true }: WelcomeProps & { visible?: boolean }) {
@@ -46,7 +46,7 @@ export function WelcomeScreen({ onStart, auth, visible = true }: WelcomeProps & 
       <FadeIn delay={240} style={welcome.actions}>
         {auth ? <>
           <PillButton variant="brand" label="开始使用" onPress={auth.onStart} />
-          <AuthSwitchLink text="已有账号？" action="立即登录" onPress={auth.onLogin} />
+          <AuthSwitchLink text="还没有账号？" action="立即注册" onPress={auth.onRegister} />
           {auth.notice ? <Text accessibilityRole="alert" style={welcome.notice}>{auth.notice}</Text> : null}
         </> : <PillButton variant="brand" label="开始建档" onPress={onStart} />}
       </FadeIn>

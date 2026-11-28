@@ -47,7 +47,7 @@ sudo -n docker compose --env-file private-state/test.env -f compose.yaml exec -T
 
 ## 停止/恢复
 
-运行当前 0006 代码时，数据库快照恢复必须经过外部标记轮换及审核。[M3-B.0.2 受控恢复规程](../../../docs/backend-migration/M3-B02-report.md#受控恢复规程)
+运行当前 0006 代码时，数据库快照恢复必须经过外部标记轮换及审核。[M3-B.0.2 受控恢复规程](../../../docs/reports/BACKEND_MIGRATION_HISTORY.md#report-m3-b02-report)
 
 ```sh
 sudo -n docker compose --env-file private-state/test.env -f compose.yaml stop

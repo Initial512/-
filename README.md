@@ -1,6 +1,6 @@
 # 轻食记｜AI 健康管理 App
 
-轻食记帮助用户记录日常饮食并查看参考营养估算。用户可通过拍照或相册记录餐食，使用自己的 DeepSeek API Key（BYOK）请求食物识别。识别结果是参考估算，不是实测摄入、医疗诊断或处方。
+轻食记帮助用户记录日常饮食并查看参考营养估算。用户可通过拍照或相册记录餐食，并使用 AI 食谱推荐。托管测试模式经香港服务发起请求，正式 BYOK 模式使用用户自己的 DeepSeek API Key。识别结果是参考估算，不是实测摄入、医疗诊断或处方。
 
 ## 项目文档
 
@@ -14,7 +14,8 @@
 | 代码审查标准与流程 | [代码审查](docs/CODE_REVIEW.md) |
 | 营养目标计算 | [营养方法与边界](health-ai-app/docs/nutrition-method.md) |
 | 架构与数据历史、验收证据索引 | [项目历史总结](docs/reports/PROJECT_HISTORY_SUMMARY.md) |
-| 报告目录 | [报告索引](docs/reports/REPORT_INDEX.md) |
+| 后端迁移与香港验收历史 | [后端迁移历史](docs/reports/BACKEND_MIGRATION_HISTORY.md) |
+| 报告目录与维护规则 | [报告索引](docs/reports/REPORT_INDEX.md) |
 
 PRD 与技术设计是方案基准，不代表其中每项规划都已实现。实现状态只按源码和产品基线判断。
 
@@ -44,8 +45,8 @@ health-ai-app/package.json 提供 typecheck、lint、Node、Jest/RNTL、密钥�
 
 ## Android 内部构建
 
-内部 APK 的批准流程、产物哈希和签名证据见 [产品基线](docs/reports/PRODUCT_BASELINE.md) 与 [APK 构建证据](health-ai-app/docs/reports/apk-1-arm64-internal-build.md)。本地 EAS 构建与 EAS 云构建不是同一流程。不得把 debug 签名推断为正式签名；不得仅凭文件名判断包名、版本、ABI、证书或源码输入。生产 profile、正式凭据及升级兼容性需要独立发布验收。
+内部 APK 的批准流程、当前产物和签名状态见 [产品基线](docs/reports/PRODUCT_BASELINE.md) 与 [APK 产物索引](docs/reports/ANDROID_APK_INDEX.md)；历次构建和真机证据见 [Android 构建与验收历史](docs/reports/ANDROID_RELEASE_HISTORY.md)。本地 EAS 构建与 EAS 云构建不是同一流程。不得把 debug 签名推断为正式签名；不得仅凭文件名判断包名、版本、ABI、证书或源码输入。生产 profile、正式凭据及升级兼容性需要独立发布验收。
 
 ## 隐私与费用边界
 
-用户明确授权识别后，照片及必要请求内容会发送给 DeepSeek；BYOK 不代表没有第三方数据处理或费用。Key 保存在 SecureStore，不应写入业务 SQLite、日志或 Git。SQLite 和照片位于本机，不代表已加密或具备完整备份。未发送的请求、明确失败和送达不确定必须分别处理；送达不确定不自动重发。
+用户明确授权识别或发送食谱问题后，必要请求内容会发送给 DeepSeek；托管模式与 BYOK 都可能产生第三方数据处理和费用。BYOK Key 保存在 SecureStore，不应写入业务 SQLite、日志或 Git。SQLite 和照片位于本机，不代表已加密或具备完整备份。未发送的请求、明确失败和送达不确定必须分别处理；送达不确定不自动重发。AI 食谱对话只保留当前运行时会话，不新增聊天持久化或云同步。

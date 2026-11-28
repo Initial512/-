@@ -61,6 +61,12 @@ For multi-step tasks, state a brief plan:
 
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 
+## 5. 已确认 UI 的变更
+
+- 已确认的 UI 布局、配色、组件样式和交互设计，只有在项目所有者明确同意后才可变更。
+- 业务逻辑修复必须保留已确认的界面和交互，禁止顺带重绘或简化已有页面。
+- 确需调整时，先说明原因并提供修改前后的对比，取得项目所有者明确确认后再实施。
+
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.

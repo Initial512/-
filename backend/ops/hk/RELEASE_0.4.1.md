@@ -30,7 +30,7 @@
 - `auth_sessions(refresh_expires, id)`；
 - `auth_rate_limits(window, key)`。
 
-本机隔离 PostgreSQL 17.4 已完成 `0013 → 0014 → 0014 → 0013 → 0014`，并从恢复出的 `0013` 备份再次升级。升级前后 33 张业务表摘要一致、103 项约束身份一致；`0013` 和 `0014` custom-format 备份均成功另库恢复。六个 `0013/0014` 索引均有效并被实际 `EXPLAIN ANALYZE` 计划使用。全量后端最终为 430 passed。详见 [0.4.1 PostgreSQL 验收](../../../docs/reports/QINGSHI_0.4.1_POSTGRESQL.md)。
+本机隔离 PostgreSQL 17.4 已完成 `0013 → 0014 → 0014 → 0013 → 0014`，并从恢复出的 `0013` 备份再次升级。升级前后 33 张业务表摘要一致、103 项约束身份一致；`0013` 和 `0014` custom-format 备份均成功另库恢复。六个 `0013/0014` 索引均有效并被实际 `EXPLAIN ANALYZE` 计划使用。全量后端最终为 430 passed。详见 [0.4.1 PostgreSQL 验收](../../../docs/reports/ANDROID_RELEASE_HISTORY.md#report-qingshi-0-4-1-postgresql)。
 
 普通 `CREATE INDEX` 会阻塞写入；降级 `DROP INDEX` 也需要维护窗口。合成小规模耗时不能用于推算生产停写时长。生产只允许显式迁移一次，不通过 API 启动自动迁移，不在生产做重复升级或降级演练。
 
@@ -41,7 +41,7 @@
 3. 保持 Mock、`ALLOW_REAL_AI=false`，停止派发；不执行 `resume-reviewed`、预算授权或任何供应商探针。
 4. 记录去标识业务摘要：账号、会话、同步表、请求/attempt/reservation、预算、费用账本、发送授权/消费及历史 ¥2.20 `unknown`。不得修改或清零历史 `unknown`。
 5. 健康密钥和 AI 内容密钥保持原文件、权限和离线副本；禁止换钥。候选运行配置继续使用 `compose.release.yaml`，禁止启动时 build/pull 或自动迁移。
-6. 真机未通过项不得由本文替代；Android 验收状态见 [0.4.1 发布集成记录](../../../docs/reports/QINGSHI_0.4.1_RELEASE_INTEGRATION.md)。
+6. 真机未通过项不得由本文替代；Android 验收状态见 [0.4.1 发布集成记录](../../../docs/reports/ANDROID_RELEASE_HISTORY.md#report-qingshi-0-4-1-release-integration)。
 
 以下命令仅在实际获批后执行。`HK_ENV_FILE` 沿用原受限文件，不能把其内容或完整生产 Compose JSON 写入日志。
 
@@ -107,7 +107,7 @@ ORDER BY c.relname;
 
 **不要把 `compose.rollback.yaml` 用于此路径。** 该文件是旧 `0011` 应用的降级模板，会停用 account-maintenance；0.4.0 已支持健康同步和定期清理，应保留维护服务。回滚组合已用合成环境按 `check_release_config.py release` 验证通过，但实际生产执行仍须重新审批并核对现场镜像。
 
-在同一隔离 `0014` 库切换两版 API 后，vc55 的删除意图可在 0.4.0 上按服务器返回的修订号继续提交。vc51/vc53 连接新服务也通过。旧客户端与旧服务器的组合仍有原来的创建确认丢失缺陷。若需回滚，记录该组合的风险，出现同步删除异常时优先恢复修复后的镜像。证据见[发布集成记录](../../../docs/reports/QINGSHI_0.4.1_RELEASE_INTEGRATION.md)。
+在同一隔离 `0014` 库切换两版 API 后，vc55 的删除意图可在 0.4.0 上按服务器返回的修订号继续提交。vc51/vc53 连接新服务也通过。旧客户端与旧服务器的组合仍有原来的创建确认丢失缺陷。若需回滚，记录该组合的风险，出现同步删除异常时优先恢复修复后的镜像。证据见[发布集成记录](../../../docs/reports/ANDROID_RELEASE_HISTORY.md#report-qingshi-0-4-1-release-integration)。
 
 ### 确需数据库降级到 `0013`
 
@@ -121,4 +121,4 @@ custom dump 恢复只用于另行批准的事故处置。先保全当前状态�
 
 - 本机已生成并核对最终 OCI。获批后验证目标 daemon 的精确归档导入与无网络冒烟。观察时生产仍为 `0013`，`PROVIDER=mock`、`ALLOW_REAL_AI=false`，派发关闭，在途任务为零。
 - 生产窗口的新 `0013` 备份、隔离恢复、停写最终备份和实际 `0014` 迁移尚未执行。
-- Android 状态见[真机验收记录](../../../docs/reports/QINGSHI_0.4.1_DEVICE_ACCEPTANCE.md)。
+- Android 状态见[真机验收记录](../../../docs/reports/ANDROID_RELEASE_HISTORY.md#report-qingshi-0-4-1-device-acceptance)。
