@@ -123,6 +123,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         screen = <WelcomeScreen visible={account?.appVisible !== false} onStart={() => push({ name: 'health', onboarding: true })} />; break;
       case 'health':
         screen = <HealthProfileScreen key={`health-${route.onboarding}`} planning={healthPlanning} onboarding={route.onboarding} initialStep={route.step}
+          onProfileCompleted={account?.markProfileSetupCompleted}
           onReturnHome={() => dispatch({ type: 'reset', stack: [{ name: 'home' }] })}
           onExit={async () => { await refresh(deps); if (route.onboarding) dispatch({ type: 'reset', stack: [{ name: 'home' }] }); else pop(); }} />; break;
       case 'privacy': screen = <PrivacyScreen managed={managed} onBack={pop} />; break;

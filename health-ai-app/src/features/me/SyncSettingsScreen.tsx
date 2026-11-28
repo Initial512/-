@@ -96,7 +96,11 @@ export function SyncSettingsScreen({ sync, accountPhase, online, onBack }: {
         trackColor={{ true: backgroundWashTop, false: colors.disabled }} thumbColor={colors.surface}
         {...Platform.select({ web: { activeThumbColor: colors.surface } })} hitSlop={10} onValueChange={next => {
           if (consentDisabled || lock.current || next === enabled) return;
-          if (next) { setError(null); setConfirmEnable(true); }
+          if (next) {
+            sync?.dismissConsentPrompt();
+            setError(null);
+            setConfirmEnable(true);
+          }
           else void perform('revoke');
         }} />} />
     </SettingsGroup>

@@ -115,13 +115,15 @@ describe('Health profile five-step flow', () => {
   test('current-step validation blocks incomplete input and skip remains available', async () => {
     env = await makeEnv();
     const onExit = jest.fn(async () => undefined);
-    await render(<Providers><HealthProfileScreen planning={createHealthPlanning(env.deps)} onExit={onExit} onboarding /></Providers>);
+    const onProfileCompleted = jest.fn();
+    await render(<Providers><HealthProfileScreen planning={createHealthPlanning(env.deps)} onExit={onExit} onProfileCompleted={onProfileCompleted} onboarding /></Providers>);
     await fireEvent.press(await screen.findByRole('button', { name: '继续' }));
     expect(screen.getByText('请先完成当前步骤，或选择稍后完善。')).toBeTruthy();
     expect(screen.getByText('请选择男或女。')).toBeTruthy();
     expect(screen.getByRole('header', { name: '先来认识你' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '稍后完善，先去记录' }));
     await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+    expect(onProfileCompleted).not.toHaveBeenCalled();
   });
 
   test('footer reserves the navigation inset and changing steps replaces the scrolled viewport', async () => {
@@ -152,7 +154,8 @@ describe('Health profile five-step flow', () => {
   test('five steps save a new adult profile and show BMI only while measurements are valid', async () => {
     env = await makeEnv();
     const onExit = jest.fn(async () => undefined);
-    await render(<Providers><HealthProfileScreen planning={createHealthPlanning(env.deps)} onExit={onExit} onboarding /></Providers>);
+    const onProfileCompleted = jest.fn();
+    await render(<Providers><HealthProfileScreen planning={createHealthPlanning(env.deps)} onExit={onExit} onProfileCompleted={onProfileCompleted} onboarding /></Providers>);
 
     expect(screen.queryByRole('radio', { name: '不适用 / 暂不提供' })).toBeNull();
     await fireEvent.press(await screen.findByRole('radio', { name: '男' }));
@@ -196,8 +199,10 @@ describe('Health profile five-step flow', () => {
     await screen.findByRole('header', { name: '确认营养目标' });
     expect(screen.getByText('每日目标')).toBeTruthy();
     expect(screen.getByText('蛋白质')).toBeTruthy();
+    expect(onProfileCompleted).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole('button', { name: '确认并启用这份目标' }));
     await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+    expect(onProfileCompleted).toHaveBeenCalledTimes(1);
     const saved = await loadPlanningState(env.deps.db, env.clock.t);
     expect(saved.profile?.input).toMatchObject({ age: 30, heightCm: 170, weightKg: 60, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'default_adult' });
     expect(saved.current).not.toBeNull();
@@ -227,11 +232,13 @@ describe('Health profile five-step flow', () => {
 test('unsupported draft clearly saves a profile without promising goal preview', async () => {
   env = await makeEnv();
   await saveHealthProfile(env.deps.db, { sex: 'female', age: 18, heightCm: 165, weightKg: 55, activity: 'moderate', goal: 'maintain', healthScope: 'general' }, null, env.clock.t);
-  await render(<Providers><HealthProfileScreen planning={createHealthPlanning(env.deps)} onExit={jest.fn(async () => {})} initialStep={4} /></Providers>);
+  const onProfileCompleted = jest.fn();
+  await render(<Providers><HealthProfileScreen planning={createHealthPlanning(env.deps)} onExit={jest.fn(async () => {})} onProfileCompleted={onProfileCompleted} initialStep={4} /></Providers>);
   const save = await screen.findByRole('button', { name: '保存档案（暂不生成目标）' });
   expect(screen.queryByRole('button', { name: '保存并预览参考目标' })).toBeNull();
   await fireEvent.press(save);
   await waitFor(() => expect(screen.getByRole('header', { name: '健康档案与目标' })).toBeTruthy());
+  expect(onProfileCompleted).toHaveBeenCalledTimes(1);
   expect((await loadPlanningState(env.deps.db, env.clock.t, { includePlanDetails: true })).draft).toBeNull();
 });
 

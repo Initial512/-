@@ -77,7 +77,7 @@ test.each(['consent_required', 'idle'] as const)('home opens without a cloud con
     await waitFor(() => expect(MoonlightHome).toHaveBeenCalled());
     await waitFor(() => expect(sync.start).toHaveBeenCalled(), { timeout: 2000 });
 
-    expect(screen.queryByRole('header', { name: '允许健康记录云同步？' })).toBeNull();
+    expect(screen.queryByRole('header', { name: /云同步与个人信息|开启云同步？/ })).toBeNull();
     expect(sync.grantConsent).not.toHaveBeenCalled();
     await view.unmount();
   } finally {

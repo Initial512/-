@@ -150,24 +150,26 @@ export function StatusTag({ label, tone }: { label: string; tone: 'ok' | 'warn' 
 }
 
 /** 确认框：不透明、取消在左；返回键 = 取消（进行中不能关）。 */
-export function ConfirmDialog({ visible, title, paragraphs, cancelLabel, confirmLabel, onCancel, onConfirm, destructive = false, busy = false, input, error }: {
+export function ConfirmDialog({ visible, title, paragraphs, cancelLabel, confirmLabel, onCancel, onConfirm, destructive = false, busy = false, input, error, compact = false }: {
   visible: boolean; title: string; paragraphs: (string | null | false | undefined)[]; cancelLabel: string; confirmLabel: string;
-  onCancel: () => void; onConfirm: () => void; destructive?: boolean; busy?: boolean; input?: import('react').ReactNode; error?: string | null;
+  onCancel: () => void; onConfirm: () => void; destructive?: boolean; busy?: boolean; input?: ReactNode; error?: string | null; compact?: boolean;
 }) {
   const { colors, reduceMotion } = useMoonlight();
   const t = useTextStyles();
+  const buttonSlot = compact ? s.compactDialogButton : s.dialogButton;
+  const buttonStyle = compact ? s.compactDialogPill : undefined;
   return <Modal transparent visible={visible} statusBarTranslucent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => { if (!busy) onCancel(); }}>
     <View style={[s.scrim]}>
       <View accessibilityViewIsModal style={[s.dialog, { backgroundColor: '#FFFFFF' }]}>
-        <ScrollView contentContainerStyle={{ gap: 12 }}>
+        <ScrollView style={compact ? s.compactDialogContent : undefined} contentContainerStyle={{ gap: 12 }}>
           <Text accessibilityRole="header" style={[t.title, { fontSize: 20, lineHeight: 28, letterSpacing: -0.3 }]}>{title}</Text>
           {paragraphs.filter((p): p is string => !!p).map((p, i) => <Text key={i} style={t.body}>{p}</Text>)}
           {input}
           {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[t.body, { color: colors.error }]}>{error}</Text> : null}
         </ScrollView>
-        <View style={s.dialogActions}>
-          <View style={s.dialogButton}><PillButton label={cancelLabel} onPress={onCancel} disabled={busy} /></View>
-          <View style={s.dialogButton}><PillButton label={confirmLabel} onPress={onConfirm} busy={busy} variant={destructive ? 'destructive' : 'primary'} /></View>
+        <View style={[s.dialogActions, compact && s.compactDialogActions]}>
+          <View style={buttonSlot}><PillButton label={cancelLabel} onPress={onCancel} disabled={busy} style={buttonStyle} /></View>
+          <View style={buttonSlot}><PillButton label={confirmLabel} onPress={onConfirm} busy={busy} variant={destructive ? 'destructive' : 'primary'} style={buttonStyle} /></View>
         </View>
       </View>
     </View>
@@ -193,4 +195,8 @@ const s = StyleSheet.create({
   dialogActions: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
   // 2 倍字体时两个按钮放不下就换行，取消仍在前面
   dialogButton: { flexGrow: 1, flexBasis: 140 },
+  compactDialogContent: { flexGrow: 0 },
+  compactDialogActions: { flexWrap: 'nowrap' },
+  compactDialogButton: { flex: 1, minWidth: 0 },
+  compactDialogPill: { flexGrow: 1, paddingHorizontal: 12 },
 });

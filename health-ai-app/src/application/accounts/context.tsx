@@ -10,5 +10,6 @@ export const AccountContext = createContext<{
   appVisible?: boolean;
   profileSetupRequired?: boolean;
   markProfileSetupHandled?: () => void;
+  markProfileSetupCompleted?: () => void;
 } | null>(null);
 export const useAccountEntry = () => useContext(AccountContext);

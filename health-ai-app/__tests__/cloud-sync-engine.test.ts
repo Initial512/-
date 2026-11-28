@@ -153,8 +153,9 @@ test('账号授权、撤回及重新授权以服务端回执为准，重启和�
     assert.equal((await getSyncState(a.opened.db))?.privacy_version, null);
 
     failure = null;
+    await a.opened.db.runAsync("INSERT INTO app_settings(key,value) VALUES('cloud_sync_consent_prompt_handled','1')");
     assert.equal(await a.controller.shouldOfferConsent(), true);
-    await a.controller.dismissConsentPrompt();
+    a.controller.dismissConsentPrompt();
     assert.equal(await a.controller.shouldOfferConsent(), false);
     assert.ok(a.calls.every(call => call.method === 'GET'));
     assert.equal((await getSyncState(a.opened.db))?.privacy_version, null);
@@ -187,8 +188,9 @@ test('账号授权、撤回及重新授权以服务端回执为准，重启和�
     await a.controller.revokeConsent();
     assert.equal((await a.controller.getStatus()).consentActive, false);
     assert.equal((await a.controller.getStatus()).photoConsentActive, false);
-    await a.restart();
     assert.equal(await a.controller.shouldOfferConsent(), false);
+    await a.restart();
+    assert.equal(await a.controller.shouldOfferConsent(), true);
     const before = a.calls.length;
     await a.controller.runNow();
     assert.deepEqual(a.calls.slice(before).map(call => [call.path, call.method]), [['/v1/sync/consent', 'GET']]);

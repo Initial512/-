@@ -6,6 +6,7 @@ import { expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import * as Network from 'expo-network';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 import { AccountScreen, type AccountActions } from '../../src/features/accounts/AccountScreen.tsx';
 import { AccountBoundary } from '../../src/app/accounts/AccountBoundary.tsx';
@@ -14,11 +15,11 @@ import type { Dataset, DatasetRegistry } from '../../src/application/accounts/da
 import { accountApiUrl } from '../../src/config/accountFlags.ts';
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-haptics', () => ({ impactAsync: async () => undefined, ImpactFeedbackStyle: { Light: 'light' } }));
-jest.mock('expo-network', () => ({ addNetworkStateListener: () => ({ remove: () => undefined }) }));
+jest.mock('expo-network', () => ({ addNetworkStateListener: jest.fn(() => ({ remove: () => undefined })) }));
 jest.mock('../../src/app/StartupFallback.tsx', () => ({ StartupFallback: () => null }));
 jest.mock('../../src/config/accountFlags.ts', () => ({ accountApiUrl: jest.fn(() => '') }));
 jest.mock('../../src/application/accounts/runtime.ts', () => ({
-  accountSession: { state: { user: null, phase: 'signed_out' }, restore: jest.fn(), subscribe: jest.fn(() => () => undefined), login: jest.fn(), register: jest.fn(), acceptAgreements: jest.fn(), logout: jest.fn(), changePassword: jest.fn() },
+  accountSession: { state: { user: null, phase: 'signed_out' }, restore: jest.fn(), resumeRestoredSession: jest.fn(), subscribe: jest.fn(() => () => undefined), login: jest.fn(), register: jest.fn(), acceptAgreements: jest.fn(), logout: jest.fn(), changePassword: jest.fn() },
   initializeAccountRegistry: jest.fn(),
   closeAccountDataset: jest.fn(),
   purgeDeletedAccountDatasets: jest.fn(async () => true),
@@ -392,7 +393,7 @@ test.each([true, false, 'unavailable'] as const)('hosted sign-in checks consent 
     if (shouldOffer === 'unavailable') throw new AccountError(405, 'request_failed');
     return shouldOffer;
   });
-  const dismiss = jest.fn(async () => { check.mockResolvedValue(false); });
+  const dismiss = jest.fn();
   const grant = jest.fn(async () => undefined);
   const url = jest.mocked(accountApiUrl).mockReturnValue('https://account.example.com');
   jest.mocked(currentAccountDatasetDeps).mockReturnValue({ sync: { shouldOfferConsent: check, dismissConsentPrompt: dismiss, grantConsent: grant } } as unknown as ReturnType<typeof currentAccountDatasetDeps>);
@@ -418,16 +419,31 @@ test.each([true, false, 'unavailable'] as const)('hosted sign-in checks consent 
     expect(activateAccountDataset).toHaveBeenCalledWith(dataset);
     expect(check).toHaveBeenCalledTimes(1);
     if (shouldOffer === true) {
+      expect(await screen.findByText(/餐食照片原图.*中国香港.*个人信息出境/)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: '同意并开启' })).toBeNull();
+      await fireEvent.press(screen.getByRole('button', { name: '继续' }));
       expect(await screen.findByText('开启云同步？')).toBeTruthy();
-      expect(screen.getByText(/餐食照片原图.*中国香港.*个人信息出境/)).toBeTruthy();
-      expect(screen.getByRole('button', { name: '同意并开启' })).toBeTruthy();
+      expect(screen.queryByText(/餐食照片原图.*中国香港.*个人信息出境/)).toBeNull();
       await fireEvent.press(screen.getByRole('button', { name: '暂不开启' }));
       expect(dismiss).toHaveBeenCalledTimes(1);
       expect(screen.queryByText('开启云同步？')).toBeNull();
+      await fireEvent.press(screen.getByRole('button', { name: '打开账号设置' }));
+      await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+      expect(check).toHaveBeenCalledTimes(1);
       await fireEvent.press(screen.getByRole('button', { name: '退出当前账号' }));
       await signIn();
       expect(check).toHaveBeenCalledTimes(2);
+      expect(await screen.findByText('云同步与个人信息')).toBeTruthy();
+      await fireEvent.press(screen.getByRole('button', { name: '暂不开启' }));
     }
+    const networkChanged = jest.mocked(Network.addNetworkStateListener).mock.calls.at(-1)![0];
+    const checksBeforeReconnect = check.mock.calls.length;
+    await act(() => {
+      networkChanged({ isConnected: false, isInternetReachable: false });
+      networkChanged({ isConnected: true, isInternetReachable: true });
+    });
+    expect(check).toHaveBeenCalledTimes(checksBeforeReconnect);
+    expect(screen.queryByText('云同步与个人信息')).toBeNull();
     expect(screen.queryByText('开启云同步？')).toBeNull();
     expect(grant).not.toHaveBeenCalled();
     await view.unmount();
@@ -436,6 +452,66 @@ test.each([true, false, 'unavailable'] as const)('hosted sign-in checks consent 
     login.mockReset();
     logout.mockReset();
   }
+});
+
+test('automatic hosted session restoration never requests a consent prompt', async () => {
+  const user = { id: 'restored-hosted', email: 'restored@example.com', status: 'active' as const, agreements: { ...CURRENT_AGREEMENTS, accepted_at: 1 } };
+  accountSession.state = { user: null, phase: 'signed_out' };
+  mockRegistry(datasetFor(user.id));
+  jest.mocked(accountSession.restore).mockImplementationOnce(async () => { accountSession.state = { user, phase: 'ready' }; });
+  const url = jest.mocked(accountApiUrl).mockReturnValue('https://account.example.com');
+  const check = jest.fn(async () => true);
+  const grant = jest.fn();
+  jest.mocked(currentAccountDatasetDeps).mockReturnValue({ sync: { shouldOfferConsent: check, grantConsent: grant } } as unknown as ReturnType<typeof currentAccountDatasetDeps>);
+  try {
+    const view = await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
+    expect(await screen.findByText(user.email)).toBeTruthy();
+    expect(screen.queryByText('云同步与个人信息')).toBeNull();
+    expect(check).not.toHaveBeenCalled();
+    expect(grant).not.toHaveBeenCalled();
+    await view.unmount();
+  } finally { url.mockReturnValue(''); }
+});
+
+test('hosted registration asks once after explicitly completing profile setup', async () => {
+  function ProfileSetupControls() {
+    const account = useAccountEntry();
+    return <><MountedAccount />
+      <Text accessibilityRole="button" onPress={account?.markProfileSetupHandled}>进入建档</Text>
+      <Text accessibilityRole="button" onPress={account?.markProfileSetupCompleted}>完成建档</Text>
+    </>;
+  }
+  const user = { id: 'hosted-new', email: 'hosted-new@example.com', status: 'active' as const, agreements: { ...CURRENT_AGREEMENTS, accepted_at: 1 } };
+  accountSession.state = { user: null, phase: 'signed_out' };
+  mockRegistry(datasetFor(user.id));
+  const url = jest.mocked(accountApiUrl).mockReturnValue('https://account.example.com');
+  const check = jest.fn(async () => true);
+  const grant = jest.fn();
+  jest.mocked(currentAccountDatasetDeps).mockReturnValue({ sync: { shouldOfferConsent: check, grantConsent: grant, dismissConsentPrompt: jest.fn() } } as unknown as ReturnType<typeof currentAccountDatasetDeps>);
+  jest.mocked(accountSession.register).mockImplementationOnce(async () => {
+    accountSession.state = { user, phase: 'ready' };
+    return user;
+  });
+  try {
+    const view = await render(<Providers><AccountBoundary managed><ProfileSetupControls /></AccountBoundary></Providers>);
+    await fireEvent.press(await screen.findByRole('button', { name: '开始使用' }));
+    await fireEvent.changeText(screen.getByLabelText('邮箱'), user.email);
+    await fireEvent.changeText(screen.getByLabelText('密码'), 'Synthetic-UI-Password');
+    await fireEvent.changeText(screen.getByLabelText('确认密码'), 'Synthetic-UI-Password');
+    await fireEvent.press(screen.getByRole('checkbox'));
+    await fireEvent.press(screen.getByRole('button', { name: '注册' }));
+    expect(await screen.findByText('需要健康建档')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '进入建档' }));
+    expect(check).not.toHaveBeenCalled();
+    expect(screen.queryByText('云同步与个人信息')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: '完成建档' }));
+    expect(await screen.findByText('云同步与个人信息')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: '暂不开启' }));
+    await fireEvent.press(screen.getByRole('button', { name: '完成建档' }));
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(grant).not.toHaveBeenCalled();
+    await view.unmount();
+  } finally { url.mockReturnValue(''); }
 });
 
 test('offline startup opens only the verified local dataset and logout shows an unconfirmed revocation', async () => {

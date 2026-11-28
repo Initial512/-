@@ -31,7 +31,10 @@ const errorMessage = (error: unknown): string => {
 };
 
 /** W2 / W3 / M3（W1-12）：沿用原有档案和目标逻辑，只换成月白整页；返回键由集中返回栈处理。 */
-export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding = false, initialStep }: { planning: HealthPlanning; onExit: () => Promise<void>; onReturnHome?: () => void; onboarding?: boolean; initialStep?: number }) {
+export function HealthProfileScreen({ planning, onExit, onReturnHome, onProfileCompleted, onboarding = false, initialStep }: {
+  planning: HealthPlanning; onExit: () => Promise<void>; onReturnHome?: () => void;
+  onProfileCompleted?: () => void; onboarding?: boolean; initialStep?: number;
+}) {
   const { colors, reduceMotion } = useMoonlight();
   const { width, fontScale } = useWindowDimensions();
   const stackedMacros = (Math.min(width, 560) - 88) / fontScale < 240;
@@ -133,6 +136,7 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
         setMessage(next.current
           ? '档案已保存。当前不生成营养目标，原目标已暂停，历史记录仍保留。'
           : '档案已保存在本机，当前不生成营养目标。你仍可以开始记录饮食。');
+        if (assessment.kind === 'unsupported') onProfileCompleted?.();
       }
     });
   };
@@ -160,7 +164,13 @@ export function HealthProfileScreen({ planning, onExit, onReturnHome, onboarding
         onPress={()=>{void save(canPreview);}}/>}
   </View>:mode==='confirm'&&preview?(estimate?<TargetConfirmationActions busy={busy}
     onBack={() => { setPreview(null); setStep(4); setMode('edit'); }}
-    onConfirm={()=>{void perform(async()=>{await planning.confirm(preview.id);await reload();if(confirmedProfileDestination(onboarding) === 'home') await onExit();else {setPreview(null);setMode('overview');}});}}/>:
+    onConfirm={() => { void perform(async () => {
+      await planning.confirm(preview.id);
+      await reload();
+      if (confirmedProfileDestination(onboarding) === 'home') await onExit();
+      else { setPreview(null); setMode('overview'); }
+      onProfileCompleted?.();
+    }); }} />:
     <HealthAction label="返回修改资料" disabled={busy} onPress={() => { setPreview(null); setStep(4); setMode('edit'); }} />):mode === 'overview' && onReturnHome ? <HealthAction primary label="返回首页" onPress={onReturnHome} /> : undefined;
   // Android resizes the app window for the keyboard. iOS needs keyboard padding.
   return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><OnboardingScaffold step={mode === 'edit' ? step : undefined} title={mode === 'confirm' ? '确认营养目标' : mode === 'edit' ? PROFILE_STEPS[step]! : '健康档案与目标'}

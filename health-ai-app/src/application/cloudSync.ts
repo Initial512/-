@@ -30,7 +30,6 @@ const ENTITY_TYPES = new Set<SyncEntityType>(['meal', 'profile', 'nutrition_plan
 const PAGE_LIMIT = 50;
 export const HEALTH_SYNC_CONSENT_VERSION = 'health-privacy-2026-11-27.1';
 const MAX_BATCHES_PER_RUN = 20;
-const CONSENT_PROMPT_HANDLED = 'cloud_sync_consent_prompt_handled';
 
 function invalid(): AccountError { return new AccountError(502, 'invalid_response'); }
 function canonical(value: unknown): string {
@@ -104,6 +103,7 @@ export class CloudSyncController {
   private readonly afterSync?: () => void;
   private readonly accountScopedConsent: boolean;
   private accountConsentChecked = false;
+  private consentPromptHandled = false;
   private accountPhotoReceipt: string | null | undefined;
   private hasRevocableConsent = false;
   private changingConsent = false;
@@ -185,13 +185,13 @@ export class CloudSyncController {
   async shouldOfferConsent(): Promise<boolean> {
     if (!this.accountScopedConsent) return false;
     const state = await this.requireState();
-    if (state.disabled || state.reset_pending || await this.db.getFirstAsync('SELECT 1 FROM app_settings WHERE key=?', [CONSENT_PROMPT_HANDLED])) return false;
-    return !(await this.readAccountConsent()).enabled;
+    const { enabled } = await this.readAccountConsent();
+    return !enabled && !state.reset_pending && !this.consentPromptHandled;
   }
 
-  async dismissConsentPrompt(): Promise<void> {
-    await this.requireState();
-    await this.db.runAsync('INSERT OR IGNORE INTO app_settings(key,value) VALUES(?,?)', [CONSENT_PROMPT_HANDLED, '1']);
+  /** This controller is recreated when a different login session opens the dataset. */
+  dismissConsentPrompt(): void {
+    this.consentPromptHandled = true;
   }
 
   async grantConsent(): Promise<void> {
@@ -242,6 +242,7 @@ export class CloudSyncController {
       await this.cacheAccountConsent(enabled, photoReceipt, true);
       this.accountConsentChecked = true;
       this.hasRevocableConsent = enabled;
+      this.dismissConsentPrompt();
     } finally {
       this.changingConsent = false;
     }
@@ -277,7 +278,6 @@ export class CloudSyncController {
       if (photoReceipt) await tx.runAsync(`INSERT INTO app_settings(key,value) VALUES(?,?)
         ON CONFLICT(key) DO UPDATE SET value=excluded.value`, [PHOTO_ACCOUNT_CONSENT_SETTING, photoReceipt]);
       else await tx.runAsync('DELETE FROM app_settings WHERE key=?', [PHOTO_ACCOUNT_CONSENT_SETTING]);
-      if (userAction) await tx.runAsync('INSERT OR IGNORE INTO app_settings(key,value) VALUES(?,?)', [CONSENT_PROMPT_HANDLED, '1']);
     });
     this.accountPhotoReceipt = photoReceipt;
   }
