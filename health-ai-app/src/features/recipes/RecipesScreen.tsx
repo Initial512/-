@@ -378,7 +378,7 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
             catalog={catalog} hidden={item.id === hiddenRecipeId} onOpenRecipe={onOpenRecipe} />} /></FadeIn>
         {/* 分类栏收起时也保留这条裁剪边界，方向变化时不会盖住对话。 */}
         {showAssistant ? <AssistantSlot animate={assistantReturned} top={chipsHeight}>
-          <RecipeAssistantDock session={session} hasKey={hasKey} managed={managed} catalog={catalog} online={online} onOpenRecipe={onOpenRecipe} onOpenKey={onOpenKey} />
+          <RecipeAssistantDock session={session} hasKey={hasKey} managed={managed} catalog={catalog} onOpenRecipe={onOpenRecipe} onOpenKey={onOpenKey} />
         </AssistantSlot> : null}
       </View>
       <FoldingChips ref={chips} wash={wash} onHeight={setChipsHeight}>

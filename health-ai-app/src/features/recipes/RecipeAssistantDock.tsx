@@ -57,9 +57,9 @@ function StreamedReply({ text, animate, children }: { text: string; animate: boo
  * 食谱页底部的 AI 入口：一颗居中的光球，点一下横向展开成输入框（光球留在左端），不带标题和示例问法。
  * 发出第一条后出现对话区，从顶部把手下拉即可收起。发送前点击卡片外收起，草稿和对话由会话保留。
  */
-export function RecipeAssistantDock({ session, hasKey, managed, catalog, online, onOpenRecipe, onOpenKey }: {
+export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenRecipe, onOpenKey }: {
   session: RecipeSession; hasKey: boolean; managed?: boolean; onOpenRecipe: (id: string) => void; onOpenKey: () => void;
-  catalog?: RemoteRecipeCatalog; online: boolean | null;
+  catalog?: RemoteRecipeCatalog;
 }) {
   const { panelOpen, draft, setDraft, messages, sending, send, openPanel, collapsePanel, cancelRecovery } = session;
   const isManaged = managed ?? !!catalog;
@@ -227,13 +227,11 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, online,
             {messages.map(message => {
               if (message.role === 'user') return <View key={message.key} testID="recipe-user-bubble" style={s.userBubble}><Text style={s.userText}>{message.text}</Text></View>;
               if (message.role === 'notice') {
-                const { operationId, retryQuestion } = message;
-                const showRetry = retryQuestion && message.key === latestMessage && hasKey && online === true && !sending;
+                const { operationId } = message;
                 const showAccessAction = (isManaged ? !!message.needsLogin : message.action === 'aiKey') && hasKey;
                 return <AssistantBubble key={message.key} text={message.text}>
                   {showAccessAction ? keyButton : null}
                   {operationId ? <PillButton variant="text" style={s.chatAction} label="停止查询这条推荐" onPress={() => cancelRecovery(operationId)} /> : null}
-                  {showRetry ? <PillButton variant="text" style={s.chatAction} label="重试" hint="再次发送这条问题" onPress={() => { void send(retryQuestion); }} /> : null}
                 </AssistantBubble>;
               }
               return <StreamedReply key={message.key} text={message.reply} animate={message.key > seen}>

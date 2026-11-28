@@ -346,11 +346,10 @@ test('服务不可用时在机器人消息气泡中显示提示，仍只提交�
   expect(ask).toHaveBeenCalledTimes(1);
 });
 
-test('重新联网后可主动重试明确未发出的离线问题，并保留当前草稿', async () => {
-  let finish!: (value: RecipeAskResult) => void;
+test('食谱助手离线只提示，恢复联网后仍需主动发送新问题', async () => {
   const ask = jest.fn<RecipeAsk>()
     .mockResolvedValueOnce({ kind: 'offline' })
-    .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    .mockResolvedValueOnce(answer('为你推荐炒滑蛋。'));
   const view = await render(<Harness ask={ask} online={false} />);
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
   const input = () => screen.getByTestId('recipe-assistant-input');
@@ -359,16 +358,15 @@ test('重新联网后可主动重试明确未发出的离线问题，并保留�
   expect(await screen.findByText('暂时无法连接 AI，请稍后再试')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
 
-  await view.rerender(<Harness ask={ask} online />);
   await fireEvent.changeText(input(), '另一道菜的草稿');
+  await view.rerender(<Harness ask={ask} online />);
+  expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
   expect(ask).toHaveBeenCalledTimes(1);
-  await fireEvent.press(screen.getByRole('button', { name: '重试' }));
-  expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
-  expect(ask.mock.calls.map(([, question]) => question)).toEqual(['晚餐想吃鸡蛋', '晚餐想吃鸡蛋']);
   expect(input().props.value).toBe('另一道菜的草稿');
-  await act(async () => { finish(answer('为你推荐炒滑蛋。')); });
+
+  await fireEvent.press(screen.getByRole('button', { name: '发送' }));
   expect(await screen.findByText('为你推荐炒滑蛋。')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
+  expect(ask.mock.calls.map(([, question]) => question)).toEqual(['晚餐想吃鸡蛋', '另一道菜的草稿']);
 });
 
 test('未配置密钥：说明原因并给出设置入口，输入不可用，浏览照常', async () => {

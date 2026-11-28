@@ -11,7 +11,7 @@ import { describeAskFailure } from './assistantCopy.ts';
 export type AssistantMessage =
   | { key: number; role: 'user'; text: string }
   | { key: number; role: 'assistant'; reply: string; picks: RecipePick[] }
-  | { key: number; role: 'notice'; text: string; action?: 'aiKey'; needsLogin?: boolean; operationId?: string; retryQuestion?: string };
+  | { key: number; role: 'notice'; text: string; action?: 'aiKey'; needsLogin?: boolean; operationId?: string };
 type NewMessage = AssistantMessage extends infer M ? (M extends AssistantMessage ? Omit<M, 'key'> : never) : never;
 
 export type RecipeAsk = (history: readonly RecipeExchange[], question: string, signal: AbortSignal) => Promise<RecipeAskResult>;
@@ -107,9 +107,7 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
       publish({ role: 'assistant', reply: result.answer.reply, picks: result.answer.picks });
       return;
     }
-    // 只有明确在发送前发现离线的请求才提供重新发送入口。
-    const retryQuestion = notice === undefined && result.kind === 'offline' ? question : undefined;
-    publish({ role: 'notice', ...describeAskFailure(result), ...(result.kind === 'sign_in' ? { needsLogin: true } : {}), retryQuestion });
+    publish({ role: 'notice', ...describeAskFailure(result), ...(result.kind === 'sign_in' ? { needsLogin: true } : {}) });
     if (result.kind === 'failed' && result.keyPaused) onKeyStateChanged();
   }, [ask, append, replace, onKeyStateChanged]);
 
