@@ -55,7 +55,7 @@ function StreamedReply({ text, animate, children }: { text: string; animate: boo
 
 /**
  * 食谱页底部的 AI 入口：一颗居中的光球，点一下横向展开成输入框（光球留在左端），不带标题和示例问法。
- * 发出第一条后出现对话区，从顶部把手下拉即可收起。发送前点击卡片外收起，草稿和对话由会话保留。
+ * 发出第一条后出现对话区，从顶部把手下拉即可收起。点卡片外先收键盘，再收起面板。
  */
 export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenRecipe, onOpenKey }: {
   session: RecipeSession; hasKey: boolean; managed?: boolean; onOpenRecipe: (id: string) => void; onOpenKey: () => void;
@@ -68,6 +68,9 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenR
   const { width, height, fontScale } = useWindowDimensions();
   const inputMinHeight = Math.max(36, Math.ceil(INPUT_MIN_LINE_HEIGHT * fontScale));
   const inputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
+  const inputFocused = useRef(false);
+  // 浏览器按下外部区域时可能先使输入框失焦，记住点击开始时的焦点。
+  const inputWasFocusedOnPointerDown = useRef(false);
   const scroll = useRef<ComponentRef<typeof ScrollView> | null>(null);
   // 宽度是布局属性，只能走 JS 驱动；拖动和淡出放在外面一层，走原生驱动。
   const [expand] = useState(() => new Animated.Value(panelOpen ? 1 : 0));
@@ -83,6 +86,8 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenR
   const submit = () => { if (!canSend) return; void send(draft); setDraft(''); };
 
   const open = () => {
+    inputFocused.current = false;
+    inputWasFocusedOnPointerDown.current = false;
     expand.stopAnimation();
     drag.stopAnimation();
     fade.stopAnimation();
@@ -193,7 +198,19 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenR
       collapsePanel();
     });
   }, [closing, collapsePanel, drag, expand, fade, reduceMotion]);
-  useOptionalBackInterceptor(panelOpen, hasConversation ? slideAway : collapseComposer);
+  const dismissPanel = hasConversation ? slideAway : collapseComposer;
+  useOptionalBackInterceptor(panelOpen, dismissPanel);
+
+  const dismissFromBackdrop = () => {
+    const inputWasFocused = inputFocused.current || inputWasFocusedOnPointerDown.current;
+    inputWasFocusedOnPointerDown.current = false;
+    if (inputWasFocused) {
+      inputFocused.current = false;
+      Keyboard.dismiss();
+      return;
+    }
+    dismissPanel();
+  };
 
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, g) => !closing && g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
@@ -210,9 +227,11 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenR
   const keyButton = <PillButton variant="text" style={s.chatAction} label={isManaged ? '登录轻食记' : '去设置 AI 密钥'} onPress={onOpenKey} />;
 
   return <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, s.dock, { paddingLeft: inset.left + ASSISTANT_MARGIN, paddingRight: inset.right + ASSISTANT_MARGIN }]}>
-    {panelOpen ? hasConversation ? <View style={StyleSheet.absoluteFill} />
-      : <Pressable accessibilityRole="button" accessibilityLabel="关闭 AI 输入框" onPress={collapseComposer} style={StyleSheet.absoluteFill} /> : null}
-    <Animated.View style={[s.lift, { opacity: fade, transform: [{ translateY: drag }] }]}>
+    {panelOpen ? <Pressable accessibilityRole="button" accessibilityLabel={hasConversation ? '关闭 AI 对话' : '关闭 AI 输入框'}
+      onPointerDown={() => { inputWasFocusedOnPointerDown.current = inputFocused.current; }}
+      onPointerCancel={() => { inputWasFocusedOnPointerDown.current = false; }}
+      onPress={dismissFromBackdrop} style={StyleSheet.absoluteFill} /> : null}
+    <Animated.View pointerEvents="box-none" style={[s.lift, { opacity: fade, transform: [{ translateY: drag }] }]}>
       <Animated.View testID="recipe-assistant-card" style={[s.card,
         { maxHeight: Math.round(height * PANEL_MAX_HEIGHT), width: expand.interpolate({ inputRange: [0, 1], outputRange: [ASSISTANT_BAR, full] }) }]}>
         {showsPanel ? <View style={[s.panelWrap, { width: full }]}>
@@ -267,7 +286,7 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenR
               {/* Android 保留原生字体度量，并用顶部内边距补偿字形在行框中偏上的位置。 */}
               <TextInput ref={inputRef} testID="recipe-assistant-input" value={draft} onChangeText={setDraft} editable={hasKey} multiline
                 numberOfLines={Platform.OS === 'web' ? 1 : undefined}
-                maxLength={MAX_QUESTION_CHARS}
+                maxLength={MAX_QUESTION_CHARS} onFocus={() => { inputFocused.current = true; }} onBlur={() => { inputFocused.current = false; }}
                 placeholder={hasKey ? '想吃什么？来问问我吧！' : isManaged ? '登录后可用' : '配置 AI 密钥后可用'}
                 placeholderTextColor={colors.muted}
                 accessibilityLabel="向 AI 描述你的需求" underlineColorAndroid="transparent" selectionColor={colors.blue}

@@ -238,9 +238,9 @@ test('AI 入口：发送才请求，连续追问带历史，详情返回和收�
   expect(ask).toHaveBeenCalledTimes(1);
   expect(ask.mock.calls[0]![0]).toEqual([]);
   expect(ask.mock.calls[0]![1]).toBe('有鸡蛋，做个快手菜');
-  // 对话区顶上只有拖动把手，空白区域没有收起操作。
+  // 把手和对话框外都可以收起对话。
   expect(screen.getByTestId('recipe-assistant-handle')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: '关闭 AI 输入框' })).toBeNull();
+  expect(screen.getByRole('button', { name: '关闭 AI 对话' })).toBeTruthy();
   expect(screen.queryByText('AI 推荐食谱')).toBeNull();
 
   await fireEvent.press(screen.getByRole('button', { name: '炒滑蛋，只需要鸡蛋和牛奶' }));
@@ -268,22 +268,39 @@ test('AI 入口：发送才请求，连续追问带历史，详情返回和收�
   expect(ask.mock.calls[2]![0].map(exchange => exchange.question)).toEqual(['有鸡蛋，做个快手菜', '要不辣的']);
 });
 
-test('发送前输入框聚焦时单击外部同时收键盘和输入框，重新打开保留草稿', async () => {
-  const ask = jest.fn<RecipeAsk>();
+test.each([
+  ['仅输入框', false, '关闭 AI 输入框'],
+  ['已有对话', true, '关闭 AI 对话'],
+] as const)('%s聚焦输入时点外部先收键盘，再收起面板', async (_mode, hasConversation, closeLabel) => {
+  const ask = jest.fn<RecipeAsk>().mockResolvedValue(answer('之前的回复'));
   const dismiss = jest.spyOn(Keyboard, 'dismiss');
   try {
     await render(<Harness ask={ask} />);
     await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
     const input = screen.getByTestId('recipe-assistant-input');
+    if (hasConversation) {
+      await fireEvent.changeText(input, '先问一道菜');
+      await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+      expect(await screen.findByText('之前的回复')).toBeTruthy();
+    }
     await fireEvent(input, 'focus');
     await fireEvent.changeText(input, '晚餐草稿');
-    expect(screen.queryByTestId('recipe-assistant-handle')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: '关闭 AI 输入框' }));
+    const backdrop = () => screen.getByRole('button', { name: closeLabel });
+    if (hasConversation) {
+      // 浏览器点击外部时，原生失焦早于 Pressable 的 onPress。
+      await fireEvent(backdrop(), 'pointerDown');
+      await fireEvent(input, 'blur');
+    }
+    await fireEvent.press(backdrop());
     expect(dismiss).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId('recipe-assistant-input')).toBeNull();
+    expect(screen.getByTestId('recipe-assistant-input').props.value).toBe('晚餐草稿');
+
+    await fireEvent.press(backdrop());
+    await waitFor(() => expect(screen.queryByTestId('recipe-assistant-input')).toBeNull());
     await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
     expect(screen.getByTestId('recipe-assistant-input').props.value).toBe('晚餐草稿');
-    expect(ask).not.toHaveBeenCalled();
+    if (hasConversation) expect(screen.getByText('之前的回复')).toBeTruthy();
+    expect(ask).toHaveBeenCalledTimes(hasConversation ? 1 : 0);
   } finally { dismiss.mockRestore(); }
 });
 
