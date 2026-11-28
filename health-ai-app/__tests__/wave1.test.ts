@@ -121,9 +121,11 @@ test('返回栈：返回顺序是拦截器 → 上一页 → 退出', () => {
 
 test('返回栈：拍照保存后栈是「首页 › 详情」，相机和预览不留', () => {
   const s = navReducer(nav({ name: 'home' }, { name: 'me' }), { type: 'openSavedMeal', mealId: 'm9', from: 'camera' });
-  assert.deepEqual(s.stack, [{ name: 'home' }, { name: 'meal', mealId: 'm9' }]);
+  assert.deepEqual(s.stack, [{ name: 'home' }, { name: 'meal', mealId: 'm9', presentation: 'result' }]);
   const r = navReducer(nav({ name: 'home' }, { name: 'records', date: '2026-10-28' }), { type: 'openSavedMeal', mealId: 'm8', from: 'records' });
   assert.deepEqual(r.stack.map((x) => x.name), ['home', 'records', 'meal']);
+  const first = navReducer(initialNav(), { type: 'openSavedMeal', mealId: 'm10', jobId: 'job10', photoId: 'photo10', from: 'camera' });
+  assert.deepEqual(first.stack, [{ name: 'home' }, { name: 'meal', mealId: 'm10', jobId: 'job10', photoId: 'photo10', presentation: 'result' }]);
 });
 
 test('返回栈：删除一餐后回到打开详情的那一页；连点同一入口只进一次', () => {

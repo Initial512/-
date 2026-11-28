@@ -41,7 +41,28 @@ start 使用 Expo development client；Expo Go 不能替代相机、SecureStore�
 
 ## 验证
 
-health-ai-app/package.json 提供 typecheck、lint、Node、Jest/RNTL、密钥扫描、架构守卫、生产 Metro Bundle 检查和 npm run verify。当前最后一次验证结果见 [项目进度与交接](项目进度与交接.md)。自动化测试使用测试 SQLite、文件和 Mock 请求；不能代替 Android 系统 UI、真实照片成像、正式签名或真实旧库升级验收。
+health-ai-app/package.json 提供 typecheck、lint、Node、Jest/RNTL、密钥扫描、架构守卫、生产 Metro Bundle 检查和 npm run verify。Node 与 Jest 入口统一预载测试外网守卫：非回环 HTTP(S) 的全局 `fetch`、`expo/fetch` 及 Node `http/https.request/get` 在 DNS 和原始传输前以 `ERR_TEST_EXTERNAL_NETWORK` 拒绝。Node 按 URL 与 options 合并后的实际 `hostname` 判定；fetch 跟随模式逐跳检查重定向，回环到外部在原始外部传输前拒绝，正常回环及其内部重定向保留。`localhost`、`*.localhost`、`127.0.0.0/8`、`::1` 回环和注入 Mock 保留。该守卫不是 OS 沙箱，不覆盖原始 `net/tls`、测试自行覆盖的全局函数或独立子进程；子进程须显式预载同一守卫或保留自己的传输替身。
+
+当前最后一次验证结果见 [项目进度与交接](项目进度与交接.md)。自动化测试使用测试 SQLite、文件和 Mock 请求；不能代替 Android 系统 UI、真实照片成像、正式签名或真实旧库升级验收。以下原生门禁不包含在 `npm run verify`，必须分别记录通过或未运行：
+
+- PhotoTemp Android JVM：`:ai-health-photo-temp:testDebugUnitTest`。
+- PhotoTemp Store 仪器套件：单独筛选 `expo.modules.phototemp.PhotoTempStoreTest` 的设备门禁。
+- 进程终止／恢复 A/B/C：分别执行 `PhotoTempProcessKillWindowTest` 的对应窗口及独立 `PhotoTempProcessKillRecoveryTest`，不能由 JVM 或普通 Store 套件冒称覆盖。
+
+## 离线源码清单
+
+`health-ai-app/scripts/export-preview-source.py` 仅用于追溯 0.2.1 preview 与 `docs/integration-021` 的历史导出，不适用于当前版本。当前清单工具 `health-ai-app/scripts/export-source-manifest.py` 只读取指定 Git 提交，按白名单核对 App 入口、构建插件、品牌及食谱资源、NativeConfig、PhotoTemp 和 `vendor/deepmerge`，并拒绝凭证、数据库、根级照片／备份／导出目录、Gradle 缓存、其他私人媒体、测试样本和构建产物。Git 路径以 NUL 分隔读取，不受 `core.quotePath` 影响；自检使用临时固定 Git 引用验证中文源码保留、私有输入排除及不同配置下清单一致。工作区未提交修复及未跟踪文件不会进入固定引用；清单可重复不代表 APK 或依赖安装具有字节级可复现性。
+
+```sh
+cd health-ai-app
+npm run check:source
+python3 scripts/export-source-manifest.py --self-test
+python3 scripts/export-source-manifest.py --ref "$(git rev-parse HEAD)" --output /tmp/qingshi-source-a.json
+python3 scripts/export-source-manifest.py --ref "$(git rev-parse HEAD)" --output /tmp/qingshi-source-b.json
+cmp /tmp/qingshi-source-a.json /tmp/qingshi-source-b.json
+```
+
+这些命令只验证离线源码输入，不上传、不安装依赖、不触发构建。
 
 ## Android 内部构建
 

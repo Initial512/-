@@ -9,7 +9,7 @@ from sqlalchemy import event, select, func
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from fastapi.testclient import TestClient
-from test_auth import authenv, register, login, headers, ai  # noqa: F401
+from test_auth import authenv, register_ai, login, headers, ai  # noqa: F401
 from test_api import payload
 from app.db import (
     AIRequest,
@@ -31,7 +31,7 @@ from app.worker import Worker
 @pytest.fixture
 def env(authenv):  # noqa: F811 - imported pytest fixture
     client, mail, now, app = authenv
-    email = register(authenv)
+    email = register_ai(authenv)
     tokens = login(authenv, email)
     user = client.get("/v1/me", headers=headers(tokens)).json()["id"]
     return SimpleNamespace(
@@ -68,7 +68,7 @@ def reservation(env, request_id):
 
 def test_status_joins_optional_result(env):
     rid = submit(env)
-    other = login(env.auth, register(env.auth))
+    other = login(env.auth, register_ai(env.auth))
     path = "/v1/ai/requests/" + rid
     assert env.client.get(path).status_code == 401
     assert env.client.get(path, headers=headers(other)).status_code == 404
@@ -559,7 +559,7 @@ def test_pg_budget_competition_cannot_overreserve(env):
         db.get(BudgetAccount, "global").limit_amount = 8_001_400
     users = [env.tokens]
     for _ in range(3):
-        users.append(login(env.auth, register(env.auth)))
+        users.append(login(env.auth, register_ai(env.auth)))
 
     def post(token):
         with TestClient(env.app) as c:
@@ -604,7 +604,7 @@ def test_pg_user_and_global_concurrency_caps(env):
     # Two independent owners can use the two slots, a third must wait.
     other = []
     for _ in range(2):
-        tok = login(env.auth, register(env.auth))
+        tok = login(env.auth, register_ai(env.auth))
         r = ai(env.client, tok)
         other.append(r.json()["request_id"])
     claims = []
@@ -619,7 +619,7 @@ def test_busy_user_does_not_block_other_queue_owners(env):
     submit(env)
     claim = env.queue.claim("first")
     assert env.queue.dispatch(*claim, "first")
-    other = login(env.auth, register(env.auth))
+    other = login(env.auth, register_ai(env.auth))
     other_id = ai(env.client, other).json()["request_id"]
     claim2 = env.queue.claim("second")
     assert claim2[0] == other_id and claim2[0] != first

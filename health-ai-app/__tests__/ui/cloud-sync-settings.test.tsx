@@ -1,11 +1,11 @@
 import { expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { CloudSyncController, CloudSyncStatus } from '../../src/application/cloudSync.ts';
 import { meRows } from '../../src/config/featureFlags.ts';
 import { SettingsScreen } from '../../src/features/me/SettingsScreen.tsx';
-import { SyncSettingsScreen } from '../../src/features/me/SyncSettingsScreen.tsx';
+import { SyncSettingsScreen, useSyncStatus } from '../../src/features/me/SyncSettingsScreen.tsx';
 import { AboutScreen, GeneralSettingsScreen } from '../../src/features/me/SettingsDetails.tsx';
 import { PrivacyScreen } from '../../src/features/me/StaticScreens.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
@@ -218,6 +218,81 @@ test('旧授权可继续同步健康记录，撤回失败时保留真实状态',
   expect(toggle().props.value).toBe(true);
   expect(screen.getByRole('button', { name: '立即同步' })).toBeEnabled();
   expect(sync.grantConsent).not.toHaveBeenCalled();
+});
+
+test('S-07 慢查询跨周期不重叠，完成后才安排下一次读取', async () => {
+  jest.useFakeTimers();
+  const requests: ((value: CloudSyncStatus) => void)[] = [];
+  const getStatus = jest.fn<CloudSyncController['getStatus']>(() => new Promise(resolve => requests.push(resolve)));
+  const sync = asSync({ ...syncStub(), getStatus });
+  const view = await renderHook(() => useSyncStatus(sync));
+  try {
+    expect(requests).toHaveLength(1);
+    await act(async () => { await jest.advanceTimersByTimeAsync(9_000); });
+    expect(requests).toHaveLength(1);
+    await act(async () => { requests[0]!(authorized); await Promise.resolve(); });
+    expect(view.result.current.status).toEqual(authorized);
+    await act(async () => { await jest.advanceTimersByTimeAsync(3_000); });
+    expect(requests).toHaveLength(2);
+  } finally {
+    await view.unmount();
+    jest.useRealTimers();
+  }
+});
+
+test('S-07 手动同步后立即刷新，动作前读取不覆盖动作后的状态', async () => {
+  jest.useFakeTimers();
+  const requests: ((value: CloudSyncStatus) => void)[] = [];
+  const getStatus = jest.fn<CloudSyncController['getStatus']>(() => new Promise(resolve => requests.push(resolve)));
+  const sync = asSync({ ...syncStub(), getStatus });
+  const view = await render(<Providers><SyncSettingsScreen sync={sync} onBack={() => {}} /></Providers>);
+  try {
+    await act(async () => { requests[0]!(authorized); await Promise.resolve(); });
+    await act(async () => { await jest.advanceTimersByTimeAsync(3_000); });
+    expect(requests).toHaveLength(2);
+    await fireEvent.press(screen.getByRole('button', { name: '立即同步' }));
+    expect(sync.runNow).toHaveBeenCalledTimes(1);
+    expect(requests).toHaveLength(3);
+
+    await act(async () => { requests[2]!({ ...authorized, pending: 2 }); await Promise.resolve(); });
+    expect(screen.getByText('2 项待同步')).toBeTruthy();
+    await act(async () => { requests[1]!({ ...authorized, pending: 9 }); await Promise.resolve(); });
+    expect(screen.getByText('2 项待同步')).toBeTruthy();
+    expect(screen.queryByText('9 项待同步')).toBeNull();
+  } finally {
+    await view.unmount();
+    jest.useRealTimers();
+  }
+});
+
+test('S-07 旧页面和旧账号的迟到结果不覆盖当前状态', async () => {
+  jest.useFakeTimers();
+  const aRequests: ((value: CloudSyncStatus) => void)[] = [];
+  const bRequests: ((value: CloudSyncStatus) => void)[] = [];
+  const a = asSync({ ...syncStub(), getStatus: jest.fn<CloudSyncController['getStatus']>(() => new Promise(resolve => aRequests.push(resolve))) });
+  const b = asSync({ ...syncStub(), getStatus: jest.fn<CloudSyncController['getStatus']>(() => new Promise(resolve => bRequests.push(resolve))) });
+  const view = await renderHook(({ sync, active }: { sync: CloudSyncController; active: boolean }) => useSyncStatus(sync, undefined, undefined, active),
+    { initialProps: { sync: a, active: true } });
+  try {
+    expect(aRequests).toHaveLength(1);
+    await view.rerender({ sync: a, active: false });
+    await act(async () => { aRequests[0]!({ ...authorized, pending: 9 }); await Promise.resolve(); });
+    expect(view.result.current.status).toBeNull();
+    await act(async () => { await jest.advanceTimersByTimeAsync(9_000); });
+    expect(aRequests).toHaveLength(1);
+
+    await view.rerender({ sync: a, active: true });
+    expect(aRequests).toHaveLength(2);
+    await view.rerender({ sync: b, active: true });
+    expect(bRequests).toHaveLength(1);
+    await act(async () => { aRequests[1]!({ ...authorized, pending: 8 }); await Promise.resolve(); });
+    expect(view.result.current.status).toBeNull();
+    await act(async () => { bRequests[0]!({ ...authorized, pending: 2 }); await Promise.resolve(); });
+    expect(view.result.current.status?.pending).toBe(2);
+  } finally {
+    await view.unmount();
+    jest.useRealTimers();
+  }
 });
 
 test('隐私政策说明云同步路径，页面只读', async () => {

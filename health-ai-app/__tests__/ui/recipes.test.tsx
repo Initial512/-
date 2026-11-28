@@ -1,9 +1,11 @@
 import { expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react-native';
 import { useState } from 'react';
-import { Animated, DeviceEventEmitter, Keyboard, Platform, Pressable, StyleSheet, Text } from 'react-native';
+import { AccessibilityInfo, Animated, DeviceEventEmitter, Keyboard, Platform, Pressable, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import type { RecipeAskResult } from '../../src/application/recipeAssistant.ts';
+import { askRecipeAssistant, type RecipeAskResult } from '../../src/application/recipeAssistant.ts';
+import { createVisionGateway } from '../../src/application/accounts/visionGateway.ts';
+import { createRemoteRecipeCatalog } from '../../src/infrastructure/recipes/remoteCatalog.ts';
 import { RECIPE_CATEGORIES, RECIPES } from '../../src/domain/recipes/catalog.ts';
 import { RecipeDetailScreen } from '../../src/features/recipes/RecipeDetailScreen.tsx';
 import { RecipesScreen } from '../../src/features/recipes/RecipesScreen.tsx';
@@ -11,6 +13,8 @@ import { RecipeStack } from '../../src/features/recipes/RecipeStack.tsx';
 import { useRecipeSession, type RecipeAsk } from '../../src/features/recipes/useRecipeSession.ts';
 import { useRecipeResource } from '../../src/features/recipes/useRecipeResource.ts';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
+import { BackProvider, createBackRegistry } from '../../src/ui/navigation/BackContext.tsx';
+import { makeEnv } from '../helpers/nodeAdapters.ts';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 
@@ -398,6 +402,304 @@ test('失败与在途状态在关闭时清理，旧响应不会恢复或污染�
   expect(ask).toHaveBeenCalledTimes(4);
 });
 
+test('S-02 关闭动画开始即取消当前对话，快速重开后旧响应仍归属旧代次', async () => {
+  let releaseOld!: (result: RecipeAskResult) => void;
+  const ask = jest.fn<RecipeAsk>()
+    .mockImplementationOnce(() => new Promise(resolve => { releaseOld = resolve; }))
+    .mockResolvedValueOnce(answer('新会话的推荐'));
+  const timing = jest.spyOn(Animated, 'timing');
+  await render(<Harness ask={ask} />);
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+  await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '旧会话');
+  await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+  expect(ask.mock.calls[0]![2].aborted).toBe(false);
+
+  await fireEvent.press(screen.getByRole('button', { name: '收起 AI 对话' }));
+  expect(timing.mock.calls.some(([, config]) => config.duration === 190)).toBe(true);
+  expect(ask.mock.calls[0]![2].aborted).toBe(true);
+  await waitFor(() => expect(screen.queryByTestId('recipe-assistant-input')).toBeNull());
+
+  await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+  await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '新会话');
+  await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+  expect(await screen.findByText('新会话的推荐')).toBeTruthy();
+  await act(async () => { releaseOld(answer('旧会话迟到的推荐')); });
+  expect(screen.queryByText('旧会话迟到的推荐')).toBeNull();
+  expect(screen.getByText('新会话的推荐')).toBeTruthy();
+  expect(ask).toHaveBeenCalledTimes(2);
+  timing.mockRestore();
+});
+
+test('S-02 第四批 190ms 窗口保持旧画面并拒绝排队输入和发送，结束后空白重开', async () => {
+  const env = await makeEnv();
+  const reduceMotion = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const posts: string[] = [];
+  const visionGateway = createVisionGateway(() => 'account-a', async (_path, body, method) => {
+    if (method !== 'POST') return { state: 'queued' };
+    const question = (body as { question: string }).question;
+    posts.push(question);
+    const reply = question === '第一次问题' ? '第一次推荐' : question === '重开问题' ? '重开后的推荐' : '不应出现的推荐';
+    return { state: 'succeeded', result: { content: JSON.stringify({ reply, recommendations: [] }) } };
+  });
+  const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
+    async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
+  const deps = { ...env.deps, recipeCatalog, visionGateway };
+  const ask: RecipeAsk = (history, question, signal) => askRecipeAssistant(deps, history, question, signal);
+  let finishClose: ((result: { finished: boolean }) => void) | undefined;
+  const parallel = jest.spyOn(Animated, 'parallel').mockImplementation(() => ({
+    start: (callback?: (result: { finished: boolean }) => void) => { finishClose = callback; },
+    stop: () => undefined,
+  }) as unknown as ReturnType<typeof Animated.parallel>);
+  try {
+    await render(<Harness ask={ask} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+    await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '第一次问题');
+    await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+    expect(await screen.findByText('第一次推荐')).toBeTruthy();
+    expect(posts).toEqual(['第一次问题']);
+
+    await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '动画前排队的草稿');
+    const queuedChange = screen.getByTestId('recipe-assistant-input').props.onChangeText as (text: string) => void;
+    const queuedSend = () => fireEvent.press(screen.getByRole('button', { name: '发送' }));
+    await fireEvent.press(screen.getByRole('button', { name: '收起 AI 对话' }));
+    expect(finishClose).toBeDefined();
+    await act(async () => { queuedChange('动画期间修改'); });
+    await queuedSend();
+    await act(async () => { await new Promise(resolve => setImmediate(resolve)); });
+
+    const rowsDuringClose = await env.deps.db.getAllAsync('SELECT outcome FROM recipe_ai_requests');
+    expect({
+      oldQuestion: screen.queryByText('第一次问题') !== null,
+      oldReply: screen.queryByText('第一次推荐') !== null,
+      lateReply: screen.queryByText('不应出现的推荐') !== null,
+      draft: screen.getByTestId('recipe-assistant-input').props.value,
+      posts: posts.length,
+      authorizations: rowsDuringClose.length,
+    }).toEqual({ oldQuestion: true, oldReply: true, lateReply: false, draft: '动画前排队的草稿', posts: 1, authorizations: 1 });
+
+    await act(async () => { finishClose!({ finished: true }); });
+    await waitFor(() => expect(screen.queryByTestId('recipe-assistant-input')).toBeNull());
+    expect(screen.queryByText('第一次推荐')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+    expect(screen.getByTestId('recipe-assistant-input').props.value).toBe('');
+    await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '重开问题');
+    await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+    expect(await screen.findByText('重开后的推荐')).toBeTruthy();
+    expect(posts).toEqual(['第一次问题', '重开问题']);
+    expect(await env.deps.db.getAllAsync('SELECT outcome FROM recipe_ai_requests')).toHaveLength(2);
+  } finally {
+    parallel.mockRestore();
+    reduceMotion.mockResolvedValue(false);
+    await screen.unmount();
+    env.cleanup();
+  }
+});
+
+test('S-02 第四批 关闭前已排队的发送和草稿回调也被代次围栏拒绝', async () => {
+  const ask = jest.fn<RecipeAsk>().mockResolvedValueOnce(answer('保留的推荐')).mockResolvedValueOnce(answer('新会话推荐'));
+  const view = await renderHook(() => useRecipeSession(ask, onKeyChanged));
+  await act(async () => {
+    view.result.current.openPanel();
+    await view.result.current.send('第一个问题');
+  });
+  await act(() => { view.result.current.setDraft('关闭前的草稿'); });
+  const queuedDraft = view.result.current.setDraft;
+  const queuedSend = view.result.current.send;
+  let closeGeneration = 0;
+  await act(() => { closeGeneration = view.result.current.invalidatePanel(); });
+  await act(async () => {
+    queuedDraft('关闭后的修改');
+    await queuedSend('关闭后的发送');
+  });
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(view.result.current.draft).toBe('关闭前的草稿');
+  expect(view.result.current.messages.map(message => message.role)).toEqual(['user', 'assistant']);
+  await act(() => { view.result.current.finishClose(closeGeneration); });
+  expect(view.result.current.messages).toEqual([]);
+  expect(view.result.current.draft).toBe('');
+  await act(async () => {
+    view.result.current.openPanel();
+    await view.result.current.send('重开问题');
+  });
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(view.result.current.messages.map(message => message.role)).toEqual(['user', 'assistant']);
+});
+
+test('S-02 第四批 动画窗口内迟到响应不改变保留画面', async () => {
+  const reduceMotion = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  let releaseOld: (result: RecipeAskResult) => void = () => undefined;
+  const ask = jest.fn<RecipeAsk>()
+    .mockResolvedValueOnce(answer('保留的推荐'))
+    .mockImplementationOnce(() => new Promise(resolve => { releaseOld = resolve; }));
+  let finishClose: ((result: { finished: boolean }) => void) | undefined;
+  const parallel = jest.spyOn(Animated, 'parallel').mockImplementation(() => ({
+    start: (callback?: (result: { finished: boolean }) => void) => { finishClose = callback; },
+    stop: () => undefined,
+  }) as unknown as ReturnType<typeof Animated.parallel>);
+  try {
+    await render(<Harness ask={ask} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+    await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '第一个问题');
+    await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+    expect(await screen.findByText('保留的推荐')).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '等待中的第二个问题');
+    await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+    expect(screen.getByLabelText('正在等待 AI 回复')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: '收起 AI 对话' }));
+    expect(ask.mock.calls[1]![2].aborted).toBe(true);
+    expect(screen.getByText('保留的推荐')).toBeTruthy();
+    expect(screen.getByText('等待中的第二个问题')).toBeTruthy();
+    await act(async () => {
+      releaseOld(answer('不应出现的迟到推荐'));
+      await new Promise(resolve => setImmediate(resolve));
+    });
+    expect(screen.queryByText('不应出现的迟到推荐')).toBeNull();
+    expect(screen.getByText('保留的推荐')).toBeTruthy();
+    expect(screen.getByText('等待中的第二个问题')).toBeTruthy();
+
+    await act(async () => { finishClose!({ finished: true }); });
+    await waitFor(() => expect(screen.queryByTestId('recipe-assistant-input')).toBeNull());
+    expect(screen.queryByText('保留的推荐')).toBeNull();
+    expect(ask).toHaveBeenCalledTimes(2);
+  } finally {
+    releaseOld(answer('清理未完成的请求'));
+    parallel.mockRestore();
+    reduceMotion.mockResolvedValue(false);
+    await screen.unmount();
+  }
+});
+
+test('S-02 关闭动画被详情中断仍完成清理，旧回调不影响空白重开', async () => {
+  const reduceMotion = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const ask = jest.fn<RecipeAsk>().mockResolvedValueOnce(answer('中断前的推荐')).mockResolvedValueOnce(answer('重开后的推荐'));
+  let finishClose: ((result: { finished: boolean }) => void) | undefined;
+  const parallel = jest.spyOn(Animated, 'parallel').mockImplementation(() => ({
+    start: (callback?: (result: { finished: boolean }) => void) => { if (!finishClose) finishClose = callback; },
+    stop: () => undefined,
+  }) as unknown as ReturnType<typeof Animated.parallel>);
+  try {
+    await render(<Harness ask={ask} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+    await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '中断前的问题');
+    await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+    expect(await screen.findByText('中断前的推荐')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: '收起 AI 对话' }));
+    await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '关闭窗口不应发送');
+    await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+    expect(ask).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: '炒滑蛋，只需要鸡蛋和牛奶' }));
+    expect(screen.getByRole('header', { name: '炒滑蛋' })).toBeTruthy();
+    await act(async () => { finishClose!({ finished: false }); });
+    await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+    await waitFor(() => expect(screen.queryByRole('header', { name: '炒滑蛋' })).toBeNull());
+
+    const returnedInput = screen.queryByTestId('recipe-assistant-input');
+    let returnedDraft: string | null = null;
+    if (returnedInput) {
+      await fireEvent.changeText(returnedInput, '返回后仍无法输入');
+      returnedDraft = returnedInput.props.value;
+      await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+    }
+    expect({ inputVisible: returnedInput !== null, draft: returnedDraft, requests: ask.mock.calls.length })
+      .toEqual({ inputVisible: false, draft: null, requests: 1 });
+
+    await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+    expect(screen.getByTestId('recipe-assistant-input').props.value).toBe('');
+    await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '重开问题');
+    await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+    expect(await screen.findByText('重开后的推荐')).toBeTruthy();
+    expect(ask).toHaveBeenCalledTimes(2);
+
+    await act(async () => { finishClose!({ finished: true }); });
+    expect(screen.getByText('重开后的推荐')).toBeTruthy();
+    expect(screen.getByTestId('recipe-assistant-input')).toBeTruthy();
+    expect(ask).toHaveBeenCalledTimes(2);
+  } finally {
+    parallel.mockRestore();
+    reduceMotion.mockResolvedValue(false);
+    await screen.unmount();
+  }
+});
+
+test('S-02 实际 UI 关闭入口在授权等待时阻止托管 POST 并记 not_sent', async () => {
+  const env = await makeEnv();
+  const writeStarted = Promise.withResolvers<void>();
+  const releaseWrite = Promise.withResolvers<void>();
+  const runAsync = env.deps.db.runAsync.bind(env.deps.db);
+  let hold = true;
+  env.deps.db.runAsync = (async (sql: string, params?: never[]) => {
+    if (hold && /INSERT INTO recipe_ai_requests/.test(sql)) {
+      hold = false;
+      writeStarted.resolve();
+      await releaseWrite.promise;
+    }
+    return runAsync(sql, params);
+  }) as typeof env.deps.db.runAsync;
+  const posts: string[] = [];
+  const reads: string[] = [];
+  const visionGateway = createVisionGateway(() => 'account-a', async (path, body, method) => {
+    if (method === 'POST') {
+      posts.push((body as { operation_id: string }).operation_id);
+      return { state: 'succeeded', result: { content: '{"reply":"不应出现","recommendations":[]}' } };
+    }
+    reads.push(path.split('/').at(-1)!);
+    return { state: 'queued' };
+  });
+  const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
+    async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
+  const deps = { ...env.deps, recipeCatalog, visionGateway };
+  const ask: RecipeAsk = (history, question, signal) => askRecipeAssistant(deps, history, question, signal);
+  try {
+    await render(<Harness ask={ask} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+    await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '晚餐');
+    await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+    await act(async () => { await writeStarted.promise; });
+    await fireEvent.press(screen.getByRole('button', { name: '收起 AI 对话' }));
+    expect(posts).toEqual([]);
+    await act(async () => { releaseWrite.resolve(); });
+    await waitFor(() => expect(screen.queryByTestId('recipe-assistant-input')).toBeNull());
+    await waitFor(async () => {
+      expect((await env.deps.db.getFirstAsync<{ outcome: string }>(
+        'SELECT outcome FROM recipe_ai_requests'))?.outcome).toBe('not_sent');
+    });
+    expect(posts).toEqual([]);
+    expect(reads).toEqual([]);
+    expect((await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM recipe_ai_requests'))?.id).toBe('id-00000001');
+    expect(screen.queryByText('不应出现')).toBeNull();
+  } finally {
+    releaseWrite.resolve();
+    await screen.unmount();
+    env.cleanup();
+  }
+});
+
+test.each(['backdrop', 'back'] as const)('S-02 减弱动效下通过 %s 关闭仍立即取消', async entry => {
+  const reduceMotion = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+  const timing = jest.spyOn(Animated, 'timing');
+  let finish!: (result: RecipeAskResult) => void;
+  const ask = jest.fn<RecipeAsk>().mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const registry = createBackRegistry();
+  try {
+    await render(<BackProvider registry={registry}><Harness ask={ask} /></BackProvider>);
+    await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
+    await fireEvent.changeText(screen.getByTestId('recipe-assistant-input'), '等待中的问题');
+    await fireEvent.press(screen.getByRole('button', { name: '发送' }));
+    if (entry === 'backdrop') await fireEvent.press(screen.getByRole('button', { name: '关闭 AI 对话' }));
+    else await act(async () => { expect(registry.dispatch()).toBe(true); });
+    expect(ask.mock.calls[0]![2].aborted).toBe(true);
+    expect(screen.queryByTestId('recipe-assistant-input')).toBeNull();
+    expect(timing.mock.calls.some(([, config]) => config.duration === 190)).toBe(false);
+    await act(async () => { finish(answer('关闭后的迟到结果')); });
+    expect(screen.queryByText('关闭后的迟到结果')).toBeNull();
+  } finally {
+    reduceMotion.mockResolvedValue(false);
+    timing.mockRestore();
+  }
+});
+
 test('服务不可用时在机器人消息气泡中显示提示，仍只提交一次', async () => {
   const ask = jest.fn<RecipeAsk>().mockResolvedValue({ kind: 'service_unavailable' });
   await render(<Harness ask={ask} online />);
@@ -479,7 +781,9 @@ test('AI 对话与消息滚动留在固定搜索和分类下方的内容区', as
   const card = screen.getByTestId('recipe-assistant-card');
   expect(content).toContainElement(card);
   expect(StyleSheet.flatten(card.props.style)).toMatchObject({ maxHeight: expect.any(Number), flexShrink: 1 });
-  expect(content).toContainElement(screen.getByTestId('recipe-assistant-chat'));
+  const chat = screen.getByTestId('recipe-assistant-chat');
+  expect(content).toContainElement(chat);
+  expect(StyleSheet.flatten(chat.props.style)).toMatchObject({ flexGrow: 0, flexShrink: 1 });
   expect(search).toBeVisible();
   expect(categories).toBeVisible();
 });
@@ -499,6 +803,11 @@ test('Android 键盘覆盖窗口时只抬高食谱内容区，收键盘后恢复
     }));
     expect(StyleSheet.flatten(keyboardArea.props.style).paddingBottom).toBe(280);
     expect(screen.getByLabelText('搜索菜名')).toBeVisible();
+    // 设备若已缩小原生窗口，避让层只补剩余重叠量。
+    await fireEvent(keyboardArea, 'layout', {
+      persist: jest.fn(), nativeEvent: { layout: { x: 0, y: 60, width: 390, height: 440 } },
+    });
+    expect(StyleSheet.flatten(keyboardArea.props.style).paddingBottom).toBe(0);
     await act(() => DeviceEventEmitter.emit('keyboardDidHide'));
     expect(StyleSheet.flatten(keyboardArea.props.style).paddingBottom).toBe(0);
   } finally {
@@ -713,6 +1022,12 @@ test('分类栏随列表滚动方向收展，切页重建保留选中和横向�
     await scrollList(496);
     expect(screen.queryByRole('button', { name: '类别：甜品' })).toBeNull();
     await scrollList(420);
+    expect(screen.getByRole('button', { name: '类别：甜品' })).toBeVisible();
+    await scrollList(8400);
+    await scrollList(8450);
+    await scrollList(8400);
+    expect(screen.queryByRole('button', { name: '类别：甜品' })).toBeNull();
+    await scrollList(8300);
     expect(screen.getByRole('button', { name: '类别：甜品' })).toBeVisible();
   } finally {
     springSpy.mockRestore();

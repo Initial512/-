@@ -296,6 +296,199 @@ test('响应丢失后同一 operation 重试，重复 ack 幂等；base_revision
   } finally { await f.close(); }
 });
 
+const BASE_PROFILE = { age: 30, heightCm: 170, weightKg: 70, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general' } as const;
+type ProfileOperation = {
+  operation_id: string; entity_type: 'profile'; entity_id: string; base_revision: number; deleted: boolean;
+  payload: { schema_version: number; profile: { id: string; revision: number; input_json: string; eligibility_status: string; updated_at: number };
+    details: unknown; onboarding_seen: boolean };
+};
+
+async function exerciseMergedProfile(mode: 'accepted' | 'duplicate') {
+  const baseRecord: SyncRecord = { entity_type: 'profile', entity_id: 'local', revision: 1, deleted: false, payload: {
+    schema_version: 1, profile: { id: 'local', revision: 1, input_json: JSON.stringify(BASE_PROFILE), eligibility_status: 'eligible', updated_at: 1 },
+    details: null, onboarding_seen: true,
+  } };
+  type Receipt = { revision: number; record: SyncRecord };
+  const basePayload = baseRecord.payload as ProfileOperation['payload'];
+  const receipts = new Map<string, Receipt>();
+  const history = [{ ...baseRecord, cursor: 1 }];
+  let cloud = baseRecord;
+  let cursor = 1;
+  let loseResponse = mode === 'duplicate';
+  let firstAReceipt: Receipt | undefined;
+  let replayedAReceipt: Receipt | undefined;
+  let cursorAfterLoss: number | undefined;
+  let historyLengthAfterLoss = 0;
+  const operationIds: string[] = [];
+  const responder: Responder = call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return {
+      snapshot_id: '00000000-0000-4000-8000-000000000031', generation: 1, cursor: 1, records: [baseRecord], next_offset: null,
+    };
+    if (call.path === '/v1/sync/pull') return {
+      generation: 1, changes: history.filter(record => record.cursor > Number(call.body.cursor)), next_cursor: cursor, has_more: false,
+    };
+    assert.equal(call.path, '/v1/sync/push');
+    const operation = (call.body.operations as ProfileOperation[])[0]!;
+    if (call.body.device_id === 'device-a') operationIds.push(operation.operation_id);
+    const prior = receipts.get(operation.operation_id);
+    if (prior) {
+      if (call.body.device_id === 'device-a') {
+        replayedAReceipt = prior;
+        assert.equal(cursor, cursorAfterLoss, '重放不得推进模拟游标');
+        assert.equal(history.length, historyLengthAfterLoss, '重放不得追加变更历史');
+      }
+      return { generation: 1, results: [{ operation_id: operation.operation_id, status: 'duplicate',
+        entity_type: 'profile', entity_id: 'local', revision: prior.revision, record: prior.record }] };
+    }
+    const submitted = operation.payload;
+    const current = cloud.payload as ProfileOperation['payload'];
+    cloud = { ...cloud, revision: cloud.revision + 1, payload: { ...current,
+      ...(JSON.stringify(submitted.profile) !== JSON.stringify(basePayload.profile) ? { profile: submitted.profile } : {}),
+      ...(submitted.onboarding_seen !== basePayload.onboarding_seen ? { onboarding_seen: submitted.onboarding_seen } : {}),
+    } };
+    cursor++;
+    history.push({ ...cloud, cursor });
+    const receipt = { revision: cloud.revision, record: cloud };
+    receipts.set(operation.operation_id, receipt);
+    if (call.body.device_id === 'device-a') {
+      firstAReceipt = receipt;
+      if (loseResponse) {
+        loseResponse = false;
+        cursorAfterLoss = cursor;
+        historyLengthAfterLoss = history.length;
+        throw new AccountError(0, 'response_lost');
+      }
+    }
+    return { generation: 1, results: [{ operation_id: operation.operation_id, status: 'accepted',
+      entity_type: 'profile', entity_id: 'local', revision: receipt.revision, record: receipt.record }] };
+  };
+  const now = { value: 1000 };
+  const a = await fixture(responder, { now });
+  const b = await fixture(responder, { now, deviceId: 'device-b' });
+  let aRefreshes = 0;
+  let bRefreshes = 0;
+  const observed: { age: number; heightCm: number; onboardingSeen: boolean }[] = [];
+  const unsubscribeA = a.controller.subscribeToRemoteChanges(() => {
+    aRefreshes++;
+    void a.opened.db.getFirstAsync<{ input_json: string; onboarding_seen: string }>(`SELECT p.input_json,s.value AS onboarding_seen
+      FROM health_profiles p,app_settings s WHERE p.id='local' AND s.key='health_onboarding_seen'`).then(row => {
+      if (row) {
+        const input = JSON.parse(row.input_json) as { age: number; heightCm: number };
+        observed.push({ age: input.age, heightCm: input.heightCm, onboardingSeen: row.onboarding_seen === '1' });
+      }
+    });
+  });
+  const unsubscribeB = b.controller.subscribeToRemoteChanges(() => { bRefreshes++; });
+  try {
+    await a.controller.runNow();
+    await b.controller.runNow();
+    await new Promise(resolve => setImmediate(resolve));
+    aRefreshes = 0;
+    bRefreshes = 0;
+    observed.length = 0;
+    await b.opened.db.runAsync("UPDATE health_profiles SET revision=2,input_json=?,updated_at=2 WHERE id='local'",
+      [JSON.stringify({ ...BASE_PROFILE, heightCm: 180 })]);
+    await b.controller.runNow();
+    assert.equal(bRefreshes, 0, '相同内容回执只推进版本，不刷新');
+
+    await a.opened.db.runAsync("UPDATE app_settings SET value='0' WHERE key='health_onboarding_seen'");
+    await a.opened.db.runAsync(`INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+      VALUES('profile:local','profile','local',0,2,2)`);
+    await a.controller.runNow();
+    if (mode === 'duplicate') {
+      assert.equal(aRefreshes, 0, '响应丢失尚未应用合并记录');
+      now.value += 100_000;
+      await a.controller.runNow();
+    }
+    await new Promise(resolve => setImmediate(resolve));
+    const stored = await a.opened.db.getFirstAsync<{ input_json: string; onboarding_seen: string }>(`SELECT p.input_json,s.value AS onboarding_seen
+      FROM health_profiles p,app_settings s WHERE p.id='local' AND s.key='health_onboarding_seen'`);
+    assert.deepEqual(JSON.parse(stored!.input_json), { ...BASE_PROFILE, heightCm: 180 });
+    assert.equal(stored!.onboarding_seen, '0');
+    assert.equal(aRefreshes, 1);
+    assert.deepEqual(observed.at(-1), { age: 30, heightCm: 180, onboardingSeen: false });
+    assert.equal(operationIds.length, mode === 'duplicate' ? 2 : 1);
+    assert.ok(operationIds.every(id => id === operationIds[0]), '重试必须复用同一 operationId');
+    if (mode === 'duplicate') {
+      assert.equal(replayedAReceipt, firstAReceipt, '重放必须返回首次接受的原记录和原修订');
+      assert.equal(cursor, cursorAfterLoss);
+      assert.equal(history.length, historyLengthAfterLoss);
+    }
+    await a.controller.runNow();
+    assert.equal(aRefreshes, 1, '同修订 pull 回显不重复刷新');
+  } finally { unsubscribeA(); unsubscribeB(); await Promise.all([a.close(), b.close()]); }
+}
+
+for (const mode of ['accepted', 'duplicate'] as const) {
+  test(`S-03 双设备不同字段合并 ${mode}：提交后通知一次且同修订回显不重复`, async () => {
+    await exerciseMergedProfile(mode);
+  });
+}
+
+test('S-03 仅确认版本或返回相同编码记录时不刷新', async () => {
+  let pushes = 0;
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/push') {
+      pushes++;
+      const operation = (call.body.operations as Record<string, unknown>[])[0]!;
+      assert.equal(operation.base_revision, pushes - 1);
+      const result = { operation_id: operation.operation_id, status: 'accepted', entity_type: 'weight_entry',
+        entity_id: 'local-weight', revision: pushes };
+      return { generation: 1, results: [pushes === 1 ? result : { ...result, record: {
+        entity_type: 'weight_entry', entity_id: 'local-weight', revision: pushes, deleted: false, payload: operation.payload,
+      } }] };
+    }
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error('unexpected');
+  });
+  let refreshes = 0;
+  const unsubscribe = f.controller.subscribeToRemoteChanges(() => { refreshes++; });
+  try {
+    await saveWeightEntry(f.opened.db, { id: 'local-weight', measuredAt: 100, weightKg: 68, now: 100 });
+    await f.controller.runNow();
+    assert.equal(refreshes, 0, '仅确认版本不刷新');
+    await saveWeightEntry(f.opened.db, { id: 'local-weight', measuredAt: 100, weightKg: 69, now: 200 });
+    await f.controller.runNow();
+    assert.equal(pushes, 2);
+    assert.equal((await f.opened.db.getFirstAsync<{ weight_kg: number }>('SELECT weight_kg FROM weight_entries'))?.weight_kg, 69);
+    assert.equal(refreshes, 0, '相同编码记录不刷新');
+  } finally { unsubscribe(); await f.close(); }
+});
+
+test('S-03 合并回执事务回滚时不通知，也不留下部分写入', async () => {
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/push') {
+      const operations = call.body.operations as { operation_id: string; entity_type: SyncRecord['entity_type']; entity_id: string;
+        payload: { weight: Record<string, unknown> } }[];
+      return { generation: 1, results: operations.map((operation, index) => index === 1 ? {
+        operation_id: operation.operation_id, status: 'accepted', entity_type: operation.entity_type, entity_id: 'mismatched-entity', revision: 1,
+      } : {
+        operation_id: operation.operation_id, status: 'accepted', entity_type: operation.entity_type, entity_id: operation.entity_id, revision: 1,
+        record: { entity_type: operation.entity_type, entity_id: operation.entity_id, revision: 1, deleted: false,
+          payload: { ...operation.payload, weight: { ...operation.payload.weight, weight_kg: 99 } } },
+      }) };
+    }
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error('unexpected');
+  });
+  let refreshes = 0;
+  const unsubscribe = f.controller.subscribeToRemoteChanges(() => { refreshes++; });
+  try {
+    await saveWeightEntry(f.opened.db, { id: 'rollback-a', measuredAt: 100, weightKg: 68, now: 100 });
+    await saveWeightEntry(f.opened.db, { id: 'rollback-b', measuredAt: 100, weightKg: 69, now: 100 });
+    await f.controller.runNow();
+    assert.equal(refreshes, 0);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM weight_entries WHERE weight_kg=99'))?.n, 0);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>("SELECT COUNT(*) n FROM sync_outbox WHERE state='pending'"))?.n, 2);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_entity_versions'))?.n, 0);
+  } finally { unsubscribe(); await f.close(); }
+});
+
 for (const mode of ['confirmed', 'lost', 'legacy'] as const) test(`逐条离线删除传播到第二台设备（${mode}），旧编辑不能恢复餐食`, async () => {
   const mealId = 'meal-to-delete';
   const now = { value: 1_000 };
@@ -338,8 +531,10 @@ for (const mode of ['confirmed', 'lost', 'legacy'] as const) test(`逐条离线�
   const a = await fixture(responder, { now, online });
   const b = await fixture(responder, { now, deviceId: 'device-b' });
   const activeMeal = (db: typeof a.opened.db) => db.getFirstAsync('SELECT 1 FROM meals WHERE id=? AND deleted_at IS NULL', [mealId]);
+  let aRefreshes = 0;
   let bRefreshes = 0;
-  const unsubscribe = b.controller.subscribeToRemoteChanges(() => { bRefreshes++; });
+  const unsubscribeA = a.controller.subscribeToRemoteChanges(() => { aRefreshes++; });
+  const unsubscribeB = b.controller.subscribeToRemoteChanges(() => { bRefreshes++; });
   try {
     await createMealWithPhotoAndJob(a.opened.db, { clientOpId: 'client-meal', mealId, photoId: 'photo-1', jobId: 'job-1', relativePath: 'photos/synthetic.jpg',
       sha256: 'a'.repeat(64), byteSize: 1, width: 1, height: 1, captureSource: 'camera', capturedAtUtc: 1, tzOffsetMin: 0,
@@ -376,10 +571,11 @@ for (const mode of ['confirmed', 'lost', 'legacy'] as const) test(`逐条离线�
       assert.equal(await activeMeal(opened.db), null);
       assert.equal(await opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
     }
-    assert.equal(bRefreshes, 2);
+    assert.equal(aRefreshes, 0, '本机删除回执不重复刷新');
+    assert.equal(bRefreshes, 2, '另一台设备只在创建和删除落库后各刷新一次');
     await b.controller.runNow();
     assert.equal(bRefreshes, 2);
-  } finally { unsubscribe(); await Promise.all([a.close(), b.close()]); }
+  } finally { unsubscribeA(); unsubscribeB(); await Promise.all([a.close(), b.close()]); }
 });
 
 test('conflict 归档 loser、应用当前 record 并结束操作，不死循环', async () => {
@@ -399,14 +595,17 @@ test('conflict 归档 loser、应用当前 record 并结束操作，不死循环
     if (call.path === '/v1/sync/pull') return emptyPull(call);
     throw new Error('unexpected');
   });
+  let refreshes = 0;
+  const unsubscribe = f.controller.subscribeToRemoteChanges(() => { refreshes++; });
   try {
     await saveWeightEntry(f.opened.db, { id: 'local-weight', measuredAt: 100, weightKg: 68, now: 100 });
     await f.controller.runNow();
     assert.equal(pushes, 1);
+    assert.equal(refreshes, 1, '冲突落库后刷新一次');
     assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
     assert.equal((await f.opened.db.getFirstAsync<{ weight_kg: number }>('SELECT weight_kg FROM weight_entries'))?.weight_kg, 80);
     assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_conflicts WHERE resolved_at IS NOT NULL'))?.n, 1);
-  } finally { await f.close(); }
+  } finally { unsubscribe(); await f.close(); }
 });
 
 test('ack 期间的本地新写换 operation UUID，不被旧 record 覆盖，下一批使用已确认的线性 base', async () => {
@@ -433,15 +632,18 @@ test('ack 期间的本地新写换 operation UUID，不被旧 record 覆盖，�
     if (call.path === '/v1/sync/pull') return emptyPull(call);
     throw new Error('unexpected');
   });
+  let refreshes = 0;
+  const unsubscribe = f.controller.subscribeToRemoteChanges(() => { refreshes++; });
   try {
     await saveWeightEntry(f.opened.db, { id: 'local-weight', measuredAt: 100, weightKg: 68, now: 100 });
     await f.controller.runNow();
     assert.equal(pushes, 2);
+    assert.equal(refreshes, 0, '旧回执未改变可见内容，不刷新');
     assert.notEqual(operationIds[0], operationIds[1]);
     assert.match(operationIds[1]!, /^[0-9a-f-]{36}$/);
     assert.equal((await f.opened.db.getFirstAsync<{ weight_kg: number }>('SELECT weight_kg FROM weight_entries'))?.weight_kg, 75);
     assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
-  } finally { await f.close(); }
+  } finally { unsubscribe(); await f.close(); }
 });
 
 test('429 使用 Retry-After；永久错误隔离操作但保留本地 payload', async () => {

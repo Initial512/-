@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
-import { AccountError, createAccountHttp } from '../src/application/accounts/api.ts';
+import { AccountError, createAccountHttp, type AccountTransport } from '../src/application/accounts/api.ts';
+import { AccountSession } from '../src/application/accounts/session.ts';
+import { SyntheticAccountBackend } from '../src/application/accounts/mock.ts';
 import { classifyGatewayRejection, createVisionGateway } from '../src/application/accounts/visionGateway.ts';
 import { waitForPoll } from '../src/application/gatewayPolling.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
@@ -10,10 +12,16 @@ import { readKeyStatus } from '../src/application/keySetup.ts';
 import { askRecipeAssistant } from '../src/application/recipeAssistant.ts';
 import { prepareStartupState } from '../src/application/startupQueries.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
+import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
+import { retrySubmittedMealJob } from '../src/infrastructure/persistence/mealRepository.ts';
+import { assertMealCanChangePhotos } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
+import { pendingReplace } from '../src/infrastructure/persistence/replacePhotoRepository.ts';
+import { APPEND_PREFIX } from '../src/domain/meals/appendOperation.ts';
+import { REPLACE_PREFIX } from '../src/domain/meals/replaceOperation.ts';
 import { describeAskFailure } from '../src/features/recipes/assistantCopy.ts';
 import { errorCopy, retryAction } from '../src/features/meals/presentation.ts';
 import { createRemoteRecipeCatalog } from '../src/infrastructure/recipes/remoteCatalog.ts';
-import { makeEnv, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, memorySecretStorage, openNodeDb, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 test('server rejection codes are classified without guessing on ambiguous failures', () => {
   assert.equal(classifyGatewayRejection(new AccountError(401, 'request_failed')), 'sign_in');
@@ -51,12 +59,14 @@ async function managedMeal(responses: ((method: string) => unknown)[]) {
   const env = await makeEnv();
   let identity = randomUUID();
   const log: string[] = [];
+  const operations: string[] = [];
   let firstRequest!: () => void;
   const started = new Promise<void>(resolve => { firstRequest = resolve; });
   let step = 0;
-  const visionGateway = createVisionGateway(() => identity, async (path, _body, method) => {
+  const visionGateway = createVisionGateway(() => identity, async (path, body, method) => {
     firstRequest();
     log.push(`${method} ${path.startsWith('/v1/ai/operations/') ? 'lookup' : path}`);
+    operations.push(method === 'POST' ? (body as { operation_id: string }).operation_id : path.split('/').at(-1)!);
     const next = responses[Math.min(step++, responses.length - 1)]!(method ?? 'GET');
     if (next instanceof Error) throw next;
     return next;
@@ -67,7 +77,7 @@ async function managedMeal(responses: ((method: string) => unknown)[]) {
   const job = (await deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [meal.mealId]))!;
   const row = () => deps.db.getFirstAsync<{ state: string; last_error_class: string | null; last_error_message: string | null }>(
     'SELECT state, last_error_class, last_error_message FROM ai_jobs WHERE id=?', [job.id]);
-  return { env, deps, job, log, row, started, switchAccount: () => { identity = randomUUID(); } };
+  return { env, deps, job, log, operations, row, started, switchAccount: () => { identity = randomUUID(); } };
 }
 
 const turn = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -308,6 +318,8 @@ test('quota exhaustion fails once with a clear message, never polls, and a later
     const retry = await runPendingJobs(m.deps, { targetJobId: m.job.id, trigger: 'manual' });
     assert.equal(retry.completed, 1);
     assert.deepEqual(m.log, ['POST /v1/ai/recognitions', 'POST /v1/ai/recognitions', 'GET lookup']);
+    assert.deepEqual(m.operations, [m.job.id, m.job.id, m.job.id]);
+    assert.equal((await m.deps.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM ai_jobs'))?.n, 1);
     assert.equal(m.env.calls.length, 0);
   } finally { m.env.cleanup(); }
 });
@@ -340,6 +352,163 @@ test('an ambiguous 5xx on submit is resolved by lookup, never by a second POST',
   } finally { m.env.cleanup(); }
 });
 
+test('delivery_uncertain manual retry and restart only query the original operation, then accept late success', async () => {
+  const m = await managedMeal([
+    () => ({ state: 'queued' }),
+    () => ({ state: 'delivery_uncertain' }),
+    () => ({ state: 'delivery_uncertain' }),
+    () => ({ state: 'succeeded', result: { content: VALID_RECOGNITION } }),
+  ]);
+  try {
+    assert.equal((await runPendingJobs(m.deps, { targetJobId: m.job.id, trigger: 'manual' })).failed, 1);
+    assert.equal((await m.row())?.state, 'queued');
+    const consentsBefore = await m.deps.db.getAllAsync('SELECT * FROM job_cost_consents');
+    const attemptsBefore = await m.deps.db.getAllAsync('SELECT * FROM job_request_attempts');
+    assert.equal(consentsBefore.length, 1);
+    assert.equal(attemptsBefore.length, 1);
+
+    assert.equal((await runPendingJobs(m.deps, { targetJobId: m.job.id, trigger: 'manual' })).failed, 1);
+    assert.deepEqual(m.log, ['POST /v1/ai/recognitions', 'GET lookup', 'GET lookup']);
+    assert.deepEqual(m.operations, [m.job.id, m.job.id, m.job.id]);
+    assert.deepEqual(await m.deps.db.getAllAsync('SELECT * FROM job_cost_consents'), consentsBefore);
+    assert.deepEqual(await m.deps.db.getAllAsync('SELECT * FROM job_request_attempts'), attemptsBefore);
+
+    m.env.nodeDb.close();
+    m.env.nodeDb = await openNodeDb(m.env.dbPath);
+    m.deps.db = m.env.nodeDb.db;
+    assert.equal((await runPendingJobs(m.deps, { trigger: 'app_start' })).completed, 1);
+    assert.equal((await m.row())?.state, 'completed');
+    assert.deepEqual(m.log, ['POST /v1/ai/recognitions', 'GET lookup', 'GET lookup', 'GET lookup']);
+    assert.deepEqual(m.operations, [m.job.id, m.job.id, m.job.id, m.job.id]);
+    assert.equal((await m.deps.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM ai_jobs'))?.n, 1);
+    assert.deepEqual(await m.deps.db.getAllAsync('SELECT * FROM job_cost_consents'), consentsBefore);
+    assert.deepEqual(await m.deps.db.getAllAsync('SELECT * FROM job_request_attempts'), attemptsBefore);
+    assert.equal(m.env.calls.length, 0);
+  } finally { m.env.cleanup(); }
+});
+
+test('background recovery reaches the eleventh pending operation once, then runs a manual job', async () => {
+  const env = await makeEnv();
+  const jobs: string[] = [];
+  const requests: { method: string; operationId: string }[] = [];
+  let manualJobId = '';
+  env.deps.visionGateway = createVisionGateway(() => 'recovery-account', async (path, body, method) => {
+    const operationId = method === 'POST' ? (body as { operation_id: string }).operation_id : path.split('/').at(-1)!;
+    requests.push({ method: method ?? 'GET', operationId });
+    if (method === 'POST') return { state: 'queued' };
+    return operationId === jobs[10] || operationId === manualJobId
+      ? { state: 'succeeded', result: { content: VALID_RECOGNITION } }
+      : { state: 'delivery_uncertain' };
+  });
+  try {
+    for (let index = 0; index < 11; index += 1) {
+      const meal = await submitPhoto(env.deps, { clientOpId: `recovery-${index}`,
+        sourceUri: await writeFakePhoto(env.srcDir, `recovery-${index}.jpg`), captureSource: 'library', width: 10, height: 10 });
+      const jobId = meal.jobId!;
+      jobs.push(jobId);
+      await env.deps.db.runAsync("UPDATE ai_jobs SET state='queued',attempts=1,locked_at=NULL,next_attempt_at=NULL WHERE id=?", [jobId]);
+      await env.deps.db.runAsync(`INSERT INTO job_cost_consents (job_id,state,authorized_at,source,notice_version,rule_version,allowed_requests,remaining_requests,key_instance_id)
+        VALUES (?,'delivery_uncertain',?,'manual','cost-notice-v1','queue-v1',1,0,'recovery-account')`, [jobId, env.clock.t]);
+      await env.deps.db.runAsync("INSERT INTO job_request_attempts (job_id,started_at,outcome,finished_at) VALUES (?,?,'delivery_uncertain',?)", [jobId, env.clock.t, env.clock.t]);
+      await env.deps.db.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?)', [`ai_gateway_operation:${jobId}`, String(env.clock.t)]);
+    }
+    const consentsBefore = await env.deps.db.getAllAsync('SELECT * FROM job_cost_consents ORDER BY job_id');
+    const attemptsBefore = await env.deps.db.getAllAsync('SELECT * FROM job_request_attempts ORDER BY job_id');
+    const summary = await runPendingJobs(env.deps, { trigger: 'background_recovery' });
+    assert.equal(summary.processed, 11);
+    assert.equal(summary.completed, 1);
+    assert.equal(summary.failed, 10);
+    for (const jobId of jobs) {
+      assert.equal(requests.filter(request => request.operationId === jobId && request.method === 'GET').length, 1, jobId);
+      assert.equal(requests.filter(request => request.operationId === jobId && request.method === 'POST').length, 0, jobId);
+    }
+    assert.equal((await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM ai_jobs WHERE id=?', [jobs[10]!]))?.state, 'completed');
+    assert.deepEqual(await env.deps.db.getAllAsync('SELECT * FROM job_cost_consents ORDER BY job_id'), consentsBefore);
+    assert.deepEqual(await env.deps.db.getAllAsync('SELECT * FROM job_request_attempts ORDER BY job_id'), attemptsBefore);
+
+    const manual = await submitPhoto(env.deps, { clientOpId: 'manual-after-recovery',
+      sourceUri: await writeFakePhoto(env.srcDir, 'manual-after-recovery.jpg'), captureSource: 'library', width: 10, height: 10 });
+    manualJobId = manual.jobId!;
+    assert.equal((await runPendingJobs(env.deps, { targetJobId: manualJobId, trigger: 'manual' })).completed, 1);
+    assert.equal(requests.filter(request => request.operationId === manualJobId && request.method === 'POST').length, 1);
+    assert.equal(requests.filter(request => request.operationId === manualJobId && request.method === 'GET').length, 1);
+    assert.equal(requests.filter(request => request.method === 'POST').length, 1);
+    assert.equal(env.calls.length, 0);
+  } finally { env.cleanup(); }
+});
+
+test('submitted retries preserve append, correction and retake type, source photo and description', async () => {
+  const env = await makeEnv();
+  try {
+    const save = async (name: string) => submitPhoto(env.deps, { clientOpId: name,
+      sourceUri: await writeFakePhoto(env.srcDir, `${name}.jpg`), captureSource: 'camera', width: 10, height: 10 });
+    const terminal = async (jobId: string) => {
+      await env.deps.db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE id=?", [jobId]);
+      await env.deps.db.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?)', [`ai_gateway_operation:${jobId}`, '1']);
+    };
+
+    const appendBase = await save('append-base');
+    await env.deps.db.runAsync("UPDATE ai_jobs SET state='completed' WHERE id=?", [appendBase.jobId!]);
+    const append = await appendMealPhoto(env.deps, { clientOpId: 'append-source', mealId: appendBase.mealId,
+      sourceUri: await writeFakePhoto(env.srcDir, 'append-source.jpg'), captureSource: 'camera', width: 10, height: 10 });
+    await terminal(append.jobId);
+    await retrySubmittedMealJob(env.deps.db, { sourceJobId: append.jobId, jobId: 'append-retry', now: env.clock.t });
+
+    const correctionBase = await save('correction-base');
+    await env.deps.db.runAsync("UPDATE ai_jobs SET state='completed' WHERE id=?", [correctionBase.jobId!]);
+    const secondPhoto = await appendMealPhoto(env.deps, { clientOpId: 'correction-second', mealId: correctionBase.mealId,
+      sourceUri: await writeFakePhoto(env.srcDir, 'correction-second.jpg'), captureSource: 'camera', width: 10, height: 10 });
+    await env.deps.db.runAsync("UPDATE ai_jobs SET state='completed' WHERE id=?", [secondPhoto.jobId!]);
+    const correctionPhoto = (await env.deps.db.getFirstAsync<{ photo_id: string }>('SELECT photo_id FROM ai_jobs WHERE id=?', [correctionBase.jobId!]))!.photo_id;
+    const correctionJson = JSON.stringify({ task_description: '少油，只要这张照片',
+      replace_review: { status: 'pending', mode: 'correction', baseRevision: 1, targetPhotoId: correctionPhoto } });
+    await env.deps.db.runAsync(`INSERT INTO ai_jobs (id,idempotency_key,kind,meal_id,photo_id,state,attempts,prompt_version,result_json,created_at,updated_at)
+      VALUES ('correction-source',?,'recognize_photo',?,?,'failed_final',1,'fixture',?,?,?)`,
+    [`${REPLACE_PREFIX}correction:correction-source`, correctionBase.mealId, correctionPhoto, correctionJson, env.clock.t, env.clock.t]);
+    await env.deps.db.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?)', ['ai_gateway_operation:correction-source', '1']);
+    await retrySubmittedMealJob(env.deps.db, { sourceJobId: 'correction-source', jobId: 'correction-retry', now: env.clock.t });
+
+    const old = await save('retake-old');
+    await env.deps.db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE id=?", [old.jobId!]);
+    const retake = await submitPhoto(env.deps, { clientOpId: 'retake-new', retake: { oldMealId: old.mealId, mealType: null },
+      sourceUri: await writeFakePhoto(env.srcDir, 'retake-new.jpg'), captureSource: 'camera', width: 10, height: 10 });
+    await terminal(retake.jobId!);
+    await retrySubmittedMealJob(env.deps.db, { sourceJobId: retake.jobId!, jobId: 'retake-retry', now: env.clock.t });
+
+    const appendRetry = await env.deps.db.getFirstAsync<{ idempotency_key: string; photo_id: string }>('SELECT idempotency_key,photo_id FROM ai_jobs WHERE id=?', ['append-retry']);
+    const appendSource = await env.deps.db.getFirstAsync<{ idempotency_key: string; photo_id: string }>('SELECT idempotency_key,photo_id FROM ai_jobs WHERE id=?', [append.jobId]);
+    assert.equal(appendRetry?.idempotency_key, `${appendSource!.idempotency_key}:retry:append-retry`);
+    assert.ok(appendRetry!.idempotency_key.startsWith(APPEND_PREFIX));
+    assert.equal(appendRetry?.photo_id, appendSource?.photo_id);
+    const correctionRetry = await env.deps.db.getFirstAsync<{ idempotency_key: string; photo_id: string; result_json: string }>(
+      'SELECT idempotency_key,photo_id,result_json FROM ai_jobs WHERE id=?', ['correction-retry']);
+    assert.equal(correctionRetry?.idempotency_key, `${REPLACE_PREFIX}correction:correction-retry`);
+    assert.equal(correctionRetry?.photo_id, correctionPhoto);
+    assert.deepEqual(JSON.parse(correctionRetry!.result_json), JSON.parse(correctionJson));
+    assert.equal((await env.deps.db.getFirstAsync<{ job_id: string }>("SELECT job_id FROM retake_operations WHERE operation_id='retake-new'"))?.job_id, retake.jobId);
+    assert.equal((await env.deps.db.getFirstAsync<{ photo_id: string }>("SELECT photo_id FROM ai_jobs WHERE id='retake-retry'"))?.photo_id,
+      (await env.deps.db.getFirstAsync<{ photo_id: string }>('SELECT photo_id FROM ai_jobs WHERE id=?', [retake.jobId!]))?.photo_id);
+    assert.equal((await env.deps.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM job_cost_consents'))?.n, 0);
+    assert.equal((await env.deps.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM job_request_attempts'))?.n, 0);
+
+    assert.equal((await pendingReplace(env.deps.db, correctionBase.mealId))?.jobId, 'correction-retry');
+    await assert.rejects(retrySubmittedMealJob(env.deps.db, { sourceJobId: 'correction-source', jobId: 'duplicate-correction', now: env.clock.t }));
+    const requests: string[] = [];
+    env.deps.visionGateway = createVisionGateway(() => 'synthetic-correction-account', async (_path, _body, method) => {
+      requests.push(method ?? 'GET');
+      return method === 'POST' ? { state: 'queued' } : { state: 'succeeded', result: { content: VALID_RECOGNITION } };
+    });
+    assert.equal((await runPendingJobs(env.deps, { targetJobId: 'correction-retry', trigger: 'manual' })).completed, 1);
+    assert.deepEqual(requests, ['POST', 'GET']);
+    assert.equal(await pendingReplace(env.deps.db, correctionBase.mealId), null);
+    await assertMealCanChangePhotos(env.deps.db, correctionBase.mealId);
+    const source = await env.deps.db.getFirstAsync<{ state: string; result_json: string }>(
+      "SELECT state,result_json FROM ai_jobs WHERE id='correction-source'");
+    assert.equal(source?.state, 'failed_final');
+    assert.equal(JSON.parse(source!.result_json).task_description, '少油，只要这张照片');
+  } finally { env.cleanup(); }
+});
+
 test('managed recipe assistant reports quota, disabled service and pending results without Key guidance', async () => {
   const recipe = { id: 'r01010101', name: '清蒸豆腐', category: 'vegetable_dish', difficulty: 1, ingredients: ['豆腐'], alcoholic: false, cover_revision: 'a'.repeat(24), tutorial: '豆腐 200g' };
   for (const [recommend, lookup, kind] of [
@@ -366,6 +535,169 @@ test('managed recipe assistant reports quota, disabled service and pending resul
       assert.equal(env.calls.length, 0);
     } finally { env.cleanup(); }
   }
+});
+
+type AccountRecipeRequest = { method: string; operationId: string; signal: AbortSignal };
+
+async function accountRecipeFixture(respond: (request: AccountRecipeRequest) => Response | Promise<Response>) {
+  const env = await makeEnv();
+  const storage = memorySecretStorage();
+  const backend = new SyntheticAccountBackend(storage, randomUUID, async value => createHash('sha256').update(value).digest('hex'));
+  const requests: AccountRecipeRequest[] = [];
+  const http = createAccountHttp('https://hk.example.com', (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    const operationId = method === 'POST'
+      ? (JSON.parse(String(init?.body)) as { operation_id: string }).operation_id
+      : String(input).split('/').at(-1)!;
+    const request = { method, operationId, signal: init?.signal as AbortSignal };
+    requests.push(request);
+    return respond(request);
+  }) as typeof fetch);
+  let refreshWork: (() => Promise<void>) | undefined;
+  const transport: AccountTransport = { request: async (path, body, access, method, signal) => {
+    if (path.startsWith('/v1/ai/')) return http.request(path, body, access, method, signal);
+    if (path === '/v1/auth/refresh') await refreshWork?.();
+    return backend.request(path, body, access, method);
+  } };
+  let now = Date.UTC(2026, 0, 1);
+  const session = new AccountSession(transport, storage, () => now);
+  const owner = await session.register('managed-recipe@example.com', 'Synthetic-Password-1234');
+  const identity = () => session.state.user?.id === owner.id && session.state.phase === 'ready' ? owner.id : null;
+  const visionGateway = createVisionGateway(identity, (path, body, method, signal) =>
+    session.authorized(path, body, method, undefined, owner.id, signal));
+  const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
+    async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
+  return {
+    requests,
+    deps: { ...env.deps, newId: randomUUID, recipeCatalog, visionGateway },
+    expireAccess: () => { now += 10_000_000; },
+    holdRefresh: (work: () => Promise<void>) => { refreshWork = work; },
+    row: () => env.deps.db.getFirstAsync<{ id: string; outcome: string; key_instance_id: string }>(
+      'SELECT id, outcome, key_instance_id FROM recipe_ai_requests'),
+    cleanup: env.cleanup,
+  };
+}
+
+const managedRecipeSuccess = () => Response.json({
+  state: 'succeeded', result: { content: '{"reply":"暂无合适食谱","recommendations":[]}' },
+});
+
+test('S-02 托管首次凭证刷新期间取消：原账号恢复后 AI POST 仍为零', async () => {
+  const fixture = await accountRecipeFixture(() => { throw new Error('不应进入 AI fetch'); });
+  try {
+    const refreshStarted = Promise.withResolvers<void>();
+    const releaseRefresh = Promise.withResolvers<void>();
+    fixture.holdRefresh(async () => { refreshStarted.resolve(); await releaseRefresh.promise; });
+    fixture.expireAccess();
+    const controller = new AbortController();
+    const pending = askRecipeAssistant(fixture.deps, [], '晚餐', controller.signal);
+    await refreshStarted.promise;
+    controller.abort();
+    releaseRefresh.resolve();
+    assert.equal((await pending).kind, 'server_pending');
+    assert.deepEqual(fixture.requests, []);
+    const row = await fixture.row();
+    assert.equal(row?.outcome, 'not_sent');
+  } finally { fixture.cleanup(); }
+});
+
+test('S-02 托管 401 后刷新期间取消：不重试 POST，保留明确拒绝的 not_sent', async () => {
+  const fixture = await accountRecipeFixture(() => Response.json({ error: { code: 'request_failed' } }, { status: 401 }));
+  try {
+    const refreshStarted = Promise.withResolvers<void>();
+    const releaseRefresh = Promise.withResolvers<void>();
+    fixture.holdRefresh(async () => { refreshStarted.resolve(); await releaseRefresh.promise; });
+    const controller = new AbortController();
+    const pending = askRecipeAssistant(fixture.deps, [], '晚餐', controller.signal);
+    await refreshStarted.promise;
+    controller.abort();
+    releaseRefresh.resolve();
+    assert.equal((await pending).kind, 'sign_in');
+    assert.deepEqual(fixture.requests.map(request => request.method), ['POST']);
+    const row = await fixture.row();
+    assert.equal(row?.id, fixture.requests[0]?.operationId);
+    assert.equal(row?.outcome, 'not_sent');
+  } finally { fixture.cleanup(); }
+});
+
+test('S-02 托管 fetch 已开始：中断与未知 5xx 保持不确定，迟到明确成功按成功结算', async () => {
+  for (const scenario of ['uncertain', 'late_ambiguous', 'late_success'] as const) {
+    const started = Promise.withResolvers<void>();
+    const lateResponse = Promise.withResolvers<Response>();
+    const fixture = await accountRecipeFixture(request => {
+      started.resolve();
+      if (scenario !== 'uncertain') return lateResponse.promise;
+      return new Promise<Response>((_, reject) => {
+        request.signal.addEventListener('abort', () => reject(new TypeError('synthetic abort')), { once: true });
+      });
+    });
+    try {
+      const controller = new AbortController();
+      const pending = askRecipeAssistant(fixture.deps, [], '晚餐', controller.signal);
+      await started.promise;
+      controller.abort();
+      if (scenario === 'late_success') lateResponse.resolve(managedRecipeSuccess());
+      if (scenario === 'late_ambiguous') lateResponse.resolve(Response.json({ error: { code: 'unknown_proxy_failure' } }, { status: 500 }));
+      assert.equal((await pending).kind, scenario === 'late_success' ? 'service_unavailable' : 'server_pending');
+      assert.deepEqual(fixture.requests.map(request => request.method), ['POST']);
+      assert.equal(fixture.requests[0]?.signal.aborted, true);
+      const row = await fixture.row();
+      assert.equal(row?.id, fixture.requests[0]?.operationId);
+      assert.equal(row?.outcome, scenario === 'late_success' ? 'succeeded' : 'delivery_uncertain');
+    } finally { fixture.cleanup(); }
+  }
+});
+
+test('S-02 托管正常发送仍只 POST 一次并记 succeeded', async () => {
+  const fixture = await accountRecipeFixture(managedRecipeSuccess);
+  try {
+    assert.equal((await askRecipeAssistant(fixture.deps, [], '晚餐')).kind, 'ok');
+    assert.deepEqual(fixture.requests.map(request => request.method), ['POST']);
+    const row = await fixture.row();
+    assert.equal(row?.id, fixture.requests[0]?.operationId);
+    assert.equal(row?.outcome, 'succeeded');
+  } finally { fixture.cleanup(); }
+});
+
+test('S-02 托管授权写入等待期间取消：AI POST 为零且授权行记 not_sent', async () => {
+  const env = await makeEnv();
+  try {
+    const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
+      async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
+    const posts: string[] = [];
+    const reads: string[] = [];
+    const visionGateway = createVisionGateway(() => 'account-a', async (path, body, method) => {
+      if (method === 'POST') {
+        posts.push((body as { operation_id: string }).operation_id);
+        return { state: 'succeeded', result: { content: '{"reply":"不应发布","recommendations":[]}' } };
+      }
+      reads.push(path.split('/').at(-1)!);
+      return { state: 'queued' };
+    });
+    const writeStarted = Promise.withResolvers<void>();
+    const releaseWrite = Promise.withResolvers<void>();
+    const runAsync = env.deps.db.runAsync.bind(env.deps.db);
+    let hold = true;
+    env.deps.db.runAsync = (async (sql: string, params?: never[]) => {
+      if (hold && /INSERT INTO recipe_ai_requests/.test(sql)) {
+        hold = false;
+        writeStarted.resolve();
+        await releaseWrite.promise;
+      }
+      return runAsync(sql, params);
+    }) as typeof env.deps.db.runAsync;
+    const controller = new AbortController();
+    const pending = askRecipeAssistant({ ...env.deps, recipeCatalog, visionGateway }, [], '晚餐', controller.signal);
+    await writeStarted.promise;
+    controller.abort();
+    releaseWrite.resolve();
+    assert.equal((await pending).kind, 'server_pending');
+    assert.deepEqual(posts, []);
+    assert.deepEqual(reads, []);
+    const rows = await env.deps.db.getAllAsync<{ outcome: string; error_class: string | null }>(
+      'SELECT outcome, error_class FROM recipe_ai_requests');
+    assert.deepEqual(rows.map(row => ({ ...row })), [{ outcome: 'not_sent', error_class: 'unknown' }]);
+  } finally { env.cleanup(); }
 });
 
 test('offline managed recipe ask reports offline instead of sign_in even before session refresh', async () => {
@@ -671,8 +1003,44 @@ const recipeTerminal = (state: 'succeeded' | 'failed' | 'cancelled') => state ==
   ? { state, result: { content: '{"reply":"暂无合适食谱","recommendations":[]}' } }
   : { state };
 
+test('S-02 托管恢复只查询原 operationId，关闭中止在途 GET 且不再轮询', async t => {
+  const advance = pollClock(t);
+  const secondRead = Promise.withResolvers<void>();
+  const signals: (AbortSignal | undefined)[] = [];
+  let attempts = 0;
+  const scenario = await managedRecipePollFixture((_id, signal) => {
+    attempts++;
+    signals.push(signal);
+    if (attempts === 1) throw new AccountError(0, 'network');
+    secondRead.resolve();
+    return new Promise((_, reject) => {
+      signal?.addEventListener('abort', () => reject(new AccountError(0, 'network')), { once: true });
+    });
+  });
+  const controller = new AbortController();
+  try {
+    const run = scenario.ask('原问题', controller.signal);
+    await turn();
+    await advance(500);
+    const pending = await Promise.race([run, turn().then(() => undefined)]);
+    assert.ok(pending?.kind === 'server_pending' && pending.resume);
+    const id = scenario.posts[0]!;
+    const recovery = pending.resume(controller.signal);
+    await turn();
+    await advance(500);
+    await secondRead.promise;
+    controller.abort();
+    assert.equal(signals[1]?.aborted, true);
+    assert.equal((await recovery).kind, 'server_pending');
+    await advance(5_000);
+    assert.deepEqual(scenario.posts, [id]);
+    assert.deepEqual(scenario.reads, [id, id]);
+    assert.equal((await scenario.row(id))?.outcome, 'delivery_uncertain');
+  } finally { controller.abort(); scenario.cleanup(); }
+});
+
 async function managedRecipePollFixture(
-  lookup: (id: string) => unknown,
+  lookup: (id: string, signal?: AbortSignal) => unknown,
   submit: (id: string) => unknown = () => ({ state: 'queued' }),
 ) {
   const env = await makeEnv();
@@ -681,7 +1049,7 @@ async function managedRecipePollFixture(
   let identity = 'account-a';
   const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
     async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
-  const visionGateway = createVisionGateway(() => identity, async (path, body, method) => {
+  const visionGateway = createVisionGateway(() => identity, async (path, body, method, signal) => {
     if (method === 'POST') {
       const { operation_id: id } = body as { operation_id: string };
       posts.push(id);
@@ -689,7 +1057,7 @@ async function managedRecipePollFixture(
     }
     const id = path.split('/').at(-1)!;
     reads.push(id);
-    return lookup(id);
+    return lookup(id, signal);
   });
   const deps = { ...env.deps, newId: randomUUID, recipeCatalog, visionGateway };
   return {

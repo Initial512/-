@@ -33,6 +33,8 @@ export function readDashboardJobStates(db: SqlDatabase, date: string) {
 
 /** 读一个统计日的餐食（可只取其中一餐）；营养合计、目标由调用方决定是否计算。须在只读事务内调用。 */
 async function readDashboardMeals(tx: SqlExecutor, date: string, mealId: string | null): Promise<DashboardMeal[]> {
+  const idCondition = mealId === null ? '(? IS NULL OR m.id=?)' : 'm.id=?';
+  const params = mealId === null ? [date, mealId, mealId] : [date, mealId];
   const rows = await tx.getAllAsync<MealRow>(
     `SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.status, m.revision,
       (SELECT relative_path FROM meal_photos p WHERE meal_id=m.id AND status='local_saved' AND ${officialPhoto('p')} ORDER BY created_at,id LIMIT 1) AS photo_path,
@@ -40,11 +42,11 @@ async function readDashboardMeals(tx: SqlExecutor, date: string, mealId: string 
       ${foodCorrectionsJson('m')} AS food_corrections_json,
       (SELECT capture_source FROM meal_photos p WHERE meal_id=m.id AND status!='deleted' AND ${officialPhoto('p')} ORDER BY created_at,id LIMIT 1) AS capture_source,
       ${latestJobState} AS job_state
-     FROM meals m WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date=? AND (? IS NULL OR m.id=?)
-     ORDER BY captured_at_utc DESC,id`, [date, mealId, mealId]);
+     FROM meals m WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date=? AND ${idCondition}
+     ORDER BY captured_at_utc DESC,id`, params);
   const foods = await tx.getAllAsync<FoodRow>(
     `SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id
-     WHERE m.deleted_at IS NULL AND m.statistics_date=? AND (? IS NULL OR m.id=?) AND f.status != 'deleted' AND f.meal_revision=m.revision`, [date, mealId, mealId]);
+     WHERE m.deleted_at IS NULL AND m.statistics_date=? AND ${idCondition} AND f.status != 'deleted' AND f.meal_revision=m.revision`, params);
   const grouped = new Map<string, FoodRow[]>();
   // 原地 push：原来的 [...arr, f] 每个元素都复制一次数组，k 个食物是 k²/2 次拷贝。
   for (const f of foods) {

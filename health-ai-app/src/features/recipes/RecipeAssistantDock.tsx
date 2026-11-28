@@ -61,7 +61,7 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenR
   session: RecipeSession; hasKey: boolean; managed?: boolean; onOpenRecipe: (id: string) => void; onOpenKey: () => void;
   catalog?: RemoteRecipeCatalog;
 }) {
-  const { panelOpen, draft, setDraft, messages, sending, send, openPanel, collapsePanel, cancelRecovery } = session;
+  const { panelOpen, draft, setDraft, messages, sending, send, openPanel, collapsePanel, invalidatePanel, finishClose, cancelRecovery } = session;
   const isManaged = managed ?? !!catalog;
   const inset = useSafeAreaInsets();
   const { reduceMotion } = useMoonlight();
@@ -82,7 +82,7 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenR
   const [seen, setSeen] = useState(latestMessage);
   const hasConversation = messages.length > 0 || sending;
   const showsPanel = panelOpen && (hasConversation || !hasKey);
-  const canSend = hasKey && !sending && draft.trim().length > 0;
+  const canSend = hasKey && !closing && !sending && draft.trim().length > 0;
   const submit = () => { if (!canSend) return; void send(draft); setDraft(''); };
 
   const open = () => {
@@ -166,7 +166,12 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenR
     return () => anim.stop();
   }, [panelOpen, showsPanel, reduceMotion, expand, drag, fade]);
 
-  useEffect(() => () => { expand.stopAnimation(); drag.stopAnimation(); fade.stopAnimation(); }, [drag, expand, fade]);
+  useEffect(() => () => {
+    expand.stopAnimation();
+    drag.stopAnimation();
+    fade.stopAnimation();
+    finishClose();
+  }, [drag, expand, fade, finishClose]);
 
   const collapseComposer = useCallback(() => {
     Keyboard.dismiss();
@@ -185,19 +190,19 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenR
     drag.stopAnimation();
     fade.stopAnimation();
     setClosing(true);
+    const generation = invalidatePanel();
     Animated.parallel([
       Animated.timing(drag, { toValue: 200, duration: 190, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
       Animated.timing(fade, { toValue: 0, duration: 190, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
     ]).start(({ finished }) => {
+      if (!finishClose(generation)) return;
       setClosing(false);
       if (!finished) {
         drag.setValue(0);
         fade.setValue(1);
-        return;
       }
-      collapsePanel();
     });
-  }, [closing, collapsePanel, drag, expand, fade, reduceMotion]);
+  }, [closing, collapsePanel, drag, expand, fade, finishClose, invalidatePanel, reduceMotion]);
   const dismissPanel = hasConversation ? slideAway : collapseComposer;
   useOptionalBackInterceptor(panelOpen, dismissPanel);
 
@@ -241,7 +246,9 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenR
             </Pressable>
           </View> : null}
           <ScrollView ref={scroll} testID="recipe-assistant-chat" showsVerticalScrollIndicator={false} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled"
-            style={s.chat} contentContainerStyle={s.chatContent} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
+            style={s.chat} contentContainerStyle={s.chatContent}
+            onLayout={() => scroll.current?.scrollToEnd({ animated: false })}
+            onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
             {!hasKey ? <AssistantBubble text={isManaged ? '登录轻食记后可使用 AI 食谱推荐。' : RECIPE_NO_KEY_TEXT}>{keyButton}</AssistantBubble> : null}
             {messages.map(message => {
               if (message.role === 'user') return <View key={message.key} testID="recipe-user-bubble" style={s.userBubble}><Text style={s.userText}>{message.text}</Text></View>;
@@ -282,9 +289,9 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenR
           </Pressable>
           {/* 输入区从一开始就是展开后的宽度，被卡片裁掉露不出来的部分：宽度变化时文字不重排，卡片只横向变宽、高度不动。 */}
           {panelOpen ? <Animated.View style={[s.field, { width: full - ASSISTANT_BAR, opacity: expand }]}>
-            <Pressable accessible={false} disabled={!hasKey} onPress={() => inputRef.current?.focus()} style={[s.inputSlot, { minHeight: inputMinHeight }]}>
+            <Pressable accessible={false} disabled={!hasKey || closing} onPress={() => inputRef.current?.focus()} style={[s.inputSlot, { minHeight: inputMinHeight }]}>
               {/* Android 保留原生字体度量，并用顶部内边距补偿字形在行框中偏上的位置。 */}
-              <TextInput ref={inputRef} testID="recipe-assistant-input" value={draft} onChangeText={setDraft} editable={hasKey} multiline
+              <TextInput ref={inputRef} testID="recipe-assistant-input" value={draft} onChangeText={setDraft} editable={hasKey && !closing} multiline
                 numberOfLines={Platform.OS === 'web' ? 1 : undefined}
                 maxLength={MAX_QUESTION_CHARS} onFocus={() => { inputFocused.current = true; }} onBlur={() => { inputFocused.current = false; }}
                 placeholder={hasKey ? '想吃什么？来问问我吧！' : isManaged ? '登录后可用' : '配置 AI 密钥后可用'}
@@ -317,7 +324,7 @@ const s = StyleSheet.create({
   handleStrip: { height: 24, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   handleButton: { width: 64, height: '100%', alignItems: 'center', justifyContent: 'center' },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#D5DDE7' },
-  chat: { flexShrink: 1, minHeight: 0 },
+  chat: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
   chatContent: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 16, gap: 20 },
   rule: { height: StyleSheet.hairlineWidth, flexShrink: 0, backgroundColor: colors.control },
   // 输入栏：单行时总高 56，多行最多长到约 5 行；光球和发送钮贴底对齐。

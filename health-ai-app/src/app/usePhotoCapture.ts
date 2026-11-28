@@ -43,7 +43,6 @@ export function usePhotoCapture({
   const editing = useMemo(() => deps ? createMealEditing({
     db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin,
   }) : null, [deps]);
-  const [resultMealId, setResultMealId] = useState<string | null>(null);
   const [albumBackfill, updateAlbumBackfill] = useState<PhotoSelection | null>(null);
   const backfillRef = useRef<PhotoSelection | null>(null);
   const [pending, updatePending] = useState<Pending | null>(null);
@@ -99,7 +98,6 @@ export function usePhotoCapture({
         const result = await appendMealPhoto(deps, { ...selected.input, mealId: selected.mealId });
         if (isLive()) {
           setCameraSession(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined;
-          setResultMealId(null);
           if (isCurrentRoute()) dispatch({ type: 'push', route: { name: 'meal', mealId: selected.mealId, appendJobId: result.jobId } });
         }
         if (isLive()) void runQueue(deps, 'manual', result.jobId);
@@ -128,7 +126,6 @@ export function usePhotoCapture({
         if (isLive() && isCurrentRoute()) {
           if (selected.retakeOf) dispatch({ type: 'closeMeal', mealId: selected.retakeOf });
 
-          setResultMealId(first.mealId);
           if (selected.from === 'records' && placement) {
             // 重拍的记录留在原日期，饮食页停在那一天。
             dispatch({ type: 'replaceTop', route: { name: 'records', date: computeStatisticsDate(placement.capturedAtUtc, deps.tzOffsetMin()) } });
@@ -139,7 +136,7 @@ export function usePhotoCapture({
             dispatch({ type: 'replaceTop', route: { name: 'records', date: currentDay } });
             if (recordsDate && recordsDate !== currentDay) Alert.alert('已记录到今天', '拍照餐食按当前时间记录，饮食页已切换到今天。');
           }
-          dispatch({ type: 'openSavedMeal', mealId: first.mealId, from: selected.from === 'records' ? 'records' : 'camera' });
+          dispatch({ type: 'openSavedMeal', mealId: first.mealId, jobId: first.jobId, photoId: first.photoId, from: selected.from === 'records' ? 'records' : 'camera' });
         }
       }
       if (!isLive()) return;
@@ -282,7 +279,6 @@ export function usePhotoCapture({
     if (!lifetime.current.alive || !cameraSession || cameraSessionRef.current !== cameraSession || cameraStage !== 'recognizing') return;
     setCameraSession(null);
     setCameraPhoto(null);
-    setResultMealId(null);
     dispatch({ type: 'reset', stack: [{ name: 'home' }] });
   }, [lifetime, cameraSession, cameraStage, setCameraSession, dispatch]);
   const cancelReview = useCallback(() => {
@@ -319,17 +315,14 @@ export function usePhotoCapture({
     const below = navRef.current.stack.at(-2)?.name;
     void pick('camera', below === 'records' ? 'records' : 'home', false, undefined, mealId);
   }, [navRef, pick]);
-  const clearResult = useCallback(() => {
-    if (isCurrentRoute()) setResultMealId(null);
-  }, [isCurrentRoute]);
   // 保存即识别：不预先授权，保存成功后 save() 以 targetJobId 定向启动队列，授权与 Key 校验由 jobRunner/keyGate 负责。
   const recognize = useCallback(() => { void save(1, false); }, [save]);
 
   return {
     state: {
-      resultMealId, pending, albumBackfill: albumBackfill?.nav === nav ? albumBackfill.photo : null,
+      pending, albumBackfill: albumBackfill?.nav === nav ? albumBackfill.photo : null,
       cameraFrom: cameraSession?.from ?? null, cameraPhoto, cameraStage, submitting, submitMsg,
     },
-    actions: { pick, openRecordsCamera, save, capture, pickFromCamera, closeCamera, returnHomeFromRecognition, cancelReview, openAiKey, closeBackfill, confirmBackfill, retake, clearResult, recognize },
+    actions: { pick, openRecordsCamera, save, capture, pickFromCamera, closeCamera, returnHomeFromRecognition, cancelReview, openAiKey, closeBackfill, confirmBackfill, retake, recognize },
   };
 }

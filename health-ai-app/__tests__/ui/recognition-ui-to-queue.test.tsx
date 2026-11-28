@@ -5,9 +5,12 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { AppState, type AppStateStatus } from 'react-native';
 import App from '../../App.tsx';
 import { createAppDeps } from '../../src/bootstrap/composition.ts';
 import { loadDashboard } from '../../src/infrastructure/persistence/dashboardRepository.ts';
+import { applyRemoteRecord } from '../../src/infrastructure/persistence/cloudSyncRepository.ts';
+import { createVisionGateway } from '../../src/application/accounts/visionGateway.ts';
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
 import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx';
@@ -93,43 +96,22 @@ test('UI 入口「不对？补充说明」：说明经 MealRoute → 真实队�
   expect(env.calls).toHaveLength(3);
 });
 
-test('本地更正与补录更新营养、摄入比例和汇总，保留原识别并且不发新请求', async () => {
+test('详情页不再显示食物行右侧三点编辑钮；调整摄入比例更新营养和汇总且不发新请求', async () => {
   const recognition = JSON.parse(VALID_RECOGNITION);
   recognition.food_items[0].display_name = '煎蛋';
   env.setResponder(async () => okCompletion(JSON.stringify(recognition)));
   const id = await recordFirstMeal('煎蛋');
   const original = await env.deps.db.getFirstAsync('SELECT result_json FROM ai_jobs WHERE meal_id=?', [id]);
   await act(async () => home().onOpenMeal(id));
-  const openPhotoEdit = async () => fireEvent.press(await screen.findByRole('button', { name: '编辑照片 1' }));
-  await openPhotoEdit();
-  await fireEvent.press(await screen.findByRole('button', { name: '更正煎蛋' }));
-  await fireEvent.changeText(await screen.findByLabelText('食物名称'), '米饭');
-  await fireEvent.changeText(screen.getByLabelText('数量或份量'), '1 碗');
-  await fireEvent.press(screen.getByRole('button', { name: '保存食物' }));
-  await screen.findByText('米饭');
-  expect(screen.queryByText('煎蛋')).toBeNull();
+  await screen.findByText('煎蛋');
+  expect(screen.queryByRole('button', { name: '编辑照片 1' })).toBeNull();
 
-  await openPhotoEdit();
-  await fireEvent.press(await screen.findByRole('button', { name: '补录漏识别食物' }));
-  await fireEvent.changeText(await screen.findByLabelText('食物名称'), '苹果');
-  await fireEvent.changeText(screen.getByLabelText('数量或份量'), '1 个');
-  await fireEvent.press(screen.getByRole('button', { name: '保存食物' }));
-  await screen.findByText('苹果');
-  expect(screen.getByText('未关联照片')).toBeTruthy();
   await fireEvent.press(screen.getByRole('radio', { name: '照片 1 ½ 份' }));
   await screen.findByRole('radio', { name: '照片 1 ½ 份', checked: true });
-  expect(screen.getByRole('radio', { name: '未关联照片 整份', checked: true })).toBeTruthy();
   const dashboard = async () => (await loadDashboard(env.deps.db, env.clock.t, 480));
-  const withApple = await dashboard();
-  expect(withApple.total?.kcal).toBeCloseTo(192.14);
-  expect(withApple.total).toEqual(withApple.meals[0]?.nutrition);
-  expect(withApple.total?.carbs).toBeCloseTo(46.2617);
-
-  await fireEvent.press(screen.getByRole('button', { name: '编辑未关联照片' }));
-  await fireEvent.press(await screen.findByRole('button', { name: '更正苹果' }));
-  await fireEvent.press(await screen.findByRole('button', { name: '从本餐移除' }));
-  await waitFor(() => expect(screen.queryByText('苹果')).toBeNull());
-  expect((await dashboard()).total?.kcal).toBe(97.5);
+  const half = await dashboard();
+  expect(half.total?.kcal).toBeCloseTo(97.5);
+  expect(half.total).toEqual(half.meals[0]?.nutrition);
   expect(await env.deps.db.getFirstAsync('SELECT result_json FROM ai_jobs WHERE meal_id=?', [id])).toEqual(original);
   expect(env.calls).toHaveLength(1);
 });
@@ -178,4 +160,359 @@ test('UI 入口并发：A 在途时从首页拍/选 B，B 在 A 结束后经真�
   expect(foods.find(f => f.meal_id === a)?.display_name).toBe('米饭');
   expect(foods.find(f => f.meal_id !== a)?.display_name).toBe('面条');
   expect(env.calls).toHaveLength(2);
+});
+
+type ManagedRequest = { method: string; operationId: string; intent?: string };
+
+function useManagedGateway(respond: (request: ManagedRequest) => unknown | Promise<unknown>) {
+  const requests: ManagedRequest[] = [];
+  env.deps.visionGateway = createVisionGateway(() => 'synthetic-account', async (path, body, method) => {
+    const request = {
+      method: method ?? 'GET',
+      operationId: method === 'POST' ? (body as { operation_id: string }).operation_id : path.split('/').at(-1)!,
+      intent: method === 'POST' ? (body as { intent?: string }).intent : undefined,
+    };
+    requests.push(request);
+    return respond(request);
+  });
+  return requests;
+}
+
+async function selectManagedFirstMeal(name: string) {
+  await env.deps.db.runAsync("INSERT INTO app_settings(key,value) VALUES('health_onboarding_seen','1')");
+  const uri = await writeFakePhoto(env.srcDir, `${name}.jpg`);
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [{ uri, width: 10, height: 10 }] });
+  const app = await render(<App />);
+  await screen.findByRole('button', { name: '记录一餐' });
+  await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
+  await act(async () => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onLibrary());
+  return app;
+}
+
+const managedSuccess = () => ({ state: 'succeeded', result: { content: VALID_RECOGNITION } });
+
+test('托管识别已成功但本地写入失败：重试只查询原任务并保存结果', async () => {
+  const requests = useManagedGateway(request => request.method === 'POST' ? { state: 'queued' } : managedSuccess());
+  await env.deps.db.runAsync(`CREATE TRIGGER fail_result_write BEFORE INSERT ON food_items
+    BEGIN SELECT RAISE(ABORT, 'synthetic result write error'); END`);
+  await selectManagedFirstMeal('managed-result-save');
+  const retry = await screen.findByRole('button', { name: '重试识别' });
+  const original = requests[0]!.operationId;
+  expect(await env.deps.db.getFirstAsync('SELECT state,last_error_class FROM ai_jobs WHERE id=?', [original]))
+    .toEqual({ state: 'failed_final', last_error_class: 'result_save' });
+  await env.deps.db.runAsync('DROP TRIGGER fail_result_write');
+  await fireEvent.press(retry);
+  await screen.findByRole('header', { name: '识别结果' });
+  expect(await screen.findByLabelText('约 195')).toBeTruthy();
+  expect(requests.map(({ method, operationId }) => [method, operationId])).toEqual([
+    ['POST', original], ['GET', original], ['GET', original],
+  ]);
+  expect(await env.deps.db.getAllAsync('SELECT id,state FROM ai_jobs')).toEqual([{ id: original, state: 'completed' }]);
+  expect(await env.deps.db.getAllAsync('SELECT job_id FROM job_cost_consents')).toEqual([{ job_id: original }]);
+  expect(await env.deps.db.getAllAsync('SELECT job_id,outcome FROM job_request_attempts'))
+    .toEqual([{ job_id: original, outcome: 'succeeded' }]);
+});
+
+test('首识别结果页追加失败：返回后可重开同一张追加照片的失败状态并重试', async () => {
+  const requests = useManagedGateway(request => {
+    if (request.method === 'POST') return { state: 'queued' };
+    return request.operationId === requests[2]?.operationId ? { state: 'failed' } : managedSuccess();
+  });
+  await selectManagedFirstMeal('initial-before-append-retry');
+  await screen.findByRole('header', { name: '识别结果' });
+  const uri = await writeFakePhoto(env.srcDir, 'appended-with-terminal-failure.jpg');
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [{ uri, width: 10, height: 10 }] });
+  await fireEvent.press(await screen.findByRole('button', { name: '添加照片' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '从相册选择' }));
+  await screen.findByRole('button', { name: '重试识别' });
+  const failed = requests[2]!.operationId;
+  expect(await env.deps.db.getFirstAsync('SELECT state,last_error_message FROM ai_jobs WHERE id=?', [failed]))
+    .toEqual({ state: 'failed_final', last_error_message: '服务器识别失败' });
+  const photoUri = screen.getByLabelText('餐食照片').props.source.uri;
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  await screen.findByRole('header', { name: '识别结果' });
+  await fireEvent.press(await screen.findByRole('button', { name: /查看新增照片/ }));
+  expect((await screen.findByLabelText('餐食照片')).props.source.uri).toBe(photoUri);
+  await fireEvent.press(await screen.findByRole('button', { name: '重试识别' }));
+  await screen.findByRole('header', { name: '识别结果' });
+  expect(requests.map(request => request.method)).toEqual(['POST', 'GET', 'POST', 'GET', 'POST', 'GET']);
+  expect(requests[4]!.operationId).not.toBe(failed);
+  expect(screen.queryByRole('button', { name: /查看新增照片/ })).toBeNull();
+});
+
+test('多图纠正等待期间餐食版本变化：丢弃过期结果并返回已保存结果', async () => {
+  let startLookup!: () => void;
+  let releaseLookup!: () => void;
+  const lookupStarted = new Promise<void>(resolve => { startLookup = resolve; });
+  const lookupGate = new Promise<void>(resolve => { releaseLookup = resolve; });
+  const requests = useManagedGateway(async request => {
+    if (request.method === 'POST') return { state: 'queued' };
+    if (request.operationId === requests[4]?.operationId) {
+      startLookup();
+      await lookupGate;
+    }
+    return managedSuccess();
+  });
+  await selectManagedFirstMeal('initial-before-stale-correction');
+  await screen.findByRole('header', { name: '识别结果' });
+  const uri = await writeFakePhoto(env.srcDir, 'second-before-correction.jpg');
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [{ uri, width: 10, height: 10 }] });
+  await fireEvent.press(await screen.findByRole('button', { name: '添加照片' }));
+  await fireEvent.press(await screen.findByRole('button', { name: '从相册选择' }));
+  await screen.findByRole('button', { name: '切换到第 2 张照片' });
+  await fireEvent.press(await screen.findByRole('button', { name: '不对？补充说明' }));
+  await fireEvent.changeText(await screen.findByLabelText('补充食物说明'), '这是糙米饭');
+  await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
+  await lookupStarted;
+
+  const correction = requests[4]!.operationId;
+  const job = (await env.deps.db.getFirstAsync<{ meal_id: string }>('SELECT meal_id FROM ai_jobs WHERE id=?', [correction]))!;
+  await env.deps.db.transaction(async tx => {
+    await tx.runAsync('UPDATE meals SET revision=revision+1 WHERE id=?', [job.meal_id]);
+    await tx.runAsync("UPDATE food_items SET meal_revision=meal_revision+1 WHERE meal_id=? AND status='active'", [job.meal_id]);
+  });
+  await act(async () => releaseLookup());
+  await screen.findByRole('header', { name: '识别结果' });
+  expect(await screen.findByRole('button', { name: '不对？补充说明' })).toBeEnabled();
+  expect(await env.deps.db.getFirstAsync('SELECT state FROM ai_jobs WHERE id=?', [correction])).toEqual({ state: 'cancelled' });
+  expect(requests.filter(request => request.operationId === correction).map(request => request.method)).toEqual(['POST', 'GET']);
+});
+
+test('vc66 首识别固定原 jobId：占位任务插入和删除后仍显示原照片与完整结果', async () => {
+  let releasePost!: () => void;
+  let postStarted!: () => void;
+  const started = new Promise<void>(resolve => { postStarted = resolve; });
+  const postGate = new Promise<void>(resolve => { releasePost = resolve; });
+  const requests = useManagedGateway(async request => {
+    if (request.method === 'POST') { postStarted(); await postGate; return { state: 'queued' }; }
+    return managedSuccess();
+  });
+  let remoteChanges = () => {};
+  env.deps.sync = {
+    start: () => undefined,
+    subscribeToRemoteChanges: (listener: () => void) => { remoteChanges = listener; return () => undefined; },
+  } as unknown as NonNullable<typeof env.deps.sync>;
+
+  await selectManagedFirstMeal('managed-placeholder');
+  await started;
+  const original = await env.deps.db.getFirstAsync<{ id: string; meal_id: string; photo_id: string; relative_path: string; created_at: number; updated_at: number }>(
+    'SELECT j.id,j.meal_id,j.photo_id,j.created_at,j.updated_at,p.relative_path FROM ai_jobs j JOIN meal_photos p ON p.id=j.photo_id');
+  expect(original).toBeDefined();
+  const placeholderId = `cloud-sync-${original!.meal_id}`;
+  await env.deps.db.transaction(async tx => {
+    const meal = await tx.getFirstAsync<Record<string, unknown>>('SELECT * FROM meals WHERE id=?', [original!.meal_id]);
+    const photo = await tx.getFirstAsync('SELECT * FROM meal_photos WHERE id=?', [original!.photo_id]);
+    await applyRemoteRecord(tx, { entity_type: 'meal', entity_id: original!.meal_id, revision: 1, deleted: false,
+      payload: { schema_version: 1, meal: { ...meal, status: 'local_saved', updated_at: env.clock.t + 1000 }, photos: [photo], sources: [], foods: [] } }, env.clock.t, true);
+  });
+  await act(async () => { remoteChanges(); });
+  await waitFor(() => expect(screen.getByText('AI 正在识别这张照片')).toBeTruthy());
+  expect(screen.getByLabelText('餐食照片').props.source.uri).toBe(env.deps.files.toUri(original!.relative_path));
+  const placeholder = await env.deps.db.getFirstAsync('SELECT id FROM ai_jobs WHERE id=?', [placeholderId]);
+
+  await env.deps.db.transaction(async tx => {
+    const meal = await tx.getFirstAsync<Record<string, unknown>>('SELECT * FROM meals WHERE id=?', [original!.meal_id]);
+    const photo = await tx.getFirstAsync('SELECT * FROM meal_photos WHERE id=?', [original!.photo_id]);
+    await applyRemoteRecord(tx, { entity_type: 'meal', entity_id: original!.meal_id, revision: 2, deleted: false,
+      payload: { schema_version: 1, meal: { ...meal, status: 'completed', revision: 2 }, photos: [photo], sources: [original],
+        foods: [{ id: `${original!.id}:0`, meal_id: original!.meal_id, meal_revision: 2, display_name: '米饭', status: 'active',
+          kcal_est: 195, kcal_low: 145, kcal_high: 260, protein_g: 4, fat_g: 0.4, carbs_g: 42, source_kind: 'ai_fallback',
+          source_ref: 'mock-vision', source_version: 'food-portion-v8', updated_at: env.clock.t, candidate_index: 0,
+          source_photo_id: original!.photo_id, source_job_id: original!.id }] } }, env.clock.t, true);
+  });
+  await act(async () => { remoteChanges(); });
+  expect(screen.getByLabelText('餐食照片').props.source.uri).toBe(env.deps.files.toUri(original!.relative_path));
+
+  await act(async () => releasePost());
+  await waitFor(async () => {
+    expect((await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM ai_jobs WHERE id=?', [original!.id]))?.state).toBe('completed');
+  });
+  expect(await screen.findByRole('header', { name: '识别结果' })).toBeTruthy();
+  expect(placeholder).toBeNull();
+  expect(await env.deps.db.getAllAsync('SELECT id,meal_revision FROM food_items WHERE meal_id=?', [original!.meal_id]))
+    .toEqual([{ id: `${original!.id}:0`, meal_revision: 2 }]);
+
+  await env.deps.db.runAsync('DELETE FROM ai_jobs WHERE id=?', [placeholderId]);
+  await act(async () => { remoteChanges(); });
+  expect(await screen.findByRole('header', { name: '识别结果' })).toBeTruthy();
+  expect(screen.getByLabelText('本机餐食照片').props.source.uri).toContain(original!.photo_id);
+  expect(screen.getByText('查看大图')).toBeTruthy();
+  expect(screen.getByText('估算热量')).toBeTruthy();
+  expect(screen.getByRole('header', { name: '食物列表' })).toBeTruthy();
+  expect(screen.getAllByText(/AI 估算，实际摄入/)).toHaveLength(1);
+  expect(screen.getByLabelText('约 195')).toBeTruthy();
+  expect(screen.getByText('蛋白质')).toBeTruthy();
+  expect(screen.getByText(/4\.0/)).toBeTruthy();
+  expect(screen.getByText('脂肪')).toBeTruthy();
+  expect(screen.getByText(/0\.4/)).toBeTruthy();
+  expect(screen.getByText('碳水')).toBeTruthy();
+  expect(screen.getByText(/42\.0/)).toBeTruthy();
+  expect(screen.getAllByText('米饭').length).toBeGreaterThan(0);
+  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
+  await screen.findByRole('button', { name: '记录一餐' });
+  await act(async () => home().onOpenMeal(original!.meal_id));
+  expect(await screen.findByRole('header', { name: '餐食详情' })).toBeTruthy();
+  expect(screen.getByText('本餐热量')).toBeTruthy();
+  expect(screen.queryByText('查看大图')).toBeNull();
+  expect(screen.getByLabelText('本机餐食照片').props.source.uri).toContain(original!.photo_id);
+  expect(screen.getAllByText('米饭').length).toBeGreaterThan(0);
+  expect(requests.map(request => request.operationId)).toEqual([original!.id, original!.id]);
+});
+
+test.each(['回前台', '重启重开'] as const)('%s只查询原识别，旧同步占位不影响照片或营养', async scenario => {
+  const priorState = AppState.currentState;
+  const priorSubscribe = AppState.addEventListener;
+  const listeners = new Set<(state: AppStateStatus) => void>();
+  AppState.addEventListener = (event, listener) => {
+    const onChange = listener as (state: AppStateStatus) => void;
+    if (event === 'change') listeners.add(onChange);
+    return { remove: () => { listeners.delete(onChange); } };
+  };
+  AppState.currentState = 'active';
+  try {
+    let resultAvailable = false;
+    const requests = useManagedGateway(request => {
+      if (request.method === 'POST') return { state: 'queued' };
+      return resultAvailable ? managedSuccess() : { state: 'delivery_uncertain' };
+    });
+    const app = await selectManagedFirstMeal(`resume-${scenario}`);
+    await screen.findByRole('button', { name: '重试识别' });
+    const original = (await env.deps.db.getFirstAsync<{ id: string; meal_id: string; photo_id: string }>('SELECT id,meal_id,photo_id FROM ai_jobs'))!;
+    await env.deps.db.runAsync(`INSERT INTO ai_jobs(id,idempotency_key,kind,meal_id,photo_id,state,attempts,model,prompt_version,created_at,updated_at)
+      VALUES (?,?,'recognize_photo',?,?,'cancelled',0,'cloud_sync','cloud_sync',?,?)`,
+    [`cloud-sync-${original.meal_id}`, 'legacy-cloud-placeholder', original.meal_id, original.photo_id, env.clock.t + 1000, env.clock.t + 1000]);
+    if (scenario === '回前台') {
+      resultAvailable = true;
+      await act(() => {
+        for (const state of ['background', 'active'] as const) {
+          AppState.currentState = state;
+          for (const listener of listeners) listener(state);
+        }
+      });
+      expect(await screen.findByRole('header', { name: '识别结果' })).toBeTruthy();
+    } else {
+      await app.unmount();
+      resultAvailable = true;
+      await render(<App />);
+      await screen.findByRole('button', { name: '记录一餐' });
+      await act(() => home().onOpenMeal(original.meal_id));
+      expect(await screen.findByRole('header', { name: '餐食详情' })).toBeTruthy();
+    }
+    expect(await screen.findByLabelText('约 195')).toBeTruthy();
+    expect(screen.getByLabelText('本机餐食照片').props.source.uri).toContain(original.photo_id);
+    expect(requests.filter(request => request.method === 'POST')).toHaveLength(1);
+    expect(requests.filter(request => request.method === 'GET').length).toBeGreaterThanOrEqual(2);
+    expect(new Set(requests.map(request => request.operationId))).toEqual(new Set([original.id]));
+    expect(await env.deps.db.getAllAsync('SELECT source_job_id FROM food_items WHERE meal_id=?', [original.meal_id])).toEqual([{ source_job_id: original.id }]);
+  } finally {
+    AppState.addEventListener = priorSubscribe;
+    AppState.currentState = priorState;
+  }
+});
+
+for (const terminal of ['failed', 'cancelled', 'delivery_uncertain'] as const) test(`托管 ${terminal} 后手动重试：连点只按各自语义恢复并展示原照片结果`, async () => {
+  const requests = useManagedGateway(request => {
+    if (request.method === 'POST') return { state: 'queued' };
+    const original = requests[0]!.operationId;
+    return request.operationId === original && requests.filter(item => item.operationId === original).length === 2
+      ? { state: terminal } : managedSuccess();
+  });
+  await selectManagedFirstMeal(`managed-${terminal}`);
+  const retry = await screen.findByRole('button', { name: '重试识别' });
+  const original = await env.deps.db.getFirstAsync<{ id: string; meal_id: string; photo_id: string }>('SELECT id,meal_id,photo_id FROM ai_jobs');
+  expect(original).toBeDefined();
+  const consentBefore = await env.deps.db.getAllAsync('SELECT * FROM job_cost_consents ORDER BY job_id');
+  const attemptsBefore = await env.deps.db.getAllAsync('SELECT * FROM job_request_attempts ORDER BY rowid');
+
+  await act(async () => { fireEvent.press(retry); fireEvent.press(retry); });
+  expect(await screen.findByRole('header', { name: '识别结果' }, { timeout: 4_000 })).toBeTruthy();
+  expect(screen.getByLabelText('本机餐食照片')).toBeTruthy();
+  expect(screen.getByLabelText('约 195')).toBeTruthy();
+  expect(screen.getAllByText('米饭').length).toBeGreaterThan(0);
+
+  const jobs = await env.deps.db.getAllAsync<{ id: string; meal_id: string; photo_id: string; state: string }>('SELECT id,meal_id,photo_id,state FROM ai_jobs ORDER BY created_at,id');
+  const consents = await env.deps.db.getAllAsync('SELECT * FROM job_cost_consents ORDER BY job_id');
+  const attempts = await env.deps.db.getAllAsync('SELECT * FROM job_request_attempts ORDER BY rowid');
+  if (terminal === 'delivery_uncertain') {
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({ ...original, state: 'completed' });
+    expect(requests.map(request => request.method)).toEqual(['POST', 'GET', 'GET']);
+    expect(requests.map(request => request.operationId)).toEqual([original!.id, original!.id, original!.id]);
+    expect(consents).toEqual(consentBefore);
+    expect(attempts).toEqual(attemptsBefore);
+  } else {
+    expect(jobs).toHaveLength(2);
+    expect(jobs[0]).toMatchObject({ ...original, state: 'failed_final' });
+    expect(jobs[1]).toMatchObject({ meal_id: original!.meal_id, photo_id: original!.photo_id, state: 'completed' });
+    expect(jobs[1]!.id).not.toBe(original!.id);
+    expect(requests.map(request => request.method)).toEqual(['POST', 'GET', 'POST', 'GET']);
+    expect(requests.map(request => request.operationId)).toEqual([original!.id, original!.id, jobs[1]!.id, jobs[1]!.id]);
+    expect(consents.slice(0, 1)).toEqual(consentBefore);
+    expect(attempts.slice(0, 1)).toEqual(attemptsBefore);
+    expect(consents).toHaveLength(2);
+    expect(attempts).toHaveLength(2);
+  }
+});
+
+for (const terminal of ['failed', 'cancelled', 'delivery_uncertain'] as const) test(`首识别 ${terminal} 重试遇到更新占位任务仍追踪目标 jobId`, async () => {
+  let lookupStarted!: () => void;
+  let releaseLookup!: () => void;
+  const started = new Promise<void>(resolve => { lookupStarted = resolve; });
+  const gate = new Promise<void>(resolve => { releaseLookup = resolve; });
+  const requests = useManagedGateway(async request => {
+    const original = requests[0]?.operationId;
+    if (request.method === 'POST') return { state: 'queued' };
+    if (request.operationId === original && requests.filter(item => item.operationId === original).length === 2) return { state: terminal };
+    lookupStarted();
+    await gate;
+    return managedSuccess();
+  });
+  let remoteChanges = () => {};
+  env.deps.sync = {
+    start: () => undefined,
+    subscribeToRemoteChanges: (listener: () => void) => { remoteChanges = listener; return () => undefined; },
+  } as unknown as NonNullable<typeof env.deps.sync>;
+  await selectManagedFirstMeal(`managed-retry-placeholder-${terminal}`);
+  const retry = await screen.findByRole('button', { name: '重试识别' });
+  const original = await env.deps.db.getFirstAsync<{ id: string; meal_id: string; photo_id: string }>('SELECT id,meal_id,photo_id FROM ai_jobs');
+  expect(original).toBeDefined();
+  await act(async () => { fireEvent.press(retry); fireEvent.press(retry); });
+  await started;
+
+  const target = await env.deps.db.getFirstAsync<{ id: string; meal_id: string; photo_id: string }>(
+    "SELECT id,meal_id,photo_id FROM ai_jobs WHERE id NOT LIKE 'cloud-sync-%' ORDER BY created_at DESC,id DESC LIMIT 1");
+  expect(target).toBeDefined();
+  expect(target!.photo_id).toBe(original!.photo_id);
+  if (terminal === 'delivery_uncertain') expect(target!.id).toBe(original!.id);
+  else expect(target!.id).not.toBe(original!.id);
+  const placeholderId = `cloud-sync-${target!.meal_id}`;
+  await env.deps.db.runAsync(`INSERT INTO ai_jobs (id,idempotency_key,kind,meal_id,photo_id,state,attempts,prompt_version,created_at,updated_at)
+    VALUES (?,?,'recognize_photo',?,?,'cancelled',0,'cloud_sync',?,?)`,
+  [placeholderId, `cloud-sync:${target!.meal_id}`, target!.meal_id, target!.photo_id, env.clock.t + 1000, env.clock.t + 1000]);
+  await act(async () => { remoteChanges(); });
+  await waitFor(() => expect(screen.getByLabelText('餐食照片')).toBeTruthy());
+
+  await act(async () => releaseLookup());
+  await waitFor(async () => {
+    expect((await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM ai_jobs WHERE id=?', [target!.id]))?.state).toBe('completed');
+  });
+  expect(await screen.findByRole('header', { name: '识别结果' })).toBeTruthy();
+  expect(screen.getByLabelText('本机餐食照片').props.source.uri).toContain(target!.photo_id);
+  expect(screen.getByLabelText('约 195')).toBeTruthy();
+  expect(screen.getByText(/4\.0/)).toBeTruthy();
+  expect(screen.getByText(/0\.4/)).toBeTruthy();
+  expect(screen.getByText(/42\.0/)).toBeTruthy();
+  expect(screen.getAllByText('米饭').length).toBeGreaterThan(0);
+
+  await env.deps.db.runAsync('DELETE FROM ai_jobs WHERE id=?', [placeholderId]);
+  await act(async () => { remoteChanges(); });
+  expect(await screen.findByRole('header', { name: '识别结果' })).toBeTruthy();
+  expect(screen.getByLabelText('本机餐食照片').props.source.uri).toContain(target!.photo_id);
+  expect(screen.getAllByText('米饭').length).toBeGreaterThan(0);
+  const count = (operationId: string, method: string) => requests.filter(request => request.operationId === operationId && request.method === method).length;
+  expect(count(original!.id, 'POST')).toBe(1);
+  expect(count(original!.id, 'GET')).toBe(terminal === 'delivery_uncertain' ? 2 : 1);
+  expect(count(target!.id, 'POST')).toBe(1);
+  expect(count(target!.id, 'GET')).toBe(terminal === 'delivery_uncertain' ? 2 : 1);
+  expect(requests).toHaveLength(terminal === 'delivery_uncertain' ? 3 : 4);
 });

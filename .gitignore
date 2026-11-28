@@ -1,6 +1,7 @@
 # Secrets and local user data (all directories)
 .env
 .env.*
+!/backend/.env.example
 *.pem
 *.key
 *.p12

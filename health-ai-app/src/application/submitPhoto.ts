@@ -31,6 +31,7 @@ export interface SubmitPhotoResult {
   created: boolean;
   mealId: string;
   jobId?: string;
+  photoId?: string;
 }
 
 const inFlight = new Map<string, Promise<SubmitPhotoResult>>();
@@ -99,5 +100,5 @@ async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitP
     logger.info('submit.created', { mealId: res.mealId, bytes: persisted.byteSize });
   }
   if (input.retake) await finishRetake(deps, input.clientOpId);
-  return res.created ? { ...res, jobId } : res;
+  return res.created ? { ...res, jobId, photoId } : res;
 }

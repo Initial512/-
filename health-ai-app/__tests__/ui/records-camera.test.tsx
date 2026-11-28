@@ -291,18 +291,3 @@ test('hardware and close button both guard saving', async () => {
   await fireEvent(screen.getByRole('button', { name: '关闭相机' }), 'requestClose');
   expect(onClose).not.toHaveBeenCalled();
 });
-
-test('recognition replaces camera controls with the shared progress page', async () => {
-  const onReturnHome = jest.fn();
-  const onClose = jest.fn();
-  await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic.jpg" stage="recognizing"
-    message={null} onReturnHome={onReturnHome} onCapture={jest.fn()}
-    onLibrary={jest.fn()} onClose={onClose} onCancelReview={jest.fn()} onRecognize={jest.fn()} onAiKey={jest.fn()} /></Providers>);
-  expect(screen.getByRole('header', { name: '正在识别' })).toBeTruthy();
-  expect(screen.getByText('AI 正在识别这张照片')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: '拍下这一餐' })).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: '返回首页' }));
-  await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
-  expect(onReturnHome).toHaveBeenCalledTimes(2);
-  expect(onClose).not.toHaveBeenCalled();
-});

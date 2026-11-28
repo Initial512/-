@@ -55,6 +55,14 @@ export class AccountSession {
     return work;
   }
   private check(g: number) { if (g !== this.generation) throw new AccountError(401, 'superseded'); }
+  private checkIdentity(g: number, ownerUserId?: string) {
+    this.check(g);
+    if (ownerUserId !== undefined && this.state.user?.id !== ownerUserId) throw new AccountError(401, 'account_mismatch');
+  }
+  private checkRequest(g: number, ownerUserId?: string, signal?: AbortSignal) {
+    this.checkIdentity(g, ownerUserId);
+    if (signal?.aborted) throw new AccountError(0, 'cancelled');
+  }
   async restore({ localFirst = false } = {}) {
     const g = this.generation;
     if (this.restoreCheck?.generation === g) {
@@ -191,34 +199,39 @@ export class AccountSession {
     void work.finally(() => { if (this.flight === work) this.flight = null; this.lateRevocations.delete(g); }).catch(() => undefined);
     return work;
   }
-  authorized(path: string, body?: unknown, method?: string, observeHttp?: (status: number) => void) {
+  authorized(path: string, body?: unknown, method?: string, observeHttp?: (status: number) => void, expectedOwnerUserId?: string,
+    signal?: AbortSignal) {
+    const g = this.generation;
+    this.checkRequest(g, expectedOwnerUserId, signal);
     const pending = this.restoreCheck;
-    if (!pending || pending.generation !== this.generation) return this.requestAuthorized(path, body, method, observeHttp);
+    if (!pending || pending.generation !== g) return this.requestAuthorized(path, body, method, observeHttp, g, expectedOwnerUserId, signal);
     return pending.work.then(() => {
-      this.check(pending.generation);
-      return this.requestAuthorized(path, body, method, observeHttp);
+      this.checkRequest(g, expectedOwnerUserId, signal);
+      return this.requestAuthorized(path, body, method, observeHttp, g, expectedOwnerUserId, signal);
     });
   }
-  private async requestAuthorized(path: string, body?: unknown, method?: string, observeHttp?: (status: number) => void) {
-    const g = this.generation;
+  private async requestAuthorized(path: string, body?: unknown, method?: string, observeHttp?: (status: number) => void,
+    g = this.generation, expectedOwnerUserId?: string, signal?: AbortSignal) {
+    this.checkRequest(g, expectedOwnerUserId, signal);
     if (path.startsWith('/v1/ai/') && !hasCurrentAgreements(this.state.user?.agreements)) {
       throw new AccountError(403, 'agreements_required');
     }
     const send = async (token: string) => {
-      this.check(g);
+      this.checkRequest(g, expectedOwnerUserId, signal);
       try {
-        const result = await (observeHttp && this.api.requestWithHttpStatus ? this.api.requestWithHttpStatus(path, body, token, method, observeHttp)
-          : this.api.request(path, body, token, method));
-        this.check(g);
+        const result = await (observeHttp && this.api.requestWithHttpStatus
+          ? this.api.requestWithHttpStatus(path, body, token, method, observeHttp, signal)
+          : this.api.request(path, body, token, method, signal));
+        this.checkIdentity(g, expectedOwnerUserId);
         return result;
       } catch (error) {
         if (!(error instanceof AccountError) || error.status !== 401) throw error;
-        this.check(g);
+        this.checkIdentity(g, expectedOwnerUserId);
         // Older servers used 401 for both a wrong current password and a stale token.
         if (path === '/v1/auth/password/change' || (path === '/v1/me' && method === 'DELETE')) {
           try {
             const user = accountUser(await this.api.request('/v1/me', undefined, token));
-            this.check(g);
+            this.checkIdentity(g, expectedOwnerUserId);
             if (user.id === this.state.user?.id && user.status === 'active') {
               throw new AccountError(400, 'incorrect_password');
             }
@@ -229,20 +242,36 @@ export class AccountSession {
         throw error;
       }
     };
-    const token = this.access && this.expires > this.now() + 5000 ? this.access : await this.refresh();
+    let token: string;
+    try { token = this.access && this.expires > this.now() + 5000 ? this.access : await this.refresh(); }
+    catch (error) {
+      this.checkIdentity(g, expectedOwnerUserId);
+      if (signal?.aborted) throw new AccountError(0, 'cancelled');
+      throw error;
+    }
+    this.checkRequest(g, expectedOwnerUserId, signal);
     try { return await send(token); }
     catch (error) {
       if (!(error instanceof AccountError) || error.status !== 401) throw error;
-      this.check(g);
+      this.checkIdentity(g, expectedOwnerUserId);
+      if (signal?.aborted) throw error;
       if (path === '/v1/ai/recognitions') {
         if ((!this.access || this.access === token) && !this.flight) await this.requireLogin(g);
         throw error;
       }
       // Another request may already have rotated the token while this response was delayed.
-      const next = this.access && this.access !== token ? this.access : await this.refresh();
+      let next: string;
+      try { next = this.access && this.access !== token ? this.access : await this.refresh(); }
+      catch (refreshError) {
+        this.checkIdentity(g, expectedOwnerUserId);
+        if (signal?.aborted) throw error;
+        throw refreshError;
+      }
+      this.checkIdentity(g, expectedOwnerUserId);
+      if (signal?.aborted) throw error;
       try { return await send(next); }
       catch (again) {
-        this.check(g);
+        this.checkIdentity(g, expectedOwnerUserId);
         if (again instanceof AccountError && again.status === 401) await this.requireLogin(g);
         throw again;
       }

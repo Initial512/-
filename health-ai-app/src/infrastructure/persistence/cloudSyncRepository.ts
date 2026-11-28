@@ -297,7 +297,9 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
   const restoring = !!await tx.getFirstAsync('SELECT 1 FROM meals WHERE id=? AND deleted_at IS NOT NULL', [id]);
   await tx.runAsync(`INSERT INTO meals(id,client_op_id,captured_at_utc,local_tz_offset_min,statistics_date,meal_type,status,revision,created_at,updated_at,deleted_at,user_description)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET client_op_id=excluded.client_op_id,captured_at_utc=excluded.captured_at_utc,
-    local_tz_offset_min=excluded.local_tz_offset_min,statistics_date=excluded.statistics_date,meal_type=excluded.meal_type,status=excluded.status,
+    local_tz_offset_min=excluded.local_tz_offset_min,statistics_date=excluded.statistics_date,meal_type=excluded.meal_type,
+    status=CASE WHEN excluded.status='local_saved' AND meals.status IN ('queued','processing','retry_wait')
+      THEN meals.status ELSE excluded.status END,
     revision=excluded.revision,created_at=excluded.created_at,updated_at=excluded.updated_at,deleted_at=excluded.deleted_at,user_description=excluded.user_description`,
   [id, requiredString(meal.client_op_id, 'client_op_id'), requiredNumber(meal.captured_at_utc, 'captured_at_utc'),
     requiredNumber(meal.local_tz_offset_min, 'local_tz_offset_min'), requiredString(meal.statistics_date, 'statistics_date'),
@@ -347,7 +349,8 @@ async function applyMeal(tx: SqlExecutor, id: string, payload: Record<string, un
   }
   if (sourceValues.length) {
     await tx.runAsync("DELETE FROM ai_jobs WHERE id=? AND model='cloud_sync'", [`cloud-sync-${id}`]);
-  } else if (photos.length) {
+  } else if (photos.length && !await tx.getFirstAsync(
+    "SELECT 1 FROM ai_jobs WHERE meal_id=? AND state!='cancelled' AND model IS NOT 'cloud_sync' LIMIT 1", [id])) {
     const first = photos[0]!;
     sourceValues.push({ id: `cloud-sync-${id}`, meal_id: id, photo_id: requiredString(first.id, 'photo.id'), result: null,
       created_at: requiredNumber(meal.updated_at, 'updated_at'), updated_at: requiredNumber(meal.updated_at, 'updated_at') });

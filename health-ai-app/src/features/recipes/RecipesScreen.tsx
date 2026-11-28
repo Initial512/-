@@ -312,8 +312,9 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
     saveChipLayout({ fontScale, boxes });
   }, [fontScale, saveChipLayout]);
   const lastY = useRef(initialScroll);
-  const onListScroll = (y: number) => {
-    const offset = Math.max(0, y);
+  const onListScroll = (y: number, contentHeight: number, viewportHeight: number) => {
+    // 回弹不算反向滚动，避免滚到底时分类栏意外出现。
+    const offset = Math.max(0, Math.min(y, contentHeight - viewportHeight));
     if (restoringScroll.current) {
       if (offset === 0) return;
       restoringScroll.current = false;
@@ -372,7 +373,8 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
           contentContainerStyle={[s.listContent, { paddingTop: chipsHeight }]}
           getItemLayout={(_, index) => ({ length: rowHeight, offset: chipsHeight + rowHeight * index, index })}
           onScrollBeginDrag={() => { restoringScroll.current = false; }}
-          onScroll={event => onListScroll(event.nativeEvent.contentOffset.y)} scrollEventThrottle={64}
+          onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) =>
+            onListScroll(contentOffset.y, contentSize.height, layoutMeasurement.height)} scrollEventThrottle={64}
           ListEmptyComponent={<View style={s.empty}><Text style={s.emptyTitle} accessibilityLiveRegion="polite">
             {resource.loading ? '正在读取食谱…' : resource.error ? '暂时无法读取食谱' : '没有找到相关食谱'}
           </Text>{resource.error ? <><Text style={s.emptyBody}>请检查网络后重试。</Text><PillButton label="重试" onPress={resource.retry} /></>

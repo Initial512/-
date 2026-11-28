@@ -13,11 +13,11 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 }
 
-export function GeneralSettingsScreen({ onBack, onClearCache, onCacheSize, onOpenSync, sync, accountPhase, online }: {
+export function GeneralSettingsScreen({ onBack, onClearCache, onCacheSize, onOpenSync, sync, accountPhase, online, active = true }: {
   onBack: () => void; onClearCache: () => Promise<void>; onCacheSize?: () => Promise<number>;
-  onOpenSync?: () => void; sync?: CloudSyncController; accountPhase?: AccountState['phase']; online?: boolean | null;
+  onOpenSync?: () => void; sync?: CloudSyncController; accountPhase?: AccountState['phase']; online?: boolean | null; active?: boolean;
 }) {
-  const syncStatus = useSyncStatus(onOpenSync ? sync : undefined, accountPhase, online);
+  const syncStatus = useSyncStatus(onOpenSync ? sync : undefined, accountPhase, online, active);
   const [confirming, setConfirming] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [succeeded, setSucceeded] = useState(false);

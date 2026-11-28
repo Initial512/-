@@ -12,9 +12,9 @@ export class AccountError extends Error {
   }
 }
 export interface AccountTransport {
-  request(path: string, body?: unknown, access?: string, method?: string): Promise<unknown>;
+  request(path: string, body?: unknown, access?: string, method?: string, signal?: AbortSignal): Promise<unknown>;
   requestWithHttpStatus?(path: string, body: unknown, access: string | undefined, method: string | undefined,
-    observeHttp: (status: number) => void): Promise<unknown>;
+    observeHttp: (status: number) => void, signal?: AbortSignal): Promise<unknown>;
 }
 export function accountUser(value: unknown): AccountUser {
   const v = value as Partial<AccountUser> | null;
@@ -33,7 +33,7 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('账号服务必须使用 HTTPS');
   const origin = base.replace(/\/$/, '');
   async function request(path: string, body?: unknown, access?: string, method = body === undefined ? 'GET' : 'POST',
-    observeHttp?: (status: number) => void) {
+    observeHttp?: (status: number) => void, signal?: AbortSignal) {
     const aiSubmit = (path === '/v1/ai/recognitions' || path === '/v1/ai/recipe-recommendations') && method === 'POST';
     const lookup = /^\/v1\/ai\/operations\/[0-9a-f-]{36}$/i.test(path) && method === 'GET';
     const sync = (/^\/v1\/sync\/(consent|bootstrap|push|pull|reset|photos\/(consent|upload|download|verify))$/.test(path) && method === 'POST')
@@ -42,8 +42,14 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
     const operation = aiSubmit ? (body as { operation_id?: string })?.operation_id : undefined;
     if (aiSubmit && !/^[0-9a-f-]{36}$/i.test(operation ?? '')) throw new Error('AI 操作标识无效');
     const controller = new AbortController();
+    const onExternalAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) onExternalAbort();
+      else signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
+      if (signal?.aborted) throw new AccountError(0, 'cancelled');
       const response = await fetcher(origin + path, { method, headers: { 'Content-Type': 'application/json', ...(access ? { Authorization: `Bearer ${access}` } : {}),
         ...(path === '/v1/me' && method === 'GET' ? { 'X-Qingshi-Privacy-Version': CURRENT_AGREEMENTS.privacy_version } : {}),
         ...(operation ? { 'Idempotency-Key': operation } : {}) }, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal, redirect: 'error' });
@@ -69,7 +75,13 @@ export function createAccountHttp(base: string, fetcher: typeof fetch = fetch): 
       }
       return response.status === 204 ? undefined : await response.json();
     } catch (error) { if (error instanceof AccountError) throw error; throw new AccountError(0, 'network'); }
-    finally { clearTimeout(timer); }
+    finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onExternalAbort);
+    }
   }
-  return { request, requestWithHttpStatus: request };
+  return {
+    request: (path, body, access, method, signal) => request(path, body, access, method, undefined, signal),
+    requestWithHttpStatus: request,
+  };
 }

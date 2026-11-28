@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { AppState, BackHandler } from 'react-native';
+import { getNetworkStateAsync } from 'expo-network';
 import { useBackInterceptor } from '../src/ui/navigation/BackContext.tsx';
 import App from '../App.tsx';
 import { MoonlightHome } from '../src/features/dashboard/MoonlightHome.tsx';
@@ -24,7 +25,7 @@ jest.mock('../src/config/featureFlags.ts', () => {
   return { ...actual, isInternalBuild: () => mockInternalBuild };
 });
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
-jest.mock('expo-network', () => ({ addNetworkStateListener: () => ({ remove() {} }), getNetworkStateAsync: async () => ({ isConnected: false }) }));
+jest.mock('expo-network', () => ({ addNetworkStateListener: () => ({ remove() {} }), getNetworkStateAsync: jest.fn(async () => ({ isConnected: false })) }));
 jest.mock('../src/bootstrap/composition.ts', () => ({ createAppDeps: jest.fn() }));
 jest.mock('../src/application/jobRunner.ts', () => ({ isQueueRunActive: () => false, runPendingJobs: jest.fn(async () => ({ stopReason: 'done', processed: 0, completed: 0, failed: 0, discarded: 0 })) }));
 jest.mock('../src/features/nativeTest/NativeTestScreen.tsx', () => ({ NativeTestScreen: () => null }));
@@ -103,6 +104,118 @@ test('托管云同步经过通用设置打开，返回时恢复通用设置', as
   expect(screen.getByRole('switch', { name: '开启云同步' })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '返回通用设置' }));
   expect(screen.getByRole('header', { name: '通用设置' })).toBeTruthy();
+});
+
+test('S-07 真实路由仅顶部设置页周期读取，返回立即刷新且旧页停止', async () => {
+  env.deps.recipeCatalog = {} as NonNullable<typeof env.deps.recipeCatalog>;
+  const status: CloudSyncStatus = { phase: 'consent_required', pending: 0, lastError: null, retryAfter: 0, consentChecked: true };
+  const getStatus = jest.fn(async () => status);
+  env.deps.sync = { getStatus, start: jest.fn(), subscribeToRemoteChanges: jest.fn(() => () => {}) } as unknown as CloudSyncController;
+  const view = await render(<App />);
+  try {
+    await fireEvent.press(await screen.findByRole('button', { name: '我的' }));
+    await waitFor(() => expect(MeScreen).toHaveBeenCalled());
+    await act(() => me().onSettings());
+    jest.useFakeTimers();
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: '通用设置' })); await Promise.resolve(); });
+    expect(screen.getByRole('header', { name: '通用设置' })).toBeTruthy();
+    expect(getStatus).toHaveBeenCalledTimes(1);
+
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: '云同步，未授权' })); await Promise.resolve(); });
+    expect(screen.getByRole('header', { name: '云同步' })).toBeTruthy();
+    expect(getStatus).toHaveBeenCalledTimes(2);
+    await act(async () => { await jest.advanceTimersByTimeAsync(3_000); });
+    expect(getStatus).toHaveBeenCalledTimes(3);
+
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: '返回通用设置' })); await Promise.resolve(); });
+    expect(screen.getByRole('header', { name: '通用设置' })).toBeTruthy();
+    expect(getStatus).toHaveBeenCalledTimes(4);
+    await act(async () => { await jest.advanceTimersByTimeAsync(3_000); });
+    expect(getStatus).toHaveBeenCalledTimes(5);
+  } finally {
+    await view.unmount();
+    jest.useRealTimers();
+  }
+});
+
+test('S-07 真实路由首次读取挂起时快速往返复用请求，仅顶部页面继续轮询', async () => {
+  env.deps.recipeCatalog = {} as NonNullable<typeof env.deps.recipeCatalog>;
+  const status: CloudSyncStatus = { phase: 'consent_required', pending: 0, lastError: null, retryAfter: 0, consentChecked: true };
+  const enabled: CloudSyncStatus = { ...status, phase: 'idle', consentActive: true, canRevokeConsent: true };
+  const requests: ((value: CloudSyncStatus) => void)[] = [];
+  const getStatus = jest.fn<CloudSyncController['getStatus']>(() => new Promise(resolve => requests.push(resolve)));
+  env.deps.sync = { getStatus, start: jest.fn(), subscribeToRemoteChanges: jest.fn(() => () => {}) } as unknown as CloudSyncController;
+  const view = await render(<App />);
+  try {
+    await fireEvent.press(await screen.findByRole('button', { name: '我的' }));
+    await waitFor(() => expect(MeScreen).toHaveBeenCalled());
+    await act(() => me().onSettings());
+    jest.useFakeTimers();
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: '通用设置' })); await Promise.resolve(); });
+    for (let round = 0; round < 2; round++) {
+      await act(async () => { fireEvent.press(screen.getByRole('button', { name: /^云同步/ })); await Promise.resolve(); });
+      expect(screen.getByRole('header', { name: '云同步' })).toBeTruthy();
+      await act(async () => { fireEvent.press(screen.getByRole('button', { name: '返回通用设置' })); await Promise.resolve(); });
+      expect(screen.getByRole('header', { name: '通用设置' })).toBeTruthy();
+    }
+    expect(getStatus).toHaveBeenCalledTimes(1);
+
+    await act(async () => { requests[0]!(status); await Promise.resolve(); });
+    expect(screen.getByRole('button', { name: '云同步，未授权' })).toBeTruthy();
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: '云同步，未授权' })); await Promise.resolve(); });
+    expect(getStatus).toHaveBeenCalledTimes(2);
+    await act(async () => { requests[1]!(enabled); await Promise.resolve(); });
+    expect(screen.getByRole('switch', { name: '开启云同步' }).props.value).toBe(true);
+    await act(async () => { await jest.advanceTimersByTimeAsync(3_000); });
+    expect(getStatus).toHaveBeenCalledTimes(3);
+
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: '返回通用设置' })); await Promise.resolve(); });
+    expect(getStatus).toHaveBeenCalledTimes(3);
+    await act(async () => { requests[2]!(status); await Promise.resolve(); });
+    expect(screen.getByRole('button', { name: '云同步，未授权' })).toBeTruthy();
+  } finally {
+    await view.unmount();
+    jest.useRealTimers();
+  }
+});
+
+test('S-07 真实路由动作后状态生效，两个设置页都拒绝动作前的旧读取', async () => {
+  jest.mocked(getNetworkStateAsync).mockResolvedValueOnce({ isConnected: true } as Awaited<ReturnType<typeof getNetworkStateAsync>>);
+  env.deps.recipeCatalog = {} as NonNullable<typeof env.deps.recipeCatalog>;
+  const authorized: CloudSyncStatus = { phase: 'idle', pending: 0, lastError: null, retryAfter: 0, consentChecked: true, consentActive: true, canRevokeConsent: true };
+  const requests: ((value: CloudSyncStatus) => void)[] = [];
+  const getStatus = jest.fn<CloudSyncController['getStatus']>(() => new Promise(resolve => requests.push(resolve)));
+  const runNow = jest.fn<CloudSyncController['runNow']>(async () => undefined);
+  env.deps.sync = { getStatus, runNow, start: jest.fn(), subscribeToRemoteChanges: jest.fn(() => () => {}) } as unknown as CloudSyncController;
+  const view = await render(<App />);
+  try {
+    await fireEvent.press(await screen.findByRole('button', { name: '我的' }));
+    await waitFor(() => expect(MeScreen).toHaveBeenCalled());
+    await act(() => me().onSettings());
+    jest.useFakeTimers();
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: '通用设置' })); await Promise.resolve(); });
+    await act(async () => { requests[0]!(authorized); await Promise.resolve(); });
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: '云同步，已同步' })); await Promise.resolve(); });
+    await act(async () => { requests[1]!(authorized); await Promise.resolve(); });
+    expect(screen.getByRole('button', { name: '立即同步' })).toBeEnabled();
+
+    await act(async () => { await jest.advanceTimersByTimeAsync(3_000); });
+    expect(requests).toHaveLength(3);
+    await fireEvent.press(screen.getByRole('button', { name: '立即同步' }));
+    expect(runNow).toHaveBeenCalledTimes(1);
+    expect(requests).toHaveLength(4);
+    await act(async () => { requests[3]!({ ...authorized, pending: 2 }); await Promise.resolve(); });
+    expect(screen.getByText('2 项待同步')).toBeTruthy();
+
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: '返回通用设置' })); await Promise.resolve(); });
+    expect(getStatus).toHaveBeenCalledTimes(4);
+    await act(async () => { requests[2]!({ ...authorized, pending: 9 }); await Promise.resolve(); });
+    expect(screen.queryByRole('button', { name: '云同步，9 项待同步' })).toBeNull();
+    expect(screen.getByRole('button', { name: '云同步，2 项待同步' })).toBeTruthy();
+  } finally {
+    await view.unmount();
+    jest.useRealTimers();
+  }
 });
 
 test('AppRouter dispatches records, recipes, health step, and internal fallback routes', async () => {

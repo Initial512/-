@@ -282,6 +282,41 @@ export async function hasGatewayOperation(db: SqlDatabase, jobId: string): Promi
   return !!await db.getFirstAsync('SELECT 1 FROM app_settings WHERE key=?', [gatewayOperation(jobId)]);
 }
 
+/** 服务端已终态的托管任务只能由用户显式新建一次重试；原任务、授权与费用记录全部保留。 */
+export async function retrySubmittedMealJob(db: SqlDatabase, i: { sourceJobId: string; jobId: string; now: number }): Promise<void> {
+  assertEditingAvailable();
+  await db.transaction(async txn => {
+    const source = await txn.getFirstAsync<{ meal_id: string; photo_id: string; idempotency_key: string; prompt_version: string; result_json: string | null }>(
+      `SELECT j.meal_id,j.photo_id,j.idempotency_key,j.prompt_version,j.result_json
+       FROM ai_jobs j JOIN meals m ON m.id=j.meal_id JOIN meal_photos p ON p.id=j.photo_id
+       JOIN app_settings s ON s.key='ai_gateway_operation:'||j.id
+       WHERE j.id=? AND j.state='failed_final' AND j.last_error_class IS NOT 'result_save'
+         AND m.deleted_at IS NULL AND p.status='local_saved' AND NOT ${retiredReplaceJob('j')}`,
+      [i.sourceJobId],
+    );
+    if (!source) throw new Error('任务已变化，请重新确认');
+    const replacement = source.idempotency_key.startsWith(REPLACE_PREFIX);
+    if (replacement) {
+      const review = replaceReview(source.result_json);
+      if (review?.mode !== 'correction' || review.status !== 'pending' || review.targetPhotoId !== source.photo_id
+        || !await validReplaceTarget(txn, source.meal_id, review)) throw new Error('餐食已变化，请重新读取后再试');
+      // Transfer the review to the retry while keeping the failed task and its request history.
+      await txn.runAsync(`UPDATE ai_jobs SET result_json=json_set(result_json,'$.replace_review.status','discarded'),updated_at=? WHERE id=?`,
+        [i.now, i.sourceJobId]);
+    } else {
+      await assertMealCanChangePhotos(txn, source.meal_id);
+    }
+    const latest = await txn.getFirstAsync<{ created_at: number }>('SELECT MAX(created_at) created_at FROM ai_jobs WHERE meal_id=?', [source.meal_id]);
+    const idempotencyKey = replacement ? `${REPLACE_PREFIX}correction:${i.jobId}` : `${source.idempotency_key}:retry:${i.jobId}`;
+    await txn.runAsync(`INSERT INTO ai_jobs (id,idempotency_key,kind,meal_id,photo_id,state,attempts,next_attempt_at,prompt_version,result_json,created_at,updated_at)
+      VALUES (?,?,'recognize_photo',?,?,'queued',0,?,?,?,?,?)`,
+    [i.jobId, idempotencyKey, source.meal_id, source.photo_id, i.now, source.prompt_version, source.result_json,
+      Math.max(i.now, (latest?.created_at ?? i.now - 1) + 1), i.now]);
+    await txn.runAsync("UPDATE retake_operations SET job_id=?,updated_at=? WHERE job_id=? AND status='pending'", [i.jobId, i.now, i.sourceJobId]);
+    await syncMealStatusFromJobs(txn, i.now, [source.meal_id]);
+  });
+}
+
 export async function reserveRequest(db: SqlDatabase, jobId: string, instance: string, now: number, online: boolean, validate?: () => Promise<boolean>, singleRequest = false, throughGateway = false): Promise<boolean> {
   if (validate && !(await validate())) return false;
   let reserved = false;
@@ -305,18 +340,36 @@ function jobDescription(key: string, task: string | null, meal: string | null): 
   return key.startsWith(APPEND_PREFIX) || key.startsWith(REPLACE_PREFIX) ? description : description || meal;
 }
 
-export async function gatewayPendingJobs(db: SqlDatabase, target?: string) {
-  const rows = await db.getAllAsync<{ jobId: string; mealId: string; attempts: number; isAppend: number; startedAt: number;
+export async function gatewayPendingJobs(db: SqlDatabase, target?: string, after?: { createdAt: number; jobId: string }) {
+  const rows = await db.getAllAsync<{ jobId: string; mealId: string; attempts: number; isAppend: number; startedAt: number; createdAt: number;
     idempotency_key: string; result_json: string | null; user_description: string | null }>(
     `SELECT j.id AS jobId, j.meal_id AS mealId, j.attempts, j.idempotency_key, j.result_json, m.user_description,
-      j.idempotency_key LIKE '${APPEND_PREFIX}%' AS isAppend, CAST(s.value AS INTEGER) AS startedAt
+      j.idempotency_key LIKE '${APPEND_PREFIX}%' AS isAppend, CAST(s.value AS INTEGER) AS startedAt, j.created_at AS createdAt
       FROM ai_jobs j JOIN meals m ON m.id=j.meal_id
       JOIN app_settings s ON s.key='ai_gateway_operation:'||j.id
-      WHERE j.state='processing' AND m.deleted_at IS NULL AND (? IS NULL OR j.id=?)
-      ORDER BY j.created_at,j.id LIMIT 10`, [target ?? null, target ?? null]);
+      WHERE (j.state='processing' OR (j.state='failed_final' AND j.last_error_class='result_save') OR (j.state='queued' AND EXISTS (
+        SELECT 1 FROM job_cost_consents c WHERE c.job_id=j.id AND c.state='delivery_uncertain')))
+        AND m.deleted_at IS NULL AND (? IS NULL OR j.id=?)
+        AND (? IS NULL OR j.created_at>? OR (j.created_at=? AND j.id>?))
+      ORDER BY j.created_at,j.id LIMIT 10`,
+    [target ?? null, target ?? null, after?.createdAt ?? null, after?.createdAt ?? null, after?.createdAt ?? null, after?.jobId ?? null]);
   return rows.map(({ idempotency_key, result_json, user_description, ...job }) => ({
     ...job, userDescription: jobDescription(idempotency_key, result_json, user_description),
   }));
+}
+
+/** 恢复已提交任务的原查询，包括服务端成功但本地保存失败的任务。 */
+export async function resumeGatewayOperation(db: SqlDatabase, jobId: string, now: number): Promise<void> {
+  await db.transaction(async txn => {
+    const resumed = await txn.runAsync(`UPDATE ai_jobs SET state='processing',locked_at=NULL,updated_at=?
+      WHERE id=? AND ((state='failed_final' AND last_error_class='result_save') OR (state='queued'
+        AND EXISTS (SELECT 1 FROM job_cost_consents c WHERE c.job_id=ai_jobs.id AND c.state='delivery_uncertain')))
+      AND EXISTS (SELECT 1 FROM app_settings s WHERE s.key='ai_gateway_operation:'||ai_jobs.id)
+      AND EXISTS (SELECT 1 FROM meals m WHERE m.id=ai_jobs.meal_id AND m.deleted_at IS NULL)`, [now, jobId]);
+    if (!resumed.changes) return;
+    const job = await txn.getFirstAsync<{ meal_id: string }>('SELECT meal_id FROM ai_jobs WHERE id=?', [jobId]);
+    if (job) await syncMealStatusFromJobs(txn, now, [job.meal_id]);
+  });
 }
 
 /** Only after the server definitively rejected the submission: no server task exists for this operation. */
@@ -486,8 +539,8 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
   }
   let outcome: CommitOutcome = 'discarded';
   await db.transaction(async (txn) => {
-    const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; meal_revision: number; prompt_version: string; idempotency_key: string; result_json: string | null; deleted_at: number | null }>(
-      `SELECT j.state, j.meal_id, m.revision AS meal_revision, j.prompt_version, j.idempotency_key, j.result_json, m.deleted_at
+    const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; meal_revision: number; prompt_version: string; idempotency_key: string; result_json: string | null; deleted_at: number | null; last_error_class: string | null }>(
+      `SELECT j.state, j.meal_id, m.revision AS meal_revision, j.prompt_version, j.idempotency_key, j.result_json, m.deleted_at, j.last_error_class
        FROM ai_jobs j JOIN meals m ON m.id = j.meal_id WHERE j.id = ?`,
       [i.jobId],
     );
@@ -509,7 +562,9 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
     if (isAppend && hasNutrition) result.append_review = { ...objectField(result.append_review), status: 'pending', baseRevision: row.meal_revision };
     if (isReplace) result.replace_review = review;
     const resultJson = JSON.stringify(result);
-    await txn.runAsync(`UPDATE job_request_attempts SET outcome='succeeded', finished_at=? WHERE job_id=? AND outcome='reserved'`, [i.now, i.jobId]);
+    await txn.runAsync(`UPDATE job_request_attempts SET outcome='succeeded', finished_at=? WHERE job_id=?
+      AND (outcome='reserved' OR (?='result_save' AND outcome='failed'
+        AND EXISTS (SELECT 1 FROM app_settings WHERE key=?)))`, [i.now, i.jobId, row.last_error_class, gatewayOperation(i.jobId)]);
     await txn.runAsync(
       `UPDATE ai_jobs SET state = 'completed', locked_at = NULL, next_attempt_at = NULL,
               last_error_class = NULL, last_error_message = NULL, last_http_status = ?,
@@ -529,6 +584,16 @@ export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<
         i.jobId,
       ],
     );
+    // A sync receipt can carry this operation's foods before its lookup returns.
+    // Keep the applied snapshot and any intake edits while settling the local job.
+    if (hasNutrition && !isAppend && !isReplace && await txn.getFirstAsync(
+      "SELECT 1 FROM food_items WHERE meal_id=? AND meal_revision=? AND source_job_id=? AND status='active' LIMIT 1",
+      [row.meal_id, row.meal_revision, i.jobId],
+    )) {
+      await syncMealStatusFromJobs(txn, i.now, [row.meal_id]);
+      outcome = 'committed';
+      return;
+    }
     const nextRevision = row.meal_revision + 1;
     if (isAppend && hasNutrition && i.autoApply) {
       await applyAppend(txn, row.meal_id, i.jobId, recognition.value.food_items.map((_, index) => index), i.now);
@@ -762,7 +827,7 @@ const MEAL_LIST_SELECT = (includeFoodSources = false) => `SELECT m.id AS meal_id
 export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<MealListRow[]> {
   return db.getAllAsync<MealListRow>(
     `${MEAL_LIST_SELECT()}
-       JOIN ai_jobs j ON j.meal_id = m.id AND j.id = (SELECT latest.id FROM ai_jobs latest WHERE latest.meal_id=m.id AND (latest.state!='cancelled' OR latest.id='cloud-sync-'||m.id) AND NOT ${retiredReplaceJob('latest')} ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+       JOIN ai_jobs j ON j.meal_id = m.id AND j.id = (SELECT latest.id FROM ai_jobs latest WHERE latest.meal_id=m.id AND (latest.state!='cancelled' OR latest.id='cloud-sync-'||latest.meal_id) AND NOT ${retiredReplaceJob('latest')} ORDER BY (latest.id='cloud-sync-'||latest.meal_id),latest.created_at DESC,latest.id DESC LIMIT 1)
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
       WHERE m.deleted_at IS NULL
       ORDER BY m.captured_at_utc DESC
@@ -777,9 +842,9 @@ export async function findMealRecord(db: SqlDatabase, mealId: string, jobId?: st
     `${MEAL_LIST_SELECT(true)}
        JOIN ai_jobs j ON j.meal_id = m.id
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
-      WHERE m.deleted_at IS NULL AND m.id = ? AND (j.state!='cancelled' OR j.id='cloud-sync-'||m.id) AND NOT ${retiredReplaceJob('j')}
-        ${jobId ? 'AND j.id=?' : ''}
-      ORDER BY j.created_at DESC, j.id DESC
+      WHERE m.deleted_at IS NULL AND m.id = ? AND NOT ${retiredReplaceJob('j')}
+        ${jobId ? 'AND j.id=?' : "AND (j.state!='cancelled' OR j.id='cloud-sync-'||m.id)"}
+      ORDER BY (j.id='cloud-sync-'||m.id), j.created_at DESC, j.id DESC
       LIMIT 1`,
     jobId ? [mealId, jobId] : [mealId],
   );

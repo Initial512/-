@@ -12,7 +12,7 @@ from app import worker as worker_module
 from app.db import AIAttempt, AIPayload, AIRequest, AIResult
 from app.gateway_provider import FakeProvider
 from app.worker import Worker, run_worker
-from test_auth import login, register
+from test_auth import login, register_ai
 from test_queue import authenv, env, pg_only, reservation, status, submit  # noqa: F401
 from test_real_ai_continuous import YUAN, control, grant, real, recipe, sends  # noqa: F401
 
@@ -148,11 +148,11 @@ def test_expired_dispatch_trips_unknown_breaker_before_older_queued_leases(
         recipe(real)
         assert real.queue.claim("crashed-before-dispatch")
     real.now[0] += 1
-    dead = recipe(real, login(real.auth, register(real.auth)))
+    dead = recipe(real, login(real.auth, register_ai(real.auth)))
     rid, fence = real.queue.claim("crashed-after-dispatch")
     assert rid == dead
     assert real.queue.dispatch(rid, fence, "crashed-after-dispatch")
-    fresh_token = login(real.auth, register(real.auth))
+    fresh_token = login(real.auth, register_ai(real.auth))
 
     def expire_leases(elapsed):
         if elapsed == 0.5:

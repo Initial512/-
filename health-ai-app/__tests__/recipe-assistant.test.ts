@@ -174,6 +174,31 @@ test('在途请求可通过信号取消；同一时刻只有一个请求；清�
   });
 });
 
+test('S-02 BYOK 授权写入等待期间取消：不进入 fetch 且授权行记 not_sent', async () => {
+  await withEnv(async env => {
+    const writeStarted = Promise.withResolvers<void>();
+    const releaseWrite = Promise.withResolvers<void>();
+    const runAsync = env.deps.db.runAsync.bind(env.deps.db);
+    let hold = true;
+    env.deps.db.runAsync = (async (sql: string, params?: never[]) => {
+      if (hold && /INSERT INTO recipe_ai_requests/.test(sql)) {
+        hold = false;
+        writeStarted.resolve();
+        await releaseWrite.promise;
+      }
+      return runAsync(sql, params);
+    }) as typeof env.deps.db.runAsync;
+    const controller = new AbortController();
+    const pending = askRecipeAssistant(env.deps, [], '吃什么', controller.signal);
+    await writeStarted.promise;
+    controller.abort();
+    releaseWrite.resolve();
+    assert.deepEqual(await pending, { kind: 'failed', errorClass: 'cancelled', delivery: 'not_sent', keyPaused: false });
+    assert.equal(env.calls.length, 0);
+    assert.deepEqual((await rows(env)).map(r => [r.outcome, r.error_class]), [['not_sent', 'cancelled']]);
+  });
+});
+
 for (const question of ['不要酒', '推荐无酒精饮料', '我不喝酒', '不想喝酒', '不要酒，推荐无酒精饮料', '不想喝长岛冰茶']) {
   test(`B-02 当前否定要求排除酒精候选：${question}`, () => {
     const answer = parseRecommendation(reply(['长岛冰茶', '金汤力', '柠檬水']), [question]);

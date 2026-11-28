@@ -23,7 +23,7 @@ from app.db import (
 from app.health_sync import HEALTH_SYNC_CONSENT_VERSION
 from app.auth_schemas import CURRENT_AGREEMENTS
 from app.sync_schemas import HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION, SyncOperation, SyncPush
-from test_auth import PASSWORD, ai, authenv, headers, login, register  # noqa: F401
+from test_auth import PASSWORD, ai, authenv, headers, login, register, register_ai  # noqa: F401
 
 
 @pytest.fixture
@@ -116,7 +116,7 @@ def bootstrap(
 
 def test_missing_health_key_disables_only_sync(authenv):  # noqa: F811
     client, _, _, app = authenv
-    email = register(authenv)
+    email = register_ai(authenv)
     tokens = login(authenv, email)
     response = client.post(
         "/v1/sync/consent",

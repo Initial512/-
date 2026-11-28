@@ -125,7 +125,10 @@ export async function callDeepSeekChat(opts: CallOptions): Promise<DeepSeekResul
         message: '未启动请求', startSkipped: outcome,
       };
     } else if (!start()) {
-      throw new Error('aborted before start');
+      return {
+        ok: false, latencyMs: now() - started, errorClass: 'cancelled', httpStatus: null,
+        message: '未启动请求', startSkipped: 'aborted',
+      };
     }
     const res = await response!;
     const declaredLength = Number(res.headers?.get('content-length'));

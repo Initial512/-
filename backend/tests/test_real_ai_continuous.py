@@ -23,7 +23,7 @@ from app.real_vision_gate import RESERVE_NANOYUAN, real_ai_policy
 from app.send_limits import grant_sends
 from app.real_vision_provider import RealVisionProvider
 from app.worker import Worker
-from test_auth import ai, headers, login, register
+from test_auth import ai, headers, login, register_ai
 from test_m3b01 import FakeConnection, FakeResponse, key_file, recognition
 from test_provider_safety import completion, enable_vault
 from test_queue import env, reservation, status  # noqa: F401
@@ -161,7 +161,7 @@ def test_policy_fails_closed(env, tmp_path):  # noqa: F811
 
 def test_continuous_two_users_both_kinds_settle_from_usage(real):
     env = real  # noqa: F811
-    second_email = register(env.auth)
+    second_email = register_ai(env.auth)
     second = login(env.auth, second_email)
     sent = 0
     for tokens in (env.tokens, second):

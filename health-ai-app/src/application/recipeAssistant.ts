@@ -62,6 +62,10 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
       id, now: deps.now(), noticeVersion: RECIPE_NOTICE_VERSION, promptVersion: RECIPE_PROMPT_VERSION,
       keyInstanceId: identity, turn: history.length + 1, inputChars: question.length,
     });
+    if (signal?.aborted) {
+      await finishRecipeRequest(deps.db, id, deps.now(), 'not_sent', { errorClass: 'unknown' });
+      return { kind: 'server_pending' };
+    }
     const accept = async (result: NonNullable<VisionStatus['result']>, signal?: AbortSignal,
       previous: 'authorized' | 'delivery_uncertain' = 'authorized'): Promise<RecipeAskResult> => {
       const content = result.content;
@@ -103,7 +107,7 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
             if (!current()) return { kind: 'server_pending' };
             const pending = pendingLookup;
             pendingLookup = undefined;
-            const state = await readPollBeforeDeadline(() => pending ?? gateway.lookup(id), deadline, signal);
+            const state = await readPollBeforeDeadline(() => pending ?? gateway.lookup(id, signal), deadline, signal);
             if (!state || !current()) return { kind: 'server_pending' };
             if (state.state === 'succeeded' && state.result) return accept(state.result, signal, 'delivery_uncertain');
             if (state.state === 'failed' || state.state === 'cancelled') {
@@ -129,14 +133,14 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
         ? { kind: 'server_pending', operationId: id, resume }
         : { kind: 'server_pending' };
     try {
-      let state = await gateway.recommend!(id, question, history.slice(-MAX_HISTORY_EXCHANGES), version).then(value => {
+      let state = await gateway.recommend!(id, question, history.slice(-MAX_HISTORY_EXCHANGES), version, signal).then(value => {
         mayBeQueued = true;
         return value;
       }).catch(error => {
         // A lost POST reply may already have queued work. Recover solely by polling its id.
         if (error instanceof AccountError && error.status === 0) {
-          mayBeQueued = true;
-          if (signal?.aborted) throw error;
+          mayBeQueued = error.code !== 'cancelled';
+          if (signal?.aborted || !mayBeQueued) throw error;
           return undefined;
         }
         throw error;
@@ -148,7 +152,7 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
         // Recovery takes over a read already in flight when the first window closes.
         try {
           const state = await readPollBeforeDeadline(() => {
-            pendingLookup = gateway.lookup(id);
+            pendingLookup = gateway.lookup(id, signal);
             return pendingLookup;
           }, deadline, signal);
           if (state) pendingLookup = undefined;
@@ -169,7 +173,7 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
         state = await lookup();
       }
       if (!sameAccount()) return { kind: 'server_pending' };
-      if (state?.state !== 'succeeded' || !state.result || signal?.aborted) {
+      if (state?.state !== 'succeeded' || !state.result) {
         const failed = state?.state === 'failed' || state?.state === 'cancelled';
         await finishRecipeRequest(deps.db, id, deps.now(), failed ? 'failed' : 'delivery_uncertain', { errorClass: 'unknown' });
         return failed ? { kind: 'service_unavailable' }
@@ -179,7 +183,8 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
     } catch (error) {
       if (!sameAccount()) return { kind: 'server_pending' };
       const rejection = mayBeQueued ? null : classifyGatewayRejection(error);
-      await finishRecipeRequest(deps.db, id, deps.now(), rejection ? 'not_sent' : 'delivery_uncertain', { errorClass: 'unknown' }).catch(() => undefined);
+      const notSent = !mayBeQueued && signal?.aborted && error instanceof AccountError && error.code === 'cancelled';
+      await finishRecipeRequest(deps.db, id, deps.now(), rejection || notSent ? 'not_sent' : 'delivery_uncertain', { errorClass: 'unknown' }).catch(() => undefined);
       if (!rejection) return pendingResult();
       return { kind: rejection === 'sign_in' || rejection === 'quota' || rejection === 'rate_limited' ? rejection : 'service_unavailable' };
     }
@@ -219,12 +224,16 @@ export async function askRecipeAssistant(deps: AppDeps, history: readonly Recipe
       });
       authorized = true;
       requestId = id;
+      if (signal?.aborted) {
+        await finishRecipeRequest(deps.db, id, deps.now(), 'not_sent', { errorClass: 'cancelled' });
+        return { kind: 'failed', errorClass: 'cancelled', delivery: 'not_sent', keyPaused: false };
+      }
       logger.info('recipe.request', { requestId: id, turn: history.length + 1 });
       const res = await callDeepSeekChat({ apiKey, body, fetchImpl: deps.fetchImpl, timeoutMs: RECIPE_TIMEOUT_MS, signal, now: deps.now });
 
       if (!res.ok) {
         logger.warn('recipe.request_failed', { requestId: id, errorClass: res.errorClass, httpStatus: res.httpStatus });
-        if (res.transportBlocked) {
+        if (res.transportBlocked || res.startSkipped) {
           await finishRecipeRequest(deps.db, id, deps.now(), 'not_sent', { errorClass: res.errorClass });
           return { kind: 'failed', errorClass: res.errorClass, delivery: 'not_sent', keyPaused: false };
         }

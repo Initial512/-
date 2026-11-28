@@ -1,8 +1,8 @@
-# 轻食记后端 M3-A（本机/隔离测试）
+# 轻食记后端（本机／隔离测试）
 
-当前另有M3-B.0非付费接入准备：官方协议DeepSeekProvider（仅注入Fake HTTP、无真实发送）、不可变价格/账本、追加式管理员对账、可选AES-GCM内容保护。新隔离验收见[ops/m3b0/README.md](ops/m3b0/README.md)，不直接升级旧M3-A卷；真实模型发送仍关闭。
+M3-A 是本机／隔离测试的历史里程碑，原始场景与卷隔离规则保留在[迁移历史](../docs/reports/BACKEND_MIGRATION_HISTORY.md#report-m3-a-report)和[ops/m3a/README.md](ops/m3a/README.md)。当前另有M3-B.0非付费接入准备：官方协议DeepSeekProvider（仅注入Fake HTTP、无真实发送）、不可变价格/账本、追加式管理员对账、可选AES-GCM内容保护。新隔离验收见[ops/m3b0/README.md](ops/m3b0/README.md)，不直接升级旧M3-A卷；真实模型发送仍关闭。
 
-Python3.12 + FastAPI + PostgreSQL + Alembic；依赖及哈希见uv.lock和requirements*.lock。仅Mock AI、Mock邮件；拒绝生产环境和真实AI配置。Compose仅绑定127.0.0.1，数据库无宿主公开端口。
+Python3.12 + FastAPI + PostgreSQL + Alembic；依赖及哈希见uv.lock和requirements*.lock。根 Compose 默认使用 development、Mock AI 和 Mock 邮件，不注入生产秘密或真实 AI 配置；应用源码具有独立的生产及 DeepSeek 门控，真实派发状态以最近部署记录为准。Compose仅绑定127.0.0.1，数据库无宿主公开端口。
 
 ```sh
 uv sync --frozen
@@ -10,6 +10,8 @@ cp .env.example .env
 # 编辑随机POSTGRES_PASSWORD、MOCK_ACCESS_TOKEN、独立AUTH_PEPPER（至少32字符）
 docker compose --env-file .env up --build
 ```
+
+[`.env.example`](.env.example) 是只含占位值的本地 Mock 模板，由根 `.gitignore` 精确放行；真实 `.env`、`.env.local`、`.env.production` 及其他环境变体继续忽略。模板供 `docker compose --env-file` 使用，不会被直接执行的 `uv run` 自动读取。
 
 默认AUTH_MODE=account，AI接口需要真实账号Access Token且邮箱已验证。旧Mock Token不再是默认身份。AUTH_MODE=legacy_mock仅允许ENVIRONMENT=test，用于M1回归；不会把旧任务认领给账号，也不能作为生产鉴权。迁移只追加，保留旧owner和历史任务，新任务写user_id外键及user:<UUID> owner。
 
@@ -44,6 +46,6 @@ PYTHONPATH=. python ops/auth_maintenance.py disable --user-id <UUID>
 PYTHONPATH=. python ops/auth_maintenance.py enable --user-id <UUID>
 ```
 
-启用账号将按email_verified_at恢复active或pending，不能绕过验证。维护purge需定期执行；本阶段交付命令和测试，不修改服务器全局cron。上线前还需真实邮件投递、TLS、安全组、监控、定期维护执行及本地数据集策略审批。没有真实AI、支付、健康云同步或App接入。
+启用账号将按email_verified_at恢复active或pending，不能绕过验证。维护purge需定期执行；本阶段交付命令和测试，不修改服务器全局cron。上线前还需真实邮件投递、TLS、安全组、监控、定期维护执行及本地数据集策略审批。M3-A 历史阶段没有真实 AI、支付、健康云同步或 App 接入；当前源码已有受门控的 DeepSeek、健康记录与照片云同步及 App 接入，仍无支付能力。源码能力不等于已经部署或持续开放，最近香港历史部署记录仍为 Mock、真实 AI 停发。
 
 M1.1原始验收入口和清理/恢复命令见ops/README.md；新认证服务默认不兼容旧M1固定Token，只在隔离回归显式启用legacy_mock。

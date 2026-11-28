@@ -168,6 +168,160 @@ test('logout fences delayed refresh response; no token resurrection', async () =
   await assert.rejects(f.api.request('/v1/me', undefined, issued), e => e instanceof AccountError && e.status === 401);
   assert.equal(s.state.user, null); assert.equal(await f.storage.getItemAsync(AUTH_STORAGE_KEY), null);
 });
+test('dataset-scoped sync and consent requests cannot adopt a replacement account', async () => {
+  const f = fixture();
+  const sent: { path: string; method: string; owner: string }[] = [];
+  const transport: AccountTransport = { request: async (path, body, access, method) => {
+    if (path.startsWith('/v1/sync/')) {
+      const owner = (await f.api.request('/v1/me', undefined, access) as { id: string }).id;
+      sent.push({ path, method: method ?? 'GET', owner });
+      return { accepted: true };
+    }
+    return f.api.request(path, body, access, method);
+  } };
+  const session = new AccountSession(transport, f.storage);
+  const owner = await session.register('owner-a@example.com', password);
+  await f.api.request('/v1/auth/register', { email: 'owner-b@example.com', password, agreements: CURRENT_AGREEMENTS });
+  const requests = [
+    { path: '/v1/sync/push', body: { operations: [] }, method: 'POST' },
+    { path: '/v1/sync/consent', body: undefined, method: 'GET' },
+    { path: '/v1/sync/consent', body: { device_id: 'synthetic-device' }, method: 'POST' },
+    { path: '/v1/sync/consent', body: undefined, method: 'DELETE' },
+    { path: '/v1/sync/photos/upload', body: { photo_id: 'synthetic-photo' }, method: 'POST' },
+  ];
+  const sqliteRead = Promise.withResolvers<void>();
+  const rejected = requests.map(request => assert.rejects(
+    sqliteRead.promise.then(() => session.authorized(request.path, request.body, request.method, undefined, owner.id)),
+    (error: unknown) => error instanceof AccountError && error.code === 'account_mismatch'));
+  const replacement = await session.login('owner-b@example.com', password);
+  sqliteRead.resolve();
+  await Promise.all(rejected);
+  assert.equal(session.state.user?.id, replacement.id);
+  assert.deepEqual(sent, []);
+});
+
+test('account switch while scoped work waits for session restore cannot send with the replacement', async () => {
+  const f = fixture();
+  const owner = await f.register('restore-owner-a@example.com');
+  await f.api.request('/v1/auth/register', { email: 'restore-owner-b@example.com', password, agreements: CURRENT_AGREEMENTS });
+  const sent: { path: string; owner: string }[] = [];
+  const profileStarted = Promise.withResolvers<void>();
+  const releaseProfile = Promise.withResolvers<void>();
+  let holdProfile = true;
+  const transport: AccountTransport = { request: async (path, body, access, method) => {
+    if (path === '/v1/sync/pull') {
+      const requestOwner = (await f.api.request('/v1/me', undefined, access) as { id: string }).id;
+      sent.push({ path, owner: requestOwner });
+      return { accepted: true };
+    }
+    if (path === '/v1/me' && holdProfile) {
+      holdProfile = false;
+      profileStarted.resolve();
+      await releaseProfile.promise;
+    }
+    return f.api.request(path, body, access, method);
+  } };
+  const session = new AccountSession(transport, f.storage);
+  const restore = session.restore({ localFirst: true });
+  await profileStarted.promise;
+  const work = session.authorized('/v1/sync/pull', {}, 'POST', undefined, owner.id);
+  const replacement = await session.login('restore-owner-b@example.com', password);
+  releaseProfile.resolve();
+  await restore;
+  await assert.rejects(work, (error: unknown) => error instanceof AccountError && error.status === 401);
+  assert.equal(session.state.user?.id, replacement.id);
+  assert.deepEqual(sent, []);
+});
+
+test('account switch during credential refresh cannot retry old dataset work with the new account', async () => {
+  const f = fixture();
+  const sent: { path: string; owner: string }[] = [];
+  const refreshStarted = Promise.withResolvers<void>();
+  const releaseRefresh = Promise.withResolvers<void>();
+  let rejectFirst = true;
+  const transport: AccountTransport = { request: async (path, body, access, method) => {
+    if (path === '/v1/sync/push') {
+      const owner = (await f.api.request('/v1/me', undefined, access) as { id: string }).id;
+      sent.push({ path, owner });
+      if (rejectFirst) { rejectFirst = false; throw new AccountError(401, 'synthetic_stale_token'); }
+      return { accepted: true };
+    }
+    const result = await f.api.request(path, body, access, method);
+    if (path === '/v1/auth/refresh') { refreshStarted.resolve(); await releaseRefresh.promise; }
+    return result;
+  } };
+  const session = new AccountSession(transport, f.storage);
+  const owner = await session.register('refresh-owner-a@example.com', password);
+  await f.api.request('/v1/auth/register', { email: 'refresh-owner-b@example.com', password, agreements: CURRENT_AGREEMENTS });
+  const work = session.authorized('/v1/sync/push', { operations: [] }, 'POST', undefined, owner.id);
+  await refreshStarted.promise;
+  const replacement = await session.login('refresh-owner-b@example.com', password);
+  releaseRefresh.resolve();
+  await assert.rejects(work, (error: unknown) => error instanceof AccountError && error.status === 401);
+  assert.equal(session.state.user?.id, replacement.id);
+  assert.deepEqual(sent, [{ path: '/v1/sync/push', owner: owner.id }]);
+});
+
+test('same-account credential refresh still retries a scoped sync request once', async () => {
+  const f = fixture();
+  const sent: { path: string; owner: string }[] = [];
+  let refreshes = 0;
+  let rejectFirst = true;
+  const transport: AccountTransport = { request: async (path, body, access, method) => {
+    if (path === '/v1/sync/push') {
+      const owner = (await f.api.request('/v1/me', undefined, access) as { id: string }).id;
+      sent.push({ path, owner });
+      if (rejectFirst) { rejectFirst = false; throw new AccountError(401, 'synthetic_stale_token'); }
+      return { accepted: true };
+    }
+    if (path === '/v1/auth/refresh') refreshes++;
+    return f.api.request(path, body, access, method);
+  } };
+  const session = new AccountSession(transport, f.storage);
+  const owner = await session.register('refresh-same-owner@example.com', password);
+  assert.deepEqual(await session.authorized('/v1/sync/push', { operations: [] }, 'POST', undefined, owner.id), { accepted: true });
+  assert.equal(refreshes, 1);
+  assert.deepEqual(sent, [
+    { path: '/v1/sync/push', owner: owner.id },
+    { path: '/v1/sync/push', owner: owner.id },
+  ]);
+});
+
+test('S-02 会话恢复等待期间取消：恢复原账号完成后也不发送 AI POST', async () => {
+  const f = fixture();
+  const owner = await f.register('restore-cancel@example.com');
+  const refreshStarted = Promise.withResolvers<void>();
+  const releaseRefresh = Promise.withResolvers<void>();
+  let holdRefresh = true;
+  const aiPosts: string[] = [];
+  const transport: AccountTransport = { request: async (path, body, access, method) => {
+    if (path === '/v1/auth/refresh' && holdRefresh) {
+      holdRefresh = false;
+      refreshStarted.resolve();
+      await releaseRefresh.promise;
+    }
+    if (path === '/v1/ai/recipe-recommendations') {
+      aiPosts.push((body as { operation_id: string }).operation_id);
+      return { state: 'queued' };
+    }
+    return f.api.request(path, body, access, method);
+  } };
+  const session = new AccountSession(transport, f.storage);
+  const restoring = session.restore({ localFirst: true });
+  await refreshStarted.promise;
+  const controller = new AbortController();
+  const operationId = randomUUID();
+  const pending = session.authorized('/v1/ai/recipe-recommendations', {
+    operation_id: operationId, consent_version: 'recipe-send-v2', catalog_version: 'release-1', question: '晚餐', history: [],
+  }, 'POST', undefined, owner.id, controller.signal);
+  controller.abort();
+  releaseRefresh.resolve();
+  await restoring;
+  await assert.rejects(pending, (error: unknown) => error instanceof AccountError && error.code === 'cancelled');
+  assert.deepEqual(aiPosts, []);
+  assert.equal(session.state.user?.id, owner.id);
+});
+
 test('403, 429, network failures stay distinct and do not trigger refresh retry', async () => {
   for (const status of [403, 429, 0, 503]) {
     const f = fixture(); await f.register('a@example.com');

@@ -16,7 +16,7 @@ from app.db import AIRequest, AISendConsumption, AISendGrant, AISendLimit
 from app.real_vision_provider import RealVisionProvider
 from app.worker import Worker
 from test_api import payload
-from test_auth import headers, login, register
+from test_auth import headers, login, register_ai
 from test_m3b01 import FakeConnection, FakeResponse, key_file
 from test_provider_safety import completion, enable_vault
 from test_queue import env, pg_only, reservation, status  # noqa: F401
@@ -91,7 +91,7 @@ def test_no_grant_no_request_even_with_budget(paid):
 
 def test_sequential_vision_then_recipe_gate(paid):
     env = paid  # noqa: F811
-    other = login(env.auth, register(env.auth))
+    other = login(env.auth, register_ai(env.auth))
     # Call #1: one reviewed recognition send for the test account only.
     sends(env, "recognition", 1, user_id=env.user, reason="probe")
     r, _ = post(env, "recipe")
@@ -164,7 +164,7 @@ def test_dispatch_time_exhaustion_cancels_and_releases(paid, monkeypatch):
     # Bypass the advisory creation check to reach the hard dispatch gate.
     monkeypatch.setattr(send_limits, "require_available", lambda *a: None)
     sends(env, "recognition", 1)  # shared "any" counter
-    users = [env.tokens, login(env.auth, register(env.auth))]
+    users = [env.tokens, login(env.auth, register_ai(env.auth))]
     rids = [post(env, "recognition", t)[0].json()["request_id"] for t in users]
     total = 0
     for _ in rids:
@@ -283,7 +283,7 @@ def _queued_requests(env, n, monkeypatch):  # noqa: F811
     monkeypatch.setattr(send_limits, "require_available", lambda *a: None)
     rids = []
     for _ in range(n):
-        tokens = login(env.auth, register(env.auth))
+        tokens = login(env.auth, register_ai(env.auth))
         r, _ = post(env, "recognition", tokens)
         assert r.status_code == 202, r.text
         rids.append(r.json()["request_id"])

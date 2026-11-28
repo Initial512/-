@@ -42,7 +42,9 @@ from typing import NamedTuple
 from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 from app.auth import Fault
+from app.auth_schemas import CURRENT_AGREEMENTS
 from app.db import (
+    AccountAgreement,
     AIRequest,
     User,
     AIControl,
@@ -193,6 +195,14 @@ class Queue:
                 if row.payload_hash != digest:
                     raise Fault(409, "idempotency_conflict")
                 return self.view(db, row)
+            # Only new tasks require the current receipt; existing work remains replayable.
+            agreement = (
+                user_id,
+                CURRENT_AGREEMENTS.terms_version,
+                CURRENT_AGREEMENTS.privacy_version,
+            )
+            if db.get(AccountAgreement, agreement) is None:
+                raise Fault(403, "agreements_required")
             # Creation rate is persisted; idempotent replays never consume a new
             # slot. Counted under the user lock (which serializes this user's
             # creations) before our own row exists; enforced below in the

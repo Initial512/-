@@ -13,7 +13,10 @@ import { RecordsScreen } from '../src/features/records/RecordsScreen.tsx';
 import { createAppDeps } from '../src/bootstrap/composition.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
+import { CloudSyncController, HEALTH_SYNC_CONSENT_VERSION } from '../src/application/cloudSync.ts';
 import * as mealRepository from '../src/infrastructure/persistence/mealRepository.ts';
+import { initializeSyncState } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
+import { saveHealthProfile } from '../src/infrastructure/persistence/healthRepository.ts';
 import { makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 
 let mockFontScale = 1;
@@ -228,6 +231,62 @@ test('an unchanged heartbeat refresh keeps the same dashboard and planning objec
   expect(result.current.data.dashboard).toBe(first);
   expect(result.current.data.planning).toBe(planning);
   await unmount();
+});
+
+test('S-03 合并回执通过现有页面订阅自动显示已提交的新档案值', async () => {
+  let sequence = 0;
+  const online = { value: false };
+  const controller = new CloudSyncController({
+    db: env.deps.db, ownerUserId: 'owner-a', datasetId: 'dataset-a', ownerCurrent: () => true,
+    newId: () => `00000000-0000-4000-8000-${(++sequence).toString(16).padStart(12, '0')}`,
+    now: env.deps.now, online: async () => online.value, deferAutomaticStart: true,
+    authorized: async (path, body) => {
+      if (path === '/v1/sync/push') {
+        const operations = (body as { operations: { operation_id: string; entity_type: string; entity_id: string;
+          payload: { profile?: { revision: number; input_json: string } } }[] }).operations;
+        return { generation: 1, results: operations.map(operation => {
+          if (operation.entity_type !== 'profile') return { operation_id: operation.operation_id, status: 'accepted',
+            entity_type: operation.entity_type, entity_id: operation.entity_id, revision: 1 };
+          const profile = operation.payload.profile!;
+          const input = JSON.parse(profile.input_json) as Record<string, unknown>;
+          const record = { entity_type: 'profile', entity_id: 'local', revision: 2, deleted: false,
+            payload: { ...operation.payload, profile: { ...profile, revision: 2,
+              input_json: JSON.stringify({ ...input, heightCm: 180 }) } } };
+          return { operation_id: operation.operation_id, status: 'accepted', entity_type: 'profile', entity_id: 'local', revision: 2, record };
+        }) };
+      }
+      if (path === '/v1/sync/pull') return { generation: 1, changes: [], next_cursor: (body as { cursor: number }).cursor, has_more: false };
+      throw new Error(`unexpected ${path}`);
+    },
+  });
+  try {
+    await initializeSyncState(env.deps.db, { ownerUserId: 'owner-a', datasetId: 'dataset-a', deviceId: 'device-a' }, 1);
+    await env.deps.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1",
+      [HEALTH_SYNC_CONSENT_VERSION]);
+    await saveHealthProfile(env.deps.db, { age: 31, heightCm: 170, weightKg: 70, sex: 'male', activity: 'moderate',
+      goal: 'maintain', healthScope: 'general' }, null, env.clock.t);
+    const deps = { ...env.deps, sync: controller };
+    const navRef = { current: initialNav() };
+    const bumpDetailEpoch = jest.fn();
+    const view = await renderHook(() => {
+      const snapshot = useLocalSnapshot();
+      useAppLifecycle({ deps, navRef, refresh: snapshot.refresh, refreshJobStatus: snapshot.refreshJobStatus,
+        recoverHomeSnapshot: snapshot.recoverHomeSnapshot, refreshRecordsAll: jest.fn(async () => undefined),
+        runQueue: jest.fn(async () => undefined), running: false, bumpDetailEpoch, setRecordNotificationsActive: jest.fn() });
+      return snapshot;
+    });
+    try {
+      await act(() => view.result.current.refresh(deps));
+      expect(view.result.current.data.planning?.profile?.input).toMatchObject({ age: 31, heightCm: 170 });
+      jest.mocked(loadLocalSnapshot).mockClear();
+      online.value = true;
+      await act(() => controller.runNow());
+      await waitFor(() => expect(view.result.current.data.planning?.profile?.input).toMatchObject({ age: 31, heightCm: 180 }));
+      expect(bumpDetailEpoch).toHaveBeenCalledTimes(1);
+      expect(loadLocalSnapshot).toHaveBeenCalledTimes(1);
+      expect((await controller.getStatus()).phase).toBe('idle');
+    } finally { await view.unmount(); }
+  } finally { await controller.close(); }
 });
 
 test('job badges update independently from a failed counter and retain its last value', async () => {

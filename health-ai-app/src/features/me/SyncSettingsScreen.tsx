@@ -12,27 +12,64 @@ const PHASE_LABELS: Record<CloudSyncStatus['phase'], string> = {
   backoff: '稍后自动重试', reset_pending: '正在处理云端变更', error: '有记录未同步',
 };
 const REVOCATION_NOTE = '关闭会撤回账号授权，已有数据会保留。';
+type StatusRead = { value: Promise<CloudSyncStatus>; actionRevision: number };
+type StatusState = { actionRevision: number; actionStatus?: CloudSyncStatus; read?: StatusRead };
+const statusStates = new WeakMap<CloudSyncController, StatusState>();
 
-export function useSyncStatus(sync?: CloudSyncController, accountPhase?: AccountState['phase'], online?: boolean | null) {
+function statusState(sync: CloudSyncController): StatusState {
+  let state = statusStates.get(sync);
+  if (!state) { state = { actionRevision: 0 }; statusStates.set(sync, state); }
+  return state;
+}
+
+function readStatus(sync: CloudSyncController): StatusRead {
+  const state = statusState(sync);
+  if (state.read) return state.read;
+  const read = { value: sync.getStatus(), actionRevision: state.actionRevision };
+  state.read = read;
+  const clear = () => { if (state.read === read) state.read = undefined; };
+  void read.value.then(clear, clear);
+  return read;
+}
+
+function publishActionStatus(sync: CloudSyncController, next: CloudSyncStatus): number {
+  const state = statusState(sync);
+  state.actionRevision++;
+  state.actionStatus = next;
+  return state.actionRevision;
+}
+
+export function useSyncStatus(sync?: CloudSyncController, accountPhase?: AccountState['phase'], online?: boolean | null, active = true) {
   const [status, setStatus] = useState<CloudSyncStatus | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const revision = useRef(0);
+  const appliedAction = useRef<{ sync?: CloudSyncController; revision: number }>({ revision: 0 });
   useEffect(() => {
-    if (!sync) return;
-    let active = true;
+    if (!sync || !active) return;
+    const shared = statusState(sync);
+    if (shared.actionStatus && (appliedAction.current.sync !== sync || appliedAction.current.revision !== shared.actionRevision)) {
+      appliedAction.current = { sync, revision: shared.actionRevision };
+      setStatus(shared.actionStatus);
+      setUnavailable(false);
+    }
+    let current = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const read = async () => {
       const request = ++revision.current;
+      let pending: StatusRead | undefined;
       try {
-        const next = await sync.getStatus();
-        if (active && request === revision.current) { setStatus(next); setUnavailable(false); }
+        pending = readStatus(sync);
+        const next = await pending.value;
+        if (current && request === revision.current && pending.actionRevision === statusState(sync).actionRevision) { setStatus(next); setUnavailable(false); }
       } catch {
-        if (active && request === revision.current) setUnavailable(true);
+        if (current && request === revision.current && (!pending || pending.actionRevision === statusState(sync).actionRevision)) setUnavailable(true);
+      } finally {
+        if (current) timer = setTimeout(read, 3_000);
       }
     };
     void read();
-    const timer = setInterval(read, 3_000);
-    return () => { active = false; clearInterval(timer); };
-  }, [sync]);
+    return () => { current = false; if (timer) clearTimeout(timer); };
+  }, [sync, active]);
   const needsLogin = accountPhase === 'reauth' || status?.lastError === 'reauth';
   const isOffline = !needsLogin && (online === false || accountPhase === 'offline' || status?.phase === 'offline');
   const consentUnchecked = status?.consentChecked === false;
@@ -43,15 +80,20 @@ export function useSyncStatus(sync?: CloudSyncController, accountPhase?: Account
       ? PHASE_LABELS[status.phase]
     : status.phase === 'idle' && status.pending > 0 ? `${status.pending} 项待同步`
     : isOffline ? PHASE_LABELS.offline : status.phase === 'idle' && status.bootstrapComplete === false ? '待同步' : PHASE_LABELS[status.phase];
-  const update = (next: CloudSyncStatus) => { revision.current++; setStatus(next); setUnavailable(false); };
+  const update = (next: CloudSyncStatus) => {
+    revision.current++;
+    if (sync) appliedAction.current = { sync, revision: publishActionStatus(sync, next) };
+    setStatus(next);
+    setUnavailable(false);
+  };
   return { status, label, needsLogin, unavailable, isOffline, consentUnchecked, update };
 }
 
-export function SyncSettingsScreen({ sync, accountPhase, online, onBack }: {
-  sync?: CloudSyncController; accountPhase?: AccountState['phase']; online?: boolean | null;
+export function SyncSettingsScreen({ sync, accountPhase, online, active = true, onBack }: {
+  sync?: CloudSyncController; accountPhase?: AccountState['phase']; online?: boolean | null; active?: boolean;
   onBack: () => void;
 }) {
-  const { status, label, needsLogin, unavailable, isOffline, consentUnchecked, update } = useSyncStatus(sync, accountPhase, online);
+  const { status, label, needsLogin, unavailable, isOffline, consentUnchecked, update } = useSyncStatus(sync, accountPhase, online, active);
   const [busy, setBusy] = useState<'sync' | 'revoke' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmEnable, setConfirmEnable] = useState(false);

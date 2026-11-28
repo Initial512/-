@@ -11,7 +11,7 @@ export class SyntheticAccountBackend implements AccountTransport {
   constructor(storage: SecretStorage, id: () => string, hash: (s: string) => Promise<string>) { this.storage = storage; this.id = id; this.hash = hash; }
   private key = 'qingshi_account_mock_backend_v1';
   private async load(): Promise<State> { const raw = await this.storage.getItemAsync(this.key); try { return raw ? JSON.parse(raw) as State : { users: [], sessions: [] }; } catch { throw new AccountError(500, 'mock_storage'); } }
-  request(path: string, input?: unknown, access?: string, method?: string): Promise<unknown> {
+  request(path: string, input?: unknown, access?: string, method?: string, _signal?: AbortSignal): Promise<unknown> {
     const run = this.chain.then(async () => {
       const s = await this.load();
       for (const user of s.users) {

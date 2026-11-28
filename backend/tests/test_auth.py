@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text, select
 from sqlalchemy.orm import Session
 from app.config import Settings
+from app.auth_schemas import CURRENT_AGREEMENTS
 from app.main import create_app
 from app.db import Base, User, AuthSession, Challenge, AIRequest, SecurityAudit
 from app.mail import TestMailbox
@@ -58,10 +59,13 @@ def authenv(tmp_path):
     # Preserve isolated schema evidence on PostgreSQL; never reset shared DB.
 
 
-def register(env, email=None, *, historical_verified=False):
+def register(env, email=None, *, historical_verified=False, agreements=None):
     client, _, _, _ = env
     email = email or ("u" + uuid4().hex + "@example.com")
-    r = client.post("/v1/auth/register", json={"email": email, "password": PASSWORD})
+    registration = {"email": email, "password": PASSWORD}
+    if agreements is not None:
+        registration["agreements"] = agreements.model_dump()
+    r = client.post("/v1/auth/register", json=registration)
     assert r.status_code == 201, r.text
     assert set(r.json()) == {
         "access_token",
@@ -83,6 +87,10 @@ def register(env, email=None, *, historical_verified=False):
     if unbound:
         env[3].state.queue.authorize_empty()
     return email
+
+
+def register_ai(env):
+    return register(env, agreements=CURRENT_AGREEMENTS)
 
 
 def login(env, email, password=PASSWORD):
@@ -116,7 +124,8 @@ def test_registration_auto_login_without_email_verification(authenv):
     client, _, _, app = authenv
     email = "auto-login@example.com"
     response = client.post(
-        "/v1/auth/register", json={"email": email, "password": PASSWORD}
+        "/v1/auth/register",
+        json={"email": email, "password": PASSWORD, "agreements": CURRENT_AGREEMENTS.model_dump()},
     )
     assert response.status_code == 201
     tokens = response.json()
@@ -280,8 +289,8 @@ def test_rate_limit(authenv):
 
 def test_two_user_task_isolation(authenv):
     c, _, _, app = authenv
-    a = login(authenv, register(authenv))
-    b = login(authenv, register(authenv))
+    a = login(authenv, register_ai(authenv))
+    b = login(authenv, register_ai(authenv))
     op = str(uuid4())
     ra, rb = ai(c, a, op), ai(c, b, op)
     assert ra.status_code == rb.status_code == 202
@@ -302,7 +311,7 @@ def test_two_user_task_isolation(authenv):
 
 def test_delete_and_retention(authenv):
     c, _, now, app = authenv
-    email = register(authenv)
+    email = register_ai(authenv)
     token = login(authenv, email)
     ai(c, token)
     r = c.request(
@@ -475,11 +484,10 @@ def test_wrong_current_password_leaves_access_and_refresh_usable(authenv):
 
 
 def test_agreements_are_explicit_versioned_and_scoped_to_account(authenv):
-    from app.auth_schemas import CURRENT_AGREEMENTS
 
     client, _, now, _ = authenv
     versions = CURRENT_AGREEMENTS.model_dump()
-    old_header = headers(login(authenv, register(authenv)))
+    old_header = headers(login(authenv, register(authenv, agreements=None)))
     assert client.get("/v1/me", headers=old_header).json()["agreements"] is None
     assert client.put("/v1/me/agreements", json=versions).status_code == 401
     outdated = {**versions, "privacy_version": "old"}

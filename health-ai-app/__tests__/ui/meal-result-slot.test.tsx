@@ -51,12 +51,13 @@ function props(overrides: Partial<ComponentProps<typeof MealResultScreen>> = {})
     onBack: jest.fn(), onComplete: jest.fn(async () => {}), onRetry: jest.fn(async () => {}), onRetake: jest.fn(),
     onAiKey: jest.fn(), onConfirmDelete: jest.fn(async () => true), onCorrect: jest.fn(async () => {}), ...overrides };
 }
-test.each(['result', 'detail'] as const)('%s shows clean names for individual foods without repeating them in a meal title', async presentation => {
+test.each(['result', 'detail'] as const)('%s shows clean food names and only the recognition result shows the meal title', async presentation => {
   const names = ['麦当劳薯条（大份）', '可乐(小杯)', '麦当劳薯条', '麦当劳薯条(小份)', '麦当劳薯条（中份）'];
   const snapshot = JSON.stringify(names.map(display_name => ({ display_name, kcal: 100 })));
   const p = props({ presentation, meal: { ...meal, names }, record: { ...record, snapshot_foods_json: snapshot } });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
-  expect(screen.queryByText('麦当劳薯条 ×4、可乐')).toBeNull();
+  if (presentation === 'result') expect(screen.getByText('麦当劳薯条 ×4、可乐')).toBeTruthy();
+  else expect(screen.queryByText('麦当劳薯条 ×4、可乐')).toBeNull();
   expect(screen.getAllByText('麦当劳薯条')).toHaveLength(4);
   expect(screen.getByText('可乐')).toBeTruthy();
   expect(screen.queryByText('麦当劳薯条（大份）')).toBeNull();
@@ -246,18 +247,33 @@ test('deleted record type failure is recognizable', async () => {
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('记录已删除，无法保存。'));
 });
 
-test('multi photo thumbnails and original viewer switch photos; broken photo does not hide another', async () => {
+test('multi photo thumbnails switch hero photo without zooming and original viewer switches photos by swiping; broken photo does not hide another', async () => {
   const p = props({ photos: [{ id: 'one', uri: 'file:///one.jpg', available: true }, { id: 'two', uri: 'file:///two.jpg', available: true }], photoCount: 2 });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
-  await fireEvent.press(screen.getByRole('button', { name: '查看第 2 张完整照片' }));
+  await fireEvent.press(screen.getByRole('button', { name: '切换到第 2 张照片' }));
+  expect(screen.queryByLabelText('完整餐食照片，未裁切')).toBeNull();
+  expect(screen.getByLabelText('本机餐食照片').props.source.uri).toBe('file:///two.jpg');
+  await fireEvent.press(screen.getByRole('button', { name: '查看完整餐食照片' }));
   expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe('file:///two.jpg');
-  await fireEvent.press(screen.getByRole('button', { name: '上一张' }));
+  expect(screen.queryByRole('button', { name: '上一张' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '下一张' })).toBeNull();
+  await fireEvent(screen.getByTestId('original-photo-pager'), 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
   expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe('file:///one.jpg');
-  await fireEvent.press(screen.getByRole('button', { name: '下一张' }));
+  await fireEvent(screen.getByTestId('original-photo-pager'), 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 750, y: 0 } } });
   await fireEvent(screen.getByLabelText('完整餐食照片，未裁切'), 'error');
   expect(screen.queryByLabelText('完整餐食照片，未裁切')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: '上一张' }));
+  await fireEvent(screen.getByTestId('original-photo-pager'), 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
   expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe('file:///one.jpg');
+});
+
+test('tapping the next photo before momentum ends opens the tapped original', async () => {
+  const photos = [{ id: 'one', uri: 'file:///one.jpg', available: true }, { id: 'two', uri: 'file:///two.jpg', available: true }];
+  await render(<Providers><MealResultScreen {...props({ photos, photoCount: 2 })} /></Providers>);
+  expect(screen.getByText('第 1/2 张')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('查看餐食照片 2', { includeHiddenElements: true }));
+  expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe(photos[1]!.uri);
+  await fireEvent.press(screen.getByRole('button', { name: '关闭完整照片' }));
+  expect(screen.getByText('第 2/2 张')).toBeTruthy();
 });
 
 test.each(['detail', 'result'] as const)('%s append entry offers camera and album through the same flow', async presentation => {
@@ -310,8 +326,7 @@ test.each([1, 2])('detail menu has only date, type and photo deletion with %s ph
     onConfirmDeletePhoto, onCorrectFood: jest.fn(async () => {}) });
   await render(<Providers><MealResultScreen {...p} /></Providers>);
   if (photoCount > 1) {
-    await fireEvent.press(screen.getByRole('button', { name: '查看第 2 张完整照片' }));
-    await fireEvent.press(screen.getByRole('button', { name: '关闭完整照片' }));
+    await fireEvent.press(screen.getByRole('button', { name: '切换到第 2 张照片' }));
   }
   await fireEvent.press(screen.getByRole('button', { name: '餐食更多操作' }));
   const buttons = within(screen.getByTestId('sheet-scroll-content')).getAllByRole('button');
@@ -416,7 +431,7 @@ test('initial detail read has loading feedback, errors retry, auxiliary failure 
   expect(screen.queryByText('记录可能已被删除')).toBeNull();
   await result.rerender(<Providers><MealResultScreen {...props({ detailWarning: '照片列表读取失败', onReloadDetail })} /></Providers>);
   expect(screen.getByText('照片列表读取失败')).toBeTruthy();
-  expect(screen.getByText('本餐热量')).toBeTruthy();
+  expect(screen.getByText('估算热量')).toBeTruthy();
 });
 
 test('pending consent authorization failure remains visible for retry', async () => {
@@ -821,27 +836,31 @@ test('failed detail keeps retry available and limits the top menu to meal metada
   expect(onRetry).toHaveBeenCalledTimes(1);
 });
 
-test.each(['result', 'detail'] as const)('%s five-photo thumbnails open their originals without losing viewer navigation', async presentation => {
+test.each(['result', 'detail'] as const)('%s five-photo thumbnails switch active photo and hero opens originals without losing viewer navigation', async presentation => {
   const photos = Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, uri: `file:///p${i}.jpg`, thumbnailUri: `file:///p${i}.thumb.jpg`, available: true }));
   const pending = { ...record, meal_status: 'processing' as const, job_state: 'processing' as const, result_json: null };
   await render(<Providers><MealResultScreen {...props({ photos, photoCount: 5, presentation,
     ...(presentation === 'detail' ? { meal: null, record: pending } : {}) })} /></Providers>);
   for (let i = 0; i < 5; i++) {
-    const button = screen.getByRole('button', { name: `查看第 ${i + 1} 张完整照片` });
+    const button = screen.getByRole('button', { name: presentation === 'detail' ? `查看第 ${i + 1} 张完整照片` : `切换到第 ${i + 1} 张照片` });
     expect(within(button).getByLabelText(`第 ${i + 1} 张照片缩略图`).props.source.uri).toBe(photos[i]!.thumbnailUri);
     await fireEvent.press(button);
+    if (presentation === 'result') {
+      expect(screen.queryByLabelText('完整餐食照片，未裁切')).toBeNull();
+      await fireEvent.press(screen.getByRole('button', { name: '查看完整餐食照片' }));
+    }
     expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe(photos[i]!.uri);
     await fireEvent.press(screen.getByRole('button', { name: '关闭完整照片' }));
   }
-  await fireEvent.press(screen.getByRole('button', { name: '查看第 5 张完整照片' }));
+  await fireEvent.press(screen.getByRole('button', { name: presentation === 'detail' ? '查看第 5 张完整照片' : '切换到第 5 张照片' }));
+  if (presentation === 'result') await fireEvent.press(screen.getByRole('button', { name: '查看完整餐食照片' }));
   expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe(photos[4]!.uri);
-  expect(screen.getByRole('button', { name: '下一张' })).toBeDisabled();
   for (let i = 3; i >= 0; i--) {
-    await fireEvent.press(screen.getByRole('button', { name: '上一张' }));
+    await fireEvent(screen.getByTestId('original-photo-pager'), 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: i * 750, y: 0 } } });
     expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe(photos[i]!.uri);
   }
-  expect(screen.getByRole('button', { name: '上一张' })).toBeDisabled();
-  expect(screen.getByText('第 1/5 张')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '关闭完整照片' }));
+  if (presentation === 'result') expect(screen.getByText('第 1/5 张')).toBeTruthy();
 });
 
 test('missing or corrupt thumbnail falls back independently; failed files do not hide another photo', async () => {
@@ -856,23 +875,26 @@ test('missing or corrupt thumbnail falls back independently; failed files do not
   await fireEvent(screen.getByLabelText('第 1 张照片缩略图'), 'error');
   expect(screen.queryByLabelText('第 1 张照片缩略图')).toBeNull();
   expect(screen.getByLabelText('第 2 张照片缩略图').props.source.uri).toBe('file:///legacy.png');
-  expect(screen.queryByRole('button', { name: '查看第 3 张完整照片' })).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: '查看第 1 张完整照片' }));
+  expect(screen.queryByRole('button', { name: '切换到第 3 张照片' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: '切换到第 1 张照片' }));
+  await fireEvent.press(screen.getByRole('button', { name: '查看完整餐食照片' }));
   expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe('file:///new.jpg');
 });
 
 test('removing last photo clamps selection and a changed photo URI retries its thumbnail', async () => {
   const photos = Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, uri: `file:///p${i}.jpg`, thumbnailUri: `file:///p${i}.thumb.jpg`, available: true }));
   const app = await render(<Providers><MealResultScreen {...props({ photos, photoCount: 5 })} /></Providers>);
-  await fireEvent.press(screen.getByRole('button', { name: '查看第 5 张完整照片' }));
+  await fireEvent.press(screen.getByRole('button', { name: '切换到第 5 张照片' }));
+  await fireEvent.press(screen.getByRole('button', { name: '查看完整餐食照片' }));
   await app.rerender(<Providers><MealResultScreen {...props({ photos: photos.slice(0, 4), photoCount: 4 })} /></Providers>);
-  expect(screen.getByText('第 4/4 张')).toBeTruthy();
   expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe(photos[3]!.uri);
   await fireEvent.press(screen.getByRole('button', { name: '关闭完整照片' }));
+  expect(screen.getByText('第 4/4 张')).toBeTruthy();
   await fireEvent(screen.getByLabelText('第 4 张照片缩略图'), 'error');
   const updated = photos.slice(0, 4).map((p, i) => i === 3 ? { ...p, uri: 'file:///updated.jpg', thumbnailUri: 'file:///updated.thumb.jpg' } : p);
   await app.rerender(<Providers><MealResultScreen {...props({ photos: updated, photoCount: 4 })} /></Providers>);
   expect(screen.getByLabelText('第 4 张照片缩略图').props.source.uri).toBe('file:///updated.thumb.jpg');
-  await fireEvent.press(screen.getByRole('button', { name: '查看第 4 张完整照片' }));
+  await fireEvent.press(screen.getByRole('button', { name: '切换到第 4 张照片' }));
+  await fireEvent.press(screen.getByRole('button', { name: '查看完整餐食照片' }));
   expect(screen.getByLabelText('完整餐食照片，未裁切').props.source.uri).toBe('file:///updated.jpg');
 });

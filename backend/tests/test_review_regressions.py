@@ -4,7 +4,7 @@ from app import send_limits
 from app.db import BudgetAccount, AuthSession
 from app.gateway_provider import FakeProvider
 from app.worker import Worker
-from test_auth import PASSWORD, ai, authenv, headers, login, register  # noqa: F401
+from test_auth import PASSWORD, ai, authenv, headers, login, register_ai  # noqa: F401
 from test_queue import env, pg_only, status, submit  # noqa: F401
 from test_real_send_limits import paid, post, sends  # noqa: F401
 
@@ -14,7 +14,7 @@ def test_pending_send_slots_protect_shared_and_personal_quotas(paid):  # noqa: F
     sends(real, "recognition", 2)
     response, _ = post(real, "recognition")
     assert response.status_code == 202
-    other_tokens = login(real.auth, register(real.auth))
+    other_tokens = login(real.auth, register_ai(real.auth))
     other_id = real.client.get("/v1/me", headers=headers(other_tokens)).json()["id"]
     with Session(real.engine) as db:
         assert send_limits.available(db, "recognition", real.user) == 1

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { sourceSection } from './helpers/sourceSection.ts';
 import { cameraPermissionState } from '../src/features/meals/cameraPolicy.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
@@ -55,22 +54,4 @@ test('production camera wiring saves locally before explicit consent and removes
   assert.match(overlay, /finally \{\s*ref\.release\(\);/);
   for (const file of ['src/ui/moonlight/Surface.tsx','src/ui/moonlight/theme.tsx','src/features/me/StaticScreens.tsx']) assert.doesNotMatch(read(file), /expo-blur|BlurView|canBlur|reducedGlass|setReducedGlass/);
   assert.doesNotMatch(read('src/features/dashboard/MoonlightHome.tsx'), /AI 未设置|减少透明效果/);
-});
-
-test('review fallback uses the same save action and closes without submitting', () => {
-  const read = (file: string) => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
-  const camera = read('src/features/meals/MealCameraScreen.tsx');
-  const review = sourceSection(camera, "{stage === 'review'", '<NoKeySheet', 'MealCameraScreen review sheet');
-  assert.match(review, /label="重试" onPress=\{onRecognize\}/);
-  assert.doesNotMatch(camera, /onSaveLocal|只存本机/);
-  assert.doesNotMatch(review, /同意并识别/);
-  assert.doesNotMatch(camera, /replaceMode|替换候选|新换的这张/);
-  assert.match(review, /onClose=\{onCancelReview\}/);
-  assert.doesNotMatch(review, /本机|提交|登录/);
-  assert.doesNotMatch(camera, /\bonRetake\b|\bonSave\b/);
-  const overlay = read('src/app/overlays/CameraOverlay.tsx');
-  const capture = read('src/app/usePhotoCapture.ts');
-  assert.match(overlay, /onCancelReview=\{photoActions\.cancelReview\}/);
-  assert.match(sourceSection(capture, '  const cancelReview =', '  const openAiKey =', 'capture review cancel'),
-    /setPending\(null\); setCameraPhoto\(null\); setSubmitMsg\(null\); setCameraStage\('capture'\);/);
 });

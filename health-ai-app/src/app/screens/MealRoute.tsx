@@ -3,7 +3,7 @@ import { RecognitionProgressScreen } from '../../features/meals/RecognitionProgr
 import { useAccountEntry } from '../../application/accounts/context.tsx';
 import { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
 import { PillButton } from '../../ui/moonlight/Page.tsx';
-import { queueMealCorrection } from '../../infrastructure/persistence/mealRepository.ts';
+import { hasGatewayOperation, queueMealCorrection, retrySubmittedMealJob } from '../../infrastructure/persistence/mealRepository.ts';
 import { PROMPT_VERSION } from '../../infrastructure/deepseek/config.ts';
 import { resolveMealReplacement } from '../../application/replaceMealPhoto.ts';
 import { removeMealPhoto } from '../../application/mealPhotoCloud.ts';
@@ -12,6 +12,7 @@ import { createMealAppend } from '../../application/mealAppend.ts';
 import { createMealEditing } from '../../application/mealEditing.ts';
 import { finishRetake, keepRetakeRecords } from '../../application/retakeRecovery.ts';
 import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
+import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MealResultScreen } from '../../features/meals/MealResultScreen.tsx';
 import { currentRoute, type Route } from '../navigation/stack.ts';
@@ -47,7 +48,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
   const { running, runQueue, operations } = queue;
   const starting = useRef(false);
   const [startError, setStartError] = useState<string | null>(null);
-  const { state: { resultMealId }, actions: photoActions } = photo;
+  const { actions: photoActions } = photo;
   const { pick } = photoActions;
   const completing = useRef<Promise<void> | null>(null);
   const editing = useMemo(() => createMealEditing({ db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin }), [deps]);
@@ -70,9 +71,9 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
     })();
     return () => { active = false; };
   }, [photoCloud, online, historyPhotos, bumpDetailEpoch]);
-  const jobId = route.appendJobId ?? record?.job_id;
+  const jobId = route.appendJobId ?? route.jobId ?? record?.job_id;
   const operation = jobId ? operations?.[jobId] : undefined;
-  const state = record?.job_state;
+  const state = record?.job_id === jobId ? record?.job_state : undefined;
   const refreshFood = async () => {
     try {
       const { record, meal } = await editing.readRecordView(route.mealId);
@@ -82,50 +83,70 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       bumpDetailEpoch();
     }
   };
-  const progress = !!route.appendJobId || operation === 'running' || state === 'processing' || (resultMealId === route.mealId && state !== 'completed');
+  const browsingAppend = !route.appendJobId && !route.jobId && record?.idempotency_key?.startsWith(APPEND_PREFIX);
+  const progress = !browsingAppend && (!!route.appendJobId || !!route.jobId || operation === 'running'
+    || state === 'processing' || (route.presentation === 'result' && state !== 'completed'));
   const finished = state === 'completed' && record?.job_id === jobId && operation !== 'running';
   useEffect(() => {
-    if (route.appendJobId && finished) {
+    if ((!finished && state !== 'cancelled') || currentRoute(navRef.current) !== route) return;
+    if (route.appendJobId) {
       const below = navRef.current.stack.at(-2);
       if (below?.name === 'meal' && below.mealId === route.mealId) dispatch({ type: 'finishAppend', mealId: route.mealId, jobId: route.appendJobId });
-      else dispatch({ type: 'replaceTop', route: { name: 'meal', mealId: route.mealId } });
+      else dispatch({ type: 'replaceTop', route: { name: 'meal', mealId: route.mealId, presentation: route.presentation } });
+    } else if (route.jobId) {
+      // The first result no longer needs the progress pin. Follow subsequent photo operations for this meal.
+      dispatch({ type: 'replaceTop', route: { name: 'meal', mealId: route.mealId, presentation: route.presentation } });
     }
-  }, [finished, route, dispatch, navRef]);
+  }, [finished, state, route, dispatch, navRef]);
 
-  const start = async (description?: string, targetPhotoId?: string) => {
-    if (starting.current || operation === 'running' || state === 'processing' || currentRoute(navRef.current) !== route) return;
+  const start = async (description?: string, targetPhotoId?: string, fromProgress = false) => {
+    if (starting.current || operation === 'running' || (state === 'processing' && !deps.visionGateway) || currentRoute(navRef.current) !== route) return;
+    if (fromProgress && (!jobId || !state || state === 'completed')) { bumpDetailEpoch(); return; }
     starting.current = true;
     setStartError(null);
     try {
       let target = jobId;
-      if (!target || state === 'completed' || description !== undefined) {
+      const retrySubmitted = description === undefined && !!target && state === 'failed_final'
+        && record?.last_error_class !== 'result_save'
+        && !!deps.visionGateway && await hasGatewayOperation(deps.db, target);
+      if (retrySubmitted && target) {
+        const sourceJobId = target;
+        target = deps.newId();
+        await retrySubmittedMealJob(deps.db, { sourceJobId, jobId: target, now: deps.now() });
+      } else if (!target || state === 'completed' || description !== undefined) {
         target = deps.newId();
         await queueMealCorrection(deps.db, { mealId: route.mealId, jobId: target,
           description: description ?? '', targetPhotoId: targetPhotoId ?? record?.photo_id,
           rerecognize: true, promptVersion: PROMPT_VERSION, now: deps.now(), keyInstanceId: '' });
       }
-      if (currentRoute(navRef.current) === route) dispatch({ type: 'replaceTop', route: { name: 'meal', mealId: route.mealId, appendJobId: target } });
+      if (currentRoute(navRef.current) === route) dispatch({ type: 'replaceTop', route: route.jobId && !route.appendJobId
+        ? { ...route, jobId: target, photoId: targetPhotoId ?? route.photoId }
+        : { ...route, appendJobId: target, photoId: targetPhotoId ?? record?.job_photo_id } });
       bumpDetailEpoch();
       void runQueue(deps, 'manual', target);
     } finally { starting.current = false; }
   };
 
   if (progress && !finished && !d?.retake) {
-    const busy = operation === 'running' || state === 'processing' || (!d && !detailError);
-    const photo = d?.photos.find(p => p.id === record?.job_photo_id);
+    const busy = operation === 'running' || (state === 'processing' && (!deps.visionGateway || !record?.last_error_message)) || (!d && !detailError);
+    const progressPhotoId = route.photoId ?? record?.job_photo_id;
+    const progressPhoto = d?.photos.find(p => p.id === progressPhotoId);
+    const progressPath = progressPhoto
+      ? progressPhoto.status === 'local_saved' ? progressPhoto.relative_path : null
+      : !progressPhotoId || (record?.photo_id === progressPhotoId && record?.photo_status === 'local_saved') ? path : null;
     const needsSettings = !keyState.hasKey || !!keyState.pauseReason || keyState.kind !== 'verified';
     const reason = startError || (detailError?.mealId === route.mealId ? detailError.message : null) || (!keyState.hasKey ? managed ? '登录后可使用 AI 识别' : '尚未设置 AI Key'
       : keyState.pauseReason || keyState.kind !== 'verified' ? managed ? '请重新登录后使用 AI 识别' : 'AI Key 需要重新验证或恢复'
       : online === false || operation === 'offline' ? '当前没有网络'
       : record?.last_error_message || (operation === 'configuration_unknown' ? '当前应用状态无法启动识别，请重试' : '照片已保存，等待你启动识别'));
     return <RecognitionProgressScreen title={busy ? '正在识别' : '识别照片'} photoLabel="餐食照片"
-      photoUri={photo?.status === 'local_saved' ? deps.files.toUri(photo.relative_path) : path ? deps.files.toUri(path) : null}
+      photoUri={progressPath ? deps.files.toUri(progressPath) : null}
       status={busy ? 'AI 正在识别这张照片' : reason}
       detail={busy ? '照片已保存，识别结果会更新到这餐。' : '离开页面也会保留已保存的照片和餐食。'}
       busy={busy} onBack={pop} returnLabel="返回首页" onReturn={() => dispatch({ type: 'reset', stack: [{ name: 'home' }] })}>
       {!busy ? <PillButton label={needsSettings ? managed ? '登录轻食记' : '去设置' : '重试识别'} onPress={() => {
         if (needsSettings) openAiAccess();
-        else void start().catch((error: unknown) => setStartError(error instanceof Error ? error.message : '无法启动识别，请重试'));
+        else void start(undefined, undefined, true).catch((error: unknown) => setStartError(error instanceof Error ? error.message : '无法启动识别，请重试'));
       }} /> : null}
     </RecognitionProgressScreen>;
   }
@@ -155,7 +176,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       await Promise.all([refresh(deps), refreshRecordsAfterMealChange()]);
       bumpDetailEpoch();
     }} onAppend={(source) => { void pick(source, 'home', false, route.mealId); }}
-    presentation={resultMealId === route.mealId ? 'result' : 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} historicalExcluded={d?.historicalExcluded} refreshingError={dashboard.kind === 'error'}
+    presentation={route.presentation ?? 'detail'} key={route.mealId} meal={d?.meal ?? null} record={d?.record ?? null} historicalExcluded={d?.historicalExcluded} refreshingError={dashboard.kind === 'error'}
     hasKey={keyState.hasKey} pauseReason={keyState.pauseReason ?? (keyState.kind !== 'verified' && keyState.hasKey ? 'unverified' : null)} running={running} photoUri={path ? deps.files.toUri(path) : null}
     photoCount={d?.photoCount ?? 1} consentMatches={d?.consentMatches ?? false} onBack={pop}
     onOpenAppendJob={appendJobId => push({ name: 'meal', mealId: route.mealId, appendJobId })}

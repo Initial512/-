@@ -91,7 +91,7 @@ function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) 
     isWebAccountPreview() ? Promise.resolve({ kind: 'offline' as const }) : askRecipeAssistant(deps, history, question, signal) : null), [deps]);
   const recipes = useRecipeSession(recipeAsk, useCallback(() => { if (deps) void refresh(deps); }, [deps, refresh]));
 
-  const detail = useMealDetail(deps, route.name === 'meal' ? route.mealId : null, route.name === 'meal' ? route.appendJobId : undefined);
+  const detail = useMealDetail(deps, route.name === 'meal' ? route.mealId : null, route.name === 'meal' ? route.appendJobId ?? route.jobId : undefined);
   const { bumpDetailEpoch } = detail;
   const queue = useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDetailEpoch });
   const { runQueue, running, setRecordNotificationsActive } = queue;
@@ -132,8 +132,7 @@ function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) 
     deps, nav, navRef, dispatch, push, refresh, refreshRecordsAfterMealChange, bumpDetailEpoch,
     runQueue, keyState, recordsDate, minSelectableDate, lifetime,
   });
-  const { clearResult } = photo.actions;
-  const openMeal = useCallback((id: string) => { clearResult(); push({ name: 'meal', mealId: id }); }, [clearResult, push]);
+  const openMeal = useCallback((id: string) => push({ name: 'meal', mealId: id }), [push]);
   if (initError || !deps || !ready) return <StartupFallback initError={initError} onRetry={retryInit} />;
   const screen = <AppRouter deps={deps} today={today} recordsDate={recordsDate}
     nav={navigation} session={session} records={recordsData} detail={detail} queue={queue} photo={photo} recipes={recipes}

@@ -546,7 +546,7 @@ export class CloudSyncController {
   private async applyPushResults(operations: PushOperation[], results: PushResult[]): Promise<void> {
     if (results.length !== operations.length) throw invalid();
     const byId = new Map(operations.map(operation => [operation.operation_id, operation]));
-    let appliedConflict = false;
+    let appliedVisible = false;
     await withLocalActivity(() => this.db.transaction(async tx => {
       const syncState = await getSyncState(tx);
       if (!syncState || syncState.disabled || syncState.reset_pending) throw new AccountError(409, 'sync_disabled');
@@ -612,8 +612,10 @@ export class CloudSyncController {
               await tx.runAsync(`INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES(?,?,?,?)
                 ON CONFLICT(entity_type,entity_id) DO UPDATE SET revision=MAX(revision,excluded.revision),updated_at=excluded.updated_at`,
               [sent.entity_type, sent.entity_id, result.revision, this.now()]);
-            } else if (await applyRemoteRecord(tx, record, this.now(), conflict && unchanged) && conflict) {
-              appliedConflict = true;
+            } else {
+              const visibleChange = record.deleted !== sent.deleted
+                || (!record.deleted && canonical(record.payload) !== canonical(sent.payload));
+              if (await applyRemoteRecord(tx, record, this.now(), conflict && unchanged) && visibleChange) appliedVisible = true;
             }
           } else if (unchanged) {
             await tx.runAsync(`INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES(?,?,?,?)
@@ -623,7 +625,7 @@ export class CloudSyncController {
         }
       });
     }));
-    if (appliedConflict) this.remoteRecordsChanged = true;
+    if (appliedVisible) this.remoteRecordsChanged = true;
   }
 
   private async pull(): Promise<void> {

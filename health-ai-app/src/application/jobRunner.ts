@@ -27,6 +27,7 @@ import {
   markRequestNotSent,
   requeueUnsentJob,
   reserveRequest,
+  resumeGatewayOperation,
   recoverInterruptedJobs,
   releaseReservedRequest,
   startReservedMealRequest,
@@ -153,7 +154,8 @@ function executeRun(deps: AppDeps, opts: RunOptions): Promise<RunSummary> {
       if (opts.signal?.aborted) break;
       // 运行中出现的新触发保留一次补跑机会，即使上一轮因网络/暂停提前退出。
       if (round.stopReason !== 'done') { if (!opts.targetJobId && rerunRequested) continue; break; }
-      if (!opts.targetJobId && round.processed >= (opts.maxJobs ?? 10)) rerunRequested = true;
+      // 托管恢复在 runGateway 内按游标扫完；不确定任务仍保留待查，不能按处理数反复补跑同一批。
+      if (!opts.targetJobId && !deps.visionGateway && round.processed >= (opts.maxJobs ?? 10)) rerunRequested = true;
     } while (!opts.targetJobId && rerunRequested && !isMaintenanceActive());
     return total;
   })();
@@ -492,20 +494,27 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
   if (!(await deps.isOnline())) return { ...summary, stopReason: 'offline' };
 
   const target = opts.targetJobId;
-  const pending = await gatewayPendingJobs(deps.db, target);
   if (!target) {
-    for (const existing of pending) {
-      if (opts.signal?.aborted || gateway.identity() !== identity) break;
-      const job = { ...existing, isAppend: !!existing.isAppend };
-      const outcome = await runControlledGatewayJob(job, opts, scoped =>
-        pollGateway(deps, job, scoped, identity, existing.startedAt, undefined, true));
-      summary.processed += outcome.processed;
-      summary.completed += outcome.completed;
-      summary.failed += outcome.failed;
-      summary.discarded += outcome.discarded;
+    let after: { createdAt: number; jobId: string } | undefined;
+    while (!opts.signal?.aborted && gateway.identity() === identity) {
+      const pending = await gatewayPendingJobs(deps.db, undefined, after);
+      if (!pending.length) break;
+      for (const existing of pending) {
+        if (opts.signal?.aborted || gateway.identity() !== identity) break;
+        const job = { ...existing, isAppend: !!existing.isAppend };
+        const outcome = await runControlledGatewayJob(job, opts, scoped =>
+          pollGateway(deps, job, scoped, identity, existing.startedAt, undefined, true));
+        summary.processed += outcome.processed;
+        summary.completed += outcome.completed;
+        summary.failed += outcome.failed;
+        summary.discarded += outcome.discarded;
+        after = { createdAt: existing.createdAt, jobId: existing.jobId };
+      }
+      if (pending.length < 10) break;
     }
     return summary;
   }
+  const pending = await gatewayPendingJobs(deps.db, target);
   const existing = pending[0];
   if (existing) {
     const job = { ...existing, isAppend: !!existing.isAppend };
@@ -592,6 +601,8 @@ async function pollGateway(deps: AppDeps, job: ResultJob, opts: RunOptions, iden
   startedAt: number, current?: VisionStatus, recovery = false): Promise<RunSummary> {
   const gateway = deps.visionGateway!;
   const summary = emptySummary();
+  const state = await getJobState(deps.db, job.jobId);
+  if (state === 'queued' || state === 'failed_final') await resumeGatewayOperation(deps.db, job.jobId, deps.now());
   const deadline = Date.now() + Math.min(opts.timeoutMs ?? 60_000, recovery ? 1500 : 60_000);
   const initialDelay = 750;
   const nextDelay = createPollBackoff([initialDelay, 1_000, 1_500, 2_000, 3_000]);

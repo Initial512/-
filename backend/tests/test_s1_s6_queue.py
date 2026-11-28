@@ -18,13 +18,15 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import ValidationError
-from sqlalchemy import event, func, select, text
+from sqlalchemy import delete, event, func, select, text
 from sqlalchemy.orm import Session
 
 from app import send_limits
 from app.ai_admin import stop_dispatch
 from app.auth import Fault
+from app.auth_schemas import CURRENT_AGREEMENTS, LEGACY_AGREEMENTS
 from app.db import (
+    AccountAgreement,
     AIAttempt,
     AIControl,
     AIPayload,
@@ -41,7 +43,7 @@ from app.queue import PreparedPayload
 from app.schemas import Photo, Recognition
 from app.worker import Worker
 from test_api import payload
-from test_auth import PASSWORD, authenv, headers, login, register  # noqa: F401
+from test_auth import PASSWORD, ai, authenv, headers, login, register, register_ai  # noqa: F401
 from test_provider_safety import completion, enable_vault
 from test_queue import env, pg_only, reservation, status  # noqa: F401
 from test_real_send_limits import paid  # noqa: F401
@@ -66,6 +68,14 @@ def count(env, model, **where):  # noqa: F811
         return db.scalar(q)
 
 
+def budget_snapshot(env):  # noqa: F811
+    with Session(env.engine) as db:
+        return {
+            row.id: (row.reserved_amount, row.spent_amount)
+            for row in db.scalars(select(BudgetAccount))
+        }
+
+
 def jpeg(side=8, fmt="JPEG"):
     out = io.BytesIO()
     Image.new("RGB", (side, side), (120, 80, 40)).save(out, fmt)
@@ -88,7 +98,7 @@ class Recorder(FakeProvider):
 def test_pg_20_enqueues_keep_ledger_consistent(env, tmp_path):  # noqa: F811
     pg_only(env)
     enable_vault(env, tmp_path)
-    tokens = [login(env.auth, register(env.auth)) for _ in range(20)]
+    tokens = [login(env.auth, register_ai(env.auth)) for _ in range(20)]
 
     def submit(tok):
         with TestClient(env.app) as c:
@@ -157,6 +167,84 @@ def test_idempotency_digest_formula_and_replay_unchanged(env):  # noqa: F811
         assert db.get(AIRequest, rid).payload_hash == expected
     again, _ = post_recognition(env.client, env.tokens, body)
     assert again.status_code == 202 and again.json()["request_id"] == rid
+
+
+@pytest.mark.parametrize("kind", ["recognition", "recipe"])
+@pytest.mark.parametrize("receipt", ["missing", "legacy", "current"])
+def test_new_ai_tasks_require_current_agreement_receipt(env, kind, receipt):  # noqa: F811
+    versions = {
+        "missing": None,
+        "legacy": LEGACY_AGREEMENTS,
+        "current": CURRENT_AGREEMENTS,
+    }[receipt]
+    tokens = login(env.auth, register(env.auth, agreements=versions))
+    body = payload() if kind == "recognition" else None
+    operation_id = body["operation_id"] if body else str(uuid4())
+    before = tuple(
+        count(env, model) for model in (AIRequest, AIPayload, AIReservation, CostLedger)
+    )
+    budgets_before = budget_snapshot(env)
+
+    if kind == "recognition":
+        response = post_recognition(env.client, tokens, body)[0]
+    else:
+        response = ai(env.client, tokens, operation_id)
+
+    if receipt == "current":
+        assert response.status_code == 202, response.text
+        after = tuple(
+            count(env, model)
+            for model in (AIRequest, AIPayload, AIReservation, CostLedger)
+        )
+        assert after == tuple(value + delta for value, delta in zip(before, (1, 1, 1, 2)))
+        return
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "agreements_required"
+    after = tuple(
+        count(env, model) for model in (AIRequest, AIPayload, AIReservation, CostLedger)
+    )
+    assert after == before
+    assert budget_snapshot(env) == budgets_before
+
+
+@pytest.mark.parametrize("kind", ["recognition", "recipe"])
+def test_existing_task_query_replay_and_settlement_survive_agreement_changes(env, kind):  # noqa: F811
+    body = payload() if kind == "recognition" else None
+    operation_id = body["operation_id"] if body else str(uuid4())
+    if kind == "recognition":
+        created = post_recognition(env.client, env.tokens, body)[0]
+    else:
+        created = ai(env.client, env.tokens, operation_id)
+    assert created.status_code == 202, created.text
+    request_id = created.json()["request_id"]
+    assert status(env, request_id).status_code == 200
+    before = tuple(
+        count(env, model) for model in (AIRequest, AIPayload, AIReservation, CostLedger)
+    )
+    budgets_before = budget_snapshot(env)
+
+    with Session(env.engine) as db, db.begin():
+        db.execute(delete(AccountAgreement).where(AccountAgreement.user_id == env.user))
+
+    if kind == "recognition":
+        replayed = post_recognition(env.client, env.tokens, body)[0]
+    else:
+        replayed = ai(env.client, env.tokens, operation_id)
+    assert replayed.status_code == 202, replayed.text
+    assert replayed.json()["request_id"] == request_id
+    assert status(env, request_id).status_code == 200
+    after = tuple(
+        count(env, model) for model in (AIRequest, AIPayload, AIReservation, CostLedger)
+    )
+    assert after == before
+    assert budget_snapshot(env) == budgets_before
+
+    fake = FakeProvider()
+    assert Worker(env.queue, fake).run_one()
+    assert fake.calls == 1
+    assert status(env, request_id).json()["state"] == "succeeded"
+    assert reservation(env, request_id)[0] == "settled"
 
 
 # ---- refusals roll back the pre-lock payload write ---------------------------
@@ -312,7 +400,7 @@ def test_last_send_slot_consumed_once_with_prepared_payload(paid):  # noqa: F811
     sends(env, "recognition", 1)
     rids = []
     for _ in range(2):
-        tok = login(env.auth, register(env.auth))
+        tok = login(env.auth, register_ai(env.auth))
         r, _ = post_recognition(env.client, tok)
         if r.status_code == 202:
             rids.append(r.json()["request_id"])
@@ -333,7 +421,7 @@ def test_pg_cancel_dispatch_race_outcomes_are_consistent(env):  # noqa: F811
         # Fresh owner and clock each round: an uncertain request keeps its user
         # and global slot for one lease period.
         env.now[0] += env.queue.cfg.lease_seconds + 1
-        tokens = login(env.auth, register(env.auth))
+        tokens = login(env.auth, register_ai(env.auth))
         rid = post_recognition(env.client, tokens)[0].json()["request_id"]
         claim = env.queue.claim("w")
         assert claim[0] == rid
@@ -957,7 +1045,7 @@ def test_pg_same_user_enqueues_still_serialized(env):  # noqa: F811
     assert events == ["seal-start", "seal-end", "seal-start", "seal-end"], events
     q.cfg.ai_creates_per_minute = 3
     for _ in range(3):
-        tok = login(env.auth, register(env.auth))
+        tok = login(env.auth, register_ai(env.auth))
         user = env.client.get("/v1/me", headers=headers(tok)).json()["id"]
         with ThreadPoolExecutor(4) as pool:
             codes = sorted(pool.map(lambda _: post_for(user), range(6)))

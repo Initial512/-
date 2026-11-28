@@ -85,7 +85,7 @@ function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDataba
     db, files, now: Date.now, ownerCurrent,
     requiredHealthPrivacyVersion: HEALTH_SYNC_CONSENT_VERSION,
     online: async () => { const info = await Network.getNetworkStateAsync(); return info.isConnected !== false && info.isInternetReachable !== false; },
-    authorized: (path, body) => accountSession.authorized(path, body, 'POST'),
+    authorized: (path, body) => accountSession.authorized(path, body, 'POST', undefined, dataset.owner_user_id),
   }) : undefined;
   const sync = hostedUrl ? new CloudSyncController({
     db, ownerUserId: dataset.owner_user_id, datasetId: dataset.dataset_id, newId: () => Crypto.randomUUID(),
@@ -95,7 +95,7 @@ function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDataba
     diagnosticSink: nativeSyncDiagnosticSink(),
     diagnosticOnStart: process.env.EXPO_PUBLIC_SYNC_DIAGNOSTICS_ON_START === 'true',
     afterSync: () => photoCloud?.start(),
-    authorized: (path, body, method, observeHttp) => accountSession.authorized(path, body, method, observeHttp),
+    authorized: (path, body, method, observeHttp) => accountSession.authorized(path, body, method, observeHttp, dataset.owner_user_id),
     cleanup: (mode: ClearSyncMode) => clearAllData({ db, files, now: Date.now }, { syncMode: mode }),
   }) : undefined;
   return { uninstrumentedDb: db, ownerUserId: dataset.owner_user_id, canCreateHealthProfile: () => accountSession.state.user?.id === dataset.owner_user_id,

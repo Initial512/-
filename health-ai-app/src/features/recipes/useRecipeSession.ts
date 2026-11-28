@@ -40,7 +40,7 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
   const chipScrollOffset = useRef(0);
   const chipLayout = useRef<RecipeChipLayout | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraftState] = useState('');
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
   const [sending, setSending] = useState(false);
   const exchanges = useRef(new Map<number, RecipeExchange>());
@@ -49,11 +49,18 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
     recoveries: new Map<string, PendingRecovery>(),
     generation: 0,
     key: 0,
+    blocked: false,
+    closePending: false,
   });
+  const setDraft = useCallback((value: string) => {
+    if (!state.current.blocked) setDraftState(value);
+  }, []);
   useEffect(() => {
     const session = state.current;
     const sessionExchanges = exchanges.current;
     return () => {
+      session.closePending = false;
+      session.blocked = true;
       session.generation += 1;
       session.abort?.abort();
       session.abort = null;
@@ -85,7 +92,7 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
     const question = input.trim();
     const session = state.current;
     const generation = session.generation;
-    if (!ask || !question || session.abort) return;
+    if (!ask || !question || session.abort || session.blocked) return;
     const controller = new AbortController();
     session.abort = controller;
     const turn = append({ role: 'user', text: question });
@@ -116,19 +123,35 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
     if (result.kind === 'failed' && result.keyPaused) onKeyStateChanged();
   }, [ask, append, replace, onKeyStateChanged]);
 
-  const openPanel = useCallback(() => setPanelOpen(true), []);
-  const collapsePanel = useCallback(() => {
+  const openPanel = useCallback(() => {
+    if (state.current.closePending) return;
+    state.current.blocked = false;
+    setPanelOpen(true);
+  }, []);
+  const invalidatePanel = useCallback(() => {
     const session = state.current;
+    session.blocked = true;
+    session.closePending = true;
     session.generation += 1;
     session.abort?.abort();
     session.abort = null;
     abortRecoveries(session.recoveries);
     exchanges.current.clear();
+    return session.generation;
+  }, []);
+  const finishClose = useCallback((generation = state.current.generation): boolean => {
+    const session = state.current;
+    if (!session.closePending || session.generation !== generation) return false;
+    session.closePending = false;
     setMessages([]);
-    setDraft('');
+    setDraftState('');
     setSending(false);
     setPanelOpen(false);
+    return true;
   }, []);
+  const collapsePanel = useCallback(() => {
+    finishClose(invalidatePanel());
+  }, [finishClose, invalidatePanel]);
 
   // 列表与分类栏滚动及测量位置不触发渲染，用存取函数交给页面。
   const saveScroll = useCallback((offset: number) => { scrollOffset.current = offset; }, []);
@@ -140,8 +163,8 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
 
   return useMemo(() => ({
     saveFilters, savedFilters, saveScroll, savedScroll, saveChipScroll, savedChipScroll, saveChipLayout, savedChipLayout,
-    panelOpen, draft, setDraft, messages, sending, send, openPanel, collapsePanel, cancelRecovery,
+    panelOpen, draft, setDraft, messages, sending, send, openPanel, collapsePanel, invalidatePanel, finishClose, cancelRecovery,
   }), [saveFilters, savedFilters, saveScroll, savedScroll, saveChipScroll, savedChipScroll, saveChipLayout, savedChipLayout,
-    panelOpen, draft, messages, sending, send, openPanel, collapsePanel, cancelRecovery]);
+    panelOpen, draft, messages, sending, send, openPanel, collapsePanel, invalidatePanel, finishClose, cancelRecovery, setDraft]);
 }
 export type RecipeSession = ReturnType<typeof useRecipeSession>;

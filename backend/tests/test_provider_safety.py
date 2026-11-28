@@ -14,7 +14,7 @@ from sqlalchemy import select, func, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from test_queue import env, submit, status, reservation  # noqa: F401
-from test_auth import register, login, ai, headers, authenv  # noqa: F401
+from test_auth import register_ai, login, ai, headers, authenv  # noqa: F401
 from test_api import payload
 from app.auth import Fault
 from app.content_vault import ContentVault
@@ -377,10 +377,10 @@ def test_append_only_adjustments_idempotency_and_corrections(env):
 
 def test_unknown_slots_recover_without_resending_original(env):
     a = make_unknown(env)
-    other = login(env.auth, register(env.auth))
+    other = login(env.auth, register_ai(env.auth))
     b = ai(env.client, other).json()["request_id"]
     assert Worker(env.queue, FakeProvider("disconnect")).run_one()
-    third = login(env.auth, register(env.auth))
+    third = login(env.auth, register_ai(env.auth))
     c = ai(env.client, third).json()["request_id"]
     # Finished unknowns stay held in the ledger but no longer occupy dispatch
     # slots; budgets and the unknown circuit breaker bound the exposure.

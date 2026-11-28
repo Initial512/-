@@ -6,8 +6,8 @@ import type { ExcludedFood } from '../../domain/recognition/foodRecognition.ts';
 import { visibleExcludedEvidence } from '../../domain/recognition/excludedEvidence.ts';
 import type { ReplaceSelection } from '../../application/replaceMealPhoto.ts';
 import type { MealDetailView } from '../../application/mealDetail.ts';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DashboardMeal } from '../../domain/dashboard/dashboard.ts';
 import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
@@ -16,8 +16,8 @@ import { formatClock, formatDateTime } from '../../domain/time/display.ts';
 import { periodOf, type mealPeriod } from '../../domain/meals/period.ts';
 import { computeStatisticsDate, currentTzOffsetMinutes } from '../../domain/time/statisticsDate.ts';
 import { SurfaceIconButton } from '../../ui/moonlight/Surface.tsx';
-import { BackgroundWash, NumberText } from '../../ui/qingshi/Texture.tsx';
-import { Card, colors as qingshi } from '../../ui/qingshi/index.tsx';
+import { BackgroundWash } from '../../ui/qingshi/Texture.tsx';
+import { Card, colors as qingshi, shadow } from '../../ui/qingshi/index.tsx';
 import { Icon, type IconName } from '../../ui/moonlight/Icon.tsx';
 import { ConfirmDialog, PillButton } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
@@ -33,6 +33,7 @@ import { MealEditDeletedError } from '../../domain/meals/mealEditError.ts';
 import { errorCopy, estimateText, mealTitle, recognitionFromRow, retryAction } from './presentation.ts';
 import { displayFoodName } from '../../utils/foodDisplay.ts';
 import { MealFoodCard, type MealFood } from './MealFoodCard.tsx';
+import { RecognitionResultFoods, RecognitionResultPhotos, RecognitionResultSummary, usePhotoPagerSelection } from './RecognitionResultContent.tsx';
 
 /** D1 / D2 / D3 / D7 / D8（W1-09）。照片、AI、营养分三处写（F-01）；菜单只放能用的项（K4）。 */
 export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseReason, running, historicalExcluded, photoUri: initialPhotoUri, photos, replacement, onResolveReplace, pendingAppend, onResolveAppend, onAppend, photoCount, consentMatches, onBack, onComplete, onRetry, onRetake, onAiKey, onConfirmDelete, onConfirmDeletePhoto, onCorrect, onOpenAppendJob, onChangePhotoIntake, onCorrectFood, managed = false, edit, presentation = 'detail', detailLoading = false, detailError, detailWarning, onReloadDetail, retakePending, onResolveRetake }: {
@@ -75,12 +76,12 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const [saved, setSaved] = useState(false);
   useEffect(() => { editSaved.current = false; }, [editor]);
   const [original, setOriginal] = useState(false);
+  const originalPager = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const [menu, setMenu] = useState(false);
   const [confirm, setConfirm] = useState<'delete' | 'deleteUnapproved' | 'deletePhoto' | 'photoOnly' | null>(null);
   const [photoToDelete, setPhotoToDelete] = useState<string | null>(null);
   const [correctionVisible, setCorrectionVisible] = useState(false);
   const [correctionPhotoId, setCorrectionPhotoId] = useState<string | null>(null);
-  const [foodEditor, setFoodEditor] = useState<{ source: string | null; label: string } | null>(null);
   const [manualFood, setManualFood] = useState<{ foodId: string | null; existingId?: string; name: string; portion: string } | null>(null);
   const [photoIndex, setPhotoIndex] = useState(0);
   const [brokenPhotos, setBrokenPhotos] = useState<Record<string, boolean>>({});
@@ -104,6 +105,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const fallbackPhoto = { id: record?.photo_id || 'original', uri: initialPhotoUri ?? '', available: !!initialPhotoUri, thumbnailUri: undefined };
   const photoList = photos?.length ? photos : initialPhotoUri || record?.photo_id ? [fallbackPhoto] : [];
   const currentIndex = Math.max(0, Math.min(photoIndex, photoList.length - 1));
+  const originalSelection = usePhotoPagerSelection(currentIndex, photoList.length, width, setPhotoIndex);
   const selectedPhoto = photoList[currentIndex] ?? fallbackPhoto;
   const photoUri = selectedPhoto.uri;
   const previousPhotos = useRef(photos);
@@ -171,7 +173,9 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       });
     }
     if (!snapshotFoods.length && !corrections.length && recognition?.food_items.length) {
-      for (const food of recognition.food_items) add(record?.job_photo_id ?? record?.photo_id ?? null, { display_name: food.display_name, kcal: null });
+      for (const food of recognition.food_items) add(record?.job_photo_id ?? record?.photo_id ?? null, {
+        display_name: food.display_name, kcal: null, estimated_portion_g: food.estimated_portion_g,
+      });
     }
     return groups;
   }, [corrections, originsJson, recognition, record?.job_photo_id, record?.photo_id, snapshotFoods]);
@@ -188,7 +192,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       : recognition.food_items.map(food => food.display_name);
     return visibleExcludedEvidence(evidence.excluded, countedNames);
   }, [recognition, evidence, snapshotFoods, corrections]);
-  const portionWarning = !!recognition && !recognition.unreliable_image && (recognition.portion_warning || evidence.portionWarning);
   const missing = !meal && !record;
   const photoUsable = !!photoUri && !photoUnavailable && selectedPhoto.available;
   const view = describeMealStatus({ status, recognition: meal?.recognition ?? summarizeRecognition(record?.result_json ? 'completed' : record?.job_state, record?.result_json),
@@ -213,7 +216,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const intakeBlocked = savingIntake || busy || running || !!changeBlock || !!retakePending;
   const openManualFood = (food?: MealFood) => {
     if (!canCorrectFood) return;
-    setFoodEditor(null);
     setManualFood(food ? { foodId: food.existingId ? null : food.id ?? null, existingId: food.existingId,
       name: food.display_name, portion: food.portion_note ?? '' } : { foodId: null, name: '', portion: '' });
   };
@@ -312,7 +314,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   };
   // 菜单行：每行都有同尺寸的描边图标，文字左边缘对齐；进入下一步的行带浅色 ›，删除行不带（它不进下一页）。
   const menuRow = (label: string, icon: IconName, run: () => void, opts: { danger?: boolean; key?: string } = {}) => <Pressable key={opts.key ?? label} accessibilityRole="button" accessibilityLabel={label}
-    onPress={() => { setMenu(false); setFoodEditor(null); later(run, reduceMotion ? 0 : 240); }} style={({ pressed }) => [s.menuItem, { backgroundColor: pressed ? (opts.danger ? qingshi.dangerTint : colors.pressed) : 'transparent' }]}>
+    onPress={() => { setMenu(false); later(run, reduceMotion ? 0 : 240); }} style={({ pressed }) => [s.menuItem, { backgroundColor: pressed ? (opts.danger ? qingshi.dangerTint : colors.pressed) : 'transparent' }]}>
     <Icon name={icon} weight="regular" color={opts.danger ? colors.error : colors.ink} size={20} />
     <Text style={[s.menuLabel, { color: opts.danger ? colors.error : colors.ink }]}>{label}</Text>
     {opts.danger ? null : <Icon name="chevron" color={colors.muted} size={18} />}
@@ -357,7 +359,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   const canDeletePhoto = !jobInFlight && !!onConfirmDeletePhoto && selectedPhoto.id !== 'original';
   const showMenu = !waitingDetail && (presentation === 'result' || canEditMetadata || canDeletePhoto);
   const menuVisible = menu && showMenu;
-  const overlayOpen = !!(menuVisible || original || confirm || editor || correctionVisible || appendSource || foodEditor || manualFood);
+  const overlayOpen = !!(menuVisible || original || confirm || editor || correctionVisible || appendSource || manualFood);
   const header = <View testID="meal-header" style={[s.top, presentation === 'detail' && { paddingTop: inset.top + 12, paddingBottom: 12, marginBottom: 0 }]}
     importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'}>
     <SurfaceIconButton icon="back" label="返回上一页" onPress={onBack} />
@@ -375,6 +377,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         setCorrectionPhotoId(index === undefined ? null : photoList[index]?.id ?? null);
         setCorrectionVisible(true);
       }} style={({ pressed }) => [s.correctionLink, pressed && { opacity: 0.55 }]}>
+      <Icon name="pencil" color={qingshi.action} size={14} />
       <Text style={s.correctionText}>不对？补充说明</Text>
     </Pressable>
   ) : null;
@@ -387,15 +390,27 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         imageLabel: photoList.length === 1 ? '本机餐食照片' : `第 ${index + 1} 张照片缩略图`,
         onOpen: () => { setPhotoIndex(index); setOriginal(true); } } : undefined}
       foods={foodsByPhoto.get(photo.id) ?? []} locked={intakeBlocked}
-      onIntake={onChangePhotoIntake && photo.id !== 'original' ? ratio => { void changeIntake(photo.id, ratio); } : undefined}
-      onEdit={canCorrectFood && !intakeBlocked ? () => setFoodEditor({ source: photo.id, label }) : undefined} />;
+      onIntake={onChangePhotoIntake && photo.id !== 'original' ? ratio => { void changeIntake(photo.id, ratio); } : undefined} />;
     return tiledPhotos ? <View key={photo.id} style={s.previewTile}>{card}</View> : card;
   });
+  const unassignedFoods = [...foodsByPhoto].filter(([source]) => !photoList.some(photo => photo.id === source));
+  const excludedFoods = unestimated.length ? <View style={s.unestimated}>{unestimated.map(food => <View key={food.portion.group} style={s.excludedFood}>
+    <View style={s.excludedHeader}>
+      <Text style={body}>{displayFoodName(food.display_name)}</Text>
+      <Text style={note}>营养未估算</Text>
+    </View>
+    {food.visual_evidence || food.preparation ? <Text style={note}>{[food.preparation, food.visual_evidence].filter(Boolean).join(' · ')}</Text> : null}
+    <Text style={note}>{food.exclusion_reason || (food.portion.scope === 'shared' ? '共享餐食，个人摄入不明' : food.portion.basis || '缺少可靠的份量或摄入依据')}</Text>
+  </View>)}</View> : null;
   return <View style={{ flex: 1, backgroundColor: qingshi.background }}>
     <BackgroundWash />
     {presentation === 'detail' ? header : null}
-    <ScrollView testID="meal-content" {...tapGuard.scrollProps} style={{ flex: 1 }} importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingTop: presentation === 'detail' ? 0 : inset.top + 12, minHeight: presentation === 'detail' ? undefined : height, paddingBottom: inset.bottom + 16 }} keyboardShouldPersistTaps="handled">
+    <ScrollView testID="meal-content" {...tapGuard.scrollProps} style={{ flex: 1 }} importantForAccessibility={overlayOpen ? 'no-hide-descendants' : 'auto'} contentContainerStyle={{ paddingTop: presentation === 'detail' ? 0 : inset.top + 12, minHeight: presentation === 'detail' ? undefined : height, paddingBottom: inset.bottom + 24 }} keyboardShouldPersistTaps="handled">
       {presentation === 'result' ? header : null}
+      {!compactDetail ? <RecognitionResultPhotos photos={photoList} index={currentIndex} broken={brokenPhotos}
+        showHint={presentation === 'result'}
+        onBroken={id => setBrokenPhotos(prev => ({ ...prev, [id]: true }))} onSelect={setPhotoIndex}
+        onOpen={index => { setPhotoIndex(index); setOriginal(true); }} /> : null}
       {detailWarning ? <View style={{ padding: 20 }}><Text accessibilityRole="alert" style={note}>{detailWarning}</Text><PillButton label="重新读取" onPress={() => onReloadDetail?.()} /></View> : null}
       {retakePending ? <View style={{ padding: 20, gap: 8 }}>
         <Text accessibilityRole="alert" style={note}>{retakePending.last_error === 'replacement_files_incomplete'
@@ -405,11 +420,35 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         <PillButton label="重试完成重新拍摄" disabled={busy} onPress={() => void resolveRetake(false)} />
         <PillButton label="保留两条记录" disabled={busy} onPress={() => void resolveRetake(true)} />
       </View> : null}
-      <Card style={s.panel}>
-        {compactDetail ? <View testID="meal-status-content" style={s.compactContent}>
+      {!compactDetail ? <RecognitionResultSummary nutrition={meal?.nutrition}
+        headline={missing ? '暂不可用' : view.headline} value={estimate.value} unit={estimate.unit}
+        eyebrow={presentation === 'detail' && meal?.nutrition ? '本餐热量' : undefined}
+        dateText={presentation === 'detail' ? when : undefined}
+        status={presentation === 'result' && !missing && !separatedAppend ? view : undefined}
+        title={presentation === 'result' && (view.kind === 'estimated' || view.kind === 'needs_rerecognition') ? title : undefined}>
+        {photoList.map((photo, index) => {
+          const foods = foodsByPhoto.get(photo.id) ?? [];
+          const label = `照片 ${index + 1}`;
+          if (!foods.length) return null;
+          return <RecognitionResultFoods key={photo.id} label={label} showLabel={photoList.length > 1} foods={foods}
+            locked={intakeBlocked}
+            onIntake={onChangePhotoIntake && photo.id !== 'original' ? ratio => { void changeIntake(photo.id, ratio); } : undefined} />;
+        })}
+        {unassignedFoods.map(([source, foods], index) => {
+          const label = source === null ? '未关联照片' : `来源照片不可用 ${index + 1}`;
+          return <RecognitionResultFoods key={source ?? 'manual'} label={label} showLabel={photoList.length > 1 || source === null} foods={foods}
+            locked={intakeBlocked} onIntake={onChangePhotoIntake ? ratio => { void changeIntake(source, ratio); } : undefined} />;
+        })}
+        {excludedFoods ? <>
+          {view.kind !== 'recognized_unestimated' ? <Text style={note}>部分食物缺少可靠的份量、个人摄入或营养依据，暂未计入。</Text> : null}
+          {excludedFoods}
+        </> : null}
+        {!foodsByPhoto.size && !unestimated.length && !failed ? <Text style={body}>{missing ? '记录不可用' : '暂无食物明细'}</Text> : null}
+      </RecognitionResultSummary> : <Card style={s.panel}>
+        <View testID="meal-status-content" style={s.compactContent}>
           <View style={[s.summaryHeading, s.compactHeading]}>
             <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={[s.unknown, { color: colors.ink, flexShrink: 1 }]}>{view.headline}</Text>
-            {when ? <Text style={s.summaryDate}>{when}</Text> : null}
+            {when ? <View style={s.datePill}><Text style={s.summaryDate}>{when}</Text></View> : null}
           </View>
           {photoCards.length ? <View style={tiledPhotos ? s.statusPhotos : s.stackedPhotos}>{photoCards}</View> : <Text style={note}>照片不可用</Text>}
           {failed ? <View style={s.status}>
@@ -418,38 +457,14 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           </View> : null}
           {view.kind === 'queued' && hasKey === null ? <Text style={note}>{view.ai}</Text> : null}
           {view.kind === 'paused' ? <Text style={note}>{managed ? '请稍后重试' : '请在「AI 与 Key」检查'}</Text> : null}
-        </View> : <View style={s.status}>
-          <View style={s.summaryHeading}>
-            <Text style={s.energyLabel}>{meal?.nutrition ? '本餐热量' : '识别状态'}</Text>
-            {when ? <Text style={s.summaryDate}>{when}</Text> : null}
-          </View>
-          <View style={s.energyValue}>
-            <Text accessibilityLiveRegion="polite" accessibilityLabel={missing ? '暂不可用' : view.headline ?? estimate.value} style={[view.headline === null && !missing ? s.value : s.unknown, { color: colors.ink }]}>
-              {missing ? '暂不可用' : view.headline ?? estimate.value}
-            </Text>
-            {meal?.nutrition && view.headline === null ? <Text style={[s.unit, { color: colors.muted }]}>{estimate.unit}</Text> : null}
-          </View>
-        </View>}
-        {meal?.nutrition ? <View style={[s.nutrients, fontScale > 1.3 && { flexDirection: 'column' }]}>
-          {(['protein', 'fat', 'carbs'] as const).map((key, i) => <View key={key} style={s.nutrient}>
-            <View style={s.nutrientLabel}><View style={[s.nutrientDot, { backgroundColor: [qingshi.protein, qingshi.fat, qingshi.carbs][i] }]} /><Text style={[note, { fontSize: 12 }]}>{['蛋白质', '脂肪', '碳水'][i]}</Text></View>
-            <NumberText value={meal.nutrition![key]} decimals={1} animate={false} style={[s.nutrientValue, { color: colors.ink }]}><Text style={[s.nutrientUnit, { color: colors.muted }]}> g</Text></NumberText>
-          </View>)}
-        </View> : null}
-        {meal?.nutrition ? <Text style={note}>AI 估算，实际摄入可能随份量和做法变化。</Text> : null}
-        {(portionWarning || unestimated.length > 0) && view.kind !== 'recognized_unestimated' ? <Text style={note}>
-          {unestimated.length > 0
-            ? '部分食物缺少可靠的份量、个人摄入或营养依据，暂未计入。' : snapshotFoods.some(food => food.whole_dish) ? '整道菜的营养为粗略估算，可按实际摄入调整。' : '部分食物的份量或营养依据有限，结果为粗略估算。'}
-        </Text> : null}
-        {portionWarning && meal?.nutrition && Math.round(meal.nutrition.high) > Math.round(meal.nutrition.low)
-          ? <Text style={note}>已计入食物约 {Math.round(meal.nutrition.low)}–{Math.round(meal.nutrition.high)} kcal</Text> : null}
-      </Card>
+        </View>
+      </Card>}
       <View style={[s.details, compactDetail && s.compactActions]}>
-        {missing || completedDetail || separatedAppend || compactDetail ? null : <View accessible accessibilityLabel={`${view.photo}，${view.ai}`} style={s.statusLine}>
+        {presentation === 'result' || missing || completedDetail || separatedAppend || compactDetail ? null : <View accessible accessibilityLabel={`${view.photo}，${view.ai}`} style={s.statusLine}>
           <Text style={note}>{view.ai} · {view.photo}</Text>
         </View>}
         {refreshingError ? <Text accessibilityLiveRegion="polite" style={note}>读取更新失败，以下为上次读取结果</Text> : null}
-        {view.kind === 'needs_rerecognition' ? <Text style={body}>{title}</Text> : null}
+        {presentation === 'detail' && view.kind === 'needs_rerecognition' ? <Text style={body}>{title}</Text> : null}
         {view.kind === 'unreliable' && recognition?.food_items.length ? <Text style={note}>以下只是可能的线索，图片不够可靠，不计入今日估算。</Text> : null}
         {ratioWarnings.length ? <Text accessibilityRole="alert" style={note}>重新识别后，{ratioWarningNames}无法安全匹配原比例，已重置为 1 份，请确认。</Text> : null}
         {intakeError ? <Text accessibilityRole="alert" style={note}>{intakeError}</Text> : null}
@@ -510,42 +525,24 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             <PillButton label="确认新增食物" variant="primary" disabled={!selectedFoods.length} busy={busy} onPress={() => { void resolveFoods(selectedFoods); }} />
             <PillButton label="全部放弃" busy={busy} onPress={() => { void resolveFoods([]); }} />
           </View> : null}
-          {presentation === 'result' && hasFoods ? <View testID="result-meal-type" style={{ gap: 10 }}>
-            <Text style={body}>餐次</Text>
+          {presentation === 'result' && hasFoods ? <View testID="result-meal-type" style={s.mealTypeSection}>
+            <Text style={s.mealTypeLabel}>餐次</Text>
             <MealTypeChips value={slot} onChange={setSelectedSlot} disabled={busy} scrollGuard={tapGuard.guard} />
           </View> : null}
       </View>
-      {!compactDetail ? <View style={s.photoCards}>
-        {photoCards}
-        {[...foodsByPhoto].filter(([source]) => !photoList.some(photo => photo.id === source)).map(([source, foods], index) => {
-          const label = source === null ? '未关联照片' : `来源照片不可用 ${index + 1}`;
-          return <MealFoodCard key={source ?? 'manual'} label={label} foods={foods} locked={intakeBlocked}
-            onIntake={onChangePhotoIntake ? ratio => { void changeIntake(source, ratio); } : undefined}
-            onEdit={canCorrectFood && !intakeBlocked ? () => setFoodEditor({ source, label }) : undefined} />;
-        })}
-        {unestimated.length ? <View style={s.unestimated}>{unestimated.map(food => <View key={food.portion.group} style={s.excludedFood}>
-          <View style={s.excludedHeader}>
-            <Text style={body}>{displayFoodName(food.display_name)}</Text>
-            <Text style={note}>营养未估算</Text>
-          </View>
-          {food.visual_evidence || food.preparation ? <Text style={note}>{[food.preparation, food.visual_evidence].filter(Boolean).join(' · ')}</Text> : null}
-          <Text style={note}>{food.exclusion_reason || (food.portion.scope === 'shared' ? '共享餐食，个人摄入不明' : food.portion.basis || '缺少可靠的份量或摄入依据')}</Text>
-        </View>)}</View> : null}
-      </View> : null}
       <View style={s.footer}>
         {actionError ? <Text accessibilityRole="alert" style={[note, { color: colors.error }]}>{actionError}</Text> : null}
-        {presentation === 'detail' ? correctionLink : null}
         {primary ? <View style={s.actions}>
           <Pressable testID="result-action" accessibilityRole="button" accessibilityLabel={primary.label} accessibilityHint={primary.text ? undefined : '保存餐次并返回'}
             accessibilityState={{ disabled: primaryDisabled }} disabled={primaryDisabled} onPress={primary.run}
-            style={({ pressed }) => [s.actionButton, s.primaryAction, { opacity: primaryDisabled ? 0.45 : pressed ? 0.7 : 1 }]}>
+            style={({ pressed }) => [s.actionButton, s.primaryAction, { opacity: primaryDisabled ? 0.45 : pressed ? 0.82 : 1 }]}>
             <Icon name={primary.icon} size={20} color="#FFFFFF" /><Text style={s.primaryActionText}>{primary.text ?? '完成记录'}</Text>
           </Pressable>
         </View> : null}
-        {presentation === 'result' ? correctionLink : null}
         {presentation === 'result' && onAppend && !missing && hasEvidence ? <View testID="result-append-row" style={s.actions}>
-          <PillButton icon="camera" label="添加照片" onPress={startAppend} style={s.actionButton} />
+          <PillButton icon="camera" label="添加照片" onPress={startAppend} style={[s.actionButton, s.secondaryAction]} />
         </View> : null}
+        {correctionLink}
         {presentation === 'detail' && hasEvidence && (changeBlock || photoCount >= 5) ? <Text style={[note, s.center]}>{changeBlock ?? '每餐最多 5 张照片'}</Text> : null}
         {!compactDetail && retryFee ? <Text style={[note, s.center]}>{retryFee}</Text> : null}
       </View>
@@ -555,14 +552,6 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
       foods={foodsByPhoto.get(correctionPhotoId) ?? (photoList.length === 1 ? foodsByPhoto.get(null) : undefined)}
       photoCount={photoList.length} selectedIndex={correctionIndex} onSelectPhoto={index => setCorrectionPhotoId(photoList[index]?.id ?? null)}
       availableIndices={availablePhotoIndices} onClose={() => setCorrectionVisible(false)} onSubmit={submitCorrection} /> : null}
-    {foodEditor ? <Sheet visible title={`${foodEditor.label}的食物`} onClose={() => setFoodEditor(null)}>
-      <View style={s.menuGroup}>
-        {foodsByPhoto.get(foodEditor.source)?.flatMap(food => food.id ? [
-          menuRow(`更正${displayFoodName(food.display_name)}`, 'pencil', () => openManualFood(food), { key: food.id }),
-        ] : [])}
-        {menuRow('补录漏识别食物', 'plus', () => openManualFood())}
-      </View>
-    </Sheet> : null}
     {manualFood && onCorrectFood ? <ManualFoodSheet food={manualFood} onClose={() => setManualFood(null)} onSave={onCorrectFood} /> : null}
     {editor === 'date' && edit ? <DatePickerSheet visible={!busy && !editError} selected={originalDate} today={edit.today} minDate={edit.minDate} confirmPrefix="确认修改"
       recordDates={new Set(edit.recordDates)} onClose={closeEditor} onPick={(date) => { void saveEdit(date); }} /> : null}
@@ -626,42 +615,49 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     </Sheet>
     <ConfirmDialog error={actionError} visible={confirm === 'photoOnly'} title="保留原食物？" busy={busy} cancelLabel="返回预览" confirmLabel="确认保留原食物"
       paragraphs={['食物和营养估算未更新。所有旧食物都会保留，不加入新食物。']} onCancel={() => setConfirm(null)} onConfirm={() => { void resolveReplacement(true, true); }} />
-    <Modal visible={original} animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setOriginal(false)}>
-      <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: inset.top, paddingBottom: inset.bottom }}>
-        <View style={{ paddingHorizontal: 20 }}><SurfaceIconButton icon="close" label="关闭完整照片" onPress={() => setOriginal(false)} /></View>
-        {photoUsable ? <Image onError={markBroken} source={{ uri: photoUri }} resizeMode="contain" style={{ flex: 1 }} accessibilityLabel="完整餐食照片，未裁切" /> : <Text style={note}>照片不可用</Text>}
-        {photoList.length > 1 ? <View style={{ flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center' }}>
-          <PillButton label="上一张" disabled={currentIndex === 0} onPress={() => setPhotoIndex(currentIndex - 1)} />
-          <Text style={note}>第 {currentIndex + 1}/{photoList.length} 张</Text>
-          <PillButton label="下一张" disabled={currentIndex === photoList.length - 1} onPress={() => setPhotoIndex(currentIndex + 1)} />
+    <Modal visible={original} animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={() => setOriginal(false)}
+      onShow={Platform.OS === 'web' ? () => originalPager.current?.scrollTo({ x: currentIndex * width, animated: false }) : undefined}>
+      <View style={[s.originalModal, { paddingTop: inset.top + 12, paddingBottom: inset.bottom + 16 }]}>
+        {photoList.length > 1 ? <ScrollView ref={originalPager} testID="original-photo-pager" horizontal pagingEnabled showsHorizontalScrollIndicator={false}
+          contentOffset={{ x: currentIndex * width, y: 0 }} style={{ flex: 1 }}
+          onScroll={originalSelection.onScroll} scrollEventThrottle={16} onMomentumScrollEnd={originalSelection.onMomentumScrollEnd}>
+          {photoList.map((photo, i) => {
+            const usable = photo.available && !!photo.uri && !brokenPhotos[photo.id];
+            const current = i === currentIndex;
+            return <View key={photo.id} style={{ width, flex: 1, alignItems: 'center', justifyContent: 'center' }}
+              importantForAccessibility={current ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={!current}>
+              {usable ? <Pressable accessibilityRole="button" accessibilityLabel="点击关闭完整照片" onPress={() => setOriginal(false)} style={s.originalImageWrap}>
+                <Image onError={() => setBrokenPhotos(prev => ({ ...prev, [photo.id]: true }))} source={{ uri: photo.uri }} resizeMode="contain"
+                  style={StyleSheet.absoluteFill} accessibilityLabel={current ? '完整餐食照片，未裁切' : `第 ${i + 1} 张完整餐食照片`} />
+              </Pressable> : <Text style={s.originalFallback}>照片不可用</Text>}
+            </View>;
+          })}
+        </ScrollView> : photoUsable ? <Pressable accessibilityRole="button" accessibilityLabel="点击关闭完整照片" onPress={() => setOriginal(false)} style={s.originalImageWrap}>
+          <Image onError={markBroken} source={{ uri: photoUri }} resizeMode="contain" style={StyleSheet.absoluteFill} accessibilityLabel="完整餐食照片，未裁切" />
+        </Pressable> : <View style={s.originalImageWrap}><Text style={s.originalFallback}>照片不可用</Text></View>}
+        <View style={[s.originalCloseWrap, { top: inset.top + 12 }]}>
+          <SurfaceIconButton icon="close" label="关闭完整照片" onPress={() => setOriginal(false)} />
+        </View>
+        {photoList.length > 1 ? <View pointerEvents="none" style={s.originalDots}>
+          {photoList.map((photo, i) => <View key={photo.id} style={[s.originalDot, i === currentIndex && s.originalDotActive]} />)}
         </View> : null}
-        {when ? <Text style={[note, s.center, { padding: 12 }]}>{when}</Text> : null}
       </View>
     </Modal>
   </View>;
 }
 const s = StyleSheet.create({
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 20 },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 14 },
   headerSpacer: { width: 48 },
-  pageTitle: { flexShrink: 1, fontSize: 21, lineHeight: 30, fontWeight: '700' },
-  panel: { padding: 16, marginHorizontal: 16, marginTop: 4, borderRadius: 16, borderColor: qingshi.border, boxShadow: 'none', gap: 12 },
-  status: { gap: 3 },
+  pageTitle: { flexShrink: 1, fontSize: 18, lineHeight: 26, fontWeight: '700', letterSpacing: -0.2 },
+  panel: { padding: 20, marginHorizontal: 20, marginTop: 6, borderRadius: 22, borderColor: qingshi.cardEdge, boxShadow: shadow, gap: 14 },
+  status: { gap: 6 },
   statusLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   summaryHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  datePill: { backgroundColor: '#F2F6FB', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   compactContent: { gap: 12 },
   compactHeading: { flexWrap: 'wrap' },
-  energyLabel: { color: qingshi.muted, fontSize: 14, lineHeight: 20 },
-  summaryDate: { color: qingshi.muted, fontSize: 12, lineHeight: 18, textAlign: 'right', flexShrink: 1 },
-  energyValue: { flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' },
-  value: { fontSize: 36, lineHeight: 44, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.5 },
-  unit: { fontSize: 15, fontWeight: '500' }, unknown: { fontSize: 23, lineHeight: 32, fontWeight: '600' },
-  nutrients: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: qingshi.border, paddingTop: 10, gap: 8 },
-  nutrient: { flex: 1, gap: 3 },
-  nutrientLabel: { flexDirection: 'row', gap: 5, alignItems: 'center' },
-  nutrientDot: { width: 6, height: 6, borderRadius: 3 },
-  nutrientValue: { fontSize: 18, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  nutrientUnit: { fontSize: 12, fontFamily: 'System' },
-  photoCards: { gap: 12, paddingHorizontal: 16, marginTop: 12 },
+  summaryDate: { color: qingshi.muted, fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'], textAlign: 'right', flexShrink: 1 },
+  unknown: { fontSize: 24, lineHeight: 32, fontWeight: '700', letterSpacing: -0.2 },
   statusPhotos: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
   stackedPhotos: { gap: 8 },
   previewTile: { width: '48%' },
@@ -669,12 +665,34 @@ const s = StyleSheet.create({
   unestimated: { gap: 8, paddingHorizontal: 4 },
   excludedFood: { gap: 2 },
   excludedHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
-  footer: { gap: 6, paddingHorizontal: 16, marginTop: 4 },
-  center: { textAlign: 'center' }, actions: { flexDirection: 'row', gap: 12 }, actionButton: { flex: 1, minHeight: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 12 }, primaryAction: { backgroundColor: qingshi.text }, primaryActionText: { color: '#FFFFFF', fontSize: 16, lineHeight: 22, fontWeight: '600', flexShrink: 1 },
-  details: { gap: 12, paddingHorizontal: 16 }, menuRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, gap: 8 },
+  mealTypeSection: { gap: 9, marginTop: 16 },
+  mealTypeLabel: { color: qingshi.muted, fontSize: 13, lineHeight: 18, fontWeight: '600', letterSpacing: 0.2, paddingLeft: 2 },
+  footer: { gap: 10, paddingHorizontal: 20, marginTop: 16 },
+  center: { textAlign: 'center' },
+  actions: { flexDirection: 'row', gap: 12 },
+  actionButton: { flex: 1, minHeight: 54, borderRadius: 27, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
+  primaryAction: {
+    backgroundColor: qingshi.text,
+    boxShadow: '0px 8px 20px rgba(23,36,59,0.18), 0px 2px 4px rgba(23,36,59,0.08)',
+  },
+  secondaryAction: {
+    borderColor: '#D6E0EC',
+    backgroundColor: '#FFFFFF',
+    boxShadow: '0px 2px 8px rgba(16,24,40,0.04)',
+  },
+  primaryActionText: { color: '#FFFFFF', fontSize: 16, lineHeight: 22, fontWeight: '600', letterSpacing: 0.2, flexShrink: 1 },
+  details: { gap: 12, paddingHorizontal: 20 },
+  menuRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, gap: 8 },
   menuGroup: { marginHorizontal: -8 }, menuItem: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 8, borderRadius: 14 },
   menuLabel: { flex: 1, fontSize: 16, lineHeight: 24, fontWeight: '500' }, menuDivider: { height: StyleSheet.hairlineWidth, marginVertical: 6, marginHorizontal: 8 },
-  correctionLink: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 4 },
+  correctionLink: { minHeight: 44, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 14 },
   correctionText: { color: qingshi.action, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   correctionBody: { gap: 16 },
+  originalModal: { flex: 1, backgroundColor: '#0B101A' },
+  originalImageWrap: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center' },
+  originalFallback: { color: 'rgba(255,255,255,0.72)', fontSize: 14 },
+  originalCloseWrap: { position: 'absolute', left: 20, zIndex: 2 },
+  originalDots: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingTop: 12 },
+  originalDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#FFFFFF', opacity: 0.5, boxShadow: '0px 1px 3px rgba(23,36,59,0.25)' },
+  originalDotActive: { opacity: 1, transform: [{ scaleX: 2.4 }] },
 });

@@ -7,8 +7,8 @@ export type VisionStatus = { state: State; result?: DeepSeekSuccess };
 export interface VisionGateway {
   identity(): string | null;
   submit(operation: string, base64: string, sha256: string, description: string | null, intent: 'initial' | 'append' | 'correction'): Promise<VisionStatus>;
-  lookup(operation: string): Promise<VisionStatus>;
-  recommend?(operation: string, question: string, history: readonly RecipeExchange[], catalogVersion: string): Promise<VisionStatus>;
+  lookup(operation: string, signal?: AbortSignal): Promise<VisionStatus>;
+  recommend?(operation: string, question: string, history: readonly RecipeExchange[], catalogVersion: string, signal?: AbortSignal): Promise<VisionStatus>;
 }
 
 function status(value: unknown): VisionStatus {
@@ -30,7 +30,7 @@ function status(value: unknown): VisionStatus {
 }
 
 export function createVisionGateway(identity: VisionGateway['identity'],
-  request: (path: string, body?: unknown, method?: string) => Promise<unknown>): VisionGateway {
+  request: (path: string, body?: unknown, method?: string, signal?: AbortSignal) => Promise<unknown>): VisionGateway {
   return {
     identity,
     async submit(operation, base64, sha256, description, intent) {
@@ -39,11 +39,11 @@ export function createVisionGateway(identity: VisionGateway['identity'],
         image: { mime: 'image/jpeg', base64, sha256 }, user_description: description, intent,
       }, 'POST'));
     },
-    async lookup(operation) { return status(await request('/v1/ai/operations/' + operation, undefined, 'GET')); },
-    async recommend(operation, question, history, catalogVersion) {
+    async lookup(operation, signal) { return status(await request('/v1/ai/operations/' + operation, undefined, 'GET', signal)); },
+    async recommend(operation, question, history, catalogVersion, signal) {
       return status(await request('/v1/ai/recipe-recommendations', {
         operation_id: operation, consent_version: 'recipe-send-v2', catalog_version: catalogVersion, question, history,
-      }, 'POST'));
+      }, 'POST', signal));
     },
   };
 }

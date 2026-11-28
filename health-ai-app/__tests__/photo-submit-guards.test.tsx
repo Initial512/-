@@ -147,6 +147,24 @@ test('canceling the photo review invokes no save or recognition callback and cre
   expect(env.calls).toHaveLength(0);
 });
 
+test('failed-save review cancellation uses the real App route without saving or sending', async () => {
+  const beforeMeals = await tableCount('meals');
+  const beforeJobs = await tableCount('ai_jobs');
+  const compress = env.deps.files.compressPhoto;
+  env.deps.files.compressPhoto = jest.fn(compress).mockRejectedValueOnce(new Error('disk full'));
+  await openAppCamera();
+  await act(() => camera().onCapture({ uri: sourcePhoto }));
+  await waitFor(() => expect(camera()).toMatchObject({
+    stage: 'review', message: '保存失败，照片没有留下，请重试。', uri: sourcePhoto,
+  }));
+
+  await act(() => camera().onCancelReview());
+  expect(camera()).toMatchObject({ stage: 'capture', uri: null, message: null });
+  expect(await tableCount('meals')).toBe(beforeMeals);
+  expect(await tableCount('ai_jobs')).toBe(beforeJobs);
+  expect(env.calls).toHaveLength(0);
+});
+
 test('camera permission denial leaves capture unavailable and does not create a meal or request', async () => {
   mockCameraPermissionState = { granted: false, canAskAgain: false };
   const beforeMeals = await tableCount('meals');

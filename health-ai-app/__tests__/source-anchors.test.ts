@@ -20,10 +20,4 @@ test('source-section guards reject missing anchors and fail on in-memory forbidd
   const mutatedCallbacks = callbacks.replace('saveDate:', "runQueue(deps, 'submitted'); saveDate:");
   assert.notEqual(mutatedCallbacks, callbacks, 'reverse probe must inject into the real edit section');
   assert.throws(() => assert.doesNotMatch(mutatedCallbacks, /authorizeJobs|queueMealCorrection|runQueue|runPendingJobs|pop\(|dispatch\(/));
-
-  const camera = read('src/features/meals/MealCameraScreen.tsx');
-  const review = sourceSection(camera, "{stage === 'review'", '<NoKeySheet', 'review reverse probe');
-  const mutatedReview = review.replace('onCancelReview}', 'onCancelReview}仅保存到本机');
-  assert.notEqual(mutatedReview, review, 'reverse probe must inject into the real review section');
-  assert.throws(() => assert.doesNotMatch(mutatedReview, /仅保存到本机/));
 });

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export an immutable, allowlisted commit without copying Git history or local data."""
+"""Historical 0.2.1 preview exporter; use export-source-manifest.py for current versions."""
 import hashlib, json, os, subprocess, tempfile
 from pathlib import Path
 root = Path(__file__).resolve().parents[1]
