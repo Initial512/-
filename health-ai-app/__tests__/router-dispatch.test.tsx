@@ -117,7 +117,7 @@ test('AppRouter dispatches records, recipes, health step, and internal fallback 
   await fireEvent.press(screen.getByRole('button', { name: '食谱' }));
   await waitFor(() => expect(jest.mocked(RecipesScreen)).toHaveBeenCalled());
   const recipes = () => jest.mocked(RecipesScreen).mock.calls.at(-1)![0];
-  // 详情全屏覆盖食谱列表，返回后只显示收起的 AI 入口。
+  // 详情全屏覆盖食谱列表，返回时恢复 AI 面板的展开状态。
   await act(async () => recipes().session.openPanel());
   expect(recipes().session.panelOpen).toBe(true);
   await act(async () => recipes().onOpenRecipe('r0b90403d'));
@@ -127,7 +127,7 @@ test('AppRouter dispatches records, recipes, health step, and internal fallback 
   await act(async () => jest.mocked(RecipeDetailScreen).mock.calls.at(-1)![0].onBack());
   expect(screen.getByRole('button', { name: '食谱' })).toBeTruthy();
   expect(recipes().showAssistant).toBe(true);
-  expect(recipes().session.panelOpen).toBe(false);
+  expect(recipes().session.panelOpen).toBe(true);
 
   await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
   await waitFor(() => expect(MealCameraScreen).toHaveBeenCalled());

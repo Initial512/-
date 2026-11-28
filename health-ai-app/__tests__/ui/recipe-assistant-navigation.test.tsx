@@ -68,11 +68,14 @@ test('切换底栏页面时收起；重选当前页与键盘变化时保留面�
   expect(ask).not.toHaveBeenCalled();
 });
 
-test('从推荐卡进入详情时卸载对话和等待动画，在途请求继续完成且只发送一次', async () => {
+test('从推荐卡进入详情时暂停显示，返回后恢复原对话、推荐和草稿', async () => {
   const dismiss = jest.spyOn(Keyboard, 'dismiss');
   const egg = RECIPES.find(recipe => recipe.name === '炒滑蛋')!;
+  const cucumber = RECIPES.find(recipe => recipe.name === '凉拌黄瓜')!;
   let finish!: (result: RecipeAskResult) => void;
-  ask.mockResolvedValueOnce({ kind: 'ok', answer: { reply: '先试试这道。', picks: [{ id: egg.id, reason: '做法简单' }] } })
+  ask.mockResolvedValueOnce({ kind: 'ok', answer: { reply: '先试试这两道。', picks: [
+    { id: egg.id, reason: '做法简单' }, { id: cucumber.id, reason: '清爽开胃' },
+  ] } })
     .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   await render(<App />);
   await fireEvent.press(await screen.findByRole('button', { name: '食谱' }));
@@ -97,12 +100,21 @@ test('从推荐卡进入详情时卸载对话和等待动画，在途请求继�
 
   await fireEvent.press(button('返回上一页'));
   await waitFor(() => expect(screen.queryByRole('header', { name: '炒滑蛋' })).toBeNull());
-  expect(screen.queryByTestId('recipe-assistant-input', hidden)).toBeNull();
-  await fireEvent.press(button('AI 推荐食谱'));
   expect(input().props.value).toBe('下一个问题的草稿');
   expect(screen.getByText('今晚吃什么')).toBeTruthy();
   expect(screen.getByText('可以做炒滑蛋。')).toBeTruthy();
   expect(ask.mock.calls.map(([, , question]) => question)).toEqual(['推荐一道快手菜', '今晚吃什么']);
+
+  await fireEvent.press(button('凉拌黄瓜，清爽开胃'));
+  expect(screen.getByRole('header', { name: '凉拌黄瓜' })).toBeTruthy();
+  await fireEvent.press(button('返回上一页'));
+  await waitFor(() => expect(screen.queryByRole('header', { name: '凉拌黄瓜' })).toBeNull());
+  expect(input().props.value).toBe('下一个问题的草稿');
+  ask.mockResolvedValueOnce({ kind: 'ok', answer: { reply: '可以少放一点盐。', picks: [] } });
+  await fireEvent.press(button('发送'));
+  expect(await screen.findByLabelText('可以少放一点盐。')).toBeTruthy();
+  expect(ask.mock.calls[2]![1].map(exchange => exchange.question)).toEqual(['推荐一道快手菜', '今晚吃什么']);
+  expect(ask.mock.calls.map(([, , question]) => question)).toEqual(['推荐一道快手菜', '今晚吃什么', '下一个问题的草稿']);
 });
 
 test('账号页覆盖主应用时卸载 AI 入口，返回后仍可恢复草稿', async () => {

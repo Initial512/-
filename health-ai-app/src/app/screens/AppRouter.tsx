@@ -62,13 +62,14 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
   const account = useAccountEntry();
   const managed = isWebAccountPreview() || !!deps.recipeCatalog;
   const { nav: { stack }, route, dispatch, push, pop } = nav;
-  const showRecipeAssistant = route.name === 'recipes' && account?.appVisible !== false;
+  const keepRecipeAssistant = (route.name === 'recipes' || route.name === 'recipe') && account?.appVisible !== false;
   const { panelOpen, collapsePanel } = recipes;
   useLayoutEffect(() => {
-    if (showRecipeAssistant || !panelOpen) return;
+    // 详情由 RecipeStack 暂时隐藏对话，返回列表时恢复原来的展开状态。
+    if (!panelOpen || (keepRecipeAssistant && route.name === 'recipes')) return;
     Keyboard.dismiss();
-    collapsePanel();
-  }, [showRecipeAssistant, panelOpen, collapsePanel]);
+    if (!keepRecipeAssistant) collapsePanel();
+  }, [keepRecipeAssistant, route.name, panelOpen, collapsePanel]);
 
   const openSettings = () => push({ name: 'settings' });
   const { data, home, refresh } = session;
@@ -162,7 +163,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
           : <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
       // 列表和详情是同一个组件：进出详情时列表不卸载，菜品图才能在两者之间飞。
       case 'recipes':
-      case 'recipe': screen = <RecipeStack session={recipes} managed={managed} catalog={deps.recipeCatalog} online={online} showAssistant={showRecipeAssistant && !cameraFrom}
+      case 'recipe': screen = <RecipeStack session={recipes} managed={managed} catalog={deps.recipeCatalog} online={online} showAssistant={keepRecipeAssistant && !cameraFrom}
         hasKey={managed ? !!account?.user && account.phase !== 'reauth' : keyState.hasKey !== false} recipeId={route.name === 'recipe' ? route.recipeId : null}
         onOpenRecipe={openRecipe} onBack={pop} onOpenKey={openRecipeAccess} />; break;
       case 'home':
