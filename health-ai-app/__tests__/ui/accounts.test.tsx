@@ -117,12 +117,13 @@ test('account deletion cancellation never submits; confirmation requires passwor
 
 test('managed profile keeps the email and shows account status only when action or context is needed', async () => {
   const settings = jest.fn();
-  const user = { id: 'a', email: 'person@example.com', status: 'active' as const };
+  const user = { id: 'a', email: 'synthetic-long-account-name@accounts.example.com', status: 'active' as const };
   const page = (phase: 'ready' | 'offline' | 'reauth') => <Providers><AccountContext.Provider value={{ open: jest.fn(), user, phase }}>
     <MeScreen managed now={0} onOpen={jest.fn()} onSettings={settings} />
   </AccountContext.Provider></Providers>;
   const view = await render(page('ready'));
-  expect(screen.getByText(user.email)).toBeTruthy();
+  expect(screen.getByText(user.email).props.numberOfLines).toBeUndefined();
+  expect(screen.queryByText('轻食记账号')).toBeNull();
   expect(screen.queryByText(/账号已登录|本机记录可离线查看/)).toBeNull();
   expect(screen.queryByRole('button', {name:'账号与安全'})).toBeNull();
   expect(screen.queryByRole('button', {name:'退出登录'})).toBeNull();

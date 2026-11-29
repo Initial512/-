@@ -361,8 +361,6 @@ test.each([false, true])('a running heartbeat recovers an unavailable home witho
 
 test('the recognition heartbeat updates job badges and failure count without reloading nutrition or Key', async () => {
   const timers = jest.spyOn(globalThis, 'setInterval');
-  const keyStatus = jest.spyOn(env.deps.keys, 'status');
-  const verifiedAt = jest.spyOn(env.deps.keys, 'verifiedAt');
   const signature = jest.spyOn(mealRepository, 'inFlightJobSignature');
   const navRef = { current: initialNav() };
   const runQueue = jest.fn<Parameters<typeof useAppLifecycle>[0]['runQueue']>().mockResolvedValue(undefined);
@@ -395,8 +393,6 @@ test('the recognition heartbeat updates job badges and failure count without rel
     for (const listener of mockAppStateListeners) listener(state);
   });
   await act(() => view.result.current.refresh(env.deps));
-  keyStatus.mockClear();
-  verifiedAt.mockClear();
   await tick(30_000);
   expect(loadLocalSnapshot).toHaveBeenLastCalledWith(env.deps, expect.any(Boolean), dashboard().statisticsDate, false, false);
   jest.mocked(loadLocalSnapshot).mockClear();
@@ -432,8 +428,6 @@ test('the recognition heartbeat updates job badges and failure count without rel
   expect(dashboard().meals[0]).toMatchObject({ status: 'completed', jobState: 'completed', names: ['米饭'] });
   expect(dashboard().total?.kcal).toBe(100);
   expect(loadLocalSnapshot).not.toHaveBeenCalled();
-  expect(keyStatus).not.toHaveBeenCalled();
-  expect(verifiedAt).not.toHaveBeenCalled();
   expect(refreshRecordsAll).not.toHaveBeenCalled();
   expect(bumpDetailEpoch).not.toHaveBeenCalled();
   const checks = signature.mock.calls.length;
@@ -480,7 +474,7 @@ test('only the heartbeat switches between 30s and 2s and stale timer results are
   const timers = jest.spyOn(globalThis, 'setInterval');
   const clear = jest.spyOn(globalThis, 'clearInterval');
   const signature = jest.spyOn(mealRepository, 'inFlightJobSignature').mockResolvedValue('same-job');
-  const runnable = jest.spyOn(mealRepository, 'hasRunnableJobs').mockResolvedValue(true);
+  const runnable = jest.spyOn(mealRepository, 'hasInterruptedJobs').mockResolvedValue(true);
   const refresh = jest.fn<Parameters<typeof useAppLifecycle>[0]['refresh']>().mockResolvedValue(undefined);
   const refreshJobStatus = jest.fn<Parameters<typeof useAppLifecycle>[0]['refreshJobStatus']>().mockResolvedValue(true);
   const runQueue = jest.fn<Parameters<typeof useAppLifecycle>[0]['runQueue']>().mockResolvedValue(undefined);
@@ -606,7 +600,7 @@ test('background settlement does not invalidate a later targeted run or its noti
   expect(env.calls).toHaveLength(0);
 });
 
-test('queue reads current options and refreshes even a records route when Key is paused', async () => {
+test('queue reads current options and keeps the records route on incremental refresh when sign-in is required', async () => {
   const runner = jest.mocked(runPendingJobs);
   const navRef = { current: initialNav({ name: 'records', date: null }) };
   const lifetime = { current: { alive: true, lifecycle: 1 } };
@@ -615,15 +609,14 @@ test('queue reads current options and refreshes even a records route when Key is
   const bumpDetailEpoch = jest.fn();
   const view = await renderHook(() => useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDetailEpoch }));
   const { runQueue } = view.result.current;
-  await act(() => { view.result.current.setJsonMode(true); view.result.current.setTimeoutSec(25); });
+  await act(() => { view.result.current.setTimeoutSec(25); });
   expect(view.result.current.runQueue).toBe(runQueue);
-  runner.mockResolvedValueOnce({ ...summary, stopReason: 'key_paused' });
+  runner.mockResolvedValueOnce({ ...summary, stopReason: 'sign_in' });
   await act(() => runQueue(env.deps, 'manual'));
-  expect(runner.mock.calls[0]?.[1]).toMatchObject({ jsonMode: true, timeoutMs: 25_000 });
-  expect(view.result.current.lastRun?.stopReason).toBe('key_paused');
+  expect(runner.mock.calls[0]?.[1]).toMatchObject({ timeoutMs: 25_000 });
+  expect(view.result.current.lastRun?.stopReason).toBe('sign_in');
   expect(view.result.current.running).toBe(false);
-  expect(refresh).toHaveBeenCalledTimes(1);
-  expect(refresh).toHaveBeenCalledWith(env.deps);
+  expect(refresh).not.toHaveBeenCalled();
   await act(() => runner.mock.calls[0]?.[1]?.onRecordsChanged?.());
   expect(refreshRecords).not.toHaveBeenCalled();
 });

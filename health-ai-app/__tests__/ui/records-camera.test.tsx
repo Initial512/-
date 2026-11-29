@@ -119,7 +119,7 @@ describe('MealCameraScreen permissions and review cancellation', () => {
     const onLibrary = jest.fn();
     const onClose = jest.fn();
     await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} uri={null} stage="capture" message={null}
-      onCapture={jest.fn()} onLibrary={onLibrary} onClose={onClose} onCancelReview={jest.fn()} onRecognize={jest.fn()} onAiKey={jest.fn()} /></Providers>);
+      onCapture={jest.fn()} onLibrary={onLibrary} onClose={onClose} onCancelReview={jest.fn()} onRecognize={jest.fn()} /></Providers>);
 
     expect(screen.getByText(/需要相机权限/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '从相册选择' }));
@@ -147,7 +147,7 @@ describe('MealCameraScreen permissions and review cancellation', () => {
     const onCancelReview = jest.fn();
     const onRecognize = jest.fn();
     await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic/photo.jpg" stage="review" message="保存失败"
-      onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()} onCancelReview={onCancelReview} onRecognize={onRecognize} onAiKey={jest.fn()} /></Providers>);
+      onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()} onCancelReview={onCancelReview} onRecognize={onRecognize} /></Providers>);
 
     expect(screen.getByText('照片已就绪')).toBeTruthy();
     expect(screen.getByRole('header', { name: '照片保存失败' })).toBeTruthy();
@@ -175,7 +175,7 @@ describe('MealCameraScreen permissions and review cancellation', () => {
         const view = await render(<Providers><MealCameraScreen cameraPhotos={{capture, release}}
           uri={null} stage="capture" message={null}
           onCapture={onCapture} onLibrary={jest.fn()} onClose={jest.fn()} onCancelReview={jest.fn()}
-          onRecognize={jest.fn()} onAiKey={jest.fn()} /></Providers>);
+          onRecognize={jest.fn()} /></Providers>);
         await fireEvent(screen.getByTestId('test-camera-view'), 'cameraReady');
         await fireEvent.press(screen.getByRole('button', { name: '拍下这一餐' }));
         expect(capture).toHaveBeenCalledTimes(1);
@@ -248,7 +248,7 @@ test('a failed append explains when the user can retry saving', async () => {
   const onSave = jest.fn();
   await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic/append.jpg" stage="review"
     message="这一餐正在识别，完成后再添加照片或修改说明" onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()}
-    onCancelReview={jest.fn()} onRecognize={onSave} onAiKey={jest.fn()} /></Providers>);
+    onCancelReview={jest.fn()} onRecognize={onSave} /></Providers>);
   expect(screen.getByRole('alert')).toHaveTextContent('这一餐正在识别，完成后再添加照片或修改说明');
   await fireEvent.press(screen.getByRole('button', { name: '重试' }));
   expect(onSave).toHaveBeenCalledTimes(1);
@@ -285,7 +285,7 @@ test('camera startup error retries without offering system settings', async () =
 test('hardware and close button both guard saving', async () => {
   const onClose = jest.fn();
   await render(<Providers><MealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic.jpg" stage="saving" message={null}
-    onCapture={jest.fn()} onLibrary={jest.fn()} onClose={onClose} onCancelReview={jest.fn()} onRecognize={jest.fn()} onAiKey={jest.fn()} /></Providers>);
+    onCapture={jest.fn()} onLibrary={jest.fn()} onClose={onClose} onCancelReview={jest.fn()} onRecognize={jest.fn()} /></Providers>);
   await fireEvent.press(screen.getByRole('button', { name: '关闭相机' }));
   // The native Modal receives the guarded handler too.
   await fireEvent(screen.getByRole('button', { name: '关闭相机' }), 'requestClose');

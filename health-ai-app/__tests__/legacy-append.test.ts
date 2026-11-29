@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { MIGRATIONS, migrate } from '../src/infrastructure/persistence/migrations.ts';
-import { openNodeDb, makeEnv, makeTempDir, writeFakePhoto, TEST_KEY, VALID_RECOGNITION, okCompletion } from './helpers/nodeAdapters.ts';
+import { openNodeDb, makeEnv, makeTempDir, writeFakePhoto, VALID_RECOGNITION, okCompletion } from './helpers/nodeAdapters.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { authorizeJobs, findMealRecord } from '../src/infrastructure/persistence/mealRepository.ts';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
 import { listMealPhotos } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
 
 function seedV9(path: string) {
@@ -58,8 +58,7 @@ test('F-05 v9 records with provenance can still append and keep old food/photo/j
   const env = await makeEnv();
   const temp = makeTempDir('fix11-v9-');
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     seedV9(join(temp.dir, 'health_data.sqlite'));
     const upgraded = await openMigrated(temp.dir);
     try {
@@ -73,7 +72,7 @@ test('F-05 v9 records with provenance can still append and keep old food/photo/j
       egg.food_items[0].display_name = '鸡蛋';
       egg.food_items[0].portion.group = 'egg';
       env.setResponder(async () => okCompletion(JSON.stringify(egg)));
-      await authorizeJobs(deps.db, [appended.jobId], (await env.deps.keys.verifiedInstance())!, ++env.clock.t, 'manual');
+      await authorizeJobs(deps.db, [appended.jobId], (await env.deps.visionGateway?.identity())!, ++env.clock.t, 'manual');
       await runPendingJobs(deps, { acceptAppendFoods: true });
 
       const names = await upgraded.db.getAllAsync<{ display_name: string }>("SELECT display_name FROM food_items WHERE meal_id='legacy-v9' AND status='active'");
@@ -89,8 +88,7 @@ test('F-05 pre-v6 record without provenance fails before creating a paid job or 
   const env = await makeEnv();
   const temp = makeTempDir('fix11-v5-');
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     seedV5(join(temp.dir, 'health_data.sqlite'));
     const upgraded = await openMigrated(temp.dir);
     try {

@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { RECIPES, filterRecipes, recipeById } from '../src/domain/recipes/catalog.ts';
 import { spanText, structureRecipe } from '../src/domain/recipes/structure.ts';
-import { RECIPE_SYSTEM_PROMPT } from '../src/infrastructure/deepseek/recipeRequest.ts';
 
 const recipeId = 'r3a35d601';
 
@@ -26,12 +25,6 @@ test('B-03 搜索与详情使用同一修正目录，ID、分类、数量和封�
   assert.equal(filterRecipes('农家一碗香', null)[0]?.ingredients.includes('鸡蛋'), true);
   const covers = readFileSync(new URL('../src/features/recipes/recipeCovers.generated.ts', import.meta.url), 'utf8');
   assert.ok(covers.includes(`${recipeId}: require('../../../assets/recipes/${recipeId}.webp')`));
-});
-
-test('B-03 AI 食谱摘要包含修正后的鸡蛋，不改请求或生成营养数据', () => {
-  const line = RECIPE_SYSTEM_PROMPT.split('\n').find(line => line.startsWith(`${recipeId}|`))!;
-  assert.ok(line.split('|').at(-1)?.split('、').includes('鸡蛋'), line);
-  assert.doesNotMatch(line, /原文未注明|kcal|蛋白质/);
 });
 
 for (const [name, ingredient, amount, optional] of [

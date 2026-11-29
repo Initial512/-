@@ -3,10 +3,10 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { createMealAppend } from './helpers/legacyMealAppend.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
-import { authorizeJobs, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
+import { runPendingJobs as restoreSubmittedJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs, seedLegacyReview } from './helpers/explicitRecognition.ts';
 import { pendingAppend } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
-import { TEST_KEY, makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 
 let env: TestEnv;
 let input: { sourceUri: string; captureSource: 'camera'; width: number; height: number };
@@ -20,18 +20,17 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const useCase = () => createMealAppend({ db: env.deps.db, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+const useCase = () => createMealAppend({ db: env.deps.db, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: async () => env.deps.visionGateway?.identity() ?? null });
 
 async function verifiedInstance() {
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
-  return (await env.deps.keys.verifiedInstance())!;
+  env.enableAi();
+  return (await env.deps.visionGateway?.identity())!;
 }
 
 /** 建一餐并完成首次识别；返回 mealId 与已完成任务的 jobId。 */
 async function completedMeal(clientOpId = 'base') {
   const instance = await verifiedInstance();
-  const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId, recognizeWithConsent: true });
+  const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId });
   await runPendingJobs(env.deps);
   const row = await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=? ORDER BY created_at,id LIMIT 1', [mealId]);
   return { mealId, jobId: row!.id, instance };
@@ -40,8 +39,7 @@ async function completedMeal(clientOpId = 'base') {
 /** 追加一张照片并完成识别，留下待确认的 append_review。 */
 async function pendingAppendJob(mealId: string, instance: string, clientOpId = 'append') {
   const appended = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId });
-  await authorizeJobs(env.deps.db, [appended.jobId], instance, env.clock.t, 'manual');
-  await runPendingJobs(env.deps);
+  await seedLegacyReview(env, appended.jobId);
   return appended.jobId;
 }
 
@@ -100,7 +98,7 @@ test('authorizeRetryJob 有有效实例时授权本次任务并入队', async ()
   expect((await consentOf(jobId))?.remaining_requests).toBe(3);
   const row = await env.deps.db.getFirstAsync<{ state: string; attempts: number }>('SELECT state,attempts FROM ai_jobs WHERE id=?', [jobId]);
   expect(row).toEqual({ state: 'queued', attempts: 0 });
-  expect(await env.deps.keys.verifiedInstance()).toBe(instance);
+  expect(await env.deps.visionGateway?.identity()).toBe(instance);
 });
 
 test('authorizeRetryJob 没有 Key 实例时抛原有错误', async () => {
@@ -129,16 +127,15 @@ test('确认等待 Key 期间切换餐食不会授权旧任务', async () => {
   expect(env.calls).toHaveLength(0);
 });
 
-test('Key 暂停时授权照常完成，但队列不领取发送', async () => {
+test('历史授权不能自动发起新托管请求', async () => {
   await verifiedInstance();
   const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'retry-paused' });
   const jobId = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [mealId]))!.id;
-  await setKeyPauseReason(env.deps.db, 'auth');
 
   expect(await useCase().authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId })).toBe(1);
   expect((await consentOf(jobId))?.state).toBe('granted');
-  const run = await runPendingJobs(env.deps);
-  expect(run.stopReason).toBe('key_paused');
+  const run = await restoreSubmittedJobs(env.deps);
+  expect(run.stopReason).toBe('done');
   expect(env.calls.length).toBe(0);
   expect((await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM ai_jobs WHERE id=?', [jobId]))?.state).toBe('queued');
 });
@@ -154,7 +151,7 @@ test('重复授权不产生重复请求，预算按原规则重置', async () =>
 
   await runPendingJobs(env.deps);
   expect(env.calls.length).toBe(1);
-  expect((await consentOf(jobId))?.remaining_requests).toBe(2);
+  expect((await consentOf(jobId))?.remaining_requests).toBe(0);
 });
 
 test('再次授权把剩余预算重置为 3', async () => {
@@ -238,18 +235,6 @@ test('Key 未验证：明确拒绝且不写说明', async () => {
   expect(await consentCountOf(jobId)).toBe(0);
 });
 
-test('Key 暂停：保持原行为，不写说明、不授权', async () => {
-  const { mealId } = await completedMeal();
-  await verifiedInstance();
-  await setKeyPauseReason(env.deps.db, 'auth');
-  const jobId = await queuedAppendFor(mealId);
-
-  await expect(useCase().authorizeAppendJob({ intent: createRecognitionConsentIntent(), mealId, jobId, description: '少油', assertCurrent: assertPass }))
-    .rejects.toThrow('请先重新测试或恢复 AI Key，照片已保存但未授权');
-  expect(await taskDescriptionOf(jobId)).toBeNull();
-  expect(await consentCountOf(jobId)).toBe(0);
-});
-
 test('第二次 assertCurrent 失败：说明保留、不授权，重新确认后可恢复', async () => {
   const { mealId } = await completedMeal();
   await verifiedInstance();
@@ -280,7 +265,7 @@ test('说明写入事务失败：不执行授权', async () => {
     return env.deps.db.transaction(task);
   } };
 
-  const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+  const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: async () => env.deps.visionGateway?.identity() ?? null });
   await expect(failingUseCase.authorizeAppendJob({ intent: createRecognitionConsentIntent(), mealId, jobId, description: '少油', assertCurrent: assertPass }))
     .rejects.toThrow('transaction A failed');
   expect(await consentCountOf(jobId)).toBe(0);
@@ -297,7 +282,7 @@ test('授权事务失败：保留已写入的说明，不产生授权', async ()
     return env.deps.db.transaction(task);
   } };
 
-  const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+  const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: async () => env.deps.visionGateway?.identity() ?? null });
   await expect(failingUseCase.authorizeAppendJob({ intent: createRecognitionConsentIntent(), mealId, jobId, description: '少油', assertCurrent: assertPass }))
     .rejects.toThrow('transaction B failed');
   expect(transactions).toBe(2);
@@ -347,9 +332,8 @@ test('queueCorrection 无 Key 实例：抛原有提示且不创建任务', async
   expect((await jobsOf(mealId)).filter((job) => !before.some((old) => old.id === job.id))).toHaveLength(0);
 });
 
-test('queueCorrection Key 暂停：照常入队并授权，但队列不发送', async () => {
+test('queueCorrection 历史授权仍存档，自动恢复不提交新任务', async () => {
   const { mealId } = await completedMeal();
-  await setKeyPauseReason(env.deps.db, 'auth');
   const before = await jobsOf(mealId);
 
   await useCase().queueCorrection({ intent: createRecognitionConsentIntent(), mealId, description: '多了米饭' });
@@ -358,8 +342,8 @@ test('queueCorrection Key 暂停：照常入队并授权，但队列不发送', 
   expect((await consentOf(added[0]!.id))?.state).toBe('granted');
 
   const callsBefore = env.calls.length;
-  const run = await runPendingJobs(env.deps);
-  expect(run.stopReason).toBe('key_paused');
+  const run = await restoreSubmittedJobs(env.deps);
+  expect(run.stopReason).toBe('done');
   expect(env.calls.length).toBe(callsBefore);
 });
 
@@ -379,7 +363,7 @@ test('queueCorrection 事务失败：任务与授权都不落库', async () => {
     throw new Error('transaction failed');
   } };
 
-  const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+  const failingUseCase = createMealAppend({ db: failingDb, now: env.deps.now, newId: env.deps.newId, verifiedKeyInstance: async () => env.deps.visionGateway?.identity() ?? null });
   await expect(failingUseCase.queueCorrection({ intent: createRecognitionConsentIntent(), mealId, description: '多了米饭' })).rejects.toThrow('transaction failed');
   expect(transactions).toBe(1);
   expect((await jobsOf(mealId)).filter((job) => !before.some((old) => old.id === job.id))).toHaveLength(0);

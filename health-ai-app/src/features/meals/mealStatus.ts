@@ -60,9 +60,9 @@ export function describeMealStatus(i: MealStatusInput): MealStatusView {
   if (WAITING.has(i.status) && i.hasKey === null) return view('queued', 'AI 状态暂不可用', '等待识别', `照片已保存 · ${NOT_COUNTED}`, '照片已保存 · AI 状态暂不可用');
   if (WAITING.has(i.status) && !i.hasKey) return i.managed
     ? view('no_key', '等待登录', '登录后可识别', `登录后可识别 · ${NOT_COUNTED}`, '照片已保存 · 等待登录')
-    : view('no_key', 'AI 未设置', '等待设置 AI Key', `等待设置 AI Key · ${NOT_COUNTED}`, '照片已保存 · 等待设置 AI Key');
+    : view('no_key', 'AI 暂不可用', '等待识别', `照片已保存 · ${NOT_COUNTED}`, '照片已保存 · AI 暂不可用');
   if (WAITING.has(i.status) && i.keyPaused) return view('paused', '识别已暂停', '识别已暂停',
-    i.managed ? `请稍后重试 · ${NOT_COUNTED}` : `请在「AI 与 Key」检查 · ${NOT_COUNTED}`, '照片已保存 · 识别已暂停');
+    `请稍后重试 · ${NOT_COUNTED}`, '照片已保存 · 识别已暂停');
   switch (i.status) {
     case 'local_saved':
     case 'queued': return view('queued', '等待识别', '等待识别', `照片已保存 · ${NOT_COUNTED}`, '照片已保存 · 等待识别');

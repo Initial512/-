@@ -17,8 +17,7 @@ config.transformer.getTransformOptions = async (...args) => {
   return { ...options, transform: { ...options.transform, inlineRequires: true } };
 };
 // Official resolver aliases keep isolated test code out of every non-test bundle.
-const { profile, singleRequest, managedGateway, nativeTest: isolated } = readAndroidBuildProfile(process.env);
-if (singleRequest && profile !== 'single-request') throw new Error('Bundle single-request only through its EAS build profile');
+const { profile, managedGateway, nativeTest: isolated } = readAndroidBuildProfile(process.env);
 // 内部诊断只认 EXPO_PUBLIC_INTERNAL_BUILD：development 构建 internal=true isolated=false，
 // 用 isolated 判定会把内部版的诊断能力一起删掉。这里与 Babel 内联的是同一个变量。
 const explicitDevelopment = profile === 'development' || process.env.APP_VARIANT === 'development';
@@ -32,7 +31,6 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     return { type: 'sourceFile', filePath: path.join(__dirname, 'src/application/accounts/productionMock.ts') };
   }
   if (!isolated) {
-    if (moduleName.endsWith('/transportGate.ts')) return { type: 'sourceFile', filePath: path.join(__dirname, 'src/infrastructure/deepseek/productionTransportGate.ts') };
     if (moduleName.endsWith('/nativeTest/NativeTestScreen.tsx')) return { type: 'sourceFile', filePath: path.join(__dirname, 'src/features/nativeTestDisabled.tsx') };
   }
   if (!internalEnabled && moduleName.endsWith('/internal/InternalDiagnosticsScreen.tsx')) return { type: 'sourceFile', filePath: path.join(__dirname, 'src/features/internalDisabled.tsx') };

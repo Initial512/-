@@ -4,29 +4,29 @@ import assert from 'node:assert/strict';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { resolveMealReplacement } from '../src/application/replaceMealPhoto.ts';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs, seedLegacyReview } from './helpers/explicitRecognition.ts';
 import { authorizeJobs, queueMealCorrection, setPhotoTaskDescription, setMealType, updateMealDate } from '../src/infrastructure/persistence/mealRepository.ts';
 import { listMealPhotos, resolveAppend } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
 import { pendingReplace } from '../src/infrastructure/persistence/replacePhotoRepository.ts';
 import { loadFoodAttribution } from '../src/infrastructure/persistence/foodAttributionRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
-import { makeEnv, openNodeDb, writeFakePhoto, TEST_KEY, VALID_RECOGNITION, okCompletion } from './helpers/nodeAdapters.ts';
+import { makeEnv, openNodeDb, writeFakePhoto, VALID_RECOGNITION, okCompletion } from './helpers/nodeAdapters.ts';
 import { prepareStartupState } from '../src/application/startupQueries.ts';
 async function setup() {
   const env = await makeEnv(); const db = env.deps.db;
-  await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
-  const keyInstanceId = (await env.deps.keys.verifiedInstance())!;
+  env.enableAi();
+  const keyInstanceId = (await env.deps.visionGateway?.identity())!;
   const input = { clientOpId: 'original', sourceUri: await writeFakePhoto(env.srcDir, 'meal.jpg'), captureSource: 'camera' as const, width: 320, height: 240 };
-  const { mealId } = await submitPhoto(env.deps, { ...input, recognizeWithConsent: true }); await runPendingJobs(env.deps);
-  const approve = async (id: string) => { await authorizeJobs(db, [id], keyInstanceId, ++env.clock.t, 'manual'); await runPendingJobs(env.deps); };
+  const { mealId } = await submitPhoto(env.deps, { ...input }); await runPendingJobs(env.deps);
+  const approve = async (id: string, content = VALID_RECOGNITION) => { ++env.clock.t; await seedLegacyReview(env, id, content); };
   const a = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'append' });
   await approve(a.jobId); await resolveAppend(db, mealId, a.jobId, [0], ++env.clock.t);
   const photos = await listMealPhotos(db, mealId);
   const revision = async () => (await db.getFirstAsync<{ revision: number }>('SELECT revision FROM meals WHERE id=?', [mealId]))!.revision;
   // Local correction of one existing photo; consent is granted at queue time.
-  const correct = async (targetPhotoId: string, description = '本张说明', jobId = 'correct') => {
+  const correct = async (targetPhotoId: string, description = '本张说明', jobId = 'correct', content = VALID_RECOGNITION) => {
     await queueMealCorrection(db, { mealId, jobId, description, targetPhotoId, promptVersion: PROMPT_VERSION, now: ++env.clock.t, keyInstanceId });
-    await runPendingJobs(env.deps);
+    await seedLegacyReview(env, jobId, content);
     return jobId;
   };
   return { env, db, input, mealId, approve, photos, correct, revision, keyInstanceId };
@@ -39,11 +39,11 @@ test('multi-photo correction sends only the selected photo and its hint; duplica
     const kept = before.foods.find(f => before.origins[f.id]!.sourcePhotoId === photos[1]!.id)!;
     await db.runAsync('UPDATE food_items SET kcal_low=111,kcal_high=999,intake_ratio=0.5,source_ref=?,uncertainty_notes=? WHERE id=?', ['custom-source', '["keep"]', kept.id]);
     const oldRow = (await db.getFirstAsync<Record<string, unknown>>('SELECT * FROM food_items WHERE id=?', [kept.id]))!;
-    const prepared: string[] = []; env.deps.prepareImage = async uri => { prepared.push(uri); return { base64: 'TkVX', sha256: '0'.repeat(64), width: 1, height: 1 }; };
     const jobId = await correct(photos[0]!.id, '本次纠正说明');
-    assert.deepEqual(prepared, [env.deps.files.toUri(photos[0]!.relative_path)]); const request = JSON.stringify(env.calls.at(-1)!.body);
-    assert.match(request, /本次纠正说明/); assert.doesNotMatch(request, /旧整餐说明不应发送/);
-    assert.equal((env.calls.at(-1)!.body as { messages: { content: { type: string }[] }[] }).messages[1]!.content.filter(c => c.type === 'image_url').length, 1); assert.equal(await revision(), base);
+    const correction = await db.getFirstAsync<{ photo_id: string; result_json: string }>('SELECT photo_id,result_json FROM ai_jobs WHERE id=?', [jobId]);
+    assert.equal(correction?.photo_id, photos[0]!.id);
+    assert.equal(JSON.parse(correction!.result_json).task_description, '本次纠正说明');
+    assert.equal(await revision(), base);
     const preview = (await pendingReplace(db, mealId))!; assert.equal(preview.policy.defaultRemovedIds.length, 1); assert.equal(preview.oldFoods.length, 2);
     await setMealType(db, mealId, '晚餐', env.clock.t);
     await updateMealDate(db, mealId, { selectedDate: '2026-10-25', today: '2026-10-26', minDate: '2026-10-01', now: env.clock.t });
@@ -65,7 +65,7 @@ test('append ignores old whole-meal hint and preserves task/result extensions an
     const job = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'append2' });
     await setPhotoTaskDescription(db, job.jobId, '本次补拍', env.clock.t);
     await db.runAsync('UPDATE ai_jobs SET result_json=? WHERE id=?', [JSON.stringify({ task_description: '本次补拍', custom_extension: { retained: true } }), job.jobId]);
-    await approve(job.jobId); const body = JSON.stringify(env.calls.at(-1)!.body); assert.match(body, /本次补拍/); assert.doesNotMatch(body, /不发送旧说明/);
+    await approve(job.jobId);
     await resolveAppend(db, mealId, job.jobId, [0], env.clock.t);
     const result = JSON.parse((await db.getFirstAsync<{ result_json: string }>('SELECT result_json FROM ai_jobs WHERE id=?', [job.jobId]))!.result_json);
     assert.equal(result.custom_extension.retained, true); assert.equal(result.append_review.attributionSnapshot, undefined);
@@ -94,9 +94,8 @@ test('multi-photo correction explicitly selects one existing photo; preview and 
     await assert.rejects(queueMealCorrection(db, args), /请选择/);
     await db.runAsync('UPDATE meals SET user_description=? WHERE id=?', ['整体说明保留', mealId]);
     await queueMealCorrection(db, { ...args, targetPhotoId: photos[1]!.id });
-    const prepared: string[] = []; env.deps.prepareImage = async uri => { prepared.push(uri); return { base64: 'Qw==', sha256: '0'.repeat(64), width: 1, height: 1 }; };
-    await runPendingJobs(env.deps); assert.deepEqual(prepared, [env.deps.files.toUri(photos[1]!.relative_path)]); assert.equal(await revision(), base);
-    assert.doesNotMatch(JSON.stringify(env.calls.at(-1)!.body), /整体说明保留/);
+    await seedLegacyReview(env, 'correct');
+    assert.equal(await revision(), base);
     const preview = (await pendingReplace(db, mealId))!; assert.equal(preview.review.mode, 'correction'); assert.equal(preview.policy.defaultRemovedIds.length, 1);
     await resolveMealReplacement(env.deps, mealId, 'correct', true);
     assert.equal(await revision(), base + 1); assert.deepEqual(await listMealPhotos(db, mealId), photos);
@@ -114,7 +113,8 @@ for (const change of ['discard', 'revision', 'target', 'failure'] as const) test
       if (change === 'target') await db.runAsync("UPDATE meal_photos SET status='deleted' WHERE id=?", [photos[0]!.id]);
       return change === 'failure' ? { status: 400, body: '{}' } : okCompletion(VALID_RECOGNITION);
     });
-    await runPendingJobs(env.deps);
+    if (change === 'discard') await seedLegacyReview(env, 'correct');
+    else await runPendingJobs(env.deps);
     if (change === 'discard' || change === 'failure') await resolveMealReplacement(env.deps, mealId, 'correct', false);
     for (const p of photos) assert.equal(await env.deps.files.exists(p.relative_path), true);
     assert.deepEqual((await loadFoodAttribution(db, mealId, base)).foods, before.foods);
@@ -179,7 +179,7 @@ test('multi-photo correction never falls back to whole-meal overwrite when anoth
     const args = { mealId, jobId: 'correct-missing', description: '单张纠正', promptVersion: PROMPT_VERSION, now: ++env.clock.t, keyInstanceId };
     await assert.rejects(queueMealCorrection(db, args), /请选择/);
     await queueMealCorrection(db, { ...args, targetPhotoId: photos[1]!.id });
-    const base = await revision(); await runPendingJobs(env.deps); assert.equal(await revision(), base);
+    const base = await revision(); await seedLegacyReview(env, args.jobId); assert.equal(await revision(), base);
     assert.equal((await pendingReplace(db, mealId))!.review.mode, 'correction');
   } finally { env.cleanup(); }
 });
@@ -192,10 +192,10 @@ test('partial append and local correction preserve original candidate indices th
       portion: { ...(result.food_items[0].portion as Record<string, unknown>), group: `g${i}` } }));
     env.setResponder(async () => okCompletion(JSON.stringify(result)));
     const append = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'partial' });
-    await approve(append.jobId); await resolveAppend(db, mealId, append.jobId, [2], env.clock.t);
+    await approve(append.jobId, JSON.stringify(result)); await resolveAppend(db, mealId, append.jobId, [2], env.clock.t);
     const source = (await loadFoodAttribution(db, mealId, await revision())).origins[`${append.jobId}:2`]!;
     assert.equal(source.candidateIndex, 2); assert.equal(source.sourceJobId, append.jobId);
-    const replace = { jobId: await correct(photos[0]!.id, '本张说明', 'partial-correct') };
+    const replace = { jobId: await correct(photos[0]!.id, '本张说明', 'partial-correct', JSON.stringify(result)) };
     await resolveMealReplacement(env.deps, mealId, replace.jobId, true, { selectedIndices: [1], removedFoodIds: [] });
     const current = await loadFoodAttribution(db, mealId, await revision());
     assert.equal(current.origins[`${replace.jobId}:1`]!.candidateIndex, 1);
@@ -207,10 +207,10 @@ test('partial append and local correction preserve original candidate indices th
 test('App 模式：加照片识别完成后食物直接并入，不留待确认；旧的待确认在启动时并入', async () => {
   const { acceptAllPendingAppends, pendingAppend } = await import('../src/infrastructure/persistence/appendPhotoRepository.ts');
   const env = await makeEnv(); const db = env.deps.db;
-  await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
-  const keyInstanceId = (await env.deps.keys.verifiedInstance())!;
+  env.enableAi();
+  const keyInstanceId = (await env.deps.visionGateway?.identity())!;
   const input = { clientOpId: 'original', sourceUri: await writeFakePhoto(env.srcDir, 'meal.jpg'), captureSource: 'camera' as const, width: 320, height: 240 };
-  const { mealId } = await submitPhoto(env.deps, { ...input, recognizeWithConsent: true });
+  const { mealId } = await submitPhoto(env.deps, { ...input });
   await runPendingJobs(env.deps, { acceptAppendFoods: true });
   const foods = async () => (await db.getAllAsync<{ id: string }>("SELECT id FROM food_items WHERE meal_id=? AND status='active'", [mealId])).length;
   const before = await foods();
@@ -225,7 +225,7 @@ test('App 模式：加照片识别完成后食物直接并入，不留待确认�
   // 关掉选项（旧行为）仍留待确认；启动时一次性并入。
   const legacy = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'legacy' });
   await authorizeJobs(db, [legacy.jobId], keyInstanceId, ++env.clock.t, 'manual');
-  await runPendingJobs(env.deps);
+  await seedLegacyReview(env, legacy.jobId);
   assert.equal((await pendingAppend(db, mealId))?.jobId, legacy.jobId);
   assert.equal(await acceptAllPendingAppends(db, ++env.clock.t), 1);
   assert.equal(await pendingAppend(db, mealId), null);

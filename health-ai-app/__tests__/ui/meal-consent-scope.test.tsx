@@ -12,7 +12,7 @@ import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx'
 import { createAppDeps } from '../../src/bootstrap/composition.ts';
 import { runPendingJobs } from '../../src/application/jobRunner.ts';
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
-import { makeEnv, TEST_KEY, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
 import { backfillCapturedAt } from '../../src/features/records/albumBackfill.ts';
 import { periodOf } from '../../src/domain/meals/period.ts';
 import { formatClock } from '../../src/domain/time/display.ts';
@@ -39,7 +39,7 @@ const detail = () => jest.mocked(MealResultScreen).mock.calls.at(-1)![0];
 const camera = () => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0];
 beforeEach(async () => {
   env = await makeEnv();
-  await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   photo = await writeFakePhoto(env.srcDir, 'synthetic-consent.jpg');
   const input = { sourceUri: photo, captureSource: 'camera' as const, width: 10, height: 10, capturedAtUtc: null };
   mealA = (await submitPhoto(env.deps, { ...input, clientOpId: 'a' })).mealId;
@@ -76,8 +76,8 @@ test('加照片：拍完直接保存但不授权识别，等待自动识别授�
   expect(env.calls).toHaveLength(0);
 });
 
-test('加照片：Key 已暂停时只保存照片，不授权费用', async () => {
-  await mealRepository.setKeyPauseReason(env.deps.db, 'auth');
+test('加照片：没有可用托管网关时保留本机照片', async () => {
+  env.deps.visionGateway = undefined;
   await addPhotoTo(mealA);
   await waitFor(async () => expect(await appendJobs(mealA)).toHaveLength(1));
   expect(await consents()).toEqual([]);

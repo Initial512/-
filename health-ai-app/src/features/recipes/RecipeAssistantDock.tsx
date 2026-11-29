@@ -11,7 +11,6 @@ import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { useOptionalBackInterceptor } from '../../ui/navigation/BackContext.tsx';
 import { FadeIn, colors, radius } from '../../ui/qingshi/index.tsx';
 import { ThinkingWave } from '../../ui/qingshi/premium/Motion.tsx';
-import { RECIPE_NO_KEY_TEXT } from './assistantCopy.ts';
 import { RECIPE_COVERS } from './recipeCovers.generated.ts';
 import type { RemoteRecipeCatalog } from '../../application/deps.ts';
 import type { RecipeSession } from './useRecipeSession.ts';
@@ -229,7 +228,7 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenR
   }), [closing, drag, reduceMotion, slideAway]);
 
   const full = Math.max(ASSISTANT_BAR, width - inset.left - inset.right - ASSISTANT_MARGIN * 2);
-  const keyButton = <PillButton variant="text" style={s.chatAction} label={isManaged ? '登录轻食记' : '去设置 AI 密钥'} onPress={onOpenKey} />;
+  const keyButton = <PillButton variant="text" style={s.chatAction} label="登录轻食记" onPress={onOpenKey} />;
 
   return <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, s.dock, { paddingLeft: inset.left + ASSISTANT_MARGIN, paddingRight: inset.right + ASSISTANT_MARGIN }]}>
     {panelOpen ? <Pressable accessibilityRole="button" accessibilityLabel={hasConversation ? '关闭 AI 对话' : '关闭 AI 输入框'}
@@ -249,12 +248,12 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenR
             style={s.chat} contentContainerStyle={s.chatContent}
             onLayout={() => scroll.current?.scrollToEnd({ animated: false })}
             onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
-            {!hasKey ? <AssistantBubble text={isManaged ? '登录轻食记后可使用 AI 食谱推荐。' : RECIPE_NO_KEY_TEXT}>{keyButton}</AssistantBubble> : null}
+            {!hasKey ? <AssistantBubble text={isManaged ? '登录轻食记后可使用 AI 食谱推荐。' : '当前构建未连接 AI 食谱服务。'}>{isManaged ? keyButton : null}</AssistantBubble> : null}
             {messages.map(message => {
               if (message.role === 'user') return <View key={message.key} testID="recipe-user-bubble" style={s.userBubble}><Text style={s.userText}>{message.text}</Text></View>;
               if (message.role === 'notice') {
                 const { operationId } = message;
-                const showAccessAction = (isManaged ? !!message.needsLogin : message.action === 'aiKey') && hasKey;
+                const showAccessAction = isManaged && !!message.needsLogin && hasKey;
                 return <AssistantBubble key={message.key} text={message.text}>
                   {showAccessAction ? keyButton : null}
                   {operationId ? <PillButton variant="text" style={s.chatAction} label="停止查询这条推荐" onPress={() => cancelRecovery(operationId)} /> : null}
@@ -294,7 +293,7 @@ export function RecipeAssistantDock({ session, hasKey, managed, catalog, onOpenR
               <TextInput ref={inputRef} testID="recipe-assistant-input" value={draft} onChangeText={setDraft} editable={hasKey && !closing} multiline
                 numberOfLines={Platform.OS === 'web' ? 1 : undefined}
                 maxLength={MAX_QUESTION_CHARS} onFocus={() => { inputFocused.current = true; }} onBlur={() => { inputFocused.current = false; }}
-                placeholder={hasKey ? '想吃什么？来问问我吧！' : isManaged ? '登录后可用' : '配置 AI 密钥后可用'}
+                placeholder={hasKey ? '想吃什么？来问问我吧！' : isManaged ? '登录后可用' : 'AI 暂不可用'}
                 placeholderTextColor={colors.muted}
                 accessibilityLabel="向 AI 描述你的需求" underlineColorAndroid="transparent" selectionColor={colors.blue}
                 textAlignVertical="center"

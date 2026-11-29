@@ -18,7 +18,6 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
 }) {
   const [running, setRunning] = useState(false);
   const [lastRun, setLastRun] = useState<RunSummary | null>(null);
-  const [jsonMode, setJsonMode] = useState(false);
   const [timeoutSec, setTimeoutSec] = useState<number>(60);
   const abortRef = useRef<AbortController | null>(null);
   const notifications = useRef<{
@@ -58,8 +57,8 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
     abortRef.current?.abort();
     abortRef.current = null;
   }, [clearRecordNotifications]);
-  const optsRef = useRef({ jsonMode, timeoutSec });
-  useEffect(() => { optsRef.current = { jsonMode, timeoutSec }; }, [jsonMode, timeoutSec]);
+  const optsRef = useRef({ timeoutSec });
+  useEffect(() => { optsRef.current = { timeoutSec }; }, [timeoutSec]);
 
   const chain = useRef(Promise.resolve());
   const active = useRef(new Set<string>());
@@ -76,9 +75,8 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
       abortRef.current = controller;
       setRunning(true);
       logger.info('queue.run', { trigger });
-      let keyPaused = false;
       try {
-        const result = await runPendingJobs(d, { trigger, targetJobId: jobId, localOnly: !jobId, signal: controller.signal, jsonMode: optsRef.current.jsonMode, timeoutMs: optsRef.current.timeoutSec * 1000, acceptAppendFoods: true,
+        const result = await runPendingJobs(d, { trigger, targetJobId: jobId, localOnly: !jobId, signal: controller.signal, timeoutMs: optsRef.current.timeoutSec * 1000, acceptAppendFoods: true,
           onRecordsChanged: (changedMealId, stage) => {
             if (!lifetime.current.alive || lifetime.current.lifecycle !== startedIn || abortRef.current !== controller) return;
             const batch = notifications.current;
@@ -92,7 +90,6 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
             if (remaining <= 0) { flushRecordNotifications(); return; }
             batch.timer = setTimeout(flushRecordNotifications, Math.min(RECORD_NOTIFICATION_DELAY, remaining));
           } });
-        keyPaused = result.stopReason === 'key_paused';
         if (abortRef.current === controller && lifetime.current.alive && lifetime.current.lifecycle === startedIn) setLastRun(result);
       } catch (e) {
         logger.error('queue.run_crashed', { message: e instanceof Error ? e.message : 'unknown' });
@@ -103,9 +100,8 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
           abortRef.current = null;
           if (lifetime.current.alive && lifetime.current.lifecycle === startedIn) {
             setRunning(false);
-            // 首页与 AI Key 页需要整份快照；记录页/详情页已由 onRecordsChanged 增量刷新。Key 被暂停要让所有页立刻看到。
             const routeName = currentRoute(navRef.current).name;
-            if (keyPaused || routeName === 'home' || routeName === 'aiKey') await refresh(d);
+            if (routeName === 'home') await refresh(d);
           }
         }
       }
@@ -147,5 +143,5 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
     stopRecordNotificationTimer();
   }, [stopRecordNotificationTimer]);
 
-  return { runQueue, operations, running, lastRun, jsonMode, setJsonMode, timeoutSec, setTimeoutSec, cancelRun, setRecordNotificationsActive };
+  return { runQueue, operations, running, lastRun, timeoutSec, setTimeoutSec, cancelRun, setRecordNotificationsActive };
 }

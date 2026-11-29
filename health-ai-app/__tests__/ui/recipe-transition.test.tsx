@@ -18,7 +18,7 @@ afterEach(() => { jest.useRealTimers(); });
 test('食谱详情退出期间，底栏渐隐层保持在同一个列表容器内', async () => {
   jest.useFakeTimers();
   function Harness() {
-    const session = useRecipeSession(null, jest.fn());
+    const session = useRecipeSession(null);
     const [id, setId] = useState<string | null>(null);
     const route: Route = id ? { name: 'recipe', recipeId: id } : { name: 'recipes' };
     return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
@@ -102,7 +102,7 @@ test('食谱详情首帧未起飞前快速返回立即退出，连续进出保�
   };
 
   function Harness() {
-    const session = useRecipeSession(null, jest.fn());
+    const session = useRecipeSession(null);
     const [id, setId] = useState<string | null>(null);
     return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <MoonlightProvider>

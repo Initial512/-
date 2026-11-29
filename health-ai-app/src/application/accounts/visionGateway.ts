@@ -1,9 +1,18 @@
 import { AccountError } from './api.ts';
-import type { DeepSeekSuccess } from '../../infrastructure/deepseek/client.ts';
 import type { RecipeExchange } from '../../domain/recipes/recommendation.ts';
 
 type State = 'accepted' | 'queued' | 'dispatching' | 'succeeded' | 'failed' | 'cancelled' | 'delivery_uncertain';
-export type VisionStatus = { state: State; result?: DeepSeekSuccess };
+export interface RecognitionResult {
+  ok: true;
+  httpStatus: number;
+  content: string;
+  model: string | null;
+  finishReason: string | null;
+  latencyMs: number;
+  usage: { promptTokens: number | null; completionTokens: number | null; totalTokens: number | null;
+    promptCacheHitTokens: number | null; promptCacheMissTokens: number | null } | null;
+}
+export type VisionStatus = { state: State; result?: RecognitionResult };
 export interface VisionGateway {
   identity(): string | null;
   submit(operation: string, base64: string, sha256: string, description: string | null, intent: 'initial' | 'append' | 'correction'): Promise<VisionStatus>;

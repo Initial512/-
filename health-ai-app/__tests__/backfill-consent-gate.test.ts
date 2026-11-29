@@ -4,21 +4,18 @@ import { readFileSync } from 'node:fs';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { authorizeJobs } from '../src/infrastructure/persistence/mealRepository.ts';
-import { confirmKeySetup } from '../src/application/keySetup.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { MIGRATIONS } from '../src/infrastructure/persistence/migrations.ts';
 import { createQueueTriggers } from '../src/app/queueTriggers.ts';
 import { backfillCapturedAt } from '../src/features/records/albumBackfill.ts';
-import { makeEnv, okCompletion, openNodeDb, startupRecovery, TEST_KEY, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, okCompletion, openNodeDb, startupRecovery, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
-const SERVER_ERROR = { status: 500, body: JSON.stringify({ error: { message: 'server error' } }) };
 const capture = readFileSync(new URL('../src/app/usePhotoCapture.ts', import.meta.url), 'utf8');
 
 type Env = Awaited<ReturnType<typeof makeEnv>>;
 async function verified(env: Env): Promise<string> {
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
-  return (await env.deps.keys.verifiedInstance())!;
+  env.enableAi();
+  return (await env.deps.visionGateway?.identity())!;
 }
 async function backfillPhoto(env: Env, name = 'backfill.jpg', consented = false) {
   const at = backfillCapturedAt('2024-02-29', '晚餐', env.deps.tzOffsetMin());
@@ -27,7 +24,6 @@ async function backfillPhoto(env: Env, name = 'backfill.jpg', consented = false)
     sourceUri: await writeFakePhoto(env.srcDir, name),
     captureSource: 'library', width: null, height: null,
     capturedAtUtc: at, captureTzOffsetMin: env.deps.tzOffsetMin(),
-    recognizeWithConsent: consented ? true : undefined,
   });
 }
 async function normalPhoto(env: Env, name: string, consented = false) {
@@ -35,7 +31,6 @@ async function normalPhoto(env: Env, name: string, consented = false) {
     clientOpId: name,
     sourceUri: await writeFakePhoto(env.srcDir, name),
     captureSource: 'camera', width: 10, height: 10,
-    recognizeWithConsent: consented ? true : undefined,
   });
 }
 async function jobRow(env: Env, jobId: string) {
@@ -60,7 +55,7 @@ test('源码门控：补记与新餐食共用本地保存入口', () => {
   assert.match(confirm, /handleSelectedPhoto\(next\)/);
   assert.doesNotMatch(confirm, /save\(1, true|recognize=true|recognizeWithConsent/);
   const selected = capture.slice(capture.indexOf('const handleSelectedPhoto = useCallback'), capture.indexOf('const acceptPhoto = useCallback'));
-  assert.match(selected, /void save\(1, false, next\)/);
+  assert.match(selected, /void save\(1, next\)/);
   assert.doesNotMatch(selected, /save\(1, true|setCameraStage\('review'\)/);
 });
 
@@ -90,7 +85,7 @@ test('2 补记明确确认费用后只发一次', async () => {
     const job = await firstJob(env);
     await authorizeJobs(env.deps.db, [job.job_id], instance, env.clock.t, 'manual');
     env.setResponder(async () => okCompletion(VALID_RECOGNITION));
-    await runPendingJobs(env.deps, { trigger: 'manual', singleRequest: true });
+    await runPendingJobs(env.deps, { trigger: 'manual', targetJobId: job.job_id });
     assert.equal(env.calls.length, 1);
     const consent = await env.deps.db.getFirstAsync<{ remaining_requests: number }>('SELECT remaining_requests FROM job_cost_consents WHERE job_id=?', [job.job_id]);
     assert.equal(consent?.remaining_requests, 0, '单次模式首次发送后不留自动重试额度');
@@ -138,43 +133,12 @@ test('6 重复点击补记的费用确认不会双发', async () => {
     await authorizeJobs(env.deps.db, [job.job_id], instance, env.clock.t, 'manual');
     await authorizeJobs(env.deps.db, [job.job_id], instance, env.clock.t, 'manual');
     await Promise.all([
-      runPendingJobs(env.deps, { singleRequest: true }),
-      runPendingJobs(env.deps, { singleRequest: true }),
-      runPendingJobs(env.deps, { singleRequest: true }),
+      runPendingJobs(env.deps, { targetJobId: job.job_id, trigger: 'manual' }),
+      runPendingJobs(env.deps, { targetJobId: job.job_id, trigger: 'manual' }),
+      runPendingJobs(env.deps, { targetJobId: job.job_id, trigger: 'manual' }),
     ]);
     assert.equal(env.calls.length, 1);
   } finally { env.cleanup(); }
-});
-
-test('7 单次模式 HTTP 500 不自动重试；生产模式保持 3 次', async () => {
-  const single = await makeEnv();
-  try {
-    const instance = await verified(single); await backfillPhoto(single);
-    const job = await firstJob(single);
-    await authorizeJobs(single.deps.db, [job.job_id], instance, single.clock.t, 'manual');
-    single.setResponder(async () => SERVER_ERROR);
-    await runPendingJobs(single.deps, { singleRequest: true });
-    assert.equal(single.calls.length, 1);
-    assert.equal((await jobRow(single, job.job_id))?.state, 'failed_final');
-    single.clock.t += 180_000;
-    await runPendingJobs(single.deps, { trigger: 'due_check', singleRequest: true });
-    assert.equal(single.calls.length, 1);
-  } finally { single.cleanup(); }
-
-  const production = await makeEnv();
-  try {
-    const instance = await verified(production); await backfillPhoto(production);
-    const job = await firstJob(production);
-    await authorizeJobs(production.deps.db, [job.job_id], instance, production.clock.t, 'manual');
-    production.setResponder(async () => SERVER_ERROR);
-    await runPendingJobs(production.deps);
-    assert.equal(production.calls.length, 1);
-    assert.equal((await jobRow(production, job.job_id))?.state, 'retry_wait');
-    production.clock.t += 30_000; await runPendingJobs(production.deps);
-    production.clock.t += 120_000; await runPendingJobs(production.deps);
-    assert.equal(production.calls.length, 3);
-    assert.equal((await jobRow(production, job.job_id))?.state, 'failed_final');
-  } finally { production.cleanup(); }
 });
 
 test('9 普通＋新增的显式同意仍只发一次，未同意保持本地', async () => {
@@ -185,22 +149,10 @@ test('9 普通＋新增的显式同意仍只发一次，未同意保持本地', 
     await runPendingJobs(env.deps, { trigger: 'app_start' });
     assert.equal(env.calls.length, 0, '未同意费用的普通新增不发送');
     assert.equal(await consentCount(env, (await firstJob(env)).job_id), 0);
-    await normalPhoto(env, 'normal-consent.jpg', true);
-    await runPendingJobs(env.deps, { trigger: 'app_start', singleRequest: true });
+    const approved = await normalPhoto(env, 'normal-consent.jpg', true);
+    await runPendingJobs(env.deps, { trigger: 'manual', targetJobId: approved.jobId });
     assert.equal(env.calls.length, 1, '明确同意后只发送一次');
     assert.ok(local.mealId);
-  } finally { env.cleanup(); }
-});
-
-test('11 Key 验证缺少独立同意时不发请求', async () => {
-  const env = await makeEnv();
-  try {
-    await assert.rejects(confirmKeySetup(env.deps, TEST_KEY, { agreed: false } as unknown as { agreed: true }));
-    assert.equal(env.calls.length, 0);
-    env.setResponder(async () => okCompletion(VALID_RECOGNITION));
-    const outcome = await confirmKeySetup(env.deps, TEST_KEY, { agreed: true });
-    assert.equal(outcome.kind, 'verified');
-    assert.equal(env.calls.length, 1, '只有明确同意后才发送 1 次 Key 验证请求');
   } finally { env.cleanup(); }
 });
 

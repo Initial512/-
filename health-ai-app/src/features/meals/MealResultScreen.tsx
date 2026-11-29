@@ -198,7 +198,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     hasNutrition: !!meal?.nutrition, manualNutrition: meal?.manualNutrition, photoAvailable: photoUsable, hasKey, managed, keyPaused: !!pauseReason, jobState: meal?.jobState ?? record?.job_state });
   const estimate = estimateText(meal?.nutrition);
   const title = mealTitle(meal, record);
-  const accessLabel = managed ? '登录轻食记' : '去设置 AI Key';
+  const accessLabel = '登录轻食记';
   const action = retryAction(record, hasKey, pauseReason, managed);
   const failed = view.kind === 'failed';
   const processing = view.kind === 'processing';
@@ -347,11 +347,11 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
         : null
     : !failed && action === 'retry'
     ? { icon: 'retry' as const, label: awaitingConsent ? '开始识别' : '继续识别这份餐食', text: awaitingConsent ? '开始识别' : '继续识别', run: doRetry }
-    : failed && (action !== 'retake' || canRetake)
-    ? { icon: action === 'retry' ? 'retry' as const : action === 'retake' ? 'camera' as const : managed ? 'person' as const : 'settings' as const,
-      label: action === 'retry' ? '重新识别这份餐食' : action === 'retake' ? '重新拍摄' : managed ? accessLabel : '打开AI与Key', text: action === 'retry' ? '重试' : action === 'retake' ? '重新拍摄' : managed ? '登录' : '去设置',
+    : failed && (action !== 'retake' || canRetake) && (action !== 'diagnostics' || managed)
+    ? { icon: action === 'retry' ? 'retry' as const : action === 'retake' ? 'camera' as const : 'person' as const,
+      label: action === 'retry' ? '重新识别这份餐食' : action === 'retake' ? '重新拍摄' : accessLabel, text: action === 'retry' ? '重试' : action === 'retake' ? '重新拍摄' : '登录',
       run: action === 'retry' ? doRetry : action === 'retake' ? startRetake : onAiKey }
-    : view.kind === 'no_key' || view.kind === 'paused' ? { icon: managed ? 'person' as const : 'key' as const, label: accessLabel, text: managed ? '登录' : '去设置', run: onAiKey }
+    : managed && (view.kind === 'no_key' || view.kind === 'paused') ? { icon: 'person' as const, label: accessLabel, text: '登录', run: onAiKey }
       : retake ? { icon: 'camera' as const, label: '重新拍摄', text: '重新拍摄', run: startRetake }
         : { icon: processing ? 'home' as const : 'check' as const, label: '完成记录', text: null, run: doComplete };
   if (detailLoading || detailError) return <View style={{ flex: 1, backgroundColor: colors.background, padding: 24, paddingTop: inset.top + 24, gap: 16 }}><PillButton label="返回上一页" onPress={onBack} />{detailLoading ? <ActivityIndicator accessibilityLabel="正在读取餐食详情" /> : <><Text accessibilityRole="alert" style={note}>{detailError}</Text><PillButton label="重新读取" onPress={() => onReloadDetail?.()} /></>}</View>;
@@ -456,7 +456,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             {retryFee ? <Text style={note}>{retryFee}</Text> : null}
           </View> : null}
           {view.kind === 'queued' && hasKey === null ? <Text style={note}>{view.ai}</Text> : null}
-          {view.kind === 'paused' ? <Text style={note}>{managed ? '请稍后重试' : '请在「AI 与 Key」检查'}</Text> : null}
+          {view.kind === 'paused' ? <Text style={note}>请稍后重试</Text> : null}
         </View>
       </Card>}
       <View style={[s.details, compactDetail && s.compactActions]}>
@@ -475,7 +475,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
           {queuedNotice ? <Text style={[note, !compactDetail && s.center]}>{queuedNotice}</Text> : null}
           {!separatedAppend && awaitingConsent && presentation === 'detail' ? hasKey && !pauseReason
             ? <PillButton variant="primary" icon="retry" label="开始识别" disabled={busy || running} busy={busy} onPress={() => { setActionError(null); doRetry(); }} />
-            : hasKey !== null ? <PillButton label={accessLabel} onPress={onAiKey} /> : null : null}
+            : managed && hasKey !== null ? <PillButton label={accessLabel} onPress={onAiKey} /> : null : null}
           {presentation === 'detail' && failed && !separatedAppend && !replacement && !jobInFlight && photoUsable
             ? <PillButton icon="retry" label="重新识别" disabled={busy || running} busy={busy} onPress={doRetry} /> : null}
           {canDeleteUnapproved ? <PillButton variant="text" label="删除本次记录" disabled={busy}
@@ -505,8 +505,8 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
             </> : null}
             {replacement.error ? <Text style={note}>纠正识别失败，沿用原结果。{replacement.error}</Text> : null}
             {replacement.foods?.length ? <PillButton label="确认纠正" variant="primary" busy={busy} onPress={() => { if (!replacementSelection.selectedIndices.length) setConfirm('photoOnly'); else void resolveReplacement(true); }} />
-              : <PillButton label={hasKey && !pauseReason ? '重新识别所选照片' : accessLabel} disabled={replacement.state === 'processing' || (replacement.state === 'retry_wait' && consentMatches && record?.consent_state === 'granted' && !!record.remaining_requests)} busy={busy}
-                onPress={() => { if (hasKey && !pauseReason) doRetry(); else onAiKey(); }} />}
+              : hasKey || managed ? <PillButton label={hasKey && !pauseReason ? '重新识别所选照片' : accessLabel} disabled={replacement.state === 'processing' || (replacement.state === 'retry_wait' && consentMatches && record?.consent_state === 'granted' && !!record.remaining_requests)} busy={busy}
+                onPress={() => { if (hasKey && !pauseReason) doRetry(); else onAiKey(); }} /> : null}
             {replacement.foods ? <PillButton label="保留原食物" busy={busy} onPress={() => setConfirm('photoOnly')} /> : null}
             <PillButton label="放弃纠正" busy={busy} onPress={() => { void resolveReplacement(false); }} />
           </View> : null}

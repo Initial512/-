@@ -7,7 +7,6 @@ import { clearPreparedImageCache } from '../infrastructure/photos/preparedImageC
 import { deleteBusinessData, GENERATION_CLEANUP_PENDING } from '../infrastructure/persistence/businessDataCleanup.ts';
 import type { SqlExecutor } from '../infrastructure/persistence/sqlDatabase.ts';
 
-export { KEY_SETTING_KEYS } from '../infrastructure/persistence/businessDataCleanup.ts';
 type Progress = { paths_json: string; completed: number };
 /** 清单不是字符串数组时返回 null。 */
 function parsePaths(json: string): string[] | null {

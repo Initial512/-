@@ -155,12 +155,12 @@ test('production replacements: real project passes; missing stub, missing route 
   const entries = Object.entries(productionReplacements);
   put('metro.config.js', entries.map(([, to]) => `'${to}'`).join('\n'));
   for (const [from, to] of entries) { put(from, 'export const real = 1; export const devOnly = 2;'); put(to, 'export const real = 1;'); }
-  put('src/app/user.ts', "import { real } from '../infrastructure/deepseek/transportGate.ts';\nexport const x = real;");
+  put('src/app/user.ts', "import { real } from '../features/nativeTest/NativeTestScreen.tsx';\nexport const x = real;");
   assert.deepEqual(auditProductionReplacements(dir), [], '只被替换模块使用的 devOnly 不要求桩提供');
-  put('src/app/user.ts', "import { real, devOnly } from '../infrastructure/deepseek/transportGate.ts';\nexport const x = real + devOnly;");
-  assert.match(auditProductionReplacements(dir).join('\n'), /productionTransportGate\.ts: missing exports imported from .*transportGate\.ts: devOnly/);
+  put('src/app/user.ts', "import { real, devOnly } from '../features/nativeTest/NativeTestScreen.tsx';\nexport const x = real + devOnly;");
+  assert.match(auditProductionReplacements(dir).join('\n'), /nativeTestDisabled\.tsx: missing exports imported from .*NativeTestScreen\.tsx: devOnly/);
   put('metro.config.js', '');
-  assert.match(auditProductionReplacements(dir).join('\n'), /does not route src\/infrastructure\/deepseek\/transportGate\.ts/);
-  rmSync(join(dir, 'src/infrastructure/deepseek/productionTransportGate.ts'));
-  assert.match(auditProductionReplacements(dir).join('\n'), /productionTransportGate\.ts: production replacement for .* is missing/);
+  assert.match(auditProductionReplacements(dir).join('\n'), /does not route src\/features\/nativeTest\/NativeTestScreen\.tsx/);
+  rmSync(join(dir, 'src/features/nativeTestDisabled.tsx'));
+  assert.match(auditProductionReplacements(dir).join('\n'), /nativeTestDisabled\.tsx: production replacement for .* is missing/);
 });

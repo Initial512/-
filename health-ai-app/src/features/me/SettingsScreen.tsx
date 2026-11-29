@@ -1,17 +1,12 @@
 import { useRef, useState } from 'react';
 import type { MeRow } from '../../config/featureFlags.ts';
-import type { KeyStatusKind } from '../../application/keySetup.ts';
 import { ConfirmDialog } from '../../ui/moonlight/Page.tsx';
 import { APP_VERSION } from '../../config/appMetadata.ts';
 import { SettingsGroup, SettingsItem, SettingsLayout } from './SettingsList.tsx';
 
-const KEY_STATUS_TEXT: Record<KeyStatusKind | 'loading' | 'error', string> = {
-  none: '未设置', verified: '已验证', unverified: '未验证', legacy: '未测试', paused: '已暂停',
-  awaiting_resume: '等待确认', loading: '读取中', error: '读取失败',
-};
-export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onOpenGeneral, managed = false,
+export function SettingsScreen({ rows, onBack, onOpen, onOpenGeneral, managed = false,
   accountEmail, onOpenAccount, onSignOut }: {
-  rows: MeRow[]; keyStatus: KeyStatusKind | 'loading' | 'error';
+  rows: MeRow[];
   onBack: () => void; onOpen: (row: MeRow) => void; onOpenGeneral?: () => void;
   managed?: boolean; accountEmail?: string | null;
   onOpenAccount?: () => void; onSignOut?: () => Promise<void>;
@@ -40,10 +35,8 @@ export function SettingsScreen({ rows, keyStatus, onBack, onOpen, onOpenGeneral,
       <SettingsItem label="账号邮箱" icon="mail" value={accountEmail ?? '—'} summary divider />
       <SettingsItem label="账号与安全" icon="shield" onPress={onOpenAccount} />
     </SettingsGroup> : null}
-    {onOpenGeneral || (!managed && rows.includes('aiKey')) ? <SettingsGroup>
-      {onOpenGeneral ? <SettingsItem label="通用设置" icon="sliders" divider={!managed && rows.includes('aiKey')} onPress={onOpenGeneral} /> : null}
-      {!managed && rows.includes('aiKey') ? <SettingsItem label="AI 与 Key" icon="key"
-        value={KEY_STATUS_TEXT[keyStatus]} onPress={() => onOpen('aiKey')} /> : null}
+    {onOpenGeneral ? <SettingsGroup>
+      <SettingsItem label="通用设置" icon="sliders" onPress={onOpenGeneral} />
     </SettingsGroup> : null}
     <SettingsGroup>
       <SettingsItem label="权限说明" icon="details" onPress={() => onOpen('permissions')} divider={managed && rows.includes('privacy')} />

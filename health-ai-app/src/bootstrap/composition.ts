@@ -4,7 +4,6 @@ import { hasCurrentAgreements } from '../application/accounts/agreements.ts';
 import { createVisionGateway } from '../application/accounts/visionGateway.ts';
 import { AccountError } from '../application/accounts/api.ts';
 import { createRemoteRecipeCatalog } from '../infrastructure/recipes/remoteCatalog.ts';
-import { initializeDeepSeekTransport } from '../infrastructure/deepseek/transportGate.ts';
 import { readNativeConfiguration, nativeApplicationId } from '../../modules/native-config/index.ts';
 import { createRecoveryCoordinator } from '../application/recoveryCoordinator.ts';
 /**
@@ -19,11 +18,7 @@ import { currentTzOffsetMinutes } from '../domain/time/statisticsDate.ts';
 import { openHealthDatabase } from '../infrastructure/persistence/expoSqlite.ts';
 import { expoFileOps } from '../infrastructure/photos/expoFileOps.ts';
 import { prepareImageForUpload } from '../infrastructure/photos/imagePrep.ts';
-import { createApiKeyStore } from '../infrastructure/secrets/apiKeyStore.ts';
-import { expoSecureStorage } from '../infrastructure/secrets/expoSecureStorage.ts';
-import { isSingleRequestTestMode, SINGLE_REQUEST_APPLICATION_ID } from '../config/featureFlags.ts';
 
-initializeDeepSeekTransport(nativeApplicationId);
 
 export async function isOnlineNow(): Promise<boolean> {
   try {
@@ -36,9 +31,6 @@ export async function isOnlineNow(): Promise<boolean> {
 }
 
 export async function createAppDeps(): Promise<AppDeps> {
-  if (isSingleRequestTestMode() !== (nativeApplicationId === SINGLE_REQUEST_APPLICATION_ID)) {
-    throw new Error('单次请求构建与 Android 包名不匹配');
-  }
   const webPreview = isWebAccountPreview();
   const managedGateway = !webPreview && isManagedGatewayBuild(nativeApplicationId);
   if (!webPreview && (isManagedGatewayEnabled() || nativeApplicationId === GATEWAY_TEST_APPLICATION_ID)
@@ -61,8 +53,6 @@ export async function createAppDeps(): Promise<AppDeps> {
     db,
     recovery: createRecoveryCoordinator(scoped?.uninstrumentedDb ?? db, readNativeConfiguration),
     files: scoped?.files ?? expoFileOps,
-    keys: scoped && visionGateway ? { ...scoped.keys, verifiedInstance: async () => visionGateway.identity() }
-      : scoped?.keys ?? createApiKeyStore(expoSecureStorage, () => Crypto.randomUUID()),
     visionGateway,
     sync: scoped?.sync,
     photoCloud: scoped?.photoCloud,
@@ -74,13 +64,10 @@ export async function createAppDeps(): Promise<AppDeps> {
       },
     },
     recipeCatalog: managedGateway ? createRemoteRecipeCatalog(scoped?.uninstrumentedDb ?? db, accountApiUrl(), isOnlineNow, expoFetch as typeof fetch, Date.now, scoped?.files ?? expoFileOps) : undefined,
-    // Account development is offline-only for AI; production transport remains unchanged.
     ...(scoped ? { canCreateHealthProfile: scoped.canCreateHealthProfile } : {}),
-    ...(scoped && !managedGateway ? { fetchImpl: async () => ({ status: 200, text: async () => JSON.stringify({ model: "account-development-mock", choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ food_items: [], shared_plate_or_portion_ambiguous: false, unreliable_image: false, uncertainty_notes: [] }) } }] }) }) } : {}),
     newId: () => Crypto.randomUUID(),
     now: () => Date.now(),
     tzOffsetMin: () => currentTzOffsetMinutes(),
-    ...(webPreview ? { fetchImpl: async () => { throw new Error('AI is disabled in the Web preview'); } } : {}),
     isOnline: webPreview ? async () => false : isOnlineNow,
     prepareImage: prepareImageForUpload,
   };

@@ -1,27 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clearAllData, resumeDataClear, KEY_SETTING_KEYS } from '../src/application/clearData.ts';
+import { clearAllData, resumeDataClear } from '../src/application/clearData.ts';
 import { clearCache } from '../src/application/clearCache.ts';
 import { initializeSyncState, saveWeightEntry } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { cachedPreparedImage, cachePreparedImage, preparedImageFence } from '../src/infrastructure/photos/preparedImageCache.ts';
 import { createRemoteRecipeCatalog } from '../src/infrastructure/recipes/remoteCatalog.ts';
 import { isMaintenanceActive, withLocalActivity } from '../src/infrastructure/maintenanceLock.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
 import { setMealType } from '../src/infrastructure/persistence/mealRepository.ts';
 import { confirmNutritionPlan, prepareNutritionPlan, saveHealthProfile, skipHealthOnboarding } from '../src/infrastructure/persistence/healthRepository.ts';
-import { makeEnv, writeFakePhoto, TEST_KEY } from './helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 async function setup() {
   const env = await makeEnv();
-  await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
+  await env.secrets.setItemAsync('test.account.session', 'synthetic-session');
   const photo = await writeFakePhoto(env.srcDir, 'meal.jpg');
-  const meal = await submitPhoto(env.deps, { clientOpId: 'clear', sourceUri: photo, captureSource: 'camera', width: 1, height: 1, recognizeWithConsent: true });
+  const meal = await submitPhoto(env.deps, { clientOpId: 'clear', sourceUri: photo, captureSource: 'camera', width: 1, height: 1 });
   await runPendingJobs(env.deps);
   await env.deps.files.copyIn(photo, 'photos/tmp/leftover.jpg');
   await saveHealthProfile(env.deps.db, { age: 30, heightCm: 170, weightKg: 70, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general' }, null, env.clock.t);
   await skipHealthOnboarding(env.deps.db);
-  await env.deps.db.runAsync("INSERT INTO app_settings VALUES('deepseek_key_paused_reason','insufficient_balance')");
+  await env.deps.db.runAsync("INSERT INTO app_settings VALUES('obsolete-local-preference','synthetic')");
   return { env, meal, photo };
 }
 const tables = ['meals', 'meal_photos', 'food_items', 'ai_jobs', 'job_cost_consents', 'job_request_attempts', 'nutrition_plans', 'health_profiles'];
@@ -75,10 +76,10 @@ test('清除缓存移除食谱与图片缓存，保留照片、账号状态、�
     assert.equal((await catalog.list()).value.recipes[0]?.id, recipe.id);
   } finally { env.cleanup(); }
 });
-test('clear all data preserves migrations, three SecureStore entries and Key pause only; deletes tmp; reenters onboarding and is repeatable', async () => {
+test('clear all data preserves migrations, the account session and clears local settings; deletes tmp; reenters onboarding and is repeatable', async () => {
   const { env, photo } = await setup();
   try {
-    const secrets = new Map(env.secrets.dump()); assert.equal(secrets.size, 3);
+    const secrets = new Map(env.secrets.dump()); assert.equal(secrets.size, 1);
     const migrations = await env.deps.db.getAllAsync('SELECT * FROM schema_migrations');
     // 主图 + 缩略图 + tmp 里的残留原图
     assert.equal((await env.deps.files.listAllPhotos()).length, 3);
@@ -86,7 +87,7 @@ test('clear all data preserves migrations, three SecureStore entries and Key pau
     for (const table of tables) assert.deepEqual(await env.deps.db.getAllAsync(`SELECT * FROM ${table}`), [], table);
     assert.deepEqual(await env.deps.db.getAllAsync('SELECT * FROM schema_migrations'), migrations);
     assert.deepEqual(env.secrets.dump(), secrets);
-    assert.deepEqual((await env.deps.db.getAllAsync<Record<string, unknown>>('SELECT * FROM app_settings')).map(row => ({ ...row })), [{ key: KEY_SETTING_KEYS[0], value: 'insufficient_balance' }]);
+    assert.deepEqual(await env.deps.db.getAllAsync('SELECT * FROM app_settings'), []);
     assert.deepEqual(await env.deps.files.listAllPhotos(), []);
     assert.equal(await resumeDataClear(env.deps), true);
     await submitPhoto(env.deps, { clientOpId: 'again', sourceUri: photo, captureSource: 'camera', width: 1, height: 1 });
@@ -160,9 +161,9 @@ test('maintenance closes queue and edits immediately, then waits for photo activ
 for (const operation of ['queue', 'photo'] as const) test(`clear drains an actual in-flight ${operation} before database deletion`, async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     const photo = await writeFakePhoto(env.srcDir, 'waiting.jpg');
-    const input = { clientOpId: 'waiting', sourceUri: photo, captureSource: 'camera' as const, width: 1, height: 1, recognizeWithConsent: true as const };
+    const input = { clientOpId: 'waiting', sourceUri: photo, captureSource: 'camera' as const, width: 1, height: 1 };
     let entered!: () => void; let release!: () => void;
     const started = new Promise<void>(resolve => { entered = resolve; });
     const waiting = new Promise<void>(resolve => { release = resolve; });

@@ -6,16 +6,15 @@ import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { setPhotoTaskDescription } from '../src/infrastructure/persistence/mealRepository.ts';
 import { clearDeletedMealTaskText } from '../src/infrastructure/persistence/retention.ts';
 import { getLogEntries } from '../src/infrastructure/logging/logger.ts';
-import { makeEnv, TEST_KEY, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 test('删餐清理所有任务直接文本并保留状态、确认数据、授权与尝试', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     const create = async (name: string) => (await submitPhoto(env.deps, {
       clientOpId: name, sourceUri: await writeFakePhoto(env.srcDir, name),
-      captureSource: 'camera', width: 1, height: 1, recognizeWithConsent: true,
+      captureSource: 'camera', width: 1, height: 1,
     })).mealId;
     const mealId = await create('privacy-target.jpg');
     const otherId = await create('privacy-other.jpg');
@@ -74,11 +73,11 @@ test('删餐清理所有任务直接文本并保留状态、确认数据、授�
 test('历史任务清理独立于节流、幂等且保持正常餐食和墓碑', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     const ids: string[] = [];
     for (const name of ['history-task.jpg', 'history-empty.jpg', 'history-live.jpg']) {
       ids.push((await submitPhoto(env.deps, { clientOpId: name, sourceUri: await writeFakePhoto(env.srcDir, name),
-        captureSource: 'camera', width: 1, height: 1, recognizeWithConsent: true })).mealId);
+        captureSource: 'camera', width: 1, height: 1 })).mealId);
     }
     await env.deps.db.runAsync('UPDATE meals SET deleted_at=? WHERE id IN (?,?)', [env.clock.t, ids[0]!, ids[1]!]);
     await env.deps.db.runAsync('DELETE FROM ai_jobs WHERE meal_id=?', [ids[1]!]);
@@ -102,9 +101,9 @@ test('历史任务清理独立于节流、幂等且保持正常餐食和墓碑',
 test('说明写入和删餐的两种事务顺序均不会在墓碑恢复文本', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     const meal = await submitPhoto(env.deps, { clientOpId: 'privacy-order', sourceUri: await writeFakePhoto(env.srcDir, 'order.jpg'),
-      captureSource: 'camera', width: 1, height: 1, recognizeWithConsent: true });
+      captureSource: 'camera', width: 1, height: 1 });
     const job = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [meal.mealId]))!;
     await env.deps.db.runAsync('UPDATE ai_jobs SET idempotency_key=? WHERE id=?', ['append_photo:v1:privacy-order', job.id]);
     await setPhotoTaskDescription(env.deps.db, job.id, 'before delete', env.clock.t);
@@ -118,9 +117,9 @@ test('说明写入和删餐的两种事务顺序均不会在墓碑恢复文本',
 test('历史清理异常不泄露错误内容，后续维护可以重试', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     const meal = await submitPhoto(env.deps, { clientOpId: 'privacy-retry', sourceUri: await writeFakePhoto(env.srcDir, 'retry.jpg'),
-      captureSource: 'camera', width: 1, height: 1, recognizeWithConsent: true });
+      captureSource: 'camera', width: 1, height: 1 });
     await env.deps.db.runAsync('UPDATE meals SET deleted_at=? WHERE id=?', [env.clock.t, meal.mealId]);
     await env.deps.db.runAsync('UPDATE ai_jobs SET result_json=? WHERE meal_id=?', ['{"task_description":"secret"}', meal.mealId]);
     await env.deps.db.execAsync(`CREATE TEMP TRIGGER privacy_cleanup_failure BEFORE UPDATE OF result_json ON ai_jobs
@@ -139,11 +138,11 @@ test('历史清理异常不泄露错误内容，后续维护可以重试', async
 test('并发发起说明写入和删餐，串行事务两种顺序均清理文本', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     for (const writeFirst of [true, false]) {
       const name = writeFirst ? 'write-first.jpg' : 'delete-first.jpg';
       const meal = await submitPhoto(env.deps, { clientOpId: name, sourceUri: await writeFakePhoto(env.srcDir, name),
-        captureSource: 'camera', width: 1, height: 1, recognizeWithConsent: true });
+        captureSource: 'camera', width: 1, height: 1 });
       const job = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [meal.mealId]))!;
       await env.deps.db.runAsync('UPDATE ai_jobs SET idempotency_key=? WHERE id=?', [`append_photo:v1:${name}`, job.id]);
       const write = () => setPhotoTaskDescription(env.deps.db, job.id, 'concurrent secret', env.clock.t);

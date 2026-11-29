@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { loadLocalSnapshot } from '../src/application/homeSnapshot.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { computeStatisticsDate } from '../src/domain/time/statisticsDate.ts';
-import { TEST_KEY, makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 
 let env: TestEnv;
 let today: string;
@@ -25,8 +25,7 @@ async function seedMeal(clientOpId: string, capturedAtUtc: number) {
 test('完整快照：档案、当日看板、Key、日期标记与诊断位都按原结构返回', async () => {
   await seedMeal('snapshot-today', env.clock.t);
   await seedMeal('snapshot-past', env.clock.t - 6 * 86_400_000);
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
 
   const snapshot = await loadLocalSnapshot(env.deps, false, today);
   expect(snapshot.retry).toBe(false);
@@ -45,8 +44,7 @@ test('完整快照：档案、当日看板、Key、日期标记与诊断位都�
 
 test('轻量快照：includePicker 与 includeKey 为 false 时对应查询被跳过', async () => {
   await seedMeal('snapshot-light', env.clock.t);
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
 
   const snapshot = await loadLocalSnapshot(env.deps, false, today, false, false);
   expect(snapshot.value.recordDates).toBeNull();
@@ -68,8 +66,7 @@ test('指定历史统计日：看板返回该日餐食，日期标记覆盖全�
 });
 
 test('核心查询失败：保持 allSettled 语义并返回 retry=true', async () => {
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   let reads = 0;
   const failingDb = { ...env.deps.db, readTransaction: async (task: Parameters<typeof env.deps.db.readTransaction>[0]) => {
     reads += 1;

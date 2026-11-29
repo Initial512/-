@@ -1,21 +1,20 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs, seedLegacyReview } from './helpers/explicitRecognition.ts';
 import { createMealEditing } from '../src/application/mealEditing.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import type { StoredFoodCorrection } from '../src/domain/meals/manualNutrition.ts';
 import { resolveAppend } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
 import { initializeSyncState } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { authorizeJobs } from '../src/infrastructure/persistence/mealRepository.ts';
-import { makeEnv, okCompletion, TEST_KEY, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, okCompletion, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 async function fixture(context: TestContext) {
   const env = await makeEnv();
   context.after(env.cleanup);
-  const { db, keys } = env.deps;
-  await keys.save(TEST_KEY);
-  await keys.markVerified(env.clock.t);
+  const { db } = env.deps;
+  env.enableAi();
   const recognition = JSON.parse(VALID_RECOGNITION);
   const rice = recognition.food_items[0];
   recognition.food_items.push({
@@ -25,7 +24,7 @@ async function fixture(context: TestContext) {
   env.setResponder(async () => okCompletion(JSON.stringify(recognition)));
   const input = { clientOpId: 'original', sourceUri: await writeFakePhoto(env.srcDir, 'meal.jpg'),
     captureSource: 'camera' as const, width: 320, height: 240 };
-  const { mealId } = await submitPhoto(env.deps, { ...input, recognizeWithConsent: true });
+  const { mealId } = await submitPhoto(env.deps, { ...input });
   await runPendingJobs(env.deps);
   const egg = (await db.getFirstAsync<{ id: string; source_photo_id: string }>(
     "SELECT id,source_photo_id FROM food_items WHERE meal_id=? AND display_name='鸡蛋'", [mealId]))!;
@@ -36,8 +35,8 @@ async function fixture(context: TestContext) {
   env.clock.t++;
   const { jobId } = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'second' });
   env.setResponder(async () => okCompletion(VALID_RECOGNITION));
-  await authorizeJobs(db, [jobId], (await keys.verifiedInstance())!, env.clock.t, 'manual');
-  await runPendingJobs(env.deps);
+  await authorizeJobs(db, [jobId], env.deps.visionGateway!.identity()!, env.clock.t, 'manual');
+  await seedLegacyReview(env, jobId);
   await resolveAppend(db, mealId, jobId, [0], ++env.clock.t);
   const second = (await db.getFirstAsync<{ photo_id: string }>('SELECT photo_id FROM ai_jobs WHERE id=?', [jobId]))!.photo_id;
   const foods = await db.getAllAsync<{ id: string; source_photo_id: string }>(
@@ -84,7 +83,7 @@ test('photo intake changes just that photo and its linked replacement, preservin
   assert.deepEqual(await db.getAllAsync("SELECT operation_id,entity_type,entity_id,state FROM sync_outbox"), outbox);
   await editing.updatePhotoIntake({ mealId, photoId: null, ratio: 0.25 });
   assert.deepEqual((await read()).ratios, { [firstFood]: 0.5, [secondFood]: 1, linked: 0.5, manual: 0.25 });
-  assert.equal(env.calls.length, 2, 'neither a scoped intake edit nor a read triggers AI');
+  assert.equal(env.calls.length, 1, 'neither a historical review fixture nor a scoped edit or read sends AI');
 });
 
 test('photo intake rolls back all writes on failure and rejects change during recognition', async context => {

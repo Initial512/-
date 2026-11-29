@@ -24,7 +24,7 @@ test('记录页：从首页进入，可继续进入餐食或 Key 并逐级返回
   const list: Route = { name: 'records', date: null };
   const records = navReducer(home, { type: 'push', route: list });
   assert.deepEqual(navReducer(records, { type: 'push', route: list }), records);
-  for (const route of [{ name: 'meal', mealId: 'm1' } as const, { name: 'aiKey' } as const]) {
+  for (const route of [{ name: 'meal', mealId: 'm1' } as const, { name: 'about' } as const]) {
     const next = navReducer(records, { type: 'push', route });
     assert.deepEqual(currentRoute(next), route);
     assert.deepEqual(currentRoute(navReducer(next, { type: 'pop' })), list);

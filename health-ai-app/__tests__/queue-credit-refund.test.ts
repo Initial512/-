@@ -11,23 +11,23 @@ import {
   releaseReservedRequest,
   reserveRequest,
 } from '../src/infrastructure/persistence/mealRepository.ts';
-import { makeEnv, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 async function verifiedKey(env: Awaited<ReturnType<typeof makeEnv>>): Promise<string> {
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
-  return (await env.deps.keys.verifiedInstance())!;
+  env.enableAi();
+  return (await env.deps.visionGateway?.identity())!;
 }
 
 async function createPhoto(env: Awaited<ReturnType<typeof makeEnv>>, opId: string, consent: boolean) {
-  return submitPhoto(env.deps, {
+  const meal = await submitPhoto(env.deps, {
     clientOpId: opId,
     sourceUri: await writeFakePhoto(env.srcDir, `${opId}.jpg`),
     captureSource: 'camera',
     width: 10,
     height: 10,
-    ...(consent ? { recognizeWithConsent: true as const } : {}),
   });
+  if (consent) await authorizeJobs(env.deps.db, [meal.jobId!], env.deps.visionGateway!.identity()!, env.clock.t, 'manual');
+  return meal;
 }
 
 test('reserved credit is released once and is capped at the authorized allowance', async () => {
@@ -118,7 +118,7 @@ test('delivery uncertainty keeps the reservation billed and automatic triggers d
   } finally { env.cleanup(); }
 });
 
-test('a no-Key photo remains queued and local until the user selects it and grants cost consent', async () => {
+test('a photo saved without an account remains queued and local until the user selects it and grants cost consent', async () => {
   const env = await makeEnv();
   try {
     const created = await createPhoto(env, 'no-key-then-key', false);
@@ -137,7 +137,7 @@ test('a no-Key photo remains queued and local until the user selects it and gran
     const instance = await verifiedKey(env);
     for (const trigger of ['app_start', 'app_resume', 'network_restored', 'due_check']) {
       const result = await runPendingJobs(env.deps, { trigger });
-      assert.equal(result.processed, 0, `adding a Key alone does not resume the job on ${trigger}`);
+      assert.equal(result.processed, 0, `signing in alone does not resume the job on ${trigger}`);
     }
     assert.equal((await env.deps.db.getFirstAsync<{ state: string }>(
       'SELECT state FROM ai_jobs WHERE id=?', [job.id],
@@ -154,7 +154,7 @@ test('a no-Key photo remains queued and local until the user selects it and gran
     assert.equal(consent?.state, 'granted');
     assert.equal(consent?.source, 'manual');
     assert.equal(consent?.key_instance_id, instance);
-    assert.equal((await runPendingJobs(env.deps, { trigger: 'manual' })).completed, 1);
+    assert.equal((await runPendingJobs(env.deps, { trigger: 'manual', targetJobId: job.id })).completed, 1);
     assert.equal(env.calls.length, 1, 'only the explicit selection and authorization reach the mock transport');
   } finally { env.cleanup(); }
 });

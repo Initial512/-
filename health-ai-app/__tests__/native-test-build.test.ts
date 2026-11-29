@@ -2,9 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createDeepSeekProductionGate, isAllowedDeepSeekApplicationId } from '../src/infrastructure/deepseek/productionTransportGate.ts';
 const require = createRequire(import.meta.url);
 const { isEasBuild, readAndroidBuildProfile, resolveBuildGitSha } = require('../plugins/androidBuildProfile.cjs');
 
@@ -48,43 +46,20 @@ test('native-test 配置真实独立包名且移除网络权限，preview 保留
   }
 });
 
-test('正式传输门控允许正式包与开发包，只拒绝其他身份', () => {
-  assert.equal(isAllowedDeepSeekApplicationId('com.aihealth.mvp'), true);
-  assert.equal(isAllowedDeepSeekApplicationId('com.aihealth.mvp.dev'), true);
-  assert.equal(isAllowedDeepSeekApplicationId('com.aihealth.mvp.nativeconfigtest'), false);
-  assert.equal(isAllowedDeepSeekApplicationId('com.aihealth.mvp.single'), false);
-  assert.equal(isAllowedDeepSeekApplicationId(null), false);
-});
 
-test('F-08 single-request transport only accepts its native application ID', () => {
-  execFileSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--input-type=module', '-e', `
-    import assert from 'node:assert/strict';
-    import {createDeepSeekProductionGate} from './src/infrastructure/deepseek/productionTransportGate.ts';
-    const mock = async () => ({ status: 200, text: async () => 'fixture' });
-    for (const id of ['com.aihealth.mvp', 'com.aihealth.mvp.dev', 'com.aihealth.mvp.nativeconfigtest', 'com.aihealth.mvp.single.other', null]) {
-      assert.equal(createDeepSeekProductionGate(() => id).select(mock), null);
-    }
-    const selected = createDeepSeekProductionGate(() => 'com.aihealth.mvp.single').select(mock);
-    assert.equal(selected, mock);
-    assert.equal(await (await selected()).text(), 'fixture');
-  `], {
-    cwd: new URL('..', import.meta.url), env: { ...process.env, EXPO_PUBLIC_SINGLE_REQUEST_TEST: 'true' },
-  });
-});
 
 test('F-08/F-13 Expo resolves isolated package and manifest metadata and rejects profile mismatches', async () => {
   const eas = require('../eas.json');
   const projectRoot = fileURLToPath(new URL('..', import.meta.url));
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: projectRoot, encoding: 'utf8' }).trim();
   const cli = require.resolve('expo/bin/cli');
-  const readConfig = (profile: 'preview' | 'single-request' | 'hosted-internal') => JSON.parse(execFileSync(process.execPath,
+  const readConfig = (profile: 'preview' | 'hosted-internal') => JSON.parse(execFileSync(process.execPath,
     [cli, 'config', '--type', 'introspect', '--json'], {
       cwd: projectRoot, encoding: 'utf8',
       env: { ...process.env, ...eas.build[profile].env, EAS_BUILD_PROFILE: profile, EAS_BUILD: '1',
         EAS_BUILD_PLATFORM: 'android', EAS_BUILD_GIT_COMMIT_HASH: sha, EXPO_OFFLINE: '1', EXPO_NO_DOTENV: '1' },
     }));
   const preview = readConfig('preview');
-  const single = readConfig('single-request');
   const hosted = readConfig('hosted-internal');
   assert.equal(isEasBuild({ EAS_BUILD: '1' }), true, 'EAS Local Build uses EAS_BUILD=1');
   assert.equal(isEasBuild({ EAS_BUILD: 'true' }), true, 'EAS Cloud build uses EAS_BUILD=true');
@@ -94,13 +69,11 @@ test('F-08/F-13 Expo resolves isolated package and manifest metadata and rejects
   assert.throws(() => resolveBuildGitSha({ EAS_BUILD_GIT_COMMIT_HASH: 'bad-sha' }, projectRoot), /full EAS Git commit SHA/);
   assert.throws(() => resolveBuildGitSha({ EAS_BUILD_GIT_COMMIT_HASH: 'ab'.repeat(20) }, projectRoot), /does not match current Git HEAD/);
   assert.equal(preview.android.package, 'com.aihealth.mvp');
-  assert.equal(single.android.package, 'com.aihealth.mvp.single');
-  assert.equal(single.android.allowBackup, false);
   assert.equal(hosted.android.package, preview.android.package);
   assert.equal(hosted.updates.enabled, false);
   const { verifyApkMetadata } = require('../scripts/verify-android-apk.cjs');
   const { XML } = require('expo/config-plugins');
-  for (const [profile, config] of [['preview', preview], ['single-request', single], ['hosted-internal', hosted]]) {
+  for (const [profile, config] of [['preview', preview], ['hosted-internal', hosted]]) {
     const android = config._internal.modResults.android;
     assert.equal(android.gradleProperties.find((item: { key: string }) => item.key === 'reactNativeArchitectures')?.value, 'arm64-v8a');
     const manifest = android.manifest.manifest;
@@ -149,13 +122,11 @@ test('F-08/F-13 Expo resolves isolated package and manifest metadata and rejects
     await assert.rejects(verifyApkMetadata(xml.replace(`android:value="${profile}"`, 'android:value="development"'),
       arm64, profile, sha), /metadata mismatch for profile/);
   }
-  assert.throws(() => readAndroidBuildProfile({ ...eas.build['single-request'].env, EAS_BUILD_PROFILE: 'preview' }), /Preview/);
-  assert.throws(() => readAndroidBuildProfile({ ...eas.build.preview.env, EAS_BUILD_PROFILE: 'single-request' }), /match its EAS build profile/);
-  assert.throws(() => readAndroidBuildProfile({ ...eas.build['single-request'].env, EXPO_PUBLIC_SINGLE_REQUEST_TEST: 'false' }), /build flag/);
+  assert.throws(() => readAndroidBuildProfile({ ...eas.build.preview.env, EAS_BUILD_PROFILE: 'single-request' }), /Unknown EAS build profile/);
   const hostedEnv = eas.build['hosted-internal'].env;
   assert.throws(() => readAndroidBuildProfile({ ...hostedEnv, EXPO_PUBLIC_ACCOUNT_API_URL: 'http://localhost' }), /HTTPS/);
   assert.throws(() => readAndroidBuildProfile({ ...hostedEnv, EXPO_PUBLIC_ACCOUNT_DEV: 'true' }), /development features off/);
-  const profiles = ['development', 'preview', 'single-request', 'native-test', 'hosted-internal'];
+  const profiles = ['development', 'preview', 'native-test', 'hosted-internal'];
   for (const profile of profiles) {
     for (const variant of profiles) {
       const env = { ...eas.build[profile].env, EAS_BUILD: '1', EAS_BUILD_PROFILE: profile, APP_VARIANT: variant };
@@ -166,62 +137,11 @@ test('F-08/F-13 Expo resolves isolated package and manifest metadata and rejects
   }
 });
 
-test('Fast Refresh 后新门控在首次选择时惰性读取原生 applicationId', () => {
-  const fixture = async () => ({ status: 200, text: async () => '{"fixture":true}' });
-  for (const [id, allowed] of [
-    ['com.aihealth.mvp', true], ['com.aihealth.mvp.dev', true],
-    ['com.aihealth.mvp.nativeconfigtest', false], ['com.unknown.app', false], [null, false],
-  ] as const) {
-    let reads = 0;
-    const freshModule = createDeepSeekProductionGate(() => { reads += 1; return id; });
-    assert.equal(freshModule.select(fixture), allowed ? fixture : null);
-    assert.equal(reads, 1);
-  }
-  const nativePreview = createDeepSeekProductionGate(() => 'com.aihealth.mvp');
-  nativePreview.initialize('com.aihealth.mvp.nativeconfigtest');
-  assert.equal(nativePreview.select(fixture), null, '明确的隔离包身份不能被原生重读覆盖');
-});
 
-test('托管包沿用正式包名时仍禁止直接调用 DeepSeek', (context) => {
-  const previous = process.env.EXPO_PUBLIC_HOSTED_INTERNAL;
-  context.after(() => {
-    if (previous === undefined) delete process.env.EXPO_PUBLIC_HOSTED_INTERNAL;
-    else process.env.EXPO_PUBLIC_HOSTED_INTERNAL = previous;
-  });
-  process.env.EXPO_PUBLIC_HOSTED_INTERNAL = 'true';
-  const gate = createDeepSeekProductionGate(() => 'com.aihealth.mvp');
-  assert.equal(gate.select(async () => { throw new Error('direct request'); }), null);
-});
 
-test('隔离包请求出口：有效 Key、注入 fetch、缺少环境变量均不能访问真实网络', () => {
-  const output = execFileSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--input-type=module', '-e', `
-    import assert from 'node:assert/strict';
-    import {initializeDeepSeekTransport,mockRequestCount} from './src/infrastructure/deepseek/transportGate.ts';
-    import {callDeepSeekChat} from './src/infrastructure/deepseek/client.ts';
-    delete process.env.APP_VARIANT; delete process.env.EXPO_PUBLIC_NATIVE_TEST;
-    let calls=0; globalThis.fetch=async()=>{calls++; throw Error('forbidden');};
-    initializeDeepSeekTransport('com.aihealth.mvp.nativeconfigtest');
-    for(let i=0;i<2;i++) {
-      const r=await callDeepSeekChat({apiKey:'valid-looking-synthetic-credential',body:{},fetchImpl:globalThis.fetch});
-      assert.equal(r.ok,true); assert.equal(r.model,'native-test-mock');
-    }
-    assert.equal(calls,0); assert.equal(mockRequestCount(),2); console.log('PASS real-fetch=0 mock=2');
-  `], { cwd: new URL('..', import.meta.url), encoding: 'utf8' });
-  assert.match(output, /PASS real-fetch=0 mock=2/);
-});
 
-test('原生身份未知时拒绝请求，不通过缺失环境变量恢复真实 fetch', () => {
-  const output = execFileSync(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--input-type=module', '-e', `
-    import assert from 'node:assert/strict';
-    import {initializeDeepSeekTransport} from './src/infrastructure/deepseek/transportGate.ts';
-    import {callDeepSeekChat} from './src/infrastructure/deepseek/client.ts';
-    initializeDeepSeekTransport(null); let count=0;
-    const r=await callDeepSeekChat({apiKey:'synthetic',body:{},fetchImpl:async()=>{count++;throw Error('forbidden');}});
-    assert.equal(r.ok,false);assert.equal(count,0);console.log('PASS');
-  `], { cwd: new URL('..', import.meta.url), encoding: 'utf8' });
-  assert.match(output,/PASS/);
-  assert.match(readFileSync(new URL('../src/infrastructure/deepseek/client.ts', import.meta.url),'utf8'), /selectDeepSeekTransport/);
-});
+
+
 
 test('Web account preview disables the hosted endpoint only in Web development', () => {
   const hosted = require('../eas.json').build['hosted-internal'].env;

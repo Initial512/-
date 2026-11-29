@@ -1,18 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { loadDashboard, loadDashboardMeal } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { cancelMeal } from '../src/infrastructure/persistence/mealRepository.ts';
-import { TEST_KEY, makeEnv, traceSql, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, traceSql, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 test('详情页单餐读取与整天看板里的同一餐完全一致（含已识别的营养与未识别的餐）', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     const photo = await writeFakePhoto(env.srcDir, 'day.jpg');
-    const done = await submitPhoto(env.deps, { clientOpId: 'done', sourceUri: photo, captureSource: 'camera', width: 10, height: 10, recognizeWithConsent: true });
+    const done = await submitPhoto(env.deps, { clientOpId: 'done', sourceUri: photo, captureSource: 'camera', width: 10, height: 10 });
     assert.equal((await runPendingJobs(env.deps)).completed, 1);
     env.clock.t += 60_000;
     const waiting = await submitPhoto(env.deps, { clientOpId: 'waiting', sourceUri: photo, captureSource: 'camera', width: 10, height: 10 });

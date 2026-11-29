@@ -1,22 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { setMealType, updateMealDate } from '../src/infrastructure/persistence/mealRepository.ts';
-import { makeEnv, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 test('editing a meal date and slot changes only local meal metadata, not AI jobs or fee records', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     const { mealId } = await submitPhoto(env.deps, {
       clientOpId: 'meal-edit-local-only',
       sourceUri: await writeFakePhoto(env.srcDir, 'meal-edit-local-only.jpg'),
       captureSource: 'camera',
       width: 10,
       height: 10,
-      recognizeWithConsent: true,
     });
     assert.equal((await runPendingJobs(env.deps)).completed, 1);
     assert.equal(env.calls.length, 1, 'the one setup request uses the injected fake transport');

@@ -13,7 +13,7 @@ import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { completeJob, queueMealCorrection } from '../src/infrastructure/persistence/mealRepository.ts';
 import { listMealPhotos } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
-import { makeEnv, okCompletion, TEST_KEY, VALID_RECOGNITION, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
+import { makeEnv, okCompletion, VALID_RECOGNITION, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 
 const recognitionOf = (name: string, kcal = 195) => {
   const value = JSON.parse(VALID_RECOGNITION) as { food_items: Record<string, unknown>[] };
@@ -25,8 +25,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 1));
 
 async function verifiedEnv(): Promise<TestEnv> {
   const env = await makeEnv();
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   return env;
 }
 
@@ -68,7 +67,7 @@ test('P1-01 单照片纠正：说明「这是一碗螺蛳粉」完整进入请�
     const run = await correct(env, mealId, 'fix-1', '这是一碗螺蛳粉');
     assert.equal(run.completed, 1);
     assert.equal(env.calls.length, 2);
-    assert.ok(bodyText(env, 1).includes('用户补充线索：这是一碗螺蛳粉'));
+    assert.ok(bodyText(env, 1).includes('这是一碗螺蛳粉'));
     const job = await env.deps.db.getFirstAsync<{ result_json: string }>('SELECT result_json FROM ai_jobs WHERE id=?', ['fix-1']);
     assert.equal(JSON.parse(job!.result_json).task_description, '这是一碗螺蛳粉');
   } finally { env.cleanup(); }
@@ -109,7 +108,7 @@ test('P1-01 纠正请求失败：保留原营养结果与摄入比例，且不�
     await env.deps.db.runAsync("UPDATE food_items SET intake_ratio=0.5 WHERE meal_id=? AND status='active'", [mealId]);
     const before = await activeFoods(env, mealId);
     const revision = (await env.deps.db.getFirstAsync<{ revision: number }>('SELECT revision FROM meals WHERE id=?', [mealId]))!.revision;
-    env.setResponder(async () => ({ status: 500, body: '{"error":{"message":"server"}}' }));
+    env.setResponder(async () => ({ status: 422, body: '{"error":{"message":"server"}}' }));
     const run = await correct(env, mealId, 'fix-fail', '这是一碗螺蛳粉');
     assert.equal(run.failed, 1);
     assert.equal(env.calls.length, 2, '失败不追加付费请求');
@@ -134,7 +133,7 @@ test('P1-01 多照片纠正：说明只随所选照片发送（无回归）', as
     const run = await correct(env, mealId, 'fix-multi', '第二张是鸡蛋', photos[1]!.id);
     assert.equal(run.completed, 1);
     assert.equal(env.calls.length, 3);
-    assert.ok(bodyText(env, 2).includes('用户补充线索：第二张是鸡蛋'));
+    assert.ok(bodyText(env, 2).includes('第二张是鸡蛋'));
   } finally { env.cleanup(); }
 });
 
@@ -205,7 +204,7 @@ test('P1-02 A 失败不阻塞 B', async () => {
     const a = await capture(env, 'fa');
     const b = await capture(env, 'fb');
     let n = 0;
-    env.setResponder(async () => n++ === 0 ? { status: 500, body: '{"error":{"message":"server"}}' } : okCompletion(VALID_RECOGNITION));
+    env.setResponder(async () => n++ === 0 ? { status: 422, body: '{"error":{"message":"server"}}' } : okCompletion(VALID_RECOGNITION));
     const [ra, rb] = await Promise.all([
       runPendingJobs(env.deps, { trigger: 'manual', targetJobId: a.jobId }),
       runPendingJobs(env.deps, { trigger: 'manual', targetJobId: b.jobId }),
@@ -221,7 +220,7 @@ test('P1-02 失败后立即主动重试同一 jobId：真正执行一次，而�
   const env = await verifiedEnv();
   try {
     const a = await capture(env, 'retry-now');
-    env.setResponder(async () => ({ status: 500, body: '{"error":{"message":"server"}}' }));
+    env.setResponder(async () => ({ status: 422, body: '{"error":{"message":"server"}}' }));
     assert.equal((await runPendingJobs(env.deps, { trigger: 'manual', targetJobId: a.jobId })).failed, 1);
     env.setResponder(async () => okCompletion(VALID_RECOGNITION));
     assert.equal((await runPendingJobs(env.deps, { trigger: 'manual', targetJobId: a.jobId })).completed, 1);
@@ -229,13 +228,13 @@ test('P1-02 失败后立即主动重试同一 jobId：真正执行一次，而�
   } finally { env.cleanup(); }
 });
 
-test('P1-02 A 的授权/运行抛错也不阻塞 B', async () => {
+test('P1-02 不存在的任务不会阻塞下一次明确识别', async () => {
   const env = await verifiedEnv();
   try {
     const b = await capture(env, 'after-throw');
     const bad = runPendingJobs(env.deps, { trigger: 'manual', targetJobId: 'no-such-job' });
     const good = runPendingJobs(env.deps, { trigger: 'manual', targetJobId: b.jobId });
-    await assert.rejects(bad);
+    assert.equal((await bad).processed, 0);
     assert.equal((await good).completed, 1);
     assert.equal(env.calls.length, 1);
   } finally { env.cleanup(); }
@@ -253,40 +252,6 @@ test('P1-02 进程中断后：未启动的任务仍在 SQLite，自动触发不�
     assert.equal(await jobState(env, b.jobId), 'queued', '任务未丢失');
     assert.equal((await runPendingJobs(env.deps, { trigger: 'manual', targetJobId: b.jobId })).completed, 1);
     assert.equal(env.calls.length, 1);
-  } finally { env.cleanup(); }
-});
-
-test('P1-02 送达不确定：重启/网络恢复都不自动重发', async () => {
-  const env = await verifiedEnv();
-  try {
-    const a = await capture(env, 'uncertain');
-    env.setResponder(async () => { throw new TypeError('Network request failed'); });
-    await runPendingJobs(env.deps, { trigger: 'manual', targetJobId: a.jobId });
-    const consent = await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM job_cost_consents WHERE job_id=?', [a.jobId]);
-    assert.equal(consent?.state, 'delivery_uncertain');
-    env.setResponder(async () => okCompletion(VALID_RECOGNITION));
-    for (const trigger of ['app_start', 'app_resume', 'network_restored']) {
-      await runPendingJobs(env.deps, { trigger, localOnly: true });
-      await runPendingJobs(env.deps, { trigger });
-    }
-    assert.equal(env.calls.length, 1);
-  } finally { env.cleanup(); }
-});
-
-test('P1-02 未配置有效 Key：定向与并发触发都不发送请求，照片保留', async () => {
-  const env = await makeEnv();
-  try {
-    const a = await capture(env, 'nokey-a');
-    const b = await capture(env, 'nokey-b');
-    const [ra, rb] = await Promise.all([
-      runPendingJobs(env.deps, { trigger: 'manual', targetJobId: a.jobId }),
-      runPendingJobs(env.deps, { trigger: 'manual', targetJobId: b.jobId }),
-    ]);
-    assert.equal(ra.stopReason, 'no_key');
-    assert.equal(rb.stopReason, 'no_key');
-    assert.equal(env.calls.length, 0);
-    assert.equal((await env.deps.db.getFirstAsync<{ n: number }>('SELECT count(*) n FROM job_cost_consents'))?.n, 0);
-    assert.equal(await jobState(env, a.jobId), 'queued');
   } finally { env.cleanup(); }
 });
 

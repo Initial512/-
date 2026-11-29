@@ -13,7 +13,6 @@ export type Route =
   | { name: 'settings' }
   | { name: 'generalSettings' }
   | { name: 'syncSettings' }
-  | { name: 'aiKey' }
   | { name: 'health'; onboarding: boolean; step?: number }
   | { name: 'privacy' }
   | { name: 'terms' }

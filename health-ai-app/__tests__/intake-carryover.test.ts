@@ -8,9 +8,9 @@ import { resolveMealReplacement } from '../src/application/replaceMealPhoto.ts';
 import { pendingReplace } from '../src/infrastructure/persistence/replacePhotoRepository.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs, seedLegacyReview } from './helpers/explicitRecognition.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
-import { TEST_KEY, makeEnv, okCompletion, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
+import { makeEnv, okCompletion, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 
 type Food = {
   display_name: string; visual_evidence: string; estimated_portion_g: number; portion_lower_g: number; portion_upper_g: number;
@@ -60,11 +60,10 @@ test('局部纠正 planner 只沿用同照片唯一同名旧食物的比例；�
 
 async function setup(initialFoods: Food[]) {
   const env = await makeEnv();
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   env.setResponder(async () => okCompletion(JSON.stringify(recognition(...initialFoods))));
   const photo = await writeFakePhoto(env.srcDir, 'carryover.jpg');
-  const { mealId } = await submitPhoto(env.deps, { clientOpId: 'carryover', sourceUri: photo, captureSource: 'camera', width: 10, height: 10, recognizeWithConsent: true });
+  const { mealId } = await submitPhoto(env.deps, { clientOpId: 'carryover', sourceUri: photo, captureSource: 'camera', width: 10, height: 10 });
   assert.equal((await runPendingJobs(env.deps)).completed, 1);
   return { env, mealId };
 }
@@ -78,7 +77,7 @@ async function correct(env: TestEnv, mealId: string, description: string, foods:
   env.setResponder(async () => okCompletion(JSON.stringify(recognition(...foods))));
   await queueMealCorrection(env.deps.db, {
     mealId, jobId: 'carryover-correct', description, promptVersion: PROMPT_VERSION,
-    now: ++env.clock.t, keyInstanceId: (await env.deps.keys.verifiedInstance())!,
+    now: ++env.clock.t, keyInstanceId: (await env.deps.visionGateway?.identity())!,
   });
   return runPendingJobs(env.deps);
 }
@@ -131,7 +130,7 @@ test('re-recognition failure keeps old foods, ratios and dashboard unchanged', a
     env.setResponder(async () => ({ status: 400, body: '{}' }));
     await queueMealCorrection(env.deps.db, {
       mealId, jobId: 'carryover-failed', description: '重新识别', promptVersion: PROMPT_VERSION,
-      now: ++env.clock.t, keyInstanceId: (await env.deps.keys.verifiedInstance())!,
+      now: ++env.clock.t, keyInstanceId: (await env.deps.visionGateway?.identity())!,
     });
     await runPendingJobs(env.deps);
     assert.deepEqual((await activeFoods(env, mealId)).map(f => [f.display_name, f.intake_ratio]), [['米饭', 0.5]]);
@@ -147,7 +146,7 @@ test('multi-photo correction keeps kept-food ratios and carries the removed targ
       clientOpId: 'second', mealId,
     });
     env.setResponder(async () => okCompletion(JSON.stringify(recognition(food('鸡蛋', 80, 'b')))));
-    await authorizeJobs(env.deps.db, [appended.jobId], (await env.deps.keys.verifiedInstance())!, ++env.clock.t, 'manual');
+    await authorizeJobs(env.deps.db, [appended.jobId], (await env.deps.visionGateway?.identity())!, ++env.clock.t, 'manual');
     await runPendingJobs(env.deps, { acceptAppendFoods: true });
     const photos = await listMealPhotos(env.deps.db, mealId);
     assert.equal(photos.length, 2);
@@ -158,9 +157,9 @@ test('multi-photo correction keeps kept-food ratios and carries the removed targ
     env.setResponder(async () => okCompletion(JSON.stringify(recognition(food('米饭', 195, 'a'), food('炒青菜', 80, 'c')))));
     await queueMealCorrection(env.deps.db, {
       mealId, jobId, description: '本张说明', targetPhotoId: photos[0]!.id, promptVersion: PROMPT_VERSION,
-      now: ++env.clock.t, keyInstanceId: (await env.deps.keys.verifiedInstance())!,
+      now: ++env.clock.t, keyInstanceId: (await env.deps.visionGateway?.identity())!,
     });
-    await runPendingJobs(env.deps);
+    await seedLegacyReview(env, jobId, JSON.stringify(recognition(food('米饭', 195, 'a'), food('炒青菜', 80, 'c'))));
     assert.equal((await pendingReplace(env.deps.db, mealId))?.jobId, jobId);
     await resolveMealReplacement(env.deps, mealId, jobId, true);
 
@@ -200,7 +199,7 @@ test('追加照片不回归：旧食物保留原比例，新食物默认 1 且�
       clientOpId: 'append-only', mealId,
     });
     env.setResponder(async () => okCompletion(JSON.stringify(recognition(food('鸡蛋', 80, 'b')))));
-    await authorizeJobs(env.deps.db, [appended.jobId], (await env.deps.keys.verifiedInstance())!, ++env.clock.t, 'manual');
+    await authorizeJobs(env.deps.db, [appended.jobId], (await env.deps.visionGateway?.identity())!, ++env.clock.t, 'manual');
     assert.equal((await runPendingJobs(env.deps, { acceptAppendFoods: true })).completed, 1);
     const after = await activeFoods(env, mealId);
     assert.deepEqual(after.map(f => [f.display_name, f.intake_ratio]), [['米饭', 0.5], ['鸡蛋', 1]]);

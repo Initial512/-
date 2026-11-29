@@ -1,3 +1,4 @@
+import { authorizeJobs } from '../src/infrastructure/persistence/mealRepository.ts';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import * as appendRepository from '../src/infrastructure/persistence/appendPhotoRepository.ts';
 import * as dashboardRepository from '../src/infrastructure/persistence/dashboardRepository.ts';
@@ -6,7 +7,7 @@ import * as replaceRepository from '../src/infrastructure/persistence/replacePho
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { createMealDetailReader } from '../src/application/mealDetail.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
-import { TEST_KEY, makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 
 let env: TestEnv;
 let mealId: string;
@@ -101,13 +102,14 @@ test('看板读取失败：只丢 meal，主记录与照片保留并标记降级
 });
 
 test('Key 实例与餐食记录一致时 consentMatches 为真，不一致为假', async () => {
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
-  const instance = (await env.deps.keys.verifiedInstance())!;
-  const consentedMeal = (await submitPhoto(env.deps, {
+  env.enableAi();
+  const instance = (await env.deps.visionGateway?.identity())!;
+  const consented = await submitPhoto(env.deps, {
     clientOpId: 'detail-reader-consent', sourceUri: await writeFakePhoto(env.srcDir, 'detail-reader-consent.jpg'),
-    captureSource: 'camera', width: 10, height: 10, recognizeWithConsent: true,
-  })).mealId;
+    captureSource: 'camera', width: 10, height: 10,
+  });
+  await authorizeJobs(env.deps.db, [consented.jobId!], instance, env.clock.t, 'manual');
+  const consentedMeal = consented.mealId;
 
   const matching = await makeReader(async () => instance).read(consentedMeal);
   expect(matching.consentMatches).toBe(true);

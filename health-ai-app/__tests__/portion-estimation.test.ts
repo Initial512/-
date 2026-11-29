@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { loadLocalSnapshot } from '../src/application/homeSnapshot.ts';
 import { createRecordsDataSource } from '../src/application/recordsData.ts';
@@ -15,7 +15,7 @@ import { mealCalories } from '../src/features/records/dietPresentation.ts';
 import { describeMealStatus, suggestsRetake } from '../src/features/meals/mealStatus.ts';
 import { createMealDetailReader } from '../src/application/mealDetail.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
-import { makeEnv, okCompletion, openNodeDb, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, okCompletion, openNodeDb, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 const meal = (food_items: unknown[]) => ({
   food_items, shared_plate_or_portion_ambiguous: false, unreliable_image: false, uncertainty_notes: [],
@@ -88,24 +88,22 @@ test('FIX3 F-14 采用包装参考容量并校验标签口径与零热量', () =
   assert.equal(estimate(drink('无糖汽水（零热量）', 200, '杯内约200 ml，标签看不清', 0, 0)).food_items.length, 0);
 });
 
-test('F-14 模拟请求包含饮料 Few-shot，瓶装雪碧和零热量水分别进入 SQLite、首页及饮食页', async () => {
+test('F-14 托管识别返回的瓶装雪碧和零热量水分别进入 SQLite、首页及饮食页', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     const fixtures = PORTION_EXAMPLE_CASES.slice(-2);
     for (const [index, fixture] of fixtures.entries()) {
       env.setResponder(async () => okCompletion(fixture));
       const photo = await writeFakePhoto(env.srcDir, `beverage-${index}.jpg`);
       await submitPhoto(env.deps, { clientOpId: `beverage-${index}`, sourceUri: photo,
-        captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null, recognizeWithConsent: true });
+        captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null });
       assert.equal((await runPendingJobs(env.deps)).completed, 1);
     }
     assert.equal(env.calls.length, 2, '每张照片仅发送一次 mock 请求');
     for (const call of env.calls) {
-      const body = call.body as { messages: { role: string; content: string }[] };
-      assert.equal(body.messages[0]?.role, 'system');
-      for (const fixture of fixtures) assert.ok(body.messages[0]?.content.includes(fixture));
+      assert.equal(call.url, '/v1/ai/recognitions');
+      assert.doesNotMatch(JSON.stringify(call.body), /messages|response_format/);
     }
     const rows = await env.deps.db.getAllAsync<{ display_name: string; kcal_est: number; carbs_g: number }>(
       'SELECT display_name, kcal_est, carbs_g FROM food_items ORDER BY kcal_est DESC');
@@ -159,12 +157,11 @@ function estimate(...foods: unknown[]) {
 async function recognize(foods: unknown[], raw?: string, failWrite = false, expectedCompleted = raw || failWrite ? 0 : 1) {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     env.setResponder(async () => okCompletion(raw ?? JSON.stringify(meal(foods))));
     const photo = await writeFakePhoto(env.srcDir, 'synthetic.jpg');
     const { mealId } = await submitPhoto(env.deps, { clientOpId: 'portion-fixture', sourceUri: photo,
-      captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null, recognizeWithConsent: true });
+      captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null });
     if (failWrite) await env.deps.db.runAsync(`CREATE TRIGGER reject_food_insert BEFORE INSERT ON food_items
       BEGIN SELECT RAISE(ABORT, 'fixture disk error'); END`);
     assert.equal((await runPendingJobs(env.deps)).completed, expectedCompleted);
@@ -174,7 +171,7 @@ async function recognize(foods: unknown[], raw?: string, failWrite = false, expe
     const rows = await env.deps.db.getAllAsync<{ id: string; source_kind: string; source_ref: string; display_name: string }>(
       "SELECT id, source_kind, source_ref, display_name FROM food_items WHERE status = 'active' ORDER BY candidate_index");
     const reopened = await createMealDetailReader({ db: env.deps.db, now: env.deps.now,
-      tzOffsetMin: () => 480, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() }).read(mealId);
+      tzOffsetMin: () => 480, verifiedKeyInstance: async () => env.deps.visionGateway?.identity() ?? null }).read(mealId);
     const entry = dashboard.meals[0]!;
     const status = describeMealStatus({ status: entry.status, recognition: entry.recognition!, hasNutrition: !!entry.nutrition,
       photoAvailable: true, hasKey: true, keyPaused: false, jobState: entry.jobState });
@@ -313,17 +310,16 @@ test('只有无法归属的食物时保存识别证据，餐食热量仍为未�
 test('自愿补充说明后替换旧快照并用新份量重算，保留旧识别供追踪', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     const photo = await writeFakePhoto(env.srcDir, 'correction.jpg');
     const { mealId } = await submitPhoto(env.deps, { clientOpId: 'portion-correction', sourceUri: photo,
-      captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null, recognizeWithConsent: true });
+      captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null });
     assert.equal((await runPendingJobs(env.deps)).completed, 1);
     assert.equal((await loadDashboard(env.deps.db, env.clock.t, 480)).total?.kcal, 195);
 
     env.clock.t += 1;
     await queueMealCorrection(env.deps.db, { mealId, jobId: 'portion-corrected', description: '白煮蛋',
-      promptVersion: PROMPT_VERSION, now: env.clock.t, keyInstanceId: (await env.deps.keys.verifiedInstance())! });
+      promptVersion: PROMPT_VERSION, now: env.clock.t, keyInstanceId: (await env.deps.visionGateway?.identity())! });
     env.setResponder(async () => okCompletion(JSON.stringify(meal([
       candidate('白煮蛋', 200, 310, evidence({ kind: 'egg', count: [2, 2], unit_g: [45, 55] })),
     ]))));
@@ -409,12 +405,11 @@ test('FOOD-2 非法 JSON 与本机写入失败独立报告技术异常，各只�
 test('FOOD-1 仅未估算证据的重新识别失败后仍保留原证据', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     env.setResponder(async () => okCompletion(JSON.stringify(meal([fishClue]))));
     const photo = await writeFakePhoto(env.srcDir, 'evidence-only.jpg');
     const { mealId } = await submitPhoto(env.deps, { clientOpId: 'evidence-only', sourceUri: photo,
-      captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null, recognizeWithConsent: true });
+      captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null });
     assert.equal((await runPendingJobs(env.deps)).completed, 1);
     const before = (await findMealRecord(env.deps.db, mealId))!;
     const beforeExcluded = JSON.parse(before.result_json!).excluded_items;
@@ -422,7 +417,7 @@ test('FOOD-1 仅未估算证据的重新识别失败后仍保留原证据', asyn
 
     env.setResponder(async () => ({ status: 400, body: '{}' }));
     await queueMealCorrection(env.deps.db, { mealId, jobId: 'evidence-failed', description: '再试一次',
-      promptVersion: PROMPT_VERSION, now: ++env.clock.t, keyInstanceId: (await env.deps.keys.verifiedInstance())! });
+      promptVersion: PROMPT_VERSION, now: ++env.clock.t, keyInstanceId: (await env.deps.visionGateway?.identity())! });
     await runPendingJobs(env.deps);
 
     const after = (await findMealRecord(env.deps.db, mealId))!;
@@ -456,13 +451,12 @@ test('FOOD-3 本餐共享主菜有整份估算，缺证据或异常密度时只�
 test('FOOD-3 每道菜独立保存比例，从原估算缩放并在重开详情后与首页一致', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     const rice = candidate('白米饭', 100, 130, evidence({ kind: 'staple', group: 'rice' }), '蒸');
     env.setResponder(async () => okCompletion(JSON.stringify(meal([wholeFish, rice]))));
     const photo = await writeFakePhoto(env.srcDir, 'food3.jpg');
     const { mealId } = await submitPhoto(env.deps, { clientOpId: 'food3', sourceUri: photo,
-      captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null, recognizeWithConsent: true });
+      captureSource: 'camera', width: 320, height: 240, capturedAtUtc: null });
     assert.equal((await runPendingJobs(env.deps)).completed, 1);
     const { id } = (await env.deps.db.getFirstAsync<{ id: string }>("SELECT id FROM food_items WHERE display_name='香辣烤鱼'"))!;
     const read = () => loadDashboard(env.deps.db, env.clock.t, 480);
@@ -471,7 +465,7 @@ test('FOOD-3 每道菜独立保存比例，从原估算缩放并在重开详情�
     for (const ratio of [0.5, 0.25, 1] as const) {
       await setFoodIntake(env.deps.db, mealId, id, ratio, ++env.clock.t);
       const reader = createMealDetailReader({ db: env.deps.db, now: env.deps.now,
-        tzOffsetMin: () => 480, verifiedKeyInstance: () => env.deps.keys.verifiedInstance() });
+        tzOffsetMin: () => 480, verifiedKeyInstance: async () => env.deps.visionGateway?.identity() ?? null });
       const reopened = await reader.read(mealId);
       assert.deepEqual(reopened.meal?.nutrition, (await read()).total);
       const snapshots = JSON.parse(reopened.record!.snapshot_foods_json!) as { id: string; display_name: string; intake_ratio: number; estimated_portion_g: number; kcal: number }[];

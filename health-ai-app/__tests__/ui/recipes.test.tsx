@@ -19,14 +19,13 @@ import { makeEnv } from '../helpers/nodeAdapters.ts';
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 
 const egg = RECIPES.find(r => r.name === '炒滑蛋')!;
-const onKeyChanged = jest.fn();
 const onOpenKey = jest.fn();
 const parentRender = jest.fn();
 
 /** 和 App 一样：会话状态在页面之上，进入详情时食谱首页被卸载。 */
 function Harness({ ask, hasKey = true, online }: { ask: RecipeAsk; hasKey?: boolean; online?: boolean }) {
   parentRender();
-  const session = useRecipeSession(ask, onKeyChanged);
+  const session = useRecipeSession(ask);
   const [detail, setDetail] = useState<string | null>(null);
   return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
     <MoonlightProvider>
@@ -43,7 +42,7 @@ test('父层重绘复用食谱卡片，隐藏封面时只更新对应卡片', as
   const catalog = { cover, cacheBytes: async () => 0, clearCache: async () => undefined, list: async () => ({ value: { recipes: rows, catalog_version: '1' }, cached: false }),
     detail: async () => ({ value: rows[0]!, cached: false }), peek: () => undefined };
   function Cards({ hidden }: { hidden?: string }) {
-    const session = useRecipeSession(null, onKeyChanged);
+    const session = useRecipeSession(null);
     return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><MoonlightProvider><RecipesScreen catalog={catalog} session={session} hasKey
       hiddenRecipeId={hidden} onOpenRecipe={onOpenKey} onOpenKey={onOpenKey} /></MoonlightProvider></SafeAreaProvider>;
   }
@@ -59,8 +58,7 @@ test('父层重绘复用食谱卡片，隐藏封面时只更新对应卡片', as
 test('卸载食谱会话时取消在途请求并忽略迟到的结果', async () => {
   let finish!: (value: RecipeAskResult) => void;
   const ask = jest.fn<RecipeAsk>().mockReturnValue(new Promise(resolve => { finish = resolve; }));
-  const onKeyStateChanged = jest.fn();
-  const view = await renderHook(() => useRecipeSession(ask, onKeyStateChanged));
+  const view = await renderHook(() => useRecipeSession(ask));
   let request!: Promise<void>;
   await act(() => { request = view.result.current.send('晚餐'); });
   const signal = ask.mock.calls[0]![2];
@@ -68,10 +66,9 @@ test('卸载食谱会话时取消在途请求并忽略迟到的结果', async ()
   await view.unmount();
   expect(signal.aborted).toBe(true);
   await act(async () => {
-    finish({ kind: 'failed', errorClass: 'auth', delivery: 'sent', keyPaused: true });
+    finish({ kind: 'failed', errorClass: 'auth', delivery: 'sent' });
     await request;
   });
-  expect(onKeyStateChanged).not.toHaveBeenCalled();
 });
 
 test('食谱资源 effect 清理会中止实际请求', async () => {
@@ -94,7 +91,7 @@ test('食谱主动收起会取消找回并忽略迟到结果，自然完成和�
     const resume = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>()
       .mockReturnValue(new Promise(resolve => { finish = resolve; }));
     const ask = jest.fn<RecipeAsk>().mockResolvedValue({ kind: 'server_pending', operationId: 'original', resume });
-    const view = await renderHook(() => useRecipeSession(ask, onKeyChanged));
+    const view = await renderHook(() => useRecipeSession(ask));
     let request!: Promise<void>;
     await act(() => { view.result.current.openPanel(); request = view.result.current.send('晚餐'); });
     expect(view.result.current.sending).toBe(false);
@@ -126,7 +123,7 @@ test.each([
   const ask = jest.fn<RecipeAsk>()
     .mockResolvedValueOnce({ kind: 'server_pending', operationId: 'original', resume })
     .mockResolvedValueOnce({ kind: 'quota' });
-  const view = await renderHook(() => useRecipeSession(ask, onKeyChanged));
+  const view = await renderHook(() => useRecipeSession(ask));
   let original!: Promise<void>;
   await act(() => { original = view.result.current.send('原问题'); });
   await act(async () => { await view.result.current.send('新问题'); });
@@ -358,8 +355,8 @@ test.each([
 test('失败与在途状态在关闭时清理，旧响应不会恢复或污染新会话', async () => {
   let release: (result: RecipeAskResult) => void = () => undefined;
   const ask = jest.fn<RecipeAsk>()
-    .mockResolvedValueOnce({ kind: 'failed', errorClass: 'network', delivery: 'uncertain', keyPaused: false })
-    .mockResolvedValueOnce({ kind: 'failed', errorClass: 'auth', delivery: 'sent', keyPaused: true })
+    .mockResolvedValueOnce({ kind: 'failed', errorClass: 'network', delivery: 'uncertain' })
+    .mockResolvedValueOnce({ kind: 'failed', errorClass: 'auth', delivery: 'sent' })
     .mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
     .mockResolvedValueOnce(answer('新会话的推荐'));
   await render(<Harness ask={ask} online />);
@@ -372,14 +369,12 @@ test('失败与在途状态在关闭时清理，旧响应不会恢复或污染�
   expect(await screen.findByText('网络不可用，请求可能已送达并计费。')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
   expect(ask).toHaveBeenCalledTimes(1);
-  expect(onKeyChanged).not.toHaveBeenCalled();
 
   await send('再问一次');
-  expect(await screen.findByText('Key 无效，请到设置检查 AI 密钥。')).toBeTruthy();
+  expect(await screen.findByText('暂时无法为你推荐食谱，稍后再试吧。')).toBeTruthy();
   expect(ask.mock.calls[1]![0]).toEqual([]);
-  expect(onKeyChanged).toHaveBeenCalledTimes(1);
-  await fireEvent.press(screen.getByRole('button', { name: '去设置 AI 密钥' }));
-  expect(onOpenKey).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: '去设置 AI 密钥' })).toBeNull();
+  expect(onOpenKey).not.toHaveBeenCalled();
 
   await send('第三次');
   expect(screen.getByLabelText('正在等待 AI 回复')).toBeTruthy();
@@ -392,7 +387,7 @@ test('失败与在途状态在关闭时清理，旧响应不会恢复或污染�
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
   expect(screen.queryByLabelText('正在等待 AI 回复')).toBeNull();
   expect(screen.queryByText('网络不可用，请求可能已送达并计费。')).toBeNull();
-  expect(screen.queryByText('Key 无效，请到设置检查 AI 密钥。')).toBeNull();
+  expect(screen.queryByText('暂时无法为你推荐食谱，稍后再试吧。')).toBeNull();
   await send('新会话的问题');
   expect(await screen.findByText('新会话的推荐')).toBeTruthy();
   expect(ask.mock.calls[3]![0]).toEqual([]);
@@ -497,7 +492,7 @@ test('S-02 第四批 190ms 窗口保持旧画面并拒绝排队输入和发送�
 
 test('S-02 第四批 关闭前已排队的发送和草稿回调也被代次围栏拒绝', async () => {
   const ask = jest.fn<RecipeAsk>().mockResolvedValueOnce(answer('保留的推荐')).mockResolvedValueOnce(answer('新会话推荐'));
-  const view = await renderHook(() => useRecipeSession(ask, onKeyChanged));
+  const view = await renderHook(() => useRecipeSession(ask));
   await act(async () => {
     view.result.current.openPanel();
     await view.result.current.send('第一个问题');
@@ -739,15 +734,15 @@ test('食谱助手离线只提示，恢复联网后仍需主动发送新问题',
   expect(ask.mock.calls.map(([, question]) => question)).toEqual(['晚餐想吃鸡蛋', '另一道菜的草稿']);
 });
 
-test('未配置密钥：说明原因并给出设置入口，输入不可用，浏览照常', async () => {
+test('本地预览没有 AI 服务，输入不可用，浏览照常', async () => {
   const ask = jest.fn<RecipeAsk>();
   await render(<Harness ask={ask} hasKey={false} />);
   expect(screen.getByRole('button', { name: `${RECIPES[0]!.name}，荤菜` })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'AI 推荐食谱' }));
-  expect(screen.getByText(/还没有配置 DeepSeek Key/)).toBeTruthy();
+  expect(screen.getByText('当前构建未连接 AI 食谱服务。')).toBeTruthy();
   expect(screen.getByTestId('recipe-assistant-input').props.editable).toBe(false);
-  await fireEvent.press(screen.getByRole('button', { name: '去设置 AI 密钥' }));
-  expect(onOpenKey).toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: '登录轻食记' })).toBeNull();
+  expect(onOpenKey).not.toHaveBeenCalled();
   expect(ask).not.toHaveBeenCalled();
 });
 
@@ -817,7 +812,7 @@ test('Android 键盘覆盖窗口时只抬高食谱内容区，收键盘后恢复
 
 test('详情盖在列表上：打开时列表不卸载（对读屏隐藏），返回播完退出动效后回到同一个列表', async () => {
   function Stack() {
-    const session = useRecipeSession(jest.fn<RecipeAsk>(), onKeyChanged);
+    const session = useRecipeSession(jest.fn<RecipeAsk>());
     const [id, setId] = useState<string | null>(null);
     return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <MoonlightProvider><RecipeStack session={session} hasKey recipeId={id} onOpenRecipe={setId} onBack={() => setId(null)} onOpenKey={onOpenKey} /></MoonlightProvider>
@@ -857,7 +852,7 @@ test('食谱页显示缓存食谱时不出现顶部已保存提示和刷新按�
     peek: () => undefined,
   };
   function CachedRecipes() {
-    const session = useRecipeSession(null, onKeyChanged);
+    const session = useRecipeSession(null);
     return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <MoonlightProvider><RecipesScreen catalog={catalog} managed session={session} hasKey online={false}
         onOpenRecipe={jest.fn()} onOpenKey={jest.fn()} /></MoonlightProvider>
@@ -896,7 +891,7 @@ test('AI 输入框保持原生字体度量与光标对齐，连续快速展开�
     .mockResolvedValueOnce({ kind: 'offline' })
     .mockResolvedValueOnce({ kind: 'sign_in' });
   function ManagedRecipes({ online }: { online: boolean }) {
-    const session = useRecipeSession(ask, onKeyChanged);
+    const session = useRecipeSession(ask);
     return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <MoonlightProvider><RecipesScreen managed session={session} hasKey online={online}
         onOpenRecipe={jest.fn()} onOpenKey={openLogin} /></MoonlightProvider>
@@ -961,7 +956,7 @@ test('分类栏随列表滚动方向收展，切页重建保留选中和横向�
   };
 
   function TabSwitcher() {
-    const session = useRecipeSession(null, onKeyChanged);
+    const session = useRecipeSession(null);
     const [tab, setTab] = useState<'recipes' | 'other'>('recipes');
     return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <MoonlightProvider>

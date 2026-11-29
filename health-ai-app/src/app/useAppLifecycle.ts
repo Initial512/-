@@ -90,15 +90,14 @@ export function useAppLifecycle({ deps, startupReady, navRef, refresh, refreshJo
       wasOnline = nowOnline;
     });
     Network.getNetworkStateAsync().then((s) => { if (active && !receivedNetworkEvent) { wasOnline = s.isConnected === true && s.isInternetReachable !== false; setOnline(wasOnline); if (wasOnline) startSync(); void triggers.network(wasOnline); } }).catch(() => undefined);
-    // 前台尽力唤醒到期任务；没有排队任务时连队列都不启动（避免每 30s 读一遍 Key 与配置）。
+    // 前台轮询检查托管结果，或者修复超出租约的本机在途任务。
     const dueTimer = setInterval(() => {
       if (!active || AppState.currentState !== 'active') return;
-      // 离线时直接跳过：hasRunnableJobs 不含网络条件，唤醒后 doRun 仍要付 3~5 次 Keystore
-      // 解密 + 一次原生网络查询才能得出「离线」。恢复联网时 network 监听会自己触发一次。
+      // 恢复联网后由网络监听立即触发。
       if (wasOnline === false) return;
       startSync();
       const startedWith = eligibilityVersion;
-      void (deps.visionGateway ? Promise.resolve(true) : queries.hasRunnableJobs()).then((has) => {
+      void (deps.visionGateway ? Promise.resolve(true) : queries.hasInterruptedJobs()).then((has) => {
         // 查询期间发生的恢复事件已经由监听器处理，旧查询不再另起一轮。
         if (has && active && startedWith === eligibilityVersion && AppState.currentState === 'active' && wasOnline !== false) {
           return runQueue(deps, 'due_check');

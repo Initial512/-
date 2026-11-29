@@ -1,6 +1,6 @@
 import { AccountError, accountUser, tokenPair, type AccountTransport, type AccountUser, type TokenPair } from './api.ts';
 import { CURRENT_AGREEMENTS, hasCurrentAgreements, isAgreementReceipt } from './agreements.ts';
-import type { SecretStorage } from '../../infrastructure/secrets/apiKeyStore.ts';
+import type { SecretStorage } from '../../infrastructure/secrets/secretStorage.ts';
 import { registerSecretForRedaction } from '../../infrastructure/logging/logger.ts';
 export const AUTH_STORAGE_KEY = 'qingshi_account_session_v1';
 type Saved = { user: AccountUser; phase: 'ready' | 'rotating' | 'offline' | 'reauth'; refresh?: string };

@@ -1,7 +1,5 @@
-import type { FetchLike } from '../infrastructure/deepseek/client.ts';
 import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 import type { FileOps } from '../infrastructure/photos/photoStore.ts';
-import type { ApiKeyStore } from '../infrastructure/secrets/apiKeyStore.ts';
 import type { PollingActivity } from './gatewayPolling.ts';
 import type { VisionGateway } from './accounts/visionGateway.ts';
 import type { MealPhotoCloud } from './mealPhotoCloud.ts';
@@ -24,7 +22,6 @@ export interface AppDeps {
   recovery?: { permit(trigger: string): Promise<import('./recoveryCoordinator.ts').RecoveryPermit | null> };
   db: SqlDatabase;
   files: FileOps;
-  keys: ApiKeyStore;
   visionGateway?: VisionGateway;
   sync?: CloudSyncController;
   photoCloud?: MealPhotoCloud;
@@ -35,5 +32,4 @@ export interface AppDeps {
   tzOffsetMin: () => number;
   isOnline: () => Promise<boolean>;
   prepareImage: (fileUri: string) => Promise<PreparedImageLike>;
-  fetchImpl?: FetchLike;
 }

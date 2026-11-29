@@ -25,16 +25,16 @@ test('account flags default closed; release cannot enable; HTTP/URL secrets reje
   assert.throws(() => createAccountHttp('https://a:b@example.com'));
   assert.throws(() => createAccountHttp('https://example.com?token=secret'));
 });
-test('register/auto-login/me; opaque tokens; SecureStore keeps no access and preserves BYOK', async () => {
+test('register/auto-login/me; opaque tokens; SecureStore keeps no access and preserves unrelated entries', async () => {
   const f = fixture();
-  await f.storage.setItemAsync('deepseek_api_key_v1', 'synthetic-byok-untouched');
+  await f.storage.setItemAsync('unrelated-test-setting', 'synthetic-unchanged');
   const user = await f.register('a@example.com');
   assert.equal((await f.session.me()).id, user.id);
   assert.equal(user.email_verified, false);
   await assert.rejects(f.api.request('/v1/auth/register', { email: 'A@example.com', password }), e => e instanceof AccountError && e.status === 409);
   const saved = JSON.parse((await f.storage.getItemAsync(AUTH_STORAGE_KEY))!);
   assert.equal(saved.phase, 'ready'); assert.ok(saved.refresh); assert.equal(saved.access, undefined);
-  assert.equal(await f.storage.getItemAsync('deepseek_api_key_v1'), 'synthetic-byok-untouched');
+  assert.equal(await f.storage.getItemAsync('unrelated-test-setting'), 'synthetic-unchanged');
   await f.session.logout();
   assert.equal(await f.storage.getItemAsync(AUTH_STORAGE_KEY), null);
 });
@@ -433,16 +433,17 @@ test('in-flight synthetic recognition cancelled before switching stays uncertain
   const waiting = new Promise<void>(resolve => { release = resolve; });
   const started = new Promise<void>(resolve => { sent = resolve; });
   env.setResponder(async () => { sent(); await waiting; return okCompletion(VALID_RECOGNITION); });
-  await env.deps.keys.save('synthetic-recognition-key-only'); await env.deps.keys.markVerified(1);
+  env.enableAi();
   const meal = await submitPhoto(env.deps, { clientOpId: env.deps.newId(), sourceUri: await writeFakePhoto(env.srcDir, 'synthetic.jpg'), captureSource: 'library', width: 1, height: 1 });
   const job = await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [meal.mealId]);
-  await authorizeJobs(env.deps.db, [job!.id], (await env.deps.keys.verifiedInstance())!, env.deps.now(), 'manual');
+  await authorizeJobs(env.deps.db, [job!.id], (await env.deps.visionGateway?.identity())!, env.deps.now(), 'manual');
   const controller = new AbortController();
   const run = runPendingJobs(env.deps, { targetJobId: job!.id, trigger: 'manual', signal: controller.signal });
   await started; controller.abort(); release();
   await withMaintenance(async () => undefined); await run;
   const consent = await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM job_cost_consents WHERE job_id=?', [job!.id]);
-  assert.equal(consent?.state, 'delivery_uncertain');
+  assert.equal(consent?.state, 'granted');
+  assert.ok(await env.deps.db.getFirstAsync('SELECT 1 FROM app_settings WHERE key=?', ['ai_gateway_operation:' + job!.id]));
   const calls = env.calls.length;
   await runPendingJobs(env.deps, { localOnly: true, trigger: 'app_start' });
   assert.equal(env.calls.length, calls);

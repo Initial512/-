@@ -11,7 +11,7 @@ import { describeAskFailure } from './assistantCopy.ts';
 export type AssistantMessage =
   | { key: number; role: 'user'; text: string }
   | { key: number; role: 'assistant'; reply: string; picks: RecipePick[] }
-  | { key: number; role: 'notice'; text: string; action?: 'aiKey'; needsLogin?: boolean; operationId?: string };
+  | { key: number; role: 'notice'; text: string; needsLogin?: boolean; operationId?: string };
 type NewMessage = AssistantMessage extends infer M ? (M extends AssistantMessage ? Omit<M, 'key'> : never) : never;
 
 export type RecipeAsk = (history: readonly RecipeExchange[], question: string, signal: AbortSignal) => Promise<RecipeAskResult>;
@@ -32,7 +32,7 @@ function abortRecoveries(recoveries: Map<string, PendingRecovery>) {
   recoveries.clear();
 }
 
-export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () => void) {
+export function useRecipeSession(ask: RecipeAsk | null) {
   const filters = useRef<{ query: string; category: RecipeCategory | null }>({ query: '', category: null });
   const saveFilters = useCallback((query: string, category: RecipeCategory | null) => { filters.current = { query, category }; }, []);
   const savedFilters = useCallback(() => filters.current, []);
@@ -120,8 +120,7 @@ export function useRecipeSession(ask: RecipeAsk | null, onKeyStateChanged: () =>
       return;
     }
     publish({ role: 'notice', ...describeAskFailure(result), ...(result.kind === 'sign_in' ? { needsLogin: true } : {}) });
-    if (result.kind === 'failed' && result.keyPaused) onKeyStateChanged();
-  }, [ask, append, replace, onKeyStateChanged]);
+  }, [ask, append, replace]);
 
   const openPanel = useCallback(() => {
     if (state.current.closePending) return;

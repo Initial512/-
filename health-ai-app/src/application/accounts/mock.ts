@@ -1,7 +1,7 @@
 /** Local development-only synthetic backend. State is encrypted in its own SecureStore slot. */
 import { AccountError, type AccountTransport, type AccountUser } from './api.ts';
 import { CURRENT_AGREEMENTS, hasCurrentAgreements } from './agreements.ts';
-import type { SecretStorage } from '../../infrastructure/secrets/apiKeyStore.ts';
+import type { SecretStorage } from '../../infrastructure/secrets/secretStorage.ts';
 type User = AccountUser & { passwordHash: string };
 type Session = { user: string; accessHash: string; refreshHash: string; family: string; rotated: boolean; revoked: boolean; expires: number };
 type State = { users: User[]; sessions: Session[] };

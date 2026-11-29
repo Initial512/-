@@ -14,7 +14,7 @@ import { createVisionGateway } from '../../src/application/accounts/visionGatewa
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
 import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx';
-import { makeEnv, okCompletion, TEST_KEY, VALID_RECOGNITION, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
+import { makeEnv, okCompletion, VALID_RECOGNITION, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
 
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
@@ -35,14 +35,14 @@ beforeEach(async () => {
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockReset();
   jest.mocked(MealCameraScreen).mockClear();
   env = await makeEnv();
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   jest.mocked(createAppDeps).mockResolvedValue(env.deps);
 });
 afterEach(() => env.cleanup());
 
 /** 经真实 UI（记录一餐 → 相册）保存并识别第一餐，然后点「完成记录」回到首页。 */
 async function recordFirstMeal(name = '米饭') {
+  await env.deps.db.runAsync("INSERT OR IGNORE INTO app_settings(key,value) VALUES('health_onboarding_seen','1')");
   const uri = await writeFakePhoto(env.srcDir, 'ui-first.jpg');
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({ canceled: false, assets: [{ uri, width: 10, height: 10 }] });
   await render(<App />);
@@ -74,7 +74,7 @@ test('UI 入口「不对？补充说明」：说明经 MealRoute → 真实队�
   expect(screen.queryByText('确认费用并识别')).toBeNull();
   expect(screen.queryByText('重新识别这份餐食？')).toBeNull();
   await waitFor(() => expect(env.calls).toHaveLength(2));
-  expect(body(1)).toContain('用户补充线索：这是一碗螺蛳粉');
+  expect(body(1)).toContain('"user_description":"这是一碗螺蛳粉"');
   await waitFor(async () => {
     const row = await env.deps.db.getFirstAsync<{ state: string }>("SELECT state FROM ai_jobs WHERE meal_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1", [id]);
     expect(row?.state).toBe('completed');
@@ -91,7 +91,7 @@ test('UI 入口「不对？补充说明」：说明经 MealRoute → 真实队�
   await fireEvent.changeText(await screen.findByLabelText('补充食物说明'), '这是一碗牛肉面');
   await fireEvent.press(screen.getByRole('button', { name: '重新识别' }));
   await waitFor(() => expect(env.calls).toHaveLength(3));
-  expect(body(2)).toContain('用户补充线索：这是一碗牛肉面');
+  expect(body(2)).toContain('"user_description":"这是一碗牛肉面"');
   expect(body(2)).not.toContain('螺蛳粉');
   expect(env.calls).toHaveLength(3);
 });

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeEnv, okCompletion, TEST_KEY, VALID_RECOGNITION, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
+import { makeEnv, okCompletion, VALID_RECOGNITION, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
 import { loadHistoricalExcludedEvidence } from '../src/infrastructure/persistence/mealEvidenceRepository.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 
@@ -11,12 +11,11 @@ const fish = { display_name: '香辣烤鱼', visual_evidence: '整鱼覆辣椒',
 
 async function seed(content: string) {
   const env = await makeEnv();
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   env.setResponder(async () => okCompletion(content));
   const photo = await writeFakePhoto(env.srcDir, 'history.jpg');
   const { mealId } = await submitPhoto(env.deps, { clientOpId: 'history', sourceUri: photo, captureSource: 'camera',
-    width: 10, height: 10, recognizeWithConsent: true });
+    width: 10, height: 10 });
   await runPendingJobs(env.deps);
   const photoRow = await env.deps.db.getFirstAsync<{ id: string }>('SELECT photo_id id FROM ai_jobs WHERE meal_id=?', [mealId]);
   return { env, mealId, photoId: photoRow!.id };

@@ -4,7 +4,6 @@ import * as SQLite from 'expo-sqlite';
 import { shareInitialization } from './initialization.ts';
 import { migrate } from './migrations.ts';
 import { createSerializedDatabase, type SqlDatabase, type SqlExecutor } from './sqlDatabase.ts';
-import { isSingleRequestTestMode } from '../../config/featureFlags.ts';
 
 const HEALTH_DB_NAME = 'health_data.sqlite';
 
@@ -23,8 +22,8 @@ function wrap(db: SQLite.SQLiteDatabase): SqlExecutor {
 const openSharedHealthDatabase = shareInitialization(async (): Promise<SqlDatabase> => {
   const webPreview = __DEV__ && process.env.EXPO_OS === "web";
 
-  if (!webPreview && !isSingleRequestTestMode()) await assertLegacyDatabaseUnclaimed();
-  const raw = await SQLite.openDatabaseAsync(isSingleRequestTestMode() ? 'health_data_single.sqlite' : webPreview ? "health_web_preview.sqlite" : HEALTH_DB_NAME);
+  if (!webPreview) await assertLegacyDatabaseUnclaimed();
+  const raw = await SQLite.openDatabaseAsync(webPreview ? "health_web_preview.sqlite" : HEALTH_DB_NAME);
   const db = createSerializedDatabase(wrap(raw));
   try {
     await migrate(db);

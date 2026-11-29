@@ -10,7 +10,7 @@ import { nativeApplicationId } from './modules/native-config/index.ts';
 import { NativeTestScreen } from './src/features/nativeTest/NativeTestScreen.tsx';
 import { PhotoTempPrototypeScreen } from './src/features/photoTemp/PhotoTempPrototypeScreen.tsx';
 import { isPhotoTempPrototypeEnabled } from './src/features/photoTemp/photoTempGate.ts';
-import { isNativeTestBuild } from './src/infrastructure/deepseek/transportGate.ts';
+import { isNativeTestBuild } from './src/config/nativeTestBuild.ts';
 import { StatusBar } from 'expo-status-bar';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from 'react';
 import { BackHandler } from 'react-native';
@@ -89,7 +89,7 @@ function AppContent({ registerBack }: { registerBack: (handler: (() => boolean) 
   // 食谱页的浏览条件和 AI 对话放在根部：进入详情再返回时仍在。
   const recipeAsk = useMemo<RecipeAsk | null>(() => (deps ? (history, question, signal) =>
     isWebAccountPreview() ? Promise.resolve({ kind: 'offline' as const }) : askRecipeAssistant(deps, history, question, signal) : null), [deps]);
-  const recipes = useRecipeSession(recipeAsk, useCallback(() => { if (deps) void refresh(deps); }, [deps, refresh]));
+  const recipes = useRecipeSession(recipeAsk);
 
   const detail = useMealDetail(deps, route.name === 'meal' ? route.mealId : null, route.name === 'meal' ? route.appendJobId ?? route.jobId : undefined);
   const { bumpDetailEpoch } = detail;

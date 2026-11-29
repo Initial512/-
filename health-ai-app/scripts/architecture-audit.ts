@@ -7,7 +7,6 @@ export const productionReplacements = {
   'src/features/internal/InternalDiagnosticsScreen.tsx': 'src/features/internalDisabled.tsx',
   'src/features/nativeTest/NativeTestScreen.tsx': 'src/features/nativeTestDisabled.tsx',
   'src/features/photoTemp/PhotoTempPrototypeScreen.tsx': 'src/features/photoTemp/photoTempDisabled.tsx',
-  'src/infrastructure/deepseek/transportGate.ts': 'src/infrastructure/deepseek/productionTransportGate.ts',
 } as const;
 
 const featureLayer = 'src/features/';

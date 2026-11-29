@@ -6,10 +6,9 @@ import { createLocalReader, retryLocal } from '../src/app/localRecovery.ts';
 import { shareInitialization } from '../src/infrastructure/persistence/initialization.ts';
 import { createSerializedDatabase, type SqlExecutor } from '../src/infrastructure/persistence/sqlDatabase.ts';
 import { loadLocalSnapshot } from '../src/application/homeSnapshot.ts';
-import { describeMealStatus, NO_RECOGNITION } from '../src/features/meals/mealStatus.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
-import { claimNextJob, setKeyPauseReason } from '../src/infrastructure/persistence/mealRepository.ts';
-import { makeEnv, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { authorizeJobs, claimNextJob } from '../src/infrastructure/persistence/mealRepository.ts';
+import { makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -78,31 +77,6 @@ test('初始化短暂异常可恢复，取消后不再开启新一轮初始化',
   assert.equal(calls, 1);
 });
 
-test('Key 未读取成功不是未设置：独立读取失败和 Dashboard 失败互不冒充', async () => {
-  const env = await makeEnv();
-  try {
-    await env.deps.keys.save(TEST_KEY);
-    const status = env.deps.keys.status;
-    env.deps.keys.status = async () => { throw new Error('secure store unavailable'); };
-    const keyFailed = await loadLocalSnapshot(env.deps, false);
-    assert.equal(keyFailed.value.dashboard.status, 'fulfilled');
-    assert.equal(keyFailed.value.key.status, 'rejected');
-    assert.equal(keyFailed.retry, true);
-    const meal = describeMealStatus({ status: 'queued', recognition: NO_RECOGNITION, hasNutrition: false, photoAvailable: true, hasKey: null, keyPaused: false });
-    assert.equal(meal.ai, 'AI 状态暂不可用');
-    assert.doesNotMatch(meal.line, /未设置/);
-    env.deps.keys.status = status;
-    const tx = env.deps.db.readTransaction;
-    env.deps.db.readTransaction = async () => { throw new Error('local read failed'); };
-    const dashboardFailed = await loadLocalSnapshot(env.deps, false);
-    assert.equal(dashboardFailed.value.dashboard.status, 'rejected');
-    assert.equal(dashboardFailed.value.key.status, 'fulfilled');
-    if (dashboardFailed.value.key.status === 'fulfilled') assert.notEqual(dashboardFailed.value.key.value?.kind, 'none');
-    env.deps.db.readTransaction = tx;
-    assert.equal((await loadLocalSnapshot(env.deps, false)).retry, false);
-  } finally { env.cleanup(); }
-});
-
 test('轻量快照（心跳）不读日历与补记下限，全量快照仍然返回它们', async () => {
   const env = await makeEnv();
   try {
@@ -125,10 +99,12 @@ test('轻量快照（心跳）不读日历与补记下限，全量快照仍然�
 
     // 识别中的 2 秒心跳连 Key 状态也不读（每次读取 = 5 次 Keystore 解密）。
     let keyReads = 0;
-    const status = env.deps.keys.status;
-    env.deps.keys.status = async () => { keyReads += 1; return status(); };
+    env.enableAi();
+    const gateway = env.deps.visionGateway!;
+    const status = gateway.identity;
+    gateway.identity = () => { keyReads += 1; return status(); };
     const noKey = await loadLocalSnapshot(env.deps, false, undefined, false, false);
-    env.deps.keys.status = status;
+    gateway.identity = status;
     assert.equal(keyReads, 0);
     assert.equal(noKey.value.key.status, 'fulfilled');
     assert.equal(noKey.value.key.value, null);
@@ -139,11 +115,11 @@ test('轻量快照（心跳）不读日历与补记下限，全量快照仍然�
 test('并发领取即使带 validate 也只有一个成功', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
-    const instance = (await env.deps.keys.verifiedInstance())!;
+    env.enableAi();
+    const instance = (await env.deps.visionGateway?.identity())!;
     const photo = await writeFakePhoto(env.srcDir, 'race.jpg');
-    await submitPhoto(env.deps, { clientOpId: 'race-1', sourceUri: photo, captureSource: 'camera', width: 10, height: 10, recognizeWithConsent: true });
+    const shot = await submitPhoto(env.deps, { clientOpId: 'race-1', sourceUri: photo, captureSource: 'camera', width: 10, height: 10 });
+    await authorizeJobs(env.deps.db, [shot.jobId!], instance, env.clock.t, 'manual');
 
     let validations = 0;
     const validate = async () => { validations += 1; return true; };
@@ -156,19 +132,20 @@ test('并发领取即使带 validate 也只有一个成功', async () => {
   } finally { env.cleanup(); }
 });
 
-test('配置变化的本机恢复只读：暂停状态与已排队任务保留，不发收费请求', async () => {
+test('配置变化的本机恢复只读：现有设置与已排队任务保留，不发收费请求', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY);
+    env.enableAi();
     const photo = await writeFakePhoto(env.srcDir, 'queued.jpg');
     await submitPhoto(env.deps, { clientOpId: 'local-recovery-1', sourceUri: photo, captureSource: 'camera', width: 10, height: 10, capturedAtUtc: null });
-    await setKeyPauseReason(env.deps.db, 'unverified');
+    await env.deps.db.runAsync("INSERT INTO app_settings VALUES('local-reader-fixture','keep')");
     const values: string[] = [];
     const reader = createLocalReader({ load: () => loadLocalSnapshot(env.deps, false), publish: (snapshot) => {
       if (snapshot.key.status === 'fulfilled' && snapshot.key.value) values.push(snapshot.key.value.kind);
     }, onError: () => assert.fail() });
     await reader.request(null); await reader.request(null); await reader.request(null);
-    assert.deepEqual(values, ['unverified', 'unverified', 'unverified']);
+    assert.deepEqual(values, ['verified', 'verified', 'verified']);
+    assert.equal((await env.deps.db.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key='local-reader-fixture'"))?.value, 'keep');
     assert.equal(env.calls.length, 0);
     const jobs = await env.deps.db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM ai_jobs WHERE state = 'queued'");
     assert.equal(jobs?.n, 1);
@@ -183,7 +160,7 @@ test('首页快照依赖页面切换，后台返回时另行调度授权队列',
   assert.match(lifecycle, /state === 'active'[\s\S]*?void refresh\(deps\)/);
   assert.match(app, /\[deps, refresh, route.name\]/);
   assert.match(lifecycle, /triggers\.appState\(state\)/);
-  assert.match(queue, /keyPaused \|\| routeName === 'home' \|\| routeName === 'aiKey'/, '队列结束刷新必须覆盖 AI Key 页');
+  assert.match(queue, /routeName === 'home'/, '队列结束刷新必须覆盖首页');
 });
 
 test('同一 SQLite 连接使用两个独立串行器可复现事务冲突；共享串行器不会冲突', async () => {

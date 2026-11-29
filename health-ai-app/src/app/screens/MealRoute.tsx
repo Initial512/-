@@ -42,7 +42,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
   const { navRef, dispatch, push, pop } = nav;
   const account = useAccountEntry();
   const managed = isWebAccountPreview() || !!deps.recipeCatalog;
-  const openAiAccess = () => { if (managed) account?.open(); else push({ name: 'aiKey' }); };
+  const openAiAccess = () => { account?.open(); };
   const { data: { dashboard, keyState, homeRecordDates }, home, refresh, metadataRefreshFailed } = session;
   const { detail, setDetail, detailError, detailWarning, setDetailAttempt, bumpDetailEpoch } = mealDetail;
   const { running, runQueue, operations } = queue;
@@ -52,7 +52,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
   const { pick } = photoActions;
   const completing = useRef<Promise<void> | null>(null);
   const editing = useMemo(() => createMealEditing({ db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin }), [deps]);
-  const append = useMemo(() => createMealAppend({ db: deps.db, now: deps.now, newId: deps.newId, verifiedKeyInstance: () => deps.keys.verifiedInstance() }), [deps]);
+  const append = useMemo(() => createMealAppend({ db: deps.db, now: deps.now, newId: deps.newId, verifiedKeyInstance: async () => deps.visionGateway?.identity() ?? null }), [deps]);
   const d = detail?.mealId === route.mealId ? detail : null;
   const path = d?.meal?.photoPath ?? (d?.record?.photo_status === 'local_saved' ? d.record.relative_path : null);
   const record = d?.record;
@@ -135,8 +135,8 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       ? progressPhoto.status === 'local_saved' ? progressPhoto.relative_path : null
       : !progressPhotoId || (record?.photo_id === progressPhotoId && record?.photo_status === 'local_saved') ? path : null;
     const needsSettings = !keyState.hasKey || !!keyState.pauseReason || keyState.kind !== 'verified';
-    const reason = startError || (detailError?.mealId === route.mealId ? detailError.message : null) || (!keyState.hasKey ? managed ? '登录后可使用 AI 识别' : '尚未设置 AI Key'
-      : keyState.pauseReason || keyState.kind !== 'verified' ? managed ? '请重新登录后使用 AI 识别' : 'AI Key 需要重新验证或恢复'
+    const reason = startError || (detailError?.mealId === route.mealId ? detailError.message : null) || (!keyState.hasKey ? managed ? '登录后可使用 AI 识别' : '当前构建未连接 AI 服务'
+      : keyState.pauseReason || keyState.kind !== 'verified' ? managed ? '请重新登录后使用 AI 识别' : 'AI 服务暂不可用'
       : online === false || operation === 'offline' ? '当前没有网络'
       : record?.last_error_message || (operation === 'configuration_unknown' ? '当前应用状态无法启动识别，请重试' : '照片已保存，等待你启动识别'));
     return <RecognitionProgressScreen title={busy ? '正在识别' : '识别照片'} photoLabel="餐食照片"
@@ -144,7 +144,7 @@ export function MealRoute({ deps, route, today, online = null, nav, session, det
       status={busy ? 'AI 正在识别这张照片' : reason}
       detail={busy ? '照片已保存，识别结果会更新到这餐。' : '离开页面也会保留已保存的照片和餐食。'}
       busy={busy} onBack={pop} returnLabel="返回首页" onReturn={() => dispatch({ type: 'reset', stack: [{ name: 'home' }] })}>
-      {!busy ? <PillButton label={needsSettings ? managed ? '登录轻食记' : '去设置' : '重试识别'} onPress={() => {
+      {!busy && (!needsSettings || managed) ? <PillButton label={needsSettings ? '登录轻食记' : '重试识别'} onPress={() => {
         if (needsSettings) openAiAccess();
         else void start(undefined, undefined, true).catch((error: unknown) => setStartError(error instanceof Error ? error.message : '无法启动识别，请重试'));
       }} /> : null}

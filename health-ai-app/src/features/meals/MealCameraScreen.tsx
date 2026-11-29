@@ -3,6 +3,7 @@ import { readAlbumThumbnail } from './albumThumbnail.ts';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, AppState, Image, Linking, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { PulseDot } from '../../ui/qingshi/premium/index.ts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { StatusBar } from 'expo-status-bar';
@@ -10,7 +11,6 @@ import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { PillButton } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { colors } from '../../ui/qingshi/index.tsx';
-import { AnimatedCheck, PulseDot } from '../../ui/qingshi/premium/index.ts';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { cameraPermissionState } from './cameraPolicy.ts';
 import { RecognitionProgressScreen } from './RecognitionProgressScreen.tsx';
@@ -32,14 +32,13 @@ export type CameraPhotoPort = {
   capture: (view: Pick<CameraView, 'takePictureAsync'>, isActive: () => boolean) => Promise<CameraAsset | undefined>;
   release: (asset: CameraAsset) => Promise<void>;
 };
-export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing' | 'saved_no_key';
+export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing';
 
 /** Production camera shell. Camera/network/storage are provided by the existing application flow. */
-export function MealCameraScreen({ uri, stage, message, cameraPhotos, onCapture, onLibrary, onClose, onReturnHome, onCancelReview, onRecognize, onAiKey }: {
+export function MealCameraScreen({ uri, stage, message, cameraPhotos, onCapture, onLibrary, onClose, onReturnHome, onCancelReview, onRecognize }: {
   uri: string | null; stage: CameraStage; message: string | null;
   cameraPhotos: CameraPhotoPort;
   onCapture: (asset: CameraAsset) => void; onLibrary: () => void; onClose: () => void; onReturnHome?: () => void; onCancelReview: () => void; onRecognize: () => void;
-  /** 保存即识别：照片先落本机；Key 可用时由队列自动发送，否则只保留在本机。 */ onAiKey: () => void;
 }) {
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [cameraReady, setCameraReady] = useState(false);
@@ -124,16 +123,7 @@ export function MealCameraScreen({ uri, stage, message, cameraPhotos, onCapture,
       {message ? <Text accessibilityRole="alert" style={s.note}>{message}</Text> : null}
       <PillButton variant="primary" label="重试" onPress={onRecognize} />
     </Sheet> : null}
-    <NoKeySheet visible={stage === 'saved_no_key'} onAiKey={onAiKey} onKeep={onClose} />
   </Modal>;
-}
-
-export function NoKeySheet({visible, onAiKey, onKeep}: {visible: boolean; onAiKey: () => void; onKeep: () => void}) {
-  return <Sheet radius={24} visible={visible} title="照片已存好" onClose={onKeep}>
-    <View style={{flexDirection: 'row', alignItems: 'center', gap: 10}}><AnimatedCheck play={visible} /><Text style={[s.note, {flex: 1}]}>照片保存在本机，尚未发送。</Text></View>
-    <PillButton variant="primary" label="去设置" onPress={onAiKey} />
-    <PillButton label="先存下来" onPress={onKeep} />
-  </Sheet>;
 }
 
 /** Same renderable view used by the real camera and isolated web state captures. */
@@ -152,7 +142,7 @@ export function CameraPresentation({albumUri, uri, stage, message, unavailable, 
   const roundedHole = frameOrigin ? `M${frameOrigin.x + radius} ${frameOrigin.y}H${frameOrigin.x + size - radius}Q${frameOrigin.x + size} ${frameOrigin.y} ${frameOrigin.x + size} ${frameOrigin.y + radius}V${frameOrigin.y + size - radius}Q${frameOrigin.x + size} ${frameOrigin.y + size} ${frameOrigin.x + size - radius} ${frameOrigin.y + size}H${frameOrigin.x + radius}Q${frameOrigin.x} ${frameOrigin.y + size} ${frameOrigin.x} ${frameOrigin.y + size - radius}V${frameOrigin.y + radius}Q${frameOrigin.x} ${frameOrigin.y} ${frameOrigin.x + radius} ${frameOrigin.y}Z` : null;
   const maskPath = roundedHole ? `M0 0H${width}V${height}H0Z ${roundedHole}` : null;
   const busy = interactionBusy || stage === 'saving';
-  const locked = busy || stage === 'saved_no_key';
+  const locked = busy;
   useEffect(() => {
     scan.setValue(0);
     // 照片已拍下 / 已选好时扫描线停下：它表示「在取景」，不该扫过已经定格的照片。

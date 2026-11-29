@@ -13,7 +13,7 @@ import { createAppDeps } from '../src/bootstrap/composition.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { authorizeJobs } from '../src/infrastructure/persistence/mealRepository.ts';
-import { makeEnv, TEST_KEY, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 import { MoonlightProvider } from '../src/ui/moonlight/theme.tsx';
 
 const cameraPhotos = { capture: async () => undefined, release: async () => {} };
@@ -108,8 +108,7 @@ test('rapid capture taps persist one meal and one queued job', async () => {
 });
 
 test('repeated recognize presses while a submission is in flight do not create another job or send', async () => {
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   const held = holdNextCompression();
   await openAppCamera();
   jest.mocked(runPendingJobs).mockClear();
@@ -138,7 +137,7 @@ test('canceling the photo review invokes no save or recognition callback and cre
   const onRecognize = jest.fn();
   await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen cameraPhotos={cameraPhotos} uri="file:///synthetic/review.jpg" stage="review"
     message="保存失败" onCapture={jest.fn()} onLibrary={jest.fn()} onClose={jest.fn()}
-    onCancelReview={onCancelReview} onRecognize={onRecognize} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
+    onCancelReview={onCancelReview} onRecognize={onRecognize} /></MoonlightProvider></SafeAreaProvider>);
   await fireEvent.press(screen.getAllByRole('button', { name: '关闭照片保存失败' }).at(-1)!);
   expect(onCancelReview).toHaveBeenCalledTimes(1);
   expect(onRecognize).not.toHaveBeenCalled();
@@ -172,7 +171,7 @@ test('camera permission denial leaves capture unavailable and does not create a 
   const onCapture = jest.fn();
   await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen cameraPhotos={cameraPhotos} uri={null} stage="capture"
     message={null} onCapture={onCapture} onLibrary={jest.fn()} onClose={jest.fn()}
-    onCancelReview={jest.fn()} onRecognize={jest.fn()} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
+    onCancelReview={jest.fn()} onRecognize={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
   expect(screen.getByText(/需要相机权限/)).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: '关闭相机' }));
   expect(mockRequestCameraPermission).not.toHaveBeenCalled();
@@ -208,7 +207,7 @@ test('a requestable camera permission denied by the system never makes a photo s
   const onRecognize = jest.fn();
   await render(<SafeAreaProvider><MoonlightProvider><RealMealCameraScreen cameraPhotos={cameraPhotos} uri={null} stage="capture"
     message={null} onCapture={onCapture} onLibrary={jest.fn()} onClose={jest.fn()}
-    onCancelReview={jest.fn()} onRecognize={onRecognize} onAiKey={jest.fn()} /></MoonlightProvider></SafeAreaProvider>);
+    onCancelReview={jest.fn()} onRecognize={onRecognize} /></MoonlightProvider></SafeAreaProvider>);
   await waitFor(() => expect(mockRequestCameraPermission).toHaveBeenCalledTimes(1));
   expect(screen.getByText(/需要相机权限/)).toBeTruthy();
   expect(onCapture).not.toHaveBeenCalled();
@@ -297,8 +296,7 @@ test('failed photo storage returns to review, cleans temporary files and retries
 });
 
 test('a save already in progress finishes its local transaction after unmount without scheduling recognition', async () => {
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   const held = holdNextCompression();
   const view = await openAppCamera();
   jest.mocked(runPendingJobs).mockClear();
@@ -324,8 +322,7 @@ test('an App capture without a Key keeps a local photo and an unauthorized queue
   expect(photo?.state).toBe('queued');
   expect(await env.deps.files.exists(photo!.relative_path)).toBe(true);
   expect(await tableCount('job_cost_consents')).toBe(0);
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   const actual = jest.requireActual<typeof import('../src/application/jobRunner.ts')>('../src/application/jobRunner.ts');
   for (const trigger of ['key_verified', 'app_resume', 'network_restored']) {
     expect((await actual.runPendingJobs(env.deps, { trigger })).processed).toBe(0);
@@ -342,8 +339,7 @@ test('a Key snapshot refreshed while the picker is open cannot upgrade a local-o
   await openAppCamera();
   expect(home().hasKey).toBe(false);
   await act(() => camera().onLibrary());
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   await act(() => home().onReload?.());
   await waitFor(() => expect(home().hasKey).toBe(true));
   await act(async () => {
@@ -386,8 +382,7 @@ test('records album backfill keeps the selected historical date and meal slot wi
 
 
 test('persisted capture stays local across startup and foreground recovery, even after a separate authorization', async () => {
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   let resumeSequence = 1;
   let lifecycleSequence = 1;
   let processId = 'first-process';
@@ -442,7 +437,7 @@ test('persisted capture stays local across startup and foreground recovery, even
     expect(await tableCount('job_cost_consents')).toBe(0);
 
     // 用户在同一次启动后单独确认费用，才允许继续处理这个匹配任务。
-    const instance = await env.deps.keys.verifiedInstance();
+    const instance = await env.deps.visionGateway?.identity();
     await authorizeJobs(env.deps.db, [queued!.id], instance!, env.clock.t, 'manual');
     await waitFor(async () => expect(await tableCount('job_cost_consents')).toBe(1));
 

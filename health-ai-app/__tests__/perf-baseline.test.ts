@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deleteMeal } from '../src/application/keyAndMaintenance.ts';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { listActiveMeals } from '../src/infrastructure/persistence/mealRepository.ts';
-import { TEST_KEY, makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 /**
  * 代码级基准（Node SQLite，400 餐）：这两条是随数据量线性恶化的路径。
@@ -22,16 +22,18 @@ async function timed(fn: () => Promise<unknown>): Promise<number> {
 test(`基准：${MEALS} 餐下 listActiveMeals(50) < 50ms，删除 10 餐 < 200ms`, async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     const photo = await writeFakePhoto(env.srcDir, 'perf.jpg');
     const ids: string[] = [];
+    const jobs: string[] = [];
     for (let i = 0; i < MEALS; i++) {
-      ids.push((await submitPhoto(env.deps, { clientOpId: `perf-${i}`, sourceUri: photo, captureSource: 'camera', width: 10, height: 10, recognizeWithConsent: true })).mealId);
+      const stored = await submitPhoto(env.deps, { clientOpId: `perf-${i}`, sourceUri: photo, captureSource: 'camera', width: 10, height: 10 });
+      ids.push(stored.mealId);
+      jobs.push(stored.jobId!);
       env.clock.t += 60_000;
     }
     // 真实跑完识别：带 result_json 与食物行，才是 listActiveMeals 的重路径（activeResultJson / snapshotFoodsJson）。
-    assert.equal((await runPendingJobs(env.deps, { maxJobs: MEALS })).completed, MEALS);
+    for (const targetJobId of jobs) assert.equal((await runPendingJobs(env.deps, { targetJobId })).completed, 1);
     const list: number[] = [];
     for (let i = 0; i < 7; i++) list.push(await timed(() => listActiveMeals(env.deps.db, 50)));
     assert.equal((await listActiveMeals(env.deps.db, 50)).length, 50);

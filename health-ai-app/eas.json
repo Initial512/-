@@ -12,8 +12,7 @@
       "env": {
         "APP_VARIANT": "development",
         "EXPO_PUBLIC_INTERNAL_BUILD": "true",
-        "EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE": "true",
-        "EXPO_PUBLIC_SINGLE_REQUEST_TEST": "false"
+        "EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE": "true"
       }
     },
     "preview": {
@@ -23,20 +22,7 @@
       },
       "env": {
         "EXPO_PUBLIC_INTERNAL_BUILD": "false",
-        "EXPO_PUBLIC_SINGLE_REQUEST_TEST": "false",
         "APP_VARIANT": "preview"
-      }
-    },
-    "single-request": {
-      "distribution": "internal",
-      "android": {
-        "buildType": "apk"
-      },
-      "env": {
-        "EXPO_PUBLIC_INTERNAL_BUILD": "false",
-        "EXPO_PUBLIC_SINGLE_REQUEST_TEST": "true",
-        "APP_VARIANT": "single-request",
-        "EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE": "false"
       }
     },
     "hosted-internal": {
@@ -50,8 +36,7 @@
         "EXPO_PUBLIC_ACCOUNT_API_URL": "https://47.76.54.27",
         "EXPO_PUBLIC_ACCOUNT_DEV": "false",
         "EXPO_PUBLIC_INTERNAL_BUILD": "false",
-        "EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE": "false",
-        "EXPO_PUBLIC_SINGLE_REQUEST_TEST": "false"
+        "EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE": "false"
       }
     },
     "gateway-test": {
@@ -62,8 +47,7 @@
       "env": {
         "APP_VARIANT": "gateway-test",
         "EXPO_PUBLIC_GATEWAY_TEST": "true",
-        "EXPO_PUBLIC_INTERNAL_BUILD": "false",
-        "EXPO_PUBLIC_SINGLE_REQUEST_TEST": "false"
+        "EXPO_PUBLIC_INTERNAL_BUILD": "false"
       }
     },
     "native-test": {
@@ -73,8 +57,7 @@
       },
       "env": {
         "APP_VARIANT": "native-test",
-        "EXPO_PUBLIC_INTERNAL_BUILD": "false",
-        "EXPO_PUBLIC_SINGLE_REQUEST_TEST": "false"
+        "EXPO_PUBLIC_INTERNAL_BUILD": "false"
       }
     }
   }

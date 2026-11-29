@@ -13,7 +13,6 @@ import { HealthProfileScreen } from '../../features/health/HealthProfileScreen.t
 import { InternalDiagnosticsScreen } from '../../features/internal/InternalDiagnosticsScreen.tsx';
 import { RecipeStack } from '../../features/recipes/RecipeStack.tsx';
 import type { RecipeSession } from '../../features/recipes/useRecipeSession.ts';
-import { AiKeyScreen } from '../../features/me/AiKeyScreen.tsx';
 import { SettingsScreen } from '../../features/me/SettingsScreen.tsx';
 import { AboutScreen, GeneralSettingsScreen } from '../../features/me/SettingsDetails.tsx';
 import { SyncSettingsScreen } from '../../features/me/SyncSettingsScreen.tsx';
@@ -37,7 +36,7 @@ import { MealRoute } from './MealRoute.tsx';
 
 const HomeScreen = memo(MoonlightHome);
 const RecordsPage = memo(RecordsScreen);
-const settingsPages = new Set<Route['name']>(['settings', 'generalSettings', 'syncSettings', 'aiKey', 'privacy', 'terms', 'permissions', 'about']);
+const settingsPages = new Set<Route['name']>(['settings', 'generalSettings', 'syncSettings', 'privacy', 'terms', 'permissions', 'about']);
 const noPages = [] as const;
 
 interface AppRouterProps {
@@ -73,10 +72,10 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
 
   const openSettings = () => push({ name: 'settings' });
   const { data, home, refresh } = session;
-  const { planning, homeRecordDates, dashboard, keyState, failedCount, meals, mealCount } = data;
+  const { planning, homeRecordDates, dashboard, keyState, meals, mealCount } = data;
   const { date: homeDate, setCalendar: setHomeCalendar } = home;
   const { refreshAll: refreshRecordsAll, mealChanged: refreshRecordsAfterMealChange } = recordsData;
-  const { runQueue, running, lastRun, jsonMode, setJsonMode, timeoutSec, setTimeoutSec, cancelRun } = queue;
+  const { runQueue, running, lastRun, timeoutSec, setTimeoutSec, cancelRun } = queue;
   const { state: { cameraFrom, pending, submitting, submitMsg }, actions: { pick, save } } = photo;
 
   const openMe = (row: MeRow) => {
@@ -97,8 +96,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
   const openAccount = account?.open;
   const openRecipeAccess = useCallback(() => {
     if (managed) openAccount?.(account?.phase === 'reauth' || !account?.user ? 'login' : undefined);
-    else push({ name: 'aiKey' });
-  }, [account?.phase, account?.user, managed, openAccount, push]);
+  }, [account?.phase, account?.user, managed, openAccount]);
   const deleteRecords = useCallback(async (ids: string[]) => {
     // 逐条软删除，失败项仍保持选中可重试。引用照片只扫一次，文件并发删除。
     const { deleted, failed } = await deleteMeals(deps, ids).catch(() => ({ deleted: [] as string[], failed: ids }));
@@ -138,13 +136,9 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
         online={online} active={stack.at(-1)?.name === 'syncSettings'} onBack={pop} />; break;
       case 'settings': screen = <SettingsScreen managed={managed} accountEmail={account?.user?.email}
         onOpenAccount={account ? () => account.open('account') : undefined}
-        rows={meRows(isInternalBuild())} keyStatus={keyState.kind} onBack={pop} onOpen={openMe}
+        rows={meRows(isInternalBuild())} onBack={pop} onOpen={openMe}
         onOpenGeneral={() => push({ name: 'generalSettings' })} onSignOut={account?.user ? account.signOut : undefined} />; break;
       case 'me': screen = <MeScreen managed={managed} onSettings={openSettings} planning={planning} now={deps.now()} onEditProfile={(step) => push({ name: 'health', onboarding: false, step })} onOpen={openMe} />; break;
-      case 'aiKey':
-        if (managed) { screen = null; break; }
-        screen = <AiKeyScreen deps={deps} failedCount={failedCount} onBack={pop} onPrivacy={() => push({ name: 'privacy' })}
-          onChanged={() => { void refresh(deps); }} />; break;
       case 'records':
         screen = <RecordsPage date={recordsDate ?? today ?? ''} today={today ?? ''} summaryHour={recordsDate && recordsDate === today ? new Date().getHours() : null}
           data={recordsData.date === recordsDate ? recordsData.data : null}
@@ -157,7 +151,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
           minSelectableDate={minSelectableDate} />; break;
       case 'internal':
         screen = isInternalBuild() ? <InternalDiagnosticsScreen deps={deps} meals={meals} mealCount={mealCount} online={online} running={running} lastRun={lastRun}
-          jsonMode={jsonMode} setJsonMode={setJsonMode} timeoutSec={timeoutSec} setTimeoutSec={setTimeoutSec}
+          timeoutSec={timeoutSec} setTimeoutSec={setTimeoutSec}
           pendingUri={pending?.from === 'internal' ? pending.input.sourceUri : null} submitting={submitting} submitMsg={submitMsg}
           onRunQueue={() => { void runQueue(deps, 'manual'); }} onCancelRun={cancelRun} onRefresh={() => { void refresh(deps); }}
           onBack={pop} onPick={() => { void pick('library', 'internal'); }} onSubmitTimes={(n) => { void save(n); }} />
@@ -165,7 +159,7 @@ export function AppRouter({ deps, today, recordsDate, nav, session, records: rec
       // 列表和详情是同一个组件：进出详情时列表不卸载，菜品图才能在两者之间飞。
       case 'recipes':
       case 'recipe': screen = <RecipeStack session={recipes} managed={managed} catalog={deps.recipeCatalog} online={online} showAssistant={keepRecipeAssistant && !cameraFrom}
-        hasKey={managed ? !!account?.user && account.phase !== 'reauth' : keyState.hasKey !== false} recipeId={route.name === 'recipe' ? route.recipeId : null}
+        hasKey={managed ? !!account?.user && account.phase !== 'reauth' : keyState.hasKey === true} recipeId={route.name === 'recipe' ? route.recipeId : null}
         onOpenRecipe={openRecipe} onBack={pop} onOpenKey={openRecipeAccess} />; break;
       case 'home':
       default: {

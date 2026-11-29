@@ -6,7 +6,7 @@ import { createAppDeps } from '../../src/bootstrap/composition.ts';
 import { runPendingJobs } from '../../src/application/jobRunner.ts';
 import { appendMealPhoto } from '../../src/application/appendMealPhoto.ts';
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
-import { TEST_KEY, makeEnv, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-network', () => ({ addNetworkStateListener: () => ({ remove() {} }), getNetworkStateAsync: async () => ({ isConnected: false }) }));
@@ -28,12 +28,11 @@ const home = () => jest.mocked(MoonlightHome).mock.calls.at(-1)![0];
 
 beforeEach(async () => {
   env = await makeEnv();
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   const sourceUri = await writeFakePhoto(env.srcDir, 'consent-e2e.jpg');
   const input = { sourceUri, captureSource: 'camera' as const, width: 10, height: 10 };
-  mealA = (await submitPhoto(env.deps, { ...input, clientOpId: 'a', recognizeWithConsent: true })).mealId;
-  mealB = (await submitPhoto(env.deps, { ...input, clientOpId: 'b', recognizeWithConsent: true })).mealId;
+  mealA = (await submitPhoto(env.deps, { ...input, clientOpId: 'a' })).mealId;
+  mealB = (await submitPhoto(env.deps, { ...input, clientOpId: 'b' })).mealId;
   // 队列在 Jest 中被 mock：把两条首餐任务落成终态，允许随后追加照片且不显示「确认费用」入口。
   await env.deps.db.runAsync("UPDATE ai_jobs SET state='completed' WHERE meal_id IN (?,?)", [mealA, mealB]);
   appendJob = (await appendMealPhoto(env.deps, { ...input, mealId: mealA, clientOpId: 'a-append' })).jobId;

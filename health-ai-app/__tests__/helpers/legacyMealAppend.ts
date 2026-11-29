@@ -4,11 +4,12 @@
  * 仅供单次请求预算、Key 实例校验等安全测试使用；不得重新接回界面。
  */
 import { resolveAppend } from '../../src/infrastructure/persistence/appendPhotoRepository.ts';
-import { authorizeJobs, getKeyPauseReason, queueMealCorrection, setPhotoTaskDescription } from '../../src/infrastructure/persistence/mealRepository.ts';
+import { authorizeJobs, queueMealCorrection, setPhotoTaskDescription } from '../../src/infrastructure/persistence/mealRepository.ts';
 import { PROMPT_VERSION } from '../../src/infrastructure/deepseek/config.ts';
 import type { RecognitionConsentIntent } from '../../src/application/recognitionConsentIntent.ts';
-import { withKeyGate } from '../../src/application/keyGate.ts';
 import type { MealAppendDeps } from '../../src/application/mealAppend.ts';
+
+const withAuthorizationFixture = <T>(work: () => Promise<T>) => work();
 
 export interface LegacyMealAppend {
   resolvePendingAppend(input: { mealId: string; jobId: string; indices: number[] }): Promise<void>;
@@ -21,7 +22,6 @@ export interface LegacyMealAppend {
   authorizeAppendJob(input: { intent: RecognitionConsentIntent; mealId: string; jobId: string; description?: string; assertCurrent: () => void }): Promise<number>;
   /**
    * 餐食纠正：Key 闸门内读取已验证实例，再交给仓储在单事务内创建任务并授权。
-   * 保持原行为：不检查 Key 暂停（由队列领取条件兜底）。
    */
   queueCorrection(input: { intent: RecognitionConsentIntent; mealId: string; description: string; targetPhotoId?: string }): Promise<boolean>;
 }
@@ -31,7 +31,7 @@ export function createMealAppend(deps: MealAppendDeps): LegacyMealAppend {
     resolvePendingAppend: ({ mealId, jobId, indices }) => resolveAppend(deps.db, mealId, jobId, indices, deps.now()),
     authorizeRetryJob: async ({ intent, jobId, assertCurrent }) => {
       if (!intent.consume()) return 0;
-      return withKeyGate(async () => {
+      return withAuthorizationFixture(async () => {
         assertCurrent?.();
         const instance = await deps.verifiedKeyInstance();
         if (!instance) throw new Error('请先重新测试 Key');
@@ -41,12 +41,12 @@ export function createMealAppend(deps: MealAppendDeps): LegacyMealAppend {
     },
     authorizeAppendJob: async ({ intent, mealId, jobId, description, assertCurrent }) => {
       if (!intent.consume()) return 0;
-      return withKeyGate(async () => {
+      return withAuthorizationFixture(async () => {
         assertCurrent();
         const job = await deps.db.getFirstAsync<{ meal_id: string }>('SELECT meal_id FROM ai_jobs WHERE id=?', [jobId]);
         if (job?.meal_id !== mealId) throw new Error('任务不属于当前餐食，未授权。');
         const instance = await deps.verifiedKeyInstance();
-        if (!instance || await getKeyPauseReason(deps.db)) throw new Error('请先重新测试或恢复 AI Key，照片已保存但未授权');
+        if (!instance) throw new Error('请先重新测试或恢复 AI Key，照片已保存但未授权');
         await setPhotoTaskDescription(deps.db, jobId, description ?? '', deps.now());
         assertCurrent();
         return authorizeJobs(deps.db, [jobId], instance, deps.now(), 'manual');
@@ -54,7 +54,7 @@ export function createMealAppend(deps: MealAppendDeps): LegacyMealAppend {
     },
     queueCorrection: async ({ intent, mealId, description, targetPhotoId }) => {
       if (!intent.consume()) return false;
-      return withKeyGate(async () => {
+      return withAuthorizationFixture(async () => {
         const instance = await deps.verifiedKeyInstance();
         if (!instance) throw new Error('请先在「我的」配置并验证 AI Key');
         await queueMealCorrection(deps.db, { mealId, jobId: deps.newId(), description, targetPhotoId,

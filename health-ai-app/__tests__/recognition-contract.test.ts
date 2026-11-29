@@ -1,15 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  MAX_RECOGNITION_ITEMS, validateFoodRecognition,
-} from '../src/domain/recognition/foodRecognition.ts';
+import { validateFoodRecognition } from '../src/domain/recognition/foodRecognition.ts';
 import { parseFoodRecognition } from '../src/infrastructure/deepseek/foodRecognition.ts';
-import { PORTION_EXAMPLE_CASES, PORTION_EXAMPLES } from '../src/infrastructure/deepseek/portionExamples.ts';
-import { SYSTEM_PROMPT, buildVisionRequestBody } from '../src/infrastructure/deepseek/visionRequest.ts';
-import { MAX_COMPLETION_TOKENS } from '../src/infrastructure/deepseek/config.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
-import { TEST_KEY, VALID_RECOGNITION, makeEnv, okCompletion, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
+import { VALID_RECOGNITION, makeEnv, okCompletion, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 const base = () => JSON.parse(VALID_RECOGNITION) as { food_items: Record<string, unknown>[]; [key: string]: unknown };
 
@@ -17,26 +12,6 @@ const excluded = () => ({
   display_name: '火锅', visual_evidence: '桌中锅内可见食材', preparation: '煮',
   portion: { group: 'hotpot', region: '桌中锅', scope: 'shared', kind: 'mixed', size: 'large', basis: '' },
   portion_estimable: false, intake_estimable: false, exclusion_reason: '共享锅，个人摄入不明',
-});
-
-test('F-06 prompt and validator share the 20-item total limit', () => {
-  const body = buildVisionRequestBody({ base64Jpeg: 'QUJDRA==', jsonMode: false });
-  const system = (body.messages as { content: unknown }[])[0]!.content as string;
-  assert.match(system, new RegExp(`合计最多 ${MAX_RECOGNITION_ITEMS} 项`));
-  assert.match(system, /excluded_items/);
-  assert.equal((body as { max_tokens: number }).max_tokens, MAX_COMPLETION_TOKENS);
-
-  const items = Array.from({ length: MAX_RECOGNITION_ITEMS }, (_, i) => {
-    const food = { ...base().food_items[0]! };
-    food.display_name = `菜${i}`;
-    food.portion = { ...(food.portion as Record<string, unknown>), group: `g${i}` };
-    return food;
-  });
-  const twentyNine = { ...base(), food_items: items.slice(0, 19), excluded_items: [excluded()] };
-  assert.equal(parseFoodRecognition(JSON.stringify(twentyNine)).ok, true);
-  const tooMany = { ...base(), food_items: items, excluded_items: [excluded()] };
-  assert.equal(parseFoodRecognition(JSON.stringify(tooMany)).ok, false);
-  assert.match((parseFoodRecognition(JSON.stringify(tooMany)) as { reason: string }).reason, /总项数过多/);
 });
 
 test('F-07 fresh responses require portion; historical stored responses remain readable', () => {
@@ -51,31 +26,9 @@ test('F-07 fresh responses require portion; historical stored responses remain r
   assert.equal(validateFoodRecognition({ ...base(), food_items: [{ ...base().food_items[0]!, portion: { ...(base().food_items[0]!.portion as Record<string, unknown>), kind: 'wrong' } }] }, { requirePortion: true }).ok, false);
 });
 
-test('F-08 every few-shot example is a complete, parseable response with top-level preparation', () => {
-  assert.equal(PORTION_EXAMPLES, PORTION_EXAMPLE_CASES.join('\n'));
-  for (const [index, example] of PORTION_EXAMPLE_CASES.entries()) {
-    const parsed = parseFoodRecognition(example, { requirePortion: true });
-    assert.equal(parsed.ok, true, `example ${index} must parse: ${parsed.ok ? '' : parsed.reason}`);
-    if (!parsed.ok) continue;
-    for (const food of parsed.value.food_items) {
-      assert.equal(typeof food.preparation, 'string');
-      assert.ok(food.portion, `example ${index} food must have portion`);
-    }
-    for (const item of parsed.value.excluded_items ?? []) {
-      assert.equal(item.preparation?.includes('preparation') ?? false, false);
-    }
-    assert.equal('preparation' in (parsed.value.food_items[0]?.portion ?? {}), false);
-  }
-  assert.match(SYSTEM_PROMPT, /均为完整 JSON 响应/);
-  const body = buildVisionRequestBody({ base64Jpeg: 'QUJDRA==', jsonMode: false });
-  const system = (body.messages as { content: unknown }[])[0]!.content as string;
-  for (const example of PORTION_EXAMPLE_CASES) assert.ok(system.includes(example));
-});
-
 async function failedRecognition(responderContent: string, finishReason = 'stop') {
   const env = await makeEnv();
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   env.setResponder(async () => {
     const body = JSON.parse(okCompletion(responderContent).body) as { choices: { finish_reason: string }[] };
     body.choices[0]!.finish_reason = finishReason;
@@ -90,7 +43,7 @@ test('F-07 fresh response without portion is rejected and never becomes nutritio
   delete missing.food_items[0]!.portion;
   const { env, photo } = await failedRecognition(JSON.stringify(missing));
   try {
-    await submitPhoto(env.deps, { clientOpId: 'no-portion', sourceUri: photo, captureSource: 'camera', width: 10, height: 10, recognizeWithConsent: true });
+    await submitPhoto(env.deps, { clientOpId: 'no-portion', sourceUri: photo, captureSource: 'camera', width: 10, height: 10 });
     const summary = await runPendingJobs(env.deps);
     assert.equal(summary.processed, 1);
     assert.equal(env.calls.length, 1);
@@ -104,7 +57,7 @@ test('F-07 fresh response without portion is rejected and never becomes nutritio
 test('F-10 finish_reason=length is a clear failure and never uses partial JSON', async () => {
   const { env, photo } = await failedRecognition(VALID_RECOGNITION, 'length');
   try {
-    await submitPhoto(env.deps, { clientOpId: 'length', sourceUri: photo, captureSource: 'camera', width: 10, height: 10, recognizeWithConsent: true });
+    await submitPhoto(env.deps, { clientOpId: 'length', sourceUri: photo, captureSource: 'camera', width: 10, height: 10 });
     const summary = await runPendingJobs(env.deps);
     assert.equal(summary.processed, 1);
     assert.equal(env.calls.length, 1, '截断响应不得自动重试导致重复计费');

@@ -60,7 +60,7 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均回�
     const pop = () => dispatch({ type: 'pop' });
     return <>
       {currentRoute(state).name === 'settings'
-        ? <SettingsScreen rows={meRows(false)} keyStatus="verified" onBack={pop} onOpen={onOpen} onOpenGeneral={jest.fn()} />
+        ? <SettingsScreen rows={meRows(false)} onBack={pop} onOpen={onOpen} onOpenGeneral={jest.fn()} />
         : <MeScreen now={0} onOpen={onOpen} onSettings={() => dispatch({ type: 'push', route: { name: 'settings' } })} />}
       <Pressable accessibilityRole="button" accessibilityLabel="模拟系统返回" onPress={() => { if (resolveBack(state, false) === 'pop') pop(); }} />
     </>;
@@ -81,8 +81,7 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均回�
   expect(screen.queryByRole('header', { name: '健康档案' })).toBeNull();
   expect(screen.queryByText(version)).toBeNull();
   expect(screen.queryByText('内部诊断')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'AI 与 Key，已验证' }));
-  expect(onOpen).toHaveBeenCalledWith('aiKey');
+  expect(screen.queryByText('AI 与 Key')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '权限说明' }));
   expect(onOpen).toHaveBeenCalledWith('permissions');
   expect(screen.getByRole('button', { name: '通用设置' })).toBeTruthy();
@@ -97,13 +96,14 @@ test('我的保留档案与唯一设置入口，设置页及系统返回均回�
 
 test('设置首页保留权限说明与内部诊断，协议和隐私政策放在关于页', async () => {
   const onOpen = jest.fn();
-  await render(<Providers><SettingsScreen rows={meRows(true)} keyStatus="paused" onBack={() => {}} onOpen={onOpen} /></Providers>);
+  await render(<Providers><SettingsScreen rows={meRows(true)} onBack={() => {}} onOpen={onOpen} /></Providers>);
   for (const [label, row] of [
-    ['AI 与 Key，已暂停', 'aiKey'], ['权限说明', 'permissions'], ['内部诊断，内部测试版', 'internal'],
+    ['权限说明', 'permissions'], ['内部诊断，内部测试版', 'internal'],
   ]) {
     await fireEvent.press(screen.getByRole('button', { name: label }));
     expect(onOpen).toHaveBeenLastCalledWith(row);
   }
+  expect(screen.queryByText('AI 与 Key')).toBeNull();
   expect(screen.queryByRole('button', { name: '健康档案与目标' })).toBeNull();
   expect(screen.queryByRole('button', { name: '用户协议' })).toBeNull();
   expect(screen.queryByRole('button', { name: '隐私政策' })).toBeNull();
@@ -173,7 +173,7 @@ test('设置进入通用和关于，两份协议文档关闭后回到关于', as
         onPrivacy={() => dispatch({ type: 'push', route: { name: 'privacy' } })} />;
       case 'terms': return <TermsScreen onBack={pop} />;
       case 'privacy': return <PrivacyScreen onBack={pop} />;
-      default: return <SettingsScreen rows={meRows(false)} keyStatus="verified" onBack={pop}
+      default: return <SettingsScreen rows={meRows(false)} onBack={pop}
         onOpen={() => dispatch({ type: 'push', route: { name: 'about' } })}
         onOpenGeneral={() => dispatch({ type: 'push', route: { name: 'generalSettings' } })} />;
     }
@@ -200,8 +200,7 @@ test('设置进入通用和关于，两份协议文档关闭后回到关于', as
 
 test('退出登录需要确认，取消保留账号，确认调用真实动作', async () => {
   const signOut = jest.fn(async () => {});
-  await render(<Providers><SettingsScreen managed accountEmail="a@example.test" rows={meRows(false)} keyStatus="verified"
-    onBack={() => {}} onOpen={() => {}} onSignOut={signOut} /></Providers>);
+  await render(<Providers><SettingsScreen managed accountEmail="a@example.test" rows={meRows(false)} onBack={() => {}} onOpen={() => {}} onSignOut={signOut} /></Providers>);
   const open = () => fireEvent.press(screen.getByRole('button', { name: '退出登录' }));
   await open();
   await fireEvent.press(screen.getByRole('button', { name: '取消' }));

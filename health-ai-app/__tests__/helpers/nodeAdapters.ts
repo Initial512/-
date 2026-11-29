@@ -9,9 +9,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+import { AccountError } from '../../src/application/accounts/api.ts';
+import { createVisionGateway } from '../../src/application/accounts/visionGateway.ts';
+import type { SecretStorage } from '../../src/infrastructure/secrets/secretStorage.ts';
 import type { AppDeps, PreparedImageLike } from '../../src/application/deps.ts';
 import { deferredStartupMaintenance, recoverOnStartup } from '../../src/application/keyAndMaintenance.ts';
-import type { FetchLike } from '../../src/infrastructure/deepseek/client.ts';
 import { migrate } from '../../src/infrastructure/persistence/migrations.ts';
 import {
   createSerializedDatabase,
@@ -20,7 +22,6 @@ import {
   type SqlValue,
 } from '../../src/infrastructure/persistence/sqlDatabase.ts';
 import { PHOTO_DIR, type FileOps } from '../../src/infrastructure/photos/photoStore.ts';
-import { createApiKeyStore, type SecretStorage } from '../../src/infrastructure/secrets/apiKeyStore.ts';
 
 export function makeTempDir(prefix: string): { dir: string; cleanup: () => void } {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -188,6 +189,9 @@ export async function writeFakePhoto(dir: string, name: string, bytes = 2048): P
   return p;
 }
 
+type FetchLike = (url: string, init: { headers: Record<string, string>; body: string; signal: AbortSignal }) =>
+  Promise<{ status: number; text: () => Promise<string> }>;
+
 export interface FakeFetchCall {
   url: string;
   headers: Record<string, string>;
@@ -263,6 +267,7 @@ export interface TestEnv {
   secrets: ReturnType<typeof memorySecretStorage>;
   calls: FakeFetchCall[];
   setResponder: (r: FakeResponder) => void;
+  enableAi: (owner?: string) => void;
   cleanup: () => void;
 }
 
@@ -283,13 +288,11 @@ export async function makeEnv(): Promise<TestEnv> {
   const deps: AppDeps = {
     db: nodeDb.db,
     files: nodeFileOps(root),
-    keys: createApiKeyStore(secrets),
     newId: () => `id-${String(++seq).padStart(8, '0')}`,
     now: () => clock.t,
     tzOffsetMin: () => 480,
     isOnline: async () => online.v,
     prepareImage: async (): Promise<PreparedImageLike> => ({ base64: 'QUJDRA==', sha256: createHash('sha256').update('ABCD').digest('hex'), width: 1280, height: 960 }),
-    fetchImpl: ff.fetchImpl,
   };
   return {
     deps,
@@ -301,6 +304,17 @@ export async function makeEnv(): Promise<TestEnv> {
     online,
     secrets,
     calls: ff.calls,
+    enableAi(owner = 'synthetic-account') {
+      deps.visionGateway = createVisionGateway(() => owner, async (path, body, method, signal) => {
+        if (method !== 'POST') throw new AccountError(410, 'expired_operation');
+        const response = await ff.fetchImpl(path, { body: JSON.stringify(body), headers: {}, signal: signal ?? new AbortController().signal });
+        if (response.status >= 400) throw new AccountError(response.status, response.status === 503 ? 'dispatch_disabled' : 'request_failed');
+        const payload = JSON.parse(await response.text());
+        const choice = payload.choices?.[0];
+        return { state: 'succeeded', result: { content: choice?.message?.content ?? '', model: payload.model,
+          finish_reason: choice?.finish_reason, usage: payload.usage } };
+      });
+    },
     setResponder: (r) => {
       responder = r;
     },

@@ -8,7 +8,7 @@ import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx'
 import { createAppDeps } from '../../src/bootstrap/composition.ts';
 import { runPendingJobs } from '../../src/application/jobRunner.ts';
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
-import { TEST_KEY, makeEnv, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
 
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
@@ -34,11 +34,11 @@ const camera = () => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0];
 
 beforeEach(async () => {
   env = await makeEnv();
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
+  await env.deps.db.runAsync("INSERT OR IGNORE INTO app_settings(key,value) VALUES('health_onboarding_seen','1')");
   photo = await writeFakePhoto(env.srcDir, 'append-lifecycle.jpg');
   mealId = (await submitPhoto(env.deps, {
-    clientOpId: 'append-lifecycle-base', sourceUri: photo, captureSource: 'camera', width: 10, height: 10, recognizeWithConsent: true,
+    clientOpId: 'append-lifecycle-base', sourceUri: photo, captureSource: 'camera', width: 10, height: 10,
   })).mealId;
   // 队列在 Jest 中被 mock：首餐任务直接落成终态，允许追加照片。
   await env.deps.db.runAsync("UPDATE ai_jobs SET state='completed' WHERE meal_id=?", [mealId]);
@@ -91,8 +91,8 @@ test('追加保存中卸载：照片与任务完成，但在用户确认前不�
 
   await waitFor(async () => expect(await tableCount('meal_photos')).toBe(2));
   expect(await tableCount('ai_jobs')).toBe(2);
-  // 只有首餐任务有授权；追加任务必须等用户在识别页确认费用。
-  expect(await tableCount('job_cost_consents')).toBe(1);
+  // 队列使用替身，因此两张照片都不会创建网络授权。
+  expect(await tableCount('job_cost_consents')).toBe(0);
   expect(jest.mocked(runPendingJobs)).not.toHaveBeenCalled();
 });
 
@@ -162,7 +162,7 @@ test('普通识别返回首页后，已保存餐食和在途队列继续保留',
     expect(screen.getByRole('button', { name: '首页' }).props.accessibilityState.selected).toBe(true);
     expect(request?.[1]?.signal?.aborted).toBe(false);
     expect(await tableCount('meal_photos')).toBe(2);
-    expect(await tableCount('job_cost_consents')).toBe(1);
+    expect(await tableCount('job_cost_consents')).toBe(0);
   } finally {
     await act(async () => finish());
     await view.unmount();

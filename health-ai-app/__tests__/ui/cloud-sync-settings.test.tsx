@@ -33,8 +33,7 @@ const asSync = (stub: SyncStub) => stub as unknown as CloudSyncController;
 test('云同步行设在通用设置，打开详情不会自动授权或同步', async () => {
   const sync = syncStub();
   const openSync = jest.fn();
-  const view = await render(<Providers><SettingsScreen managed accountEmail="a@example.test" rows={meRows(false)} keyStatus="verified"
-    onBack={() => {}} onOpen={() => {}} onOpenAccount={() => {}} onOpenGeneral={() => {}} onSignOut={async () => {}} /></Providers>);
+  const view = await render(<Providers><SettingsScreen managed accountEmail="a@example.test" rows={meRows(false)} onBack={() => {}} onOpen={() => {}} onOpenAccount={() => {}} onOpenGeneral={() => {}} onSignOut={async () => {}} /></Providers>);
   expect(screen.getAllByRole('header').map(heading => heading.props.children)).toEqual(['设置', '账号', '关于']);
   expect(screen.getByRole('button', { name: '通用设置' })).toBeTruthy();
   expect(screen.getByRole('button', { name: '权限说明' })).toBeTruthy();

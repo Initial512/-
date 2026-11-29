@@ -5,7 +5,6 @@ import { createRecordsDataSource } from '../../src/application/recordsData.ts';
 import { completeJob, listActiveMeals } from '../../src/infrastructure/persistence/mealRepository.ts';
 import { migrate } from '../../src/infrastructure/persistence/migrations.ts';
 import { createSerializedDatabase, type SqlDatabase, type SqlExecutor } from '../../src/infrastructure/persistence/sqlDatabase.ts';
-import { createApiKeyStore } from '../../src/infrastructure/secrets/apiKeyStore.ts';
 
 const DAY = '2026-11-20';
 const NOW = Date.UTC(2026, 10, 20, 12);
@@ -123,8 +122,6 @@ export async function runSqliteReadBenchmark(open: Open, samples = 120) {
         db, now: () => NOW, tzOffsetMin: () => 0, isOnline: async () => false,
         files: {} as AppDeps['files'], newId: () => { throw new Error('benchmark is read-only at the application layer'); },
         prepareImage: async () => { throw new Error('benchmark has no images'); },
-        fetchImpl: async () => { throw new Error('benchmark has no network'); },
-        keys: createApiKeyStore({ getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }),
       };
       const detail = createMealDetailReader({ ...deps, verifiedKeyInstance: async () => null });
       const records = createRecordsDataSource(deps);

@@ -8,7 +8,7 @@ import { SyntheticAccountBackend } from '../../application/accounts/mock.ts';
 import { createAccountHttp } from '../../application/accounts/api.ts';
 import { DatasetLease, DatasetRegistry, type Dataset } from '../../application/accounts/datasets.ts';
 import { expoSecureStorage } from '../secrets/expoSecureStorage.ts';
-import { API_KEY_INSTANCE_STORAGE_KEY, API_KEY_STORAGE_KEY, API_KEY_VERIFIED_STORAGE_KEY, createApiKeyStore, type SecretStorage } from '../secrets/apiKeyStore.ts';
+import type { SecretStorage } from '../secrets/secretStorage.ts';
 import { createExpoFileOps } from '../photos/expoFileOps.ts';
 import { createSerializedDatabase, type SqlDatabase, type SqlExecutor } from '../persistence/sqlDatabase.ts';
 import { migrate } from '../persistence/migrations.ts';
@@ -72,11 +72,6 @@ export function initializeAccountRegistry(): Promise<DatasetRegistry> {
   })().catch(error => { state.registry = undefined; throw error; });
 }
 function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDatabase) {
-  const storage: SecretStorage = {
-    getItemAsync: key => expoSecureStorage.getItemAsync(`dataset.${dataset.dataset_id}.${key}`),
-    setItemAsync: (key, value) => expoSecureStorage.setItemAsync(`dataset.${dataset.dataset_id}.${key}`, value),
-    deleteItemAsync: key => expoSecureStorage.deleteItemAsync(`dataset.${dataset.dataset_id}.${key}`),
-  };
   const db = guarded(serialized, lease);
   const files = guarded(createExpoFileOps(dataset.root), lease, ['toUri']);
   const ownerCurrent = () => accountSession.state.user?.id === dataset.owner_user_id
@@ -99,8 +94,7 @@ function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDataba
     cleanup: (mode: ClearSyncMode) => clearAllData({ db, files, now: Date.now }, { syncMode: mode }),
   }) : undefined;
   return { uninstrumentedDb: db, ownerUserId: dataset.owner_user_id, canCreateHealthProfile: () => accountSession.state.user?.id === dataset.owner_user_id,
-    db: sync ? instrumentCloudSyncWrites(db, () => sync.notifyLocalChange()) : db, files, photoCloud,
-    keys: guarded(createApiKeyStore(storage, () => Crypto.randomUUID()), lease), sync };
+    db: sync ? instrumentCloudSyncWrites(db, () => sync.notifyLocalChange()) : db, files, photoCloud, sync };
 }
 export async function closeAccountDataset() {
   clearPreparedImageCache();
@@ -131,9 +125,6 @@ export async function purgeDeletedAccountDatasets(): Promise<boolean> {
         const root = new Directory(Paths.document, dataset.root);
         if (root.exists) root.delete();
         await SQLite.deleteDatabaseAsync(dataset.db_name);
-        for (const key of [API_KEY_STORAGE_KEY, API_KEY_VERIFIED_STORAGE_KEY, API_KEY_INSTANCE_STORAGE_KEY]) {
-          await expoSecureStorage.deleteItemAsync(`dataset.${dataset.dataset_id}.${key}`);
-        }
       }
       await registry.finishDeletion(dataset.owner_user_id);
     } catch { complete = false; }

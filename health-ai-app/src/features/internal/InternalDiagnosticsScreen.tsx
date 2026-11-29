@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Image, Platform, StyleSheet, Switch, Text, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import type { AppDeps } from '../../application/deps.ts';
 import type { RunSummary } from '../../application/jobRunner.ts';
 import { deleteMeal } from '../../application/keyAndMaintenance.ts';
 import { isInternalBuild, runInternalOnly } from '../../config/featureFlags.ts';
-import { DEEPSEEK_VISION_MODEL } from '../../infrastructure/deepseek/config.ts';
 import { getLogEntries, logger } from '../../infrastructure/logging/logger.ts';
 import { requeueFailedJob, type MealListRow } from '../../infrastructure/persistence/mealRepository.ts';
 import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
@@ -19,7 +18,7 @@ export const TIMEOUT_CHOICES = [60, 30, 2] as const;
  */
 export function InternalDiagnosticsScreen(p: {
   deps: AppDeps; meals: MealListRow[]; mealCount: number; online: boolean | null; running: boolean; lastRun: RunSummary | null;
-  jsonMode: boolean; setJsonMode: (v: boolean) => void; timeoutSec: number; setTimeoutSec: (v: number) => void;
+  timeoutSec: number; setTimeoutSec: (v: number) => void;
   pendingUri: string | null; submitting: boolean; submitMsg: string | null;
   onRunQueue: () => void; onCancelRun: () => void; onRefresh: () => void; onBack: () => void; onPick: () => void; onSubmitTimes: (n: number) => void;
 }) {
@@ -31,8 +30,7 @@ export function InternalDiagnosticsScreen(p: {
   const mono = { fontFamily: Platform.select({ android: 'monospace', default: 'Courier' }), fontSize: 11, color: colors.ink };
   if (!internal) return <PageScaffold title="内部诊断" onBack={p.onBack}><Text style={t.body}>正式版没有内部诊断。</Text></PageScaffold>;
   return <PageScaffold title="内部诊断" onBack={p.onBack}>
-    <Text style={t.note}>只在内部测试版显示。模型 {DEEPSEEK_VISION_MODEL} · Android API {String(Platform.Version)} · 网络 {p.online === null ? '未知' : p.online ? '在线' : '离线'} · 本地餐食总数（含已删除）{p.mealCount}</Text>
-    <View style={s.row}><Text style={[t.body, { flex: 1 }]}>JSON 模式 (response_format)</Text><Switch value={p.jsonMode} onValueChange={p.setJsonMode} accessibilityLabel="切换 JSON 模式" /></View>
+    <Text style={t.note}>只在内部测试版显示。Android API {String(Platform.Version)} · 网络 {p.online === null ? '未知' : p.online ? '在线' : '离线'} · 本地餐食总数（含已删除）{p.mealCount}</Text>
     <View style={s.wrap}>{TIMEOUT_CHOICES.map((sec) => <PillButton key={sec} label={`${p.timeoutSec === sec ? '✓ ' : ''}超时 ${sec}s`} onPress={() => p.setTimeoutSec(sec)} />)}</View>
     <View style={s.wrap}>
       <PillButton label={p.running ? '处理中…' : '立即处理队列'} disabled={p.running} onPress={p.onRunQueue} />

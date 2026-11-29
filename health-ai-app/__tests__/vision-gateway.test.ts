@@ -58,7 +58,7 @@ test('cold app_start resumes a persisted managed operation without new POST, con
     assert.equal((await runPendingJobs(resumed, { localOnly: true, trigger: 'app_start' })).stopReason, 'offline');
     env.online.v = true;
     identity = '';
-    assert.equal((await runPendingJobs(resumed, { localOnly: true, trigger: 'app_start' })).stopReason, 'no_key');
+    assert.equal((await runPendingJobs(resumed, { localOnly: true, trigger: 'app_start' })).stopReason, 'sign_in');
     identity = owner;
     const cancelled = new AbortController(); cancelled.abort();
     assert.equal((await runPendingJobs(resumed, { localOnly: true, trigger: 'app_start', signal: cancelled.signal })).stopReason, 'cancelled');

@@ -1,7 +1,7 @@
 {
   "name": "health-ai-app",
-  "version": "0.4.8",
-  "androidVersionCode": 69,
+  "version": "0.4.9",
+  "androidVersionCode": 70,
   "private": true,
   "main": "index.ts",
   "engines": {
@@ -20,8 +20,8 @@
     "deps:check": "expo install --check",
     "build:dev:android": "eas build --profile development --platform android",
     "build:apk:android": "eas build --profile preview --platform android",
+    "build:apk:gateway-test": "eas build --profile gateway-test --platform android",
     "build:apk:hosted": "eas build --profile hosted-internal --platform android",
-    "build:apk:single-request": "eas build --profile single-request --platform android",
     "verify:apk": "node scripts/verify-android-apk.cjs",
     "audit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/architecture-audit.ts",
     "audit:bundle": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/audit-production-bundle.ts",

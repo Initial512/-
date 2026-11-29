@@ -19,7 +19,7 @@ export function useMealDetail(deps: AppDeps | null, detailId: string | null, app
   const [detailWarning, setDetailWarning] = useState<{ mealId: string; message: string } | null>(null);
   const [detailAttempt, setDetailAttempt] = useState(0);
   const reader = useMemo(() => deps ? createMealDetailReader({
-    db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin, verifiedKeyInstance: () => deps.keys.verifiedInstance(),
+    db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin, verifiedKeyInstance: async () => deps.visionGateway?.identity() ?? null,
   }) : null, [deps]);
 
   const bumpDetailEpoch = useCallback(() => setDetailEpoch((n) => n + 1), []);

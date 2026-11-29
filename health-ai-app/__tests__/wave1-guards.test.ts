@@ -9,7 +9,7 @@ import { join, relative } from 'node:path';
 import { initialAppRoute, shouldShowWelcome } from '../src/app/startup.ts';
 
 test('账号模式始终从首页打开，独立运行的新装保留欢迎页', () => {
-  const fresh = { planningReadable: true, hasProfile: false, onboardingSeen: false, mealCount: 0, hasKey: false };
+  const fresh = { planningReadable: true, hasProfile: false, onboardingSeen: false, mealCount: 0 };
   assert.deepEqual(initialAppRoute(fresh, true, false), { name: 'home' });
   assert.deepEqual(initialAppRoute({ ...fresh, hasProfile: true, mealCount: 2 }, true, false), { name: 'home' });
   assert.deepEqual(initialAppRoute(fresh, true, true), { name: 'home' });
@@ -26,10 +26,9 @@ const src = (rel: string) => sources.find((f) => f.path === rel)!.text;
 const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
 
 test('首次使用：只有真正的新装进 W1；覆盖安装的旧用户不进引导', () => {
-  const fresh = { planningReadable: true, hasProfile: false, onboardingSeen: false, mealCount: 0, hasKey: false };
+  const fresh = { planningReadable: true, hasProfile: false, onboardingSeen: false, mealCount: 0 };
   assert.equal(shouldShowWelcome(fresh), true);
   assert.equal(shouldShowWelcome({ ...fresh, mealCount: 3 }), false, '有餐食的旧用户');
-  assert.equal(shouldShowWelcome({ ...fresh, hasKey: true }), false, '存过 Key 的旧用户');
   assert.equal(shouldShowWelcome({ ...fresh, hasProfile: true }), false, '建过档的旧用户');
   assert.equal(shouldShowWelcome({ ...fresh, onboardingSeen: true }), false, '点过「稍后建档」的旧用户');
   assert.equal(shouldShowWelcome({ ...fresh, planningReadable: false }), false, '档案读不出来时不冒险进引导');
@@ -68,17 +67,7 @@ test('费用确认和删除确认都用月白确认框，不用系统 Alert', ()
   for (const f of sources.filter(f => f.path !== capturePath)) assert.doesNotMatch(f.text, /Alert\.alert\(/, f.path);
   assert.deepEqual([...src(capturePath).matchAll(/Alert\.alert\('([^']+)', '([^']+)'\)/g)].map(m => [m[1], m[2]]).sort(),
     [['已记录到今天', '拍照餐食按当前时间记录，饮食页已切换到今天。'], ['打开相册失败', '请重试，或从拍照入口记录餐食。'], ['照片尺寸过大', '请选择尺寸较小的照片。']]);
-  assert.match(src('src/features/me/AiKeyScreen.tsx'), /同意并测试/);
   assert.match(src('src/features/meals/MealResultScreen.tsx'), /已发给 DeepSeek 的请求仍可能执行并收费/);
-});
-
-test('Key：界面不直接保存 Key、不直接启动 key_saved 队列，必须走 keySetup 的确认流程', () => {
-  for (const f of sources.filter(f => f.path === 'App.tsx' || /^src\/app\/(screens|overlays)\//.test(f.path))) {
-    assert.doesNotMatch(f.text, /keys\.save\(|saveApiKey|'key_saved'/, f.path);
-  }
-  assert.doesNotMatch(src('src/app/usePhotoCapture.ts'), /keys\.save\(|saveApiKey|'key_saved'/);
-  assert.doesNotMatch(src('src/features/me/AiKeyScreen.tsx'), /keys\.save\(|saveApiKey/);
-  assert.match(src('src/features/me/AiKeyScreen.tsx'), /confirmKeySetup\(deps, dialog\.input, \{ agreed: true \}\)/);
 });
 
 test('内部版隔离：调试功能不再用 __DEV__ 判断，危险操作在执行层再判断', () => {

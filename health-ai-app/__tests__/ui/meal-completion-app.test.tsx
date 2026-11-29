@@ -1,4 +1,3 @@
-import { setKeyPauseReason } from '../../src/infrastructure/persistence/mealRepository.ts';
 import { createRecognitionConsentIntent } from '../../src/application/recognitionConsentIntent.ts';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -16,7 +15,7 @@ import { submitPhoto } from '../../src/application/submitPhoto.ts';
 import { thumbRelativePath } from '../../src/domain/photos/photoPaths.ts';
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
 import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx';
-import { makeEnv, okCompletion, VALID_RECOGNITION, openNodeDb, TEST_KEY, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
+import { makeEnv, okCompletion, VALID_RECOGNITION, openNodeDb, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
 
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
@@ -41,8 +40,8 @@ const snapshot = () => {
 beforeEach(async () => {
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockReset();
   env = await makeEnv();
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
+  await env.deps.db.runAsync("INSERT OR IGNORE INTO app_settings(key,value) VALUES('health_onboarding_seen','1')");
   jest.mocked(createAppDeps).mockResolvedValue(env.deps);
 });
 afterEach(() => env.cleanup());
@@ -185,13 +184,13 @@ test('P2-2 diet backfill opens its saved historical day from a different records
 });
 
 test('P2-3 an accidental selection can be deleted with automatic recognition disabled', async () => {
-  await setKeyPauseReason(env.deps.db, 'auth');
+  env.deps.visionGateway = undefined;
   await pickerPhoto();
   await render(<App />);
   await waitFor(() => expect(snapshot()?.statisticsDate).toBe(today));
   await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
   await act(async () => jest.mocked(MealCameraScreen).mock.calls.at(-1)![0].onLibrary());
-  expect(await screen.findByRole('button', { name: '去设置' })).toBeTruthy();
+  expect(await screen.findByText('当前构建未连接 AI 服务')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '重试识别' })).toBeNull();
   const db = env.deps.db;
   const saved = await db.getFirstAsync<{ id: string }>('SELECT id FROM meals');
@@ -344,17 +343,18 @@ test('append and correction keep the same saved meal after plus completion', asy
   await complete();
   await waitFor(() => expect(snapshot()?.meals).toHaveLength(1));
   const original = await persisted();
-  const { db, now, newId, keys } = env.deps;
-  const edit = createMealAppend({ db, now, newId, verifiedKeyInstance: () => keys.verifiedInstance() });
+  const { db, now, newId, visionGateway } = env.deps;
+  const edit = createMealAppend({ db, now, newId, verifiedKeyInstance: async () => visionGateway?.identity() ?? null });
   const sourceUri = await writeFakePhoto(env.srcDir, 'meal-append.jpg', 3000);
   env.clock.t += 60_000;
   await edit.queueCorrection({ intent: createRecognitionConsentIntent(), mealId: original.id, description: '这是米饭' });
-  expect(await runPendingJobs(env.deps, { trigger: 'manual' })).toMatchObject({ completed: 1 });
+  const correctionJob = (await db.getFirstAsync<{ id: string }>("SELECT id FROM ai_jobs WHERE meal_id=? AND state='queued'", [original.id]))!;
+  expect(await runPendingJobs(env.deps, { trigger: 'manual', targetJobId: correctionJob.id })).toMatchObject({ completed: 1 });
   env.clock.t += 60_000;
   const added = await appendMealPhoto(env.deps, { mealId: original.id, sourceUri, clientOpId: newId(), captureSource: 'library', width: 10, height: 10 });
   expect(env.calls).toHaveLength(2);
   await edit.authorizeRetryJob({ intent: createRecognitionConsentIntent(), jobId: added.jobId });
-  expect(await runPendingJobs(env.deps, { trigger: 'manual', acceptAppendFoods: true })).toMatchObject({ completed: 1 });
+  expect(await runPendingJobs(env.deps, { trigger: 'manual', acceptAppendFoods: true, targetJobId: added.jobId })).toMatchObject({ completed: 1 });
   expect(await db.getAllAsync('SELECT id FROM meals')).toEqual([{ id: original.id }]);
   expect(await db.getAllAsync('SELECT meal_id FROM meal_photos')).toEqual([{ meal_id: original.id }, { meal_id: original.id }]);
   expect(await db.getAllAsync('SELECT DISTINCT meal_id FROM ai_jobs')).toEqual([{ meal_id: original.id }]);

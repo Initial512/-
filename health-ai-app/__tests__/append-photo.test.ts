@@ -2,27 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { runPendingJobs as restoreSubmittedJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs, seedLegacyReview } from './helpers/explicitRecognition.ts';
 import { createMealDetailReader } from '../src/application/mealDetail.ts';
 import { deleteMeal } from '../src/application/keyAndMaintenance.ts';
-import { authorizeJobs, completeJob, findMealRecord, queueMealCorrection, setKeyPauseReason, markDeliveryUncertain } from '../src/infrastructure/persistence/mealRepository.ts';
+import { authorizeJobs, completeJob, findMealRecord, queueMealCorrection, markDeliveryUncertain, hasGatewayOperation, retrySubmittedMealJob } from '../src/infrastructure/persistence/mealRepository.ts';
 import { listMealPhotos, pendingAppend, resolveAppend } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
-import { TEST_KEY, VALID_RECOGNITION, makeEnv, okCompletion, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { VALID_RECOGNITION, makeEnv, okCompletion, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 async function setup(key = true) {
   const env = await makeEnv();
-  if (key) { await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t); }
+  if (key) { env.enableAi(); }
   const input = { clientOpId: 'original', sourceUri: await writeFakePhoto(env.srcDir, 'food.jpg'), captureSource: 'camera' as const, width: 320, height: 240 };
-  const { mealId } = await submitPhoto(env.deps, { ...input, recognizeWithConsent: key ? true : undefined });
+  const { mealId } = await submitPhoto(env.deps, { ...input });
   if (key) await runPendingJobs(env.deps);
   const before = (await findMealRecord(env.deps.db, mealId))!;
   env.clock.t++;
   return { env, mealId, before, input };
 }
 async function approve(env: Awaited<ReturnType<typeof makeEnv>>, jobId: string) {
-  await authorizeJobs(env.deps.db, [jobId], (await env.deps.keys.verifiedInstance())!, env.clock.t, 'manual');
+  await authorizeJobs(env.deps.db, [jobId], (await env.deps.visionGateway?.identity())!, env.clock.t, 'manual');
 }
 async function snapshot(env: Awaited<ReturnType<typeof makeEnv>>, mealId: string) {
   return {
@@ -42,31 +43,23 @@ test('append preserves identity/date/slot; independently authorized single new p
     assert.deepEqual(await snapshot(env, mealId), base);
     assert.equal((await listMealPhotos(db, mealId)).length, 2);
     assert.equal(await db.getFirstAsync('SELECT * FROM job_cost_consents WHERE job_id=?', [added.jobId]), null);
-    await runPendingJobs(env.deps); // cancel authorization / original authorization cannot authorize append
+    await restoreSubmittedJobs(env.deps); // cancel authorization / original authorization cannot authorize append
     assert.equal(env.calls.length, 1);
     const photo = await db.getFirstAsync<{ relative_path: string }>('SELECT relative_path FROM meal_photos WHERE id=(SELECT photo_id FROM ai_jobs WHERE id=?)', [added.jobId]);
-    const prepared: string[] = [];
-    env.deps.prepareImage = async uri => { prepared.push(uri); return { base64: 'TkVX', sha256: '0'.repeat(64), width: 10, height: 10 }; };
+    assert.ok(await env.deps.files.exists(photo!.relative_path));
     const result = JSON.parse(VALID_RECOGNITION);
     result.food_items = [ { ...result.food_items[0], display_name: '鸡蛋', kcal: 80, protein_g: 6, fat_g: 5, carbs_g: 1,
       portion: { ...(result.food_items[0].portion as Record<string, unknown>), group: 'egg' } },
       { ...result.food_items[0], display_name: '重复的米饭',
         portion: { ...(result.food_items[0].portion as Record<string, unknown>), group: 'rice-2' } } ];
-    env.setResponder(async () => okCompletion(JSON.stringify(result)));
-    await approve(env, added.jobId);
-    await runPendingJobs(env.deps);
-    assert.deepEqual(prepared, [env.deps.files.toUri(photo!.relative_path)]);
-    const sent = JSON.stringify(env.calls[1]!.body);
-    const body = env.calls[1]!.body as { messages: { content: { type: string }[] }[] };
-    assert.equal(body.messages[1]!.content.filter(c => c.type === 'image_url').length, 1);
-    assert.match(sent, /TkVX/);
+    await seedLegacyReview(env, added.jobId, JSON.stringify(result));
     assert.deepEqual(await snapshot(env, mealId), base);
     const pending = (await pendingAppend(db, mealId))!;
     assert.equal(pending.foods.length, 2);
     assert.equal(JSON.parse((await findMealRecord(db, mealId))!.result_json!).food_items[0].display_name, '米饭');
     await assert.rejects(appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'blocked' }), /先确认或放弃/);
     await assert.rejects(queueMealCorrection(db, { mealId, jobId: 'correct', description: '鸡蛋', promptVersion: PROMPT_VERSION,
-      now: env.clock.t, keyInstanceId: (await env.deps.keys.verifiedInstance())! }), /先确认或放弃/);
+      now: env.clock.t, keyInstanceId: (await env.deps.visionGateway?.identity())! }), /先确认或放弃/);
     await resolveAppend(db, mealId, added.jobId, [0, 0], ++env.clock.t);
     assert.equal((await findMealRecord(db, mealId))!.revision, before.revision + 1);
     const dash = await loadDashboard(db, env.clock.t, 480);
@@ -89,7 +82,7 @@ test('discard all changes no revision/foods and permits another append; concurre
     assert.ok(a); assert.ok(b);
     assert.equal(a.jobId, b.jobId); assert.equal(a.created, true); assert.equal(b.created, false);
     assert.equal((await listMealPhotos(env.deps.db, mealId)).length, 2);
-    await approve(env, a.jobId); await runPendingJobs(env.deps);
+    await seedLegacyReview(env, a.jobId);
     await resolveAppend(env.deps.db, mealId, a.jobId, [], ++env.clock.t);
     assert.deepEqual(await snapshot(env, mealId), base);
     assert.equal(await pendingAppend(env.deps.db, mealId), null);
@@ -106,7 +99,7 @@ for (const state of ['queued', 'processing', 'retry_wait']) test(`${state} block
     await assert.rejects(appendMealPhoto(env.deps, { ...input, mealId, clientOpId: state }), /正在识别/);
     assert.deepEqual(await env.deps.files.listPhotos(), files);
     await assert.rejects(queueMealCorrection(env.deps.db, { mealId, jobId: 'blocked', description: '米饭', promptVersion: PROMPT_VERSION,
-      now: env.clock.t, keyInstanceId: (await env.deps.keys.verifiedInstance())! }), /正在识别/);
+      now: env.clock.t, keyInstanceId: (await env.deps.visionGateway?.identity())! }), /正在识别/);
   } finally { env.cleanup(); }
 });
 
@@ -115,7 +108,7 @@ test('five nondeleted photos limit and deleted-meal race reject and clean persis
   try {
     for (let i = 0; i < 4; i++) {
       const add = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: `add-${i}` });
-      await approve(env, add.jobId); await runPendingJobs(env.deps);
+      await seedLegacyReview(env, add.jobId);
       await resolveAppend(env.deps.db, mealId, add.jobId, [], ++env.clock.t);
     }
     await env.deps.db.runAsync("UPDATE meal_photos SET status='missing' WHERE id=(SELECT id FROM meal_photos WHERE meal_id=? LIMIT 1)", [mealId]);
@@ -148,23 +141,26 @@ for (const bad of ['unreliable', 'empty', 'http', 'parse']) test(`append ${bad} 
     assert.equal((await findMealRecord(env.deps.db, mealId))!.job_state, 'failed_final');
     assert.equal((await loadDashboard(env.deps.db, env.clock.t, 480)).total?.kcal, 195);
     env.setResponder(async () => okCompletion(VALID_RECOGNITION));
-    await approve(env, add.jobId); await runPendingJobs(env.deps);
-    assert.ok(await pendingAppend(env.deps.db, mealId));
+    const retryJobId = env.deps.newId();
+    if (await hasGatewayOperation(env.deps.db, add.jobId)) {
+      await retrySubmittedMealJob(env.deps.db, { sourceJobId: add.jobId, jobId: retryJobId, now: ++env.clock.t });
+      assert.equal((await runPendingJobs(env.deps, { targetJobId: retryJobId })).completed, 1);
+    } else {
+      assert.equal((await runPendingJobs(env.deps, { targetJobId: add.jobId })).completed, 1);
+    }
+    assert.equal((await loadDashboard(env.deps.db, env.clock.t, 480)).total?.kcal, 390);
   } finally { env.cleanup(); }
 });
 
-test('no key / paused key save only, no inherited consent, no transport request', async () => {
+test('a local or restored account does not automatically submit an unconfirmed append', async () => {
   const { env, mealId, input } = await setup();
   try {
-    await env.deps.keys.remove();
+    env.deps.visionGateway = undefined;
     const add = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'no-key' });
-    assert.equal((await runPendingJobs(env.deps)).stopReason, 'no_key');
+    assert.equal((await restoreSubmittedJobs(env.deps)).processed, 0);
     assert.equal(env.calls.length, 1);
-    await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
-    await setKeyPauseReason(env.deps.db, 'auth');
-    assert.equal((await runPendingJobs(env.deps)).stopReason, 'key_paused');
-    await setKeyPauseReason(env.deps.db, null);
-    await runPendingJobs(env.deps);
+    env.enableAi();
+    await restoreSubmittedJobs(env.deps);
     assert.equal(env.calls.length, 1);
     assert.equal(await env.deps.db.getFirstAsync('SELECT * FROM job_cost_consents WHERE job_id=?', [add.jobId]), null);
   } finally { env.cleanup(); }
@@ -203,7 +199,7 @@ test('review survives persistence reload, refuses stale revisions and accepts di
   const { env, mealId, input } = await setup();
   try {
     const add = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'stale' });
-    await approve(env, add.jobId); await runPendingJobs(env.deps);
+    await seedLegacyReview(env, add.jobId);
     // Simulate a conflicting external write to the meal's version. Guard remains in the transaction.
     await env.deps.db.runAsync('UPDATE meals SET revision=revision+1 WHERE id=?', [mealId]);
     const base = await snapshot(env, mealId);
@@ -223,7 +219,7 @@ test('many accepted candidates across photos keep canonical detail foods and nut
     env.setResponder(async () => okCompletion(JSON.stringify(result)));
     for (let i = 0; i < 2; i++) {
       const add = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: `twenty-${i}` });
-      await approve(env, add.jobId); await runPendingJobs(env.deps);
+      await seedLegacyReview(env, add.jobId, JSON.stringify(result));
       await resolveAppend(env.deps.db, mealId, add.jobId, Array.from({ length: 20 }, (_, j) => j), ++env.clock.t);
     }
     const record = (await findMealRecord(env.deps.db, mealId))!;
@@ -248,7 +244,7 @@ test('confirm failure rolls back copied foods, deleted old rows, review state an
   const { env, mealId, input } = await setup();
   try {
     const add = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'rollback' });
-    await approve(env, add.jobId); await runPendingJobs(env.deps);
+    await seedLegacyReview(env, add.jobId);
     const base = await snapshot(env, mealId);
     const transaction = env.deps.db.transaction;
     env.deps.db.transaction = task => transaction(tx => task({ ...tx, runAsync: async (sql, params) => {
@@ -302,8 +298,8 @@ test('unconfirmed appended photo stays queued across queue runs and restart with
   try {
     const added = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'consent-required' });
     const calls = env.calls.length;
-    await runPendingJobs(env.deps);
-    await runPendingJobs(env.deps);
+    await restoreSubmittedJobs(env.deps);
+    await restoreSubmittedJobs(env.deps);
     const job = await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM ai_jobs WHERE id=?', [added.jobId]);
     const consent = await env.deps.db.getFirstAsync('SELECT * FROM job_cost_consents WHERE job_id=?', [added.jobId]);
     assert.equal(job?.state, 'queued');
@@ -319,7 +315,7 @@ test('delivery_uncertain appended job is not automatically resent', async () => 
     await approve(env, added.jobId);
     await markDeliveryUncertain(env.deps.db, added.jobId, ++env.clock.t);
     const calls = env.calls.length;
-    await runPendingJobs(env.deps);
+    await restoreSubmittedJobs(env.deps);
     const consent = await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM job_cost_consents WHERE job_id=?', [added.jobId]);
     assert.equal(consent?.state, 'delivery_uncertain');
     assert.equal(env.calls.length, calls);
@@ -329,14 +325,13 @@ test('delivery_uncertain appended job is not automatically resent', async () => 
 test('accepted append keeps the original excluded evidence and does not recount it', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     const fish = { display_name: '香辣烤鱼', visual_evidence: '整鱼覆辣椒', preparation: '烤', exclusion_reason: '个人摄入不明',
       portion: { group: 'fish', region: '主盘', scope: 'shared', kind: 'mixed', size: 'large', basis: '' } };
     env.setResponder(async () => okCompletion(JSON.stringify({ food_items: [], shared_plate_or_portion_ambiguous: true,
       unreliable_image: false, uncertainty_notes: [], excluded_items: [fish] })));
     const input = { sourceUri: await writeFakePhoto(env.srcDir, 'fish.jpg'), captureSource: 'camera' as const, width: 320, height: 240 };
-    const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'fish-base', recognizeWithConsent: true });
+    const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'fish-base' });
     await runPendingJobs(env.deps);
     assert.equal((await loadDashboard(env.deps.db, env.clock.t, 480)).total, null);
 
@@ -366,14 +361,13 @@ test('accepted append keeps the original excluded evidence and does not recount 
 test('historical accepted append without carried field still exposes old excluded evidence', async () => {
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     const fish = { display_name: '香辣烤鱼', visual_evidence: '整鱼覆辣椒', preparation: '烤', exclusion_reason: '个人摄入不明',
       portion: { group: 'fish', region: '主盘', scope: 'shared', kind: 'mixed', size: 'large', basis: '' } };
     env.setResponder(async () => okCompletion(JSON.stringify({ food_items: [], shared_plate_or_portion_ambiguous: true,
       unreliable_image: false, uncertainty_notes: [], excluded_items: [fish] })));
     const input = { sourceUri: await writeFakePhoto(env.srcDir, 'history-fish.jpg'), captureSource: 'camera' as const, width: 320, height: 240 };
-    const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'history-fish-base', recognizeWithConsent: true });
+    const { mealId } = await submitPhoto(env.deps, { ...input, clientOpId: 'history-fish-base' });
     await runPendingJobs(env.deps);
     const added = await appendMealPhoto(env.deps, { ...input, mealId, clientOpId: 'history-fish-append' });
     env.setResponder(async () => okCompletion(VALID_RECOGNITION));
@@ -388,7 +382,7 @@ test('historical accepted append without carried field still exposes old exclude
     await env.deps.db.runAsync('UPDATE ai_jobs SET result_json=? WHERE id=?', [JSON.stringify(old), active!.id]);
 
     const view = await createMealDetailReader({ db: env.deps.db, now: env.deps.now, tzOffsetMin: env.deps.tzOffsetMin,
-      verifiedKeyInstance: () => env.deps.keys.verifiedInstance() }).read(mealId);
+      verifiedKeyInstance: async () => env.deps.visionGateway?.identity() ?? null }).read(mealId);
     assert.deepEqual(view.historicalExcluded.map((food: { display_name: string }) => food.display_name), ['香辣烤鱼']);
   } finally { env.cleanup(); }
 });

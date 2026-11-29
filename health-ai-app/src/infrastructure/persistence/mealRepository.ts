@@ -17,7 +17,6 @@ import { clearMealTaskText } from './mealTaskPrivacy.ts';
 import type { ErrorClass, FailureDecision, JobState } from '../../domain/jobs/jobPolicy.ts';
 import { MAX_ATTEMPTS, PROCESSING_LEASE_MS } from '../../domain/jobs/jobPolicy.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
-import { isSingleRequestTestMode } from '../../config/featureFlags.ts';
 import { computeMealDateEdit, type MealDateEditInput } from '../../domain/time/mealDateEdit.ts';
 import { formatClock } from '../../domain/time/display.ts';
 import { periodOf } from '../../domain/meals/period.ts';
@@ -158,7 +157,7 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
         WHERE j.state IN ('queued','retry_wait')
           AND (? IS NULL OR j.id = ?)
           AND c.state = 'granted' AND c.remaining_requests > 0 AND c.key_instance_id = ?
-          AND ? = 1 AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'deepseek_key_paused_reason')
+          AND ? = 1
           AND (j.next_attempt_at IS NULL OR j.next_attempt_at <= ?)
           AND m.deleted_at IS NULL
           AND NOT ${retiredReplaceJob('j')}
@@ -219,7 +218,7 @@ export async function authorizeJobs(db: SqlDatabase, jobIds: string[], keyInstan
 
 async function grantJobConsent(txn: Pick<SqlDatabase, 'runAsync'>, jobId: string, keyInstanceId: string, now: number,
   source: 'manual' | 'new_photo', allowedRequests = MAX_ATTEMPTS): Promise<void> {
-  const budget = isSingleRequestTestMode() ? 1 : allowedRequests;
+  const budget = allowedRequests;
   await txn.runAsync(`INSERT INTO job_cost_consents (job_id,state,authorized_at,source,notice_version,rule_version,allowed_requests,remaining_requests,key_instance_id)
     VALUES (?, 'granted', ?, ?, 'cost-notice-v1', 'queue-v1', ?, ?, ?)
     ON CONFLICT(job_id) DO UPDATE SET state='granted', authorized_at=excluded.authorized_at, source=excluded.source,
@@ -235,7 +234,7 @@ export async function queueMealCorrection(db: SqlDatabase, i: {
   assertEditingAvailable();
   const description = i.description.trim();
   if ((!description && !i.rerecognize) || description.length > 1000) throw new Error('补充说明需要在 1–1000 个字符之间');
-  if (!i.keyInstanceId && !i.rerecognize) throw new Error('请先重新测试 AI Key');
+  if (!i.keyInstanceId && !i.rerecognize) throw new Error('请先登录轻食记后再识别');
   let photoId = '';
   await db.transaction(async (txn) => {
     await assertMealCanChangePhotos(txn, i.mealId);
@@ -273,8 +272,7 @@ export async function queueMealCorrection(db: SqlDatabase, i: {
  * 请求前先记录可能送达并扣预算；崩溃时保守要求重新确认。
  *
  * `validate` 与 claimNextJob 一样在事务**之前**执行（读 SecureStore 与原生网络状态，不该占着写锁）。
- * 调用方在 withKeyGate 内调用本函数，Key 的所有变更也走同一个 gate，所以 validate 与事务之间 Key 不会变；
- * 事务内 WHERE 仍核对 key_instance_id、暂停标记、剩余额度与任务状态。
+ * 事务内 WHERE 核对授权的归属、剩余额度与任务状态。
  */
 const gatewayOperation = (jobId: string) => 'ai_gateway_operation:' + jobId;
 
@@ -324,9 +322,8 @@ export async function reserveRequest(db: SqlDatabase, jobId: string, instance: s
     if (await txn.getFirstAsync('SELECT 1 FROM app_settings WHERE key=?', [gatewayOperation(jobId)])) return;
     const update = await txn.runAsync(`UPDATE job_cost_consents SET remaining_requests=CASE WHEN ?=1 THEN 0 ELSE remaining_requests-1 END
       WHERE job_id=? AND state='granted' AND key_instance_id=? AND remaining_requests>0 AND ?=1
-      AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key='deepseek_key_paused_reason')
       AND EXISTS (SELECT 1 FROM ai_jobs j JOIN meals m ON m.id=j.meal_id WHERE j.id=job_cost_consents.job_id AND j.state='processing' AND m.deleted_at IS NULL AND NOT ${retiredReplaceJob('j')})`,
-    [isSingleRequestTestMode() || singleRequest ? 1 : 0, jobId, instance, online ? 1 : 0]);
+    [singleRequest ? 1 : 0, jobId, instance, online ? 1 : 0]);
     if (!update.changes) return;
     await txn.runAsync(`INSERT INTO job_request_attempts (job_id,started_at,outcome) VALUES (?,?,'reserved')`, [jobId, now]);
     if (throughGateway) await txn.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?)', [gatewayOperation(jobId), String(now)]);
@@ -396,8 +393,8 @@ export async function requeueUnsentJob(db: SqlDatabase, jobId: string, now: numb
   await db.transaction(async tx => {
     const job = await tx.getFirstAsync<{ meal_id: string }>("SELECT meal_id FROM ai_jobs WHERE id=? AND state='processing'", [jobId]);
     await tx.runAsync('DELETE FROM app_settings WHERE key=?', [gatewayOperation(jobId)]);
-    if (!job) return;
     await releaseReservedRequest(tx, jobId, now);
+    if (!job) return;
     await tx.runAsync(`UPDATE ai_jobs SET state='queued', attempts=MAX(0,attempts-1), locked_at=NULL,
       next_attempt_at=?, last_error_class='unknown', last_error_message='本地处理失败，请重试', updated_at=? WHERE id=? AND state='processing'`, [now, now, jobId]);
     await syncMealStatusFromJobs(tx, now, [job.meal_id]);
@@ -873,21 +870,6 @@ export async function listReferencedPhotoPaths(db: SqlDatabase): Promise<string[
 }
 
 /**
- * 心跳用：只在确实有任务可推进时才唤醒队列，避免空转读取 Key 与原生配置。只读。
- *
- * 条件必须与 claimNextJob 一致，否则会出现「心跳说有事、领取说没事」的稳定空转：
- * - 退避中的 retry_wait 不算可运行（原来的实现漏了 next_attempt_at，退避最长 30 分钟里
- *   每 30 秒都会唤醒一次整条队列：写事务 + 多次 Keystore 解密 + 原生网络查询，全部空跑）；
- * - 没有有效授权（无 Key、额度用尽）不算可运行；
- * - Key 处于暂停状态不算可运行。
- *
- * 仍待处理的 processing 任务（超过租约）照旧唤醒：它需要被 recoverInterruptedJobs 回收并纠正状态，
- * 即使回收后暂时无法领取，也应该先把「正在识别」的状态收敛掉，否则界面会一直卡在进行中。
- *
- * 注意：这里无法校验 consent.key_instance_id（读取当前实例要走 Keystore，正是本函数要避免的）。
- * 更换 Key 后旧授权任务会在心跳里多唤醒一次、由 claimNextJob 拒绝后停止，代价可接受。
- */
-/**
  * 识别中心跳用的轻量指纹：在途任务的条数 + 最新更新时刻。走 state 索引，一条 SQL。
  * 指纹不变说明首页要显示的内容没变，心跳就不读整份快照、不 setState。
  * 任务完成会离开在途集合（条数或时刻变化），因此完成那一刻一定会刷新。
@@ -898,25 +880,20 @@ export async function inFlightJobSignature(db: SqlDatabase): Promise<string> {
   return `${r?.n ?? 0}:${r?.u ?? 0}`;
 }
 
-export async function hasRunnableJobs(db: SqlDatabase, now: number): Promise<boolean> {
+/** 没有网关时，只为超出租约的本机在途任务启动状态恢复。 */
+export async function hasInterruptedJobs(db: SqlDatabase, now: number): Promise<boolean> {
   const r = await db.getFirstAsync<{ ok: number }>(
     `SELECT 1 AS ok FROM ai_jobs j JOIN meals m ON m.id = j.meal_id
       WHERE m.deleted_at IS NULL AND NOT ${retiredReplaceJob('j')}
-        AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = '${KEY_PAUSE}')
-        AND (
-          (j.state IN ('queued','retry_wait')
-            AND (j.next_attempt_at IS NULL OR j.next_attempt_at <= ?)
-            AND EXISTS (SELECT 1 FROM job_cost_consents c
-                        WHERE c.job_id = j.id AND c.state = 'granted' AND c.remaining_requests > 0))
-          OR (j.state = 'processing' AND j.locked_at <= ?)
-        )
-      LIMIT 1`, [now, now - PROCESSING_LEASE_MS],
+        AND j.state = 'processing' AND j.locked_at <= ?
+        AND NOT EXISTS (SELECT 1 FROM app_settings s WHERE s.key = 'ai_gateway_operation:' || j.id)
+      LIMIT 1`, [now - PROCESSING_LEASE_MS],
   );
   return r?.ok === 1;
 }
 
 /**
- * W1-11：保存 / 替换 Key 前查真实的待识别数量（排队或等待重试、餐食未删除）。只读。
+ * 查待识别数量（排队或等待重试、餐食未删除）。只读。
  */
 export async function countPendingRecognition(db: SqlDatabase): Promise<number> {
   const r = await db.getFirstAsync<{ n: number }>(
@@ -942,7 +919,7 @@ export async function countResumableAuthorizedJobs(db: SqlDatabase, keyInstanceI
        JOIN job_cost_consents c ON c.job_id=j.id
       WHERE j.state IN ('queued','retry_wait') AND m.deleted_at IS NULL AND p.status='local_saved' AND NOT ${retiredReplaceJob('j')}
         AND c.state='granted' AND c.remaining_requests>0 AND c.key_instance_id=?`,
-    [isSingleRequestTestMode() ? 1 : MAX_ATTEMPTS, keyInstanceId],
+    [MAX_ATTEMPTS, keyInstanceId],
   );
   return { taskCount: r?.task_count ?? 0, remainingRequests: r?.remaining_requests ?? 0 };
 }
@@ -999,29 +976,6 @@ export async function listRecordDates(db: SqlDatabase, from: string, to: string)
 export async function countMeals(db: SqlDatabase): Promise<number> {
   const r = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM meals');
   return r?.n ?? 0;
-}
-
-/* ---------- app_settings：Key 暂停标记 ---------- */
-
-const KEY_PAUSE = 'deepseek_key_paused_reason';
-
-export async function getKeyPauseReason(db: SqlDatabase): Promise<string | null> {
-  const r = await db.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key = ?', [KEY_PAUSE]);
-  return r?.value ?? null;
-}
-
-/** W1-11：'unverified' = 第一次保存的 Key 测试没成功（网络等原因），在测试成功前不自动识别 */
-export type KeyPauseReason = ErrorClass | 'unverified' | 'awaiting_resume_confirmation';
-
-export async function setKeyPauseReason(db: SqlDatabase, reason: KeyPauseReason | null): Promise<void> {
-  if (reason === null) {
-    await db.runAsync('DELETE FROM app_settings WHERE key = ?', [KEY_PAUSE]);
-  } else {
-    await db.runAsync(
-      'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-      [KEY_PAUSE, reason],
-    );
-  }
 }
 
 /** 只保存餐次，不影响识别版本、记录时间或统计日。 */

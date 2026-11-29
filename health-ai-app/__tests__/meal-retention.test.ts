@@ -6,11 +6,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { deferredStartupMaintenance, deleteMeal } from '../src/application/keyAndMaintenance.ts';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { clearDeletedMealDescriptions, purgeDeletedMealRemnants, RETENTION_INTERVAL_MS } from '../src/infrastructure/persistence/retention.ts';
-import { reserveRequest, startReservedMealRequest } from '../src/infrastructure/persistence/mealRepository.ts';
-import { makeEnv, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { authorizeJobs, reserveRequest, startReservedMealRequest } from '../src/infrastructure/persistence/mealRepository.ts';
+import { makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 type Env = Awaited<ReturnType<typeof makeEnv>>;
 const HOUR = 60 * 60 * 1000;
@@ -89,8 +89,7 @@ test('启动隐私清理不受七天节流影响，也不执行子行清理', as
 });
 
 async function verified(env: Env) {
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
 }
 
 /** 拍一张、跑完识别（产生 food_items + job_request_attempts），返回 mealId */
@@ -99,8 +98,8 @@ async function capturedMeal(env: Env, name: string): Promise<string> {
     clientOpId: name,
     sourceUri: await writeFakePhoto(env.srcDir, name),
     captureSource: 'camera', width: 10, height: 10,
-    recognizeWithConsent: true,
   });
+  await authorizeJobs(env.deps.db, [r.jobId!], env.deps.visionGateway!.identity()!, env.clock.t, 'manual');
   return r.mealId;
 }
 
@@ -114,6 +113,7 @@ test('已删除超过保留期的餐食：子行回收，meals 行与其它餐�
   try {
     await verified(env);
     const deletedId = await capturedMeal(env, 'deleted.jpg');
+    await runPendingJobs(env.deps);
     const keptId = await capturedMeal(env, 'kept.jpg');
     await runPendingJobs(env.deps);
     // 前提：两餐都有完整的子行
@@ -199,7 +199,10 @@ async function deletedMeals(env: Env, count: number): Promise<string[]> {
   for (let i = 0; i < count; i++) {
     ids.push(await capturedMeal(env, `retention-${i}.jpg`));
   }
-  await runPendingJobs(env.deps);
+  for (const id of ids) {
+    const row = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [id]))!;
+    await runPendingJobs(env.deps, { targetJobId: row.id });
+  }
   for (const id of ids) {
     await deleteMeal(env.deps, id);
     env.clock.t += 1;

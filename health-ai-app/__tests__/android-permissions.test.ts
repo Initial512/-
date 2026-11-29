@@ -26,7 +26,7 @@ function resolveConfig(profile?: string) {
 test('B-05 production and isolated profiles emit an overlay removal marker; development preserves debugging permission', () => {
   const metadata = require('../package.json');
   const base = require('../app.json').expo;
-  for (const profile of [undefined, 'preview', 'single-request', 'development', 'native-test']) {
+  for (const profile of [undefined, 'preview', 'development', 'native-test']) {
     const config = resolveConfig(profile);
     assert.equal(config.version, metadata.version);
     assert.equal(config.android.versionCode, metadata.androidVersionCode);

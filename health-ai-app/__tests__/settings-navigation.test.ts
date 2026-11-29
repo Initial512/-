@@ -7,7 +7,7 @@ test('settings pushes from me once; child pages return to settings; settings pop
   const settings = navReducer(me, { type: 'push', route: { name: 'settings' } });
   assert.deepEqual(settings.stack, [{ name: 'me' }, { name: 'settings' }]);
   assert.equal(navReducer(settings, { type: 'push', route: { name: 'settings' } }), settings);
-  for (const name of ['aiKey', 'privacy', 'internal', 'generalSettings', 'syncSettings', 'about'] as const) {
+  for (const name of ['about', 'privacy', 'internal', 'generalSettings', 'syncSettings', 'about'] as const) {
     const child = navReducer(settings, { type: 'push', route: { name } });
     assert.deepEqual(currentRoute(navReducer(child, { type: 'pop' })), { name: 'settings' });
   }

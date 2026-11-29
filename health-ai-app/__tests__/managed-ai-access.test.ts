@@ -8,9 +8,7 @@ import { SyntheticAccountBackend } from '../src/application/accounts/mock.ts';
 import { classifyGatewayRejection, createVisionGateway } from '../src/application/accounts/visionGateway.ts';
 import { waitForPoll } from '../src/application/gatewayPolling.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
-import { readKeyStatus } from '../src/application/keySetup.ts';
 import { askRecipeAssistant } from '../src/application/recipeAssistant.ts';
-import { prepareStartupState } from '../src/application/startupQueries.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { retrySubmittedMealJob } from '../src/infrastructure/persistence/mealRepository.ts';
@@ -288,9 +286,6 @@ test('managed recognition keeps the same timeout and stops polling when cancelle
 test('managed recognition needs no personal DeepSeek Key: status, startup and a mock HTTPS-style submission', async () => {
   const m = await managedMeal([() => ({ state: 'queued' }), () => ({ state: 'succeeded', result: { content: VALID_RECOGNITION } })]);
   try {
-    assert.equal((await m.deps.keys.status()).hasKey, false);
-    assert.equal((await readKeyStatus(m.deps)).kind, 'verified');
-    assert.equal((await prepareStartupState(m.deps)).hasKey, false);
     const summary = await runPendingJobs(m.deps, { targetJobId: m.job.id, trigger: 'manual' });
     assert.equal(summary.completed, 1);
     assert.deepEqual(m.log, ['POST /v1/ai/recognitions', 'GET lookup']);
@@ -529,7 +524,6 @@ test('managed recipe assistant reports quota, disabled service and pending resul
       } }, [], '晚餐');
       assert.equal(result.kind as string, kind);
       const notice = describeAskFailure(result as Parameters<typeof describeAskFailure>[0]);
-      assert.equal(notice.action, undefined);
       assert.doesNotMatch(notice.text, /Key|密钥/);
       assert.equal(lookups.length, lookup ? 1 : 0);
       assert.equal(env.calls.length, 0);
@@ -1227,4 +1221,40 @@ test('photo save failure offers retry without asking for a DeepSeek Key', () => 
   const reviewCopy = camera.match(/title="照片保存失败"[\s\S]*?<\/Sheet>/)?.[0] ?? '';
   assert.match(reviewCopy, /label="重试"/);
   assert.doesNotMatch(reviewCopy, /Key|密钥|轻食记服务/);
+});
+
+test('client upgrade preserves the legacy photo and queued consent without auto-submitting it to the account gateway', async () => {
+  const env = await makeEnv();
+  try {
+    const uri = await writeFakePhoto(env.srcDir, 'upgrade-old-photo.jpg');
+    const meal = await submitPhoto(env.deps, {
+      clientOpId: 'upgrade-old-meal', sourceUri: uri, captureSource: 'camera', width: 10, height: 10,
+    });
+    const jobId = meal.jobId!;
+    const photo = (await env.deps.db.getFirstAsync<{ relative_path: string; sha256: string }>(
+      'SELECT relative_path,sha256 FROM meal_photos WHERE meal_id=?', [meal.mealId]))!;
+    await env.deps.db.runAsync(
+      `INSERT INTO job_cost_consents
+        (job_id,state,authorized_at,source,notice_version,rule_version,allowed_requests,remaining_requests,key_instance_id)
+        VALUES (?,'granted',?,'new_photo','cost-notice-v1','queue-v1',3,3,'retired-local-credential')`,
+      [jobId, env.clock.t],
+    );
+    env.nodeDb.close();
+    const reopened = await openNodeDb(env.dbPath);
+    try {
+      env.deps.db = reopened.db;
+      env.enableAi();
+      for (const trigger of ['app_start', 'app_resume', 'network_restored', 'due_check']) {
+        assert.equal((await runPendingJobs(env.deps, { trigger, localOnly: true })).processed, 0);
+      }
+      assert.equal(env.calls.length, 0);
+      assert.equal(await env.deps.files.sha256(photo.relative_path), photo.sha256);
+      assert.ok(await reopened.db.getFirstAsync('SELECT id FROM meals WHERE id=? AND deleted_at IS NULL', [meal.mealId]));
+      assert.equal((await reopened.db.getFirstAsync<{ remaining_requests: number }>(
+        'SELECT remaining_requests FROM job_cost_consents WHERE job_id=?', [jobId]))!.remaining_requests, 3);
+      assert.equal((await runPendingJobs(env.deps, { trigger: 'manual', targetJobId: jobId })).completed, 1);
+      assert.deepEqual(env.calls.map(call => call.url), ['/v1/ai/recognitions']);
+      assert.equal(await env.deps.files.sha256(photo.relative_path), photo.sha256);
+    } finally { reopened.close(); }
+  } finally { env.cleanup(); }
 });

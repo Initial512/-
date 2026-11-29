@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
 import { useLocalSnapshot } from '../../src/app/useLocalSnapshot.ts';
 import { saveHealthProfile } from '../../src/infrastructure/persistence/healthRepository.ts';
-import { TEST_KEY, makeEnv, writeFakePhoto } from '../helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto } from '../helpers/nodeAdapters.ts';
 
 test('重复刷新保留未变化的日期与 Key 引用，真实变更照常发布', async () => {
   const env = await makeEnv();
@@ -19,8 +19,7 @@ test('重复刷新保留未变化的日期与 Key 引用，真实变更照常发
       expect(result.current.data.dateFloorSources).toBe(initial.dateFloorSources);
       expect(result.current.data.keyState).toBe(initial.keyState);
 
-      await env.deps.keys.save(TEST_KEY);
-      await env.deps.keys.markVerified(env.clock.t);
+      env.enableAi();
       await saveHealthProfile(env.deps.db, {
         age: 30, heightCm: 170, weightKg: 70, sex: 'male', activity: 'moderate', goal: 'maintain', healthScope: 'general',
       }, null, env.clock.t);

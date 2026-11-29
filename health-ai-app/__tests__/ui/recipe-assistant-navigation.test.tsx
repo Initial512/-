@@ -28,8 +28,7 @@ beforeEach(async () => {
   await saveHealthProfile(env.deps.db, {
     sex: 'male', age: 30, heightCm: 170, weightKg: 70, activity: 'moderate', goal: 'maintain', healthScope: 'general',
   }, null, env.clock.t);
-  await env.deps.keys.save('synthetic-ui-test-key-value');
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   jest.mocked(createAppDeps).mockResolvedValue(env.deps);
 });
 

@@ -12,7 +12,6 @@ import { FadeIn, colors, rootTitleStyle } from '../../ui/qingshi/index.tsx';
 import { BrandHalo } from '../accounts/BrandHalo.tsx';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import type { MeRow } from '../../config/featureFlags.ts';
-import { privacySendLine } from '../meals/consentCopy.ts';
 import { PageScaffold, PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { SettingsGroup, SettingsItem } from './SettingsList.tsx';
 
@@ -108,7 +107,7 @@ export function PermissionsScreen({ onBack }: { onBack: () => void }) {
 export function PrivacyScreen({ onBack, managed = false }: { onBack?: () => void; managed?: boolean }) {
   const account = useAccountEntry();
   return <InformationScreen title="隐私政策" onBack={onBack} footer={`通用隐私条款 ${CURRENT_AGREEMENTS.privacy_version}${managed ? ` · 云同步授权 ${HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION}` : ''}`} providerPolicy sections={[
-    { title: '本机数据', lines: ['健康档案、目标、餐食记录和照片保存在设备本地，有账号时按账号隔离。卸载或清除应用数据会丢失未同步记录。此前确认过身份的账号在网络或账号服务暂时不可用时可以查看该账号的本机记录。', account ? '账号登录使用邮箱和密码。服务端保存密码哈希，以及账号同意的协议版本和时间。本机通过系统安全存储保存账号会话信息。' : '独立模式无需轻食记账号。'] },
+    { title: '本机数据', lines: ['健康档案、目标、餐食记录和照片保存在设备本地，有账号时按账号隔离。卸载或清除应用数据会丢失未同步记录。此前确认过身份的账号在网络或账号服务暂时不可用时可以查看该账号的本机记录。', account ? '账号登录使用邮箱和密码。服务端保存密码哈希，以及账号同意的协议版本和时间。本机通过系统安全存储保存账号会话信息。' : '本机记录可以离线使用。'] },
     { title: '清除缓存', lines: ['「设置 → 通用设置 → 清除缓存」会移除可重新下载的食谱资源、已失效的临时文件，以及已验证可从云端恢复的本机照片副本。餐食记录、识别结果、健康档案、营养目标、体重历史、登录状态、待同步操作及未备份照片都会保留。'] },
     ...(managed ? [{ title: '账号云同步', lines: [
       '你可在登录后单独同意，或从「设置 → 通用设置 → 云同步」开启。授权后，联网会自动同步健康档案、餐食及营养记录、目标、计划、体重历史和新保存的餐食照片原图。换机登录同一账号可恢复已同步的记录，打开餐食时会下载缺失的照片。此前未授权上传的照片留在原设备，已有的本机暂停设置继续生效。',
@@ -116,13 +115,10 @@ export function PrivacyScreen({ onBack, managed = false }: { onBack?: () => void
       '删除已同步的餐食或单张照片后，联网时会同步删除云端和同账号设备上的副本。注销会清除云端健康记录和照片并清理本机账号数据，已删除的数据会随受限备份到期移除。',
       '关闭云同步即撤回授权。同账号设备随后停止同步健康记录和餐食照片，已有的本机和云端数据保留。',
     ] }] : []),
-    { title: '香港服务与第三方 AI', lines: managed
-      ? ['登录信息和协议确认提交至香港轻食记服务。主动启动识别时，香港服务将本次压缩餐食照片、你填写的说明和识别提示发送给 DeepSeek，用于生成餐食识别结果。',
+    ...(managed ? [{ title: '香港服务与第三方 AI', lines: ['登录信息和协议确认提交至香港轻食记服务。主动启动识别时，香港服务将本次压缩餐食照片、你填写的说明和识别提示发送给 DeepSeek，用于生成餐食识别结果。',
         '主动提交 AI 食谱问题时，香港服务将本次问题和发送的对话上下文交给 DeepSeek，用于生成食谱建议。发给 DeepSeek 的请求仅含任务内容和必要提示。',
         '香港服务端对 AI 输入和结果作加密缓存。输入最长 24 小时到期，结果最长 7 天到期，由服务端清理；注销账号会清除该账号的 AI 内容缓存。DeepSeek 的处理和保留规则见下方链接。',
-        '识别和推荐需联网验证账号并使用服务端额度。请避免在照片或文字中包含与任务无关的个人信息。']
-      : ['主动启动识别时，应用将本次压缩餐食照片、你填写的说明和识别提示直接发送给 DeepSeek。', '测试 Key 使用内置测试图，费用由你的 DeepSeek 账户承担。', privacySendLine(), '主动提交 AI 食谱问题时，应用会发送输入文字、本次对话和食谱参考信息。'] },
-    ...(!managed ? [{ title: 'Key', lines: ['Key 保存在系统安全存储中，不进入数据库、日志或备份。', '删除 Key 后不会开始新的识别；已有餐食记录和排队照片仍保存在本机。'] }] : []),
+        '识别和推荐需联网验证账号并使用服务端额度。请避免在照片或文字中包含与任务无关的个人信息。'] }] : []),
     { title: '记录与估算', lines: ['删除餐食会一并删除照片、识别结果和食物明细，且无法撤销。已经发出的请求无法收回，仍可能继续处理或产生费用。', '识别结果是照片估算，不是实测或医学诊断。'] },
     { title: '健康目标计算依据与免责声明', lines: [
       '新建或重新计算目标时，App 根据档案中的年龄、身高、体重、公式生理参数、活动水平和目标，在本机使用 Mifflin–St Jeor 公式估算静息能量，再乘以活动系数估算维持热量。减脂或增重目标按现有 BMI 与热量规则调整。',
@@ -149,10 +145,7 @@ export function MeScreen({ planning = null, now, onEditProfile, onOpen, onSettin
           </LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#${avatarWash})`} /></Svg>
           <Icon name="person" color={colors.mistBlue} size={28} />
         </View>
-        <View style={s.identityText}>
-          <Text selectable numberOfLines={1} style={s.identityName}>{identity}</Text>
-          {email ? <Text style={s.identityCaption}>轻食记账号</Text> : null}
-        </View>
+        <Text selectable style={s.identityName}>{identity}</Text>
       </View>
       <ProfileSummary variant="qingshi" state={planning} now={now} onView={() => onOpen('health')}
         onEdit={(step) => onEditProfile ? onEditProfile(step) : onOpen('health')} />
@@ -174,7 +167,5 @@ const s = StyleSheet.create({
   // 头像：蓝到淡紫的柔和渐变底 + 白描边 + 一层很轻的投影，和首页的光感一致。
   avatar: { width: 60, height: 60, borderRadius: 30, overflow: 'hidden', borderWidth: 2, borderColor: colors.surface,
     boxShadow: '0px 4px 14px rgba(65,127,232,0.14)', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  identityText: { flex: 1, minWidth: 0, gap: 2 },
-  identityName: { color: colors.text, fontSize: 19, lineHeight: 26, fontWeight: '700', letterSpacing: -0.2 },
-  identityCaption: { color: colors.muted, fontSize: 13, lineHeight: 18 },
+  identityName: { flex: 1, minWidth: 0, color: colors.text, fontSize: 19, lineHeight: 26, fontWeight: '700', letterSpacing: -0.2 },
 });

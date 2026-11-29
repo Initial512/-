@@ -6,7 +6,6 @@ import type { Route } from './navigation/stack.ts';
  * internal 走 runInternalOnly，单独处理，所以是 null。
  */
 export const ME_ROUTES: Record<MeRow, Route | null> = {
-  aiKey: { name: 'aiKey' },
   health: { name: 'health', onboarding: false },
   privacy: { name: 'privacy' },
   terms: { name: 'terms' },

@@ -1,24 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { describeMealStatus, summarizeRecognition } from '../src/features/meals/mealStatus.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { findMealRecord, listActiveMeals, queueMealCorrection } from '../src/infrastructure/persistence/mealRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
-import { TEST_KEY, VALID_RECOGNITION, makeEnv, okCompletion, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { VALID_RECOGNITION, makeEnv, okCompletion, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 async function readyEnvironment() {
   const env = await makeEnv();
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   return env;
 }
 
 async function createRecognizedMeal(env: Awaited<ReturnType<typeof readyEnvironment>>) {
   const sourceUri = await writeFakePhoto(env.srcDir, 'meal.jpg');
   const saved = await submitPhoto(env.deps, { clientOpId: 'meal-op', sourceUri, captureSource: 'camera', width: 320, height: 240,
-    capturedAtUtc: null, recognizeWithConsent: true });
+    capturedAtUtc: null });
   assert.equal((await runPendingJobs(env.deps)).completed, 1);
   return saved.mealId;
 }
@@ -50,7 +49,7 @@ test('same-photo correction saves its hint, preserves old nutrition on failure, 
   try {
     const mealId = await createRecognizedMeal(env);
     const before = (await listActiveMeals(env.deps.db))[0]!;
-    const keyInstanceId = (await env.deps.keys.verifiedInstance())!;
+    const keyInstanceId = (await env.deps.visionGateway?.identity())!;
     env.clock.t += 1;
     await queueMealCorrection(env.deps.db, { mealId, jobId: 'correction-failed', description: '一碗螺蛳粉',
       promptVersion: PROMPT_VERSION, now: env.clock.t, keyInstanceId });
@@ -83,10 +82,10 @@ test('same-photo correction saves its hint, preserves old nutrition on failure, 
     assert.equal(row?.photo_id, before.photo_id);
     assert.equal(JSON.parse(row!.result_json!).food_items[0].display_name, '螺蛳粉');
     assert.equal(env.calls.length, 3);
-    const requestBody = env.calls[2]!.body as { messages: { role: string; content: { type: string; text?: string; image_url?: { url: string } }[] }[] };
-    const sentContent = requestBody.messages[1]!.content;
-    assert.match(sentContent[0]!.text!, /用户补充线索：一碗螺蛳粉/);
-    assert.equal(sentContent[1]!.image_url!.url, 'data:image/jpeg;base64,QUJDRA==');
+    const requestBody = env.calls[2]!.body as { user_description: string; image: { mime: string; base64: string } };
+    assert.equal(requestBody.user_description, '一碗螺蛳粉');
+    assert.equal(requestBody.image.mime, 'image/jpeg');
+    assert.equal(requestBody.image.base64, 'QUJDRA==');
     assert.equal((await env.deps.db.getFirstAsync<{ n: number }>('SELECT count(*) n FROM meals'))?.n, 1);
     assert.equal((await env.deps.db.getFirstAsync<{ n: number }>("SELECT count(*) n FROM food_items WHERE meal_id=? AND status='active'", [mealId]))?.n, 1);
     dashboard = await loadDashboard(env.deps.db, env.clock.t, 480);

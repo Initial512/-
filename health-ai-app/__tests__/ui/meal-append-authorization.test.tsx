@@ -8,7 +8,7 @@ import { createAppDeps } from '../../src/bootstrap/composition.ts';
 import { runPendingJobs } from '../../src/application/jobRunner.ts';
 import { appendMealPhoto } from '../../src/application/appendMealPhoto.ts';
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
-import { TEST_KEY, makeEnv, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-network', () => ({ addNetworkStateListener: () => ({ remove() {} }), getNetworkStateAsync: async () => ({ isConnected: false }) }));
@@ -32,11 +32,10 @@ const detail = () => jest.mocked(MealResultScreen).mock.calls.at(-1)![0];
 
 beforeEach(async () => {
   env = await makeEnv();
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   const sourceUri = await writeFakePhoto(env.srcDir, 'append-auth.jpg');
   const input = { sourceUri, captureSource: 'camera' as const, width: 10, height: 10 };
-  mealA = (await submitPhoto(env.deps, { ...input, clientOpId: 'a', recognizeWithConsent: true })).mealId;
+  mealA = (await submitPhoto(env.deps, { ...input, clientOpId: 'a' })).mealId;
   // 队列在 Jest 中被 mock；直接把首餐任务落成终态，允许随后追加照片。
   await env.deps.db.runAsync("UPDATE ai_jobs SET state='completed' WHERE meal_id=?", [mealA]);
   appendJob = (await appendMealPhoto(env.deps, { ...input, mealId: mealA, clientOpId: 'a-append' })).jobId;

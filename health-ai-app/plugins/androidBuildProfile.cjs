@@ -48,11 +48,10 @@ function readAndroidBuildProfile(env) {
   const profile = env.EAS_BUILD_PROFILE;
   const variant = env.APP_VARIANT;
   const easBuild = isEasBuild(env);
-  const singleRequest = variant === 'single-request';
-  const enabled = env.EXPO_PUBLIC_SINGLE_REQUEST_TEST === 'true';
-  const variants = ['development', 'preview', 'single-request', 'native-test', 'gateway-test', 'hosted-internal'];
+  const variants = ['development', 'preview', 'native-test', 'gateway-test', 'hosted-internal'];
   const gatewayTest = variant === 'gateway-test';
   const hostedInternal = variant === 'hosted-internal';
+  if (profile && !variants.includes(profile)) throw new Error('Unknown EAS build profile');
   if (variant && !variants.includes(variant)) throw new Error('Unknown APP_VARIANT');
   if (profile && variant && profile !== variant) {
     if (profile === 'preview') throw new Error('Preview cannot use an isolated APP_VARIANT');
@@ -60,11 +59,6 @@ function readAndroidBuildProfile(env) {
   }
   if (easBuild && variants.includes(profile) && profile !== variant) {
     throw new Error('EAS build requires the matching APP_VARIANT');
-  }
-  if (singleRequest !== enabled || (profile && (profile === 'single-request') !== singleRequest)
-    || (singleRequest && (env.EXPO_PUBLIC_INTERNAL_BUILD === 'true' || env.EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE === 'true'))
-    || (easBuild && singleRequest && profile !== 'single-request')) {
-    throw new Error('Single-request requires its matching EAS profile, variant and build flag');
   }
   if (gatewayTest !== (env.EXPO_PUBLIC_GATEWAY_TEST === 'true')
     || (profile && (profile === 'gateway-test') !== gatewayTest)) {
@@ -89,7 +83,7 @@ function readAndroidBuildProfile(env) {
       throw new Error('Managed gateway requires an HTTPS account API origin');
     }
   }
-  return { profile, singleRequest, gatewayTest, hostedInternal, managedGateway, nativeTest: profile === 'native-test' || variant === 'native-test' };
+  return { profile, gatewayTest, hostedInternal, managedGateway, nativeTest: profile === 'native-test' || variant === 'native-test' };
 }
 
 module.exports = {

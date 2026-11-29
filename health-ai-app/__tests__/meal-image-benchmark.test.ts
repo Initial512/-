@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { findMealRecord } from '../src/infrastructure/persistence/mealRepository.ts';
-import { makeEnv, okCompletion, TEST_KEY } from './helpers/nodeAdapters.ts';
+import { makeEnv, okCompletion } from './helpers/nodeAdapters.ts';
 
 type Item = { food: string; count: [number, number]; grams: number | null };
 function compare(truth: Item[], response: Item[]) {
@@ -47,8 +47,7 @@ test('标准图 B 的离线响应按两只水饺、每只 25 克校验数量和�
   assert.equal(createHash('sha256').update(await readFile(photo)).digest('hex'), '573b4180d38748e430902508a98e129fca76f79b0c7168eabdd5f1103e18d728');
   const env = await makeEnv();
   try {
-    await env.deps.keys.save(TEST_KEY);
-    await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     env.setResponder(async () => okCompletion(JSON.stringify({
       food_items: [{
         display_name: '水饺', visual_evidence: '盘中两只带褶皱水饺',
@@ -61,7 +60,7 @@ test('标准图 B 的离线响应按两只水饺、每只 25 克校验数量和�
       shared_plate_or_portion_ambiguous: false, unreliable_image: false, uncertainty_notes: [],
     })));
     const { mealId } = await submitPhoto(env.deps, { clientOpId: 'meal-reference-b', sourceUri: fileURLToPath(photo),
-      captureSource: 'library', width: 320, height: 240, recognizeWithConsent: true });
+      captureSource: 'library', width: 320, height: 240 });
     assert.equal((await runPendingJobs(env.deps)).completed, 1);
     const saved = await findMealRecord(env.deps.db, mealId);
     const foods: { display_name: string; visible_count: [number, number]; estimated_portion_g: number }[] =

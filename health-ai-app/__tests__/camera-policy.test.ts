@@ -5,7 +5,7 @@ import { cameraPermissionState } from '../src/features/meals/cameraPolicy.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { listActiveMeals } from '../src/infrastructure/persistence/mealRepository.ts';
-import { makeEnv, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 test('camera permission policy distinguishes initial, denied, permanent denied and granted', () => {
   assert.equal(cameraPermissionState(null), 'loading');
@@ -14,7 +14,7 @@ test('camera permission policy distinguishes initial, denied, permanent denied a
   assert.equal(cameraPermissionState({granted: true, canAskAgain: false}), 'ready');
 });
 
-test('no-Key camera photo is durably saved once before the prompt, and adding a Key never grants consent', async () => {
+test('no-Key camera photo is durably saved once before the prompt, and signing in never grants consent', async () => {
   const env = await makeEnv();
   try {
     const input = {clientOpId: 'v11-camera', sourceUri: await writeFakePhoto(env.srcDir, 'camera.jpg'), captureSource: 'camera' as const, width: 12, height: 12, capturedAtUtc: null};
@@ -27,9 +27,9 @@ test('no-Key camera photo is durably saved once before the prompt, and adding a 
     assert.equal(rows[0]!.consent_state, null);
     await runPendingJobs(env.deps);
     assert.equal(env.calls.length, 0);
-    await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
+    env.enableAi();
     await runPendingJobs(env.deps);
-    assert.equal(env.calls.length, 0, 'setting Key must still require per-photo consent');
+    assert.equal(env.calls.length, 0, 'sign-in must still require a manual recognition action');
     assert.equal((await listActiveMeals(env.deps.db))[0]!.job_state, 'queued');
   } finally {env.cleanup();}
 });
@@ -38,7 +38,7 @@ test('production camera wiring saves locally before explicit consent and removes
   const read = (file: string) => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
   const overlay = read('src/app/overlays/CameraOverlay.tsx');
   const capture = read('src/app/usePhotoCapture.ts');
-  assert.match(capture, /void save\(1, false, next\)/);
+  assert.match(capture, /void save\(1, next\)/);
   assert.match(capture, /runQueue\(deps, 'manual', first.jobId\)/);
   assert.match(overlay, /onRecognize=\{photoActions\.recognize\}/);
   assert.doesNotMatch(read('App.tsx'), /launchCameraAsync|PhotoDraftSheet/);

@@ -12,7 +12,7 @@ import { listRecordDates } from '../src/infrastructure/persistence/mealRepositor
 import { RecordsDataController } from '../src/features/records/recordsDataController.ts';
 import type { RecordsDataSource } from '../src/application/recordsData.ts';
 import { addDays } from '../src/domain/time/display.ts';
-import { makeEnv, TEST_KEY, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 const enabledContext = (date: string, today = date) => ({ enabled: true, date, today });
 
@@ -135,14 +135,14 @@ describe('记录页数据生命周期', () => {
       const { controller, calls } = makeController(env);
       const today = computeStatisticsDate(env.clock.t, env.deps.tzOffsetMin());
       await controller.setContext(enabledContext(today));
-      await env.deps.keys.save(TEST_KEY);
-      await env.deps.keys.markVerified(env.clock.t);
+      env.enableAi();
       const saved = await submitPhoto(env.deps, {
         clientOpId: 'lifecycle-ai', sourceUri: await writeFakePhoto(env.srcDir, 'lifecycle-ai.jpg'),
-        captureSource: 'camera', width: 640, height: 480, capturedAtUtc: null, recognizeWithConsent: true,
+        captureSource: 'camera', width: 640, height: 480, capturedAtUtc: null,
       });
       const refreshes: Promise<void>[] = [];
       const result = await runPendingJobs(env.deps, {
+        targetJobId: saved.jobId,
         onRecordsChanged: () => { refreshes.push(controller.queueChanged()); },
       });
       await Promise.all(refreshes);

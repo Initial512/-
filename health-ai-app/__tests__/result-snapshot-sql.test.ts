@@ -6,15 +6,14 @@ import { join } from 'node:path';
 import { loadDashboard, loadDashboardMeal } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { authorizeJobs, canDiscardForRetake, findMealRecord, listActiveMeals, queueMealCorrection } from '../src/infrastructure/persistence/mealRepository.ts';
 import { activeResultJson } from '../src/infrastructure/persistence/sqlFragments.ts';
-import { createApiKeyStore } from '../src/infrastructure/secrets/apiKeyStore.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
 import { resolveMealReplacement } from '../src/application/replaceMealPhoto.ts';
 import { deleteMeal } from '../src/application/keyAndMaintenance.ts';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs, seedLegacyReview } from './helpers/explicitRecognition.ts';
 import { resolveAppend } from '../src/infrastructure/persistence/appendPhotoRepository.ts';
 import { MIGRATIONS } from '../src/infrastructure/persistence/migrations.ts';
-import { makeEnv, makeTempDir, okCompletion, openNodeDb, TEST_KEY, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { makeEnv, makeTempDir, okCompletion, openNodeDb, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
 import { candidateActiveResultJson, originalActiveResultJson, SNAPSHOT_VARIANTS, withSnapshotVariant } from './helpers/resultSnapshotSql.ts';
 
 const DATE = '2026-11-14';
@@ -147,10 +146,9 @@ test('4B: real rerecognition, multi-photo append and correction writes match eve
     const env = await makeEnv();
     try {
       if (variant !== 'production') env.deps.db = withSnapshotVariant(env.deps.db, variant);
-      env.deps.keys = createApiKeyStore(env.secrets, () => 'synthetic-snapshot-instance');
-      await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
+      env.enableAi('synthetic-snapshot-instance');
       const input = { clientOpId: 'base', sourceUri: await writeFakePhoto(env.srcDir, 'base.jpg'), captureSource: 'camera' as const, width: 10, height: 10 };
-      const created = await submitPhoto(env.deps, { ...input, recognizeWithConsent: true });
+      const created = await submitPhoto(env.deps, { ...input });
       const stages: unknown[] = [];
       const snapshot = async () => {
         const db = env.deps.db;
@@ -173,7 +171,7 @@ test('4B: real rerecognition, multi-photo append and correction writes match eve
         const added = await appendMealPhoto(env.deps, { ...input, clientOpId: `append-${i}`, mealId: created.mealId });
         await authorizeJobs(env.deps.db, [added.jobId], 'synthetic-snapshot-instance', env.clock.t, 'manual');
         env.setResponder(async () => okCompletion(good(`append-${i}`)));
-        await runPendingJobs(env.deps, { acceptAppendFoods: false }); await snapshot();
+        await seedLegacyReview(env, added.jobId, good(`append-${i}`)); await snapshot();
         await resolveAppend(env.deps.db, created.mealId, added.jobId, [0], ++env.clock.t); await snapshot();
       }
       env.clock.t++;
@@ -181,10 +179,10 @@ test('4B: real rerecognition, multi-photo append and correction writes match eve
       await queueMealCorrection(env.deps.db, { mealId: created.mealId, jobId: 'correction', targetPhotoId: photo,
         description: 'synthetic correction', promptVersion: 'fixture', now: env.clock.t, keyInstanceId: 'synthetic-snapshot-instance' });
       env.setResponder(async () => okCompletion(good('corrected')));
-      await runPendingJobs(env.deps); await snapshot();
+      await seedLegacyReview(env, 'correction', good('corrected')); await snapshot();
       await resolveMealReplacement(env.deps, created.mealId, 'correction', true); await snapshot();
       await deleteMeal(env.deps, created.mealId); await snapshot();
-      assert.equal(env.calls.length, 6, 'original + two rerecognitions + two appends + one correction, no extra request');
+      assert.equal(env.calls.length, 3, 'original and two rerecognitions; the old review fixtures produce no request');
       if (variant === 'original') expected = stages;
       else assert.deepEqual(stages, expected, variant);
     } finally { env.cleanup(); }

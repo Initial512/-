@@ -1,39 +1,19 @@
 import { recoverRetakes } from './retakeRecovery.ts';
 import { withLocalActivity, withPhotoScan } from '../infrastructure/maintenanceLock.ts';
 /**
- * 用例：Key 保存/删除（同时管理暂停标记）、删除餐食、启动时一致性修复、Key 泄露自检。
+ * 用例：删除餐食和启动时一致性修复。
  */
-import { logger, getLogEntries } from '../infrastructure/logging/logger.ts';
+import { logger } from '../infrastructure/logging/logger.ts';
 import {
   cancelMeal,
-  getKeyPauseReason,
   listReferencedPhotoPaths,
   recoverInterruptedJobs,
-  setKeyPauseReason,
 } from '../infrastructure/persistence/mealRepository.ts';
 import { findOrphanPhotos, removePhotoFile, removePhotoFilesWithResult, type PhotoRemovalResult } from '../infrastructure/photos/photoStore.ts';
 import { thumbRelativePath } from '../domain/photos/photoPaths.ts';
 import { clearDeletedMealDescriptions, clearDeletedMealTaskText, purgeDeletedMealRemnants } from '../infrastructure/persistence/retention.ts';
 import type { AppDeps } from './deps.ts';
 import { abortMealJobs, isQueueRunActive } from './jobRunner.ts';
-import { withKeyGate } from './keyGate.ts';
-import { invalidateKeySetups } from './keySetupValidity.ts';
-
-export async function deleteApiKey(deps: AppDeps): Promise<void> {
-  await withKeyGate(async () => {
-    invalidateKeySetups();
-    try {
-      await setKeyPauseReason(deps.db, 'unverified');
-      await deps.keys.remove();
-      // W1-11：「未验证」只属于刚删掉的这个 Key；Key 无效 / 余额不足的暂停照旧保留（原语义）
-      if ((await getKeyPauseReason(deps.db)) === 'unverified') await setKeyPauseReason(deps.db, null);
-      logger.info('key.deleted');
-    } finally {
-      // Verification may start while SecureStore is awaited. Fence that work too, even on failure.
-      invalidateKeySetups();
-    }
-  });
-}
 
 /**
  * 单条删除：软删除 + 删照片文件。
@@ -150,41 +130,4 @@ export async function deferredStartupMaintenance(deps: AppDeps): Promise<{ orpha
     logger.warn('startup.orphan_scan_failed', {});
   }
   return { orphansRemoved, orphansFailed, purged };
-}
-
-export interface LeakScanResult {
-  scannedTables: number;
-  scannedLogEntries: number;
-  hits: string[];
-}
-
-/**
- * Key 泄露自检：在 SQLite 全部文本列与内存日志中查找当前 Key 原文。
- * 只返回命中的位置名，不返回内容。
- */
-export async function scanForKeyLeak(deps: AppDeps): Promise<LeakScanResult | null> {
-  const key = await deps.keys.load();
-  if (!key) return null;
-  const hits: string[] = [];
-  const tables = await deps.db.getAllAsync<{ name: string }>(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
-  );
-  // 每张表只扫一遍：一条 SELECT 同时算出各文本列是否命中（原来是「表 × 列」次全表扫描）。
-  // 不按声明类型跳过列：SQLite 是动态类型，INTEGER 列也能存下一段文本，跳过会缩小自检覆盖面。
-  for (const t of tables) {
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(t.name)) continue;
-    const cols = (await deps.db.getAllAsync<{ name: string }>(`PRAGMA table_info(${t.name})`))
-      .filter(c => /^[A-Za-z_][A-Za-z0-9_]*$/.test(c.name));
-    if (!cols.length) continue;
-    const r = await deps.db.getFirstAsync<Record<string, number | null>>(
-      `SELECT ${cols.map((c, i) => `MAX(instr(CAST(${c.name} AS TEXT), ?1) > 0) AS c${i}`).join(', ')} FROM ${t.name}`,
-      [key],
-    );
-    cols.forEach((c, i) => { if ((r?.[`c${i}`] ?? 0) > 0) hits.push(`sqlite:${t.name}.${c.name}`); });
-  }
-  const logs = getLogEntries();
-  logs.forEach((e, i) => {
-    if (e.event.includes(key) || (e.detail ?? '').includes(key)) hits.push(`log:#${i}`);
-  });
-  return { scannedTables: tables.length, scannedLogEntries: logs.length, hits };
 }

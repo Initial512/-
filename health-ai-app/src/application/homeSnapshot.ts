@@ -1,12 +1,11 @@
 /**
  * 用例：首页快照。
- * 只读组合：档案、当日看板、Key 状态、失败计数，以及按需的日期选择器 / 诊断数据。
+ * 只读组合：档案、当日看板、AI 账号状态、失败计数，以及按需的日期选择器 / 诊断数据。
  * 保持 includePicker / includeKey 的跳过语义，避免心跳多读。
  */
 import type { AppDeps } from './deps.ts';
 import { aggregateDashboard, type DashboardData } from '../domain/dashboard/dashboard.ts';
 import { computeStatisticsDate } from '../domain/time/statisticsDate.ts';
-import { readKeyStatus } from './keySetup.ts';
 import { loadDashboard, loadDashboardMeal, readDashboardJobStates } from '../infrastructure/persistence/dashboardRepository.ts';
 import { loadDateFloorSources, loadPlanningState } from '../infrastructure/persistence/healthRepository.ts';
 import { countFailedRecognition, countMeals, listActiveMeals, listRecordDates } from '../infrastructure/persistence/mealRepository.ts';
@@ -55,17 +54,18 @@ async function loadPickerSources(d: AppDeps) {
 }
 
 /**
- * Dashboard and SecureStore failures are independent; a failed read never becomes “no Key”.
+ * Dashboard and AI account status are read independently.
  *
  * @param includePicker 为 false 时跳过 {@link loadPickerSources}（心跳用），
  *   此时 `recordDates` / `dateFloorSources` 为 null，调用方应保留上一次的值。
- * @param includeKey 为 false 时跳过 {@link readKeyStatus}（普通首页心跳）；此时
+ * @param includeKey 为 false 时跳过 AI 账号状态（普通首页心跳）；此时
  *   `key` 为 fulfilled(null)，调用方保留上一次的值。
  */
 export async function loadLocalSnapshot(d: AppDeps, internal: boolean, forDate?: string, includePicker = true, includeKey = true) {
   const core = Promise.allSettled([
     loadPlanningState(d.db, d.now()), loadDashboard(d.db, d.now(), d.tzOffsetMin(), forDate),
-    includeKey ? readKeyStatus(d) : Promise.resolve(null), countFailedRecognition(d.db),
+    includeKey ? Promise.resolve().then(() => ({ kind: d.visionGateway?.identity() ? 'verified' as const : 'none' as const, pauseReason: null })) : Promise.resolve(null),
+    countFailedRecognition(d.db),
     internal ? Promise.all([listActiveMeals(d.db), countMeals(d.db)]) : Promise.resolve(null),
   ]);
   const picker = includePicker ? loadPickerSources(d) : null;

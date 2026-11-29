@@ -77,7 +77,7 @@ test('F-01 排队 / 识别中 / 重试 / 失败：照片和 AI 分开写，都�
 
 test('F-01 没有 Key / Key 暂停：排队照片写清原因，不写「正在识别」', () => {
   const none = summarizeRecognition(null, null);
-  assert.equal(describeMealStatus(input({ status: 'queued', recognition: none, hasKey: false })).line, '照片已保存 · 等待设置 AI Key');
+  assert.equal(describeMealStatus(input({ status: 'queued', recognition: none, hasKey: false })).line, '照片已保存 · AI 暂不可用');
   assert.equal(describeMealStatus(input({ status: 'retry_wait', recognition: none, keyPaused: true })).line, '照片已保存 · 识别已暂停');
   // 识别中的任务不受 Key 状态改写
   assert.equal(describeMealStatus(input({ status: 'processing', recognition: none, hasKey: false })).kind, 'processing');
@@ -169,8 +169,8 @@ test('eas.json：development 打开内部版，preview 关闭，其他配置不�
 });
 
 test('Me 页面入口只显示已接入功能；内部诊断单独门控', () => {
-  assert.deepEqual(meRows(false), ['aiKey', 'health', 'privacy', 'terms', 'permissions', 'about']);
-  assert.deepEqual(meRows(true), ['aiKey', 'health', 'privacy', 'terms', 'permissions', 'about', 'internal']);
+  assert.deepEqual(meRows(false), ['health', 'privacy', 'terms', 'permissions', 'about']);
+  assert.deepEqual(meRows(true), ['health', 'privacy', 'terms', 'permissions', 'about', 'internal']);
 });
 
 test('时间显示：按记录自己的时区，统计日日期运算', () => {

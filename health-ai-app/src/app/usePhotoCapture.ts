@@ -1,5 +1,3 @@
-import { useAccountEntry } from '../application/accounts/context.tsx';
-import { isWebAccountPreview } from '../config/accountFlags.ts';
 import { getAndroidPhotoTemp, releaseAndroidPhoto } from '../infrastructure/photos/androidPhotoTemp.ts';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -38,8 +36,6 @@ export function usePhotoCapture({
   minSelectableDate: (day: string) => string;
   lifetime: ReturnType<typeof useLocalSnapshot>['lifetime'];
 }) {
-  const account = useAccountEntry();
-  const managed = isWebAccountPreview() || !!deps?.visionGateway;
   const editing = useMemo(() => deps ? createMealEditing({
     db: deps.db, now: deps.now, tzOffsetMin: deps.tzOffsetMin,
   }) : null, [deps]);
@@ -82,7 +78,7 @@ export function usePhotoCapture({
     updateCameraSession(session);
   }, []);
 
-  const save = useCallback(async (times = 1, recognize = false, selected = pending) => {
+  const save = useCallback(async (times = 1, selected = pending) => {
     if (!deps || !editing || !isCurrentRoute() || !selected || pendingRef.current?.photo !== selected
       || pendingRef.current.nav !== nav || submissionLock.current) return;
     const generation = lifetime.current.lifecycle;
@@ -116,7 +112,7 @@ export function usePhotoCapture({
         captureTzOffsetMin: placement ? undefined : selected.input.captureTzOffsetMin,
         retake: { oldMealId: selected.retakeOf, mealType: placement?.mealType ?? null },
       } : selected.input;
-      const results = await Promise.all(Array.from({ length: times }, () => submitPhoto(deps, { ...input, recognizeWithConsent: recognize ? true : undefined })));
+      const results = await Promise.all(Array.from({ length: times }, () => submitPhoto(deps, input)));
       if (isLive() && results.some((result) => result.created)) void refreshRecordsAfterMealChange();
       const first = results[0];
       if (selected.from === 'internal') {
@@ -171,7 +167,7 @@ export function usePhotoCapture({
     if (next.from === 'internal') return;
     setCameraSession({ from: next.from, origin: nav, recordsTargetDate: next.recordsTargetDate });
     setCameraPhoto(next.input.sourceUri);
-    void save(1, false, next);
+    void save(1, next);
   }, [setPending, setCameraSession, nav, save]);
 
   const acceptPhoto = useCallback((asset: CameraAsset, source: PhotoSource, from: Pending['from'], backfill = false) => {
@@ -285,13 +281,6 @@ export function usePhotoCapture({
     if (!isCurrentRoute() || !cameraSession || cameraSessionRef.current !== cameraSession || cameraSession.origin !== nav || submissionLock.current) return;
     setPending(null); setCameraPhoto(null); setSubmitMsg(null); setCameraStage('capture');
   }, [isCurrentRoute, cameraSession, nav, setPending]);
-  const openAiKey = useCallback(() => {
-    if (!lifetime.current.alive || !cameraSession || cameraSessionRef.current !== cameraSession || submissionLock.current) return;
-    setCameraSession(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined; cameraRetakeOf.current = undefined;
-    if (managed) account?.open();
-    else push({ name: 'aiKey' });
-  }, [lifetime, cameraSession, setCameraSession, setPending, push, managed, account]);
-
   const closeBackfill = useCallback(() => {
     if (lifetime.current.alive && backfillRef.current === albumBackfill) {
       void releaseAndroidPhoto(albumBackfill?.photo.input.tempFileId);
@@ -315,14 +304,14 @@ export function usePhotoCapture({
     const below = navRef.current.stack.at(-2)?.name;
     void pick('camera', below === 'records' ? 'records' : 'home', false, undefined, mealId);
   }, [navRef, pick]);
-  // 保存即识别：不预先授权，保存成功后 save() 以 targetJobId 定向启动队列，授权与 Key 校验由 jobRunner/keyGate 负责。
-  const recognize = useCallback(() => { void save(1, false); }, [save]);
+  // 保存即识别：不预先授权，保存成功后 save() 以 targetJobId 定向启动队列，授权与账号校验由 jobRunner 负责。
+  const recognize = useCallback(() => { void save(1); }, [save]);
 
   return {
     state: {
       pending, albumBackfill: albumBackfill?.nav === nav ? albumBackfill.photo : null,
       cameraFrom: cameraSession?.from ?? null, cameraPhoto, cameraStage, submitting, submitMsg,
     },
-    actions: { pick, openRecordsCamera, save, capture, pickFromCamera, closeCamera, returnHomeFromRecognition, cancelReview, openAiKey, closeBackfill, confirmBackfill, retake, recognize },
+    actions: { pick, openRecordsCamera, save, capture, pickFromCamera, closeCamera, returnHomeFromRecognition, cancelReview, closeBackfill, confirmBackfill, retake, recognize },
   };
 }

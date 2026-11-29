@@ -5,11 +5,8 @@ import { isMaintenanceActive, withLocalActivity } from '../infrastructure/mainte
  * 不依赖后台精确定时；任务状态全部持久化在 SQLite 中，可随时中断与恢复。
  */
 import { decideAfterFailure, MAX_ATTEMPTS, PROCESSING_LEASE_MS, type ErrorClass } from '../domain/jobs/jobPolicy.ts';
-import { isSingleRequestTestMode } from '../config/featureFlags.ts';
-import { callDeepSeekChat, type DeepSeekSuccess } from '../infrastructure/deepseek/client.ts';
 import { PROMPT_VERSION, UPLOAD_MAX_BASE64_CHARS } from '../infrastructure/deepseek/config.ts';
 import { parseFoodRecognition } from '../infrastructure/deepseek/foodRecognition.ts';
-import { buildVisionRequestBody, type ChatCompletionBody } from '../infrastructure/deepseek/visionRequest.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
 import { redactSecrets, truncate } from '../infrastructure/logging/redact.ts';
 import {
@@ -21,24 +18,19 @@ import {
   gatewayPendingJobs,
   hasGatewayOperation,
   noteGatewayPending,
-  getKeyPauseReason,
   markPhotoMissing,
   markDeliveryUncertain,
-  markRequestNotSent,
   requeueUnsentJob,
   reserveRequest,
   resumeGatewayOperation,
   recoverInterruptedJobs,
-  releaseReservedRequest,
   startReservedMealRequest,
-  setKeyPauseReason,
   clearGatewayOperation,
   type ClaimedJob,
 } from '../infrastructure/persistence/mealRepository.ts';
 import { AccountError } from './accounts/api.ts';
-import { classifyGatewayRejection, type GatewayRejection, type VisionStatus } from './accounts/visionGateway.ts';
+import { classifyGatewayRejection, type GatewayRejection, type VisionStatus, type RecognitionResult } from './accounts/visionGateway.ts';
 import type { AppDeps } from './deps.ts';
-import { withKeyGate } from './keyGate.ts';
 import { acceptPendingAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
 import { createPollBackoff, readPollBeforeDeadline, waitForPoll, waitForPollingForeground } from './gatewayPolling.ts';
 
@@ -47,21 +39,14 @@ export interface RunOptions {
   targetJobId?: string;
   localOnly?: boolean;
   signal?: AbortSignal;
-  jsonMode?: boolean;
   timeoutMs?: number;
-  maxJobs?: number;
   /** Called only after SQLite job state has actually changed. 带上餐食 id，界面只刷新受影响的那一页。 */
   onRecordsChanged?: (mealId?: string, stage?: 'started' | 'settled') => void;
   /** 加照片识别完成后，把识别出的食物直接并入这一餐（App 打开）。关掉时结果留作「待确认新增食物」。 */
   acceptAppendFoods?: boolean;
-  /**
-   * 测试专用覆盖：不设置时由构建期 SINGLE_REQUEST_TEST_MODE 决定。
-   * 仅用于 Node 测试同时验证开启/关闭两种行为，界面与生产调度不暴露此参数。
-   */
-  singleRequest?: boolean;
 }
 
-export type RunStopReason = 'done' | 'no_key' | 'key_paused' | 'offline' | 'cancelled' | 'network_error' | 'busy' | 'configuration_unknown' | 'transport_blocked' | 'local_error';
+export type RunStopReason = 'done' | 'sign_in' | 'offline' | 'cancelled' | 'network_error' | 'busy' | 'configuration_unknown' | 'transport_blocked' | 'local_error';
 
 export interface RunSummary {
   stopReason: RunStopReason;
@@ -102,7 +87,7 @@ export function isQueueRunActive(): boolean {
 
 export function runPendingJobs(deps: AppDeps, opts: RunOptions = {}): Promise<RunSummary> {
   if (isMaintenanceActive()) return Promise.resolve({ ...emptySummary(), stopReason: 'busy' });
-  if (opts.localOnly && !deps.visionGateway) return withLocalActivity(async () => {
+  if (opts.localOnly && (!deps.visionGateway || opts.targetJobId)) return withLocalActivity(async () => {
     if (!isQueueRunActive() && await recoverInterruptedJobs(deps.db, deps.now(), PROCESSING_LEASE_MS)) notifyRecordsChanged(opts);
     return emptySummary();
   });
@@ -157,7 +142,6 @@ function executeRun(deps: AppDeps, opts: RunOptions): Promise<RunSummary> {
       // 运行中出现的新触发保留一次补跑机会，即使上一轮因网络/暂停提前退出。
       if (round.stopReason !== 'done') { if (!opts.targetJobId && rerunRequested) continue; break; }
       // 托管恢复在 runGateway 内按游标扫完；不确定任务仍保留待查，不能按处理数反复补跑同一批。
-      if (!opts.targetJobId && !deps.visionGateway && round.processed >= (opts.maxJobs ?? 10)) rerunRequested = true;
     } while (!opts.targetJobId && rerunRequested && !isMaintenanceActive());
     return total;
   })();
@@ -175,77 +159,7 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
     notifyRecordsChanged(opts);
   }
 
-  if (deps.visionGateway) return runGateway(deps, opts, checkConfiguration);
-  const { key: apiKey, instance } = await deps.keys.loadVerified();
-  if (opts.targetJobId && !instance) return { ...s, stopReason: 'no_key' };
-  if (!apiKey) return { ...s, stopReason: 'no_key' };
-  const paused = await getKeyPauseReason(deps.db);
-  if (paused) return { ...s, stopReason: 'key_paused' };
-  // 「发送前 Key 仍是同一个」由 claimNextJob / reserveRequest 的 validate 与 consent.key_instance_id 保证。
-  if (!instance) return { ...s, stopReason: 'key_paused' };
-  if (!(await deps.isOnline())) return { ...s, stopReason: 'offline' };
-
-  if (opts.targetJobId) {
-    // 任务级幂等：已完成或正在处理的任务不再授权、不再发送（重复触发同一 jobId 时只入账一次）。
-    const current = await getJobState(deps.db, opts.targetJobId);
-    if (current === 'completed' || current === 'processing') return s;
-    const authorized = await withKeyGate(async () => {
-      if (await deps.keys.verifiedInstance() !== instance) return false;
-      await authorizeJobs(deps.db, [opts.targetJobId!], instance, deps.now(), 'manual', 1);
-      return true;
-    });
-    if (!authorized) return { ...s, stopReason: 'key_paused' };
-  }
-  const keyMatches = async () => {
-    const current = await deps.keys.loadVerified();
-    return current.instance === instance && current.key === apiKey;
-  };
-  const maxJobs = opts.targetJobId ? 1 : opts.maxJobs ?? 10;
-  const singleRequest = !!opts.targetJobId || isSingleRequestTestMode() || opts.singleRequest === true;
-  while (s.processed < maxJobs && !isMaintenanceActive()) {
-    if (opts.signal?.aborted) return { ...s, stopReason: 'cancelled' };
-    if (!(await checkConfiguration())) return { ...s, stopReason: 'configuration_unknown' };
-    const online = await deps.isOnline();
-    if (!online) return { ...s, stopReason: 'offline' };
-    const job = await withKeyGate(() => claimNextJob(deps.db, deps.now(), instance, online, async () =>
-      await deps.isOnline() && await keyMatches() && !isMaintenanceActive(), PROMPT_VERSION, opts.targetJobId));
-    if (!job) break;
-    s.processed += 1;
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    if (opts.signal?.aborted) abort();
-    else opts.signal?.addEventListener('abort', abort, { once: true });
-    jobControllers.set(job.jobId, { mealId: job.mealId, controller });
-    const delivery = { sent: false };
-    let out: JobOutcome;
-    try {
-      notifyRecordsChanged(opts, job.mealId, 'started');
-      out = await processJob(deps, job, apiKey, instance, { ...opts, signal: controller.signal }, checkConfiguration, singleRequest, keyMatches, delivery);
-    } catch {
-      // Immediately settle unexpected local failures; never replay a possibly paid request.
-      if (delivery.sent) await markDeliveryUncertain(deps.db, job.jobId, deps.now());
-      else await requeueUnsentJob(deps.db, job.jobId, deps.now());
-      logger.warn('job.unexpected_failure', { jobId: job.jobId, possiblySent: delivery.sent });
-      out = { kind: 'failed', stopQueue: 'local_error' };
-    } finally {
-      opts.signal?.removeEventListener('abort', abort);
-      jobControllers.delete(job.jobId);
-    }
-    notifyRecordsChanged(opts, job.mealId);
-    if (out.kind === 'completed') s.completed += 1;
-    else if (out.kind === 'failed') s.failed += 1;
-    else s.discarded += 1;
-
-    if (out.pauseKey) {
-      await setKeyPauseReason(deps.db, out.errorClass ?? 'auth');
-      return { ...s, stopReason: 'key_paused' };
-    }
-    if (out.stopQueue) return { ...s, stopReason: out.stopQueue };
-    if (out.errorClass === 'cancelled') return { ...s, stopReason: 'cancelled' };
-    // 断网/超时时停止本轮，避免连续消耗其他任务的重试次数
-    if (out.errorClass === 'network' || out.errorClass === 'timeout') return { ...s, stopReason: 'network_error' };
-  }
-  return s;
+  return deps.visionGateway ? runGateway(deps, opts, checkConfiguration) : s;
 }
 
 function notifyRecordsChanged(opts: RunOptions, mealId?: string, stage: 'started' | 'settled' = 'settled'): void {
@@ -310,110 +224,14 @@ async function failGatewayRejection(deps: AppDeps, job: Pick<ClaimedJob, 'jobId'
   logger.warn('job.gateway_rejected', { jobId: job.jobId, errorClass, httpStatus });
 }
 
-async function processJob(deps: AppDeps, job: ClaimedJob, apiKey: string, instance: string, opts: RunOptions, configurationCheck: () => Promise<boolean>, singleRequest: boolean, keyMatches: () => Promise<boolean>, delivery: { sent: boolean }): Promise<JobOutcome> {
-  if (!(await deps.files.exists(job.relativePath))) {
-    await markPhotoMissing(deps.db, job.photoId);
-    return fail(deps, job, 'photo_missing', '本地照片文件不存在');
-  }
-
-  let base64: string;
-  try {
-    const prepared = await deps.prepareImage(deps.files.toUri(job.relativePath));
-    base64 = prepared.base64;
-  } catch (e) {
-    return fail(deps, job, 'photo_unreadable', truncate(e instanceof Error ? e.message : '图片无法解码', 200));
-  }
-  if (base64.length > UPLOAD_MAX_BASE64_CHARS) {
-    return fail(deps, job, 'payload_too_large', `压缩后仍有 ${base64.length} 字符`);
-  }
-
-  let body: ChatCompletionBody;
-  try {
-    body = buildVisionRequestBody({ base64Jpeg: base64, userDescription: job.userDescription, jsonMode: opts.jsonMode ?? false });
-  } catch (e) {
-    return fail(deps, job, 'photo_unreadable', e instanceof Error ? e.message : '请求构造失败');
-  }
-
-  return withKeyGate(async () => {
-  if (!(await configurationCheck())) return fail(deps, job, 'cancelled', '配置状态未确认，未发送请求');
-  if (opts.signal?.aborted || !(await reserveRequest(deps.db, job.jobId, instance, deps.now(), true, async () =>
-    !opts.signal?.aborted && await deps.isOnline() && await keyMatches() && !isMaintenanceActive(), singleRequest))) {
-    return fail(deps, job, 'cancelled', '未发送请求：授权或运行条件已变化');
-  }
-  if (!(await configurationCheck()) || isMaintenanceActive()) {
-    await deps.db.transaction(async (tx) => { await releaseReservedRequest(tx, job.jobId, deps.now()); });
-    return fail(deps, job, 'cancelled', '配置发生变化，未发送请求');
-  }
-  const res = await callDeepSeekChat({
-    apiKey,
-    body,
-    fetchImpl: deps.fetchImpl,
-    startFetch: async start => {
-      let invoked = false;
-      try {
-        return await startReservedMealRequest(deps.db, job.jobId, deps.now, () => {
-          invoked = !isMaintenanceActive() && start();
-          delivery.sent = invoked;
-          if (invoked) logger.info('deepseek.request', {
-            jobId: job.jobId, attempt: job.attempts, b64Chars: base64.length, promptVersion: PROMPT_VERSION,
-          });
-          return invoked;
-        });
-      } catch (error) {
-        // A commit error after invocation cannot establish that the request was never sent.
-        if (invoked) throw error;
-        await deps.db.transaction(async tx => { await releaseReservedRequest(tx, job.jobId, deps.now()); });
-        logger.warn('job.request_start_check_failed', { jobId: job.jobId });
-        return 'aborted';
-      }
-    },
-    timeoutMs: opts.timeoutMs,
-    signal: opts.signal,
-    now: deps.now,
-  });
-
-  if (opts.signal?.aborted && delivery.sent) {
-    await markDeliveryUncertain(deps.db, job.jobId, deps.now(), 'cancelled');
-    if (await getJobState(deps.db, job.jobId) === 'cancelled') return { kind: 'discarded' };
-    return { kind: 'failed', errorClass: 'cancelled' };
-  }
-
-  if (!res.ok) {
-    if (res.startSkipped === 'inactive') return { kind: 'discarded' };
-    if (res.startSkipped === 'aborted') return fail(deps, job, 'cancelled', '未发送请求：启动条件已变化');
-    if (res.transportBlocked) {
-      await markRequestNotSent(deps.db, job.jobId, deps.now(), `${res.message}，未发送。`);
-      return { kind: 'failed', errorClass: 'transport_blocked', stopQueue: 'transport_blocked' };
-    }
-    if (res.httpStatus === null) {
-      await markDeliveryUncertain(deps.db, job.jobId, deps.now(), res.errorClass);
-      return { kind: 'failed', errorClass: res.errorClass };
-    }
-    return fail(deps, job, res.errorClass, res.message, { httpStatus: res.httpStatus, latencyMs: res.latencyMs }, singleRequest);
-  }
-
-  logger.info('deepseek.response', {
-    jobId: job.jobId,
-    httpStatus: res.httpStatus,
-    model: res.model,
-    finishReason: res.finishReason,
-    totalTokens: res.usage?.totalTokens ?? null,
-    latencyMs: res.latencyMs,
-  });
-
-  return acceptRecognition(deps, job, opts, res, apiKey);
-  });
-}
-
 type ResultJob = Pick<ClaimedJob, 'jobId' | 'mealId' | 'attempts' | 'isAppend' | 'userDescription'>;
 
-async function acceptRecognition(deps: AppDeps, job: ResultJob, opts: RunOptions, res: DeepSeekSuccess, apiKey?: string): Promise<JobOutcome> {
-  const secrets = apiKey ? [apiKey] : [];
+async function acceptRecognition(deps: AppDeps, job: ResultJob, opts: RunOptions, res: RecognitionResult): Promise<JobOutcome> {
   if (res.finishReason === 'length') {
     return fail(deps, job, 'response_parse', 'AI 响应达到长度上限，结果不完整；未采用被截断的部分结果', {
       httpStatus: res.httpStatus,
       latencyMs: res.latencyMs,
-      rawContentExcerpt: truncate(redactSecrets(res.content, secrets), 2000),
+      rawContentExcerpt: truncate(redactSecrets(res.content), 2000),
       promptTokens: res.usage?.promptTokens ?? null,
       completionTokens: res.usage?.completionTokens ?? null,
       totalTokens: res.usage?.totalTokens ?? null,
@@ -425,7 +243,7 @@ async function acceptRecognition(deps: AppDeps, job: ResultJob, opts: RunOptions
     return fail(deps, job, 'response_parse', parsed.reason, {
       httpStatus: res.httpStatus,
       latencyMs: res.latencyMs,
-      rawContentExcerpt: truncate(redactSecrets(res.content, secrets), 2000),
+      rawContentExcerpt: truncate(redactSecrets(res.content), 2000),
       promptTokens: res.usage?.promptTokens ?? null,
       completionTokens: res.usage?.completionTokens ?? null,
       totalTokens: res.usage?.totalTokens ?? null,
@@ -436,7 +254,7 @@ async function acceptRecognition(deps: AppDeps, job: ResultJob, opts: RunOptions
   if (recognition.food_items.some((food) => food.kcal === null || food.protein_g === null || food.fat_g === null || food.carbs_g === null)) {
     return fail(deps, job, 'response_parse', '识别结果缺少每项食物的营养估算', {
       httpStatus: res.httpStatus, latencyMs: res.latencyMs,
-      rawContentExcerpt: truncate(redactSecrets(res.content, secrets), 2000),
+      rawContentExcerpt: truncate(redactSecrets(res.content), 2000),
       promptTokens: res.usage?.promptTokens ?? null,
       completionTokens: res.usage?.completionTokens ?? null,
       totalTokens: res.usage?.totalTokens ?? null,
@@ -445,7 +263,7 @@ async function acceptRecognition(deps: AppDeps, job: ResultJob, opts: RunOptions
   if ((job.userDescription || job.isAppend) && (recognition.unreliable_image || recognition.food_items.length === 0)) {
     return fail(deps, job, 'response_parse', job.isAppend ? '照片已加入，更新失败，沿用上次结果' : '补充线索下没有得到可靠的食物营养结果，已保留原识别', {
       httpStatus: res.httpStatus, latencyMs: res.latencyMs,
-      rawContentExcerpt: truncate(redactSecrets(res.content, secrets), 2000),
+      rawContentExcerpt: truncate(redactSecrets(res.content), 2000),
       promptTokens: res.usage?.promptTokens ?? null,
       completionTokens: res.usage?.completionTokens ?? null,
       totalTokens: res.usage?.totalTokens ?? null,
@@ -492,7 +310,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
   const gateway = deps.visionGateway!;
   const summary = emptySummary();
   const identity = gateway.identity();
-  if (!identity) return { ...summary, stopReason: 'no_key' };
+  if (!identity) return { ...summary, stopReason: 'sign_in' };
   if (!(await deps.isOnline())) return { ...summary, stopReason: 'offline' };
 
   const target = opts.targetJobId;
@@ -536,7 +354,9 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
     try {
       if (!await deps.files.exists(job.relativePath)) {
         await markPhotoMissing(deps.db, job.photoId);
-        throw new Error('missing image');
+        await fail(deps, job, 'photo_missing', '本地照片文件不存在', {}, true);
+        notifyRecordsChanged(scoped, job.mealId);
+        return { ...summary, processed: 1, failed: 1 };
       }
       const image = await deps.prepareImage(deps.files.toUri(job.relativePath));
       if (image.base64.length > UPLOAD_MAX_BASE64_CHARS) {
@@ -551,10 +371,17 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
         notifyRecordsChanged(scoped, job.mealId);
         return summary;
       }
+      let sending: Promise<VisionStatus> | undefined;
+      let transportInvoked = false;
       try {
-        let sending: Promise<VisionStatus> | undefined;
+        if (!await checkConfiguration() || scoped.signal?.aborted || gateway.identity() !== identity) {
+          await requeueUnsentJob(deps.db, job.jobId, deps.now());
+          notifyRecordsChanged(scoped, job.mealId);
+          return { ...summary, stopReason: 'cancelled' };
+        }
         const started = await startReservedMealRequest(deps.db, job.jobId, deps.now, () => {
           if (scoped.signal?.aborted || gateway.identity() !== identity || isMaintenanceActive()) return false;
+          transportInvoked = true;
           sending = gateway.submit(job.jobId, image.base64, image.sha256, job.userDescription,
             job.isAppend ? 'append' : job.userDescription ? 'correction' : 'initial');
           void sending.catch(() => undefined);
@@ -568,6 +395,11 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
         const submitted = sending;
         current = await readPollBeforeDeadline(() => submitted, Date.now() + 60_000, scoped.signal);
       } catch (error) {
+        if (!transportInvoked) {
+          await requeueUnsentJob(deps.db, job.jobId, deps.now());
+          notifyRecordsChanged(scoped, job.mealId);
+          return { ...summary, stopReason: 'local_error' };
+        }
         const rejection = classifyGatewayRejection(error);
         if (rejection && error instanceof AccountError) {
           await failGatewayRejection(deps, job, rejection, error.status);

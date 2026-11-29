@@ -11,7 +11,7 @@ roots = {'.easignore','.gitignore','App.tsx','app.json','app.config.cjs','eas.js
 manifest=[]
 for file in files:
     permitted = file in roots or file.startswith('src/') or file.startswith('modules/native-config/') or file=='assets/moonlight-background.png'
-    excluded = file.startswith('src/features/nativeTest/') or file=='src/infrastructure/deepseek/transportGate.ts'
+    excluded = file.startswith('src/features/nativeTest/')
     if not permitted or excluded: continue
     data = subprocess.check_output(['git','show',f'{sha}:health-ai-app/{file}'],cwd=root)
     target=dest/file;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(data)

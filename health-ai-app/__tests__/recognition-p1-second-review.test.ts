@@ -7,18 +7,17 @@ import assert from 'node:assert/strict';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { isQueueRunActive, runPendingJobs } from '../src/application/jobRunner.ts';
 import { setCleanupPending } from '../src/infrastructure/maintenanceLock.ts';
-import { findMealRecord, getKeyPauseReason, queueMealCorrection } from '../src/infrastructure/persistence/mealRepository.ts';
+import { findMealRecord, queueMealCorrection } from '../src/infrastructure/persistence/mealRepository.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
-import { hangUntilAborted, makeEnv, okCompletion, TEST_KEY, VALID_RECOGNITION, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
+import { makeEnv, okCompletion, VALID_RECOGNITION, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 1));
 const waitCalls = async (env: TestEnv, n: number) => { while (env.calls.length < n) await tick(); };
 
 async function verifiedEnv(): Promise<TestEnv> {
   const env = await makeEnv();
-  await env.deps.keys.save(TEST_KEY);
-  await env.deps.keys.markVerified(env.clock.t);
+  env.enableAi();
   return env;
 }
 async function capture(env: TestEnv, name: string): Promise<{ mealId: string; jobId: string }> {
@@ -29,9 +28,6 @@ async function capture(env: TestEnv, name: string): Promise<{ mealId: string; jo
 }
 const consentCount = async (env: TestEnv, jobId: string) =>
   (await env.deps.db.getFirstAsync<{ n: number }>('SELECT count(*) n FROM job_cost_consents WHERE job_id=?', [jobId]))!.n;
-const stateOf = async (env: TestEnv, jobId: string) =>
-  (await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM ai_jobs WHERE id=?', [jobId]))?.state;
-
 /** A 悬挂中（已发出请求），返回释放函数。 */
 async function holdA(env: TestEnv, jobId: string) {
   let release!: (status?: number) => void;
@@ -42,37 +38,6 @@ async function holdA(env: TestEnv, jobId: string) {
   await waitCalls(env, 1);
   return { run, release };
 }
-
-test('R2-1 排队期间 Key 被删除：B 在轮到它时重新检查，不发送、不授权', async () => {
-  const env = await verifiedEnv();
-  try {
-    const a = await capture(env, 'a'); const b = await capture(env, 'b');
-    const held = await holdA(env, a.jobId);
-    const runB = runPendingJobs(env.deps, { trigger: 'manual', targetJobId: b.jobId });
-    await env.deps.keys.remove();
-    held.release();
-    await held.run;
-    assert.equal((await runB).stopReason, 'no_key');
-    assert.equal(env.calls.length, 1);
-    assert.equal(await consentCount(env, b.jobId), 0);
-    assert.equal(await stateOf(env, b.jobId), 'queued');
-  } finally { env.cleanup(); }
-});
-
-test('R2-2 A 返回 401 使 Key 暂停：排队中的 B 不发送', async () => {
-  const env = await verifiedEnv();
-  try {
-    const a = await capture(env, 'a'); const b = await capture(env, 'b');
-    const held = await holdA(env, a.jobId);
-    const runB = runPendingJobs(env.deps, { trigger: 'manual', targetJobId: b.jobId });
-    held.release(401);
-    assert.equal((await held.run).stopReason, 'key_paused');
-    assert.equal((await runB).stopReason, 'key_paused');
-    assert.ok(await getKeyPauseReason(env.deps.db));
-    assert.equal(env.calls.length, 1);
-    assert.equal(await consentCount(env, b.jobId), 0);
-  } finally { env.cleanup(); }
-});
 
 test('R2-3 排队期间进入数据清除：B 不发送', async () => {
   const env = await verifiedEnv();
@@ -91,27 +56,6 @@ test('R2-3 排队期间进入数据清除：B 不发送', async () => {
   } finally { env.cleanup(); }
 });
 
-test('R2-4 A 被自身 signal 取消（请求已发出，送达不确定）：B 仍正常发送，A 不被重发', async () => {
-  const env = await verifiedEnv();
-  try {
-    const a = await capture(env, 'a'); const b = await capture(env, 'b');
-    const controller = new AbortController();
-    env.setResponder((_call, signal) => hangUntilAborted(signal));
-    const runA = runPendingJobs(env.deps, { trigger: 'manual', targetJobId: a.jobId, signal: controller.signal });
-    await waitCalls(env, 1);
-    const runB = runPendingJobs(env.deps, { trigger: 'manual', targetJobId: b.jobId });
-    controller.abort();
-    await runA;
-    env.setResponder(async () => okCompletion(VALID_RECOGNITION));
-    assert.equal((await runB).completed, 1);
-    assert.equal(env.calls.length, 2);
-    const consent = await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM job_cost_consents WHERE job_id=?', [a.jobId]);
-    assert.equal(consent?.state, 'delivery_uncertain');
-    for (const trigger of ['app_resume', 'network_restored']) await runPendingJobs(env.deps, { trigger });
-    assert.equal(env.calls.length, 2, 'A 的送达不确定状态不被后续运行自动重发');
-  } finally { env.cleanup(); }
-});
-
 test('R2-5 所有运行结束后无残留：isQueueRunActive 为 false，新任务立即可执行', async () => {
   const env = await verifiedEnv();
   try {
@@ -121,7 +65,7 @@ test('R2-5 所有运行结束后无残留：isQueueRunActive 为 false，新任�
       runPendingJobs(env.deps, { trigger: 'manual', targetJobId: 'missing-job' }),
       runPendingJobs(env.deps, { trigger: 'manual', targetJobId: b.jobId }),
     ]);
-    assert.deepEqual(settled.map(s => s.status), ['fulfilled', 'rejected', 'fulfilled']);
+    assert.deepEqual(settled.map(s => s.status), ['fulfilled', 'fulfilled', 'fulfilled']);
     await tick();
     assert.equal(isQueueRunActive(), false);
     const started = Date.now();

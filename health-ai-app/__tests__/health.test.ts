@@ -7,7 +7,7 @@ import { loadDashboard } from '../src/infrastructure/persistence/dashboardReposi
 import { confirmNutritionPlan, estimateFromPlan, loadPlanningState, prepareNutritionPlan, saveHealthProfile, skipHealthOnboarding } from '../src/infrastructure/persistence/healthRepository.ts';
 import { createMealWithPhotoAndJob } from '../src/infrastructure/persistence/mealRepository.ts';
 import { MIGRATIONS, migrate } from '../src/infrastructure/persistence/migrations.ts';
-import { makeEnv, makeTempDir, openNodeDb, TEST_KEY } from './helpers/nodeAdapters.ts';
+import { makeEnv, makeTempDir, openNodeDb } from './helpers/nodeAdapters.ts';
 
 // Independently constructed synthetic data only. No device data is read by tests.
 const NOW = Date.UTC(2026, 9, 27, 4);
@@ -233,13 +233,13 @@ test('计划：跨日、关闭重开后，档案/草稿/确认计划/28天状态
   } finally { reopened.close(); }
 }));
 test('计划：不改写既有餐食、食品快照、任务、照片和安全存储', () => envTest(async (env) => {
-  const { db } = env.deps; await env.deps.keys.save(TEST_KEY);
+  const { db } = env.deps;
   await createMealWithPhotoAndJob(db, { clientOpId: 'o', mealId: 'm', photoId: 'p', jobId: 'j', relativePath: 'photos/p.jpg', sha256: 'a'.repeat(64), byteSize: 10,
     width: 10, height: 10, captureSource: 'camera', capturedAtUtc: NOW, tzOffsetMin: 480, statisticsDate: '2026-10-27', promptVersion: 'test', now: NOW });
   await db.runAsync("INSERT INTO food_items VALUES('f','m',1,'测试','active',100,80,120,5,3,10,'database','test','v1','合成',0,'p','j',0,1)");
   const snapshot = async () => Promise.all(['meals', 'food_items', 'meal_photos', 'ai_jobs'].map((table) => db.getAllAsync(`SELECT * FROM ${table}`)));
   const before = await snapshot(); await confirmed(env);
-  assert.deepEqual(await snapshot(), before); assert.equal(await env.deps.keys.load(), TEST_KEY);
+  assert.deepEqual(await snapshot(), before);
 }));
 test('迁移：真实 SQLite v2→v6 保留原计划/餐食，幂等，无虚构档案或计划', async () => {
   const temp = makeTempDir('health-v2-'); const path = join(temp.dir, 'v2.sqlite');

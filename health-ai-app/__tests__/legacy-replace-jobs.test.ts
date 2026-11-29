@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
-import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { runPendingJobs as restoreSubmittedJobs } from '../src/application/jobRunner.ts';
+import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
 import { deleteMeal } from '../src/application/keyAndMaintenance.ts';
 import { resolveMealReplacement } from '../src/application/replaceMealPhoto.ts';
 import { persistPhoto } from '../src/infrastructure/photos/photoStore.ts';
@@ -14,17 +15,17 @@ import { listMealPhotos } from '../src/infrastructure/persistence/appendPhotoRep
 import { pendingReplace } from '../src/infrastructure/persistence/replacePhotoRepository.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { PROMPT_VERSION } from '../src/infrastructure/deepseek/config.ts';
-import { TEST_KEY, VALID_RECOGNITION, makeEnv, okCompletion, startupRecovery, writeFakePhoto } from './helpers/nodeAdapters.ts';
+import { VALID_RECOGNITION, makeEnv, okCompletion, startupRecovery, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
 /** 已移除的「换这张」在旧版本写下的数据形状：候选照片 + replace_photo:v1: 任务（无 mode），可能已获授权。 */
 async function setupLegacy(state: 'queued' | 'retry_wait' | 'processing' | 'failed_final' | 'completed', granted = true) {
   const env = await makeEnv();
-  await env.deps.keys.save(TEST_KEY); await env.deps.keys.markVerified(env.clock.t);
-  const instance = (await env.deps.keys.verifiedInstance())!;
+  env.enableAi();
+  const instance = (await env.deps.visionGateway?.identity())!;
   const unreliable = JSON.parse(VALID_RECOGNITION); unreliable.unreliable_image = true; unreliable.food_items = [];
   env.setResponder(async () => okCompletion(JSON.stringify(unreliable)));
   const input = { clientOpId: 'original', sourceUri: await writeFakePhoto(env.srcDir, 'old.jpg'), captureSource: 'camera' as const, width: 320, height: 240 };
-  const { mealId } = await submitPhoto(env.deps, { ...input, recognizeWithConsent: true });
+  const { mealId } = await submitPhoto(env.deps, { ...input });
   await runPendingJobs(env.deps);
   env.setResponder(async () => okCompletion(VALID_RECOGNITION));
   const original = (await findMealRecord(env.deps.db, mealId))!;
@@ -52,7 +53,7 @@ for (const state of ['queued', 'retry_wait', 'processing', 'failed_final', 'comp
     const db = env.deps.db;
     env.clock.t += 7_200_000;
     await startupRecovery(env.deps);
-    const summary = await runPendingJobs(env.deps);
+    const summary = await restoreSubmittedJobs(env.deps);
     assert.equal(summary.processed, 0);
     assert.equal(env.calls.length, before.calls, 'no DeepSeek request for a retired replace job');
     assert.equal(await env.deps.files.exists(candidatePath), true, 'candidate file stays referenced, not swept as orphan');

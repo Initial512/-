@@ -1,6 +1,5 @@
 import type { AppDeps } from '../application/deps.ts';
 import type { MealDetailView } from '../application/mealDetail.ts';
-import type { KeyStatusKind } from '../application/keySetup.ts';
 import type { SubmitPhotoInput } from '../application/submitPhoto.ts';
 import type { DashboardMeal } from '../domain/dashboard/dashboard.ts';
 import type { ExcludedFood } from '../domain/recognition/foodRecognition.ts';
@@ -13,4 +12,4 @@ export type Pending = { input: SubmitPhotoInput; source: 'camera' | 'library'; f
 /** 一次快照读取的参数：includePicker=false 表示心跳的轻量模式，不读日历/补记下限那两项。 */
 export type SnapshotRequest = { deps: AppDeps; forDate: string; includePicker: boolean; includeKey: boolean };
 export type Detail = { replacement: Awaited<ReturnType<typeof pendingReplace>>; retake?: MealDetailView['retake']; photos: MealPhoto[]; pendingAppend: Awaited<ReturnType<typeof pendingAppend>>; mealId: string; meal: DashboardMeal | null; record: MealListRow | null; photoCount: number; consentMatches: boolean; historicalExcluded: ExcludedFood[] };
-export type KeyState = { kind: KeyStatusKind | 'loading' | 'error'; hasKey: boolean | null; pauseReason: string | null };
+export type KeyState = { kind: 'verified' | 'none' | 'loading' | 'error'; hasKey: boolean | null; pauseReason: string | null };
