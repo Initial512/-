@@ -142,10 +142,12 @@ function executeRun(deps: AppDeps, opts: RunOptions): Promise<RunSummary> {
     // 排队期间已被取消：不授权、不发送。
     if (opts.signal?.aborted) return { ...total, stopReason: 'cancelled' as const };
     const permit = deps.recovery ? await deps.recovery.permit(opts.trigger ?? 'automatic') : { check: async () => true };
-    if (!permit) return { ...total, stopReason: 'configuration_unknown' as const };
+    // 无目标的托管恢复只读取已持久化 operationId；配置未知时，定向提交及其授权/预留仍必须被阻止。
+    const readOnlyGatewayRecovery = !!deps.visionGateway && !opts.targetJobId;
+    if (!permit && !readOnlyGatewayRecovery) return { ...total, stopReason: 'configuration_unknown' as const };
     do {
       if (!opts.targetJobId) rerunRequested = false;
-      const round = await doRun(deps, opts, permit.check);
+      const round = await doRun(deps, opts, permit?.check ?? (async () => false));
       total.processed += round.processed;
       total.completed += round.completed;
       total.failed += round.failed;

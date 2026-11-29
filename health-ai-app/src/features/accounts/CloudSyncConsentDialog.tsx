@@ -5,7 +5,6 @@ import { ConfirmDialog } from '../../ui/moonlight/Page.tsx';
 
 const disclosure = [
   '健康记录和新保存的餐食照片原图将加密传输并存储在中国香港，用于同步和换机恢复，从中国内地传输涉及个人信息出境。',
-  '暂不开启仍可使用本机记录，可在「通用设置 → 云同步」中更改。',
 ];
 
 export function CloudSyncConsentDialog({ sync, onDecision }: {

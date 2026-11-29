@@ -136,10 +136,11 @@ export function RecognitionResultSummary({ nutrition, headline, value, unit, eye
 
       <View style={s.energyValue}>
         {headline === null && nutrition ? <>
-          <Text accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={value} style={s.heroReadout}>
+          {/* 单独测量不同字号，避免 Android 用小字的行高裁切数字。 */}
+          <View accessible accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={value} style={s.heroReadout}>
             <Text style={s.approx}>约 </Text>
             <NumberText value={nutrition.kcal} style={[s.value, { color: colors.ink }]} />
-          </Text>
+          </View>
           <Text style={s.unit}>{unit}</Text>
         </> : <Text accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={headline ?? value}
           style={[headline === null ? s.value : s.unknown, { color: colors.ink }]}>
@@ -298,7 +299,7 @@ const s = StyleSheet.create({
   dateText: { color: qingshi.muted, fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
 
   energyValue: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 4, marginTop: 2 },
-  heroReadout: { includeFontPadding: false },
+  heroReadout: { flexDirection: 'row', alignItems: 'baseline' },
   approx: { color: '#5F6B7E', fontSize: 19, lineHeight: 26, fontWeight: '600' },
   value: { fontSize: 46, lineHeight: 52, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -1.4 },
   unit: { color: '#5F6B7E', fontSize: 16, lineHeight: 22, fontWeight: '600', marginLeft: 2 },

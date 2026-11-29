@@ -8,13 +8,14 @@ import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { UPLOAD_MAX_BASE64_CHARS } from '../src/infrastructure/deepseek/config.ts';
 import { makeEnv, openNodeDb, VALID_RECOGNITION, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
-test('lost vision submission response resumes by operation ID after SQLite reopens', async () => {
+test('cold app_start resumes a persisted managed operation without new POST, consent or reservation', async () => {
   const env = await makeEnv();
   let reopened: Awaited<ReturnType<typeof openNodeDb>> | undefined;
   let operation: string | undefined;
   let reads = 0;
   let submissions = 0;
-  const identity = randomUUID();
+  const owner = randomUUID();
+  let identity: string = owner;
   const abort = new AbortController();
   const hash = async (base64: string) => createHash('sha256').update(Buffer.from(base64, 'base64')).digest('hex');
   const visionGateway = createVisionGateway(() => identity, async (path, raw, method) => {
@@ -42,16 +43,51 @@ test('lost vision submission response resumes by operation ID after SQLite reope
     await runPendingJobs(deps, { targetJobId: job.id, trigger: 'manual', signal: abort.signal });
     assert.equal(operation, job.id);
     assert.equal(reads, 0);
+    const budget = () => reopened!.db.getFirstAsync<{ consents: number; attempts: number; reserved: number; operations: number }>(
+      `SELECT (SELECT COUNT(*) FROM job_cost_consents) AS consents,
+        (SELECT COUNT(*) FROM job_request_attempts) AS attempts,
+        (SELECT COALESCE(SUM(allowed_requests-remaining_requests),0) FROM job_cost_consents) AS reserved,
+        (SELECT COUNT(*) FROM app_settings WHERE key LIKE 'ai_gateway_operation:%') AS operations`);
     env.nodeDb.close();
 
     reopened = await openNodeDb(env.dbPath);
-    const resumed = { ...deps, db: reopened.db };
+    const beforeRecovery = await budget();
+    const resumed = { ...deps, db: reopened.db, recovery: { permit: async (trigger: string) =>
+      trigger === 'manual' ? { check: async () => true } : null } };
+    env.online.v = false;
+    assert.equal((await runPendingJobs(resumed, { localOnly: true, trigger: 'app_start' })).stopReason, 'offline');
+    env.online.v = true;
+    identity = '';
+    assert.equal((await runPendingJobs(resumed, { localOnly: true, trigger: 'app_start' })).stopReason, 'no_key');
+    identity = owner;
+    const cancelled = new AbortController(); cancelled.abort();
+    assert.equal((await runPendingJobs(resumed, { localOnly: true, trigger: 'app_start', signal: cancelled.signal })).stopReason, 'cancelled');
+    const background = new AbortController();
+    let notifyWatching!: () => void;
+    const watching = new Promise<void>(resolve => { notifyWatching = resolve; });
+    const backgroundRun = runPendingJobs({ ...resumed, pollingActivity: { isActive: () => false,
+      subscribe: () => { notifyWatching(); return () => {}; } } },
+      { localOnly: true, trigger: 'app_start', signal: background.signal });
+    await watching;
+    background.abort();
+    assert.equal((await backgroundRun).completed, 0);
+    assert.equal(reads, 0, 'offline, account mismatch, cancellation and background must not issue GET');
     assert.equal((await runPendingJobs(resumed, { localOnly: true, trigger: 'app_start' })).completed, 1);
     await runPendingJobs(resumed, { targetJobId: job.id, trigger: 'manual' });
     assert.equal((await reopened.db.getFirstAsync<{ n: number }>('SELECT count(*) AS n FROM food_items'))?.n, 1);
     assert.equal(reads, 1);
     assert.equal(submissions, 1);
+    assert.deepEqual(await budget(), beforeRecovery);
     assert.equal(env.calls.length, 0);
+
+    const unsubmitted = await submitPhoto(resumed, {
+      clientOpId: randomUUID(), sourceUri: await writeFakePhoto(env.srcDir, 'unsubmitted.jpg'),
+      captureSource: 'camera', width: 1280, height: 960,
+    });
+    const beforeBlockedSubmit = await budget();
+    assert.equal((await runPendingJobs(resumed, { targetJobId: unsubmitted.jobId, trigger: 'app_start' })).stopReason, 'configuration_unknown');
+    assert.equal(submissions, 1);
+    assert.deepEqual(await budget(), beforeBlockedSubmit);
   } finally {
     reopened?.close();
     env.cleanup();

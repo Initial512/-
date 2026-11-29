@@ -134,6 +134,7 @@ test('开启和重新开启需要明确确认，关闭直接撤回账号授权',
   await fireEvent(toggle(), 'valueChange', true);
   expect(screen.getByRole('header', { name: '云同步与个人信息' })).toBeTruthy();
   expect(screen.getByText(disclosure)).toBeTruthy();
+  expect(screen.queryByText(/暂不开启仍可使用本机记录/)).toBeNull();
   expect(screen.queryByRole('button', { name: '同意并开启' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '暂不开启' }));
   expect(sync.grantConsent).not.toHaveBeenCalled();

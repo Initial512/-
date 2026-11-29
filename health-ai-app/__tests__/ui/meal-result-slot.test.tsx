@@ -51,6 +51,14 @@ function props(overrides: Partial<ComponentProps<typeof MealResultScreen>> = {})
     onBack: jest.fn(), onComplete: jest.fn(async () => {}), onRetry: jest.fn(async () => {}), onRetake: jest.fn(),
     onAiKey: jest.fn(), onConfirmDelete: jest.fn(async () => true), onCorrect: jest.fn(async () => {}), ...overrides };
 }
+test.each(['result', 'detail'] as const)('%s lays out the large calorie value separately from its prefix', async presentation => {
+  const p = props({ presentation, meal: { ...meal, nutrition: { ...meal.nutrition!, kcal: 360 } } });
+  await render(<Providers><MealResultScreen {...p} /></Providers>);
+  const readout = screen.getByRole('header', { name: '约 360' });
+  expect(readout.type).toBe('View');
+  expect(within(readout).getByText('360').parent).toBe(readout);
+  expect(within(readout).getByText(/^约\s*$/).parent).toBe(readout);
+});
 test.each(['result', 'detail'] as const)('%s shows clean food names and only the recognition result shows the meal title', async presentation => {
   const names = ['麦当劳薯条（大份）', '可乐(小杯)', '麦当劳薯条', '麦当劳薯条(小份)', '麦当劳薯条（中份）'];
   const snapshot = JSON.stringify(names.map(display_name => ({ display_name, kcal: 100 })));
