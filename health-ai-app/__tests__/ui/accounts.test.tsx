@@ -432,13 +432,13 @@ test.each([true, false, 'unavailable'] as const)('hosted sign-in checks consent 
     expect(activateAccountDataset).toHaveBeenCalledWith(dataset);
     expect(check).toHaveBeenCalledTimes(1);
     if (shouldOffer === true) {
-      expect(await screen.findByText(/餐食照片原图.*中国香港.*个人信息出境/)).toBeTruthy();
-      expect(screen.queryByRole('button', { name: '同意并开启' })).toBeNull();
-      await fireEvent.press(screen.getByRole('button', { name: '继续' }));
       expect(await screen.findByText('开启云同步？')).toBeTruthy();
       expect(screen.queryByText(/餐食照片原图.*中国香港.*个人信息出境/)).toBeNull();
+      expect(screen.queryByRole('button', { name: '继续' })).toBeNull();
+      expect(screen.getByRole('button', { name: '同意并开启' })).toBeTruthy();
       await fireEvent.press(screen.getByRole('button', { name: '暂不开启' }));
       expect(dismiss).toHaveBeenCalledTimes(1);
+      expect(grant).not.toHaveBeenCalled();
       expect(screen.queryByText('开启云同步？')).toBeNull();
       await fireEvent.press(screen.getByRole('button', { name: '打开账号设置' }));
       await fireEvent.press(screen.getByRole('button', { name: '返回上一页' }));
@@ -446,8 +446,10 @@ test.each([true, false, 'unavailable'] as const)('hosted sign-in checks consent 
       await fireEvent.press(screen.getByRole('button', { name: '退出当前账号' }));
       await signIn();
       expect(check).toHaveBeenCalledTimes(2);
-      expect(await screen.findByText('云同步与个人信息')).toBeTruthy();
-      await fireEvent.press(screen.getByRole('button', { name: '暂不开启' }));
+      expect(await screen.findByText('开启云同步？')).toBeTruthy();
+      expect(grant).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByRole('button', { name: '同意并开启' }));
+      expect(dismiss).toHaveBeenCalledTimes(1);
     }
     const networkChanged = jest.mocked(Network.addNetworkStateListener).mock.calls.at(-1)![0];
     const checksBeforeReconnect = check.mock.calls.length;
@@ -456,9 +458,8 @@ test.each([true, false, 'unavailable'] as const)('hosted sign-in checks consent 
       networkChanged({ isConnected: true, isInternetReachable: true });
     });
     expect(check).toHaveBeenCalledTimes(checksBeforeReconnect);
-    expect(screen.queryByText('云同步与个人信息')).toBeNull();
     expect(screen.queryByText('开启云同步？')).toBeNull();
-    expect(grant).not.toHaveBeenCalled();
+    expect(grant).toHaveBeenCalledTimes(shouldOffer === true ? 1 : 0);
     await view.unmount();
   } finally {
     url.mockReturnValue('');
@@ -479,7 +480,7 @@ test('automatic hosted session restoration never requests a consent prompt', asy
   try {
     const view = await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
     expect(await screen.findByText(user.email)).toBeTruthy();
-    expect(screen.queryByText('云同步与个人信息')).toBeNull();
+    expect(screen.queryByText('开启云同步？')).toBeNull();
     expect(check).not.toHaveBeenCalled();
     expect(grant).not.toHaveBeenCalled();
     await view.unmount();
@@ -516,9 +517,9 @@ test('hosted registration asks once after explicitly completing profile setup', 
     expect(await screen.findByText('需要健康建档')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '进入建档' }));
     expect(check).not.toHaveBeenCalled();
-    expect(screen.queryByText('云同步与个人信息')).toBeNull();
+    expect(screen.queryByText('开启云同步？')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: '完成建档' }));
-    expect(await screen.findByText('云同步与个人信息')).toBeTruthy();
+    expect(await screen.findByText('开启云同步？')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: '暂不开启' }));
     await fireEvent.press(screen.getByRole('button', { name: '完成建档' }));
     expect(check).toHaveBeenCalledTimes(1);

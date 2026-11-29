@@ -129,23 +129,17 @@ test('开启和重新开启需要明确确认，关闭直接撤回账号授权',
   await render(<Providers><SyncSettingsScreen sync={asSync(sync)} onBack={() => {}} /></Providers>);
   await screen.findByText('未授权');
   const toggle = () => screen.getByRole('switch', { name: '开启云同步' });
-  const disclosure = /健康记录.*餐食照片原图.*中国香港.*个人信息出境。$/;
-  const review = () => fireEvent.press(screen.getByRole('button', { name: '继续' }));
   await fireEvent(toggle(), 'valueChange', true);
-  expect(screen.getByRole('header', { name: '云同步与个人信息' })).toBeTruthy();
-  expect(screen.getByText(disclosure)).toBeTruthy();
+  expect(screen.getByRole('header', { name: '开启云同步？' })).toBeTruthy();
+  expect(screen.queryByText(/健康记录.*餐食照片原图.*中国香港.*个人信息出境。$/)).toBeNull();
   expect(screen.queryByText(/暂不开启仍可使用本机记录/)).toBeNull();
-  expect(screen.queryByRole('button', { name: '同意并开启' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '继续' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: '暂不开启' }));
   expect(sync.grantConsent).not.toHaveBeenCalled();
   expect(sync.dismissConsentPrompt).toHaveBeenCalledTimes(1);
   expect(toggle().props.value).toBe(false);
 
   await fireEvent(toggle(), 'valueChange', true);
-  await review();
-  expect(screen.getByRole('header', { name: '开启云同步？' })).toBeTruthy();
-  expect(screen.queryByText(disclosure)).toBeNull();
-  expect(screen.queryByText(/暂不开启仍可使用本机记录/)).toBeNull();
   const decline = screen.getByRole('button', { name: '暂不开启' });
   const confirm = screen.getByRole('button', { name: '同意并开启' });
   expect(StyleSheet.flatten(decline.props.style)).toMatchObject({ backgroundColor: '#FFFFFF', borderWidth: 1, borderRadius: 26, minHeight: 52, flexGrow: 1 });
@@ -168,8 +162,6 @@ test('开启和重新开启需要明确确认，关闭直接撤回账号授权',
   expect(screen.getByText('关闭会撤回账号授权，已有数据会保留。')).toBeTruthy();
 
   await fireEvent(toggle(), 'valueChange', true);
-  expect(screen.getByText(disclosure)).toBeTruthy();
-  await review();
   expect(sync.grantConsent).toHaveBeenCalledTimes(1);
   sync.grantConsent.mockImplementationOnce(async () => { sync.getStatus.mockResolvedValue(authorized); });
   await fireEvent.press(screen.getByRole('button', { name: '同意并开启' }));
@@ -184,7 +176,6 @@ test('授权请求失败时仍显示未开启，并可关闭确认框继续使�
   await screen.findByText('未授权');
   const toggle = () => screen.getByRole('switch', { name: '开启云同步' });
   await fireEvent(toggle(), 'valueChange', true);
-  await fireEvent.press(screen.getByRole('button', { name: '继续' }));
   expect(sync.grantConsent).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByRole('button', { name: '同意并开启' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('暂时无法开启云同步，请稍后重试。');
