@@ -38,6 +38,7 @@ export function AccountBoundary({ children, managed, registerBack }: {
   const consentCheck = useRef(0);
   const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
   const [busy, setBusy] = useState(true);
+  const [transitioning, setTransitioning] = useState(false);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const mounted = useRef(false);
@@ -102,7 +103,8 @@ export function AccountBoundary({ children, managed, registerBack }: {
   }, []);
   const datasetOwnerCurrent = !!dataset && state.user?.id === dataset.owner_user_id && state.phase !== 'reauth';
   useEffect(() => {
-    if (!dataset || busy || datasetOwnerCurrent) return;
+    // Explicit account actions own teardown even if verification publishes a session change first.
+    if (!dataset || busy || transitioning || datasetOwnerCurrent) return;
     // The render guard hides the local dataset immediately; drain its lease before the login screen.
     let active = true;
     const closing = withMaintenance(closeAccountDataset);
@@ -115,10 +117,12 @@ export function AccountBoundary({ children, managed, registerBack }: {
       setScreen('auth');
     });
     return () => { active = false; };
-  }, [busy, dataset, datasetOwnerCurrent, resetSyncEntry]);
+  }, [busy, dataset, datasetOwnerCurrent, resetSyncEntry, transitioning]);
   const transition = async (work: () => Promise<unknown>, verifyBeforeClosing = false, finish?: () => Promise<void>) => {
     if (serial.current) throw new Error('账号操作正在进行，请稍后再试');
-    serial.current = true; setError(''); resetSyncEntry();
+    serial.current = true;
+    setTransitioning(true);
+    setError(''); resetSyncEntry();
     let workCompleted = false;
     try {
       if (verifyBeforeClosing) {
@@ -153,7 +157,12 @@ export function AccountBoundary({ children, managed, registerBack }: {
         }
       }
       throw e;
-    } finally { setState({ ...auth.state }); setBusy(false); serial.current = false; }
+    } finally {
+      setState({ ...auth.state });
+      setBusy(false);
+      setTransitioning(false);
+      serial.current = false;
+    }
   };
   const offerSyncConsent = useCallback(async () => {
     const { user, phase } = auth.state;

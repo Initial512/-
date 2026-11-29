@@ -10,8 +10,9 @@ import * as Network from 'expo-network';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 import { AccountScreen, type AccountActions } from '../../src/features/accounts/AccountScreen.tsx';
 import { AccountBoundary } from '../../src/app/accounts/AccountBoundary.tsx';
-import { accountSession, activateAccountDataset, currentAccountDatasetDeps, initializeAccountRegistry } from '../../src/application/accounts/runtime.ts';
+import { accountSession, activateAccountDataset, closeAccountDataset, currentAccountDatasetDeps, initializeAccountRegistry, purgeDeletedAccountDatasets, withMaintenance } from '../../src/application/accounts/runtime.ts';
 import type { Dataset, DatasetRegistry } from '../../src/application/accounts/datasets.ts';
+import { withMaintenance as maintenanceLock } from '../../src/infrastructure/maintenanceLock.ts';
 import { accountApiUrl } from '../../src/config/accountFlags.ts';
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-haptics', () => ({ impactAsync: async () => undefined, ImpactFeedbackStyle: { Light: 'light' } }));
@@ -19,13 +20,13 @@ jest.mock('expo-network', () => ({ addNetworkStateListener: jest.fn(() => ({ rem
 jest.mock('../../src/app/StartupFallback.tsx', () => ({ StartupFallback: () => null }));
 jest.mock('../../src/config/accountFlags.ts', () => ({ accountApiUrl: jest.fn(() => '') }));
 jest.mock('../../src/application/accounts/runtime.ts', () => ({
-  accountSession: { state: { user: null, phase: 'signed_out' }, restore: jest.fn(), resumeRestoredSession: jest.fn(), subscribe: jest.fn(() => () => undefined), login: jest.fn(), register: jest.fn(), acceptAgreements: jest.fn(), logout: jest.fn(), changePassword: jest.fn() },
+  accountSession: { state: { user: null, phase: 'signed_out' }, restore: jest.fn(), resumeRestoredSession: jest.fn(), subscribe: jest.fn(() => () => undefined), login: jest.fn(), register: jest.fn(), acceptAgreements: jest.fn(), logout: jest.fn(), changePassword: jest.fn(), deleteAccount: jest.fn() },
   initializeAccountRegistry: jest.fn(),
   closeAccountDataset: jest.fn(),
   purgeDeletedAccountDatasets: jest.fn(async () => true),
   activateAccountDataset: jest.fn(),
   currentAccountDatasetDeps: jest.fn(),
-  withMaintenance: (work: () => Promise<void>) => work(),
+  withMaintenance: jest.fn((work: () => Promise<unknown>) => work()),
 }));
 function Providers({ children }: React.PropsWithChildren) {
   return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><MoonlightProvider>{children}</MoonlightProvider></SafeAreaProvider>;
@@ -549,4 +550,56 @@ test('offline startup opens only the verified local dataset and logout shows an 
   await fireEvent.press(screen.getByRole('button', { name: '退出当前账号' }));
   expect(await screen.findByText('已退出本机，服务器会话撤销未确认。')).toBeTruthy();
   expect(screen.queryByText(user.email)).toBeNull();
+});
+
+test('confirmed deletion drains the dataset once when signed-out is published before session persistence finishes', async () => {
+  const user = { id: 'deleted-owner', email: 'deleted-owner@example.com', status: 'active' as const };
+  accountSession.state = { user, phase: 'ready' };
+  const { getOrCreate, initialize } = mockRegistry(datasetFor(user.id));
+  const markDeletion = jest.fn<DatasetRegistry['markDeletion']>(async () => undefined);
+  initialize.mockResolvedValue({ getOrCreate, markDeletion } as unknown as DatasetRegistry);
+  let publish!: Parameters<typeof accountSession.subscribe>[0];
+  jest.mocked(accountSession.subscribe).mockImplementationOnce(listener => { publish = listener; return () => undefined; });
+
+  let finishSessionWrite!: () => void;
+  const sessionWrite = new Promise<void>(resolve => { finishSessionWrite = resolve; });
+  const remove = jest.mocked(accountSession.deleteAccount).mockImplementationOnce(async (_password, confirmed) => {
+    await confirmed?.();
+    accountSession.state = { user: null, phase: 'signed_out' };
+    publish(accountSession.state);
+    await sessionWrite;
+  });
+  let finishClosing!: () => void;
+  const closing = new Promise<void>(resolve => { finishClosing = resolve; });
+  const close = jest.mocked(closeAccountDataset);
+  const purge = jest.mocked(purgeDeletedAccountDatasets);
+  const lock = jest.mocked(withMaintenance).mockImplementation(maintenanceLock);
+  try {
+    await render(<Providers><AccountBoundary managed><MountedAccount /></AccountBoundary></Providers>);
+    expect(await screen.findByText(user.email)).toBeTruthy();
+    close.mockClear().mockImplementationOnce(() => closing);
+    purge.mockClear();
+    await fireEvent.press(screen.getByRole('button', { name: '打开账号设置' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^注销账号/ }));
+    await fireEvent.changeText(screen.getByLabelText('输入当前密码确认'), 'Synthetic-Delete-Password');
+    await fireEvent.press(screen.getByRole('button', { name: '继续注销' }));
+    await fireEvent.press(screen.getByRole('button', { name: '注销账号' }));
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(markDeletion).toHaveBeenCalledWith(user.id);
+    expect(purge).not.toHaveBeenCalled();
+
+    await act(() => { finishSessionWrite(); });
+    expect(purge).not.toHaveBeenCalled();
+    await act(() => { finishClosing(); });
+
+    expect(await screen.findByText('账号已注销，当前设备上的账号数据已清除。')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '开始使用' })).toBeTruthy();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(purge).toHaveBeenCalledTimes(1);
+  } finally {
+    finishSessionWrite();
+    finishClosing();
+    close.mockReset();
+    lock.mockImplementation(work => work());
+  }
 });
