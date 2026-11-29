@@ -4,6 +4,40 @@
 
 本册保留原报告正文、结论和证据范围；只调整标题层级，并把报告间的 Markdown 链接改为本册锚点。历史测试结果只代表各自报告日期和基线，当前产品版本及发布状态以 [产品基线](PRODUCT_BASELINE.md) 与 [APK 索引](ANDROID_APK_INDEX.md) 为准。
 
+<a id="vc69-build-and-signature"></a>
+
+## 0.4.8 / vc69 原签名构建与 K60 覆盖验收
+
+2026-11-29（Asia/Shanghai）使用 EAS CLI 27.11.0 在干净的隔离克隆中本地构建。冻结提交 `3105d308c71795e846b9b5527a547b968ccbface` 保存在本地 `codex/vc69-hosted-internal`，含注销清理修复、回归和版本字段。固定源码清单含 600 个文件，规范化摘要为 `d398281a7afbbc915c10259fbd882852974a46dad32f4ac34c5a9b463438abdb`。
+
+- 完整客户端验证通过，Node 992 项通过、2 项跳过，Jest 47 套、510 项通过。类型、Lint、架构、源码清单、密钥扫描和两种 Bundle 审计通过。[客户端验证](../../health-ai-app/artifacts/vc69-hosted-internal-evidence/client-verify.log)
+- `com.aihealth.mvp`、`0.4.8 / 69`、仅 `arm64-v8a`，归档大小 33,549,622 字节，APK SHA-256 `994e5f417883278a64eee883cb5d4c969f652ee214175d1d0a00a9492a1229d7`。`verify:apk` 和 APK v2 验签通过，发行证书与 vc68 一致。[产物核验](../../health-ai-app/artifacts/vc69-hosted-internal-evidence/apk-verification.log)
+- `:app:minifyReleaseWithR8` 实际执行，APK 为 `debuggable=false`，DEX 的 R8 映射 ID 与归档映射一致。[校验证据清单](../../health-ai-app/artifacts/vc69-hosted-internal-evidence/evidence-sha256.txt)
+- K60 从 vc68 覆盖成功，首次安装时间及原账号登录状态保留，设备 APK SHA-256 与归档一致。覆盖前后打开同一笔旧餐食均为 330 kcal，三项营养显示与大图取样画面一致。范围为一笔旧餐食抽样。[机主抽样对照](../../health-ai-app/artifacts/vc69-k60-acceptance/owner-checks.json)
+- 测试用户 11 的已有未授权合成账号登录后只弹一次云同步确认，选择暂不开启。应用内注销后显示本机数据已清除，旧凭据登录返回 401。Android 冷启动回到登录入口。三次中断试跑的合成账号均经服务端停用。正式包依据应用提示和冷启动核对清理结果，SQLite 与照片目录的文件级验证见此前独立包。K60 已切回联网的机主首页。[正式包验收](../../health-ai-app/artifacts/vc69-k60-acceptance/evidence-sha256.txt) · [独立包验收](../../health-ai-app/artifacts/vc68-deletion-k60-evidence/device-checks.json)
+
+<a id="vc68-build-and-consent"></a>
+
+## 0.4.7 / vc68 原签名构建与首次云同步弹窗验收
+
+2026-11-29（Asia/Shanghai）从冻结提交 `2b6ab65` 构建 `hosted-internal`。冻结提交包含单步云同步确认、两份回归测试及客户端版本字段。固定源码清单为 600 个文件，规范化摘要 `ceb35402295c5c798ecaa7b4891ca6e243aa0d1c92cf8d7d296dbed084dbfef0`。
+
+- APK 为 `com.aihealth.mvp`、`0.4.7 / 68`、仅 `arm64-v8a`，大小 33,549,450 字节。SHA-256 为 `859f827967a35944a6b6544b3ea351fba87775206b5f92e197dc87760a3bb24c`。`verify:apk` 通过，APK v2 发行签名与 vc67 一致，`debuggable=false`。构建日志记载 `:app:minifyReleaseWithR8` 执行，APK 内 DEX 映射 ID 与归档一致。 [APK 索引](ANDROID_APK_INDEX.md) · [构建和静态核验证据](../../health-ai-app/artifacts/vc68-hosted-internal-evidence/evidence-sha256.txt)
+- K60 独立 Android 用户 11 使用合成账号注册。完成建档并启用目标后，首页自然弹出「开启云同步？」和「暂不开启」「同意并开启」。选择「暂不开启」后可进入首页与饮食页，设置显示「未授权」。已有未授权账号登录、设置手动入口及实际同意授权仍待真机验收。 [首次弹窗](../../health-ai-app/artifacts/vc68-consent-ui-evidence/17-first-consent.png) · [验收摘要](../../health-ai-app/artifacts/vc68-consent-ui-evidence/acceptance-summary.json)
+- ADB 复核设备已回到用户 0，用户 0 和用户 11 共用的已安装 APK SHA-256 与归档一致。测试报告记录合成账号注销后的登录返回 401。注销后及重启后的界面均显示本机清理提示和「重试读取」，本机清理尚未确认完成。机主用户在 vc68 下的登录和旧数据读回待复查。 [重启后页面证据](../../health-ai-app/artifacts/vc68-consent-ui-evidence/26-after-delete-relaunch.xml)
+
+<a id="vc67-build-and-acceptance"></a>
+
+## 0.4.6 / vc67 原签名构建与覆盖验收
+
+2026-11-29（Asia/Shanghai）从干净检出的 `bb09265` 使用 EAS CLI 27.11.0 本地构建 `hosted-internal`。固定源码清单含 600 个文件，规范化摘要为 `041727dce53c4a47c23cda040037a055aa917c2d6651291cbc1395c4a1a49002`。客户端冻结前 `npm run verify` 通过，Node 992 通过、2 跳过，Jest 47 套／509 项通过。
+
+- APK 为 `com.aihealth.mvp`、`0.4.6 / 67`、仅 `arm64-v8a`，大小 33,549,766 字节。APK SHA-256 为 `b247e3ef71cae1db096d0ac914163d049a76bb35747484e7947a06d413a7a586`。`verify:apk` 通过，v2 签名有效，发行证书 SHA-256 与 vc66 相同，为 `f14d413fb4103b8aa61a017101016b08fbc49418ad334fee8bca360d6e83769e`。 [APK 索引](ANDROID_APK_INDEX.md) · [APK 校验日志](../../health-ai-app/artifacts/vc67-hosted-internal-evidence/apk-verification.log)
+- Gradle 实际执行 `:app:minifyReleaseWithR8`。归档 APK 的 `debuggable=false`，DEX 中的 Release R8 映射 ID 与归档映射一致。映射 70,698,243 字节，SHA-256 为 `9649e2b3f995dcbc2f3f65f5f4cc86284e69d6a675cb3c5ef605765eb22a06e1`。 [构建日志](../../health-ai-app/artifacts/vc67-hosted-internal-evidence/eas-build.log) · [证据摘要](../../health-ai-app/artifacts/vc67-hosted-internal-evidence/evidence-sha256.txt)
+- K60 原地覆盖 vc66 成功。独立复核已安装 APK 摘要与归档一致。设备报告记录两次冷启动、原账号、联网、旧数据及大图抽样、补充说明入口、食谱和云同步页面通过。覆盖时没有创建 AI 任务。首次云同步告知弹窗及真实旧库全库完整性待验。
+- 另一个旧餐食样本在 vc66 已出现识别失败和照片不可用，覆盖后记录保留。据独立生产只读报告，该餐唯一匹配，原图备份记录为 0。本机照片状态和任务错误原因仍无直接证据。
+- 隔离包的合成 SQLite `17 → 18`、文件级备份恢复和 15 项食谱原生检查通过。K60 独立 Mock 验收已覆盖相机、相册、补充说明以及冷启动按原操作 ID 恢复。这些结果对应隔离环境及合成资料。
+
 ## 2026-11-28 增补收录报告
 
 - [轻食记 0.3.31 内部验收与归档](#report-qingshi-0-3-31-acceptance) — `docs/reports/QINGSHI_0.3.31_ACCEPTANCE.md`；锚点：`report-qingshi-0-3-31-acceptance`
