@@ -1,6 +1,6 @@
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { execSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React, { Profiler, useState } from 'react';
@@ -11,6 +11,7 @@ import { RECIPES } from '../../../health-ai-app/src/domain/recipes/catalog.ts';
 import { RecipeStack } from '../../../health-ai-app/src/features/recipes/RecipeStack.tsx';
 import { useRecipeSession, type RecipeSession } from '../../../health-ai-app/src/features/recipes/useRecipeSession.ts';
 import { MoonlightProvider } from '../../../health-ai-app/src/ui/moonlight/theme.tsx';
+import { collectProvenance } from './provenance.ts';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 
@@ -19,6 +20,7 @@ interface BenchCounters {
   renderItemRefChanges: number;
   renderItemCalls: number;
   recipeCardRenders: number;
+  detailCoverCalls: number;
   profilerCommits: number;
   profilerActualMs: number;
   profilerBaseMs: number;
@@ -29,6 +31,7 @@ const counters: BenchCounters = {
   renderItemRefChanges: 0,
   renderItemCalls: 0,
   recipeCardRenders: 0,
+  detailCoverCalls: 0,
   profilerCommits: 0,
   profilerActualMs: 0,
   profilerBaseMs: 0,
@@ -43,6 +46,7 @@ function resetCounters() {
   counters.renderItemRefChanges = 0;
   counters.renderItemCalls = 0;
   counters.recipeCardRenders = 0;
+  counters.detailCoverCalls = 0;
   counters.profilerCommits = 0;
   counters.profilerActualMs = 0;
   counters.profilerBaseMs = 0;
@@ -134,6 +138,7 @@ async function runMeasuredRounds(rounds: number, fn: (round: number) => Promise<
     renderItemRefChangesMean: mean(samples.map(s => s.renderItemRefChanges)),
     renderItemCallsMean: mean(samples.map(s => s.renderItemCalls)),
     recipeCardRendersMean: mean(samples.map(s => s.recipeCardRenders)),
+    detailCoverCallsMean: mean(samples.map(s => s.detailCoverCalls)),
     profilerCommitsMean: mean(samples.map(s => s.profilerCommits)),
     profilerActualMsMean: mean(samples.map(s => s.profilerActualMs)),
     profilerActualMsP50: percentile(samples.map(s => s.profilerActualMs), 50),
@@ -144,13 +149,19 @@ async function runMeasuredRounds(rounds: number, fn: (round: number) => Promise<
 
 test('P2-9 RecipesScreen inline renderItem vs RecipeCard render benchmark', async () => {
   const ROUNDS = Number(process.env.BENCH_ROUNDS ?? '10');
-  const label = process.env.BENCH_LABEL ?? 'baseline';
-  const outPath = process.env.BENCH_OUT ?? join(__dirname, `results-p2-9-${label}.json`);
+  const label = process.env.BENCH_LABEL ?? 'ad-hoc';
+  const outPath = process.env.BENCH_OUT ?? join(tmpdir(), `p2-9-${label}-${Date.now()}.json`);
 
-  const rows = RECIPES.map(r => ({ ...r, cover_revision: 'a'.repeat(24) }));
-  const detailById = new Map(rows.map(r => [r.id, r]));
-  const coverFn = jest.fn((row: { id: string }) => {
-    if (collecting) counters.recipeCardRenders += 1;
+  // Tag list rows vs detail/peek rows separately so catalog.cover() distinguishes RecipeCard renders from RecipeDetailScreen hero cover calls.
+  const listRows = RECIPES.map(r => ({ ...r, cover_revision: 'a'.repeat(24), __coverRole: 'card' as const }));
+  const detailRows = RECIPES.map(r => ({ ...r, cover_revision: 'a'.repeat(24), __coverRole: 'detail' as const }));
+  const listById = new Map(listRows.map(r => [r.id, r]));
+  const detailById = new Map(detailRows.map(r => [r.id, r]));
+  const coverFn = jest.fn((row: { id: string; __coverRole?: 'card' | 'detail' }) => {
+    if (collecting) {
+      if (row.__coverRole === 'detail') counters.detailCoverCalls += 1;
+      else counters.recipeCardRenders += 1;
+    }
     return `https://example.invalid/${row.id}.webp`;
   });
   const catalog = {
@@ -158,10 +169,10 @@ test('P2-9 RecipesScreen inline renderItem vs RecipeCard render benchmark', asyn
     cacheBytes: async () => 0,
     clearCache: async () => undefined,
     list: async (query: string, category: catalogModule.RecipeCategory | null) => {
-      const filtered = catalogModule.filterRecipes(query, category).map(r => detailById.get(r.id)!);
+      const filtered = catalogModule.filterRecipes(query, category).map(r => listById.get(r.id)!);
       return { value: { recipes: filtered, catalog_version: '1' }, cached: true };
     },
-    detail: async (id: string) => ({ value: detailById.get(id) ?? rows[0]!, cached: true }),
+    detail: async (id: string) => ({ value: detailById.get(id) ?? detailRows[0]!, cached: true }),
     peek: (id: string) => detailById.get(id),
   };
 
@@ -272,11 +283,11 @@ test('P2-9 RecipesScreen inline renderItem vs RecipeCard render benchmark', asyn
     await waitFor(() => expect(screen.queryByRole('button', { name: '返回上一页' })).toBeNull(), { timeout: 2000 });
   });
 
-  const sha = execSync('git rev-parse HEAD', { cwd: __dirname }).toString().trim();
+  const provenance = collectProvenance(__filename);
   const report = {
     item: 'P2-9',
     label,
-    gitSha: sha,
+    ...provenance,
     timestamp: new Date().toISOString(),
     rounds: ROUNDS,
     warmupRounds: 1,
@@ -297,6 +308,7 @@ test('P2-9 RecipesScreen inline renderItem vs RecipeCard render benchmark', asyn
       '4_detail_open_and_return': s4DetailReturn,
     },
   };
+  mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, JSON.stringify(report, null, 2));
   await view.unmount();
 }, 90_000);

@@ -1,0 +1,102 @@
+{
+  "item": "P2-9",
+  "label": "baseline-bd6ea84",
+  "scriptVersion": "v2-2026-11-30",
+  "scriptFileSha256": "bbe1151a6b7c8c0914461776dfdf1667f040f00f8fc2e556a4cd9bb09bd44c08",
+  "sourceGitSha": "bd6ea84fed6240992350e634a57ca961329ffac8",
+  "sourceDirty": false,
+  "sourcePatchId": null,
+  "sourceDiffSha256": null,
+  "command": "BENCH_LABEL=baseline-bd6ea84 BENCH_ROUNDS=10 BENCH_OUT=$out/p2-9-baseline-bd6ea84.json npx jest --config ../docs/performance/evidence-p1-15-p2-9-p2-10/jest.bench.config.cjs --runInBand p2-9-recipes.bench.tsx",
+  "timestamp": "2026-11-30T14:25:35.636Z",
+  "rounds": 10,
+  "warmupRounds": 1,
+  "dataset": {
+    "totalRecipes": 321,
+    "initialMountedCards": 30,
+    "columns": 2,
+    "windowSize": 5,
+    "viewport": "390x844",
+    "mode": "remote_catalog_321_rows"
+  },
+  "scenarios": {
+    "1a_unrelated_hasKey_toggle": {
+      "rounds": 10,
+      "flatListRendersMean": 2,
+      "renderItemRefChangesMean": 2,
+      "renderItemCallsMean": 60,
+      "recipeCardRendersMean": 0,
+      "detailCoverCallsMean": 0,
+      "profilerCommitsMean": 4.4,
+      "profilerActualMsMean": 7.7,
+      "profilerActualMsP50": 8,
+      "profilerActualMsP95": 9,
+      "profilerBaseMsMean": 95.5
+    },
+    "1b_unrelated_online_toggle": {
+      "rounds": 10,
+      "flatListRendersMean": 2.4,
+      "renderItemRefChangesMean": 2.4,
+      "renderItemCallsMean": 72,
+      "recipeCardRendersMean": 0,
+      "detailCoverCallsMean": 0,
+      "profilerCommitsMean": 4.7,
+      "profilerActualMsMean": 4.2,
+      "profilerActualMsP50": 4,
+      "profilerActualMsP95": 8,
+      "profilerBaseMsMean": 92.7
+    },
+    "1c_unrelated_assistant_draft": {
+      "rounds": 10,
+      "flatListRendersMean": 5,
+      "renderItemRefChangesMean": 5,
+      "renderItemCallsMean": 150,
+      "recipeCardRendersMean": 0,
+      "detailCoverCallsMean": 0,
+      "profilerCommitsMean": 10.9,
+      "profilerActualMsMean": 9.8,
+      "profilerActualMsP50": 10,
+      "profilerActualMsP95": 12,
+      "profilerBaseMsMean": 216.1
+    },
+    "2_search_flow": {
+      "rounds": 10,
+      "flatListRendersMean": 6,
+      "renderItemRefChangesMean": 6,
+      "renderItemCallsMean": 73,
+      "recipeCardRendersMean": 73,
+      "detailCoverCallsMean": 0,
+      "profilerCommitsMean": 9,
+      "profilerActualMsMean": 70.6,
+      "profilerActualMsP50": 69,
+      "profilerActualMsP95": 79,
+      "profilerBaseMsMean": 116.6
+    },
+    "3_category_switch": {
+      "rounds": 10,
+      "flatListRendersMean": 6,
+      "renderItemRefChangesMean": 6,
+      "renderItemCallsMean": 90,
+      "recipeCardRendersMean": 90,
+      "detailCoverCallsMean": 0,
+      "profilerCommitsMean": 8.8,
+      "profilerActualMsMean": 65.9,
+      "profilerActualMsP50": 55,
+      "profilerActualMsP95": 123,
+      "profilerBaseMsMean": 129.6
+    },
+    "4_detail_open_and_return": {
+      "rounds": 10,
+      "flatListRendersMean": 2,
+      "renderItemRefChangesMean": 2,
+      "renderItemCallsMean": 60,
+      "recipeCardRendersMean": 0,
+      "detailCoverCallsMean": 2.4,
+      "profilerCommitsMean": 5.4,
+      "profilerActualMsMean": 26.4,
+      "profilerActualMsP50": 29,
+      "profilerActualMsP95": 36,
+      "profilerBaseMsMean": 93.9
+    }
+  }
+}

@@ -1,189 +1,265 @@
-# P1-15 顶层 Hook、P2-9 食谱列表与 P2-10 托管版冷启动实测记录
+# P1-15 顶层 Hook、P2-9 食谱列表与 P2-10 托管版冷启动性能报告（v2 可复现版）
 
-2026-11-30（北京时间）。独立工作树 `/private/tmp/qingshi-perf-p1-15-p2-9-p2-10`（分支 `perf/p1-15-p2-9-p2-10`），基于 `master` 基线提交 `bd6ea84fed6240992350e634a57ca961329ffac8`。
+2026-11-30（北京时间）。独立工作树 `/private/tmp/qingshi-perf-p1-15-p2-9-p2-10`，分支 `perf/p1-15-p2-9-p2-10`。
 
-环境：macOS arm64、Node.js `v24.22.1`（内置 `node:sqlite`）、React `19.3.0`、React Native `0.88.1`、Jest `30.5.2` + `jest-expo`、`@testing-library/react-native` `14.1.0`。
+- **环境**：macOS arm64、Node.js `v24.22.1`（内置 `node:sqlite`）、React `19.3.0`、React Native `0.88.1`、Jest `30.5.2` + `jest-expo`、`@testing-library/react-native` `14.1.0`。
+- **脚本版本**：`v2-2026-11-30`（本文件由 [generate-report.mjs](generate-report.mjs) 直接读取 [runs-v2/](runs-v2/) 下的原始 JSON 生成，表格与正文数字同源）。
+- **归档说明**：首轮探索产生的旧文件（根目录 `results-*.json`）原样保留作历史记录；本报告所有表格、SQL 计划与结论均严格以 `runs-v2/*.json` 为唯一数据来源，每份 JSON 内均记录实际源码提交 SHA、补丁标识、工作树 diff SHA-256、脚本 SHA-256、轮数与运行命令。
 
 ---
 
-## 1. P1-15 顶层 Hook（`useLocalSnapshot` / `useJobQueue` / `usePhotoCapture`）
+## 0. 源码状态映射与可复现流程
 
-### 1.1 返回值消费追踪（从 `App.tsx` 出发）
+### 0.1 各测量组对应的精确源码状态
 
-| 顶层 Hook | 基线返回值引用稳定性 | 直接接收组件 / 下游消费路径 | 基线是否 `memo` |
-| --- | --- | --- | --- |
-| `useLocalSnapshot()` | `session`、`session.data`、`session.home` 每次渲染均新建对象；`refresh`/`refreshJobStatus`/`recoverHomeSnapshot`/`home.select` 为 `useCallback`；`homeRecordDates`/`dateFloorSources` 经 `keepEqualValues` 稳定；`dashboard`/`planning` 经 JSON 签名去重 | `AppRouter`（解构后把字段传给 `HomeScreen = memo(MoonlightHome)`、`RecordsPage = memo(RecordsScreen)`、`RecipeStack = memo(RecipeStack)`、`MeScreen`、`InternalDiagnosticsScreen`；整包传给 `MealRoute`）；`HomeCalendar`（直接接收 `home={home}`，内部渲染 `DatePickerSheet`） | `HomeScreen` / `RecordsPage` / `RecipeStack` 已 `memo`；`AppRouter` / `HomeCalendar` / `MealRoute` 未 `memo` |
-| `useJobQueue()` | `queue` 每次渲染均新建对象；`runQueue`/`cancelRun`/`setRecordNotificationsActive` 为 `useCallback` | `AppRouter`（解构给 `InternalDiagnosticsScreen`；整包传给 `MealRoute`） | `AppRouter` / `MealRoute` 未 `memo` |
-| `usePhotoCapture()` | `photo`、`photo.state`、`photo.actions` 每次渲染均新建对象；`pick`/`openRecordsCamera`/`save` 等随 `nav`/`pending`/`recordsDate` 变化 | `AppRouter`（解构 `cameraFrom`/`pending`/`submitting`/`submitMsg`/`pick`/`save` 给 `RecipeStack`/`RootTabs`/`RecordsPage`/`InternalDiagnosticsScreen`；整包传给 `MealRoute`）；`AlbumBackfill`（整包 `photo`，内部渲染 `DatePickerSheet`）；`CameraOverlay`（整包 `photo`） | `AlbumBackfill` / `CameraOverlay` / `RootTabs` / `MealRoute` 未 `memo` |
+| 项目 | 测量组 | 对应源码状态 | 补丁文件 / SHA-256 | 结果 JSON |
+| --- | --- | --- | --- | --- |
+| **P1-15** | 基线 | `bd6ea84fed6240992350e634a57ca961329ffac8`（干净工作树） | 无 | [p1-15-baseline-bd6ea84.json](runs-v2/p1-15-baseline-bd6ea84.json) |
+| **P1-15** | 中间方案（仅稳定 Hook 返回值） | `bd6ea84fed6240992350e634a57ca961329ffac8` + 补丁（仅给 `useLocalSnapshot`、`useJobQueue` 返回对象加 `useMemo`，未加消费者 `memo`） | [p1-15-hooks-only.patch](patches/p1-15-hooks-only.patch)<br>`64d9617efde426b427569ca326bb502ac9711e09faf11bb799b21ca68e3b4b7a` | [p1-15-hooks-only-bd6ea84-patch.json](runs-v2/p1-15-hooks-only-bd6ea84-patch.json) |
+| **P1-15** | 最终方案（去掉 `useJobQueue` memo） | `d286292f65b0091bf2937b4a9ec5d25c08446698`（干净工作树；相对 `bd6ea84` 仅改动 `useLocalSnapshot.ts`、`HomeCalendar.tsx`、`RootTabs.tsx`，`useJobQueue.ts` 已完全恢复基线） | 无 | [p1-15-final-d286292.json](runs-v2/p1-15-final-d286292.json) |
+| **P2-9** | 基线 | `bd6ea84fed6240992350e634a57ca961329ffac8`（干净工作树） | 无 | [p2-9-baseline-bd6ea84.json](runs-v2/p2-9-baseline-bd6ea84.json) |
+| **P2-9** | 中间方案（仅稳定 `renderItem`） | `bd6ea84fed6240992350e634a57ca961329ffac8` + 补丁（仅给 `RecipesScreen.tsx` 的 `renderItem` 加 `useCallback`，保留其余内联 props） | [p2-9-renderItem-only.patch](patches/p2-9-renderItem-only.patch)<br>`e8644affd5a527f67089c5b78c577b0262b6e6d5c7aaf2c1df5416e34a1bb95f` | [p2-9-renderItem-only-bd6ea84-patch.json](runs-v2/p2-9-renderItem-only-bd6ea84-patch.json) |
+| **P2-9** | 最终方案（稳定 `renderItem` 及 `FlatList` 其余内联 props） | `d286292f65b0091bf2937b4a9ec5d25c08446698`（干净工作树；`RecipesScreen.tsx` 与 `af29831ee53fe80446d17d979bfb0a856e5c1692` 字节完全一致） | 无 | [p2-9-final-d286292.json](runs-v2/p2-9-final-d286292.json) |
+| **P2-10** | 托管冷启动基线（Node SQLite） | `bd6ea84fed6240992350e634a57ca961329ffac8`（干净工作树） | 无 | [p2-10-node-baseline-bd6ea84.json](runs-v2/p2-10-node-baseline-bd6ea84.json) |
+| **P2-10** | 托管冷启动基线（React `accountScoped` E2E） | `bd6ea84fed6240992350e634a57ca961329ffac8`（干净工作树） | 无 | [p2-10-ui-baseline-bd6ea84.json](runs-v2/p2-10-ui-baseline-bd6ea84.json) |
 
-### 1.2 观测口径与样本
+> **说明**：`runs-v2` 中 P1-15 最终方案与 P2-9 最终方案均在 `d286292`（干净工作树）上实测。因 `d286292` 同时包含 P2-9 的 `RecipesScreen.tsx`（`af29831`）与 P1-15 最终改动（`8617145` + 撤回 `useJobQueue` memo 的 `d286292`），P1-15 最终结果中 `C4`（食谱页草稿输入）的 `RecipeStack` 渲染耗时也叠加受益于 `af29831`，而 `HomeCalendar` / `RootTabs` / 隐藏态 `DatePickerSheet` 的渲染归零与 `af29831` 无关。
 
-- **样本数据**：真实 `node:sqlite` 库，预置健康档案 + 15 天餐食（15 餐完整识别结果），视口 `390x844@2x`。
-- **观测口径**：通过 `React.Profiler`（`actualDuration` / `baseDuration`，单位 ms）与保持 `React.memo` 语义的渲染计数器，记录每轮各消费者的渲染次数、提交次数与提交耗时；在 `AppRouter` 边界对比上一帧引用，统计 7 个 Hook 容器对象的引用变更次数。
-- **轮数**：1 轮预热 + 10 轮测量（`BENCH_ROUNDS=10`）。
-- **复现命令**（在 `health-ai-app/` 目录执行）：
+### 0.2 如何把同一版基准脚本带到 `bd6ea84` 基线并复跑
+
+基线提交 `bd6ea84fed6240992350e634a57ca961329ffac8` 当时尚未包含 `docs/performance/evidence-p1-15-p2-9-p2-10/`。复现时请使用独立输出目录（`BENCH_OUT`）与临时分离工作树，**避免覆盖任何已归档 JSON**（基准脚本在未传 `BENCH_OUT` 时默认写入系统临时目录 `os.tmpdir()`；`BENCH_LABEL` 仅作为报告标签，执行前须先用 `git rev-parse HEAD` 与 `git status -- health-ai-app/src` 核对真实源码状态）：
 
 ```bash
-BENCH_LABEL=baseline BENCH_ROUNDS=10 npx jest --config ../docs/performance/evidence-p1-15-p2-9-p2-10/jest.bench.config.cjs --runInBand p1-15-hooks.bench.tsx
+# 0. 定义路径（将 EVIDENCE_COMMIT 替换为本分支最终归档提交 SHA）
+REPO=/private/tmp/qingshi-perf-p1-15-p2-9-p2-10
+EVIDENCE_COMMIT=HEAD
+OUT=$(mktemp -d /tmp/qingshi-perf-repro.XXXXXX)
+TMPWT=$(mktemp -d /tmp/qingshi-wt-bd6ea84.XXXXXX)
+rmdir "$TMPWT"
+
+# 1. 从基线 bd6ea84 建立临时分离工作树，并把同一版测量脚本带入
+git -C "$REPO" worktree add --detach "$TMPWT" bd6ea84fed6240992350e634a57ca961329ffac8
+ln -s "$REPO/health-ai-app/node_modules" "$TMPWT/health-ai-app/node_modules"
+git -C "$REPO" archive "$EVIDENCE_COMMIT" docs/performance/evidence-p1-15-p2-9-p2-10 | tar -x -C "$TMPWT"
+
+# 2. 在干净基线 bd6ea84 上复跑基线组
+(cd "$TMPWT/health-ai-app" &&   git rev-parse HEAD && git status --short -- src &&   BENCH_LABEL=baseline-bd6ea84 BENCH_ROUNDS=10 BENCH_OUT="$OUT/p1-15-baseline.json"     npx jest --config ../docs/performance/evidence-p1-15-p2-9-p2-10/jest.bench.config.cjs --runInBand p1-15-hooks.bench.tsx &&   BENCH_LABEL=baseline-bd6ea84 BENCH_ROUNDS=10 BENCH_OUT="$OUT/p2-9-baseline.json"     npx jest --config ../docs/performance/evidence-p1-15-p2-9-p2-10/jest.bench.config.cjs --runInBand p2-9-recipes.bench.tsx &&   BENCH_LABEL=baseline-bd6ea84 BENCH_ROUNDS=15 BENCH_OUT="$OUT/p2-10-node-baseline.json"     node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../docs/performance/evidence-p1-15-p2-9-p2-10/p2-10-coldstart-node.bench.ts &&   BENCH_LABEL=baseline-bd6ea84 BENCH_ROUNDS=5 BENCH_OUT="$OUT/p2-10-ui-baseline.json"     npx jest --config ../docs/performance/evidence-p1-15-p2-9-p2-10/jest.bench.config.cjs --runInBand p2-10-coldstart-ui.bench.tsx)
+
+# 3. 复跑两个中间方案（依次打入归档补丁后恢复）
+git -C "$TMPWT" apply "$TMPWT/docs/performance/evidence-p1-15-p2-9-p2-10/patches/p1-15-hooks-only.patch"
+(cd "$TMPWT/health-ai-app" &&   BENCH_LABEL=hooks-only BENCH_PATCH_ID=patches/p1-15-hooks-only.patch BENCH_ROUNDS=10 BENCH_OUT="$OUT/p1-15-hooks-only.json"     npx jest --config ../docs/performance/evidence-p1-15-p2-9-p2-10/jest.bench.config.cjs --runInBand p1-15-hooks.bench.tsx)
+git -C "$TMPWT" checkout -- health-ai-app/src
+
+git -C "$TMPWT" apply "$TMPWT/docs/performance/evidence-p1-15-p2-9-p2-10/patches/p2-9-renderItem-only.patch"
+(cd "$TMPWT/health-ai-app" &&   BENCH_LABEL=renderItem-only BENCH_PATCH_ID=patches/p2-9-renderItem-only.patch BENCH_ROUNDS=10 BENCH_OUT="$OUT/p2-9-renderItem-only.json"     npx jest --config ../docs/performance/evidence-p1-15-p2-9-p2-10/jest.bench.config.cjs --runInBand p2-9-recipes.bench.tsx)
+git -C "$TMPWT" checkout -- health-ai-app/src
+git -C "$REPO" worktree remove --force "$TMPWT"
+
+# 4. 在最终提交 d286292（或分支 HEAD）上复跑最终方案
+(cd "$REPO/health-ai-app" &&   git rev-parse HEAD && git status --short -- src &&   BENCH_LABEL=final-d286292 BENCH_ROUNDS=10 BENCH_OUT="$OUT/p1-15-final.json"     npx jest --config ../docs/performance/evidence-p1-15-p2-9-p2-10/jest.bench.config.cjs --runInBand p1-15-hooks.bench.tsx &&   BENCH_LABEL=final-d286292 BENCH_ROUNDS=10 BENCH_OUT="$OUT/p2-9-final.json"     npx jest --config ../docs/performance/evidence-p1-15-p2-9-p2-10/jest.bench.config.cjs --runInBand p2-9-recipes.bench.tsx)
+
+printf 'Outputs written to: %s\n' "$OUT"
 ```
 
-### 1.3 三组对照实测（Baseline vs 仅 Hook `useMemo` vs 配套 `memo(HomeCalendar)` + `memo(RootTabs)`）
+---
 
-数据文件：[results-p1-15-baseline.json](results-p1-15-baseline.json) · [results-p1-15-hooks-only.json](results-p1-15-hooks-only.json) · [results-p1-15-after.json](results-p1-15-after.json)
+## 1. P1-15 顶层 Hook（已移除无收益证据的 `useJobQueue` memo）
 
-1. **先证伪与证实**：
-   - 在 `A1_home_refresh_unchanged`（30s 心跳、数据未变）下，基线本身因 `dashboardSig`/`planningSig`/`keepEqualValues` 去重，`AppContent` 渲染 **0 次**，所有消费者均为 **0**。
-   - 在 `B1`（首页识别状态切换）、`C1`（首页网络状态切换）、`C2`（首页日历开关）下，**已 `memo` 的 `MoonlightHome` 渲染次数均为 0**——因为 `AppRouter` 解构并传入稳定字段，Hook 容器引用变化未触发首页主视图额外渲染。
-   - **仅对 `useLocalSnapshot` / `useJobQueue` 加 `useMemo`（`hooks-only`）** 时，`session` / `session.home` / `queue` 在无关更新中的引用变更降至 **0**，但因 `HomeCalendar`、`RootTabs`、`AlbumBackfill`、`CameraOverlay`、`MealRoute` 未 `memo`，消费者渲染次数**零减少**。
-   - **将 `useLocalSnapshot` / `useJobQueue` 返回值 `useMemo` 与独立文件 `memo(HomeCalendar)`、`memo(RootTabs)` 配套后**，所有与 `HomeCalendar` / `RootTabs` 无关的场景中，二者渲染次数均降至 **0**，隐藏态 `DatePickerSheet` 渲染减半：
+### 1.1 返回值传递链与移除 `useJobQueue` memo 依据
 
-| 场景（每轮动作） | 目标/无关消费者 | Baseline（渲染 / actualMs 均值） | `hooks-only`（渲染 / actualMs 均值） | After（渲染 / actualMs 均值） |
+- **`useLocalSnapshot()`**：`AppRouter` 解构字段传给 `HomeScreen = memo(MoonlightHome)`、`RecordsPage = memo(RecordsScreen)`、`RecipeStack = memo(RecipeStack)`，而 `HomeCalendar` 直接接收 `home={home}`。因此对 `useLocalSnapshot` 稳定 `home`（及 `data` / 顶层返回对象）并与 `memo(HomeCalendar)` 配套时，可直接消除 `HomeCalendar` 及其内部隐藏态 `DatePickerSheet` 在无关状态更新中的重渲染。
+- **`useJobQueue()`**：唯一直接接收 `queue` 整包对象的下游是未 `memo` 且处于第二批修改路径中的 `MealRoute`；首页与其余页面均不直接消费 `queue` 对象。中间方案实测证实 `useJobQueue` 返回值 `useMemo` 本身带来 **0 次渲染减少**，故在提交 `d286292` 中已完整恢复 `useJobQueue.ts` 原返回方式并移除未使用的 `useMemo` 导入。
+- **`usePhotoCapture()`**：直接传给 `AlbumBackfill`（内部渲染隐藏态 `DatePickerSheet`）、`CameraOverlay` 与 `MealRoute`。因第二批正在修改 `usePhotoCapture.ts` 与 `MealRoute.tsx`，本轮保持原样，仅记录其剩余渲染证据供第二批合入后处理。
+
+### 1.2 样本、口径与引用变更观测
+
+- **样本**：真实 `node:sqlite`（健康档案 + 15 天 / 15 餐完整识别数据），视口 `390x844@2x`，1 轮预热 + 10 轮测量。
+- **口径**：每单元格给出 `渲染次数 / 提交次数 / actualDuration 均值 (p50, p95)`；其中 `actualDuration` 为 React Profiler 渲染耗时（ms），提交次数单独列出。
+
+#### Hook 容器引用变更次数（每轮，`session / session.home / queue`）
+
+| 场景 | 基线 (`bd6ea84`) | 中间方案 (`+p1-15-hooks-only.patch`) | 最终方案 (`d286292`，无 `useJobQueue` memo) |
+| --- | ---: | ---: | ---: |
+| A1 首页刷新（心跳未变） | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| A2 首页刷新（新增 1 餐） | 1 / 1 / 1 | 1 / 0 / 0 | 1 / 0 / 1 |
+| B1 首页识别状态切换（`runQueue` 起止） | 2 / 2 / 2 | 0 / 0 / 2 | 0 / 0 / 2 |
+| B2 餐食详情页识别状态切换（`runQueue` 起止） | 2 / 2 / 2 | 0 / 0 / 2 | 0 / 0 / 2 |
+| C1 首页网络切换（`online` ×2） | 2 / 2 / 2 | 0 / 0 / 0 | 0 / 0 / 2 |
+| C2 首页日历开关（×2） | 2 / 2 / 2 | 2 / 2 / 0 | 2 / 2 / 2 |
+| C3 餐食详情页网络切换（`online` ×2） | 2 / 2 / 2 | 0 / 0 / 0 | 0 / 0 / 2 |
+| C4 食谱页 AI 草稿输入（5 次状态更新） | 5 / 5 / 5 | 0 / 0 / 0 | 0 / 0 / 5 |
+
+### 1.3 逐场景消费者实测对比（渲染次数 / 提交次数 / `actualDuration` 渲染耗时）
+
+| 场景 | 消费者 | 基线 (`bd6ea84`) | 中间方案 (`+p1-15-hooks-only.patch`) | 最终方案 (`d286292`) |
 | --- | --- | ---: | ---: | ---: |
-| **A2** 首页刷新（新增 1 餐） | `MoonlightHome`（预期） | 1 / 4.6 ms | 1 / 5.1 ms | 1 / 6.7 ms |
-| | `HomeCalendar`（无关） | 1 / 0.8 ms | 1 / 1.2 ms | **0 / 0 ms** |
-| | `RootTabs`（无关） | 1 / 1.4 ms | 1 / 1.2 ms | **0 / 0 ms** |
-| | `DatePickerSheet`（隐藏态） | 2 / 2.2 ms | 2 / 2.0 ms | **1 / 1.4 ms** |
-| **B1** 识别状态变化（首页 `runQueue` 起止） | `MoonlightHome`（无关） | 0 / 0 ms | 0 / 0 ms | 0 / 0 ms |
-| | `AppRouter` | 2 / 2.3 ms | 2 / 1.6 ms | **2 / 0.1 ms** |
-| | `HomeCalendar`（无关） | 2 / 1.1 ms | 2 / 0.9 ms | **0 / 0 ms** |
-| | `RootTabs`（无关） | 2 / 2.3 ms | 2 / 1.5 ms | **0 / 0 ms** |
-| | `DatePickerSheet`（隐藏态） | 4 / 2.2 ms | 4 / 2.2 ms | **2 / 1.6 ms** |
-| **C1** 无关状态更新（首页 `online` 切换 ×2） | `AppRouter` | 2 / 1.3 ms | 2 / 1.5 ms | **2 / 0.3 ms** |
-| | `HomeCalendar`（无关） | 2 / 1.2 ms | 2 / 1.0 ms | **0 / 0 ms** |
-| | `RootTabs`（无关） | 2 / 1.3 ms | 2 / 1.2 ms | **0 / 0 ms** |
-| | `DatePickerSheet`（隐藏态） | 4 / 2.1 ms | 4 / 2.1 ms | **2 / 0.7 ms** |
-| **C2** 无关状态更新（首页日历开关 ×2） | `AppRouter` | 2 / 1.7 ms | 2 / 1.8 ms | **2 / 0.0 ms** |
-| | `RootTabs`（无关） | 2 / 1.7 ms | 2 / 1.4 ms | **0 / 0 ms** |
-| **C4** 无关状态更新（食谱页 AI 草稿 5 次） | `AppRouter` | 5 / 16.4 ms | 5 / 16.2 ms | **5 / 12.7 ms** |
-| | `HomeCalendar`（无关） | 5 / 3.3 ms | 5 / 2.5 ms | **0 / 0 ms** |
-| | `RootTabs`（无关） | 5 / 3.4 ms | 5 / 3.4 ms | **0 / 0 ms** |
-| | `DatePickerSheet`（隐藏态） | 10 / 6.1 ms | 10 / 5.5 ms | **5 / 4.8 ms** |
+| A1 首页刷新（心跳未变） | （无消费者触发渲染） | 0 / 0 / 0 ms | 0 / 0 / 0 ms | 0 / 0 / 0 ms |
+| A2 首页刷新（新增 1 餐） | `AlbumBackfill` | 1 / 1 / 1.3 ms (p50=1, p95=2) | 1 / 1 / 1 ms (p50=1, p95=2) | 1 / 1 / 1.2 ms (p50=1, p95=2) |
+|  | `AppRouter` | 1 / 1 / 6.4 ms (p50=6, p95=9) | 1 / 1 / 8.2 ms (p50=8, p95=13) | 1 / 1 / 5.6 ms (p50=5, p95=8) |
+|  | `CameraOverlay` | 1 / 1 / 0 ms (p50=0, p95=0) | 1 / 1 / 0 ms (p50=0, p95=0) | 1 / 1 / 0 ms (p50=0, p95=0) |
+|  | `DatePickerSheet` | 2 / 2 / 2.4 ms (p50=2, p95=4) | 2 / 2 / 2.2 ms (p50=2, p95=5) | 1 / 1 / 1.2 ms (p50=1, p95=2) |
+|  | `HomeCalendar` | 1 / 1 / 1.1 ms (p50=1, p95=2) | 1 / 1 / 1.2 ms (p50=1, p95=3) | 0 / 0 / 0 ms (p50=0, p95=0) |
+|  | `MoonlightHome` | 1 / 1 / 5 ms (p50=4, p95=7) | 1 / 1 / 6.2 ms (p50=6, p95=10) | 1 / 1 / 5.5 ms (p50=5, p95=8) |
+|  | `RootTabs` | 1 / 1 / 1.3 ms (p50=1, p95=2) | 1 / 1 / 1.8 ms (p50=2, p95=3) | 0 / 0 / 0 ms (p50=0, p95=0) |
+| B1 首页识别状态切换（`runQueue` 起止） | `AlbumBackfill` | 2 / 2 / 2.8 ms (p50=3, p95=4) | 2 / 2 / 1.1 ms (p50=1, p95=2) | 2 / 2 / 1.8 ms (p50=2, p95=2) |
+|  | `AppRouter` | 2 / 2 / 3.8 ms (p50=4, p95=5) | 2 / 2 / 1.8 ms (p50=2, p95=2) | 2 / 2 / 0 ms (p50=0, p95=0) |
+|  | `CameraOverlay` | 2 / 2 / 0 ms (p50=0, p95=0) | 2 / 2 / 0 ms (p50=0, p95=0) | 2 / 2 / 0 ms (p50=0, p95=0) |
+|  | `DatePickerSheet` | 4 / 4 / 4.8 ms (p50=5, p95=6) | 4 / 4 / 2.2 ms (p50=2, p95=3) | 2 / 2 / 1.7 ms (p50=2, p95=2) |
+|  | `HomeCalendar` | 2 / 2 / 2.2 ms (p50=2, p95=3) | 2 / 2 / 1.2 ms (p50=1, p95=2) | 0 / 0 / 0 ms (p50=0, p95=0) |
+|  | `RootTabs` | 2 / 2 / 3.6 ms (p50=4, p95=5) | 2 / 2 / 1.8 ms (p50=2, p95=2) | 0 / 0 / 0 ms (p50=0, p95=0) |
+| B2 餐食详情页识别状态切换（`runQueue` 起止） | `AlbumBackfill` | 2 / 2 / 1.1 ms (p50=1, p95=2) | 2 / 2 / 1.3 ms (p50=1, p95=2) | 2 / 2 / 1 ms (p50=1, p95=2) |
+|  | `AppRouter` | 2 / 4.1 / 3.6 ms (p50=4, p95=5) | 2 / 4.3 / 3.3 ms (p50=3, p95=4) | 2 / 4.2 / 3 ms (p50=3, p95=5) |
+|  | `CameraOverlay` | 2 / 2 / 0 ms (p50=0, p95=0) | 2 / 2 / 0 ms (p50=0, p95=0) | 2 / 2 / 0 ms (p50=0, p95=0) |
+|  | `DatePickerSheet` | 4 / 4 / 2.1 ms (p50=2, p95=3) | 4 / 4 / 1.9 ms (p50=2, p95=2) | 2 / 2 / 1 ms (p50=1, p95=2) |
+|  | `HomeCalendar` | 2 / 2 / 1 ms (p50=1, p95=2) | 2 / 2 / 0.6 ms (p50=1, p95=1) | 0 / 0 / 0 ms (p50=0, p95=0) |
+|  | `MealRoute` | 2 / 4.1 / 3.6 ms (p50=4, p95=5) | 2 / 4.3 / 3.2 ms (p50=3, p95=4) | 2 / 4.2 / 2.9 ms (p50=3, p95=5) |
+|  | `RootTabs` | 2 / 2 / 0 ms (p50=0, p95=0) | 2 / 2 / 0 ms (p50=0, p95=0) | 0 / 0 / 0 ms (p50=0, p95=0) |
+| C1 首页网络切换（`online` ×2） | `AlbumBackfill` | 2 / 2 / 0.7 ms (p50=1, p95=2) | 2 / 2 / 1.3 ms (p50=1, p95=2) | 2 / 2 / 1.1 ms (p50=1, p95=2) |
+|  | `AppRouter` | 2 / 2 / 2.2 ms (p50=2, p95=3) | 2 / 2 / 2.5 ms (p50=2, p95=4) | 2 / 2 / 0.1 ms (p50=0, p95=1) |
+|  | `CameraOverlay` | 2 / 2 / 0.1 ms (p50=0, p95=1) | 2 / 2 / 0 ms (p50=0, p95=0) | 2 / 2 / 0 ms (p50=0, p95=0) |
+|  | `DatePickerSheet` | 4 / 4 / 2 ms (p50=2, p95=3) | 4 / 4 / 2.4 ms (p50=2, p95=4) | 2 / 2 / 1 ms (p50=1, p95=2) |
+|  | `HomeCalendar` | 2 / 2 / 1.5 ms (p50=2, p95=2) | 2 / 2 / 1.3 ms (p50=1, p95=3) | 0 / 0 / 0 ms (p50=0, p95=0) |
+|  | `RootTabs` | 2 / 2 / 2.2 ms (p50=2, p95=3) | 2 / 2 / 2.4 ms (p50=2, p95=4) | 0 / 0 / 0 ms (p50=0, p95=0) |
+| C2 首页日历开关（×2） | `AlbumBackfill` | 2 / 2 / 0.9 ms (p50=1, p95=2) | 2 / 2 / 1.3 ms (p50=1, p95=2) | 2 / 2 / 1 ms (p50=1, p95=2) |
+|  | `AppRouter` | 2 / 2 / 2.4 ms (p50=2, p95=3) | 2 / 2 / 1.7 ms (p50=2, p95=3) | 2 / 2 / 0 ms (p50=0, p95=0) |
+|  | `CameraOverlay` | 2 / 2 / 0 ms (p50=0, p95=0) | 2 / 2 / 0 ms (p50=0, p95=0) | 2 / 2 / 0 ms (p50=0, p95=0) |
+|  | `DatePickerSheet` | 4 / 4 / 6.4 ms (p50=6, p95=8) | 4 / 4 / 6.9 ms (p50=7, p95=9) | 4 / 4 / 5.8 ms (p50=6, p95=7) |
+|  | `HomeCalendar` | 2 / 2 / 5.5 ms (p50=5, p95=7) | 2 / 2 / 5.7 ms (p50=6, p95=7) | 2 / 2 / 4.9 ms (p50=5, p95=6) |
+|  | `RootTabs` | 2 / 2 / 2.2 ms (p50=2, p95=3) | 2 / 2 / 1.7 ms (p50=2, p95=3) | 0 / 0 / 0 ms (p50=0, p95=0) |
+| C3 餐食详情页网络切换（`online` ×2） | `AlbumBackfill` | 2 / 2 / 1.4 ms (p50=1, p95=2) | 2 / 2 / 2.5 ms (p50=2, p95=4) | 2 / 2 / 0.9 ms (p50=1, p95=2) |
+|  | `AppRouter` | 2 / 4.2 / 3.2 ms (p50=3, p95=4) | 2 / 4.7 / 8 ms (p50=8, p95=18) | 2 / 4.4 / 3.2 ms (p50=3, p95=4) |
+|  | `CameraOverlay` | 2 / 2 / 0 ms (p50=0, p95=0) | 2 / 2 / 0 ms (p50=0, p95=0) | 2 / 2 / 0 ms (p50=0, p95=0) |
+|  | `DatePickerSheet` | 4 / 4 / 2.3 ms (p50=2, p95=4) | 4 / 4 / 4.6 ms (p50=4, p95=9) | 2 / 2 / 0.9 ms (p50=1, p95=2) |
+|  | `HomeCalendar` | 2 / 2 / 0.9 ms (p50=1, p95=2) | 2 / 2 / 2.1 ms (p50=2, p95=5) | 0 / 0 / 0 ms (p50=0, p95=0) |
+|  | `MealRoute` | 2 / 4.2 / 3.2 ms (p50=3, p95=4) | 2 / 4.7 / 7.7 ms (p50=8, p95=17) | 2 / 4.4 / 3.1 ms (p50=3, p95=4) |
+|  | `RootTabs` | 2 / 2 / 0 ms (p50=0, p95=0) | 2 / 2 / 0 ms (p50=0, p95=0) | 0 / 0 / 0 ms (p50=0, p95=0) |
+| C4 食谱页 AI 草稿输入（5 次状态更新） | `AlbumBackfill` | 5 / 5 / 3.9 ms (p50=3, p95=9) | 5 / 5 / 2.8 ms (p50=3, p95=4) | 5 / 5 / 2.7 ms (p50=3, p95=3) |
+|  | `AppRouter` | 5 / 7.6 / 19.1 ms (p50=16, p95=32) | 5 / 7.5 / 16.4 ms (p50=14, p95=27) | 5 / 7 / 7.9 ms (p50=8, p95=9) |
+|  | `CameraOverlay` | 5 / 5 / 0 ms (p50=0, p95=0) | 5 / 5 / 0 ms (p50=0, p95=0) | 5 / 5 / 0 ms (p50=0, p95=0) |
+|  | `DatePickerSheet` | 10 / 10 / 7.4 ms (p50=6, p95=15) | 10 / 10 / 5.8 ms (p50=5, p95=9) | 5 / 5 / 2.6 ms (p50=3, p95=3) |
+|  | `HomeCalendar` | 5 / 5 / 3.5 ms (p50=3, p95=7) | 5 / 5 / 3.3 ms (p50=3, p95=5) | 0 / 0 / 0 ms (p50=0, p95=0) |
+|  | `RecipeStack` | 5 / 7.6 / 14.6 ms (p50=12, p95=24) | 5 / 7.5 / 12.6 ms (p50=12, p95=21) | 5 / 7 / 7.6 ms (p50=7, p95=9) |
+|  | `RootTabs` | 5 / 5 / 4.2 ms (p50=4, p95=7) | 5 / 5 / 3.4 ms (p50=3, p95=6) | 0 / 0 / 0 ms (p50=0, p95=0) |
 
-### 1.4 `usePhotoCapture` 路径证据（本轮仅记录，待第二批合入后再改）
-
-- 剩余的 `DatePickerSheet` 渲染（A2: 1 次 / 1.4 ms；B1/B2/C1/C3: 2 次 / 0.7–1.6 ms；C4: 5 次 / 4.8–5.1 ms）全部来自 `AlbumBackfill`（消费 `usePhotoCapture` 返回的 `photo` 对象），以及 `CameraOverlay` 在打开相机期间同样直接消费 `photo`。
-- `MealRoute` 同时受 `usePhotoCapture` 与第二批改动影响（`C3_unrelated_online_toggle_on_meal_route` 中 `MealRoute` 渲染 2 次 / 2.7 ms，且其本身依赖 `online` 触发 `photoCloud` 恢复和断网文案）。
-- 因第二批正在修改 `usePhotoCapture.ts` 与 `MealRoute.tsx`，本轮不改动这两个文件，已记录完整数据供第二批合入后继续处理。
+- **核对结论**：去掉 `useJobQueue` memo 后（`queue` 引用变更在 A2/C1/C2/C3/C4 恢复为 1/2/2/2/5），**`HomeCalendar` 在全部 6 个无关场景（A2/B1/B2/C1/C3/C4）仍稳定为 0 次渲染 / 0 次提交 / 0 ms**，**`RootTabs` 在全部 7 个场景（A2/B1/B2/C1/C2/C3/C4）仍稳定为 0 次渲染 / 0 次提交 / 0 ms**，隐藏态 `DatePickerSheet` 渲染在 A2/B1/B2/C1/C3/C4 均减半（剩余 1/2/2/2/2/5 次全部来自待第二批合入后再评估的 `AlbumBackfill`）。
 
 ---
 
 ## 2. P2-9 食谱列表（`RecipesScreen.tsx`）
 
-### 2.1 观测口径与样本
+### 2.1 样本与口径
 
-- **样本数据**：完整 321 道真实食谱（`RECIPES` 映射为带 `cover_revision` 的目录行），`numColumns=2`、`windowSize=5`、视口 `390x844`、首屏挂载 30 张卡片（15 行）。
-- **观测口径**：
-  - `flatListRenders`：监听 `FlatList.prototype.render`，观察 `FlatList`（`React.PureComponent`）是否因 prop 变更而重跑 `render()`。
-  - `renderItemRefChanges` / `renderItemCalls`：通过 `WeakMap` 按原始函数引用做 1:1 包装（严格保持原函数引用变化/稳定的语义），分别记录 `renderItem` 引用变更次数与回调实际调用次数。
-  - `recipeCardRenders`：通过 `catalog.cover(row)` 记录 `RecipeCard`（已 `memo`）内部执行次数（注：场景 4 打开详情页时 `RecipeDetailScreen` 也会调用 `catalog.cover` 约 2–3 次，该计数含详情页封面读取，列表卡片本身为 0）。
-  - `profilerActualMs`：`RecipeStack` 外层 `React.Profiler` 提交耗时（mean / p50 / p95）。
-- **轮数**：1 轮预热 + 10 轮测量（`BENCH_ROUNDS=10`）。
-- **复现命令**（在 `health-ai-app/` 目录执行）：
+- **样本**：全量 321 道食谱（远程目录行模式），`numColumns=2`、`windowSize=5`、视口 `390x844`、首屏挂载 30 张卡片，1 轮预热 + 10 轮测量。
+- **分开观测口径**：
+  - **`FlatList` 渲染次数**：监听 `FlatList.prototype.render`，判断 `PureComponent` 是否命中跳过。
+  - **`renderItem` 引用变更 / 调用次数**：通过 `WeakMap` 按原函数引用做 1:1 包装，不改变函数引用语义。
+  - **`RecipeCard` 渲染次数 vs 详情大图调用次数**：列表行打标 `__coverRole='card'`，详情/预取行打标 `__coverRole='detail'`，在 `catalog.cover()` 中严格分账计数。
+  - **提交次数与渲染耗时**：由 `RecipeStack` 外层 `React.Profiler` 分别记录 `commits`（提交次数）与 `actualDuration`（渲染耗时，mean / p50 / p95 ms）。
 
-```bash
-BENCH_LABEL=baseline BENCH_ROUNDS=10 npx jest --config ../docs/performance/evidence-p1-15-p2-9-p2-10/jest.bench.config.cjs --runInBand p2-9-recipes.bench.tsx
-```
+### 2.2 三组方案逐场景对照
 
-### 2.2 三组对照实测（Baseline vs 仅 `useCallback(renderItem)` vs 稳定 `renderItem` + `FlatList` 其余内联 props）
+| 场景 | 方案 | `FlatList` 渲染 | `renderItem` 引用变更 | `renderItem` 调用 | `RecipeCard` 渲染 | Profiler 提交次数 | 渲染耗时 `actualDuration` (mean / p50 / p95 ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1a 无关状态：`hasKey` 切换 ×2 | 基线 (`bd6ea84`) | 2 | 2 | 60 | 0 | 4.4 | 7.7 / 8 / 9 |
+|  | 中间 (`+p2-9-renderItem-only.patch`) | 2 | 0 | 60 | 0 | 4.2 | 6.1 / 6 / 8 |
+|  | 最终 (`d286292` / 同 `af29831`) | 0 | 0 | 0 | 0 | 4.3 | 3.4 / 4 / 5 |
+| 1b 无关状态：`online` 切换 ×2 | 基线 (`bd6ea84`) | 2.4 | 2.4 | 72 | 0 | 4.7 | 4.2 / 4 / 8 |
+|  | 中间 (`+p2-9-renderItem-only.patch`) | 2.4 | 0 | 72 | 0 | 5 | 3.6 / 3 / 6 |
+|  | 最终 (`d286292` / 同 `af29831`) | 0.3 | 0 | 9 | 0 | 4.6 | 4.1 / 4 / 7 |
+| 1c 无关状态：AI 助手展开+3次草稿+收起 | 基线 (`bd6ea84`) | 5 | 5 | 150 | 0 | 10.9 | 9.8 / 10 / 12 |
+|  | 中间 (`+p2-9-renderItem-only.patch`) | 5 | 0 | 150 | 0 | 11 | 11.8 / 9 / 30 |
+|  | 最终 (`d286292` / 同 `af29831`) | 0 | 0 | 0 | 0 | 11.6 | 6.2 / 6 / 7 |
+| 2 搜索（`鸡` → `鸡蛋` → 清空） | 基线 (`bd6ea84`) | 6 | 6 | 73 | 73 | 9 | 70.6 / 69 / 79 |
+|  | 中间 (`+p2-9-renderItem-only.patch`) | 6 | 0 | 73 | 73 | 9 | 71.8 / 67 / 95 |
+|  | 最终 (`d286292` / 同 `af29831`) | 6 | 0 | 73 | 73 | 8.9 | 75.2 / 68 / 107 |
+| 3 切分类（荤菜 → 素菜 → 全部） | 基线 (`bd6ea84`) | 6 | 6 | 90 | 90 | 8.8 | 65.9 / 55 / 123 |
+|  | 中间 (`+p2-9-renderItem-only.patch`) | 6 | 0 | 90 | 90 | 8.9 | 33.9 / 31 / 45 |
+|  | 最终 (`d286292` / 同 `af29831`) | 6 | 0 | 90 | 90 | 8.8 | 37.2 / 33 / 50 |
+| 4 进详情再返回 | 基线 (`bd6ea84`) | 2 | 2 | 60 | 0（详情大图 2.4） | 5.4 | 26.4 / 29 / 36 |
+|  | 中间 (`+p2-9-renderItem-only.patch`) | 2 | 0 | 60 | 0（详情大图 2.6） | 5.6 | 12.7 / 10 / 26 |
+|  | 最终 (`d286292` / 同 `af29831`) | 0 | 0 | 0 | 0（详情大图 2.5） | 4.5 | 11.5 / 10 / 22 |
 
-数据文件：[results-p2-9-baseline.json](results-p2-9-baseline.json) · [results-p2-9-renderItem-only.json](results-p2-9-renderItem-only.json) · [results-p2-9-after.json](results-p2-9-after.json)
+### 2.3 观测结论（含方向不一致场景说明）
 
-**关键根因发现（React Native 0.88.1 `FlatList.js` 第 679 行）**：
-`FlatList` 继承自 `React.PureComponent`，但默认 `strictMode=false`，每次 `FlatList.render()` 执行都会调用 `this._renderer(...)` 生成新的内部 `renderProp` 传给 `VirtualizedList` -> `CellRenderer`（`PureComponent`）。因此：
-- **仅稳定 `renderItem`（`renderItem-only`）**：虽然 `renderItemRefChanges` 降至 0，但因 `FlatList` 上仍有内联 `keyExtractor`、`contentContainerStyle`、`getItemLayout`、`onScrollBeginDrag`、`onScroll`、`ListEmptyComponent`（及其依赖的非稳定 `resource.retry`），`FlatList.render()` 照常触发，**回调调用次数 60 / 75 / 150 / 60 毫无下降**！
-- **同时稳定 `renderItem` 与 `FlatList` 其余内联 props（`after`）**（完全避开第二批修改的分类恢复行 `144/181/196/284/342-344`）：`FlatList` `PureComponent` 真正跳过重绘：
-
-| 场景（每轮动作） | 指标 | Baseline | 仅 `renderItem` | After（完整稳定 `FlatList` props） | 变化 |
-| --- | --- | ---: | ---: | ---: | --- |
-| **1a** 无关更新：`hasKey` 切换 ×2 | `flatListRenders` / `renderItemCalls` / `cardRenders` | 2 / **60** / 0 | 2 / **60** / 0 | **0 / 0 / 0** | 回调 **-100%** |
-| | `profilerActualMs`（mean / p50 / p95） | 7.8 / 8 / 10 | 6.4 / 6 / 8 | **6.1 / 5 / 10** | -21.8% |
-| **1b** 无关更新：`online` 切换 ×2 | `flatListRenders` / `renderItemCalls` / `cardRenders` | 2.2 / **66** / 0 | 2.5 / **75** / 0 | **0.1 / 3 / 0** | 回调 **-95.5%**（偶发 `useRecipeResource` 异步回写新数组） |
-| **1c** 无关更新：AI 助手展开+3次草稿+收起 | `flatListRenders` / `renderItemCalls` / `cardRenders` | 5 / **150** / 0 | 5 / **150** / 0 | **0 / 0 / 0** | 回调 **-100%** |
-| | `profilerActualMs`（mean / p50 / p95） | 10.1 / 9 / 16 | 8.6 / 8 / 11 | **6.9 / 7 / 8** | -31.7% |
-| **2** 搜索（`鸡` → `鸡蛋` → 清空） | `flatListRenders` / `renderItemCalls` / `cardRenders` | 6 / 73 / 73 | 6 / 73 / 73 | 6 / 73 / 73 | 数据真实变化，保持一致 |
-| | `profilerActualMs`（mean / p50 / p95） | 74.9 / 72 / 90 | 73.3 / 73 / 80 | 74.0 / 73 / 87 | 持平 |
-| **3** 切分类（荤菜 → 素菜 → 全部） | `flatListRenders` / `renderItemCalls` / `cardRenders` | 6 / 90 / 90 | 6 / 90 / 90 | 6 / 90 / 90 | 数据真实变化，保持一致 |
-| | `profilerActualMs`（mean / p50 / p95） | 35.3 / 32 / 47 | 37.0 / 36 / 53 | 33.2 / 27 / 56 | 持平略优 |
-| **4** 进详情再返回 | `flatListRenders` / `renderItemCalls` / `coverCalls*` | 2 / **60** / 2.5 | 2 / **60** / 2.5 | **0 / 0 / 2.6** | 列表回调 **-100%**（`coverCalls*` 为详情页自身封面） |
-| | `profilerActualMs`（mean / p50 / p95） | 13.7 / 11 / 19 | 10.7 / 11 / 12 | 13.1 / 14 / 16 | -4.4% |
+1. **为什么中间方案（仅稳定 `renderItem`）无效**：React Native `0.88.1` 中 `FlatList` 虽继承 `React.PureComponent`，但默认 `strictMode=false`；只要 `FlatList` 上存在任意其他不稳定 prop（`keyExtractor`、`contentContainerStyle`、`getItemLayout`、`onScrollBeginDrag`、`onScroll` 及依赖非稳定 `resource.retry` 的 `ListEmptyComponent`），`FlatList.render()` 就会执行并调用 `this._renderer(...)` 生成新内部回调，使 `renderItem` 调用次数在 1a/1b/1c/4 中维持 `60 / 72 / 150 / 60`，**零减少**。
+2. **最终方案（`af29831` / `d286292`）效果**：
+   - **1a `hasKey` 切换**：`FlatList` 渲染 `2 → 0`、`renderItem` 调用 `60 → 0`、`RecipeCard` 渲染保持 `0`，渲染耗时 `actualDuration` mean 从 `7.7 ms` 降至 `3.4 ms`。
+   - **1c AI 草稿输入（5 次）**：`FlatList` 渲染 `5 → 0`、`renderItem` 调用 `150 → 0`、`RecipeCard` 渲染保持 `0`，渲染耗时 `actualDuration` mean 从 `9.8 ms` 降至 `6.2 ms`（p50 `10 → 6 ms`）。
+   - **4 进详情再返回**：`FlatList` 渲染 `2 → 0`、`renderItem` 调用 `60 → 0`、**列表 `RecipeCard` 渲染严格为 `0`**（`catalog.cover` 的 `2.4 / 2.6 / 2.5` 次调用全部归属 `RecipeDetailScreen` 详情大图），渲染耗时 `actualDuration` mean 从 `26.4 ms` 降至 `11.5 ms`。
+   - **方向不一致/持平场景（如实保留）**：
+     - **1b `online` 切换**：`renderItem` 调用从 `72` 降至 `9`（剩余偶发来自 `useRecipeResource` 因 `online` 变化重触发读取返回新数组），但该场景总耗时本就很小，平均渲染耗时 `actualDuration` 从 `4.2 ms` 变为 `4.1 ms`（中间方案 `3.6 ms`，p50 均为 `4 / 3 / 4 ms`，差异在桌面单毫秒噪声范围内）。
+     - **2 搜索与 3 切分类**：列表数据本身真实变更，`FlatList` 渲染（6 次）、`renderItem` 调用（73 / 90 次）与 `RecipeCard` 渲染（73 / 90 次）三组完全一致；搜索流程平均渲染耗时在 `70.6 / 71.8 / 75.2 ms` 区间波动（p50 分别为 `69 / 67 / 68 ms`）。
 
 ---
 
-## 3. P2-10 托管版冷启动（`accountScoped` 路径基线与瓶颈分析）
+## 3. P2-10 托管版冷启动（`accountScoped` 路径基线与生产查询计划）
 
-本轮仅交付基线测量与瓶颈判断，**保持恢复顺序与队列准入不变**。
+本轮仅交付基线测量与瓶颈判断，**保持生产启动顺序与队列准入不变**。数据唯一来源：[p2-10-node-baseline-bd6ea84.json](runs-v2/p2-10-node-baseline-bd6ea84.json) 与 [p2-10-ui-baseline-bd6ea84.json](runs-v2/p2-10-ui-baseline-bd6ea84.json)。
 
-### 3.1 观测口径与样本
+### 3.1 样本说明（明确区分空库是否含首次迁移）
 
-- **双层口径**：
-  1. **Node 真实磁盘 SQLite 分段基准**（[p2-10-coldstart-node.bench.ts](p2-10-coldstart-node.bench.ts)，[results-p2-10-node-baseline.json](results-p2-10-node-baseline.json)）：每轮从模板库复制全新 `.sqlite` 文件冷开，完整执行 `DatabaseSync` 打开 + `migrate` + `initializeSyncState` + `createAccountDatasetDatabases` + `AppDeps` 装配 + `resumeDataClear` + `recoverOnStartup` + `reconcileStartupAppends` + `loadLocalSnapshot(includePicker=true, includeKey=true)`，2 轮预热 + 15 轮实测；另采 SQL 语句数与 `EXPLAIN QUERY PLAN`。
-  2. **React `accountScoped: true` 端到端冷启动**（[p2-10-coldstart-ui.bench.tsx](p2-10-coldstart-ui.bench.tsx)，[results-p2-10-ui-baseline.json](results-p2-10-ui-baseline.json)）：在 `AccountContext.Provider` 下挂载真实 `<App />`（进入 `useAppBoot({ accountScoped: true })`），测量各阶段至 `MoonlightHome` `state.kind === 'ready'` 提交完成以及 `startupReady` 后 +300ms 的 `queue:app_start` 准入，1 轮预热 + 5 轮实测。
-- **数据库样本**：
-  - `empty_first_boot`（340 KiB）：新建空库首次启动（尚无 `startup_meal_status_repair_v1` 标记）。
-  - `empty_steady`（340 KiB）：空库二次启动（已有修复标记）。
-  - `normal_history_90d`（1.27 MiB）：90 天历史（270 餐、360 照片、810 食物、360 已完成 `ai_jobs` 含 90 条已确认历史 `append:`、健康档案、90 条体重）。
-  - `interrupted_and_pending_90d`（1.27 MiB）：在 90 天库上注入 2 条本机中断 `processing` 任务（`attempts=1` 与 `attempts=3`，均含 `reserved` 尝试与授权）、1 条已提交托管网关 `processing` 任务（含 `ai_gateway_operation:` 键）、2 条待收敛 `append:`（`append_review.status='pending'`，各 2 道待并入食物）。
-  - `normal_history_365d`（4.13 MiB，扩展尺度探针）：365 天历史（1,095 餐、1,460 已完成 `ai_jobs` 含 365 条历史 `append:`）。
-- **复现命令**（在 `health-ai-app/` 目录执行）：
-
-```bash
-node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../docs/performance/evidence-p1-15-p2-9-p2-10/p2-10-coldstart-node.bench.ts
-BENCH_ROUNDS=5 npx jest --config ../docs/performance/evidence-p1-15-p2-9-p2-10/jest.bench.config.cjs --runInBand p2-10-coldstart-ui.bench.tsx
-```
+- **`empty_fresh_unmigrated`（全新空库，含首次迁移）**：从未打开、未迁移、未初始化同步头的空路径，从开库前开始计时，完整包含 `migrate(root)`（v0→head）与 `initializeSyncState`，共 119 条 SQL（其中阶段 1a 占 96 条）。
+- **`empty_pre_migrated_no_repair_marker`（已迁移空库，缺修复标记）**：对应旧归档中的 `empty_first_boot`——计时前已完成迁移并初始化同步头，仅缺少 `startup_meal_status_repair_v1` 标记，用于隔离首次全表修复写事务的独立成本（**不含首次迁移**）。
+- **`empty_steady`（稳态空库）**：已迁移、已初始化同步头、已有 `startup_meal_status_repair_v1` 标记的常态空库启动。
+- **`normal_history_90d`**：90 天历史（270 餐、360 照片、810 食物、360 已完成 `ai_jobs` 含 90 条已确认历史 `append:`、健康档案、90 条体重）。
+- **`interrupted_and_pending_90d`**：90 天历史 + 2 条本机中断 `processing` 任务（`attempts=1` 与 `attempts=3`）+ 1 条托管网关在途 `processing` 任务（带 `ai_gateway_operation:`）+ 2 条待收敛 `append:`（`append_review.status='pending'`）。
+- **`normal_history_365d`**：365 天扩展探针（1,095 餐、1,460 已完成 `ai_jobs` 含 365 条历史 `append:`）。
 
 ### 3.2 分段耗时结果
 
-#### A. Node 真实磁盘 SQLite 应用数据阶段（15 轮，p50 / p95 ms，括号内为 SQL 语句数）
+#### A. Node 真实磁盘 SQLite 应用数据阶段（2 轮预热 + 15 轮实测，p50 / p95 ms，括号内为 SQL 语句数）
 
-| 阶段 | `empty_first_boot` | `empty_steady` | `normal_history_90d` | `interrupted_and_pending_90d` | `normal_history_365d` |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 1a. 数据库打开、迁移与同步头初始化 | 0.560 / 0.862 (10) | 0.543 / 0.794 (10) | 0.542 / 0.892 (10) | 0.584 / 0.819 (10) | 0.625 / 0.781 (10) |
-| 1b. `AppDeps` 装配 | 0.014 / 0.036 (0) | 0.005 / 0.014 (0) | 0.007 / 0.020 (0) | 0.009 / 0.011 (0) | 0.011 / 0.025 (0) |
-| 2. 清除恢复 `resumeDataClear()` | 0.016 / 0.031 (2) | 0.012 / 0.044 (2) | 0.012 / 0.026 (2) | 0.014 / 0.017 (2) | 0.014 / 0.026 (2) |
-| 3. 任务恢复 `recoverOnStartup()` | 0.250 / 0.795 (7) | 0.029 / 0.089 (3) | 0.031 / 0.089 (3) | 0.431 / 0.758 (10) | 0.035 / 0.065 (3) |
-| 4. 追加记录收敛 `reconcileStartupAppends()` | 0.018 / 0.031 (1) | 0.013 / 0.031 (1) | **0.180 / 0.284 (1)** | **1.214 / 1.314 (29)** | **0.678 / 0.913 (1)** |
-| 5. 首页快照读取 `loadLocalSnapshot()` | 0.166 / 0.331 (13) | 0.134 / 0.259 (13) | 0.355 / 0.576 (14) | 0.309 / 0.384 (14) | 0.412 / 0.712 (14) |
-| **应用数据阶段总计（1a–5）** | **1.102 / 1.636** | **0.763 / 1.051** | **1.186 / 1.575** | **2.569 / 2.935** | **1.800 / 2.219** |
+| 阶段 | 全新空库（含首次迁移） | 已迁移空库（缺修复标记） | 稳态空库（有修复标记） | 90 天正常历史库 | 90 天含中断+待收敛库 | 365 天正常历史库（探针） |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 是否包含首次建表迁移（v0→head） | **是** | 否 | 否 | 否 | 否 | 否 |
+| 库体积（启动前 → 启动后） | 0 → 340 KiB | 340 → 340 KiB | 340 → 340 KiB | 1300 → 1300 KiB | 1304 → 1308 KiB | 4232 → 4232 KiB |
+| 1a. 开库、迁移与同步头初始化 | 8.468 / 9.912 (96) | 0.526 / 0.774 (10) | 0.504 / 0.929 (10) | 0.775 / 1.264 (10) | 0.679 / 1.407 (10) | 0.955 / 1.408 (10) |
+| 1b. `AppDeps` 装配 | 0.035 / 0.143 (0) | 0.007 / 0.012 (0) | 0.005 / 0.022 (0) | 0.010 / 0.125 (0) | 0.011 / 0.028 (0) | 0.019 / 0.053 (0) |
+| 2. 清除恢复 `resumeDataClear()` | 0.027 / 0.047 (2) | 0.013 / 0.024 (2) | 0.011 / 0.020 (2) | 0.014 / 0.092 (2) | 0.014 / 0.037 (2) | 0.026 / 0.168 (2) |
+| 3. 任务恢复 `recoverOnStartup()` | 0.311 / 0.528 (7) | 0.237 / 0.589 (7) | 0.033 / 0.050 (3) | 0.038 / 0.116 (3) | 0.614 / 0.842 (10) | 0.057 / 0.176 (3) |
+| 4. 追加记录收敛 `reconcileStartupAppends()` | 0.025 / 0.155 (1) | 0.019 / 0.095 (1) | 0.013 / 0.022 (1) | 0.243 / 0.384 (1) | 1.621 / 2.317 (29) | 0.893 / 1.322 (1) |
+| 5. 首页快照读取 `loadLocalSnapshot()` | 0.266 / 0.582 (13) | 0.169 / 0.379 (13) | 0.152 / 0.234 (13) | 0.445 / 1.164 (14) | 0.374 / 0.756 (14) | 0.692 / 1.091 (14) |
+| **应用数据阶段总计（1a–5）** | **9.125 / 10.734 (119)** | **1.058 / 1.599 (33)** | **0.744 / 1.138 (29)** | **1.641 / 2.188 (30)** | **3.502 / 4.375 (65)** | **2.815 / 3.160 (30)** |
 
-#### B. React `accountScoped: true` 端到端冷启动（5 轮，mean / p50 / p95 ms）
+#### B. React `accountScoped: true` 端到端冷启动（1 轮预热 + 5 轮实测，mean / p50 / p95 ms）
 
-| 阶段 | `empty_steady` | `normal_history_90d` | `interrupted_and_pending_90d` |
-| --- | ---: | ---: | ---: |
-| 1. 依赖与数据库初始化 | 1.8 / 2 / 3 | 1.8 / 2 / 3 | 1.8 / 2 / 2 |
-| 2. 清除恢复 `resumeDataClear()` | 0.2 / 0 / 1 | 0.2 / 0 / 1 | 0.0 / 0 / 0 |
-| 3. `recoverOnStartup()` | 0.0 / 0 / 0 | 0.0 / 0 / 0 | 1.4 / 1 / 2 |
-| 4. `reconcileStartupAppends()` | 0.2 / 0 / 1 | 0.2 / 0 / 1 | 3.0 / 3 / 3 |
-| 5. 首页快照读取 `loadLocalSnapshot()` | 0.6 / 1 / 1 | 0.8 / 1 / 1 | 1.0 / 1 / 1 |
-| 6. 界面就绪（快照完成 → `MoonlightHome ready` 提交） | **20.8 / 19 / 24** | **21.0 / 21 / 23** | **21.8 / 21 / 24** |
-| **挂起到界面就绪总计（1–6）** | **24.4 / 22 / 29** | **24.6 / 25 / 27** | **30.0 / 29 / 33** |
-| 首屏就绪 → 队列 `app_start` 准入 | 312.4 / 311 / 319 | 312.4 / 311 / 319 | 309.2 / 310 / 310 |
+| 阶段（mean / p50 / p95 ms） | 全新空库（含首次迁移） | 稳态空库 | 90 天正常历史库 | 90 天含中断+待收敛库 |
+| --- | ---: | ---: | ---: | ---: |
+| 1. 依赖与数据库初始化 | 11.2 / 11 / 13 | 1.8 / 2 / 2 | 1.2 / 1 / 2 | 1.6 / 2 / 2 |
+| 2. 清除恢复 `resumeDataClear()` | 0 / 0 / 0 | 0.2 / 0 / 1 | 0.2 / 0 / 1 | 0.2 / 0 / 1 |
+| 3. 任务恢复 `recoverOnStartup()` | 0.2 / 0 / 1 | 0.4 / 0 / 1 | 0 / 0 / 0 | 1 / 1 / 1 |
+| 4. 追加记录收敛 `reconcileStartupAppends()` | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 3 / 3 / 4 |
+| 5. 首页快照读取 `loadLocalSnapshot()` | 1 / 1 / 1 | 0.4 / 0 / 1 | 1 / 1 / 1 | 0.8 / 1 / 1 |
+| 6. 界面就绪（快照完成 → `MoonlightHome ready`） | 19.2 / 18 / 25 | 21.6 / 23 / 24 | 19 / 19 / 24 | 22.6 / 23 / 24 |
+| **挂载到界面就绪总计（1–6）** | **32.2 / 31 / 40** | **25.2 / 27 / 27** | **22.4 / 22 / 28** | **30.2 / 31 / 34** |
+| 首屏就绪 → 队列 `app_start` 准入 | 310.6 / 311 / 313 | 310.6 / 310 / 312 | 311 / 311 / 316 | 310.4 / 310 / 315 |
 
-### 3.3 瓶颈判断、恢复正确性与桌面/真机边界
+### 3.3 实采生产 SQL 与 `EXPLAIN QUERY PLAN`（非计时轮次直接在 90 天库上采集）
 
-1. **真正阻塞首屏的步骤排序（桌面应用层）**：
-   - 在 `useAppBoot(accountScoped=true)` 中，步骤 1→2→3→4→5 全部以串行 `await` 阻塞 `setReady(true)`（`StartupFallback` 撤下与 `MoonlightHome` 挂载），**其中**：
-     - **桌面端总耗时大头是第 6 步界面就绪（~21 ms，占 73%–85%）**，即 React 首次构建 `AppRouter` + `MoonlightHome` + 隐藏 overlays 树。
-     - **数据层随历史规模线性增长的最大瓶颈是第 4 步 `reconcileStartupAppends()`**：`EXPLAIN QUERY PLAN` 证实其查询使用 `idx_ai_jobs_state_locked (state='completed')` 扫描**全部历史已完成任务**，且 `idempotency_key LIKE 'append:%'`（SQLite 默认大小写不敏感 `LIKE` 无法走索引）对所有历史 `append:` 行逐条执行 `json_valid(result_json)` + `json_extract(...)`。即使 0 条待收敛，365 天库也从 0.013 ms 暴涨至 **0.678 ms**（41.6×，已超过开库+迁移与首页快照）；含 2 条待收敛时达 **1.214 ms**（29 条 SQL，占数据阶段 47%）。
-     - **第 1a 步（开库/迁移检查/同步头初始化）** 稳定约 **0.54–0.63 ms**（10 条 SQL），**第 5 步（首页快照读取）** 约 **0.13–0.41 ms**（13–14 条 SQL，其中 `countFailedRecognition` 走 `SCAN meals USING INDEX idx_meals_captured`）。
-     - **第 3 步 `recoverOnStartup()` 在常态无中断任务时已经很轻（0.029–0.035 ms，3 条只读索引查询）**，仅在首次建库无修复标记（0.250 ms，7 SQL）或确有中断任务（0.431 ms，10 SQL）时开写事务。因此常态下缩短 `recoverOnStartup()` 本身在桌面层面的边际收益极小（<0.04 ms），是否值得合并/延迟必须等第二批最终 SQLite 读写队列合入并在真机测量异步桥接 IPC 开销后再定。
-2. **中断任务恢复与队列准入正确性（已验证）**：
-   - `interrupted_and_pending_90d` 冷启动后：
-     - 本机中断且未达上限任务 `job-int-requeue` → `queued`，其 `job_request_attempts.outcome` 与 `job_cost_consents.state` 均准确转为 `delivery_uncertain`。
-     - 本机中断且已达上限任务 `job-int-exhausted`（`attempts=3`）→ `failed_final`。
-     - 已提交托管网关任务 `job-gw-pending`（带 `ai_gateway_operation:`）→ **保持 `processing`**，未被误判为本机中断重排。
-     - 2 条待收敛追加记录 `job-pending-append-0/2` → 均成功合并（`append_review.status='accepted'`，`meals.revision` 1→2）。
-   - 全部 18 轮 E2E 冷启动严格按 `createAppDeps → resumeDataClear → recoverOnStartup → reconcileStartupAppends → loadLocalSnapshot → ui:home_ready → queue:app_start (+300ms)` 顺序执行，队列准入无提前触发。
-3. **必须区分桌面可测 vs 第二批合入后/真机才可验证的结论**：
-   - **本轮桌面已可确认**：SQL 执行计划与复杂度（特别是 `reconcileStartupAppends` 的历史全量 `completed` 扫描与 JSON 解析、`countFailedRecognition` 的索引扫描）、串行阶段顺序、无中断常态下 `recoverOnStartup` 的 O(1) 只读预检、恢复语义与队列准入时序。
-   - **必须等第二批合入再复跑**：第二批重写了 `sqlDatabase.ts` 读写队列、`migrations.ts`、`mealRepository.ts` 与 `jobRunner.ts`，各阶段串行/并发排队开销与慢轮询 3 秒档需在最终实现上复测。
-   - **必须等真机实测**：Android 进程冷启动、Hermes JS Bundle 加载与编译、Expo 模块与字体加载、`expo-secure-store` Keystore 解密（`AccountBoundary` 的 `auth.restore`）、`account_registry.sqlite` + 账号数据集的真实 `expo-sqlite` JNI/C++ 跨桥往返延迟（桌面 `node:sqlite` 无跨桥异步序列化成本，每条 SQL 仅几十微秒，而真机每次 `expo-sqlite` 桥接调用常在 0.3–1.5 ms，10–30 条串行 SQL 的放大效应须真机实测）、以及首屏原生视图排版与 GPU 首帧绘制时间。
+脚本已移除全部手写 `EXPLAIN`，改为在专用非计时追踪轮次拦截托管冷启动路径实际执行的 SQL 与绑定参数，并在同一 90 天库上逐条执行 `EXPLAIN QUERY PLAN`（完整 14 条生产只读查询计划见 [p2-10-node-baseline-bd6ea84.json](runs-v2/p2-10-node-baseline-bd6ea84.json) 的 `productionQueryPlans` 字段）。重点查询摘录如下：
 
----
+| 查询职责 | 实采生产 SQL | 绑定参数 | 实测 `EXPLAIN QUERY PLAN` |
+| --- | --- | --- | --- |
+| `recoverOnStartup` 租约预检 | `SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked_at<=? AND NOT EXISTS (SELECT 1 FROM app_settings s WHERE s.key='ai_gateway_operation:'||ai_jobs.id)` | `[1793016000000]` | `SEARCH ai_jobs USING INDEX idx_ai_jobs_state_locked (state=? AND locked_at<?)`<br>`CORRELATED SCALAR SUBQUERY 1`<br>`SEARCH s USING COVERING INDEX sqlite_autoindex_app_settings_1 (key=?)`<br>`USE TEMP B-TREE FOR DISTINCT` |
+| `recoverOnStartup` 在途餐食检查 | `SELECT DISTINCT meal_id FROM ai_jobs WHERE state IN ('queued','processing','retry_wait')` | `[]` | `SEARCH ai_jobs USING INDEX idx_ai_jobs_state_locked (state=?)`<br>`USE TEMP B-TREE FOR DISTINCT` |
+| `reconcileStartupAppends` 待收敛追加查询 | `SELECT DISTINCT j.meal_id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id WHERE m.deleted_at IS NULL AND j.idempotency_key LIKE 'append_photo:v1:%' AND j.state='completed' AND json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json ELSE '{}' END,'$.append_review.status')='pending'` | `[]` | `SEARCH j USING INDEX idx_ai_jobs_state_locked (state=?)`<br>`SEARCH m USING INDEX sqlite_autoindex_meals_1 (id=?)`<br>`USE TEMP B-TREE FOR DISTINCT` |
+| `listRecordDates` 首页记录日期（`meal_days`） | `SELECT json_group_array(statistics_date) AS dates FROM ( SELECT statistics_date FROM meal_days WHERE statistics_date BETWEEN ? AND ? ORDER BY statistics_date )` | `["0001-01-01","2026-10-26"]` | `CO-ROUTINE (subquery-1)`<br>`SEARCH meal_days USING COVERING INDEX sqlite_autoindex_meal_days_1 (statistics_date>? AND statistics_date<?)`<br>`SCAN (subquery-1)` |
+| `countFailedRecognition` 失败计数（`failed_final` 且排除有效食物） | `SELECT COUNT(*) AS n FROM meals m WHERE m.deleted_at IS NULL AND m.status = 'failed_final' AND NOT EXISTS ( SELECT 1 FROM food_items f WHERE f.meal_id = m.id AND f.meal_revision = m.revision AND f.status = 'active' )` | `[]` | `SCAN m USING INDEX idx_meals_captured`<br>`CORRELATED SCALAR SUBQUERY 1`<br>`SEARCH f USING COVERING INDEX idx_food_items_meal (meal_id=? AND meal_revision=? AND status=?)` |
 
-## 4. 第二批合入后的复跑清单
+### 3.4 瓶颈判断、恢复正确性与桌面/真机边界
 
-1. **P2-10 托管冷启动复跑**：在合入第二批最终 `sqlDatabase.ts` / `migrations.ts` / `mealRepository.ts` / `AccountBoundary.tsx` 后，重跑 `p2-10-coldstart-node.bench.ts` 与 `p2-10-coldstart-ui.bench.tsx`，确认无待恢复任务时 `recoverOnStartup` / `reconcileStartupAppends` 的最终耗时，再决定是否优化无待恢复路径或为待收敛追加记录增加定向索引/标记。
-2. **识别慢轮询 3 秒档评估**：在第二批最终 `jobRunner.ts`（含 `recognitionTiming.ts`）上对照现有轮询阶梯与 3 秒档，量化「完成感知延迟（p50/p95）」与「单次识别额外请求数 / 后端负载」。
-3. **P1-15 `usePhotoCapture` 路径收口**：第二批合入 `usePhotoCapture.ts` 与 `MealRoute.tsx` 后，评估 `usePhotoCapture` 返回值 `useMemo` + `memo(AlbumBackfill)` + `memo(CameraOverlay)`，复跑 `p1-15-hooks.bench.tsx` 验证隐藏态 `DatePickerSheet` 从 1–5 次降至 0 次。
-4. **P2-9 食谱列表合并后回归**：与第二批 `RecipesScreen.tsx` 合入后，复跑 `__tests__/ui/recipes.test.tsx`（含「失效食谱分类在恢复时回退到全部」）及 `p2-9-recipes.bench.tsx`。
-5. **真机首屏冷启动实测**：在托管 APK（Android 真机）上采集 `AccountBoundary`（`auth.restore` + `account_registry` + `activateAccountDataset`）至 `useAppBoot` 首屏绘制完成的真实 wall-clock 分段耗时。
+1. **真正阻塞首屏的步骤**：
+   - **首次建库冷启动（`empty_fresh_unmigrated`）**：数据层主要由首次全量迁移主导，阶段 1a 达 **8.468 / 9.912 ms**（96 条 SQL），使应用数据总计达 **9.125 ms**（UI 端到端阶段 1 为 11 ms，总计 31 ms）。后续冷启动不再重复建表，阶段 1a 回落至 **0.526–0.955 ms**（10 条 SQL）。
+   - **历史库数据层随规模增长最快的瓶颈是第 4 步 `reconcileStartupAppends()`**：实采生产计划显示其以 `idx_ai_jobs_state_locked (state='completed')` 扫描**全部历史已完成任务**，并对 `append_photo:v1:%` 行逐条做 `json_valid` / `json_extract`。即便 0 条待收敛，p50 仍从稳态空库 **0.013 ms** 增至 90 天 **0.243 ms**（**18.7×**）和 365 天 **0.893 ms**（**68.7×**）；当确有 2 条待收敛追加时达 **1.621 ms**（29 条 SQL，占数据总耗时 3.502 ms 的 **46.3%**）。
+   - **首页快照中的重点查询**：`listRecordDates` 已直接命中 `meal_days` 覆盖索引（`SEARCH meal_days USING COVERING INDEX sqlite_autoindex_meal_days_1`）；而 `countFailedRecognition`（过滤 `status = 'failed_final'` 并排除已有 `active` `food_items` 的餐食）在未跑 `ANALYZE` 的 90 天库上实际执行计划为 `SCAN m USING INDEX idx_meals_captured` + 关联覆盖索引子查询 `idx_food_items_meal`，未走部分索引 `idx_meals_failed_current`，后续可随第二批最终 SQLite 实现一并复核。
+   - **`recoverOnStartup()` 常态开销已很低**：无中断且已有修复标记时仅 3 条只读索引查询，稳态空库 / 90 天 / 365 天 p50 分别为 **0.033 / 0.038 / 0.057 ms**；仅缺少修复标记（0.237 ms，7 SQL）或确有中断任务（0.614 ms，10 SQL）时才开写事务。
+   - **桌面 E2E 最大头是第 6 步界面就绪**：挂载 `AppRouter` + `MoonlightHome` + overlays 耗时 p50 约 **18–23 ms**，占桌面挂载至首屏就绪的 58%–85%。
+2. **中断任务恢复与队列准入正确性（全部断言通过）**：
+   - `job-int-requeue`（`attempts=1`）→ `queued`，对应尝试记录与授权状态均转为 `delivery_uncertain` / `delivery_uncertain`。
+   - `job-int-exhausted`（`attempts=3`）→ `failed_final`。
+   - `job-gw-pending`（托管网关在途）→ 保持 `processing`，未被误重排。
+   - `job-pending-append-0/2` → 均收敛为 `accepted`，`meal-0-0` 与 `meal-0-2` 修订号由 1 升至 `2`。
+   - 全部 24 轮（4 夹具 × 6 轮）React E2E 严格满足 `createAppDeps → resumeDataClear → recoverOnStartup → reconcileStartupAppends → loadLocalSnapshot → ui:home_ready → queue:app_start (+300ms)`。
+3. **待第二批合入与真机验证项**：
+   - **待第二批合入**：最终 `sqlDatabase.ts` 读写队列、`migrations.ts`、`mealRepository.ts` 与 `AccountBoundary.tsx` 合入后复跑冷启动，再决定是否缩短无待恢复任务路径；在最终 `jobRunner.ts` 上评估识别慢轮询 3 秒档（比较完成感知延迟与额外请求数）；复跑 `RecipesScreen.tsx` 分类恢复回归与 `usePhotoCapture` 消费者评估。
+   - **待真机验收（后置）**：Android 进程冷启动、Hermes JS Bundle 加载、`SecureStore` Keystore 解密（`auth.restore`）、`expo-sqlite` JNI 异步桥接往返（桌面 `node:sqlite` 无跨桥放大，真机 10–96 条串行 SQL 的绝对耗时须真机实测）、原生首屏渲染与 Android 图片解码验收。

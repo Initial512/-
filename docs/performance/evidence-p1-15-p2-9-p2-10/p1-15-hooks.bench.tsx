@@ -1,6 +1,6 @@
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { execSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, render, waitFor } from '@testing-library/react-native';
 import React from 'react';
@@ -11,6 +11,7 @@ import { completeJob } from '../../../health-ai-app/src/infrastructure/persisten
 import { createAppDeps } from '../../../health-ai-app/src/bootstrap/composition.ts';
 import { runPendingJobs, type RunOptions, type RunSummary } from '../../../health-ai-app/src/application/jobRunner.ts';
 import { benchTracking, resetBenchMetrics, type ConsumerMetrics } from './benchInstrumentation.tsx';
+import { collectProvenance } from './provenance.ts';
 
 let mockNetworkListener: ((state: { isConnected: boolean; isInternetReachable: boolean | null }) => void) | null = null;
 
@@ -289,8 +290,8 @@ async function measureScenario(
 
 test('P1-15 top-level hooks render & commit benchmark', async () => {
   const ROUNDS = Number(process.env.BENCH_ROUNDS ?? '10');
-  const label = process.env.BENCH_LABEL ?? 'baseline';
-  const outPath = process.env.BENCH_OUT ?? join(__dirname, `results-p1-15-${label}.json`);
+  const label = process.env.BENCH_LABEL ?? 'ad-hoc';
+  const outPath = process.env.BENCH_OUT ?? join(tmpdir(), `p1-15-${label}-${Date.now()}.json`);
 
   const view = await render(<App />);
   await waitFor(() => expect(benchTracking.latestProps.MoonlightHome).toBeDefined(), { timeout: 5000 });
@@ -414,11 +415,11 @@ test('P1-15 top-level hooks render & commit benchmark', async () => {
     await act(async () => { routerProps().recipes.collapsePanel(); });
   });
 
-  const sha = execSync('git rev-parse HEAD', { cwd: __dirname }).toString().trim();
+  const provenance = collectProvenance(__filename);
   const report = {
     item: 'P1-15',
     label,
-    gitSha: sha,
+    ...provenance,
     timestamp: new Date().toISOString(),
     rounds: ROUNDS,
     warmupRounds: 1,
@@ -439,6 +440,7 @@ test('P1-15 top-level hooks render & commit benchmark', async () => {
       C4_unrelated_recipe_draft_on_recipes: scenarioC4RecipesDraft,
     },
   };
+  mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, JSON.stringify(report, null, 2));
   await view.unmount();
 }, 60_000);

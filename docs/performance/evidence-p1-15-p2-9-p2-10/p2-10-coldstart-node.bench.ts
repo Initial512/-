@@ -1,7 +1,6 @@
-import { copyFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import {
@@ -27,12 +26,36 @@ import { computeStatisticsDate } from '../../../health-ai-app/src/domain/time/st
 import { APPEND_PREFIX } from '../../../health-ai-app/src/domain/meals/appendOperation.ts';
 import type { AppDeps } from '../../../health-ai-app/src/application/deps.ts';
 import { nodeFileOps } from '../../../health-ai-app/__tests__/helpers/nodeAdapters.ts';
+import { collectProvenance } from './provenance.ts';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
+const __filename = fileURLToPath(import.meta.url);
 const BASE_NOW = Date.UTC(2026, 9, 26, 12, 0, 0); // 2026-10-26 20:00 UTC+8
 const TZ_OFFSET = 480;
 const OWNER_ID = 'bench-user-001';
 const DATASET_ID = 'bench-dataset-001';
+
+type FixtureKind =
+  | 'empty_fresh_unmigrated'
+  | 'empty_pre_migrated_no_repair_marker'
+  | 'empty_steady'
+  | 'normal_history_90d'
+  | 'interrupted_and_pending_90d'
+  | 'normal_history_365d';
+
+interface CapturedSql {
+  phase: string;
+  op: 'exec' | 'run' | 'getFirst' | 'getAll';
+  sql: string;
+  params: SqlValue[];
+}
+
+interface ProductionQueryPlan {
+  phase: string;
+  op: 'getFirst' | 'getAll';
+  sql: string;
+  params: SqlValue[];
+  plan: string[];
+}
 
 function percentile(values: number[], p: number): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -56,23 +79,30 @@ function summarize(values: number[]) {
   };
 }
 
-function makeRawExecutor(raw: DatabaseSync, sqlCounter?: { count: number }): SqlExecutor {
+function makeRawExecutor(
+  raw: DatabaseSync,
+  trace?: { currentPhase: () => string; records: CapturedSql[] },
+): SqlExecutor {
+  const push = (op: CapturedSql['op'], sql: string, params: SqlValue[] = []) => {
+    if (!trace) return;
+    trace.records.push({ phase: trace.currentPhase(), op, sql: sql.replace(/\s+/g, ' ').trim(), params: [...params] });
+  };
   return {
     execAsync: async (sql) => {
-      if (sqlCounter) sqlCounter.count += 1;
+      push('exec', sql);
       raw.exec(sql);
     },
     runAsync: async (sql, params: SqlValue[] = []) => {
-      if (sqlCounter) sqlCounter.count += 1;
+      push('run', sql, params);
       const r = raw.prepare(sql).run(...params);
       return { changes: Number(r.changes) };
     },
     getFirstAsync: async <T>(sql: string, params: SqlValue[] = []) => {
-      if (sqlCounter) sqlCounter.count += 1;
+      push('getFirst', sql, params);
       return (raw.prepare(sql).get(...params) as T | undefined) ?? null;
     },
     getAllAsync: async <T>(sql: string, params: SqlValue[] = []) => {
-      if (sqlCounter) sqlCounter.count += 1;
+      push('getAll', sql, params);
       return raw.prepare(sql).all(...params) as T[];
     },
   };
@@ -117,22 +147,23 @@ function sampleResultJson(name: string, appendStatus?: 'pending' | 'accepted', b
     uncertainty_notes: ['份量估算基于图像视觉比例'],
   };
   if (appendStatus) {
-    payload.append_review = { status: appendStatus, baseRevision: baseRevision ?? 1, ...(appendStatus === 'accepted' ? { selectedIndices: [0, 1] } : {}) };
+    payload.append_review = {
+      status: appendStatus,
+      baseRevision: baseRevision ?? 1,
+      ...(appendStatus === 'accepted' ? { selectedIndices: [0, 1] } : {}),
+    };
   }
   return JSON.stringify(payload);
 }
 
-async function seedTemplateDb(
-  dbPath: string,
-  kind: 'empty_first_boot' | 'empty_steady' | 'normal_history_90d' | 'interrupted_and_pending_90d' | 'normal_history_365d',
-) {
+async function seedTemplateDb(dbPath: string, kind: Exclude<FixtureKind, 'empty_fresh_unmigrated'>) {
   const raw = new DatabaseSync(dbPath);
   const root = createDatabaseRoot(makeRawExecutor(raw));
   await migrate(root);
   await initializeSyncState(root, { ownerUserId: OWNER_ID, datasetId: DATASET_ID, deviceId: 'bench-device-1' }, BASE_NOW - 10_000);
   const db = createDatabaseScope(root);
 
-  if (kind !== 'empty_first_boot') {
+  if (kind !== 'empty_pre_migrated_no_repair_marker') {
     const versionRow = await db.getFirstAsync<{ v: number }>('SELECT COALESCE(MAX(version),0) AS v FROM schema_migrations');
     await db.runAsync(
       "INSERT INTO app_settings(key,value) VALUES('startup_meal_status_repair_v1',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -184,7 +215,6 @@ async function seedTemplateDb(
               [`food-${d}-${m}-${f}`, mealId, rev, `食物-${d}-${m}-${f}`, 180 + f * 40, 150 + f * 40, 220 + f * 40, 12, 6, 20, `deepseek:${jobId}`, 'v2', '', captured + 2000, photoId, jobId, f],
             );
           }
-          // Every lunch has an accepted historical append job (realistic multi-photo history)
           if (m === 1) {
             const appPhotoId = `photo-${d}-${m}-app`;
             const appJobId = `job-${d}-${m}-app`;
@@ -208,7 +238,7 @@ async function seedTemplateDb(
   if (kind === 'interrupted_and_pending_90d') {
     await db.transaction(async (tx) => {
       const todayDate = computeStatisticsDate(BASE_NOW, TZ_OFFSET);
-      // 1) Local interrupted processing job (attempts=1 -> must requeue to queued)
+      // 1) Local interrupted processing job (attempts=1 -> requeue to queued)
       await tx.runAsync(
         `INSERT INTO meals(id,client_op_id,captured_at_utc,local_tz_offset_min,statistics_date,meal_type,status,revision,created_at,updated_at)
          VALUES('meal-int-requeue','op-int-requeue',?,?,?,'snack','processing',1,?,?)`,
@@ -230,12 +260,11 @@ async function seedTemplateDb(
         [BASE_NOW - 58_000],
       );
       await tx.runAsync(
-        `INSERT INTO job_request_attempts(job_id,started_at,outcome)
-         VALUES('job-int-requeue',?,'reserved')`,
+        `INSERT INTO job_request_attempts(job_id,started_at,outcome) VALUES('job-int-requeue',?,'reserved')`,
         [BASE_NOW - 55_000],
       );
 
-      // 2) Local interrupted processing job at MAX_ATTEMPTS=3 (-> must become failed_final)
+      // 2) Local interrupted processing job at MAX_ATTEMPTS=3 (-> failed_final)
       await tx.runAsync(
         `INSERT INTO meals(id,client_op_id,captured_at_utc,local_tz_offset_min,statistics_date,meal_type,status,revision,created_at,updated_at)
          VALUES('meal-int-exhausted','op-int-exhausted',?,?,?,'snack','processing',1,?,?)`,
@@ -257,12 +286,11 @@ async function seedTemplateDb(
         [BASE_NOW - 118_000],
       );
       await tx.runAsync(
-        `INSERT INTO job_request_attempts(job_id,started_at,outcome)
-         VALUES('job-int-exhausted',?,'reserved')`,
+        `INSERT INTO job_request_attempts(job_id,started_at,outcome) VALUES('job-int-exhausted',?,'reserved')`,
         [BASE_NOW - 110_000],
       );
 
-      // 3) Managed gateway-submitted processing job (-> must STAY processing!)
+      // 3) Managed gateway-submitted processing job (-> stays processing)
       await tx.runAsync(
         `INSERT INTO meals(id,client_op_id,captured_at_utc,local_tz_offset_min,statistics_date,meal_type,status,revision,created_at,updated_at)
          VALUES('meal-gw-pending','op-gw-pending',?,?,?,'dinner','processing',1,?,?)`,
@@ -283,14 +311,14 @@ async function seedTemplateDb(
         [JSON.stringify({ operationId: 'op-gw-1', submittedAt: BASE_NOW - 35_000 })],
       );
 
-      // 4) 2 pending append records on existing completed meals (meal-0-0 and meal-0-2, both revision=1)
+      // 4) 2 pending append records on existing completed meals (meal-0-0 and meal-0-2, revision=1)
       for (const idx of [0, 2]) {
         const mealId = `meal-0-${idx}`;
         const pId = `photo-pending-append-${idx}`;
         const jId = `job-pending-append-${idx}`;
         await tx.runAsync(
           `INSERT INTO meal_photos(id,meal_id,relative_path,sha256,byte_size,width,height,capture_source,status,created_at)
-           VALUES(?,?,?, ?,90000,1280,960,'camera','local_saved',?)`,
+           VALUES(?,?,?,?,90000,1280,960,'camera','local_saved',?)`,
           [pId, mealId, `photos/pend-${idx}.jpg`, String(idx + 4).repeat(64), BASE_NOW - 30_000],
         );
         await tx.runAsync(
@@ -309,28 +337,22 @@ async function seedTemplateDb(
 async function runOneColdStart(
   dbPath: string,
   photoRoot: string,
-  countSql = false,
+  options: { traceSql?: boolean; explainPlans?: boolean } = {},
 ) {
-  const sqlCounter = countSql ? { count: 0 } : undefined;
-  const phaseSql: Record<string, number> = {};
-  const markSql = (name: string) => {
-    if (!sqlCounter) return;
-    phaseSql[name] = sqlCounter.count;
-    sqlCounter.count = 0;
-  };
+  let phase = '1a_db_open_and_migrate';
+  const records: CapturedSql[] = [];
+  const trace = options.traceSql ? { currentPhase: () => phase, records } : undefined;
 
-  // Phase 1a: SQLite open + migrate + initializeSyncState + dataset lease/db setup
   const t0 = performance.now();
   const raw = new DatabaseSync(dbPath);
-  const root = createDatabaseRoot(makeRawExecutor(raw, sqlCounter));
+  const root = createDatabaseRoot(makeRawExecutor(raw, trace));
   await migrate(root);
   await initializeSyncState(root, { ownerUserId: OWNER_ID, datasetId: DATASET_ID, deviceId: 'bench-device-1' }, BASE_NOW);
   const lease = new DatasetLease();
   const { uninstrumentedDb, db } = createAccountDatasetDatabases(root, lease);
   const t1a = performance.now();
-  markSql('1a_db_open_and_migrate');
 
-  // Phase 1b: createAppDeps assembly
+  phase = '1b_deps_assembly';
   const files = nodeFileOps(photoRoot);
   const visionGateway = createVisionGateway(() => OWNER_ID, async () => { throw new Error('offline_in_bench'); });
   const recovery = createRecoveryCoordinator(uninstrumentedDb, async () => null);
@@ -348,36 +370,65 @@ async function runOneColdStart(
     prepareImage: async () => ({ base64: '', sha256: '', width: 0, height: 0 }),
   };
   const t1b = performance.now();
-  markSql('1b_deps_assembly');
 
-  // Phase 2: resumeDataClear
+  phase = '2_resume_data_clear';
   const cleared = await resumeDataClear(deps);
   const t2 = performance.now();
-  markSql('2_resume_data_clear');
 
-  // Phase 3: recoverOnStartup
+  phase = '3_recover_on_startup';
   const recoveredCount = await recoverOnStartup(deps);
   const t3 = performance.now();
-  markSql('3_recover_on_startup');
 
-  // Phase 4: reconcileStartupAppends (accountScoped path)
+  phase = '4_reconcile_startup_appends';
   await reconcileStartupAppends(deps);
   const t4 = performance.now();
-  markSql('4_reconcile_startup_appends');
 
-  // Phase 5: home snapshot read (loadLocalSnapshot with includePicker=true, includeKey=true)
+  phase = '5_home_snapshot_read';
   const today = computeStatisticsDate(BASE_NOW, TZ_OFFSET);
   const snapshot = await loadLocalSnapshot(deps, false, today, true, true);
   const t5 = performance.now();
-  markSql('5_home_snapshot_read');
 
-  // Optional verification snapshot for interrupted_and_pending_90d
+  // Capture EXPLAIN QUERY PLAN directly on actual production SELECT SQL + bound params (outside timed rounds).
+  const productionQueryPlans: ProductionQueryPlan[] = [];
+  if (options.explainPlans && trace) {
+    const planPhases = new Set(['2_resume_data_clear', '3_recover_on_startup', '4_reconcile_startup_appends', '5_home_snapshot_read']);
+    const seen = new Set<string>();
+    for (const rec of records) {
+      if (!planPhases.has(rec.phase)) continue;
+      if (rec.op !== 'getFirst' && rec.op !== 'getAll') continue;
+      const dedupeKey = `${rec.phase}\n${rec.sql}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      const rows = raw.prepare(`EXPLAIN QUERY PLAN ${rec.sql}`).all(...rec.params) as Array<{ detail: string }>;
+      productionQueryPlans.push({
+        phase: rec.phase,
+        op: rec.op,
+        sql: rec.sql,
+        params: rec.params,
+        plan: rows.map(r => r.detail),
+      });
+    }
+  }
+
+  const phaseSql: Record<string, number> = {
+    '1a_db_open_and_migrate': 0,
+    '1b_deps_assembly': 0,
+    '2_resume_data_clear': 0,
+    '3_recover_on_startup': 0,
+    '4_reconcile_startup_appends': 0,
+    '5_home_snapshot_read': 0,
+  };
+  for (const rec of records) {
+    phaseSql[rec.phase] = (phaseSql[rec.phase] ?? 0) + 1;
+  }
+
   const verify = {
     cleared,
     recoveredCount,
     dashboardStatus: snapshot.value.dashboard.status,
     todayMeals: snapshot.value.dashboard.status === 'fulfilled' ? snapshot.value.dashboard.value.meals.length : -1,
     recordDatesCount: snapshot.value.recordDates?.status === 'fulfilled' ? snapshot.value.recordDates.value.length : -1,
+    failedCount: snapshot.value.failed.status === 'fulfilled' ? snapshot.value.failed.value : -1,
     jobs: {
       requeue: (raw.prepare("SELECT state FROM ai_jobs WHERE id='job-int-requeue'").get() as { state: string } | undefined)?.state ?? null,
       exhausted: (raw.prepare("SELECT state FROM ai_jobs WHERE id='job-int-exhausted'").get() as { state: string } | undefined)?.state ?? null,
@@ -405,61 +456,71 @@ async function runOneColdStart(
       total_app_data_phases: t5 - t0,
     },
     phaseSql,
+    productionQueryPlans,
     verify,
   };
-}
-
-function captureQueryPlans(dbPath: string) {
-  const raw = new DatabaseSync(dbPath);
-  const queries: Record<string, string> = {
-    recover_stale: `SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked_at<=9999999999999 AND NOT EXISTS (SELECT 1 FROM app_settings s WHERE s.key='ai_gateway_operation:'||ai_jobs.id)`,
-    recover_active: `SELECT DISTINCT meal_id FROM ai_jobs WHERE state IN ('queued','processing','retry_wait')`,
-    reconcile_pending_appends: `SELECT DISTINCT j.meal_id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id WHERE m.deleted_at IS NULL AND j.idempotency_key LIKE '${APPEND_PREFIX}%' AND j.state='completed' AND json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json ELSE '{}' END,'$.append_review.status')='pending'`,
-    snapshot_record_dates: `SELECT DISTINCT statistics_date FROM meals WHERE deleted_at IS NULL AND statistics_date >= '0001-01-01' AND statistics_date <= '2026-10-26' ORDER BY statistics_date`,
-    snapshot_failed_count: `SELECT COUNT(*) AS n FROM meals WHERE deleted_at IS NULL AND status='failed'`,
-  };
-  const plans: Record<string, string[]> = {};
-  for (const [name, sql] of Object.entries(queries)) {
-    const rows = raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as Array<{ detail: string }>;
-    plans[name] = rows.map(r => r.detail);
-  }
-  raw.close();
-  return plans;
 }
 
 async function main() {
   const ROUNDS = Number(process.env.BENCH_ROUNDS ?? '15');
   const WARMUP = 2;
-  const outPath = process.env.BENCH_OUT ?? join(__dirname, 'results-p2-10-node-baseline.json');
+  const label = process.env.BENCH_LABEL ?? 'ad-hoc';
+  const outPath = process.env.BENCH_OUT ?? join(tmpdir(), `p2-10-node-${label}-${Date.now()}.json`);
   const workDir = mkdtempSync(join(tmpdir(), 'p2-10-bench-'));
   const photoRoot = join(workDir, 'photos-root');
 
   try {
-    const fixtures = [
-      'empty_first_boot',
+    const fixtures: readonly FixtureKind[] = [
+      'empty_fresh_unmigrated',
+      'empty_pre_migrated_no_repair_marker',
       'empty_steady',
       'normal_history_90d',
       'interrupted_and_pending_90d',
       'normal_history_365d',
-    ] as const;
+    ];
 
     const results: Record<string, unknown> = {};
-    let queryPlans: Record<string, string[]> = {};
+    let productionQueryPlans: ProductionQueryPlan[] = [];
 
     for (const fixture of fixtures) {
-      const templatePath = join(workDir, `template-${fixture}.sqlite`);
-      await seedTemplateDb(templatePath, fixture);
-      const dbBytes = statSync(templatePath).size;
-      if (fixture === 'normal_history_90d') {
-        queryPlans = captureQueryPlans(templatePath);
+      let templatePath: string | null = null;
+      let dbBytesBefore = 0;
+      if (fixture !== 'empty_fresh_unmigrated') {
+        templatePath = join(workDir, `template-${fixture}.sqlite`);
+        await seedTemplateDb(templatePath, fixture);
+        dbBytesBefore = statSync(templatePath).size;
       }
 
-      // Dedicated SQL-counted run
+      // Dedicated non-timed SQL-traced run (also collects production EXPLAIN QUERY PLAN for normal_history_90d)
       const sqlRunPath = join(workDir, `sql-${fixture}.sqlite`);
-      copyFileSync(templatePath, sqlRunPath);
-      const sqlSample = await runOneColdStart(sqlRunPath, photoRoot, true);
+      if (templatePath) copyFileSync(templatePath, sqlRunPath);
+      const sqlSample = await runOneColdStart(sqlRunPath, photoRoot, {
+        traceSql: true,
+        explainPlans: fixture === 'normal_history_90d',
+      });
+      const dbBytesAfter = existsSync(sqlRunPath) ? statSync(sqlRunPath).size : 0;
+      if (fixture === 'normal_history_90d') {
+        productionQueryPlans = sqlSample.productionQueryPlans;
+      }
 
-      // Timed rounds (without SQL wrapper overhead)
+      if (fixture === 'interrupted_and_pending_90d') {
+        const j = sqlSample.verify.jobs;
+        if (
+          sqlSample.verify.recoveredCount !== 2 ||
+          j.requeue !== 'queued' ||
+          j.exhausted !== 'failed_final' ||
+          j.gateway !== 'processing' ||
+          j.attemptRequeue !== 'delivery_uncertain' ||
+          j.consentRequeue !== 'delivery_uncertain' ||
+          j.append0Status !== 'accepted' ||
+          j.append2Status !== 'accepted' ||
+          j.meal0Rev !== 2 ||
+          j.meal2Rev !== 2
+        ) {
+          throw new Error(`Recovery verification failed: ${JSON.stringify(sqlSample.verify)}`);
+        }
+      }
+
       const phaseNames = [
         '1a_db_open_and_migrate',
         '1b_deps_assembly',
@@ -473,8 +534,8 @@ async function main() {
 
       for (let r = 0; r < ROUNDS + WARMUP; r += 1) {
         const roundDb = join(workDir, `run-${fixture}-${r}.sqlite`);
-        copyFileSync(templatePath, roundDb);
-        const res = await runOneColdStart(roundDb, photoRoot, false);
+        if (templatePath) copyFileSync(templatePath, roundDb);
+        const res = await runOneColdStart(roundDb, photoRoot, { traceSql: false, explainPlans: false });
         rmSync(roundDb, { force: true });
         rmSync(`${roundDb}-wal`, { force: true });
         rmSync(`${roundDb}-shm`, { force: true });
@@ -485,7 +546,9 @@ async function main() {
       }
 
       results[fixture] = {
-        dbBytes,
+        includesInitialMigration: fixture === 'empty_fresh_unmigrated',
+        dbBytesBefore,
+        dbBytesAfter,
         rounds: ROUNDS,
         warmupRounds: WARMUP,
         sqlStatementsByPhase: sqlSample.phaseSql,
@@ -494,18 +557,20 @@ async function main() {
       };
     }
 
-    const sha = execSync('git rev-parse HEAD', { cwd: __dirname }).toString().trim();
+    const provenance = collectProvenance(__filename);
     const report = {
       item: 'P2-10-node-sqlite',
-      gitSha: sha,
+      label,
+      ...provenance,
       timestamp: new Date().toISOString(),
       nodeVersion: process.version,
       platform: `${process.platform}-${process.arch}`,
       rounds: ROUNDS,
       warmupRounds: WARMUP,
-      queryPlans,
+      productionQueryPlans,
       fixtures: results,
     };
+    mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, JSON.stringify(report, null, 2));
     console.log(`Wrote P2-10 node benchmark to ${outPath}`);
   } finally {

@@ -1,11 +1,11 @@
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { execSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { render, waitFor } from '@testing-library/react-native';
 import React from 'react';
+import { collectProvenance } from './provenance.ts';
 import { AccountContext, type AccountEntry } from '../../../health-ai-app/src/application/accounts/context.tsx';
 import { DatasetLease } from '../../../health-ai-app/src/application/accounts/datasets.ts';
 import { createAccountDatasetDatabases } from '../../../health-ai-app/src/application/cloudSync.ts';
@@ -349,7 +349,8 @@ afterEach(async () => {
 
 test('P2-10 managed accountScoped cold start E2E (useAppBoot -> MoonlightHome ready -> app_start admission)', async () => {
   const ROUNDS = Number(process.env.BENCH_ROUNDS ?? '5');
-  const outPath = process.env.BENCH_OUT ?? join(__dirname, 'results-p2-10-ui-baseline.json');
+  const label = process.env.BENCH_LABEL ?? 'ad-hoc';
+  const outPath = process.env.BENCH_OUT ?? join(tmpdir(), `p2-10-ui-${label}-${Date.now()}.json`);
   const workDir = mkdtempSync(join(tmpdir(), 'p2-10-ui-'));
   const photoRoot = join(workDir, 'photos');
 
@@ -370,12 +371,15 @@ test('P2-10 managed accountScoped cold start E2E (useAppBoot -> MoonlightHome re
   };
 
   try {
-    const fixtures = ['empty_steady', 'normal_history_90d', 'interrupted_and_pending_90d'] as const;
+    const fixtures = ['empty_fresh_unmigrated', 'empty_steady', 'normal_history_90d', 'interrupted_and_pending_90d'] as const;
     const summaryByFixture: Record<string, unknown> = {};
 
     for (const fixture of fixtures) {
-      const templatePath = join(workDir, `tpl-${fixture}.sqlite`);
-      await seedFixture(templatePath, fixture);
+      let templatePath: string | null = null;
+      if (fixture !== 'empty_fresh_unmigrated') {
+        templatePath = join(workDir, `tpl-${fixture}.sqlite`);
+        await seedFixture(templatePath, fixture);
+      }
 
       const metrics = {
         '1_deps_and_db_init': [] as number[],
@@ -391,7 +395,7 @@ test('P2-10 managed accountScoped cold start E2E (useAppBoot -> MoonlightHome re
 
       for (let r = 0; r < ROUNDS + 1; r += 1) {
         const roundDb = join(workDir, `round-${fixture}-${r}.sqlite`);
-        copyFileSync(templatePath, roundDb);
+        if (templatePath) copyFileSync(templatePath, roundDb);
         resetMarks();
 
         mockActiveDbBuilder = async () => {
@@ -469,6 +473,7 @@ test('P2-10 managed accountScoped cold start E2E (useAppBoot -> MoonlightHome re
       }
 
       summaryByFixture[fixture] = {
+        includesInitialMigration: fixture === 'empty_fresh_unmigrated',
         rounds: ROUNDS,
         warmupRounds: 1,
         verifiedOrder: observedOrder,
@@ -478,15 +483,17 @@ test('P2-10 managed accountScoped cold start E2E (useAppBoot -> MoonlightHome re
       };
     }
 
-    const sha = execSync('git rev-parse HEAD', { cwd: __dirname }).toString().trim();
+    const provenance = collectProvenance(__filename);
     const report = {
       item: 'P2-10-ui-accountScoped',
-      gitSha: sha,
+      label,
+      ...provenance,
       timestamp: new Date().toISOString(),
       rounds: ROUNDS,
       warmupRounds: 1,
       fixtures: summaryByFixture,
     };
+    mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, JSON.stringify(report, null, 2));
   } finally {
     rmSync(workDir, { recursive: true, force: true });
