@@ -16,6 +16,7 @@ export type PhotoTempInitializeResult = {
   sessionId: string;
   created: boolean;
   reused: boolean;
+  /** Legacy counters are zero on initialization. Read actual stats from recoverStaleSessions(). */
   recovery: PhotoTempRecoveryStats;
 };
 

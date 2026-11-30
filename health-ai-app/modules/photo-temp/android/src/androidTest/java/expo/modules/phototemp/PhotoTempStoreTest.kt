@@ -98,10 +98,10 @@ class PhotoTempStoreTest {
     clip.addItem(ClipData.Item(selected[0]))
     clip.addItem(ClipData.Item(selected[2]))
     val intent = Intent().apply { clipData = clip }
-    val contract = PhotoPickerContract()
-    assertEquals(listOf(selected[1], selected[0]), contract.parseResult(PhotoPickerRequest("multi", 2), Activity.RESULT_OK, intent))
-    assertEquals(listOf(selected[2]), contract.parseResult(PhotoPickerRequest("single", 1), Activity.RESULT_OK, Intent().setData(selected[2])))
-    assertTrue(contract.parseResult(PhotoPickerRequest("multi", 2), Activity.RESULT_CANCELED, intent).isEmpty())
+    val multi = PhotoPickerContract(2)
+    assertEquals(listOf(selected[1], selected[0]), multi.parseResult(Activity.RESULT_OK, intent))
+    assertEquals(listOf(selected[2]), PhotoPickerContract(1).parseResult(Activity.RESULT_OK, Intent().setData(selected[2])))
+    assertTrue(multi.parseResult(Activity.RESULT_CANCELED, intent).isEmpty())
   }
 
   @Test
@@ -170,9 +170,7 @@ class PhotoTempStoreTest {
     assertFalse(second.created)
     assertTrue(second.reused)
     assertEquals(init.sessionId, second.sessionId)
-    assertEquals(1, second.recovery.sessionsScanned)
-    assertEquals(1, second.recovery.activeSessionsSkipped)
-    assertEquals(0, second.recovery.staleSessionsRemoved)
+    assertEquals(PhotoTempRecoveryStats(), second.recovery)
   }
 
   @Test
@@ -433,6 +431,8 @@ class PhotoTempStoreTest {
       val next = fixture.store.initialize()
       assertTrue(next.created)
       assertFalse(next.reused)
+      assertTrue(sessionDir(fixture, init).isDirectory)
+      assertEquals(1, fixture.store.recoverStaleSessions().staleSessionsRemoved)
       assertFalse(sessionDir(fixture, init).exists())
       assertTrue(sessionDir(fixture, next).isDirectory)
     } finally {

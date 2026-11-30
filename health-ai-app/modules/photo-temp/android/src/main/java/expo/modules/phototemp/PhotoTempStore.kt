@@ -50,41 +50,40 @@ internal class PhotoTempStore(
 
   fun initialize(): PhotoTempInitializeResult = synchronized(stateLock) {
     if (closed) throw PhotoTempException("E_SESSION_CLOSED", "photo session closed")
-    val root = ensuredRoot()
     val existing = activeSession
     if (existing != null) {
-      val recovery = recoverInternal(root, existing)
-      return PhotoTempInitializeResult(existing.id, created = false, reused = true, recovery = recovery)
+      return PhotoTempInitializeResult(existing.id, created = false, reused = true)
     }
 
+    val root = ensuredRoot()
     val sessionId = sessionIdFactory()
     requireUuid(sessionId, "E_INVALID_SESSION_ID")
     val dir = ensureSessionDir(root, File(root, sessionId))
-    if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory) {
-      throw PhotoTempException("E_SESSION_CREATE_FAILED", "could not create session directory")
+    synchronized(sessionCreationLock) {
+      // A directory already visible to recovery must never be adopted as a new session.
+      if (!dir.mkdir()) {
+        throw PhotoTempException("E_SESSION_CREATE_FAILED", "could not create session directory")
+      }
+
+      val handle = try {
+        acquireSessionLock(dir)
+      } catch (error: Throwable) {
+        runCatching { dir.delete() }
+        throw error
+      }
+      activeSession = Session(sessionId, dir, handle)
     }
 
-    val handle = try {
-      acquireSessionLock(dir)
-    } catch (error: Throwable) {
-      runCatching { dir.delete() }
-      throw error
-    }
-
-    val session = Session(sessionId, dir, handle)
-    activeSession = session
-    val recovery = recoverInternal(root, session)
-    logger.log("i", "session.created", mapOf("recoveredSessions" to recovery.staleSessionsRemoved))
-    return PhotoTempInitializeResult(sessionId, created = true, reused = false, recovery = recovery)
+    logger.log("i", "session.created", emptyMap())
+    return PhotoTempInitializeResult(sessionId, created = true, reused = false)
   }
 
-  fun recoverStaleSessions(): PhotoTempRecoveryStats = synchronized(stateLock) {
-    val root = ensuredRoot()
-    recoverInternal(root, activeSession)
+  fun recoverStaleSessions(): PhotoTempRecoveryStats = synchronized(recoveryLock) {
+    recoverInternal(ensuredRoot())
   }
 
-  fun staleCacheBytes(): Long = synchronized(stateLock) {
-    recoverInternal(ensuredRoot(), activeSession, measure = true).bytesRemoved
+  fun staleCacheBytes(): Long = synchronized(recoveryLock) {
+    recoverInternal(ensuredRoot(), measure = true).bytesRemoved
   }
 
   fun save(bitmap: Bitmap, qualityPercent: Int): PhotoTempSaveOutcome {
@@ -405,9 +404,12 @@ internal class PhotoTempStore(
     }
   }
 
-  private fun recoverInternal(root: File, current: Session?, measure: Boolean = false): PhotoTempRecoveryStats {
+  private fun recoverInternal(root: File, measure: Boolean = false): PhotoTempRecoveryStats {
     var stats = PhotoTempRecoveryStats()
     val entries = root.listFiles() ?: return stats
+    // After listing, wait for any in-process creation visible in that snapshot to finish locking.
+    // Sessions created later have fresh directory names. Keep enumeration and deletion outside these locks.
+    val current = synchronized(stateLock) { synchronized(sessionCreationLock) { activeSession } }
     for (entry in entries) {
       stats = stats.copy(sessionsScanned = stats.sessionsScanned + 1)
       val canonicalDir = runCatching { entry.canonicalFile }.getOrNull()
@@ -642,6 +644,11 @@ internal class PhotoTempStore(
     val failures: Int = 0,
     val sessionRemoved: Boolean = false
   )
+
+  private companion object {
+    val sessionCreationLock = Any()
+    val recoveryLock = Any()
+  }
 }
 
 

@@ -8,22 +8,21 @@ import java.io.IOException
 import android.system.Os
 import android.system.OsConstants
 import android.system.ErrnoException
-import expo.modules.kotlin.activityresult.AppContextActivityResultLauncher
+import androidx.activity.ComponentActivity
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.functions.Coroutine
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.modules.ModuleDefinitionBuilder
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 import expo.modules.kotlin.sharedobjects.SharedRef
 import expo.modules.kotlin.types.OptimizedRecord
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptimizedRecord
 internal data class PhotoTempSaveOptions(
@@ -31,11 +30,6 @@ internal data class PhotoTempSaveOptions(
 ) : Record
 
 class PhotoTempModule : Module() {
-  private data class PendingPick(val request: PhotoPickerRequest, val result: CompletableDeferred<List<Uri>>)
-  private lateinit var picker: AppContextActivityResultLauncher<PhotoPickerRequest, List<Uri>>
-  private val pendingPick = AtomicReference<PendingPick?>()
-  private val pickerCleanup = mutableSetOf<String>()
-
   private val storeDelegate = lazy {
     val cacheDir = requireNotNull(appContext.reactContext?.let { appContext.cacheDirectory }) {
       "react context is unavailable"
@@ -44,17 +38,21 @@ class PhotoTempModule : Module() {
   }
   private val store by storeDelegate
 
+  private val picker = PhotoPickerRequests(
+    importImage = { uri -> requireSaved(store.importImage(requireNotNull(appContext.reactContext).contentResolver, uri)) },
+    describeImage = { (it.toMap() - "format" - "qualityPercent") + ("exif" to readCaptureExif(it.uri)) },
+    releaseImage = { store.release(it).deleted }
+  )
+
   override fun definition() = ModuleDefinition {
     Name("ExpoPhotoTemp")
 
     OnDestroy {
-      pendingPick.getAndSet(null)?.result?.cancel()
+      picker.destroy()
       if (storeDelegate.isInitialized()) store.close()
     }
 
-    AsyncFunction("initialize") {
-      photoOperation { store.initialize().toMap() }
-    }.runOnQueue(Queues.DEFAULT)
+    registerSessionFunctions { store }
 
     // Expo resolves the native SharedRef and validates the Bitmap payload. Camera and Manipulator are prebuilt modules. before invoking Kotlin.
     AsyncFunction("savePictureRef") { picture: SharedRef<Bitmap>, options: PhotoTempSaveOptions? ->
@@ -65,41 +63,12 @@ class PhotoTempModule : Module() {
       saveRef(image, options, "expo.modules.imagemanipulator.ImageRef")
     }.runOnQueue(Queues.DEFAULT)
 
-    RegisterActivityContracts {
-      // A restored result without a live caller has no valid meal/review context. Import nothing.
-      picker = registerForActivityResult(PhotoPickerContract()) { request, uris ->
-        pendingPick.get()?.takeIf { it.request == request }?.result?.complete(uris)
-      }
-    }
+    AsyncFunction("pickImages") { limit: Int, promise: Promise ->
+      picker.pick(appContext.mainQueue, appContext.currentActivity as? ComponentActivity, limit, promise)
+    }.runOnQueue(Queues.MAIN)
 
-    AsyncFunction("pickImages") Coroutine { limit: Int ->
-      val pending = PendingPick(PhotoPickerRequest(UUID.randomUUID().toString(), limit), CompletableDeferred())
-      if (limit !in 1..10 || !pendingPick.compareAndSet(null, pending)) {
-        throw CodedException("E_PICKER_REQUEST", "invalid limit or picker already open", null)
-      }
-      val imported = mutableListOf<PhotoTempSaveSuccess>()
-      try {
-        withContext(Dispatchers.Main) {
-          picker.launch(pending.request) { uris -> pending.result.complete(uris) }
-        }
-        val uris = pending.result.await()
-        withContext(Dispatchers.IO) {
-          pickerCleanup.removeAll { store.release(it).deleted }
-          val resolver = requireNotNull(appContext.reactContext).contentResolver
-          for (uri in uris) {
-            if (uri.scheme != "content") throw CodedException("E_IMAGE_URI", "expected content URI", null)
-            imported.add(requireSaved(store.importImage(resolver, uri)))
-          }
-          imported.map { (it.toMap() - "format" - "qualityPercent") + ("exif" to readCaptureExif(it.uri)) }
-        }
-      } catch (error: Exception) {
-        imported.forEach { if (!store.release(it.fileId).deleted) pickerCleanup.add(it.fileId) }
-        if (error is kotlinx.coroutines.CancellationException || error is CodedException) throw error
-        throw CodedException("E_IMAGE_IMPORT", "unable to import selected images", null)
-      } finally {
-        pending.result.cancel()
-        pendingPick.compareAndSet(pending, null)
-      }
+    OnActivityResult { activity, result ->
+      picker.onActivityResult(activity, result.requestCode, result.resultCode, result.data)
     }
 
     AsyncFunction("promoteJpeg") { fileId: String, name: String ->
@@ -132,14 +101,6 @@ class PhotoTempModule : Module() {
       }
     }.runOnQueue(Queues.DEFAULT)
 
-    AsyncFunction("staleCacheBytes") {
-      photoOperation { store.staleCacheBytes() }
-    }
-
-    AsyncFunction("recoverStaleSessions") {
-      photoOperation { store.recoverStaleSessions().toMap() }
-    }.runOnQueue(Queues.DEFAULT)
-
     // 只在可调试宿主注册；正式包即使被调用也不存在这些入口。
     val debuggable = ((appContext.reactContext?.applicationInfo?.flags ?: 0) and
       ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -155,6 +116,24 @@ class PhotoTempModule : Module() {
           else -> throw CodedException("E_INVALID_WINDOW", "window must be A, B or C", null)
         }
       }.runOnQueue(Queues.DEFAULT)
+    }
+  }
+
+  internal fun ModuleDefinitionBuilder.registerSessionFunctions(getStore: () -> PhotoTempStore) {
+    AsyncFunction("initialize") {
+      photoOperation { getStore().initialize().toMap() }
+    }.runOnQueue(Queues.DEFAULT)
+
+    AsyncFunction("staleCacheBytes") Coroutine { ->
+      withContext(Dispatchers.IO) {
+        photoOperation { getStore().staleCacheBytes() }
+      }
+    }
+
+    AsyncFunction("recoverStaleSessions") Coroutine { ->
+      withContext(Dispatchers.IO) {
+        photoOperation { getStore().recoverStaleSessions().toMap() }
+      }
     }
   }
 

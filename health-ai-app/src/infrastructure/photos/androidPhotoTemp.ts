@@ -27,7 +27,9 @@ export async function releaseAndroidPhoto(fileId?: string): Promise<void> {
 }
 
 export async function recoverAndroidPhotoTemp(): Promise<void> {
-  if (Platform.OS === 'android') await getAndroidPhotoTemp();
+  if (Platform.OS !== 'android' || !photoTempModule) return;
+  const { failures } = await photoTempModule.recoverStaleSessions();
+  if (failures) throw new Error('temporary_cache_cleanup_failed');
 }
 
 export async function androidPhotoCacheBytes(): Promise<number> {
@@ -35,7 +37,5 @@ export async function androidPhotoCacheBytes(): Promise<number> {
 }
 
 export async function clearAndroidPhotoCache(): Promise<void> {
-  if (Platform.OS !== 'android' || !photoTempModule?.staleCacheBytes) return;
-  const { failures } = await photoTempModule.recoverStaleSessions();
-  if (failures) throw new Error('temporary_cache_cleanup_failed');
+  if (photoTempModule?.staleCacheBytes) await recoverAndroidPhotoTemp();
 }
