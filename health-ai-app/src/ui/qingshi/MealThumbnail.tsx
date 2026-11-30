@@ -25,5 +25,6 @@ function ThumbnailSource({ uri, fallbackUri, imageStyle, placeholderStyle, place
   const current = sources[attempt];
   return current === undefined
     ? placeholder ?? <MealPhotoPlaceholder style={placeholderStyle} />
-    : <Image key={current} source={{ uri: current }} style={imageStyle} onError={() => setAttempt(n => n + 1)} accessibilityLabel={accessibilityLabel} />;
+    : <Image key={current} source={{ uri: current }} style={imageStyle}
+      onError={() => setAttempt(n => n === attempt ? n + 1 : n)} accessibilityLabel={accessibilityLabel} />;
 }
