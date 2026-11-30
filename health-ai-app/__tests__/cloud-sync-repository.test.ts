@@ -98,10 +98,90 @@ test('v17 升级保留已确认计划、现有游标和待推送快照，之后�
       assert.deepEqual(await opened.db.getAllAsync('SELECT * FROM sync_outbox'), outbox);
       assert.deepEqual(await opened.db.getAllAsync('SELECT * FROM sync_state'), state);
       assert.deepEqual(await opened.db.getAllAsync('PRAGMA foreign_key_check'), []);
-      assert.equal(await migrateAgain(opened.db), 18);
+      assert.equal(await migrateAgain(opened.db), MIGRATIONS.length);
     } finally { opened.close(); }
   } finally { tmp.cleanup(); }
 });
+
+for (const legacy of [false, true]) {
+  test(`${legacy ? 'v18 待同步库升级' : '新库'}：空更新保留 outbox，实际字段和状态变化登记同步，远端应用无回声`, async () => {
+    const tmp = makeTempDir('sync-trigger-change-');
+    const path = join(tmp.dir, 'data.sqlite');
+    if (legacy) {
+      const raw = new DatabaseSync(path);
+      try {
+        raw.exec('PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at INTEGER NOT NULL)');
+        for (const migration of MIGRATIONS.filter(item => item.version <= 18)) {
+          raw.exec(migration.sql);
+          raw.prepare('INSERT INTO schema_migrations VALUES(?,1)').run(migration.version);
+        }
+      } finally { raw.close(); }
+    }
+    const opened = await openNodeDb(path, { migrate: !legacy });
+    try {
+      const { db } = opened;
+      const outbox = () => db.getFirstAsync<{ operation_id: string; payload_json: string | null; deleted: number; state: string }>(
+        "SELECT * FROM sync_outbox WHERE entity_type='meal' AND entity_id='meal-1'");
+      await initializeSyncState(db, identity, 1);
+      await seedMeal(db);
+      // This pending, already-serialized v18 row must survive the upgrade byte for byte.
+      const operation = '01234567-1234-4321-8123-890123456789';
+      const initial = await db.getFirstAsync('SELECT 1 FROM sync_outbox');
+      assert.ok(initial);
+      await db.transaction(async tx => {
+        const { payload } = await serializeEntity(tx, 'meal', 'meal-1');
+        await tx.runAsync('UPDATE sync_outbox SET operation_id=?,payload_json=?,attempts=2', [operation, JSON.stringify(payload)]);
+      });
+      const before = await outbox();
+      if (legacy) assert.equal(await migrateAgain(db), MIGRATIONS.length);
+      assert.deepEqual(await outbox(), before);
+      const noops = [
+        "UPDATE meals SET meal_type=NULL,user_description=NULL,status=status,updated_at=1234 WHERE id='meal-1'",
+        "UPDATE meal_photos SET width=width,relative_path='photos/another.jpg' WHERE id='photo-1'",
+        "UPDATE food_items SET display_name=display_name,intake_ratio=intake_ratio,updated_at=1234 WHERE id='food-1'",
+      ];
+      for (const state of ['pending', 'isolated']) {
+        await db.runAsync('UPDATE sync_outbox SET state=?,last_error=?', [state, state === 'isolated' ? 'test error' : null]);
+        const snapshot = await outbox();
+        for (const sql of noops) {
+          await db.runAsync(sql);
+          assert.deepEqual(await outbox(), snapshot);
+        }
+      }
+      for (const sql of [
+        "UPDATE meals SET user_description='已补记' WHERE id='meal-1'",
+        "UPDATE meals SET user_description=NULL WHERE id='meal-1'",
+        "UPDATE meals SET status='completed' WHERE id='meal-1'",
+        "UPDATE meal_photos SET width=NULL WHERE id='photo-1'",
+        "UPDATE meal_photos SET status='missing' WHERE id='photo-1'",
+        "UPDATE food_items SET intake_ratio=0.5 WHERE id='food-1'",
+        "UPDATE food_items SET status='deleted' WHERE id='food-1'",
+        "UPDATE meals SET deleted_at=1235 WHERE id='meal-1'",
+      ]) {
+        const previous = await outbox();
+        await db.runAsync(sql);
+        const changed = await outbox();
+        assert.notEqual(changed?.operation_id, previous?.operation_id, sql);
+        assert.equal(changed?.payload_json, null, sql);
+        assert.equal(changed?.state, 'pending', sql);
+        await serializeDirtyOutbox(db, 1235);
+        assert.ok((await outbox())?.payload_json);
+      }
+      assert.equal((await outbox())?.deleted, 1);
+      const snapshot = await outbox();
+      await db.transaction(tx => withRemoteApplyGuard(tx, async () => {
+        await tx.runAsync("UPDATE meals SET deleted_at=NULL,meal_type='晚餐' WHERE id='meal-1'");
+        await tx.runAsync("UPDATE meal_photos SET status='local_saved' WHERE id='photo-1'");
+        await tx.runAsync("UPDATE food_items SET intake_ratio=1 WHERE id='food-1'");
+        await applyRemoteRecord(tx, planRecord('remote-plan', null), 1236);
+      }));
+      assert.deepEqual(await outbox(), snapshot);
+      assert.equal(await db.getFirstAsync("SELECT 1 FROM sync_outbox WHERE entity_id='remote-plan'"), null);
+      await db.runAsync("DELETE FROM food_items WHERE id='food-1'");
+      assert.notEqual((await outbox())?.operation_id, snapshot?.operation_id);
+    } finally { opened.close(); tmp.cleanup(); }
+  });
+}
 
 test('v13 档案只迁移一条 legacy 体重快照，重复迁移不复制', async () => {
   const tmp = makeTempDir('sync-legacy-weight-');

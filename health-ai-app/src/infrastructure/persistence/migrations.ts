@@ -7,6 +7,34 @@ import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource } from '.
 
 const JOB_STATES = "'queued','processing','retry_wait','completed','failed_final','cancelled'";
 
+// The serialized updated_at follows substantive meal/food edits; timestamp-only writes leave the outbox intact.
+function syncMealUpdateTrigger(name: string, table: string, mealId: 'id' | 'meal_id', columns: readonly string[]): string {
+  const changed = columns.map(column => `OLD.${column} IS NOT NEW.${column}`).join(' OR ');
+  const isMeal = mealId === 'id';
+  const changedPayload = isMeal
+    ? `(OLD.deleted_at IS NULL) IS NOT (NEW.deleted_at IS NULL)
+      OR (NEW.deleted_at IS NULL AND (${changed})) OR OLD.id IS NOT NEW.id`
+    : changed;
+  return `
+DROP TRIGGER ${name};
+CREATE TRIGGER ${name} AFTER UPDATE ON ${table}
+WHEN EXISTS (SELECT 1 FROM sync_state WHERE id=1 AND applying_remote=0)
+  AND (${changedPayload})
+BEGIN
+  INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+  SELECT 'meal:'||NEW.${mealId},'meal',NEW.${mealId},${isMeal ? 'NEW.deleted_at IS NOT NULL' : '0'},
+    CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000
+  UNION ALL
+  SELECT 'meal:'||OLD.${mealId},'meal',OLD.${mealId},${isMeal ? '1' : '0'},
+    CAST(strftime('%s','now') AS INTEGER)*1000,CAST(strftime('%s','now') AS INTEGER)*1000
+  WHERE OLD.${mealId} IS NOT NEW.${mealId}
+  ON CONFLICT(entity_type,entity_id) DO UPDATE SET
+    operation_id=lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6))),
+    deleted=excluded.deleted,payload_json=NULL,state='pending',last_error=NULL,updated_at=excluded.updated_at;
+END;
+`;
+}
+
 export const MIGRATIONS: { version: number; sql: string }[] = [
   {
     version: 1,
@@ -555,6 +583,23 @@ END;
 DROP INDEX idx_nutrition_plans_version;
 CREATE INDEX idx_nutrition_plans_version ON nutrition_plans(version) WHERE version IS NOT NULL;
 `,
+  },
+  {
+    version: 19,
+    sql: [
+      syncMealUpdateTrigger('sync_meal_update', 'meals', 'id', [
+        'client_op_id', 'captured_at_utc', 'local_tz_offset_min', 'statistics_date', 'meal_type',
+        'status', 'revision', 'created_at', 'user_description',
+      ]),
+      syncMealUpdateTrigger('sync_photo_update', 'meal_photos', 'meal_id', [
+        'id', 'meal_id', 'sha256', 'byte_size', 'width', 'height', 'capture_source', 'status', 'created_at',
+      ]),
+      syncMealUpdateTrigger('sync_food_update', 'food_items', 'meal_id', [
+        'id', 'meal_id', 'meal_revision', 'display_name', 'status', 'kcal_est', 'kcal_low', 'kcal_high',
+        'protein_g', 'fat_g', 'carbs_g', 'source_kind', 'source_ref', 'source_version', 'uncertainty_notes',
+        'source_photo_id', 'source_job_id', 'candidate_index', 'intake_ratio',
+      ]),
+    ].join(''),
   },
 ];
 

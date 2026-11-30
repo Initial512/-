@@ -37,7 +37,7 @@ export interface NodeDb {
   close: () => void;
 }
 
-export async function openNodeDb(path: string): Promise<NodeDb> {
+export async function openNodeDb(path: string, options: { migrate?: boolean } = {}): Promise<NodeDb> {
   const raw = new DatabaseSync(path);
   const exec: SqlExecutor = {
     execAsync: async (sql) => {
@@ -52,7 +52,7 @@ export async function openNodeDb(path: string): Promise<NodeDb> {
     getAllAsync: async <T>(sql: string, params: SqlValue[] = []) => raw.prepare(sql).all(...params) as T[],
   };
   const db = createSerializedDatabase(exec);
-  await migrate(db);
+  if (options.migrate !== false) await migrate(db);
   return { db, close: () => raw.close() };
 }
 
