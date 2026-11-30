@@ -59,7 +59,7 @@ export function useLocalSnapshot() {
   /**
    * @param includePicker 是否顺带读「日历 / 补记下限」那两项查询。30 秒心跳传 false：
    *   它们与首页渲染无关，结果又几乎不变，没必要每次都做全历史 DISTINCT。
-   * @param includeKey 是否读 Key 状态。普通首页心跳传 false。
+   * @param includeKey 是否读取 AI 账号状态。普通首页心跳传 false。
    */
   const refresh = useCallback((d: AppDeps, includePicker = true, includeKey = true) => {
     const reader = readerRef.current;
@@ -109,7 +109,7 @@ export function useLocalSnapshot() {
     return refresh(deps);
   }, [refresh, showDashboard]);
 
-  // 本机数据与 Key 独立读取；短暂失败时只重试本机读取，不调用 AI 队列。
+  // 短暂失败时只重试本机读取，不调用 AI 队列。
   useEffect(() => {
     const lifetime = lifetimeRef.current;
     lifetime.alive = true;

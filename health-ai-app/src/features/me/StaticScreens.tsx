@@ -19,7 +19,6 @@ type WelcomeProps =
   | { onStart: () => void; auth?: never }
   | { auth: { onStart: () => void; onRegister: () => void; notice?: string }; onStart?: never };
 
-/** 账号模式从这里进入注册或登录，独立模式直接开始建档。 */
 export function WelcomeScreen({ onStart, auth, visible = true }: WelcomeProps & { visible?: boolean }) {
   const inset = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
@@ -90,7 +89,7 @@ export function TermsScreen({ onBack }: { onBack?: () => void }) {
     { title: '服务内容', lines: ['轻食记提供本机饮食记录、照片营养估算、健康档案与参考目标、食谱信息及账号认证功能。不同构建可用的功能以实际页面为准。'] },
     { title: '账号与安全', lines: ['注册时应提供可用邮箱并妥善保管密码。修改密码会撤销服务器会话，仍可重新登录查看本机饮食记录。'] },
     { title: '健康信息边界', lines: ['照片识别和营养目标均为算法估算，仅供日常生活方式参考，不构成医学诊断、医疗处方或专业营养治疗建议。'] },
-    { title: '数据与费用', lines: ['独立模式的 AI 调用费用由你的 DeepSeek 账户承担；托管模式使用服务端额度。已发出的请求无法收回，仍可能继续处理或产生费用。'] },
+    { title: '数据与费用', lines: ['AI 请求由轻食记服务处理，使用服务端额度。已发出的请求无法收回，仍可能继续处理或产生费用。'] },
     { title: '账号注销', lines: ['注销需要当前密码确认。服务器会停用账号、撤销全部会话并清除云端健康记录、餐食照片和 AI 内容缓存。应用会清理当前设备上的账号数据。30 天待清理期结束后，服务器通过维护任务清理登录资料与协议记录，并保留必要的安全、运营及用量记录。'] },
   ]} />;
 }

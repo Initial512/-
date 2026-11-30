@@ -795,7 +795,7 @@ test('0.3.16 N2 the AI estimate note shows only when the meal has a nutrition es
 });
 
 test.each([
-  ['not started', { consent_state: null, remaining_requests: null }, '点击「开始识别」后才会发送给 DeepSeek 识别。'],
+  ['not started', { consent_state: null, remaining_requests: null }, '当前无法使用 AI 识别。'],
   ['request sent without a result', { consent_state: 'granted' as const, remaining_requests: 0 }, '本次识别请求已发出但没有得到结果，不会自动重试，可点击「开始识别」重试。'],
   ['delivery uncertain', { consent_state: 'delivery_uncertain' as const, remaining_requests: 0 }, '上次请求可能已送达，再次识别可能重复计费，需要时请点击「开始识别」重试。'],
 ])('0.3.16 N1 queued photo status (%s) has no per-request fee-confirmation wording', async (_name, consent, expected) => {

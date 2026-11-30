@@ -339,7 +339,7 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
     ? record.consent_state === 'delivery_uncertain'
       ? '上次请求可能已送达，再次识别可能重复计费，需要时请点击「开始识别」重试。'
       : record.consent_state !== 'granted' || !consentMatches
-        ? `${compactDetail ? '' : '照片已保存，'}点击「开始识别」后${managed ? '将提交给香港 AI 服务。' : '才会发送给 DeepSeek 识别。'}`
+        ? managed ? `${compactDetail ? '' : '照片已保存，'}点击「开始识别」后将提交给香港 AI 服务。` : '当前无法使用 AI 识别。'
         : record.remaining_requests === 0
           ? '本次识别请求已发出但没有得到结果，不会自动重试，可点击「开始识别」重试。'
           : compactDetail ? null : '已排队，等待识别。'

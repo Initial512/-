@@ -39,9 +39,9 @@ const MAX_BACKOFF_MS = 30 * 60 * 1000;
 export interface ErrorTraits {
   /** 是否可在退避后自动重试 */
   retryable: boolean;
-  /** 是否属于 Key/账户问题：暂停该 Key 的全部自动调用，直到用户修复 */
+  /** 账号鉴权或额度问题需要暂停自动调用 */
   pausesKey: boolean;
-  /** 本次尝试是否计入重试次数（用户主动取消、Key 被暂停不计） */
+  /** 本次尝试是否计入重试次数 */
   countsAttempt: boolean;
 }
 
@@ -72,7 +72,7 @@ export function backoffMs(attempt: number): number {
 
 export interface FailureDecision {
   state: Extract<JobState, 'retry_wait' | 'failed_final' | 'queued'>;
-  /** 写回数据库的 attempts（取消/Key 暂停时回退本次计数） */
+  /** 写回数据库的 attempts */
   attempts: number;
   nextAttemptAt: number | null;
   pauseKey: boolean;
@@ -92,7 +92,6 @@ export function decideAfterFailure(
   const attempts = t.countsAttempt ? attemptsIncludingThis : Math.max(0, attemptsIncludingThis - 1);
 
   if (t.pausesKey) {
-    // 不重复扣费：任务保持可运行，但调度器会因 Key 暂停而跳过
     return { state: 'queued', attempts, nextAttemptAt: now, pauseKey: true };
   }
   if (errorClass === 'cancelled') {

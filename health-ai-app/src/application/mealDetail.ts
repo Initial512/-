@@ -1,6 +1,6 @@
 /**
  * 用例：读取一餐的详情视图。
- * 只接收数据库与「已验证 Key 实例」能力，不依赖完整 AppDeps；事务、查询与降级规则都在这里。
+ * 只接收数据库与查询 AI 网关账号标识的能力，不依赖完整 AppDeps；事务、查询与降级规则都在这里。
  */
 import type { DashboardMeal } from '../domain/dashboard/dashboard.ts';
 import type { ExcludedFood } from '../domain/recognition/foodRecognition.ts';
