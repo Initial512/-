@@ -459,10 +459,11 @@ def test_snapshot_bulk_insert_excludes_payload_and_bootstrap_joins_versions(sync
     snapshot_inserts = [
         sql for sql in statements if "INSERT INTO health_sync_snapshot_items" in sql
     ]
-    assert len(snapshot_inserts) == 1
-    assert "row_number" in snapshot_inserts[0].lower()
-    assert "health_records.payload" not in snapshot_inserts[0]
+    assert len(snapshot_inserts) == 0
+    assert all("health_records.payload" not in sql for sql in statements)
     assert len([sql for sql in statements if "JOIN health_record_versions" in sql]) == 1
+    with Session(sync.engine) as db:
+        assert db.scalar(select(func.count()).select_from(HealthSyncSnapshotItem)) == 0
 
 
 def test_snapshot_is_immutable_and_pull_uses_exact_version(sync):
@@ -1168,3 +1169,159 @@ def test_merge_canonical_deduplication_and_simple_path_work(monkeypatch):
     assert ok is True
     assert [item["kcal"] for item in merged_meal["food_items"]] == [150, 250, 350]
     assert meal_calls == 11
+
+
+def test_snapshot_reuse_multi_device_pagination_mutations_expiry_and_generation(sync):
+    from app.db import HealthSyncSnapshot
+
+    assert consent(sync).status_code == 200
+    for dev in ("device-b", "device-c", "device-d", "device-e"):
+        assert consent(sync, device=dev).status_code == 200
+
+    # Seed 4 records across types to verify deterministic (entity_type, entity_id) ordering.
+    seed_ops = [
+        operation(entity_type="weight_entry", entity_id="w-1", payload={"kg": 60}),
+        operation(entity_type="profile", entity_id="local", payload={"name": "v1"}),
+        operation(entity_type="meal", entity_id="m-2", payload={"n": 2}),
+        operation(entity_type="meal", entity_id="m-1", payload={"n": 1}),
+    ]
+    assert push(sync, seed_ops).status_code == 200
+
+    # 1. Reuse under same (generation, cursor) across devices writes only 1 metadata row and 0 item rows.
+    snap_a_p1 = bootstrap(sync, device="device-a", limit=2).json()
+    snap_b_reused = bootstrap(sync, device="device-b", limit=2).json()
+    assert snap_a_p1["snapshot_id"] == snap_b_reused["snapshot_id"]
+    assert snap_a_p1["cursor"] == 4 and snap_a_p1["next_offset"] == 2
+    assert [(r["entity_type"], r["entity_id"], r["revision"]) for r in snap_a_p1["records"]] == [
+        ("meal", "m-1", 1),
+        ("meal", "m-2", 1),
+    ]
+    with Session(sync.engine) as db:
+        assert db.scalar(select(func.count()).select_from(HealthSyncSnapshot)) == 1
+        assert db.scalar(select(func.count()).select_from(HealthSyncSnapshotItem)) == 0
+
+    # 2. Mutate during pagination: add m-0 (sorts before m-1), update profile, delete m-2 & w-1.
+    assert (
+        push(
+            sync,
+            [
+                operation(entity_type="meal", entity_id="m-0", payload={"n": 0}),
+                operation(entity_type="profile", entity_id="local", base=1, payload={"name": "v2"}),
+                operation(entity_type="meal", entity_id="m-2", base=1, deleted=True, payload={}),
+                operation(entity_type="weight_entry", entity_id="w-1", base=1, deleted=True, payload={}),
+            ],
+        ).status_code
+        == 200
+    )
+
+    # Device B starts a second concurrent snapshot at cursor=8 while Device A finishes cursor=4.
+    snap_b_p1 = bootstrap(sync, device="device-b", limit=2).json()
+    assert snap_b_p1["snapshot_id"] != snap_a_p1["snapshot_id"]
+    assert snap_b_p1["cursor"] == 8
+    assert [(r["entity_type"], r["entity_id"], r["revision"], r["deleted"]) for r in snap_b_p1["records"]] == [
+        ("meal", "m-0", 1, False),
+        ("meal", "m-1", 1, False),
+    ]
+
+    # Device A's page 2 still sees pre-update profile (rev 1) and pre-delete w-1 (deleted=False),
+    # and excludes m-0 added after cursor=4.
+    snap_a_p2 = bootstrap(
+        sync,
+        snapshot_id=snap_a_p1["snapshot_id"],
+        offset=snap_a_p1["next_offset"],
+        limit=2,
+        device="device-a",
+    ).json()
+    assert snap_a_p2["next_offset"] is None
+    assert [(r["entity_type"], r["entity_id"], r["revision"], r["deleted"], r["payload"]) for r in snap_a_p2["records"]] == [
+        ("profile", "local", 1, False, {"name": "v1"}),
+        ("weight_entry", "w-1", 1, False, {"kg": 60}),
+    ]
+    # Re-reading page 1 of snapshot A after mutations still excludes m-0 and sees live m-2.
+    snap_a_p1_again = bootstrap(
+        sync, snapshot_id=snap_a_p1["snapshot_id"], offset=0, limit=2, device="device-a"
+    ).json()
+    assert snap_a_p1_again["records"] == snap_a_p1["records"]
+
+    # Device B continues paginating snapshot B (cursor=8) after yet another push (cursor=9).
+    assert push(sync, operation(entity_type="meal", entity_id="m-3", payload={"n": 3})).status_code == 200
+    snap_b_rest = []
+    off = snap_b_p1["next_offset"]
+    while off is not None:
+        pg = bootstrap(
+            sync, snapshot_id=snap_b_p1["snapshot_id"], offset=off, limit=2, device="device-b"
+        ).json()
+        snap_b_rest.extend(pg["records"])
+        off = pg["next_offset"]
+    assert [(r["entity_type"], r["entity_id"], r["revision"], r["deleted"]) for r in snap_b_rest] == [
+        ("meal", "m-2", 2, True),
+        ("profile", "local", 2, False),
+        ("weight_entry", "w-1", 2, True),
+    ]
+
+    # 3. Retention holds up to 4 concurrent snapshots; a 5th evicts only the oldest.
+    sync.now[0] += 10
+    snap_c = bootstrap(sync, device="device-c", limit=2).json()  # cursor=9
+    assert push(sync, operation(entity_type="meal", entity_id="m-4", payload={"n": 4})).status_code == 200
+    sync.now[0] += 10
+    snap_d = bootstrap(sync, device="device-d", limit=2).json()  # cursor=10
+    with Session(sync.engine) as db:
+        assert db.scalar(select(func.count()).select_from(HealthSyncSnapshot)) == 4
+    # All 4 active snapshots remain readable.
+    for sid, dev in (
+        (snap_a_p1["snapshot_id"], "device-a"),
+        (snap_b_p1["snapshot_id"], "device-b"),
+        (snap_c["snapshot_id"], "device-c"),
+        (snap_d["snapshot_id"], "device-d"),
+    ):
+        assert bootstrap(sync, snapshot_id=sid, offset=0, limit=1, device=dev).status_code == 200
+
+    # A 5th snapshot evicts only the oldest (snap_a); others keep working.
+    assert push(sync, operation(entity_type="meal", entity_id="m-5", payload={"n": 5})).status_code == 200
+    sync.now[0] += 10
+    snap_e = bootstrap(sync, device="device-e", limit=2).json()  # cursor=11
+    assert (
+        bootstrap(sync, snapshot_id=snap_a_p1["snapshot_id"], device="device-a").status_code
+        == 404
+    )
+    assert (
+        bootstrap(sync, snapshot_id=snap_b_p1["snapshot_id"], device="device-b").status_code
+        == 200
+    )
+
+    # 4. Expiry recovery: advancing past TTL expires snap_e, fresh bootstrap succeeds.
+    sync.now[0] += 86401
+    sync.tokens = login(sync.auth, sync.email)
+    expired = bootstrap(sync, snapshot_id=snap_e["snapshot_id"], device="device-e")
+    assert (expired.status_code, expired.json()["error"]["code"]) == (404, "snapshot_expired")
+    recovered = bootstrap(sync, device="device-e", limit=20).json()
+    assert recovered["cursor"] == 11 and len(recovered["records"]) == 8
+
+    # 5. Generation change invalidates in-flight snapshot and post-reset empty snapshot stays empty.
+    reset = sync.client.post(
+        "/v1/sync/reset",
+        json={"device_id": "device-a", "generation": 1, "operation_id": str(uuid4())},
+        headers=headers(sync.tokens),
+    )
+    assert reset.status_code == 200 and reset.json() == {"generation": 2}
+    stale_gen = bootstrap(sync, snapshot_id=recovered["snapshot_id"], device="device-e")
+    assert (stale_gen.status_code, stale_gen.json()["error"]["code"]) == (
+        409,
+        "generation_changed",
+    )
+    empty_gen2 = bootstrap(sync, device="device-a", limit=10).json()
+    assert empty_gen2["generation"] == 2 and empty_gen2["records"] == []
+    assert (
+        push(
+            sync,
+            operation(entity_type="meal", entity_id="gen2-m1", payload={"g": 2}),
+            generation=2,
+        ).status_code
+        == 200
+    )
+    empty_gen2_again = bootstrap(
+        sync, snapshot_id=empty_gen2["snapshot_id"], device="device-a", limit=10
+    ).json()
+    assert empty_gen2_again["records"] == []
+    with Session(sync.engine) as db:
+        assert db.scalar(select(func.count()).select_from(HealthSyncSnapshotItem)) == 0

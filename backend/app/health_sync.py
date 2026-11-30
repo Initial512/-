@@ -5,7 +5,7 @@ import json
 import time
 from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Response
-from sqlalchemy import and_, delete, func, insert, literal, or_, select, tuple_
+from sqlalchemy import and_, delete, func, or_, select, tuple_
 from sqlalchemy.orm import Session
 from app.auth import Fault
 from app.auth_schemas import CURRENT_AGREEMENTS
@@ -404,63 +404,77 @@ class HealthSync:
                 )
                 db.add(snapshot)
                 db.flush()
-                snapshot_rows = select(
-                    literal(snapshot.id).label("snapshot_id"),
-                    (
-                        func.row_number().over(
-                            order_by=(HealthRecord.entity_type, HealthRecord.entity_id)
-                        )
-                        - 1
-                    ).label("position"),
-                    HealthRecord.user_id,
-                    HealthRecord.entity_type,
-                    HealthRecord.entity_id,
-                    HealthRecord.revision,
-                ).where(HealthRecord.user_id == user_id)
-                db.execute(
-                    insert(HealthSyncSnapshotItem).from_select(
-                        [
-                            "snapshot_id",
-                            "position",
-                            "user_id",
-                            "entity_type",
-                            "entity_id",
-                            "revision",
-                        ],
-                        snapshot_rows,
+            if snapshot.cursor == head.cursor:
+                page = (
+                    select(
+                        HealthRecord.user_id,
+                        HealthRecord.entity_type,
+                        HealthRecord.entity_id,
+                        HealthRecord.revision,
                     )
+                    .where(HealthRecord.user_id == user_id)
+                    .order_by(HealthRecord.entity_type, HealthRecord.entity_id)
+                    .offset(body.offset)
+                    .limit(body.limit + 1)
+                    .subquery()
                 )
-            items = db.execute(
-                select(HealthSyncSnapshotItem, HealthRecordVersion)
-                .outerjoin(
+            else:
+                later = (
+                    select(
+                        HealthSyncChange.entity_type,
+                        HealthSyncChange.entity_id,
+                        (func.min(HealthSyncChange.revision) - 1).label("revision"),
+                    )
+                    .where(
+                        HealthSyncChange.user_id == user_id,
+                        HealthSyncChange.generation == snapshot.generation,
+                        HealthSyncChange.cursor > snapshot.cursor,
+                    )
+                    .group_by(HealthSyncChange.entity_type, HealthSyncChange.entity_id)
+                    .subquery()
+                )
+                revision = func.coalesce(later.c.revision, HealthRecord.revision)
+                page = (
+                    select(
+                        HealthRecord.user_id,
+                        HealthRecord.entity_type,
+                        HealthRecord.entity_id,
+                        revision.label("revision"),
+                    )
+                    .outerjoin(
+                        later,
+                        (later.c.entity_type == HealthRecord.entity_type)
+                        & (later.c.entity_id == HealthRecord.entity_id),
+                    )
+                    .where(
+                        HealthRecord.user_id == user_id,
+                        revision > 0,
+                    )
+                    .order_by(HealthRecord.entity_type, HealthRecord.entity_id)
+                    .offset(body.offset)
+                    .limit(body.limit + 1)
+                    .subquery()
+                )
+            versions = db.scalars(
+                select(HealthRecordVersion)
+                .select_from(page)
+                .join(
                     HealthRecordVersion,
-                    (HealthRecordVersion.user_id == HealthSyncSnapshotItem.user_id)
-                    & (
-                        HealthRecordVersion.entity_type
-                        == HealthSyncSnapshotItem.entity_type
-                    )
-                    & (
-                        HealthRecordVersion.entity_id
-                        == HealthSyncSnapshotItem.entity_id
-                    )
-                    & (HealthRecordVersion.revision == HealthSyncSnapshotItem.revision),
+                    (HealthRecordVersion.user_id == page.c.user_id)
+                    & (HealthRecordVersion.entity_type == page.c.entity_type)
+                    & (HealthRecordVersion.entity_id == page.c.entity_id)
+                    & (HealthRecordVersion.revision == page.c.revision),
                 )
-                .where(
-                    HealthSyncSnapshotItem.snapshot_id == snapshot.id,
-                    HealthSyncSnapshotItem.user_id == user_id,
-                    HealthSyncSnapshotItem.position >= body.offset,
-                )
-                .order_by(HealthSyncSnapshotItem.position)
-                .limit(body.limit + 1)
+                .order_by(page.c.entity_type, page.c.entity_id)
             ).all()
-            records = [self.record_view(version) for _, version in items[: body.limit]]
+            records = [self.record_view(version) for version in versions[: body.limit]]
             return {
                 "snapshot_id": snapshot.id,
                 "generation": snapshot.generation,
                 "cursor": snapshot.cursor,
                 "records": records,
                 "next_offset": body.offset + len(records)
-                if len(items) > body.limit
+                if len(versions) > body.limit
                 else None,
             }
 
