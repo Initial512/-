@@ -431,6 +431,8 @@ class PhotoTempStoreTest {
       val next = fixture.store.initialize()
       assertTrue(next.created)
       assertFalse(next.reused)
+      assertTrue(sessionDir(fixture, init).isDirectory)
+      assertEquals(1, fixture.store.recoverStaleSessions().staleSessionsRemoved)
       assertFalse(sessionDir(fixture, init).exists())
       assertTrue(sessionDir(fixture, next).isDirectory)
     } finally {
