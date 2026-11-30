@@ -16,6 +16,8 @@ import { PillButton } from '../../ui/moonlight/Page.tsx';
 
 const SIDE = 20, GAP = 12;
 const NAME_LINE = 22, META_LINE = 18, CARD_TEXT_PAD = 18;
+const EMPTY_RECIPES: readonly (Recipe | CatalogRow)[] = [];
+const recipeKeyExtractor = (recipe: Recipe | CatalogRow) => recipe.id;
 /** 保持菜品展示大小，只收紧图片区留白。 */
 const DISH_SCALE = 0.86;
 const CANCEL_WIDTH = 56;
@@ -295,7 +297,7 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
   const load = useCallback((force: boolean, signal: AbortSignal) => catalog!.list(query, category, force, signal), [catalog, query, category]);
   const resource = useRecipeResource(catalog ? load : null, online, query ? 250 : 0);
   const localRecipes = useMemo(() => (catalog ? [] : filterRecipes(query, category)), [catalog, query, category]);
-  const recipes = catalog ? resource.value?.recipes ?? [] : localRecipes;
+  const recipes = catalog ? resource.value?.recipes ?? EMPTY_RECIPES : localRecipes;
 
   const columns = width >= 840 ? 4 : width >= 560 ? 3 : 2;
   const cardWidth = Math.floor((width - SIDE * 2 - GAP * (columns - 1)) / columns);
@@ -313,7 +315,7 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
     saveChipLayout({ fontScale, boxes });
   }, [fontScale, saveChipLayout]);
   const lastY = useRef(initialScroll);
-  const onListScroll = (y: number, contentHeight: number, viewportHeight: number) => {
+  const onListScroll = useCallback((y: number, contentHeight: number, viewportHeight: number) => {
     // 回弹不算反向滚动，避免滚到底时分类栏意外出现。
     const offset = Math.max(0, Math.min(y, contentHeight - viewportHeight));
     if (restoringScroll.current) {
@@ -330,7 +332,7 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
     if (offset === 0 || delta < -8) chips.current?.setHidden(false);
     else if (delta > 8) chips.current?.setHidden(true);
     if (offset === 0 || Math.abs(delta) > 8) lastY.current = offset;
-  };
+  }, [initialScroll, saveScroll]);
   const toTop = useCallback(() => {
     restoringScroll.current = false;
     lastY.current = 0;
@@ -349,6 +351,29 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
     saveFilters(text, category);
     toTop();
   }, [category, saveFilters, toTop]);
+
+  const handleScrollBeginDrag = useCallback(() => { restoringScroll.current = false; }, []);
+  const handleListScroll = useCallback((event: { nativeEvent: { contentOffset: { y: number }; contentSize: { height: number }; layoutMeasurement: { height: number } } }) => {
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    onListScroll(contentOffset.y, contentSize.height, layoutMeasurement.height);
+  }, [onListScroll]);
+  const listContentStyle = useMemo(() => [s.listContent, { paddingTop: chipsHeight }], [chipsHeight]);
+  const getRecipeItemLayout = useCallback((_: unknown, index: number) => ({
+    length: rowHeight, offset: chipsHeight + rowHeight * index, index,
+  }), [chipsHeight, rowHeight]);
+  const retryRef = useRef(resource.retry);
+  useLayoutEffect(() => { retryRef.current = resource.retry; });
+  const handleRetry = useCallback(() => retryRef.current(), []);
+  const listEmpty = useMemo(() => (
+    <View style={s.empty}><Text style={s.emptyTitle} accessibilityLiveRegion="polite">
+      {resource.loading ? '正在读取食谱…' : resource.error ? '暂时无法读取食谱' : '没有找到相关食谱'}
+    </Text>{resource.error ? <><Text style={s.emptyBody}>请检查网络后重试。</Text><PillButton label="重试" onPress={handleRetry} /></>
+      : resource.loading ? null : <Text style={s.emptyBody}>换个菜名，或切换到其他类别看看。</Text>}</View>
+  ), [resource.loading, resource.error, handleRetry]);
+  const renderRecipeCard = useCallback(({ item }: { item: Recipe | CatalogRow }) => (
+    <RecipeCard item={item} cardWidth={cardWidth} dish={dish} imageHeight={imageHeight} rowHeight={rowHeight}
+      catalog={catalog} hidden={item.id === hiddenRecipeId} onOpenRecipe={onOpenRecipe} />
+  ), [cardWidth, dish, imageHeight, rowHeight, catalog, hiddenRecipeId, onOpenRecipe]);
 
   return <View style={s.page} onLayout={e => {
     const { height } = e.nativeEvent.layout;
@@ -369,22 +394,17 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
     <KeyboardAvoidingView behavior="padding" style={s.list}>
       <View testID="recipe-content" style={s.list}>
         {/* 只有卡片区播放入场动画，搜索和分类保持原位。 */}
-        <FadeIn style={s.list}><FlatList ref={list} testID="recipe-list" key={columns} data={recipes} numColumns={columns} keyExtractor={recipe => recipe.id} keyboardShouldPersistTaps="handled"
+        <FadeIn style={s.list}><FlatList ref={list} testID="recipe-list" key={columns} data={recipes} numColumns={columns} keyExtractor={recipeKeyExtractor} keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} style={s.list} columnWrapperStyle={s.row}
           // 底部留出 AI 按钮的位置：滚到底时最后一行完全露在按钮上方。
-          contentContainerStyle={[s.listContent, { paddingTop: chipsHeight }]}
-          getItemLayout={(_, index) => ({ length: rowHeight, offset: chipsHeight + rowHeight * index, index })}
-          onScrollBeginDrag={() => { restoringScroll.current = false; }}
-          onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) =>
-            onListScroll(contentOffset.y, contentSize.height, layoutMeasurement.height)} scrollEventThrottle={64}
-          ListEmptyComponent={<View style={s.empty}><Text style={s.emptyTitle} accessibilityLiveRegion="polite">
-            {resource.loading ? '正在读取食谱…' : resource.error ? '暂时无法读取食谱' : '没有找到相关食谱'}
-          </Text>{resource.error ? <><Text style={s.emptyBody}>请检查网络后重试。</Text><PillButton label="重试" onPress={resource.retry} /></>
-            : resource.loading ? null : <Text style={s.emptyBody}>换个菜名，或切换到其他类别看看。</Text>}</View>}
+          contentContainerStyle={listContentStyle}
+          getItemLayout={getRecipeItemLayout}
+          onScrollBeginDrag={handleScrollBeginDrag}
+          onScroll={handleListScroll} scrollEventThrottle={64}
+          ListEmptyComponent={listEmpty}
           // 只保留视口上下各两屏的卡片：321 道菜，默认 21 屏会把大部分封面都留在内存里。
           windowSize={5} extraData={hiddenRecipeId}
-          renderItem={({ item }) => <RecipeCard item={item} cardWidth={cardWidth} dish={dish} imageHeight={imageHeight} rowHeight={rowHeight}
-            catalog={catalog} hidden={item.id === hiddenRecipeId} onOpenRecipe={onOpenRecipe} />} /></FadeIn>
+          renderItem={renderRecipeCard} /></FadeIn>
         {/* 分类栏收起时也保留这条裁剪边界，方向变化时不会盖住对话。 */}
         {showAssistant ? <AssistantSlot animate={assistantReturned} top={chipsHeight}>
           <RecipeAssistantDock session={session} hasKey={hasKey} managed={managed} catalog={catalog} onOpenRecipe={onOpenRecipe} onOpenKey={onOpenKey} />
