@@ -1549,3 +1549,271 @@ def test_non_login_password_slot_callers_remain_non_blocking_and_share_slots(
             release_register.set()
 
     asyncio.run(shared_slot_handoff())
+
+
+def test_login_cancel_during_verify_holds_slot_until_worker_exits(
+    authenv, monkeypatch
+):
+    _, _, _, app = authenv
+    accounts = app.state.accounts
+    emails = [register(authenv, f"slot-cancel-verify-{i}@example.com") for i in range(5)]
+    with Session(app.state.engine) as db:
+        hash_to_idx = {
+            db.scalar(select(User.password_hash).where(User.email == em)): i
+            for i, em in enumerate(emails)
+        }
+        cancelled_user_id = db.scalar(select(User.id).where(User.email == emails[0]))
+        cancelled_initial_sessions = db.scalar(
+            select(func.count())
+            .select_from(AuthSession)
+            .where(AuthSession.user_id == cancelled_user_id)
+        )
+
+    barrier = Barrier(4)
+    release_events = [Event() for _ in range(4)]
+    metrics_lock = Lock()
+    active = 0
+    max_active = 0
+    events = []
+
+    async def scenario():
+        nonlocal active, max_active
+        limiter = anyio.to_thread.current_default_thread_limiter()
+        previous_tokens = limiter.total_tokens
+        limiter.total_tokens = 6
+        loop = asyncio.get_running_loop()
+        all_four_in_verify = asyncio.Event()
+        fifth_waiting = asyncio.Event()
+
+        def on_waiter_registered(_count):
+            with metrics_lock:
+                events.append("fifth_waiting")
+            fifth_waiting.set()
+
+        monkeypatch.setattr(
+            accounts, "_password_waiters", _SignalWaiterDeque(on_waiter_registered)
+        )
+
+        real_verify = accounts.verify_hash
+
+        def gated_verify(hashed, password):
+            nonlocal active, max_active
+            idx = hash_to_idx[hashed]
+            with metrics_lock:
+                active += 1
+                max_active = max(max_active, active)
+                events.append(f"verify_enter_{idx}")
+            try:
+                if idx < 4:
+                    slot_idx = barrier.wait(timeout=5)
+                    if slot_idx == 0:
+                        loop.call_soon_threadsafe(all_four_in_verify.set)
+                    assert release_events[idx].wait(timeout=5)
+                return real_verify(hashed, password)
+            finally:
+                with metrics_lock:
+                    active -= 1
+                    events.append(f"verify_exit_{idx}")
+
+        monkeypatch.setattr(accounts, "verify_hash", gated_verify)
+        transport = httpx.ASGITransport(app=app)
+        try:
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://testserver"
+            ) as async_client:
+                holders = [
+                    asyncio.create_task(
+                        async_client.post(
+                            "/v1/auth/login",
+                            json={"email": emails[i], "password": PASSWORD},
+                        )
+                    )
+                    for i in range(4)
+                ]
+                await asyncio.wait_for(all_four_in_verify.wait(), timeout=5)
+                with metrics_lock:
+                    assert active == 4
+                    assert max_active == 4
+                    events.append("cancel_holder_0")
+
+                holders[0].cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await asyncio.wait_for(holders[0], timeout=2)
+
+                # Holder 0's worker thread is still running inside verify_hash.
+                with metrics_lock:
+                    assert active == 4
+                    assert "verify_exit_0" not in events
+
+                fifth = asyncio.create_task(
+                    async_client.post(
+                        "/v1/auth/login",
+                        json={"email": emails[4], "password": PASSWORD},
+                    )
+                )
+                await asyncio.wait_for(fifth_waiting.wait(), timeout=5)
+                assert not fifth.done()
+                assert len(accounts._password_waiters) == 1
+                with metrics_lock:
+                    assert active == 4
+                    assert max_active == 4
+                    assert "verify_enter_4" not in events
+
+                # Release only the cancelled request's old worker thread while the
+                # other 3 holders stay blocked.
+                release_events[0].set()
+                fifth_response = await asyncio.wait_for(fifth, timeout=5)
+                assert fifth_response.status_code == 200
+                me_fifth = await asyncio.wait_for(
+                    async_client.get("/v1/me", headers=headers(fifth_response.json())),
+                    timeout=2,
+                )
+                assert me_fifth.status_code == 200
+                assert me_fifth.json()["email"] == emails[4]
+
+                for ev in release_events[1:]:
+                    ev.set()
+                holder_responses = await asyncio.wait_for(
+                    asyncio.gather(*holders[1:]), timeout=5
+                )
+                return holder_responses
+        finally:
+            for ev in release_events:
+                ev.set()
+            limiter.total_tokens = previous_tokens
+
+    holder_responses = asyncio.run(scenario())
+    assert [r.status_code for r in holder_responses] == [200] * 3
+    assert max_active == 4
+    assert (
+        events.index("cancel_holder_0")
+        < events.index("verify_exit_0")
+        < events.index("verify_enter_4")
+    )
+    assert len(accounts._password_waiters) == 0
+    with ExitStack() as full:
+        for _ in range(4):
+            assert accounts.password_slots.acquire(blocking=False)
+            full.callback(accounts.password_slots.release)
+        assert not accounts.password_slots.acquire(blocking=False)
+    with Session(app.state.engine) as db:
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(AuthSession)
+                .where(AuthSession.user_id == cancelled_user_id)
+            )
+            == cancelled_initial_sessions
+        )
+
+
+def test_login_cancel_after_slot_acquired_before_worker_starts_releases_once(
+    authenv, monkeypatch
+):
+    from app import auth as auth_module
+
+    _, _, _, app = authenv
+    accounts = app.state.accounts
+    cancelled_email = register(authenv, "slot-cancel-prestart@example.com")
+    next_email = register(authenv, "slot-after-prestart-cancel@example.com")
+    with Session(app.state.engine) as db:
+        cancelled_user_id = db.scalar(
+            select(User.id).where(User.email == cancelled_email)
+        )
+        cancelled_initial_sessions = db.scalar(
+            select(func.count())
+            .select_from(AuthSession)
+            .where(AuthSession.user_id == cancelled_user_id)
+        )
+
+    verify_calls = []
+    real_verify = accounts.verify_hash
+
+    def observe_verify(hashed, password):
+        verify_calls.append(hashed)
+        return real_verify(hashed, password)
+
+    monkeypatch.setattr(accounts, "verify_hash", observe_verify)
+
+    async def scenario():
+        real_run_in_threadpool = auth_module.run_in_threadpool
+        slot_acquired_before_worker = asyncio.Event()
+        captured_worker = []
+
+        async def intercept_threadpool(func, *args, **kwargs):
+            if getattr(func, "__name__", None) == "run_with_slot":
+                captured_worker.append(func)
+                slot_acquired_before_worker.set()
+                await asyncio.Event().wait()
+            return await real_run_in_threadpool(func, *args, **kwargs)
+
+        transport = httpx.ASGITransport(app=app)
+        with ExitStack() as held:
+            for _ in range(3):
+                assert accounts.password_slots.acquire(blocking=False)
+                held.callback(accounts.password_slots.release)
+
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://testserver"
+            ) as async_client:
+                monkeypatch.setattr(
+                    auth_module, "run_in_threadpool", intercept_threadpool
+                )
+                task = asyncio.create_task(
+                    async_client.post(
+                        "/v1/auth/login",
+                        json={"email": cancelled_email, "password": PASSWORD},
+                    )
+                )
+                await asyncio.wait_for(slot_acquired_before_worker.wait(), timeout=5)
+                # All 4 slots are occupied before cancellation.
+                assert not accounts.password_slots.acquire(blocking=False)
+
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await asyncio.wait_for(task, timeout=2)
+                assert verify_calls == []
+
+                # Even if the scheduled worker runs after cancellation, it must skip
+                # verification and must not release the BoundedSemaphore a second time.
+                assert len(captured_worker) == 1
+                assert captured_worker[0]() is None
+                assert verify_calls == []
+
+                monkeypatch.setattr(
+                    auth_module, "run_in_threadpool", real_run_in_threadpool
+                )
+                # While the other 3 slots remain held, the next legitimate login enters
+                # using the single recovered slot.
+                recovered = await asyncio.wait_for(
+                    async_client.post(
+                        "/v1/auth/login",
+                        json={"email": next_email, "password": PASSWORD},
+                    ),
+                    timeout=5,
+                )
+                assert recovered.status_code == 200
+                me = await asyncio.wait_for(
+                    async_client.get("/v1/me", headers=headers(recovered.json())),
+                    timeout=2,
+                )
+                assert me.status_code == 200
+                assert me.json()["email"] == next_email
+
+    asyncio.run(scenario())
+    assert len(verify_calls) == 1
+    assert len(accounts._password_waiters) == 0
+    with ExitStack() as full:
+        for _ in range(4):
+            assert accounts.password_slots.acquire(blocking=False)
+            full.callback(accounts.password_slots.release)
+        assert not accounts.password_slots.acquire(blocking=False)
+    with Session(app.state.engine) as db:
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(AuthSession)
+                .where(AuthSession.user_id == cancelled_user_id)
+            )
+            == cancelled_initial_sessions
+        )

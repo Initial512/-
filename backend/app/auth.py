@@ -4,7 +4,7 @@ import hashlib
 import hmac
 import secrets
 import time
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import contextmanager
 from threading import BoundedSemaphore, Lock
 from uuid import uuid4
 from argon2 import PasswordHasher, Type
@@ -190,44 +190,70 @@ class Auth:
         finally:
             self._release_password_slot()
 
-    @asynccontextmanager
-    async def async_password_slot(self, *, wait_timeout=None):
-        if not self.password_slots.acquire(blocking=False):
-            if wait_timeout is None or wait_timeout <= 0:
+    async def _acquire_password_slot_async(self, *, wait_timeout=None):
+        if self.password_slots.acquire(blocking=False):
+            return
+        if wait_timeout is None or wait_timeout <= 0:
+            raise Fault(429, "rate_limited")
+        loop = asyncio.get_running_loop()
+        deadline = time.monotonic() + wait_timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 raise Fault(429, "rate_limited")
-            loop = asyncio.get_running_loop()
-            deadline = time.monotonic() + wait_timeout
-            while True:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise Fault(429, "rate_limited")
-                fut = loop.create_future()
-                entry = (loop, fut)
-                with self._password_wait_lock:
-                    if self.password_slots.acquire(blocking=False):
-                        break
-                    self._password_waiters.append(entry)
-                try:
-                    await asyncio.wait_for(fut, timeout=remaining)
-                except BaseException as exc:
-                    removed = False
-                    with self._password_wait_lock:
-                        try:
-                            self._password_waiters.remove(entry)
-                            removed = True
-                        except ValueError:
-                            pass
-                    if not removed and fut.done() and not fut.cancelled():
-                        self._notify_password_waiters(1)
-                    if isinstance(exc, TimeoutError):
-                        raise Fault(429, "rate_limited") from None
-                    raise
+            fut = loop.create_future()
+            entry = (loop, fut)
+            with self._password_wait_lock:
                 if self.password_slots.acquire(blocking=False):
-                    break
+                    return
+                self._password_waiters.append(entry)
+            try:
+                await asyncio.wait_for(fut, timeout=remaining)
+            except BaseException as exc:
+                removed = False
+                with self._password_wait_lock:
+                    try:
+                        self._password_waiters.remove(entry)
+                        removed = True
+                    except ValueError:
+                        pass
+                if not removed and fut.done() and not fut.cancelled():
+                    self._notify_password_waiters(1)
+                if isinstance(exc, TimeoutError):
+                    raise Fault(429, "rate_limited") from None
+                raise
+            if self.password_slots.acquire(blocking=False):
+                return
+
+    async def run_in_password_slot(self, operation, *args, wait_timeout=None):
+        await self._acquire_password_slot_async(wait_timeout=wait_timeout)
+        state_lock = Lock()
+        state = "held"
+
+        def run_with_slot():
+            nonlocal state
+            with state_lock:
+                if state != "held":
+                    return None
+                state = "running"
+            try:
+                return operation(*args)
+            finally:
+                with state_lock:
+                    should_release = state != "released"
+                    state = "released"
+                if should_release:
+                    self._release_password_slot()
+
         try:
-            yield
+            return await run_in_threadpool(run_with_slot)
         finally:
-            self._release_password_slot()
+            with state_lock:
+                should_release = state == "held"
+                if should_release:
+                    state = "released"
+            if should_release:
+                self._release_password_slot()
 
     def password_work(self, operation, *args):
         with self.password_slot():
@@ -480,11 +506,11 @@ class Auth:
 
             # Take a local slot on the event loop before attempting to reserve a
             # database-backed check so waiting logins hold neither shared worker
-            # threads nor database connections.
-            async with self.async_password_slot(
-                wait_timeout=self.login_password_slot_wait_seconds
-            ):
-                attempt = await run_in_threadpool(verify_attempt)
+            # threads nor database connections, while binding slot release to the
+            # worker thread's actual verification lifecycle.
+            attempt = await self.run_in_password_slot(
+                verify_attempt, wait_timeout=self.login_password_slot_wait_seconds
+            )
             return await run_in_threadpool(finish_attempt, *attempt)
 
         @router.post("/auth/refresh", response_model=Tokens)
