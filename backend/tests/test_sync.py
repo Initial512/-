@@ -1325,3 +1325,232 @@ def test_snapshot_reuse_multi_device_pagination_mutations_expiry_and_generation(
     assert empty_gen2_again["records"] == []
     with Session(sync.engine) as db:
         assert db.scalar(select(func.count()).select_from(HealthSyncSnapshotItem)) == 0
+
+
+def test_mixed_version_snapshot_rollback_and_handover_never_drops_records(sync):
+    from sqlalchemy import insert, literal
+
+    from app.auth import Fault
+    from app.db import HealthSyncSnapshot
+    from app.health_sync import (
+        SNAPSHOT_TTL_SECONDS,
+        SNAPSHOTS_PER_USER,
+        delete_snapshots,
+        purge_expired_snapshots,
+    )
+
+    assert consent(sync).status_code == 200
+    assert consent(sync, device="device-b").status_code == 200
+    service = sync.app.state.health_sync
+
+    # Exact 5994f34 legacy materialized bootstrap against the same database.
+    def legacy_bootstrap(user_id, *, snapshot_id=None, offset=0, limit=1):
+        with Session(sync.engine) as db, db.begin():
+            head = db.get(HealthSyncHead, user_id)
+            now = service.now()
+            snapshot = None
+            if snapshot_id is None:
+                snapshots = db.scalars(
+                    select(HealthSyncSnapshot)
+                    .where(HealthSyncSnapshot.user_id == user_id)
+                    .order_by(
+                        HealthSyncSnapshot.created_at.desc(),
+                        HealthSyncSnapshot.cursor.desc(),
+                        HealthSyncSnapshot.id,
+                    )
+                    .with_for_update()
+                ).all()
+                retained = [
+                    row
+                    for row in snapshots
+                    if row.created_at > now - SNAPSHOT_TTL_SECONDS
+                ]
+                snapshot = next(
+                    (
+                        row
+                        for row in retained
+                        if (row.generation, row.cursor)
+                        == (head.generation, head.cursor)
+                    ),
+                    None,
+                )
+                keep = retained[: SNAPSHOTS_PER_USER - (snapshot is None)]
+                if snapshot and snapshot not in keep:
+                    keep[-1] = snapshot
+                delete_snapshots(db, [row.id for row in snapshots if row not in keep])
+            else:
+                snapshot = db.scalar(
+                    select(HealthSyncSnapshot)
+                    .where(
+                        HealthSyncSnapshot.id == str(snapshot_id),
+                        HealthSyncSnapshot.user_id == user_id,
+                    )
+                    .with_for_update(read=True, key_share=True)
+                )
+                if (
+                    snapshot is None
+                    or snapshot.created_at <= now - SNAPSHOT_TTL_SECONDS
+                ):
+                    raise Fault(404, "snapshot_expired")
+                if snapshot.generation != head.generation:
+                    raise Fault(409, "generation_changed")
+            if snapshot is None:
+                snapshot = HealthSyncSnapshot(
+                    id=str(uuid4()),
+                    user_id=user_id,
+                    generation=head.generation,
+                    cursor=head.cursor,
+                    created_at=now,
+                )
+                db.add(snapshot)
+                db.flush()
+                snapshot_rows = select(
+                    literal(snapshot.id).label("snapshot_id"),
+                    (
+                        func.row_number().over(
+                            order_by=(HealthRecord.entity_type, HealthRecord.entity_id)
+                        )
+                        - 1
+                    ).label("position"),
+                    HealthRecord.user_id,
+                    HealthRecord.entity_type,
+                    HealthRecord.entity_id,
+                    HealthRecord.revision,
+                ).where(HealthRecord.user_id == user_id)
+                db.execute(
+                    insert(HealthSyncSnapshotItem).from_select(
+                        [
+                            "snapshot_id",
+                            "position",
+                            "user_id",
+                            "entity_type",
+                            "entity_id",
+                            "revision",
+                        ],
+                        snapshot_rows,
+                    )
+                )
+            items = db.execute(
+                select(HealthSyncSnapshotItem, HealthRecordVersion)
+                .outerjoin(
+                    HealthRecordVersion,
+                    (HealthRecordVersion.user_id == HealthSyncSnapshotItem.user_id)
+                    & (
+                        HealthRecordVersion.entity_type
+                        == HealthSyncSnapshotItem.entity_type
+                    )
+                    & (
+                        HealthRecordVersion.entity_id
+                        == HealthSyncSnapshotItem.entity_id
+                    )
+                    & (HealthRecordVersion.revision == HealthSyncSnapshotItem.revision),
+                )
+                .where(
+                    HealthSyncSnapshotItem.snapshot_id == snapshot.id,
+                    HealthSyncSnapshotItem.user_id == user_id,
+                    HealthSyncSnapshotItem.position >= offset,
+                )
+                .order_by(HealthSyncSnapshotItem.position)
+                .limit(limit + 1)
+            ).all()
+            records = [service.record_view(version) for _, version in items[:limit]]
+            return {
+                "snapshot_id": snapshot.id,
+                "generation": snapshot.generation,
+                "cursor": snapshot.cursor,
+                "records": records,
+                "next_offset": offset + len(records) if len(items) > limit else None,
+            }
+
+    # Seed 3 stably ordered records (including a tombstone), advancing cursor to 3.
+    assert (
+        push(
+            sync,
+            [
+                operation(entity_type="meal", entity_id="meal-1", payload={"n": 1}),
+                operation(entity_type="meal", entity_id="meal-2", deleted=True, payload={}),
+                operation(entity_type="meal", entity_id="meal-3", payload={"n": 3}),
+            ],
+        ).status_code
+        == 200
+    )
+    expected = [
+        ("meal", "meal-1", 1, False, {"n": 1}),
+        ("meal", "meal-2", 1, True, {}),
+        ("meal", "meal-3", 1, False, {"n": 3}),
+    ]
+
+    # 1. New page 1 -> Old continuation receives 404 snapshot_expired (never empty page),
+    # client restarts without snapshot_id on Old and recovers all 3 records at cursor=3.
+    new_p1 = bootstrap(sync, limit=1).json()
+    assert new_p1["cursor"] == 3 and new_p1["next_offset"] == 1
+    assert [(r["entity_id"], r["revision"], r["deleted"]) for r in new_p1["records"]] == [
+        ("meal-1", 1, False)
+    ]
+    with Session(sync.engine) as db:
+        assert db.scalar(select(func.count()).select_from(HealthSyncSnapshotItem)) == 0
+    with pytest.raises(Fault) as exc:
+        legacy_bootstrap(sync.user, snapshot_id=new_p1["snapshot_id"], offset=1, limit=1)
+    assert (exc.value.status, exc.value.code) == (404, "snapshot_expired")
+
+    # 2. Rollback to Old without snapshot_id at same (generation=1, cursor=3):
+    # Old does not reuse New's v2 metadata row and paginates all 3 records completely.
+    recovered = []
+    sid, off, final_cursor = None, 0, 0
+    while True:
+        page = legacy_bootstrap(sync.user, snapshot_id=sid, offset=off, limit=1)
+        recovered.extend(page["records"])
+        sid = page["snapshot_id"]
+        if page["next_offset"] is None:
+            final_cursor = page["cursor"]
+            break
+        off = page["next_offset"]
+    assert final_cursor == 3
+    assert [
+        (r["entity_type"], r["entity_id"], r["revision"], r["deleted"], r["payload"])
+        for r in recovered
+    ] == expected
+
+    # 3. Old page 1 -> concurrent add/update/delete -> New continues the same legacy snapshot,
+    # preserving fixed cursor=3 versions; subsequent pull(cursor=3) delivers later changes.
+    old_p1 = legacy_bootstrap(sync.user, snapshot_id=None, offset=0, limit=1)
+    assert old_p1["cursor"] == 3 and old_p1["next_offset"] == 1
+    assert (
+        push(
+            sync,
+            [
+                operation(entity_type="meal", entity_id="meal-0", payload={"n": 0}),
+                operation(entity_type="meal", entity_id="meal-1", base=1, payload={"n": 11}),
+                operation(entity_type="meal", entity_id="meal-3", base=1, deleted=True, payload={}),
+            ],
+            device="device-b",
+        ).status_code
+        == 200
+    )
+    handover = list(old_p1["records"])
+    off = old_p1["next_offset"]
+    while off is not None:
+        pg = bootstrap(
+            sync, snapshot_id=old_p1["snapshot_id"], offset=off, limit=1
+        ).json()
+        assert pg["cursor"] == 3 and pg["generation"] == 1
+        handover.extend(pg["records"])
+        off = pg["next_offset"]
+    assert [
+        (r["entity_type"], r["entity_id"], r["revision"], r["deleted"], r["payload"])
+        for r in handover
+    ] == expected
+    changes = pull(sync, cursor=3).json()["changes"]
+    assert [
+        (c["cursor"], c["entity_id"], c["revision"], c["deleted"]) for c in changes
+    ] == [
+        (4, "meal-0", 1, False),
+        (5, "meal-1", 2, False),
+        (6, "meal-3", 2, True),
+    ]
+
+    # 4. Expired v2 and legacy snapshots are both purged cleanly by purge_expired_snapshots.
+    with Session(sync.engine) as db, db.begin():
+        purge_expired_snapshots(db, service.now() + SNAPSHOT_TTL_SECONDS + 1, 100)
+        assert db.scalar(select(func.count()).select_from(HealthSyncSnapshot)) == 0
+        assert db.scalar(select(func.count()).select_from(HealthSyncSnapshotItem)) == 0

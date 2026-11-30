@@ -57,6 +57,23 @@ ACCOUNT_SYNC_CONSENT = or_(
 MEAL_ITEM_FIELDS = {"food_items", "items", "foods", "photos"}
 SNAPSHOT_TTL_SECONDS = 86400
 SNAPSHOTS_PER_USER = 4
+CURSOR_SNAPSHOT_PREFIX = "v2:"
+
+
+def cursor_snapshot_id(snapshot_id: UUID) -> str:
+    return CURSOR_SNAPSHOT_PREFIX + snapshot_id.hex
+
+
+def public_snapshot_id(stored_id: str) -> str:
+    if stored_id.startswith(CURSOR_SNAPSHOT_PREFIX):
+        return str(UUID(stored_id[len(CURSOR_SNAPSHOT_PREFIX) :]))
+    return stored_id
+
+
+def snapshot_generation(snapshot: HealthSyncSnapshot) -> int:
+    if snapshot.id.startswith(CURSOR_SNAPSHOT_PREFIX):
+        return -snapshot.generation
+    return snapshot.generation
 
 
 def delete_snapshots(db, ids):
@@ -369,7 +386,7 @@ class HealthSync:
                     (
                         row
                         for row in retained
-                        if (row.generation, row.cursor)
+                        if (snapshot_generation(row), row.cursor)
                         == (head.generation, head.cursor)
                     ),
                     None,
@@ -382,7 +399,12 @@ class HealthSync:
                 snapshot = db.scalar(
                     select(HealthSyncSnapshot)
                     .where(
-                        HealthSyncSnapshot.id == str(body.snapshot_id),
+                        HealthSyncSnapshot.id.in_(
+                            (
+                                cursor_snapshot_id(body.snapshot_id),
+                                str(body.snapshot_id),
+                            )
+                        ),
                         HealthSyncSnapshot.user_id == user_id,
                     )
                     .with_for_update(read=True, key_share=True)
@@ -392,18 +414,23 @@ class HealthSync:
                     or snapshot.created_at <= now - SNAPSHOT_TTL_SECONDS
                 ):
                     raise Fault(404, "snapshot_expired")
-                if snapshot.generation != head.generation:
+                if snapshot_generation(snapshot) != head.generation:
                     raise Fault(409, "generation_changed")
             if snapshot is None:
+                # Cursor-pinned rows use a distinct id prefix and negated generation so
+                # older materialized-only servers never reuse them or serve empty pages
+                # during rolling upgrades or rollbacks (they return snapshot_expired or
+                # materialize their own snapshot instead).
                 snapshot = HealthSyncSnapshot(
-                    id=str(uuid4()),
+                    id=cursor_snapshot_id(uuid4()),
                     user_id=user_id,
-                    generation=head.generation,
+                    generation=-head.generation,
                     cursor=head.cursor,
                     created_at=now,
                 )
                 db.add(snapshot)
                 db.flush()
+            snap_generation = snapshot_generation(snapshot)
             if snapshot.cursor == head.cursor:
                 page = (
                     select(
@@ -427,7 +454,7 @@ class HealthSync:
                     )
                     .where(
                         HealthSyncChange.user_id == user_id,
-                        HealthSyncChange.generation == snapshot.generation,
+                        HealthSyncChange.generation == snap_generation,
                         HealthSyncChange.cursor > snapshot.cursor,
                     )
                     .group_by(HealthSyncChange.entity_type, HealthSyncChange.entity_id)
@@ -469,8 +496,8 @@ class HealthSync:
             ).all()
             records = [self.record_view(version) for version in versions[: body.limit]]
             return {
-                "snapshot_id": snapshot.id,
-                "generation": snapshot.generation,
+                "snapshot_id": public_snapshot_id(snapshot.id),
+                "generation": snap_generation,
                 "cursor": snapshot.cursor,
                 "records": records,
                 "next_offset": body.offset + len(records)
