@@ -19,6 +19,7 @@
 - [AUDIT-REMEDIATION-1 最终收口报告](#report-auditremediation1finalcloseout) — `AUDIT_REMEDIATION_1_FINAL_CLOSEOUT.md`
 - [轻食记 AI 健康管理 App — 独立代码审计报告（LATEST）](#report-independentcodereviewlatest) — `INDEPENDENT_CODE_REVIEW_LATEST.md`
 - [2026-11-30 P1-7 交付记录](#p1-7-delivery-2026-11-30)
+- [2026-11-30 P2-4 HK 单实例发布回滚与 P1-9 兼容矩阵复审收尾](#p2-4-p1-9-closeout-2026-11-30)
 
 ---
 
@@ -14901,3 +14902,53 @@ POST 的定向计数覆盖网关提交与本次整改的恢复路径。实际授
 - 保留同源限流和记录写入上限。跨来源共享账号的真实密码校验次数，最多连续校验 8 次，用完后每 5 秒恢复 1 次。校验槽位满时返回 429，账号校验次数不扣减。
 - 已登录设备可用有效刷新令牌恢复会话，持续争用下也通过了该回归。**没有有效刷新令牌的用户仍通过普通登录重试，持续争用时可能暂时无法登录。** 恢复码、邮箱登录链接及 UI 调整均不在本轮验收范围。
 - 认证、代理和维护回归在 SQLite 上 32 项通过，2 项 PostgreSQL 专用用例跳过。隔离 PostgreSQL 17.12 上全部 34 项通过。`git diff --check` 通过。涉及的代码和用例见 [认证实现](../../backend/app/auth.py) 和 [认证回归](../../backend/tests/test_auth.py)。
+
+---
+
+<a id="p2-4-p1-9-closeout-2026-11-30"></a>
+## 2026-11-30 P2-4 HK 单实例发布回滚与 P1-9 兼容矩阵复审收尾
+
+本记录基于分支 `codex/p1-sync-auth-meals-cache` 的 `d802c93` 收口后端复审。Readiness 保留 `77c933f` 的基线故障测试，等第二批最终迁移（含 `0020` 及 `meal_photo_backups.content_kid`）合入后再在隔离 PostgreSQL 上重测基线并实施入口缓存。真机验收后置。
+
+### P2-4｜HK 单 API 实例切换与回滚说明
+
+- **验收范围**：**通过 HK 单 API 实例切换和回滚复审**（单实例已通过；无粘性多实例混跑暂不验收、待验收）。
+- **最终上线构建应包含的提交**：以已验证旧版 `5994f34` 为切换前基线，直接切到包含 `d802c93` 的最终构建（含 `5994f34`、`db8e284`、`77c933f`、`d802c93`）。无需数据库迁移，无需额外预发过渡版。
+- **禁止单独构建或回滚 `db8e284`**：`db8e284` 保留在 Git 历史中，但**禁止**将其单独构建为上线版本或回滚目标。
+- **允许的回滚目标**：已验证且与当时数据库迁移兼容的旧构建（当前 `0017` 迁移基线对应 `5994f34`；后续若随新迁移一并发布，须回滚至与当时迁移版本兼容的已验证旧构建）。
+- **曾单独运行 `db8e284` 环境的遗留快照风险、核对与恢复**：
+  - **先确认影响范围**：先核对环境实际运行过的构建与时间窗口；仅在确认曾单独运行 `db8e284` 时，才进入遗留排查。排查须结合发布记录、快照创建时间（`created_at`）、账号（`user_id`）、代次（`generation`）与游标（`cursor`）缩小范围。合法的空账号快照（或空代次快照）同样没有 `health_sync_snapshot_items` 明细，**不得仅凭旧格式（小写 UUID）、正代次或明细行数为零就认定受影响**。只有确认快照属于 `db8e284` 写入且对应代次与游标原本应有记录时，才列为待定向处理快照；证据不足的范围标为**待核实**。
+  - **分两类设备状态分别验收恢复**（本次仅补充核对步骤与验收条件，不执行数据库或客户端改动）：
+    - **首次同步尚未完成的设备**：验收须证明受影响的旧快照失效后，客户端能够从第一页重开，完整取得所有记录及墓碑，并在最后一页提交正确游标。
+    - **已经误标首次同步完成的设备（待验证）**：若客户端因旧版返回的错误空页写入了 `bootstrap_complete=1` 并推进游标，仅清理服务端快照**不会**触发该设备重新执行 bootstrap。须为该类设备单列识别与恢复验收：使用隔离数据重现误标状态，验证恢复后能补齐漏掉的记录及墓碑、保留未同步的本地编辑，并在完整恢复后提交正确游标；目前尚无此类恢复实测证据，明确标为**待验证**。
+
+#### 验收证据（版本：`d802c93` vs `5994f34`；拓扑：HK 单 API 实例切换/回滚；环境：同一隔离 PostgreSQL 17.12，合成账号 3 条稳定排序记录 `meal-1`/`meal-2(deleted)`/`meal-3`，`limit=1`）
+
+1. **新版首屏 → 旧版续页（回滚切换中）**：新版 `d802c93` 首屏返回 `meal-1`（`next_offset=1, cursor=3`，`health_sync_snapshot_items` 写入 0 行）；旧版 `5994f34` 接手同一 `snapshot_id`、`offset=1` 续页返回 `404 snapshot_expired`（不再返回空页）。客户端按 [cloudSync.ts](../../health-ai-app/src/application/cloudSync.ts) 既有恢复逻辑清零 `bootstrap_snapshot_id`/`bootstrap_offset`/`bootstrap_complete` 并从第一页自动重开，经旧版逐页完整恢复全部 3 条记录及墓碑，最后才标记 `bootstrap_complete=1` 并提交最终客户端游标 `cursor=3`。
+2. **回滚后旧版无 `snapshot_id` 首次同步 & 新版接手旧版快照**：
+   - 回滚到 `5994f34` 后，不传 `snapshot_id` 在同代次同游标（`generation=1, cursor=3`）发起首次同步时，旧版不复用新版 `v2:` 负代次元数据行，而是建立或复用带完整明细的旧格式快照并分页返回全部 3 条记录，最终客户端游标 `cursor=3`。
+   - 旧版 `5994f34` 创建快照并返回首屏后，分页期间执行新增（`meal-0`）、更新（`meal-1`）与删除（`meal-3`）使游标推至 `6`；新版 `d802c93` 接手同一 `snapshot_id` 续页时仍严格返回原游标 `cursor=3` 对应的固定版本，后续 `pull(cursor=3)` 交付游标 `4`、`5`、`6` 的增量变更。
+3. **无粘性多实例混跑限制（暂不验收）**：已在隔离 PG 17.12 上复现——在无粘性严格交替的多实例混跑中，若首屏请求持续落到新版、续页请求持续落到旧版，客户端会反复触发 `404 snapshot_expired` 重开，虽保持原游标（不丢记录、不提前完成）但无法完成首次同步。若后续改为多实例滚动混跑，需在实际路由（如会话粘性或受控切换）下实测完整分页与最终客户端游标后再单独验收。
+4. **快照写入与耗时对比（隔离 PG 17.12，`N=3000` 合成数据，`limit=100`）**：单份快照写入行数由 `3,001` 降至 `1`（-99.97%），首屏耗时 `27.64 ms` → `2.20 ms`（-92.1%），全分页 `162.72 ms` → `94.26 ms`；4 份保留快照写入行数由 `12,014` 降至 `4`（0 行明细）。
+5. **回归结果**：同步、照片、Readiness、迁移、认证、维护与复审回归在 SQLite 上 84 通过 / 6 跳过（PG 专用），在隔离 PostgreSQL 17.12 上全部 86 通过 / 0 跳过；涉及代码与用例见 [健康同步实现](../../backend/app/health_sync.py) 与 [同步回归](../../backend/tests/test_sync.py)。
+
+### P1-9｜同步同意版本兼容矩阵（修订版，待规则确认；本轮不改生产判定与存量行）
+
+对照已落库的 `health-privacy-2026-11-27.2` 缺回执历史行（`photo_receipt IS NULL`）与有效回执 `.2` 行（`photo_receipt IS NOT NULL`，假设 `HealthSyncHead` 已存在）：
+
+| 入口 / 操作 | 缺回执 `.2` 行（原设备 `device-a`） | 缺回执 `.2` 行（其他设备 `device-b`） | 有效回执 `.2` 行（原设备 & 其他设备） | 拟议行为（待确认） |
+|---|---|---|---|---|
+| **提交同意 `POST /v1/sync/consent`（传 `.2`）** | 现有：`account_photo_receipt()` 为空；校验当前 `AccountAgreement`（缺则 `403 photo_policy_required`）后原地补签有效 `photo_receipt`，返回 `200 accepted`。 | 现有：校验当前 `AccountAgreement` 后新增 `(user_id, device-b, .2, photo_receipt=<uuid>)`，返回 `200 accepted`。 | 现有：`account_photo_receipt()` 非空，直接早退返回 `200 accepted`（复用已有回执）。 | 保留补签自愈路径；非白名单未知版本统一拒收 `409 agreement_version_changed`。 |
+| **登录 `POST /v1/auth/login`（`sync_consent="check"`）** | 现有：凭据有效且其他检查通过时读取已有账号级回执，因 `photo_receipt` 为空返回 **`403 sync_consent_required`**，不签发会话。 | 现有：同左，返回 **`403 sync_consent_required`**，不签发会话。 | 现有：凭据有效且其他检查通过时读取到有效账号级回执，继续签发会话返回 **`200 Tokens`**。 | 保持不变。 |
+| **注册 `POST /v1/auth/register`（`sync_consent="check"`）** | 现有：请求通过参数校验、限流、协议版本检查和邮箱查重等前置检查，且同步服务可用后，才进入 `check` 校验（邮箱已存在且走到查重时返回 `409 email_in_use`）。校验对象为新创建的用户，无法沿用已有账号回执；新用户无账号级回执，返回 **`403 sync_consent_required`**，不提交注册事务也不签发会话。 | 现有：同左（通过上述前置检查且同步服务可用后进入 `check` 校验，因新用户无回执返回 **`403 sync_consent_required`**，不提交注册事务也不签发会话，不会凭已有账号回执返回 `201`）。 | 现有：同左（注册创建的是新用户，不读取已有账号回执；与 `/login` 读取已有账号回执区分。通过前置检查且同步服务可用后进入 `check` 校验，返回 **`403 sync_consent_required`**，不提交注册事务也不签发会话）。 | 保持不变。 |
+| **查询状态 `GET /v1/sync/consent`** | 现有：返回 `enabled=False, can_revoke=True, photo_receipt=None`（与原设备当前读写放行不一致）。 | 现有：同左，`enabled=False, can_revoke=True, photo_receipt=None`。 | 现有：返回 `enabled=True, can_revoke=True, photo_receipt=<uuid>`。 | 保持 `enabled=False, can_revoke=True, photo_receipt=None`，并使 `authorized_head()` 与之对齐。 |
+| **撤销同意 `DELETE /v1/sync/consent`** | 现有：按 `user_id` 删除全部同意行，返回 `200 enabled=False`。 | 现有：同左。 | 现有：同左。 | 保持不变。 |
+| **健康同步读写（`bootstrap`/`push`/`pull`/`reset`）** | 现有：`authorized_head()` 命中同设备匹配分支（`device_id == 'device-a'` 且 `!= PHOTO_CONSENT_VERSION`），**实际放行（200）**。 | 现有：不命中同设备分支且 `ACCOUNT_SYNC_CONSENT` 为 `False`，返回 **`403 sync_consent_required`**。 | 现有：命中 `ACCOUNT_SYNC_CONSENT`，跨设备**放行（200）**。 | 收口同设备漏洞：缺回执 `.2` 行在原设备与其他设备统一返回 `403 sync_consent_required`。 |
+| **照片设备同意 `POST /v1/sync/photos/consent`** | 现有：`authorize()` 命中同设备分支放行；有当前 `AccountAgreement` 写入 `PHOTO_CONSENT_VERSION` 返回 `200`（缺协议 `403 photo_policy_required`）。 | 现有：`authorize()` 失败，返回 **`403 sync_consent_required`**。 | 现有：`authorize()` 放行；有当前协议返回 `200`，缺协议 `403 photo_policy_required`。 | 随 `authorized_head()` 收口，缺回执 `.2` 行原设备也返回 `403 sync_consent_required`。 |
+| **照片上传 `POST /v1/sync/photos/upload`** | 现有：`authorize()` 放行；不带 `consent_receipt` 且本设备有 `PHOTO_CONSENT_VERSION` 行时放行 `200`（否则 `403 photo_consent_required`）；带任何 `consent_receipt` 均 `403 photo_consent_required`。 | 现有：`authorize()` 失败，返回 **`403 sync_consent_required`**。 | 现有：带匹配 `consent_receipt` 放行 `200`；不带时仅本设备有 `PHOTO_CONSENT_VERSION` 行才放行；不匹配 `403 photo_consent_required`。 | 随 `authorized_head()` 收口，缺回执 `.2` 行统一返回 `403 sync_consent_required`。 |
+| **照片校验 `POST /v1/sync/photos/verify`** | 现有：`authorize()` 经同设备分支放行；请求上下文校验通过后，跳过单项照片缺失，返回 **`200 {"confirmed": [...]}`**（全部缺失或未确认时返回 **`200 {"confirmed": []}`**）。 | 现有：`authorize()` 失败，返回 **`403 sync_consent_required`**。 | 现有：`authorize()` 放行；跳过单项照片缺失，返回 **`200 {"confirmed": [...]}`**（全部缺失或未确认时为 **`200 {"confirmed": []}`**）。 | 随 `authorized_head()` 收口，缺回执 `.2` 行在原设备与其他设备统一返回 `403 sync_consent_required`。 |
+| **照片下载 `POST /v1/sync/photos/download`** | 现有：`authorize()` 经同设备分支放行；照片完整且分块存在返回 `200`，若照片不存在、尚未校验完成或所需分块不存在则返回 **`404 photo_not_found`**。 | 现有：`authorize()` 失败，返回 **`403 sync_consent_required`**。 | 现有：`authorize()` 放行；照片完整且分块存在返回 `200`，若照片不存在、尚未校验完成或所需分块不存在则返回 **`404 photo_not_found`**。 | 随 `authorized_head()` 收口，缺回执 `.2` 行在原设备与其他设备统一返回 `403 sync_consent_required`。 |
+
+- **停发非托管包与存量授权行有效性决策状态**：
+  - **停发非托管包（已确认）**：后续不再发布非托管包，新发客户端不再发起 `.1` / `2026-11-23.1` 新同意提交。
+  - **待确认项**：（1）服务端 `POST /v1/sync/consent` 是否继续接受 `.1` 及旧设备级版本的新同意提交（或统一返回 `409 agreement_version_changed`）；（2）存量 `.1` 账号级行、存量旧设备级授权行（如 `2026-11-23.1`）以及缺回执 `.2` 行是否继续有效（含缺回执 `.2` 行是否立即在 `authorized_head()` 失效、仅保留 `can_revoke=True` 与重提 `.2` 补签）。矩阵中各行拟议规则均保持**待确认**；本轮不修改生产授权判定，也不删除或改写任何存量行。
