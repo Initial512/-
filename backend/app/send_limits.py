@@ -25,7 +25,7 @@ import json
 import re
 from uuid import UUID
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import case, func, select, text, true, update
 from sqlalchemy.orm import Session
 
 from app.auth import Fault
@@ -137,35 +137,61 @@ def available(db, kind, user_id):
     Pending real requests of the same kind are subtracted conservatively, so a
     request is not accepted only to be cancelled at dispatch for lack of a send.
     """
-    counters = dict(
-        db.execute(
-            select(AISendLimit.user_id, AISendLimit.granted - AISendLimit.used).where(
-                AISendLimit.kind == kind
+    pending = (
+        select(AIRequest.user_id, func.count().label("request_count"))
+        .where(
+            AIRequest.kind == kind,
+            AIRequest.user_id.is_not(None),
+            AIRequest.state.in_(("accepted", "queued")),
+            ~select(AISendConsumption.request_id)
+            .where(AISendConsumption.request_id == AIRequest.id)
+            .exists(),
+            _real_requests().where(AIReservation.request_id == AIRequest.id).exists(),
+        )
+        .group_by(AIRequest.user_id)
+        .subquery()
+    )
+    remaining = AISendLimit.granted - AISendLimit.used
+    current_user = AISendLimit.user_id == user_id
+    shared_pool = AISendLimit.user_id.is_(None)
+    counters = (
+        select(
+            func.coalesce(func.max(case((current_user, remaining))), 0).label("own"),
+            func.coalesce(func.max(case((shared_pool, remaining))), 0).label("shared"),
+        )
+        .where(AISendLimit.kind == kind, current_user | shared_pool)
+        .subquery()
+    )
+
+    # Only a pending user's own counter can offset that user's demand.
+    overflow = pending.c.request_count - func.coalesce(remaining, 0)
+    demand = (
+        select(
+            func.coalesce(
+                func.max(case((pending.c.user_id == user_id, pending.c.request_count))),
+                0,
+            ).label("own"),
+            func.coalesce(func.sum(case((overflow > 0, overflow), else_=0)), 0).label(
+                "shared"
+            ),
+        )
+        .select_from(
+            pending.outerjoin(
+                AISendLimit,
+                (AISendLimit.kind == kind) & (AISendLimit.user_id == pending.c.user_id),
             )
-        ).all()
+        )
+        .subquery()
     )
-    pending = dict(
-        db.execute(
-            select(AIRequest.user_id, func.count())
-            .where(
-                AIRequest.kind == kind,
-                AIRequest.user_id.is_not(None),
-                AIRequest.state.in_(("accepted", "queued")),
-                ~select(AISendConsumption.request_id)
-                .where(AISendConsumption.request_id == AIRequest.id)
-                .exists(),
-                _real_requests()
-                .where(AIReservation.request_id == AIRequest.id)
-                .exists(),
-            )
-            .group_by(AIRequest.user_id)
-        ).all()
+    own = counters.c.own - demand.c.own
+    shared = counters.c.shared - demand.c.shared
+    return int(
+        db.scalar(
+            select(
+                case((own > 0, own), else_=0) + case((shared > 0, shared), else_=0)
+            ).select_from(counters.join(demand, true()))
+        )
     )
-    own = max(0, counters.get(user_id, 0) - pending.get(user_id, 0))
-    shared_pending = sum(
-        max(0, count - counters.get(owner, 0)) for owner, count in pending.items()
-    )
-    return own + max(0, counters.get(None, 0) - shared_pending)
 
 
 def _real_requests():
