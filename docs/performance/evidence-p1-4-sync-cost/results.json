@@ -1,0 +1,909 @@
+{
+  "baseline_sha": "b48edfd2cc8eac9f7cdba2169dcf7bf488d6bc20",
+  "postgres": "PostgreSQL 17.12 on aarch64-apple-darwin20.0.0, compiled by clang version 20.1.8, 64-bit",
+  "postgres_settings": {
+    "TimeZone": "UTC",
+    "autovacuum": "off",
+    "block_size": "8192",
+    "default_toast_compression": "pglz",
+    "fsync": "on",
+    "full_page_writes": "on",
+    "server_encoding": "UTF8",
+    "server_version": "17.12",
+    "shared_buffers": "16384",
+    "synchronous_commit": "on"
+  },
+  "alembic_head": "0018",
+  "python": "3.12.14",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "dependencies": {
+    "SQLAlchemy": "2.0.40",
+    "psycopg": "3.2.6",
+    "cryptography": "50.0.2"
+  },
+  "accounts": 10,
+  "operations_per_transaction": 1,
+  "cohorts": {
+    "small": {
+      "entities": 1000,
+      "revisions_per_entity": 1,
+      "warmup_operations": 64,
+      "timings": {
+        "all": {
+          "operations": 1000,
+          "record_seals": 1000,
+          "version_seals": 1000,
+          "push_ns": {
+            "n": 1000,
+            "sum_ns": 1338797125,
+            "p50_ns": 1254375.0,
+            "p95_ns": 1691084
+          },
+          "record_seal_ns": {
+            "n": 1000,
+            "sum_ns": 5949827,
+            "p50_ns": 5542.0,
+            "p95_ns": 8917
+          },
+          "version_seal_ns": {
+            "n": 1000,
+            "sum_ns": 8750870,
+            "p50_ns": 7875.0,
+            "p95_ns": 13416
+          },
+          "two_seals_ns": {
+            "n": 1000,
+            "sum_ns": 14700697,
+            "p50_ns": 13458.0,
+            "p95_ns": 22417
+          }
+        },
+        "weight_entry/create": {
+          "operations": 1000,
+          "record_seals": 1000,
+          "version_seals": 1000,
+          "push_ns": {
+            "n": 1000,
+            "sum_ns": 1338797125,
+            "p50_ns": 1254375.0,
+            "p95_ns": 1691084
+          },
+          "record_seal_ns": {
+            "n": 1000,
+            "sum_ns": 5949827,
+            "p50_ns": 5542.0,
+            "p95_ns": 8917
+          },
+          "version_seal_ns": {
+            "n": 1000,
+            "sum_ns": 8750870,
+            "p50_ns": 7875.0,
+            "p95_ns": 13416
+          },
+          "two_seals_ns": {
+            "n": 1000,
+            "sum_ns": 14700697,
+            "p50_ns": 13458.0,
+            "p95_ns": 22417
+          }
+        }
+      },
+      "storage": {
+        "tables": {
+          "health_records": {
+            "physical": {
+              "heap_main_b": 589824,
+              "table_b": 622592,
+              "index_b": 172032,
+              "total_b": 794624,
+              "toast_total_b": 8192,
+              "toast_heap_main_b": 0,
+              "toast_index_b": 8192
+            },
+            "logical": [
+              {
+                "entity_type": "weight_entry",
+                "rows": 1000,
+                "cipher_min_b": 226,
+                "cipher_max_b": 226,
+                "cipher_sum_b": 226000,
+                "b64_min_b": 304,
+                "b64_max_b": 304,
+                "b64_sum_b": 304000,
+                "envelope_min_b": 405,
+                "envelope_max_b": 405,
+                "envelope_sum_b": 405000
+              }
+            ],
+            "after_vacuum_physical": {
+              "heap_main_b": 589824,
+              "table_b": 630784,
+              "index_b": 172032,
+              "total_b": 802816,
+              "toast_total_b": 8192,
+              "toast_heap_main_b": 0,
+              "toast_index_b": 8192
+            }
+          },
+          "health_record_versions": {
+            "physical": {
+              "heap_main_b": 630784,
+              "table_b": 663552,
+              "index_b": 172032,
+              "total_b": 835584,
+              "toast_total_b": 8192,
+              "toast_heap_main_b": 0,
+              "toast_index_b": 8192
+            },
+            "logical": [
+              {
+                "entity_type": "weight_entry",
+                "rows": 1000,
+                "cipher_min_b": 226,
+                "cipher_max_b": 226,
+                "cipher_sum_b": 226000,
+                "b64_min_b": 304,
+                "b64_max_b": 304,
+                "b64_sum_b": 304000,
+                "envelope_min_b": 405,
+                "envelope_max_b": 405,
+                "envelope_sum_b": 405000
+              }
+            ],
+            "after_vacuum_physical": {
+              "heap_main_b": 630784,
+              "table_b": 671744,
+              "index_b": 172032,
+              "total_b": 843776,
+              "toast_total_b": 8192,
+              "toast_heap_main_b": 0,
+              "toast_index_b": 8192
+            }
+          }
+        },
+        "current_histogram": [
+          {
+            "entity_type": "weight_entry",
+            "revision": 1,
+            "rows": 1000
+          }
+        ],
+        "version_histogram": [
+          {
+            "entity_type": "weight_entry",
+            "revision": 1,
+            "rows": 1000
+          }
+        ],
+        "matched_pairs": {
+          "matched": 1000,
+          "distinct_ciphertexts": 1000
+        }
+      }
+    },
+    "meal": {
+      "entities": 1000,
+      "revisions_per_entity": 1,
+      "warmup_operations": 64,
+      "timings": {
+        "all": {
+          "operations": 1000,
+          "record_seals": 1000,
+          "version_seals": 1000,
+          "push_ns": {
+            "n": 1000,
+            "sum_ns": 1630601448,
+            "p50_ns": 1480833.0,
+            "p95_ns": 2087500
+          },
+          "record_seal_ns": {
+            "n": 1000,
+            "sum_ns": 18329464,
+            "p50_ns": 17042.0,
+            "p95_ns": 25292
+          },
+          "version_seal_ns": {
+            "n": 1000,
+            "sum_ns": 22689000,
+            "p50_ns": 20292.0,
+            "p95_ns": 34167
+          },
+          "two_seals_ns": {
+            "n": 1000,
+            "sum_ns": 41018464,
+            "p50_ns": 37646.0,
+            "p95_ns": 57791
+          }
+        },
+        "meal/create": {
+          "operations": 1000,
+          "record_seals": 1000,
+          "version_seals": 1000,
+          "push_ns": {
+            "n": 1000,
+            "sum_ns": 1630601448,
+            "p50_ns": 1480833.0,
+            "p95_ns": 2087500
+          },
+          "record_seal_ns": {
+            "n": 1000,
+            "sum_ns": 18329464,
+            "p50_ns": 17042.0,
+            "p95_ns": 25292
+          },
+          "version_seal_ns": {
+            "n": 1000,
+            "sum_ns": 22689000,
+            "p50_ns": 20292.0,
+            "p95_ns": 34167
+          },
+          "two_seals_ns": {
+            "n": 1000,
+            "sum_ns": 41018464,
+            "p50_ns": 37646.0,
+            "p95_ns": 57791
+          }
+        }
+      },
+      "storage": {
+        "tables": {
+          "health_records": {
+            "physical": {
+              "heap_main_b": 163840,
+              "table_b": 5767168,
+              "index_b": 172032,
+              "total_b": 5939200,
+              "toast_total_b": 5578752,
+              "toast_heap_main_b": 5464064,
+              "toast_index_b": 90112
+            },
+            "logical": [
+              {
+                "entity_type": "meal",
+                "rows": 1000,
+                "cipher_min_b": 3592,
+                "cipher_max_b": 3592,
+                "cipher_sum_b": 3592000,
+                "b64_min_b": 4792,
+                "b64_max_b": 4792,
+                "b64_sum_b": 4792000,
+                "envelope_min_b": 4893,
+                "envelope_max_b": 4893,
+                "envelope_sum_b": 4893000
+              }
+            ],
+            "after_vacuum_physical": {
+              "heap_main_b": 163840,
+              "table_b": 5783552,
+              "index_b": 172032,
+              "total_b": 5955584,
+              "toast_total_b": 5586944,
+              "toast_heap_main_b": 5464064,
+              "toast_index_b": 90112
+            }
+          },
+          "health_record_versions": {
+            "physical": {
+              "heap_main_b": 204800,
+              "table_b": 5808128,
+              "index_b": 172032,
+              "total_b": 5980160,
+              "toast_total_b": 5578752,
+              "toast_heap_main_b": 5464064,
+              "toast_index_b": 90112
+            },
+            "logical": [
+              {
+                "entity_type": "meal",
+                "rows": 1000,
+                "cipher_min_b": 3592,
+                "cipher_max_b": 3592,
+                "cipher_sum_b": 3592000,
+                "b64_min_b": 4792,
+                "b64_max_b": 4792,
+                "b64_sum_b": 4792000,
+                "envelope_min_b": 4893,
+                "envelope_max_b": 4893,
+                "envelope_sum_b": 4893000
+              }
+            ],
+            "after_vacuum_physical": {
+              "heap_main_b": 204800,
+              "table_b": 5824512,
+              "index_b": 172032,
+              "total_b": 5996544,
+              "toast_total_b": 5586944,
+              "toast_heap_main_b": 5464064,
+              "toast_index_b": 90112
+            }
+          }
+        },
+        "current_histogram": [
+          {
+            "entity_type": "meal",
+            "revision": 1,
+            "rows": 1000
+          }
+        ],
+        "version_histogram": [
+          {
+            "entity_type": "meal",
+            "revision": 1,
+            "rows": 1000
+          }
+        ],
+        "matched_pairs": {
+          "matched": 1000,
+          "distinct_ciphertexts": 1000
+        }
+      }
+    },
+    "revisions": {
+      "entities": 250,
+      "revisions_per_entity": 8,
+      "warmup_operations": 64,
+      "timings": {
+        "all": {
+          "operations": 2000,
+          "record_seals": 2000,
+          "version_seals": 2000,
+          "push_ns": {
+            "n": 2000,
+            "sum_ns": 3072089258,
+            "p50_ns": 1524333.5,
+            "p95_ns": 1844041
+          },
+          "record_seal_ns": {
+            "n": 2000,
+            "sum_ns": 23325135,
+            "p50_ns": 16250.0,
+            "p95_ns": 18583
+          },
+          "version_seal_ns": {
+            "n": 2000,
+            "sum_ns": 29667483,
+            "p50_ns": 18834.0,
+            "p95_ns": 23041
+          },
+          "two_seals_ns": {
+            "n": 2000,
+            "sum_ns": 52992618,
+            "p50_ns": 35250.0,
+            "p95_ns": 41375
+          }
+        },
+        "meal/create": {
+          "operations": 125,
+          "record_seals": 125,
+          "version_seals": 125,
+          "push_ns": {
+            "n": 125,
+            "sum_ns": 195432040,
+            "p50_ns": 1501584,
+            "p95_ns": 2075042
+          },
+          "record_seal_ns": {
+            "n": 125,
+            "sum_ns": 2250290,
+            "p50_ns": 17542,
+            "p95_ns": 20958
+          },
+          "version_seal_ns": {
+            "n": 125,
+            "sum_ns": 2811249,
+            "p50_ns": 21125,
+            "p95_ns": 29833
+          },
+          "two_seals_ns": {
+            "n": 125,
+            "sum_ns": 5061539,
+            "p50_ns": 38626,
+            "p95_ns": 49999
+          }
+        },
+        "meal/update": {
+          "operations": 875,
+          "record_seals": 875,
+          "version_seals": 875,
+          "push_ns": {
+            "n": 875,
+            "sum_ns": 1481414049,
+            "p50_ns": 1636833,
+            "p95_ns": 1960459
+          },
+          "record_seal_ns": {
+            "n": 875,
+            "sum_ns": 15357989,
+            "p50_ns": 16834,
+            "p95_ns": 19167
+          },
+          "version_seal_ns": {
+            "n": 875,
+            "sum_ns": 18209284,
+            "p50_ns": 19958,
+            "p95_ns": 24166
+          },
+          "two_seals_ns": {
+            "n": 875,
+            "sum_ns": 33567273,
+            "p50_ns": 37083,
+            "p95_ns": 43959
+          }
+        },
+        "weight_entry/create": {
+          "operations": 125,
+          "record_seals": 125,
+          "version_seals": 125,
+          "push_ns": {
+            "n": 125,
+            "sum_ns": 163550456,
+            "p50_ns": 1257041,
+            "p95_ns": 1572083
+          },
+          "record_seal_ns": {
+            "n": 125,
+            "sum_ns": 724289,
+            "p50_ns": 5667,
+            "p95_ns": 6375
+          },
+          "version_seal_ns": {
+            "n": 125,
+            "sum_ns": 1090625,
+            "p50_ns": 8250,
+            "p95_ns": 11333
+          },
+          "two_seals_ns": {
+            "n": 125,
+            "sum_ns": 1814914,
+            "p50_ns": 13917,
+            "p95_ns": 17667
+          }
+        },
+        "weight_entry/update": {
+          "operations": 875,
+          "record_seals": 875,
+          "version_seals": 875,
+          "push_ns": {
+            "n": 875,
+            "sum_ns": 1231692713,
+            "p50_ns": 1357458,
+            "p95_ns": 1605542
+          },
+          "record_seal_ns": {
+            "n": 875,
+            "sum_ns": 4992567,
+            "p50_ns": 5500,
+            "p95_ns": 6250
+          },
+          "version_seal_ns": {
+            "n": 875,
+            "sum_ns": 7556325,
+            "p50_ns": 7959,
+            "p95_ns": 10917
+          },
+          "two_seals_ns": {
+            "n": 875,
+            "sum_ns": 12548892,
+            "p50_ns": 13500,
+            "p95_ns": 17167
+          }
+        }
+      },
+      "storage": {
+        "tables": {
+          "health_records": {
+            "physical": {
+              "heap_main_b": 106496,
+              "table_b": 5709824,
+              "index_b": 57344,
+              "total_b": 5767168,
+              "toast_total_b": 5578752,
+              "toast_heap_main_b": 5464064,
+              "toast_index_b": 90112
+            },
+            "logical": [
+              {
+                "entity_type": "meal",
+                "rows": 125,
+                "cipher_min_b": 3592,
+                "cipher_max_b": 3592,
+                "cipher_sum_b": 449000,
+                "b64_min_b": 4792,
+                "b64_max_b": 4792,
+                "b64_sum_b": 599000,
+                "envelope_min_b": 4893,
+                "envelope_max_b": 4893,
+                "envelope_sum_b": 611625
+              },
+              {
+                "entity_type": "weight_entry",
+                "rows": 125,
+                "cipher_min_b": 226,
+                "cipher_max_b": 226,
+                "cipher_sum_b": 28250,
+                "b64_min_b": 304,
+                "b64_max_b": 304,
+                "b64_sum_b": 38000,
+                "envelope_min_b": 405,
+                "envelope_max_b": 405,
+                "envelope_sum_b": 50625
+              }
+            ],
+            "after_vacuum_physical": {
+              "heap_main_b": 106496,
+              "table_b": 5726208,
+              "index_b": 57344,
+              "total_b": 5783552,
+              "toast_total_b": 5586944,
+              "toast_heap_main_b": 5464064,
+              "toast_index_b": 90112
+            }
+          },
+          "health_record_versions": {
+            "physical": {
+              "heap_main_b": 819200,
+              "table_b": 6422528,
+              "index_b": 319488,
+              "total_b": 6742016,
+              "toast_total_b": 5578752,
+              "toast_heap_main_b": 5464064,
+              "toast_index_b": 90112
+            },
+            "logical": [
+              {
+                "entity_type": "meal",
+                "rows": 1000,
+                "cipher_min_b": 3592,
+                "cipher_max_b": 3592,
+                "cipher_sum_b": 3592000,
+                "b64_min_b": 4792,
+                "b64_max_b": 4792,
+                "b64_sum_b": 4792000,
+                "envelope_min_b": 4893,
+                "envelope_max_b": 4893,
+                "envelope_sum_b": 4893000
+              },
+              {
+                "entity_type": "weight_entry",
+                "rows": 1000,
+                "cipher_min_b": 226,
+                "cipher_max_b": 226,
+                "cipher_sum_b": 226000,
+                "b64_min_b": 304,
+                "b64_max_b": 304,
+                "b64_sum_b": 304000,
+                "envelope_min_b": 405,
+                "envelope_max_b": 405,
+                "envelope_sum_b": 405000
+              }
+            ],
+            "after_vacuum_physical": {
+              "heap_main_b": 819200,
+              "table_b": 6438912,
+              "index_b": 319488,
+              "total_b": 6758400,
+              "toast_total_b": 5586944,
+              "toast_heap_main_b": 5464064,
+              "toast_index_b": 90112
+            }
+          }
+        },
+        "current_histogram": [
+          {
+            "entity_type": "meal",
+            "revision": 8,
+            "rows": 125
+          },
+          {
+            "entity_type": "weight_entry",
+            "revision": 8,
+            "rows": 125
+          }
+        ],
+        "version_histogram": [
+          {
+            "entity_type": "meal",
+            "revision": 1,
+            "rows": 125
+          },
+          {
+            "entity_type": "meal",
+            "revision": 2,
+            "rows": 125
+          },
+          {
+            "entity_type": "meal",
+            "revision": 3,
+            "rows": 125
+          },
+          {
+            "entity_type": "meal",
+            "revision": 4,
+            "rows": 125
+          },
+          {
+            "entity_type": "meal",
+            "revision": 5,
+            "rows": 125
+          },
+          {
+            "entity_type": "meal",
+            "revision": 6,
+            "rows": 125
+          },
+          {
+            "entity_type": "meal",
+            "revision": 7,
+            "rows": 125
+          },
+          {
+            "entity_type": "meal",
+            "revision": 8,
+            "rows": 125
+          },
+          {
+            "entity_type": "weight_entry",
+            "revision": 1,
+            "rows": 125
+          },
+          {
+            "entity_type": "weight_entry",
+            "revision": 2,
+            "rows": 125
+          },
+          {
+            "entity_type": "weight_entry",
+            "revision": 3,
+            "rows": 125
+          },
+          {
+            "entity_type": "weight_entry",
+            "revision": 4,
+            "rows": 125
+          },
+          {
+            "entity_type": "weight_entry",
+            "revision": 5,
+            "rows": 125
+          },
+          {
+            "entity_type": "weight_entry",
+            "revision": 6,
+            "rows": 125
+          },
+          {
+            "entity_type": "weight_entry",
+            "revision": 7,
+            "rows": 125
+          },
+          {
+            "entity_type": "weight_entry",
+            "revision": 8,
+            "rows": 125
+          }
+        ],
+        "matched_pairs": {
+          "matched": 250,
+          "distinct_ciphertexts": 250
+        }
+      }
+    }
+  },
+  "isolation": [
+    {
+      "subject": "weight_entry/record",
+      "test": "exact stored envelope",
+      "status": 200,
+      "result": "same_plaintext"
+    },
+    {
+      "subject": "weight_entry/record",
+      "test": "account",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "weight_entry/record",
+      "test": "entity_type",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "weight_entry/record",
+      "test": "entity_id",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "weight_entry/record",
+      "test": "revision",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "weight_entry/record",
+      "test": "purpose",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "weight_entry/record",
+      "test": "swap with other stored envelope",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "weight_entry/version",
+      "test": "exact stored envelope",
+      "status": 200,
+      "result": "same_plaintext"
+    },
+    {
+      "subject": "weight_entry/version",
+      "test": "account",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "weight_entry/version",
+      "test": "entity_type",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "weight_entry/version",
+      "test": "entity_id",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "weight_entry/version",
+      "test": "revision",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "weight_entry/version",
+      "test": "purpose",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "weight_entry/version",
+      "test": "swap with other stored envelope",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/record",
+      "test": "exact stored envelope",
+      "status": 200,
+      "result": "same_plaintext"
+    },
+    {
+      "subject": "meal/record",
+      "test": "account",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/record",
+      "test": "entity_type",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/record",
+      "test": "entity_id",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/record",
+      "test": "revision",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/record",
+      "test": "purpose",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/record",
+      "test": "swap with other stored envelope",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/version",
+      "test": "exact stored envelope",
+      "status": 200,
+      "result": "same_plaintext"
+    },
+    {
+      "subject": "meal/version",
+      "test": "account",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/version",
+      "test": "entity_type",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/version",
+      "test": "entity_id",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/version",
+      "test": "revision",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/version",
+      "test": "purpose",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/version",
+      "test": "swap with other stored envelope",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/version",
+      "test": "wrong key identifier",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/version",
+      "test": "wrong key with matching identifier",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/version",
+      "test": "changed GCM tag",
+      "status": 503,
+      "result": "content_unavailable"
+    },
+    {
+      "subject": "meal/version",
+      "test": "unsealed value",
+      "status": 503,
+      "result": "unencrypted_content_blocked"
+    },
+    {
+      "subject": "generation",
+      "test": "old rows removed by reset",
+      "result": "both_absent"
+    },
+    {
+      "subject": "generation",
+      "test": "old client fenced",
+      "status": 409,
+      "result": "generation_changed"
+    },
+    {
+      "subject": "generation",
+      "test": "new generation pull after reuse",
+      "status": 200,
+      "result": "only_new_payload"
+    },
+    {
+      "subject": "generation",
+      "test": "externally retained envelope at reused identity",
+      "status": 200,
+      "result": "same_plaintext"
+    }
+  ]
+}
