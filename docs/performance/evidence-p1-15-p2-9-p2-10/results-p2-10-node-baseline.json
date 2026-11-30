@@ -1,0 +1,444 @@
+{
+  "item": "P2-10-node-sqlite",
+  "gitSha": "bd6ea84fed6240992350e634a57ca961329ffac8",
+  "timestamp": "2026-11-30T14:04:55.619Z",
+  "nodeVersion": "v24.22.1",
+  "platform": "darwin-arm64",
+  "rounds": 15,
+  "warmupRounds": 2,
+  "queryPlans": {
+    "recover_stale": [
+      "SEARCH ai_jobs USING INDEX idx_ai_jobs_state_locked (state=? AND locked_at<?)",
+      "CORRELATED SCALAR SUBQUERY 1",
+      "SEARCH s USING COVERING INDEX sqlite_autoindex_app_settings_1 (key=?)",
+      "USE TEMP B-TREE FOR DISTINCT"
+    ],
+    "recover_active": [
+      "SEARCH ai_jobs USING INDEX idx_ai_jobs_state_locked (state=?)",
+      "USE TEMP B-TREE FOR DISTINCT"
+    ],
+    "reconcile_pending_appends": [
+      "SEARCH j USING INDEX idx_ai_jobs_state_locked (state=?)",
+      "SEARCH m USING INDEX sqlite_autoindex_meals_1 (id=?)",
+      "USE TEMP B-TREE FOR DISTINCT"
+    ],
+    "snapshot_record_dates": [
+      "SEARCH meals USING INDEX idx_meals_statistics_date (statistics_date>? AND statistics_date<?)"
+    ],
+    "snapshot_failed_count": [
+      "SCAN meals USING INDEX idx_meals_captured"
+    ]
+  },
+  "fixtures": {
+    "empty_first_boot": {
+      "dbBytes": 348160,
+      "rounds": 15,
+      "warmupRounds": 2,
+      "sqlStatementsByPhase": {
+        "1a_db_open_and_migrate": 10,
+        "1b_deps_assembly": 0,
+        "2_resume_data_clear": 2,
+        "3_recover_on_startup": 7,
+        "4_reconcile_startup_appends": 1,
+        "5_home_snapshot_read": 13
+      },
+      "timings": {
+        "1a_db_open_and_migrate": {
+          "meanMs": 0.547,
+          "p50Ms": 0.511,
+          "p95Ms": 0.725,
+          "minMs": 0.47,
+          "maxMs": 0.725
+        },
+        "1b_deps_assembly": {
+          "meanMs": 0.011,
+          "p50Ms": 0.01,
+          "p95Ms": 0.03,
+          "minMs": 0.005,
+          "maxMs": 0.03
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0.015,
+          "p50Ms": 0.013,
+          "p95Ms": 0.029,
+          "minMs": 0.012,
+          "maxMs": 0.029
+        },
+        "3_recover_on_startup": {
+          "meanMs": 0.259,
+          "p50Ms": 0.227,
+          "p95Ms": 0.52,
+          "minMs": 0.203,
+          "maxMs": 0.52
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 0.02,
+          "p50Ms": 0.018,
+          "p95Ms": 0.04,
+          "minMs": 0.014,
+          "maxMs": 0.04
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 0.182,
+          "p50Ms": 0.168,
+          "p95Ms": 0.315,
+          "minMs": 0.128,
+          "maxMs": 0.315
+        },
+        "total_app_data_phases": {
+          "meanMs": 1.035,
+          "p50Ms": 0.958,
+          "p95Ms": 1.402,
+          "minMs": 0.844,
+          "maxMs": 1.402
+        }
+      },
+      "verification": {
+        "cleared": false,
+        "recoveredCount": 0,
+        "dashboardStatus": "fulfilled",
+        "todayMeals": 0,
+        "recordDatesCount": 0,
+        "jobs": {
+          "requeue": null,
+          "exhausted": null,
+          "gateway": null,
+          "attemptRequeue": null,
+          "consentRequeue": null,
+          "append0Status": null,
+          "append2Status": null,
+          "meal0Rev": null,
+          "meal2Rev": null
+        }
+      }
+    },
+    "empty_steady": {
+      "dbBytes": 348160,
+      "rounds": 15,
+      "warmupRounds": 2,
+      "sqlStatementsByPhase": {
+        "1a_db_open_and_migrate": 10,
+        "1b_deps_assembly": 0,
+        "2_resume_data_clear": 2,
+        "3_recover_on_startup": 3,
+        "4_reconcile_startup_appends": 1,
+        "5_home_snapshot_read": 13
+      },
+      "timings": {
+        "1a_db_open_and_migrate": {
+          "meanMs": 0.514,
+          "p50Ms": 0.486,
+          "p95Ms": 0.702,
+          "minMs": 0.434,
+          "maxMs": 0.702
+        },
+        "1b_deps_assembly": {
+          "meanMs": 0.005,
+          "p50Ms": 0.004,
+          "p95Ms": 0.008,
+          "minMs": 0.003,
+          "maxMs": 0.008
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0.014,
+          "p50Ms": 0.012,
+          "p95Ms": 0.033,
+          "minMs": 0.01,
+          "maxMs": 0.033
+        },
+        "3_recover_on_startup": {
+          "meanMs": 0.029,
+          "p50Ms": 0.027,
+          "p95Ms": 0.052,
+          "minMs": 0.024,
+          "maxMs": 0.052
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 0.013,
+          "p50Ms": 0.012,
+          "p95Ms": 0.021,
+          "minMs": 0.01,
+          "maxMs": 0.021
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 0.155,
+          "p50Ms": 0.138,
+          "p95Ms": 0.296,
+          "minMs": 0.121,
+          "maxMs": 0.296
+        },
+        "total_app_data_phases": {
+          "meanMs": 0.73,
+          "p50Ms": 0.707,
+          "p95Ms": 0.903,
+          "minMs": 0.602,
+          "maxMs": 0.903
+        }
+      },
+      "verification": {
+        "cleared": false,
+        "recoveredCount": 0,
+        "dashboardStatus": "fulfilled",
+        "todayMeals": 0,
+        "recordDatesCount": 0,
+        "jobs": {
+          "requeue": null,
+          "exhausted": null,
+          "gateway": null,
+          "attemptRequeue": null,
+          "consentRequeue": null,
+          "append0Status": null,
+          "append2Status": null,
+          "meal0Rev": null,
+          "meal2Rev": null
+        }
+      }
+    },
+    "normal_history_90d": {
+      "dbBytes": 1331200,
+      "rounds": 15,
+      "warmupRounds": 2,
+      "sqlStatementsByPhase": {
+        "1a_db_open_and_migrate": 10,
+        "1b_deps_assembly": 0,
+        "2_resume_data_clear": 2,
+        "3_recover_on_startup": 3,
+        "4_reconcile_startup_appends": 1,
+        "5_home_snapshot_read": 14
+      },
+      "timings": {
+        "1a_db_open_and_migrate": {
+          "meanMs": 0.647,
+          "p50Ms": 0.572,
+          "p95Ms": 0.888,
+          "minMs": 0.512,
+          "maxMs": 0.888
+        },
+        "1b_deps_assembly": {
+          "meanMs": 0.007,
+          "p50Ms": 0.006,
+          "p95Ms": 0.013,
+          "minMs": 0.004,
+          "maxMs": 0.013
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0.014,
+          "p50Ms": 0.013,
+          "p95Ms": 0.021,
+          "minMs": 0.011,
+          "maxMs": 0.021
+        },
+        "3_recover_on_startup": {
+          "meanMs": 0.035,
+          "p50Ms": 0.031,
+          "p95Ms": 0.054,
+          "minMs": 0.026,
+          "maxMs": 0.054
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 0.189,
+          "p50Ms": 0.173,
+          "p95Ms": 0.273,
+          "minMs": 0.159,
+          "maxMs": 0.273
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 0.316,
+          "p50Ms": 0.289,
+          "p95Ms": 0.513,
+          "minMs": 0.251,
+          "maxMs": 0.513
+        },
+        "total_app_data_phases": {
+          "meanMs": 1.208,
+          "p50Ms": 1.248,
+          "p95Ms": 1.513,
+          "minMs": 0.98,
+          "maxMs": 1.513
+        }
+      },
+      "verification": {
+        "cleared": false,
+        "recoveredCount": 0,
+        "dashboardStatus": "fulfilled",
+        "todayMeals": 3,
+        "recordDatesCount": 90,
+        "jobs": {
+          "requeue": null,
+          "exhausted": null,
+          "gateway": null,
+          "attemptRequeue": null,
+          "consentRequeue": null,
+          "append0Status": null,
+          "append2Status": null,
+          "meal0Rev": 1,
+          "meal2Rev": 1
+        }
+      }
+    },
+    "interrupted_and_pending_90d": {
+      "dbBytes": 1335296,
+      "rounds": 15,
+      "warmupRounds": 2,
+      "sqlStatementsByPhase": {
+        "1a_db_open_and_migrate": 10,
+        "1b_deps_assembly": 0,
+        "2_resume_data_clear": 2,
+        "3_recover_on_startup": 10,
+        "4_reconcile_startup_appends": 29,
+        "5_home_snapshot_read": 14
+      },
+      "timings": {
+        "1a_db_open_and_migrate": {
+          "meanMs": 0.609,
+          "p50Ms": 0.584,
+          "p95Ms": 0.819,
+          "minMs": 0.549,
+          "maxMs": 0.819
+        },
+        "1b_deps_assembly": {
+          "meanMs": 0.009,
+          "p50Ms": 0.009,
+          "p95Ms": 0.011,
+          "minMs": 0.006,
+          "maxMs": 0.011
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0.014,
+          "p50Ms": 0.014,
+          "p95Ms": 0.017,
+          "minMs": 0.013,
+          "maxMs": 0.017
+        },
+        "3_recover_on_startup": {
+          "meanMs": 0.451,
+          "p50Ms": 0.431,
+          "p95Ms": 0.758,
+          "minMs": 0.402,
+          "maxMs": 0.758
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 1.228,
+          "p50Ms": 1.214,
+          "p95Ms": 1.314,
+          "minMs": 1.167,
+          "maxMs": 1.314
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 0.315,
+          "p50Ms": 0.309,
+          "p95Ms": 0.384,
+          "minMs": 0.284,
+          "maxMs": 0.384
+        },
+        "total_app_data_phases": {
+          "meanMs": 2.625,
+          "p50Ms": 2.569,
+          "p95Ms": 2.935,
+          "minMs": 2.428,
+          "maxMs": 2.935
+        }
+      },
+      "verification": {
+        "cleared": false,
+        "recoveredCount": 2,
+        "dashboardStatus": "fulfilled",
+        "todayMeals": 6,
+        "recordDatesCount": 90,
+        "jobs": {
+          "requeue": "queued",
+          "exhausted": "failed_final",
+          "gateway": "processing",
+          "attemptRequeue": "delivery_uncertain",
+          "consentRequeue": "delivery_uncertain",
+          "append0Status": "accepted",
+          "append2Status": "accepted",
+          "meal0Rev": 2,
+          "meal2Rev": 2
+        }
+      }
+    },
+    "normal_history_365d": {
+      "dbBytes": 4333568,
+      "rounds": 15,
+      "warmupRounds": 2,
+      "sqlStatementsByPhase": {
+        "1a_db_open_and_migrate": 10,
+        "1b_deps_assembly": 0,
+        "2_resume_data_clear": 2,
+        "3_recover_on_startup": 3,
+        "4_reconcile_startup_appends": 1,
+        "5_home_snapshot_read": 14
+      },
+      "timings": {
+        "1a_db_open_and_migrate": {
+          "meanMs": 0.577,
+          "p50Ms": 0.544,
+          "p95Ms": 0.782,
+          "minMs": 0.514,
+          "maxMs": 0.782
+        },
+        "1b_deps_assembly": {
+          "meanMs": 0.01,
+          "p50Ms": 0.008,
+          "p95Ms": 0.019,
+          "minMs": 0.007,
+          "maxMs": 0.019
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0.013,
+          "p50Ms": 0.012,
+          "p95Ms": 0.023,
+          "minMs": 0.011,
+          "maxMs": 0.023
+        },
+        "3_recover_on_startup": {
+          "meanMs": 0.036,
+          "p50Ms": 0.032,
+          "p95Ms": 0.055,
+          "minMs": 0.028,
+          "maxMs": 0.055
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 0.746,
+          "p50Ms": 0.72,
+          "p95Ms": 1.041,
+          "minMs": 0.634,
+          "maxMs": 1.041
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 0.494,
+          "p50Ms": 0.438,
+          "p95Ms": 0.939,
+          "minMs": 0.354,
+          "maxMs": 0.939
+        },
+        "total_app_data_phases": {
+          "meanMs": 1.875,
+          "p50Ms": 1.908,
+          "p95Ms": 2.21,
+          "minMs": 1.577,
+          "maxMs": 2.21
+        }
+      },
+      "verification": {
+        "cleared": false,
+        "recoveredCount": 0,
+        "dashboardStatus": "fulfilled",
+        "todayMeals": 3,
+        "recordDatesCount": 365,
+        "jobs": {
+          "requeue": null,
+          "exhausted": null,
+          "gateway": null,
+          "attemptRequeue": null,
+          "consentRequeue": null,
+          "append0Status": null,
+          "append2Status": null,
+          "meal0Rev": 1,
+          "meal2Rev": 1
+        }
+      }
+    }
+  }
+}
