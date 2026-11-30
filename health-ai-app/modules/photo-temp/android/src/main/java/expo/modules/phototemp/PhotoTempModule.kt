@@ -8,13 +8,17 @@ import java.io.IOException
 import android.system.Os
 import android.system.OsConstants
 import android.system.ErrnoException
-import expo.modules.kotlin.activityresult.AppContextActivityResultLauncher
+import androidx.activity.ComponentActivity
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
-import expo.modules.kotlin.functions.Coroutine
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -31,10 +35,10 @@ internal data class PhotoTempSaveOptions(
 ) : Record
 
 class PhotoTempModule : Module() {
-  private data class PendingPick(val request: PhotoPickerRequest, val result: CompletableDeferred<List<Uri>>)
-  private lateinit var picker: AppContextActivityResultLauncher<PhotoPickerRequest, List<Uri>>
+  private data class PendingPick(val promise: Promise, val result: CompletableDeferred<List<Uri>> = CompletableDeferred())
   private val pendingPick = AtomicReference<PendingPick?>()
   private val pickerCleanup = mutableSetOf<String>()
+  @Volatile private var destroyed = false
 
   private val storeDelegate = lazy {
     val cacheDir = requireNotNull(appContext.reactContext?.let { appContext.cacheDirectory }) {
@@ -48,7 +52,12 @@ class PhotoTempModule : Module() {
     Name("ExpoPhotoTemp")
 
     OnDestroy {
-      pendingPick.getAndSet(null)?.result?.cancel()
+      destroyed = true
+      // Settle the caller before Expo cancels the module queue and tears down the JS runtime.
+      pendingPick.getAndSet(null)?.let { pending ->
+        pending.result.cancel()
+        pending.promise.reject("E_PICKER_INTERRUPTED", "photo picker module was destroyed", null)
+      }
       if (storeDelegate.isInitialized()) store.close()
     }
 
@@ -65,42 +74,13 @@ class PhotoTempModule : Module() {
       saveRef(image, options, "expo.modules.imagemanipulator.ImageRef")
     }.runOnQueue(Queues.DEFAULT)
 
-    RegisterActivityContracts {
-      // A restored result without a live caller has no valid meal/review context. Import nothing.
-      picker = registerForActivityResult(PhotoPickerContract()) { request, uris ->
-        pendingPick.get()?.takeIf { it.request == request }?.result?.complete(uris)
-      }
-    }
-
-    AsyncFunction("pickImages") Coroutine { limit: Int ->
-      val pending = PendingPick(PhotoPickerRequest(UUID.randomUUID().toString(), limit), CompletableDeferred())
+    AsyncFunction("pickImages") { limit: Int, promise: Promise ->
+      val pending = PendingPick(promise)
       if (limit !in 1..10 || !pendingPick.compareAndSet(null, pending)) {
         throw CodedException("E_PICKER_REQUEST", "invalid limit or picker already open", null)
       }
-      val imported = mutableListOf<PhotoTempSaveSuccess>()
-      try {
-        withContext(Dispatchers.Main) {
-          picker.launch(pending.request) { uris -> pending.result.complete(uris) }
-        }
-        val uris = pending.result.await()
-        withContext(Dispatchers.IO) {
-          pickerCleanup.removeAll { store.release(it).deleted }
-          val resolver = requireNotNull(appContext.reactContext).contentResolver
-          for (uri in uris) {
-            if (uri.scheme != "content") throw CodedException("E_IMAGE_URI", "expected content URI", null)
-            imported.add(requireSaved(store.importImage(resolver, uri)))
-          }
-          imported.map { (it.toMap() - "format" - "qualityPercent") + ("exif" to readCaptureExif(it.uri)) }
-        }
-      } catch (error: Exception) {
-        imported.forEach { if (!store.release(it.fileId).deleted) pickerCleanup.add(it.fileId) }
-        if (error is kotlinx.coroutines.CancellationException || error is CodedException) throw error
-        throw CodedException("E_IMAGE_IMPORT", "unable to import selected images", null)
-      } finally {
-        pending.result.cancel()
-        pendingPick.compareAndSet(pending, null)
-      }
-    }
+      appContext.mainQueue.launch(start = CoroutineStart.UNDISPATCHED) { pickImages(limit, pending) }
+    }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("promoteJpeg") { fileId: String, name: String ->
       photoOperation { store.promoteJpeg(fileId, appContext.persistentFilesDirectory, name) }
@@ -155,6 +135,50 @@ class PhotoTempModule : Module() {
           else -> throw CodedException("E_INVALID_WINDOW", "window must be A, B or C", null)
         }
       }.runOnQueue(Queues.DEFAULT)
+    }
+  }
+
+  private suspend fun pickImages(limit: Int, pending: PendingPick) {
+    val imported = mutableListOf<PhotoTempSaveSuccess>()
+    val ownsPending: Boolean
+    val outcome = try {
+      if (destroyed) throw CodedException("E_PICKER_INTERRUPTED", "photo picker module was destroyed", null)
+      val activity = appContext.currentActivity as? ComponentActivity
+        ?: throw CodedException("E_PICKER_INTERRUPTED", "photo picker activity is unavailable", null)
+      val uris = awaitPhotoPickerResult(activity, limit, pending.result)
+      Result.success(withContext(Dispatchers.IO) {
+        pickerCleanup.removeAll { store.release(it).deleted }
+        val resolver = requireNotNull(appContext.reactContext).contentResolver
+        for (uri in uris) {
+          ensureActive()
+          if (uri.scheme != "content") throw CodedException("E_IMAGE_URI", "expected content URI", null)
+          imported.add(requireSaved(store.importImage(resolver, uri)))
+        }
+        imported.map { (it.toMap() - "format" - "qualityPercent") + ("exif" to readCaptureExif(it.uri)) }
+      })
+    } catch (error: Throwable) {
+      if (imported.isNotEmpty()) {
+        withContext(NonCancellable + Dispatchers.IO) {
+          for (photo in imported) {
+            val deleted = runCatching { store.release(photo.fileId).deleted }.getOrDefault(false)
+            if (!deleted) pickerCleanup.add(photo.fileId)
+          }
+        }
+      }
+      Result.failure(error)
+    } finally {
+      pending.result.cancel()
+      ownsPending = pendingPick.compareAndSet(pending, null)
+    }
+
+    if (!ownsPending) return
+    outcome.fold(pending.promise::resolve) { error ->
+      val failure = when (error) {
+        is CodedException -> error
+        is CancellationException -> CodedException("E_PICKER_INTERRUPTED", "photo picker was interrupted", null)
+        else -> CodedException("E_IMAGE_IMPORT", "unable to import selected images", null)
+      }
+      pending.promise.reject(failure)
     }
   }
 
