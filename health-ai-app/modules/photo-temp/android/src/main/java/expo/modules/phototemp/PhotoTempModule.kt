@@ -11,6 +11,7 @@ import android.system.ErrnoException
 import androidx.activity.ComponentActivity
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
+import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -19,6 +20,8 @@ import expo.modules.kotlin.records.Record
 import expo.modules.kotlin.sharedobjects.SharedRef
 import expo.modules.kotlin.types.OptimizedRecord
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptimizedRecord
 internal data class PhotoTempSaveOptions(
@@ -103,9 +106,11 @@ class PhotoTempModule : Module() {
       photoOperation { store.staleCacheBytes() }
     }
 
-    AsyncFunction("recoverStaleSessions") {
-      photoOperation { store.recoverStaleSessions().toMap() }
-    }.runOnQueue(Queues.DEFAULT)
+    AsyncFunction("recoverStaleSessions") Coroutine { ->
+      withContext(Dispatchers.IO) {
+        photoOperation { store.recoverStaleSessions().toMap() }
+      }
+    }
 
     // 只在可调试宿主注册；正式包即使被调用也不存在这些入口。
     val debuggable = ((appContext.reactContext?.applicationInfo?.flags ?: 0) and

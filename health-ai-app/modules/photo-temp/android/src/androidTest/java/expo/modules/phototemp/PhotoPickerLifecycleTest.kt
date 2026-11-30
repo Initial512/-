@@ -102,21 +102,34 @@ class PhotoPickerLifecycleTest {
 
   @Test
   fun recreatedActivityAllowsRetryAndIgnoresOldResult() = withHost { host ->
-    val abandoned = startPick(host)
-    lateinit var oldActivity: PhotoPickerTestActivity
-    host.onActivity { oldActivity = it }
-    host.recreate()
-    assertEquals("E_PICKER_INTERRUPTED", (abandoned.await().exceptionOrNull() as CodedException).code)
+    val cache = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir
+    val parent = java.nio.file.Files.createTempDirectory(cache.toPath(), "picker-session").toFile()
+    val store = PhotoTempStore(parent)
+    try {
+      val initial = store.initialize()
+      val abandoned = startPick(host)
+      lateinit var oldActivity: PhotoPickerTestActivity
+      host.onActivity { oldActivity = it }
+      host.recreate()
+      assertEquals("E_PICKER_INTERRUPTED", (abandoned.await().exceptionOrNull() as CodedException).code)
+      val reopened = store.initialize()
+      assertTrue(reopened.reused)
+      assertEquals(initial.sessionId, reopened.sessionId)
+      assertEquals(PhotoTempRecoveryStats(), reopened.recovery)
 
-    val retry = startPick(host)
-    assertNotEquals(abandoned.requestCode, retry.requestCode)
-    deliver(host, abandoned.requestCode, oldUri)
-    host.onActivity {
-      picker.onActivityResult(oldActivity, retry.requestCode, Activity.RESULT_OK, Intent().setData(oldUri))
+      val retry = startPick(host)
+      assertNotEquals(abandoned.requestCode, retry.requestCode)
+      deliver(host, abandoned.requestCode, oldUri)
+      host.onActivity {
+        picker.onActivityResult(oldActivity, retry.requestCode, Activity.RESULT_OK, Intent().setData(oldUri))
+      }
+      assertFalse(retry.outcome.isCompleted)
+      deliver(host, retry.requestCode, newUri)
+      assertEquals(listOf(newUri.toString()), retry.await().getOrThrow())
+    } finally {
+      store.close()
+      parent.deleteRecursively()
     }
-    assertFalse(retry.outcome.isCompleted)
-    deliver(host, retry.requestCode, newUri)
-    assertEquals(listOf(newUri.toString()), retry.await().getOrThrow())
   }
 
   @Test

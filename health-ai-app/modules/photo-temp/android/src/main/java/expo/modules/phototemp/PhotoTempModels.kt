@@ -78,7 +78,8 @@ internal data class PhotoTempInitializeResult(
   val sessionId: String,
   val created: Boolean,
   val reused: Boolean,
-  val recovery: PhotoTempRecoveryStats
+  // Retained for bridge compatibility. Initialization leaves recovery to maintenance.
+  val recovery: PhotoTempRecoveryStats = PhotoTempRecoveryStats()
 )
 
 internal data class PhotoTempManagedFile(

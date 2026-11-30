@@ -11,6 +11,9 @@ import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * 纯 JVM 单元测试：覆盖 session、锁、恢复、路径校验等不依赖 Android Bitmap 的逻辑。
@@ -88,8 +91,72 @@ class PhotoTempStoreJvmTest {
     assertTrue(again.reused)
     assertFalse(again.created)
     assertEquals(init.sessionId, again.sessionId)
-    assertEquals(1, again.recovery.sessionsScanned)
-    assertEquals(1, again.recovery.activeSessionsSkipped)
+    assertEquals(PhotoTempRecoveryStats(), again.recovery)
+  }
+
+  @Test
+  fun firstInitializeLeavesOldDirectoriesForMaintenance() {
+    val fixture = createStore()
+    val stale = List(32) {
+      File(fixture.root, UUID.randomUUID().toString()).also { dir ->
+        assertTrue(dir.mkdirs())
+        repeat(16) { File(dir, "$it.jpg").writeBytes(byteArrayOf(1)) }
+      }
+    }
+
+    val init = fixture.store.initialize()
+    val remaining = stale.count(File::isDirectory)
+    assertEquals("initialize scanned ${init.recovery.sessionsScanned} entries and left $remaining old sessions",
+      stale.size, remaining)
+    assertEquals(PhotoTempRecoveryStats(), init.recovery)
+    assertTrue(File(sessionDir(fixture, init.sessionId), SESSION_LOCK_FILE_NAME).isFile)
+
+    val stats = fixture.store.recoverStaleSessions()
+    assertEquals(33, stats.sessionsScanned)
+    assertEquals(32, stats.staleSessionsRemoved)
+    assertEquals(512, stats.completeFilesRemoved)
+    assertEquals(1, stats.activeSessionsSkipped)
+    assertEquals(0, stats.failures)
+    assertTrue(stale.none(File::exists))
+  }
+
+  @Test
+  fun firstInitializeCanFinishWhileMaintenanceIsDeletingAnOldFile() {
+    val fixture = createStore()
+    val staleDir = File(fixture.root, UUID.randomUUID().toString()).also { assertTrue(it.mkdirs()) }
+    val stalePhoto = File(staleDir, "stale.jpg").canonicalFile.apply { writeBytes(byteArrayOf(1)) }
+    val deleting = CountDownLatch(1)
+    val resumeDeletion = CountDownLatch(1)
+    val worker = Executors.newFixedThreadPool(2)
+    fixture.store.deleteOverride = { photo ->
+      if (photo == stalePhoto) {
+        deleting.countDown()
+        check(resumeDeletion.await(10, TimeUnit.SECONDS))
+      }
+      photo.delete()
+    }
+    try {
+      val maintenance = worker.submit<PhotoTempRecoveryStats> { fixture.store.recoverStaleSessions() }
+      assertTrue(deleting.await(3, TimeUnit.SECONDS))
+      val firstUse = worker.submit<PhotoTempInitializeResult> { fixture.store.initialize() }
+      val init = firstUse.get(3, TimeUnit.SECONDS)
+      assertTrue(init.created)
+      assertTrue(stalePhoto.isFile)
+      val current = sessionDir(fixture, init.sessionId)
+      assertTrue(File(current, SESSION_LOCK_FILE_NAME).isFile)
+      val currentPhoto = File(current, "current.jpg").apply { writeBytes(byteArrayOf(2)) }
+      assertEquals(init.sessionId, fixture.store.initialize().sessionId)
+
+      resumeDeletion.countDown()
+      assertEquals(1, maintenance.get(3, TimeUnit.SECONDS).staleSessionsRemoved)
+      assertFalse(staleDir.exists())
+      assertTrue(currentPhoto.isFile)
+      assertEquals(1, fixture.store.recoverStaleSessions().activeSessionsSkipped)
+    } finally {
+      resumeDeletion.countDown()
+      worker.shutdown()
+      assertTrue(worker.awaitTermination(10, TimeUnit.SECONDS))
+    }
   }
 
   @Test
@@ -164,6 +231,11 @@ class PhotoTempStoreJvmTest {
     assertTrue(stats.failures >= 1)
     assertEquals(0, stats.staleSessionsRemoved)
     assertTrue(File(stale, "keep.jpg").isFile)
+
+    val retry = fixture.store.recoverStaleSessions()
+    assertEquals(0, retry.failures)
+    assertEquals(1, retry.staleSessionsRemoved)
+    assertFalse(stale.exists())
   }
 
   @Test

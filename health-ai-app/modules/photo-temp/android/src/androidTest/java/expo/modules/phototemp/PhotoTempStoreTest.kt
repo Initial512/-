@@ -170,9 +170,7 @@ class PhotoTempStoreTest {
     assertFalse(second.created)
     assertTrue(second.reused)
     assertEquals(init.sessionId, second.sessionId)
-    assertEquals(1, second.recovery.sessionsScanned)
-    assertEquals(1, second.recovery.activeSessionsSkipped)
-    assertEquals(0, second.recovery.staleSessionsRemoved)
+    assertEquals(PhotoTempRecoveryStats(), second.recovery)
   }
 
   @Test

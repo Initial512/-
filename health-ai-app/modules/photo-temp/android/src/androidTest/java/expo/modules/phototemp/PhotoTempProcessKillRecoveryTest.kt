@@ -25,25 +25,27 @@ class PhotoTempProcessKillRecoveryTest {
     val store = PhotoTempStore(parent)
     val init = store.initialize()
     try {
-      println("[photo-temp-test] window=$window recovery=${init.recovery}")
+      assertEquals(PhotoTempRecoveryStats(), init.recovery)
+      val recovered = store.recoverStaleSessions()
+      println("[photo-temp-test] window=$window recovery=$recovered")
       assertTrue("重启后必须新建 session", init.created)
       assertTrue(
-        "重启后必须发现并清理旧 session，实际 ${init.recovery}",
-        init.recovery.staleSessionsRemoved >= 1
+        "重启后必须发现并清理旧 session，实际 $recovered",
+        recovered.staleSessionsRemoved >= 1
       )
-      assertTrue(init.recovery.failures == 0)
+      assertTrue(recovered.failures == 0)
 
       when (window) {
         "A" -> {
-          assertEquals(0, init.recovery.partFilesRemoved)
-          assertEquals(0, init.recovery.completeFilesRemoved)
+          assertEquals(0, recovered.partFilesRemoved)
+          assertEquals(0, recovered.completeFilesRemoved)
         }
         "B" -> {
-          assertTrue("窗口 B 必须清理不完整 .part", init.recovery.partFilesRemoved >= 1)
+          assertTrue("窗口 B 必须清理不完整 .part", recovered.partFilesRemoved >= 1)
         }
         "C" -> {
-          assertTrue("窗口 C 必须清理完整的未交付文件", init.recovery.completeFilesRemoved >= 1)
-          assertTrue("窗口 C 必须统计清理字节", init.recovery.bytesRemoved > 0)
+          assertTrue("窗口 C 必须清理完整的未交付文件", recovered.completeFilesRemoved >= 1)
+          assertTrue("窗口 C 必须统计清理字节", recovered.bytesRemoved > 0)
         }
         else -> throw AssertionError("unknown window: $window")
       }
