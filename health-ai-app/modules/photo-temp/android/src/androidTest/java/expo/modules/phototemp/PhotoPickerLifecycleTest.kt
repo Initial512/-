@@ -1,20 +1,25 @@
 package expo.modules.phototemp
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
-import kotlinx.coroutines.CancellationException
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -28,16 +33,17 @@ import org.junit.runner.RunWith
 class PhotoPickerLifecycleTest {
   private val oldUri = Uri.parse("content://picker-test/old")
   private val newUri = Uri.parse("content://picker-test/new")
+  private val picker = PhotoPickerRequests(::save, { mapOf("uri" to it.uri) }, { true })
 
   @Test
   fun selectionAndCancellationReturnToTheirCaller() = withHost { host ->
     val selection = startPick(host)
     deliver(host, selection.requestCode, newUri)
-    assertEquals(listOf(newUri), selection.await().getOrThrow())
+    assertEquals(listOf(newUri.toString()), selection.await().getOrThrow())
 
     val cancellation = startPick(host)
     deliver(host, cancellation.requestCode, null)
-    assertEquals(emptyList<Uri>(), cancellation.await().getOrThrow())
+    assertEquals(emptyList<String>(), cancellation.await().getOrThrow())
   }
 
   @Test
@@ -55,7 +61,7 @@ class PhotoPickerLifecycleTest {
     deliver(host, abandoned.requestCode, oldUri)
     assertFalse(retry.outcome.isCompleted)
     deliver(host, retry.requestCode, newUri)
-    assertEquals(listOf(newUri), retry.await().getOrThrow())
+    assertEquals(listOf(newUri.toString()), retry.await().getOrThrow())
   }
 
   @Test
@@ -69,21 +75,74 @@ class PhotoPickerLifecycleTest {
     deliver(host, abandoned.requestCode, oldUri)
     assertFalse(retry.outcome.isCompleted)
     deliver(host, retry.requestCode, newUri)
-    assertEquals(listOf(newUri), retry.await().getOrThrow())
+    assertEquals(listOf(newUri.toString()), retry.await().getOrThrow())
   }
 
   @Test
-  fun cancellingTheWaitUnregistersTheAbandonedPicker() = withHost { host ->
-    val signal = CompletableDeferred<List<Uri>>()
-    val abandoned = startPick(host, signal)
-    signal.cancel()
-    assertTrue(abandoned.await().exceptionOrNull() is CancellationException)
+  fun moduleDestructionInterruptsTheWaitingPickExactlyOnce() = withHost { host ->
+    val abandoned = startPick(host)
+    picker.destroy()
+    assertEquals("E_PICKER_INTERRUPTED", (abandoned.await().exceptionOrNull() as CodedException).code)
 
-    val retry = startPick(host)
+    val replacement = PhotoPickerRequests(::save, { mapOf("uri" to it.uri) }, { true })
+    val retry = startPick(host, replacement)
     deliver(host, abandoned.requestCode, oldUri)
-    assertFalse(retry.outcome.isCompleted)
+    assertFalse(retry.promise.outcome.isCompleted)
     deliver(host, retry.requestCode, newUri)
-    assertEquals(listOf(newUri), retry.await().getOrThrow())
+    assertEquals(listOf(newUri.toString()), retry.await().getOrThrow())
+    assertEquals(1, abandoned.promise.settlements.get())
+  }
+
+  @Test
+  fun recreationDuringImportReleasesOnlyOldFilesAndNewPickCanComplete() = withHost { host ->
+    val cache = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir
+    val staged = java.nio.file.Files.createTempDirectory(cache.toPath(), "picker-import").toFile()
+    val readStarted = CompletableDeferred<Unit>()
+    val resumeRead = CountDownLatch(1)
+    val oldFilesDeleted = CompletableDeferred<Unit>()
+    val lateUri = Uri.parse("content://picker-test/late")
+    val requests = PhotoPickerRequests(
+      importImage = { uri ->
+        if (uri == lateUri) {
+          readStarted.complete(Unit)
+          check(resumeRead.await(15, TimeUnit.SECONDS))
+        }
+        val photo = save(uri)
+        File(staged, photo.fileId).writeText(photo.uri)
+        photo
+      },
+      describeImage = { mapOf("uri" to it.uri) },
+      releaseImage = { id ->
+        File(staged, id).delete().also {
+          if (id == "late" && it) oldFilesDeleted.complete(Unit)
+        }
+      }
+    )
+    try {
+      val abandoned = startPick(host, requests, limit = 2)
+      host.onActivity { activity ->
+        val clip = ClipData.newRawUri("old photos", oldUri).apply { addItem(ClipData.Item(lateUri)) }
+        activity.activityResultRegistry.dispatchResult(
+          abandoned.requestCode, Activity.RESULT_OK, Intent().apply { clipData = clip }
+        )
+      }
+      withTimeout(5_000) { readStarted.await() }
+      assertTrue(File(staged, "old").isFile)
+      host.recreate()
+      assertEquals("E_PICKER_INTERRUPTED", (abandoned.await().exceptionOrNull() as CodedException).code)
+
+      val retry = startPick(host, requests)
+      deliver(host, retry.requestCode, newUri)
+      assertEquals(listOf(newUri.toString()), retry.await().getOrThrow())
+      resumeRead.countDown()
+      withTimeout(5_000) { oldFilesDeleted.await() }
+      assertEquals(setOf("new"), staged.list()?.toSet())
+      assertEquals(1, abandoned.promise.settlements.get())
+    } finally {
+      requests.destroy()
+      resumeRead.countDown()
+      staged.deleteRecursively()
+    }
   }
 
   private fun withHost(test: suspend CoroutineScope.(ActivityScenario<PhotoPickerTestActivity>) -> Unit) {
@@ -94,17 +153,16 @@ class PhotoPickerLifecycleTest {
 
   private fun CoroutineScope.startPick(
     host: ActivityScenario<PhotoPickerTestActivity>,
-    signal: CompletableDeferred<List<Uri>> = CompletableDeferred()
+    requests: PhotoPickerRequests = picker,
+    limit: Int = 1
   ): Pick {
-    val outcome = CompletableDeferred<Result<List<Uri>>>()
+    val promise = PickerPromise()
     var requestCode = -1
     host.onActivity { activity ->
-      launch(Dispatchers.Main.immediate) {
-        outcome.complete(runCatching { awaitPhotoPickerResult(activity, 1, signal) })
-      }
+      requests.pick(CoroutineScope(coroutineContext + Dispatchers.Main.immediate), activity, limit, promise)
       requestCode = activity.lastRequestCode
     }
-    return Pick(requestCode, outcome)
+    return Pick(requestCode, promise)
   }
 
   private fun deliver(host: ActivityScenario<PhotoPickerTestActivity>, requestCode: Int, uri: Uri?) {
@@ -114,8 +172,27 @@ class PhotoPickerLifecycleTest {
     }
   }
 
-  private data class Pick(val requestCode: Int, val outcome: CompletableDeferred<Result<List<Uri>>>) {
-    suspend fun await(): Result<List<Uri>> = withTimeout(PICKER_RESULT_GRACE_MS * 2) { outcome.await() }
+  private fun save(uri: Uri) =
+    PhotoTempSaveSuccess(requireNotNull(uri.lastPathSegment), uri.toString(), 1, 1, 1, "session", 0)
+
+  private data class Pick(val requestCode: Int, val promise: PickerPromise) {
+    val outcome get() = promise.outcome
+    suspend fun await(): Result<List<String>> = withTimeout(PICKER_RESULT_GRACE_MS * 2) { outcome.await() }
+  }
+
+  private class PickerPromise : Promise {
+    val settlements = AtomicInteger()
+    val outcome = CompletableDeferred<Result<List<String>>>()
+
+    override fun resolve(value: Any?) {
+      settlements.incrementAndGet()
+      outcome.complete(Result.success((value as List<*>).map { (it as Map<*, *>)["uri"] as String }))
+    }
+
+    override fun reject(code: String?, message: String?, cause: Throwable?) {
+      settlements.incrementAndGet()
+      outcome.complete(Result.failure(CodedException(checkNotNull(code), checkNotNull(message), cause)))
+    }
   }
 }
 

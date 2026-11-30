@@ -18,13 +18,10 @@ internal const val PICKER_RESULT_GRACE_MS = 5_000L
 @MainThread
 internal suspend fun awaitPhotoPickerResult(
   activity: ComponentActivity,
-  limit: Int,
-  result: CompletableDeferred<List<Uri>>
+  limit: Int
 ): List<Uri> {
   val lifecycle = activity.lifecycle
-  if (lifecycle.currentState == Lifecycle.State.DESTROYED) {
-    throw CodedException("E_PICKER_INTERRUPTED", "photo picker activity was destroyed", null)
-  }
+  val result = CompletableDeferred<List<Uri>>()
 
   // Android routes by request code. A fresh registry key prevents an abandoned result from reaching a retry.
   val launcher = activity.activityResultRegistry.register("photo-temp:${UUID.randomUUID()}", PhotoPickerContract(limit)) {
@@ -50,16 +47,12 @@ internal suspend fun awaitPhotoPickerResult(
     override fun onResume(owner: LifecycleOwner) = focusListener.onWindowFocusChanged(decor.hasWindowFocus())
 
     override fun onPause(owner: LifecycleOwner) = handler.removeCallbacks(missingResult)
-
-    override fun onDestroy(owner: LifecycleOwner) {
-      result.completeExceptionally(CodedException("E_PICKER_INTERRUPTED", "photo picker activity was destroyed", null))
-    }
   }
 
   return try {
     lifecycle.addObserver(activityObserver)
     focusObserver.addOnWindowFocusChangeListener(focusListener)
-    if (!result.isCompleted) launcher.launch(Unit)
+    launcher.launch(Unit)
     result.await()
   } finally {
     handler.removeCallbacks(missingResult)
