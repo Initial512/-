@@ -334,6 +334,108 @@ def test_batch_replay_reads_all_versions_once(sync):
     assert len(version_reads) == 1
 
 
+@pytest.mark.parametrize("duplicates", [1, 99])
+def test_mixed_batch_loads_and_decrypts_each_historical_version_once(
+    sync, monkeypatch, duplicates
+):
+    assert consent(sync).status_code == 200
+    distinct = (duplicates + 1) // 2
+    originals = [
+        operation(entity_id=f"profile-{i}", payload={"index": i})
+        for i in range(distinct)
+    ]
+    assert push(sync, originals).status_code == 200
+    conflicts = [
+        operation(entity_id=originals[0]["entity_id"], payload={"conflict": i})
+        for i in range(duplicates - distinct)
+    ]
+    if conflicts:
+        first = push(sync, conflicts)
+        assert first.status_code == 200
+        assert {r["status"] for r in first.json()["results"]} == {"conflict"}
+
+    fresh = operation(entity_type="weight_entry", entity_id="fresh")
+    operations = [*conflicts, fresh, *originals]
+    batch_id = str(uuid4())
+    version_reads = []
+    opened_versions = []
+    service = sync.app.state.health_sync
+    original_open = service.open
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _executemany):
+        if "FROM health_record_versions" in statement:
+            version_reads.append(statement)
+
+    def count_open(value, user_id, entity_type, entity_id, revision, kind="record"):
+        if kind == "version":
+            opened_versions.append((user_id, entity_type, entity_id, revision))
+        return original_open(value, user_id, entity_type, entity_id, revision, kind)
+
+    monkeypatch.setattr(service, "open", count_open)
+    event.listen(sync.engine, "before_cursor_execute", capture)
+    try:
+        response = push(sync, operations, batch_id=batch_id)
+        mixed_counts = (len(version_reads), len(opened_versions))
+        version_reads.clear()
+        opened_versions.clear()
+        replay = push(sync, operations, batch_id=batch_id)
+        replay_counts = (len(version_reads), len(opened_versions))
+    finally:
+        event.remove(sync.engine, "before_cursor_execute", capture)
+
+    print(
+        f"{duplicates} duplicates: mixed SQL/decrypt {mixed_counts}; replay {replay_counts}"
+    )
+    assert response.status_code == 200
+    assert replay.json() == response.json()
+    results = response.json()["results"]
+    assert [r["operation_id"] for r in results] == [
+        op["operation_id"] for op in operations
+    ]
+    assert [r["status"] for r in results] == (
+        ["duplicate"] * len(conflicts) + ["accepted"] + ["duplicate"] * distinct
+    )
+    assert [r["revision"] for r in results] == [1] * len(operations)
+    assert [r["record"]["payload"] for r in results] == (
+        [originals[0]["payload"]] * len(conflicts)
+        + [fresh["payload"]]
+        + [op["payload"] for op in originals]
+    )
+    assert mixed_counts == replay_counts == (1, distinct + 1)
+
+
+def test_historical_version_missing_for_one_account_is_not_filled_from_another(sync):
+    other = login(sync.auth, register(sync.auth))
+    assert consent(sync).status_code == 200
+    assert consent(sync, other).status_code == 200
+    batch_id = str(uuid4())
+    original = operation(payload={"owner": "a"})
+    assert push(sync, original, batch_id=batch_id).status_code == 200
+    other_op = {**original, "payload": {"owner": "b"}}
+    assert push(sync, other_op, batch_id=batch_id, tokens=other).status_code == 200
+    with Session(sync.engine) as db, db.begin():
+        db.delete(db.get(HealthRecordVersion, (sync.user, "profile", "local", 1)))
+
+    original_retry = push(sync, original, batch_id=batch_id)
+    fresh = operation(entity_type="meal", entity_id="fresh")
+    mixed = push(sync, [original, fresh])
+    other_retry = push(sync, other_op, batch_id=batch_id, tokens=other)
+    assert original_retry.status_code == 200
+    assert mixed.status_code == other_retry.status_code == 200
+    previous = original_retry.json()["results"][0]
+    assert previous == {
+        "operation_id": original["operation_id"],
+        "status": "accepted",
+        "entity_type": "profile",
+        "entity_id": "local",
+        "revision": 1,
+    }
+    duplicate, accepted = mixed.json()["results"]
+    assert duplicate == {**previous, "status": "duplicate"}
+    assert accepted["record"]["payload"] == fresh["payload"]
+    assert other_retry.json()["results"][0]["record"]["payload"] == {"owner": "b"}
+
+
 def test_snapshot_bulk_insert_excludes_payload_and_bootstrap_joins_versions(sync):
     assert consent(sync).status_code == 200
     assert (
@@ -400,14 +502,34 @@ def test_snapshot_is_immutable_and_pull_uses_exact_version(sync):
     ]
 
 
-def test_reliable_profile_three_way_merge_and_missing_base_archive(sync):
+def test_reliable_profile_three_way_merge_and_missing_base_archive(sync, monkeypatch):
     assert consent(sync).status_code == 200
     base = {"name": "a", "height": 170, "age": 30}
-    assert push(sync, operation(payload=base)).status_code == 200
-    current = push(sync, operation(base=1, payload={**base, "name": "b"}))
-    assert current.json()["results"][0]["revision"] == 2
-    merged = push(sync, operation(base=1, payload={**base, "height": 175}))
-    assert merged.json()["results"][0]["record"]["payload"] == {
+    first = operation(payload=base)
+    second = operation(base=1, payload={**base, "name": "b"})
+    assert push(sync, first).status_code == 200
+    assert push(sync, second).json()["results"][0]["revision"] == 2
+
+    service = sync.app.state.health_sync
+    original_open = service.open
+    opened_revisions = []
+
+    def count_open(value, user_id, entity_type, entity_id, revision, kind="record"):
+        if kind == "version":
+            opened_revisions.append(revision)
+        return original_open(value, user_id, entity_type, entity_id, revision, kind)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "open", count_open)
+        merged = push(
+            sync, [first, operation(base=1, payload={**base, "height": 175}), second]
+        )
+    assert merged.status_code == 200
+    assert sorted(opened_revisions) == [1, 2, 3]
+    first_result, merged_result, second_result = merged.json()["results"]
+    assert first_result["record"]["payload"] == base
+    assert second_result["record"]["payload"] == second["payload"]
+    assert merged_result["record"]["payload"] == {
         "name": "b",
         "height": 175,
         "age": 30,
@@ -856,3 +978,193 @@ def test_revoked_session_is_rejected_under_sync_transaction_lock(sync):
     assert consent(sync).status_code == 401
     with Session(sync.engine) as db:
         assert db.scalar(select(func.count()).select_from(HealthRecord)) == 0
+
+
+def test_merge_preserves_canonical_semantics_photos_and_item_order():
+    from app.health_sync import HealthSync
+
+    service = HealthSync.__new__(HealthSync)
+    a, b, c, d = str(uuid4()), str(uuid4()), str(uuid4()), str(uuid4())
+    p1, p2, p3 = str(uuid4()), str(uuid4()), str(uuid4())
+
+    # Single-sided updates, both-sided same value (with different key order),
+    # missing field vs null, and non-mutation of cached inputs.
+    base = {"keep": "same", "cur": 1, "inc": 1, "both": {"x": 1, "y": 2}, "gone": "v"}
+    current = {
+        "keep": "same",
+        "cur": 2,
+        "inc": 1,
+        "both": {"y": 3, "x": 1},
+        "gone": "v",
+        "only_cur": None,
+    }
+    incoming = {
+        "keep": "same",
+        "cur": 1,
+        "inc": 2,
+        "both": {"x": 1, "y": 3},
+        "only_inc": "added",
+    }
+    base_snapshot, current_snapshot, incoming_snapshot = (
+        dict(base),
+        dict(current),
+        dict(incoming),
+    )
+    ok, merged = service.merge("profile", base, current, incoming)
+    assert ok is True
+    assert merged == {
+        "keep": "same",
+        "cur": 2,
+        "inc": 2,
+        "both": {"x": 1, "y": 3},
+        "only_cur": None,
+        "only_inc": "added",
+    }
+    assert (base, current, incoming) == (
+        base_snapshot,
+        current_snapshot,
+        incoming_snapshot,
+    )
+
+    # Missing field vs null is distinct and conflicts when modified on both sides.
+    assert service.merge("profile", {}, {"note": None}, {"note": "x"}) == (False, None)
+    assert service.merge("profile", {"note": None}, {}, {"note": "x"}) == (False, None)
+    assert service.merge("profile", {"note": None}, {"note": "x"}, {}) == (False, None)
+    assert service.merge("profile", {"note": "x"}, {}, {}) == (True, {})
+    assert service.merge("profile", {"note": "x"}, {"note": None}, {"note": None}) == (
+        True,
+        {"note": None},
+    )
+
+    # Canonical JSON type distinctions: int vs float, int vs bool, 0.0 vs -0.0.
+    for cur_val, inc_val in ((1, 1.0), (1, True), (0, False), (0.0, -0.0), ("1", 1)):
+        assert service.merge(
+            "profile", {"v": "base"}, {"v": cur_val}, {"v": inc_val}
+        ) == (False, None)
+        assert service.merge(
+            "profile", {"v": cur_val}, {"v": cur_val}, {"v": inc_val}
+        ) == (True, {"v": inc_val})
+
+    # Photo deletion priority and meal list ordering.
+    meal_base = {
+        "food_items": [{"id": a, "kcal": 100}, {"id": b, "kcal": 200}],
+        "photos": [
+            {"id": p1, "status": "uploaded", "seq": 1},
+            {"id": p2, "status": "uploaded", "seq": 2},
+            {"id": p3, "status": "uploaded", "seq": 3},
+        ],
+    }
+    meal_current = {
+        "food_items": [
+            {"id": b, "kcal": 210},
+            {"id": a, "kcal": 100},
+            {"id": c, "kcal": 300},
+        ],
+        "photos": [
+            {"id": p1, "status": "deleted", "seq": 1},
+            {"id": p2, "status": "uploaded", "seq": 20},
+        ],
+    }
+    meal_incoming = {
+        "food_items": [
+            {"id": a, "kcal": 110},
+            {"id": b, "kcal": 200},
+            {"id": d, "kcal": 400},
+        ],
+        "photos": [
+            {"id": p1, "status": "uploaded", "seq": 99},
+            {"id": p2, "status": "deleted", "seq": 2},
+            {"id": p3, "status": "uploaded", "seq": 3},
+        ],
+    }
+    ok, merged_meal = service.merge("meal", meal_base, meal_current, meal_incoming)
+    assert ok is True
+    assert [item["id"] for item in merged_meal["food_items"]] == [b, a, c, d]
+    assert merged_meal["food_items"][0]["kcal"] == 210
+    assert merged_meal["food_items"][1]["kcal"] == 110
+    assert merged_meal["photos"] == [
+        {"id": p1, "status": "deleted", "seq": 1},
+        {"id": p2, "status": "deleted", "seq": 2},
+        {"id": p3, "status": "deleted", "seq": 3},
+    ]
+
+    # Single-sided incoming reorder is preserved when current == base.
+    reordered = {**meal_base, "food_items": list(reversed(meal_base["food_items"]))}
+    ok, merged_reorder = service.merge("meal", meal_base, meal_base, reordered)
+    assert ok is True
+    assert [item["id"] for item in merged_reorder["food_items"]] == [b, a]
+
+
+def test_merge_canonical_deduplication_and_simple_path_work(monkeypatch):
+    import app.health_sync as health_sync
+
+    service = health_sync.HealthSync.__new__(health_sync.HealthSync)
+    original_canonical = health_sync.canonical
+
+    def run_and_count(entity_type, base, current, incoming):
+        calls = 0
+
+        def counted(value):
+            nonlocal calls
+            calls += 1
+            return original_canonical(value)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(health_sync, "canonical", counted)
+            result = service.merge(entity_type, base, current, incoming)
+        return result, calls
+
+    # Simple path (incoming == base on all keys): never serializes current (2 calls/key).
+    base = {"a": 1, "b": "two", "c": 3}
+    (_, _), simple_calls = run_and_count(
+        "profile", base, {**base, "a": 10}, dict(base)
+    )
+    assert simple_calls == 6
+
+    # Incoming-only edit on 1 key: 2 calls each for unchanged keys + 3 (not 4) for edited key.
+    (ok, merged), inc_calls = run_and_count(
+        "profile", base, dict(base), {**base, "a": 2}
+    )
+    assert ok is True and merged["a"] == 2
+    assert inc_calls == 7
+
+    # Both-sided same edit on 1 key: 3 (not 6) calls on that key.
+    (ok, merged), both_same_calls = run_and_count(
+        "profile", base, {**base, "a": 2}, {**base, "a": 2}
+    )
+    assert ok is True and merged["a"] == 2
+    assert both_same_calls == 7
+
+    # True conflict on a single-key record: 3 (not 6) calls.
+    (ok, _), conflict_calls = run_and_count("profile", {"a": 1}, {"a": 2}, {"a": 3})
+    assert ok is False
+    assert conflict_calls == 3
+
+    # Meal item merge: 3 (not 6) list serializations + at most once per side per item.
+    u1, u2, u3 = str(uuid4()), str(uuid4()), str(uuid4())
+    m_base = {
+        "food_items": [
+            {"id": u1, "kcal": 100},
+            {"id": u2, "kcal": 200},
+            {"id": u3, "kcal": 300},
+        ]
+    }
+    m_cur = {
+        "food_items": [
+            {"id": u1, "kcal": 150},
+            {"id": u2, "kcal": 200},
+            {"id": u3, "kcal": 350},
+        ]
+    }
+    m_inc = {
+        "food_items": [
+            {"id": u1, "kcal": 100},
+            {"id": u2, "kcal": 250},
+            {"id": u3, "kcal": 350},
+        ]
+    }
+    # Top-level list: 3 calls; u1 (i==b): 2; u2 (c==b!=i): 3; u3 (i==c!=b): 3 => 11 total (was 22).
+    (ok, merged_meal), meal_calls = run_and_count("meal", m_base, m_cur, m_inc)
+    assert ok is True
+    assert [item["kcal"] for item in merged_meal["food_items"]] == [150, 250, 350]
+    assert meal_calls == 11

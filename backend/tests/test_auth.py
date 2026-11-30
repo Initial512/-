@@ -1,14 +1,26 @@
+import hmac
 import os
-from uuid import uuid4
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from threading import BoundedSemaphore
+from unittest.mock import Mock
+from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text, select
+from sqlalchemy import create_engine, func, text, select
 from sqlalchemy.orm import Session
 from app.config import Settings
 from app.auth_schemas import CURRENT_AGREEMENTS
 from app.main import create_app
-from app.db import Base, User, AuthSession, Challenge, AIRequest, SecurityAudit
+from app.db import (
+    Base,
+    User,
+    AuthSession,
+    Challenge,
+    AIRequest,
+    AuthRate,
+    SecurityAudit,
+)
 from app.mail import TestMailbox
 from app.provider import BUNDLE
 
@@ -285,6 +297,245 @@ def test_rate_limit(authenv):
     ]
     assert codes[:8] == [401] * 8
     assert codes[-1] == 429
+
+
+@pytest.mark.parametrize("action", ["register", "login"])
+def test_email_rate_rows_are_bounded_across_windows(authenv, action, monkeypatch):
+    _, _, now, app = authenv
+    accounts = app.state.accounts
+    monkeypatch.setattr(accounts, "verify_hash", lambda *_: False)
+    body = {"password": PASSWORD}
+    expected = 401
+    if action == "register":
+        # Reject at agreement validation, after the rate write and before account creation.
+        body["agreements"] = {"terms_version": "expired", "privacy_version": "expired"}
+        expected = 409
+
+    # Measure through the HTTP handlers. No purge runs during these windows.
+    counts = []
+    with TestClient(app, client=("198.51.100.10", 12345)) as source:
+        for window in range(10):
+            for index in range(40):
+                address = f"bulk-{window}-{index}@example.com"
+                response = source.post(
+                    f"/v1/auth/{action}", json={**body, "email": address}
+                )
+                assert response.status_code == expected
+            response = source.post(
+                f"/v1/auth/{action}", json={**body, "email": "over-budget@example.com"}
+            )
+            assert response.status_code == 429
+            with Session(app.state.engine) as db:
+                counts.append(db.scalar(select(func.count()).select_from(AuthRate)))
+            now[0] += 900
+    print(f"{action}: auth rate rows {counts}")
+    assert counts[0] <= 41
+    assert counts[-1] <= 257
+
+
+def test_login_rate_is_scoped_to_source_without_revealing_account_existence(authenv):
+    attacker, _, now, app = authenv
+    email = register(authenv, "known@example.com")
+
+    def bad_login(client, address, forged_source):
+        response = client.post(
+            "/v1/auth/login",
+            json={"email": address, "password": NEW_PASSWORD},
+            headers={"X-Forwarded-For": forged_source},
+        )
+        return (
+            response.status_code,
+            response.json()["error"],
+            response.headers.get("Retry-After"),
+        )
+
+    for attempt in range(9):
+        forged_source = f"203.0.113.{attempt + 1}"
+        existing = bad_login(attacker, email, forged_source)
+        missing = bad_login(attacker, "unknown@example.com", forged_source)
+        assert existing == missing
+        assert (existing[0], existing[1]["code"], existing[2]) == (
+            (401, "auth", None) if attempt < 8 else (429, "rate_limited", "900")
+        )
+
+    with TestClient(app, client=("198.51.100.11", 12345)) as other:
+        existing = bad_login(other, email, "203.0.113.1")
+        assert existing == bad_login(other, "unknown@example.com", "203.0.113.2")
+        assert (existing[0], existing[1]["code"]) == (401, "auth")
+        now[0] += 5
+        login((other,), email)
+
+
+def test_cross_source_login_reopens_a_real_password_check_without_a_window_lock(
+    authenv, monkeypatch
+):
+    first, _, now, app = authenv
+    email = register(authenv, "shared-budget@example.com")
+    accounts = app.state.accounts
+    verified_real_hash = []
+    verify = accounts.verify_hash
+
+    def observe_verify(hashed, password):
+        verified_real_hash.append(hashed != accounts.dummy)
+        return verify(hashed, password)
+
+    monkeypatch.setattr(accounts, "verify_hash", observe_verify)
+
+    def attempt(client, address=email, password=NEW_PASSWORD):
+        response = client.post(
+            "/v1/auth/login", json={"email": address, "password": password}
+        )
+        return (
+            response.status_code,
+            response.json().get("error"),
+            response.headers.get("Retry-After"),
+        )
+
+    with (
+        TestClient(app, client=("198.51.100.11", 12345)) as second,
+        TestClient(app, client=("198.51.100.12", 12345)) as third,
+    ):
+        expected = attempt(first)
+        assert (expected[0], expected[1]["code"], expected[2]) == (401, "auth", None)
+        for source in (first, second, second, first, second, first, second):
+            assert attempt(source, address=f" {email.upper()} ") == expected
+        assert verified_real_hash == [True] * 8
+
+        assert attempt(third) == attempt(third, "unknown@example.com") == expected
+        assert verified_real_hash[-2:] == [False, False]
+
+        now[0] += 4
+        assert attempt(second) == expected
+        assert verified_real_hash[-1] is False
+        now[0] += 1
+        login((third,), email)
+        assert verified_real_hash[-1] is True
+        # The success clears the account budget while prior source counters remain.
+        assert attempt(second) == expected
+        assert verified_real_hash[-1] is True
+
+
+def test_refresh_recovers_session_during_sustained_login_contention(
+    authenv, monkeypatch
+):
+    first, _, now, app = authenv
+    email = register(authenv, "recovery-under-contention@example.com")
+    old = login(authenv, email)
+    identity = first.get("/v1/me", headers=headers(old)).json()["id"]
+    now[0] += old["expires_in"]
+    assert first.get("/v1/me", headers=headers(old)).status_code == 401
+
+    accounts = app.state.accounts
+    real_checks = []
+    verify = accounts.verify_hash
+
+    def observe_verify(hashed, password):
+        real_checks.append(hashed != accounts.dummy)
+        return verify(hashed, password)
+
+    monkeypatch.setattr(accounts, "verify_hash", observe_verify)
+
+    def attempt(client, password):
+        reply = client.post(
+            "/v1/auth/login", json={"email": email, "password": password}
+        )
+        assert reply.status_code == 401
+        assert reply.json()["error"]["code"] == "auth"
+        return real_checks[-1]
+
+    with (
+        TestClient(app, client=("198.51.100.21", 12345)) as second,
+        TestClient(app, client=("198.51.100.22", 12345)) as device,
+    ):
+        for source in (first, second) * 4:
+            assert attempt(source, NEW_PASSWORD) is True
+
+        # Fixed ordering models a failed request winning each replenished slot.
+        # The clock never advances between that request and the legitimate one.
+        for tick in range(3):
+            now[0] += 5
+            assert attempt(first, NEW_PASSWORD) is True
+            assert attempt(second, NEW_PASSWORD) is False
+            assert attempt(device, PASSWORD) is False
+
+            if tick == 1:
+                recovered = device.post(
+                    "/v1/auth/refresh", json={"refresh_token": old["refresh_token"]}
+                )
+                assert recovered.status_code == 200
+                assert recovered.json()["refresh_token"] != old["refresh_token"]
+                me = device.get("/v1/me", headers=headers(recovered.json()))
+                assert me.status_code == 200
+                assert me.json()["id"] == identity
+                # Refresh must not reopen password checks for ongoing guesses.
+                assert attempt(second, NEW_PASSWORD) is False
+
+    assert sum(real_checks) == 11
+
+
+def test_cross_source_login_burst_is_reserved_atomically(authenv, monkeypatch):
+    _, _, _, app = authenv
+    email = register(authenv, "atomic-budget@example.com")
+    accounts = app.state.accounts
+
+    def attempt(source):
+        with TestClient(app, client=(f"198.51.100.{source}", 12345)) as client:
+            response = client.post(
+                "/v1/auth/login", json={"email": email, "password": NEW_PASSWORD}
+            )
+            assert response.status_code == 401
+
+    verified_real_hash = []
+    monkeypatch.setattr(
+        accounts,
+        "verify_hash",
+        lambda hashed, _: verified_real_hash.append(hashed != accounts.dummy) or False,
+    )
+    # Isolate the database-backed limit from the per-process semaphore.
+    monkeypatch.setattr(accounts, "password_slots", BoundedSemaphore(12))
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        list(pool.map(attempt, range(1, 13)))
+    assert len(verified_real_hash) == 12
+    assert sum(verified_real_hash) == 8
+
+
+@pytest.mark.parametrize("existing_budget", [False, True])
+def test_busy_password_slots_do_not_charge_account_budget(
+    authenv, monkeypatch, existing_budget
+):
+    client, _, now, app = authenv
+    email = register(authenv, "busy-password-slots@example.com")
+    accounts = app.state.accounts
+    with Session(app.state.engine) as db:
+        user_id = db.scalar(select(User.id).where(User.email == email))
+    pepper = accounts.cfg.auth_pepper.get_secret_value().encode()
+    key = hmac.digest(pepper, f"login:account:{user_id}".encode(), "sha256").hex()
+
+    def budget():
+        with Session(app.state.engine) as db:
+            row = db.get(AuthRate, key)
+            return (row.window, row.count) if row is not None else None
+
+    body = {"email": email, "password": NEW_PASSWORD}
+    if existing_budget:
+        assert client.post("/v1/auth/login", json=body).status_code == 401
+    before = budget()
+    assert before == ((now[0] // 900, now[0] + 5) if existing_budget else None)
+
+    hasher = Mock(wraps=accounts.hasher)
+    monkeypatch.setattr(accounts, "hasher", hasher)
+    with ExitStack() as held:
+        while accounts.password_slots.acquire(blocking=False):
+            held.callback(accounts.password_slots.release)
+        response = client.post("/v1/auth/login", json=body)
+        assert response.status_code == 429
+        hasher.verify.assert_not_called()
+        assert budget() == before
+
+    assert client.post("/v1/auth/login", json=body).status_code == 401
+    assert hasher.verify.call_count == 1
+    assert hasher.verify.call_args.args[0] != accounts.dummy
+    assert budget() == (now[0] // 900, now[0] + (10 if existing_budget else 5))
 
 
 def test_two_user_task_isolation(authenv):

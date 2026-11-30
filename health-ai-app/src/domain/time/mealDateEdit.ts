@@ -10,6 +10,16 @@ export class MealDateEditError extends Error {
   }
 }
 
+export function assertMealTimeReached(
+  capturedAtUtc: number, now: number, tzOffsetMin: number, action: 'dateEdit' | 'backfill',
+): void {
+  if (capturedAtUtc <= now) return;
+  const clock = formatClock(capturedAtUtc, tzOffsetMin);
+  throw new MealDateEditError('future_time', action === 'dateEdit'
+    ? `这一餐原来的时间 ${clock} 还没到，暂时不能改到这一天`
+    : `这一餐的时间 ${clock} 还没到，暂时不能补记`);
+}
+
 export interface MealDateEditInput {
   capturedAtUtc: number;
   tzOffsetMin: number;
@@ -38,7 +48,6 @@ export function computeMealDateEdit(i: MealDateEditInput): { capturedAtUtc: numb
     local.getUTCHours(), local.getUTCMinutes(), local.getUTCSeconds(), local.getUTCMilliseconds()) - i.tzOffsetMin * 60_000;
   const statisticsDate = computeStatisticsDate(capturedAtUtc, i.tzOffsetMin, cutoff);
   if (statisticsDate !== i.selectedDate) throw new MealDateEditError('invalid', '统计日校验失败');
-  if (capturedAtUtc > i.now) throw new MealDateEditError('future_time',
-    `这一餐原来的时间 ${formatClock(i.capturedAtUtc, i.tzOffsetMin)} 还没到，暂时不能改到这一天`);
+  assertMealTimeReached(capturedAtUtc, i.now, i.tzOffsetMin, 'dateEdit');
   return { capturedAtUtc, statisticsDate };
 }

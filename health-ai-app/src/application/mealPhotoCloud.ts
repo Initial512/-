@@ -300,7 +300,8 @@ export class MealPhotoCloud {
     for (const photo of await this.eligible(confirmation.context, db)) {
       if (confirmation.digests.get(photo.id) !== photo.sha256) continue;
       if (await files.exists(photo.relative_path)
-        && (await files.size(photo.relative_path) !== photo.byte_size || await files.sha256(photo.relative_path) !== photo.sha256)) continue;
+        && (await files.size(photo.relative_path) !== photo.byte_size
+          || (remove && await files.sha256(photo.relative_path) !== photo.sha256))) continue;
       const paths = new Set([photo.relative_path, thumbRelativePath(photo.relative_path)]);
       for (const path of paths) if (await files.exists(path)) bytes += await files.size(path);
       if (!remove) continue;

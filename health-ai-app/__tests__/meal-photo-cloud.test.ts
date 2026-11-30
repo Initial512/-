@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
 import { cacheSize, clearCache } from '../src/application/clearCache.ts';
 import { HEALTH_SYNC_CONSENT_VERSION } from '../src/application/cloudSync.ts';
 import { MealPhotoCloud, PHOTO_ACCOUNT_CONSENT_SETTING, removeMealPhoto } from '../src/application/mealPhotoCloud.ts';
@@ -106,6 +107,53 @@ test('仅授权后新照片入队，离线保存和断点重试后可清理，�
     assert.ok(await deps.files.exists(thumbRelativePath(saved.photo.relative_path)));
     assert.equal(await cacheSize(cacheDeps), 2 * (CHUNK + 8));
     assert.ok(requests.every(path => path.startsWith('/v1/sync/photos/')));
+  } finally { await cloud.close(); env.cleanup(); }
+});
+
+test('缓存测算只读取尺寸，保留主图、缩略图和缺失文件的计数规则', async t => {
+  const { env, deps, save } = await setup();
+  const { db, files } = deps;
+  const fullRead = t.mock.fn((path: string) => readFile(files.toUri(path)));
+  const hash = t.mock.fn(async (path: string) => createHash('sha256').update(await fullRead(path)).digest('hex'));
+  const remove = t.mock.fn((path: string) => files.remove(path));
+  const tracedFiles = {
+    ...files, sha256: hash, remove,
+    readBase64: async (path: string) => (await fullRead(path)).toString('base64'),
+  };
+  const authorized = t.mock.fn(async (_path: string, input: unknown) => ({
+    confirmed: (input as Ref[]).map(ref => ref.photo_id),
+  }));
+  const cloud = new MealPhotoCloud({ ...deps, files: tracedFiles, ownerCurrent: () => true, authorized });
+  try {
+    const both = (await save(101)).photo;
+    const mainOnly = (await save(102)).photo;
+    const thumbOnly = (await save(103)).photo;
+    const missing = (await save(104)).photo;
+    const wrongSize = (await save(105)).photo;
+    for (const photo of [both, mainOnly, thumbOnly, missing, wrongSize]) {
+      await db.runAsync('INSERT INTO meal_photo_backup(photo_id,generation,confirmed_sha256) VALUES(?,1,?)',
+        [photo.id, photo.sha256]);
+    }
+    await files.remove(thumbRelativePath(mainOnly.relative_path));
+    await files.remove(thumbOnly.relative_path);
+    await files.remove(missing.relative_path);
+    await files.remove(thumbRelativePath(missing.relative_path));
+    await writeFile(files.toUri(wrongSize.relative_path), Buffer.alloc(106));
+
+    const cacheDeps = { ...deps, files: tracedFiles, photoCloud: cloud };
+    assert.equal(await cacheSize(cacheDeps), 2 * 101 + 102 + 103);
+    assert.deepEqual({
+      fullReads: fullRead.mock.callCount(), hashes: hash.mock.callCount(), deletes: remove.mock.callCount(),
+      cloudRequests: authorized.mock.callCount(),
+    }, { fullReads: 0, hashes: 0, deletes: 0, cloudRequests: 0 });
+
+    await writeFile(files.toUri(both.relative_path), Buffer.alloc(101));
+    await clearCache(cacheDeps);
+    assert.ok(await files.exists(both.relative_path), '删除前仍需用哈希拦截等长但损坏的主图');
+    assert.ok(await files.exists(thumbRelativePath(both.relative_path)));
+    assert.ok(await files.exists(wrongSize.relative_path));
+    assert.equal(await files.exists(mainOnly.relative_path), false);
+    assert.equal(await files.exists(thumbRelativePath(thumbOnly.relative_path)), false);
   } finally { await cloud.close(); env.cleanup(); }
 });
 
