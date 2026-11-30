@@ -1,13 +1,15 @@
 import hmac
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
-from threading import BoundedSemaphore
+from threading import Barrier, BoundedSemaphore, Event, Lock
 from unittest.mock import Mock
 from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, text, select
+from sqlalchemy import create_engine, event, func, text, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from app.config import Settings
 from app.auth_schemas import CURRENT_AGREEMENTS
@@ -772,3 +774,510 @@ def test_agreements_are_explicit_versioned_and_scoped_to_account(authenv):
             **versions,
             "accepted_at": now[0],
         }
+
+
+class _ObservedPasswordSlots:
+    def __init__(self, inner, on_wait=None):
+        self._inner = inner
+        self._on_wait = on_wait
+        self.calls = []
+        self._lock = Lock()
+
+    def acquire(self, blocking=True, timeout=None):
+        with self._lock:
+            self.calls.append((blocking, timeout))
+        if blocking and timeout is not None:
+            if self._inner.acquire(blocking=False):
+                return True
+            if self._on_wait is not None:
+                self._on_wait()
+            return self._inner.acquire(blocking=True, timeout=timeout)
+        if timeout is None:
+            return self._inner.acquire(blocking=blocking)
+        return self._inner.acquire(blocking=blocking, timeout=timeout)
+
+    def release(self, n=1):
+        return self._inner.release(n)
+
+
+def _track_pool_checkouts(engine):
+    state = {"checked_out": 0, "checkout_events": 0, "lock": Lock()}
+
+    def on_checkout(dbapi_conn, conn_record, conn_proxy):
+        with state["lock"]:
+            state["checked_out"] += 1
+            state["checkout_events"] += 1
+
+    def on_checkin(dbapi_conn, conn_record):
+        with state["lock"]:
+            state["checked_out"] -= 1
+
+    event.listen(engine, "checkout", on_checkout)
+    event.listen(engine, "checkin", on_checkin)
+
+    def stop():
+        event.remove(engine, "checkout", on_checkout)
+        event.remove(engine, "checkin", on_checkin)
+
+    return state, stop
+
+
+def test_login_password_slot_waits_and_proceeds_when_slot_releases_within_deadline(
+    authenv, monkeypatch
+):
+    client, _, _, app = authenv
+    accounts = app.state.accounts
+    emails = [register(authenv, f"slot-wait-{i}@example.com") for i in range(5)]
+    with Session(app.state.engine) as db:
+        holder_hashes = set(
+            db.scalars(select(User.password_hash).where(User.email.in_(emails[:4])))
+        )
+
+    pool_state, stop_pool = _track_pool_checkouts(app.state.engine)
+    barrier = Barrier(4)
+    all_four_holding = Event()
+    release_one = Event()
+    release_rest = Event()
+    fifth_waiting = Event()
+    wait_snapshot = {}
+    metrics_lock = Lock()
+    active = 0
+    max_active = 0
+    verify_calls = 0
+
+    def on_wait():
+        with pool_state["lock"]:
+            wait_snapshot["checked_out"] = pool_state["checked_out"]
+            wait_snapshot["checkout_events"] = pool_state["checkout_events"]
+            wait_snapshot["pool_checkedout"] = app.state.engine.pool.checkedout()
+        fifth_waiting.set()
+
+    observed_slots = _ObservedPasswordSlots(accounts.password_slots, on_wait=on_wait)
+    monkeypatch.setattr(accounts, "password_slots", observed_slots)
+
+    real_verify = accounts.verify_hash
+
+    def gated_verify(hashed, password):
+        nonlocal active, max_active, verify_calls
+        with metrics_lock:
+            active += 1
+            max_active = max(max_active, active)
+            verify_calls += 1
+        try:
+            if hashed in holder_hashes:
+                slot_idx = barrier.wait(timeout=5)
+                if slot_idx == 0:
+                    all_four_holding.set()
+                    assert release_one.wait(timeout=5)
+                else:
+                    assert release_rest.wait(timeout=5)
+            return real_verify(hashed, password)
+        finally:
+            with metrics_lock:
+                active -= 1
+
+    monkeypatch.setattr(accounts, "verify_hash", gated_verify)
+
+    def do_login(index):
+        with TestClient(app, client=(f"198.51.100.{index + 1}", 12345)) as source:
+            return source.post(
+                "/v1/auth/login",
+                json={"email": emails[index], "password": PASSWORD},
+            )
+
+    try:
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            holders = [pool.submit(do_login, i) for i in range(4)]
+            assert all_four_holding.wait(timeout=5)
+            with pool_state["lock"]:
+                assert pool_state["checked_out"] == 0
+                assert app.state.engine.pool.checkedout() == 0
+
+            fifth = pool.submit(do_login, 4)
+            assert fifth_waiting.wait(timeout=5)
+            assert not fifth.done()
+            assert wait_snapshot["checked_out"] == 0
+            assert wait_snapshot["pool_checkedout"] == 0
+            with pool_state["lock"]:
+                assert pool_state["checked_out"] == 0
+                assert app.state.engine.pool.checkedout() == 0
+                assert pool_state["checkout_events"] == wait_snapshot["checkout_events"]
+
+            release_one.set()
+            fifth_response = fifth.result(timeout=5)
+            assert fifth_response.status_code == 200
+            me = client.get("/v1/me", headers=headers(fifth_response.json()))
+            assert me.status_code == 200
+            assert me.json()["email"] == emails[4]
+
+            release_rest.set()
+            holder_responses = [future.result(timeout=5) for future in holders]
+    finally:
+        release_one.set()
+        release_rest.set()
+        stop_pool()
+
+    assert [r.status_code for r in holder_responses] == [200] * 4
+    assert verify_calls == 5
+    assert max_active == 4
+    assert pool_state["checked_out"] == 0
+
+
+@pytest.mark.parametrize(
+    ("case", "use_existing_email", "password", "expect_real_hash"),
+    [
+        ("wrong_password", True, NEW_PASSWORD, True),
+        ("unknown_account", False, PASSWORD, False),
+    ],
+)
+def test_login_password_slot_wait_preserves_failure_paths(
+    authenv, monkeypatch, case, use_existing_email, password, expect_real_hash
+):
+    _, _, _, app = authenv
+    accounts = app.state.accounts
+    emails = [register(authenv, f"slot-fail-{case}-{i}@example.com") for i in range(5)]
+    target_email = emails[4] if use_existing_email else f"missing-{case}@example.com"
+    with Session(app.state.engine) as db:
+        holder_hashes = set(
+            db.scalars(select(User.password_hash).where(User.email.in_(emails[:4])))
+        )
+        target_user_id = (
+            db.scalar(select(User.id).where(User.email == target_email))
+            if use_existing_email
+            else None
+        )
+        initial_sessions = (
+            db.scalar(
+                select(func.count())
+                .select_from(AuthSession)
+                .where(AuthSession.user_id == target_user_id)
+            )
+            if target_user_id is not None
+            else 0
+        )
+
+    barrier = Barrier(4)
+    all_four_holding = Event()
+    release_one = Event()
+    release_rest = Event()
+    fifth_waiting = Event()
+    metrics_lock = Lock()
+    active = 0
+    max_active = 0
+    fifth_verified_hashes = []
+
+    observed_slots = _ObservedPasswordSlots(
+        accounts.password_slots, on_wait=fifth_waiting.set
+    )
+    monkeypatch.setattr(accounts, "password_slots", observed_slots)
+
+    real_verify = accounts.verify_hash
+
+    def gated_verify(hashed, pw):
+        nonlocal active, max_active
+        with metrics_lock:
+            active += 1
+            max_active = max(max_active, active)
+        try:
+            if hashed in holder_hashes:
+                slot_idx = barrier.wait(timeout=5)
+                if slot_idx == 0:
+                    all_four_holding.set()
+                    assert release_one.wait(timeout=5)
+                else:
+                    assert release_rest.wait(timeout=5)
+            else:
+                fifth_verified_hashes.append(hashed)
+            return real_verify(hashed, pw)
+        finally:
+            with metrics_lock:
+                active -= 1
+
+    monkeypatch.setattr(accounts, "verify_hash", gated_verify)
+
+    def do_login(index, email, pw):
+        with TestClient(app, client=(f"198.51.100.{index + 1}", 12345)) as source:
+            return source.post("/v1/auth/login", json={"email": email, "password": pw})
+
+    try:
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            holders = [pool.submit(do_login, i, emails[i], PASSWORD) for i in range(4)]
+            assert all_four_holding.wait(timeout=5)
+            fifth = pool.submit(do_login, 4, target_email, password)
+            assert fifth_waiting.wait(timeout=5)
+            release_one.set()
+            fifth_response = fifth.result(timeout=5)
+            release_rest.set()
+            holder_responses = [future.result(timeout=5) for future in holders]
+    finally:
+        release_one.set()
+        release_rest.set()
+
+    assert [r.status_code for r in holder_responses] == [200] * 4
+    assert fifth_response.status_code == 401
+    assert fifth_response.json()["error"]["code"] == "auth"
+    assert len(fifth_verified_hashes) == 1
+    assert (fifth_verified_hashes[0] != accounts.dummy) is expect_real_hash
+    assert max_active == 4
+    with Session(app.state.engine) as db:
+        if target_user_id is not None:
+            assert (
+                db.scalar(
+                    select(func.count())
+                    .select_from(AuthSession)
+                    .where(AuthSession.user_id == target_user_id)
+                )
+                == initial_sessions
+            )
+            assert (
+                db.scalar(
+                    select(func.count())
+                    .select_from(SecurityAudit)
+                    .where(
+                        SecurityAudit.user_id == target_user_id,
+                        SecurityAudit.event == "login_failed",
+                    )
+                )
+                == 1
+            )
+        else:
+            assert (
+                db.scalar(
+                    select(func.count())
+                    .select_from(SecurityAudit)
+                    .where(
+                        SecurityAudit.user_id.is_(None),
+                        SecurityAudit.event == "login_failed",
+                    )
+                )
+                == 1
+            )
+
+
+def test_login_password_slot_wait_timeout_returns_429_without_verify_session_or_db_conn(
+    authenv, monkeypatch
+):
+    _, _, _, app = authenv
+    accounts = app.state.accounts
+    assert accounts.login_password_slot_wait_seconds == 2.0
+    emails = [register(authenv, f"slot-timeout-{i}@example.com") for i in range(5)]
+    with Session(app.state.engine) as db:
+        holder_hashes = set(
+            db.scalars(select(User.password_hash).where(User.email.in_(emails[:4])))
+        )
+        fifth_user = db.scalar(select(User).where(User.email == emails[4]))
+        fifth_user_id = fifth_user.id
+        fifth_hash = fifth_user.password_hash
+        initial_sessions = db.scalar(
+            select(func.count())
+            .select_from(AuthSession)
+            .where(AuthSession.user_id == fifth_user_id)
+        )
+    pepper = accounts.cfg.auth_pepper.get_secret_value().encode()
+    fifth_account_key = hmac.digest(
+        pepper, f"login:account:{fifth_user_id}".encode(), "sha256"
+    ).hex()
+
+    pool_state, stop_pool = _track_pool_checkouts(app.state.engine)
+    barrier = Barrier(4)
+    all_four_holding = Event()
+    release_holders = Event()
+    fifth_waiting = Event()
+    wait_snapshot = {}
+    metrics_lock = Lock()
+    active = 0
+    max_active = 0
+    verified_hashes = []
+
+    def on_wait():
+        with pool_state["lock"]:
+            wait_snapshot["started_at"] = time.perf_counter()
+            wait_snapshot["checked_out"] = pool_state["checked_out"]
+            wait_snapshot["checkout_events"] = pool_state["checkout_events"]
+            wait_snapshot["pool_checkedout"] = app.state.engine.pool.checkedout()
+        fifth_waiting.set()
+
+    observed_slots = _ObservedPasswordSlots(accounts.password_slots, on_wait=on_wait)
+    monkeypatch.setattr(accounts, "password_slots", observed_slots)
+
+    real_verify = accounts.verify_hash
+
+    def gated_verify(hashed, password):
+        nonlocal active, max_active
+        with metrics_lock:
+            active += 1
+            max_active = max(max_active, active)
+            verified_hashes.append(hashed)
+        try:
+            if hashed in holder_hashes:
+                slot_idx = barrier.wait(timeout=5)
+                if slot_idx == 0:
+                    all_four_holding.set()
+                assert release_holders.wait(timeout=10)
+            return real_verify(hashed, password)
+        finally:
+            with metrics_lock:
+                active -= 1
+
+    monkeypatch.setattr(accounts, "verify_hash", gated_verify)
+
+    def do_login(index):
+        with TestClient(app, client=(f"198.51.100.{index + 1}", 12345)) as source:
+            return source.post(
+                "/v1/auth/login",
+                json={"email": emails[index], "password": PASSWORD},
+            )
+
+    try:
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            holders = [pool.submit(do_login, i) for i in range(4)]
+            assert all_four_holding.wait(timeout=5)
+            fifth = pool.submit(do_login, 4)
+            assert fifth_waiting.wait(timeout=5)
+
+            fifth_response = fifth.result(timeout=6)
+            wait_elapsed = time.perf_counter() - wait_snapshot["started_at"]
+            with pool_state["lock"]:
+                checked_out_after_timeout = pool_state["checked_out"]
+                pool_checkedout_after_timeout = app.state.engine.pool.checkedout()
+                checkout_events_after_timeout = pool_state["checkout_events"]
+
+            release_holders.set()
+            holder_responses = [future.result(timeout=5) for future in holders]
+    finally:
+        release_holders.set()
+        stop_pool()
+
+    assert [r.status_code for r in holder_responses] == [200] * 4
+    assert fifth_response.status_code == 429
+    assert fifth_response.headers["Retry-After"] == "900"
+    assert fifth_response.json()["error"] == {
+        "code": "rate_limited",
+        "message": "rate_limited",
+        "retryable": False,
+        "delivery": "not_sent",
+    }
+    assert 1.8 <= wait_elapsed < 3.5
+    assert wait_snapshot["checked_out"] == 0
+    assert wait_snapshot["pool_checkedout"] == 0
+    assert checked_out_after_timeout == 0
+    assert pool_checkedout_after_timeout == 0
+    assert checkout_events_after_timeout == wait_snapshot["checkout_events"]
+    assert fifth_hash not in verified_hashes
+    assert len(verified_hashes) == 4
+    assert max_active == 4
+    with Session(app.state.engine) as db:
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(AuthSession)
+                .where(AuthSession.user_id == fifth_user_id)
+            )
+            == initial_sessions
+        )
+        assert db.get(AuthRate, fifth_account_key) is None
+
+
+def test_login_password_slot_releases_on_exception_and_allows_next_login(
+    authenv, monkeypatch
+):
+    client, _, _, app = authenv
+    accounts = app.state.accounts
+    email = register(authenv, "slot-exception@example.com")
+    raw_client = TestClient(app, raise_server_exceptions=False)
+    try:
+        with ExitStack() as held:
+            for _ in range(3):
+                assert accounts.password_slots.acquire(blocking=False)
+                held.callback(accounts.password_slots.release)
+
+            real_verify = accounts.verify_hash
+
+            def boom_verify(*_):
+                raise RuntimeError("synthetic verify crash")
+
+            monkeypatch.setattr(accounts, "verify_hash", boom_verify)
+            crashed = raw_client.post(
+                "/v1/auth/login", json={"email": email, "password": PASSWORD}
+            )
+            assert crashed.status_code == 500
+
+            monkeypatch.setattr(accounts, "verify_hash", real_verify)
+            recovered = client.post(
+                "/v1/auth/login", json={"email": email, "password": PASSWORD}
+            )
+            assert recovered.status_code == 200
+            assert client.get("/v1/me", headers=headers(recovered.json())).status_code == 200
+
+            real_reserve = accounts.reserve_login_check
+
+            def boom_db(*_):
+                raise OperationalError("SELECT 1", {}, RuntimeError("db error"))
+
+            monkeypatch.setattr(accounts, "reserve_login_check", boom_db)
+            db_failed = client.post(
+                "/v1/auth/login", json={"email": email, "password": PASSWORD}
+            )
+            assert db_failed.status_code == 503
+
+            monkeypatch.setattr(accounts, "reserve_login_check", real_reserve)
+            recovered_after_db = client.post(
+                "/v1/auth/login", json={"email": email, "password": PASSWORD}
+            )
+            assert recovered_after_db.status_code == 200
+            assert (
+                client.get("/v1/me", headers=headers(recovered_after_db.json())).status_code
+                == 200
+            )
+    finally:
+        raw_client.close()
+
+    with ExitStack() as full:
+        for _ in range(4):
+            assert accounts.password_slots.acquire(blocking=False)
+            full.callback(accounts.password_slots.release)
+        assert not accounts.password_slots.acquire(blocking=False)
+
+
+def test_non_login_password_slot_callers_remain_non_blocking(authenv, monkeypatch):
+    client, mail, _, app = authenv
+    accounts = app.state.accounts
+    email = register(authenv, "non-login-slot@example.com", historical_verified=True)
+    tokens = login(authenv, email)
+    assert client.post("/v1/auth/password/forgot", json={"email": email}).status_code == 202
+    reset_token = mail.take(email, "reset")
+
+    observed_slots = _ObservedPasswordSlots(accounts.password_slots)
+    monkeypatch.setattr(accounts, "password_slots", observed_slots)
+
+    with ExitStack() as held:
+        while accounts.password_slots._inner.acquire(blocking=False):
+            held.callback(accounts.password_slots._inner.release)
+
+        responses = [
+            client.post(
+                "/v1/auth/register",
+                json={"email": "blocked-register@example.com", "password": PASSWORD},
+            ),
+            client.post(
+                "/v1/auth/password/reset",
+                json={"token": reset_token, "password": NEW_PASSWORD},
+            ),
+            client.post(
+                "/v1/auth/password/change",
+                json={"current_password": PASSWORD, "password": NEW_PASSWORD},
+                headers=headers(tokens),
+            ),
+            client.request(
+                "DELETE",
+                "/v1/me",
+                json={"password": PASSWORD},
+                headers=headers(tokens),
+            ),
+        ]
+
+    for response in responses:
+        assert response.status_code == 429
+        assert response.json()["error"]["code"] == "rate_limited"
+        assert response.headers["Retry-After"] == "900"
+    assert observed_slots.calls == [(False, None)] * 4

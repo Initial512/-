@@ -44,6 +44,7 @@ from app.sync_schemas import HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION
 
 LOGIN_ACCOUNT_BURST = 8
 LOGIN_ACCOUNT_REFILL_SECONDS = 5
+LOGIN_PASSWORD_SLOT_WAIT_SECONDS = 2.0
 
 
 class Fault(Exception):
@@ -60,6 +61,7 @@ class Auth:
         )
         self.dummy = self.hasher.hash(secrets.token_urlsafe(32))
         self.password_slots = BoundedSemaphore(4)
+        self.login_password_slot_wait_seconds = LOGIN_PASSWORD_SLOT_WAIT_SECONDS
         self.bearer = HTTPBearer(auto_error=False)
 
     def now(self):
@@ -138,8 +140,13 @@ class Auth:
         return db.scalar(stmt) is not None
 
     @contextmanager
-    def password_slot(self):
-        if not self.password_slots.acquire(blocking=False):
+    def password_slot(self, *, wait_timeout=None):
+        acquired = (
+            self.password_slots.acquire(timeout=wait_timeout)
+            if wait_timeout is not None and wait_timeout > 0
+            else self.password_slots.acquire(blocking=False)
+        )
+        if not acquired:
             raise Fault(429, "rate_limited")
         try:
             yield
@@ -345,7 +352,7 @@ class Auth:
             admitted = False
             password_hash = self.dummy
             # Take a local slot before attempting to reserve a database-backed check.
-            with self.password_slot():
+            with self.password_slot(wait_timeout=self.login_password_slot_wait_seconds):
                 with Session(self.engine) as db:
                     candidate = db.execute(
                         select(User.id, User.password_hash).where(
