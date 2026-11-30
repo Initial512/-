@@ -65,6 +65,10 @@ class PhotoTempModule : Module() {
       picker.pick(appContext.mainQueue, appContext.currentActivity as? ComponentActivity, limit, promise)
     }.runOnQueue(Queues.MAIN)
 
+    OnActivityResult { activity, result ->
+      picker.onActivityResult(activity, result.requestCode, result.resultCode, result.data)
+    }
+
     AsyncFunction("promoteJpeg") { fileId: String, name: String ->
       photoOperation { store.promoteJpeg(fileId, appContext.persistentFilesDirectory, name) }
     }.runOnQueue(Queues.DEFAULT)

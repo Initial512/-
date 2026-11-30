@@ -65,14 +65,55 @@ class PhotoPickerLifecycleTest {
   }
 
   @Test
+  fun returningWithSelectionAfterLongStayStillCompletes() = withHost { host ->
+    val selection = startPick(host)
+    host.moveToState(Lifecycle.State.STARTED)
+    delay(PICKER_RESULT_GRACE_MS + 250)
+    assertFalse(selection.outcome.isCompleted)
+    deliver(host, selection.requestCode, newUri)
+    host.moveToState(Lifecycle.State.RESUMED)
+    assertEquals(listOf(newUri.toString()), selection.await().getOrThrow())
+  }
+
+  @Test
+  fun missingResultsDoNotAccumulateInSavedRegistryState() = exerciseAbandonedResults(deliverLate = false)
+
+  @Test
+  fun lateResultsDoNotAccumulateInSavedRegistryState() = exerciseAbandonedResults(deliverLate = true)
+
+  private fun exerciseAbandonedResults(deliverLate: Boolean) = withHost { host ->
+    val baseline = registryState(host)
+    var previousCode: Int? = null
+    repeat(4) {
+      val abandoned = startPick(host)
+      if (deliverLate) previousCode?.let { deliver(host, it, oldUri) }
+      assertEquals(baseline, registryState(host))
+      assertEquals("E_PICKER_RESULT_MISSING", (abandoned.await().exceptionOrNull() as CodedException).code)
+      assertEquals(baseline, registryState(host))
+      previousCode = abandoned.requestCode
+    }
+
+    val retry = startPick(host)
+    if (deliverLate) previousCode?.let { deliver(host, it, oldUri) }
+    deliver(host, retry.requestCode, newUri)
+    assertEquals(listOf(newUri.toString()), retry.await().getOrThrow())
+    assertEquals(baseline, registryState(host))
+  }
+
+  @Test
   fun recreatedActivityAllowsRetryAndIgnoresOldResult() = withHost { host ->
     val abandoned = startPick(host)
+    lateinit var oldActivity: PhotoPickerTestActivity
+    host.onActivity { oldActivity = it }
     host.recreate()
     assertEquals("E_PICKER_INTERRUPTED", (abandoned.await().exceptionOrNull() as CodedException).code)
 
     val retry = startPick(host)
     assertNotEquals(abandoned.requestCode, retry.requestCode)
     deliver(host, abandoned.requestCode, oldUri)
+    host.onActivity {
+      picker.onActivityResult(oldActivity, retry.requestCode, Activity.RESULT_OK, Intent().setData(oldUri))
+    }
     assertFalse(retry.outcome.isCompleted)
     deliver(host, retry.requestCode, newUri)
     assertEquals(listOf(newUri.toString()), retry.await().getOrThrow())
@@ -122,7 +163,7 @@ class PhotoPickerLifecycleTest {
       val abandoned = startPick(host, requests, limit = 2)
       host.onActivity { activity ->
         val clip = ClipData.newRawUri("old photos", oldUri).apply { addItem(ClipData.Item(lateUri)) }
-        activity.activityResultRegistry.dispatchResult(
+        activity.deliver(
           abandoned.requestCode, Activity.RESULT_OK, Intent().apply { clipData = clip }
         )
       }
@@ -159,6 +200,7 @@ class PhotoPickerLifecycleTest {
     val promise = PickerPromise()
     var requestCode = -1
     host.onActivity { activity ->
+      activity.forwardResult = requests::onActivityResult
       requests.pick(CoroutineScope(coroutineContext + Dispatchers.Main.immediate), activity, limit, promise)
       requestCode = activity.lastRequestCode
     }
@@ -168,8 +210,22 @@ class PhotoPickerLifecycleTest {
   private fun deliver(host: ActivityScenario<PhotoPickerTestActivity>, requestCode: Int, uri: Uri?) {
     host.onActivity { activity ->
       val resultCode = if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
-      activity.activityResultRegistry.dispatchResult(requestCode, resultCode, uri?.let { Intent().setData(it) })
+      activity.deliver(requestCode, resultCode, uri?.let { Intent().setData(it) })
     }
+  }
+
+  private fun registryState(host: ActivityScenario<PhotoPickerTestActivity>): List<Int> {
+    lateinit var state: List<Int>
+    host.onActivity { activity ->
+      val saved = Bundle()
+      activity.activityResultRegistry.onSaveInstanceState(saved)
+      state = listOf(
+        checkNotNull(saved.getStringArrayList("KEY_COMPONENT_ACTIVITY_REGISTERED_KEYS")).size,
+        checkNotNull(saved.getStringArrayList("KEY_COMPONENT_ACTIVITY_LAUNCHED_KEYS")).size,
+        checkNotNull(saved.getBundle("KEY_COMPONENT_ACTIVITY_PENDING_RESULT")).size()
+      )
+    }
+    return state
   }
 
   private fun save(uri: Uri) =
@@ -199,9 +255,16 @@ class PhotoPickerLifecycleTest {
 class PhotoPickerTestActivity : ComponentActivity() {
   var lastRequestCode = -1
     private set
+  var forwardResult: ((Activity, Int, Int, Intent?) -> Unit)? = null
 
   @Deprecated("Intercepts the external picker in tests")
   override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
     lastRequestCode = requestCode
+  }
+
+  @Suppress("DEPRECATION")
+  fun deliver(requestCode: Int, resultCode: Int, data: Intent?) {
+    super.onActivityResult(requestCode, resultCode, data)
+    forwardResult?.invoke(this, requestCode, resultCode, data)
   }
 }

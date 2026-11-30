@@ -1,5 +1,7 @@
 package expo.modules.phototemp
 
+import android.app.Activity
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.annotation.MainThread
@@ -30,6 +32,7 @@ internal class PhotoPickerRequests(
   }
 
   private val pendingPick = AtomicReference<PendingPick?>()
+  private val session = PhotoPickerSession()
   private val pickerCleanup = ConcurrentHashMap.newKeySet<String>()
   @Volatile private var destroyed = false
 
@@ -50,6 +53,11 @@ internal class PhotoPickerRequests(
     destroyed = true
     // Settle the caller before Expo cancels its queue and tears down the JS runtime.
     pendingPick.get()?.let { interrupt(it, "photo picker module was destroyed") }
+  }
+
+  @MainThread
+  fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+    session.onActivityResult(activity, requestCode, resultCode, data)
   }
 
   private fun interrupt(pending: PendingPick, message: String) {
@@ -73,7 +81,7 @@ internal class PhotoPickerRequests(
           throw CodedException("E_PICKER_INTERRUPTED", "photo picker activity is unavailable", null)
         }
         lifecycle?.addObserver(observer)
-        val uris = awaitPhotoPickerResult(activity, limit)
+        val uris = session.awaitResult(activity, limit)
         withContext(Dispatchers.IO) {
           pickerCleanup.removeAll { runCatching { releaseImage(it) }.getOrDefault(false) }
           for (uri in uris) {
