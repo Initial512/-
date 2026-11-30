@@ -286,7 +286,8 @@ export async function prepareInitialManifest(rawDb: SqlDatabaseSource, now: numb
         return;
       }
 
-      if (await ensureOperationIds(tx, SERIALIZE_CHUNK_SIZE) === SERIALIZE_CHUNK_SIZE) return;
+      // Give ID repair and serialization separate transactions to keep the entity limit.
+      if (await ensureOperationIds(tx, SERIALIZE_CHUNK_SIZE) > 0) return;
       const dirty = await tx.getAllAsync<DirtyOutboxRow>(`SELECT operation_id,entity_type,entity_id,created_at FROM sync_outbox
         WHERE payload_json IS NULL AND state='pending' ORDER BY updated_at,entity_type,entity_id LIMIT ?`, [SERIALIZE_CHUNK_SIZE]);
       if (dirty.length) {

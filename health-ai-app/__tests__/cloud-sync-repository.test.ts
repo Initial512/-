@@ -7,7 +7,7 @@ import { MIGRATIONS } from '../src/infrastructure/persistence/migrations.ts';
 import {
   applyRemoteRecord, applyRemoteRecords, getSyncState, initializeSyncState, listWeightHistory, prepareInitialManifest,
   RemoteRecordDependencyError, saveWeightEntry, serializeDirtyOutbox, serializeEntity, verifyInitialManifest, withRemoteApplyGuard,
-  type SyncRecord,
+  type OutboxRow, type SyncRecord,
 } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { createMealWithPhotoAndJob, cancelMeal, setMealType, updateMealDate, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
 import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
@@ -599,6 +599,96 @@ test('v20 修复操作 ID 只访问部分索引，保留已入队的 UUID、内�
     assert.deepEqual({ ...after[1], operation_id: before[1]!.operation_id }, { ...before[1] });
     await serializeDirtyOutbox(db, 3);
     assert.deepEqual(await read(), after);
+  } finally { opened.close(); tmp.cleanup(); }
+});
+
+test('首次清单的每个写事务最多处理 100 个实体，ID 修复与序列化共享上限', async t => {
+  const tmp = makeTempDir('sync-manifest-batch-cap-');
+  const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
+  try {
+    const { db } = opened;
+    await db.execAsync(`
+      WITH RECURSIVE seq(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM seq WHERE n<99)
+      INSERT INTO weight_entries(id,measured_at,weight_kg,source,created_at,updated_at)
+      SELECT printf('serialize-%03d',n),100+n,60+n%5,'manual',10,20 FROM seq;
+
+      WITH RECURSIVE seq(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM seq WHERE n<98)
+      INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,payload_json,state,attempts,last_error,created_at,updated_at)
+      SELECT printf('weight_entry:repair-%03d',n),'weight_entry',printf('repair-%03d',n),1,'{"schema_version":1}',
+        CASE n%2 WHEN 0 THEN 'pending' ELSE 'isolated' END,3,CASE n%2 WHEN 1 THEN 'old error' END,10,20 FROM seq
+      UNION ALL
+      SELECT '00000000-0000-4000-8000-'||printf('%012d',measured_at-100),'weight_entry',id,0,NULL,'pending',0,NULL,10,20
+        FROM weight_entries;
+    `);
+    await initializeSyncState(db, identity, 1);
+    const readOutbox = () => db.getAllAsync<OutboxRow>('SELECT * FROM sync_outbox ORDER BY entity_id');
+    const before = await readOutbox();
+    const weights = await listWeightHistory(db);
+    const expectedWeights = new Map(weights.map(weight => [weight.id, { ...weight }]));
+
+    // Record actual row changes in SQLite, including when a batch writes an entity more than once.
+    await db.execAsync(`
+      CREATE TEMP TABLE manifest_writes(entity_type TEXT, entity_id TEXT, registered INTEGER, repaired INTEGER, serialized INTEGER);
+      CREATE TEMP TRIGGER observe_outbox_insert AFTER INSERT ON main.sync_outbox
+      BEGIN
+        INSERT INTO manifest_writes VALUES(NEW.entity_type,NEW.entity_id,1,0,0);
+      END;
+      CREATE TEMP TRIGGER observe_outbox_update AFTER UPDATE ON main.sync_outbox
+      BEGIN
+        INSERT INTO manifest_writes VALUES(NEW.entity_type,NEW.entity_id,0,
+          OLD.operation_id IS NOT NEW.operation_id,OLD.payload_json IS NULL AND NEW.payload_json IS NOT NULL);
+      END;
+    `);
+    type Batch = { registered: number; repaired: number; serialized: number; entities: number; published: boolean };
+    const batches: Batch[] = [];
+    const observedDb: SqlDatabase = {
+      ...db,
+      transaction: work => db.transaction(async tx => {
+        await tx.runAsync('DELETE FROM manifest_writes');
+        await work(tx);
+        const counts = await tx.getFirstAsync<Omit<Batch, 'published'>>(`
+          SELECT COALESCE(SUM(registered),0) AS registered,COALESCE(SUM(repaired),0) AS repaired,
+            COALESCE(SUM(serialized),0) AS serialized,COUNT(*) AS entities
+          FROM (SELECT MAX(registered) AS registered,MAX(repaired) AS repaired,MAX(serialized) AS serialized
+            FROM manifest_writes GROUP BY entity_type,entity_id)`);
+        assert.ok(counts);
+        const published = (await getSyncState(tx))?.has_bootstrap_manifest === 1;
+        batches.push({ ...counts, published });
+        if (published) {
+          assert.equal(await tx.getFirstAsync(`SELECT 1 FROM sync_outbox
+            WHERE operation_id LIKE 'weight_entry:repair-%' OR (state='pending' AND payload_json IS NULL)`), null);
+        }
+      }),
+    };
+    await prepareInitialManifest(observedDb, 30);
+    t.diagnostic(JSON.stringify(batches));
+    for (const [index, batch] of batches.entries()) {
+      assert.ok(batch.entities <= 100, `事务 ${index + 1} 超出 100 个实体的上限：${JSON.stringify(batch)}`);
+    }
+    assert.equal(batches.reduce((sum, batch) => sum + batch.repaired, 0), 99);
+    assert.equal(batches.reduce((sum, batch) => sum + batch.serialized, 0), 100);
+    assert.ok(batches.at(-1)?.published);
+    assert.ok(batches.slice(0, -1).every(batch => !batch.published));
+
+    const after = await readOutbox();
+    assert.equal(after.length, 199);
+    for (const [index, row] of after.entries()) {
+      const previous = before[index]!;
+      if (previous.payload_json !== null) {
+        assert.match(row.operation_id, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+        assert.deepEqual({ ...row, operation_id: previous.operation_id }, { ...previous });
+      } else {
+        assert.deepEqual({ ...row, payload_json: null, updated_at: previous.updated_at }, { ...previous });
+        assert.deepEqual(JSON.parse(row.payload_json!), { schema_version: 1, weight: expectedWeights.get(row.entity_id) });
+      }
+    }
+    assert.equal(await verifyInitialManifest(db), true);
+    const readManifest = () => db.getFirstAsync('SELECT bootstrap_manifest_json FROM sync_state WHERE id=1');
+    const manifest = await readManifest();
+    await prepareInitialManifest(db, 40);
+    assert.deepEqual(await readOutbox(), after);
+    assert.deepEqual(await readManifest(), manifest);
+    assert.equal(await verifyInitialManifest(db), true);
   } finally { opened.close(); tmp.cleanup(); }
 });
 
