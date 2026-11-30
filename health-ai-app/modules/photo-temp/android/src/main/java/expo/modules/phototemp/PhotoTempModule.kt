@@ -15,6 +15,7 @@ import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.modules.ModuleDefinitionBuilder
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 import expo.modules.kotlin.sharedobjects.SharedRef
@@ -51,9 +52,7 @@ class PhotoTempModule : Module() {
       if (storeDelegate.isInitialized()) store.close()
     }
 
-    AsyncFunction("initialize") {
-      photoOperation { store.initialize().toMap() }
-    }.runOnQueue(Queues.DEFAULT)
+    registerSessionFunctions { store }
 
     // Expo resolves the native SharedRef and validates the Bitmap payload. Camera and Manipulator are prebuilt modules. before invoking Kotlin.
     AsyncFunction("savePictureRef") { picture: SharedRef<Bitmap>, options: PhotoTempSaveOptions? ->
@@ -102,16 +101,6 @@ class PhotoTempModule : Module() {
       }
     }.runOnQueue(Queues.DEFAULT)
 
-    AsyncFunction("staleCacheBytes") {
-      photoOperation { store.staleCacheBytes() }
-    }
-
-    AsyncFunction("recoverStaleSessions") Coroutine { ->
-      withContext(Dispatchers.IO) {
-        photoOperation { store.recoverStaleSessions().toMap() }
-      }
-    }
-
     // 只在可调试宿主注册；正式包即使被调用也不存在这些入口。
     val debuggable = ((appContext.reactContext?.applicationInfo?.flags ?: 0) and
       ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -127,6 +116,24 @@ class PhotoTempModule : Module() {
           else -> throw CodedException("E_INVALID_WINDOW", "window must be A, B or C", null)
         }
       }.runOnQueue(Queues.DEFAULT)
+    }
+  }
+
+  internal fun ModuleDefinitionBuilder.registerSessionFunctions(getStore: () -> PhotoTempStore) {
+    AsyncFunction("initialize") {
+      photoOperation { getStore().initialize().toMap() }
+    }.runOnQueue(Queues.DEFAULT)
+
+    AsyncFunction("staleCacheBytes") Coroutine { ->
+      withContext(Dispatchers.IO) {
+        photoOperation { getStore().staleCacheBytes() }
+      }
+    }
+
+    AsyncFunction("recoverStaleSessions") Coroutine { ->
+      withContext(Dispatchers.IO) {
+        photoOperation { getStore().recoverStaleSessions().toMap() }
+      }
     }
   }
 
