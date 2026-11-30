@@ -1,0 +1,90 @@
+{
+  "item": "P2-9",
+  "label": "renderItem-only",
+  "gitSha": "bd6ea84fed6240992350e634a57ca961329ffac8",
+  "timestamp": "2026-11-30T14:07:01.488Z",
+  "rounds": 10,
+  "warmupRounds": 1,
+  "dataset": {
+    "totalRecipes": 321,
+    "initialMountedCards": 30,
+    "columns": 2,
+    "windowSize": 5,
+    "viewport": "390x844",
+    "mode": "remote_catalog_321_rows"
+  },
+  "scenarios": {
+    "1a_unrelated_hasKey_toggle": {
+      "rounds": 10,
+      "flatListRendersMean": 2,
+      "renderItemRefChangesMean": 0,
+      "renderItemCallsMean": 60,
+      "recipeCardRendersMean": 0,
+      "profilerCommitsMean": 4.5,
+      "profilerActualMsMean": 6.4,
+      "profilerActualMsP50": 6,
+      "profilerActualMsP95": 8,
+      "profilerBaseMsMean": 126.9
+    },
+    "1b_unrelated_online_toggle": {
+      "rounds": 10,
+      "flatListRendersMean": 2.5,
+      "renderItemRefChangesMean": 0,
+      "renderItemCallsMean": 75,
+      "recipeCardRendersMean": 0,
+      "profilerCommitsMean": 4.5,
+      "profilerActualMsMean": 4.5,
+      "profilerActualMsP50": 4,
+      "profilerActualMsP95": 9,
+      "profilerBaseMsMean": 120.5
+    },
+    "1c_unrelated_assistant_draft": {
+      "rounds": 10,
+      "flatListRendersMean": 5,
+      "renderItemRefChangesMean": 0,
+      "renderItemCallsMean": 150,
+      "recipeCardRendersMean": 0,
+      "profilerCommitsMean": 10.8,
+      "profilerActualMsMean": 8.6,
+      "profilerActualMsP50": 8,
+      "profilerActualMsP95": 11,
+      "profilerBaseMsMean": 287.6
+    },
+    "2_search_flow": {
+      "rounds": 10,
+      "flatListRendersMean": 6,
+      "renderItemRefChangesMean": 0,
+      "renderItemCallsMean": 73,
+      "recipeCardRendersMean": 73,
+      "profilerCommitsMean": 9,
+      "profilerActualMsMean": 73.3,
+      "profilerActualMsP50": 73,
+      "profilerActualMsP95": 80,
+      "profilerBaseMsMean": 121.3
+    },
+    "3_category_switch": {
+      "rounds": 10,
+      "flatListRendersMean": 6,
+      "renderItemRefChangesMean": 0,
+      "renderItemCallsMean": 90,
+      "recipeCardRendersMean": 90,
+      "profilerCommitsMean": 8.8,
+      "profilerActualMsMean": 37,
+      "profilerActualMsP50": 36,
+      "profilerActualMsP95": 53,
+      "profilerBaseMsMean": 81.4
+    },
+    "4_detail_open_and_return": {
+      "rounds": 10,
+      "flatListRendersMean": 2,
+      "renderItemRefChangesMean": 0,
+      "renderItemCallsMean": 60,
+      "recipeCardRendersMean": 2.5,
+      "profilerCommitsMean": 5.5,
+      "profilerActualMsMean": 10.7,
+      "profilerActualMsP50": 11,
+      "profilerActualMsP95": 12,
+      "profilerBaseMsMean": 91.4
+    }
+  }
+}

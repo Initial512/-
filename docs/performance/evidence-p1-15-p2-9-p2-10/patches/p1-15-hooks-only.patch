@@ -1,0 +1,56 @@
+diff --git a/health-ai-app/src/app/useJobQueue.ts b/health-ai-app/src/app/useJobQueue.ts
+index ae46a48..73c0306 100644
+--- a/health-ai-app/src/app/useJobQueue.ts
++++ b/health-ai-app/src/app/useJobQueue.ts
+@@ -1,4 +1,4 @@
+-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
++import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+ import { AppState } from 'react-native';
+ import type { AppDeps } from '../application/deps.ts';
+ import { runPendingJobs, type RunSummary } from '../application/jobRunner.ts';
+@@ -143,5 +143,8 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
+     stopRecordNotificationTimer();
+   }, [stopRecordNotificationTimer]);
+ 
+-  return { runQueue, operations, running, lastRun, timeoutSec, setTimeoutSec, cancelRun, setRecordNotificationsActive };
++  return useMemo(
++    () => ({ runQueue, operations, running, lastRun, timeoutSec, setTimeoutSec, cancelRun, setRecordNotificationsActive }),
++    [runQueue, operations, running, lastRun, timeoutSec, cancelRun, setRecordNotificationsActive],
++  );
+ }
+diff --git a/health-ai-app/src/app/useLocalSnapshot.ts b/health-ai-app/src/app/useLocalSnapshot.ts
+index 08a38f6..14e4ad4 100644
+--- a/health-ai-app/src/app/useLocalSnapshot.ts
++++ b/health-ai-app/src/app/useLocalSnapshot.ts
+@@ -1,4 +1,4 @@
+-import { useCallback, useEffect, useRef, useState } from 'react';
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import type { AppDeps } from '../application/deps.ts';
+ import { computeStatisticsDate } from '../domain/time/statisticsDate.ts';
+ import type { DashboardState } from '../features/dashboard/dashboardState.ts';
+@@ -148,13 +148,21 @@ export function useLocalSnapshot() {
+     return () => { lifetime.alive = false; lifetime.lifecycle += 1; reader.dispose(); if (readerRef.current === reader) readerRef.current = null; };
+   }, [showDashboard, showKeyState, showPlanning]);
+ 
+-  return {
+-    data: { planning, homeRecordDates, dateFloorSources, dashboard, keyState, failedCount, meals, mealCount },
+-    home: { date: homeDate, calendar: homeCalendar, setCalendar: setHomeCalendar, select: selectHomeDate },
++  const data = useMemo(
++    () => ({ planning, homeRecordDates, dateFloorSources, dashboard, keyState, failedCount, meals, mealCount }),
++    [planning, homeRecordDates, dateFloorSources, dashboard, keyState, failedCount, meals, mealCount],
++  );
++  const home = useMemo(
++    () => ({ date: homeDate, calendar: homeCalendar, setCalendar: setHomeCalendar, select: selectHomeDate }),
++    [homeDate, homeCalendar, selectHomeDate],
++  );
++  return useMemo(() => ({
++    data,
++    home,
+     refresh,
+     refreshJobStatus,
+     recoverHomeSnapshot,
+     lifetime: lifetimeRef,
+     metadataRefreshFailed,
+-  };
++  }), [data, home, refresh, refreshJobStatus, recoverHomeSnapshot]);
+ }

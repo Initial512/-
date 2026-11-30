@@ -1,0 +1,26 @@
+diff --git a/health-ai-app/src/features/recipes/RecipesScreen.tsx b/health-ai-app/src/features/recipes/RecipesScreen.tsx
+index b7a70ae..5f8fb95 100644
+--- a/health-ai-app/src/features/recipes/RecipesScreen.tsx
++++ b/health-ai-app/src/features/recipes/RecipesScreen.tsx
+@@ -350,6 +350,11 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
+     toTop();
+   }, [category, saveFilters, toTop]);
+ 
++  const renderRecipeCard = useCallback(({ item }: { item: Recipe | CatalogRow }) => (
++    <RecipeCard item={item} cardWidth={cardWidth} dish={dish} imageHeight={imageHeight} rowHeight={rowHeight}
++      catalog={catalog} hidden={item.id === hiddenRecipeId} onOpenRecipe={onOpenRecipe} />
++  ), [cardWidth, dish, imageHeight, rowHeight, catalog, hiddenRecipeId, onOpenRecipe]);
++
+   return <View style={s.page} onLayout={e => {
+     const { height } = e.nativeEvent.layout;
+     setWash(prev => prev.height === height ? prev : { ...prev, height });
+@@ -383,8 +388,7 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
+             : resource.loading ? null : <Text style={s.emptyBody}>换个菜名，或切换到其他类别看看。</Text>}</View>}
+           // 只保留视口上下各两屏的卡片：321 道菜，默认 21 屏会把大部分封面都留在内存里。
+           windowSize={5} extraData={hiddenRecipeId}
+-          renderItem={({ item }) => <RecipeCard item={item} cardWidth={cardWidth} dish={dish} imageHeight={imageHeight} rowHeight={rowHeight}
+-            catalog={catalog} hidden={item.id === hiddenRecipeId} onOpenRecipe={onOpenRecipe} />} /></FadeIn>
++          renderItem={renderRecipeCard} /></FadeIn>
+         {/* 分类栏收起时也保留这条裁剪边界，方向变化时不会盖住对话。 */}
+         {showAssistant ? <AssistantSlot animate={assistantReturned} top={chipsHeight}>
+           <RecipeAssistantDock session={session} hasKey={hasKey} managed={managed} catalog={catalog} onOpenRecipe={onOpenRecipe} onOpenKey={onOpenKey} />

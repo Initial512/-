@@ -1,0 +1,503 @@
+{
+  "item": "P1-15",
+  "label": "baseline",
+  "gitSha": "bd6ea84fed6240992350e634a57ca961329ffac8",
+  "timestamp": "2026-11-30T13:58:23.530Z",
+  "rounds": 10,
+  "warmupRounds": 1,
+  "dataset": {
+    "daysSeeded": 15,
+    "mealsSeeded": 15,
+    "hasHealthProfile": true,
+    "viewport": "390x844@2x"
+  },
+  "scenarios": {
+    "A1_home_refresh_unchanged": {
+      "rounds": 10,
+      "refChangesPerRound": {
+        "session": 0,
+        "sessionData": 0,
+        "sessionHome": 0,
+        "queue": 0,
+        "photo": 0,
+        "photoState": 0,
+        "photoActions": 0,
+        "appRouterCalls": 0
+      },
+      "consumers": {}
+    },
+    "A2_home_refresh_changed": {
+      "rounds": 10,
+      "refChangesPerRound": {
+        "session": 1,
+        "sessionData": 1,
+        "sessionHome": 1,
+        "queue": 1,
+        "photo": 1,
+        "photoState": 1,
+        "photoActions": 1,
+        "appRouterCalls": 1
+      },
+      "consumers": {
+        "AlbumBackfill": {
+          "rendersPerRound": 1,
+          "commitsPerRound": 1,
+          "actualMsMean": 1.4,
+          "actualMsP50": 1,
+          "actualMsP95": 2,
+          "baseMsMean": 1.4
+        },
+        "AppRouter": {
+          "rendersPerRound": 1,
+          "commitsPerRound": 1,
+          "actualMsMean": 6.1,
+          "actualMsP50": 7,
+          "actualMsP95": 8,
+          "baseMsMean": 8.1
+        },
+        "CameraOverlay": {
+          "rendersPerRound": 1,
+          "commitsPerRound": 1,
+          "actualMsMean": 0,
+          "actualMsP50": 0,
+          "actualMsP95": 0,
+          "baseMsMean": 0
+        },
+        "DatePickerSheet": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 2.2,
+          "actualMsP50": 3,
+          "actualMsP95": 3,
+          "baseMsMean": 2.2
+        },
+        "HomeCalendar": {
+          "rendersPerRound": 1,
+          "commitsPerRound": 1,
+          "actualMsMean": 0.8,
+          "actualMsP50": 1,
+          "actualMsP95": 2,
+          "baseMsMean": 0.8
+        },
+        "MoonlightHome": {
+          "rendersPerRound": 1,
+          "commitsPerRound": 1,
+          "actualMsMean": 4.6,
+          "actualMsP50": 5,
+          "actualMsP95": 6,
+          "baseMsMean": 6.6
+        },
+        "RootTabs": {
+          "rendersPerRound": 1,
+          "commitsPerRound": 1,
+          "actualMsMean": 1.4,
+          "actualMsP50": 1,
+          "actualMsP95": 2,
+          "baseMsMean": 1.4
+        }
+      }
+    },
+    "B1_queue_recognition_on_home": {
+      "rounds": 10,
+      "refChangesPerRound": {
+        "session": 2,
+        "sessionData": 2,
+        "sessionHome": 2,
+        "queue": 2,
+        "photo": 2,
+        "photoState": 2,
+        "photoActions": 2,
+        "appRouterCalls": 2
+      },
+      "consumers": {
+        "AlbumBackfill": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 1.1,
+          "actualMsP50": 1,
+          "actualMsP95": 2,
+          "baseMsMean": 1.1
+        },
+        "AppRouter": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 2.3,
+          "actualMsP50": 2,
+          "actualMsP95": 3,
+          "baseMsMean": 10.2
+        },
+        "CameraOverlay": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 0,
+          "actualMsP50": 0,
+          "actualMsP95": 0,
+          "baseMsMean": 0
+        },
+        "DatePickerSheet": {
+          "rendersPerRound": 4,
+          "commitsPerRound": 4,
+          "actualMsMean": 2.2,
+          "actualMsP50": 2,
+          "actualMsP95": 3,
+          "baseMsMean": 2.2
+        },
+        "HomeCalendar": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 1.1,
+          "actualMsP50": 1,
+          "actualMsP95": 2,
+          "baseMsMean": 1.1
+        },
+        "RootTabs": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 2.3,
+          "actualMsP50": 2,
+          "actualMsP95": 3,
+          "baseMsMean": 2.2
+        }
+      }
+    },
+    "B2_queue_recognition_on_meal_route": {
+      "rounds": 10,
+      "refChangesPerRound": {
+        "session": 2,
+        "sessionData": 2,
+        "sessionHome": 2,
+        "queue": 2,
+        "photo": 2,
+        "photoState": 2,
+        "photoActions": 2,
+        "appRouterCalls": 2
+      },
+      "consumers": {
+        "AlbumBackfill": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 1.2,
+          "actualMsP50": 1,
+          "actualMsP95": 2,
+          "baseMsMean": 1.2
+        },
+        "AppRouter": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 4.1,
+          "actualMsMean": 2.7,
+          "actualMsP50": 2,
+          "actualMsP95": 4,
+          "baseMsMean": 5.3
+        },
+        "CameraOverlay": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 0,
+          "actualMsP50": 0,
+          "actualMsP95": 0,
+          "baseMsMean": 0
+        },
+        "DatePickerSheet": {
+          "rendersPerRound": 4,
+          "commitsPerRound": 4,
+          "actualMsMean": 1.8,
+          "actualMsP50": 2,
+          "actualMsP95": 2,
+          "baseMsMean": 1.8
+        },
+        "HomeCalendar": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 0.6,
+          "actualMsP50": 0,
+          "actualMsP95": 2,
+          "baseMsMean": 0.6
+        },
+        "MealRoute": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 4.1,
+          "actualMsMean": 2.5,
+          "actualMsP50": 2,
+          "actualMsP95": 4,
+          "baseMsMean": 4.9
+        },
+        "RootTabs": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 0,
+          "actualMsP50": 0,
+          "actualMsP95": 0,
+          "baseMsMean": 0
+        }
+      }
+    },
+    "C1_unrelated_online_toggle_on_home": {
+      "rounds": 10,
+      "refChangesPerRound": {
+        "session": 2,
+        "sessionData": 2,
+        "sessionHome": 2,
+        "queue": 2,
+        "photo": 2,
+        "photoState": 2,
+        "photoActions": 2,
+        "appRouterCalls": 2
+      },
+      "consumers": {
+        "AlbumBackfill": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 0.9,
+          "actualMsP50": 1,
+          "actualMsP95": 2,
+          "baseMsMean": 0.9
+        },
+        "AppRouter": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 1.3,
+          "actualMsP50": 1,
+          "actualMsP95": 2,
+          "baseMsMean": 9.3
+        },
+        "CameraOverlay": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 0,
+          "actualMsP50": 0,
+          "actualMsP95": 0,
+          "baseMsMean": 0
+        },
+        "DatePickerSheet": {
+          "rendersPerRound": 4,
+          "commitsPerRound": 4,
+          "actualMsMean": 2.1,
+          "actualMsP50": 2,
+          "actualMsP95": 3,
+          "baseMsMean": 2.1
+        },
+        "HomeCalendar": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 1.2,
+          "actualMsP50": 1,
+          "actualMsP95": 2,
+          "baseMsMean": 1.2
+        },
+        "RootTabs": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 1.3,
+          "actualMsP50": 1,
+          "actualMsP95": 2,
+          "baseMsMean": 1.3
+        }
+      }
+    },
+    "C2_unrelated_calendar_toggle_on_home": {
+      "rounds": 10,
+      "refChangesPerRound": {
+        "session": 2,
+        "sessionData": 2,
+        "sessionHome": 2,
+        "queue": 2,
+        "photo": 2,
+        "photoState": 2,
+        "photoActions": 2,
+        "appRouterCalls": 2
+      },
+      "consumers": {
+        "AlbumBackfill": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 1.2,
+          "actualMsP50": 1,
+          "actualMsP95": 2,
+          "baseMsMean": 1.2
+        },
+        "AppRouter": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 1.7,
+          "actualMsP50": 2,
+          "actualMsP95": 2,
+          "baseMsMean": 9.7
+        },
+        "CameraOverlay": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 0,
+          "actualMsP50": 0,
+          "actualMsP95": 0,
+          "baseMsMean": 0
+        },
+        "DatePickerSheet": {
+          "rendersPerRound": 4,
+          "commitsPerRound": 4,
+          "actualMsMean": 5.9,
+          "actualMsP50": 6,
+          "actualMsP95": 7,
+          "baseMsMean": 5.6
+        },
+        "HomeCalendar": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 4.8,
+          "actualMsP50": 5,
+          "actualMsP95": 6,
+          "baseMsMean": 4.5
+        },
+        "RootTabs": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 1.7,
+          "actualMsP50": 2,
+          "actualMsP95": 2,
+          "baseMsMean": 1.7
+        }
+      }
+    },
+    "C3_unrelated_online_toggle_on_meal_route": {
+      "rounds": 10,
+      "refChangesPerRound": {
+        "session": 2,
+        "sessionData": 2,
+        "sessionHome": 2,
+        "queue": 2,
+        "photo": 2,
+        "photoState": 2,
+        "photoActions": 2,
+        "appRouterCalls": 2
+      },
+      "consumers": {
+        "AlbumBackfill": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 0.9,
+          "actualMsP50": 1,
+          "actualMsP95": 2,
+          "baseMsMean": 0.9
+        },
+        "AppRouter": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 4.5,
+          "actualMsMean": 2.8,
+          "actualMsP50": 3,
+          "actualMsP95": 4,
+          "baseMsMean": 5.7
+        },
+        "CameraOverlay": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 0,
+          "actualMsP50": 0,
+          "actualMsP95": 0,
+          "baseMsMean": 0
+        },
+        "DatePickerSheet": {
+          "rendersPerRound": 4,
+          "commitsPerRound": 4,
+          "actualMsMean": 2,
+          "actualMsP50": 2,
+          "actualMsP95": 3,
+          "baseMsMean": 2
+        },
+        "HomeCalendar": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 1.2,
+          "actualMsP50": 1,
+          "actualMsP95": 2,
+          "baseMsMean": 1.2
+        },
+        "MealRoute": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 4.5,
+          "actualMsMean": 2.7,
+          "actualMsP50": 3,
+          "actualMsP95": 4,
+          "baseMsMean": 5.5
+        },
+        "RootTabs": {
+          "rendersPerRound": 2,
+          "commitsPerRound": 2,
+          "actualMsMean": 0,
+          "actualMsP50": 0,
+          "actualMsP95": 0,
+          "baseMsMean": 0
+        }
+      }
+    },
+    "C4_unrelated_recipe_draft_on_recipes": {
+      "rounds": 10,
+      "refChangesPerRound": {
+        "session": 5,
+        "sessionData": 5,
+        "sessionHome": 5,
+        "queue": 5,
+        "photo": 5,
+        "photoState": 5,
+        "photoActions": 5,
+        "appRouterCalls": 5
+      },
+      "consumers": {
+        "AlbumBackfill": {
+          "rendersPerRound": 5,
+          "commitsPerRound": 5,
+          "actualMsMean": 2.8,
+          "actualMsP50": 2,
+          "actualMsP95": 6,
+          "baseMsMean": 2.8
+        },
+        "AppRouter": {
+          "rendersPerRound": 5,
+          "commitsPerRound": 7.5,
+          "actualMsMean": 16.4,
+          "actualMsP50": 14,
+          "actualMsP95": 30,
+          "baseMsMean": 60.7
+        },
+        "CameraOverlay": {
+          "rendersPerRound": 5,
+          "commitsPerRound": 5,
+          "actualMsMean": 0,
+          "actualMsP50": 0,
+          "actualMsP95": 0,
+          "baseMsMean": 0
+        },
+        "DatePickerSheet": {
+          "rendersPerRound": 10,
+          "commitsPerRound": 10,
+          "actualMsMean": 6.1,
+          "actualMsP50": 5,
+          "actualMsP95": 13,
+          "baseMsMean": 6.1
+        },
+        "HomeCalendar": {
+          "rendersPerRound": 5,
+          "commitsPerRound": 5,
+          "actualMsMean": 3.3,
+          "actualMsP50": 3,
+          "actualMsP95": 7,
+          "baseMsMean": 3.3
+        },
+        "RecipeStack": {
+          "rendersPerRound": 5,
+          "commitsPerRound": 7.5,
+          "actualMsMean": 12.3,
+          "actualMsP50": 12,
+          "actualMsP95": 22,
+          "baseMsMean": 54.8
+        },
+        "RootTabs": {
+          "rendersPerRound": 5,
+          "commitsPerRound": 5,
+          "actualMsMean": 3.4,
+          "actualMsP50": 2,
+          "actualMsP95": 8,
+          "baseMsMean": 3.3
+        }
+      }
+    }
+  }
+}

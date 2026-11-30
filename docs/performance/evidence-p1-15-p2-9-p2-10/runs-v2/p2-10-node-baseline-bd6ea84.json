@@ -1,0 +1,740 @@
+{
+  "item": "P2-10-node-sqlite",
+  "label": "baseline-bd6ea84",
+  "scriptVersion": "v2-2026-11-30",
+  "scriptFileSha256": "473c3245015ab29095531858863da912dd8afa32c8241942ccb7659c6d8b8f3b",
+  "sourceGitSha": "bd6ea84fed6240992350e634a57ca961329ffac8",
+  "sourceDirty": false,
+  "sourcePatchId": null,
+  "sourceDiffSha256": null,
+  "command": "BENCH_LABEL=baseline-bd6ea84 BENCH_ROUNDS=15 BENCH_OUT=$out/p2-10-node-baseline-bd6ea84.json node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ../docs/performance/evidence-p1-15-p2-9-p2-10/p2-10-coldstart-node.bench.ts",
+  "timestamp": "2026-11-30T14:25:37.428Z",
+  "nodeVersion": "v24.22.1",
+  "platform": "darwin-arm64",
+  "rounds": 15,
+  "warmupRounds": 2,
+  "productionQueryPlans": [
+    {
+      "phase": "2_resume_data_clear",
+      "op": "getFirst",
+      "sql": "SELECT * FROM data_clear_progress WHERE id=1",
+      "params": [],
+      "plan": [
+        "SEARCH data_clear_progress USING INTEGER PRIMARY KEY (rowid=?)"
+      ]
+    },
+    {
+      "phase": "2_resume_data_clear",
+      "op": "getFirst",
+      "sql": "SELECT reset_pending FROM sync_state WHERE id=1 AND (reset_pending=? OR (reset_pending=1 AND reset_operation_id<>''))",
+      "params": [
+        3
+      ],
+      "plan": [
+        "SEARCH sync_state USING INTEGER PRIMARY KEY (rowid=?)"
+      ]
+    },
+    {
+      "phase": "3_recover_on_startup",
+      "op": "getAll",
+      "sql": "SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked_at<=? AND NOT EXISTS (SELECT 1 FROM app_settings s WHERE s.key='ai_gateway_operation:'||ai_jobs.id)",
+      "params": [
+        1793016000000
+      ],
+      "plan": [
+        "SEARCH ai_jobs USING INDEX idx_ai_jobs_state_locked (state=? AND locked_at<?)",
+        "CORRELATED SCALAR SUBQUERY 1",
+        "SEARCH s USING COVERING INDEX sqlite_autoindex_app_settings_1 (key=?)",
+        "USE TEMP B-TREE FOR DISTINCT"
+      ]
+    },
+    {
+      "phase": "3_recover_on_startup",
+      "op": "getFirst",
+      "sql": "SELECT (SELECT COALESCE(MAX(version),0) FROM schema_migrations) AS version, (SELECT value FROM app_settings WHERE key=?) AS done",
+      "params": [
+        "startup_meal_status_repair_v1"
+      ],
+      "plan": [
+        "SCAN CONSTANT ROW",
+        "SCALAR SUBQUERY 1",
+        "SEARCH schema_migrations",
+        "SCALAR SUBQUERY 2",
+        "SEARCH app_settings USING INDEX sqlite_autoindex_app_settings_1 (key=?)"
+      ]
+    },
+    {
+      "phase": "3_recover_on_startup",
+      "op": "getAll",
+      "sql": "SELECT DISTINCT meal_id FROM ai_jobs WHERE state IN ('queued','processing','retry_wait')",
+      "params": [],
+      "plan": [
+        "SEARCH ai_jobs USING INDEX idx_ai_jobs_state_locked (state=?)",
+        "USE TEMP B-TREE FOR DISTINCT"
+      ]
+    },
+    {
+      "phase": "4_reconcile_startup_appends",
+      "op": "getAll",
+      "sql": "SELECT DISTINCT j.meal_id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id WHERE m.deleted_at IS NULL AND j.idempotency_key LIKE 'append_photo:v1:%' AND j.state='completed' AND json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json ELSE '{}' END,'$.append_review.status')='pending'",
+      "params": [],
+      "plan": [
+        "SEARCH j USING INDEX idx_ai_jobs_state_locked (state=?)",
+        "SEARCH m USING INDEX sqlite_autoindex_meals_1 (id=?)",
+        "USE TEMP B-TREE FOR DISTINCT"
+      ]
+    },
+    {
+      "phase": "5_home_snapshot_read",
+      "op": "getFirst",
+      "sql": "SELECT * FROM health_profiles WHERE id='local'",
+      "params": [],
+      "plan": [
+        "SEARCH health_profiles USING INDEX sqlite_autoindex_health_profiles_1 (id=?)"
+      ]
+    },
+    {
+      "phase": "5_home_snapshot_read",
+      "op": "getFirst",
+      "sql": "SELECT value FROM app_settings WHERE key='health_profile_details_v1'",
+      "params": [],
+      "plan": [
+        "SEARCH app_settings USING INDEX sqlite_autoindex_app_settings_1 (key=?)"
+      ]
+    },
+    {
+      "phase": "5_home_snapshot_read",
+      "op": "getFirst",
+      "sql": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY version IS NOT NULL DESC,confirmed_at DESC,version DESC,id DESC LIMIT 1",
+      "params": [],
+      "plan": [
+        "SCAN nutrition_plans",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ]
+    },
+    {
+      "phase": "5_home_snapshot_read",
+      "op": "getFirst",
+      "sql": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+      "params": [],
+      "plan": [
+        "SEARCH app_settings USING INDEX sqlite_autoindex_app_settings_1 (key=?)"
+      ]
+    },
+    {
+      "phase": "5_home_snapshot_read",
+      "op": "getAll",
+      "sql": "SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.status, m.revision, (SELECT relative_path FROM meal_photos p WHERE meal_id=m.id AND status='local_saved' AND NOT EXISTS (SELECT 1 FROM ai_jobs replacement WHERE replacement.photo_id=p.id AND (replacement.idempotency_key LIKE 'replace_photo:v1:%' AND COALESCE(json_extract(CASE WHEN json_valid(replacement.result_json) THEN replacement.result_json ELSE '{}' END,'$.replace_review.mode'),'replace')!='correction' AND COALESCE(json_extract(CASE WHEN json_valid(replacement.result_json) THEN replacement.result_json ELSE '{}' END,'$.replace_review.status'),'pending')!='accepted')) ORDER BY created_at,id LIMIT 1) AS photo_path, (SELECT old.result_json FROM ai_jobs old WHERE old.meal_id=m.id AND CASE WHEN old.state='completed' THEN 1 ELSE 0 END AND old.result_json IS NOT NULL AND (old.idempotency_key NOT LIKE 'replace_photo:v1:%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.replace_review.status')='accepted') AND (old.idempotency_key NOT LIKE 'append_photo:v1:%' OR json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.append_review.status')='accepted') ORDER BY CASE WHEN EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=old.meal_id AND f.meal_revision=(SELECT rm.revision FROM meals rm WHERE rm.id=old.meal_id) AND f.status='active') AND CASE WHEN json_valid(old.result_json) THEN (json_extract(CASE WHEN json_valid(old.result_json) THEN old.result_json ELSE '{}' END,'$.unreliable_image')=1 OR json_array_length(old.result_json,'$.food_items')=0) ELSE 1 END THEN 1 ELSE 0 END,old.updated_at DESC,old.id DESC LIMIT 1) AS result_json, (SELECT json_group_array(json_object('display_name',c.display_name,'portion_note',c.portion_note,'id',c.id, 'estimate',json(c.estimate_json),'intake_ratio',c.intake_ratio)) FROM meal_food_corrections c WHERE c.meal_id=m.id AND (c.food_id IS NULL OR c.linked_revision=m.revision)) AS food_corrections_json, (SELECT capture_source FROM meal_photos p WHERE meal_id=m.id AND status!='deleted' AND NOT EXISTS (SELECT 1 FROM ai_jobs replacement WHERE replacement.photo_id=p.id AND (replacement.idempotency_key LIKE 'replace_photo:v1:%' AND COALESCE(json_extract(CASE WHEN json_valid(replacement.result_json) THEN replacement.result_json ELSE '{}' END,'$.replace_review.mode'),'replace')!='correction' AND COALESCE(json_extract(CASE WHEN json_valid(replacement.result_json) THEN replacement.result_json ELSE '{}' END,'$.replace_review.status'),'pending')!='accepted')) ORDER BY created_at,id LIMIT 1) AS capture_source, (SELECT j.state FROM ai_jobs j WHERE j.meal_id=m.id AND j.state!='cancelled' AND NOT (j.idempotency_key LIKE 'replace_photo:v1:%' AND COALESCE(json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json ELSE '{}' END,'$.replace_review.mode'),'replace')!='correction' AND COALESCE(json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json ELSE '{}' END,'$.replace_review.status'),'pending')!='accepted') ORDER BY j.created_at DESC,j.id LIMIT 1) AS job_state FROM meals m WHERE deleted_at IS NULL AND status != 'cancelled' AND statistics_date=? AND (? IS NULL OR m.id=?) ORDER BY captured_at_utc DESC,id",
+      "params": [
+        "2026-10-26",
+        null,
+        null
+      ],
+      "plan": [
+        "SEARCH m USING INDEX idx_meals_statistics_date (statistics_date=?)",
+        "CORRELATED SCALAR SUBQUERY 2",
+        "SEARCH p USING INDEX idx_photos_meal_status (meal_id=? AND status=?)",
+        "CORRELATED SCALAR SUBQUERY 1",
+        "SEARCH replacement USING INDEX idx_ai_jobs_photo (photo_id=?)",
+        "USE TEMP B-TREE FOR LAST TERM OF ORDER BY",
+        "CORRELATED SCALAR SUBQUERY 5",
+        "SEARCH old USING INDEX idx_ai_jobs_meal_created (meal_id=?)",
+        "CORRELATED SCALAR SUBQUERY 4",
+        "SEARCH f USING COVERING INDEX idx_food_items_meal (meal_id=? AND meal_revision=? AND status=?)",
+        "CORRELATED SCALAR SUBQUERY 3",
+        "SEARCH rm USING INDEX sqlite_autoindex_meals_1 (id=?)",
+        "USE TEMP B-TREE FOR ORDER BY",
+        "CORRELATED SCALAR SUBQUERY 6",
+        "SEARCH c USING INDEX idx_meal_food_corrections_meal (meal_id=?)",
+        "CORRELATED SCALAR SUBQUERY 8",
+        "SEARCH p USING INDEX idx_meal_photos_meal (meal_id=?)",
+        "CORRELATED SCALAR SUBQUERY 7",
+        "SEARCH replacement USING INDEX idx_ai_jobs_photo (photo_id=?)",
+        "USE TEMP B-TREE FOR ORDER BY",
+        "CORRELATED SCALAR SUBQUERY 9",
+        "SEARCH j USING INDEX idx_ai_jobs_meal_created (meal_id=?)",
+        "USE TEMP B-TREE FOR LAST TERM OF ORDER BY",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ]
+    },
+    {
+      "phase": "5_home_snapshot_read",
+      "op": "getAll",
+      "sql": "SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id WHERE m.deleted_at IS NULL AND m.statistics_date=? AND (? IS NULL OR m.id=?) AND f.status != 'deleted' AND f.meal_revision=m.revision",
+      "params": [
+        "2026-10-26",
+        null,
+        null
+      ],
+      "plan": [
+        "SEARCH m USING INDEX idx_meals_statistics_date (statistics_date=?)",
+        "SEARCH f USING INDEX idx_food_items_source_photo (meal_id=? AND meal_revision=?)"
+      ]
+    },
+    {
+      "phase": "5_home_snapshot_read",
+      "op": "getFirst",
+      "sql": "SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition_plans WHERE confirmed_at IS NOT NULL AND confirmed_at<=? AND effective_at<=? AND EXISTS (SELECT 1 FROM health_profiles WHERE eligibility_status = 'eligible') AND (version IS NULL OR id=(SELECT id FROM nutrition_plans WHERE confirmed_at IS NOT NULL AND version IS NOT NULL ORDER BY confirmed_at DESC,version DESC,id DESC LIMIT 1)) ORDER BY effective_at DESC,confirmed_at DESC,id DESC LIMIT 1",
+      "params": [
+        1793016000000,
+        1793016000000
+      ],
+      "plan": [
+        "SCAN health_profiles EXISTS",
+        "SEARCH nutrition_plans USING INDEX idx_nutrition_plans_confirmed (confirmed_at>? AND confirmed_at<?)",
+        "SCALAR SUBQUERY 2",
+        "SEARCH nutrition_plans USING INDEX idx_nutrition_plans_version (version>?)",
+        "USE TEMP B-TREE FOR ORDER BY",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ]
+    },
+    {
+      "phase": "5_home_snapshot_read",
+      "op": "getFirst",
+      "sql": "SELECT COUNT(*) AS n FROM meals m WHERE m.deleted_at IS NULL AND m.status = 'failed_final' AND NOT EXISTS ( SELECT 1 FROM food_items f WHERE f.meal_id = m.id AND f.meal_revision = m.revision AND f.status = 'active' )",
+      "params": [],
+      "plan": [
+        "SCAN m USING INDEX idx_meals_captured",
+        "CORRELATED SCALAR SUBQUERY 1",
+        "SEARCH f USING COVERING INDEX idx_food_items_meal (meal_id=? AND meal_revision=? AND status=?)"
+      ]
+    },
+    {
+      "phase": "5_home_snapshot_read",
+      "op": "getFirst",
+      "sql": "SELECT json_group_array(statistics_date) AS dates FROM ( SELECT statistics_date FROM meal_days WHERE statistics_date BETWEEN ? AND ? ORDER BY statistics_date )",
+      "params": [
+        "0001-01-01",
+        "2026-10-26"
+      ],
+      "plan": [
+        "CO-ROUTINE (subquery-1)",
+        "SEARCH meal_days USING COVERING INDEX sqlite_autoindex_meal_days_1 (statistics_date>? AND statistics_date<?)",
+        "SCAN (subquery-1)"
+      ]
+    },
+    {
+      "phase": "5_home_snapshot_read",
+      "op": "getFirst",
+      "sql": "SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at, MIN(effective_at) AS effective_at, (SELECT MIN(updated_at) FROM health_profiles) AS updated_at FROM nutrition_plans",
+      "params": [],
+      "plan": [
+        "SCAN nutrition_plans",
+        "SCALAR SUBQUERY 1",
+        "SEARCH health_profiles"
+      ]
+    }
+  ],
+  "fixtures": {
+    "empty_fresh_unmigrated": {
+      "includesInitialMigration": true,
+      "dbBytesBefore": 0,
+      "dbBytesAfter": 348160,
+      "rounds": 15,
+      "warmupRounds": 2,
+      "sqlStatementsByPhase": {
+        "1a_db_open_and_migrate": 96,
+        "1b_deps_assembly": 0,
+        "2_resume_data_clear": 2,
+        "3_recover_on_startup": 7,
+        "4_reconcile_startup_appends": 1,
+        "5_home_snapshot_read": 13
+      },
+      "timings": {
+        "1a_db_open_and_migrate": {
+          "meanMs": 8.319,
+          "p50Ms": 8.468,
+          "p95Ms": 9.912,
+          "minMs": 6.807,
+          "maxMs": 9.912
+        },
+        "1b_deps_assembly": {
+          "meanMs": 0.044,
+          "p50Ms": 0.035,
+          "p95Ms": 0.143,
+          "minMs": 0.017,
+          "maxMs": 0.143
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0.031,
+          "p50Ms": 0.027,
+          "p95Ms": 0.047,
+          "minMs": 0.021,
+          "maxMs": 0.047
+        },
+        "3_recover_on_startup": {
+          "meanMs": 0.34,
+          "p50Ms": 0.311,
+          "p95Ms": 0.528,
+          "minMs": 0.231,
+          "maxMs": 0.528
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 0.035,
+          "p50Ms": 0.025,
+          "p95Ms": 0.155,
+          "minMs": 0.02,
+          "maxMs": 0.155
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 0.324,
+          "p50Ms": 0.266,
+          "p95Ms": 0.582,
+          "minMs": 0.187,
+          "maxMs": 0.582
+        },
+        "total_app_data_phases": {
+          "meanMs": 9.092,
+          "p50Ms": 9.125,
+          "p95Ms": 10.734,
+          "minMs": 7.691,
+          "maxMs": 10.734
+        }
+      },
+      "verification": {
+        "cleared": false,
+        "recoveredCount": 0,
+        "dashboardStatus": "fulfilled",
+        "todayMeals": 0,
+        "recordDatesCount": 0,
+        "failedCount": 0,
+        "jobs": {
+          "requeue": null,
+          "exhausted": null,
+          "gateway": null,
+          "attemptRequeue": null,
+          "consentRequeue": null,
+          "append0Status": null,
+          "append2Status": null,
+          "meal0Rev": null,
+          "meal2Rev": null
+        }
+      }
+    },
+    "empty_pre_migrated_no_repair_marker": {
+      "includesInitialMigration": false,
+      "dbBytesBefore": 348160,
+      "dbBytesAfter": 348160,
+      "rounds": 15,
+      "warmupRounds": 2,
+      "sqlStatementsByPhase": {
+        "1a_db_open_and_migrate": 10,
+        "1b_deps_assembly": 0,
+        "2_resume_data_clear": 2,
+        "3_recover_on_startup": 7,
+        "4_reconcile_startup_appends": 1,
+        "5_home_snapshot_read": 13
+      },
+      "timings": {
+        "1a_db_open_and_migrate": {
+          "meanMs": 0.58,
+          "p50Ms": 0.526,
+          "p95Ms": 0.774,
+          "minMs": 0.472,
+          "maxMs": 0.774
+        },
+        "1b_deps_assembly": {
+          "meanMs": 0.007,
+          "p50Ms": 0.007,
+          "p95Ms": 0.012,
+          "minMs": 0.003,
+          "maxMs": 0.012
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0.015,
+          "p50Ms": 0.013,
+          "p95Ms": 0.024,
+          "minMs": 0.011,
+          "maxMs": 0.024
+        },
+        "3_recover_on_startup": {
+          "meanMs": 0.283,
+          "p50Ms": 0.237,
+          "p95Ms": 0.589,
+          "minMs": 0.195,
+          "maxMs": 0.589
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 0.027,
+          "p50Ms": 0.019,
+          "p95Ms": 0.095,
+          "minMs": 0.015,
+          "maxMs": 0.095
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 0.188,
+          "p50Ms": 0.169,
+          "p95Ms": 0.379,
+          "minMs": 0.138,
+          "maxMs": 0.379
+        },
+        "total_app_data_phases": {
+          "meanMs": 1.1,
+          "p50Ms": 1.058,
+          "p95Ms": 1.599,
+          "minMs": 0.843,
+          "maxMs": 1.599
+        }
+      },
+      "verification": {
+        "cleared": false,
+        "recoveredCount": 0,
+        "dashboardStatus": "fulfilled",
+        "todayMeals": 0,
+        "recordDatesCount": 0,
+        "failedCount": 0,
+        "jobs": {
+          "requeue": null,
+          "exhausted": null,
+          "gateway": null,
+          "attemptRequeue": null,
+          "consentRequeue": null,
+          "append0Status": null,
+          "append2Status": null,
+          "meal0Rev": null,
+          "meal2Rev": null
+        }
+      }
+    },
+    "empty_steady": {
+      "includesInitialMigration": false,
+      "dbBytesBefore": 348160,
+      "dbBytesAfter": 348160,
+      "rounds": 15,
+      "warmupRounds": 2,
+      "sqlStatementsByPhase": {
+        "1a_db_open_and_migrate": 10,
+        "1b_deps_assembly": 0,
+        "2_resume_data_clear": 2,
+        "3_recover_on_startup": 3,
+        "4_reconcile_startup_appends": 1,
+        "5_home_snapshot_read": 13
+      },
+      "timings": {
+        "1a_db_open_and_migrate": {
+          "meanMs": 0.584,
+          "p50Ms": 0.504,
+          "p95Ms": 0.929,
+          "minMs": 0.445,
+          "maxMs": 0.929
+        },
+        "1b_deps_assembly": {
+          "meanMs": 0.007,
+          "p50Ms": 0.005,
+          "p95Ms": 0.022,
+          "minMs": 0.003,
+          "maxMs": 0.022
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0.013,
+          "p50Ms": 0.011,
+          "p95Ms": 0.02,
+          "minMs": 0.009,
+          "maxMs": 0.02
+        },
+        "3_recover_on_startup": {
+          "meanMs": 0.032,
+          "p50Ms": 0.033,
+          "p95Ms": 0.05,
+          "minMs": 0.022,
+          "maxMs": 0.05
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 0.014,
+          "p50Ms": 0.013,
+          "p95Ms": 0.022,
+          "minMs": 0.01,
+          "maxMs": 0.022
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 0.16,
+          "p50Ms": 0.152,
+          "p95Ms": 0.234,
+          "minMs": 0.119,
+          "maxMs": 0.234
+        },
+        "total_app_data_phases": {
+          "meanMs": 0.81,
+          "p50Ms": 0.744,
+          "p95Ms": 1.138,
+          "minMs": 0.609,
+          "maxMs": 1.138
+        }
+      },
+      "verification": {
+        "cleared": false,
+        "recoveredCount": 0,
+        "dashboardStatus": "fulfilled",
+        "todayMeals": 0,
+        "recordDatesCount": 0,
+        "failedCount": 0,
+        "jobs": {
+          "requeue": null,
+          "exhausted": null,
+          "gateway": null,
+          "attemptRequeue": null,
+          "consentRequeue": null,
+          "append0Status": null,
+          "append2Status": null,
+          "meal0Rev": null,
+          "meal2Rev": null
+        }
+      }
+    },
+    "normal_history_90d": {
+      "includesInitialMigration": false,
+      "dbBytesBefore": 1331200,
+      "dbBytesAfter": 1331200,
+      "rounds": 15,
+      "warmupRounds": 2,
+      "sqlStatementsByPhase": {
+        "1a_db_open_and_migrate": 10,
+        "1b_deps_assembly": 0,
+        "2_resume_data_clear": 2,
+        "3_recover_on_startup": 3,
+        "4_reconcile_startup_appends": 1,
+        "5_home_snapshot_read": 14
+      },
+      "timings": {
+        "1a_db_open_and_migrate": {
+          "meanMs": 0.858,
+          "p50Ms": 0.775,
+          "p95Ms": 1.264,
+          "minMs": 0.614,
+          "maxMs": 1.264
+        },
+        "1b_deps_assembly": {
+          "meanMs": 0.018,
+          "p50Ms": 0.01,
+          "p95Ms": 0.125,
+          "minMs": 0.007,
+          "maxMs": 0.125
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0.023,
+          "p50Ms": 0.014,
+          "p95Ms": 0.092,
+          "minMs": 0.014,
+          "maxMs": 0.092
+        },
+        "3_recover_on_startup": {
+          "meanMs": 0.054,
+          "p50Ms": 0.038,
+          "p95Ms": 0.116,
+          "minMs": 0.032,
+          "maxMs": 0.116
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 0.265,
+          "p50Ms": 0.243,
+          "p95Ms": 0.384,
+          "minMs": 0.175,
+          "maxMs": 0.384
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 0.549,
+          "p50Ms": 0.445,
+          "p95Ms": 1.164,
+          "minMs": 0.317,
+          "maxMs": 1.164
+        },
+        "total_app_data_phases": {
+          "meanMs": 1.767,
+          "p50Ms": 1.641,
+          "p95Ms": 2.188,
+          "minMs": 1.366,
+          "maxMs": 2.188
+        }
+      },
+      "verification": {
+        "cleared": false,
+        "recoveredCount": 0,
+        "dashboardStatus": "fulfilled",
+        "todayMeals": 3,
+        "recordDatesCount": 90,
+        "failedCount": 0,
+        "jobs": {
+          "requeue": null,
+          "exhausted": null,
+          "gateway": null,
+          "attemptRequeue": null,
+          "consentRequeue": null,
+          "append0Status": null,
+          "append2Status": null,
+          "meal0Rev": 1,
+          "meal2Rev": 1
+        }
+      }
+    },
+    "interrupted_and_pending_90d": {
+      "includesInitialMigration": false,
+      "dbBytesBefore": 1335296,
+      "dbBytesAfter": 1339392,
+      "rounds": 15,
+      "warmupRounds": 2,
+      "sqlStatementsByPhase": {
+        "1a_db_open_and_migrate": 10,
+        "1b_deps_assembly": 0,
+        "2_resume_data_clear": 2,
+        "3_recover_on_startup": 10,
+        "4_reconcile_startup_appends": 29,
+        "5_home_snapshot_read": 14
+      },
+      "timings": {
+        "1a_db_open_and_migrate": {
+          "meanMs": 0.774,
+          "p50Ms": 0.679,
+          "p95Ms": 1.407,
+          "minMs": 0.549,
+          "maxMs": 1.407
+        },
+        "1b_deps_assembly": {
+          "meanMs": 0.013,
+          "p50Ms": 0.011,
+          "p95Ms": 0.028,
+          "minMs": 0.006,
+          "maxMs": 0.028
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0.018,
+          "p50Ms": 0.014,
+          "p95Ms": 0.037,
+          "minMs": 0.012,
+          "maxMs": 0.037
+        },
+        "3_recover_on_startup": {
+          "meanMs": 0.61,
+          "p50Ms": 0.614,
+          "p95Ms": 0.842,
+          "minMs": 0.396,
+          "maxMs": 0.842
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 1.743,
+          "p50Ms": 1.621,
+          "p95Ms": 2.317,
+          "minMs": 1.287,
+          "maxMs": 2.317
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 0.416,
+          "p50Ms": 0.374,
+          "p95Ms": 0.756,
+          "minMs": 0.324,
+          "maxMs": 0.756
+        },
+        "total_app_data_phases": {
+          "meanMs": 3.574,
+          "p50Ms": 3.502,
+          "p95Ms": 4.375,
+          "minMs": 2.681,
+          "maxMs": 4.375
+        }
+      },
+      "verification": {
+        "cleared": false,
+        "recoveredCount": 2,
+        "dashboardStatus": "fulfilled",
+        "todayMeals": 6,
+        "recordDatesCount": 90,
+        "failedCount": 1,
+        "jobs": {
+          "requeue": "queued",
+          "exhausted": "failed_final",
+          "gateway": "processing",
+          "attemptRequeue": "delivery_uncertain",
+          "consentRequeue": "delivery_uncertain",
+          "append0Status": "accepted",
+          "append2Status": "accepted",
+          "meal0Rev": 2,
+          "meal2Rev": 2
+        }
+      }
+    },
+    "normal_history_365d": {
+      "includesInitialMigration": false,
+      "dbBytesBefore": 4333568,
+      "dbBytesAfter": 4333568,
+      "rounds": 15,
+      "warmupRounds": 2,
+      "sqlStatementsByPhase": {
+        "1a_db_open_and_migrate": 10,
+        "1b_deps_assembly": 0,
+        "2_resume_data_clear": 2,
+        "3_recover_on_startup": 3,
+        "4_reconcile_startup_appends": 1,
+        "5_home_snapshot_read": 14
+      },
+      "timings": {
+        "1a_db_open_and_migrate": {
+          "meanMs": 0.98,
+          "p50Ms": 0.955,
+          "p95Ms": 1.408,
+          "minMs": 0.674,
+          "maxMs": 1.408
+        },
+        "1b_deps_assembly": {
+          "meanMs": 0.023,
+          "p50Ms": 0.019,
+          "p95Ms": 0.053,
+          "minMs": 0.014,
+          "maxMs": 0.053
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0.035,
+          "p50Ms": 0.026,
+          "p95Ms": 0.168,
+          "minMs": 0.016,
+          "maxMs": 0.168
+        },
+        "3_recover_on_startup": {
+          "meanMs": 0.073,
+          "p50Ms": 0.057,
+          "p95Ms": 0.176,
+          "minMs": 0.04,
+          "maxMs": 0.176
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 0.946,
+          "p50Ms": 0.893,
+          "p95Ms": 1.322,
+          "minMs": 0.748,
+          "maxMs": 1.322
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 0.731,
+          "p50Ms": 0.692,
+          "p95Ms": 1.091,
+          "minMs": 0.469,
+          "maxMs": 1.091
+        },
+        "total_app_data_phases": {
+          "meanMs": 2.788,
+          "p50Ms": 2.815,
+          "p95Ms": 3.16,
+          "minMs": 2.121,
+          "maxMs": 3.16
+        }
+      },
+      "verification": {
+        "cleared": false,
+        "recoveredCount": 0,
+        "dashboardStatus": "fulfilled",
+        "todayMeals": 3,
+        "recordDatesCount": 365,
+        "failedCount": 0,
+        "jobs": {
+          "requeue": null,
+          "exhausted": null,
+          "gateway": null,
+          "attemptRequeue": null,
+          "consentRequeue": null,
+          "append0Status": null,
+          "append2Status": null,
+          "meal0Rev": 1,
+          "meal2Rev": 1
+        }
+      }
+    }
+  }
+}
