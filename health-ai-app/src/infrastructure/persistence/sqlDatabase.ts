@@ -19,7 +19,8 @@ export interface SqlDatabase extends SqlExecutor {
   /**
    * 串行化的写事务（BEGIN IMMEDIATE）；task 内只能使用传入的 txn 执行 SQL。
    * **在 task 内调用外层 db（包括再开 db.transaction / db.runAsync）会永久死锁**：它排在本事务之后，
-   * 而本事务在等它。单连接串行队列无法在运行时区分这种误用与其他流程的正常排队，所以只能靠这条约定。
+   * 而本事务在等它。单连接串行队列无法在运行时区分共享根 db 上跨多跳异步的误用与其他流程的正常排队；
+   * 单一业务流应使用 `createDatabaseScope(db)` 派生独立句柄以在整个异步事务周期内彻底拦截重入。
    */
   transaction(task: (txn: SqlExecutor) => Promise<void>): Promise<void>;
   /**
@@ -31,11 +32,64 @@ export interface SqlDatabase extends SqlExecutor {
 }
 
 /**
+ * 仅允许派生独立业务作用域的根边界对象，不暴露任何直接 SQL 执行方法，
+ * 防止事务回调或闭包跨异步边界绕过派生作用域直接操作原始根句柄。
+ */
+export interface DatabaseScopeSource {
+  openScope(): SqlDatabase;
+}
+
+export type SqlDatabaseSource = SqlDatabase | DatabaseScopeSource;
+
+export function isDatabaseScopeSource(source: SqlDatabaseSource | SqlExecutor): source is DatabaseScopeSource {
+  return typeof (source as DatabaseScopeSource).openScope === 'function'
+    && typeof (source as SqlExecutor).runAsync !== 'function';
+}
+
+const scopeFactories = new WeakMap<SqlDatabase, () => SqlDatabase>();
+
+/** 为包装后的 SqlDatabase 注册作用域派生函数（保持 SqlDatabase 全方法均为异步的接口契约）。 */
+export function registerDatabaseScope(db: SqlDatabase, factory: () => SqlDatabase): SqlDatabase {
+  scopeFactories.set(db, factory);
+  return db;
+}
+
+/**
+ * 派生共享同一单连接串行队列、但拥有独立事务重入栅栏的调用句柄（兼容 React Native / Hermes）。
+ * 同一作用域句柄在其事务整个异步生命周期内（含 Promise.all、异步 helper、定时器与闭包）
+ * 均会立即拒绝任何外层重入，且不会阻塞根 db 或其他独立作用域句柄的正常排队。
+ */
+export function createDatabaseScope(source: SqlDatabaseSource): SqlDatabase {
+  if (isDatabaseScopeSource(source)) return source.openScope();
+  const factory = scopeFactories.get(source);
+  return factory ? factory() : source;
+}
+
+/** 把根句柄收口为只允许派生业务作用域的边界对象，屏蔽直接 SQL 执行方法。 */
+export function asDatabaseScopeSource(source: SqlDatabaseSource): DatabaseScopeSource {
+  if (isDatabaseScopeSource(source)) return source;
+  return { openScope: () => createDatabaseScope(source) };
+}
+
+/** 创建仅允许派生业务作用域的单连接串行根边界。 */
+export function createDatabaseRoot(raw: SqlExecutor): DatabaseScopeSource {
+  return asDatabaseScopeSource(createSerializedDatabase(raw));
+}
+
+export function withDatabaseScope<T>(source: SqlDatabaseSource, task: (db: SqlDatabase) => Promise<T>): Promise<T> {
+  return task(createDatabaseScope(source));
+}
+
+/**
  * 在单一连接上把所有操作串行化，写事务用 BEGIN IMMEDIATE、只读事务用 BEGIN DEFERRED。
  * 目的：避免 UI 写入与后台任务写入交错进入同一事务或触发 "database is locked"。
  */
 export function createSerializedDatabase(raw: SqlExecutor): SqlDatabase {
   let chain: Promise<unknown> = Promise.resolve();
+  // 仅在同步进入 task(tx) 以及 `await tx.*` 恢复执行的同一微任务窗口内置位，
+  // 依托 ECMAScript PromiseJobs FIFO 队列顺序，零误伤共享根 db 上的外部并发排队请求（兼容 Hermes）。
+  let txnExecDepth = 0;
+
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
     const p = chain.then(fn);
     chain = p.then(
@@ -45,28 +99,126 @@ export function createSerializedDatabase(raw: SqlExecutor): SqlDatabase {
     return p;
   };
 
-  const runTransaction = (begin: string) => (task: (txn: SqlExecutor) => Promise<void>) =>
-    serial(async () => {
+  const runTransactionBody = async (
+    begin: string,
+    task: (txn: SqlExecutor) => Promise<void>,
+    setScopeActive?: (active: boolean) => void,
+  ): Promise<void> => {
+    setScopeActive?.(true);
+    let began = false;
+    let active = true;
+    try {
       await raw.execAsync(begin);
+      began = true;
+
+      const wrapRaw = <T>(op: () => Promise<T>): Promise<T> => {
+        if (!active) {
+          return Promise.reject(new Error('transaction is no longer active'));
+        }
+        return new Promise<T>((resolve, reject) => {
+          op().then(
+            (value) => {
+              // 按 FIFO 队列依次排入：[enter, 事务回调续体, exit]，不会波及更早或更晚排入的无关微任务。
+              void Promise.resolve().then(() => { txnExecDepth += 1; });
+              resolve(value);
+              void Promise.resolve().then(() => { txnExecDepth -= 1; });
+            },
+            (error) => {
+              void Promise.resolve().then(() => { txnExecDepth += 1; });
+              reject(error);
+              void Promise.resolve().then(() => { txnExecDepth -= 1; });
+            },
+          );
+        });
+      };
+
+      const tx: SqlExecutor = {
+        execAsync: (sql) => wrapRaw(() => raw.execAsync(sql)),
+        runAsync: (sql, params) => wrapRaw(() => raw.runAsync(sql, params)),
+        getFirstAsync: <T>(sql: string, params?: SqlValue[]) => wrapRaw(() => raw.getFirstAsync<T>(sql, params)),
+        getAllAsync: <T>(sql: string, params?: SqlValue[]) => wrapRaw(() => raw.getAllAsync<T>(sql, params)),
+      };
+
+      let taskPromise: Promise<void>;
+      txnExecDepth += 1;
       try {
-        await task(raw);
-        await raw.execAsync('COMMIT');
-      } catch (e) {
+        taskPromise = task(tx);
+      } finally {
+        txnExecDepth -= 1;
+      }
+      await taskPromise;
+      active = false;
+      await raw.execAsync('COMMIT');
+    } catch (e) {
+      active = false;
+      if (began) {
         try {
           await raw.execAsync('ROLLBACK');
         } catch {
           // 回滚失败时保留原始错误
         }
-        throw e;
       }
-    });
-
-  return {
-    execAsync: (sql) => serial(() => raw.execAsync(sql)),
-    runAsync: (sql, params) => serial(() => raw.runAsync(sql, params)),
-    getFirstAsync: <T>(sql: string, params?: SqlValue[]) => serial(() => raw.getFirstAsync<T>(sql, params)),
-    getAllAsync: <T>(sql: string, params?: SqlValue[]) => serial(() => raw.getAllAsync<T>(sql, params)),
-    transaction: runTransaction('BEGIN IMMEDIATE'),
-    readTransaction: runTransaction('BEGIN DEFERRED'),
+      throw e;
+    } finally {
+      active = false;
+      setScopeActive?.(false);
+    }
   };
+
+  let rootHandle!: SqlDatabase;
+  let rootOriginals!: SqlDatabase;
+
+  const makeHandle = (exclusiveOnTxn: boolean): SqlDatabase => {
+    let scopeInTxn = false;
+    const isBlocked = () => txnExecDepth > 0 || (exclusiveOnTxn && scopeInTxn);
+    const runGuarded = <T>(fn: () => Promise<T>): Promise<T> => {
+      if (isBlocked()) {
+        return Promise.reject(new Error('nested db access inside transaction'));
+      }
+      return serial(fn);
+    };
+    const runScopedTxn = (begin: string, method: 'transaction' | 'readTransaction') => (task: (txn: SqlExecutor) => Promise<void>) => {
+      if (isBlocked()) {
+        return Promise.reject(new Error('nested db access inside transaction'));
+      }
+      if (exclusiveOnTxn && rootHandle[method] !== rootOriginals[method]) {
+        return rootHandle[method](async (tx) => {
+          scopeInTxn = true;
+          try { await task(tx); }
+          finally { scopeInTxn = false; }
+        });
+      }
+      return serial(() => runTransactionBody(begin, task, exclusiveOnTxn ? (flag) => { scopeInTxn = flag; } : undefined));
+    };
+
+    const handle: SqlDatabase = {
+      execAsync: (sql) => (
+        isBlocked() ? Promise.reject(new Error('nested db access inside transaction'))
+          : exclusiveOnTxn && rootHandle.execAsync !== rootOriginals.execAsync ? rootHandle.execAsync(sql)
+            : runGuarded(() => raw.execAsync(sql))
+      ),
+      runAsync: (sql, params) => (
+        isBlocked() ? Promise.reject(new Error('nested db access inside transaction'))
+          : exclusiveOnTxn && rootHandle.runAsync !== rootOriginals.runAsync ? rootHandle.runAsync(sql, params)
+            : runGuarded(() => raw.runAsync(sql, params))
+      ),
+      getFirstAsync: <T>(sql: string, params?: SqlValue[]) => (
+        isBlocked() ? Promise.reject(new Error('nested db access inside transaction'))
+          : exclusiveOnTxn && rootHandle.getFirstAsync !== rootOriginals.getFirstAsync ? rootHandle.getFirstAsync<T>(sql, params)
+            : runGuarded(() => raw.getFirstAsync<T>(sql, params))
+      ),
+      getAllAsync: <T>(sql: string, params?: SqlValue[]) => (
+        isBlocked() ? Promise.reject(new Error('nested db access inside transaction'))
+          : exclusiveOnTxn && rootHandle.getAllAsync !== rootOriginals.getAllAsync ? rootHandle.getAllAsync<T>(sql, params)
+            : runGuarded(() => raw.getAllAsync<T>(sql, params))
+      ),
+      transaction: runScopedTxn('BEGIN IMMEDIATE', 'transaction'),
+      readTransaction: runScopedTxn('BEGIN DEFERRED', 'readTransaction'),
+    };
+    return registerDatabaseScope(handle, () => (exclusiveOnTxn ? handle : makeHandle(true)));
+  };
+
+  rootHandle = makeHandle(false);
+  rootOriginals = { ...rootHandle };
+  return rootHandle;
 }

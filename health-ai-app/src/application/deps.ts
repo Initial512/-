@@ -1,4 +1,4 @@
-import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+import type { SqlDatabaseSource } from '../infrastructure/persistence/sqlDatabase.ts';
 import type { FileOps } from '../infrastructure/photos/photoStore.ts';
 import type { PollingActivity } from './gatewayPolling.ts';
 import type { VisionGateway } from './accounts/visionGateway.ts';
@@ -15,12 +15,12 @@ export interface PreparedImageLike {
   height: number;
 }
 
-/** 应用层依赖注入：App 中注入 Expo 实现，单测中注入 Node 实现/替身 */
-export interface AppDeps {
+/** 应用层依赖注入：App 中注入 Expo 实现（db 收口为仅可派生作用域的根边界），单测中注入 Node 实现/替身 */
+export interface AppDeps<Db extends SqlDatabaseSource = SqlDatabaseSource> {
   /** Account development: creating a new profile requires a registered local identity. */
   canCreateHealthProfile?: () => boolean;
   recovery?: { permit(trigger: string): Promise<import('./recoveryCoordinator.ts').RecoveryPermit | null> };
-  db: SqlDatabase;
+  db: Db;
   files: FileOps;
   visionGateway?: VisionGateway;
   sync?: CloudSyncController;

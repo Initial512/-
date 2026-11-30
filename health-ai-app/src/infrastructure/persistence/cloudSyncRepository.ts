@@ -1,4 +1,4 @@
-import type { SqlDatabase, SqlExecutor, SqlValue } from './sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor, type SqlValue } from './sqlDatabase.ts';
 
 export type SyncEntityType = 'meal' | 'profile' | 'nutrition_plan' | 'weight_entry';
 export type SyncRecord = {
@@ -23,7 +23,8 @@ export type OutboxRow = {
 };
 type Row = Record<string, SqlValue>;
 
-export async function initializeSyncState(db: SqlDatabase, identity: { ownerUserId: string; datasetId: string; deviceId: string }, now: number): Promise<SyncState> {
+export async function initializeSyncState(rawDb: SqlDatabaseSource, identity: { ownerUserId: string; datasetId: string; deviceId: string }, now: number): Promise<SyncState> {
+  const db = createDatabaseScope(rawDb);
   await db.runAsync(`INSERT INTO sync_state(id,owner_user_id,dataset_id,device_id,updated_at) VALUES(1,?,?,?,?)
     ON CONFLICT(id) DO NOTHING`, [identity.ownerUserId, identity.datasetId, identity.deviceId, now]);
   const state = await getSyncState(db);
@@ -228,7 +229,8 @@ async function serializeDirtyRows(tx: SqlExecutor, dirty: DirtyOutboxRow[], now:
 }
 
 /** Serializes inside the caller's write transaction, so retention can never erase an unserialized child. */
-export async function serializeDirtyOutbox(db: SqlDatabase, now: number): Promise<void> {
+export async function serializeDirtyOutbox(rawDb: SqlDatabaseSource, now: number): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   await db.transaction(async tx => {
     await ensureOperationIds(tx);
     const dirty = await tx.getAllAsync<DirtyOutboxRow>(`SELECT operation_id,entity_type,entity_id,created_at FROM sync_outbox
@@ -238,7 +240,8 @@ export async function serializeDirtyOutbox(db: SqlDatabase, now: number): Promis
 }
 
 /** First upload freezes a complete local manifest before any bootstrap page is applied. */
-export async function prepareInitialManifest(db: SqlDatabase, now: number): Promise<void> {
+export async function prepareInitialManifest(rawDb: SqlDatabaseSource, now: number): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   await db.transaction(async tx => {
     const state = await getSyncState(tx);
     if (!state || state.bootstrap_complete) return;
@@ -265,7 +268,8 @@ export async function prepareInitialManifest(db: SqlDatabase, now: number): Prom
   });
 }
 
-export async function verifyInitialManifest(db: SqlDatabase): Promise<boolean> {
+export async function verifyInitialManifest(rawDb: SqlDatabaseSource): Promise<boolean> {
+  const db = createDatabaseScope(rawDb);
   const state = await db.getFirstAsync<{ bootstrap_manifest_json: string | null }>(
     'SELECT bootstrap_manifest_json FROM sync_state WHERE id=1');
   if (!state?.bootstrap_manifest_json) return true;
@@ -513,12 +517,12 @@ export async function withRemoteApplyGuard(tx: SqlExecutor, work: () => Promise<
   finally { await tx.runAsync('UPDATE sync_state SET applying_remote=0 WHERE id=1'); }
 }
 
-export async function saveWeightEntry(db: SqlDatabase, input: { id: string; measuredAt: number; weightKg: number; now: number; source?: 'profile' | 'manual' }): Promise<void> {
-  await db.runAsync(`INSERT INTO weight_entries(id,measured_at,weight_kg,source,created_at,updated_at) VALUES(?,?,?,?,?,?)
+export async function saveWeightEntry(db: SqlDatabaseSource, input: { id: string; measuredAt: number; weightKg: number; now: number; source?: 'profile' | 'manual' }): Promise<void> {
+  await createDatabaseScope(db).runAsync(`INSERT INTO weight_entries(id,measured_at,weight_kg,source,created_at,updated_at) VALUES(?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET measured_at=excluded.measured_at,weight_kg=excluded.weight_kg,source=excluded.source,updated_at=excluded.updated_at,deleted_at=NULL`,
   [input.id, input.measuredAt, input.weightKg, input.source ?? 'manual', input.now, input.now]);
 }
 
-export function listWeightHistory(db: SqlDatabase): Promise<Row[]> {
-  return db.getAllAsync<Row>('SELECT * FROM weight_entries WHERE deleted_at IS NULL ORDER BY measured_at DESC,id DESC');
+export function listWeightHistory(db: SqlDatabaseSource): Promise<Row[]> {
+  return createDatabaseScope(db).getAllAsync<Row>('SELECT * FROM weight_entries WHERE deleted_at IS NULL ORDER BY measured_at DESC,id DESC');
 }

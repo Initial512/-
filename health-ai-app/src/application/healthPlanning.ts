@@ -16,6 +16,7 @@ import {
   type PlanningState,
   type StoredPlan,
 } from '../infrastructure/persistence/healthRepository.ts';
+import { createDatabaseScope } from '../infrastructure/persistence/sqlDatabase.ts';
 import type { AppDeps } from './deps.ts';
 
 export interface HealthPlanning {
@@ -38,7 +39,7 @@ export function createHealthPlanning(deps: AppDeps): HealthPlanning {
     read: (options) => loadPlanningState(deps.db, deps.now(), options),
     save: async (input, expectedRevision, details) => {
       if (deps.canCreateHealthProfile && !deps.canCreateHealthProfile()) {
-        const existing = await deps.db.getFirstAsync("SELECT id FROM health_profiles WHERE id='local'");
+        const existing = await createDatabaseScope(deps.db).getFirstAsync("SELECT id FROM health_profiles WHERE id='local'");
         if (!existing) throw new Error('请先注册并登录后再新建健康档案');
       }
       return saveHealthProfile(deps.db, input, expectedRevision, deps.now(), details);

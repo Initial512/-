@@ -257,7 +257,7 @@ export function hangUntilAborted(signal: AbortSignal): Promise<never> {
 export const TEST_KEY = 'sk-test0000000000000000000000000001';
 
 export interface TestEnv {
-  deps: AppDeps;
+  deps: AppDeps<SqlDatabase>;
   nodeDb: NodeDb;
   dbPath: string;
   root: string;
@@ -285,7 +285,7 @@ export async function makeEnv(): Promise<TestEnv> {
   let responder: FakeResponder = async () => okCompletion(VALID_RECOGNITION);
   const ff = fakeFetch((c, s) => responder(c, s));
   let seq = 0;
-  const deps: AppDeps = {
+  const deps: AppDeps<SqlDatabase> = {
     db: nodeDb.db,
     files: nodeFileOps(root),
     newId: () => `id-${String(++seq).padStart(8, '0')}`,

@@ -32,6 +32,7 @@ import { AccountError } from './accounts/api.ts';
 import { classifyGatewayRejection, type GatewayRejection, type VisionStatus, type RecognitionResult } from './accounts/visionGateway.ts';
 import type { AppDeps } from './deps.ts';
 import { acceptPendingAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
+import { createDatabaseScope, type SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 import { createPollBackoff, readPollBeforeDeadline, waitForPoll, waitForPollingForeground } from './gatewayPolling.ts';
 
 export interface RunOptions {
@@ -88,7 +89,7 @@ export function isQueueRunActive(): boolean {
 export function runPendingJobs(deps: AppDeps, opts: RunOptions = {}): Promise<RunSummary> {
   if (isMaintenanceActive()) return Promise.resolve({ ...emptySummary(), stopReason: 'busy' });
   if (opts.localOnly && (!deps.visionGateway || opts.targetJobId)) return withLocalActivity(async () => {
-    if (!isQueueRunActive() && await recoverInterruptedJobs(deps.db, deps.now(), PROCESSING_LEASE_MS)) notifyRecordsChanged(opts);
+    if (!isQueueRunActive() && await recoverInterruptedJobs(createDatabaseScope(deps.db), deps.now(), PROCESSING_LEASE_MS)) notifyRecordsChanged(opts);
     return emptySummary();
   });
   const targetJobId = opts.targetJobId;
@@ -121,7 +122,8 @@ function enqueue(work: () => Promise<RunSummary>, settle: () => void): Promise<R
   return run;
 }
 
-function executeRun(deps: AppDeps, opts: RunOptions): Promise<RunSummary> {
+function executeRun(rawDeps: AppDeps, opts: RunOptions): Promise<RunSummary> {
+  const deps: AppDeps<SqlDatabase> = { ...rawDeps, db: createDatabaseScope(rawDeps.db) };
   return (async () => {
     const total = emptySummary();
     // 排队期间已被取消：不授权、不发送。

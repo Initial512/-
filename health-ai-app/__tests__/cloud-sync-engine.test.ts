@@ -1078,3 +1078,28 @@ test('同代快照过期后从第一页重开并保留本地变更', async () =>
     assert.ok(await f.opened.db.getFirstAsync("SELECT 1 FROM sync_outbox WHERE entity_id='offline'"));
   } finally { await f.close(); }
 });
+
+test('isolateOperations 按 updated_at CAS 隔离坏操作，不受 payload_json 格式差异卡死', async () => {
+  const now = { value: 1000 };
+  const f = await fixture(call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/push') throw new AccountError(422, 'invalid_payload');
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error('unexpected');
+  }, { now });
+  try {
+    // 故意写入带额外空白与不同键序的 payload_json（JSON.stringify(JSON.parse(x)) !== x）
+    await f.opened.db.runAsync(
+      `INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,schema_version,payload_json,state,attempts,created_at,updated_at)
+       VALUES('00000000-0000-4000-8000-000000000099','weight_entry','bad-format',0,1,?,'pending',0,500,500)`,
+      ['{ "b": 1, "2": 2, "a": 3 }'],
+    );
+    await f.controller.runNow();
+    const row = await f.opened.db.getFirstAsync<{ state: string; last_error: string | null }>(
+      "SELECT state,last_error FROM sync_outbox WHERE entity_id='bad-format'",
+    );
+    assert.equal(row?.state, 'isolated');
+    assert.equal(row?.last_error, 'invalid_payload');
+  } finally { await f.close(); }
+});

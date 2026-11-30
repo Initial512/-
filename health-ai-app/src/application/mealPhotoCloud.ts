@@ -1,7 +1,10 @@
 import { AccountError } from './accounts/api.ts';
 import { getSyncState, withRemoteApplyGuard } from '../infrastructure/persistence/cloudSyncRepository.ts';
 import { officialPhoto, retiredReplaceJob } from '../infrastructure/persistence/jobFilters.ts';
-import { type SqlDatabase, type SqlExecutor } from '../infrastructure/persistence/sqlDatabase.ts';
+import {
+  asDatabaseScopeSource, createDatabaseScope,
+  type DatabaseScopeSource, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor,
+} from '../infrastructure/persistence/sqlDatabase.ts';
 import { assertEditingAvailable, withLocalActivity, withPhotoScan } from '../infrastructure/maintenanceLock.ts';
 import { type FileOps, removePhotoFilesWithResult } from '../infrastructure/photos/photoStore.ts';
 import { thumbRelativePath } from '../domain/photos/photoPaths.ts';
@@ -14,7 +17,7 @@ type Photo = { status: string; id: string; meal_id: string; relative_path: strin
 type PendingPhoto = Photo & { failures: number; retry_after: number; consent_receipt: string | null };
 type Context = { device_id: string; generation: number };
 type Options = {
-  db: SqlDatabase; files: FileOps; now: () => number; ownerCurrent: () => boolean; online?: () => Promise<boolean>;
+  db: SqlDatabaseSource; files: FileOps; now: () => number; ownerCurrent: () => boolean; online?: () => Promise<boolean>;
   requiredHealthPrivacyVersion?: string;
   authorized: (path: string, body: unknown) => Promise<unknown>;
 };
@@ -43,9 +46,16 @@ export class MealPhotoCloud {
   private readonly downloads = new Map<string, Promise<boolean>>();
   private readonly listeners = new Set<() => void>();
 
-  private readonly options: Options;
+  private readonly options: Omit<Options, 'db'>;
+  private readonly dbSource: DatabaseScopeSource;
+  private readonly cycleDb: SqlDatabase;
 
-  constructor(options: Options) { this.options = options; }
+  constructor(options: Options) {
+    const { db, ...rest } = options;
+    this.options = rest;
+    this.dbSource = asDatabaseScopeSource(db);
+    this.cycleDb = this.dbSource.openScope();
+  }
 
   subscribeToChanges(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -56,9 +66,9 @@ export class MealPhotoCloud {
     if (this.closed || !this.options.ownerCurrent()) throw new AccountError(401, 'account_mismatch');
   }
 
-  private async context(): Promise<Context> {
+  private async context(db: SqlExecutor = this.cycleDb): Promise<Context> {
     this.assertOwner();
-    const state = await getSyncState(this.options.db);
+    const state = await getSyncState(db);
     if (!state || state.disabled || !state.bootstrap_complete || state.generation < 1 || state.reset_pending
       || (this.options.requiredHealthPrivacyVersion && state.privacy_version !== this.options.requiredHealthPrivacyVersion)) {
       throw new AccountError(409, 'sync_unavailable');
@@ -66,18 +76,18 @@ export class MealPhotoCloud {
     return { device_id: state.device_id, generation: state.generation };
   }
 
-  private async assertContext(expected: Context) {
-    const current = await this.context();
+  private async assertContext(expected: Context, db: SqlExecutor = this.cycleDb) {
+    const current = await this.context(db);
     if (current.device_id !== expected.device_id || current.generation !== expected.generation) {
       throw new AccountError(409, 'generation_changed');
     }
   }
 
-  private async request(action: string, body: unknown, context: Context) {
-    await this.assertContext(context);
+  private async request(action: string, body: unknown, context: Context, db: SqlExecutor = this.cycleDb) {
+    await this.assertContext(context, db);
     this.assertOwner();
     const result = await this.options.authorized('/v1/sync/photos/' + action, body);
-    await this.assertContext(context);
+    await this.assertContext(context, db);
     return result;
   }
 
@@ -117,7 +127,8 @@ export class MealPhotoCloud {
   }
 
   private async cycle(): Promise<number | undefined> {
-    const { db, files, now } = this.options;
+    const { files, now } = this.options;
+    const db = this.cycleDb;
     this.assertOwner();
     const deletions = await db.getAllAsync<{ relative_path: string }>('SELECT relative_path FROM meal_photo_file_deletions LIMIT 25');
     if (deletions.length) await withPhotoScan(async () => {
@@ -161,7 +172,7 @@ export class MealPhotoCloud {
 
   private async upload(photo: PendingPhoto, context: Context, base64: string) {
     if (!this.transferable(photo)) throw new Error('照片标识无效');
-    const { db } = this.options;
+    const db = this.cycleDb;
     const ref = { ...this.ref(photo, context), ...(photo.consent_receipt ? { consent_receipt: photo.consent_receipt } : {}) };
     let offset = 0;
     // Probe the server's committed offset first. Lost receipts and process death share this path.
@@ -199,9 +210,10 @@ export class MealPhotoCloud {
   }
 
   private async download(photoId: string) {
-    const { db, files } = this.options;
+    const { files } = this.options;
+    const db = this.dbSource.openScope();
     if (!files.writeVerified || !UUID.test(photoId)) return false;
-    const context = await this.context();
+    const context = await this.context(db);
     const photo = await db.getFirstAsync<Photo>(live + ' AND p.id=?', [photoId]);
     if (!photo || !this.transferable(photo)) return false;
     const exists = await files.exists(photo.relative_path);
@@ -217,7 +229,7 @@ export class MealPhotoCloud {
       const ref = this.ref(photo, context);
       let offset = 0;
       while (offset < photo.byte_size) {
-        const reply = await this.request('download', { ...ref, offset }, context) as {
+        const reply = await this.request('download', { ...ref, offset }, context, db) as {
           offset: number; data: string; sha256: string; byte_size: number;
         };
         const size = Math.min(CHUNK_BYTES, photo.byte_size - offset);
@@ -231,14 +243,14 @@ export class MealPhotoCloud {
     }
     let restored = false;
     await withLocalActivity(async () => {
-      await this.assertContext(context);
+      await this.assertContext(context, db);
       const livePhoto = () => db.getFirstAsync<Photo>(live + ' AND p.id=? AND p.sha256=? AND p.relative_path=?',
         [photoId, photo.sha256, photo.relative_path]);
       if (!await livePhoto()) return;
       if (chunks.length) await files.writeVerified!(target, chunks.join(''), photo.byte_size, photo.sha256);
       if (!await matches(target)) return;
       await files.rebuildThumbnail?.(target);
-      await this.assertContext(context);
+      await this.assertContext(context, db);
       await db.transaction(async tx => {
         this.assertOwner();
         await withRemoteApplyGuard(tx, async () => {
@@ -271,8 +283,9 @@ export class MealPhotoCloud {
 
   async confirmedCache(remote = true): Promise<{ context: Context; digests: Map<string, string> } | null> {
     try {
-      const { db, files } = this.options;
-      const context = await this.context();
+      const { files } = this.options;
+      const db = this.dbSource.openScope();
+      const context = await this.context(db);
       if (remote && this.options.online && !await this.options.online()) return null;
       const candidates = await this.eligible(context, db);
       if (!remote) return { context, digests: new Map(candidates.map(photo => [photo.id, photo.sha256])) };
@@ -283,7 +296,7 @@ export class MealPhotoCloud {
       const digests = new Map<string, string>();
       for (let offset = 0; offset < present.length; offset += 25) {
         const batch = present.slice(offset, offset + 25);
-        const reply = await this.request('verify', batch.map(photo => this.ref(photo, context)), context) as { confirmed: string[] };
+        const reply = await this.request('verify', batch.map(photo => this.ref(photo, context)), context, db) as { confirmed: string[] };
         const verified = new Set(reply.confirmed);
         for (const photo of batch) if (verified.has(photo.id)) digests.set(photo.id, photo.sha256);
       }
@@ -293,7 +306,8 @@ export class MealPhotoCloud {
 
   async processCache(confirmation: Awaited<ReturnType<MealPhotoCloud['confirmedCache']>>, remove: boolean): Promise<number> {
     if (!confirmation) return 0;
-    const { db, files } = this.options;
+    const { files } = this.options;
+    const db = this.dbSource.openScope();
     let bytes = 0;
     let failed = false;
     this.assertOwner();
@@ -304,7 +318,7 @@ export class MealPhotoCloud {
       const paths = new Set([photo.relative_path, thumbRelativePath(photo.relative_path)]);
       for (const path of paths) if (await files.exists(path)) bytes += await files.size(path);
       if (!remove) continue;
-      await this.assertContext(confirmation.context);
+      await this.assertContext(confirmation.context, db);
       // Commit a recoverable cache miss before physical deletion. An interruption
       // leaves either a valid local file to adopt or a confirmed cloud copy to restore.
       let canRemove = false;
@@ -330,10 +344,11 @@ export class MealPhotoCloud {
 }
 
 export async function removeMealPhoto({ db, files }: Pick<Options, 'db' | 'files'>, mealId: string, photoId: string) {
+  const scopedDb = createDatabaseScope(db);
   assertEditingAvailable();
   await withPhotoScan(async () => {
     let path: string | undefined;
-    await db.transaction(async tx => {
+    await scopedDb.transaction(async tx => {
       const photo = await tx.getFirstAsync<Photo>(live + available + ' AND p.meal_id=? AND p.id=?', [mealId, photoId]);
       if (!photo) throw new Error('照片正在使用或已删除，请返回查看最新状态。');
       await tx.runAsync("UPDATE meal_photos SET status='deleted' WHERE id=?", [photoId]);
@@ -342,7 +357,7 @@ export async function removeMealPhoto({ db, files }: Pick<Options, 'db' | 'files
     if (path) {
       const result = await removePhotoFilesWithResult(files, path);
       if (result.main !== 'failed' && result.thumbnail !== 'failed') {
-        await db.runAsync('DELETE FROM meal_photo_file_deletions WHERE relative_path=?', [path]);
+        await scopedDb.runAsync('DELETE FROM meal_photo_file_deletions WHERE relative_path=?', [path]);
       }
     }
   });

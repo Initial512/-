@@ -3,7 +3,7 @@ import * as SQLite from 'expo-sqlite';
 
 import { shareInitialization } from './initialization.ts';
 import { migrate } from './migrations.ts';
-import { createSerializedDatabase, type SqlDatabase, type SqlExecutor } from './sqlDatabase.ts';
+import { createDatabaseRoot, type DatabaseScopeSource, type SqlExecutor } from './sqlDatabase.ts';
 
 const HEALTH_DB_NAME = 'health_data.sqlite';
 
@@ -19,12 +19,12 @@ function wrap(db: SQLite.SQLiteDatabase): SqlExecutor {
   };
 }
 
-const openSharedHealthDatabase = shareInitialization(async (): Promise<SqlDatabase> => {
+const openSharedHealthDatabase = shareInitialization(async (): Promise<DatabaseScopeSource> => {
   const webPreview = __DEV__ && process.env.EXPO_OS === "web";
 
   if (!webPreview) await assertLegacyDatabaseUnclaimed();
   const raw = await SQLite.openDatabaseAsync(webPreview ? "health_web_preview.sqlite" : HEALTH_DB_NAME);
-  const db = createSerializedDatabase(wrap(raw));
+  const db = createDatabaseRoot(wrap(raw));
   try {
     await migrate(db);
   } catch (error) {
@@ -35,6 +35,6 @@ const openSharedHealthDatabase = shareInitialization(async (): Promise<SqlDataba
 });
 
 /** Expo may reuse a native connection; use one serialization queue across UI remounts. */
-export function openHealthDatabase(): Promise<SqlDatabase> {
+export function openHealthDatabase(): Promise<DatabaseScopeSource> {
   return openSharedHealthDatabase();
 }

@@ -53,6 +53,7 @@ class AIRequest(Base):
     created_at: Mapped[int] = mapped_column(
         Integer, default=0, server_default="0", index=True
     )
+    created_at_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     expires_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
     delivery: Mapped[str] = mapped_column(

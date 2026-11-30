@@ -1,7 +1,7 @@
 import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { emptyProfileDetails, pickProfileDetails, validateProfileDetails, BODY_METRIC_VERSION, type ProfileDetails } from '../../domain/health/profileDetails.ts';
 import { assessHealth, emptyHealthInput, LEGACY_METHOD_VERSION_V1, METHOD_VERSION, reviewStatus, type HealthInput, type LegacyPlanEstimateV1, type StoredPlanEstimate } from '../../domain/health/nutritionPlan.ts';
-import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabaseSource, type SqlExecutor } from './sqlDatabase.ts';
 
 export interface HealthProfile { details?: ProfileDetails; revision: number; input: HealthInput; eligibility: string; updatedAt: number }
 export interface StoredPlan {
@@ -44,10 +44,11 @@ async function latestPlan(tx: SqlExecutor): Promise<StoredPlan | null> {
 }
 
 export async function loadPlanningState(
-  db: SqlDatabase,
+  rawDb: SqlDatabaseSource,
   now: number,
   options: { includePlanDetails?: boolean } = {},
 ): Promise<PlanningState> {
+  const db = createDatabaseScope(rawDb);
   safeTime(now);
   let result!: PlanningState;
   // 纯查询：用只读事务，避免 30 秒心跳每次刷新都去拿写锁。
@@ -68,13 +69,14 @@ export async function loadPlanningState(
   return result;
 }
 
-export async function skipHealthOnboarding(db: SqlDatabase): Promise<void> {
+export async function skipHealthOnboarding(db: SqlDatabaseSource): Promise<void> {
   assertEditingAvailable();
-  await db.runAsync("INSERT INTO app_settings(key,value) VALUES('health_onboarding_seen','1') ON CONFLICT(key) DO UPDATE SET value='1'");
+  await createDatabaseScope(db).runAsync("INSERT INTO app_settings(key,value) VALUES('health_onboarding_seen','1') ON CONFLICT(key) DO UPDATE SET value='1'");
 }
 
 /** Invalid values are rejected; missing values can be saved as an explicit incomplete profile. */
-export async function saveHealthProfile(db: SqlDatabase, input: HealthInput, expectedRevision: number | null, now: number, details?: ProfileDetails): Promise<HealthProfile> {
+export async function saveHealthProfile(rawDb: SqlDatabaseSource, input: HealthInput, expectedRevision: number | null, now: number, details?: ProfileDetails): Promise<HealthProfile> {
+  const db = createDatabaseScope(rawDb);
   assertEditingAvailable();
   safeTime(now);
   // Store only the declared fields, never arbitrary caller payloads.
@@ -130,7 +132,8 @@ export function estimateFromPlan(plan: StoredPlan): StoredPlanEstimate {
 }
 
 /** Preview is persisted but never effective. Repeated preview with the same id is idempotent. */
-export async function prepareNutritionPlan(db: SqlDatabase, id: string, revision: number, now: number, kind: 'new' | 'keep' = 'new'): Promise<StoredPlan> {
+export async function prepareNutritionPlan(rawDb: SqlDatabaseSource, id: string, revision: number, now: number, kind: 'new' | 'keep' = 'new'): Promise<StoredPlan> {
+  const db = createDatabaseScope(rawDb);
   assertEditingAvailable();
   safeTime(now);
   let result!: StoredPlan;
@@ -156,7 +159,8 @@ export async function prepareNutritionPlan(db: SqlDatabase, id: string, revision
 }
 
 /** Revalidate inside the same transaction; stale profile/plan cannot be confirmed. */
-export async function confirmNutritionPlan(db: SqlDatabase, id: string, now: number): Promise<StoredPlan> {
+export async function confirmNutritionPlan(rawDb: SqlDatabaseSource, id: string, now: number): Promise<StoredPlan> {
+  const db = createDatabaseScope(rawDb);
   assertEditingAvailable();
   safeTime(now);
   let result!: StoredPlan;
@@ -183,8 +187,8 @@ export async function confirmNutritionPlan(db: SqlDatabase, id: string, now: num
  * 加上健康档案 updated_at。调用方 selectableMinDate 只取这些时间里最早的一个，所以列级取最小与逐行取最小结果相同。
  * 若以后要按「同一份计划」的时间做判断，需要改成逐行查询。没有数据时返回空数组。不写库、不依赖 schema 变更。
  */
-export async function loadDateFloorSources(db: SqlDatabase): Promise<number[]> {
-  const row = await db.getFirstAsync<{
+export async function loadDateFloorSources(db: SqlDatabaseSource): Promise<number[]> {
+  const row = await createDatabaseScope(db).getFirstAsync<{
     created_at: number | null; confirmed_at: number | null; effective_at: number | null; updated_at: number | null;
   }>(`SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at, MIN(effective_at) AS effective_at,
             (SELECT MIN(updated_at) FROM health_profiles) AS updated_at FROM nutrition_plans`);

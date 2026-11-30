@@ -5,7 +5,7 @@ import { logger } from '../infrastructure/logging/logger.ts';
 import { clearPreparedImageCache } from '../infrastructure/photos/preparedImageCache.ts';
 
 import { deleteBusinessData, GENERATION_CLEANUP_PENDING } from '../infrastructure/persistence/businessDataCleanup.ts';
-import type { SqlExecutor } from '../infrastructure/persistence/sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor } from '../infrastructure/persistence/sqlDatabase.ts';
 
 type Progress = { paths_json: string; completed: number };
 /** 清单不是字符串数组时返回 null。 */
@@ -22,7 +22,8 @@ function parsePaths(json: string): string[] | null {
  */
 const FILE_BATCH = 25;
 /** This dedicated table survives app_settings cleanup. The delete and manifest commit together. */
-type ClearDeps = Pick<AppDeps, 'db' | 'files' | 'now'>;
+type ClearDeps = Pick<AppDeps<SqlDatabase>, 'db' | 'files' | 'now'>;
+type ClearInputDeps = Omit<ClearDeps, 'db'> & { db: SqlDatabaseSource };
 async function listClearFiles(files: ClearDeps['files']): Promise<string[]> {
   const photos = await files.listAllPhotos();
   const covers = await files.listCacheFiles?.('recipe-covers') ?? [];
@@ -118,7 +119,8 @@ async function scanAndClear(deps: ClearDeps, rollback?: { prior: Progress | null
   }
   await finishFiles(deps, { paths_json: JSON.stringify(paths), completed: 0 });
 }
-export async function clearAllData(deps: ClearDeps, options: { syncMode?: ClearSyncMode } = {}): Promise<void> {
+export async function clearAllData(rawDeps: ClearInputDeps, options: { syncMode?: ClearSyncMode } = {}): Promise<void> {
+  const deps: ClearDeps = { ...rawDeps, db: createDatabaseScope(rawDeps.db) };
   clearPreparedImageCache();
   const syncMode = options.syncMode ?? 'local';
   const pendingMarker = scanMarkers[syncMode];
@@ -152,7 +154,8 @@ export async function clearAllData(deps: ClearDeps, options: { syncMode?: ClearS
   return clearing;
 }
 /** Scan-pending means DB deletion has NOT committed; array manifests retry files only. */
-export async function resumeDataClear(deps: ClearDeps): Promise<boolean> {
+export async function resumeDataClear(rawDeps: ClearInputDeps): Promise<boolean> {
+  const deps: ClearDeps = { ...rawDeps, db: createDatabaseScope(rawDeps.db) };
   return withMaintenance(async () => {
     let progress: Progress | null;
     let reset: { reset_pending: number } | null = null;

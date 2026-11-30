@@ -7,7 +7,7 @@ import { aggregateDashboard, addNutrients, validNutrients, zeroNutrients,
 } from '../../domain/dashboard/dashboard.ts';
 import { computeStatisticsDate } from '../../domain/time/statisticsDate.ts';
 import { parseFoodRecognition, summarizeRecognition } from '../deepseek/foodRecognition.ts';
-import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabaseSource, type SqlExecutor } from './sqlDatabase.ts';
 
 interface MealRow {
   id: string; captured_at_utc: number; local_tz_offset_min: number; meal_type: string | null;
@@ -25,8 +25,8 @@ interface FoodRow {
 const latestJobState = `(SELECT j.state FROM ai_jobs j WHERE j.meal_id=m.id AND j.state!='cancelled'
   AND NOT ${retiredReplaceJob('j')} ORDER BY j.created_at DESC,j.id LIMIT 1)`;
 
-export function readDashboardJobStates(db: SqlDatabase, date: string) {
-  return db.getAllAsync<{ id: string; status: string; jobState: string | null }>(
+export function readDashboardJobStates(db: SqlDatabaseSource, date: string) {
+  return createDatabaseScope(db).getAllAsync<{ id: string; status: string; jobState: string | null }>(
     `SELECT m.id, m.status, ${latestJobState} AS jobState FROM meals m
      WHERE m.deleted_at IS NULL AND m.status != 'cancelled' AND m.statistics_date=?`, [date]);
 }
@@ -102,7 +102,8 @@ async function readDashboardMeals(tx: SqlExecutor, date: string, mealId: string 
  * Single serialized transaction gives a coherent snapshot; no 50-record UI limit.
  * W1-06：可选 forDate 读某一个统计日（R1 / R2），只是查询条件，不改表结构。
  */
-export async function loadDashboard(db: SqlDatabase, now: number, tzOffset: number, forDate?: string): Promise<DashboardData> {
+export async function loadDashboard(rawDb: SqlDatabaseSource, now: number, tzOffset: number, forDate?: string): Promise<DashboardData> {
+  const db = createDatabaseScope(rawDb);
   const date = forDate ?? computeStatisticsDate(now, tzOffset); // same default 04:00 cutoff as submitPhoto
   let meals: DashboardMeal[] = [];
   let target: NutritionTarget | null = null;
@@ -127,7 +128,8 @@ export async function loadDashboard(db: SqlDatabase, now: number, tzOffset: numb
  * 详情页只要这一餐：不读整天其余餐食与营养目标。单餐归一化与 aggregateDashboard 完全一致
  * （它对每餐独立处理），所以结果与从整天看板里取出的同一餐相同。
  */
-export async function loadDashboardMeal(db: SqlDatabase, date: string, mealId: string): Promise<DashboardMeal | null> {
+export async function loadDashboardMeal(rawDb: SqlDatabaseSource, date: string, mealId: string): Promise<DashboardMeal | null> {
+  const db = createDatabaseScope(rawDb);
   let meals: DashboardMeal[] = [];
   await db.readTransaction(async (tx) => { meals = await readDashboardMeals(tx, date, mealId); });
   return aggregateDashboard(date, meals, null).meals[0] ?? null;

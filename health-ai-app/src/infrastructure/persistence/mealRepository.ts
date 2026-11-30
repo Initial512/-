@@ -22,7 +22,7 @@ import { formatClock } from '../../domain/time/display.ts';
 import { periodOf } from '../../domain/meals/period.ts';
 import { applyAppend, assertMealCanChangePhotos } from './appendPhotoRepository.ts';
 import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
-import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
+import { createDatabaseScope, isDatabaseScopeSource, type DatabaseScopeSource, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor } from './sqlDatabase.ts';
 import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
 
 
@@ -62,7 +62,8 @@ export function recognizeJobIdempotencyKey(photoId: string, promptVersion: strin
  * 同一 clientOpId 只会产生一条 Meal（UNIQUE + ON CONFLICT DO NOTHING）。
  * 调用前照片必须已经落盘到 relativePath。
  */
-export async function createMealWithPhotoAndJob(db: SqlDatabase, i: NewMealInput): Promise<CreateMealResult> {
+export async function createMealWithPhotoAndJob(rawDb: SqlDatabaseSource, i: NewMealInput): Promise<CreateMealResult> {
+  const db = createDatabaseScope(rawDb);
   let result: CreateMealResult = { created: false, mealId: '' };
   await db.transaction(async (txn) => {
     if (i.retake) {
@@ -135,7 +136,8 @@ export interface ClaimedJob {
  * 原子性不依赖它：事务内的 WHERE 已覆盖 online 标记、consent.key_instance_id、暂停标记、
  * 餐食未删除、租约与 next_attempt_at；UPDATE 还要求 `changes === 1`，所以并发领取仍然只有一个成功。
  */
-export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId = '', online = false, validate?: () => Promise<boolean>, promptVersion?: string, targetJobId?: string): Promise<ClaimedJob | null> {
+export async function claimNextJob(rawDb: SqlDatabaseSource, now: number, keyInstanceId = '', online = false, validate?: () => Promise<boolean>, promptVersion?: string, targetJobId?: string): Promise<ClaimedJob | null> {
+  const db = createDatabaseScope(rawDb);
   if (validate && !(await validate())) return null;
   let claimed: ClaimedJob | null = null;
   await db.transaction(async (txn) => {
@@ -188,13 +190,14 @@ export async function claimNextJob(db: SqlDatabase, now: number, keyInstanceId =
 }
 
 /** 只读：任务当前状态，不存在时为 null。供调度器在授权前判断任务是否已完成或在途。 */
-export async function getJobState(db: SqlDatabase, jobId: string): Promise<JobState | null> {
-  const row = await db.getFirstAsync<{ state: JobState }>('SELECT state FROM ai_jobs WHERE id=?', [jobId]);
+export async function getJobState(db: SqlDatabaseSource, jobId: string): Promise<JobState | null> {
+  const row = await createDatabaseScope(db).getFirstAsync<{ state: JobState }>('SELECT state FROM ai_jobs WHERE id=?', [jobId]);
   return row?.state ?? null;
 }
 
 /** 明确同意后只授权指定任务；不存在或已删除/在途的任务不能获得授权。 */
-export async function authorizeJobs(db: SqlDatabase, jobIds: string[], keyInstanceId: string, now: number, source: 'manual', allowedRequests = MAX_ATTEMPTS): Promise<number> {
+export async function authorizeJobs(rawDb: SqlDatabaseSource, jobIds: string[], keyInstanceId: string, now: number, source: 'manual', allowedRequests = MAX_ATTEMPTS): Promise<number> {
+  const db = createDatabaseScope(rawDb);
   assertEditingAvailable();
   if (!keyInstanceId || !Number.isInteger(allowedRequests) || allowedRequests < 1 || allowedRequests > MAX_ATTEMPTS) throw new Error('授权参数无效');
   const ids = [...new Set(jobIds)];
@@ -228,9 +231,10 @@ async function grantJobConsent(txn: Pick<SqlDatabase, 'runAsync'>, jobId: string
 }
 
 /** Save the hint locally and enqueue a new job against the existing photo. */
-export async function queueMealCorrection(db: SqlDatabase, i: {
+export async function queueMealCorrection(rawDb: SqlDatabaseSource, i: {
   mealId: string; jobId: string; description: string; promptVersion: string; now: number; keyInstanceId: string; targetPhotoId?: string; rerecognize?: boolean;
 }): Promise<string> {
+  const db = createDatabaseScope(rawDb);
   assertEditingAvailable();
   const description = i.description.trim();
   if ((!description && !i.rerecognize) || description.length > 1000) throw new Error('补充说明需要在 1–1000 个字符之间');
@@ -276,12 +280,13 @@ export async function queueMealCorrection(db: SqlDatabase, i: {
  */
 const gatewayOperation = (jobId: string) => 'ai_gateway_operation:' + jobId;
 
-export async function hasGatewayOperation(db: SqlDatabase, jobId: string): Promise<boolean> {
-  return !!await db.getFirstAsync('SELECT 1 FROM app_settings WHERE key=?', [gatewayOperation(jobId)]);
+export async function hasGatewayOperation(db: SqlDatabaseSource, jobId: string): Promise<boolean> {
+  return !!await createDatabaseScope(db).getFirstAsync('SELECT 1 FROM app_settings WHERE key=?', [gatewayOperation(jobId)]);
 }
 
 /** 服务端已终态的托管任务只能由用户显式新建一次重试；原任务、授权与费用记录全部保留。 */
-export async function retrySubmittedMealJob(db: SqlDatabase, i: { sourceJobId: string; jobId: string; now: number }): Promise<void> {
+export async function retrySubmittedMealJob(rawDb: SqlDatabaseSource, i: { sourceJobId: string; jobId: string; now: number }): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   assertEditingAvailable();
   await db.transaction(async txn => {
     const source = await txn.getFirstAsync<{ meal_id: string; photo_id: string; idempotency_key: string; prompt_version: string; result_json: string | null }>(
@@ -315,7 +320,8 @@ export async function retrySubmittedMealJob(db: SqlDatabase, i: { sourceJobId: s
   });
 }
 
-export async function reserveRequest(db: SqlDatabase, jobId: string, instance: string, now: number, online: boolean, validate?: () => Promise<boolean>, singleRequest = false, throughGateway = false): Promise<boolean> {
+export async function reserveRequest(rawDb: SqlDatabaseSource, jobId: string, instance: string, now: number, online: boolean, validate?: () => Promise<boolean>, singleRequest = false, throughGateway = false): Promise<boolean> {
+  const db = createDatabaseScope(rawDb);
   if (validate && !(await validate())) return false;
   let reserved = false;
   await db.transaction(async (txn) => {
@@ -337,8 +343,8 @@ function jobDescription(key: string, task: string | null, meal: string | null): 
   return key.startsWith(APPEND_PREFIX) || key.startsWith(REPLACE_PREFIX) ? description : description || meal;
 }
 
-export async function gatewayPendingJobs(db: SqlDatabase, target?: string, after?: { createdAt: number; jobId: string }) {
-  const rows = await db.getAllAsync<{ jobId: string; mealId: string; attempts: number; isAppend: number; startedAt: number; createdAt: number;
+export async function gatewayPendingJobs(db: SqlDatabaseSource, target?: string, after?: { createdAt: number; jobId: string }) {
+  const rows = await createDatabaseScope(db).getAllAsync<{ jobId: string; mealId: string; attempts: number; isAppend: number; startedAt: number; createdAt: number;
     idempotency_key: string; result_json: string | null; user_description: string | null }>(
     `SELECT j.id AS jobId, j.meal_id AS mealId, j.attempts, j.idempotency_key, j.result_json, m.user_description,
       j.idempotency_key LIKE '${APPEND_PREFIX}%' AS isAppend, CAST(s.value AS INTEGER) AS startedAt, j.created_at AS createdAt
@@ -356,7 +362,8 @@ export async function gatewayPendingJobs(db: SqlDatabase, target?: string, after
 }
 
 /** 恢复已提交任务的原查询，包括服务端成功但本地保存失败的任务。 */
-export async function resumeGatewayOperation(db: SqlDatabase, jobId: string, now: number): Promise<void> {
+export async function resumeGatewayOperation(rawDb: SqlDatabaseSource, jobId: string, now: number): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   await db.transaction(async txn => {
     const resumed = await txn.runAsync(`UPDATE ai_jobs SET state='processing',locked_at=NULL,updated_at=?
       WHERE id=? AND ((state='failed_final' AND last_error_class='result_save') OR (state='queued'
@@ -370,15 +377,16 @@ export async function resumeGatewayOperation(db: SqlDatabase, jobId: string, now
 }
 
 /** Only after the server definitively rejected the submission: no server task exists for this operation. */
-export async function clearGatewayOperation(db: SqlDatabase, jobId: string) {
-  await db.runAsync("DELETE FROM app_settings WHERE key=? AND EXISTS (SELECT 1 FROM ai_jobs WHERE id=? AND state='failed_final')", [gatewayOperation(jobId), jobId]);
+export async function clearGatewayOperation(db: SqlDatabaseSource, jobId: string) {
+  await createDatabaseScope(db).runAsync("DELETE FROM app_settings WHERE key=? AND EXISTS (SELECT 1 FROM ai_jobs WHERE id=? AND state='failed_final')", [gatewayOperation(jobId), jobId]);
 }
 
-export async function noteGatewayPending(db: SqlDatabase, jobId: string, message: string) {
-  await db.runAsync("UPDATE ai_jobs SET last_error_message=? WHERE id=? AND state='processing'", [message, jobId]);
+export async function noteGatewayPending(db: SqlDatabaseSource, jobId: string, message: string) {
+  await createDatabaseScope(db).runAsync("UPDATE ai_jobs SET last_error_message=? WHERE id=? AND state='processing'", [message, jobId]);
 }
 
-export async function markDeliveryUncertain(db: SqlDatabase, jobId: string, now: number, errorClass: ErrorClass = 'unknown'): Promise<void> {
+export async function markDeliveryUncertain(rawDb: SqlDatabaseSource, jobId: string, now: number, errorClass: ErrorClass = 'unknown'): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   await db.transaction(async (txn) => {
     const job = await txn.getFirstAsync<{ meal_id: string }>('SELECT meal_id FROM ai_jobs WHERE id=?', [jobId]);
     await txn.runAsync(`UPDATE job_request_attempts SET outcome='delivery_uncertain', finished_at=? WHERE job_id=? AND outcome='reserved'`, [now, jobId]);
@@ -389,7 +397,8 @@ export async function markDeliveryUncertain(db: SqlDatabase, jobId: string, now:
 }
 
 /** Unexpected failure before transport invocation: release budget and the processing lease. */
-export async function requeueUnsentJob(db: SqlDatabase, jobId: string, now: number): Promise<void> {
+export async function requeueUnsentJob(rawDb: SqlDatabaseSource, jobId: string, now: number): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   await db.transaction(async tx => {
     const job = await tx.getFirstAsync<{ meal_id: string }>("SELECT meal_id FROM ai_jobs WHERE id=? AND state='processing'", [jobId]);
     await tx.runAsync('DELETE FROM app_settings WHERE key=?', [gatewayOperation(jobId)]);
@@ -415,8 +424,9 @@ export async function releaseReservedRequest(txn: Pick<SqlDatabase, 'runAsync'>,
 
 /** Invoke the transport synchronously while the same write boundary excludes meal deletion. */
 export async function startReservedMealRequest(
-  db: SqlDatabase, jobId: string, now: () => number, start: () => boolean,
+  rawDb: SqlDatabaseSource, jobId: string, now: () => number, start: () => boolean,
 ): Promise<'started' | 'inactive' | 'aborted'> {
+  const db = createDatabaseScope(rawDb);
   let result: 'started' | 'inactive' | 'aborted' = 'inactive';
   await db.transaction(async tx => {
     const live = await tx.getFirstAsync(
@@ -435,7 +445,8 @@ export async function startReservedMealRequest(
 }
 
 /** 本地 transport 在 fetch 前明确阻止请求：退回预留额度并停止任务，禁止自动重发。 */
-export async function markRequestNotSent(db: SqlDatabase, jobId: string, now: number, message: string): Promise<void> {
+export async function markRequestNotSent(rawDb: SqlDatabaseSource, jobId: string, now: number, message: string): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   await db.transaction(async (txn) => {
     const job = await txn.getFirstAsync<{ id: string; meal_id: string }>(`SELECT id, meal_id FROM ai_jobs WHERE id=? AND state='processing'`, [jobId]);
     if (!job) return;
@@ -457,7 +468,8 @@ export async function markRequestNotSent(db: SqlDatabase, jobId: string, now: nu
  * 标记与修复同事务提交；失败不留标记。后续启动/心跳只同步真正受影响的餐食。
  * 这不是任务恢复的水位：每次仍检查 processing 租约，不会漏掉崩溃中断的任务。
  */
-export async function recoverInterruptedJobs(db: SqlDatabase, now: number, olderThanMs: number, sweepAllMeals = false): Promise<number> {
+export async function recoverInterruptedJobs(rawDb: SqlDatabaseSource, now: number, olderThanMs: number, sweepAllMeals = false): Promise<number> {
+  const db = createDatabaseScope(rawDb);
   const cutoff = now - olderThanMs;
   const localOnly = "NOT EXISTS (SELECT 1 FROM app_settings s WHERE s.key='ai_gateway_operation:'||ai_jobs.id)";
   // 只读预检：没有超过租约仍停在 processing 的任务时直接返回，不开写事务、不写任何行。
@@ -528,7 +540,8 @@ export interface JobSuccessInput {
 export type CommitOutcome = 'committed' | 'discarded';
 
 /** 晚到结果保护：任务必须仍为 processing 且餐食未被删除，否则丢弃 */
-export async function completeJob(db: SqlDatabase, i: JobSuccessInput): Promise<CommitOutcome> {
+export async function completeJob(rawDb: SqlDatabaseSource, i: JobSuccessInput): Promise<CommitOutcome> {
+  const db = createDatabaseScope(rawDb);
   const recognition = parseFoodRecognition(i.resultJson);
   if (!recognition.ok) throw new Error('无法保存未校验的识别结果');
   if (recognition.value.food_items.some((food) => food.kcal === null || food.protein_g === null || food.fat_g === null || food.carbs_g === null)) {
@@ -644,7 +657,8 @@ export interface JobFailureInput {
   totalTokens?: number | null;
 }
 
-export async function failJob(db: SqlDatabase, i: JobFailureInput): Promise<CommitOutcome> {
+export async function failJob(rawDb: SqlDatabaseSource, i: JobFailureInput): Promise<CommitOutcome> {
+  const db = createDatabaseScope(rawDb);
   let outcome: CommitOutcome = 'discarded';
   await db.transaction(async (txn) => {
     const row = await txn.getFirstAsync<{ state: JobState; meal_id: string; idempotency_key: string; result_json: string | null; deleted_at: number | null }>(
@@ -690,7 +704,8 @@ export async function failJob(db: SqlDatabase, i: JobFailureInput): Promise<Comm
 }
 
 /** 用户删除餐食：软删除 + 取消任务。照片文件由调用方在事务提交后删除。 */
-export async function cancelMeal(db: SqlDatabase, mealId: string, now: number, unapprovedOnly = false): Promise<string[]> {
+export async function cancelMeal(rawDb: SqlDatabaseSource, mealId: string, now: number, unapprovedOnly = false): Promise<string[]> {
+  const db = createDatabaseScope(rawDb);
   let paths: string[] = [];
   await db.transaction(async (txn) => {
     if (unapprovedOnly && !await txn.getFirstAsync(
@@ -729,12 +744,13 @@ export async function cancelMealInTransaction(txn: SqlExecutor, mealId: string, 
   return rows.map(r => r.relative_path);
 }
 
-export async function markPhotoMissing(db: SqlDatabase, photoId: string): Promise<void> {
-  await db.runAsync(`UPDATE meal_photos SET status = 'missing' WHERE id = ? AND status = 'local_saved'`, [photoId]);
+export async function markPhotoMissing(db: SqlDatabaseSource, photoId: string): Promise<void> {
+  await createDatabaseScope(db).runAsync(`UPDATE meal_photos SET status = 'missing' WHERE id = ? AND status = 'local_saved'`, [photoId]);
 }
 
 /** 用户修复照片/重新提交：仅允许 failed_final 的任务重新排队，并重置计数 */
-export async function requeueFailedJob(db: SqlDatabase, jobId: string, now: number): Promise<boolean> {
+export async function requeueFailedJob(rawDb: SqlDatabaseSource, jobId: string, now: number): Promise<boolean> {
+  const db = createDatabaseScope(rawDb);
   let ok = false;
   await db.transaction(async (txn) => {
     const r = await txn.runAsync(
@@ -821,8 +837,8 @@ const MEAL_LIST_SELECT = (includeFoodSources = false) => `SELECT m.id AS meal_id
          (SELECT removed.id FROM meal_photos removed WHERE removed.meal_id=m.id AND removed.status='deleted'
           AND ${officialPhoto('removed')} ORDER BY removed.created_at,removed.id LIMIT 1))`;
 
-export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<MealListRow[]> {
-  return db.getAllAsync<MealListRow>(
+export async function listActiveMeals(db: SqlDatabaseSource, limit = 50): Promise<MealListRow[]> {
+  return createDatabaseScope(db).getAllAsync<MealListRow>(
     `${MEAL_LIST_SELECT()}
        JOIN ai_jobs j ON j.meal_id = m.id AND j.id = (SELECT latest.id FROM ai_jobs latest WHERE latest.meal_id=m.id AND (latest.state!='cancelled' OR latest.id='cloud-sync-'||latest.meal_id) AND NOT ${retiredReplaceJob('latest')} ORDER BY (latest.id='cloud-sync-'||latest.meal_id),latest.created_at DESC,latest.id DESC LIMIT 1)
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
@@ -834,8 +850,8 @@ export async function listActiveMeals(db: SqlDatabase, limit = 50): Promise<Meal
 }
 
 /** W1-09：打开任意一天的餐食详情时按 id 读这一餐（不受「最近 50 条」限制）。只读。 */
-export async function findMealRecord(db: SqlDatabase, mealId: string, jobId?: string): Promise<MealListRow | null> {
-  return db.getFirstAsync<MealListRow>(
+export async function findMealRecord(db: SqlDatabaseSource, mealId: string, jobId?: string): Promise<MealListRow | null> {
+  return createDatabaseScope(db).getFirstAsync<MealListRow>(
     `${MEAL_LIST_SELECT(true)}
        JOIN ai_jobs j ON j.meal_id = m.id
        LEFT JOIN job_cost_consents c ON c.job_id = j.id
@@ -848,10 +864,10 @@ export async function findMealRecord(db: SqlDatabase, mealId: string, jobId?: st
 }
 
 /** W1-11：M2「识别未完成 N 条」。只读。 */
-export async function countFailedRecognition(db: SqlDatabase): Promise<number> {
+export async function countFailedRecognition(db: SqlDatabaseSource): Promise<number> {
   // 只统计「当前仍没有可用营养、且最新有效任务失败」的餐食：
   // 旧任务作为审计保留，不能因为曾经失败一次就永久计入；纠正任务成功后应回到 0。
-  const r = await db.getFirstAsync<{ n: number }>(
+  const r = await createDatabaseScope(db).getFirstAsync<{ n: number }>(
     `SELECT COUNT(*) AS n FROM meals m
       WHERE m.deleted_at IS NULL AND m.status = 'failed_final'
         AND NOT EXISTS (
@@ -862,8 +878,8 @@ export async function countFailedRecognition(db: SqlDatabase): Promise<number> {
   return r?.n ?? 0;
 }
 
-export async function listReferencedPhotoPaths(db: SqlDatabase): Promise<string[]> {
-  const rows = await db.getAllAsync<{ relative_path: string }>(
+export async function listReferencedPhotoPaths(db: SqlDatabaseSource): Promise<string[]> {
+  const rows = await createDatabaseScope(db).getAllAsync<{ relative_path: string }>(
     `SELECT relative_path FROM meal_photos WHERE status != 'deleted'`,
   );
   return rows.map((r) => r.relative_path);
@@ -874,15 +890,15 @@ export async function listReferencedPhotoPaths(db: SqlDatabase): Promise<string[
  * 指纹不变说明首页要显示的内容没变，心跳就不读整份快照、不 setState。
  * 任务完成会离开在途集合（条数或时刻变化），因此完成那一刻一定会刷新。
  */
-export async function inFlightJobSignature(db: SqlDatabase): Promise<string> {
-  const r = await db.getFirstAsync<{ n: number; u: number | null }>(
+export async function inFlightJobSignature(db: SqlDatabaseSource): Promise<string> {
+  const r = await createDatabaseScope(db).getFirstAsync<{ n: number; u: number | null }>(
     `SELECT COUNT(*) AS n, MAX(updated_at) AS u FROM ai_jobs WHERE state IN ('queued','processing','retry_wait')`);
   return `${r?.n ?? 0}:${r?.u ?? 0}`;
 }
 
 /** 没有网关时，只为超出租约的本机在途任务启动状态恢复。 */
-export async function hasInterruptedJobs(db: SqlDatabase, now: number): Promise<boolean> {
-  const r = await db.getFirstAsync<{ ok: number }>(
+export async function hasInterruptedJobs(db: SqlDatabaseSource, now: number): Promise<boolean> {
+  const r = await createDatabaseScope(db).getFirstAsync<{ ok: number }>(
     `SELECT 1 AS ok FROM ai_jobs j JOIN meals m ON m.id = j.meal_id
       WHERE m.deleted_at IS NULL AND NOT ${retiredReplaceJob('j')}
         AND j.state = 'processing' AND j.locked_at <= ?
@@ -895,8 +911,8 @@ export async function hasInterruptedJobs(db: SqlDatabase, now: number): Promise<
 /**
  * 查待识别数量（排队或等待重试、餐食未删除）。只读。
  */
-export async function countPendingRecognition(db: SqlDatabase): Promise<number> {
-  const r = await db.getFirstAsync<{ n: number }>(
+export async function countPendingRecognition(db: SqlDatabaseSource): Promise<number> {
+  const r = await createDatabaseScope(db).getFirstAsync<{ n: number }>(
     `SELECT COUNT(*) AS n FROM ai_jobs j JOIN meals m ON m.id = j.meal_id
       WHERE j.state IN ('queued','retry_wait') AND m.deleted_at IS NULL AND NOT ${retiredReplaceJob('j')}`,
   );
@@ -909,9 +925,9 @@ export interface ResumableAuthorizedJobs {
 }
 
 /** 只计入当前 Key 实例可领取、仍获授权且照片可用的队列任务。 */
-export async function countResumableAuthorizedJobs(db: SqlDatabase, keyInstanceId: string): Promise<ResumableAuthorizedJobs> {
+export async function countResumableAuthorizedJobs(db: SqlDatabaseSource, keyInstanceId: string): Promise<ResumableAuthorizedJobs> {
   if (!keyInstanceId) return { taskCount: 0, remainingRequests: 0 };
-  const r = await db.getFirstAsync<{ task_count: number; remaining_requests: number }>(
+  const r = await createDatabaseScope(db).getFirstAsync<{ task_count: number; remaining_requests: number }>(
     `SELECT COUNT(*) AS task_count, COALESCE(SUM(MIN(c.remaining_requests, ?)), 0) AS remaining_requests
        FROM ai_jobs j
        JOIN meals m ON m.id=j.meal_id
@@ -928,8 +944,9 @@ export async function countResumableAuthorizedJobs(db: SqlDatabase, keyInstanceI
  * 重新拍摄：只有单张正式照片、没有有效营养或前景食物线索、也没有在途任务的记录，
  * 才会在新照片保存成功后按普通删除流程（软删除）移除。只读。
  */
-export async function canDiscardForRetake(db: SqlExecutor, mealId: string): Promise<boolean> {
-  const r = await db.getFirstAsync<{ ok: number; result_json: string | null }>(
+export async function canDiscardForRetake(db: SqlExecutor | DatabaseScopeSource, mealId: string): Promise<boolean> {
+  const exec = isDatabaseScopeSource(db) ? db.openScope() : db;
+  const r = await exec.getFirstAsync<{ ok: number; result_json: string | null }>(
     `SELECT ((SELECT COUNT(*) FROM meal_photos p WHERE p.meal_id=m.id AND p.status!='deleted' AND ${officialPhoto('p')}) = 1
         AND NOT EXISTS (SELECT 1 FROM food_items f WHERE f.meal_id=m.id AND f.meal_revision=m.revision AND f.status='active')
         AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.meal_id=m.id AND j.state IN ('queued','processing','retry_wait') AND NOT ${retiredReplaceJob('j')})) AS ok, ${activeResultJson('m')} AS result_json
@@ -942,29 +959,30 @@ export async function canDiscardForRetake(db: SqlExecutor, mealId: string): Prom
 
 export class RetakeUnavailableError extends Error {}
 
-export async function assertRetakeAvailable(db: SqlExecutor, mealId: string): Promise<void> {
-  const pending = await db.getFirstAsync(
+export async function assertRetakeAvailable(db: SqlExecutor | DatabaseScopeSource, mealId: string): Promise<void> {
+  const exec = isDatabaseScopeSource(db) ? db.openScope() : db;
+  const pending = await exec.getFirstAsync(
     "SELECT 1 FROM retake_operations WHERE status='pending' AND (old_meal_id=? OR new_meal_id=?)",
     [mealId, mealId],
   );
   if (pending) throw new RetakeUnavailableError('这条记录已有待处理的重新拍摄，请先在餐食详情中处理。');
-  if (!await canDiscardForRetake(db, mealId)) {
+  if (!await canDiscardForRetake(exec, mealId)) {
     throw new RetakeUnavailableError('原记录状态已变化，暂时无法重新拍摄。请返回查看原记录。');
   }
 }
 
 /** W1-09：删除确认框写「这一餐的 N 张照片」。只读。 */
-export async function countMealPhotos(db: SqlDatabase, mealId: string): Promise<number> {
-  const r = await db.getFirstAsync<{ n: number }>(
+export async function countMealPhotos(db: SqlDatabaseSource, mealId: string): Promise<number> {
+  const r = await createDatabaseScope(db).getFirstAsync<{ n: number }>(
     `SELECT COUNT(*) AS n FROM meal_photos p WHERE meal_id = ? AND status != 'deleted' AND ${officialPhoto('p')}`, [mealId],
   );
   return r?.n ?? 0;
 }
 
 /** W1-06：R2 选日期里标「有记录」的统计日（未删除、未取消）。只读。 */
-export async function listRecordDates(db: SqlDatabase, from: string, to: string): Promise<string[]> {
+export async function listRecordDates(db: SqlDatabaseSource, from: string, to: string): Promise<string[]> {
   // Return one native row even for years of history; SQLite still deduplicates and sorts the dates.
-  const row = await db.getFirstAsync<{ dates: string }>(
+  const row = await createDatabaseScope(db).getFirstAsync<{ dates: string }>(
     `SELECT json_group_array(statistics_date) AS dates FROM (
       SELECT statistics_date FROM meal_days
         WHERE statistics_date BETWEEN ? AND ? ORDER BY statistics_date
@@ -973,20 +991,21 @@ export async function listRecordDates(db: SqlDatabase, from: string, to: string)
   return JSON.parse(row?.dates ?? '[]') as string[];
 }
 
-export async function countMeals(db: SqlDatabase): Promise<number> {
-  const r = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM meals');
+export async function countMeals(db: SqlDatabaseSource): Promise<number> {
+  const r = await createDatabaseScope(db).getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM meals');
   return r?.n ?? 0;
 }
 
 /** 只保存餐次，不影响识别版本、记录时间或统计日。 */
-export async function setMealType(db: SqlDatabase, mealId: string, slot: '早餐' | '午餐' | '晚餐' | '加餐', now: number): Promise<void> {
+export async function setMealType(db: SqlDatabaseSource, mealId: string, slot: '早餐' | '午餐' | '晚餐' | '加餐', now: number): Promise<void> {
   assertEditingAvailable();
-  const result = await db.runAsync('UPDATE meals SET meal_type=?, updated_at=? WHERE id=? AND deleted_at IS NULL', [slot, now, mealId]);
+  const result = await createDatabaseScope(db).runAsync('UPDATE meals SET meal_type=?, updated_at=? WHERE id=? AND deleted_at IS NULL', [slot, now, mealId]);
   if (result.changes !== 1) throw new MealEditDeletedError();
 }
 
-export async function updateMealDate(db: SqlDatabase, mealId: string,
+export async function updateMealDate(rawDb: SqlDatabaseSource, mealId: string,
   input: Omit<MealDateEditInput, 'capturedAtUtc' | 'tzOffsetMin'>): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   assertEditingAvailable();
   await db.transaction(async txn => {
     const row = await txn.getFirstAsync<{
@@ -1005,7 +1024,8 @@ export async function updateMealDate(db: SqlDatabase, mealId: string,
 }
 
 /** Task-local hint, saved before this job's existing independent fee authorization. */
-export async function setPhotoTaskDescription(db: SqlDatabase, jobId: string, description: string, now: number): Promise<void> {
+export async function setPhotoTaskDescription(rawDb: SqlDatabaseSource, jobId: string, description: string, now: number): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   assertEditingAvailable();
   if (description.trim().length > 1000) throw new Error('本次说明最多 1000 个字符');
   await db.transaction(async tx => {
@@ -1016,7 +1036,8 @@ export async function setPhotoTaskDescription(db: SqlDatabase, jobId: string, de
 }
 
 /** Edit only the current active row. The original estimate remains the basis of every calculation. */
-export async function setFoodIntake(db: SqlDatabase, mealId: string, foodId: string, ratio: IntakePortion, now: number): Promise<void> {
+export async function setFoodIntake(rawDb: SqlDatabaseSource, mealId: string, foodId: string, ratio: IntakePortion, now: number): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   assertEditingAvailable();
   if (!INTAKE_PORTIONS.some(option => option.value === ratio)) throw new Error('无效的摄入比例');
   await db.transaction(async tx => {
@@ -1035,7 +1056,8 @@ export async function setFoodIntake(db: SqlDatabase, mealId: string, foodId: str
 }
 
 /** Update the current food snapshot and its linked corrections together. A null source groups foods without a photo. */
-export async function setPhotoIntake(db: SqlDatabase, mealId: string, photoId: string | null, ratio: IntakePortion, now: number): Promise<void> {
+export async function setPhotoIntake(rawDb: SqlDatabaseSource, mealId: string, photoId: string | null, ratio: IntakePortion, now: number): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   assertEditingAvailable();
   if (!INTAKE_PORTIONS.some(option => option.value === ratio)) throw new Error('无效的摄入比例');
   await db.transaction(async tx => {
@@ -1079,7 +1101,8 @@ function originalNutrition(row: Awaited<ReturnType<typeof correctionOriginal>>, 
 }
 
 /** Keep the original AI snapshot. A different food requires its own nutrition evidence. */
-export async function saveFoodCorrection(db: SqlDatabase, mealId: string, id: string, correction: FoodCorrection, now: number): Promise<void> {
+export async function saveFoodCorrection(rawDb: SqlDatabaseSource, mealId: string, id: string, correction: FoodCorrection, now: number): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   assertEditingAvailable();
   const input = correction.name === null ? null : readManualFood(correction.name.trim(), correction.portion.trim());
   const name = input?.name ?? null;

@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Animated, Easing, FlatList, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { RECIPE_CATEGORIES, categoryLabel, filterRecipes, type Recipe, type RecipeCategory } from '../../domain/recipes/catalog.ts';
+import { RECIPE_CATEGORIES, categoryLabel, filterRecipes, normalizeRecipeCategory, type Recipe, type RecipeCategory } from '../../domain/recipes/catalog.ts';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { FadeIn, colors, mistBlueTheme, motion, quietCardShadow, radius, rootTitleStyle } from '../../ui/qingshi/index.tsx';
@@ -141,7 +141,8 @@ const CategoryChips = memo(function CategoryChips({ category, initialBoxes, init
   const [initialContentOffset] = useState(() => (initialScrollX > 0 ? { x: initialScrollX, y: 0 } : undefined));
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const restoredScroll = useRef(initialScrollX <= 0);
-  const active = boxes[CATEGORY_CHIPS.find(item => item.key === category)!.id];
+  const activeCategory = normalizeRecipeCategory(category);
+  const active = boxes[CATEGORY_CHIPS.find(item => item.key === activeCategory)?.id ?? 'all'];
   const measured = useMemo<MeasuredChip[]>(() => CATEGORY_CHIPS.flatMap(item => { const box = boxes[item.id]; return box ? [{ ...item, box }] : []; }), [boxes]);
   const ready = measured.length === CATEGORY_CHIPS.length;
   const span = useMemo(() => (ready ? Math.max(...measured.map(item => item.box.width)) : 0), [ready, measured]);
@@ -177,7 +178,7 @@ const CategoryChips = memo(function CategoryChips({ category, initialBoxes, init
     }}
     scrollEventThrottle={16}>
     {CATEGORY_CHIPS.map(item => {
-      const selected = item.key === category;
+      const selected = item.key === activeCategory;
       return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`类别：${item.label}`} accessibilityState={{ selected }}
         onLayout={e => {
           const { x, y, width, height } = e.nativeEvent.layout;
@@ -192,7 +193,7 @@ const CategoryChips = memo(function CategoryChips({ category, initialBoxes, init
         <Text style={[s.chipLabel, !ready && selected && s.chipLabelOn]}>{item.label}</Text>
       </Pressable>;
     })}
-    {ready && active ? <CategoryPill category={category} active={active} measured={measured} span={span} /> : null}
+    {ready && active ? <CategoryPill category={activeCategory} active={active} measured={measured} span={span} /> : null}
   </ScrollView>;
 });
 
@@ -280,7 +281,7 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
   if (!showAssistant && !assistantReturned) setAssistantReturned(true);
   const { saveFilters, savedFilters, saveScroll, savedScroll, saveChipScroll, savedChipScroll, saveChipLayout, savedChipLayout } = session;
   const [query, setQuery] = useState(() => savedFilters().query);
-  const [category, setCategory] = useState<RecipeCategory | null>(() => savedFilters().category);
+  const [category, setCategory] = useState<RecipeCategory | null>(() => normalizeRecipeCategory(savedFilters().category));
   const [initialScroll] = useState(() => savedScroll());
   const [initialChipScroll] = useState(() => savedChipScroll());
   const [cachedLayout] = useState(() => {
@@ -338,8 +339,9 @@ export function RecipesScreen({ session, hasKey, managed, onOpenRecipe, onOpenKe
     list.current?.scrollToOffset({ offset: 0, animated: false });
   }, [saveScroll]);
   const select = useCallback((next: RecipeCategory | null) => {
-    setCategory(next);
-    saveFilters(query, next);
+    const valid = normalizeRecipeCategory(next);
+    setCategory(valid);
+    saveFilters(query, valid);
     toTop();
   }, [query, saveFilters, toTop]);
   const search = useCallback((text: string) => {

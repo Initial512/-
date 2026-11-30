@@ -7,7 +7,7 @@ import { attributionPolicy, validateAttributionSelection, jsonObject, objectFiel
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { officialPhoto } from './jobFilters.ts';
 import { syncMealStatusFromJobs } from './mealStatusSync.ts';
-import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabaseSource, type SqlExecutor } from './sqlDatabase.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
 import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
 
@@ -28,7 +28,8 @@ export async function discardReplacement(tx: SqlExecutor, jobId: string, json: s
   const job = await tx.getFirstAsync<{ meal_id: string }>('SELECT meal_id FROM ai_jobs WHERE id=?', [jobId]);
   if (job) await syncMealStatusFromJobs(tx, now, [job.meal_id]);
 }
-export async function pendingReplace(db: SqlDatabase, mealId: string) {
+export async function pendingReplace(rawDb: SqlDatabaseSource, mealId: string) {
+  const db = createDatabaseScope(rawDb);
   const row = await db.getFirstAsync<{ id: string; result_json: string; state: string; relative_path: string; last_error_message: string | null }>(`SELECT j.id,j.result_json,j.state,p.relative_path,j.last_error_message
     FROM ai_jobs j JOIN meal_photos p ON p.id=j.photo_id WHERE j.meal_id=? AND j.idempotency_key LIKE '${REPLACE_PREFIX}%'
     AND json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json ELSE '{}' END,'$.replace_review.mode')='correction'
@@ -47,7 +48,8 @@ export async function pendingReplace(db: SqlDatabase, mealId: string) {
 }
 export type ReplaceSelection = { removedFoodIds: string[]; selectedIndices: number[]; confirmPhotoOnly?: boolean };
 /** 采纳或放弃一条待确认的局部纠正；只改食物快照，所有照片保持不变。 */
-export async function resolveReplace(db: SqlDatabase, mealId: string, jobId: string, accept: boolean, now: number, selection?: ReplaceSelection): Promise<{ stale: boolean }> {
+export async function resolveReplace(rawDb: SqlDatabaseSource, mealId: string, jobId: string, accept: boolean, now: number, selection?: ReplaceSelection): Promise<{ stale: boolean }> {
+  const db = createDatabaseScope(rawDb);
   assertEditingAvailable();
   let stale = false;
   await db.transaction(async tx => { stale = (await applyReplacement(tx, mealId, jobId, accept, now, selection)).stale; });

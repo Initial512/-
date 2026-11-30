@@ -4,7 +4,7 @@ import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 import { activeResultJson } from './sqlFragments.ts';
-import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor } from './sqlDatabase.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
 
 import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
@@ -28,14 +28,14 @@ export async function assertMealCanChangePhotos(tx: Pick<SqlDatabase, 'getFirstA
   }
 }
 export interface MealPhoto { id: string; relative_path: string; status: string }
-export async function listMealPhotos(db: SqlDatabase, mealId: string): Promise<MealPhoto[]> {
-  return db.getAllAsync<MealPhoto>(`SELECT p.id,p.relative_path,p.status FROM meal_photos p WHERE p.meal_id=? AND p.status!='deleted' AND ${officialPhoto('p')} ORDER BY p.created_at,p.id`, [mealId]);
+export async function listMealPhotos(db: SqlDatabaseSource, mealId: string): Promise<MealPhoto[]> {
+  return createDatabaseScope(db).getAllAsync<MealPhoto>(`SELECT p.id,p.relative_path,p.status FROM meal_photos p WHERE p.meal_id=? AND p.status!='deleted' AND ${officialPhoto('p')} ORDER BY p.created_at,p.id`, [mealId]);
 }
-export async function pendingAppend(db: SqlDatabase, mealId: string) {
+export async function pendingAppend(db: SqlDatabaseSource, mealId: string) {
   const pendingForMeal = `meal_id=? AND idempotency_key LIKE '${APPEND_PREFIX}%'
     AND json_extract(CASE WHEN json_valid(result_json) THEN result_json ELSE '{}' END,'$.append_review.status')='pending'`;
   // Filter by meal first. For ambiguous legacy records, CASE evaluates the original lookup in the same snapshot.
-  const row = await db.getFirstAsync<{ id: string; result_json: string }>(
+  const row = await createDatabaseScope(db).getFirstAsync<{ id: string; result_json: string }>(
     `WITH candidates AS (
       SELECT id FROM ai_jobs WHERE ${pendingForMeal} AND CASE WHEN state='completed' THEN 1 ELSE 0 END LIMIT 2
     )
@@ -55,7 +55,8 @@ export async function pendingAppend(db: SqlDatabase, mealId: string) {
  * 识别期间这一餐被改过（版本对不上）或结果不可用时会抛错，这时保留「待确认新增食物」让用户自己处理。
  * jobId 给了就只处理这一个任务；没给就处理这一餐当前待确认的那条。返回是否并入。
  */
-export async function acceptPendingAppend(db: SqlDatabase, mealId: string, now: number, jobId?: string): Promise<boolean> {
+export async function acceptPendingAppend(rawDb: SqlDatabaseSource, mealId: string, now: number, jobId?: string): Promise<boolean> {
+  const db = createDatabaseScope(rawDb);
   const pending = await pendingAppend(db, mealId);
   if (!pending || (jobId && pending.jobId !== jobId) || !pending.foods.length) return false;
   await resolveAppend(db, mealId, pending.jobId, pending.foods.map((_, index) => index), now);
@@ -63,7 +64,8 @@ export async function acceptPendingAppend(db: SqlDatabase, mealId: string, now: 
 }
 
 /** 启动时把所有餐食里还在等勾选的新增食物都并入；单条失败不影响其他。返回并入条数。 */
-export async function acceptAllPendingAppends(db: SqlDatabase, now: number): Promise<number> {
+export async function acceptAllPendingAppends(rawDb: SqlDatabaseSource, now: number): Promise<number> {
+  const db = createDatabaseScope(rawDb);
   const rows = await db.getAllAsync<{ meal_id: string }>(`SELECT DISTINCT j.meal_id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id
     WHERE m.deleted_at IS NULL AND j.idempotency_key LIKE '${APPEND_PREFIX}%' AND j.state='completed'
     AND json_extract(CASE WHEN json_valid(j.result_json) THEN j.result_json ELSE '{}' END,'$.append_review.status')='pending'`);
@@ -73,7 +75,8 @@ export async function acceptAllPendingAppends(db: SqlDatabase, now: number): Pro
 }
 
 /** Serialized review: preserve all current food columns; only selected candidates join the new snapshot. */
-export async function resolveAppend(db: SqlDatabase, mealId: string, jobId: string, selected: number[], now: number): Promise<void> {
+export async function resolveAppend(rawDb: SqlDatabaseSource, mealId: string, jobId: string, selected: number[], now: number): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   assertEditingAvailable();
   await db.transaction(tx => applyAppend(tx, mealId, jobId, selected, now));
 }

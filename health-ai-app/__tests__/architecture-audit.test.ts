@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { auditArchitecture, auditProductionReplacements, productionReplacements } from '../scripts/architecture-audit.ts';
+import {
+  auditArchitecture, auditProductionReplacements, auditTransactionNestingSource, productionReplacements,
+} from '../scripts/architecture-audit.ts';
 import { makeTempDir } from './helpers/nodeAdapters.ts';
 
 function fixture(t: TestContext) {
@@ -145,6 +148,260 @@ test('architecture audit still forbids reaching App through an approved Applicat
   put('src/application/useCase.ts', 'export * from "@/infrastructure/photos";');
   put('src/infrastructure/photos/index.ts', 'export * from "@/app/entry";');
   assert.match(audit().join('\n'), /chain: src\/features\/meals\/screen.ts:1 → src\/application\/useCase.ts:1 → src\/infrastructure\/photos\/index.ts:1 → src\/app\/entry.ts/);
+});
+
+for (const [method, deriveSibling] of [
+  ['transaction', 'owner.dbSource.openScope()'],
+  ['readTransaction', 'createDatabaseScope(owner.dbSource)'],
+]) {
+  test(`transaction audit rejects same-source reads in a default parameter's ${method} callback`, () => {
+    const source = `
+      function setup(owner) {
+        const alias = owner;
+        const sibling = ${deriveSibling};
+        function start(pending = alias.dbSource.openScope().${method}(async tx => {
+          await Promise.all([tx.getFirstAsync('SELECT 1')]);
+          await sibling.getFirstAsync('SELECT 2');
+        })) { return pending; }
+      }
+    `;
+    assert.deepEqual(auditTransactionNestingSource('defaultParameter.ts', source), [
+      'defaultParameter.ts:7 nested source "sibling" of "alias.dbSource" access inside transaction callback; use the tx executor instead',
+    ]);
+  });
+
+  test(`transaction audit allows tx-only default parameter ${method} callbacks and outside reads`, () => {
+    const source = `
+      async function setup(owner) {
+        const alias = owner;
+        const sibling = ${deriveSibling};
+        const start = (pending = alias.dbSource.openScope().${method}(async tx => {
+          const exec = tx;
+          await Promise.all([exec.getFirstAsync('SELECT 1')]);
+        })) => pending;
+        await start();
+        await sibling.getFirstAsync('SELECT 2');
+      }
+    `;
+    assert.deepEqual(auditTransactionNestingSource('defaultParameter.ts', source), []);
+  });
+}
+
+test('transaction audit resolves a default parameter alias in its own function scope', () => {
+  const source = `
+    function setup(owner, independentOwner) {
+      const alias = independentOwner;
+      const sibling = owner.dbSource.openScope();
+      function start(alias = owner, pending = alias.dbSource.openScope().transaction(async tx => {
+        await Promise.all([tx.getFirstAsync('SELECT 1')]);
+        await sibling.getFirstAsync('SELECT 2');
+      })) { return pending; }
+    }
+  `;
+  assert.deepEqual(auditTransactionNestingSource('parameterAlias.ts', source), [
+    'parameterAlias.ts:7 nested source "sibling" of "alias.dbSource" access inside transaction callback; use the tx executor instead',
+  ]);
+});
+
+for (const method of ['transaction', 'readTransaction']) {
+  test(`transaction audit distinguishes explicit tx from the executor default in ${method}`, () => {
+    const source = (argument: string) => `
+      async function readEntries(db) {
+        function fetchEntry(executor = db) {
+          return executor.getFirstAsync('SELECT 7 AS value');
+        }
+        await db.${method}(async tx => {
+          await Promise.all([tx.getFirstAsync('SELECT 1')]);
+          await fetchEntry(${argument});
+        });
+        await fetchEntry();
+      }
+    `;
+    assert.deepEqual([
+      auditTransactionNestingSource('executorDefault.ts', source('tx')),
+      auditTransactionNestingSource('executorDefault.ts', source('')),
+    ], [
+      [],
+      ['executorDefault.ts:8 closure "fetchEntry()" accesses outer "db" inside transaction callback; pass tx instead'],
+    ]);
+  });
+
+  test(`transaction audit resolves reassigned executors and chained defaults in ${method}`, () => {
+    const source = (body: string) => `
+      async function readEntries(db) {
+        const fetchEntry = (executor = db) => executor.getFirstAsync('SELECT 7 AS value');
+        const forward = (first = db, executor = first) => fetchEntry(executor);
+        await db.${method}(async tx => {
+          await Promise.all([tx.getFirstAsync('SELECT 1')]);
+          ${body}
+        });
+      }
+    `;
+    assert.deepEqual([
+      auditTransactionNestingSource('reassignedExecutor.ts', source('let executor = tx; executor = undefined; await fetchEntry(executor);')),
+      auditTransactionNestingSource('afterCall.ts', source('let executor = tx; await fetchEntry(executor); executor = undefined;')),
+      auditTransactionNestingSource('arrayAssignment.ts', source('let executor = tx; [executor] = [undefined]; await fetchEntry(executor);')),
+      auditTransactionNestingSource('chainedDefaults.ts', source('await forward(tx);')),
+    ], [
+      ['reassignedExecutor.ts:7 closure "fetchEntry()" accesses outer "db" inside transaction callback; pass tx instead'],
+      [],
+      ['arrayAssignment.ts:7 closure "fetchEntry()" accesses outer "db" inside transaction callback; pass tx instead'],
+      [],
+    ]);
+  });
+}
+
+test('transaction audit follows a forwarded tx while retaining omitted defaults and direct outer reads', () => {
+  const source = `
+    async function readEntries(db) {
+      const fetchEntry = (executor = db) => executor.getFirstAsync('SELECT 1');
+      const forward = (executor = db) => fetchEntry(executor);
+      const useDefault = (executor = db) => fetchEntry();
+      const useOuter = (executor = db) => Promise.all([executor.getFirstAsync('SELECT 1'), db.getFirstAsync('SELECT 2')]);
+      await db.transaction(async tx => {
+        const alias = tx;
+        await forward(alias);
+        await useDefault(alias);
+        await useOuter(alias);
+      });
+    }
+  `;
+  assert.deepEqual(auditTransactionNestingSource('forwardedTx.ts', source), [
+    'forwardedTx.ts:10 closure "useDefault()" accesses outer "db" inside transaction callback; pass tx instead',
+    'forwardedTx.ts:11 closure "useOuter()" accesses outer "db" inside transaction callback; pass tx instead',
+  ]);
+});
+
+for (const method of ['transaction', 'readTransaction']) {
+  test(`transaction audit follows a destructured default object in ${method}`, () => {
+    const source = (calls: string) => `
+      async function setup(owner, independentOwner) {
+        const sibling = owner.dbSource.openScope();
+        function start({ alias } = { alias: owner }, pending = alias.dbSource.openScope().${method}(async tx => {
+          await Promise.all([tx.getFirstAsync('SELECT 1')]);
+          await sibling.getFirstAsync('SELECT 2');
+        })) { return pending; }
+        ${calls}
+        await sibling.getFirstAsync('SELECT 3');
+      }
+    `;
+    const warning = 'defaultObject.ts:6 nested source "sibling" of "alias.dbSource" access inside transaction callback; use the tx executor instead';
+    assert.deepEqual([
+      auditTransactionNestingSource('defaultObject.ts', source('await start({ alias: independentOwner });')),
+      auditTransactionNestingSource('defaultObject.ts', source('await start();')),
+      auditTransactionNestingSource('defaultObject.ts', source('await start({ alias: owner });')),
+      auditTransactionNestingSource('defaultObject.ts', source('await start({ alias: independentOwner }); await start();')),
+      auditTransactionNestingSource('defaultObject.ts', source('')),
+    ], [[], [warning], [warning], [warning], [warning]]);
+  });
+
+  test(`transaction audit finds a same-source handle through a destructured default in ${method}`, () => {
+    const source = `
+      function setup(owner) {
+        const sibling = owner.dbSource.openScope();
+        function start({ alias = owner } = {}, pending = alias.dbSource.openScope().${method}(async tx => {
+          await Promise.all([tx.getFirstAsync('SELECT 1')]);
+          await sibling.getFirstAsync('SELECT 2');
+        })) { return pending; }
+      }
+    `;
+    assert.deepEqual(auditTransactionNestingSource('destructuredDefault.ts', source), [
+      'destructuredDefault.ts:6 nested source "sibling" of "alias.dbSource" access inside transaction callback; use the tx executor instead',
+    ]);
+  });
+
+  test(`transaction audit finds a same-source handle in a default function passed to ${method}`, () => {
+    const source = `
+      function setup(owner) {
+        const sibling = createDatabaseScope(owner.dbSource);
+        function start(work = async tx => {
+          await Promise.all([tx.getFirstAsync('SELECT 1')]);
+          await sibling.getFirstAsync('SELECT 2');
+        }, pending = owner.dbSource.openScope().${method}(work)) { return pending; }
+      }
+    `;
+    assert.deepEqual(auditTransactionNestingSource('defaultCallback.ts', source), [
+      'defaultCallback.ts:6 nested source "sibling" of "owner.dbSource" access inside transaction callback; use the tx executor instead',
+    ]);
+  });
+
+  test(`transaction audit selects the supplied callback instead of the default in ${method}`, () => {
+    const source = (calls: string, fallback = 'defaultWork') => `
+      async function setup(db) {
+        const defaultWork = async tx => {
+          await Promise.all([tx.getFirstAsync('SELECT 1')]);
+          await db.getFirstAsync('SELECT 2');
+        };
+        const safeWork = async tx => {
+          await Promise.all([tx.getFirstAsync('SELECT 1')]);
+        };
+        const start = (work = ${fallback}, pending = db.${method}(work)) => pending;
+        ${calls}
+        await db.getFirstAsync('SELECT 3');
+      }
+    `;
+    const warning = 'callbackChoice.ts:5 nested outer "db" access inside transaction callback; use the tx executor instead';
+    assert.deepEqual([
+      auditTransactionNestingSource('callbackChoice.ts', source('await start(safeWork);')),
+      auditTransactionNestingSource('callbackChoice.ts', source('await start();')),
+      auditTransactionNestingSource('callbackChoice.ts', source('await start(safeWork); await start();')),
+      auditTransactionNestingSource('callbackChoice.ts', source('const run = start; await run(safeWork);')),
+      auditTransactionNestingSource('callbackChoice.ts', source('await start(undefined);')),
+      auditTransactionNestingSource('callbackChoice.ts', source('await start(defaultWork);', 'safeWork')),
+      auditTransactionNestingSource('callbackChoice.ts', source('register(start); await start(safeWork);')),
+    ], [[], [warning], [warning], [], [warning], [warning], [warning]]);
+  });
+
+  test(`transaction audit resolves a callback parameter passed through an alias in ${method}`, () => {
+    const source = (call: string, fallback: string) => `
+      async function setup(db) {
+        const unsafe = async tx => {
+          await Promise.all([tx.getFirstAsync('SELECT 1')]);
+          await db.getFirstAsync('SELECT 2');
+        };
+        const safe = async tx => { await tx.getFirstAsync('SELECT 1'); };
+        const start = (work = ${fallback}) => {
+          const callback = work;
+          return db.${method}(callback);
+        };
+        await start(${call});
+      }
+    `;
+    const warning = 'aliasedCallback.ts:5 nested outer "db" access inside transaction callback; use the tx executor instead';
+    assert.deepEqual([
+      auditTransactionNestingSource('aliasedCallback.ts', source('unsafe', 'safe')),
+      auditTransactionNestingSource('aliasedCallback.ts', source('safe', 'unsafe')),
+      auditTransactionNestingSource('aliasedCallback.ts', source('', 'unsafe')),
+    ], [[warning], [], [warning]]);
+  });
+}
+
+test('transaction audit terminates on recursive property aliases in tx-only callbacks', () => {
+  const source = `
+    async function write(db, folder) {
+      await db.transaction(async tx => {
+        while (folder.parent) folder = folder.parent;
+        const exec = tx;
+        await exec.runAsync('UPDATE folders SET visited=1 WHERE id=?', [folder.id]);
+      });
+    }
+    async function read(db, folder, previous) {
+      await db.readTransaction(async tx => {
+        if (folder.parent) previous = folder.parent;
+        if (previous.parent) folder = previous.parent;
+        await tx.getFirstAsync('SELECT id FROM folders WHERE id=?', [folder.id]);
+      });
+    }
+  `;
+  const auditUrl = new URL('../scripts/architecture-audit.ts', import.meta.url);
+  const audit = spawnSync(process.execPath, [
+    '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', '--input-type=module', '--eval',
+    `import { auditTransactionNestingSource } from ${JSON.stringify(auditUrl.href)};
+     console.log(JSON.stringify(auditTransactionNestingSource('folder.ts', ${JSON.stringify(source)})));`,
+  ], { encoding: 'utf8', timeout: 1000, killSignal: 'SIGKILL' });
+  assert.ifError(audit.error);
+  assert.equal(audit.status, 0, audit.stderr);
+  assert.deepEqual(JSON.parse(audit.stdout), []);
 });
 
 test('production replacements: real project passes; missing stub, missing route or missing used export fail', t => {

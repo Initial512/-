@@ -3,10 +3,10 @@
  * 只封装查询与参数组合；AppState / 网络监听、定时器与触发时机仍留在 app 层。
  */
 import { hasInterruptedJobs, inFlightJobSignature } from '../infrastructure/persistence/mealRepository.ts';
-import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+import type { SqlDatabaseSource } from '../infrastructure/persistence/sqlDatabase.ts';
 
 export interface AppLifecycleQueriesDeps {
-  db: SqlDatabase;
+  db: SqlDatabaseSource;
   now: () => number;
 }
 

@@ -9,11 +9,11 @@ import { loadDashboardMeal } from '../infrastructure/persistence/dashboardReposi
 import { loadHistoricalExcludedEvidence } from '../infrastructure/persistence/mealEvidenceRepository.ts';
 import { countMealPhotos, findMealRecord, type MealListRow } from '../infrastructure/persistence/mealRepository.ts';
 import { pendingReplace } from '../infrastructure/persistence/replacePhotoRepository.ts';
-import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+import type { SqlDatabaseSource } from '../infrastructure/persistence/sqlDatabase.ts';
 import { pendingRetake } from './retakeRecovery.ts';
 
 export interface MealDetailDeps {
-  db: SqlDatabase;
+  db: SqlDatabaseSource;
   now: () => number;
   tzOffsetMin: () => number;
   verifiedKeyInstance: () => Promise<string | null>;

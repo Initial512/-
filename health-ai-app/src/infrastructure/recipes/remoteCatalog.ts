@@ -1,6 +1,6 @@
-import { RECIPE_CATEGORIES, filterRecipes, type Recipe, type RecipeCategory } from '../../domain/recipes/catalog.ts';
+import { RECIPE_CATEGORIES, filterRecipes, normalizeRecipeCategory, type Recipe, type RecipeCategory } from '../../domain/recipes/catalog.ts';
 import type { FileOps } from '../photos/photoStore.ts';
-import type { SqlDatabase } from '../persistence/sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabaseSource } from '../persistence/sqlDatabase.ts';
 
 export type CatalogRow = Omit<Recipe, 'tutorial'> & { cover_revision: string; detail_revision?: string };
 export type CatalogDetail = Recipe & { cover_revision: string; detail_revision?: string };
@@ -66,7 +66,8 @@ function catalogList(value: unknown): value is CatalogList {
     && new Set(r.recipes.map(v => v.id)).size === r.recipes.length;
 }
 
-export function createRemoteRecipeCatalog(db: SqlDatabase, base: string, online: () => Promise<boolean>, fetcher: typeof fetch = fetch, now = Date.now, files?: FileOps) {
+export function createRemoteRecipeCatalog(rawDb: SqlDatabaseSource, base: string, online: () => Promise<boolean>, fetcher: typeof fetch = fetch, now = Date.now, files?: FileOps) {
+  const db = createDatabaseScope(rawDb);
   const url = new URL(base);
   if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('食谱服务必须使用 HTTPS');
   const prefix = `${CACHE_PREFIX}${url.origin}:`;
@@ -197,6 +198,7 @@ export function createRemoteRecipeCatalog(db: SqlDatabase, base: string, online:
       const started = generation;
       for (const path of await assetPaths()) if (generation === started) covers.add(path);
       query = query.trim().slice(0, 120);
+      category = normalizeRecipeCategory(category);
       const cache = await read('list', catalogList);
       if (signal?.aborted) throw signal.reason;
       const connected = await online();

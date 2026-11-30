@@ -3,12 +3,12 @@ import { logger } from '../infrastructure/logging/logger.ts';
 import { cancelMealInTransaction, canDiscardForRetake, listReferencedPhotoPaths } from '../infrastructure/persistence/mealRepository.ts';
 import { removePhotoFilesWithResult } from '../infrastructure/photos/photoStore.ts';
 import { thumbRelativePath } from '../domain/photos/photoPaths.ts';
-import type { SqlDatabase, SqlExecutor } from '../infrastructure/persistence/sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor } from '../infrastructure/persistence/sqlDatabase.ts';
 
 const TERMINAL_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-export function pendingRetake(db: SqlDatabase, mealId: string) {
-  return db.getFirstAsync<{ operation_id: string; last_error: string | null }>(
+export function pendingRetake(db: SqlDatabaseSource, mealId: string) {
+  return createDatabaseScope(db).getFirstAsync<{ operation_id: string; last_error: string | null }>(
     "SELECT operation_id,last_error FROM retake_operations WHERE status='pending' AND (old_meal_id=? OR new_meal_id=?) ORDER BY created_at LIMIT 1",
     [mealId, mealId],
   );
@@ -16,7 +16,8 @@ export function pendingRetake(db: SqlDatabase, mealId: string) {
 
 export type KeepRetakeResult = 'kept' | 'already_replaced' | 'unavailable';
 
-export async function keepRetakeRecords(deps: AppDeps, operationId: string): Promise<KeepRetakeResult> {
+export async function keepRetakeRecords(rawDeps: AppDeps, operationId: string): Promise<KeepRetakeResult> {
+  const deps: AppDeps<SqlDatabase> = { ...rawDeps, db: createDatabaseScope(rawDeps.db) };
   let result: KeepRetakeResult = 'unavailable';
   await deps.db.transaction(async tx => {
     // The first committed decision wins. A stale click cannot undo completed recovery.
@@ -63,7 +64,8 @@ async function replacementFilesComplete(deps: AppDeps, r: NonNullable<RetakeTarg
     && await deps.files.sha256(r.relative_path) === r.sha256;
 }
 
-export async function finishRetake(deps: AppDeps, operationId: string): Promise<void> {
+export async function finishRetake(rawDeps: AppDeps, operationId: string): Promise<void> {
+  const deps: AppDeps<SqlDatabase> = { ...rawDeps, db: createDatabaseScope(rawDeps.db) };
   const now = deps.now();
   let paths: string[] = [];
   try {
@@ -116,7 +118,8 @@ export async function finishRetake(deps: AppDeps, operationId: string): Promise<
   }
 }
 
-export async function recoverRetakes(deps: AppDeps): Promise<void> {
+export async function recoverRetakes(rawDeps: AppDeps): Promise<void> {
+  const deps: AppDeps<SqlDatabase> = { ...rawDeps, db: createDatabaseScope(rawDeps.db) };
   const pending = await deps.db.getAllAsync<{operation_id: string}>(
     "SELECT operation_id FROM retake_operations WHERE status='pending' ORDER BY updated_at",
   );

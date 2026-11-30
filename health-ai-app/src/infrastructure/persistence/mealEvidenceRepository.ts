@@ -1,12 +1,13 @@
 import { excludedItemsFromJson, visibleExcludedEvidence } from '../../domain/recognition/excludedEvidence.ts';
 import type { ExcludedFood } from '../../domain/recognition/foodRecognition.ts';
 import { officialPhoto } from './jobFilters.ts';
-import type { SqlDatabase } from './sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabaseSource } from './sqlDatabase.ts';
 import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
 import { REPLACE_PREFIX } from '../../domain/meals/replaceOperation.ts';
 
 /** Selected result per photo, so a newer accepted result supersedes older evidence from that photo. */
-export async function loadHistoricalExcludedEvidence(db: SqlDatabase, mealId: string): Promise<ExcludedFood[]> {
+export async function loadHistoricalExcludedEvidence(rawDb: SqlDatabaseSource, mealId: string): Promise<ExcludedFood[]> {
+  const db = createDatabaseScope(rawDb);
   // Apply the state filter after the meal lookup so unrelated completed jobs do not enter this scan.
   const rows = await db.getAllAsync<{ idempotency_key: string; result_json: string; photo_id: string }>(
     `SELECT j.idempotency_key,j.result_json,j.photo_id

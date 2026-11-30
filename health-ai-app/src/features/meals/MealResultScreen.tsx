@@ -194,7 +194,11 @@ export function MealResultScreen({ meal, record, refreshingError, hasKey, pauseR
   }, [recognition, evidence, snapshotFoods, corrections]);
   const missing = !meal && !record;
   const photoUsable = !!photoUri && !photoUnavailable && selectedPhoto.available;
-  const view = describeMealStatus({ status, recognition: meal?.recognition ?? summarizeRecognition(record?.result_json ? 'completed' : record?.job_state, record?.result_json),
+  const recognitionSummary = useMemo(
+    () => meal?.recognition ?? summarizeRecognition(resultJson ? 'completed' : record?.job_state, resultJson),
+    [meal?.recognition, record?.job_state, resultJson],
+  );
+  const view = describeMealStatus({ status, recognition: recognitionSummary,
     hasNutrition: !!meal?.nutrition, manualNutrition: meal?.manualNutrition, photoAvailable: photoUsable, hasKey, managed, keyPaused: !!pauseReason, jobState: meal?.jobState ?? record?.job_state });
   const estimate = estimateText(meal?.nutrition);
   const title = mealTitle(meal, record);

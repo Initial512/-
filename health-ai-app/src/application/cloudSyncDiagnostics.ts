@@ -1,6 +1,6 @@
 import { AccountError } from './accounts/api.ts';
 import { RemoteRecordDependencyError } from '../infrastructure/persistence/cloudSyncRepository.ts';
-import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource } from '../infrastructure/persistence/sqlDatabase.ts';
 
 export type SyncStage = 'preflight' | 'consent' | 'consent_apply' | 'manifest' | 'bootstrap' | 'bootstrap_apply'
   | 'serialize' | 'push_prepare' | 'push' | 'push_apply' | 'pull' | 'pull_apply' | 'reset'
@@ -62,8 +62,8 @@ export class CloudSyncDiagnostic {
   private readonly ownerCurrent: () => boolean;
   private readonly sink: SyncDiagnosticSink;
 
-  constructor(db: SqlDatabase, ownerCurrent: () => boolean, sink: SyncDiagnosticSink) {
-    this.db = db;
+  constructor(db: SqlDatabaseSource, ownerCurrent: () => boolean, sink: SyncDiagnosticSink) {
+    this.db = createDatabaseScope(db);
     this.ownerCurrent = ownerCurrent;
     this.sink = sink;
   }

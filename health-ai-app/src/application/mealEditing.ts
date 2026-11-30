@@ -8,14 +8,14 @@ import type { MealDateEditInput } from '../domain/time/mealDateEdit.ts';
 import type { DashboardMeal } from '../domain/dashboard/dashboard.ts';
 import { loadDashboardMeal } from '../infrastructure/persistence/dashboardRepository.ts';
 import { canDiscardForRetake as canDiscardForRetakeQuery, findMealRecord, saveFoodCorrection, setFoodIntake, setMealType, setPhotoIntake, updateMealDate, type MealListRow } from '../infrastructure/persistence/mealRepository.ts';
-import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+import type { SqlDatabaseSource } from '../infrastructure/persistence/sqlDatabase.ts';
 
 type MealDateUpdate = Omit<MealDateEditInput, 'capturedAtUtc' | 'tzOffsetMin' | 'now'>;
 export type MealDateInput = MealDateUpdate & { mealId: string };
 type MealSlot = Parameters<typeof setMealType>[2];
 
 export interface MealEditingDeps {
-  db: SqlDatabase;
+  db: SqlDatabaseSource;
   now: () => number;
   tzOffsetMin: () => number;
 }

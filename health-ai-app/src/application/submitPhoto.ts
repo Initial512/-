@@ -10,6 +10,7 @@ import { logger } from '../infrastructure/logging/logger.ts';
 import { assertRetakeAvailable, createMealWithPhotoAndJob } from '../infrastructure/persistence/mealRepository.ts';
 import { persistPhoto, removePhotoFiles } from '../infrastructure/photos/photoStore.ts';
 import { computeStatisticsDate } from '../domain/time/statisticsDate.ts';
+import { createDatabaseScope, type SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 import type { AppDeps } from './deps.ts';
 
 export interface SubmitPhotoInput {
@@ -43,7 +44,8 @@ export function submitPhoto(deps: AppDeps, input: SubmitPhotoInput): Promise<Sub
   return p;
 }
 
-async function doSubmit(deps: AppDeps, input: SubmitPhotoInput): Promise<SubmitPhotoResult> {
+async function doSubmit(rawDeps: AppDeps, input: SubmitPhotoInput): Promise<SubmitPhotoResult> {
+  const deps: AppDeps<SqlDatabase> = { ...rawDeps, db: createDatabaseScope(rawDeps.db) };
   const existing = await deps.db.getFirstAsync<{ id: string }>('SELECT id FROM meals WHERE client_op_id = ?', [
     input.clientOpId,
   ]);

@@ -12,6 +12,7 @@ import {
 import { findOrphanPhotos, removePhotoFile, removePhotoFilesWithResult, type PhotoRemovalResult } from '../infrastructure/photos/photoStore.ts';
 import { thumbRelativePath } from '../domain/photos/photoPaths.ts';
 import { clearDeletedMealDescriptions, clearDeletedMealTaskText, purgeDeletedMealRemnants } from '../infrastructure/persistence/retention.ts';
+import { createDatabaseScope } from '../infrastructure/persistence/sqlDatabase.ts';
 import type { AppDeps } from './deps.ts';
 import { abortMealJobs, isQueueRunActive } from './jobRunner.ts';
 
@@ -20,7 +21,8 @@ import { abortMealJobs, isQueueRunActive } from './jobRunner.ts';
  * 文件删除并行发起——一张餐食可能有多张照片，串行等每一张会让批量删除的耗时随照片数线性叠加。
  * 单张失败只吞掉自己的错误，不影响其余文件，也不回退已经提交的软删除。
  */
-export async function deleteMeal(deps: AppDeps, mealId: string, unapprovedOnly = false): Promise<PhotoRemovalResult[]> {
+export async function deleteMeal(rawDeps: AppDeps, mealId: string, unapprovedOnly = false): Promise<PhotoRemovalResult[]> {
+  const deps: AppDeps = { ...rawDeps, db: createDatabaseScope(rawDeps.db) };
   return withLocalActivity(async () => {
   const paths = await cancelMeal(deps.db, mealId, deps.now(), unapprovedOnly);
   abortMealJobs(mealId);
@@ -47,7 +49,8 @@ export async function deleteMeal(deps: AppDeps, mealId: string, unapprovedOnly =
  * 全部提交后**只扫一次**仍被引用的照片，再并发删文件。
  * 原来每条各扫一次全表引用，N 条就是 N 次全表扫描。文件清理失败不算删除失败（与 deleteMeal 一致）。
  */
-export async function deleteMeals(deps: AppDeps, mealIds: readonly string[]): Promise<{ deleted: string[]; failed: string[] }> {
+export async function deleteMeals(rawDeps: AppDeps, mealIds: readonly string[]): Promise<{ deleted: string[]; failed: string[] }> {
+  const deps: AppDeps = { ...rawDeps, db: createDatabaseScope(rawDeps.db) };
   return withLocalActivity(async () => {
   const removed: { mealId: string; paths: string[] }[] = [];
   const failed: string[] = [];
@@ -84,14 +87,15 @@ const COLD_START_LEASE_MS = 0;
 /** 仅在本进程没有活动队列时恢复中断任务；界面重建可能与既有请求重叠。首屏之前必须做完，队列启动依赖它。 */
 export async function recoverOnStartup(deps: AppDeps): Promise<number> {
   // 旧版本升级留下的镜像按 schema 版本只修一次；中断任务每次启动照常恢复。
-  return isQueueRunActive() ? 0 : recoverInterruptedJobs(deps.db, deps.now(), COLD_START_LEASE_MS, true);
+  return isQueueRunActive() ? 0 : recoverInterruptedJobs(createDatabaseScope(deps.db), deps.now(), COLD_START_LEASE_MS, true);
 }
 
 /**
  * 首屏之后再做的维护：先回收软删除残留的照片行，再扫孤儿文件，这样被回收的照片文件一次启动就能清掉。
  * 目录遍历随照片数线性增长，不挡首屏。维护失败绝不能影响使用。
  */
-export async function deferredStartupMaintenance(deps: AppDeps): Promise<{ orphansRemoved: number; orphansFailed: number; purged: number }> {
+export async function deferredStartupMaintenance(rawDeps: AppDeps): Promise<{ orphansRemoved: number; orphansFailed: number; purged: number }> {
+  const deps: AppDeps = { ...rawDeps, db: createDatabaseScope(rawDeps.db) };
   try {
     await withLocalActivity(() => recoverRetakes(deps), true);
   } catch {

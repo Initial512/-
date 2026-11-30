@@ -6,11 +6,13 @@ import signal
 import threading
 import time
 from pathlib import Path
+from time import monotonic_ns
 from uuid import uuid4
 from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
 from app.auth import Fault
 from app.config import Settings
+from app.observability import configure_logging
 from app.queue import Queue
 from app.deepseek_provider import ProviderDisabled
 from app.gateway_provider import FakeProvider, ProviderFailure, build_request
@@ -74,6 +76,7 @@ class Worker:
             if not dispatched:
                 return self.queue.abort_unsent(request_id, fence, self.id)
             raw, failure = None, None
+            provider_started = monotonic_ns()
             try:
                 raw = self.provider.execute(kind, body)
             except ProviderDisabled:
@@ -82,13 +85,43 @@ class Worker:
                 failure = error
             except Exception:
                 failure = ProviderFailure("unknown")
+            provider_latency_ms = (monotonic_ns() - provider_started) // 1_000_000
             if hook and failure is None:
                 hook("provider_returned")
             for attempt in range(3):
                 try:
-                    return self.queue.finish(
-                        request_id, fence, self.id, raw=raw, failure=failure
+                    outcome = {}
+                    settled = self.queue.finish(
+                        request_id,
+                        fence,
+                        self.id,
+                        raw=raw,
+                        failure=failure,
+                        outcome=outcome,
                     )
+                    final_state = outcome.get("state") if settled else None
+                    logger.info(
+                        json.dumps(
+                            {
+                                "event": "worker_finished",
+                                "request_id": request_id,
+                                "kind": kind,
+                                "provider_latency_ms": provider_latency_ms,
+                                "provider_failed": failure is not None,
+                                "provider_error": failure.code
+                                if failure is not None
+                                else None,
+                                "settled": bool(settled),
+                                "final_state": final_state,
+                                "error_code": outcome.get("error_code")
+                                if settled
+                                else "lease_lost",
+                                "succeeded": bool(settled)
+                                and final_state == "succeeded",
+                            }
+                        )
+                    )
+                    return settled
                 except SQLAlchemyError:
                     if attempt == 2:
                         raise
@@ -133,6 +166,7 @@ def run_worker(worker, stopped, *, monotonic=time.monotonic):
 
 
 def main():
+    configure_logging()
     cfg = Settings()
     if cfg.auth_mode != "account" or not cfg.database_url.startswith("postgresql"):
         raise RuntimeError("Persistent worker requires account mode and PostgreSQL")

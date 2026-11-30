@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RecipeAskResult } from '../../application/recipeAssistant.ts';
-import type { RecipeCategory } from '../../domain/recipes/catalog.ts';
+import { normalizeRecipeCategory, type RecipeCategory } from '../../domain/recipes/catalog.ts';
 import type { RecipeExchange, RecipePick } from '../../domain/recipes/recommendation.ts';
 import { describeAskFailure } from './assistantCopy.ts';
 
@@ -34,8 +34,13 @@ function abortRecoveries(recoveries: Map<string, PendingRecovery>) {
 
 export function useRecipeSession(ask: RecipeAsk | null) {
   const filters = useRef<{ query: string; category: RecipeCategory | null }>({ query: '', category: null });
-  const saveFilters = useCallback((query: string, category: RecipeCategory | null) => { filters.current = { query, category }; }, []);
-  const savedFilters = useCallback(() => filters.current, []);
+  const saveFilters = useCallback((query: string, category: RecipeCategory | null) => {
+    filters.current = { query, category: normalizeRecipeCategory(category) };
+  }, []);
+  const savedFilters = useCallback(() => ({
+    query: filters.current.query,
+    category: normalizeRecipeCategory(filters.current.category),
+  }), []);
   const scrollOffset = useRef(0);
   const chipScrollOffset = useRef(0);
   const chipLayout = useRef<RecipeChipLayout | null>(null);

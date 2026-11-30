@@ -2,12 +2,13 @@ import { authorizeJobs, claimNextJob, completeJob } from '../../src/infrastructu
 import { parseFoodRecognition } from '../../src/infrastructure/deepseek/foodRecognition.ts';
 import { estimateRecognizedMeal } from '../../src/domain/recognition/portionValidation.ts';
 import { VALID_RECOGNITION, type TestEnv } from './nodeAdapters.ts';
+import { createDatabaseScope } from '../../src/infrastructure/persistence/sqlDatabase.ts';
 import type { AppDeps } from '../../src/application/deps.ts';
 import { runPendingJobs, type RunOptions } from '../../src/application/jobRunner.ts';
 
 /** Test helper for a user explicitly starting the latest saved photo. */
 export async function recognizeLatestPhoto(deps: AppDeps, options: RunOptions = {}) {
-  const row = options.targetJobId ? null : await deps.db.getFirstAsync<{ id: string }>(
+  const row = options.targetJobId ? null : await createDatabaseScope(deps.db).getFirstAsync<{ id: string }>(
     "SELECT id FROM ai_jobs WHERE state IN ('queued', 'retry_wait', 'failed_final') ORDER BY created_at DESC, rowid DESC LIMIT 1",
   );
   return runPendingJobs(deps, { ...options, targetJobId: options.targetJobId ?? row?.id });

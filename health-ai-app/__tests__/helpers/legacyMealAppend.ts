@@ -7,6 +7,7 @@ import { resolveAppend } from '../../src/infrastructure/persistence/appendPhotoR
 import { authorizeJobs, queueMealCorrection, setPhotoTaskDescription } from '../../src/infrastructure/persistence/mealRepository.ts';
 import { PROMPT_VERSION } from '../../src/infrastructure/deepseek/config.ts';
 import type { RecognitionConsentIntent } from '../../src/application/recognitionConsentIntent.ts';
+import { createDatabaseScope } from '../../src/infrastructure/persistence/sqlDatabase.ts';
 import type { MealAppendDeps } from '../../src/application/mealAppend.ts';
 
 const withAuthorizationFixture = <T>(work: () => Promise<T>) => work();
@@ -43,7 +44,7 @@ export function createMealAppend(deps: MealAppendDeps): LegacyMealAppend {
       if (!intent.consume()) return 0;
       return withAuthorizationFixture(async () => {
         assertCurrent();
-        const job = await deps.db.getFirstAsync<{ meal_id: string }>('SELECT meal_id FROM ai_jobs WHERE id=?', [jobId]);
+        const job = await createDatabaseScope(deps.db).getFirstAsync<{ meal_id: string }>('SELECT meal_id FROM ai_jobs WHERE id=?', [jobId]);
         if (job?.meal_id !== mealId) throw new Error('任务不属于当前餐食，未授权。');
         const instance = await deps.verifiedKeyInstance();
         if (!instance) throw new Error('请先重新测试或恢复 AI Key，照片已保存但未授权');

@@ -6,7 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { askRecipeAssistant, type RecipeAskResult } from '../../src/application/recipeAssistant.ts';
 import { createVisionGateway } from '../../src/application/accounts/visionGateway.ts';
 import { createRemoteRecipeCatalog } from '../../src/infrastructure/recipes/remoteCatalog.ts';
-import { RECIPE_CATEGORIES, RECIPES } from '../../src/domain/recipes/catalog.ts';
+import { RECIPE_CATEGORIES, RECIPES, type RecipeCategory } from '../../src/domain/recipes/catalog.ts';
 import { RecipeDetailScreen } from '../../src/features/recipes/RecipeDetailScreen.tsx';
 import { RecipesScreen } from '../../src/features/recipes/RecipesScreen.tsx';
 import { RecipeStack } from '../../src/features/recipes/RecipeStack.tsx';
@@ -1026,5 +1026,83 @@ test('分类栏随列表滚动方向收展，切页重建保留选中和横向�
     expect(screen.getByRole('button', { name: '类别：甜品' })).toBeVisible();
   } finally {
     springSpy.mockRestore();
+  }
+});
+
+test('失效食谱分类在恢复时回退到全部：胶囊、无障碍选中态、本地筛选与托管请求保持一致', async () => {
+  const obsolete = 'removed_legacy_category' as unknown as RecipeCategory;
+
+  // 1. 会话层 saveFilters / savedFilters 规范化失效类别
+  const hook = await renderHook(() => useRecipeSession(null));
+  await act(async () => { hook.result.current.saveFilters('蛋', obsolete); });
+  expect(hook.result.current.savedFilters()).toEqual({ query: '蛋', category: null });
+  await hook.unmount();
+
+  // 2. 本地模式：即便外部 session 返回了失效类别，页面仍正常渲染、全部芯片与胶囊为选中态、本地仍展示匹配食谱
+  function LocalWithObsoleteCategory() {
+    const base = useRecipeSession(null);
+    const poisoned = { ...base, savedFilters: () => ({ query: '', category: obsolete }) };
+    return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <MoonlightProvider>
+        <RecipesScreen session={poisoned} hasKey onOpenRecipe={onOpenKey} onOpenKey={onOpenKey} />
+      </MoonlightProvider>
+    </SafeAreaProvider>;
+  }
+  const localView = await render(<LocalWithObsoleteCategory />);
+  expect(screen.getByRole('button', { name: '类别：全部' }).props.accessibilityState.selected).toBe(true);
+  for (const cat of RECIPE_CATEGORIES) {
+    expect(screen.getByRole('button', { name: `类别：${cat.label}` }).props.accessibilityState.selected).toBe(false);
+  }
+  let chipX = 20;
+  for (const label of ['全部', ...RECIPE_CATEGORIES.map(c => c.label)]) {
+    const width = label.length * 16 + 28;
+    await fireEvent(screen.getByRole('button', { name: `类别：${label}` }), 'layout', {
+      nativeEvent: { layout: { x: chipX, y: 6, width, height: 36 } },
+    });
+    chipX += width + 8;
+  }
+  expect(screen.getByTestId('category-pill', { includeHiddenElements: true })).toBeTruthy();
+  // 至少展示首屏本地匹配食谱
+  expect(screen.getByText(RECIPES[0]!.name)).toBeTruthy();
+  await localView.unmount();
+
+  // 3. 托管模式：恢复失效类别时请求不携带无效 category 参数
+  const env = await makeEnv();
+  const requestedUrls: string[] = [];
+  const rows = RECIPES.slice(0, 2).map((recipe, index) => ({
+    id: `r${String(index + 1).padStart(8, '0')}`, name: recipe.name, category: recipe.category,
+    difficulty: recipe.difficulty, ingredients: recipe.ingredients, alcoholic: recipe.alcoholic, cover_revision: 'a'.repeat(24),
+  }));
+  const catalog = createRemoteRecipeCatalog(env.deps.db, 'https://hk.example.com', async () => true,
+    async (input) => {
+      requestedUrls.push(String(input));
+      return new Response(JSON.stringify({ catalog_version: '1', recipes: rows }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      });
+    });
+  try {
+    function HostedWithObsoleteCategory() {
+      const base = useRecipeSession(null);
+      const poisoned = { ...base, savedFilters: () => ({ query: '', category: obsolete }) };
+      return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+        <MoonlightProvider>
+          <RecipesScreen catalog={catalog} online session={poisoned} hasKey onOpenRecipe={onOpenKey} onOpenKey={onOpenKey} />
+        </MoonlightProvider>
+      </SafeAreaProvider>;
+    }
+    const hostedView = await render(<HostedWithObsoleteCategory />);
+    await waitFor(() => expect(requestedUrls.length).toBeGreaterThanOrEqual(1));
+    expect(requestedUrls[0]).toBe('https://hk.example.com/v1/recipes');
+    expect(requestedUrls.some(url => url.includes('category='))).toBe(false);
+    expect(screen.getByRole('button', { name: '类别：全部' }).props.accessibilityState.selected).toBe(true);
+    expect(await screen.findByText(rows[0]!.name)).toBeTruthy();
+    await hostedView.unmount();
+
+    // 直接调用 catalog.list 传入失效 category 也不携带无效参数
+    requestedUrls.length = 0;
+    await catalog.list('', obsolete, true);
+    expect(requestedUrls).toEqual(['https://hk.example.com/v1/recipes']);
+  } finally {
+    env.cleanup();
   }
 });

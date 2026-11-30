@@ -10,11 +10,11 @@ import { DatasetLease, DatasetRegistry, type Dataset } from '../../application/a
 import { expoSecureStorage } from '../secrets/expoSecureStorage.ts';
 import type { SecretStorage } from '../secrets/secretStorage.ts';
 import { createExpoFileOps } from '../photos/expoFileOps.ts';
-import { createSerializedDatabase, type SqlDatabase, type SqlExecutor } from '../persistence/sqlDatabase.ts';
+import { createDatabaseRoot, type DatabaseScopeSource, type SqlExecutor } from '../persistence/sqlDatabase.ts';
 import { migrate } from '../persistence/migrations.ts';
 import { initializeSyncState } from '../persistence/cloudSyncRepository.ts';
 import { MealPhotoCloud } from '../../application/mealPhotoCloud.ts';
-import { CloudSyncController, HEALTH_SYNC_CONSENT_VERSION, instrumentCloudSyncWrites } from '../../application/cloudSync.ts';
+import { CloudSyncController, createAccountDatasetDatabases, HEALTH_SYNC_CONSENT_VERSION } from '../../application/cloudSync.ts';
 import { clearAllData, type ClearSyncMode } from '../../application/clearData.ts';
 import { clearPreparedImageCache } from '../photos/preparedImageCache.ts';
 import { accountApiUrl, isAccountDevelopmentEnabled, isWebAccountPreview } from '../../config/accountFlags.ts';
@@ -65,25 +65,30 @@ export const accountSession = state.session ??= new AccountSession(
 export function initializeAccountRegistry(): Promise<DatasetRegistry> {
   return state.registry ??= (async () => {
     const raw = await SQLite.openDatabaseAsync(webPreview ? ':memory:' : 'account_registry.sqlite', { useNewConnection: true });
-    const registry = new DatasetRegistry(createSerializedDatabase(wrap(raw)), () => Crypto.randomUUID());
+    const registry = new DatasetRegistry(createDatabaseRoot(wrap(raw)), () => Crypto.randomUUID());
     try { await registry.init(); }
     catch (error) { await raw.closeAsync(); throw error; }
     return registry;
   })().catch(error => { state.registry = undefined; throw error; });
 }
-function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDatabase) {
-  const db = guarded(serialized, lease);
+function scopedDeps(dataset: Dataset, lease: DatasetLease, root: DatabaseScopeSource) {
+  let sync: CloudSyncController | undefined;
+  const { uninstrumentedDb, db } = createAccountDatasetDatabases(
+    root,
+    lease,
+    hostedUrl ? () => sync?.notifyLocalChange() : undefined,
+  );
   const files = guarded(createExpoFileOps(dataset.root), lease, ['toUri']);
   const ownerCurrent = () => accountSession.state.user?.id === dataset.owner_user_id
     && state.active?.dataset.dataset_id === dataset.dataset_id;
   const photoCloud = hostedUrl ? new MealPhotoCloud({
-    db, files, now: Date.now, ownerCurrent,
+    db: uninstrumentedDb, files, now: Date.now, ownerCurrent,
     requiredHealthPrivacyVersion: HEALTH_SYNC_CONSENT_VERSION,
     online: async () => { const info = await Network.getNetworkStateAsync(); return info.isConnected !== false && info.isInternetReachable !== false; },
     authorized: (path, body) => accountSession.authorized(path, body, 'POST', undefined, dataset.owner_user_id),
   }) : undefined;
-  const sync = hostedUrl ? new CloudSyncController({
-    db, ownerUserId: dataset.owner_user_id, datasetId: dataset.dataset_id, newId: () => Crypto.randomUUID(),
+  sync = hostedUrl ? new CloudSyncController({
+    db: uninstrumentedDb, ownerUserId: dataset.owner_user_id, datasetId: dataset.dataset_id, newId: () => Crypto.randomUUID(),
     ownerCurrent,
     deferAutomaticStart: true,
     accountScopedConsent: true,
@@ -91,10 +96,10 @@ function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDataba
     diagnosticOnStart: process.env.EXPO_PUBLIC_SYNC_DIAGNOSTICS_ON_START === 'true',
     afterSync: () => photoCloud?.start(),
     authorized: (path, body, method, observeHttp) => accountSession.authorized(path, body, method, observeHttp, dataset.owner_user_id),
-    cleanup: (mode: ClearSyncMode) => clearAllData({ db, files, now: Date.now }, { syncMode: mode }),
+    cleanup: (mode: ClearSyncMode) => clearAllData({ db: uninstrumentedDb, files, now: Date.now }, { syncMode: mode }),
   }) : undefined;
-  return { uninstrumentedDb: db, ownerUserId: dataset.owner_user_id, canCreateHealthProfile: () => accountSession.state.user?.id === dataset.owner_user_id,
-    db: sync ? instrumentCloudSyncWrites(db, () => sync.notifyLocalChange()) : db, files, photoCloud, sync };
+  return { uninstrumentedDb, ownerUserId: dataset.owner_user_id, canCreateHealthProfile: () => accountSession.state.user?.id === dataset.owner_user_id,
+    db, files, photoCloud, sync };
 }
 export async function closeAccountDataset() {
   clearPreparedImageCache();
@@ -137,10 +142,10 @@ export async function activateAccountDataset(dataset: Dataset) {
   const cached = webPreview ? previewDatabases.get(dataset.dataset_id) : undefined;
   const raw = cached ?? await SQLite.openDatabaseAsync(webPreview ? ':memory:' : dataset.db_name, { useNewConnection: true });
   if (webPreview && !cached) previewDatabases.set(dataset.dataset_id, raw);
-  const serialized = createSerializedDatabase(wrap(raw));
+  const root = createDatabaseRoot(wrap(raw));
   try {
-    await migrate(serialized);
-    if (accountApiUrl()) await initializeSyncState(serialized, {
+    await migrate(root);
+    if (accountApiUrl()) await initializeSyncState(root, {
       ownerUserId: dataset.owner_user_id, datasetId: dataset.dataset_id, deviceId: Crypto.randomUUID(),
     }, Date.now());
   }
@@ -150,7 +155,7 @@ export async function activateAccountDataset(dataset: Dataset) {
     throw error;
   }
   const lease = new DatasetLease();
-  state.active = { dataset, raw, lease, deps: scopedDeps(dataset, lease, serialized) };
+  state.active = { dataset, raw, lease, deps: scopedDeps(dataset, lease, root) };
 }
 export function currentAccountDatasetDeps() {
   if (!state.active) throw new Error('账号数据集尚未打开');
