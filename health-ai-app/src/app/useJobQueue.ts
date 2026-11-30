@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { AppState } from 'react-native';
 import type { AppDeps } from '../application/deps.ts';
 import { runPendingJobs, type RunSummary } from '../application/jobRunner.ts';
@@ -143,5 +143,8 @@ export function useJobQueue({ lifetime, navRef, refresh, refreshRecords, bumpDet
     stopRecordNotificationTimer();
   }, [stopRecordNotificationTimer]);
 
-  return { runQueue, operations, running, lastRun, timeoutSec, setTimeoutSec, cancelRun, setRecordNotificationsActive };
+  return useMemo(
+    () => ({ runQueue, operations, running, lastRun, timeoutSec, setTimeoutSec, cancelRun, setRecordNotificationsActive }),
+    [runQueue, operations, running, lastRun, timeoutSec, cancelRun, setRecordNotificationsActive],
+  );
 }

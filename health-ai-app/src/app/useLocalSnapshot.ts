@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppDeps } from '../application/deps.ts';
 import { computeStatisticsDate } from '../domain/time/statisticsDate.ts';
 import type { DashboardState } from '../features/dashboard/dashboardState.ts';
@@ -148,13 +148,21 @@ export function useLocalSnapshot() {
     return () => { lifetime.alive = false; lifetime.lifecycle += 1; reader.dispose(); if (readerRef.current === reader) readerRef.current = null; };
   }, [showDashboard, showKeyState, showPlanning]);
 
-  return {
-    data: { planning, homeRecordDates, dateFloorSources, dashboard, keyState, failedCount, meals, mealCount },
-    home: { date: homeDate, calendar: homeCalendar, setCalendar: setHomeCalendar, select: selectHomeDate },
+  const data = useMemo(
+    () => ({ planning, homeRecordDates, dateFloorSources, dashboard, keyState, failedCount, meals, mealCount }),
+    [planning, homeRecordDates, dateFloorSources, dashboard, keyState, failedCount, meals, mealCount],
+  );
+  const home = useMemo(
+    () => ({ date: homeDate, calendar: homeCalendar, setCalendar: setHomeCalendar, select: selectHomeDate }),
+    [homeDate, homeCalendar, selectHomeDate],
+  );
+  return useMemo(() => ({
+    data,
+    home,
     refresh,
     refreshJobStatus,
     recoverHomeSnapshot,
     lifetime: lifetimeRef,
     metadataRefreshFailed,
-  };
+  }), [data, home, refresh, refreshJobStatus, recoverHomeSnapshot]);
 }

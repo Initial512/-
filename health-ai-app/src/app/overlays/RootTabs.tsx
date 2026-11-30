@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { QingshiTabs, type QingshiTab } from '../../ui/qingshi/QingshiTabs.tsx';
 import type { Route } from '../navigation/stack.ts';
@@ -5,7 +6,7 @@ import { TAB_ROUTES } from '../routes.ts';
 import type { useNavigation } from '../useNavigation.ts';
 import type { usePhotoCapture } from '../usePhotoCapture.ts';
 
-export function RootTabs({ route, dispatch, pick, homeDate }: Pick<ReturnType<typeof useNavigation>, 'route' | 'dispatch'> & {
+export const RootTabs = memo(function RootTabs({ route, dispatch, pick, homeDate }: Pick<ReturnType<typeof useNavigation>, 'route' | 'dispatch'> & {
   homeDate: string | null;
   pick: ReturnType<typeof usePhotoCapture>['actions']['pick'];
 }) {
@@ -18,6 +19,6 @@ export function RootTabs({ route, dispatch, pick, homeDate }: Pick<ReturnType<ty
     onSelect={(tab) => { const next: Route = tab === 'records' ? { name: 'records', date: route.name === 'home' ? homeDate : null } : { name: tab }; dispatch({ type: 'reset', stack: tab === 'home' ? [next] : [{ name: 'home' }, next] }); }}
     onPickSource={(source) => pick(source, route.name === 'records' ? 'records' : 'home')} />
   </View> : null;
-}
+});
 
 const s = StyleSheet.create({ under: { position: 'absolute', left: 0, right: 0, bottom: 0 } });
