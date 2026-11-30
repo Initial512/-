@@ -81,7 +81,7 @@ const scanMarkers: Record<ClearSyncMode, string> = {
 
 async function applyClearedState(tx: SqlExecutor, syncMode: ClearSyncMode, now: number): Promise<void> {
   await tx.runAsync(`UPDATE sync_state SET cursor=0,generation=CASE WHEN ?='cloud_reset' THEN generation ELSE 0 END,
-    bootstrap_snapshot_id=NULL,bootstrap_offset=0,bootstrap_complete=0,bootstrap_manifest_json=NULL,
+    bootstrap_snapshot_id=NULL,bootstrap_offset=0,bootstrap_complete=0,bootstrap_manifest_json=NULL,bootstrap_seed_table=0,bootstrap_seed_after=NULL,
     disabled=?,reset_pending=?,reset_operation_id=CASE WHEN ?='cloud_reset' THEN reset_operation_id ELSE NULL END,
     last_status=?,last_error=NULL,retry_after=0,failures=0,updated_at=? WHERE id=1`,
   [syncMode, syncMode === 'local' ? 1 : 0,

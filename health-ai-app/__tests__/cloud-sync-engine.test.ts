@@ -1103,3 +1103,112 @@ test('isolateOperations 按 updated_at CAS 隔离坏操作，不受 payload_json
     assert.equal(row?.last_error, 'invalid_payload');
   } finally { await f.close(); }
 });
+
+test('首次上传前清单已发布，bootstrap 期间新增、编辑和删除都推送一次', { timeout: 5000 }, async () => {
+  const requestedBootstrap = Promise.withResolvers<void>();
+  const receiveBootstrap = Promise.withResolvers<void>();
+  type WeightOperation = {
+    entity_type: 'weight_entry'; entity_id: string; deleted: boolean; operation_id: string;
+    payload: { weight?: { weight_kg: number } } | null;
+  };
+  const sent: WeightOperation[] = [];
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') {
+      requestedBootstrap.resolve();
+      await receiveBootstrap.promise;
+      return { ...emptyBootstrap(call), records: [weightRecord('weight-000'), weightRecord('weight-001')] };
+    }
+    if (call.path === '/v1/sync/push') {
+      const operations = call.body.operations as WeightOperation[];
+      sent.push(...operations);
+      return { generation: 1, results: operations.map(operation => ({ ...operation, revision: 2, status: 'accepted' })) };
+    }
+    assert.equal(call.path, '/v1/sync/pull');
+    return emptyPull(call);
+  });
+  let running: Promise<void> | undefined;
+  try {
+    const { db } = f.opened;
+    await db.transaction(tx => withRemoteApplyGuard(tx, async () => {
+      await tx.runAsync(`WITH RECURSIVE seq(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM seq WHERE n<100)
+        INSERT INTO weight_entries(id,measured_at,weight_kg,source,created_at,updated_at)
+        SELECT printf('weight-%03d',n),1,70,'manual',1,1 FROM seq`);
+    }));
+    running = f.controller.runNow();
+    await Promise.race([requestedBootstrap.promise, running]);
+    assert.equal((await getSyncState(db))?.has_bootstrap_manifest, 1);
+    const readIds = () => db.getAllAsync<{ entity_id: string; operation_id: string; payload_json: string | null }>(
+      'SELECT entity_id,operation_id,payload_json FROM sync_outbox ORDER BY entity_id');
+    const frozen = await readIds();
+    assert.equal(frozen.length, 101);
+    assert.ok(frozen.every(row => row.payload_json));
+    await saveWeightEntry(db, { id: 'weight-new', measuredAt: 2, weightKg: 68, now: 2 });
+    await saveWeightEntry(db, { id: 'weight-000', measuredAt: 2, weightKg: 69, now: 2 });
+    await db.runAsync("DELETE FROM weight_entries WHERE id='weight-001'");
+    const idsAfterEdits = await readIds();
+    assert.notEqual(idsAfterEdits[0]?.operation_id, frozen[0]?.operation_id);
+    assert.notEqual(idsAfterEdits[1]?.operation_id, frozen[1]?.operation_id);
+    receiveBootstrap.resolve();
+    await running;
+    assert.equal((await f.controller.getStatus()).phase, 'idle');
+    assert.equal((await getSyncState(db))?.bootstrap_complete, 1);
+    assert.deepEqual(await readIds(), []);
+    assert.equal(sent.length, 102);
+    assert.equal(new Set(sent.map(operation => operation.operation_id)).size, 102);
+    const byEntity = new Map(sent.map(operation => [operation.entity_id, operation]));
+    assert.equal(byEntity.size, 102);
+    assert.equal(byEntity.get('weight-new')?.payload?.weight?.weight_kg, 68);
+    assert.equal(byEntity.get('weight-000')?.payload?.weight?.weight_kg, 69);
+    assert.equal(byEntity.get('weight-001')?.deleted, true);
+    assert.equal(byEntity.get('weight-002')?.operation_id, frozen[2]?.operation_id);
+    assert.equal(await db.getFirstAsync("SELECT 1 FROM weight_entries WHERE id='weight-001'"), null);
+    await f.controller.runNow();
+    assert.equal(sent.length, 102);
+    assert.equal(f.calls.filter(call => call.path === '/v1/sync/bootstrap').length, 1);
+  } finally {
+    receiveBootstrap.resolve();
+    await running;
+    await f.close();
+  }
+});
+
+test('首次清单分批期间触发代次清理，不发布旧清单或发送 bootstrap', { timeout: 5000 }, async () => {
+  const checkpointCommitted = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const f = await fixture(call => {
+    assert.equal(call.path, '/v1/sync/consent');
+    return {};
+  });
+  let running: Promise<void> | undefined;
+  try {
+    const { db } = f.opened;
+    const transact = db.transaction;
+    let paused = false;
+    db.transaction = async task => {
+      await transact(task);
+      if (!paused) {
+        paused = true;
+        checkpointCommitted.resolve();
+        await resume.promise;
+      }
+    };
+    await saveWeightEntry(db, { id: 'old-weight', measuredAt: 1, weightKg: 70, now: 1 });
+    running = f.controller.runNow();
+    await Promise.race([checkpointCommitted.promise, running]);
+    assert.equal(await db.getFirstAsync("SELECT 1 FROM sync_state WHERE bootstrap_seed_table=1 AND bootstrap_manifest_json IS NULL") !== null, true);
+    await clearSyncBusinessData(db, 2, true);
+    resume.resolve();
+    await running;
+    assert.deepEqual(f.calls.map(call => call.path), ['/v1/sync/consent']);
+    const state = await getSyncState(db);
+    assert.equal(state?.has_bootstrap_manifest, 0);
+    assert.equal(state?.reset_pending, 3);
+    assert.equal(await db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
+    assert.ok(await db.getFirstAsync('SELECT 1 FROM sync_state WHERE bootstrap_seed_table=0 AND bootstrap_seed_after IS NULL'));
+  } finally {
+    resume.resolve();
+    await running;
+    await f.close();
+  }
+});

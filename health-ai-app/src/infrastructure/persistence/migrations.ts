@@ -630,6 +630,15 @@ BEGIN
 END;
 `,
   },
+  {
+    version: 21,
+    sql: `
+ALTER TABLE sync_state ADD COLUMN bootstrap_seed_table INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sync_state ADD COLUMN bootstrap_seed_after TEXT;
+CREATE INDEX idx_sync_outbox_dirty ON sync_outbox(updated_at,entity_type,entity_id)
+  WHERE state='pending' AND payload_json IS NULL;
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

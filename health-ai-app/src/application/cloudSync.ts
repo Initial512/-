@@ -490,6 +490,8 @@ export class CloudSyncController {
     if (!state.bootstrap_complete) {
       if (!state.has_bootstrap_manifest && !state.bootstrap_snapshot_id) {
         await this.observe('manifest', () => withLocalActivity(() => prepareInitialManifest(this.db, this.now())));
+        state = await this.requireState();
+        if (this.changingConsent || state.disabled || state.reset_pending || !state.has_bootstrap_manifest) return;
       }
       await this.observe('bootstrap', () => this.bootstrap());
     }
@@ -762,7 +764,7 @@ export class CloudSyncController {
     const response = await this.request('/v1/sync/reset', { device_id: state.device_id, operation_id: operationId, generation: state.generation });
     const generation = response === undefined ? state.generation + 1 : number(map(response).generation);
     await this.db.runAsync(`UPDATE sync_state SET reset_pending=0,reset_operation_id=NULL,generation=?,cursor=0,bootstrap_snapshot_id=NULL,
-      bootstrap_offset=0,bootstrap_complete=0,bootstrap_manifest_json=NULL,last_status='syncing',updated_at=?
+      bootstrap_offset=0,bootstrap_complete=0,bootstrap_manifest_json=NULL,bootstrap_seed_table=0,bootstrap_seed_after=NULL,last_status='syncing',updated_at=?
       WHERE id=1 AND reset_operation_id=? AND owner_user_id=? AND dataset_id=?`,
     [generation, this.now(), operationId, this.ownerUserId, this.datasetId]);
   }
@@ -777,7 +779,7 @@ export class CloudSyncController {
       await this.clearLocal('generation_changed', null);
       await this.requireState();
       await this.db.runAsync(`UPDATE sync_state SET generation=0,cursor=0,bootstrap_snapshot_id=NULL,bootstrap_offset=0,bootstrap_complete=0,
-        bootstrap_manifest_json=NULL,reset_pending=0,reset_operation_id=NULL,last_status='idle',last_error=NULL,retry_after=0,failures=0,updated_at=?
+        bootstrap_manifest_json=NULL,bootstrap_seed_table=0,bootstrap_seed_after=NULL,reset_pending=0,reset_operation_id=NULL,last_status='idle',last_error=NULL,retry_after=0,failures=0,updated_at=?
         WHERE id=1 AND owner_user_id=? AND dataset_id=?`, [this.now(), this.ownerUserId, this.datasetId]);
       this.scheduleAt(this.now());
     } catch {
@@ -837,7 +839,7 @@ export async function clearSyncBusinessData(db: SqlDatabaseSource, now: number, 
     try {
       await deleteBusinessData(tx);
       await tx.runAsync(`UPDATE sync_state SET cursor=0,bootstrap_snapshot_id=NULL,bootstrap_offset=0,bootstrap_complete=0,
-        bootstrap_manifest_json=NULL,disabled=0,reset_pending=?,reset_operation_id=CASE WHEN ?=1 THEN reset_operation_id ELSE NULL END,updated_at=? WHERE id=1`,
+        bootstrap_manifest_json=NULL,bootstrap_seed_table=0,bootstrap_seed_after=NULL,disabled=0,reset_pending=?,reset_operation_id=CASE WHEN ?=1 THEN reset_operation_id ELSE NULL END,updated_at=? WHERE id=1`,
       [remoteGeneration ? GENERATION_CLEANUP_PENDING : 2, remoteGeneration ? 0 : 1, now]);
     } finally { await tx.runAsync('UPDATE sync_state SET applying_remote=0 WHERE id=1'); }
   });

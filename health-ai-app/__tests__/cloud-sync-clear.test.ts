@@ -93,7 +93,7 @@ test('云端及设备删除清本机照片并持久 reset intent，联网后使�
     }, cleanup: mode => clearAllData(env.deps, { syncMode: mode }) });
   try {
     await initializeSyncState(env.deps.db, identity, 1);
-    await env.deps.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='idle',bootstrap_complete=1,generation=3,cursor=30 WHERE id=1", [HEALTH_SYNC_CONSENT_VERSION]);
+    await env.deps.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='idle',bootstrap_complete=0,generation=3,cursor=30,bootstrap_seed_table=3,bootstrap_seed_after='weight-099' WHERE id=1", [HEALTH_SYNC_CONSENT_VERSION]);
     await saveWeightEntry(env.deps.db, { id: 'delete-everywhere', measuredAt: 100, weightKg: 70, now: 100 });
     const source = await writeFakePhoto(env.srcDir, 'cloud-delete.jpg');
     await env.deps.files.copyIn(source, 'photos/cloud-delete.jpg');
@@ -101,6 +101,8 @@ test('云端及设备删除清本机照片并持久 reset intent，联网后使�
     assert.equal(resetOperations.length, 0);
     assert.equal((await getSyncState(env.deps.db))?.reset_pending, 2);
     assert.equal((await env.deps.files.listAllPhotos()).length, 0);
+    const checkpoint = await env.deps.db.getFirstAsync('SELECT bootstrap_seed_table,bootstrap_seed_after FROM sync_state');
+    assert.deepEqual({ ...checkpoint as object }, { bootstrap_seed_table: 0, bootstrap_seed_after: null });
     assert.equal(await env.deps.db.getFirstAsync('SELECT 1 FROM weight_entries'), null);
     const pendingOperation = (await getSyncState(env.deps.db))?.reset_operation_id;
     online.value = true;

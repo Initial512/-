@@ -10,8 +10,10 @@ import {
   type SyncRecord,
 } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { createMealWithPhotoAndJob, cancelMeal, setMealType, updateMealDate, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
+import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { saveHealthProfile } from '../src/infrastructure/persistence/healthRepository.ts';
 import { purgeDeletedMealRemnants } from '../src/infrastructure/persistence/retention.ts';
+import type { SqlDatabase } from '../src/infrastructure/persistence/sqlDatabase.ts';
 import { makeTempDir, openNodeDb, traceSql } from './helpers/nodeAdapters.ts';
 
 const identity = { ownerUserId: 'owner-a', datasetId: 'dataset-a', deviceId: 'device-a' };
@@ -83,20 +85,23 @@ test('v17 升级保留已确认计划、现有游标和待推送快照，之后�
     raw.prepare('UPDATE sync_outbox SET payload_json=?').run(JSON.stringify(planRecord('local-plan', null).payload));
     const local = raw.prepare('SELECT * FROM nutrition_plans').all();
     const outbox = raw.prepare('SELECT * FROM sync_outbox').all();
-    const state = raw.prepare('SELECT * FROM sync_state').all();
+    const state = raw.prepare('SELECT * FROM sync_state').all()
+      .map(row => ({ ...row, bootstrap_seed_table: 0, bootstrap_seed_after: null }));
+    const readState = async (db: SqlDatabase) => (await db.getAllAsync<Record<string, unknown>>('SELECT * FROM sync_state'))
+      .map(row => ({ ...row }));
     raw.close();
     const opened = await openNodeDb(path);
     try {
       assert.deepEqual(await opened.db.getAllAsync('SELECT * FROM nutrition_plans'), local);
       assert.deepEqual(await opened.db.getAllAsync('SELECT * FROM sync_outbox'), outbox);
-      assert.deepEqual(await opened.db.getAllAsync('SELECT * FROM sync_state'), state);
+      assert.deepEqual(await readState(opened.db), state);
       const cloud = planRecord('cloud-plan', 'local-plan');
       await opened.db.transaction(tx => withRemoteApplyGuard(tx, async () => {
         await applyRemoteRecords(tx, [cloud, cloud], 3);
       }));
       assert.equal((await opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM nutrition_plans WHERE version=1'))?.n, 2);
       assert.deepEqual(await opened.db.getAllAsync('SELECT * FROM sync_outbox'), outbox);
-      assert.deepEqual(await opened.db.getAllAsync('SELECT * FROM sync_state'), state);
+      assert.deepEqual(await readState(opened.db), state);
       assert.deepEqual(await opened.db.getAllAsync('PRAGMA foreign_key_check'), []);
       assert.equal(await migrateAgain(opened.db), MIGRATIONS.length);
     } finally { opened.close(); }
@@ -502,7 +507,8 @@ test('v20 清单只存版本与验证结果，事务内检测 payload 修改，�
     const statements: string[] = [];
     const db = traceSql(opened.db, statements);
     await prepareInitialManifest(db, 101);
-    assert.equal(statements.filter(sql => sql.includes('INSERT INTO sync_outbox') && sql.includes(' SELECT ')).length, 4);
+    assert.equal(statements.filter(sql => sql.startsWith('SELECT id FROM ')).length, 4);
+    assert.equal(statements.filter(sql => sql.includes('INSERT INTO sync_outbox') && sql.includes(' SELECT ')).length, 1);
     const manifestBefore = await db.getFirstAsync<{ value: string }>('SELECT bootstrap_manifest_json value FROM sync_state WHERE id=1');
     assert.ok(manifestBefore?.value);
     assert.deepEqual(JSON.parse(manifestBefore.value), { version: 2 });
@@ -516,7 +522,7 @@ test('v20 清单只存版本与验证结果，事务内检测 payload 修改，�
 
     statements.length = 0;
     assert.equal(await verifyInitialManifest(db), true);
-    assert.equal(statements[0], 'SELECT bootstrap_manifest_json FROM sync_state WHERE id=1');
+    assert.match(statements[0]!, /^SELECT bootstrap_manifest_json/);
     await db.runAsync("UPDATE sync_outbox SET attempts=attempts+1,updated_at=102 WHERE entity_id='weight-1'");
     assert.equal(await verifyInitialManifest(db), true);
     await assert.rejects(db.transaction(async tx => {
@@ -593,5 +599,141 @@ test('v20 修复操作 ID 只访问部分索引，保留已入队的 UUID、内�
     assert.deepEqual({ ...after[1], operation_id: before[1]!.operation_id }, { ...before[1] });
     await serializeDirtyOutbox(db, 3);
     assert.deepEqual(await read(), after);
+  } finally { opened.close(); tmp.cleanup(); }
+});
+
+test('首次同步批次间可读首页；并发本地变更与中断重启后只发布完整清单', { timeout: 5000 }, async () => {
+  const tmp = makeTempDir('sync-resume-seed-');
+  const path = join(tmp.dir, 'data.sqlite');
+  let opened = await openNodeDb(path);
+  const firstBatch = Promise.withResolvers<void>();
+  const releaseFirst = Promise.withResolvers<void>();
+  const serialized = Promise.withResolvers<void>();
+  const interrupt = Promise.withResolvers<void>();
+  let preparing: Promise<void> | undefined;
+  try {
+    const { db } = opened;
+    await db.runAsync(`WITH RECURSIVE seq(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM seq WHERE n<204)
+      INSERT INTO meals(id,client_op_id,captured_at_utc,local_tz_offset_min,statistics_date,status,created_at,updated_at)
+      SELECT printf('meal-%03d',n),printf('op-%03d',n),1,0,'2026-01-01','completed',1,1 FROM seq`);
+    await initializeSyncState(db, identity, 1);
+    await db.runAsync(`INSERT INTO sync_outbox(operation_id,entity_type,entity_id,created_at,updated_at)
+      VALUES('12345678-1234-4234-8234-123456789abc','meal','meal-000',1,1)`);
+
+    let writes = 0;
+    let interruptNext = false;
+    let manifestReady = false;
+    const writer: SqlDatabase = {
+      ...db,
+      transaction: async work => {
+        let firstSerialization = false;
+        await db.transaction(async tx => {
+          await work(tx);
+          if (++writes === 1) { firstBatch.resolve(); await releaseFirst.promise; }
+          if (interruptNext) throw new Error('interrupt before commit');
+          firstSerialization = !!await tx.getFirstAsync(
+            "SELECT 1 FROM sync_outbox WHERE entity_id='meal-000' AND payload_json IS NOT NULL");
+        });
+        if (firstSerialization) {
+          serialized.resolve();
+          await interrupt.promise;
+          interruptNext = true;
+        }
+      },
+    };
+    preparing = prepareInitialManifest(writer, 100).then(() => { manifestReady = true; });
+    const failed = assert.rejects(preparing, /interrupt before commit/);
+    void failed.catch(() => undefined);
+    await Promise.race([firstBatch.promise, preparing]);
+    const home = loadDashboard(db, 100, 0, '2026-01-01');
+    const behindCursor = createMealWithPhotoAndJob(db, mealInput({ mealId: 'earlier-than-cursor', statisticsDate: '2026-01-02' }));
+    releaseFirst.resolve();
+    assert.equal((await home).meals.length, 205);
+    assert.equal(manifestReady, false);
+    assert.equal((await getSyncState(db))?.has_bootstrap_manifest, 0);
+    await behindCursor;
+
+    await Promise.race([serialized.promise, preparing]);
+    const getOperations = (database: SqlDatabase) => database.getAllAsync<{
+      operation_id: string; entity_id: string; deleted: number; payload_json: string | null;
+    }>('SELECT operation_id,entity_id,deleted,payload_json FROM sync_outbox ORDER BY entity_id');
+    const partial = await getOperations(db);
+    assert.equal(partial.filter(row => row.payload_json !== null).length, 100);
+    assert.equal(await verifyInitialManifest(db), false);
+    assert.equal(partial.find(row => row.entity_id === 'meal-000')?.operation_id, '12345678-1234-4234-8234-123456789abc');
+
+    await setMealType(db, 'meal-001', '晚餐', 101);
+    await cancelMeal(db, 'meal-002', 102);
+    await db.runAsync("DELETE FROM meals WHERE id='meal-204'");
+    const beforeRestart = await getOperations(db);
+    interrupt.resolve();
+    await failed;
+    assert.deepEqual(await getOperations(db), beforeRestart, 'the interrupted serialization batch rolled back');
+    assert.equal((await getSyncState(db))?.has_bootstrap_manifest, 0);
+
+    opened.close();
+    opened = await openNodeDb(path);
+    await Promise.all([prepareInitialManifest(opened.db, 200), prepareInitialManifest(opened.db, 201)]);
+    assert.equal((await getSyncState(opened.db))?.has_bootstrap_manifest, 1);
+    assert.equal(await verifyInitialManifest(opened.db), true);
+    const restored = await getOperations(opened.db);
+    assert.equal(restored.length, 206);
+    assert.equal(new Set(restored.map(row => row.operation_id)).size, 206);
+    for (const [index, row] of restored.entries()) {
+      assert.equal(row.operation_id, beforeRestart[index]!.operation_id, row.entity_id);
+      const payload = JSON.parse(row.payload_json!);
+      if (row.entity_id === 'meal-001') assert.equal(payload.meal.meal_type, '晚餐');
+      else if (row.entity_id === 'meal-002' || row.entity_id === 'meal-204') {
+        assert.equal(row.deleted, 1);
+        assert.deepEqual(payload, { schema_version: 1 });
+      } else {
+        assert.equal(row.deleted, 0);
+        assert.equal(payload.meal.id, row.entity_id);
+      }
+    }
+    await prepareInitialManifest(opened.db, 300);
+    assert.deepEqual(await getOperations(opened.db), restored);
+  } finally {
+    releaseFirst.resolve();
+    interrupt.resolve();
+    await preparing?.catch(() => undefined);
+    opened.close();
+    tmp.cleanup();
+  }
+});
+
+test('登记批次提交后重启，从已保存的主键续跑并保留已登记的操作 ID', async () => {
+  const tmp = makeTempDir('sync-resume-registration-');
+  const path = join(tmp.dir, 'data.sqlite');
+  let opened = await openNodeDb(path);
+  try {
+    const { db } = opened;
+    await db.runAsync(`WITH RECURSIVE seq(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM seq WHERE n<100)
+      INSERT INTO weight_entries(id,measured_at,weight_kg,source,created_at,updated_at)
+      SELECT printf('weight-%03d',n),1,70,'manual',1,1 FROM seq`);
+    await initializeSyncState(db, identity, 1);
+    const getIds = (database: SqlDatabase) => database.getAllAsync(
+      'SELECT entity_id,operation_id FROM sync_outbox ORDER BY entity_id');
+    const stopAfterFirstWeightCommit: SqlDatabase = {
+      ...db,
+      transaction: async work => {
+        await db.transaction(work);
+        if (await db.getFirstAsync('SELECT 1 FROM sync_outbox')) throw new Error('stop after seed commit');
+      },
+    };
+    await assert.rejects(prepareInitialManifest(stopAfterFirstWeightCommit, 2), /stop after seed commit/);
+    const seeded = await getIds(db);
+    assert.equal(seeded.length, 100);
+    assert.equal((await getSyncState(db))?.has_bootstrap_manifest, 0);
+    opened.close();
+    opened = await openNodeDb(path);
+    const statements: string[] = [];
+    await prepareInitialManifest(traceSql(opened.db, statements), 3);
+    assert.equal(statements.filter(sql => sql.startsWith('SELECT id FROM')).length, 1);
+    assert.match(statements.find(sql => sql.startsWith('SELECT id FROM'))!, /FROM weight_entries\s+WHERE id>\?/);
+    const all = await getIds(opened.db);
+    assert.equal(all.length, 101);
+    assert.deepEqual(all.slice(0, 100), seeded);
+    assert.equal(await verifyInitialManifest(opened.db), true);
   } finally { opened.close(); tmp.cleanup(); }
 });

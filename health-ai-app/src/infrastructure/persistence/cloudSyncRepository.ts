@@ -117,8 +117,13 @@ export async function serializeEntity(tx: SqlExecutor, entityType: SyncEntityTyp
     : { deleted: true, payload: { schema_version: 1 } };
 }
 
-async function ensureOperationIds(tx: SqlExecutor): Promise<void> {
-  await tx.runAsync(`UPDATE sync_outbox SET operation_id=${NEW_OPERATION_ID} WHERE ${INVALID_OPERATION_ID}`);
+async function ensureOperationIds(tx: SqlExecutor, limit?: number): Promise<number> {
+  const where = limit === undefined ? INVALID_OPERATION_ID : `operation_id IN (
+    SELECT operation_id FROM sync_outbox WHERE ${INVALID_OPERATION_ID} LIMIT ?
+  )`;
+  const result = await tx.runAsync(`UPDATE sync_outbox SET operation_id=${NEW_OPERATION_ID} WHERE ${where}`,
+    limit === undefined ? [] : [limit]);
+  return result.changes;
 }
 
 type DirtyOutboxRow = Pick<OutboxRow, 'operation_id' | 'entity_type' | 'entity_id' | 'created_at'>;
@@ -237,35 +242,72 @@ export async function serializeDirtyOutbox(rawDb: SqlDatabaseSource, now: number
   });
 }
 
-/** First upload freezes a complete local manifest before any bootstrap page is applied. */
+const INITIAL_MANIFEST_SOURCES = [
+  ['meal', 'meals'], ['profile', 'health_profiles'], ['nutrition_plan', 'nutrition_plans'], ['weight_entry', 'weight_entries'],
+] as const;
+type SeedCheckpoint = { bootstrap_seed_table: number; bootstrap_seed_after: string | null };
+
+async function seedInitialChunk(tx: SqlExecutor, checkpoint: SeedCheckpoint,
+  [entityType, table]: typeof INITIAL_MANIFEST_SOURCES[number], now: number): Promise<void> {
+  const after = checkpoint.bootstrap_seed_after;
+  const lowerBound = after === null ? [] : [after];
+  const lowerPredicate = after === null ? '' : 'id>? AND ';
+  const rows = await tx.getAllAsync<{ id: string }>(`SELECT id FROM ${table}
+    ${after === null ? '' : 'WHERE id>?'} ORDER BY id LIMIT ?`, [...lowerBound, SERIALIZE_CHUNK_SIZE]);
+  const lastId = rows.at(-1)?.id;
+  if (lastId !== undefined) {
+    await tx.runAsync(`INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
+      SELECT ${NEW_OPERATION_ID},'${entityType}',id,0,?,? FROM ${table} source
+      WHERE ${lowerPredicate}id<=? AND NOT EXISTS (
+        SELECT 1 FROM sync_outbox WHERE entity_type='${entityType}' AND entity_id=source.id
+      )`, [now, now, ...lowerBound, lastId]);
+  }
+  const more = rows.length === SERIALIZE_CHUNK_SIZE;
+  await tx.runAsync('UPDATE sync_state SET bootstrap_seed_table=?,bootstrap_seed_after=? WHERE id=1',
+    [more ? checkpoint.bootstrap_seed_table : checkpoint.bootstrap_seed_table + 1, more ? lastId ?? null : null]);
+}
+
+/** Freeze at the final commit, after all seed ranges and all current dirty operations are complete. */
 export async function prepareInitialManifest(rawDb: SqlDatabaseSource, now: number): Promise<void> {
   const db = createDatabaseScope(rawDb);
-  await db.transaction(async tx => {
-    const state = await getSyncState(tx);
-    if (!state || state.bootstrap_complete) return;
-    await ensureOperationIds(tx);
-    for (const [entityType, table] of [['meal', 'meals'], ['profile', 'health_profiles'],
-      ['nutrition_plan', 'nutrition_plans'], ['weight_entry', 'weight_entries']] as const) {
-      await tx.runAsync(`INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
-        SELECT ${NEW_OPERATION_ID},'${entityType}',id,0,?,? FROM ${table} WHERE 1
-        ON CONFLICT(entity_type,entity_id) DO NOTHING`, [now, now]);
-    }
-    const dirty = await tx.getAllAsync<DirtyOutboxRow>(`SELECT operation_id,entity_type,entity_id,created_at FROM sync_outbox
-      WHERE payload_json IS NULL AND state='pending'`);
-    await serializeDirtyRows(tx, dirty, now);
-    const written = await tx.runAsync(`UPDATE sync_state SET bootstrap_manifest_json=?,updated_at=? WHERE id=1 AND NOT EXISTS (
-      SELECT 1 FROM sync_outbox WHERE state='pending' AND payload_json IS NULL
-    )`, [INITIAL_MANIFEST_V2, now]);
-    if (written.changes !== 1) throw new Error('首次同步清单不完整');
-  });
+  let finished = false;
+  while (!finished) {
+    await db.transaction(async tx => {
+      const checkpoint = await tx.getFirstAsync<SeedCheckpoint>(`SELECT bootstrap_seed_table,bootstrap_seed_after FROM sync_state
+        WHERE id=1 AND bootstrap_complete=0 AND bootstrap_snapshot_id IS NULL AND disabled=0 AND reset_pending=0
+          AND (bootstrap_manifest_json IS NULL OR bootstrap_manifest_json='')`);
+      if (!checkpoint) { finished = true; return; }
+
+      // Pre-sync records need seeding. Once sync_state exists, triggers cover
+      // edits, inserts behind the seed cursor, and deletes in any range.
+      const source = INITIAL_MANIFEST_SOURCES[checkpoint.bootstrap_seed_table];
+      if (source) {
+        await seedInitialChunk(tx, checkpoint, source, now);
+        return;
+      }
+
+      if (await ensureOperationIds(tx, SERIALIZE_CHUNK_SIZE) === SERIALIZE_CHUNK_SIZE) return;
+      const dirty = await tx.getAllAsync<DirtyOutboxRow>(`SELECT operation_id,entity_type,entity_id,created_at FROM sync_outbox
+        WHERE payload_json IS NULL AND state='pending' ORDER BY updated_at,entity_type,entity_id LIMIT ?`, [SERIALIZE_CHUNK_SIZE]);
+      if (dirty.length) {
+        await serializeDirtyRows(tx, dirty, now);
+        return;
+      }
+
+      await tx.runAsync(`UPDATE sync_state SET bootstrap_manifest_json=?,updated_at=?,
+        bootstrap_seed_table=0,bootstrap_seed_after=NULL WHERE id=1`, [INITIAL_MANIFEST_V2, now]);
+      finished = true;
+    });
+  }
 }
 
 export async function verifyInitialManifest(rawDb: SqlDatabaseSource): Promise<boolean> {
   const db = createDatabaseScope(rawDb);
   let valid = true;
   await db.readTransaction(async tx => {
-    const state = await tx.getFirstAsync<{ bootstrap_manifest_json: string | null }>(
-      'SELECT bootstrap_manifest_json FROM sync_state WHERE id=1');
+    const state = await tx.getFirstAsync<SeedCheckpoint & { bootstrap_manifest_json: string | null }>(
+      'SELECT bootstrap_manifest_json,bootstrap_seed_table,bootstrap_seed_after FROM sync_state WHERE id=1');
+    if (state && (state.bootstrap_seed_table !== 0 || state.bootstrap_seed_after !== null)) { valid = false; return; }
     const manifest = state?.bootstrap_manifest_json;
     if (!manifest || manifest === INITIAL_MANIFEST_V2) return;
     if (manifest === CHANGED_INITIAL_MANIFEST_V2) { valid = false; return; }
