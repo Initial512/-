@@ -9,6 +9,7 @@ import { PROMPT_VERSION } from '../infrastructure/deepseek/config.ts';
 import { logger } from '../infrastructure/logging/logger.ts';
 import { assertRetakeAvailable, createMealWithPhotoAndJob } from '../infrastructure/persistence/mealRepository.ts';
 import { persistPhoto, removePhotoFiles } from '../infrastructure/photos/photoStore.ts';
+import { assertMealTimeReached } from '../domain/time/mealDateEdit.ts';
 import { computeStatisticsDate } from '../domain/time/statisticsDate.ts';
 import { createDatabaseScope, type SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 import type { AppDeps } from './deps.ts';
@@ -57,10 +58,15 @@ async function doSubmit(rawDeps: AppDeps, input: SubmitPhotoInput): Promise<Subm
   if (input.retake) await assertRetakeAvailable(deps.db, input.retake.oldMealId);
 
   const now = deps.now();
-  const photoId = deps.newId();
-  const persisted = await persistPhoto(deps.files, input.sourceUri, photoId);
   const capturedAt = input.capturedAtUtc ?? now;
   const tz = input.captureTzOffsetMin ?? deps.tzOffsetMin();
+  // 替换沿用原餐次归属，时区换算后的代表时间可能晚于当前时刻。
+  if (!input.retake && input.captureSource === 'library' && input.capturedAtUtc != null) {
+    assertMealTimeReached(capturedAt, now, tz, 'backfill');
+  }
+
+  const photoId = deps.newId();
+  const persisted = await persistPhoto(deps.files, input.sourceUri, photoId);
 
   let res: SubmitPhotoResult;
   const jobId = deps.newId();

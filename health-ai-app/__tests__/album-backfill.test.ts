@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 import { BACKFILL_TIMES, backfillCapturedAt, clampBackfillDate, earliestUseDate, retakePlacement, type BackfillSlot } from '../src/features/records/albumBackfill.ts';
 import { mealPeriod, periodOf } from '../src/domain/meals/period.ts';
@@ -46,6 +47,39 @@ test('submitPhoto persists the selected past day and local meal slot before reco
     controller.dispose();
   } finally { await env.cleanup(); }
 });
+
+for (const [offset, slot, expectedUtc] of [
+  [480, '晚餐', Date.UTC(2026, 9, 26, 10, 30)],
+  [840, '早餐', Date.UTC(2026, 9, 25, 18)],
+  [-720, '晚餐', Date.UTC(2026, 9, 27, 6, 30)],
+] as const) {
+  test(`submitPhoto rejects a future backfill before persisting anything (UTC offset ${offset})`, async () => {
+    const env = await makeEnv();
+    try {
+      const day = '2026-10-26';
+      const capturedAtUtc = backfillCapturedAt(day, slot, offset);
+      assert.equal(capturedAtUtc, expectedUtc);
+      env.clock.t = capturedAtUtc - 1;
+      const input = {
+        clientOpId: 'backfill-boundary', sourceUri: await writeFakePhoto(env.srcDir, 'boundary.jpg'),
+        captureSource: 'library' as const, width: null, height: null, capturedAtUtc, captureTzOffsetMin: offset,
+      };
+      const previousFiles = await readdir(env.root);
+      await assert.rejects(submitPhoto(env.deps, input), { code: 'future_time' });
+      assert.deepEqual(await readdir(env.root), previousFiles);
+      for (const table of ['meals', 'meal_photos', 'ai_jobs']) {
+        assert.equal((await env.deps.db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) n FROM ${table}`))?.n, 0);
+      }
+
+      env.clock.t = capturedAtUtc;
+      assert.equal((await submitPhoto(env.deps, input)).created, true);
+      const meal = await env.deps.db.getFirstAsync<{ captured_at_utc: number; statistics_date: string }>(
+        'SELECT captured_at_utc, statistics_date FROM meals');
+      assert.equal(meal?.captured_at_utc, expectedUtc);
+      assert.equal(meal?.statistics_date, day);
+    } finally { env.cleanup(); }
+  });
+}
 
 test('retake placement keeps the replaced record statistics day and slot', () => {
   const at = backfillCapturedAt('2026-10-20', '晚餐', 480);

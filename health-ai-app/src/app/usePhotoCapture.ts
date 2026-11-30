@@ -6,7 +6,7 @@ import type { AppDeps } from '../application/deps.ts';
 import { appendMealPhoto } from '../application/appendMealPhoto.ts';
 import { createMealEditing } from '../application/mealEditing.ts';
 import { submitPhoto } from '../application/submitPhoto.ts';
-import { computeMealDateEdit } from '../domain/time/mealDateEdit.ts';
+import { assertMealTimeReached, computeMealDateEdit, MealDateEditError } from '../domain/time/mealDateEdit.ts';
 import { computeStatisticsDate, currentTzOffsetMinutes } from '../domain/time/statisticsDate.ts';
 import type { CameraAsset, CameraStage } from '../features/meals/MealCameraScreen.tsx';
 import { selectPhotoSource, type PhotoSource } from '../features/meals/photoSourceFlow.ts';
@@ -149,7 +149,8 @@ export function usePhotoCapture({
         setCameraSession(null); setCameraPhoto(null); setPending(null);
         return;
       }
-      setSubmitMsg(error instanceof RetakeUnavailableError || (selected.mealId && error instanceof Error)
+      setSubmitMsg(error instanceof RetakeUnavailableError || (error instanceof MealDateEditError && error.code === 'future_time')
+        || (selected.mealId && error instanceof Error)
         ? error.message : selected.retakeOf ? '新照片保存失败，原记录已保留。请重试。' : '保存失败，照片没有留下，请重试。');
       if (selected.from !== 'internal') setCameraStage('review');
     } finally {
@@ -290,12 +291,14 @@ export function usePhotoCapture({
   const confirmBackfill = useCallback((date: string, slot: Parameters<typeof backfillCapturedAt>[1]) => {
     if (!deps || !isCurrentRoute() || !albumBackfill || albumBackfill.nav !== nav
       || backfillRef.current !== albumBackfill || submissionLock.current) return;
-    const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
-    const selectedDate = clampBackfillDate(date, minSelectableDate(currentDay), currentDay);
-    const photo = albumBackfill.photo;
+    const now = deps.now();
     const tz = deps.tzOffsetMin();
-    const next = { ...photo, input: { ...photo.input,
-      capturedAtUtc: backfillCapturedAt(selectedDate, slot, tz), captureTzOffsetMin: tz } };
+    const currentDay = computeStatisticsDate(now, tz);
+    const selectedDate = clampBackfillDate(date, minSelectableDate(currentDay), currentDay);
+    const capturedAtUtc = backfillCapturedAt(selectedDate, slot, tz);
+    assertMealTimeReached(capturedAtUtc, now, tz, 'backfill');
+    const photo = albumBackfill.photo;
+    const next = { ...photo, input: { ...photo.input, capturedAtUtc, captureTzOffsetMin: tz } };
     setAlbumBackfill(null);
     handleSelectedPhoto(next);
   }, [deps, isCurrentRoute, nav, albumBackfill, minSelectableDate, setAlbumBackfill, handleSelectedPhoto]);

@@ -2,13 +2,16 @@ import hashlib
 import hmac
 import secrets
 import time
+from contextlib import contextmanager
 from threading import BoundedSemaphore
 from uuid import uuid4
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import VerificationError, InvalidHashError
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy import func, select, update, delete
+from sqlalchemy import case, func, select, update, delete
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from app.db import (
@@ -37,6 +40,10 @@ from app.auth_schemas import (
     Password,
 )
 from app.sync_schemas import HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION
+
+
+LOGIN_ACCOUNT_BURST = 8
+LOGIN_ACCOUNT_REFILL_SECONDS = 5
 
 
 class Fault(Exception):
@@ -68,26 +75,32 @@ class Auth:
             )
         )
 
-    def rate(self, request, action, subject=""):
-        # Direct peer only: never trust client-supplied X-Forwarded-For.
-        peer = request.client.host if request.client else "unknown"
-        limits = [(action + ":ip:" + peer, 40), (action + ":subject:" + subject, 8)]
-        with Session(self.engine) as db:
-            from sqlalchemy.dialects.postgresql import insert as pg_insert
-            from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+    def auth_rate_insert(self):
+        insert = (
+            pg_insert if self.engine.dialect.name == "postgresql" else sqlite_insert
+        )
+        return insert(AuthRate)
 
-            insert = (
-                pg_insert if self.engine.dialect.name == "postgresql" else sqlite_insert
-            )
+    def rate(self, request, action, subject=""):
+        # Use the ASGI peer, including any address resolved by the server's
+        # trusted-proxy middleware. Never read client-supplied forwarding headers.
+        peer = request.client.host if request.client else "unknown"
+        pepper = self.cfg.auth_pepper.get_secret_value().encode()
+        if action in ("register", "login"):
+            # Fixed 256-bucket namespace per action and peer. Arbitrary emails
+            # cannot grow it, and a full bucket affects only this source.
+            bucket = hmac.digest(
+                pepper, f"{action}:bucket:{peer}:{subject}".encode(), "sha256"
+            )[0]
+            subject_key = f"{action}:ip-subject:{peer}:{bucket}"
+        else:
+            subject_key = f"{action}:subject:{subject}"
+        limits = [(f"{action}:ip:{peer}", 40), (subject_key, 8)]
+        window = self.now() // 900
+        with Session(self.engine) as db:
             for raw, limit in limits:
-                key = hmac.new(
-                    self.cfg.auth_pepper.get_secret_value().encode(),
-                    raw.encode(),
-                    hashlib.sha256,
-                ).hexdigest()
-                window = self.now() // 900
-                stmt = insert(AuthRate).values(key=key, window=window, count=1)
-                from sqlalchemy import case
+                key = hmac.new(pepper, raw.encode(), hashlib.sha256).hexdigest()
+                stmt = self.auth_rate_insert().values(key=key, window=window, count=1)
 
                 stmt = stmt.on_conflict_do_update(
                     index_elements=["key"],
@@ -104,19 +117,47 @@ class Auth:
                     raise Fault(429, "rate_limited")
             db.commit()
 
-    def password_work(self, operation, *args):
+    def reserve_login_check(self, db, key):
+        # Account keys use count as the next theoretical arrival time in seconds.
+        # Keep window in 15-minute units so normal auth-rate retention still applies.
+        now = self.now()
+        refill = LOGIN_ACCOUNT_REFILL_SECONDS
+        window = now // 900
+        stmt = self.auth_rate_insert().values(
+            key=key, window=window, count=now + refill
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[AuthRate.key],
+            set_={
+                "window": window,
+                "count": case((AuthRate.count < now, now), else_=AuthRate.count)
+                + refill,
+            },
+            where=AuthRate.count <= now + (LOGIN_ACCOUNT_BURST - 1) * refill,
+        ).returning(AuthRate.key)
+        return db.scalar(stmt) is not None
+
+    @contextmanager
+    def password_slot(self):
         if not self.password_slots.acquire(blocking=False):
             raise Fault(429, "rate_limited")
         try:
-            return operation(*args)
+            yield
         finally:
             self.password_slots.release()
 
-    def verify(self, hashed, password):
+    def password_work(self, operation, *args):
+        with self.password_slot():
+            return operation(*args)
+
+    def verify_hash(self, hashed, password):
         try:
-            return self.password_work(self.hasher.verify, hashed, password)
+            return self.hasher.verify(hashed, password)
         except (VerificationError, InvalidHashError):
             return False
+
+    def verify(self, hashed, password):
+        return self.password_work(self.verify_hash, hashed, password)
 
     def revoke(self, db, uid, family=None):
         stmt = update(AuthSession).where(AuthSession.user_id == uid)
@@ -300,20 +341,40 @@ class Auth:
         @router.post("/auth/login", response_model=Tokens)
         def login(body: Login, request: Request):
             self.rate(request, "login", body.email)
-            with Session(self.engine) as db:
-                found_hash = db.scalar(
-                    select(User.password_hash).where(User.email == body.email)
-                )
-            valid = self.verify(found_hash or self.dummy, body.password)
+            account_key = None
+            admitted = False
+            password_hash = self.dummy
+            # Take a local slot before attempting to reserve a database-backed check.
+            with self.password_slot():
+                with Session(self.engine) as db:
+                    candidate = db.execute(
+                        select(User.id, User.password_hash).where(
+                            User.email == body.email, User.status == "active"
+                        )
+                    ).one_or_none()
+                    if candidate is not None:
+                        pepper = self.cfg.auth_pepper.get_secret_value().encode()
+                        account_key = hmac.digest(
+                            pepper, f"login:account:{candidate.id}".encode(), "sha256"
+                        ).hex()
+                        admitted = self.reserve_login_check(db, account_key)
+                        db.commit()
+                        if admitted:
+                            password_hash = candidate.password_hash
+                # A throttled account follows the same Argon2 and public failure path
+                # as an unknown account, without checking the actual password hash.
+                valid = self.verify_hash(password_hash, body.password)
             with Session(self.engine) as db:
                 user = db.scalar(
                     select(User).where(User.email == body.email).with_for_update()
                 )
                 if (
-                    not valid
+                    not admitted
+                    or not valid
                     or not user
+                    or user.id != candidate.id
                     or user.status != "active"
-                    or user.password_hash != found_hash
+                    or user.password_hash != password_hash
                 ):
                     self.audit(db, user.id if user else None, "login_failed")
                     db.commit()
@@ -324,12 +385,14 @@ class Auth:
                         db.flush()
                     ensure_sync_consent(db, user.id, body.device_id, body.sync_consent)
                 tokens = self.issue(db, user, body.device_id)
+                db.execute(delete(AuthRate).where(AuthRate.key == account_key))
                 self.audit(db, user.id, "login")
                 db.commit()
                 return tokens
 
         @router.post("/auth/refresh", response_model=Tokens)
         def refresh(body: Refresh, request: Request):
+            # Proof of an existing session uses its own quota, even when login is throttled.
             self.rate(request, "refresh", self.digest(body.refresh_token))
             with Session(self.engine) as db:
                 prior = db.scalar(

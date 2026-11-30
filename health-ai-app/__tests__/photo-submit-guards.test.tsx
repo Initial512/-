@@ -354,6 +354,67 @@ test('a Key snapshot refreshed while the picker is open cannot upgrade a local-o
   expect(env.calls).toHaveLength(0);
 });
 
+test('album replacement preserves the meal day and slot after crossing time zones', async () => {
+  const originalTime = env.clock.t; // 10月26日 12:30 at UTC+8
+  await env.deps.db.runAsync("UPDATE meals SET meal_type='晚餐' WHERE id=?", [seedMealId]);
+  await env.deps.db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE meal_id=?", [seedMealId]);
+  env.clock.t = originalTime + 60_000;
+  env.deps.tzOffsetMin = () => -420;
+  const replacementTime = Date.UTC(2026, 9, 27, 1, 30); // 10月26日 18:30 at UTC−7
+  expect(replacementTime).toBeGreaterThan(env.clock.t);
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({
+    canceled: false, assets: [{ uri: sourcePhoto, width: 10, height: 10 }],
+  });
+
+  await render(<App />);
+  await waitFor(() => expect(MoonlightHome).toHaveBeenCalled());
+  await act(() => home().onOpenMeal(seedMealId));
+  await fireEvent.press(await screen.findByRole('button', { name: '重新拍摄' }));
+  await waitFor(() => expect(MealCameraScreen).toHaveBeenCalled());
+  await act(() => camera().onLibrary());
+  await screen.findByRole('button', { name: '返回首页' });
+
+  const replaced = await env.deps.db.getFirstAsync(
+    `SELECT old.deleted_at, new.statistics_date, new.meal_type, new.captured_at_utc,
+      p.capture_source, j.state, r.status
+     FROM retake_operations r
+     JOIN meals old ON old.id=r.old_meal_id JOIN meals new ON new.id=r.new_meal_id
+     JOIN meal_photos p ON p.id=r.photo_id JOIN ai_jobs j ON j.id=r.job_id
+     WHERE old.id=?`, [seedMealId]);
+  expect(replaced).toMatchObject({ deleted_at: env.clock.t, statistics_date: '2026-10-26',
+    meal_type: '晚餐', captured_at_utc: replacementTime, capture_source: 'library', state: 'queued', status: 'completed' });
+  expect(await tableCount('job_cost_consents')).toBe(0);
+});
+
+test('records album backfill keeps the selection open until the chosen meal time arrives', async () => {
+  const compress = jest.spyOn(env.deps.files, 'compressPhoto');
+  try {
+    jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({
+      canceled: false, assets: [{ uri: sourcePhoto, width: 10, height: 10 }],
+    });
+    await render(<App />);
+    await waitFor(() => expect(MoonlightHome).toHaveBeenCalled());
+    await act(() => home().onRecords());
+    await waitFor(() => expect(RecordsScreen).toHaveBeenCalled());
+    await act(() => records().onLibrary());
+    await fireEvent.press(screen.getByRole('button', { name: '晚餐' }));
+    await fireEvent.press(screen.getByRole('button', { name: '确认补记 10月26日' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('这一餐的时间 18:30 还没到，暂时不能补记');
+    expect(screen.getByText('补记日期与餐次')).toBeTruthy();
+    expect(compress).not.toHaveBeenCalled();
+    expect(await tableCount('meals')).toBe(1);
+    expect(await tableCount('meal_photos')).toBe(1);
+    expect(await tableCount('ai_jobs')).toBe(1);
+
+    env.clock.t = Date.UTC(2026, 9, 26, 10, 30);
+    await fireEvent.press(screen.getByRole('button', { name: '确认补记 10月26日' }));
+    await screen.findByRole('button', { name: '返回首页' });
+    expect(compress).toHaveBeenCalledTimes(1);
+    expect(await tableCount('ai_jobs')).toBe(2);
+  } finally { compress.mockRestore(); }
+});
+
 test('records album backfill keeps the selected historical date and meal slot without authorizing a job', async () => {
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({
     canceled: false, assets: [{ uri: sourcePhoto, width: 10, height: 10 }],

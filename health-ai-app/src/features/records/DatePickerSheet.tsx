@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatDayLabel, formatMonthDay, monthGrid, parseIsoDate } from '../../domain/time/display.ts';
+import { MealDateEditError } from '../../domain/time/mealDateEdit.ts';
 import { Icon } from '../../ui/moonlight/Icon.tsx';
-import { PillButton } from '../../ui/moonlight/Page.tsx';
+import { PillButton, useTextStyles } from '../../ui/moonlight/Page.tsx';
 import { Sheet } from '../../ui/moonlight/Sheet.tsx';
 import { useMoonlight } from '../../ui/moonlight/theme.tsx';
 import { colors as qingshi } from '../../ui/qingshi/index.tsx';
@@ -30,11 +31,13 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
   backfill?: { minDate: string; onConfirm: (date: string, slot: BackfillSlot) => void };
 }) {
   const { colors } = useMoonlight();
+  const text = useTextStyles();
   const firstDate = backfill?.minDate ?? minDate;
   const initialDate = firstDate ? clampBackfillDate(selected, firstDate, today) : selected;
   const [month, setMonth] = useState(() => { const p = parseIsoDate(initialDate); return { y: p.y, m: p.m }; });
   const [choice, setChoice] = useState(initialDate);
   const [slot, setSlot] = useState<BackfillSlot>('午餐');
+  const [backfillError, setBackfillError] = useState<string | null>(null);
   const [wasVisible, setWasVisible] = useState(visible);
   if (visible !== wasVisible) {
     setWasVisible(visible);
@@ -43,6 +46,7 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
       setMonth({ y: p.y, m: p.m });
       setChoice(initialDate);
       setSlot('午餐');
+      setBackfillError(null);
     }
   }
   const min = firstDate ? parseIsoDate(firstDate) : null;
@@ -56,6 +60,17 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
   const t = parseIsoDate(today);
   const canNext = month.y < t.y || (month.y === t.y && month.m < t.m);
   const shift = (n: number) => setMonth(({ y, m }) => { const k = y * 12 + (m - 1) + n; return { y: Math.floor(k / 12), m: (k % 12) + 1 }; });
+  const choose = (date: string) => { setChoice(date); setBackfillError(null); };
+  const confirm = () => {
+    if (!backfill) { onPick(choice); return; }
+    try {
+      backfill.onConfirm(clampBackfillDate(choice, backfill.minDate, today), slot);
+      setBackfillError(null);
+    } catch (error) {
+      if (!(error instanceof MealDateEditError) || error.code !== 'future_time') throw error;
+      setBackfillError(error.message);
+    }
+  };
   const days = monthGrid(month.y, month.m);
   // Explicit seven-cell rows avoid Android percentage rounding wrapping Sunday.
   const weeks = Array.from({ length: Math.ceil(days.length / 7) }, (_, week) =>
@@ -73,7 +88,7 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
       </View>
       {weeks.map((week, row) => <View key={row} testID={`date-picker-week-${row}`} style={s.calendarRow}>
       {week.map((d, i) => d === null ? <View key={`b${i}`} style={s.cell} /> : <Pressable key={d} disabled={disabledDate(d)}
-        onPress={() => setChoice(d)} accessibilityRole="button" accessibilityState={{ selected: d === choice, disabled: disabledDate(d) }}
+        onPress={() => choose(d)} accessibilityRole="button" accessibilityState={{ selected: d === choice, disabled: disabledDate(d) }}
         accessibilityLabel={`${formatDayLabel(d)}${d === today ? '，今天' : ''}${recordDates.has(d) ? '，有记录' : ''}`} style={s.cell}>
         <View testID={`date-picker-circle-${d}`} style={[s.dayCircle, d === choice ? { backgroundColor: colors.ink, borderRadius: 20 } : d === today ? { borderWidth: 1.5, borderColor: qingshi.blue, borderRadius: 20 } : null]}>
           <Text testID={`date-picker-day-${d}`} style={{ color: dayColor(d), fontSize: 16, fontWeight: d === choice ? '700' : '600', fontVariant: ['tabular-nums'] }}>{parseIsoDate(d).d}</Text>
@@ -86,15 +101,16 @@ export function DatePickerSheet({ visible, selected, today, recordDates, onClose
       <Text style={s.label}>餐次</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {(Object.keys(BACKFILL_TIMES) as BackfillSlot[]).map((period) => <Pressable key={period} accessibilityRole="button" accessibilityLabel={period}
-          accessibilityState={{ selected: period === slot }} onPress={() => setSlot(period)}
+          accessibilityState={{ selected: period === slot }} onPress={() => { setSlot(period); setBackfillError(null); }}
           style={[s.chip, period === slot ? { backgroundColor: colors.ink, borderColor: colors.ink } : { backgroundColor: colors.surface, borderColor: qingshi.control }]}>
           <Text style={{ color: period === slot ? '#FFFFFF' : colors.ink, fontSize: 15, fontWeight: '600' }}>{period}</Text>
         </Pressable>)}
       </View>
     </View> : null}
+    {backfill && backfillError ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[text.body, { color: colors.error }]}>{backfillError}</Text> : null}
     <View testID="date-picker-actions" style={{flexDirection: 'row', gap: 12}}>
-      <PillButton style={s.calendarSecondary} numberOfLines={1} label="回到今天" onPress={() => {setChoice(today); setMonth({y:t.y,m:t.m});}} />
-      <PillButton style={s.calendarPrimary} numberOfLines={1} variant="primary" label={backfill ? `确认补记 ${formatMonthDay(choice)}` : `${confirmPrefix} ${formatMonthDay(choice)}`} onPress={() => backfill ? backfill.onConfirm(clampBackfillDate(choice, backfill.minDate, today), slot) : onPick(choice)} />
+      <PillButton style={s.calendarSecondary} numberOfLines={1} label="回到今天" onPress={() => {choose(today); setMonth({y:t.y,m:t.m});}} />
+      <PillButton style={s.calendarPrimary} numberOfLines={1} variant="primary" label={backfill ? `确认补记 ${formatMonthDay(choice)}` : `${confirmPrefix} ${formatMonthDay(choice)}`} onPress={confirm} />
     </View>
   </Sheet>;
 }

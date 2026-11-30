@@ -18,6 +18,7 @@
 - [AUDIT-REMEDIATION-1 FIX-3](#report-auditremediation1fix3) — `AUDIT_REMEDIATION_1_FIX3.md`
 - [AUDIT-REMEDIATION-1 最终收口报告](#report-auditremediation1finalcloseout) — `AUDIT_REMEDIATION_1_FINAL_CLOSEOUT.md`
 - [轻食记 AI 健康管理 App — 独立代码审计报告（LATEST）](#report-independentcodereviewlatest) — `INDEPENDENT_CODE_REVIEW_LATEST.md`
+- [2026-11-30 P1-7 交付记录](#p1-7-delivery-2026-11-30)
 
 ---
 
@@ -14889,3 +14890,14 @@ POST 的定向计数覆盖网关提交与本次整改的恢复路径。实际授
 | `stash@{2}` | `6f821da1c13d63c7fd60e45e5ea9d804df9746a0` | `ui/orea-redesign` |
 
 工作区仍等待负责人完成一次性人工统一签核。统一签核通过后，代码按第六至第九批分组和上述次序进入后续 Git 操作。生产迁移和正式部署继续分别等待授权。
+
+---
+
+<a id="p1-7-delivery-2026-11-30"></a>
+## 2026-11-30 P1-7 交付记录
+
+本轮按已确认范围验收登录限流和现有会话刷新。工作树分支为 `codex/p1-sync-auth-meals-cache`，基线为 `aa60ffa3a6ed057643352b5db4c9698eb7aa265a`。
+
+- 保留同源限流和记录写入上限。跨来源共享账号的真实密码校验次数，最多连续校验 8 次，用完后每 5 秒恢复 1 次。校验槽位满时返回 429，账号校验次数不扣减。
+- 已登录设备可用有效刷新令牌恢复会话，持续争用下也通过了该回归。**没有有效刷新令牌的用户仍通过普通登录重试，持续争用时可能暂时无法登录。** 恢复码、邮箱登录链接及 UI 调整均不在本轮验收范围。
+- 认证、代理和维护回归在 SQLite 上 32 项通过，2 项 PostgreSQL 专用用例跳过。隔离 PostgreSQL 17.12 上全部 34 项通过。`git diff --check` 通过。涉及的代码和用例见 [认证实现](../../backend/app/auth.py) 和 [认证回归](../../backend/tests/test_auth.py)。
