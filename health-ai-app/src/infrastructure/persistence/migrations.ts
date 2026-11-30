@@ -3,6 +3,7 @@ import { estimateManualFood } from '../../domain/meals/manualNutrition.ts';
  * health_data.sqlite 显式迁移。M0 只包含最小 meals / meal_photos / ai_jobs / app_settings。
  * 新增迁移只能追加，不得修改已发布版本的 SQL。
  */
+import { CHANGED_INITIAL_MANIFEST_V2, INITIAL_MANIFEST_V2, INVALID_OPERATION_ID } from './cloudSyncSql.ts';
 import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource } from './sqlDatabase.ts';
 
 const JOB_STATES = "'queued','processing','retry_wait','completed','failed_final','cancelled'";
@@ -600,6 +601,34 @@ CREATE INDEX idx_nutrition_plans_version ON nutrition_plans(version) WHERE versi
         'source_photo_id', 'source_job_id', 'candidate_index', 'intake_ratio',
       ]),
     ].join(''),
+  },
+  {
+    version: 20,
+    sql: `
+CREATE INDEX idx_sync_outbox_invalid_operation ON sync_outbox(operation_id) WHERE ${INVALID_OPERATION_ID};
+CREATE TRIGGER sync_manifest_insert AFTER INSERT ON sync_outbox
+WHEN NEW.state='pending'
+BEGIN
+  UPDATE sync_state SET bootstrap_manifest_json='${CHANGED_INITIAL_MANIFEST_V2}'
+  WHERE id=1 AND bootstrap_manifest_json='${INITIAL_MANIFEST_V2}';
+END;
+CREATE TRIGGER sync_manifest_update AFTER UPDATE OF operation_id,entity_type,entity_id,deleted,schema_version,payload_json,state ON sync_outbox
+WHEN (OLD.state='pending' OR NEW.state='pending') AND (
+  OLD.operation_id IS NOT NEW.operation_id OR OLD.entity_type IS NOT NEW.entity_type OR OLD.entity_id IS NOT NEW.entity_id
+  OR OLD.deleted IS NOT NEW.deleted OR OLD.schema_version IS NOT NEW.schema_version
+  OR OLD.payload_json IS NOT NEW.payload_json OR OLD.state IS NOT NEW.state
+)
+BEGIN
+  UPDATE sync_state SET bootstrap_manifest_json='${CHANGED_INITIAL_MANIFEST_V2}'
+  WHERE id=1 AND bootstrap_manifest_json='${INITIAL_MANIFEST_V2}';
+END;
+CREATE TRIGGER sync_manifest_delete AFTER DELETE ON sync_outbox
+WHEN OLD.state='pending'
+BEGIN
+  UPDATE sync_state SET bootstrap_manifest_json='${CHANGED_INITIAL_MANIFEST_V2}'
+  WHERE id=1 AND bootstrap_manifest_json='${INITIAL_MANIFEST_V2}';
+END;
+`,
   },
 ];
 

@@ -493,7 +493,7 @@ test('dirty 按类型批量预取并逐实体绑定 payload，与单实体序列
   } finally { tmp.cleanup(); }
 });
 
-test('同步状态不携带大清单，首次登记用 INSERT SELECT 且清单校验仍按需精确读取', async () => {
+test('v20 清单只存版本与验证结果，事务内检测 payload 修改，重启后仍可校验', async () => {
   const tmp = makeTempDir('sync-small-state-');
   try {
     const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
@@ -505,6 +505,7 @@ test('同步状态不携带大清单，首次登记用 INSERT SELECT 且清单�
     assert.equal(statements.filter(sql => sql.includes('INSERT INTO sync_outbox') && sql.includes(' SELECT ')).length, 4);
     const manifestBefore = await db.getFirstAsync<{ value: string }>('SELECT bootstrap_manifest_json value FROM sync_state WHERE id=1');
     assert.ok(manifestBefore?.value);
+    assert.deepEqual(JSON.parse(manifestBefore.value), { version: 2 });
 
     statements.length = 0;
     const state = await getSyncState(db);
@@ -516,10 +517,81 @@ test('同步状态不携带大清单，首次登记用 INSERT SELECT 且清单�
     statements.length = 0;
     assert.equal(await verifyInitialManifest(db), true);
     assert.equal(statements[0], 'SELECT bootstrap_manifest_json FROM sync_state WHERE id=1');
+    await db.runAsync("UPDATE sync_outbox SET attempts=attempts+1,updated_at=102 WHERE entity_id='weight-1'");
+    assert.equal(await verifyInitialManifest(db), true);
+    await assert.rejects(db.transaction(async tx => {
+      await tx.runAsync("UPDATE sync_outbox SET payload_json='{}' WHERE entity_id='weight-1'");
+      throw new Error('rollback');
+    }), /rollback/);
+    assert.equal(await verifyInitialManifest(db), true);
     await db.runAsync("UPDATE sync_outbox SET payload_json='{\"schema_version\":1}' WHERE entity_id='weight-1'");
     assert.equal(await verifyInitialManifest(db), false);
     const manifestAfter = await db.getFirstAsync<{ value: string }>('SELECT bootstrap_manifest_json value FROM sync_state WHERE id=1');
-    assert.equal(manifestAfter?.value, manifestBefore.value);
+    assert.deepEqual(JSON.parse(manifestAfter!.value), { version: 2, changed: true });
+    assert.equal((await getSyncState(db))?.has_bootstrap_manifest, 1);
     opened.close();
+    const reopened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
+    assert.equal(await verifyInitialManifest(reopened.db), false);
+    reopened.close();
   } finally { tmp.cleanup(); }
+});
+
+test('v19 完整清单升级后仍按原内容校验，保留 bootstrap 进度与待同步操作', async () => {
+  const tmp = makeTempDir('sync-legacy-manifest-');
+  const path = join(tmp.dir, 'data.sqlite');
+  try {
+    const raw = new DatabaseSync(path);
+    let manifest: string;
+    try {
+      raw.exec('PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at INTEGER NOT NULL)');
+      for (const migration of MIGRATIONS.filter(item => item.version <= 19)) {
+        raw.exec(migration.sql);
+        raw.prepare('INSERT INTO schema_migrations VALUES(?,1)').run(migration.version);
+      }
+      const operation = { operation_id: '12345678-1234-4234-8234-123456789abc', entity_type: 'meal',
+        entity_id: 'meal-1', deleted: 0, payload_json: '{"schema_version":1}' };
+      manifest = JSON.stringify([operation]);
+      raw.prepare(`INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,payload_json,created_at,updated_at)
+        VALUES(?,?,?,?,?,1,1)`).run(...Object.values(operation));
+      raw.prepare(`INSERT INTO sync_state(id,owner_user_id,dataset_id,device_id,generation,bootstrap_snapshot_id,bootstrap_offset,
+        bootstrap_manifest_json,updated_at) VALUES(1,?,?,?,3,'snapshot-a',40,?,1)`)
+        .run(identity.ownerUserId, identity.datasetId, identity.deviceId, manifest);
+    } finally { raw.close(); }
+    const opened = await openNodeDb(path);
+    try {
+      assert.equal(await verifyInitialManifest(opened.db), true);
+      const state = await getSyncState(opened.db);
+      assert.equal(state?.has_bootstrap_manifest, 1);
+      assert.equal(state?.bootstrap_snapshot_id, 'snapshot-a');
+      assert.equal(state?.bootstrap_offset, 40);
+      assert.equal((await opened.db.getFirstAsync<{ value: string }>(
+        'SELECT bootstrap_manifest_json value FROM sync_state'))?.value, manifest);
+      await opened.db.runAsync("UPDATE sync_outbox SET payload_json='{}'");
+      assert.equal(await verifyInitialManifest(opened.db), false);
+    } finally { opened.close(); }
+  } finally { tmp.cleanup(); }
+});
+
+test('v20 修复操作 ID 只访问部分索引，保留已入队的 UUID、内容和重试状态', async () => {
+  const tmp = makeTempDir('sync-indexed-id-repair-');
+  const opened = await openNodeDb(join(tmp.dir, 'data.sqlite'));
+  try {
+    const { db } = opened;
+    const valid = '12345678-1234-4234-8234-123456789abc';
+    await db.runAsync(`INSERT INTO sync_outbox(operation_id,entity_type,entity_id,payload_json,state,attempts,last_error,created_at,updated_at)
+      VALUES (?,'meal','new','{}','pending',3,NULL,1,1), ('meal:old','meal','old','{}','isolated',2,'old error',1,1)`, [valid]);
+    const read = () => db.getAllAsync<{ operation_id: string; entity_id: string }>('SELECT * FROM sync_outbox ORDER BY entity_id');
+    const before = await read();
+    const statements: string[] = [];
+    await serializeDirtyOutbox(traceSql(db, statements), 2);
+    const repairSql = statements.find(sql => sql.startsWith('UPDATE sync_outbox SET operation_id='))!;
+    const plan = await db.getAllAsync<{ detail: string }>('EXPLAIN QUERY PLAN ' + repairSql);
+    assert.ok(plan.some(step => step.detail.includes('idx_sync_outbox_invalid_operation')));
+    const after = await read();
+    assert.deepEqual(after[0], before[0]);
+    assert.match(after[1]!.operation_id, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    assert.deepEqual({ ...after[1], operation_id: before[1]!.operation_id }, { ...before[1] });
+    await serializeDirtyOutbox(db, 3);
+    assert.deepEqual(await read(), after);
+  } finally { opened.close(); tmp.cleanup(); }
 });

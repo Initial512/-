@@ -1,3 +1,4 @@
+import { CHANGED_INITIAL_MANIFEST_V2, INITIAL_MANIFEST_V2, INVALID_OPERATION_ID, NEW_OPERATION_ID } from './cloudSyncSql.ts';
 import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor, type SqlValue } from './sqlDatabase.ts';
 
 export type SyncEntityType = 'meal' | 'profile' | 'nutrition_plan' | 'weight_entry';
@@ -116,11 +117,8 @@ export async function serializeEntity(tx: SqlExecutor, entityType: SyncEntityTyp
     : { deleted: true, payload: { schema_version: 1 } };
 }
 
-const NEW_OPERATION_ID = "lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(2)))||'-'||lower(hex(randomblob(6)))";
 async function ensureOperationIds(tx: SqlExecutor): Promise<void> {
-  await tx.runAsync(`UPDATE sync_outbox SET operation_id=${NEW_OPERATION_ID}
-    WHERE length(operation_id)<>36 OR substr(operation_id,9,1)<>'-' OR substr(operation_id,14,1)<>'-'
-      OR substr(operation_id,19,1)<>'-' OR substr(operation_id,24,1)<>'-' OR operation_id GLOB '*[^0-9a-f-]*'`);
+  await tx.runAsync(`UPDATE sync_outbox SET operation_id=${NEW_OPERATION_ID} WHERE ${INVALID_OPERATION_ID}`);
 }
 
 type DirtyOutboxRow = Pick<OutboxRow, 'operation_id' | 'entity_type' | 'entity_id' | 'created_at'>;
@@ -249,36 +247,36 @@ export async function prepareInitialManifest(rawDb: SqlDatabaseSource, now: numb
     for (const [entityType, table] of [['meal', 'meals'], ['profile', 'health_profiles'],
       ['nutrition_plan', 'nutrition_plans'], ['weight_entry', 'weight_entries']] as const) {
       await tx.runAsync(`INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,created_at,updated_at)
-        SELECT '${entityType}:'||id,'${entityType}',id,0,?,? FROM ${table} WHERE 1
+        SELECT ${NEW_OPERATION_ID},'${entityType}',id,0,?,? FROM ${table} WHERE 1
         ON CONFLICT(entity_type,entity_id) DO NOTHING`, [now, now]);
     }
-    await ensureOperationIds(tx);
     const dirty = await tx.getAllAsync<DirtyOutboxRow>(`SELECT operation_id,entity_type,entity_id,created_at FROM sync_outbox
       WHERE payload_json IS NULL AND state='pending'`);
     await serializeDirtyRows(tx, dirty, now);
-    const written = await tx.runAsync(`UPDATE sync_state SET bootstrap_manifest_json=(
-      SELECT json_group_array(json_object('operation_id',operation_id,'entity_type',entity_type,'entity_id',entity_id,
-        'deleted',deleted,'payload_json',payload_json))
-      FROM (SELECT operation_id,entity_type,entity_id,deleted,payload_json FROM sync_outbox
-        WHERE state='pending' ORDER BY entity_type,entity_id)
-    ),updated_at=? WHERE id=1 AND NOT EXISTS (
+    const written = await tx.runAsync(`UPDATE sync_state SET bootstrap_manifest_json=?,updated_at=? WHERE id=1 AND NOT EXISTS (
       SELECT 1 FROM sync_outbox WHERE state='pending' AND payload_json IS NULL
-    )`, [now]);
+    )`, [INITIAL_MANIFEST_V2, now]);
     if (written.changes !== 1) throw new Error('首次同步清单不完整');
   });
 }
 
 export async function verifyInitialManifest(rawDb: SqlDatabaseSource): Promise<boolean> {
   const db = createDatabaseScope(rawDb);
-  const state = await db.getFirstAsync<{ bootstrap_manifest_json: string | null }>(
-    'SELECT bootstrap_manifest_json FROM sync_state WHERE id=1');
-  if (!state?.bootstrap_manifest_json) return true;
-  const expected = parsed(state.bootstrap_manifest_json);
-  const pending = await db.getAllAsync<Pick<OutboxRow, 'operation_id' | 'entity_type' | 'entity_id' | 'deleted' | 'payload_json'>>(
-    "SELECT operation_id,entity_type,entity_id,deleted,payload_json FROM sync_outbox WHERE state='pending' ORDER BY entity_type,entity_id");
-  const actual = pending.map(row => ({ operation_id: row.operation_id, entity_type: row.entity_type, entity_id: row.entity_id,
-    deleted: row.deleted, payload_json: row.payload_json }));
-  return JSON.stringify(actual) === JSON.stringify(expected);
+  let valid = true;
+  await db.readTransaction(async tx => {
+    const state = await tx.getFirstAsync<{ bootstrap_manifest_json: string | null }>(
+      'SELECT bootstrap_manifest_json FROM sync_state WHERE id=1');
+    const manifest = state?.bootstrap_manifest_json;
+    if (!manifest || manifest === INITIAL_MANIFEST_V2) return;
+    if (manifest === CHANGED_INITIAL_MANIFEST_V2) { valid = false; return; }
+    // Installed v14–v19 databases may still have the full pending snapshot.
+    const pending = await tx.getAllAsync<Pick<OutboxRow, 'operation_id' | 'entity_type' | 'entity_id' | 'deleted' | 'payload_json'>>(
+      "SELECT operation_id,entity_type,entity_id,deleted,payload_json FROM sync_outbox WHERE state='pending' ORDER BY entity_type,entity_id");
+    const actual = pending.map(row => ({ operation_id: row.operation_id, entity_type: row.entity_type, entity_id: row.entity_id,
+      deleted: row.deleted, payload_json: row.payload_json }));
+    valid = JSON.stringify(actual) === JSON.stringify(parsed(manifest));
+  });
+  return valid;
 }
 
 function requiredString(value: unknown, name: string): string {
