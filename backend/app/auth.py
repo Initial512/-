@@ -1,9 +1,11 @@
+import asyncio
+from collections import deque
 import hashlib
 import hmac
 import secrets
 import time
-from contextlib import contextmanager
-from threading import BoundedSemaphore
+from contextlib import asynccontextmanager, contextmanager
+from threading import BoundedSemaphore, Lock
 from uuid import uuid4
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import VerificationError, InvalidHashError
@@ -14,6 +16,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from starlette.concurrency import run_in_threadpool
 from app.db import (
     AccountAgreement,
     User,
@@ -52,6 +55,17 @@ class Fault(Exception):
         self.status, self.code = status, code
 
 
+class _NotifyingBoundedSemaphore(BoundedSemaphore):
+    def __init__(self, value=1, on_release=None):
+        super().__init__(value)
+        self._on_release = on_release
+
+    def release(self, n=1):
+        super().release(n)
+        if self._on_release is not None:
+            self._on_release(n)
+
+
 class Auth:
     def __init__(self, engine, cfg, mailer, clock=None):
         self.engine, self.cfg, self.mailer = engine, cfg, mailer
@@ -60,7 +74,11 @@ class Auth:
             time_cost=2, memory_cost=19456, parallelism=1, type=Type.ID
         )
         self.dummy = self.hasher.hash(secrets.token_urlsafe(32))
-        self.password_slots = BoundedSemaphore(4)
+        self._password_wait_lock = Lock()
+        self._password_waiters = deque()
+        self.password_slots = _NotifyingBoundedSemaphore(
+            4, on_release=self._notify_password_waiters
+        )
         self.login_password_slot_wait_seconds = LOGIN_PASSWORD_SLOT_WAIT_SECONDS
         self.bearer = HTTPBearer(auto_error=False)
 
@@ -139,19 +157,77 @@ class Auth:
         ).returning(AuthRate.key)
         return db.scalar(stmt) is not None
 
+    def _wake_password_waiter(self, fut):
+        if not fut.done():
+            fut.set_result(None)
+        else:
+            self._notify_password_waiters(1)
+
+    def _notify_password_waiters(self, count=1):
+        for _ in range(count):
+            with self._password_wait_lock:
+                while self._password_waiters:
+                    loop, fut = self._password_waiters.popleft()
+                    if fut.done():
+                        continue
+                    try:
+                        loop.call_soon_threadsafe(self._wake_password_waiter, fut)
+                        break
+                    except RuntimeError:
+                        continue
+
+    def _release_password_slot(self):
+        self.password_slots.release()
+        if not isinstance(self.password_slots, _NotifyingBoundedSemaphore):
+            self._notify_password_waiters(1)
+
     @contextmanager
-    def password_slot(self, *, wait_timeout=None):
-        acquired = (
-            self.password_slots.acquire(timeout=wait_timeout)
-            if wait_timeout is not None and wait_timeout > 0
-            else self.password_slots.acquire(blocking=False)
-        )
-        if not acquired:
+    def password_slot(self):
+        if not self.password_slots.acquire(blocking=False):
             raise Fault(429, "rate_limited")
         try:
             yield
         finally:
-            self.password_slots.release()
+            self._release_password_slot()
+
+    @asynccontextmanager
+    async def async_password_slot(self, *, wait_timeout=None):
+        if not self.password_slots.acquire(blocking=False):
+            if wait_timeout is None or wait_timeout <= 0:
+                raise Fault(429, "rate_limited")
+            loop = asyncio.get_running_loop()
+            deadline = time.monotonic() + wait_timeout
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise Fault(429, "rate_limited")
+                fut = loop.create_future()
+                entry = (loop, fut)
+                with self._password_wait_lock:
+                    if self.password_slots.acquire(blocking=False):
+                        break
+                    self._password_waiters.append(entry)
+                try:
+                    await asyncio.wait_for(fut, timeout=remaining)
+                except BaseException as exc:
+                    removed = False
+                    with self._password_wait_lock:
+                        try:
+                            self._password_waiters.remove(entry)
+                            removed = True
+                        except ValueError:
+                            pass
+                    if not removed and fut.done() and not fut.cancelled():
+                        self._notify_password_waiters(1)
+                    if isinstance(exc, TimeoutError):
+                        raise Fault(429, "rate_limited") from None
+                    raise
+                if self.password_slots.acquire(blocking=False):
+                    break
+        try:
+            yield
+        finally:
+            self._release_password_slot()
 
     def password_work(self, operation, *args):
         with self.password_slot():
@@ -346,13 +422,13 @@ class Auth:
                 return tokens
 
         @router.post("/auth/login", response_model=Tokens)
-        def login(body: Login, request: Request):
-            self.rate(request, "login", body.email)
-            account_key = None
-            admitted = False
-            password_hash = self.dummy
-            # Take a local slot before attempting to reserve a database-backed check.
-            with self.password_slot(wait_timeout=self.login_password_slot_wait_seconds):
+        async def login(body: Login, request: Request):
+            await run_in_threadpool(self.rate, request, "login", body.email)
+
+            def verify_attempt():
+                account_key = None
+                admitted = False
+                password_hash = self.dummy
                 with Session(self.engine) as db:
                     candidate = db.execute(
                         select(User.id, User.password_hash).where(
@@ -371,31 +447,45 @@ class Auth:
                 # A throttled account follows the same Argon2 and public failure path
                 # as an unknown account, without checking the actual password hash.
                 valid = self.verify_hash(password_hash, body.password)
-            with Session(self.engine) as db:
-                user = db.scalar(
-                    select(User).where(User.email == body.email).with_for_update()
-                )
-                if (
-                    not admitted
-                    or not valid
-                    or not user
-                    or user.id != candidate.id
-                    or user.status != "active"
-                    or user.password_hash != password_hash
-                ):
-                    self.audit(db, user.id if user else None, "login_failed")
+                return candidate, account_key, admitted, password_hash, valid
+
+            def finish_attempt(candidate, account_key, admitted, password_hash, valid):
+                with Session(self.engine) as db:
+                    user = db.scalar(
+                        select(User).where(User.email == body.email).with_for_update()
+                    )
+                    if (
+                        not admitted
+                        or not valid
+                        or not user
+                        or user.id != candidate.id
+                        or user.status != "active"
+                        or user.password_hash != password_hash
+                    ):
+                        self.audit(db, user.id if user else None, "login_failed")
+                        db.commit()
+                        raise Fault(401, "auth")
+                    if body.sync_consent is not None:
+                        if body.sync_consent == HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION:
+                            self.record_agreements(db, user.id, CURRENT_AGREEMENTS)
+                            db.flush()
+                        ensure_sync_consent(
+                            db, user.id, body.device_id, body.sync_consent
+                        )
+                    tokens = self.issue(db, user, body.device_id)
+                    db.execute(delete(AuthRate).where(AuthRate.key == account_key))
+                    self.audit(db, user.id, "login")
                     db.commit()
-                    raise Fault(401, "auth")
-                if body.sync_consent is not None:
-                    if body.sync_consent == HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION:
-                        self.record_agreements(db, user.id, CURRENT_AGREEMENTS)
-                        db.flush()
-                    ensure_sync_consent(db, user.id, body.device_id, body.sync_consent)
-                tokens = self.issue(db, user, body.device_id)
-                db.execute(delete(AuthRate).where(AuthRate.key == account_key))
-                self.audit(db, user.id, "login")
-                db.commit()
-                return tokens
+                    return tokens
+
+            # Take a local slot on the event loop before attempting to reserve a
+            # database-backed check so waiting logins hold neither shared worker
+            # threads nor database connections.
+            async with self.async_password_slot(
+                wait_timeout=self.login_password_slot_wait_seconds
+            ):
+                attempt = await run_in_threadpool(verify_attempt)
+            return await run_in_threadpool(finish_attempt, *attempt)
 
         @router.post("/auth/refresh", response_model=Tokens)
         def refresh(body: Refresh, request: Request):

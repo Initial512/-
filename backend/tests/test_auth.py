@@ -1,3 +1,5 @@
+import asyncio
+from collections import deque
 import hmac
 import os
 import time
@@ -6,6 +8,8 @@ from contextlib import ExitStack
 from threading import Barrier, BoundedSemaphore, Event, Lock
 from unittest.mock import Mock
 from uuid import uuid4
+import anyio
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, func, text, select
@@ -777,27 +781,30 @@ def test_agreements_are_explicit_versioned_and_scoped_to_account(authenv):
 
 
 class _ObservedPasswordSlots:
-    def __init__(self, inner, on_wait=None):
+    def __init__(self, inner):
         self._inner = inner
-        self._on_wait = on_wait
         self.calls = []
         self._lock = Lock()
 
     def acquire(self, blocking=True, timeout=None):
         with self._lock:
             self.calls.append((blocking, timeout))
-        if blocking and timeout is not None:
-            if self._inner.acquire(blocking=False):
-                return True
-            if self._on_wait is not None:
-                self._on_wait()
-            return self._inner.acquire(blocking=True, timeout=timeout)
         if timeout is None:
             return self._inner.acquire(blocking=blocking)
         return self._inner.acquire(blocking=blocking, timeout=timeout)
 
     def release(self, n=1):
         return self._inner.release(n)
+
+
+class _SignalWaiterDeque(deque):
+    def __init__(self, on_append):
+        super().__init__()
+        self._on_append = on_append
+
+    def append(self, item):
+        super().append(item)
+        self._on_append(len(self))
 
 
 def _track_pool_checkouts(engine):
@@ -822,12 +829,13 @@ def _track_pool_checkouts(engine):
     return state, stop
 
 
-def test_login_password_slot_waits_and_proceeds_when_slot_releases_within_deadline(
+def test_login_password_slot_waits_without_starving_shared_threadpool(
     authenv, monkeypatch
 ):
-    client, _, _, app = authenv
+    _, _, _, app = authenv
     accounts = app.state.accounts
-    emails = [register(authenv, f"slot-wait-{i}@example.com") for i in range(5)]
+    emails = [register(authenv, f"slot-wait-{i}@example.com") for i in range(6)]
+    business_tokens = login(authenv, emails[5])
     with Session(app.state.engine) as db:
         holder_hashes = set(
             db.scalars(select(User.password_hash).where(User.email.in_(emails[:4])))
@@ -835,91 +843,139 @@ def test_login_password_slot_waits_and_proceeds_when_slot_releases_within_deadli
 
     pool_state, stop_pool = _track_pool_checkouts(app.state.engine)
     barrier = Barrier(4)
-    all_four_holding = Event()
     release_one = Event()
     release_rest = Event()
-    fifth_waiting = Event()
-    wait_snapshot = {}
     metrics_lock = Lock()
     active = 0
     max_active = 0
     verify_calls = 0
 
-    def on_wait():
-        with pool_state["lock"]:
-            wait_snapshot["checked_out"] = pool_state["checked_out"]
-            wait_snapshot["checkout_events"] = pool_state["checkout_events"]
-            wait_snapshot["pool_checkedout"] = app.state.engine.pool.checkedout()
-        fifth_waiting.set()
-
-    observed_slots = _ObservedPasswordSlots(accounts.password_slots, on_wait=on_wait)
-    monkeypatch.setattr(accounts, "password_slots", observed_slots)
-
-    real_verify = accounts.verify_hash
-
-    def gated_verify(hashed, password):
+    async def scenario():
         nonlocal active, max_active, verify_calls
-        with metrics_lock:
-            active += 1
-            max_active = max(max_active, active)
-            verify_calls += 1
-        try:
-            if hashed in holder_hashes:
-                slot_idx = barrier.wait(timeout=5)
-                if slot_idx == 0:
-                    all_four_holding.set()
-                    assert release_one.wait(timeout=5)
-                else:
-                    assert release_rest.wait(timeout=5)
-            return real_verify(hashed, password)
-        finally:
+        limiter = anyio.to_thread.current_default_thread_limiter()
+        previous_tokens = limiter.total_tokens
+        limiter.total_tokens = 5
+        loop = asyncio.get_running_loop()
+        all_four_holding = asyncio.Event()
+        fifth_waiting = asyncio.Event()
+        wait_snapshot = {}
+
+        def on_waiter_registered(_count):
+            with pool_state["lock"]:
+                wait_snapshot["checked_out"] = pool_state["checked_out"]
+                wait_snapshot["checkout_events"] = pool_state["checkout_events"]
+                wait_snapshot["pool_checkedout"] = app.state.engine.pool.checkedout()
+            wait_snapshot["borrowed_tokens"] = limiter.borrowed_tokens
+            fifth_waiting.set()
+
+        monkeypatch.setattr(
+            accounts, "_password_waiters", _SignalWaiterDeque(on_waiter_registered)
+        )
+
+        real_verify = accounts.verify_hash
+
+        def gated_verify(hashed, password):
+            nonlocal active, max_active, verify_calls
             with metrics_lock:
-                active -= 1
+                active += 1
+                max_active = max(max_active, active)
+                verify_calls += 1
+            try:
+                if hashed in holder_hashes:
+                    slot_idx = barrier.wait(timeout=5)
+                    if slot_idx == 0:
+                        loop.call_soon_threadsafe(all_four_holding.set)
+                        assert release_one.wait(timeout=5)
+                    else:
+                        assert release_rest.wait(timeout=5)
+                return real_verify(hashed, password)
+            finally:
+                with metrics_lock:
+                    active -= 1
 
-    monkeypatch.setattr(accounts, "verify_hash", gated_verify)
+        monkeypatch.setattr(accounts, "verify_hash", gated_verify)
 
-    def do_login(index):
-        with TestClient(app, client=(f"198.51.100.{index + 1}", 12345)) as source:
-            return source.post(
-                "/v1/auth/login",
-                json={"email": emails[index], "password": PASSWORD},
-            )
+        transport = httpx.ASGITransport(app=app)
+        try:
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://testserver"
+            ) as async_client:
+                holders = [
+                    asyncio.create_task(
+                        async_client.post(
+                            "/v1/auth/login",
+                            json={"email": emails[i], "password": PASSWORD},
+                        )
+                    )
+                    for i in range(4)
+                ]
+                await asyncio.wait_for(all_four_holding.wait(), timeout=5)
+                assert limiter.borrowed_tokens == 4
+                with pool_state["lock"]:
+                    assert pool_state["checked_out"] == 0
+                    assert app.state.engine.pool.checkedout() == 0
+
+                fifth = asyncio.create_task(
+                    async_client.post(
+                        "/v1/auth/login",
+                        json={"email": emails[4], "password": PASSWORD},
+                    )
+                )
+                await asyncio.wait_for(fifth_waiting.wait(), timeout=5)
+                assert not fifth.done()
+                assert limiter.borrowed_tokens == 4
+                assert wait_snapshot["borrowed_tokens"] == 4
+                assert wait_snapshot["checked_out"] == 0
+                assert wait_snapshot["pool_checkedout"] == 0
+
+                # Before any password slot is released, both the sync health probe
+                # and a real sync business endpoint must complete while login waits.
+                health = await asyncio.wait_for(
+                    async_client.get("/health/live"), timeout=2
+                )
+                assert health.status_code == 200
+                assert health.json() == {"status": "ok"}
+                assert not fifth.done()
+
+                me_business = await asyncio.wait_for(
+                    async_client.get("/v1/me", headers=headers(business_tokens)),
+                    timeout=2,
+                )
+                assert me_business.status_code == 200
+                assert me_business.json()["email"] == emails[5]
+                assert not fifth.done()
+                assert len(accounts._password_waiters) == 1
+                assert limiter.borrowed_tokens == 4
+
+                release_one.set()
+                fifth_response = await asyncio.wait_for(fifth, timeout=5)
+                assert fifth_response.status_code == 200
+                me_fifth = await asyncio.wait_for(
+                    async_client.get("/v1/me", headers=headers(fifth_response.json())),
+                    timeout=2,
+                )
+                assert me_fifth.status_code == 200
+                assert me_fifth.json()["email"] == emails[4]
+
+                release_rest.set()
+                holder_responses = await asyncio.wait_for(
+                    asyncio.gather(*holders), timeout=5
+                )
+                return holder_responses
+        finally:
+            release_one.set()
+            release_rest.set()
+            limiter.total_tokens = previous_tokens
 
     try:
-        with ThreadPoolExecutor(max_workers=5) as pool:
-            holders = [pool.submit(do_login, i) for i in range(4)]
-            assert all_four_holding.wait(timeout=5)
-            with pool_state["lock"]:
-                assert pool_state["checked_out"] == 0
-                assert app.state.engine.pool.checkedout() == 0
-
-            fifth = pool.submit(do_login, 4)
-            assert fifth_waiting.wait(timeout=5)
-            assert not fifth.done()
-            assert wait_snapshot["checked_out"] == 0
-            assert wait_snapshot["pool_checkedout"] == 0
-            with pool_state["lock"]:
-                assert pool_state["checked_out"] == 0
-                assert app.state.engine.pool.checkedout() == 0
-                assert pool_state["checkout_events"] == wait_snapshot["checkout_events"]
-
-            release_one.set()
-            fifth_response = fifth.result(timeout=5)
-            assert fifth_response.status_code == 200
-            me = client.get("/v1/me", headers=headers(fifth_response.json()))
-            assert me.status_code == 200
-            assert me.json()["email"] == emails[4]
-
-            release_rest.set()
-            holder_responses = [future.result(timeout=5) for future in holders]
+        holder_responses = asyncio.run(scenario())
     finally:
-        release_one.set()
-        release_rest.set()
         stop_pool()
 
     assert [r.status_code for r in holder_responses] == [200] * 4
     assert verify_calls == 5
     assert max_active == 4
+    assert len(accounts._password_waiters) == 0
     assert pool_state["checked_out"] == 0
 
 
@@ -957,61 +1013,81 @@ def test_login_password_slot_wait_preserves_failure_paths(
         )
 
     barrier = Barrier(4)
-    all_four_holding = Event()
     release_one = Event()
     release_rest = Event()
-    fifth_waiting = Event()
     metrics_lock = Lock()
     active = 0
     max_active = 0
     fifth_verified_hashes = []
 
-    observed_slots = _ObservedPasswordSlots(
-        accounts.password_slots, on_wait=fifth_waiting.set
-    )
-    monkeypatch.setattr(accounts, "password_slots", observed_slots)
-
-    real_verify = accounts.verify_hash
-
-    def gated_verify(hashed, pw):
+    async def scenario():
         nonlocal active, max_active
-        with metrics_lock:
-            active += 1
-            max_active = max(max_active, active)
-        try:
-            if hashed in holder_hashes:
-                slot_idx = barrier.wait(timeout=5)
-                if slot_idx == 0:
-                    all_four_holding.set()
-                    assert release_one.wait(timeout=5)
-                else:
-                    assert release_rest.wait(timeout=5)
-            else:
-                fifth_verified_hashes.append(hashed)
-            return real_verify(hashed, pw)
-        finally:
+        loop = asyncio.get_running_loop()
+        all_four_holding = asyncio.Event()
+        fifth_waiting = asyncio.Event()
+        monkeypatch.setattr(
+            accounts,
+            "_password_waiters",
+            _SignalWaiterDeque(lambda _: fifth_waiting.set()),
+        )
+
+        real_verify = accounts.verify_hash
+
+        def gated_verify(hashed, pw):
+            nonlocal active, max_active
             with metrics_lock:
-                active -= 1
+                active += 1
+                max_active = max(max_active, active)
+            try:
+                if hashed in holder_hashes:
+                    slot_idx = barrier.wait(timeout=5)
+                    if slot_idx == 0:
+                        loop.call_soon_threadsafe(all_four_holding.set)
+                        assert release_one.wait(timeout=5)
+                    else:
+                        assert release_rest.wait(timeout=5)
+                else:
+                    fifth_verified_hashes.append(hashed)
+                return real_verify(hashed, pw)
+            finally:
+                with metrics_lock:
+                    active -= 1
 
-    monkeypatch.setattr(accounts, "verify_hash", gated_verify)
-
-    def do_login(index, email, pw):
-        with TestClient(app, client=(f"198.51.100.{index + 1}", 12345)) as source:
-            return source.post("/v1/auth/login", json={"email": email, "password": pw})
-
-    try:
-        with ThreadPoolExecutor(max_workers=5) as pool:
-            holders = [pool.submit(do_login, i, emails[i], PASSWORD) for i in range(4)]
-            assert all_four_holding.wait(timeout=5)
-            fifth = pool.submit(do_login, 4, target_email, password)
-            assert fifth_waiting.wait(timeout=5)
+        monkeypatch.setattr(accounts, "verify_hash", gated_verify)
+        transport = httpx.ASGITransport(app=app)
+        try:
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://testserver"
+            ) as async_client:
+                holders = [
+                    asyncio.create_task(
+                        async_client.post(
+                            "/v1/auth/login",
+                            json={"email": emails[i], "password": PASSWORD},
+                        )
+                    )
+                    for i in range(4)
+                ]
+                await asyncio.wait_for(all_four_holding.wait(), timeout=5)
+                fifth = asyncio.create_task(
+                    async_client.post(
+                        "/v1/auth/login",
+                        json={"email": target_email, "password": password},
+                    )
+                )
+                await asyncio.wait_for(fifth_waiting.wait(), timeout=5)
+                release_one.set()
+                fifth_response = await asyncio.wait_for(fifth, timeout=5)
+                release_rest.set()
+                holder_responses = await asyncio.wait_for(
+                    asyncio.gather(*holders), timeout=5
+                )
+                return holder_responses, fifth_response
+        finally:
             release_one.set()
-            fifth_response = fifth.result(timeout=5)
             release_rest.set()
-            holder_responses = [future.result(timeout=5) for future in holders]
-    finally:
-        release_one.set()
-        release_rest.set()
+
+    holder_responses, fifth_response = asyncio.run(scenario())
 
     assert [r.status_code for r in holder_responses] == [200] * 4
     assert fifth_response.status_code == 401
@@ -1080,72 +1156,113 @@ def test_login_password_slot_wait_timeout_returns_429_without_verify_session_or_
 
     pool_state, stop_pool = _track_pool_checkouts(app.state.engine)
     barrier = Barrier(4)
-    all_four_holding = Event()
     release_holders = Event()
-    fifth_waiting = Event()
-    wait_snapshot = {}
     metrics_lock = Lock()
     active = 0
     max_active = 0
     verified_hashes = []
 
-    def on_wait():
-        with pool_state["lock"]:
-            wait_snapshot["started_at"] = time.perf_counter()
-            wait_snapshot["checked_out"] = pool_state["checked_out"]
-            wait_snapshot["checkout_events"] = pool_state["checkout_events"]
-            wait_snapshot["pool_checkedout"] = app.state.engine.pool.checkedout()
-        fifth_waiting.set()
-
-    observed_slots = _ObservedPasswordSlots(accounts.password_slots, on_wait=on_wait)
-    monkeypatch.setattr(accounts, "password_slots", observed_slots)
-
-    real_verify = accounts.verify_hash
-
-    def gated_verify(hashed, password):
+    async def scenario():
         nonlocal active, max_active
-        with metrics_lock:
-            active += 1
-            max_active = max(max_active, active)
-            verified_hashes.append(hashed)
-        try:
-            if hashed in holder_hashes:
-                slot_idx = barrier.wait(timeout=5)
-                if slot_idx == 0:
-                    all_four_holding.set()
-                assert release_holders.wait(timeout=10)
-            return real_verify(hashed, password)
-        finally:
+        limiter = anyio.to_thread.current_default_thread_limiter()
+        previous_tokens = limiter.total_tokens
+        limiter.total_tokens = 5
+        loop = asyncio.get_running_loop()
+        all_four_holding = asyncio.Event()
+        fifth_waiting = asyncio.Event()
+        wait_snapshot = {}
+
+        def on_waiter_registered(_count):
+            with pool_state["lock"]:
+                wait_snapshot["started_at"] = time.perf_counter()
+                wait_snapshot["checked_out"] = pool_state["checked_out"]
+                wait_snapshot["checkout_events"] = pool_state["checkout_events"]
+                wait_snapshot["pool_checkedout"] = app.state.engine.pool.checkedout()
+            wait_snapshot["borrowed_tokens"] = limiter.borrowed_tokens
+            fifth_waiting.set()
+
+        monkeypatch.setattr(
+            accounts, "_password_waiters", _SignalWaiterDeque(on_waiter_registered)
+        )
+
+        real_verify = accounts.verify_hash
+
+        def gated_verify(hashed, password):
+            nonlocal active, max_active
             with metrics_lock:
-                active -= 1
+                active += 1
+                max_active = max(max_active, active)
+                verified_hashes.append(hashed)
+            try:
+                if hashed in holder_hashes:
+                    slot_idx = barrier.wait(timeout=5)
+                    if slot_idx == 0:
+                        loop.call_soon_threadsafe(all_four_holding.set)
+                    assert release_holders.wait(timeout=10)
+                return real_verify(hashed, password)
+            finally:
+                with metrics_lock:
+                    active -= 1
 
-    monkeypatch.setattr(accounts, "verify_hash", gated_verify)
+        monkeypatch.setattr(accounts, "verify_hash", gated_verify)
+        transport = httpx.ASGITransport(app=app)
+        try:
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://testserver"
+            ) as async_client:
+                holders = [
+                    asyncio.create_task(
+                        async_client.post(
+                            "/v1/auth/login",
+                            json={"email": emails[i], "password": PASSWORD},
+                        )
+                    )
+                    for i in range(4)
+                ]
+                await asyncio.wait_for(all_four_holding.wait(), timeout=5)
+                fifth = asyncio.create_task(
+                    async_client.post(
+                        "/v1/auth/login",
+                        json={"email": emails[4], "password": PASSWORD},
+                    )
+                )
+                await asyncio.wait_for(fifth_waiting.wait(), timeout=5)
+                assert wait_snapshot["borrowed_tokens"] == 4
 
-    def do_login(index):
-        with TestClient(app, client=(f"198.51.100.{index + 1}", 12345)) as source:
-            return source.post(
-                "/v1/auth/login",
-                json={"email": emails[index], "password": PASSWORD},
-            )
+                # Health probe completes before the waiting login times out.
+                health = await asyncio.wait_for(
+                    async_client.get("/health/live"), timeout=1
+                )
+                assert health.status_code == 200
+                assert not fifth.done()
+
+                fifth_response = await asyncio.wait_for(fifth, timeout=6)
+                wait_elapsed = time.perf_counter() - wait_snapshot["started_at"]
+                with pool_state["lock"]:
+                    after_timeout = {
+                        "checked_out": pool_state["checked_out"],
+                        "pool_checkedout": app.state.engine.pool.checkedout(),
+                        "checkout_events": pool_state["checkout_events"],
+                    }
+
+                release_holders.set()
+                holder_responses = await asyncio.wait_for(
+                    asyncio.gather(*holders), timeout=5
+                )
+                return holder_responses, fifth_response, wait_elapsed, wait_snapshot, after_timeout
+        finally:
+            release_holders.set()
+            limiter.total_tokens = previous_tokens
 
     try:
-        with ThreadPoolExecutor(max_workers=5) as pool:
-            holders = [pool.submit(do_login, i) for i in range(4)]
-            assert all_four_holding.wait(timeout=5)
-            fifth = pool.submit(do_login, 4)
-            assert fifth_waiting.wait(timeout=5)
-
-            fifth_response = fifth.result(timeout=6)
-            wait_elapsed = time.perf_counter() - wait_snapshot["started_at"]
-            with pool_state["lock"]:
-                checked_out_after_timeout = pool_state["checked_out"]
-                pool_checkedout_after_timeout = app.state.engine.pool.checkedout()
-                checkout_events_after_timeout = pool_state["checkout_events"]
-
-            release_holders.set()
-            holder_responses = [future.result(timeout=5) for future in holders]
+        (
+            holder_responses,
+            fifth_response,
+            wait_elapsed,
+            wait_snapshot,
+            after_timeout,
+        ) = asyncio.run(scenario())
     finally:
-        release_holders.set()
         stop_pool()
 
     assert [r.status_code for r in holder_responses] == [200] * 4
@@ -1160,9 +1277,10 @@ def test_login_password_slot_wait_timeout_returns_429_without_verify_session_or_
     assert 1.8 <= wait_elapsed < 3.5
     assert wait_snapshot["checked_out"] == 0
     assert wait_snapshot["pool_checkedout"] == 0
-    assert checked_out_after_timeout == 0
-    assert pool_checkedout_after_timeout == 0
-    assert checkout_events_after_timeout == wait_snapshot["checkout_events"]
+    assert after_timeout["checked_out"] == 0
+    assert after_timeout["pool_checkedout"] == 0
+    assert after_timeout["checkout_events"] == wait_snapshot["checkout_events"]
+    assert len(accounts._password_waiters) == 0
     assert fifth_hash not in verified_hashes
     assert len(verified_hashes) == 4
     assert max_active == 4
@@ -1178,12 +1296,91 @@ def test_login_password_slot_wait_timeout_returns_429_without_verify_session_or_
         assert db.get(AuthRate, fifth_account_key) is None
 
 
-def test_login_password_slot_releases_on_exception_and_allows_next_login(
+def test_login_password_slot_releases_on_exception_and_cancellation(
     authenv, monkeypatch
 ):
     client, _, _, app = authenv
     accounts = app.state.accounts
-    email = register(authenv, "slot-exception@example.com")
+    cancelled_email = register(authenv, "slot-cancelled@example.com")
+    queued_email = register(authenv, "slot-queued-after-cancel@example.com")
+    exception_email = register(authenv, "slot-exception@example.com")
+    with Session(app.state.engine) as db:
+        cancelled_user_id = db.scalar(
+            select(User.id).where(User.email == cancelled_email)
+        )
+        cancelled_initial_sessions = db.scalar(
+            select(func.count())
+            .select_from(AuthSession)
+            .where(AuthSession.user_id == cancelled_user_id)
+        )
+
+    async def cancel_while_waiting():
+        first_waiting = asyncio.Event()
+        second_waiting = asyncio.Event()
+
+        def on_waiter_registered(count):
+            if count == 1:
+                first_waiting.set()
+            elif count >= 2:
+                second_waiting.set()
+
+        monkeypatch.setattr(
+            accounts, "_password_waiters", _SignalWaiterDeque(on_waiter_registered)
+        )
+        transport = httpx.ASGITransport(app=app)
+        with ExitStack() as held:
+            for _ in range(4):
+                assert accounts.password_slots.acquire(blocking=False)
+                held.callback(accounts.password_slots.release)
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://testserver"
+            ) as async_client:
+                first_task = asyncio.create_task(
+                    async_client.post(
+                        "/v1/auth/login",
+                        json={"email": cancelled_email, "password": PASSWORD},
+                    )
+                )
+                await asyncio.wait_for(first_waiting.wait(), timeout=5)
+                second_task = asyncio.create_task(
+                    async_client.post(
+                        "/v1/auth/login",
+                        json={"email": queued_email, "password": PASSWORD},
+                    )
+                )
+                await asyncio.wait_for(second_waiting.wait(), timeout=5)
+                assert len(accounts._password_waiters) == 2
+
+                first_task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await first_task
+                assert len(accounts._password_waiters) == 1
+
+                # Releasing one slot must wake the surviving queued login.
+                held.pop_all().close()
+                for _ in range(3):
+                    assert accounts.password_slots.acquire(blocking=False)
+                    held.callback(accounts.password_slots.release)
+                second_response = await asyncio.wait_for(second_task, timeout=5)
+                assert second_response.status_code == 200
+                me = await async_client.get(
+                    "/v1/me", headers=headers(second_response.json())
+                )
+                assert me.status_code == 200
+                assert me.json()["email"] == queued_email
+
+    asyncio.run(cancel_while_waiting())
+    assert len(accounts._password_waiters) == 0
+    with Session(app.state.engine) as db:
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(AuthSession)
+                .where(AuthSession.user_id == cancelled_user_id)
+            )
+            == cancelled_initial_sessions
+        )
+
     raw_client = TestClient(app, raise_server_exceptions=False)
     try:
         with ExitStack() as held:
@@ -1198,16 +1395,19 @@ def test_login_password_slot_releases_on_exception_and_allows_next_login(
 
             monkeypatch.setattr(accounts, "verify_hash", boom_verify)
             crashed = raw_client.post(
-                "/v1/auth/login", json={"email": email, "password": PASSWORD}
+                "/v1/auth/login", json={"email": exception_email, "password": PASSWORD}
             )
             assert crashed.status_code == 500
 
             monkeypatch.setattr(accounts, "verify_hash", real_verify)
             recovered = client.post(
-                "/v1/auth/login", json={"email": email, "password": PASSWORD}
+                "/v1/auth/login", json={"email": exception_email, "password": PASSWORD}
             )
             assert recovered.status_code == 200
-            assert client.get("/v1/me", headers=headers(recovered.json())).status_code == 200
+            assert (
+                client.get("/v1/me", headers=headers(recovered.json())).status_code
+                == 200
+            )
 
             real_reserve = accounts.reserve_login_check
 
@@ -1216,22 +1416,25 @@ def test_login_password_slot_releases_on_exception_and_allows_next_login(
 
             monkeypatch.setattr(accounts, "reserve_login_check", boom_db)
             db_failed = client.post(
-                "/v1/auth/login", json={"email": email, "password": PASSWORD}
+                "/v1/auth/login", json={"email": exception_email, "password": PASSWORD}
             )
             assert db_failed.status_code == 503
 
             monkeypatch.setattr(accounts, "reserve_login_check", real_reserve)
             recovered_after_db = client.post(
-                "/v1/auth/login", json={"email": email, "password": PASSWORD}
+                "/v1/auth/login", json={"email": exception_email, "password": PASSWORD}
             )
             assert recovered_after_db.status_code == 200
             assert (
-                client.get("/v1/me", headers=headers(recovered_after_db.json())).status_code
+                client.get(
+                    "/v1/me", headers=headers(recovered_after_db.json())
+                ).status_code
                 == 200
             )
     finally:
         raw_client.close()
 
+    assert len(accounts._password_waiters) == 0
     with ExitStack() as full:
         for _ in range(4):
             assert accounts.password_slots.acquire(blocking=False)
@@ -1239,12 +1442,17 @@ def test_login_password_slot_releases_on_exception_and_allows_next_login(
         assert not accounts.password_slots.acquire(blocking=False)
 
 
-def test_non_login_password_slot_callers_remain_non_blocking(authenv, monkeypatch):
+def test_non_login_password_slot_callers_remain_non_blocking_and_share_slots(
+    authenv, monkeypatch
+):
     client, mail, _, app = authenv
     accounts = app.state.accounts
     email = register(authenv, "non-login-slot@example.com", historical_verified=True)
     tokens = login(authenv, email)
-    assert client.post("/v1/auth/password/forgot", json={"email": email}).status_code == 202
+    assert (
+        client.post("/v1/auth/password/forgot", json={"email": email}).status_code
+        == 202
+    )
     reset_token = mail.take(email, "reset")
 
     observed_slots = _ObservedPasswordSlots(accounts.password_slots)
@@ -1281,3 +1489,63 @@ def test_non_login_password_slot_callers_remain_non_blocking(authenv, monkeypatc
         assert response.json()["error"]["code"] == "rate_limited"
         assert response.headers["Retry-After"] == "900"
     assert observed_slots.calls == [(False, None)] * 4
+
+    # Verify a non-login endpoint releasing a shared slot wakes a waiting login.
+    async def shared_slot_handoff():
+        loop = asyncio.get_running_loop()
+        register_in_hash = asyncio.Event()
+        release_register = Event()
+        login_waiting = asyncio.Event()
+        monkeypatch.setattr(
+            accounts,
+            "_password_waiters",
+            _SignalWaiterDeque(lambda _: login_waiting.set()),
+        )
+        real_hash = accounts.hasher.hash
+
+        def gated_hash(pw):
+            loop.call_soon_threadsafe(register_in_hash.set)
+            assert release_register.wait(timeout=5)
+            return real_hash(pw)
+
+        wrapped_hasher = Mock(wraps=accounts.hasher)
+        wrapped_hasher.hash.side_effect = gated_hash
+        monkeypatch.setattr(accounts, "hasher", wrapped_hasher)
+        transport = httpx.ASGITransport(app=app)
+        try:
+            with ExitStack() as held:
+                for _ in range(3):
+                    assert accounts.password_slots.acquire(blocking=False)
+                    held.callback(accounts.password_slots.release)
+                async with httpx.AsyncClient(
+                    transport=transport, base_url="http://testserver"
+                ) as async_client:
+                    reg_task = asyncio.create_task(
+                        async_client.post(
+                            "/v1/auth/register",
+                            json={
+                                "email": "shared-slot-reg@example.com",
+                                "password": PASSWORD,
+                            },
+                        )
+                    )
+                    await asyncio.wait_for(register_in_hash.wait(), timeout=5)
+                    login_task = asyncio.create_task(
+                        async_client.post(
+                            "/v1/auth/login",
+                            json={"email": email, "password": PASSWORD},
+                        )
+                    )
+                    await asyncio.wait_for(login_waiting.wait(), timeout=5)
+                    assert not login_task.done()
+
+                    release_register.set()
+                    reg_resp, login_resp = await asyncio.wait_for(
+                        asyncio.gather(reg_task, login_task), timeout=5
+                    )
+                    assert reg_resp.status_code == 201
+                    assert login_resp.status_code == 200
+        finally:
+            release_register.set()
+
+    asyncio.run(shared_slot_handoff())
