@@ -23,6 +23,13 @@ class Settings(BaseSettings):
     auth_pepper: SecretStr | None = None
     access_ttl_seconds: int = Field(default=600, ge=60, le=900)
     max_body_bytes: int = Field(default=7 * 1024 * 1024, ge=1024, le=7 * 1024 * 1024)
+    # Entry admission counts live in each API process: N processes admit N times
+    # as much. The peer is the ASGI client after Uvicorn's trusted-proxy rewrite.
+    peer_body_concurrency: int = Field(default=32, ge=1, le=64)
+    preauth_concurrency: int = Field(default=32, ge=1, le=32)
+    # Per API process. Together at most the 40 Starlette request threads.
+    db_pool_size: int = Field(default=10, ge=1, le=20)
+    db_max_overflow: int = Field(default=10, ge=0, le=20)
     photo_upload_concurrency: int = Field(default=4, ge=1, le=16)
     request_body_timeout_seconds: float = Field(default=20, gt=0, le=60)
     photo_user_bytes: int = Field(default=1024**3, gt=0)

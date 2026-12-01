@@ -19,6 +19,8 @@ docker compose --env-file .env up --build
 
 API合约见openapi.json。认证用不透明随机Bearer Access Token，600秒；Refresh绝对30天，轮换、不延长到期，重放撤销整个设备会话族。两者仅SHA256哈希入库。密码为Argon2id。并发刷新视重复使用：一方成功，另一方检测重放并撤销新会话；客户端必须single-flight，丢失刷新响应需重新登录。
 
+API 入口限额和连接池按进程配置。`PEER_BODY_CONCURRENCY` 是同一出口地址的带请求体在途请求上限，默认 32，范围 1–64。`PREAUTH_CONCURRENCY` 是托管食谱、识别、照片、快照和取消请求在读取请求体前的全进程鉴权并发，默认 32，范围 1–32。`DB_POOL_SIZE` 和 `DB_MAX_OVERFLOW` 默认各 10，范围分别为 1–20 和 0–20，取连接最长等待仍为 30 秒；内存 SQLite 用单连接池，不使用这两项。Compose 的 API 服务按同名变量传入，未设置时取上述默认值。出口地址取 Uvicorn 可信代理改写后的客户端：`--forwarded-allow-ips` 必须精确指向本机代理，代理必须覆写 `X-Forwarded-For`；指错时全站共用代理地址的一个额度，放宽到不可信来源时客户端可伪造地址。计数只在单个 API 进程内有效，多进程或多副本会让各上限和同账号 1 个在途请求按进程数放大，扩容前需另行评估共享限流。实测见 [P1-2 / P1-8 证据](../docs/performance/evidence-p1-2-p1-8-admission/README.md)。
+
 Mock邮件默认丢弃内容，不提供公网读取端点；仅ENVIRONMENT=test且MOCK_MAIL_CAPTURE=true时将邮件写容器/tmp/qingshi-test-mail（目录0700、文件0600），供隔离测试读取，不输出日志。真实邮件适配Mailer接口，需另行批准配置；当前默认Mock不能完成真实用户投递，不可公开注册服务。重复注册泛化响应，待验证账号可通过重复注册重发验证信，原密码不会被覆盖。
 
 ```sh

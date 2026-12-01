@@ -1,0 +1,19 @@
+FAIL root    default  api=None/None/None/None rest_unchanged=True other_services_with_keys=-
+     api entrypoint=None command=['sh', '-c', 'alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --no-access-log']
+     default network ipam=None
+FAIL root    override api=None/None/None/None rest_unchanged=True other_services_with_keys=-
+     api entrypoint=None command=['sh', '-c', 'alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --no-access-log']
+     default network ipam=None
+FAIL hk      default  api=None/None/None/None rest_unchanged=True other_services_with_keys=-
+     api entrypoint=None command=['sh', '-c', 'alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --no-access-log --proxy-headers --forwarded-allow-ips=172.30.47.1']
+     default network ipam=[{'subnet': '172.30.47.0/24', 'gateway': '172.30.47.1'}]
+FAIL hk      override api=None/None/None/None rest_unchanged=True other_services_with_keys=-
+     api entrypoint=None command=['sh', '-c', 'alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --no-access-log --proxy-headers --forwarded-allow-ips=172.30.47.1']
+     default network ipam=[{'subnet': '172.30.47.0/24', 'gateway': '172.30.47.1'}]
+FAIL release default  api=None/None/None/None rest_unchanged=True other_services_with_keys=-
+     api entrypoint=['uvicorn'] command=['app.main:create_app', '--factory', '--host', '0.0.0.0', '--no-access-log', '--proxy-headers', '--forwarded-allow-ips=172.30.47.1']
+     default network ipam=[{'subnet': '172.30.47.0/24', 'gateway': '172.30.47.1'}]
+FAIL release override api=None/None/None/None rest_unchanged=True other_services_with_keys=-
+     api entrypoint=['uvicorn'] command=['app.main:create_app', '--factory', '--host', '0.0.0.0', '--no-access-log', '--proxy-headers', '--forwarded-allow-ips=172.30.47.1']
+     default network ipam=[{'subnet': '172.30.47.0/24', 'gateway': '172.30.47.1'}]
+exit=1

@@ -1,0 +1,72 @@
+clone HEAD=a3104bbbdd66089915f02d6d3d6e08867791e10c python=Python 3.12.16
+### run-normal
+$ env PGBIN=$SCRATCH/pg17/bin PYTHON=$SCRATCH/clean/backend/.venv/bin/python CAND=eb6b317adccca8e670106b10540a3b88b91cc806 docs/performance/evidence-p1-2-p1-8-admission/run.sh
+    cand-peer64 | recipe spread 16 | 80/0/0/0 | - | - | 45.2/55.7/60.9 | 55.7 | 0 | None/None | 16 | 16/0 | 16/16/15
+    cand-peer64 | recipe spread 32 | 160/0/0/0 | - | - | 80.8/97.6/110.5 | 97.6 | 258 | 34.4/41.8 | 20 | 32/0 | 20/20/19
+    cand-peer64 | recipe spread 64 | 235/85/0/0 | {'preauth': 85} | - | 98.3/140.0/157.3 | 141.8 | 426 | 39.1/67.6 | 20 | 40/18 | 20/20/19
+    results: $SCRATCH/clean/docs/performance/evidence-p1-2-p1-8-admission/reruns/20261201T112959Z-eb6b317adccc
+exit=0 expected=0 seconds=137 OK
+### verify-normal
+$ env PGBIN=$SCRATCH/pg17/bin PYTHON=$SCRATCH/clean/backend/.venv/bin/python CAND=eb6b317adccca8e670106b10540a3b88b91cc806 docs/performance/evidence-p1-2-p1-8-admission/verify_tests.sh $SCRATCH/out-verify-normal
+    tests-postgresql: 130 passed, 7 warnings in 20.13s (exit 0)
+    tests-new-on-base: 9 failed, 2 warnings in 1.53s (exit 1)
+    baseline comparison expected: pytest exit 1, 9/9 failed, expected 9
+    results: $SCRATCH/out-verify-normal (exit 0)
+exit=0 expected=0 seconds=45 OK
+### verify-failing-tests
+$ env PGBIN=$SCRATCH/pg17/bin PYTHON=$SCRATCH/clean/backend/.venv/bin/python CAND=b72f83f59c1e779f48b7d2e0876328c83141136b docs/performance/evidence-p1-2-p1-8-admission/verify_tests.sh $SCRATCH/out-verify-failing
+    tests-postgresql: 3 failed, 127 passed, 7 warnings in 20.18s (exit 1)
+    tests-new-on-base: 9 failed, 2 warnings in 1.54s (exit 1)
+    baseline comparison expected: pytest exit 1, 9/9 failed, expected 9
+    results: $SCRATCH/out-verify-failing (exit 1)
+exit=1 expected=1 seconds=43 OK
+### verify-broken-startup
+$ env PGBIN=$SCRATCH/pg17/bin PYTHON=$SCRATCH/clean/backend/.venv/bin/python CAND=a03f167f049c2ba37082050763ff8078f1cb3a6a docs/performance/evidence-p1-2-p1-8-admission/verify_tests.sh $SCRATCH/out-verify-broken
+    tests-sqlite: 4 failed, 24 passed, 2 warnings, 102 errors in 3.15s (exit 1)
+    tests-new-on-base: 9 failed, 2 warnings in 1.52s (exit 1)
+    baseline comparison expected: pytest exit 1, 9/9 failed, expected 9
+    results: $SCRATCH/out-verify-broken (exit 1)
+exit=1 expected=1 seconds=7 OK
+### verify-baseline-mismatch
+$ env PGBIN=$SCRATCH/pg17/bin PYTHON=$SCRATCH/clean/backend/.venv/bin/python BASE=eb6b317adccca8e670106b10540a3b88b91cc806 CAND=eb6b317adccca8e670106b10540a3b88b91cc806 docs/performance/evidence-p1-2-p1-8-admission/verify_tests.sh $SCRATCH/out-verify-mismatch
+    tests-postgresql: 130 passed, 7 warnings in 20.08s (exit 0)
+    tests-new-on-base: 9 passed, 2 warnings in 2.07s (exit 0)
+    baseline comparison UNEXPECTED: pytest exit 0, 0/9 failed, expected 9, not failing: ['test_peer_limit_counts_the_client_resolved_by_trusted_proxy', 'test_entry_limits_and_pool_defaults', 'test_entry_limits_and_pool_accept_their_range[limits0]', 'test_entry_limits_and_pool_accept_their_range[limits1]', 'test_same_egress_ordinary_requests_share_the_peer_limit', 'test_recipe_accounts_beyond_eight_submit_from_one_egress', 'test_recipe_shared_peer_limit_releases_every_slot[exception]', 'test_recipe_shared_peer_limit_releases_every_slot[disconnect]', 'test_recovery_wait_leaves_pool_slot_for_requests']
+    results: $SCRATCH/out-verify-mismatch (exit 3)
+exit=3 expected=3 seconds=45 OK
+### verify-existing-dir
+$ env PGBIN=$SCRATCH/pg17/bin PYTHON=$SCRATCH/clean/backend/.venv/bin/python CAND=eb6b317adccca8e670106b10540a3b88b91cc806 docs/performance/evidence-p1-2-p1-8-admission/verify_tests.sh $SCRATCH/out-verify-normal
+    output directory must be new: $SCRATCH/out-verify-normal
+exit=2 expected=2 seconds=1 OK
+### run-broken-startup
+$ env PGBIN=$SCRATCH/pg17/bin PYTHON=$SCRATCH/clean/backend/.venv/bin/python CAND=a03f167f049c2ba37082050763ff8078f1cb3a6a docs/performance/evidence-p1-2-p1-8-admission/run.sh $SCRATCH/out-run-broken
+    pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
+    peer_body_concurrency
+      Input should be greater than or equal to 1 [type=greater_than_equal]
+        For further information visit https://errors.pydantic.dev/2.14/v/greater_than_equal
+exit=1 expected=1 seconds=26 OK
+### run-into-results
+$ env PGBIN=$SCRATCH/pg17/bin PYTHON=$SCRATCH/clean/backend/.venv/bin/python CAND=eb6b317adccca8e670106b10540a3b88b91cc806 docs/performance/evidence-p1-2-p1-8-admission/run.sh docs/performance/evidence-p1-2-p1-8-admission/results/rerun
+    refusing to write into the archived results: $SCRATCH/clean/docs/performance/evidence-p1-2-p1-8-admission/results/rerun
+exit=2 expected=2 seconds=0 OK
+### compose-normal
+$ env DOCKER=$SCRATCH/dockercli/docker/docker DOCKER_CONFIG=$SCRATCH/dockercfg PYTHON=python3 AFTER=eb6b317adccca8e670106b10540a3b88b91cc806 docs/performance/evidence-p1-2-p1-8-admission/verify_compose.sh $SCRATCH/out-compose-normal
+    ok   release override api=48/16/12/6 rest_unchanged=True other_services_with_keys=-
+         api entrypoint=['uvicorn'] command=['app.main:create_app', '--factory', '--host', '0.0.0.0', '--no-access-log', '--proxy-headers', '--forwarded-allow-ips=172.30.47.1']
+         default network ipam=[{'subnet': '172.30.47.0/24', 'gateway': '172.30.47.1'}]
+    exit=0
+exit=0 expected=0 seconds=3 OK
+### compose-before-mapping
+$ env DOCKER=$SCRATCH/dockercli/docker/docker DOCKER_CONFIG=$SCRATCH/dockercfg PYTHON=python3 AFTER=466eab0a7e86ffe9b6775edfca5d85a06a5f20b1 docs/performance/evidence-p1-2-p1-8-admission/verify_compose.sh $SCRATCH/out-compose-before
+(interrupted before logging; rerun into a new directory)
+$ env DOCKER=... DOCKER_CONFIG=... PYTHON=python3 AFTER=466eab0a7e86ffe9b6775edfca5d85a06a5f20b1 docs/performance/evidence-p1-2-p1-8-admission/verify_compose.sh $SCRATCH/out-compose-before-2
+    FAIL root    default  api=None/None/None/None rest_unchanged=True other_services_with_keys=-
+    FAIL root    override api=None/None/None/None rest_unchanged=True other_services_with_keys=-
+    FAIL hk      default  api=None/None/None/None rest_unchanged=True other_services_with_keys=-
+    FAIL hk      override api=None/None/None/None rest_unchanged=True other_services_with_keys=-
+    FAIL release default  api=None/None/None/None rest_unchanged=True other_services_with_keys=-
+    FAIL release override api=None/None/None/None rest_unchanged=True other_services_with_keys=-
+exit=1 expected=1 seconds=2 OK
+results/ SHA-256 unchanged (14 files)
+git status entries after: 0
+reruns: 20261201T112959Z-eb6b317adccc

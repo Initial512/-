@@ -462,7 +462,7 @@ def _queued_requests(env, n, monkeypatch):  # noqa: F811
 def test_pg_parallel_consume_one_send_exactly_one_winner(paid, monkeypatch):
     env = paid  # noqa: F811
     pg_only(env)
-    # 12 < SQLAlchemy default pool (5 + 10 overflow): all hold a connection.
+    # 12 < API pool (10 + 10 overflow): all hold a connection.
     rids = _queued_requests(env, 12, monkeypatch)
     sends(env, "recognition", 1)
     barrier = threading.Barrier(len(rids), timeout=30)

@@ -1,0 +1,52 @@
+Clean-checkout rerun of a3104bbbdd66089915f02d6d3d6e08867791e10c (scripts) with CAND=eb6b317adccca8e670106b10540a3b88b91cc806 (code)
+date: 2026-12-01, macOS 27.2.1 arm64 (Apple M6, 12 cores)
+
+Checkout
+  git clone --branch codex/api-admission-capacity <local repo> $SCRATCH/clean     # HEAD a3104bb, git status empty
+  (cd backend && uv sync --frozen --python 3.12)                                  # Python 3.12.16
+  git ls-files -s: run.sh, verify_tests.sh, verify_compose.sh are 100755; run directly, not via bash
+Tools
+  PostgreSQL 17.12 (conda-forge build), each script starts its own Unix-socket-only cluster
+  Docker CLI 29.10.1 + Compose v5.8.1 (static binaries, no daemon; `config` needs none)
+Throwaway candidates, committed only inside the scratch clone (not in the shared repository):
+  b72f83f59c1e779f48b7d2e0876328c83141136b  eb6b317 with peer_body_concurrency default 8 (app starts, tests fail)
+  a03f167f049c2ba37082050763ff8078f1cb3a6a  eb6b317 with peer_body_concurrency default 0 (Settings rejects it at startup)
+
+Exit codes (full commands and output tails in commands-and-exit-codes.txt)
+  step                       command                                                     expected  actual
+  run-normal                 run.sh  (default output reruns/<UTC>-eb6b317adccc)          0         0   137 s
+  verify-normal              verify_tests.sh <new dir>                                    0         0
+  verify-failing-tests       CAND=b72f83f verify_tests.sh <new dir>                       1         1   SQLite 3 failed/123 passed/4 skipped; PG 3 failed/127 passed
+  verify-broken-startup      CAND=a03f167 verify_tests.sh <new dir>                       1         1   SQLite 4 failed/24 passed/102 errors; PG migration failed
+  verify-baseline-mismatch   BASE=CAND=eb6b317 verify_tests.sh <new dir>                  3         3   9 selected tests passed on "baseline"
+  verify-existing-dir        verify_tests.sh <existing dir>                               2         2
+  run-broken-startup         CAND=a03f167 run.sh <new dir>                                1         1   prints the Settings ValidationError
+  run-into-results           run.sh results/rerun                                         2         2
+  compose-normal             AFTER=eb6b317 verify_compose.sh <new dir>                    0         0
+  compose-before-mapping     AFTER=466eab0 verify_compose.sh <new dir>                    1         1   API values absent (first attempt was interrupted
+                                                                                                         before logging; rerun into a new directory)
+  The three failing-test cases of b72f83f: test_entry_limits_and_pool_defaults,
+  test_same_egress_ordinary_requests_share_the_peer_limit, test_recipe_accounts_beyond_eight_submit_from_one_egress.
+
+verify-normal (five files: test_proxy, test_api, test_auth, test_recipe_admission, test_readiness)
+  SQLite (file per test)         126 passed, 4 skipped (PostgreSQL-only), exit 0
+  PostgreSQL 17.12, head 0020    130 passed, exit 0
+  baseline cb95be8 + new tests   9/9 expected failures, pytest exit 1 -> "expected"
+  Named coverage on PostgreSQL (coverage-postgresql.txt, 39 passed): recipe admission scoped to verified account,
+  slot released after unhandled exception and after client disconnect, session recheck after body (logout, expiry),
+  login password-slot waits, all 25 readiness tests including the default-pool case, in-memory SQLite and pool defaults.
+
+Full backend suite from the same clone (not part of the scripts)
+  SQLite      574 passed, 48 skipped, exit 0
+  PostgreSQL  622 passed, exit 0
+
+In-memory SQLite regression on the previous candidate 41144f6 (eb6b317's test_api.py copied in)
+  pytest -k in_memory: 2 failed, TypeError: Invalid argument(s) 'max_overflow' sent to create_engine()
+
+Measurement rerun vs archived results/ (41144f6)
+  results/ SHA-256 of all 14 files unchanged before and after (results-sha256-unchanged.txt)
+  Every scenario at or below its cap has identical accepted/429 counts. Bursts above a cap (64 at cap 32,
+  preauth-limited recipe bursts, 16-64 at cap 8) differ by timing, as between archived variants.
+  All 6 variants: 0 x 503; every 429 carries Retry-After: 5.
+  Raw per-request JSON of this rerun, the compose JSON and the failure-path outputs are kept, git-ignored,
+  in ../../reruns/clean-a3104bb/.

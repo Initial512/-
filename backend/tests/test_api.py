@@ -2,11 +2,14 @@ import base64
 import hashlib
 import io
 import json
+import os
 import socket
 from uuid import uuid4
 import pytest
 from PIL import Image
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.pool import QueuePool, SingletonThreadPool
 from app.config import Settings
 from app.db import Base
 from app.main import RequestLimits, create_app
@@ -78,6 +81,80 @@ def test_flow(client):
 @pytest.mark.parametrize("path", ["/health/live", "/health/ready"])
 def test_health(client, path):
     assert client.get(path).status_code == 200
+
+
+def legacy_settings(**overrides):
+    return Settings(
+        mock_access_token=TOKEN,
+        auth_mode="legacy_mock",
+        environment="test",
+        **overrides,
+    )
+
+
+def test_entry_limits_and_pool_defaults(tmp_path):
+    # File SQLite by default; the isolated PostgreSQL when the suite runs on it.
+    url = os.getenv("QINGSHI_AUTH_TEST_DATABASE", f"sqlite:///{tmp_path}/limits.sqlite")
+    app = create_app(legacy_settings(database_url=url))
+    pool = app.state.engine.pool
+    assert type(pool) is QueuePool
+    assert (pool.size(), pool._max_overflow, pool.timeout()) == (10, 10, 30)
+    with app.state.engine.connect() as conn:
+        assert conn.execute(text("SELECT 1")).scalar_one() == 1
+    (limits,) = [m for m in app.user_middleware if m.cls is RequestLimits]
+    assert (limits.kwargs["peer_limit"], limits.kwargs["preauth_limit"]) == (32, 32)
+    app.state.engine.dispose()
+
+
+@pytest.mark.parametrize("url", ["sqlite://", "sqlite:///:memory:"])
+def test_in_memory_sqlite_app_starts_and_queries(url):
+    app = create_app(legacy_settings(database_url=url))
+    assert type(app.state.engine.pool) is SingletonThreadPool
+    with app.state.engine.connect() as conn:
+        assert conn.execute(text("SELECT 1")).scalar_one() == 1
+    app.state.engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("peer_body_concurrency", 0),
+        ("peer_body_concurrency", 65),
+        ("preauth_concurrency", 0),
+        ("preauth_concurrency", 33),
+        ("db_pool_size", 0),
+        ("db_pool_size", 21),
+        ("db_max_overflow", -1),
+        ("db_max_overflow", 21),
+    ],
+)
+def test_entry_limits_and_pool_bounds(field, value):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        legacy_settings(**{field: value})
+
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        dict(
+            peer_body_concurrency=1,
+            preauth_concurrency=1,
+            db_pool_size=1,
+            db_max_overflow=0,
+        ),
+        dict(
+            peer_body_concurrency=64,
+            preauth_concurrency=32,
+            db_pool_size=20,
+            db_max_overflow=20,
+        ),
+    ],
+)
+def test_entry_limits_and_pool_accept_their_range(limits):
+    cfg = legacy_settings(**limits)
+    assert {name: getattr(cfg, name) for name in limits} == limits
 
 
 def test_recognition_decode_does_not_block_event_loop(client, monkeypatch):

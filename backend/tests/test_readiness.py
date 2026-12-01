@@ -505,9 +505,10 @@ def test_recovery_refresh_waits_for_stale_refresh(prod_ready_env, monkeypatch):
 
 
 def test_recovery_wait_leaves_pool_slot_for_requests(prod_ready_env, monkeypatch):
-    """Default pool (5 + 10): 13 slots busy, the stale refresh holds the 14th.
+    """Default pool (10 + 10): all but two slots busy, the stale refresh holds
+    the next one.
 
-    While recovery probes wait for the stale refresh, the 15th slot must stay
+    While recovery probes wait for the stale refresh, the last slot must stay
     free, so an invalid login still gets 401 auth instead of a 30 s pool
     timeout and 503 server.
     """
@@ -517,7 +518,8 @@ def test_recovery_wait_leaves_pool_slot_for_requests(prod_ready_env, monkeypatch
         pytest.skip("requires isolated PostgreSQL")
     pool = engine.pool
     assert type(pool).__name__ == "QueuePool"
-    assert (pool.size(), pool._max_overflow, pool.timeout()) == (5, 10, 30)
+    assert (pool.size(), pool._max_overflow, pool.timeout()) == (10, 10, 30)
+    capacity = pool.size() + pool._max_overflow
     readiness = app.state.readiness
     joined, lock = [0], threading.Lock()
     original = readiness._join
@@ -550,14 +552,14 @@ def test_recovery_wait_leaves_pool_slot_for_requests(prod_ready_env, monkeypatch
 
     schema_order = (*PRODUCTION_SCHEMA, *CORE_SCHEMA)
     recovery = 3
-    others = [engine.connect() for _ in range(13)]
+    others = [engine.connect() for _ in range(capacity - 2)]
     event.listen(engine, "after_cursor_execute", hold)
     try:
         with captured(app) as sql, ThreadPoolExecutor(recovery + 1) as workers:
             stale = workers.submit(probe, client)
             assert entered.wait(10)
             wait_joined(1)
-            assert pool.checkedout() == 14
+            assert pool.checkedout() == capacity - 1
             _set_revisions(app, ["0019"])
             assert probe(client) == (503, "schema_not_ready")
             _set_revisions(app, [REVISION])
@@ -586,7 +588,7 @@ def test_recovery_wait_leaves_pool_slot_for_requests(prod_ready_env, monkeypatch
             }
             print("default-pool observation:", observed)
             assert outcome[:2] == (401, "auth") and elapsed < 10, observed
-            assert (slots_in_use, recovery_joined) == (14, recovery), observed
+            assert (slots_in_use, recovery_joined) == (capacity - 1, recovery), observed
             assert not stale.done() and not any(f.done() for f in probes)
             # Recovery has not started a parallel schema round.
             assert [s for s in sql if s in schema_order] == [PRODUCTION_SCHEMA[0]]
