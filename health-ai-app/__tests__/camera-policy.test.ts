@@ -50,8 +50,12 @@ test('production camera wiring saves locally before explicit consent and removes
   assert.match(overlay, /cameraPhotos=\{cameraPhotos\}/);
   assert.match(overlay, /takePictureAsync\(\{quality: 1, exif: false, shutterSound: false\}\)/);
   assert.match(overlay, /takePictureAsync\(\{pictureRef: true, quality: 1, exif: false, shutterSound: false\}\)/);
-  assert.match(overlay, /native\.savePictureRef\(ref, \{quality: 1\}\)/);
-  assert.match(overlay, /finally \{\s*ref\.release\(\);/);
+  assert.match(overlay, /captureAndroidPhotoWithPreview\(\{/);
+  assert.match(overlay, /savePictureRef: \(ref, options\) => native\.savePictureRef\(ref, options\)/);
+  assert.match(overlay, /deriveCameraPreviewSpec\(size, PixelRatio\.get\(\)\)/);
+  assert.match(capture, /setCameraPhoto\(next\.previewUri \?\? next\.input\.sourceUri\)/);
+  assert.match(capture, /sourceUri: asset\.uri/);
+  assert.match(read('src/infrastructure/photos/cameraPreview.ts'), /finally \{\s*ref\.release\(\);/);
   for (const file of ['src/ui/moonlight/Surface.tsx','src/ui/moonlight/theme.tsx','src/features/me/StaticScreens.tsx']) assert.doesNotMatch(read(file), /expo-blur|BlurView|canBlur|reducedGlass|setReducedGlass/);
   assert.doesNotMatch(read('src/features/dashboard/MoonlightHome.tsx'), /AI 未设置|减少透明效果/);
 });

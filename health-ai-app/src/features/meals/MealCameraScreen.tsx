@@ -27,7 +27,7 @@ const albumPorts = {
   },
 };
 
-export type CameraAsset = {uri: string; width?: number; height?: number; fileId?: string; capturedAtUtc?: number; exif?: {DateTimeOriginal?: unknown; OffsetTimeOriginal?: unknown} | null};
+export type CameraAsset = {uri: string; previewUri?: string; width?: number; height?: number; fileId?: string; capturedAtUtc?: number; exif?: {DateTimeOriginal?: unknown; OffsetTimeOriginal?: unknown} | null};
 export type CameraPhotoPort = {
   capture: (view: Pick<CameraView, 'takePictureAsync'>, isActive: () => boolean) => Promise<CameraAsset | undefined>;
   release: (asset: CameraAsset) => Promise<void>;
