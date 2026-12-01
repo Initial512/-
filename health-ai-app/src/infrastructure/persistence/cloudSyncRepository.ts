@@ -1,5 +1,12 @@
+import { normalizeNutritionTarget } from '../../domain/dashboard/dashboard.ts';
+import { needsNutritionPlanConfirmation } from '../../domain/health/nutritionPlan.ts';
+import { pickProfileDetails, validateProfileDetails } from '../../domain/health/profileDetails.ts';
 import { CHANGED_INITIAL_MANIFEST_V2, INITIAL_MANIFEST_V2, INVALID_OPERATION_ID, NEW_OPERATION_ID } from './cloudSyncSql.ts';
+import { readDashboardTarget } from './dashboardRepository.ts';
+import { PlanningError, readCurrentPlanning } from './healthRepository.ts';
+import { officialPhoto } from './jobFilters.ts';
 import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor, type SqlValue } from './sqlDatabase.ts';
+import { snapshotFoodsJson } from './sqlFragments.ts';
 
 export type SyncEntityType = 'meal' | 'profile' | 'nutrition_plan' | 'weight_entry';
 export type SyncRecord = {
@@ -115,6 +122,49 @@ export async function serializeEntity(tx: SqlExecutor, entityType: SyncEntityTyp
   return weight && weight.deleted_at === null
     ? { deleted: false, payload: { schema_version: 1, weight } }
     : { deleted: true, payload: { schema_version: 1 } };
+}
+
+/** Compare stored content, since applying a record can preserve local fields or only update bookkeeping. */
+export async function readConflictContent(tx: SqlExecutor, { entity_type: type, entity_id: id }: SyncRecord, now: number): Promise<unknown> {
+  if (type === 'weight_entry') return tx.getFirstAsync(
+    'SELECT measured_at,weight_kg FROM weight_entries WHERE id=? AND deleted_at IS NULL', [id]);
+  if (type === 'nutrition_plan') {
+    const target = normalizeNutritionTarget(await readDashboardTarget(tx, now));
+    const planning = await readCurrentPlanning(tx).catch(error => {
+      // Home omits the confirmation notice if the local profile cannot be read.
+      if (error instanceof PlanningError && error.code === 'corrupt') return null;
+      throw error;
+    });
+    return { target: target && { kcal: target.kcal, protein: target.protein, fat: target.fat, carbs: target.carbs },
+      needsConfirmation: needsNutritionPlanConfirmation(planning?.profile?.revision, planning?.current?.profile_revision) };
+  }
+  if (type === 'profile') {
+    const { deleted, payload } = await serializeEntity(tx, type, id);
+    if (deleted) return null;
+    const profile = object(payload.profile);
+    const details = object(payload.details);
+    const picked = details.profileRevision === profile.revision ? pickProfileDetails(details.details) : null;
+    return { input: parsed(profile.input_json), eligibility: profile.eligibility_status, onboardingSeen: payload.onboarding_seen,
+      exerciseFrequency: picked && validateProfileDetails(picked) ? picked.exerciseFrequency : null };
+  }
+  const meal = await tx.getFirstAsync<Row & { revision: number }>(`SELECT captured_at_utc,local_tz_offset_min,statistics_date,meal_type,status,user_description,revision,
+    ${snapshotFoodsJson('m')} AS snapshot_foods FROM meals m WHERE id=? AND deleted_at IS NULL AND status<>'cancelled'`, [id]);
+  if (!meal) return null;
+  const { revision, snapshot_foods, ...content } = meal;
+  const [photos, foods, corrections] = await Promise.all([
+    tx.getAllAsync(`SELECT p.id,p.status,p.sha256,p.capture_source FROM meal_photos p
+      WHERE p.meal_id=? AND p.status<>'deleted' AND ${officialPhoto('p')} ORDER BY p.created_at,p.id`, [id]),
+    tx.getAllAsync<Row>(`SELECT id,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,intake_ratio,source_photo_id,
+      (source_kind IN ('database','recipe_template','ai_fallback') AND trim(source_ref)<>'' AND trim(source_version)<>'') AS has_nutrition_source
+      FROM food_items WHERE meal_id=? AND meal_revision=? AND status<>'deleted' ORDER BY id`, [id, revision]),
+    tx.getAllAsync<Row>(`SELECT c.display_name,c.portion_note,c.estimate_json,c.intake_ratio,f.source_photo_id FROM meal_food_corrections c
+      LEFT JOIN food_items f ON f.id=c.food_id AND f.meal_id=c.meal_id
+      WHERE c.meal_id=? AND (c.food_id IS NULL OR c.linked_revision=?) ORDER BY c.created_at,c.id`, [id, revision]),
+  ]);
+  const portions = new Map(rows(parsed(snapshot_foods)).map(({ id, whole_dish, visible_count, estimated_portion_g }) =>
+    [id, { whole_dish, visible_count, estimated_portion_g }]));
+  return { content, photos, foods: foods.map(({ id, ...food }) => ({ ...food, portion: portions.get(id) })),
+    corrections: corrections.map(({ estimate_json, ...correction }) => ({ ...correction, estimate: parsed(estimate_json) })) };
 }
 
 async function ensureOperationIds(tx: SqlExecutor, limit?: number): Promise<number> {

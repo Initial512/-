@@ -113,6 +113,10 @@ export function assessHealth(input: HealthInput): Assessment {
   } };
 }
 
+export function needsNutritionPlanConfirmation(profileRevision: number | null | undefined, planProfileRevision: number | null | undefined): boolean {
+  return typeof profileRevision === 'number' && typeof planProfileRevision === 'number' && profileRevision > planProfileRevision;
+}
+
 export function reviewStatus(confirmedAt: number, now: number): { dueAt: number; due: boolean; clockReversed: boolean } {
   if (!Number.isSafeInteger(confirmedAt) || !Number.isSafeInteger(now) || confirmedAt < 0 || now < 0) throw new Error('无效时间');
   const dueAt = confirmedAt + REVIEW_PERIOD_MS;

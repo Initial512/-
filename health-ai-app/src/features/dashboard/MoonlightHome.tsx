@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatMealTitle } from '../../utils/foodDisplay.ts';
+import { needsNutritionPlanConfirmation } from '../../domain/health/nutritionPlan.ts';
 import { addDays, formatClock, formatDayLabel, weekOf, parseIsoDate, weekdayOf } from '../../domain/time/display.ts';
 import type { PlanningState } from '../../application/healthPlanning.ts';
 import { Card, FadeIn, SectionHeader, colors, mistBlueTheme, quietCardShadow, radius, tabBarHeight, rootTitleStyle } from '../../ui/qingshi/index.tsx';
@@ -47,10 +48,7 @@ export function MoonlightHome({ state, hasKey, managed, pauseReason, onRecords, 
     : data.incompleteCount ? '有记录缺少营养估算，暂不计算剩余' : calorieCopy?.hint;
   const periods = mealCalories(data?.meals ?? []);
   const maxMealKcal = Math.max(1, ...periods.map(p => p.kcal ?? 0));
-  const profileRevision = planning?.profile?.revision;
-  const planProfileRevision = planning?.current?.profile_revision;
-  const profileEditedSincePlan = typeof profileRevision === 'number' && typeof planProfileRevision === 'number'
-    && profileRevision > planProfileRevision;
+  const profileEditedSincePlan = needsNutritionPlanConfirmation(planning?.profile?.revision, planning?.current?.profile_revision);
   // 首读超过 300ms 才出占位，避免一闪。
   const showSkeleton = useDelayedFlag(state.kind === 'loading');
   return <MoonlightScene><View style={s.root}>

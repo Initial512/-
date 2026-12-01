@@ -24,6 +24,7 @@ function syncStub(value: CloudSyncStatus = status) {
     grantConsent: jest.fn<CloudSyncController['grantConsent']>(async () => undefined),
     dismissConsentPrompt: jest.fn<CloudSyncController['dismissConsentPrompt']>(),
     revokeConsent: jest.fn<CloudSyncController['revokeConsent']>(async () => undefined),
+    markConflictsRead: jest.fn<CloudSyncController['markConflictsRead']>(async () => undefined),
     runNow: jest.fn<CloudSyncController['runNow']>(async () => undefined),
   };
 }
@@ -64,6 +65,65 @@ test('云同步详情显示状态、立即同步和总开关，未授权时不�
   expect(screen.queryByRole('button', { name: '同意并开启同步' })).toBeNull();
   expect(sync.grantConsent).not.toHaveBeenCalled();
   expect(sync.runNow).not.toHaveBeenCalled();
+});
+
+test('云同步只展示冲突数量和云端处理结果，确认只提交点击时展示的提示', async () => {
+  const shown = { count: 2, throughId: 5, generation: 1, ownerUserId: 'owner-a', datasetId: 'dataset-a' };
+  const incoming = { ...shown, count: 3, throughId: 6 };
+  const remaining = { ...incoming, count: 1 };
+  const copy = (count: number) => `有 ${count} 条记录在多设备同步时发生冲突，已采用云端版本。`;
+  const sync = syncStub({ ...authorized, conflictNotice: shown });
+  await render(<Providers><GeneralSettingsScreen sync={asSync(sync)} onBack={() => {}} onClearCache={async () => {}} onOpenSync={() => {}} /></Providers>);
+  expect(await screen.findByRole('button', { name: '云同步，已同步' })).toBeTruthy();
+  expect(screen.queryByText(copy(2))).toBeNull();
+  expect(screen.queryByRole('button', { name: '标为已读' })).toBeNull();
+
+  jest.useFakeTimers();
+  const acknowledge = Promise.withResolvers<void>();
+  const view = await render(<Providers><SyncSettingsScreen sync={asSync(sync)} onBack={() => {}} /></Providers>);
+  try {
+    expect(await screen.findByText(copy(2))).toBeTruthy();
+    expect(screen.queryByText(/owner-a|dataset-a/)).toBeNull();
+    sync.markConflictsRead.mockReturnValueOnce(acknowledge.promise);
+    await fireEvent.press(screen.getByRole('button', { name: '标为已读' }));
+    expect(sync.markConflictsRead).toHaveBeenCalledWith(shown);
+    expect(screen.getByRole('button', { name: '标为已读' })).toBeDisabled();
+
+    sync.getStatus.mockResolvedValueOnce({ ...authorized, conflictNotice: incoming });
+    await act(async () => { await jest.advanceTimersByTimeAsync(3_000); });
+    expect(screen.getByText(copy(3))).toBeTruthy();
+    sync.getStatus.mockResolvedValueOnce({ ...authorized, conflictNotice: remaining });
+    await act(async () => { acknowledge.resolve(); });
+    expect(screen.queryByText(copy(3))).toBeNull();
+    expect(screen.getByText(copy(1))).toBeTruthy();
+    expect(sync.markConflictsRead).toHaveBeenCalledTimes(1);
+
+    sync.getStatus.mockResolvedValue(authorized);
+    await fireEvent.press(screen.getByRole('button', { name: '标为已读' }));
+    expect(sync.markConflictsRead).toHaveBeenLastCalledWith(remaining);
+    expect(screen.queryByRole('button', { name: '标为已读' })).toBeNull();
+    expect(sync.runNow).not.toHaveBeenCalled();
+  } finally { await view.unmount(); jest.useRealTimers(); }
+});
+
+test('更换账号时旧提示立即隐藏，重开云同步页从持久状态刷新', async () => {
+  const withNotice = { ...authorized, conflictNotice: { count: 1, throughId: 8, generation: 1, ownerUserId: 'owner-a', datasetId: 'dataset-a' } };
+  const a = syncStub(withNotice);
+  const b = syncStub(authorized);
+  const renderScreen = (sync: SyncStub) => <Providers><SyncSettingsScreen sync={asSync(sync)} onBack={() => {}} /></Providers>;
+  const view = await render(renderScreen(a));
+  expect(await screen.findByRole('button', { name: '标为已读' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: '立即同步' }));
+  await view.rerender(renderScreen(b));
+  expect(screen.queryByRole('button', { name: '标为已读' })).toBeNull();
+  await view.unmount();
+
+  const freshRead = Promise.withResolvers<CloudSyncStatus>();
+  a.getStatus.mockReturnValueOnce(freshRead.promise);
+  await render(renderScreen(a));
+  expect(screen.queryByRole('button', { name: '标为已读' })).toBeNull();
+  await act(async () => { freshRead.resolve(withNotice); });
+  expect(screen.getByRole('button', { name: '标为已读' })).toBeTruthy();
 });
 
 test('隔离记录明确显示未同步，鉴权失效禁用立即同步', async () => {
