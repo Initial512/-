@@ -837,7 +837,10 @@ def test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh(
     assert sql == [VERSION_SQL]
 
 
-def test_two_failed_middle_rounds_keep_waiting_for_stale_refresh(prod_ready_env, monkeypatch):
+@pytest.mark.parametrize("return_delay", [0, 0.35], ids=["immediate", "delayed-checkin"])
+def test_two_failed_middle_rounds_keep_waiting_for_stale_refresh(
+    prod_ready_env, monkeypatch, return_delay
+):
     """A second failed round whose direct predecessor already ended must still
     leave later probes waiting for the stale round further down the chain."""
     client, app, _ = prod_ready_env
@@ -848,11 +851,25 @@ def test_two_failed_middle_rounds_keep_waiting_for_stale_refresh(prod_ready_env,
     local = threading.local()
     failing = [0]  # number of upcoming leaders whose connection breaks
     first_done = threading.Event()
+    late_joined, late_waiting = threading.Event(), threading.Event()
+    late_pending = [False]
     original_join, original_finish = readiness._join, readiness._finish
+    original_return = pool._return_conn
+    returned = threading.Condition()
+    return_count = [0]
+    delay_checkins = [False]
     schema_order = (*PRODUCTION_SCHEMA, *CORE_SCHEMA)
     followers = 3
     workers = ThreadPoolExecutor(followers + 4)
     side = {}
+
+    def return_connection(record):
+        original_return(record)
+        with returned:
+            return_count[0] += 1
+            returned.notify_all()
+
+    monkeypatch.setattr(pool, "_return_conn", return_connection)
 
     def wait_joined(count):
         deadline = time.monotonic() + 10
@@ -860,8 +877,21 @@ def test_two_failed_middle_rounds_keep_waiting_for_stale_refresh(prod_ready_env,
             assert time.monotonic() < deadline
             time.sleep(0.005)
 
+    def wait_returned(count):
+        with returned:
+            assert returned.wait_for(lambda: return_count[0] >= count, timeout=10)
+
+    def delay_checkin(*_):
+        if delay_checkins[0]:
+            time.sleep(return_delay)
+
     def join(production):
         result = original_join(production)
+        if late_pending[0]:
+            late_pending[0] = False
+            local.late_probe = True
+            side["late_join"] = result
+            late_joined.set()
         with lock:
             joined[0] += 1
             nth = None
@@ -911,6 +941,7 @@ def test_two_failed_middle_rounds_keep_waiting_for_stale_refresh(prod_ready_env,
             assert exit_gate.wait(20)
 
     event.listen(engine, "after_cursor_execute", hold)
+    event.listen(engine, "checkin", delay_checkin)
     try:
         with captured(app) as sql:
             stale = workers.submit(probe, client)
@@ -927,10 +958,14 @@ def test_two_failed_middle_rounds_keep_waiting_for_stale_refresh(prod_ready_env,
             # Both failed rounds answered while the stale round is still paused.
             assert not stale.done()
 
+            with returned:
+                before_return = return_count[0]
             before = joined[0]
+            delay_checkins[0] = True
             later = [workers.submit(probe, client) for _ in range(followers)]
             wait_joined(before + followers)
-            time.sleep(0.2)
+            wait_returned(before_return + followers)
+            delay_checkins[0] = False
             # Until the stale round ends: no schema SQL, no extra connection.
             assert [s for s in sql if s in schema_order] == [PRODUCTION_SCHEMA[0]]
             assert pool.checkedout() == 1
@@ -939,10 +974,24 @@ def test_two_failed_middle_rounds_keep_waiting_for_stale_refresh(prod_ready_env,
             stale_gate.set()
             assert stale.result(20) == (200, None)
             assert exit_held.wait(10)
-            before = joined[0]
+            with readiness.lock:
+                recovery_refresh = readiness.refreshing[True]
+            original_recovery_wait = recovery_refresh.done.wait
+
+            def wait_for_recovery(timeout=None):
+                if getattr(local, "late_probe", False):
+                    late_waiting.set()
+                return original_recovery_wait(timeout)
+
+            monkeypatch.setattr(recovery_refresh.done, "wait", wait_for_recovery)
+            with returned:
+                before_return = return_count[0]
+            late_pending[0] = True
             late = workers.submit(probe, client)
-            wait_joined(before + 1)
-            time.sleep(0.2)
+            assert late_joined.wait(10)
+            assert side["late_join"] == (recovery_refresh, False)
+            wait_returned(before_return + 1)
+            assert late_waiting.wait(10), "late probe did not enter recovery done.wait"
             # Stale result not cached; nothing published before the new round exits.
             assert not late.done() and not any(f.done() for f in later)
             exit_gate.set()
@@ -952,6 +1001,7 @@ def test_two_failed_middle_rounds_keep_waiting_for_stale_refresh(prod_ready_env,
         exit_gate.set()
         first_done.set()
         event.remove(engine, "after_cursor_execute", hold)
+        event.remove(engine, "checkin", delay_checkin)
         workers.shutdown(wait=True)
 
     assert results == [(200, None)] * (followers + 1)
