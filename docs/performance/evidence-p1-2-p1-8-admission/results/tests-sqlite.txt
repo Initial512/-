@@ -1,0 +1,17 @@
+## tests-sqlite
+source=cand 41144f64f1b86e6744d8c445c3fa64117deaad21
+database=isolated SQLite per test
+command: python -m pytest -q -p no:cacheprovider -rs tests/test_proxy.py tests/test_api.py tests/test_auth.py tests/test_recipe_admission.py tests/test_readiness.py
+........................................................................ [ 56%]
+....s....s.....................................s...s....                 [100%]
+=============================== warnings summary ===============================
+
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_auth.py:615: row-lock concurrency must be checked on PostgreSQL
+SKIPPED [1] tests/test_auth.py:678: run registration race on PostgreSQL
+SKIPPED [1] tests/test_readiness.py:354: requires isolated PostgreSQL
+SKIPPED [1] tests/test_readiness.py:518: requires isolated PostgreSQL
+124 passed, 4 skipped, 7 warnings in 20.75s
+exit=0

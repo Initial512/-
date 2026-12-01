@@ -1,0 +1,24 @@
+## tests-new-on-base
+source=base-with-cand-tests cb95be8e30ca6678a5901883f1dc15eeee514545
+tests copied from 41144f64f1b86e6744d8c445c3fa64117deaad21
+database=p128_base
+command: python -m pytest -q -p no:cacheprovider -rs --tb=line -k peer_limit\ or\ entry_limits\ or\ same_egress\ or\ beyond_eight\ or\ shared_peer\ or\ recovery_wait_leaves tests/test_proxy.py tests/test_api.py tests/test_recipe_admission.py tests/test_readiness.py
+alembic_version=0020
+FF........FFFFFFF                                                        [100%]
+=================================== FAILURES ===================================
+/Users/initial512/.kiro/crew/scratch/153b02f4/p128t.F4zSvh/base/backend/tests/test_proxy.py:53: TypeError: RequestLimits.__init__() got an unexpected keyword argument 'peer_limit'
+/Users/initial512/.kiro/crew/scratch/153b02f4/p128t.F4zSvh/base/backend/tests/test_api.py:97: assert (5, 10, 30.0) == (10, 10, 30)
+/Users/initial512/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/pydantic_settings/main.py:176: pydantic_core._pydantic_core.ValidationError: 4 validation errors for Settings
+/Users/initial512/Desktop/AI健康APP/backend/.venv/lib/python3.12/site-packages/pydantic_settings/main.py:176: pydantic_core._pydantic_core.ValidationError: 4 validation errors for Settings
+/Users/initial512/.kiro/crew/scratch/153b02f4/p128t.F4zSvh/base/backend/tests/test_recipe_admission.py:354: assert [200, 200, 20...200, 200, ...] == [200, 200, 20...200, 200, ...]
+/Users/initial512/.kiro/crew/scratch/153b02f4/p128t.F4zSvh/base/backend/tests/test_recipe_admission.py:373: assert (8, 8, 16) == (9, 9, 18)
+/Users/initial512/.kiro/crew/scratch/153b02f4/p128t.F4zSvh/base/backend/tests/test_recipe_admission.py:414: assert 202 == 429
+/Users/initial512/.kiro/crew/scratch/153b02f4/p128t.F4zSvh/base/backend/tests/test_recipe_admission.py:414: assert 202 == 429
+/Users/initial512/.kiro/crew/scratch/153b02f4/p128t.F4zSvh/base/backend/tests/test_readiness.py:521: assert (5, 10, 30.0) == (10, 10, 30)
+=============================== warnings summary ===============================
+
+tests/test_recipe_admission.py::test_same_egress_ordinary_requests_share_the_peer_limit
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+9 failed, 8 passed, 74 deselected, 2 warnings in 1.71s
+exit=1

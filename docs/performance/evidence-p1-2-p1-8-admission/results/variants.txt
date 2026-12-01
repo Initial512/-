@@ -1,0 +1,6 @@
+base alembic=0020 settings=[]
+cand alembic=0020 settings=[]
+cand-legacy alembic=0020 settings=[PEER_BODY_CONCURRENCY=8 PREAUTH_CONCURRENCY=8 DB_POOL_SIZE=5 DB_MAX_OVERFLOW=10]
+cand-pool5x10 alembic=0020 settings=[DB_POOL_SIZE=5 DB_MAX_OVERFLOW=10]
+cand-pool20x20 alembic=0020 settings=[DB_POOL_SIZE=20 DB_MAX_OVERFLOW=20]
+cand-peer64 alembic=0020 settings=[PEER_BODY_CONCURRENCY=64]

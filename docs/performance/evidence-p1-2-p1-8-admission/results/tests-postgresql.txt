@@ -1,0 +1,13 @@
+## tests-postgresql
+source=cand 41144f64f1b86e6744d8c445c3fa64117deaad21
+database=p128_cand
+command: python -m pytest -q -p no:cacheprovider -rs tests/test_proxy.py tests/test_api.py tests/test_auth.py tests/test_recipe_admission.py tests/test_readiness.py
+alembic_version=0020
+........................................................................ [ 56%]
+........................................................                 [100%]
+=============================== warnings summary ===============================
+
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+128 passed, 7 warnings in 22.81s
+exit=0

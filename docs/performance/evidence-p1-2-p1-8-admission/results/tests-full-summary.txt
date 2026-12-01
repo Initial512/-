@@ -1,0 +1,14 @@
+## Full backend suite, candidate code 41144f64f1b86e6744d8c445c3fa64117deaad21
+# Worktree at that commit; the only uncommitted changes were under docs/ and backend/README.md.
+# python 3.12.16, pytest 8.3.5; PostgreSQL 17.12 isolated cluster, Unix socket only (listen_addresses='').
+
+## SQLite (QINGSHI_AUTH_TEST_DATABASE unset, one SQLite file per test)
+command: cd backend && python -m pytest -q -p no:cacheprovider tests
+572 passed, 48 skipped, 7 warnings in 109.10s (0:01:49)
+exit=0
+
+## PostgreSQL (QINGSHI_AUTH_TEST_DATABASE=postgresql+psycopg://bench@/full_cand?host=<socket dir>&port=5432,
+## database migrated to alembic head 0020 first; each test uses its own schema)
+command: cd backend && QINGSHI_AUTH_TEST_DATABASE=... python -m pytest -q -p no:cacheprovider tests
+620 passed, 7 warnings in 153.24s (0:02:33)
+exit=0

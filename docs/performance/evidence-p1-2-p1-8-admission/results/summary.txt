@@ -1,0 +1,115 @@
+variant | route egress n | ok/429/503/other | rejected_by | slow_ok | lat p50/p95/max ms | ok p95 ms | pool waits | wait p95/max ms | out | thr busy/wait | pg backends/active/lock
+# base: pool 5+10 timeout 30.0s, threads 40, settings {'photo_upload_concurrency': 4, 'global_concurrency': 2, 'user_concurrency': 1}
+base | pull same 8 | 40/0/0/0 | - | - | 13.1/15.5/16.1 | 15.5 | 0 | None/None | 8 | 8/0 | 8/3/0
+base | pull same 16 | 40/40/0/0 | {'peer': 40} | - | 7.0/19.2/20.1 | 19.6 | 0 | None/None | 8 | 8/0 | 8/2/0
+base | pull same 32 | 40/120/0/0 | {'peer': 120} | - | 6.6/18.6/22.7 | 22.6 | 0 | None/None | 8 | 8/0 | 8/2/0
+base | pull same 64 | 40/280/0/0 | {'peer': 280} | - | 9.9/22.5/29.0 | 29.0 | 0 | None/None | 8 | 8/0 | 8/2/0
+base | pull slow 8 | 0/40/0/0 | {'peer': 40} | 40 | 1.4/1.9/1.9 | None | 0 | None/None | 8 | 8/0 | 8/4/0
+base | pull slow 16 | 0/80/0/0 | {'peer': 80} | 40 | 2.4/2.7/2.8 | None | 0 | None/None | 8 | 8/0 | 8/2/0
+base | pull slow 32 | 0/160/0/0 | {'peer': 160} | 40 | 3.6/4.9/4.9 | None | 0 | None/None | 8 | 8/0 | 8/2/0
+base | pull spread 16 | 80/0/0/0 | - | - | 27.1/29.7/30.6 | 29.7 | 9 | 6.0/6.0 | 15 | 16/0 | 15/3/0
+base | pull spread 32 | 160/0/0/0 | - | - | 45.0/64.3/69.2 | 64.3 | 183 | 22.1/28.0 | 15 | 32/0 | 15/2/0
+base | pull spread 64 | 320/0/0/0 | - | - | 69.0/94.3/112.7 | 94.3 | 405 | 39.9/80.7 | 15 | 40/24 | 15/4/0
+base | pull spread 128 | 640/0/0/0 | - | - | 127.7/159.8/202.0 | 159.8 | 862 | 36.9/85.8 | 15 | 40/84 | 15/3/0
+base | recipe same 8 | 40/0/0/0 | - | - | 29.3/41.0/44.2 | 41.0 | 0 | None/None | 8 | 8/0 | 8/7/6
+base | recipe same 16 | 40/40/0/0 | {'peer': 40} | - | 17.6/42.6/49.2 | 46.2 | 0 | None/None | 8 | 8/0 | 8/7/6
+base | recipe same 32 | 40/120/0/0 | {'peer': 120} | - | 7.5/40.9/57.1 | 52.9 | 0 | None/None | 8 | 8/0 | 8/8/7
+base | recipe same 64 | 40/280/0/0 | {'peer': 280} | - | 9.1/37.8/46.0 | 43.6 | 0 | None/None | 8 | 8/0 | 8/7/6
+base | recipe spread 16 | 41/39/0/0 | {'preauth': 39} | - | 22.5/39.2/43.5 | 40.9 | 0 | None/None | 9 | 9/0 | 9/8/7
+base | recipe spread 32 | 48/112/0/0 | {'preauth': 112} | - | 6.4/52.0/59.2 | 56.0 | 0 | None/None | 13 | 13/0 | 13/11/11
+base | recipe spread 64 | 62/258/0/0 | {'preauth': 258} | - | 10.0/66.0/75.4 | 74.0 | 4 | 9.7/9.7 | 15 | 16/0 | 15/14/13
+# cand: pool 10+10 timeout 30.0s, threads 40, settings {'peer_body_concurrency': 32, 'preauth_concurrency': 32, 'db_pool_size': 10, 'db_max_overflow': 10, 'photo_upload_concurrency': 4, 'global_concurrency': 2, 'user_concurrency': 1}
+cand | pull same 8 | 40/0/0/0 | - | - | 11.9/14.6/14.6 | 14.6 | 0 | None/None | 8 | 8/0 | 8/3/0
+cand | pull same 16 | 80/0/0/0 | - | - | 24.0/26.4/27.1 | 26.4 | 0 | None/None | 16 | 16/0 | 16/2/0
+cand | pull same 32 | 160/0/0/0 | - | - | 47.2/67.4/69.5 | 67.4 | 128 | 14.3/26.8 | 20 | 32/0 | 20/3/0
+cand | pull same 64 | 169/151/0/0 | {'peer': 151} | - | 38.4/69.0/74.6 | 70.6 | 59 | 13.4/14.8 | 20 | 32/0 | 20/4/0
+cand | pull slow 8 | 40/0/0/0 | - | 40 | 12.0/13.0/13.0 | 13.0 | 0 | None/None | 8 | 8/0 | 10/2/0
+cand | pull slow 16 | 80/0/0/0 | - | 40 | 26.3/29.6/30.2 | 29.6 | 0 | None/None | 16 | 16/0 | 16/3/0
+cand | pull slow 32 | 120/40/0/0 | {'peer': 40} | 40 | 40.5/60.8/62.7 | 61.5 | 37 | 12.7/14.2 | 20 | 24/0 | 20/4/0
+cand | pull spread 16 | 80/0/0/0 | - | - | 25.9/34.1/34.5 | 34.1 | 0 | None/None | 16 | 16/0 | 16/5/0
+cand | pull spread 32 | 160/0/0/0 | - | - | 45.3/62.0/64.2 | 62.0 | 142 | 13.6/17.6 | 20 | 32/0 | 20/3/0
+cand | pull spread 64 | 320/0/0/0 | - | - | 76.0/89.1/99.3 | 89.1 | 340 | 22.4/48.2 | 20 | 40/24 | 20/3/0
+cand | pull spread 128 | 640/0/0/0 | - | - | 128.2/172.2/190.1 | 172.2 | 651 | 26.5/54.4 | 20 | 40/86 | 20/5/0
+cand | recipe same 8 | 40/0/0/0 | - | - | 25.9/41.7/44.1 | 41.7 | 0 | None/None | 8 | 8/0 | 10/8/7
+cand | recipe same 16 | 80/0/0/0 | - | - | 59.0/94.9/102.8 | 94.9 | 0 | None/None | 16 | 16/0 | 16/15/14
+cand | recipe same 32 | 160/0/0/0 | - | - | 98.5/124.3/130.7 | 124.3 | 226 | 44.6/70.1 | 20 | 32/0 | 20/20/19
+cand | recipe same 64 | 160/160/0/0 | {'peer': 160} | - | 40.6/127.9/138.7 | 131.2 | 188 | 48.2/59.0 | 20 | 32/0 | 20/20/19
+cand | recipe spread 16 | 80/0/0/0 | - | - | 58.1/73.0/80.7 | 73.0 | 0 | None/None | 16 | 16/0 | 16/16/14
+cand | recipe spread 32 | 160/0/0/0 | - | - | 98.1/118.0/129.7 | 118.0 | 239 | 42.1/63.7 | 20 | 32/0 | 20/20/19
+cand | recipe spread 64 | 239/81/0/0 | {'preauth': 81} | - | 130.5/202.0/221.7 | 205.5 | 417 | 53.1/78.7 | 20 | 40/22 | 20/20/19
+# cand-legacy: pool 5+10 timeout 30.0s, threads 40, settings {'peer_body_concurrency': 8, 'preauth_concurrency': 8, 'db_pool_size': 5, 'db_max_overflow': 10, 'photo_upload_concurrency': 4, 'global_concurrency': 2, 'user_concurrency': 1}
+cand-legacy | pull same 8 | 40/0/0/0 | - | - | 13.8/15.3/16.0 | 15.3 | 0 | None/None | 8 | 8/0 | 8/3/0
+cand-legacy | pull same 16 | 40/40/0/0 | {'peer': 40} | - | 5.0/16.2/16.8 | 16.2 | 0 | None/None | 8 | 8/0 | 8/3/0
+cand-legacy | pull same 32 | 40/120/0/0 | {'peer': 120} | - | 6.5/18.6/19.1 | 19.0 | 0 | None/None | 8 | 8/0 | 8/4/0
+cand-legacy | pull same 64 | 40/280/0/0 | {'peer': 280} | - | 9.2/28.9/41.0 | 41.0 | 0 | None/None | 8 | 8/0 | 8/5/0
+cand-legacy | pull slow 8 | 0/40/0/0 | {'peer': 40} | 40 | 1.5/1.9/1.9 | None | 0 | None/None | 8 | 8/0 | 8/3/0
+cand-legacy | pull slow 16 | 0/80/0/0 | {'peer': 80} | 40 | 2.2/3.0/3.0 | None | 0 | None/None | 8 | 8/0 | 8/3/0
+cand-legacy | pull slow 32 | 0/160/0/0 | {'peer': 160} | 40 | 3.4/4.0/4.4 | None | 0 | None/None | 8 | 8/0 | 8/2/0
+cand-legacy | pull spread 16 | 80/0/0/0 | - | - | 27.1/28.7/29.3 | 28.7 | 9 | 2.6/2.6 | 15 | 16/0 | 15/2/0
+cand-legacy | pull spread 32 | 160/0/0/0 | - | - | 44.7/73.6/77.1 | 73.6 | 189 | 23.2/45.0 | 15 | 32/0 | 15/7/0
+cand-legacy | pull spread 64 | 320/0/0/0 | - | - | 65.7/92.6/102.1 | 92.6 | 378 | 36.7/66.3 | 15 | 40/23 | 15/4/0
+cand-legacy | pull spread 128 | 640/0/0/0 | - | - | 126.4/193.5/213.4 | 193.5 | 853 | 45.7/96.4 | 15 | 40/83 | 15/4/0
+cand-legacy | recipe same 8 | 40/0/0/0 | - | - | 28.3/34.3/36.4 | 34.3 | 0 | None/None | 8 | 8/0 | 8/8/7
+cand-legacy | recipe same 16 | 40/40/0/0 | {'peer': 40} | - | 5.8/35.4/38.7 | 35.9 | 0 | None/None | 8 | 8/0 | 8/8/7
+cand-legacy | recipe same 32 | 40/120/0/0 | {'peer': 120} | - | 5.7/36.0/42.4 | 37.8 | 0 | None/None | 8 | 8/0 | 8/7/6
+cand-legacy | recipe same 64 | 40/280/0/0 | {'peer': 280} | - | 8.3/39.0/49.6 | 45.7 | 0 | None/None | 8 | 8/0 | 8/8/7
+cand-legacy | recipe spread 16 | 40/40/0/0 | {'preauth': 40} | - | 4.6/38.9/44.1 | 39.2 | 0 | None/None | 8 | 8/0 | 8/8/7
+cand-legacy | recipe spread 32 | 51/109/0/0 | {'preauth': 109} | - | 5.9/56.8/65.0 | 64.4 | 2 | 10.9/10.9 | 15 | 16/0 | 15/13/13
+cand-legacy | recipe spread 64 | 63/257/0/0 | {'preauth': 257} | - | 10.9/62.2/74.5 | 68.9 | 3 | 8.1/8.1 | 15 | 16/0 | 15/14/13
+# cand-pool5x10: pool 5+10 timeout 30.0s, threads 40, settings {'peer_body_concurrency': 32, 'preauth_concurrency': 32, 'db_pool_size': 5, 'db_max_overflow': 10, 'photo_upload_concurrency': 4, 'global_concurrency': 2, 'user_concurrency': 1}
+cand-pool5x10 | pull same 8 | 40/0/0/0 | - | - | 13.8/17.8/17.8 | 17.8 | 0 | None/None | 8 | 8/0 | 8/4/0
+cand-pool5x10 | pull same 16 | 80/0/0/0 | - | - | 28.3/31.5/32.3 | 31.5 | 7 | 2.2/2.2 | 15 | 16/0 | 15/4/0
+cand-pool5x10 | pull same 32 | 160/0/0/0 | - | - | 48.5/63.5/64.4 | 63.5 | 180 | 19.3/33.4 | 15 | 32/0 | 15/2/0
+cand-pool5x10 | pull same 64 | 167/153/0/0 | {'peer': 153} | - | 42.2/92.4/103.5 | 95.3 | 139 | 30.0/34.6 | 15 | 32/0 | 15/6/0
+cand-pool5x10 | pull slow 8 | 40/0/0/0 | - | 40 | 13.2/17.4/17.5 | 17.4 | 0 | None/None | 8 | 8/0 | 8/3/0
+cand-pool5x10 | pull slow 16 | 80/0/0/0 | - | 40 | 33.4/44.1/45.7 | 44.1 | 7 | 3.2/3.2 | 15 | 16/0 | 15/5/0
+cand-pool5x10 | pull slow 32 | 120/40/0/0 | {'peer': 40} | 40 | 36.8/45.5/49.6 | 47.6 | 93 | 12.6/15.5 | 15 | 24/0 | 15/4/0
+cand-pool5x10 | pull spread 16 | 80/0/0/0 | - | - | 26.7/29.6/29.7 | 29.6 | 9 | 1.9/1.9 | 15 | 16/0 | 15/3/0
+cand-pool5x10 | pull spread 32 | 160/0/0/0 | - | - | 44.8/86.7/88.0 | 86.7 | 181 | 21.1/27.8 | 15 | 32/0 | 15/5/0
+cand-pool5x10 | pull spread 64 | 320/0/0/0 | - | - | 68.8/101.0/128.6 | 101.0 | 394 | 37.3/60.4 | 15 | 40/24 | 15/4/0
+cand-pool5x10 | pull spread 128 | 640/0/0/0 | - | - | 120.6/150.3/183.4 | 150.3 | 857 | 36.2/97.3 | 15 | 40/88 | 15/3/0
+cand-pool5x10 | recipe same 8 | 40/0/0/0 | - | - | 26.2/32.7/34.5 | 32.7 | 0 | None/None | 8 | 8/0 | 8/6/6
+cand-pool5x10 | recipe same 16 | 80/0/0/0 | - | - | 55.5/72.0/76.4 | 72.0 | 13 | 16.8/16.8 | 15 | 16/0 | 15/14/13
+cand-pool5x10 | recipe same 32 | 160/0/0/0 | - | - | 88.0/110.2/113.1 | 110.2 | 306 | 41.5/54.8 | 15 | 32/0 | 15/15/14
+cand-pool5x10 | recipe same 64 | 160/160/0/0 | {'peer': 160} | - | 44.7/120.6/142.4 | 128.9 | 255 | 47.2/61.6 | 15 | 32/0 | 15/15/14
+cand-pool5x10 | recipe spread 16 | 80/0/0/0 | - | - | 53.6/66.6/69.1 | 66.6 | 13 | 16.7/16.7 | 15 | 16/0 | 15/14/13
+cand-pool5x10 | recipe spread 32 | 160/0/0/0 | - | - | 94.7/131.6/147.2 | 131.6 | 282 | 43.3/72.0 | 15 | 32/0 | 15/15/13
+cand-pool5x10 | recipe spread 64 | 250/70/0/0 | {'preauth': 70} | - | 112.8/191.3/205.1 | 194.5 | 529 | 56.5/107.7 | 15 | 40/24 | 15/15/14
+# cand-pool20x20: pool 20+20 timeout 30.0s, threads 40, settings {'peer_body_concurrency': 32, 'preauth_concurrency': 32, 'db_pool_size': 20, 'db_max_overflow': 20, 'photo_upload_concurrency': 4, 'global_concurrency': 2, 'user_concurrency': 1}
+cand-pool20x20 | pull same 8 | 40/0/0/0 | - | - | 14.1/18.0/18.0 | 18.0 | 0 | None/None | 8 | 8/0 | 8/3/0
+cand-pool20x20 | pull same 16 | 80/0/0/0 | - | - | 26.0/28.7/28.7 | 28.7 | 0 | None/None | 16 | 16/0 | 16/2/0
+cand-pool20x20 | pull same 32 | 160/0/0/0 | - | - | 44.6/52.0/54.4 | 52.0 | 0 | None/None | 31 | 32/0 | 32/6/0
+cand-pool20x20 | pull same 64 | 171/149/0/0 | {'peer': 149} | - | 37.8/61.0/67.3 | 62.8 | 0 | None/None | 31 | 32/0 | 31/3/0
+cand-pool20x20 | pull slow 8 | 40/0/0/0 | - | 40 | 11.4/12.3/12.5 | 12.3 | 0 | None/None | 8 | 8/0 | 20/2/0
+cand-pool20x20 | pull slow 16 | 80/0/0/0 | - | 40 | 21.3/23.0/23.5 | 23.0 | 0 | None/None | 16 | 16/0 | 20/2/0
+cand-pool20x20 | pull slow 32 | 120/40/0/0 | {'peer': 40} | 40 | 32.3/47.4/49.1 | 48.7 | 0 | None/None | 24 | 24/0 | 24/3/0
+cand-pool20x20 | pull spread 16 | 80/0/0/0 | - | - | 23.3/27.8/29.2 | 27.8 | 0 | None/None | 16 | 16/0 | 20/1/0
+cand-pool20x20 | pull spread 32 | 160/0/0/0 | - | - | 50.3/68.8/76.5 | 68.8 | 0 | None/None | 31 | 32/0 | 31/2/0
+cand-pool20x20 | pull spread 64 | 320/0/0/0 | - | - | 84.2/98.7/109.8 | 98.7 | 0 | None/None | 40 | 40/24 | 40/3/0
+cand-pool20x20 | pull spread 128 | 640/0/0/0 | - | - | 128.1/168.4/182.2 | 168.4 | 0 | None/None | 40 | 40/88 | 40/3/0
+cand-pool20x20 | recipe same 8 | 40/0/0/0 | - | - | 25.1/30.4/32.7 | 30.4 | 0 | None/None | 8 | 8/0 | 20/8/6
+cand-pool20x20 | recipe same 16 | 80/0/0/0 | - | - | 45.7/55.0/56.9 | 55.0 | 0 | None/None | 16 | 16/0 | 20/16/15
+cand-pool20x20 | recipe same 32 | 160/0/0/0 | - | - | 93.8/118.9/126.0 | 118.9 | 0 | None/None | 32 | 32/0 | 32/31/30
+cand-pool20x20 | recipe same 64 | 160/160/0/0 | {'peer': 160} | - | 48.1/134.1/152.8 | 139.3 | 0 | None/None | 32 | 32/0 | 32/31/30
+cand-pool20x20 | recipe spread 16 | 80/0/0/0 | - | - | 49.5/67.5/72.3 | 67.5 | 0 | None/None | 16 | 16/0 | 20/15/14
+cand-pool20x20 | recipe spread 32 | 160/0/0/0 | - | - | 97.8/126.8/136.0 | 126.8 | 0 | None/None | 32 | 32/0 | 32/31/30
+cand-pool20x20 | recipe spread 64 | 298/22/0/0 | {'preauth': 22} | - | 173.3/194.4/203.2 | 194.7 | 0 | None/None | 40 | 40/24 | 40/40/39
+# cand-peer64: pool 10+10 timeout 30.0s, threads 40, settings {'peer_body_concurrency': 64, 'preauth_concurrency': 32, 'db_pool_size': 10, 'db_max_overflow': 10, 'photo_upload_concurrency': 4, 'global_concurrency': 2, 'user_concurrency': 1}
+cand-peer64 | pull same 8 | 40/0/0/0 | - | - | 12.0/16.3/16.5 | 16.3 | 0 | None/None | 8 | 8/0 | 8/1/0
+cand-peer64 | pull same 16 | 80/0/0/0 | - | - | 25.2/27.5/28.7 | 27.5 | 0 | None/None | 16 | 16/0 | 16/2/0
+cand-peer64 | pull same 32 | 160/0/0/0 | - | - | 51.4/117.9/124.2 | 117.9 | 130 | 21.8/27.0 | 20 | 32/0 | 20/4/0
+cand-peer64 | pull same 64 | 320/0/0/0 | - | - | 67.8/90.7/107.8 | 90.7 | 359 | 22.8/47.0 | 20 | 40/24 | 20/3/0
+cand-peer64 | pull slow 8 | 40/0/0/0 | - | 40 | 12.3/14.0/14.2 | 14.0 | 0 | None/None | 8 | 8/0 | 10/1/0
+cand-peer64 | pull slow 16 | 80/0/0/0 | - | 40 | 24.3/39.3/39.6 | 39.3 | 0 | None/None | 16 | 16/0 | 16/2/0
+cand-peer64 | pull slow 32 | 160/0/0/0 | - | 40 | 42.0/46.8/48.6 | 46.8 | 139 | 15.1/23.4 | 20 | 32/0 | 20/5/0
+cand-peer64 | pull spread 16 | 80/0/0/0 | - | - | 24.4/38.2/38.7 | 38.2 | 0 | None/None | 16 | 16/0 | 16/2/0
+cand-peer64 | pull spread 32 | 160/0/0/0 | - | - | 40.6/46.8/48.6 | 46.8 | 132 | 14.2/22.1 | 20 | 32/0 | 20/4/0
+cand-peer64 | pull spread 64 | 320/0/0/0 | - | - | 75.5/99.3/105.2 | 99.3 | 348 | 26.0/39.2 | 20 | 40/24 | 20/5/0
+cand-peer64 | pull spread 128 | 640/0/0/0 | - | - | 112.8/144.4/160.2 | 144.4 | 683 | 23.2/42.3 | 20 | 40/76 | 20/3/0
+cand-peer64 | recipe same 8 | 40/0/0/0 | - | - | 24.2/28.9/30.0 | 28.9 | 0 | None/None | 8 | 8/0 | 10/8/6
+cand-peer64 | recipe same 16 | 80/0/0/0 | - | - | 49.1/61.2/63.4 | 61.2 | 0 | None/None | 16 | 16/0 | 16/16/15
+cand-peer64 | recipe same 32 | 160/0/0/0 | - | - | 87.4/109.3/117.5 | 109.3 | 236 | 41.0/46.6 | 20 | 32/0 | 20/20/19
+cand-peer64 | recipe same 64 | 298/22/0/0 | {'preauth': 22} | - | 140.1/174.8/192.7 | 175.8 | 573 | 42.1/69.6 | 20 | 40/24 | 20/20/19
+cand-peer64 | recipe spread 16 | 80/0/0/0 | - | - | 52.7/68.9/75.6 | 68.9 | 0 | None/None | 16 | 16/0 | 16/15/14
+cand-peer64 | recipe spread 32 | 160/0/0/0 | - | - | 87.2/110.7/118.9 | 110.7 | 244 | 42.2/53.5 | 20 | 32/0 | 20/20/19
+cand-peer64 | recipe spread 64 | 275/45/0/0 | {'preauth': 45} | - | 131.7/174.2/181.4 | 174.5 | 495 | 45.6/81.0 | 20 | 40/22 | 20/20/19
