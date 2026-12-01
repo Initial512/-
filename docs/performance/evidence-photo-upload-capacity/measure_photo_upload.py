@@ -252,31 +252,36 @@ def raw_request(path, body, headers):
 
 
 def interrupt(port, kind, payload):
-    """Send one request on its own connection and break it the way KIND says.
+    """Send a request on its own socket and return (HTTP status, diagnostic).
 
-    Returns the HTTP status for lost_* (-1 if unconfirmed), or 0 for other kinds.
+    Lost replies use status -1 when unconfirmed. Other interruption kinds
+    return 0 without reading a response.
     """
-    sock = socket.create_connection(("127.0.0.1", port), timeout=HTTP_TIMEOUT)
-    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    read_status = kind in ("lost_reply", "lost_final")
+    stage = "connect"
     try:
-        if kind == "abort_body":
-            head = payload.index(b"\r\n\r\n") + 4
-            sock.sendall(payload[: head + (len(payload) - head) // 2])
-        else:
-            sock.sendall(payload)
-            if kind in ("lost_reply", "lost_final"):
+        sock = socket.create_connection(("127.0.0.1", port), timeout=HTTP_TIMEOUT)
+        with sock:
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            stage = "send"
+            if kind == "abort_body":
+                head = payload.index(b"\r\n\r\n") + 4
+                sock.sendall(payload[: head + (len(payload) - head) // 2])
+            else:
+                sock.sendall(payload)
+            if read_status:
                 # Read only the status line, including its terminator.
-                try:
-                    with sock.makefile("rb", buffering=0) as reply:
-                        line = reply.readline(4096)
-                except OSError:
-                    return -1
+                stage = "read_status"
+                with sock.makefile("rb", buffering=0) as reply:
+                    line = reply.readline(4096)
                 match = re.fullmatch(
                     rb"HTTP/1\.[01] ([1-5][0-9]{2}) [\t\x20-\x7e\x80-\xff]*\r\n", line)
-                return int(match[1]) if match else -1
-    finally:
-        sock.close()
-    return 0
+                return (int(match[1]) if match else -1), None
+    except OSError as exc:
+        if not read_status:
+            raise
+        return -1, f"{stage}:{exc!r}"[:200]
+    return 0, None
 
 
 # ---------------------------------------------------------------- API process
@@ -527,32 +532,45 @@ class Uploader:
             complete, new,
         ])
 
+    def interruption_kind(self, photo):
+        if self.flow == "resume":
+            return INTERRUPTIONS[photo["seq"] % len(INTERRUPTIONS)]
+        return None
+
     def run(self, barrier):
         barrier.wait()
         for photo in self.photos:
+            started = time.perf_counter()
+            first_request, opened = len(self.requests), self.http.opened
             try:
                 self.results.append(self.upload(photo))
             except Exception as exc:  # recorded as a failed photo, never hidden
+                elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
+                requests = self.requests[first_request:]
                 failed = dict.fromkeys(PHOTO_FIELDS)
-                failed.update(uploader=self.index, photo=photo["seq"],
-                              account=photo["account"], requests=0, rejected_429=0,
-                              connections=0, complete=False, resume_probe_429=0,
-                              error="exception:" + repr(exc)[:200])
+                failed.update(
+                    uploader=self.index, photo=photo["seq"], account=photo["account"],
+                    t_ms=round((started - self.clock) * 1000, 2),
+                    upload_ms=elapsed_ms, active_ms=elapsed_ms, requests=len(requests),
+                    rejected_429=sum(r[6] == 429 and not r[4].startswith("x:") for r in requests),
+                    connections=self.http.opened - opened, complete=False, resume_probe_429=0,
+                    interruption=self.interruption_kind(photo), error="exception:" + repr(exc)[:200],
+                )
                 self.results.append(failed)
         self.http.close()
 
     def upload(self, photo):
         size, chunks = self.fixture.size, len(self.fixture.chunks)
         plan = None
-        if self.flow == "resume":
-            kind = INTERRUPTIONS[photo["seq"] % len(INTERRUPTIONS)]
+        kind = self.interruption_kind(photo)
+        if kind is not None:
             index = chunks - 1 if kind == "lost_final" else chunks // 2
             plan = {"kind": kind, "offset": index * CHUNK_BYTES}
         out = dict.fromkeys(PHOTO_FIELDS)
         out.update(
             uploader=self.index, photo=photo["seq"], account=photo["account"],
             requests=0, rejected_429=0, complete=False, resume_probe_429=0,
-            interruption=plan and plan["kind"],
+            interruption=kind,
         )
         opened = self.http.opened
         start = time.perf_counter()
@@ -579,9 +597,9 @@ class Uploader:
                 t0 = time.perf_counter()
                 if plan["kind"] != "stop":
                     payload = raw_request("/v1/sync/photos/upload", body, self.headers())
-                    status = interrupt(self.port, plan["kind"], payload)
+                    status, code = interrupt(self.port, plan["kind"], payload)
                     self.log(photo, t0, (time.perf_counter() - t0) * 1000,
-                             "x:" + plan["kind"], offset, status, None, None, new=True)
+                             "x:" + plan["kind"], offset, status, code, None, new=True)
                 advanced = offset + min(CHUNK_BYTES, size - offset)
                 awaiting = {
                     "stop": [offset],
@@ -1021,9 +1039,10 @@ def measure(args, name, number, fixtures):
         row["photos"] += 1
         row["probe_429"] += r["resume_probe_429"]
         observed = r["resume_offset"]
-        complete_ok = r["resume_complete"] is (observed == fixture.size)
-        row["offset_as_expected"] += observed in (r["expected_offsets"] or []) and complete_ok
-        row.setdefault("observed_offsets", Counter())[str(observed)] += 1
+        if type(observed) is int:
+            complete_ok = r["resume_complete"] is (observed == fixture.size)
+            row["offset_as_expected"] += observed in (r["expected_offsets"] or []) and complete_ok
+            row.setdefault("observed_offsets", Counter())[str(observed)] += 1
     for row in resume.values():
         row["observed_offsets"] = dict(row.get("observed_offsets", {}))
 

@@ -87,7 +87,7 @@ API 环境变量取自 `backend/ops/hk/compose.yaml`：`ENVIRONMENT=production`�
 | `lost_reply` | 读取原请求的 HTTP 状态行后断开，要求确认 200 | 前进一块 |
 | `lost_final` | 同上，发生在末块 | 等于照片大小，`complete=true` |
 
-`lost_reply` 和 `lost_final` 在原请求返回非 200 或读不到有效状态行时验收失败。脚本继续记录后续探测、重传和上传结果。
+`lost_reply` 和 `lost_final` 在原请求返回非 200 或读不到有效状态行时验收失败。脚本继续记录后续探测、重传和上传结果。原请求在建连、发送或读取状态行时发生连接异常，原始请求状态记为 `-1`，`code` 字段保留失败阶段和异常信息。
 
 ### 指标口径
 
@@ -283,3 +283,4 @@ PGBIN=<PostgreSQL 17 bin> PYTHON="$PWD/backend/.venv/bin/python" \
 | [`results/aggregate.md`](results/aggregate.md) | 三次合并 |
 | [`verification/p0-3-p2/`](verification/p0-3-p2/README.md) | 三项 P2 复核的实跑命令、退出码、原始 JSON 和归档完整性核对 |
 | [`verification/p0-3-resume-tmpdir/`](verification/p0-3-resume-tmpdir/README.md) | 续传回执与 TMPDIR 的故障注入、正常对照、原始 JSON 和归档核对 |
+| [`verification/p0-3-transport-errors/`](verification/p0-3-transport-errors/README.md) | 回执连接异常的隔离回归、原始 JSON、退出码和归档核对 |

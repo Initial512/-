@@ -1,0 +1,14 @@
++ backend/.venv/bin/python docs/performance/evidence-photo-upload-capacity/verification/p0-3-p2/archive.py /private/tmp/photo-p2c.FMOk5P/after
+92ad83a8b1f90924f1a2d7d9c9917e4f45944916: 118 files, 4 directories. File list and SHA-256 match.
++ cmp /private/tmp/photo-p2c.FMOk5P/before/worktree-files.txt /private/tmp/photo-p2c.FMOk5P/after/worktree-files.txt
++ cmp /private/tmp/photo-p2c.FMOk5P/before/worktree-sha256.txt /private/tmp/photo-p2c.FMOk5P/after/worktree-sha256.txt
++ cmp /private/tmp/photo-p2c.FMOk5P/after/worktree-files.txt docs/performance/evidence-photo-upload-capacity/verification/p0-3-p2/original-results-files.txt
++ cmp /private/tmp/photo-p2c.FMOk5P/after/worktree-sha256.txt docs/performance/evidence-photo-upload-capacity/verification/p0-3-p2/original-results-sha256.txt
++ cd docs/performance/evidence-photo-upload-capacity/results
++ shasum -a 256 -c ../verification/p0-3-p2/original-results-sha256.txt
++ wc -l /private/tmp/photo-p2c.FMOk5P/sha256-check.log
+     118 /private/tmp/photo-p2c.FMOk5P/sha256-check.log
++ backend/.venv/bin/python docs/performance/evidence-photo-upload-capacity/aggregate.py docs/performance/evidence-photo-upload-capacity/results/run-1 docs/performance/evidence-photo-upload-capacity/results/run-2 docs/performance/evidence-photo-upload-capacity/results/run-3
++ cmp /private/tmp/photo-p2c.FMOk5P/aggregate-rebuilt.md docs/performance/evidence-photo-upload-capacity/results/aggregate.md
++ git diff --exit-code 676c6d21fab3b5b3339bb8aca3851ac8bca832ff -- docs/performance/evidence-photo-upload-capacity/results docs/performance/evidence-photo-upload-capacity/fixtures docs/performance/evidence-photo-upload-capacity/verification backend health-ai-app
+archive-check: exit=0
