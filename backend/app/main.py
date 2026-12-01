@@ -428,10 +428,10 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
             "acked": row.acked,
         }
 
-    def create(body, kind, request, owner):
+    def create(body, kind, request, owner, image=None):
         if cfg.auth_mode == "account":
             return gateway.enqueue(
-                body, kind, owner[5:], request.headers.get("Idempotency-Key")
+                body, kind, owner[5:], request.headers.get("Idempotency-Key"), image
             )
         if request.headers.get("Idempotency-Key") != str(body.operation_id):
             raise Fault(409, "idempotency_conflict")
@@ -509,7 +509,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
                 raise ValueError("invalid JPEG or hash")
         except ValueError:
             raise Fault(422, "invalid_params") from None
-        return create(body, "recognition", request, owner)
+        return create(body, "recognition", request, owner, raw)
 
     @app.post(
         "/v1/ai/recipe-recommendations",

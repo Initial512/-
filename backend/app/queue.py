@@ -30,8 +30,20 @@ after the idempotency check and before the global control/budget locks, which
 re-check everything. Refusals caught by the precheck write nothing. Dispatch
 reads and decrypts the payload before the global lock (skipped when the switch
 is off or the lease is gone) and re-verifies presence/expiry under it.
+
+Payload formats: with a content key, a recognition payload is stored as
+``jpeg-v1``. ``ai_payloads.image`` holds the JPEG bytes the API decoded and
+checked against ``image.sha256``, sealed with ``seal_bytes``; ``body`` is
+``{"_sealed": JPEG_PAYLOAD, "fields": <JSON envelope of the rest>}``. Both AADs
+extend the request's ``<id>:payload`` context. Dispatch rebuilds the original
+JSON payload, so ``build_request`` and the upstream body are unchanged. Every
+other row is a JSON payload (``image`` NULL) and still dispatches. A worker from
+before ``jpeg-v1`` fails to open the tagged body with content_unavailable before
+any state change: the task keeps only its claim lease, is requeued when that
+lease expires, and is released when its payload expires.
 """
 
+import base64
 import hashlib
 import json
 import logging
@@ -68,6 +80,7 @@ from app import budget_policy, send_limits
 
 PENDING_STATES = ("accepted", "queued", "dispatching")
 USER_CANCEL_PENDING = "user_cancel_pending"
+JPEG_PAYLOAD = "aes256gcm-jpeg-v1"
 _CONTROL_LOCK = "qingshi_ai_control_lock"
 _UNSET = object()
 logger = logging.getLogger("qingshi.queue")
@@ -127,6 +140,36 @@ class Queue:
 
     def now_ms(self):
         return int(self.clock() * 1000)
+
+    def _seal_payload(self, request_id, kind, payload, image):
+        """``ai_payloads`` columns; ``image`` is the API-verified JPEG."""
+        context = request_id + ":payload"
+        if kind != "recognition" or self.vault.key is None:
+            return {"body": self.vault.seal(payload, context)}
+        context += ":" + JPEG_PAYLOAD
+        photo = {k: v for k, v in payload["image"].items() if k != "base64"}
+        return {
+            "body": {
+                "_sealed": JPEG_PAYLOAD,
+                "fields": self.vault.seal(payload | {"image": photo}, context),
+            },
+            "image": self.vault.seal_bytes(image, context + ":image"),
+        }
+
+    def _open_payload(self, request_id, body, image):
+        """Clear JSON payload of either format; any mismatch is content_unavailable."""
+        context = request_id + ":payload"
+        if not (isinstance(body, dict) and body.get("_sealed") == JPEG_PAYLOAD):
+            if image is not None:
+                raise Fault(503, "content_unavailable")
+            return self.vault.open(body, context)
+        fields = body.get("fields")
+        if image is None or not isinstance(fields, dict):
+            raise Fault(503, "content_unavailable")
+        context += ":" + JPEG_PAYLOAD
+        fields = self.vault.open(fields, context)
+        data = base64.b64encode(self.vault.open_bytes(image, context + ":image"))
+        return fields | {"image": fields["image"] | {"base64": data.decode()}}
 
     def control(self, db, enabled=False, *, authorized=False, share=False):
         db.connection()  # autobegin first, so the guard keys on the real txn
@@ -204,7 +247,9 @@ class Queue:
             "error_code": row.error_code,
         }
 
-    def enqueue(self, body, kind, user_id, key):
+    def enqueue(self, body, kind, user_id, key, image=None):
+        # ``image``: the recognition JPEG the API decoded and checked against
+        # ``body.image.sha256``. The digest below still covers the JSON body.
         payload = body.model_dump(mode="json")
         if key != str(body.operation_id):
             raise Fault(409, "idempotency_conflict")
@@ -291,8 +336,8 @@ class Queue:
             db.add(
                 AIPayload(
                     request_id=row.id,
-                    body=self.vault.seal(payload, row.id + ":payload"),
                     expires_at=created_at + self.cfg.payload_ttl_seconds,
+                    **self._seal_payload(row.id, kind, payload, image),
                 )
             )
             db.flush()
@@ -785,7 +830,7 @@ class Queue:
         lease), so those cheap refusals do not pay for a large decrypt.
         """
         query = (
-            select(AIRequest.kind, AIPayload.body)
+            select(AIRequest.kind, AIPayload.body, AIPayload.image)
             .join(AIPayload, AIPayload.request_id == AIRequest.id)
             .where(
                 AIRequest.id == request_id,
@@ -804,9 +849,9 @@ class Queue:
             found = db.execute(query).first()
         if not found:
             return None
-        kind, sealed = found
+        kind, sealed, image = found
         try:
-            clear = self.vault.open(sealed, request_id + ":payload")
+            clear = self._open_payload(request_id, sealed, image)
         except Fault:
             return None
         size = self._bound_bytes(kind, clear) if self.cfg.provider == "mock" else None
@@ -845,7 +890,7 @@ class Queue:
             request_bytes = prepared.request_bytes
         else:
             payload = db.get(AIPayload, row.id)
-            clear_payload = self.vault.open(payload.body, row.id + ":payload")
+            clear_payload = self._open_payload(row.id, payload.body, payload.image)
             request_bytes = None
         if (
             active >= self.cfg.global_concurrency

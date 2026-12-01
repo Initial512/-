@@ -678,7 +678,8 @@ def test_0020_postgresql_write_fence_upgrade_rollback_and_readiness(tmp_path, mo
     with engine.connect() as db:
         assert db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == "0020"
     assert "content_kid" in {c["name"] for c in inspect(engine).get_columns("meal_photo_backups")}
-    assert new_ready().status_code == 200
+    assert legacy_photo_ready(engine, "0020") is True
+    assert new_ready().status_code == 503
     assert legacy_photo_ready(engine, "0018") is False
 
     # A new-version upload completion updates both chunks and the two quota scopes.
@@ -733,7 +734,8 @@ def test_0020_postgresql_write_fence_upgrade_rollback_and_readiness(tmp_path, mo
         assert db.exec_driver_sql("SELECT * FROM ai_reservations").all() == saved_reservations
         assert db.exec_driver_sql("SELECT * FROM cost_ledger").all() == saved_ledger
         assert db.exec_driver_sql("SELECT deleted FROM meal_photo_backups WHERE photo_id='c'").scalar_one() is True
-    assert new_ready().status_code == 200
+    assert legacy_photo_ready(engine, "0020") is True
+    assert new_ready().status_code == 503
     with engine.begin() as db:
         db.exec_driver_sql(
             "INSERT INTO users (id,email,password_hash,status,created_at) VALUES "
@@ -751,3 +753,196 @@ def test_0020_postgresql_write_fence_upgrade_rollback_and_readiness(tmp_path, mo
     assert mismatch.returncode != 0
     assert "photo quota mismatch" in mismatch.stderr
     engine.dispose()
+
+
+def _jpeg_payload_switch_and_rollback(url, tmp_path):
+    """0021 round trip with queued JSON and jpeg-v1 recognition payloads."""
+    import base64
+    import os
+    import pytest
+    from fastapi.testclient import TestClient
+    from sqlalchemy import text
+    from sqlalchemy.orm import Session
+    from app.ai_admin import configure_synthetic
+    from app.auth_schemas import CURRENT_AGREEMENTS
+    from app.config import Settings
+    from app.db import AccountAgreement, AIPayload, User
+    from app.gateway_provider import FakeProvider, build_request
+    from app.main import create_app
+    from app.queue import JPEG_PAYLOAD, Queue
+    from app.schemas import Recognition
+    from app.worker import Worker
+    from test_recognition_jpeg_payload import photo
+
+    files = {}
+    for name in ("content.key", "health.key"):
+        files[name] = tmp_path / name
+        files[name].write_bytes(os.urandom(32))
+        files[name].chmod(0o600)
+    marker = tmp_path / "epoch"
+    marker.write_text("00000000-0000-4000-8000-000000000021")
+    settings = Settings(
+        environment="test",
+        service_role="api",
+        auth_mode="account",
+        provider="mock",
+        database_url=url,
+        auth_pepper="synthetic-test-rate-pepper-at-least-32",
+        content_key_file=str(files["content.key"]),
+        health_content_key_file=str(files["health.key"]),
+        dispatch_marker_file=str(marker),
+    )
+    cfg = Config("alembic.ini")
+    engine = create_engine(url)
+    now = [1_800_000_000]
+
+    def revision():
+        with engine.connect() as db:
+            return db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one()
+
+    def columns():
+        return {c["name"] for c in inspect(engine).get_columns("ai_payloads")}
+
+    def new_ready():
+        app = create_app(settings.model_copy())
+        app.state.readiness.cfg.environment = "production"
+        try:
+            with TestClient(app) as client:
+                return client.get("/health/ready").status_code
+        finally:
+            app.state.engine.dispose()
+
+    def old_ready():
+        # 0020 readiness: exact revision, then its table and column checks.
+        with engine.connect() as db:
+            if db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() != "0020":
+                return False
+            db.exec_driver_sql("SELECT content_kid FROM meal_photo_backups LIMIT 0")
+            db.exec_driver_sql("SELECT request_id, body, expires_at FROM ai_payloads LIMIT 0")
+        return True
+
+    def history():
+        with engine.connect() as db:
+            return [
+                db.exec_driver_sql(f"SELECT * FROM {table} ORDER BY 1").all()
+                for table in ("ai_requests", "ai_reservations", "budget_accounts")
+            ] + [
+                db.exec_driver_sql(
+                    "SELECT request_id, budget_id, event, amount FROM cost_ledger ORDER BY 1, 2, 3"
+                ).all(),
+                db.exec_driver_sql(
+                    "SELECT request_id, body, expires_at FROM ai_payloads ORDER BY 1"
+                ).all(),
+            ]
+
+    command.upgrade(cfg, "head")
+    queue = Queue(engine, settings, lambda: now[0])
+    with Session(engine) as db, db.begin():
+        db.add(User(id="u1", email="u1@example.com", password_hash="fixture", status="active", created_at=now[0]))
+        db.flush()
+        db.add(
+            AccountAgreement(
+                user_id="u1",
+                terms_version=CURRENT_AGREEMENTS.terms_version,
+                privacy_version=CURRENT_AGREEMENTS.privacy_version,
+                accepted_at=now[0],
+            )
+        )
+    configure_synthetic(engine, "u1")
+    queue.authorize_empty()
+
+    def enqueue(document, legacy=False):
+        if legacy:  # The payload write of 39eff7d: one JSON envelope, no image.
+            queue._seal_payload = lambda rid, kind, payload, image: {
+                "body": queue.vault.seal(payload, rid + ":payload")
+            }
+        try:
+            raw = base64.b64decode(document["image"]["base64"])
+            body = Recognition.model_validate(document)
+            now[0] += 1
+            return queue.enqueue(body, "recognition", "u1", document["operation_id"], raw)[
+                "request_id"
+            ]
+        finally:
+            queue.__dict__.pop("_seal_payload", None)
+
+    # A JSON ciphertext task, queued by the old API, survives 0021 -> 0020 -> 0021.
+    old_doc = photo()
+    old_rid = enqueue(old_doc, legacy=True)
+    with Session(engine) as db:
+        assert db.get(AIPayload, old_rid).body["_sealed"] == "aes256gcm-v1"
+    saved = history()
+    command.downgrade(cfg, "0020")
+    assert revision() == "0020" and "image" not in columns()
+    assert history() == saved and old_ready() and new_ready() == 503
+    command.upgrade(cfg, "head")
+    assert revision() == "0021" and "image" in columns()
+    assert history() == saved and not old_ready() and new_ready() == 200
+    with Session(engine) as db:
+        assert db.get(AIPayload, old_rid).image is None
+
+    # The new API writes jpeg-v1; rollback refuses while it is queued.
+    new_doc = photo()
+    new_rid = enqueue(new_doc)
+    with Session(engine) as db:
+        row = db.get(AIPayload, new_rid)
+        assert row.body["_sealed"] == JPEG_PAYLOAD and row.image
+    queued = history()
+    with pytest.raises(RuntimeError, match="drain"):
+        command.downgrade(cfg, "0020")
+    assert revision() == "0021" and "image" in columns() and history() == queued
+    with Session(engine) as db:
+        assert db.get(AIPayload, new_rid).image == row.image
+
+    # New workers drain both formats with the original upstream body.
+    sent = []
+
+    class Recorder(FakeProvider):
+        def execute(self, kind, request):
+            sent.append(request)
+            return super().execute(kind, request)
+
+    worker = Worker(queue, Recorder(), "w")
+    assert worker.run_one() and worker.run_one() and not worker.run_one()
+    assert sent == [
+        build_request("recognition", Recognition.model_validate(d).model_dump(mode="json"))
+        for d in (old_doc, new_doc)
+    ]
+    with engine.connect() as db:
+        assert db.execute(text("SELECT id, state FROM ai_requests ORDER BY created_at")).all() == [
+            (old_rid, "succeeded"),
+            (new_rid, "succeeded"),
+        ]
+        assert db.execute(text("SELECT state FROM ai_reservations")).scalars().all() == [
+            "settled",
+            "settled",
+        ]
+
+    # Drained: rollback keeps history; the old readiness accepts 0020 again.
+    drained = history()
+    command.downgrade(cfg, "0020")
+    assert revision() == "0020" and "image" not in columns()
+    assert history() == drained and old_ready() and new_ready() == 503
+    command.upgrade(cfg, "head")
+    assert new_ready() == 200 and history() == drained
+    again = enqueue(photo())
+    assert worker.run_one()
+    with engine.connect() as db:
+        assert db.execute(
+            text("SELECT state FROM ai_requests WHERE id = :id"), {"id": again}
+        ).scalar_one() == "succeeded"
+    engine.dispose()
+
+
+def test_0021_jpeg_payload_switch_and_rollback_sqlite(tmp_path, monkeypatch):
+    url = f"sqlite:///{tmp_path}/jpeg-0021.sqlite"
+    monkeypatch.setenv("AUTH_MODE", "account")
+    monkeypatch.setenv("ENVIRONMENT", "test")
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("AUTH_PEPPER", "synthetic-test-rate-pepper-at-least-32")
+    monkeypatch.setenv("MOCK_ACCESS_TOKEN", "synthetic-migration-token-only")
+    _jpeg_payload_switch_and_rollback(url, tmp_path)
+
+
+def test_0021_jpeg_payload_switch_and_rollback_postgresql(tmp_path, monkeypatch):
+    _jpeg_payload_switch_and_rollback(postgres_migration_url(monkeypatch), tmp_path)

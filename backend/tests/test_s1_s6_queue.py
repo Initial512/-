@@ -38,7 +38,7 @@ from app.db import (
 from app.deepseek_provider import prepare_body
 from app.gateway_provider import FakeProvider, build_request
 from app.provider import BUNDLE
-from app.queue import PreparedPayload
+from app.queue import JPEG_PAYLOAD, PreparedPayload
 from app.schemas import Recognition
 from app.worker import Worker
 from test_api import payload
@@ -119,8 +119,9 @@ def test_pg_20_enqueues_keep_ledger_consistent(env, tmp_path):  # noqa: F811
         assert db.get(BudgetAccount, "global").reserved_amount == held
         for r in res:
             assert db.get(BudgetAccount, r.user_budget_id).reserved_amount == r.amount
-        bodies = db.scalars(select(AIPayload.body)).all()
-        assert len(bodies) == 20 and all(b["_sealed"] == "aes256gcm-v1" for b in bodies)
+        stored = db.execute(select(AIPayload.body, AIPayload.image)).all()
+        assert len(stored) == 20
+        assert all(b["_sealed"] == JPEG_PAYLOAD and i for b, i in stored)
     worker = Worker(env.queue, FakeProvider())
     assert sum(worker.run_one() for _ in range(25)) == 20
     with Session(env.engine) as db:
@@ -484,9 +485,11 @@ def test_corrupt_payload_fails_closed_without_side_effects(env, tmp_path):  # no
     with Session(env.engine) as db, db.begin():
         row = db.get(AIPayload, rid)
         body = dict(row.body)
-        raw = bytearray(base64.b64decode(body["ciphertext"]))
+        fields = dict(body["fields"])
+        raw = bytearray(base64.b64decode(fields["ciphertext"]))
         raw[0] ^= 1
-        row.body = body | {"ciphertext": base64.b64encode(bytes(raw)).decode()}
+        fields["ciphertext"] = base64.b64encode(bytes(raw)).decode()
+        row.body = body | {"fields": fields}
     claim = env.queue.claim("w")
     with pytest.raises(Fault, match="content_unavailable"):
         env.queue.dispatch(*claim, "w")
@@ -537,15 +540,24 @@ def test_envelope_format_aad_and_historical_rows(env, tmp_path):  # noqa: F811
     r, body = post_recognition(env.client, env.tokens)
     rid = r.json()["request_id"]
     with Session(env.engine) as db:
-        sealed = db.get(AIPayload, rid).body
+        stored = db.get(AIPayload, rid)
+        outer, image = stored.body, stored.image
+    assert set(outer) == {"_sealed", "fields"} and outer["_sealed"] == JPEG_PAYLOAD
+    sealed = outer["fields"]
     assert set(sealed) == {"_sealed", "kid", "nonce", "ciphertext"}
     assert sealed["_sealed"] == "aes256gcm-v1"
+    context = rid + ":payload:" + JPEG_PAYLOAD
     clear = AESGCM(key).decrypt(
         base64.b64decode(sealed["nonce"]),
         base64.b64decode(sealed["ciphertext"]),
-        (rid + ":payload").encode(),
+        context.encode(),
     )
-    assert json.loads(clear) == Recognition.model_validate(body).model_dump(mode="json")
+    expected = Recognition.model_validate(body).model_dump(mode="json")
+    jpeg_bytes = base64.b64decode(expected["image"].pop("base64"))
+    assert json.loads(clear) == expected
+    assert AESGCM(key).decrypt(image[:12], image[12:], (context + ":image").encode()) == (
+        jpeg_bytes
+    )
     # A row sealed by the historical code path (independent re-implementation).
     r2, body2 = post_recognition(env.client, env.tokens)
     rid2 = r2.json()["request_id"]
@@ -557,7 +569,8 @@ def test_envelope_format_aad_and_historical_rows(env, tmp_path):  # noqa: F811
         allow_nan=False,
     ).encode()
     with Session(env.engine) as db, db.begin():
-        db.get(AIPayload, rid2).body = {
+        historical = db.get(AIPayload, rid2)
+        historical.body = {
             "_sealed": "aes256gcm-v1",
             "kid": hashlib.sha256(key).hexdigest()[:16],
             "nonce": base64.b64encode(nonce).decode(),
@@ -565,6 +578,7 @@ def test_envelope_format_aad_and_historical_rows(env, tmp_path):  # noqa: F811
                 AESGCM(key).encrypt(nonce, legacy, (rid2 + ":payload").encode())
             ).decode(),
         }
+        historical.image = None
     provider = Recorder()
     worker = Worker(env.queue, provider)
     assert worker.run_one() and worker.run_one()

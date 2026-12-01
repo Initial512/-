@@ -595,6 +595,7 @@ def test_worker_aborts_unsent_when_provider_disabled_mid_dispatch(real):
 
 
 def test_pg_daily_budget_precheck_is_read_only_and_rechecks_grant(real, monkeypatch):
+    import base64
     import threading
     from concurrent.futures import ThreadPoolExecutor
     from sqlalchemy import event
@@ -643,7 +644,12 @@ def test_pg_daily_budget_precheck_is_read_only_and_rechecks_grant(real, monkeypa
     try:
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(
-                q.enqueue, body, "recognition", env.user, document["operation_id"]
+                q.enqueue,
+                body,
+                "recognition",
+                env.user,
+                document["operation_id"],
+                base64.b64decode(document["image"]["base64"]),
             )
             try:
                 assert precheck_done.wait(5)

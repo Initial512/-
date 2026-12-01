@@ -147,3 +147,40 @@ curl -fsS http://127.0.0.1:8000/health/ready
 ```
 
 隔离 PostgreSQL 回归 `tests/test_migration.py::test_0020_postgresql_write_fence_upgrade_rollback_and_readiness` 固定旧写入与回填的交错顺序，执行 `0018→0019→0020→0019→0018→0017→0020` 迁移及新旧 readiness 检查，并验证配额门禁、照片/分块/删除标记、`content_kid`、历史预留和账本。真实容器发布与回退仍需按本手册在香港环境演练。
+
+## 0021 识别 JPEG 载荷：切换与回退
+
+0021 只给 `ai_payloads` 加可空的 `image` 列，不改写已有行。已有的 JSON 密文任务 `image` 为空，新版 Worker 照常派发。配置了内容密钥的新版 API 把识别任务写成 `jpeg-v1`：`image` 存入口已校验 JPEG 原始字节的 AES-GCM 密文，`body` 只存带 `aes256gcm-jpeg-v1` 标记的其余字段信封。两段的 AAD 都以该请求的 `<request_id>:payload` 开头。派发时还原原 JSON 载荷，上游请求格式不变。新版 readiness 只接受 0021。
+
+旧版 Worker 读到 `jpeg-v1` 时，在任何状态变化前以 `content_unavailable` 失败并回滚。任务只留下认领租约，租约到期后重新排队，不发送、不计费、不消耗发送额度。新版 Worker 上线后照常派发。若一直没有新版 Worker，载荷到期（`PAYLOAD_TTL_SECONDS`，默认 86400 秒）后任务取消并释放预留。
+
+升级沿用 0020 的 `dc` 和 `r` 定义，候选镜像须含 `0021_recognition_jpeg_payload.py`：
+
+```bash
+"${dc[@]}" stop api worker account-maintenance
+r --entrypoint alembic api current
+r --entrypoint alembic api upgrade 0021
+"${dc[@]}" up -d --no-deps --no-build --pull never api
+curl -fsS http://127.0.0.1:8000/health/ready
+"${dc[@]}" up -d --no-deps --no-build --pull never worker account-maintenance
+```
+
+回退时先停新版 API，让新版 Worker 派发完剩余的 `jpeg-v1` 任务，再降级。还有 `jpeg-v1` 载荷时 `downgrade 0020` 会拒绝执行，不删除排队内容：
+
+```bash
+OLD_IMAGE_REF='saved.repository/qingshi-backend@sha256:REPLACE_WITH_VERIFIED_0020_DIGEST'
+"${dc[@]}" stop api
+# 重复执行，直到为 0；也可等载荷到期后由 Worker 清理。
+"${dc[@]}" exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 \
+  -c 'SELECT COUNT(*) AS jpeg_payloads FROM ai_payloads WHERE image IS NOT NULL'
+"${dc[@]}" stop worker account-maintenance
+r --entrypoint alembic api downgrade 0020
+r --entrypoint alembic api current
+export QINGSHI_IMAGE_REF="$OLD_IMAGE_REF"
+"${dc[@]}" config --format json | python3 ops/hk/check_release_config.py release
+"${dc[@]}" up -d --no-deps --no-build --pull never api
+curl -fsS http://127.0.0.1:8000/health/ready
+"${dc[@]}" up -d --no-deps --no-build --pull never worker account-maintenance
+```
+
+`tests/test_migration.py::test_0021_jpeg_payload_switch_and_rollback_*` 在 SQLite 和隔离 PostgreSQL 上执行 `0021→0020→0021`、有 `jpeg-v1` 时拒绝降级、派发两种格式、排空后 `0021→0020→0021`，并检查请求、预留、账本、载荷和新旧 readiness。

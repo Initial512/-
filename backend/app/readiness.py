@@ -5,7 +5,7 @@ from sqlalchemy import text
 
 from app.auth import Fault
 
-REVISION = "0020"
+REVISION = "0021"
 # Successful table/column checks are reused for this many seconds per process.
 SCHEMA_TTL_SECONDS = 15.0
 
@@ -13,6 +13,7 @@ PRODUCTION_SCHEMA = (
     "SELECT photo_receipt FROM health_sync_consents LIMIT 0",
     "SELECT created_at_ms FROM ai_requests LIMIT 0",
     "SELECT upload_id,content_kid,generation,meal_revision FROM meal_photo_backups LIMIT 0",
+    "SELECT image FROM ai_payloads LIMIT 0",
     *(
         f"SELECT 1 FROM {table} LIMIT 0"
         for table in (
