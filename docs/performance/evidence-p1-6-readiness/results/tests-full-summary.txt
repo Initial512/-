@@ -1,9 +1,9 @@
-# candidate code 35f082256afb358a246e9b030423772f85f37bee, full backend suite
+# candidate code d42fce46977ed903f545b2bea171722400e3b3d4, full backend suite
 ## PostgreSQL 17.4 (QINGSHI_AUTH_TEST_DATABASE=isolated unix-socket cluster)
-575 passed, 7 warnings in 113.47s (0:01:53)
+577 passed, 7 warnings in 105.79s (0:01:45)
 skipped lines: 0
 ## SQLite (QINGSHI_AUTH_TEST_DATABASE unset)
-537 passed, 38 skipped, 7 warnings in 79.00s (0:01:19)
+539 passed, 38 skipped, 7 warnings in 75.02s (0:01:15)
 SKIPPED [1] tests/test_auth.py:615: row-lock concurrency must be checked on PostgreSQL
 SKIPPED [1] tests/test_auth.py:678: run registration race on PostgreSQL
 SKIPPED [1] tests/test_dispatch_gate.py:135: real PostgreSQL identity

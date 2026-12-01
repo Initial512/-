@@ -4,9 +4,11 @@
 #        [BASE=<sha>] CAND=<sha> ./run.sh [new_output_dir]
 # Output goes to a NEW directory (default: reruns/<UTC time>-<cand>). Exit code 2,
 # with nothing written, when the target already exists, lies inside the archived
-# results/ directory (matched by filesystem identity, so case aliases, symlinks
-# and not-yet-existing parents are covered), has "." or ".." in its missing
-# part, or has a non-directory where a parent should be.
+# results/ directory (matched by filesystem identity, so case aliases, symlinks,
+# "link/.." and not-yet-existing parents are covered), has "." or ".." in its
+# missing part, or has a non-directory where a parent should be.
+# The check and the write use one physical path: the existing part resolved the
+# way the kernel does (cd -P), plus the missing tail.
 set -euo pipefail
 
 refuse() {
@@ -14,36 +16,38 @@ refuse() {
     exit 2
 }
 
-# Refuse unless $1 is a new directory path outside the archive directory $2.
-check_target() {
-    local target=$1 archive=$2 probe name dir
-    probe=$target
+# True when physical directory $1, or any ancestor, is the archive directory $2
+# (same device and inode).
+in_archive() {
+    local dir=$1
+    while :; do
+        [[ $dir -ef $2 ]] && return 0
+        [[ $dir == / ]] && return 1
+        dir=$(dirname "$dir")
+    done
+}
+
+# Set $physical to the path to create for target $1, or refuse.
+physical_target() {
+    local target=$1 archive=$2 probe=$1 tail="" name dir
     # Walk up to the deepest part that exists (a dangling symlink counts).
     while [[ ! -e $probe && ! -L $probe ]]; do
         name=$(basename "$probe")
         [[ $name == . || $name == .. ]] && refuse "output path must not contain . or ..: $target"
+        tail="/$name$tail"
         probe=$(dirname "$probe")
     done
     if [[ -d $probe ]]; then
-        dir=$(cd "$probe" && pwd -P)
-    elif [[ $probe == "$target" ]]; then
-        dir=$(cd "$(dirname "$probe")" && pwd -P)
-    else
-        refuse "output parent is not a directory: $probe"
+        dir=$(cd -P -- "$probe" 2>/dev/null && pwd -P) || refuse "cannot resolve output path: $probe"
+        [[ $dir == /* ]] || refuse "cannot resolve output path: $probe"
+        in_archive "$dir" "$archive" && refuse "refusing to write into the archived results: $target"
     fi
-    # Same device and inode as results/, for the directory or any ancestor.
-    while :; do
-        [[ $dir -ef $archive ]] && refuse "refusing to write into the archived results: $target"
-        [[ $dir == / ]] && break
-        dir=$(dirname "$dir")
-    done
-    if [[ -e $target || -L $target ]]; then
-        refuse "output directory must be new: $target"
-    fi
-    return 0
+    [[ -n $tail ]] || refuse "output directory must be new: $target"
+    [[ -d $probe ]] || refuse "output parent is not a directory: $probe"
+    physical="$dir$tail"
 }
 
-here=$(cd "$(dirname "$0")" && pwd -P)
+here=$(cd -P -- "$(dirname "$0")" && pwd -P)
 repo=$(git -C "$here" rev-parse --show-toplevel)
 pgbin=$(cd "${PGBIN:?set PGBIN}" && pwd)
 python=$(command -v "${PYTHON:?set PYTHON}")
@@ -57,7 +61,8 @@ else
 fi
 [[ $out == /* ]] || out="$PWD/$out"
 [[ -d $here/results ]] || refuse "archived results/ directory is missing: $here/results"
-check_target "$out" "$here/results"
+physical_target "$out" "$here/results"
+out=$physical
 mkdir -p "$(dirname "$out")"
 mkdir "$out" 2>/dev/null || refuse "output directory must be new: $out"
 lab=$(mktemp -d "${TMPDIR:-/tmp}/p16.XXXXXX")
