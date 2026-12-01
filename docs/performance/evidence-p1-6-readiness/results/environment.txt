@@ -1,6 +1,6 @@
 base=6dc806c6c590b93448c7a9d8016e59592a2d9228
-cand=51c828614b8c0678a25287955afb240c001ced4d
-date=2026-12-01T15:30:56+0800
+cand=e35f1612feca1baa53f0b80a29b77f7010c2e6ca
+date=2026-12-01T15:51:59+0800
 os=Darwin 27.2.0 arm64
 macos=27.2.1
 postgres=postgres (PostgreSQL) 17.4

@@ -1,5 +1,5 @@
 {
- "label": "cand-51c828614b8c0678a25287955afb240c001ced4d",
+ "label": "cand-e35f1612feca1baa53f0b80a29b77f7010c2e6ca",
  "cache": true,
  "results": [
   {
@@ -94,12 +94,12 @@
    ],
    "app_sql_total": 33,
    "app_sql_per_probe": 2.06,
-   "server_total": 67,
-   "server_excluding_transaction": 35,
+   "server_total": 68,
+   "server_excluding_transaction": 36,
    "server_by_kind": {
     "app": 33,
     "transaction": 32,
-    "pool_ping": 2,
+    "pool_ping": 3,
     "driver_dialect": 0
    },
    "server_transaction_detail": {

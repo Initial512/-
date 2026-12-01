@@ -5,10 +5,10 @@
 | 角色 | SHA |
 |---|---|
 | 基线（master） | `6dc806c6c590b93448c7a9d8016e59592a2d9228` |
-| 早期候选（已被取代） | `cbdc626618506e77389e13d61d64fc83e142b6c5`、`6baab1f32bdc97cde08142284cb4419593671ad8` |
-| 候选代码（本归档的测量与回归对象） | `51c828614b8c0678a25287955afb240c001ced4d` |
+| 早期候选（已被取代） | `cbdc626618506e77389e13d61d64fc83e142b6c5`、`6baab1f32bdc97cde08142284cb4419593671ad8`、`51c828614b8c0678a25287955afb240c001ced4d` |
+| 候选代码（本归档的测量与回归对象） | `e35f1612feca1baa53f0b80a29b77f7010c2e6ca` |
 
-本目录中的脚本与结果由其后的纯文档提交更新。那个提交只改 `docs/`，后端代码与 `51c8286` 相同。
+本目录中的脚本与结果由其后的纯文档提交更新。那个提交只改 `docs/`，后端代码与 `e35f161` 相同。
 
 ## 环境
 
@@ -34,13 +34,19 @@ PostgreSQL 是一次性本地集群。它只开 Unix 套接字（`-h ''`），�
 cd docs/performance/evidence-p1-6-readiness
 PGBIN=<含 initdb、pg_ctl、postgres 的目录> \
 PYTHON=<装好后端依赖的 python> \
-CAND=51c828614b8c0678a25287955afb240c001ced4d \
+CAND=e35f1612feca1baa53f0b80a29b77f7010c2e6ca \
 ./run.sh
 ```
 
 - `BASE` 默认是上表的基线 SHA。`run.sh` 会把两个 SHA 都解析成完整提交。
 - 不带参数时，输出写到新建的 `reruns/<UTC 时间>-<CAND 前 12 位>/`。该目录已被 Git 忽略。
-- 也可以给一个新目录作参数。目录已存在，或者落在 `results/` 里，都会退出码 2 拒绝，且不写任何文件。所以复跑不会覆盖归档结果。
+- 也可以给一个新目录作参数，缺少的父目录会自动建立。
+- 下列情况一律以退出码 `2` 拒绝，且不写任何文件，所以复跑不会覆盖归档结果：
+  - 目标已存在。
+  - 目标落在 `results/` 下。父目录还不存在，或经软链接指过去，也一样拒绝。
+  - 目标尚不存在的部分含有 `.` 或 `..`。
+  - 目标路径中已存在的部分不是目录。
+- 其他错误以别的非 0 码退出，例如缺少 `PGBIN`、`PYTHON` 或 `CAND`，SHA 无效，或运行失败。
 - 输出包括 `base.json`、`cand.json`、`environment.txt`。末尾会打印汇总和输出路径。
 
 `run.sh` 的步骤：
@@ -88,14 +94,14 @@ CAND=51c828614b8c0678a25287955afb240c001ced4d \
 |---|---|---|---|---|
 | 冷启动 | 1 | 18 → 18 | 29 → 29 | 25 → 25 |
 | 连续 | 10 | 180 → 10 | 210 → 40 | 190 → 20 |
-| 缓存到期后并发 | 16 | 288 → 33 | 322 → 67 | 290 → 35 |
+| 缓存到期后并发 | 16 | 288 → 33 | 322 → 68 | 290 → 36 |
 
 两边每次探针都返回 200 和 `{"status":"ok"}`。
 
 - 候选每次探针 1 条应用 SQL，即 `SELECT version_num FROM alembic_version`。
 - 冷启动和 TTL（15 秒）到期时，另加 17 条结构检查，合计 18 条。
 - 并发的 33 条 = 16 条版本检查 + 1 套 17 条结构检查，表示同一进程只刷新了一次。
-- 并发阶段的 `pool_ping` 会随连接复用情况浮动：本归档是 2，各次复跑见过 2 到 4。所以该阶段的库端合计不是逐字节可复现的，应用 SQL 不受影响。
+- 并发阶段的 `pool_ping` 会随连接复用情况浮动：本归档的候选是 3，各次复跑见过 2 到 4。所以该阶段的库端合计不是逐字节可复现的，应用 SQL 不受影响。
 - 报告写的 15 条是旧基线。0020 上实测每次 18 条。
 
 ## 故障回归
@@ -113,6 +119,7 @@ CAND=51c828614b8c0678a25287955afb240c001ced4d \
 | 刷新者跑完最后一条结构 SQL 后、退出连接前被断开（真实 PostgreSQL，`pg_terminate_backend`） | 立即 | 见下方说明 1 | `test_refresh_connection_exit_failure_fails_leader_and_waiters` |
 | 刷新进行中，另一探针失败并清缓存 | 不写回旧结果 | 恢复后首个探针跑满 18 条。必需列缺失时返回 503 `server` | `test_refresh_started_before_failure_does_not_publish` |
 | 旧刷新跑完第一条结构 SQL 后暂停，另一探针返回 503 `schema_not_ready`，恢复 `0020` 后旧刷新仍暂停时，又来 5 个恢复探针（SQLite 和 PostgreSQL） | 不并行刷新 | 见下方说明 2 | `test_recovery_refresh_waits_for_stale_refresh` |
+| 默认连接池（5+10，等待 30 秒）：13 个槽被其他连接占用，旧刷新占第 14 个，3 个恢复探针在等旧刷新，此时发起无效登录（真实 PostgreSQL） | 不占最后一个槽 | 见下方说明 3 | `test_recovery_wait_leaves_pool_slot_for_requests` |
 | 刷新者在结构检查中失败 | 立即 | 刷新者和等待者都返回 503 `server`，下次跑满 18 条 | `test_concurrent_refresh_is_merged[True]` |
 | 任一故障修好 | 下一次探针 | 200，并跑完整结构检查 | 以上各项 |
 
@@ -130,19 +137,32 @@ CAND=51c828614b8c0678a25287955afb240c001ced4d \
 - 恢复探针只合并执行一套新的 17 条。
 - 每个探针各查一次版本，共 8 次。
 
+说明 3（默认连接池，恢复探针等待期间来了业务请求）：
+
+- 恢复探针做完连接、vault 和版本检查后，先归还连接，再等旧刷新结束。
+- 等待期间连接池里用掉 14 个槽，第 15 个留给业务请求。
+- 3 个恢复探针都能借到连接查版本，然后合并成一个刷新。
+- 无效测试凭据的 `/v1/auth/login` 立即返回 401 `auth`，用时约 0 秒。
+- 旧刷新结束后，合并出的刷新者重新借一个连接，执行一套 17 条结构 SQL。连接正常退出后，它才发布缓存并唤醒等待者。
+- 用 `945f0e0` 的代码跑同一个场景时，恢复刷新者在等待期间一直占着第 15 个槽。结果登录等满 30 秒才返回 503 `server`，只有 1 个恢复探针进来，用掉 15 个槽。见 `results/tests-reproduce-on-945f0e0.txt`。
+
 ### 测试结果
 
 | 文件 | 内容 |
 |---|---|
-| `results/tests-readiness-postgresql.txt` | 专项测试，20 通过 |
-| `results/tests-readiness-sqlite.txt` | 专项测试，19 通过，1 跳过（只能在 PostgreSQL 上跑的断连测试） |
-| `results/tests-full-summary.txt` | 全量回归。PostgreSQL 573 通过，0 跳过。SQLite 536 通过，37 跳过，都是只能在 PostgreSQL 上跑的用例 |
+| `results/tests-readiness-postgresql.txt` | 专项测试，21 通过 |
+| `results/tests-readiness-sqlite.txt` | 专项测试，19 通过，2 跳过（断连和默认连接池两项只能在 PostgreSQL 上跑） |
+| `results/default-pool-postgresql.txt` | 默认连接池场景的实测输出 |
+| `results/tests-full-summary.txt` | 全量回归。PostgreSQL 574 通过，0 跳过。SQLite 536 通过，38 跳过，都是只能在 PostgreSQL 上跑的用例 |
+| `results/tests-reproduce-on-945f0e0.txt` | 用 `945f0e0` 的应用代码跑默认连接池场景。登录 30 秒后返回 503 `server` |
 | `results/tests-reproduce-on-cbdc626.txt` | 用 `cbdc626` 的应用代码跑当时新增的测试。PostgreSQL 4 项失败，SQLite 3 项失败 |
 | `results/tests-reproduce-on-41115d6.txt` | 用 `41115d6` 的应用代码跑 `test_recovery_refresh_waits_for_stale_refresh`。两种数据库都失败，原因是恢复刷新并行发出了第二轮结构 SQL |
 
 ### 干净检出复跑
 
-记录在 `verification/clean-rerun-52f7f04.txt`。做法是在 `52f7f04a5c2a729fb31b44dc496a084a7bc99893` 的干净检出里照上文命令直接复跑，结果如下：
+本轮的复跑记录由下一个纯文档提交加入 `verification/`。
+
+上一轮的记录是 `verification/clean-rerun-52f7f04.txt`，对应 `52f7f04a5c2a729fb31b44dc496a084a7bc99893` 及当时的候选 `51c8286`。结果如下：
 
 - `run.sh` 检出后的权限是 `-rwxr-xr-x`。
 - 对 `results` 的写入被拒绝，退出码 2。

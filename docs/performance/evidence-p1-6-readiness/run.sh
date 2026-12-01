@@ -3,10 +3,30 @@
 # Usage: PGBIN=<dir with initdb/pg_ctl/postgres> PYTHON=<python with backend deps> \
 #        [BASE=<sha>] CAND=<sha> ./run.sh [new_output_dir]
 # Output goes to a NEW directory (default: reruns/<UTC time>-<cand>). An existing
-# directory, or anything under the archived results/, is refused.
+# path, anything under the archived results/ (even when its parents do not exist
+# yet), or a path with "." or ".." components is refused with exit code 2.
 set -euo pipefail
 
-here=$(cd "$(dirname "$0")" && pwd)
+refuse() {
+    echo "$1" >&2
+    exit 2
+}
+
+# Absolute physical path, also for a path whose tail does not exist yet.
+resolve() {
+    local path=$1 tail="" name
+    [[ $path == /* ]] || path="$PWD/$path"
+    while [[ ! -e $path ]]; do
+        name=$(basename "$path")
+        [[ $name == . || $name == .. ]] && refuse "output path must not contain . or ..: $1"
+        tail="/$name$tail"
+        path=$(dirname "$path")
+    done
+    [[ -d $path ]] || refuse "output parent is not a directory: $path"
+    echo "$(cd "$path" && pwd -P)$tail"
+}
+
+here=$(cd "$(dirname "$0")" && pwd -P)
 repo=$(git -C "$here" rev-parse --show-toplevel)
 pgbin=$(cd "${PGBIN:?set PGBIN}" && pwd)
 python=$(command -v "${PYTHON:?set PYTHON}")
@@ -18,18 +38,14 @@ else
     mkdir -p "$here/reruns"
     out="$here/reruns/$(date -u '+%Y%m%dT%H%M%SZ')-${cand:0:12}"
 fi
-[[ $out == /* ]] || out="$PWD/$out"
-parent=$(cd "$(dirname "$out")" && pwd -P)
-out="$parent/$(basename "$out")"
-archive=$(cd "$here/results" 2>/dev/null && pwd -P || echo "$here/results")
+out=$(resolve "$out")
+archive=$(resolve "$here/results")
 if [[ $out == "$archive" || $out == "$archive"/* ]]; then
-    echo "refusing to write into the archived results: $out" >&2
-    exit 2
+    refuse "refusing to write into the archived results: $out"
 fi
-if ! mkdir "$out" 2>/dev/null; then
-    echo "output directory must be new: $out" >&2
-    exit 2
-fi
+[[ -e $out ]] && refuse "output directory must be new: $out"
+mkdir -p "$(dirname "$out")"
+mkdir "$out" 2>/dev/null || refuse "output directory must be new: $out"
 lab=$(mktemp -d "${TMPDIR:-/tmp}/p16.XXXXXX")
 
 pg() {
