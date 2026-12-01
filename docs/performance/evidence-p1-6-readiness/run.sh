@@ -1,18 +1,35 @@
 #!/usr/bin/env bash
 # Reproduce the P1-6 /health/ready SQL counts on an isolated PostgreSQL.
 # Usage: PGBIN=<dir with initdb/pg_ctl/postgres> PYTHON=<python with backend deps> \
-#        BASE=<sha> CAND=<sha> ./run.sh [results_dir]
+#        [BASE=<sha>] CAND=<sha> ./run.sh [new_output_dir]
+# Output goes to a NEW directory (default: reruns/<UTC time>-<cand>). An existing
+# directory, or anything under the archived results/, is refused.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
 pgbin=$(cd "${PGBIN:?set PGBIN}" && pwd)
 python=$(command -v "${PYTHON:?set PYTHON}")
-base=$(git -C "$repo" rev-parse "${BASE:-6dc806c6c590b93448c7a9d8016e59592a2d9228}")
-cand=$(git -C "$repo" rev-parse "${CAND:?set CAND}")
-out=${1:-"$here/results"}
-mkdir -p "$out"
-out=$(cd "$out" && pwd)
+base=$(git -C "$repo" rev-parse --verify "${BASE:-6dc806c6c590b93448c7a9d8016e59592a2d9228}^{commit}")
+cand=$(git -C "$repo" rev-parse --verify "${CAND:?set CAND}^{commit}")
+if [[ $# -gt 0 ]]; then
+    out=$1
+else
+    mkdir -p "$here/reruns"
+    out="$here/reruns/$(date -u '+%Y%m%dT%H%M%SZ')-${cand:0:12}"
+fi
+[[ $out == /* ]] || out="$PWD/$out"
+parent=$(cd "$(dirname "$out")" && pwd -P)
+out="$parent/$(basename "$out")"
+archive=$(cd "$here/results" 2>/dev/null && pwd -P || echo "$here/results")
+if [[ $out == "$archive" || $out == "$archive"/* ]]; then
+    echo "refusing to write into the archived results: $out" >&2
+    exit 2
+fi
+if ! mkdir "$out" 2>/dev/null; then
+    echo "output directory must be new: $out" >&2
+    exit 2
+fi
 lab=$(mktemp -d "${TMPDIR:-/tmp}/p16.XXXXXX")
 
 pg() {
@@ -98,3 +115,4 @@ for side in ("base", "cand"):
               f"app={r['app_sql_total']:3} server={r['server_total']:3} "
               f"server_no_tx={r['server_excluding_transaction']:3} kinds={r['server_by_kind']}")
 EOF
+echo "results: $out"
