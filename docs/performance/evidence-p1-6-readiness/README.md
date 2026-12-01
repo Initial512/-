@@ -194,7 +194,13 @@ CAND=d42fce46977ed903f545b2bea171722400e3b3d4 \
 
 ### 干净检出复跑
 
-本轮的复跑记录由下一个纯文档提交加入 `verification/`。
+本轮记录在 `verification/clean-rerun-395b322.txt`。做法是在 `395b322f134a6cb0c8be85d5f0162cb0b6ae1d22` 的干净检出里照上文命令直接复跑。检出位于大小写不敏感的 APFS 上，`results` 和 `ReSuLtS` 是同一个 inode。结果如下：
+
+- 指向归档的软链接接 `../results/new/deep` 时，退出码是 2，归档没有新增文件。软链接旁边放了同名诱饵目录 `results`。
+- 22 种目标写法全部以 2 退出，包括大小写别名、普通软链接、软链接接 `..`、父目录不存在、已存在的目录、非目录父级和悬空软链接。
+- `results/` 下 13 个文件的 SHA-256 和文件清单在复跑前后完全一致。
+- 默认命令以 0 结束，结果写进被忽略的新目录 `reruns/20261201T084801Z-d42fce46977e/`。
+- 复跑得到的 `base.json` 和 `cand.json` 与归档逐字节一致。
 
 上一轮记录是 `verification/clean-rerun-f1e5dca.txt`。做法是在 `f1e5dca3154158091e420c1b0ebd262bda2e62eb` 的干净检出里照当时的命令直接复跑，候选是 `35f0822`。检出位于大小写不敏感的 APFS 上，`results` 和 `ReSuLtS` 是同一个 inode。结果如下：
 
