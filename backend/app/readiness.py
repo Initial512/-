@@ -40,7 +40,8 @@ CORE_SCHEMA = (
 class _Refresh:
     def __init__(self, epoch, previous=None):
         self.epoch = epoch
-        # A stale refresh still running; this one starts only after it ends.
+        # The refresh in flight when this one started. This one runs only after
+        # it and its own unfinished predecessors end. Cleared once waited for.
         self.previous = previous
         self.done = Event()
         self.ok = False
@@ -87,9 +88,14 @@ class Readiness:
                 if leader and refresh.previous is None:
                     self._schema(conn, production)
             if leader and refresh.previous is not None:
-                # One round of schema checks at a time per process. Wait for the
-                # stale round without holding a connection, then borrow one.
-                refresh.previous.done.wait()
+                # One round of schema checks at a time per process. Wait for
+                # every earlier round without holding a connection: a round that
+                # failed before waiting still points at the one it would have
+                # waited for. Then borrow a connection.
+                earlier = refresh.previous
+                while earlier is not None:
+                    earlier.done.wait()
+                    earlier = earlier.previous
                 refresh.previous = None
                 with self.engine.connect() as conn:
                     self._schema(conn, production)

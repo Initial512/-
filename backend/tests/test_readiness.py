@@ -708,3 +708,130 @@ def test_failed_recovery_return_keeps_waiting_for_stale_refresh(prod_ready_env, 
     with captured(app) as sql:
         assert probe(client) == (200, None)
     assert sql == [VERSION_SQL]
+
+
+@pytest.mark.parametrize("reinvalidate", [False, True], ids=["plain", "reinvalidated"])
+def test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh(
+    prod_ready_env, monkeypatch, reinvalidate
+):
+    """Later probes that register while a failed middle round is still being
+    cleaned up must still wait for the earliest running schema round."""
+    client, app, _ = prod_ready_env
+    engine = app.state.engine
+    pool = engine.pool
+    readiness = app.state.readiness
+    joined, lock = [0], threading.Lock()
+    local = threading.local()
+    armed = [False]
+    original_join, original_finish = readiness._join, readiness._finish
+    schema_order = (*PRODUCTION_SCHEMA, *CORE_SCHEMA)
+    followers = 3
+    workers = ThreadPoolExecutor(followers + 4)
+    later, side = [], {}
+
+    def wait_joined(count):
+        deadline = time.monotonic() + 10
+        while joined[0] < count:
+            assert time.monotonic() < deadline
+            time.sleep(0.005)
+
+    def join(production):
+        result = original_join(production)
+        with lock:
+            joined[0] += 1
+            middle = armed[0] and result[1]
+            if middle:
+                armed[0] = False
+        if middle:
+            if reinvalidate:
+                # Another probe invalidates again before the middle round exits.
+                def invalidate():
+                    _set_revisions(app, ["0019"])
+                    side["reinvalidated"] = probe(client)
+                    _set_revisions(app, [REVISION])
+
+                workers.submit(invalidate).result(10)
+            # The middle round's connection breaks before it is returned.
+            local.dbapi.close()
+        return result
+
+    def finish(refresh, production, ok):
+        if not ok and "cleanup" not in side:
+            # Failed middle round: register later probes before its cleanup ends.
+            side["cleanup"] = True
+            before = joined[0]
+            later.extend(workers.submit(probe, client) for _ in range(followers))
+            wait_joined(before + followers)
+            time.sleep(0.2)
+        return original_finish(refresh, production, ok)
+
+    monkeypatch.setattr(readiness, "_join", join)
+    monkeypatch.setattr(readiness, "_finish", finish)
+
+    stale_gate, stale_held = threading.Event(), threading.Event()
+    exit_gate, exit_held = threading.Event(), threading.Event()
+    counts = {PRODUCTION_SCHEMA[0]: 0, CORE_SCHEMA[-1]: 0}
+
+    def hold(_conn, cursor, statement, *_):
+        local.dbapi = cursor.connection
+        if statement not in counts:
+            return
+        with lock:
+            counts[statement] += 1
+            seen = counts[statement]
+        if statement == PRODUCTION_SCHEMA[0] and seen == 1:
+            stale_held.set()
+            assert stale_gate.wait(20)
+        if statement == CORE_SCHEMA[-1] and seen == 2:
+            exit_held.set()
+            assert exit_gate.wait(20)
+
+    event.listen(engine, "after_cursor_execute", hold)
+    try:
+        with captured(app) as sql:
+            stale = workers.submit(probe, client)
+            assert stale_held.wait(10)
+            wait_joined(1)
+            _set_revisions(app, ["0019"])
+            assert probe(client) == (503, "schema_not_ready")
+            _set_revisions(app, [REVISION])
+
+            armed[0] = True
+            middle = workers.submit(probe, client)
+            assert middle.result(15) == (503, "server")
+            assert len(later) == followers
+            if reinvalidate:
+                assert side["reinvalidated"] == (503, "schema_not_ready")
+            assert not stale.done()
+
+            time.sleep(0.2)
+            # Until the earliest round ends: no schema SQL, no extra connection.
+            assert [s for s in sql if s in schema_order] == [PRODUCTION_SCHEMA[0]]
+            assert pool.checkedout() == 1
+            assert not any(f.done() for f in later)
+
+            stale_gate.set()
+            assert stale.result(20) == (200, None)
+            assert exit_held.wait(10)
+            late_before = joined[0]
+            late = workers.submit(probe, client)
+            wait_joined(late_before + 1)
+            time.sleep(0.2)
+            # Stale result not cached; nothing published before the new round exits.
+            assert not late.done() and not any(f.done() for f in later)
+            exit_gate.set()
+            results = [f.result(20) for f in (*later, late)]
+    finally:
+        stale_gate.set()
+        exit_gate.set()
+        event.remove(engine, "after_cursor_execute", hold)
+        workers.shutdown(wait=True)
+
+    assert results == [(200, None)] * (followers + 1)
+    # stale, failed version, middle, [re-invalidation], followers, late: one each.
+    assert sql.count(VERSION_SQL) == 1 + 1 + 1 + int(reinvalidate) + followers + 1
+    assert [s for s in sql if s in schema_order] == [*schema_order, *schema_order]
+    assert pool.checkedout() == 0
+    with captured(app) as sql:
+        assert probe(client) == (200, None)
+    assert sql == [VERSION_SQL]
