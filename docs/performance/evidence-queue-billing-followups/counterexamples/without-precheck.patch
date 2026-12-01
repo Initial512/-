@@ -1,0 +1,9 @@
+--- a/backend/app/queue.py
++++ b/backend/app/queue.py
+@@ -339,5 +339,5 @@
+             if kind not in policy.kinds:
+                 raise Fault(503, "real_ai_kind_disabled")
+-            if policy.enforce_send_limits:
++            if policy.enforce_send_limits and locked:
+                 send_limits.require_available(db, kind, user_id)
+         if (

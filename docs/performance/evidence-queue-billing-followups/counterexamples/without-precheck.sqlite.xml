@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="0.737" timestamp="2026-12-01T17:37:52.265497+08:00" hostname="xiangnengzhedeMac-Mini.local"><testcase classname="tests.test_real_send_limits" name="test_enqueue_send_limit_sql_and_refusal_order[quota]" time="0.150"><failure message="AssertionError: assert (503, 'price_unconfigured') == (503, 'real_v..._unavailable')&#10;  &#10;  At index 1 diff: 'price_unconfigured' != 'real_vision_slot_unavailable'&#10;  &#10;  Full diff:&#10;    (&#10;        503,&#10;  -     'real_vision_slot_unavailable',&#10;  +     'price_unconfigured',&#10;    )">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x1096beb70&gt;, app=&lt;fastapi.applications.FastAPI object at ...sixPath('/private/tmp/queue-billing-followups.q13aWp/mutation-precheck/pytest-sqlite/test_enqueue_send_limit_sql_an0'))
+refusal = 'real_vision_slot_unavailable'
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x1096b61e0&gt;
+
+    @pytest.mark.parametrize(
+        "refusal", [None, CODE, "real_ai_kind_disabled"], ids=["accepted", "quota", "kind"]
+    )
+    def test_enqueue_send_limit_sql_and_refusal_order(paid, refusal, monkeypatch):
+        env = paid  # noqa: F811
+        if refusal is None:
+            sends(env, "recipe", 1)
+        else:
+            # Missing price would also refuse the request, but has lower priority.
+            monkeypatch.setattr(env.queue, "price_version", lambda: "missing-test-price")
+            if refusal == "real_ai_kind_disabled":
+                write_policy(env.queue.cfg, env.tmp, env.now[0], kinds=["recognition"])
+    
+        statements = []
+    
+        def capture(conn, cursor, statement, parameters, context, executemany):
+            statements.append(
+                (" ".join(statement.lower().split()), len(parameters) if executemany else 1)
+            )
+    
+        event.listen(env.engine, "before_cursor_execute", capture)
+        try:
+            response, _ = post(env, "recipe")
+        finally:
+            event.remove(env.engine, "before_cursor_execute", capture)
+    
+        send_reads = [
+            i for i, (sql, _) in enumerate(statements) if "from ai_send_limits " in sql
+        ]
+        payload_writes = [
+            i
+            for i, (sql, _) in enumerate(statements)
+            if sql.startswith("insert into ai_payloads ")
+        ]
+        send_statements = [statements[i][1] for i in send_reads]
+        print(
+            f"P1-3 {refusal or 'accepted'}: request={len(statements)}/"
+            f"{sum(count for _, count in statements)}, "
+            f"send_limit={len(send_reads)}/{sum(send_statements)}"
+        )
+        if refusal is not None:
+&gt;           assert (response.status_code, response.json()["error"]["code"]) == (
+                503,
+                refusal,
+            )
+E           AssertionError: assert (503, 'price_unconfigured') == (503, 'real_v..._unavailable')
+E             
+E             At index 1 diff: 'price_unconfigured' != 'real_vision_slot_unavailable'
+E             
+E             Full diff:
+E               (
+E                   503,
+E             -     'real_vision_slot_unavailable',
+E             +     'price_unconfigured',
+E               )
+
+tests/test_real_send_limits.py:143: AssertionError</failure></testcase></testsuite></testsuites>

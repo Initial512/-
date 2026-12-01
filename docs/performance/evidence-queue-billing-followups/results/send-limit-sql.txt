@@ -1,0 +1,29 @@
+[candidate sqlite]
+P1-3 accepted: request=28/30, send_limit=2/2
+P1-3 real_vision_slot_unavailable: request=9/9, send_limit=1/1
+P1-3 real_ai_kind_disabled: request=8/8, send_limit=0/0
+
+[candidate postgresql]
+P1-3 accepted: request=29/31, send_limit=2/2
+P1-3 real_vision_slot_unavailable: request=10/10, send_limit=1/1
+P1-3 real_ai_kind_disabled: request=9/9, send_limit=0/0
+
+[master sqlite]
+P1-3 accepted: request=28/30, send_limit=2/2
+P1-3 real_vision_slot_unavailable: request=9/9, send_limit=1/1
+P1-3 real_ai_kind_disabled: request=8/8, send_limit=0/0
+
+[master postgresql]
+P1-3 accepted: request=29/31, send_limit=2/2
+P1-3 real_vision_slot_unavailable: request=10/10, send_limit=1/1
+P1-3 real_ai_kind_disabled: request=9/9, send_limit=0/0
+
+[source sqlite]
+P1-3 accepted: request=28/30, send_limit=2/2
+P1-3 real_vision_slot_unavailable: request=9/9, send_limit=1/1
+P1-3 real_ai_kind_disabled: request=8/8, send_limit=0/0
+
+[source postgresql]
+P1-3 accepted: request=29/31, send_limit=2/2
+P1-3 real_vision_slot_unavailable: request=10/10, send_limit=1/1
+P1-3 real_ai_kind_disabled: request=9/9, send_limit=0/0

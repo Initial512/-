@@ -1,0 +1,2 @@
+# Keep raw JUnit assertion output byte-for-byte.
+*.xml -whitespace

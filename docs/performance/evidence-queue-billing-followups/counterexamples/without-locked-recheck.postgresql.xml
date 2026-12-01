@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="1.102" timestamp="2026-12-01T17:38:23.010813+08:00" hostname="xiangnengzhedeMac-Mini.local"><testcase classname="tests.test_real_send_limits" name="test_pg_parallel_enqueue_rechecks_last_shared_send" time="0.376"><failure message="AssertionError: {&quot;request_id&quot;:&quot;f1bc5a5b-3d9d-4172-ae76-b1e0051a73b6&quot;,&quot;state&quot;:&quot;queued&quot;,&quot;prompt_version&quot;:&quot;recipe-recommend-v3&quot;,&quot;delivery&quot;:&quot;not_sent&quot;,&quot;result&quot;:null,&quot;acked&quot;:false,&quot;error_code&quot;:null}&#10;assert 202 == 503&#10; +  where 202 = &lt;Response [202 Accepted]&gt;.status_code">paid = namespace(client=&lt;starlette.testclient.TestClient object at 0x10a8ebe00&gt;, app=&lt;fastapi.applications.FastAPI object at ...ivate/tmp/queue-billing-followups.q13aWp/mutation-locked-confirmed/pytest-postgresql/test_pg_parallel_enqueue_reche0'))
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x109598e00&gt;
+
+    def test_pg_parallel_enqueue_rechecks_last_shared_send(paid, monkeypatch):
+        env = paid  # noqa: F811
+        pg_only(env)
+        other = login(env.auth, register_ai(env.auth))
+        sends(env, "recipe", 1)
+        after_precheck = threading.Barrier(2, timeout=10)
+        seal = env.queue.vault.seal
+    
+        def synchronized_seal(payload, aad):
+            # Both accounts reach sealing, so both saw the same slot in precheck.
+            after_precheck.wait()
+            return seal(payload, aad)
+    
+        def enqueue(tokens):
+            response, body = post(env, "recipe", tokens)
+            return response, body, tokens
+    
+        with monkeypatch.context() as patch:
+            patch.setattr(env.queue.vault, "seal", synchronized_seal)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                outcomes = sorted(
+                    pool.map(enqueue, [env.tokens, other]), key=lambda r: r[0].status_code
+                )
+    
+        (accepted, body, owner), (refused, _, _) = outcomes
+        assert accepted.status_code == 202, accepted.text
+&gt;       assert refused.status_code == 503, refused.text
+E       AssertionError: {"request_id":"f1bc5a5b-3d9d-4172-ae76-b1e0051a73b6","state":"queued","prompt_version":"recipe-recommend-v3","delivery":"not_sent","result":null,"acked":false,"error_code":null}
+E       assert 202 == 503
+E        +  where 202 = &lt;Response [202 Accepted]&gt;.status_code
+
+tests/test_real_send_limits.py:424: AssertionError</failure></testcase></testsuite></testsuites>
