@@ -104,7 +104,11 @@ class TerminalResultCache:
                 _, removed = self._entries.popitem(last=False)
                 removed[2].cancel()
             if self._entries.get(key) is entry:
-                timer.start()
+                try:
+                    timer.start()
+                except RuntimeError:
+                    del self._entries[key]
+                    timer.cancel()
         return plaintext
 
 

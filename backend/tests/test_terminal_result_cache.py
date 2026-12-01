@@ -380,6 +380,11 @@ class FakeTimer:
             self.function(*self.args)
 
 
+class StartFailingTimer(FakeTimer):
+    def start(self):
+        raise RuntimeError("injected timer start failure")
+
+
 def fake_timers():
     timers = []
 
@@ -473,3 +478,47 @@ def test_idle_timer_releases_cached_plaintext_without_another_open():
     gc.collect()
     assert len(cache) == 0
     assert stored() is None
+
+
+@pytest.mark.parametrize("route", ["request", "operation"])
+def test_timer_start_failure_returns_result_and_next_get_decrypts(  # noqa: F811
+    env, tmp_path, monkeypatch, route
+):
+    enable_vault(env, tmp_path)
+    request_id, body = complete(env)
+    get = request_get if route == "request" else operation_get
+    target = request_id if route == "request" else body["operation_id"]
+    expected = get(env, target)
+    assert expected.status_code == 200, expected.text
+    terminal_cache._CACHE.clear()
+
+    opened = count_opens(env.queue, monkeypatch)
+    cache = TerminalResultCache(timer_factory=StartFailingTimer)
+    monkeypatch.setattr(terminal_cache, "_CACHE", cache)
+    for _ in range(2):
+        response = get(env, target)
+        assert response.status_code == 200, response.text
+        assert response.json() == expected.json()
+        assert len(cache) == 0
+    assert result_opens(opened) == [request_id + ":result"] * 2
+
+
+def test_timer_start_failure_releases_cached_plaintext():
+    cache = TerminalResultCache(timer_factory=StartFailingTimer)
+    source = TrackedPlaintext()
+    opened = []
+
+    def open_result(*_args):
+        opened.append(True)
+        return source
+
+    vault = SimpleNamespace(key=b"test-key", open=open_result)
+    envelope = {"ciphertext": "sealed"}
+    assert cache.open(vault, "timer-failure", envelope) is source
+    stored = source.copies[0]
+    gc.collect()
+    assert len(cache) == 0
+    assert stored() is None
+
+    assert cache.open(vault, "timer-failure", envelope) is source
+    assert len(opened) == 2

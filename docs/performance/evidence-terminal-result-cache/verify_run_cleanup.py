@@ -20,11 +20,13 @@ repo = subprocess.check_output(
 ).strip()
 real_pgbin = Path(os.environ["PGBIN"]).resolve()
 real_pg_ctl = real_pgbin / "pg_ctl"
+recovery_pg_ctl = real_pg_ctl
 root = Path(tempfile.mkdtemp(prefix="terminal-result-cleanup-", dir="/tmp"))
 failure_tmp = root / "failure-labs"
 failure_tmp.mkdir()
 failure_labs = []
 recovery_returncodes = []
+recovery_failed = False
 
 
 def invoke(name, pgbin, tmpdir, extra_env=None):
@@ -68,6 +70,9 @@ try:
     fake_pg_ctl.write_text(
         """#!/usr/bin/env bash
 if [[ " $* " == *" stop "* ]]; then
+    if [[ -n ${FAILURE_PID_CAPTURE:-} ]]; then
+        cp "$2/postmaster.pid" "$FAILURE_PID_CAPTURE"
+    fi
     echo "injected pg_ctl stop failure" >&2
     exit 42
 fi
@@ -75,9 +80,17 @@ exec "${REAL_PG_CTL:?}" "$@"
 """
     )
     fake_pg_ctl.chmod(0o755)
+    if os.environ.get("INJECT_RECOVERY_STOP_FAILURE") == "1":
+        recovery_pg_ctl = fake_pg_ctl
 
     failure = invoke(
-        "failure", fake_pgbin, failure_tmp, {"REAL_PG_CTL": str(real_pg_ctl)}
+        "failure",
+        fake_pgbin,
+        failure_tmp,
+        {
+            "REAL_PG_CTL": str(real_pg_ctl),
+            "FAILURE_PID_CAPTURE": str(out / "failure-postmaster.pid"),
+        },
     )
     failure_stderr = (out / "failure.stderr.log").read_text()
     failure_labs = list(failure_tmp.glob("terminal-result-cache.*"))
@@ -114,17 +127,29 @@ exec "${REAL_PG_CTL:?}" "$@"
 finally:
     recovery_log = out / "failure-recovery-stop.log"
     with recovery_log.open("w") as log:
-        for lab in failure_tmp.glob("terminal-result-cache.*"):
+        for lab in root.glob("*-labs/terminal-result-cache.*"):
             data = lab / "data"
             if (data / "postmaster.pid").is_file():
                 result = subprocess.run(
-                    [str(real_pg_ctl), "-D", str(data), "-m", "fast", "-w", "stop"],
+                    [str(recovery_pg_ctl), "-D", str(data), "-m", "fast", "-w", "stop"],
                     stdout=log,
                     stderr=subprocess.STDOUT,
                     check=False,
                 )
                 recovery_returncodes.append(result.returncode)
-    shutil.rmtree(root)
+                if result.returncode != 0:
+                    recovery_failed = True
+                    print(
+                        "PostgreSQL recovery stop failed; "
+                        f"preserved data directory: {data}",
+                        file=sys.stderr,
+                    )
+                    print(
+                        f"PostgreSQL recovery stop log: {recovery_log}",
+                        file=sys.stderr,
+                    )
+    if not recovery_failed:
+        shutil.rmtree(root)
 
 assert recovery_returncodes == [0], recovery_returncodes
 summary = {
