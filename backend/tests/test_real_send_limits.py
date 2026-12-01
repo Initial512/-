@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import event, func, select, text
 from sqlalchemy.exc import DatabaseError, IntegrityError
 from sqlalchemy.orm import Session
 
@@ -14,11 +14,14 @@ from app import budget_policy, send_limits
 from app.auth import Fault
 from app.db import (
     AIAttempt,
+    AIPayload,
     AIRequest,
+    AIReservation,
     AISendConsumption,
     AISendGrant,
     AISendLimit,
     BudgetAccount,
+    CostLedger,
 )
 from app.real_vision_provider import RealVisionProvider
 from app.worker import Worker
@@ -94,6 +97,74 @@ def test_no_grant_no_request_even_with_budget(paid):
         assert r.json()["error"]["delivery"] == "not_sent"
     with Session(env.engine) as db:
         assert db.scalar(select(func.count()).select_from(AIRequest)) == 0
+
+
+@pytest.mark.parametrize(
+    "refusal", [None, CODE, "real_ai_kind_disabled"], ids=["accepted", "quota", "kind"]
+)
+def test_enqueue_send_limit_sql_and_refusal_order(paid, refusal, monkeypatch):
+    env = paid  # noqa: F811
+    if refusal is None:
+        sends(env, "recipe", 1)
+    else:
+        # Missing price would also refuse the request, but has lower priority.
+        monkeypatch.setattr(env.queue, "price_version", lambda: "missing-test-price")
+        if refusal == "real_ai_kind_disabled":
+            write_policy(env.queue.cfg, env.tmp, env.now[0], kinds=["recognition"])
+
+    statements = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        statements.append(
+            (" ".join(statement.lower().split()), len(parameters) if executemany else 1)
+        )
+
+    event.listen(env.engine, "before_cursor_execute", capture)
+    try:
+        response, _ = post(env, "recipe")
+    finally:
+        event.remove(env.engine, "before_cursor_execute", capture)
+
+    send_reads = [
+        i for i, (sql, _) in enumerate(statements) if "from ai_send_limits " in sql
+    ]
+    payload_writes = [
+        i
+        for i, (sql, _) in enumerate(statements)
+        if sql.startswith("insert into ai_payloads ")
+    ]
+    send_statements = [statements[i][1] for i in send_reads]
+    print(
+        f"P1-3 {refusal or 'accepted'}: request={len(statements)}/"
+        f"{sum(count for _, count in statements)}, "
+        f"send_limit={len(send_reads)}/{sum(send_statements)}"
+    )
+    if refusal is not None:
+        assert (response.status_code, response.json()["error"]["code"]) == (
+            503,
+            refusal,
+        )
+        assert send_statements == ([1] if refusal == CODE else [])
+        assert not payload_writes
+        return
+
+    assert response.status_code == 202, response.text
+    assert send_statements == [1, 1]
+    precheck, locked = send_reads
+    (payload_write,) = payload_writes
+    assert precheck < payload_write < locked
+    if env.engine.dialect.name == "postgresql":
+        (control_lock,) = [
+            i
+            for i, (sql, _) in enumerate(statements)
+            if "from ai_control " in sql and "for update" in sql
+        ]
+        (budget_lock,) = [
+            i
+            for i, (sql, _) in enumerate(statements)
+            if "from budget_accounts " in sql and "for update" in sql
+        ]
+        assert payload_write < control_lock < locked < budget_lock
 
 
 def test_budget_only_records_each_real_send_without_a_counter(paid):
@@ -322,6 +393,59 @@ def test_send_limit_does_not_bypass_cny_budget(paid):
 
 
 # ---- PostgreSQL concurrency --------------------------------------------------
+
+
+def test_pg_parallel_enqueue_rechecks_last_shared_send(paid, monkeypatch):
+    env = paid  # noqa: F811
+    pg_only(env)
+    other = login(env.auth, register_ai(env.auth))
+    sends(env, "recipe", 1)
+    after_precheck = threading.Barrier(2, timeout=10)
+    seal = env.queue.vault.seal
+
+    def synchronized_seal(payload, aad):
+        # Both accounts reach sealing, so both saw the same slot in precheck.
+        after_precheck.wait()
+        return seal(payload, aad)
+
+    def enqueue(tokens):
+        response, body = post(env, "recipe", tokens)
+        return response, body, tokens
+
+    with monkeypatch.context() as patch:
+        patch.setattr(env.queue.vault, "seal", synchronized_seal)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = sorted(
+                pool.map(enqueue, [env.tokens, other]), key=lambda r: r[0].status_code
+            )
+
+    (accepted, body, owner), (refused, _, _) = outcomes
+    assert accepted.status_code == 202, accepted.text
+    assert refused.status_code == 503, refused.text
+    assert refused.json()["error"]["code"] == CODE
+    rid = accepted.json()["request_id"]
+    replay, _ = post(env, "recipe", owner, body)
+    assert replay.status_code == 202 and replay.json()["request_id"] == rid
+
+    with Session(env.engine) as db:
+        assert db.scalars(select(AIRequest.id)).one() == rid
+        assert db.scalars(select(AIPayload.request_id)).one() == rid
+        held = db.scalars(select(AIReservation)).one()
+        assert (held.request_id, held.state) == (rid, "held")
+        entries = list(db.scalars(select(CostLedger)))
+        assert {entry.budget_id for entry in entries} == {
+            held.global_budget_id,
+            held.user_budget_id,
+        }
+        assert [(entry.request_id, entry.event, entry.amount) for entry in entries] == [
+            (rid, "reserve", held.amount),
+            (rid, "reserve", held.amount),
+        ]
+        for budget_id in (held.global_budget_id, held.user_budget_id):
+            budget = db.get(BudgetAccount, budget_id)
+            assert (budget.reserved_amount, budget.spent_amount) == (held.amount, 0)
+    assert counters(env) == {"sends:recipe:any": (1, 0)}
+    assert consumed(env) == 0
 
 
 def _queued_requests(env, n, monkeypatch):  # noqa: F811
