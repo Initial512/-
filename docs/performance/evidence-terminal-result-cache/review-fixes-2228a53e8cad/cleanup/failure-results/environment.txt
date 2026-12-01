@@ -1,0 +1,16 @@
+BASE=2228a53e8cadc19d3236aa71a04e341a365d7d3f
+CAND=
+PYTHON=/private/tmp/qingshi-terminal-result-cache-venv/bin/python
+PGBIN=/private/tmp/terminal-result-cleanup-m_5tohun/fake-pgbin
+OUTPUT=/private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-2228a53e8cad/cleanup/failure-results
+COMMAND=BASE=2228a53e8cadc19d3236aa71a04e341a365d7d3f CAND= PYTHON=/private/tmp/qingshi-terminal-result-cache-venv/bin/python PGBIN=/private/tmp/terminal-result-cleanup-m_5tohun/fake-pgbin bash /private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/run.sh /private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-2228a53e8cad/cleanup/failure-results
+DATE=2026-12-01T21:04:49+0800
+OS=Darwin 27.2.0 arm64
+MACOS=27.2.1
+POSTGRES=postgres (PostgreSQL) 16.2
+PYTHON_VERSION=3.12.14
+SQLALCHEMY=2.0.40
+PSYCOPG=3.2.6
+FASTAPI=0.115.12
+HTTPX=0.28.1
+CRYPTOGRAPHY=50.0.2
