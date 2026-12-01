@@ -1,0 +1,19 @@
+{
+  "photo_upload_concurrency": 4,
+  "request_body_timeout_seconds": 20.0,
+  "max_body_bytes": 7340032,
+  "peer_body_concurrency": 32,
+  "preauth_concurrency": 32,
+  "db_pool_size": 10,
+  "db_max_overflow": 10,
+  "access_ttl_seconds": 600,
+  "photo_user_bytes": 1073741824,
+  "photo_site_bytes": 8589934592,
+  "photo_user_objects": 10000,
+  "photo_site_objects": 100000,
+  "photo_disk_min_free_bytes": 10737418240,
+  "chunk_bytes": 196608,
+  "max_photo_bytes": 8388608,
+  "photo_request_bytes": 270336,
+  "retry_after_entry_429": 5
+}

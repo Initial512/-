@@ -1,0 +1,34 @@
+full-multi-common-c1: 24/24 photos, p95 33.4 ms, 429 {}, rss peak 127188992, 2.9 s
+full-multi-common-c2: 24/24 photos, p95 42.6 ms, 429 {}, rss peak 142852096, 2.5 s
+full-multi-common-c4: 24/24 photos, p95 79.7 ms, 429 {}, rss peak 175685632, 2.6 s
+full-multi-common-c8: 24/24 photos, p95 5073.9 ms, 429 {'5': 4}, rss peak 178241536, 7.4 s
+full-multi-common-c16: 32/32 photos, p95 15158.5 ms, 429 {'5': 24}, rss peak 183468032, 17.9 s
+full-same-common-c2: 24/24 photos, p95 48.9 ms, 429 {'5': 1}, rss peak 127795200, 7.6 s
+full-same-common-c4: 24/24 photos, p95 10108.3 ms, 429 {'5': 6}, rss peak 128155648, 17.4 s
+resume-multi-common-c1: 24/24 photos, p95 72.2 ms, 429 {}, rss peak 128204800, 8.2 s
+resume-multi-common-c4: 24/24 photos, p95 104.8 ms, 429 {}, rss peak 174784512, 3.7 s
+resume-multi-common-c8: 24/24 photos, p95 5119.2 ms, 429 {'5': 4}, rss peak 162119680, 8.0 s
+burst-multi-common-c4: 24/24 photos, p95 65.0 ms, 429 {}, rss peak 174981120, 2.4 s
+full-multi-mib-c1: 24/24 photos, p95 38.4 ms, 429 {}, rss peak 128155648, 3.2 s
+full-multi-mib-c2: 24/24 photos, p95 71.6 ms, 429 {}, rss peak 149307392, 3.0 s
+full-multi-mib-c4: 24/24 photos, p95 119.4 ms, 429 {}, rss peak 188301312, 2.9 s
+full-multi-mib-c8: 24/24 photos, p95 5155.2 ms, 429 {'5': 4}, rss peak 190988288, 7.8 s
+full-multi-mib-c16: 32/32 photos, p95 15189.1 ms, 429 {'5': 24}, rss peak 191021056, 18.2 s
+full-same-mib-c2: 24/24 photos, p95 62.5 ms, 429 {'5': 1}, rss peak 129662976, 7.8 s
+full-same-mib-c4: 24/24 photos, p95 10103.7 ms, 429 {'5': 6}, rss peak 131612672, 17.8 s
+resume-multi-mib-c1: 24/24 photos, p95 68.9 ms, 429 {}, rss peak 128827392, 8.6 s
+resume-multi-mib-c4: 24/24 photos, p95 140.9 ms, 429 {}, rss peak 186859520, 4.0 s
+resume-multi-mib-c8: 24/24 photos, p95 5131.9 ms, 429 {'5': 4}, rss peak 185253888, 8.3 s
+burst-multi-mib-c4: 24/24 photos, p95 112.2 ms, 429 {}, rss peak 189743104, 3.2 s
+full-multi-nearcap-c1: 24/24 photos, p95 299.9 ms, 429 {}, rss peak 302645248, 12.5 s
+full-multi-nearcap-c2: 24/24 photos, p95 468.8 ms, 429 {}, rss peak 416940032, 10.0 s
+full-multi-nearcap-c4: 24/24 photos, p95 724.3 ms, 429 {}, rss peak 607600640, 9.4 s
+full-multi-nearcap-c8: 24/24 photos, p95 5753.7 ms, 429 {'5': 4}, rss peak 548667392, 11.6 s
+full-multi-nearcap-c16: 32/32 photos, p95 15746.6 ms, 429 {'5': 24}, rss peak 517488640, 22.6 s
+full-same-nearcap-c2: 24/24 photos, p95 285.3 ms, 429 {'5': 1}, rss peak 283262976, 14.4 s
+full-same-nearcap-c4: 24/24 photos, p95 10331.6 ms, 429 {'5': 6}, rss peak 264749056, 22.5 s
+resume-multi-nearcap-c1: 24/24 photos, p95 306.9 ms, 429 {}, rss peak 275120128, 18.1 s
+resume-multi-nearcap-c4: 24/24 photos, p95 722.6 ms, 429 {}, rss peak 536657920, 10.2 s
+resume-multi-nearcap-c8: 24/24 photos, p95 5925.8 ms, 429 {'5': 4}, rss peak 528433152, 12.4 s
+burst-multi-nearcap-c4: 24/24 photos, p95 763.0 ms, 429 {}, rss peak 613826560, 8.8 s
+burst-multi-nearcap-c8: 24/24 photos, p95 5670.3 ms, 429 {'5': 16}, rss peak 512835584, 26.9 s
