@@ -21,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
@@ -29,6 +30,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
 class PhotoTempStoreTest {
@@ -754,6 +756,189 @@ class PhotoTempStoreTest {
     assertTrue(unrelatedCache.isFile)
     assertTrue(siblingOfRoot.isFile)
     assertFalse(stale.exists())
+  }
+
+  @Test
+  fun saveWithPreviewGeneratesBoundedPreviewPreservesOriginalAndReleasesTogether() {
+    val fixture = createStore()
+    val init = fixture.store.initialize()
+    val landscape = createBitmap(2400, 1800)
+    val portrait = createBitmap(1800, 2400)
+    try {
+      val spec = PhotoTempPreviewSpec(maxShortEdgePx = 840, maxLongEdgePx = 1512, qualityPercent = 80)
+      val landOutcome = fixture.store.save(landscape, 100, spec) as PhotoTempSaveOutcome.Success
+      val landPreview = landOutcome.value.preview
+      assertNotNull(landPreview)
+      assertEquals(2400, landOutcome.value.width)
+      assertEquals(1800, landOutcome.value.height)
+      assertEquals(1120, landPreview!!.width)
+      assertEquals(840, landPreview.height)
+      val landOrigFile = File(Uri.parse(landOutcome.value.uri).path!!)
+      val landPrevFile = File(Uri.parse(landPreview.uri).path!!)
+      assertJpeg(landOrigFile)
+      assertJpeg(landPrevFile)
+      assertEquals(2400, decodeBounds(landOrigFile).outWidth)
+      assertEquals(1800, decodeBounds(landOrigFile).outHeight)
+      assertEquals(1120, decodeBounds(landPrevFile).outWidth)
+      assertEquals(840, decodeBounds(landPrevFile).outHeight)
+
+      val portOutcome = fixture.store.save(portrait, 100, spec) as PhotoTempSaveOutcome.Success
+      val portPreview = portOutcome.value.preview
+      assertNotNull(portPreview)
+      assertEquals(840, portPreview!!.width)
+      assertEquals(1120, portPreview.height)
+
+      // Preview failure must still return valid original
+      fixture.store.previewBitmapFactoryOverride = { _, _, _ -> throw OutOfMemoryError("synthetic preview OOM") }
+      val fallbackOutcome = fixture.store.save(landscape, 100, spec) as PhotoTempSaveOutcome.Success
+      fixture.store.previewBitmapFactoryOverride = null
+      assertEquals(null, fallbackOutcome.value.preview)
+      assertEquals(2400, fallbackOutcome.value.width)
+      assertEquals(1800, fallbackOutcome.value.height)
+
+      assertTrue(fixture.store.release(landOutcome.value.fileId).deleted)
+      assertFalse(landOrigFile.exists())
+      assertFalse(landPrevFile.exists())
+      assertTrue(fixture.store.release(portOutcome.value.fileId).deleted)
+      assertTrue(fixture.store.release(fallbackOutcome.value.fileId).deleted)
+      assertEquals(listOf(SESSION_LOCK_FILE_NAME), visibleFiles(sessionDir(fixture, init)))
+    } finally {
+      fixture.store.previewBitmapFactoryOverride = null
+      landscape.recycle()
+      portrait.recycle()
+    }
+  }
+
+  @Test
+  fun promoteWithPreviewDeleteFailureKeepsRetryStateAndPreservesFormalPhoto() {
+    val fixture = createStore()
+    val init = fixture.store.initialize()
+    val bitmap = createBitmap(2400, 1800)
+    try {
+      val spec = PhotoTempPreviewSpec(maxShortEdgePx = 840, maxLongEdgePx = 1512, qualityPercent = 80)
+      val outcome = fixture.store.save(bitmap, 100, spec) as PhotoTempSaveOutcome.Success
+      val saved = outcome.value
+      val preview = saved.preview
+      assertNotNull(preview)
+      val previewFile = File(Uri.parse(preview!!.uri).path!!)
+      assertTrue(previewFile.isFile)
+
+      fixture.store.deleteOverride = { file -> if (file.name.endsWith(PREVIEW_SUFFIX)) false else file.delete() }
+      fixture.store.promoteJpeg(saved.fileId, fixture.parent, "promoted-with-preview.jpg")
+
+      val formal = File(fixture.parent, "photos/promoted-with-preview.jpg")
+      assertTrue(formal.isFile)
+      assertEquals(2400, decodeBounds(formal).outWidth)
+      assertEquals(1800, decodeBounds(formal).outHeight)
+      assertTrue(previewFile.isFile)
+
+      val stillFailing = fixture.store.release(saved.fileId)
+      assertFalse(stillFailing.deleted)
+      assertEquals("delete_failed", stillFailing.status)
+      assertTrue(previewFile.isFile)
+      assertTrue(formal.isFile)
+
+      fixture.store.deleteOverride = null
+      val recovered = fixture.store.release(saved.fileId)
+      assertTrue(recovered.deleted)
+      assertEquals("released", recovered.status)
+      assertFalse(previewFile.exists())
+      assertEquals(listOf(SESSION_LOCK_FILE_NAME), visibleFiles(sessionDir(fixture, init)))
+      val decoded = BitmapFactory.decodeFile(formal.path)
+      assertNotNull(decoded)
+      try {
+        assertEquals(2400, decoded.width)
+        assertEquals(1800, decoded.height)
+      } finally { decoded.recycle() }
+
+      val repeat = fixture.store.release(saved.fileId)
+      assertTrue(repeat.deleted)
+      assertEquals("already_absent", repeat.status)
+    } finally {
+      fixture.store.deleteOverride = null
+      bitmap.recycle()
+    }
+  }
+
+  @Test
+  fun closeDuringPreviewWriteReturnsSessionClosedAndCleansSessionFiles() {
+    val fileId = UUID.randomUUID().toString()
+    val fixture = createStore(fileIdFactory = { fileId })
+    val init = fixture.store.initialize()
+    val dir = sessionDir(fixture, init)
+    val originalFile = File(dir, "$fileId.jpg")
+    val previewFile = File(dir, "$fileId$PREVIEW_SUFFIX")
+    val previewPartFile = File(dir, "$fileId$PREVIEW_SUFFIX$PART_SUFFIX")
+    val bitmap = createBitmap(2400, 1800)
+    val enteredPreviewWrite = CountDownLatch(1)
+    val allowPreviewFinish = CountDownLatch(1)
+    val hookWindowError = AtomicReference<Throwable?>(null)
+    val executor = Executors.newSingleThreadExecutor()
+
+    fixture.store.previewWriteFaultHook = { part ->
+      try {
+        assertEquals(previewPartFile.canonicalPath, part.canonicalPath)
+        assertTrue(originalFile.isFile)
+        assertTrue(part.isFile && part.length() > 0L)
+        assertFalse(previewFile.exists())
+      } catch (error: Throwable) {
+        hookWindowError.set(error)
+      }
+      enteredPreviewWrite.countDown()
+      if (!allowPreviewFinish.await(10, TimeUnit.SECONDS)) {
+        throw IllegalStateException("timed out waiting for close() during preview write")
+      }
+    }
+
+    try {
+      val spec = PhotoTempPreviewSpec(maxShortEdgePx = 840, maxLongEdgePx = 1512, qualityPercent = 80)
+      val saving = executor.submit(Callable { fixture.store.save(bitmap, 100, spec) })
+      assertTrue(enteredPreviewWrite.await(5, TimeUnit.SECONDS))
+      hookWindowError.get()?.let { throw it }
+
+      fixture.store.close()
+      allowPreviewFinish.countDown()
+
+      val outcome = saving.get(5, TimeUnit.SECONDS)
+      assertTrue("预览写入期间关闭会话不得返回 Success，实际 $outcome", outcome is PhotoTempSaveOutcome.Failure)
+      assertEquals("E_SESSION_CLOSED", (outcome as PhotoTempSaveOutcome.Failure).code)
+      assertFalse(originalFile.exists())
+      assertFalse(previewFile.exists())
+      assertFalse(previewPartFile.exists())
+      assertFalse(dir.exists())
+    } finally {
+      fixture.store.previewWriteFaultHook = null
+      allowPreviewFinish.countDown()
+      executor.shutdownNow()
+      bitmap.recycle()
+    }
+  }
+
+  @Test
+  fun previewWriteFailureWithActiveSessionStillReturnsReadableOriginal() {
+    val fixture = createStore()
+    val init = fixture.store.initialize()
+    val dir = sessionDir(fixture, init)
+    val bitmap = createBitmap(2400, 1800)
+    try {
+      val spec = PhotoTempPreviewSpec(maxShortEdgePx = 840, maxLongEdgePx = 1512, qualityPercent = 80)
+      fixture.store.previewWriteFaultHook = { throw IOException("injected preview disk write fault") }
+      val outcome = fixture.store.save(bitmap, 100, spec)
+      fixture.store.previewWriteFaultHook = null
+      assertTrue("预览写盘故障且会话有效应返回 Success，实际 $outcome", outcome is PhotoTempSaveOutcome.Success)
+      val saved = (outcome as PhotoTempSaveOutcome.Success).value
+      assertEquals(null, saved.preview)
+      val origFile = File(Uri.parse(saved.uri).path!!)
+      assertTrue(origFile.isFile)
+      assertJpeg(origFile)
+      assertEquals(2400, decodeBounds(origFile).outWidth)
+      assertEquals(1800, decodeBounds(origFile).outHeight)
+      assertEquals(listOf("${saved.fileId}.jpg", SESSION_LOCK_FILE_NAME), visibleFiles(dir))
+      assertTrue(fixture.store.release(saved.fileId).deleted)
+    } finally {
+      fixture.store.previewWriteFaultHook = null
+      bitmap.recycle()
+    }
   }
 
   @Test
