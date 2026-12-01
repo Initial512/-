@@ -3,6 +3,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@te
 import { useState } from 'react';
 import { AccessibilityInfo, Animated, DeviceEventEmitter, Keyboard, Platform, Pressable, StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AccountError } from '../../src/application/accounts/api.ts';
 import { askRecipeAssistant, type RecipeAskResult } from '../../src/application/recipeAssistant.ts';
 import { createVisionGateway } from '../../src/application/accounts/visionGateway.ts';
 import { createRemoteRecipeCatalog } from '../../src/infrastructure/recipes/remoteCatalog.ts';
@@ -113,6 +114,38 @@ test('食谱主动收起会取消找回并忽略迟到结果，自然完成和�
   }
 });
 
+test('同一次推荐在恢复中和单轮超时后重复发送都只读恢复原操作', async () => {
+  let finish!: (value: RecipeAskResult) => void;
+  const second = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>().mockResolvedValue(answer('恢复后的推荐'));
+  const first = jest.fn<(signal: AbortSignal) => Promise<RecipeAskResult>>()
+    .mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const ask = jest.fn<RecipeAsk>().mockResolvedValue({ kind: 'server_pending', operationId: 'original', resume: first });
+  const view = await renderHook(() => useRecipeSession(ask));
+  let original!: Promise<void>;
+  await act(() => { original = view.result.current.send('晚餐'); });
+  expect(first).toHaveBeenCalledTimes(1);
+
+  await act(async () => { await view.result.current.send('晚餐'); });
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(first).toHaveBeenCalledTimes(1);
+  expect(second).not.toHaveBeenCalled();
+  expect(view.result.current.messages.filter(message => message.role === 'user')).toHaveLength(1);
+
+  await act(async () => {
+    finish({ kind: 'server_pending', operationId: 'original', resume: second });
+    await original;
+  });
+  expect(view.result.current.messages.map(message => message.role)).toEqual(['user', 'notice']);
+  expect(second).not.toHaveBeenCalled();
+
+  await act(async () => { await view.result.current.send('晚餐'); });
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(second).toHaveBeenCalledTimes(1);
+  expect(view.result.current.messages.map(message => message.role === 'assistant' ? message.reply : message.text))
+    .toEqual(['晚餐', '恢复后的推荐']);
+  await view.unmount();
+});
+
 test.each([
   ['成功', answer('原问题的推荐')],
   ['失败或服务器取消', { kind: 'service_unavailable' }],
@@ -166,6 +199,171 @@ test('第九批 P1 食谱停止查询只取消被选中的操作', async () => {
   expect(screen.queryByLabelText('已取消的迟到结果')).toBeNull();
   expect(screen.getByText('已停止查询。服务器可能仍会完成这次推荐。')).toBeTruthy();
   expect(screen.queryByRole('button', { name: '停止查询这条推荐' })).toBeNull();
+});
+
+test('真实会话停止查询后重发原问题仍只读恢复，旧迟到结果不上屏', async () => {
+  const env = await makeEnv();
+  const posts: string[] = [];
+  const reads: string[] = [];
+  const success = (text: string) => ({ state: 'succeeded', result: { content: JSON.stringify({ reply: text, recommendations: [] }) } });
+  const visionGateway = createVisionGateway(() => 'account', async (path, body, method, signal) => {
+    if (method === 'POST') {
+      posts.push((body as { operation_id: string }).operation_id);
+      throw new AccountError(0, 'network');
+    }
+    reads.push(path.split('/').at(-1)!);
+    if (reads.length === 1) return { state: 'delivery_uncertain' };
+    if (reads.length === 2) {
+      if (!signal) throw new Error('missing recovery signal');
+      return new Promise(resolve => {
+        const finish = () => resolve(success('停止前的迟到推荐'));
+        if (signal.aborted) finish();
+        else signal.addEventListener('abort', finish, { once: true });
+      });
+    }
+    return success('重新恢复后的推荐');
+  });
+  const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://recipes.example.test', async () => true,
+    async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
+  const deps = { ...env.deps, recipeCatalog, visionGateway };
+  const ask: RecipeAsk = (history, question, signal) => askRecipeAssistant(deps, history, question, signal);
+  const view = await renderHook(() => useRecipeSession(ask));
+  try {
+    let original!: Promise<void>;
+    await act(() => { original = view.result.current.send('晚餐'); });
+    await waitFor(() => expect(reads).toHaveLength(2));
+    const operationId = posts[0]!;
+    await act(async () => {
+      view.result.current.cancelRecovery(operationId);
+      await original;
+    });
+    expect(view.result.current.messages.map(message => message.role === 'assistant' ? message.reply : message.text))
+      .toContain('已停止查询。服务器可能仍会完成这次推荐。');
+    expect(view.result.current.messages.some(message => message.role === 'assistant')).toBe(false);
+
+    await act(async () => { await view.result.current.send('晚餐'); });
+    expect(posts).toEqual([operationId]);
+    expect(reads).toHaveLength(3);
+    expect(reads.every(id => id === operationId)).toBe(true);
+    expect(view.result.current.messages.filter(message => message.role === 'user')).toHaveLength(1);
+    expect(view.result.current.messages.map(message => message.role === 'assistant' ? message.reply : message.text))
+      .toEqual(['晚餐', '重新恢复后的推荐']);
+  } finally {
+    await view.unmount();
+    env.cleanup();
+  }
+});
+
+test('真实会话 GET 429 跨窗口保留 Retry-After，停止后重发仍只用原 operationId', async () => {
+  jest.useFakeTimers();
+  const env = await makeEnv();
+  const requests: { method: string; operationId: string }[] = [];
+  const visionGateway = createVisionGateway(() => 'account', async (path, body, method) => {
+    const operationId = method === 'POST' ? (body as { operation_id: string }).operation_id : path.split('/').at(-1)!;
+    requests.push({ method: method ?? 'GET', operationId });
+    if (method === 'POST') throw new AccountError(0, 'network');
+    const reads = requests.filter(request => request.method === 'GET').length;
+    if (reads === 1) return { state: 'delivery_uncertain' };
+    if (reads === 2) throw new AccountError(429, 'rate_limited', 60_000);
+    return { state: 'succeeded', result: { content: '{"reply":"429 后恢复的推荐","recommendations":[]}' } };
+  });
+  const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://recipes.example.test', async () => true,
+    async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
+  const deps = { ...env.deps, recipeCatalog, visionGateway };
+  const ask: RecipeAsk = (history, question, signal) => askRecipeAssistant(deps, history, question, signal);
+  const view = await renderHook(() => useRecipeSession(ask));
+  const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+  try {
+    let original!: Promise<void>;
+    await act(async () => { original = view.result.current.send('晚餐'); await flush(); });
+    expect(requests.map(request => request.method)).toEqual(['POST', 'GET', 'GET']);
+    const operationId = requests[0]!.operationId;
+
+    let resumed!: Promise<void>;
+    await act(async () => {
+      view.result.current.cancelRecovery(operationId);
+      await original;
+      resumed = view.result.current.send('晚餐');
+      await flush();
+    });
+    expect(requests).toHaveLength(3);
+    await act(async () => { jest.advanceTimersByTime(29_999); await flush(); });
+    expect(requests).toHaveLength(3);
+    await act(async () => { jest.advanceTimersByTime(1); await flush(); await resumed; });
+    expect(requests).toHaveLength(3);
+
+    let nextWindow!: Promise<void>;
+    await act(async () => { nextWindow = view.result.current.send('晚餐'); await flush(); });
+    await act(async () => { jest.advanceTimersByTime(29_999); await flush(); });
+    expect(requests).toHaveLength(3);
+    await act(async () => { jest.advanceTimersByTime(1); await flush(); await nextWindow; });
+    expect(requests).toHaveLength(3);
+
+    await act(async () => { await view.result.current.send('晚餐'); await flush(); });
+    expect(requests.map(request => request.method)).toEqual(['POST', 'GET', 'GET', 'GET']);
+    expect(requests.filter(request => request.method === 'POST')).toHaveLength(1);
+    expect(requests.every(request => request.operationId === operationId)).toBe(true);
+    expect(view.result.current.messages.filter(message => message.role === 'user')).toHaveLength(1);
+    expect(view.result.current.messages.map(message => message.role === 'assistant' ? message.reply : message.text))
+      .toEqual(['晚餐', '429 后恢复的推荐']);
+  } finally {
+    await view.unmount();
+    env.cleanup();
+    jest.useRealTimers();
+  }
+});
+
+test('真实会话本地结果落库暂败后，重发原问题只用原 operationId 做 GET 恢复', async () => {
+  const env = await makeEnv();
+  const requests: { method: string; operationId: string }[] = [];
+  let finishGet: (() => void) | undefined;
+  const visionGateway = createVisionGateway(() => 'account', async (path, body, method) => {
+    const operationId = method === 'POST' ? (body as { operation_id: string }).operation_id : path.split('/').at(-1)!;
+    requests.push({ method: method ?? 'GET', operationId });
+    if (method === 'POST') {
+      return { state: 'succeeded', result: { content: '{"reply":"落库恢复后的推荐","recommendations":[]}' } };
+    }
+    return new Promise(resolve => {
+      finishGet = () => resolve({ state: 'succeeded', result: { content: '{"reply":"落库恢复后的推荐","recommendations":[]}' } });
+    });
+  });
+  const recipeCatalog = createRemoteRecipeCatalog(env.deps.db, 'https://recipes.example.test', async () => true,
+    async () => Response.json({ catalog_version: 'release-1', recipes: [] }));
+  let failResultWrite = true;
+  const db = {
+    ...env.deps.db,
+    runAsync: async (sql: string, params?: Parameters<typeof env.deps.db.runAsync>[1]) => {
+      if (failResultWrite && sql.startsWith('UPDATE recipe_ai_requests')) {
+        failResultWrite = false;
+        throw new Error('temporary-local-result-write-failure');
+      }
+      return env.deps.db.runAsync(sql, params);
+    },
+  };
+  const deps = { ...env.deps, db, recipeCatalog, visionGateway };
+  const ask: RecipeAsk = (history, question, signal) => askRecipeAssistant(deps, history, question, signal);
+  const view = await renderHook(() => useRecipeSession(ask));
+  try {
+    let original!: Promise<void>;
+    await act(() => { original = view.result.current.send('晚餐'); });
+    await waitFor(() => expect(requests.map(request => request.method)).toEqual(['POST', 'GET']));
+    const operationId = requests[0]!.operationId;
+
+    await act(async () => { await view.result.current.send('晚餐'); });
+    expect(requests.filter(request => request.method === 'POST')).toHaveLength(1);
+    expect(requests.every(request => request.operationId === operationId)).toBe(true);
+    await act(async () => { finishGet?.(); await original; });
+
+    expect(requests.map(request => request.method)).toEqual(['POST', 'GET']);
+    expect(await env.deps.db.getAllAsync('SELECT id FROM recipe_ai_requests')).toHaveLength(1);
+    expect(view.result.current.messages.filter(message => message.role === 'user')).toHaveLength(1);
+    expect(view.result.current.messages.map(message => message.role === 'assistant' ? message.reply : message.text))
+      .toEqual(['晚餐', '落库恢复后的推荐']);
+  } finally {
+    finishGet?.();
+    await view.unmount();
+    env.cleanup();
+  }
 });
 
 test('顶部搜索只在聚焦时显示原有的蓝色描边与光晕', async () => {

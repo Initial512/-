@@ -8,6 +8,7 @@ import { logger } from '../infrastructure/logging/logger.ts';
 import { acceptAllPendingAppends } from '../infrastructure/persistence/appendPhotoRepository.ts';
 import { loadPlanningState } from '../infrastructure/persistence/healthRepository.ts';
 import { countMeals } from '../infrastructure/persistence/mealRepository.ts';
+import { createDatabaseScope } from '../infrastructure/persistence/sqlDatabase.ts';
 
 export interface StartupState {
   planningReadable: boolean;
@@ -18,14 +19,14 @@ export interface StartupState {
 
 export async function reconcileStartupAppends(deps: AppDeps): Promise<void> {
   // 旧版本留下的「待确认新增食物」也直接并入这一餐，不再让用户勾选。
-  await acceptAllPendingAppends(deps.db, deps.now()).catch(() => logger.warn('append.auto_accept_startup_failed', {}));
+  await acceptAllPendingAppends(createDatabaseScope(deps.db), deps.now()).catch(() => logger.warn('append.auto_accept_startup_failed', {}));
 }
 
 export async function prepareStartupState(deps: AppDeps): Promise<StartupState> {
   await reconcileStartupAppends(deps);
   const [planState, count] = await Promise.all([
-    loadPlanningState(deps.db, deps.now()).catch(() => null),
-    countMeals(deps.db),
+    loadPlanningState(createDatabaseScope(deps.db), deps.now()).catch(() => null),
+    countMeals(createDatabaseScope(deps.db)),
   ]);
   return { planningReadable: !!planState, hasProfile: !!planState?.profile, onboardingSeen: !!planState?.onboardingSeen, mealCount: count };
 }

@@ -1,10 +1,9 @@
 import base64
-import hashlib
 import io
 from typing import Literal
 from uuid import UUID
 from PIL import Image
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Strict(BaseModel):
@@ -44,14 +43,6 @@ class Photo(Strict):
     mime: Literal["image/jpeg"]
     base64: str = Field(max_length=MAX_PHOTO_BASE64)
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
-
-    @model_validator(mode="after")
-    def validate_image(self):
-        raw = decode_jpeg(self.base64)
-        # The client-supplied digest is verified here, never trusted.
-        if hashlib.sha256(raw).hexdigest() != self.sha256:
-            raise ValueError("invalid JPEG or hash")
-        return self
 
 
 class Common(Strict):

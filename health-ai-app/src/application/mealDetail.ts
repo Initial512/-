@@ -9,7 +9,7 @@ import { loadDashboardMeal } from '../infrastructure/persistence/dashboardReposi
 import { loadHistoricalExcludedEvidence } from '../infrastructure/persistence/mealEvidenceRepository.ts';
 import { countMealPhotos, findMealRecord, type MealListRow } from '../infrastructure/persistence/mealRepository.ts';
 import { pendingReplace } from '../infrastructure/persistence/replacePhotoRepository.ts';
-import type { SqlDatabaseSource } from '../infrastructure/persistence/sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabaseSource } from '../infrastructure/persistence/sqlDatabase.ts';
 import { pendingRetake } from './retakeRecovery.ts';
 
 export interface MealDetailDeps {
@@ -47,16 +47,16 @@ export interface MealDetailReader {
 export function createMealDetailReader(deps: MealDetailDeps): MealDetailReader {
   return {
     async read(mealId, appendJobId) {
-      const record = await findMealRecord(deps.db, mealId, appendJobId);
+      const record = await findMealRecord(createDatabaseScope(deps.db), mealId, appendJobId);
       const results = await Promise.allSettled([
-        record ? loadDashboardMeal(deps.db, record.statistics_date, mealId) : Promise.resolve(null),
-        countMealPhotos(deps.db, mealId),
-        listMealPhotos(deps.db, mealId),
-        pendingAppend(deps.db, mealId),
-        pendingReplace(deps.db, mealId),
+        record ? loadDashboardMeal(createDatabaseScope(deps.db), record.statistics_date, mealId) : Promise.resolve(null),
+        countMealPhotos(createDatabaseScope(deps.db), mealId),
+        listMealPhotos(createDatabaseScope(deps.db), mealId),
+        pendingAppend(createDatabaseScope(deps.db), mealId),
+        pendingReplace(createDatabaseScope(deps.db), mealId),
         deps.verifiedKeyInstance(),
-        loadHistoricalExcludedEvidence(deps.db, mealId),
-        record ? pendingRetake(deps.db, mealId) : Promise.resolve(null),
+        loadHistoricalExcludedEvidence(createDatabaseScope(deps.db), mealId),
+        record ? pendingRetake(createDatabaseScope(deps.db), mealId) : Promise.resolve(null),
       ] as const);
       const [mealResult, countResult, photosResult, appendResult, replaceResult, keyResult, evidenceResult, retakeResult] = results;
       return {

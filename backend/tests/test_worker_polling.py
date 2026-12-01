@@ -2,6 +2,8 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import threading
+import time
 
 import pytest
 from sqlalchemy import event, func, select
@@ -11,8 +13,8 @@ from sqlalchemy.orm import Session
 from app import worker as worker_module
 from app.db import AIAttempt, AIPayload, AIRequest, AIResult
 from app.gateway_provider import FakeProvider
-from app.worker import Worker, run_worker
-from test_auth import login, register_ai
+from app.worker import Worker, run_worker, run_workers
+from test_auth import ai, login, register_ai
 from test_queue import authenv, env, pg_only, reservation, status, submit  # noqa: F401
 from test_real_ai_continuous import YUAN, control, grant, real, recipe, sends  # noqa: F401
 
@@ -39,6 +41,30 @@ class Ticks:
 def drive(worker, count, after_wait=None):
     ticks = Ticks(count, after_wait)
     run_worker(worker, ticks, monotonic=ticks.clock)
+    return ticks
+
+
+def test_ready_tasks_are_drained_before_idle_wait(env):  # noqa: F811
+    requests = [submit(env) for _ in range(3)]
+    fake = FakeProvider()
+    ticks = drive(Worker(env.queue, fake), 1)
+    assert ticks.elapsed == 0.5
+    assert fake.calls == 3
+    for rid in requests:
+        assert status(env, rid).json()["state"] == "succeeded"
+        assert reservation(env, rid)[0] == "settled"
+
+
+def test_unsuccessful_claim_waits_instead_of_busy_polling(env):  # noqa: F811
+    requests = [submit(env) for _ in range(2)]
+    claim = env.queue.claim("busy")
+    assert env.queue.dispatch(*claim, "busy")
+    waiting = next(rid for rid in requests if rid != claim[0])
+    fake = FakeProvider()
+    ticks = drive(Worker(env.queue, fake), 1)
+    assert ticks.elapsed == 0.5
+    assert fake.calls == 0
+    assert status(env, waiting).json()["state"] == "queued"
 
 
 def test_idle_ticks_use_one_select_and_do_not_take_dispatch_lock(env):  # noqa: F811
@@ -227,6 +253,153 @@ def test_pg_concurrent_polling_workers_send_one_mock_request(env):  # noqa: F811
     assert status(env, rid).json()["state"] == "succeeded"
     with Session(env.engine) as db:
         assert db.scalar(select(func.count()).select_from(AIAttempt)) == 1
+
+
+def test_stop_during_preflight_or_claim_wait_does_not_lease_or_send(env):  # noqa: F811
+    rid = submit(env)
+
+    class StopDuringPreflight(FakeProvider):
+        def __init__(self, stopped):
+            super().__init__()
+            self.stopped = stopped
+
+        def preflight(self):
+            self.stopped.set()
+
+    stopped = threading.Event()
+    provider = StopDuringPreflight(stopped)
+    assert Worker(env.queue, provider).run_one(stopped=stopped) is False
+    assert provider.calls == 0
+    assert status(env, rid).json()["state"] == "queued"
+    with Session(env.engine) as db:
+        assert db.scalar(select(func.count()).select_from(AIAttempt)) == 0
+        assert db.get(AIRequest, rid).lease_owner is None
+
+    checks = iter((False, True))
+    assert env.queue.claim("stopping", should_stop=lambda: next(checks)) is None
+    assert status(env, rid).json()["state"] == "queued"
+    with Session(env.engine) as db:
+        assert db.scalar(select(func.count()).select_from(AIAttempt)) == 0
+        assert db.get(AIRequest, rid).lease_owner is None
+
+    assert Worker(env.queue, FakeProvider()).run_one()
+    assert status(env, rid).json()["state"] == "succeeded"
+    assert reservation(env, rid)[0] == "settled"
+
+
+def test_shutdown_finishes_claimed_work_without_claiming_more(env):  # noqa: F811
+    completed = submit(env)
+
+    class BlockingProvider(FakeProvider):
+        def __init__(self):
+            super().__init__()
+            self.entered = threading.Event()
+            self.release = threading.Event()
+
+        def execute(self, kind, request):
+            self.entered.set()
+            if not self.release.wait(5):
+                raise TimeoutError("test provider was not released")
+            return super().execute(kind, request)
+
+    provider = BlockingProvider()
+    stopped = threading.Event()
+    thread = threading.Thread(
+        target=run_workers,
+        args=(env.queue, provider, stopped),
+        kwargs={"concurrency": 1},
+        daemon=True,
+    )
+    thread.start()
+    try:
+        assert provider.entered.wait(5)
+        stopped.set()
+        waiting = submit(env)
+    finally:
+        stopped.set()
+        provider.release.set()
+    thread.join(5)
+    assert not thread.is_alive()
+    assert provider.calls == 1
+    assert status(env, completed).json()["state"] == "succeeded"
+    assert reservation(env, completed)[0] == "settled"
+    assert status(env, waiting).json()["state"] == "queued"
+    assert reservation(env, waiting)[0] == "held"
+    with Session(env.engine) as db:
+        assert db.scalar(select(func.count()).select_from(AIAttempt)) == 1
+
+
+def test_pg_worker_pool_bounds_sends_and_settles_each_request_once(
+    env,  # noqa: F811
+    monkeypatch,
+):
+    pg_only(env)
+    requests = []
+    for _ in range(4):
+        tokens = login(env.auth, register_ai(env.auth))
+        response = ai(env.client, tokens)
+        assert response.status_code == 202
+        requests.append(response.json()["request_id"])
+    env.queue.cfg.global_concurrency = 2
+    stopped = threading.Event()
+
+    class SimulatedUpstream:
+        def __init__(self):
+            self.lock = threading.Lock()
+            self.first_pair = threading.Barrier(2)
+            self.calls = self.active = self.max_active = self.finished = 0
+
+        def execute(self, kind, request):
+            with self.lock:
+                self.calls += 1
+                call = self.calls
+                self.active += 1
+                self.max_active = max(self.max_active, self.active)
+            try:
+                raw = FakeProvider().execute(kind, request)
+                if call <= 2:
+                    self.first_pair.wait(timeout=5)
+                else:
+                    time.sleep(0.02)
+                return raw
+            finally:
+                with self.lock:
+                    self.active -= 1
+                    self.finished += 1
+                    if self.finished == len(requests):
+                        stopped.set()
+
+    provider = SimulatedUpstream()
+    created = []
+    worker_type = worker_module.Worker
+
+    def record_worker(*args, **kwargs):
+        instance = worker_type(*args, **kwargs)
+        created.append(instance)
+        return instance
+
+    monkeypatch.setattr(worker_module, "Worker", record_worker)
+    thread = threading.Thread(
+        target=run_workers,
+        args=(env.queue, provider, stopped),
+        kwargs={"concurrency": 4},
+        daemon=True,
+    )
+    thread.start()
+    thread.join(10)
+    stopped.set()
+    thread.join(5)
+    assert not thread.is_alive()
+    assert len(created) == 4
+    assert len({worker.id for worker in created}) == 4
+    assert provider.max_active == 2
+    assert provider.calls == provider.finished == 4
+    for rid in requests:
+        assert reservation(env, rid)[::2] == ("settled", 140)
+    with Session(env.engine) as db:
+        assert all(db.get(AIRequest, rid).state == "succeeded" for rid in requests)
+        assert db.scalar(select(func.count()).select_from(AIAttempt)) == 4
+        assert db.scalar(select(func.count()).select_from(AIResult)) == 4
 
 
 def test_pg_lease_recovery_skips_locked_request_and_keeps_its_fence(env):  # noqa: F811

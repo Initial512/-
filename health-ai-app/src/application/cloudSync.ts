@@ -34,8 +34,15 @@ const ENTITY_TYPES = new Set<SyncEntityType>(['meal', 'profile', 'nutrition_plan
 const PAGE_LIMIT = 50;
 export const HEALTH_SYNC_CONSENT_VERSION = 'health-privacy-2026-11-27.1';
 const MAX_BATCHES_PER_RUN = 20;
+const IDLE_SYNC_DELAYS = [30_000, 60_000, 120_000, 300_000] as const;
 
 function invalid(): AccountError { return new AccountError(502, 'invalid_response'); }
+function recoverableLocalError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = 'code' in error ? String(error.code) : '';
+  const message = error instanceof Error ? error.message : '';
+  return /SQLITE_BUSY|SQLITE_LOCKED|database is locked/i.test(`${code} ${message}`);
+}
 function canonical(value: unknown): string {
   return JSON.stringify(value, (_key, item: unknown) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
@@ -101,6 +108,9 @@ export class CloudSyncController {
   private readonly debounceMs: number;
   private active = true;
   private automaticStarted: boolean;
+  private paused = false;
+  private idleLevel = 0;
+  private retryFailures = 0;
   private flight: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private queuedRunAt: number | null = null;
@@ -144,8 +154,27 @@ export class CloudSyncController {
     this.diagnosticOnStart = options.diagnosticOnStart === true;
   }
 
-  start(): void { if (this.active) { this.automaticStarted = true; this.scheduleAt(this.now()); } }
-  notifyLocalChange(): void { if (this.active && this.automaticStarted) this.scheduleAt(this.now() + this.debounceMs); }
+  start(): void {
+    if (!this.active) return;
+    this.paused = false;
+    this.automaticStarted = true;
+    this.idleLevel = 0;
+    this.scheduleAt(this.now());
+  }
+
+  pause(): void {
+    this.paused = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.queuedRunAt = null;
+  }
+
+  notifyLocalChange(): void {
+    if (!this.active || !this.automaticStarted) return;
+    this.paused = false;
+    this.idleLevel = 0;
+    this.scheduleAt(this.now() + this.debounceMs);
+  }
 
   subscribeToRemoteChanges(listener: () => void): () => void {
     this.remoteListeners.add(listener);
@@ -153,7 +182,7 @@ export class CloudSyncController {
   }
 
   private scheduleAt(runAt: number): void {
-    if (!this.active) return;
+    if (!this.active || this.paused) return;
     if (this.flight || this.resetting || this.changingConsent) {
       this.queuedRunAt = Math.min(this.queuedRunAt ?? runAt, runAt);
       return;
@@ -383,14 +412,22 @@ export class CloudSyncController {
 
   runNow(trigger?: 'manual'): Promise<void> {
     if (!this.active || this.changingConsent || this.resetting) return Promise.resolve();
+    if (trigger === 'manual') {
+      this.paused = false;
+      this.automaticStarted = true;
+      this.idleLevel = 0;
+      if (this.timer) clearTimeout(this.timer);
+      this.timer = null;
+    }
     if (this.flight) {
       if (trigger === 'manual' && this.diagnostic) this.diagnostic.requested = true;
       return this.flight;
     }
+    let completed: 'idle' | 'active' | null = null;
     const diagnostic = this.diagnostic = this.diagnosticSink
       ? new CloudSyncDiagnostic(this.diagnosticDb, this.ownerCurrent, this.diagnosticSink) : undefined;
     if (diagnostic) diagnostic.requested = trigger === 'manual' || this.diagnosticOnStart;
-    const cycle = diagnostic ? diagnostic.start().then(() => this.cycle()) : this.cycle();
+    const cycle = (diagnostic ? diagnostic.start().then(() => this.cycle()) : this.cycle()).then(result => { completed = result; });
     const work = cycle.catch(error => {
       diagnostic?.fail('cycle', error);
       return this.observe('status_failure', () => this.handleFailure(error));
@@ -405,6 +442,12 @@ export class CloudSyncController {
         const queued = this.queuedRunAt;
         this.queuedRunAt = null;
         if (queued !== null && this.active) this.scheduleAt(queued);
+        else if (completed && this.active && this.automaticStarted && !this.paused && this.ownerCurrent()) {
+          const lastLevel = IDLE_SYNC_DELAYS.length - 1;
+          const delay = completed === 'idle' ? IDLE_SYNC_DELAYS[Math.min(this.idleLevel, lastLevel)]! : IDLE_SYNC_DELAYS[0];
+          this.idleLevel = completed === 'idle' ? Math.min(this.idleLevel + 1, lastLevel) : 0;
+          this.scheduleAt(this.now() + delay);
+        }
         if (this.remoteRecordsChanged) {
           this.remoteRecordsChanged = false;
           for (const listener of this.remoteListeners) listener();
@@ -446,22 +489,22 @@ export class CloudSyncController {
     return result;
   }
 
-  private async cycle(): Promise<void> {
+  private async cycle(): Promise<'idle' | 'active' | null> {
     let state = await this.observe('preflight', () => this.requireState());
     if (state.reset_pending === GENERATION_CLEANUP_PENDING) {
       if (state.retry_after > this.now()) this.scheduleAt(state.retry_after);
       else await this.finishGenerationCleanup();
-      return;
+      return null;
     }
-    if (!this.accountScopedConsent && (state.disabled || state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION)) return;
+    if (!this.accountScopedConsent && (state.disabled || state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION)) return null;
     if (this.online && !await this.online()) {
       await this.observe('status_finish', () => this.db.runAsync("UPDATE sync_state SET last_status='offline',updated_at=? WHERE id=1", [this.now()]));
-      return;
+      return null;
     }
-    if (state.retry_after > this.now()) { this.scheduleAt(state.retry_after); return; }
+    if (state.retry_after > this.now()) { this.scheduleAt(state.retry_after); return null; }
     if (this.accountScopedConsent) {
       const receipt = await this.observe('consent', () => this.readAccountConsent());
-      if (this.changingConsent) return;
+      if (this.changingConsent) return null;
       const cachedPhotoReceipt = await this.db.getFirstAsync<{ value: string }>(
         'SELECT value FROM app_settings WHERE key=?', [PHOTO_ACCOUNT_CONSENT_SETTING]);
       if ((state.privacy_version === HEALTH_SYNC_CONSENT_VERSION) !== receipt.enabled ||
@@ -473,7 +516,7 @@ export class CloudSyncController {
       this.hasRevocableConsent = receipt.canRevoke;
       state = await this.requireState();
     }
-    if (state.disabled || state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION || this.changingConsent) return;
+    if (state.disabled || state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION || this.changingConsent) return null;
     const consentPending = !this.accountScopedConsent && state.last_status === 'consent_pending';
     await this.observe('status_start', () => this.db.runAsync("UPDATE sync_state SET last_status='syncing',last_error=NULL,updated_at=? WHERE id=1", [this.now()]));
     state = await this.requireState();
@@ -491,13 +534,13 @@ export class CloudSyncController {
       if (!state.has_bootstrap_manifest && !state.bootstrap_snapshot_id) {
         await this.observe('manifest', () => withLocalActivity(() => prepareInitialManifest(this.db, this.now())));
         state = await this.requireState();
-        if (this.changingConsent || state.disabled || state.reset_pending || !state.has_bootstrap_manifest) return;
+        if (this.changingConsent || state.disabled || state.reset_pending || !state.has_bootstrap_manifest) return null;
       }
       await this.observe('bootstrap', () => this.bootstrap());
     }
     await this.observe('serialize', () => withLocalActivity(() => serializeDirtyOutbox(this.db, this.now())));
     await this.observe('push', () => this.pushPending());
-    await this.observe('pull', () => this.pull());
+    const pullEmpty = await this.observe('pull', () => this.pull());
     await this.observe('status_finish', async () => {
       await this.db.runAsync(`UPDATE sync_state SET last_status='idle',last_error=NULL,failures=0,retry_after=0,updated_at=?
         WHERE id=1 AND owner_user_id=? AND dataset_id=?`, [this.now(), this.ownerUserId, this.datasetId]);
@@ -505,6 +548,9 @@ export class CloudSyncController {
     const left = await this.db.getFirstAsync('SELECT 1 FROM sync_outbox WHERE payload_json IS NULL');
     if (!left) await this.db.runAsync('UPDATE sync_state SET bootstrap_manifest_json=NULL WHERE id=1 AND bootstrap_complete=1 AND NOT EXISTS (SELECT 1 FROM sync_outbox)');
     this.afterSync?.();
+    const pending = await this.db.getFirstAsync("SELECT 1 FROM sync_outbox WHERE state='pending' LIMIT 1");
+    this.retryFailures = 0;
+    return pullEmpty && !pending ? 'idle' : 'active';
   }
 
   private async bootstrap(): Promise<void> {
@@ -719,14 +765,16 @@ export class CloudSyncController {
     if (appliedVisible) this.remoteRecordsChanged = true;
   }
 
-  private async pull(): Promise<void> {
+  private async pull(): Promise<boolean> {
     let buffered: SyncChange[] = [];
     let prefetchCursor: number | null = null;
+    let empty = true;
     for (let pages = 0; pages < 1000; pages++) {
       const state = await this.requireState();
       const requestCursor = prefetchCursor ?? state.cursor;
       const response = pullResponse(await this.request('/v1/sync/pull', { device_id: state.device_id, cursor: requestCursor,
         limit: PAGE_LIMIT, generation: state.generation }));
+      empty = empty && response.changes.length === 0;
       if (response.generation !== state.generation) throw new AccountError(409, 'generation_changed');
       const changes = [...buffered, ...response.changes];
       try {
@@ -753,7 +801,7 @@ export class CloudSyncController {
         }
         throw error;
       }
-      if (!response.has_more) return;
+      if (!response.has_more) return empty;
     }
     throw new AccountError(502, 'too_many_pages');
   }
@@ -812,21 +860,33 @@ export class CloudSyncController {
       return;
     }
     const now = this.now();
-    const current = await getSyncState(this.db).catch(() => null);
+    const transient = (error instanceof AccountError && (error.kind === 'network' || error.kind === 'server' || error.kind === 'limited'))
+      || recoverableLocalError(error);
+    this.retryFailures = transient ? this.retryFailures + 1 : 0;
+    const delayFor = (failure: number) => {
+      const backoff = Math.min(60_000, 1000 * 2 ** Math.min(6, failure - 1));
+      const jitter = Math.floor(Math.random() * Math.min(1000, backoff));
+      return error instanceof AccountError && error.retryAfterMs !== undefined ? error.retryAfterMs : backoff + jitter;
+    };
+    const current = await getSyncState(this.db).catch(readError => {
+      if (transient && recoverableLocalError(readError)) this.scheduleAt(now + delayFor(Math.max(1, this.retryFailures)));
+      return null;
+    });
     if (!current) return;
-    const failure = current.failures + 1;
-    const transient = error instanceof AccountError && (error.kind === 'network' || error.kind === 'server' || error.kind === 'limited');
+    const failure = Math.max(current.failures + 1, this.retryFailures);
     if (this.accountScopedConsent && error instanceof AccountError && error.code === 'sync_consent_required') {
       await this.cacheAccountConsent(false, null);
       this.accountConsentChecked = false;
       return;
     }
-    const backoff = Math.min(60_000, 1000 * 2 ** Math.min(6, failure - 1));
-    const jitter = Math.floor(Math.random() * Math.min(1000, backoff));
-    const retryAfter = error instanceof AccountError && error.retryAfterMs !== undefined ? now + error.retryAfterMs : now + backoff + jitter;
+    const retryAfter = now + delayFor(failure);
     const phase = error instanceof AccountError && error.kind === 'network' ? 'offline' : transient ? 'backoff' : 'error';
-    await this.db.runAsync('UPDATE sync_state SET last_status=?,last_error=?,failures=?,retry_after=?,updated_at=? WHERE id=1',
-      [phase, error instanceof AccountError ? error.code : 'local_error', transient ? failure : current.failures, transient ? retryAfter : 0, now]);
+    try {
+      await this.db.runAsync('UPDATE sync_state SET last_status=?,last_error=?,failures=?,retry_after=?,updated_at=? WHERE id=1',
+        [phase, error instanceof AccountError ? error.code : 'local_error', transient ? failure : current.failures, transient ? retryAfter : 0, now]);
+    } catch (statusError) {
+      if (!transient || !recoverableLocalError(statusError)) throw statusError;
+    }
     if (transient) this.scheduleAt(retryAfter);
   }
 }

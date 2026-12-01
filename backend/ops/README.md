@@ -69,3 +69,81 @@ sudo docker volume ls --filter "label=com.docker.compose.project=$PROJECT"
 ```
 
 不自动删除数据卷。需要保留恢复能力时不要执行最后的rm；若端口冲突，不停止占用方，重新运行脚本使用新随机端口。构建失败保留退出信息后重跑即可；DB故障只启动本项目db，不重置卷。脚本每次新建项目，旧结果不混入新验收。
+
+## 0020 照片内容密钥与配额迁移：停写、核对与回退
+
+0019 的 PostgreSQL `SHARE ROW EXCLUSIVE ... NOWAIT` 栅栏只是最后防线：发现旧写入时迁移回滚，不代替停写。旧 API、Worker 和账号维护必须在整个窗口保持停止；禁止让旧镜像在 0019 或 0020 上继续写照片。新版 readiness 只接受 0020，升级到 0019 后仍必须返回 503 `schema_not_ready`，不得恢复写方。
+
+以下模板从已核对的香港 `backend/` 目录执行。`HK_ENV_FILE` 沿用原受限环境文件；候选镜像必须包含 `0019`、`0020` 和 `ops/photo_quota_check.py`。香港发布覆盖把 API 固定为 `uvicorn` entrypoint，因此所有迁移和核对命令都必须显式使用 `--entrypoint alembic` 或 `--entrypoint python`，不能把命令交给 Uvicorn。
+
+```bash
+set -euo pipefail
+: "${HK_ENV_FILE:?指向既有受限生产环境文件}"
+export QINGSHI_IMAGE_REF='approved.repository/qingshi-backend@sha256:REPLACE_WITH_0020_CANDIDATE_DIGEST'
+dc=(
+  docker compose --project-name qingshi-hk --env-file "$HK_ENV_FILE"
+  -f compose.yaml -f ops/hk/compose.yaml -f ops/hk/compose.release.yaml
+)
+r() { "${dc[@]}" run --rm --no-deps --pull never -T "$@"; }
+"${dc[@]}" config --format json | python3 ops/hk/check_release_config.py release
+# 候选镜像预检；缺失任一文件都停止，不改用旧镜像执行 0019/0020。
+r --entrypoint python api -c 'from pathlib import Path; assert Path("/app/migrations/versions/0019_photo_quota_and_upload_identity.py").is_file(); assert Path("/app/migrations/versions/0020_photo_content_key_identity.py").is_file(); assert Path("/app/ops/photo_quota_check.py").is_file()'
+```
+
+升级（停写、备份和镜像预检完成后执行）：
+
+```bash
+# 1. 停旧写方并等待在途请求结束；定时/手工 auth_maintenance 也保持停止。
+"${dc[@]}" stop api worker account-maintenance
+"${dc[@]}" ps api worker account-maintenance
+# 2. 按既有规程备份 pgdata。起点必须为 0018；不要启动 API 触发迁移。
+r --entrypoint alembic api current
+r --entrypoint alembic api upgrade 0020
+r --entrypoint alembic api current
+# 3. 核对用户/全站对象数、字节和 pending；不一致则禁止放流。
+r --entrypoint python api -m ops.photo_quota_check
+# 与停写前脱敏摘要比较照片、分块、删除标记、预留和账本。
+"${dc[@]}" exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 \
+  -c 'SELECT user_id,meal_id,photo_id,byte_size,received,deleted,verified_at FROM meal_photo_backups ORDER BY 1,2,3' \
+  -c 'SELECT user_id,meal_id,photo_id,"offset",octet_length(content) FROM meal_photo_chunks ORDER BY 1,2,3,4' \
+  -c 'SELECT scope,scope_id,object_count,byte_size,pending_bytes FROM photo_quotas ORDER BY 1,2' \
+  -c 'SELECT * FROM ai_reservations ORDER BY request_id' \
+  -c 'SELECT * FROM cost_ledger ORDER BY id'
+# 4. 启动同一候选镜像并检查实际新版 readiness，再恢复其余写方。
+"${dc[@]}" up -d --no-deps --no-build --pull never api
+curl -fsS http://127.0.0.1:8000/health/ready
+"${dc[@]}" up -d --no-deps --no-build --pull never worker account-maintenance
+```
+
+回退（先停新版写方，再降到目标旧镜像支持的版本）：
+
+```bash
+# 目标旧镜像支持 0019 时设为 0019；只支持 0018/0017 时继续降到对应版本，并准备匹配的已验证旧 digest。
+TARGET_REVISION=0019
+OLD_IMAGE_REF='saved.repository/qingshi-backend@sha256:REPLACE_WITH_MATCHING_OLD_DIGEST'
+"${dc[@]}" stop api worker account-maintenance
+# 按既有规程重新备份。降级仍使用含 0020 脚本的候选镜像，不能先切旧镜像。
+r --entrypoint alembic api downgrade "$TARGET_REVISION"
+r --entrypoint alembic api current
+# 再次比较照片、分块、删除标记、历史预留和账本。
+"${dc[@]}" exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 \
+  -c 'SELECT user_id,meal_id,photo_id,byte_size,received,deleted,verified_at FROM meal_photo_backups ORDER BY 1,2,3' \
+  -c 'SELECT user_id,meal_id,photo_id,"offset",octet_length(content) FROM meal_photo_chunks ORDER BY 1,2,3,4' \
+  -c 'SELECT * FROM ai_reservations ORDER BY request_id' \
+  -c 'SELECT * FROM cost_ledger ORDER BY id'
+# 0020→0019 必须移除 content_kid、保留照片配额；0018/0017 不应有 photo_quotas 表。
+if [ "$TARGET_REVISION" = "0019" ]; then
+  "${dc[@]}" exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 \
+    -c "SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'" \
+    -c 'SELECT scope,scope_id,object_count,byte_size,pending_bytes FROM photo_quotas ORDER BY 1,2'
+  r --entrypoint python api -m ops.photo_quota_check
+fi
+# 确认 current 与 TARGET_REVISION 一致后才切旧镜像，检查实际旧版 readiness。
+export QINGSHI_IMAGE_REF="$OLD_IMAGE_REF"
+"${dc[@]}" config --format json | python3 ops/hk/check_release_config.py release
+"${dc[@]}" up -d --no-deps --no-build --pull never api
+curl -fsS http://127.0.0.1:8000/health/ready
+"${dc[@]}" up -d --no-deps --no-build --pull never worker account-maintenance
+```
+
+隔离 PostgreSQL 回归 `tests/test_migration.py::test_0020_postgresql_write_fence_upgrade_rollback_and_readiness` 固定旧写入与回填的交错顺序，执行 `0018→0019→0020→0019→0018→0017→0020` 迁移及新旧 readiness 检查，并验证配额门禁、照片/分块/删除标记、`content_kid`、历史预留和账本。真实容器发布与回退仍需按本手册在香港环境演练。

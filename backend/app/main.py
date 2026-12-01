@@ -23,7 +23,7 @@ from app.db import AIRequest
 from app.auth import Auth, Fault
 from app.mail import MockMailer, FileTestMailbox
 from app.provider import BUNDLE, MockProvider
-from app.schemas import Recognition, Recipe, Status, Error
+from app.schemas import Recognition, Recipe, Status, Error, decode_jpeg
 from app.queue import Queue
 from app.recipes import recipe_routes
 from app.health_sync import HealthSync
@@ -392,10 +392,11 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
                     .scalars()
                     .all()
                 )
-                if revisions != ["0018"]:
+                if revisions != ["0020"]:
                     raise Fault(503, "schema_not_ready")
                 conn.execute(text("SELECT photo_receipt FROM health_sync_consents LIMIT 0"))
                 conn.execute(text("SELECT created_at_ms FROM ai_requests LIMIT 0"))
+                conn.execute(text("SELECT upload_id,content_kid,generation,meal_revision FROM meal_photo_backups LIMIT 0"))
                 for table in (
                     "auth_sessions",
                     "health_sync_heads",
@@ -404,6 +405,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
                     "health_sync_snapshot_items",
                     "meal_photo_backups",
                     "meal_photo_chunks",
+                    "photo_quotas",
                     "ai_control",
                     "ai_reservations",
                     "budget_accounts",
@@ -498,6 +500,13 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         owner=Depends(auth),
         idempotency_key: str = Header(alias="Idempotency-Key"),
     ):
+        try:
+            raw = decode_jpeg(body.image.base64)
+            # The client-supplied digest is verified here, never trusted.
+            if hashlib.sha256(raw).hexdigest() != body.image.sha256:
+                raise ValueError("invalid JPEG or hash")
+        except ValueError:
+            raise Fault(422, "invalid_params") from None
         return create(body, "recognition", request, owner)
 
     @app.post(

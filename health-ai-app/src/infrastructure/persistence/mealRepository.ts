@@ -533,7 +533,7 @@ export interface JobSuccessInput {
   promptTokens: number | null;
   completionTokens: number | null;
   totalTokens: number | null;
-  latencyMs: number;
+  latencyMs: number | null;
   resultJson: string;
 }
 

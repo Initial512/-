@@ -228,6 +228,18 @@ function expressionChain(expr: ts.Expression): string[] | null {
   return null;
 }
 
+function transactionReceiverChains(expr: ts.Expression): string[][] {
+  const unwrapped = unwrapExpr(expr);
+  if (ts.isConditionalExpression(unwrapped)) {
+    return [...transactionReceiverChains(unwrapped.whenTrue), ...transactionReceiverChains(unwrapped.whenFalse)];
+  }
+  if (ts.isPropertyAccessExpression(unwrapped)) {
+    return transactionReceiverChains(unwrapped.expression).map(chain => [...chain, unwrapped.name.text]);
+  }
+  const chain = expressionChain(unwrapped);
+  return chain ? [chain] : [];
+}
+
 function bindingNames(name: ts.BindingName): string[] {
   if (ts.isIdentifier(name)) return [name.text];
   const names: string[] = [];
@@ -253,12 +265,18 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     id: number;
     methods: Map<string, FunctionInfo>;
   }
+  interface DbReceiverRef {
+    scope: Scope;
+    chain: readonly string[];
+    node: ts.Node;
+    position: number;
+  }
   interface FunctionInfo {
     id: number;
     name: string;
     node: ts.FunctionLikeDeclarationBase;
     bodyScope: Scope;
-    dbReceiverKeys: Set<string>;
+    dbReceiverRefs: DbReceiverRef[];
     calls: FunctionCall[];
   }
   interface FunctionCall {
@@ -274,6 +292,7 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     name: string;
     scope: Scope;
     fns: Set<FunctionInfo>;
+    derivedDbKeyHistory: { position: number; key: string | null; conditional: boolean }[];
   }
   interface Scope {
     parent: Scope | null;
@@ -312,7 +331,7 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
   const declareBinding = (scope: Scope, name: string): Binding => {
     const existing = scope.bindings.get(name);
     if (existing) return existing;
-    const binding: Binding = { id: nextId++, name, scope, fns: new Set() };
+    const binding: Binding = { id: nextId++, name, scope, fns: new Set(), derivedDbKeyHistory: [] };
     scope.bindings.set(name, binding);
     bindingById.set(binding.id, binding);
     return binding;
@@ -376,6 +395,15 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     return false;
   };
 
+  const setDerivedDbKey = (binding: Binding, key: string | null, position: number, conditional = false): void => {
+    binding.derivedDbKeyHistory.push({ position, key, conditional });
+  };
+  const isConditionalAssignment = (node: ts.Node): boolean => {
+    for (let current = node.parent; current && !ts.isFunctionLike(current); current = current.parent) {
+      if (ts.isIfStatement(current) || ts.isConditionalExpression(current)) return true;
+    }
+    return false;
+  };
   const receiverKey = (scope: Scope, chain: readonly string[]): string => {
     const root = chain[0]!;
     if (root === 'this') {
@@ -483,6 +511,64 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     }
   };
 
+  const possibleReceiverKeys = (scope: Scope, chain: readonly string[], position: number): string[] => {
+    const root = chain[0]!;
+    const binding = root === 'this' ? null : resolveBinding(scope, root);
+    if (!binding) return [receiverKey(scope, chain)];
+    let possibleKeys: (string | null)[] = [null];
+    for (const entry of binding.derivedDbKeyHistory) {
+      if (entry.position > position) break;
+      if (entry.conditional) {
+        if (!possibleKeys.includes(entry.key)) possibleKeys.push(entry.key);
+      } else {
+        possibleKeys = [entry.key];
+      }
+    }
+    return [...new Set(possibleKeys.map(derivedKey => {
+      const rootKey = derivedKey ?? `b${binding.id}`;
+      return chain.length === 1 ? rootKey : `${rootKey}.${chain.slice(1).join('.')}`;
+    }))];
+  };
+  const recordDbAlias = (
+    binding: Binding,
+    initializer: ts.Expression,
+    scope: Scope,
+    position: number,
+    conditional: boolean,
+  ): boolean => {
+    const unwrapped = unwrapExpr(initializer);
+    const expressions = ts.isConditionalExpression(unwrapped)
+      ? [unwrapped.whenTrue, unwrapped.whenFalse]
+      : [unwrapped];
+    const chains = expressions.map(expressionChain);
+    if (chains.some(chain => chain === null)) return false;
+    const keys = [...new Set(chains.flatMap(chain => possibleReceiverKeys(scope, chain!, position)))];
+    keys.forEach((key, index) => setDerivedDbKey(binding, key, position, conditional || index > 0));
+    return keys.length > 0;
+  };
+  const executionReceiverKeys = (
+    scope: Scope,
+    chain: readonly string[],
+    boundary: Scope,
+    transactionPosition: number,
+    accessPosition: number,
+  ): string[] => {
+    const root = chain[0]!;
+    const binding = root === 'this' ? null : resolveBinding(scope, root);
+    const position = binding && isLocalTo(binding, boundary) ? accessPosition : transactionPosition;
+    return possibleReceiverKeys(scope, chain, position);
+  };
+  const executionReceiverMatches = (
+    scope: Scope,
+    chain: readonly string[],
+    boundary: Scope,
+    transactionPosition: number,
+    accessPosition: number,
+    targetKey: string,
+  ): boolean => executionReceiverKeys(
+    scope, chain, boundary, transactionPosition, accessPosition,
+  ).includes(targetKey);
+
   const createFunctionScope = (
     fnNode: ts.SignatureDeclarationBase,
     parentScope: Scope,
@@ -515,7 +601,7 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
       name,
       node: fnNode,
       bodyScope,
-      dbReceiverKeys: new Set(),
+      dbReceiverRefs: [],
       calls: [],
     };
     if (ts.isFunctionExpression(fnNode) && fnNode.name) {
@@ -653,6 +739,62 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
       }
     }
 
+    if (ts.isVariableDeclaration(node) && node.initializer) {
+      const initializerChain = expressionChain(node.initializer);
+      if (initializerChain && ts.isObjectBindingPattern(node.name)) {
+        const bindDestructured = (name: ts.BindingName, chain: readonly string[]): void => {
+          if (ts.isIdentifier(name)) {
+            const binding = resolveBinding(scope, name.text);
+            if (binding) setDerivedDbKey(binding, receiverKey(scope, chain), node.end);
+            return;
+          }
+          if (!ts.isObjectBindingPattern(name)) return;
+          for (const element of name.elements) {
+            if (element.dotDotDotToken) continue;
+            const property = element.propertyName ?? (ts.isIdentifier(element.name) ? element.name : null);
+            if (property && (ts.isIdentifier(property) || ts.isStringLiteral(property))) {
+              bindDestructured(element.name, [...chain, property.text]);
+            }
+          }
+        };
+        bindDestructured(node.name, initializerChain);
+      }
+    }
+
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const initializer = unwrapExpr(node.initializer);
+      const binding = resolveBinding(scope, node.name.text);
+      if (binding && !recordDbAlias(binding, initializer, scope, node.end, false)) {
+        let derivedKey: string | null = null;
+        if (
+          ts.isCallExpression(initializer)
+          && ts.isIdentifier(initializer.expression)
+          && initializer.expression.text === 'createDatabaseScope'
+        ) {
+          const source = initializer.arguments[0];
+          const chain = source && ts.isExpression(source) ? expressionChain(source) : null;
+          if (chain) derivedKey = receiverKey(scope, chain);
+        } else if (ts.isObjectLiteralExpression(initializer)) {
+          let spreadKey: string | null = null;
+          for (const property of initializer.properties) {
+            if (ts.isSpreadAssignment(property)) {
+              const chain = expressionChain(property.expression);
+              spreadKey = chain ? receiverKey(scope, chain) : null;
+            } else if (
+              spreadKey
+              && ts.isPropertyAssignment(property)
+              && ts.isIdentifier(property.name)
+              && property.name.text === 'db'
+            ) {
+              const source = extractSourceFromExpr(property.initializer);
+              if (source?.scoped && receiverKey(scope, source.chain) === `${spreadKey}.db`) derivedKey = spreadKey;
+            }
+          }
+        }
+        if (derivedKey) setDerivedDbKey(binding, derivedKey, node.end);
+      }
+    }
+
     if (ts.isPropertyDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
       recordReceiverRelation(scope, receiverKey(scope, ['this', node.name.text]), node.initializer);
     }
@@ -666,7 +808,10 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
       if (node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
         if (ts.isIdentifier(left)) {
           const target = resolveBinding(scope, left.text);
-          if (target) recordFnBindingFromExpr(scope, target, node.right);
+          if (target) {
+            recordFnBindingFromExpr(scope, target, node.right);
+            recordDbAlias(target, node.right, scope, node.end, isConditionalAssignment(node));
+          }
         }
         if (key) recordReceiverRelation(scope, key, node.right, { assignment: true });
       }
@@ -1023,7 +1168,9 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
           if (DB_METHODS.has(propName)) {
             const extracted = extractSourceFromExpr(node.expression.expression);
             if (extracted) {
-              fnInfo.dbReceiverKeys.add(receiverKey(nextScope, extracted.chain));
+              fnInfo.dbReceiverRefs.push({
+                scope: nextScope, chain: extracted.chain, node, position: node.getStart(ast),
+              });
             }
           }
           if (node.expression.expression.kind === ts.SyntaxKind.ThisKeyword && nextScope.classInfo) {
@@ -1051,12 +1198,13 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     scanFn(fnInfo.node.body, fnInfo.bodyScope);
   }
 
-  // 3. 检查每个 transaction / readTransaction 回调（含具名回调与派生源句柄）。
+  // 3. 检查每个 transaction / readTransaction 回调（含具名回调、派生源句柄与位置化别名）。
   const checkCallback = (
     receiver: readonly string[],
     transactionKey: string,
     callback: ts.FunctionLikeDeclarationBase,
     overrides: readonly ReceiverRelation[],
+    transactionPosition: number,
   ) => {
     const receiverText = receiver.join('.');
     const callbackScope = nodeScopes.get(callback) ?? rootScope;
@@ -1066,14 +1214,36 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     const originsFor = (supplied: ReadonlySet<string>, possibleWrites?: ReadonlySet<string>) => (
       receiverOriginsFor(supplied, possibleWrites, overrides)
     );
-    const callbackOrigins = originsFor(callbackExecutors);
     const hitsForbidden = (receivers: ReadonlySet<string>, forbidden: ReadonlySet<string>): boolean => {
       for (const key of receivers) {
         if (forbidden.has(key)) return true;
       }
       return false;
     };
-    const forbiddenKeys = callbackOrigins(transactionKey);
+    const executionHitsForbidden = (
+      scope: Scope,
+      chain: readonly string[],
+      boundary: Scope,
+      accessNode: ts.Node,
+      suppliedExecutors: ReadonlySet<string>,
+      outerOnly: boolean,
+    ): boolean => {
+      const accessPosition = accessNode.getStart(ast);
+      const root = chain[0]!;
+      const binding = root === 'this' ? null : resolveBinding(scope, root);
+      const possibleWrites = binding?.derivedDbKeyHistory.length ? possibleWritesAt(accessNode) : undefined;
+      const lookup = originsFor(suppliedExecutors, possibleWrites);
+      const forbidden = lookup(transactionKey);
+      if (executionReceiverMatches(
+        scope, chain, boundary, transactionPosition, accessPosition, transactionKey,
+      ) && (!outerOnly || isOuterKey(transactionKey, boundary))) return true;
+      for (const key of executionReceiverKeys(scope, chain, boundary, transactionPosition, accessPosition)) {
+        for (const origin of lookup(key)) {
+          if (forbidden.has(origin) && (!outerOnly || isOuterKey(origin, boundary))) return true;
+        }
+      }
+      return false;
+    };
     const isKnownExecutor = (
       value: ts.Expression, scope: Scope, executors: ReadonlySet<string>, forbidden: ReadonlySet<string>,
     ): boolean => {
@@ -1117,12 +1287,10 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
         if (visited.has(context)) continue;
         visited.add(context);
 
-        const lookup = originsFor(suppliedExecutors);
-        const calleeForbidden = lookup(transactionKey);
-        for (const key of callee.dbReceiverKeys) {
-          for (const origin of lookup(key)) {
-            if (calleeForbidden.has(origin) && isOuterKey(origin, callee.bodyScope)) return true;
-          }
+        for (const ref of callee.dbReceiverRefs) {
+          if (executionHitsForbidden(
+            ref.scope, ref.chain, callee.bodyScope, ref.node, suppliedExecutors, true,
+          )) return true;
         }
         for (const next of callee.calls) queue.push({ call: next, executors: known, supplied: suppliedExecutors });
       }
@@ -1179,8 +1347,9 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
           const isPropertyName = ts.isPropertyAccessExpression(parent) && parent.name === node;
           const isPropertyKey = ts.isPropertyAssignment(parent) && parent.name === node;
           const isDeclarationName = ts.isVariableDeclaration(parent) && parent.name === node;
-          if (!isPropertyName && !isPropertyKey && !isDeclarationName
-            && hitsForbidden(callbackOrigins(receiverKey(nextScope, chain)), forbiddenKeys)) {
+          if (!isPropertyName && !isPropertyKey && !isDeclarationName && executionHitsForbidden(
+            nextScope, chain, callbackScope, node, callbackExecutors, false,
+          )) {
             const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
             const accessedText = chain.join('.');
             const relation = accessedText === receiverText
@@ -1197,31 +1366,50 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     if (callback.body) visitBody(callback.body, callbackScope);
   };
 
+  const transactionReceiverSources = (expr: ts.Expression): { chain: string[]; scoped: boolean }[] => {
+    const unwrapped = unwrapExpr(expr);
+    if (ts.isConditionalExpression(unwrapped)) {
+      return [
+        ...transactionReceiverSources(unwrapped.whenTrue),
+        ...transactionReceiverSources(unwrapped.whenFalse),
+      ];
+    }
+    const extracted = extractSourceFromExpr(unwrapped);
+    if (extracted) return [extracted];
+    return transactionReceiverChains(unwrapped).map(chain => ({ chain, scoped: false }));
+  };
+
   const walk = (node: ts.Node, scope: Scope): void => {
     if (ts.isTypeNode(node)) return;
     const nextScope = nodeScopes.get(node) ?? scope;
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
       const method = node.expression.name.text;
       if (method === 'transaction' || method === 'readTransaction') {
-        const extracted = extractSourceFromExpr(node.expression.expression);
-        const receiver = extracted?.chain ?? null;
+        const receivers = transactionReceiverSources(node.expression.expression);
         const rawCallback = node.arguments[0];
-        if (receiver && rawCallback) {
+        if (receivers.length > 0 && rawCallback) {
           const callback = unwrapExpr(rawCallback);
-          const transactionKey = receiverKey(nextScope, receiver);
-          for (const { overrides, invocation } of transactionCases(nextScope)) {
-            if (ts.isFunctionLike(callback)) {
-              checkCallback(receiver, transactionKey, callback, overrides);
-            } else if (ts.isIdentifier(callback)) {
-              const binding = resolveBinding(nextScope, callback.text);
-              if (binding) {
-                for (const target of transactionCallbacks(binding, invocation)) {
-                  checkCallback(receiver, transactionKey, target, overrides);
+          const transactionPosition = node.getStart(ast);
+          for (const { chain: receiver } of receivers) {
+            const targetKeys = possibleReceiverKeys(nextScope, receiver, transactionPosition);
+            for (const transactionKey of targetKeys) {
+              for (const { overrides, invocation } of transactionCases(nextScope)) {
+                if (ts.isFunctionLike(callback)) {
+                  checkCallback(receiver, transactionKey, callback, overrides, transactionPosition);
+                } else if (ts.isIdentifier(callback)) {
+                  const binding = resolveBinding(nextScope, callback.text);
+                  if (binding) {
+                    for (const target of transactionCallbacks(binding, invocation)) {
+                      checkCallback(receiver, transactionKey, target, overrides, transactionPosition);
+                    }
+                  }
+                } else {
+                  const methodInfo = resolveThisMethod(callback, nextScope);
+                  if (methodInfo) {
+                    checkCallback(receiver, transactionKey, methodInfo.node, overrides, transactionPosition);
+                  }
                 }
               }
-            } else {
-              const methodInfo = resolveThisMethod(callback, nextScope);
-              if (methodInfo) checkCallback(receiver, transactionKey, methodInfo.node, overrides);
             }
           }
         }

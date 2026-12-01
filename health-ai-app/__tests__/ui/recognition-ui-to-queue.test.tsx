@@ -5,13 +5,19 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { DatabaseSync } from 'node:sqlite';
 import { AppState, type AppStateStatus } from 'react-native';
 import App from '../../App.tsx';
 import { createAppDeps } from '../../src/bootstrap/composition.ts';
 import { loadDashboard } from '../../src/infrastructure/persistence/dashboardRepository.ts';
 import { applyRemoteRecord } from '../../src/infrastructure/persistence/cloudSyncRepository.ts';
+import { createDatabaseScope } from '../../src/infrastructure/persistence/sqlDatabase.ts';
+import { DatasetLease, guardDatabaseWithLease } from '../../src/application/accounts/datasets.ts';
 import { createVisionGateway } from '../../src/application/accounts/visionGateway.ts';
+import { instrumentCloudSyncWrites } from '../../src/application/cloudSync.ts';
+import * as recognitionTiming from '../../src/application/recognitionTiming.ts';
 import { submitPhoto } from '../../src/application/submitPhoto.ts';
+import { getLogEntries } from '../../src/infrastructure/logging/logger.ts';
 import { MoonlightHome } from '../../src/features/dashboard/MoonlightHome.tsx';
 import { MealCameraScreen } from '../../src/features/meals/MealCameraScreen.tsx';
 import { makeEnv, okCompletion, VALID_RECOGNITION, writeFakePhoto, type TestEnv } from '../helpers/nodeAdapters.ts';
@@ -191,6 +197,32 @@ async function selectManagedFirstMeal(name: string) {
 
 const managedSuccess = () => ({ state: 'succeeded', result: { content: VALID_RECOGNITION } });
 
+test('托管识别在结果页记录分段耗时，保存实际 Provider 耗时且不增加发送', async () => {
+  const before = getLogEntries().filter(entry => entry.event === 'recognition.timing').length;
+  const requests = useManagedGateway(request => request.method === 'POST' ? { state: 'queued' } : {
+    state: 'succeeded',
+    result: { content: VALID_RECOGNITION, usage: {
+      provider_latency_ms: 321, completion_tokens: 140, prompt_cache_hit_tokens: 640,
+    } },
+  });
+  await selectManagedFirstMeal('timing');
+  await screen.findByRole('button', { name: '完成记录' });
+  let timing: Record<string, number> = {};
+  await waitFor(() => {
+    const logs = getLogEntries().filter(entry => entry.event === 'recognition.timing');
+    expect(logs).toHaveLength(before + 1);
+    timing = JSON.parse(logs.at(-1)!.detail!);
+  });
+  const stages = [timing.prepareStartedMs, timing.photoPreparedMs, timing.postSentMs, timing.postAcknowledgedMs,
+    timing.successObservedMs, timing.persistedMs, timing.resultFrameMs];
+  expect(stages.every(stage => Number.isInteger(stage) && stage! >= 0)).toBe(true);
+  expect(stages).toEqual([...stages].sort((a, b) => a! - b!));
+  expect(timing).toEqual(expect.objectContaining({ providerMs: 321, completionTokens: 140, promptCacheHitTokens: 640 }));
+  expect((await env.deps.db.getFirstAsync<{ latency_ms: number }>('SELECT latency_ms FROM ai_jobs'))?.latency_ms).toBe(321);
+  expect(requests.map(request => request.method)).toEqual(['POST', 'GET']);
+  expect(requests[0]?.operationId).toBe(requests[1]?.operationId);
+});
+
 test('托管识别已成功但本地写入失败：重试只查询原任务并保存结果', async () => {
   const requests = useManagedGateway(request => request.method === 'POST' ? { state: 'queued' } : managedSuccess());
   await env.deps.db.runAsync(`CREATE TRIGGER fail_result_write BEFORE INSERT ON food_items
@@ -290,12 +322,13 @@ test('vc66 首识别固定原 jobId：占位任务插入和删除后仍显示原
   let remoteChanges = () => {};
   env.deps.sync = {
     start: () => undefined,
+    pause: () => undefined,
     subscribeToRemoteChanges: (listener: () => void) => { remoteChanges = listener; return () => undefined; },
   } as unknown as NonNullable<typeof env.deps.sync>;
 
   await selectManagedFirstMeal('managed-placeholder');
   await started;
-  const original = await env.deps.db.getFirstAsync<{ id: string; meal_id: string; photo_id: string; relative_path: string; created_at: number; updated_at: number }>(
+  const original = await createDatabaseScope(env.deps.db).getFirstAsync<{ id: string; meal_id: string; photo_id: string; relative_path: string; created_at: number; updated_at: number }>(
     'SELECT j.id,j.meal_id,j.photo_id,j.created_at,j.updated_at,p.relative_path FROM ai_jobs j JOIN meal_photos p ON p.id=j.photo_id');
   expect(original).toBeDefined();
   const placeholderId = `cloud-sync-${original!.meal_id}`;
@@ -454,6 +487,121 @@ for (const terminal of ['failed', 'cancelled', 'delivery_uncertain'] as const) t
   }
 });
 
+test.each([
+  { method: 'readTransaction' as const, rollback: false },
+  { method: 'readTransaction' as const, rollback: true },
+  { method: 'transaction' as const, rollback: false },
+  { method: 'transaction' as const, rollback: true },
+])('MealRoute 重试识别等待独立 $method（rollback=$rollback）', async ({ method, rollback }) => {
+  const lease = new DatasetLease();
+  const release = Promise.withResolvers<void>();
+  let held: Promise<void> | undefined;
+  let reader: DatabaseSync | undefined;
+  const routeTiming = jest.spyOn(recognitionTiming, 'reportRecognitionTiming');
+  try {
+    const baseDb = guardDatabaseWithLease(env.deps.db, lease);
+    let notifyCount = 0;
+    const appDb = instrumentCloudSyncWrites(baseDb, () => { notifyCount += 1; });
+    env.deps.db = appDb;
+    const requests = useManagedGateway(request => {
+      if (request.method === 'POST') return { state: 'queued' };
+      const original = requests[0]?.operationId;
+      if (request.operationId === original && requests.filter(item => item.operationId === original).length === 2) {
+        return { state: 'failed' };
+      }
+      return managedSuccess();
+    });
+    await selectManagedFirstMeal(`managed-retry-${method}-${rollback}`);
+    const retry = await screen.findByRole('button', { name: '重试识别' });
+    const original = (await appDb.getFirstAsync<{
+      id: string; meal_id: string; photo_id: string; state: string; last_error_class: string | null;
+    }>('SELECT id,meal_id,photo_id,state,last_error_class FROM ai_jobs'))!;
+    expect(original).toMatchObject({ state: 'failed_final' });
+    expect(original.last_error_class).not.toBe('result_save');
+    const originalRowBefore = await appDb.getFirstAsync('SELECT * FROM ai_jobs WHERE id=?', [original.id]);
+    const operationKey = `ai_gateway_operation:${original.id}`;
+    const gatewayBefore = await appDb.getFirstAsync('SELECT key,value FROM app_settings WHERE key=?', [operationKey]);
+    expect(gatewayBefore).not.toBeNull();
+    const consentsBefore = await appDb.getAllAsync<{ job_id: string }>('SELECT * FROM job_cost_consents ORDER BY job_id');
+    const attemptsBefore = await appDb.getAllAsync<{ job_id: string }>('SELECT * FROM job_request_attempts ORDER BY id');
+    expect(consentsBefore).toHaveLength(1);
+    expect(attemptsBefore).toHaveLength(1);
+    reader = new DatabaseSync(env.dbPath, { readOnly: true });
+
+    const scope = createDatabaseScope(baseDb);
+    const entered = Promise.withResolvers<void>();
+    const heldKey = `route_retry_held_${method}`;
+    held = method === 'readTransaction'
+      ? scope.readTransaction(async tx => {
+        await tx.getFirstAsync('SELECT 1');
+        entered.resolve();
+        await release.promise;
+        if (rollback) throw new Error('route-retry-independent-rollback');
+      })
+      : scope.transaction(async tx => {
+        await tx.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?)', [heldKey, 'held']);
+        entered.resolve();
+        await release.promise;
+        if (rollback) throw new Error('route-retry-independent-rollback');
+      });
+    await entered.promise;
+    notifyCount = 0;
+    await act(async () => {
+      fireEvent.press(retry);
+      fireEvent.press(retry);
+      await new Promise<void>(resolve => setImmediate(resolve));
+    });
+    expect(screen.queryByText(/nested db access inside transaction/)).toBeNull();
+    expect(reader.prepare('SELECT id FROM ai_jobs').all()).toEqual([{ id: original.id }]);
+    expect(requests.map(request => request.operationId)).toEqual([original.id, original.id]);
+    expect(notifyCount).toBe(0);
+
+    await act(async () => {
+      release.resolve();
+      if (rollback) await expect(held!).rejects.toThrow('route-retry-independent-rollback');
+      else await held;
+    });
+    expect(await screen.findByRole('header', { name: '识别结果' }, { timeout: 4_000 })).toBeTruthy();
+    expect(screen.queryByText(/nested db access inside transaction/)).toBeNull();
+    if (method === 'transaction') {
+      expect(await baseDb.getFirstAsync('SELECT 1 FROM app_settings WHERE key=?', [heldKey]) !== null).toBe(!rollback);
+    }
+
+    const jobs = await appDb.getAllAsync<{
+      id: string; meal_id: string; photo_id: string; state: string;
+    }>('SELECT id,meal_id,photo_id,state FROM ai_jobs ORDER BY created_at,id');
+    expect(jobs).toHaveLength(2);
+    expect(jobs[0]).toMatchObject({
+      id: original.id, meal_id: original.meal_id, photo_id: original.photo_id, state: 'failed_final',
+    });
+    const replacement = jobs.find(job => job.id !== original.id)!;
+    expect(replacement).toMatchObject({ meal_id: original.meal_id, photo_id: original.photo_id, state: 'completed' });
+    expect(replacement.id).not.toBe(original.id);
+    expect(await appDb.getFirstAsync('SELECT * FROM ai_jobs WHERE id=?', [original.id])).toEqual(originalRowBefore);
+    expect(requests.map(request => request.method)).toEqual(['POST', 'GET', 'POST', 'GET']);
+    expect(requests.map(request => request.operationId)).toEqual([original.id, original.id, replacement.id, replacement.id]);
+    await waitFor(() => expect(routeTiming.mock.calls.some(([, jobId]) => jobId === replacement.id)).toBe(true));
+
+    expect(await appDb.getFirstAsync('SELECT key,value FROM app_settings WHERE key=?', [operationKey])).toEqual(gatewayBefore);
+    expect(await appDb.getFirstAsync('SELECT 1 FROM app_settings WHERE key=?', [`ai_gateway_operation:${replacement.id}`])).not.toBeNull();
+    const consentsAfter = await appDb.getAllAsync<{ job_id: string }>('SELECT * FROM job_cost_consents ORDER BY job_id');
+    const attemptsAfter = await appDb.getAllAsync<{ job_id: string }>('SELECT * FROM job_request_attempts ORDER BY id');
+    expect(consentsAfter).toHaveLength(2);
+    expect(attemptsAfter).toHaveLength(2);
+    expect(consentsAfter.find(row => row.job_id === original.id)).toEqual(consentsBefore[0]);
+    expect(attemptsAfter.filter(row => row.job_id === original.id)).toEqual(attemptsBefore);
+    expect(consentsAfter.some(row => row.job_id === replacement.id)).toBe(true);
+    expect(attemptsAfter.some(row => row.job_id === replacement.id)).toBe(true);
+    expect(notifyCount).toBeGreaterThan(0);
+  } finally {
+    release.resolve();
+    if (held) await Promise.allSettled([held]);
+    routeTiming.mockRestore();
+    reader?.close();
+    await lease.close();
+  }
+});
+
 for (const terminal of ['failed', 'cancelled', 'delivery_uncertain'] as const) test(`首识别 ${terminal} 重试遇到更新占位任务仍追踪目标 jobId`, async () => {
   let lookupStarted!: () => void;
   let releaseLookup!: () => void;
@@ -470,6 +618,7 @@ for (const terminal of ['failed', 'cancelled', 'delivery_uncertain'] as const) t
   let remoteChanges = () => {};
   env.deps.sync = {
     start: () => undefined,
+    pause: () => undefined,
     subscribeToRemoteChanges: (listener: () => void) => { remoteChanges = listener; return () => undefined; },
   } as unknown as NonNullable<typeof env.deps.sync>;
   await selectManagedFirstMeal(`managed-retry-placeholder-${terminal}`);

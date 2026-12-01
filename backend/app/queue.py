@@ -298,11 +298,12 @@ class Queue:
                 raise Fault(503, "dispatch_disabled")
         price = db.get(ProviderPrice, control.price_version)
         real = self.cfg.provider == "deepseek"
-        if real and kind not in real_ai_policy(self.cfg, self.now()).kinds:
-            raise Fault(503, "real_ai_kind_disabled")
         if real:
-            # Independent send-count cap (advisory here; hard at dispatch).
-            send_limits.require_available(db, kind, user_id)
+            policy = real_ai_policy(self.cfg, self.now())
+            if kind not in policy.kinds:
+                raise Fault(503, "real_ai_kind_disabled")
+            if policy.enforce_send_limits:
+                send_limits.require_available(db, kind, user_id)
         if (
             not price
             or price.version != self.price_version()
@@ -326,11 +327,16 @@ class Queue:
                 + Decimal(2048 if kind == "recognition" else 700) * price.output
             )
         )
+        preview = None
         if real:
             # Continuous mode: reviewed monthly site budget + daily user budget.
             month, day = budget_policy.periods(self.now())
             global_id = budget_policy.global_id(month)
-            user_budget_id = budget_policy.ensure_user_account(db, user_id, day)
+            user_budget_id = budget_policy.user_id_for(user_id, day)
+            if locked:
+                user_budget_id = budget_policy.ensure_user_account(db, user_id, day)
+            elif not db.get(BudgetAccount, user_budget_id):
+                preview = budget_policy.preview_user_account(db, user_id, day)
         else:
             global_id, user_budget_id = "global", "user:" + user_id
         if (
@@ -340,7 +346,10 @@ class Queue:
         ):
             # The user row is locked above. Existing limits and the global
             # budget remain authoritative.
-            db.add(synthetic_user_budget(user_id))
+            if locked:
+                db.add(synthetic_user_budget(user_id))
+            else:
+                preview = synthetic_user_budget(user_id)
         query = (
             select(BudgetAccount)
             .where(BudgetAccount.id.in_([global_id, user_budget_id]))
@@ -349,6 +358,8 @@ class Queue:
         if locked:
             query = query.with_for_update().execution_options(populate_existing=True)
         budgets = list(db.scalars(query))
+        if preview is not None:
+            budgets.append(preview)
         if len(budgets) != 2 or any(b.currency != price.currency for b in budgets):
             raise Fault(503, "budget_unconfigured")
         if any(
@@ -559,12 +570,14 @@ class Queue:
             .exists()
         )
 
-    def claim(self, worker_id):
+    def claim(self, worker_id, should_stop=None):
         # SHARE: claim only takes a lease (fence + owner) on a queued row with
         # SKIP LOCKED; it never enters occupying state. dispatch re-checks the
         # switch, policy, payload and concurrency caps under FOR UPDATE.
         with Session(self.engine) as db, db.begin():
             self.control(db, enabled=True, share=True)
+            if should_stop and should_stop():
+                return None
             real = self.cfg.provider == "deepseek"
             kinds = real_ai_policy(self.cfg, self.now()).kinds if real else None
             matching_reservations = select(AIReservation.request_id).where(
@@ -617,6 +630,8 @@ class Queue:
                 )
             else:
                 missing_reservation = False
+                if should_stop and should_stop():
+                    return None
                 row.fence += 1
                 row.lease_owner, row.lease_until = (
                     worker_id,
@@ -811,12 +826,13 @@ class Queue:
             self._abort_unsent_row(db, row)
             return None, None
         if self.cfg.provider == "deepseek":
-            if row.kind not in real_ai_policy(self.cfg, self.now()).kinds:
+            policy = real_ai_policy(self.cfg, self.now())
+            if row.kind not in policy.kinds:
                 row.lease_owner, row.lease_until = None, None
                 return None, None
-            # Consume one reviewed send in this send-boundary transaction,
-            # before any network I/O. Never refunded.
-            if not send_limits.consume(db, row, self.now()):
+            if policy.enforce_send_limits and not send_limits.consume(
+                db, row, self.now()
+            ):
                 self.cancel_row(db, row)
                 row.error_code = send_limits.DISPATCH_EXHAUSTED
                 return None, None
@@ -888,6 +904,7 @@ class Queue:
         raw=None,
         failure=None,
         *,
+        provider_latency_ms=None,
         outcome=None,
     ):
         anomaly_event = None
@@ -956,6 +973,16 @@ class Queue:
                     )
             else:
                 result, validation = response_result(raw)
+                if (
+                    row.kind == "recognition"
+                    and result is not None
+                    and provider_latency_ms is not None
+                ):
+                    # Keep metadata inside the extensible result map so older APIs can
+                    # still serve results after a rollback. Billing uses raw usage below.
+                    result["usage"] = (result["usage"] or {}) | {
+                        "provider_latency_ms": provider_latency_ms
+                    }
                 row.state, row.delivery = (
                     ("failed" if validation == "response_parse" else "succeeded"),
                     "sent",

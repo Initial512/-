@@ -107,6 +107,14 @@ export function createSerializedDatabase(raw: SqlExecutor): SqlDatabase {
     setScopeActive?.(true);
     let began = false;
     let active = true;
+    const started = new Set<Promise<unknown>>();
+    // 并发 tx 调用按发起顺序进入驱动；失败后排队语句不得越过失败点，
+    // 否则 INSERT OR ROLLBACK 自动结束事务后，后续写入会在 autocommit 中落库。
+    let statementChain: Promise<void> = Promise.resolve();
+    let statementFailed = false;
+    let statementError: unknown;
+    // Promise.all 提前拒绝时，其他已交给驱动的 SQL 仍可能在途；提交或回滚前必须全部收尾。
+    const drainStarted = async (): Promise<void> => { await Promise.allSettled([...started]); };
     try {
       await raw.execAsync(begin);
       began = true;
@@ -115,8 +123,23 @@ export function createSerializedDatabase(raw: SqlExecutor): SqlDatabase {
         if (!active) {
           return Promise.reject(new Error('transaction is no longer active'));
         }
+        const operation = statementChain.then<T>(() => {
+          if (statementFailed) throw statementError;
+          return op();
+        });
+        statementChain = operation.then(
+          () => undefined,
+          error => {
+            if (!statementFailed) {
+              statementFailed = true;
+              statementError = error;
+            }
+          },
+        );
+        started.add(operation);
+        void operation.finally(() => started.delete(operation)).catch(() => undefined);
         return new Promise<T>((resolve, reject) => {
-          op().then(
+          operation.then(
             (value) => {
               // 按 FIFO 队列依次排入：[enter, 事务回调续体, exit]，不会波及更早或更晚排入的无关微任务。
               void Promise.resolve().then(() => { txnExecDepth += 1; });
@@ -148,9 +171,12 @@ export function createSerializedDatabase(raw: SqlExecutor): SqlDatabase {
       }
       await taskPromise;
       active = false;
+      await drainStarted();
+      if (statementFailed) throw statementError;
       await raw.execAsync('COMMIT');
     } catch (e) {
       active = false;
+      await drainStarted();
       if (began) {
         try {
           await raw.execAsync('ROLLBACK');

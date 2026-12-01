@@ -254,7 +254,7 @@ def test_production_readiness_requires_current_schema_and_health_key(authenv):  
         db.execute(text("INSERT INTO alembic_version VALUES ('0015')"))
     assert client.get("/health/ready").json()["error"]["code"] == "schema_not_ready"
     with app.state.engine.begin() as db:
-        db.execute(text("UPDATE alembic_version SET version_num='0018'"))
+        db.execute(text("UPDATE alembic_version SET version_num='0020'"))
     assert client.get("/health/ready").status_code == 200
 
 
@@ -280,7 +280,6 @@ def test_shared_private_file_reader_rejects_links_and_open_permissions(tmp_path)
 def test_http_and_worker_logs_record_timing_without_leaking_unmatched_paths(env, caplog):  # noqa: F811
     import json
     from sqlalchemy import event as sa_event
-    from app.db import AIPayload
 
     caplog.set_level("INFO", logger="qingshi.audit")
     caplog.set_level("INFO", logger="qingshi.queue")
@@ -433,6 +432,72 @@ def test_worker_finished_distinguishes_parse_failure_and_lost_lease(env, caplog)
     assert lease_log["final_state"] is None
     assert lease_log["error_code"] == "lease_lost"
     assert lease_log["succeeded"] is False
+
+
+def test_0020_runbook_and_quota_module_entrypoint_enforce_restore_gate(tmp_path):
+    import os
+    from pathlib import Path
+    import sqlite3
+    import subprocess
+    import sys
+
+    backend_dir = Path(__file__).resolve().parents[1]
+    runbook = (backend_dir / "ops/README.md").read_text()
+    assert 'r --entrypoint alembic api upgrade 0020' in runbook
+    assert 'r --entrypoint alembic api upgrade 0019\n' not in runbook
+    assert 'r --entrypoint python api -m ops.photo_quota_check' in runbook
+    assert 'r --entrypoint python api ops/photo_quota_check.py' not in runbook
+    assert 'r --entrypoint alembic api downgrade "$TARGET_REVISION"' in runbook
+    assert 'docker compose run --rm --no-deps api alembic' not in runbook
+    assert 'docker compose run --rm --no-deps api python' not in runbook
+    assert runbook.index('r --entrypoint alembic api downgrade "$TARGET_REVISION"') < runbook.index(
+        'export QINGSHI_IMAGE_REF="$OLD_IMAGE_REF"'
+    )
+    assert '0019_photo_quota_and_upload_identity.py' in runbook
+    assert '0020_photo_content_key_identity.py' in runbook
+    assert 'COPY ops/photo_quota_check.py /app/ops/photo_quota_check.py' in (
+        backend_dir / 'Dockerfile'
+    ).read_text()
+
+    database = tmp_path / "quota-entry.sqlite"
+    with sqlite3.connect(database) as db:
+        db.executescript("""
+            CREATE TABLE meal_photo_backups (
+                user_id TEXT, byte_size INTEGER, received INTEGER, deleted BOOLEAN
+            );
+            CREATE TABLE photo_quotas (
+                scope TEXT, scope_id TEXT, object_count INTEGER, byte_size INTEGER, pending_bytes INTEGER
+            );
+        """)
+        db.executemany(
+            "INSERT INTO meal_photo_backups VALUES (?,?,?,?)",
+            [("owner", 100, 100, False), ("owner", 50, 20, False), ("other", 25, 25, False), ("owner", 0, 0, True)],
+        )
+        db.executemany(
+            "INSERT INTO photo_quotas VALUES (?,?,?,?,?)",
+            [("user", "owner", 2, 150, 30), ("user", "other", 1, 25, 0), ("site", "", 3, 175, 30)],
+        )
+    process_env = os.environ.copy()
+    process_env.pop("PYTHONPATH", None)
+    process_env.update(
+        DATABASE_URL=f"sqlite:///{database}", ENVIRONMENT="test", AUTH_MODE="account",
+        AUTH_PEPPER="synthetic-test-rate-pepper-at-least-32",
+    )
+    command = [sys.executable, "-m", "ops.photo_quota_check"]
+    consistent = subprocess.run(command, cwd=backend_dir, env=process_env, capture_output=True, text=True, timeout=15)
+    assert consistent.returncode == 0, consistent.stderr
+    assert "photo quota consistent" in consistent.stdout
+
+    with sqlite3.connect(database) as db:
+        db.execute("UPDATE photo_quotas SET pending_bytes=pending_bytes+1 WHERE scope='site'")
+    restore_marker = tmp_path / "restore-started"
+    gated = subprocess.run(
+        ["sh", "-c", 'set -e; "$1" -m ops.photo_quota_check; touch "$2"', "sh", sys.executable, str(restore_marker)],
+        cwd=backend_dir, env=process_env, capture_output=True, text=True, timeout=15,
+    )
+    assert gated.returncode != 0
+    assert "photo quota mismatch" in gated.stderr
+    assert not restore_marker.exists()
 
 
 def test_release_entrypoints_emit_observability_events_under_default_logging(tmp_path):
@@ -625,7 +690,8 @@ def test_dispatch_aborts_cleanly_if_reservation_or_price_missing(env, caplog, mo
         mp.setattr(env.queue, "_load_price", lambda db, version: None)
         assert env.queue.dispatch(rid_price, claimed2[1], "w2") is None
     # Scoped context must keep conftest.py's network isolation patch intact.
-    import pytest, socket
+    import pytest
+    import socket
     with pytest.raises(AssertionError, match="prohibit all outgoing socket connections"):
         socket.create_connection(("127.0.0.1", 1))
     with Session(env.engine) as db:
@@ -717,7 +783,8 @@ def test_finish_with_missing_reservation_or_price_holds_budget_and_flags_anomaly
 
         assert Worker(env.queue, FakeProvider()).run_one(hook=hide_price) is True
     # Scoped context must keep conftest.py's network isolation patch intact.
-    import pytest, socket
+    import pytest
+    import socket
     with pytest.raises(AssertionError, match="prohibit all outgoing socket connections"):
         socket.create_connection(("127.0.0.1", 1))
     with Session(env.engine) as db:

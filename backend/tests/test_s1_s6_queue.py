@@ -17,7 +17,6 @@ import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi.testclient import TestClient
 from PIL import Image
-from pydantic import ValidationError
 from sqlalchemy import delete, event, func, select, text
 from sqlalchemy.orm import Session
 
@@ -40,7 +39,7 @@ from app.deepseek_provider import prepare_body
 from app.gateway_provider import FakeProvider, build_request
 from app.provider import BUNDLE
 from app.queue import PreparedPayload
-from app.schemas import Photo, Recognition
+from app.schemas import Recognition
 from app.worker import Worker
 from test_api import payload
 from test_auth import PASSWORD, ai, authenv, headers, login, register, register_ai  # noqa: F401
@@ -626,10 +625,21 @@ def test_provider_revalidation_still_rejects(case):
     assert data[:64] not in str(exc.value)
 
 
-def test_photo_boundary_still_verifies_client_digest():
+def test_recognition_http_boundary_still_verifies_image(env):  # noqa: F811
     raw = jpeg()
     b64 = base64.b64encode(raw).decode()
-    Photo(mime="image/jpeg", base64=b64, sha256=hashlib.sha256(raw).hexdigest())
+    valid = payload()
+    valid["image"] = {
+        "mime": "image/jpeg",
+        "base64": b64,
+        "sha256": hashlib.sha256(raw).hexdigest(),
+    }
+    assert post_recognition(env.client, env.tokens, valid)[0].status_code == 202
+    before = tuple(
+        count(env, model) for model in (AIRequest, AIPayload, AIReservation, CostLedger)
+    )
+    balances = budget_snapshot(env)
+    corrupt = raw[:40] + b"\xff\xd9"
     for sha, data in [
         ("0" * 64, b64),
         (
@@ -637,9 +647,22 @@ def test_photo_boundary_still_verifies_client_digest():
             base64.b64encode(jpeg(fmt="PNG")).decode(),
         ),
         (hashlib.sha256(jpeg(1281)).hexdigest(), base64.b64encode(jpeg(1281)).decode()),
+        (hashlib.sha256(corrupt).hexdigest(), base64.b64encode(corrupt).decode()),
+        (hashlib.sha256(raw).hexdigest(), b64[:-4] + "*!*!"),
     ]:
-        with pytest.raises(ValidationError):
-            Photo(mime="image/jpeg", base64=data, sha256=sha)
+        body = payload()
+        body["image"]["base64"] = data
+        body["image"]["sha256"] = sha
+        response, _ = post_recognition(env.client, env.tokens, body)
+        assert (response.status_code, response.json()["error"]["code"]) == (
+            422,
+            "invalid_params",
+        )
+        assert data[:64] not in response.text
+    assert before == tuple(
+        count(env, model) for model in (AIRequest, AIPayload, AIReservation, CostLedger)
+    )
+    assert budget_snapshot(env) == balances
 
 
 # ---- lock modes and pre-lock ordering are pinned at statement level ---------

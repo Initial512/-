@@ -9,10 +9,11 @@ import { computeStatisticsDate } from '../domain/time/statisticsDate.ts';
 import { loadDashboard, loadDashboardMeal, readDashboardJobStates } from '../infrastructure/persistence/dashboardRepository.ts';
 import { loadDateFloorSources, loadPlanningState } from '../infrastructure/persistence/healthRepository.ts';
 import { countFailedRecognition, countMeals, listActiveMeals, listRecordDates } from '../infrastructure/persistence/mealRepository.ts';
+import { createDatabaseScope } from '../infrastructure/persistence/sqlDatabase.ts';
 
 async function loadHomeMealStates(d: AppDeps, dashboard: DashboardData) {
   const { statisticsDate, meals, target } = dashboard;
-  const rows = await readDashboardJobStates(d.db, statisticsDate);
+  const rows = await readDashboardJobStates(createDatabaseScope(d.db), statisticsDate);
   const states = new Map(rows.map(row => [row.id, row]));
   const nextMeals = await Promise.all(meals.map(meal => {
     const row = states.get(meal.id);
@@ -20,7 +21,7 @@ async function loadHomeMealStates(d: AppDeps, dashboard: DashboardData) {
     if (row.status === meal.status && row.jobState === meal.jobState) return meal;
     if (row.status === 'completed' && (meal.status !== 'completed' || row.jobState === 'completed')) {
       // Recognition may have changed the foods. Read only that meal before publishing its completion.
-      return loadDashboardMeal(d.db, statisticsDate, meal.id);
+      return loadDashboardMeal(createDatabaseScope(d.db), statisticsDate, meal.id);
     }
     return { ...meal, status: row.status, jobState: row.jobState };
   }));
@@ -37,7 +38,7 @@ async function loadHomeMealStates(d: AppDeps, dashboard: DashboardData) {
 }
 
 export async function loadHomeJobStatus(d: AppDeps, previous: DashboardData) {
-  const [dashboard, failures] = await Promise.allSettled([loadHomeMealStates(d, previous), countFailedRecognition(d.db)]);
+  const [dashboard, failures] = await Promise.allSettled([loadHomeMealStates(d, previous), countFailedRecognition(createDatabaseScope(d.db))]);
   return { dashboard, failures };
 }
 
@@ -47,8 +48,8 @@ export async function loadHomeJobStatus(d: AppDeps, previous: DashboardData) {
  */
 async function loadPickerSources(d: AppDeps) {
   const [recordDates, dateFloorSources] = await Promise.allSettled([
-    listRecordDates(d.db, '0001-01-01', computeStatisticsDate(d.now(), d.tzOffsetMin())),
-    loadDateFloorSources(d.db),
+    listRecordDates(createDatabaseScope(d.db), '0001-01-01', computeStatisticsDate(d.now(), d.tzOffsetMin())),
+    loadDateFloorSources(createDatabaseScope(d.db)),
   ]);
   return { recordDates, dateFloorSources };
 }
@@ -63,10 +64,10 @@ async function loadPickerSources(d: AppDeps) {
  */
 export async function loadLocalSnapshot(d: AppDeps, internal: boolean, forDate?: string, includePicker = true, includeKey = true) {
   const core = Promise.allSettled([
-    loadPlanningState(d.db, d.now()), loadDashboard(d.db, d.now(), d.tzOffsetMin(), forDate),
+    loadPlanningState(createDatabaseScope(d.db), d.now()), loadDashboard(createDatabaseScope(d.db), d.now(), d.tzOffsetMin(), forDate),
     includeKey ? Promise.resolve().then(() => ({ kind: d.visionGateway?.identity() ? 'verified' as const : 'none' as const, pauseReason: null })) : Promise.resolve(null),
-    countFailedRecognition(d.db),
-    internal ? Promise.all([listActiveMeals(d.db), countMeals(d.db)]) : Promise.resolve(null),
+    countFailedRecognition(createDatabaseScope(d.db)),
+    internal ? Promise.all([listActiveMeals(createDatabaseScope(d.db)), countMeals(createDatabaseScope(d.db))]) : Promise.resolve(null),
   ]);
   const picker = includePicker ? loadPickerSources(d) : null;
   // 两组并发发起：串行 await 会让轻量模式也要等核心查询跑完才发日历查询。

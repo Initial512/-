@@ -5,6 +5,7 @@ import logging
 import signal
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from time import monotonic_ns
 from uuid import uuid4
@@ -30,11 +31,15 @@ class Worker:
         self.queue, self.provider = queue, provider or FakeProvider()
         self.id = worker_id or str(uuid4())
 
-    def run_one(self, hook=None):
+    def run_one(self, hook=None, stopped=None):
         self.queue.check_dispatch()
         if hasattr(self.provider, "preflight"):
             self.provider.preflight()
-        claim = self.queue.claim(self.id)
+        if stopped and stopped.is_set():
+            return False
+        claim = self.queue.claim(
+            self.id, should_stop=stopped.is_set if stopped else None
+        )
         if not claim:
             return False
         request_id, fence = claim
@@ -97,6 +102,7 @@ class Worker:
                         self.id,
                         raw=raw,
                         failure=failure,
+                        provider_latency_ms=provider_latency_ms,
                         outcome=outcome,
                     )
                     final_state = outcome.get("state") if settled else None
@@ -135,6 +141,7 @@ class Worker:
 def run_worker(worker, stopped, *, monotonic=time.monotonic):
     next_cleanup = monotonic()
     while not stopped.is_set():
+        worked = False
         try:
             ready, expired_leases = worker.queue.work_flags()
             if expired_leases:
@@ -143,7 +150,7 @@ def run_worker(worker, stopped, *, monotonic=time.monotonic):
                 )
                 ready = (ready or requeued) and not blocked
             if ready and not stopped.is_set():
-                worker.run_one()
+                worked = worker.run_one(stopped=stopped)
         except Fault:
             pass  # Missing config/emergency switch fails closed, polling resumes.
         except SQLAlchemyError:
@@ -162,7 +169,19 @@ def run_worker(worker, stopped, *, monotonic=time.monotonic):
                 logger.warning("worker_cleanup_database_unavailable")
             except Exception:
                 logger.warning("worker_cleanup_failed")
-        stopped.wait(POLL_INTERVAL_SECONDS)
+        if not worked:
+            stopped.wait(POLL_INTERVAL_SECONDS)
+
+
+def run_workers(queue, provider, stopped, *, concurrency, monotonic=time.monotonic):
+    workers = [Worker(queue, provider) for _ in range(concurrency)]
+    with ThreadPoolExecutor(max_workers=concurrency) as pool:
+        futures = [
+            pool.submit(run_worker, worker, stopped, monotonic=monotonic)
+            for worker in workers
+        ]
+        for future in futures:
+            future.result()
 
 
 def main():
@@ -176,8 +195,8 @@ def main():
         hide_parameters=True,
         connect_args={"connect_timeout": 3},
     )
-    worker = Worker(
-        Queue(engine, cfg),
+    queue = Queue(engine, cfg)
+    provider = (
         RealVisionProvider(cfg)
         if cfg.provider == "deepseek"
         else FakeProvider(
@@ -187,17 +206,17 @@ def main():
             )
             if cfg.mock_recognition_fixture_file
             else None
-        ),
+        )
     )
     stopped = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stopped.set())
     try:
-        run_worker(worker, stopped)
+        run_workers(queue, provider, stopped, concurrency=cfg.global_concurrency)
     finally:
         try:
-            if isinstance(worker.provider, RealVisionProvider):
-                worker.provider.close()
+            if isinstance(provider, RealVisionProvider):
+                provider.close()
         finally:
             engine.dispose()
 

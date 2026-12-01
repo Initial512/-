@@ -13,7 +13,10 @@ import { RecordsScreen } from '../src/features/records/RecordsScreen.tsx';
 import { createAppDeps } from '../src/bootstrap/composition.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
-import { CloudSyncController, HEALTH_SYNC_CONSENT_VERSION } from '../src/application/cloudSync.ts';
+import { CloudSyncController, HEALTH_SYNC_CONSENT_VERSION, instrumentCloudSyncWrites } from '../src/application/cloudSync.ts';
+import { DatasetLease, guardDatabaseWithLease } from '../src/application/accounts/datasets.ts';
+import { createHealthPlanning } from '../src/application/healthPlanning.ts';
+import { createDatabaseScope } from '../src/infrastructure/persistence/sqlDatabase.ts';
 import * as mealRepository from '../src/infrastructure/persistence/mealRepository.ts';
 import { initializeSyncState } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { saveHealthProfile } from '../src/infrastructure/persistence/healthRepository.ts';
@@ -109,6 +112,72 @@ async function restoreNetwork() {
   await waitFor(() => expect(jest.mocked(runPendingJobs)).toHaveBeenCalledWith(env.deps, expect.objectContaining({ trigger: 'network_restored' })));
 }
 
+test.each([false, true])('useLocalSnapshot and existing health profile editing wait for an independent transaction (rollback=%s)', async rollback => {
+  const lease = new DatasetLease();
+  const release = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>();
+  const pending: Promise<unknown>[] = [];
+  let unmount: (() => Promise<void>) | undefined;
+  try {
+    const baseDb = guardDatabaseWithLease(env.deps.db, lease);
+    let notifyCount = 0;
+    const appDb = instrumentCloudSyncWrites(baseDb, () => { notifyCount += 1; });
+    const deps = { ...env.deps, db: appDb, canCreateHealthProfile: () => false };
+    const input = {
+      sex: 'male' as const, age: 30, heightCm: 170, weightKg: 70, activity: 'moderate' as const,
+      goal: 'maintain' as const, healthScope: 'general' as const,
+    };
+    const profile = await saveHealthProfile(appDb, input, null, env.clock.t);
+    const view = await renderHook(() => useLocalSnapshot());
+    unmount = view.unmount;
+    await act(() => view.result.current.refresh(deps));
+    expect(view.result.current.data.planning?.profile?.revision).toBe(profile.revision);
+    jest.mocked(loadLocalSnapshot).mockClear();
+    notifyCount = 0;
+
+    const writer = createDatabaseScope(baseDb);
+    const held = writer.transaction(async tx => {
+      await tx.runAsync("INSERT INTO app_settings(key,value) VALUES('snapshot_profile_gate','1')");
+      entered.resolve();
+      await release.promise;
+      if (rollback) throw new Error('snapshot-profile-independent-rollback');
+    });
+    pending.push(held);
+    await entered.promise;
+
+    let refreshSettled = false;
+    let saveSettled = false;
+    const refresh = view.result.current.refresh(deps).then(() => { refreshSettled = true; });
+    const save = createHealthPlanning(deps).save({ ...input, heightCm: 171 }, profile.revision)
+      .catch(() => null).then(saved => { saveSettled = true; return saved; });
+    pending.push(refresh, save);
+    await new Promise(resolve => setImmediate(resolve));
+    expect(refreshSettled).toBe(false);
+    expect(saveSettled).toBe(false);
+
+    release.resolve();
+    if (rollback) await expect(held).rejects.toThrow('snapshot-profile-independent-rollback');
+    else await held;
+    await act(() => refresh);
+    const saved = await save;
+    expect(saved?.revision).toBe(profile.revision + 1);
+    const snapshot = await jest.mocked(loadLocalSnapshot).mock.results.at(-1)!.value as Awaited<ReturnType<typeof loadLocalSnapshot>>;
+    expect(snapshot.retry).toBe(false);
+    expect(snapshot.value.plan.status).toBe('fulfilled');
+    expect(snapshot.value.failed.status).toBe('fulfilled');
+    expect(snapshot.value.recordDates?.status).toBe('fulfilled');
+    expect(snapshot.value.dateFloorSources?.status).toBe('fulfilled');
+    expect((await appDb.getFirstAsync<{ revision: number }>("SELECT revision FROM health_profiles WHERE id='local'"))?.revision).toBe(profile.revision + 1);
+    expect(await appDb.getFirstAsync("SELECT 1 FROM app_settings WHERE key='snapshot_profile_gate'") !== null).toBe(!rollback);
+    expect(notifyCount).toBe(1);
+  } finally {
+    release.resolve();
+    await Promise.allSettled(pending);
+    if (unmount) await unmount();
+    await lease.close().catch(() => undefined);
+  }
+});
+
 test('fontScale changes leave the business snapshot alone', async () => {
   const view = await mountApp();
   jest.mocked(loadLocalSnapshot).mockClear();
@@ -130,6 +199,30 @@ test('foreground recovery schedules app_resume and performs a local read', async
   await waitFor(() => expect(jest.mocked(runPendingJobs)).toHaveBeenCalledWith(env.deps, expect.objectContaining({ trigger: 'app_resume' })));
   await waitFor(() => expect(jest.mocked(loadLocalSnapshot)).toHaveBeenCalled());
   expect(env.calls).toHaveLength(0);
+});
+
+test('后台暂停同步定时器，回到前台立即恢复，卸载时再次清理', async () => {
+  const sync = { start: jest.fn(), pause: jest.fn(), subscribeToRemoteChanges: jest.fn(() => jest.fn()) } as unknown as CloudSyncController;
+  const deps = { ...env.deps, sync };
+  const navRef = { current: initialNav() };
+  const refresh = jest.fn(async () => undefined) as unknown as ReturnType<typeof useLocalSnapshot>['refresh'];
+  const refreshJobStatus = jest.fn(async () => false) as unknown as ReturnType<typeof useLocalSnapshot>['refreshJobStatus'];
+  const recoverHomeSnapshot = jest.fn() as unknown as ReturnType<typeof useLocalSnapshot>['recoverHomeSnapshot'];
+  const refreshRecordsAll = jest.fn(async () => undefined);
+  const runQueue = jest.fn(async () => undefined);
+  const bumpDetailEpoch = jest.fn();
+  const setRecordNotificationsActive = jest.fn();
+  const view = await renderHook(() => {
+    useAppLifecycle({ deps, navRef, refresh, refreshJobStatus, recoverHomeSnapshot, refreshRecordsAll,
+      runQueue, running: false, bumpDetailEpoch, setRecordNotificationsActive });
+  });
+  await waitFor(() => expect(sync.start).toHaveBeenCalledTimes(1));
+  await act(async () => { for (const listener of mockAppStateListeners) listener('background'); });
+  expect(sync.pause).toHaveBeenCalledTimes(1);
+  await act(async () => { for (const listener of mockAppStateListeners) listener('active'); });
+  expect(sync.start).toHaveBeenCalledTimes(2);
+  await view.unmount();
+  expect(sync.pause).toHaveBeenCalledTimes(2);
 });
 
 test('queue completion refreshes the home snapshot but does not duplicate a records-page full refresh', async () => {

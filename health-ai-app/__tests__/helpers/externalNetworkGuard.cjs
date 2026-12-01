@@ -127,4 +127,7 @@ function installExternalNetworkGuard() {
 
 installExternalNetworkGuard();
 
+// 在 TypeScript 测试模块加载前关闭 Node 专用能力，确保走 App 回退分支。
+if (process.env.QINGSHI_DISABLE_NODE_ASYNC_CONTEXT === '1') process.getBuiltinModule = undefined;
+
 module.exports = { MARKER, guardFetch, installExternalNetworkGuard };
