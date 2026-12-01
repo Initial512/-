@@ -292,7 +292,7 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     name: string;
     scope: Scope;
     fns: Set<FunctionInfo>;
-    derivedDbKeyHistory: { position: number; key: string | null; conditional: boolean; scope: Scope }[];
+    derivedDbKeyHistory: { position: number; key: string | null; conditional: boolean; node: ts.Node }[];
   }
   interface Scope {
     parent: Scope | null;
@@ -313,7 +313,7 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
   const receiverRelations: ReceiverRelation[] = [];
   const receiverKeys = new Set<string>();
   const reassignedReceivers = new Map<string, ts.Node[]>();
-  const transactionCompletionPositions = new Map<number, { position: number; scope: Scope }>();
+  const transactionCompletionPositions = new Map<number, { position: number; statement: ts.Statement }>();
 
   const addReceiverRelation = (kind: RelationKind, from: string, to: string, options?: RelationOptions): void => {
     if (from === to) return;
@@ -396,8 +396,8 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     return false;
   };
 
-  const setDerivedDbKey = (binding: Binding, key: string | null, position: number, scope: Scope, conditional = false): void => {
-    binding.derivedDbKeyHistory.push({ position, key, conditional, scope });
+  const setDerivedDbKey = (binding: Binding, key: string | null, node: ts.Node, conditional = false): void => {
+    binding.derivedDbKeyHistory.push({ position: node.end, key, conditional, node });
   };
   const isConditionalAssignment = (node: ts.Node): boolean => {
     for (let current = node.parent; current && !ts.isFunctionLike(current); current = current.parent) {
@@ -534,7 +534,7 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     binding: Binding,
     initializer: ts.Expression,
     scope: Scope,
-    position: number,
+    node: ts.Node,
     conditional: boolean,
   ): boolean => {
     const unwrapped = unwrapExpr(initializer);
@@ -543,8 +543,8 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
       : [unwrapped];
     const sources = expressions.map(extractSourceFromExpr);
     if (sources.some(source => source === null)) return false;
-    const keys = [...new Set(sources.flatMap(source => possibleReceiverKeys(scope, source!.chain, position)))];
-    keys.forEach((key, index) => setDerivedDbKey(binding, key, position, scope, conditional || index > 0));
+    const keys = [...new Set(sources.flatMap(source => possibleReceiverKeys(scope, source!.chain, node.end)))];
+    keys.forEach((key, index) => setDerivedDbKey(binding, key, node, conditional || index > 0));
     return keys.length > 0;
   };
   const executionReceiverKeys = (
@@ -564,7 +564,9 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     const completion = transactionCompletionPositions.get(transactionPosition);
     for (const entry of binding.derivedDbKeyHistory) {
       if (entry.position <= transactionPosition) continue;
-      if (completion && entry.scope === completion.scope && entry.position > completion.position) continue;
+      const writeStatement = completion && functionBodyStatement(entry.node);
+      if (completion && writeStatement?.parent === completion.statement.parent
+        && entry.position > completion.position) continue;
       const rootKey = entry.key ?? `b${binding.id}`;
       const key = chain.length === 1 ? rootKey : `${rootKey}.${chain.slice(1).join('.')}`;
       if (!keys.includes(key)) keys.push(key);
@@ -758,7 +760,7 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
         const bindDestructured = (name: ts.BindingName, chain: readonly string[]): void => {
           if (ts.isIdentifier(name)) {
             const binding = resolveBinding(scope, name.text);
-            if (binding) setDerivedDbKey(binding, receiverKey(scope, chain), node.end, scope);
+            if (binding) setDerivedDbKey(binding, receiverKey(scope, chain), node);
             return;
           }
           if (!ts.isObjectBindingPattern(name)) return;
@@ -777,7 +779,7 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
       const initializer = unwrapExpr(node.initializer);
       const binding = resolveBinding(scope, node.name.text);
-      if (binding && !recordDbAlias(binding, initializer, scope, node.end, false)) {
+      if (binding && !recordDbAlias(binding, initializer, scope, node, false)) {
         let derivedKey: string | null = null;
         if (
           ts.isCallExpression(initializer)
@@ -804,7 +806,7 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
             }
           }
         }
-        if (derivedKey) setDerivedDbKey(binding, derivedKey, node.end, scope);
+        if (derivedKey) setDerivedDbKey(binding, derivedKey, node);
       }
     }
 
@@ -823,7 +825,7 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
           const target = resolveBinding(scope, left.text);
           if (target) {
             recordFnBindingFromExpr(scope, target, node.right);
-            recordDbAlias(target, node.right, scope, node.end, isConditionalAssignment(node));
+            recordDbAlias(target, node.right, scope, node, isConditionalAssignment(node));
           }
         }
         if (key) recordReceiverRelation(scope, key, node.right, { assignment: true });
@@ -1428,7 +1430,7 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
           const transactionPosition = node.getStart(ast);
           const completionStatement = transactionCompletionStatement(node, nextScope);
           if (completionStatement) transactionCompletionPositions.set(transactionPosition, {
-            position: completionStatement.end, scope: nextScope,
+            position: completionStatement.end, statement: completionStatement,
           });
           for (const { chain: receiver } of receivers) {
             const targetKeys = possibleReceiverKeys(nextScope, receiver, transactionPosition);

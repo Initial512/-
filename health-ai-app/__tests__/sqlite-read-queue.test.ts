@@ -3085,7 +3085,7 @@ for (const method of ['transaction', 'readTransaction'] as const) {
             const pending = entry[method](work);
             await pending;
           }
-          alias = sibling;
+          if (alias) { alias = sibling; }
           assert.equal((await alias.getFirstAsync<{ value: number }>('SELECT 3 AS value'))?.value, 3);
         }
       });

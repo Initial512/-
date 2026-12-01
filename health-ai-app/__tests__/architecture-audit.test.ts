@@ -490,10 +490,16 @@ for (const method of ['transaction', 'readTransaction']) {
     const saved = auditTransactionNestingSource('savedCompletion.ts', source(
       `const pending = entry.${method}(work); await pending;`, 'alias = sibling;',
     ));
+    const directIf = auditTransactionNestingSource('directIfCompletion.ts', source(
+      `await entry.${method}(work);`, 'if (alias) { alias = sibling; }',
+    ));
+    const savedIf = auditTransactionNestingSource('savedIfCompletion.ts', source(
+      `const pending = entry.${method}(work); await pending;`, 'if (alias) { alias = sibling; }',
+    ));
     const early = auditTransactionNestingSource('earlyReassignment.ts', source(
       `const pending = entry.${method}(work); alias = sibling; await pending;`, '',
     ));
-    assert.deepEqual([direct.length, saved.length, early.length], [0, 0, 1]);
+    assert.deepEqual([direct.length, saved.length, directIf.length, savedIf.length, early.length], [0, 0, 0, 0, 1]);
     assert.match(early[0]!, /nested source "alias" of "entry" access inside transaction callback/);
   });
 }
