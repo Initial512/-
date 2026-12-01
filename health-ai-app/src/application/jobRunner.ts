@@ -451,7 +451,8 @@ async function pollGateway(deps: AppDeps, job: ResultJob, opts: RunOptions, iden
   const nextDelay = createPollBackoff(recovery
     ? [initialDelay, 1_000, 1_500, 2_000, 3_000]
     : [500, 750, 1_000]);
-  const nextSlowDelay = createPollBackoff([2_000, 3_000]);
+  // 慢速档固定 2s：结果完成后最多多等 2s，60s 窗口内只比 2–3s 退避多 7 次 GET。
+  const slowDelay = 2_000;
   const lookup = () => gateway.lookup(job.jobId);
   let lookedUp = false;
   let finalLookup = false;
@@ -495,7 +496,7 @@ async function pollGateway(deps: AppDeps, job: ResultJob, opts: RunOptions, iden
     if (finalLookup) { await waitForPoll(remaining, opts.signal); break; }
     // 快速窗口只按本轮轮询的绝对启动时间计算；状态变化和前台恢复都不会重置。
     const delay = current
-      ? !recovery && Date.now() - pollingStartedAt >= 15_000 ? nextSlowDelay(current.state) : nextDelay(current.state)
+      ? !recovery && Date.now() - pollingStartedAt >= 15_000 ? slowDelay : nextDelay(current.state)
       : initialDelay;
     // Keep a normal poll already due in the closing window. If backoff would miss
     // the window entirely, move one final lookup forward and bound its response wait.
