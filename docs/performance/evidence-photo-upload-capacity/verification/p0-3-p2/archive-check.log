@@ -1,0 +1,13 @@
++ backend/.venv/bin/python /private/tmp/photo-p2.usfQhE/archive.py /private/tmp/photo-p2.usfQhE/after
+92ad83a8b1f90924f1a2d7d9c9917e4f45944916: 118 files, 4 directories. File list and SHA-256 match.
++ cmp /private/tmp/photo-p2.usfQhE/before/baseline-files.txt /private/tmp/photo-p2.usfQhE/before/worktree-files.txt
++ cmp /private/tmp/photo-p2.usfQhE/before/baseline-sha256.txt /private/tmp/photo-p2.usfQhE/before/worktree-sha256.txt
++ cmp /private/tmp/photo-p2.usfQhE/before/worktree-files.txt /private/tmp/photo-p2.usfQhE/after/worktree-files.txt
++ cmp /private/tmp/photo-p2.usfQhE/before/worktree-sha256.txt /private/tmp/photo-p2.usfQhE/after/worktree-sha256.txt
++ backend/.venv/bin/python docs/performance/evidence-photo-upload-capacity/aggregate.py docs/performance/evidence-photo-upload-capacity/results/run-1 docs/performance/evidence-photo-upload-capacity/results/run-2 docs/performance/evidence-photo-upload-capacity/results/run-3
++ cmp /private/tmp/photo-p2.usfQhE/aggregate-rebuilt.md docs/performance/evidence-photo-upload-capacity/results/aggregate.md
++ git diff --exit-code 92ad83a8b1f90924f1a2d7d9c9917e4f45944916 -- docs/performance/evidence-photo-upload-capacity/results docs/performance/evidence-photo-upload-capacity/fixtures backend health-ai-app
+archive-check: exit=0
+
++ (cd docs/performance/evidence-photo-upload-capacity/results && shasum -a 256 -c ../verification/p0-3-p2/original-results-sha256.txt)
+118 OK, exit=0

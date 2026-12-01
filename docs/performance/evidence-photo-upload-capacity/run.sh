@@ -7,14 +7,45 @@
 #        [CODE=<sha>] ./run.sh NEW_OUTPUT_DIR [SCENARIO ...]
 #
 # Without SCENARIO arguments the full matrix of measure_photo_upload.py runs.
-# Exit 0 when every scenario was measured, 1 when migration, the fixture check
-# or a measurement failed (the tail of its log is printed), 2 when the output
-# directory already exists or arguments are missing. Nothing in backend/ is
-# modified; the throwaway cluster and checkout are deleted on exit.
+# Exit 0 when all scenarios pass and PostgreSQL shuts down. Exit 1 on a
+# fixture, migration or measurement failure, including failed scenario checks,
+# or a shutdown failure. Exit 2 on missing arguments or an invalid output
+# target, including the archived results. A failed stop retains the lab.
 set -euo pipefail
+
+refuse_output() {
+    echo "$1" >&2
+    exit 2
+}
+
+# Resolve the existing ancestor and append only ordinary, missing components.
+physical_output() {
+    local target=$1 probe=$1 tail="" name dir out
+    while [[ ! -e $probe && ! -L $probe ]]; do
+        name=$(basename "$probe")
+        [[ $name != . && $name != .. ]] || refuse_output "cannot resolve output path: $target"
+        tail="/$name$tail"
+        probe=$(dirname "$probe")
+    done
+    [[ -d $probe ]] || refuse_output "output parent is not a directory: $probe"
+    dir=$(cd -P -- "$probe" 2>/dev/null && pwd -P) || refuse_output "cannot resolve output path: $probe"
+    out="${dir%/}$tail"
+    [[ $out/ != "$here/results/"* ]] || refuse_output "refusing to write into the archived results: $target"
+    # Directory identity also catches aliases on case-insensitive filesystems.
+    while [[ $dir != / ]]; do
+        [[ ! $dir -ef $here/results ]] || refuse_output "refusing to write into the archived results: $target"
+        dir=$(dirname "$dir")
+    done
+    [[ -n $tail ]] || refuse_output "output directory must be new: $target"
+    printf '%s\n' "$out"
+}
 
 [[ $# -ge 1 ]] || { echo "usage: $0 NEW_OUTPUT_DIR [SCENARIO ...]" >&2; exit 2; }
 here=$(cd -P -- "$(dirname "$0")" && pwd -P)
+out=$1
+shift
+[[ $out == /* ]] || out="$PWD/$out"
+out=$(physical_output "$out")
 repo=$(git -C "$here" rev-parse --show-toplevel)
 pgbin=$(cd "${PGBIN:?set PGBIN}" && pwd)
 python=$(command -v "${PYTHON:?set PYTHON}")
@@ -22,13 +53,9 @@ code=$(git -C "$repo" rev-parse --verify "${CODE:-39eff7d5c8fab92c186e4884a10d26
 harness=$(git -C "$repo" rev-parse HEAD)
 # Uncommitted changes to the harness itself (results/ excluded), counted before the run.
 harness_dirty=$(git -C "$here" status --porcelain -- . ':(exclude)results' | wc -l | tr -d ' ')
-out=$1
-shift
-[[ $out == /* ]] || out="$PWD/$out"
-[[ -e $out ]] && { echo "output directory must be new: $out" >&2; exit 2; }
-mkdir -p "$out"
+mkdir -p "$(dirname "$out")"
+mkdir "$out" || refuse_output "cannot create new output directory: $out"
 lab=$(mktemp -d "${TMPDIR:-/tmp}/photo-cap.XXXXXX")
-ulimit -n 4096
 
 pg() {
     local executable=$1
@@ -37,12 +64,17 @@ pg() {
 }
 
 cleanup() {
+    local status=$? stop_log="$lab/pg_ctl-stop.log"
     if [[ -s "$lab/data/postmaster.pid" ]]; then
-        pg pg_ctl -D "$lab/data" -m fast -w stop >/dev/null || true
+        if ! pg pg_ctl -D "$lab/data" -m fast -w stop >"$stop_log" 2>&1; then
+            printf 'PostgreSQL stop failed.\nData directory: %s\nStop log: %s\n' "$lab/data" "$stop_log" >&2
+            exit "$((status == 0 ? 1 : status))"
+        fi
     fi
     rm -rf -- "$lab"
 }
 trap cleanup EXIT
+ulimit -n 4096
 
 started=$(date '+%Y-%m-%dT%H:%M:%S%z')
 pg initdb -D "$lab/data" -U bench -A trust --no-locale --encoding=UTF8 >/dev/null

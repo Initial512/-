@@ -1,0 +1,3 @@
+env -u PGBIN -u PYTHON /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/run.sh /tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/RESULTS/p2-probe-uppercase/child full-multi-common-c1
+refusing to write into the archived results: /tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/RESULTS/p2-probe-uppercase/child
+path-case-alias: exit=2

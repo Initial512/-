@@ -53,6 +53,7 @@ from uuid import uuid4
 
 import psycopg
 
+from aggregate import checks_pass
 from app.auth_schemas import CURRENT_AGREEMENTS
 from app.config import Settings
 from app.meal_photos import (
@@ -1142,11 +1143,16 @@ def main():
     url = f"postgresql+psycopg://{args.pg_user}@/{args.template}?host={args.pg_host}"
     (args.out / "settings.json").write_text(
         json.dumps(effective_settings(args, url), indent=2) + "\n")
+    failed = False
     for number, name in enumerate(names, 1):
         began = time.time()
         result = measure(args, name, number, fixtures)
-        (args.out / f"{name}.json").write_text(
+        result_path = args.out / f"{name}.json"
+        result_path.write_text(
             json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n")
+        if not checks_pass(result):
+            print(f"scenario acceptance failed: {name}. Raw result: {result_path}", file=sys.stderr)
+            failed = True
         print(
             f"{name}: {result['completed']}/{result['photos']} photos,"
             f" p95 {result['upload_ms']['p95']} ms,"
@@ -1156,6 +1162,8 @@ def main():
             flush=True,
         )
 
+    return int(failed)
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

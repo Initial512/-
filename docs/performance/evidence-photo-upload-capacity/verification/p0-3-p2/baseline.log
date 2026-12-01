@@ -1,0 +1,15 @@
+PGBIN=/private/tmp/photo-p2.usfQhE/baseline/stop/pgbin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2.usfQhE/baseline/stop/tmp CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/run.sh /private/tmp/photo-p2.usfQhE/baseline/stop/out full-multi-common-c1
+stop: exit=0
+stop: reproduced exit 0 and removal after pg_ctl failure
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2.usfQhE/baseline/digest/tmp CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.photo-p2-injection-16hd4oa7/digest/harness/run.sh /private/tmp/photo-p2.usfQhE/baseline/digest/out full-multi-common-c1
+digest: exit=0
+digest: SHA-256 matches 23/24, API verify confirms 24/24
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2.usfQhE/baseline/resume/tmp CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.photo-p2-injection-16hd4oa7/resume/harness/run.sh /private/tmp/photo-p2.usfQhE/baseline/resume/out resume-multi-common-c1 full-multi-common-c1
+resume: exit=0
+resume: first stop expected [196608], observed 0; stop checks 4/5
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2.usfQhE/baseline/quota/tmp CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.photo-p2-injection-16hd4oa7/quota/harness/run.sh /private/tmp/photo-p2.usfQhE/baseline/quota/out full-multi-common-c1
+quota: exit=0
+quota: site=[25, 12112025, 1] expected=[25, 12112025, 0]; quota tool=1
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2.usfQhE/baseline/path-direct/tmp CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.photo-p2-injection-16hd4oa7/harness/run.sh /private/tmp/qingshi-photo-upload-capacity/.photo-p2-injection-16hd4oa7/harness/results/new-parent/child full-multi-common-c1
+path-direct: exit=0
+path-direct: reproduced writing a new descendant into the copied archive
