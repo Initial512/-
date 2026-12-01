@@ -2,13 +2,14 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+import os
 import threading
 import time
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import OperationalError
 
 from app.content_vault import ContentVault
@@ -294,3 +295,127 @@ def test_schema_fault_on_cold_start_detected_immediately(prod_ready_env):
         with app.state.engine.begin() as conn:
             conn.execute(text(restore_sql))
     assert probe(client) == (200, None)
+
+
+def test_connection_outage_wins_over_missing_vault(prod_ready_env, monkeypatch):
+    client, app, _ = prod_ready_env
+    app.state.health_sync.vault = None
+
+    def broken_connect(*args, **kwargs):
+        raise OperationalError("SELECT 1", {}, Exception("simulated database disconnect"))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(app.state.engine, "connect", broken_connect)
+        assert probe(client) == (503, "server")
+    assert probe(client) == (503, "sync_unavailable")
+
+
+@pytest.fixture
+def held_after_schema(prod_ready_env, monkeypatch):
+    """Hold the refresh leader after its last schema SQL, before its connection exits."""
+    client, app, now = prod_ready_env
+    readiness = app.state.readiness
+    gate, held = threading.Event(), threading.Event()
+    joined, lock, pids = [0], threading.Lock(), []
+    original = readiness._join
+
+    def counting_join(production):
+        result = original(production)
+        with lock:
+            joined[0] += 1
+        return result
+
+    monkeypatch.setattr(readiness, "_join", counting_join)
+
+    def hold(_conn, cursor, statement, *_):
+        if statement == CORE_SCHEMA[-1] and not held.is_set():
+            pid = getattr(getattr(cursor.connection, "info", None), "backend_pid", None)
+            pids.append(pid)
+            held.set()
+            assert gate.wait(20)
+
+    def wait_joined(count):
+        deadline = time.monotonic() + 10
+        while joined[0] < count:
+            assert time.monotonic() < deadline
+            time.sleep(0.005)
+
+    event.listen(app.state.engine, "after_cursor_execute", hold)
+    try:
+        yield client, app, gate, held, wait_joined, pids
+    finally:
+        gate.set()
+        event.remove(app.state.engine, "after_cursor_execute", hold)
+
+
+def test_refresh_connection_exit_failure_fails_leader_and_waiters(held_after_schema):
+    client, app, gate, held, wait_joined, pids = held_after_schema
+    if app.state.engine.dialect.name != "postgresql":
+        pytest.skip("requires isolated PostgreSQL")
+    admin = create_engine(os.environ["QINGSHI_AUTH_TEST_DATABASE"])
+    probes = 6
+    try:
+        with captured(app) as sql, ThreadPoolExecutor(probes) as pool:
+            leader = pool.submit(probe, client)
+            assert held.wait(10)
+            waiters = [pool.submit(probe, client) for _ in range(probes - 1)]
+            wait_joined(probes)
+            # The last schema SQL has finished; kill the leader's backend before exit.
+            with admin.connect() as db:
+                assert db.execute(
+                    text("SELECT pg_terminate_backend(:pid)"), {"pid": pids[0]}
+                ).scalar()
+                deadline = time.monotonic() + 10
+                while db.execute(
+                    text("SELECT count(*) FROM pg_stat_activity WHERE pid = :pid"),
+                    {"pid": pids[0]},
+                ).scalar():
+                    assert time.monotonic() < deadline
+                    time.sleep(0.01)
+            gate.set()
+            results = [leader.result(20), *(f.result(20) for f in waiters)]
+    finally:
+        admin.dispose()
+
+    assert results == [(503, "server")] * probes
+    # Waiters did not retry: one version check each and only the leader's schema set.
+    assert sql.count(VERSION_SQL) == probes
+    assert sorted(s for s in sql if s != VERSION_SQL) == sorted(
+        (*PRODUCTION_SCHEMA, *CORE_SCHEMA)
+    )
+    with captured(app) as sql:
+        assert probe(client) == (200, None)
+    assert len(sql) == FULL
+
+
+@pytest.mark.parametrize("column_missing", [False, True])
+def test_refresh_started_before_failure_does_not_publish(held_after_schema, column_missing):
+    client, app, gate, held, wait_joined, _ = held_after_schema
+    with ThreadPoolExecutor(1) as pool:
+        stale = pool.submit(probe, client)
+        assert held.wait(10)
+        wait_joined(1)
+        # A later probe fails and clears the cache while the refresh is in flight.
+        _set_revisions(app, ["0019"])
+        assert probe(client) == (503, "schema_not_ready")
+        _set_revisions(app, [REVISION])
+        gate.set()
+        # The stale refresh still answers its own request, but must not be cached.
+        assert stale.result(20) == (200, None)
+
+    break_sql, restore_sql = SCHEMA_FAULTS["column:meal_photo_backups.content_kid"]
+    if column_missing:
+        with app.state.engine.begin() as conn:
+            conn.execute(text(break_sql))
+    try:
+        with captured(app) as sql:
+            result = probe(client)
+    finally:
+        if column_missing:
+            with app.state.engine.begin() as conn:
+                conn.execute(text(restore_sql))
+    if column_missing:
+        assert result == (503, "server")
+    else:
+        assert result == (200, None)
+        assert len(sql) == FULL == 18

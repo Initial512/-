@@ -38,7 +38,8 @@ CORE_SCHEMA = (
 
 
 class _Refresh:
-    def __init__(self):
+    def __init__(self, epoch):
+        self.epoch = epoch
         self.done = Event()
         self.ok = False
 
@@ -47,8 +48,9 @@ class Readiness:
     """Readiness probe that checks the database, vault and revision every time.
 
     The full table/column check runs on a cold start or after the TTL, and only
-    a successful result is kept. One thread refreshes while the others wait.
-    Any failed probe drops the cached result.
+    a successful result is kept, after the leader's connection has closed
+    cleanly. One thread refreshes while the others wait. Any failed probe drops
+    the cached result, and a refresh started before that failure is not kept.
     """
 
     def __init__(self, engine, cfg, health_sync, clock=None):
@@ -57,16 +59,17 @@ class Readiness:
         self.health_sync = health_sync
         self.clock = clock or time.monotonic
         self.lock = Lock()
+        self.epoch = 0
         self.fresh_until = {}
         self.refreshing = {}
 
     def check(self):
         production = self.cfg.environment == "production"
+        refresh, leader = None, False
         try:
-            if production:
-                self.health_sync.require_vault()
             with self.engine.connect() as conn:
                 if production:
+                    self.health_sync.require_vault()
                     revisions = (
                         conn.execute(text("SELECT version_num FROM alembic_version"))
                         .scalars()
@@ -78,14 +81,24 @@ class Readiness:
                     conn.execute(text("SELECT 1"))
                 refresh, leader = self._join(production)
                 if leader:
-                    self._run(refresh, conn, production)
-            if refresh is not None and not leader:
+                    for statement in (
+                        *(PRODUCTION_SCHEMA if production else ()),
+                        *CORE_SCHEMA,
+                    ):
+                        conn.execute(text(statement))
+            # Publish only after the connection context has exited without error.
+            if leader:
+                self._finish(refresh, production, ok=True)
+            elif refresh is not None:
                 refresh.done.wait()
                 if not refresh.ok:
                     raise Fault(503, "server")
         except BaseException:
             with self.lock:
+                self.epoch += 1
                 self.fresh_until.clear()
+            if leader:
+                self._finish(refresh, production, ok=False)
             raise
 
     def _join(self, production):
@@ -93,19 +106,16 @@ class Readiness:
             if self.fresh_until.get(production, float("-inf")) > self.clock():
                 return None, False
             refresh = self.refreshing.get(production)
-            if refresh is None:
-                refresh = self.refreshing[production] = _Refresh()
+            if refresh is None or refresh.epoch != self.epoch:
+                refresh = self.refreshing[production] = _Refresh(self.epoch)
                 return refresh, True
             return refresh, False
 
-    def _run(self, refresh, conn, production):
-        try:
-            for statement in (*(PRODUCTION_SCHEMA if production else ()), *CORE_SCHEMA):
-                conn.execute(text(statement))
-            refresh.ok = True
-        finally:
-            with self.lock:
-                if refresh.ok:
-                    self.fresh_until[production] = self.clock() + SCHEMA_TTL_SECONDS
+    def _finish(self, refresh, production, ok):
+        with self.lock:
+            if ok and refresh.epoch == self.epoch:
+                self.fresh_until[production] = self.clock() + SCHEMA_TTL_SECONDS
+            if self.refreshing.get(production) is refresh:
                 del self.refreshing[production]
-            refresh.done.set()
+        refresh.ok = ok
+        refresh.done.set()
