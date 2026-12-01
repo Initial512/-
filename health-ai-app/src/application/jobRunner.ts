@@ -451,7 +451,7 @@ async function pollGateway(deps: AppDeps, job: ResultJob, opts: RunOptions, iden
   const nextDelay = createPollBackoff(recovery
     ? [initialDelay, 1_000, 1_500, 2_000, 3_000]
     : [500, 750, 1_000]);
-  // 慢速档固定 2s：结果完成后最多多等 2s，60s 窗口内只比 2–3s 退避多 7 次 GET。
+  // 慢速档：收到上一次状态响应后，间隔 2s 再安排下一次查询；临近超时仍按下方 finalLookup 逻辑收尾。
   const slowDelay = 2_000;
   const lookup = () => gateway.lookup(job.jobId);
   let lookedUp = false;
