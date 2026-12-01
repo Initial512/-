@@ -3,6 +3,8 @@ import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { deferredStartupMaintenance, recoverOnStartup } from '../src/application/keyAndMaintenance.ts';
 import { clearAllData } from '../src/application/clearData.ts';
+import { instrumentCloudSyncWrites } from '../src/application/cloudSync.ts';
+import { syncMealStatusFromJobs } from '../src/infrastructure/persistence/mealStatusSync.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { findMealRecord } from '../src/infrastructure/persistence/mealRepository.ts';
 import { createSerializedDatabase, type SqlDatabase, type SqlExecutor, type SqlValue } from '../src/infrastructure/persistence/sqlDatabase.ts';
@@ -35,7 +37,7 @@ function meter(db: SqlDatabase) {
   return { db: instrument(db), statements };
 }
 
-test('C6 同版本旧镜像只修一次；后续无在途任务时仅三条只读 SQL', async () => {
+test('C6 同版本旧镜像只修一次；后续无在途任务时仅一条只读 SQL', async () => {
   const e = await seeded();
   try {
     await e.deps.db.runAsync("UPDATE meals SET status='processing' WHERE id=?", [e.mealId]);
@@ -48,7 +50,7 @@ test('C6 同版本旧镜像只修一次；后续无在途任务时仅三条只�
     await e.deps.db.runAsync("UPDATE meals SET status='failed_final' WHERE id=?", [e.mealId]);
     m.statements.length = 0;
     await recoverOnStartup({ ...e.deps, db: m.db });
-    assert.equal(m.statements.length, 3);
+    assert.equal(m.statements.length, 1);
     assert.ok(m.statements.every(s => /^SELECT/.test(s)));
     assert.equal((await e.deps.db.getFirstAsync<{ secure_delete: number }>('PRAGMA secure_delete'))?.secure_delete, 1);
   } finally { e.cleanup(); }
@@ -250,7 +252,7 @@ for (const version of [1, 8, 12, 13]) {
       assert.equal((await db.getFirstAsync<{ secure_delete: number }>('PRAGMA secure_delete'))?.secure_delete, 1);
       const m = meter(db);
       await recoverOnStartup({ ...deps, db: m.db });
-      assert.equal(m.statements.length, 3, '升级修复已落标记，重启不重复全表写入');
+      assert.equal(m.statements.length, 1, '升级修复已落标记，重启不重复全表写入');
     } finally { raw.close(); env.cleanup(); }
   });
 }
@@ -310,3 +312,64 @@ test('C6 修复标记限于当前数据集；清除数据后必须重新修复�
     assert.equal((await right.deps.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM meals'))?.n, 1);
   } finally { left.cleanup(); right.cleanup(); }
 });
+
+/** 当前在途餐食的镜像快照；用来确认冷启动后定向同步已无可写内容。 */
+async function activeMirror(db: SqlDatabase) {
+  return db.getAllAsync<{ id: string; status: string; updated_at: number }>(`SELECT id,status,updated_at FROM meals
+    WHERE id IN (SELECT meal_id FROM ai_jobs WHERE state IN ('queued','processing','retry_wait')) ORDER BY id`);
+}
+
+test('C6 托管在途任务镜像已一致：冷启动只有两条只读 SQL，不开写事务，原操作标识与任务原样保留', async () => {
+  const e = await seeded();
+  try {
+    await recoverOnStartup(e.deps);
+    const operation = `ai_gateway_operation:${e.jobId}`;
+    await e.deps.db.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?)', [operation, String(e.clock.t - 100)]);
+    await e.deps.db.runAsync("UPDATE ai_jobs SET state='processing',locked_at=?,attempts=1 WHERE id=?", [e.clock.t - 100, e.jobId]);
+    await e.deps.db.runAsync("UPDATE meals SET status='processing' WHERE id=?", [e.mealId]);
+    const meals = await e.deps.db.getAllAsync('SELECT * FROM meals ORDER BY id');
+    const jobs = await e.deps.db.getAllAsync('SELECT * FROM ai_jobs ORDER BY id');
+    const m = meter(e.deps.db);
+    assert.equal(await recoverOnStartup({ ...e.deps, db: m.db }), 0);
+    assert.equal(m.statements.length, 2);
+    assert.ok(m.statements.every(s => /^SELECT/.test(s)));
+    let notified = 0;
+    assert.equal(await recoverOnStartup({ ...e.deps, db: instrumentCloudSyncWrites(e.deps.db, () => { notified += 1; }) }), 0);
+    assert.equal(notified, 0, '没有写入就不通知同步');
+    assert.deepEqual(await e.deps.db.getAllAsync('SELECT * FROM meals ORDER BY id'), meals);
+    assert.deepEqual(await e.deps.db.getAllAsync('SELECT * FROM ai_jobs ORDER BY id'), jobs);
+    assert.equal((await e.deps.db.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', [operation]))?.value, String(e.clock.t - 100));
+  } finally { e.cleanup(); }
+});
+
+const driftCases = [
+  { name: '托管 processing 与镜像一致', job: 'processing', meal: 'processing', gateway: true, writes: false, after: 'processing' },
+  { name: 'retry_wait 镜像仍停在 processing', job: 'retry_wait', meal: 'processing', writes: true, after: 'retry_wait' },
+  { name: 'queued 纠正保留当前有效食物', job: 'queued', meal: 'completed', foods: true, writes: false, after: 'completed' },
+  { name: 'queued 纠正但镜像停在 failed_final', job: 'queued', meal: 'failed_final', writes: true, after: 'queued' },
+  { name: '已删除餐食不参与镜像', job: 'queued', meal: 'failed_final', deleted: true, writes: false, after: 'failed_final' },
+] as const;
+for (const c of driftCases) {
+  test(`C6 冷启动预检与定向同步一致：${c.name}`, async () => {
+    const e = await seeded();
+    try {
+      await recoverOnStartup(e.deps);
+      if ('gateway' in c) await e.deps.db.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?)', [`ai_gateway_operation:${e.jobId}`, String(e.clock.t)]);
+      await e.deps.db.runAsync('UPDATE ai_jobs SET state=?,locked_at=? WHERE id=?', [c.job, c.job === 'processing' ? e.clock.t - 1 : null, e.jobId]);
+      await e.deps.db.runAsync('UPDATE meals SET status=?,deleted_at=? WHERE id=?', [c.meal, 'deleted' in c ? e.clock.t : null, e.mealId]);
+      if ('foods' in c) await e.deps.db.runAsync(`INSERT INTO food_items(id,meal_id,meal_revision,display_name,status,kcal_est,kcal_low,kcal_high,protein_g,fat_g,carbs_g,
+        source_kind,source_ref,source_version,uncertainty_notes,updated_at,source_photo_id,source_job_id,candidate_index)
+        SELECT 'f-drift',meal_id,1,'合成米饭','active',200,180,220,4,1,40,'ai_fallback','fixture','fixture','[]',?,photo_id,id,0 FROM ai_jobs WHERE id=?`,
+      [e.clock.t, e.jobId]);
+      const m = meter(e.deps.db);
+      await recoverOnStartup({ ...e.deps, db: m.db });
+      assert.equal(m.statements.some(s => s.startsWith('UPDATE meals SET status = CASE')), c.writes);
+      assert.equal(m.statements.length, c.writes ? 3 : 2);
+      assert.equal((await e.deps.db.getFirstAsync<{ status: string }>('SELECT status FROM meals WHERE id=?', [e.mealId]))?.status, c.after);
+      // 跳过与否都不能留下待同步的镜像：再对全部在途餐食同步一次，不应改写任何行。
+      const before = await activeMirror(e.deps.db);
+      await e.deps.db.transaction(tx => syncMealStatusFromJobs(tx, e.clock.t + 1, before.map(row => row.id)));
+      assert.deepEqual(await activeMirror(e.deps.db), before);
+    } finally { e.cleanup(); }
+  });
+}

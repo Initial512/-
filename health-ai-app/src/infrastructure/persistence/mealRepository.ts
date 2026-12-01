@@ -8,7 +8,7 @@ import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { jsonObject, objectField } from '../../domain/meals/foodAttribution.ts';
 import { replaceReview, validReplaceTarget, discardReplacement, applyReplacement } from './replacePhotoRepository.ts';
 import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
-import { syncMealStatusFromJobs } from './mealStatusSync.ts';
+import { MEAL_STATUS_DRIFT, syncMealStatusFromJobs } from './mealStatusSync.ts';
 import { activeResultJson, foodCorrectionsJson, snapshotFoodsJson } from './sqlFragments.ts';
 import { clearMealTaskText } from './mealTaskPrivacy.ts';
 /**
@@ -472,21 +472,32 @@ export async function recoverInterruptedJobs(rawDb: SqlDatabaseSource, now: numb
   const db = createDatabaseScope(rawDb);
   const cutoff = now - olderThanMs;
   const localOnly = "NOT EXISTS (SELECT 1 FROM app_settings s WHERE s.key='ai_gateway_operation:'||ai_jobs.id)";
+  const staleMeals = `SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked_at<=? AND ${localOnly}`;
+  const activeMeals = "SELECT DISTINCT meal_id FROM ai_jobs WHERE state IN ('queued','processing','retry_wait')";
+  const repairKey = 'startup_meal_status_repair_v1';
   // 只读预检：没有超过租约仍停在 processing 的任务时直接返回，不开写事务、不写任何行。
   // 受影响餐食必须在 UPDATE 之前取：更新后这些行就不再满足 state='processing'。
-  const stale = await db.getAllAsync<{ meal_id: string }>(
-    `SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked_at<=? AND ${localOnly}`, [cutoff]);
-  const repairKey = 'startup_meal_status_repair_v1';
-  const repair = sweepAllMeals ? await db.getFirstAsync<{ version: number; done: string | null }>(
+  // 冷启动把租约、修复标记和在途餐食合成一次只读查询，首屏前少几次驱动往返。
+  const startup = sweepAllMeals ? await db.getFirstAsync<{ version: number; done: string | null; stale: string; active: string }>(
     `SELECT (SELECT COALESCE(MAX(version),0) FROM schema_migrations) AS version,
-      (SELECT value FROM app_settings WHERE key=?) AS done`, [repairKey]) : null;
-  const needsSweep = !!repair && repair.done !== String(repair.version);
+      (SELECT value FROM app_settings WHERE key=?) AS done,
+      (SELECT json_group_array(meal_id) FROM (${staleMeals})) AS stale,
+      (SELECT json_group_array(meal_id) FROM (${activeMeals})) AS active`,
+    [repairKey, cutoff]) : null;
+  const stale = startup ? JSON.parse(startup.stale) as string[]
+    : (await db.getAllAsync<{ meal_id: string }>(staleMeals, [cutoff])).map((row) => row.meal_id);
+  const needsSweep = !!startup && startup.done !== String(startup.version);
   // 新提交的纠正/追加可能尚未领取，meals 仍保留先前快照状态。它们不是旧 schema 遗留：
   // 每次启动仍按 state 索引取得全部在途餐食，并在首屏前定向同步，不能只靠一次性标记。
-  const active = sweepAllMeals && !needsSweep ? await db.getAllAsync<{ meal_id: string }>(
-    "SELECT DISTINCT meal_id FROM ai_jobs WHERE state IN ('queued','processing','retry_wait')") : [];
-  if (!stale.length && !needsSweep && !active.length) return 0;
-  const mealIds = [...new Set([...stale, ...active].map((row) => row.meal_id))];
+  const active = startup && !needsSweep ? JSON.parse(startup.active) as string[] : [];
+  if (!stale.length && !needsSweep) {
+    if (!active.length) return 0;
+    // 在途餐食的镜像都已一致时，定向同步不会改写任何行，不为它开写事务。
+    const drift = await db.getFirstAsync<{ drift: number }>(
+      `SELECT EXISTS (SELECT 1 FROM meals WHERE deleted_at IS NULL AND id IN (${activeMeals}) AND ${MEAL_STATUS_DRIFT}) AS drift`);
+    if (!drift?.drift) return 0;
+  }
+  const mealIds = [...new Set([...stale, ...active])];
   let recovered = 0;
   await db.transaction(async (txn) => {
     if (stale.length) {
@@ -510,10 +521,10 @@ export async function recoverInterruptedJobs(rawDb: SqlDatabaseSource, now: numb
     // 并发启动可能已完成同版本修复；事务内重读，避免重复全表工作。
     const current = needsSweep ? await txn.getFirstAsync<{ value: string }>(
       'SELECT value FROM app_settings WHERE key=?', [repairKey]) : null;
-    if (needsSweep && current?.value !== String(repair!.version)) {
+    if (needsSweep && current?.value !== String(startup!.version)) {
       await syncMealStatusFromJobs(txn, now);
       await txn.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
-        [repairKey, String(repair!.version)]);
+        [repairKey, String(startup!.version)]);
     } else if (recovered > 0 || active.length) {
       for (let offset = 0; offset < mealIds.length; offset += 200) {
         await syncMealStatusFromJobs(txn, now, mealIds.slice(offset, offset + 200));
