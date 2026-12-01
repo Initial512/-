@@ -18,12 +18,9 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.auth import Fault
-from app.auth_schemas import CURRENT_AGREEMENTS
 from app.content_vault import ContentCorrupted
 from app.db import (
-    AccountAgreement,
     HealthRecord,
-    HealthSyncConsent,
     MealPhotoBackup,
     MealPhotoChunk,
     PhotoQuota,
@@ -373,21 +370,15 @@ def install_photo_routes(router, sync, principal):
     upload_manifests = upload_manifest_cache(sync.engine)
 
     def authorize(db, who, context, *, read_only=False):
-        head = sync.authorized_head(db, who, context.device_id, read_only=read_only)
+        head = sync.authorized_head(db, who, read_only=read_only)
         if head.generation != context.generation:
             raise Fault(409, "generation_changed")
         return head
 
     def photo_authorized(db, user_id, body):
-        if body.consent_receipt is None:
-            return (
-                db.get(
-                    HealthSyncConsent,
-                    (user_id, body.device_id, PHOTO_CONSENT_VERSION),
-                )
-                is not None
-            )
-        return sync.account_photo_receipt(db, user_id) == str(body.consent_receipt)
+        return body.consent_receipt is not None and (
+            sync.account_photo_receipt(db, user_id) == str(body.consent_receipt)
+        )
 
     def find(db, user_id, body, manifests=None, upgrade=False):
         if manifests is None:
@@ -520,36 +511,7 @@ def install_photo_routes(router, sync, principal):
 
     @router.post("/photos/consent")
     def consent(body: PhotoContext, who=Depends(principal)):
-        user_id = who[0].id
-        with Session(sync.engine) as db, db.begin():
-            authorize(db, who, body)
-            if (
-                db.get(
-                    AccountAgreement,
-                    (
-                        user_id,
-                        CURRENT_AGREEMENTS.terms_version,
-                        CURRENT_AGREEMENTS.privacy_version,
-                    ),
-                )
-                is None
-            ):
-                raise Fault(403, "photo_policy_required")
-            if (
-                db.get(
-                    HealthSyncConsent, (user_id, body.device_id, PHOTO_CONSENT_VERSION)
-                )
-                is None
-            ):
-                db.add(
-                    HealthSyncConsent(
-                        user_id=user_id,
-                        device_id=body.device_id,
-                        privacy_version=PHOTO_CONSENT_VERSION,
-                        accepted_at=sync.now(),
-                    )
-                )
-        return {"status": "accepted"}
+        raise Fault(409, "agreement_version_changed")
 
     @router.post("/photos/upload")
     def upload(body: PhotoUpload, who=Depends(principal)):

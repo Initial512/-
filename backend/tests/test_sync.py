@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 from types import SimpleNamespace
 from uuid import uuid4
 import os
@@ -20,7 +21,6 @@ from app.db import (
     HealthSyncSnapshotItem,
     User,
 )
-from app.health_sync import HEALTH_SYNC_CONSENT_VERSION
 from app.auth_schemas import CURRENT_AGREEMENTS
 from app.sync_schemas import HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION, SyncOperation, SyncPush
 from test_auth import PASSWORD, ai, authenv, headers, login, register, register_ai  # noqa: F401
@@ -33,7 +33,7 @@ def sync(authenv, tmp_path):  # noqa: F811
     key.write_bytes(bytes(range(32)))
     key.chmod(0o600)
     app.state.health_sync.vault = ContentVault(str(key))
-    email = register(authenv)
+    email = register(authenv, agreements=CURRENT_AGREEMENTS)
     tokens = login(authenv, email)
     user_id = client.get("/v1/me", headers=headers(tokens)).json()["id"]
     return SimpleNamespace(
@@ -67,10 +67,12 @@ def operation(
     }
 
 
-def consent(env, tokens=None, device="device-a"):
+def consent(
+    env, tokens=None, device="device-a", version=HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION
+):
     return env.client.post(
         "/v1/sync/consent",
-        json={"device_id": device, "privacy_version": "privacy-2026-11-24"},
+        json={"device_id": device, "privacy_version": version},
         headers=headers(tokens or env.tokens),
     )
 
@@ -120,7 +122,7 @@ def test_missing_health_key_disables_only_sync(authenv):  # noqa: F811
     tokens = login(authenv, email)
     response = client.post(
         "/v1/sync/consent",
-        json={"device_id": "device-a", "privacy_version": "p1"},
+        json={"device_id": "device-a", "privacy_version": HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION},
         headers=headers(tokens),
     )
     assert (response.status_code, response.json()["error"]["code"]) == (
@@ -133,22 +135,84 @@ def test_missing_health_key_disables_only_sync(authenv):  # noqa: F811
         assert db.scalar(select(func.count()).select_from(HealthSyncConsent)) == 0
 
 
+@pytest.mark.parametrize(
+    "version", ["health-privacy-2026-11-27.1", "privacy-2026-11-24", "future", "check"]
+)
+def test_consent_rejects_other_versions_without_writing(sync, version):
+    denied = consent(sync, version=version)
+    assert (denied.status_code, denied.json()["error"]["code"]) == (409, "agreement_version_changed")
+    with Session(sync.engine) as db:
+        assert db.get(HealthSyncHead, sync.user) is None
+        assert db.scalar(select(func.count()).select_from(HealthSyncConsent)) == 0
+
+
+def test_current_consent_requires_current_general_agreements(sync):
+    tokens = login(sync.auth, register(sync.auth))
+    denied = consent(sync, tokens)
+    assert (denied.status_code, denied.json()["error"]["code"]) == (403, "photo_policy_required")
+    with Session(sync.engine) as db:
+        assert db.scalar(select(func.count()).select_from(HealthSyncHead)) == 0
+        assert db.scalar(select(func.count()).select_from(HealthSyncConsent)) == 0
+    assert sync.client.put(
+        "/v1/me/agreements", json=CURRENT_AGREEMENTS.model_dump(), headers=headers(tokens)
+    ).status_code == 200
+    assert consent(sync, tokens).json() == {"status": "accepted"}
+
+
+@pytest.mark.parametrize(
+    "version", ["health-privacy-2026-11-27.1", "future", HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION]
+)
+def test_historical_consent_without_current_receipt_denies_both_devices(sync, version):
+    with Session(sync.engine) as db, db.begin():
+        db.add(HealthSyncHead(user_id=sync.user, generation=1, cursor=0))
+        db.add(
+            HealthSyncConsent(
+                user_id=sync.user, device_id="device-a", privacy_version=version,
+                accepted_at=sync.now[0],
+            )
+        )
+
+    assert sync.client.get("/v1/sync/consent", headers=headers(sync.tokens)).json() == {
+        "enabled": False, "can_revoke": True, "photo_receipt": None,
+    }
+    for device in ("device-a", "device-b"):
+        responses = (
+            bootstrap(sync, device=device),
+            pull(sync, device=device),
+            push(sync, operation(), device=device),
+            sync.client.post("/v1/sync/reset", headers=headers(sync.tokens), json={
+                "device_id": device, "generation": 1, "operation_id": str(uuid4()),
+            }),
+        )
+        for response in responses:
+            assert (response.status_code, response.json()["error"]["code"]) == (
+                403, "sync_consent_required",
+            )
+
+
 def test_account_consent_reuses_receipt_across_devices_and_revocation_preserves_records(sync):
     path = "/v1/sync/consent"
     auth_headers = headers(sync.tokens)
-    legacy = {"device_id": "device-a", "privacy_version": "2026-11-23.1"}
-    assert sync.client.post(path, json=legacy, headers=auth_headers).status_code == 200
+    assert consent(sync).json() == {"status": "accepted"}
+    accepted = sync.client.get(path, headers=auth_headers).json()
+    receipt = accepted["photo_receipt"]
+    assert receipt and accepted == {"enabled": True, "can_revoke": True, "photo_receipt": receipt}
+    assert consent(sync).json() == consent(sync, device="device-b").json() == {"status": "accepted"}
+    with Session(sync.engine) as db, db.begin():
+        assert db.scalar(select(func.count()).select_from(HealthSyncConsent)) == 1
+        db.add_all(
+            HealthSyncConsent(
+                user_id=sync.user, device_id=device, privacy_version=version,
+                accepted_at=sync.now[0], photo_receipt=historical_receipt,
+            )
+            for device, version, historical_receipt in (
+                ("device-a", "health-privacy-2026-11-27.1", None),
+                ("device-b", HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION, None),
+                ("device-b", "future", str(uuid4())),
+            )
+        )
+    assert sync.client.get(path, headers=auth_headers).json() == accepted
     assert push(sync, operation()).status_code == 200
-    assert bootstrap(sync, device="device-b").status_code == 403
-    assert sync.client.get(path, headers=auth_headers).json() == {
-        "enabled": False,
-        "can_revoke": True,
-        "photo_receipt": None,
-    }
-
-    grant = dict(legacy, privacy_version=HEALTH_SYNC_CONSENT_VERSION)
-    assert sync.client.post(path, json=grant, headers=auth_headers).json() == {"status": "accepted"}
-    assert sync.client.get(path, headers=auth_headers).json()["enabled"] is True
     assert len(bootstrap(sync, device="device-b").json()["records"]) == 1
 
     assert sync.client.delete(path, headers=auth_headers).json() == {"enabled": False}
@@ -160,8 +224,42 @@ def test_account_consent_reuses_receipt_across_devices_and_revocation_preserves_
     assert bootstrap(sync).status_code == 403
     assert bootstrap(sync, device="device-b").status_code == 403
     with Session(sync.engine) as db:
+        assert db.scalar(select(func.count()).select_from(HealthSyncConsent)) == 0
         assert db.scalar(select(func.count()).select_from(HealthRecord)) == 1
         assert db.get(HealthSyncHead, sync.user).generation == 1
+
+    assert consent(sync, device="device-b").json() == {"status": "accepted"}
+    restored = sync.client.get(path, headers=auth_headers).json()
+    assert restored["enabled"] and restored["photo_receipt"] != receipt
+    assert len(bootstrap(sync).json()["records"]) == 1
+
+
+def test_concurrent_direct_and_login_consent_share_one_receipt(sync):
+    ready = Barrier(2, timeout=5)
+
+    def grant():
+        ready.wait()
+        return consent(sync)
+
+    def sign_in():
+        ready.wait()
+        return sync.client.post("/v1/auth/login", json={
+            "email": sync.email, "password": PASSWORD, "device_id": "device-b",
+            "sync_consent": HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION,
+        })
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        direct = pool.submit(grant)
+        managed = pool.submit(sign_in)
+        assert direct.result(timeout=10).status_code == 200
+        signed_in = managed.result(timeout=10)
+        assert signed_in.status_code == 200, signed_in.text
+    with Session(sync.engine) as db:
+        saved = db.scalars(select(HealthSyncConsent)).one()
+        assert saved.photo_receipt
+        for tokens in (sync.tokens, signed_in.json()):
+            status = sync.client.get("/v1/sync/consent", headers=headers(tokens)).json()
+            assert status["enabled"] and status["photo_receipt"] == saved.photo_receipt
 
 
 def test_managed_auth_requires_and_reuses_sync_consent_without_issuing_an_unauthorized_session(sync):
@@ -174,13 +272,22 @@ def test_managed_auth_requires_and_reuses_sync_consent_without_issuing_an_unauth
             "/v1/auth/login", json={**credentials, "device_id": device, "sync_consent": choice}
         )
 
-    assert sync.client.post(path, headers=headers(sync.tokens), json={
-        "device_id": "device-a", "privacy_version": HEALTH_SYNC_CONSENT_VERSION,
-    }).status_code == 200
-    denied = authenticate("check")
-    assert denied.status_code == 403
-    assert denied.json()["error"]["code"] == "sync_consent_required"
-    assert "access_token" not in denied.json()
+    with Session(sync.engine) as db, db.begin():
+        db.add(HealthSyncHead(user_id=sync.user, generation=1, cursor=0))
+        db.add_all(
+            HealthSyncConsent(
+                user_id=sync.user, device_id="device-a", privacy_version=historical,
+                accepted_at=sync.now[0],
+            )
+            for historical in ("health-privacy-2026-11-27.1", version)
+        )
+    for device in ("device-a", "device-b"):
+        denied = authenticate("check", device)
+        assert denied.status_code == 403
+        assert denied.json()["error"]["code"] == "sync_consent_required"
+        assert "access_token" not in denied.json()
+    ordinary = login(sync.auth, sync.email)
+    assert not sync.client.get(path, headers=headers(ordinary)).json()["enabled"]
     granted = authenticate(version)
     assert granted.status_code == 200
     accepted = sync.client.get(path, headers=headers(granted.json())).json()
@@ -194,7 +301,8 @@ def test_managed_auth_requires_and_reuses_sync_consent_without_issuing_an_unauth
 
     registration = {"email": f"new-{uuid4().hex}@example.com", "password": PASSWORD,
                     "agreements": CURRENT_AGREEMENTS.model_dump()}
-    assert sync.client.post("/v1/auth/register", json={**registration, "sync_consent": "check"}).status_code == 403
+    denied = sync.client.post("/v1/auth/register", json={**registration, "sync_consent": "check"})
+    assert (denied.status_code, denied.json()["error"]["code"]) == (403, "sync_consent_required")
     registered = sync.client.post("/v1/auth/register", json={**registration, "sync_consent": version})
     assert registered.status_code == 201
     assert sync.client.get(path, headers=headers(registered.json())).json()["photo_receipt"]
@@ -250,7 +358,7 @@ def test_consent_create_encryption_and_no_ai_side_effects(sync, caplog):
 
 
 def test_two_account_isolation_with_same_ids(sync):
-    other = login(sync.auth, register(sync.auth))
+    other = login(sync.auth, register(sync.auth, agreements=CURRENT_AGREEMENTS))
     other_id = sync.client.get("/v1/me", headers=headers(other)).json()["id"]
     op_id, batch_id = str(uuid4()), str(uuid4())
     assert consent(sync).status_code == 200
@@ -405,7 +513,7 @@ def test_mixed_batch_loads_and_decrypts_each_historical_version_once(
 
 
 def test_historical_version_missing_for_one_account_is_not_filled_from_another(sync):
-    other = login(sync.auth, register(sync.auth))
+    other = login(sync.auth, register(sync.auth, agreements=CURRENT_AGREEMENTS))
     assert consent(sync).status_code == 200
     assert consent(sync, other).status_code == 200
     batch_id = str(uuid4())
