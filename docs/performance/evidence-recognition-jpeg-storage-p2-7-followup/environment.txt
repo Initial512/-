@@ -1,0 +1,9 @@
+39eff7d5c8fab92c186e4884a10d2662f82d7058
+3f5b13774f96326c25eed147980c2d4562f343b8
+f3cdf05daef794edcf41852f79adeb02e76df037
+e27f5f23922b2b646f46563132bf6b2d2a0eb677
+postgres (PostgreSQL) 17.4
+Python 3.12.16
+ProductName:		macOS
+ProductVersion:		27.2.1
+BuildVersion:		26B131

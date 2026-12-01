@@ -1,0 +1,44 @@
+[
+ {
+  "label": "50KB",
+  "bytes": 49942,
+  "base64_chars": 66592,
+  "sha256": "b5ed47bb0083ad9ca2ef8e04f01ccd8398eed10385fa0f87ae1c3b39cffca560"
+ },
+ {
+  "label": "200KB",
+  "bytes": 199866,
+  "base64_chars": 266488,
+  "sha256": "8751732c36aa159dff21b7c2fc19b1c8e792830b850f40b45bbe7ef2e8e6ab73"
+ },
+ {
+  "label": "500KB",
+  "bytes": 486013,
+  "base64_chars": 648020,
+  "sha256": "a5d65b2251f8cf3d7ef2c1f3bc4f4944522ddf0a99a02dc1d223994d870748d8"
+ },
+ {
+  "label": "1MB",
+  "bytes": 991566,
+  "base64_chars": 1322088,
+  "sha256": "3e9fa939e0d680f3679f9a2d684b575bdc8086ec29a1a81b705e0f07573e6048"
+ },
+ {
+  "label": "2MB",
+  "bytes": 1986897,
+  "base64_chars": 2649196,
+  "sha256": "4e9b6fd134b24fc27b07482847de064e6d47fbf736ed015d86ffb88968b05334"
+ },
+ {
+  "label": "3MB",
+  "bytes": 2954145,
+  "base64_chars": 3938860,
+  "sha256": "a2dcaba9f90b59baf6fe35e17ff4de121a2d4219e06a172c6dd7dee556294a9b"
+ },
+ {
+  "label": "4.5MB",
+  "bytes": 4688996,
+  "base64_chars": 6251996,
+  "sha256": "96d50b971bdd9252987637e46c2a8f1835c4cfd1982a1b7cb6a39cf34d43c441"
+ }
+]
