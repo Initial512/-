@@ -1,0 +1,31 @@
+code=39eff7d5c8fab92c186e4884a10d2662f82d7058
+harness=92ad83a8b1f90924f1a2d7d9c9917e4f45944916 uncommitted_harness_files=3
+sha256 make_fixtures.py 8c8db83d2cafad954795b7c079661bd2e474f7ead6b33d41e9af4e599d9c35da
+sha256 serve.py 9c83d8c8abaff4da09c8d2503a696b04f90948a5857f2256efa5639b86158b6c
+sha256 measure_photo_upload.py 79ee39e848990e9b075edadbc289d588f1318bf41ed6115e07ba32a173a6d54b
+sha256 run.sh bed0754a7d07b757b8a5b124b1dc2d8598517275ace6a168aece9a6ff85d7371
+sha256 summarize.py 54a7484eb110a1865fd2a566448540e527c13481df6914630e200b3f1c81d53d
+sha256 aggregate.py dabd732a10b1cfeeff09cfd574d41983f53987603710e3bacd76a6e1aa681237
+alembic=0020
+started=2026-12-01T21:47:50+0800
+finished=2026-12-01T21:48:07+0800
+os=Darwin 27.2.0 arm64
+macos=27.2.1
+cpu=Apple M6 cores=12
+memory_bytes=17179869184
+postgres=postgres (PostgreSQL) 17.12
+pg.max_connections=100
+pg.shared_buffers=128MB
+pg.fsync=on
+pg.synchronous_commit=on
+pg.wal_sync_method=open_datasync
+python=3.12.16
+sqlalchemy=2.0.40
+psycopg=3.2.6
+fastapi=0.115.12
+starlette=0.46.2
+uvicorn=0.34.2
+h11=0.16.0
+pillow=11.2.1
+cryptography=50.0.2
+container_runtime=none

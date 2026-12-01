@@ -1,0 +1,26 @@
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2b.l9JYf3/baseline/t-429 CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.p2-wr02tdla/429/run.sh /private/tmp/photo-p2b.l9JYf3/baseline/429/out resume-multi-common-c1
+429: exit=0
+stdout:
+resume-multi-common-c1: 24/24 photos, p95 63.6 ms, 429 {'None': 2}, rss peak 127582208, 8.3 s
+results: /private/tmp/photo-p2b.l9JYf3/baseline/429/out
+lost_reply: original=429, first probe=196608, retransmit=200, upload complete
+lost_reply: accepted=5/5, offsets={'196608': 1, '393216': 4}
+lost_final: original=429, first probe=393216, retransmit=200, upload complete
+lost_final: accepted=4/4, offsets={'393216': 1, '484481': 3}
+close_after_send: accepted=5/5, offsets={'393216': 5}
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2b.l9JYf3/baseline/t-eof CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.p2-wr02tdla/eof/run.sh /private/tmp/photo-p2b.l9JYf3/baseline/eof/out resume-multi-common-c1
+eof: exit=0
+stdout:
+resume-multi-common-c1: 24/24 photos, p95 69.1 ms, 429 {}, rss peak 127451136, 8.3 s
+results: /private/tmp/photo-p2b.l9JYf3/baseline/eof/out
+lost_reply: original=-1, first probe=196608, retransmit=200, upload complete
+lost_reply: accepted=5/5, offsets={'196608': 1, '393216': 4}
+lost_final: original=-1, first probe=393216, retransmit=200, upload complete
+lost_final: accepted=4/4, offsets={'393216': 1, '484481': 3}
+close_after_send: accepted=5/5, offsets={'393216': 5}
+PGBIN=/private/tmp/photo-p2b.l9JYf3/baseline/wrapped-pg PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/qingshi-photo-upload-capacity/.p2-wr02tdla/paths/results CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.p2-wr02tdla/paths/run.sh /private/tmp/photo-p2b.l9JYf3/baseline/archive-tmp/out full-multi-common-c1
+archive-tmp: exit=0
+stdout:
+full-multi-common-c1: 24/24 photos, p95 29.9 ms, 429 {}, rss peak 127352832, 3.2 s
+results: /private/tmp/photo-p2b.l9JYf3/baseline/archive-tmp/out
+archive-tmp: initdb data was under copied archive at /private/tmp/qingshi-photo-upload-capacity/.p2-wr02tdla/paths/results/photo-cap.gzJqgw/data

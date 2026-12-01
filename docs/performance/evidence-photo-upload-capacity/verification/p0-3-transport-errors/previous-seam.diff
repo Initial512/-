@@ -1,0 +1,15 @@
+--- docs/performance/evidence-photo-upload-capacity/verification/p0-3-resume-tmpdir/verify.py	2026-12-01 21:59:35
++++ /private/tmp/photo-p2c.FMOk5P/previous/verify.py	2026-12-01 22:04:31
+@@ -57,9 +57,9 @@
+     driver = runner / "measure_photo_upload.py"
+     replace(driver, "from aggregate import checks_pass",
+             "from wire_faults import mark_fault\nfrom aggregate import checks_pass")
+-    replace(driver, "    sock = socket.create_connection((\"127.0.0.1\", port), timeout=HTTP_TIMEOUT)",
+-            f"    payload = mark_fault(payload, kind, {mode!r})\n"
+-            "    sock = socket.create_connection((\"127.0.0.1\", port), timeout=HTTP_TIMEOUT)")
++    replace(driver, "        sock = socket.create_connection((\"127.0.0.1\", port), timeout=HTTP_TIMEOUT)",
++            f"        payload = mark_fault(payload, kind, {mode!r})\n"
++            "        sock = socket.create_connection((\"127.0.0.1\", port), timeout=HTTP_TIMEOUT)")
+     serve = runner / "serve.py"
+     replace(serve, "import uvicorn\n",
+             "import uvicorn\nfrom wire_faults import FaultProtocol, inject_responses\n")

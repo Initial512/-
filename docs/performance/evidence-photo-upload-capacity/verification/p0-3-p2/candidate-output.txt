@@ -1,0 +1,87 @@
+=== clean (exit 0) ===
+stdout:
+full-multi-common-c1: 24/24 photos, p95 54.5 ms, 429 {}, rss peak 129089536, 3.4 s
+resume-multi-common-c1: 24/24 photos, p95 58.9 ms, 429 {}, rss peak 127582208, 8.7 s
+burst-multi-common-c4: 24/24 photos, p95 97.4 ms, 429 {}, rss peak 177471488, 3.1 s
+results: /private/tmp/photo-p2.usfQhE/candidate/external/first
+stderr:
+(empty)
+
+=== clean-alias (exit 0) ===
+stdout:
+full-multi-common-c1: 24/24 photos, p95 61.6 ms, 429 {}, rss peak 128172032, 3.6 s
+resume-multi-common-c1: 24/24 photos, p95 87.4 ms, 429 {}, rss peak 128090112, 8.6 s
+burst-multi-common-c4: 24/24 photos, p95 80.3 ms, 429 {}, rss peak 174981120, 3.1 s
+results: /private/tmp/photo-p2.usfQhE/candidate/external/second
+stderr:
+(empty)
+
+=== digest (exit 1) ===
+stdout:
+full-multi-common-c1: 24/24 photos, p95 62.6 ms, 429 {}, rss peak 128155648, 3.4 s
+stderr:
+scenario acceptance failed: full-multi-common-c1. Raw result: /private/tmp/photo-p2.usfQhE/candidate/digest/out/full-multi-common-c1.json
+
+=== path-direct (exit 2) ===
+stdout:
+(empty)
+stderr:
+refusing to write into the archived results: /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/results/p2-probe-direct/child
+
+=== path-dotdot (exit 2) ===
+stdout:
+(empty)
+stderr:
+refusing to write into the archived results: /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/results/../results/p2-probe-dotdot/child
+
+=== path-existing (exit 2) ===
+stdout:
+(empty)
+stderr:
+output directory must be new: /private/tmp/photo-p2.usfQhE/candidate/output-link/second
+
+=== path-relative (exit 2) ===
+stdout:
+(empty)
+stderr:
+refusing to write into the archived results: /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/results/p2-probe-relative/child
+
+=== path-symlink (exit 2) ===
+stdout:
+(empty)
+stderr:
+refusing to write into the archived results: /private/tmp/photo-p2.usfQhE/candidate/archive-link/p2-probe-symlink/child
+
+=== path-symlink-root (exit 2) ===
+stdout:
+(empty)
+stderr:
+refusing to write into the archived results: /private/tmp/photo-p2.usfQhE/candidate/archive-link
+
+=== path-tmp-alias (exit 2) ===
+stdout:
+(empty)
+stderr:
+refusing to write into the archived results: /tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/results/p2-probe-tmp/child
+
+=== quota (exit 1) ===
+stdout:
+full-multi-common-c1: 24/24 photos, p95 31.6 ms, 429 {}, rss peak 127565824, 3.1 s
+stderr:
+scenario acceptance failed: full-multi-common-c1. Raw result: /private/tmp/photo-p2.usfQhE/candidate/quota/out/full-multi-common-c1.json
+
+=== resume (exit 1) ===
+stdout:
+resume-multi-common-c1: 24/24 photos, p95 52.4 ms, 429 {}, rss peak 126484480, 8.1 s
+full-multi-common-c1: 24/24 photos, p95 29.1 ms, 429 {}, rss peak 127746048, 2.9 s
+stderr:
+scenario acceptance failed: resume-multi-common-c1. Raw result: /private/tmp/photo-p2.usfQhE/candidate/resume/out/resume-multi-common-c1.json
+
+=== stop (exit 1) ===
+stdout:
+full-multi-common-c1: 24/24 photos, p95 37.2 ms, 429 {}, rss peak 127696896, 3.2 s
+results: /private/tmp/photo-p2.usfQhE/candidate/stop/out
+stderr:
+PostgreSQL stop failed.
+Data directory: /private/tmp/photo-p2.usfQhE/candidate/stop/tmp/photo-cap.QlY3bI/data
+Stop log: /private/tmp/photo-p2.usfQhE/candidate/stop/tmp/photo-cap.QlY3bI/pg_ctl-stop.log

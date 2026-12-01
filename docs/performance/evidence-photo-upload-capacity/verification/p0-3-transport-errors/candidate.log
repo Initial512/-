@@ -1,0 +1,45 @@
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-connect/tmp CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.p2-9vybr8ip/lost_reply-connect/run.sh /private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-connect/out resume-multi-common-c1
+lost_reply-connect: exit=1, JSON=/private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-connect/out/resume-multi-common-c1.json
+resume-multi-common-c1: 24/24 photos, p95 64.5 ms, 429 {}, rss peak 127877120, 8.8 s
+scenario acceptance failed: resume-multi-common-c1. Raw result: /private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-connect/out/resume-multi-common-c1.json
+lost_reply: -1 connect:ConnectionRefusedError(61, 'injected connection refusal'); probe=196608, retransmit=200, upload complete
+/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/summarize.py /private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-connect/out
+summarize.py: exit=0
+/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/aggregate.py /private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-connect/out
+aggregate.py: exit=0
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-send/tmp CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.p2-9vybr8ip/lost_reply-send/run.sh /private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-send/out resume-multi-common-c1
+lost_reply-send: exit=1, JSON=/private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-send/out/resume-multi-common-c1.json
+resume-multi-common-c1: 24/24 photos, p95 48.5 ms, 429 {}, rss peak 127008768, 8.7 s
+scenario acceptance failed: resume-multi-common-c1. Raw result: /private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-send/out/resume-multi-common-c1.json
+lost_reply: -1 send:BrokenPipeError(32, 'injected send failure'); probe=196608, retransmit=200, upload complete
+/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/summarize.py /private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-send/out
+summarize.py: exit=0
+/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/aggregate.py /private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-send/out
+aggregate.py: exit=0
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2c.FMOk5P/candidate/lost_final-connect/tmp CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.p2-9vybr8ip/lost_final-connect/run.sh /private/tmp/photo-p2c.FMOk5P/candidate/lost_final-connect/out resume-multi-common-c1
+lost_final-connect: exit=1, JSON=/private/tmp/photo-p2c.FMOk5P/candidate/lost_final-connect/out/resume-multi-common-c1.json
+resume-multi-common-c1: 24/24 photos, p95 56.7 ms, 429 {}, rss peak 117538816, 8.8 s
+scenario acceptance failed: resume-multi-common-c1. Raw result: /private/tmp/photo-p2c.FMOk5P/candidate/lost_final-connect/out/resume-multi-common-c1.json
+lost_final: -1 connect:ConnectionRefusedError(61, 'injected connection refusal'); probe=393216, retransmit=200, upload complete
+/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/summarize.py /private/tmp/photo-p2c.FMOk5P/candidate/lost_final-connect/out
+summarize.py: exit=0
+/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/aggregate.py /private/tmp/photo-p2c.FMOk5P/candidate/lost_final-connect/out
+aggregate.py: exit=0
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2c.FMOk5P/candidate/lost_final-send/tmp CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.p2-9vybr8ip/lost_final-send/run.sh /private/tmp/photo-p2c.FMOk5P/candidate/lost_final-send/out resume-multi-common-c1
+lost_final-send: exit=1, JSON=/private/tmp/photo-p2c.FMOk5P/candidate/lost_final-send/out/resume-multi-common-c1.json
+resume-multi-common-c1: 24/24 photos, p95 51.5 ms, 429 {}, rss peak 127057920, 8.4 s
+scenario acceptance failed: resume-multi-common-c1. Raw result: /private/tmp/photo-p2c.FMOk5P/candidate/lost_final-send/out/resume-multi-common-c1.json
+lost_final: -1 send:BrokenPipeError(32, 'injected send failure'); probe=393216, retransmit=200, upload complete
+/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/summarize.py /private/tmp/photo-p2c.FMOk5P/candidate/lost_final-send/out
+summarize.py: exit=0
+/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/aggregate.py /private/tmp/photo-p2c.FMOk5P/candidate/lost_final-send/out
+aggregate.py: exit=0
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-unexpected/tmp CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.p2-9vybr8ip/lost_reply-unexpected/run.sh /private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-unexpected/out resume-multi-common-c1
+lost_reply-unexpected: exit=1, JSON=/private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-unexpected/out/resume-multi-common-c1.json
+resume-multi-common-c1: 23/24 photos, p95 46.6 ms, 429 {}, rss peak 126582784, 7.9 s
+scenario acceptance failed: resume-multi-common-c1. Raw result: /private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-unexpected/out/resume-multi-common-c1.json
+fallback: exception:RuntimeError('injected unexpected failure'), t_ms=700.06, requests=2
+/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/summarize.py /private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-unexpected/out
+summarize.py: exit=0
+/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/aggregate.py /private/tmp/photo-p2c.FMOk5P/candidate/lost_reply-unexpected/out
+aggregate.py: exit=0

@@ -1,0 +1,14 @@
++ backend/.venv/bin/python docs/performance/evidence-photo-upload-capacity/verification/p0-3-p2/archive.py /private/tmp/photo-p2b.l9JYf3/after-final
+92ad83a8b1f90924f1a2d7d9c9917e4f45944916: 118 files, 4 directories. File list and SHA-256 match.
++ cmp /private/tmp/photo-p2b.l9JYf3/before/worktree-files.txt /private/tmp/photo-p2b.l9JYf3/after-final/worktree-files.txt
++ cmp /private/tmp/photo-p2b.l9JYf3/before/worktree-sha256.txt /private/tmp/photo-p2b.l9JYf3/after-final/worktree-sha256.txt
++ cmp /private/tmp/photo-p2b.l9JYf3/after-final/worktree-files.txt docs/performance/evidence-photo-upload-capacity/verification/p0-3-p2/original-results-files.txt
++ cmp /private/tmp/photo-p2b.l9JYf3/after-final/worktree-sha256.txt docs/performance/evidence-photo-upload-capacity/verification/p0-3-p2/original-results-sha256.txt
++ cd docs/performance/evidence-photo-upload-capacity/results
++ shasum -a 256 -c ../verification/p0-3-p2/original-results-sha256.txt
++ wc -l /private/tmp/photo-p2b.l9JYf3/sha256-check.log
+     118 /private/tmp/photo-p2b.l9JYf3/sha256-check.log
++ backend/.venv/bin/python /private/tmp/photo-p2b.l9JYf3/archived-status.py
+Archived original request status: lost_reply=135 HTTP 200, lost_final=108 HTTP 200
++ git diff --exit-code 9e05731bc7a1fe8d14f7dbc3824ec7d595d4d114 -- docs/performance/evidence-photo-upload-capacity/results docs/performance/evidence-photo-upload-capacity/fixtures docs/performance/evidence-photo-upload-capacity/verification/p0-3-p2 backend health-ai-app
+archive-check: exit=0
