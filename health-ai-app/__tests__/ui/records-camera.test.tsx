@@ -1,15 +1,23 @@
 import { describe, expect, jest, test } from '@jest/globals';
+import { readFile } from 'node:fs/promises';
+import { useEffect, useRef } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { AppState, Platform } from 'react-native';
+import { AppState, Platform, Pressable } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { aggregateDashboard, type DashboardMeal } from '../../src/domain/dashboard/dashboard.ts';
 import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
 import { DatePickerSheet } from '../../src/features/records/DatePickerSheet.tsx';
 import { MealCameraScreen, CameraPresentation, type CameraAsset, type CameraPhotoPort } from '../../src/features/meals/MealCameraScreen.tsx';
 import { CameraOverlay } from '../../src/app/overlays/CameraOverlay.tsx';
+import { useNavigation } from '../../src/app/useNavigation.ts';
+import { usePhotoCapture } from '../../src/app/usePhotoCapture.ts';
+import type { AppDeps } from '../../src/application/deps.ts';
+import { runPendingJobs } from '../../src/application/jobRunner.ts';
+import * as recognitionTiming from '../../src/application/recognitionTiming.ts';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 import { mealTitle } from '../../src/features/meals/presentation.ts';
 import type { PhotoTempSaveResult } from '../../modules/photo-temp/index.ts';
+import { makeEnv, writeFakePhoto } from '../helpers/nodeAdapters.ts';
 
 const cameraPhotos = { capture: async () => undefined, release: async () => {} };
 
@@ -42,6 +50,28 @@ function Providers({ children }: React.PropsWithChildren) {
   return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
     <MoonlightProvider>{children}</MoonlightProvider>
   </SafeAreaProvider>;
+}
+
+function PhotoCaptureHarness({ deps, runQueue }: {
+  deps: AppDeps;
+  runQueue: (deps: AppDeps, trigger: string, jobId?: string) => Promise<void>;
+}) {
+  const { nav, navRef, dispatch, push } = useNavigation();
+  const lifetime = useRef({ alive: true, lifecycle: 1 });
+  useEffect(() => () => {
+    lifetime.current.alive = false;
+    lifetime.current.lifecycle += 1;
+  }, []);
+  const photo = usePhotoCapture({
+    deps, nav, navRef, dispatch, push, runQueue, lifetime,
+    refresh: async () => {}, refreshRecordsAfterMealChange: async () => {}, bumpDetailEpoch: () => {},
+    recordsDate: null, minSelectableDate: day => day,
+    keyState: { kind: 'verified', hasKey: true, pauseReason: null },
+  });
+  return <>
+    <Pressable accessibilityRole="button" accessibilityLabel="记录一餐" onPress={() => { void photo.actions.pick('camera', 'home'); }} />
+    <CameraOverlay photo={photo} />
+  </>;
 }
 
 const today = '2026-10-26';
@@ -215,84 +245,160 @@ describe('MealCameraScreen permissions and review cancellation', () => {
     },
   );
 
-  test('CameraOverlay shutter bridges preview rendering, original fallback and late-error isolation', async () => {
+  test('CameraOverlay and the real photo hook isolate late preview errors through cancel, retake, save and close', async () => {
     const previousPlatform = Platform.OS;
     const previousAppState = AppState.currentState;
     Platform.OS = 'android';
     AppState.currentState = 'active';
     mockCameraPermissionState = { granted: true, canAskAgain: true };
-    const originalA = 'file:///cache/photo-temp/session/a.jpg';
+    const env = await makeEnv();
+    env.enableAi();
+    const originalA = await writeFakePhoto(env.srcDir, 'camera-original-a.jpg');
+    const originalB = await writeFakePhoto(env.srcDir, 'camera-original-b.jpg');
     const previewA = 'file:///cache/photo-temp/session/a.preview.jpg';
-    const originalB = 'file:///cache/photo-temp/session/b.jpg';
     const previewB = 'file:///cache/photo-temp/session/b.preview.jpg';
-    const pictureRefRelease = jest.fn();
-    mockTakePictureAsync.mockResolvedValue({ nativeRefType: 'image', release: pictureRefRelease });
-    mockSavePictureRef.mockResolvedValue({
-      fileId: '11111111-1111-4111-8111-111111111111', uri: originalA, width: 4000, height: 3000,
-      byteSize: 4_800_000, sessionId: 'session', format: 'jpg', qualityPercent: 100,
-      previewUri: previewA, previewWidth: 1120, previewHeight: 840, previewByteSize: 120_000,
+    const nativePhoto = (fileId: string, uri: string, previewUri: string): PhotoTempSaveResult => ({
+      fileId, uri, previewUri, width: 4000, height: 3000, byteSize: 4_800_000,
+      sessionId: 'session', format: 'jpg', qualityPercent: 100,
+      previewWidth: 1120, previewHeight: 840, previewByteSize: 120_000,
     });
-    const onCapture = jest.fn<(asset: CameraAsset, confirmedAt?: number) => void>();
-    const recognize = jest.fn();
-    type OverlayPhoto = React.ComponentProps<typeof CameraOverlay>['photo'];
-    const makePhoto = ({ from = 'home', uri = null, originalUri = null, stage = 'capture' }: {
-      from?: 'home' | null; uri?: string | null; originalUri?: string | null; stage?: 'capture' | 'saving';
-    } = {}): OverlayPhoto => ({
-      state: {
-        cameraFrom: from, cameraPhoto: uri, cameraStage: stage, submitMsg: null,
-        pending: originalUri ? { input: { sourceUri: originalUri } } : null,
-      },
-      actions: {
-        capture: onCapture, pickFromCamera: jest.fn(), closeCamera: jest.fn(), returnHomeFromRecognition: jest.fn(),
-        cancelReview: jest.fn(), recognize,
-      },
-    }) as unknown as OverlayPhoto;
-    const renderOverlay = (photo: OverlayPhoto) => <Providers><CameraOverlay photo={photo} /></Providers>;
+    const pictureRefRelease = jest.fn();
+    let finishNativeB!: () => void;
+    const nativeGateB = new Promise<void>(resolve => { finishNativeB = resolve; });
+    mockTakePictureAsync.mockResolvedValue({ nativeRefType: 'image', release: pictureRefRelease });
+    mockSavePictureRef
+      .mockResolvedValueOnce(nativePhoto('11111111-1111-4111-8111-111111111111', originalA, previewA))
+      .mockImplementationOnce(async () => {
+        await nativeGateB;
+        return nativePhoto('22222222-2222-4222-8222-222222222222', originalB, previewB);
+      });
+
+    let startB!: () => void;
+    let finishB!: () => void;
+    const startedB = new Promise<void>(resolve => { startB = resolve; });
+    const gateB = new Promise<void>(resolve => { finishB = resolve; });
+    const persist = async (sourceUri: string, main: string, thumb: string) => {
+      await env.deps.files.copyIn(sourceUri, main);
+      await env.deps.files.copyIn(sourceUri, thumb);
+    };
+    const controlled = jest.fn(persist);
+    controlled.mockRejectedValueOnce(new Error('disk full')).mockImplementationOnce(async (sourceUri, main, thumb) => {
+      startB();
+      await gateB;
+      await persist(sourceUri, main, thumb);
+    });
+    env.deps.files.compressControlledPhoto = controlled;
+    const prepare = jest.spyOn(env.deps, 'prepareImage');
+    const timing = jest.spyOn(recognitionTiming, 'startRecognitionTiming');
+    const runQueue = jest.fn(async (deps: AppDeps, trigger: string, jobId?: string) => {
+      await runPendingJobs(deps, { trigger, targetJobId: jobId, acceptAppendFoods: true });
+    });
+    let view: Awaited<ReturnType<typeof render>> | undefined;
 
     try {
-      const view = await render(renderOverlay(makePhoto()));
+      view = await render(<Providers><PhotoCaptureHarness deps={env.deps} runQueue={runQueue} /></Providers>);
+      await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
       await fireEvent(screen.getByTestId('test-camera-view'), 'cameraReady');
       await fireEvent.press(screen.getByRole('button', { name: '拍下这一餐' }));
-      await waitFor(() => expect(mockTakePictureAsync).toHaveBeenCalledTimes(1));
+      await screen.findByRole('header', { name: '照片保存失败' });
       expect(mockTakePictureAsync).toHaveBeenCalledWith({ pictureRef: true, quality: 1, exif: false, shutterSound: false });
-      await waitFor(() => expect(pictureRefRelease).toHaveBeenCalledTimes(1));
-      await waitFor(() => expect(mockSavePictureRef).toHaveBeenCalledTimes(1));
-      await waitFor(() => expect(onCapture).toHaveBeenCalledTimes(1));
-      const [asset, confirmedAt] = onCapture.mock.calls[0]!;
-      expect(asset).toMatchObject({ uri: originalA, previewUri: previewA });
-      expect(asset.capturedAtUtc).toEqual(expect.any(Number));
-      expect(confirmedAt).toEqual(expect.any(Number));
-      expect(pictureRefRelease).toHaveBeenCalledTimes(1);
+      expect(controlled.mock.calls.map(([sourceUri]) => sourceUri)).toEqual([originalA]);
 
-      // 正常先显示有界预览；预览加载失败后，仅展示来源切到该照片原图。
-      await view.rerender(renderOverlay(makePhoto({ uri: previewA, originalUri: originalA, stage: 'saving' })));
+      // A 的真实 Image.onError 只把本次预览回退到本次原图，不重试保存或识别。
       const previewImageA = screen.getByLabelText('本次选择的餐食照片');
       expect(previewImageA.props.source).toEqual({ uri: previewA });
       const latePreviewErrorA = previewImageA.props.onError as () => void;
       await fireEvent(previewImageA, 'error');
       expect(screen.getByLabelText('本次选择的餐食照片').props.source).toEqual({ uri: originalA });
-      await act(async () => latePreviewErrorA());
-      expect(screen.getByLabelText('本次选择的餐食照片').props.source).toEqual({ uri: originalA });
+      expect(controlled).toHaveBeenCalledTimes(1);
+      expect(runQueue).not.toHaveBeenCalled();
+      expect(env.calls).toHaveLength(0);
 
-      // 重拍后的旧错误不能替换 B；取消和退出后的旧错误也不能恢复任何预览或重复提交。
-      await view.rerender(renderOverlay(makePhoto({ uri: previewB, originalUri: originalB, stage: 'saving' })));
-      expect(screen.getByLabelText('本次选择的餐食照片').props.source).toEqual({ uri: previewB });
+      // 通过真实失败弹层取消；旧错误不能恢复 A。
+      await fireEvent.press(screen.getAllByRole('button', { name: '关闭照片保存失败' }).at(-1)!);
+      expect(screen.queryByLabelText('本次选择的餐食照片')).toBeNull();
+      await act(async () => latePreviewErrorA());
+      expect(screen.queryByLabelText('本次选择的餐食照片')).toBeNull();
+      expect(controlled).toHaveBeenCalledTimes(1);
+      expect(runQueue).not.toHaveBeenCalled();
+
+      // B 的原生返回挂起期间切换时钟：识别计时必须仍使用按下快门的时刻。
+      await fireEvent(screen.getByTestId('test-camera-view'), 'cameraReady');
+      const confirmedAtB = 12_345.25;
+      const afterNativeB = 98_765.5;
+      let testNow = confirmedAtB;
+      const clock = jest.spyOn(performance, 'now').mockImplementation(() => testNow);
+      try {
+        await fireEvent.press(screen.getByRole('button', { name: '拍下这一餐' }));
+        await waitFor(() => expect(mockSavePictureRef).toHaveBeenCalledTimes(2));
+        testNow = afterNativeB;
+        expect(performance.now()).toBe(afterNativeB);
+        await act(async () => {
+          finishNativeB();
+          await startedB;
+        });
+      } finally {
+        clock.mockRestore();
+      }
+      const previewImageB = screen.getByLabelText('本次选择的餐食照片');
+      expect(previewImageB.props.source).toEqual({ uri: previewB });
+      const latePreviewErrorB = previewImageB.props.onError as () => void;
       await act(async () => latePreviewErrorA());
       expect(screen.getByLabelText('本次选择的餐食照片').props.source).toEqual({ uri: previewB });
-      const latePreviewErrorB = screen.getByLabelText('本次选择的餐食照片').props.onError as () => void;
+      expect(controlled).toHaveBeenCalledTimes(2);
+      expect(runQueue).not.toHaveBeenCalled();
+      expect(env.calls).toHaveLength(0);
 
-      await view.rerender(renderOverlay(makePhoto()));
-      await act(async () => { latePreviewErrorA(); latePreviewErrorB(); });
+      await act(async () => {
+        finishB();
+        await gateB;
+      });
+      await waitFor(() => expect(env.calls).toHaveLength(1));
+      await waitFor(async () => {
+        expect(await env.deps.db.getFirstAsync('SELECT state FROM ai_jobs')).toEqual({ state: 'completed' });
+      });
+      const saved = await env.deps.db.getFirstAsync<{ relative_path: string; job_id: string; state: string }>(
+        `SELECT p.relative_path,j.id AS job_id,j.state FROM ai_jobs j JOIN meal_photos p ON p.id=j.photo_id`);
+      expect(saved).toMatchObject({ state: 'completed' });
+      expect(controlled.mock.calls.map(([sourceUri]) => sourceUri)).toEqual([originalA, originalB]);
+      expect(await readFile(env.deps.files.toUri(saved!.relative_path))).toEqual(await readFile(originalB));
+      expect(prepare).toHaveBeenCalledTimes(1);
+      expect(prepare).toHaveBeenCalledWith(env.deps.files.toUri(saved!.relative_path));
+      expect(timing).toHaveBeenCalledTimes(1);
+      expect(timing).toHaveBeenCalledWith(env.deps.db, saved!.job_id, confirmedAtB);
+      expect(runQueue).toHaveBeenCalledTimes(1);
+      expect(runQueue).toHaveBeenCalledWith(env.deps, 'manual', saved!.job_id);
+      expect(env.calls[0]?.body).toMatchObject({ operation_id: saved!.job_id });
+      expect(await env.deps.db.getAllAsync('SELECT id FROM meals')).toHaveLength(1);
+      expect(await env.deps.db.getAllAsync('SELECT id FROM ai_jobs')).toHaveLength(1);
+      expect(pictureRefRelease).toHaveBeenCalledTimes(2);
+
+      // 关闭控件和预览必须先消失；此后首次触发从未执行过的 B 预览错误，也不能恢复相机或预览。
+      await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
+      await fireEvent.press(screen.getByRole('button', { name: '关闭相机' }));
+      expect(screen.queryByRole('button', { name: '关闭相机' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '拍下这一餐' })).toBeNull();
+      expect(screen.queryByTestId('test-camera-view')).toBeNull();
       expect(screen.queryByLabelText('本次选择的餐食照片')).toBeNull();
-      await view.rerender(renderOverlay(makePhoto({ from: null })));
-      await act(async () => { latePreviewErrorA(); latePreviewErrorB(); });
+      await act(async () => latePreviewErrorB());
+      expect(screen.queryByRole('button', { name: '关闭相机' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '拍下这一餐' })).toBeNull();
+      expect(screen.queryByTestId('test-camera-view')).toBeNull();
       expect(screen.queryByLabelText('本次选择的餐食照片')).toBeNull();
-      expect(onCapture).toHaveBeenCalledTimes(1);
-      expect(recognize).not.toHaveBeenCalled();
-      await view.unmount();
+      expect(controlled).toHaveBeenCalledTimes(2);
+      expect(prepare).toHaveBeenCalledTimes(1);
+      expect(timing).toHaveBeenCalledTimes(1);
+      expect(runQueue).toHaveBeenCalledTimes(1);
+      expect(env.calls).toHaveLength(1);
     } finally {
+      finishNativeB();
+      finishB();
+      await view?.unmount();
+      prepare.mockRestore();
+      timing.mockRestore();
       Platform.OS = previousPlatform;
       AppState.currentState = previousAppState;
+      env.cleanup();
     }
   });
 
