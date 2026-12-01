@@ -25,6 +25,8 @@ from app.db import (
 from app.auth import Fault
 from app.ai_admin import stop_dispatch
 from app.gateway_provider import FakeProvider, build_request
+from app.provider import BUNDLE
+from app.schemas import Recipe
 from app.worker import Worker
 
 
@@ -452,8 +454,6 @@ def test_usage_overrun_keeps_true_cost_and_stops_dispatch(env):
 
 
 def test_request_builder_keeps_prompts_and_no_client_controls(env):
-    from app.provider import BUNDLE
-
     body = payload()
     body["user_description"] = "  一碗饭  "
     request = build_request("recognition", body)
@@ -537,16 +537,19 @@ def pg_only(env):
 
 def test_pg_concurrent_same_operation_one_reservation(env):
     pg_only(env)
-    op = str(uuid4())
+    body = Recipe(
+        operation_id=uuid4(),
+        consent_version="recipe-send-v2",
+        catalog_version=BUNDLE["catalog_version"],
+        question="晚饭吃什么",
+    )
 
-    def post(_):
-        with TestClient(env.app) as c:
-            return ai(c, env.tokens, op)
+    def enqueue(_):
+        return env.queue.enqueue(body, "recipe", env.user, str(body.operation_id))
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        responses = list(pool.map(post, range(16)))
-    assert all(r.status_code == 202 for r in responses)
-    assert len({r.json()["request_id"] for r in responses}) == 1
+        responses = list(pool.map(enqueue, range(16)))
+    assert len({r["request_id"] for r in responses}) == 1
     with Session(env.engine) as db:
         assert db.scalar(select(func.count()).select_from(AIRequest)) == 1
         assert db.scalar(select(func.count()).select_from(AIReservation)) == 1

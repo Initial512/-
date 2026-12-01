@@ -54,6 +54,7 @@ def error(request, status, code):
 
 
 HEAVY_ROUTES = {
+    "/v1/ai/recipe-recommendations": "recipe",
     "/v1/ai/recognitions": "vision",
     "/v1/sync/bootstrap": "snapshot",
     "/v1/sync/photos/upload": "photo",
@@ -70,12 +71,14 @@ class RequestLimits:
         photo_upload_concurrency,
         authenticate,
         body_timeout=20,
+        limit_account_recipes=False,
     ):
         self.app = app
         self.max_body_bytes = max_body_bytes
         self.heavy_limit = photo_upload_concurrency
         self.authenticate = authenticate
         self.body_timeout = body_timeout
+        self.limit_account_recipes = limit_account_recipes
         self.active = Counter()
         self.lock = Lock()
 
@@ -150,7 +153,6 @@ class RequestLimits:
                     in {
                         "/health/live",
                         "/health/ready",
-                        "/v1/ai/recipe-recommendations",
                         "/v1/sync/push",
                         "/v1/sync/pull",
                     }
@@ -227,7 +229,8 @@ class RequestLimits:
                 r"/v1/ai/requests/[0-9a-fA-F-]{36}/cancel", path
             ):
                 group = "cancel"
-            if group:
+            # Legacy mock recipes keep their existing route-level authentication.
+            if group and (group != "recipe" or self.limit_account_recipes):
                 header = Headers(scope=scope).get("authorization", "")
                 scheme, _, value = header.partition(" ")
                 if scheme.lower() != "bearer" or not value or len(value) > 256:
@@ -253,7 +256,10 @@ class RequestLimits:
                     self.leave(preauth)
                 state["resource_principal"] = principal
                 state["resource_owner"] = owner
-                buckets = [((group, None), self.heavy_limit)]
+                # Recipes use the verified account bucket without a route-wide cap.
+                buckets = (
+                    [] if group == "recipe" else [((group, None), self.heavy_limit)]
+                )
                 if principal is not None:
                     buckets.append(((group, owner), 1))
                 if not self.admit(*buckets):
@@ -320,7 +326,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     app.state.health_sync.install(app, accounts.principal)
 
     def authenticate(group, credentials):
-        if cfg.auth_mode == "account" or group not in {"vision", "cancel"}:
+        if cfg.auth_mode == "account" or group not in {"vision", "cancel", "recipe"}:
             principal = accounts.current(credentials)
             return "user:" + principal[0].id, principal
         if (
@@ -342,6 +348,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         photo_upload_concurrency=cfg.photo_upload_concurrency,
         authenticate=authenticate,
         body_timeout=cfg.request_body_timeout_seconds,
+        limit_account_recipes=cfg.auth_mode == "account",
     )
 
     def auth(
@@ -350,6 +357,12 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     ):
         owner = getattr(request.state, "resource_owner", None)
         return owner if owner is not None else authenticate("vision", credentials)[0]
+
+    def recipe_auth(
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    ):
+        # The session may change while reading the body after admission.
+        return authenticate("recipe", credentials)[0]
 
     @app.exception_handler(Fault)
     async def fault(request, exc):
@@ -518,7 +531,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     def recipe(
         body: Recipe,
         request: Request,
-        owner=Depends(auth),
+        owner=Depends(recipe_auth),
         idempotency_key: str = Header(alias="Idempotency-Key"),
     ):
         return create(body, "recipe", request, owner)
