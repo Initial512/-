@@ -1,0 +1,11 @@
+base=6dc806c6c590b93448c7a9d8016e59592a2d9228
+cand=6baab1f32bdc97cde08142284cb4419593671ad8
+date=2026-12-01T15:18:40+0800
+os=Darwin 27.2.0 arm64
+macos=27.2.1
+postgres=postgres (PostgreSQL) 17.4
+python=3.12.14
+sqlalchemy=2.0.40
+psycopg=3.2.6
+fastapi=0.115.12
+httpx=0.28.1

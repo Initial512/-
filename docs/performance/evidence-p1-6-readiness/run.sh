@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Reproduce the P1-6 /health/ready SQL counts on an isolated PostgreSQL.
+# Usage: PGBIN=<dir with initdb/pg_ctl/postgres> PYTHON=<python with backend deps> \
+#        BASE=<sha> CAND=<sha> ./run.sh [results_dir]
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(git -C "$here" rev-parse --show-toplevel)
+pgbin=$(cd "${PGBIN:?set PGBIN}" && pwd)
+python=$(command -v "${PYTHON:?set PYTHON}")
+base=$(git -C "$repo" rev-parse "${BASE:-6dc806c6c590b93448c7a9d8016e59592a2d9228}")
+cand=$(git -C "$repo" rev-parse "${CAND:?set CAND}")
+out=${1:-"$here/results"}
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+lab=$(mktemp -d "${TMPDIR:-/tmp}/p16.XXXXXX")
+
+pg() {
+    local executable=$1
+    shift
+    env -i PATH="$PATH" LC_ALL=C "$pgbin/$executable" "$@"
+}
+
+cleanup() {
+    if [[ -s "$lab/data/postmaster.pid" ]]; then
+        pg pg_ctl -D "$lab/data" -m fast -w stop >/dev/null || true
+    fi
+    rm -rf -- "$lab"
+}
+trap cleanup EXIT
+
+# Unix socket only (no TCP listener), trust auth for a throwaway local user.
+pg initdb -D "$lab/data" -U p16 -A trust --no-locale --encoding=UTF8 >/dev/null
+pg pg_ctl -D "$lab/data" -l "$lab/postgres.log" \
+    -o "-h '' -k '$lab' -p 5432 -c unix_socket_permissions=0700 -c log_line_prefix='%m [%p] db=%d '" \
+    -w start >/dev/null
+
+for side in base cand; do
+    sha=$base
+    [[ $side == cand ]] && sha=$cand
+    mkdir "$lab/$side"
+    git -C "$repo" archive -o "$lab/$side.tar" "$sha" backend
+    tar -xf "$lab/$side.tar" -C "$lab/$side"
+done
+
+py() {
+    local side=$1 db=$2
+    shift 2
+    (cd "$lab/$side/backend" && env -i PATH="$PATH" LC_ALL=C HOME="$lab" \
+        PYTHONDONTWRITEBYTECODE=1 ENVIRONMENT=test PROVIDER=mock ALLOW_REAL_AI=false \
+        AUTH_MODE=account AUTH_PEPPER=isolated-synthetic-p16-lab-pepper-000000 \
+        MOCK_ACCESS_TOKEN=synthetic-p16-token \
+        DATABASE_URL="postgresql+psycopg://p16@/$db?host=$lab&port=5432" \
+        "$python" "$@")
+}
+
+"$python" - "$lab" <<'EOF'
+import sys, psycopg
+with psycopg.connect(f"host={sys.argv[1]} port=5432 user=p16 dbname=postgres", autocommit=True) as c:
+    for db in ("p16_base", "p16_cand"):
+        c.execute(f"CREATE DATABASE {db}")
+        c.execute(f"ALTER DATABASE {db} SET log_statement='all'")
+EOF
+
+for side in base cand; do
+    py "$side" "p16_$side" -m alembic upgrade head
+    py "$side" "p16_$side" -c "
+from sqlalchemy import create_engine, text; import os
+e = create_engine(os.environ['DATABASE_URL'])
+with e.connect() as c: v = c.execute(text('SELECT version_num FROM alembic_version')).scalars().all()
+assert v == ['0020'], v; print('alembic_version', v)"
+done
+
+for side in base cand; do
+    sha=$base
+    [[ $side == cand ]] && sha=$cand
+    py "$side" "p16_$side" "$here/measure_ready.py" \
+        "postgresql+psycopg://p16@/p16_$side?host=$lab&port=5432" \
+        "$lab/postgres.log" "p16_$side" "$side-$sha" >"$out/$side.json" 2>"$lab/$side.err"
+done
+
+{
+    echo "base=$base"
+    echo "cand=$cand"
+    echo "date=$(date '+%Y-%m-%dT%H:%M:%S%z')"
+    echo "os=$(uname -srm)"
+    [[ $(uname) == Darwin ]] && echo "macos=$(sw_vers -productVersion)"
+    echo "postgres=$("$pgbin/postgres" --version)"
+    "$python" -c "import sys, sqlalchemy, psycopg, fastapi, httpx; print(f'python={sys.version.split()[0]}'); print(f'sqlalchemy={sqlalchemy.__version__}'); print(f'psycopg={psycopg.__version__}'); print(f'fastapi={fastapi.__version__}'); print(f'httpx={httpx.__version__}')"
+} >"$out/environment.txt"
+
+"$python" - "$out" <<'EOF'
+import json, sys
+for side in ("base", "cand"):
+    data = json.load(open(f"{sys.argv[1]}/{side}.json"))
+    for r in data["results"]:
+        print(f"{side:4} {r['phase']:24} probes={r['probes']:2} status={r['statuses']} "
+              f"app={r['app_sql_total']:3} server={r['server_total']:3} "
+              f"server_no_tx={r['server_excluding_transaction']:3} kinds={r['server_by_kind']}")
+EOF

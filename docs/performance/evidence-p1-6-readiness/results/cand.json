@@ -1,0 +1,132 @@
+{
+ "label": "cand-6baab1f32bdc97cde08142284cb4419593671ad8",
+ "cache": true,
+ "results": [
+  {
+   "phase": "cold",
+   "probes": 1,
+   "statuses": [
+    200
+   ],
+   "bodies": [
+    "{\"status\":\"ok\"}"
+   ],
+   "app_sql_total": 18,
+   "app_sql_per_probe": 18.0,
+   "server_total": 29,
+   "server_excluding_transaction": 25,
+   "server_by_kind": {
+    "app": 18,
+    "transaction": 4,
+    "pool_ping": 0,
+    "driver_dialect": 7
+   },
+   "server_transaction_detail": {
+    "BEGIN": 2,
+    "ROLLBACK": 2
+   },
+   "server_driver_dialect_statements": [
+    "RELEASE \"_pg3_1\"",
+    "SAVEPOINT \"_pg3_1\"",
+    "SELECT typname AS name, oid, typarray AS array_oid, oid::regtype::text AS regtype, typdelim AS delimiter FROM pg_type t WHERE t.oid = to_regtype($1) ORDER BY t.oid",
+    "select current_schema()",
+    "select pg_catalog.version()",
+    "show standard_conforming_strings",
+    "show transaction isolation level"
+   ],
+   "app_sql_distinct": [
+    "SELECT 1 FROM ai_control LIMIT 0",
+    "SELECT 1 FROM ai_reservations LIMIT 0",
+    "SELECT 1 FROM auth_sessions LIMIT 0",
+    "SELECT 1 FROM budget_accounts LIMIT 0",
+    "SELECT 1 FROM health_record_versions LIMIT 0",
+    "SELECT 1 FROM health_records LIMIT 0",
+    "SELECT 1 FROM health_sync_heads LIMIT 0",
+    "SELECT 1 FROM health_sync_snapshot_items LIMIT 0",
+    "SELECT 1 FROM meal_photo_backups LIMIT 0",
+    "SELECT 1 FROM meal_photo_chunks LIMIT 0",
+    "SELECT 1 FROM photo_quotas LIMIT 0",
+    "SELECT created_at_ms FROM ai_requests LIMIT 0",
+    "SELECT id FROM ai_requests LIMIT 0",
+    "SELECT id FROM users LIMIT 0",
+    "SELECT photo_receipt FROM health_sync_consents LIMIT 0",
+    "SELECT request_id FROM ai_attempts LIMIT 0",
+    "SELECT upload_id,content_kid,generation,meal_revision FROM meal_photo_backups LIMIT 0",
+    "SELECT version_num FROM alembic_version"
+   ]
+  },
+  {
+   "phase": "consecutive",
+   "probes": 10,
+   "statuses": [
+    200
+   ],
+   "bodies": [
+    "{\"status\":\"ok\"}"
+   ],
+   "app_sql_total": 10,
+   "app_sql_per_probe": 1.0,
+   "server_total": 40,
+   "server_excluding_transaction": 20,
+   "server_by_kind": {
+    "app": 10,
+    "transaction": 20,
+    "pool_ping": 10,
+    "driver_dialect": 0
+   },
+   "server_transaction_detail": {
+    "BEGIN": 10,
+    "ROLLBACK": 10
+   },
+   "server_driver_dialect_statements": [],
+   "app_sql_distinct": [
+    "SELECT version_num FROM alembic_version"
+   ]
+  },
+  {
+   "phase": "concurrent_after_expiry",
+   "probes": 16,
+   "statuses": [
+    200
+   ],
+   "bodies": [
+    "{\"status\":\"ok\"}"
+   ],
+   "app_sql_total": 33,
+   "app_sql_per_probe": 2.06,
+   "server_total": 68,
+   "server_excluding_transaction": 36,
+   "server_by_kind": {
+    "app": 33,
+    "transaction": 32,
+    "pool_ping": 3,
+    "driver_dialect": 0
+   },
+   "server_transaction_detail": {
+    "BEGIN": 16,
+    "ROLLBACK": 16
+   },
+   "server_driver_dialect_statements": [],
+   "app_sql_distinct": [
+    "SELECT 1 FROM ai_control LIMIT 0",
+    "SELECT 1 FROM ai_reservations LIMIT 0",
+    "SELECT 1 FROM auth_sessions LIMIT 0",
+    "SELECT 1 FROM budget_accounts LIMIT 0",
+    "SELECT 1 FROM health_record_versions LIMIT 0",
+    "SELECT 1 FROM health_records LIMIT 0",
+    "SELECT 1 FROM health_sync_heads LIMIT 0",
+    "SELECT 1 FROM health_sync_snapshot_items LIMIT 0",
+    "SELECT 1 FROM meal_photo_backups LIMIT 0",
+    "SELECT 1 FROM meal_photo_chunks LIMIT 0",
+    "SELECT 1 FROM photo_quotas LIMIT 0",
+    "SELECT created_at_ms FROM ai_requests LIMIT 0",
+    "SELECT id FROM ai_requests LIMIT 0",
+    "SELECT id FROM users LIMIT 0",
+    "SELECT photo_receipt FROM health_sync_consents LIMIT 0",
+    "SELECT request_id FROM ai_attempts LIMIT 0",
+    "SELECT upload_id,content_kid,generation,meal_revision FROM meal_photo_backups LIMIT 0",
+    "SELECT version_num FROM alembic_version"
+   ]
+  }
+ ]
+}
