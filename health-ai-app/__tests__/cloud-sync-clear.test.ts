@@ -112,3 +112,37 @@ test('云端及设备删除清本机照片并持久 reset intent，联网后使�
     assert.equal((await getSyncState(env.deps.db))?.generation, 8);
   } finally { await controller.close(); env.cleanup(); }
 });
+
+test('普通本地 BUSY 不延后用户显式云端清除', async () => {
+  const env = await makeEnv();
+  const resetOperations: unknown[] = [];
+  const controller = new CloudSyncController({ db: env.deps.db, ownerUserId: identity.ownerUserId, datasetId: identity.datasetId,
+    ownerCurrent: () => true, newId: env.deps.newId, now: env.deps.now,
+    authorized: async (path, body) => {
+      if (path === '/v1/sync/reset') { resetOperations.push((body as { operation_id: string }).operation_id); return { generation: 2 }; }
+      if (path === '/v1/sync/bootstrap') return { snapshot_id: '00000000-0000-4000-8000-000000000001', generation: 2, cursor: 0, records: [], next_offset: null };
+      if (path === '/v1/sync/pull') return { generation: 2, changes: [], next_cursor: 0, has_more: false };
+      throw new Error(`unexpected ${path}`);
+    }, cleanup: mode => clearAllData(env.deps, { syncMode: mode }) });
+  const getFirst = env.deps.db.getFirstAsync.bind(env.deps.db);
+  let failPreflight = false;
+  env.deps.db.getFirstAsync = async (sql, args) => {
+    if (failPreflight && sql.startsWith('SELECT') && sql.includes('FROM sync_state')) {
+      failPreflight = false;
+      throw new Error('SQLITE_BUSY: database is locked');
+    }
+    return getFirst(sql, args);
+  };
+  try {
+    await initializeSyncState(env.deps.db, identity, 1);
+    await env.deps.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='idle',bootstrap_complete=1,generation=1 WHERE id=1", [HEALTH_SYNC_CONSENT_VERSION]);
+    failPreflight = true;
+    await controller.runNow();
+    assert.equal(resetOperations.length, 0);
+    assert.ok((await getSyncState(env.deps.db))!.retry_after > env.clock.t);
+
+    await controller.deleteAllCloudAndDeviceData();
+    assert.equal(resetOperations.length, 1, '不推进时钟也应立即发出 reset');
+    assert.equal((await getSyncState(env.deps.db))?.reset_pending, 0);
+  } finally { await controller.close(); env.cleanup(); }
+});

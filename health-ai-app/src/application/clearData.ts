@@ -83,10 +83,10 @@ async function applyClearedState(tx: SqlExecutor, syncMode: ClearSyncMode, now: 
   await tx.runAsync(`UPDATE sync_state SET cursor=0,generation=CASE WHEN ?='cloud_reset' THEN generation ELSE 0 END,
     bootstrap_snapshot_id=NULL,bootstrap_offset=0,bootstrap_complete=0,bootstrap_manifest_json=NULL,bootstrap_seed_table=0,bootstrap_seed_after=NULL,
     disabled=?,reset_pending=?,reset_operation_id=CASE WHEN ?='cloud_reset' THEN reset_operation_id ELSE NULL END,
-    last_status=?,last_error=NULL,retry_after=0,failures=0,updated_at=? WHERE id=1`,
+    last_status=?,last_error=NULL,retry_after=CASE WHEN ?='cloud_reset' THEN retry_after ELSE 0 END,failures=0,updated_at=? WHERE id=1`,
   [syncMode, syncMode === 'local' ? 1 : 0,
     syncMode === 'cloud_reset' ? 2 : syncMode === 'generation_changed' ? GENERATION_CLEANUP_PENDING : 0,
-    syncMode, syncMode === 'cloud_reset' ? 'reset_pending' : 'idle', now]);
+    syncMode, syncMode === 'cloud_reset' ? 'reset_pending' : 'idle', syncMode, now]);
 }
 
 async function scanAndClear(deps: ClearDeps, rollback?: { prior: Progress | null }, syncMode: ClearSyncMode = 'local'): Promise<void> {

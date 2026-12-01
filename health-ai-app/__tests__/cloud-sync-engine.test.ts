@@ -476,6 +476,115 @@ for (const trigger of ['local', 'foreground', 'manual'] as const) {
   });
 }
 
+test('429 后的本地预检 BUSY 不改写服务端绝对期限', async t => {
+  t.mock.method(Math, 'random', () => 0);
+  const now = { value: 1000 };
+  let firstPull = true;
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/pull') {
+      if (firstPull) {
+        firstPull = false;
+        throw new AccountError(429, 'rate_limited', 300_000);
+      }
+      return emptyPull(call);
+    }
+    throw new Error(`unexpected ${call.path}`);
+  }, { now });
+  const tick = fakeSyncClock(t);
+  const advance = async (ms: number) => { now.value += ms; await tick(ms); };
+  const db = f.opened.db;
+  const run = db.runAsync.bind(db);
+  const getFirst = db.getFirstAsync.bind(db);
+  const pulls = () => f.calls.filter(call => call.path === '/v1/sync/pull').length;
+  let failStatus = true;
+  db.runAsync = async (sql, args) => {
+    if (failStatus && sql.startsWith('UPDATE sync_state SET last_status=?,last_error=?,failures=?')) {
+      failStatus = false;
+      throw new Error('SQLITE_BUSY: database is locked');
+    }
+    return run(sql, args);
+  };
+  try {
+    await run("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+    await f.controller.runNow();
+    assert.equal(pulls(), 1);
+    assert.equal((await getSyncState(db))?.retry_after, 0);
+
+    await advance(299_999);
+    let failPreflight = true;
+    db.getFirstAsync = async (sql, args) => {
+      if (failPreflight && sql.startsWith('SELECT') && sql.includes('FROM sync_state')) {
+        failPreflight = false;
+        throw new Error('SQLITE_BUSY: database is locked');
+      }
+      return getFirst(sql, args);
+    };
+    await f.controller.runNow('manual');
+    assert.equal(now.value, 300_999);
+    assert.equal(pulls(), 1, '到期前的手动同步及本地 BUSY 不得重发');
+    assert.equal((await getSyncState(db))?.retry_after, 301_000, '本地 BUSY 保留原服务端期限');
+    await advance(1);
+    assert.equal(pulls(), 2, '数据库恢复后在原到期时间重试');
+    assert.equal((await getSyncState(db))?.retry_after, 0);
+  } finally { await f.close(); }
+});
+
+test('reset 429 后遇本地 BUSY 仍复用原操作 ID 和绝对期限', async t => {
+  t.mock.method(Math, 'random', () => 0);
+  const now = { value: 1000 };
+  let firstReset = true;
+  const resetOperations: unknown[] = [];
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/reset') {
+      resetOperations.push(call.body.operation_id);
+      if (firstReset) {
+        firstReset = false;
+        throw new AccountError(429, 'rate_limited', 300_000);
+      }
+      return { generation: 8 };
+    }
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call, 8);
+    if (call.path === '/v1/sync/pull') return emptyPull(call, 8);
+    throw new Error(`unexpected ${call.path}`);
+  }, { now });
+  const tick = fakeSyncClock(t);
+  const advance = async (ms: number) => { now.value += ms; await tick(ms); };
+  const db = f.opened.db;
+  const run = db.runAsync.bind(db);
+  const getFirst = db.getFirstAsync.bind(db);
+  let failStatus = true;
+  db.runAsync = async (sql, args) => {
+    if (failStatus && sql.startsWith('UPDATE sync_state SET last_status=?,last_error=?,failures=?')) {
+      failStatus = false;
+      throw new Error('SQLITE_BUSY: database is locked');
+    }
+    return run(sql, args);
+  };
+  try {
+    await f.controller.deleteAllCloudAndDeviceData();
+    assert.equal(resetOperations.length, 1);
+    const operationId = (await getSyncState(db))?.reset_operation_id;
+    assert.equal(resetOperations[0], operationId);
+    assert.equal((await getSyncState(db))?.retry_after, 0);
+
+    await advance(299_999);
+    let failPreflight = true;
+    db.getFirstAsync = async (sql, args) => {
+      if (failPreflight && sql.startsWith('SELECT') && sql.includes('FROM sync_state')) {
+        failPreflight = false;
+        throw new Error('SQLITE_BUSY: database is locked');
+      }
+      return getFirst(sql, args);
+    };
+    await f.controller.runNow('manual');
+    assert.equal(resetOperations.length, 1);
+    assert.equal((await getSyncState(db))?.retry_after, 301_000);
+    await advance(1);
+    assert.deepEqual(resetOperations, [operationId, operationId]);
+    assert.equal((await getSyncState(db))?.reset_pending, 0);
+  } finally { await f.close(); }
+});
+
 test('首次快照保留版本号相同的不同营养计划，同一 ID 的本机变更及餐食删除进入正常推送', async () => {
   const stored = planRecord('local-plan', null);
   const competing = planRecord('cloud-plan', null);

@@ -2976,6 +2976,72 @@ for (const method of ['transaction', 'readTransaction'] as const) {
       });
     });
   }
+
+  test(`real SQLite P1: ${method} observes conditional aliases selected after queueing`, { timeout: 3000 }, async () => {
+    await withTransactionAuditDatabase(async source => {
+      await withTransactionAuditDatabase(async independentSource => {
+        for (const sameSource of [true, false]) {
+          const entry = source.openScope();
+          const sibling = source.openScope();
+          const independent = independentSource.openScope();
+          let alias: SqlExecutor = independent;
+          let aliasRead: Promise<{ value: number } | null> | undefined;
+          const queued = Promise.withResolvers<void>();
+          const release = Promise.withResolvers<void>();
+          const cancel = new Error('abort the stalled conditional-alias transaction');
+          const pending = entry[method](async tx => {
+            await tx.getFirstAsync('SELECT 1');
+            await delay(0);
+            aliasRead = alias.getFirstAsync<{ value: number }>('SELECT 2 AS value');
+            queued.resolve();
+            await Promise.race([aliasRead, release.promise.then(() => { throw cancel; })]);
+          });
+          alias = sameSource ? sibling : independentSource.openScope();
+          const outcome = pending.then(() => 'committed', (error: unknown) => error);
+          try {
+            await queued.promise;
+            if (sameSource) {
+              const queuedRead = source.openScope().getFirstAsync<{ value: number }>('SELECT 3 AS value');
+              assert.equal(await Promise.race([outcome, queuedRead, delay(30, 'still pending')]), 'still pending');
+              release.resolve();
+              assert.equal(await outcome, cancel);
+              assert.equal((await aliasRead)?.value, 2);
+              assert.equal((await queuedRead)?.value, 3);
+            } else {
+              assert.equal(await outcome, 'committed');
+              assert.equal((await aliasRead)?.value, 2);
+            }
+          } finally {
+            release.resolve();
+          }
+        }
+      });
+    });
+  });
+
+  test(`real SQLite P2: ${method} permits alias reassignment after direct and savedPromise completion`, { timeout: 3000 }, async () => {
+    await withTransactionAuditDatabase(async source => {
+      await withTransactionAuditDatabase(async independentSource => {
+        for (const mode of ['direct', 'savedPromise'] as const) {
+          const entry = source.openScope();
+          const sibling = source.openScope();
+          let alias: SqlExecutor = independentSource.openScope();
+          const work = async (tx: SqlExecutor) => {
+            await tx.getFirstAsync('SELECT 1');
+            await delay(0);
+            assert.equal((await alias.getFirstAsync<{ value: number }>('SELECT 2 AS value'))?.value, 2);
+          };
+          if (mode === 'direct') await entry[method](work);
+          else {
+            const pending = entry[method](work);
+            await pending;
+          }
+          alias = sibling;
+          assert.equal((await alias.getFirstAsync<{ value: number }>('SELECT 3 AS value'))?.value, 3);
+        }
+      });
+    });
+  });
 }
 
 test('static architecture audit checks named callbacks and derived/raw handle associations', () => {

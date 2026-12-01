@@ -406,6 +406,64 @@ for (const method of ['transaction', 'readTransaction']) {
     assert.equal(hits.length, 1);
     assert.match(hits[0]!, /nested source "alias" of "entry" access inside transaction callback/);
   });
+
+  test(`transaction audit keeps same-source conditional aliases queued after ${method}`, () => {
+    const source = `
+      async function queuedAlias(root, independentRoot, flag) {
+        const entry = root.openScope();
+        const sibling = root.openScope();
+        let alias = independentRoot.openScope();
+        const pending = entry.${method}(async tx => {
+          await tx.getFirstAsync('SELECT 1');
+          await new Promise(resolve => setTimeout(resolve, 0));
+          await alias.getFirstAsync('SELECT 2');
+        });
+        alias = flag ? sibling : independentRoot.openScope();
+        await pending;
+      }
+      async function independentAliases(root, independentRoot, otherRoot, flag) {
+        const entry = root.openScope();
+        let alias = otherRoot.openScope();
+        const pending = entry.${method}(async tx => {
+          await new Promise(resolve => setTimeout(resolve, 0));
+          await alias.getFirstAsync('SELECT 3');
+        });
+        alias = flag ? independentRoot.openScope() : otherRoot.openScope();
+        await pending;
+      }
+    `;
+    const hits = auditTransactionNestingSource('conditionalAlias.ts', source);
+    assert.equal(hits.length, 1, '混合条件赋值保留同源分支，纯独立分支不得告警');
+    assert.match(hits[0]!, /nested source "alias" of "entry" access inside transaction callback/);
+  });
+
+  test(`transaction audit ignores aliases reassigned only after ${method} completion`, () => {
+    const source = (call: string, reassignment: string) => `
+      async function completedAlias(root, independentRoot) {
+        const entry = root.openScope();
+        const sibling = root.openScope();
+        let alias = independentRoot.openScope();
+        const work = async tx => {
+          await tx.getFirstAsync('SELECT 1');
+          await new Promise(resolve => setTimeout(resolve, 0));
+          await alias.getFirstAsync('SELECT 2');
+        };
+        ${call}
+        ${reassignment}
+      }
+    `;
+    const direct = auditTransactionNestingSource('directCompletion.ts', source(
+      `await entry.${method}(work);`, 'alias = sibling;',
+    ));
+    const saved = auditTransactionNestingSource('savedCompletion.ts', source(
+      `const pending = entry.${method}(work); await pending;`, 'alias = sibling;',
+    ));
+    const early = auditTransactionNestingSource('earlyReassignment.ts', source(
+      `const pending = entry.${method}(work); alias = sibling; await pending;`, '',
+    ));
+    assert.deepEqual([direct.length, saved.length, early.length], [0, 0, 1]);
+    assert.match(early[0]!, /nested source "alias" of "entry" access inside transaction callback/);
+  });
 }
 
 test('transaction audit terminates on recursive property aliases in tx-only callbacks', () => {

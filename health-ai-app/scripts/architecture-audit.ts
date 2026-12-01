@@ -313,6 +313,7 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
   const receiverRelations: ReceiverRelation[] = [];
   const receiverKeys = new Set<string>();
   const reassignedReceivers = new Map<string, ts.Node[]>();
+  const transactionCompletionPositions = new Map<number, number>();
 
   const addReceiverRelation = (kind: RelationKind, from: string, to: string, options?: RelationOptions): void => {
     if (from === to) return;
@@ -540,9 +541,9 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     const expressions = ts.isConditionalExpression(unwrapped)
       ? [unwrapped.whenTrue, unwrapped.whenFalse]
       : [unwrapped];
-    const chains = expressions.map(expressionChain);
-    if (chains.some(chain => chain === null)) return false;
-    const keys = [...new Set(chains.flatMap(chain => possibleReceiverKeys(scope, chain!, position)))];
+    const sources = expressions.map(extractSourceFromExpr);
+    if (sources.some(source => source === null)) return false;
+    const keys = [...new Set(sources.flatMap(source => possibleReceiverKeys(scope, source!.chain, position)))];
     keys.forEach((key, index) => setDerivedDbKey(binding, key, position, conditional || index > 0));
     return keys.length > 0;
   };
@@ -559,9 +560,11 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     const keys = possibleReceiverKeys(scope, chain, transactionPosition);
     if (!binding) return keys;
     // A queued callback may run before or after later writes to a captured alias.
-    // Keep the call-site sources and add every later source instead of dropping either ordering.
+    // Keep call-site sources and add later sources unless a sequential await proves completion first.
+    const completionPosition = transactionCompletionPositions.get(transactionPosition);
     for (const entry of binding.derivedDbKeyHistory) {
       if (entry.position <= transactionPosition) continue;
+      if (completionPosition !== undefined && entry.position > completionPosition) continue;
       const rootKey = entry.key ?? `b${binding.id}`;
       const key = chain.length === 1 ? rootKey : `${rootKey}.${chain.slice(1).join('.')}`;
       if (!keys.includes(key)) keys.push(key);
@@ -868,6 +871,28 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
     for (let current = node; current.parent; current = current.parent) {
       if (ts.isFunctionLike(current) || ts.isIterationStatement(current, false)) return undefined;
       if (ts.isBlock(current.parent) && ts.isFunctionLike(current.parent.parent)) return current;
+    }
+  };
+  const transactionCompletionStatement = (node: ts.CallExpression, scope: Scope): ts.Statement | undefined => {
+    if (ts.isAwaitExpression(node.parent)) {
+      const statement = functionBodyStatement(node.parent);
+      return statement && ts.isExpressionStatement(statement) ? statement : undefined;
+    }
+    if (!ts.isVariableDeclaration(node.parent) || !ts.isIdentifier(node.parent.name)) return undefined;
+    const declaration = functionBodyStatement(node.parent);
+    if (!declaration || !ts.isVariableStatement(declaration) || !ts.isBlock(declaration.parent)) return undefined;
+    const binding = resolveBinding(scope, node.parent.name.text);
+    if (!binding) return undefined;
+    const statements = declaration.parent.statements;
+    for (let index = statements.indexOf(declaration) + 1; index < statements.length; index++) {
+      const statement = statements[index]!;
+      if (!ts.isExpressionStatement(statement) || !ts.isAwaitExpression(statement.expression)) continue;
+      const awaited = unwrapExpr(statement.expression.expression);
+      if (!ts.isIdentifier(awaited) || resolveBinding(scope, awaited.text) !== binding) continue;
+      const reassigned = reassignedReceivers.get(`b${binding.id}`)?.some(write => (
+        write.pos > declaration.end && write.pos < statement.pos
+      ));
+      if (!reassigned) return statement;
     }
   };
   const possibleWritesAt = (point: ts.Node): Set<string> => {
@@ -1400,6 +1425,8 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
         if (receivers.length > 0 && rawCallback) {
           const callback = unwrapExpr(rawCallback);
           const transactionPosition = node.getStart(ast);
+          const completionStatement = transactionCompletionStatement(node, nextScope);
+          if (completionStatement) transactionCompletionPositions.set(transactionPosition, completionStatement.end);
           for (const { chain: receiver } of receivers) {
             const targetKeys = possibleReceiverKeys(nextScope, receiver, transactionPosition);
             for (const transactionKey of targetKeys) {

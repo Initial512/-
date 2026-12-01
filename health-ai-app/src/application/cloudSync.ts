@@ -112,6 +112,7 @@ export class CloudSyncController {
   private idleLevel = 0;
   private retryFailures = 0;
   private retryNotBefore = 0;
+  private serverRetryNotBefore = 0;
   private flight: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private queuedRunAt: number | null = null;
@@ -183,7 +184,7 @@ export class CloudSyncController {
 
   private scheduleAt(runAt: number): void {
     if (!this.active || this.paused) return;
-    runAt = Math.max(runAt, this.retryNotBefore);
+    runAt = Math.max(runAt, this.retryNotBefore, this.serverRetryNotBefore);
     if (this.flight || this.resetting || this.changingConsent) {
       this.queuedRunAt = Math.min(this.queuedRunAt ?? runAt, runAt);
       return;
@@ -396,10 +397,12 @@ export class CloudSyncController {
         const state = await this.requireState();
         if (state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION) throw new AccountError(403, 'sync_consent_required');
         const operationId = state.reset_operation_id ?? this.newId();
+        const retryAfter = this.serverRetryNotBefore;
         await this.db.runAsync(`UPDATE sync_state SET reset_operation_id=?,reset_pending=1,disabled=0,last_status='reset_pending',
-          last_error=NULL,retry_after=0,failures=0,updated_at=? WHERE id=1 AND owner_user_id=? AND dataset_id=?`,
-        [operationId, this.now(), this.ownerUserId, this.datasetId]);
+          last_error=NULL,retry_after=?,failures=0,updated_at=? WHERE id=1 AND owner_user_id=? AND dataset_id=?`,
+        [operationId, retryAfter, this.now(), this.ownerUserId, this.datasetId]);
         await this.clearLocal('cloud_reset', operationId);
+        this.retryNotBefore = 0;
       } finally {
         this.resetting = false;
       }
@@ -502,7 +505,7 @@ export class CloudSyncController {
       await this.observe('status_finish', () => this.db.runAsync("UPDATE sync_state SET last_status='offline',updated_at=? WHERE id=1", [this.now()]));
       return null;
     }
-    const retryAfter = Math.max(state.retry_after, this.retryNotBefore);
+    const retryAfter = Math.max(state.retry_after, this.retryNotBefore, this.serverRetryNotBefore);
     if (retryAfter > this.now()) { this.scheduleAt(retryAfter); return null; }
     if (this.accountScopedConsent) {
       const receipt = await this.observe('consent', () => this.readAccountConsent());
@@ -548,6 +551,7 @@ export class CloudSyncController {
         WHERE id=1 AND owner_user_id=? AND dataset_id=?`, [this.now(), this.ownerUserId, this.datasetId]);
     });
     this.retryNotBefore = 0;
+    this.serverRetryNotBefore = 0;
     const left = await this.db.getFirstAsync('SELECT 1 FROM sync_outbox WHERE payload_json IS NULL');
     if (!left) await this.db.runAsync('UPDATE sync_state SET bootstrap_manifest_json=NULL WHERE id=1 AND bootstrap_complete=1 AND NOT EXISTS (SELECT 1 FROM sync_outbox)');
     this.afterSync?.();
@@ -872,7 +876,7 @@ export class CloudSyncController {
       return error instanceof AccountError && error.retryAfterMs !== undefined ? error.retryAfterMs : backoff + jitter;
     };
     if (error instanceof AccountError && error.retryAfterMs !== undefined) {
-      this.retryNotBefore = Math.max(this.retryNotBefore, now + error.retryAfterMs);
+      this.serverRetryNotBefore = Math.max(this.serverRetryNotBefore, now + error.retryAfterMs);
     }
     const current = await getSyncState(this.db).catch(readError => {
       if (transient && recoverableLocalError(readError)) this.scheduleAt(now + delayFor(Math.max(1, this.retryFailures)));
@@ -885,8 +889,8 @@ export class CloudSyncController {
       this.accountConsentChecked = false;
       return;
     }
-    const retryAfter = now + delayFor(failure);
-    if (transient) this.retryNotBefore = Math.max(this.retryNotBefore, retryAfter);
+    const retryAfter = this.serverRetryNotBefore > now ? this.serverRetryNotBefore : now + delayFor(failure);
+    if (transient && this.serverRetryNotBefore <= now) this.retryNotBefore = Math.max(this.retryNotBefore, retryAfter);
     const phase = error instanceof AccountError && error.kind === 'network' ? 'offline' : transient ? 'backoff' : 'error';
     try {
       await this.db.runAsync('UPDATE sync_state SET last_status=?,last_error=?,failures=?,retry_after=?,updated_at=? WHERE id=1',
