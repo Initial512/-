@@ -6,7 +6,7 @@
 | --- | --- |
 | 基线 | `cb95be8e30ca6678a5901883f1dc15eeee514545`（master，迁移版本 21） |
 | 候选源码 | `dce4a02432044e73b2b69299bb4b9eb2f5d9c30d`（含中间提交 `a1824a50ffb43909a7eb2c2931dfbfff6466a6b3`） |
-| 证据提交 | 本目录所在提交；只加 `docs/performance/evidence-p2-10-managed-cold-start/`，源码与 `dce4a02` 相同 |
+| 证据脚本提交 | 第 6 节 `EV_COMMIT` 固定的完整 SHA：含修正版 `report.mjs`；其后的提交只改本 README。证据提交只动本目录，源码与 `dce4a02` 相同 |
 | 环境 | macOS arm64，Node.js `v24.22.1`（内置 `node:sqlite`），React `19.3.0`，React Native `0.88.1`，Jest `30.5.2` + `jest-expo`，`@testing-library/react-native` `14.1.0` |
 | 两种模式 | 普通 Node（不设 `QINGSHI_DISABLE_NODE_ASYNC_CONTEXT`）与 `QINGSHI_DISABLE_NODE_ASYNC_CONTEXT=1` |
 | 测量脚本 | [managed-coldstart.bench.tsx](managed-coldstart.bench.tsx)（SHA-256 `d95d6bd7e70f70975b53e6f1f467fe3841c42337749023fe02d76b82db95e2a0`），[report.mjs](report.mjs)，[precheck-micro.ts](precheck-micro.ts) |
@@ -32,7 +32,7 @@
 | `a1824a5` 一条（含镜像判断） | 2162 | 37.5 / 56.6 | 5.0 / 8.0 |
 | `dce4a02` 一条（短预检） | 513 | 13.0 / 19.8 | 3.0 / 5.0 |
 
-镜像判断的 `CASE` 很长，编译成本高。`dce4a02` 只在有在途餐食时才编译它，没有在途任务的常见冷启动不再多付这部分。数据：[runs/precheck-micro-dce4a02.json](runs/precheck-micro-dce4a02.json)。
+镜像判断的 `CASE` 很长，编译成本高。`dce4a02` 只在有在途餐食时才编译它，没有在途任务的常见冷启动不再多付这部分。数据：[runs/precheck-micro-dce4a02.json](runs/precheck-micro-dce4a02.json)。这张表是脚本自身的输出：3000 次计时升序后取第 1501、2851 个值，三种形态用同一取法；它不进入第 3 节的基线 / 候选对照。
 
 ## 2. 四组场景与口径
 
@@ -48,29 +48,34 @@
 - **SQLite 执行器调用数**：每次 `execAsync`、`runAsync`、`getFirstAsync`、`getAllAsync` 记 1 次，`BEGIN`、`COMMIT` 同样计入，与旧归档口径相同。「首屏前」= 阶段 0–6；「useAppBoot 段」= 阶段 2–6（不含数据集打开）。
 - **首屏之后**：放行真实 `jobRunner` 的 `app_start` 准入。假网关记录每个请求的方法与 operationId。
 - **每轮核对**（任一不符即中止，不写结果）：阶段顺序；首屏快照与此刻库内当日看板逐字段相同；准入在首屏 300 ms 之后；网关 POST 为 0；租约关闭后拒绝访问；另一账号数据集逐字节不变；按组核对迁移版本与修复标记、历史行数、清除结果、恢复任务的终态。
-- **统计方法**：每组 2 轮预热 + 30 轮实测。报告 p50 / p95 / 均值。p50 差（候选 − 基线）的 95% 区间用固定种子的 bootstrap，10000 次重抽样。执行器调用数每轮恒定（JSON 中按轮去重后只有一个值）。
+- **统计方法**：每组 2 轮预热 + 30 轮实测。[report.mjs](report.mjs) 从每轮原始值（JSON 的 `raw`）重新计算全部耗时统计，只在输出时统一舍入到 0.01 ms，不读 JSON 里已舍入的汇总字段。
+  - 分位数只用一种算法：最近秩法，升序后取第 ⌈p/100 × n⌉ 个值，与测量脚本的 `stats()` 相同（n = 30 时 p50 是第 15 个）。
+  - 基线 p50、候选 p50、p50 差（候选 p50 − 基线 p50），以及 bootstrap 每次重抽样的 p50，都用这一个 `p50()`。
+  - 95% 区间：固定种子 `20261201`，10000 次有放回重抽样（每次先抽候选、再抽基线，各 30 个），取差值的 2.5 / 97.5 分位（同一算法）。表中 `-0.00` 表示大于 −0.005 的负数，区间含 0。
+  - 执行器调用数每轮恒定（JSON 中按轮去重后只有一个值）。
+  - 原始 JSON 里只有「准入距首屏」在测量时已舍入到 0.001 ms，其余耗时是未舍入值。
 
 ## 3. 结果
 
 <!-- report:start -->
 
-由 `node report.mjs runs` 生成。
+由 `node report.mjs` 生成（读取本目录 `runs/`）。
 
 #### 普通 Node（基线 `cb95be8e30ca6678a5901883f1dc15eeee514545` → 候选 `dce4a02432044e73b2b69299bb4b9eb2f5d9c30d`）
 
-| 组 | 首屏前执行器调用 基线 → 候选 | 其中 useAppBoot 段（清除恢复至快照） | 任务恢复段 | 首屏前同步写通知 | 首屏就绪 p50 / p95 / 均值 ms 基线 | 候选 | p50 差 ms（95% 区间） | 首屏快照 SHA-256 一致 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| 首次建库 | 119 → 118 | 23 → 22 | 7 → 6 | 1 → 1 | 32.06 / 43.33 / 31.61 | 31.39 / 34.96 / 31.81 | -0.57（-2.39 ~ 3.46） | 是 |
-| 已有数据 | 30 → 28 | 20 → 18 | 3 → 1 | 0 → 0 | 25.62 / 30.22 / 25.30 | 24.38 / 31.80 / 24.00 | -1.26（-2.70 ~ -0.08） | 是 |
-| 存在待恢复识别任务 | 33 → 29 | 23 → 19 | 6 → 2 | 1 → 0 | 20.59 / 26.15 / 20.65 | 21.51 / 27.68 / 22.14 | 0.95（0.06 ~ 2.24） | 是 |
-| 清除中断后重开 | 70 → 69 | 60 → 59 | 7 → 6 | 17 → 17 | 66.96 / 105.10 / 76.96 | 67.61 / 72.49 / 66.68 | 0.19（-18.19 ~ 2.32） | 是 |
+| 组 | 首屏前执行器调用 基线 → 候选 | 其中 useAppBoot 段（清除恢复至快照） | 任务恢复段 | 首屏前同步写通知 | 首屏就绪 p50 / p95 / 均值 ms 基线 | 候选 | p50 差 ms（95% 区间） | 区间含 0 | 首屏快照 SHA-256 一致 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: | :---: |
+| 首次建库 | 119 → 118 | 23 → 22 | 7 → 6 | 1 → 1 | 32.06 / 43.33 / 31.61 | 31.39 / 34.96 / 31.81 | -0.67（-2.38 ~ 4.03） | 是 | 是 |
+| 已有数据 | 30 → 28 | 20 → 18 | 3 → 1 | 0 → 0 | 25.62 / 30.22 / 25.30 | 24.38 / 31.80 / 24.00 | -1.23（-2.75 ~ -0.09） | 否 | 是 |
+| 存在待恢复识别任务 | 33 → 29 | 23 → 19 | 6 → 2 | 1 → 0 | 20.59 / 26.15 / 20.65 | 21.51 / 27.68 / 22.14 | 0.92（-0.00 ~ 2.30） | 是 | 是 |
+| 清除中断后重开 | 70 → 69 | 60 → 59 | 7 → 6 | 17 → 17 | 66.96 / 105.10 / 76.96 | 67.61 / 72.49 / 66.68 | 0.65（-17.31 ~ 2.58） | 是 | 是 |
 
 分阶段 p50 ms（基线 → 候选）：
 
 | 组 | 1 数据集打开 | 2 清除恢复 | 3 任务恢复 | 4 追加收敛 | 5 首页快照 | 6 快照到首屏渲染 | 首屏后到 app_start 准入 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 首次建库 | 12.64 → 12.41 | 0.06 → 0.07 | 0.42 → 0.45 | 0.05 → 0.06 | 0.39 → 0.42 | 17.56 → 17.33 | 303.81 → 304.14 |
-| 已有数据 | 1.71 → 1.41 | 0.06 → 0.06 | 0.12 → 0.10 | 0.27 → 0.23 | 0.85 → 0.79 | 21.45 → 21.01 | 304.25 → 304.17 |
+| 已有数据 | 1.71 → 1.41 | 0.06 → 0.06 | 0.12 → 0.10 | 0.27 → 0.23 | 0.85 → 0.79 | 21.46 → 21.01 | 304.25 → 304.17 |
 | 存在待恢复识别任务 | 1.24 → 1.23 | 0.05 → 0.05 | 0.33 → 0.22 | 0.20 → 0.23 | 0.69 → 0.80 | 17.19 → 18.18 | 303.88 → 303.95 |
 | 清除中断后重开 | 1.14 → 1.03 | 52.50 → 51.52 | 0.33 → 0.36 | 0.04 → 0.04 | 0.28 → 0.27 | 14.41 → 12.55 | 303.70 → 303.71 |
 
@@ -85,19 +90,19 @@
 
 #### QINGSHI_DISABLE_NODE_ASYNC_CONTEXT=1（基线 `cb95be8e30ca6678a5901883f1dc15eeee514545` → 候选 `dce4a02432044e73b2b69299bb4b9eb2f5d9c30d`）
 
-| 组 | 首屏前执行器调用 基线 → 候选 | 其中 useAppBoot 段（清除恢复至快照） | 任务恢复段 | 首屏前同步写通知 | 首屏就绪 p50 / p95 / 均值 ms 基线 | 候选 | p50 差 ms（95% 区间） | 首屏快照 SHA-256 一致 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| 首次建库 | 119 → 118 | 23 → 22 | 7 → 6 | 1 → 1 | 33.20 / 38.29 / 32.86 | 32.95 / 34.87 / 32.36 | -0.27（-1.59 ~ 0.80） | 是 |
-| 已有数据 | 30 → 28 | 20 → 18 | 3 → 1 | 0 → 0 | 24.95 / 31.30 / 25.25 | 25.62 / 28.53 / 25.28 | 0.66（-0.28 ~ 1.23） | 是 |
-| 存在待恢复识别任务 | 33 → 29 | 23 → 19 | 6 → 2 | 1 → 0 | 21.00 / 25.41 / 22.35 | 20.77 / 24.43 / 20.89 | -0.25（-0.78 ~ 0.44） | 是 |
-| 清除中断后重开 | 70 → 69 | 60 → 59 | 7 → 6 | 17 → 17 | 65.80 / 78.31 / 67.76 | 64.61 / 74.09 / 65.54 | -1.19（-2.43 ~ 0.57） | 是 |
+| 组 | 首屏前执行器调用 基线 → 候选 | 其中 useAppBoot 段（清除恢复至快照） | 任务恢复段 | 首屏前同步写通知 | 首屏就绪 p50 / p95 / 均值 ms 基线 | 候选 | p50 差 ms（95% 区间） | 区间含 0 | 首屏快照 SHA-256 一致 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: | :---: |
+| 首次建库 | 119 → 118 | 23 → 22 | 7 → 6 | 1 → 1 | 33.20 / 38.29 / 32.86 | 32.95 / 34.87 / 32.36 | -0.25（-1.74 ~ 0.88） | 是 | 是 |
+| 已有数据 | 30 → 28 | 20 → 18 | 3 → 1 | 0 → 0 | 24.95 / 31.30 / 25.25 | 25.62 / 28.53 / 25.28 | 0.67（-0.26 ~ 1.19） | 是 | 是 |
+| 存在待恢复识别任务 | 33 → 29 | 23 → 19 | 6 → 2 | 1 → 0 | 21.00 / 25.41 / 22.35 | 20.77 / 24.43 / 20.89 | -0.23（-0.77 ~ 0.47） | 是 | 是 |
+| 清除中断后重开 | 70 → 69 | 60 → 59 | 7 → 6 | 17 → 17 | 65.80 / 78.31 / 67.76 | 64.61 / 74.09 / 65.54 | -1.19（-2.34 ~ 0.75） | 是 | 是 |
 
 分阶段 p50 ms（基线 → 候选）：
 
 | 组 | 1 数据集打开 | 2 清除恢复 | 3 任务恢复 | 4 追加收敛 | 5 首页快照 | 6 快照到首屏渲染 | 首屏后到 app_start 准入 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 首次建库 | 12.69 → 12.20 | 0.06 → 0.07 | 0.43 → 0.48 | 0.05 → 0.06 | 0.40 → 0.42 | 18.38 → 18.53 | 303.79 → 304.08 |
-| 已有数据 | 1.56 → 1.52 | 0.06 → 0.06 | 0.12 → 0.10 | 0.27 → 0.30 | 0.93 → 0.93 | 21.31 → 21.96 | 304.32 → 304.43 |
+| 已有数据 | 1.56 → 1.52 | 0.06 → 0.06 | 0.11 → 0.10 | 0.27 → 0.30 | 0.93 → 0.93 | 21.31 → 21.96 | 304.32 → 304.43 |
 | 存在待恢复识别任务 | 1.28 → 1.18 | 0.05 → 0.05 | 0.33 → 0.19 | 0.21 → 0.21 | 0.71 → 0.73 | 17.76 → 17.77 | 304.11 → 303.76 |
 | 清除中断后重开 | 1.02 → 1.01 | 50.85 → 49.20 | 0.32 → 0.33 | 0.04 → 0.04 | 0.27 → 0.27 | 12.39 → 12.67 | 303.81 → 303.55 |
 
@@ -136,7 +141,10 @@
 ### 读法
 
 - 执行器调用：四组都下降，改动只落在任务恢复段。「存在待恢复识别任务」组首屏前不再开写事务，也不再发同步写通知。
-- 首屏就绪耗时：桌面 Node 上看不出稳定差别。两种模式的 p50 差方向不一，区间大多跨 0；跨 0 的两项方向相反（普通 Node 下「已有数据」−1.26 ms、「存在待恢复识别任务」+0.95 ms）。首屏耗时主要是阶段 6 的 React 渲染（约 12–22 ms），数据阶段都在 1 ms 以内（清除组的清除恢复约 50 ms 除外，本次未改）。
+- 首屏就绪耗时：桌面数据未显示稳定的首屏提速。8 个对照（4 组 × 2 种模式）里 7 个的 95% 区间含 0。
+  - 唯一不含 0 的是普通 Node 下「已有数据」：−1.23 ms（−2.75 ~ −0.09）。同组在 `QINGSHI_DISABLE_NODE_ASYNC_CONTEXT=1` 下是 +0.67 ms（−0.26 ~ 1.19），方向相反。
+  - 普通 Node 下「存在待恢复识别任务」+0.92 ms 的区间下限是 −0.0017 ms（表中 `-0.00`），刚好含 0。
+  - 首屏耗时主要是阶段 6 的 React 渲染（约 12–22 ms），数据阶段都在 1 ms 以内（清除组的清除恢复约 50 ms 除外，本次未改）。
 - 任务恢复段：「存在待恢复识别任务」p50 0.33 → 0.22 ms（普通）、0.33 → 0.19 ms（关闭异步上下文）；其余组持平。
 - 真机：`node:sqlite` 同步执行、没有跨线程往返。expo-sqlite 每次调用都要经原生线程往返，省下的调用在真机上的绝对收益须在 Android / Hermes 上实测，本次后置。
 
@@ -155,6 +163,8 @@ Node 数据阶段（执行器调用合计 / 任务恢复段调用 / 任务恢复
 | 90 天含中断 + 待收敛（2 条本机中断、1 条网关在途、2 条待收敛加拍） | 65→63；10→8；0.488/0.786→0.466/0.705；3.319/4.178→3.199/3.416 | 65→63；10→8；0.521/0.753→0.465/0.663；3.563/6.094→3.076/3.972 |
 | 365 天正常历史 | 30→28；3→1；0.039/0.053→0.047/0.097；1.920/2.303→2.213/2.307 | 30→28；3→1；0.048/0.137→0.036/0.062；2.775/3.054→1.888/2.036 |
 
+表中数值直接取旧脚本自身 JSON 的 `p50Ms` / `p95Ms` 字段（旧脚本同样用最近秩法，输出时已舍入到 0.001 ms），没有经 `report.mjs` 重算。
+
 旧脚本内置的恢复断言在两份检出上都通过：本机中断 `attempts=1` → `queued`、`attempts=3` → `failed_final`、网关在途保持 `processing`、两条加拍并入、修订号 1 → 2。旧 UI 脚本每轮的阶段顺序在基线与候选上相同。
 
 ## 5. 未做的事（依据数据）
@@ -169,17 +179,24 @@ Node 数据阶段（执行器调用合计 / 任务恢复段调用 / 任务恢复
 
 ## 6. 复跑命令
 
+只用完整提交 SHA，不依赖任何分支名；删掉 `codex/managed-cold-start` 后照样能跑。输出全部写到新建的临时目录，不碰本目录的 `runs/`。
+
 ```bash
-REPO="/Users/initial512/Desktop/AI健康APP"
-EV_COMMIT=$(git -C "$REPO" rev-parse codex/managed-cold-start)   # 本目录所在提交
+set -euo pipefail
+REPO="${REPO:-/Users/initial512/Desktop/AI健康APP}"                # 任何含下面三个提交的本机克隆
+NODE_MODULES="${NODE_MODULES:-$REPO/health-ai-app/node_modules}"    # 已安装依赖的 health-ai-app/node_modules
+EV_COMMIT=40ee002032d553ac860207f828fd01f3769f769e                  # 含修正版脚本的固定提交
 BASE=cb95be8e30ca6678a5901883f1dc15eeee514545
 CAND=dce4a02432044e73b2b69299bb4b9eb2f5d9c30d
+ROUNDS="${ROUNDS:-30}"; WARMUP="${WARMUP:-2}"                        # 冒烟复跑可调小
+ARCHIVED_NODE_ROUNDS="${ARCHIVED_NODE_ROUNDS:-15}"; ARCHIVED_UI_ROUNDS="${ARCHIVED_UI_ROUNDS:-5}"
+for sha in $EV_COMMIT $BASE $CAND; do git -C "$REPO" cat-file -e "$sha^{commit}"; done
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/p2-10-repro.XXXXXX"); OUT="$WORK/runs"; mkdir -p "$OUT"
 
 for sha in $BASE $CAND; do
   wt="$WORK/wt-${sha:0:7}"
   git -C "$REPO" worktree add --detach "$wt" "$sha"
-  ln -s "$REPO/health-ai-app/node_modules" "$wt/health-ai-app/node_modules"
+  ln -s "$NODE_MODULES" "$wt/health-ai-app/node_modules"
   git -C "$REPO" archive "$EV_COMMIT" docs/performance/evidence-p2-10-managed-cold-start | tar -x -C "$wt"
   # 源码范围必须干净，否则不要把结果标成该 SHA
   test -z "$(git -C "$wt" status --porcelain -- health-ai-app/App.tsx health-ai-app/src)" || { echo "dirty $wt"; exit 1; }
@@ -188,12 +205,12 @@ done
 run() { # $1=短 SHA  $2=标签  $3=normal|disabled
   cd "$WORK/wt-$1/health-ai-app"
   if [ "$3" = disabled ]; then M="QINGSHI_DISABLE_NODE_ASYNC_CONTEXT=1"; else M=""; fi
-  env -u QINGSHI_DISABLE_NODE_ASYNC_CONTEXT $M BENCH_LABEL=$2 BENCH_ROUNDS=30 BENCH_WARMUP=2 BENCH_OUT="$OUT/managed-$2-$3.json" \
+  env -u QINGSHI_DISABLE_NODE_ASYNC_CONTEXT $M BENCH_LABEL=$2 BENCH_ROUNDS=$ROUNDS BENCH_WARMUP=$WARMUP BENCH_OUT="$OUT/managed-$2-$3.json" \
     npx jest --config ../docs/performance/evidence-p2-10-managed-cold-start/jest.bench.config.cjs --runInBand
   A=../docs/performance/evidence-p1-15-p2-9-p2-10
-  env -u QINGSHI_DISABLE_NODE_ASYNC_CONTEXT $M BENCH_LABEL=$2 BENCH_ROUNDS=15 BENCH_OUT="$OUT/archived-node-$2-$3.json" \
+  env -u QINGSHI_DISABLE_NODE_ASYNC_CONTEXT $M BENCH_LABEL=$2 BENCH_ROUNDS=$ARCHIVED_NODE_ROUNDS BENCH_OUT="$OUT/archived-node-$2-$3.json" \
     node --import ./__tests__/helpers/externalNetworkGuard.cjs --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON $A/p2-10-coldstart-node.bench.ts
-  env -u QINGSHI_DISABLE_NODE_ASYNC_CONTEXT $M BENCH_LABEL=$2 BENCH_ROUNDS=5 BENCH_OUT="$OUT/archived-ui-$2-$3.json" \
+  env -u QINGSHI_DISABLE_NODE_ASYNC_CONTEXT $M BENCH_LABEL=$2 BENCH_ROUNDS=$ARCHIVED_UI_ROUNDS BENCH_OUT="$OUT/archived-ui-$2-$3.json" \
     npx jest --config $A/jest.bench.config.cjs --runInBand p2-10-coldstart-ui.bench.tsx
 }
 # 交替运行，减少机器状态漂移
@@ -205,6 +222,13 @@ run cb95be8 baseline-cb95be8 disabled; run dce4a02 candidate-dce4a02 disabled
 node "$WORK/wt-dce4a02/docs/performance/evidence-p2-10-managed-cold-start/report.mjs" "$OUT"
 
 for sha in $BASE $CAND; do git -C "$REPO" worktree remove --force "$WORK/wt-${sha:0:7}"; done
+echo "outputs: $OUT"
+```
+
+只从归档 `runs/` 重新生成第 3 节表格（不带参数，读取 `report.mjs` 旁边的 `runs/`；路径含中文也可）：
+
+```bash
+cd docs/performance/evidence-p2-10-managed-cold-start && node report.mjs
 ```
 
 ## 7. 回归（候选 `dce4a02`，两种模式结果相同）
