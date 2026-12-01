@@ -946,3 +946,329 @@ def test_0021_jpeg_payload_switch_and_rollback_sqlite(tmp_path, monkeypatch):
 
 def test_0021_jpeg_payload_switch_and_rollback_postgresql(tmp_path, monkeypatch):
     _jpeg_payload_switch_and_rollback(postgres_migration_url(monkeypatch), tmp_path)
+
+
+def _downgrade_guard(url, tmp_path):
+    """0021 -> 0020 refuses any jpeg-v1 trace and fences concurrent payload writes."""
+    import base64
+    import importlib.util
+    import json
+    import os
+    import re
+    import threading
+    import time
+    from pathlib import Path
+    import pytest
+    from sqlalchemy import event, text
+    from sqlalchemy.engine import Engine
+    from sqlalchemy.exc import OperationalError, ProgrammingError
+    from sqlalchemy.orm import Session
+    from app.ai_admin import configure_synthetic
+    from app.auth_schemas import CURRENT_AGREEMENTS
+    from app.config import Settings
+    from app.db import AccountAgreement, AIPayload, User
+    from app.gateway_provider import FakeProvider, build_request
+    from app.queue import JPEG_PAYLOAD, Queue
+    from app.schemas import Recognition
+    from app.worker import Worker
+    from test_recognition_jpeg_payload import photo
+
+    backend = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location(
+        "migration_0021", backend / "migrations/versions/0021_recognition_jpeg_payload.py"
+    )
+    m0021 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m0021)
+    # The runbook drain query uses exactly the migration's PostgreSQL predicate.
+    drain = re.search(
+        r'-c "(SELECT COUNT\(\*\) AS jpeg_payloads FROM ai_payloads WHERE (.+?))"',
+        (backend / "ops/README.md").read_text(),
+    )
+    assert drain and drain.group(2) == m0021.JPEG_ROWS["postgresql"]
+
+    key = tmp_path / "content.key"
+    key.write_bytes(os.urandom(32))
+    key.chmod(0o600)
+    marker = tmp_path / "epoch"
+    marker.write_text("00000000-0000-4000-8000-000000000121")
+    settings = Settings(
+        environment="test",
+        auth_mode="account",
+        provider="mock",
+        database_url=url,
+        auth_pepper="synthetic-test-rate-pepper-at-least-32",
+        content_key_file=str(key),
+        dispatch_marker_file=str(marker),
+        ai_creates_per_minute=100,
+    )
+    engine = create_engine(url)
+    pg = engine.dialect.name == "postgresql"
+    now = [1_800_000_000]
+    evidence = os.getenv("QINGSHI_JPEG_GUARD_EVIDENCE")
+
+    def record(case, **seen):
+        if evidence:
+            with open(evidence, "a") as out:
+                out.write(json.dumps({"db": engine.dialect.name, "case": case} | seen) + "\n")
+
+    def downgrade():
+        command.downgrade(Config("alembic.ini"), "0020")
+
+    def columns():
+        return {c["name"] for c in inspect(engine).get_columns("ai_payloads")}
+
+    def jpeg_rows():
+        sql = drain.group(1) if pg else (
+            "SELECT COUNT(*) FROM ai_payloads WHERE " + m0021.JPEG_ROWS["sqlite"]
+        )
+        with engine.connect() as db:
+            return db.exec_driver_sql(sql).scalar_one()
+
+    def state():
+        with engine.connect() as db:
+            sql = db.exec_driver_sql
+            return {
+                "revision": sql("SELECT version_num FROM alembic_version").scalar_one(),
+                "images": sql("SELECT request_id, image FROM ai_payloads ORDER BY 1").all()
+                if "image" in columns()
+                else None,
+                "payloads": sql(
+                    "SELECT request_id, body, expires_at FROM ai_payloads ORDER BY 1"
+                ).all(),
+                "requests": sql(
+                    "SELECT id, state, fence, lease_owner FROM ai_requests ORDER BY 1"
+                ).all(),
+                "reservations": sql("SELECT * FROM ai_reservations ORDER BY 1").all(),
+                "budgets": sql("SELECT * FROM budget_accounts ORDER BY 1").all(),
+                "ledger": sql("SELECT COUNT(*) FROM cost_ledger").scalar_one(),
+            }
+
+    def refused(case):
+        before = state()
+        with pytest.raises(RuntimeError, match="drain"):
+            downgrade()
+        assert before["revision"] == "0021" and state() == before
+        record(case, refused="drain", jpeg_rows=jpeg_rows())
+
+    def set_image(rid, value):
+        with Session(engine) as db, db.begin():
+            db.get(AIPayload, rid).image = value
+
+    def cancel(rid):
+        assert queue.access(rid, "u1", "cancel")["state"] == "cancelled"
+
+    command.upgrade(Config("alembic.ini"), "head")
+    queue = Queue(engine, settings, lambda: now[0])
+    with Session(engine) as db, db.begin():
+        db.add(User(id="u1", email="u1@example.com", password_hash="fixture", status="active", created_at=now[0]))
+        db.flush()
+        db.add(
+            AccountAgreement(
+                user_id="u1",
+                terms_version=CURRENT_AGREEMENTS.terms_version,
+                privacy_version=CURRENT_AGREEMENTS.privacy_version,
+                accepted_at=now[0],
+            )
+        )
+    configure_synthetic(engine, "u1")
+    queue.authorize_empty()
+
+    def enqueue(document, legacy=False, target=None):
+        target = target or queue
+        if legacy:  # The payload write of 39eff7d: one JSON envelope, no image.
+            target._seal_payload = lambda rid, kind, payload, image: {
+                "body": target.vault.seal(payload, rid + ":payload")
+            }
+        try:
+            raw = base64.b64decode(document["image"]["base64"])
+            body = Recognition.model_validate(document)
+            now[0] += 1
+            return target.enqueue(body, "recognition", "u1", document["operation_id"], raw)[
+                "request_id"
+            ]
+        finally:
+            target.__dict__.pop("_seal_payload", None)
+
+    legacy_doc = photo()
+    legacy = enqueue(legacy_doc, legacy=True)
+    tagged = enqueue(photo())
+    assert jpeg_rows() == 1
+
+    # 1. The tag alone refuses, even with image NULL.
+    set_image(tagged, None)
+    assert jpeg_rows() == 1
+    refused("tag_without_image")
+    cancel(tagged)
+    assert jpeg_rows() == 0
+
+    # 2. Image bytes alone refuse, even on an untagged JSON row.
+    set_image(legacy, b"stray-image-bytes")
+    assert jpeg_rows() == 1
+    refused("image_without_tag")
+    set_image(legacy, None)
+    assert jpeg_rows() == 0
+
+    # 3. Writer first: an uncommitted jpeg-v1 insert makes the fence fail.
+    inserted, release, out = threading.Event(), threading.Event(), {}
+    admit = queue._admit
+
+    def paused_admit(db, kind, user_id, recent, *, locked):
+        if locked:  # runs after the payload INSERT, inside enqueue's transaction
+            inserted.set()
+            assert release.wait(30)
+        return admit(db, kind, user_id, recent, locked=locked)
+
+    def write():
+        try:
+            out["writer"] = enqueue(photo())
+        except Exception as error:  # reported to the main thread
+            out["writer"] = error
+
+    queue._admit = paused_admit
+    writer = threading.Thread(target=write)
+    writer.start()
+    try:
+        assert inserted.wait(10)
+        before = state()
+        started = time.monotonic()
+        with pytest.raises(OperationalError, match="lock") as caught:
+            downgrade()
+        assert state() == before
+        record(
+            "writer_first",
+            downgrade_error=str(caught.value.orig).splitlines()[0],
+            waited_s=round(time.monotonic() - started, 2),
+        )
+    finally:
+        release.set()
+        writer.join(30)
+        del queue._admit
+    written = out["writer"]
+    assert isinstance(written, str), written
+    assert jpeg_rows() == 1
+    refused("writer_first_committed")
+    cancel(written)
+    assert jpeg_rows() == 0
+
+    # 4. Migration first: it holds the fence across check and drop; a payload
+    # write that starts meanwhile is blocked and never lands.
+    checked, resume, out = threading.Event(), threading.Event(), {}
+
+    def pause(conn, cursor, statement, parameters, context, executemany):
+        if threading.current_thread().name == "downgrade-0021" and statement.startswith(
+            "SELECT 1 FROM ai_payloads WHERE"
+        ):
+            checked.set()
+            assert resume.wait(30)
+
+    def migrate():
+        try:
+            downgrade()
+            out["migration"] = "ok"
+        except Exception as error:
+            out["migration"] = error
+
+    def locks(granted):
+        with engine.connect() as db:
+            return db.execute(
+                text(
+                    "SELECT mode FROM pg_locks WHERE relation = to_regclass('ai_payloads')"
+                    " AND granted = :granted"
+                ),
+                {"granted": granted},
+            ).scalars().all()
+
+    before = state()
+    blocked_writer = (
+        queue
+        if pg
+        else Queue(create_engine(url, connect_args={"timeout": 0.5}), settings, lambda: now[0])
+    )
+    seen = {}
+    event.listen(Engine, "after_cursor_execute", pause)
+    migration = threading.Thread(target=migrate, name="downgrade-0021")
+    migration.start()
+    try:
+        assert checked.wait(20)
+        writer = threading.Thread(
+            target=lambda: out.__setitem__("writer", _try(enqueue, photo(), target=blocked_writer))
+        )
+        writer.start()
+        if pg:
+            seen["held"] = locks(True)
+            assert "AccessExclusiveLock" in seen["held"]
+            deadline = time.monotonic() + 10
+            while "RowExclusiveLock" not in locks(False):
+                assert time.monotonic() < deadline
+                time.sleep(0.02)
+            seen["waiting"] = locks(False)
+            assert writer.is_alive()
+        else:
+            writer.join(10)
+            assert isinstance(out["writer"], OperationalError)
+            assert "locked" in str(out["writer"])
+            seen["writer_error"] = str(out["writer"].orig)
+    finally:
+        resume.set()
+        migration.join(30)
+        event.remove(Engine, "after_cursor_execute", pause)
+        writer.join(30)
+    assert out["migration"] == "ok", out["migration"]
+    if pg:
+        assert isinstance(out["writer"], ProgrammingError), out["writer"]
+        assert 'column "image"' in str(out["writer"].orig)
+        seen["writer_error"] = str(out["writer"].orig).splitlines()[0]
+    after = state()
+    assert after["revision"] == "0020" and "image" not in columns()
+    assert {k: after[k] for k in ("payloads", "requests", "reservations", "budgets", "ledger")} == {
+        k: before[k] for k in ("payloads", "requests", "reservations", "budgets", "ledger")
+    }
+    record("migration_first", **seen)
+
+    # 5. Drained and downgraded: the JSON task opens exactly as 39eff7d opens it.
+    with engine.connect() as db:
+        body = db.execute(
+            text("SELECT body FROM ai_payloads WHERE request_id = :id"), {"id": legacy}
+        ).scalar_one()
+    body = json.loads(body) if isinstance(body, str) else body
+    clear = Recognition.model_validate(legacy_doc).model_dump(mode="json")
+    assert body["_sealed"] == "aes256gcm-v1" and body["_sealed"] != JPEG_PAYLOAD
+    assert queue.vault.open(body, legacy + ":payload") == clear
+    command.upgrade(Config("alembic.ini"), "head")
+    sent = []
+
+    class Recorder(FakeProvider):
+        def execute(self, kind, request):
+            sent.append(request)
+            return super().execute(kind, request)
+
+    assert Worker(queue, Recorder(), "w").run_one()
+    assert sent == [build_request("recognition", clear)]
+    with engine.connect() as db:
+        assert db.execute(
+            text("SELECT state FROM ai_requests WHERE id = :id"), {"id": legacy}
+        ).scalar_one() == "succeeded"
+    record("drained", legacy_dispatched=True)
+    blocked_writer.engine.dispose()
+    engine.dispose()
+
+
+def _try(call, *args, **kwargs):
+    try:
+        return call(*args, **kwargs)
+    except Exception as error:
+        return error
+
+
+def test_0021_downgrade_guard_sqlite(tmp_path, monkeypatch):
+    url = f"sqlite:///{tmp_path}/jpeg-guard.sqlite"
+    monkeypatch.setenv("AUTH_MODE", "account")
+    monkeypatch.setenv("ENVIRONMENT", "test")
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("AUTH_PEPPER", "synthetic-test-rate-pepper-at-least-32")
+    monkeypatch.setenv("MOCK_ACCESS_TOKEN", "synthetic-migration-token-only")
+    _downgrade_guard(url, tmp_path)
+
+
+def test_0021_downgrade_guard_postgresql(tmp_path, monkeypatch):
+    _downgrade_guard(postgres_migration_url(monkeypatch), tmp_path)

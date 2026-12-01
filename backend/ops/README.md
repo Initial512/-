@@ -165,14 +165,14 @@ curl -fsS http://127.0.0.1:8000/health/ready
 "${dc[@]}" up -d --no-deps --no-build --pull never worker account-maintenance
 ```
 
-回退时先停新版 API，让新版 Worker 派发完剩余的 `jpeg-v1` 任务，再降级。还有 `jpeg-v1` 载荷时 `downgrade 0020` 会拒绝执行，不删除排队内容：
+回退时先停新版 API，让新版 Worker 派发完剩余的 `jpeg-v1` 任务，再降级。只要有一行 `body` 带 `aes256gcm-jpeg-v1` 标记或 `image` 非空，`downgrade 0020` 就拒绝执行，不删除排队内容。降级先以 `ACCESS EXCLUSIVE ... NOWAIT` 锁住 `ai_payloads`，再在同一事务里检查并删列：仍有写方或读方持锁时报 `could not obtain lock` 并回滚，停掉它后重试即可；锁住之后开始的载荷写入会等待，降级提交后因 `image` 列已删而失败。下面的排空查询与降级检查用同一判定：
 
 ```bash
 OLD_IMAGE_REF='saved.repository/qingshi-backend@sha256:REPLACE_WITH_VERIFIED_0020_DIGEST'
 "${dc[@]}" stop api
 # 重复执行，直到为 0；也可等载荷到期后由 Worker 清理。
 "${dc[@]}" exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 \
-  -c 'SELECT COUNT(*) AS jpeg_payloads FROM ai_payloads WHERE image IS NOT NULL'
+  -c "SELECT COUNT(*) AS jpeg_payloads FROM ai_payloads WHERE image IS NOT NULL OR body->>'_sealed' = 'aes256gcm-jpeg-v1'"
 "${dc[@]}" stop worker account-maintenance
 r --entrypoint alembic api downgrade 0020
 r --entrypoint alembic api current
@@ -183,4 +183,4 @@ curl -fsS http://127.0.0.1:8000/health/ready
 "${dc[@]}" up -d --no-deps --no-build --pull never worker account-maintenance
 ```
 
-`tests/test_migration.py::test_0021_jpeg_payload_switch_and_rollback_*` 在 SQLite 和隔离 PostgreSQL 上执行 `0021→0020→0021`、有 `jpeg-v1` 时拒绝降级、派发两种格式、排空后 `0021→0020→0021`，并检查请求、预留、账本、载荷和新旧 readiness。
+`tests/test_migration.py::test_0021_jpeg_payload_switch_and_rollback_*` 在 SQLite 和隔离 PostgreSQL 上执行 `0021→0020→0021`、有 `jpeg-v1` 时拒绝降级、派发两种格式、排空后 `0021→0020→0021`，并检查请求、预留、账本、载荷和新旧 readiness。`tests/test_migration.py::test_0021_downgrade_guard_*` 覆盖带标记但 `image` 为空、无标记但 `image` 非空两种拒绝，用两条连接固定检查与并发写入的先后，并在 PostgreSQL 上执行本节的排空查询。
