@@ -555,8 +555,18 @@ export function auditTransactionNestingSource(sourceLabel: string, contents: str
   ): string[] => {
     const root = chain[0]!;
     const binding = root === 'this' ? null : resolveBinding(scope, root);
-    const position = binding && isLocalTo(binding, boundary) ? accessPosition : transactionPosition;
-    return possibleReceiverKeys(scope, chain, position);
+    if (binding && isLocalTo(binding, boundary)) return possibleReceiverKeys(scope, chain, accessPosition);
+    const keys = possibleReceiverKeys(scope, chain, transactionPosition);
+    if (!binding) return keys;
+    // A queued callback may run before or after later writes to a captured alias.
+    // Keep the call-site sources and add every later source instead of dropping either ordering.
+    for (const entry of binding.derivedDbKeyHistory) {
+      if (entry.position <= transactionPosition) continue;
+      const rootKey = entry.key ?? `b${binding.id}`;
+      const key = chain.length === 1 ? rootKey : `${rootKey}.${chain.slice(1).join('.')}`;
+      if (!keys.includes(key)) keys.push(key);
+    }
+    return keys;
   };
   const executionReceiverMatches = (
     scope: Scope,

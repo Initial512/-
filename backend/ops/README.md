@@ -102,13 +102,13 @@ r --entrypoint alembic api upgrade 0020
 r --entrypoint alembic api current
 # 3. 核对用户/全站对象数、字节和 pending；不一致则禁止放流。
 r --entrypoint python api -m ops.photo_quota_check
-# 与停写前脱敏摘要比较照片、分块、删除标记、预留和账本。
+# 与停写前脱敏聚合摘要比较照片、分块、删除标记、预留和账本；不输出原始标识或完整账务行。
 "${dc[@]}" exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 \
-  -c 'SELECT user_id,meal_id,photo_id,byte_size,received,deleted,verified_at FROM meal_photo_backups ORDER BY 1,2,3' \
-  -c 'SELECT user_id,meal_id,photo_id,"offset",octet_length(content) FROM meal_photo_chunks ORDER BY 1,2,3,4' \
-  -c 'SELECT scope,scope_id,object_count,byte_size,pending_bytes FROM photo_quotas ORDER BY 1,2' \
-  -c 'SELECT * FROM ai_reservations ORDER BY request_id' \
-  -c 'SELECT * FROM cost_ledger ORDER BY id'
+  -c 'SELECT COUNT(*) AS photo_rows,COALESCE(SUM(byte_size),0) AS byte_size,COALESCE(SUM(received),0) AS received,COUNT(*) FILTER (WHERE deleted) AS deleted_rows,COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups' \
+  -c 'SELECT COUNT(*) AS chunk_rows,COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks' \
+  -c 'SELECT scope,COUNT(*) AS scope_rows,COALESCE(SUM(object_count),0) AS object_count,COALESCE(SUM(byte_size),0) AS byte_size,COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope' \
+  -c 'SELECT state,COUNT(*) AS reservation_rows,COALESCE(SUM(amount),0) AS reserved_amount,COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state' \
+  -c 'SELECT event,COUNT(*) AS ledger_rows,COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'
 # 4. 启动同一候选镜像并检查实际新版 readiness，再恢复其余写方。
 "${dc[@]}" up -d --no-deps --no-build --pull never api
 curl -fsS http://127.0.0.1:8000/health/ready
@@ -125,17 +125,17 @@ OLD_IMAGE_REF='saved.repository/qingshi-backend@sha256:REPLACE_WITH_MATCHING_OLD
 # 按既有规程重新备份。降级仍使用含 0020 脚本的候选镜像，不能先切旧镜像。
 r --entrypoint alembic api downgrade "$TARGET_REVISION"
 r --entrypoint alembic api current
-# 再次比较照片、分块、删除标记、历史预留和账本。
+# 再次以脱敏聚合统计比较照片、分块、删除标记、历史预留和账本。
 "${dc[@]}" exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 \
-  -c 'SELECT user_id,meal_id,photo_id,byte_size,received,deleted,verified_at FROM meal_photo_backups ORDER BY 1,2,3' \
-  -c 'SELECT user_id,meal_id,photo_id,"offset",octet_length(content) FROM meal_photo_chunks ORDER BY 1,2,3,4' \
-  -c 'SELECT * FROM ai_reservations ORDER BY request_id' \
-  -c 'SELECT * FROM cost_ledger ORDER BY id'
+  -c 'SELECT COUNT(*) AS photo_rows,COALESCE(SUM(byte_size),0) AS byte_size,COALESCE(SUM(received),0) AS received,COUNT(*) FILTER (WHERE deleted) AS deleted_rows,COUNT(*) FILTER (WHERE verified_at IS NOT NULL) AS verified_rows FROM meal_photo_backups' \
+  -c 'SELECT COUNT(*) AS chunk_rows,COALESCE(SUM(octet_length(content)),0) AS content_bytes FROM meal_photo_chunks' \
+  -c 'SELECT state,COUNT(*) AS reservation_rows,COALESCE(SUM(amount),0) AS reserved_amount,COALESCE(SUM(actual),0) AS actual_amount FROM ai_reservations GROUP BY state ORDER BY state' \
+  -c 'SELECT event,COUNT(*) AS ledger_rows,COALESCE(SUM(amount),0) AS ledger_amount FROM cost_ledger GROUP BY event ORDER BY event'
 # 0020→0019 必须移除 content_kid、保留照片配额；0018/0017 不应有 photo_quotas 表。
 if [ "$TARGET_REVISION" = "0019" ]; then
   "${dc[@]}" exec -T db psql -U qingshi -d qingshi -v ON_ERROR_STOP=1 \
     -c "SELECT COUNT(*) AS content_kid_columns FROM information_schema.columns WHERE table_name='meal_photo_backups' AND column_name='content_kid'" \
-    -c 'SELECT scope,scope_id,object_count,byte_size,pending_bytes FROM photo_quotas ORDER BY 1,2'
+    -c 'SELECT scope,COUNT(*) AS scope_rows,COALESCE(SUM(object_count),0) AS object_count,COALESCE(SUM(byte_size),0) AS byte_size,COALESCE(SUM(pending_bytes),0) AS pending_bytes FROM photo_quotas GROUP BY scope ORDER BY scope'
   r --entrypoint python api -m ops.photo_quota_check
 fi
 # 确认 current 与 TARGET_REVISION 一致后才切旧镜像，检查实际旧版 readiness。

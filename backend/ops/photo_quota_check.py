@@ -33,9 +33,9 @@ def main():
                 if row[0] != "user" or any(row[2:])
             }
         if actual != expected:
-            missing = sorted(expected - actual)
-            extra = sorted(actual - expected)
-            raise SystemExit(f"photo quota mismatch: missing={missing} extra={extra}")
+            missing = expected - actual
+            extra = actual - expected
+            raise SystemExit(f"photo quota mismatch: missing={len(missing)} extra={len(extra)}")
         print(f"photo quota consistent: {len(actual)} scope rows")
     finally:
         engine.dispose()

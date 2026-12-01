@@ -376,6 +376,38 @@ for (const method of ['transaction', 'readTransaction']) {
   });
 }
 
+for (const method of ['transaction', 'readTransaction']) {
+  test(`transaction audit includes captured aliases reassigned after ${method} is queued`, () => {
+    const source = `
+      async function queuedAlias(root, independentRoot) {
+        const entry = root.openScope();
+        const sibling = root.openScope();
+        let alias = independentRoot.openScope();
+        const pending = entry.${method}(async tx => {
+          await tx.getFirstAsync('SELECT 1');
+          await new Promise(resolve => setTimeout(resolve, 0));
+          await alias.getFirstAsync('SELECT 2');
+        });
+        alias = sibling;
+        await pending;
+      }
+      async function legitimate(root, independentRoot) {
+        const entry = root.openScope();
+        const sibling = root.openScope();
+        await entry.${method}(async tx => {
+          await new Promise(resolve => setTimeout(resolve, 0));
+          await tx.getFirstAsync('SELECT 3');
+        });
+        await sibling.getFirstAsync('SELECT 4');
+        await independentRoot.openScope().getFirstAsync('SELECT 5');
+      }
+    `;
+    const hits = auditTransactionNestingSource('queuedAlias.ts', source);
+    assert.equal(hits.length, 1);
+    assert.match(hits[0]!, /nested source "alias" of "entry" access inside transaction callback/);
+  });
+}
+
 test('transaction audit terminates on recursive property aliases in tx-only callbacks', () => {
   const source = `
     async function write(db, folder) {

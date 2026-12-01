@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 
 import { AccountError, createAccountHttp } from '../src/application/accounts/api.ts';
-import { HEALTH_SYNC_CONSENT_VERSION, CloudSyncController, clearSyncBusinessData, type CloudSyncCleanup } from '../src/application/cloudSync.ts';
+import { HEALTH_SYNC_CONSENT_VERSION, CloudSyncController, clearSyncBusinessData, instrumentCloudSyncWrites, type CloudSyncCleanup } from '../src/application/cloudSync.ts';
 import { applyRemoteRecord, getSyncState, initializeSyncState, saveWeightEntry, serializeDirtyOutbox, withRemoteApplyGuard, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { cancelMeal, createMealWithPhotoAndJob, setMealType, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeTempDir, openNodeDb, traceSql } from './helpers/nodeAdapters.ts';
@@ -129,6 +129,54 @@ test('本地写入、前台和手动同步立即唤醒，后台及旧账号实�
     await advance(600_000);
     assert.equal(pulls(), 5, '关闭旧账号实例后不得继续请求');
   } finally { await f.close(); }
+});
+
+test('在途业务写入于 pause 后提交时保持后台静默，回前台再同步', async t => {
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    if (call.path === '/v1/sync/push') {
+      const operations = call.body.operations as Record<string, unknown>[];
+      return { generation: 1, results: operations.map(operation => ({ ...operation, status: 'accepted', revision: 1 })) };
+    }
+    throw new Error(`unexpected ${call.path}`);
+  }, { debounceMs: 0 });
+  const advance = fakeSyncClock(t);
+  const calls = (path: string) => f.calls.filter(call => call.path === path).length;
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let pauseBeforeCommit = true;
+  const run = f.opened.db.runAsync.bind(f.opened.db);
+  f.opened.db.runAsync = async (sql, params) => {
+    if (pauseBeforeCommit && sql.startsWith('INSERT INTO weight_entries')) {
+      pauseBeforeCommit = false;
+      entered.resolve();
+      await release.promise;
+    }
+    return run(sql, params);
+  };
+  const businessDb = instrumentCloudSyncWrites(f.opened.db, () => f.controller.notifyLocalChange());
+  try {
+    await f.opened.db.runAsync("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+    const write = saveWeightEntry(businessDb, { id: 'paused-weight', measuredAt: 100, weightKg: 68, now: 100 });
+    await entered.promise;
+    f.controller.pause();
+    release.resolve();
+    await write;
+    await advance(0);
+    assert.equal(calls('/v1/sync/push'), 0);
+    assert.equal(calls('/v1/sync/pull'), 0);
+    assert.equal((await f.opened.db.getFirstAsync<{ id: string }>("SELECT id FROM weight_entries WHERE id='paused-weight'"))?.id, 'paused-weight');
+    assert.equal((await f.opened.db.getFirstAsync<{ pending: number }>("SELECT COUNT(*) AS pending FROM sync_outbox WHERE state='pending'"))?.pending, 1);
+
+    f.controller.start();
+    await advance(0);
+    assert.equal(calls('/v1/sync/push'), 1);
+    assert.equal(calls('/v1/sync/pull'), 1);
+    assert.equal((await f.opened.db.getFirstAsync<{ pending: number }>("SELECT COUNT(*) AS pending FROM sync_outbox WHERE state='pending'"))?.pending, 0);
+  } finally {
+    release.resolve();
+    await f.close();
+  }
 });
 
 test('可恢复 SQLite BUSY 自动重试，持续失败有界且后台和关闭后停止', async t => {
@@ -364,6 +412,69 @@ test('失败状态落库 BUSY 仍保留自动重试', async t => {
     assert.equal((await getSyncState(db))?.last_status, 'idle');
   } finally { await f.close(); }
 });
+
+for (const trigger of ['local', 'foreground', 'manual'] as const) {
+  test(`429 状态写入 BUSY 时 ${trigger} 不得绕过 300 秒 Retry-After`, async t => {
+    const now = { value: 1000 };
+    let firstPull = true;
+    const f = await fixture(async call => {
+      if (call.path === '/v1/sync/push') {
+        const operations = call.body.operations as Record<string, unknown>[];
+        return { generation: 1, results: operations.map(operation => ({ ...operation, status: 'accepted', revision: 1 })) };
+      }
+      if (call.path === '/v1/sync/pull') {
+        if (firstPull) {
+          firstPull = false;
+          throw new AccountError(429, 'rate_limited', 300_000);
+        }
+        return emptyPull(call);
+      }
+      throw new Error(`unexpected ${call.path}`);
+    }, { now, debounceMs: 0 });
+    const tick = fakeSyncClock(t);
+    const advance = async (ms: number) => { now.value += ms; await tick(ms); };
+    const db = f.opened.db;
+    const run = db.runAsync.bind(db);
+    const pulls = () => f.calls.filter(call => call.path === '/v1/sync/pull').length;
+    const pushes = () => f.calls.filter(call => call.path === '/v1/sync/push').length;
+    let failStatus = true;
+    db.runAsync = async (sql, args) => {
+      if (failStatus && sql.startsWith('UPDATE sync_state SET last_status=?,last_error=?,failures=?')) {
+        failStatus = false;
+        throw new Error('SQLITE_BUSY: database is locked');
+      }
+      return run(sql, args);
+    };
+    try {
+      await run("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+      await f.controller.runNow();
+      assert.equal(pulls(), 1);
+      assert.equal((await getSyncState(db))?.retry_after, 0, 'BUSY 使持久化期限保持未写入');
+
+      if (trigger === 'local') {
+        await saveWeightEntry(db, { id: 'retry-after-weight', measuredAt: 100, weightKg: 68, now: 100 });
+        f.controller.notifyLocalChange();
+        await advance(0);
+      } else if (trigger === 'foreground') {
+        f.controller.pause();
+        f.controller.start();
+        await advance(0);
+      } else {
+        await f.controller.runNow('manual');
+      }
+      assert.equal(pulls(), 1);
+      assert.equal(pushes(), 0);
+      await advance(299_999);
+      assert.equal(pulls(), 1, '到期前一毫秒不得重发');
+      assert.equal(pushes(), 0);
+      await advance(1);
+      assert.equal(pulls(), 2, '到达原绝对期限后恢复');
+      assert.equal(pushes(), trigger === 'local' ? 1 : 0);
+      assert.equal((await getSyncState(db))?.last_status, 'idle');
+      assert.equal((await getSyncState(db))?.retry_after, 0);
+    } finally { await f.close(); }
+  });
+}
 
 test('首次快照保留版本号相同的不同营养计划，同一 ID 的本机变更及餐食删除进入正常推送', async () => {
   const stored = planRecord('local-plan', null);

@@ -714,7 +714,11 @@ def install_photo_routes(router, sync, principal):
             authorize(db, who, body[0], read_only=True)
             receipts = set()
             manifests = {}
-            for photo in {ref.model_dump_json(): ref for ref in body}.values():
+            photos = sorted(
+                {ref.model_dump_json(): ref for ref in body}.values(),
+                key=lambda photo: (photo.meal_id, str(photo.photo_id)),
+            )
+            for photo in photos:
                 if (photo.device_id, photo.generation) != (
                     body[0].device_id,
                     body[0].generation,

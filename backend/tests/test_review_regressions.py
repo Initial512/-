@@ -486,18 +486,26 @@ def test_0020_runbook_and_quota_module_entrypoint_enforce_restore_gate(tmp_path)
     command = [sys.executable, "-m", "ops.photo_quota_check"]
     consistent = subprocess.run(command, cwd=backend_dir, env=process_env, capture_output=True, text=True, timeout=15)
     assert consistent.returncode == 0, consistent.stderr
-    assert "photo quota consistent" in consistent.stdout
+    assert consistent.stdout == "photo quota consistent: 3 scope rows\n"
 
     with sqlite3.connect(database) as db:
-        db.execute("UPDATE photo_quotas SET pending_bytes=pending_bytes+1 WHERE scope='site'")
+        db.execute("UPDATE photo_quotas SET object_count=object_count+1 WHERE scope='user' AND scope_id='owner'")
     restore_marker = tmp_path / "restore-started"
     gated = subprocess.run(
         ["sh", "-c", 'set -e; "$1" -m ops.photo_quota_check; touch "$2"', "sh", sys.executable, str(restore_marker)],
         cwd=backend_dir, env=process_env, capture_output=True, text=True, timeout=15,
     )
     assert gated.returncode != 0
-    assert "photo quota mismatch" in gated.stderr
+    assert gated.stderr == "photo quota mismatch: missing=1 extra=1\n"
+    assert "owner" not in gated.stderr and "other" not in gated.stderr
     assert not restore_marker.exists()
+    for unsafe in (
+        "SELECT user_id,meal_id,photo_id",
+        "SELECT scope,scope_id",
+        "SELECT * FROM ai_reservations",
+        "SELECT * FROM cost_ledger",
+    ):
+        assert unsafe not in runbook
 
 
 def test_release_entrypoints_emit_observability_events_under_default_logging(tmp_path):

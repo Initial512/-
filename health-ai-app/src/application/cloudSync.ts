@@ -111,6 +111,7 @@ export class CloudSyncController {
   private paused = false;
   private idleLevel = 0;
   private retryFailures = 0;
+  private retryNotBefore = 0;
   private flight: Promise<void> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private queuedRunAt: number | null = null;
@@ -171,7 +172,6 @@ export class CloudSyncController {
 
   notifyLocalChange(): void {
     if (!this.active || !this.automaticStarted) return;
-    this.paused = false;
     this.idleLevel = 0;
     this.scheduleAt(this.now() + this.debounceMs);
   }
@@ -183,6 +183,7 @@ export class CloudSyncController {
 
   private scheduleAt(runAt: number): void {
     if (!this.active || this.paused) return;
+    runAt = Math.max(runAt, this.retryNotBefore);
     if (this.flight || this.resetting || this.changingConsent) {
       this.queuedRunAt = Math.min(this.queuedRunAt ?? runAt, runAt);
       return;
@@ -501,7 +502,8 @@ export class CloudSyncController {
       await this.observe('status_finish', () => this.db.runAsync("UPDATE sync_state SET last_status='offline',updated_at=? WHERE id=1", [this.now()]));
       return null;
     }
-    if (state.retry_after > this.now()) { this.scheduleAt(state.retry_after); return null; }
+    const retryAfter = Math.max(state.retry_after, this.retryNotBefore);
+    if (retryAfter > this.now()) { this.scheduleAt(retryAfter); return null; }
     if (this.accountScopedConsent) {
       const receipt = await this.observe('consent', () => this.readAccountConsent());
       if (this.changingConsent) return null;
@@ -545,6 +547,7 @@ export class CloudSyncController {
       await this.db.runAsync(`UPDATE sync_state SET last_status='idle',last_error=NULL,failures=0,retry_after=0,updated_at=?
         WHERE id=1 AND owner_user_id=? AND dataset_id=?`, [this.now(), this.ownerUserId, this.datasetId]);
     });
+    this.retryNotBefore = 0;
     const left = await this.db.getFirstAsync('SELECT 1 FROM sync_outbox WHERE payload_json IS NULL');
     if (!left) await this.db.runAsync('UPDATE sync_state SET bootstrap_manifest_json=NULL WHERE id=1 AND bootstrap_complete=1 AND NOT EXISTS (SELECT 1 FROM sync_outbox)');
     this.afterSync?.();
@@ -868,6 +871,10 @@ export class CloudSyncController {
       const jitter = Math.floor(Math.random() * Math.min(1000, backoff));
       return error instanceof AccountError && error.retryAfterMs !== undefined ? error.retryAfterMs : backoff + jitter;
     };
+    if (transient) {
+      const retryAfter = now + delayFor(Math.max(1, this.retryFailures));
+      this.retryNotBefore = Math.max(this.retryNotBefore, retryAfter);
+    }
     const current = await getSyncState(this.db).catch(readError => {
       if (transient && recoverableLocalError(readError)) this.scheduleAt(now + delayFor(Math.max(1, this.retryFailures)));
       return null;
@@ -880,6 +887,7 @@ export class CloudSyncController {
       return;
     }
     const retryAfter = now + delayFor(failure);
+    if (transient) this.retryNotBefore = Math.max(this.retryNotBefore, retryAfter);
     const phase = error instanceof AccountError && error.kind === 'network' ? 'offline' : transient ? 'backoff' : 'error';
     try {
       await this.db.runAsync('UPDATE sync_state SET last_status=?,last_error=?,failures=?,retry_after=?,updated_at=? WHERE id=1',

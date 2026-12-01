@@ -1216,6 +1216,100 @@ def test_verified_identity_cache_rechecks_revision_and_upgrades_legacy_rows(
         assert (row.generation, row.meal_revision) == (1, 2)
 
 
+def test_pg_verify_two_legacy_photos_uses_stable_lock_order_across_api_instances(sync, tmp_path):  # noqa: F811
+    import os
+    from threading import Barrier, local
+    from sqlalchemy import event, text
+    from fastapi.testclient import TestClient
+    from app.config import Settings
+    from app.content_vault import ContentVault
+    from app.main import create_app
+
+    if sync.engine.dialect.name != "postgresql":
+        pytest.skip("requires PostgreSQL row locks")
+    data = jpeg()
+    bodies = []
+    for _ in range(2):
+        body, _, _ = fixture_photo(sync, data)
+        authorize(sync, body)
+        assert upload(sync, body, data).json()["complete"]
+        bodies.append(body)
+    with Session(sync.engine) as db, db.begin():
+        for body in bodies:
+            row = db.get(MealPhotoBackup, (sync.user, body["meal_id"], body["photo_id"]))
+            row.upload_id = None
+            row.generation = None
+            row.meal_revision = None
+            row.content_kid = None
+        schema = db.scalar(text("SELECT current_schema()"))
+
+    base_url = os.environ["QINGSHI_AUTH_TEST_DATABASE"]
+    second_url = base_url + ("&" if "?" in base_url else "?") + "options=-csearch_path%3D" + schema
+    second_app = create_app(Settings(
+        environment="test",
+        database_url=second_url,
+        auth_pepper="synthetic-test-rate-pepper-at-least-32",
+        health_content_key_file=str(tmp_path / "health-content-key"),
+    ), clock=lambda: sync.now[0])
+    second_app.state.health_sync.vault = ContentVault(str(tmp_path / "health-content-key"))
+    ordered = sorted(bodies, key=lambda body: (body["meal_id"], body["photo_id"]))
+    orders = [ordered, list(reversed(ordered))]
+    first_ids = [None, None]
+    before_first = Barrier(2)
+    after_first = Barrier(2)
+    states = [local(), local()]
+    listeners = []
+
+    def align_first_update(index, engine):
+        def before(_conn, _cursor, statement, parameters, _context, _many):
+            if not statement.lstrip().startswith("UPDATE meal_photo_backups") or getattr(states[index], "seen", False):
+                return
+            states[index].seen = True
+            states[index].first = True
+            first_ids[index] = parameters["meal_photo_backups_photo_id"]
+            before_first.wait(timeout=10)
+
+        def after(_conn, _cursor, statement, _parameters, _context, _many):
+            if not statement.lstrip().startswith("UPDATE meal_photo_backups") or not getattr(states[index], "first", False):
+                return
+            states[index].first = False
+            if first_ids[0] != first_ids[1]:
+                after_first.wait(timeout=10)
+
+        event.listen(engine, "before_cursor_execute", before)
+        event.listen(engine, "after_cursor_execute", after)
+        listeners.append((engine, before, after))
+
+    align_first_update(0, sync.engine)
+    align_first_update(1, second_app.state.engine)
+    try:
+        with TestClient(sync.app, raise_server_exceptions=False) as first_client, TestClient(second_app, raise_server_exceptions=False) as second_client:
+            clients = [first_client, second_client]
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                requests = [
+                    pool.submit(
+                        clients[index].post,
+                        "/v1/sync/photos/verify",
+                        json=orders[index],
+                        headers=headers(sync.tokens),
+                    )
+                    for index in range(2)
+                ]
+                responses = [request.result(timeout=30) for request in requests]
+        expected = sorted(body["photo_id"] for body in bodies)
+        assert [response.status_code for response in responses] == [200, 200]
+        assert [response.json() for response in responses] == [{"confirmed": expected}] * 2
+        with Session(sync.engine) as db:
+            for body in bodies:
+                row = db.get(MealPhotoBackup, (sync.user, body["meal_id"], body["photo_id"]))
+                assert (row.generation, row.meal_revision) == (1, 1)
+    finally:
+        for engine, before, after in listeners:
+            event.remove(engine, "before_cursor_execute", before)
+            event.remove(engine, "after_cursor_execute", after)
+        second_app.state.engine.dispose()
+
+
 def test_pg_photo_upload_and_delete_wait_on_the_same_owner_lock(sync):  # noqa: F811
     from queue import Queue
     from sqlalchemy import event
