@@ -1,0 +1,19 @@
+# app code 89007ebd510d4a749b5fcb37e522474150a5a91f + test_readiness.py from 35f082256afb358a246e9b030423772f85f37bee
+## postgresql
+_________ test_failed_recovery_return_keeps_waiting_for_stale_refresh __________
+    def test_failed_recovery_return_keeps_waiting_for_stale_refresh(prod_ready_env, monkeypatch):
+                failed = workers.submit(probe, client)
+                assert failed.result(10) == (503, "server")
+E               AssertionError: assert ['SELECT phot...LIMIT 0', ...] == ['SELECT phot...ents LIMIT 0']
+E                 Left contains 17 more items, first extra item: 'SELECT photo_receipt FROM health_sync_consents LIMIT 0'
+FAILED tests/test_readiness.py::test_failed_recovery_return_keeps_waiting_for_stale_refresh
+1 failed, 21 deselected in 20.49s
+## sqlite
+_________ test_failed_recovery_return_keeps_waiting_for_stale_refresh __________
+    def test_failed_recovery_return_keeps_waiting_for_stale_refresh(prod_ready_env, monkeypatch):
+                failed = workers.submit(probe, client)
+                assert failed.result(10) == (503, "server")
+E               AssertionError: assert ['SELECT phot...LIMIT 0', ...] == ['SELECT phot...ents LIMIT 0']
+E                 Left contains 17 more items, first extra item: 'SELECT photo_receipt FROM health_sync_consents LIMIT 0'
+FAILED tests/test_readiness.py::test_failed_recovery_return_keeps_waiting_for_stale_refresh
+1 failed, 21 deselected in 20.32s

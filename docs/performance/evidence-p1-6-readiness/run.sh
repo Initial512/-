@@ -2,9 +2,11 @@
 # Reproduce the P1-6 /health/ready SQL counts on an isolated PostgreSQL.
 # Usage: PGBIN=<dir with initdb/pg_ctl/postgres> PYTHON=<python with backend deps> \
 #        [BASE=<sha>] CAND=<sha> ./run.sh [new_output_dir]
-# Output goes to a NEW directory (default: reruns/<UTC time>-<cand>). An existing
-# path, anything under the archived results/ (even when its parents do not exist
-# yet), or a path with "." or ".." components is refused with exit code 2.
+# Output goes to a NEW directory (default: reruns/<UTC time>-<cand>). Exit code 2,
+# with nothing written, when the target already exists, lies inside the archived
+# results/ directory (matched by filesystem identity, so case aliases, symlinks
+# and not-yet-existing parents are covered), has "." or ".." in its missing
+# part, or has a non-directory where a parent should be.
 set -euo pipefail
 
 refuse() {
@@ -12,18 +14,33 @@ refuse() {
     exit 2
 }
 
-# Absolute physical path, also for a path whose tail does not exist yet.
-resolve() {
-    local path=$1 tail="" name
-    [[ $path == /* ]] || path="$PWD/$path"
-    while [[ ! -e $path ]]; do
-        name=$(basename "$path")
-        [[ $name == . || $name == .. ]] && refuse "output path must not contain . or ..: $1"
-        tail="/$name$tail"
-        path=$(dirname "$path")
+# Refuse unless $1 is a new directory path outside the archive directory $2.
+check_target() {
+    local target=$1 archive=$2 probe name dir
+    probe=$target
+    # Walk up to the deepest part that exists (a dangling symlink counts).
+    while [[ ! -e $probe && ! -L $probe ]]; do
+        name=$(basename "$probe")
+        [[ $name == . || $name == .. ]] && refuse "output path must not contain . or ..: $target"
+        probe=$(dirname "$probe")
     done
-    [[ -d $path ]] || refuse "output parent is not a directory: $path"
-    echo "$(cd "$path" && pwd -P)$tail"
+    if [[ -d $probe ]]; then
+        dir=$(cd "$probe" && pwd -P)
+    elif [[ $probe == "$target" ]]; then
+        dir=$(cd "$(dirname "$probe")" && pwd -P)
+    else
+        refuse "output parent is not a directory: $probe"
+    fi
+    # Same device and inode as results/, for the directory or any ancestor.
+    while :; do
+        [[ $dir -ef $archive ]] && refuse "refusing to write into the archived results: $target"
+        [[ $dir == / ]] && break
+        dir=$(dirname "$dir")
+    done
+    if [[ -e $target || -L $target ]]; then
+        refuse "output directory must be new: $target"
+    fi
+    return 0
 }
 
 here=$(cd "$(dirname "$0")" && pwd -P)
@@ -38,12 +55,9 @@ else
     mkdir -p "$here/reruns"
     out="$here/reruns/$(date -u '+%Y%m%dT%H%M%SZ')-${cand:0:12}"
 fi
-out=$(resolve "$out")
-archive=$(resolve "$here/results")
-if [[ $out == "$archive" || $out == "$archive"/* ]]; then
-    refuse "refusing to write into the archived results: $out"
-fi
-[[ -e $out ]] && refuse "output directory must be new: $out"
+[[ $out == /* ]] || out="$PWD/$out"
+[[ -d $here/results ]] || refuse "archived results/ directory is missing: $here/results"
+check_target "$out" "$here/results"
 mkdir -p "$(dirname "$out")"
 mkdir "$out" 2>/dev/null || refuse "output directory must be new: $out"
 lab=$(mktemp -d "${TMPDIR:-/tmp}/p16.XXXXXX")
