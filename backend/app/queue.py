@@ -81,6 +81,42 @@ class PreparedPayload(NamedTuple):
     request_bytes: int | None
 
 
+_BULK_CHUNK = 1000  # ids per IN list: far below PostgreSQL/SQLite bind limits
+
+
+def _chunks(ids):
+    for start in range(0, len(ids), _BULK_CHUNK):
+        yield ids[start : start + _BULK_CHUNK]
+
+
+class _CancelBatch:
+    """Rows one bulk cancel read once, held strongly.
+
+    The session identity map is weak, so a per-row ``db.get`` re-queries
+    rows nobody references any more. Payload deletes and the unknown-cost
+    threshold checks are collected here and run once after the loop:
+    ``unknown_at`` is the row step at which a reservation became unknown and
+    ``checks`` the (step, time) of each per-row threshold check.
+    """
+
+    def __init__(self):
+        self.reservations, self.attempts, self.budgets = {}, {}, {}
+        self.prices = {}
+        self.payloads = []
+        self.step = 0
+        self.unknown_at = {}
+        self.checks = []
+
+    def mark_unknown(self, reservation):
+        if reservation.state != "unknown":
+            self.unknown_at[reservation.request_id] = self.step
+
+    def price(self, queue, db, version):
+        if version not in self.prices:
+            self.prices[version] = queue._load_price(db, version)
+        return self.prices[version]
+
+
 class Queue:
     def __init__(self, engine, cfg, clock=None):
         self.engine, self.cfg, self.clock = engine, cfg, clock or time.time
@@ -437,14 +473,22 @@ class Queue:
         for event in anomalies:
             logger.error(json.dumps(event))
 
-    def account(self, db, row, mode, raw_usage=None, attempt=None):
-        reservation = db.get(AIReservation, row.id)
+    def account(self, db, row, mode, raw_usage=None, attempt=None, batch=None):
+        reservation = (
+            batch.reservations.get(row.id) if batch else db.get(AIReservation, row.id)
+        )
         if not reservation or reservation.state in {"settled", "released"}:
             return
-        price = self._load_price(db, reservation.price_version)
+        price = (
+            batch.price(self, db, reservation.price_version)
+            if batch
+            else self._load_price(db, reservation.price_version)
+        )
         if price is None:
             # Never bypass the cost_ledger FK or release funds without a price row;
             # hold the reservation as unknown and trip the circuit breaker.
+            if batch:
+                batch.mark_unknown(reservation)
             reservation.state = "unknown"
             anomaly = self._record_billing_anomaly(
                 db, row, missing="price", price_version=reservation.price_version
@@ -485,15 +529,25 @@ class Queue:
                         safe_usage,
                         attempt=attempt,
                     )
+            if batch:
+                batch.mark_unknown(reservation)
             reservation.state = "unknown"
             if price is None or not price.synthetic:
-                self.real_anomaly_stop(db)
+                if batch:
+                    # Replayed after the loop at this step and this time.
+                    batch.checks.append((batch.step, self.now()))
+                else:
+                    self.real_anomaly_stop(db)
             return
         # A release is legal only when the caller has proven no upstream send/charge.
         for bid in sorted([reservation.global_budget_id, reservation.user_budget_id]):
-            budget = db.scalar(
-                select(BudgetAccount).where(BudgetAccount.id == bid).with_for_update()
-            )
+            budget = batch.budgets.get(bid) if batch else None
+            if budget is None:
+                budget = db.scalar(
+                    select(BudgetAccount)
+                    .where(BudgetAccount.id == bid)
+                    .with_for_update()
+                )
             budget.reserved_amount -= reservation.amount
             if mode == "settle":
                 budget.spent_amount += actual
@@ -517,11 +571,11 @@ class Queue:
             control = self.control(db)
             control.dispatch_enabled, control.reason = False, "usage_overrun"
 
-    def real_anomaly_stop(self, db):
-        """Circuit breaker: too many recent paid outcomes of unknown cost."""
-        since = self.now() - self.cfg.real_ai_unknown_window_seconds
-        recent = db.scalar(
-            select(func.count())
+    @staticmethod
+    def _recent_unknown(*columns, since):
+        """Paid outcomes of unknown cost whose attempt started at/after ``since``."""
+        return (
+            select(*columns)
             .select_from(AIReservation)
             .join(AIAttempt, AIAttempt.request_id == AIReservation.request_id)
             .join(ProviderPrice, ProviderPrice.version == AIReservation.price_version)
@@ -531,6 +585,11 @@ class Queue:
                 AIAttempt.started_at >= since,
             )
         )
+
+    def real_anomaly_stop(self, db):
+        """Circuit breaker: too many recent paid outcomes of unknown cost."""
+        since = self.now() - self.cfg.real_ai_unknown_window_seconds
+        recent = db.scalar(self._recent_unknown(func.count(), since=since))
         if recent >= self.cfg.real_ai_unknown_stop_threshold:
             control = self.control(db)
             control.dispatch_enabled, control.reason = False, "unknown_threshold"
@@ -1108,12 +1167,18 @@ class Queue:
             self._abort_unsent_row(db, row, attempt)
             return True
 
-    def cancel_row(self, db, row, reason=None):
+    def _delete_payload(self, db, row, batch):
+        if batch:
+            batch.payloads.append(row.id)
+        else:
+            db.execute(delete(AIPayload).where(AIPayload.request_id == row.id))
+
+    def cancel_row(self, db, row, reason=None, batch=None):
         if row.state not in PENDING_STATES:
             return
         if row.state == "dispatching" and reason is None:
             row.error_code = USER_CANCEL_PENDING
-            db.execute(delete(AIPayload).where(AIPayload.request_id == row.id))
+            self._delete_payload(db, row, batch)
             return
         row.fence += 1
         row.lease_owner, row.lease_until = None, None
@@ -1124,25 +1189,141 @@ class Queue:
                 "uncertain",
                 reason,
             )
-            attempt = db.scalar(select(AIAttempt).where(AIAttempt.request_id == row.id))
+            attempt = (
+                batch.attempts.get(row.id)
+                if batch
+                else db.scalar(select(AIAttempt).where(AIAttempt.request_id == row.id))
+            )
             if attempt:
                 attempt.state, attempt.finished_at, attempt.error_code = (
                     row.state,
                     self.now(),
                     row.error_code,
                 )
-            self.account(db, row, "unknown", attempt=attempt)
+            self.account(db, row, "unknown", attempt=attempt, batch=batch)
         elif (
             row.state == "queued"
             and row.user_id is not None
-            and db.get(AIReservation, row.id) is None
+            and (
+                batch.reservations.get(row.id)
+                if batch
+                else db.get(AIReservation, row.id)
+            )
+            is None
         ):
             self._abort_missing_reservation_row(db, row)
             return
         else:
             row.state = "cancelled"
-            self.account(db, row, "release")
-        db.execute(delete(AIPayload).where(AIPayload.request_id == row.id))
+            self.account(db, row, "release", batch=batch)
+        self._delete_payload(db, row, batch)
+
+    def cancel_rows(self, db, rows, reason=None, *, state=None):
+        """``cancel_row`` for every locked row, with batched reads and writes.
+
+        Same transaction, same per-row transitions and the same lock order:
+        control, then the request rows (already locked by the caller), then
+        the budgets a release touches, by id, in one statement. Reservations,
+        attempts and prices are read once instead of once per row; payload
+        deletes run once at the end, and the per-row unknown-cost threshold
+        checks are replayed there from one read.
+        ``state``, if given, is set on each row first, after the reads, so it
+        is flushed once with the rest of that row's transition.
+        """
+        batch = _CancelBatch()
+
+        def effective(row):
+            return state or row.state
+
+        uncertain = [
+            row.id
+            for row in rows
+            if reason is not None and effective(row) == "dispatching"
+        ]
+        # A user cancel of a dispatching row only flags it; finish settles it.
+        ids = [
+            row.id
+            for row in rows
+            if effective(row) != "dispatching" or reason is not None
+        ]
+        for chunk in _chunks(ids):
+            batch.reservations.update(
+                (r.request_id, r)
+                for r in db.scalars(
+                    select(AIReservation).where(AIReservation.request_id.in_(chunk))
+                )
+            )
+        for chunk in _chunks(uncertain):  # only this transition closes attempts
+            batch.attempts.update(
+                (a.request_id, a)
+                for a in db.scalars(
+                    select(AIAttempt).where(AIAttempt.request_id.in_(chunk))
+                )
+            )
+        releasing = set()
+        for row in rows:
+            reservation = batch.reservations.get(row.id)
+            if (
+                effective(row) in ("accepted", "queued")
+                and reservation is not None
+                and reservation.state not in {"settled", "released"}
+                and batch.price(self, db, reservation.price_version) is not None
+            ):
+                releasing.update(
+                    (reservation.global_budget_id, reservation.user_budget_id)
+                )
+        if releasing:
+            batch.budgets = {
+                b.id: b
+                for b in db.scalars(
+                    select(BudgetAccount)
+                    .where(BudgetAccount.id.in_(sorted(releasing)))
+                    .order_by(BudgetAccount.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            }
+        for step, row in enumerate(rows):
+            batch.step = step
+            if state is not None:
+                row.state = state
+            self.cancel_row(db, row, reason, batch=batch)
+        for chunk in _chunks(batch.payloads):
+            db.execute(delete(AIPayload).where(AIPayload.request_id.in_(chunk)))
+        if batch.checks and self._unknown_threshold_crossed(db, batch):
+            control = self.control(db)
+            control.dispatch_enabled = False
+            # A billing anomaly is the more specific stop; whichever row came
+            # first, the threshold never replaces it.
+            if control.reason != "billing_integrity_error":
+                control.reason = "unknown_threshold"
+
+    def _unknown_threshold_crossed(self, db, batch):
+        """Replay every per-row ``real_anomaly_stop`` check from one read.
+
+        The check at (step, t) counted reservations already unknown before the
+        batch or turned unknown at a step <= ``step``, with an attempt started
+        at/after ``t - window``. For one ``t`` the latest step counts the most.
+        """
+        window = self.cfg.real_ai_unknown_window_seconds
+        latest = {at: step for step, at in batch.checks}  # steps only grow
+        found = db.execute(
+            self._recent_unknown(
+                AIReservation.request_id,
+                AIAttempt.started_at,
+                since=min(latest) - window,
+            )
+        ).all()
+        return any(
+            sum(
+                1
+                for request_id, started_at in found
+                if started_at >= at - window
+                and batch.unknown_at.get(request_id, -1) <= step
+            )
+            >= self.cfg.real_ai_unknown_stop_threshold
+            for at, step in latest.items()
+        )
 
     def access(self, request_id, user_id, action=None):
         with Session(self.engine) as db:
@@ -1342,9 +1523,8 @@ class Queue:
                     .with_for_update()
                 )
             )
-            for row in rows:
-                row.state = "dispatching"  # reuse the dead-dispatch transition
-                self.cancel_row(db, row, reason="restored_uncertain")
+            # Reuse the dead-dispatch transition for every row.
+            self.cancel_rows(db, rows, "restored_uncertain", state="dispatching")
             control.dispatch_epoch, control.dispatch_db_identity = epoch, identity
             return len(rows)
 
@@ -1379,8 +1559,7 @@ class Queue:
                     .with_for_update()
                 )
             )
-            for row in rows:
-                self.cancel_row(db, row)
+            self.cancel_rows(db, rows)
         request_ids = select(AIRequest.id).where(AIRequest.user_id == user_id)
         for model in (AIResult, AIPayload):
             db.execute(delete(model).where(model.request_id.in_(request_ids)))
