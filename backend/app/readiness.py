@@ -53,7 +53,8 @@ class Readiness:
     a successful result is kept, after the leader's connection has closed
     cleanly. One thread refreshes while the others wait. Any failed probe drops
     the cached result, and a refresh started before that failure is not kept;
-    the next refresh waits for it to end, so schema checks never overlap.
+    the next refresh waits for it to end, so schema checks never overlap. That
+    wait holds no pooled connection.
     """
 
     def __init__(self, engine, cfg, health_sync, clock=None):
@@ -83,16 +84,15 @@ class Readiness:
                 else:
                     conn.execute(text("SELECT 1"))
                 refresh, leader = self._join(production)
-                if leader:
-                    # One round of schema checks at a time per process.
-                    if refresh.previous is not None:
-                        refresh.previous.done.wait()
-                        refresh.previous = None
-                    for statement in (
-                        *(PRODUCTION_SCHEMA if production else ()),
-                        *CORE_SCHEMA,
-                    ):
-                        conn.execute(text(statement))
+                if leader and refresh.previous is None:
+                    self._schema(conn, production)
+            if leader and refresh.previous is not None:
+                # One round of schema checks at a time per process. Wait for the
+                # stale round without holding a connection, then borrow one.
+                refresh.previous.done.wait()
+                refresh.previous = None
+                with self.engine.connect() as conn:
+                    self._schema(conn, production)
             # Publish only after the connection context has exited without error.
             if leader:
                 self._finish(refresh, production, ok=True)
@@ -107,6 +107,10 @@ class Readiness:
             if leader:
                 self._finish(refresh, production, ok=False)
             raise
+
+    def _schema(self, conn, production):
+        for statement in (*(PRODUCTION_SCHEMA if production else ()), *CORE_SCHEMA):
+            conn.execute(text(statement))
 
     def _join(self, production):
         with self.lock:

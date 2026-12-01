@@ -502,3 +502,107 @@ def test_recovery_refresh_waits_for_stale_refresh(prod_ready_env, monkeypatch):
     with captured(app) as sql:
         assert probe(client) == (200, None)
     assert sql == [VERSION_SQL]
+
+
+def test_recovery_wait_leaves_pool_slot_for_requests(prod_ready_env, monkeypatch):
+    """Default pool (5 + 10): 13 slots busy, the stale refresh holds the 14th.
+
+    While recovery probes wait for the stale refresh, the 15th slot must stay
+    free, so an invalid login still gets 401 auth instead of a 30 s pool
+    timeout and 503 server.
+    """
+    client, app, _ = prod_ready_env
+    engine = app.state.engine
+    if engine.dialect.name != "postgresql":
+        pytest.skip("requires isolated PostgreSQL")
+    pool = engine.pool
+    assert type(pool).__name__ == "QueuePool"
+    assert (pool.size(), pool._max_overflow, pool.timeout()) == (5, 10, 30)
+    readiness = app.state.readiness
+    joined, lock = [0], threading.Lock()
+    original = readiness._join
+
+    def counting_join(production):
+        result = original(production)
+        with lock:
+            joined[0] += 1
+        return result
+
+    monkeypatch.setattr(readiness, "_join", counting_join)
+
+    def wait_joined(count):
+        deadline = time.monotonic() + 10
+        while joined[0] < count:
+            assert time.monotonic() < deadline
+            time.sleep(0.005)
+
+    gate, entered, hits = threading.Event(), threading.Event(), [0]
+
+    def hold(_conn, _cursor, statement, *_):
+        if statement != PRODUCTION_SCHEMA[0]:
+            return
+        with lock:
+            first = hits[0] == 0
+            hits[0] += 1
+        if first:
+            entered.set()
+            assert gate.wait(60)
+
+    schema_order = (*PRODUCTION_SCHEMA, *CORE_SCHEMA)
+    recovery = 3
+    others = [engine.connect() for _ in range(13)]
+    event.listen(engine, "after_cursor_execute", hold)
+    try:
+        with captured(app) as sql, ThreadPoolExecutor(recovery + 1) as workers:
+            stale = workers.submit(probe, client)
+            assert entered.wait(10)
+            wait_joined(1)
+            assert pool.checkedout() == 14
+            _set_revisions(app, ["0019"])
+            assert probe(client) == (503, "schema_not_ready")
+            _set_revisions(app, [REVISION])
+            probes = [workers.submit(probe, client) for _ in range(recovery)]
+            deadline = time.monotonic() + 10
+            while joined[0] < 1 + recovery and time.monotonic() < deadline:
+                time.sleep(0.005)
+            time.sleep(0.2)
+            recovery_joined, slots_in_use = joined[0] - 1, pool.checkedout()
+
+            started = time.monotonic()
+            login = client.post(
+                "/v1/auth/login",
+                json={
+                    "email": "nobody@example.com",
+                    "password": "synthetic-wrong-password",
+                    "device_id": "readiness-pool-test",
+                },
+            )
+            elapsed = time.monotonic() - started
+            outcome = (login.status_code, login.json()["error"]["code"], round(elapsed, 1))
+            observed = {
+                "login": outcome,
+                "slots_in_use": slots_in_use,
+                "recovery_joined": recovery_joined,
+            }
+            print("default-pool observation:", observed)
+            assert outcome[:2] == (401, "auth") and elapsed < 10, observed
+            assert (slots_in_use, recovery_joined) == (14, recovery), observed
+            assert not stale.done() and not any(f.done() for f in probes)
+            # Recovery has not started a parallel schema round.
+            assert [s for s in sql if s in schema_order] == [PRODUCTION_SCHEMA[0]]
+
+            gate.set()
+            assert stale.result(30) == (200, None)
+            results = [f.result(30) for f in probes]
+    finally:
+        gate.set()
+        event.remove(engine, "after_cursor_execute", hold)
+        for conn in others:
+            conn.close()
+
+    assert results == [(200, None)] * recovery
+    assert sql.count(VERSION_SQL) == 1 + 1 + recovery
+    assert [s for s in sql if s in schema_order] == [*schema_order, *schema_order]
+    with captured(app) as sql:
+        assert probe(client) == (200, None)
+    assert sql == [VERSION_SQL]
