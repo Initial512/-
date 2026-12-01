@@ -639,6 +639,15 @@ CREATE INDEX idx_sync_outbox_dirty ON sync_outbox(updated_at,entity_type,entity_
   WHERE state='pending' AND payload_json IS NULL;
 `,
   },
+  {
+    version: 22,
+    sql: `
+ALTER TABLE sync_conflicts ADD COLUMN notice_generation INTEGER;
+ALTER TABLE sync_conflicts ADD COLUMN notice_read_at INTEGER;
+CREATE INDEX idx_sync_conflicts_unread ON sync_conflicts(notice_generation,id)
+  WHERE notice_generation IS NOT NULL AND notice_read_at IS NULL;
+`,
+  },
 ];
 
 export async function applyPragmas(db: SqlDatabase): Promise<void> {

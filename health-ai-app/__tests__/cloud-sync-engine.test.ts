@@ -7,6 +7,7 @@ import { AccountError, createAccountHttp } from '../src/application/accounts/api
 import { HEALTH_SYNC_CONSENT_VERSION, CloudSyncController, clearSyncBusinessData, instrumentCloudSyncWrites, type CloudSyncCleanup } from '../src/application/cloudSync.ts';
 import { applyRemoteRecord, getSyncState, initializeSyncState, saveWeightEntry, serializeDirtyOutbox, withRemoteApplyGuard, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
 import { cancelMeal, createMealWithPhotoAndJob, setMealType, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
+import { MIGRATIONS, migrate } from '../src/infrastructure/persistence/migrations.ts';
 import { makeTempDir, openNodeDb, traceSql } from './helpers/nodeAdapters.ts';
 
 type Call = { path: string; body: Record<string, unknown>; method: string };
@@ -23,18 +24,20 @@ function planRecord(id: string, previousPlanId: string | null, version = 1): Syn
     previous_plan_id: previousPlanId, created_at: 100, confirmation_kind: 'new',
   } } };
 }
-async function fixture(responder: Responder, options: { now?: { value: number }; online?: { value: boolean }; ownerCurrent?: () => boolean; debounceMs?: number; sql?: string[]; deviceId?: string; cleanup?: CloudSyncCleanup; accountScopedConsent?: boolean } = {}) {
+async function fixture(responder: Responder, options: { now?: { value: number }; online?: { value: boolean }; ownerCurrent?: () => boolean; debounceMs?: number; sql?: string[]; deviceId?: string; cleanup?: CloudSyncCleanup; accountScopedConsent?: boolean; ownerUserId?: string; datasetId?: string } = {}) {
   const tmp = makeTempDir('sync-engine-');
   const path = join(tmp.dir, 'data.sqlite');
+  const ownerUserId = options.ownerUserId ?? identity.ownerUserId;
+  const datasetId = options.datasetId ?? identity.datasetId;
   let opened = await openNodeDb(path);
   if (options.sql) opened.db = traceSql(opened.db, options.sql);
-  await initializeSyncState(opened.db, { ...identity, deviceId: options.deviceId ?? identity.deviceId }, 1);
+  await initializeSyncState(opened.db, { ownerUserId, datasetId, deviceId: options.deviceId ?? identity.deviceId }, 1);
   if (!options.accountScopedConsent) {
     await opened.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='consent_pending' WHERE id=1", [HEALTH_SYNC_CONSENT_VERSION]);
   }
   const calls: Call[] = [];
   let sequence = 0;
-  const createController = () => new CloudSyncController({ db: opened.db, ownerUserId: identity.ownerUserId, datasetId: identity.datasetId,
+  const createController = () => new CloudSyncController({ db: opened.db, ownerUserId, datasetId,
     ownerCurrent: options.ownerCurrent ?? (() => true), newId: () => `00000000-0000-4000-8000-${(++sequence).toString(16).padStart(12, '0')}`, now: () => options.now?.value ?? 1000,
     online: async () => options.online?.value ?? true, debounceMs: options.debounceMs, cleanup: options.cleanup,
     accountScopedConsent: options.accountScopedConsent, deferAutomaticStart: options.accountScopedConsent,
@@ -1061,6 +1064,7 @@ test('响应丢失后同一 operation 重试，重复 ack 幂等；base_revision
     assert.equal(pushes, 2);
     assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
     assert.equal((await f.opened.db.getFirstAsync<{ revision: number }>('SELECT revision FROM sync_entity_versions'))?.revision, 1);
+    assert.equal((await f.controller.getStatus()).conflictNotice, undefined);
   } finally { await f.close(); }
 });
 
@@ -1185,6 +1189,8 @@ async function exerciseMergedProfile(mode: 'accepted' | 'duplicate') {
     }
     await a.controller.runNow();
     assert.equal(aRefreshes, 1, '同修订 pull 回显不重复刷新');
+    assert.equal((await a.controller.getStatus()).conflictNotice, undefined);
+    assert.equal((await b.controller.getStatus()).conflictNotice, undefined, '普通下拉不产生提示');
   } finally { unsubscribeA(); unsubscribeB(); await Promise.all([a.close(), b.close()]); }
 }
 
@@ -1226,7 +1232,7 @@ test('S-03 仅确认版本或返回相同编码记录时不刷新', async () => 
   } finally { unsubscribe(); await f.close(); }
 });
 
-test('S-03 合并回执事务回滚时不通知，也不留下部分写入', async () => {
+for (const status of ['accepted', 'conflict'] as const) test(`${status} 回执事务回滚时不刷新、不留下业务写入或未读提示`, async () => {
   const f = await fixture(async call => {
     if (call.path === '/v1/sync/consent') return {};
     if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
@@ -1236,7 +1242,7 @@ test('S-03 合并回执事务回滚时不通知，也不留下部分写入', asy
       return { generation: 1, results: operations.map((operation, index) => index === 1 ? {
         operation_id: operation.operation_id, status: 'accepted', entity_type: operation.entity_type, entity_id: 'mismatched-entity', revision: 1,
       } : {
-        operation_id: operation.operation_id, status: 'accepted', entity_type: operation.entity_type, entity_id: operation.entity_id, revision: 1,
+        operation_id: operation.operation_id, status, entity_type: operation.entity_type, entity_id: operation.entity_id, revision: 1,
         record: { entity_type: operation.entity_type, entity_id: operation.entity_id, revision: 1, deleted: false,
           payload: { ...operation.payload, weight: { ...operation.payload.weight, weight_kg: 99 } } },
       }) };
@@ -1254,6 +1260,8 @@ test('S-03 合并回执事务回滚时不通知，也不留下部分写入', asy
     assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM weight_entries WHERE weight_kg=99'))?.n, 0);
     assert.equal((await f.opened.db.getFirstAsync<{ n: number }>("SELECT COUNT(*) n FROM sync_outbox WHERE state='pending'"))?.n, 2);
     assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_entity_versions'))?.n, 0);
+    assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_conflicts'), null);
+    assert.equal((await f.controller.getStatus()).conflictNotice, undefined);
   } finally { unsubscribe(); await f.close(); }
 });
 
@@ -1373,7 +1381,199 @@ test('conflict 归档 loser、应用当前 record 并结束操作，不死循环
     assert.equal(await f.opened.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
     assert.equal((await f.opened.db.getFirstAsync<{ weight_kg: number }>('SELECT weight_kg FROM weight_entries'))?.weight_kg, 80);
     assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_conflicts WHERE resolved_at IS NOT NULL'))?.n, 1);
+    assert.equal((await f.controller.getStatus()).conflictNotice?.count, 1);
   } finally { unsubscribe(); await f.close(); }
+});
+
+function weightConflict(call: Call, revision: number, weight: number, generation = 1) {
+  const operations = call.body.operations as { operation_id: string; entity_id: string; entity_type: string }[];
+  return { generation, results: operations.map(operation => ({ ...operation, status: 'conflict', revision,
+    record: weightRecord(operation.entity_id, revision, weight) })) };
+}
+
+test('冲突未读重启可见，确认排队时新冲突提交，只将已展示的记录标为已读', { timeout: 5000 }, async () => {
+  let revision = 1;
+  const f = await fixture(call => {
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    assert.equal(call.path, '/v1/sync/push');
+    return weightConflict(call, revision++, 80);
+  });
+  const inserted = Promise.withResolvers<void>();
+  const commit = Promise.withResolvers<void>();
+  try {
+    await f.opened.db.runAsync("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+    await saveWeightEntry(f.opened.db, { id: 'local-weight', measuredAt: 100, weightKg: 68, now: 100 });
+    await f.controller.runNow();
+    await f.restart();
+    const shown = (await f.controller.getStatus()).conflictNotice!;
+    assert.equal(shown.count, 1);
+
+    const db = f.opened.db;
+    const transaction = db.transaction.bind(db);
+    db.transaction = async work => transaction(async tx => {
+      const run = tx.runAsync.bind(tx);
+      tx.runAsync = async (sql, args) => {
+        const result = await run(sql, args);
+        if (sql.startsWith('INSERT INTO sync_conflicts')) { inserted.resolve(); await commit.promise; }
+        return result;
+      };
+      return work(tx);
+    });
+    await saveWeightEntry(db, { id: 'local-weight', measuredAt: 100, weightKg: 69, now: 200 });
+    const syncing = f.controller.runNow();
+    await inserted.promise;
+    const reading = f.controller.markConflictsRead(shown);
+    commit.resolve();
+    await Promise.all([syncing, reading]);
+    db.transaction = transaction;
+
+    const current = (await f.controller.getStatus()).conflictNotice!;
+    assert.equal(current.count, 1);
+    assert.ok(current.throughId > shown.throughId);
+    assert.equal((await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_conflicts WHERE resolved_at IS NOT NULL AND notice_read_at IS NULL'))?.n, 1);
+    const before = await db.getAllAsync('SELECT * FROM weight_entries');
+    const requests = f.calls.length;
+    await f.controller.markConflictsRead(current);
+    await f.controller.markConflictsRead(current);
+    assert.equal(f.calls.length, requests);
+    assert.deepEqual(await db.getAllAsync('SELECT * FROM weight_entries'), before);
+    assert.equal(await db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
+    await f.restart();
+    assert.equal((await f.controller.getStatus()).conflictNotice, undefined);
+    assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_conflicts WHERE resolved_at IS NOT NULL AND notice_read_at IS NOT NULL'))?.n, 2);
+  } finally { commit.resolve(); await f.close(); }
+});
+
+test('冲突回执仅改变元数据、版本已应用或保住更新的本地编辑时没有未读', async () => {
+  let pushes = 0;
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    assert.equal(call.path, '/v1/sync/push');
+    pushes++;
+    if (pushes === 1) return weightConflict(call, 1, 68);
+    if (pushes === 2) return weightConflict(call, 1, 90);
+    if (pushes === 3) {
+      await saveWeightEntry(f.opened.db, { id: 'local-weight', measuredAt: 100, weightKg: 72, now: 400 });
+      return weightConflict(call, 2, 90);
+    }
+    const operations = call.body.operations as Record<string, unknown>[];
+    return { generation: 1, results: operations.map(operation => ({ ...operation, status: 'accepted', revision: 3 })) };
+  });
+  try {
+    const db = f.opened.db;
+    await db.runAsync("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+    for (const [now, weightKg] of [[110, 68], [200, 69], [300, 70]] as const) {
+      await saveWeightEntry(db, { id: 'local-weight', measuredAt: 100, weightKg, now });
+      await f.controller.runNow();
+      assert.equal((await f.controller.getStatus()).conflictNotice, undefined);
+    }
+    assert.equal(pushes, 4);
+    assert.equal((await db.getFirstAsync<{ weight_kg: number }>('SELECT weight_kg FROM weight_entries'))?.weight_kg, 72);
+    assert.equal((await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_conflicts WHERE resolved_at IS NOT NULL AND notice_generation IS NULL'))?.n, 3);
+  } finally { await f.close(); }
+});
+
+test('餐食冲突保留本机任务和照片时不提示，实际改变餐别时提示', async () => {
+  let pushes = 0;
+  const f = await fixture(call => {
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    assert.equal(call.path, '/v1/sync/push');
+    const [operation] = call.body.operations as { operation_id: string; entity_type: 'meal'; entity_id: string;
+      payload: { meal: Record<string, unknown>; photos: Record<string, unknown>[] } }[];
+    assert.ok(operation);
+    const revision = ++pushes;
+    return { generation: 1, results: [{ ...operation, status: 'conflict', revision,
+      record: { entity_type: 'meal', entity_id: operation.entity_id, revision, deleted: false, payload: {
+        ...operation.payload, meal: { ...operation.payload.meal, revision: 10 + revision, status: 'processing',
+          ...(revision === 2 ? { meal_type: '晚餐' } : {}) },
+        photos: operation.payload.photos.map(photo => ({ ...photo, status: 'missing', sha256: 'b'.repeat(64) })),
+      } } }] };
+  });
+  try {
+    const db = f.opened.db;
+    await db.runAsync("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+    await createMealWithPhotoAndJob(db, { clientOpId: 'client-meal', mealId: 'meal-1', photoId: 'photo-1', jobId: 'job-1',
+      relativePath: 'photos/synthetic.jpg', sha256: 'a'.repeat(64), byteSize: 1, width: 1, height: 1, captureSource: 'camera',
+      capturedAtUtc: 1, tzOffsetMin: 0, statisticsDate: '2026-01-01', promptVersion: 'test', now: 1 });
+    await f.controller.runNow();
+    const meal = await db.getFirstAsync<{ status: string; revision: number }>('SELECT status,revision FROM meals');
+    assert.equal(meal?.status, 'queued');
+    assert.equal(meal?.revision, 11);
+    const photo = await db.getFirstAsync<{ status: string; sha256: string }>('SELECT status,sha256 FROM meal_photos');
+    assert.equal(photo?.status, 'local_saved');
+    assert.equal(photo?.sha256, 'a'.repeat(64));
+    assert.equal((await f.controller.getStatus()).conflictNotice, undefined);
+
+    await setMealType(db, 'meal-1', '午餐', 2);
+    await f.controller.runNow();
+    assert.equal((await db.getFirstAsync<{ meal_type: string }>('SELECT meal_type FROM meals'))?.meal_type, '晚餐');
+    assert.equal((await f.controller.getStatus()).conflictNotice?.count, 1);
+    assert.equal(pushes, 2);
+  } finally { await f.close(); }
+});
+
+test('冲突确认按账号和数据集隔离，换代次后旧确认失效', async () => {
+  const responder: Responder = call => call.path === '/v1/sync/pull' ? emptyPull(call, Number(call.body.generation))
+    : weightConflict(call, 1, 80, Number(call.body.generation));
+  const a = await fixture(responder);
+  const b = await fixture(responder, { ownerUserId: 'owner-b' });
+  const otherDataset = await fixture(responder, { datasetId: 'dataset-new' });
+  try {
+    for (const { opened, controller } of [a, b, otherDataset]) {
+      await opened.db.runAsync("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+      await saveWeightEntry(opened.db, { id: 'local-weight', measuredAt: 100, weightKg: 68, now: 100 });
+      await controller.runNow();
+    }
+    const shown = (await a.controller.getStatus()).conflictNotice!;
+    await a.controller.markConflictsRead(shown);
+    for (const { controller } of [b, otherDataset]) {
+      await controller.markConflictsRead(shown);
+      const ownNotice = (await controller.getStatus()).conflictNotice!;
+      assert.equal(ownNotice.count, 1);
+      assert.equal(ownNotice.throughId, shown.throughId, '独立 SQLite 的行号可相同');
+    }
+    const stale = (await b.controller.getStatus()).conflictNotice!;
+    await b.opened.db.runAsync('UPDATE sync_state SET generation=2 WHERE id=1');
+    assert.equal((await b.controller.getStatus()).conflictNotice, undefined);
+    await b.controller.markConflictsRead(stale);
+    assert.equal(await b.opened.db.getFirstAsync('SELECT 1 FROM sync_conflicts WHERE notice_read_at IS NOT NULL'), null);
+    await saveWeightEntry(b.opened.db, { id: 'new-generation', measuredAt: 100, weightKg: 68, now: 100 });
+    await b.controller.runNow();
+    const newNotice = (await b.controller.getStatus()).conflictNotice!;
+    assert.equal(newNotice.generation, 2);
+    assert.equal(newNotice.count, 1);
+  } finally { await Promise.all([a.close(), b.close(), otherDataset.close()]); }
+});
+
+test('已有 v21 库升级到 v22 保留业务数据及历史冲突，历史日志保持已读状态之外', async () => {
+  const tmp = makeTempDir('sync-notice-v21-');
+  const path = join(tmp.dir, 'data.sqlite');
+  try {
+    const raw = new DatabaseSync(path);
+    try {
+      raw.exec('PRAGMA foreign_keys=ON; CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at INTEGER NOT NULL)');
+      for (const migration of MIGRATIONS.filter(m => m.version <= 21)) {
+        raw.exec(migration.sql);
+        raw.prepare('INSERT INTO schema_migrations VALUES(?,1)').run(migration.version);
+      }
+      raw.exec(`INSERT INTO sync_state(id,owner_user_id,dataset_id,device_id,generation,applying_remote,updated_at)
+        VALUES(1,'owner-a','dataset-a','device-a',1,1,21);
+        INSERT INTO weight_entries(id,measured_at,weight_kg,source,created_at,updated_at) VALUES('kept',1,70,'manual',1,1);
+        UPDATE sync_state SET applying_remote=0 WHERE id=1;
+        INSERT INTO sync_conflicts(operation_id,entity_type,entity_id,reason,created_at,resolved_at)
+        VALUES('old-resolved','weight_entry','kept','conflict',10,11),('old-unresolved','weight_entry','kept','conflict',20,NULL);`);
+    } finally { raw.close(); }
+    const opened = await openNodeDb(path);
+    const controller = new CloudSyncController({ ...identity, db: opened.db, ownerCurrent: () => true,
+      newId: () => 'unused', authorized: async () => { throw new Error('unexpected request'); } });
+    try {
+      assert.equal(await migrate(opened.db), 22);
+      assert.equal((await controller.getStatus()).conflictNotice, undefined);
+      assert.equal((await opened.db.getFirstAsync<{ weight_kg: number }>('SELECT weight_kg FROM weight_entries'))?.weight_kg, 70);
+      const prior = await opened.db.getAllAsync<{ resolved_at: number | null }>('SELECT resolved_at FROM sync_conflicts ORDER BY id');
+      assert.deepEqual(prior.map(row => row.resolved_at), [11, null]);
+    } finally { await controller.close(); opened.close(); }
+  } finally { tmp.cleanup(); }
 });
 
 test('ack 期间的本地新写换 operation UUID，不被旧 record 覆盖，下一批使用已确认的线性 base', async () => {

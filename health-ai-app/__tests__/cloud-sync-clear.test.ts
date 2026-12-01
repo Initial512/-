@@ -19,6 +19,10 @@ test('清除本机数据不上传删除、不删云并停用同步，避免启�
     await initializeSyncState(env.deps.db, identity, 1);
     await env.deps.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,bootstrap_complete=1,generation=3,cursor=30 WHERE id=1", [HEALTH_SYNC_CONSENT_VERSION]);
     await saveWeightEntry(env.deps.db, { id: 'local-only', measuredAt: 100, weightKg: 70, now: 100 });
+    await env.deps.db.runAsync(`INSERT INTO sync_conflicts(operation_id,entity_type,entity_id,reason,created_at,resolved_at,notice_generation)
+      VALUES('conflicted-op','weight_entry','local-only','conflict',10,10,3)`);
+    const shown = (await controller.getStatus()).conflictNotice!;
+    assert.equal(shown.count, 1);
     await clearAllData(env.deps);
     const state = (await getSyncState(env.deps.db))!;
     assert.equal(state.disabled, 1);
@@ -26,6 +30,9 @@ test('清除本机数据不上传删除、不删云并停用同步，避免启�
     assert.equal(state.cursor, 0);
     assert.equal(await env.deps.db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
     assert.equal(await env.deps.db.getFirstAsync('SELECT 1 FROM sync_entity_versions'), null);
+    await controller.markConflictsRead(shown);
+    assert.equal(await env.deps.db.getFirstAsync('SELECT 1 FROM sync_conflicts'), null);
+    assert.equal((await controller.getStatus()).conflictNotice, undefined);
     await controller.runNow();
     assert.equal(calls, 0);
   } finally { await controller.close(); env.cleanup(); }
@@ -95,6 +102,8 @@ test('云端及设备删除清本机照片并持久 reset intent，联网后使�
     await initializeSyncState(env.deps.db, identity, 1);
     await env.deps.db.runAsync("UPDATE sync_state SET privacy_version=?,consented_at=1,last_status='idle',bootstrap_complete=0,generation=3,cursor=30,bootstrap_seed_table=3,bootstrap_seed_after='weight-099' WHERE id=1", [HEALTH_SYNC_CONSENT_VERSION]);
     await saveWeightEntry(env.deps.db, { id: 'delete-everywhere', measuredAt: 100, weightKg: 70, now: 100 });
+    await env.deps.db.runAsync(`INSERT INTO sync_conflicts(operation_id,entity_type,entity_id,reason,created_at,resolved_at,notice_generation)
+      VALUES('conflicted-op','weight_entry','delete-everywhere','conflict',10,10,3)`);
     const source = await writeFakePhoto(env.srcDir, 'cloud-delete.jpg');
     await env.deps.files.copyIn(source, 'photos/cloud-delete.jpg');
     await controller.deleteAllCloudAndDeviceData();
@@ -104,6 +113,8 @@ test('云端及设备删除清本机照片并持久 reset intent，联网后使�
     const checkpoint = await env.deps.db.getFirstAsync('SELECT bootstrap_seed_table,bootstrap_seed_after FROM sync_state');
     assert.deepEqual({ ...checkpoint as object }, { bootstrap_seed_table: 0, bootstrap_seed_after: null });
     assert.equal(await env.deps.db.getFirstAsync('SELECT 1 FROM weight_entries'), null);
+    assert.equal(await env.deps.db.getFirstAsync('SELECT 1 FROM sync_conflicts'), null);
+    assert.equal((await controller.getStatus()).conflictNotice, undefined);
     const pendingOperation = (await getSyncState(env.deps.db))?.reset_operation_id;
     online.value = true;
     await controller.runNow();

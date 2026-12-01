@@ -10,15 +10,20 @@ import {
 } from '../infrastructure/persistence/sqlDatabase.ts';
 import { deleteBusinessData, GENERATION_CLEANUP_PENDING } from '../infrastructure/persistence/businessDataCleanup.ts';
 import {
-  applyRemoteRecord, applyRemoteRecords, getSyncState, prepareInitialManifest, RemoteRecordDependencyError,
+  applyRemoteRecord, applyRemoteRecords, getSyncState, prepareInitialManifest, readConflictContent, RemoteRecordDependencyError,
   serializeDirtyOutbox, withRemoteApplyGuard,
   type OutboxRow, type SyncChange, type SyncEntityType, type SyncRecord, type SyncState,
 } from '../infrastructure/persistence/cloudSyncRepository.ts';
 
 export type CloudSyncPhase = 'consent_required' | 'disabled' | 'syncing' | 'idle' | 'offline' | 'backoff' | 'reset_pending' | 'error';
+/** throughId is the highest unread row ID included in this displayed snapshot. */
+export type CloudSyncConflictNotice = {
+  count: number; throughId: number; generation: number; ownerUserId: string; datasetId: string;
+};
 export type CloudSyncStatus = {
   phase: CloudSyncPhase; pending: number; lastError: string | null; retryAfter: number;
   consentChecked?: boolean; consentActive?: boolean; photoConsentActive?: boolean; canRevokeConsent?: boolean; bootstrapComplete?: boolean;
+  conflictNotice?: CloudSyncConflictNotice;
 };
 export type CloudSyncCleanup = (mode: 'cloud_reset' | 'generation_changed', operationId: string | null) => Promise<void>;
 type Authorized = (path: string, body?: unknown, method?: string, observeHttp?: (status: number) => void) => Promise<unknown>;
@@ -214,9 +219,17 @@ export class CloudSyncController {
   async getStatus(): Promise<CloudSyncStatus> {
     const consentChecked = this.accountConsentChecked;
     const state = await getSyncState(this.statusDb);
-    const counts = await this.statusDb.getFirstAsync<{ pending: number; isolated: number }>(`SELECT
+    const counts = await this.statusDb.getFirstAsync<{
+      pending: number; isolated: number; count: number; throughId: number | null; generation: number | null;
+    }>(`SELECT
       (SELECT COUNT(*) FROM sync_outbox WHERE state='pending') AS pending,
-      (SELECT COUNT(*) FROM sync_outbox WHERE state='isolated') AS isolated`);
+      (SELECT COUNT(*) FROM sync_outbox WHERE state='isolated') AS isolated, unread.*
+      FROM (SELECT COUNT(*) AS count, MAX(id) AS throughId, MAX(generation) AS generation FROM (
+        SELECT MAX(c.id) AS id, s.generation FROM sync_state s JOIN sync_conflicts c ON c.notice_generation=s.generation
+        WHERE s.id=1 AND s.owner_user_id=? AND s.dataset_id=? AND s.reset_pending=0 AND c.notice_read_at IS NULL
+        GROUP BY c.entity_type,c.entity_id
+      )) AS unread`,
+    [this.ownerUserId, this.datasetId]);
     const pending = (counts?.pending ?? 0) + (counts?.isolated ?? 0);
     if (!state) return { phase: 'disabled', pending, lastError: null, retryAfter: 0,
       ...(this.accountScopedConsent ? { consentChecked: false } : {}) };
@@ -227,11 +240,26 @@ export class CloudSyncController {
         : state.last_status === 'backoff' ? 'backoff' : state.last_status === 'error' ? 'error'
           : state.last_status === 'syncing' || state.last_status === 'consent_pending' ? 'syncing' : 'idle';
     const phase = current === 'idle' && (counts?.isolated ?? 0) > 0 ? 'error' : current;
+    const conflictNotice = counts?.throughId != null && counts.generation != null && this.active && this.ownerCurrent()
+      ? { count: counts.count, throughId: counts.throughId, generation: counts.generation, ownerUserId: this.ownerUserId, datasetId: this.datasetId }
+      : undefined;
     return { phase, pending, lastError: state.last_error ?? (phase === 'error' ? 'isolated_operations' : null), retryAfter: state.retry_after,
       bootstrapComplete: !!state.bootstrap_complete,
+      ...(conflictNotice ? { conflictNotice } : {}),
       ...(this.accountScopedConsent ? { consentChecked, consentActive: consentEnabled,
         photoConsentActive: consentChecked && !!this.accountPhotoReceipt,
         canRevokeConsent: consentEnabled || this.hasRevocableConsent } : {}) };
+  }
+
+  async markConflictsRead(notice: CloudSyncConflictNotice): Promise<void> {
+    if (notice.ownerUserId !== this.ownerUserId || notice.datasetId !== this.datasetId) return;
+    await this.statusDb.transaction(async tx => {
+      this.assertIdentity();
+      await tx.runAsync(`UPDATE sync_conflicts SET notice_read_at=?
+        WHERE notice_generation=? AND id<=? AND notice_read_at IS NULL AND EXISTS (
+          SELECT 1 FROM sync_state WHERE id=1 AND owner_user_id=? AND dataset_id=? AND generation=? AND reset_pending=0
+        )`, [this.now(), notice.generation, notice.throughId, this.ownerUserId, this.datasetId, notice.generation]);
+    });
   }
 
   async shouldOfferConsent(): Promise<boolean> {
@@ -663,7 +691,7 @@ export class CloudSyncController {
               throw singleError;
             }
             if (single.generation !== state.generation) throw new AccountError(409, 'generation_changed');
-            await this.observe('push_apply', () => this.applyPushResults([operation], single.results));
+            await this.observe('push_apply', () => this.applyPushResults([operation], single.results, state.generation));
           }
           if (rejected) throw new AccountError(422, 'sync_operations_rejected');
           return;
@@ -671,7 +699,7 @@ export class CloudSyncController {
         throw error;
       }
       if (response.generation !== state.generation) throw new AccountError(409, 'generation_changed');
-      await this.observe('push_apply', () => this.applyPushResults(operations, response.results));
+      await this.observe('push_apply', () => this.applyPushResults(operations, response.results, state.generation));
     }
     throw new AccountError(502, 'too_many_batches');
   }
@@ -688,13 +716,14 @@ export class CloudSyncController {
     });
   }
 
-  private async applyPushResults(operations: PushOperation[], results: PushResult[]): Promise<void> {
+  private async applyPushResults(operations: PushOperation[], results: PushResult[], generation: number): Promise<void> {
     if (results.length !== operations.length) throw invalid();
     const byId = new Map(operations.map(operation => [operation.operation_id, operation]));
     let appliedVisible = false;
     await withLocalActivity(() => this.db.transaction(async tx => {
-      const syncState = await getSyncState(tx);
-      if (!syncState || syncState.disabled || syncState.reset_pending) throw new AccountError(409, 'sync_disabled');
+      const syncState = await this.requireState(tx);
+      if (syncState.disabled || syncState.reset_pending) throw new AccountError(409, 'sync_disabled');
+      if (syncState.generation !== generation) throw new AccountError(409, 'superseded');
       await withRemoteApplyGuard(tx, async () => {
         const params: string[] = [];
         const where = operations.map(operation => {
@@ -742,12 +771,11 @@ export class CloudSyncController {
             outboxByEntity.set(key, { ...current!, operation_id: operationId, attempts: 0, last_error: null, updated_at: now });
             continue;
           }
-          if (conflict) await tx.runAsync(`INSERT INTO sync_conflicts(operation_id,entity_type,entity_id,local_payload_json,remote_record_json,reason,created_at,resolved_at)
-            VALUES(?,?,?,?,?,?,?,?)`, [sent.operation_id, sent.entity_type, sent.entity_id, sentJson, JSON.stringify(result.record), result.status, this.now(), this.now()]);
           if (unchanged) {
             await tx.runAsync('DELETE FROM sync_outbox WHERE operation_id=?', [sent.operation_id]);
             outboxByEntity.delete(key);
           }
+          let noticeGeneration: number | null = null;
           if (record) {
             // A newer local afterimage descends from this accepted payload. Only then is advancing
             // its merge base safe; a server-merged or pulled record must not be treated as its base.
@@ -760,13 +788,20 @@ export class CloudSyncController {
             } else {
               const visibleChange = record.deleted !== sent.deleted
                 || (!record.deleted && canonical(record.payload) !== canonical(sent.payload));
-              if (await applyRemoteRecord(tx, record, this.now(), conflict && unchanged) && visibleChange) appliedVisible = true;
+              const before = conflict ? canonical(await readConflictContent(tx, record)) : null;
+              if (await applyRemoteRecord(tx, record, this.now(), conflict && unchanged)) {
+                if (conflict && before !== canonical(await readConflictContent(tx, record))) noticeGeneration = generation;
+                if (visibleChange || noticeGeneration !== null) appliedVisible = true;
+              }
             }
           } else if (unchanged) {
             await tx.runAsync(`INSERT INTO sync_entity_versions(entity_type,entity_id,revision,updated_at) VALUES(?,?,?,?)
               ON CONFLICT(entity_type,entity_id) DO UPDATE SET revision=MAX(revision,excluded.revision),updated_at=excluded.updated_at`,
             [sent.entity_type, sent.entity_id, result.revision, this.now()]);
           }
+          if (conflict) await tx.runAsync(`INSERT INTO sync_conflicts(operation_id,entity_type,entity_id,local_payload_json,remote_record_json,reason,created_at,resolved_at,notice_generation)
+            VALUES(?,?,?,?,?,?,?,?,?)`, [sent.operation_id, sent.entity_type, sent.entity_id, sentJson, JSON.stringify(result.record), result.status,
+            this.now(), this.now(), noticeGeneration]);
         }
       });
     }));
