@@ -43,6 +43,12 @@ async function latestPlan(tx: SqlExecutor): Promise<StoredPlan | null> {
     ORDER BY version IS NOT NULL DESC,confirmed_at DESC,version DESC,id DESC LIMIT 1`);
 }
 
+export async function readCurrentPlanning(tx: SqlExecutor) {
+  const profile = await readProfile(tx);
+  const current = await latestPlan(tx);
+  return { profile, current };
+}
+
 export async function loadPlanningState(
   rawDb: SqlDatabaseSource,
   now: number,
@@ -53,8 +59,7 @@ export async function loadPlanningState(
   let result!: PlanningState;
   // 纯查询：用只读事务，避免 30 秒心跳每次刷新都去拿写锁。
   await db.readTransaction(async (tx) => {
-    const profile = await readProfile(tx);
-    const current = await latestPlan(tx);
+    const { profile, current } = await readCurrentPlanning(tx);
     const seen = await tx.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key='health_onboarding_seen'");
     // 首页快照只需要档案/当前计划/引导标记；草稿与 20 条历史只在测试或未来历史页按需读取。
     const draft = options.includePlanDetails && profile ? await tx.getFirstAsync<StoredPlan>(

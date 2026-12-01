@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 
 import { AccountError, createAccountHttp } from '../src/application/accounts/api.ts';
 import { HEALTH_SYNC_CONSENT_VERSION, CloudSyncController, clearSyncBusinessData, instrumentCloudSyncWrites, type CloudSyncCleanup } from '../src/application/cloudSync.ts';
+import { loadLocalSnapshot } from '../src/application/homeSnapshot.ts';
+import { needsNutritionPlanConfirmation } from '../src/domain/health/nutritionPlan.ts';
 import { applyRemoteRecord, getSyncState, initializeSyncState, saveWeightEntry, serializeDirtyOutbox, withRemoteApplyGuard, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
-import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { cancelMeal, createMealWithPhotoAndJob, setMealType, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
 import { MIGRATIONS, migrate } from '../src/infrastructure/persistence/migrations.ts';
-import { makeTempDir, openNodeDb, traceSql } from './helpers/nodeAdapters.ts';
+import { makeEnv, makeTempDir, openNodeDb, traceSql } from './helpers/nodeAdapters.ts';
 
 type Call = { path: string; body: Record<string, unknown>; method: string };
 type Responder = (call: Call) => Promise<unknown> | unknown;
@@ -1386,13 +1388,21 @@ test('conflict 归档 loser、应用当前 record 并结束操作，不死循环
   } finally { unsubscribe(); await f.close(); }
 });
 
-for (const replacementKcal of [1850, 2200]) test(`营养计划版本冲突：首页目标 2200 → ${replacementKcal} kcal`, async () => {
-  const now = { value: 1000 };
+for (const { outcome, replacementKcal = 2200, needsConfirmation = false, inactive = false, unread } of [
+  { outcome: '目标 2200 → 1850 kcal', replacementKcal: 1850, unread: 1 },
+  { outcome: '切换生效计划，目标和确认状态相同', unread: 0 },
+  { outcome: '覆盖始终未生效的旧计划，首页展示不变', inactive: true, unread: 0 },
+  { outcome: '切换生效计划，四项目标相同但首页需要确认', needsConfirmation: true, unread: 1 },
+]) test(`营养计划冲突：首页 ${outcome}`, async () => {
   const overridden = planRecord('local-plan', null, 1);
-  const competing = planRecord('competing-plan', null, 2);
-  Object.assign(overridden.payload!.plan as object, { kcal_target: 2200 });
-  Object.assign(competing.payload!.plan as object, { kcal_target: replacementKcal, method_version: 'other-method' });
-  const f = await fixture(call => {
+  const competing = planRecord('competing-plan', null, inactive ? 3 : 2);
+  const localVersion = inactive ? 2 : 3;
+  Object.assign(overridden.payload!.plan as object, { kcal_target: 2200, profile_revision: 2 });
+  Object.assign(competing.payload!.plan as object, { kcal_target: replacementKcal, profile_revision: needsConfirmation ? 1 : 2,
+    method_version: 'other-method' });
+  const env = await makeEnv();
+  const { db, now } = env.deps;
+  const responder: Responder = call => {
     if (call.path === '/v1/sync/consent') return { enabled: true, photo_receipt: null };
     if (call.path === '/v1/sync/pull') return emptyPull(call);
     assert.equal(call.path, '/v1/sync/push');
@@ -1401,36 +1411,52 @@ for (const replacementKcal of [1850, 2200]) test(`营养计划版本冲突：首
     assert.equal(operations.length, 1);
     const [operation] = operations;
     assert.deepEqual([operation?.entity_type, operation?.entity_id, operation?.base_revision, operation?.payload.plan.version],
-      ['nutrition_plan', 'local-plan', 1, 3]);
-    const record = { ...overridden, revision: 2, payload: { ...operation!.payload, plan: { ...operation!.payload.plan, version: 1 } } };
+      ['nutrition_plan', 'local-plan', 1, localVersion]);
+    const record = { ...overridden, revision: 2, payload: { ...operation!.payload,
+      plan: { ...operation!.payload.plan, version: 1, ...(inactive ? { kcal_target: 2400 } : {}) } } };
     return { generation: 1, results: [{ operation_id: operation!.operation_id, entity_type: record.entity_type,
       entity_id: record.entity_id, status: 'conflict', revision: record.revision, record }] };
-  }, { now, accountScopedConsent: true });
+  };
+  const controller = new CloudSyncController({ ...identity, db, now, newId: randomUUID, ownerCurrent: () => true,
+    accountScopedConsent: true, deferAutomaticStart: true,
+    authorized: async (path, body, method = 'POST') => responder({ path, body: body as Call['body'], method }) });
+  const home = async () => {
+    const { value: { plan, dashboard }, retry } = await loadLocalSnapshot(env.deps, false, undefined, false, false);
+    assert.equal(retry, false);
+    assert.ok(plan.status === 'fulfilled' && dashboard.status === 'fulfilled');
+    const { profile, current } = plan.value;
+    const { target } = dashboard.value;
+    assert.ok(profile && current && target);
+    const { kcal, protein, fat, carbs } = target;
+    return { planId: current.id, methodVersion: target.methodVersion, nutrients: { kcal, protein, fat, carbs },
+      needsConfirmation: needsNutritionPlanConfirmation(profile.revision, current.profile_revision) };
+  };
   try {
-    const db = f.opened.db;
+    await initializeSyncState(db, identity, now());
     await db.runAsync("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
     await db.transaction(tx => withRemoteApplyGuard(tx, async () => {
       await tx.runAsync(`INSERT INTO health_profiles(id,revision,input_json,eligibility_status,updated_at)
-        VALUES('local',1,?,'eligible',100)`, [JSON.stringify(BASE_PROFILE)]);
-      await applyRemoteRecord(tx, overridden, now.value);
-      await applyRemoteRecord(tx, competing, now.value);
+        VALUES('local',2,?,'eligible',100)`, [JSON.stringify(BASE_PROFILE)]);
+      await applyRemoteRecord(tx, overridden, now());
+      await applyRemoteRecord(tx, competing, now());
     }));
-    await db.runAsync("UPDATE nutrition_plans SET version=3 WHERE id='local-plan'");
-    const homeTarget = async () => (await loadDashboard(db, now.value, 0)).target;
-    assert.equal((await homeTarget())?.kcal, 2200);
-    assert.equal((await f.controller.getStatus()).conflictNotice, undefined);
+    await db.runAsync("UPDATE nutrition_plans SET version=? WHERE id='local-plan'", [localVersion]);
+    const nutrients = { kcal: 2200, protein: 120, fat: 60, carbs: 240 };
+    assert.deepEqual(await home(), { planId: inactive ? 'competing-plan' : 'local-plan',
+      methodVersion: inactive ? 'other-method' : 'test', nutrients, needsConfirmation: false });
+    assert.equal((await controller.getStatus()).conflictNotice, undefined);
 
-    await f.controller.runNow();
+    await controller.runNow();
 
-    const target = await homeTarget();
-    assert.equal(target?.kcal, replacementKcal);
-    assert.equal(target?.methodVersion, 'other-method', '首页已选中另一份计划');
-    assert.equal((await db.getFirstAsync<{ version: number }>("SELECT version FROM nutrition_plans WHERE id='local-plan'"))?.version, 1);
+    assert.deepEqual(await home(), { planId: 'competing-plan', methodVersion: 'other-method',
+      nutrients: { ...nutrients, kcal: replacementKcal }, needsConfirmation });
+    const stored = await db.getFirstAsync<{ version: number; kcal_target: number }>("SELECT version,kcal_target FROM nutrition_plans WHERE id='local-plan'");
+    assert.equal(stored?.version, 1);
+    assert.equal(stored?.kcal_target, inactive ? 2400 : 2200);
     assert.equal(await db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
     assert.ok(await db.getFirstAsync("SELECT 1 FROM sync_conflicts WHERE entity_id='local-plan' AND resolved_at IS NOT NULL"));
-    assert.equal((await f.controller.getStatus()).conflictNotice?.count ?? 0, replacementKcal === 2200 ? 0 : 1,
-      `首页目标 2200 → ${target?.kcal} kcal 后的未读冲突数`);
-  } finally { await f.close(); }
+    assert.equal((await controller.getStatus()).conflictNotice?.count ?? 0, unread, `${outcome}后的未读冲突数`);
+  } finally { await controller.close(); env.cleanup(); }
 });
 
 function weightConflict(call: Call, revision: number, weight: number, generation = 1) {

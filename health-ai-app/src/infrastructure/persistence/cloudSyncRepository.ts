@@ -1,7 +1,9 @@
 import { normalizeNutritionTarget } from '../../domain/dashboard/dashboard.ts';
+import { needsNutritionPlanConfirmation } from '../../domain/health/nutritionPlan.ts';
 import { pickProfileDetails, validateProfileDetails } from '../../domain/health/profileDetails.ts';
 import { CHANGED_INITIAL_MANIFEST_V2, INITIAL_MANIFEST_V2, INVALID_OPERATION_ID, NEW_OPERATION_ID } from './cloudSyncSql.ts';
 import { readDashboardTarget } from './dashboardRepository.ts';
+import { PlanningError, readCurrentPlanning } from './healthRepository.ts';
 import { officialPhoto } from './jobFilters.ts';
 import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor, type SqlValue } from './sqlDatabase.ts';
 import { snapshotFoodsJson } from './sqlFragments.ts';
@@ -127,10 +129,14 @@ export async function readConflictContent(tx: SqlExecutor, { entity_type: type, 
   if (type === 'weight_entry') return tx.getFirstAsync(
     'SELECT measured_at,weight_kg FROM weight_entries WHERE id=? AND deleted_at IS NULL', [id]);
   if (type === 'nutrition_plan') {
-    const plan = await tx.getFirstAsync(
-      'SELECT effective_at,confirmed_at,kcal_target,protein_g,fat_g,carbs_g FROM nutrition_plans WHERE id=?', [id]);
     const target = normalizeNutritionTarget(await readDashboardTarget(tx, now));
-    return { plan, target: target && { kcal: target.kcal, protein: target.protein, fat: target.fat, carbs: target.carbs } };
+    const planning = await readCurrentPlanning(tx).catch(error => {
+      // Home omits the confirmation notice if the local profile cannot be read.
+      if (error instanceof PlanningError && error.code === 'corrupt') return null;
+      throw error;
+    });
+    return { target: target && { kcal: target.kcal, protein: target.protein, fat: target.fat, carbs: target.carbs },
+      needsConfirmation: needsNutritionPlanConfirmation(planning?.profile?.revision, planning?.current?.profile_revision) };
   }
   if (type === 'profile') {
     const { deleted, payload } = await serializeEntity(tx, type, id);
