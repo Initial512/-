@@ -894,8 +894,8 @@ export class CloudSyncController {
       this.accountConsentChecked = false;
       return;
     }
-    const retryAfter = Math.max(current.retry_after,
-      this.serverRetryNotBefore > now ? this.serverRetryNotBefore : now + delayFor(failure));
+    const existingRetryAfter = Math.max(current.retry_after, this.serverRetryNotBefore);
+    const retryAfter = existingRetryAfter > now ? existingRetryAfter : now + delayFor(failure);
     if (transient && this.serverRetryNotBefore <= now) this.retryNotBefore = Math.max(this.retryNotBefore, retryAfter);
     const phase = error instanceof AccountError && error.kind === 'network' ? 'offline' : transient ? 'backoff' : 'error';
     try {
