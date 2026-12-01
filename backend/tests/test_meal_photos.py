@@ -2,13 +2,15 @@ import base64
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from io import BytesIO
+from pathlib import Path
 from random import Random
 from threading import Event
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 
 from app.auth_schemas import CURRENT_AGREEMENTS
@@ -74,6 +76,72 @@ def upload(env, body, data, offset=0, tokens=None):
         },
         tokens=tokens,
     )
+
+
+@pytest.mark.parametrize("route", ["pull", "photo-download"])
+def test_sqlite_account_deletion_during_sync_authorization(sync, route):  # noqa: F811
+    if sync.engine.dialect.name != "sqlite":
+        pytest.skip("requires file SQLite with concurrent readers and writers")
+    assert Path(sync.engine.url.database).is_file()
+
+    data = jpeg()
+    photo, _, _ = fixture_photo(sync, data)
+    assert upload(sync, photo, data).json()["complete"]
+    auth = headers(sync.tokens)
+    if route == "pull":
+        path = "/v1/sync/pull"
+        body = {"device_id": "device-a", "generation": 1, "cursor": 0, "limit": 1}
+    else:
+        path = "/v1/sync/photos/download"
+        body = {**photo, "offset": 0}
+
+    control = sync.client.post(path, headers=auth, json=body)
+    assert control.status_code == 200
+    if route == "pull":
+        assert control.json()["changes"][0]["entity_id"] == photo["meal_id"]
+    else:
+        assert base64.b64decode(control.json()["data"]) == data
+
+    reading_head, deletion_committed = Event(), Event()
+    reader_connection = None
+
+    def pause_head_read(conn, _cursor, statement, _parameters, _context, _many):
+        nonlocal reader_connection
+        if (
+            statement.startswith("SELECT ")
+            and "health_sync_heads.generation" in statement
+        ):
+            # Pause at the statement that would load the head, after session validation.
+            reader_connection = conn.connection.driver_connection
+            reading_head.set()
+            assert deletion_committed.wait(timeout=10)
+        elif statement.startswith("DELETE FROM health_sync_heads"):
+            assert conn.connection.driver_connection is not reader_connection
+
+    event.listen(sync.engine, "before_cursor_execute", pause_head_read)
+    try:
+        with (
+            TestClient(sync.app, raise_server_exceptions=False) as reader,
+            ThreadPoolExecutor(max_workers=1) as pool,
+        ):
+            pending = pool.submit(reader.post, path, headers=auth, json=body)
+            try:
+                assert reading_head.wait(timeout=5)
+                deleted = sync.client.request(
+                    "DELETE", "/v1/me", headers=auth, json={"password": PASSWORD}
+                )
+                assert deleted.status_code == 202
+            finally:
+                deletion_committed.set()
+            raced = pending.result(timeout=5)
+    finally:
+        event.remove(sync.engine, "before_cursor_execute", pause_head_read)
+
+    assert raced.status_code == 403, raced.text
+    assert raced.json()["error"]["code"] == "sync_consent_required"
+    expired = sync.client.post(path, headers=auth, json=body)
+    assert expired.status_code == 401
+    assert expired.json()["error"]["code"] == "auth"
 
 
 def test_account_photo_receipt_scopes_upload_offline_retry_restore_and_deletion(sync):  # noqa: F811

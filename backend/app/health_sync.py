@@ -168,13 +168,20 @@ class HealthSync:
     def authorized_head(self, db, who, *, read_only=False):
         self.require_vault()
         user_id = self.locked_active_user(db, who, read_only=read_only).id
-        if self.account_photo_receipt(db, user_id) is None:
+        head = db.scalar(self._account_consent_query(user_id, HealthSyncHead))
+        if head is None:
             raise Fault(403, "sync_consent_required")
-        return db.get(HealthSyncHead, user_id)
+        return head
 
     def account_photo_receipt(self, db, user_id):
         return db.scalar(
-            select(HealthSyncConsent.photo_receipt)
+            self._account_consent_query(user_id, HealthSyncConsent.photo_receipt)
+        )
+
+    def _account_consent_query(self, user_id, column):
+        return (
+            select(column)
+            .select_from(HealthSyncConsent)
             .join(HealthSyncHead, HealthSyncHead.user_id == HealthSyncConsent.user_id)
             .where(
                 HealthSyncConsent.user_id == user_id,
