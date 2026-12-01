@@ -1,0 +1,94 @@
+{
+  "label": "base-postgresql-db64c23c1acfa9bf049959218100ffc6c3f35544",
+  "database": "postgresql",
+  "python": "3.12.14",
+  "repeats_per_route": 1,
+  "results": [
+    {
+      "route": "request_id",
+      "request_id": "6301bfe6-b302-43fa-a304-8f89796edbd7",
+      "gets": 2,
+      "total_decrypts": 1,
+      "warm_decrypts": 0,
+      "total_sql_calls": 4,
+      "total_elapsed_ms": 4.155041,
+      "cold_elapsed_ms": 2.530333,
+      "warm_mean_ms": 1.624708,
+      "warm_median_ms": 1.624708,
+      "samples": [
+        {
+          "index": 0,
+          "phase": "cold",
+          "status": 200,
+          "response_sha256": "f40819268a27fe53a7927b01a74bb48f950ecbb32de2a906e92c396e7e351516",
+          "decrypts": 1,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 2530333
+        },
+        {
+          "index": 1,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "f40819268a27fe53a7927b01a74bb48f950ecbb32de2a906e92c396e7e351516",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 1624708
+        }
+      ]
+    },
+    {
+      "route": "operation_id",
+      "request_id": "f367b732-a735-4e2a-a347-cda68c7c5615",
+      "gets": 2,
+      "total_decrypts": 1,
+      "warm_decrypts": 0,
+      "total_sql_calls": 6,
+      "total_elapsed_ms": 3.525583,
+      "cold_elapsed_ms": 2.127417,
+      "warm_mean_ms": 1.398166,
+      "warm_median_ms": 1.398166,
+      "samples": [
+        {
+          "index": 0,
+          "phase": "cold",
+          "status": 200,
+          "response_sha256": "856bbec5ca5ab51dccd0464bd0d3f1ad6a8c2914fba8434bd836cf90b1485bb4",
+          "decrypts": 1,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 2127417
+        },
+        {
+          "index": 1,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "856bbec5ca5ab51dccd0464bd0d3f1ad6a8c2914fba8434bd836cf90b1485bb4",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 1398166
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "verify_returncode": 1,
+  "first_stop_returncode": 1,
+  "injected_recovery_returncode": 42,
+  "data_directory": "/tmp/terminal-result-cleanup-5cxjzmpp/failure-labs/terminal-result-cache.CFYgaB/data",
+  "data_directory_exists_after_verifier_exit": true,
+  "postmaster_pid_exists_after_verifier_exit": true,
+  "recovery_log": "/private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-second-round/cleanup-double/failure-recovery-stop.log",
+  "recovery_log_exists": true,
+  "first_stop_log_exists": true,
+  "server_log_exists": true,
+  "both_preservation_paths_printed": true,
+  "sqlite_measurement_succeeded": true,
+  "postgresql_measurement_succeeded": true
+}

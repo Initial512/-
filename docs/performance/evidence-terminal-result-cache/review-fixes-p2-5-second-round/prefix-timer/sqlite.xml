@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="3" time="1.306" timestamp="2026-12-01T21:16:00.113039+08:00" hostname="xiangnengzhedeMac-Mini.local"><testcase classname="tests.test_terminal_result_cache" name="test_timer_start_failure_returns_result_and_next_get_decrypts[request]" time="0.180"><failure message="RuntimeError: injected timer start failure">env = namespace(client=&lt;starlette.testclient.TestClient object at 0x109f55ac0&gt;, app=&lt;fastapi.applications.FastAPI object at ...c0&gt;, &lt;app.mail.TestMailbox object at 0x109fbbcb0&gt;, [1800000000], &lt;fastapi.applications.FastAPI object at 0x109f89430&gt;))
+tmp_path = PosixPath('/private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-second-round/prefix-timer/pytest-sqlite/test_timer_start_failure_retur0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x109fa0fe0&gt;
+route = 'request'
+
+    @pytest.mark.parametrize("route", ["request", "operation"])
+    def test_timer_start_failure_returns_result_and_next_get_decrypts(  # noqa: F811
+        env, tmp_path, monkeypatch, route
+    ):
+        enable_vault(env, tmp_path)
+        request_id, body = complete(env)
+        get = request_get if route == "request" else operation_get
+        target = request_id if route == "request" else body["operation_id"]
+        expected = get(env, target)
+        assert expected.status_code == 200, expected.text
+        terminal_cache._CACHE.clear()
+    
+        opened = count_opens(env.queue, monkeypatch)
+        cache = TerminalResultCache(timer_factory=StartFailingTimer)
+        monkeypatch.setattr(terminal_cache, "_CACHE", cache)
+        for _ in range(2):
+&gt;           response = get(env, target)
+
+tests/test_terminal_result_cache.py:499: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_terminal_result_cache.py:52: in request_get
+    return env.client.get(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:465: in get
+    return super().get(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:1053: in get
+    return self.request(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:437: in request
+    return super().request(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:825: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:914: in send
+    response = self._send_handling_auth(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:942: in _send_handling_auth
+    response = self._send_handling_redirects(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:979: in _send_handling_redirects
+    response = self._send_single_request(request)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:1014: in _send_single_request
+    response = transport.handle_request(request)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:340: in handle_request
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:337: in handle_request
+    portal.call(self.app, scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/from_thread.py:347: in call
+    return cast(T_Retval, self.start_task_soon(func, *args).result())
+../../qingshi-dispatch-build/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/concurrent/futures/_base.py:456: in result
+    return self.__get_result()
+../../qingshi-dispatch-build/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/concurrent/futures/_base.py:401: in __get_result
+    raise self._exception
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/fastapi/applications.py:1054: in __call__
+    await super().__call__(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/applications.py:112: in __call__
+    await self.middleware_stack(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/middleware/errors.py:187: in __call__
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/middleware/errors.py:165: in __call__
+    await self.app(scope, receive, _send)
+app/main.py:275: in __call__
+    await self.app(scope, counted_receive, traced_send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py:62: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:714: in __call__
+    await self.middleware_stack(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:734: in app
+    await route.handle(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:288: in handle
+    await self.app(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:76: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:73: in app
+    response = await f(request)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/fastapi/routing.py:301: in app
+    raw_response = await run_endpoint_function(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/fastapi/routing.py:214: in run_endpoint_function
+    return await run_in_threadpool(dependant.call, **values)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/concurrency.py:37: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/to_thread.py:65: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py:2779: in run_sync_in_worker_thread
+    return await future
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py:1124: in run
+    result = context.run(func, *args)
+app/main.py:550: in get
+    return access(id, owner)
+app/main.py:530: in access
+    return gateway.access(str(id), owner[5:], action)
+app/queue.py:1390: in access
+    result = self.view(db, row, result, cache_result=action is None)
+app/queue.py:202: in view
+    plaintext = open_terminal_result(self.vault, row.id, result.result)
+app/terminal_result_cache.py:115: in open_terminal_result
+    return _CACHE.open(vault, request_id, envelope)
+app/terminal_result_cache.py:107: in open
+    timer.start()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;test_terminal_result_cache.StartFailingTimer object at 0x10a892300&gt;
+
+    def start(self):
+&gt;       raise RuntimeError("injected timer start failure")
+E       RuntimeError: injected timer start failure
+
+tests/test_terminal_result_cache.py:385: RuntimeError</failure></testcase><testcase classname="tests.test_terminal_result_cache" name="test_timer_start_failure_returns_result_and_next_get_decrypts[operation]" time="0.124"><failure message="RuntimeError: injected timer start failure">env = namespace(client=&lt;starlette.testclient.TestClient object at 0x10a893aa0&gt;, app=&lt;fastapi.applications.FastAPI object at ...a0&gt;, &lt;app.mail.TestMailbox object at 0x109f75eb0&gt;, [1800000000], &lt;fastapi.applications.FastAPI object at 0x109f8bd40&gt;))
+tmp_path = PosixPath('/private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-second-round/prefix-timer/pytest-sqlite/test_timer_start_failure_retur1')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x109f74e00&gt;
+route = 'operation'
+
+    @pytest.mark.parametrize("route", ["request", "operation"])
+    def test_timer_start_failure_returns_result_and_next_get_decrypts(  # noqa: F811
+        env, tmp_path, monkeypatch, route
+    ):
+        enable_vault(env, tmp_path)
+        request_id, body = complete(env)
+        get = request_get if route == "request" else operation_get
+        target = request_id if route == "request" else body["operation_id"]
+        expected = get(env, target)
+        assert expected.status_code == 200, expected.text
+        terminal_cache._CACHE.clear()
+    
+        opened = count_opens(env.queue, monkeypatch)
+        cache = TerminalResultCache(timer_factory=StartFailingTimer)
+        monkeypatch.setattr(terminal_cache, "_CACHE", cache)
+        for _ in range(2):
+&gt;           response = get(env, target)
+
+tests/test_terminal_result_cache.py:499: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_terminal_result_cache.py:59: in operation_get
+    return env.client.get(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:465: in get
+    return super().get(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:1053: in get
+    return self.request(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:437: in request
+    return super().request(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:825: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:914: in send
+    response = self._send_handling_auth(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:942: in _send_handling_auth
+    response = self._send_handling_redirects(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:979: in _send_handling_redirects
+    response = self._send_single_request(request)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:1014: in _send_single_request
+    response = transport.handle_request(request)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:340: in handle_request
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:337: in handle_request
+    portal.call(self.app, scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/from_thread.py:347: in call
+    return cast(T_Retval, self.start_task_soon(func, *args).result())
+../../qingshi-dispatch-build/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/concurrent/futures/_base.py:456: in result
+    return self.__get_result()
+../../qingshi-dispatch-build/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/concurrent/futures/_base.py:401: in __get_result
+    raise self._exception
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/fastapi/applications.py:1054: in __call__
+    await super().__call__(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/applications.py:112: in __call__
+    await self.middleware_stack(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/middleware/errors.py:187: in __call__
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/middleware/errors.py:165: in __call__
+    await self.app(scope, receive, _send)
+app/main.py:275: in __call__
+    await self.app(scope, counted_receive, traced_send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py:62: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:714: in __call__
+    await self.middleware_stack(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:734: in app
+    await route.handle(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:288: in handle
+    await self.app(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:76: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:73: in app
+    response = await f(request)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/fastapi/routing.py:301: in app
+    raw_response = await run_endpoint_function(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/fastapi/routing.py:214: in run_endpoint_function
+    return await run_in_threadpool(dependant.call, **values)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/concurrency.py:37: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/to_thread.py:65: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py:2779: in run_sync_in_worker_thread
+    return await future
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py:1124: in run
+    result = context.run(func, *args)
+app/main.py:556: in get_operation
+    return gateway.access_operation(str(id), owner[5:])
+app/queue.py:1146: in access_operation
+    return self.view(db, row, cache_result=True)
+app/queue.py:202: in view
+    plaintext = open_terminal_result(self.vault, row.id, result.result)
+app/terminal_result_cache.py:115: in open_terminal_result
+    return _CACHE.open(vault, request_id, envelope)
+app/terminal_result_cache.py:107: in open
+    timer.start()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;test_terminal_result_cache.StartFailingTimer object at 0x10a632390&gt;
+
+    def start(self):
+&gt;       raise RuntimeError("injected timer start failure")
+E       RuntimeError: injected timer start failure
+
+tests/test_terminal_result_cache.py:385: RuntimeError</failure></testcase><testcase classname="tests.test_terminal_result_cache" name="test_timer_start_failure_releases_cached_plaintext" time="0.000"><failure message="RuntimeError: injected timer start failure">def test_timer_start_failure_releases_cached_plaintext():
+        cache = TerminalResultCache(timer_factory=StartFailingTimer)
+        source = TrackedPlaintext()
+        opened = []
+    
+        def open_result(*_args):
+            opened.append(True)
+            return source
+    
+        vault = SimpleNamespace(key=b"test-key", open=open_result)
+        envelope = {"ciphertext": "sealed"}
+&gt;       assert cache.open(vault, "timer-failure", envelope) is source
+
+tests/test_terminal_result_cache.py:517: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+app/terminal_result_cache.py:107: in open
+    timer.start()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;test_terminal_result_cache.StartFailingTimer object at 0x10a489be0&gt;
+
+    def start(self):
+&gt;       raise RuntimeError("injected timer start failure")
+E       RuntimeError: injected timer start failure
+
+tests/test_terminal_result_cache.py:385: RuntimeError</failure></testcase></testsuite></testsuites>
