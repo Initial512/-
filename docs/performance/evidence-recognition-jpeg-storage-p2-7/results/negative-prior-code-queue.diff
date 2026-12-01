@@ -1,0 +1,46 @@
+--- /Users/initial512/.kiro/crew/scratch/e03635c8/p27-run/src/new/backend/app/queue.py	2026-12-01 21:29:07
++++ /Users/initial512/.kiro/crew/scratch/e03635c8/p27-run/src/prior-code/backend/app/queue.py	2026-12-01 21:31:58
+@@ -157,37 +157,19 @@
+         }
+ 
+     def _open_payload(self, request_id, body, image):
+-        """Clear JSON payload of either format.
+-
+-        A jpeg-v1 row must match what ``_seal_payload`` writes; anything else
+-        (wrong envelope, wrong field shape, wrong column type) is
+-        content_unavailable before any state change.
+-        """
++        """Clear JSON payload of either format; any mismatch is content_unavailable."""
+         context = request_id + ":payload"
+         if not (isinstance(body, dict) and body.get("_sealed") == JPEG_PAYLOAD):
+             if image is not None:
+                 raise Fault(503, "content_unavailable")
+             return self.vault.open(body, context)
+-        sealed = body.get("fields")
+-        if (
+-            set(body) != {"_sealed", "fields"}
+-            or not isinstance(sealed, dict)
+-            or set(sealed) != {"_sealed", "kid", "nonce", "ciphertext"}
+-            or sealed["_sealed"] != "aes256gcm-v1"
+-            or not isinstance(image, bytes)
+-        ):
+-            raise Fault(503, "content_unavailable")
+-        context += ":" + JPEG_PAYLOAD
+-        fields = self.vault.open(sealed, context)
+-        photo = fields.get("image") if isinstance(fields, dict) else None
+-        if (
+-            not isinstance(photo, dict)
+-            or set(photo) != {"mime", "sha256"}
+-            or not all(isinstance(value, str) for value in photo.values())
+-        ):
++        fields = body.get("fields")
++        if image is None or not isinstance(fields, dict):
+             raise Fault(503, "content_unavailable")
++        context += ":" + JPEG_PAYLOAD
++        fields = self.vault.open(fields, context)
+         data = base64.b64encode(self.vault.open_bytes(image, context + ":image"))
+-        return fields | {"image": photo | {"base64": data.decode()}}
++        return fields | {"image": fields["image"] | {"base64": data.decode()}}
+ 
+     def control(self, db, enabled=False, *, authorized=False, share=False):
+         db.connection()  # autobegin first, so the guard keys on the real txn
