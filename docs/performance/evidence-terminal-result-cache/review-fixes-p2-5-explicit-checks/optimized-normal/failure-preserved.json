@@ -1,0 +1,12 @@
+{
+  "returncode": 1,
+  "data_directory": "/tmp/terminal-result-cleanup-si8gt7nj/failure-labs/terminal-result-cache.eZOaeS/data",
+  "data_directory_exists": true,
+  "postmaster_pid_exists": true,
+  "server_log_exists": true,
+  "stop_log": "/private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/optimized-normal/failure-results/postgresql-stop.log",
+  "stop_log_exists": true,
+  "path_printed": true,
+  "sqlite_measurement_succeeded": true,
+  "postgresql_measurement_succeeded": true
+}

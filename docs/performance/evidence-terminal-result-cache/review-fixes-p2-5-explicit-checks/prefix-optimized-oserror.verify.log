@@ -1,0 +1,12 @@
+Traceback (most recent call last):
+  File "/private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/verify_run_cleanup.py", line 135, in <module>
+    result = subprocess.run(
+             ^^^^^^^^^^^^^^^
+  File "/private/tmp/qingshi-dispatch-build/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/qingshi-dispatch-build/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/private/tmp/qingshi-dispatch-build/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: '/tmp/terminal-result-cleanup-slhocjsr/missing-recovery-pg_ctl'

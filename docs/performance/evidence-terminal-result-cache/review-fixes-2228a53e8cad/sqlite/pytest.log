@@ -1,0 +1,33 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.14, pytest-8.3.5, pluggy-1.7.0 -- /private/tmp/qingshi-terminal-result-cache-venv/bin/python
+rootdir: /private/tmp/qingshi-terminal-result-cache/backend
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 12 items
+
+tests/test_terminal_result_cache.py::test_repeated_gets_share_only_decryption_and_keep_sql PASSED [  8%]
+tests/test_terminal_result_cache.py::test_inflight_and_cross_account_never_use_cached_result PASSED [ 16%]
+tests/test_terminal_result_cache.py::test_ttl_expiry_and_lru_capacity_through_get PASSED [ 25%]
+tests/test_terminal_result_cache.py::test_expiry_and_result_cleanup_override_cached_plaintext PASSED [ 33%]
+tests/test_terminal_result_cache.py::test_ciphertext_change_and_tamper_bypass_cached_plaintext PASSED [ 41%]
+tests/test_terminal_result_cache.py::test_wrong_or_missing_key_cannot_hit_old_plaintext PASSED [ 50%]
+tests/test_terminal_result_cache.py::test_account_delete_revokes_session_and_cleans_cached_result PASSED [ 58%]
+tests/test_terminal_result_cache.py::test_ack_cancel_and_replay_keep_live_view_behavior PASSED [ 66%]
+tests/test_terminal_result_cache.py::test_plaintext_and_legacy_result_sources_bypass_cache PASSED [ 75%]
+tests/test_terminal_result_cache.py::test_concurrent_cache_reads_stay_bounded_and_isolated PASSED [ 83%]
+tests/test_terminal_result_cache.py::test_lock_wait_expiry_uses_clock_after_lock_acquisition PASSED [ 91%]
+tests/test_terminal_result_cache.py::test_idle_timer_releases_cached_plaintext_without_another_open PASSED [100%]
+
+=============================== warnings summary ===============================
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /private/tmp/qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_terminal_result_cache.py::test_repeated_gets_share_only_decryption_and_keep_sql
+tests/test_terminal_result_cache.py::test_account_delete_revokes_session_and_cleans_cached_result
+  /private/tmp/qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-2228a53e8cad/sqlite/sqlite.xml -
+======================== 12 passed, 3 warnings in 2.09s ========================

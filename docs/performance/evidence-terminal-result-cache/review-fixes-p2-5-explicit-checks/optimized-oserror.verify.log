@@ -1,0 +1,4 @@
+PostgreSQL recovery stop could not start: [Errno 2] No such file or directory: '/tmp/terminal-result-cleanup-g59odtkc/missing-recovery-pg_ctl'
+Preserved data directory: /tmp/terminal-result-cleanup-g59odtkc/failure-labs/terminal-result-cache.vBIerD/data
+PostgreSQL recovery stop log: /private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/optimized-oserror/failure-recovery-stop.log
+PostgreSQL recovery failed: []

@@ -1,0 +1,935 @@
+{
+  "label": "cand-postgresql-e195ad733e35c519ef40437ea7e92d3089d25235",
+  "database": "postgresql",
+  "python": "3.12.14",
+  "repeats_per_route": 30,
+  "results": [
+    {
+      "route": "request_id",
+      "request_id": "35f72aab-73cd-421b-87c1-dfdefa55d674",
+      "gets": 31,
+      "total_decrypts": 1,
+      "warm_decrypts": 0,
+      "total_sql_calls": 62,
+      "total_elapsed_ms": 113.683419,
+      "cold_elapsed_ms": 5.244959,
+      "warm_mean_ms": 3.6146153333333335,
+      "warm_median_ms": 3.5533125,
+      "samples": [
+        {
+          "index": 0,
+          "phase": "cold",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 1,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 5244959
+        },
+        {
+          "index": 1,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3573083
+        },
+        {
+          "index": 2,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3133458
+        },
+        {
+          "index": 3,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3599125
+        },
+        {
+          "index": 4,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3083042
+        },
+        {
+          "index": 5,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3531292
+        },
+        {
+          "index": 6,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3535333
+        },
+        {
+          "index": 7,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3504000
+        },
+        {
+          "index": 8,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3292958
+        },
+        {
+          "index": 9,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 4289584
+        },
+        {
+          "index": 10,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 2870625
+        },
+        {
+          "index": 11,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3571292
+        },
+        {
+          "index": 12,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3515209
+        },
+        {
+          "index": 13,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3524791
+        },
+        {
+          "index": 14,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3202500
+        },
+        {
+          "index": 15,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 2761625
+        },
+        {
+          "index": 16,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3337417
+        },
+        {
+          "index": 17,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3623666
+        },
+        {
+          "index": 18,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3909583
+        },
+        {
+          "index": 19,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 4500416
+        },
+        {
+          "index": 20,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 4124250
+        },
+        {
+          "index": 21,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 4000334
+        },
+        {
+          "index": 22,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3722166
+        },
+        {
+          "index": 23,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 4047584
+        },
+        {
+          "index": 24,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3427917
+        },
+        {
+          "index": 25,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3426875
+        },
+        {
+          "index": 26,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3316042
+        },
+        {
+          "index": 27,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3985584
+        },
+        {
+          "index": 28,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 4169333
+        },
+        {
+          "index": 29,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 4160542
+        },
+        {
+          "index": 30,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "566379c124295727bff6cc3c48fea6dccd7644fe78d2df58190da4a8d9fd924c",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3698834
+        }
+      ]
+    },
+    {
+      "route": "operation_id",
+      "request_id": "f66beb22-11d3-4031-b7d9-d5681e4a263c",
+      "gets": 31,
+      "total_decrypts": 1,
+      "warm_decrypts": 0,
+      "total_sql_calls": 93,
+      "total_elapsed_ms": 120.811794,
+      "cold_elapsed_ms": 4.801833,
+      "warm_mean_ms": 3.8669987000000003,
+      "warm_median_ms": 3.7926665,
+      "samples": [
+        {
+          "index": 0,
+          "phase": "cold",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 1,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 4801833
+        },
+        {
+          "index": 1,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 4098417
+        },
+        {
+          "index": 2,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3784083
+        },
+        {
+          "index": 3,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3801250
+        },
+        {
+          "index": 4,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3835875
+        },
+        {
+          "index": 5,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 4198375
+        },
+        {
+          "index": 6,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3920792
+        },
+        {
+          "index": 7,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3941000
+        },
+        {
+          "index": 8,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3245333
+        },
+        {
+          "index": 9,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3695084
+        },
+        {
+          "index": 10,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3867500
+        },
+        {
+          "index": 11,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 4292209
+        },
+        {
+          "index": 12,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3751958
+        },
+        {
+          "index": 13,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3521792
+        },
+        {
+          "index": 14,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3527041
+        },
+        {
+          "index": 15,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 4038250
+        },
+        {
+          "index": 16,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3255958
+        },
+        {
+          "index": 17,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3676166
+        },
+        {
+          "index": 18,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3583084
+        },
+        {
+          "index": 19,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3730459
+        },
+        {
+          "index": 20,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3624042
+        },
+        {
+          "index": 21,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 5140459
+        },
+        {
+          "index": 22,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 5171708
+        },
+        {
+          "index": 23,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 4113417
+        },
+        {
+          "index": 24,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3228708
+        },
+        {
+          "index": 25,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3613459
+        },
+        {
+          "index": 26,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 4011958
+        },
+        {
+          "index": 27,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3657000
+        },
+        {
+          "index": 28,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3934167
+        },
+        {
+          "index": 29,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 3712792
+        },
+        {
+          "index": 30,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "2a56f2b9f8e5cfb8c0ccae60dec16d6ee7006489d803aa630ea52af1b66947fd",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 4037625
+        }
+      ]
+    }
+  ]
+}

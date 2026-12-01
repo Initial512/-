@@ -1,0 +1,4 @@
+PostgreSQL recovery stop failed
+Preserved data directory: /tmp/terminal-result-cleanup-busk00_a/failure-labs/terminal-result-cache.sg9Hjy/data
+PostgreSQL recovery stop log: /private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/optimized-stop42/failure-recovery-stop.log
+PostgreSQL recovery failed: [42]

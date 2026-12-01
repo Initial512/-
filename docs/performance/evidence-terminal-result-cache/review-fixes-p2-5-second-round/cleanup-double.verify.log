@@ -1,0 +1,7 @@
+PostgreSQL recovery stop failed; preserved data directory: /tmp/terminal-result-cleanup-5cxjzmpp/failure-labs/terminal-result-cache.CFYgaB/data
+PostgreSQL recovery stop log: /private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-second-round/cleanup-double/failure-recovery-stop.log
+Traceback (most recent call last):
+  File "/private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/verify_run_cleanup.py", line 154, in <module>
+    assert recovery_returncodes == [0], recovery_returncodes
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: [42]

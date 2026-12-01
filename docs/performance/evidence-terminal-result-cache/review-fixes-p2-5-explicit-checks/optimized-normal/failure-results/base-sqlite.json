@@ -1,0 +1,94 @@
+{
+  "label": "base-sqlite-f6429461ff82d79b9eec441d99593dcb3ec59aaf",
+  "database": "sqlite",
+  "python": "3.12.14",
+  "repeats_per_route": 1,
+  "results": [
+    {
+      "route": "request_id",
+      "request_id": "fc702646-d989-499d-8cd2-1c3ed48b8746",
+      "gets": 2,
+      "total_decrypts": 1,
+      "warm_decrypts": 0,
+      "total_sql_calls": 4,
+      "total_elapsed_ms": 5.549124,
+      "cold_elapsed_ms": 3.529541,
+      "warm_mean_ms": 2.019583,
+      "warm_median_ms": 2.019583,
+      "samples": [
+        {
+          "index": 0,
+          "phase": "cold",
+          "status": 200,
+          "response_sha256": "a8b5d70d6453f827de4b02273d9068e5e641c874cf145e61a5d12e7fe8cc88ad",
+          "decrypts": 1,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 3529541
+        },
+        {
+          "index": 1,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "a8b5d70d6453f827de4b02273d9068e5e641c874cf145e61a5d12e7fe8cc88ad",
+          "decrypts": 0,
+          "sql_calls": 2,
+          "sql_statements": 2,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque"
+          ],
+          "elapsed_ns": 2019583
+        }
+      ]
+    },
+    {
+      "route": "operation_id",
+      "request_id": "f1f0050a-6c49-472d-a99d-aef56b31e70f",
+      "gets": 2,
+      "total_decrypts": 1,
+      "warm_decrypts": 0,
+      "total_sql_calls": 6,
+      "total_elapsed_ms": 5.193042,
+      "cold_elapsed_ms": 2.881917,
+      "warm_mean_ms": 2.311125,
+      "warm_median_ms": 2.311125,
+      "samples": [
+        {
+          "index": 0,
+          "phase": "cold",
+          "status": 200,
+          "response_sha256": "327dd682ae6c3d7a81166b350b462a40ef0317b4cd83666bdcab29460d3a55d2",
+          "decrypts": 1,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 2881917
+        },
+        {
+          "index": 1,
+          "phase": "warm",
+          "status": 200,
+          "response_sha256": "327dd682ae6c3d7a81166b350b462a40ef0317b4cd83666bdcab29460d3a55d2",
+          "decrypts": 0,
+          "sql_calls": 3,
+          "sql_statements": 3,
+          "sql_templates": [
+            "SELECT auth_sessions.id, auth_sessions.user_id, auth_sessions.family_id, auth_sessions.device_id, auth_sessions.access_hash, auth_sessions.refresh_hash, auth_se",
+            "SELECT ai_requests.id, ai_requests.owner, ai_requests.user_id, ai_requests.operation_id, ai_requests.payload_hash, ai_requests.kind, ai_requests.state, ai_reque",
+            "SELECT ai_results.request_id AS ai_results_request_id, ai_results.raw_response AS ai_results_raw_response, ai_results.result AS ai_results_result, ai_results.va"
+          ],
+          "elapsed_ns": 2311125
+        }
+      ]
+    }
+  ]
+}

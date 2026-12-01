@@ -1,0 +1,17 @@
+PostgreSQL recovery stop failed; preserved data directory: /tmp/terminal-result-cleanup-3jqtddka/failure-labs/terminal-result-cache.lJv5Qw/data
+PostgreSQL recovery stop log: /private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/prefix-optimized-stop42/failure-recovery-stop.log
+{
+  "normal": {
+    "returncode": 0,
+    "lab_removed": true
+  },
+  "stop_failure": {
+    "returncode": 1,
+    "measurements_succeeded": true,
+    "data_and_logs_preserved_until_external_recovery": true,
+    "printed_preservation_paths": true,
+    "external_recovery_returncodes": [
+      42
+    ]
+  }
+}

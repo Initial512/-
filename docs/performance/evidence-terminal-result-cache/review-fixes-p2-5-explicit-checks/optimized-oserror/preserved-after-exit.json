@@ -1,0 +1,16 @@
+{
+  "python_optimized": true,
+  "verify_returncode": 1,
+  "recovery_pg_ctl_start_error": "FileNotFoundError",
+  "data_directory": "/tmp/terminal-result-cleanup-g59odtkc/failure-labs/terminal-result-cache.vBIerD/data",
+  "data_directory_exists_after_verifier_exit": true,
+  "postmaster_pid_exists_after_verifier_exit": true,
+  "recovery_log": "/private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/optimized-oserror/failure-recovery-stop.log",
+  "recovery_log_exists": true,
+  "recovery_log_contains_oserror": true,
+  "first_stop_log_exists": true,
+  "server_log_exists": true,
+  "both_preservation_paths_printed": true,
+  "oserror_reported": true,
+  "success_summary_absent": true
+}

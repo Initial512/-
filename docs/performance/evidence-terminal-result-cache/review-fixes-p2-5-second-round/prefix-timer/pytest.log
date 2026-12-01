@@ -1,0 +1,326 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.14, pytest-8.3.5, pluggy-1.7.0 -- /private/tmp/qingshi-terminal-result-cache-venv/bin/python
+rootdir: /private/tmp/qingshi-terminal-result-cache/backend
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 15 items / 12 deselected / 3 selected
+
+tests/test_terminal_result_cache.py::test_timer_start_failure_returns_result_and_next_get_decrypts[request] FAILED [ 33%]
+tests/test_terminal_result_cache.py::test_timer_start_failure_returns_result_and_next_get_decrypts[operation] FAILED [ 66%]
+tests/test_terminal_result_cache.py::test_timer_start_failure_releases_cached_plaintext FAILED [100%]
+
+=================================== FAILURES ===================================
+____ test_timer_start_failure_returns_result_and_next_get_decrypts[request] ____
+
+env = namespace(client=<starlette.testclient.TestClient object at 0x109f55ac0>, app=<fastapi.applications.FastAPI object at ...c0>, <app.mail.TestMailbox object at 0x109fbbcb0>, [1800000000], <fastapi.applications.FastAPI object at 0x109f89430>))
+tmp_path = PosixPath('/private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-second-round/prefix-timer/pytest-sqlite/test_timer_start_failure_retur0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x109fa0fe0>
+route = 'request'
+
+    @pytest.mark.parametrize("route", ["request", "operation"])
+    def test_timer_start_failure_returns_result_and_next_get_decrypts(  # noqa: F811
+        env, tmp_path, monkeypatch, route
+    ):
+        enable_vault(env, tmp_path)
+        request_id, body = complete(env)
+        get = request_get if route == "request" else operation_get
+        target = request_id if route == "request" else body["operation_id"]
+        expected = get(env, target)
+        assert expected.status_code == 200, expected.text
+        terminal_cache._CACHE.clear()
+    
+        opened = count_opens(env.queue, monkeypatch)
+        cache = TerminalResultCache(timer_factory=StartFailingTimer)
+        monkeypatch.setattr(terminal_cache, "_CACHE", cache)
+        for _ in range(2):
+>           response = get(env, target)
+
+tests/test_terminal_result_cache.py:499: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_terminal_result_cache.py:52: in request_get
+    return env.client.get(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:465: in get
+    return super().get(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:1053: in get
+    return self.request(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:437: in request
+    return super().request(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:825: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:914: in send
+    response = self._send_handling_auth(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:942: in _send_handling_auth
+    response = self._send_handling_redirects(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:979: in _send_handling_redirects
+    response = self._send_single_request(request)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:1014: in _send_single_request
+    response = transport.handle_request(request)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:340: in handle_request
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:337: in handle_request
+    portal.call(self.app, scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/from_thread.py:347: in call
+    return cast(T_Retval, self.start_task_soon(func, *args).result())
+../../qingshi-dispatch-build/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/concurrent/futures/_base.py:456: in result
+    return self.__get_result()
+../../qingshi-dispatch-build/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/concurrent/futures/_base.py:401: in __get_result
+    raise self._exception
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/fastapi/applications.py:1054: in __call__
+    await super().__call__(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/applications.py:112: in __call__
+    await self.middleware_stack(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/middleware/errors.py:187: in __call__
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/middleware/errors.py:165: in __call__
+    await self.app(scope, receive, _send)
+app/main.py:275: in __call__
+    await self.app(scope, counted_receive, traced_send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py:62: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:714: in __call__
+    await self.middleware_stack(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:734: in app
+    await route.handle(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:288: in handle
+    await self.app(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:76: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:73: in app
+    response = await f(request)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/fastapi/routing.py:301: in app
+    raw_response = await run_endpoint_function(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/fastapi/routing.py:214: in run_endpoint_function
+    return await run_in_threadpool(dependant.call, **values)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/concurrency.py:37: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/to_thread.py:65: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py:2779: in run_sync_in_worker_thread
+    return await future
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py:1124: in run
+    result = context.run(func, *args)
+app/main.py:550: in get
+    return access(id, owner)
+app/main.py:530: in access
+    return gateway.access(str(id), owner[5:], action)
+app/queue.py:1390: in access
+    result = self.view(db, row, result, cache_result=action is None)
+app/queue.py:202: in view
+    plaintext = open_terminal_result(self.vault, row.id, result.result)
+app/terminal_result_cache.py:115: in open_terminal_result
+    return _CACHE.open(vault, request_id, envelope)
+app/terminal_result_cache.py:107: in open
+    timer.start()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_terminal_result_cache.StartFailingTimer object at 0x10a892300>
+
+    def start(self):
+>       raise RuntimeError("injected timer start failure")
+E       RuntimeError: injected timer start failure
+
+tests/test_terminal_result_cache.py:385: RuntimeError
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "0a7c6ebc-d31e-4a03-b36c-601c488b1f26", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 27.4}
+{"event": "http", "request_id": "6077e175-bc86-422d-91a2-95b65267ada7", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 20.1}
+{"event": "http", "request_id": "f8ea31a7-c40f-46b0-a875-a58f0f5e6e62", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 2.7}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "0a7c6ebc-d31e-4a03-b36c-601c488b1f26", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 27.4}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "6077e175-bc86-422d-91a2-95b65267ada7", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 20.1}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "f8ea31a7-c40f-46b0-a875-a58f0f5e6e62", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 2.7}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "417d0cfa-611b-4a6d-879c-a9b54c18fc59", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 14.8}
+{"event": "ai_dispatch", "request_id": "7debc707-f913-4899-a652-34a1b9af1f3a", "kind": "recognition", "queue_wait_ms": 0}
+{"event": "worker_finished", "request_id": "7debc707-f913-4899-a652-34a1b9af1f3a", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+{"event": "http", "request_id": "10e1c1d6-675a-4a1f-9c7c-91e2416902df", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.0}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "417d0cfa-611b-4a6d-879c-a9b54c18fc59", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 14.8}
+INFO     qingshi.queue:queue.py:960 {"event": "ai_dispatch", "request_id": "7debc707-f913-4899-a652-34a1b9af1f3a", "kind": "recognition", "queue_wait_ms": 0}
+INFO     qingshi.worker:worker.py:109 {"event": "worker_finished", "request_id": "7debc707-f913-4899-a652-34a1b9af1f3a", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "10e1c1d6-675a-4a1f-9c7c-91e2416902df", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.0}
+___ test_timer_start_failure_returns_result_and_next_get_decrypts[operation] ___
+
+env = namespace(client=<starlette.testclient.TestClient object at 0x10a893aa0>, app=<fastapi.applications.FastAPI object at ...a0>, <app.mail.TestMailbox object at 0x109f75eb0>, [1800000000], <fastapi.applications.FastAPI object at 0x109f8bd40>))
+tmp_path = PosixPath('/private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-second-round/prefix-timer/pytest-sqlite/test_timer_start_failure_retur1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x109f74e00>
+route = 'operation'
+
+    @pytest.mark.parametrize("route", ["request", "operation"])
+    def test_timer_start_failure_returns_result_and_next_get_decrypts(  # noqa: F811
+        env, tmp_path, monkeypatch, route
+    ):
+        enable_vault(env, tmp_path)
+        request_id, body = complete(env)
+        get = request_get if route == "request" else operation_get
+        target = request_id if route == "request" else body["operation_id"]
+        expected = get(env, target)
+        assert expected.status_code == 200, expected.text
+        terminal_cache._CACHE.clear()
+    
+        opened = count_opens(env.queue, monkeypatch)
+        cache = TerminalResultCache(timer_factory=StartFailingTimer)
+        monkeypatch.setattr(terminal_cache, "_CACHE", cache)
+        for _ in range(2):
+>           response = get(env, target)
+
+tests/test_terminal_result_cache.py:499: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_terminal_result_cache.py:59: in operation_get
+    return env.client.get(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:465: in get
+    return super().get(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:1053: in get
+    return self.request(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:437: in request
+    return super().request(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:825: in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:914: in send
+    response = self._send_handling_auth(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:942: in _send_handling_auth
+    response = self._send_handling_redirects(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:979: in _send_handling_redirects
+    response = self._send_single_request(request)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/httpx/_client.py:1014: in _send_single_request
+    response = transport.handle_request(request)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:340: in handle_request
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:337: in handle_request
+    portal.call(self.app, scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/from_thread.py:347: in call
+    return cast(T_Retval, self.start_task_soon(func, *args).result())
+../../qingshi-dispatch-build/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/concurrent/futures/_base.py:456: in result
+    return self.__get_result()
+../../qingshi-dispatch-build/python/cpython-3.12.14-macos-aarch64-none/lib/python3.12/concurrent/futures/_base.py:401: in __get_result
+    raise self._exception
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/from_thread.py:272: in _call_func
+    retval = await retval_or_awaitable
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/fastapi/applications.py:1054: in __call__
+    await super().__call__(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/applications.py:112: in __call__
+    await self.middleware_stack(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/middleware/errors.py:187: in __call__
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/middleware/errors.py:165: in __call__
+    await self.app(scope, receive, _send)
+app/main.py:275: in __call__
+    await self.app(scope, counted_receive, traced_send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py:62: in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:714: in __call__
+    await self.middleware_stack(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:734: in app
+    await route.handle(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:288: in handle
+    await self.app(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:76: in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:53: in wrapped_app
+    raise exc
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/_exception_handler.py:42: in wrapped_app
+    await app(scope, receive, sender)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/routing.py:73: in app
+    response = await f(request)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/fastapi/routing.py:301: in app
+    raw_response = await run_endpoint_function(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/fastapi/routing.py:214: in run_endpoint_function
+    return await run_in_threadpool(dependant.call, **values)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/concurrency.py:37: in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/to_thread.py:65: in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py:2779: in run_sync_in_worker_thread
+    return await future
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py:1124: in run
+    result = context.run(func, *args)
+app/main.py:556: in get_operation
+    return gateway.access_operation(str(id), owner[5:])
+app/queue.py:1146: in access_operation
+    return self.view(db, row, cache_result=True)
+app/queue.py:202: in view
+    plaintext = open_terminal_result(self.vault, row.id, result.result)
+app/terminal_result_cache.py:115: in open_terminal_result
+    return _CACHE.open(vault, request_id, envelope)
+app/terminal_result_cache.py:107: in open
+    timer.start()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_terminal_result_cache.StartFailingTimer object at 0x10a632390>
+
+    def start(self):
+>       raise RuntimeError("injected timer start failure")
+E       RuntimeError: injected timer start failure
+
+tests/test_terminal_result_cache.py:385: RuntimeError
+---------------------------- Captured stderr setup -----------------------------
+{"event": "http", "request_id": "74897d64-f616-4be0-9ec4-31cc2636f30d", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 18.5}
+{"event": "http", "request_id": "9bf94cda-a217-4555-b78b-0e3e43a9c142", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 18.4}
+{"event": "http", "request_id": "a2f9e21a-90bc-4fab-9bc0-8ec8dd825515", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 2.0}
+------------------------------ Captured log setup ------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "74897d64-f616-4be0-9ec4-31cc2636f30d", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 18.5}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "9bf94cda-a217-4555-b78b-0e3e43a9c142", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 18.4}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "a2f9e21a-90bc-4fab-9bc0-8ec8dd825515", "method": "GET", "route": "/v1/me", "status": 200, "duration_ms": 2.0}
+----------------------------- Captured stderr call -----------------------------
+{"event": "http", "request_id": "7c8c8d89-0dcb-4267-b196-6727424fe52c", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.7}
+{"event": "ai_dispatch", "request_id": "7430103f-53d8-44ea-b085-fc5f42eaa774", "kind": "recognition", "queue_wait_ms": 0}
+{"event": "worker_finished", "request_id": "7430103f-53d8-44ea-b085-fc5f42eaa774", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+{"event": "http", "request_id": "0e6179e4-fbed-4541-9af7-d5e7865f8fac", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 1.7}
+------------------------------ Captured log call -------------------------------
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "7c8c8d89-0dcb-4267-b196-6727424fe52c", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 5.7}
+INFO     qingshi.queue:queue.py:960 {"event": "ai_dispatch", "request_id": "7430103f-53d8-44ea-b085-fc5f42eaa774", "kind": "recognition", "queue_wait_ms": 0}
+INFO     qingshi.worker:worker.py:109 {"event": "worker_finished", "request_id": "7430103f-53d8-44ea-b085-fc5f42eaa774", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+INFO     qingshi.audit:main.py:170 {"event": "http", "request_id": "0e6179e4-fbed-4541-9af7-d5e7865f8fac", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 1.7}
+______________ test_timer_start_failure_releases_cached_plaintext ______________
+
+    def test_timer_start_failure_releases_cached_plaintext():
+        cache = TerminalResultCache(timer_factory=StartFailingTimer)
+        source = TrackedPlaintext()
+        opened = []
+    
+        def open_result(*_args):
+            opened.append(True)
+            return source
+    
+        vault = SimpleNamespace(key=b"test-key", open=open_result)
+        envelope = {"ciphertext": "sealed"}
+>       assert cache.open(vault, "timer-failure", envelope) is source
+
+tests/test_terminal_result_cache.py:517: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+app/terminal_result_cache.py:107: in open
+    timer.start()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_terminal_result_cache.StartFailingTimer object at 0x10a489be0>
+
+    def start(self):
+>       raise RuntimeError("injected timer start failure")
+E       RuntimeError: injected timer start failure
+
+tests/test_terminal_result_cache.py:385: RuntimeError
+=============================== warnings summary ===============================
+../../qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /private/tmp/qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_terminal_result_cache.py::test_timer_start_failure_returns_result_and_next_get_decrypts[request]
+  /private/tmp/qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-second-round/prefix-timer/sqlite.xml -
+================= 3 failed, 12 deselected, 2 warnings in 1.30s =================

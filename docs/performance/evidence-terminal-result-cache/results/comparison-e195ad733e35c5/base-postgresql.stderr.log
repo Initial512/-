@@ -1,0 +1,72 @@
+/private/tmp/qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+  warnings.warn(
+{"event": "http", "request_id": "fdb938df-f99c-4cb9-814c-98a92b77b01e", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 58.2}
+{"event": "http", "request_id": "ceade340-9b22-4efd-9764-c33c8442ddac", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 38.5}
+{"event": "http", "request_id": "fcb05ae9-81a4-4506-b920-fa17bac73f8a", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 22.2}
+{"event": "ai_dispatch", "request_id": "79296567-9051-48c4-a22e-d1533d9549d7", "kind": "recognition", "queue_wait_ms": 0}
+{"event": "worker_finished", "request_id": "79296567-9051-48c4-a22e-d1533d9549d7", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+{"event": "http", "request_id": "2b967508-4689-4d0a-afe6-629531dc1ed6", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 5.2}
+{"event": "http", "request_id": "571f7f2b-77de-48c9-aba3-dfd30486b858", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 3.2}
+{"event": "http", "request_id": "09b14547-d823-45f6-863d-4706c920c2e3", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 1.7}
+{"event": "http", "request_id": "286f5f04-5141-4899-b27e-ab32a654a4f4", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 3.2}
+{"event": "http", "request_id": "16c1bfb3-6612-4b70-886b-5ad1496fb6b3", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 3.7}
+{"event": "http", "request_id": "f1997a91-3ed6-401c-a249-34c3f3b0756c", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 5.5}
+{"event": "http", "request_id": "733b6cba-557d-4c37-b3be-2034585eb4cf", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.8}
+{"event": "http", "request_id": "065d1ec1-5c09-41eb-a9fd-365a01d7a2e4", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.0}
+{"event": "http", "request_id": "665a2b3d-7be7-44dc-89ca-6a0e8836c965", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 1.8}
+{"event": "http", "request_id": "ce5da19e-1c97-4ab3-a76f-e1e393d8c9ab", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.8}
+{"event": "http", "request_id": "f62c017b-5a31-4111-8335-b4a5f2049dd9", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.6}
+{"event": "http", "request_id": "90f757c0-0539-4722-8c21-2c54ea4bb2bd", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.0}
+{"event": "http", "request_id": "f028e7ea-cac6-4a8d-9314-9b071ada5e3a", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 1.8}
+{"event": "http", "request_id": "ea549136-beaf-4d61-968c-6c48912ab687", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.2}
+{"event": "http", "request_id": "116024f8-c576-45fd-941e-e5fa1f517feb", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 3.1}
+{"event": "http", "request_id": "9234fcbe-7696-4cf6-a34d-9bf212015070", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.7}
+{"event": "http", "request_id": "e2eddf59-c414-4782-a870-87208abbdcd6", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.6}
+{"event": "http", "request_id": "81f8afd1-0626-42fe-bd61-fb8e431cd1c6", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.5}
+{"event": "http", "request_id": "59fe9054-98bf-439a-add7-0aacff2bf63f", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 1.9}
+{"event": "http", "request_id": "19a2e813-bc21-4ccb-a81a-5ea66e9c9520", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 1.8}
+{"event": "http", "request_id": "a5ea385f-2bae-4d19-8265-2171883ad8a4", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.7}
+{"event": "http", "request_id": "bdbfa3f6-c3c0-4f7a-814e-e6139099a117", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.8}
+{"event": "http", "request_id": "87b42c85-9da2-400e-ad51-546c76024fea", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.4}
+{"event": "http", "request_id": "07eda724-6795-47a5-aebc-3de371bf3dc5", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 1.9}
+{"event": "http", "request_id": "f9439cef-e844-4e3a-abf6-0a06d8a9960e", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 3.8}
+{"event": "http", "request_id": "59f87924-9729-4b41-b5a4-0bcf7c5e73b8", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 3.7}
+{"event": "http", "request_id": "314b36d4-fe88-4abe-bf4c-b77295798c20", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 3.3}
+{"event": "http", "request_id": "1b491c3f-dca1-47d1-ba5f-b29d063002f3", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.4}
+{"event": "http", "request_id": "bb37a9bc-80d2-4d2d-8f5a-a53fdef8c2bb", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.6}
+{"event": "http", "request_id": "0ee2519c-5349-4724-a38e-bb2acccd7eed", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 2.8}
+{"event": "http", "request_id": "2bb0bd44-284a-4ee1-9750-6f82307ed622", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 3.1}
+{"event": "http", "request_id": "e9af1247-86a0-4ee5-9474-2ae2da3aa552", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 10.4}
+{"event": "ai_dispatch", "request_id": "77362b44-0ebb-43ca-96da-5329c479513e", "kind": "recognition", "queue_wait_ms": 0}
+{"event": "worker_finished", "request_id": "77362b44-0ebb-43ca-96da-5329c479513e", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+{"event": "http", "request_id": "1adee2ee-ef75-411d-970c-3f235d97ee7a", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 3.6}
+{"event": "http", "request_id": "fac17dca-d088-4493-8597-c4c91ab14e49", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.9}
+{"event": "http", "request_id": "2dbd6bff-994f-4bcb-b7a2-679358b22e20", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.7}
+{"event": "http", "request_id": "cf32efc6-ce2b-4043-8871-aca1bbc7059d", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.6}
+{"event": "http", "request_id": "d5290fbf-d1ff-46ac-94a5-f6c8868feafa", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 3.7}
+{"event": "http", "request_id": "bf202ab4-74d3-48e9-adf0-6cb33c949eec", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 3.3}
+{"event": "http", "request_id": "73764611-e84d-4498-86a4-1ed421c31dec", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 6.6}
+{"event": "http", "request_id": "7133628d-94f8-43aa-8442-15d1f8414136", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 4.0}
+{"event": "http", "request_id": "ee5adf40-77f6-4dba-9bd6-0cba97a388b4", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 4.3}
+{"event": "http", "request_id": "884b0325-8add-49b0-aacb-cb35847d7a28", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 3.6}
+{"event": "http", "request_id": "78fd490e-4dbc-4446-a3cf-76d1ab78aa47", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 3.8}
+{"event": "http", "request_id": "724e5edc-0db0-4e8b-b034-e65f3bae84e6", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 3.7}
+{"event": "http", "request_id": "a0f7561f-21d2-4660-b7ec-060f9d10214d", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 3.4}
+{"event": "http", "request_id": "e3c4e6ee-99c7-42fe-8663-ffd5f74e0359", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.7}
+{"event": "http", "request_id": "09048313-0e23-4214-a1c8-5e230c88aa19", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.8}
+{"event": "http", "request_id": "896249f5-2065-48e5-82e2-acba5846715a", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 3.0}
+{"event": "http", "request_id": "5afa8ce4-877c-42e3-83a1-36ce8fd9788b", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.8}
+{"event": "http", "request_id": "7f58109f-0bb7-4ab2-94af-f90bdaf5e9e1", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.2}
+{"event": "http", "request_id": "c09a49c1-1920-49e2-b455-30b4848d0a92", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.0}
+{"event": "http", "request_id": "6763ba73-ee3f-4034-be24-990fcd674a9f", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.2}
+{"event": "http", "request_id": "16605094-0dda-4757-88c5-d361fd6b1c19", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.1}
+{"event": "http", "request_id": "149bb3bd-5fd4-4ad6-9b23-f32a88d20655", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.6}
+{"event": "http", "request_id": "64daf228-6a16-4af1-8648-5d8d2a6d81bc", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 3.2}
+{"event": "http", "request_id": "95b5f568-fc02-40cf-82d7-61b7dc7bdcf9", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 3.1}
+{"event": "http", "request_id": "9d03a0e2-30f2-4b89-948a-1f06ea4a181c", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 3.0}
+{"event": "http", "request_id": "b5b4eaf4-5d79-4a24-bf6f-167d2f4289e5", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 3.0}
+{"event": "http", "request_id": "5e03243f-4cb0-4db5-b0da-6e6b075145b2", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.8}
+{"event": "http", "request_id": "91621885-5185-46c6-a2a9-e9f23bfbbf4a", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.1}
+{"event": "http", "request_id": "ea7cd350-b363-499c-8d63-f5f6b8b755d8", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.3}
+{"event": "http", "request_id": "e7a06c14-3e61-40f3-b3a5-f7135741fa4b", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.5}
+{"event": "http", "request_id": "646d3b9b-1202-441a-a8d0-37f30ef9e1ae", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 2.7}
