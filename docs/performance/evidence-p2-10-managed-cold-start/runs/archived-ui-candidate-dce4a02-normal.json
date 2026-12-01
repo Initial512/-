@@ -1,0 +1,260 @@
+{
+  "item": "P2-10-ui-accountScoped",
+  "label": "candidate-dce4a02",
+  "scriptVersion": "v2-2026-11-30",
+  "scriptFileSha256": "876a06b0039fb3f8e101498e2dbebd8e07e7e94e9e5df66ef5e62f585dd8837a",
+  "sourceGitSha": "dce4a02432044e73b2b69299bb4b9eb2f5d9c30d",
+  "sourceDirty": false,
+  "sourcePatchId": null,
+  "sourceDiffSha256": null,
+  "command": null,
+  "timestamp": "2026-12-01T10:26:59.851Z",
+  "rounds": 5,
+  "warmupRounds": 1,
+  "fixtures": {
+    "empty_fresh_unmigrated": {
+      "includesInitialMigration": true,
+      "rounds": 5,
+      "warmupRounds": 1,
+      "verifiedOrder": [
+        "createAppDeps:start",
+        "createAppDeps:done",
+        "resumeDataClear:start",
+        "resumeDataClear:done",
+        "recoverOnStartup:start",
+        "recoverOnStartup:done",
+        "reconcileStartupAppends:start",
+        "reconcileStartupAppends:done",
+        "loadLocalSnapshot:start",
+        "loadLocalSnapshot:done",
+        "ui:home_ready",
+        "queue:app_start"
+      ],
+      "timings": {
+        "1_deps_and_db_init": {
+          "meanMs": 11.2,
+          "p50Ms": 11,
+          "p95Ms": 13
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0.2,
+          "p50Ms": 0,
+          "p95Ms": 1
+        },
+        "3_recover_on_startup": {
+          "meanMs": 0.2,
+          "p50Ms": 0,
+          "p95Ms": 1
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 0.2,
+          "p50Ms": 0,
+          "p95Ms": 1
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 0.4,
+          "p50Ms": 0,
+          "p95Ms": 1
+        },
+        "6_ui_ready_after_snapshot": {
+          "meanMs": 19.2,
+          "p50Ms": 19,
+          "p95Ms": 22
+        },
+        "total_mount_to_ui_ready": {
+          "meanMs": 32.2,
+          "p50Ms": 32,
+          "p95Ms": 36
+        },
+        "post_ready_to_queue_app_start": {
+          "meanMs": 305.6,
+          "p50Ms": 305,
+          "p95Ms": 308
+        }
+      }
+    },
+    "empty_steady": {
+      "includesInitialMigration": false,
+      "rounds": 5,
+      "warmupRounds": 1,
+      "verifiedOrder": [
+        "createAppDeps:start",
+        "createAppDeps:done",
+        "resumeDataClear:start",
+        "resumeDataClear:done",
+        "recoverOnStartup:start",
+        "recoverOnStartup:done",
+        "reconcileStartupAppends:start",
+        "reconcileStartupAppends:done",
+        "loadLocalSnapshot:start",
+        "loadLocalSnapshot:done",
+        "ui:home_ready",
+        "queue:app_start"
+      ],
+      "timings": {
+        "1_deps_and_db_init": {
+          "meanMs": 1.4,
+          "p50Ms": 1,
+          "p95Ms": 2
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0,
+          "p50Ms": 0,
+          "p95Ms": 0
+        },
+        "3_recover_on_startup": {
+          "meanMs": 0,
+          "p50Ms": 0,
+          "p95Ms": 0
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 0.2,
+          "p50Ms": 0,
+          "p95Ms": 1
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 1,
+          "p50Ms": 1,
+          "p95Ms": 2
+        },
+        "6_ui_ready_after_snapshot": {
+          "meanMs": 21.8,
+          "p50Ms": 20,
+          "p95Ms": 28
+        },
+        "total_mount_to_ui_ready": {
+          "meanMs": 25,
+          "p50Ms": 23,
+          "p95Ms": 32
+        },
+        "post_ready_to_queue_app_start": {
+          "meanMs": 307.8,
+          "p50Ms": 308,
+          "p95Ms": 311
+        }
+      }
+    },
+    "normal_history_90d": {
+      "includesInitialMigration": false,
+      "rounds": 5,
+      "warmupRounds": 1,
+      "verifiedOrder": [
+        "createAppDeps:start",
+        "createAppDeps:done",
+        "resumeDataClear:start",
+        "resumeDataClear:done",
+        "recoverOnStartup:start",
+        "recoverOnStartup:done",
+        "reconcileStartupAppends:start",
+        "reconcileStartupAppends:done",
+        "loadLocalSnapshot:start",
+        "loadLocalSnapshot:done",
+        "ui:home_ready",
+        "queue:app_start"
+      ],
+      "timings": {
+        "1_deps_and_db_init": {
+          "meanMs": 1.6,
+          "p50Ms": 2,
+          "p95Ms": 2
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0,
+          "p50Ms": 0,
+          "p95Ms": 0
+        },
+        "3_recover_on_startup": {
+          "meanMs": 0.2,
+          "p50Ms": 0,
+          "p95Ms": 1
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 0.2,
+          "p50Ms": 0,
+          "p95Ms": 1
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 0.8,
+          "p50Ms": 1,
+          "p95Ms": 1
+        },
+        "6_ui_ready_after_snapshot": {
+          "meanMs": 23,
+          "p50Ms": 23,
+          "p95Ms": 31
+        },
+        "total_mount_to_ui_ready": {
+          "meanMs": 26.4,
+          "p50Ms": 27,
+          "p95Ms": 35
+        },
+        "post_ready_to_queue_app_start": {
+          "meanMs": 305,
+          "p50Ms": 305,
+          "p95Ms": 307
+        }
+      }
+    },
+    "interrupted_and_pending_90d": {
+      "includesInitialMigration": false,
+      "rounds": 5,
+      "warmupRounds": 1,
+      "verifiedOrder": [
+        "createAppDeps:start",
+        "createAppDeps:done",
+        "resumeDataClear:start",
+        "resumeDataClear:done",
+        "recoverOnStartup:start",
+        "recoverOnStartup:done",
+        "reconcileStartupAppends:start",
+        "reconcileStartupAppends:done",
+        "loadLocalSnapshot:start",
+        "loadLocalSnapshot:done",
+        "ui:home_ready",
+        "queue:app_start"
+      ],
+      "timings": {
+        "1_deps_and_db_init": {
+          "meanMs": 1.6,
+          "p50Ms": 2,
+          "p95Ms": 2
+        },
+        "2_resume_data_clear": {
+          "meanMs": 0,
+          "p50Ms": 0,
+          "p95Ms": 0
+        },
+        "3_recover_on_startup": {
+          "meanMs": 1.2,
+          "p50Ms": 1,
+          "p95Ms": 2
+        },
+        "4_reconcile_startup_appends": {
+          "meanMs": 3,
+          "p50Ms": 3,
+          "p95Ms": 4
+        },
+        "5_home_snapshot_read": {
+          "meanMs": 0.6,
+          "p50Ms": 1,
+          "p95Ms": 1
+        },
+        "6_ui_ready_after_snapshot": {
+          "meanMs": 20.8,
+          "p50Ms": 21,
+          "p95Ms": 26
+        },
+        "total_mount_to_ui_ready": {
+          "meanMs": 27.8,
+          "p50Ms": 29,
+          "p95Ms": 34
+        },
+        "post_ready_to_queue_app_start": {
+          "meanMs": 306.2,
+          "p50Ms": 304,
+          "p95Ms": 313
+        }
+      }
+    }
+  }
+}

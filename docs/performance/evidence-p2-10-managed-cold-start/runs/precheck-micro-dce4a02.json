@@ -1,0 +1,32 @@
+{
+  "node": "v24.22.1",
+  "asyncContextDisabled": false,
+  "result": {
+    "baseline-3-reads": {
+      "p50Us": 13,
+      "p95Us": 24.2
+    },
+    "a1824a5-1-read-with-drift": {
+      "p50Us": 37.5,
+      "p95Us": 56.6,
+      "sqlChars": 2162
+    },
+    "dce4a02-1-short-read": {
+      "p50Us": 13,
+      "p95Us": 19.8,
+      "sqlChars": 513
+    },
+    "baseline-3-reads (reused prepare)": {
+      "p50Us": 4.2,
+      "p95Us": 6.7
+    },
+    "a1824a5 (reused prepare)": {
+      "p50Us": 5,
+      "p95Us": 8
+    },
+    "dce4a02 (reused prepare)": {
+      "p50Us": 3,
+      "p95Us": 5
+    }
+  }
+}
