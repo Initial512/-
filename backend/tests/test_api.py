@@ -2,11 +2,14 @@ import base64
 import hashlib
 import io
 import json
+import os
 import socket
 from uuid import uuid4
 import pytest
 from PIL import Image
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.pool import QueuePool, SingletonThreadPool
 from app.config import Settings
 from app.db import Base
 from app.main import RequestLimits, create_app
@@ -90,13 +93,25 @@ def legacy_settings(**overrides):
 
 
 def test_entry_limits_and_pool_defaults(tmp_path):
-    app = create_app(
-        legacy_settings(database_url=f"sqlite:///{tmp_path}/limits.sqlite")
-    )
+    # File SQLite by default; the isolated PostgreSQL when the suite runs on it.
+    url = os.getenv("QINGSHI_AUTH_TEST_DATABASE", f"sqlite:///{tmp_path}/limits.sqlite")
+    app = create_app(legacy_settings(database_url=url))
     pool = app.state.engine.pool
+    assert type(pool) is QueuePool
     assert (pool.size(), pool._max_overflow, pool.timeout()) == (10, 10, 30)
+    with app.state.engine.connect() as conn:
+        assert conn.execute(text("SELECT 1")).scalar_one() == 1
     (limits,) = [m for m in app.user_middleware if m.cls is RequestLimits]
     assert (limits.kwargs["peer_limit"], limits.kwargs["preauth_limit"]) == (32, 32)
+    app.state.engine.dispose()
+
+
+@pytest.mark.parametrize("url", ["sqlite://", "sqlite:///:memory:"])
+def test_in_memory_sqlite_app_starts_and_queries(url):
+    app = create_app(legacy_settings(database_url=url))
+    assert type(app.state.engine.pool) is SingletonThreadPool
+    with app.state.engine.connect() as conn:
+        assert conn.execute(text("SELECT 1")).scalar_one() == 1
     app.state.engine.dispose()
 
 

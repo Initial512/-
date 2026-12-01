@@ -11,9 +11,10 @@ from fastapi import FastAPI, Request, Depends, Header
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, make_url, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import QueuePool
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
@@ -294,10 +295,16 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     cfg = settings or Settings()
     if cfg.environment == "production" and cfg.service_role != "api":
         raise ValueError("API requires the api service role")
+    url = make_url(cfg.database_url)
+    # In-memory SQLite gets a single-connection pool that takes no size settings.
+    sizing = (
+        {"pool_size": cfg.db_pool_size, "max_overflow": cfg.db_max_overflow}
+        if issubclass(url.get_dialect().get_pool_class(url), QueuePool)
+        else {}
+    )
     engine = create_engine(
         cfg.database_url,
-        pool_size=cfg.db_pool_size,
-        max_overflow=cfg.db_max_overflow,
+        **sizing,
         pool_pre_ping=True,
         hide_parameters=True,
         connect_args={"connect_timeout": 3}

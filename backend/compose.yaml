@@ -17,14 +17,20 @@ services:
       args:
         PIP_INDEX_URL: ${QINGSHI_PIP_INDEX_URL:-https://pypi.org/simple}
     ports: ["127.0.0.1:${M1_API_PORT:-8000}:8000"]
-    environment: &account_settings
-      MOCK_ACCESS_TOKEN: ${MOCK_ACCESS_TOKEN:-}
-      MOCK_MAIL_CAPTURE: ${MOCK_MAIL_CAPTURE:-false}
-      AUTH_MODE: ${AUTH_MODE:-account}
-      ENVIRONMENT: ${ENVIRONMENT:-development}
-      AUTH_PEPPER: ${AUTH_PEPPER:-}
-      DATABASE_URL: ${QINGSHI_DATABASE_URL:-postgresql+psycopg://qingshi:${POSTGRES_PASSWORD}@db/qingshi}
-      DISPATCH_MARKER_FILE: /run/ai-dispatch/epoch
+    environment:
+      <<: &account_settings
+        MOCK_ACCESS_TOKEN: ${MOCK_ACCESS_TOKEN:-}
+        MOCK_MAIL_CAPTURE: ${MOCK_MAIL_CAPTURE:-false}
+        AUTH_MODE: ${AUTH_MODE:-account}
+        ENVIRONMENT: ${ENVIRONMENT:-development}
+        AUTH_PEPPER: ${AUTH_PEPPER:-}
+        DATABASE_URL: ${QINGSHI_DATABASE_URL:-postgresql+psycopg://qingshi:${POSTGRES_PASSWORD}@db/qingshi}
+        DISPATCH_MARKER_FILE: /run/ai-dispatch/epoch
+      # API-only entry admission and pool sizing; defaults match app/config.py.
+      PEER_BODY_CONCURRENCY: ${PEER_BODY_CONCURRENCY:-32}
+      PREAUTH_CONCURRENCY: ${PREAUTH_CONCURRENCY:-32}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
     volumes: &dispatch_state
       - type: bind
         source: ./private-state/dispatch
