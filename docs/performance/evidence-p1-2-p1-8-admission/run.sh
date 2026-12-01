@@ -7,6 +7,9 @@
 # with nothing written, when the target already exists, lies inside the archived
 # results/ directory (matched by filesystem identity), has "." or ".." in its
 # missing part, or has a non-directory where a parent should be.
+# Exit code 0 when every variant was measured. Exit 1, after printing the tail of
+# its error log, when a variant's migration, migration head or measurement fails.
+# A failure to start the throwaway PostgreSQL exits with that command's status.
 set -euo pipefail
 
 refuse() {
@@ -110,7 +113,8 @@ for variant in "${variants[@]}"; do
     (cd "$lab/$side/backend" && env -i PATH="$PATH" LC_ALL=C HOME="$lab" PYTHONPATH=. \
         PYTHONDONTWRITEBYTECODE=1 ENVIRONMENT=test PROVIDER=mock \
         AUTH_PEPPER=isolated-synthetic-p128-lab-pepper-000000 DATABASE_URL="$url" \
-        "$python" -m alembic upgrade head >/dev/null 2>"$lab/$name.alembic.err")
+        "$python" -m alembic upgrade head >/dev/null 2>"$lab/$name.alembic.err") \
+        || { echo "migration failed for $name" >&2; tail -20 "$lab/$name.alembic.err" >&2; exit 1; }
     version=$(pg psql -h "$lab" -U p128 -d "$db" -Atc "SELECT version_num FROM alembic_version")
     [[ $version == 0020 ]] || { echo "unexpected alembic head for $name: $version" >&2; exit 1; }
     # shellcheck disable=SC2086

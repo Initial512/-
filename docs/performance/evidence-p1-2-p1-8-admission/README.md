@@ -3,8 +3,9 @@
 ## 版本
 
 - 基线 `cb95be8e30ca6678a5901883f1dc15eeee514545`。
-- 候选代码 `41144f64f1b86e6744d8c445c3fa64117deaad21`（分支 `codex/api-admission-capacity`）。
-- 本目录的测量脚本、原始结果和本文由其后的文档提交加入，不改代码。`results/environment.txt` 的 `harness` 行记录运行时的 HEAD 和 `measure_admission.py` 的 SHA-256，提交的脚本与该哈希一致。
+- 候选代码 `41144f64f1b86e6744d8c445c3fa64117deaad21`（分支 `codex/api-admission-capacity`）。`results/` 下的 JSON、汇总和测试记录都来自这一版，原样保留。
+- 后续代码 `eb6b317adccca8e670106b10540a3b88b91cc806`：Compose 的 API 服务传入四个变量；只在 SQLAlchemy 为该 URL 选用 `QueuePool` 时传池大小，`sqlite://` 和 `sqlite:///:memory:` 恢复启动。文件型 SQLite 和 PostgreSQL 的路径与 `41144f6` 相同，所以测量结果不受影响；该版的干净检出复跑记录在 `verification/`。
+- 本目录的测量脚本、原始结果和本文由文档提交加入，不改代码。`results/environment.txt` 的 `harness` 行记录运行时的 HEAD 和 `measure_admission.py` 的 SHA-256，提交的脚本与该哈希一致。
 
 ## 配置变更
 
@@ -17,7 +18,9 @@
 | `DB_POOL_SIZE` | SQLAlchemy 默认 5 | 10 | 1–20 | API 常驻连接 |
 | `DB_MAX_OVERFLOW` | SQLAlchemy 默认 10 | 10 | 0–20 | API 临时连接 |
 
-不变项：取连接最长等待 30 秒、`pool_pre_ping`、429 的 `Retry-After: 5`、托管食谱每账号 1 个在途请求、请求体 7 MiB 与照片分块上限、读取请求体前的鉴权和读取后的会话复核顺序、Uvicorn 可信代理参数、照片和识别的全局槽位。直接构造 `RequestLimits` 时两项入口上限仍默认 8，`create_app` 总是传入配置值。
+不变项：取连接最长等待 30 秒、`pool_pre_ping`、429 的 `Retry-After: 5`、托管食谱每账号 1 个在途请求、请求体 7 MiB 与照片分块上限、读取请求体前的鉴权和读取后的会话复核顺序、Uvicorn 可信代理参数、照片和识别的全局槽位。直接构造 `RequestLimits` 时两项入口上限仍默认 8，`create_app` 总是传入配置值。内存 SQLite（`sqlite://`、`sqlite:///:memory:`）用 SQLAlchemy 的单连接池，不接受池大小，`create_app` 不传这两项。
+
+[Compose](../../../backend/compose.yaml) 只给 API 服务加了这四个变量，未设置时取 `32 / 32 / 10 / 10`，与代码默认一致。Worker 和维护服务的环境不变。[`verify_compose.sh`](verify_compose.sh) 对根 Compose、香港覆盖和香港发布覆盖三种组合各跑两次 `docker compose --env-file ... config --format json`：一次用 `backend/.env.example`，一次另设 `48 / 16 / 12 / 6`。脚本检查 API 的四个值，并确认去掉这四个键后，解析出的 JSON 结构与映射前的 `466eab0` 完全相同，包括 `--proxy-headers --forwarded-allow-ips=172.30.47.1` 和 `172.30.47.0/24` 网桥。
 
 ## 测量方法
 
@@ -91,7 +94,8 @@
 
 ## 默认值和上限的依据
 
-- 出口 32：同出口 32 并发全部成功，成功 p95 67.4 ms，无 503。上限 64：同出口 64 并发在 `cand-peer64` 下 320/320 成功，p95 90.7 ms。超过 64 后单个出口在途的最大请求体可达 64 × 7 MiB，已接近 API 容器 512 MiB 内存上限。默认取 32，留一倍余量。
+- 出口 32：同出口 32 并发全部成功，成功 p95 67.4 ms，无 503。上限 64：同出口 64 并发在 `cand-peer64` 下 320/320 成功，p95 90.7 ms，这是吞吐测试里的最大实测值。
+- 内存只按上限推算，没有实测。单个出口在途请求的请求体合计最多为在途数 × 7 MiB：32 个是 224 MiB，64 个是 448 MiB。API 容器内存上限 512 MiB，此外还有 JSON 解析和进程本身的占用。本次吞吐测试的请求体很小（同步拉取 73 字节，食谱 233 字节），没有测量容器峰值内存。所以大请求体并发下 32 或 64 是否会超出容器内存，尚未验证，需要单独测量。
 - 鉴权前 32：与出口默认相同，单个出口用满份额时不会被鉴权前计数先拒绝。上限 32 让读取请求体前的鉴权最多占 40 个请求线程中的 32 个。
 - 连接池 10+10，各自上限 20：两者之和不超过 40 个请求线程，超过的连接没有线程使用。生产 `postgres:17.4` 容器未改 `max_connections`（默认 100），内存上限 768 MiB；API 20 个连接加 Worker 和维护服务的连接仍在其内。
 - `cand-legacy` 用候选代码配置回 8 / 8 / 5+10。出口拒绝数与基线逐项相同，鉴权前拒绝数每场景相差不超过 3 个（取决于鉴权结束的先后），说明行为变化只来自配置值。
@@ -112,10 +116,13 @@
 
 在 [入口测试](../../../backend/tests/test_api.py)、[代理测试](../../../backend/tests/test_proxy.py)、[食谱入口测试](../../../backend/tests/test_recipe_admission.py) 新增，在 [readiness 测试](../../../backend/tests/test_readiness.py) 把池满用例从固定 13 / 14 / 15 改为按默认池容量推算，仍断言登录短时返回 `401 auth`、recovery 不并行开新一轮。
 
-- 默认值和上下限：池为 10+10、30 秒，中间件收到 32 / 32；越界值被拒，边界值可用。
+- 默认值和上下限：文件型 SQLite 或隔离 PostgreSQL（随测试数据库）上池为 `QueuePool` 10+10、30 秒，能执行 `SELECT 1`，中间件收到 32 / 32；越界值被拒，边界值可用。
+- 内存 SQLite（`eb6b317` 起）：`sqlite://` 和 `sqlite:///:memory:` 下 `create_app` 能启动，池为 `SingletonThreadPool`，能执行 `SELECT 1`。`41144f6` 上这两项因 `max_overflow` 参数报 `TypeError`。
 - 同出口普通请求：4 个账号同出口占满 32 个位置，第 33 个返回 429 和 `Retry-After: 5`，另一个出口照常 200；释放后全部 200，同出口可再次提交。
 - 托管食谱：9 个账号同出口同时在途，全部 202，第 10 个请求为已在途账号，返回 429 且未调用建任务；账务计数不变。
 - 共享上限与释放：出口上限设为 3，3 个账号占满后第 4 个账号同出口 429，换出口 202；已在途账号换出口仍 429。分别经 3 次未处理异常和 3 次请求体中途断开后，3 个位置能再次同时占满，第 4 个账号再次 429，最后可提交。
+
+`41144f6` 的记录（`results/`）：
 
 | 范围 | 数据库 | 结果 |
 | --- | --- | --- |
@@ -125,20 +132,36 @@
 | 后端全量 | SQLite | 572 通过，48 跳过 |
 | 后端全量 | PostgreSQL 17.12 | 620 通过，0 跳过 |
 
+基线对照从 `verify_tests.sh` 当前版起只选 9 个必须在基线失败的用例（7 个函数，其中 2 个各有 2 组参数），不再包含基线也会通过的越界值用例。脚本要求 pytest 退出码为 1，且 JUnit 结果里 9 个用例全部为失败，否则退出码 3。
+
 保留的回归：登录短等待（`test_auth.py` 中 `test_login_password_slot_*` 系列）、会话失效（`test_recipe_rechecks_session_after_body` 的登出和过期）、readiness 故障（`test_readiness.py` 全部用例，含默认池用例）。三组在 PostgreSQL 上全部运行并通过；SQLite 跳过的 4 项都是 PostgreSQL 专项，原因见记录。记录见 [SQLite](results/tests-sqlite.txt)、[PostgreSQL](results/tests-postgresql.txt)、[基线复现](results/tests-new-on-base.txt) 和 [全量](results/tests-full-summary.txt)。
 
 ## 复现
 
-从仓库根目录执行。`PYTHON` 指向装好 `backend/uv.lock` 依赖的 Python，`PGBIN` 指向含 `initdb`、`pg_ctl`、`postgres`、`psql` 的 PostgreSQL 17 目录。
+从干净检出的仓库根目录执行。先按 [后端说明](../../../backend/README.md) 在 `backend/` 运行 `uv sync --frozen`，并用 `--python 3.12` 固定为归档所用的 Python 3.12，得到 `backend/.venv`。`PGBIN` 指向含 `initdb`、`pg_ctl`、`postgres`、`psql` 的 PostgreSQL 17 目录。三个脚本的 Git 文件模式都是 `100755`，可直接执行。
 
 ```bash
+(cd backend && uv sync --frozen --python 3.12)
+
 PGBIN=<PostgreSQL 17 bin> PYTHON="$PWD/backend/.venv/bin/python" \
-CAND=41144f64f1b86e6744d8c445c3fa64117deaad21 \
+CAND=eb6b317adccca8e670106b10540a3b88b91cc806 \
   docs/performance/evidence-p1-2-p1-8-admission/run.sh
 
 PGBIN=<PostgreSQL 17 bin> PYTHON="$PWD/backend/.venv/bin/python" \
-CAND=41144f64f1b86e6744d8c445c3fa64117deaad21 \
+CAND=eb6b317adccca8e670106b10540a3b88b91cc806 \
   docs/performance/evidence-p1-2-p1-8-admission/verify_tests.sh <新目录>
+
+DOCKER=<带 compose 插件的 docker> PYTHON=python3 \
+AFTER=eb6b317adccca8e670106b10540a3b88b91cc806 \
+  docs/performance/evidence-p1-2-p1-8-admission/verify_compose.sh <新目录>
 ```
 
-`run.sh` 默认写入 `reruns/<UTC 时间>-<候选前 12 位>`（git 忽略），拒绝写入已有目录或 `results/` 内部，退出码 2。`BASE` 默认上述基线，`BENCH_ROUNDS` 默认 5。本次 `run.sh` 用时约 7 分钟。两个脚本退出时停止并删除临时 PostgreSQL。延迟受本机负载影响，复跑时比较接收、拒绝来源、借出最大值和 PG 连接数，延迟只看量级。
+复现 `results/` 原始数据时把 `CAND` 换成 `41144f64f1b86e6744d8c445c3fa64117deaad21`。
+
+| 脚本 | 退出码 |
+| --- | --- |
+| `run.sh` | 0 全部变体测完；1 某个变体迁移失败、迁移头不是 `0020` 或测量失败，先打印错误日志末尾；2 输出目录已存在、在 `results/` 内或路径不合法，不写任何文件；临时 PostgreSQL 启动失败时为对应命令的非 0 码 |
+| `verify_tests.sh` | 0 候选两种数据库都通过且基线按预期失败；1 候选任一数据库未通过（优先于 3）；2 用法错误或输出目录已存在；3 候选通过但基线对照不符合预期 |
+| `verify_compose.sh` | 0 全部一致；1 某次 `config` 失败或对照不一致；2 用法错误、找不到 docker 或输出目录已存在 |
+
+`run.sh` 默认写入 `reruns/<UTC 时间>-<候选前 12 位>`（git 忽略）。`BASE` 默认上述基线，`BENCH_ROUNDS` 默认 5。本机 `run.sh` 用时 2–7 分钟，`verify_tests.sh` 约 1 分钟。前两个脚本退出时停止并删除临时 PostgreSQL。延迟受本机负载影响，复跑时比较接收数、拒绝来源、借出最大值和 PG 连接数，延迟只看量级。
