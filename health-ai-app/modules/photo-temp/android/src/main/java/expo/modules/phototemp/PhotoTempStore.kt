@@ -265,7 +265,15 @@ internal class PhotoTempStore(
         }
         runCatching { if (target.exists()) deleteFile(target) }
       }
-      runCatching { if (part.exists()) deleteFile(part) }
+      val partGone = !part.exists() || runCatching { deleteFile(part) }.getOrDefault(false) || !part.exists()
+      if (!partGone) {
+        synchronized(stateLock) {
+          val owner = managedFiles[fileId]
+          if (owner != null && owner.sessionId == session.id) {
+            managedFiles[fileId] = owner.copy(previewPartFile = part)
+          }
+        }
+      }
       val code = when (error) {
         is PhotoTempException -> error.errorCode
         is OutOfMemoryError -> "E_PREVIEW_OOM"
@@ -474,15 +482,19 @@ internal class PhotoTempStore(
         throw PhotoTempException("E_PHOTO_MOVE", "unable to publish formal photo")
       }
     }
-    val previewFile = entry.previewFile
-    if (previewFile == null) {
+    val previewFiles = listOfNotNull(entry.previewFile, entry.previewPartFile)
+    if (previewFiles.isEmpty()) {
       managedFiles.remove(fileId)
       releasedFileIds.add(fileId)
       return@synchronized
     }
-    val previewContained = runCatching { ensureInsideSession(session, previewFile) }.isSuccess
-    val previewGone = previewContained && (!previewFile.exists() || runCatching { deleteFile(previewFile) }.getOrDefault(false))
-    if (previewGone) {
+    var previewsGone = true
+    for (previewFile in previewFiles) {
+      val contained = runCatching { ensureInsideSession(session, previewFile) }.isSuccess
+      val gone = contained && (!previewFile.exists() || runCatching { deleteFile(previewFile) }.getOrDefault(false) || !previewFile.exists())
+      if (!gone) previewsGone = false
+    }
+    if (previewsGone) {
       managedFiles.remove(fileId)
       releasedFileIds.add(fileId)
     } else {
@@ -514,6 +526,7 @@ internal class PhotoTempStore(
     val filesToDelete = buildList {
       if (!entry.originalPromoted) add(entry.file)
       entry.previewFile?.let { add(it) }
+      entry.previewPartFile?.let { add(it) }
     }
     if (filesToDelete.any { runCatching { ensureInsideSession(session, it) }.isFailure }) {
       return PhotoTempReleaseOutcome(normalized, deleted = false, status = "path_outside_root")

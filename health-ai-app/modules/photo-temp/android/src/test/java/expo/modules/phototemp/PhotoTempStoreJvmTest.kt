@@ -344,6 +344,55 @@ class PhotoTempStoreJvmTest {
   }
 
   @Test
+  fun previewPartDeleteFailureRemainsOwnedUntilReleaseDeletesEveryFile() {
+    val fixture = createStore()
+    val init = fixture.store.initialize()
+    val dir = sessionDir(fixture, init.sessionId)
+    val originalPayload = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x31, 0x32, 0xFF.toByte(), 0xD9.toByte())
+    fixture.store.previewWriteFaultHook = { throw IOException("injected preview write failure") }
+    fixture.store.deleteOverride = { file ->
+      if (file.name.endsWith("$PREVIEW_SUFFIX$PART_SUFFIX")) false else file.delete()
+    }
+
+    val outcome = fixture.store.saveSyntheticForJvmTest(
+      width = 4000,
+      height = 3000,
+      qualityPercent = 100,
+      originalBytes = originalPayload,
+      preview = PhotoTempPreviewSpec(840, 1512, 80)
+    )
+    assertTrue("预览写盘失败仍应返回可读原图，实际 $outcome", outcome is PhotoTempSaveOutcome.Success)
+    val saved = (outcome as PhotoTempSaveOutcome.Success).value
+    val originalFile = File(dir, "${saved.fileId}.jpg")
+    val previewPartFile = File(dir, "${saved.fileId}$PREVIEW_SUFFIX$PART_SUFFIX")
+    assertEquals(null, saved.preview)
+    assertTrue(originalFile.readBytes().contentEquals(originalPayload))
+    assertTrue("首次删除失败必须留下待重试的预览 .part", previewPartFile.isFile)
+
+    // 释放期间故障仍在：不得误报成功，也不得丢掉同一 fileId 的重试所有权。
+    fixture.store.deleteOverride = { false }
+    val failed = fixture.store.release(saved.fileId)
+    assertFalse(failed.deleted)
+    assertEquals("delete_failed", failed.status)
+    assertTrue(originalFile.isFile)
+    assertTrue(previewPartFile.isFile)
+
+    // 恢复删除能力后，同一 fileId 必须清掉原图和残留 .part，才允许报告 released。
+    fixture.store.deleteOverride = null
+    val released = fixture.store.release(saved.fileId)
+    assertTrue(released.deleted)
+    assertEquals("released", released.status)
+    assertFalse(originalFile.exists())
+    assertFalse(previewPartFile.exists())
+    assertEquals(listOf(SESSION_LOCK_FILE_NAME), dir.listFiles()?.map { it.name }?.sorted() ?: emptyList<String>())
+
+    val idempotent = fixture.store.release(saved.fileId)
+    assertTrue(idempotent.deleted)
+    assertEquals("already_absent", idempotent.status)
+    assertEquals(listOf(SESSION_LOCK_FILE_NAME), dir.listFiles()?.map { it.name }?.sorted() ?: emptyList<String>())
+  }
+
+  @Test
   fun releaseDeletesBothOriginalAndAttachedPreviewAndRetriesPartialFailure() {
     val fixture = createStore()
     val init = fixture.store.initialize()

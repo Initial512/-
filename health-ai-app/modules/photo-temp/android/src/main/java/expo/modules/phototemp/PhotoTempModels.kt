@@ -107,6 +107,7 @@ internal data class PhotoTempManagedFile(
   val byteSize: Long,
   val previewFile: java.io.File? = null,
   val previewByteSize: Long = 0L,
+  val previewPartFile: java.io.File? = null,
   val originalPromoted: Boolean = false
 )
 
