@@ -1,0 +1,16 @@
+BASE=39eff7d5c8fab92c186e4884a10d2662f82d7058
+CAND=e195ad733e35c519ef40437ea7e92d3089d25235
+PYTHON=/private/tmp/qingshi-terminal-result-cache-venv/bin/python
+PGBIN=/Users/initial512/.cache/uv/archive-v0/ixG0FFlKh9XGtmNs/pgserver/pginstall/bin
+OUTPUT=/private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/results/comparison-e195ad733e35c5
+COMMAND=BASE=39eff7d5c8fab92c186e4884a10d2662f82d7058 CAND=e195ad733e35c519ef40437ea7e92d3089d25235 PYTHON=/private/tmp/qingshi-terminal-result-cache-venv/bin/python PGBIN=/Users/initial512/.cache/uv/archive-v0/ixG0FFlKh9XGtmNs/pgserver/pginstall/bin bash /private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/run.sh /private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/results/comparison-e195ad733e35c5
+DATE=2026-12-01T20:28:49+0800
+OS=Darwin 27.2.0 arm64
+MACOS=27.2.1
+POSTGRES=postgres (PostgreSQL) 16.2
+PYTHON_VERSION=3.12.14
+SQLALCHEMY=2.0.40
+PSYCOPG=3.2.6
+FASTAPI=0.115.12
+HTTPX=0.28.1
+CRYPTOGRAPHY=50.0.2
