@@ -55,71 +55,163 @@
 
 `optimized-stop42/failure-recovery-stop.log` 记录注入的返回 42；`optimized-oserror/failure-recovery-stop.log` 记录启动 `pg_ctl` 的 `Errno 2`。两个 `optimized-*.verify.log` 均包含数据目录、恢复日志路径和显式失败退出信息，两个输出目录均不存在 `summary.json`。
 
-## 最终场景实跑命令
+## 可重复执行的三场景命令
 
-工作目录均为 `/private/tmp/qingshi-terminal-result-cache`。`BASE` 固定用于 run.sh 的测量源码；被测验证器为工作树中的修复版本。
+以下命令从任意干净检出的仓库根目录逐条执行。`BASE` 固定用于 run.sh 的测量源码，被测验证器来自当前检出。三个场景分别用 `mktemp -d` 新建独立 `RUN_DIR`，验证输出统一写入本轮 `$RUN_DIR/results`，顶层 stdout/stderr 统一重定向到本轮 `$RUN_DIR/verify.log`，不会写入仓库证据归档。
 
-### Python 优化模式，二次停库返回 42（预期退出 1）
-
-```bash
-BASE=f6429461ff82d79b9eec441d99593dcb3ec59aaf \
-INJECT_RECOVERY_STOP_FAILURE=1 \
-PYTHON=/private/tmp/qingshi-terminal-result-cache-venv/bin/python \
-PGBIN=/Users/initial512/.cache/uv/archive-v0/ixG0FFlKh9XGtmNs/pgserver/pginstall/bin \
-/private/tmp/qingshi-terminal-result-cache-venv/bin/python -O \
-  docs/performance/evidence-terminal-result-cache/verify_run_cleanup.py \
-  docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/optimized-stop42 \
-  > docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/optimized-stop42.verify.log 2>&1
-```
-
-随后由 Python 断言检查退出后的数据目录、PID、首次停止日志、服务日志、恢复日志、两个路径打印、`[42]` 报告及成功摘要缺失，断言命令退出 0，结果保存为 `optimized-stop42/preserved-after-exit.json`。真实外部恢复命令如下，组合命令退出 0：
+先设置本次干净检出和工具路径：
 
 ```bash
-/Users/initial512/.cache/uv/archive-v0/ixG0FFlKh9XGtmNs/pgserver/pginstall/bin/pg_ctl \
-  -D /tmp/terminal-result-cleanup-busk00_a/failure-labs/terminal-result-cache.sg9Hjy/data \
-  -m fast -w stop \
-  > /private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/optimized-stop42/external-recovery-stop.log 2>&1 \
-  && /private/tmp/qingshi-terminal-result-cache-venv/bin/python \
-    -c 'import shutil; shutil.rmtree("/tmp/terminal-result-cleanup-busk00_a")'
+REPO=$(git rev-parse --show-toplevel)
+PYTHON=/private/tmp/qingshi-terminal-result-cache-venv/bin/python
+PGBIN=/Users/initial512/.cache/uv/archive-v0/ixG0FFlKh9XGtmNs/pgserver/pginstall/bin
+BASE=f6429461ff82d79b9eec441d99593dcb3ec59aaf
 ```
 
-### Python 优化模式，恢复 pg_ctl 启动 OSError（预期退出 1）
+以下三个辅助函数只读取当前场景变量。现场检查从本次 `$OUT/failure-preserved.json` 获取实际数据目录；恢复命令从该 JSON 动态取得 `data_directory`，再推导本次 `lab_root`，不使用历史随机路径。
 
 ```bash
-BASE=f6429461ff82d79b9eec441d99593dcb3ec59aaf \
-INJECT_RECOVERY_STOP_OSERROR=1 \
-PYTHON=/private/tmp/qingshi-terminal-result-cache-venv/bin/python \
-PGBIN=/Users/initial512/.cache/uv/archive-v0/ixG0FFlKh9XGtmNs/pgserver/pginstall/bin \
-/private/tmp/qingshi-terminal-result-cache-venv/bin/python -O \
-  docs/performance/evidence-terminal-result-cache/verify_run_cleanup.py \
-  docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/optimized-oserror \
-  > docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/optimized-oserror.verify.log 2>&1
+inspect_normal() {
+  "$PYTHON" - "$OUT" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+out = Path(sys.argv[1])
+preserved = json.loads((out / "failure-preserved.json").read_text())
+summary = json.loads((out / "summary.json").read_text())
+lab_root = Path(preserved["data_directory"]).parents[2]
+checks = {
+    "normal_returncode_0": summary["normal"]["returncode"] == 0,
+    "normal_lab_removed": summary["normal"]["lab_removed"] is True,
+    "first_stop_returncode_1": summary["stop_failure"]["returncode"] == 1,
+    "recovery_returncode_0": summary["stop_failure"]["external_recovery_returncodes"] == [0],
+    "normal_server_stopped": "server stopped" in (out / "normal-results/postgresql-stop.log").read_text(),
+    "recovery_server_stopped": "server stopped" in (out / "failure-recovery-stop.log").read_text(),
+    "lab_root_removed_after_stop": not lab_root.exists(),
+}
+result = {"lab_root": str(lab_root), "checks": checks}
+(out / "cleanup-after-recovery.json").write_text(json.dumps(result, indent=2) + "\n")
+print(json.dumps(result, indent=2))
+if not all(checks.values()):
+    raise SystemExit(1)
+PY
+}
+
+inspect_failure() {
+  local mode=$1
+  "$PYTHON" - "$OUT" "$RUN_DIR/verify.log" "$mode" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+out = Path(sys.argv[1])
+verify_log = Path(sys.argv[2]).read_text()
+mode = sys.argv[3]
+preserved = json.loads((out / "failure-preserved.json").read_text())
+data = Path(preserved["data_directory"])
+recovery_log = out / "failure-recovery-stop.log"
+checks = {
+    "data_directory_exists": data.is_dir(),
+    "postmaster_pid_exists": (data / "postmaster.pid").is_file(),
+    "first_stop_log_exists": Path(preserved["stop_log"]).is_file(),
+    "server_log_exists": (out / "failure-results/postgresql-server.log").is_file(),
+    "recovery_log_exists": recovery_log.is_file(),
+    "both_paths_printed": str(data) in verify_log and str(recovery_log) in verify_log,
+    "success_summary_absent": not (out / "summary.json").exists(),
+}
+if mode == "stop42":
+    checks["returncode_42_reported"] = "PostgreSQL recovery failed: [42]" in verify_log
+elif mode == "oserror":
+    checks["oserror_reported"] = (
+        "could not start" in verify_log and "Errno 2" in verify_log
+    )
+    checks["oserror_logged"] = (
+        "could not start" in recovery_log.read_text()
+        and "Errno 2" in recovery_log.read_text()
+    )
+else:
+    raise SystemExit(f"unknown mode: {mode}")
+result = {
+    "data_directory": str(data),
+    "recovery_log": str(recovery_log),
+    "checks": checks,
+}
+(out / "preserved-after-exit.json").write_text(json.dumps(result, indent=2) + "\n")
+print(json.dumps(result, indent=2))
+if not all(checks.values()):
+    raise SystemExit(1)
+PY
+}
+
+recover_failure() {
+  local data_directory lab_root
+  data_directory=$("$PYTHON" -c \
+    'import json,sys; print(json.loads(open(sys.argv[1]).read())["data_directory"])' \
+    "$OUT/failure-preserved.json")
+  lab_root=$("$PYTHON" -c \
+    'from pathlib import Path; import sys; print(Path(sys.argv[1]).parents[2])' \
+    "$data_directory")
+  printf 'data directory: %s\nlab root: %s\n' "$data_directory" "$lab_root"
+  "$PGBIN/pg_ctl" -D "$data_directory" -m fast -w stop \
+    >"$OUT/external-recovery-stop.log" 2>&1 \
+    && "$PYTHON" -c 'import shutil,sys; shutil.rmtree(sys.argv[1])' "$lab_root"
+  [[ ! -d $lab_root ]]
+}
 ```
 
-随后由 Python 断言检查相同现场条件，以及恢复日志和 stderr 中的 `could not start`、`Errno 2`，断言命令退出 0，结果保存为 `optimized-oserror/preserved-after-exit.json`。真实外部恢复命令如下，组合命令退出 0：
+### 正常停库与首次失败后恢复成功（预期退出 0）
 
 ```bash
-/Users/initial512/.cache/uv/archive-v0/ixG0FFlKh9XGtmNs/pgserver/pginstall/bin/pg_ctl \
-  -D /tmp/terminal-result-cleanup-g59odtkc/failure-labs/terminal-result-cache.vBIerD/data \
-  -m fast -w stop \
-  > /private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/optimized-oserror/external-recovery-stop.log 2>&1 \
-  && /private/tmp/qingshi-terminal-result-cache-venv/bin/python \
-    -c 'import shutil; shutil.rmtree("/tmp/terminal-result-cleanup-g59odtkc")'
+RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/qingshi-cleanup-normal.XXXXXX")
+OUT="$RUN_DIR/results"
+printf 'run directory: %s\n' "$RUN_DIR"
+BASE="$BASE" PYTHON="$PYTHON" PGBIN="$PGBIN" \
+  "$PYTHON" -O "$REPO/docs/performance/evidence-terminal-result-cache/verify_run_cleanup.py" \
+  "$OUT" >"$RUN_DIR/verify.log" 2>&1
+status=$?
+printf 'verify exit=%s\n' "$status"
+[[ $status -eq 0 ]]
+inspect_normal
 ```
 
-### Python 优化模式，正常停库与首次失败后恢复成功（退出 0）
+`$OUT/cleanup-after-recovery.json` 记录本次正常返回 0、首次失败返回 1、恢复 `[0]`、两份停止日志均为 `server stopped`，以及确认停止后实验根目录已删除。
+
+### 二次停库返回 42（预期退出 1）
 
 ```bash
-BASE=f6429461ff82d79b9eec441d99593dcb3ec59aaf \
-PYTHON=/private/tmp/qingshi-terminal-result-cache-venv/bin/python \
-PGBIN=/Users/initial512/.cache/uv/archive-v0/ixG0FFlKh9XGtmNs/pgserver/pginstall/bin \
-/private/tmp/qingshi-terminal-result-cache-venv/bin/python -O \
-  docs/performance/evidence-terminal-result-cache/verify_run_cleanup.py \
-  docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/optimized-normal \
-  > docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/optimized-normal.verify.log 2>&1
+RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/qingshi-cleanup-stop42.XXXXXX")
+OUT="$RUN_DIR/results"
+printf 'run directory: %s\n' "$RUN_DIR"
+BASE="$BASE" INJECT_RECOVERY_STOP_FAILURE=1 PYTHON="$PYTHON" PGBIN="$PGBIN" \
+  "$PYTHON" -O "$REPO/docs/performance/evidence-terminal-result-cache/verify_run_cleanup.py" \
+  "$OUT" >"$RUN_DIR/verify.log" 2>&1
+status=$?
+printf 'verify exit=%s\n' "$status"
+[[ $status -eq 1 ]]
+inspect_failure stop42
+recover_failure
 ```
 
-`optimized-normal/cleanup-after-recovery.json` 记录正常返回 0、首次失败返回 1、恢复 `[0]`、正常目录已删除、恢复日志包含 `server stopped`、临时根目录已在成功恢复后删除以及成功摘要存在。该后置断言命令退出 0。
+`inspect_failure` 将本次检查结果写入 `$OUT/preserved-after-exit.json`。`recover_failure` 把真实停止日志写入 `$OUT/external-recovery-stop.log`，只有实际 `pg_ctl` 返回 0 后才删除本次 `lab_root`。
+
+### 恢复 pg_ctl 启动抛 OSError（预期退出 1）
+
+```bash
+RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/qingshi-cleanup-oserror.XXXXXX")
+OUT="$RUN_DIR/results"
+printf 'run directory: %s\n' "$RUN_DIR"
+BASE="$BASE" INJECT_RECOVERY_STOP_OSERROR=1 PYTHON="$PYTHON" PGBIN="$PGBIN" \
+  "$PYTHON" -O "$REPO/docs/performance/evidence-terminal-result-cache/verify_run_cleanup.py" \
+  "$OUT" >"$RUN_DIR/verify.log" 2>&1
+status=$?
+printf 'verify exit=%s\n' "$status"
+[[ $status -eq 1 ]]
+inspect_failure oserror
+recover_failure
+```
+
+本场景的检查与恢复同样只使用本次 `$RUN_DIR`、`$OUT` 和 JSON 中的实际路径。上文 `optimized-*` 路径仅指向此前归档的历史结果，不再作为复跑输出位置。
 
 ## Timer 故障回归跨提交复跑
 
