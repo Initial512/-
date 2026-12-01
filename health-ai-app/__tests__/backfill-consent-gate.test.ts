@@ -52,10 +52,10 @@ async function restart(env: Env) {
 
 test('源码门控：补记与新餐食共用本地保存入口', () => {
   const confirm = capture.slice(capture.indexOf('const confirmBackfill = useCallback'), capture.indexOf('const retake = useCallback'));
-  assert.match(confirm, /handleSelectedPhoto\(next\)/);
+  assert.match(confirm, /handleSelectedPhoto\(next, confirmedAt\)/);
   assert.doesNotMatch(confirm, /save\(1, true|recognize=true|recognizeWithConsent/);
   const selected = capture.slice(capture.indexOf('const handleSelectedPhoto = useCallback'), capture.indexOf('const acceptPhoto = useCallback'));
-  assert.match(selected, /void save\(1, next\)/);
+  assert.match(selected, /void save\(1, next, confirmedAt\)/);
   assert.doesNotMatch(selected, /save\(1, true|setCameraStage\('review'\)/);
 });
 

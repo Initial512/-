@@ -12,7 +12,7 @@
  *   job_request_attempts → food_items → ai_jobs → meal_photos（meals 不动）
  * 食物来源外键使用 RESTRICT，请求尝试和费用授权则在删除任务时级联删除。
  */
-import type { SqlDatabase } from './sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabase } from './sqlDatabase.ts';
 import { clearMealTaskText } from './mealTaskPrivacy.ts';
 import { withRemoteApplyGuard } from './cloudSyncRepository.ts';
 
@@ -26,7 +26,8 @@ const BATCH = 50;
 const SETTING = 'meal_retention_last_run_v1';
 
 /** 不受子行清理节流和批次限制，清除旧墓碑中的用户说明。 */
-export async function clearDeletedMealDescriptions(db: SqlDatabase): Promise<void> {
+export async function clearDeletedMealDescriptions(rawDb: SqlDatabase): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   await db.transaction(async tx => {
     await withRemoteApplyGuard(tx, async () => {
       await tx.runAsync('UPDATE meals SET user_description = NULL WHERE deleted_at IS NOT NULL AND user_description IS NOT NULL');
@@ -35,7 +36,8 @@ export async function clearDeletedMealDescriptions(db: SqlDatabase): Promise<voi
 }
 
 /** 独立于保留清理节流，收敛历史任务中的直接说明和失败摘录。 */
-export async function clearDeletedMealTaskText(db: SqlDatabase): Promise<void> {
+export async function clearDeletedMealTaskText(rawDb: SqlDatabase): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   await db.transaction(tx => withRemoteApplyGuard(tx, () => clearMealTaskText(tx)));
 }
 
@@ -47,10 +49,11 @@ export interface PurgeResult {
 }
 
 export async function purgeDeletedMealRemnants(
-  db: SqlDatabase,
+  rawDb: SqlDatabase,
   now: number,
   options: { intervalMs?: number; retentionMs?: number; batch?: number } = {},
 ): Promise<PurgeResult> {
+  const db = createDatabaseScope(rawDb);
   const intervalMs = options.intervalMs ?? RETENTION_INTERVAL_MS;
   const retentionMs = options.retentionMs ?? DELETED_MEAL_RETENTION_MS;
   const batch = options.batch ?? BATCH;

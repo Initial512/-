@@ -32,7 +32,9 @@ import { AccountError } from './accounts/api.ts';
 import { classifyGatewayRejection, type GatewayRejection, type VisionStatus, type RecognitionResult } from './accounts/visionGateway.ts';
 import type { AppDeps } from './deps.ts';
 import { acceptPendingAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
+import { createDatabaseScope, type SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 import { createPollBackoff, readPollBeforeDeadline, waitForPoll, waitForPollingForeground } from './gatewayPolling.ts';
+import { markRecognitionTiming, settleRecognitionTiming } from './recognitionTiming.ts';
 
 export interface RunOptions {
   trigger?: string;
@@ -88,7 +90,7 @@ export function isQueueRunActive(): boolean {
 export function runPendingJobs(deps: AppDeps, opts: RunOptions = {}): Promise<RunSummary> {
   if (isMaintenanceActive()) return Promise.resolve({ ...emptySummary(), stopReason: 'busy' });
   if (opts.localOnly && (!deps.visionGateway || opts.targetJobId)) return withLocalActivity(async () => {
-    if (!isQueueRunActive() && await recoverInterruptedJobs(deps.db, deps.now(), PROCESSING_LEASE_MS)) notifyRecordsChanged(opts);
+    if (!isQueueRunActive() && await recoverInterruptedJobs(createDatabaseScope(deps.db), deps.now(), PROCESSING_LEASE_MS)) notifyRecordsChanged(opts);
     return emptySummary();
   });
   const targetJobId = opts.targetJobId;
@@ -121,7 +123,9 @@ function enqueue(work: () => Promise<RunSummary>, settle: () => void): Promise<R
   return run;
 }
 
-function executeRun(deps: AppDeps, opts: RunOptions): Promise<RunSummary> {
+function executeRun(rawDeps: AppDeps, opts: RunOptions): Promise<RunSummary> {
+  const timingDb = rawDeps.db;
+  const deps: AppDeps = { ...rawDeps, db: createDatabaseScope(rawDeps.db) };
   return (async () => {
     const total = emptySummary();
     // 排队期间已被取消：不授权、不发送。
@@ -132,7 +136,7 @@ function executeRun(deps: AppDeps, opts: RunOptions): Promise<RunSummary> {
     if (!permit && !readOnlyGatewayRecovery) return { ...total, stopReason: 'configuration_unknown' as const };
     do {
       if (!opts.targetJobId) rerunRequested = false;
-      const round = await doRun(deps, opts, permit?.check ?? (async () => false));
+      const round = await doRun(deps, opts, permit?.check ?? (async () => false), timingDb);
       total.processed += round.processed;
       total.completed += round.completed;
       total.failed += round.failed;
@@ -151,7 +155,7 @@ function emptySummary(): RunSummary {
   return { stopReason: 'done', processed: 0, completed: 0, failed: 0, discarded: 0 };
 }
 
-async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => Promise<boolean>): Promise<RunSummary> {
+async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => Promise<boolean>, timingDb: SqlDatabase): Promise<RunSummary> {
   const s = emptySummary();
   const recovered = await recoverInterruptedJobs(deps.db, deps.now(), PROCESSING_LEASE_MS);
   if (recovered > 0) {
@@ -159,7 +163,7 @@ async function doRun(deps: AppDeps, opts: RunOptions, checkConfiguration: () => 
     notifyRecordsChanged(opts);
   }
 
-  return deps.visionGateway ? runGateway(deps, opts, checkConfiguration) : s;
+  return deps.visionGateway ? runGateway(deps, opts, checkConfiguration, timingDb) : s;
 }
 
 function notifyRecordsChanged(opts: RunOptions, mealId?: string, stage: 'started' | 'settled' = 'settled'): void {
@@ -306,7 +310,7 @@ async function acceptRecognition(deps: AppDeps, job: ResultJob, opts: RunOptions
   return { kind: 'completed' };
 }
 
-async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: () => Promise<boolean>): Promise<RunSummary> {
+async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: () => Promise<boolean>, timingDb: SqlDatabase): Promise<RunSummary> {
   const gateway = deps.visionGateway!;
   const summary = emptySummary();
   const identity = gateway.identity();
@@ -323,7 +327,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
         if (opts.signal?.aborted || gateway.identity() !== identity) break;
         const job = { ...existing, isAppend: !!existing.isAppend };
         const outcome = await runControlledGatewayJob(job, opts, scoped =>
-          pollGateway(deps, job, scoped, identity, existing.startedAt, undefined, true));
+          pollGateway(deps, job, scoped, identity, existing.startedAt, timingDb, undefined, true));
         summary.processed += outcome.processed;
         summary.completed += outcome.completed;
         summary.failed += outcome.failed;
@@ -338,7 +342,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
   const existing = pending[0];
   if (existing) {
     const job = { ...existing, isAppend: !!existing.isAppend };
-    return runControlledGatewayJob(job, opts, scoped => pollGateway(deps, job, scoped, identity, existing.startedAt));
+    return runControlledGatewayJob(job, opts, scoped => pollGateway(deps, job, scoped, identity, existing.startedAt, timingDb));
   }
   if (opts.signal?.aborted) return summary;
   const state = await getJobState(deps.db, target);
@@ -358,7 +362,9 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
         notifyRecordsChanged(scoped, job.mealId);
         return { ...summary, processed: 1, failed: 1 };
       }
+      markRecognitionTiming(timingDb, job.jobId, 'prepareStarted');
       const image = await deps.prepareImage(deps.files.toUri(job.relativePath));
+      markRecognitionTiming(timingDb, job.jobId, 'photoPrepared');
       if (image.base64.length > UPLOAD_MAX_BASE64_CHARS) {
         await fail(deps, job, 'payload_too_large', '图片超过上传限制', {}, true);
         notifyRecordsChanged(scoped, job.mealId);
@@ -382,6 +388,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
         const started = await startReservedMealRequest(deps.db, job.jobId, deps.now, () => {
           if (scoped.signal?.aborted || gateway.identity() !== identity || isMaintenanceActive()) return false;
           transportInvoked = true;
+          markRecognitionTiming(timingDb, job.jobId, 'postSent');
           sending = gateway.submit(job.jobId, image.base64, image.sha256, job.userDescription,
             job.isAppend ? 'append' : job.userDescription ? 'correction' : 'initial');
           void sending.catch(() => undefined);
@@ -394,6 +401,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
         }
         const submitted = sending;
         current = await readPollBeforeDeadline(() => submitted, Date.now() + 60_000, scoped.signal);
+        if (current) markRecognitionTiming(timingDb, job.jobId, 'postAcknowledged');
       } catch (error) {
         if (!transportInvoked) {
           await requeueUnsentJob(deps.db, job.jobId, deps.now());
@@ -414,7 +422,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
       notifyRecordsChanged(scoped, job.mealId);
       return { ...summary, stopReason: 'local_error' };
     }
-    return pollGateway(deps, job, scoped, identity, startedAt, current);
+    return pollGateway(deps, job, scoped, identity, startedAt, timingDb, current);
   });
 }
 
@@ -432,14 +440,18 @@ async function runControlledGatewayJob(job: ResultJob, opts: RunOptions, work: (
 }
 
 async function pollGateway(deps: AppDeps, job: ResultJob, opts: RunOptions, identity: string,
-  startedAt: number, current?: VisionStatus, recovery = false): Promise<RunSummary> {
+  startedAt: number, timingDb: SqlDatabase, current?: VisionStatus, recovery = false): Promise<RunSummary> {
   const gateway = deps.visionGateway!;
   const summary = emptySummary();
   const state = await getJobState(deps.db, job.jobId);
   if (state === 'queued' || state === 'failed_final') await resumeGatewayOperation(deps.db, job.jobId, deps.now());
-  const deadline = Date.now() + Math.min(opts.timeoutMs ?? 60_000, recovery ? 1500 : 60_000);
+  const pollingStartedAt = Date.now();
+  const deadline = pollingStartedAt + Math.min(opts.timeoutMs ?? 60_000, recovery ? 1500 : 60_000);
   const initialDelay = 750;
-  const nextDelay = createPollBackoff([initialDelay, 1_000, 1_500, 2_000, 3_000]);
+  const nextDelay = createPollBackoff(recovery
+    ? [initialDelay, 1_000, 1_500, 2_000, 3_000]
+    : [500, 750, 1_000]);
+  const nextSlowDelay = createPollBackoff([2_000, 3_000]);
   const lookup = () => gateway.lookup(job.jobId);
   let lookedUp = false;
   let finalLookup = false;
@@ -465,7 +477,9 @@ async function pollGateway(deps: AppDeps, job: ResultJob, opts: RunOptions, iden
     }
     if (opts.signal?.aborted || gateway.identity() !== identity) break;
     if (current?.state === 'succeeded' && current.result) {
+      markRecognitionTiming(timingDb, job.jobId, 'successObserved');
       const outcome = await acceptRecognition(deps, job, opts, current.result);
+      if (outcome.kind === 'completed') settleRecognitionTiming(timingDb, job.jobId, current.result);
       notifyRecordsChanged(opts, job.mealId);
       return { ...summary, processed: 1, completed: Number(outcome.kind === 'completed'), failed: Number(outcome.kind === 'failed'), discarded: Number(outcome.kind === 'discarded') };
     }
@@ -479,7 +493,10 @@ async function pollGateway(deps: AppDeps, job: ResultJob, opts: RunOptions, iden
     // A fresh 404 keeps its existing retry cadence and does not advance the status backoff.
     const remaining = deadline - Date.now();
     if (finalLookup) { await waitForPoll(remaining, opts.signal); break; }
-    const delay: number = current ? nextDelay(current.state) : initialDelay;
+    // 快速窗口只按本轮轮询的绝对启动时间计算；状态变化和前台恢复都不会重置。
+    const delay = current
+      ? !recovery && Date.now() - pollingStartedAt >= 15_000 ? nextSlowDelay(current.state) : nextDelay(current.state)
+      : initialDelay;
     // Keep a normal poll already due in the closing window. If backoff would miss
     // the window entirely, move one final lookup forward and bound its response wait.
     finalLookup = !!current && remaining - delay <= initialDelay && (delay < remaining || lookedUp);

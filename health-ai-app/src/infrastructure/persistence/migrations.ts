@@ -3,7 +3,7 @@ import { estimateManualFood } from '../../domain/meals/manualNutrition.ts';
  * health_data.sqlite 显式迁移。M0 只包含最小 meals / meal_photos / ai_jobs / app_settings。
  * 新增迁移只能追加，不得修改已发布版本的 SQL。
  */
-import type { SqlDatabase } from './sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabase } from './sqlDatabase.ts';
 
 const JOB_STATES = "'queued','processing','retry_wait','completed','failed_final','cancelled'";
 
@@ -567,7 +567,8 @@ export async function applyPragmas(db: SqlDatabase): Promise<void> {
   await db.execAsync('PRAGMA busy_timeout = 4000;');
 }
 
-export async function migrate(db: SqlDatabase, now: number = Date.now()): Promise<number> {
+export async function migrate(rawDb: SqlDatabase, now: number = Date.now()): Promise<number> {
+  const db = createDatabaseScope(rawDb);
   await applyPragmas(db);
   await db.execAsync(
     'CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY NOT NULL, applied_at INTEGER NOT NULL);',

@@ -80,6 +80,33 @@ def test_health(client, path):
     assert client.get(path).status_code == 200
 
 
+def test_recognition_decode_does_not_block_event_loop(client, monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    body = payload()
+    decoding = threading.Event()
+    release = threading.Event()
+    original = Image.Image.load
+
+    def slow_load(image):
+        decoding.set()
+        if not release.wait(5):
+            raise RuntimeError("test decode was not released")
+        return original(image)
+
+    monkeypatch.setattr(Image.Image, "load", slow_load)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        recognition = pool.submit(send, client, body)
+        try:
+            assert decoding.wait(2)
+            health = pool.submit(client.get, "/health/live")
+            assert health.result(timeout=1).status_code == 200
+        finally:
+            release.set()
+        assert recognition.result(timeout=5).status_code == 202
+
+
 @pytest.mark.parametrize("change", ["hash", "extra", "key", "auth", "mime"])
 def test_errors(client, change):
     body = payload()

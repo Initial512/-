@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 
 import { AccountError, createAccountHttp } from '../src/application/accounts/api.ts';
 import { HEALTH_SYNC_CONSENT_VERSION, CloudSyncController, clearSyncBusinessData, type CloudSyncCleanup } from '../src/application/cloudSync.ts';
@@ -57,6 +57,313 @@ function emptyBootstrap(call: Call, generation = 1) {
 function emptyPull(call: Call, generation = 1) {
   return { generation, changes: [], next_cursor: call.body.cursor, has_more: false };
 }
+
+function fakeSyncClock(t: TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const turn = () => new Promise<void>(resolve => setImmediate(resolve));
+  const settle = async () => { for (let i = 0; i < 200; i++) await turn(); };
+  return async (ms: number) => {
+    if (ms === 0) t.mock.timers.tick(0);
+    for (let elapsed = 0; elapsed < ms; elapsed += 1000) {
+      t.mock.timers.tick(Math.min(1000, ms - elapsed));
+      await turn();
+    }
+    await settle();
+  };
+}
+
+test('前台空闲同步按 30/60/120/300 秒退避，十分钟 pull 从 21 次降至 5 次', async t => {
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error(`unexpected ${call.path}`);
+  });
+  const advance = fakeSyncClock(t);
+  const pulls = () => f.calls.filter(call => call.path === '/v1/sync/pull').length;
+  try {
+    await f.opened.db.runAsync("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+    await f.controller.runNow();
+    assert.equal(pulls(), 1);
+    await advance(29_999); assert.equal(pulls(), 1);
+    await advance(1); assert.equal(pulls(), 2);
+    await advance(59_999); assert.equal(pulls(), 2);
+    await advance(1); assert.equal(pulls(), 3);
+    await advance(120_000); assert.equal(pulls(), 4);
+    await advance(300_000); assert.equal(pulls(), 5);
+    await advance(90_000); assert.equal(pulls(), 5, '后续空闲周期保持 300 秒，不退回固定 30 秒');
+  } finally { await f.close(); }
+});
+
+test('本地写入、前台和手动同步立即唤醒，后台及旧账号实例不保留定时器', async t => {
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    if (call.path === '/v1/sync/push') {
+      const operations = call.body.operations as { operation_id: string }[];
+      return { generation: 1, results: operations.map(operation => ({ operation_id: operation.operation_id,
+        status: 'accepted', entity_type: 'weight_entry', entity_id: 'idle-weight', revision: 1 })) };
+    }
+    throw new Error(`unexpected ${call.path}`);
+  }, { debounceMs: 0 });
+  const advance = fakeSyncClock(t);
+  const pulls = () => f.calls.filter(call => call.path === '/v1/sync/pull').length;
+  const pushes = () => f.calls.filter(call => call.path === '/v1/sync/push').length;
+  try {
+    await f.opened.db.runAsync("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+    await f.controller.runNow();
+    await advance(30_000);
+    assert.equal(pulls(), 2);
+    await saveWeightEntry(f.opened.db, { id: 'idle-weight', measuredAt: 100, weightKg: 68, now: 100 });
+    f.controller.notifyLocalChange();
+    await advance(0);
+    assert.equal(pushes(), 1);
+    assert.equal(pulls(), 3);
+
+    f.controller.pause();
+    await advance(600_000);
+    assert.equal(pulls(), 3, '后台不得继续空闲 pull');
+    f.controller.start();
+    await advance(0);
+    assert.equal(pulls(), 4, '切回前台应立即同步');
+    await f.controller.runNow('manual');
+    assert.equal(pulls(), 5, '手动同步不等待空闲定时器');
+    await f.controller.close();
+    await advance(600_000);
+    assert.equal(pulls(), 5, '关闭旧账号实例后不得继续请求');
+  } finally { await f.close(); }
+});
+
+test('可恢复 SQLite BUSY 自动重试，持续失败有界且后台和关闭后停止', async t => {
+  const now = { value: 1000 };
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error(`unexpected ${call.path}`);
+  }, { now });
+  const tick = fakeSyncClock(t);
+  const advance = async (ms: number) => { now.value += ms; await tick(ms); };
+  const db = f.opened.db;
+  const transaction = db.transaction.bind(db);
+  const pulls = () => f.calls.filter(call => call.path === '/v1/sync/pull').length;
+  let failures = 0;
+  db.transaction = async work => transaction(async tx => {
+    const run = tx.runAsync.bind(tx);
+    tx.runAsync = async (sql, args) => {
+      if (sql.startsWith('UPDATE sync_state SET cursor=')) {
+        failures += 1;
+        throw new Error('SQLITE_BUSY: database is locked');
+      }
+      return run(sql, args);
+    };
+    return work(tx);
+  });
+  try {
+    await db.runAsync("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+    await f.controller.runNow();
+    assert.equal(pulls(), 1);
+    const first = await getSyncState(db);
+    assert.equal(first?.last_status, 'backoff');
+    const delay = first!.retry_after - 1000;
+    assert.ok(delay >= 1000 && delay < 2000);
+    await advance(500);
+    assert.equal(pulls(), 1, '持续本地错误不得忙轮询');
+    await advance(delay - 500);
+    assert.equal(pulls(), 2);
+    const second = await getSyncState(db);
+    assert.equal(second?.failures, 2);
+    assert.ok(second!.retry_after - now.value >= 2000 && second!.retry_after - now.value < 3000);
+
+    f.controller.pause();
+    const paused = pulls();
+    await advance(120_000);
+    assert.equal(pulls(), paused, '后台不得继续本地错误重试');
+    await f.controller.close();
+    await advance(120_000);
+    assert.equal(pulls(), paused, '关闭旧账号实例后不得继续请求');
+    assert.ok(failures >= 2);
+  } finally { await f.close(); }
+});
+
+test('最后待推送查询持续 BUSY 时退避递增有界，恢复后回到空闲节奏', async t => {
+  const now = { value: 1000 };
+  const pullTimes: number[] = [];
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/pull') {
+      pullTimes.push(now.value);
+      return emptyPull(call);
+    }
+    throw new Error(`unexpected ${call.path}`);
+  }, { now });
+  const tick = fakeSyncClock(t);
+  const advance = async (ms: number) => { now.value += ms; await tick(ms); };
+  const db = f.opened.db;
+  const getFirst = db.getFirstAsync.bind(db);
+  let failPending = true;
+  db.getFirstAsync = async (sql, args) => {
+    if (failPending && sql === "SELECT 1 FROM sync_outbox WHERE state='pending' LIMIT 1") {
+      throw new Error('SQLITE_BUSY: database is locked');
+    }
+    return getFirst(sql, args);
+  };
+  try {
+    await db.runAsync("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+    await f.controller.runNow();
+    assert.equal(pullTimes.length, 1);
+    for (const base of [1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000]) {
+      const state = await getSyncState(db);
+      const delay = state!.retry_after - now.value;
+      assert.equal(state?.last_status, 'backoff');
+      assert.ok(delay >= base && delay < base + 1000, `failure backoff ${delay} should be ${base}..${base + 999}ms`);
+      const before: number = pullTimes.length;
+      await advance(delay - 1);
+      assert.equal(pullTimes.length, before, '退避到期前不得重发完整 pull');
+      await advance(1);
+      assert.equal(pullTimes.length, before + 1);
+    }
+
+    failPending = false;
+    const blocked = await getSyncState(db);
+    await advance(blocked!.retry_after - now.value);
+    assert.equal((await getSyncState(db))?.last_status, 'idle');
+    const recovered = pullTimes.length;
+    await advance(29_999);
+    assert.equal(pullTimes.length, recovered, '故障解除后不得沿用错误重试节奏');
+    await advance(1);
+    assert.equal(pullTimes.length, recovered + 1, '成功一轮后恢复 30 秒空闲同步');
+
+    f.controller.pause();
+    const paused = pullTimes.length;
+    await advance(600_000);
+    assert.equal(pullTimes.length, paused, '切后台后不得再发请求');
+    await f.controller.close();
+    await advance(600_000);
+    assert.equal(pullTimes.length, paused, '关闭旧账号实例后不得再发请求');
+  } finally { await f.close(); }
+});
+
+test('一次 SQLite 写失败后无需手动唤醒即可恢复，永久本地错误不重排', async t => {
+  const now = { value: 1000 };
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error(`unexpected ${call.path}`);
+  }, { now });
+  const tick = fakeSyncClock(t);
+  const advance = async (ms: number) => { now.value += ms; await tick(ms); };
+  const db = f.opened.db;
+  const transaction = db.transaction.bind(db);
+  const original = db.runAsync.bind(db);
+  const pulls = () => f.calls.filter(call => call.path === '/v1/sync/pull').length;
+  let failOnce = true;
+  let permanent = false;
+  db.transaction = async work => transaction(async tx => {
+    const run = tx.runAsync.bind(tx);
+    tx.runAsync = async (sql, args) => {
+      if (sql.startsWith('UPDATE sync_state SET cursor=') && (failOnce || permanent)) {
+        const message = permanent ? 'SQLITE_CONSTRAINT: constraint failed' : 'SQLITE_BUSY: database is locked';
+        failOnce = false;
+        throw new Error(message);
+      }
+      return run(sql, args);
+    };
+    return work(tx);
+  });
+  try {
+    await original("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+    await f.controller.runNow();
+    assert.equal(pulls(), 1);
+    const failed = await getSyncState(db);
+    assert.equal(failed?.last_status, 'backoff');
+    const delay = failed!.retry_after - 1000;
+    await advance(delay - 1);
+    assert.equal(pulls(), 1);
+    await advance(1);
+    assert.equal(pulls(), 2, '后续自动 pull 应成功');
+    assert.equal((await getSyncState(db))?.last_status, 'idle');
+
+    permanent = true;
+    await f.controller.runNow('manual');
+    assert.equal(pulls(), 3);
+    assert.equal((await getSyncState(db))?.last_status, 'error');
+    const count = pulls();
+    await advance(60_000);
+    assert.equal(pulls(), count, '约束等永久本地错误不得自动重试');
+  } finally { await f.close(); }
+});
+
+test('同步状态读取 BUSY 不忙轮询并按有界退避自动恢复', async t => {
+  const now = { value: 1000 };
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error(`unexpected ${call.path}`);
+  }, { now });
+  const tick = fakeSyncClock(t);
+  const advance = async (ms: number) => { now.value += ms; await tick(ms); };
+  const db = f.opened.db;
+  const getFirst = db.getFirstAsync.bind(db);
+  const pulls = () => f.calls.filter(call => call.path === '/v1/sync/pull').length;
+  let failReads = true;
+  let failures = 0;
+  db.getFirstAsync = async (sql, args) => {
+    if (failReads && sql.startsWith('SELECT') && sql.includes('FROM sync_state')) {
+      failures += 1;
+      throw new Error('SQLITE_BUSY: database is locked');
+    }
+    return getFirst(sql, args);
+  };
+  try {
+    await db.runAsync("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+    await f.controller.runNow();
+    assert.equal(pulls(), 0);
+    assert.equal(failures, 2, 'preflight 和失败处理各遇到一次 BUSY');
+    await advance(500);
+    assert.equal(failures, 2, '持续读取失败不得忙轮询');
+    failReads = false;
+    await advance(1500);
+    assert.equal(pulls(), 1, '读取恢复后无需手动唤醒即可 pull');
+    assert.equal((await getSyncState(db))?.last_status, 'idle');
+  } finally { await f.close(); }
+});
+
+test('失败状态落库 BUSY 仍保留自动重试', async t => {
+  const now = { value: 1000 };
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error(`unexpected ${call.path}`);
+  }, { now });
+  const tick = fakeSyncClock(t);
+  const advance = async (ms: number) => { now.value += ms; await tick(ms); };
+  const db = f.opened.db;
+  const transaction = db.transaction.bind(db);
+  const run = db.runAsync.bind(db);
+  const pulls = () => f.calls.filter(call => call.path === '/v1/sync/pull').length;
+  let failCursor = true;
+  let failStatus = true;
+  db.transaction = async work => transaction(async tx => {
+    const txRun = tx.runAsync.bind(tx);
+    tx.runAsync = async (sql, args) => {
+      if (failCursor && sql.startsWith('UPDATE sync_state SET cursor=')) {
+        failCursor = false;
+        throw new Error('SQLITE_BUSY: database is locked');
+      }
+      return txRun(sql, args);
+    };
+    return work(tx);
+  });
+  try {
+    await run("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+    db.runAsync = async (sql, args) => {
+      if (failStatus && sql.startsWith('UPDATE sync_state SET last_status=?,last_error=?,failures=?')) {
+        failStatus = false;
+        throw new Error('SQLITE_BUSY: database is locked');
+      }
+      return run(sql, args);
+    };
+    await f.controller.runNow();
+    assert.equal(pulls(), 1);
+    await advance(999);
+    assert.equal(pulls(), 1);
+    await advance(1000);
+    assert.equal(pulls(), 2, '状态写入恢复后应自动 pull');
+    assert.equal((await getSyncState(db))?.last_status, 'idle');
+  } finally { await f.close(); }
+});
 
 test('首次快照保留版本号相同的不同营养计划，同一 ID 的本机变更及餐食删除进入正常推送', async () => {
   const stored = planRecord('local-plan', null);
@@ -226,6 +533,68 @@ test('账号授权、撤回及重新授权以服务端回执为准，重启和�
     } finally { await replacement.close(); }
     assert.ok([...a.calls, ...b.calls].every(call => call.path !== '/v1/sync/reset'));
   } finally { await Promise.all([a.close(), b.close()]); }
+});
+
+test('清除等待授权事务提交后持久化意图并完成代次更新', async () => {
+  let enabled = false;
+  let resets = 0;
+  const receipt = '00000000-0000-4000-8000-000000000064';
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/consent') {
+      if (call.method === 'GET') return { enabled, can_revoke: enabled, photo_receipt: enabled ? receipt : null };
+      enabled = true;
+      return { status: 'accepted' };
+    }
+    if (call.path === '/v1/sync/reset') { resets += 1; return { generation: 2 }; }
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call, 2);
+    if (call.path === '/v1/sync/pull') return emptyPull(call, 2);
+    throw new Error(`unexpected ${call.path}`);
+  }, { accountScopedConsent: true });
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const db = f.opened.db;
+  const transaction = db.transaction.bind(db);
+  let pauseAuthorization = true;
+  db.transaction = async work => transaction(async tx => {
+    if (pauseAuthorization) {
+      pauseAuthorization = false;
+      const run = tx.runAsync.bind(tx);
+      tx.runAsync = async (sql, args) => {
+        if (sql.startsWith('UPDATE sync_state SET privacy_version')) {
+          entered.resolve();
+          await release.promise;
+        }
+        return run(sql, args);
+      };
+    }
+    return work(tx);
+  });
+  let granting: Promise<void> | undefined;
+  let clearing: Promise<void> | undefined;
+  try {
+    granting = f.controller.grantConsent();
+    await entered.promise;
+    clearing = f.controller.deleteAllCloudAndDeviceData();
+    let clearSettled = false;
+    void clearing.then(() => { clearSettled = true; }, () => { clearSettled = true; });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const settledBeforeRelease = clearSettled;
+    assert.equal(resets, 0);
+    release.resolve();
+    await granting;
+    await clearing;
+    assert.equal(settledBeforeRelease, false, '清除不得在授权事务提交前结束');
+    const state = await getSyncState(db);
+    assert.equal(state?.privacy_version, HEALTH_SYNC_CONSENT_VERSION);
+    assert.equal(state?.generation, 2);
+    assert.equal(state?.reset_pending, 0);
+    assert.equal(state?.reset_operation_id, null);
+    assert.equal(resets, 1);
+  } finally {
+    release.resolve();
+    await Promise.allSettled([granting, clearing]);
+    await f.close();
+  }
 });
 
 test('首次 snapshot 完整分页后才推进 cursor，网络中断从 offset 续传且不重复应用', async () => {
@@ -1076,5 +1445,30 @@ test('同代快照过期后从第一页重开并保留本地变更', async () =>
     assert.deepEqual((await f.opened.db.getAllAsync<{ id: string; weight_kg: number }>('SELECT id,weight_kg FROM weight_entries ORDER BY id')).map(row => ({ ...row })),
       [{ id: 'cloud', weight_kg: 71 }, { id: 'offline', weight_kg: 68 }]);
     assert.ok(await f.opened.db.getFirstAsync("SELECT 1 FROM sync_outbox WHERE entity_id='offline'"));
+  } finally { await f.close(); }
+});
+
+test('isolateOperations 按 updated_at CAS 隔离坏操作，不受 payload_json 格式差异卡死', async () => {
+  const now = { value: 1000 };
+  const f = await fixture(call => {
+    if (call.path === '/v1/sync/consent') return {};
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call);
+    if (call.path === '/v1/sync/push') throw new AccountError(422, 'invalid_payload');
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    throw new Error('unexpected');
+  }, { now });
+  try {
+    // 故意写入带额外空白与不同键序的 payload_json（JSON.stringify(JSON.parse(x)) !== x）
+    await f.opened.db.runAsync(
+      `INSERT INTO sync_outbox(operation_id,entity_type,entity_id,deleted,schema_version,payload_json,state,attempts,created_at,updated_at)
+       VALUES('00000000-0000-4000-8000-000000000099','weight_entry','bad-format',0,1,?,'pending',0,500,500)`,
+      ['{ "b": 1, "2": 2, "a": 3 }'],
+    );
+    await f.controller.runNow();
+    const row = await f.opened.db.getFirstAsync<{ state: string; last_error: string | null }>(
+      "SELECT state,last_error FROM sync_outbox WHERE entity_id='bad-format'",
+    );
+    assert.equal(row?.state, 'isolated');
+    assert.equal(row?.last_error, 'invalid_payload');
   } finally { await f.close(); }
 });

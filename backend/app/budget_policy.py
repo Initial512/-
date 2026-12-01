@@ -85,25 +85,28 @@ def _user_target(db, user_id, day):
     return Decimal(default or 0) + topups
 
 
+def preview_user_account(db, user_id, day):
+    """Build the currently authorized account without adding it to the session."""
+    target = _user_target(db, user_id, day)
+    if target is None:
+        raise Fault(503, "budget_unconfigured")
+    return BudgetAccount(
+        id=user_id_for(user_id, day),
+        scope="user",
+        scope_id=str(uuid5(NAMESPACE_URL, "qingshi:cny:" + user_id + ":" + day)),
+        currency="CNY",
+        limit_amount=target,
+        reserved_amount=0,
+        spent_amount=0,
+    )
+
+
 def ensure_user_account(db, user_id, day):
     """Caller holds the user row lock. Returns the account id or raises 503."""
     budget_id = user_id_for(user_id, day)
     if db.get(BudgetAccount, budget_id):
         return budget_id
-    target = _user_target(db, user_id, day)
-    if target is None:
-        raise Fault(503, "budget_unconfigured")
-    db.add(
-        BudgetAccount(
-            id=budget_id,
-            scope="user",
-            scope_id=str(uuid5(NAMESPACE_URL, "qingshi:cny:" + user_id + ":" + day)),
-            currency="CNY",
-            limit_amount=target,
-            reserved_amount=0,
-            spent_amount=0,
-        )
-    )
+    db.add(preview_user_account(db, user_id, day))
     db.flush()
     return budget_id
 

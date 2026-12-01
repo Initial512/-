@@ -8,7 +8,7 @@ export interface RecognitionResult {
   content: string;
   model: string | null;
   finishReason: string | null;
-  latencyMs: number;
+  latencyMs: number | null;
   usage: { promptTokens: number | null; completionTokens: number | null; totalTokens: number | null;
     promptCacheHitTokens: number | null; promptCacheMissTokens: number | null } | null;
 }
@@ -33,7 +33,7 @@ function status(value: unknown): VisionStatus {
     return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null;
   };
   return { state: v.state, result: { ok: true, httpStatus: 200, content: r.content, model: r.model ?? null,
-    finishReason: r.finish_reason ?? null, latencyMs: 0, usage: { promptTokens: count('prompt_tokens'),
+    finishReason: r.finish_reason ?? null, latencyMs: count('provider_latency_ms'), usage: { promptTokens: count('prompt_tokens'),
       completionTokens: count('completion_tokens'), totalTokens: count('total_tokens'),
       promptCacheHitTokens: count('prompt_cache_hit_tokens'), promptCacheMissTokens: count('prompt_cache_miss_tokens') } } };
 }

@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from io import BytesIO
 from random import Random
+from threading import Event
 from uuid import uuid4
 
 import pytest
@@ -11,8 +12,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth_schemas import CURRENT_AGREEMENTS
-from app.db import AIRequest, HealthRecord, MealPhotoBackup, MealPhotoChunk
-from app.meal_photos import CHUNK_BYTES, PHOTO_CONSENT_VERSION
+from app.db import AIRequest, HealthRecord, MealPhotoBackup, MealPhotoChunk, PhotoQuota
+from app.meal_photos import CHUNK_BYTES, PARTIAL_TTL_SECONDS, PHOTO_CONSENT_VERSION, upload_manifest_cache
 from test_auth import PASSWORD, authenv, headers, login, register  # noqa: F401
 from test_sync import consent, operation, pull, push, sync  # noqa: F401
 
@@ -152,6 +153,16 @@ def counts(env):
         )
 
 
+def quota(env, scope="site", scope_id=""):
+    with Session(env.engine) as db:
+        row = db.get(PhotoQuota, (scope, scope_id))
+        return (
+            None
+            if row is None
+            else (row.object_count, row.byte_size, row.pending_bytes)
+        )
+
+
 def jpeg(large=False):
     size = 512 if large else 16
     output = BytesIO()
@@ -166,7 +177,10 @@ def test_upload_rejects_non_image_and_truncated_jpeg(sync):  # noqa: F811
         body, _, _ = fixture_photo(sync, data)
         authorize(sync, body)
         assert upload(sync, body, data).status_code == 422
+        assert call(sync, "download", {**body, "offset": 0}).status_code == 404
+        assert call(sync, "verify", [body]).json() == {"confirmed": []}
     assert counts(sync) == (0, 0)
+    assert quota(sync) == (0, 0, 0)
 
 
 def test_photo_quota_includes_unfinished_reservations(sync):  # noqa: F811
@@ -178,6 +192,181 @@ def test_photo_quota_includes_unfinished_reservations(sync):  # noqa: F811
     authorize(sync, pending)
     assert upload(sync, pending, data[:CHUNK_BYTES]).json()["offset"] == CHUNK_BYTES
     assert upload(sync, other, jpeg()).status_code == 429
+
+
+def test_photo_allocation_uses_atomic_counters_without_photo_aggregates(sync):  # noqa: F811
+    from sqlalchemy import event
+
+    data = jpeg(large=True)
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    statements = []
+
+    def capture(_conn, _cursor, statement, _parameters, _context, _many):
+        statements.append(" ".join(statement.split()).lower())
+
+    event.listen(sync.engine, "before_cursor_execute", capture)
+    try:
+        response = upload(sync, body, data[:CHUNK_BYTES])
+    finally:
+        event.remove(sync.engine, "before_cursor_execute", capture)
+    assert response.status_code == 200
+    assert any(statement.startswith("update photo_quotas") for statement in statements)
+    assert not any("pg_advisory_xact_lock" in statement for statement in statements)
+    assert not any(
+        "from meal_photo_backups" in statement
+        and ("count(" in statement or "sum(" in statement)
+        for statement in statements
+    )
+
+
+def test_stale_upload_purge_releases_reservation(sync):  # noqa: F811
+    from app.meal_photos import purge_stale_uploads
+
+    data = jpeg(large=True)
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    assert upload(sync, body, data[:CHUNK_BYTES]).status_code == 200
+    assert quota(sync) == (1, len(data), len(data) - CHUNK_BYTES)
+    sync.now[0] += PARTIAL_TTL_SECONDS
+    with Session(sync.engine) as db, db.begin():
+        assert purge_stale_uploads(db, sync.now[0], 10) is False
+    assert counts(sync) == (0, 0)
+    assert quota(sync) == (0, 0, 0)
+
+
+def test_stale_complete_unverified_purge_is_atomic_and_retry_safe(sync, monkeypatch):  # noqa: F811
+    from threading import Event
+    import app.meal_photos as photos
+
+    data = jpeg()
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    validating = Event()
+    finish_validation = Event()
+    original = photos.validate_jpeg
+    calls = 0
+
+    def pause_first(*args):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            validating.set()
+            assert finish_validation.wait(timeout=5)
+        return original(*args)
+
+    monkeypatch.setattr(photos, "validate_jpeg", pause_first)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        old_upload = pool.submit(upload, sync, body, data)
+        assert validating.wait(timeout=5)
+        key = (sync.user, body["meal_id"], body["photo_id"])
+        with Session(sync.engine) as db, db.begin():
+            row = db.get(MealPhotoBackup, key)
+            assert row.received == row.byte_size and row.verified_at is None
+            row.updated_at = sync.now[0] - PARTIAL_TTL_SECONDS
+        with Session(sync.engine) as db, db.begin():
+            assert photos.purge_stale_uploads(db, sync.now[0], 10) is False
+        assert counts(sync) == (0, 0)
+        assert quota(sync) == (0, 0, 0)
+        assert quota(sync, "user", sync.user) == (0, 0, 0)
+        with Session(sync.engine) as db, db.begin():
+            assert photos.purge_stale_uploads(db, sync.now[0], 10) is False
+        assert quota(sync) == (0, 0, 0)
+
+        finish_validation.set()
+        old_response = old_upload.result(timeout=10)
+    assert old_response.status_code == 200
+    assert old_response.json()["complete"] is False
+    assert old_response.json()["offset"] == 0
+    assert counts(sync) == (0, 0)
+    assert quota(sync) == (0, 0, 0)
+
+    retry = upload(sync, body, data)
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["complete"]
+    assert counts(sync) == (1, 1)
+    assert quota(sync) == (1, len(data), 0)
+    assert quota(sync, "user", sync.user) == (1, len(data), 0)
+    with Session(sync.engine) as db, db.begin():
+        assert photos.purge_stale_uploads(db, sync.now[0], 10) is False
+    assert counts(sync) == (1, 1)
+    assert quota(sync) == (1, len(data), 0)
+    assert call(sync, "verify", [body]).json() == {"confirmed": [body["photo_id"]]}
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 200
+
+
+def test_stale_purge_serializes_with_concurrent_first_chunk_retry(sync, monkeypatch):  # noqa: F811
+    from threading import Event
+    import app.meal_photos as photos
+
+    data = jpeg()
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    with Session(sync.engine) as db, db.begin():
+        meal = db.get(HealthRecord, (sync.user, "meal", body["meal_id"]))
+        photos.ensure_photo_quota(db, "user", sync.user)
+        photos.ensure_photo_quota(db, *photos.PHOTO_SITE)
+        db.add(MealPhotoBackup(
+            user_id=sync.user,
+            meal_id=body["meal_id"],
+            photo_id=body["photo_id"],
+            sha256=body["sha256"],
+            byte_size=len(data),
+            received=len(data),
+            deleted=False,
+            verified_at=None,
+            updated_at=sync.now[0] - PARTIAL_TTL_SECONDS,
+            upload_id=str(uuid4()),
+            generation=meal.generation,
+            meal_revision=meal.revision,
+        ))
+        db.add(MealPhotoChunk(
+            user_id=sync.user,
+            meal_id=body["meal_id"],
+            photo_id=body["photo_id"],
+            offset=0,
+            content=b"stale-encrypted-chunk",
+        ))
+        photos.adjust_photo_quota(db, sync.user, objects=1, byte_size=len(data))
+
+    cleanup_locked = Event()
+    finish_cleanup = Event()
+    retry_started = Event()
+    original_release = photos.release_photo
+
+    def pause_release(db, row):
+        cleanup_locked.set()
+        assert finish_cleanup.wait(timeout=5)
+        original_release(db, row)
+
+    def cleanup():
+        with Session(sync.engine) as db, db.begin():
+            return photos.purge_stale_uploads(db, sync.now[0], 10)
+
+    def retry():
+        retry_started.set()
+        return upload(sync, body, data)
+
+    monkeypatch.setattr(photos, "release_photo", pause_release)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        purging = pool.submit(cleanup)
+        assert cleanup_locked.wait(timeout=5)
+        retrying = pool.submit(retry)
+        assert retry_started.wait(timeout=5)
+        finish_cleanup.set()
+        assert purging.result(timeout=10) is False
+        response = retrying.result(timeout=10)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["complete"]
+    assert counts(sync) == (1, 1)
+    assert quota(sync) == (1, len(data), 0)
+    assert quota(sync, "user", sync.user) == (1, len(data), 0)
+    with Session(sync.engine) as db, db.begin():
+        assert photos.purge_stale_uploads(db, sync.now[0], 10) is False
+    assert counts(sync) == (1, 1)
+    assert call(sync, "verify", [body]).json() == {"confirmed": [body["photo_id"]]}
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 200
 
 
 def test_duplicate_photo_confirmation_is_deduplicated(sync):  # noqa: F811
@@ -242,6 +431,8 @@ def test_integrity_failure_restarts_partial_object_and_corruption_blocks_cache_c
     authorize(sync, body)
     failed = upload(sync, body, b"X" * len(data)).json()
     assert failed["offset"] == 0 and not failed["complete"] and counts(sync) == (0, 0)
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 404
+    assert quota(sync) == (0, 0, 0)
     assert upload(sync, body, data).json()["complete"]
     with Session(sync.engine) as db, db.begin():
         chunk = db.get(
@@ -250,6 +441,294 @@ def test_integrity_failure_restarts_partial_object_and_corruption_blocks_cache_c
         chunk.content = b"bad encrypted data"
     assert call(sync, "verify", [body]).json() == {"confirmed": []}
     assert call(sync, "download", {**body, "offset": 0}).status_code == 503
+
+
+def test_final_chunk_corruption_releases_both_quotas_and_allows_photo_retry(sync):  # noqa: F811
+    data = jpeg(large=True)
+    assert len(data) > CHUNK_BYTES
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    key = (sync.user, body["meal_id"], body["photo_id"])
+    cache = upload_manifest_cache(sync.engine)
+    assert upload(sync, body, data[:CHUNK_BYTES]).status_code == 200
+    assert cache.get(key) is not None
+    with Session(sync.engine) as db, db.begin():
+        chunk = db.get(MealPhotoChunk, (*key, 0))
+        corrupted = bytearray(chunk.content)
+        corrupted[-1] ^= 1
+        assert len(corrupted) == len(chunk.content)
+        chunk.content = bytes(corrupted)
+
+    response = None
+    for offset in range(CHUNK_BYTES, len(data), CHUNK_BYTES):
+        response = upload(sync, body, data[offset : offset + CHUNK_BYTES], offset)
+        assert response.status_code == 200, response.text
+    assert response is not None
+    assert response.json()["offset"] == 0 and not response.json()["complete"]
+    assert counts(sync) == (0, 0)
+    assert quota(sync) == (0, 0, 0)
+    assert quota(sync, "user", sync.user) == (0, 0, 0)
+    assert cache.get(key) is None
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 404
+    assert call(sync, "verify", [body]).json() == {"confirmed": []}
+
+    for offset in range(0, len(data), CHUNK_BYTES):
+        retry = upload(sync, body, data[offset : offset + CHUNK_BYTES], offset)
+        assert retry.status_code == 200, retry.text
+    assert retry.json()["complete"]
+    assert counts(sync) == (1, (len(data) + CHUNK_BYTES - 1) // CHUNK_BYTES)
+    assert quota(sync) == (1, len(data), 0)
+    assert quota(sync, "user", sync.user) == (1, len(data), 0)
+    assert call(sync, "verify", [body]).json() == {"confirmed": [body["photo_id"]]}
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 200
+
+
+def test_single_chunk_ciphertext_corruption_releases_quota_and_allows_retry(sync):  # noqa: F811
+    output = BytesIO()
+    Image.new("RGB", (16, 16), (12, 34, 56)).save(output, format="JPEG", quality=50)
+    data = output.getvalue()
+    assert len(data) == 631
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    key = (sync.user, body["meal_id"], body["photo_id"])
+    cache = upload_manifest_cache(sync.engine)
+    validating = Event()
+    corrupt = Event()
+    paused = False
+    from sqlalchemy import event
+
+    def pause_before_validation(_conn, _cursor, statement, _parameters, _context, _many):
+        nonlocal paused
+        normalized = " ".join(statement.lower().split())
+        if not paused and normalized.startswith("select") and "from meal_photo_chunks" in normalized:
+            paused = True
+            validating.set()
+            assert corrupt.wait(timeout=5)
+
+    event.listen(sync.engine, "before_cursor_execute", pause_before_validation)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            uploading = pool.submit(upload, sync, body, data)
+            assert validating.wait(timeout=5)
+            assert cache.get(key) is not None
+            with Session(sync.engine) as db, db.begin():
+                chunk = db.get(MealPhotoChunk, (*key, 0))
+                corrupted = bytearray(chunk.content)
+                corrupted[-1] ^= 1
+                assert len(corrupted) == len(chunk.content)
+                chunk.content = bytes(corrupted)
+            corrupt.set()
+            response = uploading.result(timeout=10)
+    finally:
+        event.remove(sync.engine, "before_cursor_execute", pause_before_validation)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["offset"] == 0 and not response.json()["complete"]
+    assert counts(sync) == (0, 0)
+    assert quota(sync) == (0, 0, 0)
+    assert quota(sync, "user", sync.user) == (0, 0, 0)
+    assert cache.get(key) is None
+    for _ in range(2):
+        probe = upload(sync, body, b"", len(data))
+        assert probe.status_code == 200 and probe.json()["offset"] == 0
+        assert quota(sync) == (0, 0, 0)
+        assert quota(sync, "user", sync.user) == (0, 0, 0)
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 404
+    assert call(sync, "verify", [body]).json() == {"confirmed": []}
+
+    retry = upload(sync, body, data, 0)
+    assert retry.status_code == 200 and retry.json()["complete"]
+    assert counts(sync) == (1, 1)
+    assert quota(sync) == (1, len(data), 0)
+    assert quota(sync, "user", sync.user) == (1, len(data), 0)
+    assert call(sync, "verify", [body]).json() == {"confirmed": [body["photo_id"]]}
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 200
+
+
+@pytest.mark.parametrize("large", [False, True])
+def test_temporary_final_chunk_decryption_failure_preserves_retryable_upload(sync, monkeypatch, large):  # noqa: F811
+    from app.auth import Fault
+
+    data = jpeg(large=large)
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    key = (sync.user, body["meal_id"], body["photo_id"])
+    cache = upload_manifest_cache(sync.engine)
+    offsets = list(range(0, len(data), CHUNK_BYTES))
+    for offset in offsets[:-1]:
+        assert upload(sync, body, data[offset : offset + CHUNK_BYTES], offset).status_code == 200
+    service = sync.app.state.health_sync
+    original = service.vault.open_bytes
+    failed = False
+
+    def fail_once(value, context):
+        nonlocal failed
+        if not failed:
+            failed = True
+            raise Fault(503, "content_unavailable")
+        return original(value, context)
+
+    monkeypatch.setattr(service.vault, "open_bytes", fail_once)
+    failed_response = upload(sync, body, data[offsets[-1] :], offsets[-1])
+    assert failed_response.status_code == 503
+    assert counts(sync) == (1, len(offsets))
+    assert quota(sync) == (1, len(data), 0)
+    assert quota(sync, "user", sync.user) == (1, len(data), 0)
+    assert cache.get(key) is not None
+    with Session(sync.engine) as db:
+        row = db.get(MealPhotoBackup, key)
+        chunks = db.scalars(select(MealPhotoChunk).order_by(MealPhotoChunk.offset)).all()
+        assert row.received == len(data) and row.verified_at is None
+        retry_identity = (row.upload_id, [chunk.content for chunk in chunks])
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 404
+    assert call(sync, "verify", [body]).json() == {"confirmed": []}
+
+    monkeypatch.setattr(service.vault, "open_bytes", original)
+    retry = upload(sync, body, b"", len(data))
+    assert retry.status_code == 200 and retry.json()["complete"]
+    with Session(sync.engine) as db:
+        row = db.get(MealPhotoBackup, key)
+        chunks = db.scalars(select(MealPhotoChunk).order_by(MealPhotoChunk.offset)).all()
+        assert (row.upload_id, [chunk.content for chunk in chunks]) == retry_identity
+        assert row.verified_at is not None
+    assert call(sync, "verify", [body]).json() == {"confirmed": [body["photo_id"]]}
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 200
+
+
+@pytest.mark.parametrize("mode", ["unavailable", "mismatch"])
+def test_single_chunk_key_failure_preserves_upload_identity_and_quota(sync, monkeypatch, mode):  # noqa: F811
+    data = jpeg()
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    key = (sync.user, body["meal_id"], body["photo_id"])
+    service = sync.app.state.health_sync
+    original = service.vault.open_bytes
+    original_key, original_kid = service.vault.key, service.vault.kid
+
+    def fail_with_key_state(value, context):
+        if mode == "unavailable":
+            service.vault.key = None
+        else:
+            service.vault.key = hashlib.sha256(b"different-photo-key").digest()
+            service.vault.kid = hashlib.sha256(service.vault.key).hexdigest()[:16]
+        return original(value, context)
+
+    monkeypatch.setattr(service.vault, "open_bytes", fail_with_key_state)
+    failed = upload(sync, body, data)
+    assert failed.status_code == 503
+    assert counts(sync) == (1, 1)
+    assert quota(sync) == (1, len(data), 0)
+    assert quota(sync, "user", sync.user) == (1, len(data), 0)
+    with Session(sync.engine) as db:
+        row = db.get(MealPhotoBackup, key)
+        chunks = db.scalars(select(MealPhotoChunk)).all()
+        assert row.content_kid == original_kid and row.verified_at is None
+        identity = (row.upload_id, [chunk.content for chunk in chunks])
+
+    service.vault.key, service.vault.kid = original_key, original_kid
+    monkeypatch.setattr(service.vault, "open_bytes", original)
+    retry = upload(sync, body, b"", len(data))
+    assert retry.status_code == 200 and retry.json()["complete"]
+    with Session(sync.engine) as db:
+        row = db.get(MealPhotoBackup, key)
+        chunks = db.scalars(select(MealPhotoChunk)).all()
+        assert (row.upload_id, [chunk.content for chunk in chunks]) == identity
+        assert row.verified_at is not None
+
+
+def test_stale_corruption_validation_does_not_clean_concurrent_reopened_upload(sync, monkeypatch):  # noqa: F811
+    from threading import Event
+    import app.meal_photos as photos
+
+    data = jpeg(large=True)
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    key = (sync.user, body["meal_id"], body["photo_id"])
+    cache = upload_manifest_cache(sync.engine)
+    offsets = list(range(0, len(data), CHUNK_BYTES))
+    assert upload(sync, body, data[:CHUNK_BYTES]).status_code == 200
+    with Session(sync.engine) as db, db.begin():
+        chunk = db.get(MealPhotoChunk, (*key, 0))
+        corrupted = bytearray(chunk.content)
+        corrupted[-1] ^= 1
+        chunk.content = bytes(corrupted)
+    corrupted = bytes(corrupted)
+    for offset in offsets[1:-1]:
+        assert upload(sync, body, data[offset : offset + CHUNK_BYTES], offset).status_code == 200
+
+    validating = Event()
+    finish_validation = Event()
+    service = sync.app.state.health_sync
+    original = service.vault.open_bytes
+    paused = False
+
+    def pause_corrupted(value, context):
+        nonlocal paused
+        if value == corrupted and not paused:
+            paused = True
+            validating.set()
+            assert finish_validation.wait(timeout=5)
+        return original(value, context)
+
+    monkeypatch.setattr(service.vault, "open_bytes", pause_corrupted)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        old_upload = pool.submit(upload, sync, body, data[offsets[-1] :], offsets[-1])
+        assert validating.wait(timeout=5)
+        try:
+            with Session(sync.engine) as db, db.begin():
+                row = db.get(MealPhotoBackup, key)
+                old_upload_id = row.upload_id
+                assert row.received == len(data) and row.verified_at is None
+                row.updated_at = sync.now[0] - PARTIAL_TTL_SECONDS
+            with Session(sync.engine) as db, db.begin():
+                assert photos.purge_stale_uploads(db, sync.now[0], 10) is False
+            assert counts(sync) == (0, 0)
+            assert quota(sync) == (0, 0, 0)
+            assert quota(sync, "user", sync.user) == (0, 0, 0)
+
+            # Simulate a second application process reopening the same photo while this request validates.
+            with Session(sync.engine) as db, db.begin():
+                meal = db.get(HealthRecord, (sync.user, "meal", body["meal_id"]))
+                photos.reserve_photo(db, service.cfg, sync.user, len(data))
+                reopened = MealPhotoBackup(
+                    user_id=sync.user, meal_id=body["meal_id"], photo_id=body["photo_id"],
+                    sha256=body["sha256"], byte_size=len(data), received=CHUNK_BYTES,
+                    deleted=False, verified_at=None, updated_at=sync.now[0], upload_id=str(uuid4()),
+                    generation=meal.generation, meal_revision=meal.revision,
+                )
+                db.add(reopened)
+                db.add(MealPhotoChunk(
+                    user_id=sync.user, meal_id=body["meal_id"], photo_id=body["photo_id"], offset=0,
+                    content=service.vault.seal_bytes(
+                        data[:CHUNK_BYTES], service.aad(sync.user, "meal_photo", body["meal_id"], 0, body["photo_id"])
+                    ),
+                ))
+                photos.adjust_photo_quota(db, sync.user, pending=-CHUNK_BYTES)
+                new_upload_id = reopened.upload_id
+                assert new_upload_id != old_upload_id
+                new_manifest = (new_upload_id, body["sha256"], len(data), meal.generation, meal.revision)
+            cache[key] = new_manifest
+        finally:
+            finish_validation.set()
+        old_response = old_upload.result(timeout=10)
+
+    assert old_response.status_code == 200
+    assert old_response.json()["offset"] == 0 and not old_response.json()["complete"]
+    assert counts(sync) == (1, 1)
+    assert quota(sync) == (1, len(data), len(data) - CHUNK_BYTES)
+    assert quota(sync, "user", sync.user) == (1, len(data), len(data) - CHUNK_BYTES)
+    assert cache.get(key) == new_manifest
+    with Session(sync.engine) as db:
+        reopened = db.get(MealPhotoBackup, key)
+        assert reopened.upload_id == new_upload_id and reopened.received == CHUNK_BYTES
+
+    monkeypatch.setattr(service.vault, "open_bytes", original)
+    for offset in offsets[1:]:
+        retry = upload(sync, body, data[offset : offset + CHUNK_BYTES], offset)
+        assert retry.status_code == 200, retry.text
+    assert retry.json()["complete"]
+    assert call(sync, "verify", [body]).json() == {"confirmed": [body["photo_id"]]}
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 200
 
 
 @pytest.mark.parametrize("whole_meal", [False, True])
@@ -283,6 +762,7 @@ def test_cross_device_deletion_purges_bytes_and_fences_stale_upload(sync, whole_
         assert counts(sync) == (1, 0)
     assert upload(sync, body, data).status_code == 404
     assert call(sync, "download", {**body, "offset": 0}).status_code == 404
+    assert quota(sync) == (0, 0, 0)
 
 
 @pytest.mark.parametrize("reset", [False, True])
@@ -333,12 +813,10 @@ def test_disk_floor_preserves_existing_reservation(sync, monkeypatch):  # noqa: 
     assert upload(sync, body, b"").json()["offset"] == CHUNK_BYTES
 
 
-def test_pg_concurrent_reservations_do_not_overbook_site(sync):  # noqa: F811
+def test_concurrent_reservations_do_not_overbook_site(sync):  # noqa: F811
     from threading import Barrier
     from sqlalchemy import event
 
-    if sync.engine.dialect.name != "postgresql":
-        pytest.skip("requires PostgreSQL transaction advisory locks")
     data = jpeg(large=True)
     first, _, _ = fixture_photo(sync, data)
     authorize(sync, first)
@@ -349,22 +827,62 @@ def test_pg_concurrent_reservations_do_not_overbook_site(sync):  # noqa: F811
     second, _, _ = fixture_photo(other, data)
     authorize(other, second)
     sync.app.state.health_sync.cfg.photo_site_bytes = len(data)
-    both_allocating = Barrier(2, timeout=5)
+    is_pg = sync.engine.dialect.name == "postgresql"
+    # Alembic seeds this singleton; commit it before forcing both requests onto
+    # the conditional update instead of serializing on first-use upsert.
+    with Session(sync.engine) as db, db.begin():
+        db.add(
+            PhotoQuota(
+                scope="site",
+                scope_id="",
+                object_count=0,
+                byte_size=0,
+                pending_bytes=0,
+            )
+        )
+    both_allocating = Barrier(2, timeout=5) if is_pg else None
+    site_updates = []
 
-    def synchronize(_conn, _cursor, statement, _parameters, _context, _many):
-        if "pg_advisory_xact_lock" in statement:
+    def synchronize(_conn, _cursor, statement, parameters, _context, _many):
+        values = parameters.values() if isinstance(parameters, dict) else parameters
+        if (
+            "UPDATE photo_quotas" in statement
+            and "photo_quotas.object_count <" in statement
+            and "site" in values
+        ):
+            site_updates.append(statement)
             both_allocating.wait()
 
-    event.listen(sync.engine, "before_cursor_execute", synchronize)
+    if is_pg:
+        event.listen(sync.engine, "before_cursor_execute", synchronize)
     try:
         with ThreadPoolExecutor(max_workers=2) as pool:
             a = pool.submit(upload, sync, first, data[:CHUNK_BYTES])
             b = pool.submit(upload, other, second, data[:CHUNK_BYTES])
             responses = [future.result(timeout=10) for future in (a, b)]
     finally:
-        event.remove(sync.engine, "before_cursor_execute", synchronize)
+        if is_pg:
+            event.remove(sync.engine, "before_cursor_execute", synchronize)
+    if is_pg:
+        assert len(site_updates) == 2
     assert sorted(response.status_code for response in responses) == [200, 507]
     assert counts(sync) == (1, 1)
+    assert quota(sync) == (1, len(data), len(data) - CHUNK_BYTES)
+
+
+def test_user_reservation_quota_boundary_is_exact(sync):  # noqa: F811
+    data = jpeg(large=True)
+    first, _, _ = fixture_photo(sync, data)
+    second, _, _ = fixture_photo(sync, data)
+    authorize(sync, first)
+    sync.app.state.health_sync.cfg.photo_user_bytes = len(data)
+    assert upload(sync, first, data[:CHUNK_BYTES]).status_code == 200
+    rejected = upload(sync, second, data[:CHUNK_BYTES])
+    assert rejected.status_code == 429
+    assert rejected.json()["error"]["code"] == "photo_quota_exceeded"
+    assert counts(sync) == (1, 1)
+    assert quota(sync) == (1, len(data), len(data) - CHUNK_BYTES)
+    assert quota(sync, "user", sync.user) == quota(sync)
 
 
 def test_photo_deletion_survives_unrelated_meal_conflict(sync):  # noqa: F811
@@ -389,6 +907,313 @@ def test_photo_deletion_survives_unrelated_meal_conflict(sync):  # noqa: F811
     assert result["record"]["payload"]["photos"][0]["status"] == "deleted"
     assert counts(sync) == (1, 0)
     assert call(sync, "download", {**body, "offset": 0}).status_code == 404
+
+
+def test_final_chunk_retry_publishes_once(sync):  # noqa: F811
+    data = jpeg(large=True)
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    final_offset = (len(data) - 1) // CHUNK_BYTES * CHUNK_BYTES
+    responses = []
+    for offset in range(0, len(data), CHUNK_BYTES):
+        responses.append(
+            upload(sync, body, data[offset : offset + CHUNK_BYTES], offset)
+        )
+    responses.append(upload(sync, body, data[final_offset:], final_offset))
+    assert all(response.status_code == 200 for response in responses)
+    assert responses[-1].json()["complete"]
+    assert counts(sync) == (1, (len(data) + CHUNK_BYTES - 1) // CHUNK_BYTES)
+    assert quota(sync) == (1, len(data), 0)
+    restored = b"".join(
+        base64.b64decode(call(sync, "download", {**body, "offset": offset}).json()["data"])
+        for offset in range(0, len(data), CHUNK_BYTES)
+    )
+    assert restored == data
+
+
+@pytest.mark.parametrize("reset", [False, True])
+def test_deletion_or_reset_during_validation_cannot_publish(sync, reset, monkeypatch):  # noqa: F811
+    from threading import Event
+    import app.meal_photos as photos
+
+    data = jpeg()
+    body, _, _ = fixture_photo(sync, data)
+    authorize(sync, body)
+    validating = Event()
+    finish_validation = Event()
+    original = photos.validate_jpeg
+
+    def pause(*args):
+        validating.set()
+        assert finish_validation.wait(timeout=5)
+        return original(*args)
+
+    monkeypatch.setattr(photos, "validate_jpeg", pause)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        uploading = pool.submit(upload, sync, body, data)
+        assert validating.wait(timeout=5)
+        with Session(sync.engine) as db:
+            row = db.get(MealPhotoBackup, (sync.user, body["meal_id"], body["photo_id"]))
+            assert row.received == row.byte_size and row.verified_at is None
+        try:
+            if reset:
+                response = sync.client.post(
+                    "/v1/sync/reset",
+                    json={
+                        "device_id": "device-a",
+                        "generation": 1,
+                        "operation_id": str(uuid4()),
+                    },
+                    headers=headers(sync.tokens),
+                )
+                assert response.json()["generation"] == 2
+            else:
+                response = push(
+                    sync, operation("meal", body["meal_id"], 1, deleted=True)
+                )
+                assert response.json()["results"][0]["status"] == "accepted"
+            assert counts(sync) == (0, 0)
+            assert quota(sync) == (0, 0, 0)
+        finally:
+            finish_validation.set()
+        response = uploading.result(timeout=10)
+    assert response.status_code == (409 if reset else 404)
+    assert counts(sync) == (0, 0)
+    assert quota(sync) == (0, 0, 0)
+    current = {**body, "generation": 2} if reset else body
+    assert call(sync, "download", {**current, "offset": 0}).status_code == 404
+
+
+@pytest.mark.parametrize("account_receipt", [False, True])
+def test_photo_revocation_during_final_validation_blocks_publication(
+    sync, account_receipt, monkeypatch  # noqa: F811
+):
+    from threading import Event
+    import app.meal_photos as photos
+
+    data = jpeg()
+    body, _, _ = fixture_photo(sync, data)
+    reference = dict(body)
+    grant = {"device_id": "device-a", "privacy_version": "health-privacy-2026-11-27.2"}
+    if account_receipt:
+        assert sync.client.put(
+            "/v1/me/agreements", json=CURRENT_AGREEMENTS.model_dump(), headers=headers(sync.tokens)
+        ).status_code == 200
+        assert sync.client.post("/v1/sync/consent", json=grant, headers=headers(sync.tokens)).status_code == 200
+        body["consent_receipt"] = sync.client.get(
+            "/v1/sync/consent", headers=headers(sync.tokens)
+        ).json()["photo_receipt"]
+    else:
+        authorize(sync, body)
+    validating = Event()
+    finish_validation = Event()
+    original = photos.validate_jpeg
+
+    def pause(*args):
+        validating.set()
+        assert finish_validation.wait(timeout=5)
+        return original(*args)
+
+    monkeypatch.setattr(photos, "validate_jpeg", pause)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        uploading = pool.submit(upload, sync, body, data)
+        assert validating.wait(timeout=5)
+        assert sync.client.delete("/v1/sync/consent", headers=headers(sync.tokens)).status_code == 200
+        restored = grant if account_receipt else {
+            "device_id": "device-a", "privacy_version": "health-privacy-2026-11-27.1"
+        }
+        assert sync.client.post("/v1/sync/consent", json=restored, headers=headers(sync.tokens)).status_code == 200
+        finish_validation.set()
+        response = uploading.result(timeout=10)
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "photo_consent_required"
+    assert call(sync, "verify", [reference]).json() == {"confirmed": []}
+    assert call(sync, "download", {**reference, "offset": 0}).status_code == 404
+
+    if account_receipt:
+        body["consent_receipt"] = sync.client.get(
+            "/v1/sync/consent", headers=headers(sync.tokens)
+        ).json()["photo_receipt"]
+    else:
+        authorize(sync, body)
+    retry = call(sync, "upload", {**body, "offset": len(data), "data": ""})
+    assert retry.status_code == 200 and retry.json()["complete"]
+    assert call(sync, "verify", [reference]).json() == {"confirmed": [body["photo_id"]]}
+    restored_photo = call(sync, "download", {**reference, "offset": 0})
+    assert restored_photo.status_code == 200
+    assert base64.b64decode(restored_photo.json()["data"]) == data
+
+
+def test_unverified_upload_manifest_cache_binds_upload_identity(sync, monkeypatch):  # noqa: F811
+    output = BytesIO()
+    Image.frombytes("RGB", (1280, 1280), Random(42).randbytes(1280 * 1280 * 3)).save(
+        output, format="JPEG", quality=100
+    )
+    data = output.getvalue()
+    assert len(data) > 4 * CHUNK_BYTES
+    body, _, payload = fixture_photo(sync, data)
+    authorize(sync, body)
+    service = sync.app.state.health_sync
+    original = service.open
+    opened = []
+    monkeypatch.setattr(service, "open", lambda *args: opened.append(args) or original(*args))
+    offsets = list(range(0, len(data), CHUNK_BYTES))
+
+    assert upload(sync, body, data[:CHUNK_BYTES]).status_code == 200
+    assert len(opened) == 1
+    assert upload(sync, body, data[offsets[1] : offsets[1] + CHUNK_BYTES], offsets[1]).status_code == 200
+    assert len(opened) == 1
+
+    key = (sync.user, body["meal_id"], body["photo_id"])
+    with Session(sync.engine) as db, db.begin():
+        db.get(MealPhotoBackup, key).upload_id = str(uuid4())
+    assert upload(sync, body, data[offsets[2] : offsets[2] + CHUNK_BYTES], offsets[2]).status_code == 200
+    assert len(opened) == 2
+
+    changed = {**payload, "meal": {"meal_type": "lunch"}}
+    assert push(sync, operation("meal", body["meal_id"], 1, changed)).status_code == 200
+    opened.clear()
+    assert upload(sync, body, data[offsets[3] : offsets[3] + CHUNK_BYTES], offsets[3]).status_code == 200
+    assert len(opened) == 1
+    response = None
+    for offset in offsets[4:]:
+        response = upload(sync, body, data[offset : offset + CHUNK_BYTES], offset)
+        assert len(opened) == 1, (offset, len(opened), response.text)
+    assert response is not None and response.json()["complete"]
+    assert len(opened) == 1
+
+    legacy, _, _ = fixture_photo(sync, data)
+    authorize(sync, legacy)
+    opened.clear()
+    assert upload(sync, legacy, data[:CHUNK_BYTES]).status_code == 200
+    assert len(opened) == 1
+    legacy_key = (sync.user, legacy["meal_id"], legacy["photo_id"])
+    with Session(sync.engine) as db, db.begin():
+        row = db.get(MealPhotoBackup, legacy_key)
+        row.upload_id = None
+        row.generation = None
+        row.meal_revision = None
+    assert upload(sync, legacy, data[offsets[1] : offsets[1] + CHUNK_BYTES], offsets[1]).status_code == 200
+    assert len(opened) == 2
+    assert upload(sync, legacy, data[offsets[2] : offsets[2] + CHUNK_BYTES], offsets[2]).status_code == 200
+    assert len(opened) == 2
+    for offset in offsets[3:]:
+        response = upload(sync, legacy, data[offset : offset + CHUNK_BYTES], offset)
+    assert response.json()["complete"]
+    assert len(opened) == 2
+
+
+def test_upload_manifest_cache_is_bounded_and_eviction_revalidates(sync, monkeypatch):  # noqa: F811
+    cache = upload_manifest_cache(sync.engine)
+    monkeypatch.setattr(cache, "capacity", 4)
+    service = sync.app.state.health_sync
+    original = service.open
+    opened = []
+    monkeypatch.setattr(service, "open", lambda *args: opened.append(args) or original(*args))
+    data = jpeg(large=True)
+    bodies = []
+    for _ in range(5):
+        body, _, _ = fixture_photo(sync, data)
+        authorize(sync, body)
+        assert upload(sync, body, data[:CHUNK_BYTES]).status_code == 200
+        bodies.append(body)
+        assert len(cache) <= 4
+    assert len(cache) == 4
+
+    first = bodies[0]
+    first_key = (sync.user, first["meal_id"], first["photo_id"])
+    assert cache.get(first_key) is None
+    opened.clear()
+    assert upload(sync, first, data[CHUNK_BYTES : 2 * CHUNK_BYTES], CHUNK_BYTES).status_code == 200
+    assert len(opened) == 1, "淘汰后必须重新解密并校验清单"
+    assert upload(sync, first, data[2 * CHUNK_BYTES : 3 * CHUNK_BYTES], 2 * CHUNK_BYTES).status_code == 200
+    assert len(opened) == 1, "重新命中的后续分块不应重复解密"
+    assert len(cache) <= 4
+
+
+def test_upload_manifest_cache_reclaims_terminal_deleted_expired_and_reset_entries(sync):  # noqa: F811
+    import app.meal_photos as photos
+
+    cache = upload_manifest_cache(sync.engine)
+    data = jpeg(large=True)
+    complete, _, _ = fixture_photo(sync, data)
+    authorize(sync, complete)
+    assert upload(sync, complete, data[:CHUNK_BYTES]).status_code == 200
+    assert len(cache) == 1
+    for offset in range(CHUNK_BYTES, len(data), CHUNK_BYTES):
+        response = upload(sync, complete, data[offset : offset + CHUNK_BYTES], offset)
+    assert response.json()["complete"]
+    assert len(cache) == 0
+
+    deleted, descriptor, payload = fixture_photo(sync, data)
+    authorize(sync, deleted)
+    assert upload(sync, deleted, data[:CHUNK_BYTES]).status_code == 200
+    assert len(cache) == 1
+    change = {**payload, "photos": [{**descriptor, "status": "deleted"}]}
+    assert push(sync, operation("meal", deleted["meal_id"], 1, change)).status_code == 200
+    assert len(cache) == 0
+    assert upload(sync, deleted, data[:CHUNK_BYTES]).status_code == 404
+
+    expired, _, _ = fixture_photo(sync, data)
+    authorize(sync, expired)
+    assert upload(sync, expired, data[:CHUNK_BYTES]).status_code == 200
+    assert len(cache) == 1
+    with Session(sync.engine) as db, db.begin():
+        row = db.get(MealPhotoBackup, (sync.user, expired["meal_id"], expired["photo_id"]))
+        row.updated_at = sync.now[0] - PARTIAL_TTL_SECONDS
+    with Session(sync.engine) as db, db.begin():
+        assert photos.purge_stale_uploads(db, sync.now[0], 10) is False
+    assert len(cache) == 0
+
+    reset, _, _ = fixture_photo(sync, data)
+    authorize(sync, reset)
+    assert upload(sync, reset, data[:CHUNK_BYTES]).status_code == 200
+    assert len(cache) == 1
+    response = sync.client.post(
+        "/v1/sync/reset",
+        json={"device_id": "device-a", "generation": 1, "operation_id": str(uuid4())},
+        headers=headers(sync.tokens),
+    )
+    assert response.status_code == 200
+    assert len(cache) == 0
+    assert upload(sync, reset, data[CHUNK_BYTES : 2 * CHUNK_BYTES], CHUNK_BYTES).status_code == 409
+
+
+def test_verified_identity_cache_rechecks_revision_and_upgrades_legacy_rows(
+    sync, monkeypatch  # noqa: F811
+):
+    data = jpeg()
+    body, _, payload = fixture_photo(sync, data)
+    authorize(sync, body)
+    assert upload(sync, body, data).json()["complete"]
+    with Session(sync.engine) as db, db.begin():
+        row = db.get(MealPhotoBackup, (sync.user, body["meal_id"], body["photo_id"]))
+        row.upload_id = None
+        row.generation = None
+        row.meal_revision = None
+    service = sync.app.state.health_sync
+    original = service.open
+    opened = []
+    monkeypatch.setattr(service, "open", lambda *args: opened.append(args) or original(*args))
+
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 200
+    assert len(opened) == 1
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 200
+    assert len(opened) == 1
+    with Session(sync.engine) as db:
+        row = db.get(MealPhotoBackup, (sync.user, body["meal_id"], body["photo_id"]))
+        assert (row.generation, row.meal_revision) == (1, 1)
+
+    changed = {**payload, "meal": {"meal_type": "lunch"}}
+    assert push(sync, operation("meal", body["meal_id"], 1, changed)).status_code == 200
+    opened.clear()
+    assert call(sync, "download", {**body, "offset": 0}).status_code == 200
+    assert len(opened) == 1
+    assert upload(sync, body, b"").json()["complete"]
+    assert len(opened) == 1
+    with Session(sync.engine) as db:
+        row = db.get(MealPhotoBackup, (sync.user, body["meal_id"], body["photo_id"]))
+        assert (row.generation, row.meal_revision) == (1, 2)
 
 
 def test_pg_photo_upload_and_delete_wait_on_the_same_owner_lock(sync):  # noqa: F811

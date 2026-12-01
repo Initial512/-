@@ -6,7 +6,7 @@ import { nativeSyncDiagnosticSink } from '../../../modules/native-config/index.t
 import { AccountSession } from '../../application/accounts/session.ts';
 import { SyntheticAccountBackend } from '../../application/accounts/mock.ts';
 import { createAccountHttp } from '../../application/accounts/api.ts';
-import { DatasetLease, DatasetRegistry, type Dataset } from '../../application/accounts/datasets.ts';
+import { DatasetLease, DatasetRegistry, guardDatabaseWithLease, type Dataset } from '../../application/accounts/datasets.ts';
 import { expoSecureStorage } from '../secrets/expoSecureStorage.ts';
 import type { SecretStorage } from '../secrets/secretStorage.ts';
 import { createExpoFileOps } from '../photos/expoFileOps.ts';
@@ -36,6 +36,9 @@ function guarded<T extends object>(target: T, lease: DatasetLease, sync: string[
       return lease.run(() => Promise.resolve(Reflect.apply(value, obj, args)));
     };
   } });
+}
+function guardedDb(target: SqlDatabase, lease: DatasetLease): SqlDatabase {
+  return guardDatabaseWithLease(target, lease);
 }
 type ActiveDataset = { dataset: Dataset; lease: DatasetLease; raw: SQLite.SQLiteDatabase; deps: ReturnType<typeof scopedDeps> };
 interface RuntimeState { active: ActiveDataset | null; synthetic?: SyntheticAccountBackend; session?: AccountSession; registry?: Promise<DatasetRegistry> }
@@ -72,7 +75,7 @@ export function initializeAccountRegistry(): Promise<DatasetRegistry> {
   })().catch(error => { state.registry = undefined; throw error; });
 }
 function scopedDeps(dataset: Dataset, lease: DatasetLease, serialized: SqlDatabase) {
-  const db = guarded(serialized, lease);
+  const db = guardedDb(serialized, lease);
   const files = guarded(createExpoFileOps(dataset.root), lease, ['toUri']);
   const ownerCurrent = () => accountSession.state.user?.id === dataset.owner_user_id
     && state.active?.dataset.dataset_id === dataset.dataset_id;

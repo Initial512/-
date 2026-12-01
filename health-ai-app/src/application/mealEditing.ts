@@ -8,7 +8,7 @@ import type { MealDateEditInput } from '../domain/time/mealDateEdit.ts';
 import type { DashboardMeal } from '../domain/dashboard/dashboard.ts';
 import { loadDashboardMeal } from '../infrastructure/persistence/dashboardRepository.ts';
 import { canDiscardForRetake as canDiscardForRetakeQuery, findMealRecord, saveFoodCorrection, setFoodIntake, setMealType, setPhotoIntake, updateMealDate, type MealListRow } from '../infrastructure/persistence/mealRepository.ts';
-import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 
 type MealDateUpdate = Omit<MealDateEditInput, 'capturedAtUtc' | 'tzOffsetMin' | 'now'>;
 export type MealDateInput = MealDateUpdate & { mealId: string };
@@ -37,18 +37,19 @@ export interface MealEditing {
 }
 
 export function createMealEditing(deps: MealEditingDeps): MealEditing {
-  const readRecord = (mealId: string) => findMealRecord(deps.db, mealId);
+  const db = createDatabaseScope(deps.db);
+  const readRecord = (mealId: string) => findMealRecord(db, mealId);
   return {
-    updateIntake: ({ mealId, foodId, ratio }) => setFoodIntake(deps.db, mealId, foodId, ratio, deps.now()),
-    updatePhotoIntake: ({ mealId, photoId, ratio }) => setPhotoIntake(deps.db, mealId, photoId, ratio, deps.now()),
-    correctFood: (mealId, id, correction) => saveFoodCorrection(deps.db, mealId, id, correction, deps.now()),
-    updateDate: ({ mealId, ...input }) => updateMealDate(deps.db, mealId, { ...input, now: deps.now() }),
-    updateType: (input) => setMealType(deps.db, input.mealId, input.slot, deps.now()),
+    updateIntake: ({ mealId, foodId, ratio }) => setFoodIntake(db, mealId, foodId, ratio, deps.now()),
+    updatePhotoIntake: ({ mealId, photoId, ratio }) => setPhotoIntake(db, mealId, photoId, ratio, deps.now()),
+    correctFood: (mealId, id, correction) => saveFoodCorrection(db, mealId, id, correction, deps.now()),
+    updateDate: ({ mealId, ...input }) => updateMealDate(db, mealId, { ...input, now: deps.now() }),
+    updateType: (input) => setMealType(db, input.mealId, input.slot, deps.now()),
     readRecord,
-    canDiscardForRetake: (mealId) => canDiscardForRetakeQuery(deps.db, mealId),
+    canDiscardForRetake: (mealId) => canDiscardForRetakeQuery(db, mealId),
     async readRecordView(mealId) {
       const record = await readRecord(mealId);
-      return { record, meal: record ? await loadDashboardMeal(deps.db, record.statistics_date, mealId) : null };
+      return { record, meal: record ? await loadDashboardMeal(db, record.statistics_date, mealId) : null };
     },
   };
 }

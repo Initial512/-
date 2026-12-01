@@ -58,6 +58,8 @@ class RealVisionProvider:
 
     def execute(self, kind, request):
         body = prepare_body(kind, request)
+        if kind == "recognition":
+            body["response_format"] = {"type": "json_object"}
         try:
             response = self.transport.post(ENDPOINT, body, {}, 60)
         except ProviderDisabled:

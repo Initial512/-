@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import * as Network from 'expo-network';
 import { AccountContext, type AccountEntryMode } from '../../application/accounts/context.tsx';
@@ -207,12 +207,17 @@ export function AccountBoundary({ children, managed, registerBack }: {
       setError(cleaned ? '账号已注销，当前设备上的账号数据已清除。' : '账号已注销，本机数据清理将在下次启动时重试。');
     },
   };
-  const signOut = async () => {
+  const runSignOut = async () => {
     if (serial.current) return;
     let confirmed = false;
     await transition(async () => { confirmed = await auth.logout(false); });
     if (!confirmed) setError('已退出本机，服务器会话撤销未确认。');
   };
+  const signOutRef = useRef(runSignOut);
+  useLayoutEffect(() => {
+    signOutRef.current = runSignOut;
+  });
+  const signOut = useCallback(() => signOutRef.current(), []);
   const closeAccount = useCallback(() => { setError(''); setScreen('app'); }, []);
   const closeAuthForm = useCallback(() => setAuthMode(null), []);
   const handleBack = useCallback(() => {
@@ -232,12 +237,19 @@ export function AccountBoundary({ children, managed, registerBack }: {
     return () => registerBack?.(null);
   }, [handleBack, registerBack]);
   const markProfileSetupHandled = useCallback(() => setProfileSetupRequired(false), []);
-  const entry = { user: state.user, phase: state.phase, appVisible: screen === 'app', profileSetupRequired, markProfileSetupHandled, markProfileSetupCompleted, signOut,
-    open: (mode?: AccountEntryMode) => {
-      setError(''); setState({ ...auth.state });
-      setAccountEntry({ mode: mode ?? (auth.state.user ? 'account' : 'login'), slide: mode === 'account' });
-      setScreen('account');
-    } };
+  const open = useCallback((mode?: AccountEntryMode) => {
+    setError(''); setState({ ...auth.state });
+    setAccountEntry({ mode: mode ?? (auth.state.user ? 'account' : 'login'), slide: mode === 'account' });
+    setScreen('account');
+  }, []);
+  const appVisible = screen === 'app';
+  const entry = useMemo(
+    () => ({
+      user: state.user, phase: state.phase, appVisible, profileSetupRequired,
+      markProfileSetupHandled, markProfileSetupCompleted, signOut, open,
+    }),
+    [appVisible, markProfileSetupCompleted, markProfileSetupHandled, open, profileSetupRequired, signOut, state.phase, state.user],
+  );
   const accountScreen = (mode: AccountEntryMode, onBack: () => void) => <AccountScreen key={mode} initialMode={mode} managed={managed}
     state={state} externalMessage={error} registerBack={registerFormBack}
     actions={actions} synthetic={!accountApiUrl()} onBack={onBack} />;

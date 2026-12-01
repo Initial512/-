@@ -16,6 +16,7 @@ import {
   type PlanningState,
   type StoredPlan,
 } from '../infrastructure/persistence/healthRepository.ts';
+import { createDatabaseScope } from '../infrastructure/persistence/sqlDatabase.ts';
 import type { AppDeps } from './deps.ts';
 
 export interface HealthPlanning {
@@ -35,16 +36,17 @@ export type { HealthProfile, PlanningState, StoredPlan };
 export function createHealthPlanning(deps: AppDeps): HealthPlanning {
   return {
     now: () => deps.now(),
-    read: (options) => loadPlanningState(deps.db, deps.now(), options),
+    read: (options) => loadPlanningState(createDatabaseScope(deps.db), deps.now(), options),
     save: async (input, expectedRevision, details) => {
+      const db = createDatabaseScope(deps.db);
       if (deps.canCreateHealthProfile && !deps.canCreateHealthProfile()) {
-        const existing = await deps.db.getFirstAsync("SELECT id FROM health_profiles WHERE id='local'");
+        const existing = await db.getFirstAsync("SELECT id FROM health_profiles WHERE id='local'");
         if (!existing) throw new Error('请先注册并登录后再新建健康档案');
       }
-      return saveHealthProfile(deps.db, input, expectedRevision, deps.now(), details);
+      return saveHealthProfile(db, input, expectedRevision, deps.now(), details);
     },
-    preview: (profileRevision) => prepareNutritionPlan(deps.db, deps.newId(), profileRevision, deps.now()),
-    confirm: (planId) => confirmNutritionPlan(deps.db, planId, deps.now()),
-    skipOnboarding: () => skipHealthOnboarding(deps.db),
+    preview: (profileRevision) => prepareNutritionPlan(createDatabaseScope(deps.db), deps.newId(), profileRevision, deps.now()),
+    confirm: (planId) => confirmNutritionPlan(createDatabaseScope(deps.db), planId, deps.now()),
+    skipOnboarding: () => skipHealthOnboarding(createDatabaseScope(deps.db)),
   };
 }

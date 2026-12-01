@@ -1,4 +1,4 @@
-import type { SqlDatabase, SqlExecutor, SqlValue } from './sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabase, type SqlExecutor, type SqlValue } from './sqlDatabase.ts';
 
 export type SyncEntityType = 'meal' | 'profile' | 'nutrition_plan' | 'weight_entry';
 export type SyncRecord = {
@@ -228,7 +228,8 @@ async function serializeDirtyRows(tx: SqlExecutor, dirty: DirtyOutboxRow[], now:
 }
 
 /** Serializes inside the caller's write transaction, so retention can never erase an unserialized child. */
-export async function serializeDirtyOutbox(db: SqlDatabase, now: number): Promise<void> {
+export async function serializeDirtyOutbox(rawDb: SqlDatabase, now: number): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   await db.transaction(async tx => {
     await ensureOperationIds(tx);
     const dirty = await tx.getAllAsync<DirtyOutboxRow>(`SELECT operation_id,entity_type,entity_id,created_at FROM sync_outbox
@@ -238,7 +239,8 @@ export async function serializeDirtyOutbox(db: SqlDatabase, now: number): Promis
 }
 
 /** First upload freezes a complete local manifest before any bootstrap page is applied. */
-export async function prepareInitialManifest(db: SqlDatabase, now: number): Promise<void> {
+export async function prepareInitialManifest(rawDb: SqlDatabase, now: number): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   await db.transaction(async tx => {
     const state = await getSyncState(tx);
     if (!state || state.bootstrap_complete) return;

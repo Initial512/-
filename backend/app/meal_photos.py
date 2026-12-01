@@ -1,25 +1,32 @@
 """Private photo storage. Health sync carries descriptors, never photo bytes."""
 
 import base64
+from collections import OrderedDict
 import hashlib
 from shutil import disk_usage
 import re
+from threading import Lock
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
+from weakref import WeakKeyDictionary
 
 from fastapi import Depends
 from pydantic import Field
-from sqlalchemy import Integer, case, cast, delete, func, select, text
+from sqlalchemy import Integer, case, cast, delete, func, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.auth import Fault
 from app.auth_schemas import CURRENT_AGREEMENTS
+from app.content_vault import ContentCorrupted
 from app.db import (
     AccountAgreement,
     HealthRecord,
     HealthSyncConsent,
     MealPhotoBackup,
     MealPhotoChunk,
+    PhotoQuota,
     User,
 )
 from app.schemas import validate_jpeg
@@ -30,42 +37,139 @@ CHUNK_BYTES = 192 * 1024
 MAX_PHOTO_BYTES = 8 * 1024 * 1024
 PHOTO_REQUEST_BYTES = CHUNK_BYTES * 4 // 3 + 8 * 1024
 PARTIAL_TTL_SECONDS = 7 * 86400
-PHOTO_ALLOCATION_LOCK = 0x514850484F544F
 SEALED_OVERHEAD = 28
 MAX_PHOTO_EDGE = 4096
 MAX_PHOTO_PIXELS = 12_000_000
+PHOTO_SITE = ("site", "")
+UPLOAD_MANIFEST_CACHE_SIZE = 256
+
+
+class UploadManifestCache:
+    def __init__(self, capacity=UPLOAD_MANIFEST_CACHE_SIZE):
+        self.capacity = capacity
+        self.entries = OrderedDict()
+        self.lock = Lock()
+
+    def get(self, key):
+        with self.lock:
+            value = self.entries.get(key)
+            if value is not None:
+                self.entries.move_to_end(key)
+            return value
+
+    def __setitem__(self, key, value):
+        with self.lock:
+            self.entries[key] = value
+            self.entries.move_to_end(key)
+            while len(self.entries) > self.capacity:
+                self.entries.popitem(last=False)
+
+    def discard(self, key):
+        with self.lock:
+            self.entries.pop(key, None)
+
+    def discard_user(self, user_id, meal_id=None):
+        with self.lock:
+            keys = [
+                key for key in self.entries
+                if key[0] == user_id and (meal_id is None or key[1] == meal_id)
+            ]
+            for key in keys:
+                del self.entries[key]
+
+    def __len__(self):
+        with self.lock:
+            return len(self.entries)
+
+
+_manifest_caches = WeakKeyDictionary()
+_manifest_caches_lock = Lock()
+
+
+def upload_manifest_cache(engine):
+    with _manifest_caches_lock:
+        return _manifest_caches.setdefault(engine, UploadManifestCache())
+
+
+def ensure_photo_quota(db, scope, scope_id):
+    values = dict(
+        scope=scope,
+        scope_id=scope_id,
+        object_count=0,
+        byte_size=0,
+        pending_bytes=0,
+    )
+    insert = pg_insert if db.bind.dialect.name == "postgresql" else sqlite_insert
+    db.execute(insert(PhotoQuota).values(**values).on_conflict_do_nothing())
+
+
+def adjust_photo_quota(db, user_id, objects=0, byte_size=0, pending=0):
+    for scope, scope_id in (("user", user_id), PHOTO_SITE):
+        result = db.execute(
+            update(PhotoQuota)
+            .where(PhotoQuota.scope == scope, PhotoQuota.scope_id == scope_id)
+            .values(
+                object_count=PhotoQuota.object_count + objects,
+                byte_size=PhotoQuota.byte_size + byte_size,
+                pending_bytes=PhotoQuota.pending_bytes + pending,
+            )
+        )
+        if result.rowcount != 1:
+            raise Fault(503, "photo_storage_unavailable")
+
+
+def release_photo(db, row):
+    adjust_photo_quota(
+        db,
+        row.user_id,
+        objects=-1,
+        byte_size=-row.byte_size,
+        pending=-(row.byte_size - row.received),
+    )
 
 
 def reserve_photo(db, cfg, user_id, byte_size):
-    # Every new reservation takes this transaction lock. Concurrent continuations
-    # consume bytes already reserved, and concurrent deletions only free space.
-    if db.bind.dialect.name == "postgresql":
-        db.execute(
-            text("SELECT pg_advisory_xact_lock(:scope)"),
-            {"scope": PHOTO_ALLOCATION_LOCK},
+    ensure_photo_quota(db, "user", user_id)
+    ensure_photo_quota(db, *PHOTO_SITE)
+    user = db.execute(
+        update(PhotoQuota)
+        .where(
+            PhotoQuota.scope == "user",
+            PhotoQuota.scope_id == user_id,
+            PhotoQuota.object_count < cfg.photo_user_objects,
+            PhotoQuota.byte_size + byte_size <= cfg.photo_user_bytes,
         )
-    photos = select(
-        func.count(),
-        func.coalesce(func.sum(MealPhotoBackup.byte_size), 0),
-    ).where(MealPhotoBackup.deleted.is_(False))
-    user_count, user_bytes = db.execute(
-        photos.where(MealPhotoBackup.user_id == user_id)
-    ).one()
-    if (
-        user_count >= cfg.photo_user_objects
-        or user_bytes + byte_size > cfg.photo_user_bytes
-    ):
+        .values(
+            object_count=PhotoQuota.object_count + 1,
+            byte_size=PhotoQuota.byte_size + byte_size,
+            pending_bytes=PhotoQuota.pending_bytes + byte_size,
+        )
+    )
+    if user.rowcount != 1:
         raise Fault(429, "photo_quota_exceeded")
-    count, total, pending = db.execute(
-        photos.add_columns(
-            func.coalesce(
-                func.sum(MealPhotoBackup.byte_size - MealPhotoBackup.received), 0
-            )
+    site = db.execute(
+        update(PhotoQuota)
+        .where(
+            PhotoQuota.scope == PHOTO_SITE[0],
+            PhotoQuota.scope_id == PHOTO_SITE[1],
+            PhotoQuota.object_count < cfg.photo_site_objects,
+            PhotoQuota.byte_size + byte_size <= cfg.photo_site_bytes,
         )
-    ).one()
-    if count >= cfg.photo_site_objects or total + byte_size > cfg.photo_site_bytes:
+        .values(
+            object_count=PhotoQuota.object_count + 1,
+            byte_size=PhotoQuota.byte_size + byte_size,
+            pending_bytes=PhotoQuota.pending_bytes + byte_size,
+        )
+    )
+    if site.rowcount != 1:
         raise Fault(507, "photo_storage_full")
-    require_disk(cfg, pending + byte_size)
+    pending = db.scalar(
+        select(PhotoQuota.pending_bytes).where(
+            PhotoQuota.scope == PHOTO_SITE[0],
+            PhotoQuota.scope_id == PHOTO_SITE[1],
+        )
+    )
+    require_disk(cfg, pending)
 
 
 def require_disk(cfg, write_bytes):
@@ -79,13 +183,15 @@ def require_disk(cfg, write_bytes):
 
 
 def purge_stale_uploads(db, now, limit):
+    manifest_cache = upload_manifest_cache(db.bind)
     candidates = db.execute(
         select(
             MealPhotoBackup.user_id, MealPhotoBackup.meal_id, MealPhotoBackup.photo_id
         )
         .where(
             MealPhotoBackup.deleted.is_(False),
-            MealPhotoBackup.received < MealPhotoBackup.byte_size,
+            MealPhotoBackup.verified_at.is_(None),
+            MealPhotoBackup.received <= MealPhotoBackup.byte_size,
             MealPhotoBackup.updated_at <= now - PARTIAL_TTL_SECONDS,
         )
         .order_by(
@@ -112,11 +218,14 @@ def purge_stale_uploads(db, now, limit):
         if (
             row
             and not row.deleted
-            and row.received < row.byte_size
+            and row.verified_at is None
+            and row.received <= row.byte_size
             and row.updated_at <= now - PARTIAL_TTL_SECONDS
         ):
             db.execute(delete(MealPhotoChunk).where(*chunk_query(key)))
+            release_photo(db, row)
             db.delete(row)
+            manifest_cache.discard(tuple(key))
             removed += 1
     return removed == limit
 
@@ -151,6 +260,27 @@ def chunk_query(key):
 
 
 def purge_photos(db, user_id, meal_id=None):
+    upload_manifest_cache(db.bind).discard_user(user_id, meal_id)
+    filters = [MealPhotoBackup.user_id == user_id, MealPhotoBackup.deleted.is_(False)]
+    if meal_id is not None:
+        filters.append(MealPhotoBackup.meal_id == meal_id)
+    objects, byte_size, pending = db.execute(
+        select(
+            func.count(),
+            func.coalesce(func.sum(MealPhotoBackup.byte_size), 0),
+            func.coalesce(
+                func.sum(MealPhotoBackup.byte_size - MealPhotoBackup.received), 0
+            ),
+        ).where(*filters)
+    ).one()
+    if objects:
+        adjust_photo_quota(
+            db,
+            user_id,
+            objects=-objects,
+            byte_size=-byte_size,
+            pending=-pending,
+        )
     # Explicit deletes also work on isolated SQLite with foreign keys disabled.
     for model in (MealPhotoChunk, MealPhotoBackup):
         query = delete(model).where(model.user_id == user_id)
@@ -188,6 +318,8 @@ def apply_photo_deletions(db, user_id, meal_id, before, after):
         for photo_id, item in current.items()
         if item.get("status") == "deleted"
     }
+    if deleted_ids:
+        upload_manifest_cache(db.bind).discard_user(user_id, meal_id)
     for photo_id in deleted_ids:
         key = (user_id, meal_id, photo_id)
         row = tombstones.get(photo_id)
@@ -205,8 +337,12 @@ def apply_photo_deletions(db, user_id, meal_id, before, after):
             )
         elif not row.deleted:
             db.execute(delete(MealPhotoChunk).where(*chunk_query(key)))
+            release_photo(db, row)
             row.sha256, row.byte_size, row.received, row.deleted = "", 0, 0, True
             row.verified_at = None
+            row.upload_id = None
+            row.generation = None
+            row.meal_revision = None
     if deleted_ids or any(row.deleted for row in tombstones.values()):
         # Keep descriptors for food-source references and old clients, even on omission.
         deleted_ids.update(
@@ -234,17 +370,59 @@ def apply_photo_deletions(db, user_id, meal_id, before, after):
 
 
 def install_photo_routes(router, sync, principal):
+    upload_manifests = upload_manifest_cache(sync.engine)
+
     def authorize(db, who, context, *, read_only=False):
         head = sync.authorized_head(db, who, context.device_id, read_only=read_only)
         if head.generation != context.generation:
             raise Fault(409, "generation_changed")
         return head
 
-    def find(db, user_id, body, manifests=None):
+    def photo_authorized(db, user_id, body):
+        if body.consent_receipt is None:
+            return (
+                db.get(
+                    HealthSyncConsent,
+                    (user_id, body.device_id, PHOTO_CONSENT_VERSION),
+                )
+                is not None
+            )
+        return sync.account_photo_receipt(db, user_id) == str(body.consent_receipt)
+
+    def find(db, user_id, body, manifests=None, upgrade=False):
         if manifests is None:
             manifests = {}
+        key = (user_id, body.meal_id, str(body.photo_id))
+        row = db.get(MealPhotoBackup, key)
+        if row is None:
+            upload_manifests.discard(key)
+        if row and (
+            row.deleted or (row.sha256, row.byte_size) != (body.sha256, body.byte_size)
+        ):
+            upload_manifests.discard(key)
+            raise Fault(404, "photo_not_found")
+        meal = db.get(HealthRecord, (user_id, "meal", body.meal_id))
+        if (
+            meal is not None
+            and not meal.deleted
+            and meal.generation == body.generation
+            and row is not None
+            and (row.generation, row.meal_revision)
+            == (meal.generation, meal.revision)
+            and (
+                row.verified_at is not None
+                or upload_manifests.get(key)
+                == (
+                    row.upload_id,
+                    row.sha256,
+                    row.byte_size,
+                    meal.generation,
+                    meal.revision,
+                )
+            )
+        ):
+            return key, row, meal
         if body.meal_id not in manifests:
-            meal = db.get(HealthRecord, (user_id, "meal", body.meal_id))
             manifests[body.meal_id] = (
                 {}
                 if meal is None or meal.deleted
@@ -263,31 +441,47 @@ def install_photo_routes(router, sync, principal):
             != (body.sha256, body.byte_size)
         ):
             raise Fault(404, "photo_not_found")
-        key = (user_id, body.meal_id, str(body.photo_id))
-        row = db.get(MealPhotoBackup, key)
-        if row and (
-            row.deleted or (row.sha256, row.byte_size) != (body.sha256, body.byte_size)
-        ):
-            raise Fault(404, "photo_not_found")
-        return key, row
+        if row is not None and upgrade:
+            row.generation = meal.generation
+            row.meal_revision = meal.revision
+            if row.verified_at is None:
+                upload_manifests[key] = (
+                    row.upload_id,
+                    row.sha256,
+                    row.byte_size,
+                    meal.generation,
+                    meal.revision,
+                )
+            else:
+                upload_manifests.discard(key)
+        return key, row, meal
 
     def context(key, offset):
         return sync.aad(key[0], "meal_photo", key[1], offset, key[2])
 
-    def validate_complete(db, key, row):
-        checksum, raw = hashlib.sha256(), bytearray()
-        for chunk in db.scalars(
-            select(MealPhotoChunk)
-            .where(*chunk_query(key))
-            .order_by(MealPhotoChunk.offset)
-            .execution_options(yield_per=4)
-        ):
-            if chunk.offset != len(raw):
+    def validate_complete(key, sha256, byte_size, chunks, content_kid):
+        opened = []
+        corrupted = None
+        for offset, content in chunks:
+            try:
+                data = sync.vault.open_bytes(content, context(key, offset))
+            except ContentCorrupted as error:
+                corrupted = corrupted or error
+            else:
+                opened.append((offset, data))
+        if corrupted is not None:
+            # 另一块可解密，或上传时的密钥标识与当前一致，才能确认密文损坏。
+            # 旧记录没有密钥标识；单块 InvalidTag 也可能只是密钥不匹配，必须保守保留。
+            if opened or (content_kid is not None and content_kid == sync.vault.kid):
                 return "digest"
-            data = sync.vault.open_bytes(chunk.content, context(key, chunk.offset))
+            raise corrupted
+        checksum, raw = hashlib.sha256(), bytearray()
+        for offset, data in opened:
+            if offset != len(raw):
+                return "digest"
             checksum.update(data)
             raw.extend(data)
-        if len(raw) != row.byte_size or checksum.hexdigest() != row.sha256:
+        if len(raw) != byte_size or checksum.hexdigest() != sha256:
             return "digest"
         try:
             validate_jpeg(raw, MAX_PHOTO_EDGE, MAX_PHOTO_PIXELS)
@@ -295,10 +489,19 @@ def install_photo_routes(router, sync, principal):
             return "format"
         return None
 
+    def validate_upload(key, sha256, byte_size, content_kid):
+        with Session(sync.engine) as db:
+            chunks = db.execute(
+                select(MealPhotoChunk.offset, MealPhotoChunk.content)
+                .where(*chunk_query(key))
+                .order_by(MealPhotoChunk.offset)
+            ).all()
+        return validate_complete(key, sha256, byte_size, chunks, content_kid)
+
     def confirmed(db, key, row):
         if row is None or row.verified_at is None or row.received != row.byte_size:
             return False
-        # Persisted receipt was created in the same transaction as the final chunk.
+        # Verified receipts are published only after complete payload validation.
         # Check the layout without fetching any encrypted payload into the API.
         offset = MealPhotoChunk.offset
         remaining = row.byte_size - offset
@@ -351,20 +554,14 @@ def install_photo_routes(router, sync, principal):
     @router.post("/photos/upload")
     def upload(body: PhotoUpload, who=Depends(principal)):
         user_id = who[0].id
-        invalid_image = False
+        validation = None
         with Session(sync.engine) as db, db.begin():
             if db.bind.dialect.name == "sqlite":
                 db.execute(text("BEGIN IMMEDIATE"))
             authorize(db, who, body)
-            if body.consent_receipt is None:
-                photo_authorized = db.get(
-                    HealthSyncConsent, (user_id, body.device_id, PHOTO_CONSENT_VERSION)
-                ) is not None
-            else:
-                photo_authorized = sync.account_photo_receipt(db, user_id) == str(body.consent_receipt)
-            if not photo_authorized:
+            if not photo_authorized(db, user_id, body):
                 raise Fault(403, "photo_consent_required")
-            key, row = find(db, user_id, body)
+            key, row, meal = find(db, user_id, body, upgrade=True)
             if row is None and not body.data:
                 return {
                     "offset": 0,
@@ -385,9 +582,20 @@ def install_photo_routes(router, sync, principal):
                     received=0,
                     deleted=False,
                     updated_at=sync.now(),
+                    upload_id=str(uuid4()),
+                    content_kid=sync.vault.kid,
+                    generation=meal.generation,
+                    meal_revision=meal.revision,
                 )
                 db.add(row)
                 db.flush()
+                upload_manifests[key] = (
+                    row.upload_id,
+                    row.sha256,
+                    row.byte_size,
+                    meal.generation,
+                    meal.revision,
+                )
             if body.data and body.offset == row.received < row.byte_size:
                 try:
                     data = base64.b64decode(body.data, validate=True)
@@ -407,21 +615,72 @@ def install_photo_routes(router, sync, principal):
                 )
                 row.received += len(data)
                 row.updated_at = sync.now()
+                adjust_photo_quota(db, user_id, pending=-len(data))
             if row.received == row.byte_size and row.verified_at is None:
-                outcome = validate_complete(db, key, row)
-                if outcome is None:
-                    row.verified_at = sync.now()
-                else:
-                    db.execute(delete(MealPhotoChunk).where(*chunk_query(key)))
-                    db.delete(row)
-                    invalid_image = outcome == "format"
+                if row.upload_id is None:
+                    row.upload_id = str(uuid4())
+                    upload_manifests[key] = (
+                        row.upload_id,
+                        row.sha256,
+                        row.byte_size,
+                        meal.generation,
+                        meal.revision,
+                    )
+                validation = (row.upload_id, row.sha256, row.byte_size, row.content_kid)
             result = {
-                "offset": 0 if row in db.deleted else row.received,
+                "offset": row.received,
                 "complete": row.verified_at is not None,
                 "sha256": row.sha256,
                 "byte_size": row.byte_size,
             }
-        if invalid_image:
+        if validation is None:
+            return result
+        upload_id, sha256, byte_size, content_kid = validation
+        outcome = validate_upload(key, sha256, byte_size, content_kid)
+        if outcome is None:
+            with Session(sync.engine) as db, db.begin():
+                if db.bind.dialect.name == "sqlite":
+                    db.execute(text("BEGIN IMMEDIATE"))
+                authorize(db, who, body)
+                if not photo_authorized(db, user_id, body):
+                    raise Fault(403, "photo_consent_required")
+                _, row, _ = find(db, user_id, body, upgrade=True)
+                if (
+                    row is not None
+                    and row.upload_id == upload_id
+                    and row.received == row.byte_size
+                ):
+                    upload_manifests.discard(key)
+                    if row.verified_at is None:
+                        row.verified_at = sync.now()
+                    result = {
+                        "offset": row.received,
+                        "complete": True,
+                        "sha256": row.sha256,
+                        "byte_size": row.byte_size,
+                    }
+                else:
+                    result.update(offset=0, complete=False)
+            return result
+        with Session(sync.engine) as db, db.begin():
+            if db.bind.dialect.name == "sqlite":
+                db.execute(text("BEGIN IMMEDIATE"))
+            db.scalar(
+                select(User.id).where(User.id == user_id).with_for_update()
+            )
+            row = db.get(MealPhotoBackup, key, with_for_update=True)
+            if (
+                row is not None
+                and not row.deleted
+                and row.upload_id == upload_id
+                and row.verified_at is None
+            ):
+                db.execute(delete(MealPhotoChunk).where(*chunk_query(key)))
+                release_photo(db, row)
+                db.delete(row)
+                upload_manifests.discard(key)
+        result.update(offset=0, complete=False)
+        if outcome == "format":
             raise Fault(422, "photo_format_invalid")
         return result
 
@@ -430,7 +689,7 @@ def install_photo_routes(router, sync, principal):
         user_id = who[0].id
         with Session(sync.engine) as db, db.begin():
             authorize(db, who, body, read_only=True)
-            key, row = find(db, user_id, body)
+            key, row, _ = find(db, user_id, body, upgrade=True)
             if row is None or row.verified_at is None or row.received != row.byte_size:
                 raise Fault(404, "photo_not_found")
             chunk = db.get(MealPhotoChunk, (*key, body.offset))
@@ -462,7 +721,7 @@ def install_photo_routes(router, sync, principal):
                 ):
                     raise Fault(422, "photo_context_invalid")
                 try:
-                    key, row = find(db, user_id, photo, manifests)
+                    key, row, _ = find(db, user_id, photo, manifests, upgrade=True)
                     if confirmed(db, key, row):
                         receipts.add(str(photo.photo_id))
                 except Fault as error:

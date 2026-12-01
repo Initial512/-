@@ -26,6 +26,7 @@ class RealAIPolicy(NamedTuple):
     reviewed_by: str
     review_ref: str
     expires_at: int
+    enforce_send_limits: bool = True
 
 
 def _parse_policy(raw):
@@ -45,9 +46,10 @@ def _parse_policy(raw):
         "reviewed_at",
         "expires_at",
     }
-    if not isinstance(value, dict) or set(value) != expected:
+    if not isinstance(value, dict) or set(value) - {"enforce_send_limits"} != expected:
         raise ValueError
     kinds = value["kinds"]
+    enforce_send_limits = value.get("enforce_send_limits", True)
     if (
         value["schema"] != POLICY_SCHEMA
         or value["currency"] != "CNY"
@@ -58,6 +60,7 @@ def _parse_policy(raw):
         or any(k not in KINDS for k in kinds)
         or value["reserve_nanos"] != RESERVE_NANOYUAN
         or value["accept_unproven_cost_bound"] is not True
+        or type(enforce_send_limits) is not bool
         or not isinstance(value["reviewed_by"], str)
         or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value["reviewed_by"])
         or not isinstance(value["review_ref"], str)
@@ -73,6 +76,7 @@ def _parse_policy(raw):
         value["reviewed_by"],
         value["review_ref"],
         value["expires_at"],
+        enforce_send_limits,
     )
 
 

@@ -237,8 +237,49 @@ test('managed recognition backs off repeated status, resets on change and stops 
     await turn();
     await advance(15_000);
     assert.equal((await run).completed, 1);
-    assert.deepEqual(times, [0, 750, 1_750, 3_250, 5_250, 8_250, 9_000]);
+    assert.deepEqual(times, [0, 500, 1_250, 2_250, 3_250, 4_250, 4_750]);
     assert.equal(m.env.calls.length, 0);
+  } finally { m.env.cleanup(); }
+});
+
+test('managed recognition keeps the slow phase after a status change', async t => {
+  const advance = pollClock(t);
+  const times: number[] = [];
+  const record = (response: () => unknown) => () => { times.push(Date.now()); return response(); };
+  const m = await managedMeal([record(() => ({ state: 'queued' })), record(() => Date.now() >= 20_000
+    ? { state: 'succeeded', result: { content: VALID_RECOGNITION } }
+    : { state: Date.now() >= 17_000 ? 'dispatching' : 'queued' })]);
+  try {
+    const run = runPendingJobs(m.deps, { targetJobId: m.job.id });
+    await m.started;
+    await turn();
+    await advance(25_000);
+    assert.equal((await run).completed, 1);
+    assert.deepEqual(times.slice(-4), [15_250, 17_250, 19_250, 22_250]);
+  } finally { m.env.cleanup(); }
+});
+
+test('managed recognition does not restart the fast window when returning to the foreground', async t => {
+  const advance = pollClock(t);
+  const activity = pollingActivity();
+  const times: number[] = [];
+  const record = (response: () => unknown) => () => { times.push(Date.now()); return response(); };
+  const m = await managedMeal([record(() => ({ state: 'queued' })), record(() => Date.now() >= 26_000
+    ? { state: 'succeeded', result: { content: VALID_RECOGNITION } } : { state: 'queued' })]);
+  try {
+    m.deps.pollingActivity = activity;
+    const run = runPendingJobs(m.deps, { targetJobId: m.job.id });
+    await m.started;
+    await turn();
+    await advance(10_000);
+    activity.setActive(false);
+    await advance(12_000);
+    activity.setActive(true);
+    await turn();
+    await advance(8_000);
+    assert.equal((await run).completed, 1);
+    assert.deepEqual(times.slice(-3), [22_000, 24_000, 27_000]);
+    assert.equal(activity.listenerCount(), 0);
   } finally { m.env.cleanup(); }
 });
 
@@ -274,9 +315,10 @@ test('managed recognition keeps the same timeout and stops polling when cancelle
       assert.equal(result.stopReason, scenario === 'abort' ? 'cancelled' : scenario === 'cancelled' ? 'done' : 'network_error');
       assert.equal(result.failed, scenario === 'cancelled' ? 1 : 0);
       assert.deepEqual(times, {
-        deadline: [750, 1_750, 3_250, 5_250, ...Array.from({ length: 18 }, (_, i) => 8_250 + i * 3_000)],
-        abort: [], cancelled: [750], network: [750],
-        fresh_404: [750, 1_500, 2_250, 3_000, 3_750, 4_500],
+        deadline: [500, 1_250, 2_250, ...Array.from({ length: 13 }, (_, i) => 3_250 + i * 1_000),
+          17_250, ...Array.from({ length: 14 }, (_, i) => 20_250 + i * 3_000)],
+        abort: [], cancelled: [500], network: [500],
+        fresh_404: [500, 1_250, 2_000, 2_750, 3_500, 4_250],
       }[scenario]);
       assert.equal(m.env.calls.length, 0);
     } finally { m.env.cleanup(); }
@@ -1190,7 +1232,12 @@ for (const boundary of ['cancelled', 'expired'] as const) {
       await advance(500);
       if (boundary === 'cancelled') controller.abort();
       else await advance(30_000);
-      assert.deepEqual(await recovered, { kind: 'server_pending' });
+      const recoveredResult = await recovered;
+      if (boundary === 'cancelled') assert.deepEqual(recoveredResult, { kind: 'server_pending' });
+      else {
+        assert.ok(recoveredResult.kind === 'server_pending' && recoveredResult.resume);
+        assert.equal(recoveredResult.operationId, pending.operationId);
+      }
       const count = times.length;
       await advance(5_000);
       assert.equal(times.length, count);

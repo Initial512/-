@@ -594,6 +594,73 @@ def test_worker_aborts_unsent_when_provider_disabled_mid_dispatch(real):
     assert control(real)[0] is True
 
 
+def test_pg_daily_budget_precheck_is_read_only_and_rechecks_grant(real, monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from sqlalchemy import event
+
+    from app.budget_policy import user_id_for
+    from app.schemas import Recognition
+    from test_api import payload
+
+    env = real  # noqa: F811
+    if env.engine.dialect.name != "postgresql":
+        pytest.skip("requires actual PostgreSQL control and budget locks")
+    q = env.queue
+    original = q._admit
+    precheck_done = threading.Event()
+    run_authoritative = threading.Event()
+    local = threading.local()
+    precheck_writes, calls = [], []
+
+    @event.listens_for(env.engine, "before_cursor_execute")
+    def capture(_conn, _cursor, statement, _parameters, _context, _many):
+        if getattr(local, "precheck", False) and statement.lstrip().upper().startswith(
+            ("INSERT", "UPDATE", "DELETE")
+        ):
+            precheck_writes.append(" ".join(statement.split()))
+
+    def admit(db, kind, user_id, recent, *, locked):
+        calls.append(locked)
+        if locked:
+            return original(db, kind, user_id, recent, locked=True)
+        local.precheck = True
+        try:
+            out = original(db, kind, user_id, recent, locked=False)
+        finally:
+            local.precheck = False
+        precheck_done.set()
+        assert run_authoritative.wait(10)
+        return out
+
+    monkeypatch.setattr(q, "_admit", admit)
+    document = payload()
+    body = Recognition.model_validate(document)
+    _, day = periods(env.now[0])
+    budget_id = user_id_for(env.user, day)
+    with Session(env.engine) as db:
+        assert db.get(BudgetAccount, budget_id) is None
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(
+                q.enqueue, body, "recognition", env.user, document["operation_id"]
+            )
+            try:
+                assert precheck_done.wait(5)
+                grant(env, "user_daily_default", 9 * YUAN)
+            finally:
+                run_authoritative.set()
+            assert pending.result(timeout=10)["state"] == "queued"
+    finally:
+        event.remove(env.engine, "before_cursor_execute", capture)
+    assert calls == [False, True]
+    assert precheck_writes == []
+    with Session(env.engine) as db:
+        account = db.get(BudgetAccount, budget_id)
+        assert account.limit_amount == 9 * YUAN
+        assert account.reserved_amount == RESERVE_NANOYUAN
+
+
 @pytest.mark.parametrize("counter", ["budget", "send"])
 def test_pg_user_grant_owner_lock_is_compatible_with_settlement(real, counter):
     from concurrent.futures import ThreadPoolExecutor

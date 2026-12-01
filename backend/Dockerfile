@@ -11,6 +11,7 @@ COPY alembic.ini .
 COPY ops/ai_maintenance.py /app/ops/ai_maintenance.py
 COPY ops/auth_maintenance.py /app/ops/auth_maintenance.py
 COPY ops/reconcile_ai.py /app/ops/reconcile_ai.py
+COPY ops/photo_quota_check.py /app/ops/photo_quota_check.py
 RUN chmod 0755 migrations/versions && useradd --uid 10001 --create-home app
 USER app
 CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--no-access-log"]

@@ -35,6 +35,10 @@ export const RECIPES: readonly Recipe[] = RECIPE_DATA.map(recipe => {
   return missing.length ? { ...recipe, ingredients: [...recipe.ingredients.slice(0, 2), ...missing, ...recipe.ingredients.slice(2)] } : recipe;
 });
 
+const CATEGORY_KEYS = new Set<string>(RECIPE_CATEGORIES.map(c => c.key));
+export const normalizeRecipeCategory = (value: unknown): RecipeCategory | null =>
+  typeof value === 'string' && CATEGORY_KEYS.has(value) ? (value as RecipeCategory) : null;
+
 const byId = new Map(RECIPES.map(recipe => [recipe.id, recipe]));
 export const recipeById = (id: string): Recipe | undefined => byId.get(id);
 export const categoryLabel = (key: RecipeCategory): string => RECIPE_CATEGORIES.find(c => c.key === key)?.label ?? '';
@@ -43,7 +47,8 @@ export const categoryLabel = (key: RecipeCategory): string => RECIPE_CATEGORIES.
 export function filterRecipes(query: string, category: RecipeCategory | null): Recipe[];
 export function filterRecipes<T extends Pick<Recipe, 'category' | 'name'>>(query: string, category: RecipeCategory | null, recipes: readonly T[]): T[];
 export function filterRecipes(query: string, category: RecipeCategory | null, recipes: readonly Pick<Recipe, 'category' | 'name'>[] = RECIPES) {
+  const validCategory = normalizeRecipeCategory(category);
   const needle = query.replace(/\s+/g, '').toLowerCase();
-  return recipes.filter(recipe => (!category || recipe.category === category)
+  return recipes.filter(recipe => (!validCategory || recipe.category === validCategory)
     && (!needle || recipe.name.replace(/\s+/g, '').toLowerCase().includes(needle)));
 }

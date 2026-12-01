@@ -5,12 +5,15 @@ import logging
 import signal
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from time import monotonic_ns
 from uuid import uuid4
 from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
 from app.auth import Fault
 from app.config import Settings
+from app.observability import configure_logging
 from app.queue import Queue
 from app.deepseek_provider import ProviderDisabled
 from app.gateway_provider import FakeProvider, ProviderFailure, build_request
@@ -28,11 +31,15 @@ class Worker:
         self.queue, self.provider = queue, provider or FakeProvider()
         self.id = worker_id or str(uuid4())
 
-    def run_one(self, hook=None):
+    def run_one(self, hook=None, stopped=None):
         self.queue.check_dispatch()
         if hasattr(self.provider, "preflight"):
             self.provider.preflight()
-        claim = self.queue.claim(self.id)
+        if stopped and stopped.is_set():
+            return False
+        claim = self.queue.claim(
+            self.id, should_stop=stopped.is_set if stopped else None
+        )
         if not claim:
             return False
         request_id, fence = claim
@@ -74,6 +81,7 @@ class Worker:
             if not dispatched:
                 return self.queue.abort_unsent(request_id, fence, self.id)
             raw, failure = None, None
+            provider_started = monotonic_ns()
             try:
                 raw = self.provider.execute(kind, body)
             except ProviderDisabled:
@@ -82,13 +90,44 @@ class Worker:
                 failure = error
             except Exception:
                 failure = ProviderFailure("unknown")
+            provider_latency_ms = (monotonic_ns() - provider_started) // 1_000_000
             if hook and failure is None:
                 hook("provider_returned")
             for attempt in range(3):
                 try:
-                    return self.queue.finish(
-                        request_id, fence, self.id, raw=raw, failure=failure
+                    outcome = {}
+                    settled = self.queue.finish(
+                        request_id,
+                        fence,
+                        self.id,
+                        raw=raw,
+                        failure=failure,
+                        provider_latency_ms=provider_latency_ms,
+                        outcome=outcome,
                     )
+                    final_state = outcome.get("state") if settled else None
+                    logger.info(
+                        json.dumps(
+                            {
+                                "event": "worker_finished",
+                                "request_id": request_id,
+                                "kind": kind,
+                                "provider_latency_ms": provider_latency_ms,
+                                "provider_failed": failure is not None,
+                                "provider_error": failure.code
+                                if failure is not None
+                                else None,
+                                "settled": bool(settled),
+                                "final_state": final_state,
+                                "error_code": outcome.get("error_code")
+                                if settled
+                                else "lease_lost",
+                                "succeeded": bool(settled)
+                                and final_state == "succeeded",
+                            }
+                        )
+                    )
+                    return settled
                 except SQLAlchemyError:
                     if attempt == 2:
                         raise
@@ -102,6 +141,7 @@ class Worker:
 def run_worker(worker, stopped, *, monotonic=time.monotonic):
     next_cleanup = monotonic()
     while not stopped.is_set():
+        worked = False
         try:
             ready, expired_leases = worker.queue.work_flags()
             if expired_leases:
@@ -110,7 +150,7 @@ def run_worker(worker, stopped, *, monotonic=time.monotonic):
                 )
                 ready = (ready or requeued) and not blocked
             if ready and not stopped.is_set():
-                worker.run_one()
+                worked = worker.run_one(stopped=stopped)
         except Fault:
             pass  # Missing config/emergency switch fails closed, polling resumes.
         except SQLAlchemyError:
@@ -129,10 +169,23 @@ def run_worker(worker, stopped, *, monotonic=time.monotonic):
                 logger.warning("worker_cleanup_database_unavailable")
             except Exception:
                 logger.warning("worker_cleanup_failed")
-        stopped.wait(POLL_INTERVAL_SECONDS)
+        if not worked:
+            stopped.wait(POLL_INTERVAL_SECONDS)
+
+
+def run_workers(queue, provider, stopped, *, concurrency, monotonic=time.monotonic):
+    workers = [Worker(queue, provider) for _ in range(concurrency)]
+    with ThreadPoolExecutor(max_workers=concurrency) as pool:
+        futures = [
+            pool.submit(run_worker, worker, stopped, monotonic=monotonic)
+            for worker in workers
+        ]
+        for future in futures:
+            future.result()
 
 
 def main():
+    configure_logging()
     cfg = Settings()
     if cfg.auth_mode != "account" or not cfg.database_url.startswith("postgresql"):
         raise RuntimeError("Persistent worker requires account mode and PostgreSQL")
@@ -142,8 +195,8 @@ def main():
         hide_parameters=True,
         connect_args={"connect_timeout": 3},
     )
-    worker = Worker(
-        Queue(engine, cfg),
+    queue = Queue(engine, cfg)
+    provider = (
         RealVisionProvider(cfg)
         if cfg.provider == "deepseek"
         else FakeProvider(
@@ -153,17 +206,17 @@ def main():
             )
             if cfg.mock_recognition_fixture_file
             else None
-        ),
+        )
     )
     stopped = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stopped.set())
     try:
-        run_worker(worker, stopped)
+        run_workers(queue, provider, stopped, concurrency=cfg.global_concurrency)
     finally:
         try:
-            if isinstance(worker.provider, RealVisionProvider):
-                worker.provider.close()
+            if isinstance(provider, RealVisionProvider):
+                provider.close()
         finally:
             engine.dispose()
 

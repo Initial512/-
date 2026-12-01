@@ -1,6 +1,7 @@
 import type { AppDeps } from './deps.ts';
 import { withMaintenance, withPhotoScan } from '../infrastructure/maintenanceLock.ts';
 import { listReferencedPhotoPaths } from '../infrastructure/persistence/mealRepository.ts';
+import { createDatabaseScope } from '../infrastructure/persistence/sqlDatabase.ts';
 import { thumbRelativePath } from '../domain/photos/photoPaths.ts';
 import { PHOTO_TMP_DIR } from '../infrastructure/photos/photoStore.ts';
 import { clearPreparedImageCache } from '../infrastructure/photos/preparedImageCache.ts';
@@ -9,7 +10,7 @@ type CacheDeps = Pick<AppDeps, 'recipeCatalog' | 'files' | 'photoCloud' | 'db'>;
 async function temporaryFiles({ db, files }: CacheDeps, remove: boolean) {
   const paths = await files.listCacheFiles?.(PHOTO_TMP_DIR) ?? [];
   if (!paths.length) return 0;
-  const referenced = new Set((await listReferencedPhotoPaths(db)).flatMap(path => [path, thumbRelativePath(path)]));
+  const referenced = new Set((await listReferencedPhotoPaths(createDatabaseScope(db))).flatMap(path => [path, thumbRelativePath(path)]));
   let bytes = 0;
   for (const path of paths) {
     if (referenced.has(path) || !await files.exists(path)) continue;

@@ -4,9 +4,15 @@ import base64
 import hashlib
 import json
 import os
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from app.auth import Fault
 from app.private_files import read_regular_file
+
+
+class ContentCorrupted(Fault):
+    def __init__(self):
+        super().__init__(503, "content_unavailable")
 
 
 class ContentVault:
@@ -31,6 +37,8 @@ class ContentVault:
     def open_bytes(self, value, context):
         try:
             return AESGCM(self.key).decrypt(value[:12], value[12:], context.encode())
+        except InvalidTag:
+            raise ContentCorrupted() from None
         except Exception:
             raise Fault(503, "content_unavailable") from None
 

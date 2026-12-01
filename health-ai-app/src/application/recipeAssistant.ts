@@ -11,6 +11,7 @@ import { MAX_HISTORY_EXCHANGES, MAX_QUESTION_CHARS, parseRecommendation, type Re
 import { logger } from '../infrastructure/logging/logger.ts';
 import { isMaintenanceActive, withLocalActivity } from '../infrastructure/maintenanceLock.ts';
 import { finishRecipeRequest, recordRecipeAuthorization } from '../infrastructure/persistence/recipeAiRepository.ts';
+import { createDatabaseScope } from '../infrastructure/persistence/sqlDatabase.ts';
 import type { AppDeps } from './deps.ts';
 import { isQueueRunActive } from './jobRunner.ts';
 import { AccountError } from './accounts/api.ts';
@@ -37,10 +38,11 @@ export type RecipeAskResult =
 let inFlight = false;
 
 function isTransientLookupError(error: unknown): boolean {
-  return error instanceof AccountError && [0, 500, 502, 503, 504].includes(error.status);
+  return error instanceof AccountError && [0, 404, 429, 500, 502, 503, 504].includes(error.status);
 }
 
 async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], question: string, signal?: AbortSignal): Promise<RecipeAskResult> {
+  const db = createDatabaseScope(deps.db);
   const gateway = deps.visionGateway;
   const library = deps.recipeCatalog;
   if (!gateway?.recommend || !library) return { kind: 'sign_in' };
@@ -53,16 +55,16 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
   return withLocalActivity(async () => {
     if (signal?.aborted || gateway.identity() !== identity) return { kind: 'sign_in' };
     const id = deps.newId();
-    await recordRecipeAuthorization(deps.db, {
+    await recordRecipeAuthorization(db, {
       id, now: deps.now(), noticeVersion: RECIPE_NOTICE_VERSION, promptVersion: RECIPE_PROMPT_VERSION,
       keyInstanceId: identity, turn: history.length + 1, inputChars: question.length,
     });
     if (signal?.aborted) {
-      await finishRecipeRequest(deps.db, id, deps.now(), 'not_sent', { errorClass: 'unknown' });
+      await finishRecipeRequest(db, id, deps.now(), 'not_sent', { errorClass: 'unknown' });
       return { kind: 'server_pending' };
     }
     const accept = async (result: NonNullable<VisionStatus['result']>, signal?: AbortSignal,
-      previous: 'authorized' | 'delivery_uncertain' = 'authorized'): Promise<RecipeAskResult> => {
+      previous: 'authorized' | 'delivery_uncertain' | 'recovery' = 'authorized'): Promise<RecipeAskResult> => {
       const content = result.content;
       let raw: { recommendations?: unknown[] } | null = null;
       try { raw = JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { /* parsed again by the shared validator */ }
@@ -73,11 +75,11 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
       await Promise.allSettled([...new Set(ids)].map(id => library.detail(id)));
       if (!sameAccount()) return { kind: 'server_pending' };
       if (signal?.aborted) {
-        await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', {}, previous);
+        await finishRecipeRequest(db, id, deps.now(), 'succeeded', {}, previous);
         return { kind: 'service_unavailable' };
       }
       const answer = parseRecommendation(content, [question], library.peek);
-      await finishRecipeRequest(deps.db, id, deps.now(), 'succeeded', {
+      await finishRecipeRequest(db, id, deps.now(), 'succeeded', {
         errorClass: answer ? null : 'response_parse', totalTokens: result.usage?.totalTokens ?? null,
       }, previous);
       if (!sameAccount()) return { kind: 'server_pending' };
@@ -86,45 +88,71 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
     let pendingLookup: Promise<VisionStatus> | undefined;
     let lookupInterrupted = false;
     let recoveryStarted = false;
+    let retryNotBefore = 0;
+    const lookupDelay = (status: string, nextDelay: ReturnType<typeof createPollBackoff>) =>
+      Math.max(nextDelay(status), retryNotBefore - Date.now());
+    const rememberLookupError = (error: unknown) => {
+      if (error instanceof AccountError && error.status === 429 && error.retryAfterMs !== undefined) {
+        retryNotBefore = Math.max(retryNotBefore, Date.now() + error.retryAfterMs);
+      }
+    };
     const resume = async (signal: AbortSignal): Promise<RecipeAskResult> => {
       if (recoveryStarted || signal.aborted || !sameAccount()) return { kind: 'server_pending' };
       recoveryStarted = true;
-      if (!await waitForPollingForeground(null, deps.pollingActivity, signal)) return { kind: 'server_pending' };
-      const current = () => !signal.aborted && sameAccount();
-      const deadline = Date.now() + RECIPE_TIMEOUT_MS;
-      const nextDelay = createPollBackoff(RECIPE_POLL_DELAYS);
-      if (lookupInterrupted && current()) await waitForPoll(nextDelay('network'), signal);
-      while (current() && Date.now() < deadline) {
-        if (!await waitForPollingForeground(deadline, deps.pollingActivity, signal) || !current()) break;
-        let status = 'network';
-        try {
-          const observed = await withLocalActivity(async (): Promise<RecipeAskResult | VisionStatus> => {
-            if (!current()) return { kind: 'server_pending' };
-            const pending = pendingLookup;
-            pendingLookup = undefined;
-            const state = await readPollBeforeDeadline(() => pending ?? gateway.lookup(id, signal), deadline, signal);
-            if (!state || !current()) return { kind: 'server_pending' };
-            if (state.state === 'succeeded' && state.result) return accept(state.result, signal, 'delivery_uncertain');
-            if (state.state === 'failed' || state.state === 'cancelled') {
-              await finishRecipeRequest(deps.db, id, deps.now(), 'failed', { errorClass: 'unknown' }, 'delivery_uncertain');
-              return current() ? { kind: 'service_unavailable' } : { kind: 'server_pending' };
-            }
-            return state;
-          });
-          if ('kind' in observed) return observed;
-          if (!['accepted', 'queued', 'dispatching'].includes(observed.state)) break;
-          status = observed.state;
-        } catch (error) {
-          if (!isTransientLookupError(error)) break;
+      const stillPending = (): RecipeAskResult => !signal.aborted && sameAccount()
+        ? { kind: 'server_pending', operationId: id, resume }
+        : { kind: 'server_pending' };
+      let terminalLookup = false;
+      try {
+        if (!await waitForPollingForeground(null, deps.pollingActivity, signal)) return stillPending();
+        const current = () => !signal.aborted && sameAccount();
+        const deadline = Date.now() + RECIPE_TIMEOUT_MS;
+        const nextDelay = createPollBackoff(RECIPE_POLL_DELAYS);
+        // 429 的最早可查询时间属于原 operationId；每轮恢复在首个 GET 前也要遵守，且不得突破本轮窗口。
+        if ((lookupInterrupted || Date.now() < retryNotBefore) && current()) {
+          await waitForPoll(Math.min(lookupDelay('network', nextDelay), deadline - Date.now()), signal);
         }
-        await waitForPoll(Math.min(nextDelay(status), deadline - Date.now()), signal);
+        while (current() && Date.now() < deadline) {
+          if (!await waitForPollingForeground(deadline, deps.pollingActivity, signal) || !current()) break;
+          let status = 'network';
+          try {
+            const observed = await withLocalActivity(async (): Promise<RecipeAskResult | VisionStatus> => {
+              if (!current()) return { kind: 'server_pending' };
+              const pending = pendingLookup;
+              pendingLookup = undefined;
+              const state = await readPollBeforeDeadline(() => pending ?? gateway.lookup(id, signal), deadline, signal);
+              if (!current()) return { kind: 'server_pending' };
+              if (!state) return stillPending();
+              if (state.state === 'succeeded' && state.result) return accept(state.result, signal, 'recovery');
+              if (state.state === 'failed' || state.state === 'cancelled') {
+                await finishRecipeRequest(db, id, deps.now(), 'failed', { errorClass: 'unknown' }, 'recovery');
+                return current() ? { kind: 'service_unavailable' } : { kind: 'server_pending' };
+              }
+              return state;
+            });
+            if ('kind' in observed) return observed;
+            if (!['accepted', 'queued', 'dispatching'].includes(observed.state)) break;
+            status = observed.state;
+          } catch (error) {
+            rememberLookupError(error);
+            if (!isTransientLookupError(error)) {
+              // Local result persistence may recover on the next read-only resume; terminal HTTP failures may not.
+              if (!(error instanceof AccountError)) return stillPending();
+              terminalLookup = true;
+              break;
+            }
+          }
+          await waitForPoll(Math.min(lookupDelay(status, nextDelay), deadline - Date.now()), signal);
+        }
+        return terminalLookup ? { kind: 'server_pending' } : stillPending();
+      } finally {
+        recoveryStarted = false;
       }
-      return { kind: 'server_pending' };
     };
     let mayBeQueued = false;
     let deadline = Infinity;
-    const pendingResult = (): RecipeAskResult =>
-      mayBeQueued && (lookupInterrupted || Date.now() >= deadline) && !signal?.aborted && sameAccount()
+    const pendingResult = (recover = false): RecipeAskResult =>
+      (recover || (mayBeQueued && (lookupInterrupted || Date.now() >= deadline))) && !signal?.aborted && sameAccount()
         ? { kind: 'server_pending', operationId: id, resume }
         : { kind: 'server_pending' };
     try {
@@ -154,6 +182,7 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
           return state;
         } catch (error) {
           pendingLookup = undefined;
+          rememberLookupError(error);
           if (isTransientLookupError(error)) {
             lookupInterrupted = true;
             return;
@@ -164,23 +193,22 @@ async function askGateway(deps: AppDeps, history: readonly RecipeExchange[], que
       if (!state) state = await lookup();
       while (state && ['accepted', 'queued', 'dispatching'].includes(state.state) && Date.now() < deadline
         && !signal?.aborted && sameAccount()) {
-        await waitForPoll(Math.min(nextDelay(state.state), deadline - Date.now()), signal);
+        await waitForPoll(Math.min(lookupDelay(state.state, nextDelay), deadline - Date.now()), signal);
         state = await lookup();
       }
       if (!sameAccount()) return { kind: 'server_pending' };
       if (state?.state !== 'succeeded' || !state.result) {
         const failed = state?.state === 'failed' || state?.state === 'cancelled';
-        await finishRecipeRequest(deps.db, id, deps.now(), failed ? 'failed' : 'delivery_uncertain', { errorClass: 'unknown' });
-        return failed ? { kind: 'service_unavailable' }
-          : state?.state === 'delivery_uncertain' ? { kind: 'server_pending' } : pendingResult();
+        await finishRecipeRequest(db, id, deps.now(), failed ? 'failed' : 'delivery_uncertain', { errorClass: 'unknown' });
+        return failed ? { kind: 'service_unavailable' } : pendingResult(state?.state === 'delivery_uncertain');
       }
       return await accept(state.result, signal);
     } catch (error) {
       if (!sameAccount()) return { kind: 'server_pending' };
       const rejection = mayBeQueued ? null : classifyGatewayRejection(error);
       const notSent = !mayBeQueued && signal?.aborted && error instanceof AccountError && error.code === 'cancelled';
-      await finishRecipeRequest(deps.db, id, deps.now(), rejection || notSent ? 'not_sent' : 'delivery_uncertain', { errorClass: 'unknown' }).catch(() => undefined);
-      if (!rejection) return pendingResult();
+      await finishRecipeRequest(db, id, deps.now(), rejection || notSent ? 'not_sent' : 'delivery_uncertain', { errorClass: 'unknown' }).catch(() => undefined);
+      if (!rejection) return pendingResult((mayBeQueued && !(error instanceof AccountError)) || (!mayBeQueued && !notSent));
       return { kind: rejection === 'sign_in' || rejection === 'quota' || rejection === 'rate_limited' ? rejection : 'service_unavailable' };
     }
   });

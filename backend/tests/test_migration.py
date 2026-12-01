@@ -19,6 +19,10 @@ def test_migration(tmp_path, monkeypatch):
         column["name"] == "photo_receipt" and column["nullable"]
         for column in inspector.get_columns("health_sync_consents")
     )
+    assert any(
+        column["name"] == "created_at_ms" and column["nullable"]
+        for column in inspector.get_columns("ai_requests")
+    )
     assert "ai_requests" in tables
     assert {
         "health_records",
@@ -215,6 +219,535 @@ def test_agreement_upgrade_preserves_existing_account_and_ai_rows(
     command.upgrade(cfg, "head")
     with engine.connect() as db:
         assert db.exec_driver_sql("SELECT * FROM users").one() == saved_user
-        assert db.exec_driver_sql("SELECT * FROM ai_requests").one() == saved_request
+        assert db.exec_driver_sql("SELECT * FROM ai_requests").one() == (
+            *saved_request,
+            None,
+        )
         assert db.exec_driver_sql("SELECT * FROM account_agreements").all() == []
+    command.downgrade(cfg, "0017")
+    with engine.connect() as db:
+        assert db.exec_driver_sql("SELECT * FROM ai_requests").one() == saved_request
+    engine.dispose()
+
+
+def test_photo_quota_upgrade_backfills_counters_and_preserves_legacy_rows(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("AUTH_MODE", "legacy_mock")
+    monkeypatch.setenv("ENVIRONMENT", "test")
+    url = f"sqlite:///{tmp_path}/photo-quota.sqlite"
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("MOCK_ACCESS_TOKEN", "synthetic-migration-token-only")
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "0017")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.exec_driver_sql(
+            "INSERT INTO users (id,email,password_hash,status,created_at) VALUES "
+            "('owner','owner@example.com','fixture','active',100),"
+            "('other','other@example.com','fixture','active',100)"
+        )
+        db.exec_driver_sql(
+            "INSERT INTO meal_photo_backups "
+            "(user_id,meal_id,photo_id,sha256,byte_size,received,deleted,verified_at,updated_at) VALUES "
+            "('owner','meal-a','a','hash',100,60,false,10,100),"
+            "('owner','meal-b','b','hash',50,50,false,10,100),"
+            "('owner','meal-c','c','',0,0,true,NULL,100),"
+            "('other','meal-d','d','hash',25,10,false,NULL,100)"
+        )
+
+    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "head")
+    with engine.connect() as db:
+        counters = set(
+            db.exec_driver_sql(
+                "SELECT scope,scope_id,object_count,byte_size,pending_bytes "
+                "FROM photo_quotas"
+            ).all()
+        )
+        assert counters == {
+            ("site", "", 3, 175, 55),
+            ("user", "owner", 2, 150, 40),
+            ("user", "other", 1, 25, 15),
+        }
+        assert db.exec_driver_sql(
+            "SELECT upload_id,content_kid,generation,meal_revision FROM meal_photo_backups "
+            "WHERE photo_id='a'"
+        ).one() == (None, None, None, None)
+        assert db.exec_driver_sql(
+            "SELECT COUNT(*) FROM meal_photo_backups"
+        ).scalar_one() == 4
+
+    command.downgrade(cfg, "0017")
+    assert "photo_quotas" not in inspect(engine).get_table_names()
+    assert {
+        "upload_id",
+        "content_kid",
+        "generation",
+        "meal_revision",
+    }.isdisjoint(
+        column["name"]
+        for column in inspect(engine).get_columns("meal_photo_backups")
+    )
+    with engine.connect() as db:
+        assert db.exec_driver_sql(
+            "SELECT COUNT(*) FROM meal_photo_backups"
+        ).scalar_one() == 4
+    engine.dispose()
+
+
+def test_0018_upgrade_and_rollback_readiness_preserves_history_and_ledger(
+    tmp_path, monkeypatch
+):
+    import os
+    from fastapi.testclient import TestClient
+    from sqlalchemy import text
+    from app.config import Settings
+    from app.main import create_app
+
+    url = f"sqlite:///{tmp_path}/release-0018.sqlite"
+    monkeypatch.setenv("AUTH_MODE", "account")
+    monkeypatch.setenv("ENVIRONMENT", "test")
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("AUTH_PEPPER", "synthetic-test-rate-pepper-at-least-32")
+    monkeypatch.setenv("MOCK_ACCESS_TOKEN", "synthetic-migration-token-only")
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "0017")
+
+    # Seed pre-upgrade 0017 user, request, reservation, budget, and ledger rows.
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.exec_driver_sql(
+            "INSERT INTO users (id,email,password_hash,status,created_at)"
+            " VALUES ('u1','hist@example.com','hash','active',100)"
+        )
+        db.exec_driver_sql(
+            "INSERT INTO provider_prices"
+            " (version,provider,model,currency,synthetic,input_hit,input_miss,output,input_cap,unit)"
+            " VALUES ('synthetic-v1','mock','mock-offline-v1','XTS',1,1,1,1,100000,'synthetic_microcredit')"
+        )
+        db.exec_driver_sql(
+            "INSERT INTO budget_accounts (id,scope,scope_id,currency,limit_amount,reserved_amount,spent_amount)"
+            " VALUES ('global','global','global','XTS',1000000,500,100),"
+            "        ('user:u1','user','u1','XTS',100000,500,100)"
+        )
+        db.exec_driver_sql(
+            "INSERT INTO ai_requests"
+            " (id,owner,user_id,operation_id,payload_hash,kind,state,prompt_version,acked,created_at,delivery,fence)"
+            " VALUES ('req-0017','user:u1','u1','op-0017','hash-17','recipe','succeeded','p1',0,1000,'sent',1)"
+        )
+        db.exec_driver_sql(
+            "INSERT INTO ai_reservations"
+            " (request_id,price_version,user_budget_id,global_budget_id,amount,state,actual)"
+            " VALUES ('req-0017','synthetic-v1','user:u1','global',500,'settled',100)"
+        )
+        db.exec_driver_sql(
+            "INSERT INTO cost_ledger"
+            " (id,request_id,budget_id,event,amount,price_version,created_at)"
+            " VALUES ('l1','req-0017','global','reserve',500,'synthetic-v1',1000),"
+            "        ('l2','req-0017','user:u1','reserve',500,'synthetic-v1',1000)"
+        )
+        saved_0017_req = db.exec_driver_sql(
+            "SELECT * FROM ai_requests WHERE id='req-0017'"
+        ).one()
+        saved_res = db.exec_driver_sql("SELECT * FROM ai_reservations").all()
+        saved_ledger = db.exec_driver_sql(
+            "SELECT * FROM cost_ledger ORDER BY id"
+        ).all()
+        saved_budgets = db.exec_driver_sql(
+            "SELECT * FROM budget_accounts ORDER BY id"
+        ).all()
+    engine.dispose()
+
+    health_key = tmp_path / "health.key"
+    health_key.write_bytes(os.urandom(32))
+    health_key.chmod(0o600)
+    content_key = tmp_path / "content.key"
+    content_key.write_bytes(os.urandom(32))
+    content_key.chmod(0o600)
+    marker = tmp_path / "epoch"
+    marker.write_text("00000000-0000-4000-8000-000000000018")
+
+    def legacy_0017_ready(conn):
+        revisions = (
+            conn.execute(text("SELECT version_num FROM alembic_version"))
+            .scalars()
+            .all()
+        )
+        if revisions != ["0017"]:
+            return False
+        conn.execute(text("SELECT photo_receipt FROM health_sync_consents LIMIT 0"))
+        for table in (
+            "auth_sessions",
+            "health_sync_heads",
+            "health_records",
+            "health_record_versions",
+            "health_sync_snapshot_items",
+            "meal_photo_backups",
+            "meal_photo_chunks",
+            "ai_control",
+            "ai_reservations",
+            "budget_accounts",
+            "ai_requests",
+            "users",
+            "ai_attempts",
+        ):
+            conn.execute(text(f"SELECT 1 FROM {table} LIMIT 0"))
+        return True
+
+    def make_new_prod_app():
+        settings = Settings(
+            environment="test",
+            service_role="api",
+            auth_mode="account",
+            provider="mock",
+            database_url=url,
+            auth_pepper="synthetic-test-rate-pepper-at-least-32",
+            content_key_file=str(content_key),
+            health_content_key_file=str(health_key),
+            dispatch_marker_file=str(marker),
+        )
+        app = create_app(settings)
+        # Mirror production readiness branch on isolated SQLite (Settings enforces PG URL on init).
+        settings.environment = "production"
+        return app
+
+    # Step 1 (pre-upgrade at 0017): old API ready=True, new API ready=503 schema_not_ready.
+    app = make_new_prod_app()
+    try:
+        with app.state.engine.connect() as conn:
+            assert legacy_0017_ready(conn) is True
+        with TestClient(app) as client:
+            r = client.get("/health/ready")
+            assert r.status_code == 503 and r.json()["error"]["code"] == "schema_not_ready"
+    finally:
+        app.state.engine.dispose()
+
+    # Step 2 (upgrade 0017 -> 0018): new API becomes 200 ready; old API rejects 0018.
+    command.upgrade(cfg, "head")
+    app = make_new_prod_app()
+    try:
+        with TestClient(app) as client:
+            r = client.get("/health/ready")
+            assert r.status_code == 200 and r.json() == {"status": "ok"}
+        with app.state.engine.connect() as conn:
+            assert legacy_0017_ready(conn) is False
+        # Record a 0018-era request with created_at_ms populated to verify rollback preserves it too.
+        with app.state.engine.begin() as db:
+            db.exec_driver_sql(
+                "INSERT INTO ai_requests"
+                " (id,owner,user_id,operation_id,payload_hash,kind,state,prompt_version,acked,created_at,created_at_ms,delivery,fence)"
+                " VALUES ('req-0018','user:u1','u1','op-0018','hash-18','recipe','succeeded','p1',0,2000,2000375,'sent',1)"
+            )
+            assert db.exec_driver_sql(
+                "SELECT * FROM ai_requests WHERE id='req-0017'"
+            ).one() == (*saved_0017_req, None)
+    finally:
+        app.state.engine.dispose()
+
+    # Step 3 (rollback: stop new API, downgrade 0018 -> 0017): old API becomes ready again,
+    # new API refuses 0017, and all historical + post-upgrade tasks & ledger rows are preserved.
+    command.downgrade(cfg, "0017")
+    app = make_new_prod_app()
+    try:
+        with app.state.engine.connect() as conn:
+            assert legacy_0017_ready(conn) is True
+            assert conn.exec_driver_sql(
+                "SELECT * FROM ai_requests WHERE id='req-0017'"
+            ).one() == saved_0017_req
+            assert conn.exec_driver_sql(
+                "SELECT id,state,created_at FROM ai_requests ORDER BY id"
+            ).all() == [("req-0017", "succeeded", 1000), ("req-0018", "succeeded", 2000)]
+            assert conn.exec_driver_sql("SELECT * FROM ai_reservations").all() == saved_res
+            assert conn.exec_driver_sql("SELECT * FROM cost_ledger ORDER BY id").all() == saved_ledger
+            assert conn.exec_driver_sql("SELECT * FROM budget_accounts ORDER BY id").all() == saved_budgets
+        with TestClient(app) as client:
+            r = client.get("/health/ready")
+            assert r.status_code == 503 and r.json()["error"]["code"] == "schema_not_ready"
+    finally:
+        app.state.engine.dispose()
+
+
+def postgres_migration_url(monkeypatch):
+    import os
+    from uuid import uuid4
+    import pytest
+
+    base = os.getenv("QINGSHI_AUTH_TEST_DATABASE", "")
+    if not base.startswith("postgresql"):
+        pytest.skip("requires isolated PostgreSQL")
+    schema = "migration_test_" + uuid4().hex
+    admin = create_engine(base)
+    with admin.begin() as db:
+        db.exec_driver_sql(f'CREATE SCHEMA "{schema}"')
+    admin.dispose()
+    url = base + ("&" if "?" in base else "?") + "options=-csearch_path%3D" + schema
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("AUTH_MODE", "account")
+    monkeypatch.setenv("ENVIRONMENT", "test")
+    monkeypatch.setenv("AUTH_PEPPER", "synthetic-test-rate-pepper-at-least-32")
+    monkeypatch.setenv("MOCK_ACCESS_TOKEN", "synthetic-migration-token-only")
+    return url
+
+
+def legacy_photo_ready(engine, revision):
+    from sqlalchemy import text
+
+    with engine.connect() as conn:
+        if conn.execute(text("SELECT version_num FROM alembic_version")).scalars().all() != [revision]:
+            return False
+        conn.execute(text("SELECT photo_receipt FROM health_sync_consents LIMIT 0"))
+        if revision >= "0018":
+            conn.execute(text("SELECT created_at_ms FROM ai_requests LIMIT 0"))
+        if revision >= "0019":
+            conn.execute(text("SELECT object_count,byte_size,pending_bytes FROM photo_quotas LIMIT 0"))
+        if revision >= "0020":
+            conn.execute(text("SELECT content_kid FROM meal_photo_backups LIMIT 0"))
+        for table in ("users", "health_records", "meal_photo_backups", "meal_photo_chunks", "ai_reservations", "cost_ledger"):
+            conn.execute(text(f"SELECT 1 FROM {table} LIMIT 0"))
+    return True
+
+
+def test_0020_postgresql_write_fence_upgrade_rollback_and_readiness(tmp_path, monkeypatch):
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+    import pytest
+    from fastapi.testclient import TestClient
+    from sqlalchemy import inspect
+    from sqlalchemy.exc import OperationalError
+    from app.config import Settings
+    from app.main import create_app
+
+    url = postgres_migration_url(monkeypatch)
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "0018")
+    engine = create_engine(url)
+    with engine.begin() as db:
+        db.exec_driver_sql(
+            "INSERT INTO users (id,email,password_hash,status,created_at) VALUES "
+            "('owner','owner@example.com','fixture','active',100),"
+            "('other','other@example.com','fixture','active',100)"
+        )
+        db.exec_driver_sql(
+            "INSERT INTO meal_photo_backups "
+            "(user_id,meal_id,photo_id,sha256,byte_size,received,deleted,verified_at,updated_at) VALUES "
+            "('owner','meal-a','a','hash',100,100,false,10,100),"
+            "('owner','meal-b','b','hash',50,20,false,NULL,100),"
+            "('owner','meal-c','c','',0,0,true,NULL,100),"
+            "('other','meal-d','d','hash',25,25,false,10,100)"
+        )
+        db.exec_driver_sql(
+            "INSERT INTO meal_photo_chunks (user_id,meal_id,photo_id,\"offset\",content) VALUES "
+            "('owner','meal-a','a',0,%s),('owner','meal-b','b',0,%s),('other','meal-d','d',0,%s)",
+            (b"a" * 100, b"b" * 20, b"d" * 25),
+        )
+        db.exec_driver_sql(
+            "INSERT INTO provider_prices "
+            "(version,provider,model,currency,synthetic,input_hit,input_miss,output,input_cap,unit) "
+            "VALUES ('synthetic-v1','mock','mock-offline-v1','XTS',true,1,1,1,100000,'synthetic_microcredit')"
+        )
+        db.exec_driver_sql(
+            "INSERT INTO budget_accounts (id,scope,scope_id,currency,limit_amount,reserved_amount,spent_amount) "
+            "VALUES ('global','global','global','XTS',1000000,500,100),"
+            "('user:owner','user','owner','XTS',100000,500,100)"
+        )
+        db.exec_driver_sql(
+            "INSERT INTO ai_requests "
+            "(id,owner,user_id,operation_id,payload_hash,kind,state,prompt_version,acked,created_at,created_at_ms,delivery,fence) "
+            "VALUES ('req-history','user:owner','owner','op-history','hash','recipe','succeeded','p1',false,1000,1000375,'sent',1)"
+        )
+        db.exec_driver_sql(
+            "INSERT INTO ai_reservations "
+            "(request_id,price_version,user_budget_id,global_budget_id,amount,state,actual) "
+            "VALUES ('req-history','synthetic-v1','user:owner','global',500,'settled',100)"
+        )
+        db.exec_driver_sql(
+            "INSERT INTO cost_ledger (id,request_id,budget_id,event,amount,price_version,created_at) "
+            "VALUES ('l1','req-history','global','reserve',500,'synthetic-v1',1000)"
+        )
+        saved_reservations = db.exec_driver_sql("SELECT * FROM ai_reservations").all()
+        saved_ledger = db.exec_driver_sql("SELECT * FROM cost_ledger").all()
+
+    def quotas():
+        with engine.connect() as db:
+            return set(db.exec_driver_sql(
+                "SELECT scope,scope_id,object_count,byte_size,pending_bytes FROM photo_quotas"
+            ).all())
+
+    def photo_state():
+        with engine.connect() as db:
+            return db.exec_driver_sql(
+                "SELECT user_id,meal_id,photo_id,byte_size,received,deleted,verified_at FROM meal_photo_backups ORDER BY 1,2,3"
+            ).all(), db.exec_driver_sql(
+                "SELECT user_id,meal_id,photo_id,\"offset\",octet_length(content) FROM meal_photo_chunks ORDER BY 1,2,3,4"
+            ).all()
+
+    def check_photo_quotas(restore_marker=None):
+        env = os.environ.copy()
+        env.pop("PYTHONPATH", None)
+        command = [sys.executable, "-m", "ops.photo_quota_check"]
+        if restore_marker is not None:
+            command = [
+                "sh", "-c", 'set -e; "$1" -m ops.photo_quota_check; touch "$2"',
+                "sh", sys.executable, str(restore_marker),
+            ]
+        return subprocess.run(
+            command, cwd=Path(__file__).resolve().parents[1], env=env,
+            capture_output=True, text=True, timeout=15,
+        )
+
+    def new_ready():
+        health_key = tmp_path / "health.key"
+        content_key = tmp_path / "content.key"
+        marker = tmp_path / "epoch"
+        if not health_key.exists():
+            health_key.write_bytes(os.urandom(32))
+            health_key.chmod(0o600)
+            content_key.write_bytes(os.urandom(32))
+            content_key.chmod(0o600)
+            marker.write_text("00000000-0000-4000-8000-000000000019")
+        settings = Settings(
+            environment="test", service_role="api", auth_mode="account", provider="mock",
+            database_url=url, auth_pepper="synthetic-test-rate-pepper-at-least-32",
+            content_key_file=str(content_key), health_content_key_file=str(health_key),
+            dispatch_marker_file=str(marker),
+        )
+        app = create_app(settings)
+        settings.environment = "production"
+        try:
+            with TestClient(app) as client:
+                return client.get("/health/ready")
+        finally:
+            app.state.engine.dispose()
+
+    # An old writer that already touched photos makes the migration exit safely.
+    old = engine.connect()
+    old.begin()
+    old.exec_driver_sql("UPDATE meal_photo_backups SET received=received WHERE photo_id='b'")
+    with pytest.raises(OperationalError, match="lock"):
+        command.upgrade(cfg, "0019")
+    with engine.connect() as db:
+        assert db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == "0018"
+        assert "photo_quotas" not in inspect(db).get_table_names()
+    old.rollback()
+
+    # The migration's lock also blocks a late old writer, while reads remain usable.
+    holder = engine.connect()
+    holder.begin()
+    holder.exec_driver_sql(
+        "LOCK TABLE users, health_records, meal_photo_backups, meal_photo_chunks "
+        "IN SHARE ROW EXCLUSIVE MODE NOWAIT"
+    )
+    writer = engine.connect()
+    writer.begin()
+    writer.exec_driver_sql("SET LOCAL statement_timeout=250")
+    with pytest.raises(OperationalError, match="timeout"):
+        writer.exec_driver_sql("UPDATE meal_photo_backups SET received=0 WHERE photo_id='b'")
+    with engine.connect() as db:
+        assert db.exec_driver_sql("SELECT received FROM meal_photo_backups WHERE photo_id='b'").scalar_one() == 20
+    writer.rollback()
+    holder.rollback()
+
+    # Stop old API/maintenance writers, then follow the runbook from 0018 to 0020.
+    command.upgrade(cfg, "0019")
+    assert quotas() == {
+        ("site", "", 3, 175, 30),
+        ("user", "owner", 2, 150, 30),
+        ("user", "other", 1, 25, 0),
+    }
+    with engine.connect() as db:
+        assert db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == "0019"
+    assert legacy_photo_ready(engine, "0019") is True
+    intermediate = new_ready()
+    assert intermediate.status_code == 503
+    assert intermediate.json()["error"]["code"] == "schema_not_ready"
+    consistent = check_photo_quotas()
+    assert consistent.returncode == 0, consistent.stderr
+    with engine.begin() as db:
+        db.exec_driver_sql("UPDATE photo_quotas SET pending_bytes=pending_bytes+1 WHERE scope='site'")
+    restore_marker = tmp_path / "restore-started"
+    mismatch = check_photo_quotas(restore_marker)
+    assert mismatch.returncode != 0
+    assert "photo quota mismatch" in mismatch.stderr
+    assert not restore_marker.exists()
+    with engine.begin() as db:
+        db.exec_driver_sql("UPDATE photo_quotas SET pending_bytes=pending_bytes-1 WHERE scope='site'")
+    command.upgrade(cfg, "0020")
+    with engine.connect() as db:
+        assert db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == "0020"
+    assert "content_kid" in {c["name"] for c in inspect(engine).get_columns("meal_photo_backups")}
+    assert new_ready().status_code == 200
+    assert legacy_photo_ready(engine, "0018") is False
+
+    # A new-version upload completion updates both chunks and the two quota scopes.
+    with engine.begin() as db:
+        db.exec_driver_sql(
+            "INSERT INTO meal_photo_chunks (user_id,meal_id,photo_id,\"offset\",content) "
+            "VALUES ('owner','meal-b','b',20,%s)", (b"b" * 30,)
+        )
+        db.exec_driver_sql(
+            "UPDATE meal_photo_backups SET received=50,verified_at=20 WHERE photo_id='b'"
+        )
+        db.exec_driver_sql(
+            "UPDATE photo_quotas SET pending_bytes=pending_bytes-30 "
+            "WHERE scope='site' OR (scope='user' AND scope_id='owner')"
+        )
+    saved_photos, saved_chunks = photo_state()
+    saved_quotas = quotas()
+    assert ("owner", "meal-b", "b", 20, 30) in saved_chunks
+
+    command.downgrade(cfg, "0019")
+    with engine.connect() as db:
+        assert db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == "0019"
+        assert db.exec_driver_sql("SELECT * FROM ai_reservations").all() == saved_reservations
+        assert db.exec_driver_sql("SELECT * FROM cost_ledger").all() == saved_ledger
+    assert photo_state() == (saved_photos, saved_chunks)
+    assert quotas() == saved_quotas
+    assert "content_kid" not in {c["name"] for c in inspect(engine).get_columns("meal_photo_backups")}
+    assert legacy_photo_ready(engine, "0019") is True
+    assert new_ready().status_code == 503
+
+    command.downgrade(cfg, "0018")
+    assert photo_state() == (saved_photos, saved_chunks)
+    assert "photo_quotas" not in inspect(engine).get_table_names()
+    assert legacy_photo_ready(engine, "0018") is True
+    assert new_ready().status_code == 503
+
+    command.downgrade(cfg, "0017")
+    assert photo_state() == (saved_photos, saved_chunks)
+    assert "created_at_ms" not in {c["name"] for c in inspect(engine).get_columns("ai_requests")}
+    assert legacy_photo_ready(engine, "0017") is True
+
+    command.upgrade(cfg, "0019")
+    assert photo_state() == (saved_photos, saved_chunks)
+    assert quotas() == {
+        ("site", "", 3, 175, 0),
+        ("user", "owner", 2, 150, 0),
+        ("user", "other", 1, 25, 0),
+    }
+    command.upgrade(cfg, "0020")
+    with engine.connect() as db:
+        assert db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one() == "0020"
+        assert db.exec_driver_sql("SELECT * FROM ai_reservations").all() == saved_reservations
+        assert db.exec_driver_sql("SELECT * FROM cost_ledger").all() == saved_ledger
+        assert db.exec_driver_sql("SELECT deleted FROM meal_photo_backups WHERE photo_id='c'").scalar_one() is True
+    assert new_ready().status_code == 200
+    with engine.begin() as db:
+        db.exec_driver_sql(
+            "INSERT INTO users (id,email,password_hash,status,created_at) VALUES "
+            "('empty','empty@example.com','fixture','active',100)"
+        )
+        db.exec_driver_sql(
+            "INSERT INTO photo_quotas (scope,scope_id,object_count,byte_size,pending_bytes) "
+            "VALUES ('user','empty',0,0,0)"
+        )
+    consistent = check_photo_quotas()
+    assert consistent.returncode == 0, consistent.stderr
+    with engine.begin() as db:
+        db.exec_driver_sql("UPDATE photo_quotas SET pending_bytes=pending_bytes+1 WHERE scope='site'")
+    mismatch = check_photo_quotas()
+    assert mismatch.returncode != 0
+    assert "photo quota mismatch" in mismatch.stderr
     engine.dispose()

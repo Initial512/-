@@ -68,6 +68,10 @@ export function useAppLifecycle({ deps, startupReady, navRef, refresh, refreshJo
       setRecordNotificationsActive(state === 'active');
       if (state === 'active') {
         startSync();
+      } else {
+        deps.sync?.pause();
+      }
+      if (state === 'active') {
         // 只刷新当前可见页要用的数据。记录页由 RecordsDataController 自己读，若这里再 refresh()
         // 会把同一天的 dashboard 算两遍（首页快照 + 记录页数据），listRecordDates 也会重复。
         const name = currentRoute(navRef.current).name;
@@ -95,7 +99,6 @@ export function useAppLifecycle({ deps, startupReady, navRef, refresh, refreshJo
       if (!active || AppState.currentState !== 'active') return;
       // 恢复联网后由网络监听立即触发。
       if (wasOnline === false) return;
-      startSync();
       const startedWith = eligibilityVersion;
       void (deps.visionGateway ? Promise.resolve(true) : queries.hasInterruptedJobs()).then((has) => {
         // 查询期间发生的恢复事件已经由监听器处理，旧查询不再另起一轮。
@@ -104,7 +107,7 @@ export function useAppLifecycle({ deps, startupReady, navRef, refresh, refreshJo
         }
       }).catch(() => undefined);
     }, 30_000);
-    return () => { active = false; clearTimeout(queueTimer); clearTimeout(syncTimer); clearInterval(dueTimer); appSub.remove(); netSub.remove(); unsubscribeSync?.();
+    return () => { active = false; deps.sync?.pause(); clearTimeout(queueTimer); clearTimeout(syncTimer); clearInterval(dueTimer); appSub.remove(); netSub.remove(); unsubscribeSync?.();
       unsubscribePhotos?.(); };
   }, [deps, startupReady, queries, runQueue, refresh, refreshRecordsAll, navRef, bumpDetailEpoch, setRecordNotificationsActive]);
 

@@ -34,6 +34,7 @@ is off or the lease is gone) and re-verifies presence/expiry under it.
 
 import hashlib
 import json
+import logging
 from app.ai_admin import synthetic_user_budget
 import time
 from decimal import Decimal
@@ -69,6 +70,7 @@ PENDING_STATES = ("accepted", "queued", "dispatching")
 USER_CANCEL_PENDING = "user_cancel_pending"
 _CONTROL_LOCK = "qingshi_ai_control_lock"
 _UNSET = object()
+logger = logging.getLogger("qingshi.queue")
 
 
 class PreparedPayload(NamedTuple):
@@ -86,6 +88,9 @@ class Queue:
 
     def now(self):
         return int(self.clock())
+
+    def now_ms(self):
+        return int(self.clock() * 1000)
 
     def control(self, db, enabled=False, *, authorized=False, share=False):
         db.connection()  # autobegin first, so the guard keys on the real txn
@@ -227,6 +232,8 @@ class Queue:
             # refusal below (only a state change racing the precheck gets here
             # and is refused); with no reservation yet, the advisory send check
             # does not count this row.
+            enqueued_at_ms = self.now_ms()
+            created_at = enqueued_at_ms // 1000
             row = AIRequest(
                 id=str(uuid4()),
                 owner="user:" + user_id,
@@ -238,7 +245,8 @@ class Queue:
                 prompt_version=version,
                 result=None,
                 acked=False,
-                created_at=self.now(),
+                created_at=created_at,
+                created_at_ms=enqueued_at_ms,
                 delivery="not_sent",
                 fence=0,
             )
@@ -248,7 +256,7 @@ class Queue:
                 AIPayload(
                     request_id=row.id,
                     body=self.vault.seal(payload, row.id + ":payload"),
-                    expires_at=self.now() + self.cfg.payload_ttl_seconds,
+                    expires_at=created_at + self.cfg.payload_ttl_seconds,
                 )
             )
             db.flush()
@@ -290,11 +298,12 @@ class Queue:
                 raise Fault(503, "dispatch_disabled")
         price = db.get(ProviderPrice, control.price_version)
         real = self.cfg.provider == "deepseek"
-        if real and kind not in real_ai_policy(self.cfg, self.now()).kinds:
-            raise Fault(503, "real_ai_kind_disabled")
         if real:
-            # Independent send-count cap (advisory here; hard at dispatch).
-            send_limits.require_available(db, kind, user_id)
+            policy = real_ai_policy(self.cfg, self.now())
+            if kind not in policy.kinds:
+                raise Fault(503, "real_ai_kind_disabled")
+            if policy.enforce_send_limits:
+                send_limits.require_available(db, kind, user_id)
         if (
             not price
             or price.version != self.price_version()
@@ -318,11 +327,16 @@ class Queue:
                 + Decimal(2048 if kind == "recognition" else 700) * price.output
             )
         )
+        preview = None
         if real:
             # Continuous mode: reviewed monthly site budget + daily user budget.
             month, day = budget_policy.periods(self.now())
             global_id = budget_policy.global_id(month)
-            user_budget_id = budget_policy.ensure_user_account(db, user_id, day)
+            user_budget_id = budget_policy.user_id_for(user_id, day)
+            if locked:
+                user_budget_id = budget_policy.ensure_user_account(db, user_id, day)
+            elif not db.get(BudgetAccount, user_budget_id):
+                preview = budget_policy.preview_user_account(db, user_id, day)
         else:
             global_id, user_budget_id = "global", "user:" + user_id
         if (
@@ -332,7 +346,10 @@ class Queue:
         ):
             # The user row is locked above. Existing limits and the global
             # budget remain authoritative.
-            db.add(synthetic_user_budget(user_id))
+            if locked:
+                db.add(synthetic_user_budget(user_id))
+            else:
+                preview = synthetic_user_budget(user_id)
         query = (
             select(BudgetAccount)
             .where(BudgetAccount.id.in_([global_id, user_budget_id]))
@@ -341,6 +358,8 @@ class Queue:
         if locked:
             query = query.with_for_update().execution_options(populate_existing=True)
         budgets = list(db.scalars(query))
+        if preview is not None:
+            budgets.append(preview)
         if len(budgets) != 2 or any(b.currency != price.currency for b in budgets):
             raise Fault(503, "budget_unconfigured")
         if any(
@@ -367,11 +386,71 @@ class Queue:
             )
         )
 
+    def _load_price(self, db, price_version):
+        return db.get(ProviderPrice, price_version)
+
+    def _record_billing_anomaly(
+        self,
+        db,
+        row,
+        *,
+        missing,
+        price_version=None,
+        provider_failed=False,
+        has_raw_response=False,
+    ):
+        control = self.control(db)
+        control.dispatch_enabled, control.reason = False, "billing_integrity_error"
+        reserve_count = db.scalar(
+            select(func.count())
+            .select_from(CostLedger)
+            .where(CostLedger.request_id == row.id, CostLedger.event == "reserve")
+        )
+        return {
+            "event": "billing_integrity_anomaly",
+            "request_id": row.id,
+            "kind": row.kind,
+            "missing": missing,
+            "price_version": price_version,
+            "reserve_ledger_count": reserve_count,
+            "provider_failed": provider_failed,
+            "has_raw_response": has_raw_response,
+        }
+
+    def _abort_missing_reservation_row(self, db, row):
+        row.state, row.delivery, row.error_code = (
+            "cancelled",
+            "not_sent",
+            "billing_reservation_missing",
+        )
+        row.reconciled_at = None
+        row.fence += 1
+        row.lease_owner, row.lease_until = None, None
+        row.expires_at = self.now() + self.cfg.result_ttl_seconds
+        db.execute(delete(AIPayload).where(AIPayload.request_id == row.id))
+        anomaly = self._record_billing_anomaly(db, row, missing="reservation")
+        db.info.setdefault("_billing_anomalies", []).append(anomaly)
+        return anomaly
+
+    @staticmethod
+    def _emit_billing_anomalies(anomalies):
+        for event in anomalies:
+            logger.error(json.dumps(event))
+
     def account(self, db, row, mode, raw_usage=None, attempt=None):
         reservation = db.get(AIReservation, row.id)
         if not reservation or reservation.state in {"settled", "released"}:
             return
-        price = db.get(ProviderPrice, reservation.price_version)
+        price = self._load_price(db, reservation.price_version)
+        if price is None:
+            # Never bypass the cost_ledger FK or release funds without a price row;
+            # hold the reservation as unknown and trip the circuit breaker.
+            reservation.state = "unknown"
+            anomaly = self._record_billing_anomaly(
+                db, row, missing="price", price_version=reservation.price_version
+            )
+            db.info.setdefault("_billing_anomalies", []).append(anomaly)
+            return
         actual = self.cost(price, raw_usage) if mode == "settle" else None
         if mode == "settle" and actual is None:
             mode = "unknown"
@@ -407,7 +486,7 @@ class Queue:
                         attempt=attempt,
                     )
             reservation.state = "unknown"
-            if not price.synthetic:
+            if price is None or not price.synthetic:
                 self.real_anomaly_stop(db)
             return
         # A release is legal only when the caller has proven no upstream send/charge.
@@ -491,12 +570,14 @@ class Queue:
             .exists()
         )
 
-    def claim(self, worker_id):
+    def claim(self, worker_id, should_stop=None):
         # SHARE: claim only takes a lease (fence + owner) on a queued row with
         # SKIP LOCKED; it never enters occupying state. dispatch re-checks the
         # switch, policy, payload and concurrency caps under FOR UPDATE.
         with Session(self.engine) as db, db.begin():
             self.control(db, enabled=True, share=True)
+            if should_stop and should_stop():
+                return None
             real = self.cfg.provider == "deepseek"
             kinds = real_ai_policy(self.cfg, self.now()).kinds if real else None
             matching_reservations = select(AIReservation.request_id).where(
@@ -534,13 +615,57 @@ class Queue:
                 .limit(1)
             )
             if not row:
-                return None
-            row.fence += 1
-            row.lease_owner, row.lease_until = (
-                worker_id,
-                self.now() + self.cfg.lease_seconds,
+                missing_reservation = db.scalar(
+                    select(
+                        select(AIRequest.id)
+                        .where(
+                            AIRequest.state == "queued",
+                            AIRequest.user_id.is_not(None),
+                            ~select(AIReservation.request_id)
+                            .where(AIReservation.request_id == AIRequest.id)
+                            .exists(),
+                        )
+                        .exists()
+                    )
+                )
+            else:
+                missing_reservation = False
+                if should_stop and should_stop():
+                    return None
+                row.fence += 1
+                row.lease_owner, row.lease_until = (
+                    worker_id,
+                    self.now() + self.cfg.lease_seconds,
+                )
+                return row.id, row.fence
+        if missing_reservation:
+            self._quarantine_missing_reservations(limit=10)
+        return None
+
+    def _quarantine_missing_reservations(self, *, limit):
+        anomalies = []
+        with Session(self.engine) as db, db.begin():
+            self.control(db, authorized=True)
+            rows = list(
+                db.scalars(
+                    select(AIRequest)
+                    .where(
+                        AIRequest.state == "queued",
+                        AIRequest.user_id.is_not(None),
+                        ~select(AIReservation.request_id)
+                        .where(AIReservation.request_id == AIRequest.id)
+                        .exists(),
+                    )
+                    .order_by(AIRequest.created_at, AIRequest.id)
+                    .with_for_update(skip_locked=True)
+                    .limit(limit)
+                )
             )
-            return row.id, row.fence
+            for row in rows:
+                self._abort_missing_reservation_row(db, row)
+            anomalies = db.info.pop("_billing_anomalies", [])
+        self._emit_billing_anomalies(anomalies)
+        return len(anomalies)
 
     def occupying(self):
         """Requests that may still have a send in flight.
@@ -628,86 +753,139 @@ class Queue:
         size = self._bound_bytes(kind, clear) if self.cfg.provider == "mock" else None
         return PreparedPayload(kind, clear, size)
 
+    def _dispatch_tx(self, db, request_id, fence, worker_id, prepared):
+        self.control(db, enabled=True)
+        row = self.owned(db, request_id, fence, worker_id, "queued")
+        if not row:
+            return None, None
+        user = db.get(User, row.user_id)
+        payload_expires = db.scalar(
+            select(AIPayload.expires_at).where(AIPayload.request_id == row.id)
+        )
+        if (
+            not user
+            or user.status != "active"
+            or payload_expires is None
+            or payload_expires <= self.now()
+        ):
+            self.cancel_row(db, row)
+            return None, None
+        active, own_active = db.execute(
+            select(
+                func.count(),
+                func.count().filter(AIRequest.user_id == row.user_id),
+            )
+            .select_from(AIRequest)
+            .where(
+                self.occupying(),
+                AIRequest.reconciled_at.is_(None),
+            )
+        ).one()
+        if prepared is not None and prepared.kind == row.kind:
+            clear_payload = prepared.clear
+            request_bytes = prepared.request_bytes
+        else:
+            payload = db.get(AIPayload, row.id)
+            clear_payload = self.vault.open(payload.body, row.id + ":payload")
+            request_bytes = None
+        if (
+            active >= self.cfg.global_concurrency
+            or own_active >= self.cfg.user_concurrency
+        ):
+            row.lease_owner, row.lease_until = None, None
+            return None, None
+        reservation = db.get(AIReservation, row.id)
+        price = (
+            self._load_price(db, reservation.price_version)
+            if reservation is not None
+            else None
+        )
+        if reservation is None or price is None:
+            missing = "reservation" if reservation is None else "price"
+            price_version = None if reservation is None else reservation.price_version
+            if reservation is not None and reservation.state not in {
+                "settled",
+                "released",
+            }:
+                reservation.state = "unknown"
+            row.state, row.delivery, row.error_code = (
+                "cancelled",
+                "not_sent",
+                "aborted_before_send",
+            )
+            row.fence += 1
+            row.lease_owner, row.lease_until = None, None
+            row.expires_at = self.now() + self.cfg.result_ttl_seconds
+            db.execute(delete(AIPayload).where(AIPayload.request_id == row.id))
+            anomaly = self._record_billing_anomaly(
+                db, row, missing=missing, price_version=price_version
+            )
+            db.info.setdefault("_billing_anomalies", []).append(anomaly)
+            return None, None
+        if price.version != self.price_version():
+            self._abort_unsent_row(db, row)
+            return None, None
+        if self.cfg.provider == "deepseek":
+            policy = real_ai_policy(self.cfg, self.now())
+            if row.kind not in policy.kinds:
+                row.lease_owner, row.lease_until = None, None
+                return None, None
+            if policy.enforce_send_limits and not send_limits.consume(
+                db, row, self.now()
+            ):
+                self.cancel_row(db, row)
+                row.error_code = send_limits.DISPATCH_EXHAUSTED
+                return None, None
+        if (
+            price.synthetic
+            and (
+                request_bytes
+                if request_bytes is not None
+                else self._bound_bytes(row.kind, clear_payload)
+            )
+            > price.input_cap
+        ):
+            self.cancel_row(db, row)
+            row.state, row.error_code = "failed", "input_bound_exceeded"
+            return None, None
+        row.state, row.delivery = "dispatching", "uncertain"
+        dispatched_at_ms = self.now_ms()
+        started_at = dispatched_at_ms // 1000
+        attempt = AIAttempt(
+            id=str(uuid4()),
+            request_id=row.id,
+            attempt_no=1,
+            fence=fence,
+            state="dispatching",
+            started_at=started_at,
+        )
+        db.add(attempt)
+        origin_ms = (
+            row.created_at_ms
+            if row.created_at_ms is not None
+            else row.created_at * 1000
+        )
+        dispatch_event = {
+            "event": "ai_dispatch",
+            "request_id": row.id,
+            "kind": row.kind,
+            "queue_wait_ms": max(0, dispatched_at_ms - origin_ms),
+        }
+        return (row.kind, clear_payload), dispatch_event
+
     def dispatch(self, request_id, fence, worker_id):
         prepared = self.prepare_dispatch(request_id, fence, worker_id)
+        anomalies = []
         with Session(self.engine) as db, db.begin():
-            self.control(db, enabled=True)
-            row = self.owned(db, request_id, fence, worker_id, "queued")
-            if not row:
-                return None
-            user = db.get(User, row.user_id)
-            payload_expires = db.scalar(
-                select(AIPayload.expires_at).where(AIPayload.request_id == row.id)
+            dispatch_result, dispatch_event = self._dispatch_tx(
+                db, request_id, fence, worker_id, prepared
             )
-            if (
-                not user
-                or user.status != "active"
-                or payload_expires is None
-                or payload_expires <= self.now()
-            ):
-                self.cancel_row(db, row)
-                return None
-            active, own_active = db.execute(
-                select(
-                    func.count(),
-                    func.count().filter(AIRequest.user_id == row.user_id),
-                )
-                .select_from(AIRequest)
-                .where(
-                    self.occupying(),
-                    AIRequest.reconciled_at.is_(None),
-                )
-            ).one()
-            if prepared is not None and prepared.kind == row.kind:
-                clear_payload, request_bytes = prepared.clear, prepared.request_bytes
-            else:
-                payload = db.get(AIPayload, row.id)
-                clear_payload = self.vault.open(payload.body, row.id + ":payload")
-                request_bytes = None
-            if (
-                active >= self.cfg.global_concurrency
-                or own_active >= self.cfg.user_concurrency
-            ):
-                row.lease_owner, row.lease_until = None, None
-                return None
-            reservation = db.get(AIReservation, row.id)
-            price = db.get(ProviderPrice, reservation.price_version)
-            if price.version != self.price_version():
-                self._abort_unsent_row(db, row)
-                return None
-            if self.cfg.provider == "deepseek":
-                if row.kind not in real_ai_policy(self.cfg, self.now()).kinds:
-                    row.lease_owner, row.lease_until = None, None
-                    return None
-                # Consume one reviewed send in this send-boundary transaction,
-                # before any network I/O. Never refunded.
-                if not send_limits.consume(db, row, self.now()):
-                    self.cancel_row(db, row)
-                    row.error_code = send_limits.DISPATCH_EXHAUSTED
-                    return None
-            if price.synthetic and (
-                (
-                    request_bytes
-                    if request_bytes is not None
-                    else self._bound_bytes(row.kind, clear_payload)
-                )
-                > price.input_cap
-            ):
-                self.cancel_row(db, row)
-                row.state, row.error_code = "failed", "input_bound_exceeded"
-                return None
-            row.state, row.delivery = "dispatching", "uncertain"
-            attempt = AIAttempt(
-                id=str(uuid4()),
-                request_id=row.id,
-                attempt_no=1,
-                fence=fence,
-                state="dispatching",
-                started_at=self.now(),
-            )
-            db.add(attempt)
-            # Commit the send boundary before returning payload to the network layer.
-            return row.kind, clear_payload
+            anomalies = db.info.pop("_billing_anomalies", [])
+        # Emit structured logs only after the send-boundary transaction commits.
+        self._emit_billing_anomalies(anomalies)
+        if dispatch_event is not None:
+            logger.info(json.dumps(dispatch_event))
+        return dispatch_result
 
     def heartbeat(self, request_id, fence, worker_id):
         with Session(self.engine) as db, db.begin():
@@ -718,7 +896,19 @@ class Queue:
             row.lease_until = self.now() + self.cfg.lease_seconds
             return True
 
-    def finish(self, request_id, fence, worker_id, raw=None, failure=None):
+    def finish(
+        self,
+        request_id,
+        fence,
+        worker_id,
+        raw=None,
+        failure=None,
+        *,
+        provider_latency_ms=None,
+        outcome=None,
+    ):
+        anomaly_event = None
+        finish_outcome = None
         with Session(self.engine) as db, db.begin():
             control = self.control(db, authorized=True)
             row = self.owned(db, request_id, fence, worker_id, "dispatching")
@@ -727,7 +917,17 @@ class Queue:
             attempt = db.scalar(select(AIAttempt).where(AIAttempt.request_id == row.id))
             cancelled = row.error_code == USER_CANCEL_PENDING
             reservation = db.get(AIReservation, row.id)
-            real = not db.get(ProviderPrice, reservation.price_version).synthetic
+            price = (
+                self._load_price(db, reservation.price_version)
+                if reservation is not None
+                else None
+            )
+            billing_missing = (
+                "reservation"
+                if reservation is None
+                else ("price" if price is None else None)
+            )
+            real = True if price is None else (not price.synthetic)
             row.lease_owner, row.lease_until = None, None
             now = self.now()
             row.expires_at = now + self.cfg.result_ttl_seconds
@@ -773,6 +973,16 @@ class Queue:
                     )
             else:
                 result, validation = response_result(raw)
+                if (
+                    row.kind == "recognition"
+                    and result is not None
+                    and provider_latency_ms is not None
+                ):
+                    # Keep metadata inside the extensible result map so older APIs can
+                    # still serve results after a rollback. Billing uses raw usage below.
+                    result["usage"] = (result["usage"] or {}) | {
+                        "provider_latency_ms": provider_latency_ms
+                    }
                 row.state, row.delivery = (
                     ("failed" if validation == "response_parse" else "succeeded"),
                     "sent",
@@ -793,16 +1003,63 @@ class Queue:
                 usage = (
                     raw.get("usage") if getattr(raw, "usage_verified", True) else None
                 )
-            attempt.state, attempt.error_code, attempt.finished_at = (
-                row.state,
-                row.error_code,
-                now,
-            )
-            if cancelled:
-                row.state, row.error_code = "cancelled", "user_cancelled"
-            self.account(db, row, settlement, usage, attempt)
+            if billing_missing is not None:
+                anomaly_code = (
+                    "billing_reservation_missing"
+                    if billing_missing == "reservation"
+                    else "billing_price_missing"
+                )
+                row.state, row.delivery, row.error_code = (
+                    "delivery_uncertain",
+                    "uncertain",
+                    anomaly_code,
+                )
+                attempt.state, attempt.error_code, attempt.finished_at = (
+                    "delivery_uncertain",
+                    anomaly_code,
+                    now,
+                )
+                if cancelled:
+                    row.state = "cancelled"
+                if reservation is not None and reservation.state not in {
+                    "settled",
+                    "released",
+                }:
+                    reservation.state = "unknown"
+                anomaly_event = self._record_billing_anomaly(
+                    db,
+                    row,
+                    missing=billing_missing,
+                    price_version=None
+                    if reservation is None
+                    else reservation.price_version,
+                    provider_failed=failure is not None,
+                    has_raw_response=(
+                        (failure.raw_response is not None)
+                        if failure
+                        else (raw is not None)
+                    ),
+                )
+            else:
+                attempt.state, attempt.error_code, attempt.finished_at = (
+                    row.state,
+                    row.error_code,
+                    now,
+                )
+                if cancelled:
+                    row.state, row.error_code = "cancelled", "user_cancelled"
+                self.account(db, row, settlement, usage, attempt)
             db.execute(delete(AIPayload).where(AIPayload.request_id == row.id))
-            return True
+            finish_outcome = {
+                "state": row.state,
+                "error_code": row.error_code,
+                "delivery": row.delivery,
+            }
+        if anomaly_event is not None:
+            logger.error(json.dumps(anomaly_event))
+        if outcome is not None and finish_outcome is not None:
+            outcome.update(finish_outcome)
+        return True
 
     def access_operation(self, operation_id, user_id):
         with Session(self.engine) as db:
@@ -875,6 +1132,13 @@ class Queue:
                     row.error_code,
                 )
             self.account(db, row, "unknown", attempt=attempt)
+        elif (
+            row.state == "queued"
+            and row.user_id is not None
+            and db.get(AIReservation, row.id) is None
+        ):
+            self._abort_missing_reservation_row(db, row)
+            return
         else:
             row.state = "cancelled"
             self.account(db, row, "release")
@@ -931,6 +1195,7 @@ class Queue:
             result = self.view(db, row, result)
             if action is not None:
                 db.commit()
+                self._emit_billing_anomalies(db.info.pop("_billing_anomalies", []))
             return result
 
     def work_flags(self):
@@ -960,12 +1225,20 @@ class Queue:
         queued = AIRequest.state == "queued"
         eligible = self._expired_lease(now)
         if not leases_only:
+            missing_reservation = and_(
+                queued,
+                AIRequest.user_id.is_not(None),
+                ~select(AIReservation.request_id)
+                .where(AIReservation.request_id == AIRequest.id)
+                .exists(),
+            )
             eligible = or_(
                 eligible,
                 and_(
                     queued,
                     or_(AIPayload.expires_at.is_(None), AIPayload.expires_at <= now),
                 ),
+                missing_reservation,
             )
         rows = db.execute(
             select(AIRequest, AIPayload.expires_at)
@@ -979,6 +1252,12 @@ class Queue:
         for row, payload_expiry in rows:
             if row.state == "dispatching":
                 self.cancel_row(db, row, reason="lease_expired_uncertain")
+            elif (
+                row.state == "queued"
+                and row.user_id is not None
+                and db.get(AIReservation, row.id) is None
+            ):
+                self._abort_missing_reservation_row(db, row)
             elif payload_expiry is None or payload_expiry <= now:
                 self.cancel_row(db, row)
             else:
@@ -988,6 +1267,7 @@ class Queue:
         return len(rows), requeued
 
     def recover_leases(self, *, limit):
+        anomalies = []
         with Session(self.engine) as db, db.begin():
             self.control(db, authorized=True)
             now = self.now()
@@ -996,10 +1276,14 @@ class Queue:
             pending_dispatch = select(AIRequest.id).where(
                 AIRequest.state == "dispatching", self._expired_lease(now)
             )
-            return requeued, db.scalar(select(pending_dispatch.exists()))
+            blocked = db.scalar(select(pending_dispatch.exists()))
+            anomalies = db.info.pop("_billing_anomalies", [])
+        self._emit_billing_anomalies(anomalies)
+        return requeued, blocked
 
     def recover_and_clean(self, *, limit=None):
         """Sweep expired work and content. The maintenance CLI may request a full pass."""
+        anomalies = []
         with Session(self.engine) as db, db.begin():
             self.control(db, authorized=True)
             now = self.now()
@@ -1022,7 +1306,9 @@ class Queue:
                     .execution_options(synchronize_session=False)
                 )
                 more = more or (limit is not None and result.rowcount == limit)
-            return more
+            anomalies = db.info.pop("_billing_anomalies", [])
+        self._emit_billing_anomalies(anomalies)
+        return more
 
     def authorize_empty(self):
         """Bootstrap an unbound database with no potentially dispatchable work."""

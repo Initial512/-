@@ -10,9 +10,16 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import DatabaseError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app import send_limits
+from app import budget_policy, send_limits
 from app.auth import Fault
-from app.db import AIRequest, AISendConsumption, AISendGrant, AISendLimit
+from app.db import (
+    AIAttempt,
+    AIRequest,
+    AISendConsumption,
+    AISendGrant,
+    AISendLimit,
+    BudgetAccount,
+)
 from app.real_vision_provider import RealVisionProvider
 from app.worker import Worker
 from test_api import payload
@@ -87,6 +94,44 @@ def test_no_grant_no_request_even_with_budget(paid):
         assert r.json()["error"]["delivery"] == "not_sent"
     with Session(env.engine) as db:
         assert db.scalar(select(func.count()).select_from(AIRequest)) == 0
+
+
+def test_budget_only_records_each_real_send_without_a_counter(paid):
+    env = paid  # noqa: F811
+    write_policy(env.queue.cfg, env.tmp, env.now[0], enforce_send_limits=False)
+    new_account = login(env.auth, register_ai(env.auth))
+    for kind in ("recognition", "recipe"):
+        response, body = post(env, kind, new_account)
+        assert response.status_code == 202
+        request_id = response.json()["request_id"]
+        ok, connection = run(env, completion(kind))
+        assert ok and len(connection.sent) == 1
+        result = env.client.get(
+            "/v1/ai/operations/" + body["operation_id"], headers=headers(new_account)
+        )
+        assert result.json()["state"] == "succeeded"
+        replay, _ = post(env, kind, new_account, body=body)
+        assert replay.json()["request_id"] == request_id
+        with Session(env.engine) as db:
+            attempt = db.scalars(
+                select(AIAttempt).where(AIAttempt.request_id == request_id)
+            ).one()
+            assert attempt.attempt_no == 1 and attempt.state == "succeeded"
+    assert counters(env) == {} and consumed(env) == 0
+
+
+def test_budget_only_retains_money_gate_and_rejects_invalid_policy(paid):
+    env = paid  # noqa: F811
+    write_policy(env.queue.cfg, env.tmp, env.now[0], enforce_send_limits="false")
+    denied, _ = post(env, "recognition")
+    assert (denied.status_code, denied.json()["error"]["code"]) == (503, "real_ai_disabled")
+    write_policy(env.queue.cfg, env.tmp, env.now[0], enforce_send_limits=False)
+    month, _ = budget_policy.periods(env.now[0])
+    with Session(env.engine) as db, db.begin():
+        db.get(BudgetAccount, budget_policy.global_id(month)).limit_amount = 0
+    denied, _ = post(env, "recognition")
+    assert (denied.status_code, denied.json()["error"]["code"]) == (429, "budget_exhausted")
+    assert consumed(env) == 0
 
 
 def test_sequential_vision_then_recipe_gate(paid):

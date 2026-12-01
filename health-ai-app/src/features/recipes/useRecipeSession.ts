@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RecipeAskResult } from '../../application/recipeAssistant.ts';
-import type { RecipeCategory } from '../../domain/recipes/catalog.ts';
+import { normalizeRecipeCategory, type RecipeCategory } from '../../domain/recipes/catalog.ts';
 import type { RecipeExchange, RecipePick } from '../../domain/recipes/recommendation.ts';
 import { describeAskFailure } from './assistantCopy.ts';
 
@@ -25,6 +25,12 @@ export interface RecipeChipLayout {
 interface PendingRecovery {
   controller: AbortController;
   notice: number;
+  question: string;
+  turn: number;
+  resume: (signal: AbortSignal) => Promise<RecipeAskResult>;
+  running: Promise<void> | null;
+  stopped: boolean;
+  attempt: number;
 }
 
 function abortRecoveries(recoveries: Map<string, PendingRecovery>) {
@@ -34,8 +40,13 @@ function abortRecoveries(recoveries: Map<string, PendingRecovery>) {
 
 export function useRecipeSession(ask: RecipeAsk | null) {
   const filters = useRef<{ query: string; category: RecipeCategory | null }>({ query: '', category: null });
-  const saveFilters = useCallback((query: string, category: RecipeCategory | null) => { filters.current = { query, category }; }, []);
-  const savedFilters = useCallback(() => filters.current, []);
+  const saveFilters = useCallback((query: string, category: RecipeCategory | null) => {
+    filters.current = { query, category: normalizeRecipeCategory(category) };
+  }, []);
+  const savedFilters = useCallback(() => ({
+    query: filters.current.query,
+    category: normalizeRecipeCategory(filters.current.category),
+  }), []);
   const scrollOffset = useRef(0);
   const chipScrollOffset = useRef(0);
   const chipLayout = useRef<RecipeChipLayout | null>(null);
@@ -82,9 +93,49 @@ export function useRecipeSession(ask: RecipeAsk | null) {
   const cancelRecovery = useCallback((operationId: string) => {
     const recovery = state.current.recoveries.get(operationId);
     if (!recovery) return;
-    state.current.recoveries.delete(operationId);
+    recovery.stopped = true;
     recovery.controller.abort();
     replace(recovery.notice, { role: 'notice', text: '已停止查询。服务器可能仍会完成这次推荐。' });
+  }, [replace]);
+
+  /** 只读恢复同一操作；暂态未决时保留原 operationId 和恢复入口。 */
+  const pollRecovery = useCallback(async (operationId: string, recovery: PendingRecovery, generation: number) => {
+    const session = state.current;
+    if (session.generation !== generation || session.recoveries.get(operationId) !== recovery) return;
+    if (recovery.running) {
+      if (!recovery.stopped) return;
+      const observed = recovery.running;
+      await observed;
+      if (!recovery.stopped || (recovery.running && recovery.running !== observed)) return;
+    }
+    if (session.generation !== generation || session.recoveries.get(operationId) !== recovery) return;
+    if (recovery.controller.signal.aborted) recovery.controller = new AbortController();
+    recovery.stopped = false;
+    const controller = recovery.controller;
+    const attempt = ++recovery.attempt;
+    replace(recovery.notice, { role: 'notice', text: '会继续查询这次推荐的结果。', operationId });
+    const running = (async () => {
+      let result: RecipeAskResult;
+      try { result = await recovery.resume(controller.signal); } catch { result = { kind: 'server_pending' }; }
+      if (session.generation !== generation || session.recoveries.get(operationId) !== recovery || recovery.attempt !== attempt) return;
+      if (recovery.stopped && controller.signal.aborted) return;
+      const publish = (message: NewMessage) => replace(recovery.notice, message);
+      if (result.kind === 'ok') {
+        session.recoveries.delete(operationId);
+        exchanges.current.set(recovery.turn, { question: recovery.question, answer: result.answer });
+        publish({ role: 'assistant', reply: result.answer.reply, picks: result.answer.picks });
+        return;
+      }
+      if (result.kind === 'server_pending' && result.resume && !controller.signal.aborted) {
+        recovery.resume = result.resume;
+        return;
+      }
+      session.recoveries.delete(operationId);
+      publish({ role: 'notice', ...describeAskFailure(result), ...(result.kind === 'sign_in' ? { needsLogin: true } : {}) });
+    })();
+    recovery.running = running;
+    try { await running; }
+    finally { if (recovery.running === running) recovery.running = null; }
   }, [replace]);
 
   /** 每调用一次就是用户对一次请求的授权；这里只发一次，不重试。 */
@@ -92,7 +143,13 @@ export function useRecipeSession(ask: RecipeAsk | null) {
     const question = input.trim();
     const session = state.current;
     const generation = session.generation;
-    if (!ask || !question || session.abort || session.blocked) return;
+    if (!question || session.blocked) return;
+    const pending = [...session.recoveries.entries()].find(([, recovery]) => recovery.question === question);
+    if (pending) {
+      await pollRecovery(pending[0], pending[1], generation);
+      return;
+    }
+    if (!ask || session.abort) return;
     const controller = new AbortController();
     session.abort = controller;
     const turn = append({ role: 'user', text: question });
@@ -103,24 +160,21 @@ export function useRecipeSession(ask: RecipeAsk | null) {
     if (session.generation !== generation || session.abort !== controller) return;
     session.abort = null;
     setSending(false);
-    let notice: number | undefined;
     if (result.kind === 'server_pending' && result.resume) {
       const { operationId } = result;
-      notice = append({ role: 'notice', text: '会继续查询这次推荐的结果。', operationId });
-      const recovery = { controller, notice };
+      const notice = append({ role: 'notice', text: '会继续查询这次推荐的结果。', operationId });
+      const recovery: PendingRecovery = { controller, notice, question, turn, resume: result.resume, running: null, stopped: false, attempt: 0 };
       session.recoveries.set(operationId, recovery);
-      try { result = await result.resume(controller.signal); } catch { result = { kind: 'server_pending' }; }
-      if (session.generation !== generation || session.recoveries.get(operationId) !== recovery) return;
-      session.recoveries.delete(operationId);
-    }
-    const publish = (message: NewMessage) => notice === undefined ? append(message) : replace(notice, message);
-    if (result.kind === 'ok') {
-      exchanges.current.set(turn, { question, answer: result.answer });
-      publish({ role: 'assistant', reply: result.answer.reply, picks: result.answer.picks });
+      await pollRecovery(operationId, recovery, generation);
       return;
     }
-    publish({ role: 'notice', ...describeAskFailure(result), ...(result.kind === 'sign_in' ? { needsLogin: true } : {}) });
-  }, [ask, append, replace]);
+    if (result.kind === 'ok') {
+      exchanges.current.set(turn, { question, answer: result.answer });
+      append({ role: 'assistant', reply: result.answer.reply, picks: result.answer.picks });
+      return;
+    }
+    append({ role: 'notice', ...describeAskFailure(result), ...(result.kind === 'sign_in' ? { needsLogin: true } : {}) });
+  }, [ask, append, pollRecovery]);
 
   const openPanel = useCallback(() => {
     if (state.current.closePending) return;

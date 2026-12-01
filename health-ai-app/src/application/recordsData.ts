@@ -5,6 +5,7 @@
 import type { DashboardData } from '../domain/dashboard/dashboard.ts';
 import { loadDashboard } from '../infrastructure/persistence/dashboardRepository.ts';
 import { listRecordDates } from '../infrastructure/persistence/mealRepository.ts';
+import { createDatabaseScope } from '../infrastructure/persistence/sqlDatabase.ts';
 import type { AppDeps } from './deps.ts';
 
 export interface RecordsDataSource {
@@ -14,8 +15,8 @@ export interface RecordsDataSource {
 
 export function createRecordsDataSource(deps: AppDeps): RecordsDataSource {
   return {
-    loadDashboard: (date) => loadDashboard(deps.db, deps.now(), deps.tzOffsetMin(), date),
+    loadDashboard: (date) => loadDashboard(createDatabaseScope(deps.db), deps.now(), deps.tzOffsetMin(), date),
     // 补记最早日取全部已有统计日，不截取近 400 天。
-    listRecordDates: (today) => listRecordDates(deps.db, '0001-01-01', today),
+    listRecordDates: (today) => listRecordDates(createDatabaseScope(deps.db), '0001-01-01', today),
   };
 }

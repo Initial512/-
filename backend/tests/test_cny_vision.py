@@ -91,7 +91,13 @@ def test_readonly_balance_route_cannot_infer(tmp_path):
     ("lost_response", "kind"),
     [(False, "recognition"), (True, "recognition"), (False, "recipe")],
 )
-def test_paid_queue_one_attempt_and_mock_restore(env, tmp_path, lost_response, kind):  # noqa: F811
+def test_paid_queue_one_attempt_and_mock_restore(
+    env,  # noqa: F811
+    tmp_path,
+    lost_response,
+    kind,
+    monkeypatch,
+):
     """Continuous mode: one POST per request, then a reviewed switch back to mock."""
     from test_real_ai_continuous import YUAN, grant, sends, write_policy
 
@@ -126,20 +132,32 @@ def test_paid_queue_one_attempt_and_mock_restore(env, tmp_path, lost_response, k
         rid = submitted.json()["request_id"]
     else:
         endpoint = "/v1/ai/recognitions"
-        rid, body = recognition(env)
+        rid, body = recognition(env, "一碗米饭")
     raw = completion(kind)
     raw["usage"]["untrusted_extra"] = {"text": "provider-internal"}
     connection = FakeConnection(
         FakeResponse(200, [json.dumps(raw).encode()]),
         response_error=ConnectionError() if lost_response else None,
     )
+    provider_clock = iter((0, 1_234_000_000))
+    monkeypatch.setattr("app.worker.monotonic_ns", lambda: next(provider_clock))
     provider = RealVisionProvider(cfg, connection_factory=connection)
     assert Worker(env.queue, provider).run_one()
     assert [(method, path) for method, path, _, _ in connection.sent] == [
         ("POST", "/chat/completions")
     ]
+    sent_body = json.loads(connection.sent[0][2])
+    assert sent_body["response_format"] == {"type": "json_object"}
+    if kind == "recognition":
+        text_part = sent_body["messages"][1]["content"][0]
+        assert text_part["text"].endswith("用户补充线索：一碗米饭")
     terminal_state = "delivery_uncertain" if lost_response else "succeeded"
-    assert status(env, rid).json()["state"] == terminal_state
+    result = status(env, rid).json()
+    assert result["state"] == terminal_state
+    if not lost_response:
+        assert result["result"]["usage"].get("provider_latency_ms") == (
+            1234 if kind == "recognition" else None
+        )
     expected = (
         None
         if lost_response
@@ -168,6 +186,7 @@ def test_paid_queue_one_attempt_and_mock_restore(env, tmp_path, lost_response, k
             else:
                 assert row.usage["total_tokens"] == raw["usage"]["total_tokens"]
                 assert "untrusted_extra" not in row.usage
+                assert "provider_latency_ms" not in row.usage
     replay = env.client.post(
         endpoint,
         json=body,

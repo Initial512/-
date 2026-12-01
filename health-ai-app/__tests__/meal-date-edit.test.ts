@@ -61,8 +61,9 @@ test('App detail editing callbacks are local-only, refresh in place, and never a
   assert.doesNotMatch(callbacks, /authorizeJobs|queueMealCorrection|runQueue|runPendingJobs|pop\(|dispatch\(/);
   // 数据库更新仍走原仓储：日期保留事务，餐次保留单语句；二者都在 Application 用例内，行为测试见 meal-editing.test.tsx。
   const editing = readFileSync(new URL('../src/application/mealEditing.ts', import.meta.url), 'utf8');
-  assert.match(editing, /updateMealDate\(deps\.db/);
-  assert.match(editing, /setMealType\(deps\.db/);
-  assert.match(editing, /findMealRecord\(deps\.db/);
-  assert.match(editing, /loadDashboardMeal\(deps\.db/);
+  assert.match(editing, /const db = createDatabaseScope\(deps\.db\)/);
+  assert.match(editing, /updateMealDate\(db/);
+  assert.match(editing, /setMealType\(db/);
+  assert.match(editing, /findMealRecord\(db/);
+  assert.match(editing, /loadDashboardMeal\(db/);
 });

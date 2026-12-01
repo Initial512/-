@@ -1,4 +1,4 @@
-import type { SqlDatabase } from '../../infrastructure/persistence/sqlDatabase.ts';
+import { createDatabaseScope, registerDatabaseScope, type SqlDatabase } from '../../infrastructure/persistence/sqlDatabase.ts';
 
 export interface Dataset {
   dataset_id: string;
@@ -12,7 +12,7 @@ export class DatasetRegistry {
   private readonly id: () => string;
 
   constructor(db: SqlDatabase, id: () => string) {
-    this.db = db;
+    this.db = createDatabaseScope(db);
     this.id = id;
   }
 
@@ -90,4 +90,19 @@ export class DatasetLease {
   }
   assert() { if (!this.active) throw new Error('数据集已关闭'); }
   async close() { this.active = false; await Promise.allSettled([...this.work]); }
+}
+
+/** 为数据集租约包装数据库句柄，同时把租约透传到派生出的独立业务作用域。 */
+export function guardDatabaseWithLease(target: SqlDatabase, lease: DatasetLease): SqlDatabase {
+  const wrapped = new Proxy(target, {
+    get(obj, property) {
+      const value: unknown = Reflect.get(obj, property);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => lease.run(() => Promise.resolve(Reflect.apply(value, obj, args)));
+    },
+  });
+  return registerDatabaseScope(wrapped, () => {
+    const scoped = createDatabaseScope(target);
+    return scoped === target ? wrapped : guardDatabaseWithLease(scoped, lease);
+  });
 }

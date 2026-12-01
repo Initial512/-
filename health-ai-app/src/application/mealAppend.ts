@@ -4,7 +4,7 @@
  * 只作为安全测试夹具保留在 __tests__/helpers/legacyMealAppend.ts；不得在界面中重新接入逐次授权弹窗。
  */
 import { resolveAppend } from '../infrastructure/persistence/appendPhotoRepository.ts';
-import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 
 export interface MealAppendDeps {
   db: SqlDatabase;
@@ -19,6 +19,6 @@ export interface MealAppend {
 
 export function createMealAppend(deps: MealAppendDeps): MealAppend {
   return {
-    resolvePendingAppend: ({ mealId, jobId, indices }) => resolveAppend(deps.db, mealId, jobId, indices, deps.now()),
+    resolvePendingAppend: ({ mealId, jobId, indices }) => resolveAppend(createDatabaseScope(deps.db), mealId, jobId, indices, deps.now()),
   };
 }

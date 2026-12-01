@@ -38,7 +38,7 @@ test('production camera wiring saves locally before explicit consent and removes
   const read = (file: string) => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
   const overlay = read('src/app/overlays/CameraOverlay.tsx');
   const capture = read('src/app/usePhotoCapture.ts');
-  assert.match(capture, /void save\(1, next\)/);
+  assert.match(capture, /void save\(1, next, confirmedAt\)/);
   assert.match(capture, /runQueue\(deps, 'manual', first.jobId\)/);
   assert.match(overlay, /onRecognize=\{photoActions\.recognize\}/);
   assert.doesNotMatch(read('App.tsx'), /launchCameraAsync|PhotoDraftSheet/);

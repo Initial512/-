@@ -23,11 +23,12 @@ from app.db import AIRequest
 from app.auth import Auth, Fault
 from app.mail import MockMailer, FileTestMailbox
 from app.provider import BUNDLE, MockProvider
-from app.schemas import Recognition, Recipe, Status, Error
+from app.schemas import Recognition, Recipe, Status, Error, decode_jpeg
 from app.queue import Queue
 from app.recipes import recipe_routes
 from app.health_sync import HealthSync
 from app.meal_photos import PHOTO_REQUEST_BYTES
+from app.observability import configure_logging
 
 logger = logging.getLogger("qingshi.audit")
 
@@ -103,7 +104,8 @@ class RequestLimits:
         state["body_complete"] = False
         size, disconnected, oversized = 0, False, False
         rejected_body = None
-        deadline = asyncio.get_running_loop().time() + self.body_timeout
+        started = asyncio.get_running_loop().time()
+        deadline = started + self.body_timeout
         path = scope["path"]
         photo_storage = path.startswith("/v1/sync/photos/")
         max_body_bytes = (
@@ -140,12 +142,32 @@ class RequestLimits:
                     ("/health/", "/v1/auth/", "/v1/me", "/v1/ai/", "/v1/sync/")
                 ):
                     headers["Cache-Control"] = "no-store"
+                route_obj = scope.get("route")
+                route = getattr(route_obj, "path", None)
+                if route is None and (
+                    path in HEAVY_ROUTES
+                    or path
+                    in {
+                        "/health/live",
+                        "/health/ready",
+                        "/v1/ai/recipe-recommendations",
+                        "/v1/sync/push",
+                        "/v1/sync/pull",
+                    }
+                ):
+                    route = path
+                duration_ms = round(
+                    (asyncio.get_running_loop().time() - started) * 1000, 1
+                )
                 logger.info(
                     json.dumps(
                         {
                             "event": "http",
                             "request_id": trace,
+                            "method": scope["method"],
+                            "route": route,
                             "status": message["status"],
+                            "duration_ms": duration_ms,
                         }
                     )
                 )
@@ -257,6 +279,7 @@ async def ensure_body_limit(request: Request):
 
 
 def create_app(settings=None, provider=None, mailer=None, clock=None):
+    configure_logging()
     cfg = settings or Settings()
     if cfg.environment == "production" and cfg.service_role != "api":
         raise ValueError("API requires the api service role")
@@ -369,9 +392,11 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
                     .scalars()
                     .all()
                 )
-                if revisions != ["0017"]:
+                if revisions != ["0020"]:
                     raise Fault(503, "schema_not_ready")
                 conn.execute(text("SELECT photo_receipt FROM health_sync_consents LIMIT 0"))
+                conn.execute(text("SELECT created_at_ms FROM ai_requests LIMIT 0"))
+                conn.execute(text("SELECT upload_id,content_kid,generation,meal_revision FROM meal_photo_backups LIMIT 0"))
                 for table in (
                     "auth_sessions",
                     "health_sync_heads",
@@ -380,6 +405,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
                     "health_sync_snapshot_items",
                     "meal_photo_backups",
                     "meal_photo_chunks",
+                    "photo_quotas",
                     "ai_control",
                     "ai_reservations",
                     "budget_accounts",
@@ -474,6 +500,13 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         owner=Depends(auth),
         idempotency_key: str = Header(alias="Idempotency-Key"),
     ):
+        try:
+            raw = decode_jpeg(body.image.base64)
+            # The client-supplied digest is verified here, never trusted.
+            if hashlib.sha256(raw).hexdigest() != body.image.sha256:
+                raise ValueError("invalid JPEG or hash")
+        except ValueError:
+            raise Fault(422, "invalid_params") from None
         return create(body, "recognition", request, owner)
 
     @app.post(

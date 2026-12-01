@@ -9,6 +9,7 @@ import { isMaintenanceActive, withLocalActivity } from '../src/infrastructure/ma
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { recognizeLatestPhoto as runPendingJobs } from './helpers/explicitRecognition.ts';
 import { setMealType } from '../src/infrastructure/persistence/mealRepository.ts';
+import { createDatabaseScope } from '../src/infrastructure/persistence/sqlDatabase.ts';
 import { confirmNutritionPlan, prepareNutritionPlan, saveHealthProfile, skipHealthOnboarding } from '../src/infrastructure/persistence/healthRepository.ts';
 import { makeEnv, writeFakePhoto } from './helpers/nodeAdapters.ts';
 
@@ -180,7 +181,7 @@ for (const operation of ['queue', 'photo'] as const) test(`clear drains an actua
     }
     await started;
     const clearing = clearAllData(env.deps);
-    assert.equal(await env.deps.db.getFirstAsync('SELECT * FROM data_clear_progress'), null);
+    assert.equal(await createDatabaseScope(env.deps.db).getFirstAsync('SELECT * FROM data_clear_progress'), null);
     release(); await inFlight; await clearing;
     for (const table of tables) assert.deepEqual(await env.deps.db.getAllAsync(`SELECT * FROM ${table}`), []);
     assert.deepEqual(await env.deps.files.listAllPhotos(), []);

@@ -4,7 +4,7 @@ import { assertEditingAvailable } from '../maintenanceLock.ts';
 import { loadFoodAttribution } from './foodAttributionRepository.ts';
 import { officialPhoto, retiredReplaceJob } from './jobFilters.ts';
 import { activeResultJson } from './sqlFragments.ts';
-import type { SqlDatabase, SqlExecutor } from './sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabase, type SqlExecutor } from './sqlDatabase.ts';
 import { parseFoodRecognition } from '../deepseek/foodRecognition.ts';
 
 import { APPEND_PREFIX } from '../../domain/meals/appendOperation.ts';
@@ -73,7 +73,8 @@ export async function acceptAllPendingAppends(db: SqlDatabase, now: number): Pro
 }
 
 /** Serialized review: preserve all current food columns; only selected candidates join the new snapshot. */
-export async function resolveAppend(db: SqlDatabase, mealId: string, jobId: string, selected: number[], now: number): Promise<void> {
+export async function resolveAppend(rawDb: SqlDatabase, mealId: string, jobId: string, selected: number[], now: number): Promise<void> {
+  const db = createDatabaseScope(rawDb);
   assertEditingAvailable();
   await db.transaction(tx => applyAppend(tx, mealId, jobId, selected, now));
 }

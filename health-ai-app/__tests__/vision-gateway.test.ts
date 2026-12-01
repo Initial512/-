@@ -75,6 +75,7 @@ test('cold app_start resumes a persisted managed operation without new POST, con
     assert.equal((await runPendingJobs(resumed, { localOnly: true, trigger: 'app_start' })).completed, 1);
     await runPendingJobs(resumed, { targetJobId: job.id, trigger: 'manual' });
     assert.equal((await reopened.db.getFirstAsync<{ n: number }>('SELECT count(*) AS n FROM food_items'))?.n, 1);
+    assert.equal((await reopened.db.getFirstAsync<{ latency_ms: number | null }>('SELECT latency_ms FROM ai_jobs WHERE id=?', [job.id]))?.latency_ms, null);
     assert.equal(reads, 1);
     assert.equal(submissions, 1);
     assert.deepEqual(await budget(), beforeRecovery);

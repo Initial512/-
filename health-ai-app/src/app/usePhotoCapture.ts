@@ -6,6 +6,7 @@ import type { AppDeps } from '../application/deps.ts';
 import { appendMealPhoto } from '../application/appendMealPhoto.ts';
 import { createMealEditing } from '../application/mealEditing.ts';
 import { submitPhoto } from '../application/submitPhoto.ts';
+import { startRecognitionTiming } from '../application/recognitionTiming.ts';
 import { computeMealDateEdit } from '../domain/time/mealDateEdit.ts';
 import { computeStatisticsDate, currentTzOffsetMinutes } from '../domain/time/statisticsDate.ts';
 import type { CameraAsset, CameraStage } from '../features/meals/MealCameraScreen.tsx';
@@ -78,7 +79,7 @@ export function usePhotoCapture({
     updateCameraSession(session);
   }, []);
 
-  const save = useCallback(async (times = 1, selected = pending) => {
+  const save = useCallback(async (times = 1, selected = pending, confirmedAt = performance.now()) => {
     if (!deps || !editing || !isCurrentRoute() || !selected || pendingRef.current?.photo !== selected
       || pendingRef.current.nav !== nav || submissionLock.current) return;
     const generation = lifetime.current.lifecycle;
@@ -96,7 +97,10 @@ export function usePhotoCapture({
           setCameraSession(null); setCameraPhoto(null); setPending(null); cameraMealId.current = undefined;
           if (isCurrentRoute()) dispatch({ type: 'push', route: { name: 'meal', mealId: selected.mealId, appendJobId: result.jobId } });
         }
-        if (isLive()) void runQueue(deps, 'manual', result.jobId);
+        if (isLive()) {
+          if (deps.visionGateway) startRecognitionTiming(deps.db, result.jobId, confirmedAt);
+          void runQueue(deps, 'manual', result.jobId);
+        }
         if (isLive()) {
           bumpDetailEpoch();
           await Promise.allSettled([refresh(deps), refreshRecordsAfterMealChange()]);
@@ -140,7 +144,10 @@ export function usePhotoCapture({
       // 识别路径不在这里刷新：runQueue 收尾会刷新一次，回到首页时 route 监听也会刷新，两次快照是重复的。
       if (selected.from !== 'internal') {
         setCameraSession(null); setCameraPhoto(null);
-        if (first?.created && first.jobId) void runQueue(deps, 'manual', first.jobId);
+        if (first?.created && first.jobId) {
+          if (deps.visionGateway) startRecognitionTiming(deps.db, first.jobId, confirmedAt);
+          void runQueue(deps, 'manual', first.jobId);
+        }
       }
       await refresh(deps);
     } catch (error) {
@@ -162,15 +169,15 @@ export function usePhotoCapture({
   }, [deps, editing, isCurrentRoute, pending, nav, lifetime, setCameraSession, setPending, refresh, refreshRecordsAfterMealChange,
     bumpDetailEpoch, runQueue, dispatch, recordsDate]);
 
-  const handleSelectedPhoto = useCallback((next: Pending) => {
+  const handleSelectedPhoto = useCallback((next: Pending, confirmedAt?: number) => {
     setPending(next);
     if (next.from === 'internal') return;
     setCameraSession({ from: next.from, origin: nav, recordsTargetDate: next.recordsTargetDate });
     setCameraPhoto(next.input.sourceUri);
-    void save(1, next);
+    void save(1, next, confirmedAt);
   }, [setPending, setCameraSession, nav, save]);
 
-  const acceptPhoto = useCallback((asset: CameraAsset, source: PhotoSource, from: Pending['from'], backfill = false) => {
+  const acceptPhoto = useCallback((asset: CameraAsset, source: PhotoSource, from: Pending['from'], backfill = false, confirmedAt?: number) => {
     if (!deps || !isCurrentRoute() || submissionLock.current) {
       void releaseAndroidPhoto(asset.fileId);
       return;
@@ -202,7 +209,7 @@ export function usePhotoCapture({
       setAlbumBackfill({ photo: next, nav });
       return;
     }
-    handleSelectedPhoto(next);
+    handleSelectedPhoto(next, confirmedAt);
   }, [deps, isCurrentRoute, nav, handleSelectedPhoto, setAlbumBackfill]);
 
   const pick = useCallback(async (source: PhotoSource, from: Pending['from'], backfill = false, mealId?: string, retakeOf?: string, recordsTargetDate?: string) => {
@@ -252,13 +259,13 @@ export function usePhotoCapture({
 
   const openRecordsCamera = useCallback((date: string) => { void pick('camera', 'records', false, undefined, undefined, date); }, [pick]);
 
-  const capture = useCallback((asset: CameraAsset) => {
+  const capture = useCallback((asset: CameraAsset, confirmedAt?: number) => {
     if (!cameraSession || cameraSessionRef.current !== cameraSession || cameraSession.origin !== nav
       || cameraStage !== 'capture' || pickerLock.current) {
       void releaseAndroidPhoto(asset.fileId);
       return;
     }
-    acceptPhoto(asset, 'camera', cameraSession.from);
+    acceptPhoto(asset, 'camera', cameraSession.from, false, confirmedAt);
   }, [cameraSession, cameraStage, nav, acceptPhoto]);
 
   const pickFromCamera = useCallback(() => {
@@ -290,6 +297,7 @@ export function usePhotoCapture({
   const confirmBackfill = useCallback((date: string, slot: Parameters<typeof backfillCapturedAt>[1]) => {
     if (!deps || !isCurrentRoute() || !albumBackfill || albumBackfill.nav !== nav
       || backfillRef.current !== albumBackfill || submissionLock.current) return;
+    const confirmedAt = performance.now();
     const currentDay = computeStatisticsDate(deps.now(), deps.tzOffsetMin());
     const selectedDate = clampBackfillDate(date, minSelectableDate(currentDay), currentDay);
     const photo = albumBackfill.photo;
@@ -297,7 +305,7 @@ export function usePhotoCapture({
     const next = { ...photo, input: { ...photo.input,
       capturedAtUtc: backfillCapturedAt(selectedDate, slot, tz), captureTzOffsetMin: tz } };
     setAlbumBackfill(null);
-    handleSelectedPhoto(next);
+    handleSelectedPhoto(next, confirmedAt);
   }, [deps, isCurrentRoute, nav, albumBackfill, minSelectableDate, setAlbumBackfill, handleSelectedPhoto]);
 
   const retake = useCallback((mealId: string) => {

@@ -6,6 +6,7 @@ import { assertMealCanChangePhotos } from '../infrastructure/persistence/appendP
 import { APPEND_PREFIX } from '../domain/meals/appendOperation.ts';
 import { officialPhoto } from '../infrastructure/persistence/jobFilters.ts';
 import { PROMPT_VERSION } from '../infrastructure/deepseek/config.ts';
+import { createDatabaseScope } from '../infrastructure/persistence/sqlDatabase.ts';
 
 type Result = { created: boolean; mealId: string; jobId: string };
 const inFlight = new Map<string, Promise<Result>>();
@@ -17,7 +18,8 @@ export function appendMealPhoto(deps: AppDeps, input: SubmitPhotoInput & { mealI
   inFlight.set(key, promise);
   return promise;
 }
-async function save(deps: AppDeps, input: SubmitPhotoInput & { mealId: string }): Promise<Result> {
+async function save(rawDeps: AppDeps, input: SubmitPhotoInput & { mealId: string }): Promise<Result> {
+  const deps: AppDeps = { ...rawDeps, db: createDatabaseScope(rawDeps.db) };
   const key = `${APPEND_PREFIX}${encodeURIComponent(input.mealId)}:${encodeURIComponent(input.clientOpId)}`;
   const existing = await deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE idempotency_key=?', [key]);
   if (existing) return { created: false, mealId: input.mealId, jobId: existing.id };

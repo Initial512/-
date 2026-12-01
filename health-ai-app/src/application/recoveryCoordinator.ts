@@ -1,11 +1,12 @@
 import type { FontEvidence, NativeConfigurationToken } from '../infrastructure/config/nativeConfig.ts';
-import type { SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
+import { createDatabaseScope, type SqlDatabase } from '../infrastructure/persistence/sqlDatabase.ts';
 
 export type { FontEvidence } from '../infrastructure/config/nativeConfig.ts';
 export interface RecoveryPermit { check(): Promise<boolean> }
 const SETTING = 'queue_font_baseline_v1';
 /** Only event comparison writes the baseline. A blocked event cannot be cleared by network/timer events. */
 export function createRecoveryCoordinator(db: SqlDatabase, read: () => Promise<FontEvidence | null>) {
+  const scopedDb = createDatabaseScope(db);
   let chain: Promise<unknown> = Promise.resolve();
   const sample = async () => {
     try { const v = await read(); return v && Number.isFinite(v.scale) && v.scale > 0 ? v : null; }
@@ -20,7 +21,7 @@ export function createRecoveryCoordinator(db: SqlDatabase, read: () => Promise<F
         if (manual) return { check: async () => true };
         if (!current?.trusted) return null;
         let allowed = false;
-        await db.transaction(async (tx) => {
+        await scopedDb.transaction(async (tx) => {
           const row = await tx.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key=?', [SETTING]);
           let prior: { scale?: number; blocked?: boolean; native?: NativeConfigurationToken; blockedResume?: number } | null = null;
           try { prior = row ? JSON.parse(row.value) : null; } catch { /* unknown baseline */ }

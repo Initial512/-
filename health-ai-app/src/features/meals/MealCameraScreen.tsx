@@ -38,7 +38,7 @@ export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing';
 export function MealCameraScreen({ uri, stage, message, cameraPhotos, onCapture, onLibrary, onClose, onReturnHome, onCancelReview, onRecognize }: {
   uri: string | null; stage: CameraStage; message: string | null;
   cameraPhotos: CameraPhotoPort;
-  onCapture: (asset: CameraAsset) => void; onLibrary: () => void; onClose: () => void; onReturnHome?: () => void; onCancelReview: () => void; onRecognize: () => void;
+  onCapture: (asset: CameraAsset, confirmedAt?: number) => void; onLibrary: () => void; onClose: () => void; onReturnHome?: () => void; onCancelReview: () => void; onRecognize: () => void;
 }) {
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [cameraReady, setCameraReady] = useState(false);
@@ -79,6 +79,7 @@ export function MealCameraScreen({ uri, stage, message, cameraPhotos, onCapture,
   useEffect(() => { const sub = AppState.addEventListener('change', next => {setForeground(next === 'active'); setCameraReady(false); if (next === 'active') {setCameraError(false); void getPermission().catch(() => setCameraError(true));}}); return () => sub.remove(); }, [getPermission]);
   const take = async () => {
     if (!cameraReady || capturing || !camera.current) return;
+    const confirmedAt = performance.now();
     setCapturing(true);
     const view = camera.current;
     try {
@@ -89,7 +90,7 @@ export function MealCameraScreen({ uri, stage, message, cameraPhotos, onCapture,
         return;
       }
       try {
-        onCapture(asset);
+        onCapture(asset, confirmedAt);
       } catch (error) {
         await cameraPhotos.release(asset);
         throw error;

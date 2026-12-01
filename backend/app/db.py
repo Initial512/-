@@ -53,6 +53,7 @@ class AIRequest(Base):
     created_at: Mapped[int] = mapped_column(
         Integer, default=0, server_default="0", index=True
     )
+    created_at_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     expires_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
     delivery: Mapped[str] = mapped_column(
@@ -543,6 +544,20 @@ from app.immutability import protect_counter  # noqa: E402
 protect_counter(Base.metadata.tables["ai_send_limits"])
 
 
+class PhotoQuota(Base):
+    __tablename__ = "photo_quotas"
+    __table_args__ = (
+        CheckConstraint(
+            "object_count >= 0 AND byte_size >= 0 AND pending_bytes >= 0"
+        ),
+    )
+    scope: Mapped[str] = mapped_column(String(8), primary_key=True)
+    scope_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    object_count: Mapped[int] = mapped_column(BigInteger)
+    byte_size: Mapped[int] = mapped_column(BigInteger)
+    pending_bytes: Mapped[int] = mapped_column(BigInteger)
+
+
 class MealPhotoBackup(Base):
     __tablename__ = "meal_photo_backups"
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
@@ -554,6 +569,10 @@ class MealPhotoBackup(Base):
     deleted: Mapped[bool] = mapped_column(Boolean)
     verified_at: Mapped[int | None] = mapped_column(Integer)
     updated_at: Mapped[int] = mapped_column(Integer, default=0, index=True)
+    upload_id: Mapped[str | None] = mapped_column(String(36))
+    content_kid: Mapped[str | None] = mapped_column(String(16))
+    generation: Mapped[int | None] = mapped_column(Integer)
+    meal_revision: Mapped[int | None] = mapped_column(Integer)
 
 
 class MealPhotoChunk(Base):

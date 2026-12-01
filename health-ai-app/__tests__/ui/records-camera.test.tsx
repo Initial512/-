@@ -168,7 +168,7 @@ describe('MealCameraScreen permissions and review cancellation', () => {
       const pending = new Promise<typeof asset | undefined>((resolve, reject) => { settle = resolve; fail = reject; });
       const capture = jest.fn<CameraPhotoPort['capture']>().mockReturnValue(pending);
       const release = jest.fn<CameraPhotoPort['release']>().mockResolvedValue(undefined);
-      const onCapture = jest.fn<(asset: CameraAsset) => void>(() => {
+      const onCapture = jest.fn<(asset: CameraAsset, confirmedAt?: number) => void>(() => {
         if (scenario === 'rejected handoff') throw new Error('consumer rejected the photo');
       });
       try {
@@ -189,7 +189,7 @@ describe('MealCameraScreen permissions and review cancellation', () => {
           if (scenario === 'failure') fail(new Error('camera failed'));
           else settle(scenario === 'cancel' ? undefined : asset);
         });
-        if (scenario === 'success' || scenario === 'rejected handoff') expect(onCapture).toHaveBeenCalledWith(asset);
+        if (scenario === 'success' || scenario === 'rejected handoff') expect(onCapture).toHaveBeenCalledWith(asset, expect.any(Number));
         else expect(onCapture).not.toHaveBeenCalled();
         if (scenario === 'unmount' || scenario === 'rejected handoff') expect(release).toHaveBeenCalledWith(asset);
         else expect(release).not.toHaveBeenCalled();

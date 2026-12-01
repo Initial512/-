@@ -67,6 +67,7 @@ test.each(['consent_required', 'idle'] as const)('home opens without a cloud con
     getStatus: jest.fn(async () => status),
     grantConsent: jest.fn(),
     start: jest.fn(),
+    pause: jest.fn(),
     subscribeToRemoteChanges: jest.fn(() => () => {}),
   };
   env.deps.sync = sync as unknown as CloudSyncController;
@@ -90,7 +91,7 @@ test('托管云同步经过通用设置打开，返回时恢复通用设置', as
   env.deps.recipeCatalog = {} as NonNullable<typeof env.deps.recipeCatalog>;
   const status: CloudSyncStatus = { phase: 'consent_required', pending: 0, lastError: null, retryAfter: 0, consentChecked: true };
   env.deps.sync = {
-    getStatus: jest.fn(async () => status), start: jest.fn(), subscribeToRemoteChanges: jest.fn(() => () => {}),
+    getStatus: jest.fn(async () => status), start: jest.fn(), pause: jest.fn(), subscribeToRemoteChanges: jest.fn(() => () => {}),
   } as unknown as CloudSyncController;
   await render(<App />);
   await fireEvent.press(await screen.findByRole('button', { name: '我的' }));
@@ -110,7 +111,7 @@ test('S-07 真实路由仅顶部设置页周期读取，返回立即刷新且旧
   env.deps.recipeCatalog = {} as NonNullable<typeof env.deps.recipeCatalog>;
   const status: CloudSyncStatus = { phase: 'consent_required', pending: 0, lastError: null, retryAfter: 0, consentChecked: true };
   const getStatus = jest.fn(async () => status);
-  env.deps.sync = { getStatus, start: jest.fn(), subscribeToRemoteChanges: jest.fn(() => () => {}) } as unknown as CloudSyncController;
+  env.deps.sync = { getStatus, start: jest.fn(), pause: jest.fn(), subscribeToRemoteChanges: jest.fn(() => () => {}) } as unknown as CloudSyncController;
   const view = await render(<App />);
   try {
     await fireEvent.press(await screen.findByRole('button', { name: '我的' }));
@@ -144,7 +145,7 @@ test('S-07 真实路由首次读取挂起时快速往返复用请求，仅顶部
   const enabled: CloudSyncStatus = { ...status, phase: 'idle', consentActive: true, canRevokeConsent: true };
   const requests: ((value: CloudSyncStatus) => void)[] = [];
   const getStatus = jest.fn<CloudSyncController['getStatus']>(() => new Promise(resolve => requests.push(resolve)));
-  env.deps.sync = { getStatus, start: jest.fn(), subscribeToRemoteChanges: jest.fn(() => () => {}) } as unknown as CloudSyncController;
+  env.deps.sync = { getStatus, start: jest.fn(), pause: jest.fn(), subscribeToRemoteChanges: jest.fn(() => () => {}) } as unknown as CloudSyncController;
   const view = await render(<App />);
   try {
     await fireEvent.press(await screen.findByRole('button', { name: '我的' }));
@@ -186,7 +187,7 @@ test('S-07 真实路由动作后状态生效，两个设置页都拒绝动作前
   const requests: ((value: CloudSyncStatus) => void)[] = [];
   const getStatus = jest.fn<CloudSyncController['getStatus']>(() => new Promise(resolve => requests.push(resolve)));
   const runNow = jest.fn<CloudSyncController['runNow']>(async () => undefined);
-  env.deps.sync = { getStatus, runNow, start: jest.fn(), subscribeToRemoteChanges: jest.fn(() => () => {}) } as unknown as CloudSyncController;
+  env.deps.sync = { getStatus, runNow, start: jest.fn(), pause: jest.fn(), subscribeToRemoteChanges: jest.fn(() => () => {}) } as unknown as CloudSyncController;
   const view = await render(<App />);
   try {
     await fireEvent.press(await screen.findByRole('button', { name: '我的' }));
