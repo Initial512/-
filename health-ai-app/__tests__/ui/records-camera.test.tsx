@@ -1,24 +1,38 @@
 import { describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { aggregateDashboard, type DashboardMeal } from '../../src/domain/dashboard/dashboard.ts';
 import { RecordsScreen } from '../../src/features/records/RecordsScreen.tsx';
 import { DatePickerSheet } from '../../src/features/records/DatePickerSheet.tsx';
 import { MealCameraScreen, CameraPresentation, type CameraAsset, type CameraPhotoPort } from '../../src/features/meals/MealCameraScreen.tsx';
+import { CameraOverlay } from '../../src/app/overlays/CameraOverlay.tsx';
 import { MoonlightProvider } from '../../src/ui/moonlight/theme.tsx';
 import { mealTitle } from '../../src/features/meals/presentation.ts';
+import type { PhotoTempSaveResult } from '../../modules/photo-temp/index.ts';
 
 const cameraPhotos = { capture: async () => undefined, release: async () => {} };
 
 const mockCameraPermissionRequest = jest.fn(async (): Promise<{ granted: boolean; canAskAgain: boolean }> => ({ granted: false, canAskAgain: false }));
 let mockCameraPermissionState = { granted: false, canAskAgain: false };
+const mockTakePictureAsync = jest.fn<(options?: unknown) => Promise<{ nativeRefType: 'image'; release: () => void }>>();
+const mockSavePictureRef = jest.fn<(ref: unknown, options?: unknown) => Promise<PhotoTempSaveResult>>();
+jest.mock('../../src/infrastructure/photos/androidPhotoTemp.ts', () => ({
+  getAndroidPhotoTemp: jest.fn(async () => ({ savePictureRef: mockSavePictureRef })),
+  releaseAndroidPhoto: jest.fn(async () => {}),
+}));
 jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-camera', () => {
   const React = jest.requireActual('react') as typeof import('react');
   const { View } = jest.requireActual('react-native') as typeof import('react-native');
+  class CameraView extends React.Component<object> {
+    takePictureAsync = mockTakePictureAsync;
+    render() {
+      return React.createElement(View, { ...this.props, testID: 'test-camera-view' });
+    }
+  }
   return {
-    CameraView: (props: object) => React.createElement(View, { ...props, testID: 'test-camera-view' }),
+    CameraView,
     useCameraPermissions: () => [mockCameraPermissionState, mockCameraPermissionRequest, jest.fn()],
   };
 });
@@ -200,6 +214,87 @@ describe('MealCameraScreen permissions and review cancellation', () => {
       }
     },
   );
+
+  test('CameraOverlay shutter bridges preview rendering, original fallback and late-error isolation', async () => {
+    const previousPlatform = Platform.OS;
+    const previousAppState = AppState.currentState;
+    Platform.OS = 'android';
+    AppState.currentState = 'active';
+    mockCameraPermissionState = { granted: true, canAskAgain: true };
+    const originalA = 'file:///cache/photo-temp/session/a.jpg';
+    const previewA = 'file:///cache/photo-temp/session/a.preview.jpg';
+    const originalB = 'file:///cache/photo-temp/session/b.jpg';
+    const previewB = 'file:///cache/photo-temp/session/b.preview.jpg';
+    const pictureRefRelease = jest.fn();
+    mockTakePictureAsync.mockResolvedValue({ nativeRefType: 'image', release: pictureRefRelease });
+    mockSavePictureRef.mockResolvedValue({
+      fileId: '11111111-1111-4111-8111-111111111111', uri: originalA, width: 4000, height: 3000,
+      byteSize: 4_800_000, sessionId: 'session', format: 'jpg', qualityPercent: 100,
+      previewUri: previewA, previewWidth: 1120, previewHeight: 840, previewByteSize: 120_000,
+    });
+    const onCapture = jest.fn<(asset: CameraAsset, confirmedAt?: number) => void>();
+    const recognize = jest.fn();
+    type OverlayPhoto = React.ComponentProps<typeof CameraOverlay>['photo'];
+    const makePhoto = ({ from = 'home', uri = null, originalUri = null, stage = 'capture' }: {
+      from?: 'home' | null; uri?: string | null; originalUri?: string | null; stage?: 'capture' | 'saving';
+    } = {}): OverlayPhoto => ({
+      state: {
+        cameraFrom: from, cameraPhoto: uri, cameraStage: stage, submitMsg: null,
+        pending: originalUri ? { input: { sourceUri: originalUri } } : null,
+      },
+      actions: {
+        capture: onCapture, pickFromCamera: jest.fn(), closeCamera: jest.fn(), returnHomeFromRecognition: jest.fn(),
+        cancelReview: jest.fn(), recognize,
+      },
+    }) as unknown as OverlayPhoto;
+    const renderOverlay = (photo: OverlayPhoto) => <Providers><CameraOverlay photo={photo} /></Providers>;
+
+    try {
+      const view = await render(renderOverlay(makePhoto()));
+      await fireEvent(screen.getByTestId('test-camera-view'), 'cameraReady');
+      await fireEvent.press(screen.getByRole('button', { name: '拍下这一餐' }));
+      await waitFor(() => expect(mockTakePictureAsync).toHaveBeenCalledTimes(1));
+      expect(mockTakePictureAsync).toHaveBeenCalledWith({ pictureRef: true, quality: 1, exif: false, shutterSound: false });
+      await waitFor(() => expect(pictureRefRelease).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(mockSavePictureRef).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(onCapture).toHaveBeenCalledTimes(1));
+      const [asset, confirmedAt] = onCapture.mock.calls[0]!;
+      expect(asset).toMatchObject({ uri: originalA, previewUri: previewA });
+      expect(asset.capturedAtUtc).toEqual(expect.any(Number));
+      expect(confirmedAt).toEqual(expect.any(Number));
+      expect(pictureRefRelease).toHaveBeenCalledTimes(1);
+
+      // 正常先显示有界预览；预览加载失败后，仅展示来源切到该照片原图。
+      await view.rerender(renderOverlay(makePhoto({ uri: previewA, originalUri: originalA, stage: 'saving' })));
+      const previewImageA = screen.getByLabelText('本次选择的餐食照片');
+      expect(previewImageA.props.source).toEqual({ uri: previewA });
+      const latePreviewErrorA = previewImageA.props.onError as () => void;
+      await fireEvent(previewImageA, 'error');
+      expect(screen.getByLabelText('本次选择的餐食照片').props.source).toEqual({ uri: originalA });
+      await act(async () => latePreviewErrorA());
+      expect(screen.getByLabelText('本次选择的餐食照片').props.source).toEqual({ uri: originalA });
+
+      // 重拍后的旧错误不能替换 B；取消和退出后的旧错误也不能恢复任何预览或重复提交。
+      await view.rerender(renderOverlay(makePhoto({ uri: previewB, originalUri: originalB, stage: 'saving' })));
+      expect(screen.getByLabelText('本次选择的餐食照片').props.source).toEqual({ uri: previewB });
+      await act(async () => latePreviewErrorA());
+      expect(screen.getByLabelText('本次选择的餐食照片').props.source).toEqual({ uri: previewB });
+      const latePreviewErrorB = screen.getByLabelText('本次选择的餐食照片').props.onError as () => void;
+
+      await view.rerender(renderOverlay(makePhoto()));
+      await act(async () => { latePreviewErrorA(); latePreviewErrorB(); });
+      expect(screen.queryByLabelText('本次选择的餐食照片')).toBeNull();
+      await view.rerender(renderOverlay(makePhoto({ from: null })));
+      await act(async () => { latePreviewErrorA(); latePreviewErrorB(); });
+      expect(screen.queryByLabelText('本次选择的餐食照片')).toBeNull();
+      expect(onCapture).toHaveBeenCalledTimes(1);
+      expect(recognize).not.toHaveBeenCalled();
+      await view.unmount();
+    } finally {
+      Platform.OS = previousPlatform;
+      AppState.currentState = previousAppState;
+    }
+  });
 
   test('denied photo-library permission stays empty and does not query private photos', async () => {
     const { readAlbumThumbnail } = jest.requireActual('../../src/features/meals/albumThumbnail.ts') as typeof import('../../src/features/meals/albumThumbnail.ts');

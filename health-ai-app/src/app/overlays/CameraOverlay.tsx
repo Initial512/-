@@ -31,8 +31,8 @@ const cameraPhotos: CameraPhotoPort = {
 export function CameraOverlay({ photo }: {
   photo: ReturnType<typeof usePhotoCapture>;
 }) {
-  const { state: { cameraFrom, cameraPhoto, cameraStage, submitMsg }, actions: photoActions } = photo;
-  return cameraFrom ? <MealCameraScreen cameraPhotos={cameraPhotos} uri={cameraPhoto} stage={cameraStage} message={submitMsg}
+  const { state: { cameraFrom, cameraPhoto, cameraStage, submitMsg, pending }, actions: photoActions } = photo;
+  return cameraFrom ? <MealCameraScreen cameraPhotos={cameraPhotos} uri={cameraPhoto} fallbackUri={pending?.input.sourceUri ?? null} stage={cameraStage} message={submitMsg}
     onCapture={photoActions.capture} onLibrary={photoActions.pickFromCamera}
     onClose={photoActions.closeCamera} onReturnHome={photoActions.returnHomeFromRecognition} onCancelReview={photoActions.cancelReview}
     onRecognize={photoActions.recognize} /> : null;

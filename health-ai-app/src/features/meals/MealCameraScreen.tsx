@@ -35,8 +35,8 @@ export type CameraPhotoPort = {
 export type CameraStage = 'capture' | 'review' | 'saving' | 'recognizing';
 
 /** Production camera shell. Camera/network/storage are provided by the existing application flow. */
-export function MealCameraScreen({ uri, stage, message, cameraPhotos, onCapture, onLibrary, onClose, onReturnHome, onCancelReview, onRecognize }: {
-  uri: string | null; stage: CameraStage; message: string | null;
+export function MealCameraScreen({ uri, fallbackUri, stage, message, cameraPhotos, onCapture, onLibrary, onClose, onReturnHome, onCancelReview, onRecognize }: {
+  uri: string | null; fallbackUri?: string | null; stage: CameraStage; message: string | null;
   cameraPhotos: CameraPhotoPort;
   onCapture: (asset: CameraAsset, confirmedAt?: number) => void; onLibrary: () => void; onClose: () => void; onReturnHome?: () => void; onCancelReview: () => void; onRecognize: () => void;
 }) {
@@ -115,7 +115,7 @@ export function MealCameraScreen({ uri, stage, message, cameraPhotos, onCapture,
   }
   return <Modal visible animationType="slide" onRequestClose={close} statusBarTranslucent>
     <StatusBar style="light" />
-    <CameraPresentation albumUri={albumUri} uri={uri} stage={stage} message={message} unavailable={!uri && unavailable} permissionLoading={state === 'loading' && !cameraError} cameraError={cameraError} onRetry={() => { setCameraReady(false); setCameraError(false); setCameraAttempt(n => n + 1); }}
+    <CameraPresentation albumUri={albumUri} uri={uri} fallbackUri={fallbackUri} stage={stage} message={message} unavailable={!uri && unavailable} permissionLoading={state === 'loading' && !cameraError} cameraError={cameraError} onRetry={() => { setCameraReady(false); setCameraError(false); setCameraAttempt(n => n + 1); }}
       interactionBusy={capturing} onClose={close} onLibrary={() => {if (!busy) void openLibrary();}} onTake={() => {void take();}} shutterDisabled={!cameraReady || capturing}
       torch={torch} onTorch={() => setTorch(v => !v)} onSettings={() => { void Linking.openSettings(); }}
       camera={!uri && !unavailable && foreground ? <CameraView key={cameraAttempt} ref={camera} style={StyleSheet.absoluteFill} facing="back" mode="picture" enableTorch={torch} onCameraReady={() => setCameraReady(true)} onMountError={() => setCameraError(true)} /> : null}
@@ -128,8 +128,8 @@ export function MealCameraScreen({ uri, stage, message, cameraPhotos, onCapture,
 }
 
 /** Same renderable view used by the real camera and isolated web state captures. */
-export function CameraPresentation({albumUri, uri, stage, message, unavailable, permissionLoading = false, cameraError = false, onRetry, camera, torch = false, onTorch, onSettings, onClose, onLibrary, onTake, shutterDisabled = false, interactionBusy = false}: {
-  albumUri?: string | null; uri: string | null; stage: Exclude<CameraStage, 'recognizing'>; message?: string | null; unavailable: boolean; permissionLoading?: boolean; cameraError?: boolean; onRetry?: () => void; camera?: React.ReactNode; torch?: boolean;
+export function CameraPresentation({albumUri, uri, fallbackUri, stage, message, unavailable, permissionLoading = false, cameraError = false, onRetry, camera, torch = false, onTorch, onSettings, onClose, onLibrary, onTake, shutterDisabled = false, interactionBusy = false}: {
+  albumUri?: string | null; uri: string | null; fallbackUri?: string | null; stage: Exclude<CameraStage, 'recognizing'>; message?: string | null; unavailable: boolean; permissionLoading?: boolean; cameraError?: boolean; onRetry?: () => void; camera?: React.ReactNode; torch?: boolean;
   onTorch: () => void; onSettings: () => void; onClose: () => void; onLibrary: () => void; onTake: () => void; shutterDisabled?: boolean; interactionBusy?: boolean;
 }) {
   const [brokenAlbumUri, setBrokenAlbumUri] = useState<string | null>(null);
@@ -172,7 +172,7 @@ export function CameraPresentation({albumUri, uri, stage, message, unavailable, 
         setFrameOrigin(current => current?.x === x && current.y === y ? current : {x, y});
       }}>
         <View testID="camera-scan-frame" style={[s.frame, {width:size,height:size}]}>
-          {uri ? <Image source={{uri}} resizeMode="cover" style={[StyleSheet.absoluteFill,{borderRadius:20}]} accessibilityLabel="本次选择的餐食照片" /> : null}
+          {uri ? <CameraPreviewImage key={JSON.stringify([uri, fallbackUri])} uri={uri} fallbackUri={fallbackUri} /> : null}
           {[s.cornerTL,s.cornerTR,s.cornerBL,s.cornerBR].map((corner,i) => <View key={i} style={[s.corner,corner]} />)}
           {uri ? null : <Animated.View style={{position:'absolute',left:4,right:4,height:4,transform:[{translateY:scan.interpolate({inputRange:[0,1],outputRange:[20,size-24]})}]}}>
             <Svg width="100%" height={4}><Defs><LinearGradient id="camera-scan" x1="0" x2="1"><Stop offset="0" stopColor={colors.blue} stopOpacity={0}/><Stop offset=".5" stopColor={colors.blue}/><Stop offset="1" stopColor={colors.blue} stopOpacity={0}/></LinearGradient></Defs><Rect width="100%" height={4} fill="url(#camera-scan)" /></Svg>
@@ -187,6 +187,13 @@ export function CameraPresentation({albumUri, uri, stage, message, unavailable, 
       <Pressable accessibilityRole="button" accessibilityLabel="从相册选择" disabled={locked} onPress={onLibrary} style={s.album}><AlbumThumbnail uri={brokenAlbumUri === albumUri ? null : albumUri} onError={() => setBrokenAlbumUri(albumUri ?? null)} /></Pressable>
     </View> : null}
   </View>;
+}
+function CameraPreviewImage({ uri, fallbackUri }: { uri: string; fallbackUri?: string | null }) {
+  const sources = fallbackUri && fallbackUri !== uri ? [uri, fallbackUri] : [uri];
+  const [attempt, setAttempt] = useState(0);
+  const current = sources[attempt] ?? uri;
+  return <Image key={current} source={{ uri: current }} resizeMode="cover" style={[StyleSheet.absoluteFill, { borderRadius: 20 }]}
+    onError={() => setAttempt(n => n === attempt && attempt < sources.length - 1 ? n + 1 : n)} accessibilityLabel="本次选择的餐食照片" />;
 }
 /** 相机黑底上的按钮：主按钮白底墨字，次按钮透明底白描边。站内墨色主按钮放在黑底上几乎看不见。 */
 function DarkButton({label, onPress, primary = false, disabled = false}: {label: string; onPress: () => void; primary?: boolean; disabled?: boolean}) {
