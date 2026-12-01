@@ -1,0 +1,13 @@
+# <links>/to-results -> <dir>/results (symlink); <links>/results is an unrelated decoy directory
+# target: <links>/to-results/../results/new/deep
+# kernel (mkdir) resolves it to <dir>/results/new/deep; bash logical cd resolves it to <links>/results/new/deep
+
+## run.sh from f1e5dca3154158091e420c1b0ebd262bda2e62eb (check: logical cd; write: kernel)
+exit=0
+results/ CHANGED: results/new/deep/{base.json,cand.json,environment.txt} were written into the archive
+(the stray files were removed right after this reproduction; git status was clean afterwards)
+
+## run.sh after the fix (check and write both use the cd -P physical path)
+exit=2
+refusing to write into the archived results: <links>/to-results/../results/new/deep
+results/ unchanged

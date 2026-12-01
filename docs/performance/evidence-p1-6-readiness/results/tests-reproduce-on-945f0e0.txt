@@ -1,0 +1,7 @@
+# app code 945f0e09b292e8eb010aa8cb1c3e877ec91a71e5 + test_readiness.py from e35f1612feca1baa53f0b80a29b77f7010c2e6ca
+## PostgreSQL 17.4, default pool
+                print("default-pool observation:", observed)
+E               AssertionError: {'login': (503, 'server', 30.0), 'recovery_joined': 1, 'slots_in_use': 15}
+default-pool observation: {'login': (503, 'server', 30.0), 'slots_in_use': 15, 'recovery_joined': 1}
+FAILED tests/test_readiness.py::test_recovery_wait_leaves_pool_slot_for_requests
+1 failed, 20 deselected in 60.96s (0:01:00)

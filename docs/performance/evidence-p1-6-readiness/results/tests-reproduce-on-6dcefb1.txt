@@ -1,0 +1,29 @@
+# app code 6dcefb18875c213c4f71d4b0993fa0f457dfc1a4 + test_readiness.py from d42fce46977ed903f545b2bea171722400e3b3d4
+## postgresql
+__ test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh[plain] __
+    def test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh(
+        """Later probes that register while a failed middle round is still being
+E               AssertionError: assert ['SELECT phot...LIMIT 0', ...] == ['SELECT phot...ents LIMIT 0']
+E                 Left contains 17 more items, first extra item: 'SELECT photo_receipt FROM health_sync_consents LIMIT 0'
+_ test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh[reinvalidated] _
+    def test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh(
+        """Later probes that register while a failed middle round is still being
+E               AssertionError: assert ['SELECT phot...LIMIT 0', ...] == ['SELECT phot...ents LIMIT 0']
+E                 Left contains 17 more items, first extra item: 'SELECT photo_receipt FROM health_sync_consents LIMIT 0'
+FAILED tests/test_readiness.py::test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh[plain]
+FAILED tests/test_readiness.py::test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh[reinvalidated]
+2 failed, 22 deselected in 1.50s
+## sqlite
+__ test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh[plain] __
+    def test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh(
+        """Later probes that register while a failed middle round is still being
+E               AssertionError: assert ['SELECT phot...LIMIT 0', ...] == ['SELECT phot...ents LIMIT 0']
+E                 Left contains 17 more items, first extra item: 'SELECT photo_receipt FROM health_sync_consents LIMIT 0'
+_ test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh[reinvalidated] _
+    def test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh(
+        """Later probes that register while a failed middle round is still being
+E               AssertionError: assert ['SELECT phot...LIMIT 0', ...] == ['SELECT phot...ents LIMIT 0']
+E                 Left contains 17 more items, first extra item: 'SELECT photo_receipt FROM health_sync_consents LIMIT 0'
+FAILED tests/test_readiness.py::test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh[plain]
+FAILED tests/test_readiness.py::test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh[reinvalidated]
+2 failed, 22 deselected in 1.22s

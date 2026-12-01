@@ -1,0 +1,72 @@
+# clean checkout rerun of 395b322f134a6cb0c8be85d5f0162cb0b6ae1d22
+# checkout: git worktree add --detach <clean> 395b322; git status before: 0 lines (clean)
+# candidate code: d42fce46977ed903f545b2bea171722400e3b3d4
+# filesystem: APFS, case-insensitive: `stat -f "%d %i"` gives 16777233 44455916 for both results and ReSuLtS
+run.sh mode: -rwxr-xr-x (git 100755)
+
+## sha256 of results/ before rerun
+f7867b5dc70235494970c89256888e095e52bc2f7cefa15d3377c6b12a296791  results/base.json
+0b382e80c340076f9068be5d67a0f5291bfb07ae1087d59410c76d32299ffbbf  results/cand.json
+470fd068d8ad53410d257c68a142e6810cc4f48c632eacf2f6454225fbc32f0b  results/default-pool-postgresql.txt
+23fe12314be7e4c2cd788ba29a26aae790c674fa7fe19eb364769421c4353921  results/environment.txt
+70eeca42ef4f7916ac7987fabba4bfccfe9c1f5d539ac6c8cdb73eba7ab21848  results/run-sh-link-dotdot.txt
+30151677524ef685493877b1efaccf9238544d0b68cd96c10d3481340632dd53  results/tests-full-summary.txt
+99d5d47ed70f3ae46df62486ff22b75e834d5efcf87751edc5eb60ae315c7c7f  results/tests-readiness-postgresql.txt
+abb8c89ac01ce4201531c6f83015e99ff2f5e73ae655aec7dbbc9c4c9557fb82  results/tests-readiness-sqlite.txt
+9376deabcee96abdfab8cdabf81f41bb26d1c2a0f5b15305681ca25cdb8cfdd9  results/tests-reproduce-on-41115d6.txt
+7f334d5e4e68431e69e19c1f07be7457a95a96608faf0effcd9d9c67a13a7eb3  results/tests-reproduce-on-6dcefb1.txt
+6319b1744b0b558d6cce9ec837c7034fcd64f700b78fa0c4e94b8912ed05ae96  results/tests-reproduce-on-89007eb.txt
+914f029b01c38061c9d2b1bd415190e2694ab04004f5eb8a2493ab9a252d66e7  results/tests-reproduce-on-945f0e0.txt
+c406a392d1c38c9af9558d8d21635a0a5cf3408a59ff93f6a308508d1261f5dc  results/tests-reproduce-on-cbdc626.txt
+
+## symlink to the archive + ../results/new/deep (decoy <links>/results present)
+# <links>/to-results -> <clean>/.../results; target <links>/to-results/../results/new/deep
+exit=2
+refusing to write into the archived results: <links>/to-results/../results/new/deep
+results/ unchanged
+
+## guard matrix (CAND=d42fce4; <links> holds temporary symlinks and decoy dirs outside the checkout)
+results                                          exit=2  refusing to write into the archived results: <dir>/results
+results/x                                        exit=2  refusing to write into the archived results: <dir>/results/x
+results/a/b/c                                    exit=2  refusing to write into the archived results: <dir>/results/a/b/c
+ReSuLtS                                          exit=2  refusing to write into the archived results: <dir>/ReSuLtS
+ReSuLtS/new/deep                                 exit=2  refusing to write into the archived results: <dir>/ReSuLtS/new/deep
+RESULTS/a                                        exit=2  refusing to write into the archived results: <dir>/RESULTS/a
+Results/new/deep                                 exit=2  refusing to write into the archived results: <dir>/Results/new/deep
+<clean>/.../ReSuLtS/new/deep (absolute)          exit=2  refusing to write into the archived results: <dir>/ReSuLtS/new/deep
+../evidence-p1-6-readiness/rEsUlTs/new           exit=2  refusing to write into the archived results: <dir>/../evidence-p1-6-readiness/rEsUlTs/new
+<links>/to-results                               exit=2  refusing to write into the archived results: <links>/to-results
+<links>/to-results/new/x                         exit=2  refusing to write into the archived results: <links>/to-results/new/x
+<links>/to-case-alias/new/x                      exit=2  refusing to write into the archived results: <links>/to-case-alias/new/x
+<links>/to-evidence/ReSuLtS/new                  exit=2  refusing to write into the archived results: <links>/to-evidence/ReSuLtS/new
+<links>/to-results/../results/new/deep           exit=2  refusing to write into the archived results: <links>/to-results/../results/new/deep
+<links>/to-results/../ReSuLtS/new/deep           exit=2  refusing to write into the archived results: <links>/to-results/../ReSuLtS/new/deep
+<links>/to-results/../results                    exit=2  refusing to write into the archived results: <links>/to-results/../results
+<links>/to-evidence/../evidence-p1-6-readiness/results/new exit=2  refusing to write into the archived results: <links>/to-evidence/../evidence-p1-6-readiness/results/new
+results/new/../x                                 exit=2  output path must not contain . or ..: <dir>/results/new/../x
+reruns                                           exit=2  output directory must be new: <dir>/reruns
+run.sh/x                                         exit=2  output parent is not a directory: <dir>/run.sh
+<links>/dangling                                 exit=2  output directory must be new: <links>/dangling
+<links>/dangling/x                               exit=2  output parent is not a directory: <links>/dangling
+results/ file list unchanged (13 files)
+
+## default README command (exit 0)
+base cold                     probes= 1 status=[200] app= 18 server= 29 server_no_tx= 25 kinds={'app': 18, 'transaction': 4, 'pool_ping': 0, 'driver_dialect': 7}
+base consecutive              probes=10 status=[200] app=180 server=210 server_no_tx=190 kinds={'app': 180, 'transaction': 20, 'pool_ping': 10, 'driver_dialect': 0}
+base concurrent_after_expiry  probes=16 status=[200] app=288 server=322 server_no_tx=290 kinds={'app': 288, 'transaction': 32, 'pool_ping': 2, 'driver_dialect': 0}
+cand cold                     probes= 1 status=[200] app= 18 server= 29 server_no_tx= 25 kinds={'app': 18, 'transaction': 4, 'pool_ping': 0, 'driver_dialect': 7}
+cand consecutive              probes=10 status=[200] app= 10 server= 40 server_no_tx= 20 kinds={'app': 10, 'transaction': 20, 'pool_ping': 10, 'driver_dialect': 0}
+cand concurrent_after_expiry  probes=16 status=[200] app= 33 server= 67 server_no_tx= 35 kinds={'app': 33, 'transaction': 32, 'pool_ping': 2, 'driver_dialect': 0}
+results: <clean>/docs/performance/evidence-p1-6-readiness/reruns/20261201T084801Z-d42fce46977e
+
+## after rerun
+sha256 of results/*: identical to "before" (diff empty, 13 files)
+find results (14 entries: directory + 13 files): identical to "before"
+git status: clean; rerun directory ignored (!! reruns/20261201T084801Z-d42fce46977e/)
+
+## archived vs rerun JSON
+f7867b5dc70235494970c89256888e095e52bc2f7cefa15d3377c6b12a296791 results/base.json
+f7867b5dc70235494970c89256888e095e52bc2f7cefa15d3377c6b12a296791 reruns/20261201T084801Z-d42fce46977e/base.json
+0b382e80c340076f9068be5d67a0f5291bfb07ae1087d59410c76d32299ffbbf results/cand.json
+0b382e80c340076f9068be5d67a0f5291bfb07ae1087d59410c76d32299ffbbf reruns/20261201T084801Z-d42fce46977e/cand.json
+all phases: app SQL 18/180/288 (base) and 18/10/33 (cand); no differing fields

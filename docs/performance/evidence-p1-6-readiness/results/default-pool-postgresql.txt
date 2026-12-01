@@ -1,0 +1,4 @@
+# default pool (QueuePool 5+10, timeout 30s), PostgreSQL 17.4, candidate code ddf06e476ae2136ba01a6abf2bc43b9ea79d90c3
+# 13 slots held by other connections, stale refresh holds the 14th, 3 recovery probes waiting, then POST /v1/auth/login with invalid synthetic credentials
+default-pool observation: {'login': (401, 'auth', 0.0), 'slots_in_use': 14, 'recovery_joined': 3}
+1 passed, 24 deselected in 0.60s

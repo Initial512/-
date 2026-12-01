@@ -1,0 +1,19 @@
+# candidate code ddf06e476ae2136ba01a6abf2bc43b9ea79d90c3, full backend suite
+## PostgreSQL 17.4 (QINGSHI_AUTH_TEST_DATABASE=isolated unix-socket cluster)
+578 passed, 7 warnings in 106.11s (0:01:46)
+skipped lines: 0
+## SQLite (QINGSHI_AUTH_TEST_DATABASE unset)
+540 passed, 38 skipped, 7 warnings in 73.17s (0:01:13)
+SKIPPED [1] tests/test_auth.py:615: row-lock concurrency must be checked on PostgreSQL
+SKIPPED [1] tests/test_auth.py:678: run registration race on PostgreSQL
+SKIPPED [1] tests/test_dispatch_gate.py:135: real PostgreSQL identity
+SKIPPED [1] tests/test_meal_photos.py:1229: requires PostgreSQL row locks
+SKIPPED [1] tests/test_meal_photos.py:1319: requires PostgreSQL row locks
+SKIPPED [1] tests/test_migration.py:478: requires isolated PostgreSQL
+SKIPPED [1] tests/test_provider_safety.py:500: PG lock concurrency required
+SKIPPED [25] tests/test_queue.py:535: Real PG row locks required
+SKIPPED [1] tests/test_readiness.py:354: requires isolated PostgreSQL
+SKIPPED [1] tests/test_readiness.py:517: requires isolated PostgreSQL
+SKIPPED [1] tests/test_real_ai_continuous.py:608: requires actual PostgreSQL control and budget locks
+SKIPPED [2] tests/test_real_ai_continuous.py:671: requires actual PostgreSQL owner and accounting locks
+SKIPPED [1] tests/test_sync.py:895: isolated PostgreSQL not configured

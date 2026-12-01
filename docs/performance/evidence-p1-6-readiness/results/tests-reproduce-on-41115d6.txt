@@ -1,0 +1,25 @@
+# app code 41115d625e55e1707490c39aa07f36e4fdb3ca83 + test_readiness.py from 51c828614b8c0678a25287955afb240c001ced4d
+## PostgreSQL 17.4
+E               AssertionError: assert ['SELECT phot...ents LIMIT 0'] == ['SELECT phot...ents LIMIT 0']
+E
+E                 Left contains one more item: 'SELECT photo_receipt FROM health_sync_consents LIMIT 0'
+E
+E                 Full diff:
+E                   [
+E                       'SELECT photo_receipt FROM health_sync_consents LIMIT 0',
+E                 +     'SELECT photo_receipt FROM health_sync_consents LIMIT 0',
+E                   ]
+FAILED tests/test_readiness.py::test_recovery_refresh_waits_for_stale_refresh
+====================== 1 failed, 19 deselected in 20.49s =======================
+## SQLite
+E               AssertionError: assert ['SELECT phot...ents LIMIT 0'] == ['SELECT phot...ents LIMIT 0']
+E
+E                 Left contains one more item: 'SELECT photo_receipt FROM health_sync_consents LIMIT 0'
+E
+E                 Full diff:
+E                   [
+E                       'SELECT photo_receipt FROM health_sync_consents LIMIT 0',
+E                 +     'SELECT photo_receipt FROM health_sync_consents LIMIT 0',
+E                   ]
+FAILED tests/test_readiness.py::test_recovery_refresh_waits_for_stale_refresh
+====================== 1 failed, 19 deselected in 20.45s =======================

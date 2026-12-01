@@ -1,0 +1,45 @@
+# clean checkout rerun of 273ad6813f83feaedc6572eb67842a8e352b7f3c
+# checkout: git worktree add --detach <clean> 273ad68; git status before: 0 lines (clean)
+# candidate code: e35f1612feca1baa53f0b80a29b77f7010c2e6ca
+# command (from README): cd docs/performance/evidence-p1-6-readiness && PGBIN=<pg 17.4 bin> PYTHON=<backend python> CAND=e35f1612feca1baa53f0b80a29b77f7010c2e6ca ./run.sh
+run.sh mode: -rwxr-xr-x (git 100755)
+
+## sha256 of results/ before rerun
+f7867b5dc70235494970c89256888e095e52bc2f7cefa15d3377c6b12a296791  results/base.json
+1a0ae8589b0e6c2fbc628ec4074a9aa3100730f14eba94e3ce124e06f5293769  results/cand.json
+ec427316a8fad239b7a3f94087c906cb7253a1d2ffb3e9e02d0b4c9bdc4771bb  results/default-pool-postgresql.txt
+f84d7e19c9044394fc1a4279c8452ecaa07c72a77a480c3a71749b35e76179e3  results/environment.txt
+a134ad550e5b519c0e3e99998a02b0c40770272b3dda2a20cb60713b9d67346a  results/tests-full-summary.txt
+695dfc8dbf74dac67e567f07378689b4481ca3ba923d201dca9de23305123fe0  results/tests-readiness-postgresql.txt
+4df772eb3c70111601b518676bf3b27c61fe8d7d7090d4ef9b5935f9bd61396d  results/tests-readiness-sqlite.txt
+9376deabcee96abdfab8cdabf81f41bb26d1c2a0f5b15305681ca25cdb8cfdd9  results/tests-reproduce-on-41115d6.txt
+914f029b01c38061c9d2b1bd415190e2694ab04004f5eb8a2493ab9a252d66e7  results/tests-reproduce-on-945f0e0.txt
+c406a392d1c38c9af9558d8d21635a0a5cf3408a59ff93f6a308508d1261f5dc  results/tests-reproduce-on-cbdc626.txt
+
+## guard checks
+./run.sh results          -> "refusing to write into the archived results: <clean>/.../results", exit 2
+./run.sh results/new/deep -> "refusing to write into the archived results: <clean>/.../results/new/deep", exit 2 (parents missing)
+
+## rerun stdout (exit 0)
+base cold                     probes= 1 status=[200] app= 18 server= 29 server_no_tx= 25 kinds={'app': 18, 'transaction': 4, 'pool_ping': 0, 'driver_dialect': 7}
+base consecutive              probes=10 status=[200] app=180 server=210 server_no_tx=190 kinds={'app': 180, 'transaction': 20, 'pool_ping': 10, 'driver_dialect': 0}
+base concurrent_after_expiry  probes=16 status=[200] app=288 server=322 server_no_tx=290 kinds={'app': 288, 'transaction': 32, 'pool_ping': 2, 'driver_dialect': 0}
+cand cold                     probes= 1 status=[200] app= 18 server= 29 server_no_tx= 25 kinds={'app': 18, 'transaction': 4, 'pool_ping': 0, 'driver_dialect': 7}
+cand consecutive              probes=10 status=[200] app= 10 server= 40 server_no_tx= 20 kinds={'app': 10, 'transaction': 20, 'pool_ping': 10, 'driver_dialect': 0}
+cand concurrent_after_expiry  probes=16 status=[200] app= 33 server= 67 server_no_tx= 35 kinds={'app': 33, 'transaction': 32, 'pool_ping': 2, 'driver_dialect': 0}
+results: <clean>/docs/performance/evidence-p1-6-readiness/reruns/20261201T075507Z-e35f1612feca
+
+## sha256 of results/ after rerun
+identical to "before" (diff empty, 10 files); git status clean, rerun dir ignored (!! reruns/20261201T075507Z-e35f1612feca/)
+
+## archived vs rerun JSON
+f7867b5dc70235494970c89256888e095e52bc2f7cefa15d3377c6b12a296791 results/base.json
+f7867b5dc70235494970c89256888e095e52bc2f7cefa15d3377c6b12a296791 reruns/20261201T075507Z-e35f1612feca/base.json
+base cold app 18 -> 18 | differing fields: none
+base consecutive app 180 -> 180 | differing fields: none
+base concurrent_after_expiry app 288 -> 288 | differing fields: none
+1a0ae8589b0e6c2fbc628ec4074a9aa3100730f14eba94e3ce124e06f5293769 results/cand.json
+80544e296f11022186553fb197207093f1cae41fbf97f6f2872869cc8daf0aab reruns/20261201T075507Z-e35f1612feca/cand.json
+cand cold app 18 -> 18 | differing fields: none
+cand consecutive app 10 -> 10 | differing fields: none
+cand concurrent_after_expiry app 33 -> 33 | differing fields: pool_ping 3 -> 2 (server_total 68 -> 67, server_excluding_transaction 36 -> 35)
