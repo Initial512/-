@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -68,6 +68,20 @@ if (process.argv[3]) {
 const raw = readFileSync(inputPath, 'utf8');
 const dataSha256 = createHash('sha256').update(raw).digest('hex');
 const data = JSON.parse(raw);
+
+function toMarkdownLinkLabel(label) {
+  return label.replace(/[[\]\\]/g, '\\$&');
+}
+
+function toMarkdownHref(relativePath) {
+  return relativePath
+    .split(sep)
+    .map(segment => encodeURIComponent(segment).replace(/[()]/g, ch => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`))
+    .join('/');
+}
+
+const relativeInputPath = relative(canonicalizePath(dirname(outputPath)), canonicalizePath(inputPath));
+const dataFileLink = `[${toMarkdownLinkLabel(basename(inputPath))}](${toMarkdownHref(relativeInputPath)})`;
 
 const fmtInt = n => Number(n).toLocaleString('en-US');
 const fmtKiB = bytes => `${(bytes / 1024).toFixed(1)} KiB`;
@@ -187,7 +201,7 @@ const report = `# P2-9 剩余项（Android 相机预览与餐食列表缩略图�
 - **基线 SHA**：\`df5badb864b6eb3ed881702c3be6f82fc7ed800c\`（\`master\` 已提交版本，已包含 \`523ee382f94c9d44d330e98dfbc52afe3c1128a7\` \`MealThumbnail\` 回退与迟到错误保护）。
 - **工具与运行时**：macOS arm64、OpenJDK 21、Kotlin 2.2、React Native \`${data.reactNativeVersion}\`、Fresco \`${data.frescoVersion}\`（直接调用 \`~/.gradle/caches\` 中同版本 \`imagepipeline-base-${data.frescoVersion}-runtime.jar\` / \`imagepipeline-${data.frescoVersion}-runtime.jar\`）、Node.js \`v24\`、Jest \`30.5.2\`。
 - **数据单源与校验**：本报告所有表格与数字均由 [generate-report.mjs](generate-report.mjs) 直接读取归档数据生成，禁止手工抄写。
-  - **数据文件**：[results-p2-9-android-images.json](results-p2-9-android-images.json)
+  - **数据文件**：${dataFileLink}
   - **数据 SHA-256**：\`${dataSha256}\`
   - **计时轮数**：预热 1 轮 + 实测 \`${data.timingRounds}\` 轮
 - **四类口径严格区分**：
@@ -237,7 +251,7 @@ const report = `# P2-9 剩余项（Android 相机预览与餐食列表缩略图�
 
 ### 1.4 合成大图产物尺寸、Fresco 推算与桌面 JVM 代理耗时（\`280dp @ 3.0x\`）
 
-> 下表数值直接取自 [results-p2-9-android-images.json](results-p2-9-android-images.json)（\`${data.timingRounds}\` 轮 p50 / p95）。桌面 JVM 代理耗时不含 Android 生产路径的 \`fd.sync()\`（\`fsync\`）与 \`rename\`，真实耗时与实际解码尺寸均待真机测量。
+> 下表数值直接取自 ${dataFileLink}（\`${data.timingRounds}\` 轮 p50 / p95）。桌面 JVM 代理耗时不含 Android 生产路径的 \`fd.sync()\`（\`fsync\`）与 \`rename\`，真实耗时与实际解码尺寸均待真机测量。
 
 | 样本 | 合成 JPEG 原图产物尺寸 / 字节 / ARGB | 原图 q=1.0 编码 p50 / p95（JVM 代理） | 合成 JPEG 预览产物尺寸 / 字节 / ARGB | 预览附加耗时 p50 / p95（JVM 代理，不含 \`fsync\`） | 请求缩放尺寸 | 基线原图 Fresco ${data.frescoVersion} 推算 | 候选预览 Fresco ${data.frescoVersion} 推算 | Android 真机实际解码尺寸与耗时 |
 | --- | --- | ---: | --- | ---: | --- | --- | --- | --- |
@@ -300,15 +314,21 @@ shasum -a 256 \\
 bash "$WORKTREE/docs/performance/evidence-p2-9-android-images/run.sh"
 
 # 2. 用复跑 JSON 生成报告：省略输出路径时默认写入全新独立临时目录（<tmpdir>/qingshi-p2-9-report-XXXXXX/README.md），
-#    也可指定独立输出路径；脚本拒绝将归档 README、归档 JSON 或输入文件用作输出目标。
+#    也可指定独立输出路径；报告内的数据链接会按实际输出目录动态指向输入 JSON（支持跨目录、改名、空格与中文）。
+#    脚本拒绝将归档 README、归档 JSON 或输入文件用作输出目标。
 node "$WORKTREE/docs/performance/evidence-p2-9-android-images/generate-report.mjs" /tmp/qingshi-p2-9-repro.XXXXXX/results-p2-9-android-images.json
 # node "$WORKTREE/docs/performance/evidence-p2-9-android-images/generate-report.mjs" /tmp/qingshi-p2-9-repro.XXXXXX/results-p2-9-android-images.json /tmp/qingshi-p2-9-repro.XXXXXX/report.md
 
-# 3. 重生成或校验归档报告时，从归档 JSON 生成到临时路径再与仓库 README 比对
+# 3. 重生成或校验归档报告：将归档 JSON 原样复制到新临时目录并保留原文件名，
+#    再显式将校验报告生成到同一临时目录，使同目录相对链接与归档 README 一致，最后用 cmp 逐字节比对
+VERIFY_DIR="$(mktemp -d /tmp/p2-9-archive-verify.XXXXXX)"
+cp "$WORKTREE/docs/performance/evidence-p2-9-android-images/results-p2-9-android-images.json" \\
+  "$VERIFY_DIR/results-p2-9-android-images.json"
 node "$WORKTREE/docs/performance/evidence-p2-9-android-images/generate-report.mjs" \\
-  "$WORKTREE/docs/performance/evidence-p2-9-android-images/results-p2-9-android-images.json" \\
-  /tmp/p2-9-archive-check.md
-cmp "$WORKTREE/docs/performance/evidence-p2-9-android-images/README.md" /tmp/p2-9-archive-check.md
+  "$VERIFY_DIR/results-p2-9-android-images.json" \\
+  "$VERIFY_DIR/README.md"
+cmp "$WORKTREE/docs/performance/evidence-p2-9-android-images/README.md" "$VERIFY_DIR/README.md"
+rm -rf "$VERIFY_DIR"
 shasum -a 256 \\
   "$WORKTREE/docs/performance/evidence-p2-9-android-images/results-p2-9-android-images.json" \\
   "$WORKTREE/docs/performance/evidence-p2-9-android-images/README.md"

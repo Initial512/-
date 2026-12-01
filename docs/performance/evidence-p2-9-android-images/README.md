@@ -172,15 +172,21 @@ shasum -a 256 \
 bash "$WORKTREE/docs/performance/evidence-p2-9-android-images/run.sh"
 
 # 2. 用复跑 JSON 生成报告：省略输出路径时默认写入全新独立临时目录（<tmpdir>/qingshi-p2-9-report-XXXXXX/README.md），
-#    也可指定独立输出路径；脚本拒绝将归档 README、归档 JSON 或输入文件用作输出目标。
+#    也可指定独立输出路径；报告内的数据链接会按实际输出目录动态指向输入 JSON（支持跨目录、改名、空格与中文）。
+#    脚本拒绝将归档 README、归档 JSON 或输入文件用作输出目标。
 node "$WORKTREE/docs/performance/evidence-p2-9-android-images/generate-report.mjs" /tmp/qingshi-p2-9-repro.XXXXXX/results-p2-9-android-images.json
 # node "$WORKTREE/docs/performance/evidence-p2-9-android-images/generate-report.mjs" /tmp/qingshi-p2-9-repro.XXXXXX/results-p2-9-android-images.json /tmp/qingshi-p2-9-repro.XXXXXX/report.md
 
-# 3. 重生成或校验归档报告时，从归档 JSON 生成到临时路径再与仓库 README 比对
+# 3. 重生成或校验归档报告：将归档 JSON 原样复制到新临时目录并保留原文件名，
+#    再显式将校验报告生成到同一临时目录，使同目录相对链接与归档 README 一致，最后用 cmp 逐字节比对
+VERIFY_DIR="$(mktemp -d /tmp/p2-9-archive-verify.XXXXXX)"
+cp "$WORKTREE/docs/performance/evidence-p2-9-android-images/results-p2-9-android-images.json" \
+  "$VERIFY_DIR/results-p2-9-android-images.json"
 node "$WORKTREE/docs/performance/evidence-p2-9-android-images/generate-report.mjs" \
-  "$WORKTREE/docs/performance/evidence-p2-9-android-images/results-p2-9-android-images.json" \
-  /tmp/p2-9-archive-check.md
-cmp "$WORKTREE/docs/performance/evidence-p2-9-android-images/README.md" /tmp/p2-9-archive-check.md
+  "$VERIFY_DIR/results-p2-9-android-images.json" \
+  "$VERIFY_DIR/README.md"
+cmp "$WORKTREE/docs/performance/evidence-p2-9-android-images/README.md" "$VERIFY_DIR/README.md"
+rm -rf "$VERIFY_DIR"
 shasum -a 256 \
   "$WORKTREE/docs/performance/evidence-p2-9-android-images/results-p2-9-android-images.json" \
   "$WORKTREE/docs/performance/evidence-p2-9-android-images/README.md"
