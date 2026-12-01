@@ -478,12 +478,11 @@ export async function recoverInterruptedJobs(rawDb: SqlDatabaseSource, now: numb
   // 只读预检：没有超过租约仍停在 processing 的任务时直接返回，不开写事务、不写任何行。
   // 受影响餐食必须在 UPDATE 之前取：更新后这些行就不再满足 state='processing'。
   // 冷启动把租约、修复标记和在途餐食合成一次只读查询，首屏前少几次驱动往返。
-  const startup = sweepAllMeals ? await db.getFirstAsync<{ version: number; done: string | null; stale: string; active: string; drift: number }>(
+  const startup = sweepAllMeals ? await db.getFirstAsync<{ version: number; done: string | null; stale: string; active: string }>(
     `SELECT (SELECT COALESCE(MAX(version),0) FROM schema_migrations) AS version,
       (SELECT value FROM app_settings WHERE key=?) AS done,
       (SELECT json_group_array(meal_id) FROM (${staleMeals})) AS stale,
-      (SELECT json_group_array(meal_id) FROM (${activeMeals})) AS active,
-      EXISTS (SELECT 1 FROM meals WHERE deleted_at IS NULL AND id IN (${activeMeals}) AND ${MEAL_STATUS_DRIFT}) AS drift`,
+      (SELECT json_group_array(meal_id) FROM (${activeMeals})) AS active`,
     [repairKey, cutoff]) : null;
   const stale = startup ? JSON.parse(startup.stale) as string[]
     : (await db.getAllAsync<{ meal_id: string }>(staleMeals, [cutoff])).map((row) => row.meal_id);
@@ -491,8 +490,13 @@ export async function recoverInterruptedJobs(rawDb: SqlDatabaseSource, now: numb
   // 新提交的纠正/追加可能尚未领取，meals 仍保留先前快照状态。它们不是旧 schema 遗留：
   // 每次启动仍按 state 索引取得全部在途餐食，并在首屏前定向同步，不能只靠一次性标记。
   const active = startup && !needsSweep ? JSON.parse(startup.active) as string[] : [];
-  // 在途餐食的镜像都已一致时，定向同步不会改写任何行，不为它开写事务。
-  if (!stale.length && !needsSweep && !startup?.drift) return 0;
+  if (!stale.length && !needsSweep) {
+    if (!active.length) return 0;
+    // 在途餐食的镜像都已一致时，定向同步不会改写任何行，不为它开写事务。
+    const drift = await db.getFirstAsync<{ drift: number }>(
+      `SELECT EXISTS (SELECT 1 FROM meals WHERE deleted_at IS NULL AND id IN (${activeMeals}) AND ${MEAL_STATUS_DRIFT}) AS drift`);
+    if (!drift?.drift) return 0;
+  }
   const mealIds = [...new Set([...stale, ...active])];
   let recovered = 0;
   await db.transaction(async (txn) => {

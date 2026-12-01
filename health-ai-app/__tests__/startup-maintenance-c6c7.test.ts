@@ -319,7 +319,7 @@ async function activeMirror(db: SqlDatabase) {
     WHERE id IN (SELECT meal_id FROM ai_jobs WHERE state IN ('queued','processing','retry_wait')) ORDER BY id`);
 }
 
-test('C6 托管在途任务镜像已一致：冷启动只读一次，不开写事务，原操作标识与任务原样保留', async () => {
+test('C6 托管在途任务镜像已一致：冷启动只有两条只读 SQL，不开写事务，原操作标识与任务原样保留', async () => {
   const e = await seeded();
   try {
     await recoverOnStartup(e.deps);
@@ -331,8 +331,8 @@ test('C6 托管在途任务镜像已一致：冷启动只读一次，不开写�
     const jobs = await e.deps.db.getAllAsync('SELECT * FROM ai_jobs ORDER BY id');
     const m = meter(e.deps.db);
     assert.equal(await recoverOnStartup({ ...e.deps, db: m.db }), 0);
-    assert.equal(m.statements.length, 1);
-    assert.match(m.statements[0]!, /^SELECT/);
+    assert.equal(m.statements.length, 2);
+    assert.ok(m.statements.every(s => /^SELECT/.test(s)));
     let notified = 0;
     assert.equal(await recoverOnStartup({ ...e.deps, db: instrumentCloudSyncWrites(e.deps.db, () => { notified += 1; }) }), 0);
     assert.equal(notified, 0, '没有写入就不通知同步');
@@ -364,7 +364,7 @@ for (const c of driftCases) {
       const m = meter(e.deps.db);
       await recoverOnStartup({ ...e.deps, db: m.db });
       assert.equal(m.statements.some(s => s.startsWith('UPDATE meals SET status = CASE')), c.writes);
-      assert.equal(m.statements.length, c.writes ? 2 : 1);
+      assert.equal(m.statements.length, c.writes ? 3 : 2);
       assert.equal((await e.deps.db.getFirstAsync<{ status: string }>('SELECT status FROM meals WHERE id=?', [e.mealId]))?.status, c.after);
       // 跳过与否都不能留下待同步的镜像：再对全部在途餐食同步一次，不应改写任何行。
       const before = await activeMirror(e.deps.db);
