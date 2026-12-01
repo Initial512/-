@@ -1,0 +1,48 @@
+{
+  "fixtures": {
+    "common": {
+      "byte_size": 484481,
+      "bytes_below_max": 7904127,
+      "chunks": 3,
+      "file": "common.jpg",
+      "final_chunk_bytes": 91265,
+      "grain": 0.2,
+      "grain_blur": 0.8,
+      "height": 1536,
+      "quality": 85,
+      "sha256": "cca56dae4a76a9b2cc3aae770ca4e52a202f2cff6895f88fcefdc07a87b9f8c3",
+      "subsampling": "4:2:0",
+      "width": 2048
+    },
+    "mib": {
+      "byte_size": 1041316,
+      "bytes_below_max": 7347292,
+      "chunks": 6,
+      "file": "mib.jpg",
+      "final_chunk_bytes": 58276,
+      "grain": 0.42,
+      "grain_blur": 0.6,
+      "height": 1536,
+      "quality": 85,
+      "sha256": "c3390d5112655d5164201aad9d534d49108aa4462630017499417299363a011f",
+      "subsampling": "4:2:0",
+      "width": 2048
+    },
+    "nearcap": {
+      "byte_size": 8340706,
+      "bytes_below_max": 47902,
+      "chunks": 43,
+      "file": "nearcap.jpg",
+      "final_chunk_bytes": 83170,
+      "grain": 0.54,
+      "grain_blur": 0,
+      "height": 3000,
+      "quality": 90,
+      "sha256": "756de3a5aa93b0ccfbe78aa63fea002bbaed93acc23b1bbb6812866cab805268",
+      "subsampling": "4:2:0",
+      "width": 4000
+    }
+  },
+  "pillow": "11.2.1",
+  "seed": 1
+}
