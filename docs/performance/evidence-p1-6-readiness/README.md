@@ -160,7 +160,13 @@ CAND=e35f1612feca1baa53f0b80a29b77f7010c2e6ca \
 
 ### 干净检出复跑
 
-本轮的复跑记录由下一个纯文档提交加入 `verification/`。
+本轮记录在 `verification/clean-rerun-273ad68.txt`。做法是在 `273ad6813f83feaedc6572eb67842a8e352b7f3c` 的干净检出里照上文命令直接复跑，结果如下：
+
+- `run.sh` 检出后的权限是 `-rwxr-xr-x`。
+- 写 `results` 和 `results/new/deep`（父目录不存在）都被拒绝，退出码 2。
+- `results/` 下 10 个文件的 SHA-256 在复跑前后一致。
+- 复跑得到的 `base.json` 与归档逐字节一致。
+- 复跑得到的 `cand.json` 只在并发阶段的 `pool_ping` 上不同（3→2）。应用 SQL 全部一致。
 
 上一轮的记录是 `verification/clean-rerun-52f7f04.txt`，对应 `52f7f04a5c2a729fb31b44dc496a084a7bc99893` 及当时的候选 `51c8286`。结果如下：
 
