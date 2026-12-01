@@ -1526,7 +1526,9 @@ class Queue:
             # Reuse the dead-dispatch transition for every row.
             self.cancel_rows(db, rows, "restored_uncertain", state="dispatching")
             control.dispatch_epoch, control.dispatch_db_identity = epoch, identity
-            return len(rows)
+            anomalies = db.info.pop("_billing_anomalies", [])
+        self._emit_billing_anomalies(anomalies)
+        return len(rows)
 
     def resume_reviewed(self):
         with Session(self.engine) as db, db.begin():

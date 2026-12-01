@@ -547,10 +547,13 @@ def test_quarantine_below_unknown_threshold_keeps_quarantine_reason(env):  # noq
 @pytest.mark.parametrize(
     "missing_first", [True, False], ids=["missing-first", "missing-last"]
 )
+@pytest.mark.parametrize("fail_commit", [False, True], ids=["commit", "rollback"])
 def test_quarantine_missing_price_outranks_unknown_threshold(
     env,  # noqa: F811
     monkeypatch,
+    caplog,
     missing_first,
+    fail_commit,
 ):
     """One batch both misses a price and crosses the unknown-cost threshold:
     billing_integrity_error stays, whichever row the batch reaches first."""
@@ -570,8 +573,44 @@ def test_quarantine_missing_price_outranks_unknown_threshold(
     env.queue.cfg.real_ai_unknown_stop_threshold = 3  # the three in-flight rows
     with Session(env.engine) as db:
         amounts = {r.request_id: r.amount for r in db.scalars(select(AIReservation))}
+
+    def anomalies():
+        return [
+            json.loads(record.getMessage())
+            for record in caplog.records
+            if record.name == "qingshi.queue"
+            and '"billing_integrity_anomaly"' in record.getMessage()
+        ]
+
     with batch_order(env, lambda row: (row.id != missing) == missing_first):
+        if fail_commit:
+            before = snapshot(env, rids)
+
+            def reject_commit(conn):
+                raise RuntimeError("injected quarantine commit failure")
+
+            event.listen(env.engine, "commit", reject_commit)
+            try:
+                with pytest.raises(RuntimeError, match="injected quarantine commit"):
+                    quarantine(env, len(rids))
+            finally:
+                event.remove(env.engine, "commit", reject_commit)
+            assert snapshot(env, rids) == before
+            assert anomalies() == []
+
         quarantine(env, len(rids))
+    assert anomalies() == [
+        {
+            "event": "billing_integrity_anomaly",
+            "request_id": missing,
+            "kind": "recipe",
+            "missing": "price",
+            "price_version": "real-missing-v1",
+            "reserve_ledger_count": 2,
+            "provider_failed": False,
+            "has_raw_response": False,
+        }
+    ]
     assert control_state(env)[:3] == (False, False, "billing_integrity_error")
     events = ledger_events(env, rids)
     with Session(env.engine) as db:
