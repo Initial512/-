@@ -168,7 +168,7 @@ AFTER=eb6b317adccca8e670106b10540a3b88b91cc806 \
   docs/performance/evidence-p1-2-p1-8-admission/verify_compose.sh <新目录>
 ```
 
-复现 `results/` 原始数据时把 `CAND` 换成 `41144f64f1b86e6744d8c445c3fa64117deaad21`。
+复现 `results/` 原始数据时把 `CAND` 换成 `41144f64f1b86e6744d8c445c3fa64117deaad21`。`verify_compose.sh` 的 `<新目录>` 可以是相对当前目录的路径或绝对路径，脚本在切到临时检出前把它转成绝对路径。`3797654` 及更早版本只接受绝对路径：传相对路径时，Compose 在临时检出里找不到生成的 env 文件，返回 1。
 
 | 脚本 | 退出码 |
 | --- | --- |

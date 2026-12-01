@@ -4,6 +4,7 @@
 # that overrides all four API settings, then compare.
 # Usage: [DOCKER=docker] [PYTHON=python3] [BEFORE=<sha>] [AFTER=<sha>] \
 #        ./verify_compose.sh <new_output_dir>
+# The output directory may be relative to the current directory or absolute.
 # Exit codes: 0 match; 1 a config command failed or the comparison did not
 # match; 2 usage error or the output directory already exists.
 set -uo pipefail
@@ -18,6 +19,8 @@ out=${1:-}
 [[ -n $out ]] || { echo "usage: verify_compose.sh <new_output_dir>" >&2; exit 2; }
 [[ -e $out || -L $out ]] && { echo "output directory must be new: $out" >&2; exit 2; }
 mkdir -p "$out" || exit 2
+# Compose runs from the temporary checkout, so --env-file needs an absolute path.
+out=$(cd -P -- "$out" && pwd -P) || exit 2
 lab=$(mktemp -d "${TMPDIR:-/tmp}/p128c.XXXXXX") || exit 2
 trap 'rm -rf -- "$lab"' EXIT
 
