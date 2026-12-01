@@ -851,6 +851,8 @@ def test_two_failed_middle_rounds_keep_waiting_for_stale_refresh(
     local = threading.local()
     failing = [0]  # number of upcoming leaders whose connection breaks
     first_done = threading.Event()
+    late_joined, late_waiting = threading.Event(), threading.Event()
+    late_pending = [False]
     original_join, original_finish = readiness._join, readiness._finish
     original_return = pool._return_conn
     returned = threading.Condition()
@@ -885,6 +887,11 @@ def test_two_failed_middle_rounds_keep_waiting_for_stale_refresh(
 
     def join(production):
         result = original_join(production)
+        if late_pending[0]:
+            late_pending[0] = False
+            local.late_probe = True
+            side["late_join"] = result
+            late_joined.set()
         with lock:
             joined[0] += 1
             nth = None
@@ -967,12 +974,24 @@ def test_two_failed_middle_rounds_keep_waiting_for_stale_refresh(
             stale_gate.set()
             assert stale.result(20) == (200, None)
             assert exit_held.wait(10)
+            with readiness.lock:
+                recovery_refresh = readiness.refreshing[True]
+            original_recovery_wait = recovery_refresh.done.wait
+
+            def wait_for_recovery(timeout=None):
+                if getattr(local, "late_probe", False):
+                    late_waiting.set()
+                return original_recovery_wait(timeout)
+
+            monkeypatch.setattr(recovery_refresh.done, "wait", wait_for_recovery)
             with returned:
                 before_return = return_count[0]
-            before = joined[0]
+            late_pending[0] = True
             late = workers.submit(probe, client)
-            wait_joined(before + 1)
+            assert late_joined.wait(10)
+            assert side["late_join"] == (recovery_refresh, False)
             wait_returned(before_return + 1)
+            assert late_waiting.wait(10), "late probe did not enter recovery done.wait"
             # Stale result not cached; nothing published before the new round exits.
             assert not late.done() and not any(f.done() for f in later)
             exit_gate.set()
