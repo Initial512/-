@@ -1,0 +1,220 @@
+{
+  "label": "baseline",
+  "node": "v24.22.1",
+  "asyncContextDisabled": true,
+  "named": [
+    {
+      "completeAt": 1000,
+      "completed": 1,
+      "observedAt": 1250,
+      "latency": 250,
+      "gets": 2,
+      "posts": 1,
+      "requests": 3
+    },
+    {
+      "completeAt": 5000,
+      "completed": 1,
+      "observedAt": 5250,
+      "latency": 250,
+      "gets": 6,
+      "posts": 1,
+      "requests": 7
+    },
+    {
+      "completeAt": 10000,
+      "completed": 1,
+      "observedAt": 10250,
+      "latency": 250,
+      "gets": 11,
+      "posts": 1,
+      "requests": 12
+    },
+    {
+      "completeAt": 14000,
+      "completed": 1,
+      "observedAt": 14250,
+      "latency": 250,
+      "gets": 15,
+      "posts": 1,
+      "requests": 16
+    },
+    {
+      "completeAt": 15000,
+      "completed": 1,
+      "observedAt": 15250,
+      "latency": 250,
+      "gets": 16,
+      "posts": 1,
+      "requests": 17
+    },
+    {
+      "completeAt": 15500,
+      "completed": 1,
+      "observedAt": 17250,
+      "latency": 1750,
+      "gets": 17,
+      "posts": 1,
+      "requests": 18
+    },
+    {
+      "completeAt": 16000,
+      "completed": 1,
+      "observedAt": 17250,
+      "latency": 1250,
+      "gets": 17,
+      "posts": 1,
+      "requests": 18
+    },
+    {
+      "completeAt": 17000,
+      "completed": 1,
+      "observedAt": 17250,
+      "latency": 250,
+      "gets": 17,
+      "posts": 1,
+      "requests": 18
+    },
+    {
+      "completeAt": 18000,
+      "completed": 1,
+      "observedAt": 20250,
+      "latency": 2250,
+      "gets": 18,
+      "posts": 1,
+      "requests": 19
+    },
+    {
+      "completeAt": 20000,
+      "completed": 1,
+      "observedAt": 20250,
+      "latency": 250,
+      "gets": 18,
+      "posts": 1,
+      "requests": 19
+    },
+    {
+      "completeAt": 21000,
+      "completed": 1,
+      "observedAt": 23250,
+      "latency": 2250,
+      "gets": 19,
+      "posts": 1,
+      "requests": 20
+    },
+    {
+      "completeAt": 25000,
+      "completed": 1,
+      "observedAt": 26250,
+      "latency": 1250,
+      "gets": 20,
+      "posts": 1,
+      "requests": 21
+    },
+    {
+      "completeAt": 30000,
+      "completed": 1,
+      "observedAt": 32250,
+      "latency": 2250,
+      "gets": 22,
+      "posts": 1,
+      "requests": 23
+    },
+    {
+      "completeAt": 40000,
+      "completed": 1,
+      "observedAt": 41250,
+      "latency": 1250,
+      "gets": 25,
+      "posts": 1,
+      "requests": 26
+    },
+    {
+      "completeAt": 50000,
+      "completed": 1,
+      "observedAt": 50250,
+      "latency": 250,
+      "gets": 28,
+      "posts": 1,
+      "requests": 29
+    },
+    {
+      "completeAt": 55000,
+      "completed": 1,
+      "observedAt": 56250,
+      "latency": 1250,
+      "gets": 30,
+      "posts": 1,
+      "requests": 31
+    },
+    {
+      "completeAt": 58000,
+      "completed": 1,
+      "observedAt": 59250,
+      "latency": 1250,
+      "gets": 31,
+      "posts": 1,
+      "requests": 32
+    },
+    {
+      "completeAt": 59000,
+      "completed": 1,
+      "observedAt": 59250,
+      "latency": 250,
+      "gets": 31,
+      "posts": 1,
+      "requests": 32
+    }
+  ],
+  "timeout": {
+    "completeAt": null,
+    "completed": 0,
+    "observedAt": null,
+    "latency": null,
+    "gets": 31,
+    "posts": 1,
+    "requests": 32,
+    "getTimes": [
+      500,
+      1250,
+      2250,
+      3250,
+      4250,
+      5250,
+      6250,
+      7250,
+      8250,
+      9250,
+      10250,
+      11250,
+      12250,
+      13250,
+      14250,
+      15250,
+      17250,
+      20250,
+      23250,
+      26250,
+      29250,
+      32250,
+      35250,
+      38250,
+      41250,
+      44250,
+      47250,
+      50250,
+      53250,
+      56250,
+      59250
+    ]
+  },
+  "slowSweep": {
+    "samples": 178,
+    "completed": 177,
+    "latencyMean": 1345,
+    "latencyP50": 1250,
+    "latencyP95": 2750,
+    "latencyMax": 2750,
+    "getsMean": 24.11
+  }
+}

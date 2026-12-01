@@ -1,0 +1,227 @@
+{
+  "label": "candidate",
+  "node": "v24.22.1",
+  "asyncContextDisabled": false,
+  "named": [
+    {
+      "completeAt": 1000,
+      "completed": 1,
+      "observedAt": 1250,
+      "latency": 250,
+      "gets": 2,
+      "posts": 1,
+      "requests": 3
+    },
+    {
+      "completeAt": 5000,
+      "completed": 1,
+      "observedAt": 5250,
+      "latency": 250,
+      "gets": 6,
+      "posts": 1,
+      "requests": 7
+    },
+    {
+      "completeAt": 10000,
+      "completed": 1,
+      "observedAt": 10250,
+      "latency": 250,
+      "gets": 11,
+      "posts": 1,
+      "requests": 12
+    },
+    {
+      "completeAt": 14000,
+      "completed": 1,
+      "observedAt": 14250,
+      "latency": 250,
+      "gets": 15,
+      "posts": 1,
+      "requests": 16
+    },
+    {
+      "completeAt": 15000,
+      "completed": 1,
+      "observedAt": 15250,
+      "latency": 250,
+      "gets": 16,
+      "posts": 1,
+      "requests": 17
+    },
+    {
+      "completeAt": 15500,
+      "completed": 1,
+      "observedAt": 17250,
+      "latency": 1750,
+      "gets": 17,
+      "posts": 1,
+      "requests": 18
+    },
+    {
+      "completeAt": 16000,
+      "completed": 1,
+      "observedAt": 17250,
+      "latency": 1250,
+      "gets": 17,
+      "posts": 1,
+      "requests": 18
+    },
+    {
+      "completeAt": 17000,
+      "completed": 1,
+      "observedAt": 17250,
+      "latency": 250,
+      "gets": 17,
+      "posts": 1,
+      "requests": 18
+    },
+    {
+      "completeAt": 18000,
+      "completed": 1,
+      "observedAt": 19250,
+      "latency": 1250,
+      "gets": 18,
+      "posts": 1,
+      "requests": 19
+    },
+    {
+      "completeAt": 20000,
+      "completed": 1,
+      "observedAt": 21250,
+      "latency": 1250,
+      "gets": 19,
+      "posts": 1,
+      "requests": 20
+    },
+    {
+      "completeAt": 21000,
+      "completed": 1,
+      "observedAt": 21250,
+      "latency": 250,
+      "gets": 19,
+      "posts": 1,
+      "requests": 20
+    },
+    {
+      "completeAt": 25000,
+      "completed": 1,
+      "observedAt": 25250,
+      "latency": 250,
+      "gets": 21,
+      "posts": 1,
+      "requests": 22
+    },
+    {
+      "completeAt": 30000,
+      "completed": 1,
+      "observedAt": 31250,
+      "latency": 1250,
+      "gets": 24,
+      "posts": 1,
+      "requests": 25
+    },
+    {
+      "completeAt": 40000,
+      "completed": 1,
+      "observedAt": 41250,
+      "latency": 1250,
+      "gets": 29,
+      "posts": 1,
+      "requests": 30
+    },
+    {
+      "completeAt": 50000,
+      "completed": 1,
+      "observedAt": 51250,
+      "latency": 1250,
+      "gets": 34,
+      "posts": 1,
+      "requests": 35
+    },
+    {
+      "completeAt": 55000,
+      "completed": 1,
+      "observedAt": 55250,
+      "latency": 250,
+      "gets": 36,
+      "posts": 1,
+      "requests": 37
+    },
+    {
+      "completeAt": 58000,
+      "completed": 1,
+      "observedAt": 59250,
+      "latency": 1250,
+      "gets": 38,
+      "posts": 1,
+      "requests": 39
+    },
+    {
+      "completeAt": 59000,
+      "completed": 1,
+      "observedAt": 59250,
+      "latency": 250,
+      "gets": 38,
+      "posts": 1,
+      "requests": 39
+    }
+  ],
+  "timeout": {
+    "completeAt": null,
+    "completed": 0,
+    "observedAt": null,
+    "latency": null,
+    "gets": 38,
+    "posts": 1,
+    "requests": 39,
+    "getTimes": [
+      500,
+      1250,
+      2250,
+      3250,
+      4250,
+      5250,
+      6250,
+      7250,
+      8250,
+      9250,
+      10250,
+      11250,
+      12250,
+      13250,
+      14250,
+      15250,
+      17250,
+      19250,
+      21250,
+      23250,
+      25250,
+      27250,
+      29250,
+      31250,
+      33250,
+      35250,
+      37250,
+      39250,
+      41250,
+      43250,
+      45250,
+      47250,
+      49250,
+      51250,
+      53250,
+      55250,
+      57250,
+      59250
+    ]
+  },
+  "slowSweep": {
+    "samples": 178,
+    "completed": 177,
+    "latencyMean": 870,
+    "latencyP50": 750,
+    "latencyP95": 1750,
+    "latencyMax": 1750,
+    "getsMean": 27.44
+  }
+}

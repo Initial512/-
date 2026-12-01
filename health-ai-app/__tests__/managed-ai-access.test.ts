@@ -8,6 +8,8 @@ import { SyntheticAccountBackend } from '../src/application/accounts/mock.ts';
 import { classifyGatewayRejection, createVisionGateway } from '../src/application/accounts/visionGateway.ts';
 import { waitForPoll } from '../src/application/gatewayPolling.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
+import { reportRecognitionTiming, startRecognitionTiming } from '../src/application/recognitionTiming.ts';
+import { getLogEntries } from '../src/infrastructure/logging/logger.ts';
 import { askRecipeAssistant } from '../src/application/recipeAssistant.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
 import { appendMealPhoto } from '../src/application/appendMealPhoto.ts';
@@ -255,7 +257,88 @@ test('managed recognition keeps the slow phase after a status change', async t =
     await turn();
     await advance(25_000);
     assert.equal((await run).completed, 1);
-    assert.deepEqual(times.slice(-4), [15_250, 17_250, 19_250, 22_250]);
+    assert.deepEqual(times.slice(-4), [15_250, 17_250, 19_250, 21_250]);
+  } finally { m.env.cleanup(); }
+});
+
+test('slow-phase replies that arrive late never overlap and keep the original operation', async t => {
+  const advance = pollClock(t);
+  for (const ending of ['succeeded', 'delivery_uncertain'] as const) {
+    const starts: number[] = [];
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const t0 = Date.now();
+    const m = await managedMeal([() => ({ state: 'queued' }), () => {
+      const startedAt = Date.now() - t0;
+      starts.push(startedAt);
+      maxInFlight = Math.max(maxInFlight, ++inFlight);
+      const reply = startedAt < 22_000 ? { state: 'queued' }
+        : ending === 'succeeded' ? { state: 'succeeded', result: { content: VALID_RECOGNITION } } : { state: 'delivery_uncertain' };
+      return new Promise(resolve => setTimeout(() => { inFlight -= 1; resolve(reply); }, startedAt >= 15_000 ? 2_500 : 0));
+    }]);
+    try {
+      const run = runPendingJobs(m.deps, { targetJobId: m.job.id });
+      await m.started;
+      await turn();
+      await advance(30_000);
+      const summary = await run;
+      assert.equal(ending === 'succeeded' ? summary.completed : summary.failed, 1);
+      // Each slow read waits a full 2s after the previous reply (15.25+2.5+2, 19.75+2.5+2).
+      assert.deepEqual(starts.slice(-3), [15_250, 19_750, 24_250]);
+      assert.equal(maxInFlight, 1);
+      assert.equal((await m.row())?.state, ending === 'succeeded' ? 'completed' : 'queued');
+      assert.equal(m.log.filter(entry => entry.startsWith('POST')).length, 1);
+      assert.deepEqual(new Set(m.operations), new Set([m.job.id]));
+      assert.equal(m.env.calls.length, 0);
+    } finally { m.env.cleanup(); }
+  }
+});
+
+test('cancelling during a slow-phase wait stops reads at once without a new submission', async t => {
+  const advance = pollClock(t);
+  const times: number[] = [];
+  const m = await managedMeal([() => ({ state: 'queued' }), () => { times.push(Date.now()); return { state: 'queued' }; }]);
+  try {
+    const controller = new AbortController();
+    const run = runPendingJobs(m.deps, { targetJobId: m.job.id, signal: controller.signal });
+    await m.started;
+    await turn();
+    await advance(18_000);
+    controller.abort();
+    const result = await Promise.race([run, turn().then(() => undefined)]);
+    assert.equal(result?.stopReason, 'cancelled');
+    await advance(10_000);
+    assert.deepEqual(times.slice(-2), [15_250, 17_250]);
+    assert.equal(m.log.filter(entry => entry.startsWith('POST')).length, 1);
+    assert.equal((await m.row())?.state, 'processing');
+  } finally { m.env.cleanup(); }
+});
+
+test('recognition timing records the slow-phase read that first observed success', async t => {
+  const advance = pollClock(t);
+  t.mock.method(performance, 'now', () => Date.now());
+  const m = await managedMeal([() => ({ state: 'queued' }), () => Date.now() >= 18_000
+    ? { state: 'succeeded', result: { content: VALID_RECOGNITION, usage: { provider_latency_ms: 17_000 } } }
+    : { state: 'queued' }]);
+  try {
+    startRecognitionTiming(m.deps.db, m.job.id, performance.now());
+    const run = runPendingJobs(m.deps, { targetJobId: m.job.id });
+    await m.started;
+    await turn();
+    await advance(25_000);
+    assert.equal((await run).completed, 1);
+    const before = getLogEntries().filter(entry => entry.event === 'recognition.timing').length;
+    reportRecognitionTiming(m.deps.db, m.job.id);
+    const logs = getLogEntries().filter(entry => entry.event === 'recognition.timing');
+    assert.equal(logs.length, before + 1);
+    const timing = JSON.parse(logs.at(-1)!.detail!) as Record<string, number | null>;
+    // Success lands at 18s; the 2s slow cadence reads it at 19.25s (the 2–3s cadence read it at 20.25s).
+    assert.equal(timing.successObservedMs, 19_250);
+    assert.equal(timing.postSentMs, 0);
+    assert.equal(timing.postAcknowledgedMs, 0);
+    assert.ok(timing.persistedMs! >= 19_250);
+    assert.equal(timing.providerMs, 17_000);
+    assert.equal(m.log.filter(entry => entry.startsWith('POST')).length, 1);
   } finally { m.env.cleanup(); }
 });
 
@@ -278,7 +361,8 @@ test('managed recognition does not restart the fast window when returning to the
     await turn();
     await advance(8_000);
     assert.equal((await run).completed, 1);
-    assert.deepEqual(times.slice(-3), [22_000, 24_000, 27_000]);
+    // No reads while in the background (9.25s → 22s), then the 2s slow cadence resumes.
+    assert.deepEqual(times.slice(-4), [9_250, 22_000, 24_000, 26_000]);
     assert.equal(activity.listenerCount(), 0);
   } finally { m.env.cleanup(); }
 });
@@ -316,7 +400,7 @@ test('managed recognition keeps the same timeout and stops polling when cancelle
       assert.equal(result.failed, scenario === 'cancelled' ? 1 : 0);
       assert.deepEqual(times, {
         deadline: [500, 1_250, 2_250, ...Array.from({ length: 13 }, (_, i) => 3_250 + i * 1_000),
-          17_250, ...Array.from({ length: 14 }, (_, i) => 20_250 + i * 3_000)],
+          ...Array.from({ length: 22 }, (_, i) => 17_250 + i * 2_000)],
         abort: [], cancelled: [500], network: [500],
         fresh_404: [500, 1_250, 2_000, 2_750, 3_500, 4_250],
       }[scenario]);
