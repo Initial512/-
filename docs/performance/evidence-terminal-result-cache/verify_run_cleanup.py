@@ -29,6 +29,11 @@ recovery_returncodes = []
 recovery_failed = False
 
 
+def require(condition, detail):
+    if not condition:
+        raise SystemExit(f"Verification failed: {detail}")
+
+
 def invoke(name, pgbin, tmpdir, extra_env=None):
     env = os.environ.copy()
     env.update(
@@ -58,9 +63,15 @@ try:
     normal_tmp = root / "normal-labs"
     normal_tmp.mkdir()
     normal = invoke("normal", real_pgbin, normal_tmp)
-    assert normal.returncode == 0, normal.returncode
-    assert not list(normal_tmp.glob("terminal-result-cache.*"))
-    assert (out / "normal-results/postgresql-stop.log").is_file()
+    require(normal.returncode == 0, f"normal run returned {normal.returncode}")
+    require(
+        not list(normal_tmp.glob("terminal-result-cache.*")),
+        "normal PostgreSQL lab was not removed",
+    )
+    require(
+        (out / "normal-results/postgresql-stop.log").is_file(),
+        "normal PostgreSQL stop log is missing",
+    )
 
     fake_pgbin = root / "fake-pgbin"
     fake_pgbin.mkdir()
@@ -82,6 +93,8 @@ exec "${REAL_PG_CTL:?}" "$@"
     fake_pg_ctl.chmod(0o755)
     if os.environ.get("INJECT_RECOVERY_STOP_FAILURE") == "1":
         recovery_pg_ctl = fake_pg_ctl
+    if os.environ.get("INJECT_RECOVERY_STOP_OSERROR") == "1":
+        recovery_pg_ctl = root / "missing-recovery-pg_ctl"
 
     failure = invoke(
         "failure",
@@ -94,8 +107,8 @@ exec "${REAL_PG_CTL:?}" "$@"
     )
     failure_stderr = (out / "failure.stderr.log").read_text()
     failure_labs = list(failure_tmp.glob("terminal-result-cache.*"))
-    assert failure.returncode != 0, failure.returncode
-    assert len(failure_labs) == 1, failure_labs
+    require(failure.returncode != 0, f"failure run returned {failure.returncode}")
+    require(len(failure_labs) == 1, f"failure labs: {failure_labs}")
     data = failure_labs[0] / "data"
     stop_log = out / "failure-results/postgresql-stop.log"
     preserved = {
@@ -116,11 +129,14 @@ exec "${REAL_PG_CTL:?}" "$@"
             out / "failure-results/base-postgresql.json"
         ).is_file(),
     }
-    assert all(
-        value
-        for key, value in preserved.items()
-        if key not in {"returncode", "data_directory", "stop_log"}
-    ), preserved
+    require(
+        all(
+            value
+            for key, value in preserved.items()
+            if key not in {"returncode", "data_directory", "stop_log"}
+        ),
+        f"failure preservation mismatch: {preserved}",
+    )
     (out / "failure-preserved.json").write_text(
         json.dumps(preserved, indent=2) + "\n"
     )
@@ -130,28 +146,39 @@ finally:
         for lab in root.glob("*-labs/terminal-result-cache.*"):
             data = lab / "data"
             if (data / "postmaster.pid").is_file():
-                result = subprocess.run(
-                    [str(recovery_pg_ctl), "-D", str(data), "-m", "fast", "-w", "stop"],
-                    stdout=log,
-                    stderr=subprocess.STDOUT,
-                    check=False,
-                )
-                recovery_returncodes.append(result.returncode)
-                if result.returncode != 0:
+                try:
+                    result = subprocess.run(
+                        [
+                            str(recovery_pg_ctl),
+                            "-D",
+                            str(data),
+                            "-m",
+                            "fast",
+                            "-w",
+                            "stop",
+                        ],
+                        stdout=log,
+                        stderr=subprocess.STDOUT,
+                        check=False,
+                    )
+                except OSError as exc:
                     recovery_failed = True
-                    print(
-                        "PostgreSQL recovery stop failed; "
-                        f"preserved data directory: {data}",
-                        file=sys.stderr,
-                    )
-                    print(
-                        f"PostgreSQL recovery stop log: {recovery_log}",
-                        file=sys.stderr,
-                    )
+                    message = f"PostgreSQL recovery stop could not start: {exc}"
+                    print(message, file=log)
+                else:
+                    recovery_returncodes.append(result.returncode)
+                    if result.returncode == 0:
+                        continue
+                    recovery_failed = True
+                    message = "PostgreSQL recovery stop failed"
+                print(message, file=sys.stderr)
+                print(f"Preserved data directory: {data}", file=sys.stderr)
+                print(f"PostgreSQL recovery stop log: {recovery_log}", file=sys.stderr)
     if not recovery_failed:
         shutil.rmtree(root)
 
-assert recovery_returncodes == [0], recovery_returncodes
+if recovery_failed or recovery_returncodes != [0]:
+    raise SystemExit(f"PostgreSQL recovery failed: {recovery_returncodes}")
 summary = {
     "normal": {"returncode": normal.returncode, "lab_removed": True},
     "stop_failure": {
