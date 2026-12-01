@@ -38,8 +38,10 @@ CORE_SCHEMA = (
 
 
 class _Refresh:
-    def __init__(self, epoch):
+    def __init__(self, epoch, previous=None):
         self.epoch = epoch
+        # A stale refresh still running; this one starts only after it ends.
+        self.previous = previous
         self.done = Event()
         self.ok = False
 
@@ -50,7 +52,8 @@ class Readiness:
     The full table/column check runs on a cold start or after the TTL, and only
     a successful result is kept, after the leader's connection has closed
     cleanly. One thread refreshes while the others wait. Any failed probe drops
-    the cached result, and a refresh started before that failure is not kept.
+    the cached result, and a refresh started before that failure is not kept;
+    the next refresh waits for it to end, so schema checks never overlap.
     """
 
     def __init__(self, engine, cfg, health_sync, clock=None):
@@ -81,6 +84,10 @@ class Readiness:
                     conn.execute(text("SELECT 1"))
                 refresh, leader = self._join(production)
                 if leader:
+                    # One round of schema checks at a time per process.
+                    if refresh.previous is not None:
+                        refresh.previous.done.wait()
+                        refresh.previous = None
                     for statement in (
                         *(PRODUCTION_SCHEMA if production else ()),
                         *CORE_SCHEMA,
@@ -107,7 +114,7 @@ class Readiness:
                 return None, False
             refresh = self.refreshing.get(production)
             if refresh is None or refresh.epoch != self.epoch:
-                refresh = self.refreshing[production] = _Refresh(self.epoch)
+                refresh = self.refreshing[production] = _Refresh(self.epoch, refresh)
                 return refresh, True
             return refresh, False
 

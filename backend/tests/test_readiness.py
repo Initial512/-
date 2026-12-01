@@ -419,3 +419,86 @@ def test_refresh_started_before_failure_does_not_publish(held_after_schema, colu
     else:
         assert result == (200, None)
         assert len(sql) == FULL == 18
+
+
+def test_recovery_refresh_waits_for_stale_refresh(prod_ready_env, monkeypatch):
+    """Only one round of schema checks runs at a time, even across a failure."""
+    client, app, _ = prod_ready_env
+    readiness = app.state.readiness
+    joined, lock = [0], threading.Lock()
+    original = readiness._join
+
+    def counting_join(production):
+        result = original(production)
+        with lock:
+            joined[0] += 1
+        return result
+
+    monkeypatch.setattr(readiness, "_join", counting_join)
+
+    def wait_joined(count):
+        deadline = time.monotonic() + 10
+        while joined[0] < count:
+            assert time.monotonic() < deadline
+            time.sleep(0.005)
+
+    # Hit 1 is the stale refresh, hit 2 the recovery refresh; both pause after
+    # their first schema SQL.
+    gates = [threading.Event(), threading.Event()]
+    entered = [threading.Event(), threading.Event()]
+    hits = [0]
+
+    def hold(_conn, _cursor, statement, *_):
+        if statement != PRODUCTION_SCHEMA[0]:
+            return
+        with lock:
+            hit = hits[0]
+            hits[0] += 1
+        if hit < len(gates):
+            entered[hit].set()
+            assert gates[hit].wait(20)
+
+    schema_order = (*PRODUCTION_SCHEMA, *CORE_SCHEMA)
+    recovery = 5
+    event.listen(app.state.engine, "after_cursor_execute", hold)
+    try:
+        with captured(app) as sql, ThreadPoolExecutor(recovery + 2) as pool:
+            stale = pool.submit(probe, client)
+            assert entered[0].wait(10)
+            wait_joined(1)
+            _set_revisions(app, ["0019"])
+            assert probe(client) == (503, "schema_not_ready")
+            _set_revisions(app, [REVISION])
+            probes = [pool.submit(probe, client) for _ in range(recovery)]
+            wait_joined(1 + recovery)
+            time.sleep(0.2)
+            # The recovery refresh has not started a second round in parallel.
+            assert [s for s in sql if s in schema_order] == [PRODUCTION_SCHEMA[0]]
+            assert not entered[1].is_set()
+            assert not any(f.done() for f in probes)
+
+            gates[0].set()
+            assert stale.result(20) == (200, None)
+            assert entered[1].wait(10)
+            # The stale refresh finished but left no cache: a new probe waits
+            # for the recovery refresh instead of answering from cache.
+            late = pool.submit(probe, client)
+            wait_joined(2 + recovery)
+            time.sleep(0.2)
+            assert not late.done()
+            gates[1].set()
+            results = [f.result(20) for f in (*probes, late)]
+    finally:
+        for gate in gates:
+            gate.set()
+        event.remove(app.state.engine, "after_cursor_execute", hold)
+
+    assert results == [(200, None)] * (recovery + 1)
+    # Every probe checked the revision on its own: stale, failed, recovery, late.
+    assert sql.count(VERSION_SQL) == 1 + 1 + recovery + 1
+    schema = [s for s in sql if s in schema_order]
+    # Two rounds, strictly one after the other: stale (17) then recovery (17).
+    assert schema == [*schema_order, *schema_order]
+    with captured(app) as sql:
+        assert probe(client) == (200, None)
+    assert sql == [VERSION_SQL]
