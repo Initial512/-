@@ -38,7 +38,7 @@ import http.client
 import json
 import math
 import os
-import select
+import re
 import signal
 import socket
 import struct
@@ -254,11 +254,10 @@ def raw_request(path, body, headers):
 def interrupt(port, kind, payload):
     """Send one request on its own connection and break it the way KIND says.
 
-    Returns the status the server had already written (lost_* only), else 0.
+    Returns the HTTP status for lost_* (-1 if unconfirmed), or 0 for other kinds.
     """
     sock = socket.create_connection(("127.0.0.1", port), timeout=HTTP_TIMEOUT)
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-    status = 0
     try:
         if kind == "abort_body":
             head = payload.index(b"\r\n\r\n") + 4
@@ -266,14 +265,18 @@ def interrupt(port, kind, payload):
         else:
             sock.sendall(payload)
             if kind in ("lost_reply", "lost_final"):
-                # The reply is ready, so the server has finished the request.
-                # Peek at its status line and drop the connection unread.
-                select.select([sock], [], [], HTTP_TIMEOUT)
-                line = sock.recv(16, socket.MSG_PEEK)
-                status = int(line.split()[1]) if line.startswith(b"HTTP/") else -1
+                # Read only the status line, including its terminator.
+                try:
+                    with sock.makefile("rb", buffering=0) as reply:
+                        line = reply.readline(4096)
+                except OSError:
+                    return -1
+                match = re.fullmatch(
+                    rb"HTTP/1\.[01] ([1-5][0-9]{2}) [\t\x20-\x7e\x80-\xff]*\r\n", line)
+                return int(match[1]) if match else -1
     finally:
         sock.close()
-    return status
+    return 0
 
 
 # ---------------------------------------------------------------- API process
@@ -584,8 +587,8 @@ class Uploader:
                     "stop": [offset],
                     "abort_body": [offset],
                     "close_after_send": [offset, advanced],
-                    "lost_reply": [advanced] if status == 200 else [offset],
-                    "lost_final": [advanced] if status == 200 else [offset],
+                    "lost_reply": [offset + CHUNK_BYTES] if status == 200 else [],
+                    "lost_final": [size] if status == 200 else [],
                 }[plan["kind"]]
                 out["expected_offsets"] = awaiting
                 self.http.close()  # the app or its network starts over
@@ -1018,7 +1021,7 @@ def measure(args, name, number, fixtures):
         row["photos"] += 1
         row["probe_429"] += r["resume_probe_429"]
         observed = r["resume_offset"]
-        complete_ok = r["resume_complete"] == (observed == fixture.size)
+        complete_ok = r["resume_complete"] is (observed == fixture.size)
         row["offset_as_expected"] += observed in (r["expected_offsets"] or []) and complete_ok
         row.setdefault("observed_offsets", Counter())[str(observed)] += 1
     for row in resume.values():

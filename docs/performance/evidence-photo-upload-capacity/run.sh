@@ -10,12 +10,22 @@
 # Exit 0 when all scenarios pass and PostgreSQL shuts down. Exit 1 on a
 # fixture, migration or measurement failure, including failed scenario checks,
 # or a shutdown failure. Exit 2 on missing arguments or an invalid output
-# target, including the archived results. A failed stop retains the lab.
+# or TMPDIR path. The archived results are refused for either path.
+# A failed stop retains the lab.
 set -euo pipefail
 
-refuse_output() {
+refuse_path() {
     echo "$1" >&2
     exit 2
+}
+
+# Directory identity also catches aliases on case-insensitive filesystems.
+check_archive_ancestors() {
+    local dir=$1 target=$2
+    while [[ $dir != / ]]; do
+        [[ ! $dir -ef $here/results ]] || refuse_path "refusing to write into the archived results: $target"
+        dir=$(dirname "$dir")
+    done
 }
 
 # Resolve the existing ancestor and append only ordinary, missing components.
@@ -23,20 +33,16 @@ physical_output() {
     local target=$1 probe=$1 tail="" name dir out
     while [[ ! -e $probe && ! -L $probe ]]; do
         name=$(basename "$probe")
-        [[ $name != . && $name != .. ]] || refuse_output "cannot resolve output path: $target"
+        [[ $name != . && $name != .. ]] || refuse_path "cannot resolve output path: $target"
         tail="/$name$tail"
         probe=$(dirname "$probe")
     done
-    [[ -d $probe ]] || refuse_output "output parent is not a directory: $probe"
-    dir=$(cd -P -- "$probe" 2>/dev/null && pwd -P) || refuse_output "cannot resolve output path: $probe"
+    [[ -d $probe ]] || refuse_path "output parent is not a directory: $probe"
+    dir=$(cd -P -- "$probe" 2>/dev/null && pwd -P) || refuse_path "cannot resolve output path: $probe"
     out="${dir%/}$tail"
-    [[ $out/ != "$here/results/"* ]] || refuse_output "refusing to write into the archived results: $target"
-    # Directory identity also catches aliases on case-insensitive filesystems.
-    while [[ $dir != / ]]; do
-        [[ ! $dir -ef $here/results ]] || refuse_output "refusing to write into the archived results: $target"
-        dir=$(dirname "$dir")
-    done
-    [[ -n $tail ]] || refuse_output "output directory must be new: $target"
+    [[ $out/ != "$here/results/"* ]] || refuse_path "refusing to write into the archived results: $target"
+    check_archive_ancestors "$dir" "$target"
+    [[ -n $tail ]] || refuse_path "output directory must be new: $target"
     printf '%s\n' "$out"
 }
 
@@ -46,6 +52,11 @@ out=$1
 shift
 [[ $out == /* ]] || out="$PWD/$out"
 out=$(physical_output "$out")
+temp_parent=${TMPDIR:-/tmp}
+[[ $temp_parent == /* ]] || temp_parent="$PWD/$temp_parent"
+temp_parent=$(cd -P -- "$temp_parent" 2>/dev/null && pwd -P) || refuse_path "cannot resolve TMPDIR: ${TMPDIR:-/tmp}"
+check_archive_ancestors "$temp_parent" "TMPDIR=${TMPDIR:-/tmp}"
+export TMPDIR="$temp_parent"
 repo=$(git -C "$here" rev-parse --show-toplevel)
 pgbin=$(cd "${PGBIN:?set PGBIN}" && pwd)
 python=$(command -v "${PYTHON:?set PYTHON}")
@@ -54,8 +65,8 @@ harness=$(git -C "$repo" rev-parse HEAD)
 # Uncommitted changes to the harness itself (results/ excluded), counted before the run.
 harness_dirty=$(git -C "$here" status --porcelain -- . ':(exclude)results' | wc -l | tr -d ' ')
 mkdir -p "$(dirname "$out")"
-mkdir "$out" || refuse_output "cannot create new output directory: $out"
-lab=$(mktemp -d "${TMPDIR:-/tmp}/photo-cap.XXXXXX")
+mkdir "$out" || refuse_path "cannot create new output directory: $out"
+lab=$(mktemp -d "${temp_parent%/}/photo-cap.XXXXXX")
 
 pg() {
     local executable=$1

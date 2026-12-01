@@ -1,0 +1,100 @@
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2b.l9JYf3/candidate/t-429 CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.p2-k7dcv70n/429/run.sh /private/tmp/photo-p2b.l9JYf3/candidate/429/out resume-multi-common-c1
+429: exit=1
+stdout:
+resume-multi-common-c1: 24/24 photos, p95 68.3 ms, 429 {'None': 2}, rss peak 129253376, 8.4 s
+stderr:
+scenario acceptance failed: resume-multi-common-c1. Raw result: /private/tmp/photo-p2b.l9JYf3/candidate/429/out/resume-multi-common-c1.json
+lost_reply: original=429, first probe=196608, retransmit=200, upload complete
+lost_reply: accepted=4/5, offsets={'196608': 1, '393216': 4}
+lost_final: original=429, first probe=393216, retransmit=200, upload complete
+lost_final: accepted=3/4, offsets={'393216': 1, '484481': 3}
+close_after_send: accepted=5/5, offsets={'393216': 5}
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2b.l9JYf3/candidate/t-eof CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.p2-k7dcv70n/eof/run.sh /private/tmp/photo-p2b.l9JYf3/candidate/eof/out resume-multi-common-c1
+eof: exit=1
+stdout:
+resume-multi-common-c1: 24/24 photos, p95 58.1 ms, 429 {}, rss peak 129499136, 8.3 s
+stderr:
+scenario acceptance failed: resume-multi-common-c1. Raw result: /private/tmp/photo-p2b.l9JYf3/candidate/eof/out/resume-multi-common-c1.json
+lost_reply: original=-1, first probe=196608, retransmit=200, upload complete
+lost_reply: accepted=4/5, offsets={'196608': 1, '393216': 4}
+lost_final: original=-1, first probe=393216, retransmit=200, upload complete
+lost_final: accepted=3/4, offsets={'393216': 1, '484481': 3}
+close_after_send: accepted=5/5, offsets={'393216': 5}
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2b.l9JYf3/candidate/t-truncated CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.p2-k7dcv70n/truncated/run.sh /private/tmp/photo-p2b.l9JYf3/candidate/truncated/out resume-multi-common-c1
+truncated: exit=1
+stdout:
+resume-multi-common-c1: 24/24 photos, p95 71.7 ms, 429 {}, rss peak 129548288, 8.0 s
+stderr:
+scenario acceptance failed: resume-multi-common-c1. Raw result: /private/tmp/photo-p2b.l9JYf3/candidate/truncated/out/resume-multi-common-c1.json
+lost_reply: original=-1, first probe=196608, retransmit=200, upload complete
+lost_reply: accepted=4/5, offsets={'196608': 1, '393216': 4}
+lost_final: original=-1, first probe=393216, retransmit=200, upload complete
+lost_final: accepted=3/4, offsets={'393216': 1, '484481': 3}
+close_after_send: accepted=5/5, offsets={'393216': 5}
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2b.l9JYf3/candidate/t-close CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/.p2-k7dcv70n/close/run.sh /private/tmp/photo-p2b.l9JYf3/candidate/close/out resume-multi-common-c1
+close: exit=0
+stdout:
+resume-multi-common-c1: 24/24 photos, p95 71.3 ms, 429 {}, rss peak 127434752, 8.3 s
+results: /private/tmp/photo-p2b.l9JYf3/candidate/close/out
+lost_reply: accepted=5/5, offsets={'393216': 5}
+lost_final: accepted=4/4, offsets={'484481': 4}
+close_after_send: accepted=5/5, offsets={'196608': 1, '393216': 4}
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/results CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/run.sh /private/tmp/photo-p2b.l9JYf3/candidate/archive-root/out resume-multi-common-c1
+archive-root: exit=2
+stderr:
+refusing to write into the archived results: TMPDIR=/private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/results
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/results/run-1 CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/run.sh /private/tmp/photo-p2b.l9JYf3/candidate/archive-child/out resume-multi-common-c1
+archive-child: exit=2
+stderr:
+refusing to write into the archived results: TMPDIR=/private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/results/run-1
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2b.l9JYf3/candidate/archive-link-target CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/run.sh /private/tmp/photo-p2b.l9JYf3/candidate/archive-link/out resume-multi-common-c1
+archive-link: exit=2
+stderr:
+refusing to write into the archived results: TMPDIR=/private/tmp/photo-p2b.l9JYf3/candidate/archive-link-target
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2b.l9JYf3/candidate/archive-link-target/run-2 CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/run.sh /private/tmp/photo-p2b.l9JYf3/candidate/archive-link-child/out resume-multi-common-c1
+archive-link-child: exit=2
+stderr:
+refusing to write into the archived results: TMPDIR=/private/tmp/photo-p2b.l9JYf3/candidate/archive-link-target/run-2
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/results CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/run.sh /private/tmp/photo-p2b.l9JYf3/candidate/archive-tmp-alias/out resume-multi-common-c1
+archive-tmp-alias: exit=2
+stderr:
+refusing to write into the archived results: TMPDIR=/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/results
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/results/run-3 CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/run.sh /private/tmp/photo-p2b.l9JYf3/candidate/archive-tmp-child/out resume-multi-common-c1
+archive-tmp-child: exit=2
+stderr:
+refusing to write into the archived results: TMPDIR=/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/results/run-3
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=docs/performance/evidence-photo-upload-capacity/results/run-1 CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/run.sh /private/tmp/photo-p2b.l9JYf3/candidate/archive-relative/out resume-multi-common-c1
+archive-relative: exit=2
+stderr:
+refusing to write into the archived results: TMPDIR=docs/performance/evidence-photo-upload-capacity/results/run-1
+archive-tmp: seven targets refused before creating output; archive listing unchanged
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/private/tmp/photo-p2b.l9JYf3/candidate/physical CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/run.sh /private/tmp/photo-p2b.l9JYf3/candidate/normal/out resume-multi-common-c1
+normal: exit=0
+stdout:
+resume-multi-common-c1: 24/24 photos, p95 73.9 ms, 429 {}, rss peak 129515520, 8.4 s
+results: /private/tmp/photo-p2b.l9JYf3/candidate/normal/out
+lost_reply: accepted=5/5, offsets={'393216': 5}
+lost_final: accepted=4/4, offsets={'484481': 4}
+close_after_send: accepted=5/5, offsets={'393216': 5}
+PGBIN=/private/tmp/qingshi-dispatch-build/pg/bin PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/tmp/photo-p2b.l9JYf3/candidate/tmp-link CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/run.sh /private/tmp/photo-p2b.l9JYf3/candidate/normal-alias/out resume-multi-common-c1
+normal-alias: exit=0
+stdout:
+resume-multi-common-c1: 24/24 photos, p95 65.7 ms, 429 {}, rss peak 129695744, 8.2 s
+results: /private/tmp/photo-p2b.l9JYf3/candidate/normal-alias/out
+lost_reply: accepted=5/5, offsets={'393216': 5}
+lost_final: accepted=4/4, offsets={'484481': 4}
+close_after_send: accepted=5/5, offsets={'393216': 5}
+PGBIN=/private/tmp/photo-p2b.l9JYf3/candidate/wrapped-pg PYTHON=/private/tmp/qingshi-photo-upload-capacity/backend/.venv/bin/python TMPDIR=/tmp/photo-p2b.l9JYf3/candidate/tmp-link CODE=39eff7d5c8fab92c186e4884a10d2662f82d7058 /private/tmp/qingshi-photo-upload-capacity/docs/performance/evidence-photo-upload-capacity/run.sh /private/tmp/photo-p2b.l9JYf3/candidate/stop/out full-multi-common-c1
+stop: exit=1
+stdout:
+full-multi-common-c1: 24/24 photos, p95 31.8 ms, 429 {}, rss peak 126582784, 2.6 s
+results: /private/tmp/photo-p2b.l9JYf3/candidate/stop/out
+stderr:
+PostgreSQL stop failed.
+Data directory: /private/tmp/photo-p2b.l9JYf3/candidate/physical/photo-cap.0oLqUJ/data
+Stop log: /private/tmp/photo-p2b.l9JYf3/candidate/physical/photo-cap.0oLqUJ/pg_ctl-stop.log
+/private/tmp/qingshi-dispatch-build/pg/bin/psql -h /private/tmp/photo-p2b.l9JYf3/candidate/physical/photo-cap.0oLqUJ -U bench -d postgres -Atc 'SELECT 1'
+stop: retained under physical TMPDIR, both paths on stderr, SELECT 1=1
+/private/tmp/qingshi-dispatch-build/pg/bin/pg_ctl -D /private/tmp/photo-p2b.l9JYf3/candidate/physical/photo-cap.0oLqUJ/data -m fast -w stop
+waiting for server to shut down.... done
+server stopped

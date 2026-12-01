@@ -84,8 +84,10 @@ API 环境变量取自 `backend/ops/hk/compose.yaml`：`ENVIRONMENT=production`�
 | `stop` | 上一块已确认，不再发（进程退出） | 不变 |
 | `abort_body` | 发完请求头和一半请求体后断开 | 不变 |
 | `close_after_send` | 发完整个请求后立即断开 | 不变或前进一块（两种都接受） |
-| `lost_reply` | 服务端已写出回复，客户端不读就断开（回执丢失） | 前进一块 |
+| `lost_reply` | 读取原请求的 HTTP 状态行后断开，要求确认 200 | 前进一块 |
 | `lost_final` | 同上，发生在末块 | 等于照片大小，`complete=true` |
+
+`lost_reply` 和 `lost_final` 在原请求返回非 200 或读不到有效状态行时验收失败。脚本继续记录后续探测、重传和上传结果。
 
 ### 指标口径
 
@@ -263,7 +265,7 @@ PGBIN=<PostgreSQL 17 bin> PYTHON="$PWD/backend/.venv/bin/python" \
 
 - `CODE` 默认 `39eff7d5c8fab92c186e4884a10d2662f82d7058`，可改为其他提交。
 - 退出码 0 表示所选场景全部通过验收且 PostgreSQL 正常停库。退出码 1 表示夹具、迁移、测量、场景验收或停库失败。已测量的场景先写出原始 JSON，再报告验收失败。
-- 退出码 2 表示缺少参数或输出路径无效。输出必须是新目录，物理路径须在原始 `results/` 归档之外。
+- 退出码 2 表示缺少参数、输出路径或 `TMPDIR` 无效。输出必须是新目录，`TMPDIR`（默认 `/tmp`）必须是已有目录。两个物理路径都须在原始 `results/` 归档之外。
 - 本机每次全量约 6 分钟。正常停库后删除临时目录。若停库失败，保留临时目录，并在 stderr 打印数据库数据目录和停库日志的路径。
 - 吞吐和延迟受主机负载影响，复跑时先比较成功数、429 数与来源、往返次数、在途最大值、连接数和核对结果，再看延迟量级。
 
@@ -280,3 +282,4 @@ PGBIN=<PostgreSQL 17 bin> PYTHON="$PWD/backend/.venv/bin/python" \
 | `results/run-N/environment.txt`、`settings.json`、`summary.md`、`progress.txt`、`fixtures-check.txt` | 环境与版本、API 实际配置、单次汇总、进度、夹具核对 |
 | [`results/aggregate.md`](results/aggregate.md) | 三次合并 |
 | [`verification/p0-3-p2/`](verification/p0-3-p2/README.md) | 三项 P2 复核的实跑命令、退出码、原始 JSON 和归档完整性核对 |
+| [`verification/p0-3-resume-tmpdir/`](verification/p0-3-resume-tmpdir/README.md) | 续传回执与 TMPDIR 的故障注入、正常对照、原始 JSON 和归档核对 |
