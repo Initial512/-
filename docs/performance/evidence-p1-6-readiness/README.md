@@ -95,7 +95,7 @@ CAND=51c828614b8c0678a25287955afb240c001ced4d \
 - 候选每次探针 1 条应用 SQL，即 `SELECT version_num FROM alembic_version`。
 - 冷启动和 TTL（15 秒）到期时，另加 17 条结构检查，合计 18 条。
 - 并发的 33 条 = 16 条版本检查 + 1 套 17 条结构检查，表示同一进程只刷新了一次。
-- 并发阶段的 `pool_ping` 随连接复用情况在 2 到 3 之间浮动。应用 SQL 不受影响。
+- 并发阶段的 `pool_ping` 会随连接复用情况浮动：本归档是 2，各次复跑见过 2 到 4。所以该阶段的库端合计不是逐字节可复现的，应用 SQL 不受影响。
 - 报告写的 15 条是旧基线。0020 上实测每次 18 条。
 
 ## 故障回归
@@ -139,6 +139,16 @@ CAND=51c828614b8c0678a25287955afb240c001ced4d \
 | `results/tests-full-summary.txt` | 全量回归。PostgreSQL 573 通过，0 跳过。SQLite 536 通过，37 跳过，都是只能在 PostgreSQL 上跑的用例 |
 | `results/tests-reproduce-on-cbdc626.txt` | 用 `cbdc626` 的应用代码跑当时新增的测试。PostgreSQL 4 项失败，SQLite 3 项失败 |
 | `results/tests-reproduce-on-41115d6.txt` | 用 `41115d6` 的应用代码跑 `test_recovery_refresh_waits_for_stale_refresh`。两种数据库都失败，原因是恢复刷新并行发出了第二轮结构 SQL |
+
+### 干净检出复跑
+
+记录在 `verification/clean-rerun-52f7f04.txt`。做法是在 `52f7f04a5c2a729fb31b44dc496a084a7bc99893` 的干净检出里照上文命令直接复跑，结果如下：
+
+- `run.sh` 检出后的权限是 `-rwxr-xr-x`。
+- 对 `results` 的写入被拒绝，退出码 2。
+- `results/` 下所有文件的 SHA-256 在复跑前后一致。
+- 复跑得到的 `base.json` 与归档逐字节一致。
+- 复跑得到的 `cand.json` 只在并发阶段的 `pool_ping` 上不同（2→4）。应用 SQL 全部一致。
 
 ### 专项测试命令
 

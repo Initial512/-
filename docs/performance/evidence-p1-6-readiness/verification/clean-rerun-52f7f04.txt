@@ -1,0 +1,51 @@
+# clean checkout rerun of 52f7f04a5c2a729fb31b44dc496a084a7bc99893 (git worktree add --detach, status clean)
+# command (from README): cd docs/performance/evidence-p1-6-readiness && PGBIN=<pg 17.4 bin> PYTHON=<backend python> CAND=51c828614b8c0678a25287955afb240c001ced4d ./run.sh
+run.sh mode: -rwxr-xr-x (git 100755)
+
+## sha256 of results/ before rerun
+f7867b5dc70235494970c89256888e095e52bc2f7cefa15d3377c6b12a296791  results/base.json
+ee1da68a065de9887c65a808c8b21c08e65e01eee1339bc7a124063cc988eb82  results/cand.json
+6af6d750228aa9257ca1005a2b2ac6ca2aa2ed5905829891a9d57a66db1ef706  results/environment.txt
+6a6a6f021496acc6c50230e75a8a4b2087d56f498f4e0eb571ceb7344fb580b8  results/tests-full-summary.txt
+3d857acb20cf9d7ccb0c106720c2bdeb85688b1f06dcf58f54cec8b1f6842164  results/tests-readiness-postgresql.txt
+86c77345c359029a23eb7191badf1383bbf153a1170349c555f0d1e7d8a68fc6  results/tests-readiness-sqlite.txt
+9376deabcee96abdfab8cdabf81f41bb26d1c2a0f5b15305681ca25cdb8cfdd9  results/tests-reproduce-on-41115d6.txt
+c406a392d1c38c9af9558d8d21635a0a5cf3408a59ff93f6a308508d1261f5dc  results/tests-reproduce-on-cbdc626.txt
+
+## guard: ./run.sh results
+refusing to write into the archived results: <clean>/docs/performance/evidence-p1-6-readiness/results
+exit code 2
+
+## rerun stdout (exit code 0)
+alembic_version ['0020']
+alembic_version ['0020']
+base cold                     probes= 1 status=[200] app= 18 server= 29 server_no_tx= 25 kinds={'app': 18, 'transaction': 4, 'pool_ping': 0, 'driver_dialect': 7}
+base consecutive              probes=10 status=[200] app=180 server=210 server_no_tx=190 kinds={'app': 180, 'transaction': 20, 'pool_ping': 10, 'driver_dialect': 0}
+base concurrent_after_expiry  probes=16 status=[200] app=288 server=322 server_no_tx=290 kinds={'app': 288, 'transaction': 32, 'pool_ping': 2, 'driver_dialect': 0}
+cand cold                     probes= 1 status=[200] app= 18 server= 29 server_no_tx= 25 kinds={'app': 18, 'transaction': 4, 'pool_ping': 0, 'driver_dialect': 7}
+cand consecutive              probes=10 status=[200] app= 10 server= 40 server_no_tx= 20 kinds={'app': 10, 'transaction': 20, 'pool_ping': 10, 'driver_dialect': 0}
+cand concurrent_after_expiry  probes=16 status=[200] app= 33 server= 69 server_no_tx= 37 kinds={'app': 33, 'transaction': 32, 'pool_ping': 4, 'driver_dialect': 0}
+results: <clean>/docs/performance/evidence-p1-6-readiness/reruns/20261201T073309Z-51c828614b8c
+
+## sha256 of results/ after rerun
+f7867b5dc70235494970c89256888e095e52bc2f7cefa15d3377c6b12a296791  results/base.json
+ee1da68a065de9887c65a808c8b21c08e65e01eee1339bc7a124063cc988eb82  results/cand.json
+6af6d750228aa9257ca1005a2b2ac6ca2aa2ed5905829891a9d57a66db1ef706  results/environment.txt
+6a6a6f021496acc6c50230e75a8a4b2087d56f498f4e0eb571ceb7344fb580b8  results/tests-full-summary.txt
+3d857acb20cf9d7ccb0c106720c2bdeb85688b1f06dcf58f54cec8b1f6842164  results/tests-readiness-postgresql.txt
+86c77345c359029a23eb7191badf1383bbf153a1170349c555f0d1e7d8a68fc6  results/tests-readiness-sqlite.txt
+9376deabcee96abdfab8cdabf81f41bb26d1c2a0f5b15305681ca25cdb8cfdd9  results/tests-reproduce-on-41115d6.txt
+c406a392d1c38c9af9558d8d21635a0a5cf3408a59ff93f6a308508d1261f5dc  results/tests-reproduce-on-cbdc626.txt
+diff before/after: identical
+
+## archived vs rerun JSON
+f7867b5dc70235494970c89256888e095e52bc2f7cefa15d3377c6b12a296791  results/base.json
+f7867b5dc70235494970c89256888e095e52bc2f7cefa15d3377c6b12a296791  reruns/20261201T073309Z-51c828614b8c//base.json
+ee1da68a065de9887c65a808c8b21c08e65e01eee1339bc7a124063cc988eb82  results/cand.json
+f9021c1b004e47ae17a05e80d76fc63a75b657e5e5e7fbb1c0908e003ade6c61  reruns/20261201T073309Z-51c828614b8c//cand.json
+base cold app 18 -> 18 | differing fields: none
+base consecutive app 180 -> 180 | differing fields: none
+base concurrent_after_expiry app 288 -> 288 | differing fields: none
+cand cold app 18 -> 18 | differing fields: none
+cand consecutive app 10 -> 10 | differing fields: none
+cand concurrent_after_expiry app 33 -> 33 | differing fields: {'server_total': (67, 69), 'server_excluding_transaction': (35, 37), 'server_by_kind': ({'app': 33, 'transaction': 32, 'pool_ping': 2, 'driver_dialect': 0}, {'app': 33, 'transaction': 32, 'pool_ping': 4, 'driver_dialect': 0})}
