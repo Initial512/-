@@ -10,7 +10,8 @@ pgbin=${PGBIN:?set PGBIN to the PostgreSQL bin directory}
 old_sha=39eff7d5c8fab92c186e4884a10d2662f82d7058
 # The P2-7 fix; 564f35a has the same backend.
 prior_sha=3f5b13774f96326c25eed147980c2d4562f343b8
-new_sha=${NEW_SHA:-f3cdf05daef794edcf41852f79adeb02e76df037}
+previous_sha=f3cdf05daef794edcf41852f79adeb02e76df037
+new_sha=${NEW_SHA:-0cadebf7d43724ec072d5541af2ca0c42d48b8d1}
 unset NEW_SHA  # the nested P2-7 rerun keeps its own default
 here=$(cd -P "$(dirname "$0")" && pwd -P)
 repo=$(cd -P "$(git -C "$here" rev-parse --show-toplevel)" && pwd -P)
@@ -29,6 +30,11 @@ unexpected() {
     status=1
 }
 "$python_bin" "$here/snapshot.py" "$repo" >"$out/results/repo-before.txt"
+for archive in "$first" "$p27" "$here"; do
+    name=${archive##*/}
+    (cd "$archive" && shasum -a 256 -c SHA256SUMS) >"$out/tests/sha256-$name.log" 2>&1 ||
+        unexpected "SHA-256 mismatch in $name"
+done
 
 # 1. Output guard of the P2-7 run.sh and of this script: every path that
 #    reaches the repository, archives included, is refused with exit 2.
@@ -102,6 +108,10 @@ extract "$new_sha" "$out/src/prior-code"
 git -C "$repo" show "$prior_sha:backend/app/queue.py" >"$out/src/prior-code/backend/app/queue.py"
 diff -u "$out/src/new/backend/app/queue.py" "$out/src/prior-code/backend/app/queue.py" \
     >"$out/results/negative-prior-code-queue.diff" || true
+extract "$new_sha" "$out/src/invalid-prior-code"
+git -C "$repo" show "$previous_sha:backend/app/queue.py" >"$out/src/invalid-prior-code/backend/app/queue.py"
+diff -u "$out/src/new/backend/app/queue.py" "$out/src/invalid-prior-code/backend/app/queue.py" \
+    >"$out/results/negative-invalid-prior-code-queue.diff" || true
 extract "$new_sha" "$out/src/no-fence"
 "$python_bin" - "$out/src/no-fence/backend/$migration" <<'EOF'
 import pathlib, sys
@@ -133,7 +143,7 @@ trap cleanup EXIT
     -o "-h '' -k '$lab' -p 55449 -c unix_socket_permissions=0700" -w start >/dev/null
 pg="postgresql+psycopg://jpeg@/postgres?host=$lab&port=55449"
 {
-    git -C "$repo" rev-parse "$old_sha" "$prior_sha" "$new_sha" HEAD
+    git -C "$repo" rev-parse "$old_sha" "$prior_sha" "$previous_sha" "$new_sha" HEAD
     "$pgbin/postgres" --version
     "$python_bin" --version
     sw_vers 2>/dev/null || uname -a
@@ -169,10 +179,13 @@ suite candidate-sqlite "$new" sqlite pass
 suite candidate-postgresql "$new" postgresql pass
 protocol=(tests/test_recognition_jpeg_payload.py -k
     "malformed and (description or mime_not_jpeg or sha256_uppercase or sha256_not_hex or sha256_short or sha256_mismatch)")
+invalid=(tests/test_recognition_jpeg_payload.py -k "malformed and invalid_jpeg")
 guard=(tests/test_migration.py -k "downgrade_guard")
 for db in sqlite postgresql; do
     suite "negative-prior-code-protocol-$db" "$out/src/prior-code/backend" "$db" fail "${protocol[@]}"
     all_failed "$out/tests/negative-prior-code-protocol-$db.xml" 16
+    suite "negative-invalid-prior-code-$db" "$out/src/invalid-prior-code/backend" "$db" fail "${invalid[@]}"
+    all_failed "$out/tests/negative-invalid-prior-code-$db.xml" 2
     suite "negative-no-fence-guard-$db" "$out/src/no-fence/backend" "$db" fail "${guard[@]}"
 done
 for db in sqlite postgresql; do
