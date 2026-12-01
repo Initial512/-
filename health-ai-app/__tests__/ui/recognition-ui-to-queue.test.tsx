@@ -8,6 +8,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { DatabaseSync } from 'node:sqlite';
 import { AppState, type AppStateStatus } from 'react-native';
 import App from '../../App.tsx';
+import { AccountContext } from '../../src/application/accounts/context.tsx';
+import { recoverOnStartup } from '../../src/application/keyAndMaintenance.ts';
 import { createAppDeps } from '../../src/bootstrap/composition.ts';
 import { loadDashboard } from '../../src/infrastructure/persistence/dashboardRepository.ts';
 import { applyRemoteRecord } from '../../src/infrastructure/persistence/cloudSyncRepository.ts';
@@ -441,6 +443,44 @@ test.each(['回前台', '重启重开'] as const)('%s只查询原识别，旧同
     AppState.addEventListener = priorSubscribe;
     AppState.currentState = priorState;
   }
+});
+
+test('托管冷启动：已提交的在途识别首屏前不写库，首屏显示识别中，准入后只按原 operationId 查询', async () => {
+  const requests = useManagedGateway(request => request.method === 'POST' ? { state: 'queued' } : managedSuccess());
+  await env.deps.db.runAsync("INSERT INTO app_settings(key,value) VALUES('health_onboarding_seen','1')");
+  const { mealId } = await submitPhoto(env.deps, { clientOpId: 'managed-cold-start',
+    sourceUri: await writeFakePhoto(env.srcDir, 'managed-cold-start.jpg'), captureSource: 'camera', width: 10, height: 10 });
+  const job = (await env.deps.db.getFirstAsync<{ id: string }>('SELECT id FROM ai_jobs WHERE meal_id=?', [mealId]))!.id;
+  await recoverOnStartup(env.deps);
+  // 上一个进程已把请求交给网关并记下 operationId，等待结果时被杀。
+  const submittedAt = env.clock.t - 5_000;
+  await env.deps.db.transaction(async tx => {
+    await tx.runAsync("UPDATE ai_jobs SET state='processing',attempts=1,locked_at=? WHERE id=?", [submittedAt, job]);
+    await tx.runAsync("UPDATE meals SET status='processing' WHERE id=?", [mealId]);
+    await tx.runAsync(`INSERT INTO job_cost_consents(job_id,state,authorized_at,source,notice_version,rule_version,allowed_requests,remaining_requests,key_instance_id)
+      VALUES(?,'granted',?,'manual','n1','r1',1,0,'synthetic-account')`, [job, submittedAt]);
+    await tx.runAsync("INSERT INTO job_request_attempts(job_id,started_at,outcome) VALUES(?,?,'reserved')", [job, submittedAt]);
+    await tx.runAsync('INSERT INTO app_settings(key,value) VALUES(?,?)', [`ai_gateway_operation:${job}`, String(submittedAt)]);
+  });
+  const consents = await env.deps.db.getAllAsync('SELECT * FROM job_cost_consents');
+  const writesBeforeLookup: number[] = [];
+  env.deps.db = instrumentCloudSyncWrites(guardDatabaseWithLease(env.deps.db, new DatasetLease()), () => writesBeforeLookup.push(requests.length));
+  jest.mocked(MoonlightHome).mockClear();
+
+  const priorState = AppState.currentState;
+  AppState.currentState = 'active';
+  try {
+    await render(<AccountContext.Provider value={{ open: jest.fn(), user: null, phase: 'ready', appVisible: true, profileSetupRequired: false }}><App /></AccountContext.Provider>);
+    await waitFor(async () => expect((await env.deps.db.getFirstAsync<{ state: string }>('SELECT state FROM ai_jobs WHERE id=?', [job]))?.state).toBe('completed'),
+      { timeout: 4_000 });
+  } finally { AppState.currentState = priorState; }
+  const firstReady = jest.mocked(MoonlightHome).mock.calls.map(([props]) => props.state).find(state => state.kind === 'ready');
+  expect(firstReady?.kind === 'ready' && firstReady.data.meals.map(meal => [meal.id, meal.status])).toEqual([[mealId, 'processing']]);
+  expect(requests).toEqual([{ method: 'GET', operationId: job, intent: undefined }]);
+  expect(writesBeforeLookup.filter(count => count === 0)).toEqual([]);
+  expect(await env.deps.db.getAllAsync('SELECT source_job_id FROM food_items WHERE meal_id=? AND status=?', [mealId, 'active'])).toEqual([{ source_job_id: job }]);
+  expect((await env.deps.db.getFirstAsync<{ outcome: string }>('SELECT outcome FROM job_request_attempts WHERE job_id=?', [job]))?.outcome).toBe('succeeded');
+  expect(await env.deps.db.getAllAsync('SELECT * FROM job_cost_consents')).toEqual(consents);
 });
 
 for (const terminal of ['failed', 'cancelled', 'delivery_uncertain'] as const) test(`托管 ${terminal} 后手动重试：连点只按各自语义恢复并展示原照片结果`, async () => {
