@@ -11,7 +11,7 @@ from argon2 import PasswordHasher, Type
 from argon2.exceptions import VerificationError, InvalidHashError
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy import case, func, select, update, delete
+from sqlalchemy import case, func, select, update, delete, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
@@ -414,8 +414,6 @@ class Auth:
             with Session(self.engine) as db:
                 # Serialize registration even for an email with no row yet.
                 if self.engine.dialect.name == "postgresql":
-                    from sqlalchemy import text
-
                     lock = int(self.digest(body.email)[:15], 16)
                     db.execute(
                         text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock}
@@ -477,6 +475,12 @@ class Auth:
 
             def finish_attempt(candidate, account_key, admitted, password_hash, valid):
                 with Session(self.engine) as db:
+                    # Serialize receipt issuance on SQLite, which ignores FOR UPDATE.
+                    if (
+                        self.engine.dialect.name == "sqlite"
+                        and body.sync_consent == HEALTH_AND_PHOTO_SYNC_CONSENT_VERSION
+                    ):
+                        db.execute(text("BEGIN IMMEDIATE"))
                     user = db.scalar(
                         select(User).where(User.email == body.email).with_for_update()
                     )
