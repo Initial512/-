@@ -108,13 +108,15 @@ def test_recipe(client):
         "catalog_version": BUNDLE["catalog_version"],
         "question": "晚饭吃什么",
     }
-    result = client.post(
-        "/v1/ai/recipe-recommendations",
-        json=body,
-        headers={"Idempotency-Key": body["operation_id"]},
-    )
+    path = "/v1/ai/recipe-recommendations"
+    headers = {"Idempotency-Key": body["operation_id"]}
+    result = client.post(path, json=body, headers=headers)
     assert result.status_code == 202
     assert json.loads(result.json()["result"]["content"])["recommendations"] == []
+    invalid = client.post(
+        path, json=body, headers=headers | {"Authorization": "Bearer invalid"}
+    )
+    assert (invalid.status_code, invalid.json()["error"]["code"]) == (401, "auth")
 
 
 def test_unknown(client):
@@ -293,7 +295,14 @@ def test_asgi_request_limit_counts_actual_chunks(client, declared, path):
     assert json.loads(emitted[1]["body"])["error"]["code"] == "payload_too_large"
 
 
-def test_photo_upload_concurrency_rejects_before_reading_another_body():
+@pytest.mark.parametrize(
+    "path,other_path",
+    [
+        ("/v1/ai/recognitions", "/v1/ai/recognitions"),
+        ("/v1/sync/photos/upload", "/v1/sync/photos/verify"),
+    ],
+)
+def test_heavy_group_concurrency_rejects_before_reading_another_body(path, other_path):
     import asyncio
     import threading
     from concurrent.futures import ThreadPoolExecutor
@@ -307,12 +316,14 @@ def test_photo_upload_concurrency_rejects_before_reading_another_body():
         await send({"type": "http.response.start", "status": 202, "headers": []})
         await send({"type": "http.response.body", "body": b"{}"})
 
+    other_token = "synthetic-second-account-token"
+
     def authenticate(_group, credentials):
-        if credentials.credentials != TOKEN:
+        if credentials.credentials not in {TOKEN, other_token}:
             from app.auth import Fault
 
             raise Fault(401, "auth")
-        return "test-owner", object()
+        return credentials.credentials, object()
 
     app = RequestLimits(
         inner,
@@ -322,15 +333,15 @@ def test_photo_upload_concurrency_rejects_before_reading_another_body():
     )
     messages = [{"type": "http.request", "body": b" ", "more_body": False}]
     with ThreadPoolExecutor(max_workers=2) as pool:
-        first = pool.submit(call_asgi, app, "/v1/ai/recognitions", None, messages)
+        first = pool.submit(call_asgi, app, path, None, messages)
         assert entered.wait(1)
         unauthenticated_read, unauthenticated = call_asgi(
-            app, "/v1/ai/recognitions", None, messages, token="invalid-credential"
+            app, path, None, messages, token="invalid-credential"
         )
         assert unauthenticated_read == []
         assert unauthenticated[0]["status"] == 401
         rejected_read, rejected = pool.submit(
-            call_asgi, app, "/v1/ai/recognitions", None, messages
+            call_asgi, app, other_path, None, messages, token=other_token
         ).result(timeout=2)
         assert rejected_read == []
         assert rejected[0]["status"] == 429
@@ -345,7 +356,7 @@ def test_photo_upload_concurrency_rejects_before_reading_another_body():
         _, accepted = first.result(timeout=2)
         assert accepted[0]["status"] == 202
 
-    _, after_release = call_asgi(app, "/v1/ai/recognitions", None, messages)
+    _, after_release = call_asgi(app, other_path, None, messages)
     assert after_release[0]["status"] == 202
 
 
