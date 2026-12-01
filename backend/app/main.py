@@ -326,7 +326,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     app.state.health_sync.install(app, accounts.principal)
 
     def authenticate(group, credentials):
-        if cfg.auth_mode == "account" or group not in {"vision", "cancel"}:
+        if cfg.auth_mode == "account" or group not in {"vision", "cancel", "recipe"}:
             principal = accounts.current(credentials)
             return "user:" + principal[0].id, principal
         if (
@@ -357,6 +357,12 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     ):
         owner = getattr(request.state, "resource_owner", None)
         return owner if owner is not None else authenticate("vision", credentials)[0]
+
+    def recipe_auth(
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    ):
+        # The session may change while reading the body after admission.
+        return authenticate("recipe", credentials)[0]
 
     @app.exception_handler(Fault)
     async def fault(request, exc):
@@ -516,7 +522,7 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     def recipe(
         body: Recipe,
         request: Request,
-        owner=Depends(auth),
+        owner=Depends(recipe_auth),
         idempotency_key: str = Header(alias="Idempotency-Key"),
     ):
         return create(body, "recipe", request, owner)

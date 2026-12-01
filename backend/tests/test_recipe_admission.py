@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.db import AIRequest, AIReservation, BudgetAccount, CostLedger
 from app.gateway_provider import FakeProvider
 from app.worker import Worker
-from test_auth import ai, authenv, login, register_ai  # noqa: F401
+from test_auth import ai, authenv, headers, login, register_ai  # noqa: F401
 from test_queue import env  # noqa: F401
 
 PEER = ("192.0.2.8", 50000)
@@ -188,3 +188,53 @@ def test_recipe_slot_released_after_client_disconnect(env):  # noqa: F811
         assert accounting(env.engine)[0] == (0, 0, 0)
         assert ai(client, env.tokens, op).status_code == 202
     assert accounting(env.engine)[0] == (1, 1, 2)
+
+
+@pytest.mark.parametrize("invalidation", ["logout", "expiry"])
+def test_recipe_rechecks_session_after_body(env, invalidation):  # noqa: F811
+    op = str(uuid4())
+    reading_body, release = Event(), Event()
+    before = accounting(env.engine)
+    assert before[0] == (0, 0, 0)
+
+    async def pause_body(scope, receive, send):
+        async def paused_receive():
+            reading_body.set()
+            assert await asyncio.to_thread(release.wait, 10)
+            return await receive()
+
+        await env.app(
+            scope, paused_receive if scope["type"] == "http" else receive, send
+        )
+
+    with TestClient(pause_body, client=PEER) as paused, ThreadPoolExecutor(1) as pool:
+        request = pool.submit(ai, paused, env.tokens, op)
+        try:
+            assert reading_body.wait(10)
+            assert env.engine.pool.checkedout() == 0
+            if invalidation == "logout":
+                logout = env.client.post("/v1/auth/logout", headers=headers(env.tokens))
+                assert logout.status_code == 204
+            else:
+                env.now[0] += env.tokens["expires_in"] + 1
+            assert (
+                env.client.get("/v1/me", headers=headers(env.tokens)).status_code == 401
+            )
+        finally:
+            release.set()
+        rejected = request.result(timeout=10)
+
+    after = accounting(env.engine)
+    assert (rejected.status_code, after[0]) == (401, (0, 0, 0))
+    assert rejected.json()["error"]["code"] == "auth"
+    assert after[1] == before[1]
+
+    fresh = login(env.auth, env.email)
+    accepted = ai(env.client, fresh, op)
+    assert accepted.status_code == 202
+    queued = accounting(env.engine)
+    assert queued[0] == (1, 1, 2)
+    replay = ai(env.client, fresh, op)
+    assert replay.status_code == 202
+    assert replay.json()["request_id"] == accepted.json()["request_id"]
+    assert accounting(env.engine) == queued
