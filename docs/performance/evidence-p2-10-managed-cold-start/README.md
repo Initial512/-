@@ -192,12 +192,14 @@ ROUNDS="${ROUNDS:-30}"; WARMUP="${WARMUP:-2}"                        # 冒烟复
 ARCHIVED_NODE_ROUNDS="${ARCHIVED_NODE_ROUNDS:-15}"; ARCHIVED_UI_ROUNDS="${ARCHIVED_UI_ROUNDS:-5}"
 for sha in $EV_COMMIT $BASE $CAND; do git -C "$REPO" cat-file -e "$sha^{commit}"; done
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/p2-10-repro.XXXXXX"); OUT="$WORK/runs"; mkdir -p "$OUT"
+# 先写成文件再解包：管道里 tar 提前收尾时，pipefail 会把 git archive 的 SIGPIPE 当成失败。
+git -C "$REPO" archive -o "$WORK/evidence.tar" "$EV_COMMIT" docs/performance/evidence-p2-10-managed-cold-start
 
 for sha in $BASE $CAND; do
   wt="$WORK/wt-${sha:0:7}"
   git -C "$REPO" worktree add --detach "$wt" "$sha"
   ln -s "$NODE_MODULES" "$wt/health-ai-app/node_modules"
-  git -C "$REPO" archive "$EV_COMMIT" docs/performance/evidence-p2-10-managed-cold-start | tar -x -C "$wt"
+  tar -x -f "$WORK/evidence.tar" -C "$wt"
   # 源码范围必须干净，否则不要把结果标成该 SHA
   test -z "$(git -C "$wt" status --porcelain -- health-ai-app/App.tsx health-ai-app/src)" || { echo "dirty $wt"; exit 1; }
 done
