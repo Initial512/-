@@ -507,6 +507,7 @@ def _reseal(vault, rid, outer, change):
 def malformed(vault, rid, outer):
     """Column changes per case; every one must be content_unavailable."""
     inner = outer["fields"]
+    invalid_jpeg = b"\xff\xd8not a JPEG\xff\xd9"
 
     def fields(change):
         return {"body": _reseal(vault, rid, outer, change)}
@@ -554,6 +555,14 @@ def malformed(vault, rid, outer):
         "sha256_mismatch": fields(
             photo_with(sha256=hashlib.sha256(b"another image").hexdigest())
         ),
+        "invalid_jpeg": {
+            "body": fields(
+                photo_with(sha256=hashlib.sha256(invalid_jpeg).hexdigest())
+            )["body"],
+            "image": vault.seal_bytes(
+                invalid_jpeg, rid + ":payload:" + JPEG_PAYLOAD + ":image"
+            ),
+        },
     }
 
 
@@ -581,6 +590,7 @@ MALFORMED_CASES = (
     "sha256_not_hex",
     "sha256_short",
     "sha256_mismatch",
+    "invalid_jpeg",
 )
 
 

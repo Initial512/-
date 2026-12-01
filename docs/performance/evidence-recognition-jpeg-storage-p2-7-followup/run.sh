@@ -34,6 +34,7 @@ unexpected() {
 #    reaches the repository, archives included, is refused with exit 2.
 ln -s "$p27" "$out/tmp/alias-link"
 ln -s "$p27/not-yet" "$out/tmp/alias-dangling"
+ln -s "$out/tmp/outside-dangling-target" "$out/tmp/outside-dangling"
 cases=()
 for archive in "$first" "$p27" "$here"; do
     name=${archive##*/}
@@ -43,6 +44,8 @@ for archive in "$first" "$p27" "$here"; do
 done
 cases+=("symlink-to-archive|$out|$out/tmp/alias-link/new-run")
 cases+=("dangling-symlink-into-archive|$out|$out/tmp/alias-dangling")
+cases+=("missing-parent-then-dotdot-outside|$out|$out/tmp/missing/../outside-created")
+cases+=("dangling-symlink-outside|$out|$out/tmp/outside-dangling")
 cases+=("symlink-then-dotdot|$out|$out/tmp/alias-link/../new-run")
 cases+=("relative-from-archive|$p27|new-run")
 cases+=("empty-argument|$out|")
@@ -53,15 +56,23 @@ upper=$("$python_bin" -c 'import sys; print(sys.argv[1].upper())' "$repo")
 if [[ $upper != "$repo" && -d $upper ]]; then
     cases+=("case-alias|$out|$upper/docs/performance/${p27##*/}/new-run")
 fi
-printf 'script\tcase\targument\texit\tstderr\n' >"$out/results/output-guard.tsv"
+printf 'script\tcase\targument\texit\tresolved_target\tresolved_exists\tstderr\n' >"$out/results/output-guard.tsv"
 for script in "$p27/run.sh" "$here/run.sh"; do
     for entry in "${cases[@]}"; do
         IFS='|' read -r label cwd arg <<<"$entry"
+        resolved=""
+        case $label in
+            missing-parent-then-dotdot-outside) resolved="$out/tmp/outside-created" ;;
+            dangling-symlink-outside) resolved="$out/tmp/outside-dangling-target" ;;
+        esac
         code=0
         message=$(cd "$cwd" && PYTHON=$python_bin PGBIN=$pgbin bash "$script" "$arg" 2>&1 >/dev/null) || code=$?
-        printf '%s\t%s\t%s\t%s\t%s\n' "${script#"$perf/"}" "$label" "$arg" "$code" "$message" \
+        exists=no
+        [[ ! -e $resolved && ! -L $resolved ]] || exists=yes
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${script#"$perf/"}" "$label" "$arg" "$code" "$resolved" "$exists" "$message" \
             >>"$out/results/output-guard.tsv"
         [[ $code == 2 ]] || unexpected "guard $label via ${script#"$perf/"}: exit $code"
+        [[ $exists == no ]] || unexpected "guard $label via ${script#"$perf/"}: created $resolved"
     done
 done
 "$python_bin" "$here/snapshot.py" "$repo" >"$out/results/repo-after-guard.txt"

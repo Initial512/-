@@ -4,8 +4,9 @@
 
 Prints the created directory's physical path; the caller writes only there.
 Exits 2 and creates nothing when OUTPUT resolves to or inside a protected
-directory (through symlinks, dangling symlinks, ``..``, relative paths, /tmp
-or case aliases), already exists, or has no existing parent.
+directory (through symlinks, ``..``, relative paths, /tmp or case aliases),
+contains a dangling symlink or a missing directory before ``..``, already
+exists, or has no existing parent.
 """
 
 import os
@@ -50,6 +51,18 @@ def main():
     if len(sys.argv) < 3 or not sys.argv[1] or "\n" in sys.argv[1]:
         refuse("usage: output_dir.py OUTPUT PROTECTED_DIR...")
     roots = {physical(root): identity(root) for root in sys.argv[2:]}
+    raw = sys.argv[1]
+    if not os.path.isabs(raw):
+        raw = os.path.join(os.getcwd(), raw)
+    raw = raw.rstrip(os.sep) or os.sep
+    ancestor, missing = raw, []
+    while not os.path.isdir(ancestor):
+        if os.path.islink(ancestor):
+            refuse(f"{ancestor} is a dangling symlink")
+        ancestor, name = os.path.split(ancestor)
+        missing.insert(0, name)
+    if os.pardir in missing:
+        refuse(f"a directory before {os.pardir} in {raw} does not exist")
     real = os.path.realpath(sys.argv[1])
     ancestor, missing = real, []
     while not os.path.isdir(ancestor):

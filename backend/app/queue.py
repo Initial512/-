@@ -78,7 +78,7 @@ from app.content_vault import ContentVault
 from app.dispatch_gate import database_identity, deployment_epoch, require_binding
 from app.price_policy import CNY_POLICY
 from app.real_vision_gate import RESERVE_NANOYUAN, real_ai_policy
-from app.schemas import Recognition
+from app.schemas import Recognition, validate_jpeg
 from app import budget_policy, send_limits
 
 
@@ -198,6 +198,10 @@ class Queue:
             raise Fault(503, "content_unavailable") from None
         if hashlib.sha256(data).hexdigest() != photo["sha256"]:
             raise Fault(503, "content_unavailable")
+        try:
+            validate_jpeg(data, 1280, 1280**2)
+        except ValueError:
+            raise Fault(503, "content_unavailable") from None
         return clear
 
     def control(self, db, enabled=False, *, authorized=False, share=False):
