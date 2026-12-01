@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { readFile } from 'node:fs/promises';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -11,7 +12,9 @@ import { MoonlightHome } from '../src/features/dashboard/MoonlightHome.tsx';
 import { RecordsScreen } from '../src/features/records/RecordsScreen.tsx';
 import { createAppDeps } from '../src/bootstrap/composition.ts';
 import { runPendingJobs } from '../src/application/jobRunner.ts';
+import * as recognitionTiming from '../src/application/recognitionTiming.ts';
 import { submitPhoto } from '../src/application/submitPhoto.ts';
+import { releaseAndroidPhoto } from '../src/infrastructure/photos/androidPhotoTemp.ts';
 import { authorizeJobs } from '../src/infrastructure/persistence/mealRepository.ts';
 import { makeEnv, writeFakePhoto, type TestEnv } from './helpers/nodeAdapters.ts';
 import { MoonlightProvider } from '../src/ui/moonlight/theme.tsx';
@@ -33,6 +36,10 @@ jest.mock('expo-font', () => ({ useFonts: () => [true] }));
 jest.mock('expo-network', () => ({ addNetworkStateListener: () => ({ remove() {} }), getNetworkStateAsync: async () => ({ isConnected: false }) }));
 jest.mock('../src/bootstrap/composition.ts', () => ({ createAppDeps: jest.fn() }));
 jest.mock('../src/application/jobRunner.ts', () => ({ isQueueRunActive: () => false, runPendingJobs: jest.fn(async () => ({ stopReason: 'done', processed: 0, completed: 0, failed: 0, discarded: 0 })) }));
+jest.mock('../src/infrastructure/photos/androidPhotoTemp.ts', () => ({
+  ...jest.requireActual<object>('../src/infrastructure/photos/androidPhotoTemp.ts'),
+  releaseAndroidPhoto: jest.fn(async () => {}),
+}));
 jest.mock('../src/features/nativeTest/NativeTestScreen.tsx', () => ({ NativeTestScreen: () => null }));
 jest.mock('../src/features/meals/albumThumbnail.ts', () => ({ readAlbumThumbnail: jest.fn(async () => null) }));
 jest.mock('react-native-safe-area-context', () => (jest.requireActual('react-native-safe-area-context/jest/mock') as { default: object }).default);
@@ -60,6 +67,7 @@ beforeEach(async () => {
   jest.mocked(MealCameraScreen).mockClear();
   jest.mocked(RecordsScreen).mockClear();
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockReset();
+  jest.mocked(releaseAndroidPhoto).mockClear();
   mockCameraPermissionState = { granted: false, canAskAgain: false };
   mockRequestCameraPermission.mockClear();
 });
@@ -130,6 +138,50 @@ test('repeated recognize presses while a submission is in flight do not create a
   expect(await tableCount('meal_photos')).toBe(2);
 });
 
+test('Android bounded preview stays display-only while saving and recognition use the original once with confirmedAt', async () => {
+  env.enableAi();
+  const actual = jest.requireActual<typeof import('../src/application/jobRunner.ts')>('../src/application/jobRunner.ts');
+  jest.mocked(runPendingJobs).mockImplementation(actual.runPendingJobs);
+  const previewPhoto = await writeFakePhoto(env.srcDir, 'camera-preview-display.jpg', 512);
+  const held = holdNextCompression();
+  const prepare = jest.spyOn(env.deps, 'prepareImage');
+  const timing = jest.spyOn(recognitionTiming, 'startRecognitionTiming');
+  try {
+    await openAppCamera();
+    jest.mocked(runPendingJobs).mockClear();
+    const confirmedAt = performance.now();
+    await act(() => camera().onCapture({
+      uri: sourcePhoto, previewUri: previewPhoto, fileId: 'preview-file', width: 4000, height: 3000,
+    }, confirmedAt));
+    await held.started;
+    await waitFor(() => expect(camera()).toMatchObject({ stage: 'saving', uri: previewPhoto }));
+    const recognize = camera().onRecognize;
+    await act(async () => { recognize(); recognize(); });
+    expect(held.calls()).toBe(1);
+    held.release();
+
+    await screen.findByRole('button', { name: '完成记录' });
+    const saved = await env.deps.db.getFirstAsync<{ relative_path: string; job_id: string }>(
+      `SELECT p.relative_path,j.id AS job_id FROM meals m
+       JOIN meal_photos p ON p.meal_id=m.id JOIN ai_jobs j ON j.meal_id=m.id WHERE m.id<>?`, [seedMealId]);
+    expect(saved).not.toBeNull();
+    expect(await readFile(env.deps.files.toUri(saved!.relative_path))).toEqual(await readFile(sourcePhoto));
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(prepare).toHaveBeenCalledWith(env.deps.files.toUri(saved!.relative_path));
+    expect(timing).toHaveBeenCalledTimes(1);
+    expect(timing).toHaveBeenCalledWith(env.deps.db, saved!.job_id, confirmedAt);
+    expect(jest.mocked(runPendingJobs).mock.calls.filter(([, options]) => options?.targetJobId === saved!.job_id)).toHaveLength(1);
+    expect(env.calls).toHaveLength(1);
+    expect(env.calls[0]?.body).toMatchObject({ operation_id: saved!.job_id });
+    expect(releaseAndroidPhoto).toHaveBeenCalledWith('preview-file');
+  } finally {
+    held.release();
+    prepare.mockRestore();
+    timing.mockRestore();
+    jest.mocked(runPendingJobs).mockImplementation(async () => ({ stopReason: 'done', processed: 0, completed: 0, failed: 0, discarded: 0 }));
+  }
+});
+
 test('canceling the photo review invokes no save or recognition callback and creates no job', async () => {
   const beforeMeals = await tableCount('meals');
   const beforeJobs = await tableCount('ai_jobs');
@@ -146,22 +198,40 @@ test('canceling the photo review invokes no save or recognition callback and cre
   expect(env.calls).toHaveLength(0);
 });
 
-test('failed-save review cancellation uses the real App route without saving or sending', async () => {
+test('failed-save review cancellation releases the original and preview through the real App route', async () => {
+  const beforeMeals = await tableCount('meals');
+  const beforeJobs = await tableCount('ai_jobs');
+  const previewPhoto = await writeFakePhoto(env.srcDir, 'failed-save-preview.jpg', 512);
+  const compress = env.deps.files.compressPhoto;
+  env.deps.files.compressPhoto = jest.fn(compress).mockRejectedValueOnce(new Error('disk full'));
+  await openAppCamera();
+  await act(() => camera().onCapture({ uri: sourcePhoto, previewUri: previewPhoto, fileId: 'review-file' }));
+  await waitFor(() => expect(camera()).toMatchObject({
+    stage: 'review', message: '保存失败，照片没有留下，请重试。', uri: previewPhoto,
+  }));
+
+  await act(() => camera().onCancelReview());
+  expect(camera()).toMatchObject({ stage: 'capture', uri: null, message: null });
+  expect(releaseAndroidPhoto).toHaveBeenCalledWith('review-file');
+  expect(await tableCount('meals')).toBe(beforeMeals);
+  expect(await tableCount('ai_jobs')).toBe(beforeJobs);
+  expect(env.calls).toHaveLength(0);
+});
+
+test('missing generated preview falls back to the readable original and cancellation releases its file group', async () => {
   const beforeMeals = await tableCount('meals');
   const beforeJobs = await tableCount('ai_jobs');
   const compress = env.deps.files.compressPhoto;
   env.deps.files.compressPhoto = jest.fn(compress).mockRejectedValueOnce(new Error('disk full'));
   await openAppCamera();
-  await act(() => camera().onCapture({ uri: sourcePhoto }));
-  await waitFor(() => expect(camera()).toMatchObject({
-    stage: 'review', message: '保存失败，照片没有留下，请重试。', uri: sourcePhoto,
-  }));
+  await act(() => camera().onCapture({ uri: sourcePhoto, fileId: 'fallback-file' }));
+  await waitFor(() => expect(camera()).toMatchObject({ stage: 'review', uri: sourcePhoto }));
 
   await act(() => camera().onCancelReview());
-  expect(camera()).toMatchObject({ stage: 'capture', uri: null, message: null });
+  expect(camera()).toMatchObject({ stage: 'capture', uri: null });
+  expect(releaseAndroidPhoto).toHaveBeenCalledWith('fallback-file');
   expect(await tableCount('meals')).toBe(beforeMeals);
   expect(await tableCount('ai_jobs')).toBe(beforeJobs);
-  expect(env.calls).toHaveLength(0);
 });
 
 test('camera permission denial leaves capture unavailable and does not create a meal or request', async () => {
@@ -236,8 +306,9 @@ test('a capture callback from a closed camera cannot submit into a reopened came
   const previous = camera();
   await act(() => previous.onClose());
   await fireEvent.press(screen.getByRole('button', { name: '记录一餐' }));
-  await act(() => previous.onCapture({ uri: sourcePhoto }));
+  await act(() => previous.onCapture({ uri: sourcePhoto, previewUri: 'file:///late.preview.jpg', fileId: 'late-file' }));
   expect(camera().stage).toBe('capture');
+  expect(releaseAndroidPhoto).toHaveBeenCalledWith('late-file');
   expect(await tableCount('meal_photos')).toBe(1);
   expect(await tableCount('ai_jobs')).toBe(1);
 });
@@ -295,21 +366,24 @@ test('failed photo storage returns to review, cleans temporary files and retries
   expect(env.calls).toHaveLength(0);
 });
 
-test('a save already in progress finishes its local transaction after unmount without scheduling recognition', async () => {
+test('a save already in progress finishes after unmount and then releases the original and preview without recognition', async () => {
   env.enableAi();
+  const previewPhoto = await writeFakePhoto(env.srcDir, 'unmount-preview.jpg', 512);
   const held = holdNextCompression();
   const view = await openAppCamera();
   jest.mocked(runPendingJobs).mockClear();
-  await act(() => camera().onCapture({ uri: sourcePhoto }));
+  await act(() => camera().onCapture({ uri: sourcePhoto, previewUri: previewPhoto, fileId: 'unmount-file' }));
   await held.started;
-  expect(camera().stage).toBe('saving');
+  expect(camera()).toMatchObject({ stage: 'saving', uri: previewPhoto });
   await view.unmount();
+  expect(releaseAndroidPhoto).not.toHaveBeenCalledWith('unmount-file');
   held.release();
   await waitFor(async () => expect(await tableCount('meals')).toBe(2));
   expect(await tableCount('meal_photos')).toBe(2);
   expect(await tableCount('ai_jobs')).toBe(2);
   expect(await tableCount('job_cost_consents')).toBe(0);
   expect(runPendingJobs).not.toHaveBeenCalled();
+  expect(releaseAndroidPhoto).toHaveBeenCalledWith('unmount-file');
   expect(env.calls).toHaveLength(0);
 });
 
@@ -384,6 +458,28 @@ test('album replacement preserves the meal day and slot after crossing time zone
   expect(replaced).toMatchObject({ deleted_at: env.clock.t, statistics_date: '2026-10-26',
     meal_type: '晚餐', captured_at_utc: replacementTime, capture_source: 'library', state: 'queued', status: 'completed' });
   expect(await tableCount('job_cost_consents')).toBe(0);
+});
+
+test('camera retake displays the preview but persists and releases the original file group', async () => {
+  await env.deps.db.runAsync("UPDATE ai_jobs SET state='failed_final' WHERE meal_id=?", [seedMealId]);
+  const previewPhoto = await writeFakePhoto(env.srcDir, 'retake-preview.jpg', 512);
+  await render(<App />);
+  await waitFor(() => expect(MoonlightHome).toHaveBeenCalled());
+  await act(() => home().onOpenMeal(seedMealId));
+  await fireEvent.press(await screen.findByRole('button', { name: '重新拍摄' }));
+  await waitFor(() => expect(MealCameraScreen).toHaveBeenCalled());
+  const held = holdNextCompression();
+  await act(() => camera().onCapture({ uri: sourcePhoto, previewUri: previewPhoto, fileId: 'retake-file' }));
+  await held.started;
+  expect(camera()).toMatchObject({ stage: 'saving', uri: previewPhoto });
+  held.release();
+  await screen.findByRole('button', { name: '返回首页' });
+
+  const replacement = await env.deps.db.getFirstAsync<{ relative_path: string }>(
+    'SELECT p.relative_path FROM retake_operations r JOIN meal_photos p ON p.id=r.photo_id WHERE r.old_meal_id=?', [seedMealId]);
+  expect(replacement).not.toBeNull();
+  expect(await readFile(env.deps.files.toUri(replacement!.relative_path))).toEqual(await readFile(sourcePhoto));
+  expect(releaseAndroidPhoto).toHaveBeenCalledWith('retake-file');
 });
 
 test('records album backfill keeps the selection open until the chosen meal time arrives', async () => {

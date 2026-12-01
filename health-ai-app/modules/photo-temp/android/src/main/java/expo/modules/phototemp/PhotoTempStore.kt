@@ -37,8 +37,11 @@ internal class PhotoTempStore(
   internal var beforeCreateHook: (() -> Unit)? = null
   internal var writeFaultHook: ((File) -> Unit)? = null
   internal var afterPublishHook: ((File) -> Unit)? = null
+  internal var previewWriteFaultHook: ((File) -> Unit)? = null
+  internal var previewBitmapFactoryOverride: ((Bitmap, Int, Int) -> Bitmap)? = null
   internal var deleteOverride: ((File) -> Boolean)? = null
   internal var renameOverride: ((File, File) -> Boolean)? = null
+  internal var formalMoveOverride: ((File, File) -> Unit)? = null
 
   private val stateLock = Any()
   private val managedFiles = ConcurrentHashMap<String, PhotoTempManagedFile>()
@@ -86,14 +89,203 @@ internal class PhotoTempStore(
     recoverInternal(ensuredRoot(), measure = true).bytesRemoved
   }
 
-  fun save(bitmap: Bitmap, qualityPercent: Int): PhotoTempSaveOutcome {
+  fun save(bitmap: Bitmap, qualityPercent: Int, preview: PhotoTempPreviewSpec? = null): PhotoTempSaveOutcome {
     if (!bitmap.isUsableForPhotoTemp()) {
       return PhotoTempSaveOutcome.Failure("E_INVALID_BITMAP", "bitmap is empty or already recycled")
     }
     val quality = qualityPercent.coerceIn(0, 100)
-    return writePhoto(".jpg", quality, { bitmap.width to bitmap.height }) { output ->
+    val outcome = writePhoto(".jpg", quality, { bitmap.width to bitmap.height }) { output ->
       if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
         throw PhotoTempException("E_ENCODE_FAILED", "bitmap compression failed")
+      }
+    }
+    return finalizeSaveWithPreview(outcome, bitmap.width, bitmap.height, preview) { fileId, sessionId, targetWidth, targetHeight, previewQuality ->
+      var scaled: Bitmap? = null
+      try {
+        scaled = (previewBitmapFactoryOverride ?: { src, w, h -> Bitmap.createScaledBitmap(src, w, h, true) })
+          .invoke(bitmap, targetWidth, targetHeight)
+        val rendered = scaled
+        attachPreview(fileId, sessionId, rendered.width, rendered.height, previewQuality) { output ->
+          if (!rendered.compress(Bitmap.CompressFormat.JPEG, previewQuality, output)) {
+            throw PhotoTempException("E_PREVIEW_ENCODE_FAILED", "preview bitmap compression failed")
+          }
+        }
+      } finally {
+        val candidate = scaled
+        if (candidate != null && candidate !== bitmap && !candidate.isRecycled) {
+          candidate.recycle()
+        }
+      }
+    }
+  }
+
+  internal fun saveSyntheticForJvmTest(
+    width: Int,
+    height: Int,
+    qualityPercent: Int,
+    originalBytes: ByteArray,
+    preview: PhotoTempPreviewSpec? = null,
+    previewBytesFactory: ((Int, Int) -> ByteArray)? = null
+  ): PhotoTempSaveOutcome {
+    val quality = qualityPercent.coerceIn(0, 100)
+    val outcome = writePhoto(".jpg", quality, { width to height }) { output ->
+      output.write(originalBytes)
+    }
+    return finalizeSaveWithPreview(outcome, width, height, preview) { fileId, sessionId, targetWidth, targetHeight, previewQuality ->
+      val bytes = previewBytesFactory?.invoke(targetWidth, targetHeight)
+        ?: byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())
+      attachPreview(fileId, sessionId, targetWidth, targetHeight, previewQuality) { output ->
+        output.write(bytes)
+      }
+    }
+  }
+
+  private fun finalizeSaveWithPreview(
+    outcome: PhotoTempSaveOutcome,
+    width: Int,
+    height: Int,
+    preview: PhotoTempPreviewSpec?,
+    generatePreview: (fileId: String, sessionId: String, targetWidth: Int, targetHeight: Int, previewQuality: Int) -> PhotoTempPreviewInfo?
+  ): PhotoTempSaveOutcome {
+    if (outcome !is PhotoTempSaveOutcome.Success) return outcome
+    val saved = outcome.value
+    val previewInfo = if (preview != null) {
+      val dims = computePreviewDimensions(width, height, preview)
+      if (dims != null) {
+        val previewQuality = preview.qualityPercent.coerceIn(0, 100)
+        try {
+          generatePreview(saved.fileId, saved.sessionId, dims.first, dims.second, previewQuality)
+        } catch (error: Throwable) {
+          val code = when (error) {
+            is PhotoTempException -> error.errorCode
+            is OutOfMemoryError -> "E_PREVIEW_OOM"
+            else -> "E_PREVIEW_UNEXPECTED"
+          }
+          logger.log("w", "preview.failed", mapOf("code" to code))
+          null
+        }
+      } else {
+        null
+      }
+    } else {
+      null
+    }
+    val sessionInvalidation = synchronized(stateLock) {
+      val current = activeSession
+      when {
+        closed -> PhotoTempSaveOutcome.Failure("E_SESSION_CLOSED", "photo session closed")
+        current == null || current.id != saved.sessionId ->
+          PhotoTempSaveOutcome.Failure("E_SESSION_CHANGED", "session changed during save")
+        else -> null
+      }
+    }
+    if (sessionInvalidation != null) {
+      return sessionInvalidation
+    }
+    return if (previewInfo != null) {
+      PhotoTempSaveOutcome.Success(saved.copy(preview = previewInfo))
+    } else {
+      outcome
+    }
+  }
+
+  internal fun attachPreview(
+    fileId: String,
+    sessionId: String,
+    width: Int,
+    height: Int,
+    quality: Int,
+    write: (FileOutputStream) -> Unit
+  ): PhotoTempPreviewInfo? {
+    val reservationKey = "$fileId$PREVIEW_SUFFIX"
+    val reservation = synchronized(stateLock) {
+      if (closed) return null
+      val session = activeSession ?: return null
+      if (session.id != sessionId) return null
+      val owner = managedFiles[fileId] ?: return null
+      if (owner.sessionId != session.id || owner.originalPromoted || owner.previewFile != null) return null
+      val part = ensureInsideSession(session, File(session.dir, "$fileId$PREVIEW_SUFFIX$PART_SUFFIX"))
+      val target = ensureInsideSession(session, File(session.dir, "$fileId$PREVIEW_SUFFIX"))
+      if (pendingWrites.containsKey(reservationKey) || part.exists() || target.exists()) return null
+      PendingWrite(session, reservationKey, part, target).also { pendingWrites[reservationKey] = it }
+    }
+    val session = reservation.session
+    val part = reservation.part
+    val target = reservation.target
+    var published = false
+    return try {
+      FileOutputStream(part).use { output ->
+        write(output)
+        previewWriteFaultHook?.invoke(part)
+        output.flush()
+        output.fd.sync()
+      }
+      if (!part.isFile || part.length() <= 0L) {
+        throw PhotoTempException("E_PREVIEW_PART_EMPTY", "preview partial file is missing or empty")
+      }
+      val byteSize = synchronized(stateLock) {
+        val owner = managedFiles[fileId]
+        if (closed || activeSession !== session || pendingWrites[reservationKey] !== reservation || owner == null || owner.sessionId != session.id || owner.originalPromoted) {
+          throw PhotoTempException("E_PREVIEW_OWNER_GONE", "owner photo was released before preview publication")
+        }
+        if (target.exists()) {
+          throw PhotoTempException("E_FILE_ID_COLLISION", "preview target file already exists")
+        }
+        val renamed = renameOverride?.invoke(part, target) ?: part.renameTo(target)
+        if (!renamed) {
+          throw PhotoTempException("E_PREVIEW_RENAME_FAILED", "preview atomic rename failed")
+        }
+        published = true
+        if (!target.isFile || target.length() <= 0L) {
+          throw PhotoTempException("E_PREVIEW_MISSING", "published preview file is missing or empty")
+        }
+        val size = target.length()
+        managedFiles[fileId] = owner.copy(previewFile = target, previewByteSize = size)
+        size
+      }
+      logger.log(
+        "i",
+        "preview.published",
+        mapOf("width" to width, "height" to height, "bytes" to byteSize, "quality" to quality)
+      )
+      PhotoTempPreviewInfo(
+        uri = fileUriString(target),
+        width = width,
+        height = height,
+        byteSize = byteSize,
+        qualityPercent = quality
+      )
+    } catch (error: Throwable) {
+      if (published) {
+        synchronized(stateLock) {
+          val owner = managedFiles[fileId]
+          if (owner != null && owner.previewFile == target) {
+            managedFiles[fileId] = owner.copy(previewFile = null, previewByteSize = 0L)
+          }
+        }
+        runCatching { if (target.exists()) deleteFile(target) }
+      }
+      val partGone = !part.exists() || runCatching { deleteFile(part) }.getOrDefault(false) || !part.exists()
+      if (!partGone) {
+        synchronized(stateLock) {
+          val owner = managedFiles[fileId]
+          if (owner != null && owner.sessionId == session.id) {
+            managedFiles[fileId] = owner.copy(previewPartFile = part)
+          }
+        }
+      }
+      val code = when (error) {
+        is PhotoTempException -> error.errorCode
+        is OutOfMemoryError -> "E_PREVIEW_OOM"
+        is IOException -> "E_PREVIEW_IO"
+        else -> "E_PREVIEW_UNEXPECTED"
+      }
+      logger.log("w", "preview.failed", mapOf("code" to code))
+      null
+    } finally {
+      synchronized(stateLock) {
+        if (pendingWrites[reservationKey] === reservation) pendingWrites.remove(reservationKey)
+        if (closed) finishClose()
       }
     }
   }
@@ -220,7 +412,7 @@ internal class PhotoTempStore(
       PhotoTempSaveOutcome.Success(
         PhotoTempSaveSuccess(
           fileId = fileId,
-          uri = Uri.fromFile(target).toString(),
+          uri = fileUriString(target),
           width = width,
           height = height,
           byteSize = byteSize,
@@ -256,7 +448,7 @@ internal class PhotoTempStore(
   fun promoteJpeg(fileId: String, filesDir: File, name: String) = synchronized(stateLock) {
     val session = requireActiveSession()
     val entry = managedFiles[fileId]
-    if (entry == null || entry.sessionId != session.id || !entry.file.name.endsWith(".jpg")) {
+    if (entry == null || entry.sessionId != session.id || entry.originalPromoted || !entry.file.name.endsWith(".jpg")) {
       throw PhotoTempException("E_PHOTO_OWNERSHIP", "JPEG is not owned by the current session")
     }
     if (!Regex("[A-Za-z0-9-]{8,64}(?:\\.thumb)?\\.jpg").matches(name)) {
@@ -271,21 +463,44 @@ internal class PhotoTempStore(
     if (target.canonicalFile != target || target.exists()) {
       throw PhotoTempException("E_PHOTO_DESTINATION", "formal photo already exists")
     }
-    try {
-      Os.lstat(target.path)
-      throw PhotoTempException("E_PHOTO_DESTINATION", "formal photo already exists")
-    } catch (error: ErrnoException) {
-      if (error.errno != OsConstants.ENOENT) {
-        throw PhotoTempException("E_PHOTO_DESTINATION", "formal destination is unavailable")
+    val source = ensureInsideSession(session, entry.file)
+    val moveOverride = formalMoveOverride
+    if (moveOverride != null) {
+      moveOverride(source, target)
+    } else {
+      try {
+        Os.lstat(target.path)
+        throw PhotoTempException("E_PHOTO_DESTINATION", "formal photo already exists")
+      } catch (error: ErrnoException) {
+        if (error.errno != OsConstants.ENOENT) {
+          throw PhotoTempException("E_PHOTO_DESTINATION", "formal destination is unavailable")
+        }
+      }
+      try {
+        Os.rename(source.path, target.path)
+      } catch (_: ErrnoException) {
+        throw PhotoTempException("E_PHOTO_MOVE", "unable to publish formal photo")
       }
     }
-    try {
-      Os.rename(ensureInsideSession(session, entry.file).path, target.path)
-    } catch (_: ErrnoException) {
-      throw PhotoTempException("E_PHOTO_MOVE", "unable to publish formal photo")
+    val previewFiles = listOfNotNull(entry.previewFile, entry.previewPartFile)
+    if (previewFiles.isEmpty()) {
+      managedFiles.remove(fileId)
+      releasedFileIds.add(fileId)
+      return@synchronized
     }
-    managedFiles.remove(fileId)
-    releasedFileIds.add(fileId)
+    var previewsGone = true
+    for (previewFile in previewFiles) {
+      val contained = runCatching { ensureInsideSession(session, previewFile) }.isSuccess
+      val gone = contained && (!previewFile.exists() || runCatching { deleteFile(previewFile) }.getOrDefault(false) || !previewFile.exists())
+      if (!gone) previewsGone = false
+    }
+    if (previewsGone) {
+      managedFiles.remove(fileId)
+      releasedFileIds.add(fileId)
+    } else {
+      managedFiles[fileId] = entry.copy(originalPromoted = true)
+      logger.log("w", "promote.preview_cleanup_failed", emptyMap())
+    }
     Unit
   }
 
@@ -308,25 +523,34 @@ internal class PhotoTempStore(
     if (entry.sessionId != session.id) {
       return PhotoTempReleaseOutcome(normalized, deleted = false, status = "wrong_session")
     }
-    val contained = runCatching { ensureInsideSession(session, entry.file) }.isSuccess
-    if (!contained) {
+    val filesToDelete = buildList {
+      if (!entry.originalPromoted) add(entry.file)
+      entry.previewFile?.let { add(it) }
+      entry.previewPartFile?.let { add(it) }
+    }
+    if (filesToDelete.any { runCatching { ensureInsideSession(session, it) }.isFailure }) {
       return PhotoTempReleaseOutcome(normalized, deleted = false, status = "path_outside_root")
     }
-    if (!entry.file.exists()) {
+    val existing = filesToDelete.filter { it.exists() }
+    if (existing.isEmpty()) {
       managedFiles.remove(normalized)
       releasedFileIds.add(normalized)
       logger.log("i", "release.already_absent", emptyMap())
       return PhotoTempReleaseOutcome(normalized, deleted = true, status = "already_absent")
     }
-    val deleted = deleteFile(entry.file)
-    if (!deleted) {
+    var failed = false
+    for (file in existing) {
+      if (!deleteFile(file)) failed = true
+    }
+    if (failed) {
       // 保留 managed 条目，允许后续重试；不能把真实删除失败伪装成幂等成功。
       logger.log("w", "release.failed", emptyMap())
       return PhotoTempReleaseOutcome(normalized, deleted = false, status = "delete_failed")
     }
     managedFiles.remove(normalized)
     releasedFileIds.add(normalized)
-    logger.log("i", "release.released", mapOf("bytes" to entry.byteSize))
+    val bytes = (if (entry.originalPromoted) 0L else entry.byteSize) + entry.previewByteSize
+    logger.log("i", "release.released", mapOf("bytes" to bytes))
     return PhotoTempReleaseOutcome(normalized, deleted = true, status = "released")
   }
 
@@ -601,6 +825,9 @@ internal class PhotoTempStore(
     if (!UUID_PATTERN.matches(value)) return null
     return runCatching { UUID.fromString(value).toString() }.getOrNull()
   }
+
+  private fun fileUriString(file: File): String =
+    runCatching { Uri.fromFile(file)?.toString() }.getOrNull() ?: file.toURI().toString()
 
   private fun deleteFile(file: File): Boolean = deleteOverride?.invoke(file) ?: file.delete()
 

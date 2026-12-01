@@ -174,7 +174,7 @@ export function usePhotoCapture({
     setPending(next);
     if (next.from === 'internal') return;
     setCameraSession({ from: next.from, origin: nav, recordsTargetDate: next.recordsTargetDate });
-    setCameraPhoto(next.input.sourceUri);
+    setCameraPhoto(next.previewUri ?? next.input.sourceUri);
     void save(1, next, confirmedAt);
   }, [setPending, setCameraSession, nav, save]);
 
@@ -203,7 +203,7 @@ export function usePhotoCapture({
         time = { ...time, capturedAtUtc: shifted.capturedAtUtc };
       }
     }
-    const next: Pending = { source, from, mealId: cameraMealId.current, retakeOf: cameraRetakeOf.current, recordsTargetDate,
+    const next: Pending = { source, from, previewUri: asset.previewUri, mealId: cameraMealId.current, retakeOf: cameraRetakeOf.current, recordsTargetDate,
       input: { clientOpId: deps.newId(), sourceUri: asset.uri, tempFileId: asset.fileId, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, ...time } };
     if (!next.mealId && backfill && from === 'records' && source === 'library') {
       void releaseAndroidPhoto(backfillRef.current?.photo.input.tempFileId);
