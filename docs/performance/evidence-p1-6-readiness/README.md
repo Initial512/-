@@ -5,10 +5,10 @@
 | 角色 | SHA |
 |---|---|
 | 基线（master） | `6dc806c6c590b93448c7a9d8016e59592a2d9228` |
-| 早期候选（已被取代） | `cbdc626618506e77389e13d61d64fc83e142b6c5`、`6baab1f32bdc97cde08142284cb4419593671ad8`、`51c828614b8c0678a25287955afb240c001ced4d`、`e35f1612feca1baa53f0b80a29b77f7010c2e6ca`、`35f082256afb358a246e9b030423772f85f37bee` |
-| 候选代码（本归档的测量与回归对象） | `d42fce46977ed903f545b2bea171722400e3b3d4` |
+| 早期候选（已被取代） | `cbdc626618506e77389e13d61d64fc83e142b6c5`、`6baab1f32bdc97cde08142284cb4419593671ad8`、`51c828614b8c0678a25287955afb240c001ced4d`、`e35f1612feca1baa53f0b80a29b77f7010c2e6ca`、`35f082256afb358a246e9b030423772f85f37bee`、`d42fce46977ed903f545b2bea171722400e3b3d4` |
+| 候选代码（本归档的测量与回归对象） | `ddf06e476ae2136ba01a6abf2bc43b9ea79d90c3` |
 
-本目录中的脚本与结果由其后的纯文档提交更新。那个提交只改 `docs/`，后端代码与 `d42fce4` 相同。
+本目录中的脚本与结果由其后的纯文档提交更新。那个提交只改 `docs/`，后端代码与 `ddf06e4` 相同。
 
 ## 环境
 
@@ -34,7 +34,7 @@ PostgreSQL 是一次性本地集群。它只开 Unix 套接字（`-h ''`），�
 cd docs/performance/evidence-p1-6-readiness
 PGBIN=<含 initdb、pg_ctl、postgres 的目录> \
 PYTHON=<装好后端依赖的 python> \
-CAND=d42fce46977ed903f545b2bea171722400e3b3d4 \
+CAND=ddf06e476ae2136ba01a6abf2bc43b9ea79d90c3 \
 ./run.sh
 ```
 
@@ -103,14 +103,14 @@ CAND=d42fce46977ed903f545b2bea171722400e3b3d4 \
 |---|---|---|---|---|
 | 冷启动 | 1 | 18 → 18 | 29 → 29 | 25 → 25 |
 | 连续 | 10 | 180 → 10 | 210 → 40 | 190 → 20 |
-| 缓存到期后并发 | 16 | 288 → 33 | 322 → 67 | 290 → 35 |
+| 缓存到期后并发 | 16 | 288 → 33 | 322 → 69 | 290 → 37 |
 
 两边每次探针都返回 200 和 `{"status":"ok"}`。
 
 - 候选每次探针 1 条应用 SQL，即 `SELECT version_num FROM alembic_version`。
 - 冷启动和 TTL（15 秒）到期时，另加 17 条结构检查，合计 18 条。
 - 并发的 33 条 = 16 条版本检查 + 1 套 17 条结构检查，表示同一进程只刷新了一次。
-- 并发阶段的 `pool_ping` 会随连接复用情况浮动：本归档的候选是 2，各次复跑见过 2 到 4。所以该阶段的库端合计不是逐字节可复现的，应用 SQL 不受影响。
+- 并发阶段的 `pool_ping` 会随连接复用情况浮动：本归档的候选是 4，各次复跑见过 2 到 4。所以该阶段的库端合计不是逐字节可复现的，应用 SQL 不受影响。
 - 报告写的 15 条是旧基线。0020 上实测每次 18 条。
 
 ## 故障回归
@@ -131,6 +131,7 @@ CAND=d42fce46977ed903f545b2bea171722400e3b3d4 \
 | 默认连接池（5+10，等待 30 秒）：13 个槽被其他连接占用，旧刷新占第 14 个，3 个恢复探针在等旧刷新，此时发起无效登录（真实 PostgreSQL） | 不占最后一个槽 | 见下方说明 3 | `test_recovery_wait_leaves_pool_slot_for_requests` |
 | 旧刷新暂停期间，版本错误使缓存失效；恢复 `0020` 后，首个恢复探针在归还验证连接时失败（它的 DBAPI 连接被关闭），之后又来 3 个探针（SQLite 和 PostgreSQL） | 不丢失对旧刷新的等待 | 见下方说明 4 | `test_failed_recovery_return_keeps_waiting_for_stale_refresh` |
 | 同上，但 3 个后续探针在中间轮次的失败清理完成前登记；另一变体中，还有一个探针在中间轮次退出前再次使缓存失效（SQLite 和 PostgreSQL） | 仍等最早的结构检查 | 见下方说明 5 | `test_probes_joining_during_failed_cleanup_wait_for_earliest_refresh[plain]`、`[reinvalidated]` |
+| 旧刷新暂停在结构检查中；第二个恢复探针在第一个失败轮次清理前登记，并在第一个失败轮次结束后，也因归还验证连接失败（SQLite 和 PostgreSQL） | 仍等旧刷新 | 见下方说明 6 | `test_two_failed_middle_rounds_keep_waiting_for_stale_refresh` |
 | 刷新者在结构检查中失败 | 立即 | 刷新者和等待者都返回 503 `server`，下次跑满 18 条 | `test_concurrent_refresh_is_merged[True]` |
 | 任一故障修好 | 下一次探针 | 200，并跑完整结构检查 | 以上各项 |
 
@@ -177,14 +178,25 @@ CAND=d42fce46977ed903f545b2bea171722400e3b3d4 \
 - 旧结果不写回。后续探针只合并执行一套 17 条结构 SQL，连接正常退出后才发布缓存。
 - 用 `6dcefb1` 的代码跑这个场景时，新一轮只等了失败的中间轮次，于是在旧刷新还没结束时就跑了 17 条结构 SQL。两个变体在两种数据库上都失败。见 `results/tests-reproduce-on-6dcefb1.txt`。
 
+说明 6（两个失败的中间轮次）：
+
+- 第二个失败轮次的直接前一轮，也就是第一个失败轮次，在它失败时已经结束了。
+- 清理时沿整条前驱链往回查，跳过已结束的轮次，把“正在刷新”的位置交给最近一个仍在运行的轮次，这里就是旧刷新。整条链都结束后，才移除刷新记录。
+- 两个失败探针都在旧刷新仍暂停时及时返回 503 `server`。
+- 之后的 3 个探针仍等旧刷新结束。等待期间它们已归还连接，也不发结构 SQL，连接池里只有旧刷新占着 1 个连接。
+- 旧结果不写回。后续探针只合并执行一套 17 条结构 SQL，连接正常退出后才发布缓存。
+- 每个探针各查一次版本，共 8 次。结束时连接池占用为 0。
+- 用 `f32a35a` 的代码跑这个场景时，第二个失败轮次只看了直接前一轮。前一轮已结束，于是刷新记录被移除，之后的探针在旧刷新还没结束时就跑了 17 条结构 SQL。两种数据库都失败。见 `results/tests-reproduce-on-f32a35a.txt`。
+
 ### 测试结果
 
 | 文件 | 内容 |
 |---|---|
-| `results/tests-readiness-postgresql.txt` | 专项测试，24 通过 |
-| `results/tests-readiness-sqlite.txt` | 专项测试，22 通过，2 跳过（断连和默认连接池两项只能在 PostgreSQL 上跑） |
+| `results/tests-readiness-postgresql.txt` | 专项测试，25 通过 |
+| `results/tests-readiness-sqlite.txt` | 专项测试，23 通过，2 跳过（断连和默认连接池两项只能在 PostgreSQL 上跑） |
 | `results/default-pool-postgresql.txt` | 默认连接池场景的实测输出 |
-| `results/tests-full-summary.txt` | 全量回归。PostgreSQL 577 通过，0 跳过。SQLite 539 通过，38 跳过，都是只能在 PostgreSQL 上跑的用例 |
+| `results/tests-full-summary.txt` | 全量回归。PostgreSQL 578 通过，0 跳过。SQLite 540 通过，38 跳过，都是只能在 PostgreSQL 上跑的用例 |
+| `results/tests-reproduce-on-f32a35a.txt` | 用 `f32a35a` 的应用代码跑说明 6 的场景。两种数据库都失败 |
 | `results/tests-reproduce-on-6dcefb1.txt` | 用 `6dcefb1` 的应用代码跑说明 5 的场景。两个变体在两种数据库上都失败 |
 | `results/run-sh-link-dotdot.txt` | `f1e5dca` 的 `run.sh` 在“软链接 + `../results/new/deep`”加同名诱饵目录时，把结果写进了归档。修复后以 2 拒绝 |
 | `results/tests-reproduce-on-89007eb.txt` | 用 `89007eb` 的应用代码跑说明 4 的场景。两种数据库都失败，原因是恢复刷新并行跑了一轮 |
@@ -194,7 +206,13 @@ CAND=d42fce46977ed903f545b2bea171722400e3b3d4 \
 
 ### 干净检出复跑
 
-本轮记录在 `verification/clean-rerun-395b322.txt`。做法是在 `395b322f134a6cb0c8be85d5f0162cb0b6ae1d22` 的干净检出里照上文命令直接复跑。检出位于大小写不敏感的 APFS 上，`results` 和 `ReSuLtS` 是同一个 inode。结果如下：
+本轮只改了应用代码，`run.sh` 与 `395b322` 完全相同，没有再做干净检出。本轮在工作树上的验证结果如下：
+
+- 守卫矩阵 22 种写法全部以 2 退出。
+- “软链接 + `../results/new/deep`”加同名诱饵目录，也以 2 退出。
+- 默认命令以 0 结束，结果写进新目录 `reruns/20261201T090041Z-ddf06e476ae2/`。
+
+最近一次干净检出的记录在 `verification/clean-rerun-395b322.txt`。做法是在 `395b322f134a6cb0c8be85d5f0162cb0b6ae1d22` 的干净检出里照上文命令直接复跑。检出位于大小写不敏感的 APFS 上，`results` 和 `ReSuLtS` 是同一个 inode。结果如下：
 
 - 指向归档的软链接接 `../results/new/deep` 时，退出码是 2，归档没有新增文件。软链接旁边放了同名诱饵目录 `results`。
 - 22 种目标写法全部以 2 退出，包括大小写别名、普通软链接、软链接接 `..`、父目录不存在、已存在的目录、非目录父级和悬空软链接。

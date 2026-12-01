@@ -1,0 +1,23 @@
+# app code f32a35a632e70acbb9e2f9129f139711f915a7d1 + test_readiness.py from ddf06e476ae2136ba01a6abf2bc43b9ea79d90c3
+## postgresql
+_________ test_two_failed_middle_rounds_keep_waiting_for_stale_refresh _________
+    def test_two_failed_middle_rounds_keep_waiting_for_stale_refresh(prod_ready_env, monkeypatch):
+        """A second failed round whose direct predecessor already ended must still
+                    # Fail only after the first failed round has fully ended.
+                # First failed round: the second recovery probe registers before
+                # Both failed rounds answered while the stale round is still paused.
+E               AssertionError: assert ['SELECT phot...LIMIT 0', ...] == ['SELECT phot...ents LIMIT 0']
+E                 Left contains 17 more items, first extra item: 'SELECT photo_receipt FROM health_sync_consents LIMIT 0'
+FAILED tests/test_readiness.py::test_two_failed_middle_rounds_keep_waiting_for_stale_refresh
+1 failed, 24 deselected in 0.80s
+## sqlite
+_________ test_two_failed_middle_rounds_keep_waiting_for_stale_refresh _________
+    def test_two_failed_middle_rounds_keep_waiting_for_stale_refresh(prod_ready_env, monkeypatch):
+        """A second failed round whose direct predecessor already ended must still
+                    # Fail only after the first failed round has fully ended.
+                # First failed round: the second recovery probe registers before
+                # Both failed rounds answered while the stale round is still paused.
+E               AssertionError: assert ['SELECT phot...LIMIT 0', ...] == ['SELECT phot...ents LIMIT 0']
+E                 Left contains 17 more items, first extra item: 'SELECT photo_receipt FROM health_sync_consents LIMIT 0'
+FAILED tests/test_readiness.py::test_two_failed_middle_rounds_keep_waiting_for_stale_refresh
+1 failed, 24 deselected in 0.63s
