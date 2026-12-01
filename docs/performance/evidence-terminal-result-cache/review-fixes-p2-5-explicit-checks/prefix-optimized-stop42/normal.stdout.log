@@ -1,0 +1,5 @@
+base-postgresql              request_id    gets= 2 decrypts= 1 warm= 0 sql=  4 cold_ms=2.830 warm_mean_ms=1.948
+base-postgresql              operation_id  gets= 2 decrypts= 1 warm= 0 sql=  6 cold_ms=2.045 warm_mean_ms=1.909
+base-sqlite                  request_id    gets= 2 decrypts= 1 warm= 0 sql=  4 cold_ms=2.527 warm_mean_ms=1.762
+base-sqlite                  operation_id  gets= 2 decrypts= 1 warm= 0 sql=  6 cold_ms=1.733 warm_mean_ms=2.215
+results: /private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/prefix-optimized-stop42/normal-results

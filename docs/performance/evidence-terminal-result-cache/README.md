@@ -137,3 +137,57 @@ bash /private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-p2-5-b
 - 缓存不减少 SQL。小结果下规范序列化、指纹和深拷贝有成本，延迟收益需以生产代表性结果大小和多样本压测复验。
 - 一致性边界是每次 GET 的当前数据库读取；与基线相同，读取后的并发清理不能撤回已经开始返回的响应。
 - Provider 使用离线 `FakeProvider`，未访问外部 AI 服务；真实覆盖的是 HTTP、会话、数据库、Worker 终态和 AES-GCM 路径。
+
+## 后续复核证据
+
+- TTL 锁内判断、闲置回收与首次停库失败：`review-fixes-2228a53e8cad/`。
+- Timer 启动失败降级与二次停库失败现场保留：`review-fixes-p2-5-second-round/`。
+- Python 优化模式下的显式退出检查、二次停库返回 42 和恢复 `pg_ctl` 启动 OSError：`review-fixes-p2-5-explicit-checks/`。该轮基线为 `f6429461ff82d79b9eec441d99593dcb3ec59aaf`，验证器修复提交为 `e8184325681755ac839365301d7595b640be396e`。
+
+## Timer 故障回归跨提交复跑
+
+旧提交 `db64c23c1acfa9bf049959218100ffc6c3f35544` 不包含新增 Timer 测试，必须先导出该提交，再只叠加修复提交 `44b9c8a27a5000f4e5a6801533ccc6796a234a62` 中的测试文件。这样实现仍来自旧提交，可复现两条 GET 抛出 `RuntimeError` 和弱引用回归失败，预期为退出 1、`3 failed, 12 deselected`。
+
+以下 worktree 和输出路径都必须不存在。第一步创建旧实现 worktree，并仅覆盖测试文件：
+
+```bash
+git -C /private/tmp/qingshi-terminal-result-cache worktree add --detach \
+  /private/tmp/qingshi-terminal-result-cache-timer-db64c23c \
+  db64c23c1acfa9bf049959218100ffc6c3f35544
+
+git -C /private/tmp/qingshi-terminal-result-cache show \
+  44b9c8a27a5000f4e5a6801533ccc6796a234a62:backend/tests/test_terminal_result_cache.py \
+  > /private/tmp/qingshi-terminal-result-cache-timer-db64c23c/backend/tests/test_terminal_result_cache.py
+```
+
+工作目录切换为 `/private/tmp/qingshi-terminal-result-cache-timer-db64c23c/backend`，运行：
+
+```bash
+PYTHON=/private/tmp/qingshi-terminal-result-cache-venv/bin/python \
+PGBIN=/Users/initial512/.cache/uv/archive-v0/ixG0FFlKh9XGtmNs/pgserver/pginstall/bin \
+bash ../docs/performance/evidence-p2-5-batch-cancel/run.sh \
+  sqlite \
+  /private/tmp/qingshi-terminal-result-cache-timer-db64c23c-results \
+  tests/test_terminal_result_cache.py -k timer_start_failure
+```
+
+修复提交对照使用完整 `44b9c8a27a5000f4e5a6801533ccc6796a234a62`，不覆盖任何文件：
+
+```bash
+git -C /private/tmp/qingshi-terminal-result-cache worktree add --detach \
+  /private/tmp/qingshi-terminal-result-cache-timer-44b9c8a \
+  44b9c8a27a5000f4e5a6801533ccc6796a234a62
+```
+
+工作目录切换为 `/private/tmp/qingshi-terminal-result-cache-timer-44b9c8a/backend`，使用另一个全新输出目录运行：
+
+```bash
+PYTHON=/private/tmp/qingshi-terminal-result-cache-venv/bin/python \
+PGBIN=/Users/initial512/.cache/uv/archive-v0/ixG0FFlKh9XGtmNs/pgserver/pginstall/bin \
+bash ../docs/performance/evidence-p2-5-batch-cancel/run.sh \
+  sqlite \
+  /private/tmp/qingshi-terminal-result-cache-timer-44b9c8a-results \
+  tests/test_terminal_result_cache.py -k timer_start_failure
+```
+
+修复对照预期退出 0、`3 passed, 12 deselected`。既有实跑输出分别保存在 `review-fixes-p2-5-second-round/prefix-timer/` 和 `review-fixes-p2-5-second-round/timer/`；上述命令用于在独立 worktree 重新生成对照，不会改写既有证据。

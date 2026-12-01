@@ -1,0 +1,13 @@
+{
+  "python_optimized": true,
+  "verify_returncode": 0,
+  "normal_returncode": 0,
+  "normal_lab_removed": true,
+  "first_stop_returncode": 1,
+  "recovery_returncodes": [
+    0
+  ],
+  "recovery_log_contains_server_stopped": true,
+  "temporary_root_removed_after_successful_recovery": true,
+  "success_summary_present": true
+}

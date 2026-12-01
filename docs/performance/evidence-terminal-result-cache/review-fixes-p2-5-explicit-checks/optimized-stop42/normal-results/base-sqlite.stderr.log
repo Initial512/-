@@ -1,0 +1,14 @@
+/private/tmp/qingshi-terminal-result-cache-venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2422: UnsupportedFieldAttributeWarning: The 'repr' attribute with value False was provided to the `Field()` function, which has no effect in the context it was used. 'repr' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+  warnings.warn(
+{"event": "http", "request_id": "a6c1804b-8c46-40fd-9725-ee2e69ab0a7f", "method": "POST", "route": "/v1/auth/register", "status": 201, "duration_ms": 34.5}
+{"event": "http", "request_id": "5e7ae401-7756-43b6-8906-d4cdd496f001", "method": "POST", "route": "/v1/auth/login", "status": 200, "duration_ms": 15.0}
+{"event": "http", "request_id": "65d3d609-efa2-4bb6-9235-e8d78e719058", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 9.7}
+{"event": "ai_dispatch", "request_id": "27f38293-b8ba-4f8f-a522-1dcf4f1b51c3", "kind": "recognition", "queue_wait_ms": 0}
+{"event": "worker_finished", "request_id": "27f38293-b8ba-4f8f-a522-1dcf4f1b51c3", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+{"event": "http", "request_id": "fe7b7d38-fadf-482b-8b14-17bdf1168d5b", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 1.8}
+{"event": "http", "request_id": "df933c78-e6f0-4fd6-b06b-1e43a27f5a40", "method": "GET", "route": "/v1/ai/requests/{id}", "status": 200, "duration_ms": 0.7}
+{"event": "http", "request_id": "cd5a200f-feed-4331-aa7e-97b63d56f818", "method": "POST", "route": "/v1/ai/recognitions", "status": 202, "duration_ms": 3.0}
+{"event": "ai_dispatch", "request_id": "6a4deeb3-442b-4236-b7bb-a3ee0d7f31bf", "kind": "recognition", "queue_wait_ms": 0}
+{"event": "worker_finished", "request_id": "6a4deeb3-442b-4236-b7bb-a3ee0d7f31bf", "kind": "recognition", "provider_latency_ms": 0, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}
+{"event": "http", "request_id": "8ae9a7bb-c3eb-4900-9fb3-4ca55e33bae4", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 1.0}
+{"event": "http", "request_id": "2644b7dc-9220-40ac-bf91-736af960d9e1", "method": "GET", "route": "/v1/ai/operations/{id}", "status": 200, "duration_ms": 1.1}

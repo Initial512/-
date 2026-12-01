@@ -1,0 +1,15 @@
+{
+  "python_optimized": true,
+  "verify_returncode": 1,
+  "injected_recovery_returncode": 42,
+  "data_directory": "/tmp/terminal-result-cleanup-busk00_a/failure-labs/terminal-result-cache.sg9Hjy/data",
+  "data_directory_exists_after_verifier_exit": true,
+  "postmaster_pid_exists_after_verifier_exit": true,
+  "recovery_log": "/private/tmp/qingshi-terminal-result-cache/docs/performance/evidence-terminal-result-cache/review-fixes-p2-5-explicit-checks/optimized-stop42/failure-recovery-stop.log",
+  "recovery_log_exists": true,
+  "first_stop_log_exists": true,
+  "server_log_exists": true,
+  "both_preservation_paths_printed": true,
+  "returncode_42_reported": true,
+  "success_summary_absent": true
+}

@@ -1,0 +1,1 @@
+PostgreSQL recovery stop could not start: [Errno 2] No such file or directory: '/tmp/terminal-result-cleanup-g59odtkc/missing-recovery-pg_ctl'
