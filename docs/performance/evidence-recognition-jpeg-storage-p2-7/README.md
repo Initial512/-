@@ -125,7 +125,9 @@ macOS 27.2.1 arm64，Python 3.12.16，SQLAlchemy 2.0.40，psycopg 3.2.6，SQLite
 
 ## 复跑
 
-`PYTHON` 指向装好锁定依赖的解释器（在任一检出的 `backend` 下执行 `uv sync --frozen`），`PGBIN` 指向含 `initdb`、`pg_ctl` 和 `postgres` 的目录。输出目录须为新目录。脚本依次运行全量测试、反证和两个兼容脚本；任一结果与预期不符时退出码非零，并写入 `tests/UNEXPECTED`。
+`PYTHON` 指向装好锁定依赖的解释器（在任一检出的 `backend` 下执行 `uv sync --frozen`），`PGBIN` 指向含 `initdb`、`pg_ctl` 和 `postgres` 的目录。输出目录须为新目录，且父目录已存在。脚本依次运行全量测试、反证和两个兼容脚本；任一结果与预期不符时退出码非零，并写入 `tests/UNEXPECTED`。
+
+脚本先用 [`output_dir.py`](output_dir.py) 解析输出目录的物理路径（软链接、悬空软链接、`..`、相对路径、`/tmp` 和大小写别名都先解析），再检查并创建，之后只写入这一路径。路径落在仓库内（各归档都在其中）、已存在或父目录不存在时，以退出码 2 拒绝，不创建任何目录。验证见 [P2-7 后续归档](../evidence-recognition-jpeg-storage-p2-7-followup/README.md)。
 
 ```bash
 REPO="$(git rev-parse --show-toplevel)"

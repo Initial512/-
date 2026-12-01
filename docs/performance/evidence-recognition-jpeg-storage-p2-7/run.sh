@@ -4,17 +4,18 @@
 # PYTHON needs the locked backend dependencies (uv sync --frozen). The PostgreSQL
 # cluster is temporary and listens only on a 0700 Unix socket.
 set -euo pipefail
-out=${1:?choose a new output directory}
 python_bin=${PYTHON:?set PYTHON to a Python with the backend dependencies}
 pgbin=${PGBIN:?set PGBIN to the PostgreSQL bin directory}
 old_sha=39eff7d5c8fab92c186e4884a10d2662f82d7058
 prior_sha=ab6ec3ee20884752ed9d8be6bb4ce8b43b8f3386
 new_sha=${NEW_SHA:-3f5b13774f96326c25eed147980c2d4562f343b8}
-here=$(cd "$(dirname "$0")" && pwd)
-repo=$(git -C "$here" rev-parse --show-toplevel)
+here=$(cd -P "$(dirname "$0")" && pwd -P)
+repo=$(cd -P "$(git -C "$here" rev-parse --show-toplevel)" && pwd -P)
 migration=migrations/versions/0021_recognition_jpeg_payload.py
-mkdir "$out"
-out=$(cd "$out" && pwd)
+# Resolve the physical path, refuse anything in the repository (archives
+# included) with exit 2, and create it, before any other directory exists.
+# Every later write goes under this one printed path.
+out=$("$python_bin" "$here/output_dir.py" "${1-}" "$repo") || exit
 mkdir "$out/src" "$out/tests" "$out/results" "$out/tmp"
 extract() {  # sha directory
     mkdir -p "$2"
