@@ -1,5 +1,7 @@
+import { normalizeNutritionTarget } from '../../domain/dashboard/dashboard.ts';
 import { pickProfileDetails, validateProfileDetails } from '../../domain/health/profileDetails.ts';
 import { CHANGED_INITIAL_MANIFEST_V2, INITIAL_MANIFEST_V2, INVALID_OPERATION_ID, NEW_OPERATION_ID } from './cloudSyncSql.ts';
+import { readDashboardTarget } from './dashboardRepository.ts';
 import { officialPhoto } from './jobFilters.ts';
 import { createDatabaseScope, type SqlDatabase, type SqlDatabaseSource, type SqlExecutor, type SqlValue } from './sqlDatabase.ts';
 import { snapshotFoodsJson } from './sqlFragments.ts';
@@ -121,11 +123,15 @@ export async function serializeEntity(tx: SqlExecutor, entityType: SyncEntityTyp
 }
 
 /** Compare stored content, since applying a record can preserve local fields or only update bookkeeping. */
-export async function readConflictContent(tx: SqlExecutor, { entity_type: type, entity_id: id }: SyncRecord): Promise<unknown> {
+export async function readConflictContent(tx: SqlExecutor, { entity_type: type, entity_id: id }: SyncRecord, now: number): Promise<unknown> {
   if (type === 'weight_entry') return tx.getFirstAsync(
     'SELECT measured_at,weight_kg FROM weight_entries WHERE id=? AND deleted_at IS NULL', [id]);
-  if (type === 'nutrition_plan') return tx.getFirstAsync(
-    'SELECT effective_at,confirmed_at,kcal_target,protein_g,fat_g,carbs_g FROM nutrition_plans WHERE id=?', [id]);
+  if (type === 'nutrition_plan') {
+    const plan = await tx.getFirstAsync(
+      'SELECT effective_at,confirmed_at,kcal_target,protein_g,fat_g,carbs_g FROM nutrition_plans WHERE id=?', [id]);
+    const target = normalizeNutritionTarget(await readDashboardTarget(tx, now));
+    return { plan, target: target && { kcal: target.kcal, protein: target.protein, fat: target.fat, carbs: target.carbs } };
+  }
   if (type === 'profile') {
     const { deleted, payload } = await serializeEntity(tx, type, id);
     if (deleted) return null;

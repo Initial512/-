@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { AccountError, createAccountHttp } from '../src/application/accounts/api.ts';
 import { HEALTH_SYNC_CONSENT_VERSION, CloudSyncController, clearSyncBusinessData, instrumentCloudSyncWrites, type CloudSyncCleanup } from '../src/application/cloudSync.ts';
 import { applyRemoteRecord, getSyncState, initializeSyncState, saveWeightEntry, serializeDirtyOutbox, withRemoteApplyGuard, type SyncRecord } from '../src/infrastructure/persistence/cloudSyncRepository.ts';
+import { loadDashboard } from '../src/infrastructure/persistence/dashboardRepository.ts';
 import { cancelMeal, createMealWithPhotoAndJob, setMealType, type NewMealInput } from '../src/infrastructure/persistence/mealRepository.ts';
 import { MIGRATIONS, migrate } from '../src/infrastructure/persistence/migrations.ts';
 import { makeTempDir, openNodeDb, traceSql } from './helpers/nodeAdapters.ts';
@@ -1383,6 +1384,53 @@ test('conflict 归档 loser、应用当前 record 并结束操作，不死循环
     assert.equal((await f.opened.db.getFirstAsync<{ n: number }>('SELECT COUNT(*) n FROM sync_conflicts WHERE resolved_at IS NOT NULL'))?.n, 1);
     assert.equal((await f.controller.getStatus()).conflictNotice?.count, 1);
   } finally { unsubscribe(); await f.close(); }
+});
+
+for (const replacementKcal of [1850, 2200]) test(`营养计划版本冲突：首页目标 2200 → ${replacementKcal} kcal`, async () => {
+  const now = { value: 1000 };
+  const overridden = planRecord('local-plan', null, 1);
+  const competing = planRecord('competing-plan', null, 2);
+  Object.assign(overridden.payload!.plan as object, { kcal_target: 2200 });
+  Object.assign(competing.payload!.plan as object, { kcal_target: replacementKcal, method_version: 'other-method' });
+  const f = await fixture(call => {
+    if (call.path === '/v1/sync/consent') return { enabled: true, photo_receipt: null };
+    if (call.path === '/v1/sync/pull') return emptyPull(call);
+    assert.equal(call.path, '/v1/sync/push');
+    const operations = call.body.operations as { operation_id: string; entity_type: string; entity_id: string; base_revision: number;
+      payload: { schema_version: number; plan: Record<string, unknown> } }[];
+    assert.equal(operations.length, 1);
+    const [operation] = operations;
+    assert.deepEqual([operation?.entity_type, operation?.entity_id, operation?.base_revision, operation?.payload.plan.version],
+      ['nutrition_plan', 'local-plan', 1, 3]);
+    const record = { ...overridden, revision: 2, payload: { ...operation!.payload, plan: { ...operation!.payload.plan, version: 1 } } };
+    return { generation: 1, results: [{ operation_id: operation!.operation_id, entity_type: record.entity_type,
+      entity_id: record.entity_id, status: 'conflict', revision: record.revision, record }] };
+  }, { now, accountScopedConsent: true });
+  try {
+    const db = f.opened.db;
+    await db.runAsync("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+    await db.transaction(tx => withRemoteApplyGuard(tx, async () => {
+      await tx.runAsync(`INSERT INTO health_profiles(id,revision,input_json,eligibility_status,updated_at)
+        VALUES('local',1,?,'eligible',100)`, [JSON.stringify(BASE_PROFILE)]);
+      await applyRemoteRecord(tx, overridden, now.value);
+      await applyRemoteRecord(tx, competing, now.value);
+    }));
+    await db.runAsync("UPDATE nutrition_plans SET version=3 WHERE id='local-plan'");
+    const homeTarget = async () => (await loadDashboard(db, now.value, 0)).target;
+    assert.equal((await homeTarget())?.kcal, 2200);
+    assert.equal((await f.controller.getStatus()).conflictNotice, undefined);
+
+    await f.controller.runNow();
+
+    const target = await homeTarget();
+    assert.equal(target?.kcal, replacementKcal);
+    assert.equal(target?.methodVersion, 'other-method', '首页已选中另一份计划');
+    assert.equal((await db.getFirstAsync<{ version: number }>("SELECT version FROM nutrition_plans WHERE id='local-plan'"))?.version, 1);
+    assert.equal(await db.getFirstAsync('SELECT 1 FROM sync_outbox'), null);
+    assert.ok(await db.getFirstAsync("SELECT 1 FROM sync_conflicts WHERE entity_id='local-plan' AND resolved_at IS NOT NULL"));
+    assert.equal((await f.controller.getStatus()).conflictNotice?.count ?? 0, replacementKcal === 2200 ? 0 : 1,
+      `首页目标 2200 → ${target?.kcal} kcal 后的未读冲突数`);
+  } finally { await f.close(); }
 });
 
 function weightConflict(call: Call, revision: number, weight: number, generation = 1) {

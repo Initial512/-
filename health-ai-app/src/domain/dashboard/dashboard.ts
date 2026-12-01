@@ -58,11 +58,15 @@ export function addNutrients(a: Nutrients, b: Nutrients): Nutrients {
     protein: a.protein + b.protein, fat: a.fat + b.fat, carbs: a.carbs + b.carbs };
 }
 
+export function normalizeNutritionTarget(target: NutritionTarget | null): NutritionTarget | null {
+  return target && [target.kcal, target.protein, target.fat, target.carbs]
+    .every((v) => Number.isFinite(v) && v > 0 && v <= 1_000_000) && target.methodVersion.trim() ? target : null;
+}
+
 export function aggregateDashboard(
   statisticsDate: string, meals: DashboardMeal[], target: NutritionTarget | null,
 ): DashboardData {
-  const validTarget = target && [target.kcal, target.protein, target.fat, target.carbs]
-    .every((v) => Number.isFinite(v) && v > 0 && v <= 1_000_000) && target.methodVersion.trim() ? target : null;
+  const validTarget = normalizeNutritionTarget(target);
   const normalized = meals.map((m) => {
     const nutrition = (m.status === 'completed' || m.manualNutrition) && m.nutrition && validNutrients(m.nutrition) ? m.nutrition : null;
     return { ...m, nutrition, incomplete: m.incomplete || nutrition === null };

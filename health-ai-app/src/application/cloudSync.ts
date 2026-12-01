@@ -788,9 +788,10 @@ export class CloudSyncController {
             } else {
               const visibleChange = record.deleted !== sent.deleted
                 || (!record.deleted && canonical(record.payload) !== canonical(sent.payload));
-              const before = conflict ? canonical(await readConflictContent(tx, record)) : null;
-              if (await applyRemoteRecord(tx, record, this.now(), conflict && unchanged)) {
-                if (conflict && before !== canonical(await readConflictContent(tx, record))) noticeGeneration = generation;
+              const now = this.now();
+              const before = conflict ? canonical(await readConflictContent(tx, record, now)) : null;
+              if (await applyRemoteRecord(tx, record, now, conflict && unchanged)) {
+                if (conflict && before !== canonical(await readConflictContent(tx, record, now))) noticeGeneration = generation;
                 if (visibleChange || noticeGeneration !== null) appliedVisible = true;
               }
             }

@@ -98,6 +98,19 @@ async function readDashboardMeals(tx: SqlExecutor, date: string, mealId: string 
   });
 }
 
+export async function readDashboardTarget(tx: SqlExecutor, now: number): Promise<NutritionTarget | null> {
+  const plan = await tx.getFirstAsync<{
+    kcal_target: number; protein_g: number; fat_g: number; carbs_g: number; method_version: string;
+  }>(`SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition_plans
+      WHERE confirmed_at IS NOT NULL AND confirmed_at<=? AND effective_at<=?
+      AND EXISTS (SELECT 1 FROM health_profiles WHERE eligibility_status = 'eligible')
+      AND (version IS NULL OR id=(SELECT id FROM nutrition_plans WHERE confirmed_at IS NOT NULL AND version IS NOT NULL
+        ORDER BY confirmed_at DESC,version DESC,id DESC LIMIT 1))
+      ORDER BY effective_at DESC,confirmed_at DESC,id DESC LIMIT 1`, [now, now]);
+  return plan ? { kcal: plan.kcal_target, protein: plan.protein_g, fat: plan.fat_g,
+    carbs: plan.carbs_g, methodVersion: plan.method_version } : null;
+}
+
 /**
  * Single serialized transaction gives a coherent snapshot; no 50-record UI limit.
  * W1-06：可选 forDate 读某一个统计日（R1 / R2），只是查询条件，不改表结构。
@@ -110,16 +123,7 @@ export async function loadDashboard(rawDb: SqlDatabaseSource, now: number, tzOff
   // 只读快照：DEFERRED 事务拿一致性视图，不抢写锁，也不占用写事务的排队位。
   await db.readTransaction(async (tx) => {
     meals = await readDashboardMeals(tx, date, null);
-    const plan = await tx.getFirstAsync<{
-      kcal_target: number; protein_g: number; fat_g: number; carbs_g: number; method_version: string;
-    }>(`SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition_plans
-        WHERE confirmed_at IS NOT NULL AND confirmed_at<=? AND effective_at<=?
-        AND EXISTS (SELECT 1 FROM health_profiles WHERE eligibility_status = 'eligible')
-        AND (version IS NULL OR id=(SELECT id FROM nutrition_plans WHERE confirmed_at IS NOT NULL AND version IS NOT NULL
-          ORDER BY confirmed_at DESC,version DESC,id DESC LIMIT 1))
-        ORDER BY effective_at DESC,confirmed_at DESC,id DESC LIMIT 1`, [now, now]);
-    if (plan) target = { kcal: plan.kcal_target, protein: plan.protein_g, fat: plan.fat_g,
-      carbs: plan.carbs_g, methodVersion: plan.method_version };
+    target = await readDashboardTarget(tx, now);
   });
   return aggregateDashboard(date, meals, target);
 }
