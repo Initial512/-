@@ -1,0 +1,245 @@
+{
+ "mode": "timing",
+ "version": "old",
+ "db": "sqlite",
+ "jpeg_payload_api": false,
+ "relation_bytes_before": null,
+ "relation_bytes_after": null,
+ "tasks": 21,
+ "per_image": {
+  "50KB": {
+   "body_stored_bytes": [
+    89301
+   ],
+   "body_text_bytes": [
+    89301
+   ],
+   "image_stored_bytes": [
+    0
+   ],
+   "image_bytes": [
+    0
+   ],
+   "enqueue_ms": [
+    2.499916998203844,
+    3.0647079984191805,
+    2.2134579994599335
+   ],
+   "dispatch_ms": [
+    1.7580839994479902,
+    1.7108749962062575,
+    1.8137080041924492
+   ],
+   "prepare_ms": [
+    0.5506659945240244,
+    0.5734169972129166,
+    0.5371250008465722
+   ],
+   "upstream_sha256": [
+    "8ebe4c249bfb2867ceacac64c2e617d511390e3931eaad8089c6094de42dcfbe"
+   ]
+  },
+  "200KB": {
+   "body_stored_bytes": [
+    355829
+   ],
+   "body_text_bytes": [
+    355829
+   ],
+   "image_stored_bytes": [
+    0
+   ],
+   "image_bytes": [
+    0
+   ],
+   "enqueue_ms": [
+    4.144332997384481,
+    3.847957996185869,
+    3.581917000701651
+   ],
+   "dispatch_ms": [
+    2.9766669977107085,
+    2.8647500002989545,
+    2.583625006082002
+   ],
+   "prepare_ms": [
+    1.3071249995846301,
+    1.5107500003068708,
+    1.3823749977746047
+   ],
+   "upstream_sha256": [
+    "adde30b14ea8876625da43ab1df785aeb60fed3436a4c5efb7d0f9350981a75f"
+   ]
+  },
+  "500KB": {
+   "body_stored_bytes": [
+    864537
+   ],
+   "body_text_bytes": [
+    864537
+   ],
+   "image_stored_bytes": [
+    0
+   ],
+   "image_bytes": [
+    0
+   ],
+   "enqueue_ms": [
+    7.038916999590583,
+    7.154958002502099,
+    5.743125002481975
+   ],
+   "dispatch_ms": [
+    4.544625000562519,
+    4.676458003814332,
+    4.5464160066330805
+   ],
+   "prepare_ms": [
+    3.0992500032880343,
+    3.070291000767611,
+    2.8582079976331443
+   ],
+   "upstream_sha256": [
+    "d0f90f7baaaa188fc34e8f63670757f3eb55d7b659e20009d20bd49ae241cb9e"
+   ]
+  },
+  "1MB": {
+   "body_stored_bytes": [
+    1763297
+   ],
+   "body_text_bytes": [
+    1763297
+   ],
+   "image_stored_bytes": [
+    0
+   ],
+   "image_bytes": [
+    0
+   ],
+   "enqueue_ms": [
+    12.503291996836197,
+    10.85491700359853,
+    10.117458994500339
+   ],
+   "dispatch_ms": [
+    8.028417003515642,
+    7.774707999487873,
+    8.292042002722155
+   ],
+   "prepare_ms": [
+    6.069167000532616,
+    5.754500001785345,
+    6.139959004940465
+   ],
+   "upstream_sha256": [
+    "428fba59d74cb9b1d4cf7a29ac09b9994a07069861ed872bdd8112a5b65596e1"
+   ]
+  },
+  "2MB": {
+   "body_stored_bytes": [
+    3532773
+   ],
+   "body_text_bytes": [
+    3532773
+   ],
+   "image_stored_bytes": [
+    0
+   ],
+   "image_bytes": [
+    0
+   ],
+   "enqueue_ms": [
+    23.01087500381982,
+    21.43341699411394,
+    18.0131250017439
+   ],
+   "dispatch_ms": [
+    13.727625002502464,
+    14.316125001641922,
+    14.40470800298499
+   ],
+   "prepare_ms": [
+    12.264791999768931,
+    11.240667001402471,
+    11.882582999533042
+   ],
+   "upstream_sha256": [
+    "038be9caadba14eedd0b688c8916fd64300e5f869a7bcfb4047ebecb67b54f80"
+   ]
+  },
+  "3MB": {
+   "body_stored_bytes": [
+    5252325
+   ],
+   "body_text_bytes": [
+    5252325
+   ],
+   "image_stored_bytes": [
+    0
+   ],
+   "image_bytes": [
+    0
+   ],
+   "enqueue_ms": [
+    34.43383400008315,
+    27.336625003954396,
+    26.03020800597733
+   ],
+   "dispatch_ms": [
+    20.616249996237457,
+    20.28870900539914,
+    20.641707997128833
+   ],
+   "prepare_ms": [
+    18.263917001604568,
+    17.405250000592787,
+    17.73670799593674
+   ],
+   "upstream_sha256": [
+    "7fd8128e6bd122cadcc8994cb4dcfcce351e78fd5142abab272526d0ce641c9e"
+   ]
+  },
+  "4.5MB": {
+   "body_stored_bytes": [
+    8336505
+   ],
+   "body_text_bytes": [
+    8336505
+   ],
+   "image_stored_bytes": [
+    0
+   ],
+   "image_bytes": [
+    0
+   ],
+   "enqueue_ms": [
+    43.23049999948125,
+    39.48579099960625,
+    44.151374997454695
+   ],
+   "dispatch_ms": [
+    31.730957998661324,
+    34.50570800487185,
+    31.517499999608845
+   ],
+   "prepare_ms": [
+    28.51008400466526,
+    28.827957998146303,
+    31.776750001881737
+   ],
+   "upstream_sha256": [
+    "b8631d7de9973e76d06644abafd72f454e0bf60fae3532e085bcf728af0dce7d"
+   ]
+  }
+ },
+ "versions": {
+  "python": "3.12.16",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "sqlalchemy": "2.0.40",
+  "psycopg": "3.2.6",
+  "fastapi": "0.115.12",
+  "cryptography": "50.0.2",
+  "pillow": "11.2.1",
+  "sqlite": "3.54.1"
+ }
+}

@@ -1,0 +1,46 @@
+{
+ "mode": "tracemalloc",
+ "version": "new",
+ "db": "postgresql",
+ "jpeg_payload_api": true,
+ "per_image": {
+  "50KB": {
+   "enqueue_peak_bytes": 153036,
+   "dispatch_peak_bytes": 513799
+  },
+  "200KB": {
+   "enqueue_peak_bytes": 602754,
+   "dispatch_peak_bytes": 1862955
+  },
+  "500KB": {
+   "enqueue_peak_bytes": 1461145,
+   "dispatch_peak_bytes": 4438214
+  },
+  "1MB": {
+   "enqueue_peak_bytes": 2977790,
+   "dispatch_peak_bytes": 8988127
+  },
+  "2MB": {
+   "enqueue_peak_bytes": 5963783,
+   "dispatch_peak_bytes": 17946090
+  },
+  "3MB": {
+   "enqueue_peak_bytes": 8865527,
+   "dispatch_peak_bytes": 26651354
+  },
+  "4.5MB": {
+   "enqueue_peak_bytes": 14070083,
+   "dispatch_peak_bytes": 42265021
+  }
+ },
+ "versions": {
+  "python": "3.12.16",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "sqlalchemy": "2.0.40",
+  "psycopg": "3.2.6",
+  "fastapi": "0.115.12",
+  "cryptography": "50.0.2",
+  "pillow": "11.2.1",
+  "sqlite": "3.54.1"
+ }
+}
