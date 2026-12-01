@@ -1,0 +1,15 @@
+base=cb95be8e30ca6678a5901883f1dc15eeee514545
+cand=eb6b317adccca8e670106b10540a3b88b91cc806
+harness=a3104bbbdd66089915f02d6d3d6e08867791e10c 369a02b0c0198b45e4e9f41f7f81b31a90e28fff6875aab10fdcb32cab546616
+rounds=5
+date=2026-12-01T19:32:13+0800
+os=Darwin 27.2.0 arm64
+macos=27.2.1
+cpu=Apple M6 cores=12
+postgres=postgres (PostgreSQL) 17.12
+python=3.12.16
+sqlalchemy=2.0.40
+psycopg=3.2.6
+fastapi=0.115.12
+starlette=0.46.2
+uvicorn=0.34.2

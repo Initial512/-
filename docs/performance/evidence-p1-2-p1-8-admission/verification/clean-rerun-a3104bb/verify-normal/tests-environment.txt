@@ -1,0 +1,8 @@
+base=cb95be8e30ca6678a5901883f1dc15eeee514545
+cand=eb6b317adccca8e670106b10540a3b88b91cc806
+date=2026-12-01T19:32:59+0800
+postgres=postgres (PostgreSQL) 17.12
+python=3.12.16
+pytest=8.3.5
+sqlite=3.54.1
+exit=0

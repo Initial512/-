@@ -1,0 +1,12 @@
+docker compose --env-file default.env -f compose.yaml config --format json  # before: exit 0
+docker compose --env-file override.env -f compose.yaml config --format json  # before: exit 0
+docker compose --env-file default.env -f compose.yaml -f ops/hk/compose.yaml config --format json  # before: exit 0
+docker compose --env-file override.env -f compose.yaml -f ops/hk/compose.yaml config --format json  # before: exit 0
+docker compose --env-file default.env -f compose.yaml -f ops/hk/compose.yaml -f ops/hk/compose.release.yaml config --format json  # before: exit 0
+docker compose --env-file override.env -f compose.yaml -f ops/hk/compose.yaml -f ops/hk/compose.release.yaml config --format json  # before: exit 0
+docker compose --env-file default.env -f compose.yaml config --format json  # after: exit 0
+docker compose --env-file override.env -f compose.yaml config --format json  # after: exit 0
+docker compose --env-file default.env -f compose.yaml -f ops/hk/compose.yaml config --format json  # after: exit 0
+docker compose --env-file override.env -f compose.yaml -f ops/hk/compose.yaml config --format json  # after: exit 0
+docker compose --env-file default.env -f compose.yaml -f ops/hk/compose.yaml -f ops/hk/compose.release.yaml config --format json  # after: exit 0
+docker compose --env-file override.env -f compose.yaml -f ops/hk/compose.yaml -f ops/hk/compose.release.yaml config --format json  # after: exit 0

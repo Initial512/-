@@ -132,6 +132,18 @@
 | 后端全量 | SQLite | 572 通过，48 跳过 |
 | 后端全量 | PostgreSQL 17.12 | 620 通过，0 跳过 |
 
+`eb6b317` 的干净检出复跑（[记录](verification/clean-rerun-a3104bb/summary.txt)，脚本版本 `a3104bb`）：
+
+| 范围 | 数据库 | 结果 |
+| --- | --- | --- |
+| 五个指定文件 | SQLite | 126 通过，4 跳过（PostgreSQL 专项） |
+| 五个指定文件 | PostgreSQL 17.12 | 130 通过，0 跳过 |
+| 新增用例放到基线代码上 | PostgreSQL 17.12 | 9 个预期失败全部失败 |
+| 后端全量 | SQLite | 574 通过，48 跳过 |
+| 后端全量 | PostgreSQL 17.12 | 622 通过，0 跳过 |
+
+同一记录里还有失败路径的退出码：测试失败的候选为 1，启动即失败的候选在两个脚本里都为 1，基线对照不符合预期为 3，输出目录已存在或在 `results/` 内为 2。`results/` 的 14 个文件复跑前后 SHA-256 不变。
+
 基线对照从 `verify_tests.sh` 当前版起只选 9 个必须在基线失败的用例（7 个函数，其中 2 个各有 2 组参数），不再包含基线也会通过的越界值用例。脚本要求 pytest 退出码为 1，且 JUnit 结果里 9 个用例全部为失败，否则退出码 3。
 
 保留的回归：登录短等待（`test_auth.py` 中 `test_login_password_slot_*` 系列）、会话失效（`test_recipe_rechecks_session_after_body` 的登出和过期）、readiness 故障（`test_readiness.py` 全部用例，含默认池用例）。三组在 PostgreSQL 上全部运行并通过；SQLite 跳过的 4 项都是 PostgreSQL 专项，原因见记录。记录见 [SQLite](results/tests-sqlite.txt)、[PostgreSQL](results/tests-postgresql.txt)、[基线复现](results/tests-new-on-base.txt) 和 [全量](results/tests-full-summary.txt)。

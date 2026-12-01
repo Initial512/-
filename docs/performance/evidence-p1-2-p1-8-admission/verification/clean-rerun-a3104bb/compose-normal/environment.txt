@@ -1,0 +1,4 @@
+before=466eab0a7e86ffe9b6775edfca5d85a06a5f20b1
+after=eb6b317adccca8e670106b10540a3b88b91cc806
+docker=Docker version 29.10.1, build c48360f
+compose=Docker Compose version v5.8.1
