@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request, Depends, Header
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -25,6 +25,7 @@ from app.mail import MockMailer, FileTestMailbox
 from app.provider import BUNDLE, MockProvider
 from app.schemas import Recognition, Recipe, Status, Error, decode_jpeg
 from app.queue import Queue
+from app.readiness import Readiness
 from app.recipes import recipe_routes
 from app.health_sync import HealthSync
 from app.meal_photos import PHOTO_REQUEST_BYTES
@@ -395,38 +396,11 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
     def live():
         return {"status": "ok"}
 
+    app.state.readiness = Readiness(engine, cfg, app.state.health_sync)
+
     @app.get("/health/ready")
     def ready():
-        with engine.connect() as conn:
-            if cfg.environment == "production":
-                app.state.health_sync.require_vault()
-                revisions = (
-                    conn.execute(text("SELECT version_num FROM alembic_version"))
-                    .scalars()
-                    .all()
-                )
-                if revisions != ["0020"]:
-                    raise Fault(503, "schema_not_ready")
-                conn.execute(text("SELECT photo_receipt FROM health_sync_consents LIMIT 0"))
-                conn.execute(text("SELECT created_at_ms FROM ai_requests LIMIT 0"))
-                conn.execute(text("SELECT upload_id,content_kid,generation,meal_revision FROM meal_photo_backups LIMIT 0"))
-                for table in (
-                    "auth_sessions",
-                    "health_sync_heads",
-                    "health_records",
-                    "health_record_versions",
-                    "health_sync_snapshot_items",
-                    "meal_photo_backups",
-                    "meal_photo_chunks",
-                    "photo_quotas",
-                    "ai_control",
-                    "ai_reservations",
-                    "budget_accounts",
-                ):
-                    conn.execute(text(f"SELECT 1 FROM {table} LIMIT 0"))
-            conn.execute(text("SELECT id FROM ai_requests LIMIT 0"))
-            conn.execute(text("SELECT id FROM users LIMIT 0"))
-            conn.execute(text("SELECT request_id FROM ai_attempts LIMIT 0"))
+        app.state.readiness.check()
         return {"status": "ok"}
 
     def view(row):
