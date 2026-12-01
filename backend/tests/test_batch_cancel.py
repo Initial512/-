@@ -424,71 +424,228 @@ def test_quarantine_with_in_flight_tasks_and_repeat(env, chunk):  # noqa: F811
     assert fake.calls == 0 and accounting(env, rids) == first
 
 
-def test_quarantine_unknown_threshold_checked_once_after_batch(env, monkeypatch):  # noqa: F811
-    """Real-priced uncertain rows: one deferred check, same stop as per row."""
+def use_real_price(env, version="real-test-v1", only=None):  # noqa: F811
+    """Point reservations (all, or ``only``) at a non-synthetic price row."""
     from decimal import Decimal
 
     from app.db import ProviderPrice
 
-    tokens, rids, claims = populate(env, 3, 1)
     with Session(env.engine) as db, db.begin():
-        db.add(
-            ProviderPrice(
-                version="real-test-v1",
-                provider="deepseek",
-                model="deepseek-flash",
-                currency="XTS",
-                synthetic=False,
-                input_hit=Decimal(1),
-                input_miss=Decimal(1),
-                output=Decimal(1),
-                input_cap=None,
+        if db.get(ProviderPrice, version) is None:
+            db.add(
+                ProviderPrice(
+                    version=version,
+                    provider="deepseek",
+                    model="deepseek-flash",
+                    currency="XTS",
+                    synthetic=False,
+                    input_hit=Decimal(1),
+                    input_miss=Decimal(1),
+                    output=Decimal(1),
+                    input_cap=None,
+                )
             )
-        )
-        db.flush()
-        for r in db.scalars(select(AIReservation)):
-            r.price_version = "real-test-v1"
-    calls = []
-    original = env.queue.real_anomaly_stop
-    monkeypatch.setattr(
-        env.queue, "real_anomaly_stop", lambda db: calls.append(1) or original(db)
-    )
+            db.flush()
+        query = select(AIReservation)
+        if only is not None:
+            query = query.where(AIReservation.request_id.in_(only))
+        for r in db.scalars(query):
+            r.price_version = version
+
+
+@contextmanager
+def batch_order(env, key):  # noqa: F811
+    """Fix the order the bulk cancel walks its locked rows (SQL gives none)."""
+    original = env.queue.cancel_rows
+
+    def ordered(db, rows, *a, **kw):
+        return original(db, sorted(rows, key=key), *a, **kw)
+
+    env.queue.cancel_rows = ordered
+    try:
+        yield
+    finally:
+        del env.queue.cancel_rows
+
+
+@contextmanager
+def clock_ticks_per_row(env, seconds):  # noqa: F811
+    """Advance the controllable clock after every cancelled row."""
+    original = env.queue.cancel_row
+
+    def ticking(db, row, *a, **kw):
+        result = original(db, row, *a, **kw)
+        env.now[0] += seconds
+        return result
+
+    env.queue.cancel_row = ticking
+    try:
+        yield
+    finally:
+        del env.queue.cancel_row
+
+
+def quarantine(env, expected):  # noqa: F811
+    Path(env.queue.cfg.dispatch_marker_file).write_text(str(uuid4()))
+    assert env.queue.quarantine_restored() == expected
+
+
+def in_flight_first(row):
+    return row.lease_owner is None, row.id
+
+
+WINDOW_QUERY = "FROM ai_reservations JOIN"  # within the 90-char template
+
+
+def test_quarantine_unknown_threshold_checked_once_after_batch(env):  # noqa: F811
+    """Real-priced uncertain rows: one window read, same stop as per row."""
+    tokens, rids, claims = populate(env, 3, 1)
+    use_real_price(env)
     # Three uncertain rows have attempts in the window: threshold 3 trips.
     env.queue.cfg.real_ai_unknown_stop_threshold = 3
-    Path(env.queue.cfg.dispatch_marker_file).write_text(str(uuid4()))
-    assert env.queue.quarantine_restored() == len(rids)
-    assert calls == [1]
+    with sql_counter(env.engine) as seen:
+        quarantine(env, len(rids))
+    assert sum(n for t, n in seen["templates"].items() if WINDOW_QUERY in t) == 1
     assert control_state(env)[:3] == (False, False, "unknown_threshold")
     with Session(env.engine) as db:
         assert {r.state for r in db.scalars(select(AIReservation))} == {"unknown"}
 
 
-def test_quarantine_below_unknown_threshold_keeps_quarantine_reason(env):  # noqa: F811
-    from decimal import Decimal
-
-    from app.db import ProviderPrice
-
-    populate(env, 2, 1)
-    with Session(env.engine) as db, db.begin():
-        db.add(
-            ProviderPrice(
-                version="real-test-v1",
-                provider="deepseek",
-                model="deepseek-flash",
-                currency="XTS",
-                synthetic=False,
-                input_hit=Decimal(1),
-                input_miss=Decimal(1),
-                output=Decimal(1),
-                input_cap=None,
-            )
-        )
-        db.flush()
-        for r in db.scalars(select(AIReservation)):
-            r.price_version = "real-test-v1"
+def test_pg_measure_quarantine_real_price_ticking_clock(env):  # noqa: F811
+    """Replay path at size: real prices, a new second for every row."""
+    pg_only(env)
+    tokens, rids, claims = populate(env, 4, 49)
+    use_real_price(env)
     env.queue.cfg.real_ai_unknown_stop_threshold = 3
-    Path(env.queue.cfg.dispatch_marker_file).write_text(str(uuid4()))
-    assert env.queue.quarantine_restored() == 4
+    with clock_ticks_per_row(env, 1), sql_counter(env.engine) as seen:
+        quarantine(env, len(rids))
+    evidence(
+        "quarantine_restored_real_ticking",
+        {
+            "tasks": len(rids),
+            "calls": seen["calls"],
+            "statements": seen["statements"],
+            "ms": seen["ms"],
+            "window_reads": sum(
+                n for t, n in seen["templates"].items() if WINDOW_QUERY in t
+            ),
+            "control": control_state(env)[:3],
+        },
+    )
+    assert control_state(env)[:3] == (False, False, "unknown_threshold")
+    assert seen["calls"] <= SQL_CALL_CAP, seen["templates"].most_common(5)
+
+
+def test_quarantine_below_unknown_threshold_keeps_quarantine_reason(env):  # noqa: F811
+    populate(env, 2, 1)
+    use_real_price(env)
+    env.queue.cfg.real_ai_unknown_stop_threshold = 3
+    quarantine(env, 4)
+    assert control_state(env)[:3] == (False, False, "restored_quarantine")
+
+
+@pytest.mark.parametrize(
+    "missing_first", [True, False], ids=["missing-first", "missing-last"]
+)
+def test_quarantine_missing_price_outranks_unknown_threshold(
+    env,  # noqa: F811
+    monkeypatch,
+    missing_first,
+):
+    """One batch both misses a price and crosses the unknown-cost threshold:
+    billing_integrity_error stays, whichever row the batch reaches first."""
+    tokens, rids, claims = populate(env, 3, 1)
+    use_real_price(env)
+    in_flight = {claim[0] for claim, _ in claims}
+    missing = next(rid for rid in rids if rid not in in_flight)  # queued, no attempt
+    use_real_price(env, "real-missing-v1", only=[missing])
+    original = env.queue._load_price
+    monkeypatch.setattr(
+        env.queue,
+        "_load_price",
+        lambda db, version: (
+            None if version == "real-missing-v1" else original(db, version)
+        ),
+    )
+    env.queue.cfg.real_ai_unknown_stop_threshold = 3  # the three in-flight rows
+    with Session(env.engine) as db:
+        amounts = {r.request_id: r.amount for r in db.scalars(select(AIReservation))}
+    with batch_order(env, lambda row: (row.id != missing) == missing_first):
+        quarantine(env, len(rids))
+    assert control_state(env)[:3] == (False, False, "billing_integrity_error")
+    events = ledger_events(env, rids)
+    with Session(env.engine) as db:
+        # The unpriced reservation is held as unknown, at its full amount.
+        held = db.get(AIReservation, missing)
+        assert (held.state, held.amount) == ("unknown", amounts[missing])
+        assert events[missing] == once("reserve")
+        assert not db.scalar(
+            select(func.count())
+            .select_from(CostLedger)
+            .where(CostLedger.price_version == "real-missing-v1")
+        )
+        for rid in rids:
+            assert db.get(AIReservation, rid).amount == amounts[rid]
+            if rid != missing:
+                assert events[rid] == once("reserve", "unknown")
+                assert {
+                    e.price_version
+                    for e in db.scalars(
+                        select(CostLedger).where(
+                            CostLedger.request_id == rid,
+                            CostLedger.event == "unknown",
+                        )
+                    )
+                } == {"real-test-v1"}
+        assert db.scalar(select(func.count()).select_from(AIPayload)) == 0
+    assert_budgets_match_reservations(env)
+
+
+def test_quarantine_threshold_reached_mid_batch_survives_window_slide(env):  # noqa: F811
+    """The per-row check would trip at the third in-flight row; by the end of
+    the batch those attempts have left the window. The stop must still hold."""
+    tokens, rids, claims = populate(env, 3, 2)  # attempts start at t0
+    use_real_price(env)
+    cfg = env.queue.cfg
+    cfg.real_ai_unknown_stop_threshold = 3
+    cfg.real_ai_unknown_window_seconds = 60
+    t0 = env.now[0]
+    env.now[0] = t0 + 50  # checks at t0+50, +55, +60 (all in window), then +65..
+    with batch_order(env, in_flight_first), clock_ticks_per_row(env, 5):
+        quarantine(env, len(rids))
+    assert env.now[0] - cfg.real_ai_unknown_window_seconds > t0  # slid out
+    assert control_state(env)[:3] == (False, False, "unknown_threshold")
+    events = ledger_events(env, rids)
+    assert all(events[rid] == once("reserve", "unknown") for rid in rids)
+    assert_budgets_match_reservations(env)
+
+
+def test_quarantine_threshold_never_reached_while_window_slides(env):  # noqa: F811
+    """An earlier unknown leaves the window before the batch's second row:
+    every per-row count is 2 of 3, so the quarantine reason stays."""
+    tokens, rids, claims = populate(env, 3, 1)
+    use_real_price(env)
+    cfg = env.queue.cfg
+    cfg.real_ai_unknown_stop_threshold = 3
+    cfg.real_ai_unknown_window_seconds = 60
+    start = env.now[0] + 10  # the batch's in-flight attempts started 10s ago
+    (earlier, _), _ = claims[0]
+    with Session(env.engine) as db, db.begin():
+        # A finished uncertain task from before the restore, 58s old.
+        row = db.get(AIRequest, earlier)
+        row.state, row.delivery = "delivery_uncertain", "uncertain"
+        row.error_code, row.lease_owner, row.lease_until = (
+            "lease_expired_uncertain",
+            None,
+            None,
+        )
+        attempt = db.scalar(select(AIAttempt).where(AIAttempt.request_id == earlier))
+        attempt.started_at, attempt.finished_at = start - 58, start - 50
+        db.get(AIReservation, earlier).state = "unknown"
+    env.now[0] = start
+    # Checks: start -> earlier + 1st = 2; start+5 -> earlier is out, 2 in-flight = 2.
+    with batch_order(env, in_flight_first), clock_ticks_per_row(env, 5):
+        quarantine(env, len(rids) - 1)
     assert control_state(env)[:3] == (False, False, "restored_quarantine")
 
 

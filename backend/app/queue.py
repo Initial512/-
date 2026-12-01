@@ -94,14 +94,22 @@ class _CancelBatch:
 
     The session identity map is weak, so a per-row ``db.get`` re-queries
     rows nobody references any more. Payload deletes and the unknown-cost
-    threshold check are collected here and run once after the loop.
+    threshold checks are collected here and run once after the loop:
+    ``unknown_at`` is the row step at which a reservation became unknown and
+    ``checks`` the (step, time) of each per-row threshold check.
     """
 
     def __init__(self):
         self.reservations, self.attempts, self.budgets = {}, {}, {}
         self.prices = {}
         self.payloads = []
-        self.unknown_real = False
+        self.step = 0
+        self.unknown_at = {}
+        self.checks = []
+
+    def mark_unknown(self, reservation):
+        if reservation.state != "unknown":
+            self.unknown_at[reservation.request_id] = self.step
 
     def price(self, queue, db, version):
         if version not in self.prices:
@@ -479,6 +487,8 @@ class Queue:
         if price is None:
             # Never bypass the cost_ledger FK or release funds without a price row;
             # hold the reservation as unknown and trip the circuit breaker.
+            if batch:
+                batch.mark_unknown(reservation)
             reservation.state = "unknown"
             anomaly = self._record_billing_anomaly(
                 db, row, missing="price", price_version=reservation.price_version
@@ -519,12 +529,13 @@ class Queue:
                         safe_usage,
                         attempt=attempt,
                     )
+            if batch:
+                batch.mark_unknown(reservation)
             reservation.state = "unknown"
             if price is None or not price.synthetic:
                 if batch:
-                    # The count only grows within a batch; one check at the end
-                    # reaches the same stop as a check after every row.
-                    batch.unknown_real = True
+                    # Replayed after the loop at this step and this time.
+                    batch.checks.append((batch.step, self.now()))
                 else:
                     self.real_anomaly_stop(db)
             return
@@ -560,11 +571,11 @@ class Queue:
             control = self.control(db)
             control.dispatch_enabled, control.reason = False, "usage_overrun"
 
-    def real_anomaly_stop(self, db):
-        """Circuit breaker: too many recent paid outcomes of unknown cost."""
-        since = self.now() - self.cfg.real_ai_unknown_window_seconds
-        recent = db.scalar(
-            select(func.count())
+    @staticmethod
+    def _recent_unknown(*columns, since):
+        """Paid outcomes of unknown cost whose attempt started at/after ``since``."""
+        return (
+            select(*columns)
             .select_from(AIReservation)
             .join(AIAttempt, AIAttempt.request_id == AIReservation.request_id)
             .join(ProviderPrice, ProviderPrice.version == AIReservation.price_version)
@@ -574,6 +585,11 @@ class Queue:
                 AIAttempt.started_at >= since,
             )
         )
+
+    def real_anomaly_stop(self, db):
+        """Circuit breaker: too many recent paid outcomes of unknown cost."""
+        since = self.now() - self.cfg.real_ai_unknown_window_seconds
+        recent = db.scalar(self._recent_unknown(func.count(), since=since))
         if recent >= self.cfg.real_ai_unknown_stop_threshold:
             control = self.control(db)
             control.dispatch_enabled, control.reason = False, "unknown_threshold"
@@ -1209,7 +1225,8 @@ class Queue:
         control, then the request rows (already locked by the caller), then
         the budgets a release touches, by id, in one statement. Reservations,
         attempts and prices are read once instead of once per row; payload
-        deletes and the unknown-cost threshold check run once at the end.
+        deletes run once at the end, and the per-row unknown-cost threshold
+        checks are replayed there from one read.
         ``state``, if given, is set on each row first, after the reads, so it
         is flushed once with the rest of that row's transition.
         """
@@ -1266,14 +1283,47 @@ class Queue:
                     .execution_options(populate_existing=True)
                 )
             }
-        for row in rows:
+        for step, row in enumerate(rows):
+            batch.step = step
             if state is not None:
                 row.state = state
             self.cancel_row(db, row, reason, batch=batch)
         for chunk in _chunks(batch.payloads):
             db.execute(delete(AIPayload).where(AIPayload.request_id.in_(chunk)))
-        if batch.unknown_real:
-            self.real_anomaly_stop(db)
+        if batch.checks and self._unknown_threshold_crossed(db, batch):
+            control = self.control(db)
+            control.dispatch_enabled = False
+            # A billing anomaly is the more specific stop; whichever row came
+            # first, the threshold never replaces it.
+            if control.reason != "billing_integrity_error":
+                control.reason = "unknown_threshold"
+
+    def _unknown_threshold_crossed(self, db, batch):
+        """Replay every per-row ``real_anomaly_stop`` check from one read.
+
+        The check at (step, t) counted reservations already unknown before the
+        batch or turned unknown at a step <= ``step``, with an attempt started
+        at/after ``t - window``. For one ``t`` the latest step counts the most.
+        """
+        window = self.cfg.real_ai_unknown_window_seconds
+        latest = {at: step for step, at in batch.checks}  # steps only grow
+        found = db.execute(
+            self._recent_unknown(
+                AIReservation.request_id,
+                AIAttempt.started_at,
+                since=min(latest) - window,
+            )
+        ).all()
+        return any(
+            sum(
+                1
+                for request_id, started_at in found
+                if started_at >= at - window
+                and batch.unknown_at.get(request_id, -1) <= step
+            )
+            >= self.cfg.real_ai_unknown_stop_threshold
+            for at, step in latest.items()
+        )
 
     def access(self, request_id, user_id, action=None):
         with Session(self.engine) as db:
