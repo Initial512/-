@@ -397,7 +397,8 @@ export class CloudSyncController {
         const state = await this.requireState();
         if (state.privacy_version !== HEALTH_SYNC_CONSENT_VERSION) throw new AccountError(403, 'sync_consent_required');
         const operationId = state.reset_operation_id ?? this.newId();
-        const retryAfter = this.serverRetryNotBefore;
+        const resumingReset = state.reset_pending !== 0 && state.reset_operation_id !== null;
+        const retryAfter = Math.max(this.serverRetryNotBefore, resumingReset ? state.retry_after : 0);
         await this.db.runAsync(`UPDATE sync_state SET reset_operation_id=?,reset_pending=1,disabled=0,last_status='reset_pending',
           last_error=NULL,retry_after=?,failures=0,updated_at=? WHERE id=1 AND owner_user_id=? AND dataset_id=?`,
         [operationId, retryAfter, this.now(), this.ownerUserId, this.datasetId]);
@@ -879,7 +880,11 @@ export class CloudSyncController {
       this.serverRetryNotBefore = Math.max(this.serverRetryNotBefore, now + error.retryAfterMs);
     }
     const current = await getSyncState(this.db).catch(readError => {
-      if (transient && recoverableLocalError(readError)) this.scheduleAt(now + delayFor(Math.max(1, this.retryFailures)));
+      if (transient && recoverableLocalError(readError)) {
+        this.scheduleAt(this.serverRetryNotBefore > now
+          ? this.serverRetryNotBefore
+          : now + delayFor(Math.max(1, this.retryFailures)));
+      }
       return null;
     });
     if (!current) return;

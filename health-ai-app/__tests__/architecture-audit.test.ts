@@ -437,6 +437,38 @@ for (const method of ['transaction', 'readTransaction']) {
     assert.match(hits[0]!, /nested source "alias" of "entry" access inside transaction callback/);
   });
 
+  test(`transaction audit does not infer ${method} completion across functions or replaced promises`, () => {
+    const nestedFunction = `
+      async function nestedAwait(root, independentRoot) {
+        const entry = root.openScope();
+        const sibling = root.openScope();
+        let alias = independentRoot.openScope();
+        const work = async tx => { await alias.getFirstAsync('SELECT 1'); };
+        async function start() { await entry.${method}(work); }
+        const running = start();
+        alias = sibling;
+        await running;
+      }
+    `;
+    const replacedPromise = `
+      async function replacedAwait(root, independentRoot) {
+        const entry = root.openScope();
+        const sibling = root.openScope();
+        let alias = independentRoot.openScope();
+        const work = async tx => { await alias.getFirstAsync('SELECT 1'); };
+        let pending = entry.${method}(work);
+        pending = Promise.resolve();
+        await pending;
+        alias = sibling;
+      }
+    `;
+    const nestedHits = auditTransactionNestingSource('nestedCompletion.ts', nestedFunction);
+    const replacedHits = auditTransactionNestingSource('replacedCompletion.ts', replacedPromise);
+    assert.deepEqual([nestedHits.length, replacedHits.length], [1, 1], '跨函数 await 和替代 Promise 都不能证明原事务完成');
+    assert.match(nestedHits[0]!, /nested source "alias" of "entry" access inside transaction callback/);
+    assert.match(replacedHits[0]!, /nested source "alias" of "entry" access inside transaction callback/);
+  });
+
   test(`transaction audit ignores aliases reassigned only after ${method} completion`, () => {
     const source = (call: string, reassignment: string) => `
       async function completedAlias(root, independentRoot) {

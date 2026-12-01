@@ -529,6 +529,99 @@ test('429 后的本地预检 BUSY 不改写服务端绝对期限', async t => {
   } finally { await f.close(); }
 });
 
+test('429 后连续两次状态读取 BUSY 仍守住原绝对期限', async t => {
+  t.mock.method(Math, 'random', () => 0);
+  const now = { value: 1000 };
+  let firstPull = true;
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/pull') {
+      if (firstPull) {
+        firstPull = false;
+        throw new AccountError(429, 'rate_limited', 300_000);
+      }
+      return emptyPull(call);
+    }
+    throw new Error(`unexpected ${call.path}`);
+  }, { now });
+  const tick = fakeSyncClock(t);
+  const advance = async (ms: number) => { now.value += ms; await tick(ms); };
+  const db = f.opened.db;
+  const run = db.runAsync.bind(db);
+  const getFirst = db.getFirstAsync.bind(db);
+  const pulls = () => f.calls.filter(call => call.path === '/v1/sync/pull').length;
+  let failStatus = true;
+  db.runAsync = async (sql, args) => {
+    if (failStatus && sql.startsWith('UPDATE sync_state SET last_status=?,last_error=?,failures=?')) {
+      failStatus = false;
+      throw new Error('SQLITE_BUSY: database is locked');
+    }
+    return run(sql, args);
+  };
+  try {
+    await run("UPDATE sync_state SET generation=1,bootstrap_complete=1,last_status='idle' WHERE id=1");
+    await f.controller.runNow();
+    assert.equal(pulls(), 1);
+    assert.equal((await getSyncState(db))?.retry_after, 0);
+
+    await advance(299_999);
+    let failReads = 2;
+    db.getFirstAsync = async (sql, args) => {
+      if (failReads > 0 && sql.startsWith('SELECT') && sql.includes('FROM sync_state')) {
+        failReads -= 1;
+        throw new Error('SQLITE_BUSY: database is locked');
+      }
+      return getFirst(sql, args);
+    };
+    await f.controller.runNow('manual');
+    assert.equal(failReads, 0, 'preflight 和失败处理读取各遇到一次 BUSY');
+    assert.equal(pulls(), 1);
+    await advance(1);
+    assert.equal(pulls(), 2, '连续 BUSY 后在原服务端期限恢复请求');
+    assert.equal((await getSyncState(db))?.retry_after, 0);
+  } finally { await f.close(); }
+});
+
+test('reset 429 重开文件库后再次清除仍保留原 ID 和期限', async t => {
+  const now = { value: 1000 };
+  let firstReset = true;
+  const resetOperations: unknown[] = [];
+  const f = await fixture(async call => {
+    if (call.path === '/v1/sync/reset') {
+      resetOperations.push(call.body.operation_id);
+      if (firstReset) {
+        firstReset = false;
+        throw new AccountError(429, 'rate_limited', 300_000);
+      }
+      return { generation: 8 };
+    }
+    if (call.path === '/v1/sync/bootstrap') return emptyBootstrap(call, 8);
+    if (call.path === '/v1/sync/pull') return emptyPull(call, 8);
+    throw new Error(`unexpected ${call.path}`);
+  }, { now });
+  const tick = fakeSyncClock(t);
+  const advance = async (ms: number) => { now.value += ms; await tick(ms); };
+  try {
+    await f.controller.deleteAllCloudAndDeviceData();
+    const operationId = (await getSyncState(f.opened.db))?.reset_operation_id;
+    assert.equal(resetOperations.length, 1);
+    assert.equal((await getSyncState(f.opened.db))?.retry_after, 301_000);
+
+    await f.restart();
+    await f.controller.deleteAllCloudAndDeviceData();
+    assert.equal(resetOperations.length, 1, '重开后再次清除不得提前重发');
+    assert.equal((await getSyncState(f.opened.db))?.reset_operation_id, operationId);
+    assert.equal((await getSyncState(f.opened.db))?.retry_after, 301_000);
+
+    await advance(299_999);
+    assert.equal(resetOperations.length, 1);
+    await advance(1);
+    assert.deepEqual(resetOperations, [operationId, operationId]);
+    assert.equal((await getSyncState(f.opened.db))?.reset_pending, 0);
+    await advance(30_000);
+    assert.equal(resetOperations.length, 2, '成功后不得再次重发 reset');
+  } finally { await f.close(); }
+});
+
 test('reset 429 后遇本地 BUSY 仍复用原操作 ID 和绝对期限', async t => {
   t.mock.method(Math, 'random', () => 0);
   const now = { value: 1000 };

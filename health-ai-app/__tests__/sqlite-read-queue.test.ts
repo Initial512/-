@@ -3019,6 +3019,55 @@ for (const method of ['transaction', 'readTransaction'] as const) {
     });
   });
 
+  test(`real SQLite P1: ${method} rejects completion inferred across functions or replaced promises`, { timeout: 3000 }, async () => {
+    await withTransactionAuditDatabase(async source => {
+      await withTransactionAuditDatabase(async independentSource => {
+        for (const mode of ['nestedFunction', 'replacedPromise'] as const) {
+          const entry = source.openScope();
+          const sibling = source.openScope();
+          let alias: SqlExecutor = independentSource.openScope();
+          let aliasRead: Promise<{ value: number } | null> | undefined;
+          const entered = Promise.withResolvers<void>();
+          const proceed = Promise.withResolvers<void>();
+          const release = Promise.withResolvers<void>();
+          const cancel = new Error(`abort the stalled ${mode} transaction`);
+          const work = async (tx: SqlExecutor) => {
+            await tx.getFirstAsync('SELECT 1');
+            entered.resolve();
+            await proceed.promise;
+            aliasRead = alias.getFirstAsync<{ value: number }>('SELECT 2 AS value');
+            await Promise.race([aliasRead, release.promise.then(() => { throw cancel; })]);
+          };
+          let running: Promise<void>;
+          if (mode === 'nestedFunction') {
+            async function start() { await entry[method](work); }
+            running = start();
+            await entered.promise;
+            alias = sibling;
+          } else {
+            let pending = entry[method](work);
+            running = pending;
+            pending = Promise.resolve();
+            await pending;
+            await entered.promise;
+            alias = sibling;
+          }
+          const outcome = running.then(() => 'committed', (error: unknown) => error);
+          try {
+            proceed.resolve();
+            assert.equal(await Promise.race([outcome, delay(30, 'still pending')]), 'still pending');
+            release.resolve();
+            assert.equal(await outcome, cancel);
+            assert.equal((await aliasRead)?.value, 2);
+          } finally {
+            proceed.resolve();
+            release.resolve();
+          }
+        }
+      });
+    });
+  });
+
   test(`real SQLite P2: ${method} permits alias reassignment after direct and savedPromise completion`, { timeout: 3000 }, async () => {
     await withTransactionAuditDatabase(async source => {
       await withTransactionAuditDatabase(async independentSource => {
