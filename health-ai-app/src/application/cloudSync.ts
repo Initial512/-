@@ -871,9 +871,8 @@ export class CloudSyncController {
       const jitter = Math.floor(Math.random() * Math.min(1000, backoff));
       return error instanceof AccountError && error.retryAfterMs !== undefined ? error.retryAfterMs : backoff + jitter;
     };
-    if (transient) {
-      const retryAfter = now + delayFor(Math.max(1, this.retryFailures));
-      this.retryNotBefore = Math.max(this.retryNotBefore, retryAfter);
+    if (error instanceof AccountError && error.retryAfterMs !== undefined) {
+      this.retryNotBefore = Math.max(this.retryNotBefore, now + error.retryAfterMs);
     }
     const current = await getSyncState(this.db).catch(readError => {
       if (transient && recoverableLocalError(readError)) this.scheduleAt(now + delayFor(Math.max(1, this.retryFailures)));
