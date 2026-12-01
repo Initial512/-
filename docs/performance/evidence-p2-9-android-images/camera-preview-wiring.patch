@@ -1,0 +1,106 @@
+# Reference wiring patch for post-second-batch integration (DO NOT apply before second-batch merges).
+# Target files touched by second-batch:
+#   - health-ai-app/src/features/meals/MealCameraScreen.tsx
+#   - health-ai-app/src/app/usePhotoCapture.ts
+#   - health-ai-app/src/app/appTypes.ts
+# Plus overlay caller:
+#   - health-ai-app/src/app/overlays/CameraOverlay.tsx
+#
+# Core native & infrastructure pieces are already implemented and tested in this branch:
+#   - health-ai-app/modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoTempModels.kt
+#   - health-ai-app/modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoTempStore.kt
+#   - health-ai-app/modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoTempModule.kt
+#   - health-ai-app/modules/photo-temp/index.ts
+#   - health-ai-app/src/infrastructure/photos/cameraPreview.ts
+
+diff --git a/health-ai-app/src/features/meals/MealCameraScreen.tsx b/health-ai-app/src/features/meals/MealCameraScreen.tsx
+--- a/health-ai-app/src/features/meals/MealCameraScreen.tsx
++++ b/health-ai-app/src/features/meals/MealCameraScreen.tsx
+@@ -27,7 +27,7 @@
+   },
+ };
+ 
+-export type CameraAsset = {uri: string; width?: number; height?: number; fileId?: string; capturedAtUtc?: number; exif?: {DateTimeOriginal?: unknown; OffsetTimeOriginal?: unknown} | null};
++export type CameraAsset = {uri: string; previewUri?: string; width?: number; height?: number; fileId?: string; capturedAtUtc?: number; exif?: {DateTimeOriginal?: unknown; OffsetTimeOriginal?: unknown} | null};
+ export type CameraPhotoPort = {
+   capture: (view: Pick<CameraView, 'takePictureAsync'>, isActive: () => boolean) => Promise<CameraAsset | undefined>;
+   release: (asset: CameraAsset) => Promise<void>;
+diff --git a/health-ai-app/src/app/appTypes.ts b/health-ai-app/src/app/appTypes.ts
+--- a/health-ai-app/src/app/appTypes.ts
++++ b/health-ai-app/src/app/appTypes.ts
+@@ -8,7 +8,7 @@
+ import type { pendingReplace } from '../infrastructure/persistence/replacePhotoRepository.ts';
+ 
+ /** mealId：给已有餐食添加照片；retakeOf：重新拍摄时被替代的未识别记录（新记录保存成功后才处理）。 */
+-export type Pending = { input: SubmitPhotoInput; source: 'camera' | 'library'; from: 'home' | 'records' | 'internal'; mealId?: string; retakeOf?: string; recordsTargetDate?: string };
++export type Pending = { input: SubmitPhotoInput; previewUri?: string; source: 'camera' | 'library'; from: 'home' | 'records' | 'internal'; mealId?: string; retakeOf?: string; recordsTargetDate?: string };
+ /** 一次快照读取的参数：includePicker=false 表示心跳的轻量模式，不读日历/补记下限那两项。 */
+ export type SnapshotRequest = { deps: AppDeps; forDate: string; includePicker: boolean; includeKey: boolean };
+ export type Detail = { replacement: Awaited<ReturnType<typeof pendingReplace>>; retake?: MealDetailView['retake']; photos: MealPhoto[]; pendingAppend: Awaited<ReturnType<typeof pendingAppend>>; mealId: string; meal: DashboardMeal | null; record: MealListRow | null; photoCount: number; consentMatches: boolean; historicalExcluded: ExcludedFood[] };
+diff --git a/health-ai-app/src/app/overlays/CameraOverlay.tsx b/health-ai-app/src/app/overlays/CameraOverlay.tsx
+--- a/health-ai-app/src/app/overlays/CameraOverlay.tsx
++++ b/health-ai-app/src/app/overlays/CameraOverlay.tsx
+@@ -1,28 +1,30 @@
+-import { Platform } from 'react-native';
++import { Dimensions, PixelRatio, Platform } from 'react-native';
+ import { getAndroidPhotoTemp, releaseAndroidPhoto } from '../../infrastructure/photos/androidPhotoTemp.ts';
++import { captureAndroidPhotoWithPreview, deriveCameraPreviewSpec } from '../../infrastructure/photos/cameraPreview.ts';
++import { getCameraFrameLayout } from '../../features/meals/cameraLayout.ts';
+ import { MealCameraScreen, type CameraPhotoPort } from '../../features/meals/MealCameraScreen.tsx';
+ import type { usePhotoCapture } from '../usePhotoCapture.ts';
+ 
+ const cameraPhotos: CameraPhotoPort = {
+   async capture(view, isActive) {
+     const native = Platform.OS === 'android' ? await getAndroidPhotoTemp() : null;
+     if (!isActive()) return;
+-    const capturedAtUtc = Date.now();
+     if (!native) {
++      const capturedAtUtc = Date.now();
+       const asset = await view.takePictureAsync({quality: 1, exif: false, shutterSound: false});
+       return asset ? { ...asset, capturedAtUtc } : undefined;
+     }
+ 
+-    const ref = await view.takePictureAsync({pictureRef: true, quality: 1, exif: false, shutterSound: false});
+-    if (!ref) return;
+-    try {
+-      if (isActive()) {
+-        const asset = await native.savePictureRef(ref, {quality: 1});
+-        return { ...asset, capturedAtUtc };
+-      }
+-    } finally {
+-      ref.release();
+-    }
++    const { width, height } = Dimensions.get('window');
++    const { size } = getCameraFrameLayout(width, height);
++    const previewSpec = deriveCameraPreviewSpec(size, PixelRatio.get());
++    return captureAndroidPhotoWithPreview({
++      takePictureRef: () => view.takePictureAsync({pictureRef: true, quality: 1, exif: false, shutterSound: false}),
++      savePictureRef: (ref, options) => native.savePictureRef(ref, options),
++      releasePhoto: releaseAndroidPhoto,
++      isActive,
++      previewSpec,
++    });
+   },
+   release: asset => releaseAndroidPhoto(asset.fileId),
+ };
+diff --git a/health-ai-app/src/app/usePhotoCapture.ts b/health-ai-app/src/app/usePhotoCapture.ts
+--- a/health-ai-app/src/app/usePhotoCapture.ts
++++ b/health-ai-app/src/app/usePhotoCapture.ts
+@@ -167,7 +167,7 @@
+     setPending(next);
+     if (next.from === 'internal') return;
+     setCameraSession({ from: next.from, origin: nav, recordsTargetDate: next.recordsTargetDate });
+-    setCameraPhoto(next.input.sourceUri);
++    setCameraPhoto(next.previewUri ?? next.input.sourceUri);
+     void save(1, next);
+   }, [setPending, setCameraSession, nav, save]);
+ 
+@@ -196,7 +196,7 @@
+         time = { ...time, capturedAtUtc: shifted.capturedAtUtc };
+       }
+     }
+-    const next: Pending = { source, from, mealId: cameraMealId.current, retakeOf: cameraRetakeOf.current, recordsTargetDate,
++    const next: Pending = { source, from, previewUri: asset.previewUri, mealId: cameraMealId.current, retakeOf: cameraRetakeOf.current, recordsTargetDate,
+       input: { clientOpId: deps.newId(), sourceUri: asset.uri, tempFileId: asset.fileId, captureSource: source, width: asset.width ?? null, height: asset.height ?? null, ...time } };
+     if (!next.mealId && backfill && from === 'records' && source === 'library') {
+       void releaseAndroidPhoto(backfillRef.current?.photo.input.tempFileId);

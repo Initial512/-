@@ -20,6 +20,13 @@ export type PhotoTempInitializeResult = {
   recovery: PhotoTempRecoveryStats;
 };
 
+export type PhotoTempSaveOptions = {
+  quality?: number;
+  previewMaxShortEdge?: number;
+  previewMaxLongEdge?: number;
+  previewQuality?: number;
+};
+
 export type PhotoTempSaveResult = {
   fileId: string;
   uri: string;
@@ -29,6 +36,10 @@ export type PhotoTempSaveResult = {
   sessionId: string;
   format: 'jpg';
   qualityPercent: number;
+  previewUri?: string;
+  previewWidth?: number;
+  previewHeight?: number;
+  previewByteSize?: number;
 };
 
 export type PhotoTempReleaseResult = {
@@ -43,9 +54,9 @@ export type PhotoTempNativeModule = {
   initialize(): Promise<PhotoTempInitializeResult>;
   savePictureRef(
     pictureRef: SharedRef<'image'>,
-    options?: { quality?: number }
+    options?: PhotoTempSaveOptions
   ): Promise<PhotoTempSaveResult>;
-  saveImageRef(imageRef: SharedRef<'image'>, options?: { quality?: number }): Promise<PhotoTempSaveResult>;
+  saveImageRef(imageRef: SharedRef<'image'>, options?: PhotoTempSaveOptions): Promise<PhotoTempSaveResult>;
   pickImages(limit: number): Promise<(Omit<PhotoTempSaveResult, 'format' | 'qualityPercent'> & {
     exif?: { DateTimeOriginal?: string; OffsetTimeOriginal?: string };
   })[]>;

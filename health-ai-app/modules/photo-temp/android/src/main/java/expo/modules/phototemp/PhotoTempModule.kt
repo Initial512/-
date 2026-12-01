@@ -26,7 +26,10 @@ import kotlinx.coroutines.withContext
 
 @OptimizedRecord
 internal data class PhotoTempSaveOptions(
-  @Field val quality: Double = 1.0
+  @Field val quality: Double = 1.0,
+  @Field val previewMaxShortEdge: Int? = null,
+  @Field val previewMaxLongEdge: Int? = null,
+  @Field val previewQuality: Double? = null
 ) : Record
 
 class PhotoTempModule : Module() {
@@ -167,7 +170,19 @@ class PhotoTempModule : Module() {
       throw CodedException("E_IMAGE_REF", "unexpected native image reference", null)
     }
     val quality = (options?.quality ?: 1.0).coerceIn(0.0, 1.0)
-    return requireSaved(store.save(ref.ref, (quality * 100).roundToInt())).toMap()
+    return requireSaved(store.save(ref.ref, (quality * 100).roundToInt(), options?.toPreviewSpec())).toMap()
+  }
+
+  private fun PhotoTempSaveOptions.toPreviewSpec(): PhotoTempPreviewSpec? {
+    val shortEdge = previewMaxShortEdge ?: return null
+    val longEdge = previewMaxLongEdge ?: shortEdge
+    if (shortEdge <= 0 || longEdge <= 0) return null
+    val previewQualityPercent = ((previewQuality ?: 0.8).coerceIn(0.0, 1.0) * 100).roundToInt()
+    return PhotoTempPreviewSpec(
+      maxShortEdgePx = shortEdge,
+      maxLongEdgePx = maxOf(longEdge, shortEdge),
+      qualityPercent = previewQualityPercent
+    )
   }
 
   private fun requireSaved(outcome: PhotoTempSaveOutcome): PhotoTempSaveSuccess = when (outcome) {
@@ -193,16 +208,22 @@ class PhotoTempModule : Module() {
     "failures" to failures
   )
 
-  private fun PhotoTempSaveSuccess.toMap(): Map<String, Any> = mapOf(
-    "fileId" to fileId,
-    "uri" to uri,
-    "width" to width,
-    "height" to height,
-    "byteSize" to byteSize,
-    "sessionId" to sessionId,
-    "format" to "jpg",
-    "qualityPercent" to qualityPercent
-  )
+  private fun PhotoTempSaveSuccess.toMap(): Map<String, Any> = buildMap {
+    put("fileId", fileId)
+    put("uri", uri)
+    put("width", width)
+    put("height", height)
+    put("byteSize", byteSize)
+    put("sessionId", sessionId)
+    put("format", "jpg")
+    put("qualityPercent", qualityPercent)
+    preview?.let {
+      put("previewUri", it.uri)
+      put("previewWidth", it.width)
+      put("previewHeight", it.height)
+      put("previewByteSize", it.byteSize)
+    }
+  }
 
   private fun PhotoTempReleaseOutcome.toMap(): Map<String, Any> = mapOf(
     "fileId" to fileId,

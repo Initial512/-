@@ -290,4 +290,171 @@ class PhotoTempStoreJvmTest {
       assertTrue("必须拒绝 ${candidate.path}", rejected)
     }
   }
+
+  @Test
+  fun computePreviewDimensionsRespectsOrientationCoverCropAndBounds() {
+    val spec3x = PhotoTempPreviewSpec(maxShortEdgePx = 840, maxLongEdgePx = 1512, qualityPercent = 80)
+    // 4:3 landscape & 3:4 portrait (12MP)
+    assertEquals(1120 to 840, computePreviewDimensions(4000, 3000, spec3x))
+    assertEquals(840 to 1120, computePreviewDimensions(3000, 4000, spec3x))
+    // 16:9 landscape & 9:16 portrait
+    assertEquals(1493 to 840, computePreviewDimensions(4000, 2250, spec3x))
+    assertEquals(840 to 1493, computePreviewDimensions(2250, 4000, spec3x))
+    // 1:1 square
+    assertEquals(840 to 840, computePreviewDimensions(3000, 3000, spec3x))
+    // 4:1 panorama is capped by maxLongEdgePx
+    assertEquals(1512 to 378, computePreviewDimensions(4000, 1000, spec3x))
+    assertEquals(378 to 1512, computePreviewDimensions(1000, 4000, spec3x))
+    // Already within bounds -> null (reuse original, never upscale)
+    assertEquals(null, computePreviewDimensions(600, 450, spec3x))
+    assertEquals(null, computePreviewDimensions(840, 1120, spec3x))
+    // Invalid dimensions or spec -> null
+    assertEquals(null, computePreviewDimensions(0, 3000, spec3x))
+    assertEquals(null, computePreviewDimensions(4000, 3000, PhotoTempPreviewSpec(0, 1512)))
+  }
+
+  @Test
+  fun attachedPreviewFailureKeepsOriginalIntactAndCleansPartFile() {
+    val fixture = createStore()
+    val init = fixture.store.initialize()
+    val dir = sessionDir(fixture, init.sessionId)
+    fixture.store.previewWriteFaultHook = { throw IllegalStateException("injected preview fault") }
+
+    val outcome = fixture.store.saveSyntheticForJvmTest(
+      width = 4000,
+      height = 3000,
+      qualityPercent = 100,
+      originalBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x01, 0x02),
+      preview = PhotoTempPreviewSpec(840, 1512, 80)
+    )
+    assertTrue("预览失败不得导致原图保存失败，实际 $outcome", outcome is PhotoTempSaveOutcome.Success)
+    val saved = (outcome as PhotoTempSaveOutcome.Success).value
+    assertEquals(4000, saved.width)
+    assertEquals(3000, saved.height)
+    assertEquals(null, saved.preview)
+    val files = dir.listFiles()?.map { it.name }?.sorted() ?: emptyList<String>()
+    assertEquals(listOf("${saved.fileId}.jpg", SESSION_LOCK_FILE_NAME), files)
+
+    assertTrue(fixture.store.release(saved.fileId).deleted)
+    assertEquals(listOf(SESSION_LOCK_FILE_NAME), dir.listFiles()?.map { it.name }?.sorted() ?: emptyList<String>())
+  }
+
+  @Test
+  fun releaseDeletesBothOriginalAndAttachedPreviewAndRetriesPartialFailure() {
+    val fixture = createStore()
+    val init = fixture.store.initialize()
+    val dir = sessionDir(fixture, init.sessionId)
+
+    val outcome = fixture.store.saveSyntheticForJvmTest(
+      width = 4000,
+      height = 3000,
+      qualityPercent = 100,
+      originalBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x10, 0x20),
+      preview = PhotoTempPreviewSpec(840, 1512, 80)
+    ) as PhotoTempSaveOutcome.Success
+    val saved = outcome.value
+    val preview = saved.preview
+    assertNotNull(preview)
+    assertEquals(1120, preview!!.width)
+    assertEquals(840, preview.height)
+    val origFile = File(dir, "${saved.fileId}.jpg")
+    val previewFile = File(dir, "${saved.fileId}$PREVIEW_SUFFIX")
+    assertTrue(origFile.isFile)
+    assertTrue(previewFile.isFile)
+
+    // Inject preview delete failure only: original gets deleted, preview remains, release must return delete_failed
+    fixture.store.deleteOverride = { file -> if (file.name.endsWith(PREVIEW_SUFFIX)) false else file.delete() }
+    val failed = fixture.store.release(saved.fileId)
+    assertFalse(failed.deleted)
+    assertEquals("delete_failed", failed.status)
+    assertFalse(origFile.exists())
+    assertTrue(previewFile.isFile)
+
+    // Clear fault and retry release: deletes remaining preview and transitions to released / already_absent
+    fixture.store.deleteOverride = null
+    val retried = fixture.store.release(saved.fileId)
+    assertTrue(retried.deleted)
+    assertEquals("released", retried.status)
+    assertFalse(previewFile.exists())
+
+    val idempotent = fixture.store.release(saved.fileId)
+    assertTrue(idempotent.deleted)
+    assertEquals("already_absent", idempotent.status)
+  }
+
+  @Test
+  fun recoveryCleansStalePreviewAndPreviewPartFiles() {
+    val fixture = createStore()
+    fixture.store.initialize()
+    val stale = File(fixture.root, UUID.randomUUID().toString()).also { it.mkdirs() }
+    val id = UUID.randomUUID().toString()
+    File(stale, "$id.jpg").writeBytes(byteArrayOf(1, 2))
+    File(stale, "$id$PREVIEW_SUFFIX").writeBytes(byteArrayOf(3, 4))
+    File(stale, "$id$PREVIEW_SUFFIX$PART_SUFFIX").writeBytes(byteArrayOf(5))
+    File(stale, SESSION_LOCK_FILE_NAME).writeText("orphan")
+
+    val stats = fixture.store.recoverStaleSessions()
+    assertEquals(1, stats.staleSessionsRemoved)
+    assertEquals(1, stats.partFilesRemoved)
+    assertEquals(2, stats.completeFilesRemoved)
+    assertEquals(0, stats.failures)
+    assertFalse(stale.exists())
+  }
+
+  @Test
+  fun promoteKeepsPreviewRetryableWhenPreviewDeleteFails() {
+    val fixture = createStore()
+    val init = fixture.store.initialize()
+    val dir = sessionDir(fixture, init.sessionId)
+    val filesDir = File(fixture.parent, "formal-root").also { it.mkdirs() }
+    val originalPayload = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x41, 0x42, 0xFF.toByte(), 0xD9.toByte())
+
+    fixture.store.formalMoveOverride = { src, dst ->
+      if (!src.renameTo(dst)) throw PhotoTempException("E_PHOTO_MOVE", "synthetic move failed")
+    }
+    val outcome = fixture.store.saveSyntheticForJvmTest(
+      width = 4000,
+      height = 3000,
+      qualityPercent = 100,
+      originalBytes = originalPayload,
+      preview = PhotoTempPreviewSpec(840, 1512, 80)
+    ) as PhotoTempSaveOutcome.Success
+    val saved = outcome.value
+    assertNotNull(saved.preview)
+    val previewFile = File(dir, "${saved.fileId}$PREVIEW_SUFFIX")
+    assertTrue(previewFile.isFile)
+
+    // 单独让 .preview.jpg 删除失败
+    fixture.store.deleteOverride = { file -> if (file.name.endsWith(PREVIEW_SUFFIX)) false else file.delete() }
+    fixture.store.promoteJpeg(saved.fileId, filesDir, "promoted-photo.jpg")
+
+    // 原图已晋升到正式目录且可读；临时预览仍留在活动会话目录
+    val formalFile = File(filesDir, "photos/promoted-photo.jpg")
+    assertTrue(formalFile.isFile)
+    assertTrue(formalFile.readBytes().contentEquals(originalPayload))
+    assertFalse(File(dir, "${saved.fileId}.jpg").exists())
+    assertTrue(previewFile.isFile)
+
+    // 保持删除故障再调用 release(fileId)：应返回 delete_failed 并保留重试状态
+    val failedRelease = fixture.store.release(saved.fileId)
+    assertFalse(failedRelease.deleted)
+    assertEquals("delete_failed", failedRelease.status)
+    assertTrue(previewFile.isFile)
+    assertTrue(formalFile.isFile)
+
+    // 解除删除故障后再次释放：应删除预览且保留正式照片
+    fixture.store.deleteOverride = null
+    val retriedRelease = fixture.store.release(saved.fileId)
+    assertTrue(retriedRelease.deleted)
+    assertEquals("released", retriedRelease.status)
+    assertFalse(previewFile.exists())
+    assertTrue(formalFile.isFile)
+    assertTrue(formalFile.readBytes().contentEquals(originalPayload))
+
+    // 再释放一次应幂等返回 already_absent
+    val idempotent = fixture.store.release(saved.fileId)
+    assertTrue(idempotent.deleted)
+    assertEquals("already_absent", idempotent.status)
+    assertTrue(formalFile.isFile)
+  }
 }
