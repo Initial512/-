@@ -514,6 +514,9 @@ def malformed(vault, rid, outer):
     def photo_with(**values):
         return lambda f: f | {"image": f["image"] | values}
 
+    def upper_digest(f):
+        return photo_with(sha256=f["image"]["sha256"].upper())(f)
+
     return {
         "envelope_empty": {"body": {"_sealed": JPEG_PAYLOAD, "fields": {}}},
         "envelope_unsealed": {
@@ -540,6 +543,17 @@ def malformed(vault, rid, outer):
         "fields_sha256_missing": fields(
             lambda f: f | {"image": {"mime": f["image"]["mime"]}}
         ),
+        # Recognition protocol on the decrypted fields.
+        "description_int": fields(lambda f: f | {"user_description": 123}),
+        "description_list": fields(lambda f: f | {"user_description": ["米饭"]}),
+        "description_too_long": fields(lambda f: f | {"user_description": "饭" * 1001}),
+        "mime_not_jpeg": fields(photo_with(mime="image/png")),
+        "sha256_uppercase": fields(upper_digest),
+        "sha256_not_hex": fields(photo_with(sha256="z" * 64)),
+        "sha256_short": fields(photo_with(sha256="0" * 63)),
+        "sha256_mismatch": fields(
+            photo_with(sha256=hashlib.sha256(b"another image").hexdigest())
+        ),
     }
 
 
@@ -559,6 +573,14 @@ MALFORMED_CASES = (
     "fields_mime_not_string",
     "fields_sha256_missing",
     "image_column_text",
+    "description_int",
+    "description_list",
+    "description_too_long",
+    "mime_not_jpeg",
+    "sha256_uppercase",
+    "sha256_not_hex",
+    "sha256_short",
+    "sha256_mismatch",
 )
 
 
@@ -604,11 +626,38 @@ def test_malformed_jpeg_payload_never_sends_or_spends(paid, path, case):  # noqa
         row = db.get(AIRequest, rid)
         assert (row.state, row.lease_owner) == ("queued", worker.id)
     assert reservation(env, rid)[0] == "held"
-    # Positive control: the next valid task is sent once and uses one slot.
+    # Positive control: the next valid task is sent once, uses one slot, settles.
     assert worker.run_one()
     assert len(conn.sent) == 1 and task(env, good)[0] == "succeeded"
     assert consumed(env) == 1
+    state, amount, actual = reservation(env, good)
+    assert state == "settled" and 0 < actual <= amount
     sent = json.loads(conn.sent[0][2])
     url = sent["messages"][1]["content"][1]["image_url"]["url"]
     assert url == "data:image/jpeg;base64," + good_body["image"]["base64"]
     assert task(env, rid)[0] == "queued" and reservation(env, rid)[0] == "held"
+
+
+def test_protocol_boundary_payload_dispatches_and_settles(paid, path):  # noqa: F811
+    """Longest allowed description and the other protocol values still go out."""
+    env = paid  # noqa: F811
+    sends(env, "recognition", 1)
+    body = photo() | {"user_description": "饭" * 1000, "intent": "append"}
+    rid, _ = submit(env, body)
+    conn = FakeConnection(
+        FakeResponse(200, [json.dumps(completion("recognition")).encode()])
+    )
+    worker = Worker(
+        env.queue, RealVisionProvider(env.queue.cfg, connection_factory=conn)
+    )
+    path.events.clear()
+    assert worker.run_one()
+    assert opens_around_lock(path) == expected_opens(path)
+    assert len(conn.sent) == 1 and consumed(env) == 1
+    assert task(env, rid)[0] == "succeeded"
+    state, amount, actual = reservation(env, rid)
+    assert state == "settled" and 0 < actual <= amount
+    sent = json.loads(conn.sent[0][2])
+    assert sent["messages"][1]["content"][0]["text"].endswith("饭" * 1000)
+    url = sent["messages"][1]["content"][1]["image_url"]["url"]
+    assert url == "data:image/jpeg;base64," + body["image"]["base64"]

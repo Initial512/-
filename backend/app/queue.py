@@ -36,7 +36,9 @@ Payload formats: with a content key, a recognition payload is stored as
 checked against ``image.sha256``, sealed with ``seal_bytes``; ``body`` is
 ``{"_sealed": JPEG_PAYLOAD, "fields": <JSON envelope of the rest>}``. Both AADs
 extend the request's ``<id>:payload`` context. Dispatch rebuilds the original
-JSON payload, so ``build_request`` and the upstream body are unchanged. Every
+JSON payload, re-checks it against the recognition schema and ``image.sha256``
+against the decrypted bytes, so ``build_request`` and the upstream body are
+unchanged and a mismatch is content_unavailable. Every
 other row is a JSON payload (``image`` NULL) and still dispatches. A worker from
 before ``jpeg-v1`` fails to open the tagged body with content_unavailable before
 any state change: the task keeps only its claim lease, is requeued when that
@@ -52,6 +54,7 @@ import time
 from decimal import Decimal
 from uuid import uuid4
 from typing import NamedTuple
+from pydantic import ValidationError
 from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 from app.auth import Fault
@@ -75,6 +78,7 @@ from app.content_vault import ContentVault
 from app.dispatch_gate import database_identity, deployment_epoch, require_binding
 from app.price_policy import CNY_POLICY
 from app.real_vision_gate import RESERVE_NANOYUAN, real_ai_policy
+from app.schemas import Recognition
 from app import budget_policy, send_limits
 
 
@@ -159,9 +163,11 @@ class Queue:
     def _open_payload(self, request_id, body, image):
         """Clear JSON payload of either format.
 
-        A jpeg-v1 row must match what ``_seal_payload`` writes; anything else
-        (wrong envelope, wrong field shape, wrong column type) is
-        content_unavailable before any state change.
+        A jpeg-v1 row must match what ``_seal_payload`` writes, the rebuilt
+        payload must pass the recognition request schema, and ``image.sha256``
+        must be the digest of the decrypted bytes. Anything else (wrong
+        envelope, field shape or type, column type) is content_unavailable
+        before any state change.
         """
         context = request_id + ":payload"
         if not (isinstance(body, dict) and body.get("_sealed") == JPEG_PAYLOAD):
@@ -180,14 +186,19 @@ class Queue:
         context += ":" + JPEG_PAYLOAD
         fields = self.vault.open(sealed, context)
         photo = fields.get("image") if isinstance(fields, dict) else None
-        if (
-            not isinstance(photo, dict)
-            or set(photo) != {"mime", "sha256"}
-            or not all(isinstance(value, str) for value in photo.values())
-        ):
+        if not isinstance(photo, dict) or set(photo) != {"mime", "sha256"}:
             raise Fault(503, "content_unavailable")
-        data = base64.b64encode(self.vault.open_bytes(image, context + ":image"))
-        return fields | {"image": photo | {"base64": data.decode()}}
+        data = self.vault.open_bytes(image, context + ":image")
+        clear = fields | {"image": photo | {"base64": base64.b64encode(data).decode()}}
+        try:
+            # Same schema the API entry applied: description type and length,
+            # MIME, digest format, every other recognition field.
+            Recognition.model_validate(clear)
+        except ValidationError:
+            raise Fault(503, "content_unavailable") from None
+        if hashlib.sha256(data).hexdigest() != photo["sha256"]:
+            raise Fault(503, "content_unavailable")
+        return clear
 
     def control(self, db, enabled=False, *, authorized=False, share=False):
         db.connection()  # autobegin first, so the guard keys on the real txn
