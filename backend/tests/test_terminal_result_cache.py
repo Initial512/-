@@ -3,8 +3,12 @@
 # ruff: noqa: F811 - imported pytest fixtures are intentionally used by name.
 
 import copy
+import gc
 import os
+import threading
+import weakref
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -353,3 +357,119 @@ def test_concurrent_cache_reads_stay_bounded_and_isolated(tmp_path):
     with ThreadPoolExecutor(max_workers=8) as pool:
         assert all(pool.map(read, items * 3))
     assert len(cache) <= 4
+    cache.clear()
+
+
+class FakeTimer:
+    def __init__(self, delay, function, args=()):
+        self.delay = delay
+        self.function = function
+        self.args = args
+        self.daemon = False
+        self.started = False
+        self.cancelled = False
+
+    def start(self):
+        self.started = True
+
+    def cancel(self):
+        self.cancelled = True
+
+    def fire(self):
+        if not self.cancelled:
+            self.function(*self.args)
+
+
+def fake_timers():
+    timers = []
+
+    def factory(delay, function, args=()):
+        timer = FakeTimer(delay, function, args)
+        timers.append(timer)
+        return timer
+
+    return timers, factory
+
+
+class WaitingLock:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.waiting = threading.Event()
+
+    def __enter__(self):
+        self.waiting.set()
+        self.lock.acquire()
+
+    def __exit__(self, *_args):
+        self.lock.release()
+
+
+def test_lock_wait_expiry_uses_clock_after_lock_acquisition(tmp_path):
+    key = tmp_path / "lock-wait.key"
+    key.write_bytes(os.urandom(32))
+    key.chmod(0o600)
+    vault = ContentVault(key)
+    request_id = "lock-wait"
+    envelope = vault.seal({"value": "cached"}, request_id + ":result")
+    opened = []
+    original_open = vault.open
+
+    def counting_open(value, aad):
+        opened.append(aad)
+        return original_open(value, aad)
+
+    vault.open = counting_open
+    now = [0.0]
+    timers, timer_factory = fake_timers()
+    cache = TerminalResultCache(
+        ttl_seconds=5, clock=lambda: now[0], timer_factory=timer_factory
+    )
+    assert cache.open(vault, request_id, envelope) == {"value": "cached"}
+    assert len(opened) == 1
+
+    waiting_lock = WaitingLock()
+    cache._lock = waiting_lock
+    now[0] = 4.9
+    waiting_lock.lock.acquire()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(cache.open, vault, request_id, envelope)
+        try:
+            assert waiting_lock.waiting.wait(2)
+            now[0] = 5.1
+        finally:
+            waiting_lock.lock.release()
+        assert future.result() == {"value": "cached"}
+    assert len(opened) == 2
+    assert len(cache) == 1
+    assert timers[-1].started
+    cache.clear()
+
+
+class TrackedPlaintext:
+    def __init__(self):
+        self.copies = []
+
+    def __deepcopy__(self, _memo):
+        copied = TrackedPlaintext()
+        self.copies.append(weakref.ref(copied))
+        return copied
+
+
+def test_idle_timer_releases_cached_plaintext_without_another_open():
+    now = [0.0]
+    timers, timer_factory = fake_timers()
+    cache = TerminalResultCache(
+        ttl_seconds=5, clock=lambda: now[0], timer_factory=timer_factory
+    )
+    source = TrackedPlaintext()
+    vault = SimpleNamespace(key=b"test-key", open=lambda *_args: source)
+    cache.open(vault, "idle", {"ciphertext": "sealed"})
+    stored = source.copies[0]
+    assert stored() is not None
+    assert timers[0].started
+
+    now[0] = 5.1
+    timers[0].fire()
+    gc.collect()
+    assert len(cache) == 0
+    assert stored() is None

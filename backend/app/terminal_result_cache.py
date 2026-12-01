@@ -9,10 +9,17 @@ import time
 
 
 class TerminalResultCache:
-    def __init__(self, ttl_seconds=5.0, max_entries=128, clock=time.monotonic):
+    def __init__(
+        self,
+        ttl_seconds=5.0,
+        max_entries=128,
+        clock=time.monotonic,
+        timer_factory=threading.Timer,
+    ):
         self.ttl_seconds = ttl_seconds
         self.max_entries = max_entries
         self.clock = clock
+        self._timer_factory = timer_factory
         self._entries = OrderedDict()
         self._lock = threading.Lock()
 
@@ -22,7 +29,16 @@ class TerminalResultCache:
 
     def clear(self):
         with self._lock:
+            entries = list(self._entries.values())
             self._entries.clear()
+            for _expires_at, _plaintext, timer in entries:
+                timer.cancel()
+
+    def _expire(self, key, expires_at):
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is not None and entry[0] == expires_at:
+                del self._entries[key]
 
     @staticmethod
     def _key(vault, request_id, envelope):
@@ -47,34 +63,48 @@ class TerminalResultCache:
     def open(self, vault, request_id, envelope):
         key = self._key(vault, request_id, envelope)
         if key is not None:
-            now = self.clock()
             with self._lock:
+                now = self.clock()
                 entry = self._entries.get(key)
                 if entry is not None:
-                    expires_at, plaintext = entry
+                    expires_at, plaintext, timer = entry
                     if expires_at > now:
                         self._entries.move_to_end(key)
                         return deepcopy(plaintext)
                     del self._entries[key]
+                    timer.cancel()
 
         plaintext = vault.open(envelope, request_id + ":result")
         if key is None or plaintext is None:
             return plaintext
 
         cached = deepcopy(plaintext)
-        now = self.clock()
         with self._lock:
-            self._entries[key] = (now + self.ttl_seconds, cached)
+            now = self.clock()
+            previous = self._entries.pop(key, None)
+            if previous is not None:
+                previous[2].cancel()
+            expires_at = now + self.ttl_seconds
+            timer = self._timer_factory(
+                self.ttl_seconds, self._expire, args=(key, expires_at)
+            )
+            timer.daemon = True
+            entry = (expires_at, cached, timer)
+            self._entries[key] = entry
             self._entries.move_to_end(key)
             expired = [
                 cached_key
-                for cached_key, (expires_at, _) in self._entries.items()
-                if expires_at <= now
+                for cached_key, (cached_expiry, _, _) in self._entries.items()
+                if cached_expiry <= now
             ]
             for cached_key in expired:
-                del self._entries[cached_key]
+                removed = self._entries.pop(cached_key)
+                removed[2].cancel()
             while len(self._entries) > self.max_entries:
-                self._entries.popitem(last=False)
+                _, removed = self._entries.popitem(last=False)
+                removed[2].cancel()
+            if self._entries.get(key) is entry:
+                timer.start()
         return plaintext
 
 

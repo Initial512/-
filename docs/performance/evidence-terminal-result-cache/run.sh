@@ -20,10 +20,18 @@ mkdir "$out"
 lab=$(mktemp -d "${TMPDIR:-/tmp}/terminal-result-cache.XXXXXX")
 
 cleanup() {
+    status=$?
+    trap - EXIT
     if [[ -s $lab/data/postmaster.pid ]]; then
-        "$pgbin/pg_ctl" -D "$lab/data" -m fast -w stop >/dev/null || true
+        if ! "$pgbin/pg_ctl" -D "$lab/data" -m fast -w stop \
+            >"$out/postgresql-stop.log" 2>&1; then
+            echo "PostgreSQL stop failed; preserved data directory: $lab/data" >&2
+            echo "PostgreSQL stop log: $out/postgresql-stop.log" >&2
+            exit 1
+        fi
     fi
     rm -rf -- "$lab"
+    exit "$status"
 }
 trap cleanup EXIT
 
