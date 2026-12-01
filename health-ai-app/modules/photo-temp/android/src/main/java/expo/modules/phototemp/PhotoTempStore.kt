@@ -99,47 +99,22 @@ internal class PhotoTempStore(
         throw PhotoTempException("E_ENCODE_FAILED", "bitmap compression failed")
       }
     }
-    if (outcome !is PhotoTempSaveOutcome.Success || preview == null) {
-      return outcome
-    }
-    val previewInfo = attachPreviewFromBitmap(outcome.value.fileId, outcome.value.sessionId, bitmap, preview)
-    return if (previewInfo != null) {
-      PhotoTempSaveOutcome.Success(outcome.value.copy(preview = previewInfo))
-    } else {
-      outcome
-    }
-  }
-
-  private fun attachPreviewFromBitmap(
-    fileId: String,
-    sessionId: String,
-    bitmap: Bitmap,
-    spec: PhotoTempPreviewSpec
-  ): PhotoTempPreviewInfo? {
-    val (targetWidth, targetHeight) = computePreviewDimensions(bitmap.width, bitmap.height, spec) ?: return null
-    val quality = spec.qualityPercent.coerceIn(0, 100)
-    var scaled: Bitmap? = null
-    return try {
-      scaled = (previewBitmapFactoryOverride ?: { src, w, h -> Bitmap.createScaledBitmap(src, w, h, true) })
-        .invoke(bitmap, targetWidth, targetHeight)
-      val rendered = scaled
-      attachPreview(fileId, sessionId, rendered.width, rendered.height, quality) { output ->
-        if (!rendered.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
-          throw PhotoTempException("E_PREVIEW_ENCODE_FAILED", "preview bitmap compression failed")
+    return finalizeSaveWithPreview(outcome, bitmap.width, bitmap.height, preview) { fileId, sessionId, targetWidth, targetHeight, previewQuality ->
+      var scaled: Bitmap? = null
+      try {
+        scaled = (previewBitmapFactoryOverride ?: { src, w, h -> Bitmap.createScaledBitmap(src, w, h, true) })
+          .invoke(bitmap, targetWidth, targetHeight)
+        val rendered = scaled
+        attachPreview(fileId, sessionId, rendered.width, rendered.height, previewQuality) { output ->
+          if (!rendered.compress(Bitmap.CompressFormat.JPEG, previewQuality, output)) {
+            throw PhotoTempException("E_PREVIEW_ENCODE_FAILED", "preview bitmap compression failed")
+          }
         }
-      }
-    } catch (error: Throwable) {
-      val code = when (error) {
-        is PhotoTempException -> error.errorCode
-        is OutOfMemoryError -> "E_PREVIEW_OOM"
-        else -> "E_PREVIEW_UNEXPECTED"
-      }
-      logger.log("w", "preview.failed", mapOf("code" to code))
-      null
-    } finally {
-      val candidate = scaled
-      if (candidate != null && candidate !== bitmap && !candidate.isRecycled) {
-        candidate.recycle()
+      } finally {
+        val candidate = scaled
+        if (candidate != null && candidate !== bitmap && !candidate.isRecycled) {
+          candidate.recycle()
+        }
       }
     }
   }
@@ -156,16 +131,59 @@ internal class PhotoTempStore(
     val outcome = writePhoto(".jpg", quality, { width to height }) { output ->
       output.write(originalBytes)
     }
-    if (outcome !is PhotoTempSaveOutcome.Success || preview == null) return outcome
-    val dims = computePreviewDimensions(width, height, preview) ?: return outcome
-    val previewQuality = preview.qualityPercent.coerceIn(0, 100)
-    val previewInfo = attachPreview(outcome.value.fileId, outcome.value.sessionId, dims.first, dims.second, previewQuality) { output ->
-      val bytes = previewBytesFactory?.invoke(dims.first, dims.second)
+    return finalizeSaveWithPreview(outcome, width, height, preview) { fileId, sessionId, targetWidth, targetHeight, previewQuality ->
+      val bytes = previewBytesFactory?.invoke(targetWidth, targetHeight)
         ?: byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())
-      output.write(bytes)
+      attachPreview(fileId, sessionId, targetWidth, targetHeight, previewQuality) { output ->
+        output.write(bytes)
+      }
+    }
+  }
+
+  private fun finalizeSaveWithPreview(
+    outcome: PhotoTempSaveOutcome,
+    width: Int,
+    height: Int,
+    preview: PhotoTempPreviewSpec?,
+    generatePreview: (fileId: String, sessionId: String, targetWidth: Int, targetHeight: Int, previewQuality: Int) -> PhotoTempPreviewInfo?
+  ): PhotoTempSaveOutcome {
+    if (outcome !is PhotoTempSaveOutcome.Success) return outcome
+    val saved = outcome.value
+    val previewInfo = if (preview != null) {
+      val dims = computePreviewDimensions(width, height, preview)
+      if (dims != null) {
+        val previewQuality = preview.qualityPercent.coerceIn(0, 100)
+        try {
+          generatePreview(saved.fileId, saved.sessionId, dims.first, dims.second, previewQuality)
+        } catch (error: Throwable) {
+          val code = when (error) {
+            is PhotoTempException -> error.errorCode
+            is OutOfMemoryError -> "E_PREVIEW_OOM"
+            else -> "E_PREVIEW_UNEXPECTED"
+          }
+          logger.log("w", "preview.failed", mapOf("code" to code))
+          null
+        }
+      } else {
+        null
+      }
+    } else {
+      null
+    }
+    val sessionInvalidation = synchronized(stateLock) {
+      val current = activeSession
+      when {
+        closed -> PhotoTempSaveOutcome.Failure("E_SESSION_CLOSED", "photo session closed")
+        current == null || current.id != saved.sessionId ->
+          PhotoTempSaveOutcome.Failure("E_SESSION_CHANGED", "session changed during save")
+        else -> null
+      }
+    }
+    if (sessionInvalidation != null) {
+      return sessionInvalidation
     }
     return if (previewInfo != null) {
-      PhotoTempSaveOutcome.Success(outcome.value.copy(preview = previewInfo))
+      PhotoTempSaveOutcome.Success(saved.copy(preview = previewInfo))
     } else {
       outcome
     }

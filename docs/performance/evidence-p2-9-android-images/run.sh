@@ -57,8 +57,10 @@ BUILD_DIR="$(mktemp -d /tmp/p2-9-fresco-probe-build.XXXXXX)"
 trap 'rm -rf "$BUILD_DIR"' EXIT
 
 javac -cp "$CP" -d "$BUILD_DIR" "$SCRIPT_DIR/FrescoDecodeProbe.java"
-java -cp "$BUILD_DIR:$CP" FrescoDecodeProbe "$ROUNDS" > "$OUT_JSON"
+java -Djava.awt.headless=true -cp "$BUILD_DIR:$CP" FrescoDecodeProbe "$ROUNDS" > "$OUT_JSON"
 echo "Wrote independent probe results to: $OUT_JSON"
 echo "SHA-256: $(shasum -a 256 "$OUT_JSON" | awk '{print $1}')"
-echo "Generate report from this file via:"
+echo "Generate report into a fresh independent directory via:"
+echo "  node \"$SCRIPT_DIR/generate-report.mjs\" \"$OUT_JSON\""
+echo "Or specify a separate output path via:"
 echo "  node \"$SCRIPT_DIR/generate-report.mjs\" \"$OUT_JSON\" \"$(dirname "$OUT_JSON")/report.md\""

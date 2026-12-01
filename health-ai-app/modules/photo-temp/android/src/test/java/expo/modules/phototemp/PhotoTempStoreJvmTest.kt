@@ -7,13 +7,17 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
+import java.net.URI
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.util.UUID
+import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 纯 JVM 单元测试：覆盖 session、锁、恢复、路径校验等不依赖 Android Bitmap 的逻辑。
@@ -456,5 +460,130 @@ class PhotoTempStoreJvmTest {
     assertTrue(idempotent.deleted)
     assertEquals("already_absent", idempotent.status)
     assertTrue(formalFile.isFile)
+  }
+
+  @Test
+  fun closeDuringPreviewWriteReturnsSessionClosedAndCleansSessionFiles() {
+    val fileId = UUID.randomUUID().toString()
+    val parent = File(System.getProperty("java.io.tmpdir"), "photo-temp-jvm-${UUID.randomUUID()}").also { it.mkdirs() }
+    val store = PhotoTempStore(parent, fileIdFactory = { fileId })
+    parents += parent
+    stores += store
+
+    val init = store.initialize()
+    val dir = File(File(parent, ROOT_DIR_NAME), init.sessionId)
+    val originalFile = File(dir, "$fileId.jpg")
+    val previewFile = File(dir, "$fileId$PREVIEW_SUFFIX")
+    val previewPartFile = File(dir, "$fileId$PREVIEW_SUFFIX$PART_SUFFIX")
+    val originalPayload = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x51, 0x52, 0xFF.toByte(), 0xD9.toByte())
+
+    val enteredPreviewWrite = CountDownLatch(1)
+    val allowPreviewFinish = CountDownLatch(1)
+    val hookWindowError = AtomicReference<Throwable?>(null)
+    val executor = Executors.newSingleThreadExecutor()
+
+    store.previewWriteFaultHook = { part ->
+      try {
+        assertEquals(previewPartFile.canonicalPath, part.canonicalPath)
+        assertTrue("触发预览写入钩子时原图应已发布", originalFile.isFile)
+        assertTrue("触发预览写入钩子时预览 .part 应已写入", part.isFile && part.length() > 0L)
+        assertFalse("触发预览写入钩子时预览尚未发布", previewFile.exists())
+      } catch (error: Throwable) {
+        hookWindowError.set(error)
+      }
+      enteredPreviewWrite.countDown()
+      if (!allowPreviewFinish.await(10, TimeUnit.SECONDS)) {
+        throw IllegalStateException("timed out waiting for close() during preview write")
+      }
+    }
+
+    try {
+      val saving = executor.submit(Callable {
+        store.saveSyntheticForJvmTest(
+          width = 4000,
+          height = 3000,
+          qualityPercent = 100,
+          originalBytes = originalPayload,
+          preview = PhotoTempPreviewSpec(840, 1512, 80)
+        )
+      })
+
+      assertTrue("必须进入预览 .part 写入窗口", enteredPreviewWrite.await(5, TimeUnit.SECONDS))
+      hookWindowError.get()?.let { throw it }
+
+      // 在原图已发布、预览 .part 已写入且预览尚未发布的窗口关闭原生会话
+      store.close()
+      allowPreviewFinish.countDown()
+
+      val outcome = saving.get(5, TimeUnit.SECONDS)
+      val returnedOriginalExists = (outcome as? PhotoTempSaveOutcome.Success)
+        ?.let { File(URI.create(it.value.uri)).exists() }
+      assertTrue(
+        "预览写入期间会话销毁必须返回 Failure 而非 Success；实际=$outcome, returnedOriginalExists=$returnedOriginalExists",
+        outcome is PhotoTempSaveOutcome.Failure
+      )
+      assertEquals("E_SESSION_CLOSED", (outcome as PhotoTempSaveOutcome.Failure).code)
+      assertFalse("会话清理应回收原图", originalFile.exists())
+      assertFalse("会话清理应回收预览", previewFile.exists())
+      assertFalse("会话清理应回收预览 .part", previewPartFile.exists())
+      assertFalse("会话清理应移除会话目录", dir.exists())
+    } finally {
+      store.previewWriteFaultHook = null
+      allowPreviewFinish.countDown()
+      executor.shutdownNow()
+    }
+  }
+
+  @Test
+  fun previewScalingOrWriteFailureWithActiveSessionStillReturnsReadableOriginal() {
+    val fixture = createStore()
+    val init = fixture.store.initialize()
+    val dir = sessionDir(fixture, init.sessionId)
+    val originalPayload = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x61, 0x62, 0xFF.toByte(), 0xD9.toByte())
+    val spec = PhotoTempPreviewSpec(840, 1512, 80)
+
+    // 1. 缩放/生成阶段故障（如 OOM），会话仍有效：应继续返回可读原图，无 preview
+    val scalingFaultOutcome = fixture.store.saveSyntheticForJvmTest(
+      width = 4000,
+      height = 3000,
+      qualityPercent = 100,
+      originalBytes = originalPayload,
+      preview = spec,
+      previewBytesFactory = { _, _ -> throw OutOfMemoryError("synthetic preview scaling OOM") }
+    )
+    assertTrue("缩放故障且会话有效应返回 Success，实际 $scalingFaultOutcome", scalingFaultOutcome is PhotoTempSaveOutcome.Success)
+    val scalingSaved = (scalingFaultOutcome as PhotoTempSaveOutcome.Success).value
+    assertEquals(null, scalingSaved.preview)
+    val scalingOriginal = File(URI.create(scalingSaved.uri))
+    assertTrue(scalingOriginal.isFile)
+    assertTrue(scalingOriginal.readBytes().contentEquals(originalPayload))
+    assertFalse(File(dir, "${scalingSaved.fileId}$PREVIEW_SUFFIX").exists())
+    assertFalse(File(dir, "${scalingSaved.fileId}$PREVIEW_SUFFIX$PART_SUFFIX").exists())
+
+    // 2. 预览写盘阶段故障（如 IOException），会话仍有效：应继续返回可读原图，无 preview
+    fixture.store.previewWriteFaultHook = { throw IOException("injected preview disk write failure") }
+    val writeFaultOutcome = try {
+      fixture.store.saveSyntheticForJvmTest(
+        width = 4000,
+        height = 3000,
+        qualityPercent = 100,
+        originalBytes = originalPayload,
+        preview = spec
+      )
+    } finally {
+      fixture.store.previewWriteFaultHook = null
+    }
+    assertTrue("写盘故障且会话有效应返回 Success，实际 $writeFaultOutcome", writeFaultOutcome is PhotoTempSaveOutcome.Success)
+    val writeSaved = (writeFaultOutcome as PhotoTempSaveOutcome.Success).value
+    assertEquals(null, writeSaved.preview)
+    val writeOriginal = File(URI.create(writeSaved.uri))
+    assertTrue(writeOriginal.isFile)
+    assertTrue(writeOriginal.readBytes().contentEquals(originalPayload))
+    assertFalse(File(dir, "${writeSaved.fileId}$PREVIEW_SUFFIX").exists())
+    assertFalse(File(dir, "${writeSaved.fileId}$PREVIEW_SUFFIX$PART_SUFFIX").exists())
+
+    assertTrue(fixture.store.release(scalingSaved.fileId).deleted)
+    assertTrue(fixture.store.release(writeSaved.fileId).deleted)
+    assertEquals(listOf(SESSION_LOCK_FILE_NAME), dir.listFiles()?.map { it.name }?.sorted() ?: emptyList<String>())
   }
 }

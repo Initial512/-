@@ -1,12 +1,69 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
-const inputPath = resolve(process.argv[2] ?? resolve(scriptDir, 'results-p2-9-android-images.json'));
-const outputPath = resolve(process.argv[3] ?? resolve(scriptDir, 'README.md'));
+const archiveJsonPath = resolve(scriptDir, 'results-p2-9-android-images.json');
+const archiveReadmePath = resolve(scriptDir, 'README.md');
+const inputPath = resolve(process.argv[2] ?? archiveJsonPath);
+
+function canonicalizePath(targetPath) {
+  const abs = resolve(targetPath);
+  try {
+    return realpathSync.native(abs);
+  } catch {
+    const missing = [];
+    let current = abs;
+    while (true) {
+      const parent = dirname(current);
+      if (parent === current) {
+        return resolve(current, ...missing);
+      }
+      missing.unshift(basename(current));
+      current = parent;
+      try {
+        return resolve(realpathSync.native(current), ...missing);
+      } catch {
+        // Walk up until an existing ancestor directory is found.
+      }
+    }
+  }
+}
+
+function isSameFile(pathA, pathB) {
+  if (canonicalizePath(pathA) === canonicalizePath(pathB)) return true;
+  try {
+    const statA = statSync(pathA);
+    const statB = statSync(pathB);
+    return statA.dev === statB.dev && statA.ino === statB.ino;
+  } catch {
+    return false;
+  }
+}
+
+const protectedTargets = [
+  { label: 'archived README', path: archiveReadmePath },
+  { label: 'archived JSON', path: archiveJsonPath },
+  { label: 'input JSON', path: inputPath },
+];
+
+let outputPath;
+if (process.argv[3]) {
+  outputPath = resolve(process.argv[3]);
+  for (const target of protectedTargets) {
+    if (isSameFile(outputPath, target.path)) {
+      console.error(`ERROR: refusing to write report to ${target.label}: ${outputPath}`);
+      console.error('Omit the output path to write to a fresh independent directory, or pass a separate output file.');
+      process.exit(1);
+    }
+  }
+} else {
+  const outDir = mkdtempSync(join(tmpdir(), 'qingshi-p2-9-report-'));
+  outputPath = join(outDir, 'README.md');
+}
 
 const raw = readFileSync(inputPath, 'utf8');
 const dataSha256 = createHash('sha256').update(raw).digest('hex');
@@ -163,9 +220,9 @@ const report = `# P2-9 剩余项（Android 相机预览与餐食列表缩略图�
 - **原生层（\`modules/photo-temp\`）**：
   - [PhotoTempModels.kt](../../../health-ai-app/modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoTempModels.kt)：定义 \`PhotoTempPreviewSpec\`、\`PhotoTempPreviewInfo\`、\`PREVIEW_SUFFIX = ".preview.jpg"\`、\`computePreviewDimensions\`，并在 \`PhotoTempManagedFile\` 中增加 \`previewFile\`、\`previewByteSize\` 与 \`originalPromoted\`。
   - [PhotoTempStore.kt](../../../health-ai-app/modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoTempStore.kt)：
-    - \`save(bitmap, qualityPercent, preview)\` 先落盘原图 \`<fileId>.jpg\`，再从同一 \`Bitmap\` 缩放并经 \`.part → fsync → rename\` 原子发布伴生 \`<fileId>.preview.jpg\`，\`finally\` 立即回收缩放位图；预览任意失败均清理 \`.part\`、写脱敏日志 \`preview.failed\` 并返回有效原图。
+    - \`save(bitmap, qualityPercent, preview)\` 先落盘原图 \`<fileId>.jpg\`，再从同一 \`Bitmap\` 缩放并经 \`.part → fsync → rename\` 原子发布伴生 \`<fileId>.preview.jpg\`，\`finally\` 立即回收缩放位图；统一经 \`finalizeSaveWithPreview\` 收尾：若预览写入期间原生会话已关闭或失效，返回明确的 \`E_SESSION_CLOSED\` / \`E_SESSION_CHANGED\` 失败结果并按会话清理规则回收原图、预览与 \`.part\`；若会话仍有效而普通预览缩放或写盘失败，则清理 \`.part\`、写脱敏日志 \`preview.failed\` 并继续返回可读原图（无 \`previewUri\`）。
     - **\`promoteJpeg()\` 预览清理可重试修复**：原图 \`Os.rename\` 晋升到正式目录后尝试删除伴生 \`.preview.jpg\`；**若预览删除失败，不再提前移除跟踪或加入 \`releasedFileIds\`**，而是保留 \`managedFiles[fileId]\` 并标记 \`originalPromoted = true\`。后续 \`release(fileId)\` 仅针对未删除的临时预览文件重试（绝不触碰已晋升正式照片），故障未解除时返回 \`delete_failed\`，解除后删除预览并返回 \`released\`，再次调用幂等返回 \`already_absent\`。
-    - 故障注入回归：JVM 侧 \`PhotoTempStoreJvmTest.promoteKeepsPreviewRetryableWhenPreviewDeleteFails\` 与真机仪器测试 \`PhotoTempStoreTest.promoteWithPreviewDeleteFailureKeepsRetryStateAndPreservesFormalPhoto\`。
+    - 故障注入与会话销毁回归：JVM 侧 \`PhotoTempStoreJvmTest\`（\`promoteKeepsPreviewRetryableWhenPreviewDeleteFails\`、\`closeDuringPreviewWriteReturnsSessionClosedAndCleansSessionFiles\`、\`previewScalingOrWriteFailureWithActiveSessionStillReturnsReadableOriginal\`）与真机仪器测试 \`PhotoTempStoreTest\`（\`promoteWithPreviewDeleteFailureKeepsRetryStateAndPreservesFormalPhoto\`、\`closeDuringPreviewWriteReturnsSessionClosedAndCleansSessionFiles\`、\`previewWriteFailureWithActiveSessionStillReturnsReadableOriginal\`）。
   - [PhotoTempModule.kt](../../../health-ai-app/modules/photo-temp/android/src/main/java/expo/modules/phototemp/PhotoTempModule.kt) 与 [index.ts](../../../health-ai-app/modules/photo-temp/index.ts)：向后兼容的可选预览参数与返回字段。
 - **基础设施层**：
   - [cameraPreview.ts](../../../health-ai-app/src/infrastructure/photos/cameraPreview.ts)：\`deriveCameraPreviewSpec\`、\`computeBoundedPreviewDimensions\`、\`captureAndroidPhotoWithPreview\`、\`createCameraPreviewGuard\`。
@@ -230,19 +287,31 @@ ${listMultiDensity43Rows.join('\n')}
 
 ## 3. 复现入口与报告生成命令
 
-### 3.1 独立复跑探针（默认写入全新临时目录，保护归档文件不被覆盖）
+### 3.1 独立复跑探针与报告生成（默认 headless，保护归档文件不被覆盖）
 
 \`\`\`bash
 WORKTREE=/private/tmp/qingshi-p2-9-android-images
 
-# 1. 记录归档校验和并执行默认复跑（写入 /tmp/qingshi-p2-9-repro.XXXXXX/results-p2-9-android-images.json）
-shasum -a 256 "$WORKTREE/docs/performance/evidence-p2-9-android-images/results-p2-9-android-images.json"
+# 1. 记录归档 JSON 与 README 校验和，并无参数执行默认复跑
+#    run.sh 默认以 -Djava.awt.headless=true 启动，写入 /tmp/qingshi-p2-9-repro.XXXXXX/results-p2-9-android-images.json
+shasum -a 256 \\
+  "$WORKTREE/docs/performance/evidence-p2-9-android-images/results-p2-9-android-images.json" \\
+  "$WORKTREE/docs/performance/evidence-p2-9-android-images/README.md"
 bash "$WORKTREE/docs/performance/evidence-p2-9-android-images/run.sh"
-shasum -a 256 "$WORKTREE/docs/performance/evidence-p2-9-android-images/results-p2-9-android-images.json"
 
-# 2. 由同一份 JSON 生成报告（默认读归档 JSON 写 README.md；也可传入复跑 JSON 与自定义输出路径）
-node "$WORKTREE/docs/performance/evidence-p2-9-android-images/generate-report.mjs"
-# node "$WORKTREE/docs/performance/evidence-p2-9-android-images/generate-report.mjs" /tmp/qingshi-p2-9-repro.XXXXXX/results-p2-9-android-images.json /tmp/report.md
+# 2. 用复跑 JSON 生成报告：省略输出路径时默认写入全新独立临时目录（<tmpdir>/qingshi-p2-9-report-XXXXXX/README.md），
+#    也可指定独立输出路径；脚本拒绝将归档 README、归档 JSON 或输入文件用作输出目标。
+node "$WORKTREE/docs/performance/evidence-p2-9-android-images/generate-report.mjs" /tmp/qingshi-p2-9-repro.XXXXXX/results-p2-9-android-images.json
+# node "$WORKTREE/docs/performance/evidence-p2-9-android-images/generate-report.mjs" /tmp/qingshi-p2-9-repro.XXXXXX/results-p2-9-android-images.json /tmp/qingshi-p2-9-repro.XXXXXX/report.md
+
+# 3. 重生成或校验归档报告时，从归档 JSON 生成到临时路径再与仓库 README 比对
+node "$WORKTREE/docs/performance/evidence-p2-9-android-images/generate-report.mjs" \\
+  "$WORKTREE/docs/performance/evidence-p2-9-android-images/results-p2-9-android-images.json" \\
+  /tmp/p2-9-archive-check.md
+cmp "$WORKTREE/docs/performance/evidence-p2-9-android-images/README.md" /tmp/p2-9-archive-check.md
+shasum -a 256 \\
+  "$WORKTREE/docs/performance/evidence-p2-9-android-images/results-p2-9-android-images.json" \\
+  "$WORKTREE/docs/performance/evidence-p2-9-android-images/README.md"
 \`\`\`
 
 ### 3.2 定向测试、类型检查与完整 Android 构建命令
@@ -281,6 +350,7 @@ cd "$WORKTREE/health-ai-app/android"
 2. **真机性能验收（同设备、同图片、同场景）**：运行 \`:ai-health-photo-temp:connectedDebugAndroidTest\`，并在真实设备上实测实际解码尺寸（\`Image onLoad\` / Fresco 位图缓存）、预览生成含 \`fsync\` 耗时、预览出现耗时、峰值内存与滚动掉帧。
 `;
 
+mkdirSync(dirname(outputPath), { recursive: true });
 writeFileSync(outputPath, report, 'utf8');
 console.log(`Generated report: ${outputPath}`);
 console.log(`Source JSON: ${inputPath} (sha256=${dataSha256})`);
