@@ -73,6 +73,8 @@ class RequestLimits:
         authenticate,
         body_timeout=20,
         limit_account_recipes=False,
+        peer_limit=8,
+        preauth_limit=8,
     ):
         self.app = app
         self.max_body_bytes = max_body_bytes
@@ -80,6 +82,8 @@ class RequestLimits:
         self.authenticate = authenticate
         self.body_timeout = body_timeout
         self.limit_account_recipes = limit_account_recipes
+        self.peer_limit = peer_limit
+        self.preauth_limit = preauth_limit
         self.active = Counter()
         self.lock = Lock()
 
@@ -219,7 +223,7 @@ class RequestLimits:
             return
         has_body = scope["method"] in {"POST", "PUT", "PATCH", "DELETE"}
         peer = (scope.get("client") or ("unknown", 0))[0]
-        peer_buckets = ((("peer", peer), 8),) if has_body else ()
+        peer_buckets = ((("peer", peer), self.peer_limit),) if has_body else ()
         if not self.admit(*peer_buckets):
             await reject(429, "rate_limited")
             return
@@ -237,7 +241,7 @@ class RequestLimits:
                 if scheme.lower() != "bearer" or not value or len(value) > 256:
                     await reject(401, "auth")
                     return
-                preauth = (("preauth", 0), 8)
+                preauth = (("preauth", 0), self.preauth_limit)
                 if not self.admit(preauth):
                     await reject(429, "rate_limited")
                     return
@@ -292,6 +296,8 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         raise ValueError("API requires the api service role")
     engine = create_engine(
         cfg.database_url,
+        pool_size=cfg.db_pool_size,
+        max_overflow=cfg.db_max_overflow,
         pool_pre_ping=True,
         hide_parameters=True,
         connect_args={"connect_timeout": 3}
@@ -350,6 +356,8 @@ def create_app(settings=None, provider=None, mailer=None, clock=None):
         authenticate=authenticate,
         body_timeout=cfg.request_body_timeout_seconds,
         limit_account_recipes=cfg.auth_mode == "account",
+        peer_limit=cfg.peer_body_concurrency,
+        preauth_limit=cfg.preauth_concurrency,
     )
 
     def auth(
