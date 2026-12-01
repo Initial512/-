@@ -7,15 +7,28 @@ repo=$(cd "$here/../../.." && pwd)
 python=$(command -v "${PYTHON:-python3}")
 out=$("$python" -B - "${1:?usage: run.sh OUTPUT_DIRECTORY}" "$historical" "$here" <<'PY'
 import sys
+from os.path import samestat
 from pathlib import Path
+
+def inside_archive(path, archives):
+    # A spelling alias can resolve to the same directory on case-insensitive filesystems.
+    for ancestor in (path, *path.parents):
+        try:
+            info = ancestor.stat()
+        except FileNotFoundError:
+            continue
+        if any(samestat(info, archive) for archive in archives):
+            return True
+    return False
 
 try:
     output = Path(sys.argv[1]).resolve(strict=False)
-    archives = [Path(path).resolve(strict=True) for path in sys.argv[2:]]
+    archives = [Path(path).stat() for path in sys.argv[2:]]
+    protected = inside_archive(output, archives)
 except (OSError, RuntimeError) as error:
     print(f"Cannot resolve output directory: {error}", file=sys.stderr)
     raise SystemExit(2)
-if any(output.is_relative_to(archive) for archive in archives):
+if protected:
     print("Use a separate output directory", file=sys.stderr)
     raise SystemExit(2)
 # The slash preserves directory names ending in a newline through shell substitution.

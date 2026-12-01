@@ -137,7 +137,15 @@ def inventory(directory):
 
 @pytest.mark.parametrize("archive_name", ["evidence-p2-6-dispatch-binding", HERE.name])
 @pytest.mark.parametrize(
-    "kind", ["alias", "absent_child", "alias_absent_child", "file_alias"]
+    "kind",
+    [
+        "alias",
+        "absent_child",
+        "alias_absent_child",
+        "file_alias",
+        "case_alias",
+        "case_alias_absent_child",
+    ],
 )
 def test_archive_paths_are_rejected_before_writing(tmp_path, archive_name, kind):
     # Use a fixture checkout so even an unfixed runner cannot change real archives.
@@ -161,6 +169,13 @@ def test_archive_paths_are_rejected_before_writing(tmp_path, archive_name, kind)
         output = tmp_path / "independent"
         output.mkdir()
         (output / "run.log").symlink_to(archive / "absent.log")
+    elif kind.startswith("case_alias"):
+        output = archive.with_name(archive.name.upper())
+        if not output.is_dir():
+            pytest.skip("requires a case-insensitive filesystem")
+        assert output.samefile(archive)
+        if kind == "case_alias_absent_child":
+            output /= "absent/child"
     command = ["bash", str(runner), str(output)]
     started = monotonic()
     result = subprocess.run(
