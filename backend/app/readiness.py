@@ -133,10 +133,15 @@ class Readiness:
             if ok and refresh.epoch == self.epoch:
                 self.fresh_until[production] = self.clock() + SCHEMA_TTL_SECONDS
             if self.refreshing.get(production) is refresh:
-                previous = refresh.previous
-                if previous is not None and not previous.done.is_set():
-                    # Failed before waiting: later refreshes still wait for it.
-                    self.refreshing[production] = previous
+                # A round that failed before waiting still has predecessors.
+                # Skip the ones that ended and hand the slot to the nearest one
+                # still running (later refreshes wait for it and its own
+                # predecessors); drop the slot only once the whole chain ended.
+                earlier = refresh.previous
+                while earlier is not None and earlier.done.is_set():
+                    earlier = earlier.previous
+                if earlier is not None:
+                    self.refreshing[production] = earlier
                 else:
                     del self.refreshing[production]
         refresh.ok = ok
