@@ -127,6 +127,11 @@ class Readiness:
             if ok and refresh.epoch == self.epoch:
                 self.fresh_until[production] = self.clock() + SCHEMA_TTL_SECONDS
             if self.refreshing.get(production) is refresh:
-                del self.refreshing[production]
+                previous = refresh.previous
+                if previous is not None and not previous.done.is_set():
+                    # Failed before waiting: later refreshes still wait for it.
+                    self.refreshing[production] = previous
+                else:
+                    del self.refreshing[production]
         refresh.ok = ok
         refresh.done.set()

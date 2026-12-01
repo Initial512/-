@@ -606,3 +606,105 @@ def test_recovery_wait_leaves_pool_slot_for_requests(prod_ready_env, monkeypatch
     with captured(app) as sql:
         assert probe(client) == (200, None)
     assert sql == [VERSION_SQL]
+
+
+def test_failed_recovery_return_keeps_waiting_for_stale_refresh(prod_ready_env, monkeypatch):
+    """A recovery leader that fails while returning its connection must not
+    drop the wait on the stale refresh for the probes that follow it."""
+    client, app, _ = prod_ready_env
+    engine = app.state.engine
+    pool = engine.pool
+    readiness = app.state.readiness
+    joined, lock = [0], threading.Lock()
+    local = threading.local()
+    armed = [False]
+    original = readiness._join
+
+    def join(production):
+        result = original(production)
+        with lock:
+            joined[0] += 1
+            fail_return = armed[0] and result[1]
+            if fail_return:
+                armed[0] = False
+        if fail_return:
+            # Version check done; the connection now breaks before it is returned.
+            local.dbapi.close()
+        return result
+
+    monkeypatch.setattr(readiness, "_join", join)
+
+    def wait_joined(count):
+        deadline = time.monotonic() + 10
+        while joined[0] < count:
+            assert time.monotonic() < deadline
+            time.sleep(0.005)
+
+    schema_order = (*PRODUCTION_SCHEMA, *CORE_SCHEMA)
+    stale_gate, stale_held = threading.Event(), threading.Event()
+    exit_gate, exit_held = threading.Event(), threading.Event()
+    counts = {PRODUCTION_SCHEMA[0]: 0, CORE_SCHEMA[-1]: 0}
+
+    def hold(_conn, cursor, statement, *_):
+        local.dbapi = cursor.connection
+        if statement not in counts:
+            return
+        with lock:
+            counts[statement] += 1
+            seen = counts[statement]
+        if statement == PRODUCTION_SCHEMA[0] and seen == 1:
+            stale_held.set()
+            assert stale_gate.wait(20)
+        if statement == CORE_SCHEMA[-1] and seen == 2:
+            # Recovery round finished its SQL; its connection has not exited yet.
+            exit_held.set()
+            assert exit_gate.wait(20)
+
+    followers = 3
+    event.listen(engine, "after_cursor_execute", hold)
+    try:
+        with captured(app) as sql, ThreadPoolExecutor(followers + 2) as workers:
+            stale = workers.submit(probe, client)
+            assert stale_held.wait(10)
+            wait_joined(1)
+            _set_revisions(app, ["0019"])
+            assert probe(client) == (503, "schema_not_ready")
+            _set_revisions(app, [REVISION])
+
+            armed[0] = True
+            failed = workers.submit(probe, client)
+            assert failed.result(10) == (503, "server")
+            assert not stale.done()
+
+            later = [workers.submit(probe, client) for _ in range(followers)]
+            wait_joined(2 + followers)
+            time.sleep(0.2)
+            # Until the stale round ends: no new schema SQL, no extra connection.
+            assert [s for s in sql if s in schema_order] == [PRODUCTION_SCHEMA[0]]
+            assert pool.checkedout() == 1
+            assert not any(f.done() for f in later)
+
+            stale_gate.set()
+            # The stale refresh answers its own probe but must not be cached.
+            assert stale.result(20) == (200, None)
+            assert exit_held.wait(10)
+            late = workers.submit(probe, client)
+            wait_joined(3 + followers)
+            time.sleep(0.2)
+            # Nothing is published before the recovery connection exits.
+            assert not late.done() and not any(f.done() for f in later)
+            exit_gate.set()
+            results = [f.result(20) for f in (*later, late)]
+    finally:
+        stale_gate.set()
+        exit_gate.set()
+        event.remove(engine, "after_cursor_execute", hold)
+
+    assert results == [(200, None)] * (followers + 1)
+    # stale, failed version probe, failed return, followers, late: one each.
+    assert sql.count(VERSION_SQL) == 1 + 1 + 1 + followers + 1
+    assert [s for s in sql if s in schema_order] == [*schema_order, *schema_order]
+    assert pool.checkedout() == 0
+    with captured(app) as sql:
+        assert probe(client) == (200, None)
+    assert sql == [VERSION_SQL]
