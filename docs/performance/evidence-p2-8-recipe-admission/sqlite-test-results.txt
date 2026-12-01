@@ -1,0 +1,63 @@
+before / special
+source_git_sha=b2449a5c39623977ef555093f2e266a460efb1a1
+cwd=backend
+env -u QINGSHI_AUTH_TEST_DATABASE "$PYTHON" -m pytest -q -rs -p no:cacheprovider tests/test_recipe_admission.py
+5 passed, 2 warnings in 1.56s
+
+before / targeted
+source_git_sha=b2449a5c39623977ef555093f2e266a460efb1a1
+cwd=backend
+env -u QINGSHI_AUTH_TEST_DATABASE "$PYTHON" -m pytest -q -rs -p no:cacheprovider tests/test_recipe_admission.py tests/test_api.py tests/test_auth.py tests/test_meal_photos.py tests/test_queue.py tests/test_readiness.py
+136 passed, 9 skipped, 7 warnings in 26.21s
+SKIPPED [1] tests/test_auth.py:615: row-lock concurrency must be checked on PostgreSQL
+SKIPPED [1] tests/test_auth.py:678: run registration race on PostgreSQL
+SKIPPED [1] tests/test_meal_photos.py:341: requires PostgreSQL transaction advisory locks
+SKIPPED [1] tests/test_meal_photos.py:400: requires PostgreSQL row locks
+SKIPPED [5] tests/test_queue.py:535: Real PG row locks required
+
+before / full
+source_git_sha=b2449a5c39623977ef555093f2e266a460efb1a1
+cwd=backend
+env -u QINGSHI_AUTH_TEST_DATABASE "$PYTHON" -m pytest -q -rs -p no:cacheprovider tests
+489 passed, 33 skipped, 7 warnings in 73.28s (0:01:13)
+SKIPPED [1] tests/test_auth.py:615: row-lock concurrency must be checked on PostgreSQL
+SKIPPED [1] tests/test_auth.py:678: run registration race on PostgreSQL
+SKIPPED [1] tests/test_dispatch_gate.py:135: real PostgreSQL identity
+SKIPPED [1] tests/test_meal_photos.py:341: requires PostgreSQL transaction advisory locks
+SKIPPED [1] tests/test_meal_photos.py:400: requires PostgreSQL row locks
+SKIPPED [1] tests/test_provider_safety.py:500: PG lock concurrency required
+SKIPPED [24] tests/test_queue.py:535: Real PG row locks required
+SKIPPED [2] tests/test_real_ai_continuous.py:604: requires actual PostgreSQL owner and accounting locks
+SKIPPED [1] tests/test_sync.py:895: isolated PostgreSQL not configured
+
+after / special
+source_git_sha=b2449a5c39623977ef555093f2e266a460efb1a1
+cwd=backend
+env -u QINGSHI_AUTH_TEST_DATABASE "$PYTHON" -m pytest -q -rs -p no:cacheprovider tests/test_recipe_admission.py
+5 passed, 2 warnings in 1.13s
+
+after / targeted
+source_git_sha=b2449a5c39623977ef555093f2e266a460efb1a1
+cwd=backend
+env -u QINGSHI_AUTH_TEST_DATABASE "$PYTHON" -m pytest -q -rs -p no:cacheprovider tests/test_recipe_admission.py tests/test_api.py tests/test_auth.py tests/test_meal_photos.py tests/test_queue.py tests/test_readiness.py
+136 passed, 9 skipped, 7 warnings in 25.98s
+SKIPPED [1] tests/test_auth.py:615: row-lock concurrency must be checked on PostgreSQL
+SKIPPED [1] tests/test_auth.py:678: run registration race on PostgreSQL
+SKIPPED [1] tests/test_meal_photos.py:341: requires PostgreSQL transaction advisory locks
+SKIPPED [1] tests/test_meal_photos.py:400: requires PostgreSQL row locks
+SKIPPED [5] tests/test_queue.py:535: Real PG row locks required
+
+after / full
+source_git_sha=b2449a5c39623977ef555093f2e266a460efb1a1
+cwd=backend
+env -u QINGSHI_AUTH_TEST_DATABASE "$PYTHON" -m pytest -q -rs -p no:cacheprovider tests
+489 passed, 33 skipped, 7 warnings in 66.31s (0:01:06)
+SKIPPED [1] tests/test_auth.py:615: row-lock concurrency must be checked on PostgreSQL
+SKIPPED [1] tests/test_auth.py:678: run registration race on PostgreSQL
+SKIPPED [1] tests/test_dispatch_gate.py:135: real PostgreSQL identity
+SKIPPED [1] tests/test_meal_photos.py:341: requires PostgreSQL transaction advisory locks
+SKIPPED [1] tests/test_meal_photos.py:400: requires PostgreSQL row locks
+SKIPPED [1] tests/test_provider_safety.py:500: PG lock concurrency required
+SKIPPED [24] tests/test_queue.py:535: Real PG row locks required
+SKIPPED [2] tests/test_real_ai_continuous.py:604: requires actual PostgreSQL owner and accounting locks
+SKIPPED [1] tests/test_sync.py:895: isolated PostgreSQL not configured

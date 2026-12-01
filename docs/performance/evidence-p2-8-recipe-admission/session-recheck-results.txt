@@ -1,0 +1,4 @@
+baseline df5badb864b6eb3ed881702c3be6f82fc7ed800c: 2 passed, 0 skipped
+admission-only 6a525d074dee2bc355683ff84c764545a915f5b3: 2 expected failures, both observed 202 / (1 task, 1 reservation, 2 ledger entries)
+fixed 615d153a0cd79ffb1180dafdc0c6eae870738a93: 2 passed, 0 skipped
+integrated b2449a5c39623977ef555093f2e266a460efb1a1: 2 passed, 0 skipped
