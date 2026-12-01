@@ -1,0 +1,22 @@
+== 9d9a7d5 sqlite
+E       AssertionError: assert (False, False...wn_threshold') == (False, False...egrity_error')
+E       AssertionError: assert (False, False...wn_threshold') == (False, False...egrity_error')
+E       AssertionError: assert (False, False...d_quarantine') == (False, False...wn_threshold')
+PASSED tests/test_batch_cancel.py::test_quarantine_unknown_threshold_checked_once_after_batch
+PASSED tests/test_batch_cancel.py::test_quarantine_below_unknown_threshold_keeps_quarantine_reason
+PASSED tests/test_batch_cancel.py::test_quarantine_threshold_never_reached_while_window_slides
+FAILED tests/test_batch_cancel.py::test_quarantine_missing_price_outranks_unknown_threshold[missing-first]
+FAILED tests/test_batch_cancel.py::test_quarantine_missing_price_outranks_unknown_threshold[missing-last]
+FAILED tests/test_batch_cancel.py::test_quarantine_threshold_reached_mid_batch_survives_window_slide
+3 failed, 3 passed, 20 deselected, 2 warnings in 1.45s
+== 9d9a7d5 pg
+E       AssertionError: assert (False, False...wn_threshold') == (False, False...egrity_error')
+E       AssertionError: assert (False, False...wn_threshold') == (False, False...egrity_error')
+E       AssertionError: assert (False, False...d_quarantine') == (False, False...wn_threshold')
+PASSED tests/test_batch_cancel.py::test_quarantine_unknown_threshold_checked_once_after_batch
+PASSED tests/test_batch_cancel.py::test_quarantine_below_unknown_threshold_keeps_quarantine_reason
+PASSED tests/test_batch_cancel.py::test_quarantine_threshold_never_reached_while_window_slides
+FAILED tests/test_batch_cancel.py::test_quarantine_missing_price_outranks_unknown_threshold[missing-first]
+FAILED tests/test_batch_cancel.py::test_quarantine_missing_price_outranks_unknown_threshold[missing-last]
+FAILED tests/test_batch_cancel.py::test_quarantine_threshold_reached_mid_batch_survives_window_slide
+3 failed, 3 passed, 20 deselected, 2 warnings in 1.80s

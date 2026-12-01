@@ -1,0 +1,3 @@
+{"case": "quarantine_restored_real_ticking", "tasks": 200, "calls": 1808, "statements": 2008, "ms": 183.2, "window_reads": 200, "control": [false, false, "unknown_threshold"]}
+{"case": "quarantine_restored_real_ticking", "tasks": 200, "calls": 23, "statements": 815, "ms": 24.8, "window_reads": 1, "control": [false, false, "unknown_threshold"]}
+{"case": "quarantine_restored_real_ticking", "tasks": 200, "calls": 23, "statements": 815, "ms": 24.5, "window_reads": 1, "control": [false, false, "unknown_threshold"]}
