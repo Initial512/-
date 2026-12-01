@@ -12,7 +12,7 @@ from pathlib import Path
 from subprocess import check_output
 from sys import argv
 from tempfile import TemporaryDirectory
-from threading import Barrier, current_thread, local
+from threading import Barrier, BrokenBarrierError, Event, current_thread, local
 from time import perf_counter_ns
 from unittest.mock import patch
 
@@ -87,13 +87,20 @@ class PollRounds:
         self.path = path
         self.rounds = rounds
         self.thread = local()
+        self.stopped = Event()
         self.ready = Barrier(width + 1, timeout=15)
         self.release = Barrier(width + 1, timeout=15)
 
     def wrap_flags(self, work_flags):
         def wrapped():
-            self.ready.wait()
-            self.release.wait()
+            try:
+                self.ready.wait()
+                self.release.wait()
+            except BrokenBarrierError:
+                self.stop()
+                return False, False
+            if self.stopped.is_set():
+                return False, False
             sample = self.probe.begin(self.path)
             sample["worker_thread"] = current_thread().name
             sample["round"] = self.index
@@ -106,7 +113,12 @@ class PollRounds:
         return getattr(self.thread, "index", 0)
 
     def is_set(self):
-        return self.index == self.rounds
+        return self.stopped.is_set() or self.index == self.rounds
+
+    def stop(self):
+        self.stopped.set()
+        self.ready.abort()
+        self.release.abort()
 
     def end_tick(self):
         self.probe.end()
@@ -303,8 +315,7 @@ def measure_paths(app, queue, width, probe):
                         loop.release.wait()
                     worker.result(timeout=15)
                 finally:
-                    loop.ready.abort()
-                    loop.release.abort()
+                    loop.stop()
                     probe.keep = False
             paths = (path, "enqueue_http") if path == "busy_tick" else (path,)
             server[path] = crosscheck(app.url, before, probe, *paths)

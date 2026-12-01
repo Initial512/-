@@ -1,23 +1,37 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(cd -P "$(dirname "$0")" && pwd)
 historical="$here/../evidence-p2-6-dispatch-binding"
 repo=$(cd "$here/../../.." && pwd)
 python=$(command -v "${PYTHON:-python3}")
-pgbin=$(cd "${PGBIN:-$(pg_config --bindir)}" && pwd)
-mkdir -p "${1:?usage: run.sh OUTPUT_DIRECTORY}"
-out=$(cd "$1" && pwd)
-case "$out/" in
-    "$(cd "$historical" && pwd)/"*) echo "Use a separate output directory" >&2; exit 2 ;;
-esac
+out=$("$python" -B - "${1:?usage: run.sh OUTPUT_DIRECTORY}" "$historical" "$here" <<'PY'
+import sys
+from pathlib import Path
+
+try:
+    output = Path(sys.argv[1]).resolve(strict=False)
+    archives = [Path(path).resolve(strict=True) for path in sys.argv[2:]]
+except (OSError, RuntimeError) as error:
+    print(f"Cannot resolve output directory: {error}", file=sys.stderr)
+    raise SystemExit(2)
+if any(output.is_relative_to(archive) for archive in archives):
+    print("Use a separate output directory", file=sys.stderr)
+    raise SystemExit(2)
+# The slash preserves directory names ending in a newline through shell substitution.
+print(f"{output}/")
+PY
+)
+out=${out%/}
 for file in serial.json default.json run.log; do
-    if [[ -e "$out/$file" ]]; then
+    if [[ -e "$out/$file" || -L "$out/$file" ]]; then
         echo "Choose a fresh output directory; $out/$file exists" >&2
         exit 2
     fi
 done
 
+pgbin=$(cd "${PGBIN:-$(pg_config --bindir)}" && pwd)
+mkdir -p "$out"
 exec >"$out/run.log" 2>&1
 lab=$(mktemp -d /tmp/p26r.XXXXXX)
 
