@@ -185,11 +185,27 @@ class Queue:
             else "synthetic-v1"
         )
 
-    def view(self, db, row, result=_UNSET):
+    def view(self, db, row, result=_UNSET, *, cache_result=False):
         if row.expires_at and row.expires_at <= self.now():
             raise Fault(410, "result_expired")
         if result is _UNSET:
             result = db.get(AIResult, row.id)
+        if (
+            cache_result
+            and result
+            and result.result is not None
+            and row.kind == "recognition"
+            and row.state not in PENDING_STATES
+        ):
+            from app.terminal_result_cache import open_terminal_result
+
+            plaintext = open_terminal_result(self.vault, row.id, result.result)
+        else:
+            plaintext = (
+                self.vault.open(result.result, row.id + ":result")
+                if result
+                else self.vault.open(row.result, row.id + ":legacy")
+            )
         return {
             "request_id": row.id,
             "state": "cancelled"
@@ -197,9 +213,7 @@ class Queue:
             else row.state,
             "prompt_version": row.prompt_version,
             "delivery": row.delivery,
-            "result": self.vault.open(result.result, row.id + ":result")
-            if result
-            else self.vault.open(row.result, row.id + ":legacy"),
+            "result": plaintext,
             "acked": row.acked,
             "error_code": row.error_code,
         }
@@ -1129,7 +1143,7 @@ class Queue:
             )
             if not row:
                 raise Fault(404, "not_found")
-            return self.view(db, row)
+            return self.view(db, row, cache_result=True)
 
     def _abort_unsent_row(self, db, row, attempt=None):
         row.state, row.delivery, row.error_code = (
@@ -1373,7 +1387,7 @@ class Queue:
                 row.acked = True
             if action is not None:
                 db.flush()
-            result = self.view(db, row, result)
+            result = self.view(db, row, result, cache_result=action is None)
             if action is not None:
                 db.commit()
                 self._emit_billing_anomalies(db.info.pop("_billing_anomalies", []))
