@@ -127,7 +127,10 @@ export async function persistPhoto(fs: FileOps, sourceUri: string, photoId: stri
     const sha256 = await fs.sha256(finalPath);
     return { relativePath: finalPath, sha256, byteSize };
   } catch (e) {
-    if (written) await Promise.all([finalPath, thumbPath].map(p => fs.remove(p).catch(() => undefined)));
+    if (written) {
+      invalidatePreparedImage(fs.toUri(finalPath));
+      await Promise.all([finalPath, thumbPath].map(p => fs.remove(p).catch(() => undefined)));
+    }
     throw e;
   } finally {
     if (!controlled) await fs.remove(tmpPath).catch(() => undefined);

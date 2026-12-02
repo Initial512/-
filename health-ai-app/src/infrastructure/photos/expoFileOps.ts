@@ -7,7 +7,8 @@ import { deleteAsync, readDirectoryAsync, getInfoAsync } from 'expo-file-system/
 import { listPhotoTree } from './photoTree.ts';
 
 import { MAX_SOURCE_PHOTO_BYTES, PHOTO_DIR, PHOTO_TMP_DIR, STORED_JPEG_QUALITY, STORED_MAX_EDGE_PX, THUMB_JPEG_QUALITY, THUMB_MAX_EDGE_PX, type FileOps } from './photoStore.ts';
-import { renderJpeg, saveJpeg, withRenderedImage } from './imagePrep.ts';
+import { prepareRenderedImageForUpload, renderJpeg, saveJpeg, withRenderedImage } from './imagePrep.ts';
+import { cachePreparedImage, preparedImageFence } from './preparedImageCache.ts';
 import { toHex } from './hex.ts';
 import { thumbRelativePath } from '../../domain/photos/photoPaths.ts';
 
@@ -36,12 +37,16 @@ async function compressPhoto(sourceUri: string, mainRelative: string, thumbRelat
 
   const outputs: Awaited<ReturnType<typeof renderJpeg>>[] = [];
   const published: File[] = [];
+  let upload: Awaited<ReturnType<typeof prepareRenderedImageForUpload>> | undefined;
+  const uploadFence = preparedImageFence();
   try {
     if (Platform.OS === 'android') {
       await withRenderedImage(source.uri, STORED_MAX_EDGE_PX, async ref => {
         outputs.push(await saveJpeg(ref, STORED_JPEG_QUALITY));
-        // 从同一张有界位图生成缩略图，省去重新读取并解码主图 JPEG。
+        // 从同一张有界位图生成缩略图和上传图，省去重新读取并解码主图 JPEG。
         outputs.push(await renderJpeg(ref, THUMB_MAX_EDGE_PX, THUMB_JPEG_QUALITY));
+        try { upload = await prepareRenderedImageForUpload(ref); }
+        catch { /* 识别队列仍会按原路径从已落盘主图重建。 */ }
       });
     } else {
       const big = await renderJpeg(source.uri, STORED_MAX_EDGE_PX, STORED_JPEG_QUALITY);
@@ -59,6 +64,8 @@ async function compressPhoto(sourceUri: string, mainRelative: string, thumbRelat
       }
       published.push(dest);
     }
+    // 只有主图和缩略图都发布成功后才可被识别队列命中。
+    if (upload) cachePreparedImage(main.uri, upload, uploadFence);
   } catch (error) {
     for (const file of published) {
       try { if (file.exists) file.delete(); } catch { /* Startup orphan scan retries. */ }
