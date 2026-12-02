@@ -1,0 +1,20 @@
+{"level":"info","ts":1796187519.1504054,"msg":"maxprocs: Leaving GOMAXPROCS=2: CPU quota undefined"}
+{"level":"info","ts":1796187519.150447,"msg":"GOMEMLIMIT is updated","GOMEMLIMIT":3686705971,"previous":9223372036854775807}
+{"level":"info","ts":1796187519.1504514,"msg":"using config from file","file":"/tmp/qingshi-accept-d4-3b60cf23-oeqbpb9w/caddy/Caddyfile"}
+{"level":"warn","ts":1796187519.150455,"msg":"Unnecessary header_up X-Forwarded-For: the reverse proxy's default behavior is to pass headers to the upstream"}
+{"level":"warn","ts":1796187519.150466,"msg":"Unnecessary header_up X-Forwarded-Proto: the reverse proxy's default behavior is to pass headers to the upstream"}
+{"level":"warn","ts":1796187519.1504729,"msg":"Unnecessary header_up X-Forwarded-Host: the reverse proxy's default behavior is to pass headers to the upstream"}
+{"level":"info","ts":1796187519.1504755,"msg":"adapted config to JSON","adapter":"caddyfile"}
+{"level":"warn","ts":1796187519.15048,"logger":"admin","msg":"admin endpoint disabled"}
+{"level":"info","ts":1796187519.1508987,"logger":"http.auto_https","msg":"automatic HTTPS is completely disabled for server","server_name":"srv0"}
+{"level":"info","ts":1796187519.1515574,"logger":"http.log","msg":"server running","name":"srv0","protocols":["h1","h2"]}
+{"level":"info","ts":1796187519.152844,"msg":"autosaved config (load with --resume flag)","file":"/tmp/qingshi-accept-d4-3b60cf23-oeqbpb9w/caddy/config/caddy/autosave.json"}
+{"level":"info","ts":1796187519.1528554,"msg":"serving initial configuration"}
+{"level":"info","ts":1796187519.153128,"logger":"tls.cache.maintenance","msg":"started background certificate maintenance","cache":"0x27add11e8100"}
+{"level":"info","ts":1796187519.161342,"logger":"tls","msg":"cleaning storage unit","storage":"FileStorage:/tmp/qingshi-accept-d4-3b60cf23-oeqbpb9w/caddy/data/caddy"}
+{"level":"info","ts":1796187519.1692882,"logger":"tls","msg":"finished cleaning storage units"}
+{"level":"info","ts":1796187523.3483212,"msg":"shutting down apps, then terminating","signal":"SIGTERM"}
+{"level":"warn","ts":1796187523.3483927,"msg":"exiting; byeee!! 👋","signal":"SIGTERM"}
+{"level":"info","ts":1796187523.3484075,"logger":"http","msg":"servers shutting down with eternal grace period"}
+{"level":"info","ts":1796187523.3485339,"logger":"tls.cache.maintenance","msg":"stopped background certificate maintenance","cache":"0x27add11e8100"}
+{"level":"info","ts":1796187523.3485672,"msg":"shutdown complete","signal":"SIGTERM","exit_code":0}

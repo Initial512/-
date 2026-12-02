@@ -1,0 +1,54 @@
+
+Archive .
+README.md: OK
+logs/preflight-container-caddy.txt: OK
+logs/pytest-migration-readiness-pg17.txt: OK
+logs/uvicorn-step1-0018-seed.log: OK
+logs/uvicorn-step1-0020-check.log: OK
+logs/uvicorn-step1-at-0019-0018.log: OK
+logs/uvicorn-step1-at-0019-0020.log: OK
+logs/uvicorn-step1-at-0020-0018.log: OK
+logs/uvicorn-step1-at-0020-0020.log: OK
+logs/uvicorn-step1-at-0020-0021.log: OK
+logs/uvicorn-step1-reupgrade-0020-0020.log: OK
+logs/uvicorn-step1-rollback-0018-0018.log: OK
+logs/uvicorn-step1-rollback-0018-0020.log: OK
+logs/uvicorn-step2-0020-l1.log: OK
+logs/uvicorn-step2-0021-j1j2.log: OK
+logs/uvicorn-step2-at-0021-0020.log: OK
+logs/uvicorn-step2-at-0021-0021.log: OK
+logs/uvicorn-step3-0020-l2.log: OK
+logs/uvicorn-step3-reupgrade-0021-0020.log: OK
+logs/uvicorn-step3-reupgrade-0021-0021.log: OK
+logs/uvicorn-step3-rollback-0020-0020.log: OK
+logs/uvicorn-step3-rollback-0020-0021.log: OK
+logs/uvicorn-step4-0021-proxy-admission.log: OK
+logs/uvicorn-step4-untrusted-proxy.log: OK
+pg17-rehearsal-commands.json: OK
+pg17-rehearsal-summary.json: OK
+rehearse_pg17_noncontainer.py: OK
+      27 SHA256SUMS
+
+Archive server-step1
+README.md: OK
+logs/preflight-server.txt: OK
+run_server_step1.py: OK
+server-step1-commands.json: OK
+server-step1-summary.json: OK
+       5 SHA256SUMS
+
+Archive server-step2-4
+README.md: OK
+isolated_lifecycle.py: OK
+logs/isolated-caddy.log: OK
+logs/step4-api-0021.log: OK
+logs/step4-worker-timing.log: OK
+regressions/lifecycle-regressions.json: OK
+regressions/lifecycle-regressions.log: OK
+run_server_step2_4.py: OK
+server-step2-4-commands.json: OK
+server-step2-4-summary.json: OK
+test_lifecycle_regressions.py: OK
+      11 SHA256SUMS
+
+exit_code=0

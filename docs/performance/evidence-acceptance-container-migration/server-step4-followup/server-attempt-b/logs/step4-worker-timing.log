@@ -1,0 +1,2 @@
+{"event": "ai_dispatch", "request_id": "f9595ef7-cedc-461d-bd0b-bc1347808b05", "kind": "recognition", "queue_wait_ms": 1718}
+{"event": "worker_finished", "request_id": "f9595ef7-cedc-461d-bd0b-bc1347808b05", "kind": "recognition", "provider_latency_ms": 20, "provider_failed": false, "provider_error": null, "settled": true, "final_state": "succeeded", "error_code": null, "succeeded": true}

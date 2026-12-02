@@ -1,0 +1,10 @@
+PASS p1_existing_compose_resource_preflight
+PASS p1_unowned_container_before_cleanup
+PASS p1_path_alias_to_existing_dir
+PASS p2_db_nonzero_exit_137
+PASS p2_db_status_check_failed
+PASS normal_exit_0_control
+PASS p1_unowned_network_before_stop
+PASS p1_unowned_network_before_down
+LIFECYCLE_REGRESSIONS_OK (8/8)
+exit_code=0

@@ -1,0 +1,1296 @@
+{"event": "pool_probe_start", "ts_ns": 1796187518709905340, "size": 10, "max_overflow": 10, "timeout_s": 30.0, "pre_ping": true, "interval_s": 0.01}
+{"event": "pool_sample", "ts_ns": 1796187518720430592, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187518730534038, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187518740621480, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187518750705717, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187518760783575, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187518770925599, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187518781022916, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187518791142696, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187518798062778, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187518798089047, "started_ns": 1796187518785552106, "duration_ns": 12533866, "outcome": "ok", "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187518806440595, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187518813843304, "checked_out": 0, "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187518818713609, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187518828822423, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187518838971107, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187518842159309, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187518842188953, "started_ns": 1796187518841795341, "duration_ns": 390548, "outcome": "ok", "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187518849105590, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187518856218392, "checked_out": 0, "request_tag": null}
+{"event": "pool_checkout", "ts_ns": 1796187518859089716, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187518859113061, "started_ns": 1796187518858944788, "duration_ns": 166701, "outcome": "ok", "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187518860098676, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187518861301657, "checked_out": 0, "request_tag": null}
+{"event": "pool_checkout", "ts_ns": 1796187518862294022, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187518862315705, "started_ns": 1796187518862168573, "duration_ns": 145599, "outcome": "ok", "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187518870202292, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187518874217850, "checked_out": 0, "request_tag": null}
+{"event": "pool_checkout", "ts_ns": 1796187518876061486, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187518876084040, "started_ns": 1796187518875936268, "duration_ns": 146220, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187518876868121, "checked_out": 0, "request_tag": null}
+{"event": "pool_checkout", "ts_ns": 1796187518877316737, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187518877338139, "started_ns": 1796187518877197708, "duration_ns": 139030, "outcome": "ok", "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187518880316995, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187518881573307, "checked_out": 0, "request_tag": null}
+{"event": "pool_checkout", "ts_ns": 1796187518883945169, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187518883967653, "started_ns": 1796187518883821383, "duration_ns": 144758, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187518884719005, "checked_out": 0, "request_tag": null}
+{"event": "pool_checkout", "ts_ns": 1796187518885996489, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187518886016779, "started_ns": 1796187518885868686, "duration_ns": 146671, "outcome": "ok", "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187518933831219, "checked_out": 1}
+{"event": "pool_sample", "ts_ns": 1796187518946461400, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187518952857884, "checked_out": 0, "request_tag": null}
+{"event": "pool_checkout", "ts_ns": 1796187518955472621, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187518955496457, "started_ns": 1796187518955327773, "duration_ns": 166471, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187518956447550, "checked_out": 0, "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187518956955906, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187518958431698, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187518958453852, "started_ns": 1796187518958304657, "duration_ns": 147773, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187518965465391, "checked_out": 0, "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187518967056698, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187518968419320, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187518968442265, "started_ns": 1796187518968293481, "duration_ns": 147512, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187518969180256, "checked_out": 0, "request_tag": null}
+{"event": "pool_checkout", "ts_ns": 1796187518970532983, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187518970554686, "started_ns": 1796187518970409066, "duration_ns": 144327, "outcome": "ok", "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187518977325313, "checked_out": 1}
+{"event": "pool_sample", "ts_ns": 1796187518987426986, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187518989268469, "checked_out": 0, "request_tag": null}
+{"event": "pool_checkout", "ts_ns": 1796187518991926442, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187518991948936, "started_ns": 1796187518991798409, "duration_ns": 149084, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187518992694809, "checked_out": 0, "request_tag": null}
+{"event": "pool_checkout", "ts_ns": 1796187518993761005, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187518993782658, "started_ns": 1796187518993631731, "duration_ns": 149565, "outcome": "ok", "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187518997528379, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187519003935258, "checked_out": 0, "request_tag": null}
+{"event": "pool_checkout", "ts_ns": 1796187519006092787, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187519006115111, "started_ns": 1796187519005956933, "duration_ns": 156546, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187519006946773, "checked_out": 0, "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187519007660718, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187519007766688, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187519007795191, "started_ns": 1796187519007602081, "duration_ns": 191689, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187519017592015, "checked_out": 0, "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187519017934801, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187519018054362, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187519018070666, "started_ns": 1796187519017884726, "duration_ns": 184628, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187519021037414, "checked_out": 0, "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187519028137317, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187519031167160, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187519031188502, "started_ns": 1796187519031021951, "duration_ns": 165249, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187519037559367, "checked_out": 0, "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187519038282215, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519048409487, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519058989662, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519069113538, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519079252899, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519089352879, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519099555565, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519109798922, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519119917731, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519130081147, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519140246146, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519150729034, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519160852720, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519170974394, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519181259624, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519191376520, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519201485544, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519211596942, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519221714329, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519231819498, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519241912749, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519252001833, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519262086150, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519272164629, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519282262458, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519292367586, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187519300525292, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187519300549748, "started_ns": 1796187519300271359, "duration_ns": 276026, "outcome": "ok", "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187519302464552, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187519305578522, "checked_out": 0, "request_tag": null}
+{"event": "pool_checkout", "ts_ns": 1796187519311867483, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187519311890187, "started_ns": 1796187519311738258, "duration_ns": 150216, "outcome": "ok", "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187519312591945, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187519316643917, "checked_out": 0, "request_tag": null}
+{"event": "pool_checkout", "ts_ns": 1796187519317167064, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187519317187385, "started_ns": 1796187519317048205, "duration_ns": 137947, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187519318112008, "checked_out": 0, "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187519322712005, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519332820288, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187519337921802, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187519337946068, "started_ns": 1796187519337679066, "duration_ns": 265039, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187519342193575, "checked_out": 0, "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187519342984716, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187519346369544, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187519346391427, "started_ns": 1796187519346235802, "duration_ns": 154042, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187519350748378, "checked_out": 0, "request_tag": null}
+{"event": "pool_checkout", "ts_ns": 1796187519351215562, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187519351235733, "started_ns": 1796187519351100699, "duration_ns": 133671, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187519351831630, "checked_out": 0, "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187519353084456, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519363202454, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187519370572014, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187519370603871, "started_ns": 1796187519370314546, "duration_ns": 287162, "outcome": "ok", "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187519373324939, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187519374462042, "checked_out": 0, "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187519383427454, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519393531541, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519403648377, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519413781248, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519423935090, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519434107870, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519444282003, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519454390647, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519464505680, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519474611440, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519484753013, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519494866314, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519505364675, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519515492378, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519525608032, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519535714172, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519545887874, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519556001255, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519566111342, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519576226665, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519586345645, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519596506878, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519606734161, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519616860111, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519626983877, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519637143107, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519647375307, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519657515519, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519667653958, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519677809783, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519688076965, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519698207873, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519708345720, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519718480243, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519728725894, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519738802560, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519749044404, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519759151746, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519769254852, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519779457888, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519789572641, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519799747434, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519809871511, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519819994627, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519830113596, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519840227889, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519850372046, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519860501181, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519870595203, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519880715575, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519890944549, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519901057931, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519911181186, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519921303030, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519931434028, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519941641761, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519952498471, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519962611802, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519972777522, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519982915070, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187519993012406, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520003077805, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520013268443, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520023419100, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520033527574, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520043642667, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520053753915, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520063894577, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520074502123, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520084647602, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520094847132, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520105031060, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520115181697, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520125329570, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520135523563, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520145669593, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520155850716, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520165982344, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520176284970, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187520185889225, "checked_out": 1, "request_tag": "10000"}
+{"event": "pool_acquire", "ts_ns": 1796187520186164620, "started_ns": 1796187520182842226, "duration_ns": 3318748, "outcome": "ok", "request_tag": "10000"}
+{"event": "pool_sample", "ts_ns": 1796187520188173255, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187520193450282, "checked_out": 0, "request_tag": "10000"}
+{"event": "pool_checkout", "ts_ns": 1796187520196761839, "checked_out": 1, "request_tag": "10002"}
+{"event": "pool_acquire", "ts_ns": 1796187520197035691, "started_ns": 1796187520194407323, "duration_ns": 2625915, "outcome": "ok", "request_tag": "10002"}
+{"event": "pool_sample", "ts_ns": 1796187520202130034, "checked_out": 1}
+{"event": "pool_checkout", "ts_ns": 1796187520204427394, "checked_out": 2, "request_tag": "10001"}
+{"event": "pool_acquire", "ts_ns": 1796187520204534966, "started_ns": 1796187520193022578, "duration_ns": 11510556, "outcome": "ok", "request_tag": "10001"}
+{"event": "pool_checkin", "ts_ns": 1796187520207763798, "checked_out": 1, "request_tag": "10002"}
+{"event": "pool_checkin", "ts_ns": 1796187520208649533, "checked_out": 0, "request_tag": "10001"}
+{"event": "pool_checkout", "ts_ns": 1796187520211135706, "checked_out": 1, "request_tag": "10005"}
+{"event": "pool_acquire", "ts_ns": 1796187520211253003, "started_ns": 1796187520210981304, "duration_ns": 269926, "outcome": "ok", "request_tag": "10005"}
+{"event": "pool_sample", "ts_ns": 1796187520212488844, "checked_out": 1}
+{"event": "pool_checkout", "ts_ns": 1796187520214178018, "checked_out": 2, "request_tag": "10003"}
+{"event": "pool_acquire", "ts_ns": 1796187520214804021, "started_ns": 1796187520196566275, "duration_ns": 18235663, "outcome": "ok", "request_tag": "10003"}
+{"event": "pool_checkout", "ts_ns": 1796187520215154078, "checked_out": 3, "request_tag": "10007"}
+{"event": "pool_acquire", "ts_ns": 1796187520215231395, "started_ns": 1796187520211883863, "duration_ns": 3346249, "outcome": "ok", "request_tag": "10007"}
+{"event": "asgi_request", "ts_ns": 1796187520215848063, "request_tag": "10002", "started_ns": 1796187520185501851, "request_id": "464cb2aa-e422-4261-870d-92a955f63a11"}
+{"event": "pool_checkout", "ts_ns": 1796187520216021836, "checked_out": 4, "request_tag": "10004"}
+{"event": "pool_acquire", "ts_ns": 1796187520217390086, "started_ns": 1796187520197954575, "duration_ns": 19433167, "outcome": "ok", "request_tag": "10004"}
+{"event": "pool_checkin", "ts_ns": 1796187520217570097, "checked_out": 3, "request_tag": "10005"}
+{"event": "asgi_request", "ts_ns": 1796187520218517964, "request_tag": "10001", "started_ns": 1796187520184665953, "request_id": "b24a0529-92f7-40b6-830f-337dbff12c8a"}
+{"event": "pool_checkout", "ts_ns": 1796187520223755502, "checked_out": 4, "request_tag": "10009"}
+{"event": "pool_acquire", "ts_ns": 1796187520223857946, "started_ns": 1796187520220306348, "duration_ns": 3549917, "outcome": "ok", "request_tag": "10009"}
+{"event": "pool_sample", "ts_ns": 1796187520224031919, "checked_out": 4}
+{"event": "pool_checkin", "ts_ns": 1796187520226930144, "checked_out": 3, "request_tag": "10003"}
+{"event": "pool_checkout", "ts_ns": 1796187520227711360, "checked_out": 4, "request_tag": "10010"}
+{"event": "pool_acquire", "ts_ns": 1796187520227821696, "started_ns": 1796187520212704509, "duration_ns": 15115504, "outcome": "ok", "request_tag": "10010"}
+{"event": "asgi_request", "ts_ns": 1796187520224347354, "request_tag": "10005", "started_ns": 1796187520200264945, "request_id": "c646daa0-2d7a-4e32-be58-bb3e5f6b95d6"}
+{"event": "asgi_request", "ts_ns": 1796187520228952950, "request_tag": "10003", "started_ns": 1796187520193798607, "request_id": "d6e0dd84-63ed-41c0-8a39-8a0a05585e81"}
+{"event": "pool_checkin", "ts_ns": 1796187520229277809, "checked_out": 3, "request_tag": "10007"}
+{"event": "asgi_request", "ts_ns": 1796187520230191305, "request_tag": "10007", "started_ns": 1796187520200460370, "request_id": "1dcf4ee6-f701-46c8-8937-9412a024928c"}
+{"event": "pool_checkout", "ts_ns": 1796187520231554948, "checked_out": 4, "request_tag": "10000"}
+{"event": "pool_acquire", "ts_ns": 1796187520231768590, "started_ns": 1796187520230980243, "duration_ns": 786385, "outcome": "ok", "request_tag": "10000"}
+{"event": "pool_checkin", "ts_ns": 1796187520232646082, "checked_out": 3, "request_tag": "10004"}
+{"event": "asgi_request", "ts_ns": 1796187520233296832, "request_tag": "10004", "started_ns": 1796187520193895553, "request_id": "ca59c59e-538f-4e23-981e-49cd83e518d0"}
+{"event": "pool_sample", "ts_ns": 1796187520236419825, "checked_out": 3}
+{"event": "pool_checkin", "ts_ns": 1796187520237602516, "checked_out": 2, "request_tag": "10009"}
+{"event": "pool_checkin", "ts_ns": 1796187520238491806, "checked_out": 1, "request_tag": "10010"}
+{"event": "asgi_request", "ts_ns": 1796187520241521719, "request_tag": "10009", "started_ns": 1796187520213295529, "request_id": "8c0616ad-2d1b-4b00-8998-f1e28e437303"}
+{"event": "asgi_request", "ts_ns": 1796187520242295073, "request_tag": "10010", "started_ns": 1796187520200509954, "request_id": "a3e090f7-3786-45df-9491-eeb3ce1c34d5"}
+{"event": "pool_checkout", "ts_ns": 1796187520244449078, "checked_out": 2, "request_tag": "10008"}
+{"event": "pool_acquire", "ts_ns": 1796187520244910533, "started_ns": 1796187520220896727, "duration_ns": 24010620, "outcome": "ok", "request_tag": "10008"}
+{"event": "pool_sample", "ts_ns": 1796187520249586164, "checked_out": 2}
+{"event": "pool_checkin", "ts_ns": 1796187520250345237, "checked_out": 1, "request_tag": "10008"}
+{"event": "asgi_request", "ts_ns": 1796187520250873122, "request_tag": "10008", "started_ns": 1796187520212468664, "request_id": "1d5caefe-0a40-4ee5-90f5-fe1ca6f78174"}
+{"event": "pool_checkout", "ts_ns": 1796187520252219200, "checked_out": 2, "request_tag": "10006"}
+{"event": "pool_acquire", "ts_ns": 1796187520252751411, "started_ns": 1796187520225892411, "duration_ns": 26856577, "outcome": "ok", "request_tag": "10006"}
+{"event": "pool_checkout", "ts_ns": 1796187520253051213, "checked_out": 3, "request_tag": "10011"}
+{"event": "pool_acquire", "ts_ns": 1796187520253170783, "started_ns": 1796187520222586953, "duration_ns": 30581958, "outcome": "ok", "request_tag": "10011"}
+{"event": "pool_checkin", "ts_ns": 1796187520255266999, "checked_out": 2, "request_tag": "10006"}
+{"event": "pool_checkin", "ts_ns": 1796187520255794564, "checked_out": 1, "request_tag": "10011"}
+{"event": "asgi_request", "ts_ns": 1796187520256006383, "request_tag": "10006", "started_ns": 1796187520213057110, "request_id": "5f5acb2d-618f-48e6-9e2f-b730afa48e40"}
+{"event": "pool_checkin", "ts_ns": 1796187520256280056, "checked_out": 0, "request_tag": "10000"}
+{"event": "asgi_request", "ts_ns": 1796187520256877194, "request_tag": "10011", "started_ns": 1796187520213339275, "request_id": "b3669165-29a2-4d31-8c85-d20beb535c29"}
+{"event": "asgi_request", "ts_ns": 1796187520257165388, "request_tag": "10000", "started_ns": 1796187520180889946, "request_id": "4002a2d0-86b6-40a1-8a22-5d9e0318ebd7"}
+{"event": "pool_sample", "ts_ns": 1796187520259700817, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520269864674, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520279960028, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520290057885, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520300161672, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520310271127, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520320375425, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520330482696, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520340586283, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520350700515, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520360799144, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520370896801, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187520380911494, "checked_out": 1, "request_tag": "10015"}
+{"event": "pool_acquire", "ts_ns": 1796187520380944053, "started_ns": 1796187520379830456, "duration_ns": 1110592, "outcome": "ok", "request_tag": "10015"}
+{"event": "pool_sample", "ts_ns": 1796187520382354707, "checked_out": 1}
+{"event": "pool_checkout", "ts_ns": 1796187520385218951, "checked_out": 2, "request_tag": "10012"}
+{"event": "pool_acquire", "ts_ns": 1796187520385798434, "started_ns": 1796187520382770263, "duration_ns": 3025236, "outcome": "ok", "request_tag": "10012"}
+{"event": "pool_checkout", "ts_ns": 1796187520390470620, "checked_out": 3, "request_tag": "10013"}
+{"event": "pool_acquire", "ts_ns": 1796187520391830929, "started_ns": 1796187520383599121, "duration_ns": 8229254, "outcome": "ok", "request_tag": "10013"}
+{"event": "pool_checkout", "ts_ns": 1796187520392253475, "checked_out": 4, "request_tag": "10016"}
+{"event": "pool_acquire", "ts_ns": 1796187520394054447, "started_ns": 1796187520381874935, "duration_ns": 12177640, "outcome": "ok", "request_tag": "10016"}
+{"event": "pool_checkin", "ts_ns": 1796187520394549824, "checked_out": 3, "request_tag": "10012"}
+{"event": "pool_checkin", "ts_ns": 1796187520394639208, "checked_out": 2, "request_tag": "10015"}
+{"event": "pool_checkout", "ts_ns": 1796187520396290365, "checked_out": 3, "request_tag": "10020"}
+{"event": "pool_acquire", "ts_ns": 1796187520396545509, "started_ns": 1796187520391335223, "duration_ns": 5208344, "outcome": "ok", "request_tag": "10020"}
+{"event": "pool_checkout", "ts_ns": 1796187520397481369, "checked_out": 4, "request_tag": "10019"}
+{"event": "pool_acquire", "ts_ns": 1796187520398542006, "started_ns": 1796187520390955040, "duration_ns": 7585123, "outcome": "ok", "request_tag": "10019"}
+{"event": "pool_sample", "ts_ns": 1796187520398866825, "checked_out": 4}
+{"event": "pool_checkout", "ts_ns": 1796187520400136147, "checked_out": 5, "request_tag": "10018"}
+{"event": "pool_acquire", "ts_ns": 1796187520400278511, "started_ns": 1796187520390772084, "duration_ns": 9504494, "outcome": "ok", "request_tag": "10018"}
+{"event": "asgi_request", "ts_ns": 1796187520400345302, "request_tag": "10015", "started_ns": 1796187520378308413, "request_id": "fb4e6cc0-db12-4cf2-b3be-535e430a0010"}
+{"event": "pool_checkout", "ts_ns": 1796187520401183705, "checked_out": 6, "request_tag": "10017"}
+{"event": "pool_acquire", "ts_ns": 1796187520401759872, "started_ns": 1796187520391163644, "duration_ns": 10594396, "outcome": "ok", "request_tag": "10017"}
+{"event": "pool_checkin", "ts_ns": 1796187520402191943, "checked_out": 5, "request_tag": "10016"}
+{"event": "pool_checkin", "ts_ns": 1796187520402696853, "checked_out": 4, "request_tag": "10020"}
+{"event": "asgi_request", "ts_ns": 1796187520403076505, "request_tag": "10016", "started_ns": 1796187520380600866, "request_id": "3abddb17-0c35-481f-9d77-99999aa14a6f"}
+{"event": "asgi_request", "ts_ns": 1796187520403313182, "request_tag": "10020", "started_ns": 1796187520388421504, "request_id": "a628319f-f56f-4801-a15d-a330b87b228b"}
+{"event": "pool_checkout", "ts_ns": 1796187520404566379, "checked_out": 5, "request_tag": "10022"}
+{"event": "pool_acquire", "ts_ns": 1796187520405725004, "started_ns": 1796187520396142102, "duration_ns": 9580810, "outcome": "ok", "request_tag": "10022"}
+{"event": "pool_checkin", "ts_ns": 1796187520406444027, "checked_out": 4, "request_tag": "10013"}
+{"event": "pool_checkout", "ts_ns": 1796187520406566361, "checked_out": 5, "request_tag": "10012"}
+{"event": "pool_acquire", "ts_ns": 1796187520406671850, "started_ns": 1796187520403895559, "duration_ns": 2774639, "outcome": "ok", "request_tag": "10012"}
+{"event": "pool_checkin", "ts_ns": 1796187520406892502, "checked_out": 4, "request_tag": "10019"}
+{"event": "pool_checkout", "ts_ns": 1796187520407018993, "checked_out": 5, "request_tag": "10023"}
+{"event": "pool_acquire", "ts_ns": 1796187520407034977, "started_ns": 1796187520397672406, "duration_ns": 9361399, "outcome": "ok", "request_tag": "10023"}
+{"event": "pool_checkin", "ts_ns": 1796187520407394719, "checked_out": 4, "request_tag": "10018"}
+{"event": "asgi_request", "ts_ns": 1796187520408907367, "request_tag": "10013", "started_ns": 1796187520382212333, "request_id": "b12b012e-7bf3-45e0-ba16-d5978c63cb1f"}
+{"event": "asgi_request", "ts_ns": 1796187520411861615, "request_tag": "10019", "started_ns": 1796187520387844215, "request_id": "c27b4161-d4fc-4944-b4d4-a6bf87d26a19"}
+{"event": "asgi_request", "ts_ns": 1796187520412575100, "request_tag": "10018", "started_ns": 1796187520388526723, "request_id": "7c352777-bc29-45ca-a501-8c74780b40e5"}
+{"event": "pool_checkin", "ts_ns": 1796187520409195130, "checked_out": 3, "request_tag": "10017"}
+{"event": "pool_sample", "ts_ns": 1796187520413970352, "checked_out": 3}
+{"event": "pool_checkin", "ts_ns": 1796187520414352206, "checked_out": 2, "request_tag": "10022"}
+{"event": "pool_checkout", "ts_ns": 1796187520415579325, "checked_out": 3, "request_tag": "10014"}
+{"event": "pool_acquire", "ts_ns": 1796187520415965536, "started_ns": 1796187520392086163, "duration_ns": 23877009, "outcome": "ok", "request_tag": "10014"}
+{"event": "asgi_request", "ts_ns": 1796187520416000439, "request_tag": "10017", "started_ns": 1796187520388482436, "request_id": "7b941555-605a-4782-bce4-752fbe881b90"}
+{"event": "pool_checkin", "ts_ns": 1796187520416477527, "checked_out": 2, "request_tag": "10023"}
+{"event": "asgi_request", "ts_ns": 1796187520418810451, "request_tag": "10022", "started_ns": 1796187520391443615, "request_id": "93dbb7e7-bbb3-40c7-92c4-2c31c7e0d34c"}
+{"event": "asgi_request", "ts_ns": 1796187520419070853, "request_tag": "10023", "started_ns": 1796187520391525389, "request_id": "d377b75c-4384-4c5f-aa9e-7d18d0acd648"}
+{"event": "pool_checkout", "ts_ns": 1796187520419293488, "checked_out": 3, "request_tag": "10021"}
+{"event": "pool_acquire", "ts_ns": 1796187520419435041, "started_ns": 1796187520392367557, "duration_ns": 27065371, "outcome": "ok", "request_tag": "10021"}
+{"event": "pool_checkin", "ts_ns": 1796187520422562712, "checked_out": 2, "request_tag": "10021"}
+{"event": "pool_checkin", "ts_ns": 1796187520422768421, "checked_out": 1, "request_tag": "10014"}
+{"event": "pool_checkin", "ts_ns": 1796187520422948873, "checked_out": 0, "request_tag": "10012"}
+{"event": "asgi_request", "ts_ns": 1796187520423388275, "request_tag": "10021", "started_ns": 1796187520389739770, "request_id": "d9d553ec-dbee-4992-b3a0-8bc361be8f3e"}
+{"event": "asgi_request", "ts_ns": 1796187520423753265, "request_tag": "10014", "started_ns": 1796187520385610000, "request_id": "6718fa3a-b689-4087-ae0a-19f005db05f1"}
+{"event": "pool_sample", "ts_ns": 1796187520424314530, "checked_out": 0}
+{"event": "asgi_request", "ts_ns": 1796187520424621793, "request_tag": "10012", "started_ns": 1796187520380483740, "request_id": "749accb6-4550-4062-b7eb-1cd077bfd426"}
+{"event": "pool_sample", "ts_ns": 1796187520434438678, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520444533180, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520454732160, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520464947835, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520475094036, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520485214548, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520495467899, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520505850756, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520515951298, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520526052831, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520536151270, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520546248437, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520556345934, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520566443071, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520576556772, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187520583352566, "checked_out": 1, "request_tag": "10026"}
+{"event": "pool_acquire", "ts_ns": 1796187520583389732, "started_ns": 1796187520580133198, "duration_ns": 3253419, "outcome": "ok", "request_tag": "10026"}
+{"event": "pool_checkout", "ts_ns": 1796187520587921798, "checked_out": 2, "request_tag": "10024"}
+{"event": "pool_acquire", "ts_ns": 1796187520589225842, "started_ns": 1796187520585531919, "duration_ns": 3691350, "outcome": "ok", "request_tag": "10024"}
+{"event": "pool_sample", "ts_ns": 1796187520589889030, "checked_out": 2}
+{"event": "pool_checkout", "ts_ns": 1796187520590496325, "checked_out": 3, "request_tag": "10029"}
+{"event": "pool_acquire", "ts_ns": 1796187520590890088, "started_ns": 1796187520587777701, "duration_ns": 3109894, "outcome": "ok", "request_tag": "10029"}
+{"event": "pool_checkout", "ts_ns": 1796187520591464744, "checked_out": 4, "request_tag": "10030"}
+{"event": "pool_acquire", "ts_ns": 1796187520591551364, "started_ns": 1796187520588745018, "duration_ns": 2804684, "outcome": "ok", "request_tag": "10030"}
+{"event": "pool_checkin", "ts_ns": 1796187520593550665, "checked_out": 3, "request_tag": "10026"}
+{"event": "pool_checkin", "ts_ns": 1796187520593700570, "checked_out": 2, "request_tag": "10024"}
+{"event": "pool_checkin", "ts_ns": 1796187520594022425, "checked_out": 1, "request_tag": "10029"}
+{"event": "pool_checkin", "ts_ns": 1796187520596192093, "checked_out": 0, "request_tag": "10030"}
+{"event": "asgi_request", "ts_ns": 1796187520596405444, "request_tag": "10024", "started_ns": 1796187520584074714, "request_id": "f730822a-192a-4ac7-988f-c3fb4fa2f8dc"}
+{"event": "pool_checkout", "ts_ns": 1796187520596614219, "checked_out": 1, "request_tag": "10031"}
+{"event": "pool_acquire", "ts_ns": 1796187520597038277, "started_ns": 1796187520596003369, "duration_ns": 1032535, "outcome": "ok", "request_tag": "10031"}
+{"event": "asgi_request", "ts_ns": 1796187520597895488, "request_tag": "10029", "started_ns": 1796187520587356927, "request_id": "88403402-d544-4406-a9ca-c852a98b67db"}
+{"event": "pool_checkout", "ts_ns": 1796187520600062973, "checked_out": 2, "request_tag": "10028"}
+{"event": "pool_acquire", "ts_ns": 1796187520600152197, "started_ns": 1796187520599201295, "duration_ns": 949259, "outcome": "ok", "request_tag": "10028"}
+{"event": "asgi_request", "ts_ns": 1796187520600184525, "request_tag": "10030", "started_ns": 1796187520584378922, "request_id": "8095a44f-4813-4ba5-8346-be0d4cbcd75e"}
+{"event": "pool_sample", "ts_ns": 1796187520600477978, "checked_out": 2}
+{"event": "pool_checkout", "ts_ns": 1796187520602620013, "checked_out": 3, "request_tag": "10025"}
+{"event": "pool_acquire", "ts_ns": 1796187520602996420, "started_ns": 1796187520599954790, "duration_ns": 3039718, "outcome": "ok", "request_tag": "10025"}
+{"event": "pool_checkout", "ts_ns": 1796187520603732559, "checked_out": 4, "request_tag": "10033"}
+{"event": "pool_acquire", "ts_ns": 1796187520603781032, "started_ns": 1796187520599533736, "duration_ns": 4245934, "outcome": "ok", "request_tag": "10033"}
+{"event": "pool_checkout", "ts_ns": 1796187520604055596, "checked_out": 5, "request_tag": "10032"}
+{"event": "pool_acquire", "ts_ns": 1796187520604082596, "started_ns": 1796187520599720026, "duration_ns": 4361489, "outcome": "ok", "request_tag": "10032"}
+{"event": "pool_checkout", "ts_ns": 1796187520604327345, "checked_out": 6, "request_tag": "10035"}
+{"event": "pool_acquire", "ts_ns": 1796187520604616761, "started_ns": 1796187520600593291, "duration_ns": 4022027, "outcome": "ok", "request_tag": "10035"}
+{"event": "pool_checkout", "ts_ns": 1796187520605110164, "checked_out": 7, "request_tag": "10027"}
+{"event": "pool_acquire", "ts_ns": 1796187520605397036, "started_ns": 1796187520600357075, "duration_ns": 5038308, "outcome": "ok", "request_tag": "10027"}
+{"event": "pool_checkin", "ts_ns": 1796187520605486490, "checked_out": 6, "request_tag": "10031"}
+{"event": "pool_checkin", "ts_ns": 1796187520606515711, "checked_out": 5, "request_tag": "10028"}
+{"event": "pool_checkout", "ts_ns": 1796187520607627715, "checked_out": 6, "request_tag": "10026"}
+{"event": "asgi_request", "ts_ns": 1796187520607657800, "request_tag": "10031", "started_ns": 1796187520591998307, "request_id": "882a9e30-29d9-4ec2-a422-732f152b6b15"}
+{"event": "pool_acquire", "ts_ns": 1796187520607764662, "started_ns": 1796187520603441511, "duration_ns": 4321719, "outcome": "ok", "request_tag": "10026"}
+{"event": "pool_checkout", "ts_ns": 1796187520608013757, "checked_out": 7, "request_tag": "10034"}
+{"event": "pool_acquire", "ts_ns": 1796187520608832329, "started_ns": 1796187520602114382, "duration_ns": 6715274, "outcome": "ok", "request_tag": "10034"}
+{"event": "pool_checkin", "ts_ns": 1796187520609614447, "checked_out": 6, "request_tag": "10025"}
+{"event": "asgi_request", "ts_ns": 1796187520609825445, "request_tag": "10028", "started_ns": 1796187520594641217, "request_id": "5c7c0ed7-0894-4534-b3ea-9a2cbd8f8c47"}
+{"event": "pool_checkin", "ts_ns": 1796187520610065997, "checked_out": 5, "request_tag": "10033"}
+{"event": "pool_checkin", "ts_ns": 1796187520610163434, "checked_out": 4, "request_tag": "10035"}
+{"event": "asgi_request", "ts_ns": 1796187520611049158, "request_tag": "10025", "started_ns": 1796187520594678123, "request_id": "66504f08-7934-4dfe-a841-59de3fb2a5b3"}
+{"event": "pool_checkin", "ts_ns": 1796187520611087726, "checked_out": 3, "request_tag": "10032"}
+{"event": "pool_checkin", "ts_ns": 1796187520611490182, "checked_out": 2, "request_tag": "10027"}
+{"event": "pool_checkin", "ts_ns": 1796187520611764385, "checked_out": 1, "request_tag": "10034"}
+{"event": "pool_sample", "ts_ns": 1796187520612043746, "checked_out": 1}
+{"event": "asgi_request", "ts_ns": 1796187520612635527, "request_tag": "10033", "started_ns": 1796187520594599314, "request_id": "99642438-9267-47e9-b952-6c6e588971e3"}
+{"event": "asgi_request", "ts_ns": 1796187520612921678, "request_tag": "10035", "started_ns": 1796187520594770131, "request_id": "1ef6f9a1-9aef-4d7a-88c6-18ccb405f08b"}
+{"event": "asgi_request", "ts_ns": 1796187520614106463, "request_tag": "10032", "started_ns": 1796187520594534787, "request_id": "4bce653b-b063-4896-8707-4eadbf49dcaa"}
+{"event": "asgi_request", "ts_ns": 1796187520614417090, "request_tag": "10027", "started_ns": 1796187520594733306, "request_id": "3d3947f3-6d8c-4ee1-a7eb-e7438f19ca67"}
+{"event": "asgi_request", "ts_ns": 1796187520614668058, "request_tag": "10034", "started_ns": 1796187520598639949, "request_id": "265d67ef-2aa0-49f5-b1cf-a8e4993172e7"}
+{"event": "pool_checkin", "ts_ns": 1796187520621480538, "checked_out": 0, "request_tag": "10026"}
+{"event": "asgi_request", "ts_ns": 1796187520621915212, "request_tag": "10026", "started_ns": 1796187520579038139, "request_id": "21de7561-d897-45d0-9a22-ebc646e8dfc3"}
+{"event": "pool_sample", "ts_ns": 1796187520622175344, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520632267663, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520642363668, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520652434886, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520662527025, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520672622098, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520682720246, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520692819676, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520702935932, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520713063775, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520723186550, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520733303586, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520743411599, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520753513964, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520763581687, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520773678904, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187520781569047, "checked_out": 1, "request_tag": "10040"}
+{"event": "pool_acquire", "ts_ns": 1796187520781734876, "started_ns": 1796187520780841180, "duration_ns": 890100, "outcome": "ok", "request_tag": "10040"}
+{"event": "pool_sample", "ts_ns": 1796187520784379329, "checked_out": 1}
+{"event": "pool_checkout", "ts_ns": 1796187520788451792, "checked_out": 2, "request_tag": "10042"}
+{"event": "pool_acquire", "ts_ns": 1796187520788476990, "started_ns": 1796187520787912570, "duration_ns": 562618, "outcome": "ok", "request_tag": "10042"}
+{"event": "pool_checkout", "ts_ns": 1796187520789253560, "checked_out": 3, "request_tag": "10036"}
+{"event": "pool_acquire", "ts_ns": 1796187520789772311, "started_ns": 1796187520788214645, "duration_ns": 1555984, "outcome": "ok", "request_tag": "10036"}
+{"event": "pool_checkout", "ts_ns": 1796187520790039844, "checked_out": 4, "request_tag": "10037"}
+{"event": "pool_acquire", "ts_ns": 1796187520790067956, "started_ns": 1796187520788910974, "duration_ns": 1155620, "outcome": "ok", "request_tag": "10037"}
+{"event": "pool_checkin", "ts_ns": 1796187520790315488, "checked_out": 3, "request_tag": "10040"}
+{"event": "pool_checkout", "ts_ns": 1796187520790475870, "checked_out": 4, "request_tag": "10041"}
+{"event": "pool_acquire", "ts_ns": 1796187520790532706, "started_ns": 1796187520789159598, "duration_ns": 1371816, "outcome": "ok", "request_tag": "10041"}
+{"event": "pool_sample", "ts_ns": 1796187520795418875, "checked_out": 4}
+{"event": "pool_checkin", "ts_ns": 1796187520795514198, "checked_out": 3, "request_tag": "10036"}
+{"event": "pool_checkout", "ts_ns": 1796187520795885787, "checked_out": 4, "request_tag": "10046"}
+{"event": "pool_acquire", "ts_ns": 1796187520795906208, "started_ns": 1796187520793407455, "duration_ns": 2497382, "outcome": "ok", "request_tag": "10046"}
+{"event": "pool_checkout", "ts_ns": 1796187520796118688, "checked_out": 5, "request_tag": "10039"}
+{"event": "pool_acquire", "ts_ns": 1796187520796131147, "started_ns": 1796187520793776070, "duration_ns": 2354166, "outcome": "ok", "request_tag": "10039"}
+{"event": "pool_checkout", "ts_ns": 1796187520796319350, "checked_out": 6, "request_tag": "10044"}
+{"event": "pool_acquire", "ts_ns": 1796187520796330447, "started_ns": 1796187520792912039, "duration_ns": 3417427, "outcome": "ok", "request_tag": "10044"}
+{"event": "pool_checkout", "ts_ns": 1796187520796510128, "checked_out": 7, "request_tag": "10047"}
+{"event": "pool_acquire", "ts_ns": 1796187520796521475, "started_ns": 1796187520792371605, "duration_ns": 4149039, "outcome": "ok", "request_tag": "10047"}
+{"event": "pool_checkin", "ts_ns": 1796187520797801212, "checked_out": 6, "request_tag": "10041"}
+{"event": "pool_checkout", "ts_ns": 1796187520798517521, "checked_out": 7, "request_tag": "10043"}
+{"event": "pool_acquire", "ts_ns": 1796187520799053007, "started_ns": 1796187520794091645, "duration_ns": 4959499, "outcome": "ok", "request_tag": "10043"}
+{"event": "pool_checkout", "ts_ns": 1796187520799344396, "checked_out": 8, "request_tag": "10038"}
+{"event": "pool_acquire", "ts_ns": 1796187520803345181, "started_ns": 1796187520793604081, "duration_ns": 9739007, "outcome": "ok", "request_tag": "10038"}
+{"event": "pool_checkin", "ts_ns": 1796187520803735169, "checked_out": 7, "request_tag": "10042"}
+{"event": "asgi_request", "ts_ns": 1796187520802523294, "request_tag": "10036", "started_ns": 1796187520783406844, "request_id": "104e8d2b-73eb-4348-9fc0-6fdc2e85d416"}
+{"event": "pool_checkin", "ts_ns": 1796187520803976412, "checked_out": 6, "request_tag": "10039"}
+{"event": "pool_checkin", "ts_ns": 1796187520804837208, "checked_out": 5, "request_tag": "10037"}
+{"event": "pool_checkin", "ts_ns": 1796187520805039072, "checked_out": 4, "request_tag": "10043"}
+{"event": "pool_checkin", "ts_ns": 1796187520805326305, "checked_out": 3, "request_tag": "10046"}
+{"event": "pool_checkin", "ts_ns": 1796187520805449290, "checked_out": 2, "request_tag": "10044"}
+{"event": "asgi_request", "ts_ns": 1796187520805219364, "request_tag": "10041", "started_ns": 1796187520783917022, "request_id": "f12aea66-2d88-4ddd-97dc-70652504c806"}
+{"event": "pool_checkin", "ts_ns": 1796187520805586907, "checked_out": 1, "request_tag": "10047"}
+{"event": "pool_sample", "ts_ns": 1796187520806257567, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187520807061007, "checked_out": 0, "request_tag": "10038"}
+{"event": "asgi_request", "ts_ns": 1796187520807372667, "request_tag": "10042", "started_ns": 1796187520783297169, "request_id": "b255fee1-2779-4db9-aec1-58403f0e9399"}
+{"event": "asgi_request", "ts_ns": 1796187520808180213, "request_tag": "10039", "started_ns": 1796187520791298069, "request_id": "99f682e2-0610-4167-860f-de896efee577"}
+{"event": "asgi_request", "ts_ns": 1796187520808839486, "request_tag": "10037", "started_ns": 1796187520783970423, "request_id": "91381283-bfca-43ba-a40d-8b323c7612b1"}
+{"event": "asgi_request", "ts_ns": 1796187520809774695, "request_tag": "10043", "started_ns": 1796187520791379822, "request_id": "e7806ee3-b0a9-4822-b176-be30955ba97e"}
+{"event": "pool_checkout", "ts_ns": 1796187520810059523, "checked_out": 1, "request_tag": "10040"}
+{"event": "pool_acquire", "ts_ns": 1796187520810393877, "started_ns": 1796187520807316222, "duration_ns": 3075372, "outcome": "ok", "request_tag": "10040"}
+{"event": "asgi_request", "ts_ns": 1796187520810721610, "request_tag": "10046", "started_ns": 1796187520791426742, "request_id": "670f7c73-2c25-4de9-adb5-0a8946fe1f01"}
+{"event": "asgi_request", "ts_ns": 1796187520812091193, "request_tag": "10044", "started_ns": 1796187520786873975, "request_id": "a4c998f8-2c50-438d-8d21-bcd99167cbf1"}
+{"event": "asgi_request", "ts_ns": 1796187520813622279, "request_tag": "10047", "started_ns": 1796187520792024192, "request_id": "39eba83b-29b4-49c3-8226-705bac5e1fe7"}
+{"event": "asgi_request", "ts_ns": 1796187520815394988, "request_tag": "10038", "started_ns": 1796187520786951612, "request_id": "7373145a-b232-487e-a4ae-e08f6adee4c9"}
+{"event": "pool_sample", "ts_ns": 1796187520817390144, "checked_out": 1}
+{"event": "pool_checkout", "ts_ns": 1796187520817521141, "checked_out": 2, "request_tag": "10045"}
+{"event": "pool_acquire", "ts_ns": 1796187520817534361, "started_ns": 1796187520794741734, "duration_ns": 22791144, "outcome": "ok", "request_tag": "10045"}
+{"event": "pool_checkin", "ts_ns": 1796187520819599561, "checked_out": 1, "request_tag": "10045"}
+{"event": "asgi_request", "ts_ns": 1796187520820018572, "request_tag": "10045", "started_ns": 1796187520784262913, "request_id": "8d89820b-5ca6-467a-830e-66d8d72d6c24"}
+{"event": "pool_checkin", "ts_ns": 1796187520820741941, "checked_out": 0, "request_tag": "10040"}
+{"event": "asgi_request", "ts_ns": 1796187520821240172, "request_tag": "10040", "started_ns": 1796187520780099844, "request_id": "662fbe30-5e90-49f3-85c3-496f845e7ac4"}
+{"event": "pool_sample", "ts_ns": 1796187520827500299, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520837603094, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520847701563, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520857797938, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520867897048, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520877998331, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520888101336, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520898198333, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520908297052, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520918396712, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520928495211, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520938589693, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520948657636, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520958770857, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520968872450, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187520981376792, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187520983872651, "checked_out": 1, "request_tag": "10048"}
+{"event": "pool_acquire", "ts_ns": 1796187520983934594, "started_ns": 1796187520981903916, "duration_ns": 2027714, "outcome": "ok", "request_tag": "10048"}
+{"event": "pool_checkout", "ts_ns": 1796187520989162948, "checked_out": 2, "request_tag": "10053"}
+{"event": "pool_acquire", "ts_ns": 1796187520989848921, "started_ns": 1796187520988487150, "duration_ns": 1358777, "outcome": "ok", "request_tag": "10053"}
+{"event": "pool_checkout", "ts_ns": 1796187520991014407, "checked_out": 3, "request_tag": "10054"}
+{"event": "pool_acquire", "ts_ns": 1796187520991039184, "started_ns": 1796187520987067392, "duration_ns": 3969969, "outcome": "ok", "request_tag": "10054"}
+{"event": "pool_checkin", "ts_ns": 1796187520991248940, "checked_out": 2, "request_tag": "10048"}
+{"event": "pool_sample", "ts_ns": 1796187520991972159, "checked_out": 2}
+{"event": "pool_checkout", "ts_ns": 1796187520992283458, "checked_out": 3, "request_tag": "10050"}
+{"event": "pool_acquire", "ts_ns": 1796187520992319412, "started_ns": 1796187520985084336, "duration_ns": 7233453, "outcome": "ok", "request_tag": "10050"}
+{"event": "pool_checkin", "ts_ns": 1796187520995738231, "checked_out": 2, "request_tag": "10053"}
+{"event": "pool_checkin", "ts_ns": 1796187520996080837, "checked_out": 1, "request_tag": "10050"}
+{"event": "pool_checkout", "ts_ns": 1796187520997595378, "checked_out": 2, "request_tag": "10055"}
+{"event": "pool_acquire", "ts_ns": 1796187520997663140, "started_ns": 1796187520997371861, "duration_ns": 289606, "outcome": "ok", "request_tag": "10055"}
+{"event": "pool_checkin", "ts_ns": 1796187520997963592, "checked_out": 1, "request_tag": "10054"}
+{"event": "pool_checkin", "ts_ns": 1796187520999753308, "checked_out": 0, "request_tag": "10055"}
+{"event": "asgi_request", "ts_ns": 1796187521000298329, "request_tag": "10053", "started_ns": 1796187520984598074, "request_id": "e0e88232-b1c8-4473-bed9-9caf523c719f"}
+{"event": "asgi_request", "ts_ns": 1796187521001407179, "request_tag": "10050", "started_ns": 1796187520983272668, "request_id": "12ee958d-805d-43b4-8372-e182cd563c16"}
+{"event": "pool_sample", "ts_ns": 1796187521002164199, "checked_out": 0}
+{"event": "asgi_request", "ts_ns": 1796187521002356358, "request_tag": "10054", "started_ns": 1796187520983378737, "request_id": "58a5386d-009c-4305-83cd-2f695d45139e"}
+{"event": "pool_checkout", "ts_ns": 1796187521004325303, "checked_out": 1, "request_tag": "10049"}
+{"event": "pool_acquire", "ts_ns": 1796187521004629031, "started_ns": 1796187521003929668, "duration_ns": 697550, "outcome": "ok", "request_tag": "10049"}
+{"event": "pool_checkout", "ts_ns": 1796187521005198569, "checked_out": 2, "request_tag": "10051"}
+{"event": "pool_acquire", "ts_ns": 1796187521005595126, "started_ns": 1796187521003319809, "duration_ns": 2273614, "outcome": "ok", "request_tag": "10051"}
+{"event": "pool_checkout", "ts_ns": 1796187521006316853, "checked_out": 3, "request_tag": "10059"}
+{"event": "pool_acquire", "ts_ns": 1796187521006962195, "started_ns": 1796187521005478370, "duration_ns": 1482052, "outcome": "ok", "request_tag": "10059"}
+{"event": "pool_checkout", "ts_ns": 1796187521007145260, "checked_out": 4, "request_tag": "10058"}
+{"event": "pool_acquire", "ts_ns": 1796187521007955240, "started_ns": 1796187521003611308, "duration_ns": 4341980, "outcome": "ok", "request_tag": "10058"}
+{"event": "pool_checkout", "ts_ns": 1796187521008026878, "checked_out": 5, "request_tag": "10056"}
+{"event": "asgi_request", "ts_ns": 1796187521007246492, "request_tag": "10055", "started_ns": 1796187520991458115, "request_id": "78d5877c-21f2-49f5-9ed3-fde188c76a34"}
+{"event": "pool_acquire", "ts_ns": 1796187521009165513, "started_ns": 1796187521004551484, "duration_ns": 4611155, "outcome": "ok", "request_tag": "10056"}
+{"event": "pool_checkout", "ts_ns": 1796187521009848832, "checked_out": 6, "request_tag": "10057"}
+{"event": "pool_acquire", "ts_ns": 1796187521009912468, "started_ns": 1796187521004133755, "duration_ns": 5777231, "outcome": "ok", "request_tag": "10057"}
+{"event": "pool_checkout", "ts_ns": 1796187521010163506, "checked_out": 7, "request_tag": "10052"}
+{"event": "pool_acquire", "ts_ns": 1796187521010216626, "started_ns": 1796187521003778991, "duration_ns": 6436343, "outcome": "ok", "request_tag": "10052"}
+{"event": "pool_checkin", "ts_ns": 1796187521010365530, "checked_out": 6, "request_tag": "10049"}
+{"event": "pool_checkin", "ts_ns": 1796187521011399257, "checked_out": 5, "request_tag": "10051"}
+{"event": "pool_checkin", "ts_ns": 1796187521011777516, "checked_out": 4, "request_tag": "10058"}
+{"event": "pool_checkin", "ts_ns": 1796187521012408597, "checked_out": 3, "request_tag": "10059"}
+{"event": "pool_checkout", "ts_ns": 1796187521013065105, "checked_out": 4, "request_tag": "10048"}
+{"event": "pool_acquire", "ts_ns": 1796187521013089983, "started_ns": 1796187521011043531, "duration_ns": 2044990, "outcome": "ok", "request_tag": "10048"}
+{"event": "pool_checkin", "ts_ns": 1796187521013930158, "checked_out": 3, "request_tag": "10057"}
+{"event": "pool_checkin", "ts_ns": 1796187521014237020, "checked_out": 2, "request_tag": "10052"}
+{"event": "pool_sample", "ts_ns": 1796187521014614198, "checked_out": 2}
+{"event": "asgi_request", "ts_ns": 1796187521014742642, "request_tag": "10049", "started_ns": 1796187520999002407, "request_id": "7869edb7-0a95-4d55-9664-5bc314f5481e"}
+{"event": "pool_checkin", "ts_ns": 1796187521016039625, "checked_out": 1, "request_tag": "10056"}
+{"event": "asgi_request", "ts_ns": 1796187521018469675, "request_tag": "10051", "started_ns": 1796187520997099651, "request_id": "427b5fe8-f602-412e-9e6b-3ccdd494611a"}
+{"event": "asgi_request", "ts_ns": 1796187521021072084, "request_tag": "10058", "started_ns": 1796187520999078331, "request_id": "37d48313-c3f0-4053-9bd4-f4275306a355"}
+{"event": "asgi_request", "ts_ns": 1796187521021565437, "request_tag": "10059", "started_ns": 1796187520999040474, "request_id": "2b21147a-fae8-4642-963d-aba021548650"}
+{"event": "asgi_request", "ts_ns": 1796187521023233740, "request_tag": "10057", "started_ns": 1796187520999330040, "request_id": "19de239e-0512-40eb-b3c8-a2584db1e625"}
+{"event": "pool_sample", "ts_ns": 1796187521025644901, "checked_out": 1}
+{"event": "asgi_request", "ts_ns": 1796187521026055900, "request_tag": "10052", "started_ns": 1796187520998960464, "request_id": "aaa2ef1c-bb84-4dfd-abd9-d66a0107367a"}
+{"event": "asgi_request", "ts_ns": 1796187521027076156, "request_tag": "10056", "started_ns": 1796187520998904850, "request_id": "45b9683d-848b-4888-bd5b-0134a0b96448"}
+{"event": "pool_checkin", "ts_ns": 1796187521028976629, "checked_out": 0, "request_tag": "10048"}
+{"event": "asgi_request", "ts_ns": 1796187521029370692, "request_tag": "10048", "started_ns": 1796187520979233745, "request_id": "3b73453c-62cf-420e-807d-83dff387df52"}
+{"event": "pool_sample", "ts_ns": 1796187521035723380, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521045840216, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521055950643, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521066139898, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187521073598320, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187521073626683, "started_ns": 1796187521073312760, "duration_ns": 311550, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187521074441591, "checked_out": 0, "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187521076316584, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521086418808, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521096516005, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521106610377, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521116702837, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521126794635, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521136894105, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521146992914, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521157092375, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521167192055, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521177301000, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187521188060354, "checked_out": 1, "request_tag": "10060"}
+{"event": "pool_acquire", "ts_ns": 1796187521188091891, "started_ns": 1796187521186620345, "duration_ns": 1469413, "outcome": "ok", "request_tag": "10060"}
+{"event": "pool_sample", "ts_ns": 1796187521188167785, "checked_out": 1}
+{"event": "pool_checkout", "ts_ns": 1796187521189716438, "checked_out": 2, "request_tag": "10065"}
+{"event": "pool_acquire", "ts_ns": 1796187521190029980, "started_ns": 1796187521187778629, "duration_ns": 2249357, "outcome": "ok", "request_tag": "10065"}
+{"event": "pool_checkout", "ts_ns": 1796187521190941783, "checked_out": 3, "request_tag": "10067"}
+{"event": "pool_acquire", "ts_ns": 1796187521191624011, "started_ns": 1796187521185957126, "duration_ns": 5664591, "outcome": "ok", "request_tag": "10067"}
+{"event": "pool_checkout", "ts_ns": 1796187521192996948, "checked_out": 4, "request_tag": "10068"}
+{"event": "pool_acquire", "ts_ns": 1796187521193095507, "started_ns": 1796187521189135293, "duration_ns": 3958632, "outcome": "ok", "request_tag": "10068"}
+{"event": "pool_checkout", "ts_ns": 1796187521193360266, "checked_out": 5, "request_tag": "10069"}
+{"event": "pool_acquire", "ts_ns": 1796187521193445774, "started_ns": 1796187521187937869, "duration_ns": 5506753, "outcome": "ok", "request_tag": "10069"}
+{"event": "pool_checkin", "ts_ns": 1796187521194102704, "checked_out": 4, "request_tag": "10065"}
+{"event": "pool_checkout", "ts_ns": 1796187521195097011, "checked_out": 5, "request_tag": "10063"}
+{"event": "pool_acquire", "ts_ns": 1796187521195742783, "started_ns": 1796187521189442545, "duration_ns": 6298375, "outcome": "ok", "request_tag": "10063"}
+{"event": "pool_checkout", "ts_ns": 1796187521195822954, "checked_out": 6, "request_tag": "10071"}
+{"event": "pool_acquire", "ts_ns": 1796187521199290206, "started_ns": 1796187521189018286, "duration_ns": 10270048, "outcome": "ok", "request_tag": "10071"}
+{"event": "pool_checkout", "ts_ns": 1796187521203171261, "checked_out": 7, "request_tag": "10066"}
+{"event": "pool_acquire", "ts_ns": 1796187521203267316, "started_ns": 1796187521188710873, "duration_ns": 14554970, "outcome": "ok", "request_tag": "10066"}
+{"event": "pool_checkout", "ts_ns": 1796187521203513507, "checked_out": 8, "request_tag": "10061"}
+{"event": "pool_acquire", "ts_ns": 1796187521203580487, "started_ns": 1796187521189667644, "duration_ns": 13911571, "outcome": "ok", "request_tag": "10061"}
+{"event": "pool_checkout", "ts_ns": 1796187521203878216, "checked_out": 9, "request_tag": "10064"}
+{"event": "pool_acquire", "ts_ns": 1796187521203901861, "started_ns": 1796187521182102581, "duration_ns": 21797948, "outcome": "ok", "request_tag": "10064"}
+{"event": "pool_checkin", "ts_ns": 1796187521205040656, "checked_out": 8, "request_tag": "10066"}
+{"event": "asgi_request", "ts_ns": 1796187521206228265, "request_tag": "10066", "started_ns": 1796187521186850772, "request_id": "ea941a74-17f5-4f5c-b8df-eaf7f46856ce"}
+{"event": "pool_checkin", "ts_ns": 1796187521207832962, "checked_out": 7, "request_tag": "10068"}
+{"event": "pool_checkin", "ts_ns": 1796187521208083149, "checked_out": 6, "request_tag": "10067"}
+{"event": "pool_sample", "ts_ns": 1796187521208497112, "checked_out": 6}
+{"event": "pool_checkin", "ts_ns": 1796187521209815547, "checked_out": 5, "request_tag": "10060"}
+{"event": "pool_checkout", "ts_ns": 1796187521209930591, "checked_out": 6, "request_tag": "10070"}
+{"event": "pool_acquire", "ts_ns": 1796187521209946695, "started_ns": 1796187521189835487, "duration_ns": 20110035, "outcome": "ok", "request_tag": "10070"}
+{"event": "pool_checkin", "ts_ns": 1796187521210121969, "checked_out": 5, "request_tag": "10063"}
+{"event": "asgi_request", "ts_ns": 1796187521210209751, "request_tag": "10068", "started_ns": 1796187521185132855, "request_id": "52d94048-6533-4ddf-9167-6a796af83206"}
+{"event": "pool_checkout", "ts_ns": 1796187521210304254, "checked_out": 6, "request_tag": "10065"}
+{"event": "pool_acquire", "ts_ns": 1796187521210334509, "started_ns": 1796187521203048837, "duration_ns": 7284501, "outcome": "ok", "request_tag": "10065"}
+{"event": "pool_checkin", "ts_ns": 1796187521210953882, "checked_out": 5, "request_tag": "10069"}
+{"event": "pool_checkout", "ts_ns": 1796187521211772124, "checked_out": 6, "request_tag": "10062"}
+{"event": "pool_acquire", "ts_ns": 1796187521212736977, "started_ns": 1796187521190597935, "duration_ns": 22136939, "outcome": "ok", "request_tag": "10062"}
+{"event": "pool_checkin", "ts_ns": 1796187521213285493, "checked_out": 5, "request_tag": "10061"}
+{"event": "asgi_request", "ts_ns": 1796187521213404593, "request_tag": "10067", "started_ns": 1796187521183931386, "request_id": "a3d09532-ad0f-49cb-95aa-f531b2cc344b"}
+{"event": "pool_checkin", "ts_ns": 1796187521213840760, "checked_out": 4, "request_tag": "10064"}
+{"event": "asgi_request", "ts_ns": 1796187521214480713, "request_tag": "10060", "started_ns": 1796187521184019168, "request_id": "75395ed1-a001-4e57-8bb5-62e37e43705f"}
+{"event": "asgi_request", "ts_ns": 1796187521214763609, "request_tag": "10063", "started_ns": 1796187521187449594, "request_id": "21a4e000-50a7-4777-ab45-489887a81c01"}
+{"event": "pool_checkin", "ts_ns": 1796187521216076677, "checked_out": 3, "request_tag": "10071"}
+{"event": "asgi_request", "ts_ns": 1796187521216757482, "request_tag": "10069", "started_ns": 1796187521185338655, "request_id": "63c952b1-f4d3-4d0b-98cb-56b99cea316b"}
+{"event": "pool_checkin", "ts_ns": 1796187521217429975, "checked_out": 2, "request_tag": "10062"}
+{"event": "pool_checkin", "ts_ns": 1796187521218674048, "checked_out": 1, "request_tag": "10070"}
+{"event": "pool_sample", "ts_ns": 1796187521219146711, "checked_out": 1}
+{"event": "asgi_request", "ts_ns": 1796187521218592946, "request_tag": "10061", "started_ns": 1796187521185258504, "request_id": "6832e9a4-9dd2-43a1-9002-d2f899e2a5a2"}
+{"event": "asgi_request", "ts_ns": 1796187521220001648, "request_tag": "10064", "started_ns": 1796187521180556693, "request_id": "59cdbb58-ad93-4ff8-a81d-27ddf0d0bffb"}
+{"event": "asgi_request", "ts_ns": 1796187521220860301, "request_tag": "10071", "started_ns": 1796187521186914618, "request_id": "5f3836bc-a55f-4549-b5e0-62beea583708"}
+{"event": "asgi_request", "ts_ns": 1796187521221767958, "request_tag": "10062", "started_ns": 1796187521185209120, "request_id": "07b8c46a-c79f-4fd5-8e20-e64d0fceebd6"}
+{"event": "asgi_request", "ts_ns": 1796187521223452625, "request_tag": "10070", "started_ns": 1796187521186958144, "request_id": "6a826faf-fdb1-4d99-82a6-69508c8f03ad"}
+{"event": "pool_sample", "ts_ns": 1796187521229248945, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187521230276032, "checked_out": 0, "request_tag": "10065"}
+{"event": "asgi_request", "ts_ns": 1796187521231145030, "request_tag": "10065", "started_ns": 1796187521185299265, "request_id": "06430e1f-39f6-476d-91fa-98c5fe9daa6b"}
+{"event": "pool_sample", "ts_ns": 1796187521239420733, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521249520194, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521259616920, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521269714607, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521279793106, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521289891054, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521299991756, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521310088221, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521320184536, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521330280401, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521340382565, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521350478490, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521360575006, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521370671992, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521382031009, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187521382522179, "checked_out": 1, "request_tag": "10076"}
+{"event": "pool_acquire", "ts_ns": 1796187521382574007, "started_ns": 1796187521381921614, "duration_ns": 650149, "outcome": "ok", "request_tag": "10076"}
+{"event": "pool_checkout", "ts_ns": 1796187521383050734, "checked_out": 2, "request_tag": "10072"}
+{"event": "pool_acquire", "ts_ns": 1796187521384343922, "started_ns": 1796187521381080668, "duration_ns": 3260450, "outcome": "ok", "request_tag": "10072"}
+{"event": "pool_checkout", "ts_ns": 1796187521384376381, "checked_out": 3, "request_tag": "10078"}
+{"event": "pool_acquire", "ts_ns": 1796187521385235084, "started_ns": 1796187521382263869, "duration_ns": 2968641, "outcome": "ok", "request_tag": "10078"}
+{"event": "pool_checkin", "ts_ns": 1796187521385744161, "checked_out": 2, "request_tag": "10076"}
+{"event": "pool_checkout", "ts_ns": 1796187521389207828, "checked_out": 3, "request_tag": "10075"}
+{"event": "pool_acquire", "ts_ns": 1796187521389234788, "started_ns": 1796187521388618079, "duration_ns": 615267, "outcome": "ok", "request_tag": "10075"}
+{"event": "pool_sample", "ts_ns": 1796187521392353094, "checked_out": 3}
+{"event": "pool_checkin", "ts_ns": 1796187521392712115, "checked_out": 2, "request_tag": "10078"}
+{"event": "pool_checkout", "ts_ns": 1796187521393552631, "checked_out": 3, "request_tag": "10077"}
+{"event": "pool_acquire", "ts_ns": 1796187521393930269, "started_ns": 1796187521388843829, "duration_ns": 5084767, "outcome": "ok", "request_tag": "10077"}
+{"event": "pool_checkin", "ts_ns": 1796187521394924397, "checked_out": 2, "request_tag": "10075"}
+{"event": "pool_checkout", "ts_ns": 1796187521396150183, "checked_out": 3, "request_tag": "10076"}
+{"event": "pool_acquire", "ts_ns": 1796187521396205827, "started_ns": 1796187521393386631, "duration_ns": 2817673, "outcome": "ok", "request_tag": "10076"}
+{"event": "pool_checkin", "ts_ns": 1796187521396322663, "checked_out": 2, "request_tag": "10072"}
+{"event": "asgi_request", "ts_ns": 1796187521396353479, "request_tag": "10078", "started_ns": 1796187521380485912, "request_id": "1592389e-5102-4336-a60e-c933c96a92f2"}
+{"event": "pool_checkin", "ts_ns": 1796187521396796957, "checked_out": 1, "request_tag": "10077"}
+{"event": "asgi_request", "ts_ns": 1796187521398508484, "request_tag": "10075", "started_ns": 1796187521388274902, "request_id": "834ed8df-f417-47f0-a5ba-72553167a775"}
+{"event": "asgi_request", "ts_ns": 1796187521398797850, "request_tag": "10072", "started_ns": 1796187521380194083, "request_id": "b51ed9cc-7d44-4493-b429-12e0c2a90ea7"}
+{"event": "asgi_request", "ts_ns": 1796187521399028998, "request_tag": "10077", "started_ns": 1796187521388203585, "request_id": "88f23103-7e68-4f51-9b19-6b05a1082525"}
+{"event": "pool_checkout", "ts_ns": 1796187521401012035, "checked_out": 2, "request_tag": "10073"}
+{"event": "pool_acquire", "ts_ns": 1796187521402457061, "started_ns": 1796187521400341826, "duration_ns": 2113102, "outcome": "ok", "request_tag": "10073"}
+{"event": "pool_checkout", "ts_ns": 1796187521402761409, "checked_out": 3, "request_tag": "10079"}
+{"event": "pool_acquire", "ts_ns": 1796187521403010845, "started_ns": 1796187521400019040, "duration_ns": 2990093, "outcome": "ok", "request_tag": "10079"}
+{"event": "pool_checkout", "ts_ns": 1796187521403677759, "checked_out": 4, "request_tag": "10074"}
+{"event": "pool_acquire", "ts_ns": 1796187521404004682, "started_ns": 1796187521400608968, "duration_ns": 3393901, "outcome": "ok", "request_tag": "10074"}
+{"event": "pool_checkout", "ts_ns": 1796187521404225194, "checked_out": 5, "request_tag": "10083"}
+{"event": "pool_acquire", "ts_ns": 1796187521404269701, "started_ns": 1796187521400770671, "duration_ns": 3497749, "outcome": "ok", "request_tag": "10083"}
+{"event": "pool_checkout", "ts_ns": 1796187521405595878, "checked_out": 6, "request_tag": "10082"}
+{"event": "pool_acquire", "ts_ns": 1796187521405626885, "started_ns": 1796187521400484220, "duration_ns": 5141263, "outcome": "ok", "request_tag": "10082"}
+{"event": "pool_checkout", "ts_ns": 1796187521406648824, "checked_out": 7, "request_tag": "10080"}
+{"event": "pool_acquire", "ts_ns": 1796187521406678860, "started_ns": 1796187521401293989, "duration_ns": 5383458, "outcome": "ok", "request_tag": "10080"}
+{"event": "pool_sample", "ts_ns": 1796187521406910168, "checked_out": 7}
+{"event": "pool_checkout", "ts_ns": 1796187521407498874, "checked_out": 8, "request_tag": "10081"}
+{"event": "pool_acquire", "ts_ns": 1796187521409148949, "started_ns": 1796187521401153378, "duration_ns": 7993589, "outcome": "ok", "request_tag": "10081"}
+{"event": "pool_checkin", "ts_ns": 1796187521409235750, "checked_out": 7, "request_tag": "10079"}
+{"event": "pool_checkin", "ts_ns": 1796187521410319602, "checked_out": 6, "request_tag": "10073"}
+{"event": "pool_checkin", "ts_ns": 1796187521410898144, "checked_out": 5, "request_tag": "10080"}
+{"event": "pool_checkin", "ts_ns": 1796187521410957393, "checked_out": 4, "request_tag": "10083"}
+{"event": "pool_checkin", "ts_ns": 1796187521411436775, "checked_out": 3, "request_tag": "10074"}
+{"event": "asgi_request", "ts_ns": 1796187521411593742, "request_tag": "10079", "started_ns": 1796187521397656671, "request_id": "3eeb657d-3c16-4212-9d3d-307717e91bb5"}
+{"event": "pool_checkin", "ts_ns": 1796187521413203157, "checked_out": 2, "request_tag": "10076"}
+{"event": "pool_checkin", "ts_ns": 1796187521413316929, "checked_out": 1, "request_tag": "10082"}
+{"event": "asgi_request", "ts_ns": 1796187521413370781, "request_tag": "10073", "started_ns": 1796187521397530902, "request_id": "c1eed66f-7022-458e-97a1-6f41a9b2c1ba"}
+{"event": "pool_checkin", "ts_ns": 1796187521413431782, "checked_out": 0, "request_tag": "10081"}
+{"event": "asgi_request", "ts_ns": 1796187521414216916, "request_tag": "10080", "started_ns": 1796187521397743152, "request_id": "5c44f52b-ad3b-4bcf-a051-58c0c1bcd823"}
+{"event": "asgi_request", "ts_ns": 1796187521414753634, "request_tag": "10083", "started_ns": 1796187521397622700, "request_id": "f529964f-e2d4-4dbe-be36-cd0dc647ad99"}
+{"event": "asgi_request", "ts_ns": 1796187521415016471, "request_tag": "10074", "started_ns": 1796187521397585304, "request_id": "a04ef264-85a4-41f7-b134-ab31ff646312"}
+{"event": "asgi_request", "ts_ns": 1796187521415346298, "request_tag": "10076", "started_ns": 1796187521380040001, "request_id": "de37ce91-3d81-4262-b0ca-ed6fcf30e3ee"}
+{"event": "asgi_request", "ts_ns": 1796187521416761721, "request_tag": "10081", "started_ns": 1796187521397455779, "request_id": "f602e597-a2b2-466c-aa13-bfa96dbd376a"}
+{"event": "pool_sample", "ts_ns": 1796187521417663040, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187521418157666, "checked_out": 1, "request_tag": "10082"}
+{"event": "pool_acquire", "ts_ns": 1796187521418179629, "started_ns": 1796187521417552383, "duration_ns": 625734, "outcome": "ok", "request_tag": "10082"}
+{"event": "pool_checkin", "ts_ns": 1796187521425257085, "checked_out": 0, "request_tag": "10082"}
+{"event": "asgi_request", "ts_ns": 1796187521425643237, "request_tag": "10082", "started_ns": 1796187521397710272, "request_id": "e60f6a41-9b90-4022-b7e5-24bc4cab4087"}
+{"event": "pool_sample", "ts_ns": 1796187521427789402, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521437888753, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521447986241, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521458078982, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521468174557, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521478273607, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521488371355, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521498469474, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521508567623, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521518666433, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521528780206, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521538876241, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521548973319, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521559068744, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521569125220, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521579225101, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187521584333921, "checked_out": 1, "request_tag": "10086"}
+{"event": "pool_acquire", "ts_ns": 1796187521585939341, "started_ns": 1796187521583092119, "duration_ns": 2844087, "outcome": "ok", "request_tag": "10086"}
+{"event": "pool_checkout", "ts_ns": 1796187521589876324, "checked_out": 2, "request_tag": "10087"}
+{"event": "pool_acquire", "ts_ns": 1796187521590960658, "started_ns": 1796187521584144926, "duration_ns": 6813809, "outcome": "ok", "request_tag": "10087"}
+{"event": "pool_checkout", "ts_ns": 1796187521591052696, "checked_out": 3, "request_tag": "10088"}
+{"event": "pool_acquire", "ts_ns": 1796187521591872863, "started_ns": 1796187521582760149, "duration_ns": 9109970, "outcome": "ok", "request_tag": "10088"}
+{"event": "pool_checkout", "ts_ns": 1796187521593173092, "checked_out": 4, "request_tag": "10085"}
+{"event": "pool_acquire", "ts_ns": 1796187521593272362, "started_ns": 1796187521585206666, "duration_ns": 8063923, "outcome": "ok", "request_tag": "10085"}
+{"event": "pool_checkout", "ts_ns": 1796187521593504171, "checked_out": 5, "request_tag": "10089"}
+{"event": "pool_acquire", "ts_ns": 1796187521595130472, "started_ns": 1796187521589576372, "duration_ns": 5551737, "outcome": "ok", "request_tag": "10089"}
+{"event": "pool_checkout", "ts_ns": 1796187521595605158, "checked_out": 6, "request_tag": "10091"}
+{"event": "pool_acquire", "ts_ns": 1796187521595675574, "started_ns": 1796187521593447626, "duration_ns": 2226706, "outcome": "ok", "request_tag": "10091"}
+{"event": "pool_sample", "ts_ns": 1796187521596012652, "checked_out": 6}
+{"event": "pool_checkin", "ts_ns": 1796187521596141776, "checked_out": 5, "request_tag": "10086"}
+{"event": "pool_checkout", "ts_ns": 1796187521597144828, "checked_out": 6, "request_tag": "10090"}
+{"event": "pool_acquire", "ts_ns": 1796187521597192991, "started_ns": 1796187521588750037, "duration_ns": 8441382, "outcome": "ok", "request_tag": "10090"}
+{"event": "pool_checkout", "ts_ns": 1796187521598462173, "checked_out": 7, "request_tag": "10094"}
+{"event": "pool_acquire", "ts_ns": 1796187521603900570, "started_ns": 1796187521593082225, "duration_ns": 10816151, "outcome": "ok", "request_tag": "10094"}
+{"event": "pool_checkout", "ts_ns": 1796187521604225830, "checked_out": 8, "request_tag": "10092"}
+{"event": "pool_acquire", "ts_ns": 1796187521604307543, "started_ns": 1796187521590463919, "duration_ns": 13842572, "outcome": "ok", "request_tag": "10092"}
+{"event": "pool_checkout", "ts_ns": 1796187521604546313, "checked_out": 9, "request_tag": "10084"}
+{"event": "pool_acquire", "ts_ns": 1796187521604614045, "started_ns": 1796187521583854649, "duration_ns": 20758385, "outcome": "ok", "request_tag": "10084"}
+{"event": "pool_checkin", "ts_ns": 1796187521605012145, "checked_out": 8, "request_tag": "10089"}
+{"event": "pool_checkin", "ts_ns": 1796187521605213839, "checked_out": 7, "request_tag": "10087"}
+{"event": "pool_checkin", "ts_ns": 1796187521606405294, "checked_out": 6, "request_tag": "10085"}
+{"event": "pool_sample", "ts_ns": 1796187521606572757, "checked_out": 6}
+{"event": "pool_checkin", "ts_ns": 1796187521606827861, "checked_out": 5, "request_tag": "10094"}
+{"event": "pool_checkin", "ts_ns": 1796187521607207103, "checked_out": 4, "request_tag": "10090"}
+{"event": "pool_checkin", "ts_ns": 1796187521607338341, "checked_out": 3, "request_tag": "10092"}
+{"event": "pool_checkin", "ts_ns": 1796187521607447986, "checked_out": 2, "request_tag": "10088"}
+{"event": "pool_checkout", "ts_ns": 1796187521607535578, "checked_out": 3, "request_tag": "10086"}
+{"event": "pool_acquire", "ts_ns": 1796187521607601427, "started_ns": 1796187521602512047, "duration_ns": 5061728, "outcome": "ok", "request_tag": "10086"}
+{"event": "pool_checkin", "ts_ns": 1796187521608625210, "checked_out": 2, "request_tag": "10091"}
+{"event": "pool_checkin", "ts_ns": 1796187521608820825, "checked_out": 1, "request_tag": "10084"}
+{"event": "asgi_request", "ts_ns": 1796187521609461010, "request_tag": "10089", "started_ns": 1796187521586928180, "request_id": "39b9ef94-cf81-45a4-9ba2-f1a02c384f5f"}
+{"event": "pool_checkout", "ts_ns": 1796187521611160842, "checked_out": 2, "request_tag": "10095"}
+{"event": "pool_acquire", "ts_ns": 1796187521611208834, "started_ns": 1796187521594339410, "duration_ns": 16868253, "outcome": "ok", "request_tag": "10095"}
+{"event": "asgi_request", "ts_ns": 1796187521611797291, "request_tag": "10087", "started_ns": 1796187521581264926, "request_id": "a77046d6-a551-46f2-965f-26140580a7d1"}
+{"event": "asgi_request", "ts_ns": 1796187521614101904, "request_tag": "10085", "started_ns": 1796187521579174004, "request_id": "5c080e88-0d6f-47ba-a132-0414a21226a7"}
+{"event": "pool_checkout", "ts_ns": 1796187521615213019, "checked_out": 3, "request_tag": "10093"}
+{"event": "pool_acquire", "ts_ns": 1796187521615865182, "started_ns": 1796187521594116064, "duration_ns": 21747296, "outcome": "ok", "request_tag": "10093"}
+{"event": "asgi_request", "ts_ns": 1796187521616943086, "request_tag": "10094", "started_ns": 1796187521591225908, "request_id": "11671812-591c-4376-9474-5fb9b1fc6f34"}
+{"event": "pool_checkin", "ts_ns": 1796187521617710573, "checked_out": 2, "request_tag": "10095"}
+{"event": "pool_sample", "ts_ns": 1796187521618117476, "checked_out": 2}
+{"event": "asgi_request", "ts_ns": 1796187521618267222, "request_tag": "10090", "started_ns": 1796187521586816432, "request_id": "d466e124-b4c9-41bc-9f70-c623bb43fca5"}
+{"event": "asgi_request", "ts_ns": 1796187521620502150, "request_tag": "10092", "started_ns": 1796187521588106436, "request_id": "e7cd54eb-a170-4045-896a-69694608d2a7"}
+{"event": "pool_checkin", "ts_ns": 1796187521621375196, "checked_out": 1, "request_tag": "10093"}
+{"event": "asgi_request", "ts_ns": 1796187521621427635, "request_tag": "10088", "started_ns": 1796187521581143713, "request_id": "1700a11c-7169-4a83-a661-954a028692f4"}
+{"event": "asgi_request", "ts_ns": 1796187521623214207, "request_tag": "10091", "started_ns": 1796187521591289724, "request_id": "e4068764-2bdf-4c94-b8f7-f700f36e1829"}
+{"event": "asgi_request", "ts_ns": 1796187521623697636, "request_tag": "10084", "started_ns": 1796187521581217925, "request_id": "ae7c0465-a8af-4e26-b240-fac1333b8e35"}
+{"event": "asgi_request", "ts_ns": 1796187521624396189, "request_tag": "10095", "started_ns": 1796187521591782998, "request_id": "5ab5f807-7cb5-43d1-905a-fb13e8e179be"}
+{"event": "asgi_request", "ts_ns": 1796187521625283456, "request_tag": "10093", "started_ns": 1796187521587848287, "request_id": "519729c2-4f71-4f7d-81fc-c723cc0d2b52"}
+{"event": "pool_checkin", "ts_ns": 1796187521628147512, "checked_out": 0, "request_tag": "10086"}
+{"event": "pool_sample", "ts_ns": 1796187521628381926, "checked_out": 0}
+{"event": "asgi_request", "ts_ns": 1796187521629014018, "request_tag": "10086", "started_ns": 1796187521579017979, "request_id": "7d8c7f45-5eab-4bbe-965f-d0a93f2a85da"}
+{"event": "pool_sample", "ts_ns": 1796187521638473955, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521648569871, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521658666858, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521668777927, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521678878649, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521688976889, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521699071422, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521709169130, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521719273319, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521729372549, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521739472611, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521749568547, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521759658635, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521769762873, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521779877636, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187521789055528, "checked_out": 1, "request_tag": "10099"}
+{"event": "pool_acquire", "ts_ns": 1796187521789088468, "started_ns": 1796187521782872841, "duration_ns": 6212873, "outcome": "ok", "request_tag": "10099"}
+{"event": "pool_checkout", "ts_ns": 1796187521789562232, "checked_out": 2, "request_tag": "10101"}
+{"event": "pool_acquire", "ts_ns": 1796187521791443778, "started_ns": 1796187521788650869, "duration_ns": 2790485, "outcome": "ok", "request_tag": "10101"}
+{"event": "pool_checkout", "ts_ns": 1796187521791593824, "checked_out": 3, "request_tag": "10106"}
+{"event": "pool_acquire", "ts_ns": 1796187521794104398, "started_ns": 1796187521789885480, "duration_ns": 4216454, "outcome": "ok", "request_tag": "10106"}
+{"event": "pool_checkout", "ts_ns": 1796187521794160232, "checked_out": 4, "request_tag": "10096"}
+{"event": "pool_acquire", "ts_ns": 1796187521794536028, "started_ns": 1796187521788531569, "duration_ns": 6002577, "outcome": "ok", "request_tag": "10096"}
+{"event": "pool_checkout", "ts_ns": 1796187521794640836, "checked_out": 5, "request_tag": "10103"}
+{"event": "pool_acquire", "ts_ns": 1796187521795220029, "started_ns": 1796187521790158842, "duration_ns": 5058984, "outcome": "ok", "request_tag": "10103"}
+{"event": "pool_checkout", "ts_ns": 1796187521795276925, "checked_out": 6, "request_tag": "10104"}
+{"event": "pool_acquire", "ts_ns": 1796187521795543336, "started_ns": 1796187521790043117, "duration_ns": 5498417, "outcome": "ok", "request_tag": "10104"}
+{"event": "pool_sample", "ts_ns": 1796187521795775226, "checked_out": 6}
+{"event": "pool_checkout", "ts_ns": 1796187521795868697, "checked_out": 7, "request_tag": "10105"}
+{"event": "pool_acquire", "ts_ns": 1796187521795944391, "started_ns": 1796187521788919414, "duration_ns": 7023835, "outcome": "ok", "request_tag": "10105"}
+{"event": "pool_checkin", "ts_ns": 1796187521796278144, "checked_out": 6, "request_tag": "10101"}
+{"event": "pool_checkout", "ts_ns": 1796187521798437598, "checked_out": 7, "request_tag": "10100"}
+{"event": "pool_acquire", "ts_ns": 1796187521798465029, "started_ns": 1796187521787982101, "duration_ns": 10481437, "outcome": "ok", "request_tag": "10100"}
+{"event": "pool_checkin", "ts_ns": 1796187521799068419, "checked_out": 6, "request_tag": "10099"}
+{"event": "pool_checkin", "ts_ns": 1796187521801725744, "checked_out": 5, "request_tag": "10104"}
+{"event": "pool_checkin", "ts_ns": 1796187521801906776, "checked_out": 4, "request_tag": "10103"}
+{"event": "pool_checkin", "ts_ns": 1796187521802075090, "checked_out": 3, "request_tag": "10096"}
+{"event": "pool_checkin", "ts_ns": 1796187521802201240, "checked_out": 2, "request_tag": "10105"}
+{"event": "pool_checkout", "ts_ns": 1796187521804011909, "checked_out": 3, "request_tag": "10097"}
+{"event": "pool_acquire", "ts_ns": 1796187521804040773, "started_ns": 1796187521788369305, "duration_ns": 15670116, "outcome": "ok", "request_tag": "10097"}
+{"event": "pool_checkout", "ts_ns": 1796187521804216457, "checked_out": 4, "request_tag": "10098"}
+{"event": "pool_acquire", "ts_ns": 1796187521804232562, "started_ns": 1796187521788795647, "duration_ns": 15435924, "outcome": "ok", "request_tag": "10098"}
+{"event": "pool_checkout", "ts_ns": 1796187521804378832, "checked_out": 5, "request_tag": "10102"}
+{"event": "pool_acquire", "ts_ns": 1796187521804403039, "started_ns": 1796187521790362509, "duration_ns": 14039739, "outcome": "ok", "request_tag": "10102"}
+{"event": "asgi_request", "ts_ns": 1796187521804638323, "request_tag": "10099", "started_ns": 1796187521781497017, "request_id": "c1ec34a4-5638-4523-afe9-86d40bf4d8ff"}
+{"event": "pool_checkin", "ts_ns": 1796187521805144977, "checked_out": 4, "request_tag": "10100"}
+{"event": "pool_checkin", "ts_ns": 1796187521805942338, "checked_out": 3, "request_tag": "10106"}
+{"event": "pool_sample", "ts_ns": 1796187521806336913, "checked_out": 3}
+{"event": "asgi_request", "ts_ns": 1796187521806393579, "request_tag": "10104", "started_ns": 1796187521787476419, "request_id": "dcb2442e-1185-4226-90ae-284cc0e9bf2f"}
+{"event": "pool_checkin", "ts_ns": 1796187521807249128, "checked_out": 2, "request_tag": "10098"}
+{"event": "pool_checkin", "ts_ns": 1796187521808073420, "checked_out": 1, "request_tag": "10097"}
+{"event": "asgi_request", "ts_ns": 1796187521808210156, "request_tag": "10103", "started_ns": 1796187521787510530, "request_id": "6d0b65fb-1d30-4c56-b42e-daabe0cdfb58"}
+{"event": "asgi_request", "ts_ns": 1796187521809332358, "request_tag": "10096", "started_ns": 1796187521786227747, "request_id": "125fcec0-44cc-4d2d-b508-b717bb43c11c"}
+{"event": "pool_checkin", "ts_ns": 1796187521810048477, "checked_out": 0, "request_tag": "10102"}
+{"event": "asgi_request", "ts_ns": 1796187521811353383, "request_tag": "10105", "started_ns": 1796187521786735242, "request_id": "1d7f1587-5dc3-4a9a-be8c-b8a6de07b883"}
+{"event": "pool_checkout", "ts_ns": 1796187521811522469, "checked_out": 1, "request_tag": "10107"}
+{"event": "pool_acquire", "ts_ns": 1796187521811540626, "started_ns": 1796187521790578964, "duration_ns": 20960079, "outcome": "ok", "request_tag": "10107"}
+{"event": "pool_checkout", "ts_ns": 1796187521813775013, "checked_out": 2, "request_tag": "10101"}
+{"event": "pool_acquire", "ts_ns": 1796187521814106573, "started_ns": 1796187521812986936, "duration_ns": 1117294, "outcome": "ok", "request_tag": "10101"}
+{"event": "asgi_request", "ts_ns": 1796187521814474647, "request_tag": "10100", "started_ns": 1796187521784508215, "request_id": "4b1270a6-e5af-4fd0-aae7-e94de5bf7720"}
+{"event": "asgi_request", "ts_ns": 1796187521815567865, "request_tag": "10106", "started_ns": 1796187521787440335, "request_id": "d0953653-027e-4c4f-a307-dcae80ad6827"}
+{"event": "pool_sample", "ts_ns": 1796187521816486800, "checked_out": 2}
+{"event": "asgi_request", "ts_ns": 1796187521816590156, "request_tag": "10098", "started_ns": 1796187521786420698, "request_id": "4bcc56cb-aace-44e4-8fe5-64639a9e3afb"}
+{"event": "asgi_request", "ts_ns": 1796187521818493915, "request_tag": "10097", "started_ns": 1796187521784621486, "request_id": "fbb618a5-592c-49dc-bc46-9722c4968d53"}
+{"event": "asgi_request", "ts_ns": 1796187521820091873, "request_tag": "10102", "started_ns": 1796187521787400505, "request_id": "0df68c7a-21e0-4099-abfd-084ffc33df2d"}
+{"event": "pool_checkin", "ts_ns": 1796187521821007062, "checked_out": 1, "request_tag": "10107"}
+{"event": "asgi_request", "ts_ns": 1796187521821509329, "request_tag": "10107", "started_ns": 1796187521787349968, "request_id": "4458ff09-bdc4-491a-a749-8c2b619a432a"}
+{"event": "pool_checkin", "ts_ns": 1796187521826755145, "checked_out": 0, "request_tag": "10101"}
+{"event": "pool_sample", "ts_ns": 1796187521827241679, "checked_out": 0}
+{"event": "asgi_request", "ts_ns": 1796187521827314628, "request_tag": "10101", "started_ns": 1796187521786292464, "request_id": "7b50b7f1-682e-44af-8a66-deb9a1cdf5ee"}
+{"event": "pool_sample", "ts_ns": 1796187521837330484, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521847430375, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521857507212, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521867602737, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521877712273, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521887805655, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521897901531, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521907998588, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521918094994, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521928191841, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521938289480, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521948386226, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521958484766, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521968585749, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187521978798591, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187521979986050, "checked_out": 1, "request_tag": "10109"}
+{"event": "pool_acquire", "ts_ns": 1796187521981743870, "started_ns": 1796187521978627373, "duration_ns": 3112170, "outcome": "ok", "request_tag": "10109"}
+{"event": "pool_checkout", "ts_ns": 1796187521985692741, "checked_out": 2, "request_tag": "10110"}
+{"event": "pool_acquire", "ts_ns": 1796187521986352736, "started_ns": 1796187521984054111, "duration_ns": 2296070, "outcome": "ok", "request_tag": "10110"}
+{"event": "pool_checkout", "ts_ns": 1796187521986851838, "checked_out": 3, "request_tag": "10108"}
+{"event": "pool_acquire", "ts_ns": 1796187521990160134, "started_ns": 1796187521984592983, "duration_ns": 5564977, "outcome": "ok", "request_tag": "10108"}
+{"event": "pool_checkin", "ts_ns": 1796187521991280743, "checked_out": 2, "request_tag": "10109"}
+{"event": "pool_sample", "ts_ns": 1796187521995411278, "checked_out": 2}
+{"event": "pool_checkout", "ts_ns": 1796187521995446561, "checked_out": 3, "request_tag": "10111"}
+{"event": "pool_acquire", "ts_ns": 1796187521995460813, "started_ns": 1796187521985958902, "duration_ns": 9500539, "outcome": "ok", "request_tag": "10111"}
+{"event": "pool_checkout", "ts_ns": 1796187521996265005, "checked_out": 4, "request_tag": "10113"}
+{"event": "pool_acquire", "ts_ns": 1796187521996289882, "started_ns": 1796187521990494968, "duration_ns": 5793732, "outcome": "ok", "request_tag": "10113"}
+{"event": "pool_checkout", "ts_ns": 1796187521996519639, "checked_out": 5, "request_tag": "10117"}
+{"event": "pool_acquire", "ts_ns": 1796187521996552077, "started_ns": 1796187521992241701, "duration_ns": 4309295, "outcome": "ok", "request_tag": "10117"}
+{"event": "pool_checkout", "ts_ns": 1796187521997740579, "checked_out": 6, "request_tag": "10118"}
+{"event": "pool_acquire", "ts_ns": 1796187521997769162, "started_ns": 1796187521992417486, "duration_ns": 5350424, "outcome": "ok", "request_tag": "10118"}
+{"event": "pool_checkout", "ts_ns": 1796187521998345039, "checked_out": 7, "request_tag": "10114"}
+{"event": "pool_acquire", "ts_ns": 1796187521998580775, "started_ns": 1796187521992719761, "duration_ns": 5859180, "outcome": "ok", "request_tag": "10114"}
+{"event": "pool_checkout", "ts_ns": 1796187521999632470, "checked_out": 8, "request_tag": "10119"}
+{"event": "pool_acquire", "ts_ns": 1796187522000312574, "started_ns": 1796187521992071034, "duration_ns": 8239598, "outcome": "ok", "request_tag": "10119"}
+{"event": "pool_checkout", "ts_ns": 1796187522002344838, "checked_out": 9, "request_tag": "10112"}
+{"event": "pool_acquire", "ts_ns": 1796187522002608195, "started_ns": 1796187521990029076, "duration_ns": 12577136, "outcome": "ok", "request_tag": "10112"}
+{"event": "pool_checkin", "ts_ns": 1796187522002829759, "checked_out": 8, "request_tag": "10108"}
+{"event": "pool_checkin", "ts_ns": 1796187522002946504, "checked_out": 7, "request_tag": "10110"}
+{"event": "asgi_request", "ts_ns": 1796187522003678728, "request_tag": "10108", "started_ns": 1796187521980598794, "request_id": "069ed84c-399c-4f65-a66e-10d5d2429e1f"}
+{"event": "pool_checkin", "ts_ns": 1796187522004807659, "checked_out": 6, "request_tag": "10113"}
+{"event": "pool_checkin", "ts_ns": 1796187522004994250, "checked_out": 5, "request_tag": "10117"}
+{"event": "pool_checkin", "ts_ns": 1796187522005092709, "checked_out": 4, "request_tag": "10111"}
+{"event": "pool_checkin", "ts_ns": 1796187522005191057, "checked_out": 3, "request_tag": "10118"}
+{"event": "pool_sample", "ts_ns": 1796187522005503017, "checked_out": 3}
+{"event": "pool_checkin", "ts_ns": 1796187522005570148, "checked_out": 2, "request_tag": "10114"}
+{"event": "pool_checkout", "ts_ns": 1796187522005654666, "checked_out": 3, "request_tag": "10109"}
+{"event": "pool_acquire", "ts_ns": 1796187522005726614, "started_ns": 1796187522000700169, "duration_ns": 5024762, "outcome": "ok", "request_tag": "10109"}
+{"event": "pool_checkin", "ts_ns": 1796187522006902657, "checked_out": 2, "request_tag": "10112"}
+{"event": "asgi_request", "ts_ns": 1796187522006072606, "request_tag": "10110", "started_ns": 1796187521980520946, "request_id": "c39845f2-0992-49dd-adc4-427c73505035"}
+{"event": "asgi_request", "ts_ns": 1796187522007765187, "request_tag": "10113", "started_ns": 1796187521987645404, "request_id": "97699cab-a447-4cdb-b69c-1b91c8092b98"}
+{"event": "pool_checkin", "ts_ns": 1796187522008172441, "checked_out": 1, "request_tag": "10119"}
+{"event": "pool_checkout", "ts_ns": 1796187522009241391, "checked_out": 2, "request_tag": "10116"}
+{"event": "pool_acquire", "ts_ns": 1796187522009570988, "started_ns": 1796187521993170481, "duration_ns": 16398725, "outcome": "ok", "request_tag": "10116"}
+{"event": "asgi_request", "ts_ns": 1796187522009431037, "request_tag": "10117", "started_ns": 1796187521989428521, "request_id": "3a9a6e3b-9137-441d-8763-b975fd9c03e2"}
+{"event": "asgi_request", "ts_ns": 1796187522011271000, "request_tag": "10111", "started_ns": 1796187521982446589, "request_id": "43372bb1-c995-4830-a629-915863ed5f1c"}
+{"event": "asgi_request", "ts_ns": 1796187522012356747, "request_tag": "10118", "started_ns": 1796187521990947711, "request_id": "d79101f4-1581-4909-ba5f-1fe134a9aa7a"}
+{"event": "pool_checkin", "ts_ns": 1796187522015627656, "checked_out": 1, "request_tag": "10116"}
+{"event": "pool_sample", "ts_ns": 1796187522015856000, "checked_out": 1}
+{"event": "asgi_request", "ts_ns": 1796187522015928910, "request_tag": "10114", "started_ns": 1796187521987947519, "request_id": "52cc3ad6-0e6e-420d-b605-dead85d3ee14"}
+{"event": "pool_checkout", "ts_ns": 1796187522016558369, "checked_out": 2, "request_tag": "10115"}
+{"event": "pool_acquire", "ts_ns": 1796187522017912640, "started_ns": 1796187521992937179, "duration_ns": 24973497, "outcome": "ok", "request_tag": "10115"}
+{"event": "asgi_request", "ts_ns": 1796187522018532013, "request_tag": "10112", "started_ns": 1796187521985591789, "request_id": "7ba7b647-fe86-4856-82c8-3b8a552135c6"}
+{"event": "asgi_request", "ts_ns": 1796187522019328804, "request_tag": "10119", "started_ns": 1796187521991777391, "request_id": "1c1517ad-7d72-4ca2-9703-3ef79754fce8"}
+{"event": "asgi_request", "ts_ns": 1796187522019852003, "request_tag": "10116", "started_ns": 1796187521990885327, "request_id": "12144cc8-cedc-4a10-bacd-7e7fd9c24e02"}
+{"event": "pool_checkin", "ts_ns": 1796187522021412164, "checked_out": 1, "request_tag": "10109"}
+{"event": "pool_checkin", "ts_ns": 1796187522021729332, "checked_out": 0, "request_tag": "10115"}
+{"event": "asgi_request", "ts_ns": 1796187522024811837, "request_tag": "10109", "started_ns": 1796187521977964524, "request_id": "5a50d08f-1e68-4567-a45d-2c5ca7641fad"}
+{"event": "pool_sample", "ts_ns": 1796187522026310396, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187522026385369, "checked_out": 1, "request_tag": "10115"}
+{"event": "pool_acquire", "ts_ns": 1796187522026409726, "started_ns": 1796187522026152138, "duration_ns": 255975, "outcome": "ok", "request_tag": "10115"}
+{"event": "pool_checkin", "ts_ns": 1796187522033230666, "checked_out": 0, "request_tag": "10115"}
+{"event": "asgi_request", "ts_ns": 1796187522033604699, "request_tag": "10115", "started_ns": 1796187521989326618, "request_id": "045510b2-9e6e-4726-ac78-9dcc4a6da755"}
+{"event": "pool_sample", "ts_ns": 1796187522036406803, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522046505753, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522056601889, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522066702031, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522076804326, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522086902044, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522097002036, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522107102519, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522117205606, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522127310795, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522137413491, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522147469496, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522157565622, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522167634186, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522177725855, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187522184327244, "checked_out": 1, "request_tag": "10123"}
+{"event": "pool_acquire", "ts_ns": 1796187522184361977, "started_ns": 1796187522182394101, "duration_ns": 1965042, "outcome": "ok", "request_tag": "10123"}
+{"event": "pool_sample", "ts_ns": 1796187522188518751, "checked_out": 1}
+{"event": "pool_checkout", "ts_ns": 1796187522195881057, "checked_out": 2, "request_tag": "10120"}
+{"event": "pool_acquire", "ts_ns": 1796187522195910101, "started_ns": 1796187522188860326, "duration_ns": 7047342, "outcome": "ok", "request_tag": "10120"}
+{"event": "pool_checkout", "ts_ns": 1796187522197463602, "checked_out": 3, "request_tag": "10125"}
+{"event": "pool_acquire", "ts_ns": 1796187522197487999, "started_ns": 1796187522195001271, "duration_ns": 2484374, "outcome": "ok", "request_tag": "10125"}
+{"event": "pool_checkin", "ts_ns": 1796187522198630561, "checked_out": 2, "request_tag": "10123"}
+{"event": "pool_checkout", "ts_ns": 1796187522199022452, "checked_out": 3, "request_tag": "10122"}
+{"event": "pool_acquire", "ts_ns": 1796187522199150074, "started_ns": 1796187522194311752, "duration_ns": 4836449, "outcome": "ok", "request_tag": "10122"}
+{"event": "pool_sample", "ts_ns": 1796187522200107227, "checked_out": 3}
+{"event": "pool_checkout", "ts_ns": 1796187522202428735, "checked_out": 4, "request_tag": "10121"}
+{"event": "pool_acquire", "ts_ns": 1796187522202520994, "started_ns": 1796187522189198135, "duration_ns": 13320986, "outcome": "ok", "request_tag": "10121"}
+{"event": "pool_checkin", "ts_ns": 1796187522204623303, "checked_out": 3, "request_tag": "10122"}
+{"event": "pool_checkin", "ts_ns": 1796187522205508317, "checked_out": 2, "request_tag": "10125"}
+{"event": "pool_checkin", "ts_ns": 1796187522205587366, "checked_out": 1, "request_tag": "10121"}
+{"event": "pool_checkin", "ts_ns": 1796187522207779680, "checked_out": 0, "request_tag": "10120"}
+{"event": "asgi_request", "ts_ns": 1796187522207848133, "request_tag": "10122", "started_ns": 1796187522192240741, "request_id": "08a5d6a1-a78c-49f1-a28a-73e5de55e4a1"}
+{"event": "pool_checkout", "ts_ns": 1796187522207938469, "checked_out": 1, "request_tag": "10128"}
+{"event": "pool_acquire", "ts_ns": 1796187522208226523, "started_ns": 1796187522207409822, "duration_ns": 814527, "outcome": "ok", "request_tag": "10128"}
+{"event": "pool_checkout", "ts_ns": 1796187522208351882, "checked_out": 2, "request_tag": "10130"}
+{"event": "pool_acquire", "ts_ns": 1796187522208670072, "started_ns": 1796187522207628061, "duration_ns": 1040167, "outcome": "ok", "request_tag": "10130"}
+{"event": "asgi_request", "ts_ns": 1796187522209378289, "request_tag": "10125", "started_ns": 1796187522192333901, "request_id": "5191dee0-80ac-4eb8-8680-6cfabd14ba87"}
+{"event": "asgi_request", "ts_ns": 1796187522209970611, "request_tag": "10121", "started_ns": 1796187522188299671, "request_id": "ba639d7b-ebea-4778-9395-d732602eb6a4"}
+{"event": "pool_checkout", "ts_ns": 1796187522213073898, "checked_out": 3, "request_tag": "10131"}
+{"event": "pool_acquire", "ts_ns": 1796187522214083250, "started_ns": 1796187522212223898, "duration_ns": 1857389, "outcome": "ok", "request_tag": "10131"}
+{"event": "pool_sample", "ts_ns": 1796187522214115588, "checked_out": 3}
+{"event": "asgi_request", "ts_ns": 1796187522213536746, "request_tag": "10120", "started_ns": 1796187522181169536, "request_id": "1c791c63-2b07-4741-ae6e-e4108a8b6738"}
+{"event": "pool_checkin", "ts_ns": 1796187522215146693, "checked_out": 2, "request_tag": "10130"}
+{"event": "pool_checkout", "ts_ns": 1796187522215411011, "checked_out": 3, "request_tag": "10126"}
+{"event": "pool_acquire", "ts_ns": 1796187522215546295, "started_ns": 1796187522211791476, "duration_ns": 3752666, "outcome": "ok", "request_tag": "10126"}
+{"event": "pool_checkout", "ts_ns": 1796187522217013426, "checked_out": 4, "request_tag": "10129"}
+{"event": "pool_acquire", "ts_ns": 1796187522217047718, "started_ns": 1796187522213455894, "duration_ns": 3590271, "outcome": "ok", "request_tag": "10129"}
+{"event": "pool_checkout", "ts_ns": 1796187522217402222, "checked_out": 5, "request_tag": "10127"}
+{"event": "pool_acquire", "ts_ns": 1796187522218326956, "started_ns": 1796187522213715365, "duration_ns": 4609727, "outcome": "ok", "request_tag": "10127"}
+{"event": "asgi_request", "ts_ns": 1796187522217529844, "request_tag": "10130", "started_ns": 1796187522202168794, "request_id": "c72fedda-6a3e-4642-87e0-a2538fcba111"}
+{"event": "pool_checkin", "ts_ns": 1796187522219247994, "checked_out": 4, "request_tag": "10128"}
+{"event": "pool_checkout", "ts_ns": 1796187522219392822, "checked_out": 5, "request_tag": "10124"}
+{"event": "pool_acquire", "ts_ns": 1796187522219413113, "started_ns": 1796187522212921850, "duration_ns": 6489691, "outcome": "ok", "request_tag": "10124"}
+{"event": "pool_checkout", "ts_ns": 1796187522220167540, "checked_out": 6, "request_tag": "10123"}
+{"event": "pool_acquire", "ts_ns": 1796187522220194300, "started_ns": 1796187522216250066, "duration_ns": 3942912, "outcome": "ok", "request_tag": "10123"}
+{"event": "asgi_request", "ts_ns": 1796187522221253806, "request_tag": "10128", "started_ns": 1796187522202079038, "request_id": "f3fc3e89-cdcf-450c-b512-e39253edaefc"}
+{"event": "pool_checkin", "ts_ns": 1796187522222079010, "checked_out": 5, "request_tag": "10131"}
+{"event": "pool_checkin", "ts_ns": 1796187522222709891, "checked_out": 4, "request_tag": "10126"}
+{"event": "pool_checkin", "ts_ns": 1796187522224342331, "checked_out": 3, "request_tag": "10129"}
+{"event": "pool_sample", "ts_ns": 1796187522225171090, "checked_out": 3}
+{"event": "asgi_request", "ts_ns": 1796187522225201897, "request_tag": "10131", "started_ns": 1796187522206560162, "request_id": "1710a59a-f7ff-4dc7-a8d2-ecb4f2e62345"}
+{"event": "pool_checkin", "ts_ns": 1796187522226640114, "checked_out": 2, "request_tag": "10127"}
+{"event": "asgi_request", "ts_ns": 1796187522227376344, "request_tag": "10126", "started_ns": 1796187522204033314, "request_id": "d6110937-5eea-4b3b-8eef-484e5c2fab6f"}
+{"event": "pool_checkin", "ts_ns": 1796187522228417433, "checked_out": 1, "request_tag": "10124"}
+{"event": "asgi_request", "ts_ns": 1796187522228745748, "request_tag": "10129", "started_ns": 1796187522206657719, "request_id": "351d0539-0954-41b5-8ac7-110755f82ddf"}
+{"event": "asgi_request", "ts_ns": 1796187522229043427, "request_tag": "10127", "started_ns": 1796187522206617929, "request_id": "589afd74-fdb6-4519-af50-3c8296124b8d"}
+{"event": "asgi_request", "ts_ns": 1796187522231408201, "request_tag": "10124", "started_ns": 1796187522206010203, "request_id": "63a1a167-4af1-4220-a55c-565545a66fbd"}
+{"event": "pool_sample", "ts_ns": 1796187522235268979, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187522241555083, "checked_out": 0, "request_tag": "10123"}
+{"event": "asgi_request", "ts_ns": 1796187522242463943, "request_tag": "10123", "started_ns": 1796187522180011290, "request_id": "26c8f9ea-6532-4040-a302-40e3ccec3aed"}
+{"event": "pool_sample", "ts_ns": 1796187522245376862, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522255554221, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522265862266, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522276195169, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522286321020, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522296446820, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522306565700, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522316695277, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522326889691, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522337056433, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522347243807, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522357387835, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522367483490, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522377712156, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187522384048195, "checked_out": 1, "request_tag": "10135"}
+{"event": "pool_acquire", "ts_ns": 1796187522384213965, "started_ns": 1796187522381182086, "duration_ns": 3028264, "outcome": "ok", "request_tag": "10135"}
+{"event": "pool_sample", "ts_ns": 1796187522388720857, "checked_out": 1}
+{"event": "pool_checkout", "ts_ns": 1796187522390012354, "checked_out": 2, "request_tag": "10132"}
+{"event": "pool_acquire", "ts_ns": 1796187522390963707, "started_ns": 1796187522388248596, "duration_ns": 2712458, "outcome": "ok", "request_tag": "10132"}
+{"event": "pool_checkout", "ts_ns": 1796187522391236499, "checked_out": 3, "request_tag": "10134"}
+{"event": "pool_acquire", "ts_ns": 1796187522391571744, "started_ns": 1796187522387708922, "duration_ns": 3860719, "outcome": "ok", "request_tag": "10134"}
+{"event": "pool_checkin", "ts_ns": 1796187522391963324, "checked_out": 2, "request_tag": "10135"}
+{"event": "pool_checkout", "ts_ns": 1796187522393404265, "checked_out": 3, "request_tag": "10136"}
+{"event": "pool_acquire", "ts_ns": 1796187522396080349, "started_ns": 1796187522388617201, "duration_ns": 7461124, "outcome": "ok", "request_tag": "10136"}
+{"event": "pool_checkout", "ts_ns": 1796187522396127991, "checked_out": 4, "request_tag": "10137"}
+{"event": "pool_acquire", "ts_ns": 1796187522396420181, "started_ns": 1796187522390710025, "duration_ns": 5708343, "outcome": "ok", "request_tag": "10137"}
+{"event": "pool_checkout", "ts_ns": 1796187522396785171, "checked_out": 5, "request_tag": "10133"}
+{"event": "pool_acquire", "ts_ns": 1796187522396808656, "started_ns": 1796187522392791683, "duration_ns": 4016022, "outcome": "ok", "request_tag": "10133"}
+{"event": "pool_checkout", "ts_ns": 1796187522398678965, "checked_out": 6, "request_tag": "10143"}
+{"event": "pool_acquire", "ts_ns": 1796187522398727939, "started_ns": 1796187522393636405, "duration_ns": 5090031, "outcome": "ok", "request_tag": "10143"}
+{"event": "pool_checkout", "ts_ns": 1796187522399398870, "checked_out": 7, "request_tag": "10140"}
+{"event": "pool_acquire", "ts_ns": 1796187522399424929, "started_ns": 1796187522393363685, "duration_ns": 6060093, "outcome": "ok", "request_tag": "10140"}
+{"event": "pool_checkout", "ts_ns": 1796187522399658611, "checked_out": 8, "request_tag": "10141"}
+{"event": "pool_acquire", "ts_ns": 1796187522399679042, "started_ns": 1796187522393199577, "duration_ns": 6478364, "outcome": "ok", "request_tag": "10141"}
+{"event": "pool_checkout", "ts_ns": 1796187522399892384, "checked_out": 9, "request_tag": "10138"}
+{"event": "pool_acquire", "ts_ns": 1796187522399940917, "started_ns": 1796187522392950622, "duration_ns": 6989213, "outcome": "ok", "request_tag": "10138"}
+{"event": "pool_checkin", "ts_ns": 1796187522401863785, "checked_out": 8, "request_tag": "10132"}
+{"event": "pool_sample", "ts_ns": 1796187522403537207, "checked_out": 8}
+{"event": "pool_checkin", "ts_ns": 1796187522403649296, "checked_out": 7, "request_tag": "10134"}
+{"event": "asgi_request", "ts_ns": 1796187522403801525, "request_tag": "10132", "started_ns": 1796187522382132067, "request_id": "2d440392-a7c2-4553-bd8e-27716c260af1"}
+{"event": "pool_checkout", "ts_ns": 1796187522403857089, "checked_out": 8, "request_tag": "10139"}
+{"event": "pool_acquire", "ts_ns": 1796187522405304891, "started_ns": 1796187522393081539, "duration_ns": 12221589, "outcome": "ok", "request_tag": "10139"}
+{"event": "pool_checkin", "ts_ns": 1796187522405390270, "checked_out": 7, "request_tag": "10140"}
+{"event": "asgi_request", "ts_ns": 1796187522406721546, "request_tag": "10134", "started_ns": 1796187522382247281, "request_id": "c4493938-dd48-408a-9626-c9b6fcfef932"}
+{"event": "asgi_request", "ts_ns": 1796187522407204714, "request_tag": "10140", "started_ns": 1796187522392225028, "request_id": "103f8165-95b9-4ffd-84af-96306ef12ff0"}
+{"event": "pool_checkin", "ts_ns": 1796187522409510699, "checked_out": 6, "request_tag": "10138"}
+{"event": "asgi_request", "ts_ns": 1796187522410874535, "request_tag": "10138", "started_ns": 1796187522390328400, "request_id": "716a4664-1889-4d54-998a-30e85b432864"}
+{"event": "pool_checkin", "ts_ns": 1796187522412486304, "checked_out": 5, "request_tag": "10136"}
+{"event": "pool_checkin", "ts_ns": 1796187522412641018, "checked_out": 4, "request_tag": "10133"}
+{"event": "asgi_request", "ts_ns": 1796187522412946438, "request_tag": "10136", "started_ns": 1796187522382303656, "request_id": "b57a05fa-a6b6-43df-8214-4e9f5a1aee58"}
+{"event": "asgi_request", "ts_ns": 1796187522413250837, "request_tag": "10133", "started_ns": 1796187522390249611, "request_id": "ab348310-cd4e-429f-b103-56793a8269a6"}
+{"event": "pool_checkin", "ts_ns": 1796187522413645662, "checked_out": 3, "request_tag": "10141"}
+{"event": "pool_checkin", "ts_ns": 1796187522414693010, "checked_out": 2, "request_tag": "10143"}
+{"event": "pool_checkin", "ts_ns": 1796187522415747129, "checked_out": 1, "request_tag": "10137"}
+{"event": "asgi_request", "ts_ns": 1796187522414825289, "request_tag": "10141", "started_ns": 1796187522390410894, "request_id": "0d70a162-3a7d-48e0-8c7b-928aa5f04732"}
+{"event": "pool_checkin", "ts_ns": 1796187522415832557, "checked_out": 0, "request_tag": "10139"}
+{"event": "pool_sample", "ts_ns": 1796187522415954361, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187522416298219, "checked_out": 1, "request_tag": "10142"}
+{"event": "pool_acquire", "ts_ns": 1796187522416318520, "started_ns": 1796187522394462220, "duration_ns": 21855069, "outcome": "ok", "request_tag": "10142"}
+{"event": "asgi_request", "ts_ns": 1796187522417136763, "request_tag": "10143", "started_ns": 1796187522392294273, "request_id": "c0aaa443-e69b-4e0a-b4af-0688da3fb94c"}
+{"event": "pool_checkout", "ts_ns": 1796187522417645079, "checked_out": 2, "request_tag": "10135"}
+{"event": "pool_acquire", "ts_ns": 1796187522417812021, "started_ns": 1796187522397063160, "duration_ns": 20747459, "outcome": "ok", "request_tag": "10135"}
+{"event": "asgi_request", "ts_ns": 1796187522417778270, "request_tag": "10137", "started_ns": 1796187522382571369, "request_id": "6cc64c72-ab82-43a3-b829-1ebcfc970d73"}
+{"event": "asgi_request", "ts_ns": 1796187522418587249, "request_tag": "10139", "started_ns": 1796187522390373067, "request_id": "1ef69e87-3628-4574-870d-8fcf4b6515f2"}
+{"event": "pool_checkin", "ts_ns": 1796187522421121017, "checked_out": 1, "request_tag": "10142"}
+{"event": "asgi_request", "ts_ns": 1796187522424175942, "request_tag": "10142", "started_ns": 1796187522392340382, "request_id": "c5a24a46-18b8-4cd0-ae15-0ecbc57963e9"}
+{"event": "pool_sample", "ts_ns": 1796187522426068134, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187522429649290, "checked_out": 0, "request_tag": "10135"}
+{"event": "asgi_request", "ts_ns": 1796187522430145999, "request_tag": "10135", "started_ns": 1796187522379245757, "request_id": "4eab2210-98b1-4194-9a4c-1b32b953e670"}
+{"event": "pool_sample", "ts_ns": 1796187522436287635, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522446383220, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522456477343, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522466574481, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522476675624, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522486787243, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522496883540, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522506979896, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522517073137, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522527171347, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522537268584, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522547365201, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522557466805, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522567574198, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522578188806, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187522582910021, "checked_out": 1, "request_tag": "10149"}
+{"event": "pool_acquire", "ts_ns": 1796187522582939235, "started_ns": 1796187522580251003, "duration_ns": 2685136, "outcome": "ok", "request_tag": "10149"}
+{"event": "pool_checkout", "ts_ns": 1796187522584353987, "checked_out": 2, "request_tag": "10150"}
+{"event": "pool_acquire", "ts_ns": 1796187522584500738, "started_ns": 1796187522583523616, "duration_ns": 974809, "outcome": "ok", "request_tag": "10150"}
+{"event": "pool_sample", "ts_ns": 1796187522588922913, "checked_out": 2}
+{"event": "pool_checkin", "ts_ns": 1796187522589916390, "checked_out": 1, "request_tag": "10149"}
+{"event": "pool_checkout", "ts_ns": 1796187522590461292, "checked_out": 2, "request_tag": "10144"}
+{"event": "pool_acquire", "ts_ns": 1796187522590486570, "started_ns": 1796187522587612698, "duration_ns": 2872349, "outcome": "ok", "request_tag": "10144"}
+{"event": "pool_checkin", "ts_ns": 1796187522592773486, "checked_out": 1, "request_tag": "10150"}
+{"event": "pool_checkout", "ts_ns": 1796187522594125033, "checked_out": 2, "request_tag": "10146"}
+{"event": "pool_acquire", "ts_ns": 1796187522594173496, "started_ns": 1796187522591339075, "duration_ns": 2833070, "outcome": "ok", "request_tag": "10146"}
+{"event": "pool_checkout", "ts_ns": 1796187522594259266, "checked_out": 3, "request_tag": "10147"}
+{"event": "pool_acquire", "ts_ns": 1796187522595481187, "started_ns": 1796187522590411516, "duration_ns": 5067738, "outcome": "ok", "request_tag": "10147"}
+{"event": "pool_checkout", "ts_ns": 1796187522595772556, "checked_out": 4, "request_tag": "10155"}
+{"event": "asgi_request", "ts_ns": 1796187522596234342, "request_tag": "10150", "started_ns": 1796187522582570099, "request_id": "5a89b31b-ec29-46f4-aafd-9df2652ba2b6"}
+{"event": "pool_acquire", "ts_ns": 1796187522596817330, "started_ns": 1796187522593475134, "duration_ns": 3340474, "outcome": "ok", "request_tag": "10155"}
+{"event": "pool_checkout", "ts_ns": 1796187522597242952, "checked_out": 5, "request_tag": "10153"}
+{"event": "pool_acquire", "ts_ns": 1796187522597759731, "started_ns": 1796187522591469280, "duration_ns": 6288227, "outcome": "ok", "request_tag": "10153"}
+{"event": "pool_checkin", "ts_ns": 1796187522597806511, "checked_out": 4, "request_tag": "10144"}
+{"event": "pool_checkout", "ts_ns": 1796187522599542338, "checked_out": 5, "request_tag": "10152"}
+{"event": "pool_acquire", "ts_ns": 1796187522600179658, "started_ns": 1796187522591187986, "duration_ns": 8989658, "outcome": "ok", "request_tag": "10152"}
+{"event": "pool_checkout", "ts_ns": 1796187522600721344, "checked_out": 6, "request_tag": "10151"}
+{"event": "pool_acquire", "ts_ns": 1796187522600809537, "started_ns": 1796187522593030924, "duration_ns": 7777372, "outcome": "ok", "request_tag": "10151"}
+{"event": "pool_checkout", "ts_ns": 1796187522601105062, "checked_out": 7, "request_tag": "10145"}
+{"event": "pool_acquire", "ts_ns": 1796187522601393477, "started_ns": 1796187522593948256, "duration_ns": 7443338, "outcome": "ok", "request_tag": "10145"}
+{"event": "asgi_request", "ts_ns": 1796187522602385983, "request_tag": "10144", "started_ns": 1796187522586448694, "request_id": "ba393979-bcec-4a84-b812-319be299242d"}
+{"event": "pool_checkout", "ts_ns": 1796187522602407876, "checked_out": 8, "request_tag": "10148"}
+{"event": "pool_acquire", "ts_ns": 1796187522603043774, "started_ns": 1796187522591582982, "duration_ns": 11458609, "outcome": "ok", "request_tag": "10148"}
+{"event": "pool_checkin", "ts_ns": 1796187522603067580, "checked_out": 7, "request_tag": "10146"}
+{"event": "pool_checkin", "ts_ns": 1796187522605653538, "checked_out": 6, "request_tag": "10147"}
+{"event": "pool_checkout", "ts_ns": 1796187522605823133, "checked_out": 7, "request_tag": "10154"}
+{"event": "pool_acquire", "ts_ns": 1796187522605901261, "started_ns": 1796187522593164876, "duration_ns": 12734843, "outcome": "ok", "request_tag": "10154"}
+{"event": "pool_sample", "ts_ns": 1796187522605930064, "checked_out": 7}
+{"event": "asgi_request", "ts_ns": 1796187522606847116, "request_tag": "10146", "started_ns": 1796187522588645976, "request_id": "65740d9f-1889-49e9-84b7-8e54ca7e4c29"}
+{"event": "pool_checkin", "ts_ns": 1796187522607324936, "checked_out": 6, "request_tag": "10155"}
+{"event": "pool_checkin", "ts_ns": 1796187522607820283, "checked_out": 5, "request_tag": "10153"}
+{"event": "pool_checkin", "ts_ns": 1796187522608001106, "checked_out": 4, "request_tag": "10148"}
+{"event": "pool_checkin", "ts_ns": 1796187522608572567, "checked_out": 3, "request_tag": "10152"}
+{"event": "pool_checkin", "ts_ns": 1796187522609047583, "checked_out": 2, "request_tag": "10145"}
+{"event": "pool_checkin", "ts_ns": 1796187522609144549, "checked_out": 1, "request_tag": "10151"}
+{"event": "asgi_request", "ts_ns": 1796187522609187433, "request_tag": "10147", "started_ns": 1796187522587869475, "request_id": "dcb9c1cd-2ed3-4514-8b0a-55050bb9aec3"}
+{"event": "asgi_request", "ts_ns": 1796187522609479283, "request_tag": "10155", "started_ns": 1796187522592480875, "request_id": "cf4f9b0f-8714-4311-aea2-6c83546fdd67"}
+{"event": "asgi_request", "ts_ns": 1796187522610264267, "request_tag": "10153", "started_ns": 1796187522588759346, "request_id": "d4ef323c-6965-4b9b-837c-75edfa850297"}
+{"event": "pool_checkout", "ts_ns": 1796187522610675226, "checked_out": 2, "request_tag": "10149"}
+{"event": "pool_acquire", "ts_ns": 1796187522610734495, "started_ns": 1796187522598545355, "duration_ns": 12187508, "outcome": "ok", "request_tag": "10149"}
+{"event": "asgi_request", "ts_ns": 1796187522611055870, "request_tag": "10148", "started_ns": 1796187522588859267, "request_id": "84264232-51a4-41bb-a427-bc06b6025269"}
+{"event": "asgi_request", "ts_ns": 1796187522611318045, "request_tag": "10152", "started_ns": 1796187522588544393, "request_id": "96c253bd-d9b3-445c-8d6b-7800c10ffacf"}
+{"event": "pool_checkin", "ts_ns": 1796187522613006500, "checked_out": 1, "request_tag": "10154"}
+{"event": "asgi_request", "ts_ns": 1796187522613229375, "request_tag": "10145", "started_ns": 1796187522590850558, "request_id": "9c1ae646-a865-40d2-90dd-8e5b53ea9aea"}
+{"event": "asgi_request", "ts_ns": 1796187522614048429, "request_tag": "10151", "started_ns": 1796187522592422457, "request_id": "a2cea940-2788-413f-b690-a693dcc0646b"}
+{"event": "asgi_request", "ts_ns": 1796187522615094847, "request_tag": "10154", "started_ns": 1796187522592520094, "request_id": "a968575a-c38c-4a35-a8bd-1e8fccc319c7"}
+{"event": "pool_sample", "ts_ns": 1796187522616340144, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187522625314689, "checked_out": 0, "request_tag": "10149"}
+{"event": "asgi_request", "ts_ns": 1796187522626016868, "request_tag": "10149", "started_ns": 1796187522579114491, "request_id": "6ef5f36e-ecb9-4901-b181-860900717240"}
+{"event": "pool_sample", "ts_ns": 1796187522626561358, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522636836394, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522646933661, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522657028746, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522667131621, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522677225054, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522687318556, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522697418868, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522707518939, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522717620864, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522727719564, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522737816902, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522747914570, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522758008142, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522768142986, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522778247775, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187522783866884, "checked_out": 1, "request_tag": "10156"}
+{"event": "pool_acquire", "ts_ns": 1796187522783898091, "started_ns": 1796187522782497561, "duration_ns": 1397616, "outcome": "ok", "request_tag": "10156"}
+{"event": "pool_sample", "ts_ns": 1796187522788575420, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187522788678035, "checked_out": 0, "request_tag": "10156"}
+{"event": "pool_checkout", "ts_ns": 1796187522791895625, "checked_out": 1, "request_tag": "10166"}
+{"event": "pool_acquire", "ts_ns": 1796187522792205431, "started_ns": 1796187522791479367, "duration_ns": 724132, "outcome": "ok", "request_tag": "10166"}
+{"event": "pool_checkout", "ts_ns": 1796187522792634798, "checked_out": 2, "request_tag": "10162"}
+{"event": "pool_acquire", "ts_ns": 1796187522794278936, "started_ns": 1796187522790727554, "duration_ns": 3549059, "outcome": "ok", "request_tag": "10162"}
+{"event": "pool_checkout", "ts_ns": 1796187522795417683, "checked_out": 3, "request_tag": "10161"}
+{"event": "pool_acquire", "ts_ns": 1796187522795513417, "started_ns": 1796187522790856689, "duration_ns": 4655186, "outcome": "ok", "request_tag": "10161"}
+{"event": "pool_checkout", "ts_ns": 1796187522796173662, "checked_out": 4, "request_tag": "10158"}
+{"event": "pool_acquire", "ts_ns": 1796187522796205440, "started_ns": 1796187522791198594, "duration_ns": 5005564, "outcome": "ok", "request_tag": "10158"}
+{"event": "pool_checkout", "ts_ns": 1796187522800060860, "checked_out": 5, "request_tag": "10160"}
+{"event": "pool_acquire", "ts_ns": 1796187522800096524, "started_ns": 1796187522790567933, "duration_ns": 9527158, "outcome": "ok", "request_tag": "10160"}
+{"event": "pool_checkout", "ts_ns": 1796187522802008576, "checked_out": 6, "request_tag": "10163"}
+{"event": "pool_acquire", "ts_ns": 1796187522802104120, "started_ns": 1796187522790980345, "duration_ns": 11122323, "outcome": "ok", "request_tag": "10163"}
+{"event": "pool_checkin", "ts_ns": 1796187522802949534, "checked_out": 5, "request_tag": "10160"}
+{"event": "pool_checkout", "ts_ns": 1796187522803022073, "checked_out": 6, "request_tag": "10167"}
+{"event": "pool_acquire", "ts_ns": 1796187522803035003, "started_ns": 1796187522791315039, "duration_ns": 11718791, "outcome": "ok", "request_tag": "10167"}
+{"event": "pool_checkout", "ts_ns": 1796187522803291790, "checked_out": 7, "request_tag": "10165"}
+{"event": "pool_acquire", "ts_ns": 1796187522803353753, "started_ns": 1796187522791084983, "duration_ns": 12267909, "outcome": "ok", "request_tag": "10165"}
+{"event": "pool_checkin", "ts_ns": 1796187522803587615, "checked_out": 6, "request_tag": "10163"}
+{"event": "asgi_request", "ts_ns": 1796187522804409524, "request_tag": "10160", "started_ns": 1796187522788137781, "request_id": "56341219-280c-41eb-97a7-7d7c3aa5fdfe"}
+{"event": "pool_checkout", "ts_ns": 1796187522804438437, "checked_out": 7, "request_tag": "10164"}
+{"event": "pool_acquire", "ts_ns": 1796187522806767458, "started_ns": 1796187522790046518, "duration_ns": 16718036, "outcome": "ok", "request_tag": "10164"}
+{"event": "pool_checkin", "ts_ns": 1796187522806795189, "checked_out": 6, "request_tag": "10166"}
+{"event": "pool_checkin", "ts_ns": 1796187522807737590, "checked_out": 5, "request_tag": "10161"}
+{"event": "pool_checkin", "ts_ns": 1796187522807917511, "checked_out": 4, "request_tag": "10158"}
+{"event": "asgi_request", "ts_ns": 1796187522808081538, "request_tag": "10163", "started_ns": 1796187522789062554, "request_id": "1b6670c3-ece5-427a-9171-32093f9b5af3"}
+{"event": "asgi_request", "ts_ns": 1796187522808426849, "request_tag": "10166", "started_ns": 1796187522789235235, "request_id": "78528372-fdf6-4e0c-9a00-e15b868ae5ce"}
+{"event": "asgi_request", "ts_ns": 1796187522808657807, "request_tag": "10161", "started_ns": 1796187522785298171, "request_id": "eb1ff734-7427-4e34-8b86-2a5d5d275fb9"}
+{"event": "pool_checkin", "ts_ns": 1796187522808998450, "checked_out": 3, "request_tag": "10162"}
+{"event": "pool_sample", "ts_ns": 1796187522809219803, "checked_out": 3}
+{"event": "pool_checkout", "ts_ns": 1796187522809370571, "checked_out": 4, "request_tag": "10159"}
+{"event": "pool_acquire", "ts_ns": 1796187522809394908, "started_ns": 1796187522790355513, "duration_ns": 19038033, "outcome": "ok", "request_tag": "10159"}
+{"event": "asgi_request", "ts_ns": 1796187522809929543, "request_tag": "10158", "started_ns": 1796187522789159540, "request_id": "a2349388-f318-4443-85c6-72b66b5fc022"}
+{"event": "pool_checkin", "ts_ns": 1796187522810062744, "checked_out": 3, "request_tag": "10167"}
+{"event": "pool_checkout", "ts_ns": 1796187522810524290, "checked_out": 4, "request_tag": "10156"}
+{"event": "pool_acquire", "ts_ns": 1796187522810619523, "started_ns": 1796187522792452384, "duration_ns": 18165487, "outcome": "ok", "request_tag": "10156"}
+{"event": "pool_checkin", "ts_ns": 1796187522811272658, "checked_out": 3, "request_tag": "10165"}
+{"event": "asgi_request", "ts_ns": 1796187522811415703, "request_tag": "10162", "started_ns": 1796187522788194176, "request_id": "ef761c24-a719-46ac-b0c8-a762f5d8df94"}
+{"event": "pool_checkout", "ts_ns": 1796187522811882437, "checked_out": 4, "request_tag": "10157"}
+{"event": "pool_acquire", "ts_ns": 1796187522812159835, "started_ns": 1796187522793614194, "duration_ns": 18543817, "outcome": "ok", "request_tag": "10157"}
+{"event": "pool_checkin", "ts_ns": 1796187522812505786, "checked_out": 3, "request_tag": "10159"}
+{"event": "pool_checkin", "ts_ns": 1796187522812953561, "checked_out": 2, "request_tag": "10164"}
+{"event": "asgi_request", "ts_ns": 1796187522813581928, "request_tag": "10167", "started_ns": 1796187522789196025, "request_id": "9e700707-258b-4448-9fcd-13227502413b"}
+{"event": "asgi_request", "ts_ns": 1796187522814987826, "request_tag": "10165", "started_ns": 1796187522789119821, "request_id": "7da59752-a252-4c09-bd95-5b3f75759077"}
+{"event": "asgi_request", "ts_ns": 1796187522816433275, "request_tag": "10159", "started_ns": 1796187522787501672, "request_id": "e513fc64-89a0-4af9-9674-65bcb11ef471"}
+{"event": "asgi_request", "ts_ns": 1796187522817991103, "request_tag": "10164", "started_ns": 1796187522787438587, "request_id": "37d50c6f-0fe5-4e38-aa3f-84b35a04ca06"}
+{"event": "pool_checkin", "ts_ns": 1796187522818228010, "checked_out": 1, "request_tag": "10157"}
+{"event": "pool_sample", "ts_ns": 1796187522821708836, "checked_out": 1}
+{"event": "asgi_request", "ts_ns": 1796187522821761986, "request_tag": "10157", "started_ns": 1796187522786122343, "request_id": "874f25eb-5106-4203-a35e-5f4fa257dad3"}
+{"event": "pool_checkin", "ts_ns": 1796187522825121920, "checked_out": 0, "request_tag": "10156"}
+{"event": "asgi_request", "ts_ns": 1796187522826174786, "request_tag": "10156", "started_ns": 1796187522780788535, "request_id": "ff658495-fb19-43e9-a785-38740491fe7a"}
+{"event": "pool_sample", "ts_ns": 1796187522831888157, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522841987728, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522852076774, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522862172810, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522872270168, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522882365072, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522892440826, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522902542712, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522912641572, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522922737517, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522932839903, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522942947145, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522953049010, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522963146127, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187522973245858, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187522986094122, "checked_out": 1, "request_tag": "10171"}
+{"event": "pool_acquire", "ts_ns": 1796187522986123667, "started_ns": 1796187522981658527, "duration_ns": 4462466, "outcome": "ok", "request_tag": "10171"}
+{"event": "pool_sample", "ts_ns": 1796187522986472502, "checked_out": 1}
+{"event": "pool_checkout", "ts_ns": 1796187522986560335, "checked_out": 2, "request_tag": "10170"}
+{"event": "pool_acquire", "ts_ns": 1796187522987294742, "started_ns": 1796187522982645885, "duration_ns": 4645932, "outcome": "ok", "request_tag": "10170"}
+{"event": "pool_checkout", "ts_ns": 1796187522989814689, "checked_out": 3, "request_tag": "10168"}
+{"event": "pool_acquire", "ts_ns": 1796187522990029854, "started_ns": 1796187522987784510, "duration_ns": 2243231, "outcome": "ok", "request_tag": "10168"}
+{"event": "pool_checkout", "ts_ns": 1796187522991746531, "checked_out": 4, "request_tag": "10172"}
+{"event": "pool_acquire", "ts_ns": 1796187522993084998, "started_ns": 1796187522990328394, "duration_ns": 2754751, "outcome": "ok", "request_tag": "10172"}
+{"event": "pool_checkout", "ts_ns": 1796187522996541357, "checked_out": 5, "request_tag": "10173"}
+{"event": "pool_acquire", "ts_ns": 1796187522996868300, "started_ns": 1796187522983119028, "duration_ns": 13746507, "outcome": "ok", "request_tag": "10173"}
+{"event": "pool_checkout", "ts_ns": 1796187522997000990, "checked_out": 6, "request_tag": "10169"}
+{"event": "pool_acquire", "ts_ns": 1796187522998271585, "started_ns": 1796187522989431452, "duration_ns": 8837639, "outcome": "ok", "request_tag": "10169"}
+{"event": "pool_checkin", "ts_ns": 1796187522998729255, "checked_out": 5, "request_tag": "10171"}
+{"event": "pool_checkout", "ts_ns": 1796187522998806501, "checked_out": 6, "request_tag": "10175"}
+{"event": "pool_acquire", "ts_ns": 1796187522998820813, "started_ns": 1796187522992479345, "duration_ns": 6340255, "outcome": "ok", "request_tag": "10175"}
+{"event": "pool_checkin", "ts_ns": 1796187522999576421, "checked_out": 5, "request_tag": "10168"}
+{"event": "pool_checkout", "ts_ns": 1796187523004999314, "checked_out": 6, "request_tag": "10179"}
+{"event": "pool_acquire", "ts_ns": 1796187523005053636, "started_ns": 1796187522992921742, "duration_ns": 12130502, "outcome": "ok", "request_tag": "10179"}
+{"event": "pool_checkin", "ts_ns": 1796187523005770827, "checked_out": 5, "request_tag": "10170"}
+{"event": "asgi_request", "ts_ns": 1796187523006346555, "request_tag": "10168", "started_ns": 1796187522984204164, "request_id": "222fa39f-4bde-4925-958b-fac8111997dd"}
+{"event": "pool_checkout", "ts_ns": 1796187523006476781, "checked_out": 6, "request_tag": "10177"}
+{"event": "pool_acquire", "ts_ns": 1796187523006551634, "started_ns": 1796187522992630503, "duration_ns": 13919659, "outcome": "ok", "request_tag": "10177"}
+{"event": "asgi_request", "ts_ns": 1796187523007849019, "request_tag": "10170", "started_ns": 1796187522980190344, "request_id": "e135233f-a4fb-4a65-8df7-15c926efa79e"}
+{"event": "pool_checkout", "ts_ns": 1796187523007982230, "checked_out": 7, "request_tag": "10176"}
+{"event": "pool_acquire", "ts_ns": 1796187523008000998, "started_ns": 1796187522992777735, "duration_ns": 15222082, "outcome": "ok", "request_tag": "10176"}
+{"event": "pool_sample", "ts_ns": 1796187523008315853, "checked_out": 7}
+{"event": "pool_checkout", "ts_ns": 1796187523008404246, "checked_out": 8, "request_tag": "10174"}
+{"event": "pool_acquire", "ts_ns": 1796187523008420400, "started_ns": 1796187522988318084, "duration_ns": 20100974, "outcome": "ok", "request_tag": "10174"}
+{"event": "pool_checkin", "ts_ns": 1796187523008656676, "checked_out": 7, "request_tag": "10173"}
+{"event": "pool_checkin", "ts_ns": 1796187523009890476, "checked_out": 6, "request_tag": "10175"}
+{"event": "pool_checkout", "ts_ns": 1796187523010024308, "checked_out": 7, "request_tag": "10171"}
+{"event": "pool_acquire", "ts_ns": 1796187523010107633, "started_ns": 1796187523003794909, "duration_ns": 6311171, "outcome": "ok", "request_tag": "10171"}
+{"event": "pool_checkin", "ts_ns": 1796187523011297827, "checked_out": 6, "request_tag": "10169"}
+{"event": "pool_checkin", "ts_ns": 1796187523011823309, "checked_out": 5, "request_tag": "10172"}
+{"event": "pool_checkin", "ts_ns": 1796187523012829726, "checked_out": 4, "request_tag": "10179"}
+{"event": "asgi_request", "ts_ns": 1796187523013436230, "request_tag": "10173", "started_ns": 1796187522980480622, "request_id": "fbb0b0c5-1cf1-47ef-87e1-8cb7da09f7f7"}
+{"event": "pool_checkin", "ts_ns": 1796187523013876573, "checked_out": 3, "request_tag": "10177"}
+{"event": "asgi_request", "ts_ns": 1796187523015159907, "request_tag": "10175", "started_ns": 1796187522991165976, "request_id": "58b9f490-0783-444b-9500-5a5679baab18"}
+{"event": "pool_checkin", "ts_ns": 1796187523015243313, "checked_out": 2, "request_tag": "10176"}
+{"event": "pool_checkin", "ts_ns": 1796187523016197852, "checked_out": 1, "request_tag": "10174"}
+{"event": "pool_checkout", "ts_ns": 1796187523016406807, "checked_out": 2, "request_tag": "10178"}
+{"event": "pool_acquire", "ts_ns": 1796187523017318570, "started_ns": 1796187522996383559, "duration_ns": 20933098, "outcome": "ok", "request_tag": "10178"}
+{"event": "asgi_request", "ts_ns": 1796187523016488910, "request_tag": "10169", "started_ns": 1796187522983828578, "request_id": "6fa65bb3-b7b3-4485-acf0-7db87a5c6702"}
+{"event": "pool_sample", "ts_ns": 1796187523018518129, "checked_out": 2}
+{"event": "asgi_request", "ts_ns": 1796187523018794004, "request_tag": "10172", "started_ns": 1796187522985707500, "request_id": "5a2a9776-ab37-4701-b075-5f37e2f3c9f0"}
+{"event": "asgi_request", "ts_ns": 1796187523019175169, "request_tag": "10179", "started_ns": 1796187522992040824, "request_id": "aabb0089-e37d-4e7c-bf0d-1296953daf32"}
+{"event": "asgi_request", "ts_ns": 1796187523019545607, "request_tag": "10177", "started_ns": 1796187522991235991, "request_id": "02e4e1af-5c6e-4b81-ac09-d887955c8140"}
+{"event": "asgi_request", "ts_ns": 1796187523019770626, "request_tag": "10176", "started_ns": 1796187522991279326, "request_id": "51aa164a-72a6-4d74-bb84-9cbb9e86ec96"}
+{"event": "pool_checkin", "ts_ns": 1796187523021546012, "checked_out": 1, "request_tag": "10171"}
+{"event": "asgi_request", "ts_ns": 1796187523021897862, "request_tag": "10174", "started_ns": 1796187522984270314, "request_id": "62513bfc-c35c-4fa8-947c-990118534bbf"}
+{"event": "asgi_request", "ts_ns": 1796187523022203974, "request_tag": "10171", "started_ns": 1796187522980039397, "request_id": "308f6663-84c2-4f7c-8e4e-121bf687ff02"}
+{"event": "pool_checkin", "ts_ns": 1796187523023512295, "checked_out": 0, "request_tag": "10178"}
+{"event": "pool_checkout", "ts_ns": 1796187523027569940, "checked_out": 1, "request_tag": "10178"}
+{"event": "pool_acquire", "ts_ns": 1796187523027595138, "started_ns": 1796187523027390670, "duration_ns": 202395, "outcome": "ok", "request_tag": "10178"}
+{"event": "pool_sample", "ts_ns": 1796187523028676728, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187523034509599, "checked_out": 0, "request_tag": "10178"}
+{"event": "asgi_request", "ts_ns": 1796187523035045226, "request_tag": "10178", "started_ns": 1796187522992097299, "request_id": "cd988bfe-fcf7-453f-bd31-b37c64435a1f"}
+{"event": "pool_sample", "ts_ns": 1796187523038787927, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523048864263, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523058959969, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523069054763, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523079153112, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523089247175, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523099347807, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523109444144, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523119535773, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523129628183, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523139726072, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523149824822, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523159918884, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523170010614, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523180115553, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523190220953, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523200330689, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523210584353, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523220712066, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523230818388, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523241722311, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523251854741, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187523258620167, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187523258645355, "started_ns": 1796187523258353375, "duration_ns": 289537, "outcome": "ok", "request_tag": null}
+{"event": "pool_checkin", "ts_ns": 1796187523259897092, "checked_out": 0, "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187523262076727, "checked_out": 0}
+{"event": "pool_checkout", "ts_ns": 1796187523262282948, "checked_out": 1, "request_tag": null}
+{"event": "pool_acquire", "ts_ns": 1796187523262302687, "started_ns": 1796187523262011639, "duration_ns": 289346, "outcome": "ok", "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187523275671546, "checked_out": 1}
+{"event": "pool_sample", "ts_ns": 1796187523285868454, "checked_out": 1}
+{"event": "pool_sample", "ts_ns": 1796187523296321968, "checked_out": 1}
+{"event": "pool_checkin", "ts_ns": 1796187523302788424, "checked_out": 0, "request_tag": null}
+{"event": "pool_sample", "ts_ns": 1796187523306440448, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523316550014, "checked_out": 0}
+{"event": "pool_sample", "ts_ns": 1796187523326616055, "checked_out": 0}
