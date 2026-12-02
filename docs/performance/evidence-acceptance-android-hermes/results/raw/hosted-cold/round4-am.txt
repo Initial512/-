@@ -1,0 +1,7 @@
+Starting: Intent { cmp=com.aihealth.mvp/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.aihealth.mvp/.MainActivity
+TotalTime: 542
+WaitTime: 551
+Complete

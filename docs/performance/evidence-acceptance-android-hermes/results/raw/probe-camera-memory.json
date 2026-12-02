@@ -1,0 +1,8 @@
+{
+  "samples": 33,
+  "pssPeakKb": 368564,
+  "rssPeakKb": 512696,
+  "pssMedianKb": 250031,
+  "note": "dumpsys meminfo polling (~0.08s sleep + command latency) during one real capture",
+  "archiveScope": "summary only; the 33 individual meminfo outputs are not archived"
+}

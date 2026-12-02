@@ -1,0 +1,72 @@
+Resolved "preview" environment for the build. Learn more: https://docs.expo.dev/eas/environment-variables/#setting-the-environment-for-your-builds
+No environment variables with visibility "Plain text" and "Sensitive" found for the "preview" environment on EAS.
+Environment variables loaded from the "hosted-internal" build profile "env" configuration: APP_VARIANT, EXPO_PUBLIC_HOSTED_INTERNAL, EXPO_PUBLIC_ACCOUNT_API_URL, EXPO_PUBLIC_ACCOUNT_DEV, EXPO_PUBLIC_INTERNAL_BUILD, EXPO_PUBLIC_PHOTO_TEMP_PROTOTYPE.
+
+
+
+✔ Using remote Android credentials (Expo server)
+✔ Using Keystore from configuration: Build Credentials FS8WUE-ZCK (default)
+
+Compressing project files and uploading to EAS Build. Learn more: https://expo.fyi/eas-build-archive
+- Compressing project files
+- Uploading to EAS Build (0 / 25.7 MB)
+✔ Uploaded to EAS 4s
+- Computing project fingerprint
+✔ Computed project fingerprint
+
+See logs: https://expo.dev/accounts/<redacted-eas-account>/projects/app/builds/472e1890-ebc9-4f19-8c86-ba43e936ca87
+
+Waiting for build to complete. You can press Ctrl+C to exit.
+- Waiting for build to complete.
+✖ Build failed
+[
+  {
+    "id": "472e1890-ebc9-4f19-8c86-ba43e936ca87",
+    "status": "ERRORED",
+    "platform": "ANDROID",
+    "error": {
+      "errorCode": "UNKNOWN_ERROR",
+      "message": "Unknown error. See logs of the Install dependencies build phase for more information."
+    },
+    "artifacts": {},
+    "fingerprint": {
+      "id": "01a234e4-cb32-7754-abce-dc92d327d86f",
+      "hash": "e5dab084376511df58714bca88b65e16a8193b6a"
+    },
+    "initiatingActor": {
+      "id": "<redacted-eas-actor-id>",
+      "displayName": "<redacted-eas-username>"
+    },
+    "logFiles": [
+      "<redacted-signed-log-url>"
+    ],
+    "app": {
+      "id": "b471d863-d2f8-4935-a344-57b99d0b343c",
+      "name": "健康app",
+      "slug": "app",
+      "ownerAccount": {
+        "id": "<redacted-eas-account-id>",
+        "name": "<redacted-eas-account>"
+      }
+    },
+    "distribution": "INTERNAL",
+    "buildProfile": "hosted-internal",
+    "appIdentifier": "com.aihealth.mvp",
+    "sdkVersion": "58.0.0",
+    "appVersion": "0.4.9",
+    "appBuildVersion": "70",
+    "gitCommitHash": "36d01024557434654e94f769a81913b6a5a5429c",
+    "gitCommitMessage": "docs(perf): archive P1-15 album backfill verification",
+    "priority": "NORMAL",
+    "createdAt": "2026-12-02T03:55:39.146Z",
+    "updatedAt": "2026-12-02T03:55:55.657Z",
+    "completedAt": "2026-12-02T03:55:55.551Z",
+    "expirationDate": "2026-12-16T03:55:39.177Z",
+    "isForIosSimulator": false,
+    "metrics": {
+      "buildWaitTime": 2083,
+      "buildQueueTime": 5471,
+      "buildDuration": 8851
+    }
+  }
+]

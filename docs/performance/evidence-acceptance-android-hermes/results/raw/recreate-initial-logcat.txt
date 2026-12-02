@@ -1,0 +1,12 @@
+--------- beginning of main
+         1796185135.679 29990 29990 I AcceptPicker: ACCEPT_PICKER {"event":"activity_create","activity":134324641}
+         1796185136.243 29990 29990 I AcceptPicker: ACCEPT_PICKER {"event":"start_pick","requestCode":20480,"activity":134324641}
+         1796185136.269 29990 30030 I AcceptPicker: ACCEPT_PICKER {"event":"await_activity_recreate","action":"recreate","requestCode":20480,"importCount":0}
+         1796185138.730 29990 29990 I AcceptPicker: ACCEPT_PICKER {"event":"activity_result","requestCode":20480,"resultCode":0,"activity":134324641}
+         1796185138.730 29990 29990 I AcceptPicker: ACCEPT_PICKER {"event":"real_result_deliberately_dropped","requestCode":20480}
+         1796185138.740 29990 29990 I AcceptPicker: ACCEPT_PICKER {"event":"activity_destroy","activity":134324641}
+         1796185138.747 29990 29990 I AcceptPicker: ACCEPT_PICKER {"event":"activity_create","activity":191978134}
+         1796185138.873 29990 29990 I AcceptPicker: ACCEPT_PICKER {"event":"start_pick","requestCode":20481,"activity":191978134}
+         1796185139.189 29990 30030 I AcceptPicker: ACCEPT_PICKER {"event":"await_retry_selection","action":"recreate","requestCode":20481,"importCount":0}
+         1796185169.195 29990 30030 I AcceptPicker: ACCEPT_PICKER {"event":"finished","action":"recreate","requestCode":-1,"importCount":0}
+         1796185169.336 29990 29990 I AcceptPicker: ACCEPT_PICKER {"event":"activity_destroy","activity":191978134}

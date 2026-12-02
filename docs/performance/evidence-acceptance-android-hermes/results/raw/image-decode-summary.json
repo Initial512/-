@@ -1,0 +1,49 @@
+{
+  "source": "image-decode-samples-live.txt",
+  "sampleCount": 80,
+  "summaryCount": 1,
+  "invalidLines": 0,
+  "roundsPerCase": 20,
+  "warmupRoundsPerCase": 2,
+  "percentileMethod": "nearest-rank",
+  "timing": "ControllerListener.onSubmit-to-onFinalImageSet",
+  "memorySampleIntervalMs": 5,
+  "cases": [
+    {
+      "case": "boundedPreview/camera",
+      "roundCount": 20,
+      "decodedSizes": [[1306, 980]],
+      "p50ElapsedMs": 37.454271,
+      "p95ElapsedMs": 42.80901,
+      "totalPssKbPeak": 257011,
+      "nativeHeapKbPeak": 47925
+    },
+    {
+      "case": "mainFallback/list",
+      "roundCount": 20,
+      "decodedSizes": [[256, 192]],
+      "p50ElapsedMs": 45.044063,
+      "p95ElapsedMs": 54.812292,
+      "totalPssKbPeak": 233031,
+      "nativeHeapKbPeak": 36005
+    },
+    {
+      "case": "originalFallback/camera",
+      "roundCount": 20,
+      "decodedSizes": [[1280, 960]],
+      "p50ElapsedMs": 56.444896,
+      "p95ElapsedMs": 61.068178,
+      "totalPssKbPeak": 255012,
+      "nativeHeapKbPeak": 51451
+    },
+    {
+      "case": "primary320/list",
+      "roundCount": 20,
+      "decodedSizes": [[240, 180]],
+      "p50ElapsedMs": 42.113177,
+      "p95ElapsedMs": 53.595989,
+      "totalPssKbPeak": 220704,
+      "nativeHeapKbPeak": 27225
+    }
+  ]
+}

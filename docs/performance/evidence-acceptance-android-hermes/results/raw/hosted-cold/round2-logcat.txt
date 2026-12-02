@@ -1,0 +1,11 @@
+--------- beginning of system
+         1796190086.382  2768  8633 W ActivityTaskManager: callingPackage for (uid=2000, pid=26859) has no WPC
+         1796190086.385  2768  8633 I ActivityTaskManager: isKeyguardEditor: false, newTransition: TransitionRecord{846d690 id=4257 type=OPEN flags=0x0}
+         1796190086.392  2768  8633 I ActivityTaskManager: moveTaskToFront: Task{afb9baf #1396 type=standard A=10055:com.aihealth.mvp} caller trace:com.android.server.wm.Task.updateTaskMovement:1728 com.android.server.wm.TaskDisplayArea.positionChildTaskAt:420 com.android.server.wm.TaskDisplayArea.positionChildAt:381 com.android.server.wm.Task.moveToFront:6079 com.android.server.wm.Task.moveToFront:6049 com.android.server.wm.ActivityStarter.startActivityInner:2462 com.android.server.wm.ActivityStarter.startActivityUnchecked:1903 com.android.server.wm.ActivityStarter.executeRequest:1644 com.android.server.wm.ActivityStarter.execute:970 com.android.server.wm.ActivityTaskManagerService.startActivityAndWait:1850 
+         1796190086.394  2768  8633 I ActivityTaskManager: Add Task{74c3bb1 #1395 type=standard A=10055:com.aihealth.mvp} to hidden list because adding Task{afb9baf #1396 type=standard A=10055:com.aihealth.mvp}
+         1796190086.395  2768  8633 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.aihealth.mvp/.MainActivity} with LAUNCH_SINGLE_TASK from uid 2000 from pid 26859 callingPackage com.android.shell (BAL_ALLOW_PERMISSION) result code=0
+         1796190086.492  2768  3040 W ActivityTaskManager: Can't find TaskDisplayArea to determine support for multi window. Task id=1395 attached=false
+         1796190086.492  2768  3040 W ActivityTaskManager: Can't find TaskDisplayArea to determine support for multi window. Task id=1395 attached=false
+--------- beginning of main
+         1796190086.815 25741 26970 I ReactNativeJS: Running "main"
+         1796190086.853  2768  2955 I ActivityTaskManager: Displayed com.aihealth.mvp/.MainActivity for user 0: +457ms

@@ -1,0 +1,17 @@
+--------- beginning of main
+         1796188951.434 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796188951.458 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796188951.474 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796188951.531 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796188951.770 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796188953.011 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796188953.029 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796188953.424 31659 17953 I ExpoPhotoTemp: save.published width=2304 height=1728 bytes=1469840 quality=100
+         1796188953.440 31659 17953 I ExpoPhotoTemp: preview.published width=1307 height=980 bytes=79932 quality=80
+         1796188953.566 31659 17953 I ExpoPhotoTemp: save.published width=2048 height=1536 bytes=263160 quality=85
+         1796188953.570 31659 17953 I ExpoPhotoTemp: save.published width=320 height=240 bytes=6891 quality=80
+         1796188953.575 31659 17953 I ExpoPhotoTemp: release.released bytes=263160
+         1796188953.575 31659 17953 I ExpoPhotoTemp: release.released bytes=6891
+         1796188953.644 31659 17953 I ExpoPhotoTemp: release.released bytes=1549772
+         1796188953.757 31659 17953 I ExpoPhotoTemp: save.published width=1280 height=960 bytes=47900 quality=70
+         1796188953.765 31659 17953 I ExpoPhotoTemp: release.released bytes=47900

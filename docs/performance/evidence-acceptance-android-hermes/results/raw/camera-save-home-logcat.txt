@@ -1,0 +1,11 @@
+--------- beginning of main
+         1796189057.662 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796189057.682 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796189058.041 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796189058.223 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796189058.254 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796189061.209 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796189061.225 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796189061.345 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796189061.380 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.
+         1796189061.485 31659 17946 W ReactNativeJS: ".5" is not a valid number or percentage string.

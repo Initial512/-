@@ -1,0 +1,25 @@
+
+> health-ai-app@0.4.9 verify:apk
+> node scripts/verify-android-apk.cjs hosted-internal 36d01024557434654e94f769a81913b6a5a5429c /private/tmp/acceptance-android-hermes-hosted.apk
+
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Checks the embedded Git SHA claim against the expected SHA. The signature was checked, while source-tree provenance needs separate build evidence.
+{
+  "applicationId": "com.aihealth.mvp",
+  "profile": "hosted-internal",
+  "gitSha": "36d01024557434654e94f769a81913b6a5a5429c",
+  "abi": [
+    "arm64-v8a"
+  ],
+  "singleRequest": false,
+  "versionName": "0.4.9",
+  "versionCode": "70"
+}

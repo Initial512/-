@@ -1,0 +1,56 @@
+INSTRUMENTATION_STATUS: class=com.aihealth.acceptance.ImageDecodePerformanceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.aihealth.acceptance.ImageDecodePerformanceTest:
+INSTRUMENTATION_STATUS: test=reactImageViewMeasuresRealDecodeSizesAndLatency
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.aihealth.acceptance.ImageDecodePerformanceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.RuntimeException: Intent in process com.aihealth.mvp.nativeconfigtest resolved to different process com.aihealth.mvp.nativeconfigtest.test: Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 cmp=com.aihealth.mvp.nativeconfigtest.test/com.aihealth.acceptance.ImageDecodeProbeActivity }
+	at android.app.Instrumentation.startActivitySync(Instrumentation.java:617)
+	at androidx.test.core.app.InstrumentationActivityInvoker.startActivity(InstrumentationActivityInvoker.java:422)
+	at androidx.test.core.app.InstrumentationActivityInvoker.startActivity(InstrumentationActivityInvoker.java:428)
+	at androidx.test.core.app.ActivityScenario.launchInternal(ActivityScenario.java:367)
+	at androidx.test.core.app.ActivityScenario.launch(ActivityScenario.java:203)
+	at com.aihealth.acceptance.ImageDecodePerformanceTest.measure(ImageDecodePerformanceTest.kt:185)
+	at com.aihealth.acceptance.ImageDecodePerformanceTest.reactImageViewMeasuresRealDecodeSizesAndLatency(ImageDecodePerformanceTest.kt:128)
+
+INSTRUMENTATION_STATUS: stream=
+Error in reactImageViewMeasuresRealDecodeSizesAndLatency(com.aihealth.acceptance.ImageDecodePerformanceTest):
+java.lang.RuntimeException: Intent in process com.aihealth.mvp.nativeconfigtest resolved to different process com.aihealth.mvp.nativeconfigtest.test: Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 cmp=com.aihealth.mvp.nativeconfigtest.test/com.aihealth.acceptance.ImageDecodeProbeActivity }
+	at android.app.Instrumentation.startActivitySync(Instrumentation.java:617)
+	at androidx.test.core.app.InstrumentationActivityInvoker.startActivity(InstrumentationActivityInvoker.java:422)
+	at androidx.test.core.app.InstrumentationActivityInvoker.startActivity(InstrumentationActivityInvoker.java:428)
+	at androidx.test.core.app.ActivityScenario.launchInternal(ActivityScenario.java:367)
+	at androidx.test.core.app.ActivityScenario.launch(ActivityScenario.java:203)
+	at com.aihealth.acceptance.ImageDecodePerformanceTest.measure(ImageDecodePerformanceTest.kt:185)
+	at com.aihealth.acceptance.ImageDecodePerformanceTest.reactImageViewMeasuresRealDecodeSizesAndLatency(ImageDecodePerformanceTest.kt:128)
+
+INSTRUMENTATION_STATUS: test=reactImageViewMeasuresRealDecodeSizesAndLatency
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 0.315
+There was 1 failure:
+1) reactImageViewMeasuresRealDecodeSizesAndLatency(com.aihealth.acceptance.ImageDecodePerformanceTest)
+java.lang.RuntimeException: Intent in process com.aihealth.mvp.nativeconfigtest resolved to different process com.aihealth.mvp.nativeconfigtest.test: Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10008000 cmp=com.aihealth.mvp.nativeconfigtest.test/com.aihealth.acceptance.ImageDecodeProbeActivity }
+	at android.app.Instrumentation.startActivitySync(Instrumentation.java:617)
+	at androidx.test.core.app.InstrumentationActivityInvoker.startActivity(InstrumentationActivityInvoker.java:422)
+	at androidx.test.core.app.InstrumentationActivityInvoker.startActivity(InstrumentationActivityInvoker.java:428)
+	at androidx.test.core.app.ActivityScenario.launchInternal(ActivityScenario.java:367)
+	at androidx.test.core.app.ActivityScenario.launch(ActivityScenario.java:203)
+	at com.aihealth.acceptance.ImageDecodePerformanceTest.measure(ImageDecodePerformanceTest.kt:185)
+	at com.aihealth.acceptance.ImageDecodePerformanceTest.reactImageViewMeasuresRealDecodeSizesAndLatency(ImageDecodePerformanceTest.kt:128)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+real 1.74
+user 0.00
+sys 0.00

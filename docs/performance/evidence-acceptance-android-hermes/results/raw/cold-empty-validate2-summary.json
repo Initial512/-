@@ -1,0 +1,75 @@
+{
+  "label": "cold-empty-validate2",
+  "package": "com.aihealth.mvp.acceptance",
+  "rounds": [
+    {
+      "round": 1,
+      "wallMs": 48694,
+      "amTotalTimeMs": 2300,
+      "markBase": 0,
+      "payload": {},
+      "payloadComplete": false
+    }
+  ],
+  "summary": {
+    "rounds": 1,
+    "metrics": {
+      "jsReadyMs": {
+        "count": 0,
+        "p50": null,
+        "p95": null,
+        "values": []
+      },
+      "depsMs": {
+        "count": 0,
+        "p50": null,
+        "p95": null,
+        "values": []
+      },
+      "startupPreparedMs": {
+        "count": 0,
+        "p50": null,
+        "p95": null,
+        "values": []
+      },
+      "homeInteractiveMs": {
+        "count": 0,
+        "p50": null,
+        "p95": null,
+        "values": []
+      },
+      "datasetOpenMigrateMs": {
+        "count": 0,
+        "p50": null,
+        "p95": null,
+        "values": []
+      },
+      "recoveryMs": {
+        "count": 0,
+        "p50": null,
+        "p95": null,
+        "values": []
+      }
+    },
+    "amTotalTimeMs": {
+      "count": 1,
+      "p50": 2300,
+      "p95": 2300,
+      "values": [
+        2300
+      ]
+    },
+    "jsLagMs": {
+      "max": null,
+      "total": null
+    },
+    "sqlite": {
+      "callCount": 0,
+      "p50": null,
+      "p95": null,
+      "byCall": {}
+    },
+    "markNames": [],
+    "maintenanceObserved": 0
+  }
+}

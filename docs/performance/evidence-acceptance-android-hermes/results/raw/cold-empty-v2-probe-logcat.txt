@@ -1,0 +1,8 @@
+--------- beginning of main
+         1796189432.947 17456 22522 I ReactNativeJS: Running "main"
+         1796189433.084 17456 22522 E ReactNativeJS: [Error: 账号服务 HTTPS 配置无效]
+         1796189433.091 17456 22522 E ReactNativeJS: [Error: 账号服务 HTTPS 配置无效]
+         1796189433.095 17456 22522 E ReactNativeJS: [Error: 账号服务 HTTPS 配置无效]
+         1796189433.103 17456 22522 E ReactNativeJS: { [TypeError: Cannot read property 'accountSession' of undefined]
+         1796189433.103 17456 22522 E ReactNativeJS:   componentStack: '\n    at AccountBoundary (address at index.android.bundle:1:711110)\n    at Suspense (<anonymous>)\n    at MoonlightProvider (address at index.android.bundle:1:861003)\n    at RNCSafeAreaProvider (<anonymous>)\n    at SafeAreaProvider (address at index.android.bundle:1:865778)\n    at App (address at index.android.bundle:1:361422)\n    at RCTView (<anonymous>)\n    at View (address at index.android.bundle:1:398335)\n    at AppContainer (address at index.android.bundle:1:585685)',
+         1796189433.103 17456 22522 E ReactNativeJS:   isComponentError: true }

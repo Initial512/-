@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-02",
+  "device": {
+    "model": "Xiaomi 23013RK75C (Redmi mondrian)",
+    "android": "15 (SDK 35)",
+    "fingerprint": "Redmi/mondrian/mondrian:15/AQ3A.250002.002/OS3.0.8.0.VMNCNXM:user/release-keys",
+    "abi": "arm64-v8a",
+    "display": "1440x3200 @ 120Hz, density 560",
+    "serial": "9bf4704"
+  },
+  "testHostApk": {
+    "path": "modules/photo-temp/android/build/outputs/apk/androidTest/debug/ai-health-photo-temp-debug-androidTest.apk",
+    "package": "expo.modules.phototemp.test",
+    "sha256": "fab7d6c6c60d6876ff2116d797f8930ca82354afc2fd3ca8c8dba06165832f2a",
+    "installedBaseApkSha256": "fab7d6c6c60d6876ff2116d797f8930ca82354afc2fd3ca8c8dba06165832f2a",
+    "installedBaseApkVerification": {
+      "status": "verified",
+      "log": "final-instrumentation-device-apk-verify.txt",
+      "method": "adb shell sha256sum on the current installed base.apk",
+      "deviceLastUpdateTime": "2026-12-02T13:02:24+08:00",
+      "verifiedAt": "2026-12-02T14:11:38+08:00"
+    },
+    "builtAt": "2026-12-02T13:02+08:00"
+  },
+  "runner": "expo.modules.phototemp.test/androidx.test.runner.AndroidJUnitRunner",
+  "suites": [
+    {
+      "class": "expo.modules.phototemp.PhotoTempStoreTest",
+      "result": "OK (28 tests)",
+      "durationSeconds": 1.813,
+      "log": "photo-temp-store-final-apk.txt"
+    },
+    {
+      "class": "expo.modules.phototemp.PhotoPickerLifecycleTest",
+      "result": "OK (8 tests)",
+      "durationSeconds": 71.775,
+      "tests": [
+        "lateResultsDoNotAccumulateInSavedRegistryState",
+        "missingResultAfterReturningAllowsRetryAndIgnoresLateResult",
+        "missingResultsDoNotAccumulateInSavedRegistryState",
+        "moduleDestructionInterruptsTheWaitingPickExactlyOnce",
+        "recreatedActivityAllowsRetryAndIgnoresOldResult",
+        "recreationDuringImportReleasesOnlyOldFilesAndNewPickCanComplete",
+        "returningWithSelectionAfterLongStayStillCompletes",
+        "selectionAndCancellationReturnToTheirCaller"
+      ],
+      "log": "photo-picker-lifecycle-final-apk.txt"
+    },
+    {
+      "class": "expo.modules.phototemp.PhotoPickerRealDeviceTest",
+      "result": "OK (1 test) x4",
+      "actions": {
+        "select": "passed",
+        "cancel": "passed",
+        "missing": "passed (real first import dropped, retry imported 2048x1536/484481 bytes)",
+        "recreate": "passed (old callback ignored after recreate, retry imported 2048x1536/484481 bytes)"
+      },
+      "logs": ["select-driver.json", "cancel-driver.json", "missing-driver.json", "recreate-driver.json"]
+    },
+    {
+      "class": "expo.modules.phototemp.PhotoTempProcessKillWindowTest + PhotoTempProcessKillRecoveryTest",
+      "result": "terminate: process crashed as expected (A/B/C); recovery: OK (1 test) x3",
+      "logs": [
+        "photo-process-kill-A-terminate-final.txt",
+        "photo-process-kill-A-recovery-final.txt",
+        "photo-process-kill-B-terminate-final.txt",
+        "photo-process-kill-B-recovery-final.txt",
+        "photo-process-kill-C-terminate-final.txt",
+        "photo-process-kill-C-recovery-final.txt"
+      ]
+    }
+  ],
+  "appOps": "adb shell appops set expo.modules.phototemp.test 10021 allow (Xiaomi background-activity-start restriction)"
+}
