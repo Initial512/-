@@ -1,0 +1,152 @@
+# Server Read-Only Preflight
+timestamp_utc=2026-12-02T04:17:57Z
+--- [uname] ---
+$ uname -a
+Linux initial 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+exit_code=0
+
+--- [os_release] ---
+$ cat /etc/os-release
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.5 LTS (Noble Numbat)"
+VERSION_CODENAME=noble
+ID=ubuntu
+ID_LIKE=debian
+HOME_URL="https://www.ubuntu.com/"
+SUPPORT_URL="https://help.ubuntu.com/"
+BUG_REPORT_URL="https://bugs.launchpad.net/ubuntu/"
+PRIVACY_POLICY_URL="https://www.ubuntu.com/legal/terms-and-policies/privacy-policy"
+UBUNTU_CODENAME=noble
+LOGO=ubuntu-logo
+exit_code=0
+
+--- [nproc] ---
+$ nproc
+2
+exit_code=0
+
+--- [free] ---
+$ free -h
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       1.1Gi       721Mi        73Mi       2.3Gi       2.7Gi
+Swap:             0B          0B          0B
+exit_code=0
+
+--- [df] ---
+$ df -h
+Filesystem       Size  Used Avail Use% Mounted on
+/dev/root         29G  4.7G   24G  17% /
+tmpfs            2.0G     0  2.0G   0% /dev/shm
+tmpfs            782M  1.6M  780M   1% /run
+tmpfs            5.0M     0  5.0M   0% /run/lock
+/dev/nvme0n1p16  881M   85M  735M  11% /boot
+/dev/nvme0n1p15  105M  6.2M   99M   6% /boot/efi
+tmpfs            391M   12K  391M   1% /run/user/1000
+exit_code=0
+
+--- [docker_version] ---
+$ sudo -n docker version
+Client:
+ Version:           29.1.3
+ API version:       1.52
+ Go version:        go1.24.4
+ Git commit:        29.1.3-0ubuntu3~24.04.2
+ Built:             Wed Apr 29 16:41:06 2026
+ OS/Arch:           linux/amd64
+ Context:           default
+
+Server:
+ Engine:
+  Version:          29.1.3
+  API version:      1.52 (minimum version 1.44)
+  Go version:       go1.24.4
+  Git commit:       29.1.3-0ubuntu3~24.04.2
+  Built:            Wed Apr 29 16:41:06 2026
+  OS/Arch:          linux/amd64
+  Experimental:     false
+ containerd:
+  Version:          2.2.1
+  GitCommit:        
+ runc:
+  Version:          1.3.4-0ubuntu1~24.04.1
+  GitCommit:        
+ docker-init:
+  Version:          0.19.0
+  GitCommit:        
+exit_code=0
+
+--- [docker_compose_version] ---
+$ sudo -n docker compose version
+Docker Compose version 2.40.3+ds1-0ubuntu1~24.04.1
+exit_code=0
+
+--- [docker_ps_all] ---
+$ sudo -n docker ps -a --format ...
+94b19e31ceaa	qingshi-vc63-azure-f6fd32d2-api	qingshi-vc63-azure-f6fd32d2:0017	Up 4 days	127.0.0.1:18463->8000/tcp
+247941d6286f	qingshi-vc63-azure-f6fd32d2-db	304ab8135187	Up 4 days	5432/tcp
+de55c7f571eb	qingshi-stage-worker-1	qingshiji-backend:0.4.2-1ada118	Up 5 days	
+43770730c458	qingshi-stage-account-maintenance-1	qingshiji-backend:0.4.2-1ada118	Up 5 days	
+b1529e1f2b42	qingshi-stage-api-1	qingshiji-backend:0.4.2-1ada118	Up 5 days (healthy)	127.0.0.1:18042->8000/tcp
+d040b718d79a	qingshi-stage-db-1	postgres:17.4	Up 5 days (healthy)	5432/tcp
+exit_code=0
+
+--- [docker_images] ---
+$ sudo -n docker images --digests --format ...
+qingshi-s12-vc67-validation	bb092654	sha256:37cad6bd08953a8a04788dbe50cc59dd93bba59ea25a66a18101a70aab45c970	37cad6bd0895	377MB
+qingshi-batch9-tests	iKNorf	sha256:e8b5bfcdc35e02ccaa1eaf1bfc084fd435dd0160956b9c1e49165eed49268cf2	e8b5bfcdc35e	377MB
+qingshi-s12-vc67	bb092654	sha256:4d036879098fb7abc7d47cd5944c97d0c097ff5f3482c398783c737879f46572	4d036879098f	324MB
+qingshi-vc63-azure-f6fd32d2	0017	sha256:a5cb7930fb559933d5510ed2ed6571ddb351082b99601bc2089111b9cf7f3b8c	a5cb7930fb55	324MB
+qingshiji-backend	0.4.2-3b569ec	sha256:93dbbbb5aa6c5d71e52b320e51d212a0230265ee916d7280379f5bae02892120	93dbbbb5aa6c	324MB
+qingshi-vc63-azure-f6fd32d2	0016	<none>	6c60224c57ec	324MB
+qingshiji-backend	0.4.2-1ada118	sha256:6c60224c57ec674baada0af6d1898d504b6ef3994be719deca624ac62fc7ba47	6c60224c57ec	324MB
+python	3.12.10-slim	sha256:fd95fa221297a88e1cf49c55ec1828edd7c5a428187e67b5d1805692d11588db	fd95fa221297	188MB
+postgres	17.4	sha256:304ab813518754228f9f792f79d6da36359b82d8ecf418096c636725f8c930ad	304ab8135187	627MB
+exit_code=0
+
+--- [docker_networks] ---
+$ sudo -n docker network ls
+NETWORK ID     NAME                          DRIVER    SCOPE
+9b9bdab06e76   bridge                        bridge    local
+c801292e3130   host                          host      local
+75b2a0a908ca   none                          null      local
+d9e06f148757   qingshi-stage_default         bridge    local
+949dc79dabc0   qingshi-vc63-azure-f6fd32d2   bridge    local
+exit_code=0
+
+--- [docker_network_subnets] ---
+$ sudo -n docker network inspect ...
+bridge 172.17.0.0/16 gw=172.17.0.1
+host 
+none 
+qingshi-stage_default 172.30.47.0/24 gw=172.30.47.1
+qingshi-vc63-azure-f6fd32d2 172.18.0.0/16 gw=172.18.0.1
+exit_code=0
+
+--- [docker_volumes] ---
+$ sudo -n docker volume ls
+DRIVER    VOLUME NAME
+local     qingshi-stage_pgdata
+local     qingshi-vc63-azure-f6fd32d2-pgdata
+exit_code=0
+
+--- [ports] ---
+$ sudo -n ss -lntup
+Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                                                   
+udp   UNCONN 0      0          127.0.0.1:323        0.0.0.0:*    users:(("chronyd",pid=877,fd=6))                         
+udp   UNCONN 0      0         127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=372,fd=16))                
+udp   UNCONN 0      0      127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=372,fd=14))                
+udp   UNCONN 0      0      10.0.0.4%eth0:68         0.0.0.0:*    users:(("systemd-network",pid=590,fd=21))                
+udp   UNCONN 0      0              [::1]:323           [::]:*    users:(("chronyd",pid=877,fd=7))                         
+udp   UNCONN 0      0                  *:59723            *:*    users:(("sing-box",pid=1924,fd=9))                       
+tcp   LISTEN 0      4096      127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=372,fd=17))                
+tcp   LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=372,fd=15))                
+tcp   LISTEN 0      4096         0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=1114960,fd=3),("systemd",pid=1,fd=92))
+tcp   LISTEN 0      4096       127.0.0.1:18463      0.0.0.0:*    users:(("docker-proxy",pid=1252122,fd=7))                
+tcp   LISTEN 0      4096       127.0.0.1:18042      0.0.0.0:*    users:(("docker-proxy",pid=55039,fd=7))                  
+tcp   LISTEN 0      4096       127.0.0.1:34613      0.0.0.0:*    users:(("containerd",pid=53740,fd=14))                   
+tcp   LISTEN 0      4096               *:443              *:*    users:(("caddy",pid=61171,fd=4))                         
+tcp   LISTEN 0      4096            [::]:22            [::]:*    users:(("sshd",pid=1114960,fd=4),("systemd",pid=1,fd=93))
+exit_code=0
+
