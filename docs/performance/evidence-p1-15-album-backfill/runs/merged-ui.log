@@ -1,0 +1,9 @@
+
+> health-ai-app@0.4.9 test:ui
+> jest --config jest.config.cjs --runInBand --runTestsByPath __tests__/ui/album-backfill-overlay.test.tsx __tests__/ui/backfill-calendar.test.tsx __tests__/ui/records-camera.test.tsx __tests__/photo-submit-guards.test.tsx __tests__/ui/meal-completion-app.test.tsx --silent --cacheDirectory /private/tmp/p115.dabMpe/jest-ui-m
+
+
+Test Suites: 5 passed, 5 total
+Tests:       75 passed, 75 total
+Snapshots:   0 total
+Time:        12.901 s
