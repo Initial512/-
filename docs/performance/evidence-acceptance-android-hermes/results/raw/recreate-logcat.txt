@@ -1,0 +1,13 @@
+--------- beginning of main
+         1796191092.511 15241 15241 I AcceptPicker: ACCEPT_PICKER {"event":"activity_create","activity":134324641}
+         1796191093.359 15241 15241 I AcceptPicker: ACCEPT_PICKER {"event":"start_pick","requestCode":20480,"activity":134324641}
+         1796191093.384 15241 15291 I AcceptPicker: ACCEPT_PICKER {"event":"await_activity_recreate","action":"recreate","requestCode":20480,"importCount":0}
+         1796191094.031 15241 15241 I AcceptPicker: ACCEPT_PICKER {"event":"activity_result","requestCode":20480,"resultCode":0,"activity":134324641}
+         1796191094.031 15241 15241 I AcceptPicker: ACCEPT_PICKER {"event":"real_result_deliberately_dropped","requestCode":20480}
+         1796191094.899 15241 15241 I AcceptPicker: ACCEPT_PICKER {"event":"activity_destroy","activity":134324641}
+         1796191094.909 15241 15241 I AcceptPicker: ACCEPT_PICKER {"event":"activity_create","activity":178127163}
+         1796191094.962 15241 15241 I AcceptPicker: ACCEPT_PICKER {"event":"start_pick","requestCode":20481,"activity":178127163}
+         1796191095.280 15241 15291 I AcceptPicker: ACCEPT_PICKER {"event":"await_retry_selection","action":"recreate","requestCode":20481,"importCount":0}
+         1796191098.138 15241 15291 I AcceptPicker: ACCEPT_PICKER {"event":"recreated_retry_selected_stale_ignored","action":"recreate","requestCode":20481,"importCount":1,"width":2048,"height":1536,"byteSize":484481}
+         1796191098.138 15241 15291 I AcceptPicker: ACCEPT_PICKER {"event":"finished","action":"recreate","requestCode":-1,"importCount":1,"width":2048,"height":1536,"byteSize":484481}
+         1796191099.171 15241 15241 I AcceptPicker: ACCEPT_PICKER {"event":"activity_destroy","activity":178127163}

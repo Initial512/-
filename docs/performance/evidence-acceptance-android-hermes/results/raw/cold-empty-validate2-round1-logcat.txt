@@ -1,0 +1,2 @@
+--------- beginning of main
+         1796189781.839 20568 24241 I ReactNativeJS: Running "main"

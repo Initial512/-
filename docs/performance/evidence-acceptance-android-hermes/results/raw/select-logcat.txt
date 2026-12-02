@@ -1,0 +1,8 @@
+--------- beginning of main
+         1796191066.832  9935  9935 I AcceptPicker: ACCEPT_PICKER {"event":"activity_create","activity":239046249}
+         1796191067.691  9935  9935 I AcceptPicker: ACCEPT_PICKER {"event":"start_pick","requestCode":20480,"activity":239046249}
+         1796191067.712  9935  9974 I AcceptPicker: ACCEPT_PICKER {"event":"await_selection","action":"select","requestCode":20480,"importCount":0}
+         1796191070.276  9935  9935 I AcceptPicker: ACCEPT_PICKER {"event":"activity_result","requestCode":20480,"resultCode":-1,"activity":239046249}
+         1796191070.336  9935  9974 I AcceptPicker: ACCEPT_PICKER {"event":"selected","action":"select","requestCode":20480,"importCount":1,"width":2048,"height":1536,"byteSize":484481}
+         1796191070.336  9935  9974 I AcceptPicker: ACCEPT_PICKER {"event":"finished","action":"select","requestCode":-1,"importCount":1,"width":2048,"height":1536,"byteSize":484481}
+         1796191071.401  9935  9935 I AcceptPicker: ACCEPT_PICKER {"event":"activity_destroy","activity":239046249}

@@ -1,0 +1,50 @@
+--------- beginning of main
+         1796190497.268 31204 31788 I ExpoPhotoTemp: save.published width=2304 height=1728 bytes=1489504 quality=100
+         1796190497.285 31204 31788 I ExpoPhotoTemp: preview.published width=1307 height=980 bytes=82027 quality=80
+         1796190497.445 31204 31788 I ExpoPhotoTemp: save.published width=2048 height=1536 bytes=268416 quality=85
+         1796190497.452 31204 31788 I ExpoPhotoTemp: save.published width=320 height=240 bytes=7014 quality=80
+         1796190497.456 31204 31788 I ExpoPhotoTemp: release.already_absent
+         1796190497.457 31204 31788 I ExpoPhotoTemp: release.already_absent
+         1796190497.506 31204 31788 I ExpoPhotoTemp: release.released bytes=1571531
+         1796190504.012 31204 31788 I ExpoPhotoTemp: save.published width=2304 height=1728 bytes=1487150 quality=100
+         1796190504.031 31204 31788 I ExpoPhotoTemp: preview.published width=1307 height=980 bytes=81939 quality=80
+         1796190504.171 31204 31788 I ExpoPhotoTemp: save.published width=2048 height=1536 bytes=267815 quality=85
+         1796190504.178 31204 31788 I ExpoPhotoTemp: save.published width=320 height=240 bytes=6995 quality=80
+         1796190504.182 31204 31788 I ExpoPhotoTemp: release.already_absent
+         1796190504.182 31204 31788 I ExpoPhotoTemp: release.already_absent
+         1796190504.267 31204 31788 I ExpoPhotoTemp: release.released bytes=1569089
+         1796190510.830 31204 31788 I ExpoPhotoTemp: save.published width=2304 height=1728 bytes=1488450 quality=100
+         1796190510.848 31204 31788 I ExpoPhotoTemp: preview.published width=1307 height=980 bytes=81299 quality=80
+         1796190510.979 31204 31788 I ExpoPhotoTemp: save.published width=2048 height=1536 bytes=266885 quality=85
+         1796190510.986 31204 31788 I ExpoPhotoTemp: save.published width=320 height=240 bytes=6940 quality=80
+         1796190510.989 31204 31788 I ExpoPhotoTemp: release.already_absent
+         1796190510.990 31204 31788 I ExpoPhotoTemp: release.already_absent
+         1796190511.046 31204 31788 I ExpoPhotoTemp: release.released bytes=1569749
+         1796190517.628 31204 31788 I ExpoPhotoTemp: save.published width=2304 height=1728 bytes=1490956 quality=100
+         1796190517.647 31204 31788 I ExpoPhotoTemp: preview.published width=1307 height=980 bytes=81821 quality=80
+         1796190517.770 31204 31788 I ExpoPhotoTemp: save.published width=2048 height=1536 bytes=267783 quality=85
+         1796190517.776 31204 31788 I ExpoPhotoTemp: save.published width=320 height=240 bytes=6968 quality=80
+         1796190517.778 31204 31788 I ExpoPhotoTemp: release.already_absent
+         1796190517.779 31204 31788 I ExpoPhotoTemp: release.already_absent
+         1796190517.829 31204 31788 I ExpoPhotoTemp: release.released bytes=1572777
+         1796190524.414 31204 31788 I ExpoPhotoTemp: save.published width=2304 height=1728 bytes=1488068 quality=100
+         1796190524.432 31204 31788 I ExpoPhotoTemp: preview.published width=1307 height=980 bytes=81401 quality=80
+         1796190524.574 31204 31788 I ExpoPhotoTemp: save.published width=2048 height=1536 bytes=267252 quality=85
+         1796190524.581 31204 31788 I ExpoPhotoTemp: save.published width=320 height=240 bytes=6918 quality=80
+         1796190524.584 31204 31788 I ExpoPhotoTemp: release.already_absent
+         1796190524.584 31204 31788 I ExpoPhotoTemp: release.already_absent
+         1796190524.633 31204 31788 I ExpoPhotoTemp: release.released bytes=1569469
+         1796190531.200 31204 31788 I ExpoPhotoTemp: save.published width=2304 height=1728 bytes=1487862 quality=100
+         1796190531.219 31204 31788 I ExpoPhotoTemp: preview.published width=1307 height=980 bytes=82042 quality=80
+         1796190531.332 31204 31788 I ExpoPhotoTemp: save.published width=2048 height=1536 bytes=268413 quality=85
+         1796190531.339 31204 31788 I ExpoPhotoTemp: save.published width=320 height=240 bytes=6995 quality=80
+         1796190531.343 31204 31788 I ExpoPhotoTemp: release.already_absent
+         1796190531.343 31204 31788 I ExpoPhotoTemp: release.already_absent
+         1796190531.392 31204 31788 I ExpoPhotoTemp: release.released bytes=1569904
+         1796190538.054 31204 31788 I ExpoPhotoTemp: save.published width=2304 height=1728 bytes=1488975 quality=100
+         1796190538.071 31204 31788 I ExpoPhotoTemp: preview.published width=1307 height=980 bytes=81826 quality=80
+         1796190538.196 31204 31788 I ExpoPhotoTemp: save.published width=2048 height=1536 bytes=267839 quality=85
+         1796190538.204 31204 31788 I ExpoPhotoTemp: save.published width=320 height=240 bytes=7005 quality=80
+         1796190538.206 31204 31788 I ExpoPhotoTemp: release.already_absent
+         1796190538.206 31204 31788 I ExpoPhotoTemp: release.already_absent
+         1796190538.268 31204 31788 I ExpoPhotoTemp: release.released bytes=1570801

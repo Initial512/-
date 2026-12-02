@@ -1,0 +1,21 @@
+{
+  "action": "cancel",
+  "status": "passed",
+  "error": null,
+  "durationSeconds": 5.509,
+  "driverEvents": [
+    {
+      "at": "2026-12-02T05:57:53.713798+00:00",
+      "event": "focus",
+      "component": "com.android.providers.media.module/com.android.providers.media.photopicker.PhotoPickerActivity"
+    },
+    {
+      "at": "2026-12-02T05:57:55.932612+00:00",
+      "event": "tap_system_cancel",
+      "x": 98,
+      "y": 1598
+    }
+  ],
+  "realPickerComponent": "com.android.providers.media.module/com.android.providers.media.photopicker.PhotoPickerActivity",
+  "personalGalleryArtifactsArchived": false
+}

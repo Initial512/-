@@ -1,0 +1,1712 @@
+{
+  "label": "cold-existing",
+  "package": "com.aihealth.mvp.acceptance",
+  "rounds": [
+    {
+      "round": 1,
+      "wallMs": 5934,
+      "amTotalTimeMs": 1986,
+      "markBase": 0,
+      "payload": {
+        "marks": {
+          "js_start": 1796190734605,
+          "boot_start": 1796190735193.1704,
+          "deps_ready": 1796190735298.5227,
+          "clear_resumed": 1796190735309.8413,
+          "recovered": 1796190735314.4734,
+          "startup_prepared": 1796190735337.0994,
+          "home_published": 1796190735388.9875,
+          "ready": 1796190735389.9102,
+          "home_interactive": 1796190736202.6882
+        },
+        "maintenanceDone": false,
+        "lagMax": 292.1,
+        "lagTotal": 854,
+        "sql": [
+          {
+            "s": "PRAGMA journal_mode = WAL;",
+            "t": 1796190735271.392,
+            "d": 11.305908203125,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA foreign_keys = ON;",
+            "t": 1796190735282.865,
+            "d": 1.606201171875,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA secure_delete = ON;",
+            "t": 1796190735284.542,
+            "d": 1.7109375,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA wal_autocheckpoint = 400;",
+            "t": 1796190735286.3447,
+            "d": 1.5712890625,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA cache_size = -8000;",
+            "t": 1796190735287.9658,
+            "d": 1.40283203125,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA busy_timeout = 4000;",
+            "t": 1796190735289.4106,
+            "d": 0.988525390625,
+            "r": 0
+          },
+          {
+            "s": "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KE",
+            "t": 1796190735290.4326,
+            "d": 0.876708984375,
+            "r": 0
+          },
+          {
+            "s": "SELECT MAX(version) AS v FROM schema_migrations",
+            "t": 1796190735291.342,
+            "d": 6.869384765625,
+            "r": 1
+          },
+          {
+            "s": "SELECT * FROM data_clear_progress WHERE id=1",
+            "t": 1796190735298.6833,
+            "d": 6.24365234375,
+            "r": 0
+          },
+          {
+            "s": "SELECT reset_pending FROM sync_state WHERE id=1 AND (reset_pending=? OR ",
+            "t": 1796190735305.0015,
+            "d": 4.805908203125,
+            "r": 0
+          },
+          {
+            "s": "SELECT (SELECT COALESCE(MAX(version),0) FROM schema_migrations) AS versi",
+            "t": 1796190735310.0989,
+            "d": 4.341552734375,
+            "r": 1
+          },
+          {
+            "s": "SELECT DISTINCT j.meal_id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id ",
+            "t": 1796190735314.6392,
+            "d": 3.275634765625,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190735318.09,
+            "d": 0.869384765625,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190735319.051,
+            "d": 4.446533203125,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190735323.579,
+            "d": 5.081298828125,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190735328.7385,
+            "d": 3.60546875,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190735332.457,
+            "d": 0.944580078125,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals",
+            "t": 1796190735333.4453,
+            "d": 3.603271484375,
+            "r": 1
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190735337.5244,
+            "d": 0.9990234375,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190735338.587,
+            "d": 4.31298828125,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190735342.9773,
+            "d": 4.42138671875,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190735347.465,
+            "d": 4.126953125,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190735351.6753,
+            "d": 0.956298828125,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190735352.676,
+            "d": 0.7626953125,
+            "r": 0
+          },
+          {
+            "s": "SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.st",
+            "t": 1796190735353.6108,
+            "d": 8.34130859375,
+            "r": 9
+          },
+          {
+            "s": "SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id WHERE m.dele",
+            "t": 1796190735362.0188,
+            "d": 7.227783203125,
+            "r": 9
+          },
+          {
+            "s": "SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition",
+            "t": 1796190735370.7786,
+            "d": 4.984130859375,
+            "r": 0
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190735375.8435,
+            "d": 0.770263671875,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals m WHERE m.deleted_at IS NULL AND m.statu",
+            "t": 1796190735376.7676,
+            "d": 3.773193359375,
+            "r": 1
+          },
+          {
+            "s": "SELECT json_group_array(statistics_date) AS dates FROM ( SELECT statisti",
+            "t": 1796190735380.5693,
+            "d": 4.68115234375,
+            "r": 1
+          },
+          {
+            "s": "SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at,",
+            "t": 1796190735385.284,
+            "d": 3.380126953125,
+            "r": 1
+          },
+          {
+            "s": "SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked",
+            "t": 1796190736518.914,
+            "d": 12.54345703125,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190736532.0093,
+            "d": 2.0556640625,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190736534.1345,
+            "d": 6.483154296875,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190736540.6912,
+            "d": 6.49169921875,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190736547.2493,
+            "d": 4.548583984375,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190736551.8752,
+            "d": 0.69677734375,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190736552.6152,
+            "d": 0.761474609375,
+            "r": 0
+          },
+          {
+            "s": "SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.st",
+            "t": 1796190736553.4592,
+            "d": 8.002197265625,
+            "r": 9
+          },
+          {
+            "s": "SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id WHERE m.dele",
+            "t": 1796190736561.5317,
+            "d": 8.00146484375,
+            "r": 9
+          },
+          {
+            "s": "SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition",
+            "t": 1796190736570.3516,
+            "d": 7.369384765625,
+            "r": 0
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190736577.779,
+            "d": 0.808837890625,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals m WHERE m.deleted_at IS NULL AND m.statu",
+            "t": 1796190736578.7217,
+            "d": 4.74072265625,
+            "r": 1
+          },
+          {
+            "s": "SELECT json_group_array(statistics_date) AS dates FROM ( SELECT statisti",
+            "t": 1796190736583.4924,
+            "d": 3.847412109375,
+            "r": 1
+          },
+          {
+            "s": "SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at,",
+            "t": 1796190736587.3699,
+            "d": 3.751220703125,
+            "r": 1
+          }
+        ]
+      },
+      "payloadComplete": true
+    },
+    {
+      "round": 2,
+      "wallMs": 5974,
+      "amTotalTimeMs": 2033,
+      "markBase": 0,
+      "payload": {
+        "marks": {
+          "js_start": 1796190740868,
+          "boot_start": 1796190741432.338,
+          "deps_ready": 1796190741540.709,
+          "clear_resumed": 1796190741551.8584,
+          "recovered": 1796190741558.0908,
+          "startup_prepared": 1796190741583.0366,
+          "home_published": 1796190741634.0361,
+          "ready": 1796190741634.746,
+          "home_interactive": 1796190742425.4111
+        },
+        "maintenanceDone": false,
+        "lagMax": 480.5,
+        "lagTotal": 887,
+        "sql": [
+          {
+            "s": "PRAGMA journal_mode = WAL;",
+            "t": 1796190741501.9727,
+            "d": 7.498779296875,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA foreign_keys = ON;",
+            "t": 1796190741509.5603,
+            "d": 2.939697265625,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA secure_delete = ON;",
+            "t": 1796190741512.5857,
+            "d": 3.530517578125,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA wal_autocheckpoint = 400;",
+            "t": 1796190741516.1904,
+            "d": 2.172119140625,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA cache_size = -8000;",
+            "t": 1796190741518.4595,
+            "d": 3.108642578125,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA busy_timeout = 4000;",
+            "t": 1796190741521.664,
+            "d": 2.9296875,
+            "r": 0
+          },
+          {
+            "s": "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KE",
+            "t": 1796190741524.7007,
+            "d": 3.677734375,
+            "r": 0
+          },
+          {
+            "s": "SELECT MAX(version) AS v FROM schema_migrations",
+            "t": 1796190741528.4436,
+            "d": 11.943115234375,
+            "r": 1
+          },
+          {
+            "s": "SELECT * FROM data_clear_progress WHERE id=1",
+            "t": 1796190741540.8787,
+            "d": 5.5830078125,
+            "r": 0
+          },
+          {
+            "s": "SELECT reset_pending FROM sync_state WHERE id=1 AND (reset_pending=? OR ",
+            "t": 1796190741546.6199,
+            "d": 5.2080078125,
+            "r": 0
+          },
+          {
+            "s": "SELECT (SELECT COALESCE(MAX(version),0) FROM schema_migrations) AS versi",
+            "t": 1796190741552.1196,
+            "d": 5.938232421875,
+            "r": 1
+          },
+          {
+            "s": "SELECT DISTINCT j.meal_id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id ",
+            "t": 1796190741558.2458,
+            "d": 3.01953125,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190741561.4392,
+            "d": 0.951416015625,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190741562.477,
+            "d": 5.427734375,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190741567.9963,
+            "d": 4.677734375,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190741572.761,
+            "d": 5.220703125,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190741578.0867,
+            "d": 0.7666015625,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals",
+            "t": 1796190741578.8848,
+            "d": 4.0986328125,
+            "r": 1
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190741583.4084,
+            "d": 0.766845703125,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190741584.2424,
+            "d": 4.232666015625,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190741588.5435,
+            "d": 4.31494140625,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190741592.9229,
+            "d": 4.06103515625,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190741597.0803,
+            "d": 0.822265625,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190741597.9536,
+            "d": 0.723388671875,
+            "r": 0
+          },
+          {
+            "s": "SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.st",
+            "t": 1796190741598.8557,
+            "d": 8.361083984375,
+            "r": 9
+          },
+          {
+            "s": "SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id WHERE m.dele",
+            "t": 1796190741607.285,
+            "d": 8.376220703125,
+            "r": 9
+          },
+          {
+            "s": "SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition",
+            "t": 1796190741617.1416,
+            "d": 4.923828125,
+            "r": 0
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190741622.1392,
+            "d": 0.8896484375,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals m WHERE m.deleted_at IS NULL AND m.statu",
+            "t": 1796190741623.186,
+            "d": 3.48681640625,
+            "r": 1
+          },
+          {
+            "s": "SELECT json_group_array(statistics_date) AS dates FROM ( SELECT statisti",
+            "t": 1796190741626.7036,
+            "d": 3.630859375,
+            "r": 1
+          },
+          {
+            "s": "SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at,",
+            "t": 1796190741630.3645,
+            "d": 3.3916015625,
+            "r": 1
+          },
+          {
+            "s": "SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked",
+            "t": 1796190742741.495,
+            "d": 9.56689453125,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190742751.6238,
+            "d": 2.742919921875,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190742754.4792,
+            "d": 6.1240234375,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190742760.6765,
+            "d": 4.949951171875,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190742765.6865,
+            "d": 3.30322265625,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190742769.0684,
+            "d": 0.772216796875,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190742769.883,
+            "d": 0.673583984375,
+            "r": 0
+          },
+          {
+            "s": "SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.st",
+            "t": 1796190742770.6433,
+            "d": 7.60595703125,
+            "r": 9
+          },
+          {
+            "s": "SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id WHERE m.dele",
+            "t": 1796190742778.3167,
+            "d": 6.828369140625,
+            "r": 9
+          },
+          {
+            "s": "SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition",
+            "t": 1796190742785.9197,
+            "d": 5.861328125,
+            "r": 0
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190742791.868,
+            "d": 0.83447265625,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals m WHERE m.deleted_at IS NULL AND m.statu",
+            "t": 1796190742792.8782,
+            "d": 3.515869140625,
+            "r": 1
+          },
+          {
+            "s": "SELECT json_group_array(statistics_date) AS dates FROM ( SELECT statisti",
+            "t": 1796190742796.4165,
+            "d": 3.912109375,
+            "r": 1
+          },
+          {
+            "s": "SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at,",
+            "t": 1796190742800.3635,
+            "d": 3.7529296875,
+            "r": 1
+          }
+        ]
+      },
+      "payloadComplete": true
+    },
+    {
+      "round": 3,
+      "wallMs": 5952,
+      "amTotalTimeMs": 2014,
+      "markBase": 0,
+      "payload": {
+        "marks": {
+          "js_start": 1796190747154,
+          "boot_start": 1796190747687.154,
+          "deps_ready": 1796190747792.2021,
+          "clear_resumed": 1796190747805.4673,
+          "recovered": 1796190747811.1018,
+          "startup_prepared": 1796190747834.2268,
+          "home_published": 1796190747889.3923,
+          "ready": 1796190747890.2278,
+          "home_interactive": 1796190748696.8855
+        },
+        "maintenanceDone": false,
+        "lagMax": 493.4,
+        "lagTotal": 906,
+        "sql": [
+          {
+            "s": "PRAGMA journal_mode = WAL;",
+            "t": 1796190747749.3003,
+            "d": 14.9208984375,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA foreign_keys = ON;",
+            "t": 1796190747764.2876,
+            "d": 3.5615234375,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA secure_delete = ON;",
+            "t": 1796190747767.918,
+            "d": 3.359619140625,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA wal_autocheckpoint = 400;",
+            "t": 1796190747771.3828,
+            "d": 2.035888671875,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA cache_size = -8000;",
+            "t": 1796190747773.485,
+            "d": 1.0439453125,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA busy_timeout = 4000;",
+            "t": 1796190747774.5706,
+            "d": 0.95556640625,
+            "r": 0
+          },
+          {
+            "s": "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KE",
+            "t": 1796190747775.5618,
+            "d": 2.66259765625,
+            "r": 0
+          },
+          {
+            "s": "SELECT MAX(version) AS v FROM schema_migrations",
+            "t": 1796190747778.2988,
+            "d": 13.5791015625,
+            "r": 1
+          },
+          {
+            "s": "SELECT * FROM data_clear_progress WHERE id=1",
+            "t": 1796190747792.3445,
+            "d": 7.775146484375,
+            "r": 0
+          },
+          {
+            "s": "SELECT reset_pending FROM sync_state WHERE id=1 AND (reset_pending=? OR ",
+            "t": 1796190747800.195,
+            "d": 5.229736328125,
+            "r": 0
+          },
+          {
+            "s": "SELECT (SELECT COALESCE(MAX(version),0) FROM schema_migrations) AS versi",
+            "t": 1796190747805.7517,
+            "d": 5.3212890625,
+            "r": 1
+          },
+          {
+            "s": "SELECT DISTINCT j.meal_id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id ",
+            "t": 1796190747811.2622,
+            "d": 3.73388671875,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190747815.1921,
+            "d": 0.749755859375,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190747816.0354,
+            "d": 5.1259765625,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190747821.261,
+            "d": 4.461181640625,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190747825.7957,
+            "d": 3.889892578125,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190747829.7915,
+            "d": 0.77001953125,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals",
+            "t": 1796190747830.5928,
+            "d": 3.577880859375,
+            "r": 1
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190747834.6577,
+            "d": 0.854248046875,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190747835.5784,
+            "d": 4.337158203125,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190747839.9883,
+            "d": 4.715576171875,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190747844.789,
+            "d": 3.345947265625,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190747848.2156,
+            "d": 0.80810546875,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190747849.069,
+            "d": 0.6845703125,
+            "r": 0
+          },
+          {
+            "s": "SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.st",
+            "t": 1796190747849.9229,
+            "d": 8.063720703125,
+            "r": 9
+          },
+          {
+            "s": "SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id WHERE m.dele",
+            "t": 1796190747858.0557,
+            "d": 7.77001953125,
+            "r": 9
+          },
+          {
+            "s": "SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition",
+            "t": 1796190747867.3157,
+            "d": 6.3076171875,
+            "r": 0
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190747873.719,
+            "d": 1.1865234375,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals m WHERE m.deleted_at IS NULL AND m.statu",
+            "t": 1796190747875.0825,
+            "d": 4.1279296875,
+            "r": 1
+          },
+          {
+            "s": "SELECT json_group_array(statistics_date) AS dates FROM ( SELECT statisti",
+            "t": 1796190747879.2402,
+            "d": 3.93359375,
+            "r": 1
+          },
+          {
+            "s": "SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at,",
+            "t": 1796190747883.2097,
+            "d": 5.893310546875,
+            "r": 1
+          },
+          {
+            "s": "SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked",
+            "t": 1796190749013.2368,
+            "d": 8.964111328125,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190749022.8813,
+            "d": 2.673828125,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190749025.635,
+            "d": 6.21044921875,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190749031.9224,
+            "d": 4.842041015625,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190749036.8354,
+            "d": 3.482666015625,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190749040.4062,
+            "d": 0.89306640625,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190749041.3486,
+            "d": 0.708251953125,
+            "r": 0
+          },
+          {
+            "s": "SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.st",
+            "t": 1796190749042.1443,
+            "d": 8.483642578125,
+            "r": 9
+          },
+          {
+            "s": "SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id WHERE m.dele",
+            "t": 1796190749050.6921,
+            "d": 6.9140625,
+            "r": 9
+          },
+          {
+            "s": "SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition",
+            "t": 1796190749058.3853,
+            "d": 4.930908203125,
+            "r": 0
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190749063.3962,
+            "d": 0.8310546875,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals m WHERE m.deleted_at IS NULL AND m.statu",
+            "t": 1796190749064.363,
+            "d": 4.149169921875,
+            "r": 1
+          },
+          {
+            "s": "SELECT json_group_array(statistics_date) AS dates FROM ( SELECT statisti",
+            "t": 1796190749068.5386,
+            "d": 3.925048828125,
+            "r": 1
+          },
+          {
+            "s": "SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at,",
+            "t": 1796190749072.4978,
+            "d": 3.53125,
+            "r": 1
+          }
+        ]
+      },
+      "payloadComplete": true
+    },
+    {
+      "round": 4,
+      "wallMs": 5954,
+      "amTotalTimeMs": 2018,
+      "markBase": 0,
+      "payload": {
+        "marks": {
+          "js_start": 1796190753303,
+          "boot_start": 1796190753923.0474,
+          "deps_ready": 1796190754021.3577,
+          "clear_resumed": 1796190754034.3535,
+          "recovered": 1796190754040.392,
+          "startup_prepared": 1796190754062.576,
+          "home_published": 1796190754114.6865,
+          "ready": 1796190754115.5278,
+          "home_interactive": 1796190754928.9246
+        },
+        "maintenanceDone": false,
+        "lagMax": 496.2,
+        "lagTotal": 910,
+        "sql": [
+          {
+            "s": "PRAGMA journal_mode = WAL;",
+            "t": 1796190753990.0232,
+            "d": 13.4619140625,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA foreign_keys = ON;",
+            "t": 1796190754003.539,
+            "d": 1.68603515625,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA secure_delete = ON;",
+            "t": 1796190754005.2783,
+            "d": 1.015625,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA wal_autocheckpoint = 400;",
+            "t": 1796190754006.348,
+            "d": 0.9375,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA cache_size = -8000;",
+            "t": 1796190754007.3293,
+            "d": 0.868408203125,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA busy_timeout = 4000;",
+            "t": 1796190754008.352,
+            "d": 2.41015625,
+            "r": 0
+          },
+          {
+            "s": "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KE",
+            "t": 1796190754010.8257,
+            "d": 1.648681640625,
+            "r": 0
+          },
+          {
+            "s": "SELECT MAX(version) AS v FROM schema_migrations",
+            "t": 1796190754012.5588,
+            "d": 8.49267578125,
+            "r": 1
+          },
+          {
+            "s": "SELECT * FROM data_clear_progress WHERE id=1",
+            "t": 1796190754021.4934,
+            "d": 8.17919921875,
+            "r": 0
+          },
+          {
+            "s": "SELECT reset_pending FROM sync_state WHERE id=1 AND (reset_pending=? OR ",
+            "t": 1796190754029.7463,
+            "d": 4.5751953125,
+            "r": 0
+          },
+          {
+            "s": "SELECT (SELECT COALESCE(MAX(version),0) FROM schema_migrations) AS versi",
+            "t": 1796190754034.604,
+            "d": 5.756103515625,
+            "r": 1
+          },
+          {
+            "s": "SELECT DISTINCT j.meal_id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id ",
+            "t": 1796190754040.5435,
+            "d": 3.51513671875,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190754044.2383,
+            "d": 0.80224609375,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190754045.1238,
+            "d": 4.170166015625,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190754049.367,
+            "d": 4.269287109375,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190754053.7231,
+            "d": 3.590087890625,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190754057.42,
+            "d": 0.9462890625,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals",
+            "t": 1796190754058.3962,
+            "d": 4.128173828125,
+            "r": 1
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190754063.1677,
+            "d": 0.788330078125,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190754064.0212,
+            "d": 4.637939453125,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190754068.7249,
+            "d": 4.40185546875,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190754073.1943,
+            "d": 3.544921875,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190754076.873,
+            "d": 0.851318359375,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190754077.7742,
+            "d": 0.699951171875,
+            "r": 0
+          },
+          {
+            "s": "SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.st",
+            "t": 1796190754078.6433,
+            "d": 8.8046875,
+            "r": 9
+          },
+          {
+            "s": "SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id WHERE m.dele",
+            "t": 1796190754087.527,
+            "d": 7.400390625,
+            "r": 9
+          },
+          {
+            "s": "SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition",
+            "t": 1796190754096.3389,
+            "d": 4.8603515625,
+            "r": 0
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190754101.2903,
+            "d": 0.7822265625,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals m WHERE m.deleted_at IS NULL AND m.statu",
+            "t": 1796190754102.248,
+            "d": 3.747314453125,
+            "r": 1
+          },
+          {
+            "s": "SELECT json_group_array(statistics_date) AS dates FROM ( SELECT statisti",
+            "t": 1796190754106.025,
+            "d": 4.031982421875,
+            "r": 1
+          },
+          {
+            "s": "SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at,",
+            "t": 1796190754110.0898,
+            "d": 4.28369140625,
+            "r": 1
+          },
+          {
+            "s": "SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked",
+            "t": 1796190755244.2144,
+            "d": 5.872314453125,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190755250.5007,
+            "d": 1.68115234375,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190755252.2332,
+            "d": 7.489013671875,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190755259.8008,
+            "d": 4.44873046875,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190755264.3108,
+            "d": 3.606201171875,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190755268.0015,
+            "d": 0.869873046875,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190755268.9233,
+            "d": 0.7392578125,
+            "r": 0
+          },
+          {
+            "s": "SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.st",
+            "t": 1796190755269.7517,
+            "d": 7.9638671875,
+            "r": 9
+          },
+          {
+            "s": "SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id WHERE m.dele",
+            "t": 1796190755277.7725,
+            "d": 6.73388671875,
+            "r": 9
+          },
+          {
+            "s": "SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition",
+            "t": 1796190755285.362,
+            "d": 4.455322265625,
+            "r": 0
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190755289.893,
+            "d": 0.761962890625,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals m WHERE m.deleted_at IS NULL AND m.statu",
+            "t": 1796190755290.7798,
+            "d": 4.712646484375,
+            "r": 1
+          },
+          {
+            "s": "SELECT json_group_array(statistics_date) AS dates FROM ( SELECT statisti",
+            "t": 1796190755295.522,
+            "d": 3.842041015625,
+            "r": 1
+          },
+          {
+            "s": "SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at,",
+            "t": 1796190755299.4014,
+            "d": 3.6279296875,
+            "r": 1
+          }
+        ]
+      },
+      "payloadComplete": true
+    },
+    {
+      "round": 5,
+      "wallMs": 5956,
+      "amTotalTimeMs": 2014,
+      "markBase": 0,
+      "payload": {
+        "marks": {
+          "js_start": 1796190759590,
+          "boot_start": 1796190760156.1038,
+          "deps_ready": 1796190760282.0615,
+          "clear_resumed": 1796190760294.267,
+          "recovered": 1796190760299.5566,
+          "startup_prepared": 1796190760322.7688,
+          "home_published": 1796190760377.49,
+          "ready": 1796190760378.4092,
+          "home_interactive": 1796190761203.915
+        },
+        "maintenanceDone": false,
+        "lagMax": 490,
+        "lagTotal": 915,
+        "sql": [
+          {
+            "s": "PRAGMA journal_mode = WAL;",
+            "t": 1796190760262.8228,
+            "d": 5.45068359375,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA foreign_keys = ON;",
+            "t": 1796190760268.3396,
+            "d": 1.02392578125,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA secure_delete = ON;",
+            "t": 1796190760269.4053,
+            "d": 0.87255859375,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA wal_autocheckpoint = 400;",
+            "t": 1796190760270.319,
+            "d": 0.752197265625,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA cache_size = -8000;",
+            "t": 1796190760271.1172,
+            "d": 0.760009765625,
+            "r": 0
+          },
+          {
+            "s": "PRAGMA busy_timeout = 4000;",
+            "t": 1796190760271.9082,
+            "d": 1.107421875,
+            "r": 0
+          },
+          {
+            "s": "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KE",
+            "t": 1796190760273.0476,
+            "d": 1.4306640625,
+            "r": 0
+          },
+          {
+            "s": "SELECT MAX(version) AS v FROM schema_migrations",
+            "t": 1796190760274.5256,
+            "d": 7.180908203125,
+            "r": 1
+          },
+          {
+            "s": "SELECT * FROM data_clear_progress WHERE id=1",
+            "t": 1796190760282.2236,
+            "d": 6.89111328125,
+            "r": 0
+          },
+          {
+            "s": "SELECT reset_pending FROM sync_state WHERE id=1 AND (reset_pending=? OR ",
+            "t": 1796190760289.2087,
+            "d": 5.017578125,
+            "r": 0
+          },
+          {
+            "s": "SELECT (SELECT COALESCE(MAX(version),0) FROM schema_migrations) AS versi",
+            "t": 1796190760294.5745,
+            "d": 4.9443359375,
+            "r": 1
+          },
+          {
+            "s": "SELECT DISTINCT j.meal_id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id ",
+            "t": 1796190760299.736,
+            "d": 3.283935546875,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190760303.1997,
+            "d": 0.72998046875,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190760304.018,
+            "d": 4.94580078125,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190760309.0596,
+            "d": 4.99560546875,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190760314.1394,
+            "d": 4.132080078125,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190760318.3887,
+            "d": 0.741455078125,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals",
+            "t": 1796190760319.1606,
+            "d": 3.547119140625,
+            "r": 1
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190760323.197,
+            "d": 0.83251953125,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190760324.1091,
+            "d": 4.230224609375,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190760328.4185,
+            "d": 4.872314453125,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190760333.4033,
+            "d": 3.55322265625,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190760337.0469,
+            "d": 0.762451171875,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190760337.8613,
+            "d": 0.713134765625,
+            "r": 0
+          },
+          {
+            "s": "SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.st",
+            "t": 1796190760338.7554,
+            "d": 9.318603515625,
+            "r": 9
+          },
+          {
+            "s": "SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id WHERE m.dele",
+            "t": 1796190760348.1516,
+            "d": 7.916259765625,
+            "r": 9
+          },
+          {
+            "s": "SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition",
+            "t": 1796190760357.898,
+            "d": 6.281494140625,
+            "r": 0
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190760364.2627,
+            "d": 0.767822265625,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals m WHERE m.deleted_at IS NULL AND m.statu",
+            "t": 1796190760365.1902,
+            "d": 4.023681640625,
+            "r": 1
+          },
+          {
+            "s": "SELECT json_group_array(statistics_date) AS dates FROM ( SELECT statisti",
+            "t": 1796190760369.2407,
+            "d": 3.73193359375,
+            "r": 1
+          },
+          {
+            "s": "SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at,",
+            "t": 1796190760373.005,
+            "d": 4.1044921875,
+            "r": 1
+          },
+          {
+            "s": "SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked",
+            "t": 1796190761518.9456,
+            "d": 12.142333984375,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190761534.6526,
+            "d": 3.161376953125,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM health_profiles WHERE id='local'",
+            "t": 1796190761537.8833,
+            "d": 4.05322265625,
+            "r": 0
+          },
+          {
+            "s": "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve",
+            "t": 1796190761541.999,
+            "d": 4.794677734375,
+            "r": 0
+          },
+          {
+            "s": "SELECT value FROM app_settings WHERE key='health_onboarding_seen'",
+            "t": 1796190761546.8586,
+            "d": 3.607421875,
+            "r": 1
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190761550.552,
+            "d": 0.742919921875,
+            "r": 0
+          },
+          {
+            "s": "BEGIN DEFERRED",
+            "t": 1796190761551.3413,
+            "d": 0.670654296875,
+            "r": 0
+          },
+          {
+            "s": "SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.st",
+            "t": 1796190761552.094,
+            "d": 8.841796875,
+            "r": 9
+          },
+          {
+            "s": "SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id WHERE m.dele",
+            "t": 1796190761560.9958,
+            "d": 7.213623046875,
+            "r": 9
+          },
+          {
+            "s": "SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition",
+            "t": 1796190761568.9863,
+            "d": 4.896240234375,
+            "r": 0
+          },
+          {
+            "s": "COMMIT",
+            "t": 1796190761573.9683,
+            "d": 3.976806640625,
+            "r": 0
+          },
+          {
+            "s": "SELECT COUNT(*) AS n FROM meals m WHERE m.deleted_at IS NULL AND m.statu",
+            "t": 1796190761578.076,
+            "d": 4.342529296875,
+            "r": 1
+          },
+          {
+            "s": "SELECT json_group_array(statistics_date) AS dates FROM ( SELECT statisti",
+            "t": 1796190761582.444,
+            "d": 4.364013671875,
+            "r": 1
+          },
+          {
+            "s": "SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at,",
+            "t": 1796190761586.8396,
+            "d": 3.38671875,
+            "r": 1
+          }
+        ]
+      },
+      "payloadComplete": true
+    }
+  ],
+  "summary": {
+    "rounds": 5,
+    "metrics": {
+      "jsReadyMs": {
+        "count": 5,
+        "p50": 784.91015625,
+        "p95": 812.52783203125,
+        "values": [
+          784.91015625,
+          766.74609375,
+          736.227783203125,
+          812.52783203125,
+          788.4091796875
+        ]
+      },
+      "depsMs": {
+        "count": 5,
+        "p50": 105.352294921875,
+        "p95": 125.957763671875,
+        "values": [
+          105.352294921875,
+          108.37109375,
+          105.048095703125,
+          98.310302734375,
+          125.957763671875
+        ]
+      },
+      "startupPreparedMs": {
+        "count": 5,
+        "p50": 732.099365234375,
+        "p95": 759.575927734375,
+        "values": [
+          732.099365234375,
+          715.03662109375,
+          680.226806640625,
+          759.575927734375,
+          732.768798828125
+        ]
+      },
+      "homeInteractiveMs": {
+        "count": 5,
+        "p50": 1597.688232421875,
+        "p95": 1625.924560546875,
+        "values": [
+          1597.688232421875,
+          1557.4111328125,
+          1542.885498046875,
+          1625.924560546875,
+          1613.9150390625
+        ]
+      },
+      "datasetOpenMigrateMs": {
+        "count": 0,
+        "p50": null,
+        "p95": null,
+        "values": []
+      },
+      "recoveryMs": {
+        "count": 5,
+        "p50": 709.473388671875,
+        "p95": 737.39208984375,
+        "values": [
+          709.473388671875,
+          690.0908203125,
+          657.101806640625,
+          737.39208984375,
+          709.556640625
+        ]
+      }
+    },
+    "amTotalTimeMs": {
+      "count": 5,
+      "p50": 2014,
+      "p95": 2033,
+      "values": [
+        1986,
+        2033,
+        2014,
+        2018,
+        2014
+      ]
+    },
+    "jsLagMs": {
+      "max": 496.2,
+      "total": 915
+    },
+    "sqlite": {
+      "callCount": 225,
+      "p50": 3.912109375,
+      "p95": 8.8046875,
+      "byCall": {
+        "PRAGMA journal_mode = WAL;": {
+          "count": 5,
+          "p50": 11.305908203125,
+          "p95": 14.9208984375
+        },
+        "PRAGMA foreign_keys = ON;": {
+          "count": 5,
+          "p50": 1.68603515625,
+          "p95": 3.5615234375
+        },
+        "PRAGMA secure_delete = ON;": {
+          "count": 5,
+          "p50": 1.7109375,
+          "p95": 3.530517578125
+        },
+        "PRAGMA wal_autocheckpoint = 400;": {
+          "count": 5,
+          "p50": 1.5712890625,
+          "p95": 2.172119140625
+        },
+        "PRAGMA cache_size = -8000;": {
+          "count": 5,
+          "p50": 1.0439453125,
+          "p95": 3.108642578125
+        },
+        "PRAGMA busy_timeout = 4000;": {
+          "count": 5,
+          "p50": 1.107421875,
+          "p95": 2.9296875
+        },
+        "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KE": {
+          "count": 5,
+          "p50": 1.648681640625,
+          "p95": 3.677734375
+        },
+        "SELECT MAX(version) AS v FROM schema_migrations": {
+          "count": 5,
+          "p50": 8.49267578125,
+          "p95": 13.5791015625
+        },
+        "SELECT * FROM data_clear_progress WHERE id=1": {
+          "count": 5,
+          "p50": 6.89111328125,
+          "p95": 8.17919921875
+        },
+        "SELECT reset_pending FROM sync_state WHERE id=1 AND (reset_pending=? OR ": {
+          "count": 5,
+          "p50": 5.017578125,
+          "p95": 5.229736328125
+        },
+        "SELECT (SELECT COALESCE(MAX(version),0) FROM schema_migrations) AS versi": {
+          "count": 5,
+          "p50": 5.3212890625,
+          "p95": 5.938232421875
+        },
+        "SELECT DISTINCT j.meal_id FROM ai_jobs j JOIN meals m ON m.id=j.meal_id ": {
+          "count": 5,
+          "p50": 3.283935546875,
+          "p95": 3.73388671875
+        },
+        "BEGIN DEFERRED": {
+          "count": 25,
+          "p50": 0.766845703125,
+          "p95": 2.742919921875
+        },
+        "SELECT * FROM health_profiles WHERE id='local'": {
+          "count": 15,
+          "p50": 4.637939453125,
+          "p95": 7.489013671875
+        },
+        "SELECT * FROM nutrition_plans WHERE confirmed_at IS NOT NULL ORDER BY ve": {
+          "count": 15,
+          "p50": 4.715576171875,
+          "p95": 6.49169921875
+        },
+        "SELECT value FROM app_settings WHERE key='health_onboarding_seen'": {
+          "count": 15,
+          "p50": 3.606201171875,
+          "p95": 5.220703125
+        },
+        "COMMIT": {
+          "count": 25,
+          "p50": 0.808837890625,
+          "p95": 1.1865234375
+        },
+        "SELECT COUNT(*) AS n FROM meals": {
+          "count": 5,
+          "p50": 3.603271484375,
+          "p95": 4.128173828125
+        },
+        "SELECT m.id, m.captured_at_utc, m.local_tz_offset_min, m.meal_type, m.st": {
+          "count": 10,
+          "p50": 8.34130859375,
+          "p95": 9.318603515625
+        },
+        "SELECT f.* FROM food_items f JOIN meals m ON m.id=f.meal_id WHERE m.dele": {
+          "count": 10,
+          "p50": 7.227783203125,
+          "p95": 8.376220703125
+        },
+        "SELECT kcal_target,protein_g,fat_g,carbs_g,method_version FROM nutrition": {
+          "count": 10,
+          "p50": 4.930908203125,
+          "p95": 7.369384765625
+        },
+        "SELECT COUNT(*) AS n FROM meals m WHERE m.deleted_at IS NULL AND m.statu": {
+          "count": 10,
+          "p50": 4.023681640625,
+          "p95": 4.74072265625
+        },
+        "SELECT json_group_array(statistics_date) AS dates FROM ( SELECT statisti": {
+          "count": 10,
+          "p50": 3.912109375,
+          "p95": 4.68115234375
+        },
+        "SELECT MIN(created_at) AS created_at, MIN(confirmed_at) AS confirmed_at,": {
+          "count": 10,
+          "p50": 3.6279296875,
+          "p95": 5.893310546875
+        },
+        "SELECT DISTINCT meal_id FROM ai_jobs WHERE state='processing' AND locked": {
+          "count": 5,
+          "p50": 9.56689453125,
+          "p95": 12.54345703125
+        }
+      }
+    },
+    "markNames": [
+      "js_start",
+      "ready",
+      "boot_start",
+      "deps_ready",
+      "clear_resumed",
+      "recovered",
+      "startup_prepared",
+      "home_published",
+      "home_interactive"
+    ],
+    "maintenanceObserved": 0
+  }
+}

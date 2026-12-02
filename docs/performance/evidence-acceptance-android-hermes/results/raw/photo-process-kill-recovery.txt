@@ -1,0 +1,38 @@
+INSTRUMENTATION_STATUS: class=expo.modules.phototemp.PhotoTempProcessKillRecoveryTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+expo.modules.phototemp.PhotoTempProcessKillRecoveryTest:
+INSTRUMENTATION_STATUS: test=verifyRecoveryAfterTermination
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=expo.modules.phototemp.PhotoTempProcessKillRecoveryTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.IllegalArgumentException: window argument is required
+	at expo.modules.phototemp.PhotoTempProcessKillRecoveryTest.verifyRecoveryAfterTermination(PhotoTempProcessKillRecoveryTest.kt:21)
+
+INSTRUMENTATION_STATUS: stream=
+Error in verifyRecoveryAfterTermination(expo.modules.phototemp.PhotoTempProcessKillRecoveryTest):
+java.lang.IllegalArgumentException: window argument is required
+	at expo.modules.phototemp.PhotoTempProcessKillRecoveryTest.verifyRecoveryAfterTermination(PhotoTempProcessKillRecoveryTest.kt:21)
+
+INSTRUMENTATION_STATUS: test=verifyRecoveryAfterTermination
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 0.019
+There was 1 failure:
+1) verifyRecoveryAfterTermination(expo.modules.phototemp.PhotoTempProcessKillRecoveryTest)
+java.lang.IllegalArgumentException: window argument is required
+	at expo.modules.phototemp.PhotoTempProcessKillRecoveryTest.verifyRecoveryAfterTermination(PhotoTempProcessKillRecoveryTest.kt:21)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+real 0.96
+user 0.00
+sys 0.00

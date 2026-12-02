@@ -1,0 +1,26 @@
+{
+  "action": "select",
+  "status": "passed",
+  "error": null,
+  "durationSeconds": 6.049,
+  "driverEvents": [
+    {
+      "at": "2026-12-02T05:57:48.100547+00:00",
+      "event": "focus",
+      "component": "com.android.providers.media.module/com.android.providers.media.photopicker.PhotoPickerActivity"
+    },
+    {
+      "at": "2026-12-02T05:57:50.239218+00:00",
+      "event": "latest_photo_control",
+      "x": 236,
+      "y": 2124,
+      "count": 9
+    },
+    {
+      "at": "2026-12-02T05:57:50.317323+00:00",
+      "event": "tap_latest_photo"
+    }
+  ],
+  "realPickerComponent": "com.android.providers.media.module/com.android.providers.media.photopicker.PhotoPickerActivity",
+  "personalGalleryArtifactsArchived": false
+}

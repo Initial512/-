@@ -1,0 +1,12 @@
+--------- beginning of main
+         1796191078.068 12805 12805 I AcceptPicker: ACCEPT_PICKER {"event":"activity_create","activity":134324641}
+         1796191078.888 12805 12805 I AcceptPicker: ACCEPT_PICKER {"event":"start_pick","requestCode":20480,"activity":134324641}
+         1796191078.920 12805 12845 I AcceptPicker: ACCEPT_PICKER {"event":"await_missing_result","action":"missing","requestCode":20480,"importCount":0}
+         1796191082.175 12805 12805 I AcceptPicker: ACCEPT_PICKER {"event":"activity_result","requestCode":20480,"resultCode":-1,"activity":134324641}
+         1796191082.175 12805 12805 I AcceptPicker: ACCEPT_PICKER {"event":"real_result_deliberately_dropped","requestCode":20480}
+         1796191087.227 12805 12805 I AcceptPicker: ACCEPT_PICKER {"event":"start_pick","requestCode":20481,"activity":134324641}
+         1796191087.543 12805 12845 I AcceptPicker: ACCEPT_PICKER {"event":"await_retry_selection","action":"missing","requestCode":20481,"importCount":0}
+         1796191090.362 12805 12805 I AcceptPicker: ACCEPT_PICKER {"event":"activity_result","requestCode":20481,"resultCode":-1,"activity":134324641}
+         1796191090.416 12805 12845 I AcceptPicker: ACCEPT_PICKER {"event":"retry_selected_stale_ignored","action":"missing","requestCode":20481,"importCount":1,"width":2048,"height":1536,"byteSize":484481}
+         1796191090.416 12805 12845 I AcceptPicker: ACCEPT_PICKER {"event":"finished","action":"missing","requestCode":-1,"importCount":1,"width":2048,"height":1536,"byteSize":484481}
+         1796191090.537 12805 12805 I AcceptPicker: ACCEPT_PICKER {"event":"activity_destroy","activity":134324641}

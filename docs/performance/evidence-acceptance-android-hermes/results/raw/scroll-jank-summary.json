@@ -1,0 +1,13 @@
+{
+  "frames": 120,
+  "p50": 11.17,
+  "p90": 24.04,
+  "p95": 24.18,
+  "p99": 24.36,
+  "max": 26.56,
+  "over16_7ms": 49,
+  "over16_7_pct": 40.83,
+  "displayHz": 120,
+  "scrollSwipes": 12,
+  "note": "frame duration = FrameCompleted - IntendedVsync; framestats buffer sample"
+}

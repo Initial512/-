@@ -1,0 +1,45 @@
+{
+  "package": "com.aihealth.mvp",
+  "activity": "com.aihealth.mvp/.MainActivity",
+  "rounds": [
+    {
+      "round": 1,
+      "amTotalTimeMs": 537,
+      "waitTimeMs": 547,
+      "displayedMs": 537,
+      "jsStartEpoch": 1796190081.921
+    },
+    {
+      "round": 2,
+      "amTotalTimeMs": 457,
+      "waitTimeMs": 461,
+      "displayedMs": 457,
+      "jsStartEpoch": 1796190086.815
+    },
+    {
+      "round": 3,
+      "amTotalTimeMs": 588,
+      "waitTimeMs": 596,
+      "displayedMs": 588,
+      "jsStartEpoch": 1796190091.886
+    },
+    {
+      "round": 4,
+      "amTotalTimeMs": 542,
+      "waitTimeMs": 551,
+      "displayedMs": 542,
+      "jsStartEpoch": 1796190096.899
+    },
+    {
+      "round": 5,
+      "amTotalTimeMs": 575,
+      "waitTimeMs": 583,
+      "displayedMs": 575,
+      "jsStartEpoch": 1796190101.947
+    }
+  ],
+  "totalTimeP50": 542,
+  "totalTimeP95": 588,
+  "displayedP50": 542,
+  "displayedP95": 588
+}

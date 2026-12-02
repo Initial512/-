@@ -1,0 +1,5 @@
+--------- beginning of main
+         1796187291.485 14416 14416 I AndroidJUnitRunner: newApplication android.app.Application
+         1796187291.509 14416 14416 I AndroidJUnitRunner: onCreate Bundle[mParcelledData.dataSize=224]
+         1796187291.571 14416 14462 I TestRunner: run started: 1 tests
+         1796187291.571 14416 14462 I TestRunner: started: returningWithSelectionAfterLongStayStillCompletes(expo.modules.phototemp.PhotoPickerLifecycleTest)

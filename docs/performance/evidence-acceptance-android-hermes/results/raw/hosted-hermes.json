@@ -1,0 +1,19 @@
+{
+  "sourceSha": "36d01024557434654e94f769a81913b6a5a5429c",
+  "buildProfile": "hosted-internal",
+  "buildMode": "EAS local managed workflow",
+  "apkSha256": "9e25a24562c10e457fff082d57ca3926e81263fba4edac33a24fc462f14c3c16",
+  "bundlePath": "assets/index.android.bundle",
+  "bundleBytes": 2915936,
+  "bundleSha256": "9a113959e7cc5668f74f884b5264147fed54d7d6f204373d02eda53c311e06e1",
+  "bundleMagicHex": "c61fbc03c103191f",
+  "hermesBytecodeVersion": 99,
+  "bytecodeSourceHash": "2582c2761e869b68138bd27d9d07536933fa8219",
+  "hermesLibraries": [
+    "lib/arm64-v8a/libhermestooling.so",
+    "lib/arm64-v8a/libhermesvm.so"
+  ],
+  "jscLibraries": [],
+  "installMode": "adb install -r; existing application data preserved",
+  "installResult": "Success"
+}
