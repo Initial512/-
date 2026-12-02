@@ -1,0 +1,63 @@
+{
+  "run_id": null,
+  "passed": false,
+  "min_confirmed_rounds": 5,
+  "confirmed_4_way_rounds_total": 8,
+  "scenario_checks": {
+    "burst-nearcap-c4-run1": {
+      "passed": false,
+      "failure_count": 6
+    },
+    "resume-verify-c1": {
+      "passed": false,
+      "failure_count": 1
+    }
+  },
+  "failures": [
+    {
+      "scenario": "burst-nearcap-c4-run1",
+      "code": "container_restarted",
+      "detail": "RestartCount=1"
+    },
+    {
+      "scenario": "burst-nearcap-c4-run1",
+      "code": "abnormal_http_status",
+      "detail": "round=2 statuses=[200, 500, 200, 200]"
+    },
+    {
+      "scenario": "burst-nearcap-c4-run1",
+      "code": "final_chunk_failed",
+      "detail": "round=2 final={'offset': 8257536, 'wall_send': 1796184120.157258, 'wall_recv': 1796184120.953069, 'latency_ms': 795.81, 'status': 500, 'complete': False, 'reply_offset': 8340706, 'error': '500:internal_error'}"
+    },
+    {
+      "scenario": "burst-nearcap-c4-run1",
+      "code": "container_oom_killed",
+      "detail": "{'Status': 'running', 'Running': True, 'OOMKilled': True, 'ExitCode': 0, 'Error': '', 'Pid': 2439555, 'StartedAt': '2026-12-02T04:01:46.639340885Z', 'FinishedAt': '0001-01-01T00:00:00Z', 'RestartCount': 0}"
+    },
+    {
+      "scenario": "burst-nearcap-c4-run1",
+      "code": "memory_event_oom_kill",
+      "detail": "round_2_delta: memory.events.oom_kill=1"
+    },
+    {
+      "scenario": "burst-nearcap-c4-run1",
+      "code": "orphan_chunks_detected",
+      "detail": "orphan_chunks=2"
+    },
+    {
+      "scenario": "resume-verify-c1",
+      "code": "resume_offset_mismatch",
+      "detail": [
+        {
+          "fixture": "common",
+          "interruption": "stop",
+          "expected": [
+            196608
+          ],
+          "got": 0,
+          "complete": false
+        }
+      ]
+    }
+  ]
+}

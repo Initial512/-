@@ -5,7 +5,7 @@
 **通过。** 在隔离 Linux 容器环境中按香港生产配置限制 API 容器为 `512 MiB`（`memory.max = 536870912`、主机零 swap）、保持照片全局并发 `4`、同账号并发 `1`、分块 `192 KiB` 不变，使用历史归档的合成 JPEG 与独立 `postgres:17.4` 实测：
 
 - **真实四并发末块校验重叠（8/8 轮有效）**：4 个独立账号齐发 8,340,706 B（4000×3000）接近上限照片末块，8 轮全部在服务端 `validate_jpeg` 阶段形成真实 4 并发重叠（单轮 4 路同时重叠时长 `262.27–540.13 ms`）。全部 32 次末块请求返回 HTTP `200`，末块延迟 p50 `830.96 ms`、p95 `1,110.43 ms`、最大 `1,112.35 ms`。
-- **容器内存处于限制内且无异常事件**：8 轮四并发期间，API 容器 cgroup v2 `memory.current` 峰值最高 **`418.73 MiB`**（`anon 409.19 MiB`、`file 1.21 MiB`、`slab 1.94 MiB`，占 512 MiB 上限的 `81.8%`，余量 `93.27 MiB`）；进程内核高水位 `VmHWM` 稳定在 **`444.33 MiB`**（含共享只读文件映射 `RssFile ~30.6 MiB`，第 3 轮触顶后第 4–8 轮不再增长）；`memory.events`（`low/high/max/oom/oom_kill`）全程全为 `0`；`dmesg` 无 OOM 记录；容器无退出、无重启、无 5xx、API stderr 零错误与 traceback。
+- **容器内存处于限制内且无异常事件**：8 轮四并发期间，API 容器 cgroup v2 `memory.current`（2 ms 轮询）的**采样峰值**最高为 **`418.73 MiB`**（`anon 409.19 MiB`、`file 1.21 MiB`、`slab 1.94 MiB`，占 512 MiB 上限的 `81.8%`，相对该采样值的余量为 **`93.27 MiB`**）；进程内核高水位 `VmHWM` 为 **`444.33 MiB`**（含共享只读文件映射 `RssFile ~30.6 MiB`，第 3 轮触顶后第 4–8 轮不再增长）。注：Linux 5.15 无 `memory.peak`，2 ms 轮询可能漏掉更短的瞬态峰值，且**冷缓存内存尚未实测**；本轮实际记录的 `memory.events`（`low/high/max/oom/oom_kill`）全程全为 `0`，`dmesg` 无 OOM 记录，容器 `OOMKilled=false`、`RestartCount=0`、无退出/重启、无 5xx、API stderr 零错误与 traceback。
 - **中断续传与数据一致性全通过**：5 种中断模式（`stop`、`abort_body`、`close_after_send`、`lost_reply`、`lost_final`）× 普通尺寸与接近上限共 10 张照片全部按预期偏移续传并完成；全量场景下载 SHA-256 校验、`/v1/sync/photos/verify`、分块数量/对齐/密文总长、`orphan_chunks = 0`、`photo_quotas` 汇总核对与仓库 `ops/photo_quota_check.py`（退出码 0）全部一致。
 - **配置保持原值**：`PHOTO_UPLOAD_CONCURRENCY=4`、同账号并发 `1`、`CHUNK_BYTES=196608`（192 KiB）保持不变，未改动任何业务代码或生产配置（`git diff 36d01024557434654e94f769a81913b6a5a5429c HEAD -- backend` 为空）。
 
@@ -40,7 +40,7 @@
 | 临时目录 | `Tmpfs = {"/tmp": "rw,noexec,nosuid,size=64m"}` | — |
 | 重启策略 | `RestartPolicy = {"Name": "no", "MaximumRetryCount": 0}`（避免 OOM 循环掩盖退出状态） | — |
 
-> 注：Linux 5.15 内核尚未引入 `memory.peak`（5.19+ 新增）。本次同时采用 2 ms 频次轮询 cgroup v2 `memory.current` + `memory.stat` + `memory.events`（捕捉每个瞬态峰值），并以内核精确累计计数器 `memory.events`（不漏报任何触及上限/OOM 事件）和进程内核精确高水位 `/proc/<pid>/status` `VmHWM` 交叉核验。
+> 注：Linux 5.15 内核尚未引入 `memory.peak`（5.19+ 新增）。本次以 2 ms 频次轮询 cgroup v2 `memory.current` + `memory.stat` + `memory.events` 得到**采样峰值**，轮询机制**可能漏掉短于采样间隔的瞬态峰值**，不能等同于内核精确历史峰值；同时，本轮运行主机与同源基础镜像层共享只读页缓存，**冷缓存内存尚未实测**。内核精确累计计数器 `memory.events`（不漏报触限/OOM 事件）、`OOMKilled` / `RestartCount` 及进程高水位 `/proc/<pid>/status` `VmHWM` 均按原始实测值保留。
 
 ### 1.2 API 容器内实际生效配置
 
@@ -78,7 +78,7 @@
 
 每个场景均使用全新克隆的数据库与全新的 512 MiB API 容器；先由额外预热账号上传 1 张同尺寸照片，再由主测账号串行上传 5 张照片：
 
-| 场景 | 完成 | HTTP 状态 | 上传总耗时 p50 / max (ms) | 末块延迟 p50 / max (ms) | `validate_jpeg` 耗时 (ms) | cgroup 就绪 / 峰值 (MiB) | 峰值 `anon` / `file` / `slab` (MiB) | `VmHWM` (MiB) | `memory.events` (`max`/`oom`/`oom_kill`) | 下载 SHA-256 / Verify / 孤立块 / `photo_quota_check` |
+| 场景 | 完成 | HTTP 状态 | 上传总耗时 p50 / max (ms) | 末块延迟 p50 / max (ms) | `validate_jpeg` 耗时 (ms) | cgroup 就绪 / 采样峰值 (MiB) | 采样峰值处 `anon` / `file` / `slab` (MiB) | `VmHWM` (MiB) | `memory.events` (`max`/`oom`/`oom_kill`) | 下载 SHA-256 / Verify / 孤立块 / `photo_quota_check` |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | --- | --- |
 | `single-common-c1` | 5/5 | 全 200 | 153.50 / 286.27 | 74.13 / 78.69 | 16.74–21.10 | 66.08 / **87.30** | 82.26 / 2.09 / 1.89 | 113.58 | `0 / 0 / 0` | 6/6 / 6/6 / 0 / exit 0 |
 | `single-nearcap-c1` | 5/5 | 全 200 | 1,694.61 / 1,848.21 | 314.10 / 329.20 | 159.73–199.66 | 64.46 / **156.85** | 124.48 / 0.07 / 1.89 | 185.27 | `0 / 0 / 0` | 6/6 / 6/6 / 0 / exit 0 |
@@ -94,7 +94,7 @@
 
 ### 3.1 每轮原始采样（全部 8/8 轮确认为真实四并发重叠）
 
-| 轮次 | 4 路 HTTP 状态 | 末块延迟（4 路，ms） | 服务端同时校验数上限 | 4 路 `validate_jpeg` 相对区间 (ms) | 4 路重叠时长 (ms) | 计入四并发 | cgroup 峰值 (MiB) | 峰值 `anon` / `file` / `slab` (MiB) | `VmHWM` (MiB) | `memory.events` 增量 (`max`/`oom`/`oom_kill`) | 容器状态 |
+| 轮次 | 4 路 HTTP 状态 | 末块延迟（4 路，ms） | 服务端同时校验数上限 | 4 路 `validate_jpeg` 相对区间 (ms) | 4 路重叠时长 (ms) | 计入四并发 | cgroup 采样峰值 (MiB) | 采样峰值处 `anon` / `file` / `slab` (MiB) | `VmHWM` (MiB) | `memory.events` 增量 (`max`/`oom`/`oom_kill`) | 容器状态 |
 | --- | --- | --- | ---: | --- | ---: | --- | ---: | --- | ---: | --- | --- |
 | R1 | 200, 200, 200, 200 | 946.99, 796.93, 951.23, 895.30 | **4** | `[0.00,535.53]`, `[55.42,382.49]`, `[57.50,493.25]`, `[120.22,544.19]` | **262.271** | 是 | **379.30** | 370.85 / 0.94 / 1.94 | 405.94 | `0 / 0 / 0` | running, OOM=false, restarts=0 |
 | R2 | 200, 200, 200, 200 | 707.67, 795.81, 780.19, 817.34 | **4** | `[0.00,455.23]`, `[62.43,381.90]`, `[82.13,502.37]`, `[112.78,481.31]` | **269.128** | 是 | **380.12** | 376.01 / 0.94 / 1.94 | 407.05 | `0 / 0 / 0` | running, OOM=false, restarts=0 |
@@ -143,25 +143,26 @@
 - 下载还原 SHA-256 匹配：**11/11**；`/v1/sync/photos/verify` 确认：**11/11**
 - 数据库分块布局完全合规：**11/11**；`orphan_chunks`：**`0`**
 - `photo_quotas` 全站行：`[11, 44610416, 0]`；`ops/photo_quota_check.py` 退出码 **`0`**（`photo quota consistent: 3 scope rows`）
-- 容器 cgroup 峰值：**`156.63 MiB`**（`VmHWM 185.18 MiB`），`memory.events` 全为 `0`，无 OOM/重启/5xx，stderr 零错误。
+- 容器 cgroup v2 `memory.current` 采样峰值：**`156.63 MiB`**（`VmHWM 185.18 MiB`），`memory.events` 全为 `0`，无 OOM/重启/5xx，stderr 零错误。
 
 ---
 
 ## 5. 历史 macOS RSS 与本轮 Linux cgroup 数据单列对照
 
-> 两轮口径、操作系统、页大小、内存分配器与统计边界不同，不能直接换算；下表按各自原始口径单列呈现。
+> 两轮口径、操作系统、页大小、内存分配器与统计边界不同，不能直接换算；下表按各自原始口径单列呈现。本轮 cgroup 数值均为 2 ms 轮询 `memory.current` 得到的**采样峰值**（可能漏掉更短的瞬态峰值），冷缓存内存尚未实测。
 
-| 场景 / 阶段 | 历史 macOS 进程 RSS（`proc_pid_rusage`，MiB） | 历史 macOS `phys_footprint`（MiB） | 本轮 Linux 容器 cgroup v2 `memory.current`（MiB） | 本轮 Linux 容器 `VmHWM`（`/proc/<pid>/status`，MiB） | 本轮 Linux `memory.events`（`max`/`oom`/`oom_kill`） |
+| 场景 / 阶段 | 历史 macOS 进程 RSS（`proc_pid_rusage`，MiB） | 历史 macOS `phys_footprint`（MiB） | 本轮 Linux 容器 cgroup v2 `memory.current` 采样峰值（MiB） | 本轮 Linux 容器 `VmHWM`（`/proc/<pid>/status`，MiB） | 本轮 Linux `memory.events`（`max`/`oom`/`oom_kill`） |
 | --- | --- | --- | --- | --- | --- |
-| 启动就绪（未传图） | ~116 | — | 64.46–66.08 | 103.95–104.41 | `0 / 0 / 0` |
-| 预热 1 张 `nearcap` 后（窗口前） | ~190 | — | 88.34 | — | `0 / 0 / 0` |
-| 单上传 `common`（并发 1） | 121 | 102–103 | **87.30**（`anon 82.26`） | 113.58 | `0 / 0 / 0` |
-| 单上传 `nearcap`（并发 1） | 279–320 | 294–300 | **156.85**（`anon 124.48`） | 185.27 | `0 / 0 / 0` |
-| 4 并发 `nearcap` 末块齐发（确认 4 路校验重叠） | 546–585（`full-c4` 577–588） | 533–559（`full-c4` 548–590） | **379.30–418.73**（峰值 `anon 410.75`） | **444.33**（含 `RssFile ~30.6`） | `0 / 0 / 0` |
+| 启动就绪（未传图） | ~116 | — | 64.46–66.08（就绪瞬时值） | 103.95–104.41 | `0 / 0 / 0` |
+| 预热 1 张 `nearcap` 后（窗口前） | ~190 | — | 88.34（预热后瞬时值） | — | `0 / 0 / 0` |
+| 单上传 `common`（并发 1） | 121 | 102–103 | **87.30**（采样峰值处 `anon 82.26`） | 113.58 | `0 / 0 / 0` |
+| 单上传 `nearcap`（并发 1） | 279–320 | 294–300 | **156.85**（采样峰值处 `anon 124.48`） | 185.27 | `0 / 0 / 0` |
+| 4 并发 `nearcap` 末块齐发（确认 4 路校验重叠） | 546–585（`full-c4` 577–588） | 533–559（`full-c4` 548–590） | **379.30–418.73**（相对 512 MiB 上限余量 `93.27 MiB`；采样峰值处 `anon` 最高 `410.75`） | **444.33**（含 `RssFile ~30.6`） | `0 / 0 / 0` |
 
-**差异说明（基于原始字段）：**
-1. Linux `python:3.12.10-slim` 容器就绪基线更小（`cgroup 64.46 MiB`、`RssAnon 62.04 MiB`），且 glibc 对 46 MiB 解码缓冲及 8.34 MiB 整图缓冲采用 `mmap`/`munmap` 及时归还内核，预热后仅保留 `88.34 MiB`（macOS `libmalloc` 预热后保留约 `190 MiB`），8 轮高强度四并发后 `VmHWM` 平台稳定在 `444.33 MiB`。
-2. 本轮主机共享基础镜像只读层文件页，故 `cgroup file` 为 `0.07–3.75 MiB`，而进程 `RssFile` 约 `30.6 MiB`；即便按冷缓存最坏口径将全部 `RssFile` 计入容器内存（约 `444.5 MiB`），仍低于 `512 MiB` 上限约 `67.5 MiB`，且干净文件页在 cgroup 压力下本身可回收。
+**差异与测量边界说明（基于原始字段）：**
+1. Linux `python:3.12.10-slim` 容器就绪基线更小（`cgroup 64.46 MiB`、`RssAnon 62.04 MiB`），且 glibc 对 46 MiB 解码缓冲及 8.34 MiB 整图缓冲采用 `mmap`/`munmap` 及时归还内核，预热后仅保留 `88.34 MiB`（macOS `libmalloc` 预热后保留约 `190 MiB`），8 轮四并发期间 `VmHWM` 停在 `444.33 MiB`。
+2. **轮询局限**：Linux 5.15 无 `memory.peak`，`418.73 MiB` 为 2 ms 轮询 `memory.current` 的采样峰值（`93.27 MiB` 为相对该采样值的余量），可能漏掉更短的瞬态尖峰；内核累计事件 `memory.events`（`max=0/oom=0/oom_kill=0`）、`OOMKilled=false` 与 `RestartCount=0` 为实际观测结果。
+3. **冷缓存未实测**：本轮运行主机与同源基础镜像共享只读层文件页，故采样中 `cgroup file` 为 `0.07–3.75 MiB`，而进程 `RssFile` 约 `30.6 MiB`。**冷缓存场景下的容器 cgroup 内存尚未实测**，不应仅以 `anon + RssFile` 静态推算替代冷缓存实测。
 
 ---
 
@@ -215,11 +216,7 @@ ssh qingshiji-hk 'rm -rf /tmp/qingshi-photo-cap-20261202 && \
 | --- | --- |
 | `README.md` | 本验收报告、口径说明、单列对照与验收结论 |
 | `scripts/serve_probe.py` | 挂载进未改动 API 镜像的只读并发与 `validate_jpeg` 探针 |
-| `scripts/run_acceptance.py` | 隔离容器、PostgreSQL、2 ms cgroup 采样、4 并发齐发与续传核对驱动脚本 |
-| `raw/api-build-metadata.json`、`raw/api-build.log` | API 镜像 BuildKit provenance 与完整 digest 构建日志 |
-| `raw/environment.json`、`raw/alembic_version.txt`、`raw/fixtures-check.txt`、`raw/uptime_end.txt`、`raw/dmesg_oom_after.json` | Linux/cgroup 环境、镜像 inspect、Alembic 版本、夹具核验、OOM 日志 |
-| `raw/single-common-c1.json`、`raw/single-nearcap-c1.json` | 单上传对照原始采样与核对结果 |
-| `raw/burst-nearcap-c4-run1.json` | 8 轮 4 并发接近上限末块齐发原始采样、服务端重叠时间戳与核对结果 |
-| `raw/resume-verify-c1.json` | 5 种中断模式 × 普通/接近上限续传原始采样与核对结果 |
-| `raw/run.log` | 完整运行控制台输出 |
-| `SHA256SUMS` | 本归档目录全部文件 SHA-256 校验清单 |
+| `scripts/run_acceptance.py` | 隔离容器、显式 PostgreSQL 数据卷、2 ms cgroup 采样、4 并发齐发、通过标准判定（非零退出）与按 `run_id` 作用域清理核对驱动脚本 |
+| `raw/*` | 首轮完整实测原始证据（`api-build-*`、`environment.json`、`single-*`、`burst-nearcap-c4-run1.json`、`resume-verify-c1.json` 等共 12 个文件，与 `80f9e8b305d97c2e56dc868333e405b656862728` 逐字节一致） |
+| `verification/followup-regressions/` | 收尾回归核验报告、受控输入 CLI 回归（正常 + 4 组故障）与隔离 Linux 容器正常/故障/卷清理回归完整输出 |
+| `SHA256SUMS` | 本归档目录全部文件 SHA-256 校验清单（含原始 `raw/` 逐字节校验值） |

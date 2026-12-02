@@ -1,0 +1,29 @@
+{
+  "run_id": null,
+  "passed": false,
+  "min_confirmed_rounds": 5,
+  "confirmed_4_way_rounds_total": null,
+  "scenario_checks": {
+    "resume-verify-c1": {
+      "passed": false,
+      "failure_count": 3
+    }
+  },
+  "failures": [
+    {
+      "scenario": "resume-verify-c1",
+      "code": "quota_counters_mismatch",
+      "detail": "quota_site=[11, 44610416, 196608]"
+    },
+    {
+      "scenario": "resume-verify-c1",
+      "code": "quota_site_pending_nonzero_or_missing",
+      "detail": "quota_site=[11, 44610416, 196608]"
+    },
+    {
+      "scenario": "resume-verify-c1",
+      "code": "quota_tool_failed",
+      "detail": "{'exit': 1, 'output': 'photo quota mismatch: missing=1 extra=1'}"
+    }
+  ]
+}

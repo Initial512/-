@@ -1,0 +1,25 @@
+{
+  "run_id": "reg-fail-midrun-01",
+  "passed": false,
+  "min_confirmed_rounds": 5,
+  "confirmed_4_way_rounds_total": null,
+  "scenario_checks": {
+    "single-common-c1": {
+      "passed": true,
+      "failure_count": 0
+    }
+  },
+  "failures": [
+    {
+      "scenario": "single-nearcap-c1",
+      "code": "missing_scenario_result",
+      "detail": "not produced"
+    },
+    {
+      "scenario": "runner",
+      "code": "runtime_exception",
+      "detail": "KeyError: 'nearcap'",
+      "traceback": "Traceback (most recent call last):\n  File \"/tmp/qingshi-photo-cap-reg-20261202/probe/run_acceptance.py\", line 2128, in main\n    s_nearcap = run_single_scenario(ctx, fixtures, \"nearcap\", count=args.single_count)\n  File \"/tmp/qingshi-photo-cap-reg-20261202/probe/run_acceptance.py\", line 1196, in run_single_scenario\n    fixture = fixtures[size_name]\nKeyError: 'nearcap'\n"
+    }
+  ]
+}

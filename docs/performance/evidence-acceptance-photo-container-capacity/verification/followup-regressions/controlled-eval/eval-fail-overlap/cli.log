@@ -1,0 +1,5 @@
+$ /Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/followup-regressions/controlled-eval/eval-fail-overlap --min-confirmed-rounds 5
+exit_code=1
+--- stdout ---
+{"passed": false, "failures": [{"scenario": "burst-nearcap-c4", "code": "insufficient_confirmed_4_way_overlap", "detail": "confirmed=4 < required=5"}]}
+--- stderr ---

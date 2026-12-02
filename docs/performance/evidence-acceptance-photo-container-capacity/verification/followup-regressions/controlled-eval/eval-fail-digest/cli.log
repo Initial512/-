@@ -1,0 +1,5 @@
+$ /Library/Developer/CommandLineTools/usr/bin/python3 /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/scripts/run_acceptance.py --evaluate-dir /tmp/acceptance-photo-container-capacity/docs/performance/evidence-acceptance-photo-container-capacity/verification/followup-regressions/controlled-eval/eval-fail-digest --min-confirmed-rounds 5
+exit_code=1
+--- stdout ---
+{"passed": false, "failures": [{"scenario": "resume-verify-c1", "code": "chunk_layout_or_verification_failed", "detail": "complete=10/11 unverified=0"}, {"scenario": "single-nearcap-c1", "code": "download_digest_mismatch", "detail": "matched=5/6"}]}
+--- stderr ---

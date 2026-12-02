@@ -1,0 +1,63 @@
+{
+  "run_id": "reg-fail-overlap-01",
+  "label": "qingshi.acceptance.run_id=reg-fail-overlap-01",
+  "tracked": {
+    "containers": [
+      {
+        "id": "bafa6c7902316bd49aac14c54e25af5920289661f2945d8463bed5470296dea6",
+        "name": "qingshi-photo-cap-reg-fail-overlap-01-db"
+      },
+      {
+        "id": "4b9ab085c6ed55ef3533da6c05076d295e8f3f26ef24fc1c4ce49e423d3acb2e",
+        "name": "qingshi-photo-cap-reg-fail-overlap-01-setup-burst-nearcap-c4-run1"
+      },
+      {
+        "id": "0c01160e01925dae40562c92a711198aa3a04af388752185f2f2315ec87aaaee",
+        "name": "qingshi-photo-cap-reg-fail-overlap-01-api-burst-nearcap-c4-run1"
+      }
+    ],
+    "networks": [
+      {
+        "id": "d02662f3119834053f20620eb78f45c8731b6f841a74c5ee271bbceee6b46f13",
+        "name": "qingshi-photo-cap-reg-fail-overlap-01-net"
+      }
+    ],
+    "volumes": [
+      {
+        "name": "qingshi-photo-cap-reg-fail-overlap-01-pgdata"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "container",
+      "id": "bafa6c7902316bd49aac14c54e25af5920289661f2945d8463bed5470296dea6",
+      "name": "qingshi-photo-cap-reg-fail-overlap-01-db",
+      "exit": 0,
+      "stderr": ""
+    },
+    {
+      "kind": "network",
+      "id": "d02662f3119834053f20620eb78f45c8731b6f841a74c5ee271bbceee6b46f13",
+      "name": "qingshi-photo-cap-reg-fail-overlap-01-net",
+      "exit": 0,
+      "stderr": ""
+    },
+    {
+      "kind": "volume",
+      "name": "qingshi-photo-cap-reg-fail-overlap-01-pgdata",
+      "exit": 0,
+      "stderr": ""
+    }
+  ],
+  "verification": {
+    "remaining_tracked_containers": [],
+    "remaining_tracked_networks": [],
+    "remaining_tracked_volumes": [],
+    "remaining_labeled_containers": [],
+    "remaining_labeled_networks": [],
+    "remaining_labeled_volumes": []
+  },
+  "errors": [],
+  "ok": true
+}

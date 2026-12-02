@@ -2,9 +2,15 @@
 """Isolated Linux container acceptance runner for photo upload capacity.
 
 Runs on the Linux Docker host against an unmodified, pinned API image built
-from the target commit and an independent postgres:17.4 container. Only touches
-resources prefixed with `qingshi-photo-cap-`.
+from the target commit and an independent postgres:17.4 container.
+
+Every run allocates a unique run_id, tracks every container, network, and
+explicit PostgreSQL data volume it creates, evaluates all acceptance criteria
+into verdict.json before cleanup, verifies full resource reclamation into
+cleanup.json, and exits non-zero on any acceptance, runtime, or cleanup failure.
 """
+
+from __future__ import annotations
 
 import argparse
 import base64
@@ -19,20 +25,21 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import uuid4
 
-PREFIX = "qingshi-photo-cap"
-NET_NAME = f"{PREFIX}-net"
-SUBNET = "172.30.99.0/24"
-GATEWAY = "172.30.99.1"
-PG_CONTAINER = f"{PREFIX}-db"
-API_HOST_PORT = 18800
+LABEL_RUN_ID = "qingshi.acceptance.run_id"
+LABEL_OWNER = "qingshi.acceptance.owner"
+OWNER_VALUE = "photo-container-capacity"
+
 PG_USER = "qingshi"
 PG_PASS = "synthetic-photo-cap-isolated-pw-20261202"
+PG_DIGEST = "postgres:17.4@sha256:304ab813518754228f9f792f79d6da36359b82d8ecf418096c636725f8c930ad"
 TEMPLATE_DB = "photo_template"
+MEM_LIMIT_BYTES = 512 * 1024 * 1024
 
 CHUNK_BYTES = 192 * 1024
 SEALED_OVERHEAD = 28
@@ -49,6 +56,7 @@ INTERRUPTIONS = ("stop", "abort_body", "close_after_send", "lost_reply", "lost_f
 RESUME_GAP = 0.2
 KEEPALIVE_REUSE = 4.0
 HTTP_TIMEOUT = 120
+ALL_SCENARIOS = ("single-common", "single-nearcap", "burst-c4", "resume")
 
 
 def sh(cmd, check=True, capture=True, timeout=180):
@@ -59,6 +67,12 @@ def sh(cmd, check=True, capture=True, timeout=180):
         text=True,
         timeout=timeout,
     )
+
+
+def allocate_free_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 def nearest_rank(values, q):
@@ -178,6 +192,202 @@ def read_cgroup_snapshot(cg_dir, pid=None):
     return snap
 
 
+class RunContext:
+    """Owns all Docker resources created by a single acceptance run."""
+
+    def __init__(self, run_id: str, workdir: Path, out_dir: Path, image: str, api_port: int | None = None):
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,48}", run_id):
+            raise ValueError(f"invalid run_id: {run_id}")
+        self.run_id = run_id
+        self.workdir = workdir
+        self.out_dir = out_dir
+        self.image = image
+        self.api_port = api_port if api_port else allocate_free_port()
+        self.slug = f"qingshi-photo-cap-{run_id}"
+        self.net_name = f"{self.slug}-net"
+        self.net_id = None
+        self.gateway = None
+        self.pg_volume_name = f"{self.slug}-pgdata"
+        self.pg_container_name = f"{self.slug}-db"
+        self.pg_container_id = None
+        self.tracked_containers = []  # [{"id": cid, "name": name}]
+        self.tracked_networks = []    # [{"id": nid, "name": name}]
+        self.tracked_volumes = []     # [{"name": vname}]
+        self.removed_containers = set()
+
+    @property
+    def label_args(self):
+        return [
+            "--label", f"{LABEL_RUN_ID}={self.run_id}",
+            "--label", f"{LABEL_OWNER}={OWNER_VALUE}",
+        ]
+
+    def container_name(self, suffix):
+        return f"{self.slug}-{suffix}"
+
+    def create_network(self):
+        nid = sh([
+            "docker", "network", "create",
+            "--driver", "bridge",
+            *self.label_args,
+            self.net_name,
+        ]).stdout.strip()
+        self.net_id = nid
+        self.tracked_networks.append({"id": nid, "name": self.net_name})
+        info = json.loads(sh(["docker", "network", "inspect", nid]).stdout)[0]
+        configs = (info.get("IPAM") or {}).get("Config") or []
+        gateway = configs[0].get("Gateway") if configs else None
+        if not gateway:
+            raise RuntimeError(f"failed to determine bridge gateway for network {nid}")
+        self.gateway = gateway
+        return {"id": nid, "name": self.net_name, "gateway": gateway, "subnet": configs[0].get("Subnet")}
+
+    def create_pg_volume(self):
+        vname = sh([
+            "docker", "volume", "create",
+            *self.label_args,
+            self.pg_volume_name,
+        ]).stdout.strip()
+        self.tracked_volumes.append({"name": vname})
+        return vname
+
+    def register_container(self, cid: str, name: str):
+        self.tracked_containers.append({"id": cid, "name": name})
+
+    def remove_container_now(self, cid: str):
+        res = sh(["docker", "rm", "-f", cid], check=False)
+        if res.returncode == 0:
+            self.removed_containers.add(cid)
+        return res
+
+    def _resource_exists(self, kind: str, ident: str):
+        res = sh(["docker", kind, "inspect", ident], check=False)
+        return res.returncode == 0
+
+    def _labeled_ids(self, kind: str):
+        if kind == "container":
+            cmd = ["docker", "ps", "-a", "--filter", f"label={LABEL_RUN_ID}={self.run_id}", "-q", "--no-trunc"]
+        elif kind == "network":
+            cmd = ["docker", "network", "ls", "--filter", f"label={LABEL_RUN_ID}={self.run_id}", "-q", "--no-trunc"]
+        elif kind == "volume":
+            cmd = ["docker", "volume", "ls", "--filter", f"label={LABEL_RUN_ID}={self.run_id}", "-q"]
+        else:
+            raise ValueError(kind)
+        res = sh(cmd, check=False)
+        if res.returncode != 0:
+            return None, (res.stderr or res.stdout).strip()
+        return [line.strip() for line in res.stdout.splitlines() if line.strip()], None
+
+    def cleanup(self):
+        actions = []
+        errors = []
+
+        # 1. Remove tracked containers by exact ID, plus any container carrying this run's unique label.
+        seen_cids = set()
+        for entry in reversed(self.tracked_containers):
+            cid = entry["id"]
+            seen_cids.add(cid)
+            if cid in self.removed_containers and not self._resource_exists("container", cid):
+                continue
+            res = sh(["docker", "rm", "-f", cid], check=False)
+            actions.append({"kind": "container", "id": cid, "name": entry["name"], "exit": res.returncode, "stderr": res.stderr.strip()})
+            if res.returncode != 0 and self._resource_exists("container", cid):
+                errors.append({"kind": "container", "id": cid, "name": entry["name"], "error": (res.stderr or res.stdout).strip()})
+
+        labeled_cids, err = self._labeled_ids("container")
+        if err:
+            errors.append({"kind": "container_label_query", "error": err})
+        else:
+            for cid in labeled_cids:
+                if cid in seen_cids:
+                    continue
+                res = sh(["docker", "rm", "-f", cid], check=False)
+                actions.append({"kind": "container_by_label", "id": cid, "exit": res.returncode, "stderr": res.stderr.strip()})
+                if res.returncode != 0 and self._resource_exists("container", cid):
+                    errors.append({"kind": "container_by_label", "id": cid, "error": (res.stderr or res.stdout).strip()})
+
+        # 2. Remove tracked networks by exact ID.
+        for entry in reversed(self.tracked_networks):
+            nid = entry["id"]
+            if not self._resource_exists("network", nid):
+                continue
+            res = sh(["docker", "network", "rm", nid], check=False)
+            actions.append({"kind": "network", "id": nid, "name": entry["name"], "exit": res.returncode, "stderr": res.stderr.strip()})
+            if res.returncode != 0 and self._resource_exists("network", nid):
+                errors.append({"kind": "network", "id": nid, "name": entry["name"], "error": (res.stderr or res.stdout).strip()})
+
+        # 3. Remove tracked explicit PostgreSQL volumes by exact name.
+        for entry in reversed(self.tracked_volumes):
+            vname = entry["name"]
+            if not self._resource_exists("volume", vname):
+                continue
+            res = sh(["docker", "volume", "rm", vname], check=False)
+            actions.append({"kind": "volume", "name": vname, "exit": res.returncode, "stderr": res.stderr.strip()})
+            if res.returncode != 0 and self._resource_exists("volume", vname):
+                errors.append({"kind": "volume", "name": vname, "error": (res.stderr or res.stdout).strip()})
+
+        # 4. Post-cleanup verification of tracked resources and unique run_id label.
+        remaining_containers = [e for e in self.tracked_containers if self._resource_exists("container", e["id"])]
+        remaining_networks = [e for e in self.tracked_networks if self._resource_exists("network", e["id"])]
+        remaining_volumes = [e for e in self.tracked_volumes if self._resource_exists("volume", e["name"])]
+
+        lbl_c, err_c = self._labeled_ids("container")
+        lbl_n, err_n = self._labeled_ids("network")
+        lbl_v, err_v = self._labeled_ids("volume")
+        for kind, err_msg in (("container", err_c), ("network", err_n), ("volume", err_v)):
+            if err_msg:
+                errors.append({"kind": f"verify_{kind}_label", "error": err_msg})
+
+        if remaining_containers or (lbl_c or []):
+            errors.append({
+                "kind": "verify_containers_remaining",
+                "tracked": remaining_containers,
+                "labeled": lbl_c,
+            })
+        if remaining_networks or (lbl_n or []):
+            errors.append({
+                "kind": "verify_networks_remaining",
+                "tracked": remaining_networks,
+                "labeled": lbl_n,
+            })
+        if remaining_volumes or (lbl_v or []):
+            errors.append({
+                "kind": "verify_volumes_remaining",
+                "tracked": remaining_volumes,
+                "labeled": lbl_v,
+            })
+
+        report = {
+            "run_id": self.run_id,
+            "label": f"{LABEL_RUN_ID}={self.run_id}",
+            "tracked": {
+                "containers": self.tracked_containers,
+                "networks": self.tracked_networks,
+                "volumes": self.tracked_volumes,
+            },
+            "actions": actions,
+            "verification": {
+                "remaining_tracked_containers": remaining_containers,
+                "remaining_tracked_networks": remaining_networks,
+                "remaining_tracked_volumes": remaining_volumes,
+                "remaining_labeled_containers": lbl_c,
+                "remaining_labeled_networks": lbl_n,
+                "remaining_labeled_volumes": lbl_v,
+            },
+            "errors": errors,
+            "ok": len(errors) == 0,
+        }
+        (self.out_dir / "cleanup.json").write_text(json.dumps(report, indent=2) + "\n")
+        if not report["ok"]:
+            print(
+                f"CLEANUP FAILED for run_id={self.run_id}: "
+                + json.dumps({"verification": report["verification"], "errors": errors}, ensure_ascii=False),
+                file=sys.stderr,
+                flush=True,
+            )
+        return report
+
+
 class CgroupSampler(threading.Thread):
     """High-frequency (2 ms) cgroup v2 sampler."""
 
@@ -188,7 +398,7 @@ class CgroupSampler(threading.Thread):
         self.interval = interval
         self.stop_event = threading.Event()
         self.lock = threading.Lock()
-        self.samples = []  # (wall, cur_bytes)
+        self.samples = []
         self.peak_bytes = 0
         self.peak_snapshot = None
         self.last_snapshot = None
@@ -360,24 +570,23 @@ class Fixture:
 
 
 class ApiContainer:
-    def __init__(self, workdir: Path, image: str, db_name: str, name: str, port: int = API_HOST_PORT, probed: bool = True):
-        self.workdir = workdir
-        self.image = image
+    def __init__(self, ctx: RunContext, db_name: str, suffix: str, probed: bool = True):
+        self.ctx = ctx
         self.db_name = db_name
-        self.name = name
-        self.port = port
+        self.name = ctx.container_name(suffix)
+        self.port = ctx.api_port
         self.probed = probed
         self.cid = None
         self.pid = None
         self.cg_dir = None
 
     def start(self):
-        sh(["docker", "rm", "-f", self.name], check=False)
-        db_url = f"postgresql+psycopg://{PG_USER}:{PG_PASS}@{PG_CONTAINER}/{self.db_name}"
+        db_url = f"postgresql+psycopg://{PG_USER}:{PG_PASS}@{self.ctx.pg_container_name}/{self.db_name}"
         cmd = [
             "docker", "run", "-d",
             "--name", self.name,
-            "--network", NET_NAME,
+            *self.ctx.label_args,
+            "--network", self.ctx.net_id,
             "-p", f"127.0.0.1:{self.port}:8000",
             "--memory", "512m",
             "--pids-limit", "128",
@@ -404,32 +613,33 @@ class ApiContainer:
             "-e", "PREAUTH_CONCURRENCY=32",
             "-e", "DB_POOL_SIZE=10",
             "-e", "DB_MAX_OVERFLOW=10",
-            "-e", f"FORWARDED_ALLOW_IPS={GATEWAY}",
-            "-v", f"{self.workdir}/secrets/content.key:/run/secrets/ai-content.key:ro",
-            "-v", f"{self.workdir}/secrets/health-content.key:/run/secrets/health-content.key:ro",
-            "-v", f"{self.workdir}/dispatch:/run/ai-dispatch:ro",
-            "-v", f"{self.workdir}/recipes:/run/recipes:ro",
+            "-e", f"FORWARDED_ALLOW_IPS={self.ctx.gateway}",
+            "-v", f"{self.ctx.workdir}/secrets/content.key:/run/secrets/ai-content.key:ro",
+            "-v", f"{self.ctx.workdir}/secrets/health-content.key:/run/secrets/health-content.key:ro",
+            "-v", f"{self.ctx.workdir}/dispatch:/run/ai-dispatch:ro",
+            "-v", f"{self.ctx.workdir}/recipes:/run/recipes:ro",
         ]
         if self.probed:
             cmd += [
                 "-e", "PYTHONPATH=/app",
-                "-v", f"{self.workdir}/probe/serve_probe.py:/run/probe/serve_probe.py:ro",
+                "-v", f"{self.ctx.workdir}/probe/serve_probe.py:/run/probe/serve_probe.py:ro",
                 "--entrypoint", "python",
-                self.image,
+                self.ctx.image,
                 "/run/probe/serve_probe.py",
             ]
         else:
             cmd += [
                 "--entrypoint", "uvicorn",
-                self.image,
+                self.ctx.image,
                 "app.main:create_app",
                 "--factory",
                 "--host", "0.0.0.0",
                 "--no-access-log",
                 "--proxy-headers",
-                f"--forwarded-allow-ips={GATEWAY}",
+                f"--forwarded-allow-ips={self.ctx.gateway}",
             ]
         self.cid = sh(cmd).stdout.strip()
+        self.ctx.register_container(self.cid, self.name)
         self.wait_ready()
         info = self.inspect()
         self.pid = info["State"]["Pid"]
@@ -443,7 +653,7 @@ class ApiContainer:
             info = self.inspect()
             if not info["State"]["Running"]:
                 logs = self.logs()
-                raise RuntimeError(f"Container {self.name} exited early: {info['State']}\n{logs}")
+                raise RuntimeError(f"Container {self.name} ({self.cid}) exited early: {info['State']}\n{logs}")
             try:
                 status, _, _ = client.call("GET", "/health/ready")
                 if status == 200:
@@ -452,10 +662,10 @@ class ApiContainer:
             except OSError:
                 pass
             time.sleep(0.1)
-        raise RuntimeError(f"Container {self.name} did not become ready in {timeout}s")
+        raise RuntimeError(f"Container {self.name} ({self.cid}) did not become ready in {timeout}s")
 
     def inspect(self):
-        return json.loads(sh(["docker", "inspect", self.name]).stdout)[0]
+        return json.loads(sh(["docker", "inspect", self.cid]).stdout)[0]
 
     def limits_report(self):
         info = self.inspect()
@@ -500,7 +710,7 @@ class ApiContainer:
         }
 
     def logs(self):
-        res = sh(["docker", "logs", self.name], check=False)
+        res = sh(["docker", "logs", self.cid], check=False)
         return (res.stdout or "") + (res.stderr or "")
 
     def probe_events(self):
@@ -517,34 +727,36 @@ class ApiContainer:
         return events, non_probe_errors
 
     def stop_and_remove(self):
-        sh(["docker", "rm", "-f", self.name], check=False)
+        if self.cid:
+            self.ctx.remove_container_now(self.cid)
 
 
-def pg_sql(db_name, sql, tuples_only=True):
-    cmd = ["docker", "exec", PG_CONTAINER, "psql", "-U", PG_USER, "-d", db_name, "-v", "ON_ERROR_STOP=1"]
+def pg_sql(ctx: RunContext, db_name: str, sql: str, tuples_only: bool = True):
+    cmd = ["docker", "exec", ctx.pg_container_id, "psql", "-U", PG_USER, "-d", db_name, "-v", "ON_ERROR_STOP=1"]
     if tuples_only:
         cmd += ["-At", "-F", "\t"]
     cmd += ["-c", sql]
     return sh(cmd).stdout.strip()
 
 
-def create_db_from_template(db_name):
-    pg_sql("postgres", f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE);')
-    pg_sql("postgres", f'CREATE DATABASE "{db_name}" TEMPLATE "{TEMPLATE_DB}";')
+def create_db_from_template(ctx: RunContext, db_name: str):
+    pg_sql(ctx, "postgres", f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE);')
+    pg_sql(ctx, "postgres", f'CREATE DATABASE "{db_name}" TEMPLATE "{TEMPLATE_DB}";')
 
 
-def run_quota_check(workdir: Path, image: str, db_name: str):
-    db_url = f"postgresql+psycopg://{PG_USER}:{PG_PASS}@{PG_CONTAINER}/{db_name}"
+def run_quota_check(ctx: RunContext, db_name: str):
+    db_url = f"postgresql+psycopg://{PG_USER}:{PG_PASS}@{ctx.pg_container_name}/{db_name}"
     cmd = [
         "docker", "run", "--rm",
-        "--network", NET_NAME,
+        *ctx.label_args,
+        "--network", ctx.net_id,
         "-e", "PYTHONPATH=/app",
         "-e", "ENVIRONMENT=test",
         "-e", "PROVIDER=mock",
         "-e", f"AUTH_PEPPER={PEPPER}",
         "-e", f"DATABASE_URL={db_url}",
         "--entrypoint", "python",
-        image,
+        ctx.image,
         "ops/photo_quota_check.py",
     ]
     res = sh(cmd, check=False)
@@ -833,8 +1045,9 @@ def download_and_verify(port, fixtures_by_name, accounts, photos):
     }
 
 
-def database_checks(db_name, expected_photos=None):
+def database_checks(ctx: RunContext, db_name: str):
     rows_raw = pg_sql(
+        ctx,
         db_name,
         f"""
         SELECT b.photo_id, b.sha256, b.byte_size, b.received, b.deleted,
@@ -871,6 +1084,7 @@ def database_checks(db_name, expected_photos=None):
             )
     orphans = int(
         pg_sql(
+            ctx,
             db_name,
             """
             SELECT count(*) FROM meal_photo_chunks c WHERE NOT EXISTS (
@@ -881,12 +1095,14 @@ def database_checks(db_name, expected_photos=None):
         )
     )
     site_raw = pg_sql(
+        ctx,
         db_name,
         "SELECT object_count, byte_size, pending_bytes FROM photo_quotas WHERE scope='site' AND scope_id='';",
     )
     site = [int(x) for x in site_raw.split("\t")] if site_raw else None
     mismatch = int(
         pg_sql(
+            ctx,
             db_name,
             """
             WITH expected AS (
@@ -944,9 +1160,6 @@ def analyze_validate_events(events_in_window):
     if len(exits) == 4:
         overlap_ns = min(e["exit_mono_ns"] for e in exits) - max(e["enter_mono_ns"] for e in exits)
         four_way_overlap_ms = round(overlap_ns / 1e6, 3)
-    elif len(enters) == 4 and max_active_enter == 4:
-        # All 4 entered before exit/OOM; compute spread between 1st and 4th entry.
-        four_way_overlap_ms = None
     confirmed_4 = (
         len(enters) == 4
         and len(exits) == 4
@@ -977,12 +1190,12 @@ def capture_dmesg_oom():
     return lines[-30:]
 
 
-def run_single_scenario(workdir: Path, image: str, fixtures: dict, size_name: str, count: int = 5):
+def run_single_scenario(ctx: RunContext, fixtures: dict, size_name: str, count: int = 5):
     name = f"single-{size_name}-c1"
     db_name = f"photo_{name.replace('-', '_')}"
     fixture = fixtures[size_name]
     print(f"\n=== Running {name} ({count} measured + 1 warmup) ===", flush=True)
-    create_db_from_template(db_name)
+    create_db_from_template(ctx, db_name)
 
     def make_photo(acct):
         return {
@@ -998,40 +1211,46 @@ def run_single_scenario(workdir: Path, image: str, fixtures: dict, size_name: st
     measured_photos = [make_photo(0) for _ in range(count)]
     plan = {0: measured_photos, 1: [warm_photo]}
 
-    setup_api = ApiContainer(workdir, image, db_name, f"{PREFIX}-setup-{name}", probed=False)
-    setup_api.start()
-    accounts = setup_accounts(API_HOST_PORT, plan)
-    setup_api.stop_and_remove()
+    setup_api = ApiContainer(ctx, db_name, f"setup-{name}", probed=False)
+    try:
+        setup_api.start()
+        accounts = setup_accounts(ctx.api_port, plan)
+    finally:
+        setup_api.stop_and_remove()
 
-    api = ApiContainer(workdir, image, db_name, f"{PREFIX}-api-{name}", probed=True)
-    api.start()
-    limits = api.limits_report()
-    ready_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
-    sampler = CgroupSampler(api.cg_dir, api.pid, interval=0.002)
-    sampler.start()
+    api = ApiContainer(ctx, db_name, f"api-{name}", probed=True)
+    sampler = None
+    try:
+        api.start()
+        limits = api.limits_report()
+        ready_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
+        sampler = CgroupSampler(api.cg_dir, api.pid, interval=0.002)
+        sampler.start()
 
-    warm_res = upload_one_photo(API_HOST_PORT, accounts[1], fixture, warm_photo)
-    after_warm_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
-    sampler.reset_window()
-    before_events, _ = api.probe_events()
-    before_seq = max((e.get("seq", 0) for e in before_events), default=0)
+        warm_res = upload_one_photo(ctx.api_port, accounts[1], fixture, warm_photo)
+        after_warm_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
+        sampler.reset_window()
+        before_events, _ = api.probe_events()
+        before_seq = max((e.get("seq", 0) for e in before_events), default=0)
 
-    results = []
-    for p in measured_photos:
-        results.append(upload_one_photo(API_HOST_PORT, accounts[0], fixture, p))
+        results = [upload_one_photo(ctx.api_port, accounts[0], fixture, p) for p in measured_photos]
 
-    after_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
-    mem_win = sampler.window_summary()
-    sampler.stop()
-    all_events, stderr_errors = api.probe_events()
-    win_events = [e for e in all_events if e.get("seq", 0) > before_seq]
-    eff_cfg = next((e for e in all_events if e["event"] == "effective_config"), None)
-    state = api.state_report()
+        after_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
+        mem_win = sampler.window_summary()
+        sampler.stop()
+        sampler = None
+        all_events, stderr_errors = api.probe_events()
+        win_events = [e for e in all_events if e.get("seq", 0) > before_seq]
+        eff_cfg = next((e for e in all_events if e["event"] == "effective_config"), None)
+        state = api.state_report()
 
-    verify = download_and_verify(API_HOST_PORT, fixtures, accounts, [warm_photo, *measured_photos])
-    db_chk = database_checks(db_name)
-    quota_chk = run_quota_check(workdir, image, db_name)
-    api.stop_and_remove()
+        verify = download_and_verify(ctx.api_port, fixtures, accounts, [warm_photo, *measured_photos])
+        db_chk = database_checks(ctx, db_name)
+        quota_chk = run_quota_check(ctx, db_name)
+    finally:
+        if sampler is not None:
+            sampler.stop()
+        api.stop_and_remove()
 
     val_summary = analyze_validate_events(win_events)
     out = {
@@ -1056,7 +1275,7 @@ def run_single_scenario(workdir: Path, image: str, fixtures: dict, size_name: st
     }
     print(
         f"  {name}: ok={sum(r['complete'] for r in results)}/{count} "
-        f"cgroup_peak={mem_win['peak_memory_current_mib']} MiB "
+        f"cgroup_sampled_peak={mem_win['peak_memory_current_mib']} MiB "
         f"final_p50={out['final_chunk_ms']['p50']} ms "
         f"oom={state['OOMKilled']} quota_exit={quota_chk['exit']}",
         flush=True,
@@ -1064,12 +1283,12 @@ def run_single_scenario(workdir: Path, image: str, fixtures: dict, size_name: st
     return out
 
 
-def run_burst_c4_scenario(workdir: Path, image: str, fixtures: dict, run_label: str, rounds: int = 8):
+def run_burst_c4_scenario(ctx: RunContext, fixtures: dict, run_label: str, rounds: int = 8):
     name = f"burst-nearcap-c4-{run_label}"
     db_name = f"photo_{name.replace('-', '_')}"
     fixture = fixtures["nearcap"]
     print(f"\n=== Running {name} (4 accounts x {rounds} rounds, nearcap 8.34 MB) ===", flush=True)
-    create_db_from_template(db_name)
+    create_db_from_template(ctx, db_name)
 
     def make_photo(acct):
         return {
@@ -1087,68 +1306,141 @@ def run_burst_c4_scenario(workdir: Path, image: str, fixtures: dict, run_label: 
     for acct in range(4):
         plan[acct] = [round_photos[r][acct] for r in range(rounds)]
 
-    setup_api = ApiContainer(workdir, image, db_name, f"{PREFIX}-setup-{name}", probed=False)
-    setup_api.start()
-    accounts = setup_accounts(API_HOST_PORT, plan)
-    setup_api.stop_and_remove()
+    setup_api = ApiContainer(ctx, db_name, f"setup-{name}", probed=False)
+    try:
+        setup_api.start()
+        accounts = setup_accounts(ctx.api_port, plan)
+    finally:
+        setup_api.stop_and_remove()
 
-    api = ApiContainer(workdir, image, db_name, f"{PREFIX}-api-{name}", probed=True)
-    api.start()
-    limits = api.limits_report()
-    ready_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
-    sampler = CgroupSampler(api.cg_dir, api.pid, interval=0.002)
-    sampler.start()
+    api = ApiContainer(ctx, db_name, f"api-{name}", probed=True)
+    sampler = None
+    try:
+        api.start()
+        limits = api.limits_report()
+        ready_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
+        sampler = CgroupSampler(api.cg_dir, api.pid, interval=0.002)
+        sampler.start()
 
-    warm_res = upload_one_photo(API_HOST_PORT, accounts[4], fixture, warm_photo)
-    after_warm_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
+        warm_res = upload_one_photo(ctx.api_port, accounts[4], fixture, warm_photo)
+        after_warm_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
 
-    round_records = []
-    container_died = False
-    failure_scene = None
-    completed_photos = [warm_photo] if warm_res["complete"] else []
+        round_records = []
+        container_died = False
+        failure_scene = None
+        completed_photos = [warm_photo] if warm_res["complete"] else []
 
-    for r_idx in range(rounds):
-        r_num = r_idx + 1
-        photos = round_photos[r_idx]
-        before_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
-        prev_events, _ = api.probe_events()
-        prev_seq = max((e.get("seq", 0) for e in prev_events), default=0)
+        for r_idx in range(rounds):
+            r_num = r_idx + 1
+            photos = round_photos[r_idx]
+            before_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
+            prev_events, _ = api.probe_events()
+            prev_seq = max((e.get("seq", 0) for e in prev_events), default=0)
 
-        # Keep-alive HTTP client per account, send chunks 0..41 first, then barrier for chunk 42 (final).
-        barrier = threading.Barrier(4)
-        per_acct = [None] * 4
+            barrier = threading.Barrier(4)
+            per_acct = [None] * 4
 
-        def worker(acct_idx):
-            acct = accounts[acct_idx]
-            photo = photos[acct_idx]
-            hdrs = upload_headers(acct)
-            client = Http(API_HOST_PORT)
-            pre_errors = []
-            pre_429 = 0
-            final_res = None
-            try:
-                # Probe first
-                t_pre = time.perf_counter()
-                data_offset = None
-                while True:
-                    offset = 0 if data_offset is None else data_offset
-                    if data_offset is not None and offset + CHUNK_BYTES >= fixture.size:
-                        break
-                    data = "" if data_offset is None else fixture.chunks[offset // CHUNK_BYTES]
-                    body = upload_body(acct, photo, offset, data)
-                    status, raw, retry_after = client.call("POST", "/v1/sync/photos/upload", body, hdrs)
-                    if status == 429:
-                        pre_429 += 1
-                        time.sleep(int(retry_after or 5))
-                        data_offset = None
-                        continue
-                    if status != 200:
-                        pre_errors.append(f"pre:{offset}:{status}:{error_code(status, raw)}")
-                        break
-                    reply = json.loads(raw)
-                    data_offset = reply["offset"]
-                pre_ms = round((time.perf_counter() - t_pre) * 1000, 2)
-                if pre_errors:
+            def worker(acct_idx):
+                acct = accounts[acct_idx]
+                photo = photos[acct_idx]
+                hdrs = upload_headers(acct)
+                client = Http(ctx.api_port)
+                pre_errors = []
+                pre_429 = 0
+                final_res = None
+                try:
+                    t_pre = time.perf_counter()
+                    data_offset = None
+                    while True:
+                        offset = 0 if data_offset is None else data_offset
+                        if data_offset is not None and offset + CHUNK_BYTES >= fixture.size:
+                            break
+                        data = "" if data_offset is None else fixture.chunks[offset // CHUNK_BYTES]
+                        body = upload_body(acct, photo, offset, data)
+                        status, raw, retry_after = client.call("POST", "/v1/sync/photos/upload", body, hdrs)
+                        if status == 429:
+                            pre_429 += 1
+                            time.sleep(int(retry_after or 5))
+                            data_offset = None
+                            continue
+                        if status != 200:
+                            pre_errors.append(f"pre:{offset}:{status}:{error_code(status, raw)}")
+                            break
+                        reply = json.loads(raw)
+                        data_offset = reply["offset"]
+                    pre_ms = round((time.perf_counter() - t_pre) * 1000, 2)
+                    if pre_errors:
+                        try:
+                            barrier.abort()
+                        except Exception:
+                            pass
+                        per_acct[acct_idx] = {
+                            "account": acct_idx,
+                            "photo_id": photo["photo_id"],
+                            "pre_ms": pre_ms,
+                            "pre_429": pre_429,
+                            "pre_errors": pre_errors,
+                            "final": None,
+                        }
+                        return
+
+                    final_offset = data_offset
+                    final_body = upload_body(acct, photo, final_offset, fixture.chunks[final_offset // CHUNK_BYTES])
+                    if client.conn is not None and time.monotonic() - client.idle_since > 3.0:
+                        client.close()
+                        client.connection()
+                    barrier.wait(timeout=60)
+                    t0 = time.perf_counter()
+                    wall_send = round(time.time(), 6)
+                    try:
+                        status, raw, retry_after = client.call("POST", "/v1/sync/photos/upload", final_body, hdrs)
+                        ms = round((time.perf_counter() - t0) * 1000, 2)
+                        wall_recv = round(time.time(), 6)
+                        if status == 200:
+                            reply = json.loads(raw)
+                            final_res = {
+                                "offset": final_offset,
+                                "wall_send": wall_send,
+                                "wall_recv": wall_recv,
+                                "latency_ms": ms,
+                                "status": status,
+                                "complete": reply.get("complete"),
+                                "reply_offset": reply.get("offset"),
+                                "error": None,
+                            }
+                        else:
+                            final_res = {
+                                "offset": final_offset,
+                                "wall_send": wall_send,
+                                "wall_recv": wall_recv,
+                                "latency_ms": ms,
+                                "status": status,
+                                "complete": False,
+                                "reply_offset": None,
+                                "error": f"{status}:{error_code(status, raw)}",
+                                "retry_after": retry_after,
+                            }
+                    except Exception as exc:
+                        ms = round((time.perf_counter() - t0) * 1000, 2)
+                        final_res = {
+                            "offset": final_offset,
+                            "wall_send": wall_send,
+                            "wall_recv": round(time.time(), 6),
+                            "latency_ms": ms,
+                            "status": -1,
+                            "complete": False,
+                            "reply_offset": None,
+                            "error": f"exception:{type(exc).__name__}:{exc}"[:200],
+                        }
+                    per_acct[acct_idx] = {
+                        "account": acct_idx,
+                        "photo_id": photo["photo_id"],
+                        "pre_ms": pre_ms,
+                        "pre_429": pre_429,
+                        "pre_errors": pre_errors,
+                        "final": final_res,
+                    }
+                except Exception as exc:
                     try:
                         barrier.abort()
                     except Exception:
@@ -1156,178 +1448,98 @@ def run_burst_c4_scenario(workdir: Path, image: str, fixtures: dict, run_label: 
                     per_acct[acct_idx] = {
                         "account": acct_idx,
                         "photo_id": photo["photo_id"],
-                        "pre_ms": pre_ms,
-                        "pre_429": pre_429,
-                        "pre_errors": pre_errors,
+                        "pre_errors": [f"worker_exc:{type(exc).__name__}:{exc}"[:200]],
                         "final": None,
                     }
-                    return
-
-                # Prepare final chunk body BEFORE barrier so all 4 fire simultaneously on hot sockets
-                final_offset = data_offset
-                final_body = upload_body(acct, photo, final_offset, fixture.chunks[final_offset // CHUNK_BYTES])
-                # Ensure socket is fresh enough (not near 5s idle timeout)
-                if client.conn is not None and time.monotonic() - client.idle_since > 3.0:
+                finally:
                     client.close()
-                    client.connection()
-                barrier.wait(timeout=60)
-                t0 = time.perf_counter()
-                wall_send = round(time.time(), 6)
-                try:
-                    status, raw, retry_after = client.call("POST", "/v1/sync/photos/upload", final_body, hdrs)
-                    ms = round((time.perf_counter() - t0) * 1000, 2)
-                    wall_recv = round(time.time(), 6)
-                    if status == 200:
-                        reply = json.loads(raw)
-                        final_res = {
-                            "offset": final_offset,
-                            "wall_send": wall_send,
-                            "wall_recv": wall_recv,
-                            "latency_ms": ms,
-                            "status": status,
-                            "complete": reply.get("complete"),
-                            "reply_offset": reply.get("offset"),
-                            "error": None,
-                        }
-                    else:
-                        final_res = {
-                            "offset": final_offset,
-                            "wall_send": wall_send,
-                            "wall_recv": wall_recv,
-                            "latency_ms": ms,
-                            "status": status,
-                            "complete": False,
-                            "reply_offset": None,
-                            "error": f"{status}:{error_code(status, raw)}",
-                            "retry_after": retry_after,
-                        }
-                except Exception as exc:
-                    ms = round((time.perf_counter() - t0) * 1000, 2)
-                    final_res = {
-                        "offset": final_offset,
-                        "wall_send": wall_send,
-                        "wall_recv": round(time.time(), 6),
-                        "latency_ms": ms,
-                        "status": -1,
-                        "complete": False,
-                        "reply_offset": None,
-                        "error": f"exception:{type(exc).__name__}:{exc}"[:200],
-                    }
-                per_acct[acct_idx] = {
-                    "account": acct_idx,
-                    "photo_id": photo["photo_id"],
-                    "pre_ms": pre_ms,
-                    "pre_429": pre_429,
-                    "pre_errors": pre_errors,
-                    "final": final_res,
-                }
-            except Exception as exc:
-                try:
-                    barrier.abort()
-                except Exception:
-                    pass
-                per_acct[acct_idx] = {
-                    "account": acct_idx,
-                    "photo_id": photo["photo_id"],
-                    "pre_errors": [f"worker_exc:{type(exc).__name__}:{exc}"[:200]],
-                    "final": None,
-                }
-            finally:
-                client.close()
 
-        sampler.reset_window()
-        threads = [threading.Thread(target=worker, args=(i,)) for i in range(4)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
+            sampler.reset_window()
+            threads = [threading.Thread(target=worker, args=(i,)) for i in range(4)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
 
-        # Brief settle to let any final stderr probe line flush
-        time.sleep(0.05)
-        after_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
-        mem_win = sampler.window_summary()
-        state = api.state_report()
-        cur_events, cur_errors = api.probe_events()
-        round_val_events = [e for e in cur_events if e.get("seq", 0) > prev_seq]
-        val_summary = analyze_validate_events(round_val_events)
+            time.sleep(0.05)
+            after_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
+            mem_win = sampler.window_summary()
+            state = api.state_report()
+            cur_events, _ = api.probe_events()
+            round_val_events = [e for e in cur_events if e.get("seq", 0) > prev_seq]
+            val_summary = analyze_validate_events(round_val_events)
 
-        ev_before = (before_snap or {}).get("events") or {}
-        ev_after = (after_snap or mem_win.get("last_snapshot") or {}).get("events") or {}
-        ev_delta = {
-            k: ev_after.get(k, 0) - ev_before.get(k, 0)
-            for k in ("low", "high", "max", "oom", "oom_kill")
-        }
-
-        final_statuses = [
-            (a["final"]["status"] if a and a.get("final") else "none") for a in per_acct
-        ]
-        final_latencies = [
-            a["final"]["latency_ms"] for a in per_acct if a and a.get("final") and a["final"]["status"] == 200
-        ]
-        for idx, a in enumerate(per_acct):
-            if a and a.get("final") and a["final"].get("complete"):
-                completed_photos.append(photos[idx])
-
-        rec = {
-            "round": r_num,
-            "accounts": per_acct,
-            "final_statuses": final_statuses,
-            "final_latency_ms": spread(final_latencies),
-            "validate_jpeg": val_summary,
-            "memory_before": before_snap,
-            "memory_after": after_snap,
-            "memory_window": mem_win,
-            "memory_events_delta": ev_delta,
-            "container_state": state,
-        }
-        round_records.append(rec)
-        print(
-            f"  round {r_num}: statuses={final_statuses} "
-            f"val_enter={val_summary['enter_count']} val_exit={val_summary['exit_count']} "
-            f"max_conc_val={val_summary['max_concurrent_validate_jpeg']} "
-            f"overlap_ms={val_summary['four_way_overlap_ms']} "
-            f"confirmed_4={val_summary['confirmed_4_way_overlap']} "
-            f"cgroup_peak={mem_win['peak_memory_current_mib']} MiB "
-            f"events_delta={ev_delta} oom={state['OOMKilled']} running={state['Running']}",
-            flush=True,
-        )
-
-        if not state["Running"] or state["OOMKilled"] or state["ExitCode"] != 0:
-            container_died = True
-            failure_scene = {
-                "failed_round": r_num,
-                "container_inspect_state": state,
-                "dmesg_oom_lines": capture_dmesg_oom(),
-                "docker_logs_tail": api.logs().splitlines()[-80:],
-                "post_crash_db_checks": database_checks(db_name),
-                "post_crash_quota_tool": run_quota_check(workdir, image, db_name),
+            ev_before = (before_snap or {}).get("events") or {}
+            ev_after = (after_snap or mem_win.get("last_snapshot") or {}).get("events") or {}
+            ev_delta = {
+                k: ev_after.get(k, 0) - ev_before.get(k, 0)
+                for k in ("low", "high", "max", "oom", "oom_kill")
             }
+
+            final_statuses = [
+                (a["final"]["status"] if a and a.get("final") else "none") for a in per_acct
+            ]
+            final_latencies = [
+                a["final"]["latency_ms"] for a in per_acct if a and a.get("final") and a["final"]["status"] == 200
+            ]
+            for idx, a in enumerate(per_acct):
+                if a and a.get("final") and a["final"].get("complete"):
+                    completed_photos.append(photos[idx])
+
+            rec = {
+                "round": r_num,
+                "accounts": per_acct,
+                "final_statuses": final_statuses,
+                "final_latency_ms": spread(final_latencies),
+                "validate_jpeg": val_summary,
+                "memory_before": before_snap,
+                "memory_after": after_snap,
+                "memory_window": mem_win,
+                "memory_events_delta": ev_delta,
+                "container_state": state,
+            }
+            round_records.append(rec)
             print(
-                f"  !!! Container stopped/OOMed on round {r_num}: "
-                f"OOMKilled={state['OOMKilled']} ExitCode={state['ExitCode']} "
-                f"post_crash_orphans={failure_scene['post_crash_db_checks']['orphan_chunks']} "
-                f"post_crash_quota_exit={failure_scene['post_crash_quota_tool']['exit']}",
+                f"  round {r_num}: statuses={final_statuses} "
+                f"val_enter={val_summary['enter_count']} val_exit={val_summary['exit_count']} "
+                f"max_conc_val={val_summary['max_concurrent_validate_jpeg']} "
+                f"overlap_ms={val_summary['four_way_overlap_ms']} "
+                f"confirmed_4={val_summary['confirmed_4_way_overlap']} "
+                f"cgroup_sampled_peak={mem_win['peak_memory_current_mib']} MiB "
+                f"events_delta={ev_delta} oom={state['OOMKilled']} running={state['Running']}",
                 flush=True,
             )
-            break
 
-    sampler.stop()
-    all_events, stderr_errors = api.probe_events()
-    eff_cfg = next((e for e in all_events if e["event"] == "effective_config"), None)
-    final_state = api.state_report()
+            if not state["Running"] or state["OOMKilled"] or state["ExitCode"] != 0:
+                container_died = True
+                failure_scene = {
+                    "failed_round": r_num,
+                    "container_inspect_state": state,
+                    "dmesg_oom_lines": capture_dmesg_oom(),
+                    "docker_logs_tail": api.logs().splitlines()[-80:],
+                    "post_crash_db_checks": database_checks(ctx, db_name),
+                    "post_crash_quota_tool": run_quota_check(ctx, db_name),
+                }
+                break
 
-    verify = None
-    db_chk = None
-    quota_chk = None
-    if not container_died:
-        verify = download_and_verify(API_HOST_PORT, fixtures, accounts, completed_photos)
-        db_chk = database_checks(db_name)
-        quota_chk = run_quota_check(workdir, image, db_name)
-    else:
-        db_chk = failure_scene["post_crash_db_checks"]
-        quota_chk = failure_scene["post_crash_quota_tool"]
+        sampler.stop()
+        sampler = None
+        all_events, stderr_errors = api.probe_events()
+        eff_cfg = next((e for e in all_events if e["event"] == "effective_config"), None)
+        final_state = api.state_report()
 
-    api.stop_and_remove()
+        verify = None
+        if not container_died:
+            verify = download_and_verify(ctx.api_port, fixtures, accounts, completed_photos)
+            db_chk = database_checks(ctx, db_name)
+            quota_chk = run_quota_check(ctx, db_name)
+        else:
+            db_chk = failure_scene["post_crash_db_checks"]
+            quota_chk = failure_scene["post_crash_quota_tool"]
+    finally:
+        if sampler is not None:
+            sampler.stop()
+        api.stop_and_remove()
 
     confirmed_rounds = [r for r in round_records if r["validate_jpeg"]["confirmed_4_way_overlap"]]
     all_confirmed_final_ms = [
@@ -1366,37 +1578,25 @@ def run_burst_c4_scenario(workdir: Path, image: str, fixtures: dict, run_label: 
         "quota_tool": quota_chk,
         "stderr_errors": stderr_errors,
         "db_name": db_name,
-        "accounts_for_recovery": None,  # stripped from JSON
     }, (accounts, round_photos, db_name)
 
 
-def run_recovery_after_oom(workdir: Path, image: str, fixtures: dict, db_name: str, accounts: dict, round_photos: list, failed_round: int):
-    """After an OOM kill, start a fresh 512 MiB container and resume the 4 interrupted photos sequentially."""
+def run_recovery_after_oom(ctx: RunContext, fixtures: dict, db_name: str, accounts: dict, round_photos: list, failed_round: int):
     print(f"\n=== Testing recovery/resume on crashed DB {db_name} (round {failed_round}) ===", flush=True)
-    api = ApiContainer(workdir, image, db_name, f"{PREFIX}-api-recovery", probed=True)
-    api.start()
-    fixture = fixtures["nearcap"]
-    interrupted = round_photos[failed_round - 1]
-    resumed = []
-    for idx, photo in enumerate(interrupted):
-        resumed.append(upload_one_photo(API_HOST_PORT, accounts[idx], fixture, photo))
-    all_done = [
-        p
-        for r in range(failed_round)
-        for p in round_photos[r]
-    ]
-    verify = download_and_verify(API_HOST_PORT, fixtures, accounts, all_done)
-    db_chk = database_checks(db_name)
-    quota_chk = run_quota_check(workdir, image, db_name)
-    _, stderr_errors = api.probe_events()
-    state = api.state_report()
-    api.stop_and_remove()
-    print(
-        f"  recovery: resumed_ok={sum(r['complete'] for r in resumed)}/4 "
-        f"dl_match={verify['download_sha256_match']}/{verify['photos']} "
-        f"orphans={db_chk['orphan_chunks']} quota_exit={quota_chk['exit']}",
-        flush=True,
-    )
+    api = ApiContainer(ctx, db_name, "api-recovery", probed=True)
+    try:
+        api.start()
+        fixture = fixtures["nearcap"]
+        interrupted = round_photos[failed_round - 1]
+        resumed = [upload_one_photo(ctx.api_port, accounts[idx], fixture, photo) for idx, photo in enumerate(interrupted)]
+        all_done = [p for r in range(failed_round) for p in round_photos[r]]
+        verify = download_and_verify(ctx.api_port, fixtures, accounts, all_done)
+        db_chk = database_checks(ctx, db_name)
+        quota_chk = run_quota_check(ctx, db_name)
+        _, stderr_errors = api.probe_events()
+        state = api.state_report()
+    finally:
+        api.stop_and_remove()
     return {
         "db_name": db_name,
         "failed_round": failed_round,
@@ -1409,11 +1609,11 @@ def run_recovery_after_oom(workdir: Path, image: str, fixtures: dict, db_name: s
     }
 
 
-def run_resume_scenario(workdir: Path, image: str, fixtures: dict):
+def run_resume_scenario(ctx: RunContext, fixtures: dict):
     name = "resume-verify-c1"
     db_name = f"photo_{name.replace('-', '_')}"
     print(f"\n=== Running {name} (5 interruption modes x common & nearcap) ===", flush=True)
-    create_db_from_template(db_name)
+    create_db_from_template(ctx, db_name)
 
     def make_photo(acct, size_name):
         f = fixtures[size_name]
@@ -1433,39 +1633,47 @@ def run_resume_scenario(workdir: Path, image: str, fixtures: dict):
     ]
     plan = {0: measured_photos, 1: [warm_photo]}
 
-    setup_api = ApiContainer(workdir, image, db_name, f"{PREFIX}-setup-{name}", probed=False)
-    setup_api.start()
-    accounts = setup_accounts(API_HOST_PORT, plan)
-    setup_api.stop_and_remove()
+    setup_api = ApiContainer(ctx, db_name, f"setup-{name}", probed=False)
+    try:
+        setup_api.start()
+        accounts = setup_accounts(ctx.api_port, plan)
+    finally:
+        setup_api.stop_and_remove()
 
-    api = ApiContainer(workdir, image, db_name, f"{PREFIX}-api-{name}", probed=True)
-    api.start()
-    limits = api.limits_report()
-    ready_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
-    sampler = CgroupSampler(api.cg_dir, api.pid, interval=0.002)
-    sampler.start()
+    api = ApiContainer(ctx, db_name, f"api-{name}", probed=True)
+    sampler = None
+    try:
+        api.start()
+        limits = api.limits_report()
+        ready_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
+        sampler = CgroupSampler(api.cg_dir, api.pid, interval=0.002)
+        sampler.start()
 
-    warm_res = upload_one_photo(API_HOST_PORT, accounts[1], fixtures["common"], warm_photo)
-    sampler.reset_window()
+        warm_res = upload_one_photo(ctx.api_port, accounts[1], fixtures["common"], warm_photo)
+        sampler.reset_window()
 
-    results = []
-    for idx, p in enumerate(measured_photos):
-        kind = INTERRUPTIONS[idx % len(INTERRUPTIONS)]
-        results.append(
-            upload_one_photo(API_HOST_PORT, accounts[0], fixtures[p["fixture"]], p, interruption=kind)
-        )
+        results = []
+        for idx, p in enumerate(measured_photos):
+            kind = INTERRUPTIONS[idx % len(INTERRUPTIONS)]
+            results.append(
+                upload_one_photo(ctx.api_port, accounts[0], fixtures[p["fixture"]], p, interruption=kind)
+            )
 
-    after_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
-    mem_win = sampler.window_summary()
-    sampler.stop()
-    all_events, stderr_errors = api.probe_events()
-    eff_cfg = next((e for e in all_events if e["event"] == "effective_config"), None)
-    state = api.state_report()
+        after_snap = read_cgroup_snapshot(api.cg_dir, api.pid)
+        mem_win = sampler.window_summary()
+        sampler.stop()
+        sampler = None
+        all_events, stderr_errors = api.probe_events()
+        eff_cfg = next((e for e in all_events if e["event"] == "effective_config"), None)
+        state = api.state_report()
 
-    verify = download_and_verify(API_HOST_PORT, fixtures, accounts, [warm_photo, *measured_photos])
-    db_chk = database_checks(db_name)
-    quota_chk = run_quota_check(workdir, image, db_name)
-    api.stop_and_remove()
+        verify = download_and_verify(ctx.api_port, fixtures, accounts, [warm_photo, *measured_photos])
+        db_chk = database_checks(ctx, db_name)
+        quota_chk = run_quota_check(ctx, db_name)
+    finally:
+        if sampler is not None:
+            sampler.stop()
+        api.stop_and_remove()
 
     out = {
         "scenario": name,
@@ -1489,35 +1697,332 @@ def run_resume_scenario(workdir: Path, image: str, fixtures: dict):
         f"offsets_ok={sum(bool(r['resume_offset_ok']) for r in results)}/{len(results)} "
         f"dl_match={verify['download_sha256_match']}/{verify['photos']} "
         f"orphans={db_chk['orphan_chunks']} quota_exit={quota_chk['exit']} "
-        f"cgroup_peak={mem_win['peak_memory_current_mib']} MiB",
+        f"cgroup_sampled_peak={mem_win['peak_memory_current_mib']} MiB",
         flush=True,
     )
     return out
 
 
-def cleanup_all():
-    res = sh(["docker", "ps", "-a", "--format", "{{.Names}}"], check=False)
-    for cname in res.stdout.splitlines():
-        if cname.startswith(PREFIX + "-"):
-            sh(["docker", "rm", "-f", cname], check=False)
-    sh(["docker", "network", "rm", NET_NAME], check=False)
+# ---------------------------------------------------------------- acceptance evaluator
+
+
+def _check_memory_events(events, scenario, label, failures):
+    if not isinstance(events, dict):
+        failures.append({"scenario": scenario, "code": "missing_memory_events", "detail": label})
+        return
+    for key in ("max", "oom", "oom_kill"):
+        val = events.get(key, 0)
+        if val and val > 0:
+            failures.append({
+                "scenario": scenario,
+                "code": f"memory_event_{key}",
+                "detail": f"{label}: memory.events.{key}={val}",
+            })
+
+
+def _check_container_state(state, scenario, failures):
+    if not isinstance(state, dict):
+        failures.append({"scenario": scenario, "code": "missing_container_state", "detail": "state missing"})
+        return
+    if state.get("OOMKilled") is True:
+        failures.append({"scenario": scenario, "code": "container_oom_killed", "detail": str(state)})
+    if (state.get("RestartCount") or 0) > 0:
+        failures.append({"scenario": scenario, "code": "container_restarted", "detail": f"RestartCount={state.get('RestartCount')}"})
+    if state.get("Running") is not True or state.get("ExitCode", 0) != 0:
+        failures.append({
+            "scenario": scenario,
+            "code": "container_abnormal_exit",
+            "detail": f"Status={state.get('Status')} Running={state.get('Running')} ExitCode={state.get('ExitCode')}",
+        })
+
+
+def _check_integrity_and_quota(result, scenario, failures):
+    verify = result.get("download_verify")
+    if not isinstance(verify, dict) or verify.get("photos", 0) <= 0:
+        failures.append({"scenario": scenario, "code": "missing_download_verify", "detail": str(verify)})
+    else:
+        if verify.get("download_sha256_match") != verify.get("photos"):
+            failures.append({
+                "scenario": scenario,
+                "code": "download_digest_mismatch",
+                "detail": f"matched={verify.get('download_sha256_match')}/{verify.get('photos')}",
+            })
+        if verify.get("verify_confirmed") != verify.get("photos"):
+            failures.append({
+                "scenario": scenario,
+                "code": "verify_endpoint_mismatch",
+                "detail": f"confirmed={verify.get('verify_confirmed')}/{verify.get('photos')}",
+            })
+
+    db_chk = result.get("database_checks")
+    if not isinstance(db_chk, dict):
+        failures.append({"scenario": scenario, "code": "missing_database_checks", "detail": "database_checks missing"})
+    else:
+        if db_chk.get("rows_complete_and_laid_out") != db_chk.get("backup_rows") or db_chk.get("unverified_or_partial_rows"):
+            failures.append({
+                "scenario": scenario,
+                "code": "chunk_layout_or_verification_failed",
+                "detail": f"complete={db_chk.get('rows_complete_and_laid_out')}/{db_chk.get('backup_rows')} unverified={len(db_chk.get('unverified_or_partial_rows') or [])}",
+            })
+        if db_chk.get("orphan_chunks", 0) != 0:
+            failures.append({
+                "scenario": scenario,
+                "code": "orphan_chunks_detected",
+                "detail": f"orphan_chunks={db_chk.get('orphan_chunks')}",
+            })
+        if db_chk.get("quota_counters_match_rows") is not True:
+            failures.append({
+                "scenario": scenario,
+                "code": "quota_counters_mismatch",
+                "detail": f"quota_site={db_chk.get('quota_site')}",
+            })
+        site = db_chk.get("quota_site")
+        if not isinstance(site, list) or len(site) != 3 or site[2] != 0:
+            failures.append({
+                "scenario": scenario,
+                "code": "quota_site_pending_nonzero_or_missing",
+                "detail": f"quota_site={site}",
+            })
+
+    quota_tool = result.get("quota_tool")
+    if not isinstance(quota_tool, dict) or quota_tool.get("exit") != 0:
+        failures.append({
+            "scenario": scenario,
+            "code": "quota_tool_failed",
+            "detail": str(quota_tool),
+        })
+
+
+def _check_photo_http_statuses(photos, scenario, failures, allow_interrupted_x=False):
+    if not photos:
+        failures.append({"scenario": scenario, "code": "empty_photos_list", "detail": "no photos recorded"})
+        return
+    for p in photos:
+        if p.get("complete") is not True or p.get("error"):
+            failures.append({
+                "scenario": scenario,
+                "code": "photo_upload_failed",
+                "detail": f"photo_id={p.get('photo_id')} complete={p.get('complete')} error={p.get('error')}",
+            })
+        for st_key, cnt in (p.get("statuses") or {}).items():
+            if st_key.startswith("x:"):
+                if not allow_interrupted_x:
+                    failures.append({"scenario": scenario, "code": "unexpected_interrupted_status", "detail": f"{st_key}={cnt}"})
+                continue
+            if st_key != "200":
+                failures.append({
+                    "scenario": scenario,
+                    "code": "abnormal_http_status",
+                    "detail": f"photo_id={p.get('photo_id')} status={st_key} count={cnt}",
+                })
+
+
+def evaluate_acceptance(
+    results_by_name: dict,
+    min_confirmed_rounds: int = 5,
+    dmesg_before: list | None = None,
+    dmesg_after: list | None = None,
+    expected_scenarios: list | None = None,
+    run_id: str | None = None,
+):
+    failures = []
+    scenario_checks = {}
+
+    before_set = list(dmesg_before or [])
+    after_list = list(dmesg_after or [])
+    new_oom = [line for line in after_list if line not in before_set]
+    if new_oom:
+        failures.append({"scenario": "host", "code": "dmesg_new_oom_events", "detail": new_oom})
+
+    if expected_scenarios:
+        for exp in expected_scenarios:
+            if exp == "single-common" and "single-common-c1" not in results_by_name:
+                failures.append({"scenario": "single-common-c1", "code": "missing_scenario_result", "detail": "not produced"})
+            elif exp == "single-nearcap" and "single-nearcap-c1" not in results_by_name:
+                failures.append({"scenario": "single-nearcap-c1", "code": "missing_scenario_result", "detail": "not produced"})
+            elif exp == "burst-c4" and not any(k.startswith("burst-nearcap-c4-") for k in results_by_name):
+                failures.append({"scenario": "burst-nearcap-c4", "code": "missing_scenario_result", "detail": "not produced"})
+            elif exp == "resume" and "resume-verify-c1" not in results_by_name:
+                failures.append({"scenario": "resume-verify-c1", "code": "missing_scenario_result", "detail": "not produced"})
+
+    total_confirmed_4_way = 0
+    saw_burst = False
+
+    for name, res in sorted(results_by_name.items()):
+        sc_failures = []
+        mem_max = MEM_LIMIT_BYTES
+        cg_lim = ((res.get("container_limits") or {}).get("cgroup_limits") or {}).get("memory.max")
+        if isinstance(cg_lim, str) and cg_lim.isdigit():
+            mem_max = int(cg_lim)
+
+        if res.get("stderr_errors"):
+            sc_failures.append({"scenario": name, "code": "api_stderr_errors", "detail": res["stderr_errors"][:5]})
+
+        warm = res.get("warmup")
+        if warm is not None and (warm.get("complete") is not True or warm.get("error")):
+            sc_failures.append({"scenario": name, "code": "warmup_failed", "detail": str(warm)})
+
+        if name.startswith("single-"):
+            _check_container_state(res.get("container_state_after"), name, sc_failures)
+            _check_memory_events((res.get("memory_after_window") or {}).get("events"), name, "after_window", sc_failures)
+            peak_b = (res.get("memory_window") or {}).get("peak_memory_current_bytes") or 0
+            if peak_b >= mem_max:
+                sc_failures.append({"scenario": name, "code": "memory_limit_reached", "detail": f"peak={peak_b} >= max={mem_max}"})
+            _check_photo_http_statuses(res.get("photos"), name, sc_failures, allow_interrupted_x=False)
+            _check_integrity_and_quota(res, name, sc_failures)
+
+        elif name.startswith("burst-nearcap-c4-"):
+            saw_burst = True
+            if res.get("container_died"):
+                sc_failures.append({"scenario": name, "code": "container_died_during_burst", "detail": str((res.get("failure_scene") or {}).get("container_inspect_state"))})
+            _check_container_state(res.get("container_state_final"), name, sc_failures)
+            confirmed_in_run = 0
+            for r in res.get("rounds") or []:
+                r_num = r.get("round")
+                if r.get("final_statuses") != [200, 200, 200, 200]:
+                    sc_failures.append({"scenario": name, "code": "abnormal_http_status", "detail": f"round={r_num} statuses={r.get('final_statuses')}"})
+                for a in r.get("accounts") or []:
+                    if not a or a.get("pre_errors"):
+                        sc_failures.append({"scenario": name, "code": "pre_chunk_error", "detail": f"round={r_num} pre_errors={a.get('pre_errors') if a else None}"})
+                    fin = a.get("final") if a else None
+                    if not fin or fin.get("status") != 200 or fin.get("complete") is not True or fin.get("error"):
+                        sc_failures.append({"scenario": name, "code": "final_chunk_failed", "detail": f"round={r_num} final={fin}"})
+                _check_container_state(r.get("container_state"), name, sc_failures)
+                _check_memory_events((r.get("memory_after") or {}).get("events"), name, f"round_{r_num}", sc_failures)
+                _check_memory_events(r.get("memory_events_delta"), name, f"round_{r_num}_delta", sc_failures)
+                peak_b = (r.get("memory_window") or {}).get("peak_memory_current_bytes") or 0
+                if peak_b >= mem_max:
+                    sc_failures.append({"scenario": name, "code": "memory_limit_reached", "detail": f"round={r_num} peak={peak_b} >= max={mem_max}"})
+                vj = r.get("validate_jpeg") or {}
+                if any(not e.get("ok") for e in vj.get("exits") or []):
+                    sc_failures.append({"scenario": name, "code": "validate_jpeg_error", "detail": f"round={r_num}"})
+                if (
+                    vj.get("confirmed_4_way_overlap") is True
+                    and vj.get("enter_count") == 4
+                    and vj.get("exit_count") == 4
+                    and vj.get("max_concurrent_validate_jpeg") == 4
+                    and (vj.get("four_way_overlap_ms") or 0) > 0
+                ):
+                    confirmed_in_run += 1
+            total_confirmed_4_way += confirmed_in_run
+            _check_integrity_and_quota(res, name, sc_failures)
+
+        elif name.startswith("resume-"):
+            _check_container_state(res.get("container_state_after"), name, sc_failures)
+            _check_memory_events((res.get("memory_after_window") or {}).get("events"), name, "after_window", sc_failures)
+            peak_b = (res.get("memory_window") or {}).get("peak_memory_current_bytes") or 0
+            if peak_b >= mem_max:
+                sc_failures.append({"scenario": name, "code": "memory_limit_reached", "detail": f"peak={peak_b} >= max={mem_max}"})
+            if res.get("all_completed") is not True:
+                sc_failures.append({"scenario": name, "code": "resume_incomplete", "detail": "all_completed is not True"})
+            if res.get("all_resume_offsets_ok") is not True:
+                bad = [
+                    {
+                        "fixture": p.get("fixture"),
+                        "interruption": p.get("interruption"),
+                        "expected": p.get("expected_offsets"),
+                        "got": p.get("resume_offset"),
+                        "complete": p.get("resume_complete"),
+                    }
+                    for p in res.get("photos") or []
+                    if p.get("resume_offset_ok") is not True
+                ]
+                sc_failures.append({"scenario": name, "code": "resume_offset_mismatch", "detail": bad})
+            _check_photo_http_statuses(res.get("photos"), name, sc_failures, allow_interrupted_x=True)
+            _check_integrity_and_quota(res, name, sc_failures)
+
+        scenario_checks[name] = {"passed": len(sc_failures) == 0, "failure_count": len(sc_failures)}
+        failures.extend(sc_failures)
+
+    if saw_burst and total_confirmed_4_way < min_confirmed_rounds:
+        failures.append({
+            "scenario": "burst-nearcap-c4",
+            "code": "insufficient_confirmed_4_way_overlap",
+            "detail": f"confirmed={total_confirmed_4_way} < required={min_confirmed_rounds}",
+        })
+
+    return {
+        "run_id": run_id,
+        "passed": len(failures) == 0,
+        "min_confirmed_rounds": min_confirmed_rounds,
+        "confirmed_4_way_rounds_total": total_confirmed_4_way if saw_burst else None,
+        "scenario_checks": scenario_checks,
+        "failures": failures,
+    }
+
+
+def evaluate_directory(target_dir: Path, min_confirmed_rounds: int):
+    env_path = target_dir / "environment.json"
+    dmesg_before = json.loads(env_path.read_text()).get("dmesg_oom_before", []) if env_path.exists() else []
+    dmesg_after_path = target_dir / "dmesg_oom_after.json"
+    dmesg_after = json.loads(dmesg_after_path.read_text()) if dmesg_after_path.exists() else []
+
+    results = {}
+    for p in sorted(target_dir.glob("*.json")):
+        stem = p.stem
+        if stem.startswith(("single-", "burst-nearcap-c4-", "resume-")) and not stem.endswith("-recovery"):
+            results[stem] = json.loads(p.read_text())
+    if not results:
+        verdict = {
+            "run_id": None,
+            "passed": False,
+            "min_confirmed_rounds": min_confirmed_rounds,
+            "confirmed_4_way_rounds_total": None,
+            "scenario_checks": {},
+            "failures": [{"scenario": "evaluator", "code": "no_scenario_files_found", "detail": str(target_dir)}],
+        }
+    else:
+        verdict = evaluate_acceptance(
+            results,
+            min_confirmed_rounds=min_confirmed_rounds,
+            dmesg_before=dmesg_before,
+            dmesg_after=dmesg_after,
+        )
+    (target_dir / "verdict.json").write_text(json.dumps(verdict, indent=2, ensure_ascii=False) + "\n")
+    return verdict
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--workdir", type=Path, required=True)
-    parser.add_argument("--image", required=True)
-    parser.add_argument("--source-sha", required=True)
+    parser.add_argument("--evaluate-dir", type=Path, default=None, help="Evaluate existing raw output dir and write verdict.json")
+    parser.add_argument("--workdir", type=Path, default=None)
+    parser.add_argument("--out-dir", type=Path, default=None)
+    parser.add_argument("--image", default=None)
+    parser.add_argument("--source-sha", default=None)
+    parser.add_argument("--run-id", default=None)
+    parser.add_argument("--api-port", type=int, default=None)
     parser.add_argument("--rounds", type=int, default=8)
+    parser.add_argument("--single-count", type=int, default=5)
+    parser.add_argument("--min-confirmed-rounds", type=int, default=None)
+    parser.add_argument(
+        "--scenarios",
+        default=",".join(ALL_SCENARIOS),
+        help="Comma-separated subset of: single-common,single-nearcap,burst-c4,resume",
+    )
     args = parser.parse_args()
 
-    out_dir = args.workdir / "out"
+    min_confirmed = args.min_confirmed_rounds if args.min_confirmed_rounds is not None else min(args.rounds, 5)
+
+    if args.evaluate_dir is not None:
+        verdict = evaluate_directory(args.evaluate_dir, min_confirmed_rounds=min_confirmed)
+        print(json.dumps({"passed": verdict["passed"], "failures": verdict["failures"]}, ensure_ascii=False))
+        return 0 if verdict["passed"] else 1
+
+    if not (args.workdir and args.image and args.source_sha):
+        parser.error("--workdir, --image, and --source-sha are required unless --evaluate-dir is given")
+
+    selected = [s.strip() for s in args.scenarios.split(",") if s.strip()]
+    unknown = [s for s in selected if s not in ALL_SCENARIOS]
+    if unknown:
+        parser.error(f"unknown scenarios: {unknown}")
+
+    run_id = args.run_id or f"{time.strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8]}"
+    out_dir = args.out_dir or (args.workdir / "out")
     out_dir.mkdir(parents=True, exist_ok=True)
     (args.workdir / "recipes").mkdir(parents=True, exist_ok=True)
     (args.workdir / "secrets").mkdir(parents=True, exist_ok=True)
     (args.workdir / "dispatch").mkdir(parents=True, exist_ok=True)
 
-    # Isolated random keys readable by container uid 10001
     for key_name in ("content.key", "health-content.key"):
         kp = args.workdir / "secrets" / key_name
         kp.write_bytes(os.urandom(32))
@@ -1527,16 +2032,28 @@ def main():
     ep.write_text(str(uuid4()))
     ep.chmod(0o444)
 
-    manifest = json.loads((args.workdir / "fixtures" / "manifest.json").read_text())
-    fixtures = {
-        k: Fixture(args.workdir / "fixtures", k, meta)
-        for k, meta in manifest["fixtures"].items()
-    }
+    ctx = RunContext(run_id, args.workdir, out_dir, args.image, api_port=args.api_port)
+    results_by_name = {}
+    dmesg_before = capture_dmesg_oom()
+    dmesg_after = dmesg_before
+    verdict = None
+    cleanup_report = None
 
-    cleanup_all()
     try:
-        # Collect host & image environment metadata
+        manifest = json.loads((args.workdir / "fixtures" / "manifest.json").read_text())
+        fixtures = {
+            k: Fixture(args.workdir / "fixtures", k, meta)
+            for k, meta in manifest["fixtures"].items()
+        }
+
+        net_meta = ctx.create_network()
+        pg_vol = ctx.create_pg_volume()
+
         env_info = {
+            "run_id": ctx.run_id,
+            "api_port": ctx.api_port,
+            "network": net_meta,
+            "pg_volume": pg_vol,
             "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "source_sha": args.source_sha,
             "api_image_tag": args.image,
@@ -1551,89 +2068,130 @@ def main():
             "docker_version": sh(["docker", "version", "--format", "{{json .}}"]).stdout.strip(),
             "docker_info": sh(["docker", "info", "--format", "{{json .}}"]).stdout.strip(),
             "uptime_start": sh(["uptime"]).stdout.strip(),
-            "dmesg_oom_before": capture_dmesg_oom(),
+            "dmesg_oom_before": dmesg_before,
             "fixtures_manifest": manifest,
         }
         (out_dir / "environment.json").write_text(json.dumps(env_info, indent=2) + "\n")
 
-        # Create isolated network
-        sh(["docker", "network", "create", "--driver", "bridge", "--subnet", SUBNET, "--gateway", GATEWAY, NET_NAME])
-
-        # Start isolated Postgres 17.4 (pinned by digest, matching HK 768m limit)
-        pg_digest = "postgres:17.4@sha256:304ab813518754228f9f792f79d6da36359b82d8ecf418096c636725f8c930ad"
-        sh([
+        pg_cid = sh([
             "docker", "run", "-d",
-            "--name", PG_CONTAINER,
-            "--network", NET_NAME,
+            "--name", ctx.pg_container_name,
+            *ctx.label_args,
+            "--network", ctx.net_id,
             "--memory", "768m",
             "--restart", "no",
+            "-v", f"{pg_vol}:/var/lib/postgresql/data",
             "-e", f"POSTGRES_USER={PG_USER}",
             "-e", f"POSTGRES_PASSWORD={PG_PASS}",
             "-e", "POSTGRES_DB=postgres",
-            pg_digest,
-        ])
+            PG_DIGEST,
+        ]).stdout.strip()
+        ctx.pg_container_id = pg_cid
+        ctx.register_container(pg_cid, ctx.pg_container_name)
+
         for _ in range(60):
-            r = sh(["docker", "exec", PG_CONTAINER, "pg_isready", "-U", PG_USER], check=False)
+            r = sh(["docker", "exec", pg_cid, "pg_isready", "-U", PG_USER], check=False)
             if r.returncode == 0:
                 break
             time.sleep(0.5)
         else:
             raise RuntimeError("Isolated postgres did not become ready")
 
-        pg_sql("postgres", f'CREATE DATABASE "{TEMPLATE_DB}";')
-        tpl_url = f"postgresql+psycopg://{PG_USER}:{PG_PASS}@{PG_CONTAINER}/{TEMPLATE_DB}"
+        pg_sql(ctx, "postgres", f'CREATE DATABASE "{TEMPLATE_DB}";')
+        tpl_url = f"postgresql+psycopg://{PG_USER}:{PG_PASS}@{ctx.pg_container_name}/{TEMPLATE_DB}"
         sh([
             "docker", "run", "--rm",
-            "--network", NET_NAME,
+            *ctx.label_args,
+            "--network", ctx.net_id,
             "-e", "ENVIRONMENT=test",
             "-e", "PROVIDER=mock",
             "-e", f"AUTH_PEPPER={PEPPER}",
             "-e", f"DATABASE_URL={tpl_url}",
             "--entrypoint", "alembic",
-            args.image,
+            ctx.image,
             "upgrade", "head",
         ])
-        alembic_rev = pg_sql(TEMPLATE_DB, "SELECT version_num FROM alembic_version;")
-        print(f"Isolated PostgreSQL ready; template DB migrated to alembic revision: {alembic_rev}", flush=True)
+        alembic_rev = pg_sql(ctx, TEMPLATE_DB, "SELECT version_num FROM alembic_version;")
+        print(
+            f"Run {ctx.run_id}: isolated PostgreSQL ready (vol={pg_vol}, net={ctx.net_name}, port={ctx.api_port}); "
+            f"alembic={alembic_rev}",
+            flush=True,
+        )
         (out_dir / "alembic_version.txt").write_text(alembic_rev + "\n")
 
-        # Step 1: single-upload baselines
-        s_common = run_single_scenario(args.workdir, args.image, fixtures, "common", count=5)
-        (out_dir / "single-common-c1.json").write_text(json.dumps(s_common, indent=2) + "\n")
+        if "single-common" in selected:
+            s_common = run_single_scenario(ctx, fixtures, "common", count=args.single_count)
+            results_by_name[s_common["scenario"]] = s_common
+            (out_dir / "single-common-c1.json").write_text(json.dumps(s_common, indent=2) + "\n")
 
-        s_nearcap = run_single_scenario(args.workdir, args.image, fixtures, "nearcap", count=5)
-        (out_dir / "single-nearcap-c1.json").write_text(json.dumps(s_nearcap, indent=2) + "\n")
+        if "single-nearcap" in selected:
+            s_nearcap = run_single_scenario(ctx, fixtures, "nearcap", count=args.single_count)
+            results_by_name[s_nearcap["scenario"]] = s_nearcap
+            (out_dir / "single-nearcap-c1.json").write_text(json.dumps(s_nearcap, indent=2) + "\n")
 
-        # Step 2: 4-account simultaneous nearcap final-chunk rounds
-        burst1, ctx1 = run_burst_c4_scenario(args.workdir, args.image, fixtures, "run1", rounds=args.rounds)
-        (out_dir / "burst-nearcap-c4-run1.json").write_text(json.dumps(burst1, indent=2) + "\n")
+        if "burst-c4" in selected:
+            burst1, ctx1 = run_burst_c4_scenario(ctx, fixtures, "run1", rounds=args.rounds)
+            results_by_name[burst1["scenario"]] = burst1
+            (out_dir / "burst-nearcap-c4-run1.json").write_text(json.dumps(burst1, indent=2) + "\n")
 
-        if burst1["container_died"]:
-            # Test post-OOM recovery on crashed DB
-            rec1 = run_recovery_after_oom(
-                args.workdir, args.image, fixtures,
-                ctx1[2], ctx1[0], ctx1[1], burst1["failure_scene"]["failed_round"]
-            )
-            (out_dir / "burst-nearcap-c4-run1-recovery.json").write_text(json.dumps(rec1, indent=2) + "\n")
+            if burst1["container_died"]:
+                rec1 = run_recovery_after_oom(
+                    ctx, fixtures,
+                    ctx1[2], ctx1[0], ctx1[1], burst1["failure_scene"]["failed_round"],
+                )
+                (out_dir / "burst-nearcap-c4-run1-recovery.json").write_text(json.dumps(rec1, indent=2) + "\n")
 
-            # Run a second independent reproduction to confirm determinism
-            burst2, _ = run_burst_c4_scenario(args.workdir, args.image, fixtures, "run2", rounds=args.rounds)
-            (out_dir / "burst-nearcap-c4-run2.json").write_text(json.dumps(burst2, indent=2) + "\n")
-        elif burst1["rounds_confirmed_4_way_overlap"] < 5:
-            # Run a second set of rounds to get >= 5 confirmed 4-way overlap rounds
-            burst2, _ = run_burst_c4_scenario(args.workdir, args.image, fixtures, "run2", rounds=args.rounds)
-            (out_dir / "burst-nearcap-c4-run2.json").write_text(json.dumps(burst2, indent=2) + "\n")
+        if "resume" in selected:
+            resume_res = run_resume_scenario(ctx, fixtures)
+            results_by_name[resume_res["scenario"]] = resume_res
+            (out_dir / "resume-verify-c1.json").write_text(json.dumps(resume_res, indent=2) + "\n")
 
-        # Step 3: interrupted-and-resumed upload + integrity/layout/orphan/quota check
-        resume_res = run_resume_scenario(args.workdir, args.image, fixtures)
-        (out_dir / "resume-verify-c1.json").write_text(json.dumps(resume_res, indent=2) + "\n")
-
-        (out_dir / "dmesg_oom_after.json").write_text(json.dumps(capture_dmesg_oom(), indent=2) + "\n")
+        dmesg_after = capture_dmesg_oom()
+        (out_dir / "dmesg_oom_after.json").write_text(json.dumps(dmesg_after, indent=2) + "\n")
         (out_dir / "uptime_end.txt").write_text(sh(["uptime"]).stdout.strip() + "\n")
-        print("\n=== Acceptance suite finished ===", flush=True)
+
+        verdict = evaluate_acceptance(
+            results_by_name,
+            min_confirmed_rounds=min_confirmed,
+            dmesg_before=dmesg_before,
+            dmesg_after=dmesg_after,
+            expected_scenarios=selected,
+            run_id=ctx.run_id,
+        )
+        (out_dir / "verdict.json").write_text(json.dumps(verdict, indent=2, ensure_ascii=False) + "\n")
+        print(
+            f"\n=== Acceptance verdict: passed={verdict['passed']} failures={len(verdict['failures'])} ===",
+            flush=True,
+        )
+        if not verdict["passed"]:
+            for f in verdict["failures"]:
+                print(f"  FAIL [{f['scenario']}] {f['code']}: {f['detail']}", file=sys.stderr, flush=True)
+    except Exception as exc:
+        dmesg_after = capture_dmesg_oom()
+        (out_dir / "dmesg_oom_after.json").write_text(json.dumps(dmesg_after, indent=2) + "\n")
+        verdict = evaluate_acceptance(
+            results_by_name,
+            min_confirmed_rounds=min_confirmed,
+            dmesg_before=dmesg_before,
+            dmesg_after=dmesg_after,
+            expected_scenarios=selected,
+            run_id=ctx.run_id,
+        )
+        verdict["passed"] = False
+        verdict["failures"].append({
+            "scenario": "runner",
+            "code": "runtime_exception",
+            "detail": f"{type(exc).__name__}: {exc}",
+            "traceback": traceback.format_exc()[-2000:],
+        })
+        (out_dir / "verdict.json").write_text(json.dumps(verdict, indent=2, ensure_ascii=False) + "\n")
+        print(f"RUNTIME FAILURE [{type(exc).__name__}]: {exc}", file=sys.stderr, flush=True)
     finally:
-        cleanup_all()
+        cleanup_report = ctx.cleanup()
+
+    ok = bool(verdict and verdict.get("passed")) and bool(cleanup_report and cleanup_report.get("ok"))
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

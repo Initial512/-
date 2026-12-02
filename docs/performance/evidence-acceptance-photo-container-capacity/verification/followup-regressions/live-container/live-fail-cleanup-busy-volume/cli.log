@@ -1,0 +1,11 @@
+$ /usr/bin/python3 /tmp/qingshi-photo-cap-reg-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-reg-20261202 --out-dir /tmp/qingshi-photo-cap-reg-20261202/reg-out/live-fail-cleanup-busy-volume --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id reg-fail-cleanup-01 --scenarios single-common --single-count 1
+exit_code=1
+--- stdout ---
+Run reg-fail-cleanup-01: isolated PostgreSQL ready (vol=qingshi-photo-cap-reg-fail-cleanup-01-pgdata, net=qingshi-photo-cap-reg-fail-cleanup-01-net, port=48757); alembic=0021
+
+=== Running single-common-c1 (1 measured + 1 warmup) ===
+  single-common-c1: ok=1/1 cgroup_sampled_peak=84.52 MiB final_p50=88.23 ms oom=False quota_exit=0
+
+=== Acceptance verdict: passed=True failures=0 ===
+--- stderr ---
+CLEANUP FAILED for run_id=reg-fail-cleanup-01: {"verification": {"remaining_tracked_containers": [], "remaining_tracked_networks": [], "remaining_tracked_volumes": [{"name": "qingshi-photo-cap-reg-fail-cleanup-01-pgdata"}], "remaining_labeled_containers": [], "remaining_labeled_networks": [], "remaining_labeled_volumes": ["qingshi-photo-cap-reg-fail-cleanup-01-pgdata"]}, "errors": [{"kind": "volume", "name": "qingshi-photo-cap-reg-fail-cleanup-01-pgdata", "error": "Error response from daemon: remove qingshi-photo-cap-reg-fail-cleanup-01-pgdata: volume is in use - [c3dca7ea7ecb2f5822686a8291361047ac1b40fa02eee4725a3608dedc9a6de9]"}, {"kind": "verify_volumes_remaining", "tracked": [{"name": "qingshi-photo-cap-reg-fail-cleanup-01-pgdata"}], "labeled": ["qingshi-photo-cap-reg-fail-cleanup-01-pgdata"]}]}

@@ -1,0 +1,21 @@
+{
+  "run_id": "reg-normal-01",
+  "passed": true,
+  "min_confirmed_rounds": 2,
+  "confirmed_4_way_rounds_total": 2,
+  "scenario_checks": {
+    "burst-nearcap-c4-run1": {
+      "passed": true,
+      "failure_count": 0
+    },
+    "resume-verify-c1": {
+      "passed": true,
+      "failure_count": 0
+    },
+    "single-common-c1": {
+      "passed": true,
+      "failure_count": 0
+    }
+  },
+  "failures": []
+}

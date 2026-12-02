@@ -1,0 +1,86 @@
+{
+  "run_id": "reg-fail-cleanup-01",
+  "label": "qingshi.acceptance.run_id=reg-fail-cleanup-01",
+  "tracked": {
+    "containers": [
+      {
+        "id": "d08b5b8cbcb102a919915a1d1e36a76a4d59707c5bd85c2e2196b89658fbd8cf",
+        "name": "qingshi-photo-cap-reg-fail-cleanup-01-db"
+      },
+      {
+        "id": "f538ad9fd4e789991217f3a5f156da83cdbeefeca3ac5b51a54446de1562db6c",
+        "name": "qingshi-photo-cap-reg-fail-cleanup-01-setup-single-common-c1"
+      },
+      {
+        "id": "e59446f5a7b79eeeb3174ebf7b1457700f9df67d998c61ed47370081c7ad7465",
+        "name": "qingshi-photo-cap-reg-fail-cleanup-01-api-single-common-c1"
+      }
+    ],
+    "networks": [
+      {
+        "id": "8132e84885853dfd8ab9b04b1098ca52281648fb440d2a15a8e03ec7cb90fb8e",
+        "name": "qingshi-photo-cap-reg-fail-cleanup-01-net"
+      }
+    ],
+    "volumes": [
+      {
+        "name": "qingshi-photo-cap-reg-fail-cleanup-01-pgdata"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "kind": "container",
+      "id": "d08b5b8cbcb102a919915a1d1e36a76a4d59707c5bd85c2e2196b89658fbd8cf",
+      "name": "qingshi-photo-cap-reg-fail-cleanup-01-db",
+      "exit": 0,
+      "stderr": ""
+    },
+    {
+      "kind": "network",
+      "id": "8132e84885853dfd8ab9b04b1098ca52281648fb440d2a15a8e03ec7cb90fb8e",
+      "name": "qingshi-photo-cap-reg-fail-cleanup-01-net",
+      "exit": 0,
+      "stderr": ""
+    },
+    {
+      "kind": "volume",
+      "name": "qingshi-photo-cap-reg-fail-cleanup-01-pgdata",
+      "exit": 1,
+      "stderr": "Error response from daemon: remove qingshi-photo-cap-reg-fail-cleanup-01-pgdata: volume is in use - [c3dca7ea7ecb2f5822686a8291361047ac1b40fa02eee4725a3608dedc9a6de9]"
+    }
+  ],
+  "verification": {
+    "remaining_tracked_containers": [],
+    "remaining_tracked_networks": [],
+    "remaining_tracked_volumes": [
+      {
+        "name": "qingshi-photo-cap-reg-fail-cleanup-01-pgdata"
+      }
+    ],
+    "remaining_labeled_containers": [],
+    "remaining_labeled_networks": [],
+    "remaining_labeled_volumes": [
+      "qingshi-photo-cap-reg-fail-cleanup-01-pgdata"
+    ]
+  },
+  "errors": [
+    {
+      "kind": "volume",
+      "name": "qingshi-photo-cap-reg-fail-cleanup-01-pgdata",
+      "error": "Error response from daemon: remove qingshi-photo-cap-reg-fail-cleanup-01-pgdata: volume is in use - [c3dca7ea7ecb2f5822686a8291361047ac1b40fa02eee4725a3608dedc9a6de9]"
+    },
+    {
+      "kind": "verify_volumes_remaining",
+      "tracked": [
+        {
+          "name": "qingshi-photo-cap-reg-fail-cleanup-01-pgdata"
+        }
+      ],
+      "labeled": [
+        "qingshi-photo-cap-reg-fail-cleanup-01-pgdata"
+      ]
+    }
+  ],
+  "ok": false
+}
