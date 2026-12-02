@@ -380,6 +380,8 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
       }
       let sending: Promise<VisionStatus> | undefined;
       let transportInvoked = false;
+      let httpStarted = false;
+      let submitError: unknown;
       try {
         if (!await checkConfiguration() || scoped.signal?.aborted || gateway.identity() !== identity) {
           await requeueUnsentJob(deps.db, job.jobId, deps.now());
@@ -393,6 +395,7 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
             job.isAppend ? 'append' : job.userDescription ? 'correction' : 'initial', {
               signal: scoped.signal,
               onHttpStart: () => {
+                httpStarted = true;
                 markRecognitionTiming(timingDb, job.jobId, 'postSent');
                 beginUploadPost(timingDb, job.jobId, identity, scoped.signal);
               },
@@ -414,14 +417,23 @@ async function runGateway(deps: AppDeps, opts: RunOptions, checkConfiguration: (
           notifyRecordsChanged(scoped, job.mealId);
           return { ...summary, stopReason: 'local_error' };
         }
-        const rejection = classifyGatewayRejection(error);
-        if (rejection && error instanceof AccountError) {
-          await failGatewayRejection(deps, job, rejection, error.status);
+        submitError = error;
+      }
+      // The account transport checks the same abort signal after credential refresh.
+      if (scoped.signal?.aborted && gateway.tracksSubmitHttp && !httpStarted) {
+        await requeueUnsentJob(deps.db, job.jobId, deps.now());
+        notifyRecordsChanged(scoped, job.mealId);
+        return { ...summary, stopReason: 'cancelled' };
+      }
+      if (!scoped.signal?.aborted && submitError instanceof AccountError) {
+        const rejection = classifyGatewayRejection(submitError);
+        if (rejection) {
+          await failGatewayRejection(deps, job, rejection, submitError.status);
           notifyRecordsChanged(scoped, job.mealId);
           return { ...summary, processed: 1, failed: 1 };
         }
-        // Lost/aborted transport is ambiguous: keep the reservation and look up by ID.
       }
+      // After HTTP starts, interruption keeps the reservation and original operation.
     } catch {
       const recorded = (await gatewayPendingJobs(deps.db, job.jobId)).length > 0;
       if (!recorded) await fail(deps, job, 'photo_unreadable', '无法准备识别照片', {}, true);

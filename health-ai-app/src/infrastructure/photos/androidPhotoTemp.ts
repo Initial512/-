@@ -38,5 +38,5 @@ export async function androidPhotoCacheBytes(): Promise<number> {
 }
 
 export async function clearAndroidPhotoCache(): Promise<void> {
-  if (photoTempModule?.staleCacheBytes) await recoverAndroidPhotoTemp();
+  await recoverAndroidPhotoTemp();
 }

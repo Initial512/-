@@ -395,7 +395,7 @@ export async function markDeliveryUncertain(rawDb: SqlDatabaseSource, jobId: str
   });
 }
 
-/** Unexpected failure before transport invocation: release budget and the processing lease. */
+/** Confirmed unsent: release the budget and lease, and keep the job ID for manual retry. */
 export async function requeueUnsentJob(rawDb: SqlDatabaseSource, jobId: string, now: number): Promise<void> {
   const db = createDatabaseScope(rawDb);
   await db.transaction(async tx => {

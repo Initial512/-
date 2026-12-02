@@ -15,6 +15,8 @@ export interface RecognitionResult {
 export type VisionStatus = { state: State; result?: RecognitionResult };
 export interface VisionGateway {
   identity(): string | null;
+  /** The submit transport reports every HTTP start and honors abort before fetch. */
+  tracksSubmitHttp?: boolean;
   submit(operation: string, base64: string, sha256: string, description: string | null, intent: 'initial' | 'append' | 'correction',
     options?: { signal?: AbortSignal; onHttpStart?: () => void }): Promise<VisionStatus>;
   lookup(operation: string, signal?: AbortSignal): Promise<VisionStatus>;
@@ -40,9 +42,11 @@ function status(value: unknown): VisionStatus {
 }
 
 export function createVisionGateway(identity: VisionGateway['identity'],
-  request: (path: string, body?: unknown, method?: string, signal?: AbortSignal, onHttpStart?: () => void) => Promise<unknown>): VisionGateway {
+  request: (path: string, body?: unknown, method?: string, signal?: AbortSignal, onHttpStart?: () => void) => Promise<unknown>,
+  tracksSubmitHttp = false): VisionGateway {
   return {
     identity,
+    tracksSubmitHttp,
     async submit(operation, base64, sha256, description, intent, options) {
       return status(await request('/v1/ai/recognitions', {
         operation_id: operation, contract_version: 'v1', consent_version: 'cost-notice-v1',

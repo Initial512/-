@@ -24,6 +24,7 @@ async function cameraFixture(t: TestContext, holdBWrite = false) {
   const env = await makeEnv();
   const events: string[] = [];
   const posts: Shot[] = [];
+  const requests: { method: string; operationId: string; idempotencyKey?: string | null }[] = [];
   const byUri = new Map<string, Shot>();
   const byJob = new Map<string, Shot>();
   const runs: Promise<RunSummary>[] = [];
@@ -77,6 +78,7 @@ async function cameraFixture(t: TestContext, holdBWrite = false) {
       assert.ok(shot);
       assert.equal(new Headers(init.headers).get('Authorization'), `Bearer fixture-access-${env.clock.t > user.agreements.accepted_at ? 2 : 1}`);
       posts.push(shot);
+      requests.push({ method: 'POST', operationId: body.operation_id, idempotencyKey: new Headers(init.headers).get('Idempotency-Key') });
       events.push(`${shot}:HTTP-POST`);
       if (shot === 'A') {
         gates.aPosted.resolve();
@@ -95,7 +97,13 @@ async function cameraFixture(t: TestContext, holdBWrite = false) {
       return success();
     }
     assert.equal(init?.method, 'GET');
-    assert.equal(byJob.get(path.split('/').at(-1)!), 'A');
+    const operationId = path.split('/').at(-1)!;
+    assert.equal(byJob.get(operationId), 'A');
+    requests.push({ method: 'GET', operationId });
+    if (!posts.includes('A')) {
+      events.push('A:lookup-missing');
+      return Response.json({ error: { code: 'operation_not_found' } }, { status: 404 });
+    }
     events.push('A:result-wait');
     gates.aLookingUp.resolve();
     await gates.aResult.promise;
@@ -112,6 +120,7 @@ async function cameraFixture(t: TestContext, holdBWrite = false) {
       () => session.state.user?.id === ownerId && session.state.phase === 'ready' ? ownerId : null,
       (path, body, method, signal, onHttpStart?: () => void) =>
         session.authorized(path, body, method, undefined, ownerId, signal, onHttpStart),
+      true,
     ),
     prepareImage(uri: string) {
       const shot = byUri.get(uri);
@@ -145,7 +154,7 @@ async function cameraFixture(t: TestContext, holdBWrite = false) {
       return work;
     },
   };
-  async function shoot(shot: Shot) {
+  async function shoot(shot: Shot, signal?: AbortSignal) {
     const meal = await submitPhoto(deps, { clientOpId: randomUUID(), sourceUri: photoFixture,
       captureSource: 'camera', width: 1280, height: 960 });
     assert.ok(meal.created && meal.jobId && meal.photoId && meal.relativePath);
@@ -156,12 +165,25 @@ async function cameraFixture(t: TestContext, holdBWrite = false) {
     const unregister = registerQueuedUpload(deps, meal.jobId, {
       mealId: meal.mealId, photoId: meal.photoId, relativePath: meal.relativePath,
     });
-    const done = runPendingJobs(deps, { targetJobId: meal.jobId, trigger: 'manual' }).finally(unregister);
+    const done = runPendingJobs(deps, { targetJobId: meal.jobId, trigger: 'manual', signal }).finally(unregister);
     runs.push(done);
     void done.catch(() => undefined);
-    return { done, uri };
+    return { done, uri, jobId: meal.jobId };
   }
-  return { deps, events, posts, gates, temp, shoot, stateAtB: () => resultAtB, expire: () => { env.clock.t += 60_000; } };
+  async function ledger(jobId: string) {
+    const row = await deps.db.getFirstAsync<{ state: string; attempts: number; remaining: number; operation: number }>(
+      `SELECT j.state, j.attempts, c.remaining_requests AS remaining,
+        EXISTS (SELECT 1 FROM app_settings WHERE key='ai_gateway_operation:'||j.id) AS operation
+        FROM ai_jobs j JOIN job_cost_consents c ON c.job_id=j.id WHERE j.id=?`, [jobId]);
+    assert.ok(row);
+    const history = await deps.db.getAllAsync<{ outcome: string; finished_at: number | null }>(
+      'SELECT outcome, finished_at FROM job_request_attempts WHERE job_id=? ORDER BY id', [jobId]);
+    return { ...row, history: history.map(entry => ({ outcome: entry.outcome, finished: entry.finished_at !== null })) };
+  }
+  return {
+    deps, events, posts, requests, gates, temp, shoot, ledger, stateAtB: () => resultAtB, expire: () => { env.clock.t += 60_000; },
+    async finishRefresh() { gates.refresh.resolve(); await session.refresh(); await turn(); },
+  };
 }
 
 test('queued camera prep waits for actual HTTP dispatch through a held credential refresh', { timeout: 8000 }, async t => {
@@ -244,3 +266,86 @@ test('clearAllData drains an uncancellable queued JPEG before it reports success
   assert.deepEqual(late, { tempWrites: 0, cacheWrites: 0, bPosts: 0 });
   assert.ok(f.events.indexOf('B:temp-removed') < f.events.indexOf('clear:success'));
 });
+
+
+test('cancelling A before the recognition POST refunds the reservation and allows the same operation ID to send once', { timeout: 8000 }, async t => {
+  const f = await cameraFixture(t);
+  f.expire();
+  const controller = new AbortController();
+  const a = await f.shoot('A', controller.signal);
+  await f.gates.refreshStarted.promise;
+  assert.deepEqual(f.requests, []);
+  const reserved = await f.ledger(a.jobId);
+  f.events.push(`before-cancel:${JSON.stringify(reserved)}`);
+  assert.deepEqual(reserved, { state: 'processing', attempts: 1, remaining: 0, operation: 1,
+    history: [{ outcome: 'reserved', finished: false }] });
+
+  f.events.push('cancel:while-refreshing');
+  controller.abort();
+  assert.equal((await a.done).stopReason, 'cancelled');
+  await f.finishRefresh();
+  assert.deepEqual(f.requests, []);
+  const cancelled = await f.ledger(a.jobId);
+  f.events.push(`after-cancel:${JSON.stringify(cancelled)}`);
+
+  // Automatic recovery cannot re-submit a refunded request.
+  f.gates.aResult.resolve();
+  await runPendingJobs(f.deps, { trigger: 'app_resume', timeoutMs: 100 });
+  const automaticRequests = f.requests.slice();
+  f.events.push(`auto-recovery:${JSON.stringify(automaticRequests)}`);
+  f.events.push('manual-retry');
+  f.gates.aPostResponse.resolve();
+  const retry = await runPendingJobs(f.deps, { trigger: 'manual', targetJobId: a.jobId, timeoutMs: 1000 });
+  const afterRetry = await f.ledger(a.jobId);
+  f.events.push(`after-manual-retry:${JSON.stringify(afterRetry)}`);
+  f.events.push(`requests:${JSON.stringify(f.requests)}`);
+
+  assert.deepEqual(cancelled, { state: 'queued', attempts: 0, remaining: 1, operation: 0,
+    history: [{ outcome: 'not_sent', finished: true }] });
+  assert.deepEqual(automaticRequests, []);
+  assert.equal(retry.completed, 1);
+  assert.deepEqual(f.requests, [
+    { method: 'POST', operationId: a.jobId, idempotencyKey: a.jobId }, { method: 'GET', operationId: a.jobId },
+  ]);
+  assert.deepEqual(afterRetry, { state: 'completed', attempts: 1, remaining: 0, operation: 1,
+    history: [{ outcome: 'not_sent', finished: true }, { outcome: 'succeeded', finished: true }] });
+});
+
+for (const failure of ['cancelled', 'response-lost'] as const) {
+  test(`A keeps its reservation after HTTP starts and the POST is ${failure}`, { timeout: 8000 }, async t => {
+    const f = await cameraFixture(t);
+    const controller = new AbortController();
+    const a = await f.shoot('A', controller.signal);
+    await f.gates.aPosted.promise;
+    if (failure === 'cancelled') {
+      f.events.push('cancel:after-HTTP');
+      controller.abort();
+    } else f.events.push('POST:response-lost');
+    f.gates.aPostResponse.reject(new Error('synthetic response loss after HTTP'));
+    if (failure === 'response-lost') {
+      await f.gates.aLookingUp.promise;
+      f.gates.aResult.reject(new Error('synthetic offline lookup'));
+    }
+    assert.equal((await a.done).stopReason, failure === 'cancelled' ? 'cancelled' : 'network_error');
+    const stillReserved = await f.ledger(a.jobId);
+    f.events.push(`after-interruption:${JSON.stringify(stillReserved)}`);
+    assert.deepEqual(stillReserved, { state: 'processing', attempts: 1, remaining: 0, operation: 1,
+      history: [{ outcome: 'reserved', finished: false }] });
+    assert.equal(f.requests.length, failure === 'cancelled' ? 1 : 2);
+
+    // Recovery may only read A's original operation, including after a lost GET response.
+    f.gates.aResult = Promise.withResolvers<void>();
+    f.gates.aResult.resolve();
+    assert.equal((await runPendingJobs(f.deps, { trigger: 'manual', targetJobId: a.jobId })).completed, 1);
+    const settled = await f.ledger(a.jobId);
+    f.events.push(`after-lookup:${JSON.stringify(settled)}`);
+    f.events.push(`requests:${JSON.stringify(f.requests)}`);
+    assert.deepEqual(f.requests, [
+      { method: 'POST', operationId: a.jobId, idempotencyKey: a.jobId },
+      ...(failure === 'response-lost' ? [{ method: 'GET', operationId: a.jobId }] : []),
+      { method: 'GET', operationId: a.jobId },
+    ]);
+    assert.deepEqual(settled, { state: 'completed', attempts: 1, remaining: 0, operation: 1,
+      history: [{ outcome: 'succeeded', finished: true }] });
+  });
+}

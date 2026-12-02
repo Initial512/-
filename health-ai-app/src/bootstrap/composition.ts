@@ -46,7 +46,7 @@ export async function createAppDeps(): Promise<AppDeps> {
     return createVisionGateway(identity, async (path, body, method, signal, onHttpStart) => {
       if (!identity()) throw new AccountError(401, 'account_mismatch');
       return session.authorized(path, body, method, undefined, scoped.ownerUserId, signal, onHttpStart);
-    });
+    }, true);
   })() : undefined;
   const db = scoped?.db ?? await openHealthDatabase();
   return {

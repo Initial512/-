@@ -49,6 +49,8 @@ async function finishFiles(deps: ClearDeps, progress: Progress, syncMode?: Clear
       }
     }
     await retryUploadJpegCleanup();
+    // On restart the in-memory deletes are gone, but the temp directories still exist.
+    await deps.files.clearTemporaryCache?.();
     // Boolean per-file existence checks may also mask an access failure. Completion
     // requires a fresh, complete directory scan, not merely an exhausted old manifest.
     const residual = await listClearFiles(deps.files);
