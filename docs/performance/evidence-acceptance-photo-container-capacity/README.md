@@ -221,4 +221,5 @@ ssh qingshiji-hk 'rm -rf /tmp/qingshi-photo-cap-20261202 && \
 | `verification/followup-regressions/` | 首轮收尾回归核验报告、受控输入 CLI 回归与隔离 Linux 容器正常/故障/卷清理回归完整输出 |
 | `verification/p2-memory-and-runid-regressions/` | P2 修复回归核验：重复 `--run-id` 并发隔离实测与内存证据严格校验（7 组受控回归）完整输出 |
 | `verification/p2-workdir-and-overlap-sampling/` | P2 补强回归核验：同 `--run-id` + 同 `--workdir` 运行文件隔离及 `CLOCK_MONOTONIC_ns` 四路重叠窗口内存采样回归完整输出 |
+| `verification/p2-outdir-isolation/` | 输出目录防覆盖回归核验：省略 `--out-dir` 按 `invocation_id` 独立输出及显式已有 `--out-dir` 原子拒绝回归完整输出 |
 | `SHA256SUMS` | 本归档目录全部文件 SHA-256 校验清单（含原始 `raw/` 逐字节校验值） |

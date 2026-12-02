@@ -1,0 +1,13 @@
+{
+  "run_id": "outdir-dup-01",
+  "passed": true,
+  "min_confirmed_rounds": 5,
+  "confirmed_4_way_rounds_total": null,
+  "scenario_checks": {
+    "single-common-c1": {
+      "passed": true,
+      "failure_count": 0
+    }
+  },
+  "failures": []
+}

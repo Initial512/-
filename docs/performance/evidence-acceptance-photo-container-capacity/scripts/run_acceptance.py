@@ -198,11 +198,19 @@ def read_cgroup_snapshot(cg_dir, pid=None):
 class RunContext:
     """Owns all Docker resources created by a single acceptance invocation."""
 
-    def __init__(self, run_id: str, workdir: Path, out_dir: Path, image: str, api_port: int | None = None):
+    def __init__(
+        self,
+        run_id: str,
+        workdir: Path,
+        out_dir: Path,
+        image: str,
+        api_port: int | None = None,
+        invocation_id: str | None = None,
+    ):
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,48}", run_id):
             raise ValueError(f"invalid run_id: {run_id}")
         self.run_id = run_id
-        self.invocation_id = uuid4().hex
+        self.invocation_id = invocation_id or uuid4().hex
         self.workdir = workdir
         self.out_dir = out_dir
         self.image = image
@@ -406,6 +414,7 @@ class RunContext:
         report = {
             "run_id": self.run_id,
             "invocation_id": self.invocation_id,
+            "out_dir": str(self.out_dir),
             "runtime_dir": str(self.runtime_dir),
             "runtime_dir_removed": runtime_dir_removed,
             "ownership_label": f"{LABEL_INVOCATION_ID}={self.invocation_id}",
@@ -2333,10 +2342,29 @@ def main():
         parser.error(f"unknown scenarios: {unknown}")
 
     run_id = args.run_id or f"{time.strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8]}"
-    out_dir = args.out_dir or (args.workdir / "out")
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,48}", run_id):
+        parser.error(f"invalid --run-id: {run_id}")
+    invocation_id = uuid4().hex
+    if args.out_dir is not None:
+        out_dir = args.out_dir
+    else:
+        out_dir = args.workdir / "out" / f"{run_id}-{invocation_id[:12]}"
+    try:
+        out_dir.parent.mkdir(parents=True, exist_ok=True)
+        os.mkdir(out_dir)  # atomic mkdir(2): refuses pre-existing path and concurrent race
+    except FileExistsError:
+        print(f"REFUSED: output directory already exists: {out_dir}", file=sys.stderr, flush=True)
+        return 2
+    print(f"Run {run_id} invocation={invocation_id} out_dir={out_dir}", flush=True)
 
-    ctx = RunContext(run_id, args.workdir, out_dir, args.image, api_port=args.api_port)
+    ctx = RunContext(
+        run_id,
+        args.workdir,
+        out_dir,
+        args.image,
+        api_port=args.api_port,
+        invocation_id=invocation_id,
+    )
     results_by_name = {}
     dmesg_before = capture_dmesg_oom()
     dmesg_after = dmesg_before
@@ -2357,6 +2385,7 @@ def main():
         env_info = {
             "run_id": ctx.run_id,
             "invocation_id": ctx.invocation_id,
+            "out_dir": str(out_dir),
             "runtime_dir": runtime_meta["runtime_dir"],
             "runtime_files_sha256": runtime_meta["files_sha256"],
             "api_port": ctx.api_port,

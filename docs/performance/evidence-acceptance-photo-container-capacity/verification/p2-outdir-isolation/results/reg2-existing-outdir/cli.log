@@ -1,0 +1,5 @@
+$ /usr/bin/python3 /tmp/qingshi-photo-cap-outdir-20261202/probe/run_acceptance.py --workdir /tmp/qingshi-photo-cap-outdir-20261202 --out-dir /tmp/qingshi-photo-cap-outdir-20261202/preexisting-outdir --image qingshi-photo-cap-api:36d010245574 --source-sha 36d01024557434654e94f769a81913b6a5a5429c --run-id outdir-exists-01 --scenarios single-common --single-count 1
+exit_code=2
+--- stdout ---
+--- stderr ---
+REFUSED: output directory already exists: /tmp/qingshi-photo-cap-outdir-20261202/preexisting-outdir
